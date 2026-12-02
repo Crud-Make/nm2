@@ -18,7 +18,7 @@ import (
 const TipoMoverEtapa = "comercial.mover_etapa"
 
 // ErrSemPermissao é o papel de quem aceitou abaixo do x-papel da rota de mover.
-var ErrSemPermissao = errors.New("comercial: papel sem permissão")
+var ErrSemPermissao error = equipe.SemPermissao{}
 
 // ErrDadosInvalidos é a ação aceita cujo Dados não é o que a proposta gravou.
 var ErrDadosInvalidos = errors.New("comercial: dados da ação inválidos")

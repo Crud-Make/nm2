@@ -9,7 +9,11 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
+	"github.com/Crud-Make/nm2/api/internal/agente/atendimento"
+	"github.com/Crud-Make/nm2/api/internal/agente/comercial"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
+	"github.com/Crud-Make/nm2/api/internal/agente/processos"
+	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
@@ -19,15 +23,19 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
-// montarInterno liga o agente da equipe (spec 057): os três agentes de domínio com o modelo da plataforma (025) e o
+// montarInterno liga o agente da equipe (spec 057): os agentes de domínio (três da 057 e quatro da 063) com o modelo da plataforma (025) e o
 // teto do mês (023).
 func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrador.Interno {
 	usuarios := usuario.New(pool)
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
 	agentes := orquestrador.Agentes{
-		Financeiro: financas.New(pool, m.modelo),
-		Analise:    analise.New(pool, usuarios.Nomes, m.modelo),
-		Tarefas:    tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
+		Financeiro:  financas.New(pool, m.modelo),
+		Analise:     analise.New(pool, usuarios.Nomes, m.modelo),
+		Tarefas:     tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
+		Agenda:      reunioes.New(m.agenda, m.modelo),
+		Processos:   processos.NovaEquipe(pool, m.modelo),
+		Comercial:   comercial.New(pool, m.modelo),
+		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})

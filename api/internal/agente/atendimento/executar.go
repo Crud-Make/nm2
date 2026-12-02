@@ -27,7 +27,7 @@ func (a *Agente) ExecutarAcao(ctx context.Context, quem sessao.Identidade, ac eq
 	}
 	resumo, err := a.conferir(ctx, quem, ac.Tipo, &d)
 	if errors.Is(err, errSemPermissao) {
-		return "", fmt.Errorf("%w: isso não dá para fazer com o seu acesso; peça a alguém da equipe", ErrRecusada)
+		return "", equipe.SemPermissao{}
 	}
 	if r, ok := errors.AsType[recusa](err); ok {
 		return "", fmt.Errorf("%w: %s", ErrRecusada, string(r))

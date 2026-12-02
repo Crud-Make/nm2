@@ -13,8 +13,8 @@ import (
 
 // Erros de ExecutarAcao.
 var (
-	ErrSemPermissao = errors.New("sem permissão para a agenda")
-	ErrDados        = errors.New("dados da ação inválidos")
+	ErrSemPermissao error = equipe.SemPermissao{}
+	ErrDados              = errors.New("dados da ação inválidos")
 )
 
 // ExecutarAcao roda a ação aceita no cartão com a identidade de quem aceitou: papel e dados conferidos de novo.

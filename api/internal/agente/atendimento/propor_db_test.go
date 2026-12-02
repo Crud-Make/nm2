@@ -1,6 +1,8 @@
 package atendimento
 
 import (
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+
 	"errors"
 	"slices"
 	"strings"
@@ -80,7 +82,7 @@ func TestAutomacao_PapelSemPermissaoNaoPropoeNemExecuta(t *testing.T) {
 	if r.Acao == nil || autos.regras[0].Ativa {
 		t.Fatalf("admin = %+v", r.Acao)
 	}
-	if _, err := ag.ExecutarAcao(t.Context(), e.quem, *r.Acao); !errors.Is(err, ErrRecusada) || autos.regras[0].Ativa {
+	if _, err := ag.ExecutarAcao(t.Context(), e.quem, *r.Acao); !errors.Is(err, equipe.SemPermissao{}) || autos.regras[0].Ativa {
 		t.Errorf("atendente executando = %v", err)
 	}
 	if _, err := ag.ExecutarAcao(t.Context(), admin, *r.Acao); err != nil || !autos.regras[0].Ativa {

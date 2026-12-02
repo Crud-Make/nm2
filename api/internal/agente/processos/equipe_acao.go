@@ -3,7 +3,6 @@ package processos
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,7 +19,7 @@ const AcaoConcluirPrazo = "processos.concluir_prazo"
 const semPermissao = "Isso não dá para fazer por aqui com o acesso desta pessoa; sugira pedir a alguém da equipe."
 
 // ErrSemPermissao é o papel de quem aceitou abaixo do x-papel da rota.
-var ErrSemPermissao = errors.New("processos: papel sem permissão")
+var ErrSemPermissao error = equipe.SemPermissao{}
 
 type dadosConcluir struct {
 	ProcessoID pgtype.UUID `json:"processoId"`

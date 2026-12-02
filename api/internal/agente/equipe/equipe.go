@@ -83,3 +83,11 @@ trouxe, diga que não achou. Não opine sobre o mérito de processo. Você nunca
 mover, etiquetar, anotar, concluir, mandar mensagem a cliente, mudar ficha) vira proposta pela ferramenta do seu
 domínio e a pessoa confirma no cartão; uma proposta por resposta. Você não lança nem dá baixa em recebimento.
 Não mostre ids, nomes de ferramenta nem mensagens de erro.`
+
+// SemPermissao é o erro do dono quando quem aceitou não pode fazer a ação; o Orquestrador responde 403 sem citar papel.
+type SemPermissao struct{}
+
+func (SemPermissao) Error() string { return "sem permissão para a ação" }
+
+// AcaoNegada marca o erro para o Orquestrador (orquestrador.AcaoNegada).
+func (SemPermissao) AcaoNegada() bool { return true }
