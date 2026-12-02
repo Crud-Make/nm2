@@ -9,6 +9,12 @@ import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
 import { ExemplosDoAgente } from "./exemplos";
 import { IconeDoAgente } from "./icone-do-agente";
+import {
+  ChaveOuvirRespostas,
+  calar,
+  useLerRespostaNova,
+  useOuvirRespostas,
+} from "./ouvir-respostas";
 import { useRespondendo } from "./respondendo";
 
 function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorrigir: () => void }) {
@@ -80,7 +86,7 @@ function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | u
   }, [id, pronta, ultimaId, doAgente, marcar]);
 }
 
-function Miolo({ id }: { id: string }) {
+function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   const q = useMensagens(id);
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
@@ -88,6 +94,7 @@ function Miolo({ id }: { id: string }) {
   const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
   const espera = useRespondendo(mensagens);
   useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
+  useLerRespostaNova(ouvir, q.isSuccess, mensagens.at(-1));
   const escolher = (t: string) => {
     setTexto(t);
     campo.current?.focus();
@@ -107,6 +114,7 @@ function Miolo({ id }: { id: string }) {
         texto={texto}
         aoEscrever={setTexto}
         aoEnviar={espera.aoEnviar}
+        aoGravar={calar}
       />
     </>
   );
@@ -116,6 +124,7 @@ function Miolo({ id }: { id: string }) {
 export function ConversaDoAgente(p: { conversa: ConversaChat; aoVoltar: () => void }) {
   const marcar = useMarcarLida().mutate;
   const marcada = useRef<string | null>(null);
+  const ouvir = useOuvirRespostas();
   useEffect(() => {
     if (marcada.current === p.conversa.id) return;
     marcada.current = p.conversa.id;
@@ -129,8 +138,9 @@ export function ConversaDoAgente(p: { conversa: ConversaChat; aoVoltar: () => vo
         </Button>
         <IconeDoAgente className="size-5 text-muted-foreground" />
         <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
+        <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
       </header>
-      <Miolo key={p.conversa.id} id={p.conversa.id} />
+      <Miolo key={p.conversa.id} id={p.conversa.id} ouvir={ouvir.ligado} />
     </section>
   );
 }

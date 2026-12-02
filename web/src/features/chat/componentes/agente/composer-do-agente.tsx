@@ -2,15 +2,18 @@ import type { FormEvent, KeyboardEvent, Ref } from "react";
 
 import { Button } from "@/ui/button";
 
+import { useEnviarAnexo } from "../../api/anexos";
 import { useEnviarTexto, type MensagemChat } from "../../api/mensagens";
 import { textoDoErro } from "../../formatacao";
 import { useIdCliente } from "../composer";
+import { GravadorDeAudio } from "../gravador-de-audio";
 
 interface Props {
   id: string;
   texto: string;
   aoEscrever: (texto: string) => void;
   aoEnviar: (m: MensagemChat) => void;
+  aoGravar: () => void;
   ref: Ref<HTMLTextAreaElement>;
 }
 
@@ -27,12 +30,35 @@ function useEnvio(p: Omit<Props, "ref">) {
     };
     envio.mutate({ texto: limpo, idCliente: ids.para(limpo) }, { onSuccess: aoEnviado });
   }
-  return { envio, mandar };
+  const audio = useEnviarAnexo(p.id);
+  function mandarAudio(arquivo: File, duracaoSegundos: number) {
+    const idCliente = ids.para(`a:${arquivo.name}:${arquivo.size}`);
+    const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
+    audio.mutate({ arquivo, idCliente, duracaoSegundos }, { onSuccess: aoEnviado });
+  }
+  return { envio, mandar, audio, mandarAudio };
 }
 
-// só texto: a conversa do agente não tem anexo, áudio nem menção (spec 057)
+function Situacao(p: { ouvindo: boolean; erro: Error | null }) {
+  if (p.ouvindo) {
+    return (
+      <p role="status" className="mb-2 text-xs text-muted-foreground">
+        Ouvindo o áudio…
+      </p>
+    );
+  }
+  if (p.erro === null) return null;
+  return (
+    <p role="alert" className="mb-2 text-xs text-destructive">
+      {textoDoErro(p.erro, "A mensagem não foi enviada. Tente de novo.")}
+    </p>
+  );
+}
+
+// texto e áudio gravado; sem anexo de arquivo nem menção (spec 057; áudio pela 063)
 export function ComposerDoAgente({ ref, ...p }: Props) {
-  const { envio, mandar } = useEnvio(p);
+  const { envio, mandar, audio, mandarAudio } = useEnvio(p);
+  const erro = envio.error ?? audio.error;
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
     mandar();
@@ -44,11 +70,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
   };
   return (
     <form onSubmit={enviar} className="border-t p-3">
-      {envio.error !== null && (
-        <p role="alert" className="mb-2 text-xs text-destructive">
-          {textoDoErro(envio.error, "A mensagem não foi enviada. Tente de novo.")}
-        </p>
-      )}
+      <Situacao ouvindo={audio.isPending} erro={erro} />
       <div className="flex items-end gap-2">
         <textarea
           ref={ref}
@@ -60,6 +82,11 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           onKeyDown={aoTeclar}
           placeholder="Pergunte ou peça uma tarefa..."
           className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
+        />
+        <GravadorDeAudio
+          desligado={audio.isPending}
+          aoComecar={p.aoGravar}
+          aoGravar={mandarAudio}
         />
         <Button type="submit" className="h-9" disabled={p.texto.trim() === "" || envio.isPending}>
           Enviar mensagem

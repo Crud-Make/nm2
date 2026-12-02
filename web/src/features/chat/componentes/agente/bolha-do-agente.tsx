@@ -1,5 +1,6 @@
 import { cn } from "cn";
 
+import { urlDoAnexo } from "../../api/anexos";
 import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
@@ -25,6 +26,17 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
         )}
       >
         {doAgente && <p className="text-xs font-medium">{NOME_DO_AGENTE}</p>}
+        {m.tipo === "audio" &&
+          (m.anexos ?? []).map((a) => (
+            <audio
+              key={a.id}
+              controls
+              preload="none"
+              src={urlDoAnexo(a.id)}
+              aria-label="Mensagem de voz"
+              className="max-w-full"
+            />
+          ))}
         {m.texto !== "" && <p className="break-words whitespace-pre-wrap">{m.texto}</p>}
         {doAgente && m.propostaId !== undefined && (
           <CartaoDaProposta id={m.propostaId} conversaId={m.conversaId} aoCorrigir={p.aoCorrigir} />
