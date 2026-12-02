@@ -15,8 +15,8 @@ import (
 
 // Roteador (spec 029, cenários 9 a 14): um modelo rápido escolhe o agente criado da conversa.
 const (
-	confiancaMinima     = 0.6 // abaixo, o Atendimento geral responde e tenta de novo na próxima mensagem (cenário 11)
-	tetoDoRoteador      = 60  // cobre o JSON de dois campos com folga
+	confiancaMinima     = 0.6  // abaixo, o Atendimento geral responde e tenta de novo na próxima mensagem (cenário 11)
+	tetoDoRoteador      = 1024 // o Haiku 5.5 raciocina antes do JSON e o raciocínio conta no teto
 	maxCaracteresRajada = 2000
 )
 
@@ -50,7 +50,7 @@ func classificarAgente(ctx context.Context, m ia.Modelo, rajada []string, elegiv
 		Modelo:    ia.ModeloRapido,
 		Estavel:   instrucoesDoRoteador,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: pedidoDoRoteador(rajada, elegiveis)}},
-		MaxTokens: tetoDoRoteador,
+		MaxTokens: tetoDoRoteador, Esforco: ia.EsforcoBaixo,
 	})
 	if err != nil {
 		return Escolha{}, resp.Uso, fmt.Errorf("roteador: classificar: %w", err)

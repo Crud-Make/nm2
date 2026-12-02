@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	confiancaMinimaInterna = 0.6 // abaixo, o pedido fica fora do escopo
-	tetoDoClassificador    = 60  // cobre o JSON de dois campos com folga
+	confiancaMinimaInterna = 0.6  // abaixo, o pedido fica fora do escopo
+	tetoDoClassificador    = 1024 // o Haiku 5.5 raciocina antes do JSON e o raciocínio conta no teto
 )
 
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
@@ -30,7 +30,7 @@ var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 // mesmo na falha.
 func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (string, ia.Uso, error) {
 	resp, err := m.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDoClassificador,
-		Mensagens: conversa, MaxTokens: tetoDoClassificador})
+		Mensagens: conversa, MaxTokens: tetoDoClassificador, Esforco: ia.EsforcoBaixo})
 	if err != nil {
 		return "", resp.Uso, fmt.Errorf("classificar: %w", err)
 	}
