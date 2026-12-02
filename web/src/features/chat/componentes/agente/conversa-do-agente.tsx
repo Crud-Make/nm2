@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
+import { useRelerPropostasAbertas } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
 import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
@@ -74,6 +75,7 @@ function Corpo(p: {
 // cada mensagem nova do agente (a abertura já é marcada em ConversaDoAgente)
 function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | undefined) {
   const marcar = useMarcarLida().mutate;
+  const reler = useRelerPropostasAbertas();
   const vista = useRef<string | null | undefined>(undefined);
   const ultimaId = ultima?.id ?? null;
   const doAgente = ultima?.doAgente === true;
@@ -83,7 +85,8 @@ function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | u
     vista.current = ultimaId;
     if (anterior === undefined || anterior === ultimaId || !doAgente) return;
     marcar(id);
-  }, [id, pronta, ultimaId, doAgente, marcar]);
+    reler();
+  }, [id, pronta, ultimaId, doAgente, marcar, reler]);
 }
 
 function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
