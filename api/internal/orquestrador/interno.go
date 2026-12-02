@@ -36,6 +36,7 @@ const (
 	dominioProcessos  = "processos"
 	dominioComercial  = "comercial"
 	dominioAtend      = "atendimento"
+	dominioEnsino     = "ensino"
 	dominioNenhum     = "nenhum"
 )
 
@@ -87,8 +88,8 @@ type AgenteDeDominio interface {
 
 // Agentes são os agentes de domínio que o Orquestrador chama.
 type Agentes struct {
-	Financeiro, Analise, Tarefas              AgenteDeDominio
-	Agenda, Processos, Comercial, Atendimento AgenteDeDominio
+	Financeiro, Analise, Tarefas                      AgenteDeDominio
+	Agenda, Processos, Comercial, Atendimento, Ensino AgenteDeDominio
 }
 
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
@@ -133,6 +134,8 @@ func (n *Interno) agente(dominio string) AgenteDeDominio {
 		return n.agentes.Comercial
 	case dominioAtend:
 		return n.agentes.Atendimento
+	case dominioEnsino:
+		return n.agentes.Ensino
 	}
 	return nil
 }

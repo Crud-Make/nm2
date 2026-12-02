@@ -11,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/atendimento"
 	"github.com/Crud-Make/nm2/api/internal/agente/comercial"
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
@@ -36,6 +37,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Processos:   processos.NovaEquipe(pool, m.modelo),
 		Comercial:   comercial.New(pool, m.modelo),
 		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
+		Ensino:      ensino.New(m.agentes, m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
