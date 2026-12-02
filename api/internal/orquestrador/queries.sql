@@ -84,9 +84,9 @@ WHERE tenant_id = @tenant_id AND id = @id AND resultado IS NULL;
 -- name: CriarPropostaInterna :one
 -- aberta (faltou dado) ou já aceita com tarefa_id (o agente criou direto); decidida_em segue o status.
 INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando,
-                                      tarefa_id, decidida_em)
+                                      tarefa_id, tipo, resumo, decidida_em)
 VALUES (@tenant_id, @pedido_id, @usuario_id, @conversa_id, @status, @rascunho, @faltando::text[],
-        sqlc.narg(tarefa_id), CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END)
+        sqlc.narg(tarefa_id), @tipo, @resumo, CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END)
 RETURNING *;
 
 -- name: BuscarPropostaInterna :one
@@ -102,6 +102,12 @@ FOR UPDATE;
 -- Só a aberta, só de quem pediu; grava o rascunho final (com o que a pessoa completou) e a tarefa criada.
 UPDATE propostas_agente_interno
 SET status = 'aceita', tarefa_id = @tarefa_id, rascunho = @rascunho, faltando = '{}', decidida_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
+RETURNING *;
+
+-- name: AceitarAcaoInterna :one
+-- Spec 063: a ação executada na mesma transação; rascunho e tarefa ficam como estão.
+UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
 RETURNING *;
 

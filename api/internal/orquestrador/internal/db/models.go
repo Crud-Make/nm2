@@ -1694,6 +1694,8 @@ type PropostasAgenteInterno struct {
 	TarefaID   pgtype.UUID
 	CriadaEm   pgtype.Timestamptz
 	DecididaEm pgtype.Timestamptz
+	Tipo       string
+	Resumo     string
 }
 
 type Recebimento struct {
