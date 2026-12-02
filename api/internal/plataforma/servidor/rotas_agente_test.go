@@ -24,6 +24,7 @@ func init() {
 		todas = append(todas, agentes.RotasConsultaEquipe(v, nil)...)
 		todas = append(todas, agentes.RotasRespostaPendente(v, nil)...)
 		todas = append(todas, agentes.RotasConsultaAgente(v)...)
+		todas = append(todas, agentes.RotasIdentidade(v)...)
 		arquivos, err := minutas.NovoArquivos(pool, t.TempDir())
 		if err != nil {
 			t.Fatal(err)
