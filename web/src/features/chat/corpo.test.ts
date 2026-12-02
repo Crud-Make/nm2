@@ -47,7 +47,7 @@ describe("montar corpo da conversa", () => {
     });
     const semData = dados({ nome: "Plantão", temporario: "1" }, [ANA]);
     expect(montarCorpo("grupo", semData, false, [])).toBe("Informe quando o grupo encerra");
-    const futuro = dados({ nome: "Plantão", temporario: "1", encerraEm: "2026-12-01T10:00" }, [
+    const futuro = dados({ nome: "Plantão", temporario: "1", encerraEm: "2099-12-01T10:00" }, [
       ANA,
     ]);
     const corpo = montarCorpo("grupo", futuro, false, []);
