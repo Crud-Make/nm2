@@ -57,19 +57,21 @@ type anexoPronto struct {
 }
 
 // RotasAnexo entrega enviar e baixar anexo, com sessão, papel e o limite por sessão do contrato.
-func RotasAnexo(v sessao.Validador, b Transacional, nomes Nomes, arq ArquivosDoAnexo) []rota.Rota {
+// ouvido transcreve o áudio da conversa com o agente (spec 063).
+func RotasAnexo(v sessao.Validador, b Transacional, nomes Nomes, arq ArquivosDoAnexo, ouvido Ouvido) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
 	return []rota.Rota{
-		{Metodo: http.MethodPost, Caminho: "/v1/chat/conversas/{id}/mensagens/anexo", Handler: limitarCorpo(corpoMaxAnexo, proteger(10, anexarHTTP(b, nomes, arq)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/chat/conversas/{id}/mensagens/anexo", Handler: limitarCorpo(corpoMaxAnexo, proteger(10, anexarHTTP(b, nomes, arq, ouvido)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/chat/anexos/{id}", Handler: proteger(120, baixarAnexoHTTP(b, arq))},
 	}
 }
 
 // Anexar converte o áudio antes da transação, grava mensagem, arquivo e anexo juntos e avisa no SSE.
 // Se a transação falhar, o arquivo sai do disco; repetir o idCliente devolve a mensagem já gravada, sem anexo novo.
-func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnexo, quem sessao.Identidade, conversa pgtype.UUID, n NovoAnexo) (Mensagem, bool, error) {
+// Na conversa do agente o áudio é transcrito fora da transação e vira a pergunta (spec 063).
+func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnexo, ouvido Ouvido, quem sessao.Identidade, conversa pgtype.UUID, n NovoAnexo) (Mensagem, bool, error) {
 	pronto, err := prepararAnexo(ctx, arq, n)
 	if err != nil {
 		return Mensagem{}, false, err
@@ -78,6 +80,12 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 	if err != nil {
 		return Mensagem{}, false, err
 	}
+	var escuta Escuta
+	if pr.agente {
+		if escuta, err = ouvirSeNovo(ctx, b, ouvido, &pr, pronto.dados); err != nil {
+			return Mensagem{}, false, err
+		}
+	}
 	var gravada db.GravarMensagemRow
 	var midiaID pgtype.UUID
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -85,8 +93,10 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 		if gravada, err = gravar(ctx, db.New(tx), pr.p); err != nil || !gravada.Criada {
 			return err
 		}
-		midiaID, err = guardarAnexo(ctx, tx, arq, quem.TenantID, gravada.ID, pronto)
-		return err
+		if midiaID, err = guardarAnexo(ctx, tx, arq, quem.TenantID, gravada.ID, pronto); err != nil || !pr.agente {
+			return err
+		}
+		return depoisDoAudio(ctx, tx, quem, conversa, gravada.ID, escuta)
 	})
 	if err != nil {
 		removerArquivo(ctx, arq, quem.TenantID, midiaID)

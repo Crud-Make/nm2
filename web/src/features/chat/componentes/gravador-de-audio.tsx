@@ -96,6 +96,7 @@ function Gravando(p: { segundos: number; aoDescartar: () => void; aoParar: () =>
 
 export function GravadorDeAudio(p: {
   desligado: boolean;
+  aoComecar?: () => void;
   aoGravar: (arquivo: File, segundos: number) => void;
 }) {
   const g = useGravador(p.aoGravar);
@@ -108,7 +109,7 @@ export function GravadorDeAudio(p: {
         variante="contorno"
         className="h-9 px-3 text-xs"
         disabled={p.desligado}
-        onClick={() => void g.comecar()}
+        onClick={() => (p.aoComecar?.(), void g.comecar())}
       >
         Gravar áudio
       </Button>

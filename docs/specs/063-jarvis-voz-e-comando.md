@@ -93,7 +93,8 @@ telefonia. Regras adjacentes que entram aqui como padrão proposto (caminhos do 
 
 ## Dados
 
-- `chat_mensagens`: coluna nova `transcricao text NULL` (só mensagem `audio` da conversa do tipo `agente`). Módulo dono: `chat`.
+- Sem coluna nova (ajuste da orquestradora ao fixar o contrato, 02/12/2026): a transcrição grava no `texto` da própria
+  mensagem de áudio, campo que o anexo do chat já tem (`041`, item 12). Módulo dono: `chat`.
 - Sem tabela nova: propostas seguem em `propostas_agente_interno` (migration 0150, `057`).
 - Idempotência: UNIQUE `(tenant_id, autor_id, id_cliente)` que já existe; a transcrição grava uma vez por mensagem.
 - "Ouvir respostas" é preferência do navegador (localStorage), não vai ao banco.
@@ -101,7 +102,7 @@ telefonia. Regras adjacentes que entram aqui como padrão proposto (caminhos do 
 ## API
 
 - Sem rota nova na parte A: `POST /v1/chat/conversas/{id}/mensagens/anexo` (já existe) passa a publicar a pergunta
-  ao agente depois de transcrever; a mensagem devolvida ganha o campo `transcricao`. `x-externos`: OpenAI (transcrição).
+  ao agente depois de transcrever; a mensagem devolvida traz a transcrição no `texto`. `x-externos`: OpenAI (transcrição).
 - Partes B e C: nenhuma rota nova; o Agente da equipe passa a usar ferramentas `x-agente` que já estão no contrato.
   Ação que grava entra pelo aceite da proposta que a `057` já tem, com o tipo da ação.
 
