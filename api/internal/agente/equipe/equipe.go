@@ -3,6 +3,8 @@
 package equipe
 
 import (
+	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -50,19 +52,34 @@ type PropostaNova struct {
 	Faltando []string
 }
 
-// Resposta é o texto para a conversa, as ferramentas usadas (só nomes), o uso somado e, no Tarefas, a proposta ou a
-// tarefa criada.
+// Acao é a ação que grava, proposta pelo agente do domínio (spec 063, itens 6 e 7): nada roda antes do aceite.
+type Acao struct {
+	Tipo   string          // "<dominio>.<acao>", ex.: "agenda.marcar_reuniao"; o domínio é o do classificador
+	Resumo string          // o que o cartão mostra: o que será feito, com destinatário e texto exato quando houver
+	Dados  json.RawMessage // entrada já validada pelo dono na proposta; o dono valida de novo ao executar
+}
+
+// Executor é o agente do domínio rodando a ação aceita, com a identidade de quem aceitou (papel conferido de novo).
+// Devolve o texto de confirmação que vai para a conversa.
+type Executor interface {
+	ExecutarAcao(ctx context.Context, quem sessao.Identidade, a Acao) (string, error)
+}
+
+// Resposta é o texto para a conversa, as ferramentas usadas (só nomes), o uso somado e, quando o agente propõe algo
+// que grava, a proposta de tarefa (Tarefas) ou a ação (spec 063); no Tarefas, também a tarefa criada.
 type Resposta struct {
 	Texto        string
 	Ferramentas  []string
 	Uso          ia.Uso
 	Proposta     *PropostaNova
 	TarefaCriada pgtype.UUID
+	Acao         *Acao
 }
 
 // Regras é o que todo agente da equipe segue, depois do prompt do domínio.
 const Regras = `Responda em português do Brasil, curto e direto, para uma pessoa da equipe do escritório.
 Só responda com dado que uma ferramenta trouxe nesta conversa; nunca invente número, nome ou data. Se a ferramenta não
-trouxe, diga que não achou. Não opine sobre o mérito de processo. Você não manda mensagem a cliente, não edita ficha de
-cliente e não lança nem dá baixa em recebimento: se pedirem, diga que isso é feito pela pessoa na tela.
+trouxe, diga que não achou. Não opine sobre o mérito de processo. Você nunca grava na hora: o que grava (marcar,
+mover, etiquetar, anotar, concluir, mandar mensagem a cliente, mudar ficha) vira proposta pela ferramenta do seu
+domínio e a pessoa confirma no cartão; uma proposta por resposta. Você não lança nem dá baixa em recebimento.
 Não mostre ids, nomes de ferramenta nem mensagens de erro.`

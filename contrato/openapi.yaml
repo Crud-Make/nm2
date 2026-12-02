@@ -1244,14 +1244,16 @@ components:
     # Spec 057: proposta do agente da equipe (cartão na conversa do tipo agente).
     PropostaAgenteInterno:
       type: object
-      description: tarefa que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3)
-      required: [id, status, rascunho, faltando, criadaEm]
+      description: tarefa ou ação que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3; spec 063, itens 6 e 7)
+      required: [id, tipo, status, rascunho, faltando, criadaEm]
       properties:
         id: { type: string, format: uuid }
-        status: { type: string, enum: [aberta, aceita, recusada, expirada], description: "aberta expira em 7 dias; aceita cria a tarefa" }
+        tipo: { type: string, maxLength: 60, description: "tarefa.criar (cartão de tarefa da 057) ou <dominio>.<acao> da spec 063, como agenda.marcar_reuniao; fora de tarefa.criar o cartão mostra o resumo e só confirma ou cancela" }
+        resumo: { type: string, maxLength: 2000, description: "o que será feito ao confirmar, com destinatário e texto exato quando houver (spec 063); vazio em tarefa.criar" }
+        status: { type: string, enum: [aberta, aceita, recusada, expirada], description: "aberta expira em 7 dias; aceita cria a tarefa ou executa a ação" }
         rascunho:
           type: object
-          required: [descricao]
+          description: campos da tarefa em tarefa.criar; objeto vazio nas ações da spec 063
           properties:
             descricao: { type: string, maxLength: 500 }
             responsavel: { $ref: "#/components/schemas/Responsavel" }
@@ -4636,7 +4638,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: aceitarPropostaAgenteInterno
-      summary: Cria a tarefa da proposta com o que a pessoa completou no cartão; confere de novo a permissão de quem pediu (spec 057, cenário 3)
+      summary: Cria a tarefa da proposta com o que a pessoa completou no cartão, ou executa a ação proposta (spec 063); confere de novo a permissão de quem pediu (spec 057, cenário 3)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -4661,15 +4663,16 @@ paths:
             example: { responsavelId: 0193a5c0-0000-7000-8000-000000000000, prazo: "2026-11-20T23:59:00-03:00" }
       responses:
         "200":
-          description: Tarefa criada (ou repetição do aceite, devolve a mesma); publica agente_interno.proposta_aceita.v1
+          description: Tarefa criada ou ação executada (repetição do aceite devolve o mesmo, sem executar de novo); publica agente_interno.proposta_aceita.v1
           content:
             application/json:
               schema:
                 type: object
-                required: [proposta, tarefa]
+                required: [proposta]
                 properties:
                   proposta: { $ref: "#/components/schemas/PropostaAgenteInterno" }
                   tarefa: { $ref: "#/components/schemas/Tarefa" }
+                  texto: { type: string, description: "confirmação da ação executada (spec 063); ausente em tarefa.criar" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
