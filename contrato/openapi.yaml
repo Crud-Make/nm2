@@ -4610,6 +4610,26 @@ paths:
               schema: { $ref: "#/components/schemas/ConversaChat" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/agente/nova:
+    post:
+      operationId: novaConversaDoAgente
+      summary: Cria mais uma conversa da pessoa com o agente da equipe, só ela participando (assistente do escritório no celular)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é a pessoa abrindo uma conversa nova com o agente; o agente não abre conversa sozinho (spec 057)
+      responses:
+        "201":
+          description: Conversa criada (avisa chat.conversa)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConversaChat" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agente-interno/propostas/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

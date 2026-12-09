@@ -346,6 +346,7 @@ type ChatConversa struct {
 	CriadoPor    pgtype.UUID
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+	Principal    bool
 }
 
 type ChatMensagen struct {
@@ -1694,6 +1695,8 @@ type PropostasAgenteInterno struct {
 	TarefaID   pgtype.UUID
 	CriadaEm   pgtype.Timestamptz
 	DecididaEm pgtype.Timestamptz
+	Tipo       string
+	Resumo     string
 }
 
 type Recebimento struct {

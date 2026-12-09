@@ -108,8 +108,8 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida 
 		logFalha(ctx, p, "classificar", err)
 		return falhou
 	}
-	if dominio == dominioNenhum || n.agente(dominio) == nil { // agente ainda não ligado no main = fora do escopo
-		return saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: falhou.custo}
+	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
+		return n.conversaLivre(ctx, p, conversa, falhou.custo)
 	}
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
 	if err != nil {
