@@ -71,7 +71,8 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
   return (
     <form onSubmit={enviar} className="border-t p-3">
       <Situacao ouvindo={audio.isPending} erro={erro} />
-      <div className="flex items-end gap-2">
+      {/* no celular o campo ocupa a linha toda e os botões vão embaixo */}
+      <div className="flex flex-wrap items-end justify-end gap-2 sm:flex-nowrap">
         <textarea
           ref={ref}
           aria-label="Mensagem"
@@ -81,7 +82,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           onChange={(ev) => p.aoEscrever(ev.target.value)}
           onKeyDown={aoTeclar}
           placeholder="Pergunte ou peça uma tarefa..."
-          className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-h-32 min-h-9 basis-full resize-none rounded-md border bg-background px-3 py-2 text-sm sm:flex-1 sm:basis-0"
         />
         <GravadorDeAudio
           desligado={audio.isPending}
