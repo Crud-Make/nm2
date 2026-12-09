@@ -9,11 +9,11 @@ export const NOME_DO_AGENTE = "Agente da equipe";
 
 function Hora({ iso }: { iso: string }) {
   return (
-    <p className="mt-0.5 text-right text-[10px] tabular-nums opacity-70">{horaDaMensagem(iso)}</p>
+    <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">{horaDaMensagem(iso)}</p>
   );
 }
 
-// na conversa do agente só há a pessoa (direita) e o agente (esquerda): sem reações nem respostas
+// estilo de app de IA: o agente escreve em texto corrido, a pessoa em balão à direita; sem reações nem respostas
 export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
   const { m } = p;
   const doAgente = m.doAgente === true;
@@ -21,11 +21,11 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
     <li className={cn("flex flex-col", doAgente ? "items-start" : "items-end")}>
       <div
         className={cn(
-          "max-w-[75%] rounded-lg px-3 py-2 text-sm",
-          doAgente ? "bg-muted" : "bg-primary text-primary-foreground",
+          "text-[15px] leading-relaxed",
+          doAgente ? "w-full" : "max-w-[85%] rounded-3xl bg-muted px-4 py-2.5",
         )}
       >
-        {doAgente && <p className="text-xs font-medium">{NOME_DO_AGENTE}</p>}
+        {doAgente && <p className="sr-only">{NOME_DO_AGENTE}</p>}
         {m.tipo === "audio" &&
           (m.anexos ?? []).map((a) => (
             <audio

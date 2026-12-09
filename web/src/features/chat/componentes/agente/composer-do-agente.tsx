@@ -55,6 +55,19 @@ function Situacao(p: { ouvindo: boolean; erro: Error | null }) {
   );
 }
 
+function Enviar({ desligado }: { desligado: boolean }) {
+  return (
+    <Button
+      type="submit"
+      aria-label="Enviar mensagem"
+      className="size-9 shrink-0 rounded-full p-0 text-base"
+      disabled={desligado}
+    >
+      ↑
+    </Button>
+  );
+}
+
 // texto e áudio gravado; sem anexo de arquivo nem menção (spec 057; áudio pela 063)
 export function ComposerDoAgente({ ref, ...p }: Props) {
   const { envio, mandar, audio, mandarAudio } = useEnvio(p);
@@ -69,29 +82,28 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
     mandar();
   };
   return (
-    <form onSubmit={enviar} className="border-t p-3">
-      <Situacao ouvindo={audio.isPending} erro={erro} />
-      {/* no celular o campo ocupa a linha toda e os botões vão embaixo */}
-      <div className="flex flex-wrap items-end justify-end gap-2 sm:flex-nowrap">
-        <textarea
-          ref={ref}
-          aria-label="Mensagem"
-          rows={1}
-          maxLength={4000}
-          value={p.texto}
-          onChange={(ev) => p.aoEscrever(ev.target.value)}
-          onKeyDown={aoTeclar}
-          placeholder="Pergunte ou peça uma tarefa..."
-          className="max-h-32 min-h-9 basis-full resize-none rounded-md border bg-background px-3 py-2 text-sm sm:flex-1 sm:basis-0"
-        />
-        <GravadorDeAudio
-          desligado={audio.isPending}
-          aoComecar={p.aoGravar}
-          aoGravar={mandarAudio}
-        />
-        <Button type="submit" className="h-9" disabled={p.texto.trim() === "" || envio.isPending}>
-          Enviar mensagem
-        </Button>
+    <form onSubmit={enviar} className="px-3 pt-1 pb-3">
+      <div className="mx-auto max-w-3xl">
+        <Situacao ouvindo={audio.isPending} erro={erro} />
+        <div className="flex items-end gap-2 rounded-3xl border bg-muted/40 p-2 pl-4">
+          <textarea
+            ref={ref}
+            aria-label="Mensagem"
+            rows={1}
+            maxLength={4000}
+            value={p.texto}
+            onChange={(ev) => p.aoEscrever(ev.target.value)}
+            onKeyDown={aoTeclar}
+            placeholder="Pergunte qualquer coisa"
+            className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-[15px] outline-none"
+          />
+          <GravadorDeAudio
+            desligado={audio.isPending}
+            aoComecar={p.aoGravar}
+            aoGravar={mandarAudio}
+          />
+          <Enviar desligado={p.texto.trim() === "" || envio.isPending} />
+        </div>
       </div>
     </form>
   );

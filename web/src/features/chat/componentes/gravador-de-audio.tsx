@@ -107,11 +107,24 @@ export function GravadorDeAudio(p: {
     <div className="flex flex-col items-end">
       <Button
         variante="contorno"
-        className="h-9 px-3 text-xs"
+        aria-label="Gravar áudio"
+        title="Gravar áudio"
+        className="size-9 rounded-full p-0"
         disabled={p.desligado}
         onClick={() => (p.aoComecar?.(), void g.comecar())}
       >
-        Gravar áudio
+        <svg
+          viewBox="0 0 24 24"
+          className="size-4"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinecap="round"
+          aria-hidden
+        >
+          <rect x="9" y="2" width="6" height="12" rx="3" />
+          <path d="M5 10a7 7 0 0 0 14 0M12 17v5" />
+        </svg>
       </Button>
       {g.erro !== undefined && (
         <p role="alert" className="mt-1 text-xs text-destructive">
