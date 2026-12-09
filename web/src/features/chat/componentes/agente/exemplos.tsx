@@ -7,6 +7,7 @@ const EXEMPLOS = [
   "Qual o andamento do processo do João Souza?",
   "Passa a Maria Lima pra etapa Proposta enviada",
   "Manda pro Pedro que a audiência foi remarcada",
+  "Ensina o atendimento: a consulta custa R$ 300",
 ];
 
 // conversa do agente sem mensagens: frases que a pessoa pode mandar, um clique preenche o campo

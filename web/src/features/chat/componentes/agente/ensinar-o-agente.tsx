@@ -6,7 +6,13 @@ import { ConversaDoAgente } from "./conversa-do-agente";
 
 // a mesma conversa do Agente da equipe, aberta na tela do Agente para ensinar o atendimento (spec 064)
 // altura: na aba do /agente um bloco; no app do celular (/treinar) a tela toda
-export function EnsinarOAgente({ altura = "h-[70vh]" }: { altura?: string }) {
+export function EnsinarOAgente({
+  altura = "h-[70vh]",
+  dica = true,
+}: {
+  altura?: string;
+  dica?: boolean;
+}) {
   const q = useConversaDoAgente();
   if (q.isPending) {
     return (
@@ -27,10 +33,12 @@ export function EnsinarOAgente({ altura = "h-[70vh]" }: { altura?: string }) {
   }
   return (
     <div className={`flex ${altura} flex-col rounded-lg border`}>
-      <p className="border-b px-4 py-2 text-sm text-muted-foreground">
-        Diga como o agente deve atender ("não fala assim", "a consulta custa X"). Ele mostra o que
-        muda no manual e só grava quando você confirmar.
-      </p>
+      {dica && (
+        <p className="border-b px-4 py-2 text-sm text-muted-foreground">
+          Diga como o agente deve atender ("não fala assim", "a consulta custa X"). Ele mostra o que
+          muda no manual e só grava quando você confirmar.
+        </p>
+      )}
       <ConversaDoAgente conversa={q.data} aoVoltar={() => {}} />
     </div>
   );
