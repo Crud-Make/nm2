@@ -23,9 +23,15 @@ function Menu(p: {
 }) {
   return (
     <nav aria-label="Conversas" className="flex h-full flex-col gap-2 p-3">
-      <Button onClick={p.aoNova} disabled={p.criando}>
-        Nova conversa
+      <Button
+        variante="contorno"
+        className="justify-start rounded-full"
+        onClick={p.aoNova}
+        disabled={p.criando}
+      >
+        + Nova conversa
       </Button>
+      <p className="px-3 pt-2 text-xs text-muted-foreground">Conversas</p>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {p.conversas.map((c) => (
           <li key={c.id}>
@@ -34,8 +40,8 @@ function Menu(p: {
               aria-current={c.id === p.aberta ? "true" : undefined}
               onClick={() => p.aoAbrir(c)}
               className={cn(
-                "w-full truncate rounded-md px-3 py-2 text-left text-sm hover:bg-muted/60",
-                c.id === p.aberta && "bg-muted font-medium",
+                "w-full truncate rounded-lg px-3 py-2 text-left text-sm hover:bg-background/60",
+                c.id === p.aberta && "bg-background font-medium",
               )}
             >
               {titulo(c)}
@@ -52,7 +58,7 @@ function Gaveta(p: { aberto: boolean; aoFechar: () => void; children: ReactNode 
     <>
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-20 w-72 border-r bg-background md:static md:block",
+          "fixed inset-y-0 left-0 z-20 w-72 bg-muted md:static md:block",
           p.aberto ? "block" : "hidden",
         )}
       >
@@ -67,22 +73,6 @@ function Gaveta(p: { aberto: boolean; aoFechar: () => void; children: ReactNode 
         />
       )}
     </>
-  );
-}
-
-function BarraDoCelular(p: { titulo: string; aoAbrirMenu: () => void }) {
-  return (
-    <div className="flex items-center gap-2 border-b px-2 py-1.5 md:hidden">
-      <Button
-        variante="contorno"
-        className="h-8 px-3"
-        aria-label="Abrir conversas"
-        onClick={p.aoAbrirMenu}
-      >
-        ☰
-      </Button>
-      <span className="truncate text-sm font-medium">{p.titulo}</span>
-    </div>
   );
 }
 
@@ -114,8 +104,7 @@ function Assistente({ principal }: { principal: ConversaChat }) {
         />
       </Gaveta>
       <div className="flex min-w-0 flex-1 flex-col">
-        <BarraDoCelular titulo={titulo(atual)} aoAbrirMenu={() => setMenu(true)} />
-        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={() => setMenu(true)} />
+        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={() => setMenu(true)} menu />
       </div>
     </div>
   );
