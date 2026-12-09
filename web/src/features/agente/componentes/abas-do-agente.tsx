@@ -6,6 +6,7 @@ const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: undefined, rotulo: "Configuração" },
   { aba: "atendimentos", rotulo: "Atendimentos" },
   { aba: "identidade", rotulo: "Identidade do escritório" },
+  { aba: "ensinar", rotulo: "Ensinar" },
 ];
 
 type Aba = BuscaDoAgente["aba"];

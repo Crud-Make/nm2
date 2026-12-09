@@ -39,3 +39,8 @@
 ## Riscos
 
 - Ensinar errado: cada ajuste é versão nova; restaurar a anterior na tela da identidade (062).
+
+## Também na tela do Agente
+
+- Thiago, 09/12/2026 ("coloca na tela do agente também"): aba **Ensinar** em `/agente` abre a mesma conversa do
+  Agente da equipe; mesmo cartão, mesmo "Confirmar". Sem rota nova.
