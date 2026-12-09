@@ -1,0 +1,17 @@
+# API do NM 2.0 na VPS (decisões 011 e 030). Duas cores: nm-api@8080 e nm-api@8081, só uma no ar fora da troca.
+# O scripts/atualiza-vps.sh sobe a cor nova, espera o /readyz e só então para a antiga; o Caddy segue a que responde.
+[Unit]
+Description=NM 2.0 API (porta %i)
+After=network-online.target
+
+[Service]
+WorkingDirectory=%h/nm2
+EnvironmentFile=%h/nm2/.env
+Environment=ENDERECO=127.0.0.1:%i
+ExecStart=%h/nm2/.local/nm-%i servidor
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=default.target
