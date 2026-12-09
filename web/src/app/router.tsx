@@ -36,6 +36,7 @@ import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 import { rotasDoClickNM } from "./rotas-do-clicknm";
 import { automacoes } from "./rota-automacoes";
+import { treinar } from "./rota-treinar";
 import { rotasDeConfiguracao } from "./rotas-de-configuracao";
 
 const inicio = createRoute({
@@ -241,6 +242,7 @@ export function criarRouter(queryClient: QueryClient) {
         automacoes,
         ...rotasDeConfiguracao,
         agente,
+        treinar,
         conhecimento,
         chaves,
         avisos,
