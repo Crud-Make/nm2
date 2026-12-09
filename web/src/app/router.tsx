@@ -7,7 +7,7 @@ import {
   validarBusca,
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
-import { TelaDoChat } from "@/features/chat";
+import { EnsinarOAgente, TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
@@ -133,7 +133,10 @@ const agente = createRoute({
     const navegar = agente.useNavigate();
     const aoMudar = (mudanca: Partial<BuscaDoAgente>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
-    return <TelaDoAgente admin={usuario.papel === "admin"} busca={busca} aoMudar={aoMudar} />;
+    const admin = usuario.papel === "admin";
+    return (
+      <TelaDoAgente admin={admin} busca={busca} aoMudar={aoMudar} ensinar={<EnsinarOAgente />} />
+    );
   },
 });
 

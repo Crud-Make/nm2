@@ -3,7 +3,7 @@ import type { FiltroDeResultado } from "./api/atendimentos";
 // a aba e o que está aberto vêm da URL: o link "ver atendimentos desta conversa" da caixa cai direto na lista
 export interface BuscaDoAgente {
   // sem aba = Configuração
-  aba?: "atendimentos" | "identidade";
+  aba?: "atendimentos" | "identidade" | "ensinar";
   // id do agente criado aberto: a Configuração e os Atendimentos são dele (spec 029)
   agente?: string;
   resultado?: FiltroDeResultado;
@@ -24,6 +24,7 @@ export function validarBuscaDoAgente(busca: Record<string, unknown>): BuscaDoAge
   const agente = uuid(busca.agente);
   const doAgente = agente === undefined ? {} : { agente };
   if (busca.aba === "identidade") return { aba: "identidade" };
+  if (busca.aba === "ensinar") return { aba: "ensinar" };
   if (busca.aba !== "atendimentos") return doAgente;
   return {
     ...doAgente,
