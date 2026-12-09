@@ -230,6 +230,7 @@ export function criarRouter(queryClient: QueryClient) {
       entrevistaPublica,
       agendar,
       formularioPublico,
+      treinar,
       track,
       autenticada.addChildren([
         inicio,
@@ -242,7 +243,6 @@ export function criarRouter(queryClient: QueryClient) {
         automacoes,
         ...rotasDeConfiguracao,
         agente,
-        treinar,
         conhecimento,
         chaves,
         avisos,
