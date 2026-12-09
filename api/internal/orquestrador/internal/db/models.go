@@ -346,6 +346,7 @@ type ChatConversa struct {
 	CriadoPor    pgtype.UUID
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+	Principal    bool
 }
 
 type ChatMensagen struct {

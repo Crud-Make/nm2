@@ -99,3 +99,13 @@ export function useRecusarProposta(id: string, conversaId: string) {
     onError: () => void qc.invalidateQueries({ queryKey: chaveProposta(id) }),
   });
 }
+
+// "Nova conversa" do assistente do escritório: mais uma conversa com o agente, que entra no topo do menu
+export function useNovaConversaDoAgente() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      exigir(await cliente.POST("/v1/chat/agente/nova"), "abrir uma conversa nova com o agente"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: chaves.listas }),
+  });
+}

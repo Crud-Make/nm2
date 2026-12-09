@@ -1,6 +1,6 @@
 import { createRoute, redirect } from "@tanstack/react-router";
 
-import { EnsinarOAgente } from "@/features/chat";
+import { AssistenteDoEscritorio } from "@/features/chat";
 
 import { opcoesSessao } from "@/features/login";
 
@@ -18,8 +18,8 @@ export const treinar = createRoute({
     }
   },
   component: () => (
-    <main className="h-dvh bg-background p-2">
-      <EnsinarOAgente altura="h-full" dica={false} />
+    <main className="h-dvh bg-background">
+      <AssistenteDoEscritorio />
     </main>
   ),
 });

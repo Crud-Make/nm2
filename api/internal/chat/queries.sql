@@ -205,10 +205,16 @@ WHERE a.tenant_id = @tenant_id AND a.id = @id;
 -- Spec 057-A: uma por pessoa pela UNIQUE parcial (uq_chat_conversas_agente); o DO UPDATE sem mudança só faz o
 -- RETURNING trazer a que já existe, também na corrida; criada (xmax = 0) separa a nova. A pessoa entra por
 -- IncluirParticipantes.
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por, principal)
+VALUES (@tenant_id, 'agente', 'Agente da equipe', @criado_por, true)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' AND principal DO UPDATE SET tipo = EXCLUDED.tipo
+RETURNING id, (xmax = 0)::boolean AS criada;
+
+-- name: CriarConversaDoAgente :one
+-- "Nova conversa" do assistente do escritório (migration 0155): mais uma com o agente, fora da principal.
 INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
 VALUES (@tenant_id, 'agente', 'Agente da equipe', @criado_por)
-ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
-RETURNING id, (xmax = 0)::boolean AS criada;
+RETURNING id;
 
 -- name: GravarMensagemDoAgente :one
 -- Spec 057-A: a resposta do agente, sem autor; proposta_id quando leva o cartão de tarefa.

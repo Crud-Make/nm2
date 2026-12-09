@@ -12,9 +12,9 @@ import (
 )
 
 const abrirConversaDoAgente = `-- name: AbrirConversaDoAgente :one
-INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
-VALUES ($1, 'agente', 'Agente da equipe', $2)
-ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por, principal)
+VALUES ($1, 'agente', 'Agente da equipe', $2, true)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' AND principal DO UPDATE SET tipo = EXCLUDED.tipo
 RETURNING id, (xmax = 0)::boolean AS criada
 `
 
@@ -392,6 +392,25 @@ func (q *Queries) CriarConversa(ctx context.Context, arg CriarConversaParams) (p
 		arg.EncerraEm,
 		arg.CriadoPor,
 	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const criarConversaDoAgente = `-- name: CriarConversaDoAgente :one
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
+VALUES ($1, 'agente', 'Agente da equipe', $2)
+RETURNING id
+`
+
+type CriarConversaDoAgenteParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// "Nova conversa" do assistente do escritório (migration 0155): mais uma com o agente, fora da principal.
+func (q *Queries) CriarConversaDoAgente(ctx context.Context, arg CriarConversaDoAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarConversaDoAgente, arg.TenantID, arg.CriadoPor)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
