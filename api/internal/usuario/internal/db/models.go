@@ -831,6 +831,7 @@ type EtapasFunil struct {
 	Ativa     bool
 	Propria   bool
 	CriadaEm  pgtype.Timestamptz
+	Cor       pgtype.Text
 }
 
 type Evento struct {

@@ -28,6 +28,10 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/etapas-funil", Handler: proteger(sessao.Atendente, etapasHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: "/v1/etapas-funil", Handler: limitarCorpo(proteger(sessao.Admin, ajustarEtapasHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/etapas-funil", Handler: limitarCorpo(proteger(sessao.Admin, criarEtapaHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/etapas-funil/ordem", Handler: limitarCorpo(proteger(sessao.Admin, ordenarEtapasHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/etapas-funil/{id}", Handler: limitarCorpo(proteger(sessao.Admin, editarEtapaHTTP(b)))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/etapas-funil/{id}", Handler: proteger(sessao.Admin, apagarEtapaHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/funil", Handler: proteger(sessao.Atendente, quadroHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/etapa-funil", Handler: limitarCorpo(proteger(sessao.Atendente, moverHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/funil/triagem", Handler: proteger(sessao.Atendente, filaHTTP(b))},
