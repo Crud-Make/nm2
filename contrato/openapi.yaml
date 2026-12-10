@@ -4132,6 +4132,37 @@ components:
         situacao: { type: string, enum: [na_fila, enviado, falhou] }
         motivo: { type: string, description: "só em falhou, sem dado pessoal" }
         enviadoEm: { type: string, format: date-time }
+    ReuniaoVenda:
+      type: object
+      required: [id, contatoId, titulo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        contatoId: { type: string, format: uuid }
+        titulo: { type: string }
+        inicio: { type: string, format: date-time }
+        linkReuniao: { type: string }
+        transcricao: { type: string }
+        analise: { $ref: "#/components/schemas/AnaliseReuniaoVenda" }
+        analisadaEm: { type: string, format: date-time }
+        criadoEm: { type: string, format: date-time }
+    AnaliseReuniaoVenda:
+      type: object
+      required: [resumo, pontosFortes, objecoes, proximosPassos, tarefasSugeridas]
+      properties:
+        resumo: { type: string }
+        pontosFortes: { type: array, items: { type: string } }
+        objecoes: { type: array, items: { type: string } }
+        proximosPassos: { type: array, items: { type: string } }
+        tarefasSugeridas:
+          type: array
+          items:
+            type: object
+            required: [titulo, aceita]
+            properties:
+              titulo: { type: string }
+              prazo: { type: string, format: date }
+              aceita: { type: boolean, description: "já virou tarefa" }
+              tarefaId: { type: string, format: uuid }
     Entrevista:
       type: object
       required: [id, candidatoId, inicio, fim, linkReuniao, temTranscricao, situacaoAvaliacao, criadoEm]
@@ -19340,6 +19371,194 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "Candidato não está registrado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/reunioes-venda:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarReunioesVenda
+      summary: Reuniões de venda do contato, mais recentes primeiro
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a análise é a ferramenta do agente; a lista é da tela
+      responses:
+        "200":
+          description: Lista
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ReuniaoVenda" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarReuniaoVenda
+      summary: Cria a reunião de venda do contato (link do Meet informado, como na entrevista)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem marca a reunião é a pessoa da venda
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [titulo]
+              additionalProperties: false
+              properties:
+                titulo: { type: string, minLength: 1, maxLength: 200 }
+                inicio: { type: string, format: date-time }
+                linkReuniao: { type: string, maxLength: 500, pattern: "^https://" }
+            example: { titulo: "Reunião de fechamento", linkReuniao: "https://meet.google.com/abc-defg-hij" }
+      responses:
+        "201":
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReuniaoVenda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/reunioes-venda/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verReuniaoVenda
+      summary: Uma reunião de venda com transcrição e análise
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: leitura da tela
+      responses:
+        "200":
+          description: Reunião
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReuniaoVenda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/reunioes-venda/{id}/transcricao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: gravarTranscricaoReuniaoVenda
+      summary: Grava a transcrição (texto colado ou .txt/.vtt lido no navegador, como na entrevista)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 212992 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: o texto vem da pessoa que fez a reunião
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transcricao]
+              additionalProperties: false
+              properties:
+                transcricao: { type: string, maxLength: 204800, description: "vazio ou só espaços = 422" }
+      responses:
+        "200":
+          description: Gravada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReuniaoVenda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/reunioes-venda/{id}/analise:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: analisarReuniaoVenda
+      summary: Analisa a transcrição com a IA (resumo, pontos fortes, objeções, próximos passos, tarefas sugeridas); refazer sobrescreve
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/h por tenant", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: analisar_reuniao_venda, autonomia: executar, descricao: "Analisa a transcrição de uma reunião de venda do contato e grava resumo, pontos fortes, objeções, próximos passos e tarefas sugeridas", evento: reuniao_venda.analisada.v1 }
+      responses:
+        "200":
+          description: Analisada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReuniaoVenda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Sem transcrição gravada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/reunioes-venda/{id}/tarefas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aceitarTarefasReuniaoVenda
+      summary: Cria de verdade as tarefas sugeridas escolhidas (pelo caso de uso de tarefas), ligadas ao contato; aceita uma vez cada
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a pessoa decide quais sugestões viram tarefa
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [indices]
+              additionalProperties: false
+              properties:
+                indices: { type: array, minItems: 1, maxItems: 20, items: { type: integer, minimum: 0 }, description: "posições em analise.tarefasSugeridas" }
+      responses:
+        "200":
+          description: Tarefas criadas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReuniaoVenda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Sem análise", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
