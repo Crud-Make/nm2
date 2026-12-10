@@ -5,6 +5,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { usePainelJuridico, type PainelJuridico as Dados } from "../api/juridico";
 import { ProximaAudiencia } from "./juridico-blocos";
+import { ResumoDoDiaCartao } from "./resumo-do-dia";
 import { AbaGeral } from "./juridico-geral";
 import { AbaProdutividade } from "./juridico-produtividade";
 import { ListaDeTarefas, type FiltroDaLista } from "./juridico-tarefas";
@@ -41,6 +42,7 @@ function Corpo({ dados, admin }: { dados: Dados; admin: boolean }) {
   return (
     <>
       <ProximaAudiencia dados={dados} />
+      <ResumoDoDiaCartao />
       <Abas aba={aba} aoMudar={setAba} />
       {aba === "visao-geral" && (
         <AbaGeral
