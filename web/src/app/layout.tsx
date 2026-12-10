@@ -41,6 +41,7 @@ export function Layout({ usuario, canal, children }: Props) {
         aoFecharComEsc={fecharComEsc}
         donoPlataforma={usuario.donoPlataforma === true}
         nome={usuario.nome}
+        fotoUrl={usuario.fotoUrl}
         escritorio={usuario.escritorio.nome}
         tema={tema.tema}
         aoMudarTema={tema.mudar}
