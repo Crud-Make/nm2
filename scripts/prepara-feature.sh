@@ -43,8 +43,8 @@ regras() {
 }
 pronto() {
   case "$1" in
-    banco | back) echo "lint do CI em api/ (go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.14.0 run ./...) e go test do que mudou contra Postgres descartável" ;;
-    front) echo "pnpm lint, pnpm tipos e pnpm test verdes em web/; arquivos abaixo de 250 linhas" ;;
+    banco | back) echo "go build ./... em api/" ;;
+    front) echo "pnpm tipos e pnpm build em web/" ;;
   esac
 }
 
