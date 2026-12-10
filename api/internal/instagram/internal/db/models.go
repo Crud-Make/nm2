@@ -238,6 +238,16 @@ type BloqueiosContato struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type CaixasMovimentacao struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	EmailOrigem   string
+	ResponsavelID pgtype.UUID
+	Ativa         bool
+	CriadoEm      pgtype.Timestamptz
+}
+
 type Campo struct {
 	TenantID          pgtype.UUID
 	ID                pgtype.UUID
@@ -1478,6 +1488,7 @@ type Movimentaco struct {
 	CriadoPor      pgtype.UUID
 	CienciaEm      pgtype.Timestamptz
 	CienciaPor     pgtype.UUID
+	CaixaID        pgtype.UUID
 }
 
 type NormaLegislacao struct {

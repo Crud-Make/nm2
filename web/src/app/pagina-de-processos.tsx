@@ -1,6 +1,7 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { EmailsDeMovimentacao } from "@/features/emails-de-movimentacao";
 import {
   DetalheDaMovimentacao,
   HistoricoDeCiencia,
@@ -33,7 +34,7 @@ function MovimentacoesDaAba(p: {
   aoNavegar: (busca: BuscaDeProcessos) => void;
 }) {
   const navegar = useNavigate();
-  const [visao, setVisao] = useState<"advogado" | "historico" | "todas">(
+  const [visao, setVisao] = useState<"advogado" | "historico" | "todas" | "emails">(
     "advogado",
   );
   const abrir = (id: string) => p.aoNavegar({ ...p.busca, movimentacao: id });
@@ -45,6 +46,7 @@ function MovimentacoesDaAba(p: {
             ["advogado", "Por advogado"],
             ["historico", "Histórico"],
             ["todas", "Todas"],
+            ["emails", "E-mails"],
           ] as const
         ).map(([valor, rotulo]) => (
           <button
@@ -68,7 +70,8 @@ function MovimentacoesDaAba(p: {
       {visao === "historico" && (
         <HistoricoDeCiencia aberta={p.busca.movimentacao} aoAbrir={abrir} />
       )}
-      {visao !== "todas" && p.busca.movimentacao !== undefined && (
+      {visao === "emails" && <EmailsDeMovimentacao />}
+      {visao !== "todas" && visao !== "emails" && p.busca.movimentacao !== undefined && (
         <div className="h-[32rem] overflow-hidden rounded-xl border">
           <DetalheDaMovimentacao
             id={p.busca.movimentacao}
