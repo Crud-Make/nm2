@@ -3732,6 +3732,21 @@ components:
         contatoId: { type: string, format: uuid }
         triagem: { type: string, enum: [pendente, lead, nao_lead] }
         etapaId: { type: string, format: uuid, description: "só quando lead" }
+    ResumoDoDia:
+      type: object
+      required: [texto, geradoEm, itens]
+      properties:
+        texto: { type: string, description: "markdown curto" }
+        geradoEm: { type: string, format: date-time }
+        itens:
+          type: object
+          required: [audiencias, prazos, tarefas, movimentacoes, conversasAguardando]
+          properties:
+            audiencias: { type: integer }
+            prazos: { type: integer }
+            tarefas: { type: integer }
+            movimentacoes: { type: integer }
+            conversasAguardando: { type: integer }
     PainelJuridico:
       type: object
       required: [saudacao, audienciasHoje, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
@@ -18686,6 +18701,48 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/resumo-do-dia:
+    get:
+      operationId: verResumoDoDia
+      summary: Resumo inteligente do dia (Meu Painel, como o NM ONE PainelJuridico.tsx:277); gera na primeira leitura do dia
+      description: "Dia de hoje em America/Sao_Paulo, na visão de quem pede (atendente vê só as próprias tarefas, admin o escritório). Um resumo por pessoa por dia, guardado; o POST refaz."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: ler_resumo_do_dia, autonomia: executar, descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura", evento: agente_interno.pergunta.v1 }
+      responses:
+        "200":
+          description: Resumo do dia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResumoDoDia" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    post:
+      operationId: refazerResumoDoDia
+      summary: Gera de novo o resumo inteligente do dia
+      description: "Dia de hoje em America/Sao_Paulo, na visão de quem pede (atendente vê só as próprias tarefas, admin o escritório). Um resumo por pessoa por dia, guardado; o POST refaz."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "o agente lê pelo GET (ler_resumo_do_dia); refazer é pedido da pessoa"
+      responses:
+        "200":
+          description: Resumo do dia
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResumoDoDia" }
+        "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/painel/cartao-clicado:
