@@ -5,7 +5,8 @@ import { exigir } from "@/api/erro";
 
 import { chaves, INTERVALO_DE_ATUALIZACAO } from "./chaves";
 
-const chaveDasNotas = (id: string) => [...chaves.conversa(id), "notas"] as const;
+const chaveDasNotas = (id: string) =>
+  [...chaves.conversa(id), "notas"] as const;
 
 async function listar(id: string) {
   const resultado = await cliente.GET("/v1/conversas/{id}/notas", {
@@ -34,6 +35,7 @@ export function useCriarNota(id: string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (texto: string) => criar(id, texto),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaveDasNotas(id) }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: chaveDasNotas(id) }),
   });
 }

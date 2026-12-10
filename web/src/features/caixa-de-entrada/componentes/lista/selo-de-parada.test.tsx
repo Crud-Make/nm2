@@ -35,7 +35,9 @@ describe("SeloDeParada", () => {
         }}
       />,
     );
-    expect(screen.getByText("Cliente parado há 5 dias").className).toContain("text-destructive");
+    expect(screen.getByText("Cliente parado há 5 dias").className).toContain(
+      "text-destructive",
+    );
   });
 });
 

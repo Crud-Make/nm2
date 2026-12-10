@@ -10,7 +10,12 @@ import {
   estaNaAba,
   handlerDeContagem,
 } from "./busca";
-import { type Consultas, criarConsultas, handlersDeConsulta, temConsultaAberta } from "./consultas";
+import {
+  type Consultas,
+  criarConsultas,
+  handlersDeConsulta,
+  temConsultaAberta,
+} from "./consultas";
 import { handlersDeCpf } from "./cpf";
 import { criarConversas, criarMensagens } from "./dados";
 import { handlersDeEnvio } from "./envio";
@@ -29,7 +34,10 @@ interface Opcoes {
 }
 
 const naoAchou = () =>
-  HttpResponse.json({ status: 404, title: "conversa nao encontrada" }, { status: 404 });
+  HttpResponse.json(
+    { status: 404, title: "conversa nao encontrada" },
+    { status: 404 },
+  );
 
 // cursor do mock é só a posição; o da API é opaco, a tela nunca o interpreta
 function paginar<T>(itens: T[], cursor: string | null, limite: number) {
@@ -46,7 +54,8 @@ const filtroInvalido = () =>
 
 // paradas: crítica primeiro, depois a mais fria (spec 015)
 function ordemDeParada(a: ConversaResumo, b: ConversaResumo): number {
-  const critica = (c: ConversaResumo) => (c.parada?.faixa === "critica" ? 0 : 1);
+  const critica = (c: ConversaResumo) =>
+    c.parada?.faixa === "critica" ? 0 : 1;
   return (
     critica(a) - critica(b) ||
     (a.parada?.desde ?? "").localeCompare(b.parada?.desde ?? "") ||
@@ -74,7 +83,9 @@ function filtrar(
       (a.aguardandoDesde ?? "").localeCompare(b.aguardandoDesde ?? ""),
     );
   return filtradas.toSorted(
-    (a, b) => b.ultimaMensagemEm.localeCompare(a.ultimaMensagemEm) || b.id.localeCompare(a.id),
+    (a, b) =>
+      b.ultimaMensagemEm.localeCompare(a.ultimaMensagemEm) ||
+      b.id.localeCompare(a.id),
   );
 }
 
@@ -96,7 +107,9 @@ function handlersDeLeitura(
       return HttpResponse.json(paginar(lista, busca.get("cursor"), 30));
     }),
     // antes de :id, senão "contagem" casa como id
-    handlerDeContagem(conversas, latencia, eu.id, (id) => temConsultaAberta(consultas, id)),
+    handlerDeContagem(conversas, latencia, eu.id, (id) =>
+      temConsultaAberta(consultas, id),
+    ),
     http.get("*/v1/conversas/:id", async ({ params }) => {
       await delay(latencia);
       const alvo = conversas.find((c) => c.id === params.id);
@@ -105,7 +118,9 @@ function handlersDeLeitura(
     http.get("*/v1/conversas/:id/mensagens", async ({ params, request }) => {
       await delay(latencia);
       const lista = mensagens.get(String(params.id)) ?? [];
-      return HttpResponse.json(paginar(lista, new URL(request.url).searchParams.get("antes"), 50));
+      return HttpResponse.json(
+        paginar(lista, new URL(request.url).searchParams.get("antes"), 50),
+      );
     }),
   ];
 }
@@ -142,14 +157,16 @@ function handlersDeEscrita(conversas: Conversas, eu: Opcoes["eu"]) {
     http.post("*/v1/conversas/:id/lida", async ({ params, request }) => {
       const alvo = achar(params.id);
       if (alvo === undefined) return naoAchou();
-      if (alvo.ultimaMensagemEm <= vistaAteDo(await request.json())) alvo.naoLidas = 0;
+      if (alvo.ultimaMensagemEm <= vistaAteDo(await request.json()))
+        alvo.naoLidas = 0;
       return HttpResponse.json({ naoLidas: alvo.naoLidas });
     }),
     http.post("*/v1/conversas/:id/assumir", ({ params }) => {
       const alvo = achar(params.id);
       if (alvo === undefined) return naoAchou();
       const dono = alvo.atendimento === "humano" ? alvo.assumidaPor : undefined;
-      if (dono !== undefined && dono.id !== eu.id) return assumidaPorOutro(dono.nome);
+      if (dono !== undefined && dono.id !== eu.id)
+        return assumidaPorOutro(dono.nome);
       return HttpResponse.json(mudarAtendimento(alvo, "humano", eu));
     }),
     http.post("*/v1/conversas/:id/devolver", ({ params }) => {
@@ -166,7 +183,9 @@ const DIA = 24 * 60 * 60 * 1000;
 function abrirJanelas(conversas: Conversas): Conversas {
   return conversas.map((c) => ({
     ...c,
-    janelaAbertaAte: new Date(Date.parse(c.ultimaMensagemEm) + DIA).toISOString(),
+    janelaAbertaAte: new Date(
+      Date.parse(c.ultimaMensagemEm) + DIA,
+    ).toISOString(),
   }));
 }
 

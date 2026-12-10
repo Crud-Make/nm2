@@ -16,7 +16,9 @@ const t: Template = {
 
 describe("template", () => {
   it("prévia troca só o que foi preenchido", () => {
-    expect(previaDoTemplate(t, { "1": "Maria" })).toBe("Maria, sua audiência é em {{2}}.");
+    expect(previaDoTemplate(t, { "1": "Maria" })).toBe(
+      "Maria, sua audiência é em {{2}}.",
+    );
   });
   it("completo só com todas as variáveis", () => {
     expect(variaveisCompletas(t, { "1": "Maria", "2": " " })).toBe(false);

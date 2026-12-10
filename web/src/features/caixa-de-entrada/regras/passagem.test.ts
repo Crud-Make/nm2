@@ -12,6 +12,11 @@ const base: ConversaResumo = {
   previa: "",
   ultimaMensagemEm: "2026-10-23T12:00:00Z",
   naoLidas: 0,
+  fixada: false,
+  favorita: false,
+  silenciada: false,
+  arquivada: false,
+  naoLida: false,
   atendimento: "aguardando_humano",
   etiquetas: [],
   motivo: "Cliente quer negociar",
@@ -33,12 +38,12 @@ describe("gestoDaPassagem", () => {
     });
   });
   it("opt-out provável só oferece ver a conversa", () => {
-    expect(gestoDaPassagem({ ...base, motivo: "Pediu para PARAR" }, "eu").tipo).toBe(
-      "ver-conversa",
-    );
-    expect(gestoDaPassagem({ ...base, motivo: "Possível opt-out" }, "eu").tipo).toBe(
-      "ver-conversa",
-    );
+    expect(
+      gestoDaPassagem({ ...base, motivo: "Pediu para PARAR" }, "eu").tipo,
+    ).toBe("ver-conversa");
+    expect(
+      gestoDaPassagem({ ...base, motivo: "Possível opt-out" }, "eu").tipo,
+    ).toBe("ver-conversa");
   });
 });
 
@@ -53,7 +58,11 @@ describe("ultimaFalaDoCliente", () => {
   });
   it("pega a última recebida", () => {
     expect(
-      ultimaFalaDoCliente([msg("recebida", "a"), msg("recebida", "b"), msg("enviada", "c")]),
+      ultimaFalaDoCliente([
+        msg("recebida", "a"),
+        msg("recebida", "b"),
+        msg("enviada", "c"),
+      ]),
     ).toBe("b");
   });
   it("sem fala do cliente: nada", () => {

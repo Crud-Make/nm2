@@ -42,7 +42,10 @@ const chaveDoEnvio = (conversaId: string) => ["envio", conversaId] as const;
 
 type EnvioDeTemplate = Extract<Envio, { tipo: "template" }>;
 
-async function enviarTemplate(envio: EnvioDeTemplate, params: { path: { id: string } }) {
+async function enviarTemplate(
+  envio: EnvioDeTemplate,
+  params: { path: { id: string } },
+) {
   const body = {
     templateId: envio.templateId,
     variaveis: envio.variaveis,
@@ -50,7 +53,10 @@ async function enviarTemplate(envio: EnvioDeTemplate, params: { path: { id: stri
     confirmarBloqueado: envio.confirmarBloqueado,
   };
   return exigir(
-    await cliente.POST("/v1/conversas/{id}/mensagens/template", { params, body }),
+    await cliente.POST("/v1/conversas/{id}/mensagens/template", {
+      params,
+      body,
+    }),
     "enviar template",
   );
 }
@@ -72,7 +78,13 @@ async function enviar(envio: Envio): Promise<Mensagem> {
   const { arquivo, chave, legenda, voz, confirmarBloqueado } = envio;
   const resultado = await cliente.POST("/v1/conversas/{id}/mensagens/midia", {
     params,
-    body: { arquivo, chaveIdempotencia: chave, legenda, voz, confirmarBloqueado },
+    body: {
+      arquivo,
+      chaveIdempotencia: chave,
+      legenda,
+      voz,
+      confirmarBloqueado,
+    },
     bodySerializer: (corpo) => {
       const dados = new FormData();
       dados.append("arquivo", corpo.arquivo);
@@ -80,7 +92,8 @@ async function enviar(envio: Envio): Promise<Mensagem> {
       if (corpo.legenda !== undefined && corpo.legenda !== "")
         dados.append("legenda", corpo.legenda);
       dados.append("voz", String(corpo.voz ?? false));
-      if (corpo.confirmarBloqueado === true) dados.append("confirmarBloqueado", "true");
+      if (corpo.confirmarBloqueado === true)
+        dados.append("confirmarBloqueado", "true");
       return dados;
     },
   });
@@ -88,22 +101,40 @@ async function enviar(envio: Envio): Promise<Mensagem> {
 }
 
 // a resposta substitui a otimista; repetir a chave devolve a mesma mensagem, então troca no lugar
-function gravarNoHistorico(queryClient: QueryClient, conversaId: string, mensagem: Mensagem) {
-  queryClient.setQueryData<InfiniteData<Pagina, string>>(chaves.mensagens(conversaId), (atual) => {
-    if (atual === undefined) return atual;
-    const existe = atual.pages.some((pagina) => pagina.itens.some((m) => m.id === mensagem.id));
-    const pages = atual.pages.map((pagina, indice) => {
-      if (existe)
-        return { ...pagina, itens: pagina.itens.map((m) => (m.id === mensagem.id ? mensagem : m)) };
-      return indice === 0 ? { ...pagina, itens: [mensagem, ...pagina.itens] } : pagina;
-    });
-    return { ...atual, pages };
-  });
+function gravarNoHistorico(
+  queryClient: QueryClient,
+  conversaId: string,
+  mensagem: Mensagem,
+) {
+  queryClient.setQueryData<InfiniteData<Pagina, string>>(
+    chaves.mensagens(conversaId),
+    (atual) => {
+      if (atual === undefined) return atual;
+      const existe = atual.pages.some((pagina) =>
+        pagina.itens.some((m) => m.id === mensagem.id),
+      );
+      const pages = atual.pages.map((pagina, indice) => {
+        if (existe)
+          return {
+            ...pagina,
+            itens: pagina.itens.map((m) =>
+              m.id === mensagem.id ? mensagem : m,
+            ),
+          };
+        return indice === 0
+          ? { ...pagina, itens: [mensagem, ...pagina.itens] }
+          : pagina;
+      });
+      return { ...atual, pages };
+    },
+  );
 }
 
 function descartar(queryClient: QueryClient, envio: Envio) {
   const cache = queryClient.getMutationCache();
-  cache.findAll({ predicate: (m) => m.state.variables === envio }).forEach((m) => cache.remove(m));
+  cache
+    .findAll({ predicate: (m) => m.state.variables === envio })
+    .forEach((m) => cache.remove(m));
 }
 
 // envios da mesma conversa saem em fila, na ordem em que foram feitos; falhou, fica até tentar de novo
@@ -122,7 +153,9 @@ export function useEnviar(conversaId: string) {
     onError: (erro) => {
       // 409: perdeu a conversa ou a janela fechou; reler troca a caixa pelo aviso certo
       if (ehStatus(erro, 409))
-        void queryClient.invalidateQueries({ queryKey: chaves.conversa(conversaId) });
+        void queryClient.invalidateQueries({
+          queryKey: chaves.conversa(conversaId),
+        });
     },
   }).mutate;
 }
