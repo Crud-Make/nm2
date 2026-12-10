@@ -138,12 +138,14 @@ components:
         email: { type: string, format: email }
         papel: { type: string, enum: [admin, gestor, atendente] }
         donoPlataforma: { type: boolean, description: "e-mail em DONOS_PLATAFORMA (spec 025): vê a tela Chaves" }
+        fotoUrl: { type: string, description: "GET /v1/eu/foto com versão; ausente sem foto" }
         escritorio:
           type: object
           required: [id, nome]
           properties:
             id: { type: string, format: uuid }
             nome: { type: string }
+            logoUrl: { type: string, description: "GET /v1/escritorio/logo com versão; ausente sem logo" }
     ChavePlataforma:
       type: object
       required: [provedor, estado, origem]
@@ -4290,6 +4292,241 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Eu" }
           description: Usuário da sessão
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    patch:
+      operationId: atualizarEu
+      summary: Troca o nome de quem está logado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "200":
+          description: Usuário da sessão
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Eu" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/eu/foto:
+    get:
+      operationId: fotoEu
+      summary: Foto de quem está logado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      responses:
+        "200":
+          description: A imagem
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: trocarFotoEu
+      summary: Troca a foto de quem está logado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 2200000 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary, description: "png, jpeg ou webp até 2 MB" }
+      responses:
+        "204": { description: Feito }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerFotoEu
+      summary: Remove a foto de quem está logado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/eu/senha:
+    post:
+      operationId: trocarSenha
+      summary: Troca a senha conferindo a atual
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [senhaAtual, senhaNova]
+              properties:
+                senhaAtual: { type: string, maxLength: 128 }
+                senhaNova: { type: string, minLength: 8, maxLength: 128, description: "diferente do e-mail" }
+      responses:
+        "204": { description: Feito }
+        "422": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/usuarios/{id}/foto:
+    get:
+      operationId: fotoUsuario
+      summary: Foto de um usuário do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: A imagem
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/escritorio:
+    patch:
+      operationId: atualizarEscritorio
+      summary: Troca o nome do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        "204": { description: Feito }
+        "403": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/escritorio/logo:
+    get:
+      operationId: logoEscritorio
+      summary: Logo do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      responses:
+        "200":
+          description: A imagem
+          content:
+            image/*:
+              schema: { type: string, format: binary }
+        "404": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: trocarLogoEscritorio
+      summary: Troca a logo do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 2200000 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary, description: "png, jpeg ou webp até 2 MB" }
+      responses:
+        "204": { description: Feito }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerLogoEscritorio
+      summary: Remove a logo do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração pessoal
+      responses:
+        "204": { description: Feito }
+        "403": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas:
