@@ -17,6 +17,7 @@ import {
   LINK_DAS_CONEXOES,
   LINK_DOS_TEMPLATES,
   LINK_DAS_CHAVES,
+  LINK_DO_GERAL,
   LINK_DAS_RESPOSTAS,
   LINK_DA_EQUIPE,
   LINK_DO_FINANCEIRO,
@@ -161,6 +162,11 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("templates", "Templates", "ambos", "Agentes de IA", "templates", true, {
     link: LINK_DOS_TEMPLATES,
     caminho: "/templates",
+  }),
+  item("geral", "Geral", "ambos", "Configurações", "engrenagem", true, {
+    lugar: "configuracoes",
+    link: LINK_DO_GERAL,
+    caminho: "/configuracoes",
   }),
   item("respostas", "Respostas rápidas", "ambos", "Configurações", "templates", true, {
     lugar: "configuracoes",

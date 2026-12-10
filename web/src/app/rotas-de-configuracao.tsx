@@ -1,5 +1,6 @@
 import { createRoute } from "@tanstack/react-router";
 
+import { TelaGeral } from "@/features/configuracoes-gerais";
 import { TelaDeRespostasRapidas } from "@/features/respostas-rapidas";
 import { TelaDeTemplates } from "@/features/templates";
 
@@ -24,4 +25,10 @@ const respostasRapidas = createRoute({
   },
 });
 
-export const rotasDeConfiguracao = [templates, respostasRapidas] as const;
+const geral = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/configuracoes",
+  component: TelaGeral,
+});
+
+export const rotasDeConfiguracao = [templates, respostasRapidas, geral] as const;
