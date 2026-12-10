@@ -1,4 +1,9 @@
-import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
@@ -37,7 +42,10 @@ export function usePorAdvogado() {
   return useQuery({
     queryKey: [...chaves.raiz, "por-advogado"],
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/movimentacoes/por-advogado"), "agrupar por advogado"),
+      exigir(
+        await cliente.GET("/v1/movimentacoes/por-advogado"),
+        "agrupar por advogado",
+      ),
   });
 }
 
@@ -57,7 +65,11 @@ export function useCiencia() {
         : await cliente.DELETE("/v1/movimentacoes/{id}/ciencia", opcoes);
       // 204 sem corpo: exigir() pede corpo, então confere só o status
       if (!resposta.response.ok)
-        throw new ErroDaApi(resposta.response.status, undefined, dar ? "dar ciencia" : "desfazer ciencia");
+        throw new ErroDaApi(
+          resposta.response.status,
+          undefined,
+          dar ? "dar ciencia" : "desfazer ciencia",
+        );
     },
     onSuccess: aoMudar,
   });
@@ -68,7 +80,9 @@ export function useCienciaEmLote() {
   return useMutation({
     mutationFn: async (ids: string[]) =>
       exigir(
-        await cliente.POST("/v1/movimentacoes/ciencia-em-lote", { body: { ids } }),
+        await cliente.POST("/v1/movimentacoes/ciencia-em-lote", {
+          body: { ids },
+        }),
         "dar ciencia em lote",
       ),
     onSuccess: aoMudar,

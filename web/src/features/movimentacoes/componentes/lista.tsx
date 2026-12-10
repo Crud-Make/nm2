@@ -39,7 +39,12 @@ export function ListaDeMovimentacoes({
         Só sem cliente
       </label>
       <div className="min-h-0 flex-1">
-        <Corpo consulta={consulta} semCliente={semCliente} aberta={aberta} aoMudar={aoMudar} />
+        <Corpo
+          consulta={consulta}
+          semCliente={semCliente}
+          aberta={aberta}
+          aoMudar={aoMudar}
+        />
       </div>
     </div>
   );
@@ -62,7 +67,14 @@ function Corpo({
   }
   const itens = consulta.data.pages.flatMap((p) => p.itens);
   if (itens.length === 0) return <Vazia semCliente={semCliente} />;
-  return <Itens consulta={consulta} itens={itens} aberta={aberta} aoMudar={aoMudar} />;
+  return (
+    <Itens
+      consulta={consulta}
+      itens={itens}
+      aberta={aberta}
+      aoMudar={aoMudar}
+    />
+  );
 }
 
 function Vazia({ semCliente }: { semCliente: boolean }) {
@@ -77,7 +89,10 @@ function Vazia({ semCliente }: { semCliente: boolean }) {
   );
 }
 
-interface ItensProps extends Pick<FiltrosDeMovimentacoes, "aberta" | "aoMudar"> {
+interface ItensProps extends Pick<
+  FiltrosDeMovimentacoes,
+  "aberta" | "aoMudar"
+> {
   consulta: ReturnType<typeof useMovimentacoes>;
   itens: Movimentacao[];
 }
@@ -87,7 +102,10 @@ function Itens({ consulta, itens, aberta, aoMudar }: ItensProps) {
   const podeCarregar = hasNextPage && !isFetchingNextPage;
   function aoRolar(e: UIEvent<HTMLDivElement>) {
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (podeCarregar && scrollHeight - scrollTop - clientHeight < FOLGA_PARA_CARREGAR)
+    if (
+      podeCarregar &&
+      scrollHeight - scrollTop - clientHeight < FOLGA_PARA_CARREGAR
+    )
       void fetchNextPage();
   }
   return (
@@ -95,7 +113,11 @@ function Itens({ consulta, itens, aberta, aoMudar }: ItensProps) {
       <ul className="space-y-px px-2 py-1">
         {itens.map((m) => (
           <li key={m.id}>
-            <Linha item={m} aberta={m.id === aberta} aoAbrir={() => aoMudar({ aberta: m.id })} />
+            <Linha
+              item={m}
+              aberta={m.id === aberta}
+              aoAbrir={() => aoMudar({ aberta: m.id })}
+            />
           </li>
         ))}
       </ul>
@@ -122,7 +144,8 @@ interface LinhaProps {
 }
 
 function Linha({ item, aberta, aoAbrir }: LinhaProps) {
-  const resumo = item.assunto ?? item.leitura?.resumoEquipe ?? "Lançada pela equipe";
+  const resumo =
+    item.assunto ?? item.leitura?.resumoEquipe ?? "Lançada pela equipe";
   return (
     <button
       type="button"
@@ -137,7 +160,10 @@ function Linha({ item, aberta, aoAbrir }: LinhaProps) {
         <span className="truncate text-sm font-medium tabular-nums">
           {formatarCnj(item.numeroCnj)}
         </span>
-        <time dateTime={item.recebidoEm} className="shrink-0 text-xs text-muted-foreground">
+        <time
+          dateTime={item.recebidoEm}
+          className="shrink-0 text-xs text-muted-foreground"
+        >
           {horario(item.recebidoEm)}
         </time>
       </span>
@@ -150,7 +176,9 @@ function Linha({ item, aberta, aoAbrir }: LinhaProps) {
           item.cliente.nome
         )}
       </span>
-      <span className="mt-0.5 block truncate text-xs text-muted-foreground">{resumo}</span>
+      <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+        {resumo}
+      </span>
     </button>
   );
 }

@@ -15,8 +15,12 @@ afterAll(() => servidor.close());
 
 function montar(ui: React.ReactNode) {
   servidor.use(...criarHandlersDeMovimentacoes());
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  return render(
+    <QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>,
+  );
 }
 
 describe("movimentações", () => {
@@ -28,7 +32,9 @@ describe("movimentações", () => {
 
   it("lista com número formatado e selo sem cliente", async () => {
     montar(<ListaDeMovimentacoes semCliente={false} aoMudar={() => {}} />);
-    expect((await screen.findAllByText("sem cliente")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("sem cliente")).length).toBeGreaterThan(
+      0,
+    );
     expect(screen.getAllByText("Maria Souza").length).toBeGreaterThan(0);
   });
 
@@ -40,9 +46,15 @@ describe("movimentações", () => {
 
   it("liga a um cliente buscando a partir de 2 letras", async () => {
     montar(<DetalheDaMovimentacao id="00000000-0000-4000-8000-000000000001" />);
-    fireEvent.click(await screen.findByRole("button", { name: "Ligar a um cliente" }));
-    fireEvent.change(screen.getByLabelText("Buscar cliente"), { target: { value: "Ma" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Mariana Alves" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ligar a um cliente" }),
+    );
+    fireEvent.change(screen.getByLabelText("Buscar cliente"), {
+      target: { value: "Ma" },
+    });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Mariana Alves" }),
+    );
     expect(await screen.findByText("Mariana Alves")).toBeTruthy();
   });
 

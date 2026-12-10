@@ -28,16 +28,24 @@ export function LigarACliente({ processoId, cliente }: Props) {
   const busca = useAtrasado(texto.trim());
   const contatos = useContatos(busca.length >= MINIMO_DE_LETRAS ? busca : "");
   const ligar = useLigar(processoId);
-  const resultados = busca.length >= MINIMO_DE_LETRAS ? contatos.data?.itens : undefined;
+  const resultados =
+    busca.length >= MINIMO_DE_LETRAS ? contatos.data?.itens : undefined;
 
   return (
-    <section aria-label="Cliente do processo" className="space-y-2 rounded-lg border p-3">
+    <section
+      aria-label="Cliente do processo"
+      className="space-y-2 rounded-lg border p-3"
+    >
       <div className="flex items-center justify-between gap-2 text-sm">
         <span>
           Cliente: <strong>{cliente?.nome ?? "sem cliente"}</strong>
         </span>
         {!aberto && (
-          <Button variante="contorno" className="h-8" onClick={() => definirAberto(true)}>
+          <Button
+            variante="contorno"
+            className="h-8"
+            onClick={() => definirAberto(true)}
+          >
             {cliente === undefined ? "Ligar a um cliente" : "Trocar cliente"}
           </Button>
         )}
@@ -67,12 +75,20 @@ interface BuscaProps {
   texto: string;
   aoDigitar: (texto: string) => void;
   contatos: ReturnType<typeof useContatos>;
-  resultados: NonNullable<ReturnType<typeof useContatos>["data"]>["itens"] | undefined;
+  resultados:
+    NonNullable<ReturnType<typeof useContatos>["data"]>["itens"] | undefined;
   ligar: ReturnType<typeof useLigar>;
   aoLigar: (contatoId: string) => void;
 }
 
-function Busca({ texto, aoDigitar, contatos, resultados, ligar, aoLigar }: BuscaProps) {
+function Busca({
+  texto,
+  aoDigitar,
+  contatos,
+  resultados,
+  ligar,
+  aoLigar,
+}: BuscaProps) {
   return (
     <div className="space-y-2">
       <Input
@@ -92,7 +108,9 @@ function Busca({ texto, aoDigitar, contatos, resultados, ligar, aoLigar }: Busca
         </p>
       )}
       {resultados?.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nenhum cliente com esse nome.</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhum cliente com esse nome.
+        </p>
       )}
       <ul className="space-y-1">
         {resultados?.map((c) => (

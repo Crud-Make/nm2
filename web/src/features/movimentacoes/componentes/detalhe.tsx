@@ -22,7 +22,8 @@ interface Props {
 }
 
 export function DetalheDaMovimentacao({ id, aoFazerPeca }: Props) {
-  if (id === undefined) return <EstadoVazio titulo="Escolha uma movimentação" />;
+  if (id === undefined)
+    return <EstadoVazio titulo="Escolha uma movimentação" />;
   return <Detalhe key={id} id={id} aoFazerPeca={aoFazerPeca} />;
 }
 
@@ -85,11 +86,19 @@ function FazerPeca({
   );
 }
 
-function Cabecalho({ m, aoFazerPeca }: { m: Movimentacao; aoFazerPeca: Props["aoFazerPeca"] }) {
+function Cabecalho({
+  m,
+  aoFazerPeca,
+}: {
+  m: Movimentacao;
+  aoFazerPeca: Props["aoFazerPeca"];
+}) {
   return (
     <header className="space-y-1">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="text-lg font-semibold tabular-nums">{formatarCnj(m.numeroCnj)}</h2>
+        <h2 className="text-lg font-semibold tabular-nums">
+          {formatarCnj(m.numeroCnj)}
+        </h2>
         {aoFazerPeca && <FazerPeca m={m} aoFazerPeca={aoFazerPeca} />}
       </div>
       {m.assunto !== undefined && <p className="text-sm">{m.assunto}</p>}

@@ -1,13 +1,16 @@
 import { useState } from "react";
 
-import type { components } from "@/api/esquema";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useCienciaEmLote, useMovimentacoesPorCiencia, usePorAdvogado } from "../api/ciencia";
+import {
+  useCienciaEmLote,
+  useMovimentacoesPorCiencia,
+  usePorAdvogado,
+} from "../api/ciencia";
 import { LinhaDeCiencia } from "./linha-de-ciencia";
 
-type Grupo = components["schemas"]["MovimentacoesPorAdvogado"]["itens"][number];
+type Grupo = NonNullable<ReturnType<typeof usePorAdvogado>["data"]>["itens"][number];
 
 interface Props {
   aberta?: string;
@@ -21,7 +24,9 @@ export function MovimentacoesPorAdvogado({ aberta, aoAbrir }: Props) {
   const todas = useMovimentacoesPorCiencia({ ciencia: "pendente" });
   const tribunais = [
     ...new Set(
-      (todas.data?.pages ?? []).flatMap((p) => p.itens.flatMap((m) => m.tribunal ?? [])),
+      (todas.data?.pages ?? []).flatMap((p) =>
+        p.itens.flatMap((m) => m.tribunal ?? []),
+      ),
     ),
   ].sort();
 
@@ -37,8 +42,8 @@ export function MovimentacoesPorAdvogado({ aberta, aoAbrir }: Props) {
   if (comPendentes.length === 0)
     return (
       <EstadoVazio titulo="Tudo em dia">
-        Nenhuma movimentação esperando ciência. O que chegar dos tribunais aparece aqui, separado
-        por advogado.
+        Nenhuma movimentação esperando ciência. O que chegar dos tribunais
+        aparece aqui, separado por advogado.
       </EstadoVazio>
     );
   return (
@@ -80,7 +85,11 @@ interface ColunaProps extends Props {
 
 function Coluna({ grupo, tribunal, aberta, aoAbrir }: ColunaProps) {
   const advogadoId = grupo.advogado?.id;
-  const consulta = useMovimentacoesPorCiencia({ ciencia: "pendente", advogadoId, tribunal });
+  const consulta = useMovimentacoesPorCiencia({
+    ciencia: "pendente",
+    advogadoId,
+    tribunal,
+  });
   const lote = useCienciaEmLote();
   // sem advogado não tem filtro na API: vem a fila toda e fica só quem não tem advogado
   const itens = (consulta.data?.pages ?? [])
@@ -104,7 +113,9 @@ function Coluna({ grupo, tribunal, aberta, aoAbrir }: ColunaProps) {
           disabled={lote.isPending || itens.length === 0}
           onClick={() => lote.mutate(itens.map((m) => m.id))}
         >
-          {lote.isPending ? "Dando ciência…" : `Dar ciência nas ${itens.length}`}
+          {lote.isPending
+            ? "Dando ciência…"
+            : `Dar ciência nas ${itens.length}`}
         </Button>
       </header>
       {lote.isError && (
@@ -126,7 +137,12 @@ function Coluna({ grupo, tribunal, aberta, aoAbrir }: ColunaProps) {
           </p>
         ) : (
           itens.map((m) => (
-            <LinhaDeCiencia key={m.id} item={m} aberta={m.id === aberta} aoAbrir={aoAbrir} />
+            <LinhaDeCiencia
+              key={m.id}
+              item={m}
+              aberta={m.id === aberta}
+              aoAbrir={aoAbrir}
+            />
           ))
         )}
         {consulta.hasNextPage && (

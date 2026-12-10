@@ -44,12 +44,17 @@ export function LinhaDeCiencia({ item, aberta, aoAbrir }: Props) {
           <span className="min-w-0 flex-1 truncate text-[13px] font-medium tabular-nums">
             {formatarCnj(item.numeroCnj)}
           </span>
-          <time dateTime={item.recebidoEm} className="shrink-0 text-xs text-muted-foreground">
+          <time
+            dateTime={item.recebidoEm}
+            className="shrink-0 text-xs text-muted-foreground"
+          >
             {horario(item.recebidoEm)}
           </time>
         </span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-          {[item.tribunal, item.cliente?.nome, item.assunto].filter(Boolean).join(" · ")}
+          {[item.tribunal, item.cliente?.nome, item.assunto]
+            .filter(Boolean)
+            .join(" · ")}
         </span>
         {item.ciencia && (
           <span className="mt-0.5 block text-xs text-muted-foreground">
