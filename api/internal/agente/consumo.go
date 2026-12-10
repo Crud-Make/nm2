@@ -111,6 +111,11 @@ func (c consumo) bloqueado(ctx context.Context, tenant pgtype.UUID) bool {
 // somar põe o custo de uma chamada no mês, inclusive a que falhou (cenário 1); roda mesmo com o job no fim do prazo.
 // Falha aqui só loga: a conta do mês não derruba o atendimento.
 func (c consumo) somar(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+	c.somarDe(ctx, tenant, "atendimento", centavos)
+}
+
+// somarDe é o somar com a função que gastou, para o detalhe por dia da tela de custos.
+func (c consumo) somarDe(ctx context.Context, tenant pgtype.UUID, funcao string, centavos float64) {
 	if centavos <= 0 {
 		return
 	}
@@ -122,6 +127,9 @@ func (c consumo) somar(ctx context.Context, tenant pgtype.UUID, centavos float64
 	if err != nil {
 		slog.ErrorContext(ctx, "agente: somar o gasto do mês falhou", "erro", err)
 		return
+	}
+	if err := somarNoDia(ctx, c.pool, tenant, c.agora().In(fusoDoMes), funcao, centavos); err != nil {
+		slog.ErrorContext(ctx, "agente: somar o gasto do dia falhou", "erro", err)
 	}
 	// O total do mês vem da soma; da leitura só se usa o teto (não há query só do teto).
 	r, err := q.LerUsoDoMes(ctx, db.LerUsoDoMesParams{TenantID: tenant, Mes: mes})

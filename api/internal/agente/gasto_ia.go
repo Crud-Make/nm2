@@ -14,7 +14,7 @@ func TetoEstourado(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, 
 }
 
 // SomarGastoIA põe no gasto do mês o custo de uma chamada feita por outro módulo, com os avisos de 80% e do teto
-// (spec 023, cenário 1); falha ao somar só loga.
-func SomarGastoIA(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, tetoPadraoDolares, centavos float64) {
-	novoConsumo(pool, tetoPadraoDolares).somar(ctx, tenant, centavos)
+// (spec 023, cenário 1), com a função que gastou para o detalhe por dia; falha ao somar só loga.
+func SomarGastoIA(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, tetoPadraoDolares float64, funcao string, centavos float64) {
+	novoConsumo(pool, tetoPadraoDolares).somarDe(ctx, tenant, funcao, centavos)
 }
