@@ -1,32 +1,14 @@
 name: ci
 
+# Thiago, 09/12/2026: "remova todas as travas". Só sobra a busca de segredo.
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened, labeled, unlabeled]
-  # Na main, só os jobs de Go e do front rodam: deixam o cache pronto, porque PR só reaproveita cache salvo na main.
-  push:
-    branches: [main]
 
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  trava-pr:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Riscos e impactos + API Quality Gate
-        run: jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | bash scripts/trava-pr.sh "origin/${{ github.base_ref }}"
-
-  travas:
-    if: github.event_name == 'pull_request'
+  segredos:
     runs-on: ubuntu-latest
     env:
       GITLEAKS: "8.30.1"
@@ -35,21 +17,6 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-      - name: Tamanho de arquivo (Go e TypeScript)
-        run: bash scripts/limite-linhas.sh
-      - name: Migration aplicada não muda
-        run: bash scripts/trava-migration.sh "origin/${{ github.base_ref }}"
-      - name: Núcleo compartilhado só em chore/nucleo-* (decisão 020)
-        env:
-          BRANCH_DO_PR: ${{ github.head_ref }}
-        run: bash scripts/trava-nucleo.sh "$BRANCH_DO_PR" "origin/${{ github.base_ref }}"
-      - name: Hooks das travas (casos de nega e passa)
-        run: bash scripts/testa-travas.sh
-      # Os hooks rodam no Mac do Thiago, que tem bash 3.2: o que quebra só nele tem que quebrar aqui também.
-      - name: Hooks das travas no bash 3.2
-        run: |
-          docker run --rm -v "$PWD:/w" -w /w bash:3.2 bash -c \
-            'apk add -q --no-cache git jq && git config --global --add safe.directory "*" && bash scripts/testa-travas.sh'
       - name: Segredos (gitleaks, só os commits do PR)
         run: |
           arq="gitleaks_${GITLEAKS}_linux_x64.tar.gz"
@@ -57,175 +24,3 @@ jobs:
           echo "${GITLEAKS_SHA256}  ${arq}" | sha256sum -c -
           tar -xzf "$arq" gitleaks
           ./gitleaks git --redact --no-banner --log-opts="origin/${{ github.base_ref }}..HEAD" .
-
-  # Execução incremental: PR só roda o que as próprias mudanças afetam; na main roda tudo (deixa o cache pronto).
-  mudou:
-    runs-on: ubuntu-latest
-    outputs:
-      go: ${{ steps.diff.outputs.go }}
-      web: ${{ steps.diff.outputs.web }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - id: diff
-        run: |
-          if [ "${{ github.event_name }}" != pull_request ]; then
-            printf 'go=true\nweb=true\n' >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          arquivos="$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD)"
-          # Na dúvida, roda: só pula quando TODO arquivo mudado está numa lista do que comprovadamente não afeta o job.
-          # Sem `grep -qv`: com -q e -v juntos o GNU grep devolve 1 mesmo havendo linha fora da lista.
-          roda() { [ -n "$(grep -vE "$1" <<<"$arquivos" || true)" ] && echo true || echo false; }
-          {
-            # scripts/: nenhum job de Go usa; o web usa só o unslop-scan.py, então pula os .sh.
-            echo "go=$(roda '^(docs/|\.claude/|web/|scripts/|[^/]+\.md$)')"
-            echo "web=$(roda '^(docs/|\.claude/|api/|scripts/[^/]+\.sh$|[^/]+\.md$)')"
-          } >> "$GITHUB_OUTPUT"
-
-  # Lint e testes do Go em jobs paralelos: o tempo do PR é o do mais lento, não a soma.
-  go-lint:
-    needs: mudou
-    if: needs.mudou.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: api/go.mod
-          cache-dependency-path: api/go.sum
-      - name: golangci-lint (inclui gofmt)
-        uses: golangci/golangci-lint-action@v9
-        with:
-          version: v2.14.0
-          working-directory: api
-
-  # Estágio próprio e paralelo: o govulncheck olha se o código CHAMA a parte vulnerável, então roda a cada mudança no Go.
-  go-vuln:
-    needs: mudou
-    if: needs.mudou.outputs.go == 'true'
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: api
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: api/go.mod
-          cache-dependency-path: api/go.sum
-      - name: govulncheck
-        run: go run golang.org/x/vuln/cmd/govulncheck@v1.8.0 ./...
-
-  # Teste do Go fora do Actions (decisão 029): roda na máquina de quem implementou (scripts/testa-go.sh) e a prova vai no
-  # corpo do PR, seção "Testes do Go" (scripts/trava-pr.sh).
-
-  web:
-    needs: mudou
-    if: needs.mudou.outputs.web == 'true'
-    runs-on: ubuntu-latest
-    env:
-      COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
-    defaults:
-      run:
-        working-directory: web
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version-file: .node-version
-      - name: pnpm pelo corepack (versão do packageManager)
-        run: corepack enable
-      - name: Caminho do store do pnpm
-        id: pnpm
-        run: echo "store=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
-      - uses: actions/cache@v4
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: pnpm-${{ runner.os }}-${{ hashFiles('web/pnpm-lock.yaml') }}
-          restore-keys: pnpm-${{ runner.os }}-
-      - run: pnpm install --frozen-lockfile
-      - name: Cara de IA (regra telas.md; reprova os achados altos, os médios só avisam)
-        run: python3 -I ../scripts/unslop-scan.py src --max 3
-      - name: Tipos gerados do contrato (rota ou JSON mudou e o front não, o tsc quebra)
-        run: pnpm gerar:api
-      - name: "Ferramentas do Turno geradas do backend (spec 051, cenário 5: ferramenta sem rótulo quebra o teste)"
-        run: pnpm gerar:ferramentas
-      - name: Fronteiras entre features (dependency-cruiser; dívida em .dependency-cruiser-known.json)
-        run: pnpm fronteira
-      - name: Chamadas ao servidor só pelo cliente do contrato (scripts/trava-front.py)
-        run: python3 -I ../scripts/trava-front.py src
-      - name: Oxlint + oxfmt
-        run: pnpm lint
-      - name: tsc --noEmit
-        run: pnpm tipos
-      - name: Vitest
-        run: pnpm test
-      - name: Build
-        run: pnpm build
-
-  # Decisão 014: na main, com tudo verde, dispara a atualização da VPS na hora. A chave só roda o comando fixo do
-  # authorized_keys (systemctl --user start nm-atualiza.service); se a VPS não responder, o timer de 2 min cobre.
-  publica:
-    needs: [mudou, travas, go-lint, go-vuln, web]
-    if: >-
-      always() &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: publica-vps
-      cancel-in-progress: false
-    steps:
-      - name: Disparar a atualização da VPS
-        env:
-          CHAVE: ${{ secrets.VPS_PUBLICA_SSH }}
-        run: |
-          if [ -z "$CHAVE" ]; then
-            echo "Sem o segredo VPS_PUBLICA_SSH: a VPS se atualiza pelo timer." | tee -a "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          install -m 700 -d ~/.ssh
-          printf '%s\n' "$CHAVE" > ~/.ssh/publica && chmod 600 ~/.ssh/publica
-          echo '191.252.221.161 ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIyZTPylWFPb7182o9EaUxakT3dMbPA1xleLXz5s16k3' > ~/.ssh/known_hosts
-          if ssh -i ~/.ssh/publica -o BatchMode=yes -o ConnectTimeout=20 nm@191.252.221.161; then
-            echo "Atualização da VPS disparada." | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo "A VPS não respondeu; o timer de 2 min publica." | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-
-  # Último job: só roda se nenhum anterior falhou (pulado por não ser afetado conta como ok).
-  # Novos jobs de CI entram no `needs`.
-  auto-merge:
-    needs: [mudou, trava-pr, travas, go-lint, go-vuln, web]
-    if: >-
-      always() &&
-      !contains(needs.*.result, 'failure') &&
-      !contains(needs.*.result, 'cancelled') &&
-      github.event_name == 'pull_request' &&
-      !github.event.pull_request.draft &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !contains(github.event.pull_request.labels.*.name, 'segurar')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - name: Mesclar ou pedir ok
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-        run: |
-          if motivo="$(bash scripts/pode-mesclar.sh "origin/${{ github.base_ref }}")"; then
-            gh pr merge "$PR" --merge --delete-branch
-          else
-            echo "$motivo" | tee -a "$GITHUB_STEP_SUMMARY"
-            gh pr edit "$PR" --add-label precisa-ok
-          fi
