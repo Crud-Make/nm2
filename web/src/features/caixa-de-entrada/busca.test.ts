@@ -38,7 +38,8 @@ describe("busca na URL", () => {
   it("etiquetas da URL: só textos válidos, sem repetidas, até 20", () => {
     const muitas = Array.from({ length: 25 }, (_, i) => `e${i}`);
     expect(
-      validarBusca({ etiquetas: ["Urgente", " urgente", 3, "", "Família"] }).etiquetas,
+      validarBusca({ etiquetas: ["Urgente", " urgente", 3, "", "Família"] })
+        .etiquetas,
     ).toEqual(["Urgente", "Família"]);
     expect(validarBusca({ etiquetas: muitas }).etiquetas).toHaveLength(20);
     expect(validarBusca({ etiquetas: "Urgente" }).etiquetas).toBeUndefined();

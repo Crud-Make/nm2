@@ -17,7 +17,9 @@ export function useDesbloquearCliente(conversaId: string, contatoId: string) {
         "desbloquear cliente",
       ),
     onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: chaves.conversa(conversaId) });
+      void queryClient.invalidateQueries({
+        queryKey: chaves.conversa(conversaId),
+      });
       void queryClient.invalidateQueries({ queryKey: chaves.listas });
     },
   });

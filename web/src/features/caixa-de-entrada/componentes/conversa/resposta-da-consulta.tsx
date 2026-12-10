@@ -34,8 +34,16 @@ export function RespostaDaConsulta({ consultaId, responder }: Props) {
     if (pronto) responder.mutate({ consultaId, acao, texto: limpo });
   };
   return (
-    <form onSubmit={enviar} aria-label="Responder a consulta" className="space-y-2">
-      <EscolhaDaAcao acao={acao} desativado={responder.isPending} aoEscolher={setAcao} />
+    <form
+      onSubmit={enviar}
+      aria-label="Responder a consulta"
+      className="space-y-2"
+    >
+      <EscolhaDaAcao
+        acao={acao}
+        desativado={responder.isPending}
+        aoEscolher={setAcao}
+      />
       {/* o campo e o envio só aparecem depois da escolha: a faixa ocupa pouco enquanto ninguém responde */}
       {acao !== undefined && (
         <>
@@ -47,7 +55,11 @@ export function RespostaDaConsulta({ consultaId, responder }: Props) {
             erro={responder.isError && !ehStatus(responder.error, 409)}
           />
           <div className="flex justify-end">
-            <Button type="submit" className="h-8" disabled={!pronto || responder.isPending}>
+            <Button
+              type="submit"
+              className="h-8"
+              disabled={!pronto || responder.isPending}
+            >
               {responder.isPending ? "Enviando…" : "Enviar resposta"}
             </Button>
           </div>
@@ -118,7 +130,10 @@ function CampoDaResposta({ rotulo, texto, sobra, aoMudar, erro }: CampoProps) {
         className="w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none aria-invalid:border-destructive"
       />
       {sobra < 0 && (
-        <p role="status" className="text-xs font-medium text-destructive tabular-nums">
+        <p
+          role="status"
+          className="text-xs font-medium text-destructive tabular-nums"
+        >
           {-sobra} caracteres acima do limite de {LIMITE}
         </p>
       )}

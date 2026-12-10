@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 // até 15 minutos; passou, para sozinho e mostra a prévia (spec 005, cenário 8)
 export const LIMITE_DA_GRAVACAO_MS = 15 * 60 * 1000;
@@ -20,15 +26,26 @@ interface Sessao {
 
 function arquivoDa({ gravador, pedacos }: Sessao): File {
   const mime = gravador.mimeType || "audio/webm";
-  const extensao = mime.includes("mp4") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
+  const extensao = mime.includes("mp4")
+    ? "m4a"
+    : mime.includes("ogg")
+      ? "ogg"
+      : "webm";
   return new File(pedacos, `audio.${extensao}`, { type: mime });
 }
 
 // o navegador grava webm (Chrome) ou mp4 (Safari); o servidor converte para nota de voz (decisão 008)
-async function abrirGravador(aoParar: (sessao: Sessao) => void): Promise<Sessao> {
+async function abrirGravador(
+  aoParar: (sessao: Sessao) => void,
+): Promise<Sessao> {
   const fluxo = await navigator.mediaDevices.getUserMedia({ audio: true });
-  const sessao: Sessao = { gravador: new MediaRecorder(fluxo), pedacos: [], fim: "previa" };
-  sessao.gravador.ondataavailable = (evento) => sessao.pedacos.push(evento.data);
+  const sessao: Sessao = {
+    gravador: new MediaRecorder(fluxo),
+    pedacos: [],
+    fim: "previa",
+  };
+  sessao.gravador.ondataavailable = (evento) =>
+    sessao.pedacos.push(evento.data);
   sessao.gravador.onstop = () => {
     fluxo.getTracks().forEach((faixa) => faixa.stop());
     aoParar(sessao);
@@ -53,7 +70,8 @@ export function useGravador(aoEnviar: (arquivo: File) => void) {
   const aoParar = useCallback(
     (fim: Sessao) => {
       sessao.current = null;
-      if (fim.fim === "descartar" || fim.pedacos.length === 0) return setEstado({ fase: "parado" });
+      if (fim.fim === "descartar" || fim.pedacos.length === 0)
+        return setEstado({ fase: "parado" });
       const arquivo = arquivoDa(fim);
       if (fim.fim === "enviar") {
         enviar.current(arquivo);
@@ -65,7 +83,8 @@ export function useGravador(aoEnviar: (arquivo: File) => void) {
   );
 
   const comecar = useCallback(async () => {
-    if (navigator.mediaDevices === undefined) return setEstado({ fase: "sem-permissao" });
+    if (navigator.mediaDevices === undefined)
+      return setEstado({ fase: "sem-permissao" });
     setEstado({ fase: "pedindo" });
     try {
       sessao.current = await abrirGravador(aoParar);

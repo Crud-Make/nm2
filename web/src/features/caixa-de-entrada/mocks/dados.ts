@@ -4,7 +4,10 @@ import { AGENTE_LOCACAO, AGENTE_TRABALHISTA } from "./agentes";
 import { cliente, humano, ia, midia, PDF, type Rascunho } from "./rascunhos";
 
 const MINUTO = 60_000;
-const COLEGA = { id: "0199a1f0-0000-7000-8000-000000000002", nome: "Dr. Paulo" };
+const COLEGA = {
+  id: "0199a1f0-0000-7000-8000-000000000002",
+  nome: "Dr. Paulo",
+};
 
 function haMinutos(minutos: number, agora: number): string {
   return new Date(agora - minutos * MINUTO).toISOString();
@@ -13,12 +16,22 @@ function haMinutos(minutos: number, agora: number): string {
 // `ha`: minutos desde a última mensagem real (ou desde o fim da reunião)
 type Base = Omit<
   ConversaResumo,
-  "ultimaMensagemEm" | "aguardandoDesde" | "etiquetas" | "parada"
+  | "ultimaMensagemEm"
+  | "aguardandoDesde"
+  | "etiquetas"
+  | "parada"
+  | "fixada"
+  | "favorita"
+  | "silenciada"
+  | "arquivada"
+  | "naoLida"
 > & {
   minutos: number;
   esperando?: number;
   etiquetas?: string[];
-  parada?: Omit<NonNullable<ConversaResumo["parada"]>, "desde"> & { ha: number };
+  parada?: Omit<NonNullable<ConversaResumo["parada"]>, "desde"> & {
+    ha: number;
+  };
 };
 function contato(
   id: string,
@@ -60,7 +73,10 @@ const principais: Base[] = [
     id: "c-joao",
     tipoContato: "cliente",
     canal: "whatsapp",
-    contato: contato("joao", "João Pereira", { telefone: "+55 11 91234-5678", cpfFinal: "25" }),
+    contato: contato("joao", "João Pereira", {
+      telefone: "+55 11 91234-5678",
+      cpfFinal: "25",
+    }),
     previa: "Perfeito, envio o contrato ainda hoje.",
     naoLidas: 0,
     atendimento: "ia",
@@ -72,11 +88,16 @@ const principais: Base[] = [
     id: "c-beatriz",
     tipoContato: "cliente",
     canal: "whatsapp",
-    contato: contato("beatriz", "Ana Beatriz Rocha", { telefone: "+55 11 97777-1010" }),
+    contato: contato("beatriz", "Ana Beatriz Rocha", {
+      telefone: "+55 11 97777-1010",
+    }),
     previa: "Obrigada, doutora!",
     naoLidas: 0,
     atendimento: "humano",
-    assumidaPor: { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" },
+    assumidaPor: {
+      id: "0199a1f0-0000-7000-8000-000000000001",
+      nome: "Ana Lima",
+    },
     etiquetas: ["Trabalhista"],
     minutos: 90,
   },
@@ -84,14 +105,24 @@ const principais: Base[] = [
     id: "c-helena",
     tipoContato: "cliente",
     canal: "whatsapp",
-    contato: contato("helena", "Helena Duarte", { telefone: "+55 11 95555-2020" }),
+    contato: contato("helena", "Helena Duarte", {
+      telefone: "+55 11 95555-2020",
+    }),
     previa: "Por favor, não me mande mais mensagens.",
     naoLidas: 0,
     atendimento: "humano",
-    assumidaPor: { id: "0199a1f0-0000-7000-8000-000000000001", nome: "Ana Lima" },
+    assumidaPor: {
+      id: "0199a1f0-0000-7000-8000-000000000001",
+      nome: "Ana Lima",
+    },
     clienteBloqueado: true,
     minutos: 2000,
-    parada: { faixa: "em_risco", vez: "escritorio", motivo: "silencio", ha: 2000 },
+    parada: {
+      faixa: "em_risco",
+      vez: "escritorio",
+      motivo: "silencio",
+      ha: 2000,
+    },
   },
   {
     id: "c-carlos",
@@ -135,7 +166,12 @@ function antigas(): Base[] {
 
 // uma crítica com a vez do cliente e uma reunião que passou sem retorno; as demais ficam em dia
 const paradasAntigas: Partial<Record<number, Base["parada"]>> = {
-  1: { faixa: "critica", vez: "escritorio", motivo: "reuniao_sem_retorno", ha: 2000 },
+  1: {
+    faixa: "critica",
+    vez: "escritorio",
+    motivo: "reuniao_sem_retorno",
+    ha: 2000,
+  },
   3: { faixa: "critica", vez: "cliente", motivo: "silencio", ha: 4800 },
 };
 
@@ -143,10 +179,20 @@ export function criarConversas(agora = Date.now()): ConversaResumo[] {
   return [...principais, ...antigas()].map(
     ({ minutos, esperando, etiquetas, parada, ...resto }) => ({
       ...resto,
+      fixada: false,
+      favorita: false,
+      silenciada: false,
+      arquivada: false,
+      naoLida: false,
       etiquetas: etiquetas ?? [],
       ultimaMensagemEm: haMinutos(minutos, agora),
-      aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
-      parada: parada && { ...parada, ha: undefined, desde: haMinutos(parada.ha, agora) },
+      aguardandoDesde:
+        esperando === undefined ? undefined : haMinutos(esperando, agora),
+      parada: parada && {
+        ...parada,
+        ha: undefined,
+        desde: haMinutos(parada.ha, agora),
+      },
     }),
   );
 }
@@ -154,17 +200,28 @@ export function criarConversas(agora = Date.now()): ConversaResumo[] {
 const historicos: Record<string, Rascunho[]> = {
   "c-maria": [
     cliente(30, "Boa tarde! Fui demitida e não recebi a rescisão."),
-    ia(29, "Boa tarde, Maria! Sinto muito. Você tem a carteira de trabalho e o termo de rescisão?"),
+    ia(
+      29,
+      "Boa tarde, Maria! Sinto muito. Você tem a carteira de trabalho e o termo de rescisão?",
+    ),
     {
       ...cliente(20, "Tenho sim, segue a foto", "imagem"),
-      midia: midia("image/svg+xml", 48_213, { legenda: "Tenho sim, segue a foto" }),
+      midia: midia("image/svg+xml", 48_213, {
+        legenda: "Tenho sim, segue a foto",
+      }),
     },
-    ia(19, "Recebi, obrigado. Pelo que você contou, cabe uma ação trabalhista."),
+    ia(
+      19,
+      "Recebi, obrigado. Pelo que você contou, cabe uma ação trabalhista.",
+    ),
     cliente(4, "Quanto fica a ação? Preciso saber hoje"),
   ],
   "c-rafael": [
     cliente(60, undefined, "story_resposta"),
-    ia(59, "Oi, Rafael! Que bom que gostou do conteúdo. Posso ajudar com algo?"),
+    ia(
+      59,
+      "Oi, Rafael! Que bom que gostou do conteúdo. Posso ajudar com algo?",
+    ),
     cliente(41, "Quero falar com um advogado, por favor"),
   ],
   "c-joao": [
@@ -175,7 +232,10 @@ const historicos: Record<string, Rascunho[]> = {
       midia: midia(PDF, 245_760, { nomeArquivo: "contrato.pdf" }),
       reacao: "👍",
     },
-    { ...cliente(29, undefined, "audio"), midia: midia("audio/wav", 32_044, { voz: true }) },
+    {
+      ...cliente(29, undefined, "audio"),
+      midia: midia("audio/wav", 32_044, { voz: true }),
+    },
     {
       ...cliente(28, undefined, "video"),
       midia: midia("video/mp4", 4_200_000, { disponivel: false }),
@@ -185,7 +245,11 @@ const historicos: Record<string, Rascunho[]> = {
   ],
   "c-beatriz": [
     cliente(200, "A audiência foi remarcada?"),
-    humano(120, "Foi para quinta às 14h. Leve RG e carteira de trabalho.", "Ana Lima"),
+    humano(
+      120,
+      "Foi para quinta às 14h. Leve RG e carteira de trabalho.",
+      "Ana Lima",
+    ),
     {
       ...humano(119, "", "Ana Lima"),
       tipo: "documento",

@@ -10,7 +10,11 @@ function Legenda({ texto }: { texto: string }) {
 export function ConteudoDaMensagem({ mensagem }: { mensagem: Mensagem }) {
   const conteudo = conteudoDaMensagem(mensagem);
   if (conteudo.tipo === "apagada") {
-    return <p className="text-muted-foreground italic">Mensagem apagada pelo cliente</p>;
+    return (
+      <p className="text-muted-foreground italic">
+        Mensagem apagada pelo cliente
+      </p>
+    );
   }
   if (conteudo.tipo === "texto") {
     return <p className="break-words whitespace-pre-wrap">{conteudo.texto}</p>;

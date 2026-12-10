@@ -7,12 +7,16 @@ import { chaves } from "./chaves";
 import { chaveDoRetorno } from "./retorno";
 
 async function assumir(id: string) {
-  const resultado = await cliente.POST("/v1/conversas/{id}/assumir", { params: { path: { id } } });
+  const resultado = await cliente.POST("/v1/conversas/{id}/assumir", {
+    params: { path: { id } },
+  });
   return exigir(resultado, "assumir conversa");
 }
 
 async function devolver(id: string) {
-  const resultado = await cliente.POST("/v1/conversas/{id}/devolver", { params: { path: { id } } });
+  const resultado = await cliente.POST("/v1/conversas/{id}/devolver", {
+    params: { path: { id } },
+  });
   return exigir(resultado, "devolver conversa");
 }
 

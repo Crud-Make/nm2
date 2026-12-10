@@ -14,7 +14,10 @@ const base: Mensagem = {
   enviadaEm: new Date().toISOString(),
 };
 
-function montar(extra: Partial<Mensagem>, aoTentarDeNovo?: (m: Mensagem) => void) {
+function montar(
+  extra: Partial<Mensagem>,
+  aoTentarDeNovo?: (m: Mensagem) => void,
+) {
   const mensagem = { ...base, ...extra };
   return render(
     <ol>
@@ -26,21 +29,36 @@ function montar(extra: Partial<Mensagem>, aoTentarDeNovo?: (m: Mensagem) => void
   );
 }
 
-const enviada = { direcao: "enviada", autor: "humano", autorNome: "Ana Lima" } as const;
+const enviada = {
+  direcao: "enviada",
+  autor: "humano",
+  autorNome: "Ana Lima",
+} as const;
 
 describe("BalaoDeMensagem: mídia", () => {
   it("imagem abre grande, Esc fecha e o foco volta para a miniatura", () => {
     montar({
       tipo: "imagem",
-      midia: { disponivel: true, mime: "image/jpeg", tamanho: 9, legenda: "RG" },
+      midia: {
+        disponivel: true,
+        mime: "image/jpeg",
+        tamanho: 9,
+        legenda: "RG",
+      },
     });
     expect(screen.getByRole("img", { name: "RG" }).getAttribute("src")).toBe(
       "/v1/mensagens/m-1/midia",
     );
-    const miniatura = screen.getByRole("button", { name: "Abrir imagem em tamanho grande" });
+    const miniatura = screen.getByRole("button", {
+      name: "Abrir imagem em tamanho grande",
+    });
     fireEvent.click(miniatura);
-    const visualizador = screen.getByRole("dialog", { name: "Imagem em tamanho grande" });
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Fechar imagem" }));
+    const visualizador = screen.getByRole("dialog", {
+      name: "Imagem em tamanho grande",
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Fechar imagem" }),
+    );
     expect(visualizador).toBeTruthy();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -59,7 +77,9 @@ describe("BalaoDeMensagem: mídia", () => {
     });
     expect(screen.getByText("PDF · 240 KB")).toBeTruthy();
     const baixar = screen.getByRole("link", { name: "Baixar contrato.pdf" });
-    expect(baixar.getAttribute("href")).toBe("/v1/mensagens/m-1/midia?baixar=true");
+    expect(baixar.getAttribute("href")).toBe(
+      "/v1/mensagens/m-1/midia?baixar=true",
+    );
   });
 
   it("nota de voz ouvida tem microfone azul e player acessível", () => {
@@ -69,14 +89,21 @@ describe("BalaoDeMensagem: mídia", () => {
       status: "tocada",
       midia: { disponivel: true, mime: "audio/ogg", tamanho: 9, voz: true },
     });
-    expect(screen.getByRole("img", { name: "Nota de voz ouvida" })).toBeTruthy();
+    expect(
+      screen.getByRole("img", { name: "Nota de voz ouvida" }),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tocar áudio" })).toBeTruthy();
-    expect(screen.getByRole("slider", { name: "Posição do áudio" })).toBeTruthy();
+    expect(
+      screen.getByRole("slider", { name: "Posição do áudio" }),
+    ).toBeTruthy();
     expect(screen.getByText("0:00")).toBeTruthy();
   });
 
   it("sem o arquivo: baixando, e o vídeo antigo fica indisponível", () => {
-    montar({ tipo: "video", midia: { disponivel: false, mime: "video/mp4", tamanho: 9 } });
+    montar({
+      tipo: "video",
+      midia: { disponivel: false, mime: "video/mp4", tamanho: 9 },
+    });
     expect(screen.getByRole("status").textContent).toBe("Vídeo: baixando…");
     const antiga = new Date(Date.now() - 8 * 24 * 60 * 60_000).toISOString();
     montar({
@@ -89,9 +116,14 @@ describe("BalaoDeMensagem: mídia", () => {
   });
 
   it("imagem que não abre vira mídia indisponível", () => {
-    montar({ tipo: "imagem", midia: { disponivel: true, mime: "image/jpeg", tamanho: 9 } });
+    montar({
+      tipo: "imagem",
+      midia: { disponivel: true, mime: "image/jpeg", tamanho: 9 },
+    });
     fireEvent.error(screen.getByRole("img", { name: "Imagem" }));
-    expect(screen.getByRole("status").textContent).toBe("Imagem: mídia indisponível");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Imagem: mídia indisponível",
+    );
   });
 });
 
@@ -119,10 +151,22 @@ describe("BalaoDeMensagem: tiquinhos", () => {
 
   it("falhou mostra o motivo e tentar de novo só com quem reenvia", () => {
     const reenviar = vi.fn();
-    montar({ ...enviada, texto: "Oi", status: "falhou", erro: "a Meta não respondeu" }, reenviar);
-    expect(screen.getByRole("alert").textContent).toContain("Não enviada: a Meta não respondeu");
+    montar(
+      {
+        ...enviada,
+        texto: "Oi",
+        status: "falhou",
+        erro: "a Meta não respondeu",
+      },
+      reenviar,
+    );
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Não enviada: a Meta não respondeu",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(reenviar).toHaveBeenCalledWith(expect.objectContaining({ id: "m-1" }));
+    expect(reenviar).toHaveBeenCalledWith(
+      expect.objectContaining({ id: "m-1" }),
+    );
   });
 
   it("falhou sem reenvio não mostra botão", () => {

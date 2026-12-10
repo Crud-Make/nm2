@@ -9,7 +9,11 @@ const ROTA = "/v1/eventos";
 // o servidor manda {tipo, conversaId}; chat.digitando e chat.presenca trazem usuarioId
 // (decisões 005, zod na borda do SSE, e 016); clicknm.mudou.v1 traz listaId/espacoId (spec 055)
 const esquemaDoAviso = z
-  .object({ tipo: z.string(), conversaId: z.string().nullish(), usuarioId: z.string().nullish() })
+  .object({
+    tipo: z.string(),
+    conversaId: z.string().nullish(),
+    usuarioId: z.string().nullish(),
+  })
   .refine(
     (aviso) =>
       aviso.tipo === "movimentacao.recebida.v1" ||
@@ -69,7 +73,9 @@ function aplicarAviso(queryClient: QueryClient, aviso: Aviso) {
   void queryClient.invalidateQueries({ queryKey: chaves.listas });
   void queryClient.invalidateQueries({ queryKey: chaves.contagens });
   // a chave da conversa é prefixo das mensagens dela
-  void queryClient.invalidateQueries({ queryKey: chaves.conversa(aviso.conversaId) });
+  void queryClient.invalidateQueries({
+    queryKey: chaves.conversa(aviso.conversaId),
+  });
 }
 
 // mesma faixa do retry que o servidor manda; a espera dobra a cada fechamento seguido
@@ -78,7 +84,8 @@ const ESPERA_MAXIMA_MS = 8_000;
 const ESPERA_TETO_MS = 60_000;
 
 function esperaParaReabrir(fechamentosSeguidos: number): number {
-  const sorteada = ESPERA_MINIMA_MS + Math.random() * (ESPERA_MAXIMA_MS - ESPERA_MINIMA_MS);
+  const sorteada =
+    ESPERA_MINIMA_MS + Math.random() * (ESPERA_MAXIMA_MS - ESPERA_MINIMA_MS);
   return Math.min(sorteada * 2 ** fechamentosSeguidos, ESPERA_TETO_MS);
 }
 
@@ -94,7 +101,8 @@ export function useTempoReal(): void {
     let reabrir: ReturnType<typeof setTimeout> | undefined;
     let fechamentosSeguidos = 0;
     let caiu = false;
-    const releTudo = () => void queryClient.invalidateQueries({ queryKey: chaves.raiz });
+    const releTudo = () =>
+      void queryClient.invalidateQueries({ queryKey: chaves.raiz });
 
     const conectar = () => {
       reabrir = undefined;
@@ -111,7 +119,8 @@ export function useTempoReal(): void {
       };
       atual.onerror = () => {
         caiu = true;
-        if (atual.readyState !== EventSource.CLOSED || reabrir !== undefined) return;
+        if (atual.readyState !== EventSource.CLOSED || reabrir !== undefined)
+          return;
         // fechado de vez: o REST cai no 401 e o handler global leva ao login
         releTudo();
         reabrir = setTimeout(conectar, esperaParaReabrir(fechamentosSeguidos));

@@ -16,7 +16,11 @@ import { usePopover } from "../caixa-de-mensagem/use-popover";
 const MAXIMO_DE_SUGESTOES = 8;
 
 // pôr e tirar manda a lista inteira; enquanto salva, a tela já mostra a lista nova
-export function EtiquetasDaConversa({ conversa }: { conversa: ConversaResumo }) {
+export function EtiquetasDaConversa({
+  conversa,
+}: {
+  conversa: ConversaResumo;
+}) {
   const definir = useDefinirEtiquetas(conversa.id);
   const etiquetas = definir.isPending ? definir.variables : conversa.etiquetas;
   const salvar = (novas: string[]) => definir.mutate(novas);
@@ -41,7 +45,11 @@ export function EtiquetasDaConversa({ conversa }: { conversa: ConversaResumo }) 
           </li>
         ))}
       </ul>
-      <PorEtiqueta atuais={etiquetas} ocupado={definir.isPending} aoSalvar={salvar} />
+      <PorEtiqueta
+        atuais={etiquetas}
+        ocupado={definir.isPending}
+        aoSalvar={salvar}
+      />
       {definir.isError && (
         <p role="alert" className="text-xs text-destructive">
           Não foi possível salvar as etiquetas. Tente de novo.
@@ -79,7 +87,10 @@ function PorEtiqueta({ atuais, ocupado, aoSalvar }: PorProps) {
   );
 }
 
-function CampoDaEtiqueta({ atuais, aoSalvar }: Pick<PorProps, "atuais" | "aoSalvar">) {
+function CampoDaEtiqueta({
+  atuais,
+  aoSalvar,
+}: Pick<PorProps, "atuais" | "aoSalvar">) {
   const [texto, setTexto] = useState("");
   const [erro, setErro] = useState<string | undefined>(undefined);
   function por(valor: string) {
@@ -133,7 +144,10 @@ function Sugestoes({ atuais, texto, aoEscolher }: SugestoesProps) {
     .slice(0, MAXIMO_DE_SUGESTOES);
   if (sugestoes.length === 0) return null;
   return (
-    <ul aria-label="Etiquetas em uso" className="mt-1.5 max-h-48 overflow-y-auto">
+    <ul
+      aria-label="Etiquetas em uso"
+      className="mt-1.5 max-h-48 overflow-y-auto"
+    >
       {sugestoes.map((etiqueta) => (
         <li key={etiqueta}>
           <button

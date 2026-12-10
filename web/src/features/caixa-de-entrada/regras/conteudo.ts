@@ -15,7 +15,12 @@ const rotulos: Record<string, string> = {
 };
 
 export type TipoDeMidia = "imagem" | "video" | "audio" | "documento";
-const tiposDeMidia: readonly string[] = ["imagem", "video", "audio", "documento"];
+const tiposDeMidia: readonly string[] = [
+  "imagem",
+  "video",
+  "audio",
+  "documento",
+];
 
 function ehTipoDeMidia(tipo: string): tipo is TipoDeMidia {
   return tiposDeMidia.includes(tipo);
@@ -45,5 +50,9 @@ export function conteudoDaMensagem({
     return { tipo: "midia", tipoDeMidia: tipo, midia, legenda };
   }
   const rotulo = Object.hasOwn(rotulos, tipo) ? rotulos[tipo] : undefined;
-  return { tipo: "rotulo", rotulo: rotulo ?? "Mensagem não suportada", legenda };
+  return {
+    tipo: "rotulo",
+    rotulo: rotulo ?? "Mensagem não suportada",
+    legenda,
+  };
 }

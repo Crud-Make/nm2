@@ -9,8 +9,14 @@ export const AGENTE_TRABALHISTA = {
   id: "0199a1f0-0000-7000-8000-0000000000b1",
   nome: "Trabalhista",
 };
-export const AGENTE_LOCACAO = { id: "0199a1f0-0000-7000-8000-0000000000b2", nome: "Locação" };
-const AGENTE_ARQUIVADO = { id: "0199a1f0-0000-7000-8000-0000000000b3", nome: "Previdenciário" };
+export const AGENTE_LOCACAO = {
+  id: "0199a1f0-0000-7000-8000-0000000000b2",
+  nome: "Locação",
+};
+const AGENTE_ARQUIVADO = {
+  id: "0199a1f0-0000-7000-8000-0000000000b3",
+  nome: "Previdenciário",
+};
 
 const versao: Agente["publicada"] = {
   numero: 1,
@@ -37,7 +43,11 @@ export const AGENTES_DO_MOCK: Agente[] = [
   agente("atendimento"),
   agente("criado", AGENTE_TRABALHISTA),
   agente("criado", AGENTE_LOCACAO),
-  agente("criado", { ...AGENTE_ARQUIVADO, ligado: false, arquivadoEm: "2026-10-20T12:00:00Z" }),
+  agente("criado", {
+    ...AGENTE_ARQUIVADO,
+    ligado: false,
+    arquivadoEm: "2026-10-20T12:00:00Z",
+  }),
 ];
 
 export function handlersDeAgentes({ latencia }: { latencia: number }) {

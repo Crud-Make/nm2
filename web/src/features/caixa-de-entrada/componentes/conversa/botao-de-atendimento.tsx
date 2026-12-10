@@ -39,7 +39,10 @@ export function BotaoDeAtendimento({ conversa, euId }: Props) {
         </Button>
       )}
       {erro !== null && (
-        <p role="alert" className="max-w-48 text-right text-xs text-destructive">
+        <p
+          role="alert"
+          className="max-w-48 text-right text-xs text-destructive"
+        >
           {mensagemDeErro(erro)}
         </p>
       )}
