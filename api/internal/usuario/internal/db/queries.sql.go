@@ -57,7 +57,7 @@ func (q *Queries) BuscarConviteVivo(ctx context.Context, arg BuscarConviteVivoPa
 }
 
 const buscarUsuario = `-- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, t.id AS tenant_id, t.nome AS tenant_nome
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = $1 AND u.id = $2
@@ -74,8 +74,10 @@ type BuscarUsuarioRow struct {
 	Email      string
 	Papel      string
 	Ativo      bool
+	FotoMidia  pgtype.UUID
 	TenantID   pgtype.UUID
 	TenantNome string
+	LogoMidia  pgtype.UUID
 }
 
 func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (BuscarUsuarioRow, error) {
@@ -87,8 +89,10 @@ func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (B
 		&i.Email,
 		&i.Papel,
 		&i.Ativo,
+		&i.FotoMidia,
 		&i.TenantID,
 		&i.TenantNome,
+		&i.LogoMidia,
 	)
 	return i, err
 }
@@ -261,6 +265,52 @@ func (q *Queries) EmailTemConta(ctx context.Context, email string) (bool, error)
 	return exists, err
 }
 
+const fotoDoUsuario = `-- name: FotoDoUsuario :one
+SELECT foto_midia FROM usuarios WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type FotoDoUsuarioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// FOR UPDATE: quem troca a foto segura a linha até gravar a nova.
+func (q *Queries) FotoDoUsuario(ctx context.Context, arg FotoDoUsuarioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, fotoDoUsuario, arg.TenantID, arg.ID)
+	var foto_midia pgtype.UUID
+	err := row.Scan(&foto_midia)
+	return foto_midia, err
+}
+
+const gravarFoto = `-- name: GravarFoto :exec
+UPDATE usuarios SET foto_midia = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type GravarFotoParams struct {
+	FotoMidia pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GravarFoto(ctx context.Context, arg GravarFotoParams) error {
+	_, err := q.db.Exec(ctx, gravarFoto, arg.FotoMidia, arg.TenantID, arg.ID)
+	return err
+}
+
+const gravarLogo = `-- name: GravarLogo :exec
+UPDATE tenants SET logo_midia = $1 WHERE id = $2
+`
+
+type GravarLogoParams struct {
+	LogoMidia pgtype.UUID
+	TenantID  pgtype.UUID
+}
+
+func (q *Queries) GravarLogo(ctx context.Context, arg GravarLogoParams) error {
+	_, err := q.db.Exec(ctx, gravarLogo, arg.LogoMidia, arg.TenantID)
+	return err
+}
+
 const listarEquipe = `-- name: ListarEquipe :many
 SELECT id, nome, papel, email FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id
 `
@@ -297,6 +347,17 @@ func (q *Queries) ListarEquipe(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const logoDoEscritorio = `-- name: LogoDoEscritorio :one
+SELECT logo_midia FROM tenants WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LogoDoEscritorio(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, logoDoEscritorio, tenantID)
+	var logo_midia pgtype.UUID
+	err := row.Scan(&logo_midia)
+	return logo_midia, err
 }
 
 const nomesDeUsuarios = `-- name: NomesDeUsuarios :many
@@ -351,6 +412,27 @@ func (q *Queries) RevogarSessao(ctx context.Context, arg RevogarSessaoParams) (i
 	return result.RowsAffected(), nil
 }
 
+const senhaDoUsuario = `-- name: SenhaDoUsuario :one
+SELECT email, senha_hash FROM usuarios WHERE tenant_id = $1 AND id = $2
+`
+
+type SenhaDoUsuarioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type SenhaDoUsuarioRow struct {
+	Email     string
+	SenhaHash string
+}
+
+func (q *Queries) SenhaDoUsuario(ctx context.Context, arg SenhaDoUsuarioParams) (SenhaDoUsuarioRow, error) {
+	row := q.db.QueryRow(ctx, senhaDoUsuario, arg.TenantID, arg.ID)
+	var i SenhaDoUsuarioRow
+	err := row.Scan(&i.Email, &i.SenhaHash)
+	return i, err
+}
+
 const tocarSessao = `-- name: TocarSessao :execrows
 UPDATE sessoes
 SET ultimo_uso_em = now(), expira_em = least(now() + interval '12 hours', expira_absoluta_em)
@@ -364,6 +446,56 @@ type TocarSessaoParams struct {
 
 func (q *Queries) TocarSessao(ctx context.Context, arg TocarSessaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, tocarSessao, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarNome = `-- name: TrocarNome :execrows
+UPDATE usuarios SET nome = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type TrocarNomeParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) TrocarNome(ctx context.Context, arg TrocarNomeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarNome, arg.Nome, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarNomeEscritorio = `-- name: TrocarNomeEscritorio :exec
+UPDATE tenants SET nome = $1 WHERE id = $2
+`
+
+type TrocarNomeEscritorioParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) TrocarNomeEscritorio(ctx context.Context, arg TrocarNomeEscritorioParams) error {
+	_, err := q.db.Exec(ctx, trocarNomeEscritorio, arg.Nome, arg.TenantID)
+	return err
+}
+
+const trocarSenha = `-- name: TrocarSenha :execrows
+UPDATE usuarios SET senha_hash = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type TrocarSenhaParams struct {
+	SenhaHash string
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) TrocarSenha(ctx context.Context, arg TrocarSenhaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarSenha, arg.SenhaHash, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -426,4 +558,31 @@ func (q *Queries) ValidarSessao(ctx context.Context, tokenHash []byte) (ValidarS
 		&i.Email,
 	)
 	return i, err
+}
+
+const verFoto = `-- name: VerFoto :one
+SELECT foto_midia FROM usuarios WHERE tenant_id = $1 AND id = $2
+`
+
+type VerFotoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) VerFoto(ctx context.Context, arg VerFotoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, verFoto, arg.TenantID, arg.ID)
+	var foto_midia pgtype.UUID
+	err := row.Scan(&foto_midia)
+	return foto_midia, err
+}
+
+const verLogo = `-- name: VerLogo :one
+SELECT logo_midia FROM tenants WHERE id = $1
+`
+
+func (q *Queries) VerLogo(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, verLogo, tenantID)
+	var logo_midia pgtype.UUID
+	err := row.Scan(&logo_midia)
+	return logo_midia, err
 }
