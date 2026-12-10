@@ -1470,6 +1470,8 @@ type Movimentaco struct {
 	Origem         string
 	DataMovimento  pgtype.Date
 	CriadoPor      pgtype.UUID
+	CienciaEm      pgtype.Timestamptz
+	CienciaPor     pgtype.UUID
 }
 
 type NormaLegislacao struct {
@@ -1652,6 +1654,7 @@ type Processo struct {
 	Tribunal        pgtype.Text
 	Vara            pgtype.Text
 	Sistema         pgtype.Text
+	AdvogadoID      pgtype.UUID
 }
 
 type PromptsMinutum struct {
