@@ -325,6 +325,18 @@ type Candidato struct {
 	AtualizadoEm  pgtype.Timestamptz
 }
 
+type CartoesContum struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	Apelido    string
+	Bandeira   pgtype.Text
+	Ultimos4   pgtype.Text
+	Vencimento pgtype.Text
+	Ativo      bool
+	Observacao pgtype.Text
+	CriadoEm   pgtype.Timestamptz
+}
+
 type ChatAnexo struct {
 	TenantID        pgtype.UUID
 	ID              pgtype.UUID
@@ -577,6 +589,13 @@ type ConsumoIA struct {
 	AvisouTeto bool
 }
 
+type ConsumoIaDiario struct {
+	TenantID pgtype.UUID
+	Dia      pgtype.Date
+	Funcao   string
+	Centavos float64
+}
+
 type ContasEmail struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -709,6 +728,21 @@ type ConvitesEntrevistum struct {
 	Motivo         pgtype.Text
 	EnviadoEm      pgtype.Timestamptz
 	CriadoEm       pgtype.Timestamptz
+}
+
+type CustosPlataforma struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	Servico     string
+	Ativo       bool
+	Valor       pgtype.Numeric
+	Moeda       string
+	Ciclo       string
+	DiaCobranca pgtype.Int2
+	MesCobranca pgtype.Int2
+	CartaoID    pgtype.UUID
+	Observacao  pgtype.Text
+	CriadoEm    pgtype.Timestamptz
 }
 
 type DecisaoOrquestrador struct {
