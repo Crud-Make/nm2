@@ -238,6 +238,16 @@ type BloqueiosContato struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type CaixasMovimentacao struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	EmailOrigem   string
+	ResponsavelID pgtype.UUID
+	Ativa         bool
+	CriadoEm      pgtype.Timestamptz
+}
+
 type Campo struct {
 	TenantID          pgtype.UUID
 	ID                pgtype.UUID
@@ -1478,6 +1488,7 @@ type Movimentaco struct {
 	CriadoPor      pgtype.UUID
 	CienciaEm      pgtype.Timestamptz
 	CienciaPor     pgtype.UUID
+	CaixaID        pgtype.UUID
 }
 
 type NormaLegislacao struct {
@@ -1811,6 +1822,20 @@ type Reunio struct {
 	DesmarcadaEm      pgtype.Timestamptz
 }
 
+type ReunioesVenda struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	Titulo      string
+	Inicio      pgtype.Timestamptz
+	LinkReuniao pgtype.Text
+	Transcricao pgtype.Text
+	Analise     []byte
+	AnalisadaEm pgtype.Timestamptz
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
 type RevisoesPeca struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -2067,9 +2092,10 @@ type TempoLancamento struct {
 }
 
 type Tenant struct {
-	ID       pgtype.UUID
-	Nome     string
-	CriadoEm pgtype.Timestamptz
+	ID        pgtype.UUID
+	Nome      string
+	CriadoEm  pgtype.Timestamptz
+	LogoMidia pgtype.UUID
 }
 
 type TestemunhasAudiencium struct {
@@ -2158,6 +2184,7 @@ type Usuario struct {
 	SenhaHash string
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
+	FotoMidia pgtype.UUID
 }
 
 type VersaoMinuta struct {
