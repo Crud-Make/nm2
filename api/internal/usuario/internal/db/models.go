@@ -1654,7 +1654,6 @@ type Processo struct {
 	Tribunal        pgtype.Text
 	Vara            pgtype.Text
 	Sistema         pgtype.Text
-	AdvogadoID      pgtype.UUID
 }
 
 type PromptsMinutum struct {
@@ -2062,9 +2061,10 @@ type TempoLancamento struct {
 }
 
 type Tenant struct {
-	ID       pgtype.UUID
-	Nome     string
-	CriadoEm pgtype.Timestamptz
+	ID        pgtype.UUID
+	Nome      string
+	CriadoEm  pgtype.Timestamptz
+	LogoMidia pgtype.UUID
 }
 
 type TestemunhasAudiencium struct {
@@ -2153,6 +2153,7 @@ type Usuario struct {
 	SenhaHash string
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
+	FotoMidia pgtype.UUID
 }
 
 type VersaoMinuta struct {
