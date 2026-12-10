@@ -2692,6 +2692,24 @@ components:
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
     # Spec 036-A: funil de vendas (etapas, quadro e mover).
+    PlaybookEntrada:
+      type: object
+      additionalProperties: false
+      required: [objetivo, dicas, topicosProibidos]
+      properties:
+        objetivo: { type: string, maxLength: 1000 }
+        dicas: { type: string, maxLength: 8000 }
+        topicosProibidos: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 } }
+    Playbook:
+      type: object
+      required: [etapaId, etapaNome, objetivo, dicas, topicosProibidos]
+      properties:
+        etapaId: { type: string, format: uuid }
+        etapaNome: { type: string }
+        objetivo: { type: string }
+        dicas: { type: string }
+        topicosProibidos: { type: array, items: { type: string } }
+        atualizadoEm: { type: string, format: date-time }
     EtapaFunil:
       type: object
       description: etapa do funil do escritório; a ordem das colunas é a de `ordem` (spec 036, itens 1 a 3)
@@ -15889,6 +15907,101 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/playbooks:
+    get:
+      operationId: listarPlaybooks
+      summary: Playbook de cada etapa ativa do funil, na ordem (etapa sem playbook vem com campos vazios)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      responses:
+        "200":
+          description: Playbooks
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/Playbook" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/playbooks/{etapaId}:
+    parameters:
+      - { name: etapaId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: salvarPlaybook
+      summary: Grava o playbook da etapa (cria ou substitui)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 16384 }
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PlaybookEntrada" }
+      responses:
+        "200":
+          description: Playbook
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playbook" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarPlaybook
+      summary: Limpa o playbook da etapa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/playbook:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: lerPlaybookDoContato
+      summary: Playbook da etapa do funil em que o contato está (404 se não é lead ou a etapa não tem playbook)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-agente: { ferramenta: ler_playbook_da_etapa, autonomia: executar, descricao: "Lê o objetivo, as dicas e os tópicos proibidos da etapa do funil do contato; o agente de atendimento já recebe isso no prompt de cada turno" }
+      responses:
+        "200":
+          description: Playbook
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Playbook" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/arvore:
     get:

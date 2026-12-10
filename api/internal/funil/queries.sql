@@ -257,3 +257,29 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND etapa_id = sqlc.arg(de);
 
 -- name: ApagarEtapa :exec
 DELETE FROM etapas_funil WHERE tenant_id = $1 AND id = $2;
+
+-- name: ListarPlaybooks :many
+SELECT e.id AS etapa_id, e.rotulo, coalesce(p.objetivo, '')::text AS objetivo, coalesce(p.dicas, '')::text AS dicas,
+       coalesce(p.topicos_proibidos, '{}')::text[] AS topicos_proibidos, p.atualizado_em
+FROM etapas_funil e
+LEFT JOIN playbooks_etapa p ON p.tenant_id = e.tenant_id AND p.etapa_id = e.id
+WHERE e.tenant_id = $1 AND e.ativa
+ORDER BY e.ordem;
+
+-- name: SalvarPlaybook :one
+INSERT INTO playbooks_etapa (tenant_id, etapa_id, objetivo, dicas, topicos_proibidos)
+SELECT e.tenant_id, e.id, sqlc.arg(objetivo), sqlc.arg(dicas), sqlc.arg(topicos_proibidos)::text[]
+FROM etapas_funil e WHERE e.tenant_id = sqlc.arg(tenant_id) AND e.id = sqlc.arg(etapa_id)
+ON CONFLICT (tenant_id, etapa_id) DO UPDATE
+SET objetivo = excluded.objetivo, dicas = excluded.dicas, topicos_proibidos = excluded.topicos_proibidos, atualizado_em = now()
+RETURNING atualizado_em, (SELECT rotulo FROM etapas_funil WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(etapa_id))::text AS rotulo;
+
+-- name: ApagarPlaybook :exec
+DELETE FROM playbooks_etapa WHERE tenant_id = $1 AND etapa_id = $2;
+
+-- name: PlaybookDoContato :one
+SELECT e.id AS etapa_id, e.rotulo, p.objetivo, p.dicas, p.topicos_proibidos, p.atualizado_em
+FROM contatos_funil c
+JOIN etapas_funil e ON e.tenant_id = c.tenant_id AND e.id = c.etapa_id
+JOIN playbooks_etapa p ON p.tenant_id = c.tenant_id AND p.etapa_id = c.etapa_id
+WHERE c.tenant_id = $1 AND c.contato_id = $2;

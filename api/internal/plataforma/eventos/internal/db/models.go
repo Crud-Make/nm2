@@ -1617,6 +1617,15 @@ type PerfisEscritum struct {
 	AtualizadoEm      pgtype.Timestamptz
 }
 
+type PlaybooksEtapa struct {
+	TenantID         pgtype.UUID
+	EtapaID          pgtype.UUID
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	AtualizadoEm     pgtype.Timestamptz
+}
+
 type PosVendaContato struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID
@@ -1809,6 +1818,20 @@ type Reunio struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadaEm          pgtype.Timestamptz
 	DesmarcadaEm      pgtype.Timestamptz
+}
+
+type ReunioesVenda struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	Titulo      string
+	Inicio      pgtype.Timestamptz
+	LinkReuniao pgtype.Text
+	Transcricao pgtype.Text
+	Analise     []byte
+	AnalisadaEm pgtype.Timestamptz
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
 }
 
 type RevisoesPeca struct {
@@ -2067,9 +2090,10 @@ type TempoLancamento struct {
 }
 
 type Tenant struct {
-	ID       pgtype.UUID
-	Nome     string
-	CriadoEm pgtype.Timestamptz
+	ID        pgtype.UUID
+	Nome      string
+	CriadoEm  pgtype.Timestamptz
+	LogoMidia pgtype.UUID
 }
 
 type TestemunhasAudiencium struct {
@@ -2158,6 +2182,7 @@ type Usuario struct {
 	SenhaHash string
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
+	FotoMidia pgtype.UUID
 }
 
 type VersaoMinuta struct {
