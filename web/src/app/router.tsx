@@ -9,7 +9,7 @@ import {
 } from "@/features/caixa-de-entrada";
 import { EnsinarOAgente, TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
-import { TelaDaAgenda } from "@/features/agenda";
+import { PaginaDaAgenda, TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
@@ -218,7 +218,13 @@ const agenda = createRoute({
   validateSearch: validarConexoes,
   // a volta do Google pode ainda cair aqui: leva o resultado junto
   beforeLoad: ({ search }) => {
-    throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
+    if (search.conexao !== undefined) {
+      throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
+    }
+  },
+  component: function RotaAgenda() {
+    const { usuario } = agenda.useRouteContext();
+    return <PaginaDaAgenda admin={usuario.papel === "admin"} />;
   },
 });
 
