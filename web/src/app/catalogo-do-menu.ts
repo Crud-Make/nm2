@@ -17,6 +17,7 @@ import {
   LINK_DAS_CONEXOES,
   LINK_DOS_TEMPLATES,
   LINK_DAS_CHAVES,
+  LINK_DOS_CUSTOS,
   LINK_DO_GERAL,
   LINK_DAS_RESPOSTAS,
   LINK_DA_EQUIPE,
@@ -172,6 +173,11 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     lugar: "configuracoes",
     link: LINK_DAS_RESPOSTAS,
     caminho: "/respostas-rapidas",
+  }),
+  item("custos", "Custos", "ambos", "Configurações", "financeiro", true, {
+    lugar: "configuracoes",
+    link: LINK_DOS_CUSTOS,
+    caminho: "/custos",
   }),
   item("chaves", "Chaves", "ambos", "Configurações", "chaves", true, {
     lugar: "configuracoes",
