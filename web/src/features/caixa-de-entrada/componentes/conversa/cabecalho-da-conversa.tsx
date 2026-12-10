@@ -1,4 +1,5 @@
 import type { ConversaResumo } from "@/api/tipos";
+import { ReuniaoDeVenda } from "@/features/reuniao-de-venda";
 
 import {
   identificadorDoContato,
@@ -51,6 +52,7 @@ export function CabecalhoDaConversa({
         >
           MinutoNM
         </a>
+        <ReuniaoDeVenda contatoId={conversa.contato.id} />
         <LinkDosAtendimentos conversaId={conversa.id} />
         <BotaoDeAtendimento conversa={conversa} euId={euId} />
       </div>
