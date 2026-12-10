@@ -42,10 +42,10 @@ RETURNING id, contato_id;
 -- data_movimento = o dia do recebimento em São Paulo. Sem linha de volta (pgx.ErrNoRows): o e-mail já tinha virado
 -- movimentação; o job movimentacao.ler nasce na mesma transação só quando a linha entrou (spec 026, cenário 24).
 INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
-                           data_movimento, texto)
+                           data_movimento, texto, caixa_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(processo_id), 'email', sqlc.arg(email_id_externo)::text, sqlc.arg(remetente)::text,
         sqlc.arg(assunto)::text, sqlc.arg(recebido_em), (sqlc.arg(recebido_em)::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date,
-        sqlc.arg(texto))
+        sqlc.arg(texto), sqlc.narg(caixa_id))
 ON CONFLICT (tenant_id, email_id_externo) DO NOTHING
 RETURNING id;
 
@@ -544,3 +544,38 @@ LEFT JOIN usuarios u ON u.tenant_id = cl.tenant_id AND u.id = cl.advogado_id
 WHERE m.tenant_id = sqlc.arg(tenant_id)
 GROUP BY cl.advogado_id, u.nome
 ORDER BY pendentes DESC, advogado_nome;
+
+-- Caixas de movimentação (NM ONE, EmailsDeMovimentacao.tsx).
+
+-- name: ListarCaixasMovimentacao :many
+SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa,
+       count(m.id) AS total_recebidas, max(m.recebido_em)::timestamptz AS ultima_recebida_em
+FROM caixas_movimentacao c
+LEFT JOIN movimentacoes m ON m.tenant_id = c.tenant_id AND m.caixa_id = c.id
+WHERE c.tenant_id = $1
+GROUP BY c.id
+ORDER BY c.nome;
+
+-- name: CriarCaixaMovimentacao :one
+-- Sem linha de volta (pgx.ErrNoRows): o e-mail já estava cadastrado no escritório.
+INSERT INTO caixas_movimentacao (tenant_id, nome, email_origem, responsavel_id)
+SELECT sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(email_origem), sqlc.narg(responsavel_id)
+ON CONFLICT (tenant_id, email_origem) DO NOTHING
+RETURNING id;
+
+-- name: AtualizarCaixaMovimentacao :execrows
+UPDATE caixas_movimentacao
+SET nome = coalesce(sqlc.narg(nome), nome),
+    responsavel_id = CASE WHEN sqlc.arg(mudar_responsavel)::boolean THEN sqlc.narg(responsavel_id) ELSE responsavel_id END,
+    ativa = coalesce(sqlc.narg(ativa), ativa)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: RemoverCaixaMovimentacao :execrows
+DELETE FROM caixas_movimentacao WHERE tenant_id = $1 AND id = $2;
+
+-- name: CaixasDoEscritorio :many
+-- Para a leitura: o e-mail de cada caixa e se está ativa.
+SELECT id, email_origem, ativa FROM caixas_movimentacao WHERE tenant_id = $1;
+
+-- name: ResponsavelDoEscritorio :one
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE tenant_id = $1 AND id = $2);
