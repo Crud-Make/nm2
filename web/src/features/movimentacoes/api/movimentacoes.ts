@@ -50,9 +50,7 @@ export function useMovimentacao(id: string) {
     queryKey: chaves.item(id),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/movimentacoes/{id}", {
-          params: { path: { id } },
-        }),
+        await cliente.GET("/v1/movimentacoes/{id}", { params: { path: { id } } }),
         "ver movimentacao",
       ),
   });
