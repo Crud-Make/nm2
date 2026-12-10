@@ -323,10 +323,15 @@ components:
         custoCentavos: { type: number, minimum: 0 }
     ConversaResumo:
       type: object
-      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas, tipoContato]
+      required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas, tipoContato, fixada, favorita, silenciada, arquivada, naoLida]
       properties:
         id: { type: string, format: uuid }
         canal: { type: string, enum: [whatsapp, instagram] }
+        fixada: { type: boolean, description: "fixada no topo da lista (por conversa, como o NM ONE)" }
+        favorita: { type: boolean }
+        silenciada: { type: boolean, description: "não gera aviso de mensagem nova para a equipe" }
+        arquivada: { type: boolean, description: "fora da lista padrão; volta sozinha quando o cliente manda mensagem nova" }
+        naoLida: { type: boolean, description: "marcada manualmente como não lida (DELETE /lida); POST /lida limpa" }
         contato:
           type: object
           required: [id, nome]
@@ -4315,6 +4320,8 @@ paths:
         - { name: numero, in: query, description: "id do número de WhatsApp (GET /v1/whatsapp/numeros); ligado, o Instagram some", schema: { type: string, format: uuid } }
         - { name: etiquetas, in: query, style: form, explode: true, description: "etiquetas=a&etiquetas=b", schema: { type: array, maxItems: 20, items: { type: string, minLength: 1, maxLength: 40 } } }
         - { name: modoEtiquetas, in: query, description: "e = tem todas as etiquetas; ou = tem pelo menos uma", schema: { type: string, enum: [e, ou], default: e } }
+        - { name: favoritas, in: query, description: "true: só as favoritas", schema: { type: boolean } }
+        - { name: arquivadas, in: query, description: "true: só as arquivadas; ausente ou false: esconde as arquivadas. Fixadas vêm primeiro", schema: { type: boolean } }
         - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
         - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
       responses:
@@ -5705,6 +5712,153 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: marcarNaoLida
+      summary: "Marca a conversa como não lida (só interno; não desfaz o recibo enviado ao cliente) (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: marcar_nao_lida, autonomia: executar, descricao: "Marca a conversa como não lida (só interno; não desfaz o recibo enviado ao cliente)", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/fixada:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: fixarConversa
+      summary: "Fixa a conversa no topo da lista (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: fixar_conversa, autonomia: executar, descricao: "Fixa a conversa no topo da lista", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desafixarConversa
+      summary: "Tira a conversa do topo (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: desafixar_conversa, autonomia: executar, descricao: "Tira a conversa do topo", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/favorita:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: favoritarConversa
+      summary: "Marca a conversa como favorita (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: favoritar_conversa, autonomia: executar, descricao: "Marca a conversa como favorita", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desfavoritarConversa
+      summary: "Tira a conversa das favoritas (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: desfavoritar_conversa, autonomia: executar, descricao: "Tira a conversa das favoritas", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/silenciada:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: silenciarConversa
+      summary: "Silencia: mensagem nova dessa conversa não gera aviso para a equipe (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: silenciar_conversa, autonomia: executar, descricao: "Silencia: mensagem nova dessa conversa não gera aviso para a equipe", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: reativarAvisosConversa
+      summary: "Religa os avisos da conversa (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: reativar_avisos_conversa, autonomia: executar, descricao: "Religa os avisos da conversa", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/arquivada:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: arquivarConversa
+      summary: "Arquiva: some da lista padrão até o cliente mandar mensagem nova (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: arquivar_conversa, autonomia: executar, descricao: "Arquiva: some da lista padrão até o cliente mandar mensagem nova", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desarquivarConversa
+      summary: "Tira a conversa do arquivo (idempotente)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: desarquivar_conversa, autonomia: executar, descricao: "Tira a conversa do arquivo", evento: nenhum }
+      responses:
+        "204": { description: Feito }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/assumir:
     parameters:
