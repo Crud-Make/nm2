@@ -81,7 +81,7 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     link: LINK_DO_PAINEL,
     caminho: "/dashboard",
   }),
-  item("agenda", "Agenda", "ambos", "Começo do dia", "agenda", false, {
+  item("agenda", "Agenda", "ambos", "Começo do dia", "agenda", true, {
     link: LINK_DA_AGENDA,
     caminho: "/agenda",
   }),
