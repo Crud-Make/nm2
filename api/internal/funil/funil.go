@@ -42,13 +42,16 @@ var (
 
 // Etapa é o schema EtapaFunil do contrato.
 type Etapa struct {
-	ID        string `json:"id"`
-	Chave     string `json:"chave"`
-	Rotulo    string `json:"rotulo"`
-	Descricao string `json:"descricao"`
-	Ordem     int32  `json:"ordem"`
-	Ativa     bool   `json:"ativa"`
-	Propria   bool   `json:"propria"`
+	ID        string  `json:"id"`
+	Chave     string  `json:"chave"`
+	Rotulo    string  `json:"rotulo"`
+	Descricao string  `json:"descricao"`
+	Ordem     int32   `json:"ordem"`
+	Ativa     bool    `json:"ativa"`
+	Propria   bool    `json:"propria"`
+	Nome      string  `json:"nome"` // mesmo valor de rotulo (contrato da tela de etapas)
+	Cor       *string `json:"cor,omitempty"`
+	Fixa      bool    `json:"fixa"`
 }
 
 // Etapas lista as etapas do escritório na ordem configurada; o escritório sem nenhuma ganha as de fábrica (item 2).
@@ -63,9 +66,17 @@ func Etapas(ctx context.Context, b Banco, tenant pgtype.UUID) ([]Etapa, error) {
 	}
 	out := make([]Etapa, 0, len(linhas))
 	for _, l := range linhas {
-		out = append(out, Etapa{l.ID.String(), l.Chave, l.Rotulo, l.Descricao, l.Ordem, l.Ativa, l.Propria})
+		out = append(out, etapaDe(l))
 	}
 	return out, nil
+}
+
+func etapaDe(l db.ListarEtapasRow) Etapa {
+	e := Etapa{l.ID.String(), l.Chave, l.Rotulo, l.Descricao, l.Ordem, l.Ativa, l.Propria, l.Rotulo, nil, l.Fixa}
+	if l.Cor.Valid {
+		e.Cor = &l.Cor.String
+	}
+	return e
 }
 
 // Situacao é onde o contato está no funil, para outro módulo ler sem tocar em contatos_funil (037).

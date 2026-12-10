@@ -2693,9 +2693,12 @@ components:
     EtapaFunil:
       type: object
       description: etapa do funil do escritório; a ordem das colunas é a de `ordem` (spec 036, itens 1 a 3)
-      required: [id, chave, rotulo, descricao, ordem, ativa, propria]
+      required: [id, chave, rotulo, descricao, ordem, ativa, propria, nome, fixa]
       properties:
         id: { type: string, format: uuid }
+        nome: { type: string, minLength: 1, maxLength: 40, description: "mesmo valor de rotulo" }
+        cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+        fixa: { type: boolean, description: "lead_novo e fechamento: o sistema exige, não se apagam" }
         chave: { type: string, pattern: "^[a-z][a-z0-9_]{0,39}$" }
         rotulo: { type: string, minLength: 1, maxLength: 40 }
         descricao: { type: string, maxLength: 200 }
@@ -15440,6 +15443,38 @@ paths:
               schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EtapaFunil" } } } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarEtapaFunil
+      summary: Cria etapa no fim, antes de fechamento
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 40 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+      responses:
+        "201":
+          description: Etapa criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EtapaFunil" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: ajustarEtapasFunil
       summary: Grava a lista inteira de etapas (ordem = posição); chave nova vira etapa própria; nenhuma é apagada (spec 036, Fora do escopo, decisão 11)
@@ -15486,6 +15521,90 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/etapas-funil/ordem:
+    put:
+      operationId: ordenarEtapasFunil
+      summary: Grava a ordem das etapas; a lista traz todas (faltar ou sobrar = 422)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              additionalProperties: false
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 20, items: { type: string, format: uuid } }
+      responses:
+        "204": { description: Ordem gravada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/etapas-funil/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarEtapaFunil
+      summary: Muda nome e cor da etapa
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 40 }
+                cor: { type: string, pattern: "^#[0-9a-f]{6}$" }
+      responses:
+        "200":
+          description: Etapa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EtapaFunil" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarEtapaFunil
+      summary: Apaga etapa não fixa; com contatos exige moverPara (409 sem ele; 422 se fixa)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      parameters:
+        - { name: moverPara, in: query, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Apagada }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/arvore:
