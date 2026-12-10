@@ -56,7 +56,7 @@ func tetoInterno(cfg config.Config, pool *pgxpool.Pool) orquestrador.Teto {
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "agente_interno", centavos)
 		},
 	}
 }

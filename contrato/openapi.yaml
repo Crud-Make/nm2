@@ -237,6 +237,71 @@ components:
             properties:
               codigo: { type: string }
               vezes: { type: integer, minimum: 1 }
+    ConsumoDaIA:
+      type: object
+      required: [mes, totalCentavos, porFuncao, porDia]
+      properties:
+        mes: { type: string, format: date, description: "primeiro dia do mês, fuso de São Paulo" }
+        totalCentavos: { type: number, minimum: 0, description: "gasto do mês em centavos de dólar (o mesmo do teto)" }
+        porFuncao:
+          type: array
+          items:
+            type: object
+            required: [funcao, centavos]
+            properties:
+              funcao: { type: string, description: "atendimento, ia_juridica, bi, reuniao_venda, busca, comprovantes, ligacao, empresarial, agente_interno; outros = gasto anterior ao detalhe" }
+              centavos: { type: number, minimum: 0 }
+        porDia:
+          type: array
+          items:
+            type: object
+            required: [dia, funcao, centavos]
+            properties:
+              dia: { type: string, format: date }
+              funcao: { type: string }
+              centavos: { type: number, minimum: 0 }
+    CustoPlataformaEntrada:
+      type: object
+      additionalProperties: false
+      required: [servico, ativo, moeda, ciclo]
+      properties:
+        servico: { type: string, minLength: 1, maxLength: 80 }
+        ativo: { type: boolean }
+        valor: { type: number, minimum: 0, description: "ausente = sem valor informado (ex.: cobrança por consumo)" }
+        moeda: { type: string, enum: [BRL, USD] }
+        ciclo: { type: string, enum: [mensal, anual, consumo] }
+        diaCobranca: { type: integer, minimum: 1, maximum: 31 }
+        mesCobranca: { type: integer, minimum: 1, maximum: 12, description: "só no ciclo anual" }
+        cartaoId: { type: string, format: uuid }
+        observacao: { type: string, maxLength: 500 }
+    CustoPlataforma:
+      allOf:
+        - $ref: "#/components/schemas/CustoPlataformaEntrada"
+        - type: object
+          required: [id, criadoEm]
+          properties:
+            id: { type: string, format: uuid }
+            cartaoApelido: { type: string }
+            criadoEm: { type: string, format: date-time }
+    CartaoDaContaEntrada:
+      type: object
+      additionalProperties: false
+      required: [apelido, ativo]
+      properties:
+        apelido: { type: string, minLength: 1, maxLength: 60 }
+        bandeira: { type: string, maxLength: 30 }
+        ultimos4: { type: string, pattern: "^[0-9]{4}$", description: "só os 4 últimos dígitos; o número inteiro nunca entra" }
+        vencimento: { type: string, pattern: "^(0[1-9]|1[0-2])/[0-9]{2}$", description: "MM/AA" }
+        ativo: { type: boolean }
+        observacao: { type: string, maxLength: 300 }
+    CartaoDaConta:
+      allOf:
+        - $ref: "#/components/schemas/CartaoDaContaEntrada"
+        - type: object
+          required: [id, criadoEm]
+          properties:
+            id: { type: string, format: uuid }
+            criadoEm: { type: string, format: date-time }
     UsoDoMes:
       type: object
       required: [mes, percentual, bloqueado]
@@ -6758,6 +6823,225 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/IdentidadeEscritorio" }
         "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/custos/consumo-ia:
+    get:
+      operationId: verConsumoDaIA
+      summary: Gasto da IA do escritório no mês, por função e por dia, em centavos de dólar (custos da plataforma)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_consumo_da_ia, autonomia: executar, descricao: "Lê o gasto da IA do escritório no mês, o total, por função (atendimento, IA jurídica, BI, reunião de venda...) e por dia", evento: nenhum }
+      parameters:
+        - { name: mes, in: query, description: "AAAA-MM; ausente = mês corrente em São Paulo; inválido = 400", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Consumo do mês
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ConsumoDaIA" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/custos/servicos:
+    get:
+      operationId: listarCustosPlataforma
+      summary: Custos da plataforma lançados pelo admin (serviço, valor, ciclo, cartão)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lançamento financeiro do admin; o agente lê o gasto pela ler_consumo_da_ia
+      responses:
+        "200":
+          description: Custos lançados
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CustoPlataforma" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarCustoPlataforma
+      summary: Lança um custo da plataforma
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lançamento financeiro só do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustoPlataformaEntrada" }
+      responses:
+        "201":
+          description: Custo lançado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustoPlataforma" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/custos/servicos/{id}:
+    put:
+      operationId: atualizarCustoPlataforma
+      summary: Troca os dados de um custo da plataforma
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lançamento financeiro só do admin
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CustoPlataformaEntrada" }
+      responses:
+        "200":
+          description: Custo atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CustoPlataforma" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarCustoPlataforma
+      summary: Apaga um custo da plataforma
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: lançamento financeiro só do admin
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Apagado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/custos/cartoes:
+    get:
+      operationId: listarCartoesDaConta
+      summary: Cartões da conta, só como registro (apelido, bandeira, últimos 4 dígitos, vencimento); nunca o número
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dado de pagamento do escritório; fica fora do agente
+      responses:
+        "200":
+          description: Cartões
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/CartaoDaConta" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarCartaoDaConta
+      summary: Registra um cartão (sem o número)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dado de pagamento do escritório; fica fora do agente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CartaoDaContaEntrada" }
+      responses:
+        "201":
+          description: Cartão registrado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CartaoDaConta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/custos/cartoes/{id}:
+    put:
+      operationId: atualizarCartaoDaConta
+      summary: Troca os dados de um cartão registrado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 2048 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dado de pagamento do escritório; fica fora do agente
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CartaoDaContaEntrada" }
+      responses:
+        "200":
+          description: Cartão atualizado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CartaoDaConta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarCartaoDaConta
+      summary: Apaga um cartão registrado; os custos ligados a ele ficam sem cartão
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: dado de pagamento do escritório; fica fora do agente
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Apagado }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }

@@ -21,7 +21,7 @@ func init() {
 				return agente.TetoEstourado(ctx, d.pool, q.TenantID, teto)
 			},
 			Somar: func(ctx context.Context, q sessao.Identidade, c float64) {
-				agente.SomarGastoIA(ctx, d.pool, q.TenantID, teto, c)
+				agente.SomarGastoIA(ctx, d.pool, q.TenantID, teto, "reuniao_venda", c)
 			},
 		}
 		return reuniaovenda.Rotas(d.usuarios.Validador(), d.pool, a)
