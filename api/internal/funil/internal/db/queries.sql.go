@@ -63,6 +63,20 @@ func (q *Queries) ApagarEtapa(ctx context.Context, arg ApagarEtapaParams) error 
 	return err
 }
 
+const apagarPlaybook = `-- name: ApagarPlaybook :exec
+DELETE FROM playbooks_etapa WHERE tenant_id = $1 AND etapa_id = $2
+`
+
+type ApagarPlaybookParams struct {
+	TenantID pgtype.UUID
+	EtapaID  pgtype.UUID
+}
+
+func (q *Queries) ApagarPlaybook(ctx context.Context, arg ApagarPlaybookParams) error {
+	_, err := q.db.Exec(ctx, apagarPlaybook, arg.TenantID, arg.EtapaID)
+	return err
+}
+
 const classificar = `-- name: Classificar :one
 INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
                             etapa_id, etapa_desde)
@@ -636,6 +650,51 @@ func (q *Queries) ListarEtapas(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 	return items, nil
 }
 
+const listarPlaybooks = `-- name: ListarPlaybooks :many
+SELECT e.id AS etapa_id, e.rotulo, coalesce(p.objetivo, '')::text AS objetivo, coalesce(p.dicas, '')::text AS dicas,
+       coalesce(p.topicos_proibidos, '{}')::text[] AS topicos_proibidos, p.atualizado_em
+FROM etapas_funil e
+LEFT JOIN playbooks_etapa p ON p.tenant_id = e.tenant_id AND p.etapa_id = e.id
+WHERE e.tenant_id = $1 AND e.ativa
+ORDER BY e.ordem
+`
+
+type ListarPlaybooksRow struct {
+	EtapaID          pgtype.UUID
+	Rotulo           string
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	AtualizadoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) ListarPlaybooks(ctx context.Context, tenantID pgtype.UUID) ([]ListarPlaybooksRow, error) {
+	rows, err := q.db.Query(ctx, listarPlaybooks, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPlaybooksRow
+	for rows.Next() {
+		var i ListarPlaybooksRow
+		if err := rows.Scan(
+			&i.EtapaID,
+			&i.Rotulo,
+			&i.Objetivo,
+			&i.Dicas,
+			&i.TopicosProibidos,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const moverContatosDeEtapa = `-- name: MoverContatosDeEtapa :exec
 UPDATE contatos_funil SET etapa_id = $1, etapa_desde = now()
 WHERE tenant_id = $2 AND etapa_id = $3
@@ -747,6 +806,42 @@ func (q *Queries) ParecerGuardado(ctx context.Context, arg ParecerGuardadoParams
 	return conteudo, err
 }
 
+const playbookDoContato = `-- name: PlaybookDoContato :one
+SELECT e.id AS etapa_id, e.rotulo, p.objetivo, p.dicas, p.topicos_proibidos, p.atualizado_em
+FROM contatos_funil c
+JOIN etapas_funil e ON e.tenant_id = c.tenant_id AND e.id = c.etapa_id
+JOIN playbooks_etapa p ON p.tenant_id = c.tenant_id AND p.etapa_id = c.etapa_id
+WHERE c.tenant_id = $1 AND c.contato_id = $2
+`
+
+type PlaybookDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+type PlaybookDoContatoRow struct {
+	EtapaID          pgtype.UUID
+	Rotulo           string
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	AtualizadoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) PlaybookDoContato(ctx context.Context, arg PlaybookDoContatoParams) (PlaybookDoContatoRow, error) {
+	row := q.db.QueryRow(ctx, playbookDoContato, arg.TenantID, arg.ContatoID)
+	var i PlaybookDoContatoRow
+	err := row.Scan(
+		&i.EtapaID,
+		&i.Rotulo,
+		&i.Objetivo,
+		&i.Dicas,
+		&i.TopicosProibidos,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
 const posicaoNovaEtapa = `-- name: PosicaoNovaEtapa :one
 SELECT coalesce(min(ordem) FILTER (WHERE chave = 'fechamento'), max(ordem) + 1, 0)::int AS posicao
 FROM etapas_funil WHERE tenant_id = $1
@@ -803,6 +898,41 @@ func (q *Queries) ResumoDaSemana(ctx context.Context, arg ResumoDaSemanaParams) 
 		&i.EmAndamento,
 		&i.ParadosNoTopo,
 	)
+	return i, err
+}
+
+const salvarPlaybook = `-- name: SalvarPlaybook :one
+INSERT INTO playbooks_etapa (tenant_id, etapa_id, objetivo, dicas, topicos_proibidos)
+SELECT e.tenant_id, e.id, $1, $2, $3::text[]
+FROM etapas_funil e WHERE e.tenant_id = $4 AND e.id = $5
+ON CONFLICT (tenant_id, etapa_id) DO UPDATE
+SET objetivo = excluded.objetivo, dicas = excluded.dicas, topicos_proibidos = excluded.topicos_proibidos, atualizado_em = now()
+RETURNING atualizado_em, (SELECT rotulo FROM etapas_funil WHERE tenant_id = $4 AND id = $5)::text AS rotulo
+`
+
+type SalvarPlaybookParams struct {
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	TenantID         pgtype.UUID
+	EtapaID          pgtype.UUID
+}
+
+type SalvarPlaybookRow struct {
+	AtualizadoEm pgtype.Timestamptz
+	Rotulo       string
+}
+
+func (q *Queries) SalvarPlaybook(ctx context.Context, arg SalvarPlaybookParams) (SalvarPlaybookRow, error) {
+	row := q.db.QueryRow(ctx, salvarPlaybook,
+		arg.Objetivo,
+		arg.Dicas,
+		arg.TopicosProibidos,
+		arg.TenantID,
+		arg.EtapaID,
+	)
+	var i SalvarPlaybookRow
+	err := row.Scan(&i.AtualizadoEm, &i.Rotulo)
 	return i, err
 }
 
