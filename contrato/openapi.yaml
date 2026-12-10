@@ -9,6 +9,17 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    CaixaMovimentacao:
+      type: object
+      required: [id, nome, emailOrigem, responsavelId, ativa, totalRecebidas, ultimaRecebidaEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        emailOrigem: { type: string }
+        responsavelId: { type: [string, "null"], format: uuid }
+        ativa: { type: boolean }
+        totalRecebidas: { type: integer }
+        ultimaRecebidaEm: { type: [string, "null"], format: date-time }
     IdentidadeEscritorio:
       type: object
       required: [versoes]
@@ -9676,6 +9687,127 @@ paths:
               schema: { type: object, required: [situacao], properties: { situacao: { type: string, enum: [aguardando, conectado, vencido, erro] }, codigo: { type: string }, link: { type: string }, email: { type: string } } }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/outlook/caixas:
+    get:
+      operationId: listarCaixasMovimentacao
+      summary: As caixas (um e-mail por advogado) que encaminham os avisos dos tribunais para o Outlook conectado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do escritório
+      responses:
+        "200":
+          description: Caixas e o endereço para onde encaminhar (o Outlook conectado; nulo se nenhum)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [encaminharPara, caixas]
+                properties:
+                  encaminharPara: { type: [string, "null"] }
+                  caixas: { type: array, items: { $ref: "#/components/schemas/CaixaMovimentacao" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarCaixaMovimentacao
+      summary: Cadastra o e-mail de um advogado; o que chegar encaminhado dele vira movimentação com esse responsável
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do escritório
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, emailOrigem]
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                emailOrigem: { type: string, maxLength: 254, description: "sem diferença de caixa; precisa ter @" }
+                responsavelId: { type: [string, "null"], format: uuid }
+            example: { nome: "PJe do Dr. Pedro", emailOrigem: "pedro@escritorio.com.br" }
+      responses:
+        "201":
+          description: Cadastrada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaixaMovimentacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Esse e-mail já está cadastrado
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/outlook/caixas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: atualizarCaixaMovimentacao
+      summary: Muda nome, responsável ou liga e desliga a caixa (desligada, o que chega dela é ignorado)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do escritório
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                nome: { type: string, minLength: 1, maxLength: 120 }
+                responsavelId: { type: [string, "null"], format: uuid }
+                ativa: { type: boolean }
+            example: { ativa: false }
+      responses:
+        "200":
+          description: Atualizada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CaixaMovimentacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: removerCaixaMovimentacao
+      summary: Remove a caixa; as movimentações já recebidas ficam
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do escritório
+      responses:
+        "204": { description: Removida }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/contatos/{id}/desbloquear:
     parameters:
