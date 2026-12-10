@@ -222,7 +222,10 @@ const agenda = createRoute({
       throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
     }
   },
-  component: PaginaDaAgenda,
+  component: function RotaAgenda() {
+    const { usuario } = agenda.useRouteContext();
+    return <PaginaDaAgenda admin={usuario.papel === "admin"} />;
+  },
 });
 
 export function criarRouter(queryClient: QueryClient) {

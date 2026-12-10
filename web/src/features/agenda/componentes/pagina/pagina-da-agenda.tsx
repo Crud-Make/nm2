@@ -14,7 +14,7 @@ import { VisaoSemana } from "./visao-semana";
 
 type Formulario = { evento?: Evento; inicioSugerido?: Date } | null;
 
-export function PaginaDaAgenda() {
+export function PaginaDaAgenda({ admin }: { admin: boolean }) {
   const [visao, setVisao] = useState<Visao>("semana");
   const [data, setData] = useState(() => new Date());
   const [filtros, setFiltros] = useState<Filtros>({});
@@ -37,6 +37,7 @@ export function PaginaDaAgenda() {
         aoHoje={() => setData(new Date())}
         aoFiltrar={setFiltros}
         aoNovo={() => criar(new Date())}
+        admin={admin}
       />
       <FaixaDeNumeros />
       <div className="min-h-0 flex-1 overflow-y-auto">

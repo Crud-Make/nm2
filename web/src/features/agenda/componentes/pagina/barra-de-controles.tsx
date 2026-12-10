@@ -22,12 +22,13 @@ interface Props {
   aoHoje: () => void;
   aoFiltrar: (f: Filtros) => void;
   aoNovo: () => void;
+  admin: boolean;
 }
 
 const VISOES: [Visao, string][] = [["mes", "Mês"], ["semana", "Semana"], ["lista", "Lista"]];
 const SELECT = "h-8 w-full rounded-md border border-input bg-card px-2 text-sm";
 
-export function BarraDeControles({ visao, data, filtros, aoMudarVisao, aoAndar, aoHoje, aoFiltrar, aoNovo }: Props) {
+export function BarraDeControles({ visao, data, filtros, aoMudarVisao, aoAndar, aoHoje, aoFiltrar, aoNovo, admin }: Props) {
   const equipe = useEquipeDaAgenda();
   const ligados = Object.values(filtros).filter(Boolean).length;
   const unidade = visao === "semana" ? "Semana" : "Mês";
@@ -83,7 +84,7 @@ export function BarraDeControles({ visao, data, filtros, aoMudarVisao, aoAndar, 
         </details>
         <HorariosLivres />
         <BaixarAgenda dataDaTela={data} />
-        <Disponibilidade />
+        <Disponibilidade admin={admin} />
         <Button className="h-8" onClick={aoNovo}>Novo evento</Button>
       </div>
     </div>
