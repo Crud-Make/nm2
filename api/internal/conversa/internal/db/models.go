@@ -662,6 +662,11 @@ type Conversa struct {
 	TentativasCpf    int32
 	CpfBloqueadoAte  pgtype.Timestamptz
 	AgenteID         pgtype.UUID
+	FixadaEm         pgtype.Timestamptz
+	Favorita         bool
+	Silenciada       bool
+	ArquivadaEm      pgtype.Timestamptz
+	MarcadaNaoLida   bool
 }
 
 type ConversasMinutum struct {
@@ -1654,7 +1659,6 @@ type Processo struct {
 	Tribunal        pgtype.Text
 	Vara            pgtype.Text
 	Sistema         pgtype.Text
-	AdvogadoID      pgtype.UUID
 }
 
 type PromptsMinutum struct {

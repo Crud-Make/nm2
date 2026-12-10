@@ -147,7 +147,8 @@ UPDATE conversas
 SET previa             = CASE WHEN $1 >= ultima_mensagem_em THEN $2 ELSE previa END,
     ultima_mensagem_em = GREATEST(ultima_mensagem_em, $1),
     janela_aberta_ate  = GREATEST(janela_aberta_ate, $3),
-    nao_lidas          = nao_lidas + 1
+    nao_lidas          = nao_lidas + 1,
+    arquivada_em       = NULL -- arquivada volta sozinha com mensagem nova do cliente, como no WhatsApp
 WHERE tenant_id = $4 AND id = $5
 `
 
@@ -310,7 +311,7 @@ CROSS JOIN LATERAL (
                  COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = $3
   AND ($4::text IS NULL OR c.canal = $4::text)
-  AND (NOT $5::bool OR c.nao_lidas > 0)
+  AND (NOT $5::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND ($6::text IS NULL OR tc.tipo_contato = $6::text)
   AND (NOT $7::bool OR pa.faixa IS NOT NULL)
   AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
@@ -1286,7 +1287,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
@@ -1321,47 +1324,54 @@ CROSS JOIN LATERAL (
                  COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = $2
   AND ($3::text IS NULL OR c.canal = $3::text)
-  AND (NOT $4::bool OR c.nao_lidas > 0)
-  AND ($5::text IS NULL OR tc.tipo_contato = $5::text)
-  AND ($6::text IS NULL OR c.previa ILIKE '%' || $6::text || '%'
-       OR ct.nome ILIKE '%' || $6::text || '%'
-       OR ($7::text IS NOT NULL AND ct.id_externo LIKE '%' || $7::text || '%'))
-  AND ($8::text IS NULL OR c.atendimento = $8::text)
-  AND ($9::uuid IS NULL OR c.assumida_por = $9::uuid)
-  AND ($10::uuid IS NULL OR c.canal_whatsapp_id = $10::uuid)
-  AND ($11::text[] IS NULL
-       OR ($12::bool AND c.etiquetas && $11::text[])
-       OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
+  AND (NOT $4::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
+  AND (NOT $5::bool OR c.favorita)
+  AND (c.arquivada_em IS NOT NULL) = $6::bool
+  AND ($7::text IS NULL OR tc.tipo_contato = $7::text)
+  AND ($8::text IS NULL OR c.previa ILIKE '%' || $8::text || '%'
+       OR ct.nome ILIKE '%' || $8::text || '%'
+       OR ($9::text IS NOT NULL AND ct.id_externo LIKE '%' || $9::text || '%'))
+  AND ($10::text IS NULL OR c.atendimento = $10::text)
+  AND ($11::uuid IS NULL OR c.assumida_por = $11::uuid)
+  AND ($12::uuid IS NULL OR c.canal_whatsapp_id = $12::uuid)
+  AND ($13::text[] IS NULL
+       OR ($14::bool AND c.etiquetas && $13::text[])
+       OR (NOT $14::bool AND c.etiquetas @> $13::text[]))
   -- Spec 021, filtro "Com consulta aberta": lê consultas (dono: agente) só para filtrar, como o JOIN em contatos;
   -- usa o índice único parcial uq_consultas_aberta.
-  AND (NOT $13::bool OR EXISTS (
+  AND (NOT $15::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
-  AND ($14::uuid IS NULL OR c.agente_id = $14::uuid)
-  AND (c.ultima_mensagem_em, c.id) < ($15::timestamptz, $16::uuid)
-ORDER BY c.ultima_mensagem_em DESC, c.id DESC
-LIMIT $17
+  AND ($16::uuid IS NULL OR c.agente_id = $16::uuid)
+  -- Fixadas primeiro (NM ONE): a marca entra na tupla do cursor.
+  AND (c.fixada_em IS NOT NULL, c.ultima_mensagem_em, c.id)
+      < ($17::bool, $18::timestamptz, $19::uuid)
+ORDER BY (c.fixada_em IS NOT NULL) DESC, c.ultima_mensagem_em DESC, c.id DESC
+LIMIT $20
 `
 
 type ListarConversasParams struct {
-	Janela      pgtype.Interval
-	TenantID    pgtype.UUID
-	Canal       pgtype.Text
-	SoNaoLidas  bool
-	Tipo        pgtype.Text
-	Busca       pgtype.Text
-	Digitos     pgtype.Text
-	Atendimento pgtype.Text
-	AssumidaPor pgtype.UUID
-	Numero      pgtype.UUID
-	Etiquetas   []string
-	ModoOu      bool
-	ComConsulta bool
-	Agente      pgtype.UUID
-	CursorEm    pgtype.Timestamptz
-	CursorID    pgtype.UUID
-	Limite      int32
+	Janela       pgtype.Interval
+	TenantID     pgtype.UUID
+	Canal        pgtype.Text
+	SoNaoLidas   bool
+	SoFavoritas  bool
+	Arquivadas   bool
+	Tipo         pgtype.Text
+	Busca        pgtype.Text
+	Digitos      pgtype.Text
+	Atendimento  pgtype.Text
+	AssumidaPor  pgtype.UUID
+	Numero       pgtype.UUID
+	Etiquetas    []string
+	ModoOu       bool
+	ComConsulta  bool
+	Agente       pgtype.UUID
+	CursorFixada bool
+	CursorEm     pgtype.Timestamptz
+	CursorID     pgtype.UUID
+	Limite       int32
 }
 
 type ListarConversasRow struct {
@@ -1392,6 +1402,11 @@ type ListarConversasRow struct {
 	ParadaMotivo      string
 	AgenteID          pgtype.UUID
 	AgenteNome        pgtype.Text
+	Fixada            bool
+	Favorita          bool
+	Silenciada        bool
+	Arquivada         bool
+	MarcadaNaoLida    bool
 }
 
 // Abas Todas, Minhas (assumida_por) e Automático (atendimento 'ia'). Sem cursor, a tela manda ('infinity', uuid
@@ -1406,6 +1421,8 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 		arg.TenantID,
 		arg.Canal,
 		arg.SoNaoLidas,
+		arg.SoFavoritas,
+		arg.Arquivadas,
 		arg.Tipo,
 		arg.Busca,
 		arg.Digitos,
@@ -1416,6 +1433,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 		arg.ModoOu,
 		arg.ComConsulta,
 		arg.Agente,
+		arg.CursorFixada,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1455,6 +1473,11 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.ParadaMotivo,
 			&i.AgenteID,
 			&i.AgenteNome,
+			&i.Fixada,
+			&i.Favorita,
+			&i.Silenciada,
+			&i.Arquivada,
+			&i.MarcadaNaoLida,
 		); err != nil {
 			return nil, err
 		}
@@ -1500,7 +1523,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
@@ -1536,24 +1561,26 @@ CROSS JOIN LATERAL (
 WHERE c.tenant_id = $2
   AND c.atendimento = 'aguardando_humano'
   AND ($3::text IS NULL OR c.canal = $3::text)
-  AND (NOT $4::bool OR c.nao_lidas > 0)
-  AND ($5::text IS NULL OR tc.tipo_contato = $5::text)
-  AND ($6::text IS NULL OR c.previa ILIKE '%' || $6::text || '%'
-       OR ct.nome ILIKE '%' || $6::text || '%'
-       OR ($7::text IS NOT NULL AND ct.id_externo LIKE '%' || $7::text || '%'))
-  AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
-  AND ($9::text[] IS NULL
-       OR ($10::bool AND c.etiquetas && $9::text[])
-       OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
+  AND (NOT $4::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
+  AND (NOT $5::bool OR c.favorita)
+  AND (c.arquivada_em IS NOT NULL) = $6::bool
+  AND ($7::text IS NULL OR tc.tipo_contato = $7::text)
+  AND ($8::text IS NULL OR c.previa ILIKE '%' || $8::text || '%'
+       OR ct.nome ILIKE '%' || $8::text || '%'
+       OR ($9::text IS NOT NULL AND ct.id_externo LIKE '%' || $9::text || '%'))
+  AND ($10::uuid IS NULL OR c.canal_whatsapp_id = $10::uuid)
+  AND ($11::text[] IS NULL
+       OR ($12::bool AND c.etiquetas && $11::text[])
+       OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
   -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
-  AND (NOT $11::bool OR EXISTS (
+  AND (NOT $13::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
-  AND ($12::uuid IS NULL OR c.agente_id = $12::uuid)
-  AND (c.aguardando_desde, c.id) > ($13::timestamptz, $14::uuid)
+  AND ($14::uuid IS NULL OR c.agente_id = $14::uuid)
+  AND (c.aguardando_desde, c.id) > ($15::timestamptz, $16::uuid)
 ORDER BY c.aguardando_desde, c.id
-LIMIT $15
+LIMIT $17
 `
 
 type ListarFilaParams struct {
@@ -1561,6 +1588,8 @@ type ListarFilaParams struct {
 	TenantID    pgtype.UUID
 	Canal       pgtype.Text
 	SoNaoLidas  bool
+	SoFavoritas bool
+	Arquivadas  bool
 	Tipo        pgtype.Text
 	Busca       pgtype.Text
 	Digitos     pgtype.Text
@@ -1602,6 +1631,11 @@ type ListarFilaRow struct {
 	ParadaMotivo      string
 	AgenteID          pgtype.UUID
 	AgenteNome        pgtype.Text
+	Fixada            bool
+	Favorita          bool
+	Silenciada        bool
+	Arquivada         bool
+	MarcadaNaoLida    bool
 }
 
 // Quem espera há mais tempo primeiro. Sem cursor, a tela manda ('-infinity', uuid zero).
@@ -1612,6 +1646,8 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 		arg.TenantID,
 		arg.Canal,
 		arg.SoNaoLidas,
+		arg.SoFavoritas,
+		arg.Arquivadas,
 		arg.Tipo,
 		arg.Busca,
 		arg.Digitos,
@@ -1659,6 +1695,11 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 			&i.ParadaMotivo,
 			&i.AgenteID,
 			&i.AgenteNome,
+			&i.Fixada,
+			&i.Favorita,
+			&i.Silenciada,
+			&i.Arquivada,
+			&i.MarcadaNaoLida,
 		); err != nil {
 			return nil, err
 		}
@@ -1795,7 +1836,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
@@ -1830,29 +1873,31 @@ CROSS JOIN LATERAL (
                  COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = $2
   AND ($3::text IS NULL OR c.canal = $3::text)
-  AND (NOT $4::bool OR c.nao_lidas > 0)
-  AND ($5::text IS NULL OR tc.tipo_contato = $5::text)
+  AND (NOT $4::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
+  AND (NOT $5::bool OR c.favorita)
+  AND (c.arquivada_em IS NOT NULL) = $6::bool
+  AND ($7::text IS NULL OR tc.tipo_contato = $7::text)
   AND pa.faixa IS NOT NULL
-  AND ($6::text IS NULL OR c.atendimento = $6::text)
-  AND ($7::uuid IS NULL OR c.assumida_por = $7::uuid)
-  AND ($8::uuid IS NULL OR c.canal_whatsapp_id = $8::uuid)
-  AND ($9::text[] IS NULL
-       OR ($10::bool AND c.etiquetas && $9::text[])
-       OR (NOT $10::bool AND c.etiquetas @> $9::text[]))
+  AND ($8::text IS NULL OR c.atendimento = $8::text)
+  AND ($9::uuid IS NULL OR c.assumida_por = $9::uuid)
+  AND ($10::uuid IS NULL OR c.canal_whatsapp_id = $10::uuid)
+  AND ($11::text[] IS NULL
+       OR ($12::bool AND c.etiquetas && $11::text[])
+       OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
   -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
-  AND (NOT $11::bool OR EXISTS (
+  AND (NOT $13::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
-  AND ($12::uuid IS NULL OR c.agente_id = $12::uuid)
-  AND ($13::text IS NULL OR c.previa ILIKE '%' || $13::text || '%'
-       OR ct.nome ILIKE '%' || $13::text || '%'
-       OR ($14::text IS NOT NULL AND ct.id_externo LIKE '%' || $14::text || '%'))
-  AND ((pa.faixa = 'critica') < $15::bool
-       OR ((pa.faixa = 'critica') = $15::bool
-           AND (pa.desde, c.id) > ($16::timestamptz, $17::uuid)))
+  AND ($14::uuid IS NULL OR c.agente_id = $14::uuid)
+  AND ($15::text IS NULL OR c.previa ILIKE '%' || $15::text || '%'
+       OR ct.nome ILIKE '%' || $15::text || '%'
+       OR ($16::text IS NOT NULL AND ct.id_externo LIKE '%' || $16::text || '%'))
+  AND ((pa.faixa = 'critica') < $17::bool
+       OR ((pa.faixa = 'critica') = $17::bool
+           AND (pa.desde, c.id) > ($18::timestamptz, $19::uuid)))
 ORDER BY (pa.faixa = 'critica') DESC, pa.desde, c.id
-LIMIT $18
+LIMIT $20
 `
 
 type ListarParadasParams struct {
@@ -1860,6 +1905,8 @@ type ListarParadasParams struct {
 	TenantID      pgtype.UUID
 	Canal         pgtype.Text
 	SoNaoLidas    bool
+	SoFavoritas   bool
+	Arquivadas    bool
 	Tipo          pgtype.Text
 	Atendimento   pgtype.Text
 	AssumidaPor   pgtype.UUID
@@ -1904,6 +1951,11 @@ type ListarParadasRow struct {
 	ParadaMotivo      string
 	AgenteID          pgtype.UUID
 	AgenteNome        pgtype.Text
+	Fixada            bool
+	Favorita          bool
+	Silenciada        bool
+	Arquivada         bool
+	MarcadaNaoLida    bool
 }
 
 // Filtro "Paradas" (spec 015, item 10): crítica primeiro e, na faixa, a mais fria primeiro; mesmas colunas da
@@ -1915,6 +1967,8 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 		arg.TenantID,
 		arg.Canal,
 		arg.SoNaoLidas,
+		arg.SoFavoritas,
+		arg.Arquivadas,
 		arg.Tipo,
 		arg.Atendimento,
 		arg.AssumidaPor,
@@ -1965,6 +2019,11 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 			&i.ParadaMotivo,
 			&i.AgenteID,
 			&i.AgenteNome,
+			&i.Fixada,
+			&i.Favorita,
+			&i.Silenciada,
+			&i.Arquivada,
+			&i.MarcadaNaoLida,
 		); err != nil {
 			return nil, err
 		}
@@ -2022,6 +2081,46 @@ func (q *Queries) ListarRespostasRapidas(ctx context.Context, arg ListarResposta
 		return nil, err
 	}
 	return items, nil
+}
+
+const marcarConversa = `-- name: MarcarConversa :execrows
+UPDATE conversas SET
+    fixada_em = CASE WHEN $1::bool IS NULL THEN fixada_em
+                     WHEN $1::bool THEN COALESCE(fixada_em, now()) END,
+    arquivada_em = CASE WHEN $2::bool IS NULL THEN arquivada_em
+                        WHEN $2::bool THEN COALESCE(arquivada_em, now()) END,
+    favorita = COALESCE($3::bool, favorita),
+    silenciada = COALESCE($4::bool, silenciada),
+    marcada_nao_lida = COALESCE($5::bool, marcada_nao_lida)
+WHERE tenant_id = $6 AND id = $7
+`
+
+type MarcarConversaParams struct {
+	Fixada         pgtype.Bool
+	Arquivada      pgtype.Bool
+	Favorita       pgtype.Bool
+	Silenciada     pgtype.Bool
+	MarcadaNaoLida pgtype.Bool
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+}
+
+// Fixar, favoritar, silenciar, arquivar e não lida (NM ONE, useChatResumo); idempotente; 0 linhas = outro tenant ou inexistente.
+// Nulo mantém o valor atual.
+func (q *Queries) MarcarConversa(ctx context.Context, arg MarcarConversaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarConversa,
+		arg.Fixada,
+		arg.Arquivada,
+		arg.Favorita,
+		arg.Silenciada,
+		arg.MarcadaNaoLida,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const marcarEnviada = `-- name: MarcarEnviada :execrows
@@ -2751,7 +2850,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN agentes ag ON ag.tenant_id = c.tenant_id AND ag.id = c.agente_id
@@ -2821,6 +2922,11 @@ type VerConversaRow struct {
 	ParadaMotivo      string
 	AgenteID          pgtype.UUID
 	AgenteNome        pgtype.Text
+	Fixada            bool
+	Favorita          bool
+	Silenciada        bool
+	Arquivada         bool
+	MarcadaNaoLida    bool
 }
 
 // Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
@@ -2855,6 +2961,11 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.ParadaMotivo,
 		&i.AgenteID,
 		&i.AgenteNome,
+		&i.Fixada,
+		&i.Favorita,
+		&i.Silenciada,
+		&i.Arquivada,
+		&i.MarcadaNaoLida,
 	)
 	return i, err
 }
