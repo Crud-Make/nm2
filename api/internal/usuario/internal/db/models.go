@@ -1654,7 +1654,6 @@ type Processo struct {
 	Tribunal        pgtype.Text
 	Vara            pgtype.Text
 	Sistema         pgtype.Text
-	AdvogadoID      pgtype.UUID
 }
 
 type PromptsMinutum struct {

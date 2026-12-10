@@ -910,20 +910,22 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
        pz.cumprido_em AS prazo_cumprido_em,
        m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
-       p.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cl.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
        COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
-LEFT JOIN usuarios ua ON ua.tenant_id = p.tenant_id AND ua.id = p.advogado_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN usuarios ua ON ua.tenant_id = cl.tenant_id AND ua.id = cl.advogado_id
 WHERE m.tenant_id = $1
   AND (NOT $2::bool OR p.contato_id IS NULL)
   AND (NOT $3::bool OR l.situacao IS DISTINCT FROM 'lida')
   AND (NOT $4::bool OR pz.id IS NOT NULL)
   AND ($5::text = '' OR ($5::text = 'dada') = (m.ciencia_em IS NOT NULL))
-  AND ($6::uuid IS NULL OR p.advogado_id = $6::uuid)
+  AND ($6::uuid IS NULL OR cl.advogado_id = $6::uuid)
   AND ($7::text = ''
        OR COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2)) = $7::text)
   AND (m.recebido_em, m.id) < ($8::timestamptz, $9::uuid)
@@ -1316,13 +1318,15 @@ func (q *Queries) MovimentacaoParaLer(ctx context.Context, arg MovimentacaoParaL
 }
 
 const movimentacoesPorAdvogado = `-- name: MovimentacoesPorAdvogado :many
-SELECT p.advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
+SELECT cl.advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
        count(*) FILTER (WHERE m.ciencia_em IS NULL)::int AS pendentes, count(*)::int AS total
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
-LEFT JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.advogado_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN usuarios u ON u.tenant_id = cl.tenant_id AND u.id = cl.advogado_id
 WHERE m.tenant_id = $1
-GROUP BY p.advogado_id, u.nome
+GROUP BY cl.advogado_id, u.nome
 ORDER BY pendentes DESC, advogado_nome
 `
 
@@ -2048,14 +2052,16 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
        pz.cumprido_em AS prazo_cumprido_em,
        m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
-       p.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cl.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
        COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
-LEFT JOIN usuarios ua ON ua.tenant_id = p.tenant_id AND ua.id = p.advogado_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN usuarios ua ON ua.tenant_id = cl.tenant_id AND ua.id = cl.advogado_id
 WHERE m.tenant_id = $1 AND m.id = $2
 `
 
