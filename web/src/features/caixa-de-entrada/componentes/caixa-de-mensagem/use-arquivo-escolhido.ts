@@ -32,12 +32,23 @@ export function useArquivoEscolhido(canal: Canal, enviar: Enviar) {
 
   function fecharPrevia(legenda?: string) {
     if (previa !== null && legenda !== undefined) {
-      enviar({ tipo: "midia", arquivo: previa.arquivo, legenda: legenda.trim(), voz: false });
+      enviar({
+        tipo: "midia",
+        arquivo: previa.arquivo,
+        legenda: legenda.trim(),
+        voz: false,
+      });
     }
     setPrevia(null);
   }
 
-  return { previa, recusa, escolher, fecharPrevia, esquecerRecusa: () => setRecusa(undefined) };
+  return {
+    previa,
+    recusa,
+    escolher,
+    fecharPrevia,
+    esquecerRecusa: () => setRecusa(undefined),
+  };
 }
 
 export type ArquivoEscolhido = ReturnType<typeof useArquivoEscolhido>;

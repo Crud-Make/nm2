@@ -11,15 +11,26 @@ describe("conteudoDaMensagem", () => {
   });
 
   it("mídia com o arquivo descrito vira mídia, com a legenda", () => {
-    const midia = { disponivel: true, mime: "image/jpeg", tamanho: 100, legenda: "Segue a foto" };
+    const midia = {
+      disponivel: true,
+      mime: "image/jpeg",
+      tamanho: 100,
+      legenda: "Segue a foto",
+    };
     expect(conteudoDaMensagem({ tipo: "imagem", midia })).toEqual({
       tipo: "midia",
       tipoDeMidia: "imagem",
       midia,
       legenda: "Segue a foto",
     });
-    const semLegenda = { disponivel: true, mime: "application/pdf", tamanho: 100 };
-    expect(conteudoDaMensagem({ tipo: "documento", texto: "", midia: semLegenda })).toMatchObject({
+    const semLegenda = {
+      disponivel: true,
+      mime: "application/pdf",
+      tamanho: 100,
+    };
+    expect(
+      conteudoDaMensagem({ tipo: "documento", texto: "", midia: semLegenda }),
+    ).toMatchObject({
       tipo: "midia",
       legenda: undefined,
     });
@@ -31,7 +42,9 @@ describe("conteudoDaMensagem", () => {
       rotulo: "Imagem",
       legenda: undefined,
     });
-    expect(conteudoDaMensagem({ tipo: "documento", texto: "contrato.pdf" })).toEqual({
+    expect(
+      conteudoDaMensagem({ tipo: "documento", texto: "contrato.pdf" }),
+    ).toEqual({
       tipo: "rotulo",
       rotulo: "Documento",
       legenda: "contrato.pdf",
@@ -42,7 +55,9 @@ describe("conteudoDaMensagem", () => {
   });
 
   it("marca a apagada pelo cliente", () => {
-    expect(conteudoDaMensagem({ tipo: "apagada" })).toEqual({ tipo: "apagada" });
+    expect(conteudoDaMensagem({ tipo: "apagada" })).toEqual({
+      tipo: "apagada",
+    });
   });
 
   it("tipo desconhecido vira mensagem não suportada, sem quebrar", () => {

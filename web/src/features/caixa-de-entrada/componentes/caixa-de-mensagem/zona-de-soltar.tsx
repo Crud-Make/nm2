@@ -6,7 +6,8 @@ interface Props {
   children: ReactNode;
 }
 
-const temArquivo = (evento: DragEvent) => evento.dataTransfer.types.includes("Files");
+const temArquivo = (evento: DragEvent) =>
+  evento.dataTransfer.types.includes("Files");
 
 // arrastar o arquivo para qualquer ponto da conversa (spec 005, cenário 4); só com a caixa liberada
 export function ZonaDeSoltar({ ativa, aoSoltar, children }: Props) {
@@ -17,7 +18,10 @@ export function ZonaDeSoltar({ ativa, aoSoltar, children }: Props) {
     profundidade.current = 0;
     setSobre(false);
   };
-  if (!ativa) return <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>;
+  if (!ativa)
+    return (
+      <div className="relative flex min-h-0 flex-1 flex-col">{children}</div>
+    );
   return (
     <div
       className="relative flex min-h-0 flex-1 flex-col"

@@ -13,7 +13,8 @@ export function FiltroDeAgente({ filtros, aoMudar, classe }: Props) {
   const escolhido = filtros.agente;
   const lista = agentes.data ?? [];
   if (escolhido === undefined && lista.length === 0) return null;
-  const foraDaLista = escolhido !== undefined && !lista.some((a) => a.id === escolhido);
+  const foraDaLista =
+    escolhido !== undefined && !lista.some((a) => a.id === escolhido);
   return (
     <select
       aria-label="Agente"
