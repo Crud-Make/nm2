@@ -477,6 +477,15 @@ components:
         texto: { type: string, description: "só no detalhe" }
         leitura: { $ref: "#/components/schemas/LeituraMovimentacao" }
         prazo: { $ref: "#/components/schemas/Prazo" }
+        ciencia:
+          type: object
+          required: [em, por]
+          description: "ausente = ciência pendente"
+          properties:
+            em: { type: string, format: date-time }
+            por: { $ref: "#/components/schemas/Responsavel" }
+        advogado: { $ref: "#/components/schemas/Responsavel" }
+        tribunal: { type: string, description: "o tribunal do processo ou, sem ele, o segmento J.TR do CNJ" }
     LeituraMovimentacao:
       type: object
       required: [situacao, editadaPelaEquipe]
@@ -7403,6 +7412,9 @@ paths:
         - { name: semCliente, in: query, schema: { type: boolean } }
         - { name: leitura, in: query, description: "naoLidas = ainda sem leitura lida (spec 042, cenário 4)", schema: { type: string, enum: [naoLidas] } }
         - { name: prazo, in: query, description: "com = só as que têm prazo", schema: { type: string, enum: [com] } }
+        - { name: ciencia, in: query, description: "dada = histórico", schema: { type: string, enum: [pendente, dada] } }
+        - { name: advogadoId, in: query, schema: { type: string, format: uuid } }
+        - { name: tribunal, in: query, schema: { type: string, maxLength: 60 } }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
         "200":
@@ -7416,6 +7428,101 @@ paths:
                   itens: { type: array, items: { $ref: "#/components/schemas/Movimentacao" } }
                   proximoCursor: { type: string }
         "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/movimentacoes/{id}/ciencia:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: darCienciaMovimentacao
+      summary: Dá ciência da movimentação (idempotente)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: dar_ciencia_movimentacao, autonomia: executar, descricao: "Marca que o escritório tomou ciência de uma movimentação", evento: nenhum }
+      responses:
+        "204": { description: Ciência dada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desfazerCienciaMovimentacao
+      summary: Desfaz a ciência da movimentação
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: desfazer_ciencia_movimentacao, autonomia: executar, descricao: "Volta a movimentação para ciência pendente", evento: nenhum }
+      responses:
+        "204": { description: Ciência desfeita }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/movimentacoes/ciencia-em-lote:
+    post:
+      operationId: darCienciaEmLote
+      summary: Dá ciência de várias movimentações; ids de outro tenant são ignorados
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: { ferramenta: dar_ciencia_movimentacoes_em_lote, autonomia: executar, descricao: "Dá ciência de várias movimentações de uma vez", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ids]
+              additionalProperties: false
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 200, items: { type: string, format: uuid } }
+      responses:
+        "200":
+          description: Quantas mudaram de pendente para dada
+          content:
+            application/json:
+              schema: { type: object, required: [atualizadas], properties: { atualizadas: { type: integer } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/movimentacoes/por-advogado:
+    get:
+      operationId: movimentacoesPorAdvogado
+      summary: Contagem de movimentações pendentes e totais por advogado do processo
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: contar_movimentacoes_por_advogado, autonomia: executar, descricao: "Conta as movimentações pendentes de ciência por advogado", evento: nenhum }
+      responses:
+        "200":
+          description: Um item por advogado; sem advogado vem sem o campo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [pendentes, total]
+                      properties:
+                        advogado: { $ref: "#/components/schemas/Responsavel" }
+                        pendentes: { type: integer }
+                        total: { type: integer }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/movimentacoes/{id}:
