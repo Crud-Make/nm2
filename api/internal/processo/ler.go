@@ -113,7 +113,7 @@ func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterio
 			if e.RecebidoEm.Before(desde) {
 				continue // anterior à conexão: a caixa antiga não vira movimentação
 			}
-			caixa, aceita := caixaDoRemetente(caixas, e.Remetente)
+			caixa, aceita := caixaDoRemetente(caixas, append([]string{e.Remetente}, e.Encaminhou...)...)
 			if !aceita {
 				continue // caixa desligada pelo escritório
 			}

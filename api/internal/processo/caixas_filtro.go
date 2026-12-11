@@ -29,12 +29,14 @@ func lerCaixas(ctx context.Context, b db.DBTX, tenantID pgtype.UUID) (map[string
 	return caixas, nil
 }
 
-// caixaDoRemetente: o encaminhamento chega com o remetente = e-mail da caixa (NM ONE, ComoLigarOEmail.tsx).
+// caixaDoRemetente: o encaminhamento chega com o remetente = e-mail da caixa (NM ONE, ComoLigarOEmail.tsx);
+// o filtro do Gmail mantém o From do tribunal e deixa a caixa em X-Forwarded-For, por isso as demais origens.
 // Remetente sem caixa segue aceito sem dono (aviso direto do tribunal); caixa desligada é ignorada.
-func caixaDoRemetente(caixas map[string]caixaLida, remetente string) (pgtype.UUID, bool) {
-	c, ok := caixas[strings.ToLower(strings.TrimSpace(remetente))]
-	if !ok {
-		return pgtype.UUID{}, true
+func caixaDoRemetente(caixas map[string]caixaLida, origens ...string) (pgtype.UUID, bool) {
+	for _, o := range origens {
+		if c, ok := caixas[strings.ToLower(strings.TrimSpace(o))]; ok {
+			return c.id, c.ativa
+		}
 	}
-	return c.id, c.ativa
+	return pgtype.UUID{}, true
 }
