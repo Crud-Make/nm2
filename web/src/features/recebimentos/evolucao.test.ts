@@ -3,13 +3,21 @@ import { describe, expect, it } from "vitest";
 import type { Recebimento } from "./api/recebimentos";
 import { evolucaoPorMes } from "./indicadores";
 
-const base = { valorAguardandoCentavos: 100, atualizadoEm: "2026-03-10T00:00:00Z" } as const;
+const base = {
+  valorAguardandoCentavos: 100,
+  atualizadoEm: "2026-03-10T00:00:00Z",
+} as const;
 
 describe("evolucaoPorMes", () => {
   it("soma previsto pela data prevista ou pelo prazo da RPV e recebido pelos pagos", () => {
     const itens = [
       { ...base, status: "aguardando", dataPrevistaPagamento: "2026-02-05" },
-      { ...base, status: "aguardando", dataMigracaoRpv: "2026-01-01", prazoEsperadoDias: 60 },
+      {
+        ...base,
+        status: "aguardando",
+        dataMigracaoRpv: "2026-01-01",
+        prazoEsperadoDias: 60,
+      },
       { ...base, status: "pago", dataPrevistaPagamento: "2026-02-20" },
       { ...base, status: "cancelado", dataPrevistaPagamento: "2026-02-20" },
     ] as Recebimento[];
