@@ -56,7 +56,7 @@ func Mover(ctx context.Context, b Transacional, quem sessao.Identidade, contato,
 	return pos, err
 }
 
-// posicaoAtual devolve o contato já na etapa pedida; em outra etapa é corrida (409), fora do funil é 404.
+// posicaoAtual devolve o contato já na etapa pedida; perdido ou em outra etapa é 409, fora do funil é 404.
 func posicaoAtual(ctx context.Context, q *db.Queries, tenant, contato, para pgtype.UUID) (Posicao, error) {
 	s, err := q.SituacaoNoFunil(ctx, db.SituacaoNoFunilParams{TenantID: tenant, ID: contato})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && s.Triagem.String != "lead") {
@@ -64,6 +64,9 @@ func posicaoAtual(ctx context.Context, q *db.Queries, tenant, contato, para pgty
 	}
 	if err != nil {
 		return Posicao{}, fmt.Errorf("ler posição no funil: %w", err)
+	}
+	if s.PerdidoEm.Valid {
+		return Posicao{}, ErrLeadPerdido
 	}
 	if s.EtapaID != para {
 		return Posicao{}, ErrEtapaMudou

@@ -348,6 +348,23 @@ SET cancelado_em = now(), motivo_cancelamento = @motivo::text, cancelado_por_usu
 WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND disparado_em IS NULL AND cancelado_em IS NULL
 RETURNING id, conversa_id;
 
+-- name: CancelarRetornosDoContato :many
+-- Spec 061, item 6: lead perdido cancela o vivo de todas as conversas do contato, na transação da perda.
+UPDATE retornos r
+SET cancelado_em = now(), motivo_cancelamento = @motivo::text, cancelado_por_usuario = sqlc.narg(cancelado_por_usuario),
+    atualizado_em = now()
+FROM conversas c
+WHERE r.tenant_id = @tenant_id AND c.tenant_id = r.tenant_id AND c.id = r.conversa_id AND c.contato_id = @contato_id
+  AND r.disparado_em IS NULL AND r.cancelado_em IS NULL
+RETURNING r.id, r.conversa_id;
+
+-- name: PerdaDaConversa :one
+-- Spec 061, item 6: só leitura de contatos_funil (dono: funil), como contato/queries.sql. Sem linha: não está perdido.
+SELECT f.perdido_em, f.motivo_perda::text AS motivo_perda
+FROM conversas c
+JOIN contatos_funil f ON f.tenant_id = c.tenant_id AND f.contato_id = c.contato_id
+WHERE c.tenant_id = @tenant_id AND c.id = @conversa_id AND f.perdido_em IS NOT NULL;
+
 -- name: ConversasComRetornoRecente :many
 -- Cenário 11: das conversas da página, as que a automação "sem resposta" não cobra (retorno vivo ou disparado há < 24 h).
 SELECT DISTINCT conversa_id FROM retornos
