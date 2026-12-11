@@ -1288,7 +1288,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -1407,6 +1409,7 @@ type ListarConversasRow struct {
 	Fixada            bool
 	Favorita          bool
 	Silenciada        bool
+	SilenciadaAte     pgtype.Timestamptz
 	Arquivada         bool
 	MarcadaNaoLida    bool
 }
@@ -1479,6 +1482,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 			&i.Fixada,
 			&i.Favorita,
 			&i.Silenciada,
+			&i.SilenciadaAte,
 			&i.Arquivada,
 			&i.MarcadaNaoLida,
 		); err != nil {
@@ -1527,7 +1531,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -1639,6 +1645,7 @@ type ListarFilaRow struct {
 	Fixada            bool
 	Favorita          bool
 	Silenciada        bool
+	SilenciadaAte     pgtype.Timestamptz
 	Arquivada         bool
 	MarcadaNaoLida    bool
 }
@@ -1704,6 +1711,7 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 			&i.Fixada,
 			&i.Favorita,
 			&i.Silenciada,
+			&i.SilenciadaAte,
 			&i.Arquivada,
 			&i.MarcadaNaoLida,
 		); err != nil {
@@ -1843,7 +1851,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -1962,6 +1972,7 @@ type ListarParadasRow struct {
 	Fixada            bool
 	Favorita          bool
 	Silenciada        bool
+	SilenciadaAte     pgtype.Timestamptz
 	Arquivada         bool
 	MarcadaNaoLida    bool
 }
@@ -2031,6 +2042,7 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 			&i.Fixada,
 			&i.Favorita,
 			&i.Silenciada,
+			&i.SilenciadaAte,
 			&i.Arquivada,
 			&i.MarcadaNaoLida,
 		); err != nil {
@@ -2100,8 +2112,10 @@ UPDATE conversas SET
                         WHEN $2::bool THEN COALESCE(arquivada_em, now()) END,
     favorita = COALESCE($3::bool, favorita),
     silenciada = COALESCE($4::bool, silenciada),
-    marcada_nao_lida = COALESCE($5::bool, marcada_nao_lida)
-WHERE tenant_id = $6 AND id = $7
+    -- silenciada_ate só muda junto com silenciada: nulo = sempre (ou desligada).
+    silenciada_ate = CASE WHEN $4::bool IS NULL THEN silenciada_ate ELSE $5::timestamptz END,
+    marcada_nao_lida = COALESCE($6::bool, marcada_nao_lida)
+WHERE tenant_id = $7 AND id = $8
 `
 
 type MarcarConversaParams struct {
@@ -2109,6 +2123,7 @@ type MarcarConversaParams struct {
 	Arquivada      pgtype.Bool
 	Favorita       pgtype.Bool
 	Silenciada     pgtype.Bool
+	SilenciadaAte  pgtype.Timestamptz
 	MarcadaNaoLida pgtype.Bool
 	TenantID       pgtype.UUID
 	ID             pgtype.UUID
@@ -2122,6 +2137,7 @@ func (q *Queries) MarcarConversa(ctx context.Context, arg MarcarConversaParams) 
 		arg.Arquivada,
 		arg.Favorita,
 		arg.Silenciada,
+		arg.SilenciadaAte,
 		arg.MarcadaNaoLida,
 		arg.TenantID,
 		arg.ID,
@@ -2860,7 +2876,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -2934,6 +2952,7 @@ type VerConversaRow struct {
 	Fixada            bool
 	Favorita          bool
 	Silenciada        bool
+	SilenciadaAte     pgtype.Timestamptz
 	Arquivada         bool
 	MarcadaNaoLida    bool
 }
@@ -2973,6 +2992,7 @@ func (q *Queries) VerConversa(ctx context.Context, arg VerConversaParams) (VerCo
 		&i.Fixada,
 		&i.Favorita,
 		&i.Silenciada,
+		&i.SilenciadaAte,
 		&i.Arquivada,
 		&i.MarcadaNaoLida,
 	)

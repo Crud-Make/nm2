@@ -17,9 +17,12 @@ interface Pedido {
   id: string;
   marca: Marca;
   valor: boolean;
+  duracao?: DuracaoSilencio; // só ao silenciar; sem ela, sempre
 }
 
-async function marcar({ id, marca, valor }: Pedido) {
+export type DuracaoSilencio = "8h" | "1semana" | "sempre";
+
+async function marcar({ id, marca, valor, duracao }: Pedido) {
   const path = { params: { path: { id } } };
   if (marca === "naoLida") {
     const r = valor
@@ -29,6 +32,15 @@ async function marcar({ id, marca, valor }: Pedido) {
           body: { vistaAte: new Date().toISOString() },
         });
     return exigir(r, "marcar leitura");
+  }
+  if (marca === "silenciada" && valor) {
+    return exigir(
+      await cliente.PUT("/v1/conversas/{id}/silenciada", {
+        ...path,
+        body: { duracao: duracao ?? "sempre" },
+      }),
+      "silenciar conversa",
+    );
   }
   const rota = `/v1/conversas/{id}/${marca}` as const;
   return exigir(

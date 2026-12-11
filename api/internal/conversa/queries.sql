@@ -78,7 +78,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -152,7 +154,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -225,7 +229,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -293,7 +299,9 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
        c.agente_id, ag.nome AS agente_nome,
-       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita, c.silenciada, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
        c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
@@ -902,5 +910,7 @@ UPDATE conversas SET
                         WHEN sqlc.narg(arquivada)::bool THEN COALESCE(arquivada_em, now()) END,
     favorita = COALESCE(sqlc.narg(favorita)::bool, favorita),
     silenciada = COALESCE(sqlc.narg(silenciada)::bool, silenciada),
+    -- silenciada_ate só muda junto com silenciada: nulo = sempre (ou desligada).
+    silenciada_ate = CASE WHEN sqlc.narg(silenciada)::bool IS NULL THEN silenciada_ate ELSE sqlc.narg(silenciada_ate)::timestamptz END,
     marcada_nao_lida = COALESCE(sqlc.narg(marcada_nao_lida)::bool, marcada_nao_lida)
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);

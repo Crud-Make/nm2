@@ -700,6 +700,7 @@ type Conversa struct {
 	Silenciada       bool
 	ArquivadaEm      pgtype.Timestamptz
 	MarcadaNaoLida   bool
+	SilenciadaAte    pgtype.Timestamptz
 }
 
 type ConversasMinutum struct {
