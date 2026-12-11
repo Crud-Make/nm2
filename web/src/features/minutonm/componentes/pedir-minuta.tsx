@@ -105,7 +105,7 @@ function usePedido(contatoId: string, inicial?: Minuta) {
   const [origem, setOrigem] = useState(inicial);
   const [passo, setPasso] = useState<Passo>("contexto");
   const { limpar, ...escolhas } = useContexto(inicial);
-  const { marcados, artigos, julgados, sigilosa, daBiblioteca } = escolhas;
+  const { marcados, daBiblioteca } = escolhas;
   const [campos, setCampos] = useState(() => camposDaOrigem(inicial));
   const [chave, setChave] = useState(novaChave);
   const [minutaId, setMinutaId] = useState<string | null>(null);
@@ -121,13 +121,7 @@ function usePedido(contatoId: string, inicial?: Minuta) {
   };
   const enviar = () => {
     setConfirmando(false);
-    const pedido = corpoDoPedido(contatoId, campos, {
-      sigilosa,
-      artigos,
-      julgados,
-      daBiblioteca,
-      origem,
-    });
+    const pedido = corpoDoPedido(contatoId, campos, { ...escolhas, origem });
     gerar.mutate(
       { ...pedido, documentoIds: marcados, chaveIdempotencia: chave },
       {
