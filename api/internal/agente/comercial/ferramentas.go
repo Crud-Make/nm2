@@ -34,5 +34,13 @@ var (
 	}
 )
 
+// AnalisarReuniaoVenda é a ferramenta do POST /v1/reunioes-venda/{id}/analise.
+var AnalisarReuniaoVenda = ia.Ferramenta{
+	Nome:      "analisar_reuniao_venda",
+	Descricao: "Analisa a transcrição de uma reunião de venda do contato e grava resumo, pontos fortes, objeções, próximos passos e tarefas sugeridas",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{
+		"id":{"type":"string","format":"uuid","description":"id da reunião de venda"}}}`),
+}
+
 // Ferramentas são só as do Comercial.
-var Ferramentas = []ia.Ferramenta{ListarEtapasFunil, ListarLeadsDaEtapa, VerLead, ProporMoverEtapa}
+var Ferramentas = []ia.Ferramenta{ListarEtapasFunil, ListarLeadsDaEtapa, VerLead, ProporMoverEtapa, AnalisarReuniaoVenda}
