@@ -73,6 +73,18 @@ const ACOES: (Acao | null)[] = [
     ativo: (e) => e.isActive("italic"),
     fazer: (c) => c.toggleItalic(),
   },
+  {
+    rotulo: "Destacar trecho",
+    texto: <mark className="destaque px-0.5">Destaque</mark>,
+    ativo: (e) => e.isActive("destaque"),
+    fazer: (c) => c.toggleMark("destaque"),
+  },
+  {
+    rotulo: "Quadro-resumo",
+    texto: "Quadro",
+    ativo: (e) => e.isActive("quadroResumo"),
+    fazer: (c) => c.toggleWrap("quadroResumo"),
+  },
   null,
   {
     rotulo: "Lista com marcadores",

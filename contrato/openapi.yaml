@@ -13920,7 +13920,7 @@ paths:
               required: [trecho, acao]
               properties:
                 trecho: { type: string, minLength: 1, maxLength: 8000 }
-                acao: { type: string, enum: [reescrever, resumir, fortalecer, continuar], description: "continuar = autocompletar do editor (spec 066-D): 1 ou 2 frases depois do trecho, modelo rápido, com título e fontes da minuta" }
+                acao: { type: string, enum: [reescrever, resumir, fortalecer, continuar, quadro_resumo, linha_do_tempo], description: "continuar = autocompletar do editor (spec 066-D): 1 ou 2 frases depois do trecho, modelo rápido, com título e fontes da minuta. Visual Law (spec 066-G): quadro_resumo devolve de 3 a 6 linhas '- ponto'; linha_do_tempo devolve linhas 'data | fato' (só '-' quando não há fato datado)" }
             example: { trecho: "O autor sofreu danos.", acao: "fortalecer" }
       responses:
         "200":

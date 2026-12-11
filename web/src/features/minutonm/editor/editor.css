@@ -135,3 +135,14 @@
   color: var(--color-muted-foreground);
   pointer-events: none;
 }
+
+.quadro-resumo {
+  border: 2px solid #1f3864;
+  background: #eaf1fb;
+  padding: 0.5rem 0.75rem;
+  margin: 0.75rem 0;
+}
+.destaque {
+  background: #fff3a3;
+  color: inherit;
+}
