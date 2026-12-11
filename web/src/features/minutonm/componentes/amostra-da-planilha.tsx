@@ -10,8 +10,7 @@ export function AmostraDaPlanilha({ planilha }: { planilha: PlanilhaDoLote }) {
         <span className="text-muted-foreground">
           {" "}
           · <span className="tabular-nums">{planilha.linhas}</span>{" "}
-          {planilha.linhas === 1 ? "linha" : "linhas"} ·{" "}
-          {planilha.colunas.length}{" "}
+          {planilha.linhas === 1 ? "linha" : "linhas"} · {planilha.colunas.length}{" "}
           {planilha.colunas.length === 1 ? "coluna" : "colunas"}
         </span>
       </p>
@@ -36,11 +35,7 @@ function TabelaDaAmostra({ planilha }: { planilha: PlanilhaDoLote }) {
         <thead>
           <tr className="border-b border-border text-texto-2">
             {planilha.colunas.map((c) => (
-              <th
-                key={c}
-                scope="col"
-                className="px-2 py-1 font-medium whitespace-nowrap"
-              >
+              <th key={c} scope="col" className="px-2 py-1 font-medium whitespace-nowrap">
                 {c}
               </th>
             ))}

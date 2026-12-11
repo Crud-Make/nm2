@@ -19,8 +19,7 @@ interface Props {
 export function ArtigosAchados({ busca, norma, escolhidos, aoMudar }: Props) {
   const achados = useBuscarArtigos(busca, norma);
   if (busca.trim().length < 2) return null;
-  if (achados.isPending)
-    return <p className="text-sm text-muted-foreground">Buscando…</p>;
+  if (achados.isPending) return <p className="text-sm text-muted-foreground">Buscando…</p>;
   if (achados.isError) {
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -29,11 +28,7 @@ export function ArtigosAchados({ busca, norma, escolhidos, aoMudar }: Props) {
     );
   }
   if (achados.data.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Nenhum artigo com essas palavras.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">Nenhum artigo com essas palavras.</p>;
   }
   const cheio = escolhidos.length >= MAXIMO_DE_ARTIGOS;
   return (
@@ -43,19 +38,14 @@ export function ArtigosAchados({ busca, norma, escolhidos, aoMudar }: Props) {
           O contexto já tem {MAXIMO_DE_ARTIGOS} artigos. Tire um para pôr outro.
         </p>
       )}
-      <ul
-        aria-label="Artigos achados"
-        className="max-h-96 divide-y overflow-y-auto border-y"
-      >
+      <ul aria-label="Artigos achados" className="max-h-96 divide-y overflow-y-auto border-y">
         {achados.data.map((a) => (
           <Achado
             key={`${a.norma} ${a.numero}`}
             artigo={a}
             noContexto={escolhidos.some((e) => mesmoArtigo(e, a))}
             cheio={cheio}
-            aoPor={() =>
-              aoMudar([...escolhidos, { norma: a.norma, numero: a.numero }])
-            }
+            aoPor={() => aoMudar([...escolhidos, { norma: a.norma, numero: a.numero }])}
           />
         ))}
       </ul>
@@ -79,11 +69,7 @@ function Achado({ artigo, noContexto, cheio, aoPor }: PropsDoAchado) {
         <Button
           variante="contorno"
           className="h-8"
-          aria-label={
-            noContexto
-              ? `${nome} já está no contexto`
-              : `Pôr ${nome} no contexto`
-          }
+          aria-label={noContexto ? `${nome} já está no contexto` : `Pôr ${nome} no contexto`}
           disabled={noContexto || cheio}
           onClick={aoPor}
         >

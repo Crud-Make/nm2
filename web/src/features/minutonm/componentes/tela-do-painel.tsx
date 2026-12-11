@@ -34,11 +34,7 @@ export function TelaDoPainel({ gestor, aoPedirMinuta }: Props) {
           Uso em {rotuloDoMes(mes)}
         </h2>
         <div className="flex gap-2">
-          <Button
-            variante="contorno"
-            className="h-8"
-            onClick={() => mudarMes(-1)}
-          >
+          <Button variante="contorno" className="h-8" onClick={() => mudarMes(-1)}>
             Mês anterior
           </Button>
           <Button
@@ -52,17 +48,9 @@ export function TelaDoPainel({ gestor, aoPedirMinuta }: Props) {
         </div>
       </div>
       {gestor && todos.isSuccess && todos.data.advogados.length > 0 && (
-        <FiltroDePessoa
-          painel={todos.data}
-          valor={pessoa}
-          aoMudar={setPessoa}
-        />
+        <FiltroDePessoa painel={todos.data} valor={pessoa} aoMudar={setPessoa} />
       )}
-      <ConteudoDoMes
-        consulta={consulta}
-        gestor={gestor}
-        aoPedirMinuta={aoPedirMinuta}
-      />
+      <ConteudoDoMes consulta={consulta} gestor={gestor} aoPedirMinuta={aoPedirMinuta} />
     </section>
   );
 }
@@ -112,9 +100,7 @@ function ConteudoDoMes({ consulta, gestor, aoPedirMinuta }: PropsDoConteudo) {
   if (consulta.isError) {
     return (
       <EstadoErro
-        mensagem={
-          detalheDoErro(consulta.error) ?? "Não foi possível ler o uso do mês."
-        }
+        mensagem={detalheDoErro(consulta.error) ?? "Não foi possível ler o uso do mês."}
         aoTentar={() => void consulta.refetch()}
       />
     );

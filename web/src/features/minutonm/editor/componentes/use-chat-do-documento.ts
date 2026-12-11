@@ -2,11 +2,7 @@ import { useState } from "react";
 
 import { ehStatus, ErroDaApi } from "@/api/erro";
 
-import {
-  useConversa,
-  useEnviarMensagem,
-  useRecarregarConversa,
-} from "../../api/conversa";
+import { useConversa, useEnviarMensagem, useRecarregarConversa } from "../../api/conversa";
 import {
   useAlteracoes,
   useDecidirAlteracao,
@@ -18,9 +14,7 @@ import type { Salvamento } from "./use-salvar";
 // a conversa e as alterações da minuta aberta; cada resposta nova relê as alterações
 export function useChatDoDocumento(minutaId: string) {
   const conversa = useConversa(minutaId);
-  const respondidas =
-    conversa.data?.mensagens.filter((m) => m.estado === "respondida").length ??
-    0;
+  const respondidas = conversa.data?.mensagens.filter((m) => m.estado === "respondida").length ?? 0;
   const alteracoes = useAlteracoes(minutaId, respondidas);
   return { conversa, alteracoes };
 }
@@ -35,8 +29,7 @@ function avisoDoEnvio(erro: unknown): string {
   if (ehStatus(erro, 413) || ehStatus(erro, 422)) {
     return "O pedido não coube: a minuta e o pedido juntos vão até 50 mil caracteres e o chat até 200 mensagens. Peça um trecho de cada vez.";
   }
-  if (ehStatus(erro, 429))
-    return "Muitos pedidos seguidos. Espere um minuto e mande de novo.";
+  if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e mande de novo.";
   return "Não foi possível mandar o pedido. Confira a conexão e mande de novo.";
 }
 
@@ -44,15 +37,11 @@ function avisoDoEnvio(erro: unknown): string {
 export function useMandarNoDocumento(minutaId: string) {
   const enviar = useEnviarMensagem(minutaId);
   const recarregar = useRecarregarConversa(minutaId);
-  const [pendente, setPendente] = useState<{
-    texto: string;
-    chave: string;
-  } | null>(null);
+  const [pendente, setPendente] = useState<{ texto: string; chave: string } | null>(null);
   const [aviso, setAviso] = useState<string | null>(null);
   const mandar = (texto: string, aoMandar: () => void) => {
     setAviso(null);
-    const chave =
-      pendente?.texto === texto ? pendente.chave : crypto.randomUUID();
+    const chave = pendente?.texto === texto ? pendente.chave : crypto.randomUUID();
     setPendente({ texto, chave });
     enviar.mutate(
       { texto, chaveIdempotencia: chave },

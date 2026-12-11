@@ -1,9 +1,4 @@
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
@@ -12,8 +7,7 @@ import type { components, paths } from "@/api/esquema";
 import { chaves } from "./chaves";
 import { perfilSumiu } from "./perfis";
 
-type Pagina =
-  paths["/v1/minutas"]["get"]["responses"]["200"]["content"]["application/json"];
+type Pagina = paths["/v1/minutas"]["get"]["responses"]["200"]["content"]["application/json"];
 export type Minuta = Pagina["itens"][number];
 export type PedidoDeMinuta =
   paths["/v1/minutas"]["post"]["requestBody"]["content"]["application/json"];
@@ -30,16 +24,12 @@ export function useMinutas(contatoId?: string) {
     initialPageParam: undefined as string | undefined,
     queryFn: async ({ pageParam }) =>
       exigir(
-        await cliente.GET("/v1/minutas", {
-          params: { query: { contatoId, cursor: pageParam } },
-        }),
+        await cliente.GET("/v1/minutas", { params: { query: { contatoId, cursor: pageParam } } }),
         "listar minutas",
       ),
     getNextPageParam: (pagina) => pagina.proximoCursor ?? undefined,
     refetchInterval: (consulta) =>
-      consulta.state.data?.pages.some((p) =>
-        p.itens.some((m) => m.estado === "gerando"),
-      )
+      consulta.state.data?.pages.some((p) => p.itens.some((m) => m.estado === "gerando"))
         ? INTERVALO_GERANDO_MS
         : false,
   });
@@ -64,8 +54,7 @@ export function useGerarMinuta() {
       exigir(await cliente.POST("/v1/minutas", { body }), "gerar minuta"),
     onSuccess: invalidar,
     onError: (erro) => {
-      if (perfilSumiu(erro))
-        void queryClient.invalidateQueries({ queryKey: chaves.perfis });
+      if (perfilSumiu(erro)) void queryClient.invalidateQueries({ queryKey: chaves.perfis });
     },
   });
 }
@@ -75,9 +64,7 @@ export function useTentarDeNovo() {
   return useMutation({
     mutationFn: async (id: string) =>
       exigir(
-        await cliente.POST("/v1/minutas/{id}/tentar-de-novo", {
-          params: { path: { id } },
-        }),
+        await cliente.POST("/v1/minutas/{id}/tentar-de-novo", { params: { path: { id } } }),
         "tentar de novo",
       ),
     onSuccess: invalidar,
@@ -89,9 +76,7 @@ export function useDescartarMinuta() {
   return useMutation({
     mutationFn: async (id: string) =>
       exigir(
-        await cliente.POST("/v1/minutas/{id}/descartar", {
-          params: { path: { id } },
-        }),
+        await cliente.POST("/v1/minutas/{id}/descartar", { params: { path: { id } } }),
         "descartar minuta",
       ),
     onSuccess: invalidar,
@@ -103,10 +88,7 @@ export function useMinuta(id: string) {
   return useQuery({
     queryKey: chaves.minuta(id),
     queryFn: async () =>
-      exigir(
-        await cliente.GET("/v1/minutas/{id}", { params: { path: { id } } }),
-        "ler minuta",
-      ),
+      exigir(await cliente.GET("/v1/minutas/{id}", { params: { path: { id } } }), "ler minuta"),
     refetchInterval: (consulta) =>
       consulta.state.data?.estado === "gerando" ? INTERVALO_GERANDO_MS : false,
   });
@@ -117,11 +99,8 @@ export function useApagarMinuta() {
   const invalidar = useInvalidarMinutas();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { response } = await cliente.DELETE("/v1/minutas/{id}", {
-        params: { path: { id } },
-      });
-      if (!response.ok)
-        throw new ErroDaApi(response.status, undefined, "apagar minuta");
+      const { response } = await cliente.DELETE("/v1/minutas/{id}", { params: { path: { id } } });
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "apagar minuta");
     },
     onSuccess: invalidar,
   });

@@ -12,8 +12,7 @@ export function Orientacoes() {
         Orientações
       </h2>
       <p className="text-sm text-muted-foreground">
-        Regras que a IA segue em toda minuta do escritório. A minuta pronta
-        mostra quais entraram.
+        Regras que a IA segue em toda minuta do escritório. A minuta pronta mostra quais entraram.
       </p>
       <FormularioDeOrientacao />
       {consulta.isPending ? (

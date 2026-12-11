@@ -3,10 +3,7 @@ import { useState } from "react";
 import type { ItemBiblioteca } from "../api/biblioteca";
 import type { ArtigoEscolhido } from "../api/legislacao";
 import { useGerarMinuta, type Minuta } from "../api/minutas";
-import {
-  avisoSemDocumentosLigado,
-  ConfirmarSemDocumentos,
-} from "./confirmar-sem-documentos";
+import { avisoSemDocumentosLigado, ConfirmarSemDocumentos } from "./confirmar-sem-documentos";
 import type { CamposDoPedido } from "./campos-do-pedido";
 import { OPCOES_PADRAO } from "./opcoes-da-geracao";
 import { PassoContexto } from "./passo-contexto";
@@ -41,60 +38,27 @@ interface Contexto {
 }
 
 // o Molde só troca dados do caso: não leva legislação nem pesquisa web (spec 056-C3)
-function legislacaoEWeb(
-  campos: CamposDoPedido,
-  artigos: ArtigoEscolhido[],
-  molde: boolean,
-) {
+function legislacaoEWeb(campos: CamposDoPedido, artigos: ArtigoEscolhido[], molde: boolean) {
   if (molde) return {};
   const comArtigos = artigos.length === 0 ? {} : { artigos };
-  const web =
-    campos.opcoes.pesquisaWeb && campos.modo !== "chat"
-      ? { pesquisaWeb: true }
-      : {};
+  const web = campos.opcoes.pesquisaWeb && campos.modo !== "chat" ? { pesquisaWeb: true } : {};
   return { ...comArtigos, ...web };
 }
 
-function corpoDoPedido(
-  contatoId: string,
-  campos: CamposDoPedido,
-  contexto: Contexto,
-) {
+function corpoDoPedido(contatoId: string, campos: CamposDoPedido, contexto: Contexto) {
   const { sigilosa, artigos, daBiblioteca, origem } = contexto;
   const modelo = campos.modeloId === "" ? {} : { modeloId: campos.modeloId };
   const biblioteca =
-    daBiblioteca.length === 0
-      ? {}
-      : { bibliotecaItemIds: daBiblioteca.map((i) => i.id) };
+    daBiblioteca.length === 0 ? {} : { bibliotecaItemIds: daBiblioteca.map((i) => i.id) };
   const daOrigem = origem === undefined ? {} : { origemId: origem.id };
   const { titulo, instrucao, modo, perfilId, aderencia } = campos;
   const { esforco, tamanho, planejamento } = campos.opcoes;
   const perfil = perfilId === "" || modo === "chat" ? {} : { perfilId };
-  const comAderencia =
-    modo === "minuta" && campos.modeloId !== "" ? { aderencia } : {};
+  const comAderencia = modo === "minuta" && campos.modeloId !== "" ? { aderencia } : {};
   const molde = comAderencia.aderencia === "molde";
-  const opcoes = {
-    esforco,
-    tamanho,
-    planejamento,
-    ...legislacaoEWeb(campos, artigos, molde),
-  };
-  const pedido = {
-    contatoId,
-    titulo: titulo.trim(),
-    instrucao,
-    sigilosa,
-    modo,
-    ...opcoes,
-  };
-  return {
-    ...pedido,
-    ...modelo,
-    ...daOrigem,
-    ...perfil,
-    ...comAderencia,
-    ...biblioteca,
-  };
+  const opcoes = { esforco, tamanho, planejamento, ...legislacaoEWeb(campos, artigos, molde) };
+  const pedido = { contatoId, titulo: titulo.trim(), instrucao, sigilosa, modo, ...opcoes };
+  return { ...pedido, ...modelo, ...daOrigem, ...perfil, ...comAderencia, ...biblioteca };
 }
 
 const camposDaOrigem = (origem?: Minuta): CamposDoPedido =>
@@ -102,9 +66,7 @@ const camposDaOrigem = (origem?: Minuta): CamposDoPedido =>
 
 // documentos e artigos escolhidos no passo Contexto
 function useContexto(inicial?: Minuta) {
-  const [marcados, setMarcados] = useState<string[]>(
-    inicial?.documentoIds ?? [],
-  );
+  const [marcados, setMarcados] = useState<string[]>(inicial?.documentoIds ?? []);
   const [artigos, setArtigos] = useState<ArtigoEscolhido[]>([]);
   const [daBiblioteca, setDaBiblioteca] = useState<ItemBiblioteca[]>([]);
   const [sigilosa, setSigilosa] = useState(inicial?.sigilosa === true);
@@ -149,12 +111,7 @@ function usePedido(contatoId: string, inicial?: Minuta) {
   };
   const enviar = () => {
     setConfirmando(false);
-    const pedido = corpoDoPedido(contatoId, campos, {
-      sigilosa,
-      artigos,
-      daBiblioteca,
-      origem,
-    });
+    const pedido = corpoDoPedido(contatoId, campos, { sigilosa, artigos, daBiblioteca, origem });
     gerar.mutate(
       { ...pedido, documentoIds: marcados, chaveIdempotencia: chave },
       {
@@ -168,21 +125,10 @@ function usePedido(contatoId: string, inicial?: Minuta) {
   // sem nenhum documento, confirma antes (a menos que tenha silenciado hoje)
   const semDocumentos = marcados.length === 0 && daBiblioteca.length === 0;
   const pedir = () =>
-    semDocumentos && avisoSemDocumentosLigado()
-      ? setConfirmando(true)
-      : enviar();
+    semDocumentos && avisoSemDocumentosLigado() ? setConfirmando(true) : enviar();
   const contexto = { ...escolhas, campos, setCampos };
   const confirmacao = { confirmando, setConfirmando, pedir, enviar };
-  return {
-    gerar,
-    origem,
-    passo,
-    setPasso,
-    minutaId,
-    recomecar,
-    ...confirmacao,
-    ...contexto,
-  };
+  return { gerar, origem, passo, setPasso, minutaId, recomecar, ...confirmacao, ...contexto };
 }
 
 export function PedirMinuta({ contatoId, aoAbrir, origem }: Props) {
@@ -207,11 +153,7 @@ export function PedirMinuta({ contatoId, aoAbrir, origem }: Props) {
       )}
       {p.passo === "modelo" && <PassoDoModelo p={p} />}
       {p.passo === "geracao" && p.minutaId !== null && (
-        <PassoGeracao
-          minutaId={p.minutaId}
-          aoAbrir={aoAbrir}
-          aoPedirOutra={p.recomecar}
-        />
+        <PassoGeracao minutaId={p.minutaId} aoAbrir={aoAbrir} aoPedirOutra={p.recomecar} />
       )}
     </section>
   );

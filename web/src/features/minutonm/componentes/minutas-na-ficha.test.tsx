@@ -2,15 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Minuta } from "../api/minutas";
 import { MinutasNaFicha } from "./minutas-na-ficha";
@@ -40,16 +32,10 @@ function minuta(parcial: Partial<Minuta>): Minuta {
 function montar() {
   const aoAbrir = vi.fn();
   const aoPedirNova = vi.fn();
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <MinutasNaFicha
-        contatoId={CONTATO}
-        aoAbrir={aoAbrir}
-        aoPedirNova={aoPedirNova}
-      />
+      <MinutasNaFicha contatoId={CONTATO} aoAbrir={aoAbrir} aoPedirNova={aoPedirNova} />
     </QueryClientProvider>,
   );
   return { aoAbrir, aoPedirNova };
@@ -74,28 +60,18 @@ describe("MinutasNaFicha", () => {
   });
 
   it("vazio diz que o cliente não tem minuta e Nova minuta abre o pedido", async () => {
-    servidor.use(
-      http.get("*/v1/minutas", () => HttpResponse.json({ itens: [] })),
-    );
+    servidor.use(http.get("*/v1/minutas", () => HttpResponse.json({ itens: [] })));
     const { aoPedirNova } = montar();
-    expect(
-      await screen.findByText("Nenhuma minuta para este cliente"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Nenhuma minuta para este cliente")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Nova minuta" }));
     expect(aoPedirNova).toHaveBeenCalledOnce();
   });
 
   it("carregando mostra o esqueleto e erro diz o que fazer", async () => {
-    servidor.use(
-      http.get("*/v1/minutas", () => HttpResponse.json({}, { status: 500 })),
-    );
+    servidor.use(http.get("*/v1/minutas", () => HttpResponse.json({}, { status: 500 })));
     montar();
-    expect(
-      screen.getByRole("status", { name: "Lendo as minutas do cliente" }),
-    ).toBeTruthy();
-    expect(
-      await screen.findByText(/Não foi possível ler as minutas deste cliente/),
-    ).toBeTruthy();
+    expect(screen.getByRole("status", { name: "Lendo as minutas do cliente" })).toBeTruthy();
+    expect(await screen.findByText(/Não foi possível ler as minutas deste cliente/)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });

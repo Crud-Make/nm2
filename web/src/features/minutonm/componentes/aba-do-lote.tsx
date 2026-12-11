@@ -7,29 +7,13 @@ import { PedirLote } from "./pedir-lote";
 import { PedirMalaDireta } from "./pedir-mala-direta";
 
 const TIPOS: { tipo: TipoDeLote; rotulo: string; dica: string }[] = [
-  {
-    tipo: "minuta",
-    rotulo: "Minuta com molde",
-    dica: "a mesma peça para vários clientes",
-  },
-  {
-    tipo: "analise",
-    rotulo: "Análise em lote",
-    dica: "as mesmas perguntas para vários processos",
-  },
-  {
-    tipo: "mala_direta",
-    rotulo: "Mala direta",
-    dica: "um documento por linha da planilha",
-  },
+  { tipo: "minuta", rotulo: "Minuta com molde", dica: "a mesma peça para vários clientes" },
+  { tipo: "analise", rotulo: "Análise em lote", dica: "as mesmas perguntas para vários processos" },
+  { tipo: "mala_direta", rotulo: "Mala direta", dica: "um documento por linha da planilha" },
 ];
 
 // aba Lote: o tipo escolhe o formulário (spec 056-F)
-export function AbaDoLote({
-  aoAbrirLote,
-}: {
-  aoAbrirLote: (loteId: string) => void;
-}) {
+export function AbaDoLote({ aoAbrirLote }: { aoAbrirLote: (loteId: string) => void }) {
   const [tipo, setTipo] = useState<TipoDeLote>("minuta");
   return (
     <section aria-labelledby="titulo-lote" className="space-y-4">
@@ -40,10 +24,7 @@ export function AbaDoLote({
         <legend className="sr-only">Tipo de lote</legend>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {TIPOS.map((t) => (
-            <label
-              key={t.tipo}
-              className="flex cursor-pointer items-start gap-2 text-sm"
-            >
+            <label key={t.tipo} className="flex cursor-pointer items-start gap-2 text-sm">
               <input
                 type="radio"
                 name="tipo-de-lote"
@@ -52,9 +33,7 @@ export function AbaDoLote({
                 onChange={() => setTipo(t.tipo)}
               />
               <span>
-                <span className={cn(tipo === t.tipo && "font-medium")}>
-                  {t.rotulo}
-                </span>
+                <span className={cn(tipo === t.tipo && "font-medium")}>{t.rotulo}</span>
                 <span className="block text-muted-foreground">{t.dica}</span>
               </span>
             </label>

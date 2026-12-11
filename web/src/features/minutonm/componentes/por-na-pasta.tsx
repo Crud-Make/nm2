@@ -39,24 +39,14 @@ export function PorNaPasta({ pastaId }: { pastaId: string }) {
         <legend className="mb-1 text-sm font-medium">O que pôr na pasta</legend>
         {TIPOS.map(([valor, rotulo]) => (
           <label key={valor} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              checked={tipo === valor}
-              onChange={() => setTipo(valor)}
-            />
+            <input type="radio" checked={tipo === valor} onChange={() => setTipo(valor)} />
             {rotulo}
           </label>
         ))}
       </fieldset>
-      {tipo === "modelo" && (
-        <Modelos aoPor={(id, nome) => por(nome, { tipo, modeloId: id })} />
-      )}
-      {tipo === "prompt" && (
-        <Prompts aoPor={(id, nome) => por(nome, { tipo, promptId: id })} />
-      )}
-      {tipo === "legislacao" && (
-        <Artigos aoPor={(artigo, nome) => por(nome, { tipo, artigo })} />
-      )}
+      {tipo === "modelo" && <Modelos aoPor={(id, nome) => por(nome, { tipo, modeloId: id })} />}
+      {tipo === "prompt" && <Prompts aoPor={(id, nome) => por(nome, { tipo, promptId: id })} />}
+      {tipo === "legislacao" && <Artigos aoPor={(artigo, nome) => por(nome, { tipo, artigo })} />}
       {criar.isSuccess && (
         <p role="status" className="text-sm text-muted-foreground">
           {criar.data.nome} entrou na pasta.
@@ -85,15 +75,11 @@ function Lista({
   vazio: string;
   aoPor: (id: string, nome: string) => void;
 }) {
-  if (opcoes.length === 0)
-    return <p className="text-sm text-muted-foreground">{vazio}</p>;
+  if (opcoes.length === 0) return <p className="text-sm text-muted-foreground">{vazio}</p>;
   return (
     <ul className="divide-y border-y">
       {opcoes.map((o) => (
-        <li
-          key={o.id}
-          className="flex items-center justify-between gap-2 py-1 text-sm"
-        >
+        <li key={o.id} className="flex items-center justify-between gap-2 py-1 text-sm">
           <span className="truncate">{o.nome}</span>
           <Button
             variante="contorno"
@@ -111,27 +97,19 @@ function Lista({
 
 function Modelos({ aoPor }: { aoPor: (id: string, nome: string) => void }) {
   const modelos = useModelos();
-  if (modelos.isPending)
-    return <p className="text-sm text-muted-foreground">Lendo os modelos…</p>;
+  if (modelos.isPending) return <p className="text-sm text-muted-foreground">Lendo os modelos…</p>;
   if (modelos.isError)
     return (
       <p role="alert" className="text-sm text-destructive">
         Não foi possível ler os modelos.
       </p>
     );
-  return (
-    <Lista
-      opcoes={modelos.data}
-      vazio="Nenhum modelo de peça cadastrado."
-      aoPor={aoPor}
-    />
-  );
+  return <Lista opcoes={modelos.data} vazio="Nenhum modelo de peça cadastrado." aoPor={aoPor} />;
 }
 
 function Prompts({ aoPor }: { aoPor: (id: string, nome: string) => void }) {
   const prompts = usePrompts();
-  if (prompts.isPending)
-    return <p className="text-sm text-muted-foreground">Lendo os prompts…</p>;
+  if (prompts.isPending) return <p className="text-sm text-muted-foreground">Lendo os prompts…</p>;
   if (prompts.isError)
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -139,11 +117,7 @@ function Prompts({ aoPor }: { aoPor: (id: string, nome: string) => void }) {
       </p>
     );
   return (
-    <Lista
-      opcoes={prompts.data}
-      vazio="Nenhum prompt salvo. Crie na aba Prompts."
-      aoPor={aoPor}
-    />
+    <Lista opcoes={prompts.data} vazio="Nenhum prompt salvo. Crie na aba Prompts." aoPor={aoPor} />
   );
 }
 
@@ -156,9 +130,7 @@ function Artigos({
   const [busca, setBusca] = useState("");
   const achados = useBuscarArtigos(busca, "");
   // o nome "CC Art. 186" serve de id na lista e acha o artigo de volta
-  const artigos = new Map(
-    (achados.data ?? []).map((a) => [`${a.norma} ${a.numero}`, a]),
-  );
+  const artigos = new Map((achados.data ?? []).map((a) => [`${a.norma} ${a.numero}`, a]));
   const opcoes = [...artigos.keys()].map((nome) => ({ id: nome, nome }));
   return (
     <div className="space-y-2">
@@ -179,8 +151,7 @@ function Artigos({
           vazio="Nenhum artigo achado."
           aoPor={(id, nome) => {
             const artigo = artigos.get(id);
-            if (artigo !== undefined)
-              aoPor({ norma: artigo.norma, numero: artigo.numero }, nome);
+            if (artigo !== undefined) aoPor({ norma: artigo.norma, numero: artigo.numero }, nome);
           }}
         />
       )}

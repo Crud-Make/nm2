@@ -4,11 +4,7 @@ import { useState } from "react";
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
-import {
-  ErroDaSugestao,
-  useSugestao,
-  type AcaoDaSugestao,
-} from "../api/sugestao";
+import { ErroDaSugestao, useSugestao, type AcaoDaSugestao } from "../api/sugestao";
 
 const ACOES: { acao: AcaoDaSugestao; rotulo: string }[] = [
   { acao: "reescrever", rotulo: "Reescrever" },
@@ -26,16 +22,10 @@ function mensagemDeErro(erro: Error): string {
   if (ehStatus(erro, 409)) return "A minuta não está pronta para sugestões.";
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto.";
   if (erro instanceof ErroDaSugestao && erro.status === 422) {
-    return (
-      erro.detalhe ??
-      "Sobrou dado pessoal no trecho. Confira o texto antes de pedir."
-    );
+    return erro.detalhe ?? "Sobrou dado pessoal no trecho. Confira o texto antes de pedir.";
   }
   if (erro instanceof ErroDaSugestao && erro.status === 503) {
-    return (
-      erro.detalhe ??
-      "O serviço de redação está fora agora. Tente de novo em instantes."
-    );
+    return erro.detalhe ?? "O serviço de redação está fora agora. Tente de novo em instantes.";
   }
   return "Não deu para sugerir. Tente de novo.";
 }
@@ -82,11 +72,7 @@ function useSugestaoDoTrecho(editor: Editor, minutaId: string) {
       const { from, to, empty } = e.state.selection;
       return empty
         ? null
-        : {
-            de: from,
-            ate: to,
-            original: e.state.doc.textBetween(from, to, "\n"),
-          };
+        : { de: from, ate: to, original: e.state.doc.textBetween(from, to, "\n") };
     },
   });
   function pedir(acao: AcaoDaSugestao) {
@@ -101,20 +87,14 @@ function useSugestaoDoTrecho(editor: Editor, minutaId: string) {
   }
   function aceitar(texto: string) {
     if (pedido === null) return;
-    if (
-      editor.state.doc.textBetween(pedido.de, pedido.ate, "\n") !==
-      pedido.original
-    ) {
+    if (editor.state.doc.textBetween(pedido.de, pedido.ate, "\n") !== pedido.original) {
       setMudou(true);
       return;
     }
     editor
       .chain()
       .focus()
-      .insertContentAt(
-        { from: pedido.de, to: pedido.ate },
-        { type: "text", text: texto },
-      )
+      .insertContentAt({ from: pedido.de, to: pedido.ate }, { type: "text", text: texto })
       .run();
     fechar();
   }
@@ -141,21 +121,14 @@ function Avisos({ s }: { s: ReturnType<typeof useSugestaoDoTrecho> }) {
       )}
       {s.mudou && (
         <p role="alert" className="text-xs text-destructive">
-          O trecho mudou depois do pedido. Selecione de novo e peça outra
-          sugestão.
+          O trecho mudou depois do pedido. Selecione de novo e peça outra sugestão.
         </p>
       )}
     </>
   );
 }
 
-export function Sugestao({
-  editor,
-  minutaId,
-}: {
-  editor: Editor;
-  minutaId: string;
-}) {
+export function Sugestao({ editor, minutaId }: { editor: Editor; minutaId: string }) {
   const s = useSugestaoDoTrecho(editor, minutaId);
   const texto = s.sugestao.data ?? "";
   return (

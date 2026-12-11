@@ -36,23 +36,10 @@ function useAnalise(aoCriar: (loteId: string) => void) {
       { onSuccess: (lote) => aoCriar(lote.id) },
     );
   const campos = { clientes, setClientes, colunas, setColunas };
-  return {
-    pedir,
-    pode,
-    enviar,
-    titulo,
-    setTitulo,
-    instrucao,
-    setInstrucao,
-    ...campos,
-  };
+  return { pedir, pode, enviar, titulo, setTitulo, instrucao, setInstrucao, ...campos };
 }
 
-export function PedirAnalise({
-  aoCriar,
-}: {
-  aoCriar: (loteId: string) => void;
-}) {
+export function PedirAnalise({ aoCriar }: { aoCriar: (loteId: string) => void }) {
   const p = useAnalise(aoCriar);
   return (
     <form
@@ -64,32 +51,22 @@ export function PedirAnalise({
       }}
     >
       <p className="text-sm text-muted-foreground">
-        Cada cliente ganha uma Análise dos documentos do processo dele, e as
-        respostas das colunas formam uma tabela que você baixa em planilha.
+        Cada cliente ganha uma Análise dos documentos do processo dele, e as respostas das colunas
+        formam uma tabela que você baixa em planilha.
       </p>
-      <EscolhaDeClientes
-        escolhidos={p.clientes}
-        aoMudar={p.setClientes}
-        comMolde={false}
-      />
+      <EscolhaDeClientes escolhidos={p.clientes} aoMudar={p.setClientes} comMolde={false} />
       <ColunasDaAnalise colunas={p.colunas} aoMudar={p.setColunas} />
       <CampoDoTitulo valor={p.titulo} aoMudar={p.setTitulo} />
       <CampoDeInstrucao valor={p.instrucao} aoMudar={p.setInstrucao} />
       {p.clientes.length === 1 && (
-        <p className="text-sm text-muted-foreground">
-          Inclua ao menos 2 clientes.
-        </p>
+        <p className="text-sm text-muted-foreground">Inclua ao menos 2 clientes.</p>
       )}
       {p.pedir.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErroDoLote(
-            p.pedir.error,
-            "Não foi possível pedir a análise. Tente de novo.",
-            {
-              422: "Confira os clientes (2 a 50), as colunas (até 10, sem repetir) e a instrução.",
-              404: "Algum dos clientes não foi encontrado. Tire-o da lista e peça de novo.",
-            },
-          )}
+          {mensagemDoErroDoLote(p.pedir.error, "Não foi possível pedir a análise. Tente de novo.", {
+            422: "Confira os clientes (2 a 50), as colunas (até 10, sem repetir) e a instrução.",
+            404: "Algum dos clientes não foi encontrado. Tire-o da lista e peça de novo.",
+          })}
         </p>
       )}
       <Button type="submit" disabled={!p.pode}>

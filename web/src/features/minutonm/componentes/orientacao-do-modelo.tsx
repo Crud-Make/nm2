@@ -29,9 +29,7 @@ export function OrientacaoDoModelo({ modelo }: { modelo: ModeloDePeca }) {
           variante="contorno"
           className="h-8"
           disabled={texto === atual || orientar.isPending}
-          onClick={() =>
-            orientar.mutate({ id: modelo.id, orientacao: texto.trim() })
-          }
+          onClick={() => orientar.mutate({ id: modelo.id, orientacao: texto.trim() })}
         >
           {orientar.isPending ? "Gravando…" : "Gravar orientação"}
         </Button>

@@ -4,11 +4,7 @@ import { useState } from "react";
 import { useModelos } from "../api/arquivos";
 import type { ItemBiblioteca } from "../api/biblioteca";
 import { chaves } from "../api/chaves";
-import {
-  MAXIMO_DE_ARTIGOS,
-  mesmoArtigo,
-  type ArtigoEscolhido,
-} from "../api/legislacao";
+import { MAXIMO_DE_ARTIGOS, mesmoArtigo, type ArtigoEscolhido } from "../api/legislacao";
 import type { Modo } from "../api/minutas";
 import { listarPrompts, type PromptMinuta } from "../api/prompts";
 import { comModelo, comModo, type CamposDoPedido } from "./campos-do-pedido";
@@ -35,26 +31,14 @@ const semPalavra = (campos: CamposDoPedido, inicio: number) => ({
 });
 
 // escolher um prompt põe o texto no lugar da palavra e, sem origem, o modo dele
-function comPrompt(
-  entrada: Entrada,
-  inicio: number,
-  texto: string,
-  modo: Modo,
-): CamposDoPedido {
+function comPrompt(entrada: Entrada, inicio: number, texto: string, modo: Modo): CamposDoPedido {
   const { campos, trocaModo } = entrada;
-  const base =
-    trocaModo && modo !== campos.modo ? comModo(campos, modo) : campos;
-  return {
-    ...base,
-    instrucao: (campos.instrucao.slice(0, inicio) + texto).slice(0, 4000),
-  };
+  const base = trocaModo && modo !== campos.modo ? comModo(campos, modo) : campos;
+  return { ...base, instrucao: (campos.instrucao.slice(0, inicio) + texto).slice(0, 4000) };
 }
 
 // documento e peça entram no contexto; legislação vira artigo do pedido (até 30); devolve o aviso
-function porNoContexto(
-  contexto: ContextoDaCaixa,
-  item: ItemBiblioteca,
-): string | null {
+function porNoContexto(contexto: ContextoDaCaixa, item: ItemBiblioteca): string | null {
   const { artigo } = item;
   if (item.tipo !== "legislacao" || artigo === undefined) {
     if (!contexto.itens.some((i) => i.id === item.id))
@@ -103,9 +87,7 @@ export function useUsarNaCaixa(entrada: Entrada) {
     setAviso(null);
     if (escolhido.tipo === "prompt" && escolhido.promptId !== undefined) {
       void lerPrompt(escolhido.promptId).then((lido) =>
-        typeof lido === "string"
-          ? setAviso(lido)
-          : prompt(inicio, lido.texto, lido.modo),
+        typeof lido === "string" ? setAviso(lido) : prompt(inicio, lido.texto, lido.modo),
       );
       return;
     }

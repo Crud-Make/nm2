@@ -34,11 +34,7 @@ export function FormularioDeOrigem(p: Props) {
         <Button type="submit" disabled={!p.podeEnviar || p.enviando}>
           {p.enviando ? p.acao.enviando : p.acao.rotulo}
         </Button>
-        <Button
-          variante="fantasma"
-          disabled={p.enviando}
-          onClick={p.aoCancelar}
-        >
+        <Button variante="fantasma" disabled={p.enviando} onClick={p.aoCancelar}>
           Cancelar
         </Button>
       </div>

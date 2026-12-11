@@ -8,11 +8,7 @@ import { formatarDataHora } from "../formatacao";
 import { EXTENSOES, FORMALIDADES } from "./rascunho-do-perfil";
 
 const pecas = (total: number) =>
-  total === 0
-    ? "sem peças de exemplo"
-    : total === 1
-      ? "1 peça"
-      : `${total} peças`;
+  total === 0 ? "sem peças de exemplo" : total === 1 ? "1 peça" : `${total} peças`;
 
 export function LinhaDoPerfil({
   perfil,
@@ -34,10 +30,7 @@ export function LinhaDoPerfil({
         Editar
       </Button>
       {confirmando ? (
-        <ConfirmarApagar
-          perfil={perfil}
-          aoManter={() => setConfirmando(false)}
-        />
+        <ConfirmarApagar perfil={perfil} aoManter={() => setConfirmando(false)} />
       ) : (
         <Button
           variante="fantasma"
@@ -58,8 +51,8 @@ function ResumoDoPerfil({ perfil }: { perfil: PerfilEscrita }) {
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{perfil.nome}</p>
         <p className="text-sm text-muted-foreground">
-          {FORMALIDADES[perfil.campos.formalidade]} ·{" "}
-          {EXTENSOES[perfil.campos.extensao]} · {pecas(perfil.pecaIds.length)}
+          {FORMALIDADES[perfil.campos.formalidade]} · {EXTENSOES[perfil.campos.extensao]} ·{" "}
+          {pecas(perfil.pecaIds.length)}
         </p>
       </div>
       <p className="text-sm text-muted-foreground tabular-nums">
@@ -70,23 +63,13 @@ function ResumoDoPerfil({ perfil }: { perfil: PerfilEscrita }) {
 }
 
 // as minutas que usaram o perfil ficam; as peças continuam em Meu estilo
-function ConfirmarApagar({
-  perfil,
-  aoManter,
-}: {
-  perfil: PerfilEscrita;
-  aoManter: () => void;
-}) {
+function ConfirmarApagar({ perfil, aoManter }: { perfil: PerfilEscrita; aoManter: () => void }) {
   const apagar = useApagarPerfil();
   return (
-    <div
-      role="group"
-      aria-label="Confirmar apagar"
-      className="w-full space-y-2 py-1 text-sm"
-    >
+    <div role="group" aria-label="Confirmar apagar" className="w-full space-y-2 py-1 text-sm">
       <p>
-        Some o perfil “{perfil.nome}”. As minutas que o usaram ficam, e as peças
-        continuam em Meu estilo.
+        Some o perfil “{perfil.nome}”. As minutas que o usaram ficam, e as peças continuam em Meu
+        estilo.
       </p>
       <div className="flex gap-1">
         <Button

@@ -2,12 +2,7 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import {
-  useDescartarMinuta,
-  useTentarDeNovo,
-  type Minuta,
-  type Modo,
-} from "../api/minutas";
+import { useDescartarMinuta, useTentarDeNovo, type Minuta, type Modo } from "../api/minutas";
 import { formatarCusto, formatarDataHora, modoDe } from "../formatacao";
 import { ApagarMinuta } from "./apagar-minuta";
 import { DetalheDaGeracao } from "./detalhe-da-geracao";
@@ -32,12 +27,7 @@ interface Props {
   aoAbrirLote?: (loteId: string) => void;
 }
 
-export function LinhaDaMinuta({
-  minuta,
-  mostrarCliente,
-  aoAbrir,
-  aoAbrirLote,
-}: Props) {
+export function LinhaDaMinuta({ minuta, mostrarCliente, aoAbrir, aoAbrirLote }: Props) {
   return (
     <li className="py-3">
       <div className={COLUNAS}>
@@ -55,27 +45,17 @@ export function LinhaDaMinuta({
           )}
           <MarcaDoModo minuta={minuta} />
           {minuta.sigilosa === true && <MarcaSigilosa />}
-          {minuta.origemId !== undefined && (
-            <VeioDe origemId={minuta.origemId} />
-          )}
+          {minuta.origemId !== undefined && <VeioDe origemId={minuta.origemId} />}
           {mostrarCliente && minuta.contatoNome !== undefined && (
-            <p className="truncate text-sm text-muted-foreground">
-              {minuta.contatoNome}
-            </p>
+            <p className="truncate text-sm text-muted-foreground">{minuta.contatoNome}</p>
           )}
         </div>
         <EstadoDaMinuta estado={minuta.estado} />
         <p className="text-sm text-muted-foreground tabular-nums">
           {formatarDataHora(minuta.criadaEm)}
         </p>
-        <p className="text-sm tabular-nums md:text-right">
-          {formatarCusto(minuta.custoCentavos)}
-        </p>
-        <AcoesDaMinuta
-          minuta={minuta}
-          aoAbrir={aoAbrir}
-          aoAbrirLote={aoAbrirLote}
-        />
+        <p className="text-sm tabular-nums md:text-right">{formatarCusto(minuta.custoCentavos)}</p>
+        <AcoesDaMinuta minuta={minuta} aoAbrir={aoAbrir} aoAbrirLote={aoAbrirLote} />
       </div>
       <DetalheDaGeracao minuta={minuta} />
       {minuta.estado === "falhou" && minuta.motivoFalha !== undefined && (
@@ -85,31 +65,18 @@ export function LinhaDaMinuta({
   );
 }
 
-function AcoesDaMinuta({
-  minuta,
-  aoAbrir,
-  aoAbrirLote,
-}: Omit<Props, "mostrarCliente">) {
+function AcoesDaMinuta({ minuta, aoAbrir, aoAbrirLote }: Omit<Props, "mostrarCliente">) {
   const tentar = useTentarDeNovo();
   const loteId = minuta.loteId;
   return (
     <div className="flex flex-wrap items-center gap-1 md:justify-self-end">
       {loteId !== undefined && aoAbrirLote !== undefined && (
-        <Button
-          variante="fantasma"
-          className="h-8"
-          onClick={() => aoAbrirLote(loteId)}
-        >
+        <Button variante="fantasma" className="h-8" onClick={() => aoAbrirLote(loteId)}>
           Ver lote
         </Button>
       )}
-      {(minuta.estado === "pronta" ||
-        minuta.estado === "aguardando_roteiro") && (
-        <Button
-          variante="contorno"
-          className="h-8"
-          onClick={() => aoAbrir(minuta.id)}
-        >
+      {(minuta.estado === "pronta" || minuta.estado === "aguardando_roteiro") && (
+        <Button variante="contorno" className="h-8" onClick={() => aoAbrir(minuta.id)}>
           {minuta.estado === "pronta" ? ABRIR[modoDe(minuta)] : "Ver roteiro"}
         </Button>
       )}
@@ -152,11 +119,7 @@ function Descartar({ minutaId }: { minutaId: string }) {
           Confirmar descarte
         </Button>
       ) : (
-        <Button
-          variante="fantasma"
-          className="h-8"
-          onClick={() => setConfirmando(true)}
-        >
+        <Button variante="fantasma" className="h-8" onClick={() => setConfirmando(true)}>
           Descartar
         </Button>
       )}

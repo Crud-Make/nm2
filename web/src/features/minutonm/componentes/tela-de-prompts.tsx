@@ -14,11 +14,7 @@ type Tela = { tipo: "lista" } | { tipo: "formulario"; prompt?: PromptMinuta };
 export function TelaDePrompts({ gestor }: { gestor: boolean }) {
   const [tela, setTela] = useState<Tela>({ tipo: "lista" });
   const titulo =
-    tela.tipo === "lista"
-      ? "Prompts"
-      : tela.prompt === undefined
-        ? "Novo prompt"
-        : "Editar prompt";
+    tela.tipo === "lista" ? "Prompts" : tela.prompt === undefined ? "Novo prompt" : "Editar prompt";
   return (
     <section aria-labelledby="titulo-prompts" className="space-y-3">
       <h2 id="titulo-prompts" className="text-base font-semibold">
@@ -67,8 +63,8 @@ function ListaDePrompts({ aoCriar, aoEditar }: PropsDaLista) {
       <Button onClick={aoCriar}>Novo prompt</Button>
       {consulta.data.length === 0 ? (
         <EstadoVazio titulo="Nenhum prompt salvo">
-          Crie um prompt aqui ou use "Salvar como prompt" no pedido de minuta.
-          Depois, "/" na instrução põe o texto.
+          Crie um prompt aqui ou use "Salvar como prompt" no pedido de minuta. Depois, "/" na
+          instrução põe o texto.
         </EstadoVazio>
       ) : (
         <ul className="divide-y border-y">
@@ -82,13 +78,7 @@ function ListaDePrompts({ aoCriar, aoEditar }: PropsDaLista) {
 }
 
 // só quem pode (o dono; no do escritório, o gestor) vê Editar e Apagar
-function LinhaDoPrompt({
-  prompt,
-  aoEditar,
-}: {
-  prompt: PromptMinuta;
-  aoEditar: () => void;
-}) {
+function LinhaDoPrompt({ prompt, aoEditar }: { prompt: PromptMinuta; aoEditar: () => void }) {
   const apagar = useApagarPrompt();
   return (
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">

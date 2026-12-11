@@ -27,28 +27,13 @@ export function comModo(campos: CamposDoPedido, modo: Modo): CamposDoPedido {
 }
 
 // o Molde só fica se o modelo novo aceita
-export function comModelo(
-  campos: CamposDoPedido,
-  modelo: ModeloDePeca | undefined,
-  id: string,
-) {
-  return {
-    ...campos,
-    modeloId: id,
-    aderencia: aderenciaDoModelo(modelo, campos.aderencia),
-  };
+export function comModelo(campos: CamposDoPedido, modelo: ModeloDePeca | undefined, id: string) {
+  return { ...campos, modeloId: id, aderencia: aderenciaDoModelo(modelo, campos.aderencia) };
 }
 
 // o Molde é sempre Instantânea e sem pesquisa web (spec 056-B2 e C3)
-export function comAderencia(
-  campos: CamposDoPedido,
-  aderencia: Aderencia,
-): CamposDoPedido {
+export function comAderencia(campos: CamposDoPedido, aderencia: Aderencia): CamposDoPedido {
   if (aderencia !== "molde") return { ...campos, aderencia };
-  const opcoes = {
-    ...campos.opcoes,
-    planejamento: "instantanea" as const,
-    pesquisaWeb: false,
-  };
+  const opcoes = { ...campos.opcoes, planejamento: "instantanea" as const, pesquisaWeb: false };
   return { ...campos, aderencia, opcoes };
 }

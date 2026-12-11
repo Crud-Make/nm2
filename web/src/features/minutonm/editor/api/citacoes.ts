@@ -13,9 +13,7 @@ export function useCitacoes(id: string) {
     queryKey: chaveDasCitacoes(id),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/minutas/{id}/citacoes", {
-          params: { path: { id } },
-        }),
+        await cliente.GET("/v1/minutas/{id}/citacoes", { params: { path: { id } } }),
         "listar citações",
       ),
   });
@@ -33,7 +31,6 @@ export function useConferirCitacoes(id: string) {
         }),
         "conferir citações",
       ),
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["minutas", id] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["minutas", id] }),
   });
 }

@@ -1,7 +1,4 @@
-import {
-  useBaixarDocumentosDoLote,
-  useBaixarDocxDaLinha,
-} from "../api/arquivos-do-lote";
+import { useBaixarDocumentosDoLote, useBaixarDocxDaLinha } from "../api/arquivos-do-lote";
 import type { LinhaDoLote, Lote } from "../api/lotes";
 import { BotaoDeBaixar, contarLinhas, EstadoDaLinha } from "./estado-da-linha";
 import { TabelaDoLote } from "./tabela-do-lote";
@@ -16,11 +13,7 @@ export function TabelaDaMalaDireta({ lote }: { lote: Lote }) {
   const colunas = (lote.colunas ?? []).slice(0, COLUNAS_VISIVEIS);
   const conta = contarLinhas(linhas);
   if (linhas.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        A planilha deste lote não tem linhas.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">A planilha deste lote não tem linhas.</p>;
   }
   return (
     <div className="space-y-3">
@@ -45,11 +38,7 @@ export function TabelaDaMalaDireta({ lote }: { lote: Lote }) {
         }
         colunas={colunas}
       >
-        <LinhasDaMalaDireta
-          loteId={lote.id}
-          linhas={linhas}
-          colunas={colunas}
-        />
+        <LinhasDaMalaDireta loteId={lote.id} linhas={linhas} colunas={colunas} />
       </TabelaDoLote>
     </div>
   );
@@ -68,9 +57,7 @@ function LinhasDaMalaDireta({ loteId, linhas, colunas }: PropsDasLinhas) {
       {linhas.map((l) => (
         <tr
           key={l.numero}
-          className={
-            l.estado === "erro" ? "bg-destructive/5 align-top" : "align-top"
-          }
+          className={l.estado === "erro" ? "bg-destructive/5 align-top" : "align-top"}
         >
           <td className="px-2 py-2 text-right tabular-nums">{l.numero}</td>
           {colunas.map((c) => (

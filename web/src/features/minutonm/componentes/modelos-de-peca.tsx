@@ -5,12 +5,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import {
-  useDesativarModelo,
-  useModelos,
-  useSubirModelo,
-  type ModeloDePeca,
-} from "../api/arquivos";
+import { useDesativarModelo, useModelos, useSubirModelo, type ModeloDePeca } from "../api/arquivos";
 import { ESTADOS_DO_DOCUMENTO, formatarDataHora } from "../formatacao";
 import { OrientacaoDoModelo } from "./orientacao-do-modelo";
 
@@ -24,8 +19,8 @@ export function ModelosDePeca() {
         Modelos de peça
       </h2>
       <p className="text-sm text-muted-foreground">
-        Peças antigas do escritório em .docx ou PDF. A minuta segue as seções,
-        os pedidos e o fecho do modelo escolhido.
+        Peças antigas do escritório em .docx ou PDF. A minuta segue as seções, os pedidos e o fecho
+        do modelo escolhido.
       </p>
       <NovoModelo />
       {consulta.isPending ? (
@@ -58,8 +53,7 @@ function useNovoModelo() {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [envios, setEnvios] = useState(0);
   const grande = arquivo !== null && arquivo.size > LIMITE_MODELO;
-  const pode =
-    nome.trim() !== "" && arquivo !== null && !grande && !subir.isPending;
+  const pode = nome.trim() !== "" && arquivo !== null && !grande && !subir.isPending;
   const enviar = () => {
     if (!pode) return;
     const limpar = () => {
@@ -73,8 +67,7 @@ function useNovoModelo() {
 }
 
 function NovoModelo() {
-  const { subir, nome, setNome, setArquivo, envios, grande, pode, enviar } =
-    useNovoModelo();
+  const { subir, nome, setNome, setArquivo, envios, grande, pode, enviar } = useNovoModelo();
   return (
     <form
       className="flex flex-wrap items-end gap-3"
@@ -96,15 +89,10 @@ function NovoModelo() {
       <Button type="submit" disabled={!pode}>
         {subir.isPending ? "Enviando…" : "Subir modelo"}
       </Button>
-      {grande && (
-        <p className="w-full text-sm text-destructive">
-          O arquivo passa de 20 MB.
-        </p>
-      )}
+      {grande && <p className="w-full text-sm text-destructive">O arquivo passa de 20 MB.</p>}
       {subir.isError && (
         <p role="alert" className="w-full text-sm text-destructive">
-          Não foi possível subir o modelo. Confira se é .docx ou PDF e tente de
-          novo.
+          Não foi possível subir o modelo. Confira se é .docx ou PDF e tente de novo.
         </p>
       )}
     </form>
@@ -145,16 +133,10 @@ function LinhaDoModelo({ modelo }: { modelo: ModeloDePeca }) {
 }
 
 // a chave muda a cada envio certo e o campo volta vazio
-function CampoDoArquivo({
-  aoEscolher,
-}: {
-  aoEscolher: (arquivo: File | null) => void;
-}) {
+function CampoDoArquivo({ aoEscolher }: { aoEscolher: (arquivo: File | null) => void }) {
   return (
     <div className="space-y-1">
-      <Label htmlFor="arquivo-do-modelo">
-        Arquivo (.docx ou PDF, até 20 MB)
-      </Label>
+      <Label htmlFor="arquivo-do-modelo">Arquivo (.docx ou PDF, até 20 MB)</Label>
       <input
         id="arquivo-do-modelo"
         type="file"

@@ -23,8 +23,7 @@ export const OPCOES_PADRAO: OpcoesDaGeracao = {
 // trocar o modo volta às opções padrão dele: o Chat fica em Rápido e Curto (spec 056, itens 7 e 8);
 // Chat e Análise são sempre Instantânea
 export function opcoesDoModo(modo: Modo): OpcoesDaGeracao {
-  if (modo === "chat")
-    return { ...OPCOES_PADRAO, esforco: "rapido", tamanho: "curto" };
+  if (modo === "chat") return { ...OPCOES_PADRAO, esforco: "rapido", tamanho: "curto" };
   return OPCOES_PADRAO;
 }
 
@@ -35,21 +34,9 @@ interface Opcao<T extends string> {
 }
 
 const ESFORCOS: Opcao<Esforco>[] = [
-  {
-    valor: "rapido",
-    rotulo: "Rápido",
-    frase: "Minutas simples, objetivas e mais estáveis",
-  },
-  {
-    valor: "equilibrado",
-    rotulo: "Equilibrado",
-    frase: "Análise detalhada para peças padrão",
-  },
-  {
-    valor: "profundo",
-    rotulo: "Profundo",
-    frase: "Análise exaustiva para casos complexos",
-  },
+  { valor: "rapido", rotulo: "Rápido", frase: "Minutas simples, objetivas e mais estáveis" },
+  { valor: "equilibrado", rotulo: "Equilibrado", frase: "Análise detalhada para peças padrão" },
+  { valor: "profundo", rotulo: "Profundo", frase: "Análise exaustiva para casos complexos" },
 ];
 
 const TAMANHOS: Opcao<Tamanho>[] = [
@@ -58,11 +45,7 @@ const TAMANHOS: Opcao<Tamanho>[] = [
 ];
 
 const PLANEJAMENTOS: Opcao<Planejamento>[] = [
-  {
-    valor: "instantanea",
-    rotulo: "Instantânea",
-    frase: "Escreve a minuta direto",
-  },
+  { valor: "instantanea", rotulo: "Instantânea", frase: "Escreve a minuta direto" },
   {
     valor: "planejada",
     rotulo: "Planejada",
@@ -120,10 +103,7 @@ export function EscolhaDaGeracao({
   );
 }
 
-function ChaveDaPesquisa(p: {
-  ligada: boolean;
-  aoMudar: (ligada: boolean) => void;
-}) {
+function ChaveDaPesquisa(p: { ligada: boolean; aoMudar: (ligada: boolean) => void }) {
   return (
     <label className="flex items-start gap-2 text-sm">
       <input
@@ -144,11 +124,7 @@ function ChaveDaPesquisa(p: {
 }
 
 // no Chat o esforço fica em Rápido (item 7): mostra, sem escolha
-function EscolhaDoEsforco(p: {
-  modo: Modo;
-  atual: Esforco;
-  aoMudar: (esforco: Esforco) => void;
-}) {
+function EscolhaDoEsforco(p: { modo: Modo; atual: Esforco; aoMudar: (esforco: Esforco) => void }) {
   if (p.modo === "chat") {
     return (
       <p className="text-sm">
@@ -157,13 +133,7 @@ function EscolhaDoEsforco(p: {
     );
   }
   return (
-    <Grupo
-      nome="esforco"
-      legenda="Esforço"
-      opcoes={ESFORCOS}
-      atual={p.atual}
-      aoMudar={p.aoMudar}
-    />
+    <Grupo nome="esforco" legenda="Esforço" opcoes={ESFORCOS} atual={p.atual} aoMudar={p.aoMudar} />
   );
 }
 

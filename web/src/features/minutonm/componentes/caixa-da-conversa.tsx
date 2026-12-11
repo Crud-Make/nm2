@@ -14,8 +14,7 @@ function avisoDoErro(erro: unknown): string {
   }
   if (ehStatus(erro, 422))
     return "Conversa cheia (200 mensagens). Gere a minuta com esta conversa.";
-  if (ehStatus(erro, 429))
-    return "Muitas mensagens seguidas. Espere um minuto e mande de novo.";
+  if (ehStatus(erro, 429)) return "Muitas mensagens seguidas. Espere um minuto e mande de novo.";
   return "Não foi possível mandar a mensagem. Confira a conexão e mande de novo.";
 }
 
@@ -61,12 +60,7 @@ interface Props {
 }
 
 // uma resposta por vez: enquanto escreve, a caixa espera
-export function CaixaDaConversa({
-  respondendo,
-  mandando,
-  aviso,
-  aoMandar,
-}: Props) {
+export function CaixaDaConversa({ respondendo, mandando, aviso, aoMandar }: Props) {
   const [texto, setTexto] = useState("");
   const pode = texto.trim() !== "" && !respondendo && !mandando;
   return (
@@ -96,9 +90,7 @@ export function CaixaDaConversa({
       )}
       <div className="flex items-center justify-end gap-3">
         {respondendo && (
-          <span className="text-sm text-muted-foreground">
-            Espere a resposta para mandar outra
-          </span>
+          <span className="text-sm text-muted-foreground">Espere a resposta para mandar outra</span>
         )}
         <Button type="submit" disabled={!pode}>
           {mandando ? "Mandando…" : "Mandar mensagem"}

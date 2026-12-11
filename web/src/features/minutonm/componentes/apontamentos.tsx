@@ -25,11 +25,7 @@ function ComConferir({ texto }: { texto: string }) {
 
 export function Apontamentos({ itens }: { itens: Apontamento[] }) {
   if (itens.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        A revisão não achou nada a apontar.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">A revisão não achou nada a apontar.</p>;
   }
   return (
     <div className="space-y-4">
@@ -39,10 +35,7 @@ export function Apontamentos({ itens }: { itens: Apontamento[] }) {
         return (
           <section key={tipo} aria-label={titulo} className="space-y-2">
             <h4 className="text-sm font-semibold">
-              {titulo}{" "}
-              <span className="text-muted-foreground tabular-nums">
-                ({doTipo.length})
-              </span>
+              {titulo} <span className="text-muted-foreground tabular-nums">({doTipo.length})</span>
             </h4>
             <ul className="space-y-2">
               {doTipo.map((a, i) => (
