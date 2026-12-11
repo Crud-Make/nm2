@@ -57,6 +57,7 @@ type Pedido struct {
 	Aderencia    string            // flexivel, rigoroso ou molde (spec 056, item 13); vazio vira rigoroso
 	Artigos      []ArtigoEscolhido // do acervo de legislação (spec 056, item 18)
 	PesquisaWeb  bool              // só minuta e análise, fora do Molde (spec 056, item 19)
+	Julgados     []Julgado         // jurisprudência escolhida pelo advogado (spec 066-A)
 	// BibliotecaItemIDs são documentos e peças da Biblioteca que entram no contexto (spec 056, item 21).
 	BibliotecaItemIDs []pgtype.UUID
 }
@@ -88,7 +89,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	if _, err := m.conferirArtigos(ctx, p.Artigos); err != nil {
 		return Minuta{}, err
 	}
-	criada, err := m.gravarPedido(ctx, p, artigosJSON(p.Artigos))
+	criada, err := m.gravarPedido(ctx, p, artigosJSON(p.Artigos), julgadosJSON(p.Julgados))
 	if err != nil {
 		return Minuta{}, err
 	}
@@ -102,7 +103,7 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 }
 
 // gravarPedido cria a minuta e começa o modo dela na mesma transação: ou os dois, ou nenhum.
-func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos []byte) (db.CriarMinutaRow, error) {
+func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos, julgados []byte) (db.CriarMinutaRow, error) {
 	var criada db.CriarMinutaRow
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		var err error
@@ -110,7 +111,7 @@ func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos []byte) (db
 			TenantID: p.TenantID, ContatoID: p.ContatoID, ModeloID: p.ModeloID, Titulo: p.Titulo, Instrucao: p.Instrucao,
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID, Aderencia: p.Aderencia,
-			Artigos: artigos, PesquisaWeb: p.PesquisaWeb, BibliotecaItemIds: p.BibliotecaItemIDs,
+			Artigos: artigos, PesquisaWeb: p.PesquisaWeb, BibliotecaItemIds: p.BibliotecaItemIDs, Julgados: julgados,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu
@@ -151,6 +152,7 @@ func daCriada(r db.CriarMinutaRow) db.Minuta {
 		Modo: r.Modo, OrigemID: r.OrigemID, PerfilID: r.PerfilID, Aderencia: r.Aderencia, MoldeAlteracoes: r.MoldeAlteracoes,
 		Roteiro: r.Roteiro, RoteiroVersao: r.RoteiroVersao, RoteiroAprovadoEm: r.RoteiroAprovadoEm,
 		Artigos: r.Artigos, PesquisaWeb: r.PesquisaWeb, PesquisaWebIndisponivel: r.PesquisaWebIndisponivel, Fontes: r.Fontes,
+		Julgados: r.Julgados,
 	}
 }
 

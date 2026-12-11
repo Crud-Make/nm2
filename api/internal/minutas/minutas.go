@@ -90,6 +90,7 @@ type Minuta struct {
 	PesquisaWeb             bool              `json:"pesquisaWeb"`
 	PesquisaWebIndisponivel bool              `json:"pesquisaWebIndisponivel"`
 	Fontes                  []FonteWeb        `json:"fontes,omitempty"`
+	Julgados                []Julgado         `json:"julgados,omitempty"`
 	CriadaEm                time.Time         `json:"criadaEm"`
 	AtualizadaEm            time.Time         `json:"atualizadaEm"`
 }

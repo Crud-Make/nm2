@@ -2046,6 +2046,15 @@ components:
         arquivo: { $ref: "#/components/schemas/ArquivoMinuta" }
         orientacao: { type: string, maxLength: 4000, description: "habilidade do próprio modelo; vazio quando não há" }
         criadoEm: { type: string, format: date-time }
+    Julgado:
+      type: object
+      required: [tribunal, numero, ementa, link]
+      properties:
+        tribunal: { type: string, minLength: 1, maxLength: 120 }
+        numero: { type: string, minLength: 1, maxLength: 120 }
+        data: { type: string, maxLength: 120, description: "como a página do tribunal mostrou; vazio quando não disse" }
+        ementa: { type: string, minLength: 1, maxLength: 2000 }
+        link: { type: string, format: uri, maxLength: 2048, description: "https em site de tribunal (*.jus.br da lista)" }
     Minuta:
       type: object
       required: [id, contatoId, titulo, instrucao, documentoIds, estado, versaoAtual, criadaEm, atualizadaEm]
@@ -2078,6 +2087,7 @@ components:
         pesquisaWeb: { type: boolean }
         pesquisaWebIndisponivel: { type: boolean, description: "pediu pesquisa web e ela não rodou (erro da busca ou desligada na conta): a minuta saiu sem ela" }
         fontes: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/FonteWeb" }, description: "páginas da web citadas na redação (decisão 022); só com pesquisaWeb" }
+        julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" }, description: "jurisprudência escolhida pelo advogado que entrou no contexto (\"Veio de\", spec 066-A)" }
         alteracoesMolde:
           type: array
           maxItems: 500
@@ -12327,6 +12337,7 @@ paths:
                 bibliotecaItemIds: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "itens \"@\" da Biblioteca tipo documento ou peca que entram no contexto como os documentos do processo (spec 056, item 21); modelo, prompt e legislação a tela resolve em modeloId, instrucao e artigos" }
                 artigos: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ArtigoEscolhido" }, description: "artigos do acervo de legislação postos no contexto (spec 056, item 18); a minuta cita só estes como conferidos" }
                 pesquisaWeb: { type: boolean, default: false, description: "a IA pode pesquisar na web na redação (spec 056, item 19; decisão 022); minuta e análise; no chat → 422" }
+                julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" }, description: "julgados que o advogado escolheu da busca de jurisprudência (spec 066-A); a minuta cita só estes; link fora de site de tribunal → 422; no Molde → 422" }
                 perfilId: { type: string, format: uuid, description: "perfil de escrita do próprio advogado (spec 056, item 11), no modo minuta ou analise; ausente = sem perfil (estilo automático da 019); de outra pessoa → 404; no chat → 422" }
                 origemId: { type: string, format: uuid, description: "só no modo minuta: chat ou análise do mesmo contato que entra no contexto (\"Gerar minuta com esta conversa/análise\"); outra origem → 422, não visível → 404" }
             example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
@@ -13719,6 +13730,54 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/jurisprudencia:
+    post:
+      operationId: buscarJurisprudencia
+      summary: Busca jurisprudência nos sites dos tribunais (spec 066-A); a IA extrai os julgados e nada é gravado
+      description: >-
+        Pesquisa web da decisão 022 restrita a stf, stj, tst, tse, stm, TRFs, TJs e TRTs (*.jus.br). O advogado escolhe
+        quais entram no pedido (POST /v1/minutas, campo julgados). Documento sigiloso ou sigilosa=true → 422 (spec 019,
+        item 15). O custo soma no gasto de IA do escritório; no teto → 429.
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "a IA já pesquisa e extrai os julgados; escolher o que entra como fonte é do advogado (spec 066-A)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tema]
+              properties:
+                tema: { type: string, minLength: 3, maxLength: 500, description: "o que buscar; vai tarjado, dado pessoal que sobra → 422" }
+                documentoIds: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "documentos do caso; algum sigiloso → 422" }
+                sigilosa: { type: boolean, default: false, description: "minuta marcada sigilosa: não busca (422)" }
+            example: { tema: "dano moral por negativação indevida" }
+      responses:
+        "200":
+          description: Julgados achados (lista vazia quando nada veio)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [julgados]
+                properties:
+                  julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Provedor de IA fora, lento, sem chave ou com a pesquisa web desligada (detail diz qual)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
   /v1/minutas/{id}/sugestao:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
