@@ -1326,29 +1326,30 @@ WHERE c.tenant_id = $2
   AND ($3::text IS NULL OR c.canal = $3::text)
   AND (NOT $4::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (NOT $5::bool OR c.favorita)
-  AND (c.arquivada_em IS NOT NULL) = $6::bool
-  AND ($7::text IS NULL OR tc.tipo_contato = $7::text)
-  AND ($8::text IS NULL OR c.previa ILIKE '%' || $8::text || '%'
-       OR ct.nome ILIKE '%' || $8::text || '%'
-       OR ($9::text IS NOT NULL AND ct.id_externo LIKE '%' || $9::text || '%'))
-  AND ($10::text IS NULL OR c.atendimento = $10::text)
-  AND ($11::uuid IS NULL OR c.assumida_por = $11::uuid)
-  AND ($12::uuid IS NULL OR c.canal_whatsapp_id = $12::uuid)
-  AND ($13::text[] IS NULL
-       OR ($14::bool AND c.etiquetas && $13::text[])
-       OR (NOT $14::bool AND c.etiquetas @> $13::text[]))
+  AND (NOT $6::bool OR ur.direcao = 'entrada')
+  AND (c.arquivada_em IS NOT NULL) = $7::bool
+  AND ($8::text IS NULL OR tc.tipo_contato = $8::text)
+  AND ($9::text IS NULL OR c.previa ILIKE '%' || $9::text || '%'
+       OR ct.nome ILIKE '%' || $9::text || '%'
+       OR ($10::text IS NOT NULL AND ct.id_externo LIKE '%' || $10::text || '%'))
+  AND ($11::text IS NULL OR c.atendimento = $11::text)
+  AND ($12::uuid IS NULL OR c.assumida_por = $12::uuid)
+  AND ($13::uuid IS NULL OR c.canal_whatsapp_id = $13::uuid)
+  AND ($14::text[] IS NULL
+       OR ($15::bool AND c.etiquetas && $14::text[])
+       OR (NOT $15::bool AND c.etiquetas @> $14::text[]))
   -- Spec 021, filtro "Com consulta aberta": lê consultas (dono: agente) só para filtrar, como o JOIN em contatos;
   -- usa o índice único parcial uq_consultas_aberta.
-  AND (NOT $15::bool OR EXISTS (
+  AND (NOT $16::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
-  AND ($16::uuid IS NULL OR c.agente_id = $16::uuid)
+  AND ($17::uuid IS NULL OR c.agente_id = $17::uuid)
   -- Fixadas primeiro (NM ONE): a marca entra na tupla do cursor.
   AND (c.fixada_em IS NOT NULL, c.ultima_mensagem_em, c.id)
-      < ($17::bool, $18::timestamptz, $19::uuid)
+      < ($18::bool, $19::timestamptz, $20::uuid)
 ORDER BY (c.fixada_em IS NOT NULL) DESC, c.ultima_mensagem_em DESC, c.id DESC
-LIMIT $20
+LIMIT $21
 `
 
 type ListarConversasParams struct {
@@ -1357,6 +1358,7 @@ type ListarConversasParams struct {
 	Canal        pgtype.Text
 	SoNaoLidas   bool
 	SoFavoritas  bool
+	SoEsperando  bool
 	Arquivadas   bool
 	Tipo         pgtype.Text
 	Busca        pgtype.Text
@@ -1422,6 +1424,7 @@ func (q *Queries) ListarConversas(ctx context.Context, arg ListarConversasParams
 		arg.Canal,
 		arg.SoNaoLidas,
 		arg.SoFavoritas,
+		arg.SoEsperando,
 		arg.Arquivadas,
 		arg.Tipo,
 		arg.Busca,
@@ -1563,24 +1566,25 @@ WHERE c.tenant_id = $2
   AND ($3::text IS NULL OR c.canal = $3::text)
   AND (NOT $4::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (NOT $5::bool OR c.favorita)
-  AND (c.arquivada_em IS NOT NULL) = $6::bool
-  AND ($7::text IS NULL OR tc.tipo_contato = $7::text)
-  AND ($8::text IS NULL OR c.previa ILIKE '%' || $8::text || '%'
-       OR ct.nome ILIKE '%' || $8::text || '%'
-       OR ($9::text IS NOT NULL AND ct.id_externo LIKE '%' || $9::text || '%'))
-  AND ($10::uuid IS NULL OR c.canal_whatsapp_id = $10::uuid)
-  AND ($11::text[] IS NULL
-       OR ($12::bool AND c.etiquetas && $11::text[])
-       OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
+  AND (NOT $6::bool OR ur.direcao = 'entrada')
+  AND (c.arquivada_em IS NOT NULL) = $7::bool
+  AND ($8::text IS NULL OR tc.tipo_contato = $8::text)
+  AND ($9::text IS NULL OR c.previa ILIKE '%' || $9::text || '%'
+       OR ct.nome ILIKE '%' || $9::text || '%'
+       OR ($10::text IS NOT NULL AND ct.id_externo LIKE '%' || $10::text || '%'))
+  AND ($11::uuid IS NULL OR c.canal_whatsapp_id = $11::uuid)
+  AND ($12::text[] IS NULL
+       OR ($13::bool AND c.etiquetas && $12::text[])
+       OR (NOT $13::bool AND c.etiquetas @> $12::text[]))
   -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
-  AND (NOT $13::bool OR EXISTS (
+  AND (NOT $14::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
-  AND ($14::uuid IS NULL OR c.agente_id = $14::uuid)
-  AND (c.aguardando_desde, c.id) > ($15::timestamptz, $16::uuid)
+  AND ($15::uuid IS NULL OR c.agente_id = $15::uuid)
+  AND (c.aguardando_desde, c.id) > ($16::timestamptz, $17::uuid)
 ORDER BY c.aguardando_desde, c.id
-LIMIT $17
+LIMIT $18
 `
 
 type ListarFilaParams struct {
@@ -1589,6 +1593,7 @@ type ListarFilaParams struct {
 	Canal       pgtype.Text
 	SoNaoLidas  bool
 	SoFavoritas bool
+	SoEsperando bool
 	Arquivadas  bool
 	Tipo        pgtype.Text
 	Busca       pgtype.Text
@@ -1647,6 +1652,7 @@ func (q *Queries) ListarFila(ctx context.Context, arg ListarFilaParams) ([]Lista
 		arg.Canal,
 		arg.SoNaoLidas,
 		arg.SoFavoritas,
+		arg.SoEsperando,
 		arg.Arquivadas,
 		arg.Tipo,
 		arg.Busca,
@@ -1875,29 +1881,30 @@ WHERE c.tenant_id = $2
   AND ($3::text IS NULL OR c.canal = $3::text)
   AND (NOT $4::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (NOT $5::bool OR c.favorita)
-  AND (c.arquivada_em IS NOT NULL) = $6::bool
-  AND ($7::text IS NULL OR tc.tipo_contato = $7::text)
+  AND (NOT $6::bool OR ur.direcao = 'entrada')
+  AND (c.arquivada_em IS NOT NULL) = $7::bool
+  AND ($8::text IS NULL OR tc.tipo_contato = $8::text)
   AND pa.faixa IS NOT NULL
-  AND ($8::text IS NULL OR c.atendimento = $8::text)
-  AND ($9::uuid IS NULL OR c.assumida_por = $9::uuid)
-  AND ($10::uuid IS NULL OR c.canal_whatsapp_id = $10::uuid)
-  AND ($11::text[] IS NULL
-       OR ($12::bool AND c.etiquetas && $11::text[])
-       OR (NOT $12::bool AND c.etiquetas @> $11::text[]))
+  AND ($9::text IS NULL OR c.atendimento = $9::text)
+  AND ($10::uuid IS NULL OR c.assumida_por = $10::uuid)
+  AND ($11::uuid IS NULL OR c.canal_whatsapp_id = $11::uuid)
+  AND ($12::text[] IS NULL
+       OR ($13::bool AND c.etiquetas && $12::text[])
+       OR (NOT $13::bool AND c.etiquetas @> $12::text[]))
   -- Filtro "Com consulta aberta" (spec 021), igual ao da ListarConversas.
-  AND (NOT $13::bool OR EXISTS (
+  AND (NOT $14::bool OR EXISTS (
        SELECT 1 FROM consultas q
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
-  AND ($14::uuid IS NULL OR c.agente_id = $14::uuid)
-  AND ($15::text IS NULL OR c.previa ILIKE '%' || $15::text || '%'
-       OR ct.nome ILIKE '%' || $15::text || '%'
-       OR ($16::text IS NOT NULL AND ct.id_externo LIKE '%' || $16::text || '%'))
-  AND ((pa.faixa = 'critica') < $17::bool
-       OR ((pa.faixa = 'critica') = $17::bool
-           AND (pa.desde, c.id) > ($18::timestamptz, $19::uuid)))
+  AND ($15::uuid IS NULL OR c.agente_id = $15::uuid)
+  AND ($16::text IS NULL OR c.previa ILIKE '%' || $16::text || '%'
+       OR ct.nome ILIKE '%' || $16::text || '%'
+       OR ($17::text IS NOT NULL AND ct.id_externo LIKE '%' || $17::text || '%'))
+  AND ((pa.faixa = 'critica') < $18::bool
+       OR ((pa.faixa = 'critica') = $18::bool
+           AND (pa.desde, c.id) > ($19::timestamptz, $20::uuid)))
 ORDER BY (pa.faixa = 'critica') DESC, pa.desde, c.id
-LIMIT $20
+LIMIT $21
 `
 
 type ListarParadasParams struct {
@@ -1906,6 +1913,7 @@ type ListarParadasParams struct {
 	Canal         pgtype.Text
 	SoNaoLidas    bool
 	SoFavoritas   bool
+	SoEsperando   bool
 	Arquivadas    bool
 	Tipo          pgtype.Text
 	Atendimento   pgtype.Text
@@ -1968,6 +1976,7 @@ func (q *Queries) ListarParadas(ctx context.Context, arg ListarParadasParams) ([
 		arg.Canal,
 		arg.SoNaoLidas,
 		arg.SoFavoritas,
+		arg.SoEsperando,
 		arg.Arquivadas,
 		arg.Tipo,
 		arg.Atendimento,

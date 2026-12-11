@@ -42,6 +42,7 @@ type Filtro struct {
 	ComConsulta bool        // só as com consulta à equipe aberta (spec 021, cenário 12)
 	Agente      pgtype.UUID // agente criado da conversa (spec 029, cenário 15); zero não filtra
 	SoFavoritas bool
+	SoEsperando bool // última mensagem real é do cliente (NM ONE useChatResumo.ts:52)
 	Arquivadas  bool // true: só as arquivadas; false: esconde as arquivadas
 	Cursor      Cursor
 	Limite      int
@@ -141,7 +142,7 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	if err != nil {
 		return nil, err
 	}
-	p := db.ListarConversasParams{SoFavoritas: f.SoFavoritas, Arquivadas: f.Arquivadas, CursorFixada: fixada,
+	p := db.ListarConversasParams{SoFavoritas: f.SoFavoritas, SoEsperando: f.SoEsperando, Arquivadas: f.Arquivadas, CursorFixada: fixada,
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
 		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
@@ -172,7 +173,7 @@ func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filt
 	if err != nil {
 		return nil, err
 	}
-	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{SoFavoritas: f.SoFavoritas, Arquivadas: f.Arquivadas,
+	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{SoFavoritas: f.SoFavoritas, SoEsperando: f.SoEsperando, Arquivadas: f.Arquivadas,
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
 		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,

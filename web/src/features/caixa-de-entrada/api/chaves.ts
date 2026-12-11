@@ -17,6 +17,7 @@ export const chaves = {
     modoEtiquetas,
     agente,
     favoritas,
+    esperando,
     arquivadas,
   }: FiltrosDaCaixa) =>
     [
@@ -35,6 +36,7 @@ export const chaves = {
         modoEtiquetas,
         agente,
         favoritas,
+        esperando,
         arquivadas,
       },
     ] as const,
