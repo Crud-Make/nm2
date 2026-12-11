@@ -30,7 +30,7 @@ function Resumo({ a }: { a: AudienciaDaLista }) {
         <span className="font-mono text-xs text-muted-foreground">
           {DIA_E_HORA.format(new Date(a.dataHora))}
         </span>
-        <span className="rounded border px-1.5 text-[10px]">{TIPOS[a.tipo]}</span>
+        <span className="rounded border px-1.5 text-[10px]">{TIPOS[a.tipo] ?? a.tipo}</span>
         {a.numeroProcesso !== undefined && (
           <span className="truncate font-mono text-[11px] text-muted-foreground">
             {a.numeroProcesso}
@@ -93,7 +93,7 @@ export function ProximaAudiencia(p: { a: AudienciaDaLista; aoAbrir: (id: string)
         </p>
         <p className="mt-1 text-base font-semibold">
           {a.cliente.nome}{" "}
-          <span className="font-normal text-muted-foreground">— {TIPOS[a.tipo]}</span>
+          <span className="font-normal text-muted-foreground">— {TIPOS[a.tipo] ?? a.tipo}</span>
         </p>
         <p className="mt-0.5 text-sm text-muted-foreground first-letter:uppercase">
           {DIA_E_HORA_POR_EXTENSO.format(new Date(a.dataHora))}

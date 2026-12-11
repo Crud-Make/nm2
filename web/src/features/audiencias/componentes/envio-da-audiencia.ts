@@ -4,7 +4,6 @@ import { ErroDaApi } from "@/api/erro";
 
 import { useCadastrarAudiencia, type NovaAudiencia } from "../api/audiencias";
 import { paraIso } from "../datas";
-import { TIPOS, type TipoAudiencia } from "../rotulos";
 
 export type Campo = "cliente" | "tipo" | "data" | "processo" | "responsavel" | "geral";
 export interface ErroDoCampo {
@@ -38,7 +37,7 @@ function opcional(dados: FormData, nome: string): string | undefined {
 
 // confere os obrigatórios com as mensagens do NM ONE (spec 033, cenário 3)
 function montar(dados: FormData, clienteId?: string): NovaAudiencia | ErroDoCampo {
-  const tipo = Object.keys(TIPOS).find((t): t is TipoAudiencia => t === texto(dados, "tipo"));
+  const tipo = opcional(dados, "tipo");
   const data = texto(dados, "data");
   const hora = texto(dados, "hora");
   if (clienteId === undefined) return { campo: "cliente", mensagem: "Selecione o cliente" };

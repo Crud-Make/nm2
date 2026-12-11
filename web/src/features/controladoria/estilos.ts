@@ -14,7 +14,7 @@ interface EstiloDaArea {
 }
 
 // cor e ícone fixos por área, iguais ao NM ONE (useClientes.ts:37-55); classes literais para o Tailwind achar
-export const AREAS: Record<Area, EstiloDaArea> = {
+export const AREAS: Record<string, EstiloDaArea | undefined> = {
   civel: {
     rotulo: "Cível",
     texto: "text-emerald-600 dark:text-emerald-400",
@@ -60,6 +60,19 @@ export const AREAS: Record<Area, EstiloDaArea> = {
 };
 
 export const LISTA_DE_AREAS = Object.keys(AREAS) as Area[];
+
+// área própria do escritório (fora das 6 padrão) sai neutra, com a chave como rótulo
+export function estiloDaArea(area: Area): EstiloDaArea {
+  return (
+    AREAS[area] ?? {
+      rotulo: area,
+      texto: "text-muted-foreground",
+      trilho: "bg-muted-foreground/40",
+      fundo: "bg-muted-foreground",
+      icone: "livro",
+    }
+  );
+}
 
 interface EstiloDoStatus {
   rotulo: string;

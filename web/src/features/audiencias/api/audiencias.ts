@@ -119,3 +119,15 @@ export function useEditarAudiencia(id: string) {
     },
   });
 }
+
+// tipos de audiência ligados do escritório (listas da plataforma), na ordem que o admin deixou
+export function useTiposDeAudiencia() {
+  return useQuery({
+    queryKey: ["audiencias", "tipos"],
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo: "tipo_audiencia" } } }),
+        "ler tipos de audiência",
+      ).filter((o) => o.ativa),
+  });
+}

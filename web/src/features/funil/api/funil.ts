@@ -120,3 +120,15 @@ export function textoDoErro(acao: "marcar" | "reabrir", erro: unknown): string {
   const motivo = erro instanceof ErroDaApi ? erro.titulo : undefined;
   return `Não foi possível ${acao}: ${motivo ?? "tente de novo"}`;
 }
+
+// motivos de perda ligados do escritório (listas da plataforma), na ordem que o admin deixou
+export function useMotivos() {
+  return useQuery({
+    queryKey: ["funil", "motivos"],
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo: "motivo_perda" } } }),
+        "ler motivos de perda",
+      ).filter((o) => o.ativa),
+  });
+}

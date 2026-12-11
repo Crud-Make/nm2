@@ -67,7 +67,14 @@ function colunaDoQuadro(coluna: ColunaFunil): ColunaDoFunil {
 
 function colunaPerdido(perdidos: CartaoPerdido[]): ColunaDoFunil {
   const descricao = "Perdidos nos últimos 30 dias";
-  return { id: PERDIDO, rotulo: "Perdido", chave: PERDIDO, descricao, itens: perdidos, total: perdidos.length };
+  return {
+    id: PERDIDO,
+    rotulo: "Perdido",
+    chave: PERDIDO,
+    descricao,
+    itens: perdidos,
+    total: perdidos.length,
+  };
 }
 
 function Cartao(p: Props & { cartao: CartaoFunil; coluna: ColunaDoFunil }) {
@@ -90,7 +97,7 @@ function Cartao(p: Props & { cartao: CartaoFunil; coluna: ColunaDoFunil }) {
 }
 
 function rotuloDoMotivo({ motivo, motivoTexto }: CartaoPerdido): string {
-  return motivo === "outro" && motivoTexto ? `Outro: ${motivoTexto}` : MOTIVOS[motivo];
+  return motivo === "outro" && motivoTexto ? `Outro: ${motivoTexto}` : (MOTIVOS[motivo] ?? motivo);
 }
 
 // a coluna Perdido fica neutra: não é passo do funil
