@@ -1,24 +1,33 @@
 import { Quadro, type ColunaDoQuadro, type Soltura } from "@/ui/quadro/quadro";
 
-import type { CartaoFunil, ColunaFunil } from "../api/funil";
-import { tomDaColuna } from "../regras";
+import type { CartaoFunil, CartaoPerdido, ColunaFunil } from "../api/funil";
+import { MOTIVOS, tomDaColuna } from "../regras";
 import { CartaoDoLead } from "./cartao-do-lead";
 
 interface Props {
   colunas: ColunaFunil[];
+  perdidos: CartaoPerdido[];
   aoMover: (cartao: CartaoFunil, etapaId: string, rotulo: string) => void;
   aoVerConversa: (conversaId: string) => void;
   aoAbrir: (cartao: CartaoFunil) => void;
   aoNaoLead: (cartao: CartaoFunil) => void;
+  aoPerder: (cartao: CartaoFunil) => void;
+  aoReabrir: (cartao: CartaoFunil, para?: string) => void;
 }
 
 interface ColunaDoFunil extends ColunaDoQuadro<CartaoFunil> {
-  etapa: ColunaFunil["etapa"];
+  chave: string;
+  descricao: string;
   total: number;
 }
 
+// a coluna Perdido não é etapa: id fora do formato uuid das etapas
+const PERDIDO = "perdido";
+
+const ehPerdido = (cartao: CartaoFunil): cartao is CartaoPerdido => "perdidoEm" in cartao;
+
 export function QuadroDoFunil(props: Props) {
-  const { colunas } = props;
+  const { colunas, perdidos } = props;
   if (colunas.length === 0) {
     return (
       <p className="py-8 text-center text-sm text-muted-foreground">
@@ -26,13 +35,17 @@ export function QuadroDoFunil(props: Props) {
       </p>
     );
   }
-  const soltar = (soltura: Soltura) => {
-    const destino = destinoDoArraste(colunas, soltura.itemId, soltura.paraColunaId);
-    if (destino) props.aoMover(destino.cartao, destino.para, destino.rotulo);
+  const soltar = ({ itemId, deColunaId, paraColunaId }: Soltura) => {
+    const cartao = acharCartao(colunas, perdidos, itemId);
+    if (!cartao || deColunaId === paraColunaId) return;
+    if (paraColunaId === PERDIDO) return props.aoPerder(cartao);
+    if (deColunaId === PERDIDO) return props.aoReabrir(cartao, paraColunaId);
+    const destino = colunas.find((coluna) => coluna.etapa.id === paraColunaId);
+    if (destino) props.aoMover(cartao, destino.etapa.id, destino.etapa.rotulo);
   };
   return (
     <Quadro
-      colunas={colunas.map(colunaDoQuadro)}
+      colunas={[...colunas.map(colunaDoQuadro), colunaPerdido(perdidos)]}
       idDoItem={(cartao) => cartao.contatoId}
       renderCabecalho={(coluna, indice) => <Cabecalho coluna={coluna} indice={indice} />}
       renderCartao={(cartao, coluna) => <Cartao {...props} cartao={cartao} coluna={coluna} />}
@@ -48,35 +61,50 @@ export function QuadroDoFunil(props: Props) {
 
 function colunaDoQuadro(coluna: ColunaFunil): ColunaDoFunil {
   const { etapa, cartoes, total } = coluna;
-  return { id: etapa.id, rotulo: etapa.rotulo, itens: cartoes, etapa, total };
+  const { id, rotulo, chave, descricao } = etapa;
+  return { id, rotulo, chave, descricao, itens: cartoes, total };
+}
+
+function colunaPerdido(perdidos: CartaoPerdido[]): ColunaDoFunil {
+  const descricao = "Perdidos nos últimos 30 dias";
+  return { id: PERDIDO, rotulo: "Perdido", chave: PERDIDO, descricao, itens: perdidos, total: perdidos.length };
 }
 
 function Cartao(p: Props & { cartao: CartaoFunil; coluna: ColunaDoFunil }) {
   const { cartao } = p;
+  const perdido = ehPerdido(cartao);
   return (
     <CartaoDoLead
       cartao={cartao}
-      chave={p.coluna.etapa.chave}
-      outras={outrasEtapas(p.colunas, p.coluna.id)}
+      chave={p.coluna.chave}
+      outras={perdido ? [] : outrasEtapas(p.colunas, p.coluna.id)}
       aoMover={(etapaId, rotulo) => p.aoMover(cartao, etapaId, rotulo)}
       aoVerConversa={verConversa(cartao, p.aoVerConversa)}
       aoAbrir={() => p.aoAbrir(cartao)}
       aoNaoLead={() => p.aoNaoLead(cartao)}
+      perda={perdido ? { motivo: rotuloDoMotivo(cartao), desde: cartao.perdidoEm } : undefined}
+      aoPerder={perdido ? undefined : () => p.aoPerder(cartao)}
+      aoReabrir={perdido ? () => p.aoReabrir(cartao) : undefined}
     />
   );
 }
 
+function rotuloDoMotivo({ motivo, motivoTexto }: CartaoPerdido): string {
+  return motivo === "outro" && motivoTexto ? `Outro: ${motivoTexto}` : MOTIVOS[motivo];
+}
+
+// a coluna Perdido fica neutra: não é passo do funil
 function Cabecalho({ coluna, indice }: { coluna: ColunaDoFunil; indice: number }) {
-  const { etapa } = coluna;
+  const tom = coluna.id === PERDIDO ? "var(--muted-foreground)" : tomDaColuna(indice);
   return (
     <header className="min-w-0">
-      <div className="mb-2 h-1 rounded-full" style={{ backgroundColor: tomDaColuna(indice) }} />
+      <div className="mb-2 h-1 rounded-full" style={{ backgroundColor: tom }} />
       <div className="flex min-w-0 items-center gap-1.5 px-0.5">
         <span
           className="min-w-0 truncate text-[11px] font-medium"
-          title={etapa.descricao || undefined}
+          title={coluna.descricao || undefined}
         >
-          {etapa.rotulo}
+          {coluna.rotulo}
         </span>
         <span className="ml-auto shrink-0 text-[11px] text-muted-foreground tabular-nums">
           {coluna.total}
@@ -97,17 +125,7 @@ function outrasEtapas(colunas: ColunaFunil[], atual: string) {
     .map((coluna) => ({ id: coluna.etapa.id, rotulo: coluna.etapa.rotulo }));
 }
 
-function destinoDoArraste(colunas: ColunaFunil[], contatoId: string, etapaId: string) {
-  const cartao = acharCartao(colunas, contatoId);
-  const destino = colunas.find((coluna) => coluna.etapa.id === etapaId);
-  if (!cartao || !destino || cartao.etapaId === destino.etapa.id) return undefined;
-  return { cartao, para: destino.etapa.id, rotulo: destino.etapa.rotulo };
-}
-
-function acharCartao(colunas: ColunaFunil[], contatoId: string) {
-  for (const coluna of colunas) {
-    const cartao = coluna.cartoes.find((item) => item.contatoId === contatoId);
-    if (cartao) return cartao;
-  }
-  return undefined;
+function acharCartao(colunas: ColunaFunil[], perdidos: CartaoPerdido[], contatoId: string) {
+  const todos = [...colunas.flatMap((coluna) => coluna.cartoes), ...perdidos];
+  return todos.find((cartao) => cartao.contatoId === contatoId);
 }
