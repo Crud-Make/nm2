@@ -1814,6 +1814,7 @@ type Recebimento struct {
 	CriadoPor              pgtype.UUID
 	CriadoEm               pgtype.Timestamptz
 	AtualizadoEm           pgtype.Timestamptz
+	PagoEm                 pgtype.Timestamptz
 }
 
 type RegrasAutomacao struct {

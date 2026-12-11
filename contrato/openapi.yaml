@@ -1867,6 +1867,7 @@ components:
         diasParaPagamento: { type: [integer, "null"], description: "administrativo: até a data prevista; judicial: prazo esperado menos os dias desde a migração para RPV; null = sem previsão (item 34)" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+        pagoEm: { type: string, format: date-time, description: "quando o status passou a pago" }
     # Spec 038-A (Financeiro): dinheiro sempre em centavos inteiros (int64), nunca fração.
     FormaHonorario: { type: string, enum: [avista, parcelado, exito] }
     Honorario:
