@@ -10741,6 +10741,7 @@ paths:
         - { name: responsavel, in: query, description: "id do usuário ou 'eu'", schema: { type: string } }
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusTarefa" } }
         - { name: clienteId, in: query, schema: { type: string, format: uuid } }
+        - { name: contatoId, in: query, description: "tarefas e eventos da agenda com este contato (ficha do lead)", schema: { type: string, format: uuid } }
         - { name: processoId, in: query, schema: { type: string, format: uuid } }
         - { name: audienciaId, in: query, schema: { type: string, format: uuid } }
         - { name: fatal, in: query, schema: { type: boolean } }

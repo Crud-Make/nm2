@@ -219,7 +219,12 @@ describe("não é lead no cartão", () => {
     const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
     render(
       <QueryClientProvider client={queryClient}>
-        <TelaDoFunil aoVerConversa={vi.fn()} template={() => null} ligacoes={() => null} />
+        <TelaDoFunil
+          aoVerConversa={vi.fn()}
+          template={() => null}
+          ligacoes={() => null}
+          reunioes={() => null}
+        />
       </QueryClientProvider>,
     );
     fireEvent.click(await screen.findByRole("button", { name: "Ações de Maria Exemplo" }));
