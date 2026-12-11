@@ -6,4 +6,10 @@ Description=NM 2.0: atualiza para a origin/main
 Type=oneshot
 WorkingDirectory=%h/nm2
 Environment=PATH=/usr/local/bin:/usr/bin
+# Build com prioridade baixa e memória limitada: não pode derrubar a API nem o SSH.
+Nice=15
+IOSchedulingClass=idle
+CPUWeight=20
+MemoryHigh=1G
+Environment=GOMAXPROCS=1 GOFLAGS=-p=1 NODE_OPTIONS=--max-old-space-size=768
 ExecStart=%h/nm2/scripts/atualiza-vps.sh

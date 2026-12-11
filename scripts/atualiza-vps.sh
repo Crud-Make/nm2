@@ -29,6 +29,10 @@ node="$(cat .node-version)"
 
 mv "$logs/nm.novo" "$logs/nm"
 rm -rf web/dist && mv web/dist-novo web/dist
+# Unidades do systemd vêm do repo: mudou em infra/vps, vale na próxima rodada.
+cp infra/vps/*.service infra/vps/*.timer "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now nm-saude.timer
 systemctl --user restart nm-api
 echo "$alvo" > "$logs/versao-no-ar"
 echo "ok no ar: ${alvo:0:7}"
