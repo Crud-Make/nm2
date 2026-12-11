@@ -4,19 +4,14 @@ import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import {
-  useCitacoes,
-  useConferirCitacoes,
-  type Citacao,
-} from "../api/citacoes";
+import { useCitacoes, useConferirCitacoes, type Citacao } from "../api/citacoes";
 import type { Salvamento } from "./use-salvar";
 
 function avisoDaConferencia(erro: Error): string {
   if (ehStatus(erro, 409)) {
     return "A minuta mudou antes da conferência. Recarregamos o texto; confira de novo.";
   }
-  if (ehStatus(erro, 429))
-    return "Muitas conferências seguidas. Espere um minuto.";
+  if (ehStatus(erro, 429)) return "Muitas conferências seguidas. Espere um minuto.";
   return "Não deu para conferir as citações. Tente de novo.";
 }
 
@@ -28,8 +23,7 @@ function useConferir(minutaId: string, salvamento: Salvamento) {
     setAviso(null);
     conferir.mutate(salvamento.versaoBase, {
       onSuccess: (r) => {
-        if (r.versaoAtual !== salvamento.versaoBase)
-          void salvamento.trazerDoServidor();
+        if (r.versaoAtual !== salvamento.versaoBase) void salvamento.trazerDoServidor();
       },
       onError: (erro) => {
         setAviso(avisoDaConferencia(erro));
@@ -45,11 +39,7 @@ function ItemDaCitacao({ citacao }: { citacao: Citacao }) {
   return (
     <li className="space-y-0.5 py-2">
       <p className="text-sm">{citacao.texto}</p>
-      <p
-        className={
-          conferida ? "text-xs text-muted-foreground" : "text-xs text-atencao"
-        }
-      >
+      <p className={conferida ? "text-xs text-muted-foreground" : "text-xs text-atencao"}>
         {conferida ? "Conferida no acervo" : "Conferir"}
         {citacao.tipo === "jurisprudencia" && " · jurisprudência"}
         {citacao.motivo !== undefined && ` · ${citacao.motivo}`}
@@ -77,23 +67,17 @@ function ListaDeCitacoes({ minutaId }: { minutaId: string }) {
   }
   const { itens, versao } = citacoes.data;
   if (itens.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Nenhuma citação de lei ou julgado.
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">Nenhuma citação de lei ou julgado.</p>;
   }
   // as que pedem pesquisa vêm primeiro
   const ordem = [...itens].sort(
-    (a, b) =>
-      Number(a.estado === "conferida") - Number(b.estado === "conferida"),
+    (a, b) => Number(a.estado === "conferida") - Number(b.estado === "conferida"),
   );
   const aConferir = itens.filter((c) => c.estado === "conferir").length;
   return (
     <div>
       <p className="text-xs text-muted-foreground tabular-nums">
-        Versão {versao} ·{" "}
-        {itens.length === 1 ? "1 citação" : `${itens.length} citações`} ·{" "}
+        Versão {versao} · {itens.length === 1 ? "1 citação" : `${itens.length} citações`} ·{" "}
         {aConferir} para conferir
       </p>
       <ul aria-label="Lista de citações" className="divide-y divide-border">
@@ -105,13 +89,7 @@ function ListaDeCitacoes({ minutaId }: { minutaId: string }) {
   );
 }
 
-export function Citacoes({
-  minutaId,
-  salvamento,
-}: {
-  minutaId: string;
-  salvamento: Salvamento;
-}) {
+export function Citacoes({ minutaId, salvamento }: { minutaId: string; salvamento: Salvamento }) {
   const c = useConferir(minutaId, salvamento);
   return (
     <section aria-label="Citações" className="space-y-3">
@@ -125,9 +103,7 @@ export function Citacoes({
           {c.conferindo ? "Conferindo citações" : "Conferir citações"}
         </Button>
         {salvamento.sujo && (
-          <p className="text-xs text-atencao">
-            Salve a minuta antes de conferir as citações.
-          </p>
+          <p className="text-xs text-atencao">Salve a minuta antes de conferir as citações.</p>
         )}
         {c.aviso !== null && (
           <p role="alert" className="text-xs text-destructive">

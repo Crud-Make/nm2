@@ -26,10 +26,7 @@ function erroDoPdf(erro: Error): string {
     return "A minuta não está pronta para virar PDF ou o modelo .docx dela não abre.";
   }
   if (ehStatus(erro, 429)) return "Muitos PDFs seguidos. Espere um minuto.";
-  if (
-    ehStatus(erro, 503) &&
-    detalheDoErro(erro)?.includes("andamento") === true
-  ) {
+  if (ehStatus(erro, 503) && detalheDoErro(erro)?.includes("andamento") === true) {
     return "Outro PDF do escritório está sendo gerado agora. Tente de novo em instantes.";
   }
   return "Não deu para gerar o PDF agora. Tente de novo; o .docx continua disponível ao lado.";
@@ -47,9 +44,7 @@ function BotaoDeBaixar(p: {
       className="h-8"
       disabled={p.baixar.isPending}
       onClick={() =>
-        p.baixar.mutate(undefined, {
-          onSuccess: (arquivo) => salvarArquivo(arquivo, p.nome),
-        })
+        p.baixar.mutate(undefined, { onSuccess: (arquivo) => salvarArquivo(arquivo, p.nome) })
       }
     >
       {p.baixar.isPending ? p.gerando : p.rotulo}
@@ -57,13 +52,7 @@ function BotaoDeBaixar(p: {
   );
 }
 
-export function Exportar({
-  minutaId,
-  titulo,
-}: {
-  minutaId: string;
-  titulo: string;
-}) {
+export function Exportar({ minutaId, titulo }: { minutaId: string; titulo: string }) {
   const docx = useBaixarDocx(minutaId);
   const pdf = useBaixarPdf(minutaId);
   return (
@@ -93,11 +82,7 @@ export function Exportar({
             {erroDoPdf(pdf.error)}
           </p>
           {/* reserva enquanto o servidor não converte (sem LibreOffice): a impressão do navegador da 011 */}
-          <Button
-            variante="fantasma"
-            className="h-7 text-xs"
-            onClick={() => window.print()}
-          >
+          <Button variante="fantasma" className="h-7 text-xs" onClick={() => window.print()}>
             Imprimir como PDF pelo navegador
           </Button>
         </div>

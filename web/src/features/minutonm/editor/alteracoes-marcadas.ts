@@ -40,8 +40,7 @@ function posicaoNoBloco({ no, inicio }: Bloco, deslocamento: number): number {
   for (let i = 0; i < no.childCount; i++) {
     const filho = no.child(i);
     const tamanho = filho.isText ? (filho.text ?? "").length : 0;
-    if (filho.isText && texto + tamanho >= deslocamento)
-      return posicao + deslocamento - texto;
+    if (filho.isText && texto + tamanho >= deslocamento) return posicao + deslocamento - texto;
     texto += tamanho;
     posicao += filho.nodeSize;
   }
@@ -49,12 +48,8 @@ function posicaoNoBloco({ no, inicio }: Bloco, deslocamento: number): number {
 }
 
 // procura o trecho no parágrafo indicado; se o texto andou, no primeiro parágrafo que o tiver
-function achar(
-  blocos: Bloco[],
-  m: Marcada,
-): { de: number; ate: number } | null {
-  const indicado =
-    m.paragrafo === undefined ? undefined : blocos[m.paragrafo - 1];
+function achar(blocos: Bloco[], m: Marcada): { de: number; ate: number } | null {
+  const indicado = m.paragrafo === undefined ? undefined : blocos[m.paragrafo - 1];
   if (m.antes === "") {
     if (indicado === undefined) return null;
     const fim = indicado.inicio + indicado.no.content.size;
@@ -89,16 +84,11 @@ function decorar(doc: NoDoProseMirror, marcadas: Marcada[]): DecorationSet {
     if (lugar === null) continue;
     if (lugar.ate > lugar.de) {
       decoracoes.push(
-        Decoration.inline(lugar.de, lugar.ate, {
-          nodeName: "del",
-          class: "alteracao-removida",
-        }),
+        Decoration.inline(lugar.de, lugar.ate, { nodeName: "del", class: "alteracao-removida" }),
       );
     }
     if (m.depois !== "") {
-      decoracoes.push(
-        Decoration.widget(lugar.ate, () => inserido(m.depois), { key: m.id }),
-      );
+      decoracoes.push(Decoration.widget(lugar.ate, () => inserido(m.depois), { key: m.id }));
     }
   }
   return DecorationSet.create(doc, decoracoes);
@@ -111,23 +101,14 @@ export const AlteracoesMarcadas = Extension.create({
       new Plugin<Estado>({
         key: chave,
         state: {
-          init: (_, estado) => ({
-            marcadas: [],
-            decoracoes: DecorationSet.create(estado.doc, []),
-          }),
+          init: (_, estado) => ({ marcadas: [], decoracoes: DecorationSet.create(estado.doc, []) }),
           apply: (transacao, anterior) => {
             const novas = transacao.getMeta(chave) as Marcada[] | undefined;
             if (novas !== undefined) {
-              return {
-                marcadas: novas,
-                decoracoes: decorar(transacao.doc, novas),
-              };
+              return { marcadas: novas, decoracoes: decorar(transacao.doc, novas) };
             }
             if (!transacao.docChanged) return anterior;
-            return {
-              ...anterior,
-              decoracoes: decorar(transacao.doc, anterior.marcadas),
-            };
+            return { ...anterior, decoracoes: decorar(transacao.doc, anterior.marcadas) };
           },
         },
         props: {

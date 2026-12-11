@@ -11,11 +11,7 @@ const servidor = setupServer();
 beforeAll(() => {
   servidor.listen({ onUnhandledRequest: "error" });
   // o jsdom não mede layout; o ProseMirror mede para rolar até a seleção
-  const vazio = () => ({
-    length: 0,
-    item: () => null,
-    [Symbol.iterator]: [][Symbol.iterator],
-  });
+  const vazio = () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] });
   Range.prototype.getClientRects = vazio;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
@@ -36,11 +32,7 @@ function minuta(extra: Partial<Minuta> = {}): Minuta {
     versaoAtual: 1,
     estilo: "neutro",
     habilidades: [
-      {
-        id: "6f0c6c1e-0000-4000-8000-000000000003",
-        nome: "Tom formal",
-        origem: "escritorio",
-      },
+      { id: "6f0c6c1e-0000-4000-8000-000000000003", nome: "Tom formal", origem: "escritorio" },
       { nome: "Contestação", origem: "modelo" },
     ],
     conteudo: {
@@ -66,21 +58,11 @@ function minuta(extra: Partial<Minuta> = {}): Minuta {
               content: [
                 {
                   type: "tableHeader",
-                  content: [
-                    {
-                      type: "paragraph",
-                      content: [{ type: "text", text: "Pedido" }],
-                    },
-                  ],
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "Pedido" }] }],
                 },
                 {
                   type: "tableCell",
-                  content: [
-                    {
-                      type: "paragraph",
-                      content: [{ type: "text", text: "R$ 10" }],
-                    },
-                  ],
+                  content: [{ type: "paragraph", content: [{ type: "text", text: "R$ 10" }] }],
                 },
               ],
             },
@@ -101,13 +83,9 @@ function montar(m: Minuta) {
     http.get("*/v1/minutas/:id/conversa", () =>
       HttpResponse.json({ minutaId: m.id, mensagens: [], respondendo: false }),
     ),
-    http.get("*/v1/minutas/:id/alteracoes", () =>
-      HttpResponse.json({ itens: [] }),
-    ),
+    http.get("*/v1/minutas/:id/alteracoes", () => HttpResponse.json({ itens: [] })),
   );
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <EditorDaMinuta minutaId={ID} />
@@ -117,28 +95,20 @@ function montar(m: Minuta) {
 
 // o item da lista seleciona o trecho comentado no texto
 async function selecionarTrechoComentado() {
-  fireEvent.click(
-    await screen.findByRole("button", { name: "“o autor sofreu danos”" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "“o autor sofreu danos”" }));
 }
 
 describe("revisão da minuta", () => {
   it("mostra tabela, comentário, estilo neutro e orientações usadas", async () => {
     montar(minuta());
+    expect(await screen.findByText("Estilo neutro (envie 3 peças suas)")).toBeTruthy();
     expect(
-      await screen.findByText("Estilo neutro (envie 3 peças suas)"),
-    ).toBeTruthy();
-    expect(
-      screen.getByText(
-        /Orientações usadas: Tom formal, Contestação \(do modelo\)/,
-      ),
+      screen.getByText(/Orientações usadas: Tom formal, Contestação \(do modelo\)/),
     ).toBeTruthy();
     expect(screen.getByText("conferir o valor")).toBeTruthy();
     expect(screen.getByText("Dra. Ana")).toBeTruthy();
     await waitFor(() =>
-      expect(document.querySelector(".ProseMirror th")?.textContent).toBe(
-        "Pedido",
-      ),
+      expect(document.querySelector(".ProseMirror th")?.textContent).toBe("Pedido"),
     );
   });
 
@@ -147,9 +117,7 @@ describe("revisão da minuta", () => {
     expect(await screen.findByText("Estilo: seu")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Remover" }));
     expect(await screen.findByText(/Nenhum comentário/)).toBeTruthy();
-    expect(document.querySelector(".ProseMirror")?.textContent).toContain(
-      "o autor sofreu danos",
-    );
+    expect(document.querySelector(".ProseMirror")?.textContent).toContain("o autor sofreu danos");
   });
 
   it("comenta o trecho selecionado com o nome de quem está logado", async () => {
@@ -171,9 +139,7 @@ describe("revisão da minuta", () => {
       target: { value: "pedir laudo" },
     });
     const comentar = screen.getByRole("button", { name: "Comentar" });
-    await waitFor(() =>
-      expect((comentar as HTMLButtonElement).disabled).toBe(false),
-    );
+    await waitFor(() => expect((comentar as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(comentar);
     expect(await screen.findByText("pedir laudo")).toBeTruthy();
     expect(screen.getByText("Dr. Bruno")).toBeTruthy();
@@ -191,29 +157,18 @@ describe("sugestão no trecho", () => {
     );
     montar(minuta());
     await selecionarTrechoComentado();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Fortalecer o argumento" }),
-    );
-    expect(
-      await screen.findByText("o autor suportou prejuízo grave"),
-    ).toBeTruthy();
-    expect(pedido).toEqual({
-      trecho: "o autor sofreu danos",
-      acao: "fortalecer",
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Fortalecer o argumento" }));
+    expect(await screen.findByText("o autor suportou prejuízo grave")).toBeTruthy();
+    expect(pedido).toEqual({ trecho: "o autor sofreu danos", acao: "fortalecer" });
     const texto = () => document.querySelector(".ProseMirror p")?.textContent;
     expect(texto()).toBe("Antes o autor sofreu danos depois.");
     fireEvent.click(screen.getByRole("button", { name: "Aceitar" }));
-    await waitFor(() =>
-      expect(texto()).toBe("Antes o autor suportou prejuízo grave depois."),
-    );
+    await waitFor(() => expect(texto()).toBe("Antes o autor suportou prejuízo grave depois."));
   });
 
   it("Recusar mantém o original", async () => {
     servidor.use(
-      http.post("*/v1/minutas/:id/sugestao", () =>
-        HttpResponse.json({ texto: "outro" }),
-      ),
+      http.post("*/v1/minutas/:id/sugestao", () => HttpResponse.json({ texto: "outro" })),
     );
     montar(minuta());
     await selecionarTrechoComentado();
@@ -237,28 +192,18 @@ describe("sugestão no trecho", () => {
     montar(minuta());
     await selecionarTrechoComentado();
     fireEvent.click(screen.getByRole("button", { name: "Reescrever" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "Chave da IA não configurada.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe("Chave da IA não configurada.");
     servidor.use(
       http.post("*/v1/minutas/:id/sugestao", () =>
         HttpResponse.json({ title: "x" }, { status: 409 }),
       ),
     );
     fireEvent.click(screen.getByRole("button", { name: "Reescrever" }));
-    await waitFor(() =>
-      expect(screen.getByRole("alert").textContent).toContain(
-        "não está pronta",
-      ),
-    );
+    await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("não está pronta"));
   });
 
   it("durante a geração mostra a etapa atual", async () => {
-    montar(
-      minuta({ estado: "gerando", etapa: "estrutura", conteudo: undefined }),
-    );
-    expect(
-      await screen.findByText(/Passo 2 de 3: Montando a estrutura da peça/),
-    ).toBeTruthy();
+    montar(minuta({ estado: "gerando", etapa: "estrutura", conteudo: undefined }));
+    expect(await screen.findByText(/Passo 2 de 3: Montando a estrutura da peça/)).toBeTruthy();
   });
 });
