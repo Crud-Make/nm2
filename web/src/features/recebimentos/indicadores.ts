@@ -34,7 +34,10 @@ function liberacaoEm30Dias(data: string | undefined, agora: Date): boolean {
   return dias <= 0 && dias >= -30;
 }
 
-export function indicadoresDe(ativos: readonly Recebimento[], agora = new Date()): Indicadores {
+export function indicadoresDe(
+  ativos: readonly Recebimento[],
+  agora = new Date(),
+): Indicadores {
   let administrativos = 0;
   let rpvs = 0;
   let precatorios = 0;
@@ -92,7 +95,11 @@ function casaTipo(r: Recebimento, tipo: FiltroTipo): boolean {
 function casaBusca(r: Recebimento, busca: string): boolean {
   const q = busca.trim().toLowerCase();
   if (q === "") return true;
-  const campos = [r.cliente.nome, r.numeroBeneficio ?? "", r.numeroProcesso ?? ""];
+  const campos = [
+    r.cliente.nome,
+    r.numeroBeneficio ?? "",
+    r.numeroProcesso ?? "",
+  ];
   return campos.some((campo) => campo.toLowerCase().includes(q));
 }
 
@@ -103,10 +110,48 @@ export function filtrar(
 ): Recebimento[] {
   return ativos.filter((r) => {
     if (!casaTipo(r, filtros.tipo)) return false;
-    if (filtros.responsavelId !== "todos" && r.responsavel?.id !== filtros.responsavelId) {
+    if (
+      filtros.responsavelId !== "todos" &&
+      r.responsavel?.id !== filtros.responsavelId
+    ) {
       return false;
     }
-    if (filtros.somenteAtrasados && !calcularPrazo(r, agora).atrasado) return false;
+    if (filtros.somenteAtrasados && !calcularPrazo(r, agora).atrasado)
+      return false;
     return casaBusca(r, filtros.busca);
   });
+}
+
+export interface Mes {
+  mes: string;
+  previsto: number;
+  recebido: number;
+}
+
+function mesPrevisto(r: Recebimento): string | undefined {
+  if (r.dataPrevistaPagamento) return r.dataPrevistaPagamento.slice(0, 7);
+  if (!r.dataMigracaoRpv || r.prazoEsperadoDias === undefined) return undefined;
+  const d = new Date(`${r.dataMigracaoRpv}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + r.prazoEsperadoDias);
+  return d.toISOString().slice(0, 7);
+}
+
+// shortcut: o contrato não tem data de pagamento; o mês do "pago" é o de atualizadoEm. Trocar quando houver pagoEm.
+export function evolucaoPorMes(
+  itens: readonly Recebimento[],
+  meses = 12,
+): Mes[] {
+  const mapa = new Map<string, Mes>();
+  const de = (mes: string) =>
+    mapa.get(mes) ?? mapa.set(mes, { mes, previsto: 0, recebido: 0 }).get(mes)!;
+  for (const r of itens) {
+    if (r.status === "cancelado") continue;
+    const previsto = mesPrevisto(r);
+    if (previsto) de(previsto).previsto += r.valorAguardandoCentavos;
+    if (r.status === "pago")
+      de(r.atualizadoEm.slice(0, 7)).recebido += r.valorAguardandoCentavos;
+  }
+  return [...mapa.values()]
+    .sort((a, b) => a.mes.localeCompare(b.mes))
+    .slice(-meses);
 }

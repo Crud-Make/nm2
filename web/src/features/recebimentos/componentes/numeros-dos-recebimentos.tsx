@@ -18,9 +18,17 @@ function Numero(p: { rotulo: string; valor: string; alerta?: boolean }) {
   );
 }
 
-export function NumerosDosRecebimentos({ indicadores }: { indicadores: Indicadores }) {
+export function NumerosDosRecebimentos({
+  indicadores,
+}: {
+  indicadores: Indicadores;
+}) {
   const itens = [
-    ["administrativos aguardando", String(indicadores.totalAdministrativos), false],
+    [
+      "administrativos aguardando",
+      String(indicadores.totalAdministrativos),
+      false,
+    ],
     ["RPVs aguardando", String(indicadores.totalRpvs), false],
     ["precatórios", String(indicadores.totalPrecatorios), false],
     ["aguardando no total", dinheiro(indicadores.valorTotal), false],
@@ -30,7 +38,11 @@ export function NumerosDosRecebimentos({ indicadores }: { indicadores: Indicador
       String(indicadores.administrativosAtrasados),
       indicadores.administrativosAtrasados > 0,
     ],
-    ["RPVs com prazo excedido", String(indicadores.rpvsAtrasados), indicadores.rpvsAtrasados > 0],
+    [
+      "RPVs com prazo excedido",
+      String(indicadores.rpvsAtrasados),
+      indicadores.rpvsAtrasados > 0,
+    ],
     ["em acompanhamento", String(indicadores.emAcompanhamento), false],
   ] as const;
   return (
