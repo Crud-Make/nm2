@@ -184,6 +184,12 @@ function LinhaDeFiltros({
         Favoritas
       </Chip>
       <Chip
+        ligado={filtros.esperando === 1}
+        aoMudar={(v) => aoMudar({ esperando: v })}
+      >
+        Esperando
+      </Chip>
+      <Chip
         ligado={filtros.arquivadas === 1}
         aoMudar={(v) => aoMudar({ arquivadas: v })}
       >

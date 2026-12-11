@@ -6,11 +6,13 @@ import { Carregando, Esqueleto, EstadoErro } from "@/ui/estado";
 import { useRecebimentos, type Recebimento } from "../api/recebimentos";
 import {
   FILTROS_INICIAIS,
+  evolucaoPorMes,
   filtrar,
   indicadoresDe,
   valorPorColaborador,
   type Filtros,
 } from "../indicadores";
+import { EvolucaoDosRecebimentos } from "./evolucao-dos-recebimentos";
 import { FiltrosDeRecebimentos } from "./filtros-de-recebimentos";
 import { NovoRecebimento } from "./novo-recebimento";
 import { NumerosDosRecebimentos } from "./numeros-dos-recebimentos";
@@ -22,7 +24,8 @@ export function TelaDeRecebimentos() {
   const lista = useRecebimentos();
   const [novo, setNovo] = useState(false);
   const [filtros, setFiltros] = useState(FILTROS_INICIAIS);
-  const aoFiltrar = (parte: Partial<Filtros>) => setFiltros((atual) => ({ ...atual, ...parte }));
+  const aoFiltrar = (parte: Partial<Filtros>) =>
+    setFiltros((atual) => ({ ...atual, ...parte }));
   return (
     <main className="h-full min-w-0 space-y-4 overflow-y-auto p-4">
       <Cabecalho aoNovo={() => setNovo(true)} />
@@ -34,7 +37,11 @@ export function TelaDeRecebimentos() {
         />
       )}
       {lista.isSuccess && (
-        <Conteudo itens={lista.data.itens} filtros={filtros} aoFiltrar={aoFiltrar} />
+        <Conteudo
+          itens={lista.data.itens}
+          filtros={filtros}
+          aoFiltrar={aoFiltrar}
+        />
       )}
       {novo && <NovoRecebimento aoFechar={() => setNovo(false)} />}
     </main>
@@ -47,7 +54,8 @@ function Cabecalho({ aoNovo }: { aoNovo: () => void }) {
       <div>
         <h1 className="text-lg font-semibold">Recebimentos Previdenciários</h1>
         <p className="text-sm text-muted-foreground">
-          Créditos administrativos e judiciais já deferidos, aguardando liberação
+          Créditos administrativos e judiciais já deferidos, aguardando
+          liberação
         </p>
       </div>
       <div className="flex gap-2 print:hidden">
@@ -83,6 +91,7 @@ function Conteudo(p: {
     <>
       <NumerosDosRecebimentos indicadores={indicadores} />
       <ResumoDosRecebimentos indicadores={indicadores} />
+      <EvolucaoDosRecebimentos meses={evolucaoPorMes(p.itens)} />
       <ValorPorColaborador itens={valorPorColaborador(ativos)} />
       <FiltrosDeRecebimentos filtros={p.filtros} aoMudar={p.aoFiltrar} />
       <TabelaDeRecebimentos itens={filtrar(ativos, p.filtros, agora)} />

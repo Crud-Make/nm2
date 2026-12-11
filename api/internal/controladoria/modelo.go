@@ -46,11 +46,11 @@ type corpoModelo struct {
 	Itens       []string `json:"itens"`
 }
 
-// conferir limpa o corpo e diz se ele cabe no contrato e nos CHECK da 0092.
+// conferir limpa o corpo e diz se ele cabe no contrato; a área ligada na lista, CriarModelo e EditarModelo conferem.
 func (c *corpoModelo) conferir() bool {
 	c.Nome, c.TipoDemanda = strings.TrimSpace(c.Nome), strings.TrimSpace(c.TipoDemanda)
 	if c.Nome == "" || utf8.RuneCountInString(c.Nome) > maxNomeModelo || utf8.RuneCountInString(c.TipoDemanda) > maxNomeModelo ||
-		(c.Area != "" && !areas[c.Area]) || c.Itens == nil || len(c.Itens) > maxItensModelo {
+		(c.Area != "" && !areaFormato(c.Area)) || c.Itens == nil || len(c.Itens) > maxItensModelo {
 		return false
 	}
 	for i, r := range c.Itens {

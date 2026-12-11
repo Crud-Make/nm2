@@ -4745,6 +4745,7 @@ paths:
         - { name: modoEtiquetas, in: query, description: "e = tem todas as etiquetas; ou = tem pelo menos uma", schema: { type: string, enum: [e, ou], default: e } }
         - { name: favoritas, in: query, description: "true: só as favoritas", schema: { type: boolean } }
         - { name: arquivadas, in: query, description: "true: só as arquivadas; ausente ou false: esconde as arquivadas. Fixadas vêm primeiro", schema: { type: boolean } }
+        - { name: esperando, in: query, description: "true: só as conversas cuja última mensagem é do cliente (sem resposta)", schema: { type: boolean } }
         - { name: cursor, in: query, description: opaco, devolvido em proximoCursor, schema: { type: string } }
         - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 30 } }
       responses:
