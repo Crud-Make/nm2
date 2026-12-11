@@ -44,6 +44,8 @@ type Modulo struct {
 	lerArtigos LeitorArtigos
 	// pdfEmCurso guarda o tenant com conversão para PDF em andamento: uma por vez por escritório (decisão 023).
 	pdfEmCurso sync.Map
+	// teto é o gasto da IA do escritório (LigarTeto); vazio não barra nem soma.
+	teto Teto
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.

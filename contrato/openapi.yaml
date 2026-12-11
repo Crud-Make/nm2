@@ -13783,7 +13783,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: sugerirTrecho
-      summary: A IA reescreve, resume ou fortalece um trecho; nada é gravado, o advogado aceita ou recusa
+      summary: A IA reescreve, resume, fortalece ou continua (autocompletar) um trecho; nada é gravado, o advogado aceita ou recusa
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -13791,7 +13791,7 @@ paths:
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 32768 }
       x-externos: [anthropic]
       x-agente: nao
-      x-agente-motivo: a sugestão é para o advogado aceitar ou recusar no editor
+      x-agente-motivo: a sugestão e o autocompletar são do editor, para o advogado aceitar ou recusar
       requestBody:
         required: true
         content:
@@ -13801,7 +13801,7 @@ paths:
               required: [trecho, acao]
               properties:
                 trecho: { type: string, minLength: 1, maxLength: 8000 }
-                acao: { type: string, enum: [reescrever, resumir, fortalecer] }
+                acao: { type: string, enum: [reescrever, resumir, fortalecer, continuar], description: "continuar = autocompletar do editor (spec 066-D): 1 ou 2 frases depois do trecho, modelo rápido, com título e fontes da minuta" }
             example: { trecho: "O autor sofreu danos.", acao: "fortalecer" }
       responses:
         "200":
@@ -13826,6 +13826,67 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503":
           description: Provedor de IA fora, lento ou sem chave (detail diz qual)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/minutas/{id}/consenso:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: pedirConsenso
+      summary: "Consenso (spec 066-C): a pergunta sobre a minuta vai a 3 modelos em paralelo e uma síntese aponta acordos, divergências e a resposta recomendada; nada é gravado, o custo soma na minuta e no gasto da IA"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384, timeout: "2 min por modelo" }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: o consenso é o advogado comparando respostas no editor; o agente de minutas não tem ferramentas (spec 019, item 11)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pergunta]
+              properties:
+                pergunta: { type: string, minLength: 1, maxLength: 4000 }
+            example: { pergunta: "Cabe pedir dano moral in re ipsa neste caso?" }
+      responses:
+        "200":
+          description: "Opiniões (a que falhou vem com motivoFalha) e a síntese delas"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opinioes, acordos, divergencias, recomendada]
+                properties:
+                  opinioes:
+                    type: array
+                    items:
+                      type: object
+                      required: [modelo]
+                      properties:
+                        modelo: { type: string }
+                        texto: { type: string }
+                        motivoFalha: { type: string }
+                  acordos: { type: array, items: { type: string } }
+                  divergencias: { type: array, items: { type: string } }
+                  recomendada: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "A minuta não está pronta; ou minuta do modo chat"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "Todos os modelos falharam, ou o teto de gasto da IA foi atingido (detail diz qual)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
