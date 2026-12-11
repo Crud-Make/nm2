@@ -103,6 +103,20 @@ components:
         status: { type: integer }
         title: { type: string }
         detail: { type: string, description: "Explicação para quem chamou (ex.: a data do retorno já agendado), sem detalhe interno" }
+    DisponibilidadeUsuario:
+      type: object
+      required: [faixas]
+      properties:
+        faixas:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [diaSemana, de, ate]
+            properties:
+              diaSemana: { type: integer, minimum: 0, maximum: 6, description: "0 = domingo" }
+              de: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
+              ate: { type: string, pattern: "^[0-2][0-9]:[0-5][0-9]$" }
     ConfigAgendamento:
       type: object
       description: Expediente e textos do link de agendamento (spec 047); sem linha gravada vale o padrão do NM ONE
@@ -7865,6 +7879,7 @@ paths:
       parameters:
         - { name: de, in: query, schema: { type: string, format: date-time }, description: "padrão: agora + 2 h" }
         - { name: ate, in: query, schema: { type: string, format: date-time }, description: "padrão e máximo: 14 dias" }
+        - { name: usuarioId, in: query, schema: { type: string, format: uuid }, description: "com a pessoa: usa o horário de trabalho dela, se tiver (senão o padrão)" }
       responses:
         "200":
           description: Horários livres
@@ -7880,6 +7895,59 @@ paths:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
+  /v1/agenda/disponibilidade/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid }, description: id do usuário }
+    get:
+      operationId: verDisponibilidadeUsuario
+      summary: Horário de trabalho da pessoa (vazio = vale o do escritório); cada um vê o seu, o admin de todos
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da pessoa; o agente só a usa ao ler horários livres e no link de agendamento
+      responses:
+        "200":
+          description: Faixas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DisponibilidadeUsuario" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: salvarDisponibilidadeUsuario
+      summary: Troca o horário de trabalho da pessoa; lista vazia volta ao do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração da pessoa; o agente só a usa ao ler horários livres e no link de agendamento
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/DisponibilidadeUsuario" }
+      responses:
+        "200":
+          description: Faixas salvas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DisponibilidadeUsuario" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/reunioes:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -9863,7 +9931,7 @@ paths:
       x-auth: publico
       x-papel: nenhum
       x-tenant: token-url
-      x-limites: { rate-limit: "60/min por fonte", corpo-max: 65536 }
+      x-limites: { rate-limit: "60/min por fonte", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: porta de entrada pública; o agente age sobre a conversa que ela cria
@@ -11216,7 +11284,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
@@ -12566,7 +12634,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056)"
@@ -17556,7 +17624,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
@@ -20736,7 +20804,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
@@ -20773,7 +20841,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
@@ -20911,7 +20979,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
@@ -20961,7 +21029,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"

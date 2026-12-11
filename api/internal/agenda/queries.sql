@@ -176,3 +176,18 @@ JOIN conversas c ON c.tenant_id = ct.tenant_id AND c.contato_id = ct.id
 WHERE ct.tenant_id = sqlc.arg(tenant_id) AND strpos(lower(ct.nome), lower(sqlc.arg(nome)::text)) > 0
 ORDER BY ct.id, c.ultima_mensagem_em DESC
 LIMIT 5;
+
+-- name: ListarDisponibilidadeUsuario :many
+SELECT dia_semana, de, ate FROM disponibilidades_usuario
+WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
+ORDER BY dia_semana, de;
+
+-- name: ApagarDisponibilidadeUsuario :exec
+DELETE FROM disponibilidades_usuario WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id);
+
+-- name: InserirDisponibilidadeUsuario :exec
+INSERT INTO disponibilidades_usuario (tenant_id, usuario_id, dia_semana, de, ate)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(usuario_id), sqlc.arg(dia_semana), sqlc.arg(de), sqlc.arg(ate));
+
+-- name: UsuarioDoTenant :one
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));

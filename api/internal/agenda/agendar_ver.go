@@ -60,6 +60,9 @@ func (m *Modulo) VerLink(ctx context.Context, token string) (VistaLink, error) {
 	if err != nil {
 		return VistaLink{}, fmt.Errorf("config do agendamento gravada inválida: %w", err)
 	}
+	if r, err = comPessoaDoLink(ctx, q, link.TenantID, r); err != nil {
+		return VistaLink{}, err
+	}
 	livres, err := m.livresDoLink(ctx, q, link.TenantID, r)
 	if err != nil {
 		return VistaLink{}, err
