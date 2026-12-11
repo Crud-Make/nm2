@@ -6,16 +6,20 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/financeiro"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 const prompt = `Você é o agente Financeiro da equipe. Responde sobre os recebimentos do escritório: quanto um cliente
-deve, o que está aguardando, pago ou cancelado, RPV pendente. Use consultar_recebimentos e some só o que ela trouxe.
+deve, o que está aguardando, pago ou cancelado, RPV pendente. Use consultar_recebimentos e some só o que ela trouxe. O gasto da IA do escritório no mês vem de
+ler_consumo_da_ia (só admin).
 ` + equipe.Regras
 
 // ConsultarRecebimentos é a ferramenta do GET /v1/recebimentos (decisão 007: nome e descrição do contrato).
@@ -27,21 +31,46 @@ var ConsultarRecebimentos = ia.Ferramenta{
 		"status":{"type":"string","enum":["aguardando","pago","cancelado"]}}}`),
 }
 
+// LerConsumoDaIA é a ferramenta do GET /v1/custos/consumo-ia (x-papel admin).
+var LerConsumoDaIA = ia.Ferramenta{
+	Nome:      "ler_consumo_da_ia",
+	Descricao: "Lê o gasto da IA do escritório no mês, o total, por função (atendimento, IA jurídica, BI, reunião de venda...) e por dia",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+		"mes":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}$","description":"AAAA-MM; sem ele, o mês corrente"}}}`),
+}
+
 // Ferramentas são só as do Financeiro.
-var Ferramentas = []ia.Ferramenta{ConsultarRecebimentos}
+var Ferramentas = []ia.Ferramenta{ConsultarRecebimentos, LerConsumoDaIA}
+
+var fusoSP = func() *time.Location {
+	if f, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
+		return f
+	}
+	return time.FixedZone("-03", -3*60*60)
+}()
+
+// Consumo lê o gasto da IA do tenant no mês (agente.LerConsumoDaIA); por função para o pacote agente, que testa este,
+// não virar ciclo.
+type Consumo func(ctx context.Context, tenant pgtype.UUID, mes time.Time) (any, error)
 
 // Agente lê os recebimentos pelo pool e conversa pelo modelo.
 type Agente struct {
-	pool   *pgxpool.Pool
-	modelo ia.Modelo
+	pool    *pgxpool.Pool
+	consumo Consumo
+	modelo  ia.Modelo
 }
 
-// New recebe o pool e o modelo da plataforma.
-func New(pool *pgxpool.Pool, m ia.Modelo) *Agente { return &Agente{pool: pool, modelo: m} }
+// New recebe o pool, o leitor do gasto da IA e o modelo da plataforma.
+func New(pool *pgxpool.Pool, c Consumo, m ia.Modelo) *Agente {
+	return &Agente{pool: pool, consumo: c, modelo: m}
+}
 
 // ResponderEquipe responde à pergunta com os recebimentos do tenant de quem perguntou.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		if c.Nome == LerConsumoDaIA.Nome {
+			return a.lerConsumo(ctx, c, p)
+		}
 		if c.Nome != ConsultarRecebimentos.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
@@ -57,4 +86,27 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 
 func valido(v string, aceitos ...string) bool {
 	return v == "" || slices.Contains(aceitos, v)
+}
+
+// consumo lê o gasto da IA como o GET /v1/custos/consumo-ia: só admin, mês AAAA-MM ou o corrente em São Paulo.
+func (a *Agente) lerConsumo(ctx context.Context, c ia.Chamada, p equipe.Pedido) ia.Resultado {
+	t := p.Quem.TenantID
+	if !p.Quem.Papel.Alcanca(sessao.Admin) {
+		return equipe.Recusar(ctx, c.Nome, t, "Só o admin vê o gasto da IA; sugira pedir a ele.")
+	}
+	var e struct{ Mes string }
+	agora := p.Agora.In(fusoSP)
+	mes := time.Date(agora.Year(), agora.Month(), 1, 0, 0, 0, 0, time.UTC)
+	if json.Unmarshal(c.Entrada, &e) != nil {
+		return equipe.Recusar(ctx, c.Nome, t, "Entrada inválida.")
+	}
+	if e.Mes != "" {
+		m, err := time.Parse("2006-01", e.Mes)
+		if err != nil {
+			return equipe.Recusar(ctx, c.Nome, t, "Mês inválido: AAAA-MM.")
+		}
+		mes = m
+	}
+	v, err := a.consumo(ctx, t, mes)
+	return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o gasto da IA agora.")
 }

@@ -52,7 +52,7 @@ func novoLead(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, nome, te
 func perguntar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, nome, entrada string) (equipe.Resposta, ia.Resultado) {
 	t.Helper()
 	f := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "c1", Nome: nome, Entrada: json.RawMessage(entrada)}), iateste.Texto("pronto"))
-	r, err := New(pool, f).ResponderEquipe(t.Context(), equipe.Pedido{Quem: quem, Agora: time.Now(),
+	r, err := New(pool, nil, f).ResponderEquipe(t.Context(), equipe.Pedido{Quem: quem, Agora: time.Now(),
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "pergunta"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -103,15 +103,15 @@ func TestComercial_ProporNaoGravaEExecutarGrava(t *testing.T) {
 	}
 	sem := a
 	sem.Papel = ""
-	if _, err := New(pool, nil).ExecutarAcao(t.Context(), sem, *r.Acao); !errors.Is(err, ErrSemPermissao) ||
+	if _, err := New(pool, nil, nil).ExecutarAcao(t.Context(), sem, *r.Acao); !errors.Is(err, ErrSemPermissao) ||
 		etapaDe(t, pool, a, "Maria Souza") != "lead_novo" {
 		t.Fatalf("sem papel executou: %v", err)
 	}
-	txt, err := New(pool, nil).ExecutarAcao(t.Context(), a, *r.Acao)
+	txt, err := New(pool, nil, nil).ExecutarAcao(t.Context(), a, *r.Acao)
 	if err != nil || etapaDe(t, pool, a, "Maria Souza") != "qualificacao" || !strings.Contains(txt, "Maria Souza") {
 		t.Fatalf("executar = %q, %v", txt, err)
 	}
-	if _, err := New(pool, nil).ExecutarAcao(t.Context(), a, equipe.Acao{Tipo: "comercial.outra"}); err == nil {
+	if _, err := New(pool, nil, nil).ExecutarAcao(t.Context(), a, equipe.Acao{Tipo: "comercial.outra"}); err == nil {
 		t.Error("tipo desconhecido não deu erro")
 	}
 }

@@ -1,6 +1,7 @@
 package financas
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
@@ -40,7 +41,7 @@ func TestResponderEquipe_RecebimentosSoDoTenant(t *testing.T) {
 	_, recB := escritorio(t, pool)
 	f := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "c1", Nome: ConsultarRecebimentos.Nome, Entrada: json.RawMessage(`{"tipo":"judicial"}`)}),
 		iateste.Texto("Há 1 recebimento judicial aguardando."))
-	r, err := New(pool, f).ResponderEquipe(t.Context(), equipe.Pedido{Quem: quemA, Agora: time.Now(),
+	r, err := New(pool, nil, f).ResponderEquipe(t.Context(), equipe.Pedido{Quem: quemA, Agora: time.Now(),
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "o que falta receber?"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -49,7 +50,7 @@ func TestResponderEquipe_RecebimentosSoDoTenant(t *testing.T) {
 		t.Errorf("resposta = %+v", r)
 	}
 	ps := f.Pedidos()
-	if len(ps[0].Ferramentas) != 1 || ps[0].MaxTokens != equipe.MaxTokens {
+	if len(ps[0].Ferramentas) != 2 || ps[0].MaxTokens != equipe.MaxTokens {
 		t.Errorf("pedido = %d ferramentas, %d tokens", len(ps[0].Ferramentas), ps[0].MaxTokens)
 	}
 	ms := ps[1].Mensagens
@@ -63,11 +64,33 @@ func TestResponderEquipe_RecebimentosSoDoTenant(t *testing.T) {
 func TestResponderEquipe_FiltroInvalido(t *testing.T) {
 	f := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "c1", Nome: ConsultarRecebimentos.Nome, Entrada: json.RawMessage(`{"status":"atrasado"}`)}),
 		iateste.Texto("ok"))
-	if _, err := New(nil, f).ResponderEquipe(t.Context(), equipe.Pedido{Agora: time.Now()}); err != nil {
+	if _, err := New(nil, nil, f).ResponderEquipe(t.Context(), equipe.Pedido{Agora: time.Now()}); err != nil {
 		t.Fatal(err)
 	}
 	ms := f.Pedidos()[1].Mensagens
 	if res := ms[len(ms)-1].Resultados[0]; !res.Erro {
 		t.Errorf("resultado = %+v", res)
+	}
+}
+
+// ler_consumo_da_ia é de admin, como a rota: atendente recebe a recusa e a leitura nem roda; admin lê o mês pedido.
+func TestResponderEquipe_ConsumoDaIASoAdmin(t *testing.T) {
+	for _, papel := range []sessao.Papel{sessao.Atendente, sessao.Admin} {
+		var lido time.Time
+		ler := func(_ context.Context, _ pgtype.UUID, mes time.Time) (any, error) {
+			lido = mes
+			return map[string]int{"total": 7}, nil
+		}
+		f := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "c1", Nome: LerConsumoDaIA.Nome, Entrada: json.RawMessage(`{"mes":"2026-11"}`)}),
+			iateste.Texto("ok"))
+		if _, err := New(nil, ler, f).ResponderEquipe(t.Context(), equipe.Pedido{Quem: sessao.Identidade{Papel: papel}, Agora: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+		ms := f.Pedidos()[1].Mensagens
+		res := ms[len(ms)-1].Resultados[0]
+		admin := papel == sessao.Admin
+		if res.Erro == admin || lido.IsZero() == admin || (admin && lido.Month() != time.November) {
+			t.Errorf("%s: resultado = %+v, mês lido = %v", papel, res, lido)
+		}
 	}
 }

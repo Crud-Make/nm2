@@ -11,10 +11,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/painel"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 const prompt = `Você é o agente de Análise da equipe. Responde sobre os números do escritório: quanto entrou, a receber e
 vendas (ver_painel_empresarial, mensal ou semanal) e prazos fatais, audiências e produção (ver_painel_juridico).
+O resumo do dia de quem pergunta (audiências, prazos, tarefas, conversas aguardando) vem de ler_resumo_do_dia.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 
@@ -31,21 +33,27 @@ var (
 		Descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
+	LerResumoDoDia = ia.Ferramenta{
+		Nome:      "ler_resumo_do_dia",
+		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura",
+		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	}
 )
 
 // Ferramentas são só as da Análise.
-var Ferramentas = []ia.Ferramenta{VerPainelEmpresarial, VerPainelJuridico}
+var Ferramentas = []ia.Ferramenta{VerPainelEmpresarial, VerPainelJuridico, LerResumoDoDia}
 
 // Agente lê os painéis pelo pool, com os nomes da equipe, e conversa pelo modelo.
 type Agente struct {
 	pool   *pgxpool.Pool
 	nomes  painel.Nomes
+	resumo *painel.Resumidor
 	modelo ia.Modelo
 }
 
-// New recebe o pool, os nomes dos usuários (usuario.Modulo.Nomes) e o modelo da plataforma.
-func New(pool *pgxpool.Pool, nomes painel.Nomes, m ia.Modelo) *Agente {
-	return &Agente{pool: pool, nomes: nomes, modelo: m}
+// New recebe o pool, os nomes dos usuários (usuario.Modulo.Nomes), o resumo do dia (o mesmo da rota) e o modelo.
+func New(pool *pgxpool.Pool, nomes painel.Nomes, r *painel.Resumidor, m ia.Modelo) *Agente {
+	return &Agente{pool: pool, nomes: nomes, resumo: r, modelo: m}
 }
 
 // ResponderEquipe responde à pergunta com os painéis como quem perguntou os vê.
@@ -66,6 +74,12 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		case VerPainelJuridico.Nome:
 			v, err := painel.VerJuridico(ctx, a.pool, a.nomes, p.Quem, p.Agora)
 			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o painel jurídico agora.")
+		case LerResumoDoDia.Nome:
+			if !p.Quem.Papel.Alcanca(sessao.Atendente) {
+				return equipe.Recusar(ctx, c.Nome, t, "Isso não dá para ver com o seu acesso.")
+			}
+			v, err := a.resumo.Ver(ctx, p.Quem, false)
+			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui gerar o resumo do dia agora.")
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 	})
