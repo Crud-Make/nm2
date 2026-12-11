@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
+import { TIPOS, type TipoAudiencia } from "../rotulos";
 
 type Consulta = NonNullable<paths["/v1/audiencias"]["get"]["parameters"]["query"]>;
 export type FiltrosDaApi = Pick<
@@ -130,4 +131,10 @@ export function useTiposDeAudiencia() {
         "ler tipos de audiência",
       ).filter((o) => o.ativa),
   });
+}
+
+// rótulo do tipo pela lista do escritório; o mapa fixo e a chave ficam de reserva (carregando ou opção apagada)
+export function useRotuloDoTipo(): (chave: TipoAudiencia) => string {
+  const { data = [] } = useTiposDeAudiencia();
+  return (chave) => data.find((o) => o.chave === chave)?.rotulo ?? TIPOS[chave] ?? chave;
 }
