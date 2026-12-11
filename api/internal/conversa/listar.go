@@ -223,6 +223,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		Etiquetas: semNil(l.Etiquetas), CanalWhatsappID: l.CanalWhatsappID,
 		TipoContato: l.TipoContato, Parada: paradaDe(l.ParadaFaixa, l.ParadaMotivo, l.UltimaRealDirecao, l.ParadaDesde),
 		AgenteID: l.AgenteID, AgenteNome: l.AgenteNome.String,
-		Marcas: Marcas{Fixada: l.Fixada, Favorita: l.Favorita, Silenciada: l.Silenciada, Arquivada: l.Arquivada, NaoLida: l.MarcadaNaoLida},
+		Marcas: Marcas{Fixada: l.Fixada, Favorita: l.Favorita, Silenciada: l.Silenciada, SilenciadaAte: horaOuNil(l.SilenciadaAte), Arquivada: l.Arquivada, NaoLida: l.MarcadaNaoLida},
 	}
 }

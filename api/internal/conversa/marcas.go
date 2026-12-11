@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -18,6 +19,8 @@ type Marcas struct {
 	Fixada     bool `json:"fixada"`
 	Favorita   bool `json:"favorita"`
 	Silenciada bool `json:"silenciada"` // a tela não toca nem notifica mensagem nova dessa conversa
+	// SilenciadaAte é o fim do silêncio; nil = sempre (ou não silenciada).
+	SilenciadaAte *time.Time `json:"silenciadaAte"`
 	Arquivada  bool `json:"arquivada"`  // fora da lista padrão; mensagem nova do cliente desarquiva
 	NaoLida    bool `json:"naoLida"`    // marcada à mão; o POST /lida limpa
 }
@@ -88,7 +91,11 @@ func (m *Modulo) rotasDasMarcas(proteger func(int, http.HandlerFunc) http.Handle
 	rs := []rota.Rota{{Metodo: http.MethodDelete, Caminho: "/v1/conversas/{id}/lida", Handler: proteger(120, m.marcar(MarcaNaoLida, true))}}
 	for _, mc := range []Marca{MarcaFixada, MarcaFavorita, MarcaSilenciada, MarcaArquivada} {
 		c := "/v1/conversas/{id}/" + string(mc)
-		rs = append(rs, rota.Rota{Metodo: http.MethodPut, Caminho: c, Handler: proteger(120, m.marcar(mc, true))},
+		ligar := m.marcar(mc, true)
+		if mc == MarcaSilenciada {
+			ligar = limitarCorpo(corpoMaxSilenciar, m.silenciar) // aceita a duração (8h, 1semana, sempre)
+		}
+		rs = append(rs, rota.Rota{Metodo: http.MethodPut, Caminho: c, Handler: proteger(120, ligar)},
 			rota.Rota{Metodo: http.MethodDelete, Caminho: c, Handler: proteger(120, m.marcar(mc, false))})
 	}
 	return rs

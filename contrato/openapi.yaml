@@ -437,6 +437,7 @@ components:
         fixada: { type: boolean, description: "fixada no topo da lista (por conversa, como o NM ONE)" }
         favorita: { type: boolean }
         silenciada: { type: boolean, description: "não gera aviso de mensagem nova para a equipe" }
+        silenciadaAte: { type: [string, "null"], format: date-time, description: "fim do silêncio; nulo = sempre (ou não silenciada). Vencido, silenciada já vem false" }
         arquivada: { type: boolean, description: "fora da lista padrão; volta sozinha quando o cliente manda mensagem nova" }
         naoLida: { type: boolean, description: "marcada manualmente como não lida (DELETE /lida); POST /lida limpa" }
         contato:
@@ -6279,11 +6280,22 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: silenciar_conversa, autonomia: executar, descricao: "Silencia: mensagem nova dessa conversa não gera aviso para a equipe", evento: nenhum }
+      x-agente: { ferramenta: silenciar_conversa, autonomia: executar, descricao: "Silencia por 8 horas, 1 semana ou sempre: mensagem nova dessa conversa não gera aviso para a equipe", evento: nenhum }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                duracao: { type: string, enum: ["8h", "1semana", sempre], default: sempre, description: "sem corpo = sempre" }
+            example: { duracao: "8h" }
       responses:
         "204": { description: Feito }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

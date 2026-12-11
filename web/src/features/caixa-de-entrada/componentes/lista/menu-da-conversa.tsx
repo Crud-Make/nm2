@@ -1,6 +1,6 @@
 import type { ConversaResumo } from "@/api/tipos";
 
-import { type Marca, useMarcar } from "../../api/marcas";
+import { type DuracaoSilencio, type Marca, useMarcar } from "../../api/marcas";
 import { usePopover } from "../caixa-de-mensagem/use-popover";
 
 // menu do item como no NM ONE: aparece no hover, sobre o item, sem roubar espaço do nome
@@ -14,6 +14,19 @@ export function MenuDaConversa({ conversa }: { conversa: ConversaResumo }) {
       onClick={() => {
         fechar();
         marcar.mutate({ id: conversa.id, marca, valor: !ligado });
+      }}
+      className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-pairar"
+    >
+      {rotulo}
+    </button>
+  );
+  const silenciar = (duracao: DuracaoSilencio, rotulo: string) => (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={() => {
+        fechar();
+        marcar.mutate({ id: conversa.id, marca: "silenciada", valor: true, duracao });
       }}
       className="flex w-full items-center rounded-lg px-3 py-2 text-left text-sm hover:bg-pairar"
     >
@@ -64,10 +77,14 @@ export function MenuDaConversa({ conversa }: { conversa: ConversaResumo }) {
             conversa.favorita,
             conversa.favorita ? "Tirar das favoritas" : "Favoritar",
           )}
-          {opcao(
-            "silenciada",
-            conversa.silenciada,
-            conversa.silenciada ? "Reativar avisos" : "Silenciar",
+          {conversa.silenciada ? (
+            opcao("silenciada", true, "Reativar avisos")
+          ) : (
+            <>
+              {silenciar("8h", "Silenciar por 8 horas")}
+              {silenciar("1semana", "Silenciar por 1 semana")}
+              {silenciar("sempre", "Silenciar sempre")}
+            </>
           )}
           <hr className="my-1" />
           {opcao(
