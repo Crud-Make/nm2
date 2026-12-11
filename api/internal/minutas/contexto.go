@@ -93,7 +93,11 @@ func (m *Modulo) lerCliente(ctx context.Context, mi db.Minuta) (string, historic
 		return "", historico{}, err
 	}
 	origem, err := m.textoOrigem(ctx, mi)
-	return ficha.Nome, historico{resumos: resumos, origem: origem}, err
+	if err != nil {
+		return "", historico{}, err
+	}
+	relatorio, err := m.relatorioAnexado(ctx, mi)
+	return ficha.Nome, historico{resumos: resumos, origem: origem + relatorio}, err
 }
 
 // historico é o que o caso já tem além do pedido e dos documentos, ainda com os dados reais.

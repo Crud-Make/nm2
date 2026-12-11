@@ -27,6 +27,7 @@ type corpoPedido struct {
 	Artigos           []ArtigoEscolhido `json:"artigos"`
 	PesquisaWeb       bool              `json:"pesquisaWeb"`
 	BibliotecaItemIDs []string          `json:"bibliotecaItemIds"`
+	PesquisaID        string            `json:"pesquisaId"`
 }
 
 func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
@@ -79,7 +80,7 @@ func (c corpoPedido) pedido(tenant, usuario pgtype.UUID) (Pedido, bool) {
 		return Pedido{}, false
 	}
 	if (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) || (c.OrigemID != "" && p.OrigemID.Scan(c.OrigemID) != nil) ||
-		(c.PerfilID != "" && p.PerfilID.Scan(c.PerfilID) != nil) {
+		(c.PerfilID != "" && p.PerfilID.Scan(c.PerfilID) != nil) || (c.PesquisaID != "" && p.PesquisaID.Scan(c.PesquisaID) != nil) {
 		return Pedido{}, false
 	}
 	for _, s := range c.DocumentoIDs {

@@ -1499,6 +1499,7 @@ type Minuta struct {
 	BibliotecaItemIds       []pgtype.UUID
 	ValoresColunas          []byte
 	ExportadaEm             pgtype.Timestamptz
+	PesquisaProfundaID      pgtype.UUID
 }
 
 type ModeloProducao struct {
@@ -1708,6 +1709,27 @@ type PerfisEscritum struct {
 	Nome              string
 	Campos            []byte
 	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
+type PesquisasProfunda struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Pergunta          string
+	Sigilosa          bool
+	Estado            string
+	Plano             []string
+	PassosFeitos      int32
+	Relatorio         string
+	Fontes            []byte
+	WebIndisponivel   bool
+	MotivoFalha       string
+	TokensEntrada     int32
+	TokensSaida       int32
+	CustoCentavos     pgtype.Numeric
+	ChaveIdempotencia pgtype.UUID
+	CriadoPor         pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
 }
