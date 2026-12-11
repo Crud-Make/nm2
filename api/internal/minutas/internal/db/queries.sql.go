@@ -722,6 +722,20 @@ func (q *Queries) ApagarCompartilhamentosPasta(ctx context.Context, arg ApagarCo
 	return err
 }
 
+const apagarConexaoDrive = `-- name: ApagarConexaoDrive :exec
+DELETE FROM conexoes_drive WHERE tenant_id = $1 AND usuario_id = $2
+`
+
+type ApagarConexaoDriveParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) ApagarConexaoDrive(ctx context.Context, arg ApagarConexaoDriveParams) error {
+	_, err := q.db.Exec(ctx, apagarConexaoDrive, arg.TenantID, arg.UsuarioID)
+	return err
+}
+
 const apagarDocumentosOrfaos = `-- name: ApagarDocumentosOrfaos :many
 DELETE FROM arquivos_minuta a
 WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND a.tipo = 'processo'
@@ -2586,6 +2600,22 @@ func (q *Queries) GravarAlteracoesMolde(ctx context.Context, arg GravarAlteracoe
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const gravarConexaoDrive = `-- name: GravarConexaoDrive :exec
+INSERT INTO conexoes_drive (tenant_id, usuario_id, token_cifrado) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id, usuario_id) DO UPDATE SET token_cifrado = EXCLUDED.token_cifrado, conectada_em = now()
+`
+
+type GravarConexaoDriveParams struct {
+	TenantID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	TokenCifrado []byte
+}
+
+func (q *Queries) GravarConexaoDrive(ctx context.Context, arg GravarConexaoDriveParams) error {
+	_, err := q.db.Exec(ctx, gravarConexaoDrive, arg.TenantID, arg.UsuarioID, arg.TokenCifrado)
+	return err
 }
 
 const gravarDuracao = `-- name: GravarDuracao :one
@@ -5165,6 +5195,22 @@ func (q *Queries) SomarUsoMinuta(ctx context.Context, arg SomarUsoMinutaParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const tokenDrive = `-- name: TokenDrive :one
+SELECT token_cifrado FROM conexoes_drive WHERE tenant_id = $1 AND usuario_id = $2
+`
+
+type TokenDriveParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) TokenDrive(ctx context.Context, arg TokenDriveParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, tokenDrive, arg.TenantID, arg.UsuarioID)
+	var token_cifrado []byte
+	err := row.Scan(&token_cifrado)
+	return token_cifrado, err
 }
 
 const travarDocumentos = `-- name: TravarDocumentos :exec

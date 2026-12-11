@@ -12224,6 +12224,45 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/documentos-minuta/drive:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: importarDriveDocumentoMinuta
+      summary: "Importa um arquivo do Google Drive da pessoa como documento do processo (spec 066-I); Google Docs é exportado como texto e vira texto na hora, PDF segue para a leitura de hoje"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
+      x-externos: [google-drive]
+      x-agente: nao
+      x-agente-motivo: "o advogado escolhe o arquivo do próprio Drive; o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [arquivoId]
+              additionalProperties: false
+              properties:
+                arquivoId: { type: string, minLength: 1, maxLength: 200, description: "id do arquivo no Drive (GET /v1/minutas/drive/arquivos)" }
+      responses:
+        "201":
+          description: "Documento do processo gravado; o mesmo conteúdo de novo no mesmo contato devolve o que já existe"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { description: "Contato ou arquivo do Drive não encontrado", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "409": { description: "Drive não conectado ou autorização revogada: conectar de novo", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Tipo não aceito (só Google Docs, PDF e texto), sem texto, grande demais ou nome inválido (detail diz qual; nada é gravado)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "Google Drive fora do ar ou sem cota", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "503": { description: "Google Drive sem credencial configurada no servidor", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   /v1/contatos/{id}/documentos-minuta/midia:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -12347,6 +12386,167 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/drive:
+    get:
+      operationId: verDriveMinutas
+      summary: "Diz se o Google Drive está configurado no servidor e conectado pela pessoa (spec 066-I)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conexão pessoal do advogado; o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
+      responses:
+        "200":
+          description: "Estado da conexão"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configurado, conectado]
+                properties:
+                  configurado: { type: boolean }
+                  conectado: { type: boolean }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desconectarDriveMinutas
+      summary: "Apaga a conexão do Google Drive da pessoa"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conexão pessoal do advogado"
+      responses:
+        "204": { description: "Desconectado" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/drive/conectar:
+    get:
+      operationId: conectarDriveMinutas
+      summary: "Redireciona ao consentimento do Google (escopos drive.readonly e drive.file)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao" }
+      x-externos: [google-oauth]
+      x-agente: nao
+      x-agente-motivo: "consentimento é da pessoa no navegador"
+      responses:
+        "302": { description: "Para o consentimento do Google" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { description: "Google Drive sem credencial configurada no servidor", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+  /v1/minutas/drive/retorno:
+    get:
+      operationId: retornoDriveMinutas
+      summary: "Retorno do OAuth do Google; grava o token cifrado e redireciona para /minutonm?drive=ok|erro"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao" }
+      x-externos: [google-oauth]
+      x-agente: nao
+      x-agente-motivo: "consentimento é da pessoa no navegador"
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302": { description: "Para /minutonm?drive=ok ou /minutonm?drive=erro" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/drive/arquivos:
+    get:
+      operationId: listarArquivosDrive
+      summary: "Busca pelo nome entre Google Docs, PDF e texto do Drive da pessoa (até 50, mais recentes primeiro)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao" }
+      x-externos: [google-drive]
+      x-agente: nao
+      x-agente-motivo: "o advogado escolhe o arquivo do próprio Drive"
+      parameters:
+        - { name: busca, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      responses:
+        "200":
+          description: "Arquivos encontrados"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nome, mime, modificadoEm, link]
+                      properties:
+                        id: { type: string }
+                        nome: { type: string }
+                        mime: { type: string, description: "application/vnd.google-apps.document, application/pdf ou text/plain" }
+                        modificadoEm: { type: string }
+                        link: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Drive não conectado ou autorização revogada", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "Google Drive fora do ar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "503": { description: "Google Drive sem credencial configurada no servidor", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+  /v1/minutas/{id}/drive:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: exportarMinutaDrive
+      summary: "Envia o .docx da versão atual (o mesmo do download) para o Drive da pessoa; minuta sigilosa só com confirmarSigilo (spec 019 item 15; evento minuta.exportada.v1 com formato drive)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 256 }
+      x-externos: [google-drive]
+      x-agente: nao
+      x-agente-motivo: "o advogado decide mandar a peça ao próprio Drive"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                confirmarSigilo: { type: boolean, default: false }
+      responses:
+        "201":
+          description: "Arquivo criado no Drive"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, nome, link]
+                properties:
+                  id: { type: string }
+                  nome: { type: string }
+                  link: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "Minuta sigilosa sem confirmação, fora de pronta, Drive não conectado ou modelo do Molde sumiu (detail diz qual)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "Google Drive fora do ar", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "503": { description: "Google Drive sem credencial configurada no servidor", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   /v1/minutas/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

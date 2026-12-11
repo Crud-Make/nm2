@@ -912,3 +912,13 @@ SELECT usuario_id::uuid AS usuario_id, sum(minutas)::integer AS minutas, sum(cha
 FROM partes
 GROUP BY usuario_id
 ORDER BY sum(custo) DESC, usuario_id;
+
+-- name: GravarConexaoDrive :exec
+INSERT INTO conexoes_drive (tenant_id, usuario_id, token_cifrado) VALUES (@tenant_id, @usuario_id, @token_cifrado)
+ON CONFLICT (tenant_id, usuario_id) DO UPDATE SET token_cifrado = EXCLUDED.token_cifrado, conectada_em = now();
+
+-- name: TokenDrive :one
+SELECT token_cifrado FROM conexoes_drive WHERE tenant_id = @tenant_id AND usuario_id = @usuario_id;
+
+-- name: ApagarConexaoDrive :exec
+DELETE FROM conexoes_drive WHERE tenant_id = @tenant_id AND usuario_id = @usuario_id;
