@@ -4072,6 +4072,15 @@ components:
         precisaDeAtencao: { type: boolean }
         proximoPassoSugerido: { type: string }
         limitacao: { type: string }
+        qualificacao: { $ref: "#/components/schemas/QualificacaoBant" }
+    QualificacaoBant:
+      type: object
+      description: "Qualificação BANT extraída pela IA (NM ONE SalesAnalysisResult); campo ausente = não foi dito"
+      properties:
+        orcamento: { type: string }
+        decisor: { type: string }
+        necessidade: { type: string }
+        prazo: { type: string }
     LigacaoDetalhe:
       allOf:
         - { $ref: "#/components/schemas/Ligacao" }
@@ -4300,6 +4309,7 @@ components:
               prazo: { type: string, format: date }
               aceita: { type: boolean, description: "já virou tarefa" }
               tarefaId: { type: string, format: uuid }
+        qualificacao: { $ref: "#/components/schemas/QualificacaoBant" }
     Entrevista:
       type: object
       required: [id, candidatoId, inicio, fim, linkReuniao, temTranscricao, situacaoAvaliacao, criadoEm]

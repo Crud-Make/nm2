@@ -25,7 +25,8 @@ var EventoAnalisada = eventos.Declarar("reuniao_venda.analisada.v1")
 const instrucoes = `Você analisa a transcrição de uma reunião de venda de um escritório de advocacia com um potencial cliente.
 Use só o que está na transcrição; não invente. Português do Brasil.
 Responda SÓ com um JSON, sem texto fora dele, neste formato:
-{"resumo":"3 a 5 frases","pontosFortes":["..."],"objecoes":["objeção do cliente e como foi tratada"],
+{"resumo":"3 a 5 frases","pontosFortes":["..."],
+"qualificacao":{"orcamento":"quanto pode pagar ou null","decisor":"quem decide ou null","necessidade":"o que precisa ou null","prazo":"para quando ou null"},"objecoes":["objeção do cliente e como foi tratada"],
 "proximosPassos":["..."],"tarefasSugeridas":[{"titulo":"ação concreta de follow-up","prazo":"AAAA-MM-DD ou null"}]}
 No máximo 8 itens por lista.`
 
@@ -90,6 +91,9 @@ func lerAnalise(texto string) (Analise, error) {
 		if *l == nil {
 			*l = []string{}
 		}
+	}
+	if an.Qualificacao != nil && *an.Qualificacao == (Bant{}) {
+		an.Qualificacao = nil
 	}
 	sug := an.TarefasSugeridas[:0]
 	for _, s := range an.TarefasSugeridas {
