@@ -91,7 +91,7 @@ func (r *Retornador) trabalhar(ctx context.Context, fila *river.Client[pgx.Tx], 
 // de retorno (cenário 7). A marcação vem antes do envio: o cancelamento perde a corrida.
 func (r *Retornador) disparar(ctx context.Context, fila *river.Client[pgx.Tx], tent tentativa, ret db.Retorno, c conversa.Contexto) error {
 	if !ret.DisparadoEm.Valid {
-		m, cancela, err := r.motivoParaCancelar(ctx, ret.TenantID, c)
+		m, cancela, err := r.motivoParaCancelar(ctx, ret.TenantID, ret.ConversaID, c)
 		if err != nil || cancela {
 			return errors.Join(err, cancelarPeloSistema(ctx, r.t.Pool, ret.TenantID, ret.ConversaID, m))
 		}
@@ -122,7 +122,7 @@ func (r *Retornador) marcar(ctx context.Context, ret db.Retorno) (db.Retorno, bo
 }
 
 // motivoParaCancelar: a conversa com a equipe, o contato que pediu para parar, o canal fora ou o agente desligado.
-func (r *Retornador) motivoParaCancelar(ctx context.Context, tenant pgtype.UUID, c conversa.Contexto) (motivo, bool, error) {
+func (r *Retornador) motivoParaCancelar(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto) (motivo, bool, error) {
 	switch {
 	case c.Bloqueado:
 		return canceladoOptOut, true, nil
@@ -130,6 +130,9 @@ func (r *Retornador) motivoParaCancelar(ctx context.Context, tenant pgtype.UUID,
 		return canceladoForaDaIA, true, nil
 	case c.CanalCaiu:
 		return canceladoCanal, true, nil
+	}
+	if _, perdido, err := perdaDa(ctx, r.t.Pool, tenant, conv); err != nil || perdido {
+		return canceladoPerdido, perdido, err
 	}
 	ligado, err := db.New(r.t.Pool).AtendimentoLigado(ctx, tenant)
 	if err != nil {

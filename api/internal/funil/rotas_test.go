@@ -48,7 +48,7 @@ func novaMesa(t *testing.T) mesa {
 	}
 	s["admin"] = sessao.Identidade{TenantID: m.tenant["a"], UsuarioID: m.usuarioNovo(t, "a"), Papel: sessao.Admin}
 	m.sessoes = s
-	m.h = servidor.New(pool, "teste", Rotas(s, pool)...)
+	m.h = servidor.New(pool, "teste", Rotas(s, pool, semRetornos)...)
 	return m
 }
 

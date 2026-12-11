@@ -632,6 +632,10 @@ type ContatosFunil struct {
 	Palpite           pgtype.Text
 	EtapaID           pgtype.UUID
 	EtapaDesde        pgtype.Timestamptz
+	PerdidoEm         pgtype.Timestamptz
+	PerdidoPor        pgtype.UUID
+	MotivoPerda       pgtype.Text
+	MotivoPerdaTexto  pgtype.Text
 }
 
 type ContatosTestemunha struct {
