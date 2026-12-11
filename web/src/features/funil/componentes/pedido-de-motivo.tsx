@@ -2,8 +2,7 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { textoDoErro, useMarcarPerdido, type MotivoPerda } from "../api/funil";
-import { MOTIVOS } from "../regras";
+import { textoDoErro, useMarcarPerdido, useMotivos, type MotivoPerda } from "../api/funil";
 
 interface Props {
   contatoId: string;
@@ -11,8 +10,6 @@ interface Props {
   aoFechar: () => void;
   aoMarcar: (texto: string) => void;
 }
-
-const LISTA = Object.entries(MOTIVOS) as [MotivoPerda, string][];
 
 // cancelar só fecha: o cartão nunca saiu da coluna, o quadro só muda depois do servidor (spec 061, item 2)
 export function PedidoDeMotivo(p: Props) {
@@ -58,10 +55,11 @@ export function PedidoDeMotivo(p: Props) {
 }
 
 function Motivos(p: { motivo: MotivoPerda | null; aoEscolher: (m: MotivoPerda) => void }) {
+  const { data: motivos = [] } = useMotivos();
   return (
     <fieldset className="grid gap-0.5">
       <legend className="sr-only">Motivo da perda</legend>
-      {LISTA.map(([chave, rotulo]) => (
+      {motivos.map(({ chave, rotulo }) => (
         <label
           key={chave}
           className="flex items-center gap-2 rounded px-2 py-1 text-sm hover:bg-pairar"

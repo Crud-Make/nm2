@@ -4,8 +4,7 @@ import { ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import { useCriarPasta, useEquipe, type NovaPasta } from "../api/clientes";
-import { AREAS, LISTA_DE_AREAS } from "../estilos";
+import { useAreas, useCriarPasta, useEquipe, type NovaPasta } from "../api/clientes";
 import { SELECAO } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 
@@ -28,7 +27,7 @@ function lerFormulario(dados: FormData): NovaPasta {
   };
   return {
     nome: texto("nome") ?? "",
-    area: LISTA_DE_AREAS.find((a) => a === dados.get("area")) ?? "civel",
+    area: String(dados.get("area") ?? ""),
     cpfCnpj: texto("cpfCnpj"),
     telefone: texto("telefone"),
     email: texto("email"),
@@ -134,7 +133,7 @@ function DadosDoCliente({ msg }: { msg: Mensagem }) {
 }
 
 function AreaEResponsaveis({ msg }: { msg: Mensagem }) {
-  const { data: equipe = [] } = useEquipe();
+  const [equipe, areas] = [useEquipe().data ?? [], useAreas().data ?? []];
   return (
     <>
       <Campo rotulo="Área jurídica *" erro={msg("area")}>
@@ -145,9 +144,9 @@ function AreaEResponsaveis({ msg }: { msg: Mensagem }) {
           aria-invalid={msg("area") !== undefined}
         >
           <option value="">Selecionar...</option>
-          {LISTA_DE_AREAS.map((a) => (
-            <option key={a} value={a}>
-              {AREAS[a].rotulo}
+          {areas.map((a) => (
+            <option key={a.id} value={a.chave}>
+              {a.rotulo}
             </option>
           ))}
         </select>

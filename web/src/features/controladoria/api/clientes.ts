@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
+import { estiloDaArea, type Area } from "../estilos";
 
 export type FiltrosDaCarteira = NonNullable<paths["/v1/clientes"]["get"]["parameters"]["query"]>;
 export type NovaPasta = paths["/v1/clientes"]["post"]["requestBody"]["content"]["application/json"];
@@ -71,4 +72,22 @@ export function useArquivarPasta() {
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.raiz }),
   });
+}
+
+// áreas ligadas do escritório (listas da plataforma), na ordem que o admin deixou
+export function useAreas() {
+  return useQuery({
+    queryKey: ["controladoria", "areas"],
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo: "area_direito" } } }),
+        "ler áreas",
+      ).filter((o) => o.ativa),
+  });
+}
+
+// rótulo da área pela lista do escritório; o mapa fixo e a chave ficam de reserva (carregando ou opção apagada)
+export function useRotuloDaArea(): (chave: Area) => string {
+  const { data = [] } = useAreas();
+  return (chave) => data.find((o) => o.chave === chave)?.rotulo ?? estiloDaArea(chave).rotulo;
 }

@@ -2464,8 +2464,8 @@ components:
         itens: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 } }
     AreaCliente:
       type: string
-      description: as 6 áreas fixas (spec 031, cenário 9)
-      enum: [civel, criminal, trabalhista, previdenciario, administrativo, consultoria_juridica]
+      maxLength: 60
+      description: "chave da lista area_direito do escritório (GET /v1/listas/area_direito); o servidor recusa a desligada"
     StatusCliente:
       type: string
       description: status da demanda em 6 etapas (spec 031, cenário 8); pasta nova nasce em falta_documento
@@ -2546,8 +2546,8 @@ components:
         atualizadoEm: { type: string, format: date-time }
     TipoAudiencia:
       type: string
-      description: os 8 tipos fixos (spec 033, cenário 1)
-      enum: [conciliacao, mediacao, instrucao_julgamento, una, inicial, justificacao, custodia, outras]
+      maxLength: 60
+      description: "chave da lista tipo_audiencia do escritório (GET /v1/listas/tipo_audiencia); o servidor recusa a desligada"
     StatusAudiencia:
       type: string
       description: "spec 033, cenário 2; muda só pelo seletor do cabeçalho"
@@ -3825,8 +3825,8 @@ components:
             perdidoEm: { type: string, format: date-time }
     MotivoPerda:
       type: string
-      description: "chave do motivo (spec 061, item 3); a tela mostra o rótulo"
-      enum: [preco, outro_escritorio, sem_dinheiro, momento, parou_de_responder, nao_atendemos, desistiu, sem_direito, prazo_perdido, outro]
+      maxLength: 60
+      description: "chave da lista motivo_perda do escritório (GET /v1/listas/motivo_perda; spec 061, item 3); 'outro' exige texto"
     PosicaoNoFunil:
       type: object
       required: [contatoId, etapaId, etapaDesde]

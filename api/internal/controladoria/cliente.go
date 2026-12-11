@@ -16,7 +16,10 @@ type Transacional interface {
 	eventos.Iniciador
 }
 
-// Áreas e status que o contrato aceita (spec 031, cenários 8 e 9); os CHECK da 0069 batem com eles.
+// areaFormato é a forma da chave da lista area_direito; se ela está ligada, quem diz é areaAtiva.
+func areaFormato(s string) bool { return s != "" && len(s) <= 60 }
+
+// Áreas que o modelo de barema aceita (CHECK da 0092) e status da pasta (spec 031, cenários 8 e 9).
 var (
 	areas = map[string]bool{"civel": true, "criminal": true, "trabalhista": true, "previdenciario": true,
 		"administrativo": true, "consultoria_juridica": true}

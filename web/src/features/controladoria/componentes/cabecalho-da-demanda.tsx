@@ -1,7 +1,8 @@
 import { cn } from "cn";
 
+import { useRotuloDaArea } from "../api/clientes";
 import { mensagemDeGravacao, useEditarPasta, type Pasta, type Urgencia } from "../api/pasta";
-import { AREAS } from "../estilos";
+import { estiloDaArea } from "../estilos";
 import { CampoQueGrava } from "./campo-que-grava";
 import { Icone } from "./icones";
 import { TrocaDeStatus } from "./troca-de-status";
@@ -17,7 +18,8 @@ const LISTA_DE_URGENCIAS = Object.keys(URGENCIAS) as Urgencia[];
 
 // o topo da pasta: do que se trata a demanda, quanto corre e até quando (cenário 15)
 export function CabecalhoDaDemanda({ pasta }: { pasta: Pasta }) {
-  const area = AREAS[pasta.area];
+  const area = estiloDaArea(pasta.area);
+  const rotuloDaArea = useRotuloDaArea();
   return (
     <header className="flex items-start gap-3">
       <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} grande />
@@ -25,7 +27,7 @@ export function CabecalhoDaDemanda({ pasta }: { pasta: Pasta }) {
         <CampoQueGrava pasta={pasta} campo="titulo" rotulo="Título da demanda" titulo />
         <p className="flex flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
           <Icone nome={area.icone} classe={cn("size-3", area.texto)} />
-          {area.rotulo}
+          {rotuloDaArea(pasta.area)}
           <span className="text-muted-foreground/40">·</span>
           {pasta.nome}
         </p>

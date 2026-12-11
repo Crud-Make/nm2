@@ -1,7 +1,12 @@
 import { Quadro, type ColunaDoQuadro, type Soltura } from "@/ui/quadro/quadro";
 
-import type { CartaoFunil, CartaoPerdido, ColunaFunil } from "../api/funil";
-import { MOTIVOS, tomDaColuna } from "../regras";
+import {
+  useRotuloDoMotivo,
+  type CartaoFunil,
+  type CartaoPerdido,
+  type ColunaFunil,
+} from "../api/funil";
+import { tomDaColuna } from "../regras";
 import { CartaoDoLead } from "./cartao-do-lead";
 
 interface Props {
@@ -67,12 +72,20 @@ function colunaDoQuadro(coluna: ColunaFunil): ColunaDoFunil {
 
 function colunaPerdido(perdidos: CartaoPerdido[]): ColunaDoFunil {
   const descricao = "Perdidos nos últimos 30 dias";
-  return { id: PERDIDO, rotulo: "Perdido", chave: PERDIDO, descricao, itens: perdidos, total: perdidos.length };
+  return {
+    id: PERDIDO,
+    rotulo: "Perdido",
+    chave: PERDIDO,
+    descricao,
+    itens: perdidos,
+    total: perdidos.length,
+  };
 }
 
 function Cartao(p: Props & { cartao: CartaoFunil; coluna: ColunaDoFunil }) {
   const { cartao } = p;
   const perdido = ehPerdido(cartao);
+  const rotuloDoMotivoDaLista = useRotuloDoMotivo();
   return (
     <CartaoDoLead
       cartao={cartao}
@@ -82,15 +95,18 @@ function Cartao(p: Props & { cartao: CartaoFunil; coluna: ColunaDoFunil }) {
       aoVerConversa={verConversa(cartao, p.aoVerConversa)}
       aoAbrir={() => p.aoAbrir(cartao)}
       aoNaoLead={() => p.aoNaoLead(cartao)}
-      perda={perdido ? { motivo: rotuloDoMotivo(cartao), desde: cartao.perdidoEm } : undefined}
+      perda={perdido ? { motivo: rotuloDoMotivo(cartao, rotuloDoMotivoDaLista), desde: cartao.perdidoEm } : undefined}
       aoPerder={perdido ? undefined : () => p.aoPerder(cartao)}
       aoReabrir={perdido ? () => p.aoReabrir(cartao) : undefined}
     />
   );
 }
 
-function rotuloDoMotivo({ motivo, motivoTexto }: CartaoPerdido): string {
-  return motivo === "outro" && motivoTexto ? `Outro: ${motivoTexto}` : MOTIVOS[motivo];
+function rotuloDoMotivo(
+  { motivo, motivoTexto }: CartaoPerdido,
+  rotulo: (chave: CartaoPerdido["motivo"]) => string,
+): string {
+  return motivo === "outro" && motivoTexto ? `Outro: ${motivoTexto}` : rotulo(motivo);
 }
 
 // a coluna Perdido fica neutra: não é passo do funil
