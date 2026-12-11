@@ -3,6 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, ehStatus, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
+import { MOTIVOS } from "../regras";
 
 type Quadro = paths["/v1/funil"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ColunaFunil = Quadro["colunas"][number];
@@ -131,4 +132,10 @@ export function useMotivos() {
         "ler motivos de perda",
       ).filter((o) => o.ativa),
   });
+}
+
+// rótulo do motivo pela lista do escritório; o mapa fixo e a chave ficam de reserva (carregando ou opção apagada)
+export function useRotuloDoMotivo(): (chave: MotivoPerda) => string {
+  const { data = [] } = useMotivos();
+  return (chave) => data.find((o) => o.chave === chave)?.rotulo ?? MOTIVOS[chave] ?? chave;
 }

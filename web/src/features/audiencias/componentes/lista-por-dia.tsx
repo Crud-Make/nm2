@@ -3,7 +3,8 @@ import { cn } from "cn";
 import { Button } from "@/ui/button";
 
 import { DIA_E_HORA, DIA_E_HORA_POR_EXTENSO, porDia, rotuloDoDia } from "../datas";
-import { CORES_DO_SEMAFORO, TIPOS, corDoPreparo, type AudienciaDaLista } from "../rotulos";
+import { useRotuloDoTipo } from "../api/audiencias";
+import { CORES_DO_SEMAFORO, corDoPreparo, type AudienciaDaLista } from "../rotulos";
 
 function Preparo({ preparo }: { preparo: number }) {
   return (
@@ -22,6 +23,7 @@ function Preparo({ preparo }: { preparo: number }) {
 }
 
 function Resumo({ a }: { a: AudienciaDaLista }) {
+  const tipo = useRotuloDoTipo();
   const advogado = a.advogado === undefined ? "Sem advogado definido" : `Adv. ${a.advogado.nome}`;
   const preparador = a.colaborador === undefined ? "" : ` · Prep. ${a.colaborador.nome}`;
   return (
@@ -30,7 +32,7 @@ function Resumo({ a }: { a: AudienciaDaLista }) {
         <span className="font-mono text-xs text-muted-foreground">
           {DIA_E_HORA.format(new Date(a.dataHora))}
         </span>
-        <span className="rounded border px-1.5 text-[10px]">{TIPOS[a.tipo] ?? a.tipo}</span>
+        <span className="rounded border px-1.5 text-[10px]">{tipo(a.tipo)}</span>
         {a.numeroProcesso !== undefined && (
           <span className="truncate font-mono text-[11px] text-muted-foreground">
             {a.numeroProcesso}
@@ -84,6 +86,7 @@ export function ListaPorDia(p: { itens: AudienciaDaLista[]; aoAbrir: (id: string
 }
 
 export function ProximaAudiencia(p: { a: AudienciaDaLista; aoAbrir: (id: string) => void }) {
+  const tipo = useRotuloDoTipo();
   const { a } = p;
   return (
     <section className="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-primary/30 bg-primary/5 p-5">
@@ -93,7 +96,7 @@ export function ProximaAudiencia(p: { a: AudienciaDaLista; aoAbrir: (id: string)
         </p>
         <p className="mt-1 text-base font-semibold">
           {a.cliente.nome}{" "}
-          <span className="font-normal text-muted-foreground">— {TIPOS[a.tipo] ?? a.tipo}</span>
+          <span className="font-normal text-muted-foreground">— {tipo(a.tipo)}</span>
         </p>
         <p className="mt-0.5 text-sm text-muted-foreground first-letter:uppercase">
           {DIA_E_HORA_POR_EXTENSO.format(new Date(a.dataHora))}

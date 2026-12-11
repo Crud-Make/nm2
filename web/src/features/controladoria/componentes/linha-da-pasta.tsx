@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-import type { PastaDaCarteira } from "../api/clientes";
+import { useRotuloDaArea, type PastaDaCarteira } from "../api/clientes";
 import { estiloDaArea, formatarDocumento, iniciais } from "../estilos";
 import { Icone } from "./icones";
 import { ProximaProvidencia } from "./proxima-providencia";
@@ -69,6 +69,7 @@ function ChipDocumentos() {
 
 export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
   const area = estiloDaArea(pasta.area);
+  const rotuloDaArea = useRotuloDaArea();
   return (
     <li className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-pairar">
       <span
@@ -82,7 +83,7 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
       />
       <span className="hidden min-w-0 flex-1 items-center gap-1.5 truncate text-[11px] text-muted-foreground lg:flex">
         <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
-        <span className="truncate">{area.rotulo}</span>
+        <span className="truncate">{rotuloDaArea(pasta.area)}</span>
         <span className="shrink-0 text-muted-foreground/40">·</span>
         <span className="truncate tabular-nums">{formatarDocumento(pasta.cpfCnpj)}</span>
         {pasta.processos > 0 && (
@@ -109,6 +110,7 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
 // a pasta na cor da área, em camadas como uma de papel; sem vidro nem degradê (telas.md)
 export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
   const area = estiloDaArea(pasta.area);
+  const rotuloDaArea = useRotuloDaArea();
   return (
     <li className="group flex flex-col gap-2.5">
       <DesenhoDaPasta fundo={area.fundo} />
@@ -122,7 +124,7 @@ export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
           />
           <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
             <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
-            {area.rotulo}
+            {rotuloDaArea(pasta.area)}
           </p>
         </div>
         <span className="shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100">

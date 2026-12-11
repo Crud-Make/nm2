@@ -4,7 +4,8 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 
 import { diaDe, diasDaGrade, porDia, proximoMes } from "../datas";
-import { CORES_DO_SEMAFORO, TIPOS, type AudienciaDaLista } from "../rotulos";
+import { useRotuloDoTipo } from "../api/audiencias";
+import { CORES_DO_SEMAFORO, type AudienciaDaLista } from "../rotulos";
 import { Icone } from "./icones";
 
 const MESES = [
@@ -100,6 +101,7 @@ function Navegar({ mes, aoMudarMes, hoje }: Pick<Props, "mes" | "aoMudarMes"> & 
 }
 
 function Pontos({ doDia }: { doDia: AudienciaDaLista[] }) {
+  const tipo = useRotuloDoTipo();
   if (doDia.length === 0) return null;
   return (
     <>
@@ -107,7 +109,7 @@ function Pontos({ doDia }: { doDia: AudienciaDaLista[] }) {
         {doDia.slice(0, 6).map((a) => (
           <span
             key={a.id}
-            title={`${TIPOS[a.tipo] ?? a.tipo} — ${a.cliente.nome}`}
+            title={`${tipo(a.tipo)} — ${a.cliente.nome}`}
             className={cn("h-1.5 w-1.5 rounded-full", CORES_DO_SEMAFORO[a.semaforo.cor].ponto)}
           />
         ))}
