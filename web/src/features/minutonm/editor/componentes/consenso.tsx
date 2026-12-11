@@ -8,10 +8,7 @@ import { ErroDoConsenso, useConsenso } from "../api/consenso";
 function mensagemDeErro(erro: Error): string {
   if (ehStatus(erro, 409)) return "A minuta não está pronta para consulta.";
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto.";
-  if (
-    erro instanceof ErroDoConsenso &&
-    (erro.status === 422 || erro.status === 503)
-  ) {
+  if (erro instanceof ErroDoConsenso && (erro.status === 422 || erro.status === 503)) {
     return erro.detalhe ?? "Não deu para consultar os modelos agora.";
   }
   return "Não deu para consultar os modelos. Tente de novo.";
@@ -68,9 +65,7 @@ export function Consenso({ minutaId }: { minutaId: string }) {
       {r && (
         <div className="space-y-2" aria-live="polite">
           <p className="text-xs text-muted-foreground">Resposta recomendada</p>
-          <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-sm">
-            {r.recomendada}
-          </p>
+          <p className="rounded-md bg-muted p-2 text-sm whitespace-pre-wrap">{r.recomendada}</p>
           <Lista titulo="Pontos de acordo" itens={r.acordos} />
           <Lista titulo="Divergências" itens={r.divergencias} />
           {r.opinioes.map((o) => (
@@ -79,7 +74,7 @@ export function Consenso({ minutaId }: { minutaId: string }) {
                 {o.modelo}
                 {o.motivoFalha ? ` — ficou de fora: ${o.motivoFalha}` : ""}
               </summary>
-              {o.texto && <p className="whitespace-pre-wrap p-2">{o.texto}</p>}
+              {o.texto && <p className="p-2 whitespace-pre-wrap">{o.texto}</p>}
             </details>
           ))}
         </div>

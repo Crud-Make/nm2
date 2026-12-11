@@ -12,11 +12,15 @@ export const chaves = {
   habilidades: ["minutonm", "habilidades"] as const,
   lote: (id: string) => ["minutonm", "lote", id] as const,
   revisoes: ["minutonm", "revisoes"] as const,
+  pesquisas: ["minutonm", "pesquisas"] as const,
+  pesquisa: (id: string) => ["minutonm", "pesquisa", id] as const,
   contatos: (busca: string) => ["minutonm", "contatos", busca] as const,
   normas: ["minutonm", "normas"] as const,
   artigos: (q: string, norma: string) =>
     ["minutonm", "artigos", q, norma] as const,
   prompts: ["minutonm", "prompts"] as const,
+  teses: (area: string, q: string) => ["minutonm", "teses", area, q] as const,
+  areas: ["minutonm", "areas"] as const,
   biblioteca: ["minutonm", "biblioteca"] as const,
   pastas: ["minutonm", "biblioteca", "pastas"] as const,
   itensDaPasta: (pastaId: string) =>

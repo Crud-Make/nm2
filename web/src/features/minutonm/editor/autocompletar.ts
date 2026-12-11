@@ -16,13 +16,10 @@ export const Autocompletar = Extension.create({
         state: {
           init: () => null,
           apply: (transacao, anterior) => {
-            const meta = transacao.getMeta(chaveDoAutocompletar) as
-              Fantasma | undefined;
+            const meta = transacao.getMeta(chaveDoAutocompletar) as Fantasma | undefined;
             if (meta !== undefined) return meta;
             // digitar ou mover o cursor descarta
-            return transacao.docChanged || transacao.selectionSet
-              ? null
-              : anterior;
+            return transacao.docChanged || transacao.selectionSet ? null : anterior;
           },
         },
         props: {
@@ -41,9 +38,7 @@ export const Autocompletar = Extension.create({
             if (!f) return false;
             if (evento.key === "Tab") {
               view.dispatch(
-                view.state.tr
-                  .insertText(f.texto, f.posicao)
-                  .setMeta(chaveDoAutocompletar, null),
+                view.state.tr.insertText(f.texto, f.posicao).setMeta(chaveDoAutocompletar, null),
               );
               return true;
             }

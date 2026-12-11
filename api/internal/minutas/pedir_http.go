@@ -26,7 +26,9 @@ type corpoPedido struct {
 	Aderencia         string            `json:"aderencia"`
 	Artigos           []ArtigoEscolhido `json:"artigos"`
 	PesquisaWeb       bool              `json:"pesquisaWeb"`
+	Julgados          []Julgado         `json:"julgados"`
 	BibliotecaItemIDs []string          `json:"bibliotecaItemIds"`
+	PesquisaID        string            `json:"pesquisaId"`
 }
 
 func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
@@ -50,7 +52,7 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, ErrPesquisaWebNaoSeAplica):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "pesquisa web não se aplica ao chat nem ao Molde")
 	case errors.Is(err, ErrArtigosNoMolde):
-		sessao.Problema(w, http.StatusUnprocessableEntity, "artigos de legislação não se aplicam ao Molde")
+		sessao.Problema(w, http.StatusUnprocessableEntity, "artigos e julgados não se aplicam ao Molde")
 	case errors.As(err, &naoPronto):
 		problemaComDetalhe(w, http.StatusConflict, "documento nao pronto", "documento "+naoPronto.ID.String()+" em "+naoPronto.Estado)
 	case errors.Is(err, ErrDocumentoSumiu):
@@ -74,12 +76,12 @@ func (m *Modulo) pedirHTTP(w http.ResponseWriter, r *http.Request) {
 func (c corpoPedido) pedido(tenant, usuario pgtype.UUID) (Pedido, bool) {
 	p := Pedido{TenantID: tenant, CriadaPor: usuario, Titulo: c.Titulo, Instrucao: c.Instrucao, DocumentoIDs: []pgtype.UUID{},
 		Sigilosa: c.Sigilosa, Esforco: c.Esforco, Tamanho: c.Tamanho, Planejamento: c.Planejamento, Modo: c.Modo, Aderencia: c.Aderencia,
-		Artigos: c.Artigos, PesquisaWeb: c.PesquisaWeb}
+		Artigos: c.Artigos, PesquisaWeb: c.PesquisaWeb, Julgados: c.Julgados}
 	if p.ContatoID.Scan(c.ContatoID) != nil || p.Chave.Scan(c.ChaveIdempotencia) != nil {
 		return Pedido{}, false
 	}
 	if (c.ModeloID != "" && p.ModeloID.Scan(c.ModeloID) != nil) || (c.OrigemID != "" && p.OrigemID.Scan(c.OrigemID) != nil) ||
-		(c.PerfilID != "" && p.PerfilID.Scan(c.PerfilID) != nil) {
+		(c.PerfilID != "" && p.PerfilID.Scan(c.PerfilID) != nil) || (c.PesquisaID != "" && p.PesquisaID.Scan(c.PesquisaID) != nil) {
 		return Pedido{}, false
 	}
 	for _, s := range c.DocumentoIDs {

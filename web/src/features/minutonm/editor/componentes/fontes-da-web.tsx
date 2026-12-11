@@ -30,3 +30,32 @@ export function FontesDaWeb({ fontes }: { fontes: Fonte[] }) {
     </details>
   );
 }
+
+type Julgado = NonNullable<Minuta["julgados"]>[number];
+
+// julgados que o advogado escolheu e entraram como fonte (spec 066-A)
+export function JulgadosDaMinuta({ julgados }: { julgados: Julgado[] }) {
+  if (julgados.length === 0) return null;
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer text-muted-foreground tabular-nums">
+        Veio de: jurisprudência ({julgados.length})
+      </summary>
+      <ul aria-label="Jurisprudência" className="mt-1 space-y-1">
+        {julgados.map((j) => (
+          <li key={j.link}>
+            <a
+              href={j.link}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-foreground underline underline-offset-2"
+            >
+              {j.tribunal} · {j.numero}
+            </a>
+            <p className="text-muted-foreground">{j.ementa}</p>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}

@@ -2,6 +2,8 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
+import { OuvirMinuta } from "./ouvir-minuta";
+
 interface BotaoProps {
   rotulo: string;
   ativo?: boolean;
@@ -76,6 +78,18 @@ const ACOES: (Acao | null)[] = [
     texto: <i>I</i>,
     ativo: (e) => e.isActive("italic"),
     fazer: (c) => c.toggleItalic(),
+  },
+  {
+    rotulo: "Destacar trecho",
+    texto: <mark className="destaque px-0.5">Destaque</mark>,
+    ativo: (e) => e.isActive("destaque"),
+    fazer: (c) => c.toggleMark("destaque"),
+  },
+  {
+    rotulo: "Quadro-resumo",
+    texto: "Quadro",
+    ativo: (e) => e.isActive("quadroResumo"),
+    fazer: (c) => c.toggleWrap("quadroResumo"),
   },
   null,
   {
@@ -178,6 +192,8 @@ export function BarraDeFormatacao({ editor }: { editor: Editor }) {
           </Botao>
         );
       })}
+      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+      <OuvirMinuta editor={editor} />
     </div>
   );
 }

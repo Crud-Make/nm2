@@ -29,6 +29,7 @@ export const chaves = {
   ficha: (id: string) => ["processos", "ficha", id] as const,
   painel: (periodo: string) => ["processos", "painel", periodo] as const,
   prazos: ["processos", "prazos"] as const,
+  jurimetria: (filtro: FiltroJurimetria) => ["processos", "jurimetria", filtro] as const,
   contatos: (busca: string) => ["processos", "contatos", busca] as const,
 };
 
@@ -124,6 +125,22 @@ export function usePainel(periodo: Periodo) {
         await cliente.GET("/v1/processos/painel", { params: { query: { periodo } } }),
         "ler painel",
       ),
+  });
+}
+
+export type FiltroJurimetria = NonNullable<
+  paths["/v1/processos/jurimetria"]["get"]["parameters"]["query"]
+>;
+
+export function useJurimetria(filtro: FiltroJurimetria) {
+  return useQuery({
+    queryKey: chaves.jurimetria(filtro),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/processos/jurimetria", { params: { query: filtro } }),
+        "ler jurimetria",
+      ),
+    placeholderData: keepPreviousData,
   });
 }
 

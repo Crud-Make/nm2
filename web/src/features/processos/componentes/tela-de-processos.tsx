@@ -8,6 +8,7 @@ import { areaEfetiva, type Area, type BuscaDeProcessos } from "../busca";
 import { CadastroDeProcesso } from "./cadastro";
 import { FichaDoProcesso } from "./ficha";
 import { FiltrosDeProcessos } from "./filtros";
+import { Jurimetria } from "./jurimetria";
 import { ListaDeProcessos } from "./lista";
 import { PainelDeMovimentacoes } from "./painel-de-movimentacoes";
 import { ProtocoloInteligente } from "./protocolo-inteligente";
@@ -41,6 +42,7 @@ export function TelaDeProcessos(p: {
         <AbaDeMovimentacoes busca={busca}>{p.movimentacoes}</AbaDeMovimentacoes>
       )}
       {area === "prazos" && <PrazosEAudiencias aoNavegar={aoMudar} aoManifestar={p.aoManifestar} />}
+      {area === "jurimetria" && <Jurimetria />}
     </main>
   );
 }

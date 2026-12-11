@@ -6,7 +6,7 @@ import {
   textoDosArtigos,
 } from "../../formatacao";
 import type { Minuta } from "../api/minuta";
-import { FontesDaWeb } from "./fontes-da-web";
+import { FontesDaWeb, JulgadosDaMinuta } from "./fontes-da-web";
 
 type Etapa = NonNullable<Minuta["etapa"]>;
 
@@ -55,6 +55,7 @@ export function SobreAGeracao({ minuta }: { minuta: Minuta }) {
         <p className="text-xs text-atencao">{PESQUISA_WEB_INDISPONIVEL}</p>
       )}
       <FontesDaWeb fontes={minuta.fontes ?? []} />
+      <JulgadosDaMinuta julgados={minuta.julgados ?? []} />
     </div>
   );
 }
