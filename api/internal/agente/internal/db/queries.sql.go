@@ -150,6 +150,25 @@ func (q *Queries) AbrirTurnoDoRetorno(ctx context.Context, arg AbrirTurnoDoRetor
 	return id, err
 }
 
+const advogadoDoContato = `-- name: AdvogadoDoContato :one
+SELECT cl.advogado_id FROM clientes_contatos cc
+JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE cc.tenant_id = $1 AND cc.contato_id = $2 AND cl.arquivado_em IS NULL
+`
+
+type AdvogadoDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+// O advogado responsável pela pasta do contato; a ferramenta ler_horarios_livres usa o horário de trabalho dele.
+func (q *Queries) AdvogadoDoContato(ctx context.Context, arg AdvogadoDoContatoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, advogadoDoContato, arg.TenantID, arg.ContatoID)
+	var advogado_id pgtype.UUID
+	err := row.Scan(&advogado_id)
+	return advogado_id, err
+}
+
 const agendarRetorno = `-- name: AgendarRetorno :one
 INSERT INTO retornos (tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario)
 VALUES ($1, $2, $3, $4, $5, $6)
