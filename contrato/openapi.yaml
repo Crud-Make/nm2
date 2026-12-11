@@ -5709,6 +5709,46 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conversas/{id}/arquivos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarArquivosDaConversa
+      summary: "Arquivos, links e documentos trocados na conversa, para as abas do painel (das 500 mensagens mais recentes)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "240/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_arquivos_da_conversa, autonomia: executar, descricao: "Lista as mídias, os documentos ou os links trocados numa conversa", evento: nenhum }
+      parameters:
+        - { name: tipo, in: query, required: true, schema: { type: string, enum: [arquivo, link, documento] }, description: "arquivo: imagem, vídeo e áudio; documento: PDF e afins; link: URLs no texto" }
+      responses:
+        "200":
+          description: Da mais recente para a mais antiga; a mídia baixa por GET /v1/mensagens/{id}/midia
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [mensagemId, tipo, direcao, enviadaEm]
+                      properties:
+                        mensagemId: { type: string, format: uuid }
+                        tipo: { type: string, enum: [imagem, video, audio, documento, link] }
+                        direcao: { type: string, enum: [recebida, enviada] }
+                        enviadaEm: { type: string, format: date-time }
+                        url: { type: string, description: só link }
+                        midia: { $ref: "#/components/schemas/Midia" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conversas/{id}/mensagens/midia:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

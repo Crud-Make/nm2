@@ -10,6 +10,7 @@ import { Avatar } from "../avatar";
 import { IconeVoltar } from "../icones";
 import { SeloDoAgente } from "../selo-do-agente";
 import { Desbloquear } from "./desbloquear";
+import { ArquivosDaConversa } from "./arquivos-da-conversa";
 import { BotaoDeAtendimento } from "./botao-de-atendimento";
 import { CpfDoContato } from "./cpf-do-contato";
 import { EtiquetasDaConversa } from "./etiquetas-da-conversa";
@@ -53,6 +54,7 @@ export function CabecalhoDaConversa({
           MinutoNM
         </a>
         <ReuniaoDeVenda contatoId={conversa.contato.id} />
+        <ArquivosDaConversa conversaId={conversa.id} />
         <LinkDosAtendimentos conversaId={conversa.id} />
         <BotaoDeAtendimento conversa={conversa} euId={euId} />
       </div>
