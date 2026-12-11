@@ -20,6 +20,7 @@ import { AdicionarLink } from "./adicionar-link";
 import { ColarTexto } from "./colar-texto";
 import { EnviarMidia } from "./enviar-midia";
 import { EscolherArquivo } from "./escolher-arquivo";
+import { BuscarNatJus, BuscarPNCP, EnviarPrints, MiniaturaDoPrint } from "./fontes-publicas";
 import { TextoEscondido } from "./texto-escondido";
 
 const LIMITE_PROCESSO = 100 * 1024 * 1024;
@@ -33,11 +34,14 @@ export function DocumentosDoProcesso({ contatoId }: { contatoId: string }) {
   );
 }
 
-type Aberto = "texto" | "link" | "midia" | null;
+type Aberto = "texto" | "link" | "midia" | "print" | "natjus" | "pncp" | null;
 const ORIGENS_NOVAS = [
   ["texto", "Colar texto"],
   ["link", "Adicionar link"],
   ["midia", "Enviar áudio ou vídeo"],
+  ["print", "Enviar prints"],
+  ["natjus", "NatJus"],
+  ["pncp", "PNCP"],
 ] as const;
 
 // além do PDF, o advogado cola um texto, dá um link ou envia áudio ou vídeo (spec 056, itens 15 a 17)
@@ -73,6 +77,9 @@ function SubirDocumento({ contatoId }: { contatoId: string }) {
       {aberto === "texto" && <ColarTexto contatoId={contatoId} aoTerminar={fechar} />}
       {aberto === "link" && <AdicionarLink contatoId={contatoId} aoTerminar={fechar} />}
       {aberto === "midia" && <EnviarMidia contatoId={contatoId} aoTerminar={fechar} />}
+      {aberto === "print" && <EnviarPrints contatoId={contatoId} aoTerminar={fechar} />}
+      {aberto === "natjus" && <BuscarNatJus contatoId={contatoId} aoTerminar={fechar} />}
+      {aberto === "pncp" && <BuscarPNCP contatoId={contatoId} aoTerminar={fechar} />}
       {pdf.aviso !== null && (
         <p role="alert" className="text-sm text-destructive">
           {pdf.aviso}
@@ -139,6 +146,9 @@ function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
   const problema = documento.estado === "ilegivel" || documento.estado === "grande_demais";
   return (
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">
+      {documento.origem === "print" && (
+        <MiniaturaDoPrint id={documento.id} titulo={documento.titulo ?? documento.nomeArquivo} />
+      )}
       <Identificacao documento={documento} />
       <p className="text-sm text-muted-foreground tabular-nums">
         {formatarTamanho(documento.tamanho)}
@@ -172,7 +182,7 @@ function Identificacao({ documento }: { documento: DocumentoDoProcesso }) {
       {origem !== undefined && (
         <p className="truncate text-sm text-muted-foreground">
           {ORIGENS_DO_DOCUMENTO[origem]}
-          {origem === "link" && url !== undefined && (
+          {url !== undefined && (
             <>
               {" · "}
               <a href={url} target="_blank" rel="noreferrer" className="underline">

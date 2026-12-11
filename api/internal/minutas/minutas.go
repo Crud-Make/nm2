@@ -50,7 +50,11 @@ type Modulo struct {
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.
 func New(pool *pgxpool.Pool, modelo ia.Modelo, arquivos *Arquivos) *Modulo {
-	return &Modulo{pool: pool, modelo: modelo, arquivos: arquivos}
+	m := &Modulo{pool: pool, modelo: modelo, arquivos: arquivos}
+	if arquivos != nil {
+		arquivos.modulo = m
+	}
+	return m
 }
 
 // LigarFila entrega a fila depois de criada: o worker da geração nasce antes do cliente do River.

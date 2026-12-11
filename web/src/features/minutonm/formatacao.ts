@@ -25,6 +25,9 @@ export const ORIGENS_DO_DOCUMENTO: Record<NonNullable<DocumentoDoProcesso["orige
   link: "Link",
   audio: "Áudio",
   video: "Vídeo",
+  print: "Print",
+  natjus: "NatJus",
+  pncp: "PNCP",
 };
 
 // áudio e vídeo em extração estão sendo transcritos, não lidos

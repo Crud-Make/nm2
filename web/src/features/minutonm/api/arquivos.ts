@@ -113,6 +113,9 @@ interface TextoColado {
   titulo: string;
   texto: string;
   chaveIdempotencia: string;
+  // resultado escolhido de uma busca de fonte pública (spec 066-J)
+  origem?: "natjus" | "pncp";
+  url?: string;
 }
 
 // texto colado vira documento pronto na hora; 422 traz o motivo no detail

@@ -43,6 +43,7 @@ type ferramentaAPI struct {
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 	MaxUses     int             `json:"max_uses,omitempty"`
+	Dominios    []string        `json:"allowed_domains,omitempty"`
 }
 
 type blocoAPI struct {
@@ -89,7 +90,9 @@ func montar(p Pedido) (corpoPedido, error) {
 		c.Tools = append(c.Tools, ferramentaAPI{Name: f.Nome, Description: f.Descricao, InputSchema: f.Esquema})
 	}
 	if p.PesquisaWeb {
-		c.Tools = append(c.Tools, ferramentaPesquisaWeb)
+		busca := ferramentaPesquisaWeb
+		busca.Dominios = p.DominiosWeb
+		c.Tools = append(c.Tools, busca)
 	}
 	for i, m := range p.Mensagens {
 		api, err := mensagem(m)
