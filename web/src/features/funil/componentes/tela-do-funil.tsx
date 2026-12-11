@@ -1,6 +1,7 @@
 import { useDeferredValue, useState, type ReactNode } from "react";
 
 import { EstadoErro } from "@/ui/estado";
+import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import {
@@ -15,6 +16,8 @@ import {
 } from "../api/funil";
 import { textoDoErroDaTriagem, textoDoResultado, useClassificar } from "../api/triagem";
 import { AvisoDeMover, type Aviso, type AvisoOk } from "./aviso";
+import { EtapasDoFunil } from "./etapas-do-funil";
+import { PlaybooksDoFunil } from "./playbooks-do-funil";
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
 import { PainelDoContato } from "./painel/painel-do-contato";
@@ -42,13 +45,17 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
   const [perdendo, setPerdendo] = useState<CartaoFunil | null>(null);
+  const [etapas, setEtapas] = useState(false);
+  const [playbooks, setPlaybooks] = useState(false);
   if (quadro.isPending) return <CarregandoFunil />;
   if (quadro.isError || quadro.data === undefined) {
     return <Falha aoTentar={() => void quadro.refetch()} />;
   }
   return (
     <main className="flex h-full min-w-0 flex-col gap-4 overflow-auto p-4">
-      <Topo busca={busca} aoBuscar={setBusca} aoVer={aoVerConversa} aoAvisar={setAviso} />
+      <Topo busca={busca} aoBuscar={setBusca} aoVer={aoVerConversa} aoAvisar={setAviso} aoEtapas={() => setEtapas(true)} aoPlaybooks={() => setPlaybooks(true)} />
+      {etapas && <EtapasDoFunil aoFechar={() => setEtapas(false)} />}
+      {playbooks && <PlaybooksDoFunil aoFechar={() => setPlaybooks(false)} />}
       <FaixaDeDistribuicao colunas={quadro.data.colunas} />
       <QuadroDoFunil
         colunas={quadro.data.colunas}
@@ -174,16 +181,19 @@ function Topo(p: {
   aoBuscar: (valor: string) => void;
   aoVer: (conversaId: string) => void;
   aoAvisar: (aviso: Aviso) => void;
+  aoEtapas: () => void;
+  aoPlaybooks: () => void;
 }) {
   return (
     <>
-      <Cabecalho busca={p.busca} aoBuscar={p.aoBuscar} />
+      <Cabecalho busca={p.busca} aoBuscar={p.aoBuscar} aoEtapas={p.aoEtapas} aoPlaybooks={p.aoPlaybooks} />
       <TriagemDeContatos aoVerConversa={p.aoVer} aoAvisar={p.aoAvisar} />
     </>
   );
 }
 
-function Cabecalho({ busca, aoBuscar }: { busca: string; aoBuscar: (valor: string) => void }) {
+function Cabecalho(p: { busca: string; aoBuscar: (valor: string) => void; aoEtapas: () => void; aoPlaybooks: () => void }) {
+  const { busca, aoBuscar } = p;
   return (
     <div className="flex flex-wrap items-center gap-3">
       <h1 className="text-lg font-semibold">Funil de Vendas</h1>
@@ -202,6 +212,12 @@ function Cabecalho({ busca, aoBuscar }: { busca: string; aoBuscar: (valor: strin
           className="h-9 pl-9"
         />
       </div>
+      <Button variante="contorno" onClick={p.aoEtapas}>
+        Etapas
+      </Button>
+      <Button variante="contorno" onClick={p.aoPlaybooks}>
+        Playbooks
+      </Button>
     </div>
   );
 }

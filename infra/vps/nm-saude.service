@@ -1,0 +1,8 @@
+# Retrato da VPS a cada minuto (carga, memória, disco, processos que mais gastam) para saber por que ela travou.
+# Ver: journalctl --user -u nm-saude --since "1 hour ago"
+[Unit]
+Description=NM 2.0: retrato de saúde da VPS
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'echo "carga: $(cut -d" " -f1-3 /proc/loadavg)"; free -m | sed -n 2,3p; df -h / | tail -1; ps -eo pid,pcpu,pmem,rss,etime,comm --sort=-pcpu | head -6; curl -s -m 5 -o /dev/null -w "readyz %%{http_code} %%{time_total}s\n" http://127.0.0.1:8080/readyz || echo "readyz sem resposta"'

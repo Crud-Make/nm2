@@ -15,7 +15,9 @@ afterAll(() => servidor.close());
 describe("cabeçalho da conversa", () => {
   it("leva aos atendimentos do agente nesta conversa (spec 024, cenário 3)", async () => {
     servidor.use(...criarHandlersDaCaixa({ eu }));
-    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
     render(
       <QueryClientProvider client={queryClient}>
         <CaixaDeEntrada
@@ -30,8 +32,12 @@ describe("cabeçalho da conversa", () => {
     const conversa = within(
       await screen.findByRole("region", { name: "Conversa com Maria Souza" }),
     );
-    const link = conversa.getByRole("link", { name: "Ver atendimentos desta conversa" });
-    expect(link.getAttribute("href")).toBe("/agente?aba=atendimentos&conversa=c-maria");
+    const link = conversa.getByRole("link", {
+      name: "Ver atendimentos desta conversa",
+    });
+    expect(link.getAttribute("href")).toBe(
+      "/agente?aba=atendimentos&conversa=c-maria",
+    );
     expect(link.textContent).toBe("Atendimentos");
   });
 });

@@ -685,3 +685,34 @@ ORDER BY criado_em;
 -- Spec 053, cenário 2: o turno represado vira respondido no envio; 0 linhas = não estava aguardando ou não é do tenant.
 UPDATE turnos_agente SET resultado = 'respondeu'
 WHERE tenant_id = @tenant_id AND id = @id AND resultado = 'aguardando_aprovacao';
+
+-- name: LerIdentidadePublicada :one
+-- Spec 062: o texto que entra no prompt de todo agente; pelo único parcial. Sem linha: o tenant não tem identidade.
+SELECT versao, texto FROM identidades_escritorio
+WHERE tenant_id = sqlc.arg(tenant_id) AND publicada;
+
+-- name: ListarIdentidades :many
+-- Spec 062: as 50 versões mais novas, com o nome de quem publicou.
+SELECT i.versao, i.texto, i.publicada, i.criado_em, u.nome AS criado_por
+FROM identidades_escritorio i
+JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.criado_por
+WHERE i.tenant_id = sqlc.arg(tenant_id)
+ORDER BY i.versao DESC
+LIMIT 50;
+
+-- name: BuscarIdentidade :one
+-- Spec 062: o texto de uma versão (restaurar publica uma cópia dele).
+SELECT versao, texto FROM identidades_escritorio
+WHERE tenant_id = sqlc.arg(tenant_id) AND versao = sqlc.arg(versao);
+
+-- name: DespublicarIdentidade :exec
+-- Publicar, passo 1 de 2, na mesma transação que InserirIdentidadePublicada (o único parcial é checado por linha).
+UPDATE identidades_escritorio SET publicada = false
+WHERE tenant_id = sqlc.arg(tenant_id) AND publicada;
+
+-- name: InserirIdentidadePublicada :one
+-- Publicar, passo 2 de 2. Duas publicações simultâneas no tenant: a segunda falha no UNIQUE (tenant_id, versao).
+INSERT INTO identidades_escritorio (tenant_id, versao, texto, publicada, criado_por)
+SELECT sqlc.arg(tenant_id), coalesce(max(versao), 0) + 1, sqlc.arg(texto), true, sqlc.arg(criado_por)
+FROM identidades_escritorio WHERE tenant_id = sqlc.arg(tenant_id)
+RETURNING versao, criado_em;

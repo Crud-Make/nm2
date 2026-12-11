@@ -49,6 +49,34 @@ func (q *Queries) AlvoDoParecer(ctx context.Context, arg AlvoDoParecerParams) (A
 	return i, err
 }
 
+const apagarEtapa = `-- name: ApagarEtapa :exec
+DELETE FROM etapas_funil WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarEtapaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarEtapa(ctx context.Context, arg ApagarEtapaParams) error {
+	_, err := q.db.Exec(ctx, apagarEtapa, arg.TenantID, arg.ID)
+	return err
+}
+
+const apagarPlaybook = `-- name: ApagarPlaybook :exec
+DELETE FROM playbooks_etapa WHERE tenant_id = $1 AND etapa_id = $2
+`
+
+type ApagarPlaybookParams struct {
+	TenantID pgtype.UUID
+	EtapaID  pgtype.UUID
+}
+
+func (q *Queries) ApagarPlaybook(ctx context.Context, arg ApagarPlaybookParams) error {
+	_, err := q.db.Exec(ctx, apagarPlaybook, arg.TenantID, arg.EtapaID)
+	return err
+}
+
 const classificar = `-- name: Classificar :one
 INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
                             etapa_id, etapa_desde)
@@ -167,6 +195,115 @@ func (q *Queries) ContarPorEtapa(ctx context.Context, tenantID pgtype.UUID) ([]C
 	return items, nil
 }
 
+const criarEtapa = `-- name: CriarEtapa :one
+INSERT INTO etapas_funil (tenant_id, chave, rotulo, ordem, cor, propria)
+VALUES ($1, 'p_' || substr(md5(gen_random_uuid()::text), 1, 16), $2, $3,
+        $4, true)
+RETURNING id, chave, rotulo, descricao, ordem, ativa, propria, cor, chave IN ('lead_novo', 'fechamento') AS fixa
+`
+
+type CriarEtapaParams struct {
+	TenantID pgtype.UUID
+	Rotulo   string
+	Ordem    int32
+	Cor      pgtype.Text
+}
+
+type CriarEtapaRow struct {
+	ID        pgtype.UUID
+	Chave     string
+	Rotulo    string
+	Descricao string
+	Ordem     int32
+	Ativa     bool
+	Propria   bool
+	Cor       pgtype.Text
+	Fixa      bool
+}
+
+func (q *Queries) CriarEtapa(ctx context.Context, arg CriarEtapaParams) (CriarEtapaRow, error) {
+	row := q.db.QueryRow(ctx, criarEtapa,
+		arg.TenantID,
+		arg.Rotulo,
+		arg.Ordem,
+		arg.Cor,
+	)
+	var i CriarEtapaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Chave,
+		&i.Rotulo,
+		&i.Descricao,
+		&i.Ordem,
+		&i.Ativa,
+		&i.Propria,
+		&i.Cor,
+		&i.Fixa,
+	)
+	return i, err
+}
+
+const editarEtapa = `-- name: EditarEtapa :one
+UPDATE etapas_funil SET rotulo = coalesce($1, rotulo), cor = coalesce($2, cor)
+WHERE tenant_id = $3 AND id = $4
+RETURNING id, chave, rotulo, descricao, ordem, ativa, propria, cor, chave IN ('lead_novo', 'fechamento') AS fixa
+`
+
+type EditarEtapaParams struct {
+	Rotulo   pgtype.Text
+	Cor      pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type EditarEtapaRow struct {
+	ID        pgtype.UUID
+	Chave     string
+	Rotulo    string
+	Descricao string
+	Ordem     int32
+	Ativa     bool
+	Propria   bool
+	Cor       pgtype.Text
+	Fixa      bool
+}
+
+func (q *Queries) EditarEtapa(ctx context.Context, arg EditarEtapaParams) (EditarEtapaRow, error) {
+	row := q.db.QueryRow(ctx, editarEtapa,
+		arg.Rotulo,
+		arg.Cor,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i EditarEtapaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Chave,
+		&i.Rotulo,
+		&i.Descricao,
+		&i.Ordem,
+		&i.Ativa,
+		&i.Propria,
+		&i.Cor,
+		&i.Fixa,
+	)
+	return i, err
+}
+
+const empurrarEtapas = `-- name: EmpurrarEtapas :exec
+UPDATE etapas_funil SET ordem = ordem + 1 WHERE tenant_id = $1 AND ordem >= $2::int
+`
+
+type EmpurrarEtapasParams struct {
+	TenantID pgtype.UUID
+	Desde    int32
+}
+
+func (q *Queries) EmpurrarEtapas(ctx context.Context, arg EmpurrarEtapasParams) error {
+	_, err := q.db.Exec(ctx, empurrarEtapas, arg.TenantID, arg.Desde)
+	return err
+}
+
 const etapaAtiva = `-- name: EtapaAtiva :one
 SELECT ativa FROM etapas_funil WHERE tenant_id = $1 AND id = $2
 `
@@ -181,6 +318,29 @@ func (q *Queries) EtapaAtiva(ctx context.Context, arg EtapaAtivaParams) (bool, e
 	var ativa bool
 	err := row.Scan(&ativa)
 	return ativa, err
+}
+
+const etapaParaApagar = `-- name: EtapaParaApagar :one
+SELECT chave IN ('lead_novo', 'fechamento') AS fixa,
+       (SELECT count(*) FROM contatos_funil c WHERE c.tenant_id = e.tenant_id AND c.etapa_id = e.id) AS contatos
+FROM etapas_funil e WHERE e.tenant_id = $1 AND e.id = $2
+`
+
+type EtapaParaApagarParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type EtapaParaApagarRow struct {
+	Fixa     bool
+	Contatos int64
+}
+
+func (q *Queries) EtapaParaApagar(ctx context.Context, arg EtapaParaApagarParams) (EtapaParaApagarRow, error) {
+	row := q.db.QueryRow(ctx, etapaParaApagar, arg.TenantID, arg.ID)
+	var i EtapaParaApagarRow
+	err := row.Scan(&i.Fixa, &i.Contatos)
+	return i, err
 }
 
 const fatosDoContato = `-- name: FatosDoContato :many
@@ -444,7 +604,7 @@ func (q *Queries) ListarCartoes(ctx context.Context, arg ListarCartoesParams) ([
 }
 
 const listarEtapas = `-- name: ListarEtapas :many
-SELECT id, chave, rotulo, descricao, ordem, ativa, propria
+SELECT id, chave, rotulo, descricao, ordem, ativa, propria, cor, chave IN ('lead_novo', 'fechamento') AS fixa
 FROM etapas_funil
 WHERE tenant_id = $1
 ORDER BY ordem, criada_em
@@ -458,6 +618,8 @@ type ListarEtapasRow struct {
 	Ordem     int32
 	Ativa     bool
 	Propria   bool
+	Cor       pgtype.Text
+	Fixa      bool
 }
 
 func (q *Queries) ListarEtapas(ctx context.Context, tenantID pgtype.UUID) ([]ListarEtapasRow, error) {
@@ -477,6 +639,8 @@ func (q *Queries) ListarEtapas(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 			&i.Ordem,
 			&i.Ativa,
 			&i.Propria,
+			&i.Cor,
+			&i.Fixa,
 		); err != nil {
 			return nil, err
 		}
@@ -561,6 +725,51 @@ func (q *Queries) ListarPerdidos(ctx context.Context, arg ListarPerdidosParams) 
 	return items, nil
 }
 
+const listarPlaybooks = `-- name: ListarPlaybooks :many
+SELECT e.id AS etapa_id, e.rotulo, coalesce(p.objetivo, '')::text AS objetivo, coalesce(p.dicas, '')::text AS dicas,
+       coalesce(p.topicos_proibidos, '{}')::text[] AS topicos_proibidos, p.atualizado_em
+FROM etapas_funil e
+LEFT JOIN playbooks_etapa p ON p.tenant_id = e.tenant_id AND p.etapa_id = e.id
+WHERE e.tenant_id = $1 AND e.ativa
+ORDER BY e.ordem
+`
+
+type ListarPlaybooksRow struct {
+	EtapaID          pgtype.UUID
+	Rotulo           string
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	AtualizadoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) ListarPlaybooks(ctx context.Context, tenantID pgtype.UUID) ([]ListarPlaybooksRow, error) {
+	rows, err := q.db.Query(ctx, listarPlaybooks, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPlaybooksRow
+	for rows.Next() {
+		var i ListarPlaybooksRow
+		if err := rows.Scan(
+			&i.EtapaID,
+			&i.Rotulo,
+			&i.Objetivo,
+			&i.Dicas,
+			&i.TopicosProibidos,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarPerdido = `-- name: MarcarPerdido :one
 
 UPDATE contatos_funil
@@ -598,6 +807,22 @@ func (q *Queries) MarcarPerdido(ctx context.Context, arg MarcarPerdidoParams) (M
 	return i, err
 }
 
+const moverContatosDeEtapa = `-- name: MoverContatosDeEtapa :exec
+UPDATE contatos_funil SET etapa_id = $1, etapa_desde = now()
+WHERE tenant_id = $2 AND etapa_id = $3
+`
+
+type MoverContatosDeEtapaParams struct {
+	Para     pgtype.UUID
+	TenantID pgtype.UUID
+	De       pgtype.UUID
+}
+
+func (q *Queries) MoverContatosDeEtapa(ctx context.Context, arg MoverContatosDeEtapaParams) error {
+	_, err := q.db.Exec(ctx, moverContatosDeEtapa, arg.Para, arg.TenantID, arg.De)
+	return err
+}
+
 const moverEtapa = `-- name: MoverEtapa :one
 UPDATE contatos_funil
 SET etapa_id = $1, etapa_desde = now()
@@ -629,6 +854,26 @@ func (q *Queries) MoverEtapa(ctx context.Context, arg MoverEtapaParams) (MoverEt
 	var i MoverEtapaRow
 	err := row.Scan(&i.EtapaID, &i.EtapaDesde)
 	return i, err
+}
+
+const ordenarEtapas = `-- name: OrdenarEtapas :execrows
+UPDATE etapas_funil e SET ordem = l.n - 1
+FROM unnest($2::uuid[]) WITH ORDINALITY AS l (id, n)
+WHERE e.tenant_id = $1 AND e.id = l.id
+`
+
+type OrdenarEtapasParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// A ordem é a posição do id na lista; o caso de uso confere que a lista tem todas.
+func (q *Queries) OrdenarEtapas(ctx context.Context, arg OrdenarEtapasParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ordenarEtapas, arg.TenantID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const palpitar = `-- name: Palpitar :execrows
@@ -671,6 +916,55 @@ func (q *Queries) ParecerGuardado(ctx context.Context, arg ParecerGuardadoParams
 	var conteudo []byte
 	err := row.Scan(&conteudo)
 	return conteudo, err
+}
+
+const playbookDoContato = `-- name: PlaybookDoContato :one
+SELECT e.id AS etapa_id, e.rotulo, p.objetivo, p.dicas, p.topicos_proibidos, p.atualizado_em
+FROM contatos_funil c
+JOIN etapas_funil e ON e.tenant_id = c.tenant_id AND e.id = c.etapa_id
+JOIN playbooks_etapa p ON p.tenant_id = c.tenant_id AND p.etapa_id = c.etapa_id
+WHERE c.tenant_id = $1 AND c.contato_id = $2
+`
+
+type PlaybookDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+type PlaybookDoContatoRow struct {
+	EtapaID          pgtype.UUID
+	Rotulo           string
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	AtualizadoEm     pgtype.Timestamptz
+}
+
+func (q *Queries) PlaybookDoContato(ctx context.Context, arg PlaybookDoContatoParams) (PlaybookDoContatoRow, error) {
+	row := q.db.QueryRow(ctx, playbookDoContato, arg.TenantID, arg.ContatoID)
+	var i PlaybookDoContatoRow
+	err := row.Scan(
+		&i.EtapaID,
+		&i.Rotulo,
+		&i.Objetivo,
+		&i.Dicas,
+		&i.TopicosProibidos,
+		&i.AtualizadoEm,
+	)
+	return i, err
+}
+
+const posicaoNovaEtapa = `-- name: PosicaoNovaEtapa :one
+SELECT coalesce(min(ordem) FILTER (WHERE chave = 'fechamento'), max(ordem) + 1, 0)::int AS posicao
+FROM etapas_funil WHERE tenant_id = $1
+`
+
+// A etapa nova entra no fim, antes de fechamento (fixa final).
+func (q *Queries) PosicaoNovaEtapa(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, posicaoNovaEtapa, tenantID)
+	var posicao int32
+	err := row.Scan(&posicao)
+	return posicao, err
 }
 
 const reabrirLead = `-- name: ReabrirLead :one
@@ -743,6 +1037,41 @@ func (q *Queries) ResumoDaSemana(ctx context.Context, arg ResumoDaSemanaParams) 
 		&i.EmAndamento,
 		&i.ParadosNoTopo,
 	)
+	return i, err
+}
+
+const salvarPlaybook = `-- name: SalvarPlaybook :one
+INSERT INTO playbooks_etapa (tenant_id, etapa_id, objetivo, dicas, topicos_proibidos)
+SELECT e.tenant_id, e.id, $1, $2, $3::text[]
+FROM etapas_funil e WHERE e.tenant_id = $4 AND e.id = $5
+ON CONFLICT (tenant_id, etapa_id) DO UPDATE
+SET objetivo = excluded.objetivo, dicas = excluded.dicas, topicos_proibidos = excluded.topicos_proibidos, atualizado_em = now()
+RETURNING atualizado_em, (SELECT rotulo FROM etapas_funil WHERE tenant_id = $4 AND id = $5)::text AS rotulo
+`
+
+type SalvarPlaybookParams struct {
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	TenantID         pgtype.UUID
+	EtapaID          pgtype.UUID
+}
+
+type SalvarPlaybookRow struct {
+	AtualizadoEm pgtype.Timestamptz
+	Rotulo       string
+}
+
+func (q *Queries) SalvarPlaybook(ctx context.Context, arg SalvarPlaybookParams) (SalvarPlaybookRow, error) {
+	row := q.db.QueryRow(ctx, salvarPlaybook,
+		arg.Objetivo,
+		arg.Dicas,
+		arg.TopicosProibidos,
+		arg.TenantID,
+		arg.EtapaID,
+	)
+	var i SalvarPlaybookRow
+	err := row.Scan(&i.AtualizadoEm, &i.Rotulo)
 	return i, err
 }
 

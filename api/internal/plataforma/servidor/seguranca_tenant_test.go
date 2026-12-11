@@ -64,6 +64,7 @@ var fabricas = map[string]fabrica{
 	"/v1/tarefas/{id}/observacoes": tarefaDoB,
 	// Spec 036-A: mover contato do B dá 404 antes de ler o corpo.
 	"/v1/contatos/{id}/etapa-funil": contatoDoB,
+	"/v1/contatos/{id}/perda":       contatoDoB,
 	// Spec 036-B: classificar e palpitar contato do B dão 404 antes de ler o corpo.
 	"/v1/contatos/{id}/triagem":         contatoDoB,
 	"/v1/contatos/{id}/triagem/palpite": contatoDoB,
@@ -170,6 +171,8 @@ var fabricas = map[string]fabrica{
 	"/v1/agentes/{papel}/versoes":                   agenteCriadoDoB,
 	"/v1/agentes/{papel}/versoes/{numero}/reverter": agenteCriadoDoB,
 	"/v1/agentes/{papel}/fontes-conhecimento":       agenteCriadoDoB,
+	// Spec 062: a versão da identidade do B não existe para o A; restaurar dá 404.
+	"/v1/identidade-escritorio/versoes/{versao}/restaurar": versaoIdentidadeDoB,
 	// Spec 034-A: modelo e documento da Produção Jurídica do B dão 404 sem tocar neles.
 	"/v1/modelos-producao/{id}":          modeloProducaoDoB,
 	"/v1/modelos-producao/{id}/favorito": modeloProducaoDoB,

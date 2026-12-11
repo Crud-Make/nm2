@@ -105,6 +105,8 @@ func recusaDoRetorno(err error) (ia.Resultado, error) {
 		return recusa(fora.Error() + " Chame de novo com data e hora absolutas, com fuso, dentro da faixa."), nil
 	case errors.As(err, &campo):
 		return recusa(campo.Error()), nil
+	case errors.Is(err, ErrLeadPerdido):
+		return recusa("O lead está perdido: não agende retorno. Atenda o cliente se ele escrever e encerre o turno."), nil
 	case errors.Is(err, ErrSemRetorno), errors.Is(err, ErrConversaNaoEncontrada):
 		return recusa("Não há retorno agendado nesta conversa."), nil
 	}

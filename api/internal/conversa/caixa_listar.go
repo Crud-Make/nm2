@@ -64,6 +64,12 @@ func filtroDaURL(r *http.Request) (Filtro, error) {
 	if f.ComConsulta, err = boolDaURL(q.Get("comConsulta")); err != nil {
 		return Filtro{}, err
 	}
+	if f.SoFavoritas, err = boolDaURL(q.Get("favoritas")); err != nil {
+		return Filtro{}, err
+	}
+	if f.Arquivadas, err = boolDaURL(q.Get("arquivadas")); err != nil {
+		return Filtro{}, err
+	}
 	if err := numeroEModoDaURL(q, &f); err != nil {
 		return Filtro{}, err
 	}

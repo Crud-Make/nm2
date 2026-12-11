@@ -1,4 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useCallback } from "react";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -35,6 +36,20 @@ export function useProposta(id: string) {
         "ler a proposta",
       ),
   });
+}
+
+// o "confirma" ou "cancela" falado decide a proposta no servidor (spec 063, item 3): quando chega resposta
+// nova do agente, relê só os cartões ainda abertos
+export function useRelerPropostasAbertas() {
+  const qc = useQueryClient();
+  return useCallback(
+    () =>
+      void qc.invalidateQueries({
+        queryKey: ["agente-da-equipe", "proposta"],
+        predicate: (q) => qc.getQueryData<PropostaAgente>(q.queryKey)?.status === "aberta",
+      }),
+    [qc],
+  );
 }
 
 function useAoDecidir(id: string, conversaId: string) {
@@ -82,5 +97,15 @@ export function useRecusarProposta(id: string, conversaId: string) {
       ),
     onSuccess: aoDecidir,
     onError: () => void qc.invalidateQueries({ queryKey: chaveProposta(id) }),
+  });
+}
+
+// "Nova conversa" do assistente do escritório: mais uma conversa com o agente, que entra no topo do menu
+export function useNovaConversaDoAgente() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      exigir(await cliente.POST("/v1/chat/agente/nova"), "abrir uma conversa nova com o agente"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: chaves.listas }),
   });
 }

@@ -27,7 +27,10 @@ export function Desbloquear({ conversa }: { conversa: ConversaResumo }) {
           O cliente voltará a receber mensagens. Fica registrado que foi você.
         </p>
       )}
-      <Button disabled={desbloquear.isPending} onClick={() => desbloquear.mutate()}>
+      <Button
+        disabled={desbloquear.isPending}
+        onClick={() => desbloquear.mutate()}
+      >
         {desbloquear.isPending ? "Desbloqueando…" : "Confirmar desbloqueio"}
       </Button>
       <Button variante="fantasma" onClick={() => setConfirmando(false)}>

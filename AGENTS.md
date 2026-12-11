@@ -12,9 +12,12 @@ O CI valida o resultado integrado. **Nenhum agente declara sucesso só porque ge
 
 1. Respeitar a arquitetura (`docs/decisoes/`), as specs (`docs/specs/`) e os contratos (`contrato/openapi.yaml`).
 2. **Nada de dedução:** não inventar requisito, rota, tabela ou comportamento. Feature começa pela ideia do
-   Thiago escrita na spec; código só com a spec `aprovada pelo Thiago` (a trava do PR cobra). Exceção (Thiago, 01/11/2026):
+   Thiago escrita na spec; a spec orienta, sem esperar "aprovado" (Thiago, 09/12/2026: "remova todas as travas"). Exceção (Thiago, 01/11/2026):
    spec de **migração do NM ONE** (`- **Status:** migração do NM ONE`) não espera o "aprovado": copia o que o NM ONE já faz,
-   os A DEFINIR seguem a proposta padrão, e testes, arquitetura, QA e travas valem igual. Feature nova continua com o "aprovado".
+   os A DEFINIR seguem a proposta padrão.
+   **Feature nova pedida pelo Thiago também não espera o "aprovado"** (Thiago, 02/12/2026: "corte esse negócio aí de aprova";
+   "tudo tem que ser rápido"): a orquestradora escreve a spec, os A DEFINIR seguem a proposta padrão, o status sai
+   `aprovada pelo Thiago (ordem de 02/12/2026)` e os agentes são lançados na hora. Ele lê quando quiser; o que mudar vira correção.
 3. Consultar a regra e a referência antes de escrever, nunca de memória (tabela abaixo).
 4. Solução simples, consistente, testável e segura; cada linha se justifica, nada "para o futuro".
 5. Não mexer fora do escopo da tarefa sem dizer por quê.

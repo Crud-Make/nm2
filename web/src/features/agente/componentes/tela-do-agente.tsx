@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes, type Agente } from "../api/agentes";
@@ -6,6 +8,7 @@ import { precisaDoLeitor } from "../formatacao";
 import { AbaAtendimentos } from "./aba-atendimentos";
 import { AbasDoAgente } from "./abas-do-agente";
 import { AgenteCriado } from "./agente-criado";
+import { IdentidadeDoEscritorio } from "./identidade-do-escritorio";
 import { ListaDeCriados } from "./lista-de-criados";
 import { MateriaisDoAgente } from "./materiais-do-agente";
 import { SecaoDoPapel } from "./secao-do-papel";
@@ -15,20 +18,23 @@ interface Props {
   admin: boolean;
   busca: BuscaDoAgente;
   aoMudar: (mudanca: Partial<BuscaDoAgente>) => void;
+  // a conversa de ensinar vem do chat pela rota: uma feature não importa outra
+  ensinar?: ReactNode;
 }
 
-export function TelaDoAgente({ admin, busca, aoMudar }: Props) {
+export function TelaDoAgente({ admin, busca, aoMudar, ensinar }: Props) {
   return (
     <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">Agente</h1>
-        {busca.aba !== "atendimentos" && <ComoMudar admin={admin} />}
+        {busca.aba === undefined && <ComoMudar admin={admin} />}
       </div>
       <UsoDoMes />
       <AbasDoAgente aba={busca.aba} aoMudar={aoMudar} />
-      {busca.aba === "atendimentos" ? (
-        <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
-      ) : (
+      {busca.aba === "atendimentos" && <AbaAtendimentos busca={busca} aoMudar={aoMudar} />}
+      {busca.aba === "identidade" && <IdentidadeDoEscritorio admin={admin} />}
+      {busca.aba === "ensinar" && ensinar}
+      {busca.aba === undefined && (
         <Configuracao
           admin={admin}
           aberto={busca.agente}

@@ -20,9 +20,9 @@ const (
 
 var diasDaSemana = [...]string{"domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"}
 
-// pedido monta a chamada: instruções estáveis (com cache) e o contexto do turno depois, com a hora no fim.
+// pedido monta a chamada (regras, identidade do escritório e instruções do papel): instruções estáveis (com cache) e o contexto do turno depois, com a hora no fim.
 // Com material, a regra de usá-lo e a ferramenta de consulta entram no turno; no de um criado, a regra e a ferramenta de trocar.
-func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
+func (t *Turno) pedido(e *execucao, material bool, identidade string) ia.Pedido {
 	regras, fs := InstrucoesPlataforma, ferramentas
 	if material {
 		regras, fs = regras+instrucoesMaterial, append(slices.Clone(ferramentas), consultarConhecimento)
@@ -35,8 +35,8 @@ func (t *Turno) pedido(e *execucao, material bool) ia.Pedido {
 	}
 	return ia.Pedido{
 		Modelo:      ia.ModeloConversa,
-		Estavel:     regras + "\n\n" + e.papel.Instrucoes,
-		Volatil:     volatil(e.c, t.agora()) + blocoDoRetorno(e, t.agora()) + blocoDaConsulta(e) + blocoDaResposta(e),
+		Estavel:     comIdentidade(regras, identidade, e.papel.Instrucoes),
+		Volatil:     volatil(e.c, t.agora()) + blocoDoRetorno(e, t.agora()) + blocoDaConsulta(e) + blocoDaResposta(e) + e.playbook,
 		Mensagens:   historico(e.c.Mensagens),
 		Ferramentas: fs,
 		MaxTokens:   maxTokensResposta,

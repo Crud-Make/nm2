@@ -12,7 +12,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/funil/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -49,9 +48,13 @@ func (p *Perda) validar() error {
 	return nil
 }
 
+// CancelarRetornos cancela, na transação da perda, os retornos vivos do contato (agente.CancelarRetornosDoContato;
+// injetado porque o agente já importa o funil).
+type CancelarRetornos func(ctx context.Context, tx pgx.Tx, tenant, contato, usuario pgtype.UUID) error
+
 // MarcarPerdido grava a perda, cancela os retornos vivos do contato e publica contato.perdido.v1, tudo numa transação
 // (itens 4, 6, 8 e 15). A segunda marcação perde a corrida no UPDATE condicional e vira 409 (itens 5 e 14).
-func MarcarPerdido(ctx context.Context, b Transacional, quem sessao.Identidade, contato pgtype.UUID, p Perda) error {
+func MarcarPerdido(ctx context.Context, b Transacional, cancelar CancelarRetornos, quem sessao.Identidade, contato pgtype.UUID, p Perda) error {
 	if err := p.validar(); err != nil {
 		return err
 	}
@@ -67,7 +70,7 @@ func MarcarPerdido(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		if err != nil {
 			return fmt.Errorf("marcar perdido: %w", err)
 		}
-		if err := agente.CancelarRetornosDoContato(ctx, tx, quem.TenantID, contato, quem.UsuarioID); err != nil {
+		if err := cancelar(ctx, tx, quem.TenantID, contato, quem.UsuarioID); err != nil {
 			return err
 		}
 		dados := eventos.Dados{"contatoId": contato.String(), "motivo": p.Motivo, "deEtapaId": l.EtapaID.String()}.
@@ -89,7 +92,7 @@ func estadoDaPerda(ctx context.Context, q *db.Queries, tenant, contato pgtype.UU
 	return conflito
 }
 
-func marcarPerdidoHTTP(b Transacional) http.HandlerFunc {
+func marcarPerdidoHTTP(b Transacional, cancelar CancelarRetornos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		contato, ok := leadDoCaminho(w, r, b)
 		if !ok {
@@ -104,7 +107,7 @@ func marcarPerdidoHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		if err := MarcarPerdido(r.Context(), b, quem, contato, Perda{c.Motivo, c.Texto}); err != nil {
+		if err := MarcarPerdido(r.Context(), b, cancelar, quem, contato, Perda{c.Motivo, c.Texto}); err != nil {
 			falhar(w, r, "marcar perdido", err)
 			return
 		}

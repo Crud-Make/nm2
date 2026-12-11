@@ -17,6 +17,8 @@ import { Layout } from "./layout";
 
 // A raiz, o login e a rota autenticada ficam aqui para cada área ter o próprio arquivo de rotas
 // (router.tsx, rotas-do-juridico.tsx) sem passar do limite de linhas.
+export const VOLTA = "nm_volta";
+
 export const raiz = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   component: Outlet,
 });
@@ -31,7 +33,13 @@ export const login = createRoute({
   },
   component: function RotaLogin() {
     const navegar = useNavigate();
-    return <TelaDeLogin aoEntrar={() => void navegar({ to: "/caixa", search: { aba: "fila" } })} />;
+    // quem abriu o app do celular (/treinar) volta para ele depois de entrar
+    const aoEntrar = () => {
+      const app = sessionStorage.getItem(VOLTA) === "/treinar";
+      sessionStorage.removeItem(VOLTA);
+      void navegar(app ? { to: "/treinar" } : { to: "/caixa", search: { aba: "fila" } });
+    };
+    return <TelaDeLogin aoEntrar={aoEntrar} />;
   },
 });
 

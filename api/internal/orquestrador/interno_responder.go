@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
@@ -36,11 +37,14 @@ type saida struct {
 	ferramentas               []string
 	custo                     float64
 	proposta                  *equipe.PropostaNova
+	acao                      *equipe.Acao
 	tarefa                    pgtype.UUID
+	entrada                   string // voz ou texto, só para a medição (spec 063)
 }
 
 // Responder é o assinante em job de chat.pergunta_ao_agente.v1: o mesmo evento duas vezes responde uma vez só
-// (idempotência por mensagem_id); falha do provedor responde que não deu e não repete.
+// (idempotência por mensagem_id); falha do provedor responde que não deu e não repete. "confirma" ou "cancela" com
+// proposta aberta decide o cartão sem chamar o modelo (spec 063).
 func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 	params := db.CriarPedidoInternoParams{TenantID: r.TenantID, UsuarioID: r.Dados.ID("usuarioId"),
 		ConversaID: r.Dados.ID("conversaId"), MensagemID: r.Dados.ID("mensagemId")}
@@ -54,13 +58,18 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 	if err != nil {
 		return fmt.Errorf("criar pedido do agente interno: %w", err)
 	}
-	if n.teto.Estourado(ctx, r.TenantID) {
-		return n.fechar(ctx, pedido, saida{resultado: resultadoFalhou, texto: textoSemLimite})
+	s, ok := n.comando(ctx, pedido)
+	switch {
+	case ok:
+	case n.teto.Estourado(ctx, r.TenantID):
+		s = saida{resultado: resultadoFalhou, texto: textoSemLimite}
+	default:
+		s = n.decidir(ctx, pedido)
+		if s.custo > 0 {
+			n.teto.Somar(ctx, r.TenantID, s.custo)
+		}
 	}
-	s := n.decidir(ctx, pedido)
-	if s.custo > 0 {
-		n.teto.Somar(ctx, r.TenantID, s.custo)
-	}
+	s.entrada = r.Dados["entrada"]
 	return n.fechar(ctx, pedido, s)
 }
 
@@ -99,15 +108,20 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida 
 		logFalha(ctx, p, "classificar", err)
 		return falhou
 	}
-	if dominio == dominioNenhum {
-		return saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: falhou.custo}
+	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
+		return n.conversaLivre(ctx, p, conversa, falhou.custo)
 	}
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
 	if err != nil {
 		logFalha(ctx, p, "identidade", err)
 		return falhou
 	}
-	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now()})
+	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
+	if err != nil {
+		logFalha(ctx, p, "identidade do escritorio", err)
+		return falhou
+	}
+	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade})
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
 	}
@@ -127,6 +141,11 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 			texto = textoCriou
 		}
 		return saida{resultado: resultadoCriou, texto: texto, tarefa: resp.TarefaCriada}
+	case resp.Acao != nil:
+		if semTexto {
+			texto = textoAcao
+		}
+		return saida{resultado: resultadoPropos, texto: texto, acao: resp.Acao}
 	case resp.Proposta != nil:
 		if semTexto {
 			texto = textoPropos

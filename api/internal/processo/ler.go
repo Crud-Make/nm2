@@ -42,6 +42,10 @@ func (m *Modulo) lerConta(ctx context.Context, tenantID pgtype.UUID) error {
 	if err != nil {
 		return err
 	}
+	caixas, err := lerCaixas(ctx, m.pool, tenantID)
+	if err != nil {
+		return err
+	}
 	cursor, desde := conta.CursorDelta, conta.LerDesde.Time
 	for {
 		pagina, err := m.ms.LerPagina(ctx, tok.Acesso, cursor.String, desde)
@@ -51,7 +55,7 @@ func (m *Modulo) lerConta(ctx context.Context, tenantID pgtype.UUID) error {
 		if err != nil {
 			return err
 		}
-		err = m.gravarPagina(ctx, tenantID, cursor, desde, pagina)
+		err = m.gravarPagina(ctx, tenantID, cursor, desde, pagina, caixas)
 		if errors.Is(err, errOutraLeitura) {
 			return nil
 		}
@@ -102,14 +106,18 @@ func (m *Modulo) tokenValido(ctx context.Context, tenantID pgtype.UUID, endereco
 }
 
 // gravarPagina grava as movimentações e avança o cursor na mesma transação: ou os dois, ou nenhum.
-func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterior pgtype.Text, desde time.Time, p microsoft.Pagina) error {
+func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterior pgtype.Text, desde time.Time, p microsoft.Pagina, caixas map[string]caixaLida) error {
 	var gravadas int64
 	err := pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		for _, e := range p.Emails {
 			if e.RecebidoEm.Before(desde) {
 				continue // anterior à conexão: a caixa antiga não vira movimentação
 			}
-			n, err := m.gravarEmail(ctx, tx, tenantID, e)
+			caixa, aceita := caixaDoRemetente(caixas, append([]string{e.Remetente}, e.Encaminhou...)...)
+			if !aceita {
+				continue // caixa desligada pelo escritório
+			}
+			n, err := m.gravarEmail(ctx, tx, tenantID, e, caixa)
 			if err != nil {
 				return err
 			}
@@ -133,7 +141,7 @@ func (m *Modulo) gravarPagina(ctx context.Context, tenantID pgtype.UUID, anterio
 }
 
 // gravarEmail ignora e-mail sem número CNJ (não é movimentação) e o já gravado; o novo põe o Leitor na fila.
-func (m *Modulo) gravarEmail(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e microsoft.Email) (int64, error) {
+func (m *Modulo) gravarEmail(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, e microsoft.Email, caixa pgtype.UUID) (int64, error) {
 	cnj, ok := ExtrairCNJ(e.Assunto + "\n" + e.Texto)
 	if !ok {
 		return 0, nil
@@ -145,7 +153,7 @@ func (m *Modulo) gravarEmail(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUI
 	}
 	id, err := q.GravarMovimentacaoEmail(ctx, db.GravarMovimentacaoEmailParams{
 		TenantID: tenantID, ProcessoID: p.ID, EmailIDExterno: e.ID, Remetente: e.Remetente,
-		Assunto: e.Assunto, Texto: e.Texto, RecebidoEm: pgtype.Timestamptz{Time: e.RecebidoEm, Valid: true},
+		Assunto: e.Assunto, Texto: e.Texto, CaixaID: caixa, RecebidoEm: pgtype.Timestamptz{Time: e.RecebidoEm, Valid: true},
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil

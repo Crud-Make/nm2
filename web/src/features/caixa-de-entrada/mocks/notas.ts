@@ -8,7 +8,9 @@ interface Opcoes {
 }
 
 function textoDoCorpo(corpo: unknown): string {
-  return typeof corpo === "object" && corpo !== null && "texto" in corpo ? String(corpo.texto) : "";
+  return typeof corpo === "object" && corpo !== null && "texto" in corpo
+    ? String(corpo.texto)
+    : "";
 }
 
 // cada chamada cria o próprio estado: testes não vazam um para o outro
@@ -23,7 +25,10 @@ export function handlersDeNotas({ eu, latencia = 0 }: Opcoes) {
       await delay(latencia);
       const texto = textoDoCorpo(await request.json());
       if (texto.trim() === "" || [...texto].length > 4096) {
-        return HttpResponse.json({ status: 400, title: "texto inválido" }, { status: 400 });
+        return HttpResponse.json(
+          { status: 400, title: "texto inválido" },
+          { status: 400 },
+        );
       }
       const id = String(params.id);
       const nota: Nota = {

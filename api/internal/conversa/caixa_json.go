@@ -29,6 +29,7 @@ type conversaJSON struct {
 	TipoContato      string      `json:"tipoContato"`
 	Parada           *paradaJSON `json:"parada,omitempty"`
 	Agente           *pessoaJSON `json:"agente,omitempty"` // o agente criado; ausente = Atendimento geral (spec 029)
+	Marcas
 }
 
 // paradaJSON é o campo parada do ConversaResumo; ausente quando a conversa está em dia.
@@ -84,7 +85,7 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 		ID: c.ID.String(), Canal: c.Canal, Previa: c.Previa, UltimaMensagemEm: c.UltimaMensagemEm,
 		NaoLidas: c.NaoLidas, Atendimento: c.Atendimento, Motivo: c.Motivo, ClienteBloqueado: c.ClienteBloqueado, Origem: c.Origem,
 		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome, CPFFinal: c.ContatoCPFFinal}, Etiquetas: semNil(c.Etiquetas),
-		TipoContato: c.TipoContato,
+		TipoContato: c.TipoContato, Marcas: c.Marcas,
 	}
 	if c.AgenteID.Valid {
 		j.Agente = &pessoaJSON{ID: c.AgenteID.String(), Nome: c.AgenteNome}

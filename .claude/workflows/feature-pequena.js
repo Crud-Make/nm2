@@ -147,7 +147,7 @@ Valide o que mudou, commit e push. ${REGRAS.replace('Sem push, sem PR.', 'Push s
   falhas = vereditos.flatMap((v) => v.falhas)
 }
 
-log('Depois: PR, gate-merge, relatório "✅ Feature pronta" e sobe-local para o Thiago testar (skill entregar-feature, passos 7 a 10).')
+log('Depois: PR e sobe-local para o Thiago testar (skill entregar-feature, passos 7 a 10).')
 return {
   partes: partes.map((p) => p.nome),
   partesSemVerde: falharam,

@@ -6,6 +6,8 @@ import { horarioNaLista, nomeDoContato, tempoDeEspera } from "../../formatacao";
 import { Avatar } from "../avatar";
 import { SeloDeAtendimento } from "../selo-de-atendimento";
 import { SeloDoAgente } from "../selo-do-agente";
+import { IconesDeMarca } from "./icones-de-marca";
+import { MenuDaConversa } from "./menu-da-conversa";
 import { SeloDeCliente, SeloDeParada } from "./selo-de-parada";
 
 interface Props {
@@ -16,42 +18,64 @@ interface Props {
   aoAbrir: () => void;
 }
 
-export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }: Props) {
+export function ItemDaConversa({
+  conversa,
+  euId,
+  aberta,
+  modoPrecisa,
+  aoAbrir,
+}: Props) {
   const nome = nomeDoContato(conversa);
   const temNaoLidas = conversa.naoLidas > 0;
   return (
-    <button
-      type="button"
-      onClick={aoAbrir}
-      aria-current={aberta ? "true" : undefined}
-      className={cn(
-        "flex w-full gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
-        aberta && "bg-muted hover:bg-muted",
-      )}
-    >
-      <Avatar nome={nome} canal={conversa.canal} />
-      <div className="min-w-0 flex-1">
-        <LinhaDoNome conversa={conversa} euId={euId} nome={nome} mostrarSelo={!modoPrecisa} />
-        <div className="mt-0.5 flex items-center gap-2">
-          <p
-            className={cn(
-              "truncate text-[13px]",
-              temNaoLidas ? "text-texto-2" : "text-muted-foreground",
-            )}
-          >
-            {conversa.previa}
-          </p>
-          {temNaoLidas && <ContadorDeNaoLidas total={conversa.naoLidas} />}
-        </div>
-        {modoPrecisa && <MotivoDaEspera conversa={conversa} />}
-        {(conversa.parada !== undefined || conversa.agente !== undefined) && (
-          <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
-            {conversa.parada && <SeloDeParada parada={conversa.parada} />}
-            {conversa.agente && <SeloDoAgente agente={conversa.agente} />}
-          </p>
+    <div className="group relative">
+      <button
+        type="button"
+        onClick={aoAbrir}
+        aria-current={aberta ? "true" : undefined}
+        className={cn(
+          "flex w-full gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+          aberta && "bg-muted hover:bg-muted",
         )}
-      </div>
-    </button>
+      >
+        <Avatar nome={nome} canal={conversa.canal} />
+        <div className="min-w-0 flex-1">
+          <LinhaDoNome
+            conversa={conversa}
+            euId={euId}
+            nome={nome}
+            mostrarSelo={!modoPrecisa}
+          />
+          <div className="mt-0.5 flex items-center gap-2">
+            <p
+              className={cn(
+                "truncate text-[13px]",
+                temNaoLidas ? "text-texto-2" : "text-muted-foreground",
+              )}
+            >
+              {conversa.previa}
+            </p>
+            <IconesDeMarca conversa={conversa} />
+            {temNaoLidas && <ContadorDeNaoLidas total={conversa.naoLidas} />}
+            {!temNaoLidas && conversa.naoLida && (
+              // marcada à mão: ponto sem número, é decisão de alguém, não contagem
+              <span
+                className="ml-auto size-2 shrink-0 rounded-full bg-primary"
+                title="Marcada como não lida"
+              />
+            )}
+          </div>
+          {modoPrecisa && <MotivoDaEspera conversa={conversa} />}
+          {(conversa.parada !== undefined || conversa.agente !== undefined) && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+              {conversa.parada && <SeloDeParada parada={conversa.parada} />}
+              {conversa.agente && <SeloDoAgente agente={conversa.agente} />}
+            </p>
+          )}
+        </div>
+      </button>
+      <MenuDaConversa conversa={conversa} />
+    </div>
   );
 }
 
@@ -76,7 +100,9 @@ function MotivoDaEspera({ conversa }: { conversa: ConversaResumo }) {
           espera {tempoDeEspera(conversa.aguardandoDesde)}
         </time>
       )}
-      <span className="truncate text-texto-2">{conversa.motivo ?? "Precisa de você"}</span>
+      <span className="truncate text-texto-2">
+        {conversa.motivo ?? "Precisa de você"}
+      </span>
     </p>
   );
 }
@@ -89,10 +115,15 @@ interface LinhaProps {
 }
 
 function LinhaDoNome({ conversa, euId, nome, mostrarSelo }: LinhaProps) {
-  const temNaoLidas = conversa.naoLidas > 0;
+  const temNaoLidas = conversa.naoLidas > 0 || conversa.naoLida;
   return (
     <div className="flex items-center gap-2">
-      <p className={cn("truncate text-sm", temNaoLidas ? "font-semibold" : "font-medium")}>
+      <p
+        className={cn(
+          "truncate text-sm",
+          temNaoLidas ? "font-semibold" : "font-medium",
+        )}
+      >
         {nome}
       </p>
       {conversa.tipoContato === "cliente" && <SeloDeCliente />}

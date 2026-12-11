@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -16,7 +22,9 @@ afterEach(() => {
 afterAll(() => servidor.close());
 
 function montar(conversaId: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <ResumoDaConversa conversaId={conversaId} />
@@ -30,7 +38,9 @@ describe("ResumoDaConversa", () => {
   it("mostra o resumo numa linha e abre com os compromissos", async () => {
     servidor.use(...handlersDeResumo({}));
     montar("c-joao");
-    expect(await screen.findByText(/Inquilino com três aluguéis atrasados/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Inquilino com três aluguéis atrasados/),
+    ).toBeTruthy();
     expect(screen.getByText("2 compromissos")).toBeTruthy();
     const abrir = screen.getByRole("button", { name: "Ver resumo" });
     expect(abrir.getAttribute("aria-expanded")).toBe("false");
@@ -40,7 +50,10 @@ describe("ResumoDaConversa", () => {
       within(lista)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["Enviar o contrato de locação hoje", "Mandar os comprovantes de cobrança"]);
+    ).toEqual([
+      "Enviar o contrato de locação hoje",
+      "Mandar os comprovantes de cobrança",
+    ]);
     expect(screen.getByText(/^Atualizado:/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Recolher" }));
     expect(within(bloco()).queryByRole("list")).toBeNull();
@@ -50,7 +63,9 @@ describe("ResumoDaConversa", () => {
     servidor.use(...handlersDeResumo({}));
     montar("c-beatriz");
     expect(
-      await screen.findByText("O resumo aparece depois da primeira resposta automática."),
+      await screen.findByText(
+        "O resumo aparece depois da primeira resposta automática.",
+      ),
     ).toBeTruthy();
     expect(screen.queryByRole("button")).toBeNull();
   });
@@ -62,7 +77,10 @@ describe("ResumoDaConversa", () => {
         await delay(10);
         return falhar
           ? new HttpResponse(null, { status: 503 })
-          : HttpResponse.json({ resumo: "Pediu cópia do processo.", compromissos: [] });
+          : HttpResponse.json({
+              resumo: "Pediu cópia do processo.",
+              compromissos: [],
+            });
       }),
     );
     montar("c-maria");

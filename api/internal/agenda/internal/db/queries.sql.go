@@ -125,6 +125,47 @@ func (q *Queries) BuscarConfigAgendamento(ctx context.Context, tenantID pgtype.U
 	return i, err
 }
 
+const buscarConversasPorCliente = `-- name: BuscarConversasPorCliente :many
+SELECT DISTINCT ON (ct.id) ct.id AS contato_id, ct.nome, c.id AS conversa_id
+FROM contatos ct
+JOIN conversas c ON c.tenant_id = ct.tenant_id AND c.contato_id = ct.id
+WHERE ct.tenant_id = $1 AND strpos(lower(ct.nome), lower($2::text)) > 0
+ORDER BY ct.id, c.ultima_mensagem_em DESC
+LIMIT 5
+`
+
+type BuscarConversasPorClienteParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+}
+
+type BuscarConversasPorClienteRow struct {
+	ContatoID  pgtype.UUID
+	Nome       string
+	ConversaID pgtype.UUID
+}
+
+// A conversa mais recente de cada contato cujo nome contém o texto dito (spec 063): mais de um, quem pediu escolhe.
+func (q *Queries) BuscarConversasPorCliente(ctx context.Context, arg BuscarConversasPorClienteParams) ([]BuscarConversasPorClienteRow, error) {
+	rows, err := q.db.Query(ctx, buscarConversasPorCliente, arg.TenantID, arg.Nome)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarConversasPorClienteRow
+	for rows.Next() {
+		var i BuscarConversasPorClienteRow
+		if err := rows.Scan(&i.ContatoID, &i.Nome, &i.ConversaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const buscarLinkPorToken = `-- name: BuscarLinkPorToken :one
 SELECT l.tenant_id, l.id, l.contato_id, l.conversa_id, l.expira_em, l.usado_em, l.atendimento_id,
        split_part(btrim(coalesce(c.nome, '')), ' ', 1)::text AS primeiro_nome
@@ -582,6 +623,60 @@ func (q *Queries) ListarReunioesDaConversa(ctx context.Context, arg ListarReunio
 			&i.ChaveIdempotencia,
 			&i.CriadaEm,
 			&i.DesmarcadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarReunioesDoPeriodo = `-- name: ListarReunioesDoPeriodo :many
+SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente
+FROM reunioes r
+JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE r.tenant_id = $1 AND r.status = 'marcada'
+  AND r.inicio >= $2 AND r.inicio < $3
+ORDER BY r.inicio
+LIMIT 50
+`
+
+type ListarReunioesDoPeriodoParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type ListarReunioesDoPeriodoRow struct {
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+	Inicio     pgtype.Timestamptz
+	Fim        pgtype.Timestamptz
+	Link       string
+	Cliente    string
+}
+
+// Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe).
+func (q *Queries) ListarReunioesDoPeriodo(ctx context.Context, arg ListarReunioesDoPeriodoParams) ([]ListarReunioesDoPeriodoRow, error) {
+	rows, err := q.db.Query(ctx, listarReunioesDoPeriodo, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarReunioesDoPeriodoRow
+	for rows.Next() {
+		var i ListarReunioesDoPeriodoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversaID,
+			&i.Inicio,
+			&i.Fim,
+			&i.Link,
+			&i.Cliente,
 		); err != nil {
 			return nil, err
 		}

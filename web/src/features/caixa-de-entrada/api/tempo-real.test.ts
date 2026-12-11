@@ -52,7 +52,8 @@ function montar() {
   const hook = renderHook(useTempoReal, { wrapper: embrulho });
   const fonte = EventSourceFalso.abertos[0];
   if (!fonte) throw new Error("nenhum EventSource aberto");
-  const chaves = () => invalidadas.mock.calls.map(([filtro]) => filtro?.queryKey);
+  const chaves = () =>
+    invalidadas.mock.calls.map(([filtro]) => filtro?.queryKey);
   return { hook, fonte, chaves, queryClient };
 }
 
@@ -74,7 +75,9 @@ describe("useTempoReal", () => {
   it("aviso válido relê lista, contagem e a conversa do aviso", () => {
     const { fonte, chaves } = montar();
     fonte.abrir();
-    fonte.avisar(JSON.stringify({ tipo: "mensagem.criada.v1", conversaId: "c-maria" }));
+    fonte.avisar(
+      JSON.stringify({ tipo: "mensagem.criada.v1", conversaId: "c-maria" }),
+    );
     expect(chaves()).toEqual([
       ["conversas", "lista"],
       ["conversas", "contagem"],
@@ -93,7 +96,13 @@ describe("useTempoReal", () => {
   it("chat.digitando marca quem digita na conversa, sem reler nada", () => {
     const { fonte, chaves, queryClient } = montar();
     fonte.abrir();
-    fonte.avisar(JSON.stringify({ tipo: "chat.digitando", conversaId: "c-1", usuarioId: "u-ana" }));
+    fonte.avisar(
+      JSON.stringify({
+        tipo: "chat.digitando",
+        conversaId: "c-1",
+        usuarioId: "u-ana",
+      }),
+    );
     expect(chaves()).toEqual([]);
     expect(queryClient.getQueryData(["chat", "digitando", "c-1"])).toEqual({
       "u-ana": expect.any(Number),
@@ -110,7 +119,9 @@ describe("useTempoReal", () => {
   it("movimentação nova relê o painel e a lista, sem abrir outra conexão", () => {
     const { fonte, chaves } = montar();
     fonte.abrir();
-    fonte.avisar(JSON.stringify({ tipo: "movimentacao.recebida.v1", conversaId: null }));
+    fonte.avisar(
+      JSON.stringify({ tipo: "movimentacao.recebida.v1", conversaId: null }),
+    );
     expect(chaves()).toEqual([["processos"], ["movimentacoes"]]);
     expect(EventSourceFalso.abertos).toHaveLength(1);
   });
@@ -120,7 +131,10 @@ describe("useTempoReal", () => {
     ["JSON que não é objeto", "42"],
     ["null", "null"],
     ["sem conversaId", JSON.stringify({ tipo: "mensagem.criada.v1" })],
-    ["conversaId que não é texto", JSON.stringify({ tipo: "x", conversaId: 7 })],
+    [
+      "conversaId que não é texto",
+      JSON.stringify({ tipo: "x", conversaId: 7 }),
+    ],
   ])("descarta %s sem reler nada", (_caso, dado) => {
     const { fonte, chaves } = montar();
     fonte.abrir();
@@ -184,7 +198,9 @@ describe("useTempoReal reabre o stream fechado", () => {
   it("a espera dobra até 60 s e volta ao início quando abre", () => {
     vi.spyOn(Math, "random").mockReturnValue(0);
     montar();
-    for (const espera of [2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000]) {
+    for (const espera of [
+      2_000, 4_000, 8_000, 16_000, 32_000, 60_000, 60_000,
+    ]) {
       const abertas = EventSourceFalso.abertos.length;
       ultima().cair(EventSourceFalso.CLOSED);
       vi.advanceTimersByTime(espera - 1);
@@ -223,7 +239,9 @@ describe("useTempoReal reabre o stream fechado", () => {
     vi.advanceTimersByTime(2_000);
     const nova = ultima();
     expect(nova).not.toBe(fonte);
-    const vivas = EventSourceFalso.abertos.filter((f) => f.readyState !== EventSourceFalso.CLOSED);
+    const vivas = EventSourceFalso.abertos.filter(
+      (f) => f.readyState !== EventSourceFalso.CLOSED,
+    );
     expect(vivas).toEqual([nova]);
     hook.unmount();
     expect(nova.fechado).toBe(true);
@@ -236,7 +254,9 @@ describe("useTempoReal sem EventSource", () => {
     const queryClient = new QueryClient();
     const embrulho = ({ children }: { children: ReactNode }) =>
       createElement(QueryClientProvider, { client: queryClient }, children);
-    expect(() => renderHook(useTempoReal, { wrapper: embrulho }).unmount()).not.toThrow();
+    expect(() =>
+      renderHook(useTempoReal, { wrapper: embrulho }).unmount(),
+    ).not.toThrow();
     vi.unstubAllGlobals();
   });
 });
@@ -251,7 +271,13 @@ describe("useTempoReal no ClickNM", () => {
   it("mudança no ClickNM relê só as consultas do ClickNM", () => {
     const { fonte, chaves } = montar();
     fonte.abrir();
-    fonte.avisar(JSON.stringify({ tipo: "clicknm.mudou.v1", listaId: "l1", espacoId: "e1" }));
+    fonte.avisar(
+      JSON.stringify({
+        tipo: "clicknm.mudou.v1",
+        listaId: "l1",
+        espacoId: "e1",
+      }),
+    );
     expect(chaves()).toEqual([["clicknm"]]);
   });
 });

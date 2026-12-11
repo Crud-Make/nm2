@@ -57,7 +57,7 @@ func (m *Modulo) RotasCaixa(v sessao.Validador, nomes NomesDeUsuarios) []rota.Ro
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
-	return []rota.Rota{
+	return append([]rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas", Handler: proteger(120, m.listar)},
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/contagem", Handler: proteger(120, m.contar)},
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/{id}", Handler: proteger(240, m.ver)},
@@ -72,7 +72,7 @@ func (m *Modulo) RotasCaixa(v sessao.Validador, nomes NomesDeUsuarios) []rota.Ro
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/{id}/resumo", Handler: proteger(120, m.verResumo)},
 		{Metodo: http.MethodPut, Caminho: "/v1/conversas/{id}/etiquetas", Handler: limitarCorpo(corpoMaxEtiquetas, proteger(60, m.definirEtiquetas))},
 		{Metodo: http.MethodGet, Caminho: "/v1/etiquetas", Handler: proteger(120, m.etiquetasEmUso)},
-	}
+	}, m.rotasDasMarcas(proteger)...)
 }
 
 // conversaDaRota lê o {id}; id malformado responde 404, como conversa que não existe no tenant.

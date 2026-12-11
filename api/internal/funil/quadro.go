@@ -108,7 +108,7 @@ func Perdidos(ctx context.Context, b Banco, tenant pgtype.UUID, busca string) ([
 	for _, l := range linhas {
 		c := cartaoDe(db.ListarCartoesRow{EtapaID: l.EtapaID, EtapaDesde: l.EtapaDesde, ContatoID: l.ContatoID, Nome: l.Nome,
 			IDExterno: l.IDExterno, ConversaID: l.ConversaID, AssumidaPor: l.AssumidaPor, ResponsavelNome: l.ResponsavelNome})
-		out = append(out, CartaoPerdido{c, l.MotivoPerda, l.MotivoPerdaTexto.String, l.PerdidoEm.Time})
+		out = append(out, CartaoPerdido{c, l.MotivoPerda.String, l.MotivoPerdaTexto.String, l.PerdidoEm.Time})
 	}
 	return out, nil
 }

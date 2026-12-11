@@ -84,9 +84,9 @@ WHERE tenant_id = @tenant_id AND id = @id AND resultado IS NULL;
 -- name: CriarPropostaInterna :one
 -- aberta (faltou dado) ou já aceita com tarefa_id (o agente criou direto); decidida_em segue o status.
 INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando,
-                                      tarefa_id, decidida_em)
+                                      tarefa_id, tipo, resumo, decidida_em)
 VALUES (@tenant_id, @pedido_id, @usuario_id, @conversa_id, @status, @rascunho, @faltando::text[],
-        sqlc.narg(tarefa_id), CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END)
+        sqlc.narg(tarefa_id), @tipo, @resumo, CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END)
 RETURNING *;
 
 -- name: BuscarPropostaInterna :one
@@ -105,6 +105,12 @@ SET status = 'aceita', tarefa_id = @tarefa_id, rascunho = @rascunho, faltando = 
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
 RETURNING *;
 
+-- name: AceitarAcaoInterna :one
+-- Spec 063: a ação executada na mesma transação; rascunho e tarefa ficam como estão.
+UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
+RETURNING *;
+
 -- name: RecusarPropostaInterna :one
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
@@ -119,3 +125,11 @@ WHERE (tenant_id, id) IN (
     ORDER BY p.criada_em
     LIMIT @limite
 );
+
+-- name: PropostaAbertaDaConversa :one
+-- Spec 063, item 3: a proposta aberta mais nova de quem falou "confirma" ou "cancela" naquela conversa.
+SELECT * FROM propostas_agente_interno
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id AND status = 'aberta'
+  AND criada_em > now() - interval '7 days'
+ORDER BY criada_em DESC
+LIMIT 1;

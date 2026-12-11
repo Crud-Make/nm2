@@ -92,6 +92,15 @@ func (c Cursor) posicaoParada() (bool, pgtype.Timestamptz, pgtype.UUID, error) {
 	return b[0] == 1, em, id, nil
 }
 
+// posicaoFixada é o corte da lista padrão, fixadas primeiro; cursor vazio começa com (true, 'infinity', uuid máximo).
+func (c Cursor) posicaoFixada() (bool, pgtype.Timestamptz, pgtype.UUID, error) {
+	if c == "" {
+		em, id, _ := c.posicao()
+		return true, em, id, nil
+	}
+	return c.posicaoParada()
+}
+
 // limiteValido aplica o padrão e o teto da spec 003.
 func limiteValido(pedido, padrao int) int32 {
 	const teto = 100

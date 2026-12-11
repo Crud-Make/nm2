@@ -40,7 +40,7 @@ func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identi
 		if gravada, err = gravar(ctx, db.New(tx), pr.p); err != nil || !gravada.Criada || !pr.agente {
 			return err
 		}
-		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID)
+		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID, entradaTexto)
 	})
 	if err != nil {
 		return Mensagem{}, false, err
@@ -49,10 +49,16 @@ func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identi
 	return m, gravada.Criada, err
 }
 
-// perguntarAoAgente publica só os ids; o orquestrador lê o texto pelo Historico.
-func perguntarAoAgente(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem pgtype.UUID) error {
+// Entrada da pergunta ao agente, para a medição (spec 063).
+const (
+	entradaTexto = "texto"
+	entradaVoz   = "voz"
+)
+
+// perguntarAoAgente publica só os ids e a entrada; o orquestrador lê o texto pelo Historico.
+func perguntarAoAgente(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem pgtype.UUID, entrada string) error {
 	err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoPerguntaAoAgente, Chave: mensagem.String(), Dados: eventos.Dados{
-		"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String()}})
+		"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String(), "entrada": entrada}})
 	return embrulhar("publicar pergunta ao agente", err)
 }
 
@@ -64,7 +70,7 @@ type preparo struct {
 }
 
 // paraGravar confere a participação e monta a linha com as menções conferidas contra quem está na conversa.
-// Na conversa do agente só entra texto sem menção (spec 057).
+// Na conversa do agente só entra texto sem menção (spec 057) ou áudio gravado (spec 063).
 func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, n NovaMensagem, tipo string) (preparo, error) {
 	if err := conferirParticipacao(ctx, b, quem.TenantID, conversa, quem.UsuarioID); err != nil {
 		return preparo{}, err
@@ -74,7 +80,7 @@ func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidad
 		return preparo{}, err
 	}
 	agente := tipoConversa == tipoAgente
-	if agente && tipo != "texto" {
+	if agente && tipo == "arquivo" {
 		return preparo{}, errSoTexto
 	}
 	ids, err := db.New(b).ParticipantesDaConversa(ctx, db.ParticipantesDaConversaParams{TenantID: quem.TenantID, ConversaID: conversa})

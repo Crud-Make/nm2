@@ -31,11 +31,20 @@ export function BarraDoGravador({ gravador }: { gravador: Gravador }) {
   const { estado, encerrar, setEstado } = gravador;
   if (estado.fase === "gravando") {
     return (
-      <div className="flex flex-1 items-center justify-end gap-3" aria-label="Gravando áudio">
-        <BotaoDaCaixa rotulo="Cancelar gravação" onClick={() => encerrar("descartar")}>
+      <div
+        className="flex flex-1 items-center justify-end gap-3"
+        aria-label="Gravando áudio"
+      >
+        <BotaoDaCaixa
+          rotulo="Cancelar gravação"
+          onClick={() => encerrar("descartar")}
+        >
           <IconeLixeira />
         </BotaoDaCaixa>
-        <span className="size-2.5 animate-pulse rounded-full bg-destructive" aria-hidden />
+        <span
+          className="size-2.5 animate-pulse rounded-full bg-destructive"
+          aria-hidden
+        />
         <TempoCorrendo inicio={estado.inicio} />
         <BotaoDaCaixa rotulo="Enviar áudio" onClick={() => encerrar("enviar")}>
           <IconeEnviar />
@@ -50,7 +59,10 @@ export function BarraDoGravador({ gravador }: { gravador: Gravador }) {
     setEstado({ fase: "parado" });
   };
   return (
-    <div className="flex flex-1 items-center justify-end gap-3" aria-label="Prévia do áudio">
+    <div
+      className="flex flex-1 items-center justify-end gap-3"
+      aria-label="Prévia do áudio"
+    >
       <BotaoDaCaixa rotulo="Descartar áudio" onClick={() => fechar(false)}>
         <IconeLixeira />
       </BotaoDaCaixa>
@@ -65,10 +77,13 @@ export function BarraDoGravador({ gravador }: { gravador: Gravador }) {
 // o navegador só pergunta uma vez; negado, a pessoa libera pelo cadeado da barra de endereço
 export function AvisoDoMicrofone({ aoFechar }: { aoFechar: () => void }) {
   return (
-    <div role="alert" className="flex flex-1 items-center gap-3 text-sm text-texto-2">
+    <div
+      role="alert"
+      className="flex flex-1 items-center gap-3 text-sm text-texto-2"
+    >
       <p className="flex-1">
-        O navegador não liberou o microfone. Clique no cadeado ao lado do endereço do site, permita
-        o microfone e tente de novo.
+        O navegador não liberou o microfone. Clique no cadeado ao lado do
+        endereço do site, permita o microfone e tente de novo.
       </p>
       <Button variante="contorno" className="h-8" onClick={aoFechar}>
         Entendi

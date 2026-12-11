@@ -65,7 +65,7 @@ func buscarParadas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f F
 	if err != nil {
 		return nil, err
 	}
-	p := db.ListarParadasParams{
+	p := db.ListarParadasParams{SoFavoritas: f.SoFavoritas, Arquivadas: f.Arquivadas,
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Tipo: textoOuNulo(f.Tipo), Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
 		ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorCritica: critica, CursorEm: em, CursorID: id, Limite: n,

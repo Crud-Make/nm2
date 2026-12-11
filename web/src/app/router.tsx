@@ -7,9 +7,9 @@ import {
   validarBusca,
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
-import { TelaDoChat } from "@/features/chat";
+import { EnsinarOAgente, TelaDoChat } from "@/features/chat";
 import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
-import { TelaDaAgenda } from "@/features/agenda";
+import { PaginaDaAgenda, TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
@@ -36,6 +36,7 @@ import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 import { rotasDoClickNM } from "./rotas-do-clicknm";
 import { automacoes } from "./rota-automacoes";
+import { treinar } from "./rota-treinar";
 import { rotasDeConfiguracao } from "./rotas-de-configuracao";
 
 const inicio = createRoute({
@@ -133,7 +134,10 @@ const agente = createRoute({
     const navegar = agente.useNavigate();
     const aoMudar = (mudanca: Partial<BuscaDoAgente>) =>
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
-    return <TelaDoAgente admin={usuario.papel === "admin"} busca={busca} aoMudar={aoMudar} />;
+    const admin = usuario.papel === "admin";
+    return (
+      <TelaDoAgente admin={admin} busca={busca} aoMudar={aoMudar} ensinar={<EnsinarOAgente />} />
+    );
   },
 });
 
@@ -214,7 +218,13 @@ const agenda = createRoute({
   validateSearch: validarConexoes,
   // a volta do Google pode ainda cair aqui: leva o resultado junto
   beforeLoad: ({ search }) => {
-    throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
+    if (search.conexao !== undefined) {
+      throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
+    }
+  },
+  component: function RotaAgenda() {
+    const { usuario } = agenda.useRouteContext();
+    return <PaginaDaAgenda admin={usuario.papel === "admin"} />;
   },
 });
 
@@ -226,6 +236,7 @@ export function criarRouter(queryClient: QueryClient) {
       entrevistaPublica,
       agendar,
       formularioPublico,
+      treinar,
       track,
       autenticada.addChildren([
         inicio,

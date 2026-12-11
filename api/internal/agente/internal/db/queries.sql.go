@@ -378,6 +378,29 @@ func (q *Queries) AtualizarConsulta(ctx context.Context, arg AtualizarConsultaPa
 	return i, err
 }
 
+const buscarIdentidade = `-- name: BuscarIdentidade :one
+SELECT versao, texto FROM identidades_escritorio
+WHERE tenant_id = $1 AND versao = $2
+`
+
+type BuscarIdentidadeParams struct {
+	TenantID pgtype.UUID
+	Versao   int32
+}
+
+type BuscarIdentidadeRow struct {
+	Versao int32
+	Texto  string
+}
+
+// Spec 062: o texto de uma versão (restaurar publica uma cópia dele).
+func (q *Queries) BuscarIdentidade(ctx context.Context, arg BuscarIdentidadeParams) (BuscarIdentidadeRow, error) {
+	row := q.db.QueryRow(ctx, buscarIdentidade, arg.TenantID, arg.Versao)
+	var i BuscarIdentidadeRow
+	err := row.Scan(&i.Versao, &i.Texto)
+	return i, err
+}
+
 const cancelarRetorno = `-- name: CancelarRetorno :one
 UPDATE retornos
 SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
@@ -455,6 +478,54 @@ func (q *Queries) CancelarRetornosDaConversa(ctx context.Context, arg CancelarRe
 	var items []CancelarRetornosDaConversaRow
 	for rows.Next() {
 		var i CancelarRetornosDaConversaRow
+		if err := rows.Scan(&i.ID, &i.ConversaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cancelarRetornosDoContato = `-- name: CancelarRetornosDoContato :many
+UPDATE retornos r
+SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
+    atualizado_em = now()
+FROM conversas c
+WHERE r.tenant_id = $3 AND c.tenant_id = r.tenant_id AND c.id = r.conversa_id AND c.contato_id = $4
+  AND r.disparado_em IS NULL AND r.cancelado_em IS NULL
+RETURNING r.id, r.conversa_id
+`
+
+type CancelarRetornosDoContatoParams struct {
+	Motivo              string
+	CanceladoPorUsuario pgtype.UUID
+	TenantID            pgtype.UUID
+	ContatoID           pgtype.UUID
+}
+
+type CancelarRetornosDoContatoRow struct {
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Spec 061, item 6: lead perdido cancela o vivo de todas as conversas do contato, na transação da perda.
+func (q *Queries) CancelarRetornosDoContato(ctx context.Context, arg CancelarRetornosDoContatoParams) ([]CancelarRetornosDoContatoRow, error) {
+	rows, err := q.db.Query(ctx, cancelarRetornosDoContato,
+		arg.Motivo,
+		arg.CanceladoPorUsuario,
+		arg.TenantID,
+		arg.ContatoID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelarRetornosDoContatoRow
+	for rows.Next() {
+		var i CancelarRetornosDoContatoRow
 		if err := rows.Scan(&i.ID, &i.ConversaID); err != nil {
 			return nil, err
 		}
@@ -799,6 +870,17 @@ func (q *Queries) DescartarRascunho(ctx context.Context, arg DescartarRascunhoPa
 		&i.CriadoEm,
 	)
 	return i, err
+}
+
+const despublicarIdentidade = `-- name: DespublicarIdentidade :exec
+UPDATE identidades_escritorio SET publicada = false
+WHERE tenant_id = $1 AND publicada
+`
+
+// Publicar, passo 1 de 2, na mesma transação que InserirIdentidadePublicada (o único parcial é checado por linha).
+func (q *Queries) DespublicarIdentidade(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, despublicarIdentidade, tenantID)
+	return err
 }
 
 const destravarConversa = `-- name: DestravarConversa :exec
@@ -1226,6 +1308,32 @@ func (q *Queries) InserirEventoConsulta(ctx context.Context, arg InserirEventoCo
 	return id, err
 }
 
+const inserirIdentidadePublicada = `-- name: InserirIdentidadePublicada :one
+INSERT INTO identidades_escritorio (tenant_id, versao, texto, publicada, criado_por)
+SELECT $1, coalesce(max(versao), 0) + 1, $2, true, $3
+FROM identidades_escritorio WHERE tenant_id = $1
+RETURNING versao, criado_em
+`
+
+type InserirIdentidadePublicadaParams struct {
+	TenantID  pgtype.UUID
+	Texto     string
+	CriadoPor pgtype.UUID
+}
+
+type InserirIdentidadePublicadaRow struct {
+	Versao   int32
+	CriadoEm pgtype.Timestamptz
+}
+
+// Publicar, passo 2 de 2. Duas publicações simultâneas no tenant: a segunda falha no UNIQUE (tenant_id, versao).
+func (q *Queries) InserirIdentidadePublicada(ctx context.Context, arg InserirIdentidadePublicadaParams) (InserirIdentidadePublicadaRow, error) {
+	row := q.db.QueryRow(ctx, inserirIdentidadePublicada, arg.TenantID, arg.Texto, arg.CriadoPor)
+	var i InserirIdentidadePublicadaRow
+	err := row.Scan(&i.Versao, &i.CriadoEm)
+	return i, err
+}
+
 const lerAtendimento = `-- name: LerAtendimento :one
 SELECT t.id, t.conversa_id, t.mensagem_gatilho_id, t.resultado, t.motivo, t.vetos, t.ferramentas,
        v.numero AS versao, t.iniciado_em, t.terminado_em
@@ -1309,6 +1417,24 @@ func (q *Queries) LerCriadoParaTurno(ctx context.Context, arg LerCriadoParaTurno
 		&i.Instrucoes,
 		&i.PalavrasPassagem,
 	)
+	return i, err
+}
+
+const lerIdentidadePublicada = `-- name: LerIdentidadePublicada :one
+SELECT versao, texto FROM identidades_escritorio
+WHERE tenant_id = $1 AND publicada
+`
+
+type LerIdentidadePublicadaRow struct {
+	Versao int32
+	Texto  string
+}
+
+// Spec 062: o texto que entra no prompt de todo agente; pelo único parcial. Sem linha: o tenant não tem identidade.
+func (q *Queries) LerIdentidadePublicada(ctx context.Context, tenantID pgtype.UUID) (LerIdentidadePublicadaRow, error) {
+	row := q.db.QueryRow(ctx, lerIdentidadePublicada, tenantID)
+	var i LerIdentidadePublicadaRow
+	err := row.Scan(&i.Versao, &i.Texto)
 	return i, err
 }
 
@@ -1614,6 +1740,50 @@ func (q *Queries) ListarEventosDasConsultas(ctx context.Context, arg ListarEvent
 	return items, nil
 }
 
+const listarIdentidades = `-- name: ListarIdentidades :many
+SELECT i.versao, i.texto, i.publicada, i.criado_em, u.nome AS criado_por
+FROM identidades_escritorio i
+JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.criado_por
+WHERE i.tenant_id = $1
+ORDER BY i.versao DESC
+LIMIT 50
+`
+
+type ListarIdentidadesRow struct {
+	Versao    int32
+	Texto     string
+	Publicada bool
+	CriadoEm  pgtype.Timestamptz
+	CriadoPor string
+}
+
+// Spec 062: as 50 versões mais novas, com o nome de quem publicou.
+func (q *Queries) ListarIdentidades(ctx context.Context, tenantID pgtype.UUID) ([]ListarIdentidadesRow, error) {
+	rows, err := q.db.Query(ctx, listarIdentidades, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarIdentidadesRow
+	for rows.Next() {
+		var i ListarIdentidadesRow
+		if err := rows.Scan(
+			&i.Versao,
+			&i.Texto,
+			&i.Publicada,
+			&i.CriadoEm,
+			&i.CriadoPor,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarPapeis = `-- name: ListarPapeis :many
 SELECT a.id, a.papel, a.ligado, v.numero AS versao_publicada, a.nome, a.assunto, a.exemplos, a.arquivado_em,
        a.todos_os_numeros, a.atende_instagram, a.modo_assistido,
@@ -1882,6 +2052,31 @@ func (q *Queries) MudarLigado(ctx context.Context, arg MudarLigadoParams) (Mudar
 	row := q.db.QueryRow(ctx, mudarLigado, arg.Ligado, arg.TenantID, arg.AgenteID)
 	var i MudarLigadoRow
 	err := row.Scan(&i.Ligado, &i.Mudou)
+	return i, err
+}
+
+const perdaDaConversa = `-- name: PerdaDaConversa :one
+SELECT f.perdido_em, f.motivo_perda::text AS motivo_perda
+FROM conversas c
+JOIN contatos_funil f ON f.tenant_id = c.tenant_id AND f.contato_id = c.contato_id
+WHERE c.tenant_id = $1 AND c.id = $2 AND f.perdido_em IS NOT NULL
+`
+
+type PerdaDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+type PerdaDaConversaRow struct {
+	PerdidoEm   pgtype.Timestamptz
+	MotivoPerda string
+}
+
+// Spec 061, item 6: só leitura de contatos_funil (dono: funil), como contato/queries.sql. Sem linha: não está perdido.
+func (q *Queries) PerdaDaConversa(ctx context.Context, arg PerdaDaConversaParams) (PerdaDaConversaRow, error) {
+	row := q.db.QueryRow(ctx, perdaDaConversa, arg.TenantID, arg.ConversaID)
+	var i PerdaDaConversaRow
+	err := row.Scan(&i.PerdidoEm, &i.MotivoPerda)
 	return i, err
 }
 

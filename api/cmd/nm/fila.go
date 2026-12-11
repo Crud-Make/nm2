@@ -85,7 +85,7 @@ func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool,
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "transcricao", centavos)
 		},
 	}))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))

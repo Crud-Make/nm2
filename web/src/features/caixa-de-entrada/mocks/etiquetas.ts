@@ -2,14 +2,22 @@ import { delay, http, HttpResponse } from "msw";
 
 import type { ConversaResumo } from "@/api/tipos";
 
-import { etiquetaValida, MAXIMO_DE_ETIQUETAS, normalizarEtiquetas } from "../regras/etiquetas";
+import {
+  etiquetaValida,
+  MAXIMO_DE_ETIQUETAS,
+  normalizarEtiquetas,
+} from "../regras/etiquetas";
 import { NUMEROS_WHATSAPP } from "./numeros";
 
 const invalida = () =>
-  HttpResponse.json({ status: 400, title: "etiquetas invalidas" }, { status: 400 });
+  HttpResponse.json(
+    { status: 400, title: "etiquetas invalidas" },
+    { status: 400 },
+  );
 
 function etiquetasDoCorpo(corpo: unknown): string[] | undefined {
-  if (typeof corpo !== "object" || corpo === null || !("etiquetas" in corpo)) return undefined;
+  if (typeof corpo !== "object" || corpo === null || !("etiquetas" in corpo))
+    return undefined;
   const { etiquetas } = corpo;
   if (!Array.isArray(etiquetas)) return undefined;
   const textos = etiquetas.filter((e): e is string => typeof e === "string");
@@ -19,7 +27,8 @@ function etiquetasDoCorpo(corpo: unknown): string[] | undefined {
 // mesma regra do servidor: item fora da regra ou mais de 20 = 400; repetida entra uma vez
 function definir(alvo: ConversaResumo, corpo: unknown) {
   const pedidas = etiquetasDoCorpo(corpo);
-  if (pedidas === undefined || pedidas.length > MAXIMO_DE_ETIQUETAS) return invalida();
+  if (pedidas === undefined || pedidas.length > MAXIMO_DE_ETIQUETAS)
+    return invalida();
   if (!pedidas.every(etiquetaValida)) return invalida();
   alvo.etiquetas = normalizarEtiquetas(pedidas);
   return HttpResponse.json({ etiquetas: alvo.etiquetas });

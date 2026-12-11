@@ -1,0 +1,24 @@
+{
+  "name": "NM — Assistente do escritório",
+  "short_name": "NM",
+  "description": "Pergunte sobre o escritório, peça tarefas e ensine o atendimento.",
+  "start_url": "/treinar",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#18181b",
+  "theme_color": "#18181b",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -55,7 +55,7 @@ func (b bancoInterno) proposta(t *testing.T, status string, tarefa pgtype.UUID) 
 	t.Helper()
 	p, err := b.q.CriarPropostaInterna(t.Context(), db.CriarPropostaInternaParams{
 		TenantID: b.tenantA, PedidoID: b.pedido.ID, UsuarioID: b.ana, ConversaID: b.conversa, Status: status,
-		Rascunho: []byte(`{"descricao":"Ligar para o cliente"}`), Faltando: []string{"prazo"}, TarefaID: tarefa})
+		Rascunho: []byte(`{"descricao":"Ligar para o cliente"}`), Faltando: []string{"prazo"}, TarefaID: tarefa, Tipo: tipoTarefa})
 	if err != nil {
 		t.Fatal(err)
 	}

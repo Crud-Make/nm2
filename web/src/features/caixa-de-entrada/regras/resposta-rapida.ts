@@ -11,7 +11,10 @@ export function termoDoMenu(texto: string): string | null {
   return /^\/\S*$/.test(texto) ? texto.slice(1) : null;
 }
 
-export function filtrarRespostas(respostas: RespostaRapida[], termo: string): RespostaRapida[] {
+export function filtrarRespostas(
+  respostas: RespostaRapida[],
+  termo: string,
+): RespostaRapida[] {
   const busca = termo.toLocaleLowerCase("pt-BR");
   return respostas.filter(
     (r) =>
@@ -23,7 +26,8 @@ export function filtrarRespostas(respostas: RespostaRapida[], termo: string): Re
 // nome que pode ir ao cliente; undefined quando a conversa não tem nome de verdade
 export function nomeParaResposta(nomeDoContato: string): string | undefined {
   const nome = nomeDoContato.trim();
-  if (nome === "" || SEM_NOME.test(nome) || TECNICO.test(nome)) return undefined;
+  if (nome === "" || SEM_NOME.test(nome) || TECNICO.test(nome))
+    return undefined;
   return nome;
 }
 
@@ -38,7 +42,9 @@ export function trocarVariaveis(
       faltouNome = true;
       return literal;
     }
-    return variavel.toLowerCase() === "nome" ? nome : (nome.split(/\s+/)[0] ?? nome);
+    return variavel.toLowerCase() === "nome"
+      ? nome
+      : (nome.split(/\s+/)[0] ?? nome);
   });
   return { texto: trocado, faltouNome };
 }

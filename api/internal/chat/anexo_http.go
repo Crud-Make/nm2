@@ -12,7 +12,7 @@ import (
 )
 
 // anexarHTTP confere a participação antes de ler o corpo (404 a quem não participa) e responde 413, 422 ou a mensagem.
-func anexarHTTP(b Transacional, nomes Nomes, arq ArquivosDoAnexo) http.HandlerFunc {
+func anexarHTTP(b Transacional, nomes Nomes, arq ArquivosDoAnexo, ouvido Ouvido) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, quem, ok := conversaDoCaminho(w, r, b)
 		if !ok {
@@ -23,7 +23,7 @@ func anexarHTTP(b Transacional, nomes Nomes, arq ArquivosDoAnexo) http.HandlerFu
 			sessao.Problema(w, st, titulo)
 			return
 		}
-		m, criada, err := Anexar(r.Context(), b, nomes, arq, quem, id, n)
+		m, criada, err := Anexar(r.Context(), b, nomes, arq, ouvido, quem, id, n)
 		if errors.Is(err, ErrAnexoGrande) {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, errCorpoGrande.Error())
 			return

@@ -6,7 +6,7 @@ SELECT semear_etapas_funil(sqlc.arg(tenant_id)::uuid)
 WHERE NOT EXISTS (SELECT 1 FROM etapas_funil WHERE tenant_id = sqlc.arg(tenant_id)::uuid);
 
 -- name: ListarEtapas :many
-SELECT id, chave, rotulo, descricao, ordem, ativa, propria
+SELECT id, chave, rotulo, descricao, ordem, ativa, propria, cor, chave IN ('lead_novo', 'fechamento') AS fixa
 FROM etapas_funil
 WHERE tenant_id = $1
 ORDER BY ordem, criada_em;
@@ -261,3 +261,66 @@ WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.triagem = 'lead' AND f.perdido_em 
 -- Exceção ao filtro de tenant: limpeza de 30 dias (spec 036, Dados), em lotes pelo id (uuidv7 cresce com o tempo); repetir até 0.
 DELETE FROM pareceres_contato
 WHERE id IN (SELECT p.id FROM pareceres_contato p WHERE p.id < uuidv7(- interval '30 days') ORDER BY p.id LIMIT 1000);
+
+-- name: PosicaoNovaEtapa :one
+-- A etapa nova entra no fim, antes de fechamento (fixa final).
+SELECT coalesce(min(ordem) FILTER (WHERE chave = 'fechamento'), max(ordem) + 1, 0)::int AS posicao
+FROM etapas_funil WHERE tenant_id = $1;
+
+-- name: EmpurrarEtapas :exec
+UPDATE etapas_funil SET ordem = ordem + 1 WHERE tenant_id = sqlc.arg(tenant_id) AND ordem >= sqlc.arg(desde)::int;
+
+-- name: CriarEtapa :one
+INSERT INTO etapas_funil (tenant_id, chave, rotulo, ordem, cor, propria)
+VALUES (sqlc.arg(tenant_id), 'p_' || substr(md5(gen_random_uuid()::text), 1, 16), sqlc.arg(rotulo), sqlc.arg(ordem),
+        sqlc.narg(cor), true)
+RETURNING id, chave, rotulo, descricao, ordem, ativa, propria, cor, chave IN ('lead_novo', 'fechamento') AS fixa;
+
+-- name: EditarEtapa :one
+UPDATE etapas_funil SET rotulo = coalesce(sqlc.narg(rotulo), rotulo), cor = coalesce(sqlc.narg(cor), cor)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING id, chave, rotulo, descricao, ordem, ativa, propria, cor, chave IN ('lead_novo', 'fechamento') AS fixa;
+
+-- name: OrdenarEtapas :execrows
+-- A ordem é a posição do id na lista; o caso de uso confere que a lista tem todas.
+UPDATE etapas_funil e SET ordem = l.n - 1
+FROM unnest(sqlc.arg(ids)::uuid[]) WITH ORDINALITY AS l (id, n)
+WHERE e.tenant_id = sqlc.arg(tenant_id) AND e.id = l.id;
+
+-- name: EtapaParaApagar :one
+SELECT chave IN ('lead_novo', 'fechamento') AS fixa,
+       (SELECT count(*) FROM contatos_funil c WHERE c.tenant_id = e.tenant_id AND c.etapa_id = e.id) AS contatos
+FROM etapas_funil e WHERE e.tenant_id = $1 AND e.id = $2;
+
+-- name: MoverContatosDeEtapa :exec
+UPDATE contatos_funil SET etapa_id = sqlc.arg(para), etapa_desde = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND etapa_id = sqlc.arg(de);
+
+-- name: ApagarEtapa :exec
+DELETE FROM etapas_funil WHERE tenant_id = $1 AND id = $2;
+
+-- name: ListarPlaybooks :many
+SELECT e.id AS etapa_id, e.rotulo, coalesce(p.objetivo, '')::text AS objetivo, coalesce(p.dicas, '')::text AS dicas,
+       coalesce(p.topicos_proibidos, '{}')::text[] AS topicos_proibidos, p.atualizado_em
+FROM etapas_funil e
+LEFT JOIN playbooks_etapa p ON p.tenant_id = e.tenant_id AND p.etapa_id = e.id
+WHERE e.tenant_id = $1 AND e.ativa
+ORDER BY e.ordem;
+
+-- name: SalvarPlaybook :one
+INSERT INTO playbooks_etapa (tenant_id, etapa_id, objetivo, dicas, topicos_proibidos)
+SELECT e.tenant_id, e.id, sqlc.arg(objetivo), sqlc.arg(dicas), sqlc.arg(topicos_proibidos)::text[]
+FROM etapas_funil e WHERE e.tenant_id = sqlc.arg(tenant_id) AND e.id = sqlc.arg(etapa_id)
+ON CONFLICT (tenant_id, etapa_id) DO UPDATE
+SET objetivo = excluded.objetivo, dicas = excluded.dicas, topicos_proibidos = excluded.topicos_proibidos, atualizado_em = now()
+RETURNING atualizado_em, (SELECT rotulo FROM etapas_funil WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(etapa_id))::text AS rotulo;
+
+-- name: ApagarPlaybook :exec
+DELETE FROM playbooks_etapa WHERE tenant_id = $1 AND etapa_id = $2;
+
+-- name: PlaybookDoContato :one
+SELECT e.id AS etapa_id, e.rotulo, p.objetivo, p.dicas, p.topicos_proibidos, p.atualizado_em
+FROM contatos_funil c
+JOIN etapas_funil e ON e.tenant_id = c.tenant_id AND e.id = c.etapa_id
+JOIN playbooks_etapa p ON p.tenant_id = c.tenant_id AND p.etapa_id = c.etapa_id
+WHERE c.tenant_id = $1 AND c.contato_id = $2;

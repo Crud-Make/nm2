@@ -16,6 +16,8 @@ export const chaves = {
     etiquetas,
     modoEtiquetas,
     agente,
+    favoritas,
+    arquivadas,
   }: FiltrosDaCaixa) =>
     [
       "conversas",
@@ -32,6 +34,8 @@ export const chaves = {
         etiquetas,
         modoEtiquetas,
         agente,
+        favoritas,
+        arquivadas,
       },
     ] as const,
   contagens: ["conversas", "contagem"] as const,
@@ -50,7 +54,17 @@ export const chaves = {
     [
       "conversas",
       "contagem",
-      { canal, naoLidas, tipo, parada, comConsulta, numero, etiquetas, modoEtiquetas, agente },
+      {
+        canal,
+        naoLidas,
+        tipo,
+        parada,
+        comConsulta,
+        numero,
+        etiquetas,
+        modoEtiquetas,
+        agente,
+      },
     ] as const,
   conversa: (id: string) => ["conversas", "item", id] as const,
   mensagens: (id: string) => ["conversas", "item", id, "mensagens"] as const,

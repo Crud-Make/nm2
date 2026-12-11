@@ -11,8 +11,8 @@ import (
 )
 
 const (
-	confiancaMinimaInterna = 0.6 // abaixo, o pedido fica fora do escopo
-	tetoDoClassificador    = 60  // cobre o JSON de dois campos com folga
+	confiancaMinimaInterna = 0.6  // abaixo, o pedido fica fora do escopo
+	tetoDoClassificador    = 1024 // o Haiku 5.5 raciocina antes do JSON e o raciocínio conta no teto
 )
 
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
@@ -20,9 +20,14 @@ Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
 - analise: painel empresarial ou jurídico, números e indicadores do escritório.
 - tarefas: listas e tarefas do ClickNM, status de lista, ligações, criar tarefa.
+- agenda: reuniões, horários, marcar ou desmarcar reunião.
+- processos: processo, andamento, prazo processual.
+- comercial: funil, leads, etapas, mover lead de etapa.
+- atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
+- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|nenhum>", "confianca": <0 a 1>}.`
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|nenhum>", "confianca": <0 a 1>}.`
 
 var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 
@@ -30,7 +35,7 @@ var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 // mesmo na falha.
 func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (string, ia.Uso, error) {
 	resp, err := m.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDoClassificador,
-		Mensagens: conversa, MaxTokens: tetoDoClassificador})
+		Mensagens: conversa, MaxTokens: tetoDoClassificador, Esforco: ia.EsforcoBaixo})
 	if err != nil {
 		return "", resp.Uso, fmt.Errorf("classificar: %w", err)
 	}
@@ -46,7 +51,7 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (stri
 		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino:
 		if saida.Confianca >= confiancaMinimaInterna {
 			return saida.Dominio, resp.Uso, nil
 		}

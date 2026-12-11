@@ -1,7 +1,13 @@
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
-function Svg({ children, className }: { children: ReactNode; className?: string }) {
+function Svg({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"

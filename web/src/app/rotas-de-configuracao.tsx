@@ -1,5 +1,7 @@
 import { createRoute } from "@tanstack/react-router";
 
+import { TelaGeral } from "@/features/configuracoes-gerais";
+import { TelaDeCustos } from "@/features/custos";
 import { TelaDeRespostasRapidas } from "@/features/respostas-rapidas";
 import { TelaDeTemplates } from "@/features/templates";
 
@@ -24,4 +26,20 @@ const respostasRapidas = createRoute({
   },
 });
 
-export const rotasDeConfiguracao = [templates, respostasRapidas] as const;
+const geral = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/configuracoes",
+  component: TelaGeral,
+});
+
+// custos da plataforma: só o admin vê os valores
+const custos = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/custos",
+  component: function RotaCustos() {
+    const { usuario } = custos.useRouteContext();
+    return <TelaDeCustos admin={usuario.papel === "admin"} />;
+  },
+});
+
+export const rotasDeConfiguracao = [templates, respostasRapidas, geral, custos] as const;

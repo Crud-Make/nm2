@@ -19,7 +19,7 @@ func init() {
 				return agente.TetoEstourado(ctx, d.pool, tenant, d.cfg.IATetoMensalDolares)
 			},
 			Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-				agente.SomarGastoIA(ctx, d.pool, tenant, d.cfg.IATetoMensalDolares, centavos)
+				agente.SomarGastoIA(ctx, d.pool, tenant, d.cfg.IATetoMensalDolares, "resumo_painel", centavos)
 			},
 		}
 		return tarefa.RotasClickNMPaineisResumo(d.usuarios.Validador(), d.pool, tarefa.Donos{Nomes: d.usuarios.Nomes}, r)

@@ -37,7 +37,7 @@ func montarLigacao(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo, f *c
 				return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 			},
 			Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-				agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+				agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "ligacao", centavos)
 			},
 		},
 	})

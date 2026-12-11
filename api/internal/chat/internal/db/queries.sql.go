@@ -12,9 +12,9 @@ import (
 )
 
 const abrirConversaDoAgente = `-- name: AbrirConversaDoAgente :one
-INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
-VALUES ($1, 'agente', 'Agente da equipe', $2)
-ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por, principal)
+VALUES ($1, 'agente', 'Agente da equipe', $2, true)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' AND principal DO UPDATE SET tipo = EXCLUDED.tipo
 RETURNING id, (xmax = 0)::boolean AS criada
 `
 
@@ -397,6 +397,25 @@ func (q *Queries) CriarConversa(ctx context.Context, arg CriarConversaParams) (p
 	return id, err
 }
 
+const criarConversaDoAgente = `-- name: CriarConversaDoAgente :one
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
+VALUES ($1, 'agente', 'Agente da equipe', $2)
+RETURNING id
+`
+
+type CriarConversaDoAgenteParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// "Nova conversa" do assistente do escritório (migration 0155): mais uma com o agente, fora da principal.
+func (q *Queries) CriarConversaDoAgente(ctx context.Context, arg CriarConversaDoAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarConversaDoAgente, arg.TenantID, arg.CriadoPor)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const gravarAnexo = `-- name: GravarAnexo :exec
 INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -715,6 +734,24 @@ type MarcarLidaParams struct {
 func (q *Queries) MarcarLida(ctx context.Context, arg MarcarLidaParams) error {
 	_, err := q.db.Exec(ctx, marcarLida, arg.TenantID, arg.ConversaID, arg.UsuarioID)
 	return err
+}
+
+const mensagemDoIDCliente = `-- name: MensagemDoIDCliente :one
+SELECT id FROM chat_mensagens WHERE tenant_id = $1 AND autor_id = $2 AND id_cliente = $3
+`
+
+type MensagemDoIDClienteParams struct {
+	TenantID  pgtype.UUID
+	AutorID   pgtype.UUID
+	IDCliente pgtype.UUID
+}
+
+// Spec 063: o áudio repetido (mesmo autor e id_cliente) não é transcrito de novo.
+func (q *Queries) MensagemDoIDCliente(ctx context.Context, arg MensagemDoIDClienteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, mensagemDoIDCliente, arg.TenantID, arg.AutorID, arg.IDCliente)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const participantesDaConversa = `-- name: ParticipantesDaConversa :many

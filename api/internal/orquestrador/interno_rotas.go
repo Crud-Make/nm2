@@ -96,6 +96,8 @@ func responderInterna(w http.ResponseWriter, r *http.Request, corpo any, err err
 		return
 	}
 	switch {
+	case negada(err):
+		sessao.Problema(w, http.StatusForbidden, tituloSemPermissao)
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
 	case errors.Is(err, ErrPropostaFechada):
