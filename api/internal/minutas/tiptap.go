@@ -101,14 +101,16 @@ func appendTexto(nos []No, t string, marcas ...Marca) []No {
 	return append(nos, No{Type: "text", Text: t, Marks: marcas})
 }
 
-// Nós e marcas que o editor grava e o .docx sabe montar; a marca comentario fica no editor e o .docx a ignora.
+// Nós e marcas que o editor grava e o .docx sabe montar; a marca comentario fica no editor e o .docx a ignora;
+// quadroResumo e destaque são o Visual Law (spec 066-G).
 var (
 	nosAceitos = map[string]bool{
 		"doc": true, "paragraph": true, "heading": true, "text": true, "hardBreak": true, "blockquote": true,
 		"bulletList": true, "orderedList": true, "listItem": true,
 		"table": true, "tableRow": true, "tableHeader": true, "tableCell": true,
+		"quadroResumo": true,
 	}
-	marcasAceitas = map[string]bool{"bold": true, "italic": true, "comentario": true}
+	marcasAceitas = map[string]bool{"bold": true, "italic": true, "comentario": true, "destaque": true}
 )
 
 // conhecido diz se o nó e tudo abaixo dele usam só nós e marcas aceitos.

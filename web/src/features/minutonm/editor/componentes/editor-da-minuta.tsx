@@ -22,6 +22,7 @@ import { PainelLateral, type Aba } from "./painel-lateral";
 import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
 import { Consenso } from "./consenso";
 import { Sugestao } from "./sugestao";
+import { VisualLawIA } from "./visual-law-ia";
 import { useAutocompletar, useAutocompletarLigado } from "./use-autocompletar";
 import { useSalvar, type Salvamento } from "./use-salvar";
 
@@ -75,6 +76,7 @@ function Revisao(p: { minuta: Minuta; editor: Editor; historico: boolean }) {
     <>
       {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
       {minuta.estado !== "descartada" && <Sugestao editor={editor} minutaId={minuta.id} />}
+      {minuta.estado !== "descartada" && <VisualLawIA editor={editor} minutaId={minuta.id} />}
       {minuta.estado === "pronta" && <Consenso minutaId={minuta.id} />}
       <Comentarios editor={editor} />
       {p.historico && (

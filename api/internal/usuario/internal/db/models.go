@@ -1499,6 +1499,7 @@ type Minuta struct {
 	BibliotecaItemIds       []pgtype.UUID
 	ValoresColunas          []byte
 	ExportadaEm             pgtype.Timestamptz
+	Julgados                []byte
 }
 
 type ModeloProducao struct {
@@ -2190,6 +2191,19 @@ type Tenant struct {
 	Nome      string
 	CriadoEm  pgtype.Timestamptz
 	LogoMidia pgtype.UUID
+}
+
+type TesesMinutum struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Titulo       string
+	Area         string
+	Texto        string
+	Fundamentos  string
+	CriadoPor    pgtype.UUID
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
+	Busca        interface{}
 }
 
 type TestemunhasAudiencium struct {
