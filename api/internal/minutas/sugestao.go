@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -32,7 +33,11 @@ var acoesSugestao = map[string]string{
 	"reescrever": "Reescreva o trecho com mais clareza, mantendo o sentido.",
 	"resumir":    "Resuma o trecho, mantendo o que importa juridicamente.",
 	"fortalecer": "Fortaleça a argumentação do trecho, sem acrescentar fato novo.",
+	"continuar":  "O trecho é o fim do que o advogado escreveu até agora. Escreva só a continuação imediata, com 1 ou 2 frases curtas, sem repetir o trecho.",
 }
+
+// maxTokensContinuar segura o autocompletar curto (spec 066-D).
+const maxTokensContinuar = 200
 
 // ErrSugestaoInvalida é o trecho vazio, longo demais ou a ação fora da lista: vira 422.
 var ErrSugestaoInvalida = errors.New("minutas: sugestão inválida")
@@ -61,11 +66,21 @@ func (m *Modulo) Sugerir(ctx context.Context, q Quem, id pgtype.UUID, trecho, ac
 	if err != nil {
 		return "", err
 	}
-	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
-	r, err := m.modelo.Conversar(ctx, ia.Pedido{
+	pedido := ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: instrucoesSugestao, MaxTokens: maxTokensSugestao,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: pedidoAcao + "\n\nTrecho:\n" + tarjado}},
-	})
+	}
+	if acao == "continuar" {
+		// Autocompletar: modelo rápido, resposta curta, título e fontes da minuta como contexto.
+		titulo, err := anon.tarjarGuardado(mi.Titulo+"\n"+fontesDaMinuta(mi.Fontes), "o título")
+		if err != nil {
+			return "", err
+		}
+		pedido.Modelo, pedido.MaxTokens = ia.ModeloRapido, maxTokensContinuar
+		pedido.Mensagens[0].Texto = "Minuta: " + titulo + "\n\n" + pedido.Mensagens[0].Texto
+	}
+	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
+	r, err := m.modelo.Conversar(ctx, pedido)
 	for _, e := range motivosIA {
 		if errors.Is(err, e.err) {
 			// A recusa também cobra: o uso soma, mas falhar ao somar não troca o 503 por 500.
@@ -138,4 +153,18 @@ func (m *Modulo) sugerirHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		responder(w, http.StatusOK, map[string]string{"texto": texto})
 	}
+}
+
+// fontesDaMinuta lista os títulos das fontes da web que entraram na geração; json ruim vira lista vazia.
+func fontesDaMinuta(bruto []byte) string {
+	var fs []FonteWeb
+	_ = json.Unmarshal(bruto, &fs) // idem pesquisa_web.go: fonte ilegível só sai do contexto
+	if len(fs) == 0 {
+		return ""
+	}
+	t := make([]string, 0, len(fs))
+	for _, f := range fs {
+		t = append(t, f.Titulo)
+	}
+	return "Fontes: " + strings.Join(t, "; ")
 }

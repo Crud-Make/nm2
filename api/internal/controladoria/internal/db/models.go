@@ -1499,6 +1499,7 @@ type Minuta struct {
 	BibliotecaItemIds       []pgtype.UUID
 	ValoresColunas          []byte
 	ExportadaEm             pgtype.Timestamptz
+	Julgados                []byte
 }
 
 type ModeloProducao struct {

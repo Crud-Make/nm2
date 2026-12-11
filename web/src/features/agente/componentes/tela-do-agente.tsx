@@ -48,6 +48,7 @@ export function TelaDoAgente({
       {busca.aba === undefined && (
         <Configuracao
           admin={admin}
+          travar={travar}
           aberto={busca.agente}
           aoAbrir={(agente) => aoMudar({ agente })}
         />
@@ -61,9 +62,11 @@ interface PropsDaConfiguracao {
   // id do agente criado aberto; ausente = a lista
   aberto: string | undefined;
   aoAbrir: (id: string | undefined) => void;
+  // os materiais leem a base de conhecimento, que a senha do cérebro trava
+  travar: (conteudo: ReactNode) => ReactNode;
 }
 
-function Configuracao({ admin, aberto, aoAbrir }: PropsDaConfiguracao) {
+function Configuracao({ admin, aberto, aoAbrir, travar }: PropsDaConfiguracao) {
   const consulta = useAgentes();
   if (consulta.isPending) {
     return (
@@ -90,11 +93,17 @@ function Configuracao({ admin, aberto, aoAbrir }: PropsDaConfiguracao) {
         id={aberto}
         admin={admin}
         aoVoltar={() => aoAbrir(undefined)}
+        travar={travar}
       />
     );
   }
   return (
-    <ListaDeAgentes agentes={consulta.data} admin={admin} aoAbrir={aoAbrir} />
+    <ListaDeAgentes
+      agentes={consulta.data}
+      admin={admin}
+      aoAbrir={aoAbrir}
+      travar={travar}
+    />
   );
 }
 
@@ -102,10 +111,11 @@ interface PropsDaLista {
   agentes: Agente[];
   admin: boolean;
   aoAbrir: (id: string) => void;
+  travar: (conteudo: ReactNode) => ReactNode;
 }
 
 // os papéis do sistema como antes; os criados abaixo, cada um abre a própria página
-function ListaDeAgentes({ agentes, admin, aoAbrir }: PropsDaLista) {
+function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
   const sistema = agentes.filter((a) => a.papel !== "criado");
   return (
     <div className="space-y-8">
@@ -123,11 +133,13 @@ function ListaDeAgentes({ agentes, admin, aoAbrir }: PropsDaLista) {
           ))}
         </ul>
       )}
-      <MateriaisDoAgente
-        papel="atendimento"
-        nome="o Atendimento"
-        admin={admin}
-      />
+      {travar(
+        <MateriaisDoAgente
+          papel="atendimento"
+          nome="o Atendimento"
+          admin={admin}
+        />,
+      )}
       <ListaDeCriados
         criados={agentes.filter((a) => a.papel === "criado")}
         admin={admin}

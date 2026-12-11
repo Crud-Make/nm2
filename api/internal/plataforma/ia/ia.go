@@ -53,6 +53,8 @@ type Pedido struct {
 	MaxTokens   int
 	Esforco     string // output_config.effort (EsforcoBaixo, EsforcoMedio, EsforcoAlto); vazio = padrão do modelo
 	PesquisaWeb bool   // liga a ferramenta de servidor web_search (decisão 022)
+	// DominiosWeb restringe a web_search a esses sites (allowed_domains; subdomínios entram); vazio = sem restrição.
+	DominiosWeb []string
 }
 
 // Mensagem é uma vez da conversa: texto, imagens, chamadas de ferramenta (assistente) ou resultados delas (usuario).

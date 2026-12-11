@@ -113,11 +113,11 @@ WITH docs AS (
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
     lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, artigos, pesquisa_web,
-    biblioteca_item_ids, estado)
+    biblioteca_item_ids, julgados, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
     @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, sqlc.narg(artigos),
-    @pesquisa_web, coalesce(sqlc.narg(biblioteca_item_ids)::uuid[], '{}'),
+    @pesquisa_web, coalesce(sqlc.narg(biblioteca_item_ids)::uuid[], '{}'), sqlc.narg(julgados),
     CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
@@ -939,3 +939,8 @@ RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em;
 
 -- name: ApagarTeseMinuta :execrows
 DELETE FROM teses_minuta WHERE tenant_id = @tenant_id AND id = @id;
+-- name: AlgumDocumentoSigiloso :one
+-- Pesquisa de jurisprudência (spec 066-A): documento sigiloso do tenant entre os escolhidos barra a busca externa
+-- (spec 019, item 15).
+SELECT coalesce(bool_or(sigiloso), false)::boolean FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);
