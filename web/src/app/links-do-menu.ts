@@ -22,6 +22,7 @@ export const LINK_DAS_CONEXOES = linkOptions({ to: "/conexoes" });
 export const LINK_DOS_TEMPLATES = linkOptions({ to: "/templates" });
 export const LINK_DO_GERAL = linkOptions({ to: "/configuracoes" });
 export const LINK_DOS_CUSTOS = linkOptions({ to: "/custos" });
+export const LINK_DAS_LISTAS = linkOptions({ to: "/listas" });
 export const LINK_DAS_CHAVES = linkOptions({ to: "/chaves" });
 export const LINK_DAS_RESPOSTAS = linkOptions({ to: "/respostas-rapidas" });
 export const LINK_DA_EQUIPE = linkOptions({ to: "/equipe" });
@@ -50,6 +51,7 @@ export type LinkDoMenu =
   | typeof LINK_DO_GERAL
   | typeof LINK_DAS_CHAVES
   | typeof LINK_DOS_CUSTOS
+  | typeof LINK_DAS_LISTAS
   | typeof LINK_DAS_RESPOSTAS
   | typeof LINK_DA_EQUIPE
   | typeof LINK_DO_FINANCEIRO
