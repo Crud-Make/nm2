@@ -81,7 +81,7 @@ func termoDeBusca(s string) string {
 func filtrosDaURL(r *http.Request) (Filtros, bool) {
 	q := r.URL.Query()
 	f := Filtros{Busca: q.Get("busca"), Area: q.Get("area"), Status: q.Get("status"), Pagina: 1, PorPagina: porPaginaPadrao}
-	ok := utf8.RuneCountInString(f.Busca) <= buscaMax && (f.Area == "" || areas[f.Area]) && (f.Status == "" || status[f.Status])
+	ok := utf8.RuneCountInString(f.Busca) <= buscaMax && (f.Area == "" || areaFormato(f.Area)) && (f.Status == "" || status[f.Status])
 	ok = ok && uuidOpcional(q.Get("advogado"), &f.Advogado) && uuidOpcional(q.Get("estagiario"), &f.Estagiario)
 	switch q.Get("foco") {
 	case "":

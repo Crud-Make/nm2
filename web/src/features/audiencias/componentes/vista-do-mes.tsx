@@ -107,7 +107,7 @@ function Pontos({ doDia }: { doDia: AudienciaDaLista[] }) {
         {doDia.slice(0, 6).map((a) => (
           <span
             key={a.id}
-            title={`${TIPOS[a.tipo]} — ${a.cliente.nome}`}
+            title={`${TIPOS[a.tipo] ?? a.tipo} — ${a.cliente.nome}`}
             className={cn("h-1.5 w-1.5 rounded-full", CORES_DO_SEMAFORO[a.semaforo.cor].ponto)}
           />
         ))}

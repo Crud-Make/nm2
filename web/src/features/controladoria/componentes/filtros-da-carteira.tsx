@@ -5,7 +5,14 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useEquipe } from "../api/clientes";
-import { AREAS, LISTA_DE_AREAS, LISTA_DE_STATUS, STATUS, type Area, type Status } from "../estilos";
+import {
+  estiloDaArea,
+  LISTA_DE_AREAS,
+  LISTA_DE_STATUS,
+  STATUS,
+  type Area,
+  type Status,
+} from "../estilos";
 import { Icone } from "./icones";
 
 export interface Filtros {
@@ -123,7 +130,7 @@ function PainelDeFiltros({
   );
 }
 
-const OPCOES_DE_AREA = LISTA_DE_AREAS.map((a) => ({ valor: a, rotulo: AREAS[a].rotulo }));
+const OPCOES_DE_AREA = LISTA_DE_AREAS.map((a) => ({ valor: a, rotulo: estiloDaArea(a).rotulo }));
 const OPCOES_DE_STATUS = LISTA_DE_STATUS.map((st) => ({ valor: st, rotulo: STATUS[st].rotulo }));
 
 interface PropsDaSelecao {

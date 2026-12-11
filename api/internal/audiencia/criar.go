@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/listas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
@@ -24,6 +25,7 @@ import (
 var (
 	ErrProcessoForaDoEscritorio = errors.New("processo fora do escritório")
 	ErrForaDoEscritorio         = errors.New("cliente ou responsável fora do escritório")
+	ErrTipoInvalido             = errors.New("tipo fora da lista tipo_audiencia ligada")
 )
 
 // Títulos da tela do NM ONE (cenário 3) e os de 422.
@@ -46,8 +48,15 @@ type NovaAudiencia struct {
 
 // Criar grava audiência e barema na mesma transação; a mesma chave devolve a já criada (cenários 3 a 6 e 32).
 func Criar(ctx context.Context, pool *pgxpool.Pool, id sessao.Identidade, n NovaAudiencia) (Detalhe, error) {
+	ok, err := listas.Ativa(ctx, pool, id.TenantID, "tipo_audiencia", n.Tipo)
+	if err != nil {
+		return Detalhe{}, fmt.Errorf("ler tipos de audiência: %w", err)
+	}
+	if !ok {
+		return Detalhe{}, ErrTipoInvalido
+	}
 	var a db.CriarAudienciaRow
-	err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		posicao, err := ligarProcesso(ctx, db.New(tx), id.TenantID, &n)
 		if err != nil {
 			return err
@@ -160,7 +169,7 @@ func (c corpoCriar) nova(n *NovaAudiencia) string {
 	switch {
 	case n.ClienteID.Scan(c.ClienteID) != nil:
 		return tituloCliente
-	case !tipos[n.Tipo]:
+	case n.Tipo == "" || len(n.Tipo) > 60:
 		return tituloTipo
 	case err != nil:
 		return tituloDataHora
@@ -196,6 +205,8 @@ func criarHTTP(pool *pgxpool.Pool) http.HandlerFunc {
 		id, _ := sessao.Ler(r.Context())
 		a, err := Criar(r.Context(), pool, id, n)
 		switch {
+		case errors.Is(err, ErrTipoInvalido):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloTipo)
 		case errors.Is(err, ErrProcessoForaDoEscritorio):
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloProcesso)
 		case errors.Is(err, ErrForaDoEscritorio):

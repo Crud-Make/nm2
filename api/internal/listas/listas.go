@@ -3,11 +3,12 @@
 package listas
 
 import (
+	"context"
 	"errors"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // Erros que viram 404, 400 e 409.
@@ -17,8 +18,12 @@ var (
 	ErrDuplicada     = errors.New("listas: opção já existe")
 )
 
-// Banco é o pool do Postgres.
-type Banco = *pgxpool.Pool
+// Banco é o pool ou a transação (o mesmo DBTX do sqlc), para outro módulo validar contra a lista.
+type Banco interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
+	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
+}
 
 // Opcao é o schema OpcaoDeLista.
 type Opcao struct {
@@ -34,7 +39,7 @@ type Opcao struct {
 type padrao struct{ chave, rotulo string }
 
 // padroes são as opções que cada tenant ganha na primeira leitura; as chaves batem com o que o código já usa
-// (CHECK de clientes.area, enum TipoAudiencia do contrato) e os motivos de perda vêm do catálogo do NM ONE.
+// (áreas da 0069, tipos da 0071, motivos de perda da 061).
 var padroes = map[string][]padrao{
 	"area_direito": {
 		{"civel", "Cível"}, {"criminal", "Criminal"}, {"trabalhista", "Trabalhista"},
@@ -47,9 +52,9 @@ var padroes = map[string][]padrao{
 		{"outras", "Outras"},
 	},
 	"motivo_perda": {
-		{"preco", "Preço elevado"}, {"concorrente", "Escolheu concorrente"}, {"sem_orcamento", "Sem orçamento disponível"},
-		{"timing", "Momento inadequado"}, {"sem_resposta", "Deixou de responder"}, {"nao_atende", "Não atendemos esse caso"},
-		{"desistiu", "Desistiu"}, {"outro", "Outro"},
+		{"preco", "Preço"}, {"outro_escritorio", "Escolheu outro escritório"}, {"sem_dinheiro", "Sem dinheiro agora"},
+		{"momento", "Momento errado"}, {"parou_de_responder", "Parou de responder"}, {"nao_atendemos", "Não atendemos esse caso"},
+		{"desistiu", "Desistiu"}, {"sem_direito", "Não tinha direito"}, {"prazo_perdido", "Prazo já perdido"}, {"outro", "Outro"},
 	},
 }
 

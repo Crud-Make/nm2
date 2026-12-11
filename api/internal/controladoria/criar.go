@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/listas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -26,6 +27,21 @@ var eventoPastaCriada = eventos.Declarar(EventoPastaCriada)
 
 // ErrResponsavelForaDaEquipe vira 422: advogado ou estagiário que não é usuário do escritório.
 var ErrResponsavelForaDaEquipe = errors.New("responsável fora da equipe")
+
+// ErrAreaInvalida vira 422: área fora da lista area_direito ligada do escritório.
+var ErrAreaInvalida = errors.New("área fora da lista")
+
+// areaAtiva confere a área contra a lista do tenant (listas da plataforma).
+func areaAtiva(ctx context.Context, b Banco, tenantID pgtype.UUID, area string) error {
+	ok, err := listas.Ativa(ctx, b, tenantID, "area_direito", area)
+	if err != nil {
+		return fmt.Errorf("ler áreas: %w", err)
+	}
+	if !ok {
+		return ErrAreaInvalida
+	}
+	return nil
+}
 
 // Títulos que a tela mostra; os de 422 dizem o campo (cenário 44).
 const (
@@ -52,6 +68,9 @@ type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (m
 
 // Criar abre a pasta em falta_documento com o barema base; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
 func Criar(ctx context.Context, b Transacional, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
+	if err := areaAtiva(ctx, b, tenantID, n.Area); err != nil {
+		return ClienteDaCarteira{}, err
+	}
 	var c db.CriarClienteRow
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
@@ -122,7 +141,7 @@ func (c corpoCriar) novo(n *NovoCliente) string {
 	switch {
 	case n.Nome == "":
 		return tituloNomeVazio
-	case !areas[n.Area]:
+	case !areaFormato(n.Area):
 		return tituloAreaInvalida
 	}
 	if c.CpfCnpj != "" {
@@ -169,6 +188,8 @@ func criarHTTP(b Transacional, nomes Nomes) http.HandlerFunc {
 		tenant, _ := sessao.TenantID(r.Context())
 		cliente, err := Criar(r.Context(), b, nomes, tenant, n)
 		switch {
+		case errors.Is(err, ErrAreaInvalida):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloAreaInvalida)
 		case errors.Is(err, ErrResponsavelForaDaEquipe):
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloResponsavel)
 		case err != nil:

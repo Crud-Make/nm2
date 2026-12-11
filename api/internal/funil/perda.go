@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/funil/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/listas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -20,7 +21,7 @@ import (
 // corpoMaxPerda é o corpo-max de marcarLeadPerdido no contrato.
 const corpoMaxPerda = 2048
 
-// MotivosPerda é o enum MotivoPerda do contrato com o rótulo da tela (spec 061, item 3).
+// MotivosPerda são os rótulos dos motivos padrão (spec 061, item 3); quem vale é a lista motivo_perda do tenant.
 var MotivosPerda = map[string]string{
 	"preco": "Preço", "outro_escritorio": "Escolheu outro escritório", "sem_dinheiro": "Sem dinheiro agora",
 	"momento": "Momento errado", "parou_de_responder": "Parou de responder", "nao_atendemos": "Não atendemos esse caso",
@@ -33,10 +34,10 @@ type Perda struct {
 	Texto  string
 }
 
-// validar aplica o item 3: motivo da lista; "outro" exige o texto, até 500 caracteres.
+// validar aplica o item 3 na forma: motivo presente; "outro" exige o texto, até 500 caracteres.
 func (p *Perda) validar() error {
 	p.Texto = strings.TrimSpace(p.Texto)
-	if _, ok := MotivosPerda[p.Motivo]; !ok || (p.Motivo == "outro" && p.Texto == "") {
+	if p.Motivo == "" || len(p.Motivo) > 60 || (p.Motivo == "outro" && p.Texto == "") {
 		return ErrMotivoPerda
 	}
 	if utf8.RuneCountInString(p.Texto) > maxMotivo {
@@ -57,6 +58,13 @@ type CancelarRetornos func(ctx context.Context, tx pgx.Tx, tenant, contato, usua
 func MarcarPerdido(ctx context.Context, b Transacional, cancelar CancelarRetornos, quem sessao.Identidade, contato pgtype.UUID, p Perda) error {
 	if err := p.validar(); err != nil {
 		return err
+	}
+	ok, err := listas.Ativa(ctx, b, quem.TenantID, "motivo_perda", p.Motivo)
+	if err != nil {
+		return fmt.Errorf("ler motivos de perda: %w", err)
+	}
+	if !ok {
+		return ErrMotivoPerda
 	}
 	return eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)

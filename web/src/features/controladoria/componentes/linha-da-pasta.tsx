@@ -2,7 +2,7 @@ import { cn } from "cn";
 import type { ReactNode } from "react";
 
 import type { PastaDaCarteira } from "../api/clientes";
-import { AREAS, formatarDocumento, iniciais } from "../estilos";
+import { estiloDaArea, formatarDocumento, iniciais } from "../estilos";
 import { Icone } from "./icones";
 import { ProximaProvidencia } from "./proxima-providencia";
 import { TrocaDeStatus } from "./troca-de-status";
@@ -68,7 +68,7 @@ function ChipDocumentos() {
 }
 
 export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
-  const area = AREAS[pasta.area];
+  const area = estiloDaArea(pasta.area);
   return (
     <li className="group relative flex items-center gap-3 px-4 py-2.5 hover:bg-pairar">
       <span
@@ -108,7 +108,7 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
 
 // a pasta na cor da área, em camadas como uma de papel; sem vidro nem degradê (telas.md)
 export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
-  const area = AREAS[pasta.area];
+  const area = estiloDaArea(pasta.area);
   return (
     <li className="group flex flex-col gap-2.5">
       <DesenhoDaPasta fundo={area.fundo} />

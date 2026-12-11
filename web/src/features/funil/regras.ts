@@ -47,8 +47,8 @@ export function tomDaColuna(indice: number): string {
   return TOM[Math.min(Math.max(indice, 0), TOM.length - 1)] ?? TOM[4];
 }
 
-// a lista fixa da spec 061 (item 3), na ordem em que aparece no pedido de motivo
-export const MOTIVOS: Record<MotivoPerda, string> = {
+// rótulos dos motivos padrão para o cartão; o pedido de motivo lê a lista do escritório (useMotivos)
+export const MOTIVOS: Record<MotivoPerda, string | undefined> = {
   preco: "Preço",
   outro_escritorio: "Escolheu outro escritório",
   sem_dinheiro: "Sem dinheiro agora",

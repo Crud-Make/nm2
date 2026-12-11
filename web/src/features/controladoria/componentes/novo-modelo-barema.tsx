@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useCriarModelo } from "../api/barema";
-import { AREAS, LISTA_DE_AREAS } from "../estilos";
+import { estiloDaArea, LISTA_DE_AREAS } from "../estilos";
 import { SELECAO } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 
@@ -85,7 +85,7 @@ function CamposDoModelo() {
             <option value="">Opcional...</option>
             {LISTA_DE_AREAS.map((a) => (
               <option key={a} value={a}>
-                {AREAS[a].rotulo}
+                {estiloDaArea(a).rotulo}
               </option>
             ))}
           </select>

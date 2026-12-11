@@ -1,7 +1,7 @@
 import { cn } from "cn";
 
-import { useEquipe } from "../api/audiencias";
-import { STATUS, TIPOS, type StatusAudiencia, type TipoAudiencia } from "../rotulos";
+import { useEquipe, useTiposDeAudiencia } from "../api/audiencias";
+import { STATUS, type StatusAudiencia, type TipoAudiencia } from "../rotulos";
 import { Icone } from "./icones";
 
 export interface Filtros {
@@ -113,12 +113,15 @@ interface Props {
 function Seletores({ filtros, aoMudar }: Pick<Props, "filtros" | "aoMudar">) {
   const equipe = useEquipe();
   const advogados = Object.fromEntries((equipe.data ?? []).map((u) => [u.id, u.nome]));
+  const tipos = Object.fromEntries(
+    (useTiposDeAudiencia().data ?? []).map((t) => [t.chave, t.rotulo]),
+  );
   return (
     <>
       <Seletor
         rotulo="Tipo"
         todos="Todos os tipos"
-        opcoes={TIPOS}
+        opcoes={tipos}
         valor={filtros.tipo}
         aoMudar={(tipo) => aoMudar({ tipo })}
       />

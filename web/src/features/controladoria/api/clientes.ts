@@ -72,3 +72,15 @@ export function useArquivarPasta() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.raiz }),
   });
 }
+
+// áreas ligadas do escritório (listas da plataforma), na ordem que o admin deixou
+export function useAreas() {
+  return useQuery({
+    queryKey: ["controladoria", "areas"],
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo: "area_direito" } } }),
+        "ler áreas",
+      ).filter((o) => o.ativa),
+  });
+}

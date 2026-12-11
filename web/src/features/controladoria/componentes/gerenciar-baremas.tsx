@@ -11,7 +11,7 @@ import {
   useModelosBarema,
   type ModeloBarema,
 } from "../api/barema";
-import { AREAS } from "../estilos";
+import { estiloDaArea } from "../estilos";
 import { Icone } from "./icones";
 import { NovoModeloBarema } from "./novo-modelo-barema";
 
@@ -100,7 +100,7 @@ function Modelo(p: { modelo: ModeloBarema; aberto: boolean; aoAlternar: () => vo
           <Icone nome={p.aberto ? "abaixo" : "proxima"} classe="size-3.5 shrink-0" />
           <span className="truncate text-sm font-medium">{modelo.nome}</span>
           {modelo.base && <Selo>Base — toda pasta</Selo>}
-          {modelo.area !== undefined && <Selo>{AREAS[modelo.area].rotulo}</Selo>}
+          {modelo.area !== undefined && <Selo>{estiloDaArea(modelo.area).rotulo}</Selo>}
         </button>
         {!modelo.base && (
           <button

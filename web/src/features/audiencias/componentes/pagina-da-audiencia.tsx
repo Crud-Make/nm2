@@ -35,7 +35,7 @@ function Cabecalho({ a }: { a: AudienciaDetalhe }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate text-base font-semibold">{a.cliente.nome}</h1>
-          <span className="rounded border px-1.5 text-xs">{TIPOS[a.tipo]}</span>
+          <span className="rounded border px-1.5 text-xs">{TIPOS[a.tipo] ?? a.tipo}</span>
           <span
             className={cn(
               "inline-flex items-center rounded px-1.5 text-xs",
