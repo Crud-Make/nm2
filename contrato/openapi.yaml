@@ -294,6 +294,21 @@ components:
         vencimento: { type: string, pattern: "^(0[1-9]|1[0-2])/[0-9]{2}$", description: "MM/AA" }
         ativo: { type: boolean }
         observacao: { type: string, maxLength: 300 }
+    TipoDeLista:
+      type: string
+      description: listas da plataforma que o admin ajusta (NM ONE, ListasDaPlataforma)
+      enum: [area_direito, tipo_audiencia, motivo_perda]
+    OpcaoDeLista:
+      type: object
+      required: [id, tipo, chave, rotulo, ordem, ativa, propria]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { $ref: "#/components/schemas/TipoDeLista" }
+        chave: { type: string, description: "valor gravado nos registros; não muda ao renomear" }
+        rotulo: { type: string }
+        ordem: { type: integer, format: int32 }
+        ativa: { type: boolean }
+        propria: { type: boolean, description: "criada pelo escritório, não veio da plataforma" }
     CartaoDaConta:
       allOf:
         - $ref: "#/components/schemas/CartaoDaContaEntrada"
@@ -7045,6 +7060,132 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/listas/{tipo}:
+    parameters:
+      - { name: tipo, in: path, required: true, schema: { $ref: "#/components/schemas/TipoDeLista" } }
+    get:
+      operationId: listarOpcoesDaLista
+      summary: Opções da lista (ligadas e desligadas), em ordem; na primeira leitura grava as padrão da plataforma
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do admin
+      responses:
+        "200":
+          description: Opções
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/OpcaoDeLista" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarOpcaoDaLista
+      summary: Acrescenta uma opção própria do escritório no fim da lista, já ligada
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [rotulo]
+              properties:
+                rotulo: { type: string, minLength: 1, maxLength: 80 }
+      responses:
+        "201":
+          description: Opção criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpcaoDeLista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/listas/{tipo}/ordem:
+    put:
+      operationId: ordenarOpcoesDaLista
+      summary: Grava a ordem da lista (posição de cada id); id de outro tenant ou de outra lista é ignorado
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do admin
+      parameters:
+        - { name: tipo, in: path, required: true, schema: { $ref: "#/components/schemas/TipoDeLista" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids: { type: array, minItems: 1, maxItems: 500, items: { type: string, format: uuid } }
+      responses:
+        "204": { description: Ordem gravada }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/listas/opcoes/{id}:
+    patch:
+      operationId: ajustarOpcaoDaLista
+      summary: Renomeia, liga ou desliga uma opção; desligada some das telas sem apagar nada
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 32768 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: configuração do admin
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                rotulo: { type: string, minLength: 1, maxLength: 80 }
+                ativa: { type: boolean }
+      responses:
+        "200":
+          description: Opção ajustada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OpcaoDeLista" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/uso-do-mes:
     get:

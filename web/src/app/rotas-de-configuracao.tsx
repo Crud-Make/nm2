@@ -2,6 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 
 import { TelaGeral } from "@/features/configuracoes-gerais";
 import { TelaDeCustos } from "@/features/custos";
+import { TelaDeListas } from "@/features/listas-da-plataforma";
 import { TelaDeRespostasRapidas } from "@/features/respostas-rapidas";
 import { TelaDeTemplates } from "@/features/templates";
 
@@ -42,4 +43,14 @@ const custos = createRoute({
   },
 });
 
-export const rotasDeConfiguracao = [templates, respostasRapidas, geral, custos] as const;
+// listas da plataforma (NM ONE): só o admin ajusta
+const listas = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/listas",
+  component: function RotaListas() {
+    const { usuario } = listas.useRouteContext();
+    return <TelaDeListas admin={usuario.papel === "admin"} />;
+  },
+});
+
+export const rotasDeConfiguracao = [templates, respostasRapidas, geral, custos, listas] as const;
