@@ -110,3 +110,30 @@ export function filtrar(
     return casaBusca(r, filtros.busca);
   });
 }
+
+export interface Mes {
+  mes: string;
+  previsto: number;
+  recebido: number;
+}
+
+function mesPrevisto(r: Recebimento): string | undefined {
+  if (r.dataPrevistaPagamento) return r.dataPrevistaPagamento.slice(0, 7);
+  if (!r.dataMigracaoRpv || r.prazoEsperadoDias === undefined) return undefined;
+  const d = new Date(`${r.dataMigracaoRpv}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + r.prazoEsperadoDias);
+  return d.toISOString().slice(0, 7);
+}
+
+// shortcut: o contrato não tem data de pagamento; o mês do "pago" é o de atualizadoEm. Trocar quando houver pagoEm.
+export function evolucaoPorMes(itens: readonly Recebimento[], meses = 12): Mes[] {
+  const mapa = new Map<string, Mes>();
+  const de = (mes: string) => mapa.get(mes) ?? mapa.set(mes, { mes, previsto: 0, recebido: 0 }).get(mes)!;
+  for (const r of itens) {
+    if (r.status === "cancelado") continue;
+    const previsto = mesPrevisto(r);
+    if (previsto) de(previsto).previsto += r.valorAguardandoCentavos;
+    if (r.status === "pago") de(r.atualizadoEm.slice(0, 7)).recebido += r.valorAguardandoCentavos;
+  }
+  return [...mapa.values()].sort((a, b) => a.mes.localeCompare(b.mes)).slice(-meses);
+}

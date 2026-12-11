@@ -6,11 +6,13 @@ import { Carregando, Esqueleto, EstadoErro } from "@/ui/estado";
 import { useRecebimentos, type Recebimento } from "../api/recebimentos";
 import {
   FILTROS_INICIAIS,
+  evolucaoPorMes,
   filtrar,
   indicadoresDe,
   valorPorColaborador,
   type Filtros,
 } from "../indicadores";
+import { EvolucaoDosRecebimentos } from "./evolucao-dos-recebimentos";
 import { FiltrosDeRecebimentos } from "./filtros-de-recebimentos";
 import { NovoRecebimento } from "./novo-recebimento";
 import { NumerosDosRecebimentos } from "./numeros-dos-recebimentos";
@@ -83,6 +85,7 @@ function Conteudo(p: {
     <>
       <NumerosDosRecebimentos indicadores={indicadores} />
       <ResumoDosRecebimentos indicadores={indicadores} />
+      <EvolucaoDosRecebimentos meses={evolucaoPorMes(p.itens)} />
       <ValorPorColaborador itens={valorPorColaborador(ativos)} />
       <FiltrosDeRecebimentos filtros={p.filtros} aoMudar={p.aoFiltrar} />
       <TabelaDeRecebimentos itens={filtrar(ativos, p.filtros, agora)} />
