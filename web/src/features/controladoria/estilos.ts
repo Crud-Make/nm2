@@ -59,8 +59,6 @@ export const AREAS: Record<string, EstiloDaArea | undefined> = {
   },
 };
 
-export const LISTA_DE_AREAS = Object.keys(AREAS) as Area[];
-
 // área própria do escritório (fora das 6 padrão) sai neutra, com a chave como rótulo
 export function estiloDaArea(area: Area): EstiloDaArea {
   return (

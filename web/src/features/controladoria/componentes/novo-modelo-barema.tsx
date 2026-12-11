@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useCriarModelo } from "../api/barema";
-import { estiloDaArea, LISTA_DE_AREAS } from "../estilos";
+import { useAreas } from "../api/clientes";
 import { SELECAO } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 
@@ -32,7 +32,7 @@ function useEnvio(aoFechar: () => void) {
       {
         nome,
         itens,
-        area: LISTA_DE_AREAS.find((a) => a === dados.get("area")),
+        area: texto("area") || undefined,
         tipoDemanda: tipo === "" ? undefined : tipo,
       },
       {
@@ -72,6 +72,7 @@ export function NovoModeloBarema({ aoFechar }: { aoFechar: () => void }) {
 }
 
 function CamposDoModelo() {
+  const { data: areas = [] } = useAreas();
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -83,9 +84,9 @@ function CamposDoModelo() {
           <span className={ROTULO}>Área jurídica</span>
           <select name="area" defaultValue="" className={SELECAO}>
             <option value="">Opcional...</option>
-            {LISTA_DE_AREAS.map((a) => (
-              <option key={a} value={a}>
-                {estiloDaArea(a).rotulo}
+            {areas.map((a) => (
+              <option key={a.chave} value={a.chave}>
+                {a.rotulo}
               </option>
             ))}
           </select>

@@ -17,6 +17,11 @@ import (
 // EditarModelo troca nome, área, tipo e itens; as pastas que já copiaram o modelo não mudam (cenário 26).
 // Troca inteira: repetir o mesmo PATCH deixa o mesmo estado.
 func EditarModelo(ctx context.Context, b Transacional, tenantID, id pgtype.UUID, c corpoModelo) (ModeloBarema, error) {
+	if c.Area != "" {
+		if err := areaAtiva(ctx, b, tenantID, c.Area); err != nil {
+			return ModeloBarema{}, err
+		}
+	}
 	var base bool
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -51,6 +56,8 @@ func editarModeloHTTP(b Transacional) http.HandlerFunc {
 		tenant, _ := sessao.TenantID(r.Context())
 		m, err := EditarModelo(r.Context(), b, tenant, ids[0], c)
 		switch {
+		case errors.Is(err, ErrAreaInvalida):
+			sessao.Problema(w, http.StatusBadRequest, tituloModeloInvalido)
 		case errors.Is(err, ErrModeloNaoEncontrado):
 			sessao.Problema(w, http.StatusNotFound, tituloModeloNaoEncontrado)
 		case err != nil:

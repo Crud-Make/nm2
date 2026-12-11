@@ -2,6 +2,7 @@ package controladoria
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -16,6 +17,11 @@ import (
 // CriarModelo grava o modelo e os itens em ordem numa transação (cenário 24); o corpo já vem conferido.
 // Repetir a chave devolve o modelo que ela já criou, sem regravar os itens.
 func CriarModelo(ctx context.Context, b Transacional, tenantID pgtype.UUID, c corpoModelo, chave string) (ModeloBarema, error) {
+	if c.Area != "" {
+		if err := areaAtiva(ctx, b, tenantID, c.Area); err != nil {
+			return ModeloBarema{}, err
+		}
+	}
 	var m ModeloBarema
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
@@ -62,6 +68,10 @@ func criarModeloHTTP(b Transacional) http.HandlerFunc {
 		}
 		tenant, _ := sessao.TenantID(r.Context())
 		m, err := CriarModelo(r.Context(), b, tenant, c, chave)
+		if errors.Is(err, ErrAreaInvalida) {
+			sessao.Problema(w, http.StatusBadRequest, tituloModeloInvalido)
+			return
+		}
 		if err != nil {
 			falhar(w, r, "criar modelo de barema", err)
 			return
