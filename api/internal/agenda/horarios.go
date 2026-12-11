@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda/google"
+	"github.com/Crud-Make/nm2/api/internal/agenda/internal/db"
 )
 
 // Horário de atendimento (spec 006, cenário 6): segunda a sexta, 9h às 18h, blocos de 60 min, no fuso do escritório.
@@ -30,7 +31,21 @@ type Horario struct {
 // HorariosLivres devolve até 3 blocos livres, de preferência em dias diferentes. de e ate são opcionais:
 // o padrão é agora+2 h até agora+14 dias, e nenhum dos dois passa desses limites.
 func (m *Modulo) HorariosLivres(ctx context.Context, tenant pgtype.UUID, de, ate *time.Time) ([]Horario, error) {
+	return m.HorariosLivresDaPessoa(ctx, tenant, pgtype.UUID{}, de, ate)
+}
+
+// HorariosLivresDaPessoa usa o horário de trabalho da pessoa, quando ela tem um; sem pessoa ou sem faixa, o padrão.
+func (m *Modulo) HorariosLivresDaPessoa(ctx context.Context, tenant, usuario pgtype.UUID, de, ate *time.Time) ([]Horario, error) {
 	d, a, err := m.intervalo(de, ate)
+	if err != nil {
+		return nil, err
+	}
+	if usuario.Valid {
+		if err := usuarioExiste(ctx, db.New(m.pool), tenant, usuario); err != nil {
+			return nil, err
+		}
+	}
+	s, err := semanaGravada(ctx, db.New(m.pool), tenant, usuario)
 	if err != nil {
 		return nil, err
 	}
@@ -45,7 +60,7 @@ func (m *Modulo) HorariosLivres(ctx context.Context, tenant pgtype.UUID, de, ate
 		return nil, m.tratar(ctx, tenant, fmt.Errorf("ler freebusy: %w", err))
 	}
 	var livres []Horario
-	for _, h := range m.candidatos(d, a) {
+	for _, h := range m.candidatos(d, a, s) {
 		if !sobrepoe(h, ocupados) {
 			livres = append(livres, h)
 		}
@@ -69,7 +84,7 @@ func (m *Modulo) intervalo(de, ate *time.Time) (time.Time, time.Time, error) {
 }
 
 // candidatos lista os blocos do atendimento que cabem inteiros em [de, ate].
-func (m *Modulo) candidatos(de, ate time.Time) []Horario {
+func (m *Modulo) candidatos(de, ate time.Time, s semanaDaPessoa) []Horario {
 	de = de.In(m.fuso)
 	var itens []Horario
 	for dia := 0; ; dia++ {
@@ -77,10 +92,18 @@ func (m *Modulo) candidatos(de, ate time.Time) []Horario {
 		if !d.Before(ate) {
 			return itens
 		}
-		for hora := horaAbre; hora < horaFecha; hora++ {
-			ini := time.Date(d.Year(), d.Month(), d.Day(), hora, 0, 0, 0, m.fuso)
-			if diaUtil(ini) && !ini.Before(de) && !ini.Add(duracao).After(ate) {
-				itens = append(itens, Horario{Inicio: ini, Fim: ini.Add(duracao)})
+		janelas := [][2]int{{horaAbre * 60, horaFecha * 60}}
+		if s != nil {
+			janelas = s[d.Weekday()]
+		} else if !diaUtil(d) {
+			janelas = nil
+		}
+		for _, j := range janelas {
+			for t := j[0]; t+60 <= j[1]; t += 60 {
+				ini := time.Date(d.Year(), d.Month(), d.Day(), t/60, t%60, 0, 0, m.fuso)
+				if !ini.Before(de) && !ini.Add(duracao).After(ate) {
+					itens = append(itens, Horario{Inicio: ini, Fim: ini.Add(duracao)})
+				}
 			}
 		}
 	}

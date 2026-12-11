@@ -784,6 +784,14 @@ type DisparosTempo struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type DisponibilidadesUsuario struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	DiaSemana int16
+	De        pgtype.Time
+	Ate       pgtype.Time
+}
+
 type DocumentoProducao struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -1250,6 +1258,18 @@ type Lista struct {
 	SprintChave       pgtype.Text
 	ArquivadoEm       pgtype.Timestamptz
 	ApagadoEm         pgtype.Timestamptz
+}
+
+type ListasOpco struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+	Tipo     string
+	Chave    string
+	Rotulo   string
+	Ordem    int32
+	Ativa    bool
+	Propria  bool
+	CriadoEm pgtype.Timestamptz
 }
 
 type LoteMinuta struct {

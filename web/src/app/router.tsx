@@ -224,7 +224,7 @@ const agenda = createRoute({
   },
   component: function RotaAgenda() {
     const { usuario } = agenda.useRouteContext();
-    return <PaginaDaAgenda admin={usuario.papel === "admin"} />;
+    return <PaginaDaAgenda admin={usuario.papel === "admin"} euId={usuario.id} />;
   },
 });
 

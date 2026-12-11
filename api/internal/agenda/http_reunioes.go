@@ -32,8 +32,13 @@ func (m *Modulo) horariosLivres(w http.ResponseWriter, r *http.Request) {
 	if !ok1 || !ok2 {
 		return
 	}
+	var usuario pgtype.UUID
+	if u := r.URL.Query().Get("usuarioId"); u != "" && usuario.Scan(u) != nil {
+		sessao.Problema(w, http.StatusBadRequest, "usuarioId invalido")
+		return
+	}
 	quem, _ := sessao.Ler(r.Context())
-	itens, err := m.HorariosLivres(r.Context(), quem.TenantID, de, ate)
+	itens, err := m.HorariosLivresDaPessoa(r.Context(), quem.TenantID, usuario, de, ate)
 	if err != nil {
 		falhar(w, r, "horários livres", err)
 		return
