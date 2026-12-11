@@ -12,7 +12,11 @@ import { referencia, rotuloDoTipo } from "../rotulos";
 
 const FALHA = "Não foi possível mudar o status. Tente de novo.";
 
-export function LinhaDoRecebimento({ recebimento }: { recebimento: Recebimento }) {
+export function LinhaDoRecebimento({
+  recebimento,
+}: {
+  recebimento: Recebimento;
+}) {
   const prazo = calcularPrazo(recebimento);
   const mudar = useUpdateRecebimentoStatus();
   const marcar = (status: StatusRecebimento) =>
@@ -26,7 +30,9 @@ export function LinhaDoRecebimento({ recebimento }: { recebimento: Recebimento }
         {dinheiro(recebimento.valorAguardandoCentavos)}
       </td>
       <CelulaDoPrazo atrasado={prazo.atrasado} rotulo={rotuloDoPrazo(prazo)} />
-      <td className="px-3 py-2 text-muted-foreground">{recebimento.responsavel?.nome ?? "—"}</td>
+      <td className="px-3 py-2 text-muted-foreground">
+        {recebimento.responsavel?.nome ?? "—"}
+      </td>
       <td className="px-3 py-2 text-right print:hidden">
         <Acoes pendente={mudar.isPending} aoMarcar={marcar} />
         {mudar.isError && (
@@ -44,10 +50,17 @@ function CelulaDoPrazo(p: { atrasado: boolean; rotulo: string }) {
   return <td className={`px-3 py-2 text-xs ${classe}`}>{p.rotulo}</td>;
 }
 
-function Acoes(p: { pendente: boolean; aoMarcar: (status: StatusRecebimento) => void }) {
+function Acoes(p: {
+  pendente: boolean;
+  aoMarcar: (status: StatusRecebimento) => void;
+}) {
   return (
     <div className="flex justify-end gap-1">
-      <Button className="h-7 px-2 text-xs" disabled={p.pendente} onClick={() => p.aoMarcar("pago")}>
+      <Button
+        className="h-7 px-2 text-xs"
+        disabled={p.pendente}
+        onClick={() => p.aoMarcar("pago")}
+      >
         Marcar pago
       </Button>
       <Button
