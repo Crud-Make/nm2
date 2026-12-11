@@ -26,7 +26,8 @@ export function ReuniaoDeVenda({ contatoId }: { contatoId: string }) {
   );
 }
 
-function Reunioes({ contatoId }: { contatoId: string }) {
+// também é a aba Reuniões da ficha do lead (o app passa ao funil)
+export function Reunioes({ contatoId }: { contatoId: string }) {
   const lista = useReunioes(contatoId);
   const criar = useCriarReuniao(contatoId);
   const [escolhida, setEscolhida] = useState<string>();

@@ -41,6 +41,7 @@ function parecer(corpo: ParecerContato, janelaAbertaAte?: string) {
   const aberta = janelaAbertaAte ?? new Date(Date.now() + 3_600_000).toISOString();
   servidor.use(
     http.get("*/v1/contatos/:id/parecer", () => HttpResponse.json(corpo)),
+    http.get("*/v1/contatos/:id/reunioes-venda", () => HttpResponse.json([])),
     http.get("*/v1/conversas/:id", () =>
       HttpResponse.json({ id: CONVERSA, janelaAbertaAte: aberta }),
     ),
@@ -64,6 +65,7 @@ function montar(aoMover = vi.fn(), aoFechar = vi.fn()) {
         }}
         template={EscolherTemplate}
         ligacoes={() => null}
+        reunioes={() => null}
         aoFechar={aoFechar}
         aoMover={aoMover}
       />

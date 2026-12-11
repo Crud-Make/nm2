@@ -4,6 +4,7 @@ import { TelaDeBI } from "@/features/bi";
 import { TemplateDaConversa } from "@/features/caixa-de-entrada";
 import { PainelPorContato } from "@/features/funil";
 import { TelaDeMarketing } from "@/features/marketing";
+import { ReunioesDeVenda } from "@/features/reuniao-de-venda";
 import { MeuPainel } from "@/features/painel";
 
 import { LigacoesDoContato } from "./ligacoes-do-contato";
@@ -32,7 +33,14 @@ function TemplateDoIndicador(p: { conversaId: string; aoFechar: () => void }) {
 }
 
 function PainelDoIndicador(p: { contatoId: string; aoFechar: () => void }) {
-  return <PainelPorContato {...p} template={TemplateDoIndicador} ligacoes={LigacoesDoContato} />;
+  return (
+    <PainelPorContato
+      {...p}
+      template={TemplateDoIndicador}
+      ligacoes={LigacoesDoContato}
+      reunioes={ReunioesDeVenda}
+    />
+  );
 }
 
 const bi = createRoute({

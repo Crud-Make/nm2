@@ -1,1 +1,1 @@
-export { ReuniaoDeVenda } from "./componentes/reuniao-de-venda";
+export { ReuniaoDeVenda, Reunioes as ReunioesDeVenda } from "./componentes/reuniao-de-venda";

@@ -21,7 +21,7 @@ import { PlaybooksDoFunil } from "./playbooks-do-funil";
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
 import { PainelDoContato } from "./painel/painel-do-contato";
-import type { Ligacoes, Template } from "./painel/template";
+import type { Ligacoes, Reunioes, Template } from "./painel/template";
 import { PedidoDeMotivo } from "./pedido-de-motivo";
 import { QuadroDoFunil } from "./quadro-do-funil";
 import { TriagemDeContatos } from "./triagem-de-contatos";
@@ -30,12 +30,13 @@ interface Props {
   aoVerConversa: (conversaId: string) => void;
   template: Template;
   ligacoes: Ligacoes;
+  reunioes: Reunioes;
 }
 
 type Mover = ReturnType<typeof useMoverEtapa>;
 type Reabrir = ReturnType<typeof useReabrir>;
 
-export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
+export function TelaDoFunil({ aoVerConversa, template, ligacoes, reunioes }: Props) {
   const [busca, setBusca] = useState("");
   const termo = useDeferredValue(busca.trim().slice(0, 100));
   const quadro = useQuadro(termo);
@@ -53,7 +54,14 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   }
   return (
     <main className="flex h-full min-w-0 flex-col gap-4 overflow-auto p-4">
-      <Topo busca={busca} aoBuscar={setBusca} aoVer={aoVerConversa} aoAvisar={setAviso} aoEtapas={() => setEtapas(true)} aoPlaybooks={() => setPlaybooks(true)} />
+      <Topo
+        busca={busca}
+        aoBuscar={setBusca}
+        aoVer={aoVerConversa}
+        aoAvisar={setAviso}
+        aoEtapas={() => setEtapas(true)}
+        aoPlaybooks={() => setPlaybooks(true)}
+      />
       {etapas && <EtapasDoFunil aoFechar={() => setEtapas(false)} />}
       {playbooks && <PlaybooksDoFunil aoFechar={() => setPlaybooks(false)} />}
       <FaixaDeDistribuicao colunas={quadro.data.colunas} />
@@ -61,9 +69,7 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
         colunas={quadro.data.colunas}
         perdidos={quadro.data.perdidos}
         aoPerder={setPerdendo}
-        aoReabrir={(cartao, para) =>
-          voltar(reabrir, cartao, quadro.data.colunas, setAviso, para)
-        }
+        aoReabrir={(cartao, para) => voltar(reabrir, cartao, quadro.data.colunas, setAviso, para)}
         aoMover={(cartao, para, rotulo) => gravar(mover, cartao, para, rotulo, setAviso)}
         aoVerConversa={aoVerConversa}
         aoAbrir={(cartao) => setAberto(cartao.contatoId)}
@@ -75,6 +81,7 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
         contatoId={aberto}
         template={template}
         ligacoes={ligacoes}
+        reunioes={reunioes}
         aoFechar={() => setAberto(null)}
         aoMover={(cartao, para, rotulo) => {
           setAberto(null);
@@ -186,13 +193,23 @@ function Topo(p: {
 }) {
   return (
     <>
-      <Cabecalho busca={p.busca} aoBuscar={p.aoBuscar} aoEtapas={p.aoEtapas} aoPlaybooks={p.aoPlaybooks} />
+      <Cabecalho
+        busca={p.busca}
+        aoBuscar={p.aoBuscar}
+        aoEtapas={p.aoEtapas}
+        aoPlaybooks={p.aoPlaybooks}
+      />
       <TriagemDeContatos aoVerConversa={p.aoVer} aoAvisar={p.aoAvisar} />
     </>
   );
 }
 
-function Cabecalho(p: { busca: string; aoBuscar: (valor: string) => void; aoEtapas: () => void; aoPlaybooks: () => void }) {
+function Cabecalho(p: {
+  busca: string;
+  aoBuscar: (valor: string) => void;
+  aoEtapas: () => void;
+  aoPlaybooks: () => void;
+}) {
   const { busca, aoBuscar } = p;
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -242,6 +259,7 @@ interface PropsDoPainel {
   contatoId: string | null;
   template: Template;
   ligacoes: Ligacoes;
+  reunioes: Reunioes;
   aoFechar: () => void;
   aoMover: (cartao: CartaoFunil, para: string, rotulo: string) => void;
 }
@@ -260,6 +278,7 @@ function Painel(p: PropsDoPainel): ReactNode {
       contato={{ ...cartao, etapaRotulo: coluna?.etapa.rotulo ?? "Perdido" }}
       template={p.template}
       ligacoes={p.ligacoes}
+      reunioes={p.reunioes}
       aoFechar={p.aoFechar}
       aoMover={(para, rotulo) => p.aoMover(cartao, para, rotulo)}
     />

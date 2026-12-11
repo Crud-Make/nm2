@@ -21,6 +21,7 @@ import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 import { TelaDoFunil } from "@/features/funil";
+import { ReunioesDeVenda } from "@/features/reuniao-de-venda";
 
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
@@ -186,6 +187,7 @@ const funil = createRoute({
       <TelaDoFunil
         template={TemplateDoFunil}
         ligacoes={LigacoesDoContato}
+        reunioes={ReunioesDeVenda}
         aoVerConversa={(conversaId) =>
           void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
         }

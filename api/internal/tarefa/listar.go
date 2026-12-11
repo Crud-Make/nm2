@@ -24,10 +24,10 @@ type Pagina struct {
 
 // Filtros da lista (GET /v1/tarefas e ferramenta listar_tarefas); campo inválido (Valid false) não filtra.
 type Filtros struct {
-	ResponsavelID, ClienteID, ProcessoID, AudienciaID pgtype.UUID
-	Status, Tipo                                      pgtype.Text
-	Fatal                                             pgtype.Bool
-	De, Ate                                           pgtype.Timestamptz
+	ResponsavelID, ClienteID, ContatoID, ProcessoID, AudienciaID pgtype.UUID
+	Status, Tipo                                                 pgtype.Text
+	Fatal                                                        pgtype.Bool
+	De, Ate                                                      pgtype.Timestamptz
 }
 
 // StatusValido diz se o status está no contrato.
@@ -37,12 +37,12 @@ func StatusValido(s string) bool { return statusValidos[s] }
 // acesso não aparece (055-A1).
 func Listar(ctx context.Context, b Banco, quem sessao.Identidade, fl Filtros, pagina int32) (Pagina, error) {
 	tenant, ve := quem.TenantID, podeVerPrivado(quem.Papel)
-	f := db.ListarTarefasParams{TenantID: tenant, ResponsavelID: fl.ResponsavelID, Status: fl.Status, ClienteID: fl.ClienteID,
+	f := db.ListarTarefasParams{TenantID: tenant, ResponsavelID: fl.ResponsavelID, Status: fl.Status, ClienteID: fl.ClienteID, ContatoID: fl.ContatoID,
 		ProcessoID: fl.ProcessoID, AudienciaID: fl.AudienciaID, Fatal: fl.Fatal, Tipo: fl.Tipo, De: fl.De, Ate: fl.Ate,
 		VePrivado: ve, UsuarioID: quem.UsuarioID, Limite: porPagina, Deslocamento: (pagina - 1) * porPagina}
 	q := db.New(b)
 	total, err := q.ContarTarefas(ctx, db.ContarTarefasParams{TenantID: tenant, ResponsavelID: f.ResponsavelID, Status: f.Status,
-		ClienteID: f.ClienteID, ProcessoID: f.ProcessoID, AudienciaID: f.AudienciaID, Fatal: f.Fatal, Tipo: f.Tipo, De: f.De, Ate: f.Ate,
+		ClienteID: f.ClienteID, ContatoID: f.ContatoID, ProcessoID: f.ProcessoID, AudienciaID: f.AudienciaID, Fatal: f.Fatal, Tipo: f.Tipo, De: f.De, Ate: f.Ate,
 		VePrivado: ve, UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return Pagina{}, fmt.Errorf("contar tarefas: %w", err)
@@ -65,7 +65,7 @@ func Listar(ctx context.Context, b Banco, quem sessao.Identidade, fl Filtros, pa
 func filtrosDaURL(r *http.Request, eu pgtype.UUID) (Filtros, int32, bool) {
 	q := r.URL.Query()
 	var f Filtros
-	ok := uuidDaURL(q.Get("clienteId"), &f.ClienteID) && uuidDaURL(q.Get("processoId"), &f.ProcessoID) &&
+	ok := uuidDaURL(q.Get("clienteId"), &f.ClienteID) && uuidDaURL(q.Get("contatoId"), &f.ContatoID) && uuidDaURL(q.Get("processoId"), &f.ProcessoID) &&
 		uuidDaURL(q.Get("audienciaId"), &f.AudienciaID)
 	if resp := q.Get("responsavel"); resp == "eu" {
 		f.ResponsavelID = eu

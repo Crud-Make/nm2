@@ -182,7 +182,12 @@ function montar() {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFunil aoVerConversa={aoVer} template={SemTemplate} ligacoes={() => null} />
+      <TelaDoFunil
+        aoVerConversa={aoVer}
+        template={SemTemplate}
+        ligacoes={() => null}
+        reunioes={() => null}
+      />
     </QueryClientProvider>,
   );
   return aoVer;
