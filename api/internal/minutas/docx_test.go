@@ -81,3 +81,20 @@ func TestDocumentoValidoAceitaSoOConhecido(t *testing.T) {
 		}
 	}
 }
+
+func TestDocxVisualLaw(t *testing.T) {
+	doc := No{Type: "doc", Content: []No{
+		{Type: "quadroResumo", Content: []No{paragrafo("Ponto")}},
+		{Type: "paragraph", Content: []No{{Type: "text", Text: "chave", Marks: []Marca{{Type: "destaque"}}}}},
+	}}
+	if !conhecido(doc) {
+		t.Fatal("quadroResumo e destaque devem ser aceitos")
+	}
+	var b strings.Builder
+	corpoWord(&b, doc)
+	for _, want := range []string{`w:fill="EAF1FB"`, `<w:highlight w:val="yellow"/>`, ">Ponto<"} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("faltou %s em %s", want, b.String())
+		}
+	}
+}

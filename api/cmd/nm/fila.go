@@ -77,6 +77,14 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 // a transcrição usa a chave da OpenAI da Central (decisão 018, spec 025) dentro do teto de gasto (spec 023).
 func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
 	m.minutas.LigarLegislacao(leitorArtigos(pool))
+	m.minutas.LigarTeto(minutas.Teto{ // consenso (spec 066-C)
+		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
+		},
+		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "minutas_consenso", centavos)
+		},
+	})
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	// Sem Client.Timeout: o prazo é por parte, pelo contexto (transcricao.PrazoChamada).

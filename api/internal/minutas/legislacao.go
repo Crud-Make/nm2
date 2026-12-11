@@ -50,9 +50,9 @@ func legislacaoValida(p Pedido, modo string) error {
 	switch {
 	case p.PesquisaWeb && (modo == ModoChat || molde):
 		return ErrPesquisaWebNaoSeAplica
-	case len(p.Artigos) > 0 && molde:
+	case (len(p.Artigos) > 0 || len(p.Julgados) > 0) && molde:
 		return ErrArtigosNoMolde
-	case len(p.Artigos) > maxArtigosPedido:
+	case len(p.Artigos) > maxArtigosPedido || !julgadosValidos(p.Julgados):
 		return ErrPedidoInvalido
 	}
 	for _, a := range p.Artigos {

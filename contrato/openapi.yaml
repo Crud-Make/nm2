@@ -650,6 +650,28 @@ components:
           required: [linhaDoTempo]
           properties:
             linhaDoTempo: { type: array, items: { $ref: "#/components/schemas/Movimentacao" }, description: "e-mail e manual juntas, a mais recente primeiro" }
+    GrupoJurimetria:
+      type: object
+      additionalProperties: false
+      required: [nome, total, comSentenca]
+      properties:
+        nome: { type: string }
+        total: { type: integer }
+        comSentenca: { type: integer }
+        mediaDiasAteSentenca: { type: integer, description: "da primeira movimentação até a primeira sentença; ausente sem sentença" }
+    Jurimetria:
+      type: object
+      additionalProperties: false
+      required: [total, comSentenca, porVara, porTribunal, porArea, porSituacao, porPosicao]
+      properties:
+        total: { type: integer }
+        comSentenca: { type: integer }
+        mediaDiasAteSentenca: { type: integer }
+        porVara: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porTribunal: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porArea: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porSituacao: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porPosicao: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
     PainelProcessos:
       type: object
       description: "Somas do painel (spec 042). porAdvogado não existe: a movimentação não guarda a caixa de origem"
@@ -2046,6 +2068,15 @@ components:
         arquivo: { $ref: "#/components/schemas/ArquivoMinuta" }
         orientacao: { type: string, maxLength: 4000, description: "habilidade do próprio modelo; vazio quando não há" }
         criadoEm: { type: string, format: date-time }
+    Julgado:
+      type: object
+      required: [tribunal, numero, ementa, link]
+      properties:
+        tribunal: { type: string, minLength: 1, maxLength: 120 }
+        numero: { type: string, minLength: 1, maxLength: 120 }
+        data: { type: string, maxLength: 120, description: "como a página do tribunal mostrou; vazio quando não disse" }
+        ementa: { type: string, minLength: 1, maxLength: 2000 }
+        link: { type: string, format: uri, maxLength: 2048, description: "https em site de tribunal (*.jus.br da lista)" }
     Minuta:
       type: object
       required: [id, contatoId, titulo, instrucao, documentoIds, estado, versaoAtual, criadaEm, atualizadaEm]
@@ -2078,6 +2109,7 @@ components:
         pesquisaWeb: { type: boolean }
         pesquisaWebIndisponivel: { type: boolean, description: "pediu pesquisa web e ela não rodou (erro da busca ou desligada na conta): a minuta saiu sem ela" }
         fontes: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/FonteWeb" }, description: "páginas da web citadas na redação (decisão 022); só com pesquisaWeb" }
+        julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" }, description: "jurisprudência escolhida pelo advogado que entrou no contexto (\"Veio de\", spec 066-A)" }
         alteracoesMolde:
           type: array
           maxItems: 500
@@ -2261,6 +2293,26 @@ components:
         texto: { type: string, minLength: 1, maxLength: 4000 }
         modo: { $ref: "#/components/schemas/ModoMinuta" }
         escopo: { type: string, enum: [meu, compartilhado, escritorio], description: "escritorio só com papel gestor (senão 403)" }
+    TeseMinuta:
+      type: object
+      required: [id, titulo, area, texto, fundamentos, meu, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        area: { type: string, description: "chave da lista area_direito do escritório" }
+        texto: { type: string, minLength: 1, maxLength: 20000 }
+        fundamentos: { type: string, maxLength: 4000 }
+        meu: { type: boolean, description: "quem pede pode editar e apagar (autor ou gestor)" }
+        criadoEm: { type: string, format: date-time }
+    TeseMinutaEntrada:
+      type: object
+      required: [titulo, area, texto]
+      additionalProperties: false
+      properties:
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        area: { type: string, minLength: 1, maxLength: 60, description: "chave ligada da lista area_direito (senão 422)" }
+        texto: { type: string, minLength: 1, maxLength: 20000 }
+        fundamentos: { type: string, maxLength: 4000 }
     PastaBiblioteca:
       type: object
       required: [id, nome, meu, permissao, criadaEm]
@@ -9084,6 +9136,30 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/jurimetria:
+    get:
+      operationId: lerJurimetria
+      summary: Estatística dos processos do próprio escritório por vara, tribunal, área, situação e posição (spec 066-F)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_jurimetria, autonomia: executar, descricao: "Lê a estatística dos processos do escritório (por vara, tribunal, área, situação e dias até a sentença), com filtros", evento: nenhum }
+      parameters:
+        - { name: vara, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: tribunal, in: query, description: "sigla, ex.: TJSP", schema: { type: string, maxLength: 20 } }
+        - { name: area, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: situacao, in: query, schema: { type: string, enum: [ativo, suspenso, arquivado] } }
+      responses:
+        "200":
+          description: Totais e grupos, do maior para o menor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Jurimetria" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/processos/prazos:
     get:
       operationId: listarPrazosEmAberto
@@ -12355,6 +12431,7 @@ paths:
                 artigos: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ArtigoEscolhido" }, description: "artigos do acervo de legislação postos no contexto (spec 056, item 18); a minuta cita só estes como conferidos" }
                 pesquisaWeb: { type: boolean, default: false, description: "a IA pode pesquisar na web na redação (spec 056, item 19; decisão 022); minuta e análise; no chat → 422" }
                 pesquisaId: { type: string, format: uuid, description: "pesquisa profunda concluída do próprio advogado cujo relatório revisado entra no contexto (spec 066-E); de outra pessoa → 404, não concluída → 409, no chat → 422" }
+                julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" }, description: "julgados que o advogado escolheu da busca de jurisprudência (spec 066-A); a minuta cita só estes; link fora de site de tribunal → 422; no Molde → 422" }
                 perfilId: { type: string, format: uuid, description: "perfil de escrita do próprio advogado (spec 056, item 11), no modo minuta ou analise; ausente = sem perfil (estilo automático da 019); de outra pessoa → 404; no chat → 422" }
                 origemId: { type: string, format: uuid, description: "só no modo minuta: chat ou análise do mesmo contato que entra no contexto (\"Gerar minuta com esta conversa/análise\"); outra origem → 422, não visível → 404" }
             example: { contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10", titulo: "Petição inicial", instrucao: "Ação de cobrança", documentoIds: [], chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11" }
@@ -13216,6 +13293,105 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/teses-minuta:
+    get:
+      operationId: listarTesesMinuta
+      summary: "Banco de teses do escritório (spec 066-B); filtro por área e por palavras"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      parameters:
+        - { name: area, in: query, required: false, schema: { type: string, maxLength: 60 } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "palavras; com 'or' casa qualquer uma" }
+      responses:
+        "200":
+          description: "Teses, as mais aderentes primeiro"
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/TeseMinuta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTeseMinuta
+      summary: "Grava uma tese (do zero ou de um trecho selecionado na minuta)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeseMinutaEntrada" }
+      responses:
+        "201":
+          description: "Tese criada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeseMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/teses-minuta/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: editarTeseMinuta
+      summary: "Edita a tese (o autor, ou o gestor)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeseMinutaEntrada" }
+      responses:
+        "200":
+          description: "Tese"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeseMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarTeseMinuta
+      summary: "Apaga a tese (o autor, ou o gestor)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      responses:
+        "204": { description: "Apagada; repetir dá 404" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/biblioteca/pastas:
     get:
       operationId: listarPastasBiblioteca
@@ -13747,12 +13923,60 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/minutas/jurisprudencia:
+    post:
+      operationId: buscarJurisprudencia
+      summary: Busca jurisprudência nos sites dos tribunais (spec 066-A); a IA extrai os julgados e nada é gravado
+      description: >-
+        Pesquisa web da decisão 022 restrita a stf, stj, tst, tse, stm, TRFs, TJs e TRTs (*.jus.br). O advogado escolhe
+        quais entram no pedido (POST /v1/minutas, campo julgados). Documento sigiloso ou sigilosa=true → 422 (spec 019,
+        item 15). O custo soma no gasto de IA do escritório; no teto → 429.
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "a IA já pesquisa e extrai os julgados; escolher o que entra como fonte é do advogado (spec 066-A)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tema]
+              properties:
+                tema: { type: string, minLength: 3, maxLength: 500, description: "o que buscar; vai tarjado, dado pessoal que sobra → 422" }
+                documentoIds: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "documentos do caso; algum sigiloso → 422" }
+                sigilosa: { type: boolean, default: false, description: "minuta marcada sigilosa: não busca (422)" }
+            example: { tema: "dano moral por negativação indevida" }
+      responses:
+        "200":
+          description: Julgados achados (lista vazia quando nada veio)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [julgados]
+                properties:
+                  julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: Provedor de IA fora, lento, sem chave ou com a pesquisa web desligada (detail diz qual)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
   /v1/minutas/{id}/sugestao:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: sugerirTrecho
-      summary: A IA reescreve, resume ou fortalece um trecho; nada é gravado, o advogado aceita ou recusa
+      summary: A IA reescreve, resume, fortalece ou continua (autocompletar) um trecho; nada é gravado, o advogado aceita ou recusa
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -13760,7 +13984,7 @@ paths:
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 32768 }
       x-externos: [anthropic]
       x-agente: nao
-      x-agente-motivo: a sugestão é para o advogado aceitar ou recusar no editor
+      x-agente-motivo: a sugestão e o autocompletar são do editor, para o advogado aceitar ou recusar
       requestBody:
         required: true
         content:
@@ -13770,7 +13994,7 @@ paths:
               required: [trecho, acao]
               properties:
                 trecho: { type: string, minLength: 1, maxLength: 8000 }
-                acao: { type: string, enum: [reescrever, resumir, fortalecer] }
+                acao: { type: string, enum: [reescrever, resumir, fortalecer, continuar, quadro_resumo, linha_do_tempo], description: "continuar = autocompletar do editor (spec 066-D): 1 ou 2 frases depois do trecho, modelo rápido, com título e fontes da minuta. Visual Law (spec 066-G): quadro_resumo devolve de 3 a 6 linhas '- ponto'; linha_do_tempo devolve linhas 'data | fato' (só '-' quando não há fato datado)" }
             example: { trecho: "O autor sofreu danos.", acao: "fortalecer" }
       responses:
         "200":
@@ -13795,6 +14019,67 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503":
           description: Provedor de IA fora, lento ou sem chave (detail diz qual)
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/minutas/{id}/consenso:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: pedirConsenso
+      summary: "Consenso (spec 066-C): a pergunta sobre a minuta vai a 3 modelos em paralelo e uma síntese aponta acordos, divergências e a resposta recomendada; nada é gravado, o custo soma na minuta e no gasto da IA"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384, timeout: "2 min por modelo" }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: o consenso é o advogado comparando respostas no editor; o agente de minutas não tem ferramentas (spec 019, item 11)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pergunta]
+              properties:
+                pergunta: { type: string, minLength: 1, maxLength: 4000 }
+            example: { pergunta: "Cabe pedir dano moral in re ipsa neste caso?" }
+      responses:
+        "200":
+          description: "Opiniões (a que falhou vem com motivoFalha) e a síntese delas"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [opinioes, acordos, divergencias, recomendada]
+                properties:
+                  opinioes:
+                    type: array
+                    items:
+                      type: object
+                      required: [modelo]
+                      properties:
+                        modelo: { type: string }
+                        texto: { type: string }
+                        motivoFalha: { type: string }
+                  acordos: { type: array, items: { type: string } }
+                  divergencias: { type: array, items: { type: string } }
+                  recomendada: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: "A minuta não está pronta; ou minuta do modo chat"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "Todos os modelos falharam, ou o teto de gasto da IA foi atingido (detail diz qual)"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

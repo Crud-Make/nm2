@@ -45,6 +45,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/descartar", Handler: proteger(30, m.descartarHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/docx", Handler: proteger(30, m.exportarDocxHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/sugestao", Handler: limitarCorpo(corpoMaxSugestao, proteger(20, m.sugerirHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/consenso", Handler: limitarCorpo(corpoMaxConsenso, proteger(5, m.consensoHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/revisoes", Handler: proteger(120, m.listarRevisoesHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/revisoes", Handler: cortarCorpo(envioRevisao.maximo, proteger(5, m.pedirRevisaoHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/revisoes/{id}", Handler: proteger(120, m.verRevisaoHTTP)},
@@ -60,7 +61,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPut, Caminho: "/v1/perfis-escrita/{id}", Handler: limitarCorpo(corpoMaxPerfil, proteger(30, m.editarPerfilHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/perfis-escrita/{id}", Handler: proteger(30, m.apagarPerfilHTTP)},
 	}
-	return slices.Concat(rotas, m.rotasLotes(proteger), m.rotasEditor(v), m.rotasMalaDireta(v), m.rotasPromptsPDF(proteger), m.rotasPesquisaProfunda(proteger))
+	return slices.Concat(rotas, m.rotasLotes(proteger), m.rotasEditor(v), m.rotasMalaDireta(v), m.rotasPromptsPDF(proteger), m.rotasTeses(proteger), m.rotasPesquisaProfunda(proteger))
 }
 
 // rotasLotes: o lote de minutas e a análise em lote (a mala direta tem as próprias).

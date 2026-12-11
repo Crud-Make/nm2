@@ -79,6 +79,8 @@ describe("sigilo", () => {
       aoMudarArtigos: () => {},
       pesquisaId: "",
       aoMudarPesquisa: () => {},
+      julgados: [],
+      aoMudarJulgados: () => {},
     };
     montar(
       <PassoContexto

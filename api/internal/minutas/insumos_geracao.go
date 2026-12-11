@@ -50,6 +50,11 @@ func (m *Modulo) lerInsumos(ctx context.Context, mi db.Minuta, orientacaoModelo 
 		in.orientacoes = append(in.orientacoes, "Orientação do modelo de peça: "+o)
 		in.orientacaoModelo = true
 	}
+	teses, err := m.tesesParaGeracao(ctx, mi)
+	if err != nil {
+		return insumos{}, err
+	}
+	in.orientacoes = append(in.orientacoes, teses...)
 	if !mi.CriadaPor.Valid {
 		return in, nil
 	}

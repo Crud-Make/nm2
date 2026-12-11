@@ -2,8 +2,10 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useDocumentos, type DocumentoDoProcesso } from "../api/arquivos";
+import type { Julgado } from "../api/jurisprudencia";
 import type { ArtigoEscolhido } from "../api/legislacao";
 import { estadoDoDocumento } from "../formatacao";
+import { JurisprudenciaDoPedido } from "./jurisprudencia-do-pedido";
 import { LegislacaoDoPedido } from "./legislacao-do-pedido";
 import { PesquisaProfundaDoPedido } from "./pesquisa-profunda";
 
@@ -21,11 +23,22 @@ interface PropsDoPasso extends Props {
   aoMudarArtigos: (artigos: ArtigoEscolhido[]) => void;
   pesquisaId: string;
   aoMudarPesquisa: (pesquisaId: string) => void;
+  julgados: Julgado[];
+  aoMudarJulgados: (julgados: Julgado[]) => void;
 }
 
 // ficha e resumo da conversa entram sozinhos; aqui o advogado escolhe os documentos prontos e a legislação
 export function PassoContexto(passo: PropsDoPasso) {
-  const { aoSeguir, artigos, aoMudarArtigos, pesquisaId, aoMudarPesquisa, ...props } = passo;
+  const {
+    aoSeguir,
+    artigos,
+    aoMudarArtigos,
+    julgados,
+    aoMudarJulgados,
+    pesquisaId,
+    aoMudarPesquisa,
+    ...props
+  } = passo;
   return (
     <div className="space-y-3">
       <p className="text-sm">
@@ -34,6 +47,12 @@ export function PassoContexto(passo: PropsDoPasso) {
       </p>
       <Documentos {...props} />
       <LegislacaoDoPedido escolhidos={artigos} aoMudar={aoMudarArtigos} />
+      <JurisprudenciaDoPedido
+        escolhidos={julgados}
+        aoMudar={aoMudarJulgados}
+        documentoIds={props.marcados}
+        sigilosa={props.sigilosa}
+      />
       <PesquisaProfundaDoPedido
         sigilosa={props.sigilosa}
         anexada={pesquisaId}

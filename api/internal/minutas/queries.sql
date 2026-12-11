@@ -113,11 +113,11 @@ WITH docs AS (
 ), resumo AS (SELECT count(*) AS achados, coalesce(bool_or(sigiloso), false) AS algum_sigiloso FROM docs)
 INSERT INTO minutas (tenant_id, contato_id, modelo_id, titulo, instrucao, documento_ids, chave_idempotencia, criada_por,
     lote_id, sigilosa, esforco, tamanho, planejamento, modo, origem_id, perfil_id, aderencia, artigos, pesquisa_web,
-    biblioteca_item_ids, pesquisa_profunda_id, estado)
+    biblioteca_item_ids, julgados, pesquisa_profunda_id, estado)
 SELECT @tenant_id, @contato_id, sqlc.narg(modelo_id), @titulo, @instrucao, @documento_ids::uuid[], @chave_idempotencia,
     sqlc.narg(criada_por), sqlc.narg(lote_id), @sigilosa::boolean OR resumo.algum_sigiloso, @esforco, @tamanho, @planejamento,
     @modo, sqlc.narg(origem_id), sqlc.narg(perfil_id), @aderencia, sqlc.narg(artigos),
-    @pesquisa_web, coalesce(sqlc.narg(biblioteca_item_ids)::uuid[], '{}'), sqlc.narg(pesquisa_profunda_id),
+    @pesquisa_web, coalesce(sqlc.narg(biblioteca_item_ids)::uuid[], '{}'), sqlc.narg(julgados), sqlc.narg(pesquisa_profunda_id),
     CASE WHEN @modo = 'chat' THEN 'pronta' ELSE 'gerando' END
 FROM resumo
 WHERE resumo.achados = (SELECT count(DISTINCT d) FROM unnest(@documento_ids::uuid[]) AS d)
@@ -954,3 +954,35 @@ WHERE tenant_id = @tenant_id AND id = @id AND estado NOT IN ('concluida', 'falho
 -- O advogado revisa o relatório depois de concluída; só quem pediu.
 UPDATE pesquisas_profundas SET relatorio = @relatorio, atualizado_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND criado_por = @criado_por AND estado = 'concluida';
+
+-- name: CriarTeseMinuta :one
+INSERT INTO teses_minuta (tenant_id, titulo, area, texto, fundamentos, criado_por)
+VALUES (@tenant_id, @titulo, @area, @texto, @fundamentos, @criado_por)
+RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em;
+
+-- name: ListarTesesMinuta :many
+-- Filtro opcional por área e por palavras (qualquer uma: websearch com "or"); as mais aderentes primeiro.
+SELECT id, titulo, area, texto, fundamentos, criado_por, criado_em FROM teses_minuta
+WHERE tenant_id = @tenant_id
+  AND (sqlc.narg(area)::text IS NULL OR area = sqlc.narg(area))
+  AND (sqlc.narg(busca)::text IS NULL OR busca @@ websearch_to_tsquery('portuguese', sqlc.narg(busca)))
+ORDER BY CASE WHEN sqlc.narg(busca)::text IS NULL THEN 0
+    ELSE ts_rank(busca, websearch_to_tsquery('portuguese', sqlc.narg(busca))) END DESC, titulo, id
+LIMIT @limite;
+
+-- name: AcharTeseMinuta :one
+SELECT id, titulo, area, texto, fundamentos, criado_por, criado_em FROM teses_minuta
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: EditarTeseMinuta :one
+UPDATE teses_minuta SET titulo = @titulo, area = @area, texto = @texto, fundamentos = @fundamentos, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em;
+
+-- name: ApagarTeseMinuta :execrows
+DELETE FROM teses_minuta WHERE tenant_id = @tenant_id AND id = @id;
+-- name: AlgumDocumentoSigiloso :one
+-- Pesquisa de jurisprudência (spec 066-A): documento sigiloso do tenant entre os escolhidos barra a busca externa
+-- (spec 019, item 15).
+SELECT coalesce(bool_or(sigiloso), false)::boolean FROM arquivos_minuta
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);

@@ -1,7 +1,7 @@
 import { SITUACOES } from "./formatacao";
 import type { Situacao } from "./tipos";
 
-export const AREAS = ["painel", "processos", "movimentacoes", "prazos"] as const;
+export const AREAS = ["painel", "processos", "movimentacoes", "prazos", "jurimetria"] as const;
 export const PERIODOS = ["hoje", "7", "30", "tudo"] as const;
 
 export type Area = (typeof AREAS)[number];
