@@ -8,8 +8,8 @@ export function OQueMudou({ minuta }: { minuta: Minuta }) {
   if (minuta.versaoAtual > 1) {
     return (
       <p role="note" className="text-sm text-atencao">
-        A lista do que mudou vale para a versão gerada; o .docx agora sai sem a formatação do
-        modelo.
+        A lista do que mudou vale para a versão gerada; o .docx agora sai sem a
+        formatação do modelo.
       </p>
     );
   }
@@ -25,7 +25,9 @@ function ListaDoQueMudou({ minuta }: { minuta: Minuta }) {
         O que mudou
       </h2>
       {alteracoes.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum trecho do modelo foi trocado.</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhum trecho do modelo foi trocado.
+        </p>
       ) : (
         <>
           <p className="text-xs text-muted-foreground tabular-nums">
@@ -55,13 +57,16 @@ function Alteracao({ alteracao }: { alteracao: AlteracaoMolde }) {
     >
       <p className="text-xs text-muted-foreground tabular-nums">
         Parágrafo {paragrafo}
-        {conferir && <span className="ml-2 font-medium text-atencao">Conferir</span>}
+        {conferir && (
+          <span className="ml-2 font-medium text-atencao">Conferir</span>
+        )}
       </p>
       {conferir ? (
         <>
           <p>{antes}</p>
           <p className="text-atencao">
-            Não deu para trocar com segurança; o trecho ficou marcado [CONFERIR]. Sugerido: {depois}
+            Não deu para trocar com segurança; o trecho ficou marcado
+            [CONFERIR]. Sugerido: {depois}
           </p>
         </>
       ) : (

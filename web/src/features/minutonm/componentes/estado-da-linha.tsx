@@ -9,12 +9,13 @@ import { mensagemDoErroDoLote } from "./erro-do-lote";
 
 const BOLINHA = "size-2 shrink-0 rounded-full"; // unslop-ignore: ponto de 8px do estado, não botão
 
-const ESTADOS: Record<LinhaDoLote["estado"], { texto: string; ponto: string }> = {
-  gerando: { texto: "Gerando", ponto: "bg-atencao animate-pulse" },
-  pronta: { texto: "Pronta", ponto: "bg-canal-acento" },
-  falhou: { texto: "Não gerada", ponto: "bg-destructive" },
-  erro: { texto: "Com erro", ponto: "bg-destructive" },
-};
+const ESTADOS: Record<LinhaDoLote["estado"], { texto: string; ponto: string }> =
+  {
+    gerando: { texto: "Gerando", ponto: "bg-atencao animate-pulse" },
+    pronta: { texto: "Pronta", ponto: "bg-canal-acento" },
+    falhou: { texto: "Não gerada", ponto: "bg-destructive" },
+    erro: { texto: "Com erro", ponto: "bg-destructive" },
+  };
 
 // ponto e texto juntos; com falha ou erro, o motivo logo abaixo
 export function EstadoDaLinha({ linha }: { linha: LinhaDoLote }) {
@@ -27,7 +28,10 @@ export function EstadoDaLinha({ linha }: { linha: LinhaDoLote }) {
           ruim && "font-medium text-destructive",
         )}
       >
-        <span aria-hidden className={cn(BOLINHA, ESTADOS[linha.estado].ponto)} />
+        <span
+          aria-hidden
+          className={cn(BOLINHA, ESTADOS[linha.estado].ponto)}
+        />
         {ESTADOS[linha.estado].texto}
       </span>
       {ruim && linha.motivo !== undefined && (
@@ -68,7 +72,10 @@ export function BotaoDeBaixar<V>({ baixar, valor, ...p }: PropsDoBaixar<V>) {
       </Button>
       {baixar.isError && meu && (
         <span role="alert" className="text-sm text-destructive">
-          {mensagemDoErroDoLote(baixar.error, "Não foi possível baixar. Tente de novo.")}
+          {mensagemDoErroDoLote(
+            baixar.error,
+            "Não foi possível baixar. Tente de novo.",
+          )}
         </span>
       )}
     </span>

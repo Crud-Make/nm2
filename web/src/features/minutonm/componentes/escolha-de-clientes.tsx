@@ -18,11 +18,17 @@ interface Props {
 }
 
 // busca pelo nome e junta os clientes do lote; no lote com molde, o primeiro escolhido é o molde
-export function EscolhaDeClientes({ escolhidos, aoMudar, comMolde = true }: Props) {
+export function EscolhaDeClientes({
+  escolhidos,
+  aoMudar,
+  comMolde = true,
+}: Props) {
   const [busca, setBusca] = useState("");
   const achados = useBuscarContatos(busca);
   const cheio = escolhidos.length >= MAXIMO_DO_LOTE;
-  const livres = (achados.data ?? []).filter((c) => !escolhidos.some((e) => e.id === c.id));
+  const livres = (achados.data ?? []).filter(
+    (c) => !escolhidos.some((e) => e.id === c.id),
+  );
   return (
     <div className="space-y-2">
       <Label htmlFor="busca-do-lote">
@@ -40,7 +46,11 @@ export function EscolhaDeClientes({ escolhidos, aoMudar, comMolde = true }: Prop
         livres={cheio ? [] : livres}
         aoIncluir={(c) => aoMudar([...escolhidos, c])}
       />
-      <Escolhidos escolhidos={escolhidos} aoMudar={aoMudar} comMolde={comMolde} />
+      <Escolhidos
+        escolhidos={escolhidos}
+        aoMudar={aoMudar}
+        comMolde={comMolde}
+      />
     </div>
   );
 }
@@ -80,21 +90,32 @@ interface PropsDosAchados {
 function Achados({ achados, livres, aoIncluir }: PropsDosAchados) {
   return (
     <>
-      {achados.isFetching && <p className="text-sm text-muted-foreground">Buscando…</p>}
+      {achados.isFetching && (
+        <p className="text-sm text-muted-foreground">Buscando…</p>
+      )}
       {achados.isError && (
         <p role="alert" className="text-sm text-destructive">
           Não foi possível buscar os clientes.
         </p>
       )}
       {achados.isSuccess && livres.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nenhum cliente com esse nome.</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhum cliente com esse nome.
+        </p>
       )}
       {livres.length > 0 && (
         <ul className="divide-y border-y">
           {livres.map((c) => (
-            <li key={c.id} className="flex items-center justify-between py-1 text-sm">
+            <li
+              key={c.id}
+              className="flex items-center justify-between py-1 text-sm"
+            >
               {c.nome}
-              <Button variante="fantasma" className="h-8" onClick={() => aoIncluir(c)}>
+              <Button
+                variante="fantasma"
+                className="h-8"
+                onClick={() => aoIncluir(c)}
+              >
                 Incluir
               </Button>
             </li>

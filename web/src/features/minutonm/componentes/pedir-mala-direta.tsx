@@ -5,7 +5,10 @@ import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
 import { useModelos } from "../api/arquivos";
-import { useEnviarPlanilha, type PlanilhaDoLote } from "../api/arquivos-do-lote";
+import {
+  useEnviarPlanilha,
+  type PlanilhaDoLote,
+} from "../api/arquivos-do-lote";
 import { usePedirLote } from "../api/lotes";
 import { detalheDoErro } from "../api/problema";
 import { AmostraDaPlanilha } from "./amostra-da-planilha";
@@ -23,7 +26,11 @@ function useMalaDireta(aoCriar: (loteId: string) => void) {
   const [planilha, setPlanilha] = useState<PlanilhaDoLote | null>(null);
   const [titulo, setTitulo] = useState("");
   const [chave] = useState(() => crypto.randomUUID());
-  const pode = modeloId !== "" && planilha !== null && titulo.trim() !== "" && !pedir.isPending;
+  const pode =
+    modeloId !== "" &&
+    planilha !== null &&
+    titulo.trim() !== "" &&
+    !pedir.isPending;
   const enviar = () => {
     if (planilha === null) return;
     pedir.mutate(
@@ -37,10 +44,24 @@ function useMalaDireta(aoCriar: (loteId: string) => void) {
       { onSuccess: (lote) => aoCriar(lote.id) },
     );
   };
-  return { pedir, pode, enviar, modeloId, setModeloId, planilha, setPlanilha, titulo, setTitulo };
+  return {
+    pedir,
+    pode,
+    enviar,
+    modeloId,
+    setModeloId,
+    planilha,
+    setPlanilha,
+    titulo,
+    setTitulo,
+  };
 }
 
-export function PedirMalaDireta({ aoCriar }: { aoCriar: (loteId: string) => void }) {
+export function PedirMalaDireta({
+  aoCriar,
+}: {
+  aoCriar: (loteId: string) => void;
+}) {
   const p = useMalaDireta(aoCriar);
   return (
     <form
@@ -52,8 +73,8 @@ export function PedirMalaDireta({ aoCriar }: { aoCriar: (loteId: string) => void
       }}
     >
       <p className="text-sm text-muted-foreground">
-        Cada linha da planilha vira um documento do modelo, com os campos {"{{coluna}}"} trocados
-        pelos valores da linha.
+        Cada linha da planilha vira um documento do modelo, com os campos{" "}
+        {"{{coluna}}"} trocados pelos valores da linha.
       </p>
       <ModeloDaMalaDireta valor={p.modeloId} aoMudar={p.setModeloId} />
       <PlanilhaDaMalaDireta planilha={p.planilha} aoMudar={p.setPlanilha} />
@@ -73,7 +94,9 @@ function ErroDaMalaDireta({ erro }: { erro: unknown }) {
   if (erro instanceof ErroDaApi && erro.titulo === CAMPOS_FORA) {
     return (
       <div role="alert" className="border-l-2 border-destructive pl-3 text-sm">
-        <p className="font-medium text-destructive">Nenhum documento foi gerado.</p>
+        <p className="font-medium text-destructive">
+          Nenhum documento foi gerado.
+        </p>
         <p>{detalheDoErro(erro)}</p>
         <p className="text-muted-foreground">
           Inclua essas colunas na planilha e envie de novo, ou troque o modelo.
@@ -83,15 +106,25 @@ function ErroDaMalaDireta({ erro }: { erro: unknown }) {
   }
   return (
     <p role="alert" className="text-sm text-destructive">
-      {mensagemDoErroDoLote(erro, "Não foi possível gerar os documentos. Tente de novo.", {
-        404: "O modelo ou a planilha não foi encontrado. Escolha o modelo e envie a planilha de novo.",
-        409: "O modelo ainda está sendo lido. Tente de novo em instantes.",
-      })}
+      {mensagemDoErroDoLote(
+        erro,
+        "Não foi possível gerar os documentos. Tente de novo.",
+        {
+          404: "O modelo ou a planilha não foi encontrado. Escolha o modelo e envie a planilha de novo.",
+          409: "O modelo ainda está sendo lido. Tente de novo em instantes.",
+        },
+      )}
     </p>
   );
 }
 
-function ModeloDaMalaDireta({ valor, aoMudar }: { valor: string; aoMudar: (id: string) => void }) {
+function ModeloDaMalaDireta({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (id: string) => void;
+}) {
   const modelos = useModelos();
   const vazio = modelos.isSuccess && modelos.data.length === 0;
   return (
@@ -119,7 +152,8 @@ function ModeloDaMalaDireta({ valor, aoMudar }: { valor: string; aoMudar: (id: s
       </select>
       {vazio && (
         <p className="text-sm text-muted-foreground">
-          Nenhum modelo de peça ainda. Suba um .docx em Modelos de peça, na aba Minutas.
+          Nenhum modelo de peça ainda. Suba um .docx em Modelos de peça, na aba
+          Minutas.
         </p>
       )}
     </div>
@@ -135,7 +169,9 @@ function PlanilhaDaMalaDireta({ planilha, aoMudar }: PropsDaPlanilha) {
   const enviar = useEnviarPlanilha();
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">Planilha (CSV ou XLSX, até 200 linhas)</p>
+      <p className="text-sm font-medium">
+        Planilha (CSV ou XLSX, até 200 linhas)
+      </p>
       <EscolherArquivo
         rotulo={planilha === null ? "Enviar planilha" : "Trocar planilha"}
         aceita={PLANILHA}
@@ -152,7 +188,8 @@ function PlanilhaDaMalaDireta({ planilha, aoMudar }: PropsDaPlanilha) {
       )}
       {planilha === null ? (
         <p className="text-sm text-muted-foreground">
-          A primeira linha da planilha são os nomes das colunas, iguais aos campos do modelo.
+          A primeira linha da planilha são os nomes das colunas, iguais aos
+          campos do modelo.
         </p>
       ) : (
         <AmostraDaPlanilha planilha={planilha} />

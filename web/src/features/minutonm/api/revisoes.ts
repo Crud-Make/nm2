@@ -16,7 +16,8 @@ const INTERVALO_REVISANDO_MS = 4000;
 export function useRevisoes() {
   return useQuery({
     queryKey: chaves.revisoes,
-    queryFn: async () => exigir(await cliente.GET("/v1/revisoes"), "listar revisões").itens,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/revisoes"), "listar revisões").itens,
     refetchInterval: (consulta) =>
       consulta.state.data?.some((r) => r.estado === "revisando") === true
         ? INTERVALO_REVISANDO_MS
@@ -40,7 +41,8 @@ export function usePedirRevisao() {
         }),
         "pedir revisão",
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.revisoes }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: chaves.revisoes }),
   });
 }
 
@@ -49,9 +51,12 @@ export function useTentarRevisaoDeNovo() {
   return useMutation({
     mutationFn: async (id: string) =>
       exigir(
-        await cliente.POST("/v1/revisoes/{id}/tentar-de-novo", { params: { path: { id } } }),
+        await cliente.POST("/v1/revisoes/{id}/tentar-de-novo", {
+          params: { path: { id } },
+        }),
         "tentar a revisão de novo",
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.revisoes }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: chaves.revisoes }),
   });
 }

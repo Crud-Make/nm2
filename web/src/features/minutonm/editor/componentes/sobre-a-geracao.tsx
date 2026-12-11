@@ -25,16 +25,23 @@ const PASSOS: Record<"minuta" | "analise", [Etapa, string][]> = {
   ],
 };
 
-export function EtapaDaGeracao({ minuta }: { minuta: Pick<Minuta, "modo" | "etapa"> }) {
+export function EtapaDaGeracao({
+  minuta,
+}: {
+  minuta: Pick<Minuta, "modo" | "etapa">;
+}) {
   const { etapa } = minuta;
-  if (etapa === undefined) return <>Ela abre aqui sozinha quando ficar pronta.</>;
+  if (etapa === undefined)
+    return <>Ela abre aqui sozinha quando ficar pronta.</>;
   const passos = PASSOS[modoDe(minuta) === "analise" ? "analise" : "minuta"];
   const ordem = passos.findIndex(([e]) => e === etapa);
   const passo = passos[ordem];
-  if (passo === undefined) return <>Ela abre aqui sozinha quando ficar pronta.</>;
+  if (passo === undefined)
+    return <>Ela abre aqui sozinha quando ficar pronta.</>;
   return (
     <span aria-live="polite">
-      Passo {ordem + 1} de {passos.length}: {passo[1]}. Ela abre aqui sozinha quando ficar pronta.
+      Passo {ordem + 1} de {passos.length}: {passo[1]}. Ela abre aqui sozinha
+      quando ficar pronta.
     </span>
   );
 }
@@ -65,7 +72,9 @@ function OQueEntrou({ minuta }: { minuta: Minuta }) {
         <span>
           Orientações usadas:{" "}
           {habilidades
-            .map((h) => (h.origem === "modelo" ? `${h.nome} (do modelo)` : h.nome))
+            .map((h) =>
+              h.origem === "modelo" ? `${h.nome} (do modelo)` : h.nome,
+            )
             .join(", ")}
         </span>
       )}

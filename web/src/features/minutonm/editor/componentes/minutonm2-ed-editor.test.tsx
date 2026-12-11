@@ -1,8 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { Alteracao } from "../api/alteracoes";
 import type { Citacao } from "../api/citacoes";
@@ -23,13 +37,21 @@ const doc = (texto: string) => ({
   content: [
     {
       type: "paragraph",
-      content: [{ type: "text", text: "Dos fatos (exemplo). REsp 1.234.567/SP [CONFERIR]" }],
+      content: [
+        {
+          type: "text",
+          text: "Dos fatos (exemplo). REsp 1.234.567/SP [CONFERIR]",
+        },
+      ],
     },
     { type: "paragraph", content: [{ type: "text", text: texto }] },
   ],
 });
 
-function minuta(versaoAtual = 1, texto = "O autor pede danos morais e materiais."): Minuta {
+function minuta(
+  versaoAtual = 1,
+  texto = "O autor pede danos morais e materiais.",
+): Minuta {
   return {
     id: ID,
     contatoId: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10",
@@ -85,16 +107,24 @@ function servir() {
   const estado = { versao: 1, alteracao: alteracao(), leiturasDeAlteracoes: 0 };
   servidor.use(
     http.get("*/v1/minutas/:id", () =>
-      HttpResponse.json(estado.versao === 1 ? minuta() : minuta(2, "O autor pede danos morais.")),
+      HttpResponse.json(
+        estado.versao === 1
+          ? minuta()
+          : minuta(2, "O autor pede danos morais."),
+      ),
     ),
     http.get("*/v1/timbrado", () => new HttpResponse(null, { status: 404 })),
-    http.get("*/v1/minutas/:id/conversa", () => HttpResponse.json(conversa([estado.alteracao]))),
+    http.get("*/v1/minutas/:id/conversa", () =>
+      HttpResponse.json(conversa([estado.alteracao])),
+    ),
     http.get("*/v1/minutas/:id/alteracoes", () => {
       estado.leiturasDeAlteracoes++;
       return HttpResponse.json({ itens: [estado.alteracao] });
     }),
   );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <EditorDaMinuta minutaId={ID} />
@@ -113,32 +143,43 @@ describe("chat do documento", () => {
   it("marca a alteração no texto e aceitar traz a versão nova", async () => {
     const estado = servir();
     await waitFor(() =>
-      expect(document.querySelector(".ProseMirror del.alteracao-removida")?.textContent).toBe(
-        "danos morais e materiais",
-      ),
+      expect(
+        document.querySelector(".ProseMirror del.alteracao-removida")
+          ?.textContent,
+      ).toBe("danos morais e materiais"),
     );
-    expect(document.querySelector(".ProseMirror ins.alteracao-inserida")?.textContent).toBe(
-      "danos morais",
-    );
+    expect(
+      document.querySelector(".ProseMirror ins.alteracao-inserida")
+        ?.textContent,
+    ).toBe("danos morais");
     let decisao = "";
     servidor.use(
       http.put("*/v1/minutas/:id/alteracoes/:aid", async ({ request }) => {
         decisao = ((await request.json()) as { decisao: string }).decisao;
         estado.versao = 2;
         estado.alteracao = alteracao("aceita");
-        return HttpResponse.json({ alteracao: estado.alteracao, versaoAtual: 2 });
+        return HttpResponse.json({
+          alteracao: estado.alteracao,
+          versaoAtual: 2,
+        });
       }),
     );
     await abrir("Chat do documento");
     expect(await screen.findByText("Tirei os danos materiais.")).toBeTruthy();
     expect(screen.getByText("1 alteração pendente")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Aceitar" }));
-    await waitFor(() => expect(texto()).toContain("O autor pede danos morais."));
+    await waitFor(() =>
+      expect(texto()).toContain("O autor pede danos morais."),
+    );
     expect(decisao).toBe("aceitar");
     await waitFor(() =>
-      expect(document.querySelector(".ProseMirror .alteracao-removida")).toBeNull(),
+      expect(
+        document.querySelector(".ProseMirror .alteracao-removida"),
+      ).toBeNull(),
     );
-    expect(await screen.findByText(/Alteração · parágrafo 2 · Aceita/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Alteração · parágrafo 2 · Aceita/),
+    ).toBeTruthy();
   });
 
   it("409 ao aceitar recarrega as alterações e avisa", async () => {
@@ -146,7 +187,10 @@ describe("chat do documento", () => {
     servidor.use(
       http.put("*/v1/minutas/:id/alteracoes/:aid", () => {
         estado.alteracao = alteracao("vencida");
-        return HttpResponse.json({ status: 409, title: "vencida" }, { status: 409 });
+        return HttpResponse.json(
+          { status: 409, title: "vencida" },
+          { status: 409 },
+        );
       }),
     );
     await abrir("Chat do documento");
@@ -154,7 +198,9 @@ describe("chat do documento", () => {
     expect((await screen.findByRole("alert")).textContent).toContain(
       "A minuta mudou depois da proposta",
     );
-    expect(await screen.findByText(/Vencida: a minuta mudou antes da decisão/)).toBeTruthy();
+    expect(
+      await screen.findByText(/Vencida: a minuta mudou antes da decisão/),
+    ).toBeTruthy();
     expect(estado.leiturasDeAlteracoes).toBeGreaterThan(1);
   });
 
@@ -162,19 +208,26 @@ describe("chat do documento", () => {
     servir();
     let corpo = {};
     servidor.use(
-      http.post("*/v1/minutas/:id/alteracoes/decidir-todas", async ({ request }) => {
-        corpo = (await request.json()) as object;
-        return HttpResponse.json({ decididas: 1, versaoAtual: 1 });
-      }),
+      http.post(
+        "*/v1/minutas/:id/alteracoes/decidir-todas",
+        async ({ request }) => {
+          corpo = (await request.json()) as object;
+          return HttpResponse.json({ decididas: 1, versaoAtual: 1 });
+        },
+      ),
     );
     await abrir("Chat do documento");
-    fireEvent.click(await screen.findByRole("button", { name: "Recusar todas" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Recusar todas" }),
+    );
     await waitFor(() => expect(corpo).toEqual({ decisao: "recusar" }));
     document.querySelector(".ProseMirror p")?.append(" novo");
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Aceitar todas" }).hasAttribute("disabled")).toBe(
-        true,
-      ),
+      expect(
+        screen
+          .getByRole("button", { name: "Aceitar todas" })
+          .hasAttribute("disabled"),
+      ).toBe(true),
     );
     expect(screen.getByText(/Salve a minuta antes de aceitar/)).toBeTruthy();
   });
@@ -187,7 +240,10 @@ describe("pedido no chat do documento", () => {
     servidor.use(
       http.post("*/v1/minutas/:id/conversa", async ({ request }) => {
         corpo = (await request.json()) as typeof corpo;
-        return HttpResponse.json({ ...conversa([]), respondendo: true }, { status: 202 });
+        return HttpResponse.json(
+          { ...conversa([]), respondendo: true },
+          { status: 202 },
+        );
       }),
     );
     await abrir("Chat do documento");
@@ -230,19 +286,30 @@ describe("citações e PDF", () => {
       ),
       http.post("*/v1/minutas/:id/citacoes/conferir", async ({ request }) => {
         base = ((await request.json()) as { versaoBase: number }).versaoBase;
-        return HttpResponse.json({ status: 409, title: "mudou" }, { status: 409 });
+        return HttpResponse.json(
+          { status: 409, title: "mudou" },
+          { status: 409 },
+        );
       }),
     );
     await abrir("Citações");
-    const lista = await screen.findByRole("list", { name: "Lista de citações" });
+    const lista = await screen.findByRole("list", {
+      name: "Lista de citações",
+    });
     const itens = within(lista).getAllByRole("listitem");
     expect(itens[0]?.textContent).toContain("REsp 1.234.567/SP");
-    expect(itens[0]?.textContent).toContain("Conferir · jurisprudência · sem fonte no contexto");
+    expect(itens[0]?.textContent).toContain(
+      "Conferir · jurisprudência · sem fonte no contexto",
+    );
     expect(itens[1]?.textContent).toContain("Conferida no acervo");
     expect(screen.getByText(/2 citações · 1 para conferir/)).toBeTruthy();
-    expect(document.querySelector(".marcacao-conferir")?.textContent).toBe("[CONFERIR]");
+    expect(document.querySelector(".marcacao-conferir")?.textContent).toBe(
+      "[CONFERIR]",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Conferir citações" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("A minuta mudou antes");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "A minuta mudou antes",
+    );
     expect(base).toBe(1);
   });
 
@@ -261,8 +328,12 @@ describe("citações e PDF", () => {
       "Outro PDF do escritório está sendo gerado agora",
     );
     expect(screen.getByRole("button", { name: "Baixar .docx" })).toBeTruthy();
-    const imprimir = vi.spyOn(window, "print").mockImplementation(() => undefined);
-    fireEvent.click(screen.getByRole("button", { name: "Imprimir como PDF pelo navegador" }));
+    const imprimir = vi
+      .spyOn(window, "print")
+      .mockImplementation(() => undefined);
+    fireEvent.click(
+      screen.getByRole("button", { name: "Imprimir como PDF pelo navegador" }),
+    );
     expect(imprimir).toHaveBeenCalled();
   });
 });

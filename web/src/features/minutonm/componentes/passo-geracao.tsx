@@ -40,7 +40,8 @@ export function PassoGeracao({ minutaId, aoAbrir, aoPedirOutra }: Props) {
   if (minuta.estado === "falhou") {
     return <FalhaNaGeracao minuta={minuta} aoPedirOutra={aoPedirOutra} />;
   }
-  if (minuta.estado === "aguardando_roteiro") return <TelaDoRoteiro minutaId={minuta.id} />;
+  if (minuta.estado === "aguardando_roteiro")
+    return <TelaDoRoteiro minutaId={minuta.id} />;
   if (minuta.estado === "pronta") return <Abrindo minuta={minuta} />;
   return (
     <p role="status" className="text-sm">
@@ -54,12 +55,20 @@ function Abrindo({ minuta }: { minuta: Minuta }) {
   const modo = modoDe(minuta);
   return (
     <p className="text-sm">
-      {modo === "chat" ? "Abrindo a conversa…" : `${NOMES_DO_MODO[modo]} pronta. Abrindo o editor…`}
+      {modo === "chat"
+        ? "Abrindo a conversa…"
+        : `${NOMES_DO_MODO[modo]} pronta. Abrindo o editor…`}
     </p>
   );
 }
 
-function FalhaNaGeracao({ minuta, aoPedirOutra }: { minuta: Minuta; aoPedirOutra: () => void }) {
+function FalhaNaGeracao({
+  minuta,
+  aoPedirOutra,
+}: {
+  minuta: Minuta;
+  aoPedirOutra: () => void;
+}) {
   const tentar = useTentarDeNovo();
   return (
     <div role="alert" className="space-y-2">

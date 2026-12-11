@@ -8,7 +8,10 @@ import { ErroDoConsenso, useConsenso } from "../api/consenso";
 function mensagemDeErro(erro: Error): string {
   if (ehStatus(erro, 409)) return "A minuta não está pronta para consulta.";
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto.";
-  if (erro instanceof ErroDoConsenso && (erro.status === 422 || erro.status === 503)) {
+  if (
+    erro instanceof ErroDoConsenso &&
+    (erro.status === 422 || erro.status === 503)
+  ) {
     return erro.detalhe ?? "Não deu para consultar os modelos agora.";
   }
   return "Não deu para consultar os modelos. Tente de novo.";
@@ -65,7 +68,9 @@ export function Consenso({ minutaId }: { minutaId: string }) {
       {r && (
         <div className="space-y-2" aria-live="polite">
           <p className="text-xs text-muted-foreground">Resposta recomendada</p>
-          <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-sm">{r.recomendada}</p>
+          <p className="whitespace-pre-wrap rounded-md bg-muted p-2 text-sm">
+            {r.recomendada}
+          </p>
           <Lista titulo="Pontos de acordo" itens={r.acordos} />
           <Lista titulo="Divergências" itens={r.divergencias} />
           {r.opinioes.map((o) => (

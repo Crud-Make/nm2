@@ -25,8 +25,12 @@ const OPCOES: [Permissao, string][] = [
   ["editar", "Ver e editar"],
 ];
 
-function listaDe(equipe: Permissao, pessoas: Record<string, Permissao>): Compartilhamento[] {
-  const daEquipe: Compartilhamento[] = equipe === "" ? [] : [{ com: "equipe", permissao: equipe }];
+function listaDe(
+  equipe: Permissao,
+  pessoas: Record<string, Permissao>,
+): Compartilhamento[] {
+  const daEquipe: Compartilhamento[] =
+    equipe === "" ? [] : [{ com: "equipe", permissao: equipe }];
   const porPessoa = Object.entries(pessoas).flatMap(([usuarioId, permissao]) =>
     permissao === "" ? [] : [{ com: "usuario" as const, usuarioId, permissao }],
   );
@@ -37,7 +41,11 @@ function listaDe(equipe: Permissao, pessoas: Record<string, Permissao>): Compart
 export function Compartilhar(p: Props) {
   const atual = useCompartilhamentos(p.alvo, p.id);
   if (atual.isPending) {
-    return <p className="text-sm text-muted-foreground">Lendo o compartilhamento de hoje…</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        Lendo o compartilhamento de hoje…
+      </p>
+    );
   }
   if (atual.isError) {
     return (
@@ -54,7 +62,13 @@ export function Compartilhar(p: Props) {
   return <Formulario {...p} atual={atual.data} />;
 }
 
-function Formulario({ alvo, id, nome, aoTerminar, atual }: Props & { atual: Compartilhamento[] }) {
+function Formulario({
+  alvo,
+  id,
+  nome,
+  aoTerminar,
+  atual,
+}: Props & { atual: Compartilhamento[] }) {
   const compartilhar = useCompartilhar();
   const [equipe, setEquipe] = useState<Permissao>(
     atual.find((c) => c.com === "equipe")?.permissao ?? "",
@@ -67,11 +81,16 @@ function Formulario({ alvo, id, nome, aoTerminar, atual }: Props & { atual: Comp
     ),
   );
   const gravar = () =>
-    compartilhar.mutate({ alvo, id, lista: listaDe(equipe, pessoas) }, { onSuccess: aoTerminar });
+    compartilhar.mutate(
+      { alvo, id, lista: listaDe(equipe, pessoas) },
+      { onSuccess: aoTerminar },
+    );
   return (
     <fieldset className="space-y-3 rounded-lg border border-border p-3">
       <legend className="px-1 text-sm font-medium">Compartilhar {nome}</legend>
-      <p className="text-sm text-muted-foreground">Sem ninguém marcado, só você vê.</p>
+      <p className="text-sm text-muted-foreground">
+        Sem ninguém marcado, só você vê.
+      </p>
       <Permissoes rotulo="Equipe inteira" valor={equipe} aoMudar={setEquipe} />
       <Pessoas pessoas={pessoas} aoMudar={setPessoas} />
       {compartilhar.isError && (
@@ -96,11 +115,13 @@ function Pessoas(p: {
   aoMudar: (pessoas: Record<string, Permissao>) => void;
 }) {
   const equipe = useEquipe();
-  if (equipe.isPending) return <p className="text-sm text-muted-foreground">Lendo a equipe…</p>;
+  if (equipe.isPending)
+    return <p className="text-sm text-muted-foreground">Lendo a equipe…</p>;
   if (equipe.isError) {
     return (
       <p role="alert" className="text-sm text-destructive">
-        Não foi possível ler a equipe. A equipe inteira ainda pode ser escolhida.
+        Não foi possível ler a equipe. A equipe inteira ainda pode ser
+        escolhida.
       </p>
     );
   }
@@ -111,14 +132,20 @@ function Pessoas(p: {
           key={u.id}
           rotulo={u.nome}
           valor={p.pessoas[u.id] ?? ""}
-          aoMudar={(permissao) => p.aoMudar({ ...p.pessoas, [u.id]: permissao })}
+          aoMudar={(permissao) =>
+            p.aoMudar({ ...p.pessoas, [u.id]: permissao })
+          }
         />
       ))}
     </div>
   );
 }
 
-function Permissoes(p: { rotulo: string; valor: Permissao; aoMudar: (v: Permissao) => void }) {
+function Permissoes(p: {
+  rotulo: string;
+  valor: Permissao;
+  aoMudar: (v: Permissao) => void;
+}) {
   return (
     <label className="flex items-center justify-between gap-3 text-sm">
       <span className="truncate">{p.rotulo}</span>
@@ -126,7 +153,9 @@ function Permissoes(p: { rotulo: string; valor: Permissao; aoMudar: (v: Permissa
         aria-label={`Permissão de ${p.rotulo}`}
         className="h-8 rounded-md border border-input bg-card px-2 text-sm"
         value={p.valor}
-        onChange={(e) => p.aoMudar(OPCOES.find(([v]) => v === e.target.value)?.[0] ?? "")}
+        onChange={(e) =>
+          p.aoMudar(OPCOES.find(([v]) => v === e.target.value)?.[0] ?? "")
+        }
       >
         {OPCOES.map(([valor, rotulo]) => (
           <option key={valor} value={valor}>

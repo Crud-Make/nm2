@@ -18,14 +18,25 @@ export function ApagarMinuta({ minutaId }: { minutaId: string }) {
   const [confirmando, setConfirmando] = useState(false);
   if (!confirmando) {
     return (
-      <Button variante="fantasma" className="h-8" onClick={() => setConfirmando(true)}>
+      <Button
+        variante="fantasma"
+        className="h-8"
+        onClick={() => setConfirmando(true)}
+      >
         Apagar de vez
       </Button>
     );
   }
   return (
-    <div role="group" aria-label="Confirmar apagar" className="w-full space-y-2 py-1 text-sm">
-      <p>Some a minuta, todas as versões e os PDFs que só ela usa. Não dá para recuperar depois.</p>
+    <div
+      role="group"
+      aria-label="Confirmar apagar"
+      className="w-full space-y-2 py-1 text-sm"
+    >
+      <p>
+        Some a minuta, todas as versões e os PDFs que só ela usa. Não dá para
+        recuperar depois.
+      </p>
       <div className="flex gap-1">
         <Button
           variante="contorno"
@@ -35,7 +46,11 @@ export function ApagarMinuta({ minutaId }: { minutaId: string }) {
         >
           {apagar.isPending ? "Apagando…" : "Apagar minuta e versões"}
         </Button>
-        <Button variante="fantasma" className="h-8" onClick={() => setConfirmando(false)}>
+        <Button
+          variante="fantasma"
+          className="h-8"
+          onClick={() => setConfirmando(false)}
+        >
           Manter
         </Button>
       </div>

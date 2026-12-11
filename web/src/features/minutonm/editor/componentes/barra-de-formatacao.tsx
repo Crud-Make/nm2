@@ -10,7 +10,13 @@ interface BotaoProps {
   children: ReactNode;
 }
 
-function Botao({ rotulo, ativo = false, desabilitado = false, aoClicar, children }: BotaoProps) {
+function Botao({
+  rotulo,
+  ativo = false,
+  desabilitado = false,
+  aoClicar,
+  children,
+}: BotaoProps) {
   return (
     <button
       type="button"
@@ -122,8 +128,18 @@ const ACOES: (Acao | null)[] = [
     fazer: (c) => c.deleteTable(),
   },
   null,
-  { rotulo: "Desfazer", texto: "Desfazer", pode: (e) => e.can().undo(), fazer: (c) => c.undo() },
-  { rotulo: "Refazer", texto: "Refazer", pode: (e) => e.can().redo(), fazer: (c) => c.redo() },
+  {
+    rotulo: "Desfazer",
+    texto: "Desfazer",
+    pode: (e) => e.can().undo(),
+    fazer: (c) => c.undo(),
+  },
+  {
+    rotulo: "Refazer",
+    texto: "Refazer",
+    pode: (e) => e.can().redo(),
+    fazer: (c) => c.redo(),
+  },
 ];
 
 export function BarraDeFormatacao({ editor }: { editor: Editor }) {
@@ -132,15 +148,23 @@ export function BarraDeFormatacao({ editor }: { editor: Editor }) {
     editor,
     selector: ({ editor: e }) =>
       ACOES.map((a) =>
-        a === null ? null : { ativo: a.ativo?.(e) ?? false, pode: a.pode?.(e) ?? true },
+        a === null
+          ? null
+          : { ativo: a.ativo?.(e) ?? false, pode: a.pode?.(e) ?? true },
       ),
   });
   return (
-    <div role="toolbar" aria-label="Formatação" className="flex flex-wrap items-center gap-0.5">
+    <div
+      role="toolbar"
+      aria-label="Formatação"
+      className="flex flex-wrap items-center gap-0.5"
+    >
       {ACOES.map((acao, i) => {
         const atual = estado[i];
         if (acao === null || atual === null || atual === undefined) {
-          return <span key={i} aria-hidden className="mx-1 h-5 w-px bg-border" />;
+          return (
+            <span key={i} aria-hidden className="mx-1 h-5 w-px bg-border" />
+          );
         }
         return (
           <Botao

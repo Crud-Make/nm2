@@ -74,17 +74,34 @@ function Lendo() {
   );
 }
 
-function MostrarMais({ lendo, aoPedir }: { lendo: boolean; aoPedir: () => void }) {
+function MostrarMais({
+  lendo,
+  aoPedir,
+}: {
+  lendo: boolean;
+  aoPedir: () => void;
+}) {
   return (
     <div className="text-center">
-      <Button variante="fantasma" className="h-8" disabled={lendo} onClick={aoPedir}>
+      <Button
+        variante="fantasma"
+        className="h-8"
+        disabled={lendo}
+        onClick={aoPedir}
+      >
         {lendo ? "Lendo…" : "Mostrar mais minutas"}
       </Button>
     </div>
   );
 }
 
-function Linha({ minuta, aoAbrir }: { minuta: Minuta; aoAbrir: (id: string) => void }) {
+function Linha({
+  minuta,
+  aoAbrir,
+}: {
+  minuta: Minuta;
+  aoAbrir: (id: string) => void;
+}) {
   return (
     <li className="grid gap-x-6 gap-y-1 py-2.5 md:grid-cols-[minmax(0,1fr)_10rem_9rem] md:items-center">
       <div className="min-w-0">

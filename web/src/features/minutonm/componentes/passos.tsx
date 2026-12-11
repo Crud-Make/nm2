@@ -16,18 +16,23 @@ export function Passos({ atual, modo }: { atual: Passo; modo: Modo }) {
   const indice = PASSOS.findIndex((p) => p.id === atual);
   return (
     <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">Contexto + Modelo = Minuta</p>
+      <p className="text-sm text-muted-foreground">
+        Contexto + Modelo = Minuta
+      </p>
       <ol className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
         {PASSOS.map((p, i) => (
           <li
             key={p.id}
             aria-current={i === indice ? "step" : undefined}
             className={cn(
-              i === indice ? "font-semibold text-foreground" : "text-muted-foreground",
+              i === indice
+                ? "font-semibold text-foreground"
+                : "text-muted-foreground",
               i < indice && "line-through decoration-muted-foreground/50",
             )}
           >
-            {i + 1}. {p.id === "editor" && modo === "chat" ? "Conversa" : p.rotulo}
+            {i + 1}.{" "}
+            {p.id === "editor" && modo === "chat" ? "Conversa" : p.rotulo}
           </li>
         ))}
       </ol>
