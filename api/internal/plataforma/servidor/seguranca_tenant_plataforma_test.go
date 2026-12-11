@@ -17,6 +17,7 @@ func init() {
 		"/v1/conversas/{id}/arquivos":         conversaDoB,
 		"/v1/movimentacoes/{id}/ciencia":      movimentacaoDoB,
 		"/v1/contatos/{id}/playbook":          contatoDoB,
+		"/v1/contatos/{id}/historico-etapas":  contatoDoB,
 		"/v1/contatos/{id}/reunioes-venda":    contatoDoB,
 		"/v1/reunioes-venda/{id}":             reuniaoVendaDoB,
 		"/v1/reunioes-venda/{id}/analise":     reuniaoVendaDoB,

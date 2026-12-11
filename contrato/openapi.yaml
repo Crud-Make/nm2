@@ -2807,6 +2807,20 @@ components:
         objetivo: { type: string, maxLength: 1000 }
         dicas: { type: string, maxLength: 8000 }
         topicosProibidos: { type: array, maxItems: 50, items: { type: string, minLength: 1, maxLength: 200 } }
+    TrocaDeEtapa:
+      type: object
+      description: Uma troca de etapa do funil; etapa nula é fora do funil ou perdido, movidoPor nulo é o sistema ou o agente
+      required: [id, etapaDeId, etapaDeRotulo, etapaParaId, etapaParaRotulo, movidoPorId, movidoPorNome, motivo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        etapaDeId: { type: [string, "null"], format: uuid }
+        etapaDeRotulo: { type: [string, "null"] }
+        etapaParaId: { type: [string, "null"], format: uuid }
+        etapaParaRotulo: { type: [string, "null"] }
+        movidoPorId: { type: [string, "null"], format: uuid }
+        movidoPorNome: { type: [string, "null"] }
+        motivo: { type: [string, "null"], description: "entrada, nao_lead, reaberto, etapa_apagada ou perdido: <motivo>" }
+        criadoEm: { type: string, format: date-time }
     Playbook:
       type: object
       required: [etapaId, etapaNome, objetivo, dicas, topicosProibidos]
@@ -16714,6 +16728,29 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Playbook" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/historico-etapas:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarHistoricoEtapas
+      summary: Trocas de etapa do funil do contato (mover, perder, reabrir, entrada e saída), da mais nova para a mais antiga, até 200
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 200 }
+      x-agente: { ferramenta: ver_historico_etapas, autonomia: executar, descricao: "Lê as trocas de etapa do funil do contato, com data e quem moveu; só leitura" }
+      responses:
+        "200":
+          description: Histórico
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/TrocaDeEtapa" } } } }
         "404": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }

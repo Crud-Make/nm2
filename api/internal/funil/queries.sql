@@ -166,6 +166,10 @@ WHERE ct.tenant_id = $1 AND (f.triagem IS NULL OR f.triagem = 'pendente')
 -- Item 17: a exceção é o "Não é lead" do cartão, que tira do funil quem já é lead.
 -- "lead" entra na etapa lead_novo (ou na primeira ligada, se o escritório a desligou).
 -- Spec 061, item 13: "Não é lead" num perdido limpa a perda.
+-- Histórico (0184): a troca de etapa (entrada no funil ou saída pelo "Não é lead") vai junto, no mesmo comando.
+WITH antes AS (
+    SELECT a.etapa_id FROM contatos_funil a WHERE a.tenant_id = sqlc.arg(tenant_id)::uuid AND a.contato_id = sqlc.arg(contato_id)::uuid
+), c AS (
 INSERT INTO contatos_funil (tenant_id, contato_id, triagem, triado_por, triado_pelo_sistema, triado_em, motivo,
                             etapa_id, etapa_desde)
 SELECT ct.tenant_id, ct.id, sqlc.arg(triagem)::text, sqlc.narg(triado_por)::uuid, sqlc.arg(pelo_sistema)::bool, now(),
@@ -184,7 +188,14 @@ SET triagem = excluded.triagem, triado_por = excluded.triado_por, triado_pelo_si
     motivo_perda_texto = NULL
 WHERE contatos_funil.triagem = 'pendente'
    OR (contatos_funil.triagem = 'lead' AND excluded.triagem = 'nao_lead')
-RETURNING triagem, etapa_id;
+RETURNING contatos_funil.tenant_id, contatos_funil.contato_id, contatos_funil.triagem, contatos_funil.etapa_id
+), h AS (
+INSERT INTO contatos_funil_historico (tenant_id, contato_id, etapa_de, etapa_para, movido_por, motivo)
+SELECT c.tenant_id, c.contato_id, (SELECT etapa_id FROM antes), c.etapa_id, sqlc.narg(triado_por)::uuid,
+       CASE WHEN c.etapa_id IS NULL THEN 'nao_lead' ELSE 'entrada' END
+FROM c WHERE c.etapa_id IS DISTINCT FROM (SELECT etapa_id FROM antes)
+)
+SELECT triagem, etapa_id FROM c;
 
 -- name: Palpitar :execrows
 -- Item 18: o palpite do agente só vale enquanto a triagem está pendente.
@@ -293,8 +304,13 @@ SELECT chave IN ('lead_novo', 'fechamento') AS fixa,
 FROM etapas_funil e WHERE e.tenant_id = $1 AND e.id = $2;
 
 -- name: MoverContatosDeEtapa :exec
-UPDATE contatos_funil SET etapa_id = sqlc.arg(para), etapa_desde = now()
-WHERE tenant_id = sqlc.arg(tenant_id) AND etapa_id = sqlc.arg(de);
+WITH m AS (
+    UPDATE contatos_funil f SET etapa_id = sqlc.arg(para)::uuid, etapa_desde = now()
+    WHERE f.tenant_id = sqlc.arg(tenant_id)::uuid AND f.etapa_id = sqlc.arg(de)::uuid
+    RETURNING f.tenant_id, f.contato_id
+)
+INSERT INTO contatos_funil_historico (tenant_id, contato_id, etapa_de, etapa_para, movido_por, motivo)
+SELECT m.tenant_id, m.contato_id, sqlc.arg(de)::uuid, sqlc.arg(para)::uuid, NULL, 'etapa_apagada' FROM m;
 
 -- name: ApagarEtapa :exec
 DELETE FROM etapas_funil WHERE tenant_id = $1 AND id = $2;
@@ -324,3 +340,21 @@ FROM contatos_funil c
 JOIN etapas_funil e ON e.tenant_id = c.tenant_id AND e.id = c.etapa_id
 JOIN playbooks_etapa p ON p.tenant_id = c.tenant_id AND p.etapa_id = c.etapa_id
 WHERE c.tenant_id = $1 AND c.contato_id = $2;
+
+-- Histórico de etapas (0184).
+
+-- name: RegistrarEtapa :exec
+INSERT INTO contatos_funil_historico (tenant_id, contato_id, etapa_de, etapa_para, movido_por, motivo)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(contato_id), sqlc.narg(de), sqlc.narg(para), sqlc.narg(movido_por),
+        sqlc.narg(motivo));
+
+-- name: HistoricoEtapas :many
+SELECT h.id, h.etapa_de, de.rotulo AS etapa_de_rotulo, h.etapa_para, pa.rotulo AS etapa_para_rotulo, h.movido_por,
+       u.nome AS movido_por_nome, h.motivo, h.criado_em
+FROM contatos_funil_historico h
+LEFT JOIN etapas_funil de ON de.tenant_id = h.tenant_id AND de.id = h.etapa_de
+LEFT JOIN etapas_funil pa ON pa.tenant_id = h.tenant_id AND pa.id = h.etapa_para
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.movido_por
+WHERE h.tenant_id = $1 AND h.contato_id = $2
+ORDER BY h.criado_em DESC, h.id DESC
+LIMIT 200;

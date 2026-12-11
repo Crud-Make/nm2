@@ -78,6 +78,12 @@ func MarcarPerdido(ctx context.Context, b Transacional, cancelar CancelarRetorno
 		if err != nil {
 			return fmt.Errorf("marcar perdido: %w", err)
 		}
+		if err := q.RegistrarEtapa(ctx, db.RegistrarEtapaParams{
+			TenantID: quem.TenantID, ContatoID: contato, De: l.EtapaID, MovidoPor: quem.UsuarioID,
+			Motivo: pgtype.Text{String: "perdido: " + p.Motivo, Valid: true},
+		}); err != nil {
+			return fmt.Errorf("registrar histórico de etapa: %w", err)
+		}
 		if err := cancelar(ctx, tx, quem.TenantID, contato, quem.UsuarioID); err != nil {
 			return err
 		}
