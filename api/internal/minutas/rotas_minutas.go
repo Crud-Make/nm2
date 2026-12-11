@@ -45,6 +45,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/descartar", Handler: proteger(30, m.descartarHTTP)},
 		{Metodo: http.MethodGet, Caminho: "/v1/minutas/{id}/docx", Handler: proteger(30, m.exportarDocxHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/sugestao", Handler: limitarCorpo(corpoMaxSugestao, proteger(20, m.sugerirHTTP))},
+		{Metodo: http.MethodGet, Caminho: "/v1/natjus/busca", Handler: proteger(10, m.buscarNatJusHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/pncp/contratos", Handler: proteger(20, m.buscarPNCPHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/minutas/{id}/consenso", Handler: limitarCorpo(corpoMaxConsenso, proteger(5, m.consensoHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/revisoes", Handler: proteger(120, m.listarRevisoesHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/revisoes", Handler: cortarCorpo(envioRevisao.maximo, proteger(5, m.pedirRevisaoHTTP))},

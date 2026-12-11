@@ -2041,13 +2041,33 @@ components:
         estado: { type: string, enum: [extraindo, pronto, ilegivel, grande_demais] }
         motivo: { type: string, description: "por que ficou ilegivel ou grande_demais" }
         sigiloso: { type: boolean, description: "PDF do processo em segredo de justiça (spec 019, item 15)" }
-        origem: { type: string, enum: [pdf, texto, link, audio, video], description: "só no documento do processo: de onde veio (spec 056, itens 15 a 17); ausente nos outros tipos" }
+        origem: { type: string, enum: [pdf, texto, link, audio, video, print, natjus, pncp], description: "só no documento do processo: de onde veio (spec 056, itens 15 a 17; print, natjus e pncp na 066-J); ausente nos outros tipos" }
         duracaoSeg: { type: integer, minimum: 0, description: "só em audio e video: duração lida do arquivo" }
         textoEscondido: { type: boolean, description: "spec 056, item 24: o PDF tinha texto invisível ou instrução dirigida à IA; esse texto não vai para a geração" }
         trechoEscondido: { type: string, maxLength: 500, description: "começo do texto escondido, para o advogado ver" }
         titulo: { type: string, maxLength: 160, description: "título do texto colado ou da página do link" }
-        url: { type: string, maxLength: 2048, description: "só na origem link: o endereço pedido" }
+        url: { type: string, maxLength: 2048, description: "na origem link, o endereço pedido; em natjus e pncp, a página da fonte" }
         criadoEm: { type: string, format: date-time }
+    ResultadoFontePublica:
+      type: object
+      required: [titulo, url, trecho]
+      properties:
+        titulo: { type: string }
+        url: { type: string }
+        trecho: { type: string }
+    ContratoPNCP:
+      type: object
+      required: [numeroControle, objeto, orgao, fornecedor, valorGlobal, dataAssinatura, vigenciaFim, url, texto]
+      properties:
+        numeroControle: { type: string }
+        objeto: { type: string }
+        orgao: { type: string }
+        fornecedor: { type: string }
+        valorGlobal: { type: number }
+        dataAssinatura: { type: string }
+        vigenciaFim: { type: string }
+        url: { type: string }
+        texto: { type: string, description: "o que vira fonte se o advogado escolher" }
     RespostaRapida:
       type: object
       required: [id, titulo, texto, compartilhada, criadaEm, atualizadaEm]
@@ -12268,6 +12288,8 @@ paths:
                 titulo: { type: string, minLength: 1, maxLength: 160 }
                 texto: { type: string, minLength: 1, maxLength: 600000 }
                 chaveIdempotencia: { type: string, format: uuid }
+                origem: { type: string, enum: [natjus, pncp], description: "spec 066-J: o resultado escolhido de uma busca de fonte pública; ausente = texto colado" }
+                url: { type: string, maxLength: 2048, description: "http(s) da página da fonte (natjus, pncp); só mostrada, nunca baixada" }
             example: { titulo: "Petição do réu", texto: "Excelentíssimo...", chaveIdempotencia: "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c30" }
       responses:
         "201":
@@ -12280,7 +12302,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: "Título vazio ou acima de 160; texto vazio, só de espaços, com byte nulo ou acima de 600 mil caracteres"
+          description: "Título vazio ou acima de 160; texto vazio, só de espaços, com byte nulo ou acima de 600 mil caracteres; origem ou url inválida"
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -12406,6 +12428,135 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/contatos/{id}/documentos-minuta/print:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: enviarPrintDocumentoMinuta
+      summary: "Sobe um print de tela do processo (spec 066-J); a visão do modelo transcreve o texto em segundo plano e ele vira fonte; a imagem fica na galeria"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 5242880, tipos: "PNG ou JPEG, pelo conteúdo" }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "o advogado sobe o print; a leitura já é a IA (visão) e o resultado é lido pelo agente de minutas como qualquer documento"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo]
+              properties:
+                arquivo: { type: string, format: binary }
+                titulo: { type: string, maxLength: 160 }
+      responses:
+        "201":
+          description: "Gravado em extraindo (lendo o print); a mesma imagem de novo no mesmo contato devolve o que já existe"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ArquivoMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: Não é PNG nem JPEG, ou título inválido
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/documentos-minuta/{id}/imagem:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verImagemDocumentoMinuta
+      summary: "A imagem do print (spec 066-J), para a galeria"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "bytes da imagem para a tela; o agente lê o texto transcrito do documento"
+      responses:
+        "200":
+          description: A imagem
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/natjus/busca:
+    get:
+      operationId: buscarNatJus
+      summary: "Notas técnicas do e-NatJus (CNJ) sobre um tema de saúde (spec 066-J). Sem API pública: pesquisa web da decisão 022 só em pje.jus.br e cnj.jus.br; o escolhido vira fonte pelo POST .../documentos-minuta/texto com origem natjus"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0, timeout: "2 min" }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: buscar_natjus, autonomia: executar, descricao: "Busca notas técnicas do e-NatJus (CNJ) sobre medicamento, procedimento ou tecnologia em saúde; só leitura, nada é gravado", evento: nenhum }
+      parameters:
+        - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
+      responses:
+        "200":
+          description: Resumo da IA e as páginas citadas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resumo, resultados]
+                properties:
+                  resumo: { type: string }
+                  resultados: { type: array, items: { $ref: "#/components/schemas/ResultadoFontePublica" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "Busca fora do ar ou teto de gasto da IA atingido; a minuta segue sem a fonte (detail diz o motivo)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+  /v1/pncp/contratos:
+    get:
+      operationId: buscarContratosPNCP
+      summary: "Contratos do PNCP do órgão (CNPJ) publicados no período, filtrados pelo objeto (spec 066-J). API pública de consultas, serviço 6.6 (Manual PNCP API Consultas v1.0); o escolhido vira fonte pelo POST .../documentos-minuta/texto com origem pncp"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 0, timeout: "20 s", periodo-max: "365 dias", itens-max: 50 }
+      x-externos: [pncp]
+      x-agente: { ferramenta: buscar_contratos_pncp, autonomia: executar, descricao: "Busca contratos públicos no PNCP pelo CNPJ do órgão, com objeto e período opcionais; só leitura, nada é gravado", evento: nenhum }
+      parameters:
+        - { name: cnpj, in: query, required: true, description: "CNPJ do órgão, com ou sem pontuação", schema: { type: string, minLength: 14, maxLength: 18 } }
+        - { name: objeto, in: query, description: "trecho do objeto do contrato", schema: { type: string, maxLength: 200 } }
+        - { name: dataInicial, in: query, description: "publicação a partir de; padrão: um ano atrás", schema: { type: string, format: date } }
+        - { name: dataFinal, in: query, description: "publicação até; padrão: hoje", schema: { type: string, format: date } }
+      responses:
+        "200":
+          description: Até 50 contratos, mais recentes da primeira página do PNCP
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [contratos]
+                properties:
+                  contratos: { type: array, items: { $ref: "#/components/schemas/ContratoPNCP" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503":
+          description: "PNCP fora do ar ou com erro; a minuta segue sem a fonte (detail diz o motivo)"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
   /v1/minutas:
     get:
       operationId: listarMinutas

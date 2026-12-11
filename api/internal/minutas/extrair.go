@@ -70,6 +70,9 @@ func (e *Extrator) Work(ctx context.Context, job *river.Job[ExtrairArgs]) error 
 // extrair lê fora de transação: o poppler e o tesseract são chamadas externas.
 func (e *Extrator) extrair(ctx context.Context, arq db.ArquivoMinuta) (extracao, error) {
 	caminho := e.a.disco.caminho(arq.TenantID.String(), arq.ID.String())
+	if arq.Origem.String == origemPrint && e.a.modulo != nil {
+		return e.a.modulo.lerPrint(ctx, arq, caminho)
+	}
 	if arq.Mime == mimeDOCX {
 		return lerDocx(caminho)
 	}

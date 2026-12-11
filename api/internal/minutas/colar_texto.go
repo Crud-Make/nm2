@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
 	"unicode/utf8"
 
@@ -118,8 +119,15 @@ func (a *Arquivos) colarTexto(w http.ResponseWriter, r *http.Request) {
 		Titulo            string      `json:"titulo"`
 		Texto             string      `json:"texto"`
 		ChaveIdempotencia pgtype.UUID `json:"chaveIdempotencia"`
+		Origem            string      `json:"origem"` // natjus ou pncp: o resultado escolhido de uma fonte pública (066-J)
+		URL               string      `json:"url"`
 	}
 	if !lerJSONEstrito(w, r, &c) || !chaveValida(w, c.ChaveIdempotencia) {
+		return
+	}
+	origem, ok := origensTexto[c.Origem]
+	if !ok || !urlDaFonteValida(c.URL) {
+		recusarArquivo(w, "Origem inválida", "a origem é natjus ou pncp e o endereço é http(s) até 2048 caracteres")
 		return
 	}
 	titulo, err := validarTextoColado(c.Titulo, c.Texto)
@@ -135,8 +143,20 @@ func (a *Arquivos) colarTexto(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	arq, err := a.guardarTextoPronto(r.Context(), quem, documentoPronto{contato: contatoID, origem: origemTexto, titulo: titulo, texto: c.Texto})
+	arq, err := a.guardarTextoPronto(r.Context(), quem, documentoPronto{contato: contatoID, origem: origem, titulo: titulo, url: c.URL, texto: c.Texto})
 	responderDocumento(w, r, arq, err)
+}
+
+// origensTexto: sem origem é o texto colado; natjus e pncp vêm das buscas de fonte pública (spec 066-J).
+var origensTexto = map[string]string{"": origemTexto, "natjus": "natjus", "pncp": "pncp"}
+
+// urlDaFonteValida: vazia, ou http(s) com host e até 2048 caracteres (só mostrada no "Veio de", nunca baixada).
+func urlDaFonteValida(s string) bool {
+	if s == "" {
+		return true
+	}
+	u, err := url.Parse(s)
+	return err == nil && len(s) <= 2048 && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
 
 // responderDocumento fecha as rotas de documento: 201, 404 do contato alheio ou 500 sem detalhe.
