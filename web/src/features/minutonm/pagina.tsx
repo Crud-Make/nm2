@@ -14,7 +14,8 @@ interface Props {
 // Sem contato, a tela do escritório; com contato, as minutas dele. Abrir leva ao editor (/minutas/$minutaId).
 export function PaginaDoMinutoNM({ contato, origem, admin, gestor }: Props) {
   const navegar = useNavigate();
-  const aoAbrir = (minutaId: string) => void navegar({ href: `/minutas/${minutaId}` });
+  const aoAbrir = (minutaId: string) =>
+    void navegar({ href: `/minutas/${minutaId}` });
   return contato === undefined ? (
     <TelaDoMinutoNM admin={admin} gestor={gestor} aoAbrir={aoAbrir} />
   ) : (

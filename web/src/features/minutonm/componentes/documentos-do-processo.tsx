@@ -70,9 +70,15 @@ function SubirDocumento({ contatoId }: { contatoId: string }) {
           ))}
         </div>
       </div>
-      {aberto === "texto" && <ColarTexto contatoId={contatoId} aoTerminar={fechar} />}
-      {aberto === "link" && <AdicionarLink contatoId={contatoId} aoTerminar={fechar} />}
-      {aberto === "midia" && <EnviarMidia contatoId={contatoId} aoTerminar={fechar} />}
+      {aberto === "texto" && (
+        <ColarTexto contatoId={contatoId} aoTerminar={fechar} />
+      )}
+      {aberto === "link" && (
+        <AdicionarLink contatoId={contatoId} aoTerminar={fechar} />
+      )}
+      {aberto === "midia" && (
+        <EnviarMidia contatoId={contatoId} aoTerminar={fechar} />
+      )}
       {pdf.aviso !== null && (
         <p role="alert" className="text-sm text-destructive">
           {pdf.aviso}
@@ -116,8 +122,8 @@ function ListaDosDocumentos({ contatoId }: { contatoId: string }) {
   if (consulta.data.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum documento deste cliente">
-        Suba o PDF do processo, cole um texto, adicione um link ou envie áudio ou vídeo para a
-        minuta usar.
+        Suba o PDF do processo, cole um texto, adicione um link ou envie áudio
+        ou vídeo para a minuta usar.
       </EstadoVazio>
     );
   }
@@ -136,14 +142,17 @@ interface PropsDaLinha {
 }
 
 function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
-  const problema = documento.estado === "ilegivel" || documento.estado === "grande_demais";
+  const problema =
+    documento.estado === "ilegivel" || documento.estado === "grande_demais";
   return (
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">
       <Identificacao documento={documento} />
       <p className="text-sm text-muted-foreground tabular-nums">
         {formatarTamanho(documento.tamanho)}
         {documento.paginas === undefined ? "" : ` · ${documento.paginas} pág.`}
-        {documento.duracaoSeg === undefined ? "" : ` · ${formatarDuracao(documento.duracaoSeg)}`}
+        {documento.duracaoSeg === undefined
+          ? ""
+          : ` · ${formatarDuracao(documento.duracaoSeg)}`}
       </p>
       <p
         className={cn(
@@ -168,14 +177,21 @@ function Identificacao({ documento }: { documento: DocumentoDoProcesso }) {
   const { origem, url } = documento;
   return (
     <div className="min-w-0 flex-1">
-      <p className="truncate text-sm font-medium">{documento.titulo ?? documento.nomeArquivo}</p>
+      <p className="truncate text-sm font-medium">
+        {documento.titulo ?? documento.nomeArquivo}
+      </p>
       {origem !== undefined && (
         <p className="truncate text-sm text-muted-foreground">
           {ORIGENS_DO_DOCUMENTO[origem]}
           {origem === "link" && url !== undefined && (
             <>
               {" · "}
-              <a href={url} target="_blank" rel="noreferrer" className="underline">
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
                 {url}
               </a>
             </>
@@ -196,7 +212,9 @@ function Sigiloso({ documento, contatoId }: PropsDaLinha) {
           type="checkbox"
           checked={documento.sigiloso === true}
           disabled={marcar.isPending}
-          onChange={(e) => marcar.mutate({ id: documento.id, sigiloso: e.target.checked })}
+          onChange={(e) =>
+            marcar.mutate({ id: documento.id, sigiloso: e.target.checked })
+          }
         />
         Sigiloso
       </label>

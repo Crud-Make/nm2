@@ -7,7 +7,8 @@ import type { components } from "@/api/esquema";
 export type Alteracao = components["schemas"]["AlteracaoMinuta"];
 export type Decisao = "aceitar" | "recusar";
 
-const chaveDasAlteracoes = (id: string) => ["minutas", id, "alteracoes"] as const;
+const chaveDasAlteracoes = (id: string) =>
+  ["minutas", id, "alteracoes"] as const;
 
 // `respondidas` entra na chave: cada resposta nova do chat relê as alterações que ela propôs
 export function useAlteracoes(id: string, respondidas: number) {
@@ -15,7 +16,9 @@ export function useAlteracoes(id: string, respondidas: number) {
     queryKey: [...chaveDasAlteracoes(id), respondidas],
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/minutas/{id}/alteracoes", { params: { path: { id } } }),
+        await cliente.GET("/v1/minutas/{id}/alteracoes", {
+          params: { path: { id } },
+        }),
         "listar alterações",
       ).itens,
   });

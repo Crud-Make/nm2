@@ -10,7 +10,12 @@ interface Props {
 }
 
 // botão que abre o seletor de arquivo do aparelho; limpa o campo para aceitar o mesmo arquivo de novo
-export function EscolherArquivo({ rotulo, aceita, ocupado, aoEscolher }: Props) {
+export function EscolherArquivo({
+  rotulo,
+  aceita,
+  ocupado,
+  aoEscolher,
+}: Props) {
   const campo = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -27,7 +32,11 @@ export function EscolherArquivo({ rotulo, aceita, ocupado, aoEscolher }: Props) 
           if (arquivo !== undefined) aoEscolher(arquivo);
         }}
       />
-      <Button variante="contorno" disabled={ocupado} onClick={() => campo.current?.click()}>
+      <Button
+        variante="contorno"
+        disabled={ocupado}
+        onClick={() => campo.current?.click()}
+      >
         {ocupado ? "Enviando…" : rotulo}
       </Button>
     </>

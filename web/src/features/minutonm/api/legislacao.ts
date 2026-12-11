@@ -20,9 +20,10 @@ export function useNormas() {
   return useQuery({
     queryKey: chaves.normas,
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/legislacao/normas"), "listar normas").itens.filter(
-        (n) => n.carregadaEm !== undefined,
-      ),
+      exigir(
+        await cliente.GET("/v1/legislacao/normas"),
+        "listar normas",
+      ).itens.filter((n) => n.carregadaEm !== undefined),
   });
 }
 

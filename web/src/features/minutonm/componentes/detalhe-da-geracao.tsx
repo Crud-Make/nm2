@@ -30,7 +30,9 @@ export function DetalheDaGeracao({ minuta }: { minuta: Minuta }) {
   return (
     <p className="mt-1 text-sm text-muted-foreground">
       {partes.join(" · ")}
-      {semWeb && <span className="block text-atencao">{PESQUISA_WEB_INDISPONIVEL}</span>}
+      {semWeb && (
+        <span className="block text-atencao">{PESQUISA_WEB_INDISPONIVEL}</span>
+      )}
     </p>
   );
 }

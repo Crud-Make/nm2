@@ -17,7 +17,9 @@ export function useRoteiro(minutaId: string) {
     queryKey: chaveDoRoteiro(minutaId),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/minutas/{id}/roteiro", { params: { path: { id: minutaId } } }),
+        await cliente.GET("/v1/minutas/{id}/roteiro", {
+          params: { path: { id: minutaId } },
+        }),
         "ler roteiro",
       ),
   });
@@ -29,12 +31,16 @@ export function useSalvarRoteiro(minutaId: string) {
     mutationFn: async (body: { versao: number; itens: ItemDoRoteiro[] }) =>
       exigir(
         await cliente.PUT("/v1/minutas/{id}/roteiro", {
-          params: { path: { id: minutaId }, header: { "Idempotency-Key": crypto.randomUUID() } },
+          params: {
+            path: { id: minutaId },
+            header: { "Idempotency-Key": crypto.randomUUID() },
+          },
           body,
         }),
         "salvar roteiro",
       ),
-    onSuccess: (roteiro) => queryClient.setQueryData(chaveDoRoteiro(minutaId), roteiro),
+    onSuccess: (roteiro) =>
+      queryClient.setQueryData(chaveDoRoteiro(minutaId), roteiro),
   });
 }
 
@@ -45,7 +51,10 @@ export function useAprovarRoteiro(minutaId: string) {
     mutationFn: async (versao: number) =>
       exigir(
         await cliente.POST("/v1/minutas/{id}/roteiro/aprovar", {
-          params: { path: { id: minutaId }, header: { "Idempotency-Key": crypto.randomUUID() } },
+          params: {
+            path: { id: minutaId },
+            header: { "Idempotency-Key": crypto.randomUUID() },
+          },
           body: { versao },
         }),
         "aprovar roteiro",
@@ -66,8 +75,10 @@ export function useRecarregarRoteiro(minutaId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [chaveDoRoteiro(minutaId), chaves.minuta(minutaId), ["minutas", minutaId]].map((queryKey) =>
-        queryClient.invalidateQueries({ queryKey }),
-      ),
+      [
+        chaveDoRoteiro(minutaId),
+        chaves.minuta(minutaId),
+        ["minutas", minutaId],
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
     );
 }

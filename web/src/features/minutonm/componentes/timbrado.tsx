@@ -16,7 +16,8 @@ export function Timbrado() {
         Timbrado
       </h2>
       <p className="text-sm text-muted-foreground">
-        Imagem do cabeçalho que vai no editor e no .docx exportado. PNG ou JPEG, até 2 MB.
+        Imagem do cabeçalho que vai no editor e no .docx exportado. PNG ou JPEG,
+        até 2 MB.
       </p>
       {consulta.isPending ? (
         <Carregando rotulo="Lendo o timbrado">
@@ -55,7 +56,9 @@ function TrocarTimbrado({ temAtual }: { temAtual: boolean }) {
           if (arquivo.size <= LIMITE_TIMBRADO) trocar.mutate(arquivo);
         }}
       />
-      {grande && <p className="text-sm text-destructive">A imagem passa de 2 MB.</p>}
+      {grande && (
+        <p className="text-sm text-destructive">A imagem passa de 2 MB.</p>
+      )}
       {trocar.isError && (
         <p role="alert" className="text-sm text-destructive">
           Não foi possível gravar. Use PNG ou JPEG de até 2 MB.

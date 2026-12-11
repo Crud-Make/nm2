@@ -27,8 +27,14 @@ describe("formatação do MinutoNM", () => {
     expect(formatarDuracao(42)).toBe("menos de 1 min");
   });
   it("áudio e vídeo em extração aparecem transcrevendo", () => {
-    expect(estadoDoDocumento({ estado: "extraindo", origem: "video" })).toBe("Transcrevendo…");
-    expect(estadoDoDocumento({ estado: "extraindo", origem: "pdf" })).toBe("Lendo o texto");
-    expect(estadoDoDocumento({ estado: "ilegivel", origem: "audio" })).toBe("Ilegível");
+    expect(estadoDoDocumento({ estado: "extraindo", origem: "video" })).toBe(
+      "Transcrevendo…",
+    );
+    expect(estadoDoDocumento({ estado: "extraindo", origem: "pdf" })).toBe(
+      "Lendo o texto",
+    );
+    expect(estadoDoDocumento({ estado: "ilegivel", origem: "audio" })).toBe(
+      "Ilegível",
+    );
   });
 });

@@ -617,6 +617,41 @@ func (q *Queries) AcharRevisao(ctx context.Context, arg AcharRevisaoParams) (Ach
 	return i, err
 }
 
+const acharTeseMinuta = `-- name: AcharTeseMinuta :one
+SELECT id, titulo, area, texto, fundamentos, criado_por, criado_em FROM teses_minuta
+WHERE tenant_id = $1 AND id = $2
+`
+
+type AcharTeseMinutaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type AcharTeseMinutaRow struct {
+	ID          pgtype.UUID
+	Titulo      string
+	Area        string
+	Texto       string
+	Fundamentos string
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
+func (q *Queries) AcharTeseMinuta(ctx context.Context, arg AcharTeseMinutaParams) (AcharTeseMinutaRow, error) {
+	row := q.db.QueryRow(ctx, acharTeseMinuta, arg.TenantID, arg.ID)
+	var i AcharTeseMinutaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Titulo,
+		&i.Area,
+		&i.Texto,
+		&i.Fundamentos,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const acharTimbrado = `-- name: AcharTimbrado :one
 SELECT id, tenant_id, contato_id, tipo, nome_arquivo, mime, tamanho, sha256, paginas, texto, estado, motivo, criado_por, criado_em, sigiloso, origem, titulo, url, duracao_seg, partes_transcritas, texto_escondido, trecho_escondido, planilha FROM arquivos_minuta WHERE tenant_id = $1 AND tipo = 'timbrado'
 `
@@ -902,6 +937,23 @@ type ApagarPromptMinutaParams struct {
 
 func (q *Queries) ApagarPromptMinuta(ctx context.Context, arg ApagarPromptMinutaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarPromptMinuta, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarTeseMinuta = `-- name: ApagarTeseMinuta :execrows
+DELETE FROM teses_minuta WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarTeseMinutaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarTeseMinuta(ctx context.Context, arg ApagarTeseMinutaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTeseMinuta, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -2125,6 +2177,53 @@ func (q *Queries) CriarRevisao(ctx context.Context, arg CriarRevisaoParams) (Cri
 	return i, err
 }
 
+const criarTeseMinuta = `-- name: CriarTeseMinuta :one
+INSERT INTO teses_minuta (tenant_id, titulo, area, texto, fundamentos, criado_por)
+VALUES ($1, $2, $3, $4, $5, $6)
+RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em
+`
+
+type CriarTeseMinutaParams struct {
+	TenantID    pgtype.UUID
+	Titulo      string
+	Area        string
+	Texto       string
+	Fundamentos string
+	CriadoPor   pgtype.UUID
+}
+
+type CriarTeseMinutaRow struct {
+	ID          pgtype.UUID
+	Titulo      string
+	Area        string
+	Texto       string
+	Fundamentos string
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
+func (q *Queries) CriarTeseMinuta(ctx context.Context, arg CriarTeseMinutaParams) (CriarTeseMinutaRow, error) {
+	row := q.db.QueryRow(ctx, criarTeseMinuta,
+		arg.TenantID,
+		arg.Titulo,
+		arg.Area,
+		arg.Texto,
+		arg.Fundamentos,
+		arg.CriadoPor,
+	)
+	var i CriarTeseMinutaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Titulo,
+		&i.Area,
+		&i.Texto,
+		&i.Fundamentos,
+		&i.CriadoPor,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const decidirAlteracoes = `-- name: DecidirAlteracoes :execrows
 UPDATE alteracoes_minuta AS al SET estado = $1, decidida_por = $2, decidida_em = now()
 FROM minutas m
@@ -2446,6 +2545,53 @@ func (q *Queries) EditarRoteiro(ctx context.Context, arg EditarRoteiroParams) (M
 		&i.BibliotecaItemIds,
 		&i.ValoresColunas,
 		&i.ExportadaEm,
+	)
+	return i, err
+}
+
+const editarTeseMinuta = `-- name: EditarTeseMinuta :one
+UPDATE teses_minuta SET titulo = $1, area = $2, texto = $3, fundamentos = $4, atualizado_em = now()
+WHERE tenant_id = $5 AND id = $6
+RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em
+`
+
+type EditarTeseMinutaParams struct {
+	Titulo      string
+	Area        string
+	Texto       string
+	Fundamentos string
+	TenantID    pgtype.UUID
+	ID          pgtype.UUID
+}
+
+type EditarTeseMinutaRow struct {
+	ID          pgtype.UUID
+	Titulo      string
+	Area        string
+	Texto       string
+	Fundamentos string
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
+func (q *Queries) EditarTeseMinuta(ctx context.Context, arg EditarTeseMinutaParams) (EditarTeseMinutaRow, error) {
+	row := q.db.QueryRow(ctx, editarTeseMinuta,
+		arg.Titulo,
+		arg.Area,
+		arg.Texto,
+		arg.Fundamentos,
+		arg.TenantID,
+		arg.ID,
+	)
+	var i EditarTeseMinutaRow
+	err := row.Scan(
+		&i.ID,
+		&i.Titulo,
+		&i.Area,
+		&i.Texto,
+		&i.Fundamentos,
+		&i.CriadoPor,
+		&i.CriadoEm,
 	)
 	return i, err
 }
@@ -4301,6 +4447,67 @@ func (q *Queries) ListarRevisoes(ctx context.Context, arg ListarRevisoesParams) 
 			&i.ArquivoMinuta.TextoEscondido,
 			&i.ArquivoMinuta.TrechoEscondido,
 			&i.ArquivoMinuta.Planilha,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTesesMinuta = `-- name: ListarTesesMinuta :many
+SELECT id, titulo, area, texto, fundamentos, criado_por, criado_em FROM teses_minuta
+WHERE tenant_id = $1
+  AND ($2::text IS NULL OR area = $2)
+  AND ($3::text IS NULL OR busca @@ websearch_to_tsquery('portuguese', $3))
+ORDER BY CASE WHEN $3::text IS NULL THEN 0
+    ELSE ts_rank(busca, websearch_to_tsquery('portuguese', $3)) END DESC, titulo, id
+LIMIT $4
+`
+
+type ListarTesesMinutaParams struct {
+	TenantID pgtype.UUID
+	Area     pgtype.Text
+	Busca    pgtype.Text
+	Limite   int32
+}
+
+type ListarTesesMinutaRow struct {
+	ID          pgtype.UUID
+	Titulo      string
+	Area        string
+	Texto       string
+	Fundamentos string
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
+}
+
+// Filtro opcional por área e por palavras (qualquer uma: websearch com "or"); as mais aderentes primeiro.
+func (q *Queries) ListarTesesMinuta(ctx context.Context, arg ListarTesesMinutaParams) ([]ListarTesesMinutaRow, error) {
+	rows, err := q.db.Query(ctx, listarTesesMinuta,
+		arg.TenantID,
+		arg.Area,
+		arg.Busca,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTesesMinutaRow
+	for rows.Next() {
+		var i ListarTesesMinutaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Titulo,
+			&i.Area,
+			&i.Texto,
+			&i.Fundamentos,
+			&i.CriadoPor,
+			&i.CriadoEm,
 		); err != nil {
 			return nil, err
 		}

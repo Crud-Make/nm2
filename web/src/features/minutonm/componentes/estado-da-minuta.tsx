@@ -23,7 +23,8 @@ export function EstadoDaMinuta({ estado }: { estado: Minuta["estado"] }) {
         estado === "falhou" && "font-medium text-destructive",
       )}
     >
-      <span aria-hidden className={cn(BOLINHA, PONTO[estado])} /> {ESTADOS_DA_MINUTA[estado]}
+      <span aria-hidden className={cn(BOLINHA, PONTO[estado])} />{" "}
+      {ESTADOS_DA_MINUTA[estado]}
     </span>
   );
 }

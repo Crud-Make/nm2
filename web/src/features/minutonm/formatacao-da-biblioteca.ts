@@ -28,21 +28,33 @@ export const prontoParaUsar = (item: ItemBiblioteca) =>
 // 403 traz o motivo (escopo do escritório só com gestor); 409 é nome repetido do mesmo dono
 export function mensagemDoPrompt(erro: unknown, acao = "salvar"): string {
   if (ehStatus(erro, 403)) {
-    return detalheDoErro(erro) ?? "Só o gestor cria ou muda prompt do escritório.";
+    return (
+      detalheDoErro(erro) ?? "Só o gestor cria ou muda prompt do escritório."
+    );
   }
-  if (ehStatus(erro, 409)) return "Você já tem um prompt com esse nome. Escolha outro.";
+  if (ehStatus(erro, 409))
+    return "Você já tem um prompt com esse nome. Escolha outro.";
   if (ehStatus(erro, 404)) return "Este prompt foi apagado. Volte à lista.";
-  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "Confira o nome e o texto do prompt.";
+  if (ehStatus(erro, 422))
+    return detalheDoErro(erro) ?? "Confira o nome e o texto do prompt.";
   return `Não foi possível ${acao} o prompt. Tente de novo.`;
 }
 
 // o 409 muda com a ação: no apagar pasta, ainda tem itens ou subpastas; no criar, nome repetido
-export function mensagemDaBiblioteca(erro: unknown, acao: string, conflito?: string): string {
+export function mensagemDaBiblioteca(
+  erro: unknown,
+  acao: string,
+  conflito?: string,
+): string {
   if (ehStatus(erro, 409)) {
-    return conflito ?? "A pasta não está vazia: tire os itens e as subpastas antes.";
+    return (
+      conflito ?? "A pasta não está vazia: tire os itens e as subpastas antes."
+    );
   }
-  if (ehStatus(erro, 403)) return detalheDoErro(erro) ?? "Só o dono da pasta pode fazer isso.";
+  if (ehStatus(erro, 403))
+    return detalheDoErro(erro) ?? "Só o dono da pasta pode fazer isso.";
   if (ehStatus(erro, 413)) return "O arquivo passa de 100 MB.";
-  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "Confira o arquivo: só PDF ou .docx.";
+  if (ehStatus(erro, 422))
+    return detalheDoErro(erro) ?? "Confira o arquivo: só PDF ou .docx.";
   return `Não foi possível ${acao}. Tente de novo.`;
 }

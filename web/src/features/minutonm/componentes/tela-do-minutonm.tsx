@@ -10,6 +10,7 @@ import { PerfisDeEscrita } from "./perfis-de-escrita";
 import { RevisarPeca } from "./revisar-peca";
 import { TelaDaBiblioteca } from "./tela-da-biblioteca";
 import { TelaDePrompts } from "./tela-de-prompts";
+import { TelaDeTeses } from "./tela-de-teses";
 import { TelaDoLote } from "./tela-do-lote";
 import { TelaDoPainel } from "./tela-do-painel";
 import { Timbrado } from "./timbrado";
@@ -23,7 +24,15 @@ interface Props {
 
 // tela do menu Jurídico: minutas, estilo, orientações, modelos e timbrado; lote, perfis, revisão,
 // Biblioteca, prompts e painel de uso em abas
-type Aba = "minutas" | "lote" | "perfis" | "revisar" | "biblioteca" | "prompts" | "painel";
+type Aba =
+  | "minutas"
+  | "lote"
+  | "perfis"
+  | "revisar"
+  | "biblioteca"
+  | "prompts"
+  | "teses"
+  | "painel";
 
 function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
   const abas: { aba: Aba; rotulo: string }[] = [
@@ -33,10 +42,14 @@ function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
     { aba: "revisar", rotulo: "Revisar peça" },
     { aba: "biblioteca", rotulo: "Biblioteca" },
     { aba: "prompts", rotulo: "Prompts" },
+    { aba: "teses", rotulo: "Teses" },
     { aba: "painel", rotulo: "Painel" },
   ];
   return (
-    <div role="tablist" className="flex gap-4 overflow-x-auto border-b border-border">
+    <div
+      role="tablist"
+      className="flex gap-4 overflow-x-auto border-b border-border"
+    >
       {abas.map(({ aba, rotulo }) => (
         <button
           key={aba}
@@ -63,7 +76,11 @@ export function TelaDoMinutoNM({ admin, gestor, aoAbrir }: Props) {
   if (loteId !== null) {
     return (
       <main className="max-w-5xl p-4 md:px-10 md:py-8">
-        <TelaDoLote loteId={loteId} aoAbrir={aoAbrir} aoVoltar={() => setLoteId(null)} />
+        <TelaDoLote
+          loteId={loteId}
+          aoAbrir={aoAbrir}
+          aoVoltar={() => setLoteId(null)}
+        />
       </main>
     );
   }
@@ -75,13 +92,18 @@ export function TelaDoMinutoNM({ admin, gestor, aoAbrir }: Props) {
         </h1>
         <Abas atual={aba} aoMudar={setAba} />
       </section>
-      {aba === "minutas" && <Minutas admin={admin} aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />}
+      {aba === "minutas" && (
+        <Minutas admin={admin} aoAbrir={aoAbrir} aoAbrirLote={setLoteId} />
+      )}
       {aba === "lote" && <AbaDoLote aoAbrirLote={setLoteId} />}
       {aba === "perfis" && <PerfisDeEscrita />}
       {aba === "revisar" && <RevisarPeca />}
       {aba === "biblioteca" && <TelaDaBiblioteca />}
       {aba === "prompts" && <TelaDePrompts gestor={gestor} />}
-      {aba === "painel" && <TelaDoPainel gestor={gestor} aoPedirMinuta={() => setAba("minutas")} />}
+      {aba === "teses" && <TelaDeTeses />}
+      {aba === "painel" && (
+        <TelaDoPainel gestor={gestor} aoPedirMinuta={() => setAba("minutas")} />
+      )}
     </main>
   );
 }
