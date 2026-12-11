@@ -112,3 +112,35 @@ UPDATE tenants SET logo_midia = sqlc.narg(logo_midia) WHERE id = sqlc.arg(tenant
 
 -- name: VerLogo :one
 SELECT logo_midia FROM tenants WHERE id = sqlc.arg(tenant_id);
+
+-- name: CerebroSenha :one
+SELECT usuario_id, senha_hash FROM cerebro_senhas WHERE tenant_id = $1;
+
+-- name: DefinirCerebroSenha :execrows
+INSERT INTO cerebro_senhas (tenant_id, usuario_id, senha_hash) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO NOTHING;
+
+-- name: TrocarCerebroSenha :execrows
+UPDATE cerebro_senhas SET senha_hash = $3, atualizada_em = now() WHERE tenant_id = $1 AND usuario_id = $2;
+
+-- name: DestravarCerebro :exec
+INSERT INTO cerebro_destravas (sessao_id, tenant_id, expira_em) VALUES ($1, $2, $3)
+ON CONFLICT (sessao_id) DO UPDATE SET expira_em = EXCLUDED.expira_em;
+
+-- name: CerebroDestravadoAte :one
+SELECT expira_em FROM cerebro_destravas WHERE sessao_id = $1 AND tenant_id = $2 AND expira_em > now();
+
+-- name: CerebroTravadoPorToken :one
+-- Senha definida no escritório da sessão e nenhuma destrava viva dela; sessão desconhecida dá false (o 401 é do Proteger).
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.token_hash = $1
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado;
+
+-- name: CerebroTravadoPorSessao :one
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.id = $1 AND s.tenant_id = $2
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado;

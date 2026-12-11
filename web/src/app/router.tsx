@@ -1,5 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
+import {
+  createRoute,
+  createRouter,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router";
 
 import {
   CaixaDeEntrada,
@@ -8,7 +13,10 @@ import {
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
 import { EnsinarOAgente, TelaDoChat } from "@/features/chat";
-import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
+import {
+  DetalheDaMovimentacao,
+  ListaDeMovimentacoes,
+} from "@/features/movimentacoes";
 import { PaginaDaAgenda, TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDoFinanceiro } from "@/features/financeiro";
@@ -16,8 +24,13 @@ import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
-import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/features/agente";
+import {
+  TelaDoAgente,
+  validarBuscaDoAgente,
+  type BuscaDoAgente,
+} from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
+import { TravaDoCerebro } from "@/features/segundo-cerebro";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 import { TelaDoFunil } from "@/features/funil";
@@ -102,7 +115,9 @@ const conexoes = createRoute({
           aberta={busca.movimentacao}
           aoMudar={({ semCliente, aberta }) =>
             mudar({
-              ...(semCliente === undefined ? {} : { semCliente: semCliente ? 1 : undefined }),
+              ...(semCliente === undefined
+                ? {}
+                : { semCliente: semCliente ? 1 : undefined }),
               ...(aberta === undefined ? {} : { movimentacao: aberta }),
             })
           }
@@ -137,7 +152,13 @@ const agente = createRoute({
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
     const admin = usuario.papel === "admin";
     return (
-      <TelaDoAgente admin={admin} busca={busca} aoMudar={aoMudar} ensinar={<EnsinarOAgente />} />
+      <TelaDoAgente
+        admin={admin}
+        busca={busca}
+        aoMudar={aoMudar}
+        ensinar={<EnsinarOAgente />}
+        travar={(c) => <TravaDoCerebro>{c}</TravaDoCerebro>}
+      />
     );
   },
 });
@@ -147,7 +168,11 @@ const conhecimento = createRoute({
   path: "/conhecimento",
   component: function RotaConhecimento() {
     const { usuario } = conhecimento.useRouteContext();
-    return <TelaDoConhecimento admin={usuario.papel === "admin"} />;
+    return (
+      <TravaDoCerebro>
+        <TelaDoConhecimento admin={usuario.papel === "admin"} />
+      </TravaDoCerebro>
+    );
   },
 });
 
@@ -189,7 +214,10 @@ const funil = createRoute({
         ligacoes={LigacoesDoContato}
         reunioes={ReunioesDeVenda}
         aoVerConversa={(conversaId) =>
-          void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
+          void navegar({
+            to: "/caixa",
+            search: { aba: "todas", conversa: conversaId },
+          })
         }
       />
     );
@@ -210,7 +238,9 @@ const financeiro = createRoute({
   path: "/financeiro",
   component: function RotaFinanceiro() {
     const { usuario } = financeiro.useRouteContext();
-    return <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />;
+    return (
+      <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />
+    );
   },
 });
 
@@ -226,7 +256,9 @@ const agenda = createRoute({
   },
   component: function RotaAgenda() {
     const { usuario } = agenda.useRouteContext();
-    return <PaginaDaAgenda admin={usuario.papel === "admin"} euId={usuario.id} />;
+    return (
+      <PaginaDaAgenda admin={usuario.papel === "admin"} euId={usuario.id} />
+    );
   },
 });
 

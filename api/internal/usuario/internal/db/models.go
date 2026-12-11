@@ -337,6 +337,20 @@ type CartoesContum struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type CerebroDestrava struct {
+	SessaoID pgtype.UUID
+	TenantID pgtype.UUID
+	ExpiraEm pgtype.Timestamptz
+}
+
+type CerebroSenha struct {
+	TenantID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	SenhaHash    string
+	CriadaEm     pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
+}
+
 type ChatAnexo struct {
 	TenantID        pgtype.UUID
 	ID              pgtype.UUID

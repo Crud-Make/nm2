@@ -125,6 +125,74 @@ func (q *Queries) BuscarUsuarioPorEmail(ctx context.Context, email string) (Busc
 	return i, err
 }
 
+const cerebroDestravadoAte = `-- name: CerebroDestravadoAte :one
+SELECT expira_em FROM cerebro_destravas WHERE sessao_id = $1 AND tenant_id = $2 AND expira_em > now()
+`
+
+type CerebroDestravadoAteParams struct {
+	SessaoID pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) CerebroDestravadoAte(ctx context.Context, arg CerebroDestravadoAteParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, cerebroDestravadoAte, arg.SessaoID, arg.TenantID)
+	var expira_em pgtype.Timestamptz
+	err := row.Scan(&expira_em)
+	return expira_em, err
+}
+
+const cerebroSenha = `-- name: CerebroSenha :one
+SELECT usuario_id, senha_hash FROM cerebro_senhas WHERE tenant_id = $1
+`
+
+type CerebroSenhaRow struct {
+	UsuarioID pgtype.UUID
+	SenhaHash string
+}
+
+func (q *Queries) CerebroSenha(ctx context.Context, tenantID pgtype.UUID) (CerebroSenhaRow, error) {
+	row := q.db.QueryRow(ctx, cerebroSenha, tenantID)
+	var i CerebroSenhaRow
+	err := row.Scan(&i.UsuarioID, &i.SenhaHash)
+	return i, err
+}
+
+const cerebroTravadoPorSessao = `-- name: CerebroTravadoPorSessao :one
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.id = $1 AND s.tenant_id = $2
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado
+`
+
+type CerebroTravadoPorSessaoParams struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) CerebroTravadoPorSessao(ctx context.Context, arg CerebroTravadoPorSessaoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cerebroTravadoPorSessao, arg.ID, arg.TenantID)
+	var travado bool
+	err := row.Scan(&travado)
+	return travado, err
+}
+
+const cerebroTravadoPorToken = `-- name: CerebroTravadoPorToken :one
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.token_hash = $1
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado
+`
+
+// Senha definida no escritório da sessão e nenhuma destrava viva dela; sessão desconhecida dá false (o 401 é do Proteger).
+func (q *Queries) CerebroTravadoPorToken(ctx context.Context, tokenHash []byte) (bool, error) {
+	row := q.db.QueryRow(ctx, cerebroTravadoPorToken, tokenHash)
+	var travado bool
+	err := row.Scan(&travado)
+	return travado, err
+}
+
 const conviteValido = `-- name: ConviteValido :one
 SELECT email FROM convites WHERE token_hash = $1 AND usado_em IS NULL AND expira_em > now()
 `
@@ -251,6 +319,41 @@ func (q *Queries) CriarUsuario(ctx context.Context, arg CriarUsuarioParams) (pgt
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const definirCerebroSenha = `-- name: DefinirCerebroSenha :execrows
+INSERT INTO cerebro_senhas (tenant_id, usuario_id, senha_hash) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO NOTHING
+`
+
+type DefinirCerebroSenhaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	SenhaHash string
+}
+
+func (q *Queries) DefinirCerebroSenha(ctx context.Context, arg DefinirCerebroSenhaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, definirCerebroSenha, arg.TenantID, arg.UsuarioID, arg.SenhaHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const destravarCerebro = `-- name: DestravarCerebro :exec
+INSERT INTO cerebro_destravas (sessao_id, tenant_id, expira_em) VALUES ($1, $2, $3)
+ON CONFLICT (sessao_id) DO UPDATE SET expira_em = EXCLUDED.expira_em
+`
+
+type DestravarCerebroParams struct {
+	SessaoID pgtype.UUID
+	TenantID pgtype.UUID
+	ExpiraEm pgtype.Timestamptz
+}
+
+func (q *Queries) DestravarCerebro(ctx context.Context, arg DestravarCerebroParams) error {
+	_, err := q.db.Exec(ctx, destravarCerebro, arg.SessaoID, arg.TenantID, arg.ExpiraEm)
+	return err
 }
 
 const emailTemConta = `-- name: EmailTemConta :one
@@ -446,6 +549,24 @@ type TocarSessaoParams struct {
 
 func (q *Queries) TocarSessao(ctx context.Context, arg TocarSessaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, tocarSessao, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarCerebroSenha = `-- name: TrocarCerebroSenha :execrows
+UPDATE cerebro_senhas SET senha_hash = $3, atualizada_em = now() WHERE tenant_id = $1 AND usuario_id = $2
+`
+
+type TrocarCerebroSenhaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	SenhaHash string
+}
+
+func (q *Queries) TrocarCerebroSenha(ctx context.Context, arg TrocarCerebroSenhaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarCerebroSenha, arg.TenantID, arg.UsuarioID, arg.SenhaHash)
 	if err != nil {
 		return 0, err
 	}
