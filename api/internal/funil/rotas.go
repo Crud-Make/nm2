@@ -41,6 +41,7 @@ func Rotas(v sessao.Validador, b Transacional, cancelar CancelarRetornos) []rota
 		{Metodo: http.MethodPut, Caminho: "/v1/playbooks/{etapaId}", Handler: limitarCorpo(corpoMaxPlaybook, proteger(sessao.Admin, salvarPlaybookHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/playbooks/{etapaId}", Handler: proteger(sessao.Admin, apagarPlaybookHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/contatos/{id}/playbook", Handler: proteger(sessao.Atendente, playbookDoContatoHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/contatos/{id}/historico-etapas", Handler: proteger(sessao.Atendente, historicoEtapasHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/perda", Handler: limitarCorpo(corpoMaxPerda, perder(marcarPerdidoHTTP(b, cancelar)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/contatos/{id}/perda", Handler: perder(reabrirHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/funil/triagem", Handler: proteger(sessao.Atendente, filaHTTP(b))},

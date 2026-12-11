@@ -47,6 +47,9 @@ func Mover(ctx context.Context, b Transacional, quem sessao.Identidade, contato,
 		if err != nil {
 			return fmt.Errorf("mover etapa: %w", err)
 		}
+		if err := q.RegistrarEtapa(ctx, db.RegistrarEtapaParams{TenantID: quem.TenantID, ContatoID: contato, De: de, Para: para, MovidoPor: quem.UsuarioID}); err != nil {
+			return fmt.Errorf("registrar histórico de etapa: %w", err)
+		}
 		pos = Posicao{contato.String(), l.EtapaID.String(), l.EtapaDesde.Time}
 		dados := eventos.Dados{"contatoId": contato.String(), "deEtapaId": de.String(), "paraEtapaId": para.String()}.
 			ComID("movidoPorId", quem.UsuarioID)

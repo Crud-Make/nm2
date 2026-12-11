@@ -6,18 +6,23 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   useArquivos,
+  useHistoricoEtapas,
   useMensagens,
   useReunioesDoContato,
   useTarefasDoContato,
   type Arquivo,
   type Mensagem,
+  type TrocaDeEtapa,
   type TipoDeArquivo,
 } from "../../api/ficha";
 import { useConversa } from "../../api/parecer";
 import type { ContatoDoPainel } from "./painel-do-contato";
 
 const quando = (iso: string) =>
-  new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  new Date(iso).toLocaleString("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
 
 function Lendo({ rotulo }: { rotulo: string }) {
   return (
@@ -62,15 +67,22 @@ export function AbaDados({ contato }: { contato: ContatoDoPainel }) {
   const responsavel = c?.assumidaPor?.nome ?? contato.responsavel?.nome;
   return (
     <dl className="divide-y px-4 py-2">
-      <Linha rotulo="Nome">{contato.nome !== "" ? contato.nome : "Sem nome"}</Linha>
+      <Linha rotulo="Nome">
+        {contato.nome !== "" ? contato.nome : "Sem nome"}
+      </Linha>
       <Linha rotulo="Telefone">
         <span className="tabular-nums">{contato.telefone}</span>
       </Linha>
-      {c?.contato.usuario !== undefined && <Linha rotulo="Instagram">@{c.contato.usuario}</Linha>}
+      {c?.contato.usuario !== undefined && (
+        <Linha rotulo="Instagram">@{c.contato.usuario}</Linha>
+      )}
       <Linha rotulo="Etapa">
         {contato.etapaRotulo}
         {contato.etapaDesde !== undefined && (
-          <span className="text-muted-foreground"> desde {quando(contato.etapaDesde)}</span>
+          <span className="text-muted-foreground">
+            {" "}
+            desde {quando(contato.etapaDesde)}
+          </span>
         )}
       </Linha>
       {contato.perdidoEm !== undefined && (
@@ -81,10 +93,14 @@ export function AbaDados({ contato }: { contato: ContatoDoPainel }) {
       )}
       <Linha rotulo="Responsável">{responsavel ?? "Ninguém assumiu"}</Linha>
       {c !== undefined && (
-        <Linha rotulo="Quem atende">{c.agente?.nome ?? ATENDIMENTO[c.atendimento]}</Linha>
+        <Linha rotulo="Quem atende">
+          {c.agente?.nome ?? ATENDIMENTO[c.atendimento]}
+        </Linha>
       )}
       {c !== undefined && (
-        <Linha rotulo="Tipo">{c.tipoContato === "cliente" ? "Cliente" : "Lead"}</Linha>
+        <Linha rotulo="Tipo">
+          {c.tipoContato === "cliente" ? "Cliente" : "Lead"}
+        </Linha>
       )}
       <Linha rotulo="Origem">{c?.origem ?? "Não informada"}</Linha>
       <Linha rotulo="Etiquetas">
@@ -114,51 +130,77 @@ interface Momento {
 const AUTOR = { cliente: "Cliente", ia: "Agente de IA", humano: "Equipe" };
 
 function daMensagem(m: Mensagem): Momento {
-  const autor = m.autorNome ?? (m.autor !== undefined ? AUTOR[m.autor] : "Cliente");
+  const autor =
+    m.autorNome ?? (m.autor !== undefined ? AUTOR[m.autor] : "Cliente");
   const texto = m.texto ?? m.midia?.legenda ?? m.midia?.nomeArquivo;
-  return { em: m.enviadaEm, chave: m.id, titulo: autor, texto: texto ?? `(${m.tipo})` };
+  return {
+    em: m.enviadaEm,
+    chave: m.id,
+    titulo: autor,
+    texto: texto ?? `(${m.tipo})`,
+  };
 }
 
 // mensagens recentes, a entrada na etapa atual e a perda; o histórico de etapas anteriores não é guardado
+const MOTIVO: Record<string, string> = {
+  entrada: "Entrou no funil",
+  nao_lead: "Saiu do funil (não é lead)",
+  reaberto: "Reaberto",
+  etapa_apagada: "Etapa apagada",
+};
+
+function daTroca(t: TrocaDeEtapa): Momento {
+  const motivo = t.motivo ?? "";
+  const titulo = motivo.startsWith("perdido")
+    ? `Marcado como perdido em ${t.etapaDeRotulo ?? "etapa apagada"}`
+    : t.etapaParaId === null
+      ? (MOTIVO[motivo] ?? "Saiu do funil")
+      : `${MOTIVO[motivo] ?? "Movido"}: ${t.etapaDeRotulo ?? "fora do funil"} → ${t.etapaParaRotulo ?? "etapa apagada"}`;
+  return {
+    em: t.criadoEm,
+    chave: t.id,
+    titulo,
+    texto: `por ${t.movidoPorNome ?? "sistema ou agente"}`,
+  };
+}
+
 export function AbaLinhaDoTempo({ contato }: { contato: ContatoDoPainel }) {
   const mensagens = useMensagens(contato.conversaId);
-  if (mensagens.isPending && contato.conversaId !== undefined) {
+  const trocas = useHistoricoEtapas(contato.contatoId);
+  if (
+    (mensagens.isPending && contato.conversaId !== undefined) ||
+    trocas.isPending
+  ) {
     return <Lendo rotulo="Lendo a linha do tempo" />;
   }
-  if (mensagens.isError) {
+  if (mensagens.isError || trocas.isError) {
     return (
       <EstadoErro
-        mensagem="Não foi possível ler as mensagens."
-        aoTentar={() => void mensagens.refetch()}
+        mensagem="Não foi possível ler a linha do tempo."
+        aoTentar={() =>
+          void Promise.all([mensagens.refetch(), trocas.refetch()])
+        }
       />
     );
   }
-  const momentos: Momento[] = (mensagens.data ?? []).map(daMensagem);
-  if (contato.etapaDesde !== undefined) {
-    momentos.push({
-      em: contato.etapaDesde,
-      chave: "etapa",
-      titulo: `Entrou em ${contato.etapaRotulo}`,
-    });
-  }
-  if (contato.perdidoEm !== undefined) {
-    momentos.push({
-      em: contato.perdidoEm,
-      chave: "perda",
-      titulo: "Marcado como perdido",
-      texto: contato.motivoTexto,
-    });
-  }
+  const momentos: Momento[] = [
+    ...(mensagens.data ?? []).map(daMensagem),
+    ...trocas.data.map(daTroca),
+  ];
   momentos.sort((a, b) => b.em.localeCompare(a.em));
-  if (momentos.length === 0) return <EstadoVazio titulo="Nada aconteceu com este contato ainda." />;
+  if (momentos.length === 0)
+    return <EstadoVazio titulo="Nada aconteceu com este contato ainda." />;
   return (
     <ol className="space-y-3 p-4">
       {momentos.map((m) => (
         <li key={m.chave} className="border-l-2 pl-3">
           <p className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">{m.titulo}</span> · {quando(m.em)}
+            <span className="font-medium text-foreground">{m.titulo}</span> ·{" "}
+            {quando(m.em)}
           </p>
-          {m.texto !== undefined && <p className="mt-0.5 line-clamp-3 text-sm">{m.texto}</p>}
+          {m.texto !== undefined && (
+            <p className="mt-0.5 line-clamp-3 text-sm">{m.texto}</p>
+          )}
         </li>
       ))}
     </ol>
@@ -183,10 +225,13 @@ export function QualificacaoBant({ contatoId }: { contatoId: string }) {
       />
     );
   }
-  const q = reunioes.data.find((r) => r.analise?.qualificacao !== undefined)?.analise?.qualificacao;
+  const q = reunioes.data.find((r) => r.analise?.qualificacao !== undefined)
+    ?.analise?.qualificacao;
   return (
     <section className="border-t p-4">
-      <h3 className="mb-2 text-xs font-medium text-muted-foreground">Qualificação (BANT)</h3>
+      <h3 className="mb-2 text-xs font-medium text-muted-foreground">
+        Qualificação (BANT)
+      </h3>
       {q === undefined ? (
         <p className="text-sm text-muted-foreground">
           Sai da análise da reunião de venda; nenhuma foi analisada ainda.
@@ -195,7 +240,9 @@ export function QualificacaoBant({ contatoId }: { contatoId: string }) {
         <dl className="divide-y">
           {BANT.map(([chave, rotulo]) => (
             <Linha key={chave} rotulo={rotulo}>
-              {q[chave] ?? <span className="text-muted-foreground">Não foi dito</span>}
+              {q[chave] ?? (
+                <span className="text-muted-foreground">Não foi dito</span>
+              )}
             </Linha>
           ))}
         </dl>
@@ -204,7 +251,11 @@ export function QualificacaoBant({ contatoId }: { contatoId: string }) {
   );
 }
 
-const STATUS = { pendente: "Pendente", em_andamento: "Em andamento", concluida: "Concluída" };
+const STATUS = {
+  pendente: "Pendente",
+  em_andamento: "Em andamento",
+  concluida: "Concluída",
+};
 
 export function AbaTarefas({ contatoId }: { contatoId: string }) {
   const tarefas = useTarefasDoContato(contatoId);
@@ -218,7 +269,9 @@ export function AbaTarefas({ contatoId }: { contatoId: string }) {
     );
   }
   if (tarefas.data.itens.length === 0) {
-    return <EstadoVazio titulo="Nenhuma tarefa ou compromisso com este contato." />;
+    return (
+      <EstadoVazio titulo="Nenhuma tarefa ou compromisso com este contato." />
+    );
   }
   return (
     <ul className="divide-y">
@@ -229,9 +282,15 @@ export function AbaTarefas({ contatoId }: { contatoId: string }) {
             <p className="text-sm">{t.descricao}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">
               {t.inicio !== undefined ? "Na agenda" : "Prazo"}
-              {data !== undefined ? ` ${quando(data)}` : " sem data"} · {STATUS[t.status]}
+              {data !== undefined ? ` ${quando(data)}` : " sem data"} ·{" "}
+              {STATUS[t.status]}
               {t.responsavel !== undefined && ` · ${t.responsavel.nome}`}
-              {t.fatal && <span className="font-medium text-atencao"> · vence em até 48 h</span>}
+              {t.fatal && (
+                <span className="font-medium text-atencao">
+                  {" "}
+                  · vence em até 48 h
+                </span>
+              )}
             </p>
           </li>
         );
@@ -255,16 +314,30 @@ const TIPOS: { tipo: TipoDeArquivo; rotulo: string }[] = [
 const rotaDaMidia = "/v1/mensagens/{id}/midia" satisfies keyof paths;
 
 function nomeDoArquivo(a: Arquivo): string {
-  return a.url ?? a.midia?.nomeArquivo ?? a.midia?.legenda ?? `${a.tipo} de ${quando(a.enviadaEm)}`;
+  return (
+    a.url ??
+    a.midia?.nomeArquivo ??
+    a.midia?.legenda ??
+    `${a.tipo} de ${quando(a.enviadaEm)}`
+  );
 }
 
-export function AbaArquivos({ conversaId }: { conversaId: string | undefined }) {
+export function AbaArquivos({
+  conversaId,
+}: {
+  conversaId: string | undefined;
+}) {
   const [tipo, setTipo] = useState<TipoDeArquivo>("documento");
   const arquivos = useArquivos(conversaId, tipo);
-  if (conversaId === undefined) return <EstadoVazio titulo="Este contato não tem conversa." />;
+  if (conversaId === undefined)
+    return <EstadoVazio titulo="Este contato não tem conversa." />;
   return (
     <div>
-      <div role="tablist" aria-label="Tipo de arquivo" className="flex gap-1 px-4 pt-2">
+      <div
+        role="tablist"
+        aria-label="Tipo de arquivo"
+        className="flex gap-1 px-4 pt-2"
+      >
         {TIPOS.map((t) => (
           <button
             key={t.tipo}
@@ -303,13 +376,15 @@ export function AbaArquivos({ conversaId }: { conversaId: string | undefined }) 
                 rel="noreferrer"
                 className={cn(
                   "min-w-0 flex-1 truncate text-sm underline-offset-2 hover:underline",
-                  a.midia?.disponivel === false && "pointer-events-none text-muted-foreground",
+                  a.midia?.disponivel === false &&
+                    "pointer-events-none text-muted-foreground",
                 )}
               >
                 {nomeDoArquivo(a)}
               </a>
               <span className="shrink-0 text-xs text-muted-foreground">
-                {a.direcao === "recebida" ? "do cliente" : "enviado"} · {quando(a.enviadaEm)}
+                {a.direcao === "recebida" ? "do cliente" : "enviado"} ·{" "}
+                {quando(a.enviadaEm)}
               </span>
             </li>
           ))}

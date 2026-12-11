@@ -638,6 +638,17 @@ type ContatosFunil struct {
 	MotivoPerdaTexto  pgtype.Text
 }
 
+type ContatosFunilHistorico struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	ContatoID pgtype.UUID
+	EtapaDe   pgtype.UUID
+	EtapaPara pgtype.UUID
+	MovidoPor pgtype.UUID
+	Motivo    pgtype.Text
+	CriadoEm  pgtype.Timestamptz
+}
+
 type ContatosTestemunha struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
