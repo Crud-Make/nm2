@@ -1,0 +1,26 @@
+package servidor
+
+import (
+	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/custos"
+	"github.com/Crud-Make/nm2/api/internal/listas"
+	"github.com/Crud-Make/nm2/api/internal/painel"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/reuniaovenda"
+)
+
+// Custos, listas, configurações gerais, caixas do Outlook, resumo do dia e reuniões de venda, como os
+// api/cmd/nm/rotas_*.go correspondentes. Sem modelo de IA: o gate não chega a chamar a Anthropic.
+func init() {
+	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
+		v, pool := b.usuarios.Validador(), b.pool
+		todas := custos.Rotas(v, pool)
+		todas = append(todas, listas.Rotas(v, pool)...)
+		todas = append(todas, b.usuarios.RotasConfiguracoes(b.midias)...)
+		todas = append(todas, processo.RotasCaixas(v, pool)...)
+		todas = append(todas, (&painel.Resumidor{Banco: pool, Nomes: b.usuarios.Nomes}).Rotas(v)...)
+		return append(todas, reuniaovenda.Rotas(v, pool, &reuniaovenda.Analisador{Banco: pool})...)
+	})
+}

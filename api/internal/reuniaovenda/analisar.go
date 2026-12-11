@@ -8,13 +8,18 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 const prazoAnalise = 90 * time.Second
+
+// EventoAnalisada sai quando a análise da reunião é gravada (x-agente analisar_reuniao_venda).
+var EventoAnalisada = eventos.Declarar("reuniao_venda.analisada.v1")
 
 // instrucoes segue a análise de venda do NM ONE (edge function analyze-sales-call).
 const instrucoes = `Você analisa a transcrição de uma reunião de venda de um escritório de advocacia com um potencial cliente.
@@ -58,12 +63,17 @@ func (a *Analisador) Analisar(ctx context.Context, quem sessao.Identidade, id pg
 	if err != nil {
 		return r, fmt.Errorf("%w: %w", ErrIndisponivel, err)
 	}
-	r, err = ler(a.Banco.QueryRow(ctx, `UPDATE reunioes_venda SET analise = $3, analisada_em = now()
-		WHERE tenant_id = $1 AND id = $2 RETURNING `+colunas, quem.TenantID, id, an))
-	if err != nil {
-		return r, fmt.Errorf("gravar análise: %w", err)
-	}
-	return r, nil
+	err = eventos.EmTransacao(ctx, a.Banco, func(tx pgx.Tx) error {
+		r, err = ler(tx.QueryRow(ctx, `UPDATE reunioes_venda SET analise = $3, analisada_em = now()
+			WHERE tenant_id = $1 AND id = $2 RETURNING `+colunas, quem.TenantID, id, an))
+		if err != nil {
+			return fmt.Errorf("gravar análise: %w", err)
+		}
+		dados := eventos.Dados{"reuniaoId": id.String(), "contatoId": r.ContatoID.String()}
+		chave := id.String() + "|" + r.AnalisadaEm.UTC().Format(time.RFC3339Nano)
+		return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAnalisada, Chave: chave, Dados: dados})
+	})
+	return r, err
 }
 
 // lerAnalise tira o JSON da resposta (tolera cerca de código) e garante listas não nulas.

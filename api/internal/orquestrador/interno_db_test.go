@@ -50,15 +50,18 @@ func TestInterno_ClassificaEChamaODominioCerto(t *testing.T) {
 	}
 }
 
-func TestInterno_NenhumRespondeFixoSemModeloDeConversa(t *testing.T) {
+// Spec 064: confiança baixa vira "nenhum" e vai ao chat livre (sem ferramenta nem agente de domínio); o falso sem
+// resposta cai no texto fixo.
+func TestInterno_NenhumVaiAoChatLivreSemAgente(t *testing.T) {
 	a := novoInterno(t, classificou("tarefas", 0.3))
 	e := a.equipe(t)
 	a.perguntar(t, e)
 	if got := a.respostas(t, e); !slices.Equal(got, []string{textoForaDoEscopo}) {
 		t.Fatalf("respostas = %q", got)
 	}
-	if a.tarefas.chamadas() != 0 || len(a.modelo.Pedidos()) != 1 || a.modelo.Pedidos()[0].Modelo != ia.ModeloRapido {
-		t.Fatal("confiança baixa chamou modelo de conversa ou agente")
+	ps := a.modelo.Pedidos()
+	if a.tarefas.chamadas() != 0 || len(ps) != 2 || ps[0].Modelo != ia.ModeloRapido || ps[1].Modelo != ia.ModeloConversa {
+		t.Fatal("confiança baixa chamou agente ou não passou pelo chat livre")
 	}
 	if dominio, resultado := a.pedido(t, e); dominio.String != dominioNenhum || resultado.String != resultadoForaDoEscopo {
 		t.Fatalf("pedido = %v, %v", dominio, resultado)

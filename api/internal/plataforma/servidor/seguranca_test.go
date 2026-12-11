@@ -26,6 +26,12 @@ func atacar(t *testing.T, h http.Handler, op operacao, corpo []byte) *httptest.R
 	return resp
 }
 
+// semRecursoNoCaminho são rotas cujo parâmetro é um catálogo fixo, não recurso de tenant: não há "recurso do B".
+var semRecursoNoCaminho = map[string]string{
+	"/v1/listas/{tipo}":       "tipo é enum do contrato; as opções são lidas e gravadas pelo tenant da sessão",
+	"/v1/listas/{tipo}/ordem": "tipo é enum do contrato; ids de outro tenant no corpo são ignorados (listas.Ordenar)",
+}
+
 func TestSecurityGate(t *testing.T) {
 	h := New(bancoFalso{}, "dev", rotasDosModulos(t, nil)...)
 	for _, op := range lerContrato(t) {
@@ -46,7 +52,7 @@ func TestSecurityGate(t *testing.T) {
 				}
 			}
 			_, ok := fabricas[op.Caminho]
-			if op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) && !ok {
+			if op.Tenant == "sessao" && parametroDeCaminho.MatchString(op.Caminho) && !ok && semRecursoNoCaminho[op.Caminho] == "" {
 				t.Error("o gate ainda não testa tenant A pedindo recurso do B (404): registre a fábrica em seguranca_tenant_test.go")
 			}
 		})

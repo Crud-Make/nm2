@@ -25,7 +25,7 @@ func Rotas(v sessao.Validador, b Banco, a *Analisador) []rota.Rota {
 			l, err := Listar(r.Context(), b, quem.TenantID, id)
 			responder(w, r, http.StatusOK, l, err)
 		})},
-		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/reunioes-venda", Handler: p(30, time.Minute, func(w http.ResponseWriter, r *http.Request) {
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/reunioes-venda", Handler: corpoAntes(2048, p(30, time.Minute, func(w http.ResponseWriter, r *http.Request) {
 			var n Nova
 			if !lerCorpo(w, r, 2048, &n) {
 				return
@@ -33,13 +33,13 @@ func Rotas(v sessao.Validador, b Banco, a *Analisador) []rota.Rota {
 			quem, id := ident(r)
 			out, err := Criar(r.Context(), b, quem, id, n)
 			responder(w, r, http.StatusCreated, out, err)
-		})},
+		}))},
 		{Metodo: http.MethodGet, Caminho: "/v1/reunioes-venda/{id}", Handler: p(60, time.Minute, func(w http.ResponseWriter, r *http.Request) {
 			quem, id := ident(r)
 			out, err := Ver(r.Context(), b, quem.TenantID, id)
 			responder(w, r, http.StatusOK, out, err)
 		})},
-		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/transcricao", Handler: p(30, time.Minute, func(w http.ResponseWriter, r *http.Request) {
+		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/transcricao", Handler: corpoAntes(212992, p(30, time.Minute, func(w http.ResponseWriter, r *http.Request) {
 			var c struct {
 				Transcricao string `json:"transcricao"`
 			}
@@ -49,13 +49,13 @@ func Rotas(v sessao.Validador, b Banco, a *Analisador) []rota.Rota {
 			quem, id := ident(r)
 			out, err := GravarTranscricao(r.Context(), b, quem.TenantID, id, c.Transcricao)
 			responder(w, r, http.StatusOK, out, err)
-		})},
+		}))},
 		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/analise", Handler: p(20, time.Hour, func(w http.ResponseWriter, r *http.Request) {
 			quem, id := ident(r)
 			out, err := a.Analisar(r.Context(), quem, id)
 			responder(w, r, http.StatusOK, out, err)
 		})},
-		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/tarefas", Handler: p(30, time.Minute, func(w http.ResponseWriter, r *http.Request) {
+		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/tarefas", Handler: corpoAntes(1024, p(30, time.Minute, func(w http.ResponseWriter, r *http.Request) {
 			var c struct {
 				Indices []int `json:"indices"`
 			}
@@ -65,7 +65,7 @@ func Rotas(v sessao.Validador, b Banco, a *Analisador) []rota.Rota {
 			quem, id := ident(r)
 			out, err := AceitarTarefas(r.Context(), b, quem, id, c.Indices)
 			responder(w, r, http.StatusOK, out, err)
-		})},
+		}))},
 	}
 }
 
@@ -77,8 +77,8 @@ func ident(r *http.Request) (sessao.Identidade, pgtype.UUID) {
 	return quem, id
 }
 
-func lerCorpo(w http.ResponseWriter, r *http.Request, max int64, v any) bool {
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, max))
+func lerCorpo(w http.ResponseWriter, r *http.Request, maximo int64, v any) bool {
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, maximo))
 	d.DisallowUnknownFields()
 	if err := d.Decode(v); err != nil {
 		var grande *http.MaxBytesError
@@ -116,5 +116,16 @@ func responder(w http.ResponseWriter, r *http.Request, status int, v any, err er
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.WarnContext(r.Context(), "reuniaovenda: escrever resposta", "erro", err)
+	}
+}
+
+// corpoAntes dá 413 antes da sessão quando o Content-Length já passa do corpo-max do contrato.
+func corpoAntes(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "Corpo grande demais")
+			return
+		}
+		h(w, r)
 	}
 }

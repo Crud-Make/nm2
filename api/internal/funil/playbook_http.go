@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/funil/internal/db"
@@ -54,11 +55,19 @@ func apagarPlaybookHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		etapa, ok := idDoCaminho(r, "etapaId")
 		tenant, _ := sessao.TenantID(r.Context())
-		if ok {
-			if err := db.New(b).ApagarPlaybook(r.Context(), db.ApagarPlaybookParams{TenantID: tenant, EtapaID: etapa}); err != nil {
-				falhar(w, r, "apagar playbook", err)
-				return
-			}
+		q := db.New(b)
+		// etapa de outro escritório ou inexistente é 404, como no salvar
+		_, err := q.EtapaParaApagar(r.Context(), db.EtapaParaApagarParams{TenantID: tenant, ID: etapa})
+		if !ok || errors.Is(err, pgx.ErrNoRows) {
+			sessao.Problema(w, http.StatusNotFound, "Etapa não encontrada")
+			return
+		}
+		if err == nil {
+			err = q.ApagarPlaybook(r.Context(), db.ApagarPlaybookParams{TenantID: tenant, EtapaID: etapa})
+		}
+		if err != nil {
+			falhar(w, r, "apagar playbook", err)
+			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}

@@ -34,8 +34,8 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 			l, err := ListarCustos(r.Context(), b, quem.TenantID)
 			responder(w, r, http.StatusOK, l, err)
 		})},
-		{Metodo: http.MethodPost, Caminho: "/v1/custos/servicos", Handler: p(30, salvarCusto(b, http.StatusCreated))},
-		{Metodo: http.MethodPut, Caminho: "/v1/custos/servicos/{id}", Handler: p(30, salvarCusto(b, http.StatusOK))},
+		{Metodo: http.MethodPost, Caminho: "/v1/custos/servicos", Handler: corpoAntes(4096, p(30, salvarCusto(b, http.StatusCreated)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/custos/servicos/{id}", Handler: corpoAntes(4096, p(30, salvarCusto(b, http.StatusOK)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/custos/servicos/{id}", Handler: p(30, func(w http.ResponseWriter, r *http.Request) {
 			quem, id := ident(r)
 			responder(w, r, http.StatusNoContent, nil, ApagarCusto(r.Context(), b, quem.TenantID, id))
@@ -45,7 +45,7 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 			l, err := ListarCartoes(r.Context(), b, quem.TenantID)
 			responder(w, r, http.StatusOK, l, err)
 		})},
-		{Metodo: http.MethodPost, Caminho: "/v1/custos/cartoes", Handler: p(30, func(w http.ResponseWriter, r *http.Request) {
+		{Metodo: http.MethodPost, Caminho: "/v1/custos/cartoes", Handler: corpoAntes(2048, p(30, func(w http.ResponseWriter, r *http.Request) {
 			var e CartaoEntrada
 			if !lerCorpo(w, r, 2048, &e) {
 				return
@@ -53,8 +53,8 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 			quem, _ := ident(r)
 			c, err := CriarCartao(r.Context(), b, quem.TenantID, e)
 			responder(w, r, http.StatusCreated, c, err)
-		})},
-		{Metodo: http.MethodPut, Caminho: "/v1/custos/cartoes/{id}", Handler: p(30, func(w http.ResponseWriter, r *http.Request) {
+		}))},
+		{Metodo: http.MethodPut, Caminho: "/v1/custos/cartoes/{id}", Handler: corpoAntes(2048, p(30, func(w http.ResponseWriter, r *http.Request) {
 			var e CartaoEntrada
 			if !lerCorpo(w, r, 2048, &e) {
 				return
@@ -62,7 +62,7 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 			quem, id := ident(r)
 			c, err := AtualizarCartao(r.Context(), b, quem.TenantID, id, e)
 			responder(w, r, http.StatusOK, c, err)
-		})},
+		}))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/custos/cartoes/{id}", Handler: p(30, func(w http.ResponseWriter, r *http.Request) {
 			quem, id := ident(r)
 			responder(w, r, http.StatusNoContent, nil, ApagarCartao(r.Context(), b, quem.TenantID, id))
@@ -150,5 +150,16 @@ func responder(w http.ResponseWriter, r *http.Request, status int, v any, err er
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.WarnContext(r.Context(), "custos: escrever resposta", "erro", err)
+	}
+}
+
+// corpoAntes dá 413 antes da sessão quando o Content-Length já passa do corpo-max do contrato.
+func corpoAntes(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "Corpo grande demais")
+			return
+		}
+		h(w, r)
 	}
 }

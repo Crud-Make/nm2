@@ -24,7 +24,7 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 			l, err := Listar(r.Context(), b, tenant(r), r.PathValue("tipo"))
 			responder(w, r, http.StatusOK, l, err)
 		})},
-		{Metodo: http.MethodPost, Caminho: "/v1/listas/{tipo}", Handler: p(sessao.Admin, 30, func(w http.ResponseWriter, r *http.Request) {
+		{Metodo: http.MethodPost, Caminho: "/v1/listas/{tipo}", Handler: corpoAntes(32768, p(sessao.Admin, 30, func(w http.ResponseWriter, r *http.Request) {
 			var e struct {
 				Rotulo string `json:"rotulo"`
 			}
@@ -33,8 +33,8 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 			}
 			o, err := Criar(r.Context(), b, tenant(r), r.PathValue("tipo"), e.Rotulo)
 			responder(w, r, http.StatusCreated, o, err)
-		})},
-		{Metodo: http.MethodPut, Caminho: "/v1/listas/{tipo}/ordem", Handler: p(sessao.Admin, 30, func(w http.ResponseWriter, r *http.Request) {
+		}))},
+		{Metodo: http.MethodPut, Caminho: "/v1/listas/{tipo}/ordem", Handler: corpoAntes(32768, p(sessao.Admin, 30, func(w http.ResponseWriter, r *http.Request) {
 			var e struct {
 				IDs []pgtype.UUID `json:"ids"`
 			}
@@ -42,8 +42,8 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 				return
 			}
 			responder(w, r, http.StatusNoContent, nil, Ordenar(r.Context(), b, tenant(r), r.PathValue("tipo"), e.IDs))
-		})},
-		{Metodo: http.MethodPatch, Caminho: "/v1/listas/opcoes/{id}", Handler: p(sessao.Admin, 60, ajustarHTTP(b))},
+		}))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/listas/opcoes/{id}", Handler: corpoAntes(32768, p(sessao.Admin, 60, ajustarHTTP(b)))},
 	}
 }
 
@@ -107,5 +107,16 @@ func responder(w http.ResponseWriter, r *http.Request, status int, v any, err er
 	w.WriteHeader(status)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		slog.WarnContext(r.Context(), "listas: escrever resposta", "erro", err)
+	}
+}
+
+// corpoAntes dá 413 antes da sessão quando o Content-Length já passa do corpo-max do contrato.
+func corpoAntes(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "Corpo grande demais")
+			return
+		}
+		h(w, r)
 	}
 }
