@@ -12,7 +12,8 @@ interface Pendente {
 export function useChaveDoPedido() {
   const [pendente, setPendente] = useState<Pendente | null>(null);
   const chaveDe = (conteudo: string): string => {
-    const chave = pendente?.conteudo === conteudo ? pendente.chave : crypto.randomUUID();
+    const chave =
+      pendente?.conteudo === conteudo ? pendente.chave : crypto.randomUUID();
     setPendente({ conteudo, chave });
     return chave;
   };

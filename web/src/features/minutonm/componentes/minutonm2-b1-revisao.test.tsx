@@ -59,9 +59,15 @@ const perfil: PerfilEscrita = {
 };
 
 function montar(ui: ReactNode) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const raiz = createRootRoute({ component: Outlet });
-  const inicio = createRoute({ getParentRoute: () => raiz, path: "/", component: () => ui });
+  const inicio = createRoute({
+    getParentRoute: () => raiz,
+    path: "/",
+    component: () => ui,
+  });
   const router = createRouter({
     routeTree: raiz.addChildren([inicio]),
     history: createMemoryHistory({ initialEntries: ["/"] }),
@@ -100,7 +106,11 @@ describe("peças mortas e perfil apagado", () => {
       }),
     );
     montar(<PerfisDeEscrita />);
-    fireEvent.click(await screen.findByRole("button", { name: "Editar Contestação trabalhista" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Editar Contestação trabalhista",
+      }),
+    );
     await screen.findByRole("checkbox", { name: /Peça de exemplo 1/ });
     fireEvent.click(screen.getByRole("button", { name: "Salvar perfil" }));
     await waitFor(() => expect(corpo.pecaIds).toEqual([VIVA]));
@@ -108,14 +118,21 @@ describe("peças mortas e perfil apagado", () => {
 
   it("tirar peça de Meu estilo relê os perfis", async () => {
     const leituras = servirPerfis(() => [perfil]);
-    servidor.use(http.delete("*/v1/estilo/:id", () => new HttpResponse(null, { status: 204 })));
+    servidor.use(
+      http.delete(
+        "*/v1/estilo/:id",
+        () => new HttpResponse(null, { status: 204 }),
+      ),
+    );
     montar(
       <>
         <MeuEstilo />
         <PerfisDeEscrita />
       </>,
     );
-    fireEvent.click(await screen.findByRole("button", { name: /^Tirar Peça de exemplo 1/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /^Tirar Peça de exemplo 1/ }),
+    );
     await waitFor(() => expect(leituras.total).toBe(2));
   });
 
@@ -123,7 +140,9 @@ describe("peças mortas e perfil apagado", () => {
     let apagado = false;
     const leituras = servirPerfis(() => (apagado ? [] : [perfil]));
     servidor.use(
-      http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
+      http.get("*/v1/contatos/:id/documentos-minuta", () =>
+        HttpResponse.json(vazio),
+      ),
       http.get("*/v1/modelos-peca", () => HttpResponse.json(vazio)),
       http.post("*/v1/minutas", () => {
         apagado = true;
@@ -132,14 +151,26 @@ describe("peças mortas e perfil apagado", () => {
       }),
     );
     montar(<PedirMinuta contatoId={CONTATO} aoAbrir={() => {}} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Seguir para o modelo" }));
-    fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Contestação" } });
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Seguir para o modelo" }),
+    );
+    fireEvent.change(screen.getByLabelText("Título"), {
+      target: { value: "Contestação" },
+    });
     await screen.findByRole("option", { name: "Contestação trabalhista" });
-    fireEvent.change(screen.getByLabelText("Perfil"), { target: { value: PERFIL } });
+    fireEvent.change(screen.getByLabelText("Perfil"), {
+      target: { value: PERFIL },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar sem documentos" }));
-    expect(await screen.findByText(/O perfil escolhido não existe mais/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Gerar sem documentos" }),
+    );
+    expect(
+      await screen.findByText(/O perfil escolhido não existe mais/),
+    ).toBeTruthy();
     await waitFor(() => expect(leituras.total).toBeGreaterThan(1));
-    await waitFor(() => expect(screen.getByLabelText("Perfil")).toHaveProperty("value", ""));
+    await waitFor(() =>
+      expect(screen.getByLabelText("Perfil")).toHaveProperty("value", ""),
+    );
   });
 });

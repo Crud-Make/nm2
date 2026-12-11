@@ -2,7 +2,11 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useApagarPasta, useEnviarDocumento, type PastaBiblioteca } from "../api/biblioteca";
+import {
+  useApagarPasta,
+  useEnviarDocumento,
+  type PastaBiblioteca,
+} from "../api/biblioteca";
 import { mensagemDaBiblioteca } from "../formatacao-da-biblioteca";
 import { Compartilhar } from "./compartilhar";
 import { EscolherArquivo } from "./escolher-arquivo";
@@ -60,7 +64,9 @@ function Cabecalho({ pasta, aoApagar }: Pick<Props, "pasta" | "aoApagar">) {
           </div>
         )}
       </div>
-      {apagar.isError && <Erro mensagem={mensagemDaBiblioteca(apagar.error, "apagar a pasta")} />}
+      {apagar.isError && (
+        <Erro mensagem={mensagemDaBiblioteca(apagar.error, "apagar a pasta")} />
+      )}
       {compartilhando && (
         <Compartilhar
           alvo="pasta"
@@ -77,7 +83,9 @@ function Titulo({ pasta }: { pasta: PastaBiblioteca }) {
   return (
     <div>
       <h3 className="text-base font-semibold">{pasta.nome}</h3>
-      <p className="text-sm text-muted-foreground">{PERMISSAO[pasta.permissao]}</p>
+      <p className="text-sm text-muted-foreground">
+        {PERMISSAO[pasta.permissao]}
+      </p>
     </div>
   );
 }
@@ -147,7 +155,9 @@ function Enviar({ pastaId }: { pastaId: string }) {
       />
       {enviar.isError && (
         <div className="w-full">
-          <Erro mensagem={mensagemDaBiblioteca(enviar.error, "enviar o arquivo")} />
+          <Erro
+            mensagem={mensagemDaBiblioteca(enviar.error, "enviar o arquivo")}
+          />
         </div>
       )}
     </>

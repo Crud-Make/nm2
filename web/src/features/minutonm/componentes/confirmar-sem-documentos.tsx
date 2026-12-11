@@ -5,7 +5,9 @@ import { Button } from "@/ui/button";
 const CHAVE = "minutonm.semDocumentos.naoAvisarEm";
 
 function hoje(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+  }).format(new Date());
 }
 
 // o "não avisar de novo hoje" fica só neste navegador; sem acesso ao armazenamento, sempre avisa
@@ -34,8 +36,14 @@ interface Props {
 export function ConfirmarSemDocumentos({ aoContinuar, aoVoltar }: Props) {
   const [naoAvisar, setNaoAvisar] = useState(false);
   return (
-    <div role="alertdialog" aria-label="Pedir sem documentos" className="space-y-2 text-sm">
-      <p className="font-medium">A minuta sai genérica sem documentos. Continuar?</p>
+    <div
+      role="alertdialog"
+      aria-label="Pedir sem documentos"
+      className="space-y-2 text-sm"
+    >
+      <p className="font-medium">
+        A minuta sai genérica sem documentos. Continuar?
+      </p>
       <label className="flex items-center gap-2">
         <input
           type="checkbox"

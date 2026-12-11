@@ -24,7 +24,11 @@ export function MinutasDoCliente({ contatoId, origemId, aoAbrir }: Props) {
       {origemId === undefined ? (
         <PedirMinuta contatoId={contatoId} aoAbrir={aoAbrir} />
       ) : (
-        <PedidoComOrigem contatoId={contatoId} origemId={origemId} aoAbrir={aoAbrir} />
+        <PedidoComOrigem
+          contatoId={contatoId}
+          origemId={origemId}
+          aoAbrir={aoAbrir}
+        />
       )}
       <DocumentosDoProcesso contatoId={contatoId} />
     </div>
@@ -45,13 +49,19 @@ function PedidoComOrigem({ contatoId, origemId, aoAbrir }: Required<Props>) {
     return (
       <div className="space-y-2">
         <p role="alert" className="text-sm text-destructive">
-          Não foi possível ler a conversa ou análise de origem. O pedido abaixo sai sem ela.
+          Não foi possível ler a conversa ou análise de origem. O pedido abaixo
+          sai sem ela.
         </p>
         <PedirMinuta contatoId={contatoId} aoAbrir={aoAbrir} />
       </div>
     );
   }
   return (
-    <PedirMinuta key={origemId} contatoId={contatoId} aoAbrir={aoAbrir} origem={origem.data} />
+    <PedirMinuta
+      key={origemId}
+      contatoId={contatoId}
+      aoAbrir={aoAbrir}
+      origem={origem.data}
+    />
   );
 }

@@ -18,7 +18,12 @@ interface Props {
 }
 
 // as peças de exemplo saem de "Meu estilo"; dá para enviar peça nova aqui mesmo
-export function PecasDoPerfil({ legenda, marcados, aoMudar, soProntas = false }: Props) {
+export function PecasDoPerfil({
+  legenda,
+  marcados,
+  aoMudar,
+  soProntas = false,
+}: Props) {
   const consulta = useEstilo();
   return (
     <fieldset className="space-y-2">
@@ -49,17 +54,26 @@ export function PecasDoPerfil({ legenda, marcados, aoMudar, soProntas = false }:
 
 function ListaDePecas(p: Omit<Props, "legenda"> & { pecas: Peca[] }) {
   if (p.pecas.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nenhuma peça sua enviada ainda.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nenhuma peça sua enviada ainda.
+      </p>
+    );
   }
   const cheio = p.marcados.length >= MAXIMO_DE_PECAS;
   const alternar = (id: string) =>
-    p.aoMudar(p.marcados.includes(id) ? p.marcados.filter((m) => m !== id) : [...p.marcados, id]);
+    p.aoMudar(
+      p.marcados.includes(id)
+        ? p.marcados.filter((m) => m !== id)
+        : [...p.marcados, id],
+    );
   return (
     <ul className="divide-y border-y">
       {p.pecas.map((peca) => {
         const marcada = p.marcados.includes(peca.id);
         const pronta = peca.estado === "pronto";
-        const bloqueada = (!marcada && cheio) || (p.soProntas === true && !pronta);
+        const bloqueada =
+          (!marcada && cheio) || (p.soProntas === true && !pronta);
         return (
           <li key={peca.id}>
             <label className="flex cursor-pointer items-center gap-3 py-2 text-sm">
@@ -69,9 +83,15 @@ function ListaDePecas(p: Omit<Props, "legenda"> & { pecas: Peca[] }) {
                 disabled={bloqueada}
                 onChange={() => alternar(peca.id)}
               />
-              <span className="min-w-0 flex-1 truncate">{peca.nomeArquivo}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {peca.nomeArquivo}
+              </span>
               {!pronta && (
-                <span className={cn(peca.estado !== "extraindo" && "text-destructive")}>
+                <span
+                  className={cn(
+                    peca.estado !== "extraindo" && "text-destructive",
+                  )}
+                >
                   {ESTADOS_DO_DOCUMENTO[peca.estado]}
                 </span>
               )}

@@ -62,8 +62,16 @@ export function ItemDoRoteiroEditavel(p: Props) {
 function AcoesDoItem({ posicao, total, aoMover, aoCortar }: Props) {
   const n = posicao + 1;
   const acoes = [
-    { rotulo: "Subir", travado: posicao === 0, fazer: () => aoMover(posicao - 1) },
-    { rotulo: "Descer", travado: posicao === total - 1, fazer: () => aoMover(posicao + 1) },
+    {
+      rotulo: "Subir",
+      travado: posicao === 0,
+      fazer: () => aoMover(posicao - 1),
+    },
+    {
+      rotulo: "Descer",
+      travado: posicao === total - 1,
+      fazer: () => aoMover(posicao + 1),
+    },
     { rotulo: "Cortar", travado: total === 1, fazer: aoCortar },
   ];
   return (
@@ -85,5 +93,7 @@ function AcoesDoItem({ posicao, total, aoMover, aoCortar }: Props) {
 }
 
 function tipoDe(valor: string): ItemDoRoteiro["tipo"] {
-  return valor === "tese" || valor === "pedido" || valor === "fonte" ? valor : "secao";
+  return valor === "tese" || valor === "pedido" || valor === "fonte"
+    ? valor
+    : "secao";
 }

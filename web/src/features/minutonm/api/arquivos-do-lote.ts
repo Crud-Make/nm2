@@ -32,7 +32,11 @@ export function nomeDaResposta(response: Response, padrao: string): string {
   return /filename="?([^";]+)"?/i.exec(cabecalho)?.[1] ?? padrao;
 }
 
-function arquivoDe({ data, error, response }: Resultado, padrao: string, operacao: string) {
+function arquivoDe(
+  { data, error, response }: Resultado,
+  padrao: string,
+  operacao: string,
+) {
   if (!response.ok || data === undefined) {
     throw new ErroComDetalhe(response.status, detalheDe(error), operacao);
   }

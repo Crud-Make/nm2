@@ -4,13 +4,20 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 
 import { useEu } from "../api/sugestao";
-import { comentariosDe, type ComentarioNoTexto } from "../comentarios-do-documento";
+import {
+  comentariosDe,
+  type ComentarioNoTexto,
+} from "../comentarios-do-documento";
 
 function comentar(editor: Editor, texto: string, autor: string) {
   editor
     .chain()
     .focus()
-    .setMark("comentario", { id: crypto.randomUUID(), texto: texto.trim(), autor })
+    .setMark("comentario", {
+      id: crypto.randomUUID(),
+      texto: texto.trim(),
+      autor,
+    })
     .run();
 }
 
@@ -18,7 +25,13 @@ function selecionar(editor: Editor, c: ComentarioNoTexto) {
   return editor.chain().focus().setTextSelection({ from: c.de, to: c.ate });
 }
 
-function NovoComentario({ editor, aoFechar }: { editor: Editor; aoFechar: () => void }) {
+function NovoComentario({
+  editor,
+  aoFechar,
+}: {
+  editor: Editor;
+  aoFechar: () => void;
+}) {
   const [texto, setTexto] = useState("");
   const eu = useEu();
   function gravar() {
@@ -27,7 +40,10 @@ function NovoComentario({ editor, aoFechar }: { editor: Editor; aoFechar: () => 
   }
   return (
     <div className="space-y-2">
-      <label className="block text-xs text-muted-foreground" htmlFor="novo-comentario">
+      <label
+        className="block text-xs text-muted-foreground"
+        htmlFor="novo-comentario"
+      >
         Comentário sobre o trecho selecionado
       </label>
       <textarea
@@ -39,10 +55,16 @@ function NovoComentario({ editor, aoFechar }: { editor: Editor; aoFechar: () => 
         onChange={(e) => setTexto(e.target.value)}
       />
       {eu.isError && (
-        <p className="text-xs text-destructive">Não deu para ler seu nome; tente de novo.</p>
+        <p className="text-xs text-destructive">
+          Não deu para ler seu nome; tente de novo.
+        </p>
       )}
       <div className="flex gap-2">
-        <Button className="h-8" disabled={texto.trim() === "" || !eu.isSuccess} onClick={gravar}>
+        <Button
+          className="h-8"
+          disabled={texto.trim() === "" || !eu.isSuccess}
+          onClick={gravar}
+        >
           Comentar
         </Button>
         <Button variante="fantasma" className="h-8" onClick={aoFechar}>
@@ -113,7 +135,9 @@ export function Comentarios({ editor }: { editor: Editor }) {
           </Button>
         )}
       </div>
-      {escrevendo && <NovoComentario editor={editor} aoFechar={() => setEscrevendo(false)} />}
+      {escrevendo && (
+        <NovoComentario editor={editor} aoFechar={() => setEscrevendo(false)} />
+      )}
       {estado.lista.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           Nenhum comentário. Selecione um trecho e use “Comentar trecho”.

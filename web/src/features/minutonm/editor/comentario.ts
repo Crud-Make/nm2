@@ -4,7 +4,9 @@ function atributo(nome: string) {
   return {
     default: "",
     parseHTML: (el: HTMLElement) => el.getAttribute(`data-${nome}`) ?? "",
-    renderHTML: (attrs: Record<string, string>) => ({ [`data-${nome}`]: attrs[nome] }),
+    renderHTML: (attrs: Record<string, string>) => ({
+      [`data-${nome}`]: attrs[nome],
+    }),
   };
 }
 
@@ -13,7 +15,11 @@ export const Comentario = Mark.create({
   name: "comentario",
   inclusive: false,
   addAttributes() {
-    return { id: atributo("id"), texto: atributo("texto"), autor: atributo("autor") };
+    return {
+      id: atributo("id"),
+      texto: atributo("texto"),
+      autor: atributo("autor"),
+    };
   },
   parseHTML() {
     return [{ tag: "span[data-comentario]" }];
@@ -21,7 +27,10 @@ export const Comentario = Mark.create({
   renderHTML({ HTMLAttributes }) {
     return [
       "span",
-      mergeAttributes(HTMLAttributes, { "data-comentario": "", class: "comentario" }),
+      mergeAttributes(HTMLAttributes, {
+        "data-comentario": "",
+        class: "comentario",
+      }),
       0,
     ];
   },

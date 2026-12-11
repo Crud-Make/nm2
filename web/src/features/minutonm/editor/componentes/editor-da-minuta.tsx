@@ -14,6 +14,7 @@ import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
 import { extensoes } from "../extensoes";
 import { Comentarios } from "./comentarios";
+import { EnviarAoDrive } from "./enviar-ao-drive";
 import { Exportar } from "./exportar";
 import { FolhaDaMinuta } from "./folha-da-minuta";
 import { HistoricoDeVersoes } from "./historico-de-versoes";
@@ -65,6 +66,7 @@ function Cabecalho({
           {historico ? "Fechar histórico" : "Ver histórico"}
         </Button>
         <Exportar minutaId={minuta.id} titulo={minuta.titulo} />
+        <EnviarAoDrive minutaId={minuta.id} sigilosa={minuta.sigilosa === true} />
       </div>
     </header>
   );

@@ -27,6 +27,13 @@
 ON (gestão processual) não entra: o NM 2.0 já tem o módulo de processos. Extensão Conecta (Word/Google Docs/tribunais) não
 entra: é outro produto (extensão de navegador).
 
+## 066-I: escopos do Google Drive
+
+- Escopos `drive.readonly` (buscar e baixar sem o Google Picker) e `drive.file` (criar o .docx exportado).
+  `drive.readonly` é **restrito**: em produção o app OAuth precisa da verificação do Google com avaliação de segurança
+  (https://developers.google.com/workspace/drive/api/guides/api-specific-auth). Até lá, só usuários de teste do app conectam.
+- Retorno do OAuth em `GOOGLE_DRIVE_REDIRECT_URL` (`/v1/minutas/drive/retorno`), cadastrado no mesmo app da agenda.
+
 ## Regras comuns
 
 - Tenant filtrado em tudo; segredo de justiça segue a 019 item 15 (nada sigiloso vai para pesquisa externa).

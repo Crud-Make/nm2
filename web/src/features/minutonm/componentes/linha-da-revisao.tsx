@@ -18,7 +18,9 @@ export function LinhaDaRevisao({ revisao }: { revisao: Revisao }) {
   return (
     <li className="space-y-2 py-3">
       <div className="flex flex-wrap items-baseline gap-x-6 gap-y-1">
-        <p className="min-w-0 flex-1 truncate text-sm font-medium">{revisao.arquivo.nomeArquivo}</p>
+        <p className="min-w-0 flex-1 truncate text-sm font-medium">
+          {revisao.arquivo.nomeArquivo}
+        </p>
         <p className="text-sm text-muted-foreground tabular-nums">
           {formatarDataHora(revisao.criadoEm)}
         </p>
@@ -32,8 +34,14 @@ export function LinhaDaRevisao({ revisao }: { revisao: Revisao }) {
           {ESTADOS[revisao.estado]}
         </p>
         {revisao.estado === "pronta" && (
-          <Button variante="contorno" className="h-8" onClick={() => setAberta(!aberta)}>
-            {aberta ? "Fechar apontamentos" : `Ver ${revisao.apontamentos.length} apontamentos`}
+          <Button
+            variante="contorno"
+            className="h-8"
+            onClick={() => setAberta(!aberta)}
+          >
+            {aberta
+              ? "Fechar apontamentos"
+              : `Ver ${revisao.apontamentos.length} apontamentos`}
           </Button>
         )}
         {revisao.estado === "falhou" && <TentarDeNovo id={revisao.id} />}
@@ -41,7 +49,9 @@ export function LinhaDaRevisao({ revisao }: { revisao: Revisao }) {
       {revisao.estado === "falhou" && revisao.motivo !== undefined && (
         <p className="text-sm text-destructive">{revisao.motivo}</p>
       )}
-      {aberta && revisao.estado === "pronta" && <Apontamentos itens={revisao.apontamentos} />}
+      {aberta && revisao.estado === "pronta" && (
+        <Apontamentos itens={revisao.apontamentos} />
+      )}
     </li>
   );
 }

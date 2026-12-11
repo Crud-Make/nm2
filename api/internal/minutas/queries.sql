@@ -913,6 +913,15 @@ FROM partes
 GROUP BY usuario_id
 ORDER BY sum(custo) DESC, usuario_id;
 
+-- name: GravarConexaoDrive :exec
+INSERT INTO conexoes_drive (tenant_id, usuario_id, token_cifrado) VALUES (@tenant_id, @usuario_id, @token_cifrado)
+ON CONFLICT (tenant_id, usuario_id) DO UPDATE SET token_cifrado = EXCLUDED.token_cifrado, conectada_em = now();
+
+-- name: TokenDrive :one
+SELECT token_cifrado FROM conexoes_drive WHERE tenant_id = @tenant_id AND usuario_id = @usuario_id;
+
+-- name: ApagarConexaoDrive :exec
+DELETE FROM conexoes_drive WHERE tenant_id = @tenant_id AND usuario_id = @usuario_id;
 -- name: CriarPesquisaProfunda :one
 -- Pesquisa profunda (spec 066-E); a mesma chave devolve a que existe, criada indica se nasceu agora.
 INSERT INTO pesquisas_profundas (tenant_id, pergunta, sigilosa, chave_idempotencia, criado_por)
