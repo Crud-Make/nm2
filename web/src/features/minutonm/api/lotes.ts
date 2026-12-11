@@ -10,8 +10,10 @@ import { exigirComDetalhe } from "./problema";
 export type Lote = components["schemas"]["Lote"];
 export type TipoDeLote = Lote["tipo"];
 export type LinhaDoLote = components["schemas"]["LinhaLote"];
-export type PedidoDeLote = paths["/v1/lotes"]["post"]["requestBody"]["content"]["application/json"];
-type Busca = paths["/v1/contatos"]["get"]["responses"]["200"]["content"]["application/json"];
+export type PedidoDeLote =
+  paths["/v1/lotes"]["post"]["requestBody"]["content"]["application/json"];
+type Busca =
+  paths["/v1/contatos"]["get"]["responses"]["200"]["content"]["application/json"];
 export type ContatoAchado = Busca["itens"][number];
 
 function algoGerando(lote: Lote | undefined): boolean {
@@ -27,8 +29,12 @@ export function useLote(id: string) {
   return useQuery({
     queryKey: chaves.lote(id),
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/lotes/{id}", { params: { path: { id } } }), "ler lote"),
-    refetchInterval: (consulta) => (algoGerando(consulta.state.data) ? 4000 : false),
+      exigir(
+        await cliente.GET("/v1/lotes/{id}", { params: { path: { id } } }),
+        "ler lote",
+      ),
+    refetchInterval: (consulta) =>
+      algoGerando(consulta.state.data) ? 4000 : false,
   });
 }
 
@@ -46,7 +52,9 @@ export function useAprovarMolde(id: string) {
   return useMutation({
     mutationFn: async () =>
       exigir(
-        await cliente.POST("/v1/lotes/{id}/aprovar-molde", { params: { path: { id } } }),
+        await cliente.POST("/v1/lotes/{id}/aprovar-molde", {
+          params: { path: { id } },
+        }),
         "aprovar molde",
       ),
     onSuccess: (lote) => queryClient.setQueryData(chaves.lote(id), lote),
@@ -61,7 +69,9 @@ export function useBuscarContatos(busca: string) {
     enabled: termo.length >= 2,
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/contatos", { params: { query: { busca: termo } } }),
+        await cliente.GET("/v1/contatos", {
+          params: { query: { busca: termo } },
+        }),
         "buscar contatos",
       ).itens,
   });

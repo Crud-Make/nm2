@@ -18,6 +18,7 @@ import {
 } from "../formatacao";
 import { AdicionarLink } from "./adicionar-link";
 import { ColarTexto } from "./colar-texto";
+import { DoGoogleDrive, retornoDoDrive } from "./do-google-drive";
 import { EnviarMidia } from "./enviar-midia";
 import { EscolherArquivo } from "./escolher-arquivo";
 import { BuscarNatJus, BuscarPNCP, EnviarPrints, MiniaturaDoPrint } from "./fontes-publicas";
@@ -34,11 +35,12 @@ export function DocumentosDoProcesso({ contatoId }: { contatoId: string }) {
   );
 }
 
-type Aberto = "texto" | "link" | "midia" | "print" | "natjus" | "pncp" | null;
+type Aberto = "texto" | "link" | "midia" | "drive" | "print" | "natjus" | "pncp" | null;
 const ORIGENS_NOVAS = [
   ["texto", "Colar texto"],
   ["link", "Adicionar link"],
   ["midia", "Enviar áudio ou vídeo"],
+  ["drive", "Do Google Drive"],
   ["print", "Enviar prints"],
   ["natjus", "NatJus"],
   ["pncp", "PNCP"],
@@ -47,7 +49,9 @@ const ORIGENS_NOVAS = [
 // além do PDF, o advogado cola um texto, dá um link ou envia áudio ou vídeo (spec 056, itens 15 a 17)
 function SubirDocumento({ contatoId }: { contatoId: string }) {
   const pdf = useSubirPdf(contatoId);
-  const [aberto, setAberto] = useState<Aberto>(null);
+  const [aberto, setAberto] = useState<Aberto>(
+    retornoDoDrive() === null ? null : "drive",
+  );
   const fechar = () => setAberto(null);
   return (
     <>
@@ -74,9 +78,18 @@ function SubirDocumento({ contatoId }: { contatoId: string }) {
           ))}
         </div>
       </div>
-      {aberto === "texto" && <ColarTexto contatoId={contatoId} aoTerminar={fechar} />}
-      {aberto === "link" && <AdicionarLink contatoId={contatoId} aoTerminar={fechar} />}
-      {aberto === "midia" && <EnviarMidia contatoId={contatoId} aoTerminar={fechar} />}
+      {aberto === "texto" && (
+        <ColarTexto contatoId={contatoId} aoTerminar={fechar} />
+      )}
+      {aberto === "link" && (
+        <AdicionarLink contatoId={contatoId} aoTerminar={fechar} />
+      )}
+      {aberto === "drive" && (
+        <DoGoogleDrive contatoId={contatoId} aoTerminar={fechar} />
+      )}
+      {aberto === "midia" && (
+        <EnviarMidia contatoId={contatoId} aoTerminar={fechar} />
+      )}
       {aberto === "print" && <EnviarPrints contatoId={contatoId} aoTerminar={fechar} />}
       {aberto === "natjus" && <BuscarNatJus contatoId={contatoId} aoTerminar={fechar} />}
       {aberto === "pncp" && <BuscarPNCP contatoId={contatoId} aoTerminar={fechar} />}
@@ -123,8 +136,8 @@ function ListaDosDocumentos({ contatoId }: { contatoId: string }) {
   if (consulta.data.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum documento deste cliente">
-        Suba o PDF do processo, cole um texto, adicione um link ou envie áudio ou vídeo para a
-        minuta usar.
+        Suba o PDF do processo, cole um texto, adicione um link ou envie áudio
+        ou vídeo para a minuta usar.
       </EstadoVazio>
     );
   }
@@ -143,7 +156,8 @@ interface PropsDaLinha {
 }
 
 function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
-  const problema = documento.estado === "ilegivel" || documento.estado === "grande_demais";
+  const problema =
+    documento.estado === "ilegivel" || documento.estado === "grande_demais";
   return (
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">
       {documento.origem === "print" && (
@@ -153,7 +167,9 @@ function LinhaDoDocumento({ documento, contatoId }: PropsDaLinha) {
       <p className="text-sm text-muted-foreground tabular-nums">
         {formatarTamanho(documento.tamanho)}
         {documento.paginas === undefined ? "" : ` · ${documento.paginas} pág.`}
-        {documento.duracaoSeg === undefined ? "" : ` · ${formatarDuracao(documento.duracaoSeg)}`}
+        {documento.duracaoSeg === undefined
+          ? ""
+          : ` · ${formatarDuracao(documento.duracaoSeg)}`}
       </p>
       <p
         className={cn(
@@ -178,14 +194,21 @@ function Identificacao({ documento }: { documento: DocumentoDoProcesso }) {
   const { origem, url } = documento;
   return (
     <div className="min-w-0 flex-1">
-      <p className="truncate text-sm font-medium">{documento.titulo ?? documento.nomeArquivo}</p>
+      <p className="truncate text-sm font-medium">
+        {documento.titulo ?? documento.nomeArquivo}
+      </p>
       {origem !== undefined && (
         <p className="truncate text-sm text-muted-foreground">
           {ORIGENS_DO_DOCUMENTO[origem]}
           {url !== undefined && (
             <>
               {" · "}
-              <a href={url} target="_blank" rel="noreferrer" className="underline">
+              <a
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="underline"
+              >
                 {url}
               </a>
             </>
@@ -206,7 +229,9 @@ function Sigiloso({ documento, contatoId }: PropsDaLinha) {
           type="checkbox"
           checked={documento.sigiloso === true}
           disabled={marcar.isPending}
-          onChange={(e) => marcar.mutate({ id: documento.id, sigiloso: e.target.checked })}
+          onChange={(e) =>
+            marcar.mutate({ id: documento.id, sigiloso: e.target.checked })
+          }
         />
         Sigiloso
       </label>

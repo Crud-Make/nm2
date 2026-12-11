@@ -17,7 +17,11 @@ export function TabelaDaAnalise({ lote, aoAbrir }: Props) {
   const colunas = lote.colunas ?? [];
   const conta = contarLinhas(linhas);
   if (linhas.length === 0) {
-    return <p className="text-sm text-muted-foreground">Nenhum cliente neste lote.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">
+        Nenhum cliente neste lote.
+      </p>
+    );
   }
   return (
     <div className="space-y-3">
@@ -44,7 +48,12 @@ export function TabelaDaAnalise({ lote, aoAbrir }: Props) {
         colunas={colunas}
       >
         {linhas.map((l) => (
-          <LinhaDaAnalise key={l.numero} linha={l} colunas={colunas} aoAbrir={aoAbrir} />
+          <LinhaDaAnalise
+            key={l.numero}
+            linha={l}
+            colunas={colunas}
+            aoAbrir={aoAbrir}
+          />
         ))}
       </TabelaDoLote>
     </div>
@@ -74,7 +83,11 @@ function LinhaDaAnalise({ linha, colunas, aoAbrir }: PropsDaLinha) {
       </td>
       <td className="px-2 py-2 text-right">
         {linha.estado === "pronta" && minutaId !== undefined && (
-          <Button variante="contorno" className="h-8" onClick={() => aoAbrir(minutaId)}>
+          <Button
+            variante="contorno"
+            className="h-8"
+            onClick={() => aoAbrir(minutaId)}
+          >
             Abrir análise
           </Button>
         )}

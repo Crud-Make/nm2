@@ -2,8 +2,8 @@
 export function AvisoDeTerceiros() {
   return (
     <p className="border-l-2 border-atencao pl-3 text-sm text-texto-2">
-      Confira nomes de terceiros antes de usar a minuta. Ela é um rascunho para revisão e nunca vai
-      sozinha ao cliente.
+      Confira nomes de terceiros antes de usar a minuta. Ela é um rascunho para
+      revisão e nunca vai sozinha ao cliente.
     </p>
   );
 }

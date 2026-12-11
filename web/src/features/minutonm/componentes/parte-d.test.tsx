@@ -74,7 +74,14 @@ describe("sigilo", () => {
       http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json({ itens: [doc] })),
     );
     const props = { contatoId: CONTATO, aoMudar: () => {}, aoMudarSigilo: () => {} };
-    const legislacao = { artigos: [], aoMudarArtigos: () => {} };
+    const legislacao = {
+      artigos: [],
+      aoMudarArtigos: () => {},
+      pesquisaId: "",
+      aoMudarPesquisa: () => {},
+      julgados: [],
+      aoMudarJulgados: () => {},
+    };
     montar(
       <PassoContexto
         {...props}

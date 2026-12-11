@@ -28,7 +28,9 @@ function minuta(extra: Partial<Minuta> = {}): Minuta {
       content: [
         {
           type: "paragraph",
-          content: [{ type: "text", text: "Texto de exemplo [CONFERIR: súmula] fim." }],
+          content: [
+            { type: "text", text: "Texto de exemplo [CONFERIR: súmula] fim." },
+          ],
         },
       ],
     },
@@ -45,12 +47,16 @@ function servir(m: Minuta) {
     http.get("*/v1/minutas/:id/conversa", () =>
       HttpResponse.json({ minutaId: m.id, mensagens: [], respondendo: false }),
     ),
-    http.get("*/v1/minutas/:id/alteracoes", () => HttpResponse.json({ itens: [] })),
+    http.get("*/v1/minutas/:id/alteracoes", () =>
+      HttpResponse.json({ itens: [] }),
+    ),
   );
 }
 
 function montar() {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <EditorDaMinuta minutaId={ID} />
@@ -71,9 +77,13 @@ describe("EditorDaMinuta", () => {
     servir(minuta());
     montar();
     expect(await screen.findByText("Contestação (exemplo)")).toBeTruthy();
-    expect(screen.getByText(/Confira nomes de terceiros antes de usar/)).toBeTruthy();
+    expect(
+      screen.getByText(/Confira nomes de terceiros antes de usar/),
+    ).toBeTruthy();
     await waitFor(() =>
-      expect(document.querySelector(".marcacao-conferir")?.textContent).toBe("[CONFERIR: súmula]"),
+      expect(document.querySelector(".marcacao-conferir")?.textContent).toBe(
+        "[CONFERIR: súmula]",
+      ),
     );
   });
 
@@ -93,13 +103,23 @@ describe("EditorDaMinuta", () => {
     await screen.findByText("Contestação (exemplo)");
     digitar();
     const salvar = await screen.findByRole("button", { name: "Salvar minuta" });
-    await waitFor(() => expect((salvar as HTMLButtonElement).disabled).toBe(false));
+    await waitFor(() =>
+      expect((salvar as HTMLButtonElement).disabled).toBe(false),
+    );
     fireEvent.click(salvar);
-    expect((await screen.findByRole("alert")).textContent).toContain("Outra pessoa salvou antes");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Outra pessoa salvou antes",
+    );
     servir(minuta({ versaoAtual: 2 }));
-    fireEvent.click(screen.getByRole("button", { name: "Recarregar e manter meu texto" }));
-    await waitFor(() => expect(screen.queryByText(/Outra pessoa salvou antes/)).toBeNull());
-    expect(document.querySelector(".ProseMirror")?.textContent).toContain("novo");
+    fireEvent.click(
+      screen.getByRole("button", { name: "Recarregar e manter meu texto" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText(/Outra pessoa salvou antes/)).toBeNull(),
+    );
+    expect(document.querySelector(".ProseMirror")?.textContent).toContain(
+      "novo",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Salvar minuta" }));
     expect(await screen.findByText(/Salvo às/)).toBeTruthy();
     expect(bases).toEqual([1, 2]);
@@ -110,25 +130,42 @@ describe("EditorDaMinuta", () => {
     montar();
     expect(await screen.findByText(/aberta só para leitura/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Salvar minuta" })).toBeNull();
-    expect(document.querySelector(".ProseMirror")?.getAttribute("contenteditable")).toBe("false");
+    expect(
+      document.querySelector(".ProseMirror")?.getAttribute("contenteditable"),
+    ).toBe("false");
   });
 
   it("histórico vazio e erro de leitura têm texto próprio", async () => {
     servir(minuta());
-    servidor.use(http.get("*/v1/minutas/:id/versoes", () => HttpResponse.json({ itens: [] })));
+    servidor.use(
+      http.get("*/v1/minutas/:id/versoes", () =>
+        HttpResponse.json({ itens: [] }),
+      ),
+    );
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Ver histórico" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ver histórico" }),
+    );
     expect(await screen.findByText("Nenhuma versão salva ainda")).toBeTruthy();
-    servidor.use(http.get("*/v1/minutas/:id", () => new HttpResponse(null, { status: 503 })));
+    servidor.use(
+      http.get(
+        "*/v1/minutas/:id",
+        () => new HttpResponse(null, { status: 503 }),
+      ),
+    );
     montar();
-    expect((await screen.findAllByRole("alert"))[0]?.textContent).toContain("abrir a minuta");
+    expect((await screen.findAllByRole("alert"))[0]?.textContent).toContain(
+      "abrir a minuta",
+    );
   });
 
   it("histórico abre uma versão só para leitura", async () => {
     servir(minuta());
     servidor.use(
       http.get("*/v1/minutas/:id/versoes", () =>
-        HttpResponse.json({ itens: [{ numero: 1, criadaEm: "2026-10-25T13:00:00Z" }] }),
+        HttpResponse.json({
+          itens: [{ numero: 1, criadaEm: "2026-10-25T13:00:00Z" }],
+        }),
       ),
       http.get("*/v1/minutas/:id/versoes/:numero", () =>
         HttpResponse.json({
@@ -139,7 +176,9 @@ describe("EditorDaMinuta", () => {
       ),
     );
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Ver histórico" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Ver histórico" }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: /Versão 1/ }));
     expect(await screen.findByLabelText("Versão 1, só leitura")).toBeTruthy();
     expect(screen.getByText("25/10/2026 10:00")).toBeTruthy();

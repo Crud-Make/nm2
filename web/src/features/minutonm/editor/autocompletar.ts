@@ -29,13 +29,17 @@ export const Autocompletar = Extension.create({
             const span = document.createElement("span");
             span.className = "autocompletar-fantasma";
             span.textContent = f.texto;
-            return DecorationSet.create(estado.doc, [Decoration.widget(f.posicao, span, { side: 1 })]);
+            return DecorationSet.create(estado.doc, [
+              Decoration.widget(f.posicao, span, { side: 1 }),
+            ]);
           },
           handleKeyDown(view, evento) {
             const f = chaveDoAutocompletar.getState(view.state);
             if (!f) return false;
             if (evento.key === "Tab") {
-              view.dispatch(view.state.tr.insertText(f.texto, f.posicao).setMeta(chaveDoAutocompletar, null));
+              view.dispatch(
+                view.state.tr.insertText(f.texto, f.posicao).setMeta(chaveDoAutocompletar, null),
+              );
               return true;
             }
             if (evento.key === "Escape") {

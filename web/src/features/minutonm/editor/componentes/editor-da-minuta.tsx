@@ -14,6 +14,7 @@ import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
 import { extensoes } from "../extensoes";
 import { Comentarios } from "./comentarios";
+import { EnviarAoDrive } from "./enviar-ao-drive";
 import { Exportar } from "./exportar";
 import { FolhaDaMinuta } from "./folha-da-minuta";
 import { HistoricoDeVersoes } from "./historico-de-versoes";
@@ -22,6 +23,7 @@ import { PainelLateral, type Aba } from "./painel-lateral";
 import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
 import { Consenso } from "./consenso";
 import { Sugestao } from "./sugestao";
+import { VisualLawIA } from "./visual-law-ia";
 import { useAutocompletar, useAutocompletarLigado } from "./use-autocompletar";
 import { useSalvar, type Salvamento } from "./use-salvar";
 
@@ -64,6 +66,7 @@ function Cabecalho({
           {historico ? "Fechar histórico" : "Ver histórico"}
         </Button>
         <Exportar minutaId={minuta.id} titulo={minuta.titulo} />
+        <EnviarAoDrive minutaId={minuta.id} sigilosa={minuta.sigilosa === true} />
       </div>
     </header>
   );
@@ -75,6 +78,7 @@ function Revisao(p: { minuta: Minuta; editor: Editor; historico: boolean }) {
     <>
       {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
       {minuta.estado !== "descartada" && <Sugestao editor={editor} minutaId={minuta.id} />}
+      {minuta.estado !== "descartada" && <VisualLawIA editor={editor} minutaId={minuta.id} />}
       {minuta.estado === "pronta" && <Consenso minutaId={minuta.id} />}
       <Comentarios editor={editor} />
       {p.historico && (

@@ -39,6 +39,8 @@ func bloco(b *strings.Builder, n No) {
 		}
 	case "table":
 		tabela(b, n)
+	case "quadroResumo":
+		quadroResumo(b, n)
 	case "blockquote":
 		for _, filho := range n.Content {
 			bloco(b, filho)
@@ -51,27 +53,30 @@ func bloco(b *strings.Builder, n No) {
 func paragrafoWord(b *strings.Builder, prefixo string, trechos []No, negrito bool, tamanho int) {
 	b.WriteString("<w:p>")
 	if prefixo != "" {
-		run(b, prefixo, negrito, false, tamanho)
+		run(b, prefixo, negrito, false, false, tamanho)
 	}
 	for _, t := range trechos {
 		if t.Type == "hardBreak" {
 			b.WriteString("<w:r><w:br/></w:r>")
 			continue
 		}
-		run(b, t.Text, negrito || temMarca(t, "bold"), temMarca(t, "italic"), tamanho)
+		run(b, t.Text, negrito || temMarca(t, "bold"), temMarca(t, "italic"), temMarca(t, "destaque"), tamanho)
 	}
 	b.WriteString("</w:p>")
 }
 
-func run(b *strings.Builder, texto string, negrito, italico bool, tamanho int) {
+func run(b *strings.Builder, texto string, negrito, italico, destaque bool, tamanho int) {
 	b.WriteString("<w:r>")
-	if negrito || italico || tamanho > 0 {
+	if negrito || italico || destaque || tamanho > 0 {
 		b.WriteString("<w:rPr>")
 		if negrito {
 			b.WriteString("<w:b/>")
 		}
 		if italico {
 			b.WriteString("<w:i/>")
+		}
+		if destaque {
+			b.WriteString(`<w:highlight w:val="yellow"/>`)
 		}
 		if tamanho > 0 {
 			b.WriteString(`<w:sz w:val="` + strconv.Itoa(tamanho) + `"/>`)
@@ -143,6 +148,23 @@ func celula(b *strings.Builder, c No) {
 		b.WriteString("<w:p/>")
 	}
 	b.WriteString("</w:tc>")
+}
+
+// quadroResumo (Visual Law, spec 066-G) vira uma tabela de uma célula com borda grossa e fundo cinza claro.
+func quadroResumo(b *strings.Builder, n No) {
+	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>`)
+	for _, lado := range []string{"top", "left", "bottom", "right"} {
+		b.WriteString(`<w:` + lado + ` w:val="single" w:sz="12" w:space="0" w:color="1F3864"/>`)
+	}
+	b.WriteString(`</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="9638"/></w:tblGrid><w:tr><w:tc><w:tcPr>`)
+	b.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="EAF1FB"/></w:tcPr>`)
+	for _, filho := range n.Content {
+		bloco(b, filho)
+	}
+	if len(n.Content) == 0 {
+		b.WriteString("<w:p/>")
+	}
+	b.WriteString("</w:tc></w:tr></w:tbl><w:p/>")
 }
 
 // inteiro lê um número do attrs: float64 quando vem do JSON, int quando o documento nasce no servidor.

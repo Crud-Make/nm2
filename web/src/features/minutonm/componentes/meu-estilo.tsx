@@ -4,7 +4,12 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useEnviarPeca, useEstilo, useTirarPeca, type Estilo } from "../api/estilo";
+import {
+  useEnviarPeca,
+  useEstilo,
+  useTirarPeca,
+  type Estilo,
+} from "../api/estilo";
 import { ESTADOS_DO_DOCUMENTO, formatarDataHora } from "../formatacao";
 import { EscolherArquivo } from "./escolher-arquivo";
 
@@ -23,8 +28,9 @@ export function MeuEstilo() {
         <EnviarPeca />
       </div>
       <p className="border-l-2 border-atencao pl-3 text-sm text-texto-2">
-        A IA recebe o texto das peças enviadas. Nomes de outras pessoas (partes, testemunhas) não
-        são tarjados: prefira peças sem dados de clientes ou com eles já tirados.
+        A IA recebe o texto das peças enviadas. Nomes de outras pessoas (partes,
+        testemunhas) não são tarjados: prefira peças sem dados de clientes ou
+        com eles já tirados.
       </p>
       {consulta.isPending ? (
         <Carregando rotulo="Lendo o seu estilo">
@@ -54,7 +60,8 @@ function Pecas({ estilo }: { estilo: Estilo }) {
       </p>
       {estilo.pecas.length === 0 ? (
         <EstadoVazio titulo="Nenhuma peça sua enviada">
-          Petições ou recursos que você já escreveu ensinam o vocabulário e a forma.
+          Petições ou recursos que você já escreveu ensinam o vocabulário e a
+          forma.
         </EstadoVazio>
       ) : (
         <ul className="divide-y border-y">
@@ -81,7 +88,9 @@ export function EnviarPeca() {
           if (arquivo.size <= LIMITE_PECA) enviar.mutate(arquivo);
         }}
       />
-      {grande && <p className="text-sm text-destructive">O arquivo passa de 20 MB.</p>}
+      {grande && (
+        <p className="text-sm text-destructive">O arquivo passa de 20 MB.</p>
+      )}
       {enviar.isError && (
         <p role="alert" className="text-sm text-destructive">
           Não foi possível enviar. Confira se é .docx ou PDF e tente de novo.
@@ -93,10 +102,13 @@ export function EnviarPeca() {
 
 function LinhaDaPeca({ peca }: { peca: Peca }) {
   const tirar = useTirarPeca();
-  const problema = peca.estado === "ilegivel" || peca.estado === "grande_demais";
+  const problema =
+    peca.estado === "ilegivel" || peca.estado === "grande_demais";
   return (
     <li className="flex flex-wrap items-center gap-x-6 gap-y-1 py-2">
-      <p className="min-w-0 flex-1 truncate text-sm font-medium">{peca.nomeArquivo}</p>
+      <p className="min-w-0 flex-1 truncate text-sm font-medium">
+        {peca.nomeArquivo}
+      </p>
       <p className="text-sm text-muted-foreground tabular-nums">
         {formatarDataHora(peca.criadoEm)}
       </p>

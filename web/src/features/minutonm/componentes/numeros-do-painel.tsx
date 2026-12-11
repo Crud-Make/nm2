@@ -1,5 +1,8 @@
 import { formatarCusto } from "../formatacao";
-import { formatarQuantidade, formatarTempoMedio } from "../formatacao-do-painel";
+import {
+  formatarQuantidade,
+  formatarTempoMedio,
+} from "../formatacao-do-painel";
 import type { PainelUso, UsoDoAdvogado } from "../api/painel";
 
 const QUANTIDADES = [
@@ -34,11 +37,21 @@ export function TotalDoMes({ total }: { total: PainelUso }) {
 }
 
 // "Você usou X de 100 minutas do plano do MinutaIA" (spec 056, item 28)
-export function UsoDoPlano({ minutas, plano }: { minutas: number; plano: number }) {
+export function UsoDoPlano({
+  minutas,
+  plano,
+}: {
+  minutas: number;
+  plano: number;
+}) {
   return (
     <p className="text-sm text-texto-2">
-      Você usou <span className="font-semibold text-foreground tabular-nums">{minutas}</span> de{" "}
-      <span className="tabular-nums">{plano}</span> minutas do plano do MinutaIA.
+      Você usou{" "}
+      <span className="font-semibold text-foreground tabular-nums">
+        {minutas}
+      </span>{" "}
+      de <span className="tabular-nums">{plano}</span> minutas do plano do
+      MinutaIA.
     </p>
   );
 }
@@ -46,7 +59,11 @@ export function UsoDoPlano({ minutas, plano }: { minutas: number; plano: number 
 const celula = "px-2 py-1.5 text-right tabular-nums";
 
 // uma linha por advogado, do maior custo para o menor (a ordem vem do servidor)
-export function TabelaPorAdvogado({ advogados }: { advogados: UsoDoAdvogado[] }) {
+export function TabelaPorAdvogado({
+  advogados,
+}: {
+  advogados: UsoDoAdvogado[];
+}) {
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[720px] border-collapse text-sm">

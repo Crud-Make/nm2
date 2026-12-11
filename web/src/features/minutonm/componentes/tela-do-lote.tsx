@@ -1,7 +1,12 @@
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useAprovarMolde, useLote, type Lote, type TipoDeLote } from "../api/lotes";
+import {
+  useAprovarMolde,
+  useLote,
+  type Lote,
+  type TipoDeLote,
+} from "../api/lotes";
 import { LinhaDaMinuta } from "./linha-da-minuta";
 import { TabelaDaAnalise } from "./tabela-da-analise";
 import { TabelaDaMalaDireta } from "./tabela-da-mala-direta";
@@ -25,12 +30,16 @@ const NOME_DO_TIPO: Record<TipoDeLote, string> = {
 };
 
 function resumoDoLote(lote: Lote): string {
-  const estado = lote.estado === "gerando" ? GERANDO[lote.tipo] : ESTADOS_DO_LOTE[lote.estado];
+  const estado =
+    lote.estado === "gerando"
+      ? GERANDO[lote.tipo]
+      : ESTADOS_DO_LOTE[lote.estado];
   if (lote.tipo === "mala_direta") {
     const n = lote.linhas?.length ?? 0;
     return `${estado} · ${n} ${n === 1 ? "linha" : "linhas"}`;
   }
-  const n = lote.tipo === "analise" ? (lote.linhas?.length ?? 0) : lote.minutas.length;
+  const n =
+    lote.tipo === "analise" ? (lote.linhas?.length ?? 0) : lote.minutas.length;
   return `${estado} · ${n} clientes`;
 }
 
@@ -63,7 +72,13 @@ export function TelaDoLote({ loteId, aoAbrir, aoVoltar }: Props) {
   );
 }
 
-function ConteudoDoLote({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) => void }) {
+function ConteudoDoLote({
+  lote,
+  aoAbrir,
+}: {
+  lote: Lote;
+  aoAbrir: (id: string) => void;
+}) {
   return (
     <>
       <div>
@@ -72,7 +87,9 @@ function ConteudoDoLote({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) =
         </h1>
         <p className="text-sm text-muted-foreground">{resumoDoLote(lote)}</p>
       </div>
-      {lote.tipo === "analise" && <TabelaDaAnalise lote={lote} aoAbrir={aoAbrir} />}
+      {lote.tipo === "analise" && (
+        <TabelaDaAnalise lote={lote} aoAbrir={aoAbrir} />
+      )}
       {lote.tipo === "mala_direta" && <TabelaDaMalaDireta lote={lote} />}
       {lote.tipo === "minuta" && <LoteComMolde lote={lote} aoAbrir={aoAbrir} />}
     </>
@@ -80,14 +97,22 @@ function ConteudoDoLote({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) =
 }
 
 // o molde vem primeiro; os demais só geram depois do aceite
-function LoteComMolde({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) => void }) {
+function LoteComMolde({
+  lote,
+  aoAbrir,
+}: {
+  lote: Lote;
+  aoAbrir: (id: string) => void;
+}) {
   const molde = lote.minutas.find((m) => m.id === lote.moldeMinutaId);
   const demais = lote.minutas.filter((m) => m.id !== lote.moldeMinutaId);
   return (
     <>
       <h2 className="text-base font-semibold">Molde</h2>
       <ul className="divide-y border-y">
-        {molde !== undefined && <LinhaDaMinuta minuta={molde} mostrarCliente aoAbrir={aoAbrir} />}
+        {molde !== undefined && (
+          <LinhaDaMinuta minuta={molde} mostrarCliente aoAbrir={aoAbrir} />
+        )}
       </ul>
       {lote.estado === "aguardando_molde" && (
         <AprovarMolde lote={lote} prontoMolde={molde?.estado === "pronta"} />
@@ -100,7 +125,12 @@ function LoteComMolde({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) => 
       ) : (
         <ul className="divide-y border-y">
           {demais.map((m) => (
-            <LinhaDaMinuta key={m.id} minuta={m} mostrarCliente aoAbrir={aoAbrir} />
+            <LinhaDaMinuta
+              key={m.id}
+              minuta={m}
+              mostrarCliente
+              aoAbrir={aoAbrir}
+            />
           ))}
         </ul>
       )}
@@ -108,16 +138,25 @@ function LoteComMolde({ lote, aoAbrir }: { lote: Lote; aoAbrir: (id: string) => 
   );
 }
 
-function AprovarMolde({ lote, prontoMolde }: { lote: Lote; prontoMolde: boolean }) {
+function AprovarMolde({
+  lote,
+  prontoMolde,
+}: {
+  lote: Lote;
+  prontoMolde: boolean;
+}) {
   const aprovar = useAprovarMolde(lote.id);
   return (
     <div className="space-y-1">
-      <Button disabled={!prontoMolde || aprovar.isPending} onClick={() => aprovar.mutate()}>
+      <Button
+        disabled={!prontoMolde || aprovar.isPending}
+        onClick={() => aprovar.mutate()}
+      >
         {aprovar.isPending ? "Aprovando…" : "Aprovar molde e gerar os demais"}
       </Button>
       <p className="border-l-2 border-atencao pl-3 text-sm text-texto-2">
-        Nomes de terceiros que estiverem no molde podem ir para as outras minutas. Tire-os antes de
-        aprovar.
+        Nomes de terceiros que estiverem no molde podem ir para as outras
+        minutas. Tire-os antes de aprovar.
       </p>
       {!prontoMolde && (
         <p className="text-sm text-muted-foreground">

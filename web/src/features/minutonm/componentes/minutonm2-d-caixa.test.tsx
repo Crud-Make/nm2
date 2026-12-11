@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
@@ -34,12 +40,35 @@ const PROMPT_ANALISE: PromptMinuta = {
   criadoEm: criado,
 };
 
-const item = (parcial: Partial<ItemBiblioteca> & Pick<ItemBiblioteca, "id" | "tipo" | "nome">) =>
-  ({ pastaId: PASTA, permissao: "ver", criadoEm: criado, ...parcial }) satisfies ItemBiblioteca;
+const item = (
+  parcial: Partial<ItemBiblioteca> &
+    Pick<ItemBiblioteca, "id" | "tipo" | "nome">,
+) =>
+  ({
+    pastaId: PASTA,
+    permissao: "ver",
+    criadoEm: criado,
+    ...parcial,
+  }) satisfies ItemBiblioteca;
 
-const CONTRATO = item({ id: "i-1", tipo: "documento", nome: "Contrato social", estado: "pronto" });
-const LENDO = item({ id: "i-2", tipo: "peca", nome: "Contestação 2025", estado: "extraindo" });
-const MODELO_ITEM = item({ id: "i-3", tipo: "modelo", nome: "Inicial cível", modeloId: MODELO });
+const CONTRATO = item({
+  id: "i-1",
+  tipo: "documento",
+  nome: "Contrato social",
+  estado: "pronto",
+});
+const LENDO = item({
+  id: "i-2",
+  tipo: "peca",
+  nome: "Contestação 2025",
+  estado: "extraindo",
+});
+const MODELO_ITEM = item({
+  id: "i-3",
+  tipo: "modelo",
+  nome: "Inicial cível",
+  modeloId: MODELO,
+});
 const ARTIGO = item({
   id: "i-4",
   tipo: "legislacao",
@@ -69,7 +98,9 @@ const MODELO_PECA = {
 };
 
 function montar(ui: ReactNode) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
 }
 
@@ -93,17 +124,27 @@ interface Capturado {
 
 function servir(opcoes: { salvarPrompt?: () => Response } = {}) {
   const c: Capturado = { pedido: {}, prompt: {}, buscas: [] };
-  const corpo = async (r: Request) => ({ ...((await r.json()) as Record<string, unknown>) });
+  const corpo = async (r: Request) => ({
+    ...((await r.json()) as Record<string, unknown>),
+  });
   servidor.use(
-    http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
+    http.get("*/v1/contatos/:id/documentos-minuta", () =>
+      HttpResponse.json(vazio),
+    ),
     http.get("*/v1/legislacao/normas", () => HttpResponse.json(vazio)),
-    http.get("*/v1/modelos-peca", () => HttpResponse.json({ itens: [MODELO_PECA] })),
+    http.get("*/v1/modelos-peca", () =>
+      HttpResponse.json({ itens: [MODELO_PECA] }),
+    ),
     http.get("*/v1/perfis-escrita", () => HttpResponse.json(vazio)),
     http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta())),
-    http.get("*/v1/prompts-minuta", () => HttpResponse.json({ itens: [PROMPT_ANALISE] })),
+    http.get("*/v1/prompts-minuta", () =>
+      HttpResponse.json({ itens: [PROMPT_ANALISE] }),
+    ),
     http.get("*/v1/biblioteca/itens", ({ request }) => {
       c.buscas.push(new URL(request.url).searchParams);
-      return HttpResponse.json({ itens: [CONTRATO, LENDO, MODELO_ITEM, ARTIGO, PROMPT_ITEM] });
+      return HttpResponse.json({
+        itens: [CONTRATO, LENDO, MODELO_ITEM, ARTIGO, PROMPT_ITEM],
+      });
     }),
     http.post("*/v1/prompts-minuta", async ({ request }) => {
       c.prompt = await corpo(request);
@@ -122,14 +163,21 @@ function servir(opcoes: { salvarPrompt?: () => Response } = {}) {
 }
 
 async function irAoModelo() {
-  fireEvent.click(await screen.findByRole("button", { name: "Seguir para o modelo" }));
-  fireEvent.change(screen.getByLabelText("Título"), { target: { value: "Inicial" } });
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Seguir para o modelo" }),
+  );
+  fireEvent.change(screen.getByLabelText("Título"), {
+    target: { value: "Inicial" },
+  });
   await screen.findByRole("option", { name: "Inicial cível" });
 }
 
 const digitar = (texto: string) =>
-  fireEvent.change(screen.getByLabelText("Instrução"), { target: { value: texto } });
-const instrucao = () => (screen.getByLabelText("Instrução") as HTMLTextAreaElement).value;
+  fireEvent.change(screen.getByLabelText("Instrução"), {
+    target: { value: texto },
+  });
+const instrucao = () =>
+  (screen.getByLabelText("Instrução") as HTMLTextAreaElement).value;
 
 describe('"/" na caixa', () => {
   it("lista os prompts pelo nome; escolher põe o texto e o modo", async () => {
@@ -137,8 +185,12 @@ describe('"/" na caixa', () => {
     await irAoModelo();
     digitar("Cliente pede revisão. /alim");
     const menu = await screen.findByLabelText("Prompts salvos");
-    fireEvent.click(await within(menu).findByRole("button", { name: /Inicial de alimentos/ }));
-    expect(instrucao()).toBe("Cliente pede revisão. Analise o pedido de alimentos e os riscos.");
+    fireEvent.click(
+      await within(menu).findByRole("button", { name: /Inicial de alimentos/ }),
+    );
+    expect(instrucao()).toBe(
+      "Cliente pede revisão. Analise o pedido de alimentos e os riscos.",
+    );
     // o modo do prompt (Análise) troca o botão do pedido
     expect(screen.getByRole("button", { name: "Gerar análise" })).toBeTruthy();
     expect(screen.queryByLabelText("Prompts salvos")).toBeNull();
@@ -148,23 +200,30 @@ describe('"/" na caixa', () => {
     servir();
     await irAoModelo();
     digitar("/xyz");
-    expect(await screen.findByText("Nenhum prompt com esse nome.")).toBeTruthy();
+    expect(
+      await screen.findByText("Nenhum prompt com esse nome."),
+    ).toBeTruthy();
     fireEvent.keyDown(screen.getByLabelText("Instrução"), { key: "Escape" });
     expect(screen.queryByLabelText("Prompts salvos")).toBeNull();
   });
 
   it("Salvar como prompt manda nome, texto, modo e equipe; 409 diz o motivo", async () => {
     const c = servir({
-      salvarPrompt: () => HttpResponse.json({ title: "nome repetido" }, { status: 409 }),
+      salvarPrompt: () =>
+        HttpResponse.json({ title: "nome repetido" }, { status: 409 }),
     });
     await irAoModelo();
     digitar("Destaque os danos morais.");
     fireEvent.click(screen.getByRole("button", { name: "Salvar como prompt" }));
-    fireEvent.change(screen.getByLabelText("Nome do prompt"), { target: { value: "Danos" } });
+    fireEvent.change(screen.getByLabelText("Nome do prompt"), {
+      target: { value: "Danos" },
+    });
     fireEvent.click(screen.getByLabelText("Compartilhar com a equipe"));
     fireEvent.click(screen.getByRole("button", { name: "Salvar prompt" }));
     expect(
-      await screen.findByText("Você já tem um prompt com esse nome. Escolha outro."),
+      await screen.findByText(
+        "Você já tem um prompt com esse nome. Escolha outro.",
+      ),
     ).toBeTruthy();
     expect(c.prompt).toMatchObject({
       nome: "Danos",
@@ -188,11 +247,16 @@ describe('"@" na caixa', () => {
     await escolher(/CC Art. 186/);
     await escolher(/Inicial cível/);
     expect(c.buscas.at(-1)?.get("q")).toBe("con");
-    expect((screen.getByLabelText("Modelo de peça (opcional)") as HTMLSelectElement).value).toBe(
-      MODELO,
-    );
-    const noContexto = screen.getByRole("list", { name: "Biblioteca e legislação no contexto" });
-    expect(within(noContexto).getByText("Documento: Contrato social")).toBeTruthy();
+    expect(
+      (screen.getByLabelText("Modelo de peça (opcional)") as HTMLSelectElement)
+        .value,
+    ).toBe(MODELO);
+    const noContexto = screen.getByRole("list", {
+      name: "Biblioteca e legislação no contexto",
+    });
+    expect(
+      within(noContexto).getByText("Documento: Contrato social"),
+    ).toBeTruthy();
     expect(instrucao()).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
     await waitFor(() => expect(c.pedido.bibliotecaItemIds).toEqual(["i-1"]));
@@ -205,9 +269,13 @@ describe('"@" na caixa', () => {
     await irAoModelo();
     digitar("@");
     const menu = await screen.findByLabelText("Itens da Biblioteca");
-    const lendo = await within(menu).findByRole("button", { name: /Contestação 2025/ });
+    const lendo = await within(menu).findByRole("button", {
+      name: /Contestação 2025/,
+    });
     expect((lendo as HTMLButtonElement).disabled).toBe(true);
-    fireEvent.click(within(menu).getByRole("button", { name: /Prompt de alimentos/ }));
+    fireEvent.click(
+      within(menu).getByRole("button", { name: /Prompt de alimentos/ }),
+    );
     await waitFor(() => expect(instrucao()).toBe(PROMPT_ANALISE.texto));
   });
 
@@ -216,7 +284,9 @@ describe('"@" na caixa', () => {
     await irAoModelo();
     digitar("@");
     const menu = await screen.findByLabelText("Itens da Biblioteca");
-    fireEvent.change(within(menu).getByRole("combobox"), { target: { value: "peca" } });
+    fireEvent.change(within(menu).getByRole("combobox"), {
+      target: { value: "peca" },
+    });
     await waitFor(() => expect(c.buscas.at(-1)?.get("tipo")).toBe("peca"));
     expect(c.buscas.at(-1)?.has("q")).toBe(false);
   });

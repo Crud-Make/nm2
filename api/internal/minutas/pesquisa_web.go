@@ -123,11 +123,12 @@ func legislacaoDe(m *Minuta, r db.Minuta) {
 	m.PesquisaWeb, m.PesquisaWebIndisponivel = r.PesquisaWeb, r.PesquisaWebIndisponivel
 	_ = json.Unmarshal(r.Artigos, &m.Artigos) // nulo ou fora do formato: sem artigos
 	_ = json.Unmarshal(r.Fontes, &m.Fontes)   // idem
+	_ = json.Unmarshal(r.Julgados, &m.Julgados)
 }
 
 // regraLegislacao vai com a seção dos artigos (spec 019, item 6): só eles contam como conferidos.
-const regraLegislacao = "Legislação escolhida pelo advogado: cite como conferido só o texto que está aqui; qualquer outra lei " +
-	"ou artigo que citar vai com [CONFERIR: tema]"
+const regraLegislacao = "Legislação e jurisprudência escolhidas pelo advogado: cite como conferido só o texto que está aqui; " +
+	"qualquer outra lei, artigo ou julgado que citar vai com [CONFERIR: tema]"
 
 // textoLegislacao escreve os artigos lidos do acervo; lei é pública e não passa pela tarja.
 func textoLegislacao(artigos []ArtigoLido) string {
@@ -140,13 +141,14 @@ func textoLegislacao(artigos []ArtigoLido) string {
 
 // legislacaoDa lê no acervo os artigos que a minuta escolheu; o que sumiu do acervo depois do pedido fica de fora.
 func (m *Modulo) legislacaoDa(ctx context.Context, mi db.Minuta) (string, error) {
+	juris := textoJulgados(mi.Julgados)
 	var escolhidos []ArtigoEscolhido
 	if len(mi.Artigos) == 0 || json.Unmarshal(mi.Artigos, &escolhidos) != nil || len(escolhidos) == 0 || m.lerArtigos == nil {
-		return "", nil
+		return juris, nil
 	}
 	lidos, err := m.lerArtigos(ctx, escolhidos)
 	if err != nil {
 		return "", fmt.Errorf("ler legislação escolhida: %w", err)
 	}
-	return textoLegislacao(lidos), nil
+	return strings.TrimSpace(textoLegislacao(lidos) + "\n\n" + juris), nil
 }

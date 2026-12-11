@@ -63,7 +63,7 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodPut, Caminho: "/v1/perfis-escrita/{id}", Handler: limitarCorpo(corpoMaxPerfil, proteger(30, m.editarPerfilHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/perfis-escrita/{id}", Handler: proteger(30, m.apagarPerfilHTTP)},
 	}
-	return slices.Concat(rotas, m.rotasLotes(proteger), m.rotasEditor(v), m.rotasMalaDireta(v), m.rotasPromptsPDF(proteger))
+	return slices.Concat(rotas, m.rotasLotes(proteger), m.rotasEditor(v), m.rotasMalaDireta(v), m.rotasPromptsPDF(proteger), m.rotasTeses(proteger), m.rotasPesquisaProfunda(proteger))
 }
 
 // rotasLotes: o lote de minutas e a análise em lote (a mala direta tem as próprias).
@@ -139,6 +139,10 @@ func responderErro(w http.ResponseWriter, r *http.Request, onde string, err erro
 		sessao.Problema(w, http.StatusConflict, "a resposta anterior ainda esta sendo escrita")
 	case errors.Is(err, ErrEstado):
 		sessao.Problema(w, http.StatusConflict, "o estado da minuta nao permite")
+	case errors.Is(err, ErrPesquisaNaoEncontrada):
+		sessao.Problema(w, http.StatusNotFound, "pesquisa profunda nao encontrada")
+	case errors.Is(err, ErrPesquisaNaoConcluida):
+		sessao.Problema(w, http.StatusConflict, "a pesquisa profunda ainda nao terminou")
 	default:
 		slog.ErrorContext(r.Context(), "minutas: "+onde, "erro", err)
 		sessao.Problema(w, http.StatusInternalServerError, "erro interno")

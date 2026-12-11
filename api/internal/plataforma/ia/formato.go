@@ -43,7 +43,8 @@ type ferramentaAPI struct {
 	Description string          `json:"description,omitempty"`
 	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 	MaxUses     int             `json:"max_uses,omitempty"`
-	Dominios    []string        `json:"allowed_domains,omitempty"`
+	// AllowedDomains só na web_search (decisão 022, spec 066-A).
+	AllowedDomains []string `json:"allowed_domains,omitempty"`
 }
 
 type blocoAPI struct {
@@ -91,7 +92,7 @@ func montar(p Pedido) (corpoPedido, error) {
 	}
 	if p.PesquisaWeb {
 		busca := ferramentaPesquisaWeb
-		busca.Dominios = p.DominiosWeb
+		busca.AllowedDomains = p.DominiosWeb
 		c.Tools = append(c.Tools, busca)
 	}
 	for i, m := range p.Mensagens {

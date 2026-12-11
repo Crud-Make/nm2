@@ -30,10 +30,12 @@ Regras:
 
 // Ações da sugestão, como no contrato.
 var acoesSugestao = map[string]string{
-	"reescrever": "Reescreva o trecho com mais clareza, mantendo o sentido.",
-	"resumir":    "Resuma o trecho, mantendo o que importa juridicamente.",
-	"fortalecer": "Fortaleça a argumentação do trecho, sem acrescentar fato novo.",
-	"continuar":  "O trecho é o fim do que o advogado escreveu até agora. Escreva só a continuação imediata, com 1 ou 2 frases curtas, sem repetir o trecho.",
+	"reescrever":     "Reescreva o trecho com mais clareza, mantendo o sentido.",
+	"resumir":        "Resuma o trecho, mantendo o que importa juridicamente.",
+	"fortalecer":     "Fortaleça a argumentação do trecho, sem acrescentar fato novo.",
+	"quadro_resumo":  "Liste os pontos principais do texto para um quadro-resumo: de 3 a 6 tópicos curtos, um por linha, cada linha começando com \"- \".",
+	"linha_do_tempo": "Extraia os fatos datados do texto em ordem cronológica, um por linha, no formato \"data | fato\" (a data como aparece no texto, o fato em uma frase curta). Sem fato datado, responda só \"-\".",
+	"continuar":      "O trecho é o fim do que o advogado escreveu até agora. Escreva só a continuação imediata, com 1 ou 2 frases curtas, sem repetir o trecho.",
 }
 
 // maxTokensContinuar segura o autocompletar curto (spec 066-D).

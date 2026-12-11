@@ -1374,6 +1374,59 @@ func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams
 	return items, nil
 }
 
+const listarProcessosJurimetria = `-- name: ListarProcessosJurimetria :many
+SELECT p.contato_id, p.vara, substr(p.numero_cnj, 14, 3)::text AS segmento, p.area, p.situacao, p.posicao_cliente,
+       (SELECT min(m.data_movimento) FROM movimentacoes m
+        WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id)::date AS inicio,
+       (SELECT min(m.data_movimento) FROM movimentacoes m
+        JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+        WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id AND l.tipo = 'sentenca')::date AS sentenca
+FROM processos p
+WHERE p.tenant_id = $1
+`
+
+type ListarProcessosJurimetriaRow struct {
+	ContatoID      pgtype.UUID
+	Vara           pgtype.Text
+	Segmento       string
+	Area           pgtype.Text
+	Situacao       string
+	PosicaoCliente pgtype.Text
+	Inicio         pgtype.Date
+	Sentenca       pgtype.Date
+}
+
+// Jurimetria (spec 066-F): um processo por linha; o Go agrupa e filtra. Início = a primeira movimentação; sentença =
+// a primeira movimentação lida como sentença.
+func (q *Queries) ListarProcessosJurimetria(ctx context.Context, tenantID pgtype.UUID) ([]ListarProcessosJurimetriaRow, error) {
+	rows, err := q.db.Query(ctx, listarProcessosJurimetria, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarProcessosJurimetriaRow
+	for rows.Next() {
+		var i ListarProcessosJurimetriaRow
+		if err := rows.Scan(
+			&i.ContatoID,
+			&i.Vara,
+			&i.Segmento,
+			&i.Area,
+			&i.Situacao,
+			&i.PosicaoCliente,
+			&i.Inicio,
+			&i.Sentenca,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarAvisadas = `-- name: MarcarAvisadas :many
 UPDATE leituras_movimentacao SET avisada_em = now()
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND avisada_em IS NULL
