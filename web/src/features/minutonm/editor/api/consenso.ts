@@ -14,10 +14,13 @@ export class ErroDoConsenso extends ErroComDetalhe {
 export function useConsenso(id: string) {
   return useMutation({
     mutationFn: async (pergunta: string) => {
-      const { data, error, response } = await cliente.POST("/v1/minutas/{id}/consenso", {
-        params: { path: { id } },
-        body: { pergunta },
-      });
+      const { data, error, response } = await cliente.POST(
+        "/v1/minutas/{id}/consenso",
+        {
+          params: { path: { id } },
+          body: { pergunta },
+        },
+      );
       if (!response.ok || data === undefined) {
         throw new ErroDoConsenso(response.status, detalheDe(error));
       }

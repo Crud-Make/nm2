@@ -22,6 +22,7 @@ import { PainelLateral, type Aba } from "./painel-lateral";
 import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
 import { Consenso } from "./consenso";
 import { Sugestao } from "./sugestao";
+import { VisualLawIA } from "./visual-law-ia";
 import { useAutocompletar, useAutocompletarLigado } from "./use-autocompletar";
 import { useSalvar, type Salvamento } from "./use-salvar";
 
@@ -60,7 +61,12 @@ function Cabecalho({
           Autocompletar (Tab aceita)
         </label>
         <GerarMinutaComOrigem minuta={minuta} />
-        <Button variante="fantasma" className="h-8" aria-pressed={historico} onClick={aoAlternar}>
+        <Button
+          variante="fantasma"
+          className="h-8"
+          aria-pressed={historico}
+          onClick={aoAlternar}
+        >
           {historico ? "Fechar histórico" : "Ver histórico"}
         </Button>
         <Exportar minutaId={minuta.id} titulo={minuta.titulo} />
@@ -74,7 +80,12 @@ function Revisao(p: { minuta: Minuta; editor: Editor; historico: boolean }) {
   return (
     <>
       {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
-      {minuta.estado !== "descartada" && <Sugestao editor={editor} minutaId={minuta.id} />}
+      {minuta.estado !== "descartada" && (
+        <Sugestao editor={editor} minutaId={minuta.id} />
+      )}
+      {minuta.estado !== "descartada" && (
+        <VisualLawIA editor={editor} minutaId={minuta.id} />
+      )}
       {minuta.estado === "pronta" && <Consenso minutaId={minuta.id} />}
       <Comentarios editor={editor} />
       {p.historico && (
@@ -97,7 +108,10 @@ function Lateral(p: {
 }) {
   if (p.minuta.estado === "descartada") {
     return (
-      <aside aria-label="Revisão" className="space-y-4 rounded-xl border border-border bg-card p-3">
+      <aside
+        aria-label="Revisão"
+        className="space-y-4 rounded-xl border border-border bg-card p-3"
+      >
         {p.revisao}
       </aside>
     );
@@ -125,8 +139,14 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
   });
   const salvamento = useSalvar(minuta, editor);
   const [autocompletar, setAutocompletar] = useAutocompletarLigado();
-  useAutocompletar(editor, minuta.id, autocompletar && !descartada && minuta.estado === "pronta");
-  const revisao = <Revisao minuta={minuta} editor={editor} historico={historico} />;
+  useAutocompletar(
+    editor,
+    minuta.id,
+    autocompletar && !descartada && minuta.estado === "pronta",
+  );
+  const revisao = (
+    <Revisao minuta={minuta} editor={editor} historico={historico} />
+  );
   return (
     <div className="mx-auto max-w-[1160px] space-y-3 p-4">
       <Cabecalho
@@ -140,11 +160,15 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
         aoAutocompletar={setAutocompletar}
       />
       <p className="border-l-2 border-atencao bg-atencao-fundo px-3 py-1.5 text-sm text-atencao">
-        Confira nomes de terceiros antes de usar. Trechos marcados com [CONFERIR] precisam de
-        pesquisa.
+        Confira nomes de terceiros antes de usar. Trechos marcados com
+        [CONFERIR] precisam de pesquisa.
       </p>
       <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
-        <FolhaDaMinuta minuta={minuta} editor={editor} salvamento={salvamento} />
+        <FolhaDaMinuta
+          minuta={minuta}
+          editor={editor}
+          salvamento={salvamento}
+        />
         <Lateral
           minuta={minuta}
           editor={editor}
@@ -171,9 +195,13 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
     );
   }
   if (minuta.isError) {
-    if (ehStatus(minuta.error, 404)) return <EstadoVazio titulo="Minuta não encontrada" />;
+    if (ehStatus(minuta.error, 404))
+      return <EstadoVazio titulo="Minuta não encontrada" />;
     return (
-      <EstadoErro mensagem="Não deu para abrir a minuta." aoTentar={() => void minuta.refetch()} />
+      <EstadoErro
+        mensagem="Não deu para abrir a minuta."
+        aoTentar={() => void minuta.refetch()}
+      />
     );
   }
   const nome = NOMES_DO_MODO[modoDe(minuta.data)].toLowerCase();
@@ -184,16 +212,19 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
       </EstadoVazio>
     );
   }
-  if (minuta.data.estado === "aguardando_roteiro") return <RoteiroDaMinuta minutaId={minutaId} />;
+  if (minuta.data.estado === "aguardando_roteiro")
+    return <RoteiroDaMinuta minutaId={minutaId} />;
   if (minuta.data.estado === "falhou") {
     return (
       <EstadoVazio titulo={`A geração desta ${nome} falhou`}>
-        {minuta.data.motivoFalha ?? "Peça de novo pela lista de minutas do cliente."}
+        {minuta.data.motivoFalha ??
+          "Peça de novo pela lista de minutas do cliente."}
       </EstadoVazio>
     );
   }
   // Chat não tem documento: abre a conversa, sem editor nem exportar
-  if (modoDe(minuta.data) === "chat") return <TelaDaConversa minuta={minuta.data} />;
+  if (modoDe(minuta.data) === "chat")
+    return <TelaDaConversa minuta={minuta.data} />;
   return <MinutaPronta minuta={minuta.data} />;
 }
 

@@ -14,7 +14,9 @@ function decorar(doc: NoDoProseMirror): DecorationSet {
     for (const achado of no.text.matchAll(MARCACAO)) {
       const inicio = posicao + achado.index;
       decoracoes.push(
-        Decoration.inline(inicio, inicio + achado[0].length, { class: "marcacao-conferir" }),
+        Decoration.inline(inicio, inicio + achado[0].length, {
+          class: "marcacao-conferir",
+        }),
       );
     }
   });
