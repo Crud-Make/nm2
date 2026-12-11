@@ -2193,6 +2193,19 @@ type Tenant struct {
 	LogoMidia pgtype.UUID
 }
 
+type TesesMinutum struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Titulo       string
+	Area         string
+	Texto        string
+	Fundamentos  string
+	CriadoPor    pgtype.UUID
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
+	Busca        interface{}
+}
+
 type TestemunhasAudiencium struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID

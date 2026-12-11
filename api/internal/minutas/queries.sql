@@ -913,6 +913,32 @@ FROM partes
 GROUP BY usuario_id
 ORDER BY sum(custo) DESC, usuario_id;
 
+-- name: CriarTeseMinuta :one
+INSERT INTO teses_minuta (tenant_id, titulo, area, texto, fundamentos, criado_por)
+VALUES (@tenant_id, @titulo, @area, @texto, @fundamentos, @criado_por)
+RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em;
+
+-- name: ListarTesesMinuta :many
+-- Filtro opcional por área e por palavras (qualquer uma: websearch com "or"); as mais aderentes primeiro.
+SELECT id, titulo, area, texto, fundamentos, criado_por, criado_em FROM teses_minuta
+WHERE tenant_id = @tenant_id
+  AND (sqlc.narg(area)::text IS NULL OR area = sqlc.narg(area))
+  AND (sqlc.narg(busca)::text IS NULL OR busca @@ websearch_to_tsquery('portuguese', sqlc.narg(busca)))
+ORDER BY CASE WHEN sqlc.narg(busca)::text IS NULL THEN 0
+    ELSE ts_rank(busca, websearch_to_tsquery('portuguese', sqlc.narg(busca))) END DESC, titulo, id
+LIMIT @limite;
+
+-- name: AcharTeseMinuta :one
+SELECT id, titulo, area, texto, fundamentos, criado_por, criado_em FROM teses_minuta
+WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: EditarTeseMinuta :one
+UPDATE teses_minuta SET titulo = @titulo, area = @area, texto = @texto, fundamentos = @fundamentos, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING id, titulo, area, texto, fundamentos, criado_por, criado_em;
+
+-- name: ApagarTeseMinuta :execrows
+DELETE FROM teses_minuta WHERE tenant_id = @tenant_id AND id = @id;
 -- name: AlgumDocumentoSigiloso :one
 -- Pesquisa de jurisprudência (spec 066-A): documento sigiloso do tenant entre os escolhidos barra a busca externa
 -- (spec 019, item 15).

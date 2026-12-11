@@ -2244,6 +2244,26 @@ components:
         texto: { type: string, minLength: 1, maxLength: 4000 }
         modo: { $ref: "#/components/schemas/ModoMinuta" }
         escopo: { type: string, enum: [meu, compartilhado, escritorio], description: "escritorio só com papel gestor (senão 403)" }
+    TeseMinuta:
+      type: object
+      required: [id, titulo, area, texto, fundamentos, meu, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        area: { type: string, description: "chave da lista area_direito do escritório" }
+        texto: { type: string, minLength: 1, maxLength: 20000 }
+        fundamentos: { type: string, maxLength: 4000 }
+        meu: { type: boolean, description: "quem pede pode editar e apagar (autor ou gestor)" }
+        criadoEm: { type: string, format: date-time }
+    TeseMinutaEntrada:
+      type: object
+      required: [titulo, area, texto]
+      additionalProperties: false
+      properties:
+        titulo: { type: string, minLength: 1, maxLength: 200 }
+        area: { type: string, minLength: 1, maxLength: 60, description: "chave ligada da lista area_direito (senão 422)" }
+        texto: { type: string, minLength: 1, maxLength: 20000 }
+        fundamentos: { type: string, maxLength: 4000 }
     PastaBiblioteca:
       type: object
       required: [id, nome, meu, permissao, criadaEm]
@@ -13195,6 +13215,105 @@ paths:
       x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026)"
       responses:
         "204": { description: "Apagado; repetir dá 404" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/teses-minuta:
+    get:
+      operationId: listarTesesMinuta
+      summary: "Banco de teses do escritório (spec 066-B); filtro por área e por palavras"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      parameters:
+        - { name: area, in: query, required: false, schema: { type: string, maxLength: 60 } }
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 }, description: "palavras; com 'or' casa qualquer uma" }
+      responses:
+        "200":
+          description: "Teses, as mais aderentes primeiro"
+          content:
+            application/json:
+              schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 200, items: { $ref: "#/components/schemas/TeseMinuta" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarTeseMinuta
+      summary: "Grava uma tese (do zero ou de um trecho selecionado na minuta)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeseMinutaEntrada" }
+      responses:
+        "201":
+          description: "Tese criada"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeseMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/teses-minuta/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: editarTeseMinuta
+      summary: "Edita a tese (o autor, ou o gestor)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/TeseMinutaEntrada" }
+      responses:
+        "200":
+          description: "Tese"
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/TeseMinuta" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarTeseMinuta
+      summary: "Apaga a tese (o autor, ou o gestor)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes; o agente de minutas recebe as teses na geração, sem rota (spec 066-B)"
+      responses:
+        "204": { description: "Apagada; repetir dá 404" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
