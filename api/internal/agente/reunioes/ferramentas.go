@@ -20,7 +20,8 @@ var (
 		Descricao: "Lê até 3 horários livres na agenda do escritório para oferecer ao cliente",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"de":{"type":"string","format":"date-time","description":"padrão: agora + 2 h"},
-			"ate":{"type":"string","format":"date-time","description":"padrão e máximo: 14 dias"}}}`),
+			"ate":{"type":"string","format":"date-time","description":"padrão e máximo: 14 dias"},
+			"usuarioId":{"type":"string","format":"uuid","description":"com a pessoa: usa o horário de trabalho dela, se tiver (senão o padrão)"}}}`),
 	}
 	ProporMarcarReuniao = ia.Ferramenta{
 		Nome:      "propor_marcar_reuniao",

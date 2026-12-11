@@ -1002,7 +1002,7 @@ SELECT r.id, r.tipo, r.tipo_pagamento, r.cliente_id, r.processo_id, r.numero_ben
        r.data_deferimento, r.data_prevista_pagamento, r.valor_mensal_centavos, r.valor_atrasados_centavos,
        r.numero_processo, r.tribunal, r.vara, r.data_expedicao, r.data_migracao_rpv, r.prazo_esperado_dias,
        r.valor_centavos, r.banco_responsavel, r.situacao_atual, r.status, r.observacoes, r.criado_em, r.atualizado_em,
-       c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
+       r.pago_em, c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
 FROM recebimentos r
 JOIN clientes c ON c.tenant_id = r.tenant_id AND c.id = r.cliente_id
 LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.responsavel_id
@@ -1047,6 +1047,7 @@ type ListarRecebimentosRow struct {
 	Observacoes            pgtype.Text
 	CriadoEm               pgtype.Timestamptz
 	AtualizadoEm           pgtype.Timestamptz
+	PagoEm                 pgtype.Timestamptz
 	ClienteNome            string
 	ResponsavelID          pgtype.UUID
 	ResponsavelNome        pgtype.Text
@@ -1093,6 +1094,7 @@ func (q *Queries) ListarRecebimentos(ctx context.Context, arg ListarRecebimentos
 			&i.Observacoes,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
+			&i.PagoEm,
 			&i.ClienteNome,
 			&i.ResponsavelID,
 			&i.ResponsavelNome,
@@ -1203,7 +1205,8 @@ func (q *Queries) MetaDoPeriodo(ctx context.Context, arg MetaDoPeriodoParams) (M
 }
 
 const mudarStatusRecebimento = `-- name: MudarStatusRecebimento :execrows
-UPDATE recebimentos SET status = $1, atualizado_em = now()
+UPDATE recebimentos SET status = $1, atualizado_em = now(),
+    pago_em = CASE WHEN $1 = 'pago' THEN now() END
 WHERE tenant_id = $2 AND id = $3 AND status = 'aguardando'
 `
 

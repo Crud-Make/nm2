@@ -191,7 +191,7 @@ SELECT r.id, r.tipo, r.tipo_pagamento, r.cliente_id, r.processo_id, r.numero_ben
        r.data_deferimento, r.data_prevista_pagamento, r.valor_mensal_centavos, r.valor_atrasados_centavos,
        r.numero_processo, r.tribunal, r.vara, r.data_expedicao, r.data_migracao_rpv, r.prazo_esperado_dias,
        r.valor_centavos, r.banco_responsavel, r.situacao_atual, r.status, r.observacoes, r.criado_em, r.atualizado_em,
-       c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
+       r.pago_em, c.nome AS cliente_nome, u.id AS responsavel_id, u.nome AS responsavel_nome
 FROM recebimentos r
 JOIN clientes c ON c.tenant_id = r.tenant_id AND c.id = r.cliente_id
 LEFT JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.responsavel_id
@@ -210,7 +210,8 @@ WHERE tenant_id = @tenant_id
 
 -- name: MudarStatusRecebimento :execrows
 -- Item 32: só sai de aguardando; pago e cancelado não voltam.
-UPDATE recebimentos SET status = @status, atualizado_em = now()
+UPDATE recebimentos SET status = @status, atualizado_em = now(),
+    pago_em = CASE WHEN @status = 'pago' THEN now() END
 WHERE tenant_id = @tenant_id AND id = @id AND status = 'aguardando';
 
 -- name: StatusDoRecebimento :one

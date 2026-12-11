@@ -136,7 +136,6 @@ function mesPrevisto(r: Recebimento): string | undefined {
   return d.toISOString().slice(0, 7);
 }
 
-// shortcut: o contrato não tem data de pagamento; o mês do "pago" é o de atualizadoEm. Trocar quando houver pagoEm.
 export function evolucaoPorMes(
   itens: readonly Recebimento[],
   meses = 12,
@@ -148,8 +147,8 @@ export function evolucaoPorMes(
     if (r.status === "cancelado") continue;
     const previsto = mesPrevisto(r);
     if (previsto) de(previsto).previsto += r.valorAguardandoCentavos;
-    if (r.status === "pago")
-      de(r.atualizadoEm.slice(0, 7)).recebido += r.valorAguardandoCentavos;
+    if (r.status === "pago" && r.pagoEm)
+      de(r.pagoEm.slice(0, 7)).recebido += r.valorAguardandoCentavos;
   }
   return [...mapa.values()]
     .sort((a, b) => a.mes.localeCompare(b.mes))

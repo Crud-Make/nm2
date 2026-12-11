@@ -1868,6 +1868,7 @@ components:
         diasParaPagamento: { type: [integer, "null"], description: "administrativo: até a data prevista; judicial: prazo esperado menos os dias desde a migração para RPV; null = sem previsão (item 34)" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+        pagoEm: { type: string, format: date-time, description: "quando o status passou a pago" }
     # Spec 038-A (Financeiro): dinheiro sempre em centavos inteiros (int64), nunca fração.
     FormaHonorario: { type: string, enum: [avista, parcelado, exito] }
     Honorario:
@@ -4073,6 +4074,15 @@ components:
         precisaDeAtencao: { type: boolean }
         proximoPassoSugerido: { type: string }
         limitacao: { type: string }
+        qualificacao: { $ref: "#/components/schemas/QualificacaoBant" }
+    QualificacaoBant:
+      type: object
+      description: "Qualificação BANT extraída pela IA (NM ONE SalesAnalysisResult); campo ausente = não foi dito"
+      properties:
+        orcamento: { type: string }
+        decisor: { type: string }
+        necessidade: { type: string }
+        prazo: { type: string }
     LigacaoDetalhe:
       allOf:
         - { $ref: "#/components/schemas/Ligacao" }
@@ -4301,6 +4311,7 @@ components:
               prazo: { type: string, format: date }
               aceita: { type: boolean, description: "já virou tarefa" }
               tarefaId: { type: string, format: uuid }
+        qualificacao: { $ref: "#/components/schemas/QualificacaoBant" }
     Entrevista:
       type: object
       required: [id, candidatoId, inicio, fim, linkReuniao, temTranscricao, situacaoAvaliacao, criadoEm]

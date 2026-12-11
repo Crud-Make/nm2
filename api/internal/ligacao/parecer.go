@@ -26,7 +26,9 @@ Regras:
 Responda só com um objeto JSON, sem texto fora dele, com os campos:
 resumo (string), assunto (string), o_que_o_cliente_queria (string), o_que_foi_prometido (lista de {o_que, quando}),
 documentos_pendentes (lista de string), prazos_ou_datas_citados (lista de string), valores_citados (lista de string),
-estado_do_cliente (string), precisa_de_atencao (boolean), proximo_passo_sugerido (string), limitacao (string ou null).`
+estado_do_cliente (string), precisa_de_atencao (boolean), proximo_passo_sugerido (string), limitacao (string ou null),
+qualificacao ({orcamento, decisor, necessidade, prazo}: o que o cliente disse sobre quanto pode pagar, quem decide,
+o que precisa e para quando; cada um string ou null).`
 
 func (s *Servico) pedidoParecer(texto string) ia.Pedido {
 	estavel := nucleo
@@ -84,6 +86,7 @@ func lerParecer(texto string) (Parecer, bool) {
 		Atencao    *bool    `json:"precisa_de_atencao"`
 		Proximo    string   `json:"proximo_passo_sugerido"`
 		Limitacao  string   `json:"limitacao"`
+		Bant       *Bant    `json:"qualificacao"`
 	}
 	if json.Unmarshal([]byte(texto[ini:fim+1]), &r) != nil || r.Resumo == "" || r.Prometido == nil || r.Atencao == nil {
 		return Parecer{}, false
@@ -93,6 +96,9 @@ func lerParecer(texto string) (Parecer, bool) {
 		PrecisaDeAtencao: *r.Atencao, ProximoPassoSugerido: r.Proximo, Limitacao: r.Limitacao,
 		OQueFoiPrometido: []Promessa{}, DocumentosPendentes: vazia(r.Documentos),
 		PrazosOuDatasCitados: vazia(r.Prazos), ValoresCitados: vazia(r.Valores),
+	}
+	if r.Bant != nil && *r.Bant != (Bant{}) {
+		p.Qualificacao = r.Bant
 	}
 	for _, pr := range *r.Prometido {
 		if pr.OQue != "" {

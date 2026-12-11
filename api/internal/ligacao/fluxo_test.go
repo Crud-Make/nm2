@@ -172,3 +172,15 @@ func TestLerParecer_SemPromessaEFormatoRuim(t *testing.T) {
 		t.Fatal("sem o_que_foi_prometido passou")
 	}
 }
+
+// BANT: o que foi dito entra; tudo null some do parecer.
+func TestLerParecer_Qualificacao(t *testing.T) {
+	p, ok := lerParecer(`{"resumo":"x","o_que_foi_prometido":[],"precisa_de_atencao":false,"qualificacao":{"orcamento":"até 5 mil","decisor":null,"necessidade":"revisão","prazo":null}}`)
+	if !ok || p.Qualificacao == nil || p.Qualificacao.Orcamento != "até 5 mil" || p.Qualificacao.Decisor != "" {
+		t.Fatalf("qualificacao: %+v", p.Qualificacao)
+	}
+	p, _ = lerParecer(`{"resumo":"x","o_que_foi_prometido":[],"precisa_de_atencao":false,"qualificacao":{"orcamento":null}}`)
+	if p.Qualificacao != nil {
+		t.Fatal("qualificacao vazia não sumiu")
+	}
+}
