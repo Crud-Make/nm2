@@ -169,9 +169,10 @@ const conhecimento = createRoute({
   component: function RotaConhecimento() {
     const { usuario } = conhecimento.useRouteContext();
     return (
-      <TravaDoCerebro>
-        <TelaDoConhecimento admin={usuario.papel === "admin"} />
-      </TravaDoCerebro>
+      <TelaDoConhecimento
+        admin={usuario.papel === "admin"}
+        travar={(c) => <TravaDoCerebro>{c}</TravaDoCerebro>}
+      />
     );
   },
 });

@@ -13724,7 +13724,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: sugerirTrecho
-      summary: A IA reescreve, resume ou fortalece um trecho; nada é gravado, o advogado aceita ou recusa
+      summary: A IA reescreve, resume, fortalece ou continua (autocompletar) um trecho; nada é gravado, o advogado aceita ou recusa
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -13732,7 +13732,7 @@ paths:
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 32768 }
       x-externos: [anthropic]
       x-agente: nao
-      x-agente-motivo: a sugestão é para o advogado aceitar ou recusar no editor
+      x-agente-motivo: a sugestão e o autocompletar são do editor, para o advogado aceitar ou recusar
       requestBody:
         required: true
         content:
@@ -13742,7 +13742,7 @@ paths:
               required: [trecho, acao]
               properties:
                 trecho: { type: string, minLength: 1, maxLength: 8000 }
-                acao: { type: string, enum: [reescrever, resumir, fortalecer] }
+                acao: { type: string, enum: [reescrever, resumir, fortalecer, continuar], description: "continuar = autocompletar do editor (spec 066-D): 1 ou 2 frases depois do trecho, modelo rápido, com título e fontes da minuta" }
             example: { trecho: "O autor sofreu danos.", acao: "fortalecer" }
       responses:
         "200":

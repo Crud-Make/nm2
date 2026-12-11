@@ -2,6 +2,7 @@ import { TableKit } from "@tiptap/extension-table";
 import StarterKit from "@tiptap/starter-kit";
 
 import { AlteracoesMarcadas } from "./alteracoes-marcadas";
+import { Autocompletar } from "./autocompletar";
 import { Comentario } from "./comentario";
 import { MarcacaoConferir } from "./marcacao-conferir";
 
@@ -21,4 +22,5 @@ export const extensoes = [
   Comentario,
   MarcacaoConferir,
   AlteracoesMarcadas,
+  Autocompletar,
 ];

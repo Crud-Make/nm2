@@ -130,3 +130,8 @@
     font-size: 10pt;
   }
 }
+
+.autocompletar-fantasma {
+  color: var(--color-muted-foreground);
+  pointer-events: none;
+}
