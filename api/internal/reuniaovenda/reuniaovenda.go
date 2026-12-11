@@ -39,6 +39,15 @@ type Analise struct {
 	Objecoes         []string   `json:"objecoes"`
 	ProximosPassos   []string   `json:"proximosPassos"`
 	TarefasSugeridas []Sugestao `json:"tarefasSugeridas"`
+	Qualificacao     *Bant      `json:"qualificacao,omitempty"`
+}
+
+// Bant é a qualificação do NM ONE (SalesAnalysisResult); vazio = não foi dito. Mesmo formato do parecer da ligação.
+type Bant struct {
+	Orcamento   string `json:"orcamento,omitempty"`
+	Decisor     string `json:"decisor,omitempty"`
+	Necessidade string `json:"necessidade,omitempty"`
+	Prazo       string `json:"prazo,omitempty"`
 }
 
 // Reuniao é o schema ReuniaoVenda.
