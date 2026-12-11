@@ -14,11 +14,36 @@ export function Resultado({ contatoId, reuniaoId, analise }: Props) {
   return (
     <div className="space-y-4 text-sm">
       <p>{analise.resumo}</p>
+      <Qualificacao q={analise.qualificacao} />
       <Lista titulo="Pontos fortes" itens={analise.pontosFortes} />
       <Lista titulo="Objeções" itens={analise.objecoes} />
       <Lista titulo="Próximos passos" itens={analise.proximosPassos} />
       <Tarefas contatoId={contatoId} reuniaoId={reuniaoId} tarefas={analise.tarefasSugeridas} />
     </div>
+  );
+}
+
+// BANT do NM ONE (SalesAnalysisResult.tsx); só o que o cliente disse
+function Qualificacao({ q }: { q?: Analise["qualificacao"] }) {
+  if (q === undefined) return null;
+  const linhas: [string, string | undefined][] = [
+    ["Orçamento", q.orcamento],
+    ["Quem decide", q.decisor],
+    ["Necessidade", q.necessidade],
+    ["Prazo", q.prazo],
+  ];
+  return (
+    <section>
+      <h3 className="mb-1 font-medium">Qualificação</h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        {linhas.map(([rotulo, valor]) => (
+          <div key={rotulo} className="contents">
+            <dt className="text-muted-foreground">{rotulo}</dt>
+            <dd>{valor ?? "não foi dito"}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 
