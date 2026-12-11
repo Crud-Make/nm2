@@ -11,6 +11,13 @@ import (
 
 // lerPlaybook põe no turno o playbook da etapa do funil em que o contato está; sem etapa ou sem playbook, nada.
 func (t *Turno) lerPlaybook(ctx context.Context, e *execucao) error {
+	perda, perdido, err := perdaDa(ctx, t.Pool, e.tenant, e.conv)
+	if err != nil {
+		return err
+	}
+	if perdido {
+		e.playbook = blocoDaPerda(perda)
+	}
 	p, err := funil.PlaybookDoContato(ctx, t.Pool, e.tenant, e.c.ContatoID)
 	if errors.Is(err, funil.ErrSemPlaybook) {
 		return nil
@@ -18,7 +25,7 @@ func (t *Turno) lerPlaybook(ctx context.Context, e *execucao) error {
 	if err != nil {
 		return fmt.Errorf("playbook da etapa: %w", err)
 	}
-	e.playbook = blocoDoPlaybook(p)
+	e.playbook += blocoDoPlaybook(p)
 	return nil
 }
 

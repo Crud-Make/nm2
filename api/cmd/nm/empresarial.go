@@ -31,7 +31,7 @@ func init() {
 // rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041).
 func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *temporeal.Hub, parecer *funil.Parecerista) []rota.Rota {
 	rotas := financeiro.Rotas(usuarios.Validador(), pool)
-	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool, agente.CancelarRetornosDoContato)...)
 	rotas = append(rotas, funil.RotasParecer(usuarios.Validador(), parecer)...)
 	rotas = append(rotas, painel.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, painel.RotasLembretes(usuarios.Validador(), pool)...)

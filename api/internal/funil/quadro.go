@@ -90,6 +90,29 @@ func cartaoDe(l db.ListarCartoesRow) Cartao {
 	return c
 }
 
+// CartaoPerdido é o schema CartaoPerdido: o cartão com a etapa de onde saiu e o motivo (spec 061, item 12).
+type CartaoPerdido struct {
+	Cartao
+	Motivo      string    `json:"motivo"`
+	MotivoTexto string    `json:"motivoTexto,omitempty"`
+	PerdidoEm   time.Time `json:"perdidoEm"`
+}
+
+// Perdidos é a coluna "Perdido": os dos últimos 30 dias, mais recente primeiro, com a mesma busca do quadro.
+func Perdidos(ctx context.Context, b Banco, tenant pgtype.UUID, busca string) ([]CartaoPerdido, error) {
+	linhas, err := db.New(b).ListarPerdidos(ctx, db.ListarPerdidosParams{TenantID: tenant, Busca: busca})
+	if err != nil {
+		return nil, fmt.Errorf("listar perdidos: %w", err)
+	}
+	out := make([]CartaoPerdido, 0, len(linhas))
+	for _, l := range linhas {
+		c := cartaoDe(db.ListarCartoesRow{EtapaID: l.EtapaID, EtapaDesde: l.EtapaDesde, ContatoID: l.ContatoID, Nome: l.Nome,
+			IDExterno: l.IDExterno, ConversaID: l.ConversaID, AssumidaPor: l.AssumidaPor, ResponsavelNome: l.ResponsavelNome})
+		out = append(out, CartaoPerdido{c, l.MotivoPerda.String, l.MotivoPerdaTexto.String, l.PerdidoEm.Time})
+	}
+	return out, nil
+}
+
 func quadroHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		busca := strings.TrimSpace(r.URL.Query().Get("busca"))
@@ -103,7 +126,12 @@ func quadroHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "montar quadro", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"colunas": colunas})
+		perdidos, err := Perdidos(r.Context(), b, tenant, busca)
+		if err != nil {
+			falhar(w, r, "listar perdidos", err)
+			return
+		}
+		responder(w, http.StatusOK, map[string]any{"colunas": colunas, "perdidos": perdidos})
 	}
 }
 

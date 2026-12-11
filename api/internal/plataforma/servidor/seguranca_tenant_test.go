@@ -64,6 +64,7 @@ var fabricas = map[string]fabrica{
 	"/v1/tarefas/{id}/observacoes": tarefaDoB,
 	// Spec 036-A: mover contato do B dá 404 antes de ler o corpo.
 	"/v1/contatos/{id}/etapa-funil": contatoDoB,
+	"/v1/contatos/{id}/perda":       contatoDoB,
 	// Spec 036-B: classificar e palpitar contato do B dão 404 antes de ler o corpo.
 	"/v1/contatos/{id}/triagem":         contatoDoB,
 	"/v1/contatos/{id}/triagem/palpite": contatoDoB,
