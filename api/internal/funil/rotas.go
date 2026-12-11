@@ -25,25 +25,30 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 	proteger := func(papel sessao.Papel, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(120, time.Minute), h)
 	}
+	perder := func(h http.HandlerFunc) http.HandlerFunc { // spec 061: 60/min por sessão
+		return sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), h)
+	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/etapas-funil", Handler: proteger(sessao.Atendente, etapasHTTP(b))},
-		{Metodo: http.MethodPut, Caminho: "/v1/etapas-funil", Handler: limitarCorpo(proteger(sessao.Admin, ajustarEtapasHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/etapas-funil", Handler: limitarCorpo(corpoMax, proteger(sessao.Admin, ajustarEtapasHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/funil", Handler: proteger(sessao.Atendente, quadroHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/etapa-funil", Handler: limitarCorpo(proteger(sessao.Atendente, moverHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/etapa-funil", Handler: limitarCorpo(corpoMax, proteger(sessao.Atendente, moverHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/perda", Handler: limitarCorpo(corpoMaxPerda, perder(marcarPerdidoHTTP(b)))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/contatos/{id}/perda", Handler: perder(reabrirHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/funil/triagem", Handler: proteger(sessao.Atendente, filaHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/triagem", Handler: limitarCorpo(proteger(sessao.Atendente, classificarHTTP(b)))},
-		{Metodo: http.MethodPut, Caminho: "/v1/contatos/{id}/triagem/palpite", Handler: limitarCorpo(proteger(sessao.Atendente, palpiteHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/contatos/{id}/triagem", Handler: limitarCorpo(corpoMax, proteger(sessao.Atendente, classificarHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/contatos/{id}/triagem/palpite", Handler: limitarCorpo(corpoMax, proteger(sessao.Atendente, palpiteHTTP(b)))},
 	}
 }
 
 // limitarCorpo recusa com 413 o corpo grande antes da sessão; o sem Content-Length para na leitura (lerCorpo).
-func limitarCorpo(h http.HandlerFunc) http.HandlerFunc {
+func limitarCorpo(teto int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > corpoMax {
+		if r.ContentLength > teto {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, corpoMax)
+		r.Body = http.MaxBytesReader(w, r.Body, teto)
 		h(w, r)
 	}
 }
@@ -85,6 +90,14 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusConflict, "Este contato já mudou de etapa")
 	case errors.Is(err, ErrEtapaInvalida):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "Etapa inválida ou desligada")
+	case errors.Is(err, ErrJaPerdido):
+		sessao.Problema(w, http.StatusConflict, "Este lead já está perdido")
+	case errors.Is(err, ErrNaoPerdido):
+		sessao.Problema(w, http.StatusConflict, "Este lead não está perdido")
+	case errors.Is(err, ErrLeadPerdido):
+		sessao.Problema(w, http.StatusConflict, "Lead perdido: reabra antes de mover")
+	case errors.Is(err, ErrMotivoPerda):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Informe o motivo da perda")
 	case errors.Is(err, ErrMotivoLongo):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "Motivo acima de 500 caracteres")
 	default:

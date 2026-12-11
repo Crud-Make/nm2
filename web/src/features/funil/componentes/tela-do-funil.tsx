@@ -4,17 +4,22 @@ import { EstadoErro } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import {
+  textoDoErro,
   textoDoMover,
   useMoverEtapa,
   useQuadro,
+  useReabrir,
   type CartaoFunil,
+  type CartaoPerdido,
   type ColunaFunil,
 } from "../api/funil";
 import { textoDoErroDaTriagem, textoDoResultado, useClassificar } from "../api/triagem";
+import { AvisoDeMover, type Aviso, type AvisoOk } from "./aviso";
 import { FaixaDeDistribuicao } from "./faixa-de-distribuicao";
 import { Icone } from "./icones";
 import { PainelDoContato } from "./painel/painel-do-contato";
 import type { Ligacoes, Template } from "./painel/template";
+import { PedidoDeMotivo } from "./pedido-de-motivo";
 import { QuadroDoFunil } from "./quadro-do-funil";
 import { TriagemDeContatos } from "./triagem-de-contatos";
 
@@ -25,20 +30,7 @@ interface Props {
 }
 
 type Mover = ReturnType<typeof useMoverEtapa>;
-
-interface AvisoOk {
-  tipo: "ok";
-  texto: string;
-  // classificar não tem volta: a primeira decisão vale (spec 036, item 20)
-  aoDesfazer?: () => void;
-}
-
-interface AvisoErro {
-  tipo: "erro";
-  texto: string;
-}
-
-type Aviso = AvisoOk | AvisoErro;
+type Reabrir = ReturnType<typeof useReabrir>;
 
 export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   const [busca, setBusca] = useState("");
@@ -46,8 +38,10 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
   const quadro = useQuadro(termo);
   const mover = useMoverEtapa();
   const classificar = useClassificar();
+  const reabrir = useReabrir();
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
+  const [perdendo, setPerdendo] = useState<CartaoFunil | null>(null);
   if (quadro.isPending) return <CarregandoFunil />;
   if (quadro.isError || quadro.data === undefined) {
     return <Falha aoTentar={() => void quadro.refetch()} />;
@@ -58,6 +52,11 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
       <FaixaDeDistribuicao colunas={quadro.data.colunas} />
       <QuadroDoFunil
         colunas={quadro.data.colunas}
+        perdidos={quadro.data.perdidos}
+        aoPerder={setPerdendo}
+        aoReabrir={(cartao, para) =>
+          voltar(reabrir, cartao, quadro.data.colunas, setAviso, para)
+        }
         aoMover={(cartao, para, rotulo) => gravar(mover, cartao, para, rotulo, setAviso)}
         aoVerConversa={aoVerConversa}
         aoAbrir={(cartao) => setAberto(cartao.contatoId)}
@@ -65,15 +64,28 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes }: Props) {
       />
       <Painel
         colunas={quadro.data.colunas}
+        perdidos={quadro.data.perdidos}
         contatoId={aberto}
         template={template}
         ligacoes={ligacoes}
         aoFechar={() => setAberto(null)}
         aoMover={(cartao, para, rotulo) => {
           setAberto(null);
-          gravar(mover, cartao, para, rotulo, setAviso);
+          if ("perdidoEm" in cartao) voltar(reabrir, cartao, quadro.data.colunas, setAviso, para);
+          else gravar(mover, cartao, para, rotulo, setAviso);
         }}
       />
+      {perdendo !== null && (
+        <PedidoDeMotivo
+          contatoId={perdendo.contatoId}
+          nome={nomeDe(perdendo)}
+          aoFechar={() => setPerdendo(null)}
+          aoMarcar={(texto) => {
+            setPerdendo(null);
+            setAviso({ tipo: "ok", texto });
+          }}
+        />
+      )}
       {aviso !== null && (
         <AvisoDeMover aviso={aviso} pendente={mover.isPending} aoFechar={() => setAviso(null)} />
       )}
@@ -100,7 +112,7 @@ function tirar(
   cartao: CartaoFunil,
   setAviso: (aviso: Aviso | null) => void,
 ) {
-  const nome = cartao.nome !== "" ? cartao.nome : cartao.telefone;
+  const nome = nomeDe(cartao);
   classificar.mutate(
     { contatoId: cartao.contatoId, decisao: "nao_lead" },
     {
@@ -108,6 +120,30 @@ function tirar(
       onError: (erro) => setAviso({ tipo: "erro", texto: textoDoErroDaTriagem(erro) }),
     },
   );
+}
+
+// "para": arrastou da coluna Perdido para essa etapa (spec 061, item 11)
+function voltar(
+  reabrir: Reabrir,
+  cartao: CartaoFunil,
+  colunas: ColunaFunil[],
+  setAviso: (aviso: Aviso | null) => void,
+  para?: string,
+) {
+  reabrir.mutate(
+    { contatoId: cartao.contatoId, para },
+    {
+      onSuccess: ({ etapaId }) => {
+        const etapa = colunas.find((coluna) => coluna.etapa.id === etapaId)?.etapa.rotulo;
+        setAviso({ tipo: "ok", texto: `${nomeDe(cartao)} voltou para ${etapa ?? "o funil"}` });
+      },
+      onError: (erro) => setAviso({ tipo: "erro", texto: textoDoErro("reabrir", erro) }),
+    },
+  );
+}
+
+function nomeDe(cartao: CartaoFunil) {
+  return cartao.nome !== "" ? cartao.nome : cartao.telefone;
 }
 
 function pedido(contatoId: string, de: string, para: string) {
@@ -184,33 +220,9 @@ function Falha({ aoTentar }: { aoTentar: () => void }) {
   );
 }
 
-function AvisoDeMover(p: { aviso: Aviso; pendente: boolean; aoFechar: () => void }) {
-  const erro = p.aviso.tipo === "erro";
-  return (
-    <div
-      role={erro ? "alert" : "status"}
-      className="fixed bottom-4 left-1/2 z-20 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-flutuante"
-    >
-      <span className={erro ? "text-destructive" : undefined}>{p.aviso.texto}</span>
-      {p.aviso.tipo === "ok" && p.aviso.aoDesfazer !== undefined && (
-        <button
-          type="button"
-          disabled={p.pendente}
-          onClick={p.aviso.aoDesfazer}
-          className="font-medium text-canal-acento disabled:opacity-60"
-        >
-          Desfazer
-        </button>
-      )}
-      <button type="button" onClick={p.aoFechar} className="text-muted-foreground">
-        Fechar
-      </button>
-    </div>
-  );
-}
-
 interface PropsDoPainel {
   colunas: ColunaFunil[];
+  perdidos: CartaoPerdido[];
   contatoId: string | null;
   template: Template;
   ligacoes: Ligacoes;
@@ -219,15 +231,17 @@ interface PropsDoPainel {
 }
 
 // mover pelo painel fecha o painel (spec 036, item 25)
+// o perdido abre o mesmo painel; mover por ele reabre na etapa escolhida
 function Painel(p: PropsDoPainel): ReactNode {
   const coluna = p.colunas.find((c) =>
     c.cartoes.some((cartao) => cartao.contatoId === p.contatoId),
   );
-  const cartao = coluna?.cartoes.find((c) => c.contatoId === p.contatoId);
-  if (coluna === undefined || cartao === undefined) return null;
+  const perdido = p.perdidos.find((c) => c.contatoId === p.contatoId);
+  const cartao = coluna?.cartoes.find((c) => c.contatoId === p.contatoId) ?? perdido;
+  if (cartao === undefined) return null;
   return (
     <PainelDoContato
-      contato={{ ...cartao, etapaRotulo: coluna.etapa.rotulo }}
+      contato={{ ...cartao, etapaRotulo: coluna?.etapa.rotulo ?? "Perdido" }}
       template={p.template}
       ligacoes={p.ligacoes}
       aoFechar={p.aoFechar}
