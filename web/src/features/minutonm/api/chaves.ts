@@ -14,6 +14,8 @@ export const chaves = {
   normas: ["minutonm", "normas"] as const,
   artigos: (q: string, norma: string) => ["minutonm", "artigos", q, norma] as const,
   prompts: ["minutonm", "prompts"] as const,
+  teses: (area: string, q: string) => ["minutonm", "teses", area, q] as const,
+  areas: ["minutonm", "areas"] as const,
   biblioteca: ["minutonm", "biblioteca"] as const,
   pastas: ["minutonm", "biblioteca", "pastas"] as const,
   itensDaPasta: (pastaId: string) => ["minutonm", "biblioteca", "itens", pastaId] as const,

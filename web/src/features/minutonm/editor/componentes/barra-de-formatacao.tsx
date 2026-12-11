@@ -2,6 +2,8 @@ import { useEditorState, type Editor } from "@tiptap/react";
 import { cn } from "cn";
 import type { ReactNode } from "react";
 
+import { OuvirMinuta } from "./ouvir-minuta";
+
 interface BotaoProps {
   rotulo: string;
   ativo?: boolean;
@@ -166,6 +168,8 @@ export function BarraDeFormatacao({ editor }: { editor: Editor }) {
           </Botao>
         );
       })}
+      <span aria-hidden className="mx-1 h-5 w-px bg-border" />
+      <OuvirMinuta editor={editor} />
     </div>
   );
 }
