@@ -4,10 +4,8 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import { useEquipe } from "../api/clientes";
+import { useAreas, useEquipe } from "../api/clientes";
 import {
-  estiloDaArea,
-  LISTA_DE_AREAS,
   LISTA_DE_STATUS,
   STATUS,
   type Area,
@@ -97,6 +95,7 @@ function PainelDeFiltros({
   aoMudar: (f: Filtros) => void;
 }) {
   const { data: equipe = [] } = useEquipe();
+  const { data: areas = [] } = useAreas();
   const mudar = (mudanca: Partial<Filtros>) => aoMudar({ ...filtros, ...mudanca });
   const pessoas = equipe.map((p) => ({ valor: p.id, rotulo: p.nome }));
   return (
@@ -106,8 +105,8 @@ function PainelDeFiltros({
         rotulo="Área jurídica"
         todos="Todas as áreas"
         valor={filtros.area}
-        opcoes={OPCOES_DE_AREA}
-        aoMudar={(v) => mudar({ area: LISTA_DE_AREAS.find((a) => a === v) })}
+        opcoes={areas.map((a) => ({ valor: a.chave, rotulo: a.rotulo }))}
+        aoMudar={(v) => mudar({ area: v })}
       />
       {(["advogado", "estagiario"] as const).map((papel) => (
         <Selecao
@@ -130,7 +129,6 @@ function PainelDeFiltros({
   );
 }
 
-const OPCOES_DE_AREA = LISTA_DE_AREAS.map((a) => ({ valor: a, rotulo: estiloDaArea(a).rotulo }));
 const OPCOES_DE_STATUS = LISTA_DE_STATUS.map((st) => ({ valor: st, rotulo: STATUS[st].rotulo }));
 
 interface PropsDaSelecao {

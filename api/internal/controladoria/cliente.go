@@ -19,10 +19,8 @@ type Transacional interface {
 // areaFormato é a forma da chave da lista area_direito; se ela está ligada, quem diz é areaAtiva.
 func areaFormato(s string) bool { return s != "" && len(s) <= 60 }
 
-// Áreas que o modelo de barema aceita (CHECK da 0092) e status da pasta (spec 031, cenários 8 e 9).
+// Status da pasta (spec 031, cenários 8 e 9).
 var (
-	areas = map[string]bool{"civel": true, "criminal": true, "trabalhista": true, "previdenciario": true,
-		"administrativo": true, "consultoria_juridica": true}
 	status = map[string]bool{"falta_documento": true, "em_andamento": true, "pronto_para_protocolo": true,
 		"feito_protocolo": true, "concluido": true, "acompanhar": true}
 )
