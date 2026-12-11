@@ -1,6 +1,7 @@
 package minutas
 
 import (
+	"log/slog"
 	"context"
 	"errors"
 	"fmt"
@@ -84,8 +85,10 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 	if c.legislacao, err = m.legislacaoDa(ctx, mi); err != nil {
 		return c, err
 	}
+	// Jurimetria é contexto opcional: se falhar, a minuta sai sem ela.
 	if c.jurimetria, err = processo.ResumoJurimetria(ctx, m.pool, mi.TenantID, mi.ContatoID); err != nil {
-		return c, fmt.Errorf("jurimetria: %w", err)
+		slog.WarnContext(ctx, "jurimetria fora da minuta", "erro", err)
+		c.jurimetria = ""
 	}
 	return c, nil
 }
