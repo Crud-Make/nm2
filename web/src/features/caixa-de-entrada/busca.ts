@@ -18,6 +18,7 @@ export interface FiltrosDaCaixa {
   modoEtiquetas?: "ou";
   agente?: string;
   favoritas?: 1;
+  esperando?: 1;
   arquivadas?: 1;
   conversa?: string;
   // só existe na leitura da URL: aba desconhecida caiu na Fila e a tela avisa (spec 012, item 6)
@@ -46,6 +47,7 @@ export function haFiltro({
   etiquetas,
   agente,
   favoritas,
+  esperando,
   arquivadas,
 }: FiltrosDaCaixa): boolean {
   return (
@@ -59,6 +61,7 @@ export function haFiltro({
     etiquetas !== undefined ||
     agente !== undefined ||
     favoritas === 1 ||
+    esperando === 1 ||
     arquivadas === 1
   );
 }
@@ -76,6 +79,7 @@ export const SEM_FILTROS: Partial<FiltrosDaCaixa> = {
   modoEtiquetas: undefined,
   agente: undefined,
   favoritas: undefined,
+  esperando: undefined,
   arquivadas: undefined,
 };
 
@@ -136,6 +140,7 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     modoEtiquetas,
     agente,
     favoritas,
+    esperando,
     arquivadas,
     conversa,
   } = busca;
@@ -153,6 +158,7 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     modoEtiquetas: modoEtiquetas === "ou" ? "ou" : undefined,
     agente: uuidDaUrl(agente),
     favoritas: ligado(favoritas) ? 1 : undefined,
+    esperando: ligado(esperando) ? 1 : undefined,
     arquivadas: ligado(arquivadas) ? 1 : undefined,
     conversa: textoNaoVazio(conversa),
   };

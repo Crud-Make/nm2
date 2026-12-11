@@ -42,6 +42,7 @@ async function buscarPagina(filtros: FiltrosDaCaixa, cursor: string) {
   const query = {
     ...filtrosDaApi(filtros),
     favoritas: filtros.favoritas === 1 ? true : undefined,
+    esperando: filtros.esperando === 1 ? true : undefined,
     arquivadas: filtros.arquivadas === 1 ? true : undefined,
     aba: filtros.aba,
     busca: filtros.busca,

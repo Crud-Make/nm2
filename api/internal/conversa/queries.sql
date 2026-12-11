@@ -117,6 +117,7 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (NOT sqlc.arg(so_favoritas)::bool OR c.favorita)
+  AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
@@ -190,6 +191,7 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (NOT sqlc.arg(so_favoritas)::bool OR c.favorita)
+  AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND pa.faixa IS NOT NULL
@@ -263,6 +265,7 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (NOT sqlc.arg(so_favoritas)::bool OR c.favorita)
+  AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
   AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'

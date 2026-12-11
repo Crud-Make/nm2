@@ -70,6 +70,9 @@ func filtroDaURL(r *http.Request) (Filtro, error) {
 	if f.Arquivadas, err = boolDaURL(q.Get("arquivadas")); err != nil {
 		return Filtro{}, err
 	}
+	if f.SoEsperando, err = boolDaURL(q.Get("esperando")); err != nil {
+		return Filtro{}, err
+	}
 	if err := numeroEModoDaURL(q, &f); err != nil {
 		return Filtro{}, err
 	}
