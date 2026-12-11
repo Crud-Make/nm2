@@ -34,4 +34,3 @@ func Criar(ctx context.Context, b Banco, quem sessao.Identidade, contato pgtype.
 	}
 	return r, err
 }
-

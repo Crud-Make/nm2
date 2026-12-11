@@ -17,8 +17,8 @@ var ErrCursorVencido = errors.New("cursor delta vencido no microsoft graph")
 
 // Email é o que a leitura usa de uma mensagem da caixa de entrada.
 type Email struct {
-	ID         string
-	Remetente  string
+	ID        string
+	Remetente string
 	// Encaminhou: quem encaminhou sem trocar o From (Gmail põe em X-Forwarded-For; Resent-From no redirecionamento).
 	Encaminhou []string
 	Assunto    string

@@ -18,6 +18,9 @@ import (
 
 // Configurações gerais (NM ONE GeneralSettings): nome e foto da pessoa, nome e logo do escritório, trocar senha.
 
+// corpoMaxConfig é o corpo-max do contrato para nome, senha e nome do escritório.
+const corpoMaxConfig = 1024
+
 // RotasConfiguracoes entrega as rotas das configurações gerais; arq é a mídia, onde ficam foto e logo.
 func (m *Modulo) RotasConfiguracoes(arq Arquivos) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
@@ -26,13 +29,13 @@ func (m *Modulo) RotasConfiguracoes(arq Arquivos) []rota.Rota {
 	img := func(h http.HandlerFunc) http.HandlerFunc { return limitarCorpo(corpoMaxImagem, h) }
 	a, adm := sessao.Atendente, sessao.Admin
 	return []rota.Rota{
-		{Metodo: http.MethodPatch, Caminho: "/v1/eu", Handler: recusarGrande(p(a, 30, m.trocarNome))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/eu", Handler: limitarCorpo(corpoMaxConfig, p(a, 30, m.trocarNome))},
 		{Metodo: http.MethodGet, Caminho: "/v1/eu/foto", Handler: p(a, 120, m.verFoto(arq, true))},
 		{Metodo: http.MethodPut, Caminho: "/v1/eu/foto", Handler: img(p(a, 10, m.trocarImagemHTTP(arq, fotoDoUsuario)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/eu/foto", Handler: p(a, 10, m.removerImagemHTTP(arq, fotoDoUsuario))},
-		{Metodo: http.MethodPost, Caminho: "/v1/eu/senha", Handler: recusarGrande(p(a, 5, m.trocarSenha))},
+		{Metodo: http.MethodPost, Caminho: "/v1/eu/senha", Handler: limitarCorpo(corpoMaxConfig, p(a, 5, m.trocarSenha))},
 		{Metodo: http.MethodGet, Caminho: "/v1/usuarios/{id}/foto", Handler: p(a, 120, m.verFoto(arq, false))},
-		{Metodo: http.MethodPatch, Caminho: "/v1/escritorio", Handler: recusarGrande(p(adm, 30, m.trocarNomeEscritorio))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/escritorio", Handler: limitarCorpo(corpoMaxConfig, p(adm, 30, m.trocarNomeEscritorio))},
 		{Metodo: http.MethodGet, Caminho: "/v1/escritorio/logo", Handler: p(a, 120, m.verLogo(arq))},
 		{Metodo: http.MethodPut, Caminho: "/v1/escritorio/logo", Handler: img(p(adm, 10, m.trocarImagemHTTP(arq, logoDoEscritorio)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/escritorio/logo", Handler: p(adm, 10, m.removerImagemHTTP(arq, logoDoEscritorio))},
@@ -40,9 +43,9 @@ func (m *Modulo) RotasConfiguracoes(arq Arquivos) []rota.Rota {
 }
 
 // limitarCorpo dá 413 antes da sessão quando o Content-Length já passa do teto.
-func limitarCorpo(max int64, h http.HandlerFunc) http.HandlerFunc {
+func limitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > max {
+		if r.ContentLength > maximo {
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, errImagemGrande)
 			return
 		}

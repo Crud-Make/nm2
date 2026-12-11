@@ -90,11 +90,16 @@ func (m *Modulo) arquivos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	aba := r.URL.Query().Get("tipo")
+	tenant, _ := sessao.TenantID(r.Context())
 	if aba != "link" && tiposDaAba[aba] == nil {
+		// conversa de outro tenant é 404 antes de olhar o filtro
+		if _, err := AtendimentoDe(r.Context(), m.pool, tenant, id); errors.Is(err, ErrNaoEncontrada) {
+			sessao.Problema(w, http.StatusNotFound, "conversa nao encontrada")
+			return
+		}
 		sessao.Problema(w, http.StatusBadRequest, "tipo invalido")
 		return
 	}
-	tenant, _ := sessao.TenantID(r.Context())
 	itens, err := m.ArquivosDaConversa(r.Context(), tenant, id, aba)
 	if errors.Is(err, ErrNaoEncontrada) {
 		sessao.Problema(w, http.StatusNotFound, "conversa nao encontrada")
