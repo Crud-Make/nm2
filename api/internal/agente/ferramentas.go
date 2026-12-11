@@ -3,12 +3,17 @@ package agente
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
 	"time"
 
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -119,12 +124,21 @@ func (t *Turno) chamar(ctx context.Context, e *execucao, c ia.Chamada) (ia.Resul
 
 // lerHorarios: falha da agenda (desconectada, Google fora) volta ao modelo, não derruba o turno.
 func (t *Turno) lerHorarios(ctx context.Context, e *execucao) (ia.Resultado, error) {
-	livres, err := t.Agenda.HorariosLivres(ctx, e.tenant, nil, nil)
+	livres, err := t.Agenda.HorariosLivresDaPessoa(ctx, e.tenant, t.advogadoDoContato(ctx, e), nil, nil)
 	if err != nil {
 		slog.WarnContext(ctx, "agente: ler horários livres", "erro", err)
 		return recusa("A agenda não respondeu; ofereça passar a conversa à equipe."), nil
 	}
 	return emJSON(livres)
+}
+
+// advogadoDoContato é o responsável pela pasta do cliente; sem pasta, sem advogado ou com erro, zero (o horário padrão).
+func (t *Turno) advogadoDoContato(ctx context.Context, e *execucao) pgtype.UUID {
+	id, err := db.New(t.Pool).AdvogadoDoContato(ctx, db.AdvogadoDoContatoParams{TenantID: e.tenant, ContatoID: e.c.ContatoID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		slog.WarnContext(ctx, "agente: advogado do contato", "erro", err)
+	}
+	return id
 }
 
 // marcar usa uma chave do turno: o retry do job devolve a mesma reunião.
