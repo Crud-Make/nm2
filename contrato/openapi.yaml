@@ -650,6 +650,28 @@ components:
           required: [linhaDoTempo]
           properties:
             linhaDoTempo: { type: array, items: { $ref: "#/components/schemas/Movimentacao" }, description: "e-mail e manual juntas, a mais recente primeiro" }
+    GrupoJurimetria:
+      type: object
+      additionalProperties: false
+      required: [nome, total, comSentenca]
+      properties:
+        nome: { type: string }
+        total: { type: integer }
+        comSentenca: { type: integer }
+        mediaDiasAteSentenca: { type: integer, description: "da primeira movimentação até a primeira sentença; ausente sem sentença" }
+    Jurimetria:
+      type: object
+      additionalProperties: false
+      required: [total, comSentenca, porVara, porTribunal, porArea, porSituacao, porPosicao]
+      properties:
+        total: { type: integer }
+        comSentenca: { type: integer }
+        mediaDiasAteSentenca: { type: integer }
+        porVara: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porTribunal: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porArea: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porSituacao: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
+        porPosicao: { type: array, items: { $ref: "#/components/schemas/GrupoJurimetria" } }
     PainelProcessos:
       type: object
       description: "Somas do painel (spec 042). porAdvogado não existe: a movimentação não guarda a caixa de origem"
@@ -9055,6 +9077,30 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/PainelProcessos" }
         "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/processos/jurimetria:
+    get:
+      operationId: lerJurimetria
+      summary: Estatística dos processos do próprio escritório por vara, tribunal, área, situação e posição (spec 066-F)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ler_jurimetria, autonomia: executar, descricao: "Lê a estatística dos processos do escritório (por vara, tribunal, área, situação e dias até a sentença), com filtros", evento: nenhum }
+      parameters:
+        - { name: vara, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: tribunal, in: query, description: "sigla, ex.: TJSP", schema: { type: string, maxLength: 20 } }
+        - { name: area, in: query, schema: { type: string, maxLength: 200 } }
+        - { name: situacao, in: query, schema: { type: string, enum: [ativo, suspenso, arquivado] } }
+      responses:
+        "200":
+          description: Totais e grupos, do maior para o menor
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Jurimetria" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/processos/prazos:

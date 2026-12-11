@@ -7,6 +7,7 @@ const ABAS: { area: Area; nome: string }[] = [
   { area: "processos", nome: "Processos" },
   { area: "movimentacoes", nome: "Movimentações" },
   { area: "prazos", nome: "Prazos e audiências" },
+  { area: "jurimetria", nome: "Jurimetria" },
 ];
 
 export function Trilho({ area, aoEscolher }: { area: Area; aoEscolher: (area: Area) => void }) {

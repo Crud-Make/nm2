@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
 // maxCharsContexto: teto do contexto, a 4 caracteres por token na conta de bolso.
@@ -33,6 +34,9 @@ type contextoGeracao struct {
 	anon      *anonimizador
 	// legislacao são os artigos escolhidos (spec 056, item 18), fora da tarja: lei é pública.
 	legislacao string
+	// jurimetria é o resumo da estatística do escritório nas varas e áreas do cliente (spec 066-F), fora da tarja:
+	// só agregados.
+	jurimetria string
 	// colunas da análise em lote (spec 056, item 26) e as mesmas perguntas tarjadas, como vão para a IA.
 	colunas, perguntas []string
 }
@@ -77,8 +81,13 @@ func (m *Modulo) montarContexto(ctx context.Context, mi db.Minuta) (contextoGera
 		return c, err
 	}
 	c.colunas, c.perguntas = colunas, perguntasTarjadas(c.anon, colunas)
-	c.legislacao, err = m.legislacaoDa(ctx, mi)
-	return c, err
+	if c.legislacao, err = m.legislacaoDa(ctx, mi); err != nil {
+		return c, err
+	}
+	if c.jurimetria, err = processo.ResumoJurimetria(ctx, m.pool, mi.TenantID, mi.ContatoID); err != nil {
+		return c, fmt.Errorf("jurimetria: %w", err)
+	}
+	return c, nil
 }
 
 // lerCliente devolve o nome do cliente e o histórico: os resumos das conversas e, na minuta que veio de um chat ou de
