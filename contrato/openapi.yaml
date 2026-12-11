@@ -4280,6 +4280,12 @@ components:
         situacao: { type: string, enum: [na_fila, enviado, falhou] }
         motivo: { type: string, description: "só em falhou, sem dado pessoal" }
         enviadoEm: { type: string, format: date-time }
+    ChaveTranscricaoAoVivo:
+      type: object
+      required: [chave, expiraEm]
+      properties:
+        chave: { type: string, description: "chave temporária snx_temp_; vai no protocols list do WebSocket" }
+        expiraEm: { type: string, format: date-time }
     ReuniaoVenda:
       type: object
       required: [id, contatoId, titulo, criadoEm]
@@ -20384,6 +20390,33 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/reunioes-venda/{id}/chave-transcricao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: emitirChaveTranscricaoReuniaoVenda
+      summary: Emite a chave temporária do Soniox (uso único, 60 s) para o navegador transcrever a reunião ao vivo (decisão 030)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [soniox]
+      x-agente: nao
+      x-agente-motivo: a chave abre o microfone da pessoa no navegador; o agente não tem microfone e já analisa a transcrição gravada (analisar_reuniao_venda)
+      responses:
+        "201":
+          description: Chave emitida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChaveTranscricaoAoVivo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { $ref: "#/components/responses/Problema" }
+        "503": { description: "Transcrição não configurada (SONIOX_API_KEY vazia)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   /v1/reunioes-venda/{id}/analise:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

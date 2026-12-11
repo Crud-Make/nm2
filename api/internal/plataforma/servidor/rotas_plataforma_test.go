@@ -21,6 +21,6 @@ func init() {
 		todas = append(todas, b.usuarios.RotasConfiguracoes(b.midias)...)
 		todas = append(todas, processo.RotasCaixas(v, pool)...)
 		todas = append(todas, (&painel.Resumidor{Banco: pool, Nomes: b.usuarios.Nomes}).Rotas(v)...)
-		return append(todas, reuniaovenda.Rotas(v, pool, &reuniaovenda.Analisador{Banco: pool})...)
+		return append(todas, reuniaovenda.Rotas(v, pool, &reuniaovenda.Analisador{Banco: pool}, "")...)
 	})
 }

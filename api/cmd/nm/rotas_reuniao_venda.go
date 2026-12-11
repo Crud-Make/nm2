@@ -16,7 +16,7 @@ import (
 // Reunião de venda do contato, com o modelo e o teto de gasto da plataforma (decisão 020).
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
-		return reuniaovenda.Rotas(d.usuarios.Validador(), d.pool, novoAnalisadorVenda(d.cfg, d.pool, d.m))
+		return reuniaovenda.Rotas(d.usuarios.Validador(), d.pool, novoAnalisadorVenda(d.cfg, d.pool, d.m), d.cfg.SonioxAPIKey)
 	})
 }
 

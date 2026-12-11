@@ -28,6 +28,7 @@ type Config struct {
 	AnthropicAPIKey      string   // opcional: vazia, o agente de IA não liga (decisão 010); nunca no log
 	MinutasAPIKey        string   // opcional: chave própria do MinutoNM (spec 019, item 19); vazia, a minuta não gera; nunca no log
 	OpenAIAPIKey         string   // opcional: vazia, a base de conhecimento fica sem_credencial (decisão 012); nunca no log
+	SonioxAPIKey         string   // opcional: transcrição ao vivo (decisão 030); vazia, a rota dá 503; nunca no log
 	IATetoMensalDolares  float64  // teto do gasto da IA por escritório e mês; 0 = sem limite (spec 023)
 	DonosPlataforma      []string // e-mails de DONOS_PLATAFORMA, separados por vírgula: veem a tela Chaves (decisão 013)
 	CPFChave             string   // base64 de 32 bytes; HMAC do CPF do contato (spec 026); vazia, a consulta por CPF fica desligada
@@ -53,6 +54,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		AnthropicAPIKey:      getenv("ANTHROPIC_API_KEY"),
 		MinutasAPIKey:        getenv("MINUTAS_ANTHROPIC_API_KEY"),
 		OpenAIAPIKey:         getenv("OPENAI_API_KEY"),
+		SonioxAPIKey:         getenv("SONIOX_API_KEY"),
 		DonosPlataforma:      lista(getenv("DONOS_PLATAFORMA")),
 		CPFChave:             getenv("CPF_CHAVE"),
 		TurnstileSecretKey:   getenv("TURNSTILE_SECRET_KEY"),
