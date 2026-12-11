@@ -716,3 +716,9 @@ INSERT INTO identidades_escritorio (tenant_id, versao, texto, publicada, criado_
 SELECT sqlc.arg(tenant_id), coalesce(max(versao), 0) + 1, sqlc.arg(texto), true, sqlc.arg(criado_por)
 FROM identidades_escritorio WHERE tenant_id = sqlc.arg(tenant_id)
 RETURNING versao, criado_em;
+
+-- name: AdvogadoDoContato :one
+-- O advogado responsável pela pasta do contato; a ferramenta ler_horarios_livres usa o horário de trabalho dele.
+SELECT cl.advogado_id FROM clientes_contatos cc
+JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE cc.tenant_id = sqlc.arg(tenant_id) AND cc.contato_id = sqlc.arg(contato_id) AND cl.arquivado_em IS NULL;
