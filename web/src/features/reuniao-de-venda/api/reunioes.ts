@@ -77,3 +77,26 @@ export function useCriarTarefas(contatoId: string, id: string) {
     onSuccess: recarregar,
   });
 }
+
+// chave temporária do Soniox (decisão 030): 503 = SONIOX_API_KEY vazia no servidor
+export async function pedirChaveAoVivo(id: string) {
+  return exigir(
+    await cliente.POST("/v1/reunioes-venda/{id}/chave-transcricao", { params: { path: { id } } }),
+    "abrir a transcrição ao vivo",
+  );
+}
+
+export function useGravarTranscricao(contatoId: string, id: string) {
+  const recarregar = useRecarregar(contatoId);
+  return useMutation({
+    mutationFn: async (transcricao: string) =>
+      exigir(
+        await cliente.POST("/v1/reunioes-venda/{id}/transcricao", {
+          params: { path: { id } },
+          body: { transcricao },
+        }),
+        "gravar a transcrição",
+      ),
+    onSuccess: recarregar,
+  });
+}

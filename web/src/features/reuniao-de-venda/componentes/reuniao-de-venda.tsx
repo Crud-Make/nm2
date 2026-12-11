@@ -110,6 +110,8 @@ function Detalhe({ contatoId, reuniao }: { contatoId: string; reuniao: Reuniao }
         Abrir o Google Meet em outra aba
       </a>
       <Transcricao
+        contatoId={contatoId}
+        reuniaoId={reuniao.id}
         enviando={analisar.isPending}
         erro={analisar.isError ? falha(analisar.error) : undefined}
         aoEnviar={(t) => analisar.mutate(t, { onSuccess: () => setRefazer(false) })}

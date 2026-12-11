@@ -2,16 +2,20 @@ import { useState, type ChangeEvent } from "react";
 
 import { Button } from "@/ui/button";
 
+import { AoVivo } from "./ao-vivo";
+
 const MAX = 200 * 1024;
 
 interface Props {
+  contatoId: string;
+  reuniaoId: string;
   enviando: boolean;
   erro: string | undefined;
   aoEnviar: (transcricao: string) => void;
 }
 
 // mesmo padrão da transcrição da entrevista: colar o texto do Meet ou escolher o .txt/.vtt exportado
-export function Transcricao({ enviando, erro, aoEnviar }: Props) {
+export function Transcricao({ contatoId, reuniaoId, enviando, erro, aoEnviar }: Props) {
   const [texto, setTexto] = useState("");
   const [local, setLocal] = useState<string>();
   const ler = async (evento: ChangeEvent<HTMLInputElement>) => {
@@ -32,6 +36,7 @@ export function Transcricao({ enviando, erro, aoEnviar }: Props) {
   const aviso = local ?? erro;
   return (
     <div className="space-y-2">
+      <AoVivo contatoId={contatoId} reuniaoId={reuniaoId} aoTexto={setTexto} />
       <label className="block space-y-1.5">
         <span className="text-xs text-muted-foreground">Transcrição da reunião</span>
         <textarea

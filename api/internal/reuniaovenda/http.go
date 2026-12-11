@@ -15,7 +15,7 @@ import (
 )
 
 // Rotas entrega as rotas da reunião de venda, com sessão e limites do contrato.
-func Rotas(v sessao.Validador, b Banco, a *Analisador) []rota.Rota {
+func Rotas(v sessao.Validador, b Banco, a *Analisador, soniox string) []rota.Rota {
 	p := func(n int, d time.Duration, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(n, d), h)
 	}
@@ -50,6 +50,7 @@ func Rotas(v sessao.Validador, b Banco, a *Analisador) []rota.Rota {
 			out, err := GravarTranscricao(r.Context(), b, quem.TenantID, id, c.Transcricao)
 			responder(w, r, http.StatusOK, out, err)
 		}))},
+		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/chave-transcricao", Handler: p(10, time.Minute, chaveTranscricao(b, soniox))},
 		{Metodo: http.MethodPost, Caminho: "/v1/reunioes-venda/{id}/analise", Handler: p(20, time.Hour, func(w http.ResponseWriter, r *http.Request) {
 			quem, id := ident(r)
 			out, err := a.Analisar(r.Context(), quem, id)
@@ -127,5 +128,21 @@ func corpoAntes(maximo int64, h http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		h(w, r)
+	}
+}
+
+func chaveTranscricao(b Banco, soniox string) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		quem, id := ident(r)
+		out, err := EmitirChaveTranscricao(r.Context(), b, soniox, quem.TenantID, id)
+		switch {
+		case errors.Is(err, ErrSemSoniox):
+			sessao.Problema(w, http.StatusServiceUnavailable, "Transcrição não configurada")
+		case errors.Is(err, ErrIndisponivel):
+			slog.WarnContext(r.Context(), "reuniaovenda: chave do soniox", "erro", err)
+			sessao.Problema(w, http.StatusBadGateway, "Transcrição indisponível agora")
+		default:
+			responder(w, r, http.StatusCreated, out, err)
+		}
 	}
 }
