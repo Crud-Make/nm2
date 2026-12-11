@@ -82,10 +82,7 @@ export function linhaDoTempoDe(resposta: string) {
       },
       ...linhas.map(([data, ...fato]) => ({
         type: "tableRow",
-        content: [
-          celula("tableCell", data ?? ""),
-          celula("tableCell", fato.join(" | ")),
-        ],
+        content: [celula("tableCell", data ?? ""), celula("tableCell", fato.join(" | "))],
       })),
     ],
   };

@@ -42,6 +42,8 @@ type Modulo struct {
 	fila     *river.Client[pgx.Tx]
 	// lerArtigos lê o acervo de legislação do producao (LigarLegislacao).
 	lerArtigos LeitorArtigos
+	// buscas da pesquisa profunda (LigarPesquisaProfunda, spec 066-E).
+	buscas BuscasPesquisa
 	// pdfEmCurso guarda o tenant com conversão para PDF em andamento: uma por vez por escritório (decisão 023).
 	pdfEmCurso sync.Map
 	// teto é o gasto da IA do escritório (LigarTeto); vazio não barra nem soma.

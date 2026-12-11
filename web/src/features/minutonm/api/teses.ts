@@ -41,8 +41,7 @@ export function useAreasDaTese() {
 
 function useInvalidarTeses() {
   const queryClient = useQueryClient();
-  return () =>
-    queryClient.invalidateQueries({ queryKey: ["minutonm", "teses"] });
+  return () => queryClient.invalidateQueries({ queryKey: ["minutonm", "teses"] });
 }
 
 export function useSalvarTese() {
@@ -71,18 +70,10 @@ export function useApagarTese() {
   const invalidar = useInvalidarTeses();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error, response } = await cliente.DELETE(
-        "/v1/teses-minuta/{id}",
-        {
-          params: { path: { id } },
-        },
-      );
-      if (!response.ok)
-        throw new ErroComDetalhe(
-          response.status,
-          detalheDe(error),
-          "apagar tese",
-        );
+      const { error, response } = await cliente.DELETE("/v1/teses-minuta/{id}", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ErroComDetalhe(response.status, detalheDe(error), "apagar tese");
     },
     onSettled: invalidar,
   });

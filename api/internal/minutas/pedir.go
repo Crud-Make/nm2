@@ -60,6 +60,8 @@ type Pedido struct {
 	Julgados     []Julgado         // jurisprudência escolhida pelo advogado (spec 066-A)
 	// BibliotecaItemIDs são documentos e peças da Biblioteca que entram no contexto (spec 056, item 21).
 	BibliotecaItemIDs []pgtype.UUID
+	// PesquisaID é a pesquisa profunda concluída do próprio advogado que entra no caso (spec 066-E); não no chat.
+	PesquisaID pgtype.UUID
 }
 
 // Pedir grava a minuta e, na mesma transação, agenda a geração (minuta, análise) ou abre a conversa (chat); a mesma
@@ -84,6 +86,9 @@ func (m *Modulo) Pedir(ctx context.Context, p Pedido) (Minuta, error) {
 	}
 	perfilNome, err := m.conferirPerfil(ctx, p)
 	if err != nil {
+		return Minuta{}, err
+	}
+	if err := m.conferirPesquisaAnexada(ctx, p, modo); err != nil {
 		return Minuta{}, err
 	}
 	if _, err := m.conferirArtigos(ctx, p.Artigos); err != nil {
@@ -112,6 +117,7 @@ func (m *Modulo) gravarPedido(ctx context.Context, p Pedido, artigos, julgados [
 			DocumentoIds: p.DocumentoIDs, ChaveIdempotencia: p.Chave, CriadaPor: p.CriadaPor, Sigilosa: p.Sigilosa,
 			Esforco: p.Esforco, Tamanho: p.Tamanho, Planejamento: p.Planejamento, Modo: p.Modo, OrigemID: p.OrigemID, PerfilID: p.PerfilID, Aderencia: p.Aderencia,
 			Artigos: artigos, PesquisaWeb: p.PesquisaWeb, BibliotecaItemIds: p.BibliotecaItemIDs, Julgados: julgados,
+			PesquisaProfundaID: p.PesquisaID,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return ErrDocumentoSumiu

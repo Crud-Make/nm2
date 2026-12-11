@@ -12,11 +12,9 @@ const CAMPO =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
 
 export function mensagemDaTese(erro: unknown, acao = "salvar"): string {
-  if (ehStatus(erro, 403))
-    return "Só quem criou a tese, ou o gestor, pode mudar.";
+  if (ehStatus(erro, 403)) return "Só quem criou a tese, ou o gestor, pode mudar.";
   if (ehStatus(erro, 404)) return "Esta tese foi apagada. Volte à lista.";
-  if (ehStatus(erro, 422))
-    return detalheDoErro(erro) ?? "Confira título, área e texto.";
+  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "Confira título, área e texto.";
   return `Não foi possível ${acao} a tese. Tente de novo.`;
 }
 
@@ -34,11 +32,7 @@ export function FormularioDaTese({ tese, textoInicial, aoTerminar }: Props) {
   const [area, setArea] = useState(tese?.area ?? "");
   const [texto, setTexto] = useState(tese?.texto ?? textoInicial ?? "");
   const [fundamentos, setFundamentos] = useState(tese?.fundamentos ?? "");
-  const pode =
-    titulo.trim() !== "" &&
-    area !== "" &&
-    texto.trim() !== "" &&
-    !salvar.isPending;
+  const pode = titulo.trim() !== "" && area !== "" && texto.trim() !== "" && !salvar.isPending;
   return (
     <form
       className="max-w-2xl space-y-3"
@@ -71,9 +65,7 @@ export function FormularioDaTese({ tese, textoInicial, aoTerminar }: Props) {
           value={area}
           onChange={(e) => setArea(e.target.value)}
         >
-          <option value="">
-            {areas.isPending ? "Lendo as áreas…" : "Escolha a área"}
-          </option>
+          <option value="">{areas.isPending ? "Lendo as áreas…" : "Escolha a área"}</option>
           {(areas.data ?? []).map((o) => (
             <option key={o.chave} value={o.chave}>
               {o.rotulo}
@@ -93,9 +85,7 @@ export function FormularioDaTese({ tese, textoInicial, aoTerminar }: Props) {
         />
       </div>
       <div className="space-y-1">
-        <Label htmlFor="fundamentos-da-tese">
-          Fundamentos (lei, súmula, julgados)
-        </Label>
+        <Label htmlFor="fundamentos-da-tese">Fundamentos (lei, súmula, julgados)</Label>
         <textarea
           id="fundamentos-da-tese"
           maxLength={4000}

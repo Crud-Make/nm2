@@ -37,6 +37,8 @@ interface Contexto {
   // documentos e peças prontas que o "@" pôs no contexto
   daBiblioteca: ItemBiblioteca[];
   origem?: Minuta;
+  // pesquisa profunda revisada que entra no contexto (spec 066-E); "" = nenhuma
+  pesquisaId: string;
 }
 
 // o Molde só troca dados do caso: não leva legislação nem pesquisa web (spec 056-C3)
@@ -52,11 +54,12 @@ function legislacaoEWeb(campos: CamposDoPedido, contexto: Contexto, molde: boole
 }
 
 function corpoDoPedido(contatoId: string, campos: CamposDoPedido, contexto: Contexto) {
-  const { sigilosa, daBiblioteca, origem } = contexto;
+  const { sigilosa, daBiblioteca, origem, pesquisaId } = contexto;
   const modelo = campos.modeloId === "" ? {} : { modeloId: campos.modeloId };
   const biblioteca =
     daBiblioteca.length === 0 ? {} : { bibliotecaItemIds: daBiblioteca.map((i) => i.id) };
   const daOrigem = origem === undefined ? {} : { origemId: origem.id };
+  const pesquisa = pesquisaId === "" || campos.modo === "chat" ? {} : { pesquisaId };
   const { titulo, instrucao, modo, perfilId, aderencia } = campos;
   const { esforco, tamanho, planejamento } = campos.opcoes;
   const perfil = perfilId === "" || modo === "chat" ? {} : { perfilId };
@@ -64,7 +67,15 @@ function corpoDoPedido(contatoId: string, campos: CamposDoPedido, contexto: Cont
   const molde = comAderencia.aderencia === "molde";
   const opcoes = { esforco, tamanho, planejamento, ...legislacaoEWeb(campos, contexto, molde) };
   const pedido = { contatoId, titulo: titulo.trim(), instrucao, sigilosa, modo, ...opcoes };
-  return { ...pedido, ...modelo, ...daOrigem, ...perfil, ...comAderencia, ...biblioteca };
+  return {
+    ...pedido,
+    ...modelo,
+    ...daOrigem,
+    ...perfil,
+    ...comAderencia,
+    ...biblioteca,
+    ...pesquisa,
+  };
 }
 
 const camposDaOrigem = (origem?: Minuta): CamposDoPedido =>
@@ -77,7 +88,9 @@ function useContexto(inicial?: Minuta) {
   const [julgados, setJulgados] = useState<Julgado[]>([]);
   const [daBiblioteca, setDaBiblioteca] = useState<ItemBiblioteca[]>([]);
   const [sigilosa, setSigilosa] = useState(inicial?.sigilosa === true);
+  const [pesquisaId, setPesquisaId] = useState("");
   const limpar = () => {
+    setPesquisaId("");
     setMarcados([]);
     setArtigos([]);
     setJulgados([]);
@@ -94,6 +107,8 @@ function useContexto(inicial?: Minuta) {
     setJulgados,
     sigilosa,
     setSigilosa,
+    pesquisaId,
+    setPesquisaId,
     limpar,
     ...biblioteca,
   };
@@ -158,6 +173,8 @@ export function PedirMinuta({ contatoId, aoAbrir, origem }: Props) {
           aoMudarSigilo={p.setSigilosa}
           artigos={p.artigos}
           aoMudarArtigos={p.setArtigos}
+          pesquisaId={p.pesquisaId}
+          aoMudarPesquisa={p.setPesquisaId}
           julgados={p.julgados}
           aoMudarJulgados={p.setJulgados}
           aoSeguir={() => p.setPasso("modelo")}

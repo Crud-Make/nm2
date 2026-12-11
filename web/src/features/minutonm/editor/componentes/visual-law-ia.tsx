@@ -6,13 +6,7 @@ import { useSugestao } from "../api/sugestao";
 import { linhaDoTempoDe, quadroDe } from "../visual-law";
 
 // a IA lê a minuta inteira (até 8.000 caracteres) e o bloco entra onde está o cursor; desfazer tira
-export function VisualLawIA({
-  editor,
-  minutaId,
-}: {
-  editor: Editor;
-  minutaId: string;
-}) {
+export function VisualLawIA({ editor, minutaId }: { editor: Editor; minutaId: string }) {
   const sugestao = useSugestao(minutaId);
   const semFatos =
     sugestao.isSuccess &&
@@ -26,16 +20,9 @@ export function VisualLawIA({
       { trecho, acao },
       {
         onSuccess: (resposta) => {
-          const bloco =
-            acao === "quadro_resumo"
-              ? quadroDe(resposta)
-              : linhaDoTempoDe(resposta);
+          const bloco = acao === "quadro_resumo" ? quadroDe(resposta) : linhaDoTempoDe(resposta);
           if (bloco !== null)
-            editor
-              .chain()
-              .focus()
-              .insertContentAt(editor.state.selection.to, bloco)
-              .run();
+            editor.chain().focus().insertContentAt(editor.state.selection.to, bloco).run();
         },
       },
     );
@@ -66,11 +53,7 @@ export function VisualLawIA({
           Lendo a minuta…
         </p>
       )}
-      {semFatos && (
-        <p className="text-xs text-muted-foreground">
-          A minuta não tem fato com data.
-        </p>
-      )}
+      {semFatos && <p className="text-xs text-muted-foreground">A minuta não tem fato com data.</p>}
       {erro && (
         <p role="alert" className="text-xs text-destructive">
           Não deu para gerar agora. Tente de novo.

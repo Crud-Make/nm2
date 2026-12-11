@@ -2221,6 +2221,33 @@ components:
         url: { type: string, maxLength: 2048 }
         titulo: { type: string, maxLength: 500 }
         trecho: { type: string, maxLength: 150, description: "o trecho citado (cited_text)" }
+    FontePesquisa:
+      type: object
+      description: "fonte que a pesquisa profunda leu; o relatório cita pelo número (spec 066-E)"
+      required: [numero, tipo, titulo]
+      properties:
+        numero: { type: integer, minimum: 1 }
+        tipo: { type: string, enum: [legislacao, base, web] }
+        titulo: { type: string, maxLength: 500 }
+        url: { type: string, maxLength: 2048 }
+        trecho: { type: string, maxLength: 150 }
+    PesquisaProfunda:
+      type: object
+      description: "pesquisa profunda antes de gerar (spec 066-E): plano, buscas na legislação, na base do escritório e na web (fora da sigilosa) e o relatório com fontes"
+      required: [id, pergunta, sigilosa, estado, plano, passosFeitos, relatorio, fontes, webIndisponivel, custoCentavos, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        pergunta: { type: string, maxLength: 2000 }
+        sigilosa: { type: boolean, description: "não vai à web (decisão 019)" }
+        estado: { type: string, enum: [planejando, pesquisando, escrevendo, concluida, falhou] }
+        plano: { type: array, maxItems: 8, items: { type: string }, description: "as perguntas que a pesquisa responde; o progresso é passosFeitos de plano.length" }
+        passosFeitos: { type: integer, minimum: 0 }
+        relatorio: { type: string, maxLength: 60000, description: "markdown; cita as fontes por [n] e termina na lista delas" }
+        fontes: { type: array, items: { $ref: "#/components/schemas/FontePesquisa" } }
+        webIndisponivel: { type: boolean, description: "a busca web falhou ou está desligada na conta: o relatório saiu sem ela" }
+        motivoFalha: { type: string }
+        custoCentavos: { type: number }
+        criadaEm: { type: string, format: date-time }
     AlteracaoMinuta:
       type: object
       description: "mudança proposta pelo chat do documento (spec 056, item 22), como o controle de alterações do Word"
@@ -12403,6 +12430,7 @@ paths:
                 bibliotecaItemIds: { type: array, maxItems: 20, items: { type: string, format: uuid }, description: "itens \"@\" da Biblioteca tipo documento ou peca que entram no contexto como os documentos do processo (spec 056, item 21); modelo, prompt e legislação a tela resolve em modeloId, instrucao e artigos" }
                 artigos: { type: array, maxItems: 30, items: { $ref: "#/components/schemas/ArtigoEscolhido" }, description: "artigos do acervo de legislação postos no contexto (spec 056, item 18); a minuta cita só estes como conferidos" }
                 pesquisaWeb: { type: boolean, default: false, description: "a IA pode pesquisar na web na redação (spec 056, item 19; decisão 022); minuta e análise; no chat → 422" }
+                pesquisaId: { type: string, format: uuid, description: "pesquisa profunda concluída do próprio advogado cujo relatório revisado entra no contexto (spec 066-E); de outra pessoa → 404, não concluída → 409, no chat → 422" }
                 julgados: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Julgado" }, description: "julgados que o advogado escolheu da busca de jurisprudência (spec 066-A); a minuta cita só estes; link fora de site de tribunal → 422; no Molde → 422" }
                 perfilId: { type: string, format: uuid, description: "perfil de escrita do próprio advogado (spec 056, item 11), no modo minuta ou analise; ausente = sem perfil (estilo automático da 019); de outra pessoa → 404; no chat → 422" }
                 origemId: { type: string, format: uuid, description: "só no modo minuta: chat ou análise do mesmo contato que entra no contexto (\"Gerar minuta com esta conversa/análise\"); outra origem → 422, não visível → 404" }
@@ -14293,6 +14321,122 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/pesquisas-profundas:
+    get:
+      operationId: listarPesquisasProfundas
+      summary: As 50 últimas pesquisas profundas de quem pede
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
+      responses:
+        "200":
+          description: Pesquisas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/PesquisaProfunda" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: pedirPesquisaProfunda
+      summary: Pede a pesquisa profunda; roda em segundo plano (plano, até 6 buscas, relatório; teto de custo por pesquisa e o mensal)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384 }
+      x-externos: [anthropic, embedding]
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [pergunta, chaveIdempotencia]
+              properties:
+                pergunta: { type: string, minLength: 3, maxLength: 2000 }
+                sigilosa: { type: boolean, default: false, description: "não vai à web (decisão 019); a pergunta sai tarjada de todo jeito" }
+                chaveIdempotencia: { type: string, format: uuid }
+      responses:
+        "202":
+          description: Pesquisa em planejando; repetir a chave devolve a mesma
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PesquisaProfunda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/pesquisas-profundas/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verPesquisaProfunda
+      summary: A pesquisa com o progresso e, concluída, o relatório; só quem pediu
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
+      responses:
+        "200":
+          description: Pesquisa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PesquisaProfunda" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/pesquisas-profundas/{id}/relatorio:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: revisarRelatorioPesquisa
+      summary: Grava o relatório revisado pelo advogado (só concluída)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [relatorio]
+              properties:
+                relatorio: { type: string, minLength: 1, maxLength: 60000 }
+      responses:
+        "200":
+          description: Pesquisa com o relatório revisado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PesquisaProfunda" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/documentos-minuta/{id}:
     parameters:

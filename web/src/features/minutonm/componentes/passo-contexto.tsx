@@ -7,6 +7,7 @@ import type { ArtigoEscolhido } from "../api/legislacao";
 import { estadoDoDocumento } from "../formatacao";
 import { JurisprudenciaDoPedido } from "./jurisprudencia-do-pedido";
 import { LegislacaoDoPedido } from "./legislacao-do-pedido";
+import { PesquisaProfundaDoPedido } from "./pesquisa-profunda";
 
 interface Props {
   contatoId: string;
@@ -20,13 +21,24 @@ interface Props {
 interface PropsDoPasso extends Props {
   artigos: ArtigoEscolhido[];
   aoMudarArtigos: (artigos: ArtigoEscolhido[]) => void;
+  pesquisaId: string;
+  aoMudarPesquisa: (pesquisaId: string) => void;
   julgados: Julgado[];
   aoMudarJulgados: (julgados: Julgado[]) => void;
 }
 
 // ficha e resumo da conversa entram sozinhos; aqui o advogado escolhe os documentos prontos e a legislação
 export function PassoContexto(passo: PropsDoPasso) {
-  const { aoSeguir, artigos, aoMudarArtigos, julgados, aoMudarJulgados, ...props } = passo;
+  const {
+    aoSeguir,
+    artigos,
+    aoMudarArtigos,
+    julgados,
+    aoMudarJulgados,
+    pesquisaId,
+    aoMudarPesquisa,
+    ...props
+  } = passo;
   return (
     <div className="space-y-3">
       <p className="text-sm">
@@ -40,6 +52,11 @@ export function PassoContexto(passo: PropsDoPasso) {
         aoMudar={aoMudarJulgados}
         documentoIds={props.marcados}
         sigilosa={props.sigilosa}
+      />
+      <PesquisaProfundaDoPedido
+        sigilosa={props.sigilosa}
+        anexada={pesquisaId}
+        aoAnexar={aoMudarPesquisa}
       />
       <Button onClick={aoSeguir}>Seguir para o modelo</Button>
     </div>

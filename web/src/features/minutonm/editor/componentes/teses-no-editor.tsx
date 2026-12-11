@@ -20,20 +20,16 @@ export function TesesNoEditor({ editor }: { editor: Editor }) {
   });
   const teses = useTeses("", busca);
   if (nova !== null)
-    return (
-      <FormularioDaTese textoInicial={nova} aoTerminar={() => setNova(null)} />
-    );
+    return <FormularioDaTese textoInicial={nova} aoTerminar={() => setNova(null)} />;
   const inserir = (t: TeseMinuta) =>
     editor
       .chain()
       .focus()
       .insertContent(
-        t.texto
-          .split(/\n+/)
-          .map((l) => ({
-            type: "paragraph",
-            content: l ? [{ type: "text", text: l }] : [],
-          })),
+        t.texto.split(/\n+/).map((l) => ({
+          type: "paragraph",
+          content: l ? [{ type: "text", text: l }] : [],
+        })),
       )
       .run();
   return (
@@ -58,22 +54,14 @@ export function TesesNoEditor({ editor }: { editor: Editor }) {
         </p>
       )}
       {teses.data?.length === 0 && (
-        <p className="text-xs text-muted-foreground">
-          Nenhuma tese encontrada.
-        </p>
+        <p className="text-xs text-muted-foreground">Nenhuma tese encontrada.</p>
       )}
       <ul className="space-y-2">
         {(teses.data ?? []).map((t) => (
           <li key={t.id} className="rounded-md border border-border p-2">
             <p className="text-sm font-medium">{t.titulo}</p>
-            <p className="line-clamp-3 text-xs text-muted-foreground">
-              {t.texto}
-            </p>
-            <Button
-              variante="fantasma"
-              className="mt-1 h-7"
-              onClick={() => inserir(t)}
-            >
+            <p className="line-clamp-3 text-xs text-muted-foreground">{t.texto}</p>
+            <Button variante="fantasma" className="mt-1 h-7" onClick={() => inserir(t)}>
               Inserir no texto
             </Button>
           </li>

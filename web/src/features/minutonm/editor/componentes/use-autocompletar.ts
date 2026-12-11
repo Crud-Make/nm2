@@ -29,7 +29,8 @@ export function useAutocompletar(editor: Editor | null, minutaId: string, ligado
       clearTimeout(relogio);
       const { $from, empty } = editor.state.selection;
       // só no fim de um parágrafo com texto
-      if (!empty || $from.parentOffset === 0 || $from.parentOffset !== $from.parent.content.size) return;
+      if (!empty || $from.parentOffset === 0 || $from.parentOffset !== $from.parent.content.size)
+        return;
       relogio = setTimeout(() => {
         const doc = editor.state.doc;
         const posicao = editor.state.selection.from;
@@ -40,7 +41,10 @@ export function useAutocompletar(editor: Editor | null, minutaId: string, ligado
             if (editor.isDestroyed || editor.state.doc !== doc || !texto.trim()) return;
             const espaco = /\s$/.test(trecho) ? "" : " ";
             editor.view.dispatch(
-              editor.state.tr.setMeta(chaveDoAutocompletar, { posicao, texto: espaco + texto.trim() }),
+              editor.state.tr.setMeta(chaveDoAutocompletar, {
+                posicao,
+                texto: espaco + texto.trim(),
+              }),
             );
           })
           .catch(() => undefined); // autocompletar falho só não aparece

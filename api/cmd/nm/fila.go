@@ -98,6 +98,8 @@ func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool,
 	}))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
 	river.AddWorker(workers, minutas.NewRespondedor(m.minutas))
+	m.minutas.LigarPesquisaProfunda(buscasPesquisa(cfg, pool, m.base))
+	river.AddWorker(workers, minutas.NewPesquisador(m.minutas))
 }
 
 // ligarNaFila entrega a fila aos módulos que enfileiram: o worker nasce antes do cliente do River.

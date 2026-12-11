@@ -77,6 +77,8 @@ describe("sigilo", () => {
     const legislacao = {
       artigos: [],
       aoMudarArtigos: () => {},
+      pesquisaId: "",
+      aoMudarPesquisa: () => {},
       julgados: [],
       aoMudarJulgados: () => {},
     };

@@ -13,11 +13,7 @@ type Tela = { tipo: "lista" } | { tipo: "formulario"; tese?: TeseMinuta };
 export function TelaDeTeses() {
   const [tela, setTela] = useState<Tela>({ tipo: "lista" });
   const titulo =
-    tela.tipo === "lista"
-      ? "Teses"
-      : tela.tese === undefined
-        ? "Nova tese"
-        : "Editar tese";
+    tela.tipo === "lista" ? "Teses" : tela.tese === undefined ? "Nova tese" : "Editar tese";
   return (
     <section aria-labelledby="titulo-teses" className="space-y-3">
       <h2 id="titulo-teses" className="text-base font-semibold">
@@ -29,10 +25,7 @@ export function TelaDeTeses() {
           aoEditar={(tese) => setTela({ tipo: "formulario", tese })}
         />
       ) : (
-        <FormularioDaTese
-          tese={tela.tese}
-          aoTerminar={() => setTela({ tipo: "lista" })}
-        />
+        <FormularioDaTese tese={tela.tese} aoTerminar={() => setTela({ tipo: "lista" })} />
       )}
     </section>
   );
@@ -70,8 +63,8 @@ function ListaDeTeses({
         />
       ) : consulta.data.length === 0 ? (
         <EstadoVazio titulo="Nenhuma tese">
-          Crie aqui ou selecione um trecho na minuta e use "Salvar como tese".
-          Ao gerar, a IA recebe as teses que casam com o pedido.
+          Crie aqui ou selecione um trecho na minuta e use "Salvar como tese". Ao gerar, a IA recebe
+          as teses que casam com o pedido.
         </EstadoVazio>
       ) : (
         <ul className="divide-y border-y">
@@ -84,13 +77,7 @@ function ListaDeTeses({
   );
 }
 
-function LinhaDaTese({
-  tese,
-  aoEditar,
-}: {
-  tese: TeseMinuta;
-  aoEditar: () => void;
-}) {
+function LinhaDaTese({ tese, aoEditar }: { tese: TeseMinuta; aoEditar: () => void }) {
   const apagar = useApagarTese();
   return (
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">

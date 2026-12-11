@@ -24,7 +24,15 @@ interface Props {
 
 // tela do menu Jurídico: minutas, estilo, orientações, modelos e timbrado; lote, perfis, revisão,
 // Biblioteca, prompts e painel de uso em abas
-type Aba = "minutas" | "lote" | "perfis" | "revisar" | "biblioteca" | "prompts" | "teses" | "painel";
+type Aba =
+  | "minutas"
+  | "lote"
+  | "perfis"
+  | "revisar"
+  | "biblioteca"
+  | "prompts"
+  | "teses"
+  | "painel";
 
 function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
   const abas: { aba: Aba; rotulo: string }[] = [
