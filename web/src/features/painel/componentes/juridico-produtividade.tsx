@@ -1,6 +1,7 @@
 import type { PainelJuridico } from "../api/juridico";
 import { diaCurto } from "../formatacao";
 import { BarrasHorizontais, BarrasVerticais } from "./barras";
+import { TempoMedioDeResposta } from "./extras";
 import { VAZIO } from "./juridico-blocos";
 import { Bloco } from "./pecas";
 
@@ -72,9 +73,12 @@ export function AbaProdutividade({ dados, admin }: { dados: Produtividade; admin
           )}
         </Bloco>
       </div>
-      <div className="rounded-xl border bg-card p-4">
-        <p className="text-xs text-muted-foreground">Audiências realizadas</p>
-        <p className="mt-1 text-2xl font-semibold tabular-nums">{dados.audienciasRealizadas}</p>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl border bg-card p-4">
+          <p className="text-xs text-muted-foreground">Audiências realizadas</p>
+          <p className="mt-1 text-2xl font-semibold tabular-nums">{dados.audienciasRealizadas}</p>
+        </div>
+        <TempoMedioDeResposta />
       </div>
       {dados.ranking !== undefined && <Ranking ranking={dados.ranking} />}
     </div>
