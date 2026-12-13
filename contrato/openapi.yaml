@@ -14942,12 +14942,12 @@ paths:
   /v1/conhecimento/fontes/arquivo:
     post:
       operationId: enviarFonteConhecimento
-      summary: Sobe PDF, MD ou TXT como documento; o texto é extraído e indexado em segundo plano
+      summary: Sobe PDF, MD, TXT, foto ou áudio como documento; o texto é extraído (foto lida pela IA, áudio transcrito) e indexado em segundo plano
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "pdf, md e txt, pelo conteúdo" }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 20971520, tipos: "pdf, md, txt, foto (jpeg, png, gif, webp) e áudio (mp3, m4a, ogg, wav, webm, flac), pelo conteúdo" }
       x-externos: [openai]
       x-agente: nao
       x-agente-motivo: o escritório decide o que a IA pode afirmar

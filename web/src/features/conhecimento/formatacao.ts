@@ -4,7 +4,11 @@ import type { Material } from "./api/conhecimento";
 
 export const LIMITE_MB = 20;
 export const LIMITE_BYTES = LIMITE_MB * 1024 * 1024;
-export const EXTENSOES = [".pdf", ".md", ".txt"] as const;
+export const EXTENSOES = [
+  ".pdf", ".md", ".txt",
+  ".jpg", ".jpeg", ".png", ".webp", ".gif",
+  ".mp3", ".m4a", ".ogg", ".wav", ".webm", ".flac", ".mp4",
+] as const;
 
 export const TIPOS: Record<Material["tipo"], string> = { faq: "FAQ", documento: "Documento" };
 
@@ -53,7 +57,7 @@ export function problemaDoArquivo(arquivo: File): string | undefined {
   if (arquivo.size > LIMITE_BYTES) return `O arquivo passa de ${LIMITE_MB} MB.`;
   const nome = arquivo.name.toLowerCase();
   if (!EXTENSOES.some((ext) => nome.endsWith(ext))) {
-    return "Aceita só PDF, MD ou TXT. Salve o Word ou a planilha em PDF ou TXT.";
+    return "Aceita PDF, MD, TXT, foto (JPG, PNG, WebP) ou áudio (MP3, M4A, OGG, WAV). Salve o Word ou a planilha em PDF ou TXT.";
   }
   return undefined;
 }

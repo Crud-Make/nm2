@@ -59,7 +59,11 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 		if err != nil {
 			return nil, "", "", err
 		}
-		texto, err = extrairTexto(ctx, dados, s.prazoPDF)
+		if tipo, mime := mimeDaMidia(dados); tipo != "" {
+			texto, err = s.textoDaMidia(ctx, tipo, mime, f.NomeArquivo.String, dados)
+		} else {
+			texto, err = extrairTexto(ctx, dados, s.prazoPDF)
+		}
 		if rec, ok := errors.AsType[*recusaArquivo](err); ok {
 			return nil, estadoFalhou, rec.detalhe, nil
 		}
