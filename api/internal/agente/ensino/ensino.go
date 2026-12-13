@@ -30,26 +30,14 @@ type Manual interface {
 	SalvarIdentidade(ctx context.Context, tenant, usuario pgtype.UUID, texto string) (agente.Identidade, error)
 }
 
-// Trava é a senha do segundo cérebro (usuario.Modulo, spec 065): travada, o ensino não lê nem mexe no manual.
-type Trava interface {
-	CerebroTravado(ctx context.Context, quem sessao.Identidade) (bool, error)
-}
-
 // Agente propõe e publica o ajuste do manual.
 type Agente struct {
 	manual Manual
-	trava  Trava
 	modelo ia.Modelo
 }
 
-// New recebe o manual (agente.Modulo), a trava do segundo cérebro e o modelo da plataforma.
-func New(m Manual, t Trava, mo ia.Modelo) *Agente { return &Agente{manual: m, trava: t, modelo: mo} }
-
-// travado erra para o lado seguro: falha ao conferir conta como travado.
-func (a *Agente) travado(ctx context.Context, quem sessao.Identidade) bool {
-	t, err := a.trava.CerebroTravado(ctx, quem)
-	return err != nil || t
-}
+// New recebe o manual (agente.Modulo) e o modelo da plataforma.
+func New(m Manual, mo ia.Modelo) *Agente { return &Agente{manual: m, modelo: mo} }
 
 // ResponderEquipe propõe o ajuste; só admin ensina (spec 064, item 3).
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
@@ -65,8 +53,6 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			return equipe.Recusar(ctx, c.Nome, t, "Já propus um ajuste nesta resposta; responda à pessoa.")
 		case !p.Quem.Papel.Alcanca(sessao.Admin):
 			return equipe.Recusar(ctx, c.Nome, t, "Só quem administra o escritório ensina o atendimento; diga isso, sem citar papel.")
-		case a.travado(ctx, p.Quem):
-			return equipe.Recusar(ctx, c.Nome, t, "Segundo cérebro travado: peça para destravar com a senha do segundo cérebro na tela e tentar de novo.")
 		}
 		ac, frase := a.propor(ctx, t, c.Entrada)
 		if ac == nil {

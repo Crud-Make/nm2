@@ -30,7 +30,6 @@ import {
   type BuscaDoAgente,
 } from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
-import { TravaDoCerebro } from "@/features/segundo-cerebro";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 import { TelaDoFunil } from "@/features/funil";
@@ -157,7 +156,6 @@ const agente = createRoute({
         busca={busca}
         aoMudar={aoMudar}
         ensinar={<EnsinarOAgente />}
-        travar={(c) => <TravaDoCerebro>{c}</TravaDoCerebro>}
       />
     );
   },
@@ -171,7 +169,6 @@ const conhecimento = createRoute({
     return (
       <TelaDoConhecimento
         admin={usuario.papel === "admin"}
-        travar={(c) => <TravaDoCerebro>{c}</TravaDoCerebro>}
       />
     );
   },
