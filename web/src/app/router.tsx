@@ -12,7 +12,7 @@ import {
   validarBusca,
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
-import { EnsinarOAgente, TelaDoChat } from "@/features/chat";
+import { AssistenteDoEscritorio, TelaDoChat } from "@/features/chat";
 import {
   DetalheDaMovimentacao,
   ListaDeMovimentacoes,
@@ -169,7 +169,11 @@ const conhecimento = createRoute({
     return (
       <TelaDoConhecimento
         admin={usuario.papel === "admin"}
-        ensinar={<EnsinarOAgente />}
+        ensinar={
+          <div className="h-[75vh] overflow-hidden rounded-lg border">
+            <AssistenteDoEscritorio />
+          </div>
+        }
         identidade={<IdentidadeDoEscritorio admin={usuario.papel === "admin"} />}
       />
     );
