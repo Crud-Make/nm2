@@ -78,7 +78,7 @@ func (a *Agente) ExecutarAcao(ctx context.Context, quem sessao.Identidade, ac eq
 	if ac.Tipo != TipoAjustar {
 		return "", fmt.Errorf("ensino: ação desconhecida %q", ac.Tipo)
 	}
-	if !quem.Papel.Alcanca(sessao.Admin) || a.travado(ctx, quem) {
+	if !quem.Papel.Alcanca(sessao.Admin) {
 		return "", equipe.SemPermissao{}
 	}
 	var d dados

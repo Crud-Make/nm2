@@ -40,7 +40,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Processos:   processos.NovaEquipe(pool, m.modelo),
 		Comercial:   comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
-		Ensino:      ensino.New(m.agentes, usuarios, m.modelo),
+		Ensino:      ensino.New(m.agentes, m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})

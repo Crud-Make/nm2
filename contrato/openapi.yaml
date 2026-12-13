@@ -9,14 +9,6 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
-    EstadoCerebro:
-      type: object
-      additionalProperties: false
-      required: [definida, souDono]
-      properties:
-        definida: { type: boolean, description: "o escritório tem senha do segundo cérebro" }
-        souDono: { type: boolean, description: "quem pede é quem definiu a senha (só ele destrava e troca)" }
-        destravadoAte: { type: string, format: date-time, description: "ausente: esta sessão não está destravada" }
     CaixaMovimentacao:
       type: object
       required: [id, nome, emailOrigem, responsavelId, ativa, totalRecebidas, ultimaRecebidaEm]
@@ -4744,116 +4736,6 @@ paths:
         "422": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
-  /v1/cerebro:
-    get:
-      operationId: verCerebro
-      summary: Estado da senha do segundo cérebro (spec 065)
-      security: [{ sessao: [] }]
-      x-auth: sessao
-      x-papel: atendente
-      x-tenant: sessao
-      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
-      x-externos: []
-      x-agente: nao
-      x-agente-motivo: a senha é só do dono; o agente nunca define nem destrava o segundo cérebro
-      responses:
-        "200":
-          description: Estado
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/EstadoCerebro" }
-        "401": { $ref: "#/components/responses/Problema" }
-        "429": { $ref: "#/components/responses/MuitasTentativas" }
-  /v1/cerebro/senha:
-    post:
-      operationId: definirSenhaCerebro
-      summary: Define a senha do segundo cérebro; quem define vira o dono (spec 065)
-      security: [{ sessao: [] }]
-      x-auth: sessao
-      x-papel: atendente
-      x-tenant: sessao
-      x-limites: { rate-limit: "5/min por sessao", corpo-max: 1024 }
-      x-externos: []
-      x-agente: nao
-      x-agente-motivo: a senha é só do dono; o agente nunca define nem destrava o segundo cérebro
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [senha]
-              properties:
-                senha: { type: string, minLength: 8, maxLength: 128 }
-      responses:
-        "204": { description: Definida }
-        "409": { $ref: "#/components/responses/Problema" }
-        "422": { $ref: "#/components/responses/Problema" }
-        "401": { $ref: "#/components/responses/Problema" }
-        "429": { $ref: "#/components/responses/MuitasTentativas" }
-    put:
-      operationId: trocarSenhaCerebro
-      summary: Troca a senha do segundo cérebro conferindo a atual; só o dono (spec 065)
-      security: [{ sessao: [] }]
-      x-auth: sessao
-      x-papel: atendente
-      x-tenant: sessao
-      x-limites: { rate-limit: "5/min por sessao; 5 erros de senha por 15 min por escritorio", corpo-max: 1024 }
-      x-externos: []
-      x-agente: nao
-      x-agente-motivo: a senha é só do dono; o agente nunca define nem destrava o segundo cérebro
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [senhaAtual, senhaNova]
-              properties:
-                senhaAtual: { type: string, maxLength: 128 }
-                senhaNova: { type: string, minLength: 8, maxLength: 128 }
-      responses:
-        "204": { description: Trocada }
-        "403": { $ref: "#/components/responses/Problema" }
-        "409": { $ref: "#/components/responses/Problema" }
-        "422": { $ref: "#/components/responses/Problema" }
-        "401": { $ref: "#/components/responses/Problema" }
-        "429": { $ref: "#/components/responses/MuitasTentativas" }
-  /v1/cerebro/destravar:
-    post:
-      operationId: destravarCerebro
-      summary: Destrava o segundo cérebro por 30 min nesta sessão; só o dono (spec 065)
-      security: [{ sessao: [] }]
-      x-auth: sessao
-      x-papel: atendente
-      x-tenant: sessao
-      x-limites: { rate-limit: "10/min por sessao; 5 erros de senha por 15 min por escritorio", corpo-max: 1024 }
-      x-externos: []
-      x-agente: nao
-      x-agente-motivo: a senha é só do dono; o agente nunca define nem destrava o segundo cérebro
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [senha]
-              properties:
-                senha: { type: string, maxLength: 128 }
-      responses:
-        "200":
-          description: Destravado
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/EstadoCerebro" }
-        "403": { $ref: "#/components/responses/Problema" }
-        "409": { $ref: "#/components/responses/Problema" }
-        "422": { $ref: "#/components/responses/Problema" }
-        "401": { $ref: "#/components/responses/Problema" }
-        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/usuarios/{id}/foto:
     get:
       operationId: fotoUsuario
@@ -7107,7 +6989,6 @@ paths:
       x-agente: nao
       x-agente-motivo: o agente não muda a própria identidade (spec 062, Agente integrado)
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: A versão publicada (ausente sem identidade) e as versões
           content:
@@ -7137,7 +7018,6 @@ paths:
               properties:
                 texto: { type: string, minLength: 10, maxLength: 20000 }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: A identidade com a versão nova publicada
           content:
@@ -7163,7 +7043,6 @@ paths:
       x-agente: nao
       x-agente-motivo: o agente não muda a própria identidade (spec 062, Agente integrado)
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: A identidade com a cópia publicada
           content:
@@ -15009,7 +14888,6 @@ paths:
       parameters:
         - { name: arquivadas, in: query, required: false, schema: { type: boolean, default: false } }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: Fontes, a mais nova primeiro
           content:
@@ -15041,7 +14919,6 @@ paths:
                 tipo: { type: string, enum: [faq, documento] }
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "201":
           description: Criada em indexando
           content:
@@ -15085,7 +14962,6 @@ paths:
                 arquivo: { type: string, format: binary }
                 nome: { type: string, minLength: 1, maxLength: 120 }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "201":
           description: Criada em indexando
           content:
@@ -15132,7 +15008,6 @@ paths:
                 nome: { type: string, minLength: 1, maxLength: 120 }
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: Fonte atualizada
           content:
@@ -15162,7 +15037,6 @@ paths:
       x-agente: nao
       x-agente-motivo: o escritório decide o que a IA pode afirmar
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "204": { description: Arquivada (repetir dá o mesmo resultado) }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
@@ -15183,7 +15057,6 @@ paths:
       x-agente: nao
       x-agente-motivo: ação de manutenção da base
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "202":
           description: Na fila
           content:
@@ -15222,7 +15095,6 @@ paths:
                 papel: { type: string, enum: [atendimento], description: "busca só nas fontes do agente; ausente, em todas as prontas" }
                 limite: { type: integer, minimum: 1, maximum: 10, default: 5 }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: Trechos acima do limiar, o melhor primeiro (lista vazia é resposta válida)
           content:
@@ -15258,7 +15130,6 @@ paths:
       x-agente: nao
       x-agente-motivo: o contexto do turno já leva as fontes do agente
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: Ids das fontes escolhidas
           content:
@@ -15288,7 +15159,6 @@ paths:
               properties:
                 fonteIds: { type: array, maxItems: 200, uniqueItems: true, items: { type: string, format: uuid } }
       responses:
-        "423": { $ref: "#/components/responses/Problema" }
         "200":
           description: Lista gravada
           content:

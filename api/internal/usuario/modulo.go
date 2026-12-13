@@ -31,7 +31,6 @@ type Modulo struct {
 	limiteEqp     *limite.Contador // por sessão
 	limiteCnv     *limite.Contador // convites por escritório
 	limiteAce     *limite.Contador // aceites por IP
-	falhasCerebro *limite.Contador // senha do segundo cérebro errada, por escritório (spec 065)
 	argon         chan struct{}
 	conferir      func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
 	// emailRapido é o LOGIN_RAPIDO_EMAIL (spec 058): login sem e-mail autentica a senha contra ele.
@@ -56,7 +55,6 @@ func New(pool *pgxpool.Pool, donos ...string) *Modulo {
 		limiteEqp:     limite.Novo(120, time.Minute),
 		limiteCnv:     limite.Novo(20, time.Hour),
 		limiteAce:     limite.Novo(10, time.Minute),
-		falhasCerebro: limite.Novo(5, janelaCerebro),
 		argon:         make(chan struct{}, verificacoesJunto),
 		conferir:      conferir,
 	}
