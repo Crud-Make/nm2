@@ -19,21 +19,20 @@ import {
 import { useRespondendo } from "./respondendo";
 
 function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorrigir: () => void }) {
-  const fim = useRef<HTMLDivElement>(null);
-  // rola ao chegar mensagem nova e ao aparecer o "está respondendo"
+  const caixa = useRef<HTMLDivElement>(null);
+  // rola só a caixa (não a página) ao chegar mensagem nova e ao aparecer o "está respondendo"
   const alvo = p.respondendo ? "respondendo" : p.mensagens.at(-1)?.id;
   useEffect(() => {
-    if (alvo !== undefined) fim.current?.scrollIntoView?.();
+    if (alvo !== undefined && caixa.current) caixa.current.scrollTop = caixa.current.scrollHeight;
   }, [alvo]);
   return (
-    <div className="flex-1 overflow-y-auto px-4 py-6">
+    <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
       <ul className="mx-auto max-w-3xl space-y-6">
         {p.mensagens.map((m) => (
           <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
         ))}
       </ul>
       {p.respondendo && <Respondendo />}
-      <div ref={fim} />
     </div>
   );
 }
