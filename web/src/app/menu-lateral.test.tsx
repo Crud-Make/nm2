@@ -80,7 +80,7 @@ function montar({
   render(<RouterProvider router={router} />);
 }
 
-const escondidos = ["Agenda", "Business Intelligence"];
+const escondidos = ["Business Intelligence"];
 
 beforeEach(() => localStorage.clear());
 afterEach(() => {

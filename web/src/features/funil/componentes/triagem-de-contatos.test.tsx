@@ -209,7 +209,7 @@ describe("não é lead no cartão", () => {
     servidor.use(
       http.get("*/v1/funil/triagem", () => HttpResponse.json({ itens: [], total: 0 })),
       http.get("*/v1/funil", () =>
-        HttpResponse.json({ colunas: [{ etapa, total: 1, cartoes: [cartao] }] }),
+        HttpResponse.json({ colunas: [{ etapa, total: 1, cartoes: [cartao] }], perdidos: [] }),
       ),
       http.post("*/v1/contatos/:id/triagem", async ({ request }) => {
         corpos.push(await request.json());
