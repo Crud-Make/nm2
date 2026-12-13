@@ -40,7 +40,9 @@ function montar(filtros: FiltrosDaCaixa) {
 const nomesNaLista = () =>
   within(screen.getByRole("tabpanel"))
     .getAllByRole("button")
-    .map((b) => b.querySelector("p")?.textContent);
+    .map((b) => b.querySelector("p")?.textContent)
+    // cada cartão tem também o botão do menu, sem nome
+    .filter((nome) => nome !== undefined);
 
 describe("abas (spec 012, itens 1 a 5)", () => {
   it("Fila, Minhas, Automático e Todas, nessa ordem, com o número de cada uma", async () => {

@@ -58,7 +58,7 @@ export function Layout({ usuario, canal, children }: Props) {
           menuExpandido={menu.expandido}
           aoAlternarMenu={menu.alternar}
         />
-        <div className="min-h-0 flex-1">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

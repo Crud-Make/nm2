@@ -120,7 +120,7 @@ function criarApi() {
   const handlers: RequestHandler[] = [
     http.get("*/v1/funil", ({ request }) => {
       const busca = new URL(request.url).searchParams.get("busca");
-      return HttpResponse.json({ colunas: colunasDe(cartoes, busca) });
+      return HttpResponse.json({ colunas: colunasDe(cartoes, busca), perdidos: [] });
     }),
     http.post("*/v1/contatos/:id/etapa-funil", async ({ params, request }) => {
       const corpo = lerCorpo(await request.json());
@@ -297,7 +297,7 @@ describe("mover no funil", () => {
   it("erro ao mover mostra o motivo", async () => {
     servidor.use(
       http.get("*/v1/funil", () =>
-        HttpResponse.json({ colunas: colunasDe(cartoesDeExemplo(), null) }),
+        HttpResponse.json({ colunas: colunasDe(cartoesDeExemplo(), null), perdidos: [] }),
       ),
       http.post("*/v1/contatos/:id/etapa-funil", () => problema(422, "etapa desligada")),
     );
@@ -330,7 +330,7 @@ describe("conversa e estados", () => {
     servidor.use(
       http.get("*/v1/funil", async () => {
         await porta;
-        return HttpResponse.json({ colunas: colunasDe(cartoesDeExemplo(), null) });
+        return HttpResponse.json({ colunas: colunasDe(cartoesDeExemplo(), null), perdidos: [] });
       }),
     );
     montar();
@@ -351,7 +351,7 @@ describe("conversa e estados", () => {
   });
 
   it("sem etapa ligada avisa em vez de quadro em branco", async () => {
-    servidor.use(http.get("*/v1/funil", () => HttpResponse.json({ colunas: [] })));
+    servidor.use(http.get("*/v1/funil", () => HttpResponse.json({ colunas: [], perdidos: [] })));
     montar();
     expect(await screen.findByText("Nenhuma etapa ligada no funil.")).toBeTruthy();
   });
@@ -375,7 +375,7 @@ describe("painel do contato no funil", () => {
     );
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Abrir painel de Maria Exemplo" }));
-    const painel = within(screen.getByRole("dialog", { name: "Painel de Maria Exemplo" }));
+    const painel = within(screen.getByRole("dialog", { name: "Ficha de Maria Exemplo" }));
     expect(painel.getByText("Lead novo")).toBeTruthy();
     fireEvent.click(await painel.findByRole("button", { name: "Mover para Qualificação" }));
     expect(screen.queryByRole("dialog")).toBeNull();
