@@ -78,8 +78,13 @@ func TestTipoDoArquivo(t *testing.T) {
 		"md":    {[]byte("# Áreas\n\nTrabalhista."), tipoTexto, ""},
 		"docx":  {zipCom(t, "word/document.xml"), "", "PDF ou TXT"},
 		"xlsx":  {zipCom(t, "xl/workbook.xml"), "", "PDF ou TXT"},
-		"png":   {[]byte("\x89PNG\r\n\x1a\n\x00\x00"), "", "PDF, MD ou TXT"},
-		"vazio": {[]byte("  \n"), "", "PDF, MD ou TXT"},
+		"png":   {[]byte("\x89PNG\r\n\x1a\n\x00\x00"), tipoImagem, ""},
+		"jpeg":  {[]byte("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00"), tipoImagem, ""},
+		"mp3":   {[]byte("ID3\x04\x00\x00\x00\x00"), tipoAudio, ""},
+		"ogg":   {[]byte("OggS\x00\x02\x00\x00"), tipoAudio, ""},
+		"m4a":   {[]byte("\x00\x00\x00\x20ftypM4A \x00"), tipoAudio, ""},
+		"wav":   {[]byte("RIFF\x24\x00\x00\x00WAVEfmt "), tipoAudio, ""},
+		"vazio": {[]byte("  \n"), "", "foto ou áudio"},
 	}
 	for nome, c := range casos {
 		tipo, err := tipoDoArquivo(c.dados)

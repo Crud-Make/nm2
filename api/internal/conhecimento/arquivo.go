@@ -35,7 +35,7 @@ var errSemTexto = errors.New("pdf sem texto")
 // motivoSemTexto é o que a tela mostra na fonte sem_texto.
 const motivoSemTexto = "O PDF não tem texto selecionável (parece digitalizado). Envie a versão com texto selecionável."
 
-// tipoDoArquivo aceita PDF e texto (MD ou TXT em UTF-8); .docx e .xlsx ensinam a salvar em PDF ou TXT.
+// tipoDoArquivo aceita PDF, texto (MD ou TXT em UTF-8), foto e áudio; .docx e .xlsx ensinam a salvar em PDF ou TXT.
 func tipoDoArquivo(dados []byte) (string, error) {
 	switch {
 	case bytes.HasPrefix(dados, []byte("%PDF-")):
@@ -44,10 +44,12 @@ func tipoDoArquivo(dados []byte) (string, error) {
 		if office := escritorio(dados); office != "" {
 			return "", &recusaArquivo{detalhe: "Arquivo " + office + " não é aceito. No Word ou no Excel, use Salvar como e escolha PDF ou TXT."}
 		}
+	case mimeDaMidiaTipo(dados) != "":
+		return mimeDaMidiaTipo(dados), nil
 	case utf8.Valid(dados) && !bytes.ContainsRune(dados, 0) && len(bytes.TrimSpace(dados)) > 0:
 		return tipoTexto, nil
 	}
-	return "", &recusaArquivo{detalhe: "Envie PDF, MD ou TXT."}
+	return "", &recusaArquivo{detalhe: "Envie PDF, MD, TXT, foto ou áudio."}
 }
 
 // escritorio reconhece o zip do Word e do Excel pela parte principal.

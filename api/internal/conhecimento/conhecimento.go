@@ -61,6 +61,7 @@ type Servico struct {
 	embedder Embedder
 	arquivos *disco
 	fila     *river.Client[pgx.Tx]
+	midia    LeitorDeMidia
 	prazoPDF time.Duration // o teste encurta para provar o cenário 6 sem esperar 60 s
 }
 
