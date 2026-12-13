@@ -10,11 +10,12 @@ import { TestarBusca } from "./testar-busca";
 
 interface Props {
   admin: boolean;
-  // a senha do segundo cérebro (spec 065) vem pela rota: uma feature não importa outra
-  travar?: (conteudo: ReactNode) => ReactNode;
+  // o chat de ensinar e o manual vêm pela rota: uma feature não importa outra
+  ensinar?: ReactNode;
+  identidade?: ReactNode;
 }
 
-export function TelaDoConhecimento({ admin, travar = (c) => c }: Props) {
+export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
   const consulta = useMateriais();
   const [criando, setCriando] = useState(false);
   return (
@@ -29,7 +30,9 @@ export function TelaDoConhecimento({ admin, travar = (c) => c }: Props) {
           </p>
         </div>
       </div>
-      {travar(
+      {ensinar && <Secao titulo="Ensinar">{ensinar}</Secao>}
+      {identidade && <Secao titulo="Identidade do escritório">{identidade}</Secao>}
+      <Secao titulo="Materiais">
         <div className="space-y-6">
           {admin && !criando && (
             <Button onClick={() => setCriando(true)}>Novo material</Button>
@@ -54,9 +57,18 @@ export function TelaDoConhecimento({ admin, travar = (c) => c }: Props) {
             <Lista materiais={consulta.data} admin={admin} />
           )}
           <TestarBusca />
-        </div>,
-      )}
+        </div>
+      </Secao>
     </main>
+  );
+}
+
+function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold">{titulo}</h2>
+      {children}
+    </section>
   );
 }
 

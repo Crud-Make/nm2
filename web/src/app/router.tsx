@@ -28,6 +28,7 @@ import {
   TelaDoAgente,
   validarBuscaDoAgente,
   type BuscaDoAgente,
+  IdentidadeDoEscritorio,
 } from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
@@ -155,7 +156,6 @@ const agente = createRoute({
         admin={admin}
         busca={busca}
         aoMudar={aoMudar}
-        ensinar={<EnsinarOAgente />}
       />
     );
   },
@@ -169,6 +169,8 @@ const conhecimento = createRoute({
     return (
       <TelaDoConhecimento
         admin={usuario.papel === "admin"}
+        ensinar={<EnsinarOAgente />}
+        identidade={<IdentidadeDoEscritorio admin={usuario.papel === "admin"} />}
       />
     );
   },

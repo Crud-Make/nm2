@@ -8,7 +8,6 @@ import { precisaDoLeitor } from "../formatacao";
 import { AbaAtendimentos } from "./aba-atendimentos";
 import { AbasDoAgente } from "./abas-do-agente";
 import { AgenteCriado } from "./agente-criado";
-import { IdentidadeDoEscritorio } from "./identidade-do-escritorio";
 import { ListaDeCriados } from "./lista-de-criados";
 import { MateriaisDoAgente } from "./materiais-do-agente";
 import { SecaoDoPapel } from "./secao-do-papel";
@@ -18,8 +17,6 @@ interface Props {
   admin: boolean;
   busca: BuscaDoAgente;
   aoMudar: (mudanca: Partial<BuscaDoAgente>) => void;
-  // a conversa de ensinar vem do chat pela rota: uma feature não importa outra
-  ensinar?: ReactNode;
   // a senha do segundo cérebro (spec 065) também vem pela rota
   travar?: (conteudo: ReactNode) => ReactNode;
 }
@@ -28,7 +25,6 @@ export function TelaDoAgente({
   admin,
   busca,
   aoMudar,
-  ensinar,
   travar = (c) => c,
 }: Props) {
   return (
@@ -42,9 +38,6 @@ export function TelaDoAgente({
       {busca.aba === "atendimentos" && (
         <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
       )}
-      {busca.aba === "identidade" &&
-        travar(<IdentidadeDoEscritorio admin={admin} />)}
-      {busca.aba === "ensinar" && travar(ensinar)}
       {busca.aba === undefined && (
         <Configuracao
           admin={admin}
