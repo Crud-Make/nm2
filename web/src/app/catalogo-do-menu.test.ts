@@ -15,7 +15,7 @@ const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates"];
 describe("blocos do menu", () => {
   it("no Jurídico mostra a caixa e as telas do Jurídico", () => {
     expect(resumo(blocosVisiveis("juridico", false))).toEqual([
-      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada", "Contatos"] },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Agenda", "Caixa de entrada", "Contatos"] },
       { nome: "Casos", itens: ["Controladoria", "Processos", "Audiências"] },
       { nome: "Trabalho técnico", itens: ["Produção Jurídica", "MinutoNM", "Cálculos"] },
       { nome: "Gestão", itens: ["ClickNM"] },
@@ -25,7 +25,7 @@ describe("blocos do menu", () => {
 
   it("no Empresarial a caixa fica e os setores jurídicos somem", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
-      { nome: "Começo do dia", itens: ["Meu Painel", "Caixa de entrada", "Contatos", "Chat"] },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Agenda", "Caixa de entrada", "Contatos", "Chat"] },
       { nome: "Comercial", itens: ["Funil de Vendas", "Marketing e Vendas"] },
       { nome: "Gestão", itens: ["ClickNM", "Financeiro", "Business Intelligence", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },
@@ -34,13 +34,21 @@ describe("blocos do menu", () => {
 
   it("guarda escondido o que ainda não tem tela", () => {
     const escondidos = ITENS_DO_MENU.filter((item) => !item.tela).map((item) => item.rotulo);
-    expect(escondidos).toEqual(["Agenda"]);
+    expect(escondidos).toEqual([]);
   });
 
   it("Chaves fica nas configurações e só para o dono; respostas rápidas para todos", () => {
-    expect(itensDeConfiguracao(false).map((item) => item.rotulo)).toEqual(["Respostas rápidas"]);
-    expect(itensDeConfiguracao(true).map((item) => item.rotulo)).toEqual([
+    expect(itensDeConfiguracao(false).map((item) => item.rotulo)).toEqual([
+      "Geral",
       "Respostas rápidas",
+      "Custos",
+      "Listas",
+    ]);
+    expect(itensDeConfiguracao(true).map((item) => item.rotulo)).toEqual([
+      "Geral",
+      "Respostas rápidas",
+      "Custos",
+      "Listas",
       "Chaves",
     ]);
   });
