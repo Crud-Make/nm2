@@ -15,6 +15,8 @@ export function mostrarAviso(aviso: Aviso): void {
     "pointer-events-none fixed top-0 right-0 left-0 z-[100] flex flex-col p-4 sm:top-auto sm:bottom-0 sm:left-auto sm:w-full sm:max-w-[420px]";
   caixa.append(cartao(aviso));
   document.body.append(caixa);
+  // erro fica até fechar; sucesso some sozinho
+  if (!aviso.erro) setTimeout(() => caixa.remove(), 5000);
 }
 
 function cartao(aviso: Aviso): HTMLDivElement {
