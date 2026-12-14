@@ -7,8 +7,8 @@ After=network-online.target
 [Service]
 WorkingDirectory=%h/nm2
 EnvironmentFile=%h/nm2/.env
-Environment=ENDERECO=127.0.0.1:%i
-ExecStart=%h/nm2/.local/nm-%i servidor
+# o .env traz ENDERECO e o EnvironmentFile venceria o Environment=: a porta da cor vai pelo env na linha de comando
+ExecStart=/usr/bin/env ENDERECO=127.0.0.1:%i %h/nm2/.local/nm-%i servidor
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=30
