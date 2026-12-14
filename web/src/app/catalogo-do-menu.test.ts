@@ -18,7 +18,6 @@ describe("blocos do menu", () => {
       { nome: "Começo do dia", itens: ["Meu Painel", "Agenda", "Caixa de entrada", "Contatos"] },
       { nome: "Casos", itens: ["Controladoria", "Processos", "Audiências"] },
       { nome: "Trabalho técnico", itens: ["Produção Jurídica", "MinutoNM", "Cálculos"] },
-      { nome: "Gestão", itens: ["ClickNM"] },
       { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
@@ -27,7 +26,7 @@ describe("blocos do menu", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
       { nome: "Começo do dia", itens: ["Meu Painel", "Agenda", "Caixa de entrada", "Contatos", "Chat"] },
       { nome: "Comercial", itens: ["Funil de Vendas", "Marketing e Vendas"] },
-      { nome: "Gestão", itens: ["ClickNM", "Financeiro", "Business Intelligence", "Equipe"] },
+      { nome: "Gestão", itens: ["Financeiro", "Business Intelligence", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },
     ]);
   });
