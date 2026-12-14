@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
@@ -135,7 +136,7 @@ export function ConversaDoAgente(p: {
       <header className="flex items-center gap-2 px-3 py-2">
         <Button
           variante="contorno"
-          className="h-8 px-3 text-xs md:hidden"
+          className={cn("h-8 px-3 text-xs", !p.menu && "md:hidden")}
           aria-label={p.menu ? "Abrir conversas" : undefined}
           onClick={p.aoVoltar}
         >
