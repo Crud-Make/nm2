@@ -372,6 +372,18 @@ WHERE c.tenant_id = @tenant_id AND c.id = @id
 ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
 LIMIT 1;
 
+-- name: BaixaAutomatica :one
+-- Thiago (13/12/2026): o comprovante lido com confiança alta e valor igual ao de uma parcela aberta do cliente
+-- dá baixa sozinho; sem essa certeza fica 'novo' para a pessoa confirmar.
+SELECT c.id AS comprovante_id, p.id AS parcela_id
+FROM comprovantes c
+JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
+JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
+WHERE c.tenant_id = @tenant_id AND c.mensagem_id = @mensagem_id AND c.situacao = 'novo' AND c.confianca = 'alta'
+  AND p.valor_centavos = c.valor_centavos
+ORDER BY p.vencimento, p.numero
+LIMIT 1;
+
 -- name: ParcelaExiste :one
 SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = @tenant_id AND id = @id);
 
@@ -432,7 +444,7 @@ VALUES (@tenant_id, @mensagem_id, @resultado)
 ON CONFLICT DO NOTHING;
 
 -- name: RegistrarComprovante :exec
--- Item 24: entra como 'novo' (a IA nunca dá baixa), um por mensagem; a parcela é sugerida na leitura da lista.
+-- Item 24: entra como 'novo', um por mensagem (com certeza, BaixaAutomatica confirma logo depois); a parcela é sugerida na leitura da lista.
 INSERT INTO comprovantes (tenant_id, contato_id, mensagem_id, valor_centavos, pago_em, banco, pagador, midia_id, motivo,
                           confianca, recebido_em)
 VALUES (@tenant_id, @contato_id, @mensagem_id, sqlc.narg(valor_centavos), sqlc.narg(pago_em), sqlc.narg(banco),

@@ -14,11 +14,12 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/financeiro/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Item 23 da spec 038-D: de hora em hora, até 40 imagens por escritório e 120 por rodada (o teto do NM ONE).
+// Item 23 da spec 038-D, a cada 10 min (Thiago, 13/12/2026: "a IA já pega"), até 40 imagens por escritório e 120 por rodada (o teto do NM ONE).
 const (
-	intervaloLeitura = time.Hour
+	intervaloLeitura = 10 * time.Minute
 	imagensPorTenant = 40
 	imagensPorRodada = 120
 	imagensListadas  = 4000 // escritório com teto estourado é pulado em Go: a lista não pode parar nos 120
@@ -69,7 +70,7 @@ func NewLeitorDeComprovantes(pool *pgxpool.Pool, l LeituraIA) *LeitorDeComprovan
 	return &LeitorDeComprovantes{pool: pool, ia: l}
 }
 
-// LeituraPeriodica roda de hora em hora; o unique por período impede duas rodadas na mesma janela.
+// LeituraPeriodica roda a cada intervaloLeitura; o unique por período impede duas rodadas na mesma janela.
 func LeituraPeriodica() *river.PeriodicJob {
 	return river.NewPeriodicJob(river.PeriodicInterval(intervaloLeitura), func() (river.JobArgs, *river.InsertOpts) {
 		return LerComprovantesArgs{}, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: intervaloLeitura}}
@@ -134,5 +135,24 @@ func (w *LeitorDeComprovantes) lerEGravar(ctx context.Context, img db.ImagensPar
 	if err != nil {
 		return "", fmt.Errorf("gravar leitura: %w", err)
 	}
+	if lido.resultado == lidaComprovante {
+		w.baixarSozinho(ctx, img)
+	}
 	return lido.resultado, nil
+}
+
+// baixarSozinho confirma o comprovante sem a pessoa quando há certeza (BaixaAutomatica); falhou, fica para confirmar.
+func (w *LeitorDeComprovantes) baixarSozinho(ctx context.Context, img db.ImagensParaLerRow) {
+	b, err := db.New(w.pool).BaixaAutomatica(ctx, db.BaixaAutomaticaParams{TenantID: img.TenantID, MensagemID: img.MensagemID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return
+	}
+	if err == nil {
+		_, err = ConfirmarComprovante(ctx, w.pool, sessao.Identidade{TenantID: img.TenantID}, b.ComprovanteID, b.ParcelaID)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "financeiro: baixa automática do comprovante falhou; fica para confirmar", "erro", err)
+		return
+	}
+	slog.InfoContext(ctx, "financeiro: comprovante baixado sozinho")
 }
