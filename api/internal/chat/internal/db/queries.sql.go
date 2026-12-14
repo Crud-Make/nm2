@@ -416,6 +416,21 @@ func (q *Queries) CriarConversaDoAgente(ctx context.Context, arg CriarConversaDo
 	return id, err
 }
 
+const deixarDeSerPrincipal = `-- name: DeixarDeSerPrincipal :exec
+UPDATE chat_conversas SET principal = false WHERE tenant_id = $1 AND id = $2 AND tipo = 'agente'
+`
+
+type DeixarDeSerPrincipalParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Apagar a conversa principal com o agente: ela deixa de ser a principal e a próxima abertura cria outra.
+func (q *Queries) DeixarDeSerPrincipal(ctx context.Context, arg DeixarDeSerPrincipalParams) error {
+	_, err := q.db.Exec(ctx, deixarDeSerPrincipal, arg.TenantID, arg.ConversaID)
+	return err
+}
+
 const gravarAnexo = `-- name: GravarAnexo :exec
 INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
