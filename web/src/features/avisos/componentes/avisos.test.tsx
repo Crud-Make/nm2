@@ -24,6 +24,19 @@ function montar(ui: React.ReactNode) {
 const [critico, conversa] = avisosDeExemplo as [Aviso, Aviso];
 
 describe("Sino", () => {
+  it("com topo, soma o extra e abre o painel com a seção em cima (spec 070, cenário 10)", async () => {
+    servidor.use(...criarHandlersDeAvisos());
+    const aoAbrir = vi.fn();
+    montar(<Sino aoAbrir={aoAbrir} extra={3} topo={() => <p>Marcações para você</p>} />);
+    expect(await screen.findByText("5")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Avisos: 5 abertos" }));
+    expect(screen.getByText("Marcações para você")).toBeTruthy();
+    expect(aoAbrir).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir a Central de avisos" }));
+    expect(aoAbrir).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Marcações para você")).toBeNull();
+  });
+
   it("número do sino: vazio no zero, 99+ acima de 99", () => {
     expect(numeroDoSino(0)).toBeUndefined();
     expect(numeroDoSino(7)).toBe("7");

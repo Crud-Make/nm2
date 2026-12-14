@@ -12,7 +12,7 @@ import {
   validarBusca,
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
-import { AssistenteDoEscritorio, TelaDoChat } from "@/features/chat";
+import { AssistenteDoEscritorio, TelaDoChat, validarBuscaDoChat } from "@/features/chat";
 import {
   DetalheDaMovimentacao,
   ListaDeMovimentacoes,
@@ -91,9 +91,12 @@ const caixa = createRoute({
 const chat = createRoute({
   getParentRoute: () => autenticada,
   path: "/chat",
+  validateSearch: validarBuscaDoChat,
   component: function RotaChat() {
     const { usuario } = chat.useRouteContext();
-    return <TelaDoChat euId={usuario.id} />;
+    const { conversa } = chat.useSearch();
+    // key: outra marcação com o chat já aberto troca a conversa aberta
+    return <TelaDoChat key={conversa} euId={usuario.id} conversaInicial={conversa} />;
   },
 });
 

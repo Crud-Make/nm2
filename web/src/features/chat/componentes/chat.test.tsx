@@ -161,19 +161,24 @@ beforeEach(restaurar);
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
-function montar() {
+function montar(conversaInicial?: string) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   // StrictMode como em main.tsx: o efeito roda duas vezes e o lida deve sair uma vez só.
   render(
     <StrictMode>
       <QueryClientProvider client={queryClient}>
-        <TelaDoChat euId={EU} />
+        <TelaDoChat euId={EU} conversaInicial={conversaInicial} />
       </QueryClientProvider>
     </StrictMode>,
   );
 }
 
 describe("chat da equipe", () => {
+  it("?conversa=<id> abre a conversa e marca como lida (spec 070, cenário 10)", async () => {
+    montar(ID_GRUPO);
+    await waitFor(() => expect(lidas).toContain(ID_GRUPO));
+  });
+
   it("lista com não lidas, filtra e busca", async () => {
     montar();
     expect(await screen.findByText("2 não lidas")).toBeTruthy();
