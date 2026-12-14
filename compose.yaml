@@ -11,5 +11,29 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - postgres:/var/lib/postgresql
+  # WhatsApp por QR code (spec 068, decisão 031): banco próprio "evolution" no mesmo Postgres; porta só no localhost.
+  evolution-db:
+    image: pgvector/pgvector:0.8.1-pg18
+    depends_on: [postgres]
+    environment:
+      PGPASSWORD: nm-local
+    command: ["sh", "-c", "until pg_isready -h postgres -U nm; do sleep 1; done; createdb -h postgres -U nm evolution || true"]
+    restart: "no"
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.7
+    restart: unless-stopped
+    depends_on:
+      evolution-db: { condition: service_completed_successfully }
+    environment:
+      SERVER_URL: http://localhost:8081
+      AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-} # vem do .env; a API usa a mesma
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://nm:nm-local@postgres:5432/evolution?schema=public
+      DATABASE_CONNECTION_CLIENT_NAME: nm2
+      CACHE_REDIS_ENABLED: "false"
+      CACHE_LOCAL_ENABLED: "true"
+    ports:
+      - "127.0.0.1:8081:8080"
 volumes:
   postgres:

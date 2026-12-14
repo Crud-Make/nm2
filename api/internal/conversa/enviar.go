@@ -190,7 +190,7 @@ func (m *Modulo) inserirLinha(ctx context.Context, q *db.Queries, c Resumo, p Pe
 	}
 	n, err := q.InserirEnviando(ctx, db.InserirEnviandoParams{
 		Tipo: tipo, Conteudo: conteudoDe(c.Canal, p), EnviadaPor: p.UsuarioID,
-		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, IgnoraJanela: p.Template != nil,
+		ChaveIdempotencia: p.Chave, TenantID: p.TenantID, ConversaID: c.ID, IgnoraJanela: p.Template != nil || c.Canal == "evolution", // Evolution não tem janela de 24 h (decisão 031)
 	})
 	return linhaEnviando{n.ID, n.EnviadaEm}, err
 }

@@ -22,6 +22,7 @@ var saidaVoz = map[string]struct {
 }{
 	// Opus mono a 16 kbit/s: até ~4 min ficam abaixo dos 512 KB em que o WhatsApp mostra o play (audio-messages).
 	CanalWhatsApp:  {"audio/ogg", ".ogg", []string{"-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-application", "voip", "-f", "ogg"}},
+	CanalEvolution: {"audio/ogg", ".ogg", []string{"-ac", "1", "-c:a", "libopus", "-b:a", "16k", "-application", "voip", "-f", "ogg"}},
 	CanalInstagram: {"audio/mp4", ".m4a", []string{"-ac", "1", "-c:a", "aac", "-b:a", "64k", "-movflags", "+faststart", "-f", "ipod"}},
 }
 

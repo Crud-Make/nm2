@@ -33,7 +33,7 @@ import (
 // montarFila registra os workers e os jobs periódicos e liga a fila aos módulos que enfileiram.
 func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token))
+	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token, e.ev.Baixar))
 	river.AddWorker(workers, whatsapp.NewProcessador(pool))
 	river.AddWorker(workers, instagram.NewProcessador(pool))
 	river.AddWorker(workers, conversa.NewFalhadorDePresas(pool))

@@ -109,7 +109,7 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 // validar confere canal, aba, tipo e etiquetas do filtro; a busca tem a validação dela.
 func (f Filtro) validar() error {
 	switch {
-	case !slices.Contains([]string{"", "whatsapp", "instagram"}, f.Canal):
+	case !slices.Contains([]string{"", "whatsapp", "instagram", "evolution"}, f.Canal):
 		return ErrFiltroInvalido
 	case !slices.Contains([]string{"", AbaTodas, AbaFila, AbaMinhas, AbaAutomatico}, f.Aba):
 		return ErrFiltroInvalido
