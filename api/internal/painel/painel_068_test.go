@@ -61,10 +61,12 @@ func semearFinanceiro(t *testing.T, m mesa, e string) {
 	tenant := m.sessoes[e].TenantID
 	inserir(t, m.pool, `INSERT INTO metas_financeiras (tenant_id, periodo, inicio, valor_alvo_centavos)
 		VALUES ($1, 'mensal', '2026-10-01', 300000) RETURNING id`, tenant)
+	inserir(t, m.pool, `INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em)
+		SELECT $1, id, 'whatsapp', now() FROM contatos WHERE tenant_id = $1 LIMIT 1 RETURNING id`, tenant)
 	for i, c := range [][2]string{{"novo", "2026-10-14 10:00-03"}, {"confirmado", "2026-10-03 10:00-03"},
 		{"descartado", "2026-10-04 10:00-03"}, {"confirmado", "2026-09-20 10:00-03"}} {
 		inserir(t, m.pool, `WITH ct AS (SELECT id FROM contatos WHERE tenant_id = $1 LIMIT 1),
-			cv AS (INSERT INTO conversas (tenant_id, contato_id, canal, ultima_mensagem_em) SELECT $1, id, 'whatsapp', now() FROM ct RETURNING id),
+			cv AS (SELECT cv.id FROM conversas cv JOIN ct ON cv.contato_id = ct.id WHERE cv.tenant_id = $1 LIMIT 1),
 			mg AS (INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
 				SELECT $1, id, 'whatsapp', 'wamid.' || uuidv7(), 'entrada', 'image', '{}', 'recebida', now() FROM cv RETURNING id)
 			INSERT INTO comprovantes (tenant_id, contato_id, mensagem_id, valor_centavos, confianca, situacao, decidido_em, recebido_em)
@@ -81,6 +83,8 @@ func TestVerEmpresarial_MetaComprovantesEParcelas(t *testing.T) {
 		inserir(t, m.pool, `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente') RETURNING id`, m.sessoes[e].TenantID)
 		semearFinanceiro(t, m, e)
 	}
+	// o contato nasce com now(); o relógio do teste é outubro, então ele entra no fio pela data fixa
+	inserir(t, m.pool, `UPDATE contatos SET criado_em = '2026-10-10 12:00-03' WHERE tenant_id = $1 RETURNING id`, m.sessoes["a"].TenantID)
 	agora := time.Date(2026, 10, 15, 15, 0, 0, 0, fusoSP)
 	p, err := VerEmpresarial(t.Context(), m.pool, m.nomes, m.sessoes["a"], "mensal", agora)
 	if err != nil {
