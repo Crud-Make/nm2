@@ -44,6 +44,7 @@ const tarefa = (
 
 const atendente: PainelJuridico = {
   saudacao: "Bom dia, Ana",
+  frases: ["1 prazo fatal para hoje"],
   proximaAudiencia: {
     id: ID(1),
     inicio: "2026-11-05T13:00:00Z",
@@ -56,7 +57,15 @@ const atendente: PainelJuridico = {
   prazosDuasSemanas: dias,
   minhasPendentes: [tarefa(3, "Contestação", "pendente", true)],
   tarefas: [tarefa(3, "Contestação", "pendente", true), tarefa(7, "Recurso", "concluida")],
-  avisos: [{ id: ID(8), titulo: "Recesso forense", gravidade: "critico" }],
+  avisos: [
+    {
+      id: ID(8),
+      titulo: "Recesso forense",
+      gravidade: "critico",
+      corpo: "Prazos suspensos até 6 de janeiro",
+      criadoEm: "2026-11-03T12:00:00Z",
+    },
+  ],
   produtividade: {
     porPessoa: [],
     audienciasRealizadas: 3,
@@ -87,10 +96,30 @@ const lembrete: Lembrete = {
   criadoEm: "2026-11-03T10:00:00Z",
 };
 
+const proxima = {
+  id: ID(1),
+  cliente: { id: ID(4), nome: "Dona Maria" },
+  numeroProcesso: "0001234-56.2026.8.26.0100",
+  tipo: "conciliacao",
+  dataHora: "2099-11-05T13:00:00Z",
+  local: "Fórum Central",
+  link: "https://meet.example/x",
+  status: "agendada",
+  preparo: 60,
+  semaforo: "amarelo",
+  clienteCiente: true,
+  testemunhasPendentes: 0,
+};
+
 function responder(corpo: PainelJuridico, lembretes: Lembrete[] = []) {
   servidor.use(
     http.get("*/v1/painel/juridico", () => HttpResponse.json(corpo)),
     http.get("*/v1/lembretes", () => HttpResponse.json(lembretes)),
+    http.get("*/v1/audiencias", ({ request }) =>
+      new URL(request.url).searchParams.get("porPagina") === "1"
+        ? HttpResponse.json({ itens: [proxima], total: 1, pagina: 1, porPagina: 1 })
+        : HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 50 }),
+    ),
   );
 }
 
@@ -98,9 +127,14 @@ describe("Painel Jurídico", () => {
   it("atendente vê audiência, números, prazos, tarefas e avisos, sem o painel do escritório", async () => {
     responder(atendente);
     montar(false);
-    expect(await screen.findByText("Bom dia, Ana")).toBeTruthy();
-    expect(screen.getByText("em 2 dias")).toBeTruthy();
-    expect(screen.getByText("Conciliação")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Bom dia, Ana" })).toBeTruthy();
+    expect(await screen.findByText("Conciliação · Dona Maria")).toBeTruthy();
+    expect(screen.getByText("Processo 0001234-56.2026.8.26.0100")).toBeTruthy();
+    expect(screen.getByText("por vídeo")).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Abrir audiência/ }).getAttribute("href")).toBe(
+      `/audiencias/${ID(1)}`,
+    );
+    expect(screen.getByText("Prazos suspensos até 6 de janeiro")).toBeTruthy();
     expect(screen.getByText("Tarefas finalizadas")).toBeTruthy();
     expect(screen.getByText("3 tarefas com prazo · 1 fatal")).toBeTruthy();
     expect(screen.getByText("Contestação")).toBeTruthy();
@@ -125,7 +159,7 @@ describe("Painel Jurídico", () => {
     montar(true);
     expect(screen.getByText("Visão do administrador")).toBeTruthy();
     expect(await screen.findByText("Painel do Escritório")).toBeTruthy();
-    expect(screen.getByText("Bruno (9/10)")).toBeTruthy();
+    expect(screen.getByText("9 de 10 concluídas")).toBeTruthy();
     fireEvent.click(screen.getByRole("tab", { name: "Produtividade" }));
     expect(screen.getByText("Petições produzidas")).toBeTruthy();
     expect(screen.getByText("Ranking da equipe")).toBeTruthy();
@@ -141,6 +175,11 @@ describe("Painel Jurídico", () => {
       minhasPendentes: [],
       avisos: [],
     });
+    servidor.use(
+      http.get("*/v1/audiencias", () =>
+        HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 1 }),
+      ),
+    );
     montar(false);
     expect(await screen.findByText("Nenhuma audiência marcada.")).toBeTruthy();
     expect(screen.getByText("Duas semanas sem prazo marcado. Nada vence por aqui.")).toBeTruthy();
@@ -164,7 +203,7 @@ describe("Painel Jurídico", () => {
     expect(await screen.findByRole("alert")).toBeTruthy();
     responder(atendente);
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(await screen.findByText("Bom dia, Ana")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Bom dia, Ana" })).toBeTruthy();
   });
 });
 
@@ -180,7 +219,7 @@ describe("Lembretes", () => {
     );
     montar(false);
     expect(await screen.findByText("de Carla")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Marcar como feito" }));
     await waitFor(() => expect(pedidos).toEqual([{ status: "concluido" }]));
   });
 

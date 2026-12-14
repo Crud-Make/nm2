@@ -2,7 +2,10 @@ import { registrarCliqueNoCartao, type PainelEmpresarial } from "../api/painel";
 import { dinheiroCompacto, nomeDoPeriodo, palavraDoPeriodo } from "../formatacao";
 import { Cartao, Fio, Variacao } from "./pecas";
 
+// spec 068, cenário 9: cada cartão com a sua cor
 const TOM = "bg-primary/10 text-primary";
+const VERDE = "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
+const VIOLETA = "bg-violet-500/10 text-violet-700 dark:text-violet-400";
 
 function rodapeDosComprovantes(dados: PainelEmpresarial): string {
   const n = dados.comprovantes.conferidos;
@@ -64,8 +67,10 @@ export function Cartoes({ dados }: { dados: PainelEmpresarial }) {
         rotulo="Comprovantes recebidos"
         valor={String(dados.comprovantes.total)}
         icone="recibo"
-        tom={TOM}
+        tom={VERDE}
+        variacao={<Variacao pct={dados.comprovantes.variacao} />}
         rodape={rodapeDosComprovantes(dados)}
+        fio={<Fio dados={dados.comprovantes.fio} cor="text-emerald-600 dark:text-emerald-400" />}
         aoClicar={() => registrarCliqueNoCartao("comprovantes")}
       />
       <Cartao
@@ -73,8 +78,10 @@ export function Cartoes({ dados }: { dados: PainelEmpresarial }) {
         rotulo="Contatos novos"
         valor={String(dados.contatosNovos.periodo)}
         icone="pessoa"
-        tom={TOM}
+        tom={VIOLETA}
+        variacao={<Variacao pct={dados.contatosNovos.variacao} />}
         rodape={rodapeDosContatos(dados)}
+        fio={<Fio dados={dados.contatosNovos.fio} cor="text-violet-600 dark:text-violet-400" />}
         aoClicar={() => registrarCliqueNoCartao("contatos_novos")}
       />
       <CartaoAtraso dados={dados} />
