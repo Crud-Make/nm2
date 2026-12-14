@@ -94,7 +94,7 @@ function Gaveta(p: { aberto: boolean; aoFechar: () => void; children: ReactNode 
     <>
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-20 w-72 bg-muted md:static md:block",
+          "absolute inset-y-0 left-0 z-20 w-72 bg-muted shadow-lg",
           p.aberto ? "block" : "hidden",
         )}
       >
@@ -104,7 +104,7 @@ function Gaveta(p: { aberto: boolean; aoFechar: () => void; children: ReactNode 
         <button
           type="button"
           aria-label="Fechar menu"
-          className="fixed inset-0 z-10 bg-black/40 md:hidden"
+          className="absolute inset-0 z-10 bg-black/40"
           onClick={p.aoFechar}
         />
       )}
@@ -130,7 +130,7 @@ function Assistente({ principal }: { principal: ConversaChat }) {
     setMenu(false);
   };
   return (
-    <div className="flex h-full min-h-0">
+    <div className="relative flex h-full min-h-0">
       <Gaveta aberto={menu} aoFechar={() => setMenu(false)}>
         <Menu
           conversas={conversas}
