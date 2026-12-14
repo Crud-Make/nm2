@@ -8,6 +8,7 @@ import { useAvisarDigitando } from "../api/presenca";
 import { textoDoErro } from "../formatacao";
 import { GravadorDeAudio } from "./gravador-de-audio";
 import { resumoDaMensagem } from "./bolha";
+import { ListaDeMencao, idDaOpcao, useMencao } from "./lista-de-mencao";
 
 // o mesmo envio repetido depois de falha leva o mesmo idCliente: o servidor não duplica
 export function useIdCliente() {
@@ -111,10 +112,14 @@ function Anexar(p: { ocupado: boolean; aoEscolher: (f: File) => void }) {
 
 export function Composer(p: {
   id: string;
+  euId?: string;
   resposta: MensagemChat | undefined;
   aoLimparResposta: () => void;
 }) {
   const e = useEscrever(p.id, p.resposta, p.aoLimparResposta);
+  const campo = useRef<HTMLTextAreaElement>(null);
+  const m = useMencao(campo, e.texto, e.escrever, p.euId);
+  const ativa = m.opcoes[m.indice];
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
     e.mandar();
@@ -125,16 +130,31 @@ export function Composer(p: {
       <Falha aviso={e.aviso} erro={e.erro} />
       <div className="flex items-end gap-2">
         <Anexar ocupado={e.anexo.isPending} aoEscolher={(f) => e.anexar(f)} />
-        <textarea
-          aria-label="Mensagem"
-          rows={1}
-          maxLength={4000}
-          value={e.texto}
-          onChange={(ev) => e.escrever(ev.target.value)}
-          onKeyDown={e.aoTeclar}
-          placeholder="Escreva uma mensagem..."
-          className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
-        />
+        <div className="relative flex flex-1">
+          <ListaDeMencao opcoes={m.opcoes} indice={m.indice} aoEscolher={m.escolher} />
+          <textarea
+            ref={campo}
+            aria-label="Mensagem"
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={m.opcoes.length > 0}
+            aria-controls={m.opcoes.length > 0 ? "lista-de-mencao" : undefined}
+            aria-activedescendant={ativa ? idDaOpcao(ativa) : undefined}
+            rows={1}
+            maxLength={4000}
+            value={e.texto}
+            onChange={(ev) => {
+              e.escrever(ev.target.value);
+              m.mover(ev.target.selectionStart);
+            }}
+            onSelect={(ev) => m.mover(ev.currentTarget.selectionStart)}
+            onKeyDown={(ev) => {
+              if (!m.teclar(ev)) e.aoTeclar(ev);
+            }}
+            placeholder="Escreva uma mensagem... (@ marca alguém)"
+            className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
+          />
+        </div>
         <GravadorDeAudio desligado={e.anexo.isPending} aoGravar={(f, s) => e.anexar(f, s)} />
         <Button
           type="submit"
