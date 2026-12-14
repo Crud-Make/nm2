@@ -5,7 +5,7 @@ import {
   useItensPendentes,
   type Guardado,
   type OrigemDoDocumento,
-  type PastaEncontrada,
+  type PastaDoGuardar,
 } from "../api/guardar";
 import {
   BotaoDeGuardar,
@@ -22,19 +22,29 @@ interface Props {
   nomeSugerido: string;
   origem: OrigemDoDocumento;
   aoAbrirPasta: (pastaId: string) => void;
+  /** Pasta já escolhida: o scanner aberto de dentro da pasta (spec 067, item 14). */
+  pastaInicial?: PastaDoGuardar;
 }
 
 const semExtensao = (nome: string) => nome.replace(/\.pdf$/i, "");
 
-function useGuardarNaPasta({ arquivo, nomeSugerido, origem }: Omit<Props, "aoAbrirPasta">) {
+function useGuardarNaPasta({
+  arquivo,
+  nomeSugerido,
+  origem,
+  pastaInicial,
+}: Omit<Props, "aoAbrirPasta">) {
   const guardar = useGuardarDocumento();
   const [nome, setNome] = useState(semExtensao(nomeSugerido));
-  const [pasta, setPasta] = useState<PastaEncontrada | null>(null);
+  const [pasta, setPasta] = useState<PastaDoGuardar | null>(pastaInicial ?? null);
   const [itemId, setItemId] = useState<string | null>(null);
-  const [feito, setFeito] = useState<{ guardado: Guardado; item?: string } | null>(null);
+  const [feito, setFeito] = useState<{
+    guardado: Guardado;
+    item?: string;
+  } | null>(null);
   const pendentes = useItensPendentes(pasta?.id).data ?? [];
   const nomeFinal = `${nome.trim() || "Documento"}.pdf`;
-  const trocarPasta = (nova: PastaEncontrada | null) => {
+  const trocarPasta = (nova: PastaDoGuardar | null) => {
     setPasta(nova);
     setItemId(null);
   };

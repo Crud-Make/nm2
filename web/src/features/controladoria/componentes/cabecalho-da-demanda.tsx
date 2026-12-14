@@ -2,7 +2,7 @@ import { cn } from "cn";
 
 import { useRotuloDaArea } from "../api/clientes";
 import { mensagemDeGravacao, useEditarPasta, type Pasta, type Urgencia } from "../api/pasta";
-import { estiloDaArea } from "../estilos";
+import { estiloDaArea, estiloDoStatus } from "../estilos";
 import { CampoQueGrava } from "./campo-que-grava";
 import { Icone } from "./icones";
 import { TrocaDeStatus } from "./troca-de-status";
@@ -16,22 +16,41 @@ const URGENCIAS: Record<Urgencia, { rotulo: string; texto: string }> = {
 };
 const LISTA_DE_URGENCIAS = Object.keys(URGENCIAS) as Urgencia[];
 
-// o topo da pasta: do que se trata a demanda, quanto corre e até quando (cenário 15)
+const iniciais = (nome: string) =>
+  nome
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((p) => p[0]?.toUpperCase() ?? "")
+    .filter((_, i, todas) => i === 0 || i === todas.length - 1)
+    .join("");
+
+// o topo da demanda (DemandaDoCliente.tsx:60-120): avatar, nome do cliente editável, status, urgência e prazo
 export function CabecalhoDaDemanda({ pasta }: { pasta: Pasta }) {
   const area = estiloDaArea(pasta.area);
   const rotuloDaArea = useRotuloDaArea();
   return (
     <header className="flex items-start gap-3">
-      <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} grande />
+      <span
+        aria-hidden="true"
+        className="grid size-11 shrink-0 place-items-center rounded-full bg-muted text-sm font-semibold"
+      >
+        {iniciais(pasta.nome)}
+      </span>
       <div className="min-w-0 flex-1 space-y-1">
-        <CampoQueGrava pasta={pasta} campo="titulo" rotulo="Título da demanda" titulo />
+        <CampoQueGrava pasta={pasta} campo="nome" rotulo="Nome do cliente" titulo />
         <p className="flex flex-wrap items-center gap-1.5 px-1 text-xs text-muted-foreground">
           <Icone nome={area.icone} classe={cn("size-3", area.texto)} />
           {rotuloDaArea(pasta.area)}
-          <span className="text-muted-foreground/40">·</span>
-          {pasta.nome}
         </p>
         <div className="flex flex-wrap items-end gap-3 px-1 pt-1">
+          <div className="space-y-1 text-xs text-muted-foreground">
+            <span className="block">Status</span>
+            <span className="flex h-9 items-center gap-2 rounded-full border px-1 pr-3 text-sm text-foreground">
+              <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} />
+              {estiloDoStatus(pasta.status).rotulo}
+            </span>
+          </div>
           <SeletorDeUrgencia pasta={pasta} />
           <CampoQueGrava
             pasta={pasta}
