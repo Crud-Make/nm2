@@ -24,6 +24,9 @@ func Sair(ctx context.Context, b Transacional, quem sessao.Identidade, conversa 
 		if n == 0 {
 			return ErrNaoEncontrada
 		}
+		if err := q.DeixarDeSerPrincipal(ctx, db.DeixarDeSerPrincipalParams{TenantID: quem.TenantID, ConversaID: conversa}); err != nil {
+			return err
+		}
 		return q.Avisar(ctx, db.AvisarParams{TenantID: quem.TenantID, ConversaID: conversa, Tipo: avisoConversa})
 	})
 	return embrulhar("sair da conversa", err)

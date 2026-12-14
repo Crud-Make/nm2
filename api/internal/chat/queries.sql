@@ -142,6 +142,10 @@ WHERE tenant_id = @tenant_id AND id = @id;
 -- Item 21: apaga só a minha participação.
 DELETE FROM chat_participantes WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id;
 
+-- name: DeixarDeSerPrincipal :exec
+-- Apagar a conversa principal com o agente: ela deixa de ser a principal e a próxima abertura cria outra.
+UPDATE chat_conversas SET principal = false WHERE tenant_id = @tenant_id AND id = @conversa_id AND tipo = 'agente';
+
 -- name: AbrirDaPasta :one
 -- Item 26: uma por cliente pela UNIQUE parcial; o DO UPDATE sem mudança só faz o RETURNING trazer a que já existe.
 INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pasta, criado_por)
