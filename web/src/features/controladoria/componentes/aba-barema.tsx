@@ -1,21 +1,12 @@
 import { cn } from "cn";
-import type { ReactNode } from "react";
 
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useBaremaDaPasta, type BaremaDaPasta } from "../api/barema";
 import { BaremaDaPastaCartao } from "./barema-da-pasta";
-import { ListaDeAnexos } from "./lista-de-anexos";
 
-// aba "Anexos & Barema" do NM ONE (ClientePastaPage.tsx:380-445); "Escanear" já abre na pasta
-export function AbaAnexosEBarema({
-  pastaId,
-  escanear,
-}: {
-  pastaId: string;
-  // o scanner de features/documentos, montado pela rota com a pasta já escolhida
-  escanear?: (aoFechar: () => void) => ReactNode;
-}) {
+// o barema numa aba que a pessoa abre quando quer, fora da frente da pasta (Thiago, 14/12)
+export function AbaBarema({ pastaId }: { pastaId: string }) {
   const barema = useBaremaDaPasta(pastaId);
   if (barema.isPending) {
     return (
@@ -34,11 +25,9 @@ export function AbaAnexosEBarema({
     );
   }
   return (
-    // o barema com a barra e "faltam" acima dos documentos (spec 074, cenário 5)
     <div className="space-y-4">
       <Documentacao barema={barema.data} />
       <BaremaDaPastaCartao pastaId={pastaId} barema={barema.data} />
-      <ListaDeAnexos pastaId={pastaId} escanear={escanear} />
     </div>
   );
 }

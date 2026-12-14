@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { BaremaDaPasta, ModeloBarema } from "../api/barema";
-import { AbaAnexosEBarema } from "./aba-anexos-e-barema";
+import { AbaBarema } from "./aba-barema";
 import { GerenciarBaremas } from "./gerenciar-baremas";
 
 const servidor = setupServer();
@@ -70,7 +70,7 @@ function montar(no: ReactNode, handlers: HttpHandler[]) {
 
 describe("barema da pasta", () => {
   it("pasta sem barema diz que não tem, nunca 100% (cenário 3)", async () => {
-    montar(<AbaAnexosEBarema pastaId={PASTA} />, [
+    montar(<AbaBarema pastaId={PASTA} />, [
       listarModelos,
       http.get("*/v1/clientes/:id/barema", () =>
         HttpResponse.json({ recebidos: 0, total: 0, itens: [] }),
@@ -86,7 +86,7 @@ describe("barema da pasta", () => {
   it("marca o item como recebido e redesenha o progresso (cenário 28)", async () => {
     let atual = barema("pendente");
     let corpo: unknown;
-    montar(<AbaAnexosEBarema pastaId={PASTA} />, [
+    montar(<AbaBarema pastaId={PASTA} />, [
       listarModelos,
       http.get("*/v1/clientes/:id/barema", () => HttpResponse.json(atual)),
       http.patch("*/v1/itens-barema/:id", async ({ request }) => {
@@ -107,7 +107,7 @@ describe("barema da pasta", () => {
   it("oferece só os modelos que a pasta não tem, sem o base, e atribui (cenários 26 e 27)", async () => {
     let enviado: unknown;
     let atual = barema("pendente");
-    montar(<AbaAnexosEBarema pastaId={PASTA} />, [
+    montar(<AbaBarema pastaId={PASTA} />, [
       listarModelos,
       http.get("*/v1/clientes/:id/barema", () => HttpResponse.json(atual)),
       http.post("*/v1/clientes/:id/barema", async ({ request }) => {
@@ -143,7 +143,7 @@ describe("barema da pasta", () => {
   });
 
   it("erro ao carregar mostra tentar de novo", async () => {
-    montar(<AbaAnexosEBarema pastaId={PASTA} />, [
+    montar(<AbaBarema pastaId={PASTA} />, [
       http.get(
         "*/v1/clientes/:id/barema",
         () => new HttpResponse(null, { status: 500 }),

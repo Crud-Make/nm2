@@ -75,7 +75,7 @@ const verPasta = (pasta: Pasta) =>
   http.get("*/v1/clientes/:id", () => HttpResponse.json(pasta));
 
 describe("pasta do cliente", () => {
-  it("mostra o nome no título e as abas na barra de baixo (spec 074, cenário 6)", async () => {
+  it("mostra o nome no título e as abas fechadas em Mais detalhes (spec 074, cenário 6)", async () => {
     montar([verPasta(exemplo())]);
     const nome = await screen.findByLabelText("Nome do cliente");
     expect((nome as HTMLInputElement).value).toBe("Cliente Exemplo");
@@ -83,14 +83,17 @@ describe("pasta do cliente", () => {
     await abrirDetalhes();
     const abas = screen.getAllByRole("tab").map((a) => a.textContent);
     expect(abas).toEqual([
+      "Barema",
+      "Dados pessoais",
       "Processos",
       "Agenda",
       "Produção Jurídica",
       "Financeiro",
       "WhatsApp",
       "MinutoNM",
-      "Dados pessoais",
     ]);
+    // fechado até a pessoa escolher a aba (Thiago, 14/12)
+    expect(screen.queryByRole("tabpanel")).toBeNull();
     fireEvent.click(screen.getByRole("tab", { name: "Agenda" }));
     expect(await screen.findByText("Nenhuma audiência marcada.")).toBeTruthy();
   });
