@@ -3,33 +3,43 @@ import { cn } from "cn";
 import { useResumo } from "../api/clientes";
 import { Icone, type NomeDoIcone } from "./icones";
 
-export type Foco = "todos" | "ativas";
+export type Foco = "todos" | "ativas" | "documentos" | "audiencia" | "prazo";
 
-const NAO_DISPONIVEL = "ainda não disponível";
-
-// cada número é um recorte clicável da lista (spec 031, cenário 4); os que dependem do barema e de
-// módulos que não chegaram mostram "—" e não filtram
+// cada número é um recorte clicável da lista; clicar de novo no ativo volta a todos
+// (spec 067, cenário 1; NM ONE ControladoriaPage.tsx:400-411)
 export function NumerosDoTopo({ foco, aoFocar }: { foco: Foco; aoFocar: (foco: Foco) => void }) {
   const { data } = useResumo();
+  const alternar = (alvo: Foco) => aoFocar(foco === alvo ? "todos" : alvo);
+  const numeros: { foco: Foco; icone: NomeDoIcone; rotulo: string; valor?: number }[] = [
+    { foco: "todos", icone: "pessoas", rotulo: "clientes", valor: data?.total },
+    { foco: "ativas", icone: "pastaAberta", rotulo: "pastas ativas", valor: data?.ativas },
+    {
+      foco: "documentos",
+      icone: "arquivoAlerta",
+      rotulo: "documentos pendentes",
+      valor: data?.documentosPendentes,
+    },
+    {
+      foco: "audiencia",
+      icone: "agendaRelogio",
+      rotulo: "com audiência marcada",
+      valor: data?.audienciaMarcada,
+    },
+    { foco: "prazo", icone: "alarme", rotulo: "prazos fatais", valor: data?.prazosFatais },
+  ];
   return (
     <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
-      <Numero
-        icone="pessoas"
-        rotulo="clientes"
-        valor={data?.total}
-        ativo={foco === "todos"}
-        aoClicar={() => aoFocar("todos")}
-      />
-      <Numero
-        icone="pastaAberta"
-        rotulo="pastas ativas"
-        valor={data?.ativas}
-        ativo={foco === "ativas"}
-        aoClicar={() => aoFocar(foco === "ativas" ? "todos" : "ativas")}
-      />
-      <Indisponivel icone="arquivoAlerta" rotulo="documentos pendentes" />
-      <Indisponivel icone="agendaRelogio" rotulo="com audiência marcada" />
-      <Indisponivel icone="alarme" rotulo="prazos fatais" />
+      {numeros.map((n) => (
+        <Numero
+          key={n.foco}
+          icone={n.icone}
+          rotulo={n.rotulo}
+          valor={n.valor}
+          ativo={foco === n.foco}
+          urgente={n.foco === "prazo" && (n.valor ?? 0) > 0}
+          aoClicar={() => (n.foco === "todos" ? aoFocar("todos") : alternar(n.foco))}
+        />
+      ))}
     </div>
   );
 }
@@ -39,10 +49,11 @@ interface PropsDoNumero {
   rotulo: string;
   valor: number | undefined;
   ativo: boolean;
+  urgente: boolean;
   aoClicar: () => void;
 }
 
-function Numero({ icone, rotulo, valor, ativo, aoClicar }: PropsDoNumero) {
+function Numero({ icone, rotulo, valor, ativo, urgente, aoClicar }: PropsDoNumero) {
   return (
     <button
       type="button"
@@ -53,20 +64,16 @@ function Numero({ icone, rotulo, valor, ativo, aoClicar }: PropsDoNumero) {
         ativo && "bg-canal-acento-suave text-primary",
       )}
     >
-      <Icone nome={icone} classe="size-3.5 shrink-0" />
-      <span className="font-semibold text-foreground tabular-nums">{valor ?? "—"}</span>
+      <Icone nome={icone} classe={cn("size-3.5 shrink-0", urgente && "text-destructive")} />
+      <span
+        className={cn(
+          "font-semibold tabular-nums",
+          urgente ? "text-destructive" : "text-foreground",
+        )}
+      >
+        {valor ?? "—"}
+      </span>
       {rotulo}
     </button>
-  );
-}
-
-function Indisponivel({ icone, rotulo }: { icone: NomeDoIcone; rotulo: string }) {
-  return (
-    <span className="flex items-center gap-1.5 px-1.5 py-1" title={NAO_DISPONIVEL}>
-      <Icone nome={icone} classe="size-3.5 shrink-0" />
-      <span className="font-semibold tabular-nums">—</span>
-      {rotulo}
-      <span className="sr-only">: {NAO_DISPONIVEL}</span>
-    </span>
   );
 }
