@@ -45,8 +45,9 @@ const daVisao = [
   http.get("*/v1/usuarios", () => HttpResponse.json({ itens: [] })),
 ];
 
-const abrirDetalhes = async () =>
-  fireEvent.click(await screen.findByRole("button", { name: "Mais detalhes" }));
+const abrirDetalhes = async () => {
+  await screen.findByRole("tablist");
+};
 
 function montar(handlers: HttpHandler[]) {
   servidor.use(...handlers, ...daVisao);
@@ -74,7 +75,7 @@ const verPasta = (pasta: Pasta) =>
   http.get("*/v1/clientes/:id", () => HttpResponse.json(pasta));
 
 describe("pasta do cliente", () => {
-  it("mostra o nome em cinza no título vazio e as abas na ordem do NM ONE", async () => {
+  it("mostra o nome no título e as abas na barra de baixo (spec 070, cenário 6)", async () => {
     montar([verPasta(exemplo())]);
     const nome = await screen.findByLabelText("Nome do cliente");
     expect((nome as HTMLInputElement).value).toBe("Cliente Exemplo");
@@ -82,15 +83,13 @@ describe("pasta do cliente", () => {
     await abrirDetalhes();
     const abas = screen.getAllByRole("tab").map((a) => a.textContent);
     expect(abas).toEqual([
-      "Visão 360º",
-      "Dados Pessoais",
-      "Anexos & Barema",
-      "Produção Jurídica",
       "Processos",
       "Agenda",
+      "Produção Jurídica",
       "Financeiro",
       "WhatsApp",
       "MinutoNM",
+      "Dados pessoais",
     ]);
     fireEvent.click(screen.getByRole("tab", { name: "Agenda" }));
     expect(await screen.findByText("Nenhuma audiência marcada.")).toBeTruthy();
@@ -140,7 +139,7 @@ describe("gravação da pasta", () => {
       }),
     ]);
     await abrirDetalhes();
-    fireEvent.click(screen.getByRole("tab", { name: "Dados Pessoais" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Dados pessoais" }));
     const nome = screen.getByLabelText("Nome completo");
     fireEvent.change(nome, { target: { value: "  " } });
     fireEvent.blur(nome);
@@ -162,7 +161,7 @@ describe("gravação da pasta", () => {
       ),
     ]);
     await abrirDetalhes();
-    fireEvent.click(screen.getByRole("tab", { name: "Dados Pessoais" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Dados pessoais" }));
     const cpf = screen.getByLabelText("CPF/CNPJ");
     fireEvent.change(cpf, { target: { value: "12345678900" } });
     fireEvent.blur(cpf);
@@ -185,7 +184,7 @@ describe("gravação da pasta", () => {
       ),
     ]);
     await abrirDetalhes();
-    fireEvent.click(screen.getByRole("tab", { name: "Dados Pessoais" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Dados pessoais" }));
     fireEvent.change(screen.getByLabelText("Buscar contato para ligar"), {
       target: { value: "Mar" },
     });

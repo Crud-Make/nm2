@@ -38,8 +38,32 @@ const rg: Anexo = {
   criadoEm: "2026-10-01T12:00:00Z",
 };
 
+const TIPOS = [
+  {
+    id: "00000000-0000-4000-8000-000000000901",
+    tipo: "tipo_documento",
+    chave: "identidade",
+    rotulo: "Identidade (RG/CNH)",
+    ordem: 1,
+    ativa: true,
+    propria: false,
+  },
+  {
+    id: "00000000-0000-4000-8000-000000000902",
+    tipo: "tipo_documento",
+    chave: "documento_medico",
+    rotulo: "Documento médico",
+    ordem: 2,
+    ativa: true,
+    propria: false,
+  },
+];
+
 function montar(handlers: HttpHandler[]) {
-  servidor.use(...handlers);
+  servidor.use(
+    ...handlers,
+    http.get("*/v1/listas/tipo_documento", () => HttpResponse.json(TIPOS)),
+  );
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
@@ -96,7 +120,7 @@ describe("anexos da pasta", () => {
       }),
     ]);
     fireEvent.click(await screen.findByRole("button", { name: /Anexar/ }));
-    fireEvent.change(screen.getByRole("combobox"), {
+    fireEvent.change(screen.getByLabelText("Origem"), {
       target: { value: "celular" },
     });
     const arquivo = new File(["x"], "laudo.pdf", { type: "application/pdf" });
@@ -127,7 +151,7 @@ describe("ações do anexo", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Renomear RG frente.pdf" }),
     );
-    const campo = screen.getByRole("textbox", { name: "Nome do documento" });
+    const campo = screen.getByRole("combobox", { name: "Nome do documento" });
     fireEvent.change(campo, { target: { value: "  " } });
     fireEvent.keyDown(campo, { key: "Enter" });
     expect(await screen.findByText("O nome não pode ficar vazio")).toBeTruthy();
@@ -145,10 +169,12 @@ describe("ações do anexo", () => {
     fireEvent.click(
       await screen.findByRole("button", { name: "Renomear RG frente.pdf" }),
     );
-    const campo = screen.getByRole("textbox", { name: "Nome do documento" });
+    const campo = screen.getByRole("combobox", { name: "Nome do documento" });
     fireEvent.change(campo, { target: { value: "RG do cliente" } });
     fireEvent.keyDown(campo, { key: "Enter" });
-    await waitFor(() => expect(corpo).toEqual({ nome: "RG do cliente" }));
+    await waitFor(() =>
+      expect(corpo).toEqual({ nome: "RG do cliente", tipo: null }),
+    );
   });
 
   it("abrir busca o arquivo pela rota autenticada (cenário 31)", async () => {
@@ -214,5 +240,53 @@ describe("ações do anexo", () => {
       await screen.findByText("Nenhum documento anexado ainda."),
     ).toBeTruthy();
     expect(apagou).toBe(true);
+  });
+
+  it("escolher da lista usa o rótulo como nome e grava o tipo (spec 070, cenário 5)", async () => {
+    let corpo: unknown;
+    montar([
+      listar([rg]),
+      http.patch("*/v1/anexos-cliente/:id", async ({ request }) => {
+        corpo = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ]);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Renomear RG frente.pdf" }),
+    );
+    const campo = screen.getByRole("combobox", { name: "Nome do documento" });
+    fireEvent.change(campo, { target: { value: "médico" } });
+    fireEvent.mouseDown(
+      await screen.findByRole("option", { name: "Documento médico" }),
+    );
+    expect((campo as HTMLInputElement).value).toBe("Documento médico");
+    fireEvent.change(campo, { target: { value: "Documento médico — laudo" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    await waitFor(() =>
+      expect(corpo).toEqual({
+        nome: "Documento médico — laudo",
+        tipo: "documento_medico",
+      }),
+    );
+  });
+
+  it("nome livre fora da lista grava sem tipo", async () => {
+    let corpo: unknown;
+    montar([
+      listar([rg]),
+      http.patch("*/v1/anexos-cliente/:id", async ({ request }) => {
+        corpo = await request.json();
+        return new HttpResponse(null, { status: 204 });
+      }),
+    ]);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Renomear RG frente.pdf" }),
+    );
+    const campo = screen.getByRole("combobox", { name: "Nome do documento" });
+    fireEvent.change(campo, { target: { value: "Carta do INSS" } });
+    fireEvent.keyDown(campo, { key: "Enter" });
+    await waitFor(() =>
+      expect(corpo).toEqual({ nome: "Carta do INSS", tipo: null }),
+    );
   });
 });

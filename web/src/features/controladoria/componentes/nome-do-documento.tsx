@@ -20,7 +20,7 @@ interface Props {
 export function NomeDoDocumento(p: Props) {
   const tipos = useTiposDeDocumento();
   const [aberta, setAberta] = useState(false);
-  const [ativo, setAtivo] = useState(0);
+  const [ativo, setAtivo] = useState(-1);
   const id = useId();
   const termo = p.valor.trim().toLocaleLowerCase("pt-BR");
   const opcoes = (tipos.data ?? []).filter((t) =>
@@ -37,12 +37,13 @@ export function NomeDoDocumento(p: Props) {
       setAtivo((a) => Math.min(a + 1, opcoes.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setAtivo((a) => Math.max(a - 1, 0));
+      setAtivo((a) => Math.max(a - 1, -1));
     } else if (e.key === "Enter" && aberta && opcoes[ativo] !== undefined) {
       e.preventDefault();
       escolher(opcoes[ativo].rotulo);
     } else if (e.key === "Enter") p.aoConfirmar?.();
-    else if (e.key === "Escape") aberta ? setAberta(false) : p.aoDesistir?.();
+    else if (e.key === "Escape" && aberta) setAberta(false);
+    else if (e.key === "Escape") p.aoDesistir?.();
   };
   const mostrar = aberta && opcoes.length > 0;
   return (
@@ -61,7 +62,7 @@ export function NomeDoDocumento(p: Props) {
         onChange={(e) => (
           p.aoMudar(e.target.value),
           setAberta(true),
-          setAtivo(0)
+          setAtivo(-1)
         )}
         onKeyDown={teclas}
         onBlur={() => (setAberta(false), p.aoSair?.())}
