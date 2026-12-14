@@ -19,6 +19,12 @@ var errOutraLeitura = errors.New("outra leitura avançou o cursor")
 
 // LerEmails lê cada caixa conectada; a falha de uma não para as outras e a próxima rodada continua do cursor.
 func (m *Modulo) LerEmails(ctx context.Context) error {
+	if err := m.lerGmails(ctx); err != nil {
+		return err
+	}
+	if m.ms == nil {
+		return nil // só o Gmail configurado
+	}
 	contas, err := db.New(m.pool).ListarContasEmail(ctx)
 	if err != nil {
 		return fmt.Errorf("listar contas de e-mail: %w", err)
@@ -151,9 +157,19 @@ func (m *Modulo) gravarEmail(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUI
 	if err != nil {
 		return 0, fmt.Errorf("garantir processo: %w", err)
 	}
+	recebido := pgtype.Timestamptz{Time: e.RecebidoEm, Valid: true}
+	repetida, err := q.MovimentacaoEmailRepetida(ctx, db.MovimentacaoEmailRepetidaParams{
+		TenantID: tenantID, ProcessoID: p.ID, Remetente: e.Remetente, Assunto: e.Assunto, RecebidoEm: recebido,
+	})
+	if err != nil {
+		return 0, fmt.Errorf("conferir e-mail repetido: %w", err)
+	}
+	if repetida {
+		return 0, nil // o mesmo e-mail já chegou pela outra caixa (Outlook e Gmail)
+	}
 	id, err := q.GravarMovimentacaoEmail(ctx, db.GravarMovimentacaoEmailParams{
 		TenantID: tenantID, ProcessoID: p.ID, EmailIDExterno: e.ID, Remetente: e.Remetente,
-		Assunto: e.Assunto, Texto: e.Texto, CaixaID: caixa, RecebidoEm: pgtype.Timestamptz{Time: e.RecebidoEm, Valid: true},
+		Assunto: e.Assunto, Texto: e.Texto, CaixaID: caixa, RecebidoEm: recebido,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return 0, nil
