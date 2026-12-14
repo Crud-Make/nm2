@@ -1,8 +1,13 @@
 import { cn } from "cn";
 
+import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useConversasDaPasta, useMensagensDaConversa, type Mensagem } from "../api/abas-ligadas";
+import {
+  useConversasDaPasta,
+  useMensagensDaConversa,
+  type Mensagem,
+} from "../api/abas-ligadas";
 import type { Pasta } from "../api/pasta";
 import { dataEHora } from "./formatos";
 
@@ -12,14 +17,29 @@ const AUTOR: Record<NonNullable<Mensagem["autor"]>, string> = {
   humano: "Equipe",
 };
 
-// mensagens dos contatos ligados, pela API da 030 B (031-E, cenário 37); só leitura
-export function AbaWhatsApp({ pasta }: { pasta: Pasta }) {
+interface Props {
+  pasta: Pasta;
+  aoAbrirConversa: (conversaId: string) => void;
+  aoIrParaDados: () => void;
+}
+
+// mensagens dos contatos ligados, pela API da 030 B (031-E, cenário 37); responder é na caixa de entrada
+// (spec 071, item 18)
+export function AbaWhatsApp({ pasta, aoAbrirConversa, aoIrParaDados }: Props) {
   const conversas = useConversasDaPasta(pasta.contatos);
   if (pasta.contatos.length === 0) {
     return (
-      <EstadoVazio titulo="Nenhum contato ligado">
-        Ligue o contato do WhatsApp em Dados Pessoais para ver a conversa aqui.
-      </EstadoVazio>
+      <div className="space-y-3">
+        <EstadoVazio titulo="Nenhum contato ligado">
+          Ligue o contato do WhatsApp em Dados Pessoais para ver a conversa
+          aqui.
+        </EstadoVazio>
+        <div className="flex justify-center">
+          <Button variante="contorno" onClick={aoIrParaDados}>
+            Ir para Dados Pessoais
+          </Button>
+        </div>
+      </div>
     );
   }
   if (conversas.carregando) {
@@ -38,15 +58,30 @@ export function AbaWhatsApp({ pasta }: { pasta: Pasta }) {
     );
   }
   if (conversas.dados.length === 0) {
-    return <EstadoVazio titulo="Nenhuma conversa com os contatos desta pasta" />;
+    return (
+      <EstadoVazio titulo="Nenhuma conversa com os contatos desta pasta" />
+    );
   }
   return (
     <div className="space-y-4">
       {conversas.dados.map((c) => (
-        <section key={c.id} aria-label={`Conversa com ${c.contato}`} className="rounded-md border">
-          <h3 className="border-b px-4 py-2 text-xs font-medium">
-            {c.contato} · {c.canal === "whatsapp" ? "WhatsApp" : "Instagram"}
-          </h3>
+        <section
+          key={c.id}
+          aria-label={`Conversa com ${c.contato}`}
+          className="rounded-md border"
+        >
+          <div className="flex items-center justify-between gap-2 border-b px-4 py-2">
+            <h3 className="text-xs font-medium">
+              {c.contato} · {c.canal === "whatsapp" ? "WhatsApp" : "Instagram"}
+            </h3>
+            <Button
+              variante="contorno"
+              className="h-7 text-xs"
+              onClick={() => aoAbrirConversa(c.id)}
+            >
+              Abrir conversa completa
+            </Button>
+          </div>
           <MensagensDaConversa conversaId={c.id} />
         </section>
       ))}
@@ -72,7 +107,11 @@ function MensagensDaConversa({ conversaId }: { conversaId: string }) {
     );
   }
   if (mensagens.data.length === 0) {
-    return <p className="px-4 py-3 text-sm text-muted-foreground">Nenhuma mensagem ainda</p>;
+    return (
+      <p className="px-4 py-3 text-sm text-muted-foreground">
+        Nenhuma mensagem ainda
+      </p>
+    );
   }
   return (
     <ol className="max-h-96 space-y-2 overflow-y-auto p-4">
@@ -84,7 +123,9 @@ function MensagensDaConversa({ conversaId }: { conversaId: string }) {
             m.direcao === "enviada" ? "ml-auto bg-muted" : "border",
           )}
         >
-          <p className="break-words whitespace-pre-wrap">{m.texto ?? `[${m.tipo}]`}</p>
+          <p className="break-words whitespace-pre-wrap">
+            {m.texto ?? `[${m.tipo}]`}
+          </p>
           <p className="mt-1 text-[11px] text-muted-foreground">
             {m.autor !== undefined && `${AUTOR[m.autor]} · `}
             {dataEHora(m.enviadaEm)}

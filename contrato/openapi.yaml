@@ -20,6 +20,7 @@ components:
         ativa: { type: boolean }
         totalRecebidas: { type: integer }
         ultimaRecebidaEm: { type: [string, "null"], format: date-time }
+        responsavelNome: { type: string, description: "nome do advogado responsável (spec 073, cenário 4)" }
     IdentidadeEscritorio:
       type: object
       required: [versoes]
@@ -310,8 +311,8 @@ components:
         observacao: { type: string, maxLength: 300 }
     TipoDeLista:
       type: string
-      description: listas da plataforma que o admin ajusta (NM ONE, ListasDaPlataforma)
-      enum: [area_direito, tipo_audiencia, motivo_perda]
+      description: listas da plataforma que o admin ajusta (NM ONE, ListasDaPlataforma); tipo_documento = nomes prontos dos anexos da pasta (spec 074)
+      enum: [area_direito, tipo_audiencia, motivo_perda, tipo_documento]
     OpcaoDeLista:
       type: object
       required: [id, tipo, chave, rotulo, ordem, ativa, propria]
@@ -604,7 +605,8 @@ components:
           properties:
             em: { type: string, format: date-time }
             por: { $ref: "#/components/schemas/Responsavel" }
-        advogado: { $ref: "#/components/schemas/Responsavel" }
+        advogado: { $ref: "#/components/schemas/Responsavel", description: "o responsável da caixa por onde chegou; sem caixa com responsável, o advogado do cliente (spec 073, cenário 5)" }
+        caixa: { type: object, required: [id, nome], properties: { id: { type: string, format: uuid }, nome: { type: string } }, description: "caixa de e-mail por onde a movimentação chegou (spec 073, cenário 6)" }
         tribunal: { type: string, description: "o tribunal do processo ou, sem ele, o segmento J.TR do CNJ" }
     LeituraMovimentacao:
       type: object
@@ -2612,6 +2614,22 @@ components:
         enviadoPor: { type: string, format: uuid }
         enviadoPorNome: { type: string }
         criadoEm: { type: string, format: date-time }
+        tipo: { type: string, maxLength: 60, description: "chave da lista tipo_documento (identidade, comprovante de endereço...); ausente = nome livre (spec 074)" }
+    EventoDaPasta:
+      type: object
+      description: "uma mudança na pasta do cliente (spec 074, cenário 8)"
+      required: [id, tipo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [criada, status, responsavel, urgencia, cor, anexo] }
+        de: { type: string, description: "valor anterior (chave do status, nome do responsável...)" }
+        para: { type: string, description: "valor novo; no anexo, o nome do documento" }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+    CorCliente:
+      type: string
+      description: "cor da pasta escolhida para o cliente (spec 074); ausente = a cor da área"
+      enum: [azul, verde, roxo, laranja, vermelho, rosa, amarelo, cinza]
     ClienteDaCarteira:
       type: object
       description: linha da carteira em /controladoria (spec 031, cenários 2 e 3)
@@ -2626,6 +2644,10 @@ components:
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
         processos: { type: integer, description: processos dos contatos ligados ao cliente }
+        cor: { $ref: "#/components/schemas/CorCliente" }
+        audienciaMarcada: { type: boolean, description: "tem audiência futura agendada (spec 071, cenário 3)" }
+        prazoFatal: { type: boolean, description: "tem tarefa de prazo fatal em aberto (spec 071, cenário 3)" }
+        atualizadoEm: { type: string, format: date-time, description: "última alteração da pasta; a tela mostra relativo (spec 071, cenário 3)" }
     UrgenciaCliente:
       type: string
       description: urgência em 4 níveis (spec 031, cenário 15)
@@ -2647,6 +2669,7 @@ components:
         area: { $ref: "#/components/schemas/AreaCliente" }
         status: { $ref: "#/components/schemas/StatusCliente" }
         urgencia: { $ref: "#/components/schemas/UrgenciaCliente" }
+        cor: { $ref: "#/components/schemas/CorCliente" }
         titulo: { type: string, description: "vazio: a tela mostra o nome em cinza" }
         descricao: { type: string }
         prazoEstimado: { type: string, format: date }
@@ -4008,9 +4031,13 @@ components:
             conversasAguardando: { type: integer }
     PainelJuridico:
       type: object
-      required: [saudacao, audienciasHoje, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
+      required: [saudacao, frases, audienciasHoje, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
       properties:
         saudacao: { type: string, description: "Bom dia/Boa tarde/Boa noite + primeiro nome, no fuso de São Paulo" }
+        frases:
+          type: array
+          description: "frases da saudação que se revezam (spec 072, cenário 1): audiências de hoje e hora da próxima, prazos fatais, tarefas pendentes ou 'Tudo em dia'"
+          items: { type: string }
         proximaAudiencia:
           type: object
           description: ausente sem audiência futura
@@ -4119,11 +4146,13 @@ components:
           maxItems: 5
           items:
             type: object
-            required: [id, titulo, gravidade]
+            required: [id, titulo, gravidade, criadoEm]
             properties:
               id: { type: string, format: uuid }
               titulo: { type: string }
               gravidade: { type: string, enum: [informacao, atencao, critico] }
+              corpo: { type: string, description: "texto do aviso (spec 072, cenário 5)" }
+              criadoEm: { type: string, format: date-time }
         escritorio:
           type: object
           description: "cartão Painel do Escritório; só para admin"
@@ -4132,6 +4161,13 @@ components:
             processosParados: { type: integer, minimum: 0 }
             audienciasHoje: { type: integer, minimum: 0 }
             topColaborador: { $ref: "#/components/schemas/LinhaDoRankingJuridico" }
+            recebimentosAguardando:
+              type: object
+              description: "recebimentos com status aguardando (spec 072, cenário 5)"
+              required: [total, centavos]
+              properties:
+                total: { type: integer, minimum: 0 }
+                centavos: { type: integer, format: int64 }
     TarefaDoPainelJuridico:
       type: object
       required: [tarefaId, titulo, status, prazoFatal]
@@ -4141,6 +4177,11 @@ components:
         prazo: { type: string, format: date-time }
         status: { type: string, enum: [pendente, em_andamento, concluida] }
         prazoFatal: { type: boolean }
+        prioridade: { type: string, description: "a prioridade da tarefa, como em Tarefa (spec 072, cenário 5)" }
+        cliente: { $ref: "#/components/schemas/Responsavel" }
+        numeroProcesso: { type: string, description: "CNJ do processo ligado à tarefa" }
+        area: { type: string, description: "área do direito do cliente da tarefa (spec 072, cenário 6)" }
+        responsavel: { $ref: "#/components/schemas/Responsavel" }
     LinhaDoRankingJuridico:
       type: object
       required: [nome, concluidas, total]
@@ -4214,7 +4255,7 @@ components:
     PainelEmpresarial:
       type: object
       description: "Spec 049-A. Valores em centavos; nulo quando não há base (nada estimado)."
-      required: [periodo, inicio, fim, hoje, saudacao, entrou, comprovantes, contatosNovos, emAtraso, curva, funil, aConferir, proximosSeteDias]
+      required: [periodo, inicio, fim, hoje, saudacao, entrou, comprovantes, contatosNovos, emAtraso, curva, funil, aConferir, proximosSeteDias, proximasParcelas]
       properties:
         periodo: { type: string, enum: [mensal, semanal] }
         inicio: { type: string, format: date }
@@ -4236,18 +4277,22 @@ components:
             fio: { type: array, description: "recebido dos 6 períodos até o atual, do mais antigo ao atual", items: { type: integer, format: int64 } }
         comprovantes:
           type: object
-          required: [total, conferidos, somaCentavos]
+          required: [total, conferidos, somaCentavos, variacao, fio]
           properties:
             total: { type: integer, format: int64 }
             conferidos: { type: integer, format: int64 }
             somaCentavos: { type: integer, format: int64 }
+            variacao: { type: [integer, "null"], format: int64, description: "% de comprovantes contra o período anterior; nulo se o anterior é 0 (spec 072, cenário 9)" }
+            fio: { type: array, description: "comprovantes dos 6 períodos até o atual, do mais antigo ao atual", items: { type: integer, format: int64 } }
         contatosNovos:
           type: object
-          required: [periodo, mes, semTriagem]
+          required: [periodo, mes, semTriagem, variacao, fio]
           properties:
             periodo: { type: integer, format: int64 }
             mes: { type: integer, format: int64 }
             semTriagem: { type: integer, format: int64 }
+            variacao: { type: [integer, "null"], format: int64, description: "% de contatos novos contra o período anterior; nulo se o anterior é 0 (spec 072, cenário 9)" }
+            fio: { type: array, description: "contatos novos dos 6 períodos até o atual, do mais antigo ao atual", items: { type: integer, format: int64 } }
         emAtraso:
           type: object
           required: [centavos, parcelas]
@@ -4303,6 +4348,18 @@ components:
               data: { type: string, format: date }
               centavos: { type: integer, format: int64 }
               parcelas: { type: integer, format: int64 }
+        proximasParcelas:
+          type: array
+          description: "as até 6 parcelas abertas que vencem de hoje a hoje + 7, pela data de vencimento (spec 072, cenário 13)"
+          maxItems: 6
+          items:
+            type: object
+            required: [parcelaId, cliente, vencimento, centavos]
+            properties:
+              parcelaId: { type: string, format: uuid }
+              cliente: { type: string }
+              vencimento: { type: string, format: date }
+              centavos: { type: integer, format: int64 }
     ParecerContato:
       type: object
       required: [estado]
@@ -5125,6 +5182,44 @@ paths:
           content:
             application/json:
               schema: { type: object, required: [total], properties: { total: { type: integer, format: int64 } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/mencoes:
+    get:
+      operationId: minhasMencoesChat
+      summary: "Marcações para você: mensagens que te marcaram com @ e que você ainda não leu, mais novas primeiro (spec 074, cenário 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; só quem foi marcado vê
+      responses:
+        "200":
+          description: Até 30 marcações não lidas de quem está logado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, itens]
+                properties:
+                  total: { type: integer, format: int64, description: "marcações não lidas, para o contador do sino" }
+                  itens:
+                    type: array
+                    maxItems: 30
+                    items:
+                      type: object
+                      required: [mensagemId, conversaId, conversa, autor, trecho, criadaEm]
+                      properties:
+                        mensagemId: { type: string, format: uuid }
+                        conversaId: { type: string, format: uuid }
+                        conversa: { type: string, description: "nome da conversa; na pasta, o nome do cliente" }
+                        clienteId: { type: string, format: uuid, description: "presente quando a conversa é da pasta de um cliente: o clique abre /controladoria/{clienteId}" }
+                        autor: { $ref: "#/components/schemas/Responsavel" }
+                        trecho: { type: string, maxLength: 140, description: "começo do texto da mensagem" }
+                        criadaEm: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/chat/diretas:
@@ -8583,6 +8678,7 @@ paths:
         - { name: prazo, in: query, description: "com = só as que têm prazo", schema: { type: string, enum: [com] } }
         - { name: ciencia, in: query, description: "dada = histórico", schema: { type: string, enum: [pendente, dada] } }
         - { name: advogadoId, in: query, schema: { type: string, format: uuid } }
+        - { name: caixaId, in: query, description: "só as que chegaram por esta caixa de e-mail (spec 073, cenário 6)", schema: { type: string, format: uuid } }
         - { name: tribunal, in: query, schema: { type: string, maxLength: 60 } }
         - { name: cursor, in: query, schema: { type: string } }
       responses:
@@ -10519,7 +10615,7 @@ paths:
       summary: As caixas (um e-mail por advogado) que encaminham os avisos dos tribunais para o Outlook conectado
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: admin
+      x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: []
@@ -10532,9 +10628,10 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [encaminharPara, caixas]
+                required: [encaminharPara, lidoEm, caixas]
                 properties:
                   encaminharPara: { type: [string, "null"] }
+                  lidoEm: { type: [string, "null"], format: date-time, description: "última leitura do Outlook conectado; nulo se nunca leu (spec 073, cenário 8)" }
                   caixas: { type: array, items: { $ref: "#/components/schemas/CaixaMovimentacao" } }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
@@ -10544,7 +10641,7 @@ paths:
       summary: Cadastra o e-mail de um advogado; o que chegar encaminhado dele vira movimentação com esse responsável
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: admin
+      x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
@@ -10587,7 +10684,7 @@ paths:
       summary: Muda nome, responsável ou liga e desliga a caixa (desligada, o que chega dela é ignorado)
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: admin
+      x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-externos: []
@@ -10622,7 +10719,7 @@ paths:
       summary: Remove a caixa; as movimentações já recebidas ficam
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: admin
+      x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
       x-externos: []
@@ -16161,7 +16258,7 @@ paths:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCliente" } }
         - { name: advogado, in: query, schema: { type: string, format: uuid } }
         - { name: estagiario, in: query, schema: { type: string, format: uuid } }
-        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído; audiencia = com audiência agendada; prazo = com tarefa de prazo fatal em aberto (spec 031, cenário 4)", schema: { type: string, enum: [ativas, audiencia, prazo] } }
+        - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído; audiencia = com audiência agendada; prazo = com tarefa de prazo fatal em aberto (spec 031, cenário 4); documentos = com item de barema pendente (spec 071, cenário 2)", schema: { type: string, enum: [ativas, audiencia, prazo, documentos] } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
         - { name: porPagina, in: query, schema: { type: integer, minimum: 1, maximum: 50, default: 12 } }
       responses:
@@ -16298,6 +16395,7 @@ paths:
                 area: { $ref: "#/components/schemas/AreaCliente" }
                 status: { $ref: "#/components/schemas/StatusCliente" }
                 urgencia: { $ref: "#/components/schemas/UrgenciaCliente" }
+                cor: { type: [string, "null"], enum: [azul, verde, roxo, laranja, vermelho, rosa, amarelo, cinza, null], description: "nulo volta à cor da área (spec 074)" }
                 titulo: { type: [string, "null"], maxLength: 200 }
                 descricao: { type: [string, "null"], maxLength: 2000 }
                 prazoEstimado: { type: [string, "null"], format: date }
@@ -16451,6 +16549,33 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/atividade:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verAtividadeCliente
+      summary: O que mudou na pasta (status, responsável, urgência, cor, anexos), mais novo primeiro; a tela intercala com a conversa (spec 074, cenário 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "registro de leitura da tela; o agente vê a pasta por verCliente"
+      responses:
+        "200":
+          description: Os eventos da pasta, até 100
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/EventoDaPasta" } }
+        "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}/barema:
@@ -16637,6 +16762,7 @@ paths:
                 nome: { type: string, minLength: 1, maxLength: 255, description: "ausente, o nome original do arquivo" }
                 origem: { type: string, enum: [upload, scanner, celular, whatsapp], default: upload }
                 itemBaremaId: { type: string, format: uuid, description: "item do barema desta pasta que o arquivo comprova; vira recebido com o anexo na mesma operação (cenário 33)" }
+                tipo: { type: string, maxLength: 60, description: "chave ligada da lista tipo_documento; o servidor recusa chave desconhecida ou desligada (spec 074)" }
       responses:
         "201":
           description: Anexo guardado
@@ -16678,6 +16804,7 @@ paths:
               required: [nome]
               properties:
                 nome: { type: string, maxLength: 255 }
+                tipo: { type: [string, "null"], maxLength: 60, description: "chave ligada da lista tipo_documento; nulo tira o tipo (spec 074)" }
       responses:
         "204": { description: Renomeado }
         "400": { $ref: "#/components/responses/Problema" }

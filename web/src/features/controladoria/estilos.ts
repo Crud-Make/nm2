@@ -4,6 +4,7 @@ import type { NomeDoIcone } from "./componentes/icones";
 
 export type Area = components["schemas"]["AreaCliente"];
 export type Status = components["schemas"]["StatusCliente"];
+export type Cor = components["schemas"]["CorCliente"];
 
 interface EstiloDaArea {
   rotulo: string;
@@ -72,6 +73,72 @@ export function estiloDaArea(area: Area): EstiloDaArea {
   );
 }
 
+type CorDaPasta = Pick<EstiloDaArea, "texto" | "trilho" | "fundo"> & {
+  rotulo: string;
+};
+
+// paleta de 8 da pasta do cliente (spec 074, cenários 3 e 7); classes literais para o Tailwind achar
+export const CORES: Record<Cor, CorDaPasta> = {
+  azul: {
+    rotulo: "Azul",
+    texto: "text-sky-600 dark:text-sky-400",
+    trilho: "bg-sky-500",
+    fundo: "bg-sky-600",
+  },
+  verde: {
+    rotulo: "Verde",
+    texto: "text-emerald-600 dark:text-emerald-400",
+    trilho: "bg-emerald-500",
+    fundo: "bg-emerald-600",
+  },
+  roxo: {
+    rotulo: "Roxo",
+    texto: "text-purple-600 dark:text-purple-400", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 074)
+    trilho: "bg-purple-500", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 074)
+    fundo: "bg-purple-600", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 074)
+  },
+  laranja: {
+    rotulo: "Laranja",
+    texto: "text-orange-600 dark:text-orange-400",
+    trilho: "bg-orange-500",
+    fundo: "bg-orange-600",
+  },
+  vermelho: {
+    rotulo: "Vermelho",
+    texto: "text-red-600 dark:text-red-400",
+    trilho: "bg-red-500",
+    fundo: "bg-red-600",
+  },
+  rosa: {
+    rotulo: "Rosa",
+    texto: "text-pink-600 dark:text-pink-400",
+    trilho: "bg-pink-500",
+    fundo: "bg-pink-600",
+  },
+  amarelo: {
+    rotulo: "Amarelo",
+    texto: "text-amber-600 dark:text-amber-400",
+    trilho: "bg-amber-500",
+    fundo: "bg-amber-500",
+  },
+  cinza: {
+    rotulo: "Cinza",
+    texto: "text-slate-600 dark:text-slate-300",
+    trilho: "bg-slate-500",
+    fundo: "bg-slate-600",
+  },
+};
+
+export const LISTA_DE_CORES = Object.keys(CORES) as Cor[];
+
+// a cor do cliente manda no ícone, no avatar e na pasta da lista; sem cor, vale a da área (cenário 7)
+export function estiloDaPasta(pasta: { area: Area; cor?: Cor }): EstiloDaArea {
+  const area = estiloDaArea(pasta.area);
+  if (pasta.cor === undefined) return area;
+  const { texto, trilho, fundo } = CORES[pasta.cor];
+  return { ...area, texto, trilho, fundo };
+}
+
 interface EstiloDoStatus {
   rotulo: string;
   disco: string;
@@ -82,14 +149,27 @@ const VERMELHO = "bg-destructive text-white";
 const AZUL = "bg-primary text-primary-foreground";
 const AMARELO = "bg-atencao text-white";
 const VERDE = "bg-emerald-600 text-white";
-const CINZA = "bg-transparent text-muted-foreground ring-1 ring-inset ring-muted-foreground/40";
+const CINZA =
+  "bg-transparent text-muted-foreground ring-1 ring-inset ring-muted-foreground/40";
 
 // 6 etapas em 5 grupos de cor (spec 031, cenário 8; NM ONE status-cliente.ts:9-75)
 export const STATUS: Record<Status, EstiloDoStatus> = {
-  falta_documento: { rotulo: "Falta documento", disco: VERMELHO, icone: "arquivoAlerta" },
+  falta_documento: {
+    rotulo: "Falta documento",
+    disco: VERMELHO,
+    icone: "arquivoAlerta",
+  },
   em_andamento: { rotulo: "Em andamento", disco: AZUL, icone: "caneta" },
-  pronto_para_protocolo: { rotulo: "Pronto para protocolo", disco: AZUL, icone: "enviar" },
-  feito_protocolo: { rotulo: "Feito protocolo", disco: AMARELO, icone: "martelo" },
+  pronto_para_protocolo: {
+    rotulo: "Pronto para protocolo",
+    disco: AZUL,
+    icone: "enviar",
+  },
+  feito_protocolo: {
+    rotulo: "Feito protocolo",
+    disco: AMARELO,
+    icone: "martelo",
+  },
   concluido: { rotulo: "Concluído", disco: VERDE, icone: "ok" },
   acompanhar: { rotulo: "Acompanhar", disco: CINZA, icone: "ampulheta" },
 };
@@ -113,9 +193,24 @@ export function iniciais(nome: string) {
 
 export function formatarDocumento(digitos: string | undefined) {
   if (digitos === undefined || digitos === "") return "CPF não informado";
-  if (digitos.length === 11) return digitos.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
+  if (digitos.length === 11)
+    return digitos.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
   if (digitos.length === 14) {
-    return digitos.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
+    return digitos.replace(
+      /(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,
+      "$1.$2.$3/$4-$5",
+    );
   }
   return digitos;
 }
+
+export type Urgencia = components["schemas"]["UrgenciaCliente"];
+
+// 4 níveis, iguais ao NM ONE (useClientes.ts:83-91); na pasta aparece como "Prioridade" (spec 074)
+export const URGENCIAS: Record<Urgencia, { rotulo: string; texto: string }> = {
+  sem_pressa: { rotulo: "Sem pressa", texto: "text-muted-foreground" },
+  normal: { rotulo: "Normal", texto: "text-foreground" },
+  alta: { rotulo: "Alta", texto: "text-atencao" },
+  urgente: { rotulo: "Urgente", texto: "text-destructive" },
+};
+export const LISTA_DE_URGENCIAS = Object.keys(URGENCIAS) as Urgencia[];

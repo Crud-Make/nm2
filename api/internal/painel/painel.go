@@ -1,4 +1,5 @@
-// Package painel é o Meu Painel (spec 049): junta os números que cada módulo dono calcula; não lê tabela de ninguém.
+// Package painel é o Meu Painel (specs 049 e 068): junta os números que cada módulo dono calcula e, nas próprias
+// queries, só lê (nunca escreve) as tabelas de metas, comprovantes, parcelas, recebimentos e os detalhes das tarefas.
 package painel
 
 import (
@@ -18,19 +19,28 @@ type Nomes func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map
 
 // Empresarial é o schema PainelEmpresarial do contrato.
 type Empresarial struct {
-	Periodo          string        `json:"periodo"`
-	Inicio           string        `json:"inicio"`
-	Fim              string        `json:"fim"`
-	Hoje             string        `json:"hoje"`
-	Saudacao         Saudacao      `json:"saudacao"`
-	Entrou           Entrou        `json:"entrou"`
-	Comprovantes     Comprovantes  `json:"comprovantes"`
-	ContatosNovos    ContatosNovos `json:"contatosNovos"`
-	EmAtraso         EmAtraso      `json:"emAtraso"`
-	Curva            Curva         `json:"curva"`
-	Funil            Funil         `json:"funil"`
-	AConferir        []AConferir   `json:"aConferir"`
-	ProximosSeteDias []DiaAReceber `json:"proximosSeteDias"`
+	Periodo          string           `json:"periodo"`
+	Inicio           string           `json:"inicio"`
+	Fim              string           `json:"fim"`
+	Hoje             string           `json:"hoje"`
+	Saudacao         Saudacao         `json:"saudacao"`
+	Entrou           Entrou           `json:"entrou"`
+	Comprovantes     Comprovantes     `json:"comprovantes"`
+	ContatosNovos    ContatosNovos    `json:"contatosNovos"`
+	EmAtraso         EmAtraso         `json:"emAtraso"`
+	Curva            Curva            `json:"curva"`
+	Funil            Funil            `json:"funil"`
+	AConferir        []AConferir      `json:"aConferir"`
+	ProximosSeteDias []DiaAReceber    `json:"proximosSeteDias"`
+	ProximasParcelas []ProximaParcela `json:"proximasParcelas"`
+}
+
+// ProximaParcela é uma das até 6 parcelas abertas de hoje a hoje + 7 (spec 072, cenário 13).
+type ProximaParcela struct {
+	ParcelaID  string `json:"parcelaId"`
+	Cliente    string `json:"cliente"`
+	Vencimento string `json:"vencimento"`
+	Centavos   int64  `json:"centavos"`
 }
 
 // Saudacao é o cumprimento pela hora de São Paulo, o primeiro nome e as frases do servidor (item 7).
@@ -47,18 +57,22 @@ type Entrou struct {
 	Fio      []int64 `json:"fio"`
 }
 
-// Comprovantes é o cartão dos comprovantes; fica em 0 até a tabela da 038-C existir (nada estimado).
+// Comprovantes é o cartão dos comprovantes do período, sem os descartados, com variação e fio (spec 072, cenários 9 e 10).
 type Comprovantes struct {
-	Total        int64 `json:"total"`
-	Conferidos   int64 `json:"conferidos"`
-	SomaCentavos int64 `json:"somaCentavos"`
+	Total        int64   `json:"total"`
+	Conferidos   int64   `json:"conferidos"`
+	SomaCentavos int64   `json:"somaCentavos"`
+	Variacao     *int64  `json:"variacao"`
+	Fio          []int64 `json:"fio"`
 }
 
 // ContatosNovos é o cartão dos contatos do período, do mês e da fila de triagem (item 1).
 type ContatosNovos struct {
-	Periodo    int64 `json:"periodo"`
-	Mes        int64 `json:"mes"`
-	SemTriagem int64 `json:"semTriagem"`
+	Periodo    int64   `json:"periodo"`
+	Mes        int64   `json:"mes"`
+	SemTriagem int64   `json:"semTriagem"`
+	Variacao   *int64  `json:"variacao"`
+	Fio        []int64 `json:"fio"`
 }
 
 // EmAtraso é o cartão das parcelas vencidas, sem variação (item 1).
@@ -87,7 +101,7 @@ type Funil struct {
 	Etapas      []funil.EtapaContada `json:"etapas"`
 }
 
-// AConferir é um comprovante com situação novo (item 5).
+// AConferir é um comprovante com situação novo, esperando conferência (item 5; spec 072, cenário 10).
 type AConferir struct {
 	ID            string `json:"id"`
 	Cliente       string `json:"cliente"`

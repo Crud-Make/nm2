@@ -3,6 +3,13 @@ import type { ReactNode } from "react";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useTarefasDaPasta, type Tarefa } from "../api/abas";
+import { useProcessosDaPasta } from "../api/abas-ligadas";
+import {
+  useAudienciasDaPasta,
+  useDocumentosDaProducao,
+  useRotuloDaAudiencia,
+  type AudienciaDaPasta,
+} from "../api/agenda";
 import { useAnexos, type Anexo } from "../api/anexos";
 import { useBaremaDaPasta, type BaremaDaPasta } from "../api/barema";
 import type { Pasta } from "../api/pasta";
@@ -12,8 +19,8 @@ import {
   compromissos,
   faltando,
   historico,
-  primeiraLinha,
   proximaProvidencia,
+  type Compromisso,
   type Evento,
 } from "./resumo-360";
 
@@ -24,27 +31,41 @@ export function Visao360({ pasta }: { pasta: Pasta }) {
   const barema = useBaremaDaPasta(pasta.id);
   const anexos = useAnexos(pasta.id);
   const tarefas = useTarefasDaPasta(pasta.id);
-  if (barema.isPending || anexos.isPending || tarefas.isPending) {
+  const audiencias = useAudienciasDaPasta(pasta.id);
+  const consultas = [barema, anexos, tarefas, audiencias];
+  if (
+    barema.isPending ||
+    anexos.isPending ||
+    tarefas.isPending ||
+    audiencias.isPending
+  ) {
     return (
       <Carregando rotulo="Carregando visão da pasta">
         <Esqueleto className="h-40" />
       </Carregando>
     );
   }
-  if (barema.isError || anexos.isError || tarefas.isError) {
+  if (
+    barema.isError ||
+    anexos.isError ||
+    tarefas.isError ||
+    audiencias.isError
+  ) {
     return (
       <EstadoErro
         mensagem="Não foi possível montar a visão da pasta. Confira a conexão e tente de novo."
-        aoTentar={() => {
-          void barema.refetch();
-          void anexos.refetch();
-          void tarefas.refetch();
-        }}
+        aoTentar={() => consultas.forEach((c) => void c.refetch())}
       />
     );
   }
   return (
-    <Conteudo pasta={pasta} barema={barema.data} anexos={anexos.data} tarefas={tarefas.data} />
+    <Conteudo
+      pasta={pasta}
+      barema={barema.data}
+      anexos={anexos.data}
+      tarefas={tarefas.data}
+      audiencias={audiencias.data}
+    />
   );
 }
 
@@ -75,16 +96,20 @@ interface Dados {
   barema: BaremaDaPasta;
   anexos: Anexo[];
   tarefas: Tarefa[];
+  audiencias: AudienciaDaPasta[];
 }
 
-function Conteudo({ pasta, barema: b, anexos, tarefas }: Dados) {
+function Conteudo({ pasta, barema: b, anexos, tarefas, audiencias }: Dados) {
   return (
     <div className="grid gap-6 lg:grid-cols-3">
       <div className="space-y-6 lg:col-span-2">
         <Bloco titulo="Resumo Inteligente">
           <p>
-            Próxima providência: <strong>{proximaProvidencia(b, tarefas)}</strong>
+            Próxima providência:{" "}
+            <strong>{proximaProvidencia(b, tarefas)}</strong>
           </p>
+          <Contagens pastaId={pasta.id} />
+          <ProximaAudiencia audiencia={audiencias[0]} />
           {b.percentual !== undefined && (
             <p className="text-muted-foreground">
               Documentação {b.percentual}% completa
@@ -104,7 +129,7 @@ function Conteudo({ pasta, barema: b, anexos, tarefas }: Dados) {
             <Par rotulo="Estagiário">{pasta.estagiario?.nome ?? "—"}</Par>
           </dl>
         </Bloco>
-        <Compromissos tarefas={compromissos(tarefas)} />
+        <Compromissos itens={compromissos(tarefas, audiencias)} />
       </div>
     </div>
   );
@@ -131,17 +156,50 @@ function Historico({ eventos }: { eventos: Evento[] }) {
   );
 }
 
-function Compromissos({ tarefas: agenda }: { tarefas: (Tarefa & { prazo: string })[] }) {
+// "N processo(s) · N documento(s) na Produção Jurídica" (ClientePastaPage.tsx:247-252)
+function Contagens({ pastaId }: { pastaId: string }) {
+  const processos = useProcessosDaPasta(pastaId);
+  const documentos = useDocumentosDaProducao(pastaId);
+  if (processos.isError || documentos.isError) {
+    return <Vazio>Não foi possível contar processos e documentos.</Vazio>;
+  }
+  if (processos.isPending || documentos.isPending)
+    return <Esqueleto className="h-4 w-64" />;
+  return (
+    <p className="text-muted-foreground tabular-nums">
+      {processos.data.length} processo(s) · {documentos.data.length}{" "}
+      documento(s) na Produção Jurídica
+    </p>
+  );
+}
+
+function ProximaAudiencia({ audiencia }: { audiencia?: AudienciaDaPasta }) {
+  const rotulo = useRotuloDaAudiencia();
+  if (audiencia === undefined) return null;
+  return (
+    <p>
+      Próxima audiência:{" "}
+      <strong>
+        {rotulo(audiencia.tipo)} em {dataEHora(audiencia.dataHora)}
+      </strong>
+    </p>
+  );
+}
+
+function Compromissos({ itens }: { itens: Compromisso[] }) {
   return (
     <Bloco titulo="Próximos compromissos">
-      {agenda.length === 0 ? (
+      {itens.length === 0 ? (
         <Vazio>Nada agendado.</Vazio>
       ) : (
         <ul className="space-y-1.5 text-xs">
-          {agenda.map((t) => (
-            <li key={t.id} className={t.fatal ? "text-destructive" : undefined}>
-              <span className="tabular-nums">{dataEHora(t.prazo)}</span> —{" "}
-              {primeiraLinha(t.descricao)}
+          {itens.map((c) => (
+            <li
+              key={c.id}
+              className={c.urgente ? "text-destructive" : undefined}
+            >
+              <span className="tabular-nums">{dataEHora(c.data)}</span> —{" "}
+              {c.texto}
             </li>
           ))}
         </ul>

@@ -58,9 +58,17 @@ function ListaDoChat(p: {
   );
 }
 
-export function TelaDoChat({ euId }: { euId: string }) {
+// conversaInicial vem de /chat?conversa=<id> (a marcação fora da pasta): abre quando a lista chega
+export function TelaDoChat({ euId, conversaInicial }: { euId: string; conversaInicial?: string }) {
   const [nova, setNova] = useState(false);
-  const [aberta, setAberta] = useState<ConversaChat>();
+  const [escolhida, setEscolhida] = useState<ConversaChat>();
+  const [inicial, setInicial] = useState(conversaInicial);
+  const todas = useConversas("todas", "");
+  const aberta = escolhida ?? todas.data?.find((c) => c.id === inicial);
+  const setAberta = (c: ConversaChat | undefined) => {
+    setInicial(undefined);
+    setEscolhida(c);
+  };
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background">
       <ListaDoChat aberta={aberta?.id} aoAbrir={setAberta} aoNova={() => setNova(true)} />

@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 import type { MensagemChat } from "../api/mensagens";
 import { EMOJIS, useReagir, type Emoji } from "../api/reacoes";
 import { textoDoErro } from "../formatacao";
+import { IconeChat } from "./icones";
 
 // a mesma reação de novo tira (spec 041, item 14)
 function useAlternar(m: MensagemChat, euId: string) {
@@ -72,24 +73,38 @@ function OpcaoDeEmoji(p: {
   );
 }
 
-export function EscolherReacao(p: { m: MensagemChat; euId: string }) {
+// compacta: só o ícone, para a barra que aparece no hover da mensagem da pasta (spec 074)
+export function EscolherReacao(p: { m: MensagemChat; euId: string; compacta?: boolean }) {
   const { reagir, minha, alternar } = useAlternar(p.m, p.euId);
   const [aberto, setAberto] = useState(false);
   return (
     <div className="relative">
-      <Button
-        variante="fantasma"
-        className="h-7 px-2 text-xs"
-        aria-expanded={aberto}
-        onClick={() => setAberto((a) => !a)}
-      >
-        Reagir
-      </Button>
+      {p.compacta ? (
+        <button
+          type="button"
+          aria-label="Reagir"
+          title="Reagir"
+          aria-expanded={aberto}
+          onClick={() => setAberto((a) => !a)}
+          className="grid size-7 place-items-center rounded-md hover:bg-pairar hover:text-foreground"
+        >
+          <IconeChat nome="sorriso" classe="size-3.5" />
+        </button>
+      ) : (
+        <Button
+          variante="fantasma"
+          className="h-7 px-2 text-xs"
+          aria-expanded={aberto}
+          onClick={() => setAberto((a) => !a)}
+        >
+          Reagir
+        </Button>
+      )}
       {aberto && (
         <div
           role="group"
           aria-label="Reações"
-          className="absolute bottom-full z-10 mb-1 flex gap-0.5 rounded-lg border bg-card p-1 shadow-flutuante"
+          className={`absolute bottom-full z-10 mb-1 flex gap-0.5 rounded-lg border bg-card p-1 shadow-flutuante ${p.compacta ? "right-0" : ""}`}
         >
           {EMOJIS.map((emoji) => (
             <OpcaoDeEmoji

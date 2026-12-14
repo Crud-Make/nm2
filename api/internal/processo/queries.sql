@@ -59,7 +59,8 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
        pz.cumprido_em AS prazo_cumprido_em,
        m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
-       cl.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
        COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
@@ -68,13 +69,15 @@ LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-LEFT JOIN usuarios ua ON ua.tenant_id = cl.tenant_id AND ua.id = cl.advogado_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR l.situacao IS DISTINCT FROM 'lida')
   AND (NOT sqlc.arg(so_com_prazo)::bool OR pz.id IS NOT NULL)
   AND (sqlc.arg(ciencia)::text = '' OR (sqlc.arg(ciencia)::text = 'dada') = (m.ciencia_em IS NOT NULL))
-  AND (sqlc.narg(advogado_id)::uuid IS NULL OR cl.advogado_id = sqlc.narg(advogado_id)::uuid)
+  AND (sqlc.narg(advogado_id)::uuid IS NULL OR COALESCE(cx.responsavel_id, cl.advogado_id) = sqlc.narg(advogado_id)::uuid)
+  AND (sqlc.narg(caixa_filtro)::uuid IS NULL OR m.caixa_id = sqlc.narg(caixa_filtro)::uuid)
   AND (sqlc.arg(tribunal)::text = ''
        OR COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2)) = sqlc.arg(tribunal)::text)
   AND (m.recebido_em, m.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
@@ -91,7 +94,8 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
        pz.cumprido_em AS prazo_cumprido_em,
        m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
-       cl.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
        COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
@@ -100,7 +104,8 @@ LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-LEFT JOIN usuarios ua ON ua.tenant_id = cl.tenant_id AND ua.id = cl.advogado_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
 
 -- name: LigarProcesso :one
@@ -130,7 +135,7 @@ SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = sqlc.arg(tenant_id) AND
 
 -- name: SituacaoEmail :one
 -- A caixa ligada e quando chegou o último e-mail que virou movimentação (nulo se nenhum).
-SELECT c.endereco,
+SELECT c.endereco, c.lido_em,
        (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
 FROM contas_email c
 WHERE c.tenant_id = $1 AND c.provedor = $2;
@@ -534,26 +539,29 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 SELECT EXISTS (SELECT 1 FROM movimentacoes WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id))::bool;
 
 -- name: MovimentacoesPorAdvogado :many
-SELECT cl.advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
+-- O responsável da caixa por onde chegou vence o advogado do cliente (spec 073, cenário 5).
+SELECT COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
        count(*) FILTER (WHERE m.ciencia_em IS NULL)::int AS pendentes, count(*)::int AS total
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-LEFT JOIN usuarios u ON u.tenant_id = cl.tenant_id AND u.id = cl.advogado_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = sqlc.arg(tenant_id)
-GROUP BY cl.advogado_id, u.nome
+GROUP BY COALESCE(cx.responsavel_id, cl.advogado_id), u.nome
 ORDER BY pendentes DESC, advogado_nome;
 
 -- Caixas de movimentação (NM ONE, EmailsDeMovimentacao.tsx).
 
 -- name: ListarCaixasMovimentacao :many
-SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa,
+SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa, COALESCE(u.nome, '')::text AS responsavel_nome,
        count(m.id) AS total_recebidas, max(m.recebido_em)::timestamptz AS ultima_recebida_em
 FROM caixas_movimentacao c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.responsavel_id
 LEFT JOIN movimentacoes m ON m.tenant_id = c.tenant_id AND m.caixa_id = c.id
 WHERE c.tenant_id = $1
-GROUP BY c.id
+GROUP BY c.id, u.nome
 ORDER BY c.nome;
 
 -- name: CriarCaixaMovimentacao :one

@@ -1,11 +1,11 @@
 import { cn } from "cn";
-import type { UIEvent } from "react";
+import { useState, type UIEvent } from "react";
 
 import type { components } from "@/api/esquema";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useMovimentacoes } from "../api/movimentacoes";
+import { useCaixasDeEmail, useMovimentacoes } from "../api/movimentacoes";
 import { formatarCnj, horario } from "../formatacao";
 
 type Movimentacao = components["schemas"]["Movimentacao"];
@@ -27,17 +27,34 @@ export function ListaDeMovimentacoes({
   aberta,
   aoMudar,
 }: FiltrosDeMovimentacoes) {
-  const consulta = useMovimentacoes({ semCliente, leitura, prazo });
+  const [caixaId, setCaixaId] = useState("");
+  const consulta = useMovimentacoes({ semCliente, leitura, prazo, caixaId: caixaId || undefined });
+  const caixas = useCaixasDeEmail();
   return (
     <div className="flex h-full flex-col">
-      <label className="flex items-center gap-2 px-4 py-3 text-sm">
-        <input
-          type="checkbox"
-          checked={semCliente}
-          onChange={(e) => aoMudar({ semCliente: e.target.checked })}
-        />
-        Só sem cliente
-      </label>
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={semCliente}
+            onChange={(e) => aoMudar({ semCliente: e.target.checked })}
+          />
+          Só sem cliente
+        </label>
+        {(caixas.data ?? []).length > 0 && (
+          <select
+            aria-label="Filtrar por caixa de e-mail"
+            value={caixaId}
+            onChange={(e) => setCaixaId(e.target.value)}
+            className="h-8 min-w-0 rounded-lg border border-input bg-card px-2 text-xs"
+          >
+            <option value="">Todas as caixas</option>
+            {(caixas.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>{c.nome}</option>
+            ))}
+          </select>
+        )}
+      </div>
       <div className="min-h-0 flex-1">
         <Corpo consulta={consulta} semCliente={semCliente} aberta={aberta} aoMudar={aoMudar} />
       </div>
@@ -151,6 +168,11 @@ function Linha({ item, aberta, aoAbrir }: LinhaProps) {
         )}
       </span>
       <span className="mt-0.5 block truncate text-xs text-muted-foreground">{resumo}</span>
+      {item.caixa !== undefined && (
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+          chegou por {item.caixa.nome}
+        </span>
+      )}
     </button>
   );
 }

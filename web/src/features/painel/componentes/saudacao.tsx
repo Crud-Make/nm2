@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 
-import type { PainelEmpresarial, Periodo } from "../api/painel";
+import type { Periodo } from "../api/painel";
 import { dataDaSaudacao } from "../formatacao";
 
 const OPCOES: { valor: Periodo; rotulo: string }[] = [
@@ -61,7 +61,7 @@ export function SaudacaoDoPainel({
   hoje,
   children,
 }: {
-  saudacao: PainelEmpresarial["saudacao"];
+  saudacao: { cumprimento: string; primeiroNome: string | null; frases: readonly string[] };
   hoje: string;
   children?: ReactNode;
 }) {

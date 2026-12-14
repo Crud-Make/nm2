@@ -5,6 +5,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { type Caixa, useCaixas, useLigarCaixa, useRemoverCaixa } from "../api/caixas";
 import { ComoLigar } from "./como-ligar";
+import { EditarCaixa } from "./editar-caixa";
 import { NovaCaixa } from "./nova-caixa";
 
 const quando = (iso: string) =>
@@ -16,6 +17,7 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
   const remover = useRemoverCaixa();
   const [aberto, setAberto] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
+  const [editando, setEditando] = useState(false);
 
   return (
     <li className="space-y-3 border-b px-4 py-3 last:border-b-0">
@@ -28,7 +30,9 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
             </span>
             {!caixa.ativa && <span className="text-xs text-atencao">desligada</span>}
           </div>
-          <p className="truncate text-xs text-muted-foreground">{caixa.emailOrigem}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {caixa.emailOrigem} · {caixa.responsavelNome ? `responsável: ${caixa.responsavelNome}` : "sem responsável"}
+          </p>
           {caixa.ultimaRecebidaEm && (
             <p className="text-xs text-muted-foreground">último aviso em {quando(caixa.ultimaRecebidaEm)}</p>
           )}
@@ -36,6 +40,9 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
         <div className="flex shrink-0 gap-1">
           <Button variante="contorno" className="h-8 px-3 text-xs" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
             Como ligar
+          </Button>
+          <Button variante="fantasma" className="h-8 px-3 text-xs" aria-expanded={editando} onClick={() => setEditando(!editando)}>
+            Editar
           </Button>
           <Button
             variante="fantasma"
@@ -67,6 +74,7 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
           </div>
         </div>
       )}
+      {editando && <EditarCaixa caixa={caixa} aoFechar={() => setEditando(false)} />}
       {aberto && <ComoLigar emailOrigem={caixa.emailOrigem} encaminharPara={p.encaminharPara} />}
     </li>
   );
@@ -84,6 +92,15 @@ export function EmailsDeMovimentacao() {
           <p className="text-xs text-muted-foreground">
             Um por advogado. O aviso que o tribunal manda é encaminhado para a plataforma.
           </p>
+          {caixas.data && (
+            <p className="text-xs text-muted-foreground">
+              {caixas.data.encaminharPara === null
+                ? "Outlook do escritório não conectado: conecte em Conexões para começar a ler."
+                : caixas.data.lidoEm
+                  ? `Outlook lido pela última vez em ${quando(caixas.data.lidoEm)}`
+                  : "Outlook conectado, ainda não lido."}
+            </p>
+          )}
         </div>
         {!novo && <Button className="h-8 text-xs" onClick={() => setNovo(true)}>Adicionar e-mail</Button>}
       </header>

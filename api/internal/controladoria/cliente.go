@@ -1,6 +1,8 @@
 package controladoria
 
 import (
+	"time"
+
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
@@ -41,7 +43,12 @@ type ClienteDaCarteira struct {
 	Advogado   *Responsavel `json:"advogado,omitempty"`
 	Estagiario *Responsavel `json:"estagiario,omitempty"`
 	Processos  int64        `json:"processos"`
+	Cor        string       `json:"cor,omitempty"`
 	Barema     Progresso    `json:"barema"`
+	// Selos da linha e data relativa (spec 071, cenário 3).
+	AudienciaMarcada bool      `json:"audienciaMarcada"`
+	PrazoFatal       bool      `json:"prazoFatal"`
+	AtualizadoEm     time.Time `json:"atualizadoEm"`
 }
 
 // responsavel monta o responsável só quando a pasta tem um.

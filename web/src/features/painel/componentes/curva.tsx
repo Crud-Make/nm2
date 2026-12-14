@@ -167,6 +167,7 @@ export function CurvaDaMeta({ dados }: { dados: PainelEmpresarial }) {
   const pct = dados.curva.pctMeta;
   return (
     <Bloco
+      className="h-full"
       icone="alvo"
       titulo={`Caminho até a meta da ${palavraDoPeriodo(dados.periodo)}`}
       subtitulo={subtitulo(dados)}

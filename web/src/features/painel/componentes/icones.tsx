@@ -22,6 +22,16 @@ const TRACOS = {
   seta: ["M5 12h14", "m12 5 7 7-7 7"],
   sobe: ["M16 7h6v6", "m22 7-8.5 8.5-5-5L2 17"],
   desce: ["M16 17h6v-6", "m22 17-8.5-8.5-5 5L2 7"],
+  certo: ["M21.8 10A10 10 0 1 1 17 3.34", "m9 11 3 3L22 4"],
+  relogio: ["M12 6v6l4 2"],
+  esquerda: ["m15 18-6-6 6-6"],
+  direita: ["m9 18 6-6-6-6"],
+  mais: ["M5 12h14", "M12 5v14"],
+  video: [
+    "m16 13 5.2 3.5a.5.5 0 0 0 .8-.4V7.9a.5.5 0 0 0-.8-.4L16 11",
+    "M2 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2Z",
+  ],
+  local: ["M20 10c0 5-5.5 10.2-7.4 11.8a1 1 0 0 1-1.2 0C9.5 20.2 4 15 4 10a8 8 0 0 1 16 0"],
 } as const;
 
 const CIRCULOS: Partial<Record<NomeDoIcone, readonly (readonly [string, string, string])[]>> = {
@@ -33,6 +43,8 @@ const CIRCULOS: Partial<Record<NomeDoIcone, readonly (readonly [string, string, 
   ],
   funil: [],
   calendario: [["16", "16", "6"]],
+  relogio: [["12", "12", "10"]],
+  local: [["12", "10", "3"]],
 };
 
 export type NomeDoIcone = keyof typeof TRACOS;

@@ -1,10 +1,25 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { PastaDaCarteira } from "../api/clientes";
+import { dataRelativa } from "./marcas-da-pasta";
 import { campoDoErro } from "./nova-pasta";
 import { paginasVisiveis } from "./paginacao";
 import { TelaDaControladoria } from "./tela-da-controladoria";
@@ -16,7 +31,10 @@ afterAll(() => servidor.close());
 
 const ANA = { id: "00000000-0000-4000-8000-000000000001", nome: "Ana Exemplo" };
 
-function exemplo(n: number, extra: Partial<PastaDaCarteira> = {}): PastaDaCarteira {
+function exemplo(
+  n: number,
+  extra: Partial<PastaDaCarteira> = {},
+): PastaDaCarteira {
   return {
     id: `00000000-0000-4000-8000-0000000001${String(n).padStart(2, "0")}`,
     nome: `Cliente Exemplo ${String(n).padStart(2, "0")}`,
@@ -32,24 +50,33 @@ interface Estado {
   pastas: PastaDaCarteira[];
   consultas: URLSearchParams[];
   chaves: (string | null)[];
+  status: string[];
 }
 
 function handlers(estado: Estado) {
   return [
-    http.get("*/v1/usuarios", () => HttpResponse.json({ itens: [{ ...ANA, papel: "atendente" }] })),
+    http.get("*/v1/usuarios", () =>
+      HttpResponse.json({ itens: [{ ...ANA, papel: "atendente" }] }),
+    ),
     http.get("*/v1/clientes/resumo", () =>
       HttpResponse.json({
         total: estado.pastas.length,
         ativas: estado.pastas.filter((p) => p.status !== "concluido").length,
+        documentosPendentes: 7,
+        audienciaMarcada: 1,
+        prazosFatais: 2,
       }),
     ),
     http.get("*/v1/clientes", ({ request }) => {
       const q = new URL(request.url).searchParams;
       estado.consultas.push(q);
       const pagina = Number(q.get("pagina") ?? "1");
-      const filtradas = estado.pastas.filter((p) =>
-        q.get("foco") === "ativas" ? p.status !== "concluido" : true,
-      );
+      const foco = q.get("foco");
+      const filtradas = estado.pastas.filter((p) => {
+        if (foco === "ativas") return p.status !== "concluido";
+        if (foco === "documentos") return p.barema.recebidos < p.barema.total;
+        return true;
+      });
       return HttpResponse.json({
         itens: filtradas.slice((pagina - 1) * 12, pagina * 12),
         total: filtradas.length,
@@ -59,7 +86,10 @@ function handlers(estado: Estado) {
     }),
     http.post("*/v1/clientes", async ({ request }) => {
       estado.chaves.push(request.headers.get("Idempotency-Key"));
-      const corpo = (await request.json()) as { nome: string; cpfCnpj?: string };
+      const corpo = (await request.json()) as {
+        nome: string;
+        cpfCnpj?: string;
+      };
       if (corpo.cpfCnpj === "111") {
         return HttpResponse.json(
           { status: 422, title: "CPF/CNPJ inválido: confira os dígitos" },
@@ -70,6 +100,21 @@ function handlers(estado: Estado) {
       estado.pastas = [nova, ...estado.pastas];
       return HttpResponse.json(nova, { status: 201 });
     }),
+    http.patch("*/v1/clientes/:id", async ({ params, request }) => {
+      const corpo = (await request.json()) as {
+        status: PastaDaCarteira["status"];
+      };
+      estado.status.push(corpo.status);
+      estado.pastas = estado.pastas.map((p) =>
+        p.id === params.id ? { ...p, status: corpo.status } : p,
+      );
+      return HttpResponse.json({
+        id: params.id,
+        nome: "x",
+        area: "civel",
+        status: corpo.status,
+      });
+    }),
     http.delete("*/v1/clientes/:id", ({ params }) => {
       estado.pastas = estado.pastas.filter((p) => p.id !== params.id);
       return new HttpResponse(null, { status: 204 });
@@ -77,64 +122,180 @@ function handlers(estado: Estado) {
   ];
 }
 
-function montar(pastas: PastaDaCarteira[], admin = true, extra: HttpHandler[] = []) {
-  const estado: Estado = { pastas, consultas: [], chaves: [] };
+function montar(
+  pastas: PastaDaCarteira[],
+  admin = true,
+  extra: HttpHandler[] = [],
+  aoAbrir: (id: string) => void = () => undefined,
+) {
+  const estado: Estado = { pastas, consultas: [], chaves: [], status: [] };
   servidor.use(...extra, ...handlers(estado));
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaControladoria admin={admin} aoAbrir={() => undefined} />
+      <TelaDaControladoria admin={admin} aoAbrir={aoAbrir} />
     </QueryClientProvider>,
   );
   return estado;
 }
 
 describe("lista da Controladoria", () => {
-  it("mostra a linha com status, área, CPF, processos e responsáveis; documentos ainda indisponíveis", async () => {
+  it("mostra a linha com status, área, CPF, processos, responsáveis, sinais e documentos", async () => {
     montar([
-      exemplo(1, { cpfCnpj: "52998224725", processos: 2, advogado: ANA, status: "concluido" }),
+      exemplo(1, {
+        cpfCnpj: "52998224725",
+        processos: 2,
+        advogado: ANA,
+        status: "concluido",
+      }),
     ]);
     const lista = await screen.findByRole("list", { name: "Pastas" });
     expect(within(lista).getByText("Cliente Exemplo 01")).toBeTruthy();
-    expect(within(lista).getByLabelText(/^Status de Cliente Exemplo 01: Concluído\./)).toBeTruthy();
+    expect(
+      within(lista).getByLabelText(
+        /^Status de Cliente Exemplo 01: Concluído\./,
+      ),
+    ).toBeTruthy();
     expect(within(lista).getByText("Previdenciário")).toBeTruthy();
     expect(within(lista).getByText("529.982.247-25")).toBeTruthy();
     expect(within(lista).getByTitle("Processos").textContent).toBe("2");
-    expect(within(lista).getByTitle("Advogado: Ana Exemplo").textContent).toBe("AE");
-    expect(within(lista).getByTitle("Documentos: ainda não disponível")).toBeTruthy();
+    expect(within(lista).getByTitle("Advogado: Ana Exemplo").textContent).toBe(
+      "AE",
+    );
+    expect(
+      within(lista).getByTitle("Nenhum barema atribuído a esta pasta"),
+    ).toBeTruthy();
+  });
+
+  it("chip de documentos, sinais de audiência e prazo, e a linha inteira abre a pasta", async () => {
+    const aoAbrir = vi.fn();
+    const pasta = exemplo(1, {
+      barema: { recebidos: 3, total: 5 },
+      audienciaMarcada: true,
+      prazoFatal: true,
+    });
+    montar(
+      [pasta, exemplo(2, { barema: { recebidos: 4, total: 4 } })],
+      false,
+      [],
+      aoAbrir,
+    );
+    const lista = await screen.findByRole("list", { name: "Pastas" });
+    expect(
+      within(lista).getByTitle("2 de 5 documentos faltando").textContent,
+    ).toBe("2/5");
+    expect(within(lista).getByTitle("Documentação completa").textContent).toBe(
+      "ok",
+    );
+    expect(within(lista).getByText("Audiência marcada")).toBeTruthy();
+    expect(within(lista).getByText("Prazo fatal em aberto")).toBeTruthy();
+    fireEvent.click(within(lista).getAllByRole("listitem")[0] ?? lista);
+    expect(aoAbrir).toHaveBeenCalledWith(pasta.id);
+    fireEvent.click(screen.getByRole("button", { name: "Visão em grade" }));
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Abrir a pasta de Cliente Exemplo 02",
+      }),
+    );
+    expect(aoAbrir).toHaveBeenLastCalledWith(exemplo(2).id);
+    expect(screen.getByText("2 pendentes")).toBeTruthy();
+  });
+});
+
+describe("linha, status e números do topo (spec 071)", () => {
+  it("data relativa em hoje, ontem e dd/mm/aaaa no fuso do escritório", () => {
+    const agora = new Date("2026-12-14T18:00:00Z");
+    expect(dataRelativa("2026-12-14T17:32:00Z", agora)).toBe("Hoje, 14:32");
+    expect(dataRelativa("2026-12-13T12:05:00Z", agora)).toBe("Ontem, 09:05");
+    expect(dataRelativa("2026-11-02T12:00:00Z", agora)).toBe("02/11/2026");
+  });
+
+  it("troca o status pelo menu agrupado e desfaz voltando ao anterior", async () => {
+    const estado = montar([exemplo(1)]);
+    fireEvent.click(
+      await screen.findByLabelText(/^Status de Cliente Exemplo 01/),
+    );
+    const grupo = screen.getByRole("group", { name: "Em andamento" });
+    expect(within(grupo).getByText("Pronto para protocolo")).toBeTruthy();
+    fireEvent.click(
+      within(grupo).getByRole("button", { name: /Em andamento/ }),
+    );
+    expect(
+      await screen.findByText("Cliente Exemplo 01: Em andamento"),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Desfazer" }));
+    await waitFor(() =>
+      expect(estado.status).toEqual(["em_andamento", "falta_documento"]),
+    );
   });
 
   it("status desconhecido aparece como falta documento", async () => {
     const estranho = { ...exemplo(1), status: "sumido" };
     const bruto = () =>
-      HttpResponse.json({ itens: [estranho], total: 1, pagina: 1, porPagina: 12 });
+      HttpResponse.json({
+        itens: [estranho],
+        total: 1,
+        pagina: 1,
+        porPagina: 12,
+      });
     montar([], true, [http.get("*/v1/clientes", bruto)]);
     expect(
-      await screen.findByLabelText(/^Status de Cliente Exemplo 01: Falta documento\./),
+      await screen.findByLabelText(
+        /^Status de Cliente Exemplo 01: Falta documento\./,
+      ),
     ).toBeTruthy();
   });
 
   it("vazio sem filtro pede a primeira pasta; erro oferece tentar de novo", async () => {
     montar([]);
-    expect(await screen.findByText("Cadastre a primeira pasta de cliente")).toBeTruthy();
+    expect(
+      await screen.findByText("Cadastre a primeira pasta de cliente"),
+    ).toBeTruthy();
     servidor.use(
       http.get("*/v1/clientes", () =>
         HttpResponse.json({ status: 500, title: "x" }, { status: 500 }),
       ),
     );
     fireEvent.click(screen.getByRole("button", { name: "Visão em grade" }));
-    fireEvent.change(screen.getByLabelText("Pesquisar pastas"), { target: { value: "x" } });
-    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Pesquisar pastas"), {
+      target: { value: "x" },
+    });
+    expect(
+      await screen.findByRole("button", { name: "Tentar de novo" }),
+    ).toBeTruthy();
   });
 
   it("o número de pastas ativas filtra a lista e o vazio com filtro oferece limpar", async () => {
     const estado = montar([exemplo(1, { status: "concluido" })]);
-    fireEvent.click(await screen.findByRole("button", { name: /pastas ativas/ }));
-    expect(await screen.findByText("Ajuste os filtros para ver mais resultados")).toBeTruthy();
+    fireEvent.click(
+      await screen.findByRole("button", { name: /pastas ativas/ }),
+    );
+    expect(
+      await screen.findByText("Ajuste os filtros para ver mais resultados"),
+    ).toBeTruthy();
     expect(estado.consultas.at(-1)?.get("foco")).toBe("ativas");
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(await screen.findByText("Cliente Exemplo 01")).toBeTruthy();
-    expect(screen.getByText(/documentos pendentes/).textContent).toContain("—");
+    fireEvent.click(
+      screen.getByRole("button", { name: /documentos pendentes/ }),
+    );
+    await waitFor(() =>
+      expect(estado.consultas.at(-1)?.get("foco")).toBe("documentos"),
+    );
+    expect(
+      screen.getByRole("button", { name: /prazos fatais/ }).textContent,
+    ).toContain("2");
+  });
+
+  it("o filtro de área mostra a contagem da lista carregada", async () => {
+    montar([exemplo(1), exemplo(2), exemplo(3, { area: "civel" })]);
+    await screen.findByText("Cliente Exemplo 01");
+    fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
+    expect(
+      await screen.findByRole("option", { name: "Todas as áreas (3)" }),
+    ).toBeTruthy();
   });
 
   it("pagina de 12 em 12 e o filtro volta à página 1", async () => {
@@ -143,55 +304,83 @@ describe("lista da Controladoria", () => {
     fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
     expect(await screen.findByText("13–14 de 14 pastas")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
-    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "em_andamento" } });
-    await waitFor(() => expect(estado.consultas.at(-1)?.get("pagina")).toBe("1"));
+    fireEvent.change(screen.getByLabelText("Status"), {
+      target: { value: "em_andamento" },
+    });
+    await waitFor(() =>
+      expect(estado.consultas.at(-1)?.get("pagina")).toBe("1"),
+    );
     expect(estado.consultas.at(-1)?.get("status")).toBe("em_andamento");
     expect(paginasVisiveis(5, 9)).toEqual([1, -1, 4, 5, 6, -1, 9]);
   });
 });
 
 describe("nova pasta e apagar", () => {
-  it("cria com Idempotency-Key, mostra o 422 no campo e a pasta aparece sem recarregar", async () => {
-    const estado = montar([exemplo(1)]);
+  it("cria com Idempotency-Key, mostra o 422 no campo e abre a pasta nova", async () => {
+    const aoAbrir = vi.fn();
+    const estado = montar([exemplo(1)], true, [], aoAbrir);
     fireEvent.click(await screen.findByRole("button", { name: "Nova Pasta" }));
     const form = screen.getByRole("dialog");
     fireEvent.click(within(form).getByRole("button", { name: "Criar pasta" }));
-    expect(within(form).getByRole("alert").textContent).toBe("Nome do cliente é obrigatório");
+    expect(within(form).getByRole("alert").textContent).toBe(
+      "Nome do cliente é obrigatório",
+    );
     fireEvent.change(within(form).getByLabelText("Nome completo *"), {
       target: { value: "Maria Nova" },
     });
     fireEvent.change(within(form).getByLabelText("Área jurídica *"), {
       target: { value: "civel" },
     });
-    fireEvent.change(within(form).getByLabelText("CPF/CNPJ"), { target: { value: "111" } });
+    fireEvent.change(within(form).getByLabelText("CPF/CNPJ"), {
+      target: { value: "111" },
+    });
     fireEvent.click(within(form).getByRole("button", { name: "Criar pasta" }));
-    expect(await within(form).findByText("CPF/CNPJ inválido: confira os dígitos")).toBeTruthy();
-    fireEvent.change(within(form).getByLabelText("CPF/CNPJ"), { target: { value: "" } });
+    expect(
+      await within(form).findByText("CPF/CNPJ inválido: confira os dígitos"),
+    ).toBeTruthy();
+    fireEvent.change(within(form).getByLabelText("CPF/CNPJ"), {
+      target: { value: "" },
+    });
     fireEvent.click(within(form).getByRole("button", { name: "Criar pasta" }));
-    expect(await screen.findByText("Maria Nova")).toBeTruthy();
-    expect(screen.queryByRole("dialog")).toBeNull();
+    await waitFor(() => expect(aoAbrir).toHaveBeenCalledWith(exemplo(99).id));
     expect(estado.chaves[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(estado.chaves[1]).toBe(estado.chaves[0]);
-    expect(campoDoErro("Responsável não é da equipe do escritório")).toBe("responsavel");
+    expect(campoDoErro("Responsável não é da equipe do escritório")).toBe(
+      "responsavel",
+    );
   });
 
   it("apagar pede confirmação e a pasta some da lista", async () => {
     montar([exemplo(1), exemplo(2)]);
     fireEvent.click(
-      await screen.findByRole("button", { name: "Ações da pasta de Cliente Exemplo 01" }),
+      await screen.findByRole("button", {
+        name: "Ações da pasta de Cliente Exemplo 01",
+      }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Apagar pasta" }));
     const dialogo = screen.getByRole("dialog");
     expect(within(dialogo).getByText("Cliente Exemplo 01")).toBeTruthy();
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Apagar pasta" }));
-    await waitFor(() => expect(screen.queryByText("Cliente Exemplo 01")).toBeNull());
+    fireEvent.click(
+      within(dialogo).getByRole("button", { name: "Apagar pasta" }),
+    );
+    await waitFor(() =>
+      expect(screen.queryByText("Cliente Exemplo 01")).toBeNull(),
+    );
     expect(screen.getByText("Cliente Exemplo 02")).toBeTruthy();
   });
 
-  it("sem ser admin não vê Nova Pasta nem o menu de apagar", async () => {
-    montar([exemplo(1)], false);
+  it("sem ser admin não vê Nova Pasta nem Apagar, mas o menu abre a pasta", async () => {
+    const aoAbrir = vi.fn();
+    montar([exemplo(1)], false, [], aoAbrir);
     await screen.findByText("Cliente Exemplo 01");
     expect(screen.queryByRole("button", { name: "Nova Pasta" })).toBeNull();
-    expect(screen.queryByRole("button", { name: /Ações da pasta/ })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Ações da pasta de Cliente Exemplo 01",
+      }),
+    );
+    expect(screen.queryByRole("button", { name: "Apagar pasta" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir pasta" }));
+    expect(aoAbrir).toHaveBeenCalledTimes(1);
   });
 });

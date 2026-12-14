@@ -5,37 +5,51 @@ import { Button } from "@/ui/button";
 import { useArquivarPasta, type PastaDaCarteira } from "../api/clientes";
 import { Icone } from "./icones";
 
-export function MenuDaPasta({
-  pasta,
-  aoApagar,
-}: {
+const ITEM =
+  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-pairar";
+
+interface PropsDoMenu {
   pasta: PastaDaCarteira;
-  aoApagar: (p: PastaDaCarteira) => void;
-}) {
+  aoAbrir: (id: string) => void;
+  // só o admin apaga (spec 071, cenário 5; NM ONE ControladoriaPage.tsx:254-273)
+  aoApagar: ((p: PastaDaCarteira) => void) | undefined;
+}
+
+export function MenuDaPasta({ pasta, aoAbrir, aoApagar }: PropsDoMenu) {
   const [aberto, setAberto] = useState(false);
+  const escolher = (acao: () => void) => () => {
+    setAberto(false);
+    acao();
+  };
   return (
-    <span className="relative">
+    <span className="relative" onClick={(e) => e.stopPropagation()}>
       <button
         type="button"
         aria-label={`Ações da pasta de ${pasta.nome}`}
         aria-expanded={aberto}
         onClick={() => setAberto((a) => !a)}
-        className="grid size-7 place-items-center rounded-lg hover:bg-pairar"
+        className="grid size-7 place-items-center rounded-lg text-muted-foreground hover:bg-pairar"
       >
         <Icone nome="menu" />
       </button>
       {aberto && (
-        <span className="absolute right-0 z-20 mt-1 block w-40 rounded-lg border bg-card p-1 shadow-lg">
+        <span className="absolute right-0 z-20 mt-1 block w-44 rounded-lg border bg-card p-1 shadow-lg">
           <button
             type="button"
-            onClick={() => {
-              setAberto(false);
-              aoApagar(pasta);
-            }}
-            className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm text-destructive hover:bg-pairar"
+            onClick={escolher(() => aoAbrir(pasta.id))}
+            className={ITEM}
           >
-            <Icone nome="lixeira" classe="size-3.5" /> Apagar pasta
+            <Icone nome="pastaAberta" classe="size-3.5" /> Abrir pasta
           </button>
+          {aoApagar !== undefined && (
+            <button
+              type="button"
+              onClick={escolher(() => aoApagar(pasta))}
+              className={`${ITEM} text-destructive`}
+            >
+              <Icone nome="lixeira" classe="size-3.5" /> Apagar pasta
+            </button>
+          )}
         </span>
       )}
     </span>
@@ -68,21 +82,29 @@ export function ConfirmarApagar({
         </h2>
         <p className="text-sm text-muted-foreground">
           Tem certeza que quer apagar a pasta de{" "}
-          <strong className="text-foreground">{pasta.nome}</strong>? Ela sai da Controladoria; os
-          documentos e processos dela continuam guardados.
+          <strong className="text-foreground">{pasta.nome}</strong>? Ela sai da
+          Controladoria; os documentos e processos dela continuam guardados.
         </p>
         {arquivar.isError && (
           <p role="alert" className="text-sm text-destructive">
             Não foi possível apagar a pasta. Tente de novo.
           </p>
         )}
-        <Botoes aoCancelar={aoFechar} aoApagar={apagar} pendente={arquivar.isPending} />
+        <Botoes
+          aoCancelar={aoFechar}
+          aoApagar={apagar}
+          pendente={arquivar.isPending}
+        />
       </div>
     </div>
   );
 }
 
-function Botoes(p: { aoCancelar: () => void; aoApagar: () => void; pendente: boolean }) {
+function Botoes(p: {
+  aoCancelar: () => void;
+  aoApagar: () => void;
+  pendente: boolean;
+}) {
   return (
     <div className="flex justify-end gap-2 pt-2">
       <Button variante="contorno" onClick={p.aoCancelar}>

@@ -6,12 +6,18 @@ import { Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import { mensagemDoErro, usePastas, type Guardado, type PastaEncontrada } from "../api/guardar";
+import {
+  mensagemDoErro,
+  usePastas,
+  type Guardado,
+  type PastaDoGuardar,
+  type PastaEncontrada,
+} from "../api/guardar";
 import { estaNoCelular } from "../lib/conversores/arquivo";
 
 // Partes do "Guardar na pasta" (NM ONE src/components/documentos/GuardarNaPasta.tsx:67-200).
 interface PropsDoBotao {
-  pasta: PastaEncontrada | null;
+  pasta: PastaDoGuardar | null;
   guardando: boolean;
   erro: unknown;
   aoGuardar: () => void;
@@ -39,7 +45,7 @@ export function BotaoDeGuardar({ pasta, guardando, erro, aoGuardar }: PropsDoBot
 
 interface PropsDoGuardou {
   nome: string;
-  pasta: PastaEncontrada;
+  pasta: PastaDoGuardar;
   feito: { guardado: Guardado; item?: string };
   aoAbrirPasta: (pastaId: string) => void;
 }
@@ -95,7 +101,7 @@ export function PastaEscolhida({
   pasta,
   aoTrocar,
 }: {
-  pasta: PastaEncontrada;
+  pasta: PastaDoGuardar;
   aoTrocar: () => void;
 }) {
   return (

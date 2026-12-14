@@ -27,6 +27,7 @@ type NovoAnexo struct {
 	Dados  []byte
 	Chave  pgtype.UUID
 	Item   pgtype.UUID
+	Tipo   string // chave da lista tipo_documento; vazio = nome livre (spec 074)
 }
 
 // errChaveRepetida desfaz a transação quando outro envio com a mesma chave chegou antes.
@@ -41,6 +42,9 @@ var errChaveSumiu = errors.New("anexo da idempotency-key sumiu")
 func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usuario, cliente pgtype.UUID, n NovoAnexo) (pgtype.UUID, error) {
 	if int64(len(n.Dados)) > anexoMaximo {
 		return pgtype.UUID{}, ErrAnexoGrande
+	}
+	if err := tipoDocumentoAtivo(ctx, b, tenant, n.Tipo); err != nil {
+		return pgtype.UUID{}, err
 	}
 	mime := midia.MimeDe(n.Dados, n.Nome)
 	if !mimesAnexo[mime] {
@@ -106,7 +110,7 @@ func anexoDaChave(ctx context.Context, q db.DBTX, tenant, cliente, chave pgtype.
 // inserirAnexo grava a linha; sem linha de volta, ou a chave já foi usada ou a pasta não é ativa deste escritório.
 func inserirAnexo(ctx context.Context, tx pgx.Tx, tenant, usuario, cliente, midiaID pgtype.UUID, n NovoAnexo) (pgtype.UUID, error) {
 	a, err := db.New(tx).InserirAnexo(ctx, db.InserirAnexoParams{TenantID: tenant, ClienteID: cliente, Nome: n.Nome,
-		MidiaID: midiaID, Origem: n.Origem, EnviadoPor: usuario, ChaveIdempotencia: n.Chave})
+		MidiaID: midiaID, Origem: n.Origem, EnviadoPor: usuario, ChaveIdempotencia: n.Chave, Tipo: textoOuNulo(n.Tipo)})
 	if errors.Is(err, pgx.ErrNoRows) {
 		if _, repetida, errChave := anexoDaChave(ctx, tx, tenant, cliente, n.Chave); errChave != nil || repetida {
 			return pgtype.UUID{}, cmp.Or(errChave, errChaveRepetida)
@@ -115,6 +119,10 @@ func inserirAnexo(ctx context.Context, tx pgx.Tx, tenant, usuario, cliente, midi
 	}
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("inserir anexo: %w", err)
+	}
+	ev := db.RegistrarEventoAnexoParams{TenantID: tenant, ClienteID: cliente, Nome: n.Nome, AutorID: usuario}
+	if err := db.New(tx).RegistrarEventoAnexo(ctx, ev); err != nil {
+		return pgtype.UUID{}, fmt.Errorf("evento do anexo: %w", err)
 	}
 	return a.ID, nil
 }
@@ -147,6 +155,8 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 			sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
 		case errors.Is(err, ErrItemDeOutraPasta):
 			sessao.Problema(w, http.StatusUnprocessableEntity, "O item do barema não é desta pasta")
+		case errors.Is(err, ErrTipoDocumento):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloTipoDocumento)
 		case errors.Is(err, ErrAnexoGrande):
 			sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 		case errors.Is(err, ErrAnexoTipo):
@@ -173,7 +183,7 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	if err != nil {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
 	}
-	n := NovoAnexo{Nome: strings.TrimSpace(r.FormValue("nome")), Origem: r.FormValue("origem"), Dados: dados}
+	n := NovoAnexo{Nome: strings.TrimSpace(r.FormValue("nome")), Origem: r.FormValue("origem"), Dados: dados, Tipo: r.FormValue("tipo")}
 	if n.Nome == "" {
 		n.Nome = strings.TrimSpace(cab.Filename)
 	}

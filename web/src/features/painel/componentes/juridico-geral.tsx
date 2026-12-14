@@ -3,19 +3,29 @@ import { cn } from "cn";
 import type { PainelJuridico } from "../api/juridico";
 import { diaCurto, diaPorExtenso } from "../formatacao";
 import { BarrasVerticais } from "./barras";
-import { AgendaDeHoje, Avisos, PainelDoEscritorio, VAZIO } from "./juridico-blocos";
+import { MinhaAgenda } from "./agenda";
+import { Icone, type NomeDoIcone } from "./icones";
+import { Avisos, PainelDoEscritorio, VAZIO } from "./juridico-blocos";
 import { MinhasTarefas, type FiltroDaLista } from "./juridico-tarefas";
 import { LembretesCard } from "./lembretes";
 import { Bloco } from "./pecas";
 
-function Numero(p: { rotulo: string; valor: number; tom: string; aoClicar: () => void }) {
+function Numero(p: {
+  rotulo: string;
+  valor: number;
+  tom: string;
+  icone: NomeDoIcone;
+  aoClicar: () => void;
+}) {
   return (
     <button
       type="button"
       onClick={p.aoClicar}
       className="flex min-w-0 items-center gap-3 rounded-xl border bg-card p-4 text-left"
     >
-      <span className={cn("size-9 shrink-0 rounded-lg", p.tom)} aria-hidden />
+      <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", p.tom)}>
+        <Icone nome={p.icone} className="size-[18px]" />
+      </span>
       <span>
         <span className="block text-xs text-muted-foreground">{p.rotulo}</span>
         <span className="mt-1 block text-[28px] font-medium tabular-nums">{p.valor}</span>
@@ -70,19 +80,22 @@ export function AbaGeral(p: {
         <Numero
           rotulo="Tarefas finalizadas"
           valor={c.finalizadas}
-          tom="bg-primary/10"
+          tom="bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+          icone="certo"
           aoClicar={() => p.irParaLista("concluidas")}
         />
         <Numero
           rotulo="Tarefas pendentes"
           valor={c.pendentes}
-          tom="bg-primary/20"
+          tom="bg-primary/10 text-primary"
+          icone="relogio"
           aoClicar={() => p.irParaLista("pendentes")}
         />
         <Numero
           rotulo="Prazos fatais"
           valor={c.prazoFatal}
-          tom={c.prazoFatal > 0 ? "bg-destructive/15" : "bg-muted"}
+          tom="bg-destructive/10 text-destructive"
+          icone="alerta"
           aoClicar={() => p.irParaLista("prazo_fatal")}
         />
       </div>
@@ -90,7 +103,7 @@ export function AbaGeral(p: {
       <div className="grid gap-4 lg:grid-cols-3">
         <MinhasTarefas dados={p.dados} />
         <Avisos dados={p.dados} />
-        <AgendaDeHoje dados={p.dados} />
+        <MinhaAgenda tarefas={p.dados.tarefas} />
       </div>
       <LembretesCard admin={p.admin} />
       {p.dados.escritorio !== undefined && <PainelDoEscritorio escritorio={p.dados.escritorio} />}

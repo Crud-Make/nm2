@@ -22,6 +22,7 @@ export function PaginaDeProcessos(p: {
       movimentacoes={
         <MovimentacoesDaAba busca={p.busca} aoNavegar={p.aoNavegar} />
       }
+      emails={<EmailsDeMovimentacao />}
       aoManifestar={(origem) =>
         void navegar({ to: "/producao-juridica", search: origem })
       }
@@ -34,7 +35,7 @@ function MovimentacoesDaAba(p: {
   aoNavegar: (busca: BuscaDeProcessos) => void;
 }) {
   const navegar = useNavigate();
-  const [visao, setVisao] = useState<"advogado" | "historico" | "todas" | "emails">(
+  const [visao, setVisao] = useState<"advogado" | "historico" | "todas">(
     "advogado",
   );
   const abrir = (id: string) => p.aoNavegar({ ...p.busca, movimentacao: id });
@@ -46,7 +47,6 @@ function MovimentacoesDaAba(p: {
             ["advogado", "Por advogado"],
             ["historico", "Histórico"],
             ["todas", "Todas"],
-            ["emails", "E-mails"],
           ] as const
         ).map(([valor, rotulo]) => (
           <button
@@ -70,8 +70,7 @@ function MovimentacoesDaAba(p: {
       {visao === "historico" && (
         <HistoricoDeCiencia aberta={p.busca.movimentacao} aoAbrir={abrir} />
       )}
-      {visao === "emails" && <EmailsDeMovimentacao />}
-      {visao !== "todas" && visao !== "emails" && p.busca.movimentacao !== undefined && (
+      {visao !== "todas" && p.busca.movimentacao !== undefined && (
         <div className="h-[32rem] overflow-hidden rounded-xl border">
           <DetalheDaMovimentacao
             id={p.busca.movimentacao}

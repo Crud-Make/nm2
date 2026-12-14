@@ -7,12 +7,19 @@ import type { components } from "@/api/esquema";
 export type Anexo = components["schemas"]["AnexoCliente"];
 export type OrigemAnexo = Anexo["origem"];
 
-const chave = (pastaId: string) => ["controladoria", "anexos", pastaId] as const;
+const chave = (pastaId: string) =>
+  ["controladoria", "anexos", pastaId] as const;
 const idempotencia = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
+// anexar e renomear entram na atividade da pasta, que a conversa mostra (spec 074, cenário 8)
 function useRedesenhar(pastaId: string) {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: chave(pastaId) });
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: chave(pastaId) });
+    void queryClient.invalidateQueries({
+      queryKey: ["controladoria", "atividade", pastaId],
+    });
+  };
 }
 
 // apagar solta o item do barema ligado (cenário 32): o barema e a carteira redesenham também
@@ -43,18 +50,28 @@ export function useAnexos(pastaId: string) {
   });
 }
 
+interface NovoAnexo {
+  arquivo: File;
+  origem: OrigemAnexo;
+  // nome digitado ou escolhido da lista; sem ele vale o nome original do arquivo (spec 074, cenário 5)
+  nome?: string;
+  tipo?: string;
+}
+
 export function useEnviarAnexo(pastaId: string) {
   const redesenhar = useRedesenhar(pastaId);
   return useMutation({
-    mutationFn: async ({ arquivo, origem }: { arquivo: File; origem: OrigemAnexo }) =>
+    mutationFn: async ({ arquivo, origem, nome, tipo }: NovoAnexo) =>
       exigir(
         await cliente.POST("/v1/clientes/{id}/anexos", {
           params: { path: { id: pastaId }, header: idempotencia() },
-          body: { arquivo, origem },
+          body: { arquivo, origem, nome, tipo },
           bodySerializer: (corpo) => {
             const dados = new FormData();
             dados.append("arquivo", corpo.arquivo);
             dados.append("origem", corpo.origem ?? "upload");
+            if (corpo.nome !== undefined) dados.append("nome", corpo.nome);
+            if (corpo.tipo !== undefined) dados.append("tipo", corpo.tipo);
             return dados;
           },
         }),
@@ -67,12 +84,24 @@ export function useEnviarAnexo(pastaId: string) {
 export function useRenomearAnexo(pastaId: string) {
   const redesenhar = useRedesenhar(pastaId);
   return useMutation({
-    mutationFn: async ({ id, nome }: { id: string; nome: string }) => {
-      const { response, error } = await cliente.PATCH("/v1/anexos-cliente/{id}", {
-        params: { path: { id } },
-        body: { nome },
-      });
-      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "renomear anexo");
+    mutationFn: async ({
+      id,
+      nome,
+      tipo,
+    }: {
+      id: string;
+      nome: string;
+      tipo: string | null;
+    }) => {
+      const { response, error } = await cliente.PATCH(
+        "/v1/anexos-cliente/{id}",
+        {
+          params: { path: { id } },
+          body: { nome, tipo },
+        },
+      );
+      if (!response.ok)
+        throw new ErroDaApi(response.status, error?.title, "renomear anexo");
     },
     onSuccess: redesenhar,
   });
@@ -82,10 +111,14 @@ export function useApagarAnexo(pastaId: string) {
   const redesenhar = useRedesenharTudo(pastaId);
   return useMutation({
     mutationFn: async (id: string) => {
-      const { response, error } = await cliente.DELETE("/v1/anexos-cliente/{id}", {
-        params: { path: { id } },
-      });
-      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "apagar anexo");
+      const { response, error } = await cliente.DELETE(
+        "/v1/anexos-cliente/{id}",
+        {
+          params: { path: { id } },
+        },
+      );
+      if (!response.ok)
+        throw new ErroDaApi(response.status, error?.title, "apagar anexo");
     },
     onSuccess: redesenhar,
   });
@@ -97,10 +130,13 @@ export function useAbrirAnexo() {
   const mutacao = useMutation({
     mutationFn: async ({ id, aba }: { id: string; aba: Window | null }) => {
       if (aba === null) throw new ErroDaApi(0, undefined, "abrir anexo");
-      const { data, response } = await cliente.GET("/v1/anexos-cliente/{id}/arquivo", {
-        params: { path: { id } },
-        parseAs: "blob",
-      });
+      const { data, response } = await cliente.GET(
+        "/v1/anexos-cliente/{id}/arquivo",
+        {
+          params: { path: { id } },
+          parseAs: "blob",
+        },
+      );
       if (!response.ok || data === undefined) {
         aba.close();
         throw new ErroDaApi(response.status, undefined, "abrir anexo");

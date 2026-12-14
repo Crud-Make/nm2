@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 
 import { Sino } from "@/features/avisos";
 import { BarraDeBusca, type ResultadoDaBusca } from "@/features/busca-global";
+import { MarcacoesParaVoce, useMarcacoes, type Marcacao } from "@/features/chat";
 import { AcoesDeDocumentoNoTopo } from "@/features/documentos";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -22,6 +23,13 @@ export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) 
     else if (r.tipo === "tarefa") void navegar({ to: "/tarefas" });
     else void navegar({ to: "/caixa", search: { aba: "todas" } });
   };
+  // a marcação abre a pasta quando a conversa é dela, senão a conversa no chat (spec 074, cenário 10)
+  const abrirMarcacao = (m: Marcacao) => {
+    if (m.clienteId !== undefined)
+      void navegar({ to: "/controladoria/$id", params: { id: m.clienteId } });
+    else void navegar({ to: "/chat", search: { conversa: m.conversaId } });
+  };
+  const marcacoes = useMarcacoes().data?.total ?? 0;
   return (
     <header className="flex h-14 shrink-0 items-center gap-3 border-b px-3 cabecalho-canal md:px-4">
       <button
@@ -40,7 +48,18 @@ export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) 
         <AcoesDeDocumentoNoTopo
           aoAbrirPasta={(id) => void navegar({ to: "/controladoria/$id", params: { id } })}
         />
-        <Sino aoAbrir={() => void navegar({ to: "/avisos" })} />
+        <Sino
+          aoAbrir={() => void navegar({ to: "/avisos" })}
+          extra={marcacoes}
+          topo={(fechar) => (
+            <MarcacoesParaVoce
+              aoAbrir={(m) => {
+                fechar();
+                abrirMarcacao(m);
+              }}
+            />
+          )}
+        />
       </div>
     </header>
   );

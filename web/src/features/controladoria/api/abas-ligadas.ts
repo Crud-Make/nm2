@@ -11,7 +11,12 @@ export type Mensagem = components["schemas"]["Mensagem"];
 type Contato = Pasta["contatos"][number];
 
 const juntar = <T>(
-  rs: { data?: T[]; isPending: boolean; isError: boolean; refetch: () => unknown }[],
+  rs: {
+    data?: T[];
+    isPending: boolean;
+    isError: boolean;
+    refetch: () => unknown;
+  }[],
 ) => ({
   dados: rs.flatMap((r) => r.data ?? []),
   carregando: rs.some((r) => r.isPending),
@@ -19,22 +24,17 @@ const juntar = <T>(
   tentar: () => rs.forEach((r) => void r.refetch()),
 });
 
-// o filtro cliente= ainda não existe em /v1/processos: um contato= por contato ligado (031-E, cenário 36)
-export function useProcessosDaPasta(contatoIds: string[]) {
-  return useQueries({
-    queries: contatoIds.map((contato) => ({
-      queryKey: ["controladoria", "processos", contato],
-      queryFn: async () =>
-        exigir(
-          await cliente.GET("/v1/processos", { params: { query: { contato } } }),
-          "listar processos",
-        ).itens,
-    })),
-    combine: (rs) => {
-      const j = juntar(rs);
-      const vistos = new Set<string>();
-      return { ...j, dados: j.dados.filter((p) => !vistos.has(p.id) && vistos.add(p.id)) };
-    },
+// filtro cliente= no servidor: os processos dos contatos ligados à pasta (spec 071, item 16)
+export function useProcessosDaPasta(pastaId: string) {
+  return useQuery({
+    queryKey: ["controladoria", "processos", pastaId],
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/processos", {
+          params: { query: { cliente: pastaId } },
+        }),
+        "listar processos",
+      ).itens,
   });
 }
 
@@ -47,7 +47,9 @@ export function useConversasDaPasta(contatos: Contato[]) {
         if (c.nome.trim().length < 2) return [];
         const pagina = exigir(
           await cliente.GET("/v1/conversas", {
-            params: { query: { busca: c.nome.trim().slice(0, 80), limite: 100 } },
+            params: {
+              query: { busca: c.nome.trim().slice(0, 80), limite: 100 },
+            },
           }),
           "listar conversas",
         );

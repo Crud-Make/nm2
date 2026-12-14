@@ -5,12 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useAreas, useEquipe } from "../api/clientes";
-import {
-  LISTA_DE_STATUS,
-  STATUS,
-  type Area,
-  type Status,
-} from "../estilos";
+import { LISTA_DE_STATUS, STATUS, type Area, type Status } from "../estilos";
 import { Icone } from "./icones";
 
 export interface Filtros {
@@ -24,10 +19,18 @@ export const SELECAO =
   "h-9 w-full rounded-lg border border-input bg-card px-2 text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
 
 export function contarFiltros(f: Filtros) {
-  return [f.area, f.status, f.advogado, f.estagiario].filter((v) => v !== undefined).length;
+  return [f.area, f.status, f.advogado, f.estagiario].filter(
+    (v) => v !== undefined,
+  ).length;
 }
 
-export function CampoDeBusca({ valor, aoMudar }: { valor: string; aoMudar: (b: string) => void }) {
+export function CampoDeBusca({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (b: string) => void;
+}) {
   return (
     <div className="relative min-w-[220px] flex-1">
       <Icone
@@ -57,13 +60,23 @@ export function CampoDeBusca({ valor, aoMudar }: { valor: string; aoMudar: (b: s
   );
 }
 
+// quantas pastas cada área tem na lista carregada (spec 071, cenário 7; ControladoriaPage.tsx:335-337)
+export interface ContagemDeAreas {
+  total: number;
+  porArea: Map<string, number>;
+}
+
+interface PropsDosFiltros {
+  filtros: Filtros;
+  aoMudar: (f: Filtros) => void;
+  contagem: ContagemDeAreas | undefined;
+}
+
 export function BotaoDeFiltros({
   filtros,
   aoMudar,
-}: {
-  filtros: Filtros;
-  aoMudar: (f: Filtros) => void;
-}) {
+  contagem,
+}: PropsDosFiltros) {
   const [aberto, setAberto] = useState(false);
   const ativos = contarFiltros(filtros);
   return (
@@ -72,7 +85,10 @@ export function BotaoDeFiltros({
         variante="contorno"
         aria-expanded={aberto}
         onClick={() => setAberto((a) => !a)}
-        className={cn("h-9 gap-2 rounded-xl px-3", ativos > 0 && "border-primary/50 text-primary")}
+        className={cn(
+          "h-9 gap-2 rounded-xl px-3",
+          ativos > 0 && "border-primary/50 text-primary",
+        )}
       >
         <Icone nome="filtros" />
         <span className="hidden text-xs font-medium sm:inline">Filtros</span>
@@ -82,36 +98,53 @@ export function BotaoDeFiltros({
           </span>
         )}
       </Button>
-      {aberto && <PainelDeFiltros filtros={filtros} aoMudar={aoMudar} />}
+      {aberto && (
+        <PainelDeFiltros
+          filtros={filtros}
+          aoMudar={aoMudar}
+          contagem={contagem}
+        />
+      )}
     </div>
   );
 }
 
-function PainelDeFiltros({
-  filtros,
-  aoMudar,
-}: {
-  filtros: Filtros;
-  aoMudar: (f: Filtros) => void;
-}) {
+const comConta = (rotulo: string, n: number | undefined) =>
+  n === undefined ? rotulo : `${rotulo} (${n})`;
+
+function PainelDeFiltros({ filtros, aoMudar, contagem }: PropsDosFiltros) {
   const { data: equipe = [] } = useEquipe();
   const { data: areas = [] } = useAreas();
-  const mudar = (mudanca: Partial<Filtros>) => aoMudar({ ...filtros, ...mudanca });
+  const mudar = (mudanca: Partial<Filtros>) =>
+    aoMudar({ ...filtros, ...mudanca });
   const pessoas = equipe.map((p) => ({ valor: p.id, rotulo: p.nome }));
   return (
     <div className="absolute right-0 z-20 mt-1 w-72 space-y-3 rounded-xl border bg-card p-3 shadow-lg">
-      <TopoDoPainel ativos={contarFiltros(filtros) > 0} aoLimpar={() => aoMudar({})} />
+      <TopoDoPainel
+        ativos={contarFiltros(filtros) > 0}
+        aoLimpar={() => aoMudar({})}
+      />
       <Selecao
         rotulo="Área jurídica"
-        todos="Todas as áreas"
+        todos={comConta("Todas as áreas", contagem?.total)}
         valor={filtros.area}
-        opcoes={areas.map((a) => ({ valor: a.chave, rotulo: a.rotulo }))}
+        opcoes={areas.map((a) => ({
+          valor: a.chave,
+          rotulo: comConta(
+            a.rotulo,
+            contagem && (contagem.porArea.get(a.chave) ?? 0),
+          ),
+        }))}
         aoMudar={(v) => mudar({ area: v })}
       />
       {(["advogado", "estagiario"] as const).map((papel) => (
         <Selecao
           key={papel}
-          rotulo={papel === "advogado" ? "Advogado responsável" : "Estagiário responsável"}
+          rotulo={
+            papel === "advogado"
+              ? "Advogado responsável"
+              : "Estagiário responsável"
+          }
           todos="Todos"
           valor={filtros[papel]}
           opcoes={pessoas}
@@ -123,13 +156,18 @@ function PainelDeFiltros({
         todos="Todos os status"
         valor={filtros.status}
         opcoes={OPCOES_DE_STATUS}
-        aoMudar={(v) => mudar({ status: LISTA_DE_STATUS.find((st) => st === v) })}
+        aoMudar={(v) =>
+          mudar({ status: LISTA_DE_STATUS.find((st) => st === v) })
+        }
       />
     </div>
   );
 }
 
-const OPCOES_DE_STATUS = LISTA_DE_STATUS.map((st) => ({ valor: st, rotulo: STATUS[st].rotulo }));
+const OPCOES_DE_STATUS = LISTA_DE_STATUS.map((st) => ({
+  valor: st,
+  rotulo: STATUS[st].rotulo,
+}));
 
 interface PropsDaSelecao {
   rotulo: string;
@@ -145,7 +183,9 @@ function Selecao({ rotulo, todos, valor, opcoes, aoMudar }: PropsDaSelecao) {
       <select
         className={SELECAO}
         value={valor ?? ""}
-        onChange={(e) => aoMudar(e.target.value === "" ? undefined : e.target.value)}
+        onChange={(e) =>
+          aoMudar(e.target.value === "" ? undefined : e.target.value)
+        }
       >
         <option value="">{todos}</option>
         {opcoes.map((o) => (
@@ -167,7 +207,13 @@ function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   );
 }
 
-function TopoDoPainel({ ativos, aoLimpar }: { ativos: boolean; aoLimpar: () => void }) {
+function TopoDoPainel({
+  ativos,
+  aoLimpar,
+}: {
+  ativos: boolean;
+  aoLimpar: () => void;
+}) {
   return (
     <div className="flex items-center justify-between">
       <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">

@@ -10,6 +10,7 @@ import { FunilDoPainel } from "./funil";
 import { LembretesCard } from "./lembretes";
 import { ProximosSeteDias } from "./proximos";
 import { SaudacaoDoPainel, SeletorDePeriodo } from "./saudacao";
+import { useSlots } from "./slots";
 
 function Esqueletos() {
   return (
@@ -28,10 +29,20 @@ function Esqueletos() {
 }
 
 function Corpo({ dados, admin }: { dados: PainelEmpresarial; admin: boolean }) {
+  const { metaEEquipe } = useSlots();
   return (
     <>
       <Cartoes dados={dados} />
-      <CurvaDaMeta dados={dados} />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="min-w-0 lg:col-span-2">
+          <CurvaDaMeta dados={dados} />
+        </div>
+        {metaEEquipe !== undefined && (
+          <div className="min-w-0 rounded-xl border bg-card p-4">
+            {metaEEquipe({ periodo: dados.periodo })}
+          </div>
+        )}
+      </div>
       <div className="grid gap-4 lg:grid-cols-2">
         <FunilDoPainel dados={dados} />
         <ComprovantesAConferir dados={dados} />

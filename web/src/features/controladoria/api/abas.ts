@@ -15,7 +15,9 @@ export function useMinutasDaPasta(contatoIds: string[]) {
       queryKey: ["controladoria", "minutas", contatoId],
       queryFn: async () =>
         exigir(
-          await cliente.GET("/v1/minutas", { params: { query: { contatoId } } }),
+          await cliente.GET("/v1/minutas", {
+            params: { query: { contatoId } },
+          }),
           "listar minutas",
         ).itens,
     })),
@@ -36,7 +38,9 @@ export function useHonorariosDaPasta(pastaId: string) {
     queryKey: ["controladoria", "honorarios", pastaId],
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/honorarios", { params: { query: { cliente: pastaId } } }),
+        await cliente.GET("/v1/honorarios", {
+          params: { query: { cliente: pastaId } },
+        }),
         "listar honorários",
       ),
   });
@@ -48,7 +52,9 @@ export function useTarefasDaPasta(pastaId: string) {
     queryKey: ["controladoria", "tarefas", pastaId],
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/tarefas", { params: { query: { clienteId: pastaId } } }),
+        await cliente.GET("/v1/tarefas", {
+          params: { query: { clienteId: pastaId } },
+        }),
         "listar tarefas",
       ).itens,
   });

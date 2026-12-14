@@ -96,6 +96,8 @@ function Gravando(p: { segundos: number; aoDescartar: () => void; aoParar: () =>
 
 export function GravadorDeAudio(p: {
   desligado: boolean;
+  // compacto: botão-ícone sem borda, dentro da caixa de escrever da pasta (spec 074)
+  compacto?: boolean;
   aoComecar?: () => void;
   aoGravar: (arquivo: File, segundos: number) => void;
 }) {
@@ -106,10 +108,10 @@ export function GravadorDeAudio(p: {
   return (
     <div className="flex flex-col items-end">
       <Button
-        variante="contorno"
+        variante={p.compacto ? "fantasma" : "contorno"}
         aria-label="Gravar áudio"
         title="Gravar áudio"
-        className="size-9 rounded-full p-0"
+        className={p.compacto ? "size-8 rounded-md p-0 text-muted-foreground" : "size-9 rounded-full p-0"}
         disabled={p.desligado}
         onClick={() => (p.aoComecar?.(), void g.comecar())}
       >

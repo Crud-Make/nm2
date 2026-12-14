@@ -33,6 +33,7 @@ type FiltroDaCaixa struct {
 	SoComPrazo   bool
 	Ciencia      string // "", pendente ou dada
 	AdvogadoID   pgtype.UUID
+	CaixaID      pgtype.UUID
 	Tribunal     string
 	Cursor       string
 }
@@ -45,7 +46,7 @@ func ListarMovimentacoes(ctx context.Context, b Banco, tenantID pgtype.UUID, f F
 	}
 	linhas, err := db.New(b).ListarCaixaMovimentacoes(ctx, db.ListarCaixaMovimentacoesParams{
 		TenantID: tenantID, SoSemCliente: f.SoSemCliente, SoNaoLidas: f.SoNaoLidas, SoComPrazo: f.SoComPrazo,
-		Ciencia: f.Ciencia, AdvogadoID: f.AdvogadoID, Tribunal: f.Tribunal,
+		Ciencia: f.Ciencia, AdvogadoID: f.AdvogadoID, CaixaFiltro: f.CaixaID, Tribunal: f.Tribunal,
 		CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
 	})
 	if err != nil {
@@ -64,7 +65,7 @@ func ListarMovimentacoes(ctx context.Context, b Banco, tenantID pgtype.UUID, f F
 			Leitura: leituraDe(l.LeituraSituacao, l.LeituraTipo, l.ResumoEquipe, l.ResumoCliente, l.LeituraEditada, l.AvisadaEm),
 			Prazo:   prazoDe(l.PrazoID, l.PrazoDias, l.PrazoCorrido, l.PrazoDataLimite, l.PrazoCumpridoEm),
 			Ciencia: cienciaDe(l.CienciaEm, l.CienciaPor, l.CienciaPorNome), Advogado: pessoaDe(l.AdvogadoID, l.AdvogadoNome),
-			Tribunal: l.Tribunal,
+			Caixa: pessoaDe(l.CaixaID, l.CaixaNome.String), Tribunal: l.Tribunal,
 		})
 		if l.ContatoID.Valid {
 			contatos = append(contatos, l.ContatoID)
@@ -133,6 +134,9 @@ func filtroDaCaixa(r *http.Request) (FiltroDaCaixa, error) {
 		Ciencia: ciencia, Tribunal: tribunal, Cursor: q.Get("cursor"),
 	}
 	if a := q.Get("advogadoId"); a != "" && f.AdvogadoID.Scan(a) != nil {
+		return FiltroDaCaixa{}, errFiltroInvalido
+	}
+	if c := q.Get("caixaId"); c != "" && f.CaixaID.Scan(c) != nil {
 		return FiltroDaCaixa{}, errFiltroInvalido
 	}
 	return f, nil
