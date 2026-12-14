@@ -3,11 +3,11 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 
 import type { Pasta } from "../api/pasta";
-import { AbaAnexosEBarema } from "./aba-anexos-e-barema";
 import { CabecalhoDaDemanda } from "./cabecalho-da-demanda";
 import { CampoQueGrava } from "./campo-que-grava";
 import type { DaRota } from "./da-rota";
 import { Icone } from "./icones";
+import { ListaDeAnexos } from "./lista-de-anexos";
 import { MaisDetalhes, type Aba } from "./mais-detalhes";
 import { PropriedadesDaPasta } from "./propriedades-da-pasta";
 import { ProximoPasso, type Acao } from "./proximo-passo";
@@ -24,13 +24,13 @@ const rolarAte = (id: string) =>
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 // a pasta como o detalhe de uma tarefa: título, próximo passo, propriedades, descrição, documentos
-// e as abas embaixo (spec 074, cenários 1 a 6)
+// e o resto fechado em "Mais detalhes" (spec 074, cenários 1 a 6; Thiago, 14/12)
 export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
-  const [aba, setAba] = useState<Aba>("Processos");
+  const [aba, setAba] = useState<Aba | null>(null);
   const Escanear = daRota.escanear;
   const aoIr = (acao: Acao) => {
     if (acao === "documentos") return rolarAte("documentos-da-pasta");
-    setAba("Processos");
+    setAba(acao === "producao" ? "Produção Jurídica" : "Processos");
     rolarAte("abas-da-pasta");
   };
   return (
@@ -55,7 +55,7 @@ export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
         descricao
       />
       <div id="documentos-da-pasta" className="scroll-mt-4">
-        <AbaAnexosEBarema
+        <ListaDeAnexos
           pastaId={pasta.id}
           escanear={(aoFechar) => (
             <Escanear pasta={pasta} aoFechar={aoFechar} />

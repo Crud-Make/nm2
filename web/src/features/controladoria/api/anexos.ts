@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
@@ -152,4 +153,35 @@ export function useAbrirAnexo() {
     mutacao.mutate({ id, aba });
   };
   return { abrir, isError: mutacao.isError };
+}
+
+const PREVIA_ATE = 15 * 1024 * 1024;
+export const temPrevia = (a: Anexo) =>
+  a.tamanho <= PREVIA_ATE &&
+  (a.mime.startsWith("image/") || a.mime === "application/pdf");
+
+// a miniatura do cartão: o arquivo vem pela sessão (cenário 31) e vira um endereço local enquanto o cartão existe
+export function useArquivoDoAnexo(anexo: Anexo) {
+  const [url, setUrl] = useState<string>();
+  const arquivo = useQuery({
+    queryKey: ["controladoria", "arquivo", anexo.id, anexo.versao],
+    enabled: temPrevia(anexo),
+    staleTime: Infinity,
+    queryFn: async () => {
+      const { data, response } = await cliente.GET(
+        "/v1/anexos-cliente/{id}/arquivo",
+        { params: { path: { id: anexo.id } }, parseAs: "blob" },
+      );
+      if (!response.ok || data === undefined)
+        throw new ErroDaApi(response.status, undefined, "prévia do anexo");
+      return data;
+    },
+  });
+  useEffect(() => {
+    if (arquivo.data === undefined) return;
+    const novo = URL.createObjectURL(arquivo.data);
+    setUrl(novo);
+    return () => URL.revokeObjectURL(novo);
+  }, [arquivo.data]);
+  return { url, isError: arquivo.isError };
 }

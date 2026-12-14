@@ -2,6 +2,7 @@ import { cn } from "cn";
 
 import type { Pasta } from "../api/pasta";
 import { AbaAgenda } from "./aba-agenda";
+import { AbaBarema } from "./aba-barema";
 import { AbaFinanceiro } from "./aba-financeiro";
 import { AbaMinutoNM } from "./aba-minutonm";
 import { AbaProcessos } from "./aba-processos";
@@ -10,53 +11,64 @@ import { AbaWhatsApp } from "./aba-whatsapp";
 import { DadosPessoais } from "./dados-pessoais";
 import type { DaRota } from "./da-rota";
 
-// as abas que já existiam, numa barra discreta abaixo dos documentos (spec 074, cenário 6)
+// o resto da pasta fica fechado até a pessoa escolher a aba (Thiago, 14/12: só aparece quem clicar)
 export const ABAS = [
+  "Barema",
+  "Dados pessoais",
   "Processos",
   "Agenda",
   "Produção Jurídica",
   "Financeiro",
   "WhatsApp",
   "MinutoNM",
-  "Dados pessoais",
 ] as const;
 export type Aba = (typeof ABAS)[number];
 
 type Props = Omit<DaRota, "conversa"> & {
   pasta: Pasta;
-  aba: Aba;
-  aoTrocar: (aba: Aba) => void;
+  aba: Aba | null;
+  aoTrocar: (aba: Aba | null) => void;
 };
 
 export function MaisDetalhes({ pasta, aba, aoTrocar, ...daRota }: Props) {
   return (
     <section
-      aria-label="Mais detalhes"
+      aria-labelledby="titulo-mais-detalhes"
       id="abas-da-pasta"
-      className="space-y-3"
+      className="scroll-mt-4 space-y-3 border-t pt-5"
     >
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b">
+      <h2 id="titulo-mais-detalhes" className="text-base font-semibold">
+        Mais detalhes
+      </h2>
+      <div role="tablist" className="flex flex-wrap gap-1.5">
         {ABAS.map((a) => (
           <button
             key={a}
             type="button"
             role="tab"
             aria-selected={a === aba}
-            onClick={() => aoTrocar(a)}
+            onClick={() => aoTrocar(a === aba ? null : a)}
             className={cn(
-              "-mb-px shrink-0 border-b-2 px-3 py-2 text-xs",
+              "rounded-md border px-2.5 py-1 text-xs",
               a === aba
-                ? "border-foreground font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "border-foreground bg-foreground font-medium text-background"
+                : "text-muted-foreground hover:bg-pairar hover:text-foreground",
             )}
           >
             {a}
           </button>
         ))}
       </div>
-      <div role="tabpanel" aria-label={aba}>
-        <Conteudo aba={aba} pasta={pasta} daRota={daRota} aoIrPara={aoTrocar} />
-      </div>
+      {aba !== null && (
+        <div role="tabpanel" aria-label={aba} className="pt-1">
+          <Conteudo
+            aba={aba}
+            pasta={pasta}
+            daRota={daRota}
+            aoIrPara={aoTrocar}
+          />
+        </div>
+      )}
     </section>
   );
 }
@@ -73,6 +85,8 @@ function Conteudo({
   aoIrPara: (aba: Aba) => void;
 }) {
   switch (aba) {
+    case "Barema":
+      return <AbaBarema pastaId={pasta.id} />;
     case "Dados pessoais":
       return <DadosPessoais pasta={pasta} ligacoes={r.ligacoes} />;
     case "Produção Jurídica":

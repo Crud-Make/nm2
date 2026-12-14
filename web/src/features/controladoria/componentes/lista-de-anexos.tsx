@@ -3,25 +3,14 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useAbrirAnexo, useAnexos, type Anexo } from "../api/anexos";
-import { useTiposDeDocumento } from "../api/tipos-de-documento";
-import {
-  BotoesDoAnexo,
-  ConfirmarApagarAnexo,
-  RenomearAnexo,
-} from "./acoes-do-anexo";
+import { useAnexos, type Anexo } from "../api/anexos";
+import { CartaoDoAnexo } from "./cartao-do-anexo";
 import { EnviarAnexo } from "./enviar-anexo";
 import { Icone } from "./icones";
 
-const ORIGEM: Record<Anexo["origem"], string> = {
-  upload: "Upload",
-  scanner: "Scanner",
-  celular: "Celular",
-  whatsapp: "WhatsApp",
-};
-const DATA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
+const GRADE = "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4";
 
-// cartão "Anexos" da aba (ClientePastaPage.tsx:440-480 e DemandaDoCliente.tsx:139-230 do NM ONE)
+// os documentos da pasta em quadrados com prévia, o último quadrado é o de anexar (Thiago, 14/12)
 export function ListaDeAnexos({
   pastaId,
   escanear,
@@ -35,51 +24,19 @@ export function ListaDeAnexos({
   const [escaneando, setEscaneando] = useState(false);
   return (
     <section aria-labelledby="titulo-anexos" className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <h2 id="titulo-anexos" className="text-sm font-semibold">
-          Anexos
-        </h2>
-        <span className="flex gap-2">
-          {escanear !== undefined && (
-            <Button
-              variante="contorno"
-              className="h-8"
-              onClick={() => setEscaneando(true)}
-            >
-              Escanear
-            </Button>
-          )}
-          <Button
-            variante="contorno"
-            className="h-8"
-            onClick={() => setEnviando(true)}
-          >
-            <Icone nome="enviar" classe="size-3.5" /> Anexar
-          </Button>
-        </span>
-      </div>
+      <Cabecalho
+        total={anexos.data?.length ?? 0}
+        aoEscanear={
+          escanear === undefined ? undefined : () => setEscaneando(true)
+        }
+        aoAnexar={() => setEnviando(true)}
+      />
       {escaneando && escanear?.(() => setEscaneando(false))}
-      {anexos.isPending ? (
-        <Carregando rotulo="Carregando anexos">
-          <Esqueleto className="h-10" />
-          <Esqueleto className="mt-2 h-10" />
-        </Carregando>
-      ) : anexos.isError ? (
-        <EstadoErro
-          mensagem="Não foi possível carregar os anexos. Tente de novo."
-          aoTentar={() => void anexos.refetch()}
-        />
-      ) : anexos.data.length === 0 ? (
-        <p className="py-2 text-sm text-muted-foreground">
-          Nenhum documento anexado ainda.
-        </p>
-      ) : (
-        <ul className="divide-y rounded-lg border">
-          {anexos.data.map((a) => (
-            <LinhaDoAnexo key={a.id} pastaId={pastaId} anexo={a} />
-          ))}
-        </ul>
-      )}
+      <Conteudo
+        pastaId={pastaId}
+        anexos={anexos}
+        aoAnexar={() => setEnviando(true)}
+      />
       {enviando && (
         <EnviarAnexo pastaId={pastaId} aoFechar={() => setEnviando(false)} />
       )}
@@ -87,53 +44,91 @@ export function ListaDeAnexos({
   );
 }
 
-function useRotuloDoTipo(tipo: string | undefined) {
-  const tipos = useTiposDeDocumento();
-  if (tipo === undefined) return undefined;
-  return tipos.data?.find((t) => t.chave === tipo)?.rotulo ?? tipo;
+function Cabecalho(p: {
+  total: number;
+  aoEscanear?: () => void;
+  aoAnexar: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <h2 id="titulo-anexos" className="text-base font-semibold">
+        Documentos
+        {p.total > 0 && (
+          <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
+            {p.total}
+          </span>
+        )}
+      </h2>
+      <span className="flex gap-2">
+        {p.aoEscanear !== undefined && (
+          <Button variante="contorno" className="h-8" onClick={p.aoEscanear}>
+            Escanear
+          </Button>
+        )}
+        <Button variante="contorno" className="h-8" onClick={p.aoAnexar}>
+          <Icone nome="enviar" classe="size-3.5" /> Anexar
+        </Button>
+      </span>
+    </div>
+  );
 }
 
-function LinhaDoAnexo({ pastaId, anexo }: { pastaId: string; anexo: Anexo }) {
-  const abrir = useAbrirAnexo();
-  const tipo = useRotuloDoTipo(anexo.tipo);
-  const [modo, setModo] = useState<"ver" | "renomear" | "apagar">("ver");
-  const fechar = () => setModo("ver");
+function Conteudo({
+  pastaId,
+  anexos,
+  aoAnexar,
+}: {
+  pastaId: string;
+  anexos: ReturnType<typeof useAnexos>;
+  aoAnexar: () => void;
+}) {
+  if (anexos.isPending) {
+    return (
+      <Carregando rotulo="Carregando anexos">
+        <div className={GRADE}>
+          {[0, 1, 2, 3].map((n) => (
+            <Esqueleto key={n} className="aspect-square" />
+          ))}
+        </div>
+      </Carregando>
+    );
+  }
+  if (anexos.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível carregar os anexos. Tente de novo."
+        aoTentar={() => void anexos.refetch()}
+      />
+    );
+  }
+  return <Grade pastaId={pastaId} anexos={anexos.data} aoAnexar={aoAnexar} />;
+}
+
+function Grade(p: { pastaId: string; anexos: Anexo[]; aoAnexar: () => void }) {
   return (
-    <li className="flex items-center justify-between gap-3 px-3 py-2">
-      <Icone
-        nome={anexo.mime.startsWith("image/") ? "grade" : "prancheta"}
-        classe="size-4 shrink-0 text-muted-foreground"
-      />
-      <div className="min-w-0 flex-1">
-        {modo === "renomear" ? (
-          <RenomearAnexo pastaId={pastaId} anexo={anexo} aoFechar={fechar} />
-        ) : (
-          <p className="truncate text-sm">{anexo.nome}</p>
-        )}
-        <p className="text-xs text-muted-foreground">
-          {tipo ?? "Sem tipo"} · {DATA.format(new Date(anexo.criadoEm))} ·{" "}
-          {anexo.enviadoPorNome ?? "Escritório"} ·{" "}
-          <span className="rounded border px-1">{ORIGEM[anexo.origem]}</span>
+    <>
+      {p.anexos.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          Nenhum documento anexado ainda.
         </p>
-        {abrir.isError && (
-          <p role="alert" className="text-xs text-destructive">
-            Não foi possível abrir o arquivo.
-          </p>
-        )}
-      </div>
-      <BotoesDoAnexo
-        nome={anexo.nome}
-        aoAbrir={() => abrir.abrir(anexo.id)}
-        aoRenomear={() => setModo("renomear")}
-        aoApagar={() => setModo("apagar")}
-      />
-      {modo === "apagar" && (
-        <ConfirmarApagarAnexo
-          pastaId={pastaId}
-          anexo={anexo}
-          aoFechar={fechar}
-        />
       )}
-    </li>
+      <ul className={GRADE}>
+        {p.anexos.map((a) => (
+          <CartaoDoAnexo key={a.id} pastaId={p.pastaId} anexo={a} />
+        ))}
+        <li>
+          <button
+            type="button"
+            onClick={p.aoAnexar}
+            className="grid aspect-square w-full place-items-center rounded-lg border border-dashed text-sm text-muted-foreground hover:border-foreground/40 hover:bg-pairar hover:text-foreground"
+          >
+            <span className="flex flex-col items-center gap-1.5 px-3 text-center">
+              <Icone nome="mais" classe="size-5" />
+              Anexar documento
+            </span>
+          </button>
+        </li>
+      </ul>
+    </>
   );
 }
