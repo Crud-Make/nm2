@@ -24,13 +24,19 @@ export function TelaDeProcessos(p: {
   busca: BuscaDeProcessos;
   aoNavegar: (busca: BuscaDeProcessos) => void;
   movimentacoes: ReactNode;
+  emails: ReactNode;
   aoManifestar: (origem: OrigemDaManifestacao) => void;
 }) {
   const { busca } = p;
   const aoMudar = (mudanca: Partial<BuscaDeProcessos>) => p.aoNavegar({ ...busca, ...mudanca });
   const area = areaEfetiva(busca);
   const escolher = (proxima: Area) =>
-    aoMudar({ area: proxima, aberto: undefined, novo: undefined });
+    aoMudar({
+      area: proxima === "emails" ? undefined : proxima,
+      aba: proxima === "emails" ? "emails" : undefined,
+      aberto: undefined,
+      novo: undefined,
+    });
   return (
     <main className="flex h-full flex-col gap-3 p-2 md:p-4">
       <Trilho area={area} aoEscolher={escolher} />
@@ -43,6 +49,7 @@ export function TelaDeProcessos(p: {
       )}
       {area === "prazos" && <PrazosEAudiencias aoNavegar={aoMudar} aoManifestar={p.aoManifestar} />}
       {area === "jurimetria" && <Jurimetria />}
+      {area === "emails" && p.emails}
     </main>
   );
 }

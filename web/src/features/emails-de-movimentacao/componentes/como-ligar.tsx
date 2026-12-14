@@ -42,8 +42,14 @@ export function ComoLigar(p: { emailOrigem: string; encaminharPara: string | nul
       <Passo numero={1} titulo={`Abra as regras de ${p.emailOrigem}`}>
         <p>
           No Outlook/Hotmail: engrenagem no canto superior direito → Email → Regras → Adicionar nova
-          regra. No Gmail: Configurações → Encaminhamento e POP/IMAP, adicione o endereço abaixo e crie
-          um filtro com os remetentes dos tribunais.
+          regra.
+        </p>
+        <p>
+          No Gmail: engrenagem → Ver todas as configurações → Encaminhamento e POP/IMAP → Adicionar um
+          endereço de encaminhamento, com o endereço do passo 3. O Gmail manda um código de confirmação
+          para esse endereço: ele chega no Outlook do escritório, e quem tem acesso a ele confirma o
+          link ou passa o código. Confirmado, crie em Filtros e endereços bloqueados um filtro com os
+          remetentes dos tribunais e a ação Encaminhar para esse endereço.
         </p>
       </Passo>
       <Passo numero={2} titulo="Filtre pelos remetentes dos tribunais">
