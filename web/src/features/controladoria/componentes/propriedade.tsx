@@ -17,12 +17,12 @@ export function Propriedade({
   children: ReactNode;
 }) {
   return (
-    <div className="grid min-h-9 grid-cols-[8.5rem_1fr] items-center gap-2 text-sm">
-      <span className="flex items-center gap-2 text-muted-foreground">
+    <div className="grid min-h-9 grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 text-sm">
+      <span className="flex items-center gap-2 truncate text-muted-foreground">
         <Icone nome={icone} classe="size-4 shrink-0" />
         {rotulo}
       </span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+      <div className="flex min-w-0 flex-wrap items-center gap-1">
         {children}
       </div>
     </div>
@@ -32,7 +32,7 @@ export function Propriedade({
 export const Vazio = () => <span className="text-muted-foreground">Vazio</span>;
 
 export const VALOR =
-  "-mx-1.5 rounded-md px-1.5 py-1 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-primary outline-none";
+  "rounded-md px-1.5 py-1 text-left whitespace-nowrap hover:bg-pairar focus-visible:ring-2 focus-visible:ring-primary outline-none";
 
 // texto que vira campo no clique e grava ao sair; Enter grava, Esc desiste
 export function TextoNoLugar({
@@ -83,7 +83,7 @@ export function TextoNoLugar({
           }
         }}
         className={cn(
-          "h-8 rounded-md border border-input bg-card px-2 text-sm",
+          "h-8 rounded-md border border-input bg-transparent px-2 text-sm",
         )}
       />
       {aviso !== undefined && <Aviso id={id} texto={aviso} />}

@@ -112,7 +112,7 @@ export function CampoQueGrava({
         placeholder={titulo ? pasta.nome : undefined}
         className={
           titulo
-            ? "h-12 border-transparent px-1 text-2xl font-semibold shadow-none"
+            ? "h-12 border-transparent bg-transparent px-1 text-2xl font-semibold shadow-none hover:border-border focus-visible:border-border focus-visible:ring-0"
             : "h-9"
         }
       />

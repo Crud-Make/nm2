@@ -24,25 +24,29 @@ function Linhas(p: {
   eventos: EventoDaPasta[] | undefined;
   euId: string;
   aoResponder: (m: MensagemChat) => void;
+  plana?: boolean;
 }) {
   const equipe = useEquipe();
   const nomeDe = (id: string) => equipe.data?.find((u) => u.id === id)?.nome ?? "Colaborador";
   // na pasta, "sexta-feira, 15 de maio" e as mudanças intercaladas (spec 070, item 8); no chat, "Hoje"/"Ontem"
   const itens = intercalar(p.mensagens, p.eventos ?? [], p.eventos ? rotuloDoDia : separadorDoDia);
   return (
-    <ul className="space-y-1.5">
+    <ul className={p.plana ? "space-y-0.5" : "space-y-1.5"}>
       {itens.map((it) => {
         if (it.tipo === "dia") {
           return (
             <li key={it.chave} className="py-2 text-center text-[11px] text-muted-foreground">
-              {it.rotulo}
+              {/* na pasta, o dia numa pílula centralizada, como a referência (spec 070) */}
+              <span className={cn(p.plana && "rounded-full border bg-card px-2.5 py-0.5")}>
+                {it.rotulo}
+              </span>
             </li>
           );
         }
         if (it.tipo === "evento") {
           return (
-            <li key={it.chave} className="py-0.5 text-center text-[11px] text-muted-foreground">
-              {it.e.texto} · {horaDaMensagem(it.e.quando)}
+            <li key={it.chave} className="py-1 text-center text-[11px] text-muted-foreground">
+              {it.e.texto} · <span className="tabular-nums">{horaDaMensagem(it.e.quando)}</span>
             </li>
           );
         }
@@ -53,6 +57,7 @@ function Linhas(p: {
             euId={p.euId}
             nomeDe={nomeDe}
             aoResponder={() => p.aoResponder(it.m)}
+            plana={p.plana}
           />
         );
       })}
@@ -78,6 +83,8 @@ function Anteriores(p: { ocupado: boolean; aoCarregar: () => void }) {
 interface Extras {
   eventos?: EventoDaPasta[];
   busca?: string;
+  // na pasta: mensagens sem balão e a caixa de escrever com a barra de ícones (spec 070)
+  plana?: boolean;
 }
 
 function Historico(p: Extras & { id: string; euId: string; aoResponder: (m: MensagemChat) => void }) {
@@ -121,6 +128,7 @@ function Historico(p: Extras & { id: string; euId: string; aoResponder: (m: Mens
         eventos={p.busca ? undefined : p.eventos}
         euId={p.euId}
         aoResponder={p.aoResponder}
+        plana={p.plana}
       />
       <div ref={fim} />
     </div>
@@ -139,6 +147,7 @@ export function Mensagens({ id, euId, ...extras }: Extras & { id: string; euId: 
         euId={euId}
         resposta={resposta}
         aoLimparResposta={() => setResposta(undefined)}
+        plana={extras.plana}
       />
     </>
   );

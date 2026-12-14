@@ -67,7 +67,7 @@ function Aberta({ id, euId, ...extras }: { id: string; euId: string; eventos?: E
     marcada.current = id;
     marcar(id);
   }, [id, marcar]);
-  return <Mensagens key={id} id={id} euId={euId} {...extras} />;
+  return <Mensagens key={id} id={id} euId={euId} plana {...extras} />;
 }
 
 // conversa da equipe sobre a pasta do cliente (spec 041, item 26; NM ONE ChatDaPasta.tsx)
