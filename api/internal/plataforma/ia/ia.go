@@ -9,7 +9,8 @@ import (
 
 // Modelos usados pelos agentes (decisão 010).
 const (
-	ModeloConversa = "claude-sonnet-5-5"
+	// Thiago (13/12/2026): Haiku em tudo "pra não gastar muito".
+	ModeloConversa = "claude-haiku-5-5"
 	ModeloRapido   = "claude-haiku-5-5"
 )
 
