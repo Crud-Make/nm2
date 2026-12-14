@@ -29,6 +29,7 @@ type Movimentacao struct {
 	Prazo         *Prazo
 	Ciencia       *Ciencia
 	Advogado      *Cliente // mesmo formato {id, nome}: o Responsavel do contrato
+	Caixa         *Cliente // caixa de e-mail por onde chegou, {id, nome} (spec 069)
 	Tribunal      string
 }
 
@@ -88,6 +89,7 @@ type movimentacaoJSON struct {
 	Prazo         *prazoJSON   `json:"prazo,omitempty"`
 	Ciencia       *cienciaJSON `json:"ciencia,omitempty"`
 	Advogado      *clienteJSON `json:"advogado,omitempty"`
+	Caixa         *clienteJSON `json:"caixa,omitempty"`
 	Tribunal      string       `json:"tribunal,omitempty"`
 }
 
@@ -102,6 +104,9 @@ func (m Movimentacao) paraJSON() movimentacaoJSON {
 	}
 	if a := m.Advogado; a != nil {
 		j.Advogado = &clienteJSON{ID: a.ID.String(), Nome: a.Nome}
+	}
+	if c := m.Caixa; c != nil {
+		j.Caixa = &clienteJSON{ID: c.ID.String(), Nome: c.Nome}
 	}
 	if m.Cliente != nil {
 		j.Cliente = &clienteJSON{ID: m.Cliente.ID.String(), Nome: m.Cliente.Nome}

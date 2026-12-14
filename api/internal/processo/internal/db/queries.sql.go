@@ -1002,7 +1002,8 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
        pz.cumprido_em AS prazo_cumprido_em,
        m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
-       cl.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
        COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
@@ -1011,18 +1012,20 @@ LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-LEFT JOIN usuarios ua ON ua.tenant_id = cl.tenant_id AND ua.id = cl.advogado_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = $1
   AND (NOT $2::bool OR p.contato_id IS NULL)
   AND (NOT $3::bool OR l.situacao IS DISTINCT FROM 'lida')
   AND (NOT $4::bool OR pz.id IS NOT NULL)
   AND ($5::text = '' OR ($5::text = 'dada') = (m.ciencia_em IS NOT NULL))
-  AND ($6::uuid IS NULL OR cl.advogado_id = $6::uuid)
-  AND ($7::text = ''
-       OR COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2)) = $7::text)
-  AND (m.recebido_em, m.id) < ($8::timestamptz, $9::uuid)
+  AND ($6::uuid IS NULL OR COALESCE(cx.responsavel_id, cl.advogado_id) = $6::uuid)
+  AND ($7::uuid IS NULL OR m.caixa_id = $7::uuid)
+  AND ($8::text = ''
+       OR COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2)) = $8::text)
+  AND (m.recebido_em, m.id) < ($9::timestamptz, $10::uuid)
 ORDER BY m.recebido_em DESC, m.id DESC
-LIMIT $10
+LIMIT $11
 `
 
 type ListarCaixaMovimentacoesParams struct {
@@ -1032,6 +1035,7 @@ type ListarCaixaMovimentacoesParams struct {
 	SoComPrazo   bool
 	Ciencia      string
 	AdvogadoID   pgtype.UUID
+	CaixaFiltro  pgtype.UUID
 	Tribunal     string
 	CursorEm     pgtype.Timestamptz
 	CursorID     pgtype.UUID
@@ -1064,6 +1068,8 @@ type ListarCaixaMovimentacoesRow struct {
 	CienciaPorNome  string
 	AdvogadoID      pgtype.UUID
 	AdvogadoNome    string
+	CaixaID         pgtype.UUID
+	CaixaNome       pgtype.Text
 	Tribunal        string
 }
 
@@ -1077,6 +1083,7 @@ func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaM
 		arg.SoComPrazo,
 		arg.Ciencia,
 		arg.AdvogadoID,
+		arg.CaixaFiltro,
 		arg.Tribunal,
 		arg.CursorEm,
 		arg.CursorID,
@@ -1115,6 +1122,8 @@ func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaM
 			&i.CienciaPorNome,
 			&i.AdvogadoID,
 			&i.AdvogadoNome,
+			&i.CaixaID,
+			&i.CaixaNome,
 			&i.Tribunal,
 		); err != nil {
 			return nil, err
@@ -1129,12 +1138,13 @@ func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaM
 
 const listarCaixasMovimentacao = `-- name: ListarCaixasMovimentacao :many
 
-SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa,
+SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa, COALESCE(u.nome, '')::text AS responsavel_nome,
        count(m.id) AS total_recebidas, max(m.recebido_em)::timestamptz AS ultima_recebida_em
 FROM caixas_movimentacao c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.responsavel_id
 LEFT JOIN movimentacoes m ON m.tenant_id = c.tenant_id AND m.caixa_id = c.id
 WHERE c.tenant_id = $1
-GROUP BY c.id
+GROUP BY c.id, u.nome
 ORDER BY c.nome
 `
 
@@ -1144,6 +1154,7 @@ type ListarCaixasMovimentacaoRow struct {
 	EmailOrigem      string
 	ResponsavelID    pgtype.UUID
 	Ativa            bool
+	ResponsavelNome  string
 	TotalRecebidas   int64
 	UltimaRecebidaEm pgtype.Timestamptz
 }
@@ -1164,6 +1175,7 @@ func (q *Queries) ListarCaixasMovimentacao(ctx context.Context, tenantID pgtype.
 			&i.EmailOrigem,
 			&i.ResponsavelID,
 			&i.Ativa,
+			&i.ResponsavelNome,
 			&i.TotalRecebidas,
 			&i.UltimaRecebidaEm,
 		); err != nil {
@@ -1513,15 +1525,16 @@ func (q *Queries) MovimentacaoParaLer(ctx context.Context, arg MovimentacaoParaL
 }
 
 const movimentacoesPorAdvogado = `-- name: MovimentacoesPorAdvogado :many
-SELECT cl.advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
+SELECT COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
        count(*) FILTER (WHERE m.ciencia_em IS NULL)::int AS pendentes, count(*)::int AS total
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-LEFT JOIN usuarios u ON u.tenant_id = cl.tenant_id AND u.id = cl.advogado_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = $1
-GROUP BY cl.advogado_id, u.nome
+GROUP BY COALESCE(cx.responsavel_id, cl.advogado_id), u.nome
 ORDER BY pendentes DESC, advogado_nome
 `
 
@@ -1532,6 +1545,7 @@ type MovimentacoesPorAdvogadoRow struct {
 	Total        int32
 }
 
+// O responsável da caixa por onde chegou vence o advogado do cliente (spec 069, cenário 5).
 func (q *Queries) MovimentacoesPorAdvogado(ctx context.Context, tenantID pgtype.UUID) ([]MovimentacoesPorAdvogadoRow, error) {
 	rows, err := q.db.Query(ctx, movimentacoesPorAdvogado, tenantID)
 	if err != nil {
@@ -2070,7 +2084,7 @@ func (q *Queries) SalvarContaEmail(ctx context.Context, arg SalvarContaEmailPara
 }
 
 const situacaoEmail = `-- name: SituacaoEmail :one
-SELECT c.endereco,
+SELECT c.endereco, c.lido_em,
        (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
 FROM contas_email c
 WHERE c.tenant_id = $1 AND c.provedor = $2
@@ -2083,6 +2097,7 @@ type SituacaoEmailParams struct {
 
 type SituacaoEmailRow struct {
 	Endereco string
+	LidoEm   pgtype.Timestamptz
 	UltimaEm pgtype.Timestamptz
 }
 
@@ -2090,7 +2105,7 @@ type SituacaoEmailRow struct {
 func (q *Queries) SituacaoEmail(ctx context.Context, arg SituacaoEmailParams) (SituacaoEmailRow, error) {
 	row := q.db.QueryRow(ctx, situacaoEmail, arg.TenantID, arg.Provedor)
 	var i SituacaoEmailRow
-	err := row.Scan(&i.Endereco, &i.UltimaEm)
+	err := row.Scan(&i.Endereco, &i.LidoEm, &i.UltimaEm)
 	return i, err
 }
 
@@ -2280,7 +2295,8 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
        pz.cumprido_em AS prazo_cumprido_em,
        m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
-       cl.advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
        COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
@@ -2289,7 +2305,8 @@ LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
 LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
 LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
-LEFT JOIN usuarios ua ON ua.tenant_id = cl.tenant_id AND ua.id = cl.advogado_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = $1 AND m.id = $2
 `
 
@@ -2325,6 +2342,8 @@ type VerMovimentacaoRow struct {
 	CienciaPorNome  string
 	AdvogadoID      pgtype.UUID
 	AdvogadoNome    string
+	CaixaID         pgtype.UUID
+	CaixaNome       pgtype.Text
 	Tribunal        string
 }
 
@@ -2360,6 +2379,8 @@ func (q *Queries) VerMovimentacao(ctx context.Context, arg VerMovimentacaoParams
 		&i.CienciaPorNome,
 		&i.AdvogadoID,
 		&i.AdvogadoNome,
+		&i.CaixaID,
+		&i.CaixaNome,
 		&i.Tribunal,
 	)
 	return i, err

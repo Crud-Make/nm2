@@ -31,7 +31,7 @@ func VerMovimentacao(ctx context.Context, b Banco, tenantID, id pgtype.UUID) (Mo
 		Leitura: leituraDe(l.LeituraSituacao, l.LeituraTipo, l.ResumoEquipe, l.ResumoCliente, l.LeituraEditada, l.AvisadaEm),
 		Prazo:   prazoDe(l.PrazoID, l.PrazoDias, l.PrazoCorrido, l.PrazoDataLimite, l.PrazoCumpridoEm),
 		Ciencia: cienciaDe(l.CienciaEm, l.CienciaPor, l.CienciaPorNome), Advogado: pessoaDe(l.AdvogadoID, l.AdvogadoNome),
-		Tribunal: l.Tribunal,
+		Caixa: pessoaDe(l.CaixaID, l.CaixaNome.String), Tribunal: l.Tribunal,
 	}
 	if l.ContatoID.Valid {
 		m.Cliente = &Cliente{ID: l.ContatoID}

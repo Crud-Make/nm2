@@ -61,3 +61,18 @@ export function useRemoverCaixa() {
     onSuccess: invalidar,
   });
 }
+
+export function useEditarCaixa() {
+  const invalidar = useInvalidar();
+  return useMutation({
+    mutationFn: async ({ id, nome, responsavelId }: { id: string; nome: string; responsavelId: string | null }) =>
+      exigir(
+        await cliente.PATCH("/v1/conexoes/outlook/caixas/{id}", {
+          params: { path: { id } },
+          body: { nome, responsavelId },
+        }),
+        "editar caixa",
+      ),
+    onSuccess: invalidar,
+  });
+}

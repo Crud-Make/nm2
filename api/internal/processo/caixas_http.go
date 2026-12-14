@@ -16,17 +16,17 @@ import (
 
 const corpoMaxCaixa = 1024
 
-// RotasCaixas entrega as rotas das caixas de movimentação, só do admin (configuração do escritório).
+// RotasCaixas entrega as rotas das caixas de movimentação, para qualquer pessoa da equipe (spec 069, cenário 3).
 func RotasCaixas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
-	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
-		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
+	equipe := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
 	const base = "/v1/conexoes/outlook/caixas"
 	return []rota.Rota{
-		{Metodo: http.MethodGet, Caminho: base, Handler: admin(60, listarCaixasHTTP(pool))},
-		{Metodo: http.MethodPost, Caminho: base, Handler: limitarCorpo(corpoMaxCaixa, admin(30, criarCaixaHTTP(pool)))},
-		{Metodo: http.MethodPatch, Caminho: base + "/{id}", Handler: limitarCorpo(corpoMaxCaixa, admin(30, atualizarCaixaHTTP(pool)))},
-		{Metodo: http.MethodDelete, Caminho: base + "/{id}", Handler: admin(30, removerCaixaHTTP(pool))},
+		{Metodo: http.MethodGet, Caminho: base, Handler: equipe(60, listarCaixasHTTP(pool))},
+		{Metodo: http.MethodPost, Caminho: base, Handler: limitarCorpo(corpoMaxCaixa, equipe(30, criarCaixaHTTP(pool)))},
+		{Metodo: http.MethodPatch, Caminho: base + "/{id}", Handler: limitarCorpo(corpoMaxCaixa, equipe(30, atualizarCaixaHTTP(pool)))},
+		{Metodo: http.MethodDelete, Caminho: base + "/{id}", Handler: equipe(30, removerCaixaHTTP(pool))},
 	}
 }
 
