@@ -311,8 +311,8 @@ components:
         observacao: { type: string, maxLength: 300 }
     TipoDeLista:
       type: string
-      description: listas da plataforma que o admin ajusta (NM ONE, ListasDaPlataforma)
-      enum: [area_direito, tipo_audiencia, motivo_perda]
+      description: listas da plataforma que o admin ajusta (NM ONE, ListasDaPlataforma); tipo_documento = nomes prontos dos anexos da pasta (spec 070)
+      enum: [area_direito, tipo_audiencia, motivo_perda, tipo_documento]
     OpcaoDeLista:
       type: object
       required: [id, tipo, chave, rotulo, ordem, ativa, propria]
@@ -2607,6 +2607,22 @@ components:
         enviadoPor: { type: string, format: uuid }
         enviadoPorNome: { type: string }
         criadoEm: { type: string, format: date-time }
+        tipo: { type: string, maxLength: 60, description: "chave da lista tipo_documento (identidade, comprovante de endereço...); ausente = nome livre (spec 070)" }
+    EventoDaPasta:
+      type: object
+      description: "uma mudança na pasta do cliente (spec 070, cenário 8)"
+      required: [id, tipo, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [criada, status, responsavel, urgencia, cor, anexo] }
+        de: { type: string, description: "valor anterior (chave do status, nome do responsável...)" }
+        para: { type: string, description: "valor novo; no anexo, o nome do documento" }
+        autor: { $ref: "#/components/schemas/Responsavel" }
+        criadoEm: { type: string, format: date-time }
+    CorCliente:
+      type: string
+      description: "cor da pasta escolhida para o cliente (spec 070); ausente = a cor da área"
+      enum: [azul, verde, roxo, laranja, vermelho, rosa, amarelo, cinza]
     ClienteDaCarteira:
       type: object
       description: linha da carteira em /controladoria (spec 031, cenários 2 e 3)
@@ -2621,6 +2637,7 @@ components:
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
         processos: { type: integer, description: processos dos contatos ligados ao cliente }
+        cor: { $ref: "#/components/schemas/CorCliente" }
         audienciaMarcada: { type: boolean, description: "tem audiência futura agendada (spec 067, cenário 3)" }
         prazoFatal: { type: boolean, description: "tem tarefa de prazo fatal em aberto (spec 067, cenário 3)" }
         atualizadoEm: { type: string, format: date-time, description: "última alteração da pasta; a tela mostra relativo (spec 067, cenário 3)" }
@@ -2645,6 +2662,7 @@ components:
         area: { $ref: "#/components/schemas/AreaCliente" }
         status: { $ref: "#/components/schemas/StatusCliente" }
         urgencia: { $ref: "#/components/schemas/UrgenciaCliente" }
+        cor: { $ref: "#/components/schemas/CorCliente" }
         titulo: { type: string, description: "vazio: a tela mostra o nome em cinza" }
         descricao: { type: string }
         prazoEstimado: { type: string, format: date }
@@ -16161,6 +16179,7 @@ paths:
                 area: { $ref: "#/components/schemas/AreaCliente" }
                 status: { $ref: "#/components/schemas/StatusCliente" }
                 urgencia: { $ref: "#/components/schemas/UrgenciaCliente" }
+                cor: { type: [string, "null"], enum: [azul, verde, roxo, laranja, vermelho, rosa, amarelo, cinza, null], description: "nulo volta à cor da área (spec 070)" }
                 titulo: { type: [string, "null"], maxLength: 200 }
                 descricao: { type: [string, "null"], maxLength: 2000 }
                 prazoEstimado: { type: [string, "null"], format: date }
@@ -16314,6 +16333,33 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/atividade:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verAtividadeCliente
+      summary: O que mudou na pasta (status, responsável, urgência, cor, anexos), mais novo primeiro; a tela intercala com a conversa (spec 070, cenário 8)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "registro de leitura da tela; o agente vê a pasta por verCliente"
+      responses:
+        "200":
+          description: Os eventos da pasta, até 100
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/EventoDaPasta" } }
+        "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}/barema:
@@ -16500,6 +16546,7 @@ paths:
                 nome: { type: string, minLength: 1, maxLength: 255, description: "ausente, o nome original do arquivo" }
                 origem: { type: string, enum: [upload, scanner, celular, whatsapp], default: upload }
                 itemBaremaId: { type: string, format: uuid, description: "item do barema desta pasta que o arquivo comprova; vira recebido com o anexo na mesma operação (cenário 33)" }
+                tipo: { type: string, maxLength: 60, description: "chave ligada da lista tipo_documento; o servidor recusa chave desconhecida ou desligada (spec 070)" }
       responses:
         "201":
           description: Anexo guardado
@@ -16541,6 +16588,7 @@ paths:
               required: [nome]
               properties:
                 nome: { type: string, maxLength: 255 }
+                tipo: { type: [string, "null"], maxLength: 60, description: "chave ligada da lista tipo_documento; nulo tira o tipo (spec 070)" }
       responses:
         "204": { description: Renomeado }
         "400": { $ref: "#/components/responses/Problema" }
