@@ -16,7 +16,6 @@ import {
   LINK_DO_CONHECIMENTO,
   LINK_DAS_CONEXOES,
   LINK_DOS_TEMPLATES,
-  LINK_DAS_CHAVES,
   LINK_DOS_CUSTOS,
   LINK_DAS_LISTAS,
   LINK_DO_GERAL,
@@ -184,12 +183,6 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
     lugar: "configuracoes",
     link: LINK_DAS_LISTAS,
     caminho: "/listas",
-  }),
-  item("chaves", "Chaves", "ambos", "Configurações", "chaves", true, {
-    lugar: "configuracoes",
-    soDono: true,
-    link: LINK_DAS_CHAVES,
-    caminho: "/chaves",
   }),
 ];
 

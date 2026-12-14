@@ -60,6 +60,7 @@ type Anexo struct {
 	EnviadoPor     *string   `json:"enviadoPor,omitempty"`
 	EnviadoPorNome string    `json:"enviadoPorNome,omitempty"`
 	CriadoEm       time.Time `json:"criadoEm"`
+	Tipo           string    `json:"tipo,omitempty"`
 }
 
 // RotasAnexos entrega as rotas dos anexos da pasta, protegidas por sessão, papel e limite por sessão.

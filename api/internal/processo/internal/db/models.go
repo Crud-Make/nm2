@@ -1050,6 +1050,15 @@ type FuncoesLigada struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type GmailConta struct {
+	TenantID     pgtype.UUID
+	Endereco     string
+	TokenCifrado []byte
+	HistoryID    string
+	ConectadaEm  pgtype.Timestamptz
+	Erro         pgtype.Text
+}
+
 type HabilidadeMinuta struct {
 	ID       pgtype.UUID
 	TenantID pgtype.UUID

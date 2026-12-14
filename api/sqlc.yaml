@@ -44,6 +44,14 @@ sql:
         sql_package: pgx/v5
   - engine: postgresql
     schema: migrations
+    queries: internal/evolution/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/evolution/internal/db
+        sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
     queries: internal/processo/queries.sql
     gen:
       go:

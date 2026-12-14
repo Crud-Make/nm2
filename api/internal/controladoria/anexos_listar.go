@@ -29,7 +29,7 @@ func ListarAnexos(ctx context.Context, b Banco, tenant, cliente pgtype.UUID) ([]
 	anexos := make([]Anexo, 0, len(linhas))
 	for _, l := range linhas {
 		a := Anexo{ID: l.ID.String(), Nome: l.Nome, Origem: l.Origem, Versao: l.Versao, Mime: l.Mime,
-			Tamanho: l.Tamanho, EnviadoPorNome: l.EnviadoPorNome, CriadoEm: l.CriadoEm.Time}
+			Tamanho: l.Tamanho, EnviadoPorNome: l.EnviadoPorNome, CriadoEm: l.CriadoEm.Time, Tipo: l.Tipo.String}
 		if l.EnviadoPor.Valid {
 			s := l.EnviadoPor.String()
 			a.EnviadoPor = &s

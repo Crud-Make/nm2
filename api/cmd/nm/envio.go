@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conversa"
+	"github.com/Crud-Make/nm2/api/internal/evolution"
 	"github.com/Crud-Make/nm2/api/internal/instagram"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -28,6 +29,7 @@ type envio struct {
 	midias *midia.Modulo
 	wa     *whatsapp.Envio
 	ig     *instagram.Envio
+	ev     *evolution.Modulo // WhatsApp por QR code (spec 068)
 	// templates é o espelho dos templates da Meta, o criar e o apagar (spec 009).
 	templates *whatsapp.Templates
 	pool      *pgxpool.Pool
@@ -60,6 +62,7 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 		midias:    midias,
 		wa:        wa,
 		ig:        instagram.NovoEnvio(pool, c, cliente, instagram.GraphURL),
+		ev:        evolution.New(pool, cliente, cfg.EvolutionURL, cfg.EvolutionAPIKey, cfg.APIURLPublica),
 		templates: whatsapp.NovoTemplates(pool, wa),
 		pool:      pool,
 		webhooks:  webhook.New(pool, c, recarregadores(pool)),
@@ -69,7 +72,7 @@ func montarEnvio(cfg config.Config, pool *pgxpool.Pool) (envio, error) {
 
 // rotas são as do envio, as da mídia e os números do WhatsApp.
 func (e envio) rotas(conversas *conversa.Modulo, v sessao.Validador) []rota.Rota {
-	enviadores := map[string]conversa.Enviador{"whatsapp": e.wa, "instagram": e.ig}
+	enviadores := map[string]conversa.Enviador{"whatsapp": e.wa, "instagram": e.ig, "evolution": e.ev}
 	rotas := append(conversas.RotasEnvio(v, enviadores), e.midias.Rotas(v)...)
 	rotas = append(rotas, conversas.RotasEnvioTemplate(v, e.templates)...)
 	rotas = append(rotas, e.templates.Rotas(v)...)

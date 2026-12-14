@@ -28,6 +28,7 @@ type PastaCliente struct {
 	Area           string           `json:"area"`
 	Status         string           `json:"status"`
 	Urgencia       string           `json:"urgencia"`
+	Cor            string           `json:"cor,omitempty"`
 	Titulo         string           `json:"titulo,omitempty"`
 	Descricao      string           `json:"descricao,omitempty"`
 	PrazoEstimado  string           `json:"prazoEstimado,omitempty"`
@@ -72,7 +73,7 @@ func Ver(ctx context.Context, b Banco, tenantID, id pgtype.UUID) (PastaCliente, 
 
 func pastaDe(p db.VerPastaRow) PastaCliente {
 	return PastaCliente{
-		ID: p.ID.String(), Nome: p.Nome, Area: p.Area.String, Status: p.Status, Urgencia: p.Urgencia,
+		ID: p.ID.String(), Nome: p.Nome, Area: p.Area.String, Status: p.Status, Urgencia: p.Urgencia, Cor: p.Cor.String,
 		Titulo: p.Titulo.String, Descricao: p.Descricao.String, PrazoEstimado: data(p.PrazoEstimado),
 		CpfCnpj: p.CpfCnpj.String, Nascimento: data(p.Nascimento), Telefone: p.Telefone.String, Email: p.Email.String,
 		Rg: p.Rg.String, EstadoCivil: p.EstadoCivil.String, Profissao: p.Profissao.String, Endereco: p.Endereco.String,

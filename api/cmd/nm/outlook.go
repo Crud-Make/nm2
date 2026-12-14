@@ -66,17 +66,24 @@ func moduloProcesso(cfg config.Config, pool *pgxpool.Pool, ms processo.Microsoft
 	return processo.New(pool, c, ms), nil
 }
 
-// ligarLeituraEmail registra a leitura do e-mail e devolve o módulo para receber a fila; sem o app da Microsoft, o
-// servidor sobe sem ela (a CHAVE_CIFRA sozinha não liga nada: o envio pela Meta também a exige).
+// ligarLeituraEmail registra a leitura do e-mail (Outlook e Gmail, spec 067) e devolve o módulo para receber a fila;
+// sem o app da Microsoft nem o do Google, o servidor sobe sem ela.
 func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Workers) (*processo.Modulo, []*river.PeriodicJob, error) {
-	if cfg.MicrosoftClientID == "" {
-		slog.Info("leitura de e-mail desligada: MICROSOFT_CLIENT_ID ausente")
+	g := gmailDoAmbiente()
+	if cfg.MicrosoftClientID == "" && g == nil {
+		slog.Info("leitura de e-mail desligada: sem MICROSOFT_CLIENT_ID e sem Google")
 		return nil, nil, nil
 	}
-	modulo, err := moduloProcesso(cfg, pool, microsoft.New(cfg.MicrosoftClientID))
+	c, err := cifra.New(cfg.ChaveCifra)
 	if err != nil {
 		return nil, nil, err
 	}
+	var ms processo.Microsoft
+	if cfg.MicrosoftClientID != "" {
+		ms = microsoft.New(cfg.MicrosoftClientID)
+	}
+	modulo := processo.New(pool, c, ms)
+	modulo.LigarGmail(g, chaveGmail(cfg))
 	river.AddWorker(workers, processo.NewLeitorEmails(modulo))
 	return modulo, []*river.PeriodicJob{processo.LeituraPeriodica()}, nil
 }

@@ -55,7 +55,7 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagi
 	for _, l := range linhas {
 		p.Total = l.Total
 		p.Itens = append(p.Itens, ClienteDaCarteira{
-			ID: l.ID.String(), Nome: l.Nome, CpfCnpj: l.CpfCnpj.String, Area: l.Area.String, Status: l.Status,
+			ID: l.ID.String(), Nome: l.Nome, CpfCnpj: l.CpfCnpj.String, Area: l.Area.String, Status: l.Status, Cor: l.Cor.String,
 			Advogado: responsavel(l.AdvogadoID, l.AdvogadoNome.String), Processos: l.Processos,
 			Estagiario:       responsavel(l.EstagiarioID, l.EstagiarioNome.String),
 			Barema:           progresso(l.BaremaRecebidos, l.BaremaTotal),

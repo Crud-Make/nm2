@@ -58,9 +58,11 @@
 9. **Caixa de escrever** embaixo, com: texto, **@ que abre a lista da equipe** enquanto digita (setas e Enter escolhem),
    anexo, **áudio** (gravar e mandar) e enviar. O chat interno já tem texto, anexo, áudio, resposta e reações; o que falta
    é a lista do @.
-10. **Marcar alguém avisa a pessoa:** quem é mencionado com @ recebe o aviso no sino ("Thiago te marcou na pasta de
-    José: 'precisa do laudo até sexta'"), que abre a pasta. Na pasta, toda a equipe participa, então qualquer pessoa pode
-    ser marcada.
+10. **Marcar alguém avisa só a pessoa:** quem é mencionado com @ vê no sino a seção **"Marcações para você"**
+    ("Thiago te marcou na pasta de José: 'precisa do laudo até sexta'"), com contador; o clique abre a pasta (ou a
+    conversa, fora da pasta) e marca como lida. Só quem foi marcado vê (`GET /v1/chat/mencoes`, a partir das não lidas
+    do chat). Não vira aviso da Central, que é do escritório inteiro e mostraria o texto da conversa a todos.
+    Na pasta, toda a equipe participa, então qualquer pessoa pode ser marcada.
 11. **Celular / tela estreita:** a conversa vira o botão "Conversa" que abre por cima (como na 067).
 
 ### Visual
@@ -81,8 +83,7 @@
 - Tabela nova `clientes_eventos` (dona: controladoria): `tenant_id, id uuidv7, cliente_id, tipo, de, para, autor_id,
   criado_em`; índice `(tenant_id, cliente_id, criado_em DESC)`. Gravada na mesma transação da mudança (PATCH do cliente
   e envio de anexo), nunca à parte.
-- Aviso novo `chat_mencao` (módulo aviso, como o `tarefa_mencao`): RefID = conversa, um aviso por mensagem com menção,
-  para os mencionados.
+- Marcações: nenhuma tabela nova; `chat_mensagens.mencionados` e `chat_participantes.ultima_leitura_em` já existem.
 
 ## API
 
@@ -90,6 +91,7 @@
 - `POST /v1/clientes/{id}/anexos` aceita `tipo`; `PATCH .../anexos/{anexoId}` aceita `nome` e `tipo`; `AnexoCliente.tipo`.
 - `GET /v1/listas/tipo_documento`.
 - `GET /v1/clientes/{id}/atividade` (novo): os eventos da pasta.
+- `GET /v1/chat/mencoes` (novo): as marcações não lidas de quem está logado.
 
 ## Agente integrado
 

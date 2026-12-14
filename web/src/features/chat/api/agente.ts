@@ -15,7 +15,7 @@ export type CorpoAceite =
 // fora do prefixo ["chat"]: o aviso chat.* do SSE relê tudo do chat, e reabrir a conversa do
 // agente (POST idempotente, 30/min) ou reler a proposta de cada cartão a cada mensagem gastaria
 // o limite à toa; a proposta só muda no aceite/recusa, que invalidam a chave dela
-const chaveDaConversa = ["agente-da-equipe", "conversa"] as const;
+export const chaveDaConversa = ["agente-da-equipe", "conversa"] as const;
 export const chaveProposta = (id: string) => ["agente-da-equipe", "proposta", id] as const;
 
 export function useConversaDoAgente() {

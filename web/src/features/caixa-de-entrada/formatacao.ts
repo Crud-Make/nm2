@@ -68,6 +68,7 @@ export function tempoDeEspera(iso: string, agora = Date.now()): string {
 export const nomeDoCanal: Record<Canal, string> = {
   whatsapp: "WhatsApp",
   instagram: "Instagram",
+  evolution: "WhatsApp (QR code)",
 };
 
 export function nomeDoContato({ contato, canal }: ConversaResumo): string {
