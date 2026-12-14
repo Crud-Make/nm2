@@ -10634,6 +10634,94 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/gmail:
+    get:
+      operationId: verGmail
+      summary: "Estado da conexão do Gmail do escritório (spec 067)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conexão é ação de admin com consentimento do Google; o agente só lê os e-mails pelo job (spec 067)"
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configurada, conectada]
+                properties:
+                  configurada: { type: boolean, description: "o servidor tem o app OAuth do Google" }
+                  conectada: { type: boolean }
+                  endereco: { type: string }
+                  erro: { type: string, description: "preenchido quando o Google revogou o token: reconectar" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desconectarGmail
+      summary: "Apaga o token do Gmail e para a leitura"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conexão é ação de admin (spec 067)"
+      responses:
+        "204": { description: Desconectado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/gmail/autorizar:
+    post:
+      operationId: autorizarGmail
+      summary: "URL de consentimento do Google (escopo gmail.readonly, offline, consent)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "consentimento do Google é humano (spec 067)"
+      responses:
+        "200":
+          description: URL do Google
+          content:
+            application/json:
+              schema: { type: object, required: [url], properties: { url: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/gmail/retorno:
+    get:
+      operationId: retornoGmail
+      summary: "Volta do OAuth do Google: grava o token cifrado e redireciona para /conexoes?aberto=gmail&gmail=ok|erro"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [google-oauth, gmail-api]
+      x-agente: nao
+      x-agente-motivo: "callback do consentimento humano (spec 067)"
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302": { description: "Volta para Conexões" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/contatos/{id}/desbloquear:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

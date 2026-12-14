@@ -7,8 +7,10 @@ import { Button } from "@/ui/button";
 
 import { type Conexao } from "../formatacao";
 import { Cartao, COLUNAS } from "./cartao";
+import { CartaoGmail } from "./cartao-gmail";
 
-export type CartaoAberto = "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes";
+export type CartaoAberto =
+  "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes";
 
 interface Props {
   admin: boolean;
@@ -50,7 +52,16 @@ export function TelaDeConexoes(props: Props) {
 }
 
 function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
-  const { admin, aberto, aoAbrir, movimentacoes, agenda, leads, avisar, automacoes } = p;
+  const {
+    admin,
+    aberto,
+    aoAbrir,
+    movimentacoes,
+    agenda,
+    leads,
+    avisar,
+    automacoes,
+  } = p;
   return (
     <div className="divide-y border-y">
       <CabecalhoDaTabela />
@@ -60,10 +71,13 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
           conexao={conexao}
           admin={admin}
           aberto={aberto === conexao.tipo}
-          aoAlternar={(abrir) => aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)}
+          aoAlternar={(abrir) =>
+            aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)
+          }
           conteudo={conexao.tipo === "outlook" ? movimentacoes : agenda}
         />
       ))}
+      {admin && <CartaoGmail />}
       <LinhasProprias
         admin={admin}
         aberto={aberto}
@@ -100,7 +114,9 @@ function Resumo({ conexoes }: { conexoes: { situacao: string }[] }) {
   return (
     <p className="text-sm text-muted-foreground tabular-nums">
       {ligadas} de {conexoes.length} conectadas
-      {problema > 0 && <span className="text-atencao">, {problema} precisa de atenção</span>}
+      {problema > 0 && (
+        <span className="text-atencao">, {problema} precisa de atenção</span>
+      )}
     </p>
   );
 }
@@ -118,7 +134,9 @@ function LinhaPropria(props: {
     <section aria-label={props.titulo} className="py-4">
       <div className={COLUNAS}>
         <h2 className="font-semibold">{props.titulo}</h2>
-        <p className="text-sm text-muted-foreground md:col-span-3">{props.descricao}</p>
+        <p className="text-sm text-muted-foreground md:col-span-3">
+          {props.descricao}
+        </p>
         <div className="mt-2 md:mt-0 md:justify-self-end">
           <Button
             variante="contorno"
@@ -129,7 +147,9 @@ function LinhaPropria(props: {
           </Button>
         </div>
       </div>
-      {props.aberto && <div className="mt-4 border-t pt-4">{props.conteudo}</div>}
+      {props.aberto && (
+        <div className="mt-4 border-t pt-4">{props.conteudo}</div>
+      )}
     </section>
   );
 }
@@ -139,7 +159,14 @@ type PropsDasLinhas = Pick<
   "admin" | "aberto" | "aoAbrir" | "leads" | "avisar" | "automacoes"
 >;
 
-function LinhasProprias({ admin, aberto, aoAbrir, leads, avisar, automacoes }: PropsDasLinhas) {
+function LinhasProprias({
+  admin,
+  aberto,
+  aoAbrir,
+  leads,
+  avisar,
+  automacoes,
+}: PropsDasLinhas) {
   return (
     <>
       <LinhaPropria
