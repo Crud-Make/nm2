@@ -450,3 +450,23 @@ INSERT INTO comprovantes (tenant_id, contato_id, mensagem_id, valor_centavos, pa
 VALUES (@tenant_id, @contato_id, @mensagem_id, sqlc.narg(valor_centavos), sqlc.narg(pago_em), sqlc.narg(banco),
         sqlc.narg(pagador), @midia_id, sqlc.narg(motivo), @confianca, @recebido_em)
 ON CONFLICT (tenant_id, mensagem_id) DO NOTHING;
+
+-- name: NotasDoMes :many
+-- Thiago (13/12/2026): todo cliente que pagou no mês precisa de nota fiscal. Parcela paga no mês e comprovante
+-- confirmado sem parcela (avulso), somados por cliente; [inicio, fim) no fuso do escritório.
+SELECT pg.contato_id, COALESCE(ct.nome, '')::text AS nome,
+       SUM(pg.valor)::bigint AS total_centavos, COUNT(*)::integer AS pagamentos
+FROM (
+    SELECT h.contato_id, p.valor_centavos AS valor
+    FROM parcelas_honorario p
+    JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+    WHERE p.tenant_id = @tenant_id AND p.situacao = 'paga' AND p.pago_em >= @inicio AND p.pago_em < @fim
+    UNION ALL
+    SELECT c.contato_id, COALESCE(c.valor_centavos, 0)
+    FROM comprovantes c
+    WHERE c.tenant_id = @tenant_id AND c.situacao = 'confirmado' AND c.parcela_id IS NULL
+      AND COALESCE(c.pago_em, c.decidido_em) >= @inicio AND COALESCE(c.pago_em, c.decidido_em) < @fim
+) pg
+JOIN contatos ct ON ct.tenant_id = @tenant_id AND ct.id = pg.contato_id
+GROUP BY pg.contato_id, ct.nome
+ORDER BY nome;

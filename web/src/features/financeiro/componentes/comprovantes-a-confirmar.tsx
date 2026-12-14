@@ -42,7 +42,7 @@ function Rodape(p: {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-[11px] text-muted-foreground">
-        A leitura é automática; a baixa só acontece quando você confirma. Confira a imagem antes.
+        Leitura nítida com valor igual ao da parcela dá baixa sozinha; aqui ficam só os que precisam de você.
       </p>
       {p.mostrarBotao ? (
         <Button variante="fantasma" className="ml-auto h-8 text-xs" onClick={p.alternar}>
