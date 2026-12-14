@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -30,7 +31,7 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 	}
 	resp, err := n.modelo.Conversar(ctx, ia.Pedido{
 		Modelo:    ia.ModeloConversa,
-		Estavel:   instrucoesDaConversaLivre + "\n\n## Memória do escritório\n" + memoria,
+		Estavel:   equipe.ContextoInterno + instrucoesDaConversaLivre + "\n\n## Memória do escritório\n" + memoria,
 		Volatil:   "Agora: " + time.Now().Format("02/01/2006 15:04"),
 		Mensagens: conversa,
 		MaxTokens: tetoDaConversaLivre,
