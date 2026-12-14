@@ -1,0 +1,75 @@
+package processo
+
+import (
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+const destinoGmail = "/conexoes?aberto=gmail&gmail="
+
+// RotasGmail entrega as rotas da conexão do Gmail (spec 067), só do admin.
+func (m *Modulo) RotasGmail(v sessao.Validador) []rota.Rota {
+	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
+	}
+	const base = "/v1/conexoes/gmail"
+	return []rota.Rota{
+		{Metodo: http.MethodGet, Caminho: base, Handler: admin(120, m.verGmailHTTP)},
+		{Metodo: http.MethodDelete, Caminho: base, Handler: admin(10, m.desconectarGmailHTTP)},
+		{Metodo: http.MethodPost, Caminho: base + "/autorizar", Handler: admin(10, m.autorizarGmailHTTP)},
+		{Metodo: http.MethodGet, Caminho: base + "/retorno", Handler: admin(10, m.retornoGmailHTTP)},
+	}
+}
+
+func (m *Modulo) verGmailHTTP(w http.ResponseWriter, r *http.Request) {
+	tenant, _ := sessao.TenantID(r.Context())
+	out, err := m.VerGmail(r.Context(), tenant)
+	if err != nil {
+		falhar(w, r, "ver gmail", err)
+		return
+	}
+	responder(w, out)
+}
+
+func (m *Modulo) autorizarGmailHTTP(w http.ResponseWriter, r *http.Request) {
+	quem, _ := sessao.Ler(r.Context())
+	url, err := m.AutorizarGmail(quem)
+	if errors.Is(err, errGmailDesligado) {
+		sessao.Problema(w, http.StatusServiceUnavailable, "gmail nao configurado neste servidor")
+		return
+	}
+	responder(w, map[string]string{"url": url})
+}
+
+// retornoGmailHTTP é a volta do Google: o front só vê /conexoes?gmail=ok|erro.
+func (m *Modulo) retornoGmailHTTP(w http.ResponseWriter, r *http.Request) {
+	quem, _ := sessao.Ler(r.Context())
+	c := r.URL.Query()
+	if err := m.conferirStateGmail(quem, c.Get("state")); err != nil {
+		sessao.Problema(w, http.StatusBadRequest, "state invalido")
+		return
+	}
+	destino := destinoGmail + "ok"
+	if c.Get("error") != "" || c.Get("code") == "" {
+		destino = destinoGmail + "erro"
+	} else if err := m.ConectarGmail(r.Context(), quem.TenantID, c.Get("code")); err != nil {
+		slog.WarnContext(r.Context(), "processo: conectar gmail", "erro", err)
+		destino = destinoGmail + "erro"
+	}
+	http.Redirect(w, r, destino, http.StatusFound)
+}
+
+func (m *Modulo) desconectarGmailHTTP(w http.ResponseWriter, r *http.Request) {
+	tenant, _ := sessao.TenantID(r.Context())
+	if err := m.DesconectarGmail(r.Context(), tenant); err != nil {
+		falhar(w, r, "desconectar gmail", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
