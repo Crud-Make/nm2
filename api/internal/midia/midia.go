@@ -18,6 +18,7 @@ const (
 const (
 	CanalWhatsApp  = "whatsapp"
 	CanalInstagram = "instagram"
+	CanalEvolution = "evolution" // WhatsApp por QR code (spec 068)
 )
 
 // Estados da linha em midias: a recebida nasce baixando e vira disponível ou indisponível.

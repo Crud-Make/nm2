@@ -77,7 +77,7 @@ type midiaJSON struct {
 	Voz         bool   `json:"voz,omitempty"`
 }
 
-var nomeSemContato = map[string]string{"whatsapp": "Cliente do WhatsApp", "instagram": "Cliente do Instagram"}
+var nomeSemContato = map[string]string{"whatsapp": "Cliente do WhatsApp", "instagram": "Cliente do Instagram", "evolution": "Cliente do WhatsApp"}
 
 // paraJSON monta a linha da caixa; nomes traz quem assumiu, lido antes numa consulta só.
 func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
@@ -96,7 +96,7 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 	if j.Contato.Nome == "" {
 		j.Contato.Nome = nomeSemContato[c.Canal]
 	}
-	if c.Canal == "whatsapp" { // no Instagram o id externo é o IGSID, que não diz nada a ninguém
+	if c.Canal == "whatsapp" || c.Canal == "evolution" { // no Instagram o id externo é o IGSID, que não diz nada a ninguém
 		j.Contato.Telefone = c.ContatoIDExterno
 	}
 	if !c.AguardandoDesde.IsZero() {

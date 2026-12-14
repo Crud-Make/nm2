@@ -2441,3 +2441,146 @@ func (q *Queries) VerProcesso(ctx context.Context, arg VerProcessoParams) (VerPr
 	)
 	return i, err
 }
+
+const salvarContaGmail = `-- name: SalvarContaGmail :exec
+INSERT INTO gmail_contas (tenant_id, endereco, token_cifrado, history_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id) DO UPDATE SET endereco = EXCLUDED.endereco, token_cifrado = EXCLUDED.token_cifrado,
+    history_id = EXCLUDED.history_id, conectada_em = now(), erro = NULL
+`
+
+type SalvarContaGmailParams struct {
+	TenantID     pgtype.UUID
+	Endereco     string
+	TokenCifrado []byte
+	HistoryID    string
+}
+
+// Reconectar troca o token e o ponto de partida, e limpa o erro.
+func (q *Queries) SalvarContaGmail(ctx context.Context, arg SalvarContaGmailParams) error {
+	_, err := q.db.Exec(ctx, salvarContaGmail,
+		arg.TenantID,
+		arg.Endereco,
+		arg.TokenCifrado,
+		arg.HistoryID,
+	)
+	return err
+}
+
+const lerContaGmail = `-- name: LerContaGmail :one
+SELECT tenant_id, endereco, token_cifrado, history_id, conectada_em, erro FROM gmail_contas WHERE tenant_id = $1
+`
+
+func (q *Queries) LerContaGmail(ctx context.Context, tenantID pgtype.UUID) (GmailConta, error) {
+	row := q.db.QueryRow(ctx, lerContaGmail, tenantID)
+	var i GmailConta
+	err := row.Scan(
+		&i.TenantID,
+		&i.Endereco,
+		&i.TokenCifrado,
+		&i.HistoryID,
+		&i.ConectadaEm,
+		&i.Erro,
+	)
+	return i, err
+}
+
+const listarContasGmail = `-- name: ListarContasGmail :many
+SELECT tenant_id FROM gmail_contas WHERE erro IS NULL
+`
+
+// Única leitura entre escritórios: o job periódico só descobre quem ler; conta com erro espera o "Reconectar".
+func (q *Queries) ListarContasGmail(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listarContasGmail)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var tenant_id pgtype.UUID
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const avancarHistoricoGmail = `-- name: AvancarHistoricoGmail :execrows
+UPDATE gmail_contas SET history_id = $1 WHERE tenant_id = $2 AND history_id = $3
+`
+
+type AvancarHistoricoGmailParams struct {
+	Novo     string
+	TenantID pgtype.UUID
+	Anterior string
+}
+
+// Só avança de onde esta leitura partiu: 0 linhas = outra leitura ou reconexão chegou antes.
+func (q *Queries) AvancarHistoricoGmail(ctx context.Context, arg AvancarHistoricoGmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, avancarHistoricoGmail, arg.Novo, arg.TenantID, arg.Anterior)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const marcarErroGmail = `-- name: MarcarErroGmail :exec
+UPDATE gmail_contas SET erro = $1 WHERE tenant_id = $2
+`
+
+type MarcarErroGmailParams struct {
+	Erro     pgtype.Text
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) MarcarErroGmail(ctx context.Context, arg MarcarErroGmailParams) error {
+	_, err := q.db.Exec(ctx, marcarErroGmail, arg.Erro, arg.TenantID)
+	return err
+}
+
+const apagarContaGmail = `-- name: ApagarContaGmail :exec
+DELETE FROM gmail_contas WHERE tenant_id = $1
+`
+
+func (q *Queries) ApagarContaGmail(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, apagarContaGmail, tenantID)
+	return err
+}
+
+const movimentacaoEmailRepetida = `-- name: MovimentacaoEmailRepetida :one
+SELECT EXISTS (
+    SELECT 1 FROM movimentacoes
+    WHERE tenant_id = $1 AND processo_id = $2 AND origem = 'email'
+      AND remetente = $3::text AND assunto = $4::text
+      AND recebido_em BETWEEN $5::timestamptz - interval '10 minutes'
+                          AND $5::timestamptz + interval '10 minutes'
+)
+`
+
+type MovimentacaoEmailRepetidaParams struct {
+	TenantID   pgtype.UUID
+	ProcessoID pgtype.UUID
+	Remetente  string
+	Assunto    string
+	RecebidoEm pgtype.Timestamptz
+}
+
+// O mesmo e-mail lido pelo Outlook e pelo Gmail (encaminhado) tem ids diferentes: mesmo processo, remetente e assunto
+// recebidos com até 10 min de diferença contam como repetidos.
+func (q *Queries) MovimentacaoEmailRepetida(ctx context.Context, arg MovimentacaoEmailRepetidaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, movimentacaoEmailRepetida,
+		arg.TenantID,
+		arg.ProcessoID,
+		arg.Remetente,
+		arg.Assunto,
+		arg.RecebidoEm,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}

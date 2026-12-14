@@ -429,12 +429,19 @@ components:
         tokensEntrada: { type: integer, minimum: 0 }
         tokensSaida: { type: integer, minimum: 0 }
         custoCentavos: { type: number, minimum: 0 }
+    SituacaoEvolution:
+      type: object
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [nao_conectado, pareando, conectado, desconectado] }
+        numero: { type: string, description: "número pareado, só dígitos" }
+        qrcode: { type: string, description: "data URL (base64) da imagem do QR; só pareando" }
     ConversaResumo:
       type: object
       required: [id, canal, contato, previa, ultimaMensagemEm, naoLidas, atendimento, etiquetas, tipoContato, fixada, favorita, silenciada, arquivada, naoLida]
       properties:
         id: { type: string, format: uuid }
-        canal: { type: string, enum: [whatsapp, instagram] }
+        canal: { type: string, enum: [whatsapp, instagram, evolution] }
         fixada: { type: boolean, description: "fixada no topo da lista (por conversa, como o NM ONE)" }
         favorita: { type: boolean }
         silenciada: { type: boolean, description: "não gera aviso de mensagem nova para a equipe" }
@@ -4921,7 +4928,7 @@ paths:
       x-agente: { ferramenta: listar_conversas, autonomia: executar, descricao: "Lista as conversas do escritório, com filtros de aba (fila, minhas, automatico, todas), canal, não lidas, número de WhatsApp, etiquetas, tipo (lead ou cliente) e parada (só as que esfriaram, crítica primeiro)", evento: nenhum }
       parameters:
         - { name: aba, in: query, description: "aba, numero, etiquetas ou modoEtiquetas inválido = 400", schema: { type: string, enum: [fila, minhas, automatico, todas], default: todas } }
-        - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
+        - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram, evolution] } }
         - { name: naoLidas, in: query, schema: { type: boolean } }
         - { name: tipo, in: query, description: "lead ou cliente (tem processo); ausente = todos", schema: { type: string, enum: [lead, cliente] } }
         - { name: parada, in: query, description: "true: só em risco ou crítica, crítica primeiro e a mais fria primeiro", schema: { type: boolean } }
@@ -4962,7 +4969,7 @@ paths:
       x-externos: []
       x-agente: { ferramenta: contar_conversas, autonomia: executar, descricao: "Conta as conversas da fila, minhas, no automático e o total, com os filtros", evento: nenhum }
       parameters:
-        - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram] } }
+        - { name: canal, in: query, schema: { type: string, enum: [whatsapp, instagram, evolution] } }
         - { name: naoLidas, in: query, schema: { type: boolean } }
         - { name: tipo, in: query, schema: { type: string, enum: [lead, cliente] } }
         - { name: parada, in: query, schema: { type: boolean } }
@@ -5672,7 +5679,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     delete:
       operationId: sairDaConversaChat
-      summary: Apaga a minha participação; a conversa some da minha lista; avisa chat.conversa (spec 041, item 21)
+      summary: Apaga a minha participação; a conversa some da minha lista (na do agente é o "apagar conversa"); avisa chat.conversa (spec 041, item 21)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -10439,6 +10446,89 @@ paths:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/evolution:
+    get:
+      operationId: situacaoEvolution
+      summary: "Card WhatsApp (QR code) em Conexões (spec 068): estado, número e o QR enquanto pareia"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: [evolution]
+      x-agente: nao
+      x-agente-motivo: conexão do número é decisão humana (spec 068)
+      responses:
+        "200":
+          description: Estado da conexão; Evolution fora do ar devolve o último estado gravado, sem QR
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SituacaoEvolution" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: conectarEvolution
+      summary: Cria ou reconecta a instância do escritório na Evolution, aponta o webhook e devolve o QR
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [evolution]
+      x-agente: nao
+      x-agente-motivo: conexão do número é decisão humana (spec 068)
+      responses:
+        "200":
+          description: Instância criada ou reconectada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SituacaoEvolution" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { $ref: "#/components/responses/Problema" }
+        "503": { $ref: "#/components/responses/Problema" }
+    delete:
+      operationId: desconectarEvolution
+      summary: Sai do WhatsApp, apaga a instância na Evolution e a do escritório
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [evolution]
+      x-agente: nao
+      x-agente-motivo: conexão do número é decisão humana (spec 068)
+      responses:
+        "204": { description: Desconectado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { $ref: "#/components/responses/Problema" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/webhooks/evolution/{segredo}:
+    post:
+      operationId: receberWebhookEvolution
+      summary: "Eventos da Evolution (messages.upsert, connection.update); ignora fromMe, grupo e status; idempotente pelo id"
+      x-auth: publico
+      x-papel: nenhum
+      x-tenant: token-url
+      x-limites: { rate-limit: nenhum, corpo-max: 1048576 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem chama é a Evolution
+      parameters:
+        - { name: segredo, in: path, required: true, description: "segredo da instância do escritório", schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: true }
+      responses:
+        "200": { description: Recebido }
+        "401": { description: Segredo desconhecido; nada gravado }
+        "413": { description: Corpo acima de 1 MB }
   /v1/conexoes/outlook:
     post:
       operationId: conectarOutlook
@@ -10602,6 +10692,94 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/gmail:
+    get:
+      operationId: verGmail
+      summary: "Estado da conexão do Gmail do escritório (spec 067)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conexão é ação de admin com consentimento do Google; o agente só lê os e-mails pelo job (spec 067)"
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [configurada, conectada]
+                properties:
+                  configurada: { type: boolean, description: "o servidor tem o app OAuth do Google" }
+                  conectada: { type: boolean }
+                  endereco: { type: string }
+                  erro: { type: string, description: "preenchido quando o Google revogou o token: reconectar" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desconectarGmail
+      summary: "Apaga o token do Gmail e para a leitura"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "conexão é ação de admin (spec 067)"
+      responses:
+        "204": { description: Desconectado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/gmail/autorizar:
+    post:
+      operationId: autorizarGmail
+      summary: "URL de consentimento do Google (escopo gmail.readonly, offline, consent)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "consentimento do Google é humano (spec 067)"
+      responses:
+        "200":
+          description: URL do Google
+          content:
+            application/json:
+              schema: { type: object, required: [url], properties: { url: { type: string } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/gmail/retorno:
+    get:
+      operationId: retornoGmail
+      summary: "Volta do OAuth do Google: grava o token cifrado e redireciona para /conexoes?aberto=gmail&gmail=ok|erro"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [google-oauth, gmail-api]
+      x-agente: nao
+      x-agente-motivo: "callback do consentimento humano (spec 067)"
+      parameters:
+        - { name: state, in: query, required: true, schema: { type: string } }
+        - { name: code, in: query, required: false, schema: { type: string } }
+        - { name: error, in: query, required: false, schema: { type: string } }
+      responses:
+        "302": { description: "Volta para Conexões" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/contatos/{id}/desbloquear:
     parameters:

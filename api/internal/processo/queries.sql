@@ -599,3 +599,38 @@ SELECT p.contato_id, p.vara, substr(p.numero_cnj, 14, 3)::text AS segmento, p.ar
         WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id AND l.tipo = 'sentenca')::date AS sentenca
 FROM processos p
 WHERE p.tenant_id = @tenant_id;
+
+-- name: SalvarContaGmail :exec
+-- Reconectar troca o token e o ponto de partida, e limpa o erro.
+INSERT INTO gmail_contas (tenant_id, endereco, token_cifrado, history_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(endereco), sqlc.arg(token_cifrado), sqlc.arg(history_id))
+ON CONFLICT (tenant_id) DO UPDATE SET endereco = EXCLUDED.endereco, token_cifrado = EXCLUDED.token_cifrado,
+    history_id = EXCLUDED.history_id, conectada_em = now(), erro = NULL;
+
+-- name: LerContaGmail :one
+SELECT tenant_id, endereco, token_cifrado, history_id, conectada_em, erro FROM gmail_contas WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: ListarContasGmail :many
+-- Única leitura entre escritórios: o job periódico só descobre quem ler; conta com erro espera o "Reconectar".
+SELECT tenant_id FROM gmail_contas WHERE erro IS NULL;
+
+-- name: AvancarHistoricoGmail :execrows
+-- Só avança de onde esta leitura partiu: 0 linhas = outra leitura ou reconexão chegou antes.
+UPDATE gmail_contas SET history_id = sqlc.arg(novo) WHERE tenant_id = sqlc.arg(tenant_id) AND history_id = sqlc.arg(anterior);
+
+-- name: MarcarErroGmail :exec
+UPDATE gmail_contas SET erro = sqlc.arg(erro) WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: ApagarContaGmail :exec
+DELETE FROM gmail_contas WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: MovimentacaoEmailRepetida :one
+-- O mesmo e-mail lido pelo Outlook e pelo Gmail (encaminhado) tem ids diferentes: mesmo processo, remetente e assunto
+-- recebidos com até 10 min de diferença contam como repetidos.
+SELECT EXISTS (
+    SELECT 1 FROM movimentacoes
+    WHERE tenant_id = sqlc.arg(tenant_id) AND processo_id = sqlc.arg(processo_id) AND origem = 'email'
+      AND remetente = sqlc.arg(remetente)::text AND assunto = sqlc.arg(assunto)::text
+      AND recebido_em BETWEEN sqlc.arg(recebido_em)::timestamptz - interval '10 minutes'
+                          AND sqlc.arg(recebido_em)::timestamptz + interval '10 minutes'
+);

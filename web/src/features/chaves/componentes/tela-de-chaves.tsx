@@ -5,14 +5,15 @@ import { useChaves } from "../api/chaves";
 import { LinhaDaChave } from "./linha-da-chave";
 
 // não dono: a API dá 404 e a tela mostra "Página não encontrada" (spec 025, cenário 9)
-export function TelaDeChaves() {
+// embutida: dentro de Conexões, sem o título e a margem da página
+export function TelaDeChaves({ embutida = false }: { embutida?: boolean }) {
   const consulta = useChaves();
   if (consulta.isError && ehStatus(consulta.error, 404)) {
     return <EstadoVazio titulo="Página não encontrada" />;
   }
   return (
-    <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
-      <div className="space-y-1">
+    <main className={embutida ? "space-y-6" : "max-w-3xl space-y-6 p-4 md:px-10 md:py-8"}>
+      <div className={embutida ? "hidden" : "space-y-1"}>
         <h1 className="text-lg font-semibold">Chaves</h1>
         <p className="text-sm text-muted-foreground">
           Chaves dos provedores que os agentes e a base de conhecimento usam. A chave nova é testada
