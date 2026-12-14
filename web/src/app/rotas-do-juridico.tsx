@@ -104,9 +104,8 @@ const pastaDoCliente = createRoute({
     const { id } = pastaDoCliente.useParams();
     const { usuario } = pastaDoCliente.useRouteContext();
     const navegar = useNavigate();
-    // as mudanças da pasta intercaladas na conversa (spec 070, cenário 8); por objeto até a prop
-    // `eventos` do ChatDaPasta entrar pelo branch do chat
-    const extras = { eventos: useEventosDaPasta(id, usuario.id) };
+    // as mudanças da pasta intercaladas na conversa (spec 070, cenário 8)
+    const eventos = useEventosDaPasta(id, usuario.id);
     return (
       <TelaDaPasta
         key={id}
@@ -114,7 +113,9 @@ const pastaDoCliente = createRoute({
         ligacoes={LigacoesDoContato}
         minutas={MinutasDoContato}
         escanear={EscanearNaPasta}
-        conversa={<ChatDaPasta clienteId={id} euId={usuario.id} {...extras} />}
+        conversa={
+          <ChatDaPasta clienteId={id} euId={usuario.id} eventos={eventos} />
+        }
         aoVoltar={() => void navegar({ to: "/controladoria" })}
         aoAbrirProcesso={(aberto) =>
           void navegar({ to: "/processos", search: { aberto } })
