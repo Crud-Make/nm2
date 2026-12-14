@@ -27,15 +27,11 @@ type NovaMensagem struct {
 }
 
 // Enviar grava o texto com as menções conferidas, sobe a conversa, marca lida para quem envia e avisa no SSE.
-// Quem é marcado (menos o autor) ganha o aviso chat_mencao na mesma transação (spec 070, item 10).
+// Quem é marcado (menos o autor) vê a mensagem em Marcações para você (MinhasMencoes, spec 070, cenário 10).
 // Na conversa do tipo agente publica a pergunta ao agente na mesma transação (spec 057).
 // Repetir o mesmo idCliente devolve a mensagem já gravada, sem aviso nem evento novo; criada diz se nasceu agora.
 func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, n NovaMensagem) (Mensagem, bool, error) {
 	pr, err := paraGravar(ctx, b, nomes, quem, conversa, n, "texto")
-	if err != nil {
-		return Mensagem{}, false, err
-	}
-	m, err := mencaoDe(ctx, b, nomes, quem, conversa, pr)
 	if err != nil {
 		return Mensagem{}, false, err
 	}
@@ -46,7 +42,7 @@ func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identi
 			return err
 		}
 		if !pr.agente {
-			return avisarMencao(ctx, tx, quem.TenantID, conversa, m)
+			return nil
 		}
 		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID, entradaTexto)
 	})

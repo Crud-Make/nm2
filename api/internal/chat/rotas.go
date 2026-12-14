@@ -36,6 +36,7 @@ func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/chat/conversas", Handler: proteger(120, listarHTTP(b, nomes))},
 		{Metodo: http.MethodGet, Caminho: "/v1/chat/nao-lidas", Handler: proteger(120, naoLidasHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/chat/mencoes", Handler: proteger(120, mencoesHTTP(b, nomes))}, // spec 070, cenário 10
 		{Metodo: http.MethodPost, Caminho: "/v1/chat/diretas", Handler: limitarCorpo(corpoMaxDireta, proteger(30, diretaHTTP(b, nomes)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/chat/conversas", Handler: limitarCorpo(corpoMaxConversa, proteger(30, criarHTTP(b, nomes)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/chat/conversas/{id}/lida", Handler: proteger(120, lidaHTTP(b))},

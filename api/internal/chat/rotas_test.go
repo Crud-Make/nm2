@@ -144,7 +144,7 @@ func (m mesa) conversas(t *testing.T, quem, consulta string) map[string]map[stri
 func TestChat_401(t *testing.T) {
 	m := novaMesa(t)
 	zero := "/v1/chat/conversas/00000000-0000-0000-0000-000000000000"
-	for _, r := range [][2]string{{"GET", "/v1/chat/conversas"}, {"POST", "/v1/chat/conversas"}, {"GET", "/v1/chat/nao-lidas"},
+	for _, r := range [][2]string{{"GET", "/v1/chat/conversas"}, {"POST", "/v1/chat/conversas"}, {"GET", "/v1/chat/nao-lidas"}, {"GET", "/v1/chat/mencoes"},
 		{"POST", "/v1/chat/diretas"}, {"POST", zero + "/lida"}, {"GET", zero + "/mensagens"}, {"POST", zero + "/mensagens"}} {
 		if st, _ := m.pedir(t, "", r[0], r[1], `{}`); st != http.StatusUnauthorized {
 			t.Errorf("%s %s sem sessão = %d, quero 401", r[0], r[1], st)
