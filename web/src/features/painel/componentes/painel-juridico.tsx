@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { usePainelJuridico, type PainelJuridico as Dados } from "../api/juridico";
-import { ProximaAudiencia } from "./juridico-blocos";
-import { MiniAgenda } from "./extras";
+import { diaEmSaoPaulo } from "../formatacao";
+import { ProximaAudienciaCard } from "./proxima-audiencia";
 import { ResumoDoDiaCartao } from "./resumo-do-dia";
+import { SaudacaoDoPainel } from "./saudacao";
 import { AbaGeral } from "./juridico-geral";
 import { AbaProdutividade } from "./juridico-produtividade";
 import { ListaDeTarefas, type FiltroDaLista } from "./juridico-tarefas";
@@ -42,9 +44,8 @@ function Corpo({ dados, admin }: { dados: Dados; admin: boolean }) {
   const [filtro, setFiltro] = useState<FiltroDaLista>("todas");
   return (
     <>
-      <ProximaAudiencia dados={dados} />
+      <ProximaAudienciaCard />
       <ResumoDoDiaCartao />
-      <MiniAgenda />
       <Abas aba={aba} aoMudar={setAba} />
       {aba === "visao-geral" && (
         <AbaGeral
@@ -64,13 +65,39 @@ function Corpo({ dados, admin }: { dados: Dados; admin: boolean }) {
   );
 }
 
+// "Bom dia, Ana" vira cumprimento e nome, como a saudação do empresarial
+function partesDaSaudacao(texto: string, frases: readonly string[]) {
+  const i = texto.indexOf(", ");
+  if (i < 0) return { cumprimento: texto, primeiroNome: null, frases };
+  return { cumprimento: texto.slice(0, i), primeiroNome: texto.slice(i + 2), frases };
+}
+
+// ação feita no painel por peça de outra feature (concluir tarefa, criar tarefa) atualiza os números
+function useAtualizarAoMudar() {
+  const qc = useQueryClient();
+  useEffect(
+    () =>
+      qc.getMutationCache().subscribe((ev) => {
+        if (ev.type === "updated" && ev.action.type === "success") {
+          void qc.invalidateQueries({ queryKey: ["painel", "juridico"] });
+        }
+      }),
+    [qc],
+  );
+}
+
 export function PainelJuridico({ admin }: { admin: boolean }) {
   const consulta = usePainelJuridico();
+  const [hoje] = useState(() => diaEmSaoPaulo(new Date()));
+  useAtualizarAoMudar();
   return (
     <main className="h-full min-w-0 space-y-5 overflow-y-auto p-4">
       <header className="flex flex-wrap items-center gap-3">
         {consulta.data !== undefined ? (
-          <h1 className="text-3xl font-light tracking-tight">{consulta.data.saudacao}</h1>
+          <SaudacaoDoPainel
+            saudacao={partesDaSaudacao(consulta.data.saudacao, consulta.data.frases)}
+            hoje={hoje}
+          />
         ) : consulta.isPending ? (
           <Esqueleto className="h-12 w-72" />
         ) : null}
