@@ -5,12 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useAreas, useEquipe } from "../api/clientes";
-import {
-  LISTA_DE_STATUS,
-  STATUS,
-  type Area,
-  type Status,
-} from "../estilos";
+import { LISTA_DE_STATUS, STATUS, type Area, type Status } from "../estilos";
 import { Icone } from "./icones";
 
 export interface Filtros {
@@ -57,13 +52,19 @@ export function CampoDeBusca({ valor, aoMudar }: { valor: string; aoMudar: (b: s
   );
 }
 
-export function BotaoDeFiltros({
-  filtros,
-  aoMudar,
-}: {
+// quantas pastas cada área tem na lista carregada (spec 067, cenário 7; ControladoriaPage.tsx:335-337)
+export interface ContagemDeAreas {
+  total: number;
+  porArea: Map<string, number>;
+}
+
+interface PropsDosFiltros {
   filtros: Filtros;
   aoMudar: (f: Filtros) => void;
-}) {
+  contagem: ContagemDeAreas | undefined;
+}
+
+export function BotaoDeFiltros({ filtros, aoMudar, contagem }: PropsDosFiltros) {
   const [aberto, setAberto] = useState(false);
   const ativos = contarFiltros(filtros);
   return (
@@ -82,18 +83,15 @@ export function BotaoDeFiltros({
           </span>
         )}
       </Button>
-      {aberto && <PainelDeFiltros filtros={filtros} aoMudar={aoMudar} />}
+      {aberto && <PainelDeFiltros filtros={filtros} aoMudar={aoMudar} contagem={contagem} />}
     </div>
   );
 }
 
-function PainelDeFiltros({
-  filtros,
-  aoMudar,
-}: {
-  filtros: Filtros;
-  aoMudar: (f: Filtros) => void;
-}) {
+const comConta = (rotulo: string, n: number | undefined) =>
+  n === undefined ? rotulo : `${rotulo} (${n})`;
+
+function PainelDeFiltros({ filtros, aoMudar, contagem }: PropsDosFiltros) {
   const { data: equipe = [] } = useEquipe();
   const { data: areas = [] } = useAreas();
   const mudar = (mudanca: Partial<Filtros>) => aoMudar({ ...filtros, ...mudanca });
@@ -103,9 +101,12 @@ function PainelDeFiltros({
       <TopoDoPainel ativos={contarFiltros(filtros) > 0} aoLimpar={() => aoMudar({})} />
       <Selecao
         rotulo="Área jurídica"
-        todos="Todas as áreas"
+        todos={comConta("Todas as áreas", contagem?.total)}
         valor={filtros.area}
-        opcoes={areas.map((a) => ({ valor: a.chave, rotulo: a.rotulo }))}
+        opcoes={areas.map((a) => ({
+          valor: a.chave,
+          rotulo: comConta(a.rotulo, contagem && (contagem.porArea.get(a.chave) ?? 0)),
+        }))}
         aoMudar={(v) => mudar({ area: v })}
       />
       {(["advogado", "estagiario"] as const).map((papel) => (

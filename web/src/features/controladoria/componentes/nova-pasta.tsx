@@ -40,7 +40,8 @@ function lerFormulario(dados: FormData): NovaPasta {
 
 type Mensagem = (campo: CampoComErro) => string | undefined;
 
-function useEnvio(aoFechar: () => void) {
+// criada, a tela abre a pasta nova (spec 067, cenário 8; NewClientePastaModal.tsx:68)
+function useEnvio(aoCriar: (id: string) => void) {
   const [chave] = useState(() => crypto.randomUUID());
   const [erro, setErro] = useState<{ campo: CampoComErro; texto: string }>();
   const criar = useCriarPasta();
@@ -64,14 +65,19 @@ function useEnvio(aoFechar: () => void) {
     if (dados.get("area") === "")
       return setErro({ campo: "area", texto: "Selecione a área jurídica" });
     setErro(undefined);
-    criar.mutate({ pasta, chave }, { onSuccess: aoFechar, onError: falhou });
+    criar.mutate({ pasta, chave }, { onSuccess: (nova) => aoCriar(nova.id), onError: falhou });
   };
   const msg: Mensagem = (campo) => (erro?.campo === campo ? erro.texto : undefined);
   return { enviar, msg, pendente: criar.isPending };
 }
 
-export function NovaPastaDoCliente({ aoFechar }: { aoFechar: () => void }) {
-  const { enviar, msg, pendente } = useEnvio(aoFechar);
+interface PropsDaNovaPasta {
+  aoFechar: () => void;
+  aoCriar: (id: string) => void;
+}
+
+export function NovaPastaDoCliente({ aoFechar, aoCriar }: PropsDaNovaPasta) {
+  const { enviar, msg, pendente } = useEnvio(aoCriar);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <form
