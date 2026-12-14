@@ -11,7 +11,7 @@ import { CartaoGmail } from "./cartao-gmail";
 import { WhatsappQr } from "./whatsapp-qr";
 
 export type CartaoAberto =
-  "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes";
+  "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes" | "chaves";
 
 interface Props {
   admin: boolean;
@@ -26,6 +26,8 @@ interface Props {
   avisar: ReactNode;
   // regras de automação (feature automacoes), só admin
   automacoes: ReactNode;
+  // chaves dos provedores de IA (feature chaves), só o dono da plataforma: ausente, a linha some
+  chaves?: ReactNode;
 }
 
 export function TelaDeConexoes(props: Props) {
@@ -88,6 +90,7 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
         leads={leads}
         avisar={avisar}
         automacoes={automacoes}
+        chaves={p.chaves}
       />
     </div>
   );
@@ -159,7 +162,7 @@ function LinhaPropria(props: {
 
 type PropsDasLinhas = Pick<
   Props,
-  "admin" | "aberto" | "aoAbrir" | "leads" | "avisar" | "automacoes"
+  "admin" | "aberto" | "aoAbrir" | "leads" | "avisar" | "automacoes" | "chaves"
 >;
 
 function LinhasProprias({
@@ -169,9 +172,20 @@ function LinhasProprias({
   leads,
   avisar,
   automacoes,
+  chaves,
 }: PropsDasLinhas) {
   return (
     <>
+      {chaves !== undefined && (
+        <LinhaPropria
+          titulo="Chaves de IA"
+          descricao="Anthropic, OpenAI e MinutoNM: as chaves que os agentes usam"
+          rotulo="Ver chaves"
+          aberto={aberto === "chaves"}
+          aoAlternar={(abrir) => aoAbrir(abrir ? "chaves" : undefined)}
+          conteudo={chaves}
+        />
+      )}
       <LinhaPropria
         titulo="Receber leads"
         descricao="Formulário do site e outros sistemas"
