@@ -45,7 +45,13 @@ const ESQUELETO = (
   </Carregando>
 );
 
-function Audiencias({ pastaId, aoAbrir }: { pastaId: string; aoAbrir: (id: string) => void }) {
+function Audiencias({
+  pastaId,
+  aoAbrir,
+}: {
+  pastaId: string;
+  aoAbrir: (id: string) => void;
+}) {
   const audiencias = useAudienciasDaPasta(pastaId);
   const rotulo = useRotuloDaAudiencia();
   return (
@@ -58,7 +64,9 @@ function Audiencias({ pastaId, aoAbrir }: { pastaId: string; aoAbrir: (id: strin
           aoTentar={() => void audiencias.refetch()}
         />
       ) : audiencias.data.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhuma audiência marcada.</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhuma audiência marcada.
+        </p>
       ) : (
         <ul className="divide-y rounded-md border">
           {audiencias.data.map((a) => (
@@ -68,8 +76,12 @@ function Audiencias({ pastaId, aoAbrir }: { pastaId: string; aoAbrir: (id: strin
                 onClick={() => aoAbrir(a.id)}
                 className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm hover:bg-pairar"
               >
-                <span className="w-32 shrink-0 text-xs tabular-nums">{dataEHora(a.dataHora)}</span>
-                <span className="min-w-0 flex-1 truncate font-medium">{rotulo(a.tipo)}</span>
+                <span className="w-32 shrink-0 text-xs tabular-nums">
+                  {dataEHora(a.dataHora)}
+                </span>
+                <span className="min-w-0 flex-1 truncate font-medium">
+                  {rotulo(a.tipo)}
+                </span>
                 {a.numeroProcesso !== undefined && (
                   <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
                     {a.numeroProcesso}
@@ -99,7 +111,9 @@ function Tarefas({ pastaId }: { pastaId: string }) {
           aoTentar={() => void tarefas.refetch()}
         />
       ) : comPrazo.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhuma tarefa com prazo.</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhuma tarefa com prazo.
+        </p>
       ) : (
         <ul className="divide-y rounded-md border">
           {comPrazo.map((t) => (
@@ -113,13 +127,19 @@ function Tarefas({ pastaId }: { pastaId: string }) {
               <span
                 className={cn(
                   "w-32 shrink-0 text-xs tabular-nums",
-                  t.fatal && t.status !== "concluida" && "font-medium text-destructive",
+                  t.fatal &&
+                    t.status !== "concluida" &&
+                    "font-medium text-destructive",
                 )}
               >
                 {dataEHora(t.prazo)}
               </span>
-              <span className="min-w-0 flex-1 truncate">{primeiraLinha(t.descricao)}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{STATUS[t.status]}</span>
+              <span className="min-w-0 flex-1 truncate">
+                {primeiraLinha(t.descricao)}
+              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {STATUS[t.status]}
+              </span>
             </li>
           ))}
         </ul>

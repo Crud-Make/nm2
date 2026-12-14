@@ -22,7 +22,10 @@ export function BaremaDaPastaCartao({
   const marcar = useMarcarItem(pastaId);
   const grupos = agrupar(barema.itens);
   return (
-    <section aria-labelledby="titulo-barema" className="space-y-4 rounded-xl border bg-card p-4">
+    <section
+      aria-labelledby="titulo-barema"
+      className="space-y-4 rounded-xl border bg-card p-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="titulo-barema" className="text-sm font-semibold">
           Barema Inteligente
@@ -30,11 +33,15 @@ export function BaremaDaPastaCartao({
         <AdicionarBarema pastaId={pastaId} barema={barema} />
       </div>
       {grupos.length === 0 ? (
-        <p className="py-2 text-sm text-muted-foreground">Sem checklist ainda.</p>
+        <p className="py-2 text-sm text-muted-foreground">
+          Sem checklist ainda.
+        </p>
       ) : (
         grupos.map(([modelo, itens]) => (
           <div key={modelo} className="space-y-1.5">
-            <p className="text-xs font-medium text-muted-foreground">{modelo}</p>
+            <p className="text-xs font-medium text-muted-foreground">
+              {modelo}
+            </p>
             {itens.map((item) => (
               <ItemDoBarema
                 key={item.id}
@@ -68,7 +75,13 @@ function agrupar(itens: ItemBarema[]): [string, ItemBarema[]][] {
 }
 
 // só os modelos que a pasta ainda não tem, sem o base (NM ONE ClientePastaPage.tsx:134)
-function AdicionarBarema({ pastaId, barema }: { pastaId: string; barema: BaremaDaPasta }) {
+function AdicionarBarema({
+  pastaId,
+  barema,
+}: {
+  pastaId: string;
+  barema: BaremaDaPasta;
+}) {
   const modelos = useModelosBarema();
   if (modelos.isPending) {
     return (
@@ -91,7 +104,13 @@ function AdicionarBarema({ pastaId, barema }: { pastaId: string; barema: BaremaD
   return <EscolherModelo pastaId={pastaId} modelos={disponiveis} />;
 }
 
-function EscolherModelo({ pastaId, modelos }: { pastaId: string; modelos: ModeloBarema[] }) {
+function EscolherModelo({
+  pastaId,
+  modelos,
+}: {
+  pastaId: string;
+  modelos: ModeloBarema[];
+}) {
   const atribuir = useAtribuirBarema(pastaId);
   return (
     <div className="flex flex-col items-end gap-1">
@@ -99,7 +118,9 @@ function EscolherModelo({ pastaId, modelos }: { pastaId: string; modelos: Modelo
         aria-label="Adicionar barema"
         value=""
         disabled={atribuir.isPending}
-        onChange={(e) => e.target.value !== "" && atribuir.mutate(e.target.value)}
+        onChange={(e) =>
+          e.target.value !== "" && atribuir.mutate(e.target.value)
+        }
         className={`${SELECAO} h-8 w-48`}
       >
         <option value="">+ Adicionar barema</option>

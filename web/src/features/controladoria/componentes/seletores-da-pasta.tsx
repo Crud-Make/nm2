@@ -3,7 +3,8 @@ import { useId } from "react";
 import { useAreas, useEquipe } from "../api/clientes";
 import { mensagemDeGravacao, useEditarPasta, type Pasta } from "../api/pasta";
 
-const SELETOR = "block h-9 w-full rounded-lg border border-input bg-card px-2 text-sm";
+const SELETOR =
+  "block h-9 w-full rounded-lg border border-input bg-card px-2 text-sm";
 
 function Seletor({
   rotulo,
@@ -63,7 +64,8 @@ export function SeletorDeResponsavel({
 }) {
   const equipe = useEquipe();
   const editar = useEditarPasta();
-  const atual = (campo === "advogadoId" ? pasta.advogado : pasta.estagiario)?.id ?? "";
+  const atual =
+    (campo === "advogadoId" ? pasta.advogado : pasta.estagiario)?.id ?? "";
   const opcoes = (equipe.data ?? []).map((u) => ({
     valor: u.id,
     rotulo: u.nome,
@@ -80,7 +82,8 @@ export function SeletorDeResponsavel({
         const id = v === "" ? null : v;
         editar.mutate({
           id: pasta.id,
-          campos: campo === "advogadoId" ? { advogadoId: id } : { estagiarioId: id },
+          campos:
+            campo === "advogadoId" ? { advogadoId: id } : { estagiarioId: id },
         });
       }}
     />
@@ -106,7 +109,8 @@ export function SeletorDeArea({ pasta }: { pasta: Pasta }) {
       pendente={editar.isPending || areas.isPending}
       erro={editar.error ?? (areas.isError ? areas.error : undefined)}
       aoTrocar={(area) => {
-        if (area !== pasta.area) editar.mutate({ id: pasta.id, campos: { area } });
+        if (area !== pasta.area)
+          editar.mutate({ id: pasta.id, campos: { area } });
       }}
     />
   );

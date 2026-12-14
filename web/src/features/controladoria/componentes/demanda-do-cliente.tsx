@@ -1,88 +1,68 @@
-import type { ReactNode } from "react";
+import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Esqueleto } from "@/ui/estado";
 
-import { useProcessosDaPasta } from "../api/abas-ligadas";
 import type { Pasta } from "../api/pasta";
+import { AbaAnexosEBarema } from "./aba-anexos-e-barema";
 import { CabecalhoDaDemanda } from "./cabecalho-da-demanda";
 import { CampoQueGrava } from "./campo-que-grava";
-import { dataCurta } from "./formatos";
+import type { DaRota } from "./da-rota";
 import { Icone } from "./icones";
-import { ListaDeAnexos } from "./lista-de-anexos";
-import { SeletorDeResponsavel } from "./seletores-da-pasta";
+import { MaisDetalhes, type Aba } from "./mais-detalhes";
+import { PropriedadesDaPasta } from "./propriedades-da-pasta";
+import { ProximoPasso, type Acao } from "./proximo-passo";
 
 interface Props {
   pasta: Pasta;
   aoVoltar: () => void;
-  aoVerDetalhes: () => void;
+  daRota: Omit<DaRota, "conversa">;
 }
 
-// a demanda à esquerda da pasta (NM ONE DemandaDoCliente.tsx), gravando ao sair do campo (spec 067, item 10)
-export function DemandaDoCliente({ pasta, aoVoltar, aoVerDetalhes }: Props) {
+const rolarAte = (id: string) =>
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+
+// a pasta como o detalhe de uma tarefa: título, próximo passo, propriedades, descrição, documentos
+// e as abas embaixo (spec 070, cenários 1 a 6)
+export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
+  const [aba, setAba] = useState<Aba>("Processos");
+  const Escanear = daRota.escanear;
+  const aoIr = (acao: Acao) => {
+    if (acao === "documentos") return rolarAte("documentos-da-pasta");
+    setAba("Processos");
+    rolarAte("abas-da-pasta");
+  };
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between gap-2">
-        <Button variante="fantasma" className="-ml-2 h-8 gap-1.5" onClick={aoVoltar}>
-          <Icone nome="anterior" /> Voltar para a lista de clientes
-        </Button>
-        <Button variante="contorno" className="h-8" onClick={aoVerDetalhes}>
-          Mais detalhes
-        </Button>
-      </div>
+    <div className="mx-auto max-w-4xl space-y-6">
+      <Button
+        variante="fantasma"
+        className="-ml-2 h-8 gap-1.5"
+        onClick={aoVoltar}
+      >
+        <Icone nome="anterior" /> Voltar para a lista de clientes
+      </Button>
       <CabecalhoDaDemanda key={pasta.id} pasta={pasta} />
-      <CampoQueGrava pasta={pasta} campo="descricao" rotulo="Adicionar descrição (opcional)" />
-      <div className="grid gap-3 text-sm sm:grid-cols-3">
-        <SeletorDeResponsavel pasta={pasta} campo="advogadoId" rotulo="Responsável" />
-        <Dado rotulo="Data de cadastro">{dataCurta(pasta.criadoEm)}</Dado>
-        <Dado rotulo="Última movimentação">{dataCurta(pasta.atualizadoEm)}</Dado>
-      </div>
-      <InformacoesDoCliente pasta={pasta} />
-      <ListaDeAnexos pastaId={pasta.id} />
-    </div>
-  );
-}
-
-function Dado({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div className="space-y-1">
-      <p className="text-xs text-muted-foreground">{rotulo}</p>
-      <div className="flex h-9 items-center text-sm tabular-nums">{children}</div>
-    </div>
-  );
-}
-
-// "Informações do cliente" (DemandaDoCliente.tsx:100-138): processo e sistema vêm do 1º processo
-function InformacoesDoCliente({ pasta }: { pasta: Pasta }) {
-  const processos = useProcessosDaPasta(pasta.id);
-  const primeiro = processos.data?.[0];
-  return (
-    <section aria-labelledby="titulo-informacoes" className="space-y-3">
-      <h2 id="titulo-informacoes" className="text-sm font-semibold">
-        Informações do cliente
-      </h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <CampoQueGrava pasta={pasta} campo="rg" rotulo="RG" />
-        <CampoQueGrava pasta={pasta} campo="cpfCnpj" rotulo="CPF" />
-        <Dado rotulo="Número do processo">
-          {processos.isPending ? (
-            <Esqueleto className="h-4 w-40" />
-          ) : processos.isError ? (
-            <span className="text-xs text-destructive">Não foi possível ler os processos</span>
-          ) : (
-            (primeiro?.numeroCnj ?? "—")
+      <ProximoPasso pasta={pasta} aoIr={aoIr} />
+      <PropriedadesDaPasta
+        pasta={pasta}
+        aoAbrirProcesso={daRota.aoAbrirProcesso}
+      />
+      <CampoQueGrava
+        pasta={pasta}
+        campo="descricao"
+        rotulo="Descrição"
+        descricao
+      />
+      <div id="documentos-da-pasta" className="scroll-mt-4">
+        <AbaAnexosEBarema
+          pastaId={pasta.id}
+          escanear={(aoFechar) => (
+            <Escanear pasta={pasta} aoFechar={aoFechar} />
           )}
-        </Dado>
-        <Dado rotulo="Sistema">{processos.isPending ? "" : (primeiro?.tribunal ?? "—")}</Dado>
-        <CampoQueGrava pasta={pasta} campo="endereco" rotulo="Endereço" />
-        <CampoQueGrava pasta={pasta} campo="cep" rotulo="CEP" />
-        <CampoQueGrava
-          pasta={pasta}
-          campo="titulo"
-          rotulo="Tipo de demanda"
-          classe="sm:col-span-2"
         />
       </div>
-    </section>
+      <MaisDetalhes pasta={pasta} aba={aba} aoTrocar={setAba} {...daRota} />
+    </div>
   );
 }

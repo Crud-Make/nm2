@@ -46,7 +46,9 @@ function montar(handlers: HttpHandler[], tela: ReactNode) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(<QueryClientProvider client={queryClient}>{tela}</QueryClientProvider>);
+  render(
+    <QueryClientProvider client={queryClient}>{tela}</QueryClientProvider>,
+  );
 }
 
 describe("aba Processos (cenário 36)", () => {
@@ -81,12 +83,19 @@ describe("aba Processos (cenário 36)", () => {
       [http.get("*/v1/processos", () => HttpResponse.json({ itens: [] }))],
       <AbaProcessos pasta={pasta([maria])} aoAbrir={() => undefined} />,
     );
-    expect(await screen.findByText("Nenhum processo deste cliente")).toBeTruthy();
+    expect(
+      await screen.findByText("Nenhum processo deste cliente"),
+    ).toBeTruthy();
   });
 
   it("mostra erro com tentar de novo", async () => {
     montar(
-      [http.get("*/v1/processos", () => new HttpResponse(null, { status: 500 }))],
+      [
+        http.get(
+          "*/v1/processos",
+          () => new HttpResponse(null, { status: 500 }),
+        ),
+      ],
       <AbaProcessos pasta={pasta([maria])} aoAbrir={() => undefined} />,
     );
     expect(await screen.findByRole("button", { name: /tentar/i })).toBeTruthy();
@@ -172,13 +181,20 @@ describe("aba WhatsApp (cenário 37)", () => {
         aoIrParaDados={() => undefined}
       />,
     );
-    expect(await screen.findByText("Nenhuma conversa com os contatos desta pasta")).toBeTruthy();
+    expect(
+      await screen.findByText("Nenhuma conversa com os contatos desta pasta"),
+    ).toBeTruthy();
   });
 
   it("erro com tentar de novo refaz a busca", async () => {
     let chamadas = 0;
     montar(
-      [http.get("*/v1/conversas", () => (chamadas++, new HttpResponse(null, { status: 500 })))],
+      [
+        http.get(
+          "*/v1/conversas",
+          () => (chamadas++, new HttpResponse(null, { status: 500 })),
+        ),
+      ],
       <AbaWhatsApp
         pasta={pasta([maria])}
         aoAbrirConversa={() => undefined}

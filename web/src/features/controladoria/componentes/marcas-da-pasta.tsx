@@ -10,7 +10,10 @@ const HORA = new Intl.DateTimeFormat("pt-BR", {
   hour: "2-digit",
   minute: "2-digit",
 });
-const DATA = new Intl.DateTimeFormat("pt-BR", { timeZone: FUSO, dateStyle: "short" });
+const DATA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: FUSO,
+  dateStyle: "short",
+});
 
 // "Hoje, 14:32", "Ontem, 09:10" ou dd/mm/aaaa, no fuso do escritório (NM ONE ControladoriaPage.tsx:46-54)
 export function dataRelativa(iso: string, agora: Date = new Date()): string {
@@ -63,11 +66,24 @@ export function ChipDocumentos({ pasta }: { pasta: PastaDaCarteira }) {
 
 // avisos que não podem esperar a leitura do nome (ControladoriaPage.tsx:473-490)
 // na grade viram selos sobre a pasta (PastaCliente.tsx:119-131), com fundo liso no lugar do vidro
-export function SinaisDaPasta({ pasta, selo = false }: { pasta: PastaDaCarteira; selo?: boolean }) {
+export function SinaisDaPasta({
+  pasta,
+  selo = false,
+}: {
+  pasta: PastaDaCarteira;
+  selo?: boolean;
+}) {
   if (pasta.audienciaMarcada !== true && pasta.prazoFatal !== true) return null;
-  const sinal = selo ? "grid size-6 place-items-center rounded-md bg-card" : "flex";
+  const sinal = selo
+    ? "grid size-6 place-items-center rounded-md bg-card"
+    : "flex";
   return (
-    <span className={cn("flex shrink-0 items-center gap-1", selo && "absolute top-2.5 right-2.5")}>
+    <span
+      className={cn(
+        "flex shrink-0 items-center gap-1",
+        selo && "absolute top-2.5 right-2.5",
+      )}
+    >
       {pasta.audienciaMarcada === true && (
         <span title="Audiência marcada" className={sinal}>
           <Icone nome="agendaRelogio" classe="size-3.5 text-primary" />

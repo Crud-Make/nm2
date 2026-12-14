@@ -34,7 +34,11 @@ export function MenuDaPasta({ pasta, aoAbrir, aoApagar }: PropsDoMenu) {
       </button>
       {aberto && (
         <span className="absolute right-0 z-20 mt-1 block w-44 rounded-lg border bg-card p-1 shadow-lg">
-          <button type="button" onClick={escolher(() => aoAbrir(pasta.id))} className={ITEM}>
+          <button
+            type="button"
+            onClick={escolher(() => aoAbrir(pasta.id))}
+            className={ITEM}
+          >
             <Icone nome="pastaAberta" classe="size-3.5" /> Abrir pasta
           </button>
           {aoApagar !== undefined && (
@@ -78,21 +82,29 @@ export function ConfirmarApagar({
         </h2>
         <p className="text-sm text-muted-foreground">
           Tem certeza que quer apagar a pasta de{" "}
-          <strong className="text-foreground">{pasta.nome}</strong>? Ela sai da Controladoria; os
-          documentos e processos dela continuam guardados.
+          <strong className="text-foreground">{pasta.nome}</strong>? Ela sai da
+          Controladoria; os documentos e processos dela continuam guardados.
         </p>
         {arquivar.isError && (
           <p role="alert" className="text-sm text-destructive">
             Não foi possível apagar a pasta. Tente de novo.
           </p>
         )}
-        <Botoes aoCancelar={aoFechar} aoApagar={apagar} pendente={arquivar.isPending} />
+        <Botoes
+          aoCancelar={aoFechar}
+          aoApagar={apagar}
+          pendente={arquivar.isPending}
+        />
       </div>
     </div>
   );
 }
 
-function Botoes(p: { aoCancelar: () => void; aoApagar: () => void; pendente: boolean }) {
+function Botoes(p: {
+  aoCancelar: () => void;
+  aoApagar: () => void;
+  pendente: boolean;
+}) {
   return (
     <div className="flex justify-end gap-2 pt-2">
       <Button variante="contorno" onClick={p.aoCancelar}>

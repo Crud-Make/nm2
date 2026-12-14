@@ -1,7 +1,5 @@
 import { cn } from "cn";
-import { useState, type ReactNode } from "react";
-
-import { Button } from "@/ui/button";
+import type { ReactNode } from "react";
 
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
@@ -19,7 +17,6 @@ export function AbaAnexosEBarema({
   escanear?: (aoFechar: () => void) => ReactNode;
 }) {
   const barema = useBaremaDaPasta(pastaId);
-  const [escaneando, setEscaneando] = useState(false);
   if (barema.isPending) {
     return (
       <Carregando rotulo="Carregando barema">
@@ -37,20 +34,11 @@ export function AbaAnexosEBarema({
     );
   }
   return (
+    // o barema com a barra e "faltam" acima dos documentos (spec 070, cenário 5)
     <div className="space-y-4">
-      {escanear !== undefined && (
-        <div className="flex justify-end">
-          <Button variante="contorno" className="h-8" onClick={() => setEscaneando(true)}>
-            Escanear documento
-          </Button>
-          {escaneando && escanear(() => setEscaneando(false))}
-        </div>
-      )}
       <Documentacao barema={barema.data} />
-      <div className="grid gap-4 lg:grid-cols-2">
-        <BaremaDaPastaCartao pastaId={pastaId} barema={barema.data} />
-        <ListaDeAnexos pastaId={pastaId} />
-      </div>
+      <BaremaDaPastaCartao pastaId={pastaId} barema={barema.data} />
+      <ListaDeAnexos pastaId={pastaId} escanear={escanear} />
     </div>
   );
 }
@@ -58,9 +46,11 @@ export function AbaAnexosEBarema({
 function Documentacao({ barema }: { barema: BaremaDaPasta }) {
   const percentual = barema.percentual ?? 0;
   const completo = barema.total > 0 && barema.recebidos === barema.total;
-  const pendentes = barema.itens.filter((i) => i.status === "pendente").map((i) => i.rotulo);
+  const pendentes = barema.itens
+    .filter((i) => i.status === "pendente")
+    .map((i) => i.rotulo);
   return (
-    <section aria-label="Documentação" className="rounded-xl border bg-card p-4">
+    <section aria-label="Documentação">
       <div className="mb-2 flex items-center justify-between gap-3">
         <span className="text-sm font-medium">Documentação</span>
         {barema.total > 0 && (
@@ -84,13 +74,21 @@ function Documentacao({ barema }: { barema: BaremaDaPasta }) {
           Documentação Básica Concluída — apta para iniciar a Produção Jurídica.
         </p>
       ) : (
-        <p className="mt-3 text-xs text-muted-foreground">Faltam: {pendentes.join(", ")}</p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Faltam: {pendentes.join(", ")}
+        </p>
       )}
     </section>
   );
 }
 
-function Barra({ percentual, completo }: { percentual: number; completo: boolean }) {
+function Barra({
+  percentual,
+  completo,
+}: {
+  percentual: number;
+  completo: boolean;
+}) {
   return (
     <div
       role="progressbar"

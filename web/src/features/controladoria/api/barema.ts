@@ -19,8 +19,12 @@ function useRedesenhar(pastaId: string) {
   const queryClient = useQueryClient();
   return () => {
     void queryClient.invalidateQueries({ queryKey: chaves.pasta(pastaId) });
-    void queryClient.invalidateQueries({ queryKey: ["controladoria", "carteira"] });
-    void queryClient.invalidateQueries({ queryKey: ["controladoria", "resumo"] });
+    void queryClient.invalidateQueries({
+      queryKey: ["controladoria", "carteira"],
+    });
+    void queryClient.invalidateQueries({
+      queryKey: ["controladoria", "resumo"],
+    });
   };
 }
 
@@ -28,7 +32,10 @@ export function useModelosBarema() {
   return useQuery({
     queryKey: chaves.modelos,
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/modelos-barema"), "listar modelos de barema").modelos,
+      exigir(
+        await cliente.GET("/v1/modelos-barema"),
+        "listar modelos de barema",
+      ).modelos,
   });
 }
 
@@ -37,7 +44,9 @@ export function useBaremaDaPasta(pastaId: string) {
     queryKey: chaves.pasta(pastaId),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/clientes/{id}/barema", { params: { path: { id: pastaId } } }),
+        await cliente.GET("/v1/clientes/{id}/barema", {
+          params: { path: { id: pastaId } },
+        }),
         "ver barema",
       ),
   });
@@ -50,7 +59,10 @@ export function useAtribuirBarema(pastaId: string) {
     mutationFn: async (modeloId: string) =>
       exigir(
         await cliente.POST("/v1/clientes/{id}/barema", {
-          params: { path: { id: pastaId }, header: { "Idempotency-Key": crypto.randomUUID() } },
+          params: {
+            path: { id: pastaId },
+            header: { "Idempotency-Key": crypto.randomUUID() },
+          },
           body: { modeloId },
         }),
         "atribuir barema",
@@ -67,10 +79,14 @@ export function useMarcarItem(pastaId: string) {
   return useMutation({
     mutationFn: async ({ id, status }: Pick<ItemBarema, "id" | "status">) => {
       const { response, error } = await cliente.PATCH("/v1/itens-barema/{id}", {
-        params: { path: { id }, header: { "Idempotency-Key": crypto.randomUUID() } },
+        params: {
+          path: { id },
+          header: { "Idempotency-Key": crypto.randomUUID() },
+        },
         body: { status },
       });
-      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "marcar item");
+      if (!response.ok)
+        throw new ErroDaApi(response.status, error?.title, "marcar item");
     },
     onSuccess: redesenhar,
   });
@@ -80,7 +96,8 @@ function useMexerNoModelo<T>(fazer: (v: T) => Promise<unknown>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fazer,
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: chaves.modelos }),
   });
 }
 
@@ -89,7 +106,10 @@ const chave = () => ({ "Idempotency-Key": crypto.randomUUID() });
 export const useCriarModelo = () =>
   useMexerNoModelo(async (corpo: CorpoModelo) =>
     exigir(
-      await cliente.POST("/v1/modelos-barema", { params: { header: chave() }, body: corpo }),
+      await cliente.POST("/v1/modelos-barema", {
+        params: { header: chave() },
+        body: corpo,
+      }),
       "criar modelo",
     ),
   );
@@ -108,10 +128,14 @@ export const useEditarModelo = () =>
 
 export const useApagarModelo = () =>
   useMexerNoModelo(async (id: string) => {
-    const { response, error } = await cliente.DELETE("/v1/modelos-barema/{id}", {
-      params: { path: { id }, header: chave() },
-    });
-    if (!response.ok) throw new ErroDaApi(response.status, error?.title, "apagar modelo");
+    const { response, error } = await cliente.DELETE(
+      "/v1/modelos-barema/{id}",
+      {
+        params: { path: { id }, header: chave() },
+      },
+    );
+    if (!response.ok)
+      throw new ErroDaApi(response.status, error?.title, "apagar modelo");
   });
 
 export function corpoDe(m: ModeloBarema, itens: string[]): CorpoModelo {

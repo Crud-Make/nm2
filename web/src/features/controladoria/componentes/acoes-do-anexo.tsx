@@ -2,10 +2,11 @@ import { useState } from "react";
 
 import { ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
 
 import { useApagarAnexo, useRenomearAnexo, type Anexo } from "../api/anexos";
+import { tipoDoNome, useTiposDeDocumento } from "../api/tipos-de-documento";
 import { Icone } from "./icones";
+import { NomeDoDocumento } from "./nome-do-documento";
 
 type Props = { pastaId: string; anexo: Anexo; aoFechar: () => void };
 const BOTAO = "grid size-7 place-items-center rounded-lg hover:bg-pairar";
@@ -19,7 +20,12 @@ export function BotoesDoAnexo(p: {
 }) {
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <button type="button" aria-label={`Abrir ${p.nome}`} className={BOTAO} onClick={p.aoAbrir}>
+      <button
+        type="button"
+        aria-label={`Abrir ${p.nome}`}
+        className={BOTAO}
+        onClick={p.aoAbrir}
+      >
         <Icone nome="pastaAberta" classe="size-3.5" />
       </button>
       <button
@@ -46,6 +52,7 @@ const VAZIO = "O nome não pode ficar vazio";
 
 function useGravarNome({ pastaId, anexo, aoFechar }: Props) {
   const renomear = useRenomearAnexo(pastaId);
+  const tipos = useTiposDeDocumento();
   const [nome, setNome] = useState(anexo.nome);
   const [erro, setErro] = useState<string>();
   const gravar = () => {
@@ -54,12 +61,18 @@ function useGravarNome({ pastaId, anexo, aoFechar }: Props) {
     if (limpo === "") return setErro(VAZIO);
     if (limpo === anexo.nome) return aoFechar();
     renomear.mutate(
-      { id: anexo.id, nome: limpo },
+      {
+        id: anexo.id,
+        nome: limpo,
+        tipo: tipoDoNome(limpo, tipos.data ?? []) ?? null,
+      },
       {
         onSuccess: aoFechar,
         onError: (e) =>
           setErro(
-            e instanceof ErroDaApi && e.status === 422 ? VAZIO : "Não foi possível renomear.",
+            e instanceof ErroDaApi && e.status === 422
+              ? VAZIO
+              : "Não foi possível renomear.",
           ),
       },
     );
@@ -72,18 +85,14 @@ export function RenomearAnexo(props: Props) {
   const { nome, setNome, erro, gravar, pendente } = useGravarNome(props);
   return (
     <div>
-      <Input
-        aria-label="Nome do documento"
+      <NomeDoDocumento
         autoFocus
-        value={nome}
-        className="h-7 text-xs"
-        onChange={(e) => setNome(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") gravar();
-          if (e.key === "Escape") props.aoFechar();
-        }}
-        onBlur={gravar}
-        disabled={pendente}
+        pequeno
+        valor={nome}
+        aoMudar={(n) => !pendente && setNome(n)}
+        aoConfirmar={gravar}
+        aoDesistir={props.aoFechar}
+        aoSair={gravar}
       />
       {erro !== undefined && (
         <p role="alert" className="text-xs text-destructive">
@@ -109,8 +118,8 @@ export function ConfirmarApagarAnexo({ pastaId, anexo, aoFechar }: Props) {
           Apagar “{anexo.nome}”?
         </h2>
         <p className="text-sm text-muted-foreground">
-          O arquivo sai da pasta do cliente e não dá para recuperar aqui. O item do barema ligado
-          volta a pendente.
+          O arquivo sai da pasta do cliente e não dá para recuperar aqui. O item
+          do barema ligado volta a pendente.
         </p>
         {apagar.isError && (
           <p role="alert" className="text-sm text-destructive">
