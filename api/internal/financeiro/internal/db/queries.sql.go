@@ -1255,6 +1255,65 @@ func (q *Queries) MudarStatusRecebimento(ctx context.Context, arg MudarStatusRec
 	return result.RowsAffected(), nil
 }
 
+const notasDoMes = `-- name: NotasDoMes :many
+SELECT pg.contato_id, COALESCE(ct.nome, '')::text AS nome,
+       SUM(pg.valor)::bigint AS total_centavos, COUNT(*)::integer AS pagamentos
+FROM (
+    SELECT h.contato_id, p.valor_centavos AS valor
+    FROM parcelas_honorario p
+    JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id
+    WHERE p.tenant_id = $1 AND p.situacao = 'paga' AND p.pago_em >= $2 AND p.pago_em < $3
+    UNION ALL
+    SELECT c.contato_id, COALESCE(c.valor_centavos, 0)
+    FROM comprovantes c
+    WHERE c.tenant_id = $1 AND c.situacao = 'confirmado' AND c.parcela_id IS NULL
+      AND COALESCE(c.pago_em, c.decidido_em) >= $2 AND COALESCE(c.pago_em, c.decidido_em) < $3
+) pg
+JOIN contatos ct ON ct.tenant_id = $1 AND ct.id = pg.contato_id
+GROUP BY pg.contato_id, ct.nome
+ORDER BY nome
+`
+
+type NotasDoMesParams struct {
+	TenantID pgtype.UUID
+	Inicio   pgtype.Timestamptz
+	Fim      pgtype.Timestamptz
+}
+
+type NotasDoMesRow struct {
+	ContatoID     pgtype.UUID
+	Nome          string
+	TotalCentavos int64
+	Pagamentos    int32
+}
+
+// Thiago (13/12/2026): todo cliente que pagou no mês precisa de nota fiscal. Parcela paga no mês e comprovante
+// confirmado sem parcela (avulso), somados por cliente; [inicio, fim) no fuso do escritório.
+func (q *Queries) NotasDoMes(ctx context.Context, arg NotasDoMesParams) ([]NotasDoMesRow, error) {
+	rows, err := q.db.Query(ctx, notasDoMes, arg.TenantID, arg.Inicio, arg.Fim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NotasDoMesRow
+	for rows.Next() {
+		var i NotasDoMesRow
+		if err := rows.Scan(
+			&i.ContatoID,
+			&i.Nome,
+			&i.TotalCentavos,
+			&i.Pagamentos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const parcelaExiste = `-- name: ParcelaExiste :one
 SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = $1 AND id = $2)
 `

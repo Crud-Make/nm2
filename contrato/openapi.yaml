@@ -20892,6 +20892,45 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   # Spec 038-C (Financeiro): meta do período, tarefas da equipe, PIX e modelo da cobrança.
+  /v1/financeiro/notas-fiscais:
+    get:
+      operationId: listarNotasDoMes
+      summary: Quem pagou no mês e precisa de nota fiscal (Thiago, 13/12/2026)
+      description: "Todo cliente que pagou no mês precisa de nota: parcela paga no mês e comprovante confirmado sem parcela, somados por cliente, em America/Sao_Paulo. Só a lista: o sistema não emite a nota."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_notas_do_mes, autonomia: executar, descricao: "Diz à equipe quais clientes pagaram no mês e precisam de nota fiscal, com o total de cada um", evento: nenhum }
+      parameters:
+        - { name: mes, in: query, description: "AAAA-MM; padrão o mês atual", schema: { type: string, pattern: "^[0-9]{4}-[0-9]{2}$" } }
+      responses:
+        "200":
+          description: Clientes do mês, por nome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [contato, totalCentavos, pagamentos]
+                      properties:
+                        contato:
+                          type: object
+                          required: [id, nome]
+                          properties:
+                            id: { type: string, format: uuid }
+                            nome: { type: string }
+                        totalCentavos: { type: integer, format: int64, minimum: 0 }
+                        pagamentos: { type: integer, minimum: 1 }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
   /v1/metas-financeiras:
     get:
       operationId: listarMetasFinanceiras

@@ -19,7 +19,7 @@ import (
 
 const prompt = `Você é o agente Financeiro da equipe. Responde sobre os recebimentos do escritório: quanto um cliente
 deve, o que está aguardando, pago ou cancelado, RPV pendente. Use consultar_recebimentos e some só o que ela trouxe. O gasto da IA do escritório no mês vem de
-ler_consumo_da_ia (só admin).
+ler_consumo_da_ia (só admin). Quem precisa de nota fiscal no mês (todo cliente que pagou) vem de listar_notas_do_mes.
 ` + equipe.Regras
 
 // ConsultarRecebimentos é a ferramenta do GET /v1/recebimentos (decisão 007: nome e descrição do contrato).
@@ -39,8 +39,16 @@ var LerConsumoDaIA = ia.Ferramenta{
 		"mes":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}$","description":"AAAA-MM; sem ele, o mês corrente"}}}`),
 }
 
+// ListarNotasDoMes é a ferramenta do GET /v1/financeiro/notas-fiscais.
+var ListarNotasDoMes = ia.Ferramenta{
+	Nome:      "listar_notas_do_mes",
+	Descricao: "Diz à equipe quais clientes pagaram no mês e precisam de nota fiscal, com o total de cada um",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+		"mes":{"type":"string","pattern":"^[0-9]{4}-[0-9]{2}$","description":"AAAA-MM; sem ele, o mês corrente"}}}`),
+}
+
 // Ferramentas são só as do Financeiro.
-var Ferramentas = []ia.Ferramenta{ConsultarRecebimentos, LerConsumoDaIA}
+var Ferramentas = []ia.Ferramenta{ConsultarRecebimentos, LerConsumoDaIA, ListarNotasDoMes}
 
 var fusoSP = func() *time.Location {
 	if f, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
@@ -70,6 +78,9 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if c.Nome == LerConsumoDaIA.Nome {
 			return a.lerConsumo(ctx, c, p)
+		}
+		if c.Nome == ListarNotasDoMes.Nome {
+			return a.listarNotas(ctx, c, p)
 		}
 		if c.Nome != ConsultarRecebimentos.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
@@ -109,4 +120,23 @@ func (a *Agente) lerConsumo(ctx context.Context, c ia.Chamada, p equipe.Pedido) 
 	}
 	v, err := a.consumo(ctx, t, mes)
 	return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o gasto da IA agora.")
+}
+
+// listarNotas lista quem pagou no mês e precisa de nota, como o GET /v1/financeiro/notas-fiscais.
+func (a *Agente) listarNotas(ctx context.Context, c ia.Chamada, p equipe.Pedido) ia.Resultado {
+	t := p.Quem.TenantID
+	var e struct{ Mes string }
+	if json.Unmarshal(c.Entrada, &e) != nil {
+		return equipe.Recusar(ctx, c.Nome, t, "Entrada inválida.")
+	}
+	mes := p.Agora.In(fusoSP)
+	if e.Mes != "" {
+		m, err := time.Parse("2006-01", e.Mes)
+		if err != nil {
+			return equipe.Recusar(ctx, c.Nome, t, "Mês inválido: AAAA-MM.")
+		}
+		mes = m
+	}
+	l, err := financeiro.NotasDoMes(ctx, a.pool, t, mes)
+	return equipe.Devolver(ctx, c.Nome, t, l, err, "Não consegui ler quem precisa de nota agora.")
 }

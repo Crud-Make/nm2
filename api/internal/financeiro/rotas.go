@@ -33,6 +33,7 @@ func Rotas(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: "/v1/parcelas/{id}/reabrir", Handler: proteger(sessao.Atendente, 30, reabrirHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/parcelas/{id}/cancelar", Handler: proteger(sessao.Admin, 30, cancelarParcelaHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/financeiro/painel", Handler: proteger(sessao.Atendente, 120, painelHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/financeiro/notas-fiscais", Handler: proteger(sessao.Atendente, 120, notasDoMesHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/parcelas", Handler: proteger(sessao.Atendente, 120, recebiveisHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/parcelas/pdf", Handler: proteger(sessao.Atendente, 30, recebiveisPDFHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/recebimentos", Handler: proteger(sessao.Atendente, 120, listarRecebimentosHTTP(b))},
