@@ -5184,6 +5184,44 @@ paths:
               schema: { type: object, required: [total], properties: { total: { type: integer, format: int64 } } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/mencoes:
+    get:
+      operationId: minhasMencoesChat
+      summary: "Marcações para você: mensagens que te marcaram com @ e que você ainda não leu, mais novas primeiro (spec 070, cenário 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: conversa privada da equipe; só quem foi marcado vê
+      responses:
+        "200":
+          description: Até 30 marcações não lidas de quem está logado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, itens]
+                properties:
+                  total: { type: integer, format: int64, description: "marcações não lidas, para o contador do sino" }
+                  itens:
+                    type: array
+                    maxItems: 30
+                    items:
+                      type: object
+                      required: [mensagemId, conversaId, conversa, autor, trecho, criadaEm]
+                      properties:
+                        mensagemId: { type: string, format: uuid }
+                        conversaId: { type: string, format: uuid }
+                        conversa: { type: string, description: "nome da conversa; na pasta, o nome do cliente" }
+                        clienteId: { type: string, format: uuid, description: "presente quando a conversa é da pasta de um cliente: o clique abre /controladoria/{clienteId}" }
+                        autor: { $ref: "#/components/schemas/Responsavel" }
+                        trecho: { type: string, maxLength: 140, description: "começo do texto da mensagem" }
+                        criadaEm: { type: string, format: date-time }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/chat/diretas:
     post:
       operationId: abrirDiretaChat
