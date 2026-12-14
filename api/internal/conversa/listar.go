@@ -41,6 +41,9 @@ type Filtro struct {
 	Parada      bool        // só em risco ou críticas, na ordem da spec 015, item 10
 	ComConsulta bool        // só as com consulta à equipe aberta (spec 021, cenário 12)
 	Agente      pgtype.UUID // agente criado da conversa (spec 029, cenário 15); zero não filtra
+	SoFavoritas bool
+	SoEsperando bool // última mensagem real é do cliente (NM ONE useChatResumo.ts:52)
+	Arquivadas  bool // true: só as arquivadas; false: esconde as arquivadas
 	Cursor      Cursor
 	Limite      int
 }
@@ -69,6 +72,7 @@ type Resumo struct {
 	Parada           *Parada     // nil: em dia
 	AgenteID         pgtype.UUID // agente criado que atende; zero = Atendimento geral (spec 029)
 	AgenteNome       string
+	Marcas
 }
 
 // PaginaConversas traz a página e o cursor da próxima, vazio quando acabou.
@@ -105,7 +109,7 @@ func ListarConversas(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 // validar confere canal, aba, tipo e etiquetas do filtro; a busca tem a validação dela.
 func (f Filtro) validar() error {
 	switch {
-	case !slices.Contains([]string{"", "whatsapp", "instagram"}, f.Canal):
+	case !slices.Contains([]string{"", "whatsapp", "instagram", "evolution"}, f.Canal):
 		return ErrFiltroInvalido
 	case !slices.Contains([]string{"", AbaTodas, AbaFila, AbaMinhas, AbaAutomatico}, f.Aba):
 		return ErrFiltroInvalido
@@ -134,11 +138,11 @@ func buscarConversas(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f
 	if f.Aba == AbaFila {
 		return buscarFila(ctx, q, tenantID, f, t, n)
 	}
-	em, id, err := f.Cursor.posicao()
+	fixada, em, id, err := f.Cursor.posicaoFixada()
 	if err != nil {
 		return nil, err
 	}
-	p := db.ListarConversasParams{
+	p := db.ListarConversasParams{SoFavoritas: f.SoFavoritas, SoEsperando: f.SoEsperando, Arquivadas: f.Arquivadas, CursorFixada: fixada,
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
 		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
@@ -169,7 +173,7 @@ func buscarFila(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, f Filt
 	if err != nil {
 		return nil, err
 	}
-	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{
+	linhas, err := q.ListarFila(ctx, db.ListarFilaParams{SoFavoritas: f.SoFavoritas, SoEsperando: f.SoEsperando, Arquivadas: f.Arquivadas,
 		TenantID: tenantID, Canal: textoOuNulo(f.Canal), SoNaoLidas: f.SoNaoLidas, Busca: t.texto, Digitos: t.digitos,
 		Numero: f.Numero, Etiquetas: etiquetasOuNulo(f.Etiquetas), ModoOu: f.ModoOu,
 		Tipo: textoOuNulo(f.Tipo), ComConsulta: f.ComConsulta, Agente: f.Agente, Janela: janelaSQL(), CursorEm: em, CursorID: id, Limite: n,
@@ -205,7 +209,7 @@ func cursorDaAba(f Filtro, ultima Resumo) Cursor {
 	if f.Aba == AbaFila {
 		return novoCursor(ultima.AguardandoDesde, ultima.ID)
 	}
-	return novoCursor(ultima.UltimaMensagemEm, ultima.ID)
+	return novoCursorParada(ultima.Fixada, ultima.UltimaMensagemEm, ultima.ID) // mesmo formato: (fixada, horário, id)
 }
 
 func resumoDe(l db.ListarConversasRow) Resumo {
@@ -219,5 +223,6 @@ func resumoDe(l db.ListarConversasRow) Resumo {
 		Etiquetas: semNil(l.Etiquetas), CanalWhatsappID: l.CanalWhatsappID,
 		TipoContato: l.TipoContato, Parada: paradaDe(l.ParadaFaixa, l.ParadaMotivo, l.UltimaRealDirecao, l.ParadaDesde),
 		AgenteID: l.AgenteID, AgenteNome: l.AgenteNome.String,
+		Marcas: Marcas{Fixada: l.Fixada, Favorita: l.Favorita, Silenciada: l.Silenciada, SilenciadaAte: horaOuNil(l.SilenciadaAte), Arquivada: l.Arquivada, NaoLida: l.MarcadaNaoLida},
 	}
 }

@@ -4,9 +4,11 @@ import { TelaDeBI } from "@/features/bi";
 import { TemplateDaConversa } from "@/features/caixa-de-entrada";
 import { PainelPorContato } from "@/features/funil";
 import { TelaDeMarketing } from "@/features/marketing";
+import { ReunioesDeVenda } from "@/features/reuniao-de-venda";
 import { MeuPainel } from "@/features/painel";
 
 import { LigacoesDoContato } from "./ligacoes-do-contato";
+import { slotsDoPainel } from "./slots-do-painel";
 import { autenticada } from "./rota-autenticada";
 import { useAmbiente } from "./use-ambiente";
 
@@ -32,7 +34,14 @@ function TemplateDoIndicador(p: { conversaId: string; aoFechar: () => void }) {
 }
 
 function PainelDoIndicador(p: { contatoId: string; aoFechar: () => void }) {
-  return <PainelPorContato {...p} template={TemplateDoIndicador} ligacoes={LigacoesDoContato} />;
+  return (
+    <PainelPorContato
+      {...p}
+      template={TemplateDoIndicador}
+      ligacoes={LigacoesDoContato}
+      reunioes={ReunioesDeVenda}
+    />
+  );
 }
 
 const bi = createRoute({
@@ -57,7 +66,8 @@ const painel = createRoute({
   component: function RotaDoPainel() {
     const { ambiente } = useAmbiente();
     const { usuario } = painel.useRouteContext();
-    return <MeuPainel ambiente={ambiente} admin={usuario.papel === "admin"} />;
+    const admin = usuario.papel === "admin";
+    return <MeuPainel ambiente={ambiente} admin={admin} slots={slotsDoPainel(usuario.id, admin)} />;
   },
 });
 

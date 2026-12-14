@@ -1,0 +1,1 @@
+- [EXPLAIN no Postgres de teste](explain-no-postgres-de-teste.md) — subir banco com `nm migrar` e env falsa; goose CLI não roda

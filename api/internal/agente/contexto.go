@@ -36,7 +36,7 @@ func (t *Turno) pedido(e *execucao, material bool, identidade string) ia.Pedido 
 	return ia.Pedido{
 		Modelo:      ia.ModeloConversa,
 		Estavel:     comIdentidade(regras, identidade, e.papel.Instrucoes),
-		Volatil:     volatil(e.c, t.agora()) + blocoDoRetorno(e, t.agora()) + blocoDaConsulta(e) + blocoDaResposta(e),
+		Volatil:     volatil(e.c, t.agora()) + blocoDoRetorno(e, t.agora()) + blocoDaConsulta(e) + blocoDaResposta(e) + e.playbook,
 		Mensagens:   historico(e.c.Mensagens),
 		Ferramentas: fs,
 		MaxTokens:   maxTokensResposta,

@@ -4,8 +4,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import { useEquipe } from "../api/audiencias";
-import { TIPOS } from "../rotulos";
+import { useEquipe, useTiposDeAudiencia } from "../api/audiencias";
 import { useEnvio, type Campo } from "./envio-da-audiencia";
 import { SeletorDeCliente } from "./seletor-de-cliente";
 
@@ -40,6 +39,7 @@ function Opcoes({ opcoes }: { opcoes: [string, string][] }) {
 }
 
 function TipoEData({ erroDe }: { erroDe: ErroDe }) {
+  const { data: tipos = [] } = useTiposDeAudiencia();
   return (
     <>
       <Campo id="tipo" rotulo="Tipo de audiência *" erro={erroDe("tipo")}>
@@ -50,7 +50,7 @@ function TipoEData({ erroDe }: { erroDe: ErroDe }) {
           defaultValue=""
           aria-invalid={erroDe("tipo") !== undefined}
         >
-          <Opcoes opcoes={Object.entries(TIPOS)} />
+          <Opcoes opcoes={tipos.map((t): [string, string] => [t.chave, t.rotulo])} />
         </select>
       </Campo>
       <div className="grid grid-cols-2 gap-4">

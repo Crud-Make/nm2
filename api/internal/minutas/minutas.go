@@ -42,13 +42,21 @@ type Modulo struct {
 	fila     *river.Client[pgx.Tx]
 	// lerArtigos lê o acervo de legislação do producao (LigarLegislacao).
 	lerArtigos LeitorArtigos
+	// buscas da pesquisa profunda (LigarPesquisaProfunda, spec 066-E).
+	buscas BuscasPesquisa
 	// pdfEmCurso guarda o tenant com conversão para PDF em andamento: uma por vez por escritório (decisão 023).
 	pdfEmCurso sync.Map
+	// teto é o gasto da IA do escritório (LigarTeto); vazio não barra nem soma.
+	teto Teto
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele; arquivos lê o timbrado do disco.
 func New(pool *pgxpool.Pool, modelo ia.Modelo, arquivos *Arquivos) *Modulo {
-	return &Modulo{pool: pool, modelo: modelo, arquivos: arquivos}
+	m := &Modulo{pool: pool, modelo: modelo, arquivos: arquivos}
+	if arquivos != nil {
+		arquivos.modulo = m
+	}
+	return m
 }
 
 // LigarFila entrega a fila depois de criada: o worker da geração nasce antes do cliente do River.
@@ -90,6 +98,7 @@ type Minuta struct {
 	PesquisaWeb             bool              `json:"pesquisaWeb"`
 	PesquisaWebIndisponivel bool              `json:"pesquisaWebIndisponivel"`
 	Fontes                  []FonteWeb        `json:"fontes,omitempty"`
+	Julgados                []Julgado         `json:"julgados,omitempty"`
 	CriadaEm                time.Time         `json:"criadaEm"`
 	AtualizadaEm            time.Time         `json:"atualizadaEm"`
 }

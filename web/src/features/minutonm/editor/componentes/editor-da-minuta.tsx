@@ -14,23 +14,31 @@ import { useMinuta, type Minuta } from "../api/minuta";
 import "../editor.css";
 import { extensoes } from "../extensoes";
 import { Comentarios } from "./comentarios";
+import { EnviarAoDrive } from "./enviar-ao-drive";
 import { Exportar } from "./exportar";
 import { FolhaDaMinuta } from "./folha-da-minuta";
 import { HistoricoDeVersoes } from "./historico-de-versoes";
 import { OQueMudou } from "./o-que-mudou";
 import { PainelLateral, type Aba } from "./painel-lateral";
 import { EtapaDaGeracao, SobreAGeracao } from "./sobre-a-geracao";
+import { Consenso } from "./consenso";
 import { Sugestao } from "./sugestao";
+import { VisualLawIA } from "./visual-law-ia";
+import { useAutocompletar, useAutocompletarLigado } from "./use-autocompletar";
 import { useSalvar, type Salvamento } from "./use-salvar";
 
 function Cabecalho({
   minuta,
   historico,
   aoAlternar,
+  autocompletar,
+  aoAutocompletar,
 }: {
   minuta: Minuta;
   historico: boolean;
   aoAlternar: () => void;
+  autocompletar: boolean;
+  aoAutocompletar: (v: boolean) => void;
 }) {
   return (
     <header className="flex flex-wrap items-start justify-between gap-3">
@@ -45,11 +53,20 @@ function Cabecalho({
         <SobreAGeracao minuta={minuta} />
       </div>
       <div className="flex flex-wrap items-start gap-2">
+        <label className="flex h-8 items-center gap-1.5 text-xs text-muted-foreground">
+          <input
+            type="checkbox"
+            checked={autocompletar}
+            onChange={(e) => aoAutocompletar(e.target.checked)}
+          />
+          Autocompletar (Tab aceita)
+        </label>
         <GerarMinutaComOrigem minuta={minuta} />
         <Button variante="fantasma" className="h-8" aria-pressed={historico} onClick={aoAlternar}>
           {historico ? "Fechar histórico" : "Ver histórico"}
         </Button>
         <Exportar minutaId={minuta.id} titulo={minuta.titulo} />
+        <EnviarAoDrive minutaId={minuta.id} sigilosa={minuta.sigilosa === true} />
       </div>
     </header>
   );
@@ -61,6 +78,8 @@ function Revisao(p: { minuta: Minuta; editor: Editor; historico: boolean }) {
     <>
       {minuta.aderencia === "molde" && <OQueMudou minuta={minuta} />}
       {minuta.estado !== "descartada" && <Sugestao editor={editor} minutaId={minuta.id} />}
+      {minuta.estado !== "descartada" && <VisualLawIA editor={editor} minutaId={minuta.id} />}
+      {minuta.estado === "pronta" && <Consenso minutaId={minuta.id} />}
       <Comentarios editor={editor} />
       {p.historico && (
         <section aria-label="Histórico de versões">
@@ -109,6 +128,8 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
     editable: !descartada,
   });
   const salvamento = useSalvar(minuta, editor);
+  const [autocompletar, setAutocompletar] = useAutocompletarLigado();
+  useAutocompletar(editor, minuta.id, autocompletar && !descartada && minuta.estado === "pronta");
   const revisao = <Revisao minuta={minuta} editor={editor} historico={historico} />;
   return (
     <div className="mx-auto max-w-[1160px] space-y-3 p-4">
@@ -119,6 +140,8 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
           setHistorico(!historico);
           setAba("revisao");
         }}
+        autocompletar={autocompletar}
+        aoAutocompletar={setAutocompletar}
       />
       <p className="border-l-2 border-atencao bg-atencao-fundo px-3 py-1.5 text-sm text-atencao">
         Confira nomes de terceiros antes de usar. Trechos marcados com [CONFERIR] precisam de

@@ -150,6 +150,25 @@ func (q *Queries) AbrirTurnoDoRetorno(ctx context.Context, arg AbrirTurnoDoRetor
 	return id, err
 }
 
+const advogadoDoContato = `-- name: AdvogadoDoContato :one
+SELECT cl.advogado_id FROM clientes_contatos cc
+JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE cc.tenant_id = $1 AND cc.contato_id = $2 AND cl.arquivado_em IS NULL
+`
+
+type AdvogadoDoContatoParams struct {
+	TenantID  pgtype.UUID
+	ContatoID pgtype.UUID
+}
+
+// O advogado responsável pela pasta do contato; a ferramenta ler_horarios_livres usa o horário de trabalho dele.
+func (q *Queries) AdvogadoDoContato(ctx context.Context, arg AdvogadoDoContatoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, advogadoDoContato, arg.TenantID, arg.ContatoID)
+	var advogado_id pgtype.UUID
+	err := row.Scan(&advogado_id)
+	return advogado_id, err
+}
+
 const agendarRetorno = `-- name: AgendarRetorno :one
 INSERT INTO retornos (tenant_id, conversa_id, motivo, prometido, para_quando, agendado_por_usuario)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -478,6 +497,54 @@ func (q *Queries) CancelarRetornosDaConversa(ctx context.Context, arg CancelarRe
 	var items []CancelarRetornosDaConversaRow
 	for rows.Next() {
 		var i CancelarRetornosDaConversaRow
+		if err := rows.Scan(&i.ID, &i.ConversaID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const cancelarRetornosDoContato = `-- name: CancelarRetornosDoContato :many
+UPDATE retornos r
+SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
+    atualizado_em = now()
+FROM conversas c
+WHERE r.tenant_id = $3 AND c.tenant_id = r.tenant_id AND c.id = r.conversa_id AND c.contato_id = $4
+  AND r.disparado_em IS NULL AND r.cancelado_em IS NULL
+RETURNING r.id, r.conversa_id
+`
+
+type CancelarRetornosDoContatoParams struct {
+	Motivo              string
+	CanceladoPorUsuario pgtype.UUID
+	TenantID            pgtype.UUID
+	ContatoID           pgtype.UUID
+}
+
+type CancelarRetornosDoContatoRow struct {
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Spec 061, item 6: lead perdido cancela o vivo de todas as conversas do contato, na transação da perda.
+func (q *Queries) CancelarRetornosDoContato(ctx context.Context, arg CancelarRetornosDoContatoParams) ([]CancelarRetornosDoContatoRow, error) {
+	rows, err := q.db.Query(ctx, cancelarRetornosDoContato,
+		arg.Motivo,
+		arg.CanceladoPorUsuario,
+		arg.TenantID,
+		arg.ContatoID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CancelarRetornosDoContatoRow
+	for rows.Next() {
+		var i CancelarRetornosDoContatoRow
 		if err := rows.Scan(&i.ID, &i.ConversaID); err != nil {
 			return nil, err
 		}
@@ -2004,6 +2071,31 @@ func (q *Queries) MudarLigado(ctx context.Context, arg MudarLigadoParams) (Mudar
 	row := q.db.QueryRow(ctx, mudarLigado, arg.Ligado, arg.TenantID, arg.AgenteID)
 	var i MudarLigadoRow
 	err := row.Scan(&i.Ligado, &i.Mudou)
+	return i, err
+}
+
+const perdaDaConversa = `-- name: PerdaDaConversa :one
+SELECT f.perdido_em, f.motivo_perda::text AS motivo_perda
+FROM conversas c
+JOIN contatos_funil f ON f.tenant_id = c.tenant_id AND f.contato_id = c.contato_id
+WHERE c.tenant_id = $1 AND c.id = $2 AND f.perdido_em IS NOT NULL
+`
+
+type PerdaDaConversaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+type PerdaDaConversaRow struct {
+	PerdidoEm   pgtype.Timestamptz
+	MotivoPerda string
+}
+
+// Spec 061, item 6: só leitura de contatos_funil (dono: funil), como contato/queries.sql. Sem linha: não está perdido.
+func (q *Queries) PerdaDaConversa(ctx context.Context, arg PerdaDaConversaParams) (PerdaDaConversaRow, error) {
+	row := q.db.QueryRow(ctx, perdaDaConversa, arg.TenantID, arg.ConversaID)
+	var i PerdaDaConversaRow
+	err := row.Scan(&i.PerdidoEm, &i.MotivoPerda)
 	return i, err
 }
 

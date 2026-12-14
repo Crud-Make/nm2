@@ -42,10 +42,10 @@ RETURNING id, contato_id;
 -- data_movimento = o dia do recebimento em São Paulo. Sem linha de volta (pgx.ErrNoRows): o e-mail já tinha virado
 -- movimentação; o job movimentacao.ler nasce na mesma transação só quando a linha entrou (spec 026, cenário 24).
 INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
-                           data_movimento, texto)
+                           data_movimento, texto, caixa_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(processo_id), 'email', sqlc.arg(email_id_externo)::text, sqlc.arg(remetente)::text,
         sqlc.arg(assunto)::text, sqlc.arg(recebido_em), (sqlc.arg(recebido_em)::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date,
-        sqlc.arg(texto))
+        sqlc.arg(texto), sqlc.narg(caixa_id))
 ON CONFLICT (tenant_id, email_id_externo) DO NOTHING
 RETURNING id;
 
@@ -57,15 +57,29 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
        (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
-       pz.cumprido_em AS prazo_cumprido_em
+       pz.cumprido_em AS prazo_cumprido_em,
+       m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
+       COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
+LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = sqlc.arg(tenant_id)
   AND (NOT sqlc.arg(so_sem_cliente)::bool OR p.contato_id IS NULL)
   AND (NOT sqlc.arg(so_nao_lidas)::bool OR l.situacao IS DISTINCT FROM 'lida')
   AND (NOT sqlc.arg(so_com_prazo)::bool OR pz.id IS NOT NULL)
+  AND (sqlc.arg(ciencia)::text = '' OR (sqlc.arg(ciencia)::text = 'dada') = (m.ciencia_em IS NOT NULL))
+  AND (sqlc.narg(advogado_id)::uuid IS NULL OR COALESCE(cx.responsavel_id, cl.advogado_id) = sqlc.narg(advogado_id)::uuid)
+  AND (sqlc.narg(caixa_filtro)::uuid IS NULL OR m.caixa_id = sqlc.narg(caixa_filtro)::uuid)
+  AND (sqlc.arg(tribunal)::text = ''
+       OR COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2)) = sqlc.arg(tribunal)::text)
   AND (m.recebido_em, m.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY m.recebido_em DESC, m.id DESC
 LIMIT sqlc.arg(limite);
@@ -78,11 +92,20 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
        (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
-       pz.cumprido_em AS prazo_cumprido_em
+       pz.cumprido_em AS prazo_cumprido_em,
+       m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
+       COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
+LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id);
 
 -- name: LigarProcesso :one
@@ -112,7 +135,7 @@ SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = sqlc.arg(tenant_id) AND
 
 -- name: SituacaoEmail :one
 -- A caixa ligada e quando chegou o último e-mail que virou movimentação (nulo se nenhum).
-SELECT c.endereco,
+SELECT c.endereco, c.lido_em,
        (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
 FROM contas_email c
 WHERE c.tenant_id = $1 AND c.provedor = $2;
@@ -502,3 +525,112 @@ CROSS JOIN LATERAL (
 WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.situacao = 'ativo' AND u.ultima <= sqlc.arg(hoje)::date - 30
 ORDER BY u.ultima, p.id
 LIMIT 20;
+
+-- name: DarCiencia :execrows
+-- Idempotente: só a pendente muda; quem e quando da primeira ciência ficam.
+UPDATE movimentacoes SET ciencia_em = now(), ciencia_por = sqlc.arg(por)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY(sqlc.arg(ids)::uuid[]) AND ciencia_em IS NULL;
+
+-- name: DesfazerCiencia :exec
+UPDATE movimentacoes SET ciencia_em = NULL, ciencia_por = NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: ExisteMovimentacao :one
+SELECT EXISTS (SELECT 1 FROM movimentacoes WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id))::bool;
+
+-- name: MovimentacoesPorAdvogado :many
+-- O responsável da caixa por onde chegou vence o advogado do cliente (spec 073, cenário 5).
+SELECT COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
+       count(*) FILTER (WHERE m.ciencia_em IS NULL)::int AS pendentes, count(*)::int AS total
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = COALESCE(cx.responsavel_id, cl.advogado_id)
+WHERE m.tenant_id = sqlc.arg(tenant_id)
+GROUP BY COALESCE(cx.responsavel_id, cl.advogado_id), u.nome
+ORDER BY pendentes DESC, advogado_nome;
+
+-- Caixas de movimentação (NM ONE, EmailsDeMovimentacao.tsx).
+
+-- name: ListarCaixasMovimentacao :many
+SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa, COALESCE(u.nome, '')::text AS responsavel_nome,
+       count(m.id) AS total_recebidas, max(m.recebido_em)::timestamptz AS ultima_recebida_em
+FROM caixas_movimentacao c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.responsavel_id
+LEFT JOIN movimentacoes m ON m.tenant_id = c.tenant_id AND m.caixa_id = c.id
+WHERE c.tenant_id = $1
+GROUP BY c.id, u.nome
+ORDER BY c.nome;
+
+-- name: CriarCaixaMovimentacao :one
+-- Sem linha de volta (pgx.ErrNoRows): o e-mail já estava cadastrado no escritório.
+INSERT INTO caixas_movimentacao (tenant_id, nome, email_origem, responsavel_id)
+SELECT sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(email_origem), sqlc.narg(responsavel_id)
+ON CONFLICT (tenant_id, email_origem) DO NOTHING
+RETURNING id;
+
+-- name: AtualizarCaixaMovimentacao :execrows
+UPDATE caixas_movimentacao
+SET nome = coalesce(sqlc.narg(nome), nome),
+    responsavel_id = CASE WHEN sqlc.arg(mudar_responsavel)::boolean THEN sqlc.narg(responsavel_id) ELSE responsavel_id END,
+    ativa = coalesce(sqlc.narg(ativa), ativa)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: RemoverCaixaMovimentacao :execrows
+DELETE FROM caixas_movimentacao WHERE tenant_id = $1 AND id = $2;
+
+-- name: CaixasDoEscritorio :many
+-- Para a leitura: o e-mail de cada caixa e se está ativa.
+SELECT id, email_origem, ativa FROM caixas_movimentacao WHERE tenant_id = $1;
+
+-- name: ResponsavelDoEscritorio :one
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE tenant_id = $1 AND id = $2);
+
+-- name: ListarProcessosJurimetria :many
+-- Jurimetria (spec 066-F): um processo por linha; o Go agrupa e filtra. Início = a primeira movimentação; sentença =
+-- a primeira movimentação lida como sentença.
+SELECT p.contato_id, p.vara, substr(p.numero_cnj, 14, 3)::text AS segmento, p.area, p.situacao, p.posicao_cliente,
+       (SELECT min(m.data_movimento) FROM movimentacoes m
+        WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id)::date AS inicio,
+       (SELECT min(m.data_movimento) FROM movimentacoes m
+        JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+        WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id AND l.tipo = 'sentenca')::date AS sentenca
+FROM processos p
+WHERE p.tenant_id = @tenant_id;
+
+-- name: SalvarContaGmail :exec
+-- Reconectar troca o token e o ponto de partida, e limpa o erro.
+INSERT INTO gmail_contas (tenant_id, endereco, token_cifrado, history_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(endereco), sqlc.arg(token_cifrado), sqlc.arg(history_id))
+ON CONFLICT (tenant_id) DO UPDATE SET endereco = EXCLUDED.endereco, token_cifrado = EXCLUDED.token_cifrado,
+    history_id = EXCLUDED.history_id, conectada_em = now(), erro = NULL;
+
+-- name: LerContaGmail :one
+SELECT tenant_id, endereco, token_cifrado, history_id, conectada_em, erro FROM gmail_contas WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: ListarContasGmail :many
+-- Única leitura entre escritórios: o job periódico só descobre quem ler; conta com erro espera o "Reconectar".
+SELECT tenant_id FROM gmail_contas WHERE erro IS NULL;
+
+-- name: AvancarHistoricoGmail :execrows
+-- Só avança de onde esta leitura partiu: 0 linhas = outra leitura ou reconexão chegou antes.
+UPDATE gmail_contas SET history_id = sqlc.arg(novo) WHERE tenant_id = sqlc.arg(tenant_id) AND history_id = sqlc.arg(anterior);
+
+-- name: MarcarErroGmail :exec
+UPDATE gmail_contas SET erro = sqlc.arg(erro) WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: ApagarContaGmail :exec
+DELETE FROM gmail_contas WHERE tenant_id = sqlc.arg(tenant_id);
+
+-- name: MovimentacaoEmailRepetida :one
+-- O mesmo e-mail lido pelo Outlook e pelo Gmail (encaminhado) tem ids diferentes: mesmo processo, remetente e assunto
+-- recebidos com até 10 min de diferença contam como repetidos.
+SELECT EXISTS (
+    SELECT 1 FROM movimentacoes
+    WHERE tenant_id = sqlc.arg(tenant_id) AND processo_id = sqlc.arg(processo_id) AND origem = 'email'
+      AND remetente = sqlc.arg(remetente)::text AND assunto = sqlc.arg(assunto)::text
+      AND recebido_em BETWEEN sqlc.arg(recebido_em)::timestamptz - interval '10 minutes'
+                          AND sqlc.arg(recebido_em)::timestamptz + interval '10 minutes'
+);

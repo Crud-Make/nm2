@@ -4,7 +4,13 @@ import { Icone } from "./icones";
 
 export type Visao = "lista" | "grade";
 
-export function TrocaDeVisao({ visao, aoTrocar }: { visao: Visao; aoTrocar: (v: Visao) => void }) {
+export function TrocaDeVisao({
+  visao,
+  aoTrocar,
+}: {
+  visao: Visao;
+  aoTrocar: (v: Visao) => void;
+}) {
   return (
     <div className="flex shrink-0 items-center gap-0.5 rounded-xl border bg-card p-0.5">
       {(["lista", "grade"] as const).map((v) => (

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -30,12 +31,14 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	usuarios := usuario.New(pool)
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
 	agentes := orquestrador.Agentes{
-		Financeiro:  financas.New(pool, m.modelo),
-		Analise:     analise.New(pool, usuarios.Nomes, m.modelo),
+		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
+			return agente.LerConsumoDaIA(ctx, pool, t, mes)
+		}, m.modelo),
+		Analise:     analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), m.modelo),
 		Tarefas:     tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
 		Agenda:      reunioes.New(m.agenda, m.modelo),
 		Processos:   processos.NovaEquipe(pool, m.modelo),
-		Comercial:   comercial.New(pool, m.modelo),
+		Comercial:   comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:      ensino.New(m.agentes, m.modelo),
 	}
@@ -56,7 +59,7 @@ func tetoInterno(cfg config.Config, pool *pgxpool.Pool) orquestrador.Teto {
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "agente_interno", centavos)
 		},
 	}
 }

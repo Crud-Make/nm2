@@ -3,9 +3,17 @@ import { useDeferredValue, useState } from "react";
 import { ehStatus } from "@/api/erro";
 import { Input } from "@/ui/input";
 
-import { useBuscarContatos, useDesligarContato, useLigarContato, type Pasta } from "../api/pasta";
+import {
+  useBuscarContatos,
+  useDesligarContato,
+  useLigarContato,
+  type Pasta,
+} from "../api/pasta";
 
-const CANAL: Record<string, string> = { whatsapp: "WhatsApp", instagram: "Instagram" };
+const CANAL: Record<string, string> = {
+  whatsapp: "WhatsApp",
+  instagram: "Instagram",
+};
 
 // a pasta liga a 0..n contatos do WhatsApp ou Instagram (cenário 19)
 export function ContatosDaPasta({ pasta }: { pasta: Pasta }) {
@@ -16,13 +24,20 @@ export function ContatosDaPasta({ pasta }: { pasta: Pasta }) {
         WhatsApp e Instagram
       </h2>
       {pasta.contatos.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum contato ligado a esta pasta</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhum contato ligado a esta pasta
+        </p>
       ) : (
         <ul className="divide-y rounded-lg border">
           {pasta.contatos.map((c) => (
-            <li key={c.id} className="flex items-center gap-2 px-3 py-2 text-sm">
+            <li
+              key={c.id}
+              className="flex items-center gap-2 px-3 py-2 text-sm"
+            >
               <span className="min-w-0 flex-1 truncate">{c.nome}</span>
-              <span className="text-xs text-muted-foreground">{CANAL[c.canal] ?? c.canal}</span>
+              <span className="text-xs text-muted-foreground">
+                {CANAL[c.canal] ?? c.canal}
+              </span>
               <button
                 type="button"
                 disabled={desligar.isPending}
@@ -87,7 +102,10 @@ interface PropsDosAchados {
 function ContatosAchados({ opcoes, pendente, aoLigar }: PropsDosAchados) {
   if (opcoes.length === 0) return null;
   return (
-    <ul aria-label="Contatos encontrados" className="divide-y rounded-lg border">
+    <ul
+      aria-label="Contatos encontrados"
+      className="divide-y rounded-lg border"
+    >
       {opcoes.map((c) => (
         <li key={c.id}>
           <button
@@ -97,7 +115,9 @@ function ContatosAchados({ opcoes, pendente, aoLigar }: PropsDosAchados) {
             className="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-pairar"
           >
             <span className="flex-1 truncate">{c.nome}</span>
-            <span className="text-xs text-muted-foreground">{CANAL[c.canal] ?? c.canal}</span>
+            <span className="text-xs text-muted-foreground">
+              {CANAL[c.canal] ?? c.canal}
+            </span>
           </button>
         </li>
       ))}
@@ -122,5 +142,7 @@ function AvisoDaBusca({ busca, termo, vazio }: PropsDoAviso) {
   let texto: string | undefined;
   if (termo.length >= 2 && busca.isPending) texto = "Buscando contatos";
   else if (busca.isSuccess && vazio) texto = "Nenhum contato com esse nome";
-  return texto === undefined ? null : <p className="text-xs text-muted-foreground">{texto}</p>;
+  return texto === undefined ? null : (
+    <p className="text-xs text-muted-foreground">{texto}</p>
+  );
 }

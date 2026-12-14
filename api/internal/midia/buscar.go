@@ -27,10 +27,14 @@ var errDefinitivo = errors.New("mídia não pode ser baixada")
 
 // buscador abre o arquivo na Meta: WhatsApp pelo media id (URL de 5 min com Bearer), Instagram pela payload.url.
 type buscador struct {
-	cliente *http.Client
-	graph   string
-	token   TokenWhatsApp
+	cliente   *http.Client
+	graph     string
+	token     TokenWhatsApp
+	evolution BaixarEvolution
 }
+
+// BaixarEvolution abre a mídia recebida pela Evolution a partir da chave da mensagem; quem implementa é o módulo evolution.
+type BaixarEvolution func(ctx context.Context, tenant pgtype.UUID, origem string) (io.ReadCloser, error)
 
 func (b buscador) abrir(ctx context.Context, tenant pgtype.UUID, canal, origem string) (io.ReadCloser, error) {
 	switch canal {
@@ -46,6 +50,8 @@ func (b buscador) abrir(ctx context.Context, tenant pgtype.UUID, canal, origem s
 		return b.get(ctx, endereco, token)
 	case CanalInstagram:
 		return b.get(ctx, origem, "")
+	case CanalEvolution:
+		return b.evolution(ctx, tenant, origem)
 	default:
 		return nil, fmt.Errorf("%w: canal %q", errDefinitivo, canal)
 	}

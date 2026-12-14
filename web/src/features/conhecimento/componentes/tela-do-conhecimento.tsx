@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
@@ -8,7 +8,14 @@ import { COLUNAS, LinhaDoMaterial } from "./linha-do-material";
 import { NovoMaterial } from "./novo-material";
 import { TestarBusca } from "./testar-busca";
 
-export function TelaDoConhecimento({ admin }: { admin: boolean }) {
+interface Props {
+  admin: boolean;
+  // o chat de ensinar e o manual vêm pela rota: uma feature não importa outra
+  ensinar?: ReactNode;
+  identidade?: ReactNode;
+}
+
+export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
   const consulta = useMateriais();
   const [criando, setCriando] = useState(false);
   return (
@@ -17,37 +24,68 @@ export function TelaDoConhecimento({ admin }: { admin: boolean }) {
         <div className="space-y-1">
           <h1 className="text-lg font-semibold">Conhecimento</h1>
           <p className="text-sm text-muted-foreground">
-            FAQ e documentos que o agente consulta antes de responder dúvida de fato.
+            FAQ e documentos que o agente consulta antes de responder dúvida de
+            fato.
             {!admin && " Só um admin inclui ou muda material."}
           </p>
         </div>
-        {admin && !criando && <Button onClick={() => setCriando(true)}>Novo material</Button>}
       </div>
-      {criando && <NovoMaterial aoFechar={() => setCriando(false)} />}
-      {consulta.isPending ? (
-        <Carregando rotulo="Lendo os materiais">
-          <Esqueleto className="h-40 w-full" />
-        </Carregando>
-      ) : consulta.isError ? (
-        <EstadoErro
-          mensagem="Não foi possível ler os materiais do escritório."
-          aoTentar={() => void consulta.refetch()}
-        />
-      ) : consulta.data.length === 0 ? (
-        <EstadoVazio titulo="Nenhum material ainda">
-          {admin
-            ? "Cole o FAQ do escritório ou envie um documento para o agente parar de passar dúvida simples."
-            : "Peça a um admin para incluir o primeiro."}
-        </EstadoVazio>
-      ) : (
-        <Lista materiais={consulta.data} admin={admin} />
+      {ensinar && <Secao titulo="Ensinar">{ensinar}</Secao>}
+      {identidade && (
+        <details className="rounded-lg border">
+          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+            Identidade do escritório
+          </summary>
+          <div className="border-t p-4">{identidade}</div>
+        </details>
       )}
-      <TestarBusca />
+      <Secao titulo="Materiais">
+        <div className="space-y-6">
+          {admin && !criando && (
+            <Button onClick={() => setCriando(true)}>Novo material</Button>
+          )}
+          {criando && <NovoMaterial aoFechar={() => setCriando(false)} />}
+          {consulta.isPending ? (
+            <Carregando rotulo="Lendo os materiais">
+              <Esqueleto className="h-40 w-full" />
+            </Carregando>
+          ) : consulta.isError ? (
+            <EstadoErro
+              mensagem="Não foi possível ler os materiais do escritório."
+              aoTentar={() => void consulta.refetch()}
+            />
+          ) : consulta.data.length === 0 ? (
+            <EstadoVazio titulo="Nenhum material ainda">
+              {admin
+                ? "Cole o FAQ do escritório ou envie um documento para o agente parar de passar dúvida simples."
+                : "Peça a um admin para incluir o primeiro."}
+            </EstadoVazio>
+          ) : (
+            <Lista materiais={consulta.data} admin={admin} />
+          )}
+          <TestarBusca />
+        </div>
+      </Secao>
     </main>
   );
 }
 
-function Lista({ materiais, admin }: { materiais: Material[]; admin: boolean }) {
+function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-semibold">{titulo}</h2>
+      {children}
+    </section>
+  );
+}
+
+function Lista({
+  materiais,
+  admin,
+}: {
+  materiais: Material[];
+  admin: boolean;
+}) {
   return (
     <div className="border-y">
       <div

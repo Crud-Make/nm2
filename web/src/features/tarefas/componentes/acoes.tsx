@@ -36,7 +36,7 @@ function QuandoConcluida({ aoReabrir }: { aoReabrir: () => void }) {
   );
 }
 
-function BotoesDeStatus({ tarefa }: { tarefa: Tarefa }) {
+function BotoesDeStatus({ tarefa }: { tarefa: Pick<Tarefa, "id" | "status"> }) {
   const mudar = useMudarStatus();
   const [erro, setErro] = useState<string>();
   const ir = (status: StatusTarefa) => {
@@ -71,7 +71,7 @@ function BotoesDeStatus({ tarefa }: { tarefa: Tarefa }) {
   );
 }
 
-function BotaoDeAjuda({ tarefa }: { tarefa: Tarefa }) {
+function BotaoDeAjuda({ tarefa }: { tarefa: Pick<Tarefa, "id" | "precisaAjuda"> }) {
   const ajuda = useAlternarAjuda();
   const [erro, setErro] = useState<string>();
   const alternar = () => {
@@ -154,6 +154,21 @@ export function AcoesDaTarefa(p: {
         Observações
         <Icone nome="chevron" className={p.observacoes ? "h-3 w-3 rotate-180" : "h-3 w-3"} />
       </Button>
+    </div>
+  );
+}
+
+// spec 072: as ações Iniciar, Concluir e Solicitar ajuda, para o Meu Painel compor pela camada app/
+export function AcoesRapidasDaTarefa(p: {
+  id: string;
+  status: StatusTarefa;
+  precisaAjuda?: boolean;
+}) {
+  const tarefa = { id: p.id, status: p.status, precisaAjuda: p.precisaAjuda ?? false };
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <BotoesDeStatus tarefa={tarefa} />
+      {p.status !== "concluida" && <BotaoDeAjuda tarefa={tarefa} />}
     </div>
   );
 }

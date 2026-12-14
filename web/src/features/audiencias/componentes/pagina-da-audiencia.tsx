@@ -7,7 +7,8 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useAudiencia } from "../api/audiencias";
 import { DATA_POR_EXTENSO } from "../datas";
-import { CORES_DO_SEMAFORO, TIPOS, corDoPreparo, type AudienciaDetalhe } from "../rotulos";
+import { useRotuloDoTipo } from "../api/audiencias";
+import { CORES_DO_SEMAFORO, corDoPreparo, type AudienciaDetalhe } from "../rotulos";
 import { Acordo } from "./acordo";
 import { AnaliseEIa } from "./analise-e-ia";
 import { Barema } from "./barema";
@@ -29,13 +30,14 @@ const ABAS = [
 type Aba = (typeof ABAS)[number]["id"];
 
 function Cabecalho({ a }: { a: AudienciaDetalhe }) {
+  const tipo = useRotuloDoTipo();
   const cores = CORES_DO_SEMAFORO[a.semaforo.cor];
   return (
     <div className="flex flex-wrap items-start justify-between gap-4">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <h1 className="truncate text-base font-semibold">{a.cliente.nome}</h1>
-          <span className="rounded border px-1.5 text-xs">{TIPOS[a.tipo]}</span>
+          <span className="rounded border px-1.5 text-xs">{tipo(a.tipo)}</span>
           <span
             className={cn(
               "inline-flex items-center rounded px-1.5 text-xs",

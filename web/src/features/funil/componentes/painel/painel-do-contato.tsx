@@ -1,23 +1,47 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useParecer } from "../../api/parecer";
 import { ConteudoDoParecer } from "./conteudo-do-parecer";
-import type { Ligacoes, Template } from "./template";
+import {
+  AbaArquivos,
+  AbaDados,
+  AbaLinhaDoTempo,
+  AbaTarefas,
+  QualificacaoBant,
+} from "./abas-da-ficha";
+import type { Ligacoes, Reunioes, Template } from "./template";
 
 export interface ContatoDoPainel {
   contatoId: string;
   nome: string;
   telefone: string;
   etapaRotulo: string;
+  conversaId?: string;
+  etapaDesde?: string;
+  responsavel?: { nome: string };
+  perdidoEm?: string;
+  motivoTexto?: string;
 }
+
+const ABAS = [
+  ["analise", "Análise"],
+  ["dados", "Dados"],
+  ["linha", "Linha do tempo"],
+  ["ligacoes", "Ligações"],
+  ["reunioes", "Reuniões"],
+  ["tarefas", "Tarefas e agenda"],
+  ["arquivos", "Arquivos"],
+] as const;
+type Aba = (typeof ABAS)[number][0];
 
 interface Props {
   contato: ContatoDoPainel;
   template: Template;
   ligacoes: Ligacoes;
+  reunioes: Reunioes;
   aoFechar: () => void;
   aoMover: (etapaId: string, rotulo: string) => void;
 }
@@ -26,6 +50,7 @@ export function PainelDoContato({
   contato,
   template,
   ligacoes: HistoricoDeLigacoes,
+  reunioes: ReunioesDeVenda,
   aoFechar,
   aoMover,
 }: Props) {
@@ -36,12 +61,13 @@ export function PainelDoContato({
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
   }, [aoFechar]);
+  const [aba, setAba] = useState<Aba>("analise");
   const nome = contato.nome !== "" ? contato.nome : contato.telefone;
   return (
     <aside
       role="dialog"
-      aria-label={`Painel de ${nome}`}
-      className="fixed inset-y-0 right-0 z-30 flex w-full max-w-md flex-col border-l bg-card shadow-flutuante"
+      aria-label={`Ficha de ${nome}`}
+      className="fixed inset-y-0 right-0 z-30 flex w-full max-w-2xl flex-col border-l bg-card shadow-flutuante"
     >
       <header className="flex items-start gap-3 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
@@ -53,11 +79,45 @@ export function PainelDoContato({
           Fechar
         </Button>
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <Corpo contatoId={contato.contatoId} template={template} aoMover={aoMover} />
-        <div className="border-t p-4">
-          <HistoricoDeLigacoes contatoId={contato.contatoId} />
-        </div>
+      <div
+        role="tablist"
+        aria-label="Abas da ficha"
+        className="flex gap-1 overflow-x-auto border-b px-2"
+      >
+        {ABAS.map(([chave, rotulo]) => (
+          <button
+            key={chave}
+            type="button"
+            role="tab"
+            aria-selected={aba === chave}
+            onClick={() => setAba(chave)}
+            className="-mb-px shrink-0 border-b-2 border-transparent px-2.5 py-2 text-sm text-muted-foreground hover:text-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground"
+          >
+            {rotulo}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel" className="min-h-0 flex-1 overflow-y-auto">
+        {aba === "analise" && (
+          <>
+            <Corpo contatoId={contato.contatoId} template={template} aoMover={aoMover} />
+            <QualificacaoBant contatoId={contato.contatoId} />
+          </>
+        )}
+        {aba === "dados" && <AbaDados contato={contato} />}
+        {aba === "linha" && <AbaLinhaDoTempo contato={contato} />}
+        {aba === "ligacoes" && (
+          <div className="p-4">
+            <HistoricoDeLigacoes contatoId={contato.contatoId} />
+          </div>
+        )}
+        {aba === "reunioes" && (
+          <div className="p-4">
+            <ReunioesDeVenda contatoId={contato.contatoId} />
+          </div>
+        )}
+        {aba === "tarefas" && <AbaTarefas contatoId={contato.contatoId} />}
+        {aba === "arquivos" && <AbaArquivos conversaId={contato.conversaId} />}
       </div>
     </aside>
   );

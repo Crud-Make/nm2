@@ -54,6 +54,7 @@ type execucao struct {
 	combinado           *Retorno              // no turno do disparo, o retorno que chegou a hora (cenário 5)
 	consulta            *Consulta             // a consulta à equipe aberta, que o modelo vê no contexto (spec 021, cenários 8 e 9)
 	resposta            *RespostaDaEquipe     // no turno da resposta da equipe, a decisão a levar ao cliente (spec 021, cenário 7)
+	playbook            string                // o playbook da etapa do funil do contato, já em texto; vazio sem playbook
 }
 
 // chave é a do agente que responde, como a base de conhecimento a lê: o id do criado ou o papel Atendimento.
@@ -149,6 +150,9 @@ func (t *Turno) preparar(ctx context.Context, e *execucao) error {
 	var err error
 	if e.saidas, err = conversa.UltimasSaidas(ctx, t.Pool, e.tenant, e.conv); err != nil {
 		return fmt.Errorf("últimas saídas: %w", err)
+	}
+	if err := t.lerPlaybook(ctx, e); err != nil {
+		return err
 	}
 	if err := t.lerRetorno(ctx, e); err != nil {
 		return err

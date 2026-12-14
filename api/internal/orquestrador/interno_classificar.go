@@ -24,7 +24,7 @@ Domínios:
 - processos: processo, andamento, prazo processual.
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
-- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele.
+- ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
 Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|nenhum>", "confianca": <0 a 1>}.`

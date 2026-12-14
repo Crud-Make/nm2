@@ -11,6 +11,38 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const atualizarCaixaMovimentacao = `-- name: AtualizarCaixaMovimentacao :execrows
+UPDATE caixas_movimentacao
+SET nome = coalesce($1, nome),
+    responsavel_id = CASE WHEN $2::boolean THEN $3 ELSE responsavel_id END,
+    ativa = coalesce($4, ativa)
+WHERE tenant_id = $5 AND id = $6
+`
+
+type AtualizarCaixaMovimentacaoParams struct {
+	Nome             pgtype.Text
+	MudarResponsavel bool
+	ResponsavelID    pgtype.UUID
+	Ativa            pgtype.Bool
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+}
+
+func (q *Queries) AtualizarCaixaMovimentacao(ctx context.Context, arg AtualizarCaixaMovimentacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, atualizarCaixaMovimentacao,
+		arg.Nome,
+		arg.MudarResponsavel,
+		arg.ResponsavelID,
+		arg.Ativa,
+		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const avancarCursor = `-- name: AvancarCursor :execrows
 UPDATE contas_email SET cursor_delta = $1::text, lido_em = now()
 WHERE tenant_id = $2 AND provedor = $3
@@ -248,6 +280,37 @@ func (q *Queries) CadastrarProcesso(ctx context.Context, arg CadastrarProcessoPa
 	return id, err
 }
 
+const caixasDoEscritorio = `-- name: CaixasDoEscritorio :many
+SELECT id, email_origem, ativa FROM caixas_movimentacao WHERE tenant_id = $1
+`
+
+type CaixasDoEscritorioRow struct {
+	ID          pgtype.UUID
+	EmailOrigem string
+	Ativa       bool
+}
+
+// Para a leitura: o e-mail de cada caixa e se está ativa.
+func (q *Queries) CaixasDoEscritorio(ctx context.Context, tenantID pgtype.UUID) ([]CaixasDoEscritorioRow, error) {
+	rows, err := q.db.Query(ctx, caixasDoEscritorio, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CaixasDoEscritorioRow
+	for rows.Next() {
+		var i CaixasDoEscritorioRow
+		if err := rows.Scan(&i.ID, &i.EmailOrigem, &i.Ativa); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const corrigirLeitura = `-- name: CorrigirLeitura :one
 INSERT INTO leituras_movimentacao (tenant_id, movimentacao_id, situacao, tipo, resumo_equipe, resumo_cliente, editada_por)
 SELECT m.tenant_id, m.id, 'lida', $1, $2, $3, $4
@@ -300,6 +363,33 @@ func (q *Queries) CorrigirLeitura(ctx context.Context, arg CorrigirLeituraParams
 	return i, err
 }
 
+const criarCaixaMovimentacao = `-- name: CriarCaixaMovimentacao :one
+INSERT INTO caixas_movimentacao (tenant_id, nome, email_origem, responsavel_id)
+SELECT $1, $2, $3, $4
+ON CONFLICT (tenant_id, email_origem) DO NOTHING
+RETURNING id
+`
+
+type CriarCaixaMovimentacaoParams struct {
+	TenantID      pgtype.UUID
+	Nome          string
+	EmailOrigem   string
+	ResponsavelID pgtype.UUID
+}
+
+// Sem linha de volta (pgx.ErrNoRows): o e-mail já estava cadastrado no escritório.
+func (q *Queries) CriarCaixaMovimentacao(ctx context.Context, arg CriarCaixaMovimentacaoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarCaixaMovimentacao,
+		arg.TenantID,
+		arg.Nome,
+		arg.EmailOrigem,
+		arg.ResponsavelID,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const cumprirPrazo = `-- name: CumprirPrazo :one
 UPDATE prazos pz SET cumprido_em = COALESCE(pz.cumprido_em, now())
 FROM movimentacoes m
@@ -335,6 +425,26 @@ func (q *Queries) CumprirPrazo(ctx context.Context, arg CumprirPrazoParams) (Cum
 		&i.ProcessoID,
 	)
 	return i, err
+}
+
+const darCiencia = `-- name: DarCiencia :execrows
+UPDATE movimentacoes SET ciencia_em = now(), ciencia_por = $1
+WHERE tenant_id = $2 AND id = ANY($3::uuid[]) AND ciencia_em IS NULL
+`
+
+type DarCienciaParams struct {
+	Por      pgtype.UUID
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+// Idempotente: só a pendente muda; quem e quando da primeira ciência ficam.
+func (q *Queries) DarCiencia(ctx context.Context, arg DarCienciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, darCiencia, arg.Por, arg.TenantID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const definirPrazo = `-- name: DefinirPrazo :one
@@ -391,6 +501,21 @@ func (q *Queries) DefinirPrazo(ctx context.Context, arg DefinirPrazoParams) (Def
 	return i, err
 }
 
+const desfazerCiencia = `-- name: DesfazerCiencia :exec
+UPDATE movimentacoes SET ciencia_em = NULL, ciencia_por = NULL
+WHERE tenant_id = $1 AND id = $2
+`
+
+type DesfazerCienciaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) DesfazerCiencia(ctx context.Context, arg DesfazerCienciaParams) error {
+	_, err := q.db.Exec(ctx, desfazerCiencia, arg.TenantID, arg.ID)
+	return err
+}
+
 const desmarcarAvisadas = `-- name: DesmarcarAvisadas :exec
 UPDATE leituras_movimentacao SET avisada_em = NULL
 WHERE tenant_id = $1 AND id = ANY($2::uuid[])
@@ -443,6 +568,22 @@ func (q *Queries) EditarProcesso(ctx context.Context, arg EditarProcessoParams) 
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const existeMovimentacao = `-- name: ExisteMovimentacao :one
+SELECT EXISTS (SELECT 1 FROM movimentacoes WHERE tenant_id = $1 AND id = $2)::bool
+`
+
+type ExisteMovimentacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ExisteMovimentacao(ctx context.Context, arg ExisteMovimentacaoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, existeMovimentacao, arg.TenantID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const garantirProcesso = `-- name: GarantirProcesso :one
@@ -514,10 +655,10 @@ func (q *Queries) GravarLeitura(ctx context.Context, arg GravarLeituraParams) (p
 
 const gravarMovimentacaoEmail = `-- name: GravarMovimentacaoEmail :one
 INSERT INTO movimentacoes (tenant_id, processo_id, origem, email_id_externo, remetente, assunto, recebido_em,
-                           data_movimento, texto)
+                           data_movimento, texto, caixa_id)
 VALUES ($1, $2, 'email', $3::text, $4::text,
         $5::text, $6, ($6::timestamptz AT TIME ZONE 'America/Sao_Paulo')::date,
-        $7)
+        $7, $8)
 ON CONFLICT (tenant_id, email_id_externo) DO NOTHING
 RETURNING id
 `
@@ -530,6 +671,7 @@ type GravarMovimentacaoEmailParams struct {
 	Assunto        string
 	RecebidoEm     pgtype.Timestamptz
 	Texto          string
+	CaixaID        pgtype.UUID
 }
 
 // data_movimento = o dia do recebimento em São Paulo. Sem linha de volta (pgx.ErrNoRows): o e-mail já tinha virado
@@ -543,6 +685,7 @@ func (q *Queries) GravarMovimentacaoEmail(ctx context.Context, arg GravarMovimen
 		arg.Assunto,
 		arg.RecebidoEm,
 		arg.Texto,
+		arg.CaixaID,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -857,18 +1000,32 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
        (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
-       pz.cumprido_em AS prazo_cumprido_em
+       pz.cumprido_em AS prazo_cumprido_em,
+       m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
+       COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
+LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = $1
   AND (NOT $2::bool OR p.contato_id IS NULL)
   AND (NOT $3::bool OR l.situacao IS DISTINCT FROM 'lida')
   AND (NOT $4::bool OR pz.id IS NOT NULL)
-  AND (m.recebido_em, m.id) < ($5::timestamptz, $6::uuid)
+  AND ($5::text = '' OR ($5::text = 'dada') = (m.ciencia_em IS NOT NULL))
+  AND ($6::uuid IS NULL OR COALESCE(cx.responsavel_id, cl.advogado_id) = $6::uuid)
+  AND ($7::uuid IS NULL OR m.caixa_id = $7::uuid)
+  AND ($8::text = ''
+       OR COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2)) = $8::text)
+  AND (m.recebido_em, m.id) < ($9::timestamptz, $10::uuid)
 ORDER BY m.recebido_em DESC, m.id DESC
-LIMIT $7
+LIMIT $11
 `
 
 type ListarCaixaMovimentacoesParams struct {
@@ -876,6 +1033,10 @@ type ListarCaixaMovimentacoesParams struct {
 	SoSemCliente bool
 	SoNaoLidas   bool
 	SoComPrazo   bool
+	Ciencia      string
+	AdvogadoID   pgtype.UUID
+	CaixaFiltro  pgtype.UUID
+	Tribunal     string
 	CursorEm     pgtype.Timestamptz
 	CursorID     pgtype.UUID
 	Limite       int32
@@ -902,6 +1063,14 @@ type ListarCaixaMovimentacoesRow struct {
 	PrazoCorrido    pgtype.Bool
 	PrazoDataLimite pgtype.Date
 	PrazoCumpridoEm pgtype.Timestamptz
+	CienciaEm       pgtype.Timestamptz
+	CienciaPor      pgtype.UUID
+	CienciaPorNome  string
+	AdvogadoID      pgtype.UUID
+	AdvogadoNome    string
+	CaixaID         pgtype.UUID
+	CaixaNome       pgtype.Text
+	Tribunal        string
 }
 
 // Sem cursor, a tela manda ('infinity', uuid máximo). O nome do cliente é do módulo contato: vem só o contato_id.
@@ -912,6 +1081,10 @@ func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaM
 		arg.SoSemCliente,
 		arg.SoNaoLidas,
 		arg.SoComPrazo,
+		arg.Ciencia,
+		arg.AdvogadoID,
+		arg.CaixaFiltro,
+		arg.Tribunal,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -944,6 +1117,67 @@ func (q *Queries) ListarCaixaMovimentacoes(ctx context.Context, arg ListarCaixaM
 			&i.PrazoCorrido,
 			&i.PrazoDataLimite,
 			&i.PrazoCumpridoEm,
+			&i.CienciaEm,
+			&i.CienciaPor,
+			&i.CienciaPorNome,
+			&i.AdvogadoID,
+			&i.AdvogadoNome,
+			&i.CaixaID,
+			&i.CaixaNome,
+			&i.Tribunal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarCaixasMovimentacao = `-- name: ListarCaixasMovimentacao :many
+
+SELECT c.id, c.nome, c.email_origem, c.responsavel_id, c.ativa, COALESCE(u.nome, '')::text AS responsavel_nome,
+       count(m.id) AS total_recebidas, max(m.recebido_em)::timestamptz AS ultima_recebida_em
+FROM caixas_movimentacao c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.responsavel_id
+LEFT JOIN movimentacoes m ON m.tenant_id = c.tenant_id AND m.caixa_id = c.id
+WHERE c.tenant_id = $1
+GROUP BY c.id, u.nome
+ORDER BY c.nome
+`
+
+type ListarCaixasMovimentacaoRow struct {
+	ID               pgtype.UUID
+	Nome             string
+	EmailOrigem      string
+	ResponsavelID    pgtype.UUID
+	Ativa            bool
+	ResponsavelNome  string
+	TotalRecebidas   int64
+	UltimaRecebidaEm pgtype.Timestamptz
+}
+
+// Caixas de movimentação (NM ONE, EmailsDeMovimentacao.tsx).
+func (q *Queries) ListarCaixasMovimentacao(ctx context.Context, tenantID pgtype.UUID) ([]ListarCaixasMovimentacaoRow, error) {
+	rows, err := q.db.Query(ctx, listarCaixasMovimentacao, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCaixasMovimentacaoRow
+	for rows.Next() {
+		var i ListarCaixasMovimentacaoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.EmailOrigem,
+			&i.ResponsavelID,
+			&i.Ativa,
+			&i.ResponsavelNome,
+			&i.TotalRecebidas,
+			&i.UltimaRecebidaEm,
 		); err != nil {
 			return nil, err
 		}
@@ -1152,6 +1386,59 @@ func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams
 	return items, nil
 }
 
+const listarProcessosJurimetria = `-- name: ListarProcessosJurimetria :many
+SELECT p.contato_id, p.vara, substr(p.numero_cnj, 14, 3)::text AS segmento, p.area, p.situacao, p.posicao_cliente,
+       (SELECT min(m.data_movimento) FROM movimentacoes m
+        WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id)::date AS inicio,
+       (SELECT min(m.data_movimento) FROM movimentacoes m
+        JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+        WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id AND l.tipo = 'sentenca')::date AS sentenca
+FROM processos p
+WHERE p.tenant_id = $1
+`
+
+type ListarProcessosJurimetriaRow struct {
+	ContatoID      pgtype.UUID
+	Vara           pgtype.Text
+	Segmento       string
+	Area           pgtype.Text
+	Situacao       string
+	PosicaoCliente pgtype.Text
+	Inicio         pgtype.Date
+	Sentenca       pgtype.Date
+}
+
+// Jurimetria (spec 066-F): um processo por linha; o Go agrupa e filtra. Início = a primeira movimentação; sentença =
+// a primeira movimentação lida como sentença.
+func (q *Queries) ListarProcessosJurimetria(ctx context.Context, tenantID pgtype.UUID) ([]ListarProcessosJurimetriaRow, error) {
+	rows, err := q.db.Query(ctx, listarProcessosJurimetria, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarProcessosJurimetriaRow
+	for rows.Next() {
+		var i ListarProcessosJurimetriaRow
+		if err := rows.Scan(
+			&i.ContatoID,
+			&i.Vara,
+			&i.Segmento,
+			&i.Area,
+			&i.Situacao,
+			&i.PosicaoCliente,
+			&i.Inicio,
+			&i.Sentenca,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const marcarAvisadas = `-- name: MarcarAvisadas :many
 UPDATE leituras_movimentacao SET avisada_em = now()
 WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND avisada_em IS NULL
@@ -1235,6 +1522,53 @@ func (q *Queries) MovimentacaoParaLer(ctx context.Context, arg MovimentacaoParaL
 		&i.LeituraEditada,
 	)
 	return i, err
+}
+
+const movimentacoesPorAdvogado = `-- name: MovimentacoesPorAdvogado :many
+SELECT COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
+       count(*) FILTER (WHERE m.ciencia_em IS NULL)::int AS pendentes, count(*)::int AS total
+FROM movimentacoes m
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = COALESCE(cx.responsavel_id, cl.advogado_id)
+WHERE m.tenant_id = $1
+GROUP BY COALESCE(cx.responsavel_id, cl.advogado_id), u.nome
+ORDER BY pendentes DESC, advogado_nome
+`
+
+type MovimentacoesPorAdvogadoRow struct {
+	AdvogadoID   pgtype.UUID
+	AdvogadoNome string
+	Pendentes    int32
+	Total        int32
+}
+
+// O responsável da caixa por onde chegou vence o advogado do cliente (spec 073, cenário 5).
+func (q *Queries) MovimentacoesPorAdvogado(ctx context.Context, tenantID pgtype.UUID) ([]MovimentacoesPorAdvogadoRow, error) {
+	rows, err := q.db.Query(ctx, movimentacoesPorAdvogado, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MovimentacoesPorAdvogadoRow
+	for rows.Next() {
+		var i MovimentacoesPorAdvogadoRow
+		if err := rows.Scan(
+			&i.AdvogadoID,
+			&i.AdvogadoNome,
+			&i.Pendentes,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const painelPorDia = `-- name: PainelPorDia :many
@@ -1641,6 +1975,23 @@ func (q *Queries) RecomecarLeitura(ctx context.Context, arg RecomecarLeituraPara
 	return result.RowsAffected(), nil
 }
 
+const removerCaixaMovimentacao = `-- name: RemoverCaixaMovimentacao :execrows
+DELETE FROM caixas_movimentacao WHERE tenant_id = $1 AND id = $2
+`
+
+type RemoverCaixaMovimentacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) RemoverCaixaMovimentacao(ctx context.Context, arg RemoverCaixaMovimentacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, removerCaixaMovimentacao, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const renovarToken = `-- name: RenovarToken :execrows
 UPDATE contas_email SET token_cifrado = $1
 WHERE tenant_id = $2 AND provedor = $3 AND endereco = $4
@@ -1665,6 +2016,22 @@ func (q *Queries) RenovarToken(ctx context.Context, arg RenovarTokenParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const responsavelDoEscritorio = `-- name: ResponsavelDoEscritorio :one
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE tenant_id = $1 AND id = $2)
+`
+
+type ResponsavelDoEscritorioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ResponsavelDoEscritorio(ctx context.Context, arg ResponsavelDoEscritorioParams) (bool, error) {
+	row := q.db.QueryRow(ctx, responsavelDoEscritorio, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const restaAConferir = `-- name: RestaAConferir :one
@@ -1717,7 +2084,7 @@ func (q *Queries) SalvarContaEmail(ctx context.Context, arg SalvarContaEmailPara
 }
 
 const situacaoEmail = `-- name: SituacaoEmail :one
-SELECT c.endereco,
+SELECT c.endereco, c.lido_em,
        (SELECT max(m.recebido_em) FROM movimentacoes m WHERE m.tenant_id = c.tenant_id)::timestamptz AS ultima_em
 FROM contas_email c
 WHERE c.tenant_id = $1 AND c.provedor = $2
@@ -1730,6 +2097,7 @@ type SituacaoEmailParams struct {
 
 type SituacaoEmailRow struct {
 	Endereco string
+	LidoEm   pgtype.Timestamptz
 	UltimaEm pgtype.Timestamptz
 }
 
@@ -1737,7 +2105,7 @@ type SituacaoEmailRow struct {
 func (q *Queries) SituacaoEmail(ctx context.Context, arg SituacaoEmailParams) (SituacaoEmailRow, error) {
 	row := q.db.QueryRow(ctx, situacaoEmail, arg.TenantID, arg.Provedor)
 	var i SituacaoEmailRow
-	err := row.Scan(&i.Endereco, &i.UltimaEm)
+	err := row.Scan(&i.Endereco, &i.LidoEm, &i.UltimaEm)
 	return i, err
 }
 
@@ -1925,11 +2293,20 @@ SELECT m.id, m.processo_id, p.numero_cnj, p.contato_id, COALESCE(m.assunto, ''):
        l.situacao AS leitura_situacao, l.tipo AS leitura_tipo, l.resumo_equipe, l.resumo_cliente,
        (l.editada_por IS NOT NULL)::bool AS leitura_editada, l.avisada_em,
        pz.id AS prazo_id, pz.dias AS prazo_dias, pz.corrido AS prazo_corrido, pz.data_limite AS prazo_data_limite,
-       pz.cumprido_em AS prazo_cumprido_em
+       pz.cumprido_em AS prazo_cumprido_em,
+       m.ciencia_em, m.ciencia_por, COALESCE(uc.nome, '')::text AS ciencia_por_nome,
+       COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(ua.nome, '')::text AS advogado_nome,
+       cx.id AS caixa_id, cx.nome AS caixa_nome,
+       COALESCE(NULLIF(p.tribunal, ''), substr(p.numero_cnj, 14, 1) || '.' || substr(p.numero_cnj, 15, 2))::text AS tribunal
 FROM movimentacoes m
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
 LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 LEFT JOIN prazos pz ON pz.tenant_id = m.tenant_id AND pz.movimentacao_id = m.id
+LEFT JOIN usuarios uc ON uc.tenant_id = m.tenant_id AND uc.id = m.ciencia_por
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+LEFT JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id
+LEFT JOIN usuarios ua ON ua.tenant_id = m.tenant_id AND ua.id = COALESCE(cx.responsavel_id, cl.advogado_id)
 WHERE m.tenant_id = $1 AND m.id = $2
 `
 
@@ -1960,6 +2337,14 @@ type VerMovimentacaoRow struct {
 	PrazoCorrido    pgtype.Bool
 	PrazoDataLimite pgtype.Date
 	PrazoCumpridoEm pgtype.Timestamptz
+	CienciaEm       pgtype.Timestamptz
+	CienciaPor      pgtype.UUID
+	CienciaPorNome  string
+	AdvogadoID      pgtype.UUID
+	AdvogadoNome    string
+	CaixaID         pgtype.UUID
+	CaixaNome       pgtype.Text
+	Tribunal        string
 }
 
 // Também serve ao prazo (data_movimento é o início da contagem) e à correção da leitura (confere o tenant).
@@ -1989,6 +2374,14 @@ func (q *Queries) VerMovimentacao(ctx context.Context, arg VerMovimentacaoParams
 		&i.PrazoCorrido,
 		&i.PrazoDataLimite,
 		&i.PrazoCumpridoEm,
+		&i.CienciaEm,
+		&i.CienciaPor,
+		&i.CienciaPorNome,
+		&i.AdvogadoID,
+		&i.AdvogadoNome,
+		&i.CaixaID,
+		&i.CaixaNome,
+		&i.Tribunal,
 	)
 	return i, err
 }
@@ -2047,4 +2440,147 @@ func (q *Queries) VerProcesso(ctx context.Context, arg VerProcessoParams) (VerPr
 		&i.DiasParado,
 	)
 	return i, err
+}
+
+const salvarContaGmail = `-- name: SalvarContaGmail :exec
+INSERT INTO gmail_contas (tenant_id, endereco, token_cifrado, history_id)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id) DO UPDATE SET endereco = EXCLUDED.endereco, token_cifrado = EXCLUDED.token_cifrado,
+    history_id = EXCLUDED.history_id, conectada_em = now(), erro = NULL
+`
+
+type SalvarContaGmailParams struct {
+	TenantID     pgtype.UUID
+	Endereco     string
+	TokenCifrado []byte
+	HistoryID    string
+}
+
+// Reconectar troca o token e o ponto de partida, e limpa o erro.
+func (q *Queries) SalvarContaGmail(ctx context.Context, arg SalvarContaGmailParams) error {
+	_, err := q.db.Exec(ctx, salvarContaGmail,
+		arg.TenantID,
+		arg.Endereco,
+		arg.TokenCifrado,
+		arg.HistoryID,
+	)
+	return err
+}
+
+const lerContaGmail = `-- name: LerContaGmail :one
+SELECT tenant_id, endereco, token_cifrado, history_id, conectada_em, erro FROM gmail_contas WHERE tenant_id = $1
+`
+
+func (q *Queries) LerContaGmail(ctx context.Context, tenantID pgtype.UUID) (GmailConta, error) {
+	row := q.db.QueryRow(ctx, lerContaGmail, tenantID)
+	var i GmailConta
+	err := row.Scan(
+		&i.TenantID,
+		&i.Endereco,
+		&i.TokenCifrado,
+		&i.HistoryID,
+		&i.ConectadaEm,
+		&i.Erro,
+	)
+	return i, err
+}
+
+const listarContasGmail = `-- name: ListarContasGmail :many
+SELECT tenant_id FROM gmail_contas WHERE erro IS NULL
+`
+
+// Única leitura entre escritórios: o job periódico só descobre quem ler; conta com erro espera o "Reconectar".
+func (q *Queries) ListarContasGmail(ctx context.Context) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, listarContasGmail)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var tenant_id pgtype.UUID
+		if err := rows.Scan(&tenant_id); err != nil {
+			return nil, err
+		}
+		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const avancarHistoricoGmail = `-- name: AvancarHistoricoGmail :execrows
+UPDATE gmail_contas SET history_id = $1 WHERE tenant_id = $2 AND history_id = $3
+`
+
+type AvancarHistoricoGmailParams struct {
+	Novo     string
+	TenantID pgtype.UUID
+	Anterior string
+}
+
+// Só avança de onde esta leitura partiu: 0 linhas = outra leitura ou reconexão chegou antes.
+func (q *Queries) AvancarHistoricoGmail(ctx context.Context, arg AvancarHistoricoGmailParams) (int64, error) {
+	result, err := q.db.Exec(ctx, avancarHistoricoGmail, arg.Novo, arg.TenantID, arg.Anterior)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const marcarErroGmail = `-- name: MarcarErroGmail :exec
+UPDATE gmail_contas SET erro = $1 WHERE tenant_id = $2
+`
+
+type MarcarErroGmailParams struct {
+	Erro     pgtype.Text
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) MarcarErroGmail(ctx context.Context, arg MarcarErroGmailParams) error {
+	_, err := q.db.Exec(ctx, marcarErroGmail, arg.Erro, arg.TenantID)
+	return err
+}
+
+const apagarContaGmail = `-- name: ApagarContaGmail :exec
+DELETE FROM gmail_contas WHERE tenant_id = $1
+`
+
+func (q *Queries) ApagarContaGmail(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, apagarContaGmail, tenantID)
+	return err
+}
+
+const movimentacaoEmailRepetida = `-- name: MovimentacaoEmailRepetida :one
+SELECT EXISTS (
+    SELECT 1 FROM movimentacoes
+    WHERE tenant_id = $1 AND processo_id = $2 AND origem = 'email'
+      AND remetente = $3::text AND assunto = $4::text
+      AND recebido_em BETWEEN $5::timestamptz - interval '10 minutes'
+                          AND $5::timestamptz + interval '10 minutes'
+)
+`
+
+type MovimentacaoEmailRepetidaParams struct {
+	TenantID   pgtype.UUID
+	ProcessoID pgtype.UUID
+	Remetente  string
+	Assunto    string
+	RecebidoEm pgtype.Timestamptz
+}
+
+// O mesmo e-mail lido pelo Outlook e pelo Gmail (encaminhado) tem ids diferentes: mesmo processo, remetente e assunto
+// recebidos com até 10 min de diferença contam como repetidos.
+func (q *Queries) MovimentacaoEmailRepetida(ctx context.Context, arg MovimentacaoEmailRepetidaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, movimentacaoEmailRepetida,
+		arg.TenantID,
+		arg.ProcessoID,
+		arg.Remetente,
+		arg.Assunto,
+		arg.RecebidoEm,
+	)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

@@ -61,14 +61,21 @@ function useFormularioRapido({ texto, modo, aoFechar }: PropsDoFormulario) {
   const pode = nome.trim() !== "" && !salvar.isPending;
   const enviar = () => {
     const escopo = equipe ? "compartilhado" : "meu";
-    const entrada = { nome: nome.trim(), texto: texto.trim(), modo, escopo } as const;
-    if (pode) salvar.mutate({ entrada, chave }, { onSuccess: (p) => aoFechar(p.nome) });
+    const entrada = {
+      nome: nome.trim(),
+      texto: texto.trim(),
+      modo,
+      escopo,
+    } as const;
+    if (pode)
+      salvar.mutate({ entrada, chave }, { onSuccess: (p) => aoFechar(p.nome) });
   };
   return { salvar, nome, setNome, equipe, setEquipe, pode, enviar };
 }
 
 function FormularioRapido(props: PropsDoFormulario) {
-  const { salvar, nome, setNome, equipe, setEquipe, pode, enviar } = useFormularioRapido(props);
+  const { salvar, nome, setNome, equipe, setEquipe, pode, enviar } =
+    useFormularioRapido(props);
   const aoFechar = props.aoFechar;
   return (
     <div className="space-y-2 rounded-lg border border-border p-3">
@@ -89,7 +96,11 @@ function FormularioRapido(props: PropsDoFormulario) {
         />
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={equipe} onChange={(e) => setEquipe(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={equipe}
+          onChange={(e) => setEquipe(e.target.checked)}
+        />
         Compartilhar com a equipe
       </label>
       <RodapeDoPrompt

@@ -1,3 +1,5 @@
+import type { MotivoPerda } from "./api/funil";
+
 const MS_DIA = 86_400_000;
 const DIAS_PARADO = 7;
 
@@ -44,3 +46,17 @@ const TOM = [
 export function tomDaColuna(indice: number): string {
   return TOM[Math.min(Math.max(indice, 0), TOM.length - 1)] ?? TOM[4];
 }
+
+// rótulos dos motivos padrão para o cartão; o pedido de motivo lê a lista do escritório (useMotivos)
+export const MOTIVOS: Record<MotivoPerda, string | undefined> = {
+  preco: "Preço",
+  outro_escritorio: "Escolheu outro escritório",
+  sem_dinheiro: "Sem dinheiro agora",
+  momento: "Momento errado",
+  parou_de_responder: "Parou de responder",
+  nao_atendemos: "Não atendemos esse caso",
+  desistiu: "Desistiu",
+  sem_direito: "Não tinha direito",
+  prazo_perdido: "Prazo já perdido",
+  outro: "Outro",
+};

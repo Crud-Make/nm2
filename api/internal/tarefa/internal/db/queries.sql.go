@@ -3081,21 +3081,22 @@ WHERE t.tenant_id = $1
   AND ($2::uuid IS NULL OR t.responsavel_id = $2)
   AND ($3::text IS NULL OR t.status = $3)
   AND ($4::uuid IS NULL OR t.cliente_id = $4)
-  AND ($5::uuid IS NULL OR t.processo_id = $5)
-  AND ($6::uuid IS NULL OR t.audiencia_id = $6)
-  AND ($7::boolean IS NULL
-       OR $7 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
-  AND ($8::text IS NULL OR t.tipo = $8)
-  AND ($9::timestamptz IS NULL OR t.inicio >= $9)
-  AND ($10::timestamptz IS NULL OR t.inicio < $10)
+  AND ($5::uuid IS NULL OR t.contato_id = $5)
+  AND ($6::uuid IS NULL OR t.processo_id = $6)
+  AND ($7::uuid IS NULL OR t.audiencia_id = $7)
+  AND ($8::boolean IS NULL
+       OR $8 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+  AND ($9::text IS NULL OR t.tipo = $9)
+  AND ($10::timestamptz IS NULL OR t.inicio >= $10)
+  AND ($11::timestamptz IS NULL OR t.inicio < $11)
   -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
-  AND (t.lista_id IS NULL OR $11::boolean
+  AND (t.lista_id IS NULL OR $12::boolean
        OR NOT EXISTS (SELECT 1 FROM listas l
                       JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
                       WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
                         AND NOT EXISTS (SELECT 1 FROM espacos_membros m
                                         WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
-                                          AND m.usuario_id = $12::uuid)))
+                                          AND m.usuario_id = $13::uuid)))
 `
 
 type ContarTarefasParams struct {
@@ -3103,6 +3104,7 @@ type ContarTarefasParams struct {
 	ResponsavelID pgtype.UUID
 	Status        pgtype.Text
 	ClienteID     pgtype.UUID
+	ContatoID     pgtype.UUID
 	ProcessoID    pgtype.UUID
 	AudienciaID   pgtype.UUID
 	Fatal         pgtype.Bool
@@ -3119,6 +3121,7 @@ func (q *Queries) ContarTarefas(ctx context.Context, arg ContarTarefasParams) (i
 		arg.ResponsavelID,
 		arg.Status,
 		arg.ClienteID,
+		arg.ContatoID,
 		arg.ProcessoID,
 		arg.AudienciaID,
 		arg.Fatal,
@@ -9109,24 +9112,25 @@ WHERE t.tenant_id = $1
   AND ($2::uuid IS NULL OR t.responsavel_id = $2)
   AND ($3::text IS NULL OR t.status = $3)
   AND ($4::uuid IS NULL OR t.cliente_id = $4)
-  AND ($5::uuid IS NULL OR t.processo_id = $5)
-  AND ($6::uuid IS NULL OR t.audiencia_id = $6)
-  AND ($7::boolean IS NULL
-       OR $7 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
-  AND ($8::text IS NULL OR t.tipo = $8)
-  AND ($9::timestamptz IS NULL OR t.inicio >= $9)
-  AND ($10::timestamptz IS NULL OR t.inicio < $10)
+  AND ($5::uuid IS NULL OR t.contato_id = $5)
+  AND ($6::uuid IS NULL OR t.processo_id = $6)
+  AND ($7::uuid IS NULL OR t.audiencia_id = $7)
+  AND ($8::boolean IS NULL
+       OR $8 = (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'))
+  AND ($9::text IS NULL OR t.tipo = $9)
+  AND ($10::timestamptz IS NULL OR t.inicio >= $10)
+  AND ($11::timestamptz IS NULL OR t.inicio < $11)
   -- Spec 055-B: tarefa de espaço privado só para membros ou quem vê todos (admin e gestor, decidido no Go).
-  AND (t.lista_id IS NULL OR $11::boolean
+  AND (t.lista_id IS NULL OR $12::boolean
        OR NOT EXISTS (SELECT 1 FROM listas l
                       JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
                       WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
                         AND NOT EXISTS (SELECT 1 FROM espacos_membros m
                                         WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
-                                          AND m.usuario_id = $12::uuid)))
+                                          AND m.usuario_id = $13::uuid)))
 ORDER BY (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours') DESC,
          t.prazo ASC NULLS LAST, t.criada_em DESC, t.id
-LIMIT $14 OFFSET $13
+LIMIT $15 OFFSET $14
 `
 
 type ListarTarefasParams struct {
@@ -9134,6 +9138,7 @@ type ListarTarefasParams struct {
 	ResponsavelID pgtype.UUID
 	Status        pgtype.Text
 	ClienteID     pgtype.UUID
+	ContatoID     pgtype.UUID
 	ProcessoID    pgtype.UUID
 	AudienciaID   pgtype.UUID
 	Fatal         pgtype.Bool
@@ -9198,6 +9203,7 @@ func (q *Queries) ListarTarefas(ctx context.Context, arg ListarTarefasParams) ([
 		arg.ResponsavelID,
 		arg.Status,
 		arg.ClienteID,
+		arg.ContatoID,
 		arg.ProcessoID,
 		arg.AudienciaID,
 		arg.Fatal,

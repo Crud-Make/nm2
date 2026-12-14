@@ -19,7 +19,11 @@ function useSujo(editor: Editor) {
 }
 
 // grava o texto da tela sobre a versão base; o 409 vira conflito, sem perder o texto
-function useEnvio(minutaId: string, editor: Editor, aoSalvar: (versao: number) => void) {
+function useEnvio(
+  minutaId: string,
+  editor: Editor,
+  aoSalvar: (versao: number) => void,
+) {
   const [salvoEm, setSalvoEm] = useState<Date | null>(null);
   const [conflito, setConflito] = useState(false);
   const salvar = useSalvarConteudo(minutaId);
@@ -38,7 +42,14 @@ function useEnvio(minutaId: string, editor: Editor, aoSalvar: (versao: number) =
     setConflito(false);
     salvar.reset();
   };
-  return { enviar, limpar, salvoEm, conflito, salvando: salvar.isPending, erro: salvar.isError };
+  return {
+    enviar,
+    limpar,
+    salvoEm,
+    conflito,
+    salvando: salvar.isPending,
+    erro: salvar.isError,
+  };
 }
 
 // guarda a versão em que o texto local se baseia; o 409 mantém o texto e só troca a base ao recarregar

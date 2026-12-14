@@ -9,7 +9,13 @@ const LIMITE = 4096;
 // "Nota interna" junto da caixa de mensagem: abre o campo, salva e fecha
 export function CampoDeNota({ conversaId }: { conversaId: string }) {
   const [aberto, setAberto] = useState(false);
-  if (aberto) return <FormularioDaNota conversaId={conversaId} aoFechar={() => setAberto(false)} />;
+  if (aberto)
+    return (
+      <FormularioDaNota
+        conversaId={conversaId}
+        aoFechar={() => setAberto(false)}
+      />
+    );
   return (
     <div className="flex shrink-0 justify-end border-t bg-muted px-3 py-1">
       <button
@@ -23,7 +29,13 @@ export function CampoDeNota({ conversaId }: { conversaId: string }) {
   );
 }
 
-function FormularioDaNota({ conversaId, aoFechar }: { conversaId: string; aoFechar: () => void }) {
+function FormularioDaNota({
+  conversaId,
+  aoFechar,
+}: {
+  conversaId: string;
+  aoFechar: () => void;
+}) {
   const [texto, setTexto] = useState("");
   const criar = useCriarNota(conversaId);
   const sobra = LIMITE - [...texto].length;
@@ -36,7 +48,10 @@ function FormularioDaNota({ conversaId, aoFechar }: { conversaId: string; aoFech
         if (!invalida) criar.mutate(texto.trim(), { onSuccess: aoFechar });
       }}
     >
-      <label htmlFor="texto-da-nota" className="text-xs font-medium text-atencao">
+      <label
+        htmlFor="texto-da-nota"
+        className="text-xs font-medium text-atencao"
+      >
         Nota interna: o cliente não vê
       </label>
       <textarea
@@ -73,11 +88,19 @@ function AcoesDaNota({ sobra, erro, desativado, aoCancelar }: AcoesProps) {
         </p>
       )}
       {sobra < 0 && (
-        <span role="status" className="text-xs font-medium text-destructive tabular-nums">
+        <span
+          role="status"
+          className="text-xs font-medium text-destructive tabular-nums"
+        >
           {sobra}
         </span>
       )}
-      <Button variante="fantasma" type="button" className="h-8" onClick={aoCancelar}>
+      <Button
+        variante="fantasma"
+        type="button"
+        className="h-8"
+        onClick={aoCancelar}
+      >
         Cancelar
       </Button>
       <Button type="submit" className="h-8" disabled={desativado}>

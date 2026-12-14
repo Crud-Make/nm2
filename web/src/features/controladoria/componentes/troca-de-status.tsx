@@ -1,8 +1,8 @@
 import { cn } from "cn";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import type { Status } from "../estilos";
-import { estiloDoStatus, LISTA_DE_STATUS, STATUS } from "../estilos";
+import { estiloDoStatus, STATUS } from "../estilos";
 import { useEditarPasta } from "../api/pasta";
 import { Icone } from "./icones";
 
@@ -13,32 +13,56 @@ interface Props {
   grande?: boolean;
 }
 
-// a bolinha diz onde a pasta está e um clique troca, na lista ou na pasta (cenário 17)
+// 6 status em 5 grupos com título, na ordem do NM ONE (status-cliente.ts:32-40, StatusDot.tsx:94-115)
+const GRUPOS: { titulo: string; itens: Status[] }[] = [
+  { titulo: "Falta documento", itens: ["falta_documento"] },
+  { titulo: "Em andamento", itens: ["em_andamento", "pronto_para_protocolo"] },
+  { titulo: "Protocolado", itens: ["feito_protocolo"] },
+  { titulo: "Concluído", itens: ["concluido"] },
+  { titulo: "Só acompanhar", itens: ["acompanhar"] },
+];
+
+const TEMPO_DO_AVISO = 6000;
+
+// a bolinha diz onde a pasta está e um clique troca, na lista ou na pasta; a troca avisa com
+// "Desfazer", que volta ao status anterior (spec 071, cenário 6; StatusDot.tsx:35-52)
+function useTrocaComDesfazer(id: string, status: string) {
+  const [troca, setTroca] = useState<{ anterior: string; novo: Status }>();
+  const fecharAviso = useCallback(() => setTroca(undefined), []);
+  const editar = useEditarPasta();
+  const trocar = (novo: Status) => {
+    if (novo === status) return;
+    const anterior = status;
+    editar.mutate(
+      { id, campos: { status: novo } },
+      { onSuccess: () => setTroca({ anterior, novo }) },
+    );
+  };
+  const desfazer = () => {
+    const volta = statusValido(troca?.anterior);
+    setTroca(undefined);
+    if (volta !== undefined) editar.mutate({ id, campos: { status: volta } });
+  };
+  return { editar, troca, trocar, desfazer, fecharAviso };
+}
+
 export function TrocaDeStatus({ id, nome, status, grande = false }: Props) {
   const [aberto, setAberto] = useState(false);
-  const editar = useEditarPasta();
-  const estilo = estiloDoStatus(status);
-  const trocar = (novo: Status) => {
-    setAberto(false);
-    if (novo !== status) editar.mutate({ id, campos: { status: novo } });
-  };
+  const { editar, troca, trocar, desfazer, fecharAviso } = useTrocaComDesfazer(
+    id,
+    status,
+  );
+  const escolher = (novo: Status) => (setAberto(false), trocar(novo));
   return (
-    <span className="relative shrink-0">
-      <button
-        type="button"
-        title={estilo.rotulo}
-        aria-label={`Status de ${nome}: ${estilo.rotulo}. Trocar status`}
-        aria-expanded={aberto}
-        disabled={editar.isPending}
-        onClick={() => setAberto((a) => !a)}
-        className={cn(
-          "grid place-items-center rounded-full disabled:opacity-60",
-          grande ? "size-10" : "size-7",
-          estilo.disco,
-        )}
-      >
-        <Icone nome={estilo.icone} classe={grande ? "size-5" : "size-3.5"} />
-      </button>
+    <span className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
+      <Bolinha
+        nome={nome}
+        status={status}
+        grande={grande}
+        aberto={aberto}
+        ocupado={editar.isPending}
+        aoClicar={() => setAberto((a) => !a)}
+      />
       {editar.isError && (
         <span
           role="alert"
@@ -47,28 +71,144 @@ export function TrocaDeStatus({ id, nome, status, grande = false }: Props) {
           Status não salvou
         </span>
       )}
-      {aberto && <MenuDeStatus atual={status} aoEscolher={trocar} />}
+      {aberto && (
+        <MenuDeStatus nome={nome} atual={status} aoEscolher={escolher} />
+      )}
+      {troca !== undefined && (
+        <AvisoDeTroca
+          texto={`${nome}: ${STATUS[troca.novo].rotulo}`}
+          pendente={editar.isPending}
+          aoDesfazer={desfazer}
+          aoFechar={fecharAviso}
+        />
+      )}
     </span>
   );
 }
 
-function MenuDeStatus({ atual, aoEscolher }: { atual: string; aoEscolher: (s: Status) => void }) {
+interface PropsDaBolinha {
+  nome: string;
+  status: string;
+  grande: boolean;
+  aberto: boolean;
+  ocupado: boolean;
+  aoClicar: () => void;
+}
+
+function Bolinha({
+  nome,
+  status,
+  grande,
+  aberto,
+  ocupado,
+  aoClicar,
+}: PropsDaBolinha) {
+  const estilo = estiloDoStatus(status);
   return (
-    <span className="absolute left-0 z-20 mt-1 block w-56 rounded-lg border bg-card p-1 shadow-lg">
-      {LISTA_DE_STATUS.map((s) => (
-        <button
-          key={s}
-          type="button"
-          onClick={() => aoEscolher(s)}
-          className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-pairar"
+    <button
+      type="button"
+      title={estilo.rotulo}
+      aria-label={`Status de ${nome}: ${estilo.rotulo}. Trocar status`}
+      aria-expanded={aberto}
+      disabled={ocupado}
+      onClick={aoClicar}
+      className={cn(
+        "grid place-items-center rounded-full disabled:opacity-60",
+        grande ? "size-10" : "size-7",
+        estilo.disco,
+      )}
+    >
+      <Icone nome={estilo.icone} classe={grande ? "size-5" : "size-3.5"} />
+    </button>
+  );
+}
+
+function statusValido(s: string | undefined): Status | undefined {
+  return GRUPOS.flatMap((g) => g.itens).find((st) => st === s);
+}
+
+interface PropsDoMenu {
+  nome: string;
+  atual: string;
+  aoEscolher: (s: Status) => void;
+}
+
+function MenuDeStatus({ nome, atual, aoEscolher }: PropsDoMenu) {
+  return (
+    <span className="absolute left-0 z-20 mt-1 block w-60 rounded-lg border bg-card p-1 shadow-lg">
+      <span className="block truncate px-2 py-1 text-[11px] text-muted-foreground">
+        {nome}
+      </span>
+      {GRUPOS.map((g) => (
+        <span
+          key={g.titulo}
+          role="group"
+          aria-label={g.titulo}
+          className="block border-t pt-1"
         >
-          <span className={cn("grid size-5 place-items-center rounded-full", STATUS[s].disco)}>
-            <Icone nome={STATUS[s].icone} classe="size-3" />
+          <span className="block px-2 py-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
+            {g.titulo}
           </span>
-          <span className="flex-1">{STATUS[s].rotulo}</span>
-          {s === atual && <Icone nome="ok" classe="size-3.5 text-primary" />}
-        </button>
+          {g.itens.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => aoEscolher(s)}
+              className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-pairar"
+            >
+              <span
+                className={cn(
+                  "grid size-5 place-items-center rounded-full",
+                  STATUS[s].disco,
+                )}
+              >
+                <Icone nome={STATUS[s].icone} classe="size-3" />
+              </span>
+              <span className="flex-1">{STATUS[s].rotulo}</span>
+              {s === atual && (
+                <Icone nome="ok" classe="size-3.5 text-primary" />
+              )}
+            </button>
+          ))}
+        </span>
       ))}
+    </span>
+  );
+}
+
+interface PropsDoAviso {
+  texto: string;
+  pendente: boolean;
+  aoDesfazer: () => void;
+  aoFechar: () => void;
+}
+
+function AvisoDeTroca({ texto, pendente, aoDesfazer, aoFechar }: PropsDoAviso) {
+  useEffect(() => {
+    const relogio = setTimeout(aoFechar, TEMPO_DO_AVISO);
+    return () => clearTimeout(relogio);
+  }, [aoFechar]);
+  return (
+    <span
+      role="status"
+      className="fixed bottom-4 left-1/2 z-30 flex -translate-x-1/2 items-center gap-3 rounded-lg border bg-card px-3 py-2 text-sm shadow-flutuante"
+    >
+      <span>{texto}</span>
+      <button
+        type="button"
+        disabled={pendente}
+        onClick={aoDesfazer}
+        className="font-medium text-canal-acento disabled:opacity-60"
+      >
+        Desfazer
+      </button>
+      <button
+        type="button"
+        onClick={aoFechar}
+        className="text-muted-foreground"
+      >
+        Fechar
+      </button>
     </span>
   );
 }

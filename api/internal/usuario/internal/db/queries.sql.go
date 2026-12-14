@@ -57,7 +57,7 @@ func (q *Queries) BuscarConviteVivo(ctx context.Context, arg BuscarConviteVivoPa
 }
 
 const buscarUsuario = `-- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, t.id AS tenant_id, t.nome AS tenant_nome
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = $1 AND u.id = $2
@@ -74,8 +74,10 @@ type BuscarUsuarioRow struct {
 	Email      string
 	Papel      string
 	Ativo      bool
+	FotoMidia  pgtype.UUID
 	TenantID   pgtype.UUID
 	TenantNome string
+	LogoMidia  pgtype.UUID
 }
 
 func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (BuscarUsuarioRow, error) {
@@ -87,8 +89,10 @@ func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (B
 		&i.Email,
 		&i.Papel,
 		&i.Ativo,
+		&i.FotoMidia,
 		&i.TenantID,
 		&i.TenantNome,
+		&i.LogoMidia,
 	)
 	return i, err
 }
@@ -119,6 +123,74 @@ func (q *Queries) BuscarUsuarioPorEmail(ctx context.Context, email string) (Busc
 		&i.Ativo,
 	)
 	return i, err
+}
+
+const cerebroDestravadoAte = `-- name: CerebroDestravadoAte :one
+SELECT expira_em FROM cerebro_destravas WHERE sessao_id = $1 AND tenant_id = $2 AND expira_em > now()
+`
+
+type CerebroDestravadoAteParams struct {
+	SessaoID pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) CerebroDestravadoAte(ctx context.Context, arg CerebroDestravadoAteParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, cerebroDestravadoAte, arg.SessaoID, arg.TenantID)
+	var expira_em pgtype.Timestamptz
+	err := row.Scan(&expira_em)
+	return expira_em, err
+}
+
+const cerebroSenha = `-- name: CerebroSenha :one
+SELECT usuario_id, senha_hash FROM cerebro_senhas WHERE tenant_id = $1
+`
+
+type CerebroSenhaRow struct {
+	UsuarioID pgtype.UUID
+	SenhaHash string
+}
+
+func (q *Queries) CerebroSenha(ctx context.Context, tenantID pgtype.UUID) (CerebroSenhaRow, error) {
+	row := q.db.QueryRow(ctx, cerebroSenha, tenantID)
+	var i CerebroSenhaRow
+	err := row.Scan(&i.UsuarioID, &i.SenhaHash)
+	return i, err
+}
+
+const cerebroTravadoPorSessao = `-- name: CerebroTravadoPorSessao :one
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.id = $1 AND s.tenant_id = $2
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado
+`
+
+type CerebroTravadoPorSessaoParams struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) CerebroTravadoPorSessao(ctx context.Context, arg CerebroTravadoPorSessaoParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cerebroTravadoPorSessao, arg.ID, arg.TenantID)
+	var travado bool
+	err := row.Scan(&travado)
+	return travado, err
+}
+
+const cerebroTravadoPorToken = `-- name: CerebroTravadoPorToken :one
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.token_hash = $1
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado
+`
+
+// Senha definida no escritório da sessão e nenhuma destrava viva dela; sessão desconhecida dá false (o 401 é do Proteger).
+func (q *Queries) CerebroTravadoPorToken(ctx context.Context, tokenHash []byte) (bool, error) {
+	row := q.db.QueryRow(ctx, cerebroTravadoPorToken, tokenHash)
+	var travado bool
+	err := row.Scan(&travado)
+	return travado, err
 }
 
 const conviteValido = `-- name: ConviteValido :one
@@ -249,6 +321,41 @@ func (q *Queries) CriarUsuario(ctx context.Context, arg CriarUsuarioParams) (pgt
 	return id, err
 }
 
+const definirCerebroSenha = `-- name: DefinirCerebroSenha :execrows
+INSERT INTO cerebro_senhas (tenant_id, usuario_id, senha_hash) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO NOTHING
+`
+
+type DefinirCerebroSenhaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	SenhaHash string
+}
+
+func (q *Queries) DefinirCerebroSenha(ctx context.Context, arg DefinirCerebroSenhaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, definirCerebroSenha, arg.TenantID, arg.UsuarioID, arg.SenhaHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const destravarCerebro = `-- name: DestravarCerebro :exec
+INSERT INTO cerebro_destravas (sessao_id, tenant_id, expira_em) VALUES ($1, $2, $3)
+ON CONFLICT (sessao_id) DO UPDATE SET expira_em = EXCLUDED.expira_em
+`
+
+type DestravarCerebroParams struct {
+	SessaoID pgtype.UUID
+	TenantID pgtype.UUID
+	ExpiraEm pgtype.Timestamptz
+}
+
+func (q *Queries) DestravarCerebro(ctx context.Context, arg DestravarCerebroParams) error {
+	_, err := q.db.Exec(ctx, destravarCerebro, arg.SessaoID, arg.TenantID, arg.ExpiraEm)
+	return err
+}
+
 const emailTemConta = `-- name: EmailTemConta :one
 SELECT EXISTS (SELECT 1 FROM usuarios WHERE email = $1)
 `
@@ -259,6 +366,52 @@ func (q *Queries) EmailTemConta(ctx context.Context, email string) (bool, error)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const fotoDoUsuario = `-- name: FotoDoUsuario :one
+SELECT foto_midia FROM usuarios WHERE tenant_id = $1 AND id = $2 FOR UPDATE
+`
+
+type FotoDoUsuarioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// FOR UPDATE: quem troca a foto segura a linha até gravar a nova.
+func (q *Queries) FotoDoUsuario(ctx context.Context, arg FotoDoUsuarioParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, fotoDoUsuario, arg.TenantID, arg.ID)
+	var foto_midia pgtype.UUID
+	err := row.Scan(&foto_midia)
+	return foto_midia, err
+}
+
+const gravarFoto = `-- name: GravarFoto :exec
+UPDATE usuarios SET foto_midia = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type GravarFotoParams struct {
+	FotoMidia pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) GravarFoto(ctx context.Context, arg GravarFotoParams) error {
+	_, err := q.db.Exec(ctx, gravarFoto, arg.FotoMidia, arg.TenantID, arg.ID)
+	return err
+}
+
+const gravarLogo = `-- name: GravarLogo :exec
+UPDATE tenants SET logo_midia = $1 WHERE id = $2
+`
+
+type GravarLogoParams struct {
+	LogoMidia pgtype.UUID
+	TenantID  pgtype.UUID
+}
+
+func (q *Queries) GravarLogo(ctx context.Context, arg GravarLogoParams) error {
+	_, err := q.db.Exec(ctx, gravarLogo, arg.LogoMidia, arg.TenantID)
+	return err
 }
 
 const listarEquipe = `-- name: ListarEquipe :many
@@ -297,6 +450,17 @@ func (q *Queries) ListarEquipe(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 		return nil, err
 	}
 	return items, nil
+}
+
+const logoDoEscritorio = `-- name: LogoDoEscritorio :one
+SELECT logo_midia FROM tenants WHERE id = $1 FOR UPDATE
+`
+
+func (q *Queries) LogoDoEscritorio(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, logoDoEscritorio, tenantID)
+	var logo_midia pgtype.UUID
+	err := row.Scan(&logo_midia)
+	return logo_midia, err
 }
 
 const nomesDeUsuarios = `-- name: NomesDeUsuarios :many
@@ -351,6 +515,27 @@ func (q *Queries) RevogarSessao(ctx context.Context, arg RevogarSessaoParams) (i
 	return result.RowsAffected(), nil
 }
 
+const senhaDoUsuario = `-- name: SenhaDoUsuario :one
+SELECT email, senha_hash FROM usuarios WHERE tenant_id = $1 AND id = $2
+`
+
+type SenhaDoUsuarioParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type SenhaDoUsuarioRow struct {
+	Email     string
+	SenhaHash string
+}
+
+func (q *Queries) SenhaDoUsuario(ctx context.Context, arg SenhaDoUsuarioParams) (SenhaDoUsuarioRow, error) {
+	row := q.db.QueryRow(ctx, senhaDoUsuario, arg.TenantID, arg.ID)
+	var i SenhaDoUsuarioRow
+	err := row.Scan(&i.Email, &i.SenhaHash)
+	return i, err
+}
+
 const tocarSessao = `-- name: TocarSessao :execrows
 UPDATE sessoes
 SET ultimo_uso_em = now(), expira_em = least(now() + interval '12 hours', expira_absoluta_em)
@@ -364,6 +549,74 @@ type TocarSessaoParams struct {
 
 func (q *Queries) TocarSessao(ctx context.Context, arg TocarSessaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, tocarSessao, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarCerebroSenha = `-- name: TrocarCerebroSenha :execrows
+UPDATE cerebro_senhas SET senha_hash = $3, atualizada_em = now() WHERE tenant_id = $1 AND usuario_id = $2
+`
+
+type TrocarCerebroSenhaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	SenhaHash string
+}
+
+func (q *Queries) TrocarCerebroSenha(ctx context.Context, arg TrocarCerebroSenhaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarCerebroSenha, arg.TenantID, arg.UsuarioID, arg.SenhaHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarNome = `-- name: TrocarNome :execrows
+UPDATE usuarios SET nome = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type TrocarNomeParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) TrocarNome(ctx context.Context, arg TrocarNomeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarNome, arg.Nome, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const trocarNomeEscritorio = `-- name: TrocarNomeEscritorio :exec
+UPDATE tenants SET nome = $1 WHERE id = $2
+`
+
+type TrocarNomeEscritorioParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+}
+
+func (q *Queries) TrocarNomeEscritorio(ctx context.Context, arg TrocarNomeEscritorioParams) error {
+	_, err := q.db.Exec(ctx, trocarNomeEscritorio, arg.Nome, arg.TenantID)
+	return err
+}
+
+const trocarSenha = `-- name: TrocarSenha :execrows
+UPDATE usuarios SET senha_hash = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type TrocarSenhaParams struct {
+	SenhaHash string
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+func (q *Queries) TrocarSenha(ctx context.Context, arg TrocarSenhaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarSenha, arg.SenhaHash, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -426,4 +679,31 @@ func (q *Queries) ValidarSessao(ctx context.Context, tokenHash []byte) (ValidarS
 		&i.Email,
 	)
 	return i, err
+}
+
+const verFoto = `-- name: VerFoto :one
+SELECT foto_midia FROM usuarios WHERE tenant_id = $1 AND id = $2
+`
+
+type VerFotoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) VerFoto(ctx context.Context, arg VerFotoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, verFoto, arg.TenantID, arg.ID)
+	var foto_midia pgtype.UUID
+	err := row.Scan(&foto_midia)
+	return foto_midia, err
+}
+
+const verLogo = `-- name: VerLogo :one
+SELECT logo_midia FROM tenants WHERE id = $1
+`
+
+func (q *Queries) VerLogo(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, verLogo, tenantID)
+	var logo_midia pgtype.UUID
+	err := row.Scan(&logo_midia)
+	return logo_midia, err
 }

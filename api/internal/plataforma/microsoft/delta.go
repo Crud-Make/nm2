@@ -17,8 +17,10 @@ var ErrCursorVencido = errors.New("cursor delta vencido no microsoft graph")
 
 // Email é o que a leitura usa de uma mensagem da caixa de entrada.
 type Email struct {
-	ID         string
-	Remetente  string
+	ID        string
+	Remetente string
+	// Encaminhou: quem encaminhou sem trocar o From (Gmail põe em X-Forwarded-For; Resent-From no redirecionamento).
+	Encaminhou []string
 	Assunto    string
 	Texto      string
 	RecebidoEm time.Time
@@ -44,10 +46,14 @@ type mensagem struct {
 			Address string `json:"address"`
 		} `json:"emailAddress"`
 	} `json:"from"`
+	InternetMessageHeaders []struct {
+		Name  string `json:"name"`
+		Value string `json:"value"`
+	} `json:"internetMessageHeaders"`
 }
 
 // Só os criados: marcar como lido não é movimentação nova.
-const deltaInicial = "/me/mailFolders/inbox/messages/delta?changeType=created&$select=id,subject,from,receivedDateTime,body,bodyPreview"
+const deltaInicial = "/me/mailFolders/inbox/messages/delta?changeType=created&$select=id,subject,from,receivedDateTime,body,bodyPreview,internetMessageHeaders"
 
 // LerPagina lê uma página da consulta delta; cursor vazio começa a sincronização pelos recebidos a partir de desde.
 func (c *Cliente) LerPagina(ctx context.Context, acesso, cursor string, desde time.Time) (Pagina, error) {
@@ -99,10 +105,26 @@ func paginaDe(corpo io.Reader) (Pagina, error) {
 			texto = m.BodyPreview
 		}
 		p.Emails = append(p.Emails, Email{
-			ID: m.ID, Remetente: m.From.EmailAddress.Address, Assunto: m.Subject, Texto: texto, RecebidoEm: m.ReceivedDateTime,
+			ID: m.ID, Remetente: m.From.EmailAddress.Address, Encaminhou: encaminhou(m), Assunto: m.Subject, Texto: texto, RecebidoEm: m.ReceivedDateTime,
 		})
 	}
 	return p, nil
+}
+
+// encaminhou tira os endereços dos cabeçalhos de encaminhamento; o Graph só os manda com $select.
+func encaminhou(m mensagem) []string {
+	var r []string
+	for _, h := range m.InternetMessageHeaders {
+		switch strings.ToLower(h.Name) {
+		case "x-forwarded-for", "resent-from":
+			for _, t := range strings.FieldsFunc(h.Value, func(c rune) bool { return strings.ContainsRune(" ,;<>\t\"", c) }) {
+				if strings.Contains(t, "@") {
+					r = append(r, t)
+				}
+			}
+		}
+	}
+	return r
 }
 
 // erroDoGraph reconhece o cursor vencido: 410 ou os códigos de estado de sincronização perdido.

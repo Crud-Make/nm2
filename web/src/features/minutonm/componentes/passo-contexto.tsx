@@ -2,9 +2,12 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useDocumentos, type DocumentoDoProcesso } from "../api/arquivos";
+import type { Julgado } from "../api/jurisprudencia";
 import type { ArtigoEscolhido } from "../api/legislacao";
 import { estadoDoDocumento } from "../formatacao";
+import { JurisprudenciaDoPedido } from "./jurisprudencia-do-pedido";
 import { LegislacaoDoPedido } from "./legislacao-do-pedido";
+import { PesquisaProfundaDoPedido } from "./pesquisa-profunda";
 
 interface Props {
   contatoId: string;
@@ -18,10 +21,24 @@ interface Props {
 interface PropsDoPasso extends Props {
   artigos: ArtigoEscolhido[];
   aoMudarArtigos: (artigos: ArtigoEscolhido[]) => void;
+  pesquisaId: string;
+  aoMudarPesquisa: (pesquisaId: string) => void;
+  julgados: Julgado[];
+  aoMudarJulgados: (julgados: Julgado[]) => void;
 }
 
 // ficha e resumo da conversa entram sozinhos; aqui o advogado escolhe os documentos prontos e a legislação
-export function PassoContexto({ aoSeguir, artigos, aoMudarArtigos, ...props }: PropsDoPasso) {
+export function PassoContexto(passo: PropsDoPasso) {
+  const {
+    aoSeguir,
+    artigos,
+    aoMudarArtigos,
+    julgados,
+    aoMudarJulgados,
+    pesquisaId,
+    aoMudarPesquisa,
+    ...props
+  } = passo;
   return (
     <div className="space-y-3">
       <p className="text-sm">
@@ -30,6 +47,17 @@ export function PassoContexto({ aoSeguir, artigos, aoMudarArtigos, ...props }: P
       </p>
       <Documentos {...props} />
       <LegislacaoDoPedido escolhidos={artigos} aoMudar={aoMudarArtigos} />
+      <JurisprudenciaDoPedido
+        escolhidos={julgados}
+        aoMudar={aoMudarJulgados}
+        documentoIds={props.marcados}
+        sigilosa={props.sigilosa}
+      />
+      <PesquisaProfundaDoPedido
+        sigilosa={props.sigilosa}
+        anexada={pesquisaId}
+        aoAnexar={aoMudarPesquisa}
+      />
       <Button onClick={aoSeguir}>Seguir para o modelo</Button>
     </div>
   );

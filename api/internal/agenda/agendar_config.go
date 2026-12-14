@@ -113,6 +113,7 @@ type regra struct {
 	temPausa                         bool
 	duracao, antecedencia, horizonte int
 	preferido                        [][2]int
+	pessoa                           semanaDaPessoa // faixas da pessoa do link; nil = expediente acima
 }
 
 // regraDe confere a configuração e converte as horas; qualquer campo fora vira ErrConfigInvalida.

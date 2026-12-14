@@ -48,7 +48,8 @@ export function Divisoria({ largura, aoMudar }: Props) {
   const comecar = (e: PointerEvent<HTMLDivElement>) => {
     const inicioX = e.clientX;
     const inicio = largura;
-    const mover = (m: globalThis.PointerEvent) => aoMudar(inicio + m.clientX - inicioX);
+    const mover = (m: globalThis.PointerEvent) =>
+      aoMudar(inicio + m.clientX - inicioX);
     const soltar = () => {
       window.removeEventListener("pointermove", mover);
       window.removeEventListener("pointerup", soltar);

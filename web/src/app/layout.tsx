@@ -41,6 +41,7 @@ export function Layout({ usuario, canal, children }: Props) {
         aoFecharComEsc={fecharComEsc}
         donoPlataforma={usuario.donoPlataforma === true}
         nome={usuario.nome}
+        fotoUrl={usuario.fotoUrl}
         escritorio={usuario.escritorio.nome}
         tema={tema.tema}
         aoMudarTema={tema.mudar}
@@ -57,7 +58,7 @@ export function Layout({ usuario, canal, children }: Props) {
           menuExpandido={menu.expandido}
           aoAlternarMenu={menu.alternar}
         />
-        <div className="min-h-0 flex-1">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
       </div>
     </div>
   );

@@ -47,6 +47,9 @@ func Mover(ctx context.Context, b Transacional, quem sessao.Identidade, contato,
 		if err != nil {
 			return fmt.Errorf("mover etapa: %w", err)
 		}
+		if err := q.RegistrarEtapa(ctx, db.RegistrarEtapaParams{TenantID: quem.TenantID, ContatoID: contato, De: de, Para: para, MovidoPor: quem.UsuarioID}); err != nil {
+			return fmt.Errorf("registrar histórico de etapa: %w", err)
+		}
 		pos = Posicao{contato.String(), l.EtapaID.String(), l.EtapaDesde.Time}
 		dados := eventos.Dados{"contatoId": contato.String(), "deEtapaId": de.String(), "paraEtapaId": para.String()}.
 			ComID("movidoPorId", quem.UsuarioID)
@@ -56,7 +59,7 @@ func Mover(ctx context.Context, b Transacional, quem sessao.Identidade, contato,
 	return pos, err
 }
 
-// posicaoAtual devolve o contato já na etapa pedida; em outra etapa é corrida (409), fora do funil é 404.
+// posicaoAtual devolve o contato já na etapa pedida; perdido ou em outra etapa é 409, fora do funil é 404.
 func posicaoAtual(ctx context.Context, q *db.Queries, tenant, contato, para pgtype.UUID) (Posicao, error) {
 	s, err := q.SituacaoNoFunil(ctx, db.SituacaoNoFunilParams{TenantID: tenant, ID: contato})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && s.Triagem.String != "lead") {
@@ -64,6 +67,9 @@ func posicaoAtual(ctx context.Context, q *db.Queries, tenant, contato, para pgty
 	}
 	if err != nil {
 		return Posicao{}, fmt.Errorf("ler posição no funil: %w", err)
+	}
+	if s.PerdidoEm.Valid {
+		return Posicao{}, ErrLeadPerdido
 	}
 	if s.EtapaID != para {
 		return Posicao{}, ErrEtapaMudou

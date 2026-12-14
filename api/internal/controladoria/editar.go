@@ -1,11 +1,13 @@
 package controladoria
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,6 +32,11 @@ var urgencias = map[string]bool{"sem_pressa": true, "normal": true, "alta": true
 
 // Editar grava só os campos listados em p.Campos e devolve a pasta (cenários 16, 17 e 46).
 func Editar(ctx context.Context, b Banco, p db.EditarPastaParams) (PastaCliente, error) {
+	if slices.Contains(p.Campos, "area") {
+		if err := areaAtiva(ctx, b, p.TenantID, p.Area.String); err != nil {
+			return PastaCliente{}, err
+		}
+	}
 	n, err := db.New(b).EditarPasta(ctx, p)
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
 		return PastaCliente{}, ErrResponsavelForaDaEquipe // FK composta: usuário de outro tenant
@@ -79,6 +86,7 @@ type corpoEditar struct {
 	PalavrasChave  campo `json:"palavrasChave"`
 	AdvogadoID     campo `json:"advogadoId"`
 	EstagiarioID   campo `json:"estagiarioId"`
+	Cor            campo `json:"cor"`
 }
 
 // textoLivre é um campo de texto que aceita null, com o maxLength do contrato.
@@ -134,7 +142,7 @@ func (c corpoEditar) conferir(p *db.EditarPastaParams) string {
 		valido       func(string) bool
 	}{
 		{"nome", tituloNomeVazio, c.Nome, func(s string) bool { return strings.TrimSpace(s) != "" }},
-		{"area", tituloAreaInvalida, c.Area, func(s string) bool { return areas[s] }},
+		{"area", tituloAreaInvalida, c.Area, func(s string) bool { return areaFormato(s) }},
 		{"status", tituloStatusInvalido, c.Status, func(s string) bool { return status[s] }},
 		{"urgencia", tituloUrgenciaInvalida, c.Urgencia, func(s string) bool { return urgencias[s] }},
 	}
@@ -147,7 +155,7 @@ func (c corpoEditar) conferir(p *db.EditarPastaParams) string {
 		}
 	}
 	p.Nome, p.Area, p.Status, p.Urgencia = strings.TrimSpace(c.Nome.valor), textoOuNulo(c.Area.valor), c.Status.valor, c.Urgencia.valor
-	if titulo := c.conferirDatas(p); titulo != "" {
+	if titulo := cmp.Or(c.conferirDatas(p), c.conferirCor(p)); titulo != "" {
 		return titulo
 	}
 	if c.CpfCnpj.presente && !c.CpfCnpj.nulo && c.CpfCnpj.valor != "" {
@@ -214,9 +222,12 @@ func editarHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, tituloDadosInvalidos)
 			return
 		}
-		p.TenantID, _ = sessao.TenantID(r.Context())
+		quem, _ := sessao.Ler(r.Context())
+		p.TenantID, p.AutorID = quem.TenantID, quem.UsuarioID
 		pasta, err := Editar(r.Context(), b, p)
 		switch {
+		case errors.Is(err, ErrAreaInvalida):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloAreaInvalida)
 		case errors.Is(err, ErrClienteNaoEncontrado):
 			sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
 		case errors.Is(err, ErrResponsavelForaDaEquipe):

@@ -42,8 +42,11 @@ function Conteudo({
     );
   }
   const filtro = semAcento(busca);
-  const achados = consulta.data.filter((p) => semAcento(p.nome).includes(filtro));
-  if (achados.length === 0) return <LinhaDoMenu texto="Nenhum prompt com esse nome." />;
+  const achados = consulta.data.filter((p) =>
+    semAcento(p.nome).includes(filtro),
+  );
+  if (achados.length === 0)
+    return <LinhaDoMenu texto="Nenhum prompt com esse nome." />;
   return <Opcoes prompts={achados} aoEscolher={aoEscolher} />;
 }
 

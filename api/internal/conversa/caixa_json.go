@@ -29,6 +29,7 @@ type conversaJSON struct {
 	TipoContato      string      `json:"tipoContato"`
 	Parada           *paradaJSON `json:"parada,omitempty"`
 	Agente           *pessoaJSON `json:"agente,omitempty"` // o agente criado; ausente = Atendimento geral (spec 029)
+	Marcas
 }
 
 // paradaJSON é o campo parada do ConversaResumo; ausente quando a conversa está em dia.
@@ -76,7 +77,7 @@ type midiaJSON struct {
 	Voz         bool   `json:"voz,omitempty"`
 }
 
-var nomeSemContato = map[string]string{"whatsapp": "Cliente do WhatsApp", "instagram": "Cliente do Instagram"}
+var nomeSemContato = map[string]string{"whatsapp": "Cliente do WhatsApp", "instagram": "Cliente do Instagram", "evolution": "Cliente do WhatsApp"}
 
 // paraJSON monta a linha da caixa; nomes traz quem assumiu, lido antes numa consulta só.
 func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
@@ -84,7 +85,7 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 		ID: c.ID.String(), Canal: c.Canal, Previa: c.Previa, UltimaMensagemEm: c.UltimaMensagemEm,
 		NaoLidas: c.NaoLidas, Atendimento: c.Atendimento, Motivo: c.Motivo, ClienteBloqueado: c.ClienteBloqueado, Origem: c.Origem,
 		Contato: contatoJSON{ID: c.ContatoID.String(), Nome: c.ContatoNome, CPFFinal: c.ContatoCPFFinal}, Etiquetas: semNil(c.Etiquetas),
-		TipoContato: c.TipoContato,
+		TipoContato: c.TipoContato, Marcas: c.Marcas,
 	}
 	if c.AgenteID.Valid {
 		j.Agente = &pessoaJSON{ID: c.AgenteID.String(), Nome: c.AgenteNome}
@@ -95,7 +96,7 @@ func (c Resumo) paraJSON(nomes map[pgtype.UUID]string) conversaJSON {
 	if j.Contato.Nome == "" {
 		j.Contato.Nome = nomeSemContato[c.Canal]
 	}
-	if c.Canal == "whatsapp" { // no Instagram o id externo é o IGSID, que não diz nada a ninguém
+	if c.Canal == "whatsapp" || c.Canal == "evolution" { // no Instagram o id externo é o IGSID, que não diz nada a ninguém
 		j.Contato.Telefone = c.ContatoIDExterno
 	}
 	if !c.AguardandoDesde.IsZero() {

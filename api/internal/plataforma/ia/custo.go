@@ -17,8 +17,8 @@ const (
 )
 
 var precos = map[string]preco{
-	ModeloConversa: {entrada: 2, saida: 10},
-	ModeloRapido:   {entrada: 0.10, saida: 0.50, limiteLongo: 100_000, entradaLonga: 0.50, saidaLonga: 2.50},
+	"claude-sonnet-5-5": {entrada: 2, saida: 10},
+	ModeloRapido:        {entrada: 0.10, saida: 0.50, limiteLongo: 100_000, entradaLonga: 0.50, saidaLonga: 2.50},
 }
 
 // custoCentavos devolve o custo em centavos de dólar; ok é falso para modelo sem preço conhecido.

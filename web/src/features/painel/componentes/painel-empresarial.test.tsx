@@ -33,8 +33,14 @@ const exemplo: PainelEmpresarial = {
     frases: ["Você está em 40% da meta.", "2 comprovante(s) esperando conferência."],
   },
   entrou: { centavos: 150000, variacao: 12, fio: [0, 10000, 20000, 40000, 80000, 150000] },
-  comprovantes: { total: 4, conferidos: 2, somaCentavos: 90000 },
-  contatosNovos: { periodo: 3, mes: 8, semTriagem: 1 },
+  comprovantes: {
+    total: 4,
+    conferidos: 2,
+    somaCentavos: 90000,
+    variacao: 33,
+    fio: [1, 2, 3, 2, 3, 4],
+  },
+  contatosNovos: { periodo: 3, mes: 8, semTriagem: 1, variacao: -25, fio: [4, 3, 5, 2, 4, 3] },
   emAtraso: { centavos: 33334, parcelas: 2 },
   curva: {
     alvoCentavos: 300000,
@@ -62,14 +68,28 @@ const exemplo: PainelEmpresarial = {
     { data: "2026-11-03", centavos: 10000, parcelas: 1 },
     { data: "2026-11-04", centavos: 20000, parcelas: 2 },
   ],
+  proximasParcelas: [
+    {
+      parcelaId: "0199a1f0-0000-7000-8000-000000000031",
+      cliente: "Dona Maria",
+      vencimento: "2026-11-03",
+      centavos: 10000,
+    },
+    {
+      parcelaId: "0199a1f0-0000-7000-8000-000000000032",
+      cliente: "Seu João",
+      vencimento: "2026-11-06",
+      centavos: 20000,
+    },
+  ],
 };
 
 const vazio: PainelEmpresarial = {
   ...exemplo,
   saudacao: { cumprimento: "Boa noite", primeiroNome: null, frases: [] },
   entrou: { centavos: 0, variacao: null, fio: [0, 0, 0, 0, 0, 0] },
-  comprovantes: { total: 0, conferidos: 0, somaCentavos: 0 },
-  contatosNovos: { periodo: 0, mes: 0, semTriagem: 0 },
+  comprovantes: { total: 0, conferidos: 0, somaCentavos: 0, variacao: null, fio: [] },
+  contatosNovos: { periodo: 0, mes: 0, semTriagem: 0, variacao: null, fio: [] },
   emAtraso: { centavos: 0, parcelas: 0 },
   curva: {
     alvoCentavos: null,
@@ -82,6 +102,7 @@ const vazio: PainelEmpresarial = {
   funil: { emAndamento: 0, etapas: [] },
   aConferir: [],
   proximosSeteDias: [],
+  proximasParcelas: [],
 };
 
 function responder(corpo: PainelEmpresarial, periodos: string[] = []) {
@@ -116,7 +137,8 @@ describe("Painel Empresarial com dados", () => {
     expect(screen.queryByText("Cliente 6")).toBeNull();
     expect(screen.getByText("e mais 1 no Financeiro.")).toBeTruthy();
     expect(screen.getByText("vence hoje")).toBeTruthy();
-    expect(screen.getByText("vence amanhã")).toBeTruthy();
+    expect(screen.getByText("Seu João")).toBeTruthy();
+    expect(screen.getByText("vence em 3 dias")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Entrou nesta semana/ }).getAttribute("href")).toBe(
       "/financeiro",
     );

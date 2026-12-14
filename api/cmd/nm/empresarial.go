@@ -31,7 +31,7 @@ func init() {
 // rotasDoEmpresarial são as rotas dos módulos do Empresarial (specs 036 a 041).
 func rotasDoEmpresarial(usuarios *usuario.Modulo, pool *pgxpool.Pool, hub *temporeal.Hub, parecer *funil.Parecerista) []rota.Rota {
 	rotas := financeiro.Rotas(usuarios.Validador(), pool)
-	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool)...)
+	rotas = append(rotas, funil.Rotas(usuarios.Validador(), pool, agente.CancelarRetornosDoContato)...)
 	rotas = append(rotas, funil.RotasParecer(usuarios.Validador(), parecer)...)
 	rotas = append(rotas, painel.Rotas(usuarios.Validador(), pool, usuarios.Nomes)...)
 	rotas = append(rotas, painel.RotasLembretes(usuarios.Validador(), pool)...)
@@ -47,7 +47,7 @@ func montarParecer(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo) *fun
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "parecer", centavos)
 		},
 	}, func(ctx context.Context, tenant pgtype.UUID) (string, error) {
 		return agente.CadastroDoAtendimento(ctx, pool, tenant)
@@ -61,7 +61,7 @@ func montarFundamentador(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "fundamentacao", centavos)
 		},
 	})
 }

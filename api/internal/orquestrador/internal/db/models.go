@@ -238,6 +238,16 @@ type BloqueiosContato struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type CaixasMovimentacao struct {
+	ID            pgtype.UUID
+	TenantID      pgtype.UUID
+	Nome          string
+	EmailOrigem   string
+	ResponsavelID pgtype.UUID
+	Ativa         bool
+	CriadoEm      pgtype.Timestamptz
+}
+
 type Campo struct {
 	TenantID          pgtype.UUID
 	ID                pgtype.UUID
@@ -315,6 +325,32 @@ type Candidato struct {
 	AtualizadoEm  pgtype.Timestamptz
 }
 
+type CartoesContum struct {
+	ID         pgtype.UUID
+	TenantID   pgtype.UUID
+	Apelido    string
+	Bandeira   pgtype.Text
+	Ultimos4   pgtype.Text
+	Vencimento pgtype.Text
+	Ativo      bool
+	Observacao pgtype.Text
+	CriadoEm   pgtype.Timestamptz
+}
+
+type CerebroDestrava struct {
+	SessaoID pgtype.UUID
+	TenantID pgtype.UUID
+	ExpiraEm pgtype.Timestamptz
+}
+
+type CerebroSenha struct {
+	TenantID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	SenhaHash    string
+	CriadaEm     pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
+}
+
 type ChatAnexo struct {
 	TenantID        pgtype.UUID
 	ID              pgtype.UUID
@@ -346,6 +382,7 @@ type ChatConversa struct {
 	CriadoPor    pgtype.UUID
 	CriadaEm     pgtype.Timestamptz
 	AtualizadaEm pgtype.Timestamptz
+	Principal    bool
 }
 
 type ChatMensagen struct {
@@ -566,6 +603,13 @@ type ConsumoIA struct {
 	AvisouTeto bool
 }
 
+type ConsumoIaDiario struct {
+	TenantID pgtype.UUID
+	Dia      pgtype.Date
+	Funcao   string
+	Centavos float64
+}
+
 type ContasEmail struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -602,6 +646,21 @@ type ContatosFunil struct {
 	Palpite           pgtype.Text
 	EtapaID           pgtype.UUID
 	EtapaDesde        pgtype.Timestamptz
+	PerdidoEm         pgtype.Timestamptz
+	PerdidoPor        pgtype.UUID
+	MotivoPerda       pgtype.Text
+	MotivoPerdaTexto  pgtype.Text
+}
+
+type ContatosFunilHistorico struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	ContatoID pgtype.UUID
+	EtapaDe   pgtype.UUID
+	EtapaPara pgtype.UUID
+	MovidoPor pgtype.UUID
+	Motivo    pgtype.Text
+	CriadoEm  pgtype.Timestamptz
 }
 
 type ContatosTestemunha struct {
@@ -661,6 +720,12 @@ type Conversa struct {
 	TentativasCpf    int32
 	CpfBloqueadoAte  pgtype.Timestamptz
 	AgenteID         pgtype.UUID
+	FixadaEm         pgtype.Timestamptz
+	Favorita         bool
+	Silenciada       bool
+	ArquivadaEm      pgtype.Timestamptz
+	MarcadaNaoLida   bool
+	SilenciadaAte    pgtype.Timestamptz
 }
 
 type ConversasMinutum struct {
@@ -693,6 +758,21 @@ type ConvitesEntrevistum struct {
 	Motivo         pgtype.Text
 	EnviadoEm      pgtype.Timestamptz
 	CriadoEm       pgtype.Timestamptz
+}
+
+type CustosPlataforma struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	Servico     string
+	Ativo       bool
+	Valor       pgtype.Numeric
+	Moeda       string
+	Ciclo       string
+	DiaCobranca pgtype.Int2
+	MesCobranca pgtype.Int2
+	CartaoID    pgtype.UUID
+	Observacao  pgtype.Text
+	CriadoEm    pgtype.Timestamptz
 }
 
 type DecisaoOrquestrador struct {
@@ -728,6 +808,14 @@ type DisparosTempo struct {
 	ConversaID pgtype.UUID
 	Ancora     pgtype.Timestamptz
 	CriadoEm   pgtype.Timestamptz
+}
+
+type DisponibilidadesUsuario struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	DiaSemana int16
+	De        pgtype.Time
+	Ate       pgtype.Time
 }
 
 type DocumentoProducao struct {
@@ -825,6 +913,7 @@ type EtapasFunil struct {
 	Ativa     bool
 	Propria   bool
 	CriadaEm  pgtype.Timestamptz
+	Cor       pgtype.Text
 }
 
 type Evento struct {
@@ -1197,6 +1286,18 @@ type Lista struct {
 	ApagadoEm         pgtype.Timestamptz
 }
 
+type ListasOpco struct {
+	ID       pgtype.UUID
+	TenantID pgtype.UUID
+	Tipo     string
+	Chave    string
+	Rotulo   string
+	Ordem    int32
+	Ativa    bool
+	Propria  bool
+	CriadoEm pgtype.Timestamptz
+}
+
 type LoteMinuta struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -1398,6 +1499,8 @@ type Minuta struct {
 	BibliotecaItemIds       []pgtype.UUID
 	ValoresColunas          []byte
 	ExportadaEm             pgtype.Timestamptz
+	Julgados                []byte
+	PesquisaProfundaID      pgtype.UUID
 }
 
 type ModeloProducao struct {
@@ -1469,6 +1572,9 @@ type Movimentaco struct {
 	Origem         string
 	DataMovimento  pgtype.Date
 	CriadoPor      pgtype.UUID
+	CienciaEm      pgtype.Timestamptz
+	CienciaPor     pgtype.UUID
+	CaixaID        pgtype.UUID
 }
 
 type NormaLegislacao struct {
@@ -1608,6 +1714,36 @@ type PerfisEscritum struct {
 	AtualizadoEm      pgtype.Timestamptz
 }
 
+type PesquisasProfunda struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Pergunta          string
+	Sigilosa          bool
+	Estado            string
+	Plano             []string
+	PassosFeitos      int32
+	Relatorio         string
+	Fontes            []byte
+	WebIndisponivel   bool
+	MotivoFalha       string
+	TokensEntrada     int32
+	TokensSaida       int32
+	CustoCentavos     pgtype.Numeric
+	ChaveIdempotencia pgtype.UUID
+	CriadoPor         pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+}
+
+type PlaybooksEtapa struct {
+	TenantID         pgtype.UUID
+	EtapaID          pgtype.UUID
+	Objetivo         string
+	Dicas            string
+	TopicosProibidos []string
+	AtualizadoEm     pgtype.Timestamptz
+}
+
 type PosVendaContato struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID
@@ -1727,6 +1863,7 @@ type Recebimento struct {
 	CriadoPor              pgtype.UUID
 	CriadoEm               pgtype.Timestamptz
 	AtualizadoEm           pgtype.Timestamptz
+	PagoEm                 pgtype.Timestamptz
 }
 
 type RegrasAutomacao struct {
@@ -1800,6 +1937,20 @@ type Reunio struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadaEm          pgtype.Timestamptz
 	DesmarcadaEm      pgtype.Timestamptz
+}
+
+type ReunioesVenda struct {
+	ID          pgtype.UUID
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	Titulo      string
+	Inicio      pgtype.Timestamptz
+	LinkReuniao pgtype.Text
+	Transcricao pgtype.Text
+	Analise     []byte
+	AnalisadaEm pgtype.Timestamptz
+	CriadoPor   pgtype.UUID
+	CriadoEm    pgtype.Timestamptz
 }
 
 type RevisoesPeca struct {
@@ -2058,9 +2209,23 @@ type TempoLancamento struct {
 }
 
 type Tenant struct {
-	ID       pgtype.UUID
-	Nome     string
-	CriadoEm pgtype.Timestamptz
+	ID        pgtype.UUID
+	Nome      string
+	CriadoEm  pgtype.Timestamptz
+	LogoMidia pgtype.UUID
+}
+
+type TesesMinutum struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Titulo       string
+	Area         string
+	Texto        string
+	Fundamentos  string
+	CriadoPor    pgtype.UUID
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
+	Busca        interface{}
 }
 
 type TestemunhasAudiencium struct {
@@ -2149,6 +2314,7 @@ type Usuario struct {
 	SenhaHash string
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
+	FotoMidia pgtype.UUID
 }
 
 type VersaoMinuta struct {

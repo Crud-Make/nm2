@@ -11,6 +11,20 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const apagarDisponibilidadeUsuario = `-- name: ApagarDisponibilidadeUsuario :exec
+DELETE FROM disponibilidades_usuario WHERE tenant_id = $1 AND usuario_id = $2
+`
+
+type ApagarDisponibilidadeUsuarioParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) ApagarDisponibilidadeUsuario(ctx context.Context, arg ApagarDisponibilidadeUsuarioParams) error {
+	_, err := q.db.Exec(ctx, apagarDisponibilidadeUsuario, arg.TenantID, arg.UsuarioID)
+	return err
+}
+
 const atualizarHorarioReuniao = `-- name: AtualizarHorarioReuniao :execrows
 UPDATE reunioes SET inicio = $1, fim = $2
 WHERE tenant_id = $3 AND id = $4 AND status = 'marcada'
@@ -483,6 +497,30 @@ func (q *Queries) InserirAtendimentoMarcado(ctx context.Context, arg InserirAten
 	return i, err
 }
 
+const inserirDisponibilidadeUsuario = `-- name: InserirDisponibilidadeUsuario :exec
+INSERT INTO disponibilidades_usuario (tenant_id, usuario_id, dia_semana, de, ate)
+VALUES ($1, $2, $3, $4, $5)
+`
+
+type InserirDisponibilidadeUsuarioParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	DiaSemana int16
+	De        pgtype.Time
+	Ate       pgtype.Time
+}
+
+func (q *Queries) InserirDisponibilidadeUsuario(ctx context.Context, arg InserirDisponibilidadeUsuarioParams) error {
+	_, err := q.db.Exec(ctx, inserirDisponibilidadeUsuario,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.DiaSemana,
+		arg.De,
+		arg.Ate,
+	)
+	return err
+}
+
 const inserirReuniao = `-- name: InserirReuniao :one
 INSERT INTO reunioes (tenant_id, conversa_id, evento_google_id, link, inicio, fim, marcada_por, chave_idempotencia)
 VALUES ($1, $2, $3, $4, $5,
@@ -531,6 +569,43 @@ func (q *Queries) InserirReuniao(ctx context.Context, arg InserirReuniaoParams) 
 		&i.DesmarcadaEm,
 	)
 	return i, err
+}
+
+const listarDisponibilidadeUsuario = `-- name: ListarDisponibilidadeUsuario :many
+SELECT dia_semana, de, ate FROM disponibilidades_usuario
+WHERE tenant_id = $1 AND usuario_id = $2
+ORDER BY dia_semana, de
+`
+
+type ListarDisponibilidadeUsuarioParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type ListarDisponibilidadeUsuarioRow struct {
+	DiaSemana int16
+	De        pgtype.Time
+	Ate       pgtype.Time
+}
+
+func (q *Queries) ListarDisponibilidadeUsuario(ctx context.Context, arg ListarDisponibilidadeUsuarioParams) ([]ListarDisponibilidadeUsuarioRow, error) {
+	rows, err := q.db.Query(ctx, listarDisponibilidadeUsuario, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarDisponibilidadeUsuarioRow
+	for rows.Next() {
+		var i ListarDisponibilidadeUsuarioRow
+		if err := rows.Scan(&i.DiaSemana, &i.De, &i.Ate); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarOcupados = `-- name: ListarOcupados :many
@@ -833,4 +908,20 @@ SELECT pg_advisory_xact_lock(hashtextextended($1::text, 0))
 func (q *Queries) TravarConversa(ctx context.Context, conversaID string) error {
 	_, err := q.db.Exec(ctx, travarConversa, conversaID)
 	return err
+}
+
+const usuarioDoTenant = `-- name: UsuarioDoTenant :one
+SELECT EXISTS (SELECT 1 FROM usuarios WHERE tenant_id = $1 AND id = $2)
+`
+
+type UsuarioDoTenantParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) UsuarioDoTenant(ctx context.Context, arg UsuarioDoTenantParams) (bool, error) {
+	row := q.db.QueryRow(ctx, usuarioDoTenant, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }

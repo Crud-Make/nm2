@@ -36,11 +36,8 @@ var EventoItemConcluido = eventos.Declarar("audiencia.item_barema_concluido.v1")
 // ErrNaoEncontrada vira 404: inexistente ou de outro escritório (cenário 13).
 var ErrNaoEncontrada = errors.New("audiência não encontrada")
 
-// Tipos e status que o contrato aceita; os CHECK da 0071 batem com eles.
-var (
-	tipos  = map[string]bool{"conciliacao": true, "mediacao": true, "instrucao_julgamento": true, "una": true, "inicial": true, "justificacao": true, "custodia": true, "outras": true}
-	status = map[string]bool{"agendada": true, "realizada": true, "cancelada": true, "redesignada": true}
-)
+// status que o contrato aceita; o CHECK da 0071 bate com ele. O tipo vale pela lista tipo_audiencia.
+var status = map[string]bool{"agendada": true, "realizada": true, "cancelada": true, "redesignada": true}
 
 // Pessoa é o cliente, o advogado, o colaborador ou quem concluiu o item.
 type Pessoa struct {

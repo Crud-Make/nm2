@@ -4,8 +4,19 @@ import type { Mensagem } from "@/api/tipos";
 
 import { organizarHistorico } from "./agrupamento";
 
-function mensagem(id: string, direcao: Mensagem["direcao"], enviadaEm: string): Mensagem {
-  return { id, direcao, tipo: "texto", texto: id, status: "entregue", enviadaEm };
+function mensagem(
+  id: string,
+  direcao: Mensagem["direcao"],
+  enviadaEm: string,
+): Mensagem {
+  return {
+    id,
+    direcao,
+    tipo: "texto",
+    texto: id,
+    status: "entregue",
+    enviadaEm,
+  };
 }
 
 describe("organizarHistorico", () => {

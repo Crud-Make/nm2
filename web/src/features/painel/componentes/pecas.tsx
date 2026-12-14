@@ -19,7 +19,7 @@ export function Variacao({ pct }: { pct: number | null }) {
   );
 }
 
-export function Fio({ dados }: { dados: readonly number[] }) {
+export function Fio({ dados, cor = "text-primary" }: { dados: readonly number[]; cor?: string }) {
   if (dados.length < 2 || dados.every((v) => v === 0)) return null;
   const max = Math.max(...dados, 1);
   const pontos = dados
@@ -30,7 +30,7 @@ export function Fio({ dados }: { dados: readonly number[] }) {
     })
     .join(" ");
   return (
-    <svg viewBox="0 0 100 36" className="mt-3 h-9 w-full text-primary" aria-hidden>
+    <svg viewBox="0 0 100 36" className={cn("mt-3 h-9 w-full", cor)} aria-hidden>
       <polyline
         fill="none"
         stroke="currentColor"

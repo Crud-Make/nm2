@@ -131,6 +131,7 @@ func (m *Modulo) redigir(ctx context.Context, tenant, minutaID pgtype.UUID, c co
 	var b strings.Builder
 	b.WriteString(texto)
 	secao(&b, regraLegislacao, c.legislacao)
+	secao(&b, regraJurimetria, c.jurimetria)
 	p := pl.pedido(instrucoesMinuta+"\n"+instrucaoTamanho(pl.tamanho), orientacoes(c.insumos), pl.perfil.maxRedacao, b.String())
 	return m.etapaWeb(ctx, tenant, minutaID, uso, p, pl.web)
 }
@@ -194,3 +195,7 @@ func somar(a, b ia.Uso) ia.Uso {
 		CacheEscrita: a.CacheEscrita + b.CacheEscrita, BuscasWeb: a.BuscasWeb + b.BuscasWeb, CustoCentavos: a.CustoCentavos + b.CustoCentavos,
 	}
 }
+
+// regraJurimetria: os números são só do escritório e servem de contexto, não de argumento citado como fonte.
+const regraJurimetria = "Jurimetria dos processos do próprio escritório (contexto interno; não cite como fonte nem " +
+	"invente número que não esteja aqui)"

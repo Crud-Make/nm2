@@ -10,6 +10,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/gmail"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/microsoft"
 )
 
@@ -28,6 +29,8 @@ type Modulo struct {
 	cifra *cifra.Cifra
 	ms    Microsoft
 	fila  *river.Client[pgx.Tx]
+	gmail *gmail.Cliente // nil: Gmail sem credencial do Google
+	chave []byte         // HMAC do state do OAuth do Gmail
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
@@ -37,3 +40,6 @@ func New(pool *pgxpool.Pool, c *cifra.Cifra, ms Microsoft) *Modulo {
 
 // LigarFila entrega a fila depois de criada: o cliente do River nasce com os workers, que já usam o módulo.
 func (m *Modulo) LigarFila(fila *river.Client[pgx.Tx]) { m.fila = fila }
+
+// LigarGmail liga a leitura e a conexão do Gmail (spec 067); g nil deixa o Gmail desligado.
+func (m *Modulo) LigarGmail(g *gmail.Cliente, chave []byte) { m.gmail, m.chave = g, chave }

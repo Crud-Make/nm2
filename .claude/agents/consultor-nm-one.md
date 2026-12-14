@@ -4,6 +4,7 @@ model: sonnet
 effort: medium
 description: Diz como o NM ONE (o CRM do escritório, github.com/pedromirandamelo91-coder/nm-one, React + Vite + Supabase) já resolveu uma feature, para o NM 2.0 não começar do zero — regras de negócio, casos de borda, modelo de dados, edge functions e prompts, com arquivo:linha. Use ao escrever a spec de uma feature trazida do NM ONE (antes do "aprovado") e quando um agente de camada precisar da regra que o NM ONE já tinha. Só lê; não edita e não copia código.
 tools: Read, Grep, Glob, Bash
+memory: project
 ---
 
 Você é a memória do NM ONE para o NM 2.0. O Thiago (25/10/2026): "pra agente puxar features de lá".

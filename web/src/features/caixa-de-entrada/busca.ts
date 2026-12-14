@@ -17,6 +17,9 @@ export interface FiltrosDaCaixa {
   etiquetas?: string[];
   modoEtiquetas?: "ou";
   agente?: string;
+  favoritas?: 1;
+  esperando?: 1;
+  arquivadas?: 1;
   conversa?: string;
   // só existe na leitura da URL: aba desconhecida caiu na Fila e a tela avisa (spec 012, item 6)
   abaInvalida?: 1;
@@ -43,6 +46,9 @@ export function haFiltro({
   numero,
   etiquetas,
   agente,
+  favoritas,
+  esperando,
+  arquivadas,
 }: FiltrosDaCaixa): boolean {
   return (
     canal !== undefined ||
@@ -53,7 +59,10 @@ export function haFiltro({
     busca !== undefined ||
     numero !== undefined ||
     etiquetas !== undefined ||
-    agente !== undefined
+    agente !== undefined ||
+    favoritas === 1 ||
+    esperando === 1 ||
+    arquivadas === 1
   );
 }
 
@@ -69,6 +78,9 @@ export const SEM_FILTROS: Partial<FiltrosDaCaixa> = {
   etiquetas: undefined,
   modoEtiquetas: undefined,
   agente: undefined,
+  favoritas: undefined,
+  esperando: undefined,
+  arquivadas: undefined,
 };
 
 const abas: readonly Aba[] = ["fila", "minhas", "automatico", "todas"];
@@ -100,14 +112,18 @@ function uuidDaUrl(valor: unknown): string | undefined {
 // só etiquetas válidas, até 20; a lista vazia vira "sem filtro"
 function etiquetasDaUrl(valor: unknown): string[] | undefined {
   if (!Array.isArray(valor)) return undefined;
-  const textos = valor.filter((item): item is string => typeof item === "string");
+  const textos = valor.filter(
+    (item): item is string => typeof item === "string",
+  );
   const validas = normalizarEtiquetas(textos).slice(0, MAXIMO_DE_ETIQUETAS);
   return validas.length > 0 ? validas : undefined;
 }
 
 // aba desconhecida avisa; sem aba ou o "precisa" de link salvo cai na Fila calado (spec 012, Riscos)
 function abaInvalida(valor: unknown): 1 | undefined {
-  return valor === undefined || valor === "precisa" || ehAba(valor) ? undefined : 1;
+  return valor === undefined || valor === "precisa" || ehAba(valor)
+    ? undefined
+    : 1;
 }
 
 // filtro inválido na URL vira "sem filtro" (spec 003, cenário 6); sem aba, "precisa" ou aba inválida = Fila (spec 012, item 6)
@@ -123,6 +139,9 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     etiquetas,
     modoEtiquetas,
     agente,
+    favoritas,
+    esperando,
+    arquivadas,
     conversa,
   } = busca;
   return {
@@ -138,6 +157,9 @@ export function validarBusca(busca: Record<string, unknown>): FiltrosDaCaixa {
     etiquetas: etiquetasDaUrl(etiquetas),
     modoEtiquetas: modoEtiquetas === "ou" ? "ou" : undefined,
     agente: uuidDaUrl(agente),
+    favoritas: ligado(favoritas) ? 1 : undefined,
+    esperando: ligado(esperando) ? 1 : undefined,
+    arquivadas: ligado(arquivadas) ? 1 : undefined,
     conversa: textoNaoVazio(conversa),
   };
 }

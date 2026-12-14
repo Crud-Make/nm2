@@ -4,7 +4,11 @@ import type { Mensagem } from "@/api/tipos";
 
 import { enderecoDaMidia } from "../../api/midia";
 import type { TipoDeMidia } from "../../regras/conteudo";
-import { avisoDaSituacao, type Midia, situacaoDaMidia } from "../../regras/midia";
+import {
+  avisoDaSituacao,
+  type Midia,
+  situacaoDaMidia,
+} from "../../regras/midia";
 import { DocumentoDaMensagem } from "./documento-da-mensagem";
 import { ImagemDaMensagem } from "./imagem-da-mensagem";
 import { PlayerDeAudio } from "./player-de-audio";

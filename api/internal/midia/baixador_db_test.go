@@ -51,7 +51,7 @@ func metaFalsa(t *testing.T, arquivo []byte) *httptest.Server {
 }
 
 func baixadorDe(m *Modulo, srv *httptest.Server) *Baixador {
-	b := NewBaixador(m, func(context.Context, pgtype.UUID) (string, error) { return "token-wa", nil })
+	b := NewBaixador(m, func(context.Context, pgtype.UUID) (string, error) { return "token-wa", nil }, nil)
 	b.busca.cliente, b.busca.graph = srv.Client(), srv.URL
 	return b
 }

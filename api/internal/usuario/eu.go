@@ -14,8 +14,9 @@ import (
 )
 
 type escritorio struct {
-	ID   string `json:"id"`
-	Nome string `json:"nome"`
+	ID      string `json:"id"`
+	Nome    string `json:"nome"`
+	LogoURL string `json:"logoUrl,omitempty"`
 }
 
 // respostaEu é o schema Eu do contrato; nunca leva senha_hash nem token.
@@ -25,6 +26,7 @@ type respostaEu struct {
 	Email      string     `json:"email"`
 	Papel      string     `json:"papel"`
 	Dono       bool       `json:"donoPlataforma"`
+	FotoURL    string     `json:"fotoUrl,omitempty"`
 	Escritorio escritorio `json:"escritorio"`
 }
 
@@ -44,6 +46,15 @@ func (m *Modulo) responderEu(ctx context.Context, w http.ResponseWriter, tenantI
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(respostaEu{ // cliente que já foi embora não é erro
 		ID: u.ID.String(), Nome: u.Nome, Email: u.Email, Papel: u.Papel, Dono: m.validador.donos[strings.ToLower(u.Email)],
-		Escritorio: escritorio{ID: tenantID.String(), Nome: u.TenantNome},
+		FotoURL:    urlVersionada("/v1/eu/foto", u.FotoMidia),
+		Escritorio: escritorio{ID: tenantID.String(), Nome: u.TenantNome, LogoURL: urlVersionada("/v1/escritorio/logo", u.LogoMidia)},
 	})
+}
+
+// urlVersionada põe o id da mídia na URL para o navegador não mostrar a imagem velha do cache; sem imagem, vazio.
+func urlVersionada(caminho string, midia pgtype.UUID) string {
+	if !midia.Valid {
+		return ""
+	}
+	return caminho + "?v=" + midia.String()
 }

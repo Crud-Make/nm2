@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
@@ -12,6 +13,35 @@ function Linha({ lembrete }: { lembrete: Lembrete }) {
   const concluido = lembrete.status === "concluido";
   return (
     <li className="flex items-start gap-3 py-2.5">
+      <button
+        type="button"
+        role="checkbox"
+        aria-checked={concluido}
+        aria-label={concluido ? "Marcar como pendente" : "Marcar como feito"}
+        disabled={mudar.isPending}
+        onClick={() =>
+          mudar.mutate({ id: lembrete.id, status: concluido ? "pendente" : "concluido" })
+        }
+        className={cn(
+          "mt-0.5 grid size-5 shrink-0 place-items-center rounded-full border-2",
+          concluido
+            ? "border-emerald-600 bg-emerald-600 text-white"
+            : "border-muted-foreground/40 hover:border-primary",
+        )}
+      >
+        {concluido && (
+          <svg
+            viewBox="0 0 24 24"
+            className="size-3"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="3"
+            aria-hidden
+          >
+            <path d="M20 6 9 17l-5-5" />
+          </svg>
+        )}
+      </button>
       <div className="min-w-0 flex-1">
         <p className={concluido ? "text-sm text-muted-foreground line-through" : "text-sm"}>
           {lembrete.mensagem}
@@ -25,18 +55,15 @@ function Linha({ lembrete }: { lembrete: Lembrete }) {
           </p>
         )}
       </div>
-      <Button
-        variante="contorno"
-        className="h-8 shrink-0 px-3 text-xs"
-        disabled={mudar.isPending}
-        onClick={() =>
-          mudar.mutate({ id: lembrete.id, status: concluido ? "pendente" : "concluido" })
-        }
-      >
-        {concluido ? "Reabrir" : "Concluir"}
-      </Button>
     </li>
   );
+}
+
+// spec 072, cenário 5: até 4, os pendentes primeiro
+function primeiros(lista: readonly Lembrete[]): Lembrete[] {
+  const pendentes = lista.filter((l) => l.status !== "concluido");
+  const feitos = lista.filter((l) => l.status === "concluido");
+  return [...pendentes, ...feitos].slice(0, 4);
 }
 
 function Lista() {
@@ -61,7 +88,7 @@ function Lista() {
   }
   return (
     <ul className="divide-y">
-      {consulta.data.map((l) => (
+      {primeiros(consulta.data).map((l) => (
         <Linha key={l.id} lembrete={l} />
       ))}
     </ul>
@@ -77,8 +104,13 @@ export function LembretesCard({ admin }: { admin: boolean }) {
       subtitulo="Recados que o admin deixou para você"
       acao={
         admin ? (
-          <Button variante="contorno" className="h-8 px-3 text-xs" onClick={() => setAberto(true)}>
-            Novo lembrete
+          <Button
+            variante="contorno"
+            className="size-8 p-0"
+            aria-label="Novo lembrete"
+            onClick={() => setAberto(true)}
+          >
+            +
           </Button>
         ) : undefined
       }

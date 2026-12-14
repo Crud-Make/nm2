@@ -82,6 +82,9 @@ func conversaValida(ctx context.Context, tx pgx.Tx, p PedidoRetorno, agora time.
 	if err := conversaDoTenant(ctx, tx, p.Tenant, p.Conversa); err != nil {
 		return err
 	}
+	if err := naoPerdido(ctx, tx, p.Tenant, p.Conversa); err != nil {
+		return err
+	}
 	return p.Novo.validar(agora)
 }
 

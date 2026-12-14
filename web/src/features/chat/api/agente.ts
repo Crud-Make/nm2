@@ -15,7 +15,7 @@ export type CorpoAceite =
 // fora do prefixo ["chat"]: o aviso chat.* do SSE relê tudo do chat, e reabrir a conversa do
 // agente (POST idempotente, 30/min) ou reler a proposta de cada cartão a cada mensagem gastaria
 // o limite à toa; a proposta só muda no aceite/recusa, que invalidam a chave dela
-const chaveDaConversa = ["agente-da-equipe", "conversa"] as const;
+export const chaveDaConversa = ["agente-da-equipe", "conversa"] as const;
 export const chaveProposta = (id: string) => ["agente-da-equipe", "proposta", id] as const;
 
 export function useConversaDoAgente() {
@@ -97,5 +97,15 @@ export function useRecusarProposta(id: string, conversaId: string) {
       ),
     onSuccess: aoDecidir,
     onError: () => void qc.invalidateQueries({ queryKey: chaveProposta(id) }),
+  });
+}
+
+// "Nova conversa" do assistente do escritório: mais uma conversa com o agente, que entra no topo do menu
+export function useNovaConversaDoAgente() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      exigir(await cliente.POST("/v1/chat/agente/nova"), "abrir uma conversa nova com o agente"),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: chaves.listas }),
   });
 }

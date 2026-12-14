@@ -3,7 +3,8 @@
 -- name: ListarClientes :many
 -- A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 -- total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
-SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
+-- audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 071, cenários 2 e 3).
+SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor,
        c.advogado_id, adv.nome AS advogado_nome,
        c.estagiario_id, est.nome AS estagiario_nome,
        (SELECT count(*) FROM clientes_contatos cc
@@ -12,6 +13,12 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        (SELECT count(*) FILTER (WHERE ib.status = 'recebido') FROM itens_barema ib
         WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_recebidos,
        (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_total,
+       EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+               AND a.status = 'agendada')::boolean AS audiencia_marcada,
+       EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+               AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+               AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
+       c.atualizado_em,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -28,6 +35,8 @@ WHERE c.tenant_id = @tenant_id
   AND (NOT @com_prazo_fatal::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                                                 AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                                                 AND t.prazo <= now() + interval '48 hours'))
+  AND (NOT @com_documento_pendente::boolean OR EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id
+                                                        AND ib.cliente_id = c.id AND ib.status = 'pendente'))
   AND (sqlc.narg(busca)::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
                                  c.palavras_chave)), lower(sqlc.narg(busca))) > 0)
@@ -88,8 +97,17 @@ JOIN contatos ct ON ct.tenant_id = cc.tenant_id AND ct.id = cc.contato_id
 WHERE cc.tenant_id = @tenant_id AND cc.cliente_id = @cliente_id
 ORDER BY cc.criado_em, ct.id;
 
--- name: EditarPasta :execrows
+-- name: EditarPasta :one
 -- Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
+-- Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 074, cenário 8);
+-- o responsável compara pelo id e guarda os nomes. editadas = 0 é pasta de outro tenant, arquivada ou inexistente.
+-- Sem FOR UPDATE em "antes": a linha que o UPDATE da mesma instrução muda some do FOR UPDATE e nenhum evento era gravado;
+-- o UPDATE já trava a linha e "antes" lê o valor anterior pelo mesmo snapshot.
+WITH antes AS (
+    SELECT c.status AS status_antes, c.urgencia AS urgencia_antes, c.cor AS cor_antes, c.advogado_id AS advogado_antes
+    FROM clientes c
+    WHERE c.tenant_id = @tenant_id AND c.id = @id AND c.arquivado_em IS NULL
+), depois AS (
 UPDATE clientes SET
     nome            = CASE WHEN 'nome' = ANY(@campos::text[]) THEN @nome::text ELSE nome END,
     area            = CASE WHEN 'area' = ANY(@campos::text[]) THEN sqlc.narg(area) ELSE area END,
@@ -111,8 +129,25 @@ UPDATE clientes SET
     palavras_chave  = CASE WHEN 'palavrasChave' = ANY(@campos::text[]) THEN sqlc.narg(palavras_chave) ELSE palavras_chave END,
     advogado_id     = CASE WHEN 'advogadoId' = ANY(@campos::text[]) THEN sqlc.narg(advogado_id) ELSE advogado_id END,
     estagiario_id   = CASE WHEN 'estagiarioId' = ANY(@campos::text[]) THEN sqlc.narg(estagiario_id) ELSE estagiario_id END,
+    cor             = CASE WHEN 'cor' = ANY(@campos::text[]) THEN sqlc.narg(cor) ELSE cor END,
     atualizado_em   = now()
-WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL;
+WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL
+RETURNING status, urgencia, cor, advogado_id
+), eventos AS (
+    INSERT INTO clientes_eventos (tenant_id, cliente_id, tipo, de, para, autor_id)
+    SELECT @tenant_id, @id, e.tipo, e.de, e.para, sqlc.narg(autor_id)
+    FROM antes, depois,
+    LATERAL (VALUES
+        ('status', antes.status_antes, depois.status, antes.status_antes, depois.status),
+        ('urgencia', antes.urgencia_antes, depois.urgencia, antes.urgencia_antes, depois.urgencia),
+        ('cor', antes.cor_antes, depois.cor, antes.cor_antes, depois.cor),
+        ('responsavel', antes.advogado_antes::text, depois.advogado_id::text,
+         (SELECT u.nome FROM usuarios u WHERE u.tenant_id = @tenant_id AND u.id = antes.advogado_antes),
+         (SELECT u.nome FROM usuarios u WHERE u.tenant_id = @tenant_id AND u.id = depois.advogado_id))
+    ) AS e(tipo, chave_de, chave_para, de, para)
+    WHERE e.chave_de IS DISTINCT FROM e.chave_para
+)
+SELECT count(*)::bigint AS editadas FROM depois;
 
 -- name: LigarContato :one
 -- achados = 1 quando pasta e contato são do tenant (senão 404). Repetir não duplica; o contato em outra pasta
@@ -205,12 +240,26 @@ GROUP BY m.id;
 -- name: InserirAnexo :one
 -- Spec 031-D, cenário 29: só na pasta ativa do escritório; nenhuma linha volta se a pasta não for dele.
 -- Repetir a chave na mesma pasta não insere (a chave vale por cliente): nenhuma linha volta e quem chama busca o anexo pela chave.
-INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia)
-SELECT c.tenant_id, c.id, @nome, @midia_id, @origem, sqlc.narg(enviado_por), sqlc.narg(chave_idempotencia)
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia, tipo)
+SELECT c.tenant_id, c.id, @nome, @midia_id, @origem, sqlc.narg(enviado_por), sqlc.narg(chave_idempotencia), sqlc.narg(tipo)
 FROM clientes c
 WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id AND c.arquivado_em IS NULL
 ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, criado_em;
+
+-- name: RegistrarEventoAnexo :exec
+-- Spec 074, cenário 8: na transação do envio, "fulano anexou <nome>".
+INSERT INTO clientes_eventos (tenant_id, cliente_id, tipo, para, autor_id)
+VALUES (@tenant_id, @cliente_id, 'anexo', @nome::text, sqlc.narg(autor_id));
+
+-- name: ListarEventosDaPasta :many
+-- Spec 074, cenário 8: até 100, mais novo primeiro, com o nome do autor; quem chama já conferiu a pasta do tenant.
+SELECT e.id, e.tipo, e.de, e.para, e.autor_id, coalesce(u.nome, '')::text AS autor_nome, e.criado_em
+FROM clientes_eventos e
+LEFT JOIN usuarios u ON u.tenant_id = e.tenant_id AND u.id = e.autor_id
+WHERE e.tenant_id = @tenant_id AND e.cliente_id = @cliente_id
+ORDER BY e.criado_em DESC, e.id DESC
+LIMIT 100;
 
 -- name: AnexoPorChave :one
 SELECT id FROM anexos_cliente
@@ -220,7 +269,7 @@ WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id AND chave_idempotencia
 SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL);
 
 -- name: ListarAnexos :many
-SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, a.tipo, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
        a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
 FROM anexos_cliente a
 JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
@@ -230,8 +279,10 @@ ORDER BY a.criado_em DESC, a.id DESC
 LIMIT 200;
 
 -- name: RenomearAnexo :execrows
--- Cenário 30: troca só o nome mostrado.
-UPDATE anexos_cliente SET nome = @nome WHERE tenant_id = @tenant_id AND id = @id;
+-- Cenário 30: troca o nome mostrado; o tipo só quando @mudar_tipo (spec 074: ausente fica, nulo tira).
+UPDATE anexos_cliente SET nome = @nome,
+    tipo = CASE WHEN @mudar_tipo::boolean THEN sqlc.narg(tipo) ELSE tipo END
+WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: MidiaDoAnexo :one
 SELECT midia_id FROM anexos_cliente WHERE tenant_id = @tenant_id AND id = @id;

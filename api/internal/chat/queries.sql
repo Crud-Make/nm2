@@ -142,6 +142,10 @@ WHERE tenant_id = @tenant_id AND id = @id;
 -- Item 21: apaga só a minha participação.
 DELETE FROM chat_participantes WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @usuario_id;
 
+-- name: DeixarDeSerPrincipal :exec
+-- Apagar a conversa principal com o agente: ela deixa de ser a principal e a próxima abertura cria outra.
+UPDATE chat_conversas SET principal = false WHERE tenant_id = @tenant_id AND id = @conversa_id AND tipo = 'agente';
+
 -- name: AbrirDaPasta :one
 -- Item 26: uma por cliente pela UNIQUE parcial; o DO UPDATE sem mudança só faz o RETURNING trazer a que já existe.
 INSERT INTO chat_conversas (tenant_id, tipo, nome, descricao, cliente_id, da_pasta, criado_por)
@@ -205,10 +209,16 @@ WHERE a.tenant_id = @tenant_id AND a.id = @id;
 -- Spec 057-A: uma por pessoa pela UNIQUE parcial (uq_chat_conversas_agente); o DO UPDATE sem mudança só faz o
 -- RETURNING trazer a que já existe, também na corrida; criada (xmax = 0) separa a nova. A pessoa entra por
 -- IncluirParticipantes.
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por, principal)
+VALUES (@tenant_id, 'agente', 'Agente da equipe', @criado_por, true)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' AND principal DO UPDATE SET tipo = EXCLUDED.tipo
+RETURNING id, (xmax = 0)::boolean AS criada;
+
+-- name: CriarConversaDoAgente :one
+-- "Nova conversa" do assistente do escritório (migration 0155): mais uma com o agente, fora da principal.
 INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
 VALUES (@tenant_id, 'agente', 'Agente da equipe', @criado_por)
-ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
-RETURNING id, (xmax = 0)::boolean AS criada;
+RETURNING id;
 
 -- name: GravarMensagemDoAgente :one
 -- Spec 057-A: a resposta do agente, sem autor; proposta_id quando leva o cartão de tarefa.
@@ -231,3 +241,19 @@ LIMIT @limite;
 -- name: MensagemDoIDCliente :one
 -- Spec 063: o áudio repetido (mesmo autor e id_cliente) não é transcrito de novo.
 SELECT id FROM chat_mensagens WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND id_cliente = @id_cliente;
+
+-- name: MinhasMencoes :many
+-- Spec 074, cenário 10: mensagens de outra pessoa que marcaram quem pede, depois da ultima_leitura_em dele, nas conversas
+-- abertas em que participa; total pela janela antes do LIMIT. Parte das participações dele e lê pelo
+-- idx_chat_mensagens_conversa (tenant_id, conversa_id, criada_em), como o TotalNaoLidas.
+SELECT m.id, m.conversa_id, m.autor_id, m.texto, m.criada_em, c.tipo, c.nome, c.cliente_id,
+       count(*) OVER ()::bigint AS total
+FROM chat_participantes p
+JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
+JOIN chat_mensagens m ON m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+WHERE p.tenant_id = @tenant_id AND p.usuario_id = @usuario_id
+  AND c.arquivada_em IS NULL AND (c.encerra_em IS NULL OR c.encerra_em > now())
+  AND m.criada_em > p.ultima_leitura_em AND m.autor_id IS NOT NULL AND m.autor_id <> p.usuario_id
+  AND p.usuario_id = ANY (m.mencionados)
+ORDER BY m.criada_em DESC, m.id DESC
+LIMIT 30;

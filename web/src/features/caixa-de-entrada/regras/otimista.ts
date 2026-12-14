@@ -61,7 +61,8 @@ export function enviosReenviaveis(envios: EnvioNaTela[]): Map<string, Envio> {
   const mapa = new Map<string, Envio>();
   for (const item of envios) {
     if (item.status === "error") mapa.set(item.envio.chave, item.envio);
-    if (item.resposta?.status === "falhou") mapa.set(item.resposta.id, item.envio);
+    if (item.resposta?.status === "falhou")
+      mapa.set(item.resposta.id, item.envio);
   }
   return mapa;
 }

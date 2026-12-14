@@ -4,18 +4,30 @@ import { useState } from "react";
 
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useVersao, useVersoes, type Conteudo, type Versao } from "../api/minuta";
+import {
+  useVersao,
+  useVersoes,
+  type Conteudo,
+  type Versao,
+} from "../api/minuta";
 import { extensoes } from "../extensoes";
 import { dataHora } from "../formatacao";
 
 function LeituraDaVersao({ conteudo }: { conteudo: Conteudo }) {
-  const editor = useEditor({ extensions: extensoes, content: conteudo, editable: false }, [
-    conteudo,
-  ]);
+  const editor = useEditor(
+    { extensions: extensoes, content: conteudo, editable: false },
+    [conteudo],
+  );
   return <EditorContent editor={editor} className="documento-minuta" />;
 }
 
-function VersaoAberta({ minutaId, numero }: { minutaId: string; numero: number }) {
+function VersaoAberta({
+  minutaId,
+  numero,
+}: {
+  minutaId: string;
+  numero: number;
+}) {
   const versao = useVersao(minutaId, numero);
   if (versao.isPending) {
     return (
@@ -32,7 +44,8 @@ function VersaoAberta({ minutaId, numero }: { minutaId: string; numero: number }
       />
     );
   }
-  if (versao.data.conteudo === undefined) return <EstadoVazio titulo="Esta versão está vazia" />;
+  if (versao.data.conteudo === undefined)
+    return <EstadoVazio titulo="Esta versão está vazia" />;
   return <LeituraDaVersao conteudo={versao.data.conteudo} />;
 }
 
@@ -59,7 +72,9 @@ function ListaDeVersoes({
             )}
           >
             <span className="font-medium">Versão {v.numero}</span>
-            <span className="text-muted-foreground tabular-nums">{dataHora(v.criadaEm)}</span>
+            <span className="text-muted-foreground tabular-nums">
+              {dataHora(v.criadaEm)}
+            </span>
           </button>
         </li>
       ))}
@@ -85,16 +100,23 @@ export function HistoricoDeVersoes({ minutaId }: { minutaId: string }) {
       />
     );
   }
-  if (versoes.data.length === 0) return <EstadoVazio titulo="Nenhuma versão salva ainda" />;
+  if (versoes.data.length === 0)
+    return <EstadoVazio titulo="Nenhuma versão salva ainda" />;
   return (
     <div className="space-y-4">
-      <ListaDeVersoes versoes={versoes.data} aberta={aberta} aoAbrir={setAberta} />
+      <ListaDeVersoes
+        versoes={versoes.data}
+        aberta={aberta}
+        aoAbrir={setAberta}
+      />
       {aberta !== null && (
         <section
           aria-label={`Versão ${aberta}, só leitura`}
           className="border-t border-border pt-4"
         >
-          <p className="mb-2 text-xs text-muted-foreground">Versão {aberta}, só leitura</p>
+          <p className="mb-2 text-xs text-muted-foreground">
+            Versão {aberta}, só leitura
+          </p>
           <VersaoAberta minutaId={minutaId} numero={aberta} />
         </section>
       )}

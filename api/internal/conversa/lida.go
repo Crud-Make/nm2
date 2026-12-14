@@ -21,6 +21,9 @@ var ErrNaoEncontrada = errors.New("conversa não encontrada")
 // MarcarLida zera as não lidas só se nada chegou depois de vistaAte e devolve as não lidas atuais.
 // O aviso sai na mesma transação, e só quando zerou: repetir não avisa de novo.
 func MarcarLida(ctx context.Context, tx pgx.Tx, tenantID, conversaID pgtype.UUID, vistaAte time.Time) (int32, error) {
+	if err := Marcar(ctx, tx, tenantID, conversaID, MarcaNaoLida, false); err != nil {
+		return 0, err
+	}
 	q := db.New(tx)
 	r, err := q.MarcarLida(ctx, db.MarcarLidaParams{
 		TenantID: tenantID, ID: conversaID, VistaAte: pgtype.Timestamptz{Time: vistaAte, Valid: true},

@@ -158,7 +158,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 	// O MinutoNM gera com a chave dele (spec 019, item 19): custo medido e limitado à parte do agente.
 	// O MinutoNM gera com a chave dele, da Central de chaves (spec 019, item 19; spec 025).
 	m.minutas = minutas.New(pool, ia.NovoAnthropic(m.chaves.Fonte().De(chaves.MinutoNM), &http.Client{}), m.arquivos)
-	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte()); err != nil {
+	if m.base, err = montarConhecimento(cfg, pool, m.chaves.Fonte(), m.modelo); err != nil {
 		return modulos{}, err
 	}
 	if m.recrutamento, err = montarRecrutamento(cfg, pool, m.modelo); err != nil {

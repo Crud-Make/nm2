@@ -8,7 +8,7 @@
 
 | Ponto | Decisão | Descartado |
 |---|---|---|
-| API | Duas cores do mesmo serviço, `nm-api@8080` e `nm-api@8081`. A nova sobe na porta livre, só segue depois do `/readyz` (60 s); então a antiga recebe SIGTERM (desligamento gracioso já existe) | Contêiner por versão, Kubernetes, segunda VPS: peça nova para 2 GB |
+| API | Duas cores do mesmo serviço, `nm-api@8080` e `nm-api@8082` (a 8081 é da Evolution). A nova sobe na porta livre, só segue depois do `/readyz` (60 s); então a antiga recebe SIGTERM (desligamento gracioso já existe) | Contêiner por versão, Kubernetes, segunda VPS: peça nova para 2 GB |
 | Caddy | `reverse_proxy` com as duas portas, `lb_policy first` e checagem ativa no `/readyz`: o pedido vai para a que responde; na troca, segura até 10 s em vez de dar 502 | Recarregar o Caddy a cada deploy |
 | Front | Build em `web/dist-<commit>`; `web/dist` vira link trocado por rename atômico. Guarda as 3 últimas | Apagar e mover a pasta (janela de 404) |
 | Falha | Build, migration ou `/readyz` falhou: a cor nova para, a antiga segue no ar | — |

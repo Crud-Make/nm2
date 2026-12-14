@@ -11,6 +11,96 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const alvoDaMeta = `-- name: AlvoDaMeta :one
+SELECT valor_alvo_centavos
+FROM metas_financeiras
+WHERE tenant_id = $1 AND periodo = $2 AND inicio = $3::date
+`
+
+type AlvoDaMetaParams struct {
+	TenantID pgtype.UUID
+	Periodo  string
+	Inicio   pgtype.Date
+}
+
+// Cenário 11: a meta do período (mesmo período e início).
+func (q *Queries) AlvoDaMeta(ctx context.Context, arg AlvoDaMetaParams) (int64, error) {
+	row := q.db.QueryRow(ctx, alvoDaMeta, arg.TenantID, arg.Periodo, arg.Inicio)
+	var valor_alvo_centavos int64
+	err := row.Scan(&valor_alvo_centavos)
+	return valor_alvo_centavos, err
+}
+
+const comprovantesAConferir = `-- name: ComprovantesAConferir :many
+SELECT c.id, ct.nome AS cliente, COALESCE(c.valor_centavos, 0)::bigint AS valor_centavos, c.recebido_em
+FROM comprovantes c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = $1 AND c.situacao = 'novo'
+ORDER BY c.recebido_em DESC
+LIMIT 5
+`
+
+type ComprovantesAConferirRow struct {
+	ID            pgtype.UUID
+	Cliente       string
+	ValorCentavos int64
+	RecebidoEm    pgtype.Timestamptz
+}
+
+// Cenário 10: os até 5 comprovantes mais novos que esperam conferência.
+func (q *Queries) ComprovantesAConferir(ctx context.Context, tenantID pgtype.UUID) ([]ComprovantesAConferirRow, error) {
+	rows, err := q.db.Query(ctx, comprovantesAConferir, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComprovantesAConferirRow
+	for rows.Next() {
+		var i ComprovantesAConferirRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Cliente,
+			&i.ValorCentavos,
+			&i.RecebidoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const contarComprovantes = `-- name: ContarComprovantes :one
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE situacao = 'confirmado')::bigint AS conferidos,
+       COALESCE(sum(valor_centavos), 0)::bigint AS soma_centavos
+FROM comprovantes
+WHERE tenant_id = $1 AND situacao <> 'descartado' AND recebido_em >= $2 AND recebido_em < $3
+`
+
+type ContarComprovantesParams struct {
+	TenantID    pgtype.UUID
+	RecebidoDe  pgtype.Timestamptz
+	RecebidoAte pgtype.Timestamptz
+}
+
+type ContarComprovantesRow struct {
+	Total        int64
+	Conferidos   int64
+	SomaCentavos int64
+}
+
+// Cenário 10: comprovantes recebidos no intervalo [de, ate), sem os descartados; conferidos são os confirmados.
+func (q *Queries) ContarComprovantes(ctx context.Context, arg ContarComprovantesParams) (ContarComprovantesRow, error) {
+	row := q.db.QueryRow(ctx, contarComprovantes, arg.TenantID, arg.RecebidoDe, arg.RecebidoAte)
+	var i ContarComprovantesRow
+	err := row.Scan(&i.Total, &i.Conferidos, &i.SomaCentavos)
+	return i, err
+}
+
 const criarLembrete = `-- name: CriarLembrete :one
 INSERT INTO lembretes (tenant_id, para_usuario_id, criado_por, mensagem, chave_idempotencia)
 SELECT $1, u.id, $2, $3, $4
@@ -62,6 +152,57 @@ func (q *Queries) CriarLembrete(ctx context.Context, arg CriarLembreteParams) (C
 		&i.Criado,
 	)
 	return i, err
+}
+
+const detalhesDasTarefas = `-- name: DetalhesDasTarefas :many
+SELECT t.id, t.prioridade, t.cliente_id, COALESCE(c.nome, '')::text AS cliente_nome,
+       COALESCE(p.numero_cnj, '')::text AS numero_processo, COALESCE(c.area, '')::text AS area
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+LEFT JOIN processos p ON p.tenant_id = t.tenant_id AND p.id = t.processo_id
+WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+`
+
+type DetalhesDasTarefasParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type DetalhesDasTarefasRow struct {
+	ID             pgtype.UUID
+	Prioridade     string
+	ClienteID      pgtype.UUID
+	ClienteNome    string
+	NumeroProcesso string
+	Area           string
+}
+
+// Cenário 5 e 6: prioridade, cliente, CNJ do processo e área do direito do cliente das tarefas do painel.
+func (q *Queries) DetalhesDasTarefas(ctx context.Context, arg DetalhesDasTarefasParams) ([]DetalhesDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, detalhesDasTarefas, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DetalhesDasTarefasRow
+	for rows.Next() {
+		var i DetalhesDasTarefasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Prioridade,
+			&i.ClienteID,
+			&i.ClienteNome,
+			&i.NumeroProcesso,
+			&i.Area,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarLembretesPara = `-- name: ListarLembretesPara :many
@@ -167,5 +308,74 @@ func (q *Queries) MudarStatusLembrete(ctx context.Context, arg MudarStatusLembre
 		&i.CriadoEm,
 		&i.ConcluidoEm,
 	)
+	return i, err
+}
+
+const proximasParcelas = `-- name: ProximasParcelas :many
+SELECT p.id, ct.nome AS cliente, p.vencimento, p.valor_centavos
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+JOIN contatos ct ON ct.tenant_id = h.tenant_id AND ct.id = h.contato_id
+WHERE p.tenant_id = $1 AND p.situacao = 'aberta'
+  AND p.vencimento BETWEEN $2::date AND $3::date
+ORDER BY p.vencimento, p.numero
+LIMIT 6
+`
+
+type ProximasParcelasParams struct {
+	TenantID      pgtype.UUID
+	DeVencimento  pgtype.Date
+	AteVencimento pgtype.Date
+}
+
+type ProximasParcelasRow struct {
+	ID            pgtype.UUID
+	Cliente       string
+	Vencimento    pgtype.Date
+	ValorCentavos int64
+}
+
+// Cenário 13: as até 6 parcelas abertas que vencem de hoje a hoje + 7, com o nome do contato do honorário.
+func (q *Queries) ProximasParcelas(ctx context.Context, arg ProximasParcelasParams) ([]ProximasParcelasRow, error) {
+	rows, err := q.db.Query(ctx, proximasParcelas, arg.TenantID, arg.DeVencimento, arg.AteVencimento)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProximasParcelasRow
+	for rows.Next() {
+		var i ProximasParcelasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Cliente,
+			&i.Vencimento,
+			&i.ValorCentavos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const recebimentosAguardando = `-- name: RecebimentosAguardando :one
+SELECT count(*)::bigint AS total, COALESCE(sum(valor_centavos), 0)::bigint AS centavos
+FROM recebimentos
+WHERE tenant_id = $1 AND status = 'aguardando'
+`
+
+type RecebimentosAguardandoRow struct {
+	Total    int64
+	Centavos int64
+}
+
+// Cenário 5: cartão "Painel do Escritório", recebimentos com status aguardando.
+func (q *Queries) RecebimentosAguardando(ctx context.Context, tenantID pgtype.UUID) (RecebimentosAguardandoRow, error) {
+	row := q.db.QueryRow(ctx, recebimentosAguardando, tenantID)
+	var i RecebimentosAguardandoRow
+	err := row.Scan(&i.Total, &i.Centavos)
 	return i, err
 }

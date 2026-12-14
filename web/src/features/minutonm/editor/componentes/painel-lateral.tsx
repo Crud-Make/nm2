@@ -5,15 +5,17 @@ import { useEffect, useMemo, type ReactNode } from "react";
 import { marcarAlteracoes } from "../alteracoes-marcadas";
 import { ChatDoDocumento } from "./chat-do-documento";
 import { Citacoes } from "./citacoes";
+import { TesesNoEditor } from "./teses-no-editor";
 import { useChatDoDocumento, type ChatDaMinuta } from "./use-chat-do-documento";
 import type { Salvamento } from "./use-salvar";
 
-export type Aba = "revisao" | "chat" | "citacoes";
+export type Aba = "revisao" | "chat" | "citacoes" | "teses";
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "revisao", rotulo: "Revisão" },
   { aba: "chat", rotulo: "Chat do documento" },
   { aba: "citacoes", rotulo: "Citações" },
+  { aba: "teses", rotulo: "Teses" },
 ];
 
 // as pendentes da versão em que o texto da tela se baseia ficam marcadas no texto, com o painel aberto ou não
@@ -78,6 +80,7 @@ export function PainelLateral(p: {
           <ChatDoDocumento minutaId={p.minutaId} chat={chat} salvamento={p.salvamento} />
         )}
         {aba === "citacoes" && <Citacoes minutaId={p.minutaId} salvamento={p.salvamento} />}
+        {aba === "teses" && <TesesNoEditor editor={p.editor} />}
       </div>
     </aside>
   );

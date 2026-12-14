@@ -1,6 +1,6 @@
 # Orquestração multiagente
 
-O roteiro da entrega é a skill `entregar-feature`; os gates são scripts (`scripts/gate-*.sh`) e param o fluxo quando falham.
+O roteiro da entrega é a skill `entregar-feature`. Sem gates (Thiago, 09/12/2026).
 
 Spec aprovada, a sessão principal vira **orquestradora**: analisa o que existe, fixa o **contrato** (`contrato/openapi.yaml`,
 dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, cada agente no próprio worktree e branch:
@@ -23,7 +23,7 @@ dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, ca
   `consultor-<domínio>` (atendimento, comercial, agentes, juridico, operacao, escritorio, plataforma; mapa em `docs/esqueleto/`).
 - **Agentes se falam direto** (Thiago, 23/10: "nada de agente enfileirado"): logo depois de lançar, a orquestradora manda
   a cada um o id dos colegas (o nome não resolve no SendMessage) e quem avisa quem (banco → back com as queries; back → front com as rotas).
-- A orquestradora integra e roda o `agente-qa`; reprovado volta para a camada.
+- A orquestradora integra; `agente-qa` e `revisor-brigador` só se o Thiago pedir.
 - **Modelo por papel** (Thiago, 24/10: "usar o sonnet pra ler e opus pra codar"): consultores e `revisor-brigador`
   em `model: sonnet`; `agente-banco`, `agente-back` e `agente-front` em `model: opus` (frontmatter de `.claude/agents/`).
 - **Velocidade:** a orquestradora nunca fica parada; enquanto os agentes rodam, integra, revisa e lança a próxima parte.

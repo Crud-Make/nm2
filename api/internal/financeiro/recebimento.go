@@ -21,33 +21,34 @@ type Cliente struct {
 // Recebimento é o schema Recebimento do contrato. ValorAguardandoCentavos e DiasParaPagamento são calculados na
 // leitura, nunca gravados (itens 33 e 34); DiasParaPagamento nil = "sem previsão".
 type Recebimento struct {
-	ID                      string    `json:"id"`
-	Tipo                    string    `json:"tipo"`
-	TipoPagamento           string    `json:"tipoPagamento,omitempty"`
-	Cliente                 Cliente   `json:"cliente"`
-	ProcessoID              string    `json:"processoId,omitempty"`
-	NumeroBeneficio         string    `json:"numeroBeneficio,omitempty"`
-	TipoBeneficio           string    `json:"tipoBeneficio,omitempty"`
-	DataDeferimento         string    `json:"dataDeferimento,omitempty"`
-	DataPrevistaPagamento   string    `json:"dataPrevistaPagamento,omitempty"`
-	ValorMensalCentavos     *int64    `json:"valorMensalCentavos,omitempty"`
-	ValorAtrasadosCentavos  *int64    `json:"valorAtrasadosCentavos,omitempty"`
-	NumeroProcesso          string    `json:"numeroProcesso,omitempty"`
-	Tribunal                string    `json:"tribunal,omitempty"`
-	Vara                    string    `json:"vara,omitempty"`
-	DataExpedicao           string    `json:"dataExpedicao,omitempty"`
-	DataMigracaoRpv         string    `json:"dataMigracaoRpv,omitempty"`
-	PrazoEsperadoDias       int32     `json:"prazoEsperadoDias"`
-	ValorCentavos           *int64    `json:"valorCentavos,omitempty"`
-	BancoResponsavel        string    `json:"bancoResponsavel,omitempty"`
-	SituacaoAtual           string    `json:"situacaoAtual,omitempty"`
-	Status                  string    `json:"status"`
-	Responsavel             *Pessoa   `json:"responsavel,omitempty"`
-	Observacoes             string    `json:"observacoes,omitempty"`
-	ValorAguardandoCentavos int64     `json:"valorAguardandoCentavos"`
-	DiasParaPagamento       *int      `json:"diasParaPagamento"`
-	CriadoEm                time.Time `json:"criadoEm"`
-	AtualizadoEm            time.Time `json:"atualizadoEm"`
+	ID                      string     `json:"id"`
+	Tipo                    string     `json:"tipo"`
+	TipoPagamento           string     `json:"tipoPagamento,omitempty"`
+	Cliente                 Cliente    `json:"cliente"`
+	ProcessoID              string     `json:"processoId,omitempty"`
+	NumeroBeneficio         string     `json:"numeroBeneficio,omitempty"`
+	TipoBeneficio           string     `json:"tipoBeneficio,omitempty"`
+	DataDeferimento         string     `json:"dataDeferimento,omitempty"`
+	DataPrevistaPagamento   string     `json:"dataPrevistaPagamento,omitempty"`
+	ValorMensalCentavos     *int64     `json:"valorMensalCentavos,omitempty"`
+	ValorAtrasadosCentavos  *int64     `json:"valorAtrasadosCentavos,omitempty"`
+	NumeroProcesso          string     `json:"numeroProcesso,omitempty"`
+	Tribunal                string     `json:"tribunal,omitempty"`
+	Vara                    string     `json:"vara,omitempty"`
+	DataExpedicao           string     `json:"dataExpedicao,omitempty"`
+	DataMigracaoRpv         string     `json:"dataMigracaoRpv,omitempty"`
+	PrazoEsperadoDias       int32      `json:"prazoEsperadoDias"`
+	ValorCentavos           *int64     `json:"valorCentavos,omitempty"`
+	BancoResponsavel        string     `json:"bancoResponsavel,omitempty"`
+	SituacaoAtual           string     `json:"situacaoAtual,omitempty"`
+	Status                  string     `json:"status"`
+	Responsavel             *Pessoa    `json:"responsavel,omitempty"`
+	Observacoes             string     `json:"observacoes,omitempty"`
+	ValorAguardandoCentavos int64      `json:"valorAguardandoCentavos"`
+	DiasParaPagamento       *int       `json:"diasParaPagamento"`
+	CriadoEm                time.Time  `json:"criadoEm"`
+	AtualizadoEm            time.Time  `json:"atualizadoEm"`
+	PagoEm                  *time.Time `json:"pagoEm,omitempty"`
 }
 
 func recebimentoDe(l db.ListarRecebimentosRow, hoje time.Time) Recebimento {
@@ -62,6 +63,9 @@ func recebimentoDe(l db.ListarRecebimentosRow, hoje time.Time) Recebimento {
 		ValorCentavos: centavos(l.ValorCentavos), BancoResponsavel: l.BancoResponsavel.String,
 		SituacaoAtual: l.SituacaoAtual.String, Status: l.Status, Responsavel: pessoa(l.ResponsavelID, l.ResponsavelNome),
 		Observacoes: l.Observacoes.String, CriadoEm: l.CriadoEm.Time, AtualizadoEm: l.AtualizadoEm.Time,
+	}
+	if l.PagoEm.Valid {
+		r.PagoEm = &l.PagoEm.Time
 	}
 	r.ValorAguardandoCentavos, r.DiasParaPagamento = aguardando(l, hoje)
 	return r

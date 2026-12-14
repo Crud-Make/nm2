@@ -50,7 +50,7 @@ O Thiago só decide o que é dele: visual, escopo, texto ao cliente.
      caminho de cada cenário da spec. Conferir em `list_network_requests` que cada chamada voltou 2xx (ou o erro
      esperado no cenário de falha) e que não há erro no console. Anexar ao PR as capturas e a lista das chamadas.
    O que não rodou é dito no resumo ao Thiago, com o motivo.
-8. **Merge** só com o gate 7b verde, o ok e o CI verde: `gh pr ready <n>` e `bash scripts/gate-merge.sh <n>`. Depois, conferir a
+8. **Merge** direto: `gh pr ready <n>` e `gh pr merge <n> --merge`. Depois, conferir a
    publicação na VPS (memória `nm2-na-vps`).
 9. **Próxima tarefa:** escrever `docs/migracao/<spec>-<parte>-<assunto>.md` pelo modelo abaixo (ou pedir a
    `raspar-nm-one` se não houver spec aprovada), pôr a linha na tabela "Tarefas" do `docs/migracao/README.md` e

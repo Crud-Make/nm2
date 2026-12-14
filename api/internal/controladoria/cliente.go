@@ -1,6 +1,8 @@
 package controladoria
 
 import (
+	"time"
+
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
@@ -16,10 +18,11 @@ type Transacional interface {
 	eventos.Iniciador
 }
 
-// Áreas e status que o contrato aceita (spec 031, cenários 8 e 9); os CHECK da 0069 batem com eles.
+// areaFormato é a forma da chave da lista area_direito; se ela está ligada, quem diz é areaAtiva.
+func areaFormato(s string) bool { return s != "" && len(s) <= 60 }
+
+// Status da pasta (spec 031, cenários 8 e 9).
 var (
-	areas = map[string]bool{"civel": true, "criminal": true, "trabalhista": true, "previdenciario": true,
-		"administrativo": true, "consultoria_juridica": true}
 	status = map[string]bool{"falta_documento": true, "em_andamento": true, "pronto_para_protocolo": true,
 		"feito_protocolo": true, "concluido": true, "acompanhar": true}
 )
@@ -40,7 +43,12 @@ type ClienteDaCarteira struct {
 	Advogado   *Responsavel `json:"advogado,omitempty"`
 	Estagiario *Responsavel `json:"estagiario,omitempty"`
 	Processos  int64        `json:"processos"`
+	Cor        string       `json:"cor,omitempty"`
 	Barema     Progresso    `json:"barema"`
+	// Selos da linha e data relativa (spec 071, cenário 3).
+	AudienciaMarcada bool      `json:"audienciaMarcada"`
+	PrazoFatal       bool      `json:"prazoFatal"`
+	AtualizadoEm     time.Time `json:"atualizadoEm"`
 }
 
 // responsavel monta o responsável só quando a pasta tem um.

@@ -7,7 +7,11 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useTemplatesAprovados } from "../../api/templates";
-import { previaDoTemplate, valoresLimpos, variaveisCompletas } from "../../regras/template";
+import {
+  previaDoTemplate,
+  valoresLimpos,
+  variaveisCompletas,
+} from "../../regras/template";
 import type { Enviar } from "./use-envio-da-conversa";
 
 interface Props {
@@ -21,7 +25,10 @@ export function EnvioDeTemplate({ bloqueado, enviar, aoFechar }: Props) {
   const consulta = useTemplatesAprovados(true);
   const [escolhido, setEscolhido] = useState<Template>();
   return (
-    <section aria-label="Enviar template" className="mx-auto mt-3 max-w-xl space-y-3 text-left">
+    <section
+      aria-label="Enviar template"
+      className="mx-auto mt-3 max-w-xl space-y-3 text-left"
+    >
       {consulta.isPending ? (
         <Carregando rotulo="Lendo os templates aprovados">
           <Esqueleto className="h-16 w-full" />
@@ -32,7 +39,10 @@ export function EnvioDeTemplate({ bloqueado, enviar, aoFechar }: Props) {
           aoTentar={() => void consulta.refetch()}
         />
       ) : consulta.data.length === 0 ? (
-        <p>Nenhum template aprovado. Peça a um admin para criar um em Conexões, Templates.</p>
+        <p>
+          Nenhum template aprovado. Peça a um admin para criar um em Conexões,
+          Templates.
+        </p>
       ) : escolhido === undefined ? (
         <ListaDeAprovados templates={consulta.data} aoEscolher={setEscolhido} />
       ) : (
@@ -70,8 +80,12 @@ function ListaDeAprovados({
             className="block w-full px-3 py-2 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
           >
             <span className="font-medium">{t.nome}</span>
-            <span className="ml-2 text-xs text-muted-foreground tabular-nums">{t.idioma}</span>
-            <span className="line-clamp-1 block text-xs text-texto-2">{t.texto}</span>
+            <span className="ml-2 text-xs text-muted-foreground tabular-nums">
+              {t.idioma}
+            </span>
+            <span className="line-clamp-1 block text-xs text-texto-2">
+              {t.texto}
+            </span>
           </button>
         </li>
       ))}
@@ -109,14 +123,25 @@ function FormularioDeEnvio({
   return (
     <div className="space-y-3">
       <p className="text-sm font-medium">
-        {template.nome} <span className="text-xs text-muted-foreground">{template.idioma}</span>
+        {template.nome}{" "}
+        <span className="text-xs text-muted-foreground">{template.idioma}</span>
       </p>
-      <CamposDasVariaveis template={template} valores={valores} aoMudar={setValores} />
-      <p aria-label="Prévia" className="rounded-lg border bg-card p-3 text-sm whitespace-pre-wrap">
+      <CamposDasVariaveis
+        template={template}
+        valores={valores}
+        aoMudar={setValores}
+      />
+      <p
+        aria-label="Prévia"
+        className="rounded-lg border bg-card p-3 text-sm whitespace-pre-wrap"
+      >
         {previa}
       </p>
       <div className="flex gap-2">
-        <Button disabled={!variaveisCompletas(template, valores)} onClick={mandar}>
+        <Button
+          disabled={!variaveisCompletas(template, valores)}
+          onClick={mandar}
+        >
           {bloqueado ? "Enviar mesmo assim" : "Enviar template"}
         </Button>
         <Button variante="fantasma" onClick={aoTrocar}>

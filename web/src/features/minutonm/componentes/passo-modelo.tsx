@@ -6,7 +6,12 @@ import { useModelos } from "../api/arquivos";
 import type { Minuta, Modo } from "../api/minutas";
 import { mensagemDoPedido } from "../formatacao";
 import { CaixaDaInstrucao } from "./caixa-da-instrucao";
-import { comAderencia, comModelo, comModo, type CamposDoPedido } from "./campos-do-pedido";
+import {
+  comAderencia,
+  comModelo,
+  comModo,
+  type CamposDoPedido,
+} from "./campos-do-pedido";
 import { EscolhaDaAderencia } from "./escolha-da-aderencia";
 import { EscolhaDoPerfil } from "./escolha-do-perfil";
 import { EscolhaDoModo, VeioDe } from "./modo-da-minuta";
@@ -38,7 +43,13 @@ interface Props {
   aoGerar: () => void;
 }
 
-export function PassoModelo({ origem, campos, comLegislacao, aoMudar, ...props }: Props) {
+export function PassoModelo({
+  origem,
+  campos,
+  comLegislacao,
+  aoMudar,
+  ...props
+}: Props) {
   const { contexto, pedindo, erro, aoVoltar, aoGerar } = props;
   const pode = podePedir(campos) && !pedindo;
   return (
@@ -51,14 +62,21 @@ export function PassoModelo({ origem, campos, comLegislacao, aoMudar, ...props }
     >
       <ModoOuOrigem origem={origem} campos={campos} aoMudar={aoMudar} />
       <ModeloEPerfil campos={campos} aoMudar={aoMudar} />
-      <CampoDoTitulo valor={campos.titulo} aoMudar={(titulo) => aoMudar({ ...campos, titulo })} />
+      <CampoDoTitulo
+        valor={campos.titulo}
+        aoMudar={(titulo) => aoMudar({ ...campos, titulo })}
+      />
       <CaixaDaInstrucao
         campos={campos}
         trocaModo={origem === undefined}
         contexto={contexto}
         aoMudar={aoMudar}
       />
-      <OpcoesDoPedido campos={campos} comLegislacao={comLegislacao} aoMudar={aoMudar} />
+      <OpcoesDoPedido
+        campos={campos}
+        comLegislacao={comLegislacao}
+        aoMudar={aoMudar}
+      />
       {erro !== null && <ErroDoPedido erro={erro} />}
       <div className="flex gap-2">
         <Button variante="contorno" onClick={aoVoltar}>
@@ -106,9 +124,18 @@ function ErroDoPedido({ erro }: { erro: unknown }) {
 }
 
 // com origem, o pedido é sempre Minuta (origemId só vale no modo minuta)
-function ModoOuOrigem({ origem, campos, aoMudar }: Pick<Props, "origem" | "campos" | "aoMudar">) {
+function ModoOuOrigem({
+  origem,
+  campos,
+  aoMudar,
+}: Pick<Props, "origem" | "campos" | "aoMudar">) {
   if (origem !== undefined) return <VeioDe origemId={origem.id} />;
-  return <EscolhaDoModo valor={campos.modo} aoMudar={(modo) => aoMudar(comModo(campos, modo))} />;
+  return (
+    <EscolhaDoModo
+      valor={campos.modo}
+      aoMudar={(modo) => aoMudar(comModo(campos, modo))}
+    />
+  );
 }
 
 // a aderência só aparece na minuta com modelo; o perfil vale para minuta e análise (no chat não aparece)
@@ -120,7 +147,9 @@ function ModeloEPerfil({ campos, aoMudar }: Pick<Props, "campos" | "aoMudar">) {
     <>
       <EscolhaDoModelo
         valor={campos.modeloId}
-        aoMudar={(modeloId) => aoMudar(comModelo(campos, doModelo(modeloId), modeloId))}
+        aoMudar={(modeloId) =>
+          aoMudar(comModelo(campos, doModelo(modeloId), modeloId))
+        }
       />
       {campos.modo === "minuta" && modelo !== undefined && (
         <EscolhaDaAderencia
@@ -174,7 +203,13 @@ export function EscolhaDoModelo({
   );
 }
 
-export function CampoDoTitulo({ valor, aoMudar }: { valor: string; aoMudar: (v: string) => void }) {
+export function CampoDoTitulo({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (v: string) => void;
+}) {
   return (
     <div className="space-y-1">
       <Label htmlFor="titulo-da-minuta">Título</Label>

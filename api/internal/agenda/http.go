@@ -31,6 +31,8 @@ func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/google/retorno", Handler: p(admin, 10, m.retorno)},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/calendarios", Handler: p(admin, 30, m.calendarios)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agenda/calendario", Handler: limitarCorpo(p(admin, 30, m.escolherCalendario))},
+		{Metodo: http.MethodGet, Caminho: "/v1/agenda/disponibilidade/{id}", Handler: p(atendente, 120, m.verDisponibilidade)},
+		{Metodo: http.MethodPut, Caminho: "/v1/agenda/disponibilidade/{id}", Handler: limitarCorpo(p(atendente, 30, m.salvarDisponibilidade))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agenda/horarios-livres", Handler: p(atendente, 60, m.horariosLivres)},
 		{Metodo: http.MethodGet, Caminho: "/v1/conversas/{id}/reunioes", Handler: p(atendente, 240, m.listarReunioes)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conversas/{id}/reunioes", Handler: limitarCorpo(p(atendente, 30, m.marcarReuniao))},
@@ -61,6 +63,10 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusConflict, "chave de idempotencia ja usada em outra conversa")
 	case errors.Is(err, ErrForaDoHorario):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "horario fora do atendimento")
+	case errors.Is(err, ErrSemPermissao):
+		sessao.Problema(w, http.StatusForbidden, "sem permissao")
+	case errors.Is(err, ErrConfigInvalida):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "disponibilidade invalida")
 	case errors.Is(err, ErrIntervalo), errors.Is(err, ErrCalendario):
 		sessao.Problema(w, http.StatusBadRequest, "pedido invalido")
 	case errors.Is(err, ErrGoogleFora):

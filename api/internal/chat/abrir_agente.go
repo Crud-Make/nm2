@@ -19,7 +19,46 @@ import (
 // RotasAgente entrega a porta da pessoa para o agente da equipe (spec 057), com sessão, papel e o limite do contrato.
 func RotasAgente(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), abrirAgenteHTTP(b, nomes))
-	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/chat/agente", Handler: h}}
+	nova := sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), novaAgenteHTTP(b, nomes))
+	return []rota.Rota{
+		{Metodo: http.MethodPost, Caminho: "/v1/chat/agente", Handler: h},
+		{Metodo: http.MethodPost, Caminho: "/v1/chat/agente/nova", Handler: nova},
+	}
+}
+
+// NovaConversaDoAgente cria mais uma conversa da pessoa com o agente (o "Nova conversa" do assistente no celular).
+func NovaConversaDoAgente(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identidade) (Conversa, error) {
+	var id pgtype.UUID
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		var err error
+		id, err = q.CriarConversaDoAgente(ctx, db.CriarConversaDoAgenteParams{TenantID: quem.TenantID, CriadoPor: quem.UsuarioID})
+		if err != nil {
+			return err
+		}
+		eu := []pgtype.UUID{quem.UsuarioID}
+		if _, err := q.IncluirParticipantes(ctx, db.IncluirParticipantesParams{TenantID: quem.TenantID, ConversaID: id, Usuarios: eu, Admins: eu}); err != nil {
+			return err
+		}
+		return q.Avisar(ctx, db.AvisarParams{TenantID: quem.TenantID, ConversaID: id, Tipo: avisoConversa})
+	})
+	if err != nil {
+		return Conversa{}, fmt.Errorf("nova conversa do agente: %w", err)
+	}
+	medirConversaCriada(ctx, tipoAgente, false)
+	return Ver(ctx, b, nomes, quem, id)
+}
+
+func novaAgenteHTTP(b Transacional, nomes Nomes) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		quem, _ := sessao.Ler(r.Context())
+		c, err := NovaConversaDoAgente(r.Context(), b, nomes, quem)
+		if err != nil {
+			falhar(w, r, "nova conversa do agente", err)
+			return
+		}
+		responder(w, http.StatusCreated, c)
+	}
 }
 
 // AbrirConversaDoAgente devolve a conversa da pessoa com o agente ou cria uma, só ela participando; criada diz se nasceu agora.

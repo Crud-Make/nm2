@@ -66,12 +66,36 @@ function Fatos({ parecer }: { parecer: Parecer }) {
           </Bloco>
         )}
       </div>
+      <Qualificacao q={parecer.qualificacao} />
       {parecer.proximoPassoSugerido && (
         <Bloco titulo="Próximo passo sugerido">
           <p className="text-sm">{parecer.proximoPassoSugerido}</p>
         </Bloco>
       )}
     </>
+  );
+}
+
+// BANT do NM ONE (SalesAnalysisResult.tsx); só o que o cliente disse
+function Qualificacao({ q }: { q?: Parecer["qualificacao"] }) {
+  if (q === undefined) return null;
+  const linhas: [string, string | undefined][] = [
+    ["Orçamento", q.orcamento],
+    ["Quem decide", q.decisor],
+    ["Necessidade", q.necessidade],
+    ["Prazo", q.prazo],
+  ];
+  return (
+    <Bloco titulo="Qualificação">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+        {linhas.map(([rotulo, valor]) => (
+          <div key={rotulo} className="contents">
+            <dt className="text-muted-foreground">{rotulo}</dt>
+            <dd>{valor ?? "não foi dito"}</dd>
+          </div>
+        ))}
+      </dl>
+    </Bloco>
   );
 }
 

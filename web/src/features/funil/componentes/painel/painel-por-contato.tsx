@@ -5,12 +5,13 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { textoDoMover, useMoverEtapa, useQuadro, type CartaoFunil } from "../../api/funil";
 import { PainelDoContato } from "./painel-do-contato";
-import type { Ligacoes, Template } from "./template";
+import type { Ligacoes, Reunioes, Template } from "./template";
 
 interface Props {
   contatoId: string;
   template: Template;
   ligacoes: Ligacoes;
+  reunioes: Reunioes;
   aoFechar: () => void;
 }
 
@@ -32,7 +33,7 @@ function Moldura(p: { aoFechar: () => void; children: ReactNode }) {
 }
 
 // o painel da 036 aberto de outra tela só pelo contatoId (spec 037-C, decisão 6)
-export function PainelPorContato({ contatoId, template, ligacoes, aoFechar }: Props) {
+export function PainelPorContato({ contatoId, template, ligacoes, reunioes, aoFechar }: Props) {
   const quadro = useQuadro("");
   if (quadro.isPending) {
     return (
@@ -68,6 +69,7 @@ export function PainelPorContato({ contatoId, template, ligacoes, aoFechar }: Pr
       etapaRotulo={coluna.etapa.rotulo}
       template={template}
       ligacoes={ligacoes}
+      reunioes={reunioes}
       aoFechar={aoFechar}
     />
   );
@@ -78,9 +80,10 @@ function Encontrado(p: {
   etapaRotulo: string;
   template: Template;
   ligacoes: Ligacoes;
+  reunioes: Reunioes;
   aoFechar: () => void;
 }) {
-  const { cartao, template, ligacoes, aoFechar } = p;
+  const { cartao, template, ligacoes, reunioes, aoFechar } = p;
   const mover = useMoverEtapa();
   const [erro, setErro] = useState<string | null>(null);
   return (
@@ -89,6 +92,7 @@ function Encontrado(p: {
         contato={{ ...cartao, etapaRotulo: p.etapaRotulo }}
         template={template}
         ligacoes={ligacoes}
+        reunioes={reunioes}
         aoFechar={aoFechar}
         aoMover={(para) => {
           if (para === cartao.etapaId) return;

@@ -23,17 +23,16 @@ func grade(r regra, agora time.Time, fuso *time.Location, ocupados []ocupado) []
 	var itens []HorarioLink
 	for dia := range r.horizonte {
 		d := time.Date(hoje.Year(), hoje.Month(), hoje.Day()+dia, 0, 0, 0, 0, fuso)
-		if !slices.ContainsFunc(r.dias, func(x int32) bool { return time.Weekday(x) == d.Weekday() }) {
-			continue
-		}
-		for t := r.abre; t+r.duracao <= r.fecha; t += r.duracao {
-			if r.temPausa && t < r.pausaFim && t+r.duracao > r.pausaIni {
-				continue
-			}
-			ini := time.Date(d.Year(), d.Month(), d.Day(), t/60, t%60, 0, 0, fuso)
-			h := HorarioLink{Inicio: ini, Fim: ini.Add(time.Duration(r.duracao) * time.Minute), Preferido: r.preferida(t)}
-			if !h.Inicio.Before(minimo) && !colide(h, ocupados) {
-				itens = append(itens, h)
+		for _, j := range r.janelas(d.Weekday()) {
+			for t := j[0]; t+r.duracao <= j[1]; t += r.duracao {
+				if r.temPausa && t < r.pausaFim && t+r.duracao > r.pausaIni {
+					continue
+				}
+				ini := time.Date(d.Year(), d.Month(), d.Day(), t/60, t%60, 0, 0, fuso)
+				h := HorarioLink{Inicio: ini, Fim: ini.Add(time.Duration(r.duracao) * time.Minute), Preferido: r.preferida(t)}
+				if !h.Inicio.Before(minimo) && !colide(h, ocupados) {
+					itens = append(itens, h)
+				}
 			}
 		}
 	}

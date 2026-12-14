@@ -18,7 +18,11 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
-function resposta(titulo: string, atalho: string, texto: string): RespostaRapida {
+function resposta(
+  titulo: string,
+  atalho: string,
+  texto: string,
+): RespostaRapida {
   const quando = "2026-11-18T12:00:00Z";
   return {
     id: titulo,
@@ -32,15 +36,25 @@ function resposta(titulo: string, atalho: string, texto: string): RespostaRapida
 }
 
 const RESPOSTAS = [
-  resposta("Documentos pedidos", "docs", "Olá {{primeiro_nome}}, envie RG e CPF."),
+  resposta(
+    "Documentos pedidos",
+    "docs",
+    "Olá {{primeiro_nome}}, envie RG e CPF.",
+  ),
   resposta("Endereço", "end", "Rua X, 10. Até breve, {{ nome }}."),
 ];
 const lista = (itens: RespostaRapida[]) =>
   http.get("*/v1/respostas-rapidas", () => HttpResponse.json({ itens }));
 
 async function abrir(...extras: Parameters<typeof servidor.use>) {
-  servidor.use(...extras, ...criarHandlersDaCaixa({ eu }), ...criarHandlersDaAgenda());
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  servidor.use(
+    ...extras,
+    ...criarHandlersDaCaixa({ eu }),
+    ...criarHandlersDaAgenda(),
+  );
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <PainelDaConversa
@@ -52,7 +66,9 @@ async function abrir(...extras: Parameters<typeof servidor.use>) {
       />
     </QueryClientProvider>,
   );
-  return (await screen.findByRole("textbox", { name: "Mensagem" })) as HTMLTextAreaElement;
+  return (await screen.findByRole("textbox", {
+    name: "Mensagem",
+  })) as HTMLTextAreaElement;
 }
 
 const digitar = (campo: HTMLElement, valor: string) =>
@@ -88,7 +104,9 @@ describe("respostas rápidas no campo", () => {
     fireEvent.keyDown(campo, { key: "Escape" });
     expect(screen.queryByRole("listbox")).toBeNull();
     digitar(campo, "/do");
-    fireEvent.click(await screen.findByRole("option", { name: /Documentos pedidos/ }));
+    fireEvent.click(
+      await screen.findByRole("option", { name: /Documentos pedidos/ }),
+    );
     expect(campo.value).toBe("Olá Ana, envie RG e CPF.");
   });
 
@@ -106,7 +124,9 @@ describe("respostas rápidas no campo", () => {
     digitar(campo, "/docs");
     fireEvent.click(await screen.findByRole("option"));
     expect(campo.value).toBe("Olá {{primeiro_nome}}, envie RG e CPF.");
-    expect(screen.getByText("Contato sem nome. Edite antes de enviar")).toBeTruthy();
+    expect(
+      screen.getByText("Contato sem nome. Edite antes de enviar"),
+    ).toBeTruthy();
   });
 
   it("sem resposta cadastrada e falha de leitura com Tentar de novo", async () => {
@@ -120,7 +140,11 @@ describe("respostas rápidas no campo", () => {
     expect(await screen.findByText("Não deu para carregar.")).toBeTruthy();
     falhar = false;
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(await screen.findByText("Nenhuma resposta rápida. Crie em Configurações.")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "Nenhuma resposta rápida. Crie em Configurações.",
+      ),
+    ).toBeTruthy();
     digitar(campo, "/ ok");
     expect(screen.queryByText(/Nenhuma resposta rápida/)).toBeNull();
   });

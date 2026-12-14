@@ -57,7 +57,7 @@ func filtrosDaURL(r *http.Request) (db.ListarAudienciasParams, int32, bool) {
 	f := db.ListarAudienciasParams{Tipo: textoOuNulo(q.Get("tipo")), Status: textoOuNulo(q.Get("status")),
 		Busca: textoOuNulo(strings.TrimSpace(q.Get("busca"))), Limite: porPaginaMax}
 	pagina := int32(1)
-	ok := utf8.RuneCountInString(f.Busca.String) <= buscaMax && (!f.Tipo.Valid || tipos[f.Tipo.String]) &&
+	ok := utf8.RuneCountInString(f.Busca.String) <= buscaMax && len(f.Tipo.String) <= 60 &&
 		(!f.Status.Valid || status[f.Status.String])
 	ok = ok && (q.Get("advogado") == "" || f.AdvogadoID.Scan(q.Get("advogado")) == nil)
 	ok = ok && (q.Get("clienteId") == "" || f.ClienteID.Scan(q.Get("clienteId")) == nil)

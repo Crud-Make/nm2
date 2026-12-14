@@ -14,7 +14,10 @@ export function EscolhaDoPerfil({
 }) {
   const perfis = usePerfis();
   // perfil apagado (aqui ou em outra aba) some da lista: a escolha volta a "Sem perfil"
-  const sumiu = perfis.isSuccess && valor !== "" && !perfis.data.some((p) => p.id === valor);
+  const sumiu =
+    perfis.isSuccess &&
+    valor !== "" &&
+    !perfis.data.some((p) => p.id === valor);
   useEffect(() => {
     if (sumiu) aoMudar("");
   }, [sumiu, aoMudar]);

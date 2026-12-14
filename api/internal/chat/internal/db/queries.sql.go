@@ -12,9 +12,9 @@ import (
 )
 
 const abrirConversaDoAgente = `-- name: AbrirConversaDoAgente :one
-INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
-VALUES ($1, 'agente', 'Agente da equipe', $2)
-ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' DO UPDATE SET tipo = EXCLUDED.tipo
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por, principal)
+VALUES ($1, 'agente', 'Agente da equipe', $2, true)
+ON CONFLICT (tenant_id, criado_por) WHERE tipo = 'agente' AND principal DO UPDATE SET tipo = EXCLUDED.tipo
 RETURNING id, (xmax = 0)::boolean AS criada
 `
 
@@ -397,6 +397,40 @@ func (q *Queries) CriarConversa(ctx context.Context, arg CriarConversaParams) (p
 	return id, err
 }
 
+const criarConversaDoAgente = `-- name: CriarConversaDoAgente :one
+INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por)
+VALUES ($1, 'agente', 'Agente da equipe', $2)
+RETURNING id
+`
+
+type CriarConversaDoAgenteParams struct {
+	TenantID  pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// "Nova conversa" do assistente do escritório (migration 0155): mais uma com o agente, fora da principal.
+func (q *Queries) CriarConversaDoAgente(ctx context.Context, arg CriarConversaDoAgenteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, criarConversaDoAgente, arg.TenantID, arg.CriadoPor)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
+const deixarDeSerPrincipal = `-- name: DeixarDeSerPrincipal :exec
+UPDATE chat_conversas SET principal = false WHERE tenant_id = $1 AND id = $2 AND tipo = 'agente'
+`
+
+type DeixarDeSerPrincipalParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// Apagar a conversa principal com o agente: ela deixa de ser a principal e a próxima abertura cria outra.
+func (q *Queries) DeixarDeSerPrincipal(ctx context.Context, arg DeixarDeSerPrincipalParams) error {
+	_, err := q.db.Exec(ctx, deixarDeSerPrincipal, arg.TenantID, arg.ConversaID)
+	return err
+}
+
 const gravarAnexo = `-- name: GravarAnexo :exec
 INSERT INTO chat_anexos (tenant_id, mensagem_id, caminho, nome_arquivo, mime, tamanho, duracao_segundos, sha256)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
@@ -733,6 +767,70 @@ func (q *Queries) MensagemDoIDCliente(ctx context.Context, arg MensagemDoIDClien
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const minhasMencoes = `-- name: MinhasMencoes :many
+SELECT m.id, m.conversa_id, m.autor_id, m.texto, m.criada_em, c.tipo, c.nome, c.cliente_id,
+       count(*) OVER ()::bigint AS total
+FROM chat_participantes p
+JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
+JOIN chat_mensagens m ON m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+WHERE p.tenant_id = $1 AND p.usuario_id = $2
+  AND c.arquivada_em IS NULL AND (c.encerra_em IS NULL OR c.encerra_em > now())
+  AND m.criada_em > p.ultima_leitura_em AND m.autor_id IS NOT NULL AND m.autor_id <> p.usuario_id
+  AND p.usuario_id = ANY (m.mencionados)
+ORDER BY m.criada_em DESC, m.id DESC
+LIMIT 30
+`
+
+type MinhasMencoesParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type MinhasMencoesRow struct {
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+	AutorID    pgtype.UUID
+	Texto      string
+	CriadaEm   pgtype.Timestamptz
+	Tipo       string
+	Nome       pgtype.Text
+	ClienteID  pgtype.UUID
+	Total      int64
+}
+
+// Spec 074, cenário 10: mensagens de outra pessoa que marcaram quem pede, depois da ultima_leitura_em dele, nas conversas
+// abertas em que participa; total pela janela antes do LIMIT. Parte das participações dele e lê pelo
+// idx_chat_mensagens_conversa (tenant_id, conversa_id, criada_em), como o TotalNaoLidas.
+func (q *Queries) MinhasMencoes(ctx context.Context, arg MinhasMencoesParams) ([]MinhasMencoesRow, error) {
+	rows, err := q.db.Query(ctx, minhasMencoes, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MinhasMencoesRow
+	for rows.Next() {
+		var i MinhasMencoesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversaID,
+			&i.AutorID,
+			&i.Texto,
+			&i.CriadaEm,
+			&i.Tipo,
+			&i.Nome,
+			&i.ClienteID,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const participantesDaConversa = `-- name: ParticipantesDaConversa :many

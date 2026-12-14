@@ -27,6 +27,7 @@ type NovaMensagem struct {
 }
 
 // Enviar grava o texto com as menções conferidas, sobe a conversa, marca lida para quem envia e avisa no SSE.
+// Quem é marcado (menos o autor) vê a mensagem em Marcações para você (MinhasMencoes, spec 074, cenário 10).
 // Na conversa do tipo agente publica a pergunta ao agente na mesma transação (spec 057).
 // Repetir o mesmo idCliente devolve a mensagem já gravada, sem aviso nem evento novo; criada diz se nasceu agora.
 func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identidade, conversa pgtype.UUID, n NovaMensagem) (Mensagem, bool, error) {
@@ -37,16 +38,19 @@ func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identi
 	var gravada db.GravarMensagemRow
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		if gravada, err = gravar(ctx, db.New(tx), pr.p); err != nil || !gravada.Criada || !pr.agente {
+		if gravada, err = gravar(ctx, db.New(tx), pr.p); err != nil || !gravada.Criada {
 			return err
+		}
+		if !pr.agente {
+			return nil
 		}
 		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID, entradaTexto)
 	})
 	if err != nil {
 		return Mensagem{}, false, err
 	}
-	m, err := lerEnviada(ctx, b, quem, conversa, gravada, pr.autor, "texto")
-	return m, gravada.Criada, err
+	lida, err := lerEnviada(ctx, b, quem, conversa, gravada, pr.autor, "texto")
+	return lida, gravada.Criada, err
 }
 
 // Entrada da pergunta ao agente, para a medição (spec 063).
@@ -66,6 +70,7 @@ func perguntarAoAgente(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, c
 type preparo struct {
 	p      db.GravarMensagemParams
 	autor  string
+	nomes  map[pgtype.UUID]string
 	agente bool
 }
 
@@ -96,7 +101,7 @@ func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidad
 	if agente && len(p.Mencionados) > 0 {
 		return preparo{}, &ErrRegra{"A conversa com o agente não tem menções"}
 	}
-	return preparo{p: p, autor: participantes[quem.UsuarioID], agente: agente}, nil
+	return preparo{p: p, autor: participantes[quem.UsuarioID], nomes: participantes, agente: agente}, nil
 }
 
 // lerEnviada confere que o idCliente é desta conversa, mede a nova e lê a mensagem como a tela recebe.

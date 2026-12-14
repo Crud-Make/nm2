@@ -27,8 +27,8 @@ type Baixador struct {
 }
 
 // NewBaixador recebe quem dá o token do WhatsApp; o Instagram baixa pela payload.url sem token.
-func NewBaixador(m *Modulo, token TokenWhatsApp) *Baixador {
-	return &Baixador{m: m, busca: buscador{cliente: &http.Client{}, graph: graphPadrao, token: token}}
+func NewBaixador(m *Modulo, token TokenWhatsApp, evolution BaixarEvolution) *Baixador {
+	return &Baixador{m: m, busca: buscador{cliente: &http.Client{}, graph: graphPadrao, token: token, evolution: evolution}}
 }
 
 // Timeout cobre o download de 100 MB; o padrão do River (1 min) não basta.

@@ -41,6 +41,15 @@ type Parecer struct {
 	PrecisaDeAtencao     bool       `json:"precisaDeAtencao"`
 	ProximoPassoSugerido string     `json:"proximoPassoSugerido,omitempty"`
 	Limitacao            string     `json:"limitacao,omitempty"`
+	Qualificacao         *Bant      `json:"qualificacao,omitempty"`
+}
+
+// Bant é a qualificação do NM ONE (SalesAnalysisResult): orçamento, decisor, necessidade e prazo; vazio = não foi dito.
+type Bant struct {
+	Orcamento   string `json:"orcamento,omitempty"`
+	Decisor     string `json:"decisor,omitempty"`
+	Necessidade string `json:"necessidade,omitempty"`
+	Prazo       string `json:"prazo,omitempty"`
 }
 
 // Promessa é o que o escritório prometeu na ligação, e quando, se foi dito.

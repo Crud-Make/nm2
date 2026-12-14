@@ -38,7 +38,7 @@ UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogada_em IS NULL;
 
 -- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, t.id AS tenant_id, t.nome AS tenant_nome
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id);
@@ -81,3 +81,66 @@ SELECT email FROM convites WHERE token_hash = sqlc.arg(token_hash) AND usado_em 
 UPDATE convites SET usado_em = now()
 WHERE token_hash = sqlc.arg(token_hash) AND usado_em IS NULL AND expira_em > now()
 RETURNING tenant_id, nome, email, papel;
+
+-- name: TrocarNome :execrows
+UPDATE usuarios SET nome = sqlc.arg(nome) WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: SenhaDoUsuario :one
+SELECT email, senha_hash FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: TrocarSenha :execrows
+UPDATE usuarios SET senha_hash = sqlc.arg(senha_hash) WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: FotoDoUsuario :one
+-- FOR UPDATE: quem troca a foto segura a linha até gravar a nova.
+SELECT foto_midia FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) FOR UPDATE;
+
+-- name: GravarFoto :exec
+UPDATE usuarios SET foto_midia = sqlc.narg(foto_midia) WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: VerFoto :one
+SELECT foto_midia FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: TrocarNomeEscritorio :exec
+UPDATE tenants SET nome = sqlc.arg(nome) WHERE id = sqlc.arg(tenant_id);
+
+-- name: LogoDoEscritorio :one
+SELECT logo_midia FROM tenants WHERE id = sqlc.arg(tenant_id) FOR UPDATE;
+
+-- name: GravarLogo :exec
+UPDATE tenants SET logo_midia = sqlc.narg(logo_midia) WHERE id = sqlc.arg(tenant_id);
+
+-- name: VerLogo :one
+SELECT logo_midia FROM tenants WHERE id = sqlc.arg(tenant_id);
+
+-- name: CerebroSenha :one
+SELECT usuario_id, senha_hash FROM cerebro_senhas WHERE tenant_id = $1;
+
+-- name: DefinirCerebroSenha :execrows
+INSERT INTO cerebro_senhas (tenant_id, usuario_id, senha_hash) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO NOTHING;
+
+-- name: TrocarCerebroSenha :execrows
+UPDATE cerebro_senhas SET senha_hash = $3, atualizada_em = now() WHERE tenant_id = $1 AND usuario_id = $2;
+
+-- name: DestravarCerebro :exec
+INSERT INTO cerebro_destravas (sessao_id, tenant_id, expira_em) VALUES ($1, $2, $3)
+ON CONFLICT (sessao_id) DO UPDATE SET expira_em = EXCLUDED.expira_em;
+
+-- name: CerebroDestravadoAte :one
+SELECT expira_em FROM cerebro_destravas WHERE sessao_id = $1 AND tenant_id = $2 AND expira_em > now();
+
+-- name: CerebroTravadoPorToken :one
+-- Senha definida no escritório da sessão e nenhuma destrava viva dela; sessão desconhecida dá false (o 401 é do Proteger).
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.token_hash = $1
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado;
+
+-- name: CerebroTravadoPorSessao :one
+SELECT EXISTS (
+    SELECT 1 FROM sessoes s JOIN cerebro_senhas c ON c.tenant_id = s.tenant_id
+    WHERE s.id = $1 AND s.tenant_id = $2
+      AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
+)::boolean AS travado;

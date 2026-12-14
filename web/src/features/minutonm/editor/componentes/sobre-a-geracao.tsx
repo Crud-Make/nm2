@@ -6,7 +6,7 @@ import {
   textoDosArtigos,
 } from "../../formatacao";
 import type { Minuta } from "../api/minuta";
-import { FontesDaWeb } from "./fontes-da-web";
+import { FontesDaWeb, JulgadosDaMinuta } from "./fontes-da-web";
 
 type Etapa = NonNullable<Minuta["etapa"]>;
 
@@ -25,16 +25,23 @@ const PASSOS: Record<"minuta" | "analise", [Etapa, string][]> = {
   ],
 };
 
-export function EtapaDaGeracao({ minuta }: { minuta: Pick<Minuta, "modo" | "etapa"> }) {
+export function EtapaDaGeracao({
+  minuta,
+}: {
+  minuta: Pick<Minuta, "modo" | "etapa">;
+}) {
   const { etapa } = minuta;
-  if (etapa === undefined) return <>Ela abre aqui sozinha quando ficar pronta.</>;
+  if (etapa === undefined)
+    return <>Ela abre aqui sozinha quando ficar pronta.</>;
   const passos = PASSOS[modoDe(minuta) === "analise" ? "analise" : "minuta"];
   const ordem = passos.findIndex(([e]) => e === etapa);
   const passo = passos[ordem];
-  if (passo === undefined) return <>Ela abre aqui sozinha quando ficar pronta.</>;
+  if (passo === undefined)
+    return <>Ela abre aqui sozinha quando ficar pronta.</>;
   return (
     <span aria-live="polite">
-      Passo {ordem + 1} de {passos.length}: {passo[1]}. Ela abre aqui sozinha quando ficar pronta.
+      Passo {ordem + 1} de {passos.length}: {passo[1]}. Ela abre aqui sozinha
+      quando ficar pronta.
     </span>
   );
 }
@@ -48,6 +55,7 @@ export function SobreAGeracao({ minuta }: { minuta: Minuta }) {
         <p className="text-xs text-atencao">{PESQUISA_WEB_INDISPONIVEL}</p>
       )}
       <FontesDaWeb fontes={minuta.fontes ?? []} />
+      <JulgadosDaMinuta julgados={minuta.julgados ?? []} />
     </div>
   );
 }
@@ -65,7 +73,9 @@ function OQueEntrou({ minuta }: { minuta: Minuta }) {
         <span>
           Orientações usadas:{" "}
           {habilidades
-            .map((h) => (h.origem === "modelo" ? `${h.nome} (do modelo)` : h.nome))
+            .map((h) =>
+              h.origem === "modelo" ? `${h.nome} (do modelo)` : h.nome,
+            )
             .join(", ")}
         </span>
       )}

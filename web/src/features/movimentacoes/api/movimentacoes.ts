@@ -13,6 +13,7 @@ export interface FiltroDaLista {
   semCliente: boolean;
   leitura?: "naoLidas";
   prazo?: "com";
+  caixaId?: string;
 }
 
 export const chaves = {
@@ -33,6 +34,7 @@ export function useMovimentacoes(filtro: FiltroDaLista) {
               semCliente: filtro.semCliente ? true : undefined,
               leitura: filtro.leitura,
               prazo: filtro.prazo,
+              caixaId: filtro.caixaId,
               cursor: pageParam === "" ? undefined : pageParam,
             },
           },
@@ -42,6 +44,15 @@ export function useMovimentacoes(filtro: FiltroDaLista) {
     initialPageParam: "",
     getNextPageParam: (pagina) => pagina.proximoCursor,
     placeholderData: keepPreviousData,
+  });
+}
+
+// as caixas de e-mail dos advogados, só para o filtro por caixa (spec 073, cenário 6)
+export function useCaixasDeEmail() {
+  return useQuery({
+    queryKey: ["movimentacoes", "caixas"],
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/conexoes/outlook/caixas"), "listar caixas").caixas,
   });
 }
 

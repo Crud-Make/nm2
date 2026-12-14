@@ -25,6 +25,8 @@ type Arquivos struct {
 	pool  *pgxpool.Pool
 	disco *discoMinutas
 	link  *baixadorLink
+	// modulo lê o print pela visão do modelo (spec 066-J); minutas.New liga.
+	modulo *Modulo
 }
 
 // NovoArquivos falha na subida se MIDIA_DIR faltar ou não for gravável (decisão 008).

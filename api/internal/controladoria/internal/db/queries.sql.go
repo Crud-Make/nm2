@@ -124,7 +124,7 @@ func (q *Queries) AtribuirModeloBarema(ctx context.Context, arg AtribuirModeloBa
 }
 
 const buscarCliente = `-- name: BuscarCliente :one
-SELECT id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em FROM clientes
+SELECT id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor FROM clientes
 WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL
 `
 
@@ -163,6 +163,7 @@ func (q *Queries) BuscarCliente(ctx context.Context, arg BuscarClienteParams) (C
 		&i.ArquivadoEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 	)
 	return i, err
 }
@@ -254,7 +255,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7,
         $12)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, (xmax = 0)::boolean AS criada
 `
 
 type CriarClienteParams struct {
@@ -299,6 +300,7 @@ type CriarClienteRow struct {
 	ArquivadoEm       pgtype.Timestamptz
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	Cor               pgtype.Text
 	Criada            bool
 }
 
@@ -348,6 +350,7 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cri
 		&i.ArquivadoEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 		&i.Criada,
 	)
 	return i, err
@@ -437,33 +440,57 @@ func (q *Queries) EditarModeloBarema(ctx context.Context, arg EditarModeloBarema
 	return base, err
 }
 
-const editarPasta = `-- name: EditarPasta :execrows
+const editarPasta = `-- name: EditarPasta :one
+WITH antes AS (
+    SELECT c.status AS status_antes, c.urgencia AS urgencia_antes, c.cor AS cor_antes, c.advogado_id AS advogado_antes
+    FROM clientes c
+    WHERE c.tenant_id = $1 AND c.id = $2 AND c.arquivado_em IS NULL
+), depois AS (
 UPDATE clientes SET
-    nome            = CASE WHEN 'nome' = ANY($1::text[]) THEN $2::text ELSE nome END,
-    area            = CASE WHEN 'area' = ANY($1::text[]) THEN $3 ELSE area END,
-    status          = CASE WHEN 'status' = ANY($1::text[]) THEN $4::text ELSE status END,
-    urgencia        = CASE WHEN 'urgencia' = ANY($1::text[]) THEN $5::text ELSE urgencia END,
-    titulo          = CASE WHEN 'titulo' = ANY($1::text[]) THEN $6 ELSE titulo END,
-    descricao       = CASE WHEN 'descricao' = ANY($1::text[]) THEN $7 ELSE descricao END,
-    prazo_estimado  = CASE WHEN 'prazoEstimado' = ANY($1::text[]) THEN $8 ELSE prazo_estimado END,
-    cpf_cnpj        = CASE WHEN 'cpfCnpj' = ANY($1::text[]) THEN $9 ELSE cpf_cnpj END,
-    nascimento      = CASE WHEN 'nascimento' = ANY($1::text[]) THEN $10 ELSE nascimento END,
-    telefone        = CASE WHEN 'telefone' = ANY($1::text[]) THEN $11 ELSE telefone END,
-    email           = CASE WHEN 'email' = ANY($1::text[]) THEN $12 ELSE email END,
-    rg              = CASE WHEN 'rg' = ANY($1::text[]) THEN $13 ELSE rg END,
-    estado_civil    = CASE WHEN 'estadoCivil' = ANY($1::text[]) THEN $14 ELSE estado_civil END,
-    profissao       = CASE WHEN 'profissao' = ANY($1::text[]) THEN $15 ELSE profissao END,
-    endereco        = CASE WHEN 'endereco' = ANY($1::text[]) THEN $16 ELSE endereco END,
-    cep             = CASE WHEN 'cep' = ANY($1::text[]) THEN $17 ELSE cep END,
-    numero_contrato = CASE WHEN 'numeroContrato' = ANY($1::text[]) THEN $18 ELSE numero_contrato END,
-    palavras_chave  = CASE WHEN 'palavrasChave' = ANY($1::text[]) THEN $19 ELSE palavras_chave END,
-    advogado_id     = CASE WHEN 'advogadoId' = ANY($1::text[]) THEN $20 ELSE advogado_id END,
-    estagiario_id   = CASE WHEN 'estagiarioId' = ANY($1::text[]) THEN $21 ELSE estagiario_id END,
+    nome            = CASE WHEN 'nome' = ANY($3::text[]) THEN $4::text ELSE nome END,
+    area            = CASE WHEN 'area' = ANY($3::text[]) THEN $5 ELSE area END,
+    status          = CASE WHEN 'status' = ANY($3::text[]) THEN $6::text ELSE status END,
+    urgencia        = CASE WHEN 'urgencia' = ANY($3::text[]) THEN $7::text ELSE urgencia END,
+    titulo          = CASE WHEN 'titulo' = ANY($3::text[]) THEN $8 ELSE titulo END,
+    descricao       = CASE WHEN 'descricao' = ANY($3::text[]) THEN $9 ELSE descricao END,
+    prazo_estimado  = CASE WHEN 'prazoEstimado' = ANY($3::text[]) THEN $10 ELSE prazo_estimado END,
+    cpf_cnpj        = CASE WHEN 'cpfCnpj' = ANY($3::text[]) THEN $11 ELSE cpf_cnpj END,
+    nascimento      = CASE WHEN 'nascimento' = ANY($3::text[]) THEN $12 ELSE nascimento END,
+    telefone        = CASE WHEN 'telefone' = ANY($3::text[]) THEN $13 ELSE telefone END,
+    email           = CASE WHEN 'email' = ANY($3::text[]) THEN $14 ELSE email END,
+    rg              = CASE WHEN 'rg' = ANY($3::text[]) THEN $15 ELSE rg END,
+    estado_civil    = CASE WHEN 'estadoCivil' = ANY($3::text[]) THEN $16 ELSE estado_civil END,
+    profissao       = CASE WHEN 'profissao' = ANY($3::text[]) THEN $17 ELSE profissao END,
+    endereco        = CASE WHEN 'endereco' = ANY($3::text[]) THEN $18 ELSE endereco END,
+    cep             = CASE WHEN 'cep' = ANY($3::text[]) THEN $19 ELSE cep END,
+    numero_contrato = CASE WHEN 'numeroContrato' = ANY($3::text[]) THEN $20 ELSE numero_contrato END,
+    palavras_chave  = CASE WHEN 'palavrasChave' = ANY($3::text[]) THEN $21 ELSE palavras_chave END,
+    advogado_id     = CASE WHEN 'advogadoId' = ANY($3::text[]) THEN $22 ELSE advogado_id END,
+    estagiario_id   = CASE WHEN 'estagiarioId' = ANY($3::text[]) THEN $23 ELSE estagiario_id END,
+    cor             = CASE WHEN 'cor' = ANY($3::text[]) THEN $24 ELSE cor END,
     atualizado_em   = now()
-WHERE tenant_id = $22 AND id = $23 AND arquivado_em IS NULL
+WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL
+RETURNING status, urgencia, cor, advogado_id
+), eventos AS (
+    INSERT INTO clientes_eventos (tenant_id, cliente_id, tipo, de, para, autor_id)
+    SELECT $1, $2, e.tipo, e.de, e.para, $25
+    FROM antes, depois,
+    LATERAL (VALUES
+        ('status', antes.status_antes, depois.status, antes.status_antes, depois.status),
+        ('urgencia', antes.urgencia_antes, depois.urgencia, antes.urgencia_antes, depois.urgencia),
+        ('cor', antes.cor_antes, depois.cor, antes.cor_antes, depois.cor),
+        ('responsavel', antes.advogado_antes::text, depois.advogado_id::text,
+         (SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = antes.advogado_antes),
+         (SELECT u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = depois.advogado_id))
+    ) AS e(tipo, chave_de, chave_para, de, para)
+    WHERE e.chave_de IS DISTINCT FROM e.chave_para
+)
+SELECT count(*)::bigint AS editadas FROM depois
 `
 
 type EditarPastaParams struct {
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
 	Campos         []string
 	Nome           string
 	Area           pgtype.Text
@@ -485,13 +512,19 @@ type EditarPastaParams struct {
 	PalavrasChave  pgtype.Text
 	AdvogadoID     pgtype.UUID
 	EstagiarioID   pgtype.UUID
-	TenantID       pgtype.UUID
-	ID             pgtype.UUID
+	Cor            pgtype.Text
+	AutorID        pgtype.UUID
 }
 
 // Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
+// Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 074, cenário 8);
+// o responsável compara pelo id e guarda os nomes. editadas = 0 é pasta de outro tenant, arquivada ou inexistente.
+// Sem FOR UPDATE em "antes": a linha que o UPDATE da mesma instrução muda some do FOR UPDATE e nenhum evento era gravado;
+// o UPDATE já trava a linha e "antes" lê o valor anterior pelo mesmo snapshot.
 func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64, error) {
-	result, err := q.db.Exec(ctx, editarPasta,
+	row := q.db.QueryRow(ctx, editarPasta,
+		arg.TenantID,
+		arg.ID,
 		arg.Campos,
 		arg.Nome,
 		arg.Area,
@@ -513,13 +546,12 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64
 		arg.PalavrasChave,
 		arg.AdvogadoID,
 		arg.EstagiarioID,
-		arg.TenantID,
-		arg.ID,
+		arg.Cor,
+		arg.AutorID,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var editadas int64
+	err := row.Scan(&editadas)
+	return editadas, err
 }
 
 const gravarItensModeloBarema = `-- name: GravarItensModeloBarema :exec
@@ -541,10 +573,10 @@ func (q *Queries) GravarItensModeloBarema(ctx context.Context, arg GravarItensMo
 }
 
 const inserirAnexo = `-- name: InserirAnexo :one
-INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia)
-SELECT c.tenant_id, c.id, $1, $2, $3, $4, $5
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, chave_idempotencia, tipo)
+SELECT c.tenant_id, c.id, $1, $2, $3, $4, $5, $6
 FROM clientes c
-WHERE c.tenant_id = $6 AND c.id = $7 AND c.arquivado_em IS NULL
+WHERE c.tenant_id = $7 AND c.id = $8 AND c.arquivado_em IS NULL
 ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, criado_em
 `
@@ -555,6 +587,7 @@ type InserirAnexoParams struct {
 	Origem            string
 	EnviadoPor        pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
+	Tipo              pgtype.Text
 	TenantID          pgtype.UUID
 	ClienteID         pgtype.UUID
 }
@@ -573,6 +606,7 @@ func (q *Queries) InserirAnexo(ctx context.Context, arg InserirAnexoParams) (Ins
 		arg.Origem,
 		arg.EnviadoPor,
 		arg.ChaveIdempotencia,
+		arg.Tipo,
 		arg.TenantID,
 		arg.ClienteID,
 	)
@@ -646,7 +680,7 @@ func (q *Queries) LigarItemAoAnexo(ctx context.Context, arg LigarItemAoAnexoPara
 }
 
 const listarAnexos = `-- name: ListarAnexos :many
-SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, a.tipo, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
        a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
 FROM anexos_cliente a
 JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
@@ -667,6 +701,7 @@ type ListarAnexosRow struct {
 	Origem         string
 	Versao         int32
 	CriadoEm       pgtype.Timestamptz
+	Tipo           pgtype.Text
 	Mime           string
 	Tamanho        int64
 	EnviadoPor     pgtype.UUID
@@ -688,6 +723,7 @@ func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]L
 			&i.Origem,
 			&i.Versao,
 			&i.CriadoEm,
+			&i.Tipo,
 			&i.Mime,
 			&i.Tamanho,
 			&i.EnviadoPor,
@@ -705,7 +741,7 @@ func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]L
 
 const listarClientes = `-- name: ListarClientes :many
 
-SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
+SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor,
        c.advogado_id, adv.nome AS advogado_nome,
        c.estagiario_id, est.nome AS estagiario_nome,
        (SELECT count(*) FROM clientes_contatos cc
@@ -714,6 +750,12 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        (SELECT count(*) FILTER (WHERE ib.status = 'recebido') FROM itens_barema ib
         WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_recebidos,
        (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_total,
+       EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+               AND a.status = 'agendada')::boolean AS audiencia_marcada,
+       EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+               AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+               AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
+       c.atualizado_em,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -730,47 +772,55 @@ WHERE c.tenant_id = $1
   AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                                                 AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                                                 AND t.prazo <= now() + interval '48 hours'))
-  AND ($9::text IS NULL
+  AND (NOT $9::boolean OR EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id
+                                                        AND ib.cliente_id = c.id AND ib.status = 'pendente'))
+  AND ($10::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
-                                 c.palavras_chave)), lower($9)) > 0)
+                                 c.palavras_chave)), lower($10)) > 0)
 ORDER BY c.nome, c.id
-LIMIT $11 OFFSET $10
+LIMIT $12 OFFSET $11
 `
 
 type ListarClientesParams struct {
-	TenantID      pgtype.UUID
-	Area          pgtype.Text
-	Status        pgtype.Text
-	AdvogadoID    pgtype.UUID
-	EstagiarioID  pgtype.UUID
-	SomenteAtivas bool
-	ComAudiencia  bool
-	ComPrazoFatal bool
-	Busca         pgtype.Text
-	Deslocamento  int32
-	Limite        int32
+	TenantID             pgtype.UUID
+	Area                 pgtype.Text
+	Status               pgtype.Text
+	AdvogadoID           pgtype.UUID
+	EstagiarioID         pgtype.UUID
+	SomenteAtivas        bool
+	ComAudiencia         bool
+	ComPrazoFatal        bool
+	ComDocumentoPendente bool
+	Busca                pgtype.Text
+	Deslocamento         int32
+	Limite               int32
 }
 
 type ListarClientesRow struct {
-	ID              pgtype.UUID
-	Nome            string
-	CpfCnpj         pgtype.Text
-	Area            pgtype.Text
-	Status          string
-	Urgencia        string
-	AdvogadoID      pgtype.UUID
-	AdvogadoNome    pgtype.Text
-	EstagiarioID    pgtype.UUID
-	EstagiarioNome  pgtype.Text
-	Processos       int64
-	BaremaRecebidos int64
-	BaremaTotal     int64
-	Total           int64
+	ID               pgtype.UUID
+	Nome             string
+	CpfCnpj          pgtype.Text
+	Area             pgtype.Text
+	Status           string
+	Urgencia         string
+	Cor              pgtype.Text
+	AdvogadoID       pgtype.UUID
+	AdvogadoNome     pgtype.Text
+	EstagiarioID     pgtype.UUID
+	EstagiarioNome   pgtype.Text
+	Processos        int64
+	BaremaRecebidos  int64
+	BaremaTotal      int64
+	AudienciaMarcada bool
+	PrazoFatal       bool
+	AtualizadoEm     pgtype.Timestamptz
+	Total            int64
 }
 
 // Dono: controladoria (spec 031-A). Toda query filtra tenant_id; pasta arquivada não aparece em nenhuma leitura.
 // A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 // total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
+// audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 071, cenários 2 e 3).
 func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) ([]ListarClientesRow, error) {
 	rows, err := q.db.Query(ctx, listarClientes,
 		arg.TenantID,
@@ -781,6 +831,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 		arg.SomenteAtivas,
 		arg.ComAudiencia,
 		arg.ComPrazoFatal,
+		arg.ComDocumentoPendente,
 		arg.Busca,
 		arg.Deslocamento,
 		arg.Limite,
@@ -799,6 +850,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.Area,
 			&i.Status,
 			&i.Urgencia,
+			&i.Cor,
 			&i.AdvogadoID,
 			&i.AdvogadoNome,
 			&i.EstagiarioID,
@@ -806,6 +858,9 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.Processos,
 			&i.BaremaRecebidos,
 			&i.BaremaTotal,
+			&i.AudienciaMarcada,
+			&i.PrazoFatal,
+			&i.AtualizadoEm,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -848,6 +903,59 @@ func (q *Queries) ListarContatosDaPasta(ctx context.Context, arg ListarContatosD
 	for rows.Next() {
 		var i ListarContatosDaPastaRow
 		if err := rows.Scan(&i.ID, &i.Nome, &i.Canal); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarEventosDaPasta = `-- name: ListarEventosDaPasta :many
+SELECT e.id, e.tipo, e.de, e.para, e.autor_id, coalesce(u.nome, '')::text AS autor_nome, e.criado_em
+FROM clientes_eventos e
+LEFT JOIN usuarios u ON u.tenant_id = e.tenant_id AND u.id = e.autor_id
+WHERE e.tenant_id = $1 AND e.cliente_id = $2
+ORDER BY e.criado_em DESC, e.id DESC
+LIMIT 100
+`
+
+type ListarEventosDaPastaParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarEventosDaPastaRow struct {
+	ID        pgtype.UUID
+	Tipo      string
+	De        pgtype.Text
+	Para      pgtype.Text
+	AutorID   pgtype.UUID
+	AutorNome string
+	CriadoEm  pgtype.Timestamptz
+}
+
+// Spec 074, cenário 8: até 100, mais novo primeiro, com o nome do autor; quem chama já conferiu a pasta do tenant.
+func (q *Queries) ListarEventosDaPasta(ctx context.Context, arg ListarEventosDaPastaParams) ([]ListarEventosDaPastaRow, error) {
+	rows, err := q.db.Query(ctx, listarEventosDaPasta, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarEventosDaPastaRow
+	for rows.Next() {
+		var i ListarEventosDaPastaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tipo,
+			&i.De,
+			&i.Para,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.CriadoEm,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1034,19 +1142,52 @@ func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, e
 	return exists, err
 }
 
+const registrarEventoAnexo = `-- name: RegistrarEventoAnexo :exec
+INSERT INTO clientes_eventos (tenant_id, cliente_id, tipo, para, autor_id)
+VALUES ($1, $2, 'anexo', $3::text, $4)
+`
+
+type RegistrarEventoAnexoParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	Nome      string
+	AutorID   pgtype.UUID
+}
+
+// Spec 074, cenário 8: na transação do envio, "fulano anexou <nome>".
+func (q *Queries) RegistrarEventoAnexo(ctx context.Context, arg RegistrarEventoAnexoParams) error {
+	_, err := q.db.Exec(ctx, registrarEventoAnexo,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.Nome,
+		arg.AutorID,
+	)
+	return err
+}
+
 const renomearAnexo = `-- name: RenomearAnexo :execrows
-UPDATE anexos_cliente SET nome = $1 WHERE tenant_id = $2 AND id = $3
+UPDATE anexos_cliente SET nome = $1,
+    tipo = CASE WHEN $2::boolean THEN $3 ELSE tipo END
+WHERE tenant_id = $4 AND id = $5
 `
 
 type RenomearAnexoParams struct {
-	Nome     string
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	Nome      string
+	MudarTipo bool
+	Tipo      pgtype.Text
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
 }
 
-// Cenário 30: troca só o nome mostrado.
+// Cenário 30: troca o nome mostrado; o tipo só quando @mudar_tipo (spec 074: ausente fica, nulo tira).
 func (q *Queries) RenomearAnexo(ctx context.Context, arg RenomearAnexoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, renomearAnexo, arg.Nome, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, renomearAnexo,
+		arg.Nome,
+		arg.MudarTipo,
+		arg.Tipo,
+		arg.TenantID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1108,7 +1249,7 @@ func (q *Queries) SoltarItemDoAnexo(ctx context.Context, arg SoltarItemDoAnexoPa
 }
 
 const verPasta = `-- name: VerPasta :one
-SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, adv.nome AS advogado_nome, est.nome AS estagiario_nome
+SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, c.cor, adv.nome AS advogado_nome, est.nome AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -1147,6 +1288,7 @@ type VerPastaRow struct {
 	ArquivadoEm       pgtype.Timestamptz
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	Cor               pgtype.Text
 	AdvogadoNome      pgtype.Text
 	EstagiarioNome    pgtype.Text
 }
@@ -1182,6 +1324,7 @@ func (q *Queries) VerPasta(ctx context.Context, arg VerPastaParams) (VerPastaRow
 		&i.ArquivadoEm,
 		&i.CriadoEm,
 		&i.AtualizadoEm,
+		&i.Cor,
 		&i.AdvogadoNome,
 		&i.EstagiarioNome,
 	)

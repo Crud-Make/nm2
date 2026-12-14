@@ -9,7 +9,8 @@ import (
 
 // Modelos usados pelos agentes (decisão 010).
 const (
-	ModeloConversa = "claude-sonnet-5-5"
+	// Thiago (13/12/2026): Haiku em tudo "pra não gastar muito".
+	ModeloConversa = "claude-haiku-5-5"
 	ModeloRapido   = "claude-haiku-5-5"
 )
 
@@ -53,6 +54,8 @@ type Pedido struct {
 	MaxTokens   int
 	Esforco     string // output_config.effort (EsforcoBaixo, EsforcoMedio, EsforcoAlto); vazio = padrão do modelo
 	PesquisaWeb bool   // liga a ferramenta de servidor web_search (decisão 022)
+	// DominiosWeb restringe a web_search a esses sites (allowed_domains; subdomínios entram); vazio = sem restrição.
+	DominiosWeb []string
 }
 
 // Mensagem é uma vez da conversa: texto, imagens, chamadas de ferramenta (assistente) ou resultados delas (usuario).

@@ -35,7 +35,7 @@ func servidor(t *testing.T, status int, corpo string, visto func(*http.Request, 
 }
 
 func pedidoSimples() Pedido {
-	return Pedido{Modelo: ModeloConversa, MaxTokens: 1000, Mensagens: []Mensagem{{Papel: PapelUsuario, Texto: "oi"}}}
+	return Pedido{Modelo: "claude-sonnet-5-5", MaxTokens: 1000, Mensagens: []Mensagem{{Papel: PapelUsuario, Texto: "oi"}}}
 }
 
 func TestConversar_MontaPedidoELeResposta(t *testing.T) {
@@ -50,7 +50,7 @@ func TestConversar_MontaPedidoELeResposta(t *testing.T) {
 	})
 	anterior := Resposta{Bruto: json.RawMessage(`[{"type":"thinking","thinking":"","signature":"x"},{"type":"tool_use","id":"toolu_0","name":"f","input":{}}]`)}
 	p := Pedido{
-		Modelo: ModeloConversa, MaxTokens: 1000, Estavel: "instruções", Volatil: "agora: segunda",
+		Modelo: "claude-sonnet-5-5", MaxTokens: 1000, Estavel: "instruções", Volatil: "agora: segunda",
 		Ferramentas: []Ferramenta{{Nome: "ver_agenda", Descricao: "agenda", Esquema: json.RawMessage(`{"type":"object"}`)}},
 		Mensagens: []Mensagem{
 			{Papel: PapelUsuario, Texto: "marca pra segunda"},
@@ -74,7 +74,7 @@ func confereResposta(t *testing.T, r Resposta) {
 	if !strings.Contains(string(r.Bruto), `"signature":"sig"`) {
 		t.Errorf("Bruto perdeu o raciocínio: %s", r.Bruto)
 	}
-	if r.Uso.Entrada != 1000 || r.Uso.Saida != 200 || r.Uso.CacheLida != 5000 || r.Uso.Modelo != ModeloConversa {
+	if r.Uso.Entrada != 1000 || r.Uso.Saida != 200 || r.Uso.CacheLida != 5000 || r.Uso.Modelo != "claude-sonnet-5-5" {
 		t.Errorf("uso = %+v", r.Uso)
 	}
 	// 1000×2 + 5000×0,2 + 200×10 = 5000 dólares por milhão = 0,5 centavo.
@@ -188,7 +188,7 @@ func TestCustoCentavos(t *testing.T) {
 		uso   Uso
 		quero float64
 	}{
-		{"sonnet com escrita no cache", Uso{Modelo: ModeloConversa, Entrada: 1_000_000, CacheEscrita: 1_000_000, Saida: 100_000}, 200 + 250 + 100},
+		{"sonnet com escrita no cache", Uso{Modelo: "claude-sonnet-5-5", Entrada: 1_000_000, CacheEscrita: 1_000_000, Saida: 100_000}, 200 + 250 + 100},
 		{"haiku curto", Uso{Modelo: ModeloRapido, Entrada: 50_000, Saida: 1_000}, 0.5 + 0.05},
 		{"haiku acima de 100K", Uso{Modelo: ModeloRapido, Entrada: 60_000, CacheLida: 60_000, Saida: 1_000}, 3 + 0.3 + 0.25},
 	}

@@ -41,10 +41,15 @@ func Rotas(v sessao.Validador, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], c
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/movimentacoes", Handler: proteger(240, listarHTTP(pool))},
+		{Metodo: http.MethodGet, Caminho: "/v1/movimentacoes/por-advogado", Handler: proteger(120, porAdvogadoHTTP(pool))},
+		{Metodo: http.MethodPost, Caminho: "/v1/movimentacoes/ciencia-em-lote", Handler: com(corpoMaxLote, 30, cienciaEmLoteHTTP(pool))},
+		{Metodo: http.MethodPost, Caminho: "/v1/movimentacoes/{id}/ciencia", Handler: proteger(120, darCienciaHTTP(pool))},
+		{Metodo: http.MethodDelete, Caminho: "/v1/movimentacoes/{id}/ciencia", Handler: proteger(120, desfazerCienciaHTTP(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/movimentacoes/{id}", Handler: proteger(240, verHTTP(pool))},
 		{Metodo: http.MethodPut, Caminho: "/v1/processos/{id}/contato", Handler: com(corpoMaxLigar, 60, ligarHTTP(pool, fila))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos", Handler: proteger(120, listarProcessosHTTP(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos/painel", Handler: proteger(120, painelHTTP(pool, contar))},
+		{Metodo: http.MethodGet, Caminho: "/v1/processos/jurimetria", Handler: proteger(120, jurimetriaHTTP(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos/prazos", Handler: proteger(120, prazosHTTP(pool))},
 		{Metodo: http.MethodPost, Caminho: "/v1/processos", Handler: com(corpoMaxCadastrar, 60, cadastrarHTTP(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/processos/{id}", Handler: proteger(120, verProcessoHTTP(pool))},

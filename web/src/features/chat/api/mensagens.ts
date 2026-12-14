@@ -13,6 +13,7 @@ export const chaveMensagens = (id: string) => ["chat", "mensagens", id] as const
 function releLista(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: chaves.listas });
   void qc.invalidateQueries({ queryKey: chaves.naoLidas });
+  void qc.invalidateQueries({ queryKey: chaves.mencoes }); // ler zera as marcações (spec 074, cenário 10)
 }
 
 // Páginas de 50 vindas do cursor "anteriores" (spec 041, item 5): a primeira é a mais recente.

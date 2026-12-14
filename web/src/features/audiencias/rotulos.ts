@@ -7,8 +7,8 @@ export type AudienciaDaLista = components["schemas"]["AudienciaDaLista"];
 export type AudienciaDetalhe = components["schemas"]["AudienciaDetalhe"];
 export type ItemBarema = components["schemas"]["ItemBaremaAudiencia"];
 
-// os 8 tipos fixos, na ordem do NM ONE (spec 033, cenário 1)
-export const TIPOS: Record<TipoAudiencia, string> = {
+// rótulos dos 8 tipos padrão (spec 033, cenário 1); o formulário lê a lista do escritório (useTiposDeAudiencia)
+export const TIPOS: Record<TipoAudiencia, string | undefined> = {
   conciliacao: "Conciliação",
   mediacao: "Mediação",
   instrucao_julgamento: "Instrução e Julgamento",

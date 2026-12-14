@@ -1,5 +1,5 @@
 // Package ensino é o agente da equipe que ensina o atendimento (spec 064): o admin conversa e o que ele ensina vira
-// proposta de ajuste no manual do Dr. Carlos (identidade do escritório, spec 062), publicada só depois do aceite.
+// ajuste no manual do Dr. Carlos (identidade do escritório, spec 062), publicado na hora (Thiago, 13/12/2026).
 package ensino
 
 import (
@@ -18,10 +18,10 @@ import (
 const TipoAjustar = "ensino.ajustar_manual"
 
 const prompt = `Você é quem cuida do manual do atendimento do escritório (o Dr. Carlos, que responde os clientes).
-A pessoa vai ensinar, corrigir ou acrescentar algo no jeito de atender. Use propor_ajuste_do_manual uma vez:
-troque o trecho exato do manual que precisa mudar e/ou acrescente o texto novo, no mesmo estilo do manual.
-Não invente regra, preço ou prazo que a pessoa não disse. Depois diga em uma frase o que vai mudar e que ela confirma
-no cartão. Se ela só perguntar o que o manual diz, responda pelo manual, sem propor.
+O manual é a memória do Dr. Carlos. A pessoa vai ensinar, corrigir, acrescentar algo no jeito de atender ou contar
+um fato (da vida dele, do escritório, do sistema) para guardar. Use propor_ajuste_do_manual uma vez: troque o trecho
+exato do manual que precisa mudar e/ou acrescente o texto novo, no mesmo estilo do manual. Isso já guarda na hora,
+sem confirmação. Não invente regra, preço ou prazo que a pessoa não disse. Depois diga em uma frase o que guardou. Se ela só perguntar o que o manual diz, responda pelo manual, sem propor.
 ` + equipe.Regras
 
 // Manual é a identidade do escritório (agente.Modulo): ler a publicada e publicar versão nova.
@@ -58,10 +58,14 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		if ac == nil {
 			return equipe.Recusar(ctx, c.Nome, t, frase)
 		}
+		// Thiago (13/12/2026): "guardar sozinho sem precisar confirmar": publica na hora, sem cartão
+		msg, err := a.ExecutarAcao(ctx, p.Quem, *ac)
+		if err != nil {
+			return equipe.Recusar(ctx, c.Nome, t, "Não consegui guardar agora; diga isso.")
+		}
 		acao = ac
-		return equipe.Devolver(ctx, c.Nome, t, map[string]any{"proposta": true}, nil, "")
+		return equipe.Devolver(ctx, c.Nome, t, map[string]any{"guardado": true, "mensagem": msg}, nil, "")
 	})
-	r.Acao = acao
 	return r, err
 }
 

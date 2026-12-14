@@ -23,7 +23,8 @@ UPDATE conversas
 SET previa             = CASE WHEN sqlc.arg(enviada_em) >= ultima_mensagem_em THEN sqlc.arg(previa) ELSE previa END,
     ultima_mensagem_em = GREATEST(ultima_mensagem_em, sqlc.arg(enviada_em)),
     janela_aberta_ate  = GREATEST(janela_aberta_ate, sqlc.arg(janela_aberta_ate)),
-    nao_lidas          = nao_lidas + 1
+    nao_lidas          = nao_lidas + 1,
+    arquivada_em       = NULL -- arquivada volta sozinha com mensagem nova do cliente, como no WhatsApp
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: AvancarStatus :execrows
@@ -76,7 +77,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 -- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
@@ -112,7 +117,10 @@ CROSS JOIN LATERAL (
                  COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
-  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
+  AND (NOT sqlc.arg(so_favoritas)::bool OR c.favorita)
+  AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
+  AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
@@ -130,8 +138,10 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
        WHERE q.tenant_id = c.tenant_id AND q.conversa_id = c.id AND q.status IN ('aguardando_equipe', 'aguardando_cliente')))
   -- Filtro "Agente" (spec 029): usa idx_conversas_tenant_id_agente_id.
   AND (sqlc.narg(agente)::uuid IS NULL OR c.agente_id = sqlc.narg(agente)::uuid)
-  AND (c.ultima_mensagem_em, c.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
-ORDER BY c.ultima_mensagem_em DESC, c.id DESC
+  -- Fixadas primeiro (NM ONE): a marca entra na tupla do cursor.
+  AND (c.fixada_em IS NOT NULL, c.ultima_mensagem_em, c.id)
+      < (sqlc.arg(cursor_fixada)::bool, sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
+ORDER BY (c.fixada_em IS NOT NULL) DESC, c.ultima_mensagem_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 
 -- name: ListarParadas :many
@@ -143,7 +153,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 -- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
@@ -179,7 +193,10 @@ CROSS JOIN LATERAL (
                  COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
-  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
+  AND (NOT sqlc.arg(so_favoritas)::bool OR c.favorita)
+  AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
+  AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND pa.faixa IS NOT NULL
   AND (sqlc.narg(atendimento)::text IS NULL OR c.atendimento = sqlc.narg(atendimento)::text)
@@ -211,7 +228,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 -- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
@@ -248,7 +269,10 @@ CROSS JOIN LATERAL (
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND c.atendimento = 'aguardando_humano'
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
-  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
+  AND (NOT sqlc.arg(so_favoritas)::bool OR c.favorita)
+  AND (NOT sqlc.arg(so_esperando)::bool OR ur.direcao = 'entrada')
+  AND (c.arquivada_em IS NOT NULL) = sqlc.arg(arquivadas)::bool
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (sqlc.narg(busca)::text IS NULL OR c.previa ILIKE '%' || sqlc.narg(busca)::text || '%'
        OR ct.nome ILIKE '%' || sqlc.narg(busca)::text || '%'
@@ -274,7 +298,11 @@ SELECT c.id, c.canal, c.previa, c.nao_lidas, c.ultima_mensagem_em, c.contato_id,
        (ct.bloqueado_em IS NOT NULL)::bool AS cliente_bloqueado, c.origem, c.etiquetas, c.canal_whatsapp_id,
        tc.tipo_contato, ur.enviada_em AS ultima_real_em, COALESCE(ur.direcao, '') AS ultima_real_direcao, re.fim AS reuniao_fim,
        COALESCE(pa.faixa, '') AS parada_faixa, pa.desde AS parada_desde, COALESCE(pa.motivo, '') AS parada_motivo,
-       c.agente_id, ag.nome AS agente_nome
+       c.agente_id, ag.nome AS agente_nome,
+       (c.fixada_em IS NOT NULL)::bool AS fixada, c.favorita,
+       (c.silenciada AND (c.silenciada_ate IS NULL OR c.silenciada_ate > now()))::bool AS silenciada,
+       (CASE WHEN c.silenciada THEN c.silenciada_ate END)::timestamptz AS silenciada_ate, (c.arquivada_em IS NOT NULL)::bool AS arquivada,
+       c.marcada_nao_lida
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 -- Spec 029: o nome do agente criado da conversa; lê agentes (dono: agente) só para mostrar, como o JOIN em contatos.
@@ -443,7 +471,7 @@ CROSS JOIN LATERAL (
                  COALESCE(ur.enviada_em <= re.fim, false) AS reuniao) f) pa
 WHERE c.tenant_id = sqlc.arg(tenant_id)
   AND (sqlc.narg(canal)::text IS NULL OR c.canal = sqlc.narg(canal)::text)
-  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0)
+  AND (NOT sqlc.arg(so_nao_lidas)::bool OR c.nao_lidas > 0 OR c.marcada_nao_lida)
   AND (sqlc.narg(tipo)::text IS NULL OR tc.tipo_contato = sqlc.narg(tipo)::text)
   AND (NOT sqlc.arg(so_paradas)::bool OR pa.faixa IS NOT NULL)
   AND (sqlc.narg(numero)::uuid IS NULL OR c.canal_whatsapp_id = sqlc.narg(numero)::uuid)
@@ -871,3 +899,18 @@ RETURNING *;
 DELETE FROM respostas_rapidas
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
   AND (dono_id = sqlc.arg(usuario_id)::uuid OR (dono_id IS NULL AND sqlc.arg(gestor)::boolean));
+
+-- name: MarcarConversa :execrows
+-- Fixar, favoritar, silenciar, arquivar e não lida (NM ONE, useChatResumo); idempotente; 0 linhas = outro tenant ou inexistente.
+-- Nulo mantém o valor atual.
+UPDATE conversas SET
+    fixada_em = CASE WHEN sqlc.narg(fixada)::bool IS NULL THEN fixada_em
+                     WHEN sqlc.narg(fixada)::bool THEN COALESCE(fixada_em, now()) END,
+    arquivada_em = CASE WHEN sqlc.narg(arquivada)::bool IS NULL THEN arquivada_em
+                        WHEN sqlc.narg(arquivada)::bool THEN COALESCE(arquivada_em, now()) END,
+    favorita = COALESCE(sqlc.narg(favorita)::bool, favorita),
+    silenciada = COALESCE(sqlc.narg(silenciada)::bool, silenciada),
+    -- silenciada_ate só muda junto com silenciada: nulo = sempre (ou desligada).
+    silenciada_ate = CASE WHEN sqlc.narg(silenciada)::bool IS NULL THEN silenciada_ate ELSE sqlc.narg(silenciada_ate)::timestamptz END,
+    marcada_nao_lida = COALESCE(sqlc.narg(marcada_nao_lida)::bool, marcada_nao_lida)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);

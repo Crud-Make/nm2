@@ -20,6 +20,7 @@ interface Props {
   aoFecharComEsc: () => void;
   donoPlataforma: boolean;
   nome: string;
+  fotoUrl?: string;
   escritorio: string;
   tema: Tema;
   aoMudarTema: (tema: Tema) => void;

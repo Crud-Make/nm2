@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { useCriarModelo } from "../api/barema";
-import { AREAS, LISTA_DE_AREAS } from "../estilos";
+import { useAreas } from "../api/clientes";
 import { SELECAO } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 
@@ -32,7 +32,7 @@ function useEnvio(aoFechar: () => void) {
       {
         nome,
         itens,
-        area: LISTA_DE_AREAS.find((a) => a === dados.get("area")),
+        area: texto("area") || undefined,
         tipoDemanda: tipo === "" ? undefined : tipo,
       },
       {
@@ -52,7 +52,11 @@ function useEnvio(aoFechar: () => void) {
 export function NovoModeloBarema({ aoFechar }: { aoFechar: () => void }) {
   const { enviar, erro, pendente } = useEnvio(aoFechar);
   return (
-    <form onSubmit={enviar} aria-label="Novo barema" className="space-y-3 rounded-lg border p-3">
+    <form
+      onSubmit={enviar}
+      aria-label="Novo barema"
+      className="space-y-3 rounded-lg border p-3"
+    >
       <CamposDoModelo />
       {erro !== undefined && (
         <p role="alert" className="text-sm text-destructive">
@@ -72,6 +76,7 @@ export function NovoModeloBarema({ aoFechar }: { aoFechar: () => void }) {
 }
 
 function CamposDoModelo() {
+  const { data: areas = [] } = useAreas();
   return (
     <>
       <div className="grid gap-3 sm:grid-cols-2">
@@ -83,9 +88,9 @@ function CamposDoModelo() {
           <span className={ROTULO}>Área jurídica</span>
           <select name="area" defaultValue="" className={SELECAO}>
             <option value="">Opcional...</option>
-            {LISTA_DE_AREAS.map((a) => (
-              <option key={a} value={a}>
-                {AREAS[a].rotulo}
+            {areas.map((a) => (
+              <option key={a.chave} value={a.chave}>
+                {a.rotulo}
               </option>
             ))}
           </select>

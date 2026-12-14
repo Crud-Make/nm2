@@ -24,7 +24,8 @@ set -a; . "$raiz/.env"; set +a
 
 # a cor no ar é a porta gravada; a primeira vez (serviço antigo sem cor) conta como 8080
 atual="$(cat "$logs/porta-no-ar" 2>/dev/null || echo 8080)"
-nova=$([ "$atual" = 8080 ] && echo 8081 || echo 8080)
+# 8081 é da Evolution (decisão 031)
+nova=$([ "$atual" = 8080 ] && echo 8082 || echo 8080)
 
 docker compose -f "$raiz/compose.yaml" up -d --wait postgres
 (cd api && go build -ldflags "-X main.versao=${alvo:0:7}" -o "$logs/nm-$nova" ./cmd/nm)
@@ -35,6 +36,10 @@ node="$(cat .node-version)"
 (cd web && fnm exec --using="$node" pnpm install --frozen-lockfile --prefer-offline)
 (cd web && fnm exec --using="$node" pnpm exec vite build --outDir "dist-${alvo:0:7}" --emptyOutDir)
 
+# Unidades do systemd vêm do repo: mudou em infra/vps, vale nesta rodada.
+cp infra/vps/*.service infra/vps/*.timer "$HOME/.config/systemd/user/"
+systemctl --user daemon-reload
+systemctl --user enable --now nm-saude.timer
 systemctl --user restart "nm-api@$nova"
 for _ in $(seq 60); do
   curl -fsS -o /dev/null "http://127.0.0.1:$nova/readyz" 2>/dev/null && break
@@ -50,6 +55,9 @@ fi
 [ -L web/dist ] || rm -rf web/dist
 ln -sfn "dist-${alvo:0:7}" web/dist.novo && mv -T web/dist.novo web/dist
 systemctl --user stop "nm-api@$atual" nm-api 2>/dev/null || true
+# no boot sobe só a cor no ar
+systemctl --user disable "nm-api@$atual" nm-api 2>/dev/null || true
+systemctl --user enable "nm-api@$nova"
 echo "$nova" > "$logs/porta-no-ar"
 echo "$alvo" > "$logs/versao-no-ar"
 # guarda as 3 últimas builds do front, para voltar atrás na mão

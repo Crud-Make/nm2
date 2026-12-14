@@ -12,9 +12,13 @@ const SITUACAO: Record<Exclude<Alteracao["estado"], "pendente">, string> = {
 function Trecho({ alteracao }: { alteracao: Alteracao }) {
   return (
     <p className="max-h-40 overflow-y-auto text-sm whitespace-pre-wrap">
-      {alteracao.antes !== "" && <del className="alteracao-removida">{alteracao.antes}</del>}
+      {alteracao.antes !== "" && (
+        <del className="alteracao-removida">{alteracao.antes}</del>
+      )}
       {alteracao.antes !== "" && alteracao.depois !== "" && " "}
-      {alteracao.depois !== "" && <ins className="alteracao-inserida">{alteracao.depois}</ins>}
+      {alteracao.depois !== "" && (
+        <ins className="alteracao-inserida">{alteracao.depois}</ins>
+      )}
     </p>
   );
 }
@@ -25,7 +29,10 @@ export function AlteracaoProposta(p: {
   podeAceitar: boolean;
 }) {
   const { alteracao, decisoes } = p;
-  const onde = alteracao.paragrafo === undefined ? "" : ` · parágrafo ${alteracao.paragrafo}`;
+  const onde =
+    alteracao.paragrafo === undefined
+      ? ""
+      : ` · parágrafo ${alteracao.paragrafo}`;
   return (
     <li className="space-y-1.5 border-t border-border pt-2">
       <p className="text-xs text-muted-foreground tabular-nums">
@@ -56,7 +63,13 @@ export function AlteracaoProposta(p: {
   );
 }
 
-function BotoesDeTodas({ decisoes, podeAceitar }: { decisoes: Decisoes; podeAceitar: boolean }) {
+function BotoesDeTodas({
+  decisoes,
+  podeAceitar,
+}: {
+  decisoes: Decisoes;
+  podeAceitar: boolean;
+}) {
   return (
     <div className="flex gap-2">
       <Button
@@ -79,7 +92,11 @@ function BotoesDeTodas({ decisoes, podeAceitar }: { decisoes: Decisoes; podeAcei
 }
 
 // "Aceitar todas" grava uma versão só; sem texto não salvo para não perder o que a pessoa digitou
-export function DecidirTodas(p: { pendentes: number; decisoes: Decisoes; podeAceitar: boolean }) {
+export function DecidirTodas(p: {
+  pendentes: number;
+  decisoes: Decisoes;
+  podeAceitar: boolean;
+}) {
   const { pendentes, decisoes } = p;
   if (pendentes === 0 && decisoes.aviso === null) return null;
   return (
@@ -87,7 +104,9 @@ export function DecidirTodas(p: { pendentes: number; decisoes: Decisoes; podeAce
       {pendentes > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm tabular-nums">
-            {pendentes === 1 ? "1 alteração pendente" : `${pendentes} alterações pendentes`}
+            {pendentes === 1
+              ? "1 alteração pendente"
+              : `${pendentes} alterações pendentes`}
           </p>
           <BotoesDeTodas decisoes={decisoes} podeAceitar={p.podeAceitar} />
         </div>

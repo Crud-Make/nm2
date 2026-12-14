@@ -27,6 +27,10 @@ type Movimentacao struct {
 	Texto         string
 	Leitura       *Leitura
 	Prazo         *Prazo
+	Ciencia       *Ciencia
+	Advogado      *Cliente // mesmo formato {id, nome}: o Responsavel do contrato
+	Caixa         *Cliente // caixa de e-mail por onde chegou, {id, nome} (spec 073)
+	Tribunal      string
 }
 
 // Leitura é o que o Leitor (ou a equipe, que vence) gravou; nula enquanto não foi lida.
@@ -83,13 +87,26 @@ type movimentacaoJSON struct {
 	Texto         string       `json:"texto,omitempty"`
 	Leitura       *leituraJSON `json:"leitura,omitempty"`
 	Prazo         *prazoJSON   `json:"prazo,omitempty"`
+	Ciencia       *cienciaJSON `json:"ciencia,omitempty"`
+	Advogado      *clienteJSON `json:"advogado,omitempty"`
+	Caixa         *clienteJSON `json:"caixa,omitempty"`
+	Tribunal      string       `json:"tribunal,omitempty"`
 }
 
 func (m Movimentacao) paraJSON() movimentacaoJSON {
 	j := movimentacaoJSON{
 		ID: m.ID.String(), ProcessoID: m.ProcessoID.String(), NumeroCNJ: m.NumeroCNJ, Origem: m.Origem,
 		Assunto: m.Assunto, Remetente: m.Remetente, RecebidoEm: m.RecebidoEm,
-		DataMovimento: m.DataMovimento.Format(time.DateOnly), Texto: m.Texto,
+		DataMovimento: m.DataMovimento.Format(time.DateOnly), Texto: m.Texto, Tribunal: m.Tribunal,
+	}
+	if c := m.Ciencia; c != nil {
+		j.Ciencia = &cienciaJSON{Em: c.Em, Por: clienteJSON{ID: c.Por.ID.String(), Nome: c.Por.Nome}}
+	}
+	if a := m.Advogado; a != nil {
+		j.Advogado = &clienteJSON{ID: a.ID.String(), Nome: a.Nome}
+	}
+	if c := m.Caixa; c != nil {
+		j.Caixa = &clienteJSON{ID: c.ID.String(), Nome: c.Nome}
 	}
 	if m.Cliente != nil {
 		j.Cliente = &clienteJSON{ID: m.Cliente.ID.String(), Nome: m.Cliente.Nome}

@@ -33,7 +33,7 @@ import (
 // montarFila registra os workers e os jobs periódicos e liga a fila aos módulos que enfileiram.
 func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
-	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token))
+	river.AddWorker(workers, midia.NewBaixador(e.midias, e.wa.Token, e.ev.Baixar))
 	river.AddWorker(workers, whatsapp.NewProcessador(pool))
 	river.AddWorker(workers, instagram.NewProcessador(pool))
 	river.AddWorker(workers, conversa.NewFalhadorDePresas(pool))
@@ -77,6 +77,14 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 // a transcrição usa a chave da OpenAI da Central (decisão 018, spec 025) dentro do teto de gasto (spec 023).
 func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos) {
 	m.minutas.LigarLegislacao(leitorArtigos(pool))
+	m.minutas.LigarTeto(minutas.Teto{ // consenso (spec 066-C)
+		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
+		},
+		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "minutas_consenso", centavos)
+		},
+	})
 	river.AddWorker(workers, minutas.NewGerador(m.minutas))
 	river.AddWorker(workers, minutas.NovoExtrator(m.arquivos))
 	// Sem Client.Timeout: o prazo é por parte, pelo contexto (transcricao.PrazoChamada).
@@ -85,11 +93,13 @@ func ligarMinutas(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool,
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "transcricao", centavos)
 		},
 	}))
 	river.AddWorker(workers, minutas.NewRevisor(m.minutas))
 	river.AddWorker(workers, minutas.NewRespondedor(m.minutas))
+	m.minutas.LigarPesquisaProfunda(buscasPesquisa(cfg, pool, m.base))
+	river.AddWorker(workers, minutas.NewPesquisador(m.minutas))
 }
 
 // ligarNaFila entrega a fila aos módulos que enfileiram: o worker nasce antes do cliente do River.

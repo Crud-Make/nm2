@@ -15,6 +15,7 @@ function classeDoBloco(recolhido: boolean) {
 
 interface Props {
   nome: string;
+  fotoUrl?: string;
   escritorio: string;
   recolhido: boolean;
   tema: Tema;
@@ -48,7 +49,9 @@ function temaAplicadoEscuro(tema: Tema) {
 
 export function RodapeDoMenu(props: Props) {
   const escuro = temaAplicadoEscuro(props.tema);
-  const rotuloTema = escuro ? "Mudar para o tema claro" : "Mudar para o tema escuro";
+  const rotuloTema = escuro
+    ? "Mudar para o tema claro"
+    : "Mudar para o tema escuro";
   return (
     <div
       className={cn(
@@ -73,7 +76,14 @@ export function RodapeDoMenu(props: Props) {
   );
 }
 
-function Conta({ nome, escritorio, recolhido, aoSair, saindo }: Props) {
+function Conta({
+  nome,
+  fotoUrl,
+  escritorio,
+  recolhido,
+  aoSair,
+  saindo,
+}: Props) {
   return (
     <MenuSuspenso
       rotulo={`Conta de ${nome}`}
@@ -81,15 +91,25 @@ function Conta({ nome, escritorio, recolhido, aoSair, saindo }: Props) {
       classeDoBloco={classeDoBloco(recolhido)}
       classe={BOTAO}
       icone={
-        <span className="grid h-6 w-6 place-items-center rounded-full bg-[#2864FF]/20 text-[10px] font-medium text-[#2864FF]">
-          {iniciais(nome)}
-        </span>
+        fotoUrl ? (
+          <img
+            src={fotoUrl}
+            alt=""
+            className="h-6 w-6 rounded-full object-cover"
+          />
+        ) : (
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#2864FF]/20 text-[10px] font-medium text-[#2864FF]">
+            {iniciais(nome)}
+          </span>
+        )
       }
     >
       {(fechar) => (
         <>
           <p className="truncate px-2 pt-2 text-sm font-medium">{nome}</p>
-          <p className="truncate px-2 pb-2 text-[11px] text-muted-foreground">{escritorio}</p>
+          <p className="truncate px-2 pb-2 text-[11px] text-muted-foreground">
+            {escritorio}
+          </p>
           <div role="separator" className="my-1 h-px bg-border" />
           <button
             type="button"
@@ -110,7 +130,12 @@ function Conta({ nome, escritorio, recolhido, aoSair, saindo }: Props) {
   );
 }
 
-function Configuracoes({ donoPlataforma, recolhido, configAtiva, aoEscolher }: Props) {
+function Configuracoes({
+  donoPlataforma,
+  recolhido,
+  configAtiva,
+  aoEscolher,
+}: Props) {
   const itens = itensDeConfiguracao(donoPlataforma);
   // sem item (quem não é dono): sem botão, para não ter menu vazio
   if (itens.length === 0) return null;
@@ -125,7 +150,12 @@ function Configuracoes({ donoPlataforma, recolhido, configAtiva, aoEscolher }: P
     >
       {(fechar) =>
         itens.map((item) => (
-          <LinkDaConfig key={item.id} item={item} aoEscolher={aoEscolher} aoFechar={fechar} />
+          <LinkDaConfig
+            key={item.id}
+            item={item}
+            aoEscolher={aoEscolher}
+            aoFechar={fechar}
+          />
         ))
       }
     </MenuSuspenso>

@@ -44,6 +44,7 @@ WHERE t.tenant_id = @tenant_id
   AND (sqlc.narg(responsavel_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(responsavel_id))
   AND (sqlc.narg(status)::text IS NULL OR t.status = sqlc.narg(status))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR t.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(contato_id)::uuid IS NULL OR t.contato_id = sqlc.narg(contato_id))
   AND (sqlc.narg(processo_id)::uuid IS NULL OR t.processo_id = sqlc.narg(processo_id))
   AND (sqlc.narg(audiencia_id)::uuid IS NULL OR t.audiencia_id = sqlc.narg(audiencia_id))
   AND (sqlc.narg(fatal)::boolean IS NULL
@@ -69,6 +70,7 @@ WHERE t.tenant_id = @tenant_id
   AND (sqlc.narg(responsavel_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(responsavel_id))
   AND (sqlc.narg(status)::text IS NULL OR t.status = sqlc.narg(status))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR t.cliente_id = sqlc.narg(cliente_id))
+  AND (sqlc.narg(contato_id)::uuid IS NULL OR t.contato_id = sqlc.narg(contato_id))
   AND (sqlc.narg(processo_id)::uuid IS NULL OR t.processo_id = sqlc.narg(processo_id))
   AND (sqlc.narg(audiencia_id)::uuid IS NULL OR t.audiencia_id = sqlc.narg(audiencia_id))
   AND (sqlc.narg(fatal)::boolean IS NULL

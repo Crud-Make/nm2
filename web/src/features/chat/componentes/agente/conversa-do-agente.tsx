@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
@@ -8,7 +9,6 @@ import type { ConversaChat } from "../../api/chat";
 import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
-import { ExemplosDoAgente } from "./exemplos";
 import { IconeDoAgente } from "./icone-do-agente";
 import {
   ChaveOuvirRespostas,
@@ -19,21 +19,20 @@ import {
 import { useRespondendo } from "./respondendo";
 
 function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorrigir: () => void }) {
-  const fim = useRef<HTMLDivElement>(null);
-  // rola ao chegar mensagem nova e ao aparecer o "está respondendo"
+  const caixa = useRef<HTMLDivElement>(null);
+  // rola só a caixa (não a página) ao chegar mensagem nova e ao aparecer o "está respondendo"
   const alvo = p.respondendo ? "respondendo" : p.mensagens.at(-1)?.id;
   useEffect(() => {
-    if (alvo !== undefined) fim.current?.scrollIntoView?.();
+    if (alvo !== undefined && caixa.current) caixa.current.scrollTop = caixa.current.scrollHeight;
   }, [alvo]);
   return (
-    <div className="flex-1 overflow-y-auto p-4">
-      <ul className="space-y-1.5">
+    <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
+      <ul className="mx-auto max-w-3xl space-y-6">
         {p.mensagens.map((m) => (
           <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
         ))}
       </ul>
       {p.respondendo && <Respondendo />}
-      <div ref={fim} />
     </div>
   );
 }
@@ -42,7 +41,6 @@ function Corpo(p: {
   q: ReturnType<typeof useMensagens>;
   mensagens: MensagemChat[];
   respondendo: boolean;
-  aoEscolher: (texto: string) => void;
   aoCorrigir: () => void;
 }) {
   if (p.q.isPending) {
@@ -64,7 +62,7 @@ function Corpo(p: {
     );
   }
   if (p.mensagens.length === 0 && !p.respondendo) {
-    return <ExemplosDoAgente aoEscolher={p.aoEscolher} />;
+    return <div className="flex-1" />;
   }
   return (
     <Historico mensagens={p.mensagens} respondendo={p.respondendo} aoCorrigir={p.aoCorrigir} />
@@ -98,17 +96,12 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   const espera = useRespondendo(mensagens);
   useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
   useLerRespostaNova(ouvir, q.isSuccess, mensagens.at(-1));
-  const escolher = (t: string) => {
-    setTexto(t);
-    campo.current?.focus();
-  };
   return (
     <>
       <Corpo
         q={q}
         mensagens={mensagens}
         respondendo={espera.respondendo}
-        aoEscolher={escolher}
         aoCorrigir={() => campo.current?.focus()}
       />
       <ComposerDoAgente
@@ -124,7 +117,12 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
 }
 
 // a conversa só da pessoa com o agente: sem participantes nem detalhes (spec 057, decisão 1)
-export function ConversaDoAgente(p: { conversa: ConversaChat; aoVoltar: () => void }) {
+// menu: no app do celular o botão da esquerda abre a lista de conversas em vez de voltar
+export function ConversaDoAgente(p: {
+  conversa: ConversaChat;
+  aoVoltar: () => void;
+  menu?: boolean;
+}) {
   const marcar = useMarcarLida().mutate;
   const marcada = useRef<string | null>(null);
   const ouvir = useOuvirRespostas();
@@ -135,11 +133,16 @@ export function ConversaDoAgente(p: { conversa: ConversaChat; aoVoltar: () => vo
   }, [p.conversa.id, marcar]);
   return (
     <section aria-label={NOME_DO_AGENTE} className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex items-center gap-2 border-b px-4 py-3">
-        <Button variante="contorno" className="h-7 text-xs md:hidden" onClick={p.aoVoltar}>
-          Voltar
+      <header className="flex items-center gap-2 px-3 py-2">
+        <Button
+          variante="contorno"
+          className={cn("h-8 px-3 text-xs", !p.menu && "md:hidden")}
+          aria-label={p.menu ? "Abrir conversas" : undefined}
+          onClick={p.aoVoltar}
+        >
+          {p.menu ? "☰" : "Voltar"}
         </Button>
-        <IconeDoAgente className="size-5 text-muted-foreground" />
+        {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
         <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
       </header>

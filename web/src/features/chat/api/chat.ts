@@ -13,12 +13,14 @@ export const chaves = {
   listas: ["chat", "conversas"] as const,
   conversas: (filtro: FiltroChat, busca: string) => ["chat", "conversas", filtro, busca] as const,
   naoLidas: ["chat", "nao-lidas"] as const,
+  mencoes: ["chat", "mencoes"] as const,
   equipe: ["chat", "equipe"] as const,
 };
 
 function releLista(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: chaves.listas });
   void qc.invalidateQueries({ queryKey: chaves.naoLidas });
+  void qc.invalidateQueries({ queryKey: chaves.mencoes }); // ler zera as marcações (spec 074, cenário 10)
 }
 
 export function useConversas(filtro: FiltroChat, busca: string) {

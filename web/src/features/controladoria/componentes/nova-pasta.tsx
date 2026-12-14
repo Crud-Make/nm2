@@ -4,12 +4,22 @@ import { ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import { useCriarPasta, useEquipe, type NovaPasta } from "../api/clientes";
-import { AREAS, LISTA_DE_AREAS } from "../estilos";
+import {
+  useAreas,
+  useCriarPasta,
+  useEquipe,
+  type NovaPasta,
+} from "../api/clientes";
 import { SELECAO } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 
-type CampoComErro = "nome" | "area" | "cpfCnpj" | "nascimento" | "responsavel" | "geral";
+type CampoComErro =
+  | "nome"
+  | "area"
+  | "cpfCnpj"
+  | "nascimento"
+  | "responsavel"
+  | "geral";
 
 // o 422 diz no título qual campo falhou (api/internal/controladoria/criar.go:30-40)
 export function campoDoErro(titulo: string): CampoComErro {
@@ -28,7 +38,7 @@ function lerFormulario(dados: FormData): NovaPasta {
   };
   return {
     nome: texto("nome") ?? "",
-    area: LISTA_DE_AREAS.find((a) => a === dados.get("area")) ?? "civel",
+    area: String(dados.get("area") ?? ""),
     cpfCnpj: texto("cpfCnpj"),
     telefone: texto("telefone"),
     email: texto("email"),
@@ -41,17 +51,20 @@ function lerFormulario(dados: FormData): NovaPasta {
 
 type Mensagem = (campo: CampoComErro) => string | undefined;
 
-function useEnvio(aoFechar: () => void) {
+// criada, a tela abre a pasta nova (spec 071, cenário 8; NewClientePastaModal.tsx:68)
+function useEnvio(aoCriar: (id: string) => void) {
   const [chave] = useState(() => crypto.randomUUID());
   const [erro, setErro] = useState<{ campo: CampoComErro; texto: string }>();
   const criar = useCriarPasta();
   const falhou = (e: Error) => {
-    const titulo = e instanceof ErroDaApi && e.status === 422 ? e.titulo : undefined;
+    const titulo =
+      e instanceof ErroDaApi && e.status === 422 ? e.titulo : undefined;
     setErro(
       titulo === undefined
         ? {
             campo: "geral",
-            texto: "Não foi possível criar a pasta. Confira a conexão e tente de novo.",
+            texto:
+              "Não foi possível criar a pasta. Confira a conexão e tente de novo.",
           }
         : { campo: campoDoErro(titulo), texto: titulo },
     );
@@ -65,14 +78,23 @@ function useEnvio(aoFechar: () => void) {
     if (dados.get("area") === "")
       return setErro({ campo: "area", texto: "Selecione a área jurídica" });
     setErro(undefined);
-    criar.mutate({ pasta, chave }, { onSuccess: aoFechar, onError: falhou });
+    criar.mutate(
+      { pasta, chave },
+      { onSuccess: (nova) => aoCriar(nova.id), onError: falhou },
+    );
   };
-  const msg: Mensagem = (campo) => (erro?.campo === campo ? erro.texto : undefined);
+  const msg: Mensagem = (campo) =>
+    erro?.campo === campo ? erro.texto : undefined;
   return { enviar, msg, pendente: criar.isPending };
 }
 
-export function NovaPastaDoCliente({ aoFechar }: { aoFechar: () => void }) {
-  const { enviar, msg, pendente } = useEnvio(aoFechar);
+interface PropsDaNovaPasta {
+  aoFechar: () => void;
+  aoCriar: (id: string) => void;
+}
+
+export function NovaPastaDoCliente({ aoFechar, aoCriar }: PropsDaNovaPasta) {
+  const { enviar, msg, pendente } = useEnvio(aoCriar);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <form
@@ -83,8 +105,12 @@ export function NovaPastaDoCliente({ aoFechar }: { aoFechar: () => void }) {
         onSubmit={enviar}
         className="max-h-full w-full max-w-lg space-y-4 overflow-y-auto rounded-xl border bg-card p-5 shadow-lg"
       >
-        <h2 id="titulo-nova-pasta" className="flex items-center gap-2 font-semibold">
-          <Icone nome="pasta" classe="size-5 text-primary" /> Nova Pasta do Cliente
+        <h2
+          id="titulo-nova-pasta"
+          className="flex items-center gap-2 font-semibold"
+        >
+          <Icone nome="pasta" classe="size-5 text-primary" /> Nova Pasta do
+          Cliente
         </h2>
         <DadosDoCliente msg={msg} />
         <AreaEResponsaveis msg={msg} />
@@ -120,7 +146,11 @@ function DadosDoCliente({ msg }: { msg: Mensagem }) {
           <Input name="telefone" type="tel" />
         </Campo>
         <Campo rotulo="Data de nascimento" erro={msg("nascimento")}>
-          <Input name="nascimento" type="date" aria-invalid={msg("nascimento") !== undefined} />
+          <Input
+            name="nascimento"
+            type="date"
+            aria-invalid={msg("nascimento") !== undefined}
+          />
         </Campo>
         <Campo rotulo="Email">
           <Input name="email" type="email" />
@@ -134,7 +164,7 @@ function DadosDoCliente({ msg }: { msg: Mensagem }) {
 }
 
 function AreaEResponsaveis({ msg }: { msg: Mensagem }) {
-  const { data: equipe = [] } = useEquipe();
+  const [equipe, areas] = [useEquipe().data ?? [], useAreas().data ?? []];
   return (
     <>
       <Campo rotulo="Área jurídica *" erro={msg("area")}>
@@ -145,9 +175,9 @@ function AreaEResponsaveis({ msg }: { msg: Mensagem }) {
           aria-invalid={msg("area") !== undefined}
         >
           <option value="">Selecionar...</option>
-          {LISTA_DE_AREAS.map((a) => (
-            <option key={a} value={a}>
-              {AREAS[a].rotulo}
+          {areas.map((a) => (
+            <option key={a.id} value={a.chave}>
+              {a.rotulo}
             </option>
           ))}
         </select>
@@ -156,7 +186,11 @@ function AreaEResponsaveis({ msg }: { msg: Mensagem }) {
         {(["advogadoId", "estagiarioId"] as const).map((nome) => (
           <Campo
             key={nome}
-            rotulo={nome === "advogadoId" ? "Advogado responsável" : "Estagiário responsável"}
+            rotulo={
+              nome === "advogadoId"
+                ? "Advogado responsável"
+                : "Estagiário responsável"
+            }
             erro={nome === "advogadoId" ? msg("responsavel") : undefined}
           >
             <select name={nome} defaultValue="" className={SELECAO}>
@@ -174,7 +208,15 @@ function AreaEResponsaveis({ msg }: { msg: Mensagem }) {
   );
 }
 
-function Campo({ rotulo, erro, children }: { rotulo: string; erro?: string; children: ReactNode }) {
+function Campo({
+  rotulo,
+  erro,
+  children,
+}: {
+  rotulo: string;
+  erro?: string;
+  children: ReactNode;
+}) {
   return (
     <div className="space-y-1.5">
       <label className="block space-y-1.5">

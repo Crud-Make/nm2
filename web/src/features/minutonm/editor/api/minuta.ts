@@ -17,7 +17,8 @@ export type AlteracaoMolde = components["schemas"]["AlteracaoMolde"];
 const chaves = {
   minuta: (id: string) => ["minutas", id] as const,
   versoes: (id: string) => ["minutas", id, "versoes"] as const,
-  versao: (id: string, numero: number) => ["minutas", id, "versoes", numero] as const,
+  versao: (id: string, numero: number) =>
+    ["minutas", id, "versoes", numero] as const,
   timbrado: ["timbrado"] as const,
 };
 
@@ -26,8 +27,12 @@ export function useMinuta(id: string) {
   return useQuery({
     queryKey: chaves.minuta(id),
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/minutas/{id}", { params: { path: { id } } }), "ler minuta"),
-    refetchInterval: (consulta) => (consulta.state.data?.estado === "gerando" ? 3000 : false),
+      exigir(
+        await cliente.GET("/v1/minutas/{id}", { params: { path: { id } } }),
+        "ler minuta",
+      ),
+    refetchInterval: (consulta) =>
+      consulta.state.data?.estado === "gerando" ? 3000 : false,
   });
 }
 
@@ -36,13 +41,18 @@ export function useSalvarConteudo(id: string) {
   return useMutation({
     mutationFn: async (body: { conteudo: Conteudo; versaoBase: number }) =>
       exigir(
-        await cliente.PUT("/v1/minutas/{id}/conteudo", { params: { path: { id } }, body }),
+        await cliente.PUT("/v1/minutas/{id}/conteudo", {
+          params: { path: { id } },
+          body,
+        }),
         "salvar minuta",
       ),
     // a versão nova vale já na tela (ex.: o Molde perde a formatação do modelo depois de salvar)
     onSuccess: (nova) => {
       queryClient.setQueryData<Minuta>(chaves.minuta(id), (antiga) =>
-        antiga === undefined ? antiga : { ...antiga, versaoAtual: nova.versaoAtual },
+        antiga === undefined
+          ? antiga
+          : { ...antiga, versaoAtual: nova.versaoAtual },
       );
       return queryClient.invalidateQueries({ queryKey: chaves.versoes(id) });
     },
@@ -54,7 +64,9 @@ export function useVersoes(id: string) {
     queryKey: chaves.versoes(id),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/minutas/{id}/versoes", { params: { path: { id } } }),
+        await cliente.GET("/v1/minutas/{id}/versoes", {
+          params: { path: { id } },
+        }),
         "listar versões",
       ).itens,
   });
@@ -80,7 +92,9 @@ export function useTimbrado() {
     queryKey: chaves.timbrado,
     staleTime: Infinity,
     queryFn: async () => {
-      const { data, response } = await cliente.GET("/v1/timbrado", { parseAs: "blob" });
+      const { data, response } = await cliente.GET("/v1/timbrado", {
+        parseAs: "blob",
+      });
       if (response.status === 404) return null;
       if (!response.ok || data === undefined) {
         throw new ErroDaApi(response.status, undefined, "ler timbrado");
@@ -104,19 +118,29 @@ export function useBaixarDocx(id: string) {
 
 // o servidor diz o motivo no title (503: outra conversão em andamento ou passou do tempo)
 function motivoDe(erro: unknown): string | undefined {
-  if (typeof erro !== "object" || erro === null || !("title" in erro)) return detalheDe(erro);
-  return detalheDe(erro) ?? (typeof erro.title === "string" ? erro.title : undefined);
+  if (typeof erro !== "object" || erro === null || !("title" in erro))
+    return detalheDe(erro);
+  return (
+    detalheDe(erro) ?? (typeof erro.title === "string" ? erro.title : undefined)
+  );
 }
 
 export function useBaixarPdf(id: string) {
   return useMutation({
     mutationFn: async () => {
-      const { data, error, response } = await cliente.GET("/v1/minutas/{id}/pdf", {
-        params: { path: { id } },
-        parseAs: "blob",
-      });
+      const { data, error, response } = await cliente.GET(
+        "/v1/minutas/{id}/pdf",
+        {
+          params: { path: { id } },
+          parseAs: "blob",
+        },
+      );
       if (!response.ok || data === undefined) {
-        throw new ErroComDetalhe(response.status, motivoDe(error), "baixar pdf");
+        throw new ErroComDetalhe(
+          response.status,
+          motivoDe(error),
+          "baixar pdf",
+        );
       }
       return data;
     },

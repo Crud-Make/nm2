@@ -70,7 +70,7 @@ func TestInterno_FalaQueNaoEComando(t *testing.T) {
 	b := novoInterno(t, classificou("nenhum", 0.9))
 	eb := b.equipe(t)
 	b.falar(t, &eb, "confirma")
-	if got := b.respostas(t, eb); !slices.Equal(got, []string{textoForaDoEscopo}) || len(b.modelo.Pedidos()) != 1 {
+	if got := b.respostas(t, eb); !slices.Equal(got, []string{textoForaDoEscopo}) || len(b.modelo.Pedidos()) != 2 { // classificador + chat livre (064)
 		t.Fatalf("sem cartão = %q", got)
 	}
 }

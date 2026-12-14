@@ -71,9 +71,20 @@ export const resumoDeExemplo = {
   preparacaoConcluida: 1,
 };
 
+const tiposDeExemplo = ["conciliacao", "una"].map((chave, i) => ({
+  id: `00000000-0000-4000-8000-00000000000${i}`,
+  tipo: "tipo_audiencia",
+  chave,
+  rotulo: chave === "una" ? "Una" : "Conciliação",
+  ordem: i + 1,
+  ativa: true,
+  propria: false,
+}));
+
 export function handlersBasicos(itens: AudienciaDaLista[] = [audienciaDeExemplo]) {
   return [
     http.get("*/v1/audiencias/resumo", () => HttpResponse.json(resumoDeExemplo)),
+    http.get("*/v1/listas/tipo_audiencia", () => HttpResponse.json(tiposDeExemplo)),
     http.get("*/v1/audiencias", () =>
       HttpResponse.json({ itens, total: itens.length, pagina: 1, porPagina: 50 }),
     ),

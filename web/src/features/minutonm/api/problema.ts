@@ -3,7 +3,12 @@ import { ErroDaApi } from "@/api/erro";
 // o `detail` do Problem Details diz o motivo legível (ex.: "sobrou dado pessoal no texto; confira…")
 export class ErroComDetalhe extends ErroDaApi {
   readonly detalhe: string | undefined;
-  constructor(status: number, detalhe: string | undefined, operacao: string, titulo?: string) {
+  constructor(
+    status: number,
+    detalhe: string | undefined,
+    operacao: string,
+    titulo?: string,
+  ) {
     super(status, titulo, operacao);
     this.detalhe = detalhe;
   }
@@ -29,9 +34,17 @@ function tituloDe(erro: unknown): string | undefined {
   return undefined;
 }
 
-export function exigirComDetalhe<T>({ data, error, response }: Resultado<T>, operacao: string): T {
+export function exigirComDetalhe<T>(
+  { data, error, response }: Resultado<T>,
+  operacao: string,
+): T {
   if (!response.ok || data === undefined) {
-    throw new ErroComDetalhe(response.status, detalheDe(error), operacao, tituloDe(error));
+    throw new ErroComDetalhe(
+      response.status,
+      detalheDe(error),
+      operacao,
+      tituloDe(error),
+    );
   }
   return data;
 }

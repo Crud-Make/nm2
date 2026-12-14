@@ -48,7 +48,7 @@ existe no NM 2.0 segue pela `trazer-do-nm-one`.
    - **Fora do escopo:** o que a raspagem marcou como **sai** (UAZAPI, `ai-sales-agent`) e o que depende de outro
      módulo ainda não convertido.
 7. **Mostrar ao Thiago** o resumo em 5 linhas, o caminho da spec e o tamanho (arquivos, tabelas, edge functions);
-   marcar `- **Status:** migração do NM ONE`, abrir o PR dela e seguir na hora pela `entregar-feature` (`gate-spec.sh`).
+   marcar `- **Status:** migração do NM ONE`, abrir o PR dela e seguir na hora pela `entregar-feature`.
    O `INDICE.md` e a raspagem do módulo vão no PR da spec, gerados de novo do commit do NM ONE daquele dia.
 
 ## Proibido

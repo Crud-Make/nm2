@@ -68,6 +68,9 @@ func (m *Modulo) Reservar(ctx context.Context, token string, inicio time.Time, m
 	if err != nil {
 		return Reserva{}, fmt.Errorf("config do agendamento gravada inválida: %w", err)
 	}
+	if r, err = comPessoaDoLink(ctx, db.New(m.pool), link.TenantID, r); err != nil {
+		return Reserva{}, err
+	}
 	p := reserva{link: link, cfg: cfg, regra: r, inicio: inicio, modalidade: modalidade}
 	p.google = m.ocupadosGoogle(ctx, link.TenantID, m.agora(), m.agora().AddDate(0, 0, r.horizonte+1))
 	var h HorarioLink

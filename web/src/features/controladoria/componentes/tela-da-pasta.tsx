@@ -1,138 +1,149 @@
-import { cn } from "cn";
-import { useState, type ComponentType } from "react";
+import { useState, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { usePasta, type Pasta } from "../api/pasta";
-import { AbaAnexosEBarema } from "./aba-anexos-e-barema";
-import { AbaFinanceiro } from "./aba-financeiro";
-import { AbaMinutoNM } from "./aba-minutonm";
-import { AbaProcessos } from "./aba-processos";
-import { AbaProducaoJuridica } from "./aba-producao-juridica";
-import { AbaWhatsApp } from "./aba-whatsapp";
-import { CabecalhoDaDemanda } from "./cabecalho-da-demanda";
-import { DadosPessoais } from "./dados-pessoais";
+import type { DaRota } from "./da-rota";
+import { DemandaDoCliente } from "./demanda-do-cliente";
 import { Icone } from "./icones";
-import { AINDA_NAO, Visao360 } from "./visao-360";
 
-// ordem do NM ONE (ClientePastaPage.tsx:220-230, cenário 21)
-const ABAS = [
-  "Visão 360º",
-  "Dados Pessoais",
-  "Anexos & Barema",
-  "Produção Jurídica",
-  "Processos",
-  "Agenda",
-  "Financeiro",
-  "WhatsApp",
-  "MinutoNM",
-] as const;
-type Aba = (typeof ABAS)[number];
-const LIGADAS = new Set<Aba>([
-  "Visão 360º",
-  "Dados Pessoais",
-  "Anexos & Barema",
-  "Produção Jurídica",
-  "Processos",
-  "Financeiro",
-  "WhatsApp",
-  "MinutoNM",
-]);
-
-// o que é de outra feature vem de quem monta a tela: ligações (spec 050) e minutas (spec 019)
-type DoContato = ComponentType<{ contatoId: string }>;
-
-interface DaRota {
-  ligacoes: DoContato;
-  minutas: DoContato;
-}
+export type { DaRota, DoContato, Escaneador, Navegacao } from "./da-rota";
 
 interface Props extends DaRota {
   id: string;
   aoVoltar: () => void;
 }
 
-export function TelaDaPasta({ id, ligacoes, minutas, aoVoltar }: Props) {
+// a pasta à esquerda e a conversa da equipe à direita, a peça principal, com 40% e a altura toda
+// (spec 074, cenários 8 e 11); abaixo de 1024px, botão flutuante "Conversa"
+export function TelaDaPasta({ id, aoVoltar, conversa, ...daRota }: Props) {
   const pasta = usePasta(id);
+  const [conversaAberta, setConversaAberta] = useState(false);
   return (
-    <main className="min-w-0 space-y-4 p-2 md:p-4">
-      <Button variante="fantasma" className="-ml-2 h-8 gap-1.5" onClick={aoVoltar}>
-        <Icone nome="anterior" /> Voltar para a lista de clientes
-      </Button>
-      {pasta.isPending ? (
-        <Carregando rotulo="Carregando pasta">
-          <Esqueleto className="h-12 w-2/3" />
-          <Esqueleto className="mt-4 h-40" />
-        </Carregando>
-      ) : pasta.isError ? (
-        ehStatus(pasta.error, 404) ? (
-          // de outro escritório, arquivada ou inexistente: a mesma frase (cenário 23)
-          <EstadoVazio titulo="Pasta não encontrada">
-            Ela pode ter sido apagada ou o link está errado.
-          </EstadoVazio>
-        ) : (
-          <EstadoErro
-            mensagem="Não foi possível abrir a pasta. Confira a conexão e tente de novo."
+    <div className="flex h-full min-h-0">
+      <main className="min-w-0 flex-1 overflow-y-auto p-3 md:p-6">
+        {pasta.isPending ? (
+          <Carregando rotulo="Carregando pasta">
+            <Esqueleto className="h-12 w-2/3" />
+            <Esqueleto className="mt-4 h-40" />
+          </Carregando>
+        ) : pasta.isError ? (
+          <FalhaDaPasta
+            erro={pasta.error}
+            aoVoltar={aoVoltar}
             aoTentar={() => void pasta.refetch()}
           />
-        )
-      ) : (
-        <ConteudoDaPasta pasta={pasta.data} ligacoes={ligacoes} minutas={minutas} />
-      )}
-    </main>
-  );
-}
-
-function ConteudoDaPasta({ pasta, ligacoes, minutas }: DaRota & { pasta: Pasta }) {
-  const [aba, setAba] = useState<Aba>("Visão 360º");
-  return (
-    <>
-      <CabecalhoDaDemanda key={pasta.id} pasta={pasta} />
-      <div role="tablist" className="flex gap-1 overflow-x-auto border-b">
-        {ABAS.map((a) => (
-          <button
-            key={a}
-            type="button"
-            role="tab"
-            aria-selected={a === aba}
-            onClick={() => setAba(a)}
-            className={cn(
-              "-mb-px shrink-0 border-b-2 px-3 py-2 text-xs",
-              a === aba
-                ? "border-primary font-medium text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
-            )}
+        ) : (
+          <ConteudoDaPasta
+            pasta={pasta.data}
+            aoVoltar={aoVoltar}
+            daRota={daRota}
+          />
+        )}
+      </main>
+      {pasta.isSuccess && (
+        <>
+          <aside className="hidden h-full w-2/5 shrink-0 border-l lg:block">
+            {conversa}
+          </aside>
+          <Button
+            className="fixed right-4 bottom-4 z-30 shadow-lg lg:hidden"
+            aria-expanded={conversaAberta}
+            onClick={() => setConversaAberta(true)}
           >
-            {a}
-          </button>
-        ))}
-      </div>
-      <div role="tabpanel" aria-label={aba}>
-        {aba === "Visão 360º" && <AbaVisao360 pasta={pasta} ligacoes={ligacoes} />}
-        {aba === "Dados Pessoais" && <DadosPessoais pasta={pasta} />}
-        {aba === "Anexos & Barema" && <AbaAnexosEBarema pastaId={pasta.id} />}
-        {aba === "Produção Jurídica" && <AbaProducaoJuridica pasta={pasta} />}
-        {aba === "Processos" && <AbaProcessos pasta={pasta} />}
-        {aba === "Financeiro" && <AbaFinanceiro pastaId={pasta.id} />}
-        {aba === "WhatsApp" && <AbaWhatsApp pasta={pasta} />}
-        {aba === "MinutoNM" && <AbaMinutoNM pasta={pasta} minutas={minutas} />}
-        {!LIGADAS.has(aba) && <EstadoVazio titulo={AINDA_NAO} />}
-      </div>
-    </>
+            Conversa
+          </Button>
+          {conversaAberta && (
+            <PainelDaConversa aoFechar={() => setConversaAberta(false)}>
+              {conversa}
+            </PainelDaConversa>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
-function AbaVisao360({ pasta, ligacoes: Historico }: { pasta: Pasta; ligacoes: DoContato }) {
+function FalhaDaPasta({
+  erro,
+  aoVoltar,
+  aoTentar,
+}: {
+  erro: unknown;
+  aoVoltar: () => void;
+  aoTentar: () => void;
+}) {
   return (
-    <>
-      <Visao360 pasta={pasta} />
-      {pasta.contatos.map((c) => (
-        <div key={c.id} className="mt-4">
-          <Historico contatoId={c.id} />
+    <div className="space-y-4">
+      <Button
+        variante="fantasma"
+        className="-ml-2 h-8 gap-1.5"
+        onClick={aoVoltar}
+      >
+        <Icone nome="anterior" /> Voltar para a lista de clientes
+      </Button>
+      {ehStatus(erro, 404) ? (
+        // de outro escritório, arquivada ou inexistente: a mesma frase (cenário 23)
+        <EstadoVazio titulo="Pasta não encontrada">
+          Ela pode ter sido apagada ou o link está errado.
+        </EstadoVazio>
+      ) : (
+        <EstadoErro
+          mensagem="Não foi possível abrir a pasta. Confira a conexão e tente de novo."
+          aoTentar={aoTentar}
+        />
+      )}
+    </div>
+  );
+}
+
+function ConteudoDaPasta({
+  pasta,
+  aoVoltar,
+  daRota,
+}: {
+  pasta: Pasta;
+  aoVoltar: () => void;
+  daRota: Omit<DaRota, "conversa">;
+}) {
+  return <DemandaDoCliente pasta={pasta} aoVoltar={aoVoltar} daRota={daRota} />;
+}
+
+function PainelDaConversa({
+  aoFechar,
+  children,
+}: {
+  aoFechar: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div
+      className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:hidden"
+      onClick={aoFechar}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Conversa da demanda"
+        onClick={(e) => e.stopPropagation()}
+        onKeyDown={(e) => e.key === "Escape" && aoFechar()}
+        className="flex h-full w-full max-w-md flex-col border-l bg-background shadow-lg"
+      >
+        <div className="flex justify-end border-b px-2 py-1.5">
+          <button
+            type="button"
+            autoFocus
+            aria-label="Fechar conversa"
+            onClick={aoFechar}
+            className="grid size-8 place-items-center rounded-lg hover:bg-pairar"
+          >
+            <Icone nome="fechar" />
+          </button>
         </div>
-      ))}
-    </>
+        <div className="min-h-0 flex-1">{children}</div>
+      </div>
+    </div>
   );
 }

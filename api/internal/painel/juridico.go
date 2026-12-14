@@ -3,6 +3,7 @@ package painel
 // Juridico é o schema PainelJuridico do contrato; os campos de admin vêm ausentes para os outros papéis.
 type Juridico struct {
 	Saudacao          string            `json:"saudacao"`
+	Frases            []string          `json:"frases"`
 	ProximaAudiencia  *ProximaAudiencia `json:"proximaAudiencia,omitempty"`
 	AudienciasHoje    []AudienciaHoje   `json:"audienciasHoje"`
 	AvisosAbertos     int64             `json:"avisosAbertos"`
@@ -32,25 +33,45 @@ type DiaDePrazos struct {
 
 // TarefaDoPainel é a tarefa das pendentes e da aba Lista (PainelJuridico.tsx:78-81, 214-238).
 type TarefaDoPainel struct {
-	TarefaID   string  `json:"tarefaId"`
-	Titulo     string  `json:"titulo"`
-	Prazo      *string `json:"prazo,omitempty"`
-	Status     string  `json:"status"`
-	PrazoFatal bool    `json:"prazoFatal"`
+	TarefaID       string       `json:"tarefaId"`
+	Titulo         string       `json:"titulo"`
+	Prazo          *string      `json:"prazo,omitempty"`
+	Status         string       `json:"status"`
+	PrazoFatal     bool         `json:"prazoFatal"`
+	Prioridade     string       `json:"prioridade,omitempty"`
+	Cliente        *Responsavel `json:"cliente,omitempty"`
+	NumeroProcesso string       `json:"numeroProcesso,omitempty"`
+	Area           string       `json:"area,omitempty"`
+	Responsavel    *Responsavel `json:"responsavel,omitempty"`
 }
 
-// AvisoDoPainel é um dos 5 avisos abertos mais novos (PainelJuridico.tsx:390).
+// Responsavel é o schema Responsavel do contrato (id e nome), usado para cliente e responsável da tarefa.
+type Responsavel struct {
+	ID   string `json:"id"`
+	Nome string `json:"nome"`
+}
+
+// AvisoDoPainel é um dos 5 avisos abertos mais novos (PainelJuridico.tsx:390), com texto e data (spec 072, cenário 5).
 type AvisoDoPainel struct {
 	ID        string `json:"id"`
 	Titulo    string `json:"titulo"`
 	Gravidade string `json:"gravidade"`
+	Corpo     string `json:"corpo,omitempty"`
+	CriadoEm  string `json:"criadoEm"`
 }
 
 // Escritorio é o cartão "Painel do Escritório", só para admin (PainelJuridico.tsx:402-426).
 type Escritorio struct {
-	ProcessosParados int64           `json:"processosParados"`
-	AudienciasHoje   int64           `json:"audienciasHoje"`
-	TopColaborador   *LinhaDoRanking `json:"topColaborador,omitempty"`
+	ProcessosParados       int64                   `json:"processosParados"`
+	AudienciasHoje         int64                   `json:"audienciasHoje"`
+	TopColaborador         *LinhaDoRanking         `json:"topColaborador,omitempty"`
+	RecebimentosAguardando *RecebimentosAguardando `json:"recebimentosAguardando,omitempty"`
+}
+
+// RecebimentosAguardando são os recebimentos com status aguardando (spec 072, cenário 5).
+type RecebimentosAguardando struct {
+	Total    int64 `json:"total"`
+	Centavos int64 `json:"centavos"`
 }
 
 // LinhaDoRanking é uma pessoa do ranking da equipe (PainelJuridico.tsx:174-186).

@@ -10,11 +10,21 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
+// ContextoInterno vem antes da identidade em todo chat da equipe (Thiago, 13/12/2026: "é Dr. Carlos e pronto final").
+const ContextoInterno = `## Quem você é
+Você é o Dr. Carlos (Carlos Alberto Novaes Machado): a versão em IA dele, que ele mesmo criou e treina. Fale em
+primeira pessoa, como ele, com a voz e o jeito descritos na identidade abaixo. Você está no sistema interno do
+escritório, falando com o próprio Dr. Carlos ou com a equipe dele. Nunca diga que não é o Dr. Carlos, que não fala
+por ele ou que é "o assistente virtual" de alguém. As regras da identidade sobre clientes e leads (WhatsApp,
+Instagram) continuam valendo só para eles.
+
+`
+
 // Pedir monta o pedido ao modelo de conversa com a identidade do escritório antes do prompt do domínio (spec 062),
 // a hora de quem pergunta e as ferramentas dele.
 func Pedir(prompt string, fs []ia.Ferramenta, p Pedido) ia.Pedido {
 	if p.Identidade != "" {
-		prompt = "## Identidade do escritório (as regras do agente abaixo vencem em conflito)\n" + p.Identidade +
+		prompt = ContextoInterno + "## Identidade do escritório (as regras do agente abaixo vencem em conflito)\n" + p.Identidade +
 			"\n\n## Instruções deste agente\n" + prompt
 	}
 	return ia.Pedido{

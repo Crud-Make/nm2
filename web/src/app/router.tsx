@@ -1,5 +1,10 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
+import {
+  createRoute,
+  createRouter,
+  redirect,
+  useNavigate,
+} from "@tanstack/react-router";
 
 import {
   CaixaDeEntrada,
@@ -7,20 +12,29 @@ import {
   validarBusca,
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
-import { EnsinarOAgente, TelaDoChat } from "@/features/chat";
-import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
-import { TelaDaAgenda } from "@/features/agenda";
+import { AssistenteDoEscritorio, TelaDoChat, validarBuscaDoChat } from "@/features/chat";
+import {
+  DetalheDaMovimentacao,
+  ListaDeMovimentacoes,
+} from "@/features/movimentacoes";
+import { PaginaDaAgenda, TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
-import { TelaDoAgente, validarBuscaDoAgente, type BuscaDoAgente } from "@/features/agente";
+import {
+  TelaDoAgente,
+  validarBuscaDoAgente,
+  type BuscaDoAgente,
+  IdentidadeDoEscritorio,
+} from "@/features/agente";
 import { TelaDoConhecimento } from "@/features/conhecimento";
 import { TelaDeChaves } from "@/features/chaves";
 import { CentralDeAvisos } from "@/features/avisos";
 import { TelaDoFunil } from "@/features/funil";
+import { ReunioesDeVenda } from "@/features/reuniao-de-venda";
 
 import { ErroDaRota } from "./erro-da-rota";
 import { decisaoDaProposta, faixaDaConversa } from "./juntar-propostas";
@@ -36,6 +50,7 @@ import { LigacoesDoContato } from "./ligacoes-do-contato";
 import { rotasDoJuridico } from "./rotas-do-juridico";
 import { rotasDoClickNM } from "./rotas-do-clicknm";
 import { automacoes } from "./rota-automacoes";
+import { treinar } from "./rota-treinar";
 import { rotasDeConfiguracao } from "./rotas-de-configuracao";
 
 const inicio = createRoute({
@@ -76,9 +91,12 @@ const caixa = createRoute({
 const chat = createRoute({
   getParentRoute: () => autenticada,
   path: "/chat",
+  validateSearch: validarBuscaDoChat,
   component: function RotaChat() {
     const { usuario } = chat.useRouteContext();
-    return <TelaDoChat euId={usuario.id} />;
+    const { conversa } = chat.useSearch();
+    // key: outra marcação com o chat já aberto troca a conversa aberta
+    return <TelaDoChat key={conversa} euId={usuario.id} conversaInicial={conversa} />;
   },
 });
 
@@ -100,7 +118,9 @@ const conexoes = createRoute({
           aberta={busca.movimentacao}
           aoMudar={({ semCliente, aberta }) =>
             mudar({
-              ...(semCliente === undefined ? {} : { semCliente: semCliente ? 1 : undefined }),
+              ...(semCliente === undefined
+                ? {}
+                : { semCliente: semCliente ? 1 : undefined }),
               ...(aberta === undefined ? {} : { movimentacao: aberta }),
             })
           }
@@ -118,6 +138,7 @@ const conexoes = createRoute({
         leads={<TelaDeFontes admin={admin} />}
         avisar={<TelaDeDestinos />}
         automacoes={<TelaDeAutomacoes />}
+        chaves={usuario.donoPlataforma === true ? <TelaDeChaves embutida /> : undefined}
       />
     );
   },
@@ -135,7 +156,11 @@ const agente = createRoute({
       void navegar({ search: (atual) => ({ ...atual, ...mudanca }) });
     const admin = usuario.papel === "admin";
     return (
-      <TelaDoAgente admin={admin} busca={busca} aoMudar={aoMudar} ensinar={<EnsinarOAgente />} />
+      <TelaDoAgente
+        admin={admin}
+        busca={busca}
+        aoMudar={aoMudar}
+      />
     );
   },
 });
@@ -145,14 +170,27 @@ const conhecimento = createRoute({
   path: "/conhecimento",
   component: function RotaConhecimento() {
     const { usuario } = conhecimento.useRouteContext();
-    return <TelaDoConhecimento admin={usuario.papel === "admin"} />;
+    return (
+      <TelaDoConhecimento
+        admin={usuario.papel === "admin"}
+        ensinar={
+          <div className="h-[75vh] overflow-hidden rounded-lg border">
+            <AssistenteDoEscritorio />
+          </div>
+        }
+        identidade={<IdentidadeDoEscritorio admin={usuario.papel === "admin"} />}
+      />
+    );
   },
 });
 
 const chaves = createRoute({
   getParentRoute: () => autenticada,
   path: "/chaves",
-  component: TelaDeChaves,
+  // as chaves moraram em Conexões (Thiago, 13/12/2026: "o certo seria tudo lá em conexões")
+  beforeLoad: () => {
+    throw redirect({ to: "/conexoes", search: { aberto: "chaves" } });
+  },
 });
 
 const avisos = createRoute({
@@ -185,8 +223,12 @@ const funil = createRoute({
       <TelaDoFunil
         template={TemplateDoFunil}
         ligacoes={LigacoesDoContato}
+        reunioes={ReunioesDeVenda}
         aoVerConversa={(conversaId) =>
-          void navegar({ to: "/caixa", search: { aba: "todas", conversa: conversaId } })
+          void navegar({
+            to: "/caixa",
+            search: { aba: "todas", conversa: conversaId },
+          })
         }
       />
     );
@@ -207,7 +249,9 @@ const financeiro = createRoute({
   path: "/financeiro",
   component: function RotaFinanceiro() {
     const { usuario } = financeiro.useRouteContext();
-    return <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />;
+    return (
+      <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />
+    );
   },
 });
 
@@ -217,7 +261,15 @@ const agenda = createRoute({
   validateSearch: validarConexoes,
   // a volta do Google pode ainda cair aqui: leva o resultado junto
   beforeLoad: ({ search }) => {
-    throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
+    if (search.conexao !== undefined) {
+      throw redirect({ to: "/conexoes", search: { conexao: search.conexao } });
+    }
+  },
+  component: function RotaAgenda() {
+    const { usuario } = agenda.useRouteContext();
+    return (
+      <PaginaDaAgenda admin={usuario.papel === "admin"} euId={usuario.id} />
+    );
   },
 });
 
@@ -229,6 +281,7 @@ export function criarRouter(queryClient: QueryClient) {
       entrevistaPublica,
       agendar,
       formularioPublico,
+      treinar,
       track,
       autenticada.addChildren([
         inicio,
