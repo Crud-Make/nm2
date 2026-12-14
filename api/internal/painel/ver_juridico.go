@@ -16,7 +16,7 @@ import (
 )
 
 // VerJuridico monta o painel Jurídico de hoje em São Paulo (spec 049-B), com a mesma disposição do NM ONE
-// (PainelJuridico.tsx). O atendente vê só as próprias tarefas e a própria linha da produtividade; o que no NM ONE é
+// (PainelJuridico.tsx; spec 068). O atendente vê só as próprias tarefas e a própria linha da produtividade; o que no NM ONE é
 // só de admin (parados, Painel do Escritório, ranking, responsável) nem é calculado para os outros papéis.
 func VerJuridico(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidade, agora time.Time) (Juridico, error) {
 	hoje := instanteSP(agora.In(fusoSP))
@@ -33,17 +33,25 @@ func VerJuridico(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identida
 	if err != nil {
 		return Juridico{}, err
 	}
+	if err := detalharTarefas(ctx, b, quem.TenantID, &p, resumo); err != nil {
+		return Juridico{}, err
+	}
+	ids := idsParaNomes(quem, conc, pet, resumo.Ranking)
 	if admin {
 		if err := completarAdmin(ctx, b, quem, &p, hoje); err != nil {
 			return Juridico{}, err
 		}
+		ids = append(ids, responsaveisDasTarefas(resumo)...)
 	}
-	m, err := nomes(ctx, quem.TenantID, idsParaNomes(quem, conc, pet, resumo.Ranking))
+	m, err := nomes(ctx, quem.TenantID, ids)
 	if err != nil {
 		return Juridico{}, fmt.Errorf("nomes da equipe: %w", err)
 	}
 	p.Saudacao = saudar(agora, primeiraPalavra(m[quem.UsuarioID]))
 	nomear(&p, m, admin, conc, pet, resumo.Ranking)
+	if admin {
+		nomearResponsaveis(&p, resumo, m)
+	}
 	return p, nil
 }
 
@@ -74,6 +82,7 @@ func lerBase(ctx context.Context, b Banco, quem sessao.Identidade, escopo pgtype
 			DiasQueFaltam: diasEntre(hoje, instanteSP(proxima.Inicio.In(fusoSP))), Titulo: proxima.Titulo}
 	}
 	preencherTarefas(&p, resumo)
+	p.Frases = frasesJuridico(agora, doDia, p.Contadores)
 	return p, resumo, nil
 }
 
@@ -106,7 +115,12 @@ func completarAdmin(ctx context.Context, b Banco, quem sessao.Identidade, p *Jur
 	for i, x := range parados {
 		p.ProcessosParados.Lista[i] = ProcessoParado{ProcessoID: x.ID.String(), Numero: x.Numero, DiasParado: x.DiasParado}
 	}
-	p.Escritorio = &Escritorio{ProcessosParados: total, AudienciasHoje: int64(len(p.AudienciasHoje))}
+	receb, err := recebimentosAguardando(ctx, b, quem.TenantID)
+	if err != nil {
+		return err
+	}
+	p.Escritorio = &Escritorio{ProcessosParados: total, AudienciasHoje: int64(len(p.AudienciasHoje)),
+		RecebimentosAguardando: receb}
 	return nil
 }
 

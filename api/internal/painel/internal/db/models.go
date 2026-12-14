@@ -537,6 +537,13 @@ type Comprovante struct {
 	RecebidoEm    pgtype.Timestamptz
 }
 
+type ConexoesDrive struct {
+	TenantID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	TokenCifrado []byte
+	ConectadaEm  pgtype.Timestamptz
+}
+
 type ConfigAgendamento struct {
 	TenantID            pgtype.UUID
 	Endereco            string

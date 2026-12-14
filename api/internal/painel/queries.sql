@@ -29,3 +29,53 @@ SET status = @status,
     concluido_em = CASE WHEN @status::text = 'concluido' THEN coalesce(concluido_em, now()) END
 WHERE tenant_id = @tenant_id AND id = @id AND para_usuario_id = @para_usuario_id
 RETURNING id, para_usuario_id, criado_por, mensagem, status, criado_em, concluido_em;
+
+
+-- name: DetalhesDasTarefas :many
+-- Cenário 5 e 6: prioridade, cliente, CNJ do processo e área do direito do cliente das tarefas do painel.
+SELECT t.id, t.prioridade, t.cliente_id, COALESCE(c.nome, '')::text AS cliente_nome,
+       COALESCE(p.numero_cnj, '')::text AS numero_processo, COALESCE(c.area, '')::text AS area
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+LEFT JOIN processos p ON p.tenant_id = t.tenant_id AND p.id = t.processo_id
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]);
+
+-- name: RecebimentosAguardando :one
+-- Cenário 5: cartão "Painel do Escritório", recebimentos com status aguardando.
+SELECT count(*)::bigint AS total, COALESCE(sum(valor_centavos), 0)::bigint AS centavos
+FROM recebimentos
+WHERE tenant_id = @tenant_id AND status = 'aguardando';
+
+-- name: AlvoDaMeta :one
+-- Cenário 11: a meta do período (mesmo período e início).
+SELECT valor_alvo_centavos
+FROM metas_financeiras
+WHERE tenant_id = @tenant_id AND periodo = @periodo AND inicio = @inicio::date;
+
+-- name: ContarComprovantes :one
+-- Cenário 10: comprovantes recebidos no intervalo [de, ate), sem os descartados; conferidos são os confirmados.
+SELECT count(*)::bigint AS total,
+       count(*) FILTER (WHERE situacao = 'confirmado')::bigint AS conferidos,
+       COALESCE(sum(valor_centavos), 0)::bigint AS soma_centavos
+FROM comprovantes
+WHERE tenant_id = @tenant_id AND situacao <> 'descartado' AND recebido_em >= @recebido_de AND recebido_em < @recebido_ate;
+
+-- name: ComprovantesAConferir :many
+-- Cenário 10: os até 5 comprovantes mais novos que esperam conferência.
+SELECT c.id, ct.nome AS cliente, COALESCE(c.valor_centavos, 0)::bigint AS valor_centavos, c.recebido_em
+FROM comprovantes c
+JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+WHERE c.tenant_id = @tenant_id AND c.situacao = 'novo'
+ORDER BY c.recebido_em DESC
+LIMIT 5;
+
+-- name: ProximasParcelas :many
+-- Cenário 13: as até 6 parcelas abertas que vencem de hoje a hoje + 7, com o nome do contato do honorário.
+SELECT p.id, ct.nome AS cliente, p.vencimento, p.valor_centavos
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+JOIN contatos ct ON ct.tenant_id = h.tenant_id AND ct.id = h.contato_id
+WHERE p.tenant_id = @tenant_id AND p.situacao = 'aberta'
+  AND p.vencimento BETWEEN @de_vencimento::date AND @ate_vencimento::date
+ORDER BY p.vencimento, p.numero
+LIMIT 6;

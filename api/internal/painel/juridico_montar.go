@@ -44,7 +44,8 @@ func tarefasDoPainel(ts []tarefa.DoPainel) []TarefaDoPainel {
 func avisosDoPainel(lista []aviso.Aviso) []AvisoDoPainel {
 	out := make([]AvisoDoPainel, len(lista))
 	for i, a := range lista {
-		out[i] = AvisoDoPainel{ID: a.ID, Titulo: a.Titulo, Gravidade: string(a.Gravidade)}
+		out[i] = AvisoDoPainel{ID: a.ID, Titulo: a.Titulo, Gravidade: string(a.Gravidade), Corpo: a.Corpo,
+			CriadoEm: a.CriadoEm.Format(time.RFC3339)}
 	}
 	return out
 }

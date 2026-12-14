@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/financeiro"
 )
 
 // fusoSP é o fuso do "hoje" do painel (regras comuns da spec 049).
@@ -40,14 +42,32 @@ func primeiraPalavra(nome string) *string {
 	return &campos[0]
 }
 
-// frases são as linhas da saudação montadas pelo servidor: meta (quando houver) e comprovantes esperando.
+// frases são as 5 linhas da saudação do Empresarial (spec 068, cenário 8; NM ONE PainelEmpresarial.tsx:188-208):
+// quanto entrou, % da meta, contatos novos, atraso para cobrar e comprovantes esperando; frase sem dado não aparece.
 func frases(p Empresarial) []string {
-	out := []string{}
-	if p.Curva.PctMeta != nil {
-		out = append(out, fmt.Sprintf("Você está em %d%% da meta.", *p.Curva.PctMeta))
+	neste, palavra := "neste mês", "do mês"
+	if p.Periodo == financeiro.Semanal {
+		neste, palavra = "nesta semana", "da semana"
 	}
-	if n := len(p.AConferir); n > 0 {
-		out = append(out, fmt.Sprintf("%d comprovante(s) esperando conferência.", n))
+	out := []string{"Nada entrou " + neste + " ainda"}
+	if p.Entrou.Centavos > 0 {
+		out[0] = fmt.Sprintf("%s entraram %s", reais(p.Entrou.Centavos), neste)
+	}
+	if p.Curva.PctMeta != nil {
+		out = append(out, fmt.Sprintf("%d%% da meta %s já foi batida", *p.Curva.PctMeta, palavra))
+	}
+	if n := p.ContatosNovos.Periodo; n == 1 {
+		out = append(out, "1 contato novo chegou no período")
+	} else if n > 1 {
+		out = append(out, fmt.Sprintf("%d contatos novos chegaram no período", n))
+	}
+	if p.EmAtraso.Parcelas > 0 {
+		out = append(out, reais(p.EmAtraso.Centavos)+" em atraso para cobrar")
+	}
+	if n := len(p.AConferir); n == 1 {
+		out = append(out, "1 comprovante esperando conferência")
+	} else if n > 1 {
+		out = append(out, fmt.Sprintf("%d comprovantes esperando conferência", n))
 	}
 	return out
 }
