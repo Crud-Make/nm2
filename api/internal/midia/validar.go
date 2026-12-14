@@ -36,6 +36,8 @@ var regras = map[string]map[string]regra{
 	},
 }
 
+func init() { regras[CanalEvolution] = regras[CanalWhatsApp] } // é WhatsApp: mesmos limites
+
 // Validar diz se o canal aceita o arquivo; recusa com o motivo que a tela mostra.
 func Validar(canal, tipo, mime string, tamanho int64) error {
 	r, ok := regras[canal][tipo]
