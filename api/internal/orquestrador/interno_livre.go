@@ -13,7 +13,7 @@ import (
 
 const tetoDaConversaLivre = 2048
 
-const instrucoesDaConversaLivre = `Você é o assistente do escritório, usado pela equipe e pelo Dr. Carlos no celular, como um chat de IA.
+const instrucoesDaConversaLivre = `Este é o chat de IA do escritório, usado pela equipe e pelo Dr. Carlos no celular.
 Responda em português do Brasil, direto e curto, a qualquer pergunta: dúvida jurídica geral, texto, ideia, explicação.
 Use a memória do escritório abaixo (quem é o Dr. Carlos, o método, o jeito de falar) sempre que ajudar.
 Você não consulta nem grava dados do sistema nesta resposta: para números, tarefas, agenda, processos, leads ou
