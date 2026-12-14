@@ -24,7 +24,6 @@ import {
   LINK_DO_FINANCEIRO,
   LINK_DO_MARKETING,
   LINK_DO_BI,
-  LINK_DO_CLICKNM,
   LINK_DOS_CONTATOS,
   type LinkDoMenu,
 } from "./links-do-menu";
@@ -130,11 +129,6 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("marketing", "Marketing e Vendas", "empresarial", "Comercial", "marketing", true, {
     link: LINK_DO_MARKETING,
     caminho: "/marketing",
-  }),
-  // tarefas da equipe valem nos dois ambientes (spec 055)
-  item("clicknm", "ClickNM", "ambos", "Gestão", "clicknm", true, {
-    link: LINK_DO_CLICKNM,
-    caminho: "/clicknm",
   }),
   item("financeiro", "Financeiro", "empresarial", "Gestão", "financeiro", true, {
     link: LINK_DO_FINANCEIRO,
