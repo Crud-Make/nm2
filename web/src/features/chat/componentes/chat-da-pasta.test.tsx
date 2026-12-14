@@ -79,10 +79,10 @@ describe("ChatDaPasta", () => {
   it("abre a conversa da pasta, marca como lida e mostra o vazio", async () => {
     montar();
     expect(await screen.findByText("Nenhuma mensagem ainda")).toBeTruthy();
-    expect(screen.getByText("2 pessoas do escritório")).toBeTruthy();
+    expect(screen.getByText(/criada em 1 de novembro de 2026 · 2 pessoas/)).toBeTruthy();
     await waitFor(() => expect(lidas).toEqual([ID]));
     expect(abertas).toBe(1);
-    expect(screen.getByRole("textbox", { name: "Mensagem" })).toBeTruthy();
+    expect(screen.getByRole("combobox", { name: "Mensagem" })).toBeTruthy();
   });
 
   it("mostra as mensagens da pasta", async () => {
