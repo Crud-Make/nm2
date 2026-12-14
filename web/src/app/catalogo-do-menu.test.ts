@@ -37,7 +37,7 @@ describe("blocos do menu", () => {
     expect(escondidos).toEqual([]);
   });
 
-  it("Chaves fica nas configurações e só para o dono; respostas rápidas para todos", () => {
+  it("Chaves saiu das configurações (mora em Conexões); o resto é para todos", () => {
     expect(itensDeConfiguracao(false).map((item) => item.rotulo)).toEqual([
       "Geral",
       "Respostas rápidas",
@@ -49,7 +49,6 @@ describe("blocos do menu", () => {
       "Respostas rápidas",
       "Custos",
       "Listas",
-      "Chaves",
     ]);
   });
 

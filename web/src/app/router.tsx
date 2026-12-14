@@ -135,6 +135,7 @@ const conexoes = createRoute({
         leads={<TelaDeFontes admin={admin} />}
         avisar={<TelaDeDestinos />}
         automacoes={<TelaDeAutomacoes />}
+        chaves={usuario.donoPlataforma === true ? <TelaDeChaves embutida /> : undefined}
       />
     );
   },
@@ -183,7 +184,10 @@ const conhecimento = createRoute({
 const chaves = createRoute({
   getParentRoute: () => autenticada,
   path: "/chaves",
-  component: TelaDeChaves,
+  // as chaves moraram em Conexões (Thiago, 13/12/2026: "o certo seria tudo lá em conexões")
+  beforeLoad: () => {
+    throw redirect({ to: "/conexoes", search: { aberto: "chaves" } });
+  },
 });
 
 const avisos = createRoute({

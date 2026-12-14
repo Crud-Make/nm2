@@ -18,7 +18,8 @@ export function validarConexoes(busca: Record<string, unknown>): BuscaDeConexoes
       aberto === "google_agenda" ||
       aberto === "leads" ||
       aberto === "avisar" ||
-      aberto === "automacoes"
+      aberto === "automacoes" ||
+      aberto === "chaves"
         ? aberto
         : undefined,
     semCliente: semCliente === 1 || semCliente === "1" ? 1 : undefined,
