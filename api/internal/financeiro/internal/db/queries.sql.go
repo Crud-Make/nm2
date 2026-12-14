@@ -129,6 +129,36 @@ func (q *Queries) AtualizarTarefa(ctx context.Context, arg AtualizarTarefaParams
 	return result.RowsAffected(), nil
 }
 
+const baixaAutomatica = `-- name: BaixaAutomatica :one
+SELECT c.id AS comprovante_id, p.id AS parcela_id
+FROM comprovantes c
+JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
+JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
+WHERE c.tenant_id = $1 AND c.mensagem_id = $2 AND c.situacao = 'novo' AND c.confianca = 'alta'
+  AND p.valor_centavos = c.valor_centavos
+ORDER BY p.vencimento, p.numero
+LIMIT 1
+`
+
+type BaixaAutomaticaParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+}
+
+type BaixaAutomaticaRow struct {
+	ComprovanteID pgtype.UUID
+	ParcelaID     pgtype.UUID
+}
+
+// Thiago (13/12/2026): o comprovante lido com confiança alta e valor igual ao de uma parcela aberta do cliente
+// dá baixa sozinho; sem essa certeza fica 'novo' para a pessoa confirmar.
+func (q *Queries) BaixaAutomatica(ctx context.Context, arg BaixaAutomaticaParams) (BaixaAutomaticaRow, error) {
+	row := q.db.QueryRow(ctx, baixaAutomatica, arg.TenantID, arg.MensagemID)
+	var i BaixaAutomaticaRow
+	err := row.Scan(&i.ComprovanteID, &i.ParcelaID)
+	return i, err
+}
+
 const baixarParcela = `-- name: BaixarParcela :one
 UPDATE parcelas_honorario SET situacao = 'paga', pago_em = now(), baixado_por = $1
 WHERE tenant_id = $2 AND id = $3 AND situacao = 'aberta'
@@ -1551,7 +1581,7 @@ type RegistrarComprovanteParams struct {
 	RecebidoEm    pgtype.Timestamptz
 }
 
-// Item 24: entra como 'novo' (a IA nunca dá baixa), um por mensagem; a parcela é sugerida na leitura da lista.
+// Item 24: entra como 'novo', um por mensagem (com certeza, BaixaAutomatica confirma logo depois); a parcela é sugerida na leitura da lista.
 func (q *Queries) RegistrarComprovante(ctx context.Context, arg RegistrarComprovanteParams) error {
 	_, err := q.db.Exec(ctx, registrarComprovante,
 		arg.TenantID,
