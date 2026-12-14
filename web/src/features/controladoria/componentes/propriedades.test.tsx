@@ -45,7 +45,7 @@ function montar(corpos: unknown[], extra: HttpHandler[] = []) {
   );
 }
 
-describe("propriedades da pasta (spec 070, cenário 3)", () => {
+describe("propriedades da pasta (spec 074, cenário 3)", () => {
   it("valor vazio aparece como Vazio e o processo sem nenhum também", async () => {
     montar([]);
     expect(

@@ -2,7 +2,7 @@ import { registrarCliqueNoCartao, type PainelEmpresarial } from "../api/painel";
 import { dinheiroCompacto, nomeDoPeriodo, palavraDoPeriodo } from "../formatacao";
 import { Cartao, Fio, Variacao } from "./pecas";
 
-// spec 068, cenário 9: cada cartão com a sua cor
+// spec 072, cenário 9: cada cartão com a sua cor
 const TOM = "bg-primary/10 text-primary";
 const VERDE = "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400";
 const VIOLETA = "bg-violet-500/10 text-violet-700 dark:text-violet-400";

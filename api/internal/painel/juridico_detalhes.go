@@ -11,7 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-// detalharTarefas põe prioridade, cliente, CNJ do processo e área nas tarefas do painel (spec 068, cenários 5 e 6),
+// detalharTarefas põe prioridade, cliente, CNJ do processo e área nas tarefas do painel (spec 072, cenários 5 e 6),
 // numa consulta só, filtrada pelo tenant.
 func detalharTarefas(ctx context.Context, b Banco, tenant pgtype.UUID, p *Juridico, r tarefa.ResumoDoPainel) error {
 	ids := idsDasTarefas(r)
@@ -80,7 +80,7 @@ func nomearResponsaveis(p *Juridico, r tarefa.ResumoDoPainel, m map[pgtype.UUID]
 	}
 }
 
-// recebimentosAguardando é o número do "Painel do Escritório" (spec 068, cenário 5).
+// recebimentosAguardando é o número do "Painel do Escritório" (spec 072, cenário 5).
 func recebimentosAguardando(ctx context.Context, b Banco, tenant pgtype.UUID) (*RecebimentosAguardando, error) {
 	r, err := db.New(b).RecebimentosAguardando(ctx, tenant)
 	if err != nil {

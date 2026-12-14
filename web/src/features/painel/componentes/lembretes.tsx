@@ -59,7 +59,7 @@ function Linha({ lembrete }: { lembrete: Lembrete }) {
   );
 }
 
-// spec 068, cenário 5: até 4, os pendentes primeiro
+// spec 072, cenário 5: até 4, os pendentes primeiro
 function primeiros(lista: readonly Lembrete[]): Lembrete[] {
   const pendentes = lista.filter((l) => l.status !== "concluido");
   const feitos = lista.filter((l) => l.status === "concluido");

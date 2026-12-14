@@ -75,7 +75,7 @@ function AcaoCompacta(p: {
 }
 
 // Copiar e responder (itens 13 e 15); "Criar tarefa" fica desligado até o módulo Tarefas chegar.
-// compacta: ícones pequenos, para a mensagem da pasta (spec 070)
+// compacta: ícones pequenos, para a mensagem da pasta (spec 074)
 function Acoes(p: { m: MensagemChat; euId: string; aoResponder: () => void; compacta?: boolean }) {
   const [copiado, setCopiado] = useState<boolean>();
   const copiar = () =>
@@ -153,7 +153,7 @@ function Conteudo({ m, anexos }: { m: MensagemChat; anexos: AnexoChat[] }) {
 }
 
 // a mensagem da pasta sem balão, como o comentário da tarefa da referência: avatar, nome em negrito,
-// hora pequena e o texto abaixo; as ações aparecem no hover ou no foco (spec 070)
+// hora pequena e o texto abaixo; as ações aparecem no hover ou no foco (spec 074)
 function Comentario(p: {
   m: MensagemChat;
   euId: string;

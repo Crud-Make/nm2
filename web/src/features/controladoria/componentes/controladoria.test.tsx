@@ -204,7 +204,7 @@ describe("lista da Controladoria", () => {
   });
 });
 
-describe("linha, status e números do topo (spec 067)", () => {
+describe("linha, status e números do topo (spec 071)", () => {
   it("data relativa em hoje, ontem e dd/mm/aaaa no fuso do escritório", () => {
     const agora = new Date("2026-12-14T18:00:00Z");
     expect(dataRelativa("2026-12-14T17:32:00Z", agora)).toBe("Hoje, 14:32");

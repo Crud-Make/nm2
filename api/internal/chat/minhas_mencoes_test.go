@@ -23,7 +23,7 @@ func (m mesa) marcacoes(t *testing.T, quem string) (float64, []string) {
 	return d["total"].(float64), trechos
 }
 
-// Spec 070, cenário 10: só quem foi marcado vê; ler a conversa zera; @todos marca todos menos o autor; outro tenant não vê.
+// Spec 074, cenário 10: só quem foi marcado vê; ler a conversa zera; @todos marca todos menos o autor; outro tenant não vê.
 func TestChat_MinhasMencoes(t *testing.T) {
 	m := novaMesa(t)
 	g := m.grupo(t, "ana", "bia", "caio")

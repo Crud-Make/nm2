@@ -11,7 +11,7 @@ const ITEM =
 interface PropsDoMenu {
   pasta: PastaDaCarteira;
   aoAbrir: (id: string) => void;
-  // só o admin apaga (spec 067, cenário 5; NM ONE ControladoriaPage.tsx:254-273)
+  // só o admin apaga (spec 071, cenário 5; NM ONE ControladoriaPage.tsx:254-273)
   aoApagar: ((p: PastaDaCarteira) => void) | undefined;
 }
 

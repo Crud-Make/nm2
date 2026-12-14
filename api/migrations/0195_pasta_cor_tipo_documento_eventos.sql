@@ -1,4 +1,4 @@
--- Spec 070 ("Dados"). Dono: controladoria (listas_opcoes é das listas). A cor da pasta, o tipo do anexo (chave da lista
+-- Spec 074 ("Dados"). Dono: controladoria (listas_opcoes é das listas). A cor da pasta, o tipo do anexo (chave da lista
 -- tipo_documento, validada no servidor como a área) e o histórico da pasta que a conversa intercala.
 -- clientes_eventos é gravada na mesma transação da mudança (PATCH da pasta e envio de anexo), nunca à parte.
 

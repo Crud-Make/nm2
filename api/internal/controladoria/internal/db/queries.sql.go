@@ -518,7 +518,7 @@ type EditarPastaParams struct {
 }
 
 // Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
-// Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 070, cenário 8);
+// Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 074, cenário 8);
 // o responsável compara pelo id e guarda os nomes. editadas = 0 é pasta de outro tenant, arquivada ou inexistente.
 func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64, error) {
 	row := q.db.QueryRow(ctx, editarPasta,
@@ -819,7 +819,7 @@ type ListarClientesRow struct {
 // Dono: controladoria (spec 031-A). Toda query filtra tenant_id; pasta arquivada não aparece em nenhuma leitura.
 // A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 // total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
-// audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 067, cenários 2 e 3).
+// audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 071, cenários 2 e 3).
 func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) ([]ListarClientesRow, error) {
 	rows, err := q.db.Query(ctx, listarClientes,
 		arg.TenantID,
@@ -936,7 +936,7 @@ type ListarEventosDaPastaRow struct {
 	CriadoEm  pgtype.Timestamptz
 }
 
-// Spec 070, cenário 8: até 100, mais novo primeiro, com o nome do autor; quem chama já conferiu a pasta do tenant.
+// Spec 074, cenário 8: até 100, mais novo primeiro, com o nome do autor; quem chama já conferiu a pasta do tenant.
 func (q *Queries) ListarEventosDaPasta(ctx context.Context, arg ListarEventosDaPastaParams) ([]ListarEventosDaPastaRow, error) {
 	rows, err := q.db.Query(ctx, listarEventosDaPasta, arg.TenantID, arg.ClienteID)
 	if err != nil {
@@ -1153,7 +1153,7 @@ type RegistrarEventoAnexoParams struct {
 	AutorID   pgtype.UUID
 }
 
-// Spec 070, cenário 8: na transação do envio, "fulano anexou <nome>".
+// Spec 074, cenário 8: na transação do envio, "fulano anexou <nome>".
 func (q *Queries) RegistrarEventoAnexo(ctx context.Context, arg RegistrarEventoAnexoParams) error {
 	_, err := q.db.Exec(ctx, registrarEventoAnexo,
 		arg.TenantID,
@@ -1178,7 +1178,7 @@ type RenomearAnexoParams struct {
 	ID        pgtype.UUID
 }
 
-// Cenário 30: troca o nome mostrado; o tipo só quando @mudar_tipo (spec 070: ausente fica, nulo tira).
+// Cenário 30: troca o nome mostrado; o tipo só quando @mudar_tipo (spec 074: ausente fica, nulo tira).
 func (q *Queries) RenomearAnexo(ctx context.Context, arg RenomearAnexoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, renomearAnexo,
 		arg.Nome,

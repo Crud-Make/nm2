@@ -77,7 +77,7 @@ type CorDaPasta = Pick<EstiloDaArea, "texto" | "trilho" | "fundo"> & {
   rotulo: string;
 };
 
-// paleta de 8 da pasta do cliente (spec 070, cenários 3 e 7); classes literais para o Tailwind achar
+// paleta de 8 da pasta do cliente (spec 074, cenários 3 e 7); classes literais para o Tailwind achar
 export const CORES: Record<Cor, CorDaPasta> = {
   azul: {
     rotulo: "Azul",
@@ -93,9 +93,9 @@ export const CORES: Record<Cor, CorDaPasta> = {
   },
   roxo: {
     rotulo: "Roxo",
-    texto: "text-purple-600 dark:text-purple-400", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 070)
-    trilho: "bg-purple-500", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 070)
-    fundo: "bg-purple-600", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 070)
+    texto: "text-purple-600 dark:text-purple-400", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 074)
+    trilho: "bg-purple-500", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 074)
+    fundo: "bg-purple-600", // unslop-ignore: cor que o escritório escolhe para o cliente (spec 074)
   },
   laranja: {
     rotulo: "Laranja",
@@ -206,7 +206,7 @@ export function formatarDocumento(digitos: string | undefined) {
 
 export type Urgencia = components["schemas"]["UrgenciaCliente"];
 
-// 4 níveis, iguais ao NM ONE (useClientes.ts:83-91); na pasta aparece como "Prioridade" (spec 070)
+// 4 níveis, iguais ao NM ONE (useClientes.ts:83-91); na pasta aparece como "Prioridade" (spec 074)
 export const URGENCIAS: Record<Urgencia, { rotulo: string; texto: string }> = {
   sem_pressa: { rotulo: "Sem pressa", texto: "text-muted-foreground" },
   normal: { rotulo: "Normal", texto: "text-foreground" },

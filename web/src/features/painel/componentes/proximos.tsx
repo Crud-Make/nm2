@@ -11,7 +11,7 @@ function subtitulo(parcelas: readonly Parcela[]): string {
   return `${parcelas.length} ${palavra} · ${dinheiro(soma)}`;
 }
 
-// spec 068, cenário 13: até 6 parcelas, cliente, quando vence e quanto
+// spec 072, cenário 13: até 6 parcelas, cliente, quando vence e quanto
 export function ProximosSeteDias({ dados }: { dados: PainelEmpresarial }) {
   const parcelas = dados.proximasParcelas;
   return (

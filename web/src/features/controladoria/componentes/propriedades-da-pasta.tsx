@@ -28,7 +28,7 @@ const SELETOR = cn(
   "h-8 max-w-full min-w-0 cursor-pointer appearance-none truncate border-0 bg-transparent",
 );
 
-// propriedades em duas colunas, como a tarefa da referência (spec 070, cenário 3)
+// propriedades em duas colunas, como a tarefa da referência (spec 074, cenário 3)
 export function PropriedadesDaPasta({
   pasta,
   aoAbrirProcesso,
@@ -258,7 +258,7 @@ function PrimeiroProcesso({
   );
 }
 
-// a cor atual numa bolinha; o clique abre as 8 cores (spec 070, cenário 3)
+// a cor atual numa bolinha; o clique abre as 8 cores (spec 074, cenário 3)
 function PaletaDeCores({ pasta }: { pasta: Pasta }) {
   const { gravar, erro, pendente } = useGravar(pasta);
   const [aberta, setAberta] = useState(false);

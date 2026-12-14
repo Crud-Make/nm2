@@ -6,7 +6,7 @@ import { Icone, type NomeDoIcone } from "./icones";
 export type Foco = "todos" | "ativas" | "documentos" | "audiencia" | "prazo";
 
 // cada número é um recorte clicável da lista; clicar de novo no ativo volta a todos
-// (spec 067, cenário 1; NM ONE ControladoriaPage.tsx:400-411)
+// (spec 071, cenário 1; NM ONE ControladoriaPage.tsx:400-411)
 export function NumerosDoTopo({
   foco,
   aoFocar,

@@ -24,7 +24,7 @@ const juntar = <T>(
   tentar: () => rs.forEach((r) => void r.refetch()),
 });
 
-// filtro cliente= no servidor: os processos dos contatos ligados à pasta (spec 067, item 16)
+// filtro cliente= no servidor: os processos dos contatos ligados à pasta (spec 071, item 16)
 export function useProcessosDaPasta(pastaId: string) {
   return useQuery({
     queryKey: ["controladoria", "processos", pastaId],

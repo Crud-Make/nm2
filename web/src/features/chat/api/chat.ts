@@ -20,7 +20,7 @@ export const chaves = {
 function releLista(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: chaves.listas });
   void qc.invalidateQueries({ queryKey: chaves.naoLidas });
-  void qc.invalidateQueries({ queryKey: chaves.mencoes }); // ler zera as marcações (spec 070, cenário 10)
+  void qc.invalidateQueries({ queryKey: chaves.mencoes }); // ler zera as marcações (spec 074, cenário 10)
 }
 
 export function useConversas(filtro: FiltroChat, busca: string) {

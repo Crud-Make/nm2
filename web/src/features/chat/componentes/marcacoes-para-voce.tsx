@@ -1,7 +1,7 @@
 import { useMarcacoes, type Marcacao } from "../api/mencoes";
 import { horaDaLista, iniciais } from "../formatacao";
 
-// Spec 070, cenário 10: só quem foi marcado vê; o clique abre a pasta (ou a conversa) e a leitura zera
+// Spec 074, cenário 10: só quem foi marcado vê; o clique abre a pasta (ou a conversa) e a leitura zera
 export function MarcacoesParaVoce({ aoAbrir }: { aoAbrir: (m: Marcacao) => void }) {
   const marcacoes = useMarcacoes();
   const itens = marcacoes.data?.itens ?? [];

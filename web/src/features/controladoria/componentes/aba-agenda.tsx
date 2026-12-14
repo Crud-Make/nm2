@@ -14,7 +14,7 @@ const STATUS: Record<Tarefa["status"], string> = {
   concluida: "Concluída",
 };
 
-// aba Agenda (031:232, spec 067 item 17): audiências futuras e tarefas com prazo do cliente
+// aba Agenda (031:232, spec 071 item 17): audiências futuras e tarefas com prazo do cliente
 export function AbaAgenda({
   pastaId,
   aoAbrirAudiencia,

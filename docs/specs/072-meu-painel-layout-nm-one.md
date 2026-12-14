@@ -1,4 +1,4 @@
-# 068 — Meu Painel com o layout do NM ONE
+# 072 — Meu Painel com o layout do NM ONE
 
 - **Status:** aprovada pelo Thiago (ordem de 02/12/2026)
 - **Origem:** NM ONE `5fc32e5` (`src/components/dashboard/PainelJuridico.tsx`, `PainelEmpresarial.tsx`,

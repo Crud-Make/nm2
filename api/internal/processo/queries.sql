@@ -539,7 +539,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 SELECT EXISTS (SELECT 1 FROM movimentacoes WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id))::bool;
 
 -- name: MovimentacoesPorAdvogado :many
--- O responsável da caixa por onde chegou vence o advogado do cliente (spec 069, cenário 5).
+-- O responsável da caixa por onde chegou vence o advogado do cliente (spec 073, cenário 5).
 SELECT COALESCE(cx.responsavel_id, cl.advogado_id) AS advogado_id, COALESCE(u.nome, '')::text AS advogado_nome,
        count(*) FILTER (WHERE m.ciencia_em IS NULL)::int AS pendentes, count(*)::int AS total
 FROM movimentacoes m

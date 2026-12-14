@@ -73,7 +73,7 @@ function OpcaoDeEmoji(p: {
   );
 }
 
-// compacta: só o ícone, para a barra que aparece no hover da mensagem da pasta (spec 070)
+// compacta: só o ícone, para a barra que aparece no hover da mensagem da pasta (spec 074)
 export function EscolherReacao(p: { m: MensagemChat; euId: string; compacta?: boolean }) {
   const { reagir, minha, alternar } = useAlternar(p.m, p.euId);
   const [aberto, setAberto] = useState(false);

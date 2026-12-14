@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent, type RefObject } from "react";
 import { useEquipe } from "../api/chat";
 import { consultaDoArroba, inserirMencao, opcoesDoArroba, type OpcaoDeMencao } from "../mencao";
 
-// Estado da lista do @ (spec 070, item 9): abre ao digitar "@", setas andam, Enter ou Tab escolhem, Esc fecha.
+// Estado da lista do @ (spec 074, item 9): abre ao digitar "@", setas andam, Enter ou Tab escolhem, Esc fecha.
 // A lista é a equipe do escritório (na pasta, todos participam); o servidor só marca quem está na conversa.
 export function useMencao(
   campo: RefObject<HTMLTextAreaElement | null>,

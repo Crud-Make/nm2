@@ -17,7 +17,7 @@ const CRIADA = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",
 });
 
-// "Conversa · criada em <data> · N pessoas", com a busca nas mensagens carregadas (spec 070, item 8)
+// "Conversa · criada em <data> · N pessoas", com a busca nas mensagens carregadas (spec 074, item 8)
 function Cabecalho(p: { criadaEm: string | undefined; busca: string; aoBuscar: (t: string) => void }) {
   const equipe = useEquipe();
   const total = equipe.data?.length;
@@ -71,7 +71,7 @@ function Aberta({ id, euId, ...extras }: { id: string; euId: string; eventos?: E
 }
 
 // conversa da equipe sobre a pasta do cliente (spec 041, item 26; NM ONE ChatDaPasta.tsx)
-// eventos: as mudanças da pasta, intercaladas em linha cinza entre as mensagens (spec 070, item 8)
+// eventos: as mudanças da pasta, intercaladas em linha cinza entre as mensagens (spec 074, item 8)
 export function ChatDaPasta({
   clienteId,
   euId,

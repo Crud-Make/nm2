@@ -158,7 +158,7 @@ export function AcoesDaTarefa(p: {
   );
 }
 
-// spec 068: as ações Iniciar, Concluir e Solicitar ajuda, para o Meu Painel compor pela camada app/
+// spec 072: as ações Iniciar, Concluir e Solicitar ajuda, para o Meu Painel compor pela camada app/
 export function AcoesRapidasDaTarefa(p: {
   id: string;
   status: StatusTarefa;

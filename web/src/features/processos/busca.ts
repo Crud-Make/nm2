@@ -4,7 +4,7 @@ import type { Situacao } from "./tipos";
 export const AREAS = ["painel", "processos", "movimentacoes", "prazos", "jurimetria"] as const;
 export const PERIODOS = ["hoje", "7", "30", "tudo"] as const;
 
-// "emails" mora em ?aba=emails, o endereço próprio da spec 069 (cenário 1)
+// "emails" mora em ?aba=emails, o endereço próprio da spec 073 (cenário 1)
 export type Area = (typeof AREAS)[number] | "emails";
 export type Periodo = (typeof PERIODOS)[number];
 

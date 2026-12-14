@@ -13,7 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// EventoDaPasta é o schema EventoDaPasta do contrato: uma mudança na pasta (spec 070, cenário 8).
+// EventoDaPasta é o schema EventoDaPasta do contrato: uma mudança na pasta (spec 074, cenário 8).
 type EventoDaPasta struct {
 	ID       string       `json:"id"`
 	Tipo     string       `json:"tipo"`

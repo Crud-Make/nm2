@@ -8,7 +8,7 @@ const CONTADOR =
 
 interface Props {
   aoAbrir: () => void;
-  // somado ao contador (spec 070, cenário 10: as marcações para você)
+  // somado ao contador (spec 074, cenário 10: as marcações para você)
   extra?: number;
   // com topo, o clique abre o painel com ele em cima e o atalho para a Central; quem compõe é o cabeçalho
   topo?: (fechar: () => void) => ReactNode;

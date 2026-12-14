@@ -15,7 +15,7 @@ interface Props {
   aoAbrir: (processoId: string) => void;
 }
 
-// processos dos contatos ligados, pelo filtro cliente= (spec 067, item 16); a linha abre o processo
+// processos dos contatos ligados, pelo filtro cliente= (spec 071, item 16); a linha abre o processo
 export function AbaProcessos({ pasta, aoAbrir }: Props) {
   const processos = useProcessosDaPasta(pasta.id);
   if (pasta.contatos.length === 0) {

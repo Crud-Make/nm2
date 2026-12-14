@@ -1,4 +1,4 @@
-// ?conversa=<id> abre a conversa direto: é o destino da marcação fora da pasta (spec 070, cenário 10)
+// ?conversa=<id> abre a conversa direto: é o destino da marcação fora da pasta (spec 074, cenário 10)
 export interface BuscaDoChat {
   conversa?: string;
 }

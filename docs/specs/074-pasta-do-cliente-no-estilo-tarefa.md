@@ -1,7 +1,7 @@
-# 070 — Pasta do cliente no estilo de tarefa, com a conversa da equipe em destaque
+# 074 — Pasta do cliente no estilo de tarefa, com a conversa da equipe em destaque
 
 - **Status:** aprovada pelo Thiago (ordem de 02/12/2026)
-- **Depende de:** [067](067-controladoria-pasta-igual-nm-one.md) (PR #482), que já monta a conversa da equipe na pasta.
+- **Depende de:** [071](071-controladoria-pasta-igual-nm-one.md) (PR #482), que já monta a conversa da equipe na pasta.
 
 ## Definição do dono
 

@@ -8,7 +8,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 )
 
-// Spec 068: frases do Jurídico e do Empresarial, meta, comprovantes, fio, próximas parcelas e isolamento de tenant.
+// Spec 072: frases do Jurídico e do Empresarial, meta, comprovantes, fio, próximas parcelas e isolamento de tenant.
 
 func TestFrasesJuridico(t *testing.T) {
 	agora := time.Date(2026, 10, 15, 12, 0, 0, 0, fusoSP)

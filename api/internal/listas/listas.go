@@ -56,7 +56,7 @@ var padroes = map[string][]padrao{
 		{"momento", "Momento errado"}, {"parou_de_responder", "Parou de responder"}, {"nao_atendemos", "Não atendemos esse caso"},
 		{"desistiu", "Desistiu"}, {"sem_direito", "Não tinha direito"}, {"prazo_perdido", "Prazo já perdido"}, {"outro", "Outro"},
 	},
-	"tipo_documento": { // nomes prontos dos anexos da pasta (spec 070, cenário 5)
+	"tipo_documento": { // nomes prontos dos anexos da pasta (spec 074, cenário 5)
 		{"identidade", "Identidade (RG/CNH)"}, {"cpf", "CPF"}, {"comprovante_endereco", "Comprovante de endereço"},
 		{"documento_medico", "Documento médico"}, {"documento_rural", "Documento rural"},
 		{"documento_comprobatorio", "Documento comprobatório"}, {"prints", "Prints"}, {"procuracao", "Procuração"},

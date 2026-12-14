@@ -49,7 +49,7 @@ func VerEmpresarial(ctx context.Context, b Banco, nomes Nomes, quem sessao.Ident
 	return p, nil
 }
 
-// lerComprovantesEMeta preenche a meta da curva, os comprovantes, os a conferir e as próximas parcelas (spec 068).
+// lerComprovantesEMeta preenche a meta da curva, os comprovantes, os a conferir e as próximas parcelas (spec 072).
 func lerComprovantesEMeta(ctx context.Context, b Banco, quem sessao.Identidade, p *Empresarial,
 	fin financeiro.ResumoDoPainel, serie []intervalo) error {
 	alvo, err := alvoDaMeta(ctx, b, quem.TenantID, p.Periodo, fin.Inicio)

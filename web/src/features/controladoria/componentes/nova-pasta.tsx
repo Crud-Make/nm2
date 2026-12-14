@@ -51,7 +51,7 @@ function lerFormulario(dados: FormData): NovaPasta {
 
 type Mensagem = (campo: CampoComErro) => string | undefined;
 
-// criada, a tela abre a pasta nova (spec 067, cenário 8; NewClientePastaModal.tsx:68)
+// criada, a tela abre a pasta nova (spec 071, cenário 8; NewClientePastaModal.tsx:68)
 function useEnvio(aoCriar: (id: string) => void) {
   const [chave] = useState(() => crypto.randomUUID());
   const [erro, setErro] = useState<{ campo: CampoComErro; texto: string }>();

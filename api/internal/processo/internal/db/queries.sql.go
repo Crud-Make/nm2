@@ -1545,7 +1545,7 @@ type MovimentacoesPorAdvogadoRow struct {
 	Total        int32
 }
 
-// O responsável da caixa por onde chegou vence o advogado do cliente (spec 069, cenário 5).
+// O responsável da caixa por onde chegou vence o advogado do cliente (spec 073, cenário 5).
 func (q *Queries) MovimentacoesPorAdvogado(ctx context.Context, tenantID pgtype.UUID) ([]MovimentacoesPorAdvogadoRow, error) {
 	rows, err := q.db.Query(ctx, movimentacoesPorAdvogado, tenantID)
 	if err != nil {

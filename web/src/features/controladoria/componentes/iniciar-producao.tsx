@@ -17,7 +17,7 @@ const PRIORIDADES: Record<Prioridade, string> = {
 };
 const LISTA_DE_PRIORIDADES = Object.keys(PRIORIDADES) as Prioridade[];
 
-// cartão "Iniciar Produção Jurídica": travado até o barema chegar a 100% (spec 067, item 15)
+// cartão "Iniciar Produção Jurídica": travado até o barema chegar a 100% (spec 071, item 15)
 export function IniciarProducao({ pasta }: { pasta: Pasta }) {
   const barema = useBaremaDaPasta(pasta.id);
   const [aberto, setAberto] = useState(false);

@@ -10,7 +10,7 @@ import { AbaWhatsApp } from "./aba-whatsapp";
 import { DadosPessoais } from "./dados-pessoais";
 import type { DaRota } from "./da-rota";
 
-// as abas que já existiam, numa barra discreta abaixo dos documentos (spec 070, cenário 6)
+// as abas que já existiam, numa barra discreta abaixo dos documentos (spec 074, cenário 6)
 export const ABAS = [
   "Processos",
   "Agenda",

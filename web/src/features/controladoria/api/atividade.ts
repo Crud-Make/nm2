@@ -8,7 +8,7 @@ import { estiloDoStatus, URGENCIAS } from "../estilos";
 
 export type EventoDaPasta = components["schemas"]["EventoDaPasta"];
 
-// o formato que a conversa da equipe intercala entre as mensagens (spec 070, cenário 8)
+// o formato que a conversa da equipe intercala entre as mensagens (spec 074, cenário 8)
 export interface EventoDaConversa {
   id: string;
   quando: string;
@@ -58,7 +58,7 @@ function oQueFez(evento: EventoDaPasta): string {
   }
 }
 
-// "Você alterou…" para quem está logado; senão o nome de quem fez (spec 070, cenário 8)
+// "Você alterou…" para quem está logado; senão o nome de quem fez (spec 074, cenário 8)
 export function textoDoEvento(evento: EventoDaPasta, euId: string): string {
   const quem =
     evento.autor === undefined

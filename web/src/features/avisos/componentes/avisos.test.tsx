@@ -24,7 +24,7 @@ function montar(ui: React.ReactNode) {
 const [critico, conversa] = avisosDeExemplo as [Aviso, Aviso];
 
 describe("Sino", () => {
-  it("com topo, soma o extra e abre o painel com a seção em cima (spec 070, cenário 10)", async () => {
+  it("com topo, soma o extra e abre o painel com a seção em cima (spec 074, cenário 10)", async () => {
     servidor.use(...criarHandlersDeAvisos());
     const aoAbrir = vi.fn();
     montar(<Sino aoAbrir={aoAbrir} extra={3} topo={() => <p>Marcações para você</p>} />);

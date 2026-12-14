@@ -60,7 +60,7 @@ export function CampoDeBusca({
   );
 }
 
-// quantas pastas cada área tem na lista carregada (spec 067, cenário 7; ControladoriaPage.tsx:335-337)
+// quantas pastas cada área tem na lista carregada (spec 071, cenário 7; ControladoriaPage.tsx:335-337)
 export interface ContagemDeAreas {
   total: number;
   porArea: Map<string, number>;

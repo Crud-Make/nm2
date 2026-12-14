@@ -242,7 +242,7 @@ describe("ações do anexo", () => {
     expect(apagou).toBe(true);
   });
 
-  it("escolher da lista usa o rótulo como nome e grava o tipo (spec 070, cenário 5)", async () => {
+  it("escolher da lista usa o rótulo como nome e grava o tipo (spec 074, cenário 5)", async () => {
     let corpo: unknown;
     montar([
       listar([rg]),

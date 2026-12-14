@@ -11,7 +11,7 @@ const chave = (pastaId: string) =>
   ["controladoria", "anexos", pastaId] as const;
 const idempotencia = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
-// anexar e renomear entram na atividade da pasta, que a conversa mostra (spec 070, cenário 8)
+// anexar e renomear entram na atividade da pasta, que a conversa mostra (spec 074, cenário 8)
 function useRedesenhar(pastaId: string) {
   const queryClient = useQueryClient();
   return () => {
@@ -53,7 +53,7 @@ export function useAnexos(pastaId: string) {
 interface NovoAnexo {
   arquivo: File;
   origem: OrigemAnexo;
-  // nome digitado ou escolhido da lista; sem ele vale o nome original do arquivo (spec 070, cenário 5)
+  // nome digitado ou escolhido da lista; sem ele vale o nome original do arquivo (spec 074, cenário 5)
   nome?: string;
   tipo?: string;
 }

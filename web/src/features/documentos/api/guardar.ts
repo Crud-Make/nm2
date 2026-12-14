@@ -5,7 +5,7 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
 export type PastaEncontrada = components["schemas"]["ClienteDaCarteira"];
-// o que o "Guardar na pasta" mostra da pasta: vale a da busca ou a já aberta (spec 067, item 14)
+// o que o "Guardar na pasta" mostra da pasta: vale a da busca ou a já aberta (spec 071, item 14)
 export type PastaDoGuardar = Pick<PastaEncontrada, "id" | "nome" | "cpfCnpj" | "area">;
 export type ItemPendente = components["schemas"]["ItemBarema"];
 export type OrigemDoDocumento = components["schemas"]["AnexoCliente"]["origem"];

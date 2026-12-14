@@ -23,7 +23,7 @@ export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) 
     else if (r.tipo === "tarefa") void navegar({ to: "/tarefas" });
     else void navegar({ to: "/caixa", search: { aba: "todas" } });
   };
-  // a marcação abre a pasta quando a conversa é dela, senão a conversa no chat (spec 070, cenário 10)
+  // a marcação abre a pasta quando a conversa é dela, senão a conversa no chat (spec 074, cenário 10)
   const abrirMarcacao = (m: Marcacao) => {
     if (m.clienteId !== undefined)
       void navegar({ to: "/controladoria/$id", params: { id: m.clienteId } });

@@ -4,7 +4,7 @@ import type { SlotsDoPainel } from "@/features/painel";
 import { AcoesRapidasDaTarefa, NovaTarefa } from "@/features/tarefas";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-// spec 068: o Meu Painel não importa outra feature; a rota junta as peças de tarefas, audiências e financeiro
+// spec 072: o Meu Painel não importa outra feature; a rota junta as peças de tarefas, audiências e financeiro
 function MetaEEquipe(p: { periodo: "mensal" | "semanal"; admin: boolean; euId: string }) {
   const consulta = usePainelFinanceiro(p.periodo);
   if (consulta.isPending) {

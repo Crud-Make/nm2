@@ -1,4 +1,4 @@
-# 067 — Controladoria: a lista de pastas e o lado de dentro da pasta iguais ao NM ONE
+# 071 — Controladoria: a lista de pastas e o lado de dentro da pasta iguais ao NM ONE
 
 - **Status:** aprovada pelo Thiago (ordem de 02/12/2026)
 - **Origem:** NM ONE `5fc32e5` (`src/pages/ControladoriaPage.tsx`, `src/pages/ClientePastaPage.tsx`,

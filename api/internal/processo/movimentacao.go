@@ -29,7 +29,7 @@ type Movimentacao struct {
 	Prazo         *Prazo
 	Ciencia       *Ciencia
 	Advogado      *Cliente // mesmo formato {id, nome}: o Responsavel do contrato
-	Caixa         *Cliente // caixa de e-mail por onde chegou, {id, nome} (spec 069)
+	Caixa         *Cliente // caixa de e-mail por onde chegou, {id, nome} (spec 073)
 	Tribunal      string
 }
 

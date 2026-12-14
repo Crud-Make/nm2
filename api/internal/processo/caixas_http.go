@@ -16,7 +16,7 @@ import (
 
 const corpoMaxCaixa = 1024
 
-// RotasCaixas entrega as rotas das caixas de movimentação, para qualquer pessoa da equipe (spec 069, cenário 3).
+// RotasCaixas entrega as rotas das caixas de movimentação, para qualquer pessoa da equipe (spec 073, cenário 3).
 func RotasCaixas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 	equipe := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)

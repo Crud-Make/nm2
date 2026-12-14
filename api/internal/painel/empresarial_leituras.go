@@ -13,10 +13,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/painel/internal/db"
 )
 
-// maxProximasParcelas é quantas parcelas o "Entra nos próximos 7 dias" lista (spec 068, cenário 13).
+// maxProximasParcelas é quantas parcelas o "Entra nos próximos 7 dias" lista (spec 072, cenário 13).
 const maxProximasParcelas = 6
 
-// alvoDaMeta é o valor alvo da meta do período (spec 068, cenário 11); sem meta, nulo.
+// alvoDaMeta é o valor alvo da meta do período (spec 072, cenário 11); sem meta, nulo.
 func alvoDaMeta(ctx context.Context, b Banco, tenant pgtype.UUID, periodo string, inicio time.Time) (*int64, error) {
 	alvo, err := db.New(b).AlvoDaMeta(ctx, db.AlvoDaMetaParams{TenantID: tenant, Periodo: periodo,
 		Inicio: pgtype.Date{Time: inicio, Valid: true}})
@@ -29,7 +29,7 @@ func alvoDaMeta(ctx context.Context, b Banco, tenant pgtype.UUID, periodo string
 	return &alvo, nil
 }
 
-// comprovantesDoPeriodo conta os comprovantes de cada período do fio; o cartão mostra o atual (spec 068, cenários 9 e 10).
+// comprovantesDoPeriodo conta os comprovantes de cada período do fio; o cartão mostra o atual (spec 072, cenários 9 e 10).
 func comprovantesDoPeriodo(ctx context.Context, b Banco, tenant pgtype.UUID, serie []intervalo) (Comprovantes, error) {
 	c := Comprovantes{Fio: make([]int64, len(serie))}
 	for i, s := range serie {
@@ -45,7 +45,7 @@ func comprovantesDoPeriodo(ctx context.Context, b Banco, tenant pgtype.UUID, ser
 	return c, nil
 }
 
-// fioDeContatos conta os contatos novos de cada período do fio (spec 068, cenário 9).
+// fioDeContatos conta os contatos novos de cada período do fio (spec 072, cenário 9).
 func fioDeContatos(ctx context.Context, b Banco, tenant pgtype.UUID, serie []intervalo) ([]int64, error) {
 	fio := make([]int64, len(serie))
 	for i, s := range serie {
@@ -58,7 +58,7 @@ func fioDeContatos(ctx context.Context, b Banco, tenant pgtype.UUID, serie []int
 	return fio, nil
 }
 
-// aConferir são os até 5 comprovantes mais novos esperando conferência (spec 068, cenário 10).
+// aConferir são os até 5 comprovantes mais novos esperando conferência (spec 072, cenário 10).
 func aConferir(ctx context.Context, b Banco, tenant pgtype.UUID) ([]AConferir, error) {
 	linhas, err := db.New(b).ComprovantesAConferir(ctx, tenant)
 	if err != nil {
@@ -72,7 +72,7 @@ func aConferir(ctx context.Context, b Banco, tenant pgtype.UUID) ([]AConferir, e
 	return out, nil
 }
 
-// proximasParcelas são as até 6 parcelas abertas de hoje a hoje + 7, pelo vencimento (spec 068, cenário 13).
+// proximasParcelas são as até 6 parcelas abertas de hoje a hoje + 7, pelo vencimento (spec 072, cenário 13).
 func proximasParcelas(ctx context.Context, b Banco, tenant pgtype.UUID, hoje time.Time) ([]ProximaParcela, error) {
 	linhas, err := db.New(b).ProximasParcelas(ctx, db.ProximasParcelasParams{TenantID: tenant,
 		DeVencimento: pgtype.Date{Time: hoje, Valid: true}, AteVencimento: pgtype.Date{Time: hoje.AddDate(0, 0, 7), Valid: true}})

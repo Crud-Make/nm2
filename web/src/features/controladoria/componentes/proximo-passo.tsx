@@ -14,7 +14,7 @@ interface Passo {
   acao: Acao;
 }
 
-// a regra da próxima providência da 031/067, em uma frase com o botão (spec 070, cenário 2)
+// a regra da próxima providência da 031/067, em uma frase com o botão (spec 074, cenário 2)
 export function proximoPasso(
   status: string,
   barema: BaremaDaPasta,

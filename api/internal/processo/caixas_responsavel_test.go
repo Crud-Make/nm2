@@ -13,7 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
 
-// Spec 069: a caixa por onde o aviso chegou dá o responsável e o filtro; o encaminhamento acha a caixa pelo remetente.
+// Spec 073: a caixa por onde o aviso chegou dá o responsável e o filtro; o encaminhamento acha a caixa pelo remetente.
 
 func TestCaixaDoRemetente(t *testing.T) {
 	ligada, desligada := pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, pgtype.UUID{Bytes: [16]byte{2}, Valid: true}

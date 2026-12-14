@@ -5,7 +5,7 @@ import { estiloDoStatus, STATUS, type Status } from "../estilos";
 import { Icone } from "./icones";
 import { TrocaDeStatus } from "./troca-de-status";
 
-// a ordem do trabalho; "acompanhar" fica fora da seta (spec 070, cenário 3)
+// a ordem do trabalho; "acompanhar" fica fora da seta (spec 074, cenário 3)
 const SEQUENCIA: Status[] = [
   "falta_documento",
   "em_andamento",

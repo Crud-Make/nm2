@@ -10,7 +10,7 @@ export type Prioridade = components["schemas"]["PrioridadeTarefa"];
 type NovaTarefa =
   paths["/v1/tarefas"]["post"]["requestBody"]["content"]["application/json"];
 
-// audiências agendadas de agora em diante, da mais próxima à mais distante (spec 067, itens 12 e 17)
+// audiências agendadas de agora em diante, da mais próxima à mais distante (spec 071, itens 12 e 17)
 export function useAudienciasDaPasta(pastaId: string) {
   return useQuery({
     queryKey: ["controladoria", "audiencias", pastaId],
@@ -41,7 +41,7 @@ export function useRotuloDaAudiencia(): (chave: string) => string {
   return (chave) => data.find((o) => o.chave === chave)?.rotulo ?? chave;
 }
 
-// peças e documentos da Produção Jurídica com esta pasta (spec 067, item 15)
+// peças e documentos da Produção Jurídica com esta pasta (spec 071, item 15)
 export function useDocumentosDaProducao(pastaId: string) {
   return useQuery({
     queryKey: ["controladoria", "documentos-producao", pastaId],

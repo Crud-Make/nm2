@@ -3,7 +3,7 @@
 -- name: ListarClientes :many
 -- A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 -- total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
--- audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 067, cenários 2 e 3).
+-- audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 071, cenários 2 e 3).
 SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor,
        c.advogado_id, adv.nome AS advogado_nome,
        c.estagiario_id, est.nome AS estagiario_nome,
@@ -99,7 +99,7 @@ ORDER BY cc.criado_em, ct.id;
 
 -- name: EditarPasta :one
 -- Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
--- Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 070, cenário 8);
+-- Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 074, cenário 8);
 -- o responsável compara pelo id e guarda os nomes. editadas = 0 é pasta de outro tenant, arquivada ou inexistente.
 WITH antes AS (
     SELECT c.status AS status_antes, c.urgencia AS urgencia_antes, c.cor AS cor_antes, c.advogado_id AS advogado_antes
@@ -247,12 +247,12 @@ ON CONFLICT (tenant_id, cliente_id, chave_idempotencia) WHERE chave_idempotencia
 RETURNING id, criado_em;
 
 -- name: RegistrarEventoAnexo :exec
--- Spec 070, cenário 8: na transação do envio, "fulano anexou <nome>".
+-- Spec 074, cenário 8: na transação do envio, "fulano anexou <nome>".
 INSERT INTO clientes_eventos (tenant_id, cliente_id, tipo, para, autor_id)
 VALUES (@tenant_id, @cliente_id, 'anexo', @nome::text, sqlc.narg(autor_id));
 
 -- name: ListarEventosDaPasta :many
--- Spec 070, cenário 8: até 100, mais novo primeiro, com o nome do autor; quem chama já conferiu a pasta do tenant.
+-- Spec 074, cenário 8: até 100, mais novo primeiro, com o nome do autor; quem chama já conferiu a pasta do tenant.
 SELECT e.id, e.tipo, e.de, e.para, e.autor_id, coalesce(u.nome, '')::text AS autor_nome, e.criado_em
 FROM clientes_eventos e
 LEFT JOIN usuarios u ON u.tenant_id = e.tenant_id AND u.id = e.autor_id
@@ -278,7 +278,7 @@ ORDER BY a.criado_em DESC, a.id DESC
 LIMIT 200;
 
 -- name: RenomearAnexo :execrows
--- Cenário 30: troca o nome mostrado; o tipo só quando @mudar_tipo (spec 070: ausente fica, nulo tira).
+-- Cenário 30: troca o nome mostrado; o tipo só quando @mudar_tipo (spec 074: ausente fica, nulo tira).
 UPDATE anexos_cliente SET nome = @nome,
     tipo = CASE WHEN @mudar_tipo::boolean THEN sqlc.narg(tipo) ELSE tipo END
 WHERE tenant_id = @tenant_id AND id = @id;

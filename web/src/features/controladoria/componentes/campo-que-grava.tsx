@@ -24,7 +24,7 @@ interface Props {
   classe?: string;
   // o título da demanda: rótulo só para leitor de tela, texto grande, nome do cliente em cinza
   titulo?: boolean;
-  // a descrição da pasta: área grande sem caixa, "Adicione uma descrição" (spec 070, cenário 4)
+  // a descrição da pasta: área grande sem caixa, "Adicione uma descrição" (spec 074, cenário 4)
   descricao?: boolean;
 }
 

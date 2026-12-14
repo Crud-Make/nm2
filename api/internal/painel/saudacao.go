@@ -42,7 +42,7 @@ func primeiraPalavra(nome string) *string {
 	return &campos[0]
 }
 
-// frases são as 5 linhas da saudação do Empresarial (spec 068, cenário 8; NM ONE PainelEmpresarial.tsx:188-208):
+// frases são as 5 linhas da saudação do Empresarial (spec 072, cenário 8; NM ONE PainelEmpresarial.tsx:188-208):
 // quanto entrou, % da meta, contatos novos, atraso para cobrar e comprovantes esperando; frase sem dado não aparece.
 func frases(p Empresarial) []string {
 	neste, palavra := "neste mês", "do mês"

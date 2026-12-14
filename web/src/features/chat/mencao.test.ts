@@ -9,7 +9,7 @@ const EQUIPE = [
   { id: "c", nome: "Bia Ana" },
 ];
 
-describe("lista do @ (spec 070, item 9)", () => {
+describe("lista do @ (spec 074, item 9)", () => {
   it("abre no @ depois de espaço e lê o termo até o cursor", () => {
     expect(consultaDoArroba("oi @an", 6)).toEqual({ inicio: 3, termo: "an" });
     expect(consultaDoArroba("@", 1)).toEqual({ inicio: 0, termo: "" });

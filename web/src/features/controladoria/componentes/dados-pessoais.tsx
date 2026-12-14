@@ -22,7 +22,7 @@ const CAMPOS: [CampoDeTexto, string, Tipo?][] = [
   ["palavrasChave", "Palavras-chave"],
 ];
 
-// o histórico de ligações de cada contato, que ficava na Visão 360º, mora aqui agora (spec 070)
+// o histórico de ligações de cada contato, que ficava na Visão 360º, mora aqui agora (spec 074)
 export function DadosPessoais({
   pasta,
   ligacoes: Historico,

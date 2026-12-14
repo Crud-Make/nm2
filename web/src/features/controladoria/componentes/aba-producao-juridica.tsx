@@ -35,7 +35,7 @@ const SELO: Record<
   protocolada: { rotulo: "Protocolada", classe: "text-foreground" },
 };
 
-// iniciar a produção, os documentos da Produção Jurídica e as minutas (spec 067, item 15)
+// iniciar a produção, os documentos da Produção Jurídica e as minutas (spec 071, item 15)
 export function AbaProducaoJuridica({ pasta }: { pasta: Pasta }) {
   return (
     <div className="space-y-6">

@@ -21,7 +21,7 @@ interface Marca {
   fatal: boolean;
 }
 
-// spec 068, cenário 5 (NM ONE MiniAgendaCard): mês com setas, ponto no dia com compromisso, vermelho com prazo fatal
+// spec 072, cenário 5 (NM ONE MiniAgendaCard): mês com setas, ponto no dia com compromisso, vermelho com prazo fatal
 export function MinhaAgenda({ tarefas }: { tarefas: PainelJuridico["tarefas"] }) {
   const hoje = diaEmSaoPaulo(new Date());
   const [mes, setMes] = useState(() => ({

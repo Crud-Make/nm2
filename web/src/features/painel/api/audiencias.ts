@@ -6,7 +6,7 @@ import type { components } from "@/api/esquema";
 
 export type AudienciaDaLista = components["schemas"]["AudienciaDaLista"];
 
-// spec 068, cenário 2: o cartão da próxima audiência pela mesma lista de /audiencias
+// spec 072, cenário 2: o cartão da próxima audiência pela mesma lista de /audiencias
 export function useProximaAudiencia() {
   return useQuery({
     queryKey: ["painel", "proxima-audiencia"] as const,
@@ -20,7 +20,7 @@ export function useProximaAudiencia() {
   });
 }
 
-// spec 068, cenário 5: as audiências do mês da Minha Agenda
+// spec 072, cenário 5: as audiências do mês da Minha Agenda
 export function useAudienciasDoMes(de: string, ate: string) {
   return useQuery({
     queryKey: ["painel", "audiencias-do-mes", de] as const,

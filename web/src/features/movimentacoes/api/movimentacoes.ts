@@ -47,7 +47,7 @@ export function useMovimentacoes(filtro: FiltroDaLista) {
   });
 }
 
-// as caixas de e-mail dos advogados, só para o filtro por caixa (spec 069, cenário 6)
+// as caixas de e-mail dos advogados, só para o filtro por caixa (spec 073, cenário 6)
 export function useCaixasDeEmail() {
   return useQuery({
     queryKey: ["movimentacoes", "caixas"],

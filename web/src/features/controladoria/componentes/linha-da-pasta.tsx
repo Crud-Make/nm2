@@ -13,7 +13,7 @@ import {
 import { ProximaProvidencia } from "./proxima-providencia";
 import { TrocaDeStatus } from "./troca-de-status";
 
-// a linha inteira abre a pasta (spec 067, cenário 3); o nome é o botão para quem usa o teclado
+// a linha inteira abre a pasta (spec 071, cenário 3); o nome é o botão para quem usa o teclado
 function NomeQueAbre({
   pasta,
   aoAbrir,
@@ -172,7 +172,7 @@ export function PastaNaGrade({
   );
 }
 
-// a pasta inteira abre, com os selos de audiência e prazo por cima (spec 067, cenário 4)
+// a pasta inteira abre, com os selos de audiência e prazo por cima (spec 071, cenário 4)
 function CapaDaPasta({
   pasta,
   fundo,

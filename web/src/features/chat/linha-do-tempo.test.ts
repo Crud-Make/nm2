@@ -6,7 +6,7 @@ import { filtrarPorTexto, intercalar, rotuloDoDia } from "./linha-do-tempo";
 const msg = (id: string, criadaEm: string, texto = id): MensagemChat =>
   ({ id, conversaId: "c", texto, tipo: "texto", mencionados: [], criadaEm }) as MensagemChat;
 
-describe("linha do tempo da pasta (spec 070, item 8)", () => {
+describe("linha do tempo da pasta (spec 074, item 8)", () => {
   it("rótulo do dia no fuso de São Paulo", () => {
     expect(rotuloDoDia("2026-05-15T12:00:00Z")).toBe("sexta-feira, 15 de maio");
     // 01:00 UTC do dia 16 ainda é dia 15 em São Paulo

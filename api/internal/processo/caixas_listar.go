@@ -25,7 +25,7 @@ type CaixaMovimentacao struct {
 }
 
 // CaixasMovimentacao é a tela: as caixas, o endereço para onde encaminhar (nil sem Outlook conectado) e a última
-// leitura do Outlook (nil se nunca leu, spec 069, cenário 8).
+// leitura do Outlook (nil se nunca leu, spec 073, cenário 8).
 type CaixasMovimentacao struct {
 	EncaminharPara *string             `json:"encaminharPara"`
 	LidoEm         *time.Time          `json:"lidoEm"`

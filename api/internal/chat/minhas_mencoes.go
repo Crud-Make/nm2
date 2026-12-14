@@ -39,7 +39,7 @@ type Pessoa struct {
 	Nome string `json:"nome"`
 }
 
-// MinhasMencoes lista as marcações não lidas de quem pediu (spec 070, cenário 10); ler a conversa zera as dela.
+// MinhasMencoes lista as marcações não lidas de quem pediu (spec 074, cenário 10); ler a conversa zera as dela.
 func MinhasMencoes(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidade) (Marcacoes, error) {
 	linhas, err := db.New(b).MinhasMencoes(ctx, db.MinhasMencoesParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID})
 	if err != nil {

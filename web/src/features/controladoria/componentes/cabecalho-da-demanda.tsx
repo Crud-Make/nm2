@@ -7,7 +7,7 @@ import { CampoQueGrava } from "./campo-que-grava";
 import { Icone } from "./icones";
 
 // o topo da pasta como a tarefa da referência: a área com o ícone na cor do cliente e o título
-// grande, que é o nome editável (spec 070, cenários 1 e 7)
+// grande, que é o nome editável (spec 074, cenários 1 e 7)
 export function CabecalhoDaDemanda({ pasta }: { pasta: Pasta }) {
   const estilo = estiloDaPasta(pasta);
   const rotuloDaArea = useRotuloDaArea();

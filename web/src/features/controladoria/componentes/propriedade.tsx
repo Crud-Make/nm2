@@ -6,7 +6,7 @@ import { useGravacao, type CampoDeTexto } from "./campo-que-grava";
 import { Icone, type NomeDoIcone } from "./icones";
 
 // uma linha de propriedade da pasta, como na tarefa da referência: ícone, rótulo cinza e o valor
-// clicável que edita ali mesmo (spec 070, cenário 3)
+// clicável que edita ali mesmo (spec 074, cenário 3)
 export function Propriedade({
   icone,
   rotulo,

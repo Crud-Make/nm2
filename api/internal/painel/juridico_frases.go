@@ -7,7 +7,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/audiencia"
 )
 
-// frasesJuridico são as frases da saudação do Jurídico, só com dado real (spec 068, cenário 1; NM ONE
+// frasesJuridico são as frases da saudação do Jurídico, só com dado real (spec 072, cenário 1; NM ONE
 // PainelJuridico.tsx:127-152): audiências de hoje e a hora da próxima, prazos fatais, tarefas pendentes ou "Tudo em dia".
 func frasesJuridico(agora time.Time, doDia []audiencia.DoPainel, c Contadores) []string {
 	out := []string{}

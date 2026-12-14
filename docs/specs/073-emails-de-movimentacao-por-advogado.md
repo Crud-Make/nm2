@@ -1,4 +1,4 @@
-# 069 — E-mails dos advogados em Processos: as movimentações dos tribunais chegam sozinhas
+# 073 — E-mails dos advogados em Processos: as movimentações dos tribunais chegam sozinhas
 
 - **Status:** aprovada pelo Thiago (ordem de 02/12/2026)
 - **Origem:** NM ONE `5fc32e5` (`src/components/processos/EmailsDeMovimentacao.tsx`, `supabase/functions/receber-movimentacao`,

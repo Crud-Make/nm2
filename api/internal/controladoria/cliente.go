@@ -45,7 +45,7 @@ type ClienteDaCarteira struct {
 	Processos  int64        `json:"processos"`
 	Cor        string       `json:"cor,omitempty"`
 	Barema     Progresso    `json:"barema"`
-	// Selos da linha e data relativa (spec 067, cenário 3).
+	// Selos da linha e data relativa (spec 071, cenário 3).
 	AudienciaMarcada bool      `json:"audienciaMarcada"`
 	PrazoFatal       bool      `json:"prazoFatal"`
 	AtualizadoEm     time.Time `json:"atualizadoEm"`

@@ -96,7 +96,7 @@ const controladoria = createRoute({
   },
 });
 
-// a pasta do cliente (spec 031-B e 067-B): a conversa da equipe e o scanner vêm de outras features
+// a pasta do cliente (spec 031-B e 071-B): a conversa da equipe e o scanner vêm de outras features
 const pastaDoCliente = createRoute({
   getParentRoute: () => autenticada,
   path: "/controladoria/$id",
@@ -104,7 +104,7 @@ const pastaDoCliente = createRoute({
     const { id } = pastaDoCliente.useParams();
     const { usuario } = pastaDoCliente.useRouteContext();
     const navegar = useNavigate();
-    // as mudanças da pasta intercaladas na conversa (spec 070, cenário 8)
+    // as mudanças da pasta intercaladas na conversa (spec 074, cenário 8)
     const eventos = useEventosDaPasta(id, usuario.id);
     return (
       <TelaDaPasta

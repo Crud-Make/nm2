@@ -24,7 +24,7 @@ interface Props {
 }
 
 // mensagens dos contatos ligados, pela API da 030 B (031-E, cenário 37); responder é na caixa de entrada
-// (spec 067, item 18)
+// (spec 071, item 18)
 export function AbaWhatsApp({ pasta, aoAbrirConversa, aoIrParaDados }: Props) {
   const conversas = useConversasDaPasta(pasta.contatos);
   if (pasta.contatos.length === 0) {

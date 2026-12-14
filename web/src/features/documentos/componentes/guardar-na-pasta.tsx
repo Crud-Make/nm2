@@ -22,7 +22,7 @@ interface Props {
   nomeSugerido: string;
   origem: OrigemDoDocumento;
   aoAbrirPasta: (pastaId: string) => void;
-  /** Pasta já escolhida: o scanner aberto de dentro da pasta (spec 067, item 14). */
+  /** Pasta já escolhida: o scanner aberto de dentro da pasta (spec 071, item 14). */
   pastaInicial?: PastaDoGuardar;
 }
 

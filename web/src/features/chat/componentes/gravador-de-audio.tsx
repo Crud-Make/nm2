@@ -96,7 +96,7 @@ function Gravando(p: { segundos: number; aoDescartar: () => void; aoParar: () =>
 
 export function GravadorDeAudio(p: {
   desligado: boolean;
-  // compacto: botão-ícone sem borda, dentro da caixa de escrever da pasta (spec 070)
+  // compacto: botão-ícone sem borda, dentro da caixa de escrever da pasta (spec 074)
   compacto?: boolean;
   aoComecar?: () => void;
   aoGravar: (arquivo: File, segundos: number) => void;

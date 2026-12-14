@@ -16,7 +16,7 @@ import (
 )
 
 // VerJuridico monta o painel Jurídico de hoje em São Paulo (spec 049-B), com a mesma disposição do NM ONE
-// (PainelJuridico.tsx; spec 068). O atendente vê só as próprias tarefas e a própria linha da produtividade; o que no NM ONE é
+// (PainelJuridico.tsx; spec 072). O atendente vê só as próprias tarefas e a própria linha da produtividade; o que no NM ONE é
 // só de admin (parados, Painel do Escritório, ranking, responsável) nem é calculado para os outros papéis.
 func VerJuridico(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidade, agora time.Time) (Juridico, error) {
 	hoje := instanteSP(agora.In(fusoSP))

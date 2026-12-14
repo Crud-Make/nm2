@@ -16,7 +16,7 @@ interface Props {
 }
 
 // nome do documento: digitado ou escolhido da lista tipo_documento; escolher usa o rótulo como nome e
-// dá para completar ("Documento médico — laudo") (spec 070, cenário 5)
+// dá para completar ("Documento médico — laudo") (spec 074, cenário 5)
 export function NomeDoDocumento(p: Props) {
   const tipos = useTiposDeDocumento();
   const [aberta, setAberta] = useState(false);

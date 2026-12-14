@@ -25,7 +25,7 @@ const GRUPOS: { titulo: string; itens: Status[] }[] = [
 const TEMPO_DO_AVISO = 6000;
 
 // a bolinha diz onde a pasta está e um clique troca, na lista ou na pasta; a troca avisa com
-// "Desfazer", que volta ao status anterior (spec 067, cenário 6; StatusDot.tsx:35-52)
+// "Desfazer", que volta ao status anterior (spec 071, cenário 6; StatusDot.tsx:35-52)
 function useTrocaComDesfazer(id: string, status: string) {
   const [troca, setTroca] = useState<{ anterior: string; novo: Status }>();
   const fecharAviso = useCallback(() => setTroca(undefined), []);

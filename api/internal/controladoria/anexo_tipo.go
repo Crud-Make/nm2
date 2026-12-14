@@ -10,7 +10,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/listas"
 )
 
-// ErrTipoDocumento vira 422: o tipo do anexo não é opção ligada da lista tipo_documento do escritório (spec 070).
+// ErrTipoDocumento vira 422: o tipo do anexo não é opção ligada da lista tipo_documento do escritório (spec 074).
 var ErrTipoDocumento = errors.New("tipo de documento inválido")
 
 const tituloTipoDocumento = "Tipo de documento inválido"

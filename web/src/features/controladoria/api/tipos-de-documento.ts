@@ -6,7 +6,7 @@ import type { components } from "@/api/esquema";
 
 export type TipoDeDocumento = components["schemas"]["OpcaoDeLista"];
 
-// nomes prontos dos anexos, da lista da plataforma que o admin ajusta (spec 070, cenário 5)
+// nomes prontos dos anexos, da lista da plataforma que o admin ajusta (spec 074, cenário 5)
 export function useTiposDeDocumento() {
   return useQuery({
     queryKey: ["controladoria", "tipos-de-documento"],

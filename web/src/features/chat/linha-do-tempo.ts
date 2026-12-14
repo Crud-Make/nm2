@@ -1,6 +1,6 @@
 import type { MensagemChat } from "./api/mensagens";
 
-// mudança da pasta intercalada na conversa (spec 070, item 8): "Você alterou o status..."
+// mudança da pasta intercalada na conversa (spec 074, item 8): "Você alterou o status..."
 export interface EventoDaPasta {
   id: string;
   quando: string;

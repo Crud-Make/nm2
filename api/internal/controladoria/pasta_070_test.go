@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Spec 070 pelas rotas: cor da pasta, tipo do anexo e a atividade (eventos) da pasta.
+// Spec 074 pelas rotas: cor da pasta, tipo do anexo e a atividade (eventos) da pasta.
 
 // enviarComTipo faz o upload multipart com o campo tipo.
 func (p pastaComAnexos) enviarComTipo(t *testing.T, token, cliente, tipo string) (int, map[string]any) {

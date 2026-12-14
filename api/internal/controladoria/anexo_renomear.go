@@ -14,7 +14,7 @@ import (
 )
 
 // RenomearAnexo troca o nome mostrado e, quando mudarTipo, o tipo da lista tipo_documento (vazio tira o tipo);
-// nome vazio e tipo desligado são recusados (spec 031-D, cenário 30; spec 070, cenário 5).
+// nome vazio e tipo desligado são recusados (spec 031-D, cenário 30; spec 074, cenário 5).
 func RenomearAnexo(ctx context.Context, b Banco, tenant, id pgtype.UUID, nome string, mudarTipo bool, tipo string) error {
 	nome = strings.TrimSpace(nome)
 	if nome == "" || len(nome) > 255 {

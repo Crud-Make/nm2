@@ -34,7 +34,7 @@ export function AbaAnexosEBarema({
     );
   }
   return (
-    // o barema com a barra e "faltam" acima dos documentos (spec 070, cenário 5)
+    // o barema com a barra e "faltam" acima dos documentos (spec 074, cenário 5)
     <div className="space-y-4">
       <Documentacao barema={barema.data} />
       <BaremaDaPastaCartao pastaId={pastaId} barema={barema.data} />

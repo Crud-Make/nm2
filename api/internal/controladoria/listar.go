@@ -40,7 +40,7 @@ type Pagina struct {
 	PorPagina int32               `json:"porPagina"`
 }
 
-// Listar devolve a carteira do tenant em ordem de nome, sem as pastas arquivadas (cenários 1, 2 e 14; spec 067, cenários 2 e 3).
+// Listar devolve a carteira do tenant em ordem de nome, sem as pastas arquivadas (cenários 1, 2 e 14; spec 071, cenários 2 e 3).
 func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagina, error) {
 	linhas, err := db.New(b).ListarClientes(ctx, db.ListarClientesParams{
 		TenantID: tenantID, Area: textoOuNulo(f.Area), Status: textoOuNulo(f.Status), AdvogadoID: f.Advogado,

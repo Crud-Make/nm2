@@ -174,7 +174,7 @@ function montar(conversaInicial?: string) {
 }
 
 describe("chat da equipe", () => {
-  it("?conversa=<id> abre a conversa e marca como lida (spec 070, cenário 10)", async () => {
+  it("?conversa=<id> abre a conversa e marca como lida (spec 074, cenário 10)", async () => {
     montar(ID_GRUPO);
     await waitFor(() => expect(lidas).toContain(ID_GRUPO));
   });

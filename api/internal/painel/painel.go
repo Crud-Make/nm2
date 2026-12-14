@@ -35,7 +35,7 @@ type Empresarial struct {
 	ProximasParcelas []ProximaParcela `json:"proximasParcelas"`
 }
 
-// ProximaParcela é uma das até 6 parcelas abertas de hoje a hoje + 7 (spec 068, cenário 13).
+// ProximaParcela é uma das até 6 parcelas abertas de hoje a hoje + 7 (spec 072, cenário 13).
 type ProximaParcela struct {
 	ParcelaID  string `json:"parcelaId"`
 	Cliente    string `json:"cliente"`
@@ -57,7 +57,7 @@ type Entrou struct {
 	Fio      []int64 `json:"fio"`
 }
 
-// Comprovantes é o cartão dos comprovantes do período, sem os descartados, com variação e fio (spec 068, cenários 9 e 10).
+// Comprovantes é o cartão dos comprovantes do período, sem os descartados, com variação e fio (spec 072, cenários 9 e 10).
 type Comprovantes struct {
 	Total        int64   `json:"total"`
 	Conferidos   int64   `json:"conferidos"`
@@ -101,7 +101,7 @@ type Funil struct {
 	Etapas      []funil.EtapaContada `json:"etapas"`
 }
 
-// AConferir é um comprovante com situação novo, esperando conferência (item 5; spec 068, cenário 10).
+// AConferir é um comprovante com situação novo, esperando conferência (item 5; spec 072, cenário 10).
 type AConferir struct {
 	ID            string `json:"id"`
 	Cliente       string `json:"cliente"`

@@ -243,7 +243,7 @@ LIMIT @limite;
 SELECT id FROM chat_mensagens WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND id_cliente = @id_cliente;
 
 -- name: MinhasMencoes :many
--- Spec 070, cenário 10: mensagens de outra pessoa que marcaram quem pede, depois da ultima_leitura_em dele, nas conversas
+-- Spec 074, cenário 10: mensagens de outra pessoa que marcaram quem pede, depois da ultima_leitura_em dele, nas conversas
 -- abertas em que participa; total pela janela antes do LIMIT. Parte das participações dele e lê pelo
 -- idx_chat_mensagens_conversa (tenant_id, conversa_id, criada_em), como o TotalNaoLidas.
 SELECT m.id, m.conversa_id, m.autor_id, m.texto, m.criada_em, c.tipo, c.nome, c.cliente_id,

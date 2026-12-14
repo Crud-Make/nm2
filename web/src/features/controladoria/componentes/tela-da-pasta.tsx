@@ -17,7 +17,7 @@ interface Props extends DaRota {
 }
 
 // a pasta à esquerda e a conversa da equipe à direita, a peça principal, com 40% e a altura toda
-// (spec 070, cenários 8 e 11); abaixo de 1024px, botão flutuante "Conversa"
+// (spec 074, cenários 8 e 11); abaixo de 1024px, botão flutuante "Conversa"
 export function TelaDaPasta({ id, aoVoltar, conversa, ...daRota }: Props) {
   const pasta = usePasta(id);
   const [conversaAberta, setConversaAberta] = useState(false);

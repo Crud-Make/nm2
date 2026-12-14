@@ -24,7 +24,7 @@ const rolarAte = (id: string) =>
     ?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 // a pasta como o detalhe de uma tarefa: título, próximo passo, propriedades, descrição, documentos
-// e as abas embaixo (spec 070, cenários 1 a 6)
+// e as abas embaixo (spec 074, cenários 1 a 6)
 export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
   const [aba, setAba] = useState<Aba>("Processos");
   const Escanear = daRota.escanear;

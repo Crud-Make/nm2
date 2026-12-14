@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Spec 067, cenários 2 e 3: selos de audiência e prazo fatal, atualizadoEm e foco=documentos, só do próprio escritório.
+// Spec 071, cenários 2 e 3: selos de audiência e prazo fatal, atualizadoEm e foco=documentos, só do próprio escritório.
 
 func linhaDe(p map[string]any, nome string) map[string]any {
 	for _, i := range p["itens"].([]any) {

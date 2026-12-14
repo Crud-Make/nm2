@@ -15,7 +15,7 @@ const ev = (
   ...e,
 });
 
-describe("texto das mudanças da pasta (spec 070, cenário 8)", () => {
+describe("texto das mudanças da pasta (spec 074, cenário 8)", () => {
   it("quem está logado vira Você e o status sai pelo rótulo", () => {
     const e = ev({
       tipo: "status",

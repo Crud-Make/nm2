@@ -4,7 +4,7 @@ import type { Periodo } from "../api/painel";
 
 type StatusDaTarefa = "pendente" | "em_andamento" | "concluida";
 
-// spec 068: peças de outras features (tarefas, audiências, financeiro) que a camada app/ monta e passa aqui
+// spec 072: peças de outras features (tarefas, audiências, financeiro) que a camada app/ monta e passa aqui
 export interface SlotsDoPainel {
   novaTarefa?: (p: { aoFechar: () => void }) => ReactNode;
   acoesDaTarefa?: (p: { id: string; status: StatusDaTarefa }) => ReactNode;

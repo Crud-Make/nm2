@@ -27,7 +27,7 @@ type NovoAnexo struct {
 	Dados  []byte
 	Chave  pgtype.UUID
 	Item   pgtype.UUID
-	Tipo   string // chave da lista tipo_documento; vazio = nome livre (spec 070)
+	Tipo   string // chave da lista tipo_documento; vazio = nome livre (spec 074)
 }
 
 // errChaveRepetida desfaz a transação quando outro envio com a mesma chave chegou antes.

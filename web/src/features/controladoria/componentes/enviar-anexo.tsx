@@ -54,7 +54,7 @@ function useEnvio(pastaId: string, aoFechar: () => void) {
   };
 }
 
-// UploadAnexoModal do NM ONE: origem, arquivo e o nome com a lista pronta (spec 070, cenário 5)
+// UploadAnexoModal do NM ONE: origem, arquivo e o nome com a lista pronta (spec 074, cenário 5)
 export function EnviarAnexo({
   pastaId,
   aoFechar,

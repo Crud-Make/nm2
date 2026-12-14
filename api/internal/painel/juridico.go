@@ -51,7 +51,7 @@ type Responsavel struct {
 	Nome string `json:"nome"`
 }
 
-// AvisoDoPainel é um dos 5 avisos abertos mais novos (PainelJuridico.tsx:390), com texto e data (spec 068, cenário 5).
+// AvisoDoPainel é um dos 5 avisos abertos mais novos (PainelJuridico.tsx:390), com texto e data (spec 072, cenário 5).
 type AvisoDoPainel struct {
 	ID        string `json:"id"`
 	Titulo    string `json:"titulo"`
@@ -68,7 +68,7 @@ type Escritorio struct {
 	RecebimentosAguardando *RecebimentosAguardando `json:"recebimentosAguardando,omitempty"`
 }
 
-// RecebimentosAguardando são os recebimentos com status aguardando (spec 068, cenário 5).
+// RecebimentosAguardando são os recebimentos com status aguardando (spec 072, cenário 5).
 type RecebimentosAguardando struct {
 	Total    int64 `json:"total"`
 	Centavos int64 `json:"centavos"`

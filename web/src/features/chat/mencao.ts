@@ -1,4 +1,4 @@
-// Lista do @ no composer (spec 070, item 9): o servidor confere quem está na conversa (chat/mencoes.go).
+// Lista do @ no composer (spec 074, item 9): o servidor confere quem está na conversa (chat/mencoes.go).
 
 export interface OpcaoDeMencao {
   id: string;
