@@ -101,11 +101,12 @@ ORDER BY cc.criado_em, ct.id;
 -- Só os campos listados em @campos mudam; o resto fica (cenário 16). Um UPDATE só: vale a última gravação (cenário 46).
 -- Na mesma instrução grava em clientes_eventos o que mudou em status, advogado, urgência e cor (spec 074, cenário 8);
 -- o responsável compara pelo id e guarda os nomes. editadas = 0 é pasta de outro tenant, arquivada ou inexistente.
+-- Sem FOR UPDATE em "antes": a linha que o UPDATE da mesma instrução muda some do FOR UPDATE e nenhum evento era gravado;
+-- o UPDATE já trava a linha e "antes" lê o valor anterior pelo mesmo snapshot.
 WITH antes AS (
     SELECT c.status AS status_antes, c.urgencia AS urgencia_antes, c.cor AS cor_antes, c.advogado_id AS advogado_antes
     FROM clientes c
     WHERE c.tenant_id = @tenant_id AND c.id = @id AND c.arquivado_em IS NULL
-    FOR UPDATE
 ), depois AS (
 UPDATE clientes SET
     nome            = CASE WHEN 'nome' = ANY(@campos::text[]) THEN @nome::text ELSE nome END,
