@@ -54,7 +54,8 @@ describe("propriedades da pasta (spec 070, cenário 3)", () => {
     expect(
       screen.getByRole("button", { name: "Etiquetas: vazio. Editar" }),
     ).toBeTruthy();
-    await waitFor(() => expect(screen.getAllByText("Vazio")).toHaveLength(3));
+    // prazo, etiquetas, processo, responsáveis e cor
+    await waitFor(() => expect(screen.getAllByText("Vazio")).toHaveLength(5));
   });
 
   it("a seta passa para o próximo status e o ✓ conclui", async () => {
@@ -87,6 +88,7 @@ describe("propriedades da pasta (spec 070, cenário 3)", () => {
   it("escolher uma cor grava a cor do cliente", async () => {
     const corpos: unknown[] = [];
     montar(corpos);
+    fireEvent.click(screen.getByRole("button", { name: /^Cor: .*Trocar$/ }));
     fireEvent.click(screen.getByRole("radio", { name: "Verde" }));
     await waitFor(() => expect(corpos).toEqual([{ cor: "verde" }]));
   });

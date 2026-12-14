@@ -20,7 +20,7 @@ export function proximoStatus(status: string): Status | undefined {
 }
 
 const BOTAO =
-  "grid size-7 place-items-center rounded-md border text-muted-foreground hover:bg-pairar hover:text-foreground disabled:opacity-50";
+  "grid size-6 shrink-0 place-items-center rounded-md border text-muted-foreground hover:bg-pairar hover:text-foreground disabled:opacity-50";
 
 // pílula colorida (o clique abre os 6 status), seta para o próximo e ✓ para concluir
 export function StatusDaPasta({ pasta }: { pasta: Pasta }) {
@@ -30,10 +30,10 @@ export function StatusDaPasta({ pasta }: { pasta: Pasta }) {
   const trocar = (status: Status) =>
     editar.mutate({ id: pasta.id, campos: { status } });
   return (
-    <>
+    <span className="flex min-w-0 flex-wrap items-center gap-1">
       <span
         className={cn(
-          "flex h-7 items-center gap-1 rounded-full pr-3 text-xs font-medium",
+          "flex h-7 shrink-0 items-center gap-1 rounded-full pr-2.5 text-xs font-medium whitespace-nowrap",
           estilo.disco,
         )}
       >
@@ -69,6 +69,6 @@ export function StatusDaPasta({ pasta }: { pasta: Pasta }) {
           {mensagemDeGravacao(editar.error)}
         </span>
       )}
-    </>
+    </span>
   );
 }

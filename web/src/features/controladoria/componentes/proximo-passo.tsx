@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 
 import { useBaremaDaPasta, type BaremaDaPasta } from "../api/barema";
 import type { Pasta } from "../api/pasta";
+import { Icone } from "./icones";
 import { JanelaDeInicio } from "./iniciar-producao";
 
 export type Acao = "documentos" | "producao" | "processos";
@@ -76,14 +77,15 @@ export function ProximoPasso({
   return (
     <section
       aria-label="Próximo passo"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-2"
+      className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5"
     >
-      <p className="min-w-0 text-sm">
+      <Icone nome="proxima" classe="size-4 shrink-0 text-muted-foreground" />
+      <p className="min-w-0 flex-1 truncate text-sm" title={passo.frase}>
         <span className="text-muted-foreground">Próximo passo: </span>
         {passo.frase}
       </p>
       <Button
-        className="h-8"
+        className="h-7 shrink-0 px-3 text-xs"
         onClick={() =>
           passo.acao === "producao" ? setProducao(true) : aoIr(passo.acao)
         }
