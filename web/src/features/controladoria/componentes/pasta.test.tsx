@@ -36,18 +36,35 @@ const daVisao = [
   ),
   http.get("*/v1/clientes/:id/anexos", () => HttpResponse.json({ itens: [] })),
   http.get("*/v1/tarefas", () => HttpResponse.json({ itens: [], total: 0 })),
+  http.get("*/v1/processos", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/audiencias", () =>
+    HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 20 }),
+  ),
+  http.get("*/v1/documentos-producao", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/listas/:tipo", () => HttpResponse.json([])),
+  http.get("*/v1/usuarios", () => HttpResponse.json({ itens: [] })),
 ];
+
+const abrirDetalhes = async () =>
+  fireEvent.click(await screen.findByRole("button", { name: "Mais detalhes" }));
 
 function montar(handlers: HttpHandler[]) {
   servidor.use(...handlers, ...daVisao);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDaPasta
         id={ID}
         ligacoes={() => null}
         minutas={({ contatoId }) => <p>minutas de {contatoId}</p>}
+        escanear={() => null}
+        conversa={<p>conversa da equipe</p>}
         aoVoltar={() => undefined}
+        aoAbrirProcesso={() => undefined}
+        aoAbrirAudiencia={() => undefined}
+        aoAbrirConversa={() => undefined}
       />
     </QueryClientProvider>,
   );
@@ -58,8 +75,10 @@ const verPasta = (pasta: Pasta) => http.get("*/v1/clientes/:id", () => HttpRespo
 describe("pasta do cliente", () => {
   it("mostra o nome em cinza no título vazio e as abas na ordem do NM ONE", async () => {
     montar([verPasta(exemplo())]);
-    const titulo = await screen.findByLabelText("Título da demanda");
-    expect(titulo.getAttribute("placeholder")).toBe("Cliente Exemplo");
+    const nome = await screen.findByLabelText("Nome do cliente");
+    expect((nome as HTMLInputElement).value).toBe("Cliente Exemplo");
+    expect(screen.getByText("conversa da equipe")).toBeTruthy();
+    await abrirDetalhes();
     const abas = screen.getAllByRole("tab").map((a) => a.textContent);
     expect(abas).toEqual([
       "Visão 360º",
@@ -73,7 +92,7 @@ describe("pasta do cliente", () => {
       "MinutoNM",
     ]);
     fireEvent.click(screen.getByRole("tab", { name: "Agenda" }));
-    expect(screen.getByText("Ainda não disponível nesta versão")).toBeTruthy();
+    expect(await screen.findByText("Nenhuma audiência marcada.")).toBeTruthy();
   });
 
   it("404 mostra pasta não encontrada", async () => {
@@ -86,14 +105,22 @@ describe("pasta do cliente", () => {
   });
 
   it("a aba MinutoNM mostra as minutas de cada contato ligado, vindas da rota", async () => {
-    montar([verPasta(exemplo({ contatos: [{ id: CONTATO, nome: "Maria", canal: "whatsapp" }] }))]);
-    fireEvent.click(await screen.findByRole("tab", { name: "MinutoNM" }));
+    montar([
+      verPasta(
+        exemplo({
+          contatos: [{ id: CONTATO, nome: "Maria", canal: "whatsapp" }],
+        }),
+      ),
+    ]);
+    await abrirDetalhes();
+    fireEvent.click(screen.getByRole("tab", { name: "MinutoNM" }));
     expect(screen.getByText(`minutas de ${CONTATO}`)).toBeTruthy();
   });
 
   it("a aba MinutoNM sem contato ligado diz o que fazer", async () => {
     montar([verPasta(exemplo())]);
-    fireEvent.click(await screen.findByRole("tab", { name: "MinutoNM" }));
+    await abrirDetalhes();
+    fireEvent.click(screen.getByRole("tab", { name: "MinutoNM" }));
     expect(screen.getByText("Nenhum contato ligado")).toBeTruthy();
   });
 });
@@ -108,7 +135,8 @@ describe("gravação da pasta", () => {
         return HttpResponse.json(exemplo({ profissao: "Pedreiro" }));
       }),
     ]);
-    fireEvent.click(await screen.findByRole("tab", { name: "Dados Pessoais" }));
+    await abrirDetalhes();
+    fireEvent.click(screen.getByRole("tab", { name: "Dados Pessoais" }));
     const nome = screen.getByLabelText("Nome completo");
     fireEvent.change(nome, { target: { value: "  " } });
     fireEvent.blur(nome);
@@ -126,7 +154,8 @@ describe("gravação da pasta", () => {
         HttpResponse.json({ status: 422, title: "CPF/CNPJ inválido" }, { status: 422 }),
       ),
     ]);
-    fireEvent.click(await screen.findByRole("tab", { name: "Dados Pessoais" }));
+    await abrirDetalhes();
+    fireEvent.click(screen.getByRole("tab", { name: "Dados Pessoais" }));
     const cpf = screen.getByLabelText("CPF/CNPJ");
     fireEvent.change(cpf, { target: { value: "12345678900" } });
     fireEvent.blur(cpf);
@@ -138,13 +167,16 @@ describe("gravação da pasta", () => {
     montar([
       verPasta(exemplo()),
       http.get("*/v1/contatos", () =>
-        HttpResponse.json({ itens: [{ id: CONTATO, nome: "Maria", canal: "whatsapp" }] }),
+        HttpResponse.json({
+          itens: [{ id: CONTATO, nome: "Maria", canal: "whatsapp" }],
+        }),
       ),
       http.put("*/v1/clientes/:id/contatos/:contatoId", () =>
         HttpResponse.json({ status: 409, title: "conflito" }, { status: 409 }),
       ),
     ]);
-    fireEvent.click(await screen.findByRole("tab", { name: "Dados Pessoais" }));
+    await abrirDetalhes();
+    fireEvent.click(screen.getByRole("tab", { name: "Dados Pessoais" }));
     fireEvent.change(screen.getByLabelText("Buscar contato para ligar"), {
       target: { value: "Mar" },
     });

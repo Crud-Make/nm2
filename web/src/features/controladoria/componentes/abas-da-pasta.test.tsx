@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
@@ -32,9 +32,25 @@ const pasta: Pasta = {
   atualizadoEm: QUANDO,
 };
 
+// o que a Visão 360º e a Produção Jurídica leem além do que cada teste define
+const EXTRAS = [
+  http.get("*/v1/processos", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/audiencias", () =>
+    HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 20 }),
+  ),
+  http.get("*/v1/documentos-producao", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/listas/:tipo", () => HttpResponse.json([])),
+  http.get("*/v1/usuarios", () => HttpResponse.json({ itens: [] })),
+  http.get("*/v1/clientes/:id/barema", () =>
+    HttpResponse.json({ recebidos: 1, total: 1, percentual: 100, itens: [] }),
+  ),
+];
+
 function montar(handlers: HttpHandler[], tela: ReactNode) {
-  servidor.use(...handlers);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  servidor.use(...handlers, ...EXTRAS);
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(<QueryClientProvider client={queryClient}>{tela}</QueryClientProvider>);
 }
 
@@ -67,7 +83,10 @@ describe("próxima providência da linha (cenários 7 e 39)", () => {
       }),
     ).toBeNull();
     expect(
-      providenciaDaLinha({ status: "em_andamento", barema: { recebidos: 0, total: 0 } }),
+      providenciaDaLinha({
+        status: "em_andamento",
+        barema: { recebidos: 0, total: 0 },
+      }),
     ).toBeNull();
     expect(providenciaDaLinha({ status: "concluido", barema: completo })).toBeNull();
   });
@@ -105,6 +124,7 @@ describe("Visão 360º", () => {
       <Visao360 pasta={pasta} />,
     );
     expect(await screen.findByText("Juntar procuração", { selector: "strong" })).toBeTruthy();
+    expect(await screen.findByText(/0 processo\(s\) · 0 documento\(s\)/)).toBeTruthy();
     expect(screen.getByText(/apta para Produção Jurídica/)).toBeTruthy();
     expect(screen.getByText("Documento conferido: RG")).toBeTruthy();
     expect(screen.getByText("Tarefa criada: Juntar procuração")).toBeTruthy();
@@ -143,6 +163,37 @@ describe("aba Produção Jurídica", () => {
     );
     expect(await screen.findByText("Petição inicial BPC")).toBeTruthy();
     expect(screen.getByText("Pronta")).toBeTruthy();
+  });
+
+  it("Iniciar Produção Jurídica cria a tarefa da pasta (item 15)", async () => {
+    const corpos: unknown[] = [];
+    montar(
+      [
+        http.get("*/v1/minutas", () => HttpResponse.json({ itens: [] })),
+        http.post("*/v1/tarefas", async ({ request }) => {
+          corpos.push(await request.json());
+          return HttpResponse.json(tarefa({}), { status: 201 });
+        }),
+      ],
+      <AbaProducaoJuridica pasta={pasta} />,
+    );
+    const botao = await screen.findByRole("button", {
+      name: "Iniciar Produção Jurídica",
+    });
+    await waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(botao);
+    fireEvent.change(screen.getByLabelText("Tipo da demanda"), {
+      target: { value: "BPC" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Criar tarefa da produção" }));
+    expect(await screen.findByText(/tarefa criada para o responsável/)).toBeTruthy();
+    expect(corpos).toEqual([
+      {
+        descricao: "Produção Jurídica — BPC (Cliente Exemplo)",
+        prioridade: "media",
+        clienteId: ID,
+      },
+    ]);
   });
 
   it("sem contato ligado pede para ligar", () => {

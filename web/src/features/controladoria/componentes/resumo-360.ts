@@ -1,4 +1,5 @@
 import type { Tarefa } from "../api/abas";
+import type { AudienciaDaPasta } from "../api/agenda";
 import type { Anexo } from "../api/anexos";
 import type { BaremaDaPasta } from "../api/barema";
 
@@ -50,10 +51,31 @@ export function historico(anexos: Anexo[], tarefas: Tarefa[], barema: BaremaDaPa
     .slice(0, 8);
 }
 
-// tarefas em aberto com prazo, a mais próxima primeiro
-export function compromissos(tarefas: Tarefa[]) {
-  return tarefas
-    .filter((t): t is Tarefa & { prazo: string } => aberta(t) && t.prazo !== undefined)
-    .sort((a, b) => a.prazo.localeCompare(b.prazo))
-    .slice(0, 3);
+export interface Compromisso {
+  id: string;
+  data: string;
+  texto: string;
+  urgente: boolean;
+}
+
+// audiências futuras e tarefas em aberto com prazo, o mais próximo primeiro (ClientePastaPage.tsx:280-298)
+export function compromissos(tarefas: Tarefa[], audiencias: AudienciaDaPasta[]): Compromisso[] {
+  return [
+    ...audiencias.map((a) => ({
+      id: `a-${a.id}`,
+      data: a.dataHora,
+      texto: `Audiência${a.numeroProcesso ? ` — ${a.numeroProcesso}` : ""}`,
+      urgente: false,
+    })),
+    ...tarefas
+      .filter((t): t is Tarefa & { prazo: string } => aberta(t) && t.prazo !== undefined)
+      .map((t) => ({
+        id: `t-${t.id}`,
+        data: t.prazo,
+        texto: primeiraLinha(t.descricao),
+        urgente: t.fatal,
+      })),
+  ]
+    .sort((a, b) => a.data.localeCompare(b.data))
+    .slice(0, 5);
 }

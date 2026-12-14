@@ -10,9 +10,14 @@ const SITUACAO: Record<Processo["situacao"], string> = {
   arquivado: "Arquivado",
 };
 
-// processos dos contatos ligados, pela API da 026 (031-E, cenário 36)
-export function AbaProcessos({ pasta }: { pasta: Pasta }) {
-  const processos = useProcessosDaPasta(pasta.contatos.map((c) => c.id));
+interface Props {
+  pasta: Pasta;
+  aoAbrir: (processoId: string) => void;
+}
+
+// processos dos contatos ligados, pelo filtro cliente= (spec 067, item 16); a linha abre o processo
+export function AbaProcessos({ pasta, aoAbrir }: Props) {
+  const processos = useProcessosDaPasta(pasta.id);
   if (pasta.contatos.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum contato ligado">
@@ -20,41 +25,53 @@ export function AbaProcessos({ pasta }: { pasta: Pasta }) {
       </EstadoVazio>
     );
   }
-  if (processos.carregando) {
+  if (processos.isPending) {
     return (
       <Carregando rotulo="Carregando processos">
         <Esqueleto className="h-24" />
       </Carregando>
     );
   }
-  if (processos.erro) {
+  if (processos.isError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os processos. Confira a conexão e tente de novo."
-        aoTentar={processos.tentar}
+        aoTentar={() => void processos.refetch()}
       />
     );
   }
-  if (processos.dados.length === 0) {
+  if (processos.data.length === 0) {
     return <EstadoVazio titulo="Nenhum processo deste cliente" />;
   }
   // prazo mais próximo primeiro: é o que exige atenção
-  const ordem = [...processos.dados].sort((a, b) =>
+  const ordem = [...processos.data].sort((a, b) =>
     (a.proximoPrazo ?? "9999").localeCompare(b.proximoPrazo ?? "9999"),
   );
   return (
     <ul className="divide-y rounded-md border">
       {ordem.map((p) => (
-        <LinhaDoProcesso key={p.id} processo={p} />
+        <LinhaDoProcesso key={p.id} processo={p} aoAbrir={aoAbrir} />
       ))}
     </ul>
   );
 }
 
-function LinhaDoProcesso({ processo: p }: { processo: Processo }) {
+function LinhaDoProcesso({
+  processo: p,
+  aoAbrir,
+}: {
+  processo: Processo;
+  aoAbrir: Props["aoAbrir"];
+}) {
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2.5 text-sm">
-      <span className="font-medium tabular-nums">{p.numeroCnj}</span>
+      <button
+        type="button"
+        onClick={() => aoAbrir(p.id)}
+        className="font-medium tabular-nums underline-offset-2 hover:underline"
+      >
+        {p.numeroCnj}
+      </button>
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
         {[p.tribunal, p.area, p.parteContraria].filter(Boolean).join(" · ")}
       </span>

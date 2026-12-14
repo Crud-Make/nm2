@@ -1,6 +1,7 @@
 import type { Pasta } from "../api/pasta";
 import { CampoQueGrava, type CampoDeTexto } from "./campo-que-grava";
 import { ContatosDaPasta } from "./contatos-da-pasta";
+import { SeletorDeArea, SeletorDeResponsavel } from "./seletores-da-pasta";
 
 type Tipo = "text" | "date" | "email" | "tel";
 
@@ -27,6 +28,9 @@ export function DadosPessoais({ pasta }: { pasta: Pasta }) {
         {CAMPOS.map(([campo, rotulo, tipo]) => (
           <CampoQueGrava key={campo} pasta={pasta} campo={campo} rotulo={rotulo} tipo={tipo} />
         ))}
+        <SeletorDeArea pasta={pasta} />
+        <SeletorDeResponsavel pasta={pasta} campo="advogadoId" rotulo="Advogado responsável" />
+        <SeletorDeResponsavel pasta={pasta} campo="estagiarioId" rotulo="Estagiário responsável" />
       </section>
       <ContatosDaPasta pasta={pasta} />
     </div>

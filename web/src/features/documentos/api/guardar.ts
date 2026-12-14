@@ -5,6 +5,8 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
 export type PastaEncontrada = components["schemas"]["ClienteDaCarteira"];
+// o que o "Guardar na pasta" mostra da pasta: vale a da busca ou a já aberta (spec 067, item 14)
+export type PastaDoGuardar = Pick<PastaEncontrada, "id" | "nome" | "cpfCnpj" | "area">;
 export type ItemPendente = components["schemas"]["ItemBarema"];
 export type OrigemDoDocumento = components["schemas"]["AnexoCliente"]["origem"];
 
@@ -57,10 +59,15 @@ export function useGuardarDocumento() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async ({ pastaId, arquivo, nome, origem, itemId }: Guardar): Promise<Guardado> => {
-      const file = new File([arquivo], nome, { type: arquivo.type || "application/pdf" });
+      const file = new File([arquivo], nome, {
+        type: arquivo.type || "application/pdf",
+      });
       const { id } = exigir(
         await cliente.POST("/v1/clientes/{id}/anexos", {
-          params: { path: { id: pastaId }, header: { "Idempotency-Key": crypto.randomUUID() } },
+          params: {
+            path: { id: pastaId },
+            header: { "Idempotency-Key": crypto.randomUUID() },
+          },
           body: { arquivo: file, nome, origem },
           bodySerializer: (corpo) => {
             const dados = new FormData();
@@ -80,7 +87,9 @@ export function useGuardarDocumento() {
       return { anexoId: id, itemFalhou: !response.ok };
     },
     onSuccess: (_guardado, { pastaId }) => {
-      void queryClient.invalidateQueries({ queryKey: ["documentos", "pendentes", pastaId] });
+      void queryClient.invalidateQueries({
+        queryKey: ["documentos", "pendentes", pastaId],
+      });
       void queryClient.invalidateQueries({ queryKey: ["controladoria"] });
     },
   });

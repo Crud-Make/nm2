@@ -1,4 +1,7 @@
 import { cn } from "cn";
+import { useState, type ReactNode } from "react";
+
+import { Button } from "@/ui/button";
 
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
@@ -6,9 +9,17 @@ import { useBaremaDaPasta, type BaremaDaPasta } from "../api/barema";
 import { BaremaDaPastaCartao } from "./barema-da-pasta";
 import { ListaDeAnexos } from "./lista-de-anexos";
 
-// aba "Anexos & Barema" do NM ONE (ClientePastaPage.tsx:380-436)
-export function AbaAnexosEBarema({ pastaId }: { pastaId: string }) {
+// aba "Anexos & Barema" do NM ONE (ClientePastaPage.tsx:380-445); "Escanear" já abre na pasta
+export function AbaAnexosEBarema({
+  pastaId,
+  escanear,
+}: {
+  pastaId: string;
+  // o scanner de features/documentos, montado pela rota com a pasta já escolhida
+  escanear?: (aoFechar: () => void) => ReactNode;
+}) {
   const barema = useBaremaDaPasta(pastaId);
+  const [escaneando, setEscaneando] = useState(false);
   if (barema.isPending) {
     return (
       <Carregando rotulo="Carregando barema">
@@ -27,6 +38,14 @@ export function AbaAnexosEBarema({ pastaId }: { pastaId: string }) {
   }
   return (
     <div className="space-y-4">
+      {escanear !== undefined && (
+        <div className="flex justify-end">
+          <Button variante="contorno" className="h-8" onClick={() => setEscaneando(true)}>
+            Escanear documento
+          </Button>
+          {escaneando && escanear(() => setEscaneando(false))}
+        </div>
+      )}
       <Documentacao barema={barema.data} />
       <div className="grid gap-4 lg:grid-cols-2">
         <BaremaDaPastaCartao pastaId={pastaId} barema={barema.data} />

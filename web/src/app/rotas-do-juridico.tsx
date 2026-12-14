@@ -3,7 +3,9 @@ import { createRoute, useNavigate } from "@tanstack/react-router";
 import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
+import { ChatDaPasta } from "@/features/chat";
 import { TelaDaControladoria, TelaDaPasta } from "@/features/controladoria";
+import { EscanearNaPasta } from "@/features/documentos";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
 import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
@@ -78,12 +80,13 @@ const controladoria = createRoute({
   },
 });
 
-// a pasta do cliente (spec 031-B)
+// a pasta do cliente (spec 031-B e 067-B): a conversa da equipe e o scanner vêm de outras features
 const pastaDoCliente = createRoute({
   getParentRoute: () => autenticada,
   path: "/controladoria/$id",
   component: function RotaPastaDoCliente() {
     const { id } = pastaDoCliente.useParams();
+    const { usuario } = pastaDoCliente.useRouteContext();
     const navegar = useNavigate();
     return (
       <TelaDaPasta
@@ -91,7 +94,14 @@ const pastaDoCliente = createRoute({
         id={id}
         ligacoes={LigacoesDoContato}
         minutas={MinutasDoContato}
+        escanear={EscanearNaPasta}
+        conversa={<ChatDaPasta clienteId={id} euId={usuario.id} />}
         aoVoltar={() => void navegar({ to: "/controladoria" })}
+        aoAbrirProcesso={(aberto) => void navegar({ to: "/processos", search: { aberto } })}
+        aoAbrirAudiencia={(a) => void navegar({ to: "/audiencias/$id", params: { id: a } })}
+        aoAbrirConversa={(conversa) =>
+          void navegar({ to: "/caixa", search: { aba: "todas", conversa } })
+        }
       />
     );
   },

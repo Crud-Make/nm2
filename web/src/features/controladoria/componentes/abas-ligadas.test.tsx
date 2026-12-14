@@ -43,7 +43,9 @@ const processo = (extra: Partial<Processo>): Processo => ({
 
 function montar(handlers: HttpHandler[], tela: ReactNode) {
   servidor.use(...handlers);
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(<QueryClientProvider client={queryClient}>{tela}</QueryClientProvider>);
 }
 
@@ -53,7 +55,7 @@ describe("aba Processos (cenário 36)", () => {
     montar(
       [
         http.get("*/v1/processos", ({ request }) => {
-          filtro = new URL(request.url).searchParams.get("contato");
+          filtro = new URL(request.url).searchParams.get("cliente");
           return HttpResponse.json({
             itens: [
               processo({
@@ -66,18 +68,18 @@ describe("aba Processos (cenário 36)", () => {
           });
         }),
       ],
-      <AbaProcessos pasta={pasta([maria])} />,
+      <AbaProcessos pasta={pasta([maria])} aoAbrir={() => undefined} />,
     );
     const linhas = await screen.findAllByRole("listitem");
     expect(linhas[0]?.textContent).toContain("111");
     expect(linhas[1]?.textContent).toContain("222");
-    expect(filtro).toBe(CONTATO);
+    expect(filtro).toBe("00000000-0000-4000-8000-000000000101");
   });
 
   it("vazio", async () => {
     montar(
       [http.get("*/v1/processos", () => HttpResponse.json({ itens: [] }))],
-      <AbaProcessos pasta={pasta([maria])} />,
+      <AbaProcessos pasta={pasta([maria])} aoAbrir={() => undefined} />,
     );
     expect(await screen.findByText("Nenhum processo deste cliente")).toBeTruthy();
   });
@@ -85,13 +87,13 @@ describe("aba Processos (cenário 36)", () => {
   it("mostra erro com tentar de novo", async () => {
     montar(
       [http.get("*/v1/processos", () => new HttpResponse(null, { status: 500 }))],
-      <AbaProcessos pasta={pasta([maria])} />,
+      <AbaProcessos pasta={pasta([maria])} aoAbrir={() => undefined} />,
     );
     expect(await screen.findByRole("button", { name: /tentar/i })).toBeTruthy();
   });
 
   it("sem contato ligado não chama a API", () => {
-    montar([], <AbaProcessos pasta={pasta([])} />);
+    montar([], <AbaProcessos pasta={pasta([])} aoAbrir={() => undefined} />);
     expect(screen.getByText("Nenhum contato ligado")).toBeTruthy();
   });
 });
@@ -112,7 +114,11 @@ describe("aba WhatsApp (cenário 37)", () => {
         http.get("*/v1/conversas", () =>
           HttpResponse.json({
             itens: [
-              { id: CONVERSA, canal: "whatsapp", contato: { id: CONTATO, nome: "Maria Souza" } },
+              {
+                id: CONVERSA,
+                canal: "whatsapp",
+                contato: { id: CONTATO, nome: "Maria Souza" },
+              },
               {
                 id: "00000000-0000-4000-8000-000000000302",
                 canal: "whatsapp",
@@ -145,7 +151,11 @@ describe("aba WhatsApp (cenário 37)", () => {
           });
         }),
       ],
-      <AbaWhatsApp pasta={pasta([maria])} />,
+      <AbaWhatsApp
+        pasta={pasta([maria])}
+        aoAbrirConversa={() => undefined}
+        aoIrParaDados={() => undefined}
+      />,
     );
     const itens = await screen.findAllByRole("listitem");
     expect(itens).toHaveLength(2);
@@ -156,7 +166,11 @@ describe("aba WhatsApp (cenário 37)", () => {
   it("vazio quando o contato não tem conversa", async () => {
     montar(
       [http.get("*/v1/conversas", () => HttpResponse.json({ itens: [] }))],
-      <AbaWhatsApp pasta={pasta([maria])} />,
+      <AbaWhatsApp
+        pasta={pasta([maria])}
+        aoAbrirConversa={() => undefined}
+        aoIrParaDados={() => undefined}
+      />,
     );
     expect(await screen.findByText("Nenhuma conversa com os contatos desta pasta")).toBeTruthy();
   });
@@ -165,7 +179,11 @@ describe("aba WhatsApp (cenário 37)", () => {
     let chamadas = 0;
     montar(
       [http.get("*/v1/conversas", () => (chamadas++, new HttpResponse(null, { status: 500 })))],
-      <AbaWhatsApp pasta={pasta([maria])} />,
+      <AbaWhatsApp
+        pasta={pasta([maria])}
+        aoAbrirConversa={() => undefined}
+        aoIrParaDados={() => undefined}
+      />,
     );
     fireEvent.click(await screen.findByRole("button", { name: /tentar/i }));
     await screen.findByRole("button", { name: /tentar/i });
