@@ -35,6 +35,7 @@ func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}", Handler: proteger(60, arquivarHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, ligarContatoHTTP(b))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, desligarContatoHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/atividade", Handler: proteger(120, atividadeHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/barema", Handler: proteger(120, verBaremaHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clientes/{id}/barema", Handler: limitarCorpo(corpoMaxBarema, proteger(60, atribuirBaremaHTTP(b)))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/itens-barema/{id}", Handler: limitarCorpo(corpoMaxBarema, proteger(120, marcarItemHTTP(b)))},

@@ -43,6 +43,7 @@ type ClienteDaCarteira struct {
 	Advogado   *Responsavel `json:"advogado,omitempty"`
 	Estagiario *Responsavel `json:"estagiario,omitempty"`
 	Processos  int64        `json:"processos"`
+	Cor        string       `json:"cor,omitempty"`
 	Barema     Progresso    `json:"barema"`
 	// Selos da linha e data relativa (spec 067, cenário 3).
 	AudienciaMarcada bool      `json:"audienciaMarcada"`

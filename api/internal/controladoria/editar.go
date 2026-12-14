@@ -1,6 +1,7 @@
 package controladoria
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,6 +86,7 @@ type corpoEditar struct {
 	PalavrasChave  campo `json:"palavrasChave"`
 	AdvogadoID     campo `json:"advogadoId"`
 	EstagiarioID   campo `json:"estagiarioId"`
+	Cor            campo `json:"cor"`
 }
 
 // textoLivre é um campo de texto que aceita null, com o maxLength do contrato.
@@ -153,7 +155,7 @@ func (c corpoEditar) conferir(p *db.EditarPastaParams) string {
 		}
 	}
 	p.Nome, p.Area, p.Status, p.Urgencia = strings.TrimSpace(c.Nome.valor), textoOuNulo(c.Area.valor), c.Status.valor, c.Urgencia.valor
-	if titulo := c.conferirDatas(p); titulo != "" {
+	if titulo := cmp.Or(c.conferirDatas(p), c.conferirCor(p)); titulo != "" {
 		return titulo
 	}
 	if c.CpfCnpj.presente && !c.CpfCnpj.nulo && c.CpfCnpj.valor != "" {
@@ -220,7 +222,8 @@ func editarHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, tituloDadosInvalidos)
 			return
 		}
-		p.TenantID, _ = sessao.TenantID(r.Context())
+		quem, _ := sessao.Ler(r.Context())
+		p.TenantID, p.AutorID = quem.TenantID, quem.UsuarioID
 		pasta, err := Editar(r.Context(), b, p)
 		switch {
 		case errors.Is(err, ErrAreaInvalida):
