@@ -4,7 +4,15 @@
 
 	@api path /v1/* /version /healthz /readyz /webhooks/*
 	handle @api {
-		reverse_proxy 127.0.0.1:8080
+		# duas cores (decisão 030): manda para a que responde o /readyz; na troca segura o pedido até 10 s
+		reverse_proxy 127.0.0.1:8080 127.0.0.1:8082 {
+			lb_policy first
+			lb_try_duration 10s
+			health_uri /readyz
+			health_interval 2s
+			fail_duration 5s
+			flush_interval -1
+		}
 	}
 
 	handle {
