@@ -754,6 +754,70 @@ func (q *Queries) MensagemDoIDCliente(ctx context.Context, arg MensagemDoIDClien
 	return id, err
 }
 
+const minhasMencoes = `-- name: MinhasMencoes :many
+SELECT m.id, m.conversa_id, m.autor_id, m.texto, m.criada_em, c.tipo, c.nome, c.cliente_id,
+       count(*) OVER ()::bigint AS total
+FROM chat_participantes p
+JOIN chat_conversas c ON c.tenant_id = p.tenant_id AND c.id = p.conversa_id
+JOIN chat_mensagens m ON m.tenant_id = c.tenant_id AND m.conversa_id = c.id
+WHERE p.tenant_id = $1 AND p.usuario_id = $2
+  AND c.arquivada_em IS NULL AND (c.encerra_em IS NULL OR c.encerra_em > now())
+  AND m.criada_em > p.ultima_leitura_em AND m.autor_id IS NOT NULL AND m.autor_id <> p.usuario_id
+  AND p.usuario_id = ANY (m.mencionados)
+ORDER BY m.criada_em DESC, m.id DESC
+LIMIT 30
+`
+
+type MinhasMencoesParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type MinhasMencoesRow struct {
+	ID         pgtype.UUID
+	ConversaID pgtype.UUID
+	AutorID    pgtype.UUID
+	Texto      string
+	CriadaEm   pgtype.Timestamptz
+	Tipo       string
+	Nome       pgtype.Text
+	ClienteID  pgtype.UUID
+	Total      int64
+}
+
+// Spec 070, cenário 10: mensagens de outra pessoa que marcaram quem pede, depois da ultima_leitura_em dele, nas conversas
+// abertas em que participa; total pela janela antes do LIMIT. Parte das participações dele e lê pelo
+// idx_chat_mensagens_conversa (tenant_id, conversa_id, criada_em), como o TotalNaoLidas.
+func (q *Queries) MinhasMencoes(ctx context.Context, arg MinhasMencoesParams) ([]MinhasMencoesRow, error) {
+	rows, err := q.db.Query(ctx, minhasMencoes, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MinhasMencoesRow
+	for rows.Next() {
+		var i MinhasMencoesRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ConversaID,
+			&i.AutorID,
+			&i.Texto,
+			&i.CriadaEm,
+			&i.Tipo,
+			&i.Nome,
+			&i.ClienteID,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const participantesDaConversa = `-- name: ParticipantesDaConversa :many
 SELECT usuario_id FROM chat_participantes WHERE tenant_id = $1 AND conversa_id = $2
 `

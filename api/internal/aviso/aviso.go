@@ -69,16 +69,13 @@ const (
 	// PainelMencao: menção na discussão do painel do ClickNM (spec 055-I2); RefID = id do painel (visualização), um
 	// aviso aberto por painel com os nomes mencionados nos comentários recentes dele, como o tarefa_mencao.
 	PainelMencao Tipo = "painel_mencao"
-	// ChatMencao: menção numa mensagem do chat interno (spec 070, item 10); RefID = id da conversa, um aviso aberto por
-	// conversa com quem marcou e os nomes marcados no título, trocado a cada menção nova, como o tarefa_mencao.
-	ChatMencao Tipo = "chat_mencao"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
 	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
-	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou, PainelMencao, ChatMencao}
+	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou, PainelMencao}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 
