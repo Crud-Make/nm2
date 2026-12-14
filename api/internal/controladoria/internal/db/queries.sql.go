@@ -714,6 +714,12 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        (SELECT count(*) FILTER (WHERE ib.status = 'recebido') FROM itens_barema ib
         WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_recebidos,
        (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_total,
+       EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+               AND a.status = 'agendada')::boolean AS audiencia_marcada,
+       EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+               AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+               AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
+       c.atualizado_em,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -730,47 +736,54 @@ WHERE c.tenant_id = $1
   AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                                                 AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                                                 AND t.prazo <= now() + interval '48 hours'))
-  AND ($9::text IS NULL
+  AND (NOT $9::boolean OR EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id
+                                                        AND ib.cliente_id = c.id AND ib.status = 'pendente'))
+  AND ($10::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
-                                 c.palavras_chave)), lower($9)) > 0)
+                                 c.palavras_chave)), lower($10)) > 0)
 ORDER BY c.nome, c.id
-LIMIT $11 OFFSET $10
+LIMIT $12 OFFSET $11
 `
 
 type ListarClientesParams struct {
-	TenantID      pgtype.UUID
-	Area          pgtype.Text
-	Status        pgtype.Text
-	AdvogadoID    pgtype.UUID
-	EstagiarioID  pgtype.UUID
-	SomenteAtivas bool
-	ComAudiencia  bool
-	ComPrazoFatal bool
-	Busca         pgtype.Text
-	Deslocamento  int32
-	Limite        int32
+	TenantID             pgtype.UUID
+	Area                 pgtype.Text
+	Status               pgtype.Text
+	AdvogadoID           pgtype.UUID
+	EstagiarioID         pgtype.UUID
+	SomenteAtivas        bool
+	ComAudiencia         bool
+	ComPrazoFatal        bool
+	ComDocumentoPendente bool
+	Busca                pgtype.Text
+	Deslocamento         int32
+	Limite               int32
 }
 
 type ListarClientesRow struct {
-	ID              pgtype.UUID
-	Nome            string
-	CpfCnpj         pgtype.Text
-	Area            pgtype.Text
-	Status          string
-	Urgencia        string
-	AdvogadoID      pgtype.UUID
-	AdvogadoNome    pgtype.Text
-	EstagiarioID    pgtype.UUID
-	EstagiarioNome  pgtype.Text
-	Processos       int64
-	BaremaRecebidos int64
-	BaremaTotal     int64
-	Total           int64
+	ID               pgtype.UUID
+	Nome             string
+	CpfCnpj          pgtype.Text
+	Area             pgtype.Text
+	Status           string
+	Urgencia         string
+	AdvogadoID       pgtype.UUID
+	AdvogadoNome     pgtype.Text
+	EstagiarioID     pgtype.UUID
+	EstagiarioNome   pgtype.Text
+	Processos        int64
+	BaremaRecebidos  int64
+	BaremaTotal      int64
+	AudienciaMarcada bool
+	PrazoFatal       bool
+	AtualizadoEm     pgtype.Timestamptz
+	Total            int64
 }
 
 // Dono: controladoria (spec 031-A). Toda query filtra tenant_id; pasta arquivada não aparece em nenhuma leitura.
 // A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 // total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
+// audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 067, cenários 2 e 3).
 func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) ([]ListarClientesRow, error) {
 	rows, err := q.db.Query(ctx, listarClientes,
 		arg.TenantID,
@@ -781,6 +794,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 		arg.SomenteAtivas,
 		arg.ComAudiencia,
 		arg.ComPrazoFatal,
+		arg.ComDocumentoPendente,
 		arg.Busca,
 		arg.Deslocamento,
 		arg.Limite,
@@ -806,6 +820,9 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.Processos,
 			&i.BaremaRecebidos,
 			&i.BaremaTotal,
+			&i.AudienciaMarcada,
+			&i.PrazoFatal,
+			&i.AtualizadoEm,
 			&i.Total,
 		); err != nil {
 			return nil, err

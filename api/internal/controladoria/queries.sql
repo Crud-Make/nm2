@@ -3,6 +3,7 @@
 -- name: ListarClientes :many
 -- A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 -- total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
+-- audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 067, cenários 2 e 3).
 SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        c.advogado_id, adv.nome AS advogado_nome,
        c.estagiario_id, est.nome AS estagiario_nome,
@@ -12,6 +13,12 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia,
        (SELECT count(*) FILTER (WHERE ib.status = 'recebido') FROM itens_barema ib
         WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_recebidos,
        (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id)::bigint AS barema_total,
+       EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+               AND a.status = 'agendada')::boolean AS audiencia_marcada,
+       EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+               AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+               AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
+       c.atualizado_em,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -28,6 +35,8 @@ WHERE c.tenant_id = @tenant_id
   AND (NOT @com_prazo_fatal::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                                                 AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                                                 AND t.prazo <= now() + interval '48 hours'))
+  AND (NOT @com_documento_pendente::boolean OR EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id
+                                                        AND ib.cliente_id = c.id AND ib.status = 'pendente'))
   AND (sqlc.narg(busca)::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
                                  c.palavras_chave)), lower(sqlc.narg(busca))) > 0)

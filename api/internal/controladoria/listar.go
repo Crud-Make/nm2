@@ -28,6 +28,7 @@ type Filtros struct {
 	SomenteAtivas        bool
 	ComAudiencia         bool
 	ComPrazoFatal        bool
+	ComDocumentoPendente bool
 	Pagina, PorPagina    int32
 }
 
@@ -39,12 +40,12 @@ type Pagina struct {
 	PorPagina int32               `json:"porPagina"`
 }
 
-// Listar devolve a carteira do tenant em ordem de nome, sem as pastas arquivadas (cenários 1, 2 e 14).
+// Listar devolve a carteira do tenant em ordem de nome, sem as pastas arquivadas (cenários 1, 2 e 14; spec 067, cenários 2 e 3).
 func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagina, error) {
 	linhas, err := db.New(b).ListarClientes(ctx, db.ListarClientesParams{
 		TenantID: tenantID, Area: textoOuNulo(f.Area), Status: textoOuNulo(f.Status), AdvogadoID: f.Advogado,
 		EstagiarioID: f.Estagiario, SomenteAtivas: f.SomenteAtivas,
-		ComAudiencia: f.ComAudiencia, ComPrazoFatal: f.ComPrazoFatal, Busca: textoOuNulo(termoDeBusca(f.Busca)),
+		ComAudiencia: f.ComAudiencia, ComPrazoFatal: f.ComPrazoFatal, ComDocumentoPendente: f.ComDocumentoPendente, Busca: textoOuNulo(termoDeBusca(f.Busca)),
 		Limite: f.PorPagina, Deslocamento: (f.Pagina - 1) * f.PorPagina,
 	})
 	if err != nil {
@@ -56,8 +57,9 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagi
 		p.Itens = append(p.Itens, ClienteDaCarteira{
 			ID: l.ID.String(), Nome: l.Nome, CpfCnpj: l.CpfCnpj.String, Area: l.Area.String, Status: l.Status,
 			Advogado: responsavel(l.AdvogadoID, l.AdvogadoNome.String), Processos: l.Processos,
-			Estagiario: responsavel(l.EstagiarioID, l.EstagiarioNome.String),
-			Barema:     progresso(l.BaremaRecebidos, l.BaremaTotal),
+			Estagiario:       responsavel(l.EstagiarioID, l.EstagiarioNome.String),
+			Barema:           progresso(l.BaremaRecebidos, l.BaremaTotal),
+			AudienciaMarcada: l.AudienciaMarcada, PrazoFatal: l.PrazoFatal, AtualizadoEm: l.AtualizadoEm.Time,
 		})
 	}
 	return p, nil
@@ -91,6 +93,8 @@ func filtrosDaURL(r *http.Request) (Filtros, bool) {
 		f.ComAudiencia = true
 	case "prazo":
 		f.ComPrazoFatal = true
+	case "documentos":
+		f.ComDocumentoPendente = true
 	default:
 		ok = false
 	}
