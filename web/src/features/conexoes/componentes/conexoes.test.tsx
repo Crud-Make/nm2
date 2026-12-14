@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -36,8 +36,8 @@ describe("TelaDeConexoes", () => {
     expect(await screen.findByRole("region", { name: "WhatsApp" })).toBeTruthy();
     expect(screen.getByText("Vence logo")).toBeTruthy();
     expect(screen.getByText("Caiu")).toBeTruthy();
-    // 4 cartões + Receber leads + Avisar outro sistema e Automações (só admin)
-    expect(screen.getAllByRole("region")).toHaveLength(7);
+    // 4 cartões + WhatsApp (QR code) + Receber leads + Avisar outro sistema e Automações (só admin)
+    expect(screen.getAllByRole("region")).toHaveLength(8);
     expect(screen.getByRole("region", { name: "Avisar outro sistema" })).toBeTruthy();
   });
 
@@ -89,12 +89,16 @@ describe("TelaDeConexoes", () => {
     const token = screen.getByLabelText("Token de sistema");
     expect(token.getAttribute("type")).toBe("password");
     fireEvent.change(token, { target: { value: "EAAGtokendesistema" } });
-    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "WhatsApp" })).getByRole("button", { name: "Conectar" }),
+    );
     expect(await screen.findByText("Este número já está conectado.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("ID do número"), {
       target: { value: "106540352242922" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "WhatsApp" })).getByRole("button", { name: "Conectar" }),
+    );
     expect(await screen.findByText("VERIFYSECRETO")).toBeTruthy();
     expect(screen.getByText(/\/webhooks\/whatsapp\/CAMINHOSECRETO$/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Já configurei" }));
@@ -107,4 +111,27 @@ describe("TelaDeConexoes", () => {
     await screen.findByRole("region", { name: "WhatsApp" });
     expect(screen.queryByRole("button", { name: "Conectar número" })).toBeNull();
   });
+});
+
+describe("WhatsApp (QR code)", () => {
+  it("WhatsApp (QR code): conectar mostra o QR e vira conectado", async () => {
+    servidor.use(
+      ...criarHandlersDeConexoes({
+        evolution: [
+          { estado: "desconectado" },
+          { estado: "pareando", qrCode: "data:image/png;base64,iVBORw0KGgo=" },
+          { estado: "conectado", numero: "+55 11 98888-0000" },
+        ],
+      }),
+    );
+    montar(true);
+    const linha = await screen.findByRole("region", { name: "WhatsApp (QR code)" });
+    expect(screen.getByText("Conexão não oficial: a Meta pode bloquear o número.")).toBeTruthy();
+    fireEvent.click(await within(linha).findByRole("button", { name: "Conectar" }));
+    expect(await screen.findByAltText("QR code do WhatsApp")).toBeTruthy();
+    expect(
+      await screen.findByText("Conectado (+55 11 98888-0000).", {}, { timeout: 8000 }),
+    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Desconectar" })).toBeTruthy();
+  }, 10000);
 });

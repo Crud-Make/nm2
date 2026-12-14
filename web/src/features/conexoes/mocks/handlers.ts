@@ -3,6 +3,7 @@ import { delay, http, HttpResponse } from "msw";
 import type { components } from "@/api/esquema";
 
 type Conexao = components["schemas"]["Conexao"];
+type EstadoEvolution = components["schemas"]["EstadoEvolution"];
 type Login = {
   situacao: "aguardando" | "conectado" | "vencido" | "erro";
   codigo?: string;
@@ -31,6 +32,8 @@ interface Opcoes {
   conexoes?: Conexao[];
   latencia?: number;
   login?: Login[];
+  // estados que o GET da Evolution devolve em ordem; o último se repete
+  evolution?: EstadoEvolution[];
 }
 
 function trocar(tipo: "whatsapp" | "instagram", conexoes: Conexao[], latencia: number) {
@@ -45,13 +48,17 @@ function trocar(tipo: "whatsapp" | "instagram", conexoes: Conexao[], latencia: n
   };
 }
 
+const QR: EstadoEvolution = { estado: "pareando", qrCode: "data:image/png;base64,iVBORw0KGgo=" };
+
 const LINK = "https://microsoft.com/devicelogin";
 
 export function criarHandlersDeConexoes({
   conexoes = conexoesDeExemplo,
   latencia = 0,
   login = [],
+  evolution = [{ estado: "desconectado" }],
 }: Opcoes = {}) {
+  const estados = [...evolution];
   const passos = [...login];
   const aguardando = { situacao: "aguardando", codigo: "ABCD-1234", link: LINK };
   return [
@@ -78,5 +85,10 @@ export function criarHandlersDeConexoes({
     }),
     http.post("*/v1/conexoes/outlook", () => HttpResponse.json(aguardando)),
     http.get("*/v1/conexoes/outlook", () => HttpResponse.json(passos.shift() ?? aguardando)),
+    http.get("*/v1/conexoes/evolution", () =>
+      HttpResponse.json(estados.length > 1 ? estados.shift() : estados[0]),
+    ),
+    http.post("*/v1/conexoes/evolution", () => HttpResponse.json(QR)),
+    http.delete("*/v1/conexoes/evolution", () => new HttpResponse(null, { status: 204 })),
   ];
 }

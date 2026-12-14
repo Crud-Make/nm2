@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
@@ -7,6 +7,7 @@ import { Button } from "@/ui/button";
 
 import { type Conexao } from "../formatacao";
 import { Cartao, COLUNAS } from "./cartao";
+import { WhatsappQr } from "./whatsapp-qr";
 
 export type CartaoAberto = "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes";
 
@@ -55,14 +56,16 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
     <div className="divide-y border-y">
       <CabecalhoDaTabela />
       {conexoes.map((conexao) => (
+        <Fragment key={conexao.tipo}>
         <Cartao
-          key={conexao.tipo}
           conexao={conexao}
           admin={admin}
           aberto={aberto === conexao.tipo}
           aoAlternar={(abrir) => aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)}
           conteudo={conexao.tipo === "outlook" ? movimentacoes : agenda}
         />
+        {conexao.tipo === "whatsapp" && admin && <WhatsappQr />}
+        </Fragment>
       ))}
       <LinhasProprias
         admin={admin}

@@ -9,6 +9,13 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    EstadoEvolution:
+      type: object
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [desconectado, pareando, conectado] }
+        numero: { type: string }
+        qrCode: { type: string, description: "data URL base64 da imagem do QR, só pareando" }
     CaixaMovimentacao:
       type: object
       required: [id, nome, emailOrigem, responsavelId, ativa, totalRecebidas, ultimaRecebidaEm]
@@ -10380,6 +10387,64 @@ paths:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/evolution:
+    get:
+      operationId: situacaoEvolution
+      summary: Estado do WhatsApp por QR code (Evolution, spec 068); traz o QR enquanto pareia
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: [evolution]
+      x-agente: nao
+      x-agente-motivo: conexão é humana
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoEvolution" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "503": { $ref: "#/components/responses/Problema" }
+    post:
+      operationId: conectarEvolution
+      summary: Cria ou reconecta a instância do escritório na Evolution e devolve o QR
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [evolution]
+      x-agente: nao
+      x-agente-motivo: conexão é humana
+      responses:
+        "200":
+          description: Instância pronta para parear
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EstadoEvolution" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    delete:
+      operationId: desconectarEvolution
+      summary: Desconecta o número e apaga a instância na Evolution
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [evolution]
+      x-agente: nao
+      x-agente-motivo: conexão é humana
+      responses:
+        "204": { description: Desconectado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/conexoes/outlook:
     post:
