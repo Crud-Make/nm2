@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -40,8 +40,8 @@ describe("TelaDeConexoes", () => {
     ).toBeTruthy();
     expect(screen.getByText("Vence logo")).toBeTruthy();
     expect(screen.getByText("Caiu")).toBeTruthy();
-    // 4 cartões + Gmail, Avisar outro sistema e Automações (só admin) + Receber leads
-    expect(screen.getAllByRole("region")).toHaveLength(8);
+    // 4 cartões + Gmail, WhatsApp (QR code), Avisar outro sistema e Automações (só admin) + Receber leads
+    expect(screen.getAllByRole("region")).toHaveLength(9);
     // Gmail com o token revogado pede para conectar de novo
     expect(
       await screen.findByRole("button", { name: "Reconectar" }),
@@ -116,14 +116,16 @@ describe("TelaDeConexoes", () => {
     const token = screen.getByLabelText("Token de sistema");
     expect(token.getAttribute("type")).toBe("password");
     fireEvent.change(token, { target: { value: "EAAGtokendesistema" } });
-    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
-    expect(
-      await screen.findByText("Este número já está conectado."),
-    ).toBeTruthy();
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "WhatsApp" })).getByRole("button", { name: "Conectar" }),
+    );
+    expect(await screen.findByText("Este número já está conectado.")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("ID do número"), {
       target: { value: "106540352242922" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Conectar" }));
+    fireEvent.click(
+      within(screen.getByRole("region", { name: "WhatsApp" })).getByRole("button", { name: "Conectar" }),
+    );
     expect(await screen.findByText("VERIFYSECRETO")).toBeTruthy();
     expect(
       screen.getByText(/\/webhooks\/whatsapp\/CAMINHOSECRETO$/),
@@ -140,4 +142,27 @@ describe("TelaDeConexoes", () => {
       screen.queryByRole("button", { name: "Conectar número" }),
     ).toBeNull();
   });
+});
+
+describe("WhatsApp (QR code)", () => {
+  it("WhatsApp (QR code): conectar mostra o QR e vira conectado", async () => {
+    servidor.use(
+      ...criarHandlersDeConexoes({
+        evolution: [
+          { estado: "nao_conectado" },
+          { estado: "pareando", qrcode: "data:image/png;base64,iVBORw0KGgo=" },
+          { estado: "conectado", numero: "+55 11 98888-0000" },
+        ],
+      }),
+    );
+    montar(true);
+    const linha = await screen.findByRole("region", { name: "WhatsApp (QR code)" });
+    expect(screen.getByText("Conexão não oficial: a Meta pode bloquear o número.")).toBeTruthy();
+    fireEvent.click(await within(linha).findByRole("button", { name: "Conectar" }));
+    expect(await screen.findByAltText("QR code do WhatsApp")).toBeTruthy();
+    expect(
+      await screen.findByText("Conectado (+55 11 98888-0000).", {}, { timeout: 8000 }),
+    ).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "WhatsApp (QR code)" })).getByRole("button", { name: "Desconectar" })).toBeTruthy();
+  }, 10000);
 });

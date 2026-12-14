@@ -73,3 +73,32 @@ export function useConectarNumero() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.lista }),
   });
 }
+
+// WhatsApp por QR code (Evolution, spec 068): relê a cada 3 s enquanto pareia
+export function useEvolution() {
+  return useQuery({
+    queryKey: chaves.evolution,
+    refetchInterval: (consulta) => (consulta.state.data?.estado === "pareando" ? 3000 : false),
+    queryFn: async () => exigir(await cliente.GET("/v1/conexoes/evolution"), "estado do WhatsApp (QR)"),
+  });
+}
+
+export function useConectarEvolution() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () =>
+      exigir(await cliente.POST("/v1/conexoes/evolution"), "conectar WhatsApp (QR)"),
+    onSuccess: (dados) => queryClient.setQueryData(chaves.evolution, dados),
+  });
+}
+
+export function useDesconectarEvolution() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const { error, response } = await cliente.DELETE("/v1/conexoes/evolution");
+      if (error !== undefined || !response.ok) throw new Error("desconectar WhatsApp (QR)");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.evolution }),
+  });
+}

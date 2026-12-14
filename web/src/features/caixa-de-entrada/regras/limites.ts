@@ -22,12 +22,16 @@ const documentosWhatsapp = [
   "text/plain",
 ];
 
+const whatsapp: Regra[] = [
+  { mimes: documentosWhatsapp, maximo: 100 * MB, rotulo: "Documento" },
+  { mimes: ["image/jpeg", "image/png"], maximo: 5 * MB, rotulo: "Foto" },
+  { mimes: ["video/mp4"], maximo: 16 * MB, rotulo: "Vídeo" },
+];
+
 const regras: Record<Canal, Regra[]> = {
-  whatsapp: [
-    { mimes: documentosWhatsapp, maximo: 100 * MB, rotulo: "Documento" },
-    { mimes: ["image/jpeg", "image/png"], maximo: 5 * MB, rotulo: "Foto" },
-    { mimes: ["video/mp4"], maximo: 16 * MB, rotulo: "Vídeo" },
-  ],
+  whatsapp,
+  // a Evolution manda pelo WhatsApp: mesmos limites (spec 068)
+  evolution: whatsapp,
   instagram: [
     { mimes: ["application/pdf"], maximo: 25 * MB, rotulo: "PDF" },
     { mimes: ["image/jpeg", "image/png"], maximo: 8 * MB, rotulo: "Foto" },
