@@ -151,16 +151,10 @@ function comCartao() {
 }
 
 describe("conversa do agente da equipe", () => {
-  it("sem mensagens, o exemplo clicado preenche o campo", async () => {
+  it("sem mensagens, abre direto no campo, sem exemplos", async () => {
     montar();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Tenho prazo fatal esta semana?",
-      }),
-    );
-    expect(screen.getByLabelText<HTMLTextAreaElement>("Mensagem").value).toBe(
-      "Tenho prazo fatal esta semana?",
-    );
+    expect(await screen.findByLabelText("Mensagem")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Tenho prazo fatal esta semana?" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Anexar" })).toBeNull();
   });
 

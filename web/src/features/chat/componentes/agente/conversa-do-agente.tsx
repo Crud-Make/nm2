@@ -8,7 +8,6 @@ import type { ConversaChat } from "../../api/chat";
 import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
-import { ExemplosDoAgente } from "./exemplos";
 import { IconeDoAgente } from "./icone-do-agente";
 import {
   ChaveOuvirRespostas,
@@ -41,7 +40,6 @@ function Corpo(p: {
   q: ReturnType<typeof useMensagens>;
   mensagens: MensagemChat[];
   respondendo: boolean;
-  aoEscolher: (texto: string) => void;
   aoCorrigir: () => void;
 }) {
   if (p.q.isPending) {
@@ -63,7 +61,7 @@ function Corpo(p: {
     );
   }
   if (p.mensagens.length === 0 && !p.respondendo) {
-    return <ExemplosDoAgente aoEscolher={p.aoEscolher} />;
+    return <div className="flex-1" />;
   }
   return (
     <Historico mensagens={p.mensagens} respondendo={p.respondendo} aoCorrigir={p.aoCorrigir} />
@@ -97,17 +95,12 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   const espera = useRespondendo(mensagens);
   useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
   useLerRespostaNova(ouvir, q.isSuccess, mensagens.at(-1));
-  const escolher = (t: string) => {
-    setTexto(t);
-    campo.current?.focus();
-  };
   return (
     <>
       <Corpo
         q={q}
         mensagens={mensagens}
         respondendo={espera.respondendo}
-        aoEscolher={escolher}
         aoCorrigir={() => campo.current?.focus()}
       />
       <ComposerDoAgente
