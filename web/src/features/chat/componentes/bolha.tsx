@@ -4,10 +4,11 @@ import { DesfazerDaMensagem } from "./agente/painel-do-caco";
 
 import { Button } from "@/ui/button";
 
-import { tamanhoLegivel, urlDoAnexo, type AnexoChat } from "../api/anexos";
+import { urlDoAnexo, type AnexoChat } from "../api/anexos";
 import type { MensagemChat } from "../api/mensagens";
 import { horaDaMensagem, iniciais } from "../formatacao";
 import { IconeChat, type NomeDoIconeChat } from "./icones";
+import { Miniatura } from "./miniatura";
 import { EscolherReacao, Reacoes } from "./reacoes";
 
 export function resumoDaMensagem(
@@ -30,29 +31,8 @@ function Anexo({ a, audio }: { a: AnexoChat; audio: boolean }) {
       />
     );
   }
-  if (a.mime.startsWith("image/")) {
-    return (
-      <a href={url} target="_blank" rel="noreferrer" className="block">
-        <img
-          src={url}
-          alt={a.nomeArquivo}
-          loading="lazy"
-          className="max-h-64 max-w-full rounded-md"
-        />
-      </a>
-    );
-  }
   return (
-    <a
-      href={url}
-      download={a.nomeArquivo}
-      className="flex min-w-48 items-center justify-between gap-3 rounded-md border bg-background/60 px-2 py-1.5 text-foreground"
-    >
-      <span className="truncate text-xs font-medium">{a.nomeArquivo}</span>
-      <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
-        {tamanhoLegivel(a.tamanho)}
-      </span>
-    </a>
+    <Miniatura url={url} nome={a.nomeArquivo} mime={a.mime} tamanho={a.tamanho} />
   );
 }
 
