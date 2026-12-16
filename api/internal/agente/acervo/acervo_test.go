@@ -1,6 +1,15 @@
 package acervo
 
-import "testing"
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
 
 func TestSemCredencial(t *testing.T) {
 	casos := map[string]string{
@@ -13,5 +22,41 @@ func TestSemCredencial(t *testing.T) {
 		if got := semCredencial(in); got != want {
 			t.Errorf("semCredencial(%q) = %q, quer %q", in, got, want)
 		}
+	}
+}
+
+// modeloFalso pede consultar_acervo enquanto não houver trecho no prompt (o comportamento antigo) e conta as rodadas.
+type modeloFalso struct{ rodadas int }
+
+func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
+	m.rodadas++
+	if strings.Contains(p.Volatil, "INSS") || len(p.Mensagens) > 1 {
+		return ia.Resposta{Texto: "Pelo acervo: INSS (fonte a.pdf)."}, nil
+	}
+	return ia.Resposta{Chamadas: []ia.Chamada{{ID: "1", Nome: ConsultarAcervo.Nome, Entrada: []byte(`{"pergunta":"inss"}`)}}}, nil
+}
+
+// Antes: a busca só vinha por ferramenta (1 rodada pedindo + 1 respondendo, até 4 no log de 34 s). Agora a prévia
+// vai no prompt e responde em 1 rodada, sem chamar a ferramenta.
+func TestPreviaNoPromptRespondeEmUmaRodada(t *testing.T) {
+	buscas := 0
+	buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) {
+		buscas++
+		return []Trecho{{Conteudo: "INSS", Fonte: "a.pdf"}}, nil
+	}
+	m := &modeloFalso{}
+	r, err := New(buscar, m).Antecipar(context.Background(), pgtype.UUID{}, pgtype.UUID{}, "e o inss?")(
+		context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "e o inss?"}}})
+	if err != nil || m.rodadas != 1 || buscas != 1 || len(r.Ferramentas) != 0 || !strings.Contains(r.Texto, "INSS") {
+		t.Fatalf("rodadas=%d buscas=%d ferramentas=%v texto=%q err=%v", m.rodadas, buscas, r.Ferramentas, r.Texto, err)
+	}
+}
+
+func TestSemPreviaUmaBuscaExtraESemAcervo(t *testing.T) {
+	buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) { return nil, nil }
+	m := &modeloFalso{}
+	r, err := New(buscar, m).ResponderEquipe(context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "x"}}})
+	if err != nil || m.rodadas != 2 || r.Texto != SemAcervo {
+		t.Fatalf("rodadas=%d texto=%q err=%v", m.rodadas, r.Texto, err)
 	}
 }

@@ -103,6 +103,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		return falhou
 	}
 	conversa := mensagensDe(falas)
+	acervoPronto := n.anteciparAcervo(ctx, p, cliente, conversa)
 	dominio, uso, err := classificar(ctx, n.modelo, conversa)
 	falhou.custo = uso.CustoCentavos
 	if err != nil {
@@ -126,7 +127,12 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		return falhou
 	}
 	identidade += n.blocoDoContexto(ctx, p, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
-	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente})
+	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente}
+	responder := n.agente(dominio).ResponderEquipe
+	if dominio == dominioAcervo && acervoPronto != nil {
+		responder = acervoPronto
+	}
+	resp, err := responder(ctx, pe)
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
 	}
@@ -188,4 +194,19 @@ func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 func logFalha(ctx context.Context, p db.PedidosAgenteInterno, onde string, err error) {
 	slog.WarnContext(ctx, "agente_interno.falhou", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
 		"etapa", onde, "erro", err)
+}
+
+// antecipador é o agente do acervo que começa a busca antes de saber o domínio.
+type antecipador interface {
+	Antecipar(ctx context.Context, tenant, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error)
+}
+
+// anteciparAcervo roda a busca do acervo em paralelo com o classificador (a busca é barata, o modelo não);
+// nil quando o acervo não antecipa ou a conversa está vazia.
+func (n *Interno) anteciparAcervo(ctx context.Context, p db.PedidosAgenteInterno, cliente pgtype.UUID, conversa []ia.Mensagem) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	a, ok := n.agentes.Acervo.(antecipador)
+	if !ok || len(conversa) == 0 {
+		return nil
+	}
+	return a.Antecipar(ctx, p.TenantID, cliente, conversa[len(conversa)-1].Texto)
 }
