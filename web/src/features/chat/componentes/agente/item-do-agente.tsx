@@ -3,7 +3,7 @@ import { cn } from "cn";
 import { Button } from "@/ui/button";
 import { Esqueleto } from "@/ui/estado";
 
-import { useConversaDoAgente } from "../../api/agente";
+import { useConversaDoAgente, useNovaConversaDoAgente } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
 import { NOME_DO_AGENTE } from "./bolha-do-agente";
 
@@ -36,14 +36,17 @@ function Item(p: { naoLidas: number; aberta: boolean; aoAbrir: () => void }) {
   );
 }
 
-// fixada no topo da lista do /chat; abrir é idempotente (POST /v1/chat/agente).
+// fixada no topo da lista do /chat; abrir começa limpo (Thiago, 16/12/2026): reaproveita uma conversa
+// vazia com o agente ou cria outra (POST /v1/chat/agente/nova).
 // As não lidas vêm da lista (a resposta do agente conta como não lida e o SSE relê a lista)
 export function ItemDoAgente(p: {
   aberta: string | undefined;
   naoLidas: number;
+  vazia: ConversaChat | undefined;
   aoAbrir: (c: ConversaChat) => void;
 }) {
   const q = useConversaDoAgente();
+  const nova = useNovaConversaDoAgente();
   if (q.isPending) return <Esqueleto className="mx-2 mt-2 h-14" />;
   if (q.isError) {
     return (
@@ -58,10 +61,18 @@ export function ItemDoAgente(p: {
   const conversa = q.data;
   return (
     <div className="border-b p-2">
+      {nova.isError && (
+        <p role="alert" className="px-3 pb-1 text-xs text-destructive">
+          Não foi possível abrir uma conversa nova. Tente de novo.
+        </p>
+      )}
       <Item
         naoLidas={p.naoLidas}
-        aberta={conversa.id === p.aberta}
-        aoAbrir={() => p.aoAbrir(conversa)}
+        aberta={conversa.id === p.aberta || p.vazia?.id === p.aberta}
+        aoAbrir={() => {
+          if (p.vazia) p.aoAbrir(p.vazia);
+          else if (!nova.isPending) nova.mutate(undefined, { onSuccess: p.aoAbrir });
+        }}
       />
     </div>
   );
