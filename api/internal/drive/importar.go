@@ -1,0 +1,192 @@
+package drive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/drive/internal/db"
+	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+const (
+	porRodada      = 50 // arquivos por escritório a cada 5 min; o cursor segue na próxima rodada
+	nomeMaximo     = 120
+	erroReconectar = "reconectar"
+	fundoDaPasta   = 8 // pastas acima disso não entram no caminho
+)
+
+// Importar roda cada Drive conectado; a falha de um não para os outros.
+func (m *Modulo) Importar(ctx context.Context) error {
+	if m.google == nil {
+		return nil
+	}
+	tenants, err := db.New(m.pool).ListarContas(ctx)
+	if err != nil {
+		return fmt.Errorf("listar contas do drive: %w", err)
+	}
+	for _, t := range tenants {
+		err := m.importar(ctx, t)
+		if errors.Is(err, gdrive.ErrRevogado) {
+			err = db.New(m.pool).MarcarErro(ctx, db.MarcarErroParams{TenantID: t, Erro: pgtype.Text{String: erroReconectar, Valid: true}})
+			slog.WarnContext(ctx, "drive revogado; a importação para até reconectar", "tenant_id", t.String())
+		}
+		if err != nil {
+			slog.ErrorContext(ctx, "importação do drive falhou; tenta de novo na próxima rodada", "tenant_id", t.String(), "erro", err)
+		}
+	}
+	return nil
+}
+
+// importar trata os arquivos em ordem de modificação e avança o cursor a cada um; erro de rede para a rodada no
+// arquivo que falhou, para a próxima recomeçar dele.
+func (m *Modulo) importar(ctx context.Context, tenantID pgtype.UUID) error {
+	q := db.New(m.pool)
+	conta, err := q.LerConta(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("ler conta do drive: %w", err)
+	}
+	admin, err := q.AdminMaisAntigo(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("drive: sem admin para assinar a fonte: %w", err)
+	}
+	token, err := m.cifra.Decifrar(conta.TokenCifrado, tenantID.Bytes[:])
+	if err != nil {
+		return fmt.Errorf("decifrar token do drive: %w", err)
+	}
+	p, err := m.google.Pasta(ctx, token)
+	if err != nil {
+		return err
+	}
+	arquivos, err := p.Alterados(ctx, conta.Cursor.Time, porRodada)
+	if err != nil {
+		return err
+	}
+	quem := sessao.Identidade{TenantID: tenantID, UsuarioID: admin}
+	caminhos := caminhos{pasta: p, nomes: map[string]pasta{}}
+	for _, a := range arquivos {
+		if err := m.tratar(ctx, quem, a, &caminhos); err != nil {
+			return err
+		}
+		if err := q.AvancarCursor(ctx, db.AvancarCursorParams{TenantID: tenantID, Cursor: pgtype.Timestamptz{Time: a.ModificadoEm, Valid: true}}); err != nil {
+			return fmt.Errorf("avançar cursor do drive: %w", err)
+		}
+	}
+	return nil
+}
+
+// tratar importa um arquivo: a mesma versão já tratada é pulada; a nova arquiva a fonte anterior e envia de novo.
+func (m *Modulo) gravar(ctx context.Context, tenant pgtype.UUID, a gdrive.Arquivo, fonte pgtype.UUID) error {
+	err := db.New(m.pool).GravarArquivo(ctx, db.GravarArquivoParams{TenantID: tenant, ArquivoID: a.ID,
+		ModificadoEm: pgtype.Timestamptz{Time: a.ModificadoEm, Valid: true}, FonteID: fonte})
+	if err != nil {
+		return fmt.Errorf("gravar arquivo do drive: %w", err)
+	}
+	return nil
+}
+
+func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Arquivo, c *caminhos) error {
+	q := db.New(m.pool)
+	reg, err := q.LerArquivo(ctx, db.LerArquivoParams{TenantID: quem.TenantID, ArquivoID: a.ID})
+	achou := err == nil
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("ler arquivo do drive: %w", err)
+	}
+	if !precisa(achou, reg.ModificadoEm.Time, a) {
+		return nil
+	}
+	gravar := func(fonte pgtype.UUID) error { return m.gravar(ctx, quem.TenantID, a, fonte) }
+	if !a.Importavel() {
+		return gravar(pgtype.UUID{})
+	}
+	dados, err := c.pasta.Baixar(ctx, a)
+	switch {
+	case errors.Is(err, gdrive.ErrNaoEncontrado):
+		return nil // apagado depois da listagem
+	case errors.Is(err, gdrive.ErrGrande):
+		return gravar(pgtype.UUID{})
+	case err != nil:
+		return err
+	}
+	if reg.FonteID.Valid {
+		if err := m.base.Arquivar(ctx, quem.TenantID, reg.FonteID); err != nil {
+			slog.WarnContext(ctx, "drive: versão anterior não arquivada", "tenant_id", quem.TenantID.String(), "erro", err)
+		}
+	}
+	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(c.de(ctx, a), a.Nome), a.Nome, dados)
+	if _, recusado := conhecimento.MotivoDaRecusa(err); recusado {
+		return gravar(pgtype.UUID{}) // tipo que a base não aceita ou nome já usado por outra fonte
+	}
+	if err != nil {
+		return fmt.Errorf("enviar arquivo do drive para a base: %w", err)
+	}
+	var fonte pgtype.UUID
+	if err := fonte.Scan(f.ID); err != nil {
+		return fmt.Errorf("id da fonte: %w", err)
+	}
+	return gravar(fonte)
+}
+
+// precisa diz se o arquivo vai ser tratado: nunca visto ou com modifiedTime diferente do já tratado.
+func precisa(achou bool, tratadoEm time.Time, a gdrive.Arquivo) bool {
+	return !achou || !tratadoEm.Equal(a.ModificadoEm)
+}
+
+// nomeDaFonte monta "Drive · pasta/sub/arquivo" com até 120 caracteres; corta do começo do caminho, que o nome do
+// arquivo é o que a pessoa reconhece.
+func nomeDaFonte(pastas []string, arquivo string) string {
+	const prefixo = "Drive · "
+	caminho := []rune(strings.Join(append(pastas, arquivo), "/"))
+	if cabe := nomeMaximo - len([]rune(prefixo)); len(caminho) > cabe {
+		caminho = append([]rune("…"), caminho[len(caminho)-cabe+1:]...)
+	}
+	return prefixo + string(caminho)
+}
+
+type pasta struct {
+	nome string
+	pai  string // vazio: raiz ("Meu Drive"), que não entra no caminho
+}
+
+// caminhos guarda o nome das pastas já lidas na rodada.
+type caminhos struct {
+	pasta *gdrive.Pasta
+	nomes map[string]pasta
+}
+
+// de devolve as pastas do arquivo, da mais alta à mais baixa; falha ao ler uma pasta só encurta o caminho.
+func (c *caminhos) de(ctx context.Context, a gdrive.Arquivo) []string {
+	var out []string
+	if len(a.Pais) == 0 {
+		return out
+	}
+	id := a.Pais[0]
+	for range fundoDaPasta {
+		pt, ok := c.nomes[id]
+		if !ok {
+			nome, pais, err := c.pasta.Pai(ctx, id)
+			if err != nil {
+				break
+			}
+			pt = pasta{nome: nome}
+			if len(pais) > 0 {
+				pt.pai = pais[0]
+			}
+			c.nomes[id] = pt
+		}
+		if pt.pai == "" {
+			break
+		}
+		out = append([]string{pt.nome}, out...)
+		id = pt.pai
+	}
+	return out
+}

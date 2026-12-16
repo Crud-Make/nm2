@@ -1,0 +1,89 @@
+package drive
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+const destino = "/conexoes?aberto=drive&drive="
+
+// Rotas entrega as rotas da conexão do Drive (spec 076), só do admin.
+func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
+	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
+		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
+	}
+	const base = "/v1/conexoes/drive"
+	return []rota.Rota{
+		{Metodo: http.MethodGet, Caminho: base, Handler: admin(120, m.verHTTP)},
+		{Metodo: http.MethodDelete, Caminho: base, Handler: admin(10, m.desconectarHTTP)},
+		{Metodo: http.MethodPost, Caminho: base + "/autorizar", Handler: admin(10, m.autorizarHTTP)},
+		{Metodo: http.MethodGet, Caminho: base + "/retorno", Handler: admin(10, m.retornoHTTP)},
+	}
+}
+
+func (m *Modulo) verHTTP(w http.ResponseWriter, r *http.Request) {
+	tenant, _ := sessao.TenantID(r.Context())
+	out, err := m.Ver(r.Context(), tenant)
+	if err != nil {
+		falhar(w, r, "ver drive", err)
+		return
+	}
+	responder(w, out)
+}
+
+func (m *Modulo) autorizarHTTP(w http.ResponseWriter, r *http.Request) {
+	quem, _ := sessao.Ler(r.Context())
+	url, err := m.Autorizar(quem)
+	if errors.Is(err, errDesligado) {
+		sessao.Problema(w, http.StatusServiceUnavailable, "drive nao configurado neste servidor")
+		return
+	}
+	responder(w, map[string]string{"url": url})
+}
+
+// retornoHTTP é a volta do Google: o front só vê /conexoes?drive=ok|erro.
+func (m *Modulo) retornoHTTP(w http.ResponseWriter, r *http.Request) {
+	quem, _ := sessao.Ler(r.Context())
+	c := r.URL.Query()
+	if err := m.conferirState(quem, c.Get("state")); err != nil {
+		sessao.Problema(w, http.StatusBadRequest, "state invalido")
+		return
+	}
+	fim := destino + "ok"
+	if c.Get("error") != "" || c.Get("code") == "" {
+		fim = destino + "erro"
+	} else if err := m.Conectar(r.Context(), quem.TenantID, c.Get("code")); err != nil {
+		slog.WarnContext(r.Context(), "drive: conectar", "erro", err)
+		fim = destino + "erro"
+	}
+	http.Redirect(w, r, fim, http.StatusFound)
+}
+
+func (m *Modulo) desconectarHTTP(w http.ResponseWriter, r *http.Request) {
+	tenant, _ := sessao.TenantID(r.Context())
+	if err := m.Desconectar(r.Context(), tenant); err != nil {
+		falhar(w, r, "desconectar drive", err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func responder(w http.ResponseWriter, corpo any) {
+	w.Header().Set("Content-Type", "application/json")
+	if err := json.NewEncoder(w).Encode(corpo); err != nil {
+		slog.Warn("drive: escrever resposta", "erro", err) // cliente que já foi embora
+	}
+}
+
+// falhar loga o erro interno e responde 500 sem detalhe.
+func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
+	slog.ErrorContext(r.Context(), "drive: "+onde, "erro", err)
+	sessao.Problema(w, http.StatusInternalServerError, "erro interno")
+}
