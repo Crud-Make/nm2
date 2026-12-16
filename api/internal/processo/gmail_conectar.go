@@ -110,7 +110,7 @@ func (m *Modulo) ConectarGmail(ctx context.Context, tenantID pgtype.UUID, code s
 	if err != nil {
 		return fmt.Errorf("gravar conta do gmail: %w", err)
 	}
-	slog.InfoContext(ctx, "gmail conectado", "tenant_id", tenantID.String())
+	slog.InfoContext(ctx, "gmail conectado", "tenant_id", tenantID.String(), "endereco", "***@"+dominio(endereco))
 	return nil
 }
 
