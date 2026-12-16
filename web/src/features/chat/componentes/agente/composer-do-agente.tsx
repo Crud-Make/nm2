@@ -124,6 +124,7 @@ function BotaoVoz({ aoClicar }: { aoClicar: () => void }) {
       type="button"
       aria-label="Conversar por voz"
       title="Conversar por voz"
+      variante="fantasma"
       className="size-8 shrink-0 rounded-full p-0"
       onClick={aoClicar}
     >
@@ -213,11 +214,13 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             aoComecar={p.aoGravar}
             aoGravar={mandarAudio}
           />
-          {p.texto.trim() === "" && pendentes.length === 0 ? (
-            <BotaoVoz aoClicar={p.aoVoz} />
-          ) : (
-            <Enviar desligado={envio.isPending} />
-          )}
+          <BotaoVoz aoClicar={p.aoVoz} />
+          <Enviar
+            desligado={
+              (p.texto.trim() === "" && pendentes.length === 0) ||
+              envio.isPending
+            }
+          />
         </div>
         </div>
       </div>
