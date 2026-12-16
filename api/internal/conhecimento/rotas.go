@@ -13,7 +13,9 @@ import (
 const (
 	corpoTexto  = 1 << 20
 	corpoBusca  = 4096
-	corpoAgente = 16384
+	corpoAgente = 32768
+	// maxFontesAgente cobre o acervo do ClickUp (251 arquivos) com folga.
+	maxFontesAgente = 500
 )
 
 // Rotas devolve as rotas de /v1/conhecimento e dos materiais do agente com os limites do contrato.
