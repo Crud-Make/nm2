@@ -9,7 +9,10 @@ const QUEM: Record<Fala["papel"], string> = { caco: "Caco", usuario: "Você" };
 // a fala atual em destaque, as anteriores esmaecidas; o fim da lista fica sempre à vista
 export function Legendas({ linhas, atual, ouvindo }: { linhas: Linha[]; atual: string; ouvindo: boolean }) {
   const fim = useRef<HTMLDivElement>(null);
-  useEffect(() => fim.current?.scrollIntoView({ behavior: "smooth", block: "end" }));
+  useEffect(() => {
+    // scrollIntoView devolve Promise no Chrome novo; o efeito não pode retornar isso como limpeza
+    fim.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  });
   const emDestaque = atual ? -1 : linhas.length - 1;
   return (
     <div aria-live="polite" className="flex max-h-60 w-full max-w-2xl flex-col gap-3 overflow-y-auto text-left">
