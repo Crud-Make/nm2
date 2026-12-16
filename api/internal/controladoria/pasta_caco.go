@@ -133,7 +133,11 @@ func CriarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, a Autor
 	if err := id.Scan(c.ID); err != nil {
 		return id, fmt.Errorf("id da pasta: %w", err)
 	}
-	return id, registrarHistorico(ctx, b, tenant, id, a, "pasta_criada", nil, map[string]string{"nome": nome})
+	if err := registrarHistorico(ctx, b, tenant, id, a, "pasta_criada", nil, map[string]string{"nome": nome}); err != nil {
+		return id, err
+	}
+	vincularSemFalhar(ctx, b, tenant, id, a)
+	return id, nil
 }
 
 // GuardarDocumento guarda o arquivo na pasta, já ligado ao processo quando ele é do cliente (senão fica sem), e registra

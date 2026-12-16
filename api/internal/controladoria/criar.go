@@ -203,6 +203,11 @@ func criarHTTP(b Transacional, nomes Nomes) http.HandlerFunc {
 		case err != nil:
 			falhar(w, r, "criar cliente", err)
 		default:
+			var id pgtype.UUID
+			if id.Scan(cliente.ID) == nil {
+				quem, _ := sessao.Ler(r.Context())
+				vincularSemFalhar(r.Context(), b, tenant, id, Autor{UsuarioID: quem.UsuarioID})
+			}
 			responder(w, http.StatusCreated, cliente)
 		}
 	}
