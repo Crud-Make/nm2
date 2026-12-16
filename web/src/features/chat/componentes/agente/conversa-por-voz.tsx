@@ -8,9 +8,9 @@ import {
   abrirSessaoDeVoz,
   guardarFalas,
   rodarFerramenta,
-  type Fala,
   type Uso,
 } from "../../api/voz-ao-vivo";
+import { Legendas, type Linha } from "./legendas-da-voz";
 import { MandacaruFalante } from "./mandacaru-falante";
 
 type Estado = "conectando" | "ouvindo" | "falando" | "erro";
@@ -39,6 +39,8 @@ type Evento = {
   name?: string;
   call_id?: string;
   arguments?: string;
+  item_id?: string;
+  audio_end_ms?: number;
   // response.done: developers.openai.com/api/reference/resources/realtime (RealtimeResponseUsage)
   response?: {
     usage?: {
@@ -72,35 +74,107 @@ function somarUso(u: Uso, ev: Evento) {
   u.saidaAudio += s?.audio_tokens ?? 0;
 }
 
-function useLigacao(aoTerminar: (falas: Fala[], uso: Uso | undefined, conversaId?: string) => void) {
+// a transcrição chega antes do áudio; a legenda anda no ritmo da fala (~15 caracteres por segundo em pt-BR)
+const CARACTERES_POR_MS = 0.015;
+
+// corta no fim da última palavra que cabe em n caracteres
+function ateAPalavra(texto: string, n: number): string {
+  if (n >= texto.length) return texto;
+  const fim = texto.lastIndexOf(" ", n);
+  return fim > 0 ? texto.slice(0, fim) : "";
+}
+
+
+interface FalaDoCaco {
+  item: string;
+  texto: string;
+  inicio: number;
+  completa: boolean;
+}
+
+function useLigacao(aoTerminar: (conversaId?: string) => void) {
   const [estado, setEstado] = useState<Estado>("conectando");
   const [erro, setErro] = useState("");
-  const [legenda, setLegenda] = useState("");
+  const [linhas, setLinhas] = useState<Linha[]>([]);
+  const [atual, setAtual] = useState("");
+  const [ouvindo, setOuvindo] = useState(false);
+  const caco = useRef<FalaDoCaco>(undefined);
+  const envio = useRef<Promise<void>>(Promise.resolve());
   const [mudo, setMudo] = useState(false);
   const boca = useRef<SVGGElement>(null);
-  const falas = useRef<Fala[]>([]);
   const uso = useRef<Uso>(usoZerado());
-  const temUso = useRef(false);
   const lig = useRef<Ligacao>(undefined);
   const conversa = useRef<string>(undefined);
 
-  function falou(papel: Fala["papel"], texto?: string) {
-    const t = texto?.trim();
-    if (t) falas.current.push({ papel, texto: t });
+  // cada fala vai para o chat na hora em que termina (horário real), em fila para manter a ordem;
+  // leva o uso acumulado desde o último envio, para o custo contar uma vez só
+  function falou(linha: Linha) {
+    const texto = linha.texto.trim();
+    if (!texto) return;
+    setLinhas((ls) => [...ls.slice(-3), { ...linha, texto }]);
+    const u = uso.current;
+    uso.current = usoZerado();
+    envio.current = envio.current
+      .then(() => guardarFalas([{ papel: linha.papel, texto }], u))
+      .catch(() => undefined); // fala que não gravou não derruba a conversa
   }
 
-  async function aoEvento(dc: RTCDataChannel, ev: Evento) {
-    if (ev.type === "response.output_audio_transcript.delta")
-      setLegenda((l) => l + (ev.delta ?? ""));
-    else if (ev.type === "response.created") setLegenda("");
-    else if (ev.type === "response.done" && ev.response?.usage) {
-      somarUso(uso.current, ev);
-      temUso.current = true;
+  // o que já foi dito em voz alta da fala do Caco
+  function dito(c: FalaDoCaco, ms = performance.now() - c.inicio): string {
+    return ateAPalavra(c.texto, Math.floor(ms * CARACTERES_POR_MS));
+  }
+
+  function fecharCaco(cortadaEm?: number) {
+    const c = caco.current;
+    if (!c) return;
+    caco.current = undefined;
+    setAtual("");
+    if (cortadaEm === undefined) falou({ papel: "caco", texto: c.texto });
+    else {
+      const t = dito(c, cortadaEm);
+      falou({ papel: "caco", texto: t ? `${t}…` : "", cortada: true });
     }
-    else if (ev.type === "response.output_audio_transcript.done") falou("caco", ev.transcript);
-    else if (ev.type === "conversation.item.input_audio_transcription.completed") {
-      falou("usuario", ev.transcript);
-      setLegenda(ev.transcript ?? "");
+  }
+
+  // avança a legenda do Caco no ritmo do áudio; só re-renderiza quando muda
+  useEffect(() => {
+    const t = setInterval(() => {
+      const c = caco.current;
+      if (c) setAtual(dito(c));
+    }, 100);
+    return () => clearInterval(t);
+  }, []);
+
+  async function aoEvento(dc: RTCDataChannel, ev: Evento) {
+    if (ev.type === "response.output_audio_transcript.delta") {
+      let c = caco.current;
+      if (!c || c.item !== ev.item_id) {
+        fecharCaco();
+        c = { item: ev.item_id ?? "", texto: "", inicio: performance.now(), completa: false };
+        caco.current = c;
+      }
+      c.texto += ev.delta ?? "";
+    } else if (ev.type === "response.output_audio_transcript.done") {
+      const c = caco.current;
+      if (!c || c.item !== ev.item_id) return;
+      c.texto = ev.transcript ?? c.texto;
+      c.completa = true;
+    } else if (ev.type === "output_audio_buffer.stopped") {
+      if (caco.current?.completa) fecharCaco();
+    } else if (ev.type === "input_audio_buffer.speech_started") {
+      setOuvindo(true);
+      // a pessoa interrompeu: no WebRTC o servidor corta o áudio não tocado (guides/realtime-conversations)
+      const c = caco.current;
+      if (c && dito(c) !== c.texto) fecharCaco(performance.now() - c.inicio);
+    } else if (ev.type === "conversation.item.truncated" && caco.current?.item === ev.item_id) {
+      fecharCaco(ev.audio_end_ms);
+    } else if (ev.type === "response.done" && ev.response?.usage) {
+      somarUso(uso.current, ev);
+    } else if (ev.type === "conversation.item.input_audio_transcription.completed") {
+      setOuvindo(false);
+      falou({ papel: "usuario", texto: ev.transcript ?? "" });
+    } else if (ev.type === "conversation.item.input_audio_transcription.failed") {
+      setOuvindo(false);
     } else if (ev.type === "response.function_call_arguments.done" && ev.name) {
       let resultado: unknown;
       try {
@@ -189,11 +263,12 @@ function useLigacao(aoTerminar: (falas: Fala[], uso: Uso | undefined, conversaId
   }
 
   function comecar() {
-    falas.current = [];
     uso.current = usoZerado();
-    temUso.current = false;
+    caco.current = undefined;
     setErro("");
-    setLegenda("");
+    setLinhas([]);
+    setAtual("");
+    setOuvindo(false);
     setEstado("conectando");
     ligar().catch(falhar);
   }
@@ -208,10 +283,15 @@ function useLigacao(aoTerminar: (falas: Fala[], uso: Uso | undefined, conversaId
 
   function encerrar() {
     desligar();
-    aoTerminar(falas.current, temUso.current ? uso.current : undefined, conversa.current);
+    fecharCaco(caco.current ? performance.now() - caco.current.inicio : undefined);
+    const fim = envio.current;
+    aoTerminar(conversa.current);
+    return fim;
   }
 
-  return { estado, erro, legenda, mudo, boca, alternarMudo, encerrar, comecar };
+  const conversaAtual = () => conversa.current;
+
+  return { conversa: conversaAtual, estado, erro, linhas, atual, ouvindo, mudo, boca, alternarMudo, encerrar, comecar };
 }
 
 const ROTULO: Record<Estado, string> = {
@@ -224,13 +304,13 @@ const ROTULO: Record<Estado, string> = {
 // spec 081: conversa por voz ao vivo com o Caco; ao encerrar, as falas entram na conversa
 export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => void }) {
   const qc = useQueryClient();
-  const v = useLigacao((falas, uso, conversaId) => {
-    aoFechar();
-    if (falas.length === 0) return;
-    void guardarFalas(falas, uso).finally(() => {
+  const v = useLigacao(aoFechar);
+  function encerrar() {
+    const conversaId = v.conversa();
+    void v.encerrar().finally(() => {
       void qc.invalidateQueries({ queryKey: chaveMensagens(conversaId ?? id) });
     });
-  });
+  }
   return (
     <div
       role="dialog"
@@ -242,9 +322,7 @@ export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => v
       <p role="status" className={v.estado === "erro" ? "text-destructive" : "text-muted-foreground"}>
         {v.estado === "erro" ? v.erro : v.mudo ? "Microfone desligado" : ROTULO[v.estado]}
       </p>
-      <p aria-live="polite" className="min-h-16 max-w-2xl text-center text-lg">
-        {v.legenda}
-      </p>
+      <Legendas linhas={v.linhas} atual={v.atual} ouvindo={v.ouvindo} />
       <div className="flex gap-3">
         {v.estado === "erro" ? (
           <Button onClick={v.comecar}>Tentar de novo</Button>
@@ -253,7 +331,7 @@ export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => v
             {v.mudo ? "Ligar microfone" : "Silenciar"}
           </Button>
         )}
-        <Button className="bg-destructive text-white hover:bg-destructive/90" onClick={v.encerrar}>
+        <Button className="bg-destructive text-white hover:bg-destructive/90" onClick={encerrar}>
           Encerrar
         </Button>
       </div>
