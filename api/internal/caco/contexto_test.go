@@ -22,9 +22,11 @@ func linhas(n int) []string {
 func TestContextoCortaSecaoEPulaFonteComFalha(t *testing.T) {
 	var desdeEmail time.Time
 	f := Fontes{
-		Prazos:     func(context.Context, pgtype.UUID, time.Time) ([]string, error) { return linhas(20), nil },
-		Atrasadas:  func(context.Context, pgtype.UUID) ([]string, error) { return nil, errors.New("fora") },
-		Reunioes:   func(context.Context, pgtype.UUID, time.Time, time.Time) ([]string, error) { return []string{"10:00 com X"}, nil },
+		Prazos:    func(context.Context, pgtype.UUID, time.Time) ([]string, error) { return linhas(20), nil },
+		Atrasadas: func(context.Context, pgtype.UUID) ([]string, error) { return nil, errors.New("fora") },
+		Reunioes: func(context.Context, pgtype.UUID, time.Time, time.Time) ([]string, error) {
+			return []string{"10:00 com X"}, nil
+		},
 		Pendencias: func(context.Context, pgtype.UUID) ([]string, error) { return nil, nil },
 		Emails: func(_ context.Context, _ pgtype.UUID, d time.Time) ([]string, error) {
 			desdeEmail = d

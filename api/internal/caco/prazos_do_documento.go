@@ -1,0 +1,145 @@
+package caco
+
+import (
+	"context"
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/riverqueue/river"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// IntervaloDocumentos é de quanto em quanto o Caco lê os documentos novos da pasta (spec 084).
+const IntervaloDocumentos = 5 * time.Minute
+
+const instrucoesDocumento = `Você é o Caco lendo um documento que acabou de entrar na pasta do cliente (intimação, citação,
+decisão, contrato). Para cada prazo, audiência ou providência com data, chame criar_tarefa com titulo (o que fazer, com o
+número do processo se houver) e prazo AAAA-MM-DD (a data limite ou o dia da audiência). Data que o documento não diz com
+certeza (contagem sem data de intimação, "em 15 dias" sem a data de início, data ilegível): chame registrar_pendencia com o
+titulo explicando o que falta conferir; nunca invente data. Sem prazo, audiência nem providência: não chame ferramenta.`
+
+// DocumentosArgs é o job periódico caco.prazos_do_documento.
+type DocumentosArgs struct{}
+
+// Kind identifica o job no River; mudar o nome órfã os jobs já na fila.
+func (DocumentosArgs) Kind() string { return "caco.prazos_do_documento" }
+
+// DocumentosPeriodico roda a cada 5 min, único por período.
+func DocumentosPeriodico() *river.PeriodicJob {
+	return river.NewPeriodicJob(river.PeriodicInterval(IntervaloDocumentos), func() (river.JobArgs, *river.InsertOpts) {
+		return DocumentosArgs{}, &river.InsertOpts{UniqueOpts: river.UniqueOpts{ByPeriod: IntervaloDocumentos}}
+	}, nil)
+}
+
+// Documento é o arquivo guardado na pasta (origem agente ou importação) que o Caco ainda não leu.
+type Documento struct {
+	Alvo              // tenant e responsável (advogado do cliente, senão o admin mais antigo)
+	Cliente, Processo pgtype.UUID
+	Hash, Nome, Texto string
+}
+
+// Chave é a marca de "documento lido": o hash do arquivo, então o mesmo documento nunca é lido duas vezes.
+func (d Documento) Chave() string { return "doc:" + d.Hash }
+
+// Documentos é o worker do job: lê, pergunta ao modelo e lança cada item como ação desfazível do Caco.
+type Documentos struct {
+	river.WorkerDefaults[DocumentosArgs]
+	Modelo ia.Modelo
+	Portas
+	// Pendentes devolve os documentos novos sem a marca de lidos, já com o texto.
+	Pendentes func(ctx context.Context) ([]Documento, error)
+}
+
+// Work atende a interface do River; um documento com falha não derruba os outros.
+func (w *Documentos) Work(ctx context.Context, _ *river.Job[DocumentosArgs]) error {
+	ds, err := w.Pendentes(ctx)
+	if err != nil {
+		return fmt.Errorf("caco: documentos pendentes: %w", err)
+	}
+	for _, d := range ds {
+		if err := w.Ler(ctx, d); err != nil {
+			slog.ErrorContext(ctx, "caco: prazos do documento", "tenant_id", d.Tenant.String(), "erro", err)
+		}
+	}
+	return nil
+}
+
+// Ler pede ao modelo os itens do documento e lança cada um; a marca doc:<hash> só entra depois da resposta do modelo.
+func (w *Documentos) Ler(ctx context.Context, d Documento) error {
+	if w.TetoEstourado(ctx, d.Tenant) {
+		return nil
+	}
+	chamadas, err := w.extrair(ctx, d)
+	if err != nil {
+		return err
+	}
+	var rodada pgtype.UUID
+	_, _ = rand.Read(rodada.Bytes[:])
+	rodada.Valid = true
+	marca := Acao{Tipo: "avisar", Alvo: d.Chave()[:16], Resumo: fmt.Sprintf("Li o documento %s: %d item(ns) lançado(s).", d.Nome, len(chamadas))}
+	if _, novo, err := w.Registrar(ctx, d.Alvo, rodada, marca, d.Chave()); err != nil || !novo {
+		return err
+	}
+	for i, a := range chamadas {
+		id, novo, err := w.Registrar(ctx, d.Alvo, rodada, a, fmt.Sprintf("%s:%d", d.Chave(), i))
+		if err != nil || !novo {
+			continue
+		}
+		if err := w.Executar(ctx, d.Alvo, id, a); err != nil {
+			slog.ErrorContext(ctx, "caco: item do documento", "tipo", a.Tipo, "erro", err)
+			continue
+		}
+		if err := w.Avisar(ctx, d.Alvo, id, a.Resumo); err != nil {
+			slog.ErrorContext(ctx, "caco: aviso do documento", "erro", err)
+		}
+	}
+	return nil
+}
+
+// extrair chama o modelo com timeout e devolve as ações já normalizadas: tarefa sem data válida vira pendência.
+func (w *Documentos) extrair(ctx context.Context, d Documento) ([]Acao, error) {
+	ctx, cancel := context.WithTimeout(ctx, ia.PrazoChamada)
+	defer cancel()
+	resp, err := w.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoesDocumento,
+		Ferramentas: Ferramentas[:2], MaxTokens: 2048,
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Documento " + d.Nome + ":\n" + d.Texto}}})
+	if err != nil {
+		return nil, fmt.Errorf("modelo do documento: %w", err)
+	}
+	w.SomarGasto(ctx, d.Tenant, resp.Uso.CustoCentavos)
+	var acoes []Acao
+	for i, c := range resp.Chamadas {
+		var in struct{ Titulo, Prazo string }
+		if json.Unmarshal(c.Entrada, &in) != nil || strings.TrimSpace(in.Titulo) == "" {
+			continue
+		}
+		tipo := c.Nome
+		if _, e := time.Parse(time.DateOnly, in.Prazo); tipo != "criar_tarefa" || e != nil {
+			tipo, in.Prazo = "registrar_pendencia", ""
+		}
+		dados, _ := json.Marshal(map[string]string{"titulo": in.Titulo, "prazo": in.Prazo,
+			"cliente_id": d.Cliente.String(), "processo_id": textoDe(d.Processo)})
+		acoes = append(acoes, Acao{Tipo: tipo, Alvo: fmt.Sprintf("%s:%d", d.Chave()[:16], i), Resumo: resumo(tipo, in.Titulo, in.Prazo, d.Nome), Dados: dados})
+	}
+	return acoes, nil
+}
+
+func resumo(tipo, titulo, prazo, nome string) string {
+	if tipo == "criar_tarefa" {
+		return fmt.Sprintf("Criei a tarefa \"%s\" para %s, lida no documento %s.", titulo, prazo, nome)
+	}
+	return fmt.Sprintf("Data incerta no documento %s: registrei pendência \"%s\" para conferir.", nome, titulo)
+}
+
+func textoDe(id pgtype.UUID) string {
+	if !id.Valid {
+		return ""
+	}
+	return id.String()
+}

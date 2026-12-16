@@ -24,7 +24,8 @@ var errCacoSemCliente = errors.New("pendência sem cliente válido")
 type cacoEntrada struct {
 	Titulo    string `json:"titulo"`
 	Prazo     string `json:"prazo"`
-	ClienteID string `json:"cliente_id"`
+	ClienteID  string `json:"cliente_id"`
+	ProcessoID string `json:"processo_id"`
 }
 
 // CacoExecutar faz a ação da rodada (spec 078) e guarda em caco_acoes o que criou, para o Desfazer real.
@@ -45,6 +46,8 @@ func CacoExecutar(pool *pgxpool.Pool) func(context.Context, caco.Alvo, pgtype.UU
 				if d, e := time.Parse(time.DateOnly, in.Prazo); e == nil {
 					p.Prazo = pgtype.Timestamptz{Time: d, Valid: true}
 				}
+				_ = p.ClienteID.Scan(in.ClienteID) // vínculos do documento (spec 084); vazio fica sem
+				_ = p.ProcessoID.Scan(in.ProcessoID)
 				criado, _, err = tarefa.CriarPeloAgente(ctx, tx, a.Tenant, p)
 			case "registrar_pendencia":
 				if cliente.Scan(in.ClienteID) != nil {
