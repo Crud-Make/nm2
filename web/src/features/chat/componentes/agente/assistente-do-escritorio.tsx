@@ -181,7 +181,7 @@ function Assistente({ principal }: { principal: ConversaChat }) {
         />
       </Gaveta>
       <div className="flex min-w-0 flex-1 flex-col">
-        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={alternar} menu listaAberta={fixa} />
+        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={alternar} menu listaAberta={fixa} aoAbrirAnterior={abrir} />
       </div>
     </div>
   );

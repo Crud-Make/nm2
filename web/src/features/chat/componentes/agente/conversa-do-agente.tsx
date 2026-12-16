@@ -4,11 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
+import { useQueryClient } from "@tanstack/react-query";
+
 import {
+  chaveDaConversa,
   useNovaConversaDoAgente,
   useRelerPropostasAbertas,
 } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
+import { useSair } from "../../api/painel";
 import {
   useMarcarLida,
   useMensagens,
@@ -175,6 +179,7 @@ const ICONES = {
   voz: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
   check: "m5 12 5 5 9-10",
   seta: "m9 6 6 6-6 6",
+  limpar: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
 } as const;
 
 function Icone(p: { d: string; className?: string }) {
@@ -203,7 +208,22 @@ function MenuDoCaco(p: {
   const painel = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const nova = useNovaConversaDoAgente();
-  const fechar = () => (setAberto(false), setAnteriores(false), botao.current?.focus());
+  const fechar = () => (setAberto(false), setAnteriores(false), setLimpar(false), botao.current?.focus());
+  const [limpar, setLimpar] = useState(false);
+  const sair = useSair(p.aberta);
+  const qc = useQueryClient();
+  // sem rota de apagar só as mensagens: sai da conversa e abre uma nova vazia (a memória do Caco fica)
+  const confirmarLimpar = () =>
+    sair.mutate(undefined, {
+      onSuccess: () =>
+        nova.mutate(undefined, {
+          onSuccess: (c) => {
+            fechar();
+            void qc.invalidateQueries({ queryKey: chaveDaConversa });
+            p.aoAbrir?.(c);
+          },
+        }),
+    });
 
   useEffect(() => {
     if (!aberto) return;
@@ -323,6 +343,32 @@ function MenuDoCaco(p: {
             <Icone d={ICONES.check} className={cn("text-primary", !p.ouvir && "invisible")} />
             Responder em voz
           </button>
+          {limpar ? (
+            <div className="space-y-2 px-2.5 py-2 text-sm">
+              <p>Apagar as mensagens desta conversa? A memória do Caco continua.</p>
+              {(sair.isError || nova.isError) && (
+                <p role="alert" className="text-xs text-destructive">Não foi possível limpar. Tente de novo.</p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={() => setLimpar(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  className="h-7 px-2.5 text-xs"
+                  role="menuitem"
+                  disabled={sair.isPending || nova.isPending}
+                  onClick={confirmarLimpar}
+                >
+                  {sair.isPending || nova.isPending ? "Limpando…" : "Apagar"}
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <button type="button" role="menuitem" className={ITEM} onClick={() => setLimpar(true)}>
+              <Icone d={ICONES.limpar} className="text-muted-foreground" />
+              Limpar conversa
+            </button>
+          )}
           <hr className="my-1 border-border" />
           <button
             type="button"
