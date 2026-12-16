@@ -26,10 +26,19 @@ func (s *Servico) EnviarDoCliente(ctx context.Context, quem sessao.Identidade, c
 	return err
 }
 
+// enviar grava a fonte nova; nome repetido vira nova versão da fonte (ou nome com sufixo), nunca pedido de renomear.
 func (s *Servico) enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID) (Fonte, error) {
 	if _, err := tipoDoArquivo(dados); err != nil {
 		return Fonte{}, err
 	}
+	f, err := s.enviarNova(ctx, quem, nome, nomeArquivo, dados, cliente, processo)
+	if !errors.Is(err, errNomeRepetido) {
+		return f, err
+	}
+	return s.versionar(ctx, quem, nome, nomeArquivo, dados, cliente, processo)
+}
+
+func (s *Servico) enviarNova(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID) (Fonte, error) {
 	var f db.FontesConhecimento
 	gravou := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

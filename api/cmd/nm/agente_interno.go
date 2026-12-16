@@ -103,7 +103,7 @@ func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, p
 	if r := []rune(titulo); len(r) > 120 {
 		titulo = string(r[:120])
 	}
-	err := o.base.EnviarOuReaproveitar(ctx, quem, titulo, nome, dados)
+	_, err := o.base.Enviar(ctx, quem, titulo, nome, dados)
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return fmt.Sprintf("Não guardei %q: %s", nome, motivo)
 	}

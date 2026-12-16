@@ -107,14 +107,11 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	}
 }
 
-// MotivoDaRecusa é a frase para a pessoa quando o envio não entrou por culpa do arquivo (tipo não aceito) ou do nome
-// (já existe fonte ativa igual); false nos demais erros.
+// MotivoDaRecusa é a frase para a pessoa quando o envio não entrou por culpa do arquivo
+// (tipo não aceito); false nos demais erros. Nome repetido não recusa: vira nova versão (versionar.go).
 func MotivoDaRecusa(err error) (string, bool) {
 	if r, ok := errors.AsType[*recusaArquivo](err); ok {
 		return r.detalhe, true
-	}
-	if errors.Is(err, errNomeRepetido) {
-		return "Já existe um material com esse nome. Renomeie o arquivo e envie de novo.", true
 	}
 	return "", false
 }
