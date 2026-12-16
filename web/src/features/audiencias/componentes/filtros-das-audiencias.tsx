@@ -13,7 +13,9 @@ export interface Filtros {
   busca: string;
 }
 
-export type Vista = "lista" | "mes";
+export type Vista = "agenda" | "lista" | "mes";
+
+const ROTULO_DA_VISTA: Record<Vista, string> = { agenda: "Agenda", lista: "Lista", mes: "Mês" };
 
 const SELETOR = "h-8 rounded-md border border-input bg-card px-2 text-xs";
 
@@ -82,7 +84,7 @@ function Alternar(p: { rotulo: string; ativo: boolean; aoMudar: () => void }) {
 function Vistas({ vista, aoMudar }: { vista: Vista; aoMudar: (vista: Vista) => void }) {
   return (
     <div role="tablist" className="flex h-8 items-center gap-1 rounded-md bg-muted p-1">
-      {(["lista", "mes"] as const).map((v) => (
+      {(["agenda", "lista", "mes"] as const).map((v) => (
         <button
           key={v}
           type="button"
@@ -94,7 +96,7 @@ function Vistas({ vista, aoMudar }: { vista: Vista; aoMudar: (vista: Vista) => v
             vista === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
           )}
         >
-          {v === "lista" ? "Lista" : "Mês"}
+          {ROTULO_DA_VISTA[v]}
         </button>
       ))}
     </div>

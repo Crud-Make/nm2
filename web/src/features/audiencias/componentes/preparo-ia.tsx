@@ -11,12 +11,13 @@ import {
 const ROTULO: Record<ModoDoPreparo, string> = {
   resumo: "Resumo do caso",
   perguntas: "Perguntas para a sala",
+  livre: "Pedido da equipe",
 };
 
 // spec 055, parte B: os dois botões do ProximaAudienciaCard do NM ONE; rascunho para o advogado ler, nada é gravado
 export function PreparoIa({ audienciaId }: { audienciaId: string }) {
   const preparo = usePrepararAudiencia(audienciaId);
-  const pedir = (modo: ModoDoPreparo) => preparo.mutate(modo);
+  const pedir = (modo: ModoDoPreparo) => preparo.mutate({ modo });
   return (
     <section
       aria-labelledby="titulo-preparo"
@@ -90,7 +91,7 @@ function Conteudo({
           ? preparo.error.message
           : "Não foi possível falar com a IA."
       }
-      aoTentar={() => preparo.variables !== undefined && aoTentar(preparo.variables)}
+      aoTentar={() => preparo.variables !== undefined && aoTentar(preparo.variables.modo)}
     />
   ) : preparo.data === undefined ? (
     <p className="text-muted-foreground">

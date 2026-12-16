@@ -12,6 +12,11 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
+// a Agenda é a vista padrão (spec 079); estes testes são da lista
+async function abrirLista() {
+  fireEvent.click(await screen.findByRole("tab", { name: "Lista" }));
+}
+
 function montar(aoAbrir = vi.fn()) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
@@ -34,6 +39,7 @@ describe("TelaDeAudiencias", () => {
   it("lista a audiência com o % de preparo e abre a preparação ao clicar", async () => {
     servidor.use(...handlersBasicos());
     const aoAbrir = montar();
+    await abrirLista();
     const linha = await screen.findByText("Adv. Advogada Exemplo");
     expect(screen.getAllByText("40%").length).toBeGreaterThan(0);
     fireEvent.click(linha);
@@ -43,6 +49,7 @@ describe("TelaDeAudiencias", () => {
   it("sem audiência mostra o vazio com o que fazer", async () => {
     servidor.use(...handlersBasicos([]));
     montar();
+    await abrirLista();
     expect(await screen.findByText("Nenhuma audiência encontrada")).toBeTruthy();
     expect(screen.getByText("Ajuste os filtros ou cadastre uma nova audiência")).toBeTruthy();
   });
@@ -53,6 +60,7 @@ describe("TelaDeAudiencias", () => {
       ...handlersBasicos(),
     );
     montar();
+    await abrirLista();
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
     expect(screen.getByText(/Não foi possível carregar as audiências/)).toBeTruthy();
   });
@@ -67,6 +75,7 @@ describe("TelaDeAudiencias", () => {
       ...handlersBasicos(),
     );
     montar();
+    await abrirLista();
     await screen.findByText("Nenhuma audiência encontrada");
     fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "una" } });
     fireEvent.click(screen.getByRole("button", { name: "Com pendências" }));
