@@ -20,7 +20,7 @@ import (
 )
 
 // VozAoVivo é a conversa por voz em tempo real com o Caco (spec 081): o navegador fala direto com a OpenAI pela chave
-// efêmera e chama as ferramentas de leitura por aqui. Nada de escrita nesta versão.
+// efêmera e chama as ferramentas por aqui. Escrita só por propor_acao e, depois do sim falado, confirmar_acao.
 type VozAoVivo struct {
 	Persona   string // equipe.ContextoInterno
 	Conversa  func(ctx context.Context, quem sessao.Identidade) (string, error)
@@ -32,6 +32,8 @@ type VozAoVivo struct {
 	Chave     func(ctx context.Context, instrucoes string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error)
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
 	Leituras  []Leitura // Drive e Processos, as mesmas do Caco de texto
+	Acoes     map[string]AcaoDeVoz
+	Propostas *Propostas
 }
 
 // Leitura é um grupo de ferramentas de leitura de outro agente, liberado a partir de um papel.
@@ -65,7 +67,7 @@ func (v VozAoVivo) ferramentas(p sessao.Papel) []fala.FerramentaAoVivo {
 			fs = append(fs, fala.FerramentaAoVivo{Tipo: "function", Nome: f.Nome, Descricao: f.Descricao, Parametros: esq})
 		}
 	}
-	return fs
+	return append(fs, v.ferramentasDeAcao(p)...)
 }
 
 // ErrSemVozAoVivo vira 503: teto do mês, chave ausente ou OpenAI fora do ar.
@@ -109,7 +111,7 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	b.WriteString(v.Persona)
 	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com alguém do escritório (não chame pelo nome da conta). Fale curto e natural, " +
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
-		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. Você só consulta: não cria, altera nem envia nada nesta conversa. " +
+		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. " + v.regraDeEscrita() +
 		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n")
 	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID})
 	if err != nil {
@@ -123,6 +125,15 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 		return Sessao{}, fmt.Errorf("%w: %w", ErrSemVozAoVivo, err)
 	}
 	return Sessao{ClientSecret: k.Valor, ExpiraEm: k.Expira, Modelo: fala.ModeloAoVivo, ConversaID: conversa}, nil
+}
+
+func (v VozAoVivo) regraDeEscrita() string {
+	if len(v.Acoes) == 0 {
+		return "Você só consulta: não cria, altera nem envia nada nesta conversa. "
+	}
+	return "Para criar prazo, tarefa, pendência ou pedir minuta, chame propor_acao; ela não grava nada. Leia sempre de volta, em voz alta, " +
+		"o que vai fazer (o resumo que ela devolver) e pergunte se confirma. Só chame confirmar_acao com o id depois que a pessoa disser sim; " +
+		"se disser não ou mudar algo, não confirme e proponha de novo. Nunca diga que fez antes de confirmar_acao responder. Fora disso, não altera nem envia nada. "
 }
 
 // Executar roda uma ferramenta de leitura no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
@@ -167,6 +178,11 @@ func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade
 		return v.Lei(ctx, strings.TrimSpace(p), strings.TrimSpace(n), strings.TrimSpace(art))
 	case "situacao_do_escritorio":
 		return v.Situacao(ctx, a)
+	case "propor_acao":
+		return v.propor(ctx, quem, args)
+	case "confirmar_acao":
+		id, _ := args["id"].(string)
+		return v.Propostas.confirmar(ctx, quem, id, time.Now()), nil
 	case "memorias":
 		ms, err := v.Memorias(ctx, a)
 		if len(ms) == 0 {

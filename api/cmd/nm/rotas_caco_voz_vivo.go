@@ -116,6 +116,8 @@ func init() {
 				return textoDaLei(ctx, leis, pergunta, norma, artigo)
 			},
 			Leituras:  leiturasDaVoz(d),
+			Acoes:     acoesDaVoz(d),
+			Propostas: &cacoproativo.Propostas{},
 			Chave:     o.SessaoAoVivo,
 			Estourado: teto.Estourado,
 		}
