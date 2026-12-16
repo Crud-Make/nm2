@@ -70,6 +70,9 @@ func camposDoAnexo(r *http.Request, n *NovoAnexo) bool {
 	if n.IDCliente.Scan(r.FormValue("idCliente")) != nil {
 		return false
 	}
+	if s := r.FormValue("pastaClienteId"); s != "" && n.PastaClienteID.Scan(s) != nil {
+		return false
+	}
 	if s := r.FormValue("respostaAId"); s != "" && n.RespostaAID.Scan(s) != nil {
 		return false
 	}

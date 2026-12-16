@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/atendimento"
 	"github.com/Crud-Make/nm2/api/internal/agente/comercial"
+	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
@@ -23,6 +25,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -59,7 +62,8 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 			}
 			return ts, err
 		}, m.modelo),
-		Email: email.New(abrirGmail(cfg, pool), m.modelo),
+		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
+		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
@@ -67,9 +71,9 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
 // 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
-func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos) ouvidoComMemoria {
+func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos, arq controladoria.Arquivos) ouvidoComMemoria {
 	teto := tetoInterno(cfg, pool)
-	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto}
+	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto, agctl.New(portaControladoria{pool, arq}, m.modelo)}
 }
 
 // ouvidoComMemoria junta o ouvido do áudio com a memória: documento anexado na conversa com o agente vira material
@@ -79,10 +83,11 @@ type ouvidoComMemoria struct {
 	base   *conhecimento.Servico
 	modelo ia.Modelo
 	teto   orquestrador.Teto
+	pasta  *agctl.Agente
 }
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
-func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, nome string, dados []byte) string {
+func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) string {
 	titulo := nome
 	if r := []rune(titulo); len(r) > 120 {
 		titulo = string(r[:120])
@@ -96,10 +101,12 @@ func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, n
 		return "Não consegui guardar o arquivo agora. Tente de novo em instantes."
 	}
 	guardado := fmt.Sprintf("Guardei %q na memória do escritório; dá para perguntar sobre ele aqui.", nome)
-	if explicacao := o.explicar(ctx, quem, nome, dados); explicacao != "" {
-		return explicacao + "\n\n" + guardado
+	explicacao := o.explicar(ctx, quem, nome, dados)
+	resposta := strings.TrimSpace(explicacao + "\n\n" + guardado)
+	if lancado := o.lancar(ctx, quem, pasta, nome, dados, explicacao); lancado != "" {
+		resposta += "\n\n" + lancado
 	}
-	return guardado
+	return resposta
 }
 
 // tetoInterno é o gasto de IA do mês (spec 023) visto pelo agente da equipe.

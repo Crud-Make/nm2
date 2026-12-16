@@ -28,9 +28,10 @@ Domínios:
 - acervo: tudo que cita o ClickUp (o sistema antigo, diferente do ClickNM): tarefa, Espaço, lista ou comentário do ClickUp; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e e-mails antigos já guardados na memória.
 Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar tarefas.
 - email: a caixa de entrada do Gmail agora: e-mails, "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail.
+- controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|nenhum>", "confianca": <0 a 1>}.`
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|nenhum>", "confianca": <0 a 1>}.`
 
 var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 
@@ -54,7 +55,7 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (stri
 		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioEmail:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioEmail, dominioControl:
 		if saida.Confianca >= confiancaMinimaInterna {
 			return saida.Dominio, resp.Uso, nil
 		}

@@ -27,7 +27,7 @@ type Escuta struct {
 // Memoria guarda na base de conhecimento o documento anexado na conversa com o agente e devolve o que o agente
 // responde; é opcional: quem cumpre o Ouvido pode cumprir também (o main junta os dois).
 type Memoria interface {
-	Guardar(ctx context.Context, quem sessao.Identidade, nome string, dados []byte) string
+	Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) string
 }
 
 // motivoDocumento marca a Escuta do documento guardado: o agente responde o texto fixo e não há evento de áudio.
@@ -49,7 +49,7 @@ func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, quem sessao.Identi
 		return Escuta{}, fmt.Errorf("mensagem do idCliente: %w", err)
 	}
 	if m, ok := ouvido.(Memoria); ok && a.tipo == "arquivo" {
-		return Escuta{Resposta: m.Guardar(ctx, quem, a.nome, a.dados), Motivo: motivoDocumento}, nil
+		return Escuta{Resposta: m.Guardar(ctx, quem, pr.pasta, a.nome, a.dados), Motivo: motivoDocumento}, nil
 	}
 	e := ouvido.Ouvir(ctx, pr.p.TenantID, a.dados)
 	pr.p.Texto = e.Texto
@@ -61,9 +61,9 @@ func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, quem sessao.Identi
 
 // depoisDoAudio, na transação da mensagem: o texto entendido vira a pergunta ao agente; senão o agente responde
 // com o texto fixo e nada vai ao modelo.
-func depoisDoAudio(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem pgtype.UUID, e Escuta) error {
+func depoisDoAudio(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem, pasta pgtype.UUID, e Escuta) error {
 	if e.Resposta == "" {
-		return perguntarAoAgente(ctx, tx, quem, conversa, mensagem, entradaVoz)
+		return perguntarAoAgente(ctx, tx, quem, conversa, mensagem, entradaVoz, pasta)
 	}
 	if _, err := ResponderComoAgente(ctx, tx, quem.TenantID, conversa, e.Resposta, pgtype.UUID{}); err != nil || e.Motivo == motivoDocumento {
 		return err
