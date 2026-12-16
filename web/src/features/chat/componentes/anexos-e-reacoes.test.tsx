@@ -234,6 +234,7 @@ describe("composer: anexo (spec 041, item 12)", () => {
       screen.getByLabelText("Arquivo para anexar"),
       new File(["%PDF"], "laudo.pdf"),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(envios).toHaveLength(1));
     const enviado = envios[0]!;
     // o nome do arquivo não sobrevive à ponte jsdom → undici; o navegador manda
@@ -264,6 +265,7 @@ describe("composer: anexo (spec 041, item 12)", () => {
       screen.getByLabelText("Arquivo para anexar"),
       new File(["a"], "a.txt"),
     );
+    fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     expect((await screen.findByRole("alert")).textContent).toBeTruthy();
   });
 });

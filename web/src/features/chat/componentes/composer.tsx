@@ -9,6 +9,7 @@ import { textoDoErro } from "../formatacao";
 import { GravadorDeAudio } from "./gravador-de-audio";
 import { IconeChat } from "./icones";
 import { resumoDaMensagem } from "./bolha";
+import { CartoesPendentes } from "./miniatura";
 import { ListaDeMencao, idDaOpcao, useMencao } from "./lista-de-mencao";
 
 // o mesmo envio repetido depois de falha leva o mesmo idCliente: o servidor não duplica
@@ -31,6 +32,7 @@ function useEscrever(
 ) {
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
+  const [pendente, setPendente] = useState<File>();
   const envioTexto = useEnviarTexto(id);
   const anexo = useEnviarAnexo(id);
   const avisar = useAvisarDigitando(id);
@@ -42,6 +44,7 @@ function useEscrever(
   };
   function mandar() {
     const limpo = texto.trim();
+    if (pendente) return enviarArquivo(pendente, undefined, limpo);
     if (limpo === "" || envioTexto.isPending) return;
     const corpo = {
       texto: limpo,
@@ -50,17 +53,31 @@ function useEscrever(
     };
     envioTexto.mutate(corpo, { onSuccess: () => (ok(), setTexto("")) });
   }
-  function anexar(arquivo: File, duracaoSegundos?: number) {
+  // arquivo escolhido fica no composer até o envio; áudio gravado vai direto
+  function escolher(arquivo: File) {
     setAviso(undefined);
     if (arquivo.size > ANEXO_MAX) return setAviso("Arquivo maior que 25 MB.");
+    setPendente(arquivo);
+  }
+  function enviarArquivo(arquivo: File, duracaoSegundos?: number, legenda?: string) {
+    setAviso(undefined);
+    if (arquivo.size > ANEXO_MAX) return setAviso("Arquivo maior que 25 MB.");
+    if (anexo.isPending) return;
     const idCliente = ids.para(
-      `a:${arquivo.name}:${arquivo.size}:${duracaoSegundos ?? ""}`,
+      `a:${arquivo.name}:${arquivo.size}:${duracaoSegundos ?? ""}:${legenda ?? ""}`,
     );
     anexo.mutate(
-      { arquivo, idCliente, respostaAId, duracaoSegundos },
-      { onSuccess: ok },
+      { arquivo, idCliente, respostaAId, duracaoSegundos, texto: legenda },
+      {
+        onSuccess: () => {
+          ok();
+          if (legenda !== undefined) (setPendente(undefined), setTexto(""));
+        },
+      },
     );
   }
+  const anexar = (arquivo: File, duracaoSegundos: number) =>
+    enviarArquivo(arquivo, duracaoSegundos);
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -77,6 +94,9 @@ function useEscrever(
     escrever,
     mandar,
     anexar,
+    escolher,
+    pendente,
+    tirar: () => setPendente(undefined),
     aoTeclar,
     aviso,
     erro,
@@ -228,7 +248,14 @@ export function Composer(p: {
       }
     />
   );
-  const vazio = e.texto.trim() === "" || e.envioTexto.isPending;
+  const vazio =
+    (e.texto.trim() === "" && !e.pendente) || e.envioTexto.isPending || e.anexo.isPending;
+  const cartoes = (
+    <CartoesPendentes
+      arquivos={e.pendente ? [e.pendente] : []}
+      aoRemover={e.anexo.isPending ? undefined : e.tirar}
+    />
+  );
   if (p.plana) {
     return (
       <form onSubmit={enviar} className="shrink-0 p-3">
@@ -237,6 +264,7 @@ export function Composer(p: {
         )}
         <Falha aviso={e.aviso} erro={e.erro} />
         <div className="rounded-xl border bg-card focus-within:border-ring">
+          {cartoes}
           <div className="relative">
             <ListaDeMencao
               opcoes={m.opcoes}
@@ -249,7 +277,7 @@ export function Composer(p: {
             <Anexar
               compacto
               ocupado={e.anexo.isPending}
-              aoEscolher={(f) => e.anexar(f)}
+              aoEscolher={e.escolher}
             />
             <button
               type="button"
@@ -285,8 +313,9 @@ export function Composer(p: {
         <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />
       )}
       <Falha aviso={e.aviso} erro={e.erro} />
+      {e.pendente && <div className="mb-2 -ml-2">{cartoes}</div>}
       <div className="flex items-end gap-2">
-        <Anexar ocupado={e.anexo.isPending} aoEscolher={(f) => e.anexar(f)} />
+        <Anexar ocupado={e.anexo.isPending} aoEscolher={e.escolher} />
         <div className="relative flex flex-1">
           <ListaDeMencao
             opcoes={m.opcoes}

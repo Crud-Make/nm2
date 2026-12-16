@@ -1,6 +1,7 @@
 import { cn } from "cn";
 
 import { urlDoAnexo } from "../../api/anexos";
+import { Miniatura } from "../miniatura";
 import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
@@ -42,6 +43,13 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
               className="max-w-full"
             />
           ))}
+        {m.tipo !== "audio" && (m.anexos ?? []).length > 0 && (
+          <div className="mb-1 flex flex-wrap gap-2">
+            {(m.anexos ?? []).map((a) => (
+              <Miniatura key={a.id} url={urlDoAnexo(a.id)} nome={a.nomeArquivo} mime={a.mime} tamanho={a.tamanho} />
+            ))}
+          </div>
+        )}
         {m.texto !== "" &&
           (doAgente ? (
             <Markdown texto={m.texto} />

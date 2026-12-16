@@ -7,6 +7,7 @@ import { useEnviarTexto, type MensagemChat } from "../../api/mensagens";
 import { textoDoErro } from "../../formatacao";
 import { Anexar, useIdCliente } from "../composer";
 import { GravadorDeAudio } from "../gravador-de-audio";
+import { CartoesPendentes } from "../miniatura";
 import { usePastaDoCaco } from "./pasta-do-caco";
 
 interface Props {
@@ -46,12 +47,12 @@ function useEnvio(p: Omit<Props, "ref">) {
   }
   // documento (PDF, texto, foto) vai para a memória do escritório e o agente confirma na conversa
   const documento = useEnviarAnexo(p.id);
-  const [fila, setFila] = useState<{ atual: number; total: number }>();
+  const [fila, setFila] = useState<{ atual: number; arquivos: File[] }>();
   // um por um, na ordem; o tamanho quem barra é o servidor
   async function mandarDocumentos(arquivos: File[]) {
     try {
       for (const [i, arquivo] of arquivos.entries()) {
-        setFila({ atual: i + 1, total: arquivos.length });
+        setFila({ atual: i + 1, arquivos });
         const idCliente = ids.para(`d:${arquivo.name}:${arquivo.size}`);
         const m = await documento.mutateAsync({
           arquivo,
@@ -81,13 +82,13 @@ function useEnvio(p: Omit<Props, "ref">) {
 function Situacao(p: {
   ouvindo: boolean;
   guardando: boolean;
-  fila?: { atual: number; total: number };
+  fila?: { atual: number; arquivos: File[] };
   erro: Error | null;
 }) {
   if (p.ouvindo || p.guardando || p.fila) {
     const guardando =
-      p.fila && p.fila.total > 1
-        ? `Guardando ${p.fila.atual} de ${p.fila.total}…`
+      p.fila && p.fila.arquivos.length > 1
+        ? `Guardando ${p.fila.atual} de ${p.fila.arquivos.length}…`
         : "Guardando o arquivo na memória…";
     return (
       <p role="status" className="mb-2 text-xs text-muted-foreground">
@@ -128,14 +129,20 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
     mandarDocumentos,
   } = useEnvio(p);
   const erro = envio.error ?? audio.error ?? documento.error;
+  // arquivos escolhidos esperam no composer até o envio, com X para tirar
+  const [pendentes, setPendentes] = useState<File[]>([]);
+  const juntar = (fs: File[]) => setPendentes((atual) => [...atual, ...fs]);
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
+    if (pendentes.length > 0 && fila === undefined) {
+      void mandarDocumentos(pendentes);
+      setPendentes([]);
+    }
     mandar();
   };
   const aoTeclar = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
     if (ev.key !== "Enter" || ev.shiftKey) return;
-    ev.preventDefault();
-    mandar();
+    enviar(ev);
   };
   return (
     <form
@@ -144,8 +151,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
       onDrop={(ev) => {
         ev.preventDefault();
         const arquivos = [...ev.dataTransfer.files];
-        if (arquivos.length > 0 && fila === undefined)
-          void mandarDocumentos(arquivos);
+        if (arquivos.length > 0) juntar(arquivos);
       }}
       className="mx-auto w-full max-w-3xl px-3 pt-1 pb-3"
     >
@@ -156,7 +162,16 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           fila={fila}
           erro={erro}
         />
-        <div className="flex items-end gap-2 rounded-3xl border bg-muted/40 p-2 pl-4">
+        <div className="rounded-3xl border bg-muted/40 p-2">
+        <CartoesPendentes
+          arquivos={fila ? fila.arquivos : pendentes}
+          aoRemover={
+            fila
+              ? undefined
+              : (i) => setPendentes((atual) => atual.filter((_, j) => j !== i))
+          }
+        />
+        <div className="flex items-end gap-2 pl-2">
           <textarea
             ref={ref}
             aria-label="Mensagem"
@@ -171,15 +186,21 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           <Anexar
             compacto
             ocupado={fila !== undefined}
-            aoEscolher={(f) => void mandarDocumentos([f])}
-            aoEscolherVarios={(fs) => void mandarDocumentos(fs)}
+            aoEscolher={(f) => juntar([f])}
+            aoEscolherVarios={juntar}
           />
           <GravadorDeAudio
             desligado={audio.isPending}
             aoComecar={p.aoGravar}
             aoGravar={mandarAudio}
           />
-          <Enviar desligado={p.texto.trim() === "" || envio.isPending} />
+          <Enviar
+            desligado={
+              (p.texto.trim() === "" && pendentes.length === 0) ||
+              envio.isPending
+            }
+          />
+        </div>
         </div>
       </div>
     </form>
