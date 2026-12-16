@@ -111,7 +111,7 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
         </div>
         <NumerosDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
       </header>
-      <NovidadesDoCaco aoAbrir={aoAbrir} />
+      <NovidadesDoCaco aoAbrir={aoAbrir} usuarioId={usuarioId} />
       <Carteira
         consulta={r.consulta}
         visao={visao}

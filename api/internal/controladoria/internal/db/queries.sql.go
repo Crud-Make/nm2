@@ -1347,6 +1347,7 @@ SELECT h.id, h.cliente_id, c.nome AS cliente_nome, h.acao, h.depois, h.criado_em
 FROM clientes_historico h
 JOIN clientes c ON c.tenant_id = h.tenant_id AND c.id = h.cliente_id
 WHERE h.tenant_id = $1 AND h.autor_id IS NULL AND h.autor_nome = 'Caco'
+  AND c.arquivado_em IS NULL
   AND h.criado_em > coalesce($2::timestamptz, '-infinity')
 ORDER BY h.criado_em DESC, h.id DESC
 LIMIT 50

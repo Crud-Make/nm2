@@ -2,7 +2,12 @@ import { useEffect, useRef, useState } from "react";
 
 import { EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useNovidades, type Novidade } from "../api/novidades";
+import {
+  marcarNovidadesVistas,
+  useNovidades,
+  useVistoEm,
+  type Novidade,
+} from "../api/novidades";
 
 const hora = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {
@@ -13,8 +18,15 @@ const hora = (iso: string) =>
   });
 
 // faixa "Novidades do Caco" no topo da Controladoria; cada item leva à pasta
-export function NovidadesDoCaco({ aoAbrir }: { aoAbrir: (id: string) => void }) {
+export function NovidadesDoCaco({
+  aoAbrir,
+  usuarioId,
+}: {
+  aoAbrir: (id: string) => void;
+  usuarioId: string;
+}) {
   const { data, isPending, isError, refetch } = useNovidades();
+  const limpoEm = useVistoEm(usuarioId, "limpo");
   if (isPending) return <Esqueleto className="h-16" />;
   if (isError)
     return (
@@ -23,12 +35,22 @@ export function NovidadesDoCaco({ aoAbrir }: { aoAbrir: (id: string) => void }) 
         aoTentar={() => void refetch()}
       />
     );
-  if (data.length === 0) return null;
+  const itens = data.filter((n) => n.criadaEm > limpoEm);
+  if (itens.length === 0) return null;
   return (
     <section aria-label="Novidades do Caco" className="rounded-md border p-3">
-      <h2 className="mb-2 text-sm font-medium">Novidades do Caco</h2>
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-sm font-medium">Novidades do Caco</h2>
+        <button
+          type="button"
+          onClick={() => marcarNovidadesVistas(usuarioId, "limpo")}
+          className="text-xs text-muted-foreground hover:underline"
+        >
+          Limpar
+        </button>
+      </div>
       <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
-        {data.slice(0, 10).map((n) => (
+        {itens.slice(0, 10).map((n) => (
           <li key={n.id}>
             <button
               type="button"

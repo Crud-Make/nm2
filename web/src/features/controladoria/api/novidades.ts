@@ -9,18 +9,20 @@ export type Novidade =
   paths["/v1/controladoria/novidades"]["get"]["responses"]["200"]["content"]["application/json"]["itens"][number];
 
 // shortcut: "visto em" no localStorage (por usuário e navegador); vira rota se precisar sincronizar entre aparelhos
-const chave = (usuarioId: string) => `nm:controladoria:visto:${usuarioId}`;
+// "visto" zera o contador ao abrir a tela; "limpo" esconde a faixa até chegar novidade nova
+type Marca = "visto" | "limpo";
+const chave = (usuarioId: string, marca: Marca) => `nm:controladoria:${marca}:${usuarioId}`;
 const ouvintes = new Set<() => void>();
 
-export function marcarNovidadesVistas(usuarioId: string) {
-  localStorage.setItem(chave(usuarioId), new Date().toISOString());
+export function marcarNovidadesVistas(usuarioId: string, marca: Marca = "visto") {
+  localStorage.setItem(chave(usuarioId, marca), new Date().toISOString());
   ouvintes.forEach((o) => o());
 }
 
-function useVistoEm(usuarioId: string) {
+export function useVistoEm(usuarioId: string, marca: Marca = "visto") {
   return useSyncExternalStore(
     (o) => (ouvintes.add(o), () => ouvintes.delete(o)),
-    () => localStorage.getItem(chave(usuarioId)) ?? "",
+    () => localStorage.getItem(chave(usuarioId, marca)) ?? "",
   );
 }
 
