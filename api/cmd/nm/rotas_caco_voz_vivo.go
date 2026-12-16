@@ -25,7 +25,7 @@ func init() {
 	registrar(func(d dependencias) []rota.Rota {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
-		acervo := buscaHibrida(d.pool, d.m, mcpleis.Novo(d.cfg.LeisMCPURL, nil))
+		acervo := buscaHibrida(d.pool, d.m, mcpleis.Novo(d.cfg.LeisMCPURL, nil), mcpleis.Novo(d.cfg.MCPBrasilURL, nil))
 		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,

@@ -68,6 +68,25 @@ services:
       timeout: 5s
       start_period: 10m
       retries: 3
+  # Jurisprudência (STF, STJ, TST) para o Caco (decisão 033). mcp-brasil fixado por commit; o Caco só chama as
+  # ferramentas jurisprudencia_* (features que exigem chave ficam de fora sozinhas). Busca BM25 desligada: nomes diretos.
+  mcp-brasil:
+    build:
+      context: https://github.com/mcp-brasil/mcp-brasil.git#2efb258370b125bbf190884283ae10f209b9d335
+    image: nm2-mcp-brasil:2efb258
+    restart: unless-stopped
+    environment:
+      MCP_BRASIL_TOOL_SEARCH: "none"
+      PYTHONUNBUFFERED: "1"
+    ports:
+      - "127.0.0.1:8084:8061" # a API roda no host (systemd); sem porta pública
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8061), 2)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 2m
+      retries: 3
 volumes:
   postgres:
   leis:
