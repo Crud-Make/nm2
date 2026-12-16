@@ -96,8 +96,8 @@ function ItemDoBloco({
         {item.id === "conhecimento" ? (
           // pedido do Thiago (16/12/2026): Conhecimento vira o botão com a logo do Caco
           <>
-            <span className={cn("rounded-md bg-white px-1.5 py-0.5", recolhido && "md:px-0.5")}>
-              <img src="/caco.webp" alt="Caco" className={cn("h-5 w-auto", recolhido && "md:h-auto md:w-8")} />
+            <span className={cn("rounded-md bg-white px-1.5 py-0.5", recolhido && "md:bg-transparent md:p-0")}>
+              <img src="/caco.webp" alt="Caco" className={cn("h-5 w-auto", recolhido && "md:size-4.5 md:object-contain")} />
             </span>
           </>
         ) : (
