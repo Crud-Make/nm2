@@ -4,6 +4,7 @@ import {
   useConectarGoogle,
   useDesconectarGoogle,
   useServicoGoogle,
+  useSituacaoDrive,
   type ServicoGoogle,
 } from "../api/gmail";
 import { COLUNAS } from "./cartao";
@@ -68,6 +69,7 @@ export function CartaoGoogle(p: {
           )}
         </div>
       </div>
+      {p.s === "drive" && d?.conectada === true && <SituacaoDrive />}
       {p.resultado === "ok" && (
         <p role="status" className="mt-2 text-sm">
           {nome} conectado.
@@ -89,5 +91,34 @@ export function CartaoGoogle(p: {
         </p>
       )}
     </section>
+  );
+}
+
+function SituacaoDrive() {
+  const q = useSituacaoDrive(true);
+  const s = q.data;
+  if (s === undefined)
+    return (
+      <p className={`mt-2 text-sm ${q.isError ? "text-atencao" : "text-muted-foreground"}`}>
+        {q.isError ? "Não foi possível ler a sincronização." : "Lendo a sincronização…"}
+      </p>
+    );
+  const quando =
+    s.ultimoSincronizado === undefined
+      ? "Primeira sincronização em andamento (roda a cada 5 min)"
+      : `Último sincronizado em ${new Date(s.ultimoSincronizado).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`;
+  return (
+    <div className="mt-2 text-sm" aria-live="polite">
+      <p>
+        {s.endereco ?? "Conta sem endereço"} · {s.arquivos.toLocaleString("pt-BR")} arquivos
+        sincronizados · {s.indexadosNaBase.toLocaleString("pt-BR")} na base do Caco
+      </p>
+      <p className="text-muted-foreground">{quando}</p>
+      {s.erro !== undefined && (
+        <p role="alert" className="text-atencao">
+          Erro na sincronização: {s.erro}
+        </p>
+      )}
+    </div>
   );
 }

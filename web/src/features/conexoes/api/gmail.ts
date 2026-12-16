@@ -48,3 +48,21 @@ export function useDesconectarGoogle(s: ServicoGoogle) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: chave(s) }),
   });
 }
+
+// sincronização do Drive com a base do Caco; relê a cada 10 s enquanto falta indexar
+export function useSituacaoDrive(ligado: boolean) {
+  return useQuery({
+    queryKey: ["conexoes", "drive", "situacao"],
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/conexoes/drive/situacao"), "ler situação do drive"),
+    enabled: ligado,
+    refetchInterval: (q) => {
+      const s = q.state.data;
+      return s?.conectada === true &&
+        s.erro === undefined &&
+        (s.ultimoSincronizado === undefined || s.indexadosNaBase < s.arquivos)
+        ? 10_000
+        : false;
+    },
+  });
+}

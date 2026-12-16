@@ -11279,6 +11279,36 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/drive/situacao:
+    get:
+      operationId: verSituacaoDrive
+      summary: "Sincronização do Drive com a base do Caco: conta, arquivos, indexados, último sincronizado e erro"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o Caco já lê a situação pelo acervo; a rota é para a tela de Conexões"
+      responses:
+        "200":
+          description: Situação
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [conectada, arquivos, indexadosNaBase]
+                properties:
+                  conectada: { type: boolean }
+                  endereco: { type: string }
+                  arquivos: { type: integer, format: int64, description: "arquivos do Drive já sincronizados" }
+                  indexadosNaBase: { type: integer, format: int64, description: "desses, quantos já estão na base do Caco" }
+                  ultimoSincronizado: { type: string, format: date-time }
+                  erro: { type: string }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conexoes/drive/autorizar:
     post:
       operationId: autorizarDrive
