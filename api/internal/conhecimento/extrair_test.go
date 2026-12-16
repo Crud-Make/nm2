@@ -75,7 +75,7 @@ func TestTrechosDe_PDFSoDeImagemFicaSemTexto(t *testing.T) {
 	}
 	s := servicoComDisco(t)
 	_, estado, motivo, err := s.trechosDe(t.Context(), arquivoGuardado(t, s, pdfVazio()))
-	if err != nil || estado != estadoSemTexto || !strings.Contains(motivo, "texto selecionável") {
+	if err != nil || estado != estadoSemTexto || !strings.Contains(motivo, "sem texto para ler") {
 		t.Fatalf("estado %q motivo %q erro %v", estado, motivo, err)
 	}
 }
@@ -89,7 +89,7 @@ func TestTrechosDe_PDFQueTravaFicaFalhou(t *testing.T) {
 	}
 }
 
-func TestEnviar_AcimaDe20MBDa413ComFrase(t *testing.T) {
+func TestEnviar_AcimaDe200MBDa413ComFrase(t *testing.T) {
 	s := &Servico{}
 	h := servidor.New(nil, "dev", s.Rotas(sessoesFalsas{"adm": {Papel: sessao.Admin}})...)
 	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/conhecimento/fontes/arquivo",
@@ -98,7 +98,7 @@ func TestEnviar_AcimaDe20MBDa413ComFrase(t *testing.T) {
 	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "adm", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	resp := httptest.NewRecorder()
 	h.ServeHTTP(resp, req)
-	if resp.Code != http.StatusRequestEntityTooLarge || !strings.Contains(resp.Body.String(), "20 MB") {
+	if resp.Code != http.StatusRequestEntityTooLarge || !strings.Contains(resp.Body.String(), "200 MB") {
 		t.Fatalf("resposta = %d %s", resp.Code, resp.Body)
 	}
 }
