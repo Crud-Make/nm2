@@ -927,3 +927,30 @@ func (q *Queries) TravarPropostaInterna(ctx context.Context, arg TravarPropostaI
 	)
 	return i, err
 }
+
+const verCacoMemoria = `-- name: VerCacoMemoria :one
+SELECT tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em FROM caco_memorias WHERE tenant_id = $1 AND id = $2 AND esquecida_em IS NULL
+`
+
+type VerCacoMemoriaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) VerCacoMemoria(ctx context.Context, arg VerCacoMemoriaParams) (CacoMemoria, error) {
+	row := q.db.QueryRow(ctx, verCacoMemoria, arg.TenantID, arg.ID)
+	var i CacoMemoria
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UsuarioID,
+		&i.Tipo,
+		&i.Texto,
+		&i.ClienteID,
+		&i.OrigemMensagemID,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+		&i.EsquecidaEm,
+	)
+	return i, err
+}
