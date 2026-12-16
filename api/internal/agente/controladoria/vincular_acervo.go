@@ -1,0 +1,45 @@
+package controladoria
+
+import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// FonteAcervo é um arquivo do acervo importado (Drive, ClickUp ou enviado) que a pasta pode vincular.
+type FonteAcervo struct {
+	ID       string  `json:"id"`
+	Nome     string  `json:"nome"`
+	Origem   string  `json:"origem"`
+	Cliente  *string `json:"clienteId"`
+	Processo *string `json:"processoId"`
+	Trecho   string  `json:"trecho"`
+}
+
+// Acervo é o que o agente usa para ligar arquivos do acervo à pasta (PR #635); o main liga à camada controladoria.
+type Acervo interface {
+	BuscarAcervo(ctx context.Context, tenant, cliente pgtype.UUID, q string) ([]FonteAcervo, error)
+	// VincularAcervo liga (desvincular=false) ou solta a fonte da pasta e registra a ação do Caco.
+	VincularAcervo(ctx context.Context, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, desvincular bool) error
+}
+
+var (
+	// BuscarAcervoParaPasta e VincularAcervoAPasta são as ferramentas x-agente da busca e do vínculo do acervo.
+	BuscarAcervoParaPasta = novaFerramenta("buscar_acervo_para_pasta",
+		"Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto",
+		`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
+		"pastaId":{"type":"string","format":"uuid"},"q":{"type":"string","maxLength":200}}}`)
+	VincularAcervoAPasta = novaFerramenta("vincular_acervo_a_pasta",
+		"Vincula (ou desvincula) um arquivo do acervo importado à pasta do cliente e, se vier, ao processo; só quando pedido",
+		`{"type":"object","additionalProperties":false,"required":["pastaId","fonteId"],"properties":{
+		"pastaId":{"type":"string","format":"uuid"},"fonteId":{"type":"string","format":"uuid"},
+		"processoId":{"type":"string","format":"uuid"},"desvincular":{"type":"boolean"}}}`)
+)
+
+const promptAcervo = `
+Quando a pessoa pedir para vincular documentos do acervo (Drive, ClickUp) a um cliente: ache a pasta, use
+buscar_acervo_para_pasta e vincule com vincular_acervo_a_pasta só os arquivos pedidos (processoId opcional); desvincular
+só quando pedido. Nunca vincule por conta própria. Cliente travado pela equipe (ex.: Arismaio, que não se processa nem
+atualiza sem autorização expressa do Dr. Carlos): não vincule; diga que precisa da autorização dele.`
