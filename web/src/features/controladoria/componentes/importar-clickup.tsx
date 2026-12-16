@@ -38,8 +38,8 @@ export function ImportarClickUp({ pastaId }: { pastaId: string }) {
       {r && (
         <div role="status" className="text-sm">
           <p>
-            Importado: {r.tarefas} tarefas, {r.comentarios} comentários,{" "}
-            {r.documentos} documentos, {r.pendencias} pendências.
+            Importado: {r.tarefas} tarefas, {r.comentarios} comentários, {r.documentos} documentos,{" "}
+            {r.pendencias} pendências.
           </p>
           {r.avisos?.map((a) => (
             <p key={a} className="text-xs text-muted-foreground">

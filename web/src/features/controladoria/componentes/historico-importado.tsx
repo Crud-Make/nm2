@@ -1,11 +1,15 @@
+import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
+import { useDesvincularAcervo } from "../api/acervo";
 import { useHistoricoImportado } from "../api/pasta-central";
+import { VincularDoAcervo } from "./vincular-do-acervo";
 import { dataEHora } from "./formatos";
 
 // tarefas e documentos importados do Drive e do ClickUp que citam o cliente; abrir mostra o texto, sem editar
 export function HistoricoImportado({ pastaId }: { pastaId: string }) {
   const importado = useHistoricoImportado(pastaId);
+  const desvincular = useDesvincularAcervo(pastaId);
   let corpo;
   if (importado.isPending) {
     corpo = (
@@ -22,13 +26,11 @@ export function HistoricoImportado({ pastaId }: { pastaId: string }) {
     );
   } else if (importado.data.length === 0) {
     corpo = (
-      <p className="text-sm text-muted-foreground">
-        Nenhum arquivo importado cita este cliente.
-      </p>
+      <p className="text-sm text-muted-foreground">Nenhum arquivo importado cita este cliente.</p>
     );
   } else {
     corpo = (
-      <ul className="divide-y rounded-md border">
+      <ul className="mt-3 divide-y rounded-md border">
         {importado.data.map((f) => (
           <li key={f.id} className="p-3 text-sm">
             <details>
@@ -38,9 +40,17 @@ export function HistoricoImportado({ pastaId }: { pastaId: string }) {
                 </span>
                 <span className="min-w-0 truncate font-medium">{f.nome}</span>
               </summary>
-              <pre className="mt-2 max-h-96 overflow-auto whitespace-pre-wrap rounded bg-muted p-3 text-xs">
+              <pre className="mt-2 max-h-96 overflow-auto rounded bg-muted p-3 text-xs whitespace-pre-wrap">
                 {f.texto || "Sem texto extraído."}
               </pre>
+              <Button
+                variante="fantasma"
+                className="mt-2 h-7"
+                disabled={desvincular.isPending}
+                onClick={() => desvincular.mutate(f.id)}
+              >
+                Desvincular da pasta
+              </Button>
             </details>
           </li>
         ))}
@@ -52,6 +62,7 @@ export function HistoricoImportado({ pastaId }: { pastaId: string }) {
       <h3 id="titulo-historico-importado" className="mb-2 text-sm font-semibold">
         Histórico importado
       </h3>
+      <VincularDoAcervo pastaId={pastaId} />
       {corpo}
     </section>
   );

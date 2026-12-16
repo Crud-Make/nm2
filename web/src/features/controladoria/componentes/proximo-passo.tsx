@@ -15,13 +15,8 @@ interface Passo {
 }
 
 // a regra da próxima providência da 031/067, em uma frase com o botão (spec 074, cenário 2)
-export function proximoPasso(
-  status: string,
-  barema: BaremaDaPasta,
-): Passo | null {
-  const faltam = barema.itens
-    .filter((i) => i.status === "pendente")
-    .map((i) => i.rotulo);
+export function proximoPasso(status: string, barema: BaremaDaPasta): Passo | null {
+  const faltam = barema.itens.filter((i) => i.status === "pendente").map((i) => i.rotulo);
   if (barema.total === 0) {
     return {
       frase: "Atribuir o barema de documentos",
@@ -30,8 +25,7 @@ export function proximoPasso(
     };
   }
   if (faltam.length > 0) {
-    const lista =
-      faltam.slice(0, 3).join(", ") + (faltam.length > 3 ? "…" : "");
+    const lista = faltam.slice(0, 3).join(", ") + (faltam.length > 3 ? "…" : "");
     return {
       frase: `Completar documentação — faltam ${faltam.length}: ${lista}`,
       botao: "Abrir documentos",
@@ -62,13 +56,7 @@ export function proximoPasso(
   return null;
 }
 
-export function ProximoPasso({
-  pasta,
-  aoIr,
-}: {
-  pasta: Pasta;
-  aoIr: (a: Acao) => void;
-}) {
+export function ProximoPasso({ pasta, aoIr }: { pasta: Pasta; aoIr: (a: Acao) => void }) {
   const barema = useBaremaDaPasta(pasta.id);
   const [producao, setProducao] = useState(false);
   if (barema.isPending || barema.isError) return null;
@@ -86,9 +74,7 @@ export function ProximoPasso({
       </p>
       <Button
         className="h-7 shrink-0 px-3 text-xs"
-        onClick={() =>
-          passo.acao === "producao" ? setProducao(true) : aoIr(passo.acao)
-        }
+        onClick={() => (passo.acao === "producao" ? setProducao(true) : aoIr(passo.acao))}
       >
         {passo.botao}
       </Button>

@@ -48,10 +48,7 @@ function useTrocaComDesfazer(id: string, status: string) {
 
 export function TrocaDeStatus({ id, nome, status, grande = false }: Props) {
   const [aberto, setAberto] = useState(false);
-  const { editar, troca, trocar, desfazer, fecharAviso } = useTrocaComDesfazer(
-    id,
-    status,
-  );
+  const { editar, troca, trocar, desfazer, fecharAviso } = useTrocaComDesfazer(id, status);
   const escolher = (novo: Status) => (setAberto(false), trocar(novo));
   return (
     <span className="relative shrink-0" onClick={(e) => e.stopPropagation()}>
@@ -71,9 +68,7 @@ export function TrocaDeStatus({ id, nome, status, grande = false }: Props) {
           Status não salvou
         </span>
       )}
-      {aberto && (
-        <MenuDeStatus nome={nome} atual={status} aoEscolher={escolher} />
-      )}
+      {aberto && <MenuDeStatus nome={nome} atual={status} aoEscolher={escolher} />}
       {troca !== undefined && (
         <AvisoDeTroca
           texto={`${nome}: ${STATUS[troca.novo].rotulo}`}
@@ -95,14 +90,7 @@ interface PropsDaBolinha {
   aoClicar: () => void;
 }
 
-function Bolinha({
-  nome,
-  status,
-  grande,
-  aberto,
-  ocupado,
-  aoClicar,
-}: PropsDaBolinha) {
+function Bolinha({ nome, status, grande, aberto, ocupado, aoClicar }: PropsDaBolinha) {
   const estilo = estiloDoStatus(status);
   return (
     <button
@@ -136,16 +124,9 @@ interface PropsDoMenu {
 function MenuDeStatus({ nome, atual, aoEscolher }: PropsDoMenu) {
   return (
     <span className="absolute left-0 z-20 mt-1 block w-60 rounded-lg border bg-card p-1 shadow-lg">
-      <span className="block truncate px-2 py-1 text-[11px] text-muted-foreground">
-        {nome}
-      </span>
+      <span className="block truncate px-2 py-1 text-[11px] text-muted-foreground">{nome}</span>
       {GRUPOS.map((g) => (
-        <span
-          key={g.titulo}
-          role="group"
-          aria-label={g.titulo}
-          className="block border-t pt-1"
-        >
+        <span key={g.titulo} role="group" aria-label={g.titulo} className="block border-t pt-1">
           <span className="block px-2 py-1 text-[10px] font-semibold tracking-wide text-muted-foreground uppercase">
             {g.titulo}
           </span>
@@ -156,18 +137,11 @@ function MenuDeStatus({ nome, atual, aoEscolher }: PropsDoMenu) {
               onClick={() => aoEscolher(s)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-pairar"
             >
-              <span
-                className={cn(
-                  "grid size-5 place-items-center rounded-full",
-                  STATUS[s].disco,
-                )}
-              >
+              <span className={cn("grid size-5 place-items-center rounded-full", STATUS[s].disco)}>
                 <Icone nome={STATUS[s].icone} classe="size-3" />
               </span>
               <span className="flex-1">{STATUS[s].rotulo}</span>
-              {s === atual && (
-                <Icone nome="ok" classe="size-3.5 text-primary" />
-              )}
+              {s === atual && <Icone nome="ok" classe="size-3.5 text-primary" />}
             </button>
           ))}
         </span>
@@ -202,11 +176,7 @@ function AvisoDeTroca({ texto, pendente, aoDesfazer, aoFechar }: PropsDoAviso) {
       >
         Desfazer
       </button>
-      <button
-        type="button"
-        onClick={aoFechar}
-        className="text-muted-foreground"
-      >
+      <button type="button" onClick={aoFechar} className="text-muted-foreground">
         Fechar
       </button>
     </span>

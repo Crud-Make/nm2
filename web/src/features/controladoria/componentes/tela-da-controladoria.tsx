@@ -3,11 +3,7 @@ import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import {
-  useCarteira,
-  type FiltrosDaCarteira,
-  type PastaDaCarteira,
-} from "../api/clientes";
+import { useCarteira, type FiltrosDaCarteira, type PastaDaCarteira } from "../api/clientes";
 import { ConfirmarApagar, MenuDaPasta } from "./apagar-pasta";
 import {
   BotaoDeFiltros,
@@ -46,14 +42,8 @@ function useRecorte() {
     foco: foco === "todos" ? undefined : foco,
     pagina,
   };
-  const limpar = () => (
-    setFiltros({}),
-    setFoco("todos"),
-    setBusca(""),
-    setPagina(1)
-  );
-  const comFiltro =
-    contarFiltros(filtros) > 0 || foco !== "todos" || termo !== "";
+  const limpar = () => (setFiltros({}), setFoco("todos"), setBusca(""), setPagina(1));
+  const comFiltro = contarFiltros(filtros) > 0 || foco !== "todos" || termo !== "";
   return {
     busca,
     foco,
@@ -81,8 +71,7 @@ function useContagemDeAreas(consulta: FiltrosDaCarteira & { pagina: number }) {
   const { data } = useCarteira({ ...consulta, area: undefined });
   if (data === undefined) return undefined;
   const porArea = new Map<string, number>();
-  for (const p of data.itens)
-    porArea.set(p.area, (porArea.get(p.area) ?? 0) + 1);
+  for (const p of data.itens) porArea.set(p.area, (porArea.get(p.area) ?? 0) + 1);
   return { total: data.itens.length, porArea } satisfies ContagemDeAreas;
 }
 
@@ -100,11 +89,7 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
         <Titulo />
         <div className="flex flex-wrap items-center gap-2">
           <CampoDeBusca valor={r.busca} aoMudar={r.mudarBusca} />
-          <BotaoDeFiltros
-            filtros={r.filtros}
-            aoMudar={r.mudarFiltros}
-            contagem={contagem}
-          />
+          <BotaoDeFiltros filtros={r.filtros} aoMudar={r.mudarFiltros} contagem={contagem} />
           <TrocaDeVisao visao={visao} aoTrocar={setVisao} />
           {admin && <AcoesDoAdmin aoNovaPasta={() => setNovaPasta(true)} />}
           <BotaoDoCaco chat={caco} />
@@ -118,17 +103,10 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
         comFiltro={r.comFiltro}
         aoLimpar={r.limpar}
         aoIr={r.setPagina}
-        aoApagar={
-          admin ? (pasta, deVez) => setParaApagar({ pasta, deVez }) : undefined
-        }
+        aoApagar={admin ? (pasta, deVez) => setParaApagar({ pasta, deVez }) : undefined}
         aoAbrir={aoAbrir}
       />
-      {novaPasta && (
-        <NovaPastaDoCliente
-          aoFechar={() => setNovaPasta(false)}
-          aoCriar={aoAbrir}
-        />
-      )}
+      {novaPasta && <NovaPastaDoCliente aoFechar={() => setNovaPasta(false)} aoCriar={aoAbrir} />}
       {paraApagar !== undefined && (
         <ConfirmarApagar
           pasta={paraApagar.pasta}
@@ -202,11 +180,7 @@ function Carteira({
         aoApagar={aoApagar}
         aoAbrir={aoAbrir}
       />
-      <Paginacao
-        pagina={consulta.pagina}
-        total={carteira.data.total}
-        aoIr={aoIr}
-      />
+      <Paginacao pagina={consulta.pagina} total={carteira.data.total} aoIr={aoIr} />
     </>
   );
 }
@@ -256,13 +230,7 @@ function EsqueletoDaLista() {
   );
 }
 
-function SemPastas({
-  comFiltro,
-  aoLimpar,
-}: {
-  comFiltro: boolean;
-  aoLimpar: () => void;
-}) {
+function SemPastas({ comFiltro, aoLimpar }: { comFiltro: boolean; aoLimpar: () => void }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-20 text-center">
       <p className="font-medium">Nenhuma pasta encontrada</p>

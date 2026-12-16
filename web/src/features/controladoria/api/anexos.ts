@@ -9,8 +9,7 @@ export type Anexo = components["schemas"]["AnexoCliente"];
 // importacao e agente só o servidor grava (spec 077)
 export type OrigemAnexo = Exclude<Anexo["origem"], "importacao" | "agente">;
 
-const chave = (pastaId: string) =>
-  ["controladoria", "anexos", pastaId] as const;
+const chave = (pastaId: string) => ["controladoria", "anexos", pastaId] as const;
 const idempotencia = () => ({ "Idempotency-Key": crypto.randomUUID() });
 
 // anexar e renomear entram na atividade da pasta, que a conversa mostra (spec 074, cenário 8)
@@ -86,24 +85,12 @@ export function useEnviarAnexo(pastaId: string) {
 export function useRenomearAnexo(pastaId: string) {
   const redesenhar = useRedesenhar(pastaId);
   return useMutation({
-    mutationFn: async ({
-      id,
-      nome,
-      tipo,
-    }: {
-      id: string;
-      nome: string;
-      tipo: string | null;
-    }) => {
-      const { response, error } = await cliente.PATCH(
-        "/v1/anexos-cliente/{id}",
-        {
-          params: { path: { id } },
-          body: { nome, tipo },
-        },
-      );
-      if (!response.ok)
-        throw new ErroDaApi(response.status, error?.title, "renomear anexo");
+    mutationFn: async ({ id, nome, tipo }: { id: string; nome: string; tipo: string | null }) => {
+      const { response, error } = await cliente.PATCH("/v1/anexos-cliente/{id}", {
+        params: { path: { id } },
+        body: { nome, tipo },
+      });
+      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "renomear anexo");
     },
     onSuccess: redesenhar,
   });
@@ -113,14 +100,10 @@ export function useApagarAnexo(pastaId: string) {
   const redesenhar = useRedesenharTudo(pastaId);
   return useMutation({
     mutationFn: async (id: string) => {
-      const { response, error } = await cliente.DELETE(
-        "/v1/anexos-cliente/{id}",
-        {
-          params: { path: { id } },
-        },
-      );
-      if (!response.ok)
-        throw new ErroDaApi(response.status, error?.title, "apagar anexo");
+      const { response, error } = await cliente.DELETE("/v1/anexos-cliente/{id}", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "apagar anexo");
     },
     onSuccess: redesenhar,
   });
@@ -132,13 +115,10 @@ export function useAbrirAnexo() {
   const mutacao = useMutation({
     mutationFn: async ({ id, aba }: { id: string; aba: Window | null }) => {
       if (aba === null) throw new ErroDaApi(0, undefined, "abrir anexo");
-      const { data, response } = await cliente.GET(
-        "/v1/anexos-cliente/{id}/arquivo",
-        {
-          params: { path: { id } },
-          parseAs: "blob",
-        },
-      );
+      const { data, response } = await cliente.GET("/v1/anexos-cliente/{id}/arquivo", {
+        params: { path: { id } },
+        parseAs: "blob",
+      });
       if (!response.ok || data === undefined) {
         aba.close();
         throw new ErroDaApi(response.status, undefined, "abrir anexo");
@@ -158,8 +138,7 @@ export function useAbrirAnexo() {
 
 const PREVIA_ATE = 15 * 1024 * 1024;
 export const temPrevia = (a: Anexo) =>
-  a.tamanho <= PREVIA_ATE &&
-  (a.mime.startsWith("image/") || a.mime === "application/pdf");
+  a.tamanho <= PREVIA_ATE && (a.mime.startsWith("image/") || a.mime === "application/pdf");
 
 // a miniatura do cartão: o arquivo vem pela sessão (cenário 31) e vira um endereço local enquanto o cartão existe
 export function useArquivoDoAnexo(anexo: Anexo) {
@@ -169,10 +148,10 @@ export function useArquivoDoAnexo(anexo: Anexo) {
     enabled: temPrevia(anexo),
     staleTime: Infinity,
     queryFn: async () => {
-      const { data, response } = await cliente.GET(
-        "/v1/anexos-cliente/{id}/arquivo",
-        { params: { path: { id: anexo.id } }, parseAs: "blob" },
-      );
+      const { data, response } = await cliente.GET("/v1/anexos-cliente/{id}/arquivo", {
+        params: { path: { id: anexo.id } },
+        parseAs: "blob",
+      });
       if (!response.ok || data === undefined)
         throw new ErroDaApi(response.status, undefined, "prévia do anexo");
       return data;

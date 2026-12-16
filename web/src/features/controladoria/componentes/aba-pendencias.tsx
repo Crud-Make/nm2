@@ -1,11 +1,7 @@
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import {
-  usePendencias,
-  useResolverPendencia,
-  type Pendencia,
-} from "../api/pasta-central";
+import { usePendencias, useResolverPendencia, type Pendencia } from "../api/pasta-central";
 import { dataEHora } from "./formatos";
 
 const TIPO: Record<Pendencia["tipo"], string> = {
@@ -17,13 +13,7 @@ const TIPO: Record<Pendencia["tipo"], string> = {
 };
 
 // o que a importação ou o Caco não ligaram; abertas primeiro, o admin resolve num clique (spec 077, item 5)
-export function AbaPendencias({
-  pastaId,
-  admin,
-}: {
-  pastaId: string;
-  admin: boolean;
-}) {
+export function AbaPendencias({ pastaId, admin }: { pastaId: string; admin: boolean }) {
   const pendencias = usePendencias(pastaId);
   const resolver = useResolverPendencia(pastaId);
   if (pendencias.isPending) {
@@ -55,13 +45,7 @@ export function AbaPendencias({
         {pendencias.data.map((p) => (
           <li key={p.id} className="flex items-start gap-3 p-3 text-sm">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <p
-                className={
-                  p.resolvidaEm ? "text-muted-foreground line-through" : ""
-                }
-              >
-                {p.texto}
-              </p>
+              <p className={p.resolvidaEm ? "text-muted-foreground line-through" : ""}>{p.texto}</p>
               <p className="text-xs text-muted-foreground">
                 {TIPO[p.tipo]} · {p.origem} · {dataEHora(p.criadaEm)}
                 {p.resolvidaEm && ` · resolvida em ${dataEHora(p.resolvidaEm)}`}

@@ -20,12 +20,7 @@ export function BotoesDoAnexo(p: {
 }) {
   return (
     <div className="flex shrink-0 items-center gap-1">
-      <button
-        type="button"
-        aria-label={`Abrir ${p.nome}`}
-        className={BOTAO}
-        onClick={p.aoAbrir}
-      >
+      <button type="button" aria-label={`Abrir ${p.nome}`} className={BOTAO} onClick={p.aoAbrir}>
         <Icone nome="pastaAberta" classe="size-3.5" />
       </button>
       <button
@@ -70,9 +65,7 @@ function useGravarNome({ pastaId, anexo, aoFechar }: Props) {
         onSuccess: aoFechar,
         onError: (e) =>
           setErro(
-            e instanceof ErroDaApi && e.status === 422
-              ? VAZIO
-              : "Não foi possível renomear.",
+            e instanceof ErroDaApi && e.status === 422 ? VAZIO : "Não foi possível renomear.",
           ),
       },
     );
@@ -118,8 +111,8 @@ export function ConfirmarApagarAnexo({ pastaId, anexo, aoFechar }: Props) {
           Apagar “{anexo.nome}”?
         </h2>
         <p className="text-sm text-muted-foreground">
-          O arquivo sai da pasta do cliente e não dá para recuperar aqui. O item
-          do barema ligado volta a pendente.
+          O arquivo sai da pasta do cliente e não dá para recuperar aqui. O item do barema ligado
+          volta a pendente.
         </p>
         {apagar.isError && (
           <p role="alert" className="text-sm text-destructive">

@@ -34,12 +34,7 @@ export function ItemDoBarema({
           className="size-4 shrink-0 rounded-full border-2 border-muted-foreground group-hover:border-primary" /* unslop-ignore: marcador de checklist é círculo */
         />
       )}
-      <span
-        className={cn(
-          "text-sm",
-          recebido && "text-muted-foreground line-through",
-        )}
-      >
+      <span className={cn("text-sm", recebido && "text-muted-foreground line-through")}>
         {item.rotulo}
       </span>
     </button>

@@ -1,10 +1,7 @@
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMinutasDaPasta, type Minuta } from "../api/abas";
-import {
-  useDocumentosDaProducao,
-  type DocumentoDaProducao,
-} from "../api/agenda";
+import { useDocumentosDaProducao, type DocumentoDaProducao } from "../api/agenda";
 import type { Pasta } from "../api/pasta";
 import { dataCurta } from "./formatos";
 import { IniciarProducao } from "./iniciar-producao";
@@ -23,10 +20,7 @@ const ESTADO: Record<Minuta["estado"], { rotulo: string; classe: string }> = {
   },
 };
 
-const SELO: Record<
-  DocumentoDaProducao["status"],
-  { rotulo: string; classe: string }
-> = {
+const SELO: Record<DocumentoDaProducao["status"], { rotulo: string; classe: string }> = {
   rascunho: { rotulo: "Rascunho", classe: "text-muted-foreground" },
   finalizado: {
     rotulo: "Finalizado",
@@ -52,13 +46,8 @@ export function AbaProducaoJuridica({ pasta }: { pasta: Pasta }) {
 function DocumentosDaProducao({ pastaId }: { pastaId: string }) {
   const documentos = useDocumentosDaProducao(pastaId);
   return (
-    <section
-      aria-label="Documentos deste cliente na Produção Jurídica"
-      className="space-y-2"
-    >
-      <h2 className="text-sm font-semibold">
-        Documentos deste cliente na Produção Jurídica
-      </h2>
+    <section aria-label="Documentos deste cliente na Produção Jurídica" className="space-y-2">
+      <h2 className="text-sm font-semibold">Documentos deste cliente na Produção Jurídica</h2>
       {documentos.isPending ? (
         <Carregando rotulo="Carregando documentos">
           <Esqueleto className="h-16" />
@@ -75,13 +64,8 @@ function DocumentosDaProducao({ pastaId }: { pastaId: string }) {
       ) : (
         <ul className="divide-y rounded-md border">
           {documentos.data.map((d) => (
-            <li
-              key={d.id}
-              className="flex items-center gap-3 px-4 py-2.5 text-sm"
-            >
-              <span className="min-w-0 flex-1 truncate font-medium">
-                {d.nome}
-              </span>
+            <li key={d.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+              <span className="min-w-0 flex-1 truncate font-medium">{d.nome}</span>
               {d.processo !== undefined && (
                 <span className="hidden text-xs text-muted-foreground tabular-nums sm:block">
                   {d.processo.numero}
@@ -107,8 +91,7 @@ function Minutas({ pasta }: { pasta: Pasta }) {
   if (pasta.contatos.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum contato ligado">
-        Ligue o contato do WhatsApp em Dados Pessoais para ver as peças dele
-        aqui.
+        Ligue o contato do WhatsApp em Dados Pessoais para ver as peças dele aqui.
       </EstadoVazio>
     );
   }
@@ -139,21 +122,14 @@ function ListaDeMinutas({ minutas }: { minutas: Minuta[] }) {
       {minutas.map((m) => {
         const estado = ESTADO[m.estado];
         return (
-          <li
-            key={m.id}
-            className="flex items-center gap-3 px-4 py-2.5 text-sm"
-          >
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {m.titulo}
-            </span>
+          <li key={m.id} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+            <span className="min-w-0 flex-1 truncate font-medium">{m.titulo}</span>
             {m.contatoNome !== undefined && (
               <span className="hidden truncate text-xs text-muted-foreground sm:block">
                 {m.contatoNome}
               </span>
             )}
-            <span className={`shrink-0 text-xs ${estado.classe}`}>
-              {estado.rotulo}
-            </span>
+            <span className={`shrink-0 text-xs ${estado.classe}`}>{estado.rotulo}</span>
             <span className="w-20 shrink-0 text-right text-xs text-muted-foreground tabular-nums">
               {dataCurta(m.atualizadaEm)}
             </span>

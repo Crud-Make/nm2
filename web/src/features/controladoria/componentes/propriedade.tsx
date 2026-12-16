@@ -22,9 +22,7 @@ export function Propriedade({
         <Icone nome={icone} classe="size-4 shrink-0" />
         {rotulo}
       </span>
-      <div className="flex min-w-0 flex-wrap items-center gap-1">
-        {children}
-      </div>
+      <div className="flex min-w-0 flex-wrap items-center gap-1">{children}</div>
     </div>
   );
 }
@@ -82,9 +80,7 @@ export function TextoNoLugar({
             setEditando(false);
           }
         }}
-        className={cn(
-          "h-8 rounded-md border border-input bg-transparent px-2 text-sm",
-        )}
+        className={cn("h-8 rounded-md border border-input bg-transparent px-2 text-sm")}
       />
       {aviso !== undefined && <Aviso id={id} texto={aviso} />}
     </span>

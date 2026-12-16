@@ -52,11 +52,7 @@ function useEnvio(aoFechar: () => void) {
 export function NovoModeloBarema({ aoFechar }: { aoFechar: () => void }) {
   const { enviar, erro, pendente } = useEnvio(aoFechar);
   return (
-    <form
-      onSubmit={enviar}
-      aria-label="Novo barema"
-      className="space-y-3 rounded-lg border p-3"
-    >
+    <form onSubmit={enviar} aria-label="Novo barema" className="space-y-3 rounded-lg border p-3">
       <CamposDoModelo />
       {erro !== undefined && (
         <p role="alert" className="text-sm text-destructive">

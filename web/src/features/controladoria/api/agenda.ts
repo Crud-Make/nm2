@@ -7,8 +7,7 @@ import type { components, paths } from "@/api/esquema";
 export type AudienciaDaPasta = components["schemas"]["AudienciaDaLista"];
 export type DocumentoDaProducao = components["schemas"]["DocumentoProducao"];
 export type Prioridade = components["schemas"]["PrioridadeTarefa"];
-type NovaTarefa =
-  paths["/v1/tarefas"]["post"]["requestBody"]["content"]["application/json"];
+type NovaTarefa = paths["/v1/tarefas"]["post"]["requestBody"]["content"]["application/json"];
 
 // audiências agendadas de agora em diante, da mais próxima à mais distante (spec 071, itens 12 e 17)
 export function useAudienciasDaPasta(pastaId: string) {
@@ -60,13 +59,7 @@ export function useDocumentosDaProducao(pastaId: string) {
 export function useIniciarProducao(pastaId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      tarefa,
-      chave,
-    }: {
-      tarefa: NovaTarefa;
-      chave: string;
-    }) =>
+    mutationFn: async ({ tarefa, chave }: { tarefa: NovaTarefa; chave: string }) =>
       exigir(
         await cliente.POST("/v1/tarefas", {
           body: { ...tarefa, clienteId: pastaId },

@@ -17,8 +17,7 @@ const ORIGENS: { valor: OrigemAnexo; rotulo: string }[] = [
 ];
 
 function mensagemDe(erro: unknown) {
-  if (erro instanceof ErroDaApi && erro.status === 413)
-    return "O arquivo passa de 100 MB.";
+  if (erro instanceof ErroDaApi && erro.status === 413) return "O arquivo passa de 100 MB.";
   if (erro instanceof ErroDaApi && erro.status === 415)
     return "Tipo não aceito. Envie PDF, imagem, texto, Word ou Excel.";
   return "Erro ao anexar. Tente de novo.";
@@ -55,23 +54,11 @@ function useEnvio(pastaId: string, aoFechar: () => void) {
 }
 
 // UploadAnexoModal do NM ONE: origem, arquivo e o nome com a lista pronta (spec 074, cenário 5)
-export function EnviarAnexo({
-  pastaId,
-  aoFechar,
-}: {
-  pastaId: string;
-  aoFechar: () => void;
-}) {
-  const {
-    nome,
-    setNome,
-    origem,
-    setOrigem,
-    setArquivo,
-    erro,
-    aoEnviar,
-    pendente,
-  } = useEnvio(pastaId, aoFechar);
+export function EnviarAnexo({ pastaId, aoFechar }: { pastaId: string; aoFechar: () => void }) {
+  const { nome, setNome, origem, setOrigem, setArquivo, erro, aoEnviar, pendente } = useEnvio(
+    pastaId,
+    aoFechar,
+  );
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <form
@@ -82,17 +69,12 @@ export function EnviarAnexo({
         onSubmit={aoEnviar}
         className="w-full max-w-sm space-y-4 rounded-xl border bg-card p-5 shadow-lg"
       >
-        <h2
-          id="titulo-anexar"
-          className="flex items-center gap-2 font-semibold"
-        >
+        <h2 id="titulo-anexar" className="flex items-center gap-2 font-semibold">
           <Icone nome="enviar" classe="size-5 text-primary" /> Anexar Documento
         </h2>
         <Campos origem={origem} aoTrocar={setOrigem} aoEscolher={setArquivo} />
         <div className="space-y-1.5">
-          <span className="text-xs text-muted-foreground">
-            Nome (vazio: o nome do arquivo)
-          </span>
+          <span className="text-xs text-muted-foreground">Nome (vazio: o nome do arquivo)</span>
           <NomeDoDocumento valor={nome} aoMudar={setNome} />
         </div>
         {erro !== undefined && (
@@ -127,10 +109,7 @@ function Campos(p: {
           autoFocus
           value={origem}
           onChange={(e) =>
-            aoTrocar(
-              ORIGENS.find((o) => o.valor === e.target.value)?.valor ??
-                "upload",
-            )
+            aoTrocar(ORIGENS.find((o) => o.valor === e.target.value)?.valor ?? "upload")
           }
           className={SELECAO}
         >

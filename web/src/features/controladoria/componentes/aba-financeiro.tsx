@@ -56,9 +56,7 @@ function LinhaDoHonorario({ honorario: h }: { honorario: Honorario }) {
       </span>
       {vencidas > 0 ? (
         <span className="text-xs font-medium text-destructive">
-          {vencidas === 1
-            ? "1 parcela vencida"
-            : `${vencidas} parcelas vencidas`}
+          {vencidas === 1 ? "1 parcela vencida" : `${vencidas} parcelas vencidas`}
         </span>
       ) : (
         proxima !== undefined && (
