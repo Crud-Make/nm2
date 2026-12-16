@@ -133,3 +133,44 @@ WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @us
   AND criada_em > now() - interval '7 days'
 ORDER BY criada_em DESC
 LIMIT 1;
+
+-- Spec 078: memória contínua do Caco (usuario_id NULL = do escritório).
+
+-- name: InserirCacoMemoria :one
+INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(cliente_id),
+        sqlc.narg(origem_mensagem_id))
+RETURNING *;
+
+-- name: AtualizarCacoMemoria :one
+-- Só a própria ou a do escritório; sem linha (pgx.ErrNoRows) = não existe, esquecida ou de outra pessoa.
+UPDATE caco_memorias SET texto = sqlc.arg(texto), tipo = sqlc.arg(tipo), atualizada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL
+  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id))
+RETURNING *;
+
+-- name: EsquecerCacoMemoria :execrows
+UPDATE caco_memorias SET esquecida_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL
+  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id));
+
+-- name: ListarCacoMemoriasContexto :many
+-- As da pessoa e as do escritório; as do cliente citado primeiro, depois por recência.
+SELECT * FROM caco_memorias
+WHERE tenant_id = sqlc.arg(tenant_id) AND esquecida_em IS NULL
+  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id))
+ORDER BY (cliente_id IS NOT NULL AND cliente_id = sqlc.narg(cliente_id)) DESC, atualizada_em DESC
+LIMIT sqlc.arg(limite);
+
+-- name: ListarCacoMemoriasTela :many
+-- escopo: 'minhas' (da pessoa), 'escritorio' (usuario_id NULL) ou 'todas' (as duas).
+SELECT m.*, u.nome AS usuario_nome
+FROM caco_memorias m
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.usuario_id
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
+  AND CASE sqlc.arg(escopo)::text
+        WHEN 'minhas' THEN m.usuario_id = sqlc.arg(usuario_id)
+        WHEN 'escritorio' THEN m.usuario_id IS NULL
+        ELSE m.usuario_id IS NULL OR m.usuario_id = sqlc.arg(usuario_id) END
+ORDER BY m.atualizada_em DESC
+LIMIT 500;

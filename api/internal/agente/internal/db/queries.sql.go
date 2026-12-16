@@ -891,6 +891,34 @@ func (q *Queries) DescartarRascunho(ctx context.Context, arg DescartarRascunhoPa
 	return i, err
 }
 
+const desfazerCacoAcao = `-- name: DesfazerCacoAcao :one
+UPDATE caco_acoes SET desfeita_em = now()
+WHERE tenant_id = $1 AND id = $2 AND desfeita_em IS NULL
+RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em
+`
+
+type DesfazerCacoAcaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) DesfazerCacoAcao(ctx context.Context, arg DesfazerCacoAcaoParams) (CacoAco, error) {
+	row := q.db.QueryRow(ctx, desfazerCacoAcao, arg.TenantID, arg.ID)
+	var i CacoAco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.RodadaID,
+		&i.Tipo,
+		&i.Alvo,
+		&i.Chave,
+		&i.Resumo,
+		&i.DesfeitaEm,
+		&i.CriadaEm,
+	)
+	return i, err
+}
+
 const despublicarIdentidade = `-- name: DespublicarIdentidade :exec
 UPDATE identidades_escritorio SET publicada = false
 WHERE tenant_id = $1 AND publicada
@@ -1295,6 +1323,49 @@ func (q *Queries) IDDoPapel(ctx context.Context, arg IDDoPapelParams) (pgtype.UU
 	return id, err
 }
 
+const inserirCacoAcao = `-- name: InserirCacoAcao :one
+
+INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo)
+VALUES ($1, $2, $3, $4, $5, $6)
+ON CONFLICT (tenant_id, chave) DO NOTHING
+RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em
+`
+
+type InserirCacoAcaoParams struct {
+	TenantID pgtype.UUID
+	RodadaID pgtype.UUID
+	Tipo     string
+	Alvo     string
+	Chave    string
+	Resumo   string
+}
+
+// Spec 078: memória, ações e config do Caco.
+// Idempotente pela chave: repetida não insere e não retorna linha (pgx.ErrNoRows).
+func (q *Queries) InserirCacoAcao(ctx context.Context, arg InserirCacoAcaoParams) (CacoAco, error) {
+	row := q.db.QueryRow(ctx, inserirCacoAcao,
+		arg.TenantID,
+		arg.RodadaID,
+		arg.Tipo,
+		arg.Alvo,
+		arg.Chave,
+		arg.Resumo,
+	)
+	var i CacoAco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.RodadaID,
+		&i.Tipo,
+		&i.Alvo,
+		&i.Chave,
+		&i.Resumo,
+		&i.DesfeitaEm,
+		&i.CriadaEm,
+	)
+	return i, err
+}
+
 const inserirEventoConsulta = `-- name: InserirEventoConsulta :one
 INSERT INTO eventos_consulta (tenant_id, consulta_id, tipo, quem, usuario_id, acao, texto)
 VALUES ($1, $2, $3, $4, $5, $6, $7)
@@ -1394,6 +1465,33 @@ func (q *Queries) LerAtendimento(ctx context.Context, arg LerAtendimentoParams) 
 		&i.Versao,
 		&i.IniciadoEm,
 		&i.TerminadoEm,
+	)
+	return i, err
+}
+
+const lerCacoConfig = `-- name: LerCacoConfig :one
+SELECT coalesce(c.ligado, true)::boolean AS ligado, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
+       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
+FROM (SELECT $1::uuid AS tenant_id) t
+LEFT JOIN caco_config c ON c.tenant_id = t.tenant_id
+`
+
+type LerCacoConfigRow struct {
+	Ligado         bool
+	HoraInicio     int16
+	HoraFim        int16
+	UltimaRodadaEm pgtype.Timestamptz
+}
+
+// Sem linha, os padrões da tabela (ligado, 7h às 20h).
+func (q *Queries) LerCacoConfig(ctx context.Context, tenantID pgtype.UUID) (LerCacoConfigRow, error) {
+	row := q.db.QueryRow(ctx, lerCacoConfig, tenantID)
+	var i LerCacoConfigRow
+	err := row.Scan(
+		&i.Ligado,
+		&i.HoraInicio,
+		&i.HoraFim,
+		&i.UltimaRodadaEm,
 	)
 	return i, err
 }
@@ -1670,6 +1768,45 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 	return items, nil
 }
 
+const listarCacoAcoes = `-- name: ListarCacoAcoes :many
+SELECT tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em FROM caco_acoes WHERE tenant_id = $1 ORDER BY criada_em DESC LIMIT $2
+`
+
+type ListarCacoAcoesParams struct {
+	TenantID pgtype.UUID
+	Limite   int32
+}
+
+func (q *Queries) ListarCacoAcoes(ctx context.Context, arg ListarCacoAcoesParams) ([]CacoAco, error) {
+	rows, err := q.db.Query(ctx, listarCacoAcoes, arg.TenantID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CacoAco
+	for rows.Next() {
+		var i CacoAco
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.RodadaID,
+			&i.Tipo,
+			&i.Alvo,
+			&i.Chave,
+			&i.Resumo,
+			&i.DesfeitaEm,
+			&i.CriadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarConsultasDaConversa = `-- name: ListarConsultasDaConversa :many
 SELECT id, tenant_id, conversa_id, status, tipo, titulo, situacao, falta, origem, falas, cobrancas, aberta_em, aguardando_desde, fechada_em FROM consultas
 WHERE tenant_id = $1 AND conversa_id = $2
@@ -1865,6 +2002,46 @@ func (q *Queries) ListarPapeis(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 	return items, nil
 }
 
+const listarTenantsCacoLigado = `-- name: ListarTenantsCacoLigado :many
+SELECT t.id AS tenant_id, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
+       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
+FROM tenants t LEFT JOIN caco_config c ON c.tenant_id = t.id
+WHERE coalesce(c.ligado, true)
+`
+
+type ListarTenantsCacoLigadoRow struct {
+	TenantID       pgtype.UUID
+	HoraInicio     int16
+	HoraFim        int16
+	UltimaRodadaEm pgtype.Timestamptz
+}
+
+// Tenants com a rodada ligada (sem linha de config = ligado). Fora do tenant de propósito: o job agenda por tenant.
+func (q *Queries) ListarTenantsCacoLigado(ctx context.Context) ([]ListarTenantsCacoLigadoRow, error) {
+	rows, err := q.db.Query(ctx, listarTenantsCacoLigado)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTenantsCacoLigadoRow
+	for rows.Next() {
+		var i ListarTenantsCacoLigadoRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.HoraInicio,
+			&i.HoraFim,
+			&i.UltimaRodadaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarVersoes = `-- name: ListarVersoes :many
 SELECT v.numero, v.status, v.instrucoes, v.palavras_passagem, v.criada_por, v.criada_em, v.publicada_por, v.publicada_em
 FROM versoes_agente v
@@ -1955,6 +2132,16 @@ func (q *Queries) MarcarAvisoTeto(ctx context.Context, arg MarcarAvisoTetoParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const marcarCacoRodada = `-- name: MarcarCacoRodada :exec
+INSERT INTO caco_config (tenant_id, ultima_rodada_em) VALUES ($1, now())
+ON CONFLICT (tenant_id) DO UPDATE SET ultima_rodada_em = EXCLUDED.ultima_rodada_em
+`
+
+func (q *Queries) MarcarCacoRodada(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, marcarCacoRodada, tenantID)
+	return err
 }
 
 const marcarRascunhoEnviado = `-- name: MarcarRascunhoEnviado :one
@@ -2324,6 +2511,30 @@ func (q *Queries) ResumoAtendimentos(ctx context.Context, arg ResumoAtendimentos
 		&i.Falhou,
 	)
 	return i, err
+}
+
+const salvarCacoConfig = `-- name: SalvarCacoConfig :exec
+INSERT INTO caco_config (tenant_id, ligado, hora_inicio, hora_fim)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id) DO UPDATE
+SET ligado = EXCLUDED.ligado, hora_inicio = EXCLUDED.hora_inicio, hora_fim = EXCLUDED.hora_fim
+`
+
+type SalvarCacoConfigParams struct {
+	TenantID   pgtype.UUID
+	Ligado     bool
+	HoraInicio int16
+	HoraFim    int16
+}
+
+func (q *Queries) SalvarCacoConfig(ctx context.Context, arg SalvarCacoConfigParams) error {
+	_, err := q.db.Exec(ctx, salvarCacoConfig,
+		arg.TenantID,
+		arg.Ligado,
+		arg.HoraInicio,
+		arg.HoraFim,
+	)
+	return err
 }
 
 const salvarRascunho = `-- name: SalvarRascunho :one

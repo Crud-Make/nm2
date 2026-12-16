@@ -107,6 +107,46 @@ func (q *Queries) ApagarDecisoesAntigas(ctx context.Context, limite int32) (int6
 	return result.RowsAffected(), nil
 }
 
+const atualizarCacoMemoria = `-- name: AtualizarCacoMemoria :one
+UPDATE caco_memorias SET texto = $1, tipo = $2, atualizada_em = now()
+WHERE tenant_id = $3 AND id = $4 AND esquecida_em IS NULL
+  AND (usuario_id IS NULL OR usuario_id = $5)
+RETURNING tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em
+`
+
+type AtualizarCacoMemoriaParams struct {
+	Texto     string
+	Tipo      string
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Só a própria ou a do escritório; sem linha (pgx.ErrNoRows) = não existe, esquecida ou de outra pessoa.
+func (q *Queries) AtualizarCacoMemoria(ctx context.Context, arg AtualizarCacoMemoriaParams) (CacoMemoria, error) {
+	row := q.db.QueryRow(ctx, atualizarCacoMemoria,
+		arg.Texto,
+		arg.Tipo,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+	)
+	var i CacoMemoria
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UsuarioID,
+		&i.Tipo,
+		&i.Texto,
+		&i.ClienteID,
+		&i.OrigemMensagemID,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+		&i.EsquecidaEm,
+	)
+	return i, err
+}
+
 const buscarPedidoInterno = `-- name: BuscarPedidoInterno :one
 SELECT tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em FROM pedidos_agente_interno WHERE tenant_id = $1 AND mensagem_id = $2
 `
@@ -434,6 +474,26 @@ func (q *Queries) DecidirProposta(ctx context.Context, arg DecidirPropostaParams
 	return i, err
 }
 
+const esquecerCacoMemoria = `-- name: EsquecerCacoMemoria :execrows
+UPDATE caco_memorias SET esquecida_em = now()
+WHERE tenant_id = $1 AND id = $2 AND esquecida_em IS NULL
+  AND (usuario_id IS NULL OR usuario_id = $3)
+`
+
+type EsquecerCacoMemoriaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+func (q *Queries) EsquecerCacoMemoria(ctx context.Context, arg EsquecerCacoMemoriaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, esquecerCacoMemoria, arg.TenantID, arg.ID, arg.UsuarioID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const expirarPropostasInternas = `-- name: ExpirarPropostasInternas :execrows
 UPDATE propostas_agente_interno SET status = 'expirada', decidida_em = now()
 WHERE (tenant_id, id) IN (
@@ -483,6 +543,167 @@ func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInter
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const inserirCacoMemoria = `-- name: InserirCacoMemoria :one
+
+INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)
+VALUES ($1, $2, $3, $4, $5,
+        $6)
+RETURNING tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em
+`
+
+type InserirCacoMemoriaParams struct {
+	TenantID         pgtype.UUID
+	UsuarioID        pgtype.UUID
+	Tipo             string
+	Texto            string
+	ClienteID        pgtype.UUID
+	OrigemMensagemID pgtype.UUID
+}
+
+// Spec 078: memória contínua do Caco (usuario_id NULL = do escritório).
+func (q *Queries) InserirCacoMemoria(ctx context.Context, arg InserirCacoMemoriaParams) (CacoMemoria, error) {
+	row := q.db.QueryRow(ctx, inserirCacoMemoria,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.Tipo,
+		arg.Texto,
+		arg.ClienteID,
+		arg.OrigemMensagemID,
+	)
+	var i CacoMemoria
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.UsuarioID,
+		&i.Tipo,
+		&i.Texto,
+		&i.ClienteID,
+		&i.OrigemMensagemID,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+		&i.EsquecidaEm,
+	)
+	return i, err
+}
+
+const listarCacoMemoriasContexto = `-- name: ListarCacoMemoriasContexto :many
+SELECT tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em FROM caco_memorias
+WHERE tenant_id = $1 AND esquecida_em IS NULL
+  AND (usuario_id IS NULL OR usuario_id = $2)
+ORDER BY (cliente_id IS NOT NULL AND cliente_id = $3) DESC, atualizada_em DESC
+LIMIT $4
+`
+
+type ListarCacoMemoriasContextoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	ClienteID pgtype.UUID
+	Limite    int32
+}
+
+// As da pessoa e as do escritório; as do cliente citado primeiro, depois por recência.
+func (q *Queries) ListarCacoMemoriasContexto(ctx context.Context, arg ListarCacoMemoriasContextoParams) ([]CacoMemoria, error) {
+	rows, err := q.db.Query(ctx, listarCacoMemoriasContexto,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.ClienteID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CacoMemoria
+	for rows.Next() {
+		var i CacoMemoria
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.UsuarioID,
+			&i.Tipo,
+			&i.Texto,
+			&i.ClienteID,
+			&i.OrigemMensagemID,
+			&i.CriadaEm,
+			&i.AtualizadaEm,
+			&i.EsquecidaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarCacoMemoriasTela = `-- name: ListarCacoMemoriasTela :many
+SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, u.nome AS usuario_nome
+FROM caco_memorias m
+LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.usuario_id
+WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
+  AND CASE $2::text
+        WHEN 'minhas' THEN m.usuario_id = $3
+        WHEN 'escritorio' THEN m.usuario_id IS NULL
+        ELSE m.usuario_id IS NULL OR m.usuario_id = $3 END
+ORDER BY m.atualizada_em DESC
+LIMIT 500
+`
+
+type ListarCacoMemoriasTelaParams struct {
+	TenantID  pgtype.UUID
+	Escopo    string
+	UsuarioID pgtype.UUID
+}
+
+type ListarCacoMemoriasTelaRow struct {
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+	UsuarioID        pgtype.UUID
+	Tipo             string
+	Texto            string
+	ClienteID        pgtype.UUID
+	OrigemMensagemID pgtype.UUID
+	CriadaEm         pgtype.Timestamptz
+	AtualizadaEm     pgtype.Timestamptz
+	EsquecidaEm      pgtype.Timestamptz
+	UsuarioNome      pgtype.Text
+}
+
+// escopo: 'minhas' (da pessoa), 'escritorio' (usuario_id NULL) ou 'todas' (as duas).
+func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemoriasTelaParams) ([]ListarCacoMemoriasTelaRow, error) {
+	rows, err := q.db.Query(ctx, listarCacoMemoriasTela, arg.TenantID, arg.Escopo, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCacoMemoriasTelaRow
+	for rows.Next() {
+		var i ListarCacoMemoriasTelaRow
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.UsuarioID,
+			&i.Tipo,
+			&i.Texto,
+			&i.ClienteID,
+			&i.OrigemMensagemID,
+			&i.CriadaEm,
+			&i.AtualizadaEm,
+			&i.EsquecidaEm,
+			&i.UsuarioNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarPropostas = `-- name: ListarPropostas :many
