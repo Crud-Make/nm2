@@ -38,6 +38,19 @@ export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Re
             <path key={`${x}-${y}`} d={`M${x} ${y} l${x < 100 ? -5 : 5} -3`} />
           ))}
         </g>
+        {/* terno de advogado: paletó escuro, camisa branca e gravata */}
+        <g strokeLinejoin="round">
+          <path d="M62 134 Q64 124 80 121 H120 Q136 124 138 134 V196 a38 34 0 0 1 -76 0 Z" fill="#1f2430" stroke="#12151c" strokeWidth="3" />
+          <path d="M84 121 L100 160 L116 121 Z" fill="#f7f5ef" />
+          <path d="M84 121 L93 131 L100 124 L107 131 L116 121" fill="#fff" stroke="#c9c5b8" strokeWidth="1.2" />
+          <path d="M96 126 H104 L102.5 133 H97.5 Z" fill="#7a1f2b" />
+          <path d="M97.5 133 H102.5 L105 156 L100 163 L95 156 Z" fill="#8e2533" />
+          <path d="M98 140 L104 146 M96.5 150 L103.5 157" stroke="#a8404d" strokeWidth="1.4" />
+          <path d="M80 121 L92 146 L86 150 L100 168 M120 121 L108 146 L114 150 L100 168" fill="none" stroke="#353c4c" strokeWidth="2.5" />
+          <path d="M117 160 l9 -2 l-1 4 Z" fill="#f7f5ef" />
+          <circle cx="100" cy="182" r="2.2" fill="#0c0e13" />
+          <circle cx="100" cy="196" r="2.2" fill="#0c0e13" />
+        </g>
         <g transform="translate(160 22)">
           {[0, 72, 144, 216, 288].map((a) => (
             <ellipse key={a} rx="4" ry="8" cy="-7" fill="#e8708a" transform={`rotate(${a})`} />
