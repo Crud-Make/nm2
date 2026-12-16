@@ -20,7 +20,6 @@ import { Conectores } from "./conectores";
 import { ConversaPorVoz } from "./conversa-por-voz";
 import { IconeDoAgente } from "./icone-do-agente";
 import {
-  ChaveOuvirRespostas,
   calar,
   useLerRespostaNova,
   useOuvirRespostas,
@@ -142,6 +141,27 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
 }
 
 // menu do Caco no canto do cabeçalho: junta as ações da conversa (Thiago, 16/12/2026)
+const ICONES = {
+  menu: "M4 7h16M4 12h16M4 17h16",
+  nova: "M12 5v14M5 12h14",
+  anteriores: "M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
+  painel: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v4m0 4h.01",
+  voz: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3ZM5 11a7 7 0 0 0 14 0M12 18v3",
+  check: "m5 12 5 5 9-10",
+  seta: "m9 6 6 6-6 6",
+} as const;
+
+function Icone(p: { d: string; className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0", p.className)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={p.d} />
+    </svg>
+  );
+}
+
+const ITEM =
+  "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm outline-none hover:bg-muted focus-visible:bg-muted disabled:opacity-50";
+
 function MenuDoCaco(p: {
   lista?: ConversaChat[];
   aberta: string;
@@ -153,36 +173,61 @@ function MenuDoCaco(p: {
 }) {
   const [aberto, setAberto] = useState(false);
   const [anteriores, setAnteriores] = useState(false);
+  const area = useRef<HTMLDivElement>(null);
+  const painel = useRef<HTMLDivElement>(null);
+  const botao = useRef<HTMLButtonElement>(null);
   const nova = useNovaConversaDoAgente();
-  const fechar = () => (setAberto(false), setAnteriores(false));
-  const item =
-    "block w-full truncate rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50";
+  const fechar = () => (setAberto(false), setAnteriores(false), botao.current?.focus());
+
+  useEffect(() => {
+    if (!aberto) return;
+    painel.current?.querySelector<HTMLElement>("[role^=menuitem]")?.focus();
+    const fora = (e: PointerEvent) => {
+      if (e.target instanceof Node && !area.current?.contains(e.target))
+        (setAberto(false), setAnteriores(false));
+    };
+    document.addEventListener("pointerdown", fora);
+    return () => document.removeEventListener("pointerdown", fora);
+  }, [aberto]);
+
+  // setas, Home/End e Esc, como num menu nativo
+  const teclas = (e: React.KeyboardEvent) => {
+    if (e.key === "Escape" || e.key === "Tab") return fechar();
+    const itens = [...(painel.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
+    const i = itens.indexOf(document.activeElement as HTMLElement);
+    const alvo = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: itens.length - 1 }[e.key];
+    if (alvo === undefined || itens.length === 0) return;
+    e.preventDefault();
+    itens[(alvo + itens.length) % itens.length]?.focus();
+  };
+
   return (
-    <div className="relative ml-auto">
-      <Button
-        variante="contorno"
-        className="h-8 px-2"
+    <div ref={area} className="relative ml-auto">
+      <button
+        ref={botao}
+        type="button"
+        title="Menu do Caco"
         aria-label="Menu do Caco"
         aria-haspopup="menu"
         aria-expanded={aberto}
         onClick={() => (aberto ? fechar() : setAberto(true))}
+        className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
       >
-        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <path d="M4 6h16M4 12h16M4 18h16" />
-        </svg>
-      </Button>
+        <Icone d={ICONES.menu} />
+      </button>
       {aberto && (
         <div
+          ref={painel}
           role="menu"
           aria-label="Menu do Caco"
-          onKeyDown={(e) => e.key === "Escape" && fechar()}
-          className="absolute right-0 z-20 mt-1 w-72 rounded-md border bg-background p-1 shadow-md"
+          onKeyDown={teclas}
+          className="absolute top-full right-0 z-30 mt-1.5 w-60 rounded-xl border bg-card p-1 text-foreground shadow-lg"
         >
           {p.aoAbrir && (
             <button
               type="button"
               role="menuitem"
-              className={item}
+              className={ITEM}
               disabled={nova.isPending}
               onClick={() =>
                 nova.mutate(undefined, {
@@ -190,11 +235,12 @@ function MenuDoCaco(p: {
                 })
               }
             >
-              Nova conversa
+              <Icone d={ICONES.nova} className="text-muted-foreground" />
+              {nova.isPending ? "Abrindo…" : "Nova conversa"}
             </button>
           )}
           {nova.isError && (
-            <p role="alert" className="px-2 py-1 text-xs text-destructive">
+            <p role="alert" className="px-2.5 py-1 text-xs text-destructive">
               Não foi possível abrir uma conversa nova. Tente de novo.
             </p>
           )}
@@ -203,50 +249,62 @@ function MenuDoCaco(p: {
               type="button"
               role="menuitem"
               aria-expanded={anteriores}
-              className={item}
+              className={ITEM}
               onClick={() => setAnteriores(!anteriores)}
             >
-              Conversas anteriores
+              <Icone d={ICONES.anteriores} className="text-muted-foreground" />
+              <span className="flex-1">Conversas anteriores</span>
+              <Icone d={ICONES.seta} className={cn("size-3.5 text-muted-foreground transition-transform", anteriores && "rotate-90")} />
             </button>
           )}
           {anteriores && p.lista && p.aoAbrir && (
-            <ul className="max-h-60 overflow-y-auto border-y py-1 pl-2">
+            <div role="group" className="mx-1 mb-1 max-h-60 overflow-y-auto rounded-lg bg-muted/50 p-1">
               {p.lista.length === 0 && (
-                <li className="px-2 py-1.5 text-xs text-muted-foreground">
+                <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
                   Nenhuma conversa anterior.
-                </li>
+                </p>
               )}
               {p.lista.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    aria-current={c.id === p.aberta ? "true" : undefined}
-                    className={cn(item, c.id === p.aberta && "bg-muted")}
-                    onClick={() => (fechar(), p.aoAbrir?.(c))}
-                  >
-                    {c.ultimaMensagem?.texto || c.nome}
-                  </button>
-                </li>
+                <button
+                  key={c.id}
+                  type="button"
+                  role="menuitem"
+                  aria-current={c.id === p.aberta ? "true" : undefined}
+                  className={cn(ITEM, "block truncate py-1.5 text-xs", c.id === p.aberta && "bg-muted font-medium")}
+                  onClick={() => (fechar(), p.aoAbrir?.(c))}
+                >
+                  {c.ultimaMensagem?.texto || c.nome}
+                </button>
               ))}
-            </ul>
+            </div>
           )}
           <button
             type="button"
             role="menuitem"
-            className={item}
+            className={ITEM}
             onClick={() => (fechar(), p.aoPainel())}
           >
+            <Icone d={ICONES.painel} className="text-muted-foreground" />
             O que o Caco lembra e fez
           </button>
-          <div className="px-2 py-1.5">
-            <ChaveOuvirRespostas ligado={p.ouvir} aoTrocar={p.aoOuvir} />
-          </div>
+          <button
+            type="button"
+            role="menuitemcheckbox"
+            aria-checked={p.ouvir}
+            className={ITEM}
+            onClick={() => (p.aoOuvir(!p.ouvir), fechar())}
+          >
+            <Icone d={ICONES.check} className={cn("text-primary", !p.ouvir && "invisible")} />
+            Responder em voz
+          </button>
+          <hr className="my-1 border-border" />
           <button
             type="button"
             role="menuitem"
-            className={item}
+            className={ITEM}
             onClick={() => (fechar(), p.aoVoz())}
           >
+            <Icone d={ICONES.voz} className="text-muted-foreground" />
             Conversar por voz
           </button>
         </div>
