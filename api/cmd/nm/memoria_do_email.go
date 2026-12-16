@@ -27,7 +27,7 @@ func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico) func(context
 		sp = time.FixedZone("-03", -3*60*60)
 	}
 	return func(ctx context.Context, tenant pgtype.UUID, e microsoft.Email) {
-		if strings.TrimSpace(e.Texto) == "" && strings.TrimSpace(e.Assunto) == "" {
+		if !daCaixaDeEntrada(e.Rotulos) || strings.TrimSpace(e.Texto) == "" && strings.TrimSpace(e.Assunto) == "" {
 			return
 		}
 		// a fonte precisa de um autor (criada_por): o admin mais antigo do escritório
@@ -40,11 +40,37 @@ func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico) func(context
 		quando := e.RecebidoEm.In(sp).Format("02/01/2006 15:04")
 		nome := cortar(fmt.Sprintf("E-mail %s · %s", quando, cortar(e.Assunto, 60)), 100) + " · " + cortar(strings.TrimPrefix(e.ID, "gmail:"), 16)
 		texto := cortar(fmt.Sprintf("E-mail recebido em %s\nDe: %s\nAssunto: %s\n\n%s", quando, e.Remetente, e.Assunto, e.Texto), corpoMaximoDoEmail)
-		_, err := base.Criar(ctx, sessao.Identidade{TenantID: tenant, UsuarioID: admin}, nome, "documento", texto)
+		f, err := base.Criar(ctx, sessao.Identidade{TenantID: tenant, UsuarioID: admin}, nome, "documento", texto)
 		if _, repetido := conhecimento.MotivoDaRecusa(err); err != nil && !repetido {
 			slog.WarnContext(ctx, "memoria do e-mail: não guardou", "tenant_id", tenant.String(), "erro", err)
 		}
+		if err != nil {
+			return
+		}
+		// liga a fonte à pasta do cliente quando o remetente é o e-mail cadastrado de uma pasta ativa
+		if _, err := pool.Exec(ctx, `UPDATE fontes_conhecimento SET cliente_id = (SELECT c.id FROM clientes c
+			WHERE c.tenant_id = $1 AND c.arquivado_em IS NULL AND lower(c.email) = $2 LIMIT 1)
+			WHERE tenant_id = $1 AND id = $3::uuid`, tenant, strings.ToLower(e.Remetente), f.ID); err != nil {
+			slog.WarnContext(ctx, "memoria do e-mail: não ligou à pasta", "tenant_id", tenant.String(), "erro", err)
+		}
 	}
+}
+
+// daCaixaDeEntrada barra spam, promoções e social; sem rótulo (Outlook) guarda.
+func daCaixaDeEntrada(rotulos []string) bool {
+	if len(rotulos) == 0 {
+		return true
+	}
+	entrada := false
+	for _, r := range rotulos {
+		switch r {
+		case "SPAM", "TRASH", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL":
+			return false
+		case "INBOX":
+			entrada = true
+		}
+	}
+	return entrada
 }
 
 // cortar limita o texto a n caracteres.

@@ -94,14 +94,15 @@ type parte struct {
 // (https://developers.google.com/gmail/api/reference/rest/v1/users.messages/get). O id leva o prefixo gmail:.
 func (c *Caixa) Mensagem(ctx context.Context, id string) (microsoft.Email, error) {
 	var m struct {
-		ID           string `json:"id"`
-		InternalDate string `json:"internalDate"`
-		Payload      parte  `json:"payload"`
+		ID           string   `json:"id"`
+		InternalDate string   `json:"internalDate"`
+		LabelIDs     []string `json:"labelIds"`
+		Payload      parte    `json:"payload"`
 	}
 	if err := c.get(ctx, "/messages/"+url.PathEscape(id)+"?format=full", &m); err != nil {
 		return microsoft.Email{}, err
 	}
-	e := microsoft.Email{ID: "gmail:" + m.ID, Texto: texto(m.Payload)}
+	e := microsoft.Email{ID: "gmail:" + m.ID, Texto: texto(m.Payload), Rotulos: m.LabelIDs}
 	if ms, err := strconv.ParseInt(m.InternalDate, 10, 64); err == nil {
 		e.RecebidoEm = time.UnixMilli(ms)
 	}
