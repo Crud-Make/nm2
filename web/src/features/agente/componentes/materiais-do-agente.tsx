@@ -118,6 +118,11 @@ function Escolha({ papel, materiais, salvos, admin }: PropsDaEscolha) {
 
 function mensagemDoErro(erro: Error): string {
   if (ehStatus(erro, 403)) return "Só um admin escolhe os materiais.";
+  if (ehStatus(erro, 409)) {
+    return erro instanceof ErroDaApi && erro.titulo
+      ? erro.titulo
+      : "Material interno do escritório não pode ir para o atendimento.";
+  }
   if (erro instanceof ErroDaApi && erro.status === 422) {
     return erro.titulo ?? "Um dos materiais foi arquivado. Recarregue e escolha de novo.";
   }

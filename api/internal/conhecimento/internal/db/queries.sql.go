@@ -149,7 +149,7 @@ FROM trechos_conhecimento t
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
-  AND ($4::uuid IS NULL OR f.id IN (
+  AND ($4::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
@@ -219,7 +219,7 @@ JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AN
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND c.q IS NOT NULL AND t.busca @@ c.q
-  AND ($4::uuid IS NULL OR f.id IN (
+  AND ($4::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
@@ -279,10 +279,28 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 	return items, nil
 }
 
+const contarInternas = `-- name: ContarInternas :one
+SELECT count(*) FROM fontes_conhecimento WHERE tenant_id = $1 AND id = ANY ($2::uuid[]) AND interno
+`
+
+type ContarInternasParams struct {
+	TenantID pgtype.UUID
+	FonteIds []pgtype.UUID
+}
+
+// Quantas das fontes pedidas são material interno: vínculo com agente de atendimento é recusado (409).
+func (q *Queries) ContarInternas(ctx context.Context, arg ContarInternasParams) (int64, error) {
+	row := q.db.QueryRow(ctx, contarInternas, arg.TenantID, arg.FonteIds)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const copiarFontesDoAgente = `-- name: CopiarFontesDoAgente :execrows
 INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
 SELECT f.tenant_id, $1::uuid, f.fonte_id
 FROM fontes_agente f
+JOIN fontes_conhecimento c ON c.tenant_id = f.tenant_id AND c.id = f.fonte_id AND NOT c.interno
 WHERE f.tenant_id = $2 AND f.agente_id = $3::uuid
 ON CONFLICT DO NOTHING
 `
@@ -303,10 +321,10 @@ func (q *Queries) CopiarFontesDoAgente(ctx context.Context, arg CopiarFontesDoAg
 }
 
 const criarFonte = `-- name: CriarFonte :one
-INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id)
+INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id, interno)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7, $8, $9)
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id
+        $6, $7, $8, $9, $10)
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno
 `
 
 type CriarFonteParams struct {
@@ -319,6 +337,7 @@ type CriarFonteParams struct {
 	CriadaPor    pgtype.UUID
 	ClienteID    pgtype.UUID
 	ProcessoID   pgtype.UUID
+	Interno      bool
 }
 
 // Nome repetido entre as não arquivadas viola uq_fontes_conhecimento_nome (23505): o caso de uso responde 409.
@@ -333,6 +352,7 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 		arg.CriadaPor,
 		arg.ClienteID,
 		arg.ProcessoID,
+		arg.Interno,
 	)
 	var i FontesConhecimento
 	err := row.Scan(
@@ -351,6 +371,7 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 		&i.AtualizadaEm,
 		&i.ClienteID,
 		&i.ProcessoID,
+		&i.Interno,
 	)
 	return i, err
 }
@@ -361,7 +382,7 @@ SET nome = coalesce($1, nome), texto = coalesce($2, texto),
     hash_conteudo = coalesce($3, hash_conteudo),
     estado = 'indexando', motivo = '', atualizada_em = now()
 WHERE tenant_id = $4 AND id = $5 AND estado <> 'arquivada'
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno
 `
 
 type EditarFonteParams struct {
@@ -399,6 +420,7 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 		&i.AtualizadaEm,
 		&i.ClienteID,
 		&i.ProcessoID,
+		&i.Interno,
 	)
 	return i, err
 }
@@ -465,7 +487,7 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 }
 
 const lerFonte = `-- name: LerFonte :one
-SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
+SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, f.interno, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
@@ -493,6 +515,7 @@ type LerFonteRow struct {
 	AtualizadaEm  pgtype.Timestamptz
 	ClienteID     pgtype.UUID
 	ProcessoID    pgtype.UUID
+	Interno       bool
 	ModeloAtivo   pgtype.Text
 	HashAtivo     pgtype.Text
 	Trechos       int32
@@ -518,6 +541,7 @@ func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow
 		&i.AtualizadaEm,
 		&i.ClienteID,
 		&i.ProcessoID,
+		&i.Interno,
 		&i.ModeloAtivo,
 		&i.HashAtivo,
 		&i.Trechos,
@@ -529,7 +553,7 @@ func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow
 const lerFontesAgente = `-- name: LerFontesAgente :many
 SELECT fa.fonte_id FROM fontes_agente fa
 JOIN fontes_conhecimento f ON f.tenant_id = fa.tenant_id AND f.id = fa.fonte_id
-WHERE fa.tenant_id = $1 AND fa.agente_id = $2 AND f.estado <> 'arquivada'
+WHERE fa.tenant_id = $1 AND fa.agente_id = $2 AND f.estado <> 'arquivada' AND NOT f.interno
 ORDER BY f.nome
 `
 
@@ -676,7 +700,7 @@ const temFontes = `-- name: TemFontes :one
 SELECT EXISTS (
     SELECT 1 FROM fontes_conhecimento f
     WHERE f.tenant_id = $1 AND f.versao_ativa_id IS NOT NULL AND f.estado <> 'arquivada'
-      AND ($2::uuid IS NULL OR f.id IN (
+      AND ($2::uuid IS NULL OR NOT f.interno AND f.id IN (
           SELECT fa.fonte_id FROM fontes_agente fa
           WHERE fa.tenant_id = $1 AND fa.agente_id = $2::uuid))
   AND ($3::uuid IS NULL OR f.cliente_id = $3::uuid)
@@ -700,7 +724,7 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 const vincularFontesAgente = `-- name: VincularFontesAgente :execrows
 INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
 SELECT f.tenant_id, $1, f.id FROM fontes_conhecimento f
-WHERE f.tenant_id = $2 AND f.id = ANY ($3::uuid[]) AND f.estado <> 'arquivada'
+WHERE f.tenant_id = $2 AND f.id = ANY ($3::uuid[]) AND f.estado <> 'arquivada' AND NOT f.interno
 `
 
 type VincularFontesAgenteParams struct {

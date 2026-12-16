@@ -47,12 +47,14 @@ func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resulta
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não achei uma só pessoa da equipe com esse nome; pergunte qual.")
 	}
 	resumo := "Pus " + e.Responsavel + " como responsável da tarefa."
-	err = pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
-		anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo)
-		if err != nil {
-			return err
-		}
-		return registrarNoCaco(ctx, tx, t, ch.Nome, e.TarefaID, resumo, id, anterior)
+	_, err = equipe.UmaVez(ctx, ch, func() (bool, error) {
+		return true, pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
+			anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo)
+			if err != nil {
+				return err
+			}
+			return registrarNoCaco(ctx, tx, t, ch.Nome, e.TarefaID, resumo, id, anterior)
+		})
 	})
 	if errors.Is(err, tarefa.ErrNaoEncontrada) {
 		return equipe.Recusar(ctx, ch.Nome, t, "Tarefa não encontrada.")
@@ -76,12 +78,14 @@ func (v *vez) criarPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	resumo := fmt.Sprintf("Lancei o prazo de %s no processo %s: %s", e.Data, e.CNJ, e.Texto)
 	if err == nil {
-		err = pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
-			mov, err := processo.CriarPrazoDoCaco(ctx, tx, t, proc, e.Texto, limite)
-			if err != nil {
-				return err
-			}
-			return registrarNoCaco(ctx, tx, t, ch.Nome, e.CNJ, resumo, mov, pgtype.UUID{})
+		_, err = equipe.UmaVez(ctx, ch, func() (bool, error) {
+			return true, pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
+				mov, err := processo.CriarPrazoDoCaco(ctx, tx, t, proc, e.Texto, limite)
+				if err != nil {
+					return err
+				}
+				return registrarNoCaco(ctx, tx, t, ch.Nome, e.CNJ, resumo, mov, pgtype.UUID{})
+			})
 		})
 	}
 	if errors.Is(err, processo.ErrPrazoForaDoAlcance) {

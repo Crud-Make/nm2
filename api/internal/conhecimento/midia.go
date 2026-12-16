@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Foto e áudio viram texto antes de indexar (Thiago, 13/12/2026: "faça aceitar foto e áudio no conhecimento").
@@ -12,9 +14,11 @@ const (
 	tipoAudio  = "audio"
 )
 
-// LeitorDeMidia tira o texto da foto (modelo com visão) e do áudio (transcrição); quem monta o servidor entrega.
+// LeitorDeMidia tira o texto da foto e do PDF escaneado (modelo com visão) e do áudio (transcrição); quem monta o
+// servidor entrega. O tenant vai junto para o custo entrar no gasto de IA do mês; teto estourado devolve ErrTetoIA.
 type LeitorDeMidia interface {
-	LerImagem(ctx context.Context, mime string, dados []byte) (string, error)
+	LerImagem(ctx context.Context, tenant pgtype.UUID, mime string, dados []byte) (string, error)
+	LerPDF(ctx context.Context, tenant pgtype.UUID, dados []byte) (string, error)
 	Transcrever(ctx context.Context, nome string, dados []byte) (string, error)
 }
 
@@ -50,12 +54,12 @@ func mimeDaMidia(dados []byte) (tipo, mime string) {
 func mimeDaMidiaTipo(dados []byte) string { t, _ := mimeDaMidia(dados); return t }
 
 // textoDaMidia pede ao leitor o texto da foto ou do áudio.
-func (s *Servico) textoDaMidia(ctx context.Context, tipo, mime, nome string, dados []byte) (string, error) {
+func (s *Servico) textoDaMidia(ctx context.Context, tenant pgtype.UUID, tipo, mime, nome string, dados []byte) (string, error) {
 	if s.midia == nil {
 		return "", &recusaArquivo{detalhe: "Leitura de foto e áudio não está ligada neste servidor."}
 	}
 	if tipo == tipoImagem {
-		return s.midia.LerImagem(ctx, mime, dados)
+		return s.midia.LerImagem(ctx, tenant, mime, dados)
 	}
 	return s.midia.Transcrever(ctx, nome, dados)
 }

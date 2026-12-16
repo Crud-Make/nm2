@@ -1,6 +1,7 @@
 package conhecimento
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -60,14 +61,22 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 			return nil, "", "", err
 		}
 		if tipo, mime := mimeDaMidia(dados); tipo != "" {
-			texto, err = s.textoDaMidia(ctx, tipo, mime, f.NomeArquivo.String, dados)
+			texto, err = s.textoDaMidia(ctx, f.TenantID, tipo, mime, f.NomeArquivo.String, dados)
 		} else {
 			texto, err = extrairTexto(ctx, dados, s.prazoPDF)
+			if errors.Is(err, errSemTexto) && bytes.HasPrefix(dados, []byte("%PDF-")) && s.midia != nil {
+				texto, err = s.lerPDFEscaneado(ctx, f.TenantID, dados)
+			}
 		}
 		if rec, ok := errors.AsType[*recusaArquivo](err); ok {
 			return nil, estadoFalhou, rec.detalhe, nil
 		}
+		if st, ok := errors.AsType[*semTextoPorque](err); ok {
+			return nil, estadoSemTexto, st.detalhe, nil
+		}
 		switch {
+		case errors.Is(err, ErrTetoIA):
+			return nil, estadoSemTexto, "Arquivo guardado, mas o gasto de IA do mês chegou ao teto: a leitura do PDF digitalizado ou da foto fica para quando o teto subir (Reindexar).", nil
 		case errors.Is(err, errSemTexto):
 			return nil, estadoSemTexto, motivoSemTexto, nil
 		case errors.Is(err, errPDFTravou):

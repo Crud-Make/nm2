@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
+	"github.com/riverqueue/river/rivertype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
@@ -60,7 +61,8 @@ func (a ambiente) distribuir(t *testing.T, tenant, evento pgtype.UUID, porRegra 
 
 func (a ambiente) entregar(t *testing.T, tenant, evento pgtype.UUID, assinante string, porRegra bool) error {
 	t.Helper()
-	job := &river.Job[EntregarArgs]{Args: EntregarArgs{TenantID: tenant, EventoID: evento, Assinante: assinante, PorRegra: porRegra}}
+	job := &river.Job[EntregarArgs]{JobRow: &rivertype.JobRow{Attempt: 1, MaxAttempts: 25},
+		Args: EntregarArgs{TenantID: tenant, EventoID: evento, Assinante: assinante, PorRegra: porRegra}}
 	return NewEntregador(a.pool).Work(t.Context(), job)
 }
 

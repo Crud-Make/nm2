@@ -20,6 +20,7 @@ var (
 	errArquivada     = errors.New("conhecimento: fonte arquivada")
 	errTextoArquivo  = errors.New("conhecimento: documento enviado como arquivo não troca texto")
 	errImportada     = errors.New("conhecimento: fonte importada é só leitura")
+	errFonteInterna  = errors.New("conhecimento: material interno não vai para agente de atendimento")
 	errFonteInvalida = errors.New("conhecimento: fonte de outro escritório, arquivada ou inexistente")
 	errPapel         = errors.New("conhecimento: papel inválido")
 )
@@ -96,6 +97,8 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusConflict, "Documento enviado como arquivo: envie o arquivo novo")
 	case errors.Is(err, errFAQVazio):
 		recusar(w, "Nenhum par encontrado. Escreva cada item como ## Pergunta: ... e, na linha seguinte, ## Resposta: ...")
+	case errors.Is(err, errFonteInterna):
+		sessao.Problema(w, http.StatusConflict, "Material interno do escritório não pode ser ligado a agente de atendimento")
 	case errors.Is(err, errFonteInvalida):
 		recusar(w, "Algum material escolhido não existe mais ou foi arquivado.")
 	case errors.Is(err, errPapel):

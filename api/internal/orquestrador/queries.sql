@@ -177,3 +177,11 @@ LIMIT 500;
 
 -- name: VerCacoMemoria :one
 SELECT * FROM caco_memorias WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL;
+
+-- name: BuscarCacoFerramentaFeita :one
+SELECT resultado FROM caco_ferramentas_feitas WHERE tenant_id = sqlc.arg(tenant_id) AND chave = sqlc.arg(chave);
+
+-- name: GravarCacoFerramentaFeita :exec
+INSERT INTO caco_ferramentas_feitas (tenant_id, chave, resultado)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(chave), sqlc.arg(resultado))
+ON CONFLICT (tenant_id, chave) DO NOTHING;

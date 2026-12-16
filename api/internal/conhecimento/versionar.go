@@ -16,7 +16,7 @@ import (
 // versionar trata o nome já usado por uma fonte ativa: mesmo conteúdo reaproveita a fonte; conteúdo diferente num
 // documento da mesma pasta vira nova versão (o job abre a versão em versoes_conhecimento e troca a ativa); senão
 // (FAQ, texto colado ou documento de outra pasta) grava com " (2)", " (3)"...
-func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID) (Fonte, error) {
+func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno bool) (Fonte, error) {
 	hash := hashDe(dados)
 	var f Fonte
 	cabe := false
@@ -25,8 +25,8 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		var id pgtype.UUID
 		var atual string
 		err := tx.QueryRow(ctx, `SELECT id, hash_conteudo, nome_arquivo IS NOT NULL AND cliente_id IS NOT DISTINCT FROM $3
-			FROM fontes_conhecimento WHERE tenant_id = $1 AND lower(nome) = lower($2) AND estado <> 'arquivada' FOR UPDATE`,
-			quem.TenantID, nome, cliente).Scan(&id, &atual, &cabe)
+			FROM fontes_conhecimento WHERE tenant_id = $1 AND lower(nome) = lower($2) AND estado <> 'arquivada' AND interno = $4 FOR UPDATE`,
+			quem.TenantID, nome, cliente, interno).Scan(&id, &atual, &cabe)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNomeRepetido // arquivada no meio: o chamador tenta de novo pelo sufixo
 		}
@@ -67,7 +67,7 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		return f, nil
 	}
 	for n := 2; n <= 50; n++ {
-		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo)
+		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno)
 		if !errors.Is(err, errNomeRepetido) {
 			return f, err
 		}

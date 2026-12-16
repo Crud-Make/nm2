@@ -15946,6 +15946,11 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "409":
+          description: Material interno do escritório (Drive, ClickUp, e-mail, pasta de cliente) não vai para agente de atendimento
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
         "422":
           description: Fonte de outro escritório, arquivada ou inexistente
           content:
