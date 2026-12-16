@@ -27,7 +27,7 @@ function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorri
   }, [alvo]);
   return (
     <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
-      <ul className="mx-auto max-w-3xl space-y-6">
+      <ul className="mx-auto max-w-5xl space-y-6">
         {p.mensagens.map((m) => (
           <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
         ))}
