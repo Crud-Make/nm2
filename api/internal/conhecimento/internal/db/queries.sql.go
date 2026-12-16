@@ -204,6 +204,75 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 	return items, nil
 }
 
+const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
+WITH consulta AS (
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', $6)::text, '&', '|'), '')::tsquery AS q
+)
+SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> $1::text::vector))::real AS nota
+FROM trechos_conhecimento t
+CROSS JOIN consulta c
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
+  AND c.q IS NOT NULL AND t.busca @@ c.q
+  AND ($4::uuid IS NULL OR f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
+ORDER BY ts_rank_cd(t.busca, c.q) DESC
+LIMIT $5
+`
+
+type BuscarTrechosPorPalavraParams struct {
+	Embedding       string
+	TenantID        pgtype.UUID
+	ModeloEmbedding string
+	AgenteID        pgtype.UUID
+	K               int32
+	Pergunta        string
+}
+
+type BuscarTrechosPorPalavraRow struct {
+	Conteudo  string
+	FonteID   pgtype.UUID
+	FonteNome string
+	Nota      float32
+}
+
+// Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), ordenado pelo ts_rank_cd; a nota é o
+// cosseno, para o mesmo corte e a mesma melhor nota.
+func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechosPorPalavraParams) ([]BuscarTrechosPorPalavraRow, error) {
+	rows, err := q.db.Query(ctx, buscarTrechosPorPalavra,
+		arg.Embedding,
+		arg.TenantID,
+		arg.ModeloEmbedding,
+		arg.AgenteID,
+		arg.K,
+		arg.Pergunta,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarTrechosPorPalavraRow
+	for rows.Next() {
+		var i BuscarTrechosPorPalavraRow
+		if err := rows.Scan(
+			&i.Conteudo,
+			&i.FonteID,
+			&i.FonteNome,
+			&i.Nota,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copiarFontesDoAgente = `-- name: CopiarFontesDoAgente :execrows
 INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
 SELECT f.tenant_id, $1::uuid, f.fonte_id

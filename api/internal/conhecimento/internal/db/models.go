@@ -66,6 +66,7 @@ type AnexosCliente struct {
 	EnviadoPor        pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
+	Tipo              pgtype.Text
 }
 
 type ArquivoMinuta struct {
@@ -501,12 +502,24 @@ type Cliente struct {
 	ArquivadoEm       pgtype.Timestamptz
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+	Cor               pgtype.Text
 }
 
 type ClientesContato struct {
 	TenantID  pgtype.UUID
 	ClienteID pgtype.UUID
 	ContatoID pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
+type ClientesEvento struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	ClienteID pgtype.UUID
+	Tipo      string
+	De        pgtype.Text
+	Para      pgtype.Text
+	AutorID   pgtype.UUID
 	CriadoEm  pgtype.Timestamptz
 }
 
@@ -535,6 +548,13 @@ type Comprovante struct {
 	DecididoPor   pgtype.UUID
 	DecididoEm    pgtype.Timestamptz
 	RecebidoEm    pgtype.Timestamptz
+}
+
+type ConexoesDrive struct {
+	TenantID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	TokenCifrado []byte
+	ConectadaEm  pgtype.Timestamptz
 }
 
 type ConfigAgendamento struct {
@@ -938,6 +958,15 @@ type EventoConsulta struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type EvolutionInstancia struct {
+	TenantID       pgtype.UUID
+	NomeInstancia  string
+	Numero         string
+	Estado         string
+	SegredoWebhook string
+	CriadaEm       pgtype.Timestamptz
+}
+
 type ExecucoesAutomacao struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
@@ -1048,6 +1077,15 @@ type FuncoesLigada struct {
 	Chave    string
 	Ligada   bool
 	CriadoEm pgtype.Timestamptz
+}
+
+type GmailConta struct {
+	TenantID     pgtype.UUID
+	Endereco     string
+	TokenCifrado []byte
+	HistoryID    string
+	ConectadaEm  pgtype.Timestamptz
+	Erro         pgtype.Text
 }
 
 type HabilidadeMinuta struct {
@@ -2276,6 +2314,7 @@ type TrechosConhecimento struct {
 	Posicao   int32
 	Conteudo  string
 	Embedding string
+	Busca     interface{}
 }
 
 type TurnosAgente struct {
