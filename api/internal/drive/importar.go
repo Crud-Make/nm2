@@ -123,7 +123,7 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 	}
 	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(c.de(ctx, a), a.Nome), a.Nome, dados)
 	if _, recusado := conhecimento.MotivoDaRecusa(err); recusado {
-		return gravar(pgtype.UUID{}) // tipo que a base não aceita ou nome já usado por outra fonte
+		return gravar(pgtype.UUID{}) // tipo que a base não aceita
 	}
 	if err != nil {
 		return fmt.Errorf("enviar arquivo do drive para a base: %w", err)
