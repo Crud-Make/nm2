@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -24,11 +25,19 @@ const (
 	fundoDaPasta   = 8 // pastas acima disso não entram no caminho
 )
 
+// rodando é do pacote porque as rotas e o job montam módulos separados.
+var rodando sync.Mutex
+
 // Importar roda cada Drive conectado; a falha de um não para os outros.
 func (m *Modulo) Importar(ctx context.Context) error {
 	if m.google == nil {
 		return nil
 	}
+	// A rodada do conectar e a periódica não correm juntas: as duas enviariam o mesmo arquivo para a base.
+	if !rodando.TryLock() {
+		return nil
+	}
+	defer rodando.Unlock()
 	tenants, err := db.New(m.pool).ListarContas(ctx)
 	if err != nil {
 		return fmt.Errorf("listar contas do drive: %w", err)
@@ -84,9 +93,14 @@ func (m *Modulo) importar(ctx context.Context, tenantID pgtype.UUID) error {
 }
 
 // tratar importa um arquivo: a mesma versão já tratada é pulada; a nova arquiva a fonte anterior e envia de novo.
-func (m *Modulo) gravar(ctx context.Context, tenant pgtype.UUID, a gdrive.Arquivo, fonte pgtype.UUID) error {
+// motivo vazio = importado; preenchido = pulado, e o slog diz por quê (sem o nome, que pode ser dado pessoal).
+func (m *Modulo) gravar(ctx context.Context, tenant pgtype.UUID, a gdrive.Arquivo, fonte pgtype.UUID, motivo string) error {
+	if motivo != "" {
+		slog.InfoContext(ctx, "drive: arquivo pulado", "tenant_id", tenant.String(), "mime", a.Mime, "motivo", motivo)
+	}
 	err := db.New(m.pool).GravarArquivo(ctx, db.GravarArquivoParams{TenantID: tenant, ArquivoID: a.ID,
-		ModificadoEm: pgtype.Timestamptz{Time: a.ModificadoEm, Valid: true}, FonteID: fonte})
+		ModificadoEm: pgtype.Timestamptz{Time: a.ModificadoEm, Valid: true}, FonteID: fonte, Nome: pgtype.Text{String: a.Nome, Valid: true},
+		Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}})
 	if err != nil {
 		return fmt.Errorf("gravar arquivo do drive: %w", err)
 	}
@@ -103,16 +117,16 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 	if !precisa(achou, reg.ModificadoEm.Time, a) {
 		return nil
 	}
-	gravar := func(fonte pgtype.UUID) error { return m.gravar(ctx, quem.TenantID, a, fonte) }
+	pular := func(motivo string) error { return m.gravar(ctx, quem.TenantID, a, pgtype.UUID{}, motivo) }
 	if !a.Importavel() {
-		return gravar(pgtype.UUID{})
+		return pular(a.MotivoDoPulo())
 	}
 	dados, err := c.pasta.Baixar(ctx, a)
 	switch {
 	case errors.Is(err, gdrive.ErrNaoEncontrado):
 		return nil // apagado depois da listagem
 	case errors.Is(err, gdrive.ErrGrande):
-		return gravar(pgtype.UUID{})
+		return pular("acima de 20 MB")
 	case err != nil:
 		return err
 	}
@@ -122,8 +136,8 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 		}
 	}
 	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(c.de(ctx, a), a.Nome), a.Nome, dados)
-	if _, recusado := conhecimento.MotivoDaRecusa(err); recusado {
-		return gravar(pgtype.UUID{}) // tipo que a base não aceita
+	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
+		return pular("recusado pela base: " + motivo)
 	}
 	if err != nil {
 		return fmt.Errorf("enviar arquivo do drive para a base: %w", err)
@@ -132,7 +146,7 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 	if err := fonte.Scan(f.ID); err != nil {
 		return fmt.Errorf("id da fonte: %w", err)
 	}
-	return gravar(fonte)
+	return m.gravar(ctx, quem.TenantID, a, fonte, "")
 }
 
 // precisa diz se o arquivo vai ser tratado: nunca visto ou com modifiedTime diferente do já tratado.

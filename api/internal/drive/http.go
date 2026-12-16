@@ -1,6 +1,7 @@
 package drive
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log/slog"
@@ -65,6 +66,15 @@ func (m *Modulo) retornoHTTP(w http.ResponseWriter, r *http.Request) {
 	} else if err := m.Conectar(r.Context(), quem.TenantID, c.Get("code")); err != nil {
 		slog.WarnContext(r.Context(), "drive retorno: troca do code ou gravacao falhou", "erro", err)
 		fim = destino + "erro"
+	} else {
+		// A primeira rodada sai na hora, sem esperar o job de 5 min; o pedido acaba antes, daí o contexto próprio.
+		go func() {
+			ctx, cancelar := context.WithTimeout(context.WithoutCancel(r.Context()), 4*time.Minute)
+			defer cancelar()
+			if err := m.Importar(ctx); err != nil {
+				slog.ErrorContext(ctx, "drive: primeira importação falhou", "erro", err)
+			}
+		}()
 	}
 	http.Redirect(w, r, fim, http.StatusFound)
 }
