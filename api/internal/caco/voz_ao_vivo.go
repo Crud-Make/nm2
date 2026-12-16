@@ -68,7 +68,7 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	}
 	var b strings.Builder
 	b.WriteString(v.Persona)
-	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com " + v.Nome(ctx, quem) + ". Fale curto e natural, " +
+	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com alguém do escritório (não chame pelo nome da conta). Fale curto e natural, " +
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
 		"ferramentas; nunca invente prazo, número ou lei. Você só consulta: não cria, altera nem envia nada nesta conversa.\n")
 	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID})
