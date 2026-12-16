@@ -7,16 +7,19 @@ import { Button } from "@/ui/button";
 
 import { type Conexao } from "../formatacao";
 import { Cartao, COLUNAS } from "./cartao";
-import { CartaoGmail } from "./cartao-gmail";
+import { CartaoGoogle } from "./cartao-gmail";
 import { WhatsappQr } from "./whatsapp-qr";
 
 export type CartaoAberto =
-  "outlook" | "google_agenda" | "leads" | "avisar" | "automacoes" | "chaves";
+  "outlook" | "google_agenda" | "gmail" | "drive" | "leads" | "avisar" | "automacoes" | "chaves";
 
 interface Props {
   admin: boolean;
   aberto?: CartaoAberto;
   aoAbrir: (cartao: CartaoAberto | undefined) => void;
+  // volta do Google: ?gmail=ok|erro, ?drive=ok|erro
+  gmail?: "ok" | "erro";
+  drive?: "ok" | "erro";
   // a rota monta as telas de outras features e a de Conexões só dá o lugar
   movimentacoes: ReactNode;
   agenda: ReactNode;
@@ -82,7 +85,8 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
         {conexao.tipo === "whatsapp" && admin && <WhatsappQr />}
         </Fragment>
       ))}
-      {admin && <CartaoGmail />}
+      <CartaoGoogle s="gmail" admin={admin} resultado={p.gmail} />
+      <CartaoGoogle s="drive" admin={admin} resultado={p.drive} />
       <LinhasProprias
         admin={admin}
         aberto={aberto}
