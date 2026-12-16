@@ -37,12 +37,13 @@ type mesa struct {
 	usuario  map[string]pgtype.UUID
 	presenca *presencaFalsa
 	ouvido   *ouvidoFalso
+	falante  *falanteFalso
 }
 
 func novaMesa(t *testing.T) mesa {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	m := mesa{pool: pool, usuario: map[string]pgtype.UUID{}, presenca: &presencaFalsa{}, ouvido: &ouvidoFalso{}}
+	m := mesa{pool: pool, usuario: map[string]pgtype.UUID{}, presenca: &presencaFalsa{}, ouvido: &ouvidoFalso{}, falante: &falanteFalso{}}
 	s := sessoesFalsas{}
 	tenants := map[string]pgtype.UUID{"A": m.inserir(t, `INSERT INTO tenants (nome) VALUES ('A') RETURNING id`),
 		"B": m.inserir(t, `INSERT INTO tenants (nome) VALUES ('B') RETURNING id`)}
@@ -59,6 +60,7 @@ func novaMesa(t *testing.T) mesa {
 	}
 	painel = append(painel, RotasCapa(s, pool, nomesDoBanco(pool), arq)...)            // spec 041-B
 	painel = append(painel, RotasAnexo(s, pool, nomesDoBanco(pool), arq, m.ouvido)...) // spec 063
+	painel = append(painel, RotasVozCaco(s, pool, arq, m.falante)...)                  // spec 079
 	painel = append(painel, RotasAgente(s, pool, nomesDoBanco(pool))...)               // spec 057
 	m.h = servidor.New(pool, "teste", append(Rotas(s, pool, nomesDoBanco(pool)), painel...)...)
 	return m

@@ -257,3 +257,14 @@ WHERE p.tenant_id = @tenant_id AND p.usuario_id = @usuario_id
   AND p.usuario_id = ANY (m.mencionados)
 ORDER BY m.criada_em DESC, m.id DESC
 LIMIT 30;
+
+-- name: VozDaMensagem :one
+-- Spec 079: só a resposta do agente, de conversa em que quem pede participa; de fora ou de outro tenant, sem linha.
+SELECT m.texto, m.voz_midia_id FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = @usuario_id
+WHERE m.tenant_id = @tenant_id AND m.id = @id AND m.do_agente;
+
+-- name: GuardarVozDaMensagem :execrows
+-- Spec 079: grava a fala só se ainda não há (na corrida, a primeira vence).
+UPDATE chat_mensagens SET voz_midia_id = @voz_midia_id
+WHERE tenant_id = @tenant_id AND id = @id AND voz_midia_id IS NULL;

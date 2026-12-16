@@ -5638,6 +5638,30 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/chat/mensagens/{id}/voz:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: vozMensagemChat
+      summary: A resposta do Caco (mensagem do agente) falada em mp3; gera na primeira vez pela OpenAI e guarda (cache); markdown limpo, até 4000 caracteres; mensagem de pessoa, não participante ou outro tenant 404 (spec 079)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0, timeout: "90s na OpenAI", teto: "teto mensal de IA do agente interno" }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: é a voz da própria resposta do agente; ele não chama a si mesmo (spec 079, Agente integrado)
+      responses:
+        "200":
+          description: O áudio
+          content:
+            audio/mpeg:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/chat/mensagens/{id}/reacoes/{emoji}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
