@@ -4,6 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
 import { ehStatus } from "@/api/erro";
+import { escutarErrosDaJanela } from "@/api/erros-front";
 
 import "@fontsource-variable/outfit";
 import "./estilos.css";
@@ -29,6 +30,7 @@ const router = criarRouter(queryClient);
 
 async function iniciar() {
   iniciarTema();
+  escutarErrosDaJanela();
   if (import.meta.env.VITE_MOCK === "1") {
     const { iniciarMocks } = await import("./mocks");
     await iniciarMocks();
