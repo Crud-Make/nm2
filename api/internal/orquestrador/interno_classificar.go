@@ -19,13 +19,14 @@ const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equ
 Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
 - analise: painel empresarial ou jurídico, números e indicadores do escritório.
-- tarefas: listas e tarefas do ClickNM, status de lista, ligações, criar tarefa.
+- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
 - processos: processo, andamento, prazo processual.
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
-- acervo: histórico do ClickUp, Espaços, tarefas antigas e comentários, quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório.
+- acervo: tudo que cita o ClickUp (o sistema antigo, diferente do ClickNM): tarefa, Espaço, lista ou comentário do ClickUp; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório.
+Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar tarefas.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
 Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|nenhum>", "confianca": <0 a 1>}.`
