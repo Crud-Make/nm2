@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"log/slog"
-	"os"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/minutas/drive"
@@ -21,7 +20,7 @@ func init() {
 			return nil
 		}
 		var g *drive.Cliente
-		if gcfg, err := drive.ConfigDoAmbiente(os.Getenv); err != nil {
+		if gcfg, err := drive.ConfigDoAmbiente(envGoogle); err != nil {
 			slog.Warn("google drive desligado", "erro", err)
 		} else {
 			g = drive.Novo(gcfg)

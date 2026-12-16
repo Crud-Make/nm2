@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,3 +23,7 @@ func montarChaves(cfg config.Config, pool *pgxpool.Pool) (*chaves.Modulo, error)
 	// Sem Client.Timeout: o prazo do teste da chave é por chamada, pelo contexto.
 	return chaves.New(pool, c, env, &http.Client{}), nil
 }
+
+// envGoogle é o getenv dos clientes OAuth do Google: o .env, ou o client id e o secret da tela Chaves.
+// shortcut: lido ao subir o servidor; a chave cadastrada pela tela vale no próximo reinício.
+var envGoogle = os.Getenv

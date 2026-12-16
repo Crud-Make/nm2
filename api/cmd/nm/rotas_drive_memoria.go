@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"log/slog"
-	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
@@ -46,7 +45,7 @@ func moduloDrive(cfg config.Config, pool *pgxpool.Pool, base *conhecimento.Servi
 		return nil, err
 	}
 	var google *gdrive.Cliente
-	if gcfg, err := gdrive.ConfigDoAmbiente(os.Getenv); err != nil {
+	if gcfg, err := gdrive.ConfigDoAmbiente(envGoogle); err != nil {
 		slog.Warn("drive da memoria desligado", "erro", err)
 	} else {
 		google = gdrive.Novo(gcfg)

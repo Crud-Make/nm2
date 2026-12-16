@@ -40,6 +40,9 @@ func novoProvedorHTTP(cliente *http.Client) provedorHTTP {
 
 // Testar nunca põe a chave no erro: só o status do provedor.
 func (t provedorHTTP) Testar(ctx context.Context, p Provedor, chave string) error {
+	if p == GoogleClientID || p == GoogleClientSecret {
+		return nil // o par só se confere no consentimento do Google: não há chamada que teste um dos dois sozinho
+	}
 	ctx, cancelar := context.WithTimeout(ctx, prazoTeste)
 	defer cancelar()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.base[p]+"/v1/models?limit=1", nil)

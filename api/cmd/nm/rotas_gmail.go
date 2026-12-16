@@ -3,7 +3,6 @@ package main
 import (
 	"crypto/sha256"
 	"log/slog"
-	"os"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
@@ -29,7 +28,7 @@ func init() {
 
 // gmailDoAmbiente devolve nil sem as variáveis do Google: o Gmail fica desligado.
 func gmailDoAmbiente() *gmail.Cliente {
-	gcfg, err := gmail.ConfigDoAmbiente(os.Getenv)
+	gcfg, err := gmail.ConfigDoAmbiente(envGoogle)
 	if err != nil {
 		slog.Warn("gmail desligado", "erro", err)
 		return nil
