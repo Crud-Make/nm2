@@ -23,7 +23,7 @@ const CSS = `
 // 48 barras em volta do logo; cada uma com um peso fixo para a onda não ficar uniforme
 const BARRAS = Array.from({ length: 48 }, (_, i) => ({ a: i * 7.5, k: 0.5 + 0.5 * Math.abs(Math.sin(i * 1.7)) }));
 
-// logo oficial do Caco (public/caco.webp, 480x158); a boca fica no tronco do mandacaru do "A"
+// logo oficial do Caco (public/caco.webp, 480x158); olhos acima do logo, boca abaixo da palavra CACO
 export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Ref<SVGGElement> }) {
   const falando = humor === "falando";
   const rosto = useRef<SVGGElement>(null);
@@ -93,18 +93,23 @@ export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Re
         <image href="/caco.webp" x="35" y="83" width="130" height="42.8" preserveAspectRatio="xMidYMid meet" />
         <g ref={rosto} className={humor === "ouvindo" ? "cl-c cl-espia" : undefined}>
           {falando ? (
-            <g fill="none" stroke="#1e2a6e" strokeWidth="3.5" strokeLinecap="round">
-              <path d="M82 62 q6 -8 12 0" />
-              <path d="M106 62 q6 -8 12 0" />
+            <g fill="none" stroke="#1e2a6e" strokeWidth="5" strokeLinecap="round">
+              <path d="M74 66 q11 -15 22 0" />
+              <path d="M104 66 q11 -15 22 0" />
             </g>
           ) : (
-            <g fill="#1e2a6e">
-              <ellipse className="cl-c cl-olho" cx="88" cy="58" rx="4.5" ry="6" />
-              <ellipse className="cl-c cl-olho" cx="112" cy="58" rx="4.5" ry="6" />
+            <g>
+              {[85, 115].map((x) => (
+                <g key={x} className="cl-c cl-olho">
+                  <ellipse cx={x} cy="62" rx="9" ry="12" fill="#1e2a6e" />
+                  <circle cx={x + 3} cy="57" r="3.2" fill="#fff" />
+                  <circle cx={x - 3} cy="67" r="1.4" fill="#fff" opacity=".7" />
+                </g>
+              ))}
             </g>
           )}
         </g>
-        <ellipse className="cl-c cl-boca" cx="100" cy="73" rx="7" ry="4.5" fill="#b3263a" stroke="#1e2a6e" strokeWidth="1.5" style={{ transform: falando ? undefined : "scaleY(.2)" }} />
+        <ellipse className="cl-c cl-boca" cx="100" cy="136" rx="9" ry="6" fill="#b3263a" stroke="#1e2a6e" strokeWidth="1.5" style={{ transform: falando ? undefined : "scaleY(.2)" }} />
       </g>
     </svg>
   );
