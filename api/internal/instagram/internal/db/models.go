@@ -241,6 +241,39 @@ type BloqueiosContato struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type CacoAco struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	RodadaID   pgtype.UUID
+	Tipo       string
+	Alvo       string
+	Chave      string
+	Resumo     string
+	DesfeitaEm pgtype.Timestamptz
+	CriadaEm   pgtype.Timestamptz
+}
+
+type CacoConfig struct {
+	TenantID       pgtype.UUID
+	Ligado         bool
+	HoraInicio     int16
+	HoraFim        int16
+	UltimaRodadaEm pgtype.Timestamptz
+}
+
+type CacoMemoria struct {
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+	UsuarioID        pgtype.UUID
+	Tipo             string
+	Texto            string
+	ClienteID        pgtype.UUID
+	OrigemMensagemID pgtype.UUID
+	CriadaEm         pgtype.Timestamptz
+	AtualizadaEm     pgtype.Timestamptz
+	EsquecidaEm      pgtype.Timestamptz
+}
+
 type CaixasMovimentacao struct {
 	ID            pgtype.UUID
 	TenantID      pgtype.UUID

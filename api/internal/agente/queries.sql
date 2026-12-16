@@ -722,3 +722,44 @@ RETURNING versao, criado_em;
 SELECT cl.advogado_id FROM clientes_contatos cc
 JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
 WHERE cc.tenant_id = sqlc.arg(tenant_id) AND cc.contato_id = sqlc.arg(contato_id) AND cl.arquivado_em IS NULL;
+
+-- Spec 078: memória, ações e config do Caco.
+
+-- name: InserirCacoAcao :one
+-- Idempotente pela chave: repetida não insere e não retorna linha (pgx.ErrNoRows).
+INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(rodada_id), sqlc.arg(tipo), sqlc.arg(alvo), sqlc.arg(chave), sqlc.arg(resumo))
+ON CONFLICT (tenant_id, chave) DO NOTHING
+RETURNING *;
+
+-- name: ListarCacoAcoes :many
+SELECT * FROM caco_acoes WHERE tenant_id = sqlc.arg(tenant_id) ORDER BY criada_em DESC LIMIT sqlc.arg(limite);
+
+-- name: DesfazerCacoAcao :one
+UPDATE caco_acoes SET desfeita_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND desfeita_em IS NULL
+RETURNING *;
+
+-- name: LerCacoConfig :one
+-- Sem linha, os padrões da tabela (ligado, 7h às 20h).
+SELECT coalesce(c.ligado, true)::boolean AS ligado, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
+       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
+FROM (SELECT sqlc.arg(tenant_id)::uuid AS tenant_id) t
+LEFT JOIN caco_config c ON c.tenant_id = t.tenant_id;
+
+-- name: SalvarCacoConfig :exec
+INSERT INTO caco_config (tenant_id, ligado, hora_inicio, hora_fim)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(ligado), sqlc.arg(hora_inicio), sqlc.arg(hora_fim))
+ON CONFLICT (tenant_id) DO UPDATE
+SET ligado = EXCLUDED.ligado, hora_inicio = EXCLUDED.hora_inicio, hora_fim = EXCLUDED.hora_fim;
+
+-- name: MarcarCacoRodada :exec
+INSERT INTO caco_config (tenant_id, ultima_rodada_em) VALUES (sqlc.arg(tenant_id), now())
+ON CONFLICT (tenant_id) DO UPDATE SET ultima_rodada_em = EXCLUDED.ultima_rodada_em;
+
+-- name: ListarTenantsCacoLigado :many
+-- Tenants com a rodada ligada (sem linha de config = ligado). Fora do tenant de propósito: o job agenda por tenant.
+SELECT t.id AS tenant_id, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
+       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
+FROM tenants t LEFT JOIN caco_config c ON c.tenant_id = t.id
+WHERE coalesce(c.ligado, true);
