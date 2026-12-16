@@ -63,11 +63,20 @@ const servidor = setupServer(
 
 const falar = vi.fn();
 const parar = vi.fn();
-class Fala {
-  lang = "";
-  text: string;
-  constructor(text: string) {
-    this.text = text;
+class Tocador {
+  src: string;
+  onplaying: (() => void) | null = null;
+  onended: (() => void) | null = null;
+  onerror: (() => void) | null = null;
+  constructor(src: string) {
+    this.src = src;
+  }
+  play() {
+    falar(this.src);
+    return Promise.resolve();
+  }
+  pause() {
+    parar();
   }
 }
 
@@ -77,11 +86,7 @@ beforeEach(() => {
   localStorage.clear();
   falar.mockReset();
   parar.mockReset();
-  Object.defineProperty(window, "speechSynthesis", {
-    value: { speak: falar, cancel: parar },
-    configurable: true,
-  });
-  vi.stubGlobal("SpeechSynthesisUtterance", Fala);
+  vi.stubGlobal("Audio", Tocador);
 });
 afterEach(() => {
   cleanup();
@@ -99,11 +104,8 @@ function montar() {
   return qc;
 }
 
-async function chegaResposta(qc: QueryClient, texto: string) {
-  mensagens = [
-    ...mensagens,
-    msg({ id: crypto.randomUUID(), doAgente: true, texto }),
-  ];
+async function chegaResposta(qc: QueryClient, texto: string, id = "r1") {
+  mensagens = [...mensagens, msg({ id, doAgente: true, texto })];
   await qc.invalidateQueries();
   await screen.findByText(texto);
 }
@@ -141,38 +143,49 @@ describe("voz na conversa do agente", () => {
     expect(falar).not.toHaveBeenCalled();
   });
 
-  it("ligado fala só a resposta nova e para ao desligar", async () => {
+  it("ligado toca só a resposta nova e para ao desligar", async () => {
     const qc = montar();
     await screen.findByText("Resposta antiga.");
-    fireEvent.click(screen.getByRole("switch", { name: "Ouvir respostas" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Responder em voz" }));
     expect(localStorage.getItem("chat.agente.ouvirRespostas")).toBe("1");
     await chegaResposta(qc, "Nova resposta.");
     await waitFor(() => expect(falar).toHaveBeenCalledTimes(1));
-    expect(falar.mock.calls[0]?.[0]).toMatchObject({
-      text: "Nova resposta.",
-      lang: "pt-BR",
-    });
-    fireEvent.click(screen.getByRole("switch", { name: "Ouvir respostas" }));
+    expect(falar).toHaveBeenCalledWith("/v1/chat/mensagens/r1/voz");
+    fireEvent.click(screen.getByRole("switch", { name: "Responder em voz" }));
     expect(parar).toHaveBeenCalled();
   });
 
-  it("para de falar ao gravar e avisa se o microfone falha", async () => {
+  it("a pessoa manda áudio e a resposta toca mesmo desligado", async () => {
+    const qc = montar();
+    await screen.findByText("Resposta antiga.");
+    mensagens = [
+      ...mensagens,
+      msg({ id: "a1", autorId: EU, tipo: "audio", texto: "Oi" }),
+    ];
+    await qc.invalidateQueries();
+    await screen.findByText("Oi");
+    await chegaResposta(qc, "Resposta falada.", "r2");
+    await waitFor(() =>
+      expect(falar).toHaveBeenCalledWith("/v1/chat/mensagens/r2/voz"),
+    );
+  });
+
+  it("o botão Ouvir toca a resposta e vira Parar", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Ouvir" }));
+    expect(falar).toHaveBeenCalledWith("/v1/chat/mensagens/h1/voz");
+    fireEvent.click(screen.getByRole("button", { name: "Parar" }));
+    expect(parar).toHaveBeenCalled();
+  });
+
+  it("avisa se o microfone falha", async () => {
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: undefined });
     montar();
     fireEvent.click(
       await screen.findByRole("button", { name: "Gravar áudio" }),
     );
-    expect(parar).toHaveBeenCalled();
+
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByLabelText("Mensagem")).toBeTruthy();
-  });
-
-  it("sem suporte no navegador, o interruptor não aparece", async () => {
-    Reflect.deleteProperty(window, "speechSynthesis");
-    montar();
-    await screen.findByText("Resposta antiga.");
-    expect(
-      screen.queryByRole("switch", { name: "Ouvir respostas" }),
-    ).toBeNull();
   });
 });
