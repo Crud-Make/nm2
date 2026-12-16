@@ -26,8 +26,11 @@ acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Cont
 indisponível é dito assim. O Google Drive conectado do escritório faz parte do acervo: os arquivos dele são
 sincronizados para a base a cada 5 minutos. Nunca diga que não tem acesso ao Drive. Link de pasta ou arquivo do Drive
 do escritório, ou "o drive conectado", é esse Drive: use estado_drive (conta, quantos arquivos, quantos indexados,
-último sincronizado, erro) e buscar_arquivos_drive (pelo nome da pasta ou do arquivo) e responda pelo acervo. Não
-abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
+último sincronizado, erro) e buscar_arquivos_drive (pelo nome da pasta ou do arquivo) e responda pelo acervo. Link de
+pasta do Drive com pedido de importar ou inventariar: chame importar_pasta_drive com o link; nunca diga "não consigo
+abrir links". Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
+(a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
+tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
 ` + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
@@ -87,6 +90,7 @@ func semCredencial(t string) string {
 
 // Agente busca no acervo e conversa pelo modelo.
 type Agente struct {
+	pasta  *importacao // nil: sem importar_pasta_drive
 	buscar Buscar
 	modelo ia.Modelo
 	drive  Drive // nil: escritório sem o módulo do Drive
@@ -145,6 +149,9 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	if a.drive != nil {
 		ferramentas = append(ferramentas, EstadoDrive, BuscarArquivosDrive)
 	}
+	if a.pasta != nil {
+		ferramentas = append(ferramentas, ImportarPastaDrive)
+	}
 	pedido := equipe.Pedir(prompt, ferramentas, p)
 	passos := passosComPrevia
 	if achou && a.drive == nil { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
@@ -159,6 +166,10 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 			r, ok := a.chamarDrive(ctx, c, p)
 			achou = achou || ok
 			return r
+		}
+		if a.pasta != nil && c.Nome == ImportarPastaDrive.Nome {
+			achou = true
+			return a.pasta.chamar(ctx, c, p)
 		}
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
