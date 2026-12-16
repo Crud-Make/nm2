@@ -7,6 +7,7 @@ import { Button } from "@/ui/button";
 import { chaveMensagens } from "../../api/mensagens";
 import {
   abrirSessaoDeVoz,
+  encerrarVoz,
   guardarFalas,
   rodarFerramenta,
   type Uso,
@@ -108,6 +109,8 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
   const uso = useRef<Uso>(usoZerado());
   const lig = useRef<Ligacao>(undefined);
   const conversa = useRef<string>(undefined);
+  const sessao = useRef(crypto.randomUUID());
+  const falas = useRef(0);
 
   // cada fala vai para o chat na hora em que termina (horário real), em fila para manter a ordem;
   // leva o uso acumulado desde o último envio, para o custo contar uma vez só
@@ -115,6 +118,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     const texto = linha.texto.trim();
     if (!texto) return;
     setLinhas((ls) => [...ls.slice(-3), { ...linha, texto }]);
+    falas.current++;
     const u = uso.current;
     uso.current = usoZerado();
     envio.current = envio.current
@@ -274,6 +278,8 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
   }
 
   function comecar() {
+    sessao.current = crypto.randomUUID();
+    falas.current = 0;
     uso.current = usoZerado();
     caco.current = undefined;
     setErro("");
@@ -295,7 +301,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
   function encerrar() {
     desligar();
     fecharCaco(caco.current ? performance.now() - caco.current.inicio : undefined);
-    const fim = envio.current;
+    const fim = envio.current.then(() => encerrarVoz(sessao.current, falas.current)).catch(() => undefined);
     aoTerminar(conversa.current);
     return fim;
   }
