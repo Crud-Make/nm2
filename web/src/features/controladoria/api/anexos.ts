@@ -6,7 +6,8 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
 export type Anexo = components["schemas"]["AnexoCliente"];
-export type OrigemAnexo = Anexo["origem"];
+// importacao e agente só o servidor grava (spec 077)
+export type OrigemAnexo = Exclude<Anexo["origem"], "importacao" | "agente">;
 
 const chave = (pastaId: string) =>
   ["controladoria", "anexos", pastaId] as const;

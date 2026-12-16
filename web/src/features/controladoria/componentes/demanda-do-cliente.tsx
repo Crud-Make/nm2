@@ -6,7 +6,9 @@ import type { Pasta } from "../api/pasta";
 import { CabecalhoDaDemanda } from "./cabecalho-da-demanda";
 import { CampoQueGrava } from "./campo-que-grava";
 import type { DaRota } from "./da-rota";
+import { BotaoDoCaco } from "./caco-da-controladoria";
 import { Icone } from "./icones";
+import { ImportarClickUp } from "./importar-clickup";
 import { ListaDeAnexos } from "./lista-de-anexos";
 import { MaisDetalhes, type Aba } from "./mais-detalhes";
 import { PropriedadesDaPasta } from "./propriedades-da-pasta";
@@ -35,13 +37,19 @@ export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
   };
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <Button
-        variante="fantasma"
-        className="-ml-2 h-8 gap-1.5"
-        onClick={aoVoltar}
-      >
-        <Icone nome="anterior" /> Voltar para a lista de clientes
-      </Button>
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <Button
+          variante="fantasma"
+          className="-ml-2 h-8 gap-1.5"
+          onClick={aoVoltar}
+        >
+          <Icone nome="anterior" /> Voltar para a lista de clientes
+        </Button>
+        <span className="flex items-start gap-2">
+          {daRota.admin && <ImportarClickUp pastaId={pasta.id} />}
+          <BotaoDoCaco chat={daRota.caco(pasta.id)} />
+        </span>
+      </div>
       <CabecalhoDaDemanda key={pasta.id} pasta={pasta} />
       <ProximoPasso pasta={pasta} aoIr={aoIr} />
       <PropriedadesDaPasta

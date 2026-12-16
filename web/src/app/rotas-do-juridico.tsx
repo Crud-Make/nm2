@@ -3,7 +3,7 @@ import { createRoute, useNavigate } from "@tanstack/react-router";
 import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
-import { ChatDaPasta } from "@/features/chat";
+import { AssistenteDoEscritorio, ChatDaPasta } from "@/features/chat";
 import {
   TelaDaControladoria,
   TelaDaPasta,
@@ -88,6 +88,7 @@ const controladoria = createRoute({
     return (
       <TelaDaControladoria
         admin={usuario.papel === "admin"}
+        caco={<AssistenteDoEscritorio />}
         aoAbrir={(id) =>
           void navegar({ to: "/controladoria/$id", params: { id } })
         }
@@ -113,6 +114,8 @@ const pastaDoCliente = createRoute({
         ligacoes={LigacoesDoContato}
         minutas={MinutasDoContato}
         escanear={EscanearNaPasta}
+        admin={usuario.papel === "admin"}
+        caco={(clienteId) => <AssistenteDoEscritorio clienteId={clienteId} />}
         conversa={
           <ChatDaPasta clienteId={id} euId={usuario.id} eventos={eventos} />
         }
