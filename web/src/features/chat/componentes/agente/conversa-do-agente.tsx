@@ -158,7 +158,9 @@ export function ConversaDoAgente(p: {
         </Button>
         {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
         <div className="min-w-0">
-          <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
+          <h2 className="w-fit rounded-md bg-white px-1.5 py-0.5">
+            <img src="/caco.webp" alt="Caco" className="h-5 w-auto" />
+          </h2>
           <p className="truncate text-xs text-muted-foreground">Inteligência Raiz</p>
         </div>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />

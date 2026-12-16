@@ -6,7 +6,6 @@ import { Esqueleto } from "@/ui/estado";
 import { useConversaDoAgente } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
 import { NOME_DO_AGENTE } from "./bolha-do-agente";
-import { IconeDoAgente } from "./icone-do-agente";
 
 function Item(p: { naoLidas: number; aberta: boolean; aoAbrir: () => void }) {
   return (
@@ -19,8 +18,8 @@ function Item(p: { naoLidas: number; aberta: boolean; aoAbrir: () => void }) {
         p.aberta && "bg-muted",
       )}
     >
-      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border bg-card text-muted-foreground">
-        <IconeDoAgente className="size-5" />
+      <span className="grid h-11 w-11 shrink-0 place-items-center rounded-lg border bg-white p-1">
+        <img src="/caco.webp" alt="Caco" className="max-h-full w-auto" />
       </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{NOME_DO_AGENTE}</span>
