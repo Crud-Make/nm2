@@ -76,7 +76,9 @@ func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, l
 		}
 		fmt.Fprintf(&b, "%s: %s\n", quem, f.Texto)
 	}
-	resp, err := modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDaMemoria, MaxTokens: 1024,
+	resp, err := modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDaMemoria, MaxTokens: 4096, Esforco: ia.EsforcoBaixo,
+		// 1024 truncava: o raciocínio comia o teto e o JSON saía cortado ("unexpected end of JSON input")
+
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: b.String()}}})
 	if err != nil {
 		return nil, resp.Uso, fmt.Errorf("modelo da memória: %w", err)
