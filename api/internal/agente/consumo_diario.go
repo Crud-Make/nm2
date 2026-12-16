@@ -42,6 +42,8 @@ type ConsumoDaIA struct {
 	TotalCentavos float64         `json:"totalCentavos"`
 	PorFuncao     []FuncaoConsumo `json:"porFuncao"`
 	PorDia        []DiaConsumo    `json:"porDia"`
+	TetoCentavos  float64         `json:"tetoCentavos"`
+	TetoProprio   bool            `json:"tetoProprio"`
 }
 
 // LerConsumoDaIA devolve o gasto da IA do tenant no mês (primeiro dia, fuso de São Paulo); o que o total tem a mais

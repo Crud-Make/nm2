@@ -10,7 +10,7 @@ import {
 const resumo = (blocos: ReturnType<typeof blocosVisiveis>) =>
   blocos.map((bloco) => ({ nome: bloco.nome, itens: bloco.itens.map((item) => item.rotulo) }));
 
-const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates"];
+const AGENTES = ["Agente", "Conhecimento", "Conexões", "Templates", "Gastos da IA"];
 
 describe("blocos do menu", () => {
   it("no Jurídico mostra a caixa e as telas do Jurídico", () => {

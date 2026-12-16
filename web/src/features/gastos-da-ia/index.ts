@@ -1,0 +1,1 @@
+export { TelaDeGastosDaIA } from "./tela";

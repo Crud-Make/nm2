@@ -2,6 +2,7 @@ import { createRoute } from "@tanstack/react-router";
 
 import { TelaGeral } from "@/features/configuracoes-gerais";
 import { TelaDeCustos } from "@/features/custos";
+import { TelaDeGastosDaIA } from "@/features/gastos-da-ia";
 import { TelaDeListas } from "@/features/listas-da-plataforma";
 import { TelaDeRespostasRapidas } from "@/features/respostas-rapidas";
 import { TelaDeTemplates } from "@/features/templates";
@@ -43,6 +44,16 @@ const custos = createRoute({
   },
 });
 
+// gastos da IA contra o teto do mês: a rota é de admin
+const gastosDaIA = createRoute({
+  getParentRoute: () => autenticada,
+  path: "/gastos-da-ia",
+  component: function RotaGastosDaIA() {
+    const { usuario } = gastosDaIA.useRouteContext();
+    return <TelaDeGastosDaIA admin={usuario.papel === "admin"} />;
+  },
+});
+
 // listas da plataforma (NM ONE): só o admin ajusta
 const listas = createRoute({
   getParentRoute: () => autenticada,
@@ -53,4 +64,4 @@ const listas = createRoute({
   },
 });
 
-export const rotasDeConfiguracao = [templates, respostasRapidas, geral, custos, listas] as const;
+export const rotasDeConfiguracao = [templates, gastosDaIA, respostasRapidas, geral, custos, listas] as const;

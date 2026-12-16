@@ -19,6 +19,7 @@ interface Props {
   aoFecharGaveta: () => void;
   aoFecharComEsc: () => void;
   donoPlataforma: boolean;
+  admin: boolean;
   nome: string;
   fotoUrl?: string;
   escritorio: string;
@@ -67,7 +68,10 @@ interface MioloProps extends Props {
 }
 
 function Miolo({ ambiente, trocar, caminho, ...props }: MioloProps) {
-  const blocos = blocosVisiveis(ambiente, props.donoPlataforma);
+  const blocos = blocosVisiveis(ambiente, props.donoPlataforma).map((b) => ({
+    ...b,
+    itens: b.itens.filter((i) => props.admin || i.soAdmin !== true),
+  }));
   const configAtiva = itensDeConfiguracao(props.donoPlataforma).some(
     (entrada) => caminho === entrada.caminho || caminho.startsWith(`${entrada.caminho}/`),
   );

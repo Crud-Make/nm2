@@ -33,3 +33,14 @@ func VoltarTetoAoPadrao(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.U
 	}
 	return nil
 }
+
+// TetoDoMes é o teto que vale para o escritório em centavos de dólar (o próprio ou o padrão; 0 = sem limite) e se é o próprio.
+func TetoDoMes(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, tetoPadraoDolares float64) (float64, bool, error) {
+	c := novoConsumo(pool, tetoPadraoDolares)
+	r, err := db.New(pool).LerUsoDoMes(ctx, db.LerUsoDoMesParams{TenantID: tenant, Mes: c.mes()})
+	if err != nil {
+		return 0, false, fmt.Errorf("ler teto da IA: %w", err)
+	}
+	teto, err := c.tetoDe(r.TetoCentavos)
+	return teto, r.TetoCentavos.Valid, err
+}
