@@ -29,16 +29,17 @@ import {
   useOuvirRespostas,
 } from "./ouvir-respostas";
 import { PainelDoCaco } from "./painel-do-caco";
-import { useRespondendo } from "./respondendo";
+import { useParcial, useRespondendo } from "./respondendo";
 
 function Historico(p: {
   mensagens: MensagemChat[];
   respondendo: boolean;
+  parcial?: string;
   aoCorrigir: () => void;
 }) {
   const caixa = useRef<HTMLDivElement>(null);
   // rola só a caixa (não a página) ao chegar mensagem nova e ao aparecer o "está respondendo"
-  const alvo = p.respondendo ? "respondendo" : p.mensagens.at(-1)?.id;
+  const alvo = p.respondendo ? `respondendo${p.parcial ?? ""}` : p.mensagens.at(-1)?.id;
   useEffect(() => {
     if (alvo !== undefined && caixa.current)
       caixa.current.scrollTop = caixa.current.scrollHeight;
@@ -50,7 +51,7 @@ function Historico(p: {
           <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
         ))}
       </ul>
-      {p.respondendo && <Respondendo />}
+      {p.respondendo && <Respondendo texto={p.parcial} />}
     </div>
   );
 }
@@ -59,6 +60,7 @@ function Corpo(p: {
   q: ReturnType<typeof useMensagens>;
   mensagens: MensagemChat[];
   respondendo: boolean;
+  parcial?: string;
   aoCorrigir: () => void;
 }) {
   if (p.q.isPending) {
@@ -95,6 +97,7 @@ function Corpo(p: {
     <Historico
       mensagens={p.mensagens}
       respondendo={p.respondendo}
+      parcial={p.parcial}
       aoCorrigir={p.aoCorrigir}
     />
   );
@@ -139,6 +142,8 @@ function Miolo({
     ? paginas.toReversed().flatMap((pg) => pg.itens)
     : [];
   const espera = useRespondendo(mensagens);
+  const parcial = useParcial(id, espera.respondendo);
+  const qcParcial = useQueryClient();
   useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
   useLerRespostaNova(ouvir, q.isSuccess, mensagens.at(-1));
   return (
@@ -147,6 +152,7 @@ function Miolo({
         q={q}
         mensagens={mensagens}
         respondendo={espera.respondendo}
+        parcial={parcial}
         aoCorrigir={() => campo.current?.focus()}
       />
       <ComposerDoAgente
@@ -154,7 +160,11 @@ function Miolo({
         id={id}
         texto={texto}
         aoEscrever={setTexto}
-        aoEnviar={espera.aoEnviar}
+        aoEnviar={(m) => {
+          // o parcial da resposta anterior não vaza para a próxima
+          qcParcial.removeQueries({ queryKey: ["chat", "parcial", id] });
+          espera.aoEnviar(m);
+        }}
         aoGravar={calar}
         aoVoz={aoVoz}
       />
