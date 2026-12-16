@@ -76,7 +76,16 @@ function Corpo(p: {
     );
   }
   if (p.mensagens.length === 0 && !p.respondendo) {
-    return <div className="flex-1" />;
+    return (
+      <div className="flex flex-1 items-center justify-center">
+        <img
+          src="/caco.webp"
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none size-56 select-none object-contain opacity-10"
+        />
+      </div>
+    );
   }
   return (
     <Historico
