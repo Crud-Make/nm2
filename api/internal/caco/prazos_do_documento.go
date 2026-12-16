@@ -90,7 +90,7 @@ func (w *Documentos) Ler(ctx context.Context, d Documento) error {
 		return err
 	}
 	for i, a := range chamadas {
-		id, novo, err := w.Registrar(ctx, d.Alvo, rodada, a, fmt.Sprintf("%s:%d", d.Chave(), i))
+		id, novo, err := w.Registrar(ctx, d.Alvo, rodada, a, chaveItem(d, a, i))
 		if err != nil || !novo {
 			continue
 		}
@@ -157,4 +157,17 @@ func (w *Documentos) pular(ctx context.Context, d Documento, texto string) error
 		return err
 	}
 	return w.Avisar(ctx, d.Alvo, id, texto)
+}
+
+// chaveItem: tarefa com o mesmo processo (ou pasta), data e título normalizado é a mesma, venha de que documento vier.
+func chaveItem(d Documento, a Acao, i int) string {
+	var in struct{ Titulo, Prazo string }
+	if a.Tipo != "criar_tarefa" || json.Unmarshal(a.Dados, &in) != nil {
+		return fmt.Sprintf("%s:%d", d.Chave(), i)
+	}
+	dono := textoDe(d.Processo)
+	if dono == "" {
+		dono = d.Cliente.String()
+	}
+	return "tarefa:" + dono + ":" + in.Prazo + ":" + strings.Join(strings.Fields(strings.ToLower(in.Titulo)), " ")
 }
