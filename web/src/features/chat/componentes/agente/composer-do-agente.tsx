@@ -109,7 +109,7 @@ function Enviar({ desligado }: { desligado: boolean }) {
     <Button
       type="submit"
       aria-label="Enviar mensagem"
-      className="size-9 shrink-0 rounded-full p-0 text-base"
+      className="size-8 shrink-0 rounded-full p-0 text-base"
       disabled={desligado}
     >
       ↑
@@ -162,7 +162,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           fila={fila}
           erro={erro}
         />
-        <div className="rounded-3xl border bg-muted/40 p-2">
+        <div className="min-h-[52px] rounded-3xl border bg-background p-2 shadow-sm">
         <CartoesPendentes
           arquivos={fila ? fila.arquivos : pendentes}
           aoRemover={
@@ -171,23 +171,22 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
               : (i) => setPendentes((atual) => atual.filter((_, j) => j !== i))
           }
         />
-        <div className="flex items-end gap-2 pl-2">
-          <textarea
-            ref={ref}
-            aria-label="Mensagem"
-            rows={3}
-            maxLength={4000}
-            value={p.texto}
-            onChange={(ev) => p.aoEscrever(ev.target.value)}
-            onKeyDown={aoTeclar}
-            placeholder="Pergunte ao Caco…"
-            className="max-h-72 min-h-24 flex-1 resize-none bg-transparent py-2 text-lg leading-relaxed outline-none"
-          />
+        <div className="flex items-end gap-1">
           <Anexar
             compacto
             ocupado={fila !== undefined}
             aoEscolher={(f) => juntar([f])}
             aoEscolherVarios={juntar}
+          />
+          <textarea
+            ref={ref}
+            aria-label="Mensagem"
+            rows={1}
+            value={p.texto}
+            onChange={(ev) => p.aoEscrever(ev.target.value)}
+            onKeyDown={aoTeclar}
+            placeholder="Pergunte ao Caco…"
+            className="field-sizing-content max-h-[12.5rem] min-h-9 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-[15px] leading-6 outline-none"
           />
           <GravadorDeAudio
             desligado={audio.isPending}
