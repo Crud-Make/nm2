@@ -88,3 +88,13 @@ func TestTextoDoHTML(t *testing.T) {
 		t.Errorf("texto = %q", s)
 	}
 }
+
+func TestCotaEstourada(t *testing.T) {
+	cx := caixaFalsa(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"error":{"errors":[{"reason":"rateLimitExceeded"}],"message":"Quota exceeded: Units per minute per user"}}`))
+	})
+	if _, _, err := cx.Antigos(t.Context(), ""); !errors.Is(err, ErrCota) {
+		t.Errorf("403 de cota = %v, quero ErrCota", err)
+	}
+}

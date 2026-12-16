@@ -21,6 +21,8 @@ var (
 	ErrEscopo = errors.New("gmail: escopo não concedido")
 	// ErrHistoricoVencido avisa que o historyId saiu da janela do Gmail (404 no history.list).
 	ErrHistoricoVencido = errors.New("gmail: historyId vencido")
+	// ErrCota avisa 429 ou 403 de limite de uso (https://developers.google.com/workspace/gmail/api/guides/handle-errors).
+	ErrCota = errors.New("gmail: cota de uso estourada")
 	// ErrNaoEncontrado avisa que a mensagem foi apagada entre o history.list e o messages.get.
 	ErrNaoEncontrado = errors.New("gmail: mensagem não encontrada")
 )
