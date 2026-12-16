@@ -35,7 +35,11 @@ func CacoAlvos(pool *pgxpool.Pool) func(context.Context, time.Time) ([]caco.Alvo
 			if err := q.MarcarCacoRodada(ctx, t.TenantID); err != nil {
 				return nil, fmt.Errorf("marcar rodada do caco: %w", err)
 			}
-			alvos = append(alvos, caco.Alvo{Tenant: t.TenantID})
+			resp, err := q.CacoResponsavel(ctx, t.TenantID)
+			if err != nil {
+				continue // escritório sem admin ativo: ninguém para avisar
+			}
+			alvos = append(alvos, caco.Alvo{Tenant: t.TenantID, Responsavel: resp})
 		}
 		return alvos, nil
 	}
@@ -99,7 +103,7 @@ func cacoListar(pool *pgxpool.Pool) http.HandlerFunc {
 	}
 }
 
-// shortcut: desfazer só marca a ação como desfeita; apagar a tarefa/pendência criada fica para quando a execução real existir.
+// cacoDesfazer marca a ação desfeita e, na mesma transação, apaga a tarefa ou resolve a pendência que ela criou.
 func cacoDesfazer(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenant, _ := sessao.TenantID(r.Context())
@@ -108,7 +112,13 @@ func cacoDesfazer(pool *pgxpool.Pool) http.HandlerFunc {
 			sessao.Problema(w, http.StatusNotFound, "acao nao encontrada")
 			return
 		}
-		_, err := db.New(pool).DesfazerCacoAcao(r.Context(), db.DesfazerCacoAcaoParams{TenantID: tenant, ID: id})
+		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
+			a, err := db.New(tx).DesfazerCacoAcao(r.Context(), db.DesfazerCacoAcaoParams{TenantID: tenant, ID: id})
+			if err != nil {
+				return err
+			}
+			return cacoDesfazerCriado(r.Context(), tx, a)
+		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			sessao.Problema(w, http.StatusConflict, "acao nao pode ser desfeita")
 			return

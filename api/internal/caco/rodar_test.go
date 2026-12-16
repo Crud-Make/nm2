@@ -27,8 +27,8 @@ func novaRodada(teto bool, chamadas ...ia.Chamada) (*Rodada, *[]string, *[]strin
 			chaves[chave] = true
 			return pgtype.UUID{}, novo, nil
 		},
-		Executar:      func(_ context.Context, _ Alvo, a Acao) error { feitas = append(feitas, a.Tipo); return nil },
-		Avisar:        func(_ context.Context, _ Alvo, t string) error { avisos = append(avisos, t); return nil },
+		Executar:      func(_ context.Context, _ Alvo, _ pgtype.UUID, a Acao) error { feitas = append(feitas, a.Tipo); return nil },
+		Avisar:        func(_ context.Context, _ Alvo, _ pgtype.UUID, t string) error { avisos = append(avisos, t); return nil },
 		TetoEstourado: func(context.Context, pgtype.UUID) bool { return teto },
 		SomarGasto:    func(context.Context, pgtype.UUID, float64) {},
 	}}, &feitas, &avisos

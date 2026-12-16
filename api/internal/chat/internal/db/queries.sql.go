@@ -643,8 +643,24 @@ func (q *Queries) IncluirParticipantes(ctx context.Context, arg IncluirParticipa
 	return result.RowsAffected(), nil
 }
 
+const ligarMensagemAoCaco = `-- name: LigarMensagemAoCaco :exec
+UPDATE chat_mensagens SET caco_acao_id = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type LigarMensagemAoCacoParams struct {
+	CacoAcaoID pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Spec 078: a mensagem do aviso aponta a ação do Caco (botão Desfazer).
+func (q *Queries) LigarMensagemAoCaco(ctx context.Context, arg LigarMensagemAoCacoParams) error {
+	_, err := q.db.Exec(ctx, ligarMensagemAoCaco, arg.CacoAcaoID, arg.TenantID, arg.ID)
+	return err
+}
+
 const listarMensagens = `-- name: ListarMensagens :many
-SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.caco_acao_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -668,6 +684,7 @@ type ListarMensagensRow struct {
 	AutorID         pgtype.UUID
 	DoAgente        bool
 	PropostaID      pgtype.UUID
+	CacoAcaoID      pgtype.UUID
 	Texto           string
 	Tipo            string
 	Mencionados     []pgtype.UUID
@@ -698,6 +715,7 @@ func (q *Queries) ListarMensagens(ctx context.Context, arg ListarMensagensParams
 			&i.AutorID,
 			&i.DoAgente,
 			&i.PropostaID,
+			&i.CacoAcaoID,
 			&i.Texto,
 			&i.Tipo,
 			&i.Mencionados,
@@ -1092,7 +1110,7 @@ func (q *Queries) TotalNaoLidas(ctx context.Context, arg TotalNaoLidasParams) (i
 }
 
 const verMensagem = `-- name: VerMensagem :one
-SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.caco_acao_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -1109,6 +1127,7 @@ type VerMensagemRow struct {
 	AutorID         pgtype.UUID
 	DoAgente        bool
 	PropostaID      pgtype.UUID
+	CacoAcaoID      pgtype.UUID
 	Texto           string
 	Tipo            string
 	Mencionados     []pgtype.UUID
@@ -1126,6 +1145,7 @@ func (q *Queries) VerMensagem(ctx context.Context, arg VerMensagemParams) (VerMe
 		&i.AutorID,
 		&i.DoAgente,
 		&i.PropostaID,
+		&i.CacoAcaoID,
 		&i.Texto,
 		&i.Tipo,
 		&i.Mencionados,

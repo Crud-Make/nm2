@@ -56,10 +56,10 @@ type Portas struct {
 	Contexto func(ctx context.Context, a Alvo, agora time.Time) (string, error)
 	// Registrar grava em caco_acoes; novo=false quando a chave já existia (não executa de novo).
 	Registrar func(ctx context.Context, a Alvo, rodada pgtype.UUID, acao Acao, chave string) (id pgtype.UUID, novo bool, err error)
-	// Executar faz a ação permitida (criar tarefa, registrar pendência; avisar não faz nada além do aviso).
-	Executar func(ctx context.Context, a Alvo, acao Acao) error
-	// Avisar posta a mensagem do Caco na conversa "Caco — avisos" do responsável.
-	Avisar func(ctx context.Context, a Alvo, texto string) error
+	// Executar faz a ação permitida (criar tarefa, registrar pendência; avisar só avisa) e guarda o que criou na ação id.
+	Executar func(ctx context.Context, a Alvo, id pgtype.UUID, acao Acao) error
+	// Avisar posta a mensagem do Caco, ligada à ação id, na conversa do responsável com o agente.
+	Avisar func(ctx context.Context, a Alvo, id pgtype.UUID, texto string) error
 	// TetoEstourado diz se o teto de IA do mês (023) acabou; SomarGasto soma o custo da chamada.
 	TetoEstourado func(ctx context.Context, tenant pgtype.UUID) bool
 	SomarGasto    func(ctx context.Context, tenant pgtype.UUID, centavos float64)

@@ -21,13 +21,13 @@ apagar ou dinheiro. "alvo" é o id da coisa (prazo, e-mail, pasta, tarefa); "res
 Sem nada a fazer, não chame ferramenta.`
 
 var esquema = json.RawMessage(`{"type":"object","properties":{"alvo":{"type":"string"},"resumo":{"type":"string"},
-"titulo":{"type":"string"},"prazo":{"type":"string","description":"AAAA-MM-DD"},"pasta_id":{"type":"string"}},
+"titulo":{"type":"string"},"prazo":{"type":"string","description":"AAAA-MM-DD"},"cliente_id":{"type":"string","description":"id do cliente da pasta"}},
 "required":["alvo","resumo"]}`)
 
 // Ferramentas é a lista permitida; o que o modelo chamar fora dela é ignorado.
 var Ferramentas = []ia.Ferramenta{
 	{Nome: "criar_tarefa", Descricao: "Cria tarefa para o responsável (titulo, prazo).", Esquema: esquema},
-	{Nome: "registrar_pendencia", Descricao: "Registra pendência na pasta do cliente (pasta_id, titulo).", Esquema: esquema},
+	{Nome: "registrar_pendencia", Descricao: "Registra pendência na pasta do cliente (cliente_id, titulo).", Esquema: esquema},
 	{Nome: "avisar", Descricao: "Só avisa o responsável na conversa de avisos.", Esquema: esquema},
 }
 
@@ -70,14 +70,14 @@ func (r *Rodada) agir(ctx context.Context, a Alvo, rodada pgtype.UUID, c ia.Cham
 		return fmt.Errorf("entrada inválida de %s", c.Nome)
 	}
 	acao := Acao{Tipo: c.Nome, Alvo: in.Alvo, Resumo: in.Resumo, Dados: c.Entrada}
-	_, novo, err := r.Registrar(ctx, a, rodada, acao, acao.Chave(agora))
+	id, novo, err := r.Registrar(ctx, a, rodada, acao, acao.Chave(agora))
 	if err != nil || !novo {
 		return err
 	}
-	if err := r.Executar(ctx, a, acao); err != nil {
+	if err := r.Executar(ctx, a, id, acao); err != nil {
 		return fmt.Errorf("executar %s: %w", c.Nome, err)
 	}
-	return r.Avisar(ctx, a, acao.Resumo)
+	return r.Avisar(ctx, a, id, acao.Resumo)
 }
 
 func permitida(nome string) bool {

@@ -763,3 +763,12 @@ SELECT t.id AS tenant_id, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
        coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
 FROM tenants t LEFT JOIN caco_config c ON c.tenant_id = t.id
 WHERE coalesce(c.ligado, true);
+
+-- name: GravarCacoCriado :exec
+-- Spec 078: guarda o que a ação criou (tarefa ou pendência) para o Desfazer.
+UPDATE caco_acoes SET criado_id = sqlc.narg(criado_id), cliente_id = sqlc.narg(cliente_id)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: CacoResponsavel :one
+-- Spec 078: quem recebe os avisos da rodada (o admin ativo mais antigo).
+SELECT id FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
