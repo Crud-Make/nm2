@@ -11,6 +11,8 @@
   --color-texto-4: var(--texto-4);
   --color-card: var(--card);
   --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
   --color-muted: var(--muted);
   --color-pairar: var(--pairar);
   --color-primary: var(--primary);
