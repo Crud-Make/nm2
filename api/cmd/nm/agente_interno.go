@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -15,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/atendimento"
 	"github.com/Crud-Make/nm2/api/internal/agente/comercial"
+	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
@@ -23,10 +25,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
@@ -55,6 +59,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 			}
 			return ts, err
 		}, m.modelo),
+		Email: email.New(abrirGmail(cfg, pool), m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
@@ -109,5 +114,26 @@ func tetoInterno(cfg config.Config, pool *pgxpool.Pool) orquestrador.Teto {
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
 			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "agente_interno", centavos)
 		},
+	}
+}
+
+// abrirGmail é a porta do módulo processo que abre a caixa do Gmail do tenant para o agente de e-mail (spec 067).
+func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
+	c, err := cifra.New(cfg.ChaveCifra)
+	if err != nil {
+		slog.Error("agente de e-mail: chave de cifra", "erro", err)
+		return func(context.Context, pgtype.UUID) (email.Caixa, error) { return nil, email.ErrDesconectado }
+	}
+	p := processo.New(pool, c, nil)
+	p.LigarGmail(gmailDoAmbiente(), chaveGmail(cfg))
+	return func(ctx context.Context, t pgtype.UUID) (email.Caixa, error) {
+		cx, err := p.CaixaGmail(ctx, t)
+		if errors.Is(err, processo.ErrGmailDesconectado) {
+			return nil, email.ErrDesconectado
+		}
+		if err != nil {
+			return nil, err
+		}
+		return cx, nil
 	}
 }

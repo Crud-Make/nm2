@@ -38,6 +38,7 @@ const (
 	dominioAtend      = "atendimento"
 	dominioEnsino     = "ensino"
 	dominioAcervo     = "acervo"
+	dominioEmail      = "email"
 	dominioNenhum     = "nenhum"
 )
 
@@ -91,7 +92,7 @@ type AgenteDeDominio interface {
 type Agentes struct {
 	Financeiro, Analise, Tarefas                      AgenteDeDominio
 	Agenda, Processos, Comercial, Atendimento, Ensino AgenteDeDominio
-	Acervo                                            AgenteDeDominio
+	Acervo, Email                                     AgenteDeDominio
 }
 
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
@@ -140,6 +141,8 @@ func (n *Interno) agente(dominio string) AgenteDeDominio {
 		return n.agentes.Ensino
 	case dominioAcervo:
 		return n.agentes.Acervo
+	case dominioEmail:
+		return n.agentes.Email
 	}
 	return nil
 }
