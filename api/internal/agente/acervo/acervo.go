@@ -17,7 +17,8 @@ import (
 const prompt = `Você é o agente do acervo interno do escritório. Responde pelo material da base: o histórico do
 ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardados na memória e os e-mails recebidos
 (cada e-mail é um material "E-mail <data> · <assunto>").
-Sempre use consultar_acervo antes de responder (com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ), uma ou mais vezes com palavras diferentes se preciso.
+Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
+(no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
 Em toda resposta cite a fonte: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho trouxer).
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
@@ -68,13 +69,55 @@ type Agente struct {
 // New recebe a busca da base e o modelo da plataforma.
 func New(b Buscar, m ia.Modelo) *Agente { return &Agente{buscar: b, modelo: m} }
 
-// ResponderEquipe responde pela base do tenant de quem perguntou. Guardrail: sem nenhum trecho achado nas buscas
-// desta resposta, o texto é SemAcervo, seja o que for que o modelo escreveu.
+// passosComPrevia: a busca já vem no prompt, então sobra uma rodada de ferramenta e a resposta (Thiago, 16/12/2026:
+// "o Caco está demorando demais").
+const passosComPrevia = 2
+
+// Antecipar começa a busca da pergunta já, em paralelo com o classificador do orquestrador; a função devolvida
+// responde com esses trechos no prompt.
+func (a *Agente) Antecipar(ctx context.Context, tenant, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	ch := make(chan []Trecho, 1)
+	go func() { ch <- a.previa(ctx, tenant, pasta, pergunta) }()
+	return func(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) { return a.responder(ctx, p, <-ch) }
+}
+
+// ResponderEquipe responde pela base do tenant de quem perguntou, com a busca da última fala já no prompt.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	achou := false
+	var pergunta string
+	if n := len(p.Mensagens); n > 0 {
+		pergunta = p.Mensagens[n-1].Texto
+	}
+	return a.responder(ctx, p, a.previa(ctx, p.Quem.TenantID, p.ClienteID, pergunta))
+}
+
+// previa busca a pergunta inteira; falha ou pergunta vazia vira nenhum trecho (o modelo ainda pode buscar).
+func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta string) []Trecho {
+	if pergunta == "" {
+		return nil
+	}
+	if r := []rune(pergunta); len(r) > 1000 {
+		pergunta = string(r[:1000])
+	}
+	ts, err := a.buscar(ctx, tenant, pasta, "", pergunta)
+	if err != nil {
+		return nil
+	}
+	for i := range ts {
+		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
+	}
+	return ts
+}
+
+// responder roda o modelo com a prévia no prompt. Guardrail: sem nenhum trecho achado (prévia ou busca), o texto é
+// SemAcervo, seja o que for que o modelo escreveu.
+func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho) (equipe.Resposta, error) {
+	achou := len(previa) > 0
 	pedido := equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p)
 	pedido.MaxTokens = maxTokens
-	r, err := equipe.Rodar(ctx, a.modelo, pedido, func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
+	b, _ := json.Marshal(previa)
+	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + string(b)
+	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
@@ -88,7 +131,11 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		}
 		achou = achou || (err == nil && len(ts) > 0)
 		return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
-	})
+	}
+	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
+	defer cancelar()
+	texto, uso, usadas, err := equipe.Laco(ctx, a.modelo, pedido, chamar, passosComPrevia)
+	r := equipe.Resposta{Texto: texto, Ferramentas: usadas, Uso: uso}
 	if err == nil && !achou {
 		r.Texto = SemAcervo
 	}
