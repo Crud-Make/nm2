@@ -26,30 +26,55 @@ func montarConhecimento(cfg config.Config, pool *pgxpool.Pool, f *chaves.Fonte, 
 		return nil, fmt.Errorf("montar conhecimento: %w", err)
 	}
 	// Sem Client.Timeout: o prazo é por chamada, pelo contexto (transcricao.PrazoChamada).
-	s.LigarMidia(leitorDeMidia{modelo: modelo, transcritor: transcricao.NovoOpenAI(f.De(chaves.OpenAI), &http.Client{})})
+	s.LigarMidia(leitorDeMidia{modelo: modelo, transcritor: transcricao.NovoOpenAI(f.De(chaves.OpenAI), &http.Client{}),
+		estourado: func(ctx context.Context, t pgtype.UUID) bool { return agente.TetoEstourado(ctx, pool, t, cfg.IATetoMensalDolares) },
+		somar: func(ctx context.Context, t pgtype.UUID, c float64) {
+			agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "leitura_arquivo", c)
+		}})
 	return s, nil
 }
 
-// leitorDeMidia tira o texto da foto pelo modelo com visão e o do áudio pelo Whisper, para a base indexar.
-// shortcut: o custo da foto e do áudio não soma no teto mensal de IA; somar se a base virar gasto relevante.
+// leitorDeMidia tira o texto da foto e do PDF escaneado pelo modelo com visão e o do áudio pelo Whisper, para a
+// base indexar; foto e PDF entram no gasto de IA do mês e param no teto.
+// shortcut: o custo do áudio (Whisper) não soma no teto; somar se a base virar gasto relevante.
 type leitorDeMidia struct {
 	modelo      ia.Modelo
 	transcritor *transcricao.OpenAI
+	estourado   func(context.Context, pgtype.UUID) bool
+	somar       func(context.Context, pgtype.UUID, float64)
 }
 
 const instrucaoFoto = "Transcreva todo o texto visível desta imagem, fiel, e depois descreva em poucas linhas o que ela mostra. " +
 	"Responda só com isso, em português, sem comentários."
 
-func (l leitorDeMidia) LerImagem(ctx context.Context, mime string, dados []byte) (string, error) {
+const instrucaoPDF = "Transcreva o texto deste documento digitalizado, fiel, sem resumir, na ordem das páginas. " +
+	"Responda só com o texto transcrito, sem comentários."
+
+func (l leitorDeMidia) LerImagem(ctx context.Context, tenant pgtype.UUID, mime string, dados []byte) (string, error) {
 	if !ia.ImagemAceita(mime, len(dados)) {
 		return "", nil
 	}
+	return l.ler(ctx, tenant, instrucaoFoto, 4096, ia.Imagem{Tipo: mime, Dados: dados}, "Imagem do material.")
+}
+
+// LerPDF manda a parte do PDF como bloco document (ia.TipoPDF); 32000 tokens de saída cabem ~20 páginas cheias.
+func (l leitorDeMidia) LerPDF(ctx context.Context, tenant pgtype.UUID, dados []byte) (string, error) {
+	return l.ler(ctx, tenant, instrucaoPDF, 32000, ia.Imagem{Tipo: ia.TipoPDF, Dados: dados}, "Documento do material.")
+}
+
+func (l leitorDeMidia) ler(ctx context.Context, tenant pgtype.UUID, instrucao string, maximo int, anexo ia.Imagem, texto string) (string, error) {
+	if l.estourado != nil && l.estourado(ctx, tenant) {
+		return "", conhecimento.ErrTetoIA
+	}
 	r, err := l.modelo.Conversar(ctx, ia.Pedido{
-		Modelo: ia.ModeloRapido, Estavel: instrucaoFoto, MaxTokens: 4096,
-		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Imagens: []ia.Imagem{{Tipo: mime, Dados: dados}}, Texto: "Imagem do material."}},
+		Modelo: ia.ModeloRapido, Estavel: instrucao, MaxTokens: maximo,
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Imagens: []ia.Imagem{anexo}, Texto: texto}},
 	})
+	if l.somar != nil {
+		l.somar(ctx, tenant, r.Uso.CustoCentavos)
+	}
 	if err != nil {
-		return "", fmt.Errorf("ler foto: %w", err)
+		return "", fmt.Errorf("ler %s: %w", anexo.Tipo, err)
 	}
 	return r.Texto, nil
 }
