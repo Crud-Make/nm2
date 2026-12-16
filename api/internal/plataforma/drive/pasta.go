@@ -37,6 +37,10 @@ type Arquivo struct {
 	Tamanho      string    `json:"size"` // int64 em string; ausente no Docs nativo
 	Pais         []string  `json:"parents"`
 	Lixeira      bool      `json:"trashed"`
+	Atalho       struct {
+		Alvo     string `json:"targetId"`
+		AlvoMime string `json:"targetMimeType"`
+	} `json:"shortcutDetails"`
 }
 
 // Nativo diz se é Docs, Planilhas ou Apresentações (vai por export).
@@ -99,7 +103,7 @@ func (p *Pasta) Alterados(ctx context.Context, desde time.Time, limite int) ([]A
 // Arquivo lê um item pelo id (https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get).
 func (p *Pasta) Arquivo(ctx context.Context, id string) (Arquivo, error) {
 	var a Arquivo
-	err := p.json(ctx, "/files/"+url.PathEscape(id)+"?fields=id,name,mimeType,modifiedTime,size,parents,trashed", &a)
+	err := p.json(ctx, "/files/"+url.PathEscape(id)+"?supportsAllDrives=true&fields=id,name,mimeType,modifiedTime,size,parents,trashed", &a)
 	return a, err
 }
 
@@ -198,7 +202,7 @@ func (p *Pasta) Filhos(ctx context.Context, pastaID, pagina string) (itens []Arq
 		"supportsAllDrives":         {"true"},
 		"includeItemsFromAllDrives": {"true"},
 		"pageSize":                  {"200"},
-		"fields":                    {"nextPageToken,files(id,name,mimeType,modifiedTime,size,parents)"},
+		"fields":                    {"nextPageToken,files(id,name,mimeType,modifiedTime,size,parents,shortcutDetails)"},
 	}
 	if pagina != "" {
 		q.Set("pageToken", pagina)
@@ -215,3 +219,6 @@ func (p *Pasta) Filhos(ctx context.Context, pastaID, pagina string) (itens []Arq
 
 // EPasta diz se o item é uma pasta.
 func (a Arquivo) EPasta() bool { return a.Mime == tipoPasta }
+
+// EAtalho diz se o item é um atalho; o alvo vem em Atalho.
+func (a Arquivo) EAtalho() bool { return a.Mime == "application/vnd.google-apps.shortcut" }
