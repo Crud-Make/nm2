@@ -69,6 +69,7 @@ func (e *Entregador) Work(ctx context.Context, job *river.Job[EntregarArgs]) err
 	if a.PorRegra {
 		ctx = PorRegra(ctx)
 	}
+	ctx = ComTentativa(ctx, job.Attempt >= job.MaxAttempts)
 	r := Recebido{TenantID: ev.TenantID, ID: ev.ID, Nome: Nome(ev.Nome), Chave: ev.Chave, Dados: dados, CriadoEm: ev.CriadoEm.Time}
 	if err := rodar(ctx, r); err != nil {
 		return fmt.Errorf("assinante %s, evento %s: %w", a.Assinante, a.EventoID, err)

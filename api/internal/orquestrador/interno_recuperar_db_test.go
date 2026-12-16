@@ -1,6 +1,7 @@
 package orquestrador
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -9,7 +10,6 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
-	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -32,26 +32,65 @@ func (a ambienteInterno) pedidoAberto(t *testing.T, e equipeInterna, idade strin
 	return p
 }
 
+// Job repetido (spec 057-A, PR #604): o pedido aberto é processado de novo e responde normalmente.
 func TestInterno_RetomaPedidoQueCaiuSemResposta(t *testing.T) {
-	a := novoInterno(t)
+	a := novoInterno(t, classificou("financeiro", 0.9))
 	e := a.equipe(t)
+	a.financeiro.resposta = equipe.Resposta{Texto: "Você recebeu R$ 10."}
 	a.pedidoAberto(t, e, "30 seconds")
-	r := eventos.Recebido{TenantID: e.tenant, Nome: chat.EventoPerguntaAoAgente, Dados: eventos.Dados{
-		"conversaId": e.conversa.String(), "mensagemId": e.mensagem.String(), "usuarioId": e.usuario.String()}}
-	if err := a.n.Responder(t.Context(), r); !errors.Is(err, errPedidoEmAndamento) {
+	repetido := eventos.ComTentativa(t.Context(), false)
+	if err := a.n.Responder(repetido, recebidoDe(e, pgtype.UUID{})); !errors.Is(err, errPedidoEmAndamento) {
 		t.Fatalf("pedido recente sem resposta = %v, quer erro para o River tentar depois", err)
 	}
 	if _, err := a.pool.Exec(t.Context(), `UPDATE pedidos_agente_interno SET criada_em = now() - interval '3 minutes'
 		WHERE tenant_id = $1`, e.tenant); err != nil {
 		t.Fatal(err)
 	}
-	a.perguntar(t, e)
-	a.perguntar(t, e)
-	if got := a.respostas(t, e); !slices.Equal(got, []string{textoFalhou}) || len(a.modelo.Pedidos()) != 0 {
-		t.Fatalf("respostas = %q, chamadas ao modelo = %d", got, len(a.modelo.Pedidos()))
+	if err := a.n.Responder(repetido, recebidoDe(e, pgtype.UUID{})); err != nil {
+		t.Fatal(err)
 	}
-	if _, resultado := a.pedido(t, e); resultado.String != resultadoFalhou {
+	if got := a.respostas(t, e); !slices.Equal(got, []string{"Você recebeu R$ 10."}) {
+		t.Fatalf("respostas = %q", got)
+	}
+	if _, resultado := a.pedido(t, e); resultado.String != resultadoRespondeu {
 		t.Fatalf("resultado = %v", resultado)
+	}
+}
+
+// Job interrompido não responde falha; só a última tentativa responde que não deu.
+func TestInterno_InterrompidoSoFalhaNaUltimaTentativa(t *testing.T) {
+	a := novoInterno(t)
+	e := a.equipe(t)
+	p := a.pedidoAberto(t, e, "3 minutes")
+	ctx, cancelar := context.WithCancel(t.Context())
+	cancelar()
+	r := recebidoDe(e, pgtype.UUID{})
+	if err := a.n.processar(eventos.ComTentativa(ctx, false), p, r); !errors.Is(err, context.Canceled) {
+		t.Fatalf("interrompido = %v, quer context.Canceled", err)
+	}
+	if got := a.respostas(t, e); len(got) != 0 {
+		t.Fatalf("interrompido respondeu %q", got)
+	}
+	if err := a.n.processar(eventos.ComTentativa(ctx, true), p, r); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoFalhou}) {
+		t.Fatalf("última tentativa = %q", got)
+	}
+}
+
+// Resposta gravada antes da interrupção: a repetição não responde de novo nem chama o modelo.
+func TestInterno_RepeticaoDoRespondidoNaoDuplica(t *testing.T) {
+	a := novoInterno(t, classificou("financeiro", 0.9))
+	e := a.equipe(t)
+	a.financeiro.resposta = equipe.Resposta{Texto: "Você recebeu R$ 10."}
+	a.perguntar(t, e)
+	chamadas := len(a.modelo.Pedidos())
+	if err := a.n.Responder(eventos.ComTentativa(t.Context(), false), recebidoDe(e, pgtype.UUID{})); err != nil {
+		t.Fatal(err)
+	}
+	if got := a.respostas(t, e); len(got) != 1 || len(a.modelo.Pedidos()) != chamadas || a.financeiro.chamadas() != 1 {
+		t.Fatalf("respostas = %q, modelo %d→%d, agente %d", got, chamadas, len(a.modelo.Pedidos()), a.financeiro.chamadas())
 	}
 }
 
