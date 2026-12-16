@@ -350,18 +350,18 @@ describe("nova pasta e apagar", () => {
     );
   });
 
-  it("apagar pede confirmação e a pasta some da lista", async () => {
+  it("arquivar pede confirmação e a pasta some da lista", async () => {
     montar([exemplo(1), exemplo(2)]);
     fireEvent.click(
       await screen.findByRole("button", {
         name: "Ações da pasta de Cliente Exemplo 01",
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Apagar pasta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar" }));
     const dialogo = screen.getByRole("dialog");
     expect(within(dialogo).getByText("Cliente Exemplo 01")).toBeTruthy();
     fireEvent.click(
-      within(dialogo).getByRole("button", { name: "Apagar pasta" }),
+      within(dialogo).getByRole("button", { name: "Arquivar pasta" }),
     );
     await waitFor(() =>
       expect(screen.queryByText("Cliente Exemplo 01")).toBeNull(),
@@ -379,7 +379,7 @@ describe("nova pasta e apagar", () => {
         name: "Ações da pasta de Cliente Exemplo 01",
       }),
     );
-    expect(screen.queryByRole("button", { name: "Apagar pasta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Arquivar" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Abrir pasta" }));
     expect(aoAbrir).toHaveBeenCalledTimes(1);
   });

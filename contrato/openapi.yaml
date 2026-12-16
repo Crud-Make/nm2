@@ -16944,6 +16944,27 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/definitivo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    delete:
+      operationId: apagarCliente
+      summary: Apaga a pasta de vez (documentos, barema, audiências, propostas, histórico e ações do Caco); tarefas, conversas e memórias ficam sem o cliente. Com recebimentos, 409; de outro escritório ou inexistente, 404 (pedido do Thiago, 16/12/2026)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar dado do cliente de vez é decisão irreversível da equipe
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/modelos-barema:
     get:
       operationId: listarModelosBarema

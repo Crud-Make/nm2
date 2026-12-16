@@ -93,7 +93,7 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
   const contagem = useContagemDeAreas(r.consulta);
   const [visao, setVisao] = useState<Visao>("lista");
   const [novaPasta, setNovaPasta] = useState(false);
-  const [paraApagar, setParaApagar] = useState<PastaDaCarteira>();
+  const [paraApagar, setParaApagar] = useState<{ pasta: PastaDaCarteira; deVez: boolean }>();
   return (
     <main className="min-w-0 space-y-4 p-2 md:p-4">
       <header className="space-y-3">
@@ -118,7 +118,9 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
         comFiltro={r.comFiltro}
         aoLimpar={r.limpar}
         aoIr={r.setPagina}
-        aoApagar={admin ? setParaApagar : undefined}
+        aoApagar={
+          admin ? (pasta, deVez) => setParaApagar({ pasta, deVez }) : undefined
+        }
         aoAbrir={aoAbrir}
       />
       {novaPasta && (
@@ -129,7 +131,8 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
       )}
       {paraApagar !== undefined && (
         <ConfirmarApagar
-          pasta={paraApagar}
+          pasta={paraApagar.pasta}
+          deVez={paraApagar.deVez}
           aoFechar={() => setParaApagar(undefined)}
         />
       )}
@@ -165,7 +168,7 @@ interface PropsDaCarteira {
   comFiltro: boolean;
   aoLimpar: () => void;
   aoIr: (pagina: number) => void;
-  aoApagar: ((p: PastaDaCarteira) => void) | undefined;
+  aoApagar: ((p: PastaDaCarteira, deVez: boolean) => void) | undefined;
   aoAbrir: (id: string) => void;
 }
 
@@ -211,7 +214,7 @@ function Carteira({
 interface PropsDaLista {
   itens: PastaDaCarteira[];
   visao: Visao;
-  aoApagar: ((p: PastaDaCarteira) => void) | undefined;
+  aoApagar: ((p: PastaDaCarteira, deVez: boolean) => void) | undefined;
   aoAbrir: (id: string) => void;
 }
 

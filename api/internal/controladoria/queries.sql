@@ -416,3 +416,23 @@ WHERE h.tenant_id = @tenant_id AND h.autor_id IS NULL AND h.autor_nome = 'Caco'
   AND h.criado_em > coalesce(sqlc.narg(desde)::timestamptz, '-infinity')
 ORDER BY h.criado_em DESC, h.id DESC
 LIMIT 50;
+
+-- name: TravarClienteParaApagar :one
+-- Apagar de vez (pedido do Thiago, 16/12/2026): trava a pasta e conta os recebimentos (FK restrict).
+SELECT (SELECT count(*) FROM recebimentos r WHERE r.tenant_id = @tenant_id AND r.cliente_id = @id)::bigint AS recebimentos
+FROM clientes c WHERE c.tenant_id = @tenant_id AND c.id = @id FOR UPDATE OF c;
+
+-- name: ApagarAcoesCacoDoCliente :exec
+DELETE FROM caco_acoes WHERE tenant_id = @tenant_id AND (cliente_id = @id OR alvo = @id::text);
+
+-- name: ApagarDependentesDoCliente :exec
+-- Filhos sem cascade; históricos, eventos e pendências saem por cascade; tarefas, chat, fontes e memórias ficam com NULL.
+WITH ib AS (DELETE FROM itens_barema WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     au AS (DELETE FROM audiencias WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     pr AS (DELETE FROM propostas WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     pv AS (DELETE FROM pos_venda_contatos WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     cc AS (DELETE FROM clientes_contatos WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid)
+DELETE FROM anexos_cliente WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid;
+
+-- name: ApagarCliente :exec
+DELETE FROM clientes WHERE tenant_id = @tenant_id AND id = @id;

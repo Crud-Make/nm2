@@ -52,6 +52,20 @@ func (q *Queries) AnexoPorHash(ctx context.Context, arg AnexoPorHashParams) (Ane
 	return i, err
 }
 
+const apagarAcoesCacoDoCliente = `-- name: ApagarAcoesCacoDoCliente :exec
+DELETE FROM caco_acoes WHERE tenant_id = $1 AND (cliente_id = $2 OR alvo = $2::text)
+`
+
+type ApagarAcoesCacoDoClienteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarAcoesCacoDoCliente(ctx context.Context, arg ApagarAcoesCacoDoClienteParams) error {
+	_, err := q.db.Exec(ctx, apagarAcoesCacoDoCliente, arg.TenantID, arg.ID)
+	return err
+}
+
 const apagarAnexo = `-- name: ApagarAnexo :one
 DELETE FROM anexos_cliente WHERE tenant_id = $1 AND id = $2 RETURNING midia_id
 `
@@ -66,6 +80,40 @@ func (q *Queries) ApagarAnexo(ctx context.Context, arg ApagarAnexoParams) (pgtyp
 	var midia_id pgtype.UUID
 	err := row.Scan(&midia_id)
 	return midia_id, err
+}
+
+const apagarCliente = `-- name: ApagarCliente :exec
+DELETE FROM clientes WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarClienteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ApagarCliente(ctx context.Context, arg ApagarClienteParams) error {
+	_, err := q.db.Exec(ctx, apagarCliente, arg.TenantID, arg.ID)
+	return err
+}
+
+const apagarDependentesDoCliente = `-- name: ApagarDependentesDoCliente :exec
+WITH ib AS (DELETE FROM itens_barema WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     au AS (DELETE FROM audiencias WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     pr AS (DELETE FROM propostas WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     pv AS (DELETE FROM pos_venda_contatos WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
+     cc AS (DELETE FROM clientes_contatos WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid)
+DELETE FROM anexos_cliente WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid
+`
+
+type ApagarDependentesDoClienteParams struct {
+	Column1 pgtype.UUID
+	Column2 pgtype.UUID
+}
+
+// Filhos sem cascade; históricos, eventos e pendências saem por cascade; tarefas, chat, fontes e memórias ficam com NULL.
+func (q *Queries) ApagarDependentesDoCliente(ctx context.Context, arg ApagarDependentesDoClienteParams) error {
+	_, err := q.db.Exec(ctx, apagarDependentesDoCliente, arg.Column1, arg.Column2)
+	return err
 }
 
 const apagarItensModeloBarema = `-- name: ApagarItensModeloBarema :exec
@@ -1600,6 +1648,24 @@ type SoltarItemDoAnexoParams struct {
 func (q *Queries) SoltarItemDoAnexo(ctx context.Context, arg SoltarItemDoAnexoParams) error {
 	_, err := q.db.Exec(ctx, soltarItemDoAnexo, arg.TenantID, arg.AnexoID)
 	return err
+}
+
+const travarClienteParaApagar = `-- name: TravarClienteParaApagar :one
+SELECT (SELECT count(*) FROM recebimentos r WHERE r.tenant_id = $1 AND r.cliente_id = $2)::bigint AS recebimentos
+FROM clientes c WHERE c.tenant_id = $1 AND c.id = $2 FOR UPDATE OF c
+`
+
+type TravarClienteParaApagarParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Apagar de vez (pedido do Thiago, 16/12/2026): trava a pasta e conta os recebimentos (FK restrict).
+func (q *Queries) TravarClienteParaApagar(ctx context.Context, arg TravarClienteParaApagarParams) (int64, error) {
+	row := q.db.QueryRow(ctx, travarClienteParaApagar, arg.TenantID, arg.ID)
+	var recebimentos int64
+	err := row.Scan(&recebimentos)
+	return recebimentos, err
 }
 
 const verPasta = `-- name: VerPasta :one
