@@ -19,22 +19,7 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
   const consulta = useMateriais();
   const [criando, setCriando] = useState(false);
   return (
-    <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div className="space-y-1">
-          <h1 className="flex items-center gap-2 text-lg font-semibold">
-            <img
-              src="/caco.webp"
-              alt="Caco"
-              className="h-8 w-auto rounded-md bg-white px-2 py-1"
-            />
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Documentos que o Caco consulta antes de responder dúvida de fato.
-            {!admin && " Só um admin inclui ou muda material."}
-          </p>
-        </div>
-      </div>
+    <main className="max-w-5xl space-y-6 p-4 md:px-10">
       {ensinar}
       {identidade && (
         <details className="rounded-lg border">
@@ -46,6 +31,11 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
       )}
       <Secao titulo="Materiais">
         <div className="space-y-6">
+          {!admin && (
+            <p className="text-sm text-muted-foreground">
+              Só um admin inclui ou muda material.
+            </p>
+          )}
           {admin && !criando && (
             <Button onClick={() => setCriando(true)}>Novo material</Button>
           )}

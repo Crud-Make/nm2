@@ -176,7 +176,7 @@ const conhecimento = createRoute({
       <TelaDoConhecimento
         admin={usuario.papel === "admin"}
         ensinar={
-          <div className="h-[75vh] overflow-hidden rounded-lg border">
+          <div className="h-[calc(100dvh-3.5rem-2rem)] overflow-hidden rounded-lg border">
             <AssistenteDoEscritorio />
           </div>
         }
