@@ -6,6 +6,7 @@ import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
 import { Markdown } from "./markdown";
 import { BotaoOuvir } from "./ouvir-respostas";
+import { DesfazerDaMensagem } from "./painel-do-caco";
 
 export const NOME_DO_AGENTE = "Caco";
 
@@ -55,6 +56,7 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
           />
         )}
         {doAgente && m.texto !== "" && <BotaoOuvir id={m.id} />}
+        {doAgente && m.cacoAcaoId !== undefined && <DesfazerDaMensagem id={m.cacoAcaoId} />}
         <Hora iso={m.criadaEm} />
       </div>
     </li>

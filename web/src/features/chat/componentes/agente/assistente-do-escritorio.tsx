@@ -14,6 +14,7 @@ import { useSair } from "../../api/painel";
 import { useConversas, type ConversaChat } from "../../api/chat";
 import { ConversaDoAgente } from "./conversa-do-agente";
 import { PastaDoCaco } from "./pasta-do-caco";
+import { PainelDoCaco } from "./painel-do-caco";
 
 // título da conversa no menu: o começo da última mensagem, como num app de IA
 function titulo(c: ConversaChat) {
@@ -27,6 +28,7 @@ function Menu(p: {
   aoAbrir: (c: ConversaChat) => void;
   aoApagar: (c: ConversaChat) => void;
   aoNova: () => void;
+  aoPainel: () => void;
   criando: boolean;
 }) {
   return (
@@ -38,6 +40,9 @@ function Menu(p: {
         disabled={p.criando}
       >
         + Nova conversa
+      </Button>
+      <Button variante="contorno" className="justify-start rounded-full" onClick={p.aoPainel}>
+        O que o Caco lembra e fez
       </Button>
       <p className="px-3 pt-2 text-xs text-muted-foreground">Conversas</p>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
@@ -129,6 +134,7 @@ function Assistente({ principal }: { principal: ConversaChat }) {
   const nova = useNovaConversaDoAgente();
   const [aberta, setAberta] = useState<ConversaChat>();
   const [menu, setMenu] = useState(false);
+  const [painel, setPainel] = useState(false);
   const conversas = (lista.data ?? [])
     .filter((c) => c.tipo === "agente")
     .toSorted(maisNovaPrimeiro);
@@ -137,6 +143,7 @@ function Assistente({ principal }: { principal: ConversaChat }) {
   const abrir = (c: ConversaChat) => {
     setAberta(c);
     setMenu(false);
+    setPainel(false);
   };
   return (
     <div className="relative flex h-full min-h-0">
@@ -153,16 +160,31 @@ function Assistente({ principal }: { principal: ConversaChat }) {
               void qc.invalidateQueries({ queryKey: chaveDaConversa });
           }}
           aoNova={() => nova.mutate(undefined, { onSuccess: abrir })}
+          aoPainel={() => {
+            setPainel(true);
+            setMenu(false);
+          }}
           criando={nova.isPending}
         />
       </Gaveta>
       <div className="flex min-w-0 flex-1 flex-col">
-        <ConversaDoAgente
-          key={atual.id}
-          conversa={atual}
-          aoVoltar={() => setMenu(true)}
-          menu
-        />
+        {painel ? (
+          <>
+            <div className="flex gap-2 border-b px-4 py-2">
+              <Button variante="contorno" className="h-7 text-xs" onClick={() => setPainel(false)}>
+                Voltar à conversa
+              </Button>
+            </div>
+            <PainelDoCaco />
+          </>
+        ) : (
+          <ConversaDoAgente
+            key={atual.id}
+            conversa={atual}
+            aoVoltar={() => setMenu(true)}
+            menu
+          />
+        )}
       </div>
     </div>
   );
