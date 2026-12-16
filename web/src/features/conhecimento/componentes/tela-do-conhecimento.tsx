@@ -35,7 +35,7 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
           </p>
         </div>
       </div>
-      {ensinar && <Secao titulo="Ensinar">{ensinar}</Secao>}
+      {ensinar}
       {identidade && (
         <details className="rounded-lg border">
           <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
