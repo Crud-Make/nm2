@@ -42,7 +42,7 @@ import (
 var versao = "dev"
 
 const uso = "uso: nm servidor | nm migrar | nm conectar-outlook <tenant-id> | nm criar-admin -email E -nome N -escritorio X | " +
-	"nm gravar-token -canal whatsapp|instagram -tenant T -conta ID < arquivo-do-token | nm teto-ia <tenant-id> <dolares>|padrao | nm reler-sem-texto | nm vincular-importados | nm drive-reprocessar | nm drive-importar-pasta <link>"
+	"nm gravar-token -canal whatsapp|instagram -tenant T -conta ID < arquivo-do-token | nm teto-ia <tenant-id> <dolares>|padrao | nm reler-sem-texto | nm vincular-importados | nm drive-reprocessar | nm drive-importar-pasta <link> | nm mascarar-senhas"
 
 func main() {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
@@ -82,6 +82,8 @@ func executar(args []string) error {
 		return driveReprocessar(ctx, cfg)
 	case len(args) == 2 && args[0] == "drive-importar-pasta":
 		return driveImportarPasta(ctx, cfg, args[1])
+	case len(args) == 1 && args[0] == "mascarar-senhas":
+		return mascararSenhas(ctx, cfg)
 	case len(args) == 1 && args[0] == "reler-sem-texto":
 		return relerSemTexto(ctx, cfg)
 	case len(args) == 3 && args[0] == "teto-ia":
