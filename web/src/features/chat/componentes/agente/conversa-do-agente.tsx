@@ -157,7 +157,10 @@ export function ConversaDoAgente(p: {
           {p.menu ? "☰" : "Voltar"}
         </Button>
         {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
-        <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
+        <div className="min-w-0">
+          <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
+          <p className="truncate text-xs text-muted-foreground">Inteligência Raiz</p>
+        </div>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
         <Conectores />
         <Button
