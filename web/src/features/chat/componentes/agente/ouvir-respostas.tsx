@@ -117,7 +117,7 @@ export function ChaveOuvirRespostas(p: {
   aoTrocar: (v: boolean) => void;
 }) {
   return (
-    <label className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground">
+    <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <input
         type="checkbox"
         role="switch"
