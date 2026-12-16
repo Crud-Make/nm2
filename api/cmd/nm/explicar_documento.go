@@ -64,16 +64,37 @@ func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, 
 	return strings.TrimSpace(r.Texto)
 }
 
-// lancar passa o documento ao agente da controladoria (spec 077, item 4): ele acha ou cria a pasta, guarda e registra
-// pendência sozinho; volta o que ele diz, ou vazio sem modelo, com o teto estourado ou na falha.
+// lancar passa o documento ao agente da controladoria (spec 077, item 4): ele acha ou cria a pasta e registra pendência;
+// o documento vai para a pasta em código mesmo que o modelo não chame a ferramenta. Sem pasta na tela, usa a última
+// pasta usada pelo Caco com essa pessoa. Volta o que o agente diz, ou vazio.
 func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte, explicacao string) string {
-	if o.modelo == nil || o.pasta == nil || o.teto.Estourado(ctx, quem.TenantID) {
+	if o.pasta == nil {
+		return ""
+	}
+	chave := quem.TenantID.String() + "|" + quem.UsuarioID.String()
+	if !pasta.Valid && o.ultimas != nil {
+		if v, ok := o.ultimas.Load(chave); ok {
+			pasta = v.(pgtype.UUID)
+		}
+	}
+	if o.modelo == nil || o.teto.Estourado(ctx, quem.TenantID) {
+		if pasta.Valid {
+			if err := o.porta.GuardarDocumento(ctx, quem, pasta, "", nome, dados); err != nil {
+				slog.WarnContext(ctx, "agente_interno.arquivar_sem_modelo", "tenant_id", quem.TenantID.String(), "erro", err)
+			}
+		}
 		return ""
 	}
 	texto := "Anexei o arquivo " + nome + ". Lance na pasta do cliente.\n\nO que o documento diz:\n" + explicacao
-	r, err := o.pasta.Lancar(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), ClienteID: pasta,
+	r, usada, err := o.pasta.LancarDocumento(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), ClienteID: pasta,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}}, agctl.Documento{Nome: nome, Dados: dados})
 	o.teto.Somar(ctx, quem.TenantID, r.Uso.CustoCentavos)
+	if usada.Valid && o.ultimas != nil {
+		o.ultimas.Store(chave, usada)
+	}
+	if !usada.Valid {
+		slog.WarnContext(ctx, "agente_interno.documento_sem_pasta", "tenant_id", quem.TenantID.String())
+	}
 	if err != nil {
 		slog.WarnContext(ctx, "agente_interno.lancar_controladoria", "tenant_id", quem.TenantID.String(), "erro", err)
 		return ""

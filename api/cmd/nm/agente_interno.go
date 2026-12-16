@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -78,7 +79,9 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 // 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
 func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos, arq controladoria.Arquivos) ouvidoComMemoria {
 	teto := tetoInterno(cfg, pool)
-	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto, agctl.New(portaControladoria{pool, arq, m.base}, m.modelo).ComDatajud(novoDatajud(cfg))}
+	porta := portaControladoria{pool, arq, m.base}
+	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto,
+		agctl.New(porta, m.modelo).ComDatajud(novoDatajud(cfg)), porta, &sync.Map{}}
 }
 
 // ouvidoComMemoria junta o ouvido do áudio com a memória: documento anexado na conversa com o agente vira material
@@ -89,6 +92,9 @@ type ouvidoComMemoria struct {
 	modelo ia.Modelo
 	teto   orquestrador.Teto
 	pasta  *agctl.Agente
+	porta  portaControladoria
+	// shortcut: última pasta por pessoa só em memória (perde no restart), trocar por consulta ao histórico se precisar
+	ultimas *sync.Map
 }
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.

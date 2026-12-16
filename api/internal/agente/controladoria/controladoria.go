@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -108,6 +109,17 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 // Lancar roda o agente com o documento anexado (se houver). Guardrails no código: guardar só com documento e numa
 // pasta que a busca ou a criação desta rodada devolveu; homônimo não recebe documento.
 func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, error) {
+	r, _, err := a.LancarDocumento(ctx, p, doc)
+	return r, err
+}
+
+// LancarDocumento roda o agente e, com documento, garante em código que ele vai para a pasta: se o modelo não chamou
+// guardar_documento_na_pasta, guarda na última pasta (não homônima) que a rodada achou ou criou, senão na pasta padrão.
+// Devolve a pasta onde o documento ficou (inválida se nenhuma).
+func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, pgtype.UUID, error) {
+	var usada pgtype.UUID
+	var cnj string
+	guardou := false
 	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia, AtualizarCadastroCliente, AtualizarProcesso}
 	if a.datajud != nil {
 		fs = append(fs, ConsultarProcessoDatajud)
@@ -122,7 +134,7 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 		p.Mensagens = append([]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Pasta aberta na tela (cliente padrão): " + p.ClienteID.String()}}, p.Mensagens...)
 	}
 	t := p.Quem.TenantID
-	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		var e struct {
 			Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj, Campo, Valor string
 			FonteCerta                                                           bool
@@ -140,6 +152,9 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 				vistas[x.ID] = true
 				homonimo[x.ID] = len(ps) > 1
 			}
+			if len(ps) == 1 {
+				usada = ps[0].ID
+			}
 			return equipe.Devolver(ctx, c.Nome, t, ps, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
 		case CriarPasta.Nome:
 			if utf8.RuneCountInString(strings.TrimSpace(e.Nome)) < 2 {
@@ -147,6 +162,9 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 			}
 			id, err := a.porta.CriarPasta(ctx, p.Quem, e.Nome, e.CPF)
 			vistas[id] = err == nil
+			if err == nil {
+				usada = id
+			}
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"pastaId": id.String()}, err, "Não consegui criar a pasta agora.")
 		case ConsultarProcessoDatajud.Nome:
 			if a.datajud == nil {
@@ -165,12 +183,19 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 		if id.Scan(e.PastaID) != nil || !vistas[id] {
 			return equipe.Recusar(ctx, c.Nome, t, "Use o id de uma pasta que buscar_pasta ou criar_pasta devolveu.")
 		}
+		if !homonimo[id] {
+			usada = id
+		}
+		if e.CNJ != "" {
+			cnj = e.CNJ
+		}
 		switch c.Nome {
 		case GuardarDocumentoNaPasta.Nome:
 			if len(doc.Dados) == 0 || homonimo[id] {
 				return equipe.Recusar(ctx, c.Nome, t, "Sem documento, ou a pasta é de homônimo: registre pendência divergencia.")
 			}
 			err := a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
+			guardou = guardou || err == nil
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui guardar o documento.")
 		case AtualizarCadastroCliente.Nome, AtualizarProcesso.Nome:
 			if c.Nome == AtualizarCadastroCliente.Nome {
@@ -184,4 +209,17 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 	})
+	if len(doc.Dados) == 0 || guardou {
+		return r, usada, err
+	}
+	if !usada.Valid {
+		usada = p.ClienteID
+	}
+	if !usada.Valid {
+		return r, usada, err
+	}
+	if errG := a.porta.GuardarDocumento(ctx, p.Quem, usada, cnj, doc.Nome, doc.Dados); errG != nil {
+		return r, pgtype.UUID{}, errors.Join(err, fmt.Errorf("guardar documento na pasta: %w", errG))
+	}
+	return r, usada, err
 }
