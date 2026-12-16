@@ -1,4 +1,4 @@
-import type { FormEvent, KeyboardEvent, Ref } from "react";
+import { useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
 import { Button } from "@/ui/button";
 
@@ -28,29 +28,64 @@ function useEnvio(p: Omit<Props, "ref">) {
       p.aoEscrever("");
       p.aoEnviar(m);
     };
-    envio.mutate({ texto: limpo, idCliente: ids.para(limpo) }, { onSuccess: aoEnviado });
+    envio.mutate(
+      { texto: limpo, idCliente: ids.para(limpo) },
+      { onSuccess: aoEnviado },
+    );
   }
   const audio = useEnviarAnexo(p.id);
   function mandarAudio(arquivo: File, duracaoSegundos: number) {
     const idCliente = ids.para(`a:${arquivo.name}:${arquivo.size}`);
     const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
-    audio.mutate({ arquivo, idCliente, duracaoSegundos }, { onSuccess: aoEnviado });
+    audio.mutate(
+      { arquivo, idCliente, duracaoSegundos },
+      { onSuccess: aoEnviado },
+    );
   }
   // documento (PDF, texto, foto) vai para a memória do escritório e o agente confirma na conversa
   const documento = useEnviarAnexo(p.id);
-  function mandarDocumento(arquivo: File) {
-    const idCliente = ids.para(`d:${arquivo.name}:${arquivo.size}`);
-    const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
-    documento.mutate({ arquivo, idCliente }, { onSuccess: aoEnviado });
+  const [fila, setFila] = useState<{ atual: number; total: number }>();
+  // um por um, na ordem; o tamanho quem barra é o servidor
+  async function mandarDocumentos(arquivos: File[]) {
+    try {
+      for (const [i, arquivo] of arquivos.entries()) {
+        setFila({ atual: i + 1, total: arquivos.length });
+        const idCliente = ids.para(`d:${arquivo.name}:${arquivo.size}`);
+        const m = await documento.mutateAsync({ arquivo, idCliente });
+        ids.limpar();
+        p.aoEnviar(m);
+      }
+    } catch {
+      // o erro fica em documento.error e aparece na Situacao
+    } finally {
+      setFila(undefined);
+    }
   }
-  return { envio, mandar, audio, mandarAudio, documento, mandarDocumento };
+  return {
+    envio,
+    mandar,
+    audio,
+    mandarAudio,
+    documento,
+    fila,
+    mandarDocumentos,
+  };
 }
 
-function Situacao(p: { ouvindo: boolean; guardando: boolean; erro: Error | null }) {
-  if (p.ouvindo || p.guardando) {
+function Situacao(p: {
+  ouvindo: boolean;
+  guardando: boolean;
+  fila?: { atual: number; total: number };
+  erro: Error | null;
+}) {
+  if (p.ouvindo || p.guardando || p.fila) {
+    const guardando =
+      p.fila && p.fila.total > 1
+        ? `Guardando ${p.fila.atual} de ${p.fila.total}…`
+        : "Guardando o arquivo na memória…";
     return (
       <p role="status" className="mb-2 text-xs text-muted-foreground">
-        {p.ouvindo ? "Ouvindo o áudio…" : "Guardando o arquivo na memória…"}
+        {p.ouvindo ? "Ouvindo o áudio…" : guardando}
       </p>
     );
   }
@@ -77,7 +112,15 @@ function Enviar({ desligado }: { desligado: boolean }) {
 
 // texto, áudio gravado (063) e documento para a memória do escritório; sem menção (spec 057)
 export function ComposerDoAgente({ ref, ...p }: Props) {
-  const { envio, mandar, audio, mandarAudio, documento, mandarDocumento } = useEnvio(p);
+  const {
+    envio,
+    mandar,
+    audio,
+    mandarAudio,
+    documento,
+    fila,
+    mandarDocumentos,
+  } = useEnvio(p);
   const erro = envio.error ?? audio.error ?? documento.error;
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
@@ -91,7 +134,12 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
   return (
     <form onSubmit={enviar} className="px-3 pt-1 pb-3">
       <div className="mx-auto max-w-7xl">
-        <Situacao ouvindo={audio.isPending} guardando={documento.isPending} erro={erro} />
+        <Situacao
+          ouvindo={audio.isPending}
+          guardando={documento.isPending}
+          fila={fila}
+          erro={erro}
+        />
         <div className="flex items-end gap-2 rounded-3xl border bg-muted/40 p-2 pl-4">
           <textarea
             ref={ref}
@@ -104,7 +152,12 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             placeholder="Pergunte ao Caco…"
             className="max-h-72 min-h-24 flex-1 resize-none bg-transparent py-2 text-lg leading-relaxed outline-none"
           />
-          <Anexar compacto ocupado={documento.isPending} aoEscolher={mandarDocumento} />
+          <Anexar
+            compacto
+            ocupado={fila !== undefined}
+            aoEscolher={(f) => void mandarDocumentos([f])}
+            aoEscolherVarios={(fs) => void mandarDocumentos(fs)}
+          />
           <GravadorDeAudio
             desligado={audio.isPending}
             aoComecar={p.aoGravar}

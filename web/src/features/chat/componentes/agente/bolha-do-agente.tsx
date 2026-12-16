@@ -10,7 +10,9 @@ export const NOME_DO_AGENTE = "Caco";
 
 function Hora({ iso }: { iso: string }) {
   return (
-    <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">{horaDaMensagem(iso)}</p>
+    <p className="mt-1 text-[10px] text-muted-foreground tabular-nums">
+      {horaDaMensagem(iso)}
+    </p>
   );
 }
 
@@ -45,7 +47,11 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
             <p className="break-words whitespace-pre-wrap">{m.texto}</p>
           ))}
         {doAgente && m.propostaId !== undefined && (
-          <CartaoDaProposta id={m.propostaId} conversaId={m.conversaId} aoCorrigir={p.aoCorrigir} />
+          <CartaoDaProposta
+            id={m.propostaId}
+            conversaId={m.conversaId}
+            aoCorrigir={p.aoCorrigir}
+          />
         )}
         <Hora iso={m.criadaEm} />
       </div>

@@ -1,8 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 
 import type { PropostaAgente } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
@@ -78,7 +92,9 @@ const servidor = setupServer(
     lidas++;
     return new HttpResponse(null, { status: 204 });
   }),
-  http.get("*/v1/chat/conversas/:id/mensagens", () => HttpResponse.json({ itens: mensagens })),
+  http.get("*/v1/chat/conversas/:id/mensagens", () =>
+    HttpResponse.json({ itens: mensagens }),
+  ),
   http.post("*/v1/chat/conversas/:id/mensagens", async ({ request }) => {
     const body = (await request.json()) as { texto?: string };
     const nova = mensagem({
@@ -93,21 +109,27 @@ const servidor = setupServer(
     leiturasDaProposta++;
     return HttpResponse.json(proposta);
   }),
-  http.post("*/v1/agente-interno/propostas/:id/aceitar", async ({ request }) => {
-    corpoAceite = await request.json();
-    if (statusAceite !== 200) {
-      return HttpResponse.json({ title: "Já decidida" }, { status: statusAceite });
-    }
-    proposta = { ...proposta, status: "aceita", faltando: [] };
-    if (proposta.tipo !== "tarefa.criar") {
-      return HttpResponse.json({
-        proposta,
-        texto: "Reunião marcada para 03/12 às 15h.",
-      });
-    }
-    proposta = { ...proposta, tarefaId: TAREFA };
-    return HttpResponse.json({ proposta, tarefa: { id: TAREFA } });
-  }),
+  http.post(
+    "*/v1/agente-interno/propostas/:id/aceitar",
+    async ({ request }) => {
+      corpoAceite = await request.json();
+      if (statusAceite !== 200) {
+        return HttpResponse.json(
+          { title: "Já decidida" },
+          { status: statusAceite },
+        );
+      }
+      proposta = { ...proposta, status: "aceita", faltando: [] };
+      if (proposta.tipo !== "tarefa.criar") {
+        return HttpResponse.json({
+          proposta,
+          texto: "Reunião marcada para 03/12 às 15h.",
+        });
+      }
+      proposta = { ...proposta, tarefaId: TAREFA };
+      return HttpResponse.json({ proposta, tarefa: { id: TAREFA } });
+    },
+  ),
   http.post("*/v1/agente-interno/propostas/:id/recusar", () => {
     proposta = { ...proposta, status: "recusada" };
     return HttpResponse.json(proposta);
@@ -154,12 +176,16 @@ describe("conversa do agente da equipe", () => {
   it("sem mensagens, abre direto no campo, sem exemplos", async () => {
     montar();
     expect(await screen.findByLabelText("Mensagem")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Tenho prazo fatal esta semana?" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Tenho prazo fatal esta semana?" }),
+    ).toBeNull();
     expect(screen.queryByRole("button", { name: "Anexar" })).toBeNull();
   });
 
   it("a bolha do agente leva o nome do agente, nunca Colaborador", async () => {
-    mensagens = [mensagem({ id: "m1", doAgente: true, texto: "Entraram R$ 1.234,56." })];
+    mensagens = [
+      mensagem({ id: "m1", doAgente: true, texto: "Entraram R$ 1.234,56." }),
+    ];
     montar();
     expect(await screen.findByText("Entraram R$ 1.234,56.")).toBeTruthy();
     expect(screen.getAllByText("Caco").length).toBeGreaterThan(1);
@@ -195,7 +221,10 @@ describe("leitura da conversa do agente", () => {
     const qc = montar();
     expect(await screen.findByText("Quanto entrou?")).toBeTruthy();
     await waitFor(() => expect(lidas).toBe(1));
-    mensagens = [...mensagens, mensagem({ id: "r1", doAgente: true, texto: "R$ 10,00" })];
+    mensagens = [
+      ...mensagens,
+      mensagem({ id: "r1", doAgente: true, texto: "R$ 10,00" }),
+    ];
     await qc.invalidateQueries({ queryKey: ["chat"] });
     expect(await screen.findByText("R$ 10,00")).toBeTruthy();
     await waitFor(() => expect(lidas).toBe(2));
@@ -215,7 +244,9 @@ describe("cartão da proposta", () => {
   it("aviso chat.* do SSE não relê a proposta do cartão", async () => {
     comCartao();
     const qc = montar();
-    expect(await screen.findByRole("button", { name: "Corrigir" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Corrigir" }),
+    ).toBeTruthy();
     expect(leiturasDaProposta).toBe(1);
     await qc.invalidateQueries({ queryKey: ["chat"] });
     await new Promise((r) => setTimeout(r, 50));
@@ -259,7 +290,9 @@ describe("cartão da proposta", () => {
     statusAceite = 409;
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Criar" }));
-    expect(await screen.findByText("Esta proposta já foi decidida ou expirou.")).toBeTruthy();
+    expect(
+      await screen.findByText("Esta proposta já foi decidida ou expirou."),
+    ).toBeTruthy();
   });
 });
 
@@ -277,16 +310,22 @@ describe("cartão de ação", () => {
 
   it("mostra o resumo e só Confirmar e Cancelar", async () => {
     montar();
-    expect(await screen.findByRole("button", { name: "Confirmar" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Confirmar" }),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Cancelar" })).toBeTruthy();
-    expect(screen.getByText(/Marcar reunião com Carlos/).textContent).toContain("\n");
+    expect(screen.getByText(/Marcar reunião com Carlos/).textContent).toContain(
+      "\n",
+    );
     expect(screen.queryByRole("button", { name: "Criar" })).toBeNull();
   });
 
   it("Confirmar chama o aceite e mostra o texto", async () => {
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Confirmar" }));
-    expect(await screen.findByText("Reunião marcada para 03/12 às 15h.")).toBeTruthy();
+    expect(
+      await screen.findByText("Reunião marcada para 03/12 às 15h."),
+    ).toBeTruthy();
     expect(corpoAceite).toEqual({});
   });
 

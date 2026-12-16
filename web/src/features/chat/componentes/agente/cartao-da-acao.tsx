@@ -1,7 +1,11 @@
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
-import { useAceitarProposta, useRecusarProposta, type PropostaAgente } from "../../api/agente";
+import {
+  useAceitarProposta,
+  useRecusarProposta,
+  type PropostaAgente,
+} from "../../api/agente";
 import { textoDoErro } from "../../formatacao";
 
 function mensagemDoErro(erro: unknown): string {
@@ -12,13 +16,19 @@ function mensagemDoErro(erro: unknown): string {
   return "Não foi possível concluir agora. Tente de novo.";
 }
 
-function desfecho(status: PropostaAgente["status"], texto: string | undefined): string {
+function desfecho(
+  status: PropostaAgente["status"],
+  texto: string | undefined,
+): string {
   if (status === "aceita") return texto ?? "Feito";
   return status === "recusada" ? "Cancelada" : "Expirou";
 }
 
 // proposta fora de tarefa.criar (spec 063): só o resumo do que será feito, confirmar ou cancelar
-export function CartaoDaAcao(p: { proposta: PropostaAgente; conversaId: string }) {
+export function CartaoDaAcao(p: {
+  proposta: PropostaAgente;
+  conversaId: string;
+}) {
   const { proposta } = p;
   // o mutation fica aqui, acima do status: o texto do aceite só vem na resposta e some se o componente desmontar
   const aceitar = useAceitarProposta(proposta.id, p.conversaId);
@@ -27,7 +37,9 @@ export function CartaoDaAcao(p: { proposta: PropostaAgente; conversaId: string }
   const erro = aceitar.error ?? recusar.error;
   return (
     <>
-      <p className="text-xs break-words whitespace-pre-wrap">{proposta.resumo}</p>
+      <p className="text-xs break-words whitespace-pre-wrap">
+        {proposta.resumo}
+      </p>
       {proposta.status === "aberta" ? (
         <>
           {erro !== null && (
@@ -36,7 +48,11 @@ export function CartaoDaAcao(p: { proposta: PropostaAgente; conversaId: string }
             </p>
           )}
           <div className="mt-2 flex gap-2">
-            <Button className="h-8 text-xs" disabled={ocupado} onClick={() => aceitar.mutate({})}>
+            <Button
+              className="h-8 text-xs"
+              disabled={ocupado}
+              onClick={() => aceitar.mutate({})}
+            >
               {aceitar.isPending ? "Fazendo..." : "Confirmar"}
             </Button>
             <Button

@@ -12,7 +12,11 @@ function ListaDePessoas(p: {
   aoEscolher: (id: string) => void;
 }) {
   if (p.pessoas.length === 0) {
-    return <p className="py-8 text-center text-sm text-muted-foreground">Ninguém encontrado</p>;
+    return (
+      <p className="py-8 text-center text-sm text-muted-foreground">
+        Ninguém encontrado
+      </p>
+    );
   }
   return (
     <div className="max-h-72 space-y-1 overflow-y-auto">
@@ -34,17 +38,27 @@ function ListaDePessoas(p: {
   );
 }
 
-export function AbaDireta(p: { pessoas: Pessoa[]; aoCriar: (c: ConversaChat) => void }) {
+export function AbaDireta(p: {
+  pessoas: Pessoa[];
+  aoCriar: (c: ConversaChat) => void;
+}) {
   const abrir = useAbrirDireta();
   const [busca, setBusca] = useState("");
   const [erro, setErro] = useState<string>();
   const termo = busca.trim().toLowerCase();
-  const visiveis = p.pessoas.filter((pessoa) => pessoa.nome.toLowerCase().includes(termo));
+  const visiveis = p.pessoas.filter((pessoa) =>
+    pessoa.nome.toLowerCase().includes(termo),
+  );
   const escolher = (id: string) =>
     abrir.mutate(id, {
       onSuccess: (conversa) => p.aoCriar(conversa),
       onError: (falha) =>
-        setErro(textoDoErro(falha, "Não foi possível abrir a conversa. Tente de novo.")),
+        setErro(
+          textoDoErro(
+            falha,
+            "Não foi possível abrir a conversa. Tente de novo.",
+          ),
+        ),
     });
   return (
     <div className="space-y-3">
@@ -60,7 +74,11 @@ export function AbaDireta(p: { pessoas: Pessoa[]; aoCriar: (c: ConversaChat) => 
           {erro}
         </p>
       )}
-      <ListaDePessoas pessoas={visiveis} ocupado={abrir.isPending} aoEscolher={escolher} />
+      <ListaDePessoas
+        pessoas={visiveis}
+        ocupado={abrir.isPending}
+        aoEscolher={escolher}
+      />
     </div>
   );
 }

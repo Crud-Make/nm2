@@ -18,7 +18,11 @@ const CRIADA = new Intl.DateTimeFormat("pt-BR", {
 });
 
 // "Conversa · criada em <data> · N pessoas", com a busca nas mensagens carregadas (spec 074, item 8)
-function Cabecalho(p: { criadaEm: string | undefined; busca: string; aoBuscar: (t: string) => void }) {
+function Cabecalho(p: {
+  criadaEm: string | undefined;
+  busca: string;
+  aoBuscar: (t: string) => void;
+}) {
   const equipe = useEquipe();
   const total = equipe.data?.length;
   const [buscando, setBuscando] = useState(false);
@@ -30,7 +34,9 @@ function Cabecalho(p: { criadaEm: string | undefined; busca: string; aoBuscar: (
   return (
     <header className="flex shrink-0 flex-col gap-2 border-b px-4 py-3">
       <div className="flex items-center gap-2">
-        <h2 className="min-w-0 flex-1 truncate text-sm leading-none font-semibold">{partes.join(" · ")}</h2>
+        <h2 className="min-w-0 flex-1 truncate text-sm leading-none font-semibold">
+          {partes.join(" · ")}
+        </h2>
         <Button
           variante="fantasma"
           className="h-7 px-2 text-xs"
@@ -58,7 +64,16 @@ function Cabecalho(p: { criadaEm: string | undefined; busca: string; aoBuscar: (
   );
 }
 
-function Aberta({ id, euId, ...extras }: { id: string; euId: string; eventos?: EventoDaPasta[]; busca: string }) {
+function Aberta({
+  id,
+  euId,
+  ...extras
+}: {
+  id: string;
+  euId: string;
+  eventos?: EventoDaPasta[];
+  busca: string;
+}) {
   const marcar = useMarcarLida().mutate;
   // uma marcação por abertura, mesmo com o StrictMode rodando o efeito duas vezes
   const marcada = useRef<string | null>(null);
@@ -84,8 +99,15 @@ export function ChatDaPasta({
   const conversa = useConversaDaPasta(clienteId);
   const [busca, setBusca] = useState("");
   return (
-    <section aria-label="Conversa da demanda" className="flex h-full min-h-0 flex-col">
-      <Cabecalho criadaEm={conversa.data?.criadaEm} busca={busca} aoBuscar={setBusca} />
+    <section
+      aria-label="Conversa da demanda"
+      className="flex h-full min-h-0 flex-col"
+    >
+      <Cabecalho
+        criadaEm={conversa.data?.criadaEm}
+        busca={busca}
+        aoBuscar={setBusca}
+      />
       {conversa.isPending && (
         <Carregando rotulo="Abrindo a conversa">
           <div className="space-y-2 p-4">
@@ -101,7 +123,12 @@ export function ChatDaPasta({
         />
       )}
       {conversa.isSuccess && (
-        <Aberta id={conversa.data.id} euId={euId} eventos={eventos} busca={busca} />
+        <Aberta
+          id={conversa.data.id}
+          euId={euId}
+          eventos={eventos}
+          busca={busca}
+        />
       )}
     </section>
   );

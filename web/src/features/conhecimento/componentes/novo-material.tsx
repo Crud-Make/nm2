@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
 import { useCriarMaterial, useEnviarArquivo } from "../api/conhecimento";
-import { EXTENSOES, LIMITE_MB, mensagemDoErro, problemaDoArquivo } from "../formatacao";
+import { mensagemDoErro } from "../formatacao";
 import { CampoNome, CampoTexto } from "./campos";
 
 type Modo = "faq" | "texto" | "arquivo";
@@ -20,23 +20,35 @@ function useRascunho(aoFechar: () => void) {
   const [modo, setModo] = useState<Modo>("faq");
   const [nome, setNome] = useState("");
   const [texto, setTexto] = useState("");
-  const [arquivo, setArquivo] = useState<File | undefined>();
+  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [fila, setFila] = useState<{ atual: number; total: number }>();
   const criar = useCriarMaterial();
   const enviarArquivo = useEnviarArquivo();
-  const salvando = criar.isPending || enviarArquivo.isPending;
-  const erroDoArquivo = arquivo === undefined ? undefined : problemaDoArquivo(arquivo);
+  const salvando = criar.isPending || fila !== undefined;
+  // vários arquivos: cada um leva o próprio nome; um só usa o nome digitado, se houver
   const completo =
-    nome.trim() !== "" &&
-    (modo === "arquivo"
-      ? arquivo !== undefined && erroDoArquivo === undefined
-      : texto.trim() !== "");
+    modo === "arquivo"
+      ? arquivos.length > 0
+      : nome.trim() !== "" && texto.trim() !== "";
+  async function enviarTodos() {
+    try {
+      for (const [i, arquivo] of arquivos.entries()) {
+        setFila({ atual: i + 1, total: arquivos.length });
+        const proprio = arquivo.name.replace(/\.[^.]+$/, "");
+        const n =
+          arquivos.length === 1 && nome.trim() !== "" ? nome.trim() : proprio;
+        await enviarArquivo.mutateAsync({ nome: n, arquivo });
+      }
+      aoFechar();
+    } catch {
+      // o erro fica em enviarArquivo.error e aparece no formulário
+    } finally {
+      setFila(undefined);
+    }
+  }
   function salvar(evento: FormEvent) {
     evento.preventDefault();
-    if (modo === "arquivo") {
-      if (arquivo !== undefined)
-        enviarArquivo.mutate({ nome: nome.trim(), arquivo }, { onSuccess: aoFechar });
-      return;
-    }
+    if (modo === "arquivo") return void enviarTodos();
     const tipo = modo === "faq" ? "faq" : "documento";
     criar.mutate({ nome: nome.trim(), tipo, texto }, { onSuccess: aoFechar });
   }
@@ -48,8 +60,8 @@ function useRascunho(aoFechar: () => void) {
     setNome,
     texto,
     setTexto,
-    setArquivo,
-    erroDoArquivo,
+    setArquivos,
+    fila,
     completo,
     salvando,
     salvar,
@@ -68,7 +80,7 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       <SeletorDeModo modo={r.modo} aoMudar={r.setModo} />
       <CampoNome id="novo-nome" valor={r.nome} aoMudar={r.setNome} />
       {r.modo === "arquivo" ? (
-        <CampoArquivo erro={r.erroDoArquivo} aoEscolher={r.setArquivo} />
+        <CampoArquivo aoEscolher={r.setArquivos} />
       ) : (
         <CampoTexto
           id="novo-texto"
@@ -80,12 +92,19 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       )}
       {r.erro !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErro(r.erro, "Não foi possível salvar o material. Tente de novo.")}
+          {mensagemDoErro(
+            r.erro,
+            "Não foi possível salvar o material. Tente de novo.",
+          )}
         </p>
       )}
       <div className="flex gap-2">
         <Button type="submit" disabled={!r.completo || r.salvando}>
-          {r.salvando ? "Salvando…" : "Salvar material"}
+          {r.fila && r.fila.total > 1
+            ? `Guardando ${r.fila.atual} de ${r.fila.total}…`
+            : r.salvando
+              ? "Salvando…"
+              : "Salvar material"}
         </Button>
         <Button variante="fantasma" onClick={aoFechar}>
           Cancelar
@@ -95,40 +114,40 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
   );
 }
 
-function CampoArquivo({
-  erro,
-  aoEscolher,
-}: {
-  erro?: string;
-  aoEscolher: (a: File | undefined) => void;
-}) {
+function CampoArquivo({ aoEscolher }: { aoEscolher: (a: File[]) => void }) {
   return (
     <div className="space-y-1">
-      <Label htmlFor="novo-arquivo">Arquivo</Label>
+      <Label htmlFor="novo-arquivo">Arquivos</Label>
       <p className="text-xs text-muted-foreground">
-        PDF, MD, TXT, foto ou áudio de até {LIMITE_MB} MB. A foto é lida e o áudio é transcrito para
-        o Caco consultar. PDF escaneado não serve: envie a versão com texto selecionável ou foto das
-        páginas.
+        Qualquer arquivo: PDF, Word, planilha, texto, foto, áudio. Pode escolher
+        vários de uma vez. A foto é lida e o áudio é transcrito para o Caco
+        consultar. PDF escaneado não serve: envie a versão com texto
+        selecionável ou foto das páginas.
       </p>
       <input
         id="novo-arquivo"
         type="file"
-        accept={EXTENSOES.join(",")}
+        multiple
         className="block text-sm"
-        onChange={(e) => aoEscolher(e.target.files?.[0])}
+        onChange={(e) => aoEscolher(Array.from(e.target.files ?? []))}
       />
-      {erro !== undefined && (
-        <p role="alert" className="text-sm text-destructive">
-          {erro}
-        </p>
-      )}
     </div>
   );
 }
 
-function SeletorDeModo({ modo, aoMudar }: { modo: Modo; aoMudar: (m: Modo) => void }) {
+function SeletorDeModo({
+  modo,
+  aoMudar,
+}: {
+  modo: Modo;
+  aoMudar: (m: Modo) => void;
+}) {
   return (
-    <div role="radiogroup" aria-label="Como incluir" className="flex flex-wrap gap-1">
+    <div
+      role="radiogroup"
+      aria-label="Como incluir"
+      className="flex flex-wrap gap-1"
+    >
       {MODOS.map((m) => (
         <button
           key={m.id}

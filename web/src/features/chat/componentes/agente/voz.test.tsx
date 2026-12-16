@@ -1,8 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { ConversaChat } from "../../api/chat";
 import type { MensagemChat } from "../../api/mensagens";
@@ -25,7 +40,9 @@ const CONVERSA: ConversaChat = {
   atualizadaEm: "2026-11-17T12:00:00.000Z",
 };
 
-const msg = (p: Partial<MensagemChat> & Pick<MensagemChat, "id" | "texto">): MensagemChat => ({
+const msg = (
+  p: Partial<MensagemChat> & Pick<MensagemChat, "id" | "texto">,
+): MensagemChat => ({
   conversaId: ID,
   tipo: "texto",
   mencionados: [],
@@ -35,8 +52,13 @@ const msg = (p: Partial<MensagemChat> & Pick<MensagemChat, "id" | "texto">): Men
 
 let mensagens: MensagemChat[] = [];
 const servidor = setupServer(
-  http.post("*/v1/chat/conversas/:id/lida", () => new HttpResponse(null, { status: 204 })),
-  http.get("*/v1/chat/conversas/:id/mensagens", () => HttpResponse.json({ itens: mensagens })),
+  http.post(
+    "*/v1/chat/conversas/:id/lida",
+    () => new HttpResponse(null, { status: 204 }),
+  ),
+  http.get("*/v1/chat/conversas/:id/mensagens", () =>
+    HttpResponse.json({ itens: mensagens }),
+  ),
 );
 
 const falar = vi.fn();
@@ -78,7 +100,10 @@ function montar() {
 }
 
 async function chegaResposta(qc: QueryClient, texto: string) {
-  mensagens = [...mensagens, msg({ id: crypto.randomUUID(), doAgente: true, texto })];
+  mensagens = [
+    ...mensagens,
+    msg({ id: crypto.randomUUID(), doAgente: true, texto }),
+  ];
   await qc.invalidateQueries();
   await screen.findByText(texto);
 }
@@ -86,7 +111,9 @@ async function chegaResposta(qc: QueryClient, texto: string) {
 describe("voz na conversa do agente", () => {
   it("tem microfone e não tem anexo de arquivo", async () => {
     montar();
-    expect(await screen.findByRole("button", { name: "Gravar áudio" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Gravar áudio" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Anexar" })).toBeNull();
   });
 
@@ -97,7 +124,9 @@ describe("voz na conversa do agente", () => {
         autorId: EU,
         tipo: "audio",
         texto: "Tenho prazo hoje?",
-        anexos: [{ id: "f1", nomeArquivo: "audio", mime: "audio/mp4", tamanho: 10 }],
+        anexos: [
+          { id: "f1", nomeArquivo: "audio", mime: "audio/mp4", tamanho: 10 },
+        ],
       }),
     ];
     montar();
@@ -119,7 +148,10 @@ describe("voz na conversa do agente", () => {
     expect(localStorage.getItem("chat.agente.ouvirRespostas")).toBe("1");
     await chegaResposta(qc, "Nova resposta.");
     await waitFor(() => expect(falar).toHaveBeenCalledTimes(1));
-    expect(falar.mock.calls[0]?.[0]).toMatchObject({ text: "Nova resposta.", lang: "pt-BR" });
+    expect(falar.mock.calls[0]?.[0]).toMatchObject({
+      text: "Nova resposta.",
+      lang: "pt-BR",
+    });
     fireEvent.click(screen.getByRole("switch", { name: "Ouvir respostas" }));
     expect(parar).toHaveBeenCalled();
   });
@@ -127,7 +159,9 @@ describe("voz na conversa do agente", () => {
   it("para de falar ao gravar e avisa se o microfone falha", async () => {
     vi.stubGlobal("navigator", { ...navigator, mediaDevices: undefined });
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Gravar áudio" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Gravar áudio" }),
+    );
     expect(parar).toHaveBeenCalled();
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByLabelText("Mensagem")).toBeTruthy();
@@ -137,6 +171,8 @@ describe("voz na conversa do agente", () => {
     Reflect.deleteProperty(window, "speechSynthesis");
     montar();
     await screen.findByText("Resposta antiga.");
-    expect(screen.queryByRole("switch", { name: "Ouvir respostas" })).toBeNull();
+    expect(
+      screen.queryByRole("switch", { name: "Ouvir respostas" }),
+    ).toBeNull();
   });
 });

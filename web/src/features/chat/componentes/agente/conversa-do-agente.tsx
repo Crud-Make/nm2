@@ -6,7 +6,11 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useRelerPropostasAbertas } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
-import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
+import {
+  useMarcarLida,
+  useMensagens,
+  type MensagemChat,
+} from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
 import { Conectores } from "./conectores";
@@ -19,12 +23,17 @@ import {
 } from "./ouvir-respostas";
 import { useRespondendo } from "./respondendo";
 
-function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorrigir: () => void }) {
+function Historico(p: {
+  mensagens: MensagemChat[];
+  respondendo: boolean;
+  aoCorrigir: () => void;
+}) {
   const caixa = useRef<HTMLDivElement>(null);
   // rola só a caixa (não a página) ao chegar mensagem nova e ao aparecer o "está respondendo"
   const alvo = p.respondendo ? "respondendo" : p.mensagens.at(-1)?.id;
   useEffect(() => {
-    if (alvo !== undefined && caixa.current) caixa.current.scrollTop = caixa.current.scrollHeight;
+    if (alvo !== undefined && caixa.current)
+      caixa.current.scrollTop = caixa.current.scrollHeight;
   }, [alvo]);
   return (
     <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
@@ -66,13 +75,21 @@ function Corpo(p: {
     return <div className="flex-1" />;
   }
   return (
-    <Historico mensagens={p.mensagens} respondendo={p.respondendo} aoCorrigir={p.aoCorrigir} />
+    <Historico
+      mensagens={p.mensagens}
+      respondendo={p.respondendo}
+      aoCorrigir={p.aoCorrigir}
+    />
   );
 }
 
 // a resposta do agente chega com a conversa aberta e contaria como não lida: marca de novo a
 // cada mensagem nova do agente (a abertura já é marcada em ConversaDoAgente)
-function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | undefined) {
+function useMarcarAoChegar(
+  id: string,
+  pronta: boolean,
+  ultima: MensagemChat | undefined,
+) {
   const marcar = useMarcarLida().mutate;
   const reler = useRelerPropostasAbertas();
   const vista = useRef<string | null | undefined>(undefined);
@@ -93,7 +110,9 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
   const paginas = q.data?.pages;
-  const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
+  const mensagens = paginas
+    ? paginas.toReversed().flatMap((pg) => pg.itens)
+    : [];
   const espera = useRespondendo(mensagens);
   useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
   useLerRespostaNova(ouvir, q.isSuccess, mensagens.at(-1));
@@ -117,17 +136,27 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   );
 }
 
-function Anteriores(p: { lista: ConversaChat[]; aberta: string; aoAbrir: (c: ConversaChat) => void }) {
+function Anteriores(p: {
+  lista: ConversaChat[];
+  aberta: string;
+  aoAbrir: (c: ConversaChat) => void;
+}) {
   const [aberto, setAberto] = useState(false);
   return (
     <div className="relative">
-      <Button variante="contorno" className="h-8 px-3 text-xs" onClick={() => setAberto(!aberto)}>
+      <Button
+        variante="contorno"
+        className="h-8 px-3 text-xs"
+        onClick={() => setAberto(!aberto)}
+      >
         Conversas anteriores
       </Button>
       {aberto && (
         <ul className="absolute right-0 z-20 mt-1 max-h-80 w-72 overflow-y-auto rounded-md border bg-background p-1 shadow-md">
           {p.lista.length === 0 && (
-            <li className="px-2 py-1.5 text-xs text-muted-foreground">Nenhuma conversa anterior.</li>
+            <li className="px-2 py-1.5 text-xs text-muted-foreground">
+              Nenhuma conversa anterior.
+            </li>
           )}
           {p.lista.map((c) => (
             <li key={c.id}>
@@ -199,11 +228,17 @@ export function ConversaDoAgente(p: {
           <h2 className="w-fit rounded-md bg-white px-1.5 py-0.5">
             <img src="/caco.webp" alt="Caco" className="h-5 w-auto" />
           </h2>
-          <p className="truncate text-xs text-muted-foreground">Inteligência Raiz</p>
+          <p className="truncate text-xs text-muted-foreground">
+            Inteligência Raiz
+          </p>
         </div>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
         {p.anteriores && p.aoAbrirAnterior && (
-          <Anteriores lista={p.anteriores} aberta={p.conversa.id} aoAbrir={p.aoAbrirAnterior} />
+          <Anteriores
+            lista={p.anteriores}
+            aberta={p.conversa.id}
+            aoAbrir={p.aoAbrirAnterior}
+          />
         )}
         <Conectores />
         <Button

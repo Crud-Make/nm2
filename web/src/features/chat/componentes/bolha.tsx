@@ -9,7 +9,9 @@ import { horaDaMensagem, iniciais } from "../formatacao";
 import { IconeChat, type NomeDoIconeChat } from "./icones";
 import { EscolherReacao, Reacoes } from "./reacoes";
 
-export function resumoDaMensagem(m: Pick<MensagemChat, "tipo" | "texto">): string {
+export function resumoDaMensagem(
+  m: Pick<MensagemChat, "tipo" | "texto">,
+): string {
   if (m.texto !== "") return m.texto;
   return m.tipo === "audio" ? "Mensagem de voz" : "Arquivo";
 }
@@ -76,20 +78,30 @@ function AcaoCompacta(p: {
 
 // Copiar e responder (itens 13 e 15); "Criar tarefa" fica desligado até o módulo Tarefas chegar.
 // compacta: ícones pequenos, para a mensagem da pasta (spec 074)
-function Acoes(p: { m: MensagemChat; euId: string; aoResponder: () => void; compacta?: boolean }) {
+function Acoes(p: {
+  m: MensagemChat;
+  euId: string;
+  aoResponder: () => void;
+  compacta?: boolean;
+}) {
   const [copiado, setCopiado] = useState<boolean>();
   const copiar = () =>
     navigator.clipboard.writeText(p.m.texto).then(
       () => setCopiado(true),
       () => setCopiado(false),
     );
-  const rotuloCopiar = copiado === true ? "Copiado" : copiado === false ? "Não copiou" : "Copiar";
+  const rotuloCopiar =
+    copiado === true ? "Copiado" : copiado === false ? "Não copiou" : "Copiar";
   const tarefa = "Disponível quando o módulo de tarefas chegar";
   if (p.compacta) {
     return (
       <div className="flex items-center gap-0.5 rounded-md border bg-card p-0.5 text-muted-foreground shadow-flutuante">
         <EscolherReacao m={p.m} euId={p.euId} compacta />
-        <AcaoCompacta icone="responder" rotulo="Responder" aoClicar={p.aoResponder} />
+        <AcaoCompacta
+          icone="responder"
+          rotulo="Responder"
+          aoClicar={p.aoResponder}
+        />
         {p.m.texto !== "" && (
           <AcaoCompacta
             icone={copiado === true ? "ok" : "copiar"}
@@ -97,22 +109,40 @@ function Acoes(p: { m: MensagemChat; euId: string; aoResponder: () => void; comp
             aoClicar={() => void copiar()}
           />
         )}
-        <AcaoCompacta icone="tarefa" rotulo="Criar tarefa" titulo={tarefa} desligada />
+        <AcaoCompacta
+          icone="tarefa"
+          rotulo="Criar tarefa"
+          titulo={tarefa}
+          desligada
+        />
       </div>
     );
   }
   return (
     <div className="flex flex-wrap items-center gap-0.5 text-muted-foreground">
       <EscolherReacao m={p.m} euId={p.euId} />
-      <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoResponder}>
+      <Button
+        variante="fantasma"
+        className="h-7 px-2 text-xs"
+        onClick={p.aoResponder}
+      >
         Responder
       </Button>
       {p.m.texto !== "" && (
-        <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={() => void copiar()}>
+        <Button
+          variante="fantasma"
+          className="h-7 px-2 text-xs"
+          onClick={() => void copiar()}
+        >
           {rotuloCopiar}
         </Button>
       )}
-      <Button variante="fantasma" className="h-7 px-2 text-xs" disabled title={tarefa}>
+      <Button
+        variante="fantasma"
+        className="h-7 px-2 text-xs"
+        disabled
+        title={tarefa}
+      >
         Criar tarefa
       </Button>
     </div>
@@ -179,7 +209,9 @@ function Comentario(p: {
           </span>
         </p>
         {m.respostaA && (
-          <p className="my-1 border-l-2 pl-2 text-xs text-muted-foreground">{m.respostaA.texto}</p>
+          <p className="my-1 border-l-2 pl-2 text-xs text-muted-foreground">
+            {m.respostaA.texto}
+          </p>
         )}
         <Conteudo m={m} anexos={anexos} />
         {m.texto !== "" && <TextoComMencoes texto={m.texto} />}
@@ -211,9 +243,13 @@ export function Bolha(p: {
           minha ? "bg-primary text-primary-foreground" : "bg-muted",
         )}
       >
-        {!minha && <p className="text-xs font-medium">{m.autorNome ?? "Colaborador"}</p>}
+        {!minha && (
+          <p className="text-xs font-medium">{m.autorNome ?? "Colaborador"}</p>
+        )}
         {m.respostaA && (
-          <p className="mb-1 border-l-2 pl-2 text-xs opacity-80">{m.respostaA.texto}</p>
+          <p className="mb-1 border-l-2 pl-2 text-xs opacity-80">
+            {m.respostaA.texto}
+          </p>
         )}
         {anexos.length > 0 && (
           <div className="my-1 space-y-1.5">
@@ -222,7 +258,9 @@ export function Bolha(p: {
             ))}
           </div>
         )}
-        {m.texto !== "" && <p className="break-words whitespace-pre-wrap">{m.texto}</p>}
+        {m.texto !== "" && (
+          <p className="break-words whitespace-pre-wrap">{m.texto}</p>
+        )}
         {m.texto === "" && anexos.length === 0 && <p>{resumoDaMensagem(m)}</p>}
         <p className="mt-0.5 text-right text-[10px] tabular-nums opacity-70">
           {horaDaMensagem(m.criadaEm)}

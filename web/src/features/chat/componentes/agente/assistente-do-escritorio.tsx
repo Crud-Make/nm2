@@ -5,7 +5,11 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { chaveDaConversa, useConversaDoAgente, useNovaConversaDoAgente } from "../../api/agente";
+import {
+  chaveDaConversa,
+  useConversaDoAgente,
+  useNovaConversaDoAgente,
+} from "../../api/agente";
 import { useSair } from "../../api/painel";
 import { useConversas, type ConversaChat } from "../../api/chat";
 import { ConversaDoAgente } from "./conversa-do-agente";
@@ -89,7 +93,11 @@ function ItemDaConversa(p: {
   );
 }
 
-function Gaveta(p: { aberto: boolean; aoFechar: () => void; children: ReactNode }) {
+function Gaveta(p: {
+  aberto: boolean;
+  aoFechar: () => void;
+  children: ReactNode;
+}) {
   return (
     <>
       <aside
@@ -140,14 +148,20 @@ function Assistente({ principal }: { principal: ConversaChat }) {
             if (c.id !== atual.id) return;
             // apagou a aberta: volta para a principal, que o servidor reabre (ou cria) se foi ela a apagada
             setAberta(undefined);
-            if (c.id === principal.id) void qc.invalidateQueries({ queryKey: chaveDaConversa });
+            if (c.id === principal.id)
+              void qc.invalidateQueries({ queryKey: chaveDaConversa });
           }}
           aoNova={() => nova.mutate(undefined, { onSuccess: abrir })}
           criando={nova.isPending}
         />
       </Gaveta>
       <div className="flex min-w-0 flex-1 flex-col">
-        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={() => setMenu(true)} menu />
+        <ConversaDoAgente
+          key={atual.id}
+          conversa={atual}
+          aoVoltar={() => setMenu(true)}
+          menu
+        />
       </div>
     </div>
   );

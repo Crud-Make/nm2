@@ -35,7 +35,11 @@ interface Props {
 
 function Mais({ onClick }: { onClick: () => void }) {
   return (
-    <Button aria-label="Nova conversa" className="size-8 px-0" onClick={onClick}>
+    <Button
+      aria-label="Nova conversa"
+      className="size-8 px-0"
+      onClick={onClick}
+    >
       <svg
         viewBox="0 0 24 24"
         className="size-4"
@@ -50,7 +54,10 @@ function Mais({ onClick }: { onClick: () => void }) {
   );
 }
 
-function Filtros(p: { filtro: FiltroChat; aoFiltrar: (filtro: FiltroChat) => void }) {
+function Filtros(p: {
+  filtro: FiltroChat;
+  aoFiltrar: (filtro: FiltroChat) => void;
+}) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {FILTROS.map(([valor, rotulo]) => (
@@ -77,7 +84,11 @@ function Marca({ conversa }: { conversa: ConversaChat }) {
   const urgente = conversa.prioridade === "urgente";
   return (
     <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-muted text-sm font-medium">
-      {conversa.tipo === "direta" ? iniciais(conversa.nome) : conversa.tipo === "grupo" ? "G" : "#"}
+      {conversa.tipo === "direta"
+        ? iniciais(conversa.nome)
+        : conversa.tipo === "grupo"
+          ? "G"
+          : "#"}
       {conversa.prioridade !== "normal" && (
         <span
           title={urgente ? "Urgente" : "Importante"}
@@ -101,7 +112,11 @@ function Contador({ total }: { total: number }) {
   );
 }
 
-function Item(p: { conversa: ConversaChat; aberta: boolean; aoAbrir: () => void }) {
+function Item(p: {
+  conversa: ConversaChat;
+  aberta: boolean;
+  aoAbrir: () => void;
+}) {
   const c = p.conversa;
   return (
     <button
@@ -117,7 +132,10 @@ function Item(p: { conversa: ConversaChat; aberta: boolean; aoAbrir: () => void 
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline justify-between gap-2">
           <span
-            className={cn("truncate text-sm", c.naoLidas > 0 ? "font-semibold" : "font-medium")}
+            className={cn(
+              "truncate text-sm",
+              c.naoLidas > 0 ? "font-semibold" : "font-medium",
+            )}
           >
             {c.nome}
           </span>
@@ -142,7 +160,8 @@ function Item(p: { conversa: ConversaChat; aberta: boolean; aoAbrir: () => void 
 }
 
 function textoVazio(filtro: FiltroChat, busca: string): string {
-  if (filtro === "todas" && busca.trim() === "") return "Comece uma nova conversa com sua equipe";
+  if (filtro === "todas" && busca.trim() === "")
+    return "Comece uma nova conversa com sua equipe";
   return "Nenhuma conversa encontrada";
 }
 
