@@ -1,0 +1,117 @@
+// Package leis é o agente de legislação do Caco (spec 080): busca a norma, lê o artigo e procura no texto oficial
+// pelo leis-mcp, sempre citando a fonte e avisando da vigência. Também dá os trechos de lei ao RAG do acervo.
+package leis
+
+import (
+	"context"
+	"encoding/json"
+	"regexp"
+	"strings"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	mcp "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
+)
+
+// AvisoVigencia vai em toda resposta com lei (guardrail, não só prompt).
+const AvisoVigencia = "Aviso: confira a vigência e a redação atual na fonte oficial antes de usar."
+
+// Fonte é o rótulo dos trechos de lei juntados ao contexto do acervo.
+const Fonte = "Legislação (fonte oficial)"
+
+const prompt = `Você é o agente de legislação do escritório. Responde pelo texto oficial das normas brasileiras.
+Sempre use as ferramentas antes de responder: buscar_lei para achar a norma, ler_artigo para o texto exato do
+dispositivo e buscar_no_texto_da_lei para achar onde a lei fala de um assunto.
+Cite sempre a fonte: o link oficial (normas.leg.br) que a ferramenta devolveu, e a situação de vigência e redação.
+Transcreva o texto exato do dispositivo; separe o que a lei diz da sua interpretação. Se a ferramenta não achou,
+diga que não encontrou a norma ou o artigo; nunca cite lei de memória.
+` + equipe.Regras
+
+var (
+	buscarLei = ia.Ferramenta{Nome: "buscar_lei", Descricao: "Acha a norma (lei, código, decreto) e devolve título, ementa, vigência e a fonte oficial; só leitura",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+		"referencia":{"type":"string","maxLength":200,"description":"ex.: \"Lei 8.245/91\", \"CLT\", \"CPC\", \"LC 123/2006\""},
+		"numero":{"type":"string","maxLength":20},"ano":{"type":"integer"},"limite":{"type":"integer","minimum":1,"maximum":10}}}`)}
+	lerArtigo = ia.Ferramenta{Nome: "ler_artigo", Descricao: "Texto exato de um artigo (e parágrafo, inciso, alínea) de uma norma, com vigência e fonte; só leitura",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["norma","artigo"],"properties":{
+		"norma":{"type":"string","maxLength":200},"artigo":{"type":"string","maxLength":20},
+		"paragrafo":{"type":"string","maxLength":20},"inciso":{"type":"string","maxLength":20},"alinea":{"type":"string","maxLength":5}}}`)}
+	buscarNoTexto = ia.Ferramenta{Nome: "buscar_no_texto_da_lei", Descricao: "Procura uma palavra ou trecho no texto de uma norma (ou nas já baixadas) e diz o artigo de cada ocorrência; só leitura",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["consulta"],"properties":{
+		"consulta":{"type":"string","minLength":1,"maxLength":300},"norma":{"type":"string","maxLength":200},"limite":{"type":"integer","minimum":1,"maximum":20}}}`)}
+	// nome da ferramenta do Caco -> nome no leis-mcp
+	noServidor = map[string]string{buscarLei.Nome: "buscar_norma", lerArtigo.Nome: "ler_artigo", buscarNoTexto.Nome: "buscar_texto"}
+)
+
+// Ferramentas são as ferramentas de lei do Caco.
+var Ferramentas = []ia.Ferramenta{buscarLei, lerArtigo, buscarNoTexto}
+
+// Agente responde perguntas de legislação.
+type Agente struct {
+	cli    *mcp.Cliente
+	modelo ia.Modelo
+}
+
+// New devolve nil com o leis-mcp desligado: o domínio some e a pergunta cai na conversa livre.
+func New(cli *mcp.Cliente, m ia.Modelo) *Agente {
+	if cli == nil {
+		return nil
+	}
+	return &Agente{cli: cli, modelo: m}
+}
+
+// ResponderEquipe roda o laço com as ferramentas de lei e garante o aviso de vigência.
+func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		return Executar(ctx, a.cli, p, c)
+	})
+	if err == nil && !strings.Contains(strings.ToLower(r.Texto), "vigência") {
+		r.Texto = strings.TrimSpace(r.Texto) + "\n\n" + AvisoVigencia
+	}
+	return r, err
+}
+
+// Executar repassa a chamada ao leis-mcp com os mesmos argumentos (os nomes são os do servidor).
+func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chamada) ia.Resultado {
+	nome, ok := noServidor[c.Nome]
+	if !ok {
+		return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
+	}
+	var args map[string]any
+	if json.Unmarshal(c.Entrada, &args) != nil {
+		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Entrada inválida.")
+	}
+	texto, err := cli.Chamar(ctx, nome, args)
+	return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, texto, err, "Não consegui consultar a legislação agora; diga isso à pessoa.")
+}
+
+var (
+	// CitaLei diz se a pergunta fala de lei, artigo, código ou súmula (gatilho do RAG híbrido).
+	CitaLei = regexp.MustCompile(`(?i)\b(art\.|artigo|lei\b|leis\b|clt|cpc|cpp|cdc|ctn|eca|c[oó]digo|s[uú]mula|constitui[cç][aã]o|decreto|cf/88|inciso|par[aá]grafo)`)
+	reNorma = regexp.MustCompile(`(?i)\b(clt|cpc|cpp|cdc|ctn|eca|c[oó]digo civil|c[oó]digo penal|c[oó]digo de processo civil|constitui[cç][aã]o|(?:lei complementar|lei|lc|decreto(?:-lei)?|dl)\s*(?:n[º°.]*\s*)?[\d.]+(?:/\d{2,4})?)`)
+	reArt   = regexp.MustCompile(`(?i)\bart(?:igo|\.)?\s*(\d+(?:-[a-z])?)`)
+)
+
+// Trechos busca no leis-mcp o que a pergunta cita: o artigo da norma, ou a norma; nada se não reconhece a norma.
+func Trechos(ctx context.Context, cli *mcp.Cliente, pergunta string) ([]string, error) {
+	if cli == nil || !CitaLei.MatchString(pergunta) {
+		return nil, nil
+	}
+	norma := reNorma.FindString(pergunta)
+	if norma == "" {
+		return nil, nil
+	}
+	var (
+		texto string
+		err   error
+	)
+	if m := reArt.FindStringSubmatch(pergunta); m != nil {
+		texto, err = cli.Chamar(ctx, "ler_artigo", map[string]any{"norma": norma, "artigo": m[1]})
+	} else {
+		texto, err = cli.Chamar(ctx, "buscar_norma", map[string]any{"referencia": norma, "limite": 3})
+	}
+	if err != nil || strings.TrimSpace(texto) == "" {
+		return nil, err
+	}
+	return []string{texto + "\n" + AvisoVigencia}, nil
+}

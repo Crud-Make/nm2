@@ -21,6 +21,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
+	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
@@ -31,6 +32,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
@@ -43,32 +45,24 @@ import (
 func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrador.Interno {
 	usuarios := usuario.New(pool)
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
+	leisMCP := mcpleis.Novo(cfg.LeisMCPURL, nil)
 	agentes := orquestrador.Agentes{
 		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
 		}, m.modelo),
-		Analise:     analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), m.modelo),
-		Tarefas:     tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
-		Agenda:      reunioes.New(m.agenda, m.modelo),
-		Processos:   processos.NovaEquipe(pool, m.modelo),
-		Comercial:   comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
-		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
-		Ensino:      ensino.New(m.agentes, m.modelo),
-		Acervo: acervo.New(func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
-			if cliente != "" {
-				if ps, err := controladoria.BuscarPasta(ctx, pool, t, cliente); err == nil && len(ps) == 1 {
-					pasta = ps[0].ID
-				}
-			}
-			r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
-			ts := make([]acervo.Trecho, 0, len(r.Itens))
-			for _, i := range r.Itens {
-				ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
-			}
-			return ts, err
-		}, m.modelo),
+		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), m.modelo),
+		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
+		Agenda:        reunioes.New(m.agenda, m.modelo),
+		Processos:     processos.NovaEquipe(pool, m.modelo),
+		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
+		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
+		Ensino:        ensino.New(m.agentes, m.modelo),
+		Acervo:        acervo.New(buscaHibrida(pool, m, leisMCP), m.modelo),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo),
+	}
+	if a := leis.New(leisMCP, m.modelo); a != nil {
+		agentes.Leis = a
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
@@ -144,5 +138,33 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 			return nil, err
 		}
 		return cx, nil
+	}
+}
+
+// buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp.
+func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP *mcpleis.Cliente) acervo.Buscar {
+	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
+		if cliente != "" {
+			if ps, err := controladoria.BuscarPasta(ctx, pool, t, cliente); err == nil && len(ps) == 1 {
+				pasta = ps[0].ID
+			}
+		}
+		lei := make(chan []string, 1) // RAG híbrido (spec 080): a lei oficial em paralelo com o acervo
+		go func() {
+			tl, err := leis.Trechos(ctx, leisMCP, pergunta)
+			if err != nil {
+				slog.WarnContext(ctx, "acervo: legislacao", "erro", err)
+			}
+			lei <- tl
+		}()
+		r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
+		ts := make([]acervo.Trecho, 0, len(r.Itens)+1)
+		for _, tl := range <-lei {
+			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
+		}
+		for _, i := range r.Itens {
+			ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
+		}
+		return ts, err
 	}
 }

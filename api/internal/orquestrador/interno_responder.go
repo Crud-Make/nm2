@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"log/slog"
 	"strings"
 	"time"
@@ -107,6 +108,9 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	if err != nil {
 		logFalha(ctx, p, "classificar", err)
 		return falhou
+	}
+	if dominio == dominioNenhum && n.agentes.Leis != nil && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
+		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
 		return n.conversaLivre(ctx, p, conversa, falhou.custo)
