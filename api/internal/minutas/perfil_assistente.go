@@ -54,6 +54,7 @@ func (m *Modulo) ProporPerfil(ctx context.Context, q Quem, ids []pgtype.UUID) (C
 		Mensagens: usuario("Peças do advogado:\n\n" + strings.Join(trechos, "\n\n---\n\n")),
 	})
 	registrarUsoAssistente(ctx, q, r.Uso)
+	m.gastarIA(ctx, q.TenantID, r.Uso)
 	if motivo, ok := motivoIA(err); ok {
 		return CamposPerfil{}, ErrIAFora{Motivo: string(motivo)}
 	}

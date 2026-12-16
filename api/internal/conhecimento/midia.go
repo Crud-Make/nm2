@@ -19,7 +19,7 @@ const (
 type LeitorDeMidia interface {
 	LerImagem(ctx context.Context, tenant pgtype.UUID, mime string, dados []byte) (string, error)
 	LerPDF(ctx context.Context, tenant pgtype.UUID, dados []byte) (string, error)
-	Transcrever(ctx context.Context, nome string, dados []byte) (string, error)
+	Transcrever(ctx context.Context, tenant pgtype.UUID, nome string, dados []byte) (string, error)
 }
 
 // LigarMidia entrega o leitor de foto e áudio; sem ele, foto e áudio falham com motivo.
@@ -61,5 +61,5 @@ func (s *Servico) textoDaMidia(ctx context.Context, tenant pgtype.UUID, tipo, mi
 	if tipo == tipoImagem {
 		return s.midia.LerImagem(ctx, tenant, mime, dados)
 	}
-	return s.midia.Transcrever(ctx, nome, dados)
+	return s.midia.Transcrever(ctx, tenant, nome, dados)
 }

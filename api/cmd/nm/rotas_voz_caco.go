@@ -17,7 +17,7 @@ import (
 // Voz do Caco (spec 079): a resposta do agente da equipe falada pela OpenAI, com o teto de IA do agente interno.
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
-		f := falanteComTeto{fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{}), tetoInterno(d.cfg, d.pool)}
+		f := falanteComTeto{fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{}), tetoDe(d.cfg, d.pool, "voz")}
 		return chat.RotasVozCaco(d.usuarios.Validador(), d.pool, d.e.midias, f)
 	})
 }

@@ -234,3 +234,11 @@ func (m *Modulo) consensoHTTP(w http.ResponseWriter, r *http.Request) {
 		responder(w, http.StatusOK, res)
 	}
 }
+
+// gastarIA põe o custo de uma chamada no gasto de IA do mês (spec 023), inclusive a que falhou; o prazo da chamada pode
+// ter vencido e o gasto precisa ficar.
+func (m *Modulo) gastarIA(ctx context.Context, tenant pgtype.UUID, uso ia.Uso) {
+	if m.teto.Somar != nil && uso.CustoCentavos > 0 {
+		m.teto.Somar(context.WithoutCancel(ctx), tenant, uso.CustoCentavos)
+	}
+}

@@ -38,7 +38,7 @@ func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
 		return err
 	}
 	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
-	n.teto.Somar(ctx, r.TenantID, uso.CustoCentavos)
+	n.teto.somarDe(ctx, r.TenantID, "memoria_caco", uso.CustoCentavos)
 	if err != nil {
 		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
 		return nil
