@@ -28,7 +28,7 @@ function Historico(p: { mensagens: MensagemChat[]; respondendo: boolean; aoCorri
   }, [alvo]);
   return (
     <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
-      <ul className="mx-auto max-w-5xl space-y-6">
+      <ul className="mx-auto max-w-7xl space-y-6">
         {p.mensagens.map((m) => (
           <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
         ))}
@@ -132,8 +132,21 @@ export function ConversaDoAgente(p: {
     marcada.current = p.conversa.id;
     marcar(p.conversa.id);
   }, [p.conversa.id, marcar]);
+  const [cheia, setCheia] = useState(false);
+  useEffect(() => {
+    if (!cheia) return;
+    const sair = (e: KeyboardEvent) => e.key === "Escape" && setCheia(false);
+    window.addEventListener("keydown", sair);
+    return () => window.removeEventListener("keydown", sair);
+  }, [cheia]);
   return (
-    <section aria-label={NOME_DO_AGENTE} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section
+      aria-label={NOME_DO_AGENTE}
+      className={cn(
+        "flex min-h-0 min-w-0 flex-1 flex-col",
+        cheia && "fixed inset-0 z-50 bg-background",
+      )}
+    >
       <header className="flex items-center gap-2 px-3 py-2">
         <Button
           variante="contorno"
@@ -147,6 +160,13 @@ export function ConversaDoAgente(p: {
         <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
         <Conectores />
+        <Button
+          variante="contorno"
+          className="hidden h-8 px-3 text-xs md:inline-flex"
+          onClick={() => setCheia(!cheia)}
+        >
+          {cheia ? "Sair da tela cheia" : "Tela cheia"}
+        </Button>
       </header>
       <Miolo key={p.conversa.id} id={p.conversa.id} ouvir={ouvir.ligado} />
     </section>
