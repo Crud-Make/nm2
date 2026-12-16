@@ -23,12 +23,14 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="space-y-1">
           <h1 className="flex items-center gap-2 text-lg font-semibold">
-            <img src="/caco.webp" alt="Caco" className="h-8 w-auto rounded-md bg-white px-2 py-1" />
-            <span>base de conhecimento</span>
+            <img
+              src="/caco.webp"
+              alt="Caco"
+              className="h-8 w-auto rounded-md bg-white px-2 py-1"
+            />
           </h1>
           <p className="text-sm text-muted-foreground">
-            FAQ e documentos que o Caco consulta antes de responder dúvida de
-            fato.
+            Documentos que o Caco consulta antes de responder dúvida de fato.
             {!admin && " Só um admin inclui ou muda material."}
           </p>
         </div>
@@ -60,7 +62,7 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
           ) : consulta.data.length === 0 ? (
             <EstadoVazio titulo="Nenhum material ainda">
               {admin
-                ? "Cole o FAQ do escritório ou envie um documento para o Caco parar de passar dúvida simples."
+                ? "Cole as perguntas do escritório ou envie um documento para o Caco parar de passar dúvida simples."
                 : "Peça a um admin para incluir o primeiro."}
             </EstadoVazio>
           ) : (
@@ -89,24 +91,36 @@ function Lista({
   materiais: Material[];
   admin: boolean;
 }) {
+  const [aberta, setAberta] = useState(false);
   return (
-    <div className="border-y">
-      <div
-        aria-hidden
-        className={`${COLUNAS} hidden border-b py-2 text-xs font-medium text-muted-foreground md:grid`}
+    <div className="space-y-3">
+      <Button
+        variante="contorno"
+        aria-expanded={aberta}
+        onClick={() => setAberta((a) => !a)}
       >
-        <span>Nome</span>
-        <span>Tipo</span>
-        <span>Estado</span>
-        <span className="text-right">Trechos</span>
-        <span>No ar desde</span>
-        <span />
-      </div>
-      <ul className="divide-y">
-        {materiais.map((m) => (
-          <LinhaDoMaterial key={m.id} material={m} admin={admin} />
-        ))}
-      </ul>
+        {aberta ? "Esconder materiais" : `Ver materiais (${materiais.length})`}
+      </Button>
+      {aberta && (
+        <div className="border-y">
+          <div
+            aria-hidden
+            className={`${COLUNAS} hidden border-b py-2 text-xs font-medium text-muted-foreground md:grid`}
+          >
+            <span>Nome</span>
+            <span>Tipo</span>
+            <span>Estado</span>
+            <span className="text-right">Trechos</span>
+            <span>No ar desde</span>
+            <span />
+          </div>
+          <ul className="divide-y">
+            {materiais.map((m) => (
+              <LinhaDoMaterial key={m.id} material={m} admin={admin} />
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }
