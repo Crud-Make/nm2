@@ -17496,6 +17496,95 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/acervo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: buscarAcervoCliente
+      summary: "Busca no acervo (fontes da base: Drive, ClickUp, enviadas) por nome, pasta do Drive, CNJ ou texto, para vincular à pasta sem novo upload; as já desta pasta vêm primeiro"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 50 }
+      x-agente: { ferramenta: buscar_acervo_para_pasta, autonomia: executar, descricao: "Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto", evento: nenhum }
+      parameters:
+        - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
+      responses:
+        "200":
+          description: Até 50 fontes, as desta pasta primeiro, depois as mais novas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nome, origem, caminho, criadaEm, clienteId, processoId, trecho]
+                      properties:
+                        id: { type: string, format: uuid }
+                        nome: { type: string }
+                        origem: { type: string, enum: [drive, clickup, base] }
+                        caminho: { type: string, description: "pasta/arquivo no Drive ou nome da tarefa" }
+                        criadaEm: { type: string, format: date-time }
+                        clienteId: { type: [string, "null"], format: uuid, description: "pasta a que já está vinculada" }
+                        processoId: { type: [string, "null"], format: uuid }
+                        trecho: { type: string, description: "começo do texto extraído" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/acervo/{fid}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: fid, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: vincularAcervoCliente
+      summary: "Vincula a fonte do acervo à pasta (e ao processo do cliente, opcional), sem copiar o arquivo; fonte de outra pasta 404, processo alheio 422"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-agente: { ferramenta: vincular_acervo_a_pasta, autonomia: executar, descricao: "Vincula um arquivo do acervo importado à pasta do cliente (e ao processo), quando pedido", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                processoId: { type: [string, "null"], format: uuid }
+      responses:
+        "204": { description: Vinculada }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: desvincularAcervoCliente
+      summary: "Solta a fonte da pasta; ela continua na base de conhecimento"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "desfazer vínculo é correção do Pedro"
+      responses:
+        "204": { description: Solta }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}/anexos/{aid}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
