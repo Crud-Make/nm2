@@ -15,7 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
-// Buscar embeda a pergunta e devolve até limite trechos com nota ≥ 0,40, só no tenant, na versão ativa e no mesmo
+// Buscar embeda a pergunta, busca por significado e por palavra (híbrido, RRF) e devolve até limite trechos com nota ≥ 0,40, só no tenant, na versão ativa e no mesmo
 // modelo; papel vazio busca em todas as fontes, o do Atendimento só nas do agente (cenários 14 a 17, 19).
 // O ensaio (Testar da tela Agente) não grava a consulta nem emite o evento (spec 027, cenário 9).
 func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
@@ -29,6 +29,7 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 		return Resultado{}, traduzir(err)
 	}
 	var linhas []db.BuscarTrechosRow
+	var palavras []db.BuscarTrechosPorPalavraRow
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.LigarBuscaIterativa(ctx); err != nil {
@@ -39,6 +40,11 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 		if err != nil {
 			return fmt.Errorf("buscar trechos: %w", err)
 		}
+		palavras, err = q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: tenant, Embedding: vetorTexto(r.Vetores[0]),
+			ModeloEmbedding: embedding.Modelo, AgenteID: agenteID, K: int32(limite), Pergunta: pergunta}) //nolint:gosec // limite cortado em 10
+		if err != nil {
+			return fmt.Errorf("buscar trechos por palavra: %w", err)
+		}
 		return nil
 	})
 	if err != nil {
@@ -48,7 +54,11 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 	for _, l := range linhas {
 		candidatos = append(candidatos, Trecho{Conteudo: l.Conteudo, Nota: float64(l.Nota), Fonte: l.FonteNome})
 	}
-	res := acimaDoLimiar(candidatos, limite)
+	porPalavra := make([]Trecho, 0, len(palavras))
+	for _, l := range palavras {
+		porPalavra = append(porPalavra, Trecho{Conteudo: l.Conteudo, Nota: float64(l.Nota), Fonte: l.FonteNome})
+	}
+	res := hibrido(candidatos, porPalavra, limite)
 	if !ensaio {
 		s.registrar(ctx, tenant, agenteID, res, linhas)
 	}

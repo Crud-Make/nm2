@@ -91,6 +91,26 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
+-- name: BuscarTrechosPorPalavra :many
+-- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), ordenado pelo ts_rank_cd; a nota é o
+-- cosseno, para o mesmo corte e a mesma melhor nota.
+WITH consulta AS (
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', sqlc.arg(pergunta))::text, '&', '|'), '')::tsquery AS q
+)
+SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
+FROM trechos_conhecimento t
+CROSS JOIN consulta c
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
+  AND c.q IS NOT NULL AND t.busca @@ c.q
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+ORDER BY ts_rank_cd(t.busca, c.q) DESC
+LIMIT sqlc.arg(k);
+
 -- name: TemFontes :one
 -- Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).
 SELECT EXISTS (

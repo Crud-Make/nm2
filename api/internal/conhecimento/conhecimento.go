@@ -3,6 +3,7 @@ package conhecimento
 import (
 	"context"
 	"errors"
+	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -91,3 +92,41 @@ func New(pool *pgxpool.Pool, e Embedder, midiaDir string) (*Servico, error) {
 
 // LigarFila entrega o cliente do River depois de criado: a fila precisa do worker, e o worker do Servico.
 func (s *Servico) LigarFila(fila *river.Client[pgx.Tx]) { s.fila = fila }
+
+// rrfK é a constante do Reciprocal Rank Fusion: posição 1 vale 1/61, posição 10 vale 1/70.
+const rrfK = 60
+
+// hibrido junta a busca por significado (cortada no limiar) e a por palavra (achou o termo, entra mesmo com nota
+// baixa: nome próprio, número de processo) pelo RRF; o mesmo trecho nas duas soma. A melhor nota segue sendo a do cosseno.
+func hibrido(porSentido, porPalavra []Trecho, limite int) Resultado {
+	r := acimaDoLimiar(porSentido, limite)
+	pontos := map[string]float64{}
+	itens := map[string]Trecho{}
+	somar := func(ts []Trecho) {
+		for i, t := range ts {
+			pontos[t.Conteudo] += 1.0 / float64(rrfK+i+1)
+			itens[t.Conteudo] = t
+		}
+	}
+	somar(r.Itens)
+	somar(porPalavra)
+	ordem := make([]string, 0, len(itens))
+	for c := range itens {
+		ordem = append(ordem, c)
+	}
+	sort.Slice(ordem, func(i, j int) bool { // empate: maior cosseno, depois o texto, para a ordem não variar
+		a, b := ordem[i], ordem[j]
+		if pontos[a] != pontos[b] {
+			return pontos[a] > pontos[b]
+		}
+		if itens[a].Nota != itens[b].Nota {
+			return itens[a].Nota > itens[b].Nota
+		}
+		return a < b
+	})
+	r.Itens = r.Itens[:0:0]
+	for _, c := range ordem[:min(len(ordem), limite)] {
+		r.Itens = append(r.Itens, itens[c])
+	}
+	return r
+}
