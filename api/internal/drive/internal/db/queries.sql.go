@@ -72,10 +72,11 @@ func (q *Queries) AvancarCursor(ctx context.Context, arg AvancarCursorParams) er
 }
 
 const gravarArquivo = `-- name: GravarArquivo :exec
-INSERT INTO drive_arquivos (tenant_id, arquivo_id, modificado_em, fonte_id, nome, motivo)
-VALUES ($1, $2, $3, $4, $5, $6)
+INSERT INTO drive_arquivos (tenant_id, arquivo_id, modificado_em, fonte_id, nome, motivo, mime, caminho)
+VALUES ($1, $2, $3, $4, $5, $6,
+    $7, $8)
 ON CONFLICT (tenant_id, arquivo_id) DO UPDATE SET modificado_em = EXCLUDED.modificado_em, fonte_id = EXCLUDED.fonte_id,
-    nome = EXCLUDED.nome, motivo = EXCLUDED.motivo
+    nome = EXCLUDED.nome, motivo = EXCLUDED.motivo, mime = EXCLUDED.mime, caminho = EXCLUDED.caminho
 `
 
 type GravarArquivoParams struct {
@@ -85,6 +86,8 @@ type GravarArquivoParams struct {
 	FonteID      pgtype.UUID
 	Nome         pgtype.Text
 	Motivo       pgtype.Text
+	Mime         pgtype.Text
+	Caminho      pgtype.Text
 }
 
 func (q *Queries) GravarArquivo(ctx context.Context, arg GravarArquivoParams) error {
@@ -95,6 +98,8 @@ func (q *Queries) GravarArquivo(ctx context.Context, arg GravarArquivoParams) er
 		arg.FonteID,
 		arg.Nome,
 		arg.Motivo,
+		arg.Mime,
+		arg.Caminho,
 	)
 	return err
 }
