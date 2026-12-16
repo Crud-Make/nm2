@@ -348,14 +348,21 @@ export function ConversaDoAgente(p: {
       )}
     >
       <header className="flex items-center gap-2 px-3 py-2">
-        <Button
-          variante="contorno"
-          className="h-8 px-3 text-xs"
-          aria-label={p.menu ? "Abrir conversas" : undefined}
-          onClick={p.aoVoltar}
-        >
-          {p.menu ? "☰" : "Voltar"}
-        </Button>
+        {p.menu ? (
+          <button
+            type="button"
+            title="Mostrar ou esconder as conversas"
+            aria-label="Mostrar ou esconder as conversas"
+            onClick={p.aoVoltar}
+            className="-ml-1 grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            <Icone d={ICONES.menu} />
+          </button>
+        ) : (
+          <Button variante="contorno" className="h-8 px-3 text-xs" onClick={p.aoVoltar}>
+            Voltar
+          </Button>
+        )}
         {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
         <div className="min-w-0">
           <h2 className="w-fit rounded-md bg-white px-1.5 py-0.5">
