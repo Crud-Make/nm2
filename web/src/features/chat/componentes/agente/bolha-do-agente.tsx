@@ -5,7 +5,7 @@ import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
 
-export const NOME_DO_AGENTE = "Agente da equipe";
+export const NOME_DO_AGENTE = "Caco";
 
 function Hora({ iso }: { iso: string }) {
   return (

@@ -162,7 +162,7 @@ describe("conversa do agente da equipe", () => {
     mensagens = [mensagem({ id: "m1", doAgente: true, texto: "Entraram R$ 1.234,56." })];
     montar();
     expect(await screen.findByText("Entraram R$ 1.234,56.")).toBeTruthy();
-    expect(screen.getAllByText("Agente da equipe").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Caco").length).toBeGreaterThan(1);
     expect(screen.queryByText("Colaborador")).toBeNull();
   });
 
@@ -172,7 +172,7 @@ describe("conversa do agente da equipe", () => {
       target: { value: "Quanto entrou este mês?" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
-    expect(await screen.findByText("Agente da equipe está respondendo…")).toBeTruthy();
+    expect(await screen.findByText("Caco está respondendo…")).toBeTruthy();
     const resposta = new Date(Date.now() + 1000).toISOString();
     mensagens = [
       ...mensagens,
@@ -185,7 +185,7 @@ describe("conversa do agente da equipe", () => {
     ];
     await qc.invalidateQueries({ queryKey: ["chat"] });
     expect(await screen.findByText("R$ 10,00")).toBeTruthy();
-    expect(screen.queryByText("Agente da equipe está respondendo…")).toBeNull();
+    expect(screen.queryByText("Caco está respondendo…")).toBeNull();
   });
 });
 

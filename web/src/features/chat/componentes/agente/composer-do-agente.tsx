@@ -101,7 +101,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             value={p.texto}
             onChange={(ev) => p.aoEscrever(ev.target.value)}
             onKeyDown={aoTeclar}
-            placeholder="Pergunte qualquer coisa"
+            placeholder="Pergunte ao Caco…"
             className="max-h-72 min-h-12 flex-1 resize-none bg-transparent py-2 text-base outline-none"
           />
           <Anexar compacto ocupado={documento.isPending} aoEscolher={mandarDocumento} />
