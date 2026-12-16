@@ -41,6 +41,7 @@ function montar({
           aoFecharGaveta={() => {}}
           aoFecharComEsc={() => {}}
           donoPlataforma={dono}
+          admin
           nome="Ana Lima"
           escritorio="Escritório Demo"
           tema={tema}

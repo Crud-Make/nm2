@@ -286,8 +286,10 @@ components:
               vezes: { type: integer, minimum: 1 }
     ConsumoDaIA:
       type: object
-      required: [mes, totalCentavos, porFuncao, porDia]
+      required: [mes, totalCentavos, porFuncao, porDia, tetoCentavos, tetoProprio]
       properties:
+        tetoCentavos: { type: number, minimum: 0, description: "teto mensal em vigor hoje, em centavos de dólar; 0 = sem limite (spec 023)" }
+        tetoProprio: { type: boolean, description: "false = vale o teto padrão da plataforma" }
         mes: { type: string, format: date, description: "primeiro dia do mês, fuso de São Paulo" }
         totalCentavos: { type: number, minimum: 0, description: "gasto do mês em centavos de dólar (o mesmo do teto)" }
         porFuncao:
@@ -7526,6 +7528,34 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/custos/teto-ia:
+    put:
+      operationId: definirTetoDaIA
+      summary: Grava o teto mensal de gasto da IA do escritório em dólares (0 = sem limite); null volta ao padrão da plataforma (spec 023, cenário 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente-motivo: o teto limita o próprio agente; só o admin muda
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tetoDolares]
+              properties:
+                tetoDolares: { type: [number, "null"], minimum: 0 }
+      responses:
+        "204": { description: Teto gravado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/custos/servicos:
     get:

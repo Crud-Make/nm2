@@ -16,6 +16,7 @@ import {
   LINK_DO_CONHECIMENTO,
   LINK_DAS_CONEXOES,
   LINK_DOS_TEMPLATES,
+  LINK_DOS_GASTOS_DA_IA,
   LINK_DOS_CUSTOS,
   LINK_DAS_LISTAS,
   LINK_DO_GERAL,
@@ -47,6 +48,7 @@ export interface ItemDoMenu {
   tela: boolean;
   lugar: "menu" | "configuracoes";
   soDono?: boolean;
+  soAdmin?: boolean;
   caminho?: string;
   link?: LinkDoMenu;
 }
@@ -60,6 +62,7 @@ interface Extra {
   link?: LinkDoMenu;
   caminho?: string;
   soDono?: boolean;
+  soAdmin?: boolean;
   lugar?: ItemDoMenu["lugar"];
 }
 
@@ -157,6 +160,11 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("templates", "Templates", "ambos", "Agentes de IA", "templates", true, {
     link: LINK_DOS_TEMPLATES,
     caminho: "/templates",
+  }),
+  item("gastos-ia", "Gastos da IA", "ambos", "Agentes de IA", "financeiro", true, {
+    link: LINK_DOS_GASTOS_DA_IA,
+    caminho: "/gastos-da-ia",
+    soAdmin: true,
   }),
   item("geral", "Geral", "ambos", "Configurações", "engrenagem", true, {
     lugar: "configuracoes",

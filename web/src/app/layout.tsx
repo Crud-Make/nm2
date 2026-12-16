@@ -40,6 +40,7 @@ export function Layout({ usuario, canal, children }: Props) {
         aoFecharGaveta={menu.fecharGaveta}
         aoFecharComEsc={fecharComEsc}
         donoPlataforma={usuario.donoPlataforma === true}
+        admin={usuario.papel === "admin"}
         nome={usuario.nome}
         fotoUrl={usuario.fotoUrl}
         escritorio={usuario.escritorio.nome}

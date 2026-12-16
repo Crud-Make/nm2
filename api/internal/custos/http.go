@@ -23,12 +23,13 @@ var fuso = func() *time.Location {
 }()
 
 // Rotas entrega as rotas de custos da plataforma, todas de admin, com os limites do contrato.
-func Rotas(v sessao.Validador, b Banco) []rota.Rota {
+func Rotas(v sessao.Validador, b Banco, tetoPadraoDolares float64) []rota.Rota {
 	p := func(n int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(n, time.Minute), h)
 	}
 	return []rota.Rota{
-		{Metodo: http.MethodGet, Caminho: "/v1/custos/consumo-ia", Handler: p(60, consumo(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/custos/consumo-ia", Handler: p(60, consumo(b, tetoPadraoDolares))},
+		{Metodo: http.MethodPut, Caminho: "/v1/custos/teto-ia", Handler: corpoAntes(256, p(30, teto(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/custos/servicos", Handler: p(60, func(w http.ResponseWriter, r *http.Request) {
 			quem, _ := ident(r)
 			l, err := ListarCustos(r.Context(), b, quem.TenantID)
@@ -71,7 +72,7 @@ func Rotas(v sessao.Validador, b Banco) []rota.Rota {
 }
 
 // consumo lê o gasto da IA do mês pedido (AAAA-MM) ou do mês corrente em São Paulo.
-func consumo(b Banco) http.HandlerFunc {
+func consumo(b Banco, tetoPadraoDolares float64) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := ident(r)
 		agora := time.Now().In(fuso)
@@ -85,7 +86,30 @@ func consumo(b Banco) http.HandlerFunc {
 			mes = m
 		}
 		c, err := agente.LerConsumoDaIA(r.Context(), b, quem.TenantID, mes)
+		if err == nil {
+			c.TetoCentavos, c.TetoProprio, err = agente.TetoDoMes(r.Context(), b, quem.TenantID, tetoPadraoDolares)
+		}
 		responder(w, r, http.StatusOK, c, err)
+	}
+}
+
+// teto grava o teto mensal da IA em dólares (0 = sem limite) ou, com null, volta ao padrão da plataforma (spec 023, cenário 4).
+func teto(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var e struct {
+			TetoDolares *float64 `json:"tetoDolares"`
+		}
+		if !lerCorpo(w, r, 256, &e) {
+			return
+		}
+		quem, _ := ident(r)
+		var err error
+		if e.TetoDolares == nil {
+			err = agente.VoltarTetoAoPadrao(r.Context(), b, quem.TenantID)
+		} else if err = agente.DefinirTeto(r.Context(), b, quem.TenantID, *e.TetoDolares); errors.Is(err, agente.ErrTetoInvalido) {
+			err = ErrInvalido
+		}
+		responder(w, r, http.StatusNoContent, nil, err)
 	}
 }
 
