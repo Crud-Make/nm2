@@ -39,6 +39,14 @@ type Arquivo struct {
 // Nativo diz se é Docs, Planilhas ou Apresentações (vai por export).
 func (a Arquivo) Nativo() bool { return strings.HasPrefix(a.Mime, "application/vnd.google-apps.") }
 
+// MotivoDoPulo diz por que Importavel recusou o arquivo.
+func (a Arquivo) MotivoDoPulo() string {
+	if a.Nativo() {
+		return "tipo do Google sem exportação (" + a.Mime + ")"
+	}
+	return "sem tamanho ou acima de 20 MB (" + a.Mime + ")"
+}
+
 // Importavel diz se o arquivo pode ir para a base: nativo exportável ou binário até 20 MB.
 func (a Arquivo) Importavel() bool {
 	if a.Nativo() {
