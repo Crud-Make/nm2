@@ -78,7 +78,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 // 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
 func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos, arq controladoria.Arquivos) ouvidoComMemoria {
 	teto := tetoInterno(cfg, pool)
-	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto, agctl.New(portaControladoria{pool, arq}, m.modelo)}
+	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto, agctl.New(portaControladoria{pool, arq, m.base}, m.modelo)}
 }
 
 // ouvidoComMemoria junta o ouvido do áudio com a memória: documento anexado na conversa com o agente vira material

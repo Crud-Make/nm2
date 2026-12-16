@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -16,6 +18,7 @@ import (
 type portaControladoria struct {
 	pool *pgxpool.Pool
 	arq  controladoria.Arquivos
+	base *conhecimento.Servico
 }
 
 var caco = controladoria.Autor{Caco: true}
@@ -39,7 +42,14 @@ func (p portaControladoria) GuardarDocumento(ctx context.Context, quem sessao.Id
 		return err
 	}
 	_, err = controladoria.GuardarDocumento(ctx, p.pool, p.arq, quem.TenantID, cliente, processo, caco, nome, dados, "agente")
-	return err
+	if err != nil || p.base == nil {
+		return err
+	}
+	// a memória do cliente é extra: a falha fica no log e o documento continua na pasta
+	if err := p.base.EnviarDoCliente(ctx, quem, cliente, processo, nome, dados); err != nil {
+		slog.WarnContext(ctx, "agente_interno.memoria_do_cliente", "tenant_id", quem.TenantID.String(), "erro", err)
+	}
+	return nil
 }
 
 func (p portaControladoria) RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error {
