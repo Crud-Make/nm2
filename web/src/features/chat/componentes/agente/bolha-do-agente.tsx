@@ -5,6 +5,7 @@ import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
 import { Markdown } from "./markdown";
+import { BotaoOuvir } from "./ouvir-respostas";
 
 export const NOME_DO_AGENTE = "Caco";
 
@@ -53,6 +54,7 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
             aoCorrigir={p.aoCorrigir}
           />
         )}
+        {doAgente && m.texto !== "" && <BotaoOuvir id={m.id} />}
         <Hora iso={m.criadaEm} />
       </div>
     </li>
