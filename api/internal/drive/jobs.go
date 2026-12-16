@@ -22,7 +22,7 @@ type Importador struct {
 // NewImportador liga o worker ao módulo.
 func NewImportador(m *Modulo) *Importador { return &Importador{modulo: m} }
 
-// Timeout cobre até 200 downloads de 20 MB.
+// Timeout cobre a rodada de até 200 downloads (até 200 MB cada).
 func (*Importador) Timeout(*river.Job[ImportarArgs]) time.Duration { return 15 * time.Minute }
 
 // Work atende a interface do River; o trabalho fica em Importar, testável sem a fila.
