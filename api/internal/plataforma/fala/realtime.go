@@ -15,6 +15,7 @@ import (
 // (conferido em 16/12/2026).
 const (
 	ModeloAoVivo   = "gpt-realtime-2.1"
+	ModeloLegenda  = "gpt-4o-mini-transcribe"
 	validadeChave  = 600 // segundos: a chave só abre a sessão; a sessão aberta segue depois
 	prazoChaveVivo = 15 * time.Second
 )
@@ -42,7 +43,8 @@ func (o *OpenAI) SessaoAoVivo(ctx context.Context, instrucoes string, fs []Ferra
 	corpo, err := json.Marshal(map[string]any{
 		"expires_after": map[string]any{"anchor": "created_at", "seconds": validadeChave},
 		"session": map[string]any{"type": "realtime", "model": ModeloAoVivo, "instructions": instrucoes, "tools": fs,
-			"audio": map[string]any{"output": map[string]any{"voice": Voz}}},
+			"audio": map[string]any{"output": map[string]any{"voice": Voz},
+				"input": map[string]any{"transcription": map[string]any{"model": ModeloLegenda}}}}, // legenda do que a pessoa fala
 	})
 	if err != nil {
 		return ChaveAoVivo{}, fmt.Errorf("fala ao vivo: montar corpo: %w", err)
