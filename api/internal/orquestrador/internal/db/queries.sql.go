@@ -510,6 +510,24 @@ func (q *Queries) EsquecerCacoMemoria(ctx context.Context, arg EsquecerCacoMemor
 	return result.RowsAffected(), nil
 }
 
+const esquecerMemoriasDaAvaliacao = `-- name: EsquecerMemoriasDaAvaliacao :exec
+UPDATE caco_memorias SET esquecida_em = now()
+WHERE tenant_id = $1 AND usuario_id = $2
+  AND origem_mensagem_id = $3 AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL
+`
+
+type EsquecerMemoriasDaAvaliacaoParams struct {
+	TenantID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	MensagemID pgtype.UUID
+}
+
+// Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta e pessoa.
+func (q *Queries) EsquecerMemoriasDaAvaliacao(ctx context.Context, arg EsquecerMemoriasDaAvaliacaoParams) error {
+	_, err := q.db.Exec(ctx, esquecerMemoriasDaAvaliacao, arg.TenantID, arg.UsuarioID, arg.MensagemID)
+	return err
+}
+
 const expirarPropostasInternas = `-- name: ExpirarPropostasInternas :execrows
 UPDATE propostas_agente_interno SET status = 'expirada', decidida_em = now()
 WHERE (tenant_id, id) IN (
@@ -559,6 +577,44 @@ func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInter
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const gravarCacoAvaliacao = `-- name: GravarCacoAvaliacao :one
+INSERT INTO caco_avaliacoes (tenant_id, mensagem_id, usuario_id, nota, motivo)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, mensagem_id, usuario_id)
+DO UPDATE SET nota = EXCLUDED.nota, motivo = EXCLUDED.motivo, atualizada_em = now()
+RETURNING tenant_id, id, mensagem_id, usuario_id, nota, motivo, criada_em, atualizada_em
+`
+
+type GravarCacoAvaliacaoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Nota       int16
+	Motivo     pgtype.Text
+}
+
+func (q *Queries) GravarCacoAvaliacao(ctx context.Context, arg GravarCacoAvaliacaoParams) (CacoAvaliaco, error) {
+	row := q.db.QueryRow(ctx, gravarCacoAvaliacao,
+		arg.TenantID,
+		arg.MensagemID,
+		arg.UsuarioID,
+		arg.Nota,
+		arg.Motivo,
+	)
+	var i CacoAvaliaco
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.MensagemID,
+		&i.UsuarioID,
+		&i.Nota,
+		&i.Motivo,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+	)
+	return i, err
 }
 
 const gravarCacoFerramentaFeita = `-- name: GravarCacoFerramentaFeita :exec
@@ -794,6 +850,42 @@ func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams
 		return nil, err
 	}
 	return items, nil
+}
+
+const mensagemDoCacoParaAvaliar = `-- name: MensagemDoCacoParaAvaliar :one
+
+SELECT m.texto,
+       COALESCE((SELECT q.texto FROM chat_mensagens q
+                 WHERE q.tenant_id = m.tenant_id AND q.conversa_id = m.conversa_id AND NOT q.do_agente
+                   AND q.criada_em <= m.criada_em AND q.id <> m.id
+                 ORDER BY q.criada_em DESC LIMIT 1), '')::text AS pergunta,
+       COALESCE((SELECT cardinality(pa.ferramentas) > 0 FROM pedidos_agente_interno pa
+                 WHERE pa.tenant_id = m.tenant_id AND pa.conversa_id = m.conversa_id AND pa.criada_em <= m.criada_em
+                 ORDER BY pa.criada_em DESC LIMIT 1), false)::boolean AS usou_ferramenta
+FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
+WHERE m.tenant_id = $2 AND m.id = $3 AND m.do_agente
+`
+
+type MensagemDoCacoParaAvaliarParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type MensagemDoCacoParaAvaliarRow struct {
+	Texto          string
+	Pergunta       string
+	UsouFerramenta bool
+}
+
+// Avaliação das respostas do Caco (👍/👎).
+// Só a resposta do agente em conversa de que quem avalia participa; traz a pergunta anterior e se o pedido usou ferramenta.
+func (q *Queries) MensagemDoCacoParaAvaliar(ctx context.Context, arg MensagemDoCacoParaAvaliarParams) (MensagemDoCacoParaAvaliarRow, error) {
+	row := q.db.QueryRow(ctx, mensagemDoCacoParaAvaliar, arg.UsuarioID, arg.TenantID, arg.ID)
+	var i MensagemDoCacoParaAvaliarRow
+	err := row.Scan(&i.Texto, &i.Pergunta, &i.UsouFerramenta)
+	return i, err
 }
 
 const propostaAbertaDaConversa = `-- name: PropostaAbertaDaConversa :one

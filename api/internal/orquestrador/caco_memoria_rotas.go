@@ -65,7 +65,7 @@ func (n *Interno) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if c.Tipo != nil {
-		if tipo = *c.Tipo; !tiposDeMemoria[tipo] {
+		if tipo = *c.Tipo; !tiposEditaveis[tipo] {
 			sessao.Problema(w, http.StatusBadRequest, "tipo inválido")
 			return
 		}

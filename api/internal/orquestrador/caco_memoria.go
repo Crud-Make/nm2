@@ -16,6 +16,9 @@ const (
 
 var tiposDeMemoria = map[string]bool{"fato": true, "preferencia": true, "combinado": true, "pendencia": true}
 
+// tiposEditaveis são os que a tela aceita no PATCH: os do modelo mais os que vêm da avaliação.
+var tiposEditaveis = map[string]bool{"fato": true, "preferencia": true, "combinado": true, "pendencia": true, "correcao": true, "acerto": true}
+
 // memoriaLida é a memória como o Caco a vê no contexto.
 type memoriaLida struct {
 	ID, Tipo, Texto string

@@ -185,3 +185,32 @@ SELECT resultado FROM caco_ferramentas_feitas WHERE tenant_id = sqlc.arg(tenant_
 INSERT INTO caco_ferramentas_feitas (tenant_id, chave, resultado)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(chave), sqlc.arg(resultado))
 ON CONFLICT (tenant_id, chave) DO NOTHING;
+
+-- Avaliação das respostas do Caco (👍/👎).
+
+-- name: MensagemDoCacoParaAvaliar :one
+-- Só a resposta do agente em conversa de que quem avalia participa; traz a pergunta anterior e se o pedido usou ferramenta.
+SELECT m.texto,
+       COALESCE((SELECT q.texto FROM chat_mensagens q
+                 WHERE q.tenant_id = m.tenant_id AND q.conversa_id = m.conversa_id AND NOT q.do_agente
+                   AND q.criada_em <= m.criada_em AND q.id <> m.id
+                 ORDER BY q.criada_em DESC LIMIT 1), '')::text AS pergunta,
+       COALESCE((SELECT cardinality(pa.ferramentas) > 0 FROM pedidos_agente_interno pa
+                 WHERE pa.tenant_id = m.tenant_id AND pa.conversa_id = m.conversa_id AND pa.criada_em <= m.criada_em
+                 ORDER BY pa.criada_em DESC LIMIT 1), false)::boolean AS usou_ferramenta
+FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = sqlc.arg(usuario_id)
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id) AND m.do_agente;
+
+-- name: GravarCacoAvaliacao :one
+INSERT INTO caco_avaliacoes (tenant_id, mensagem_id, usuario_id, nota, motivo)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(mensagem_id), sqlc.arg(usuario_id), sqlc.arg(nota), sqlc.narg(motivo))
+ON CONFLICT (tenant_id, mensagem_id, usuario_id)
+DO UPDATE SET nota = EXCLUDED.nota, motivo = EXCLUDED.motivo, atualizada_em = now()
+RETURNING *;
+
+-- name: EsquecerMemoriasDaAvaliacao :exec
+-- Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta e pessoa.
+UPDATE caco_memorias SET esquecida_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
+  AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;

@@ -256,6 +256,17 @@ type CacoAco struct {
 	ResponsavelAnterior pgtype.UUID
 }
 
+type CacoAvaliaco struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	MensagemID   pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Nota         int16
+	Motivo       pgtype.Text
+	CriadaEm     pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
+}
+
 type CacoConfig struct {
 	TenantID       pgtype.UUID
 	Ligado         bool
@@ -1345,6 +1356,11 @@ type Ligacao struct {
 	Tentativas        int32
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+}
+
+type LimitesVozIum struct {
+	TenantID       pgtype.UUID
+	LimiteCentavos pgtype.Numeric
 }
 
 type LinksAgendamento struct {
