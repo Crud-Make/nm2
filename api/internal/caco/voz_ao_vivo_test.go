@@ -39,14 +39,14 @@ func vozFalsa(instr *string) VozAoVivo {
 	}
 }
 
-func TestVozAoVivo_SessaoLevaPersonaNomeEMemoriasDoTenant(t *testing.T) {
+func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	var instr string
 	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}}
 	s, err := vozFalsa(&instr).AbrirSessao(t.Context(), quem)
 	if err != nil || s.ClientSecret != "ek_x" || s.ConversaID != "c1" || s.Modelo != fala.ModeloAoVivo {
 		t.Fatalf("sessão = %+v, %v", s, err)
 	}
-	for _, quer := range []string{"PERSONA", "Dr. Carlos", "combinado: ligar " + quem.TenantID.String()} {
+	for _, quer := range []string{"PERSONA", "não chame pelo nome da conta", "combinado: ligar " + quem.TenantID.String()} {
 		if !strings.Contains(instr, quer) {
 			t.Errorf("instruções sem %q", quer)
 		}
