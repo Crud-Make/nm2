@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -31,6 +32,14 @@ type Modulo struct {
 	fila  *river.Client[pgx.Tx]
 	gmail *gmail.Cliente // nil: Gmail sem credencial do Google
 	chave []byte         // HMAC do state do OAuth do Gmail
+	// memoria guarda todo e-mail novo do Gmail na base de conhecimento; nil: não guarda
+	memoria func(ctx context.Context, tenant pgtype.UUID, e microsoft.Email)
+}
+
+// LigarMemoria faz cada e-mail novo do Gmail ser guardado na memória do escritório (Thiago, 16/12/2026: "a cada
+// email chegado a IA deve ler e já guarda na memória"). Quem guarda cuida da repetição: a leitura pode repetir.
+func (m *Modulo) LigarMemoria(f func(ctx context.Context, tenant pgtype.UUID, e microsoft.Email)) {
+	m.memoria = f
 }
 
 // New recebe o pool de fora porque o main é o dono do ciclo de vida dele.
