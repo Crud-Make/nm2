@@ -14,7 +14,7 @@ export const TIPOS: Record<Material["tipo"], string> = { faq: "FAQ", documento: 
 
 const ESTADOS: Record<Material["estado"], string> = {
   indexando: "Lendo o material…",
-  pronta: "Pronta para o agente",
+  pronta: "Pronta para o Caco",
   sem_texto: "Sem texto para ler",
   sem_credencial: "Parada: falta a chave do provedor",
   falhou: "Não deu para ler",
