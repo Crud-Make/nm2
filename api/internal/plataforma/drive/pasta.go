@@ -13,15 +13,17 @@ import (
 	"time"
 )
 
-// TamanhoMaximo é o limite da base de conhecimento (20 MB); acima disso o arquivo nem é baixado.
-const TamanhoMaximo = 20 << 20
+// TamanhoMaximo é o limite do upload da base de conhecimento (200 MB, conhecimento/fontes_http.go); acima disso o
+// arquivo nem é baixado, e o binário sem tamanho é cortado na leitura.
+const TamanhoMaximo = 200 << 20
 
 // exportar diz como cada arquivo nativo do Google sai do Drive; o que não está aqui (formulário, desenho, mapa) é pulado
 // (https://developers.google.com/workspace/drive/api/guides/ref-export-formats).
 var exportar = map[string]string{
-	"application/vnd.google-apps.document":     "text/plain",
+	"application/vnd.google-apps.document":     "text/markdown",
 	"application/vnd.google-apps.spreadsheet":  "text/csv",
 	"application/vnd.google-apps.presentation": "text/plain",
+	"application/vnd.google-apps.drawing":      "image/png", // a base lê imagem (conhecimento/midia.go)
 }
 
 const tipoPasta = "application/vnd.google-apps.folder"
@@ -34,6 +36,7 @@ type Arquivo struct {
 	ModificadoEm time.Time `json:"modifiedTime"`
 	Tamanho      string    `json:"size"` // int64 em string; ausente no Docs nativo
 	Pais         []string  `json:"parents"`
+	Lixeira      bool      `json:"trashed"`
 }
 
 // Nativo diz se é Docs, Planilhas ou Apresentações (vai por export).
@@ -44,16 +47,17 @@ func (a Arquivo) MotivoDoPulo() string {
 	if a.Nativo() {
 		return "tipo do Google sem exportação (" + a.Mime + ")"
 	}
-	return "sem tamanho ou acima de 20 MB (" + a.Mime + ")"
+	return "acima de 200 MB (" + a.Mime + ")"
 }
 
-// Importavel diz se o arquivo pode ir para a base: nativo exportável ou binário até 20 MB.
+// Importavel diz se o arquivo pode ir para a base: nativo exportável ou binário até 200 MB. Binário sem tamanho
+// vai para o download, que corta em TamanhoMaximo.
 func (a Arquivo) Importavel() bool {
 	if a.Nativo() {
 		return exportar[a.Mime] != ""
 	}
 	n, err := strconv.ParseInt(a.Tamanho, 10, 64)
-	return err == nil && n > 0 && n <= TamanhoMaximo
+	return err != nil || n <= TamanhoMaximo
 }
 
 // Pasta é a sessão da Drive API de um escritório.
@@ -92,6 +96,13 @@ func (p *Pasta) Alterados(ctx context.Context, desde time.Time, limite int) ([]A
 	return r.Files, nil
 }
 
+// Arquivo lê um item pelo id (https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get).
+func (p *Pasta) Arquivo(ctx context.Context, id string) (Arquivo, error) {
+	var a Arquivo
+	err := p.json(ctx, "/files/"+url.PathEscape(id)+"?fields=id,name,mimeType,modifiedTime,size,parents,trashed", &a)
+	return a, err
+}
+
 // Pai devolve nome e pais de uma pasta, para montar o caminho (files.get).
 func (p *Pasta) Pai(ctx context.Context, id string) (nome string, pais []string, err error) {
 	var r struct {
@@ -126,8 +137,8 @@ func (p *Pasta) Baixar(ctx context.Context, a Arquivo) ([]byte, error) {
 	return b, nil
 }
 
-// ErrGrande avisa que o conteúdo (o export não informa tamanho antes) passou de 20 MB.
-var ErrGrande = errors.New("drive: arquivo acima de 20 MB")
+// ErrGrande avisa que o conteúdo (o export e o binário sem size não informam tamanho antes) passou de 200 MB.
+var ErrGrande = errors.New("drive: arquivo acima de 200 MB")
 
 func (p *Pasta) json(ctx context.Context, caminho string, v any) error {
 	resp, err := p.pedir(ctx, caminho)
