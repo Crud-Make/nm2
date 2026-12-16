@@ -24,7 +24,7 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
         <div className="space-y-1">
           <h1 className="text-lg font-semibold">Conhecimento</h1>
           <p className="text-sm text-muted-foreground">
-            FAQ e documentos que o agente consulta antes de responder dúvida de
+            FAQ e documentos que o Caco consulta antes de responder dúvida de
             fato.
             {!admin && " Só um admin inclui ou muda material."}
           </p>
@@ -57,7 +57,7 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
           ) : consulta.data.length === 0 ? (
             <EstadoVazio titulo="Nenhum material ainda">
               {admin
-                ? "Cole o FAQ do escritório ou envie um documento para o agente parar de passar dúvida simples."
+                ? "Cole o FAQ do escritório ou envie um documento para o Caco parar de passar dúvida simples."
                 : "Peça a um admin para incluir o primeiro."}
             </EstadoVazio>
           ) : (

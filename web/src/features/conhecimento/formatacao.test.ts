@@ -14,7 +14,7 @@ const base: Material = {
 
 describe("formatação do conhecimento", () => {
   it("estado em frase de gente, com o motivo da API", () => {
-    expect(estadoEmFrase(base).frase).toBe("Pronta para o agente");
+    expect(estadoEmFrase(base).frase).toBe("Pronta para o Caco");
     const semTexto = estadoEmFrase({ ...base, estado: "sem_texto", motivo: "Só imagem." });
     expect(semTexto).toEqual({ frase: "Sem texto para ler", motivo: "Só imagem." });
     expect(estadoEmFrase({ ...base, estado: "sem_credencial" }).frase).not.toMatch(/\bIA\b/);

@@ -82,7 +82,7 @@ function ConfirmarArquivar({ material, aoFechar }: { material: Material; aoFecha
   return (
     <div className="mt-3 max-w-xl space-y-2 border-l-2 border-atencao pl-3">
       <p className="text-sm">
-        Arquivar {material.nome}? O agente deixa de consultar este material na hora.
+        Arquivar {material.nome}? O Caco deixa de consultar este material na hora.
       </p>
       {arquivar.isError && (
         <p role="alert" className="text-sm text-destructive">

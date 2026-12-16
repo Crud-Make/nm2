@@ -107,7 +107,7 @@ function CampoArquivo({
       <Label htmlFor="novo-arquivo">Arquivo</Label>
       <p className="text-xs text-muted-foreground">
         PDF, MD, TXT, foto ou áudio de até {LIMITE_MB} MB. A foto é lida e o áudio é transcrito para
-        o agente consultar. PDF escaneado não serve: envie a versão com texto selecionável ou foto
+        o Caco consultar. PDF escaneado não serve: envie a versão com texto selecionável ou foto
         das páginas.
       </p>
       <input

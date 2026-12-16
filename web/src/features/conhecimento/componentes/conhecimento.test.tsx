@@ -31,7 +31,7 @@ describe("TelaDoConhecimento", () => {
   it("lista com estado em frase e motivo; quem não é admin não vê ações", async () => {
     servidor.use(...criarHandlersDoConhecimento());
     montar(false);
-    expect(await screen.findByText("Pronta para o agente")).toBeTruthy();
+    expect(await screen.findByText("Pronta para o Caco")).toBeTruthy();
     expect(screen.getByText(/versão com texto selecionável/)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Novo material" })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Arquivar/ })).toBeNull();

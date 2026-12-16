@@ -54,7 +54,7 @@ function Resultado({ resultado }: { resultado: ResultadoDaBusca }) {
         : `Melhor nota ${nota(resultado.melhorNota)}, abaixo do mínimo de ${nota(resultado.limiar)}.`;
     return (
       <p className="text-sm">
-        A base não tem essa resposta: o agente diria que vai confirmar. {melhor}
+        A base não tem essa resposta: o Caco diria que vai confirmar. {melhor}
       </p>
     );
   }
