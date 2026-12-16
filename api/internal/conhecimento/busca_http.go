@@ -64,7 +64,7 @@ func (s *Servico) definirFontesHTTP(w http.ResponseWriter, r *http.Request) {
 	if !lerJSON(w, r, &corpo) {
 		return
 	}
-	if corpo.FonteIDs == nil || len(corpo.FonteIDs) > 200 || repetido(corpo.FonteIDs) {
+	if corpo.FonteIDs == nil || len(corpo.FonteIDs) > maxFontesAgente || repetido(corpo.FonteIDs) {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
