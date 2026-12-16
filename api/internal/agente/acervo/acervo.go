@@ -5,6 +5,7 @@ package acervo
 import (
 	"context"
 	"encoding/json"
+	"regexp"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,8 +32,26 @@ var ConsultarAcervo = ia.Ferramenta{
 		"pergunta":{"type":"string","minLength":1,"maxLength":1000}}}`),
 }
 
+// Trecho é o que a busca devolve: texto, nota e nome do arquivo.
+type Trecho struct {
+	Conteudo string  `json:"conteudo"`
+	Nota     float64 `json:"nota"`
+	Fonte    string  `json:"fonte"`
+}
+
 // Buscar devolve os trechos do tenant para a pergunta (conhecimento.Servico.Buscar com todas as fontes).
-type Buscar func(ctx context.Context, tenant pgtype.UUID, pergunta string) (any, error)
+type Buscar func(ctx context.Context, tenant pgtype.UUID, pergunta string) ([]Trecho, error)
+
+// SemAcervo é a resposta fixa quando nenhuma busca trouxe trecho: o modelo não responde com o que "sabe".
+const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do assunto no escritório."
+
+// credencial pega "senha: valor", "token=valor" e afins; o valor vira o marcador da sanitização do acervo.
+var credencial = regexp.MustCompile(`(?i)\b(senha|password|pass|token|chave|login\s*/\s*senha|pin)(\s*(?:do|da|de)?\s*[\wÀ-ú]{0,20})?\s*[:=–-]\s*\S+`)
+
+// semCredencial troca o valor de toda credencial do trecho antes de chegar ao modelo (guardrail, não só prompt).
+func semCredencial(t string) string {
+	return credencial.ReplaceAllString(t, "$1$2: [CREDENCIAL_REMOVIDA]")
+}
 
 // Agente busca no acervo e conversa pelo modelo.
 type Agente struct {
@@ -43,9 +62,11 @@ type Agente struct {
 // New recebe a busca da base e o modelo da plataforma.
 func New(b Buscar, m ia.Modelo) *Agente { return &Agente{buscar: b, modelo: m} }
 
-// ResponderEquipe responde pela base do tenant de quem perguntou.
+// ResponderEquipe responde pela base do tenant de quem perguntou. Guardrail: sem nenhum trecho achado nas buscas
+// desta resposta, o texto é SemAcervo, seja o que for que o modelo escreveu.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	achou := false
+	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
@@ -53,7 +74,15 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		if json.Unmarshal(c.Entrada, &e) != nil || e.Pergunta == "" || utf8.RuneCountInString(e.Pergunta) > 1000 {
 			return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres.")
 		}
-		r, err := a.buscar(ctx, p.Quem.TenantID, e.Pergunta)
-		return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, r, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
+		ts, err := a.buscar(ctx, p.Quem.TenantID, e.Pergunta)
+		for i := range ts {
+			ts[i].Conteudo = semCredencial(ts[i].Conteudo)
+		}
+		achou = achou || (err == nil && len(ts) > 0)
+		return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
 	})
+	if err == nil && !achou {
+		r.Texto = SemAcervo
+	}
+	return r, err
 }

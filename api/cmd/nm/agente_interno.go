@@ -42,9 +42,13 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:   comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:      ensino.New(m.agentes, m.modelo),
-		Acervo: acervo.New(func(ctx context.Context, t pgtype.UUID, pergunta string) (any, error) {
+		Acervo: acervo.New(func(ctx context.Context, t pgtype.UUID, pergunta string) ([]acervo.Trecho, error) {
 			r, err := m.base.Buscar(ctx, t, "", pergunta, 8, false)
-			return r.Itens, err
+			ts := make([]acervo.Trecho, 0, len(r.Itens))
+			for _, i := range r.Itens {
+				ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
+			}
+			return ts, err
 		}, m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
