@@ -35,5 +35,26 @@ services:
       CACHE_LOCAL_ENABLED: "true"
     ports:
       - "127.0.0.1:8081:8080"
+  # Legislação brasileira para o Caco (decisão 032). Build fixado no commit da tag v0.3.1; nunca latest.
+  # Primeira subida: o serve baixa o índice (~100 MB) sozinho; o warm roda uma vez (marca em /data).
+  leis:
+    build: https://github.com/mazulo/leis-mcp.git#7e3df30c69d8722c133e2f4f7d4c633f0c0a5582
+    image: nm2-leis-mcp:0.3.1
+    restart: unless-stopped
+    entrypoint: ["sh", "-c"]
+    command:
+      - "[ -f /data/.warm-ok ] || { leis-mcp index && leis-mcp warm && touch /data/.warm-ok; }; exec leis-mcp serve --transport streamable-http --host 0.0.0.0 --port 8000"
+    volumes:
+      - leis:/data
+    ports:
+      - "127.0.0.1:8083:8000" # a API roda no host (systemd); sem porta pública
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2)"]
+      interval: 30s
+      timeout: 5s
+      start_period: 10m
+      retries: 3
 volumes:
   postgres:
+  leis:

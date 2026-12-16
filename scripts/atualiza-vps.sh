@@ -28,6 +28,8 @@ atual="$(cat "$logs/porta-no-ar" 2>/dev/null || echo 8080)"
 nova=$([ "$atual" = 8080 ] && echo 8082 || echo 8080)
 
 docker compose -f "$raiz/compose.yaml" up -d --wait postgres
+# leis-mcp (decisão 032): sobe se não estiver no ar, sem --wait (a primeira subida baixa o índice) e sem derrubar o resto
+docker compose -f "$raiz/compose.yaml" up -d --no-deps leis || registra "leis-mcp não subiu (segue sem ele)"
 (cd api && go build -ldflags "-X main.versao=${alvo:0:7}" -o "$logs/nm-$nova" ./cmd/nm)
 # migration roda com a versão antiga no ar: tem que ser compatível com ela (decisão 030)
 "$logs/nm-$nova" migrar

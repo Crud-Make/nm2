@@ -35,6 +35,7 @@ type Config struct {
 	TurnstileSecretKey   string   // opcional: captcha do formulário público (decisão 027); vazia, formulário com captcha recusa o envio; nunca no log
 	EvolutionURL         string   // opcional: servidor da Evolution API (spec 068); vazio, Conexões responde 503
 	EvolutionAPIKey      string   // AUTHENTICATION_API_KEY da Evolution; nunca no log
+	LeisMCPURL           string   // opcional: leis-mcp (decisão 032), streamable HTTP; vazio, o Caco fica sem as ferramentas de lei
 	LoginRapidoEmail     string   // opcional: login sem e-mail entra como este usuário (spec 058); vazio, login sem e-mail dá 401
 	// LoginSoUsuario é o LOGIN_SO_USUARIO (spec 058, parte B): nome → e-mail, em minúsculas; vazio, o modo fica desligado.
 	LoginSoUsuario map[string]string
@@ -62,6 +63,7 @@ func Carregar(getenv func(string) string) (Config, error) {
 		TurnstileSecretKey:   getenv("TURNSTILE_SECRET_KEY"),
 		EvolutionURL:         strings.TrimSuffix(getenv("EVOLUTION_URL"), "/"),
 		EvolutionAPIKey:      getenv("EVOLUTION_API_KEY"),
+		LeisMCPURL:           getenv("LEIS_MCP_URL"),
 		LoginRapidoEmail:     strings.ToLower(strings.TrimSpace(getenv("LOGIN_RAPIDO_EMAIL"))), // igual ao e-mail do login
 	}
 	if c.Endereco == "" {
