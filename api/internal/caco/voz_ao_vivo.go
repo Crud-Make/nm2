@@ -1,0 +1,160 @@
+package caco
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// VozAoVivo é a conversa por voz em tempo real com o Caco (spec 081): o navegador fala direto com a OpenAI pela chave
+// efêmera e chama as ferramentas de leitura por aqui. Nada de escrita nesta versão.
+type VozAoVivo struct {
+	Persona   string // equipe.ContextoInterno
+	Conversa  func(ctx context.Context, quem sessao.Identidade) (string, error)
+	Nome      func(ctx context.Context, quem sessao.Identidade) string
+	Memorias  func(ctx context.Context, a Alvo) ([]string, error)
+	Situacao  func(ctx context.Context, a Alvo) (string, error)
+	Acervo    func(ctx context.Context, tenant pgtype.UUID, pergunta string) (string, error)
+	Chave     func(ctx context.Context, instrucoes string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error)
+	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
+}
+
+// ErrSemVozAoVivo vira 503: teto do mês, chave ausente ou OpenAI fora do ar.
+var ErrSemVozAoVivo = errors.New("voz ao vivo indisponível")
+
+// ErrFerramentaDesconhecida vira 422.
+var ErrFerramentaDesconhecida = errors.New("ferramenta desconhecida")
+
+const maxMemoriasVoz = 40
+
+var semArgs = map[string]any{"type": "object", "properties": map[string]any{}}
+
+// FerramentasAoVivo são as leituras que a sessão declara; os nomes batem com Executar.
+var FerramentasAoVivo = []fala.FerramentaAoVivo{
+	{Tipo: "function", Nome: "buscar_acervo", Descricao: "Busca no acervo e na base de conhecimento do escritório (e na legislação, se ligada). Use para pergunta jurídica ou sobre documento.",
+		Parametros: map[string]any{"type": "object", "properties": map[string]any{"pergunta": map[string]any{"type": "string"}}, "required": []string{"pergunta"}}},
+	{Tipo: "function", Nome: "situacao_do_escritorio", Descricao: "Prazos dos próximos dias, tarefas atrasadas, reuniões de hoje e pendências abertas.", Parametros: semArgs},
+	{Tipo: "function", Nome: "memorias", Descricao: "O que você lembra desta pessoa e do escritório (pendências, combinados, preferências).", Parametros: semArgs},
+}
+
+// Sessao é o que a tela recebe para abrir a conversa ao vivo.
+type Sessao struct {
+	ClientSecret string    `json:"clientSecret"`
+	ExpiraEm     time.Time `json:"expiraEm"`
+	Modelo       string    `json:"modelo"`
+	ConversaID   string    `json:"conversaId"`
+}
+
+// AbrirSessao monta a persona com o nome da pessoa e as memórias e pede a chave efêmera (fora de transação).
+func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Sessao, error) {
+	if v.Estourado(ctx, quem.TenantID) {
+		return Sessao{}, fmt.Errorf("%w: teto de IA do mês", ErrSemVozAoVivo)
+	}
+	conversa, err := v.Conversa(ctx, quem)
+	if err != nil {
+		return Sessao{}, fmt.Errorf("conversa do agente para a voz: %w", err)
+	}
+	var b strings.Builder
+	b.WriteString(v.Persona)
+	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com " + v.Nome(ctx, quem) + ". Fale curto e natural, " +
+		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
+		"ferramentas; nunca invente prazo, número ou lei. Você só consulta: não cria, altera nem envia nada nesta conversa.\n")
+	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID})
+	if err != nil {
+		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
+	}
+	if len(ms) > 0 {
+		b.WriteString("\n## O que você lembra\n- " + strings.Join(ms, "\n- ") + "\n")
+	}
+	k, err := v.Chave(ctx, b.String(), FerramentasAoVivo)
+	if err != nil {
+		return Sessao{}, fmt.Errorf("%w: %w", ErrSemVozAoVivo, err)
+	}
+	return Sessao{ClientSecret: k.Valor, ExpiraEm: k.Expira, Modelo: fala.ModeloAoVivo, ConversaID: conversa}, nil
+}
+
+// Executar roda uma ferramenta de leitura no tenant de quem pediu e devolve o texto para o modelo.
+func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
+	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}
+	switch nome {
+	case "buscar_acervo":
+		p, _ := args["pergunta"].(string)
+		if strings.TrimSpace(p) == "" {
+			return "Diga o que buscar.", nil
+		}
+		return v.Acervo(ctx, quem.TenantID, p)
+	case "situacao_do_escritorio":
+		return v.Situacao(ctx, a)
+	case "memorias":
+		ms, err := v.Memorias(ctx, a)
+		if len(ms) == 0 {
+			return "Nada guardado.", err
+		}
+		return "- " + strings.Join(ms, "\n- "), err
+	}
+	return "", ErrFerramentaDesconhecida
+}
+
+// Rotas entrega POST /v1/caco/voz/sessao (10/min) e POST /v1/caco/voz/ferramenta (60/min), com sessão e papel.
+func (v VozAoVivo) Rotas(val sessao.Validador) []rota.Rota {
+	return []rota.Rota{
+		{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/sessao", Handler: sessao.Proteger(val, sessao.Atendente, limite.Novo(10, time.Minute), v.sessaoHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/ferramenta", Handler: sessao.Proteger(val, sessao.Atendente, limite.Novo(60, time.Minute), v.ferramentaHTTP)},
+	}
+}
+
+func (v VozAoVivo) sessaoHTTP(w http.ResponseWriter, r *http.Request) {
+	quem, _ := sessao.Ler(r.Context())
+	s, err := v.AbrirSessao(r.Context(), quem)
+	if errors.Is(err, ErrSemVozAoVivo) {
+		slog.WarnContext(r.Context(), "caco.voz_ao_vivo.sessao", "tenant_id", quem.TenantID.String(), "erro", err)
+		sessao.Problema(w, http.StatusServiceUnavailable, "Voz ao vivo indisponível agora")
+		return
+	}
+	if err != nil {
+		slog.ErrorContext(r.Context(), "caco.voz_ao_vivo.sessao", "erro", err)
+		sessao.Problema(w, http.StatusInternalServerError, "Erro interno")
+		return
+	}
+	responderJSON(w, http.StatusCreated, s)
+}
+
+func (v VozAoVivo) ferramentaHTTP(w http.ResponseWriter, r *http.Request) {
+	quem, _ := sessao.Ler(r.Context())
+	var corpo struct {
+		Nome       string         `json:"nome"`
+		Argumentos map[string]any `json:"argumentos"`
+	}
+	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&corpo) != nil {
+		sessao.Problema(w, http.StatusBadRequest, "Corpo inválido")
+		return
+	}
+	res, err := v.Executar(r.Context(), quem, corpo.Nome, corpo.Argumentos)
+	if errors.Is(err, ErrFerramentaDesconhecida) {
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Ferramenta desconhecida")
+		return
+	}
+	if err != nil {
+		slog.WarnContext(r.Context(), "caco.voz_ao_vivo.ferramenta", "tenant_id", quem.TenantID.String(), "ferramenta", corpo.Nome, "erro", err)
+		res = "Não consegui consultar agora."
+	}
+	responderJSON(w, http.StatusOK, map[string]string{"resultado": res})
+}
+
+func responderJSON(w http.ResponseWriter, status int, corpo any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(corpo) // cliente que já foi embora
+}
