@@ -109,7 +109,15 @@ function useMarcarAoChegar(
   }, [id, pronta, ultimaId, doAgente, marcar, reler]);
 }
 
-function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
+function Miolo({
+  id,
+  ouvir,
+  aoVoz,
+}: {
+  id: string;
+  ouvir: boolean;
+  aoVoz: () => void;
+}) {
   const q = useMensagens(id);
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
@@ -135,6 +143,7 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
         aoEscrever={setTexto}
         aoEnviar={espera.aoEnviar}
         aoGravar={calar}
+        aoVoz={aoVoz}
       />
     </>
   );
@@ -409,7 +418,12 @@ export function ConversaDoAgente(p: {
           <PainelDoCaco />
         </div>
       ) : (
-        <Miolo key={p.conversa.id} id={p.conversa.id} ouvir={ouvir.ligado} />
+        <Miolo
+          key={p.conversa.id}
+          id={p.conversa.id}
+          ouvir={ouvir.ligado}
+          aoVoz={() => (calar(), setVoz(true))}
+        />
       )}
       {voz && <ConversaPorVoz id={p.conversa.id} aoFechar={() => setVoz(false)} />}
     </section>

@@ -16,6 +16,7 @@ interface Props {
   aoEscrever: (texto: string) => void;
   aoEnviar: (m: MensagemChat) => void;
   aoGravar: () => void;
+  aoVoz: () => void;
   ref: Ref<HTMLTextAreaElement>;
 }
 
@@ -117,6 +118,25 @@ function Enviar({ desligado }: { desligado: boolean }) {
   );
 }
 
+function BotaoVoz({ aoClicar }: { aoClicar: () => void }) {
+  return (
+    <Button
+      type="button"
+      aria-label="Conversar por voz"
+      title="Conversar por voz"
+      className="size-8 shrink-0 rounded-full p-0"
+      onClick={aoClicar}
+    >
+      <svg viewBox="0 0 24 24" className="size-4" fill="currentColor" aria-hidden>
+        <rect x="3" y="9" width="2.5" height="6" rx="1.25" />
+        <rect x="8" y="5" width="2.5" height="14" rx="1.25" />
+        <rect x="13" y="7" width="2.5" height="10" rx="1.25" />
+        <rect x="18" y="10" width="2.5" height="4" rx="1.25" />
+      </svg>
+    </Button>
+  );
+}
+
 // texto, áudio gravado (063) e documento para a memória do escritório; sem menção (spec 057)
 export function ComposerDoAgente({ ref, ...p }: Props) {
   const {
@@ -193,12 +213,11 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             aoComecar={p.aoGravar}
             aoGravar={mandarAudio}
           />
-          <Enviar
-            desligado={
-              (p.texto.trim() === "" && pendentes.length === 0) ||
-              envio.isPending
-            }
-          />
+          {p.texto.trim() === "" && pendentes.length === 0 ? (
+            <BotaoVoz aoClicar={p.aoVoz} />
+          ) : (
+            <Enviar desligado={envio.isPending} />
+          )}
         </div>
         </div>
       </div>
