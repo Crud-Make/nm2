@@ -12,7 +12,7 @@ import {
 } from "../../api/agente";
 import { useSair } from "../../api/painel";
 import { useConversas, type ConversaChat } from "../../api/chat";
-import { ConversaDoAgente } from "./conversa-do-agente";
+import { BOTAO_ICONE, ConversaDoAgente, IconePainel } from "./conversa-do-agente";
 import { PastaDoCaco } from "./pasta-do-caco";
 
 // título da conversa no menu: o começo da última mensagem, como num app de IA
@@ -28,17 +28,29 @@ function Menu(p: {
   aoApagar: (c: ConversaChat) => void;
   aoNova: () => void;
   criando: boolean;
+  aoRecolher: () => void;
 }) {
   return (
     <nav aria-label="Conversas" className="flex h-full flex-col gap-2 p-3">
-      <Button
-        variante="contorno"
-        className="justify-start rounded-full"
-        onClick={p.aoNova}
-        disabled={p.criando}
-      >
-        + Nova conversa
-      </Button>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          title="Esconder as conversas"
+          aria-label="Esconder as conversas"
+          onClick={p.aoRecolher}
+          className={BOTAO_ICONE}
+        >
+          <IconePainel />
+        </button>
+        <Button
+          variante="contorno"
+          className="h-8 flex-1 justify-start px-3 text-xs"
+          onClick={p.aoNova}
+          disabled={p.criando}
+        >
+          + Nova conversa
+        </Button>
+      </div>
       <p className="px-3 pt-2 text-xs text-muted-foreground">Conversas</p>
       <ul className="min-h-0 flex-1 space-y-1 overflow-y-auto">
         {p.conversas.map((c) => (
@@ -165,10 +177,11 @@ function Assistente({ principal }: { principal: ConversaChat }) {
           }}
           aoNova={() => nova.mutate(undefined, { onSuccess: abrir })}
           criando={nova.isPending}
+          aoRecolher={() => (menu ? setMenu(false) : alternar())}
         />
       </Gaveta>
       <div className="flex min-w-0 flex-1 flex-col">
-        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={alternar} menu />
+        <ConversaDoAgente key={atual.id} conversa={atual} aoVoltar={alternar} menu listaAberta={fixa} />
       </div>
     </div>
   );

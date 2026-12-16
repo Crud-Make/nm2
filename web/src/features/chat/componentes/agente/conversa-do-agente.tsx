@@ -141,8 +141,16 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
 }
 
 // menu do Caco no canto do cabeçalho: junta as ações da conversa (Thiago, 16/12/2026)
+export const BOTAO_ICONE =
+  "grid size-8 shrink-0 place-items-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-pairar hover:text-foreground";
+
+export function IconePainel() {
+  return <Icone d={ICONES.lateral} />;
+}
+
 const ICONES = {
-  menu: "M4 7h16M4 12h16M4 17h16",
+  menu: "M5 12h.01M12 12h.01M19 12h.01",
+  lateral: "M4 5h16v14H4zM9 5v14",
   nova: "M12 5v14M5 12h14",
   anteriores: "M12 8v4l3 2M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5",
   painel: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 5v4m0 4h.01",
@@ -213,7 +221,7 @@ function MenuDoCaco(p: {
         onClick={() => (aberto ? fechar() : setAberto(true))}
         className="grid size-8 place-items-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-pairar hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
       >
-        <Icone d={ICONES.menu} />
+        <Icone d={ICONES.menu} className="stroke-[3]" />
       </button>
       {aberto && (
         <div
@@ -319,6 +327,8 @@ export function ConversaDoAgente(p: {
   conversa: ConversaChat;
   aoVoltar: () => void;
   menu?: boolean;
+  // tela larga com a coluna fixa à vista: o botão de reabrir só aparece no celular
+  listaAberta?: boolean;
   anteriores?: ConversaChat[];
   aoAbrirAnterior?: (c: ConversaChat) => void;
 }) {
@@ -351,12 +361,12 @@ export function ConversaDoAgente(p: {
         {p.menu ? (
           <button
             type="button"
-            title="Mostrar ou esconder as conversas"
-            aria-label="Mostrar ou esconder as conversas"
+            title="Mostrar as conversas"
+            aria-label="Mostrar as conversas"
             onClick={p.aoVoltar}
-            className="grid size-8 shrink-0 place-items-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-pairar hover:text-foreground"
+            className={cn(BOTAO_ICONE, p.listaAberta && "md:hidden")}
           >
-            <Icone d={ICONES.menu} />
+            <Icone d={ICONES.lateral} />
           </button>
         ) : (
           <Button variante="contorno" className="h-8 px-3 text-xs" onClick={p.aoVoltar}>
@@ -368,9 +378,6 @@ export function ConversaDoAgente(p: {
           <h2 className="shrink-0">
             <img src="/caco.webp" alt="Caco" className="h-5 w-auto" />
           </h2>
-          <p className="truncate text-xs text-muted-foreground">
-            Inteligência Raiz
-          </p>
         </div>
         <MenuDoCaco
           lista={p.anteriores}
