@@ -26,7 +26,7 @@ func (f *portaFalsa) BuscarPasta(context.Context, pgtype.UUID, string) ([]Pasta,
 func (f *portaFalsa) CriarPasta(context.Context, sessao.Identidade, string, string) (pgtype.UUID, error) {
 	return uuid(9), nil
 }
-func (f *portaFalsa) GuardarDocumento(_ context.Context, _ sessao.Identidade, c pgtype.UUID, _ string, _ []byte) error {
+func (f *portaFalsa) GuardarDocumento(_ context.Context, _ sessao.Identidade, c pgtype.UUID, _, _ string, _ []byte) error {
 	f.guardou = append(f.guardou, c)
 	return nil
 }

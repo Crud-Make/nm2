@@ -17,7 +17,7 @@ import (
 const prompt = `Você é o agente do acervo interno do escritório. Responde pelo material da base: o histórico do
 ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardados na memória e os e-mails recebidos
 (cada e-mail é um material "E-mail <data> · <assunto>").
-Sempre use consultar_acervo antes de responder, uma ou mais vezes com palavras diferentes se preciso.
+Sempre use consultar_acervo antes de responder (com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ), uma ou mais vezes com palavras diferentes se preciso.
 Em toda resposta cite a fonte: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho trouxer).
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
@@ -30,7 +30,8 @@ var ConsultarAcervo = ia.Ferramenta{
 	Nome:      "consultar_acervo",
 	Descricao: "Busca no acervo interno do escritório (histórico do ClickUp e documentos) os trechos mais parecidos com a pergunta, com o nome do arquivo de origem; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pergunta"],"properties":{
-		"pergunta":{"type":"string","minLength":1,"maxLength":1000}}}`),
+		"pergunta":{"type":"string","minLength":1,"maxLength":1000},
+		"cliente":{"type":"string","maxLength":200,"description":"nome, CPF ou CNJ quando a pergunta é sobre um cliente: busca só no material dele"}}}`),
 }
 
 // Trecho é o que a busca devolve: texto, nota e nome do arquivo.
@@ -40,8 +41,9 @@ type Trecho struct {
 	Fonte    string  `json:"fonte"`
 }
 
-// Buscar devolve os trechos do tenant para a pergunta (conhecimento.Servico.Buscar com todas as fontes).
-type Buscar func(ctx context.Context, tenant pgtype.UUID, pergunta string) ([]Trecho, error)
+// Buscar devolve os trechos do tenant para a pergunta; com cliente (nome, CPF ou CNJ) ou pasta, só as fontes da
+// pasta desse cliente quando ela é única (spec 077, item 2).
+type Buscar func(ctx context.Context, tenant, pasta pgtype.UUID, cliente, pergunta string) ([]Trecho, error)
 
 // maxTokens: o Dr. Carlos faz muitas perguntas de uma vez (Thiago, 16/12/2026: "ponha sem limite"); a API exige um teto.
 const maxTokens = 16000
@@ -76,11 +78,11 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
-		var e struct{ Pergunta string }
+		var e struct{ Pergunta, Cliente string }
 		if json.Unmarshal(c.Entrada, &e) != nil || e.Pergunta == "" || utf8.RuneCountInString(e.Pergunta) > 1000 {
 			return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres.")
 		}
-		ts, err := a.buscar(ctx, p.Quem.TenantID, e.Pergunta)
+		ts, err := a.buscar(ctx, p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
 		for i := range ts {
 			ts[i].Conteudo = semCredencial(ts[i].Conteudo)
 		}

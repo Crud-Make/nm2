@@ -33,8 +33,12 @@ func (p portaControladoria) CriarPasta(ctx context.Context, quem sessao.Identida
 	return controladoria.CriarPasta(ctx, p.pool, quem.TenantID, caco, nome, cpf)
 }
 
-func (p portaControladoria) GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, nome string, dados []byte) error {
-	_, err := controladoria.GuardarDocumento(ctx, p.pool, p.arq, quem.TenantID, cliente, pgtype.UUID{}, caco, nome, dados, "agente")
+func (p portaControladoria) GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, nome string, dados []byte) error {
+	processo, err := controladoria.ProcessoDoCliente(ctx, p.pool, quem.TenantID, cliente, cnj)
+	if err != nil {
+		return err
+	}
+	_, err = controladoria.GuardarDocumento(ctx, p.pool, p.arq, quem.TenantID, cliente, processo, caco, nome, dados, "agente")
 	return err
 }
 

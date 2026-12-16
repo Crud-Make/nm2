@@ -21,7 +21,7 @@ confirmação (ordem do Thiago); tudo fica no histórico da pasta e pode ser cor
 Para achar o cliente use buscar_pasta com o nome, o CPF ou o número do processo (CNJ) que aparecem no pedido ou no
 documento. Uma pasta achada: use essa. Nenhuma: crie com criar_pasta e registre pendência "cliente_novo" pedindo conferência
 do cadastro. Mais de uma (homônimo): não escolha; registre pendência "divergencia" em cada uma e diga isso à pessoa.
-Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada. Sem nome, CPF nem CNJ, diga que não
+Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o processo. Sem nome, CPF nem CNJ, diga que não
 identificou o cliente e não crie pasta. Responda dizendo o que lançou e o link /controladoria/<id> de cada pasta usada.
 Você não apaga pasta nem documento e não muda responsável.
 ` + equipe.Regras
@@ -37,7 +37,7 @@ type Pasta struct {
 type Porta interface {
 	BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) ([]Pasta, error)
 	CriarPasta(ctx context.Context, quem sessao.Identidade, nome, cpf string) (pgtype.UUID, error)
-	GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, nome string, dados []byte) error
+	GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, nome string, dados []byte) error
 	RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error
 }
 
@@ -59,7 +59,8 @@ var (
 	GuardarDocumentoNaPasta = ia.Ferramenta{Nome: "guardar_documento_na_pasta",
 		Descricao: "Guarda o documento anexado na conversa na pasta do cliente (origem agente)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
-		"pastaId":{"type":"string","format":"uuid"}}}`)}
+		"pastaId":{"type":"string","format":"uuid"},
+		"cnj":{"type":"string","maxLength":30,"description":"número do processo citado no documento; liga o documento ao processo do cliente"}}}`)}
 	RegistrarPendencia = ia.Ferramenta{Nome: "registrar_pendencia",
 		Descricao: "Registra pendência na pasta do cliente para a equipe conferir",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId","tipo","texto"],"properties":{
@@ -97,7 +98,7 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 	}
 	t := p.Quem.TenantID
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		var e struct{ Termo, Nome, CPF, PastaID, Tipo, Texto string }
+		var e struct{ Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ string }
 		if json.Unmarshal(c.Entrada, &e) != nil {
 			return equipe.Recusar(ctx, c.Nome, t, "Entrada fora do esquema.")
 		}
@@ -129,7 +130,7 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 			if len(doc.Dados) == 0 || homonimo[id] {
 				return equipe.Recusar(ctx, c.Nome, t, "Sem documento, ou a pasta é de homônimo: registre pendência divergencia.")
 			}
-			err := a.porta.GuardarDocumento(ctx, p.Quem, id, doc.Nome, doc.Dados)
+			err := a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui guardar o documento.")
 		case RegistrarPendencia.Nome:
 			err := a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto)
