@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -38,6 +39,9 @@ type Entregador struct {
 
 // NewEntregador recebe o pool do main.
 func NewEntregador(pool *pgxpool.Pool) *Entregador { return &Entregador{pool: pool} }
+
+// Timeout passa do minuto padrão do River: a resposta longa do agente da equipe leva até 100 s (prazoDoAgente).
+func (e *Entregador) Timeout(*river.Job[EntregarArgs]) time.Duration { return 110 * time.Second }
 
 // Work entrega o evento ao assinante do job; assinante que saiu do código é ignorado.
 func (e *Entregador) Work(ctx context.Context, job *river.Job[EntregarArgs]) error {

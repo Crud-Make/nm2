@@ -43,8 +43,8 @@ type Trecho struct {
 // Buscar devolve os trechos do tenant para a pergunta (conhecimento.Servico.Buscar com todas as fontes).
 type Buscar func(ctx context.Context, tenant pgtype.UUID, pergunta string) ([]Trecho, error)
 
-// maxTokens cabe a resposta com várias perguntas e fontes citadas; com os 1024 da equipe, ela era cortada e falhava.
-const maxTokens = 4096
+// maxTokens: o Dr. Carlos faz muitas perguntas de uma vez (Thiago, 16/12/2026: "ponha sem limite"); a API exige um teto.
+const maxTokens = 16000
 
 // SemAcervo é a resposta fixa quando nenhuma busca trouxe trecho: o modelo não responde com o que "sabe".
 const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do assunto no escritório."
