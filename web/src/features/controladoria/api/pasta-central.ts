@@ -108,3 +108,17 @@ export function useMoverAnexo(pastaId: string) {
     },
   });
 }
+
+// fontes importadas (Drive, ClickUp) ligadas à pasta pelo nome ou CPF do cliente; só leitura
+export function useHistoricoImportado(pastaId: string) {
+  return useQuery({
+    queryKey: ["controladoria", "historico-importado", pastaId],
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/clientes/{id}/historico-importado", {
+          params: { path: { id: pastaId } },
+        }),
+        "listar histórico importado",
+      ).itens,
+  });
+}

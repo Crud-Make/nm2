@@ -15796,7 +15796,7 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "409":
-          description: Nome repetido, ou texto num documento enviado como arquivo
+          description: Nome repetido, texto num documento enviado como arquivo, ou fonte importada (Drive, ClickUp, pasta), que é só leitura
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -15819,6 +15819,7 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conhecimento/fontes/{id}/reindexar:
     parameters:
@@ -17421,6 +17422,42 @@ paths:
                 required: [itens]
                 properties:
                   itens: { type: array, items: { $ref: "#/components/schemas/HistoricoPasta" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/historico-importado:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: historicoImportadoCliente
+      summary: "Fontes importadas (Drive, ClickUp, importação) ligadas à pasta pelo nome ou CPF/CNPJ do cliente; só leitura"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 500 }
+      x-agente: nao
+      x-agente-motivo: "o Caco já lê essas fontes pela base de conhecimento do cliente"
+      responses:
+        "200":
+          description: Fontes ligadas, por nome
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, nome, texto, criadaEm]
+                      properties:
+                        id: { type: string, format: uuid }
+                        nome: { type: string }
+                        texto: { type: string }
+                        criadaEm: { type: string, format: date-time }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

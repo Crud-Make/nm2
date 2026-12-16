@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -49,6 +50,8 @@ func conferirEdicao(atual db.LerFonteRow, texto *string) error {
 	switch {
 	case atual.Estado == estadoArquivada:
 		return ErrNaoEncontrada
+	case importada(atual.Nome, atual.ClienteID):
+		return errImportada
 	case texto == nil:
 		return nil
 	case atual.NomeArquivo.Valid:
@@ -76,4 +79,9 @@ func lerFonte(ctx context.Context, d db.DBTX, tenant, id pgtype.UUID) (db.LerFon
 		return f, fmt.Errorf("ler fonte: %w", err)
 	}
 	return f, nil
+}
+
+// importada: veio do Drive, do ClickUp ou foi ligada a uma pasta; o texto original não muda nem some pela tela.
+func importada(nome string, cliente pgtype.UUID) bool {
+	return cliente.Valid || strings.HasPrefix(nome, "Drive · ") || strings.HasPrefix(nome, "ClickUp · ")
 }

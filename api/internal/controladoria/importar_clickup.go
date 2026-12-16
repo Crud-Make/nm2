@@ -198,6 +198,7 @@ func RotasPasta077(v sessao.Validador, b Transacional, arq Arquivos, mem Memoria
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/pendencias", Handler: atendente(120, listarPendenciasHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clientes/{id}/pendencias/{pid}/resolver", Handler: admin(60, resolverPendenciaHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/historico", Handler: atendente(120, historicoHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/historico-importado", Handler: atendente(120, historicoImportadoHTTP(b))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/clientes/{id}/anexos/{aid}", Handler: limitarCorpo(1024, atendente(60, moverAnexoHTTP(b)))},
 	}
 }

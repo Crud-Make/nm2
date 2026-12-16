@@ -112,7 +112,7 @@ func (s *Servico) arquivarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tenant, _ := sessao.TenantID(r.Context())
-	if err := s.Arquivar(r.Context(), tenant, id); err != nil {
+	if err := s.arquivarPelaTela(r.Context(), tenant, id); err != nil {
 		falhar(w, r, "arquivar", err)
 		return
 	}
