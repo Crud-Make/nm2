@@ -27,7 +27,8 @@ CREATE TABLE pendencias_cliente (
     tenant_id     uuid        NOT NULL REFERENCES tenants (id),
     id            uuid        NOT NULL DEFAULT uuidv7(),
     cliente_id    uuid        NOT NULL,
-    tipo          text        NOT NULL CHECK (btrim(tipo) <> ''),
+    tipo          text        NOT NULL
+                  CHECK (tipo IN ('sem_processo', 'divergencia', 'falta_documento', 'cliente_novo', 'outro')),
     descricao     text        NOT NULL DEFAULT '',
     chave         text,
     criado_em     timestamptz NOT NULL DEFAULT now(),
