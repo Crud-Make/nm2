@@ -147,7 +147,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
         if (arquivos.length > 0 && fila === undefined)
           void mandarDocumentos(arquivos);
       }}
-      className="px-3 pt-1 pb-3"
+      className="mx-auto w-full max-w-3xl px-3 pt-1 pb-3"
     >
       <div className="mx-auto max-w-7xl">
         <Situacao

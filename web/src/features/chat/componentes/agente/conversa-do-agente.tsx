@@ -37,7 +37,7 @@ function Historico(p: {
   }, [alvo]);
   return (
     <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
-      <ul className="mx-auto max-w-7xl space-y-6">
+      <ul className="mx-auto max-w-3xl space-y-6">
         {p.mensagens.map((m) => (
           <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
         ))}
