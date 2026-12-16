@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -30,6 +31,41 @@ type VozAoVivo struct {
 	Lei       func(ctx context.Context, pergunta, norma, artigo string) (string, error)
 	Chave     func(ctx context.Context, instrucoes string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error)
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
+	Leituras  []Leitura // Drive e Processos, as mesmas do Caco de texto
+}
+
+// Leitura é um grupo de ferramentas de leitura de outro agente, liberado a partir de um papel.
+type Leitura struct {
+	Papel       sessao.Papel
+	Ferramentas []ia.Ferramenta
+	Executar    func(ctx context.Context, quem sessao.Identidade, nome string, entrada json.RawMessage) (ia.Resultado, bool)
+}
+
+const (
+	prazoFerramenta = 8 * time.Second
+	maxResultado    = 3000 // runas: a fala volta rápido
+	naoConsegui     = "Não consegui consultar agora. Diga isso, sem inventar."
+)
+
+// ferramentas é o que a sessão declara para o papel de quem abre: o acervo e o Drive exigem Gestor (PR #632).
+func (v VozAoVivo) ferramentas(p sessao.Papel) []fala.FerramentaAoVivo {
+	fs := make([]fala.FerramentaAoVivo, 0, len(FerramentasAoVivo))
+	for _, f := range FerramentasAoVivo {
+		if f.Nome != "buscar_acervo" || p.Alcanca(sessao.Gestor) {
+			fs = append(fs, f)
+		}
+	}
+	for _, l := range v.Leituras {
+		if !p.Alcanca(l.Papel) {
+			continue
+		}
+		for _, f := range l.Ferramentas {
+			var esq map[string]any
+			_ = json.Unmarshal(f.Esquema, &esq) // esquemas fixos do código
+			fs = append(fs, fala.FerramentaAoVivo{Tipo: "function", Nome: f.Nome, Descricao: f.Descricao, Parametros: esq})
+		}
+	}
+	return fs
 }
 
 // ErrSemVozAoVivo vira 503: teto do mês, chave ausente ou OpenAI fora do ar.
@@ -73,7 +109,8 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	b.WriteString(v.Persona)
 	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com alguém do escritório (não chame pelo nome da conta). Fale curto e natural, " +
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
-		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. Você só consulta: não cria, altera nem envia nada nesta conversa.\n")
+		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. Você só consulta: não cria, altera nem envia nada nesta conversa. " +
+		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n")
 	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID})
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
@@ -81,15 +118,37 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	if len(ms) > 0 {
 		b.WriteString("\n## O que você lembra\n- " + strings.Join(ms, "\n- ") + "\n")
 	}
-	k, err := v.Chave(ctx, b.String(), FerramentasAoVivo)
+	k, err := v.Chave(ctx, b.String(), v.ferramentas(quem.Papel))
 	if err != nil {
 		return Sessao{}, fmt.Errorf("%w: %w", ErrSemVozAoVivo, err)
 	}
 	return Sessao{ClientSecret: k.Valor, ExpiraEm: k.Expira, Modelo: fala.ModeloAoVivo, ConversaID: conversa}, nil
 }
 
-// Executar roda uma ferramenta de leitura no tenant de quem pediu e devolve o texto para o modelo.
+// Executar roda uma ferramenta de leitura no tenant de quem pediu, com prazo, e devolve o texto cortado para o modelo.
 func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
+	ctx, cancelar := context.WithTimeout(ctx, prazoFerramenta)
+	defer cancelar()
+	r, err := v.executar(ctx, quem, nome, args)
+	if err == nil && ctx.Err() != nil {
+		return naoConsegui, nil
+	}
+	if c := []rune(r); len(c) > maxResultado {
+		r = string(c[:maxResultado]) + "…"
+	}
+	return r, err
+}
+
+func (v VozAoVivo) executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
+	for _, f := range v.ferramentas(quem.Papel) {
+		if f.Nome == nome {
+			return v.executarPermitida(ctx, quem, nome, args)
+		}
+	}
+	return "", ErrFerramentaDesconhecida
+}
+
+func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
 	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}
 	switch nome {
 	case "buscar_acervo":
@@ -114,6 +173,15 @@ func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome st
 			return "Nada guardado.", err
 		}
 		return "- " + strings.Join(ms, "\n- "), err
+	}
+	entrada, _ := json.Marshal(args) // veio de JSON
+	for _, l := range v.Leituras {
+		if r, ok := l.Executar(ctx, quem, nome, entrada); ok {
+			if r.Erro && ctx.Err() != nil {
+				return naoConsegui, nil
+			}
+			return r.Conteudo, nil
+		}
 	}
 	return "", ErrFerramentaDesconhecida
 }

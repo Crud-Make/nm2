@@ -2,6 +2,7 @@ package caco
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -77,5 +79,31 @@ func TestVozAoVivo_BuscarLei(t *testing.T) {
 	got, err := v.Executar(t.Context(), sessao.Identidade{}, "buscar_lei", map[string]any{"pergunta": "multa", "norma": " CLT ", "artigo": "477"})
 	if err != nil || got != "CLT|477|multa" {
 		t.Errorf("buscar_lei = %q, %v", got, err)
+	}
+}
+
+func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
+	var instr string
+	v := vozFalsa(&instr)
+	v.Leituras = []Leitura{{Papel: sessao.Gestor, Ferramentas: []ia.Ferramenta{{Nome: "estado_drive", Esquema: []byte(`{"type":"object"}`)}},
+		Executar: func(ctx context.Context, _ sessao.Identidade, nome string, _ json.RawMessage) (ia.Resultado, bool) {
+			if nome != "estado_drive" {
+				return ia.Resultado{}, false
+			}
+			return ia.Resultado{Conteudo: strings.Repeat("x", 5000)}, true
+		}}}
+	atendente := sessao.Identidade{Papel: sessao.Atendente}
+	for _, n := range []string{"estado_drive", "buscar_acervo"} {
+		if _, err := v.Executar(t.Context(), atendente, n, nil); !errors.Is(err, ErrFerramentaDesconhecida) {
+			t.Errorf("atendente rodou %s: %v", n, err)
+		}
+	}
+	r, err := v.Executar(t.Context(), sessao.Identidade{Papel: sessao.Gestor}, "estado_drive", nil)
+	if err != nil || len([]rune(r)) != maxResultado+1 {
+		t.Errorf("gestor: %d runas, %v", len([]rune(r)), err)
+	}
+	v.Situacao = func(ctx context.Context, _ Alvo) (string, error) { <-ctx.Done(); return "", nil }
+	if r, _ := v.Executar(t.Context(), atendente, "situacao_do_escritorio", nil); r != naoConsegui {
+		t.Errorf("sem prazo: %q", r)
 	}
 }
