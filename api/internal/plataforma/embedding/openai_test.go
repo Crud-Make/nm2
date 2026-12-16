@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func servidor(t *testing.T, status int, corpo string, visto func(*http.Request, []byte)) *OpenAI {
@@ -111,3 +113,30 @@ type chaveFixa struct {
 
 func (c *chaveFixa) Chave(context.Context) string { return c.chave }
 func (c *chaveFixa) Resultado(status int)         { c.status = status }
+
+func TestEmbedar_PerguntaLentaPedeDeNovoEFicaComAPrimeira(t *testing.T) {
+	antes := PrazoSegundoPedido
+	PrazoSegundoPedido = 20 * time.Millisecond
+	t.Cleanup(func() { PrazoSegundoPedido = antes })
+	var pedidos atomic.Int32
+	solta := make(chan struct{})
+	corpo := `{"data":[{"index":0,"embedding":` + vetorJSON(Dimensoes, 0.1) + `}],"usage":{"total_tokens":1}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if pedidos.Add(1) == 1 {
+			<-solta // o primeiro trava até o fim do teste
+			return
+		}
+		_, _ = io.WriteString(w, corpo)
+	}))
+	t.Cleanup(srv.Close)
+	t.Cleanup(func() { close(solta) })
+	o := NovoOpenAI(&chaveFixa{chave: "chave-teste"}, srv.Client())
+	o.url = srv.URL
+	inicio := time.Now()
+	if _, err := o.Embedar(context.Background(), []string{"a"}); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(inicio); d > time.Second || pedidos.Load() != 2 {
+		t.Errorf("levou %v com %d pedidos; quero o segundo pedido respondendo logo", d, pedidos.Load())
+	}
+}

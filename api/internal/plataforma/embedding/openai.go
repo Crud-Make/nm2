@@ -75,11 +75,57 @@ func (o *OpenAI) Embedar(ctx context.Context, textos []string) (Resultado, error
 	if err != nil {
 		return Resultado{}, fmt.Errorf("embedding: codificar pedido: %w", err)
 	}
-	lido, err := o.enviar(ctx, chave, bruto)
+	envia := o.enviar
+	if len(textos) == 1 {
+		envia = o.enviarEmDobro
+	}
+	lido, err := envia(ctx, chave, bruto)
 	if err != nil {
 		return Resultado{}, err
 	}
 	return ler(lido, len(textos))
+}
+
+// PrazoSegundoPedido é quanto a pergunta da busca espera antes de pedir de novo: a API às vezes leva mais de 10 s.
+var PrazoSegundoPedido = 1500 * time.Millisecond
+
+// enviarEmDobro manda o pedido e, sem resposta no PrazoSegundoPedido, manda outro igual e fica com o primeiro que
+// voltar com sucesso (pedido em dobro contra a cauda de latência); só para um texto, onde o custo é desprezível.
+func (o *OpenAI) enviarEmDobro(ctx context.Context, chave string, corpo []byte) ([]byte, error) {
+	ctx, cancelar := context.WithCancel(ctx)
+	defer cancelar() // o pedido perdedor é cancelado
+	type resposta struct {
+		lido []byte
+		err  error
+	}
+	respostas := make(chan resposta, 2)
+	pedir := func() {
+		lido, err := o.enviar(ctx, chave, corpo)
+		respostas <- resposta{lido, err}
+	}
+	go pedir()
+	espera := time.NewTimer(PrazoSegundoPedido)
+	defer espera.Stop()
+	pendentes, segundo := 1, false
+	var ultimo error
+	for pendentes > 0 {
+		select {
+		case <-espera.C:
+		case r := <-respostas:
+			if r.err == nil {
+				return r.lido, nil
+			}
+			pendentes, ultimo = pendentes-1, r.err
+			if errors.Is(r.err, ErrSemChave) {
+				return nil, r.err
+			}
+		}
+		if !segundo { // prazo vencido ou primeiro falhou antes dele: manda o segundo
+			go pedir()
+			pendentes, segundo = pendentes+1, true
+		}
+	}
+	return nil, ultimo
 }
 
 func (o *OpenAI) enviar(ctx context.Context, chave string, corpo []byte) ([]byte, error) {
