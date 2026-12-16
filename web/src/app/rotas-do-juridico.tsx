@@ -116,6 +116,7 @@ const pastaDoCliente = createRoute({
         minutas={MinutasDoContato}
         escanear={EscanearNaPasta}
         admin={usuario.papel === "admin"}
+        gestor={usuario.papel !== "atendente"}
         caco={(clienteId) => <AssistenteDoEscritorio clienteId={clienteId} />}
         conversa={
           <ChatDaPasta clienteId={id} euId={usuario.id} eventos={eventos} />

@@ -2,6 +2,7 @@ package controladoria
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -17,6 +18,12 @@ type FonteAcervo struct {
 	Processo *string `json:"processoId"`
 	Trecho   string  `json:"trecho"`
 }
+
+// ErrProcessamentoTravado é o cliente travado: os arquivos dele não se processam sem autorização expressa.
+var ErrProcessamentoTravado = errors.New("processamento do cliente aguarda autorização")
+
+// avisoTravado é o que o Caco responde quando o cliente está travado.
+const avisoTravado = "O processamento deste cliente aguarda autorização do Dr. Carlos."
 
 // Acervo é o que o agente usa para ligar arquivos do acervo à pasta (PR #635); o main liga à camada controladoria.
 type Acervo interface {
@@ -41,5 +48,5 @@ var (
 const promptAcervo = `
 Quando a pessoa pedir para vincular documentos do acervo (Drive, ClickUp) a um cliente: ache a pasta, use
 buscar_acervo_para_pasta e vincule com vincular_acervo_a_pasta só os arquivos pedidos (processoId opcional); desvincular
-só quando pedido. Nunca vincule por conta própria. Cliente travado pela equipe (ex.: Arismaio, que não se processa nem
-atualiza sem autorização expressa do Dr. Carlos): não vincule; diga que precisa da autorização dele.`
+só quando pedido. Nunca vincule por conta própria. Se a ferramenta disser que o processamento do cliente aguarda
+autorização, não insista: repita o aviso à pessoa.`

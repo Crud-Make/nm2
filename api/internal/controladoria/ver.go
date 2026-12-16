@@ -23,31 +23,32 @@ type ContatoDaPasta struct {
 
 // PastaCliente é a pasta /controladoria/:id (schema PastaCliente do contrato).
 type PastaCliente struct {
-	ID             string           `json:"id"`
-	Nome           string           `json:"nome"`
-	Area           string           `json:"area"`
-	Status         string           `json:"status"`
-	Urgencia       string           `json:"urgencia"`
-	Cor            string           `json:"cor,omitempty"`
-	Titulo         string           `json:"titulo,omitempty"`
-	Descricao      string           `json:"descricao,omitempty"`
-	PrazoEstimado  string           `json:"prazoEstimado,omitempty"`
-	CpfCnpj        string           `json:"cpfCnpj,omitempty"`
-	Nascimento     string           `json:"nascimento,omitempty"`
-	Telefone       string           `json:"telefone,omitempty"`
-	Email          string           `json:"email,omitempty"`
-	Rg             string           `json:"rg,omitempty"`
-	EstadoCivil    string           `json:"estadoCivil,omitempty"`
-	Profissao      string           `json:"profissao,omitempty"`
-	Endereco       string           `json:"endereco,omitempty"`
-	Cep            string           `json:"cep,omitempty"`
-	NumeroContrato string           `json:"numeroContrato,omitempty"`
-	PalavrasChave  string           `json:"palavrasChave,omitempty"`
-	Advogado       *Responsavel     `json:"advogado,omitempty"`
-	Estagiario     *Responsavel     `json:"estagiario,omitempty"`
-	Contatos       []ContatoDaPasta `json:"contatos"`
-	CriadoEm       time.Time        `json:"criadoEm"`
-	AtualizadoEm   time.Time        `json:"atualizadoEm"`
+	ID                      string           `json:"id"`
+	Nome                    string           `json:"nome"`
+	Area                    string           `json:"area"`
+	Status                  string           `json:"status"`
+	Urgencia                string           `json:"urgencia"`
+	Cor                     string           `json:"cor,omitempty"`
+	Titulo                  string           `json:"titulo,omitempty"`
+	Descricao               string           `json:"descricao,omitempty"`
+	PrazoEstimado           string           `json:"prazoEstimado,omitempty"`
+	CpfCnpj                 string           `json:"cpfCnpj,omitempty"`
+	Nascimento              string           `json:"nascimento,omitempty"`
+	Telefone                string           `json:"telefone,omitempty"`
+	Email                   string           `json:"email,omitempty"`
+	Rg                      string           `json:"rg,omitempty"`
+	EstadoCivil             string           `json:"estadoCivil,omitempty"`
+	Profissao               string           `json:"profissao,omitempty"`
+	Endereco                string           `json:"endereco,omitempty"`
+	Cep                     string           `json:"cep,omitempty"`
+	NumeroContrato          string           `json:"numeroContrato,omitempty"`
+	ProcessamentoAutorizado bool             `json:"processamentoAutorizado"`
+	PalavrasChave           string           `json:"palavrasChave,omitempty"`
+	Advogado                *Responsavel     `json:"advogado,omitempty"`
+	Estagiario              *Responsavel     `json:"estagiario,omitempty"`
+	Contatos                []ContatoDaPasta `json:"contatos"`
+	CriadoEm                time.Time        `json:"criadoEm"`
+	AtualizadoEm            time.Time        `json:"atualizadoEm"`
 }
 
 // Ver lê a pasta e os contatos ligados; de outro tenant, arquivada ou inexistente é ErrClienteNaoEncontrado (cenário 23).
@@ -65,6 +66,9 @@ func Ver(ctx context.Context, b Banco, tenantID, id pgtype.UUID) (PastaCliente, 
 		return PastaCliente{}, fmt.Errorf("contatos da pasta: %w", err)
 	}
 	pasta := pastaDe(p)
+	if pasta.ProcessamentoAutorizado, err = ProcessamentoAutorizado(ctx, b, tenantID, id); err != nil {
+		return PastaCliente{}, err
+	}
 	for _, c := range contatos {
 		pasta.Contatos = append(pasta.Contatos, ContatoDaPasta{ID: c.ID.String(), Nome: c.Nome, Canal: c.Canal})
 	}

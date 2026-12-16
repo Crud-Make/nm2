@@ -105,6 +105,9 @@ func VincularFonte(ctx context.Context, b Transacional, tenant, cliente, fonte, 
 	if err := pastaDoTenant(ctx, b, tenant, cliente); err != nil {
 		return err
 	}
+	if err := exigirProcessamento(ctx, b, tenant, cliente); err != nil {
+		return err
+	}
 	tag, err := b.Exec(ctx, sqlVincularFonte, tenant, cliente, fonte, processo)
 	if err != nil {
 		return fmt.Errorf("vincular fonte: %w", err)
@@ -184,6 +187,8 @@ func falharFonte(w http.ResponseWriter, r *http.Request, onde string, err error)
 		sessao.Problema(w, http.StatusUnprocessableEntity, "O processo não é deste cliente")
 	case errors.Is(err, ErrClienteNaoEncontrado):
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
+	case errors.Is(err, ErrProcessamentoTravado):
+		sessao.Problema(w, http.StatusConflict, "O processamento deste cliente aguarda autorização")
 	case errors.Is(err, ErrFonteNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, "Arquivo do acervo não encontrado ou já vinculado a outra pasta")
 	default:

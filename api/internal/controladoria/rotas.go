@@ -23,6 +23,9 @@ func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
+	gestor := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc { // trava de processamento do cliente
+		return sessao.Proteger(v, sessao.Gestor, limite.Novo(porMinuto, time.Minute), h)
+	}
 	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc { // Gerenciar Baremas só admin (cenário 24)
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
 	}
@@ -33,6 +36,7 @@ func Rotas(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}", Handler: proteger(120, verHTTP(b))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/clientes/{id}", Handler: limitarCorpo(corpoMaxEditar, proteger(120, editarHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}", Handler: proteger(60, arquivarHTTP(b))},
+		{Metodo: http.MethodPut, Caminho: "/v1/clientes/{id}/processamento", Handler: limitarCorpo(256, gestor(30, processamentoHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}/definitivo", Handler: admin(10, apagarHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, ligarContatoHTTP(b))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/clientes/{id}/contatos/{contatoId}", Handler: proteger(60, desligarContatoHTTP(b))},

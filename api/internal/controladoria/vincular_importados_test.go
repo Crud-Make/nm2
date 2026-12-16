@@ -11,13 +11,13 @@ func TestVincularImportados_PeloNomeSemAcentoEIsolado(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)
 	a, b := novoTenant(t, pool), novoTenant(t, pool)
-	cli := criar(t, q, a, "Arismaio Pereira Castro", "")
-	criar(t, q, b, "Arismaio Pereira Castro", "")
+	cli := criar(t, q, a, "Josefa Pereira Castro", "")
+	criar(t, q, b, "Josefa Pereira Castro", "")
 	var u any
 	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, 'x@x.com', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
 		t.Fatal(err)
 	}
-	for _, nome := range []string{"ClickUp · ARISMAIO PEREIRA CASTRO/rg.pdf", "Drive · outro.pdf"} {
+	for _, nome := range []string{"ClickUp · JOSEFA PEREIRA CASTRO/rg.pdf", "Drive · outro.pdf"} {
 		if _, err := pool.Exec(t.Context(), `INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, hash_conteudo, criada_por) VALUES ($1, $2, 'documento', $2, $3)`, a, nome, u); err != nil {
 			t.Fatal(err)
 		}

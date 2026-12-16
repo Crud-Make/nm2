@@ -12,7 +12,7 @@ import (
 // nome normalizado (2+ palavras) ou o CPF/CNPJ do cliente. Não sobrescreve vínculo, não duplica hash, não apaga nada.
 var sqlVincularImportados = `WITH c AS (
   SELECT ` + fmt.Sprintf(nomeNormalizado, "nome") + ` AS n, regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') AS d
-  FROM clientes WHERE tenant_id = $1 AND id = $2),
+  FROM clientes WHERE tenant_id = $1 AND id = $2 AND processamento_autorizado),
 f AS (
   UPDATE fontes_conhecimento x SET cliente_id = $2 FROM c
   WHERE x.tenant_id = $1 AND x.cliente_id IS NULL AND x.estado <> 'arquivada'
@@ -32,7 +32,7 @@ m AS (
   RETURNING 1)
 SELECT (SELECT count(*) FROM f) + (SELECT count(*) FROM m)`
 
-// VincularImportados liga à pasta os arquivos importados que citam o cliente e registra "N arquivos importados vinculados".
+// VincularImportados (nada com o cliente travado, ver processamento.go) liga à pasta os arquivos importados que citam o cliente e registra "N arquivos importados vinculados".
 func VincularImportados(ctx context.Context, b Transacional, tenant, cliente pgtype.UUID, a Autor) (int64, error) {
 	var n int64
 	if err := b.QueryRow(ctx, sqlVincularImportados, tenant, cliente).Scan(&n); err != nil {
