@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -63,6 +64,7 @@ type Servico struct {
 	arquivos *disco
 	fila     *river.Client[pgx.Tx]
 	midia    LeitorDeMidia
+	gasto    func(ctx context.Context, tenant pgtype.UUID, centavos float64)
 	prazoPDF time.Duration // o teste encurta para provar o cenário 6 sem esperar 60 s
 }
 
@@ -88,6 +90,19 @@ func New(pool *pgxpool.Pool, e Embedder, midiaDir string) (*Servico, error) {
 		return nil, err
 	}
 	return &Servico{pool: pool, embedder: e, arquivos: d, prazoPDF: prazoPDF}, nil
+}
+
+// LigarGasto entrega a soma do gasto de IA do mês (spec 023) para o custo do embedding.
+func (s *Servico) LigarGasto(g func(ctx context.Context, tenant pgtype.UUID, centavos float64)) {
+	s.gasto = g
+}
+
+// gastarEmbedding soma os tokens cobrados pelo provedor de embedding.
+// shortcut: o pedido em dobro da busca (embedding.enviarEmDobro) pode cobrar duas vezes e soma uma; custo de centésimos.
+func (s *Servico) gastarEmbedding(ctx context.Context, tenant pgtype.UUID, tokens int) {
+	if s.gasto != nil && tokens > 0 {
+		s.gasto(ctx, tenant, float64(tokens)*embedding.CentavosPorToken)
+	}
 }
 
 // LigarFila entrega o cliente do River depois de criado: a fila precisa do worker, e o worker do Servico.

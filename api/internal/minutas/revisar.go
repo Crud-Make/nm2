@@ -60,6 +60,7 @@ func (m *Modulo) Revisar(ctx context.Context, rev db.RevisoesPeca, arq db.Arquiv
 		Modelo: ia.ModeloConversa, Estavel: instrucoesRevisao, MaxTokens: maxTokensRevisao,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Peça:\n" + texto}},
 	})
+	m.gastarIA(ctx, rev.TenantID, r.Uso)
 	for _, e := range motivosIA {
 		if errors.Is(err, e.err) {
 			return m.falharRevisao(ctx, rev, e.motivo, r.Uso)

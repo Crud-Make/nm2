@@ -105,6 +105,16 @@ type Agentes struct {
 type Teto struct {
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
 	Somar     func(ctx context.Context, tenant pgtype.UUID, centavos float64)
+	// SomarDe é o Somar com outra função no detalhe por dia (ex.: memoria_caco); nil cai no Somar.
+	SomarDe func(ctx context.Context, tenant pgtype.UUID, funcao string, centavos float64)
+}
+
+func (t Teto) somarDe(ctx context.Context, tenant pgtype.UUID, funcao string, centavos float64) {
+	if t.SomarDe != nil {
+		t.SomarDe(ctx, tenant, funcao, centavos)
+		return
+	}
+	t.Somar(ctx, tenant, centavos)
 }
 
 // Pessoas são as portas do módulo usuario: a identidade de quem perguntou (com o papel) e os nomes da tarefa.

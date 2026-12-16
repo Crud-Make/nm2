@@ -70,8 +70,9 @@ func GravarFalas(ctx context.Context, b Transacional, nomes Nomes, quem sessao.I
 	})
 }
 
-// RotasFalasAoVivo entrega POST /v1/caco/voz/falas com sessão, papel e 60 por minuto.
-func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes) []rota.Rota {
+// RotasFalasAoVivo entrega POST /v1/caco/voz/falas com sessão, papel e 60 por minuto; gastou recebe as falas gravadas
+// para somar o custo estimado da sessão no gasto de IA do mês.
+func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou func(context.Context, sessao.Identidade, []FalaAoVivo)) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/falas",
 		Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 			quem, _ := sessao.Ler(r.Context())
@@ -86,6 +87,7 @@ func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes) []rota.Ro
 				falhar(w, r, "falas ao vivo", err)
 				return
 			}
+			gastou(r.Context(), quem, corpo.Falas)
 			w.WriteHeader(http.StatusNoContent)
 		})}}
 }

@@ -33,6 +33,7 @@ func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 	if err != nil {
 		return Resultado{}, traduzir(err)
 	}
+	s.gastarEmbedding(ctx, tenant, r.Tokens)
 	var linhas []db.BuscarTrechosRow
 	var palavras []db.BuscarTrechosPorPalavraRow
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {

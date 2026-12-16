@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/chat"
@@ -65,6 +66,17 @@ func init() {
 			Chave:     o.SessaoAoVivo,
 			Estourado: teto.Estourado,
 		}
-		return append(v.Rotas(d.usuarios.Validador()), chat.RotasFalasAoVivo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes)...)
+		return append(v.Rotas(d.usuarios.Validador()), chat.RotasFalasAoVivo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, gastoDaVozAoVivo(d))...)
 	})
+}
+
+// gastoDaVozAoVivo soma a estimativa da sessão ao vivo (a Realtime API cobra a chave da Central direto do navegador).
+func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, []chat.FalaAoVivo) {
+	return func(ctx context.Context, quem sessao.Identidade, falas []chat.FalaAoVivo) {
+		fs := make([]fala.FalaDaSessao, len(falas))
+		for i, f := range falas {
+			fs[i] = fala.FalaDaSessao{DoModelo: f.Papel == "caco", Texto: f.Texto}
+		}
+		agente.SomarGastoIA(ctx, d.pool, quem.TenantID, d.cfg.IATetoMensalDolares, "voz_ao_vivo", fala.CentavosAoVivo(fs))
+	}
 }

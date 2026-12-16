@@ -156,6 +156,7 @@ func (m *Modulo) etapaResposta(ctx context.Context, tenant, minutaID pgtype.UUID
 	}
 	r, err := m.modelo.Conversar(ctx, p)
 	*uso = somar(*uso, r.Uso)
+	m.gastarIA(ctx, tenant, r.Uso)
 	if motivo, ok := motivoIA(err); ok {
 		return ia.Resposta{}, motivoFalha(fmt.Sprintf("%s (etapa: %s)", motivo, rotuloEtapa[etapa]))
 	}

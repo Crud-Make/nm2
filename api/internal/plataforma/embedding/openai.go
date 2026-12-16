@@ -18,6 +18,10 @@ const (
 	Dimensoes = 1536
 )
 
+// CentavosPorToken é o text-embedding-3-small: US$ 0,02 por milhão de tokens
+// (https://developers.openai.com/api/docs/models/text-embedding-3-small, conferido em 16/12/2026).
+const CentavosPorToken = 0.02 * 100 / 1e6
+
 // PrazoChamada é o teto de uma chamada ao provedor; respeita também o prazo do ctx de quem chama.
 const PrazoChamada = 60 * time.Second
 

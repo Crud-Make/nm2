@@ -43,6 +43,7 @@ func (s *Servico) Indexar(ctx context.Context, tenant, id pgtype.UUID) error {
 		return s.marcarConteudo(ctx, f, estado, motivo)
 	}
 	vetores, tokens, err := s.embedar(ctx, trechos)
+	s.gastarEmbedding(ctx, tenant, tokens)
 	if errors.Is(err, ErrSemChave) {
 		return errors.Join(err, s.semChave(ctx, tenant, id))
 	}
