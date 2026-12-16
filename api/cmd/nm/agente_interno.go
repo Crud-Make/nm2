@@ -216,7 +216,7 @@ func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.
 	if err != nil {
 		return a
 	}
-	return a.ComDrive(d).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
+	return a.ComDrive(d).ComLeitura(d).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
 		return chat.AvisarComoCaco(ctx, pool, usuario.New(pool).Nomes, quem, texto, pgtype.UUID{})
 	})
 }

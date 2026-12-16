@@ -28,7 +28,10 @@ sincronizados para a base a cada 5 minutos. Nunca diga que não tem acesso ao Dr
 do escritório, ou "o drive conectado", é esse Drive: use estado_drive (conta, quantos arquivos, quantos indexados,
 último sincronizado, erro) e buscar_arquivos_drive (pelo nome da pasta ou do arquivo) e responda pelo acervo. Link de
 pasta do Drive com pedido de importar ou inventariar: chame importar_pasta_drive com o link; nunca diga "não consigo
-abrir links". Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
+abrir links". Listar, inventariar ou ver o que tem numa pasta (inteira, com subpastas): chame listar_pasta_drive
+e, enquanto vier cursor, chame de novo com ele até acabar; não há limite de itens. Abrir, ler ou resumir um documento:
+chame ler_documento (fonteId, link ou nome) e peça parte 2, 3... até a última antes de concluir; se vierem candidatos,
+escolha pelo contexto ou pergunte qual. Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
 ` + equipe.Regras
@@ -93,7 +96,8 @@ type Agente struct {
 	pasta  *importacao // nil: sem importar_pasta_drive
 	buscar Buscar
 	modelo ia.Modelo
-	drive  Drive // nil: escritório sem o módulo do Drive
+	drive  Drive       // nil: escritório sem o módulo do Drive
+	leitor LeitorDrive // nil: sem listar_pasta_drive e ler_documento
 }
 
 // ComDrive liga as ferramentas do Drive conectado.
@@ -145,15 +149,8 @@ func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta
 // SemAcervo, seja o que for que o modelo escreveu.
 func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho) (equipe.Resposta, error) {
 	achou := len(previa) > 0
-	ferramentas := []ia.Ferramenta{ConsultarAcervo}
-	if a.drive != nil {
-		ferramentas = append(ferramentas, EstadoDrive, BuscarArquivosDrive)
-	}
-	if a.pasta != nil {
-		ferramentas = append(ferramentas, ImportarPastaDrive)
-	}
+	ferramentas, passos := a.ferramentas()
 	pedido := equipe.Pedir(prompt, ferramentas, p)
-	passos := passosComPrevia
 	if achou && a.drive == nil { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
 		pedido.Ferramentas, passos = nil, 1
 	}
@@ -162,14 +159,9 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	b, _ := json.Marshal(previa)
 	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + string(b)
 	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		if a.drive != nil && (c.Nome == EstadoDrive.Nome || c.Nome == BuscarArquivosDrive.Nome) {
-			r, ok := a.chamarDrive(ctx, c, p)
+		if r, ok, tratada := a.chamarDoDrive(ctx, c, p); tratada {
 			achou = achou || ok
 			return r
-		}
-		if a.pasta != nil && c.Nome == ImportarPastaDrive.Nome {
-			achou = true
-			return a.pasta.chamar(ctx, c, p)
 		}
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
@@ -208,4 +200,34 @@ func (a *Agente) chamarDrive(ctx context.Context, c ia.Chamada, p equipe.Pedido)
 	}
 	fs, err := a.drive.ProcurarArquivos(ctx, t, e.Nome)
 	return equipe.Devolver(ctx, c.Nome, t, fs, err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
+}
+
+// chamarDoDrive roda as ferramentas do Drive ligadas; tratada diz se a chamada era de uma delas.
+func (a *Agente) chamarDoDrive(ctx context.Context, c ia.Chamada, p equipe.Pedido) (r ia.Resultado, ok, tratada bool) {
+	switch {
+	case a.drive != nil && (c.Nome == EstadoDrive.Nome || c.Nome == BuscarArquivosDrive.Nome):
+		r, ok = a.chamarDrive(ctx, c, p)
+	case a.leitor != nil && (c.Nome == ListarPastaDrive.Nome || c.Nome == LerDocumento.Nome):
+		r, ok = a.chamarLeitura(ctx, c, p)
+	case a.pasta != nil && c.Nome == ImportarPastaDrive.Nome:
+		r, ok = a.pasta.chamar(ctx, c, p), true
+	default:
+		return r, false, false
+	}
+	return r, ok, true
+}
+
+// ferramentas devolve as ferramentas ligadas e quantas rodadas o laço pode dar.
+func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
+	fs, passos := []ia.Ferramenta{ConsultarAcervo}, passosComPrevia
+	if a.drive != nil {
+		fs = append(fs, EstadoDrive, BuscarArquivosDrive)
+	}
+	if a.pasta != nil {
+		fs = append(fs, ImportarPastaDrive)
+	}
+	if a.leitor != nil {
+		fs, passos = append(fs, ListarPastaDrive, LerDocumento), passosComLeitura
+	}
+	return fs, passos
 }
