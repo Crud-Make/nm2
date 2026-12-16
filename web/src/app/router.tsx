@@ -162,6 +162,12 @@ const agente = createRoute({
         admin={admin}
         busca={busca}
         aoMudar={aoMudar}
+        // os materiais leem o acervo, que a API só abre a gestor e admin (x-papel: gestor)
+        travar={
+          usuario.papel === "atendente"
+            ? () => <p className="text-sm text-muted-foreground">Materiais: disponível para gestores.</p>
+            : undefined
+        }
       />
     );
   },
