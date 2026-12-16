@@ -51,7 +51,7 @@ type Cliente struct {
 
 // Novo recebe a base (BaseURL em produção) e a chave; chave vazia faz Consultar devolver ErrSemChave.
 func Novo(base, chave string) *Cliente {
-	return &Cliente{base: base, chave: chave, http: &http.Client{Timeout: 15 * time.Second}}
+	return &Cliente{base: base, chave: chave, http: &http.Client{Timeout: 45 * time.Second}}
 }
 
 // Digitos tira pontuação; o número CNJ tem 20 dígitos (NNNNNNN-DD.AAAA.J.TR.OOOO).
