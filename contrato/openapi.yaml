@@ -4742,6 +4742,36 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/erros-front:
+    post:
+      operationId: registrarErroFront
+      summary: "Erro do navegador (tela quebrada, janela, promessa, voz) vai para o log do servidor; nada é gravado no banco"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "diagnóstico do próprio sistema; o agente não tem o que fazer com erro de tela"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [mensagem, origem]
+              properties:
+                mensagem: { type: string, minLength: 1, maxLength: 1000 }
+                pilha: { type: string, description: "cortada em 4 KB no servidor" }
+                rota: { type: string, maxLength: 300, description: "caminho da tela, sem query string" }
+                origem: { type: string, enum: [tela, janela, promessa, voz] }
+                versao: { type: string, maxLength: 100 }
+      responses:
+        "204": { description: Registrado no log }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/caco/acoes:
     get:
       operationId: listarCacoAcoes

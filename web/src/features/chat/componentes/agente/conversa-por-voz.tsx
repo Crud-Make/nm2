@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
+import { reportarErro } from "@/api/erros-front";
 import { Button } from "@/ui/button";
 
 import { chaveMensagens } from "../../api/mensagens";
@@ -41,6 +42,8 @@ type Evento = {
   arguments?: string;
   item_id?: string;
   audio_end_ms?: number;
+  // evento "error" do servidor Realtime
+  error?: { message?: string; code?: string };
   // response.done: developers.openai.com/api/reference/resources/realtime (RealtimeResponseUsage)
   response?: {
     usage?: {
@@ -168,6 +171,8 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
       if (c && dito(c) !== c.texto) fecharCaco(performance.now() - c.inicio);
     } else if (ev.type === "conversation.item.truncated" && caco.current?.item === ev.item_id) {
       fecharCaco(ev.audio_end_ms);
+    } else if (ev.type === "error") {
+      reportarErro("voz", new Error(`realtime: ${ev.error?.code ?? ""} ${ev.error?.message ?? ""}`.trim()));
     } else if (ev.type === "response.done" && ev.response?.usage) {
       somarUso(uso.current, ev);
     } else if (ev.type === "conversation.item.input_audio_transcription.completed") {
@@ -242,7 +247,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
       body: oferta.sdp,
       headers: { Authorization: `Bearer ${sessao.clientSecret}`, "Content-Type": "application/sdp" },
     });
-    if (!r.ok) throw new Error(`realtime: status ${r.status}`);
+    if (!r.ok) throw new Error(`realtime: status ${r.status} ${(await r.text()).slice(0, 500)}`);
     await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
   }
 
@@ -257,6 +262,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
   }
 
   function falhar(e: unknown) {
+    reportarErro("voz", e);
     desligar();
     setErro(mensagemDoErro(e));
     setEstado("erro");
