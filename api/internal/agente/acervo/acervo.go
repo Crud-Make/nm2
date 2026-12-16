@@ -43,6 +43,9 @@ type Trecho struct {
 // Buscar devolve os trechos do tenant para a pergunta (conhecimento.Servico.Buscar com todas as fontes).
 type Buscar func(ctx context.Context, tenant pgtype.UUID, pergunta string) ([]Trecho, error)
 
+// maxTokens cabe a resposta com várias perguntas e fontes citadas; com os 1024 da equipe, ela era cortada e falhava.
+const maxTokens = 4096
+
 // SemAcervo é a resposta fixa quando nenhuma busca trouxe trecho: o modelo não responde com o que "sabe".
 const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do assunto no escritório."
 
@@ -67,7 +70,9 @@ func New(b Buscar, m ia.Modelo) *Agente { return &Agente{buscar: b, modelo: m} }
 // desta resposta, o texto é SemAcervo, seja o que for que o modelo escreveu.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	achou := false
-	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+	pedido := equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p)
+	pedido.MaxTokens = maxTokens
+	r, err := equipe.Rodar(ctx, a.modelo, pedido, func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
