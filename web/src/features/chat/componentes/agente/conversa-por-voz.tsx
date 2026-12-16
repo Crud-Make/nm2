@@ -9,6 +9,7 @@ import {
   guardarFalas,
   rodarFerramenta,
   type Fala,
+  type Uso,
 } from "../../api/voz-ao-vivo";
 import { MandacaruFalante } from "./mandacaru-falante";
 
@@ -38,15 +39,48 @@ type Evento = {
   name?: string;
   call_id?: string;
   arguments?: string;
+  // response.done: developers.openai.com/api/reference/resources/realtime (RealtimeResponseUsage)
+  response?: {
+    usage?: {
+      input_token_details?: {
+        text_tokens?: number;
+        audio_tokens?: number;
+        cached_tokens_details?: { text_tokens?: number; audio_tokens?: number };
+      };
+      output_token_details?: { text_tokens?: number; audio_tokens?: number };
+    };
+  };
 };
 
-function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
+const usoZerado = (): Uso => ({
+  entradaTexto: 0,
+  entradaAudio: 0,
+  cacheTexto: 0,
+  cacheAudio: 0,
+  saidaTexto: 0,
+  saidaAudio: 0,
+});
+
+function somarUso(u: Uso, ev: Evento) {
+  const e = ev.response?.usage?.input_token_details;
+  const s = ev.response?.usage?.output_token_details;
+  u.entradaTexto += e?.text_tokens ?? 0;
+  u.entradaAudio += e?.audio_tokens ?? 0;
+  u.cacheTexto += e?.cached_tokens_details?.text_tokens ?? 0;
+  u.cacheAudio += e?.cached_tokens_details?.audio_tokens ?? 0;
+  u.saidaTexto += s?.text_tokens ?? 0;
+  u.saidaAudio += s?.audio_tokens ?? 0;
+}
+
+function useLigacao(aoTerminar: (falas: Fala[], uso: Uso | undefined, conversaId?: string) => void) {
   const [estado, setEstado] = useState<Estado>("conectando");
   const [erro, setErro] = useState("");
   const [legenda, setLegenda] = useState("");
   const [mudo, setMudo] = useState(false);
   const boca = useRef<SVGGElement>(null);
   const falas = useRef<Fala[]>([]);
+  const uso = useRef<Uso>(usoZerado());
+  const temUso = useRef(false);
   const lig = useRef<Ligacao>(undefined);
   const conversa = useRef<string>(undefined);
 
@@ -59,6 +93,10 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
     if (ev.type === "response.output_audio_transcript.delta")
       setLegenda((l) => l + (ev.delta ?? ""));
     else if (ev.type === "response.created") setLegenda("");
+    else if (ev.type === "response.done" && ev.response?.usage) {
+      somarUso(uso.current, ev);
+      temUso.current = true;
+    }
     else if (ev.type === "response.output_audio_transcript.done") falou("caco", ev.transcript);
     else if (ev.type === "conversation.item.input_audio_transcription.completed") {
       falou("usuario", ev.transcript);
@@ -150,6 +188,8 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
 
   function comecar() {
     falas.current = [];
+    uso.current = usoZerado();
+    temUso.current = false;
     setErro("");
     setLegenda("");
     setEstado("conectando");
@@ -166,7 +206,7 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
 
   function encerrar() {
     desligar();
-    aoTerminar(falas.current, conversa.current);
+    aoTerminar(falas.current, temUso.current ? uso.current : undefined, conversa.current);
   }
 
   return { estado, erro, legenda, mudo, boca, alternarMudo, encerrar, comecar };
@@ -182,10 +222,10 @@ const ROTULO: Record<Estado, string> = {
 // spec 081: conversa por voz ao vivo com o Caco; ao encerrar, as falas entram na conversa
 export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => void }) {
   const qc = useQueryClient();
-  const v = useLigacao((falas, conversaId) => {
+  const v = useLigacao((falas, uso, conversaId) => {
     aoFechar();
     if (falas.length === 0) return;
-    void guardarFalas(falas).finally(() => {
+    void guardarFalas(falas, uso).finally(() => {
       void qc.invalidateQueries({ queryKey: chaveMensagens(conversaId ?? id) });
     });
   });

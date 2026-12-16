@@ -12,10 +12,22 @@ export async function rodarFerramenta(nome: string, argumentos: Record<string, u
   return exigir(r, "rodar a ferramenta do Caco").resultado;
 }
 
-// o servidor aceita até 50 falas por envio
-export async function guardarFalas(falas: Fala[]): Promise<void> {
+export type Uso = {
+  entradaTexto: number;
+  entradaAudio: number;
+  cacheTexto: number;
+  cacheAudio: number;
+  saidaTexto: number;
+  saidaAudio: number;
+};
+
+// o servidor aceita até 50 falas por envio; o uso vai só no último, para o custo da sessão contar uma vez
+export async function guardarFalas(falas: Fala[], uso?: Uso): Promise<void> {
   for (let i = 0; i < falas.length; i += 50) {
-    const r = await cliente.POST("/v1/caco/voz/falas", { body: { falas: falas.slice(i, i + 50) } });
+    const ultimo = i + 50 >= falas.length;
+    const r = await cliente.POST("/v1/caco/voz/falas", {
+      body: { falas: falas.slice(i, i + 50), ...(ultimo && uso ? { uso } : {}) },
+    });
     if (!r.response.ok) exigir(r, "guardar a conversa por voz");
   }
 }

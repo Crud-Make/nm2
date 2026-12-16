@@ -15,3 +15,14 @@ func TestCentavosAoVivo(t *testing.T) {
 		t.Fatalf("centavos = %v, queria %v", got, want)
 	}
 }
+
+func TestCentavosDoUso(t *testing.T) {
+	got, ok := CentavosDoUso(UsoAoVivo{EntradaTexto: 1000, CacheTexto: 400, EntradaAudio: 500, CacheAudio: 100, SaidaTexto: 50, SaidaAudio: 300})
+	want := 600*4.0/1e4 + 400*32.0/1e4 + 500*0.40/1e4 + 50*24.0/1e4 + 300*64.0/1e4
+	if !ok || math.Abs(got-want) > 1e-9 {
+		t.Fatalf("centavos = %v %v, queria %v", got, ok, want)
+	}
+	if _, ok := CentavosDoUso(UsoAoVivo{EntradaTexto: 1, CacheTexto: 2}); ok {
+		t.Fatal("cache maior que a entrada passou")
+	}
+}

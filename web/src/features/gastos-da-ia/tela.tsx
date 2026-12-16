@@ -19,15 +19,22 @@ const AREA: Record<string, string> = {
   atendimento: "Atendimento",
   agente_interno: "Caco",
   ligacao: "Voz e ligações",
-  transcricao: "Transcrição",
+  transcricao: "Transcrição de áudio",
   comprovantes: "Documentos e comprovantes",
   ia_juridica: "Assistente jurídico",
   ia_processo: "Análise de processo",
   bi: "BI",
   busca: "Busca",
   reuniao_venda: "Reunião de venda",
+  voz_ao_vivo: "Voz ao vivo",
+  voz: "Voz falada",
+  memoria_caco: "Memória do Caco",
+  embedding: "Busca na base",
+  minutas: "Minutas",
   outros: "Antes do detalhamento",
 };
+
+const AUDIO = new Set(["voz", "voz_ao_vivo", "transcricao"]);
 
 export function TelaDeGastosDaIA({ admin }: { admin: boolean }) {
   const consulta = useGastosDoMes();
@@ -51,6 +58,7 @@ export function TelaDeGastosDaIA({ admin }: { admin: boolean }) {
 function Conteudo({ c }: { c: Consumo }) {
   const pct = c.tetoCentavos > 0 ? (c.totalCentavos / c.tetoCentavos) * 100 : 0;
   const texto = `${Math.round(pct)}%`;
+  const audio = c.porFuncao.reduce((s, f) => (AUDIO.has(f.funcao) ? s + f.centavos : s), 0);
   return (
     <>
       <section className="space-y-2">
@@ -64,6 +72,10 @@ function Conteudo({ c }: { c: Consumo }) {
         <p id="gasto-do-mes" className="text-sm">
           Gasto no mês: <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
           {c.tetoCentavos > 0 ? ` de ${dolar(c.tetoCentavos)} (${texto})` : " · sem teto"}
+        </p>
+        <p className="text-sm text-muted-foreground">
+          Áudio (voz ao vivo, voz falada e transcrição):{" "}
+          <span className="font-semibold tabular-nums text-foreground">{dolar(audio)}</span>
         </p>
         {c.tetoCentavos > 0 && (
           <div

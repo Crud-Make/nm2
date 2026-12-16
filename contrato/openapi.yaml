@@ -5994,6 +5994,17 @@ paths:
                     properties:
                       papel: { type: string, enum: [usuario, caco] }
                       texto: { type: string }
+                uso:
+                  type: object
+                  description: Soma do usage dos eventos response.done da sessão, mandada no último envio; sem ela o custo é estimado pelas falas
+                  required: [entradaTexto, entradaAudio, cacheTexto, cacheAudio, saidaTexto, saidaAudio]
+                  properties:
+                    entradaTexto: { type: integer, minimum: 0, description: "input_token_details.text_tokens (inclui o cache)" }
+                    entradaAudio: { type: integer, minimum: 0, description: "input_token_details.audio_tokens (inclui o cache)" }
+                    cacheTexto: { type: integer, minimum: 0 }
+                    cacheAudio: { type: integer, minimum: 0 }
+                    saidaTexto: { type: integer, minimum: 0 }
+                    saidaAudio: { type: integer, minimum: 0 }
       responses:
         "204": { description: Falas gravadas }
         "400": { $ref: "#/components/responses/Problema" }

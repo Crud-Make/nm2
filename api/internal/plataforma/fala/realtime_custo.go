@@ -42,3 +42,32 @@ func CentavosAoVivo(falas []FalaDaSessao) float64 {
 	}
 	return centavos
 }
+
+// UsoAoVivo é a soma do usage dos eventos response.done da sessão; as entradas incluem o que veio do cache.
+// Fonte: https://developers.openai.com/api/reference/resources/realtime (RealtimeResponseUsage, conferido em 16/12/2026).
+type UsoAoVivo struct {
+	EntradaTexto int64 `json:"entradaTexto"`
+	EntradaAudio int64 `json:"entradaAudio"`
+	CacheTexto   int64 `json:"cacheTexto"`
+	CacheAudio   int64 `json:"cacheAudio"`
+	SaidaTexto   int64 `json:"saidaTexto"`
+	SaidaAudio   int64 `json:"saidaAudio"`
+}
+
+// Texto do gpt-realtime-2.1: US$ 4 de entrada e 24 de saída por milhão; o cache de texto custa o mesmo do áudio.
+const (
+	centavosEntradaTexto = 4.0 * 100 / 1e6
+	centavosSaidaTexto   = 24.0 * 100 / 1e6
+)
+
+// CentavosDoUso dá o custo exato da sessão; ok é falso se o uso vier incoerente (negativo ou cache maior que a entrada).
+func CentavosDoUso(u UsoAoVivo) (float64, bool) {
+	if u.CacheTexto < 0 || u.CacheAudio < 0 || u.SaidaTexto < 0 || u.SaidaAudio < 0 ||
+		u.EntradaTexto < u.CacheTexto || u.EntradaAudio < u.CacheAudio {
+		return 0, false
+	}
+	return float64(u.EntradaTexto-u.CacheTexto)*centavosEntradaTexto +
+		float64(u.EntradaAudio-u.CacheAudio)*centavosEntradaAudio +
+		float64(u.CacheTexto+u.CacheAudio)*centavosAudioCache +
+		float64(u.SaidaTexto)*centavosSaidaTexto + float64(u.SaidaAudio)*centavosSaidaAudio, true
+}
