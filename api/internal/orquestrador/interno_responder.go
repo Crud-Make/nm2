@@ -74,7 +74,8 @@ func (n *Interno) processar(ctx context.Context, pedido db.PedidosAgenteInterno,
 	case n.teto.Estourado(ctx, r.TenantID):
 		s = saida{resultado: resultadoFalhou, texto: textoSemLimite}
 	default:
-		s = n.decidir(ctx, pedido, r.Dados.ID("clienteId"))
+		feito := feitas{q: db.New(n.pool), tenant: pedido.TenantID, pedido: pedido.ID} // job repetido não escreve de novo
+		s = n.decidir(equipe.ComFeitas(ctx, feito), pedido, r.Dados.ID("clienteId"))
 		if s.custo > 0 {
 			n.teto.Somar(ctx, r.TenantID, s.custo)
 		}

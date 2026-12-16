@@ -160,7 +160,7 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 			if utf8.RuneCountInString(strings.TrimSpace(e.Nome)) < 2 {
 				return equipe.Recusar(ctx, c.Nome, t, "Informe o nome do cliente.")
 			}
-			id, err := a.porta.CriarPasta(ctx, p.Quem, e.Nome, e.CPF)
+			id, err := equipe.UmaVez(ctx, c, func() (pgtype.UUID, error) { return a.porta.CriarPasta(ctx, p.Quem, e.Nome, e.CPF) })
 			vistas[id] = err == nil
 			if err == nil {
 				usada = id
@@ -194,17 +194,21 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 			if len(doc.Dados) == 0 || homonimo[id] {
 				return equipe.Recusar(ctx, c.Nome, t, "Sem documento, ou a pasta é de homônimo: registre pendência divergencia.")
 			}
-			err := a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
+			_, err := equipe.UmaVez(ctx, c, func() (bool, error) {
+				return true, a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
+			})
 			guardou = guardou || err == nil
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui guardar o documento.")
 		case AtualizarCadastroCliente.Nome, AtualizarProcesso.Nome:
 			if c.Nome == AtualizarCadastroCliente.Nome {
 				e.CNJ = ""
 			}
-			r, err := a.porta.EditarCampo(ctx, p.Quem, id, e.CNJ, e.Campo, e.Valor, e.FonteCerta && !homonimo[id])
+			r, err := equipe.UmaVez(ctx, c, func() (string, error) {
+				return a.porta.EditarCampo(ctx, p.Quem, id, e.CNJ, e.Campo, e.Valor, e.FonteCerta && !homonimo[id])
+			})
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"resultado": r, "link": "/controladoria/" + id.String()}, err, "Não consegui corrigir: campo ou processo inválido para esta pasta.")
 		case RegistrarPendencia.Nome:
-			err := a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto)
+			_, err := equipe.UmaVez(ctx, c, func() (bool, error) { return true, a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto) })
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui registrar a pendência.")
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
@@ -218,7 +222,10 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 	if !usada.Valid {
 		return r, usada, err
 	}
-	if errG := a.porta.GuardarDocumento(ctx, p.Quem, usada, cnj, doc.Nome, doc.Dados); errG != nil {
+	auto := ia.Chamada{Nome: "guardar_documento_automatico", Entrada: json.RawMessage(fmt.Sprintf("[%q,%q,%q]", usada.String(), cnj, doc.Nome))}
+	if _, errG := equipe.UmaVez(ctx, auto, func() (bool, error) {
+		return true, a.porta.GuardarDocumento(ctx, p.Quem, usada, cnj, doc.Nome, doc.Dados)
+	}); errG != nil {
 		return r, pgtype.UUID{}, errors.Join(err, fmt.Errorf("guardar documento na pasta: %w", errG))
 	}
 	return r, usada, err
