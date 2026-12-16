@@ -24,6 +24,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
@@ -62,14 +63,17 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
 // 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
 func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos) ouvidoComMemoria {
-	return ouvidoComMemoria{orquestrador.NovoOuvido(tetoInterno(cfg, pool), transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base}
+	teto := tetoInterno(cfg, pool)
+	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto}
 }
 
 // ouvidoComMemoria junta o ouvido do áudio com a memória: documento anexado na conversa com o agente vira material
 // da base de conhecimento (chat.Memoria) e o acervo passa a responder por ele.
 type ouvidoComMemoria struct {
 	*orquestrador.Ouvido
-	base *conhecimento.Servico
+	base   *conhecimento.Servico
+	modelo ia.Modelo
+	teto   orquestrador.Teto
 }
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
@@ -89,7 +93,11 @@ func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, n
 		slog.WarnContext(ctx, "agente_interno.guardar_documento", "tenant_id", quem.TenantID.String(), "erro", err)
 		return "Não consegui guardar o arquivo agora. Tente de novo em instantes."
 	}
-	return fmt.Sprintf("Guardei %q na memória do escritório. Em alguns minutos já dá para perguntar sobre ele aqui.", nome)
+	guardado := fmt.Sprintf("Guardei %q na memória do escritório; dá para perguntar sobre ele aqui.", nome)
+	if explicacao := o.explicar(ctx, quem, nome, dados); explicacao != "" {
+		return explicacao + "\n\n" + guardado
+	}
+	return guardado
 }
 
 // tetoInterno é o gasto de IA do mês (spec 023) visto pelo agente da equipe.
