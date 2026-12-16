@@ -406,3 +406,13 @@ LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
 WHERE h.tenant_id = @tenant_id AND h.cliente_id = @cliente_id
 ORDER BY h.criado_em DESC, h.id DESC
 LIMIT 200;
+
+-- name: ListarNovidadesCaco :many
+-- O que o Caco fez nas pastas (autor_id nulo e autor_nome 'Caco'), mais novo primeiro.
+SELECT h.id, h.cliente_id, c.nome AS cliente_nome, h.acao, h.depois, h.criado_em
+FROM clientes_historico h
+JOIN clientes c ON c.tenant_id = h.tenant_id AND c.id = h.cliente_id
+WHERE h.tenant_id = @tenant_id AND h.autor_id IS NULL AND h.autor_nome = 'Caco'
+  AND h.criado_em > coalesce(sqlc.narg(desde)::timestamptz, '-infinity')
+ORDER BY h.criado_em DESC, h.id DESC
+LIMIT 50;

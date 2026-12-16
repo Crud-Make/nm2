@@ -4766,6 +4766,44 @@ paths:
                   itens: { type: array, items: { $ref: "#/components/schemas/CacoAcao" } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/controladoria/novidades:
+    get:
+      operationId: listarNovidadesDaControladoria
+      summary: O que o Caco fez nas pastas da Controladoria, mais novo primeiro (no máximo 50)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 50 }
+      x-agente: nao
+      x-agente-motivo: "aviso do que o Caco já fez nas pastas; o Caco escreve, a tela só mostra"
+      parameters:
+        - { name: desde, in: query, required: false, schema: { type: string, format: date-time }, description: "só o que veio depois deste instante" }
+      responses:
+        "200":
+          description: Novidades
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    maxItems: 50
+                    items:
+                      type: object
+                      required: [id, clienteId, clienteNome, resumo, criadaEm]
+                      properties:
+                        id: { type: string, format: uuid }
+                        clienteId: { type: string, format: uuid }
+                        clienteNome: { type: string }
+                        resumo: { type: string, description: "frase pronta em pt-BR, ex.: Caco criou a pasta" }
+                        criadaEm: { type: string, format: date-time }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/caco/acoes/{id}/desfazer:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }

@@ -88,6 +88,7 @@ const controladoria = createRoute({
     return (
       <TelaDaControladoria
         admin={usuario.papel === "admin"}
+        usuarioId={usuario.id}
         caco={<AssistenteDoEscritorio />}
         aoAbrir={(id) =>
           void navegar({ to: "/controladoria/$id", params: { id } })
