@@ -8,6 +8,7 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import { useDefinirTeto, useGastosDoMes } from "./api";
+import { LimiteDeVoz } from "./limite-de-voz";
 
 type Consumo = components["schemas"]["ConsumoDaIA"];
 
@@ -51,6 +52,7 @@ export function TelaDeGastosDaIA({ admin }: { admin: boolean }) {
         <EstadoErro mensagem="Não deu para ler os gastos da IA." aoTentar={() => void consulta.refetch()} />
       )}
       {consulta.data && <Conteudo c={consulta.data} />}
+      {consulta.data && <LimiteDeVoz />}
     </div>
   );
 }

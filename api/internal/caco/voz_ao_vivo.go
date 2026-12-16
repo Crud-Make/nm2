@@ -196,6 +196,9 @@ func (v VozAoVivo) Rotas(val sessao.Validador) []rota.Rota {
 
 func (v VozAoVivo) sessaoHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
+	if limiteVozAtingido(w, r, quem.TenantID) {
+		return
+	}
 	s, err := v.AbrirSessao(r.Context(), quem)
 	if errors.Is(err, ErrSemVozAoVivo) {
 		slog.WarnContext(r.Context(), "caco.voz_ao_vivo.sessao", "tenant_id", quem.TenantID.String(), "erro", err)
