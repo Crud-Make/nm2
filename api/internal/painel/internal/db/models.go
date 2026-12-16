@@ -1098,6 +1098,7 @@ type FontesConhecimento struct {
 	AtualizadaEm  pgtype.Timestamptz
 	ClienteID     pgtype.UUID
 	ProcessoID    pgtype.UUID
+	Interno       bool
 }
 
 type FontesDeLead struct {
@@ -1157,6 +1158,7 @@ type GmailConta struct {
 	HistoryID    string
 	ConectadaEm  pgtype.Timestamptz
 	Erro         pgtype.Text
+	HistoricoEm  pgtype.Timestamptz
 }
 
 type HabilidadeMinuta struct {

@@ -1,8 +1,8 @@
 -- name: CriarFonte :one
 -- Nome repetido entre as não arquivadas viola uq_fontes_conhecimento_nome (23505): o caso de uso responde 409.
-INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id)
+INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id, interno)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(tipo), sqlc.arg(texto), sqlc.arg(hash_conteudo),
-        sqlc.narg(nome_arquivo), sqlc.arg(criada_por), sqlc.narg(cliente_id), sqlc.narg(processo_id))
+        sqlc.narg(nome_arquivo), sqlc.arg(criada_por), sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.arg(interno))
 RETURNING *;
 
 -- name: ListarFontes :many
@@ -85,7 +85,7 @@ FROM trechos_conhecimento t
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
-  AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
@@ -106,7 +106,7 @@ JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AN
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
   AND c.q IS NOT NULL AND t.busca @@ c.q
-  AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
@@ -118,7 +118,7 @@ LIMIT sqlc.arg(k);
 SELECT EXISTS (
     SELECT 1 FROM fontes_conhecimento f
     WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.versao_ativa_id IS NOT NULL AND f.estado <> 'arquivada'
-      AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
+      AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
           SELECT fa.fonte_id FROM fontes_agente fa
           WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
@@ -128,7 +128,7 @@ SELECT EXISTS (
 -- O agente_id vem do módulo agente (agente.IDDoPapel): a tabela agentes não é deste módulo (decisão 003).
 SELECT fa.fonte_id FROM fontes_agente fa
 JOIN fontes_conhecimento f ON f.tenant_id = fa.tenant_id AND f.id = fa.fonte_id
-WHERE fa.tenant_id = @tenant_id AND fa.agente_id = @agente_id AND f.estado <> 'arquivada'
+WHERE fa.tenant_id = @tenant_id AND fa.agente_id = @agente_id AND f.estado <> 'arquivada' AND NOT f.interno
 ORDER BY f.nome;
 
 -- name: LimparFontesAgente :exec
@@ -139,7 +139,11 @@ DELETE FROM fontes_agente WHERE tenant_id = @tenant_id AND agente_id = @agente_i
 -- Só vincula fonte do tenant e não arquivada: menos linhas que ids pedidos, o caso de uso desfaz a transação.
 INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
 SELECT f.tenant_id, @agente_id, f.id FROM fontes_conhecimento f
-WHERE f.tenant_id = @tenant_id AND f.id = ANY (@fonte_ids::uuid[]) AND f.estado <> 'arquivada';
+WHERE f.tenant_id = @tenant_id AND f.id = ANY (@fonte_ids::uuid[]) AND f.estado <> 'arquivada' AND NOT f.interno;
+
+-- name: ContarInternas :one
+-- Quantas das fontes pedidas são material interno: vínculo com agente de atendimento é recusado (409).
+SELECT count(*) FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND id = ANY (@fonte_ids::uuid[]) AND interno;
 
 -- name: GravarConsulta :one
 INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
@@ -152,6 +156,7 @@ RETURNING id;
 INSERT INTO fontes_agente (tenant_id, agente_id, fonte_id)
 SELECT f.tenant_id, sqlc.arg(para)::uuid, f.fonte_id
 FROM fontes_agente f
+JOIN fontes_conhecimento c ON c.tenant_id = f.tenant_id AND c.id = f.fonte_id AND NOT c.interno
 WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.agente_id = sqlc.arg(de)::uuid
 ON CONFLICT DO NOTHING;
 

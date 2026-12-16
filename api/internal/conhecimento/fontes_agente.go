@@ -29,6 +29,13 @@ func (s *Servico) DefinirFontesDoAgente(ctx context.Context, tenant pgtype.UUID,
 	if err != nil {
 		return err
 	}
+	internas, err := db.New(s.pool).ContarInternas(ctx, db.ContarInternasParams{TenantID: tenant, FonteIds: ids})
+	if err != nil {
+		return fmt.Errorf("conferir material interno: %w", err)
+	}
+	if internas > 0 {
+		return errFonteInterna
+	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.LimparFontesAgente(ctx, db.LimparFontesAgenteParams{TenantID: tenant, AgenteID: agenteID}); err != nil {
