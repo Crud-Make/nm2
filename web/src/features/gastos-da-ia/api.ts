@@ -21,3 +21,21 @@ export function useDefinirTeto() {
     onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE }),
   });
 }
+
+const VOZ = ["gastos-da-ia", "limite-voz"] as const;
+
+export function useLimiteVoz() {
+  return useQuery({
+    queryKey: VOZ,
+    queryFn: async () => exigir(await cliente.GET("/v1/caco/voz/limite"), "ler limite de voz"),
+  });
+}
+
+export function useDefinirLimiteVoz() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (limiteDolares: number) =>
+      exigir(await cliente.PUT("/v1/caco/voz/limite", { body: { limiteDolares } }), "gravar limite de voz"),
+    onSuccess: () => qc.invalidateQueries({ queryKey: VOZ }),
+  });
+}
