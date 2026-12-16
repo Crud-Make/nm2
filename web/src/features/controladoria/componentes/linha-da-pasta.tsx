@@ -4,12 +4,21 @@ import type { ReactNode } from "react";
 import { useRotuloDaArea, type PastaDaCarteira } from "../api/clientes";
 import { estiloDaPasta, formatarDocumento, iniciais } from "../estilos";
 import { Icone } from "./icones";
-import { ChipDocumentos, pendentes, QuandoMudou, SinaisDaPasta } from "./marcas-da-pasta";
+import {
+  ChipDocumentos,
+  pendentes,
+  QuandoMudou,
+  SinaisDaPasta,
+} from "./marcas-da-pasta";
 import { ProximaProvidencia } from "./proxima-providencia";
 import { TrocaDeStatus } from "./troca-de-status";
 
 // a linha inteira abre a pasta (spec 071, cenário 3); o nome é o botão para quem usa o teclado
-function NomeQueAbre({ pasta, aoAbrir, classe }: PropsDaLinha & { classe: string }) {
+function NomeQueAbre({
+  pasta,
+  aoAbrir,
+  classe,
+}: PropsDaLinha & { classe: string }) {
   return (
     <button
       type="button"
@@ -67,11 +76,16 @@ function AreaCpfProcessos({ pasta }: { pasta: PastaDaCarteira }) {
       <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
       <span className="truncate">{rotuloDaArea(pasta.area)}</span>
       <span className="shrink-0 text-muted-foreground/40">·</span>
-      <span className="truncate tabular-nums">{formatarDocumento(pasta.cpfCnpj)}</span>
+      <span className="truncate tabular-nums">
+        {formatarDocumento(pasta.cpfCnpj)}
+      </span>
       {pasta.processos > 0 && (
         <>
           <span className="shrink-0 text-muted-foreground/40">·</span>
-          <span className="flex shrink-0 items-center gap-1 tabular-nums" title="Processos">
+          <span
+            className="flex shrink-0 items-center gap-1 tabular-nums"
+            title="Processos"
+          >
             <Icone nome="martelo" classe="size-3" />
             {pasta.processos}
           </span>
@@ -81,7 +95,11 @@ function AreaCpfProcessos({ pasta }: { pasta: PastaDaCarteira }) {
   );
 }
 
-export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
+export function LinhaDaPasta({
+  pasta,
+  menu,
+  aoAbrir,
+}: PropsDaLinha & { menu: ReactNode }) {
   const area = estiloDaPasta(pasta);
   return (
     <li
@@ -89,7 +107,10 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
       className="group relative flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-pairar"
     >
       <span
-        className={cn("absolute inset-y-1.5 left-0 w-[2px] rounded-full opacity-70", area.trilho)}
+        className={cn(
+          "absolute inset-y-1.5 left-0 w-[2px] rounded-full opacity-70",
+          area.trilho,
+        )}
       />
       <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} />
       <NomeQueAbre
@@ -110,7 +131,11 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
 }
 
 // a pasta na cor da área, em camadas como uma de papel; sem vidro nem degradê (telas.md)
-export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
+export function PastaNaGrade({
+  pasta,
+  menu,
+  aoAbrir,
+}: PropsDaLinha & { menu: ReactNode }) {
   const area = estiloDaPasta(pasta);
   const rotuloDaArea = useRotuloDaArea();
   const faltam = pendentes(pasta);
@@ -126,7 +151,10 @@ export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
             classe="block w-full text-sm leading-tight font-medium"
           />
           <p className="mt-0.5 flex items-center gap-1 truncate text-[11px] text-muted-foreground">
-            <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
+            <Icone
+              nome={area.icone}
+              classe={cn("size-3 shrink-0", area.texto)}
+            />
             <span className="truncate">{rotuloDaArea(pasta.area)}</span>
             {faltam > 0 && (
               <>
@@ -145,7 +173,11 @@ export function PastaNaGrade({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
 }
 
 // a pasta inteira abre, com os selos de audiência e prazo por cima (spec 071, cenário 4)
-function CapaDaPasta({ pasta, fundo, aoAbrir }: PropsDaLinha & { fundo: string }) {
+function CapaDaPasta({
+  pasta,
+  fundo,
+  aoAbrir,
+}: PropsDaLinha & { fundo: string }) {
   return (
     <button
       type="button"
@@ -163,14 +195,25 @@ function DesenhoDaPasta({ fundo }: { fundo: string }) {
   return (
     <span className="relative block aspect-[7/5] w-full" aria-hidden>
       <span
-        className={cn("absolute top-[8%] left-[7%] h-[12%] w-[38%] rounded-t-lg opacity-80", fundo)}
+        className={cn(
+          "absolute top-[8%] left-[7%] h-[12%] w-[38%] rounded-t-lg opacity-80",
+          fundo,
+        )}
       />
       <span
-        className={cn("absolute inset-x-[5%] top-[17%] bottom-[8%] rounded-xl opacity-60", fundo)}
+        className={cn(
+          "absolute inset-x-[5%] top-[17%] bottom-[8%] rounded-xl opacity-60",
+          fundo,
+        )}
       />
       <span className="absolute top-[21%] right-[22%] left-[18%] h-[22%] -rotate-2 rounded-sm bg-white/70" />
       <span className="absolute top-[23%] right-[17%] left-[15%] h-[22%] rotate-1 rounded-sm bg-white/90" />
-      <span className={cn("absolute inset-x-[4%] top-[32%] bottom-[6%] rounded-xl", fundo)} />
+      <span
+        className={cn(
+          "absolute inset-x-[4%] top-[32%] bottom-[6%] rounded-xl",
+          fundo,
+        )}
+      />
       <span className="absolute inset-x-0 bottom-[14%] text-center text-[11px] font-medium tracking-[0.12em] text-white/60">
         NM ONE
       </span>

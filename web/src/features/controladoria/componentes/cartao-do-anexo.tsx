@@ -1,8 +1,17 @@
 import { useState, type ReactNode } from "react";
 
-import { temPrevia, useAbrirAnexo, useArquivoDoAnexo, type Anexo } from "../api/anexos";
+import {
+  temPrevia,
+  useAbrirAnexo,
+  useArquivoDoAnexo,
+  type Anexo,
+} from "../api/anexos";
 import { useTiposDeDocumento } from "../api/tipos-de-documento";
-import { BotoesDoAnexo, ConfirmarApagarAnexo, RenomearAnexo } from "./acoes-do-anexo";
+import {
+  BotoesDoAnexo,
+  ConfirmarApagarAnexo,
+  RenomearAnexo,
+} from "./acoes-do-anexo";
 
 const ORIGEM: Record<Anexo["origem"], string> = {
   upload: "Upload",
@@ -59,7 +68,8 @@ export function CartaoDoAnexo({
         )}
         <p className="truncate text-xs text-muted-foreground">
           {tipo !== undefined && `${anexo.nome} · `}
-          {DATA.format(new Date(anexo.criadoEm))} · {anexo.enviadoPorNome ?? "Escritório"} ·{" "}
+          {DATA.format(new Date(anexo.criadoEm))} ·{" "}
+          {anexo.enviadoPorNome ?? "Escritório"} ·{" "}
           <span>{ORIGEM[anexo.origem]}</span>
         </p>
         {processo}
@@ -78,7 +88,11 @@ export function CartaoDoAnexo({
         </div>
       </div>
       {modo === "apagar" && (
-        <ConfirmarApagarAnexo pastaId={pastaId} anexo={anexo} aoFechar={fechar} />
+        <ConfirmarApagarAnexo
+          pastaId={pastaId}
+          anexo={anexo}
+          aoFechar={fechar}
+        />
       )}
     </li>
   );
@@ -87,7 +101,8 @@ export function CartaoDoAnexo({
 function Previa({ anexo }: { anexo: Anexo }) {
   const { url, isError } = useArquivoDoAnexo(anexo);
   if (!temPrevia(anexo) || isError) return <Extensao anexo={anexo} />;
-  if (url === undefined) return <span className="absolute inset-0 animate-pulse bg-muted" />;
+  if (url === undefined)
+    return <span className="absolute inset-0 animate-pulse bg-muted" />;
   if (anexo.mime === "application/pdf") {
     return (
       // a primeira página do PDF, sem barra do leitor e sem roubar o clique do cartão
@@ -102,7 +117,13 @@ function Previa({ anexo }: { anexo: Anexo }) {
       </object>
     );
   }
-  return <img src={url} alt="" className="absolute inset-0 h-full w-full object-cover" />;
+  return (
+    <img
+      src={url}
+      alt=""
+      className="absolute inset-0 h-full w-full object-cover"
+    />
+  );
 }
 
 function Extensao({ anexo }: { anexo: Anexo }) {

@@ -65,7 +65,12 @@ export function MaisDetalhes({ pasta, aba, aoTrocar, ...daRota }: Props) {
       </div>
       {aba !== null && (
         <div role="tabpanel" aria-label={aba} className="pt-1">
-          <Conteudo aba={aba} pasta={pasta} daRota={daRota} aoIrPara={aoTrocar} />
+          <Conteudo
+            aba={aba}
+            pasta={pasta}
+            daRota={daRota}
+            aoIrPara={aoTrocar}
+          />
         </div>
       )}
     </section>
@@ -93,7 +98,9 @@ function Conteudo({
     case "Processos":
       return <AbaProcessos pasta={pasta} aoAbrir={r.aoAbrirProcesso} />;
     case "Agenda":
-      return <AbaAgenda pastaId={pasta.id} aoAbrirAudiencia={r.aoAbrirAudiencia} />;
+      return (
+        <AbaAgenda pastaId={pasta.id} aoAbrirAudiencia={r.aoAbrirAudiencia} />
+      );
     case "Financeiro":
       return <AbaFinanceiro pastaId={pasta.id} />;
     case "WhatsApp":

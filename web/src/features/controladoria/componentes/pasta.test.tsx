@@ -73,7 +73,8 @@ function montar(handlers: HttpHandler[]) {
   );
 }
 
-const verPasta = (pasta: Pasta) => http.get("*/v1/clientes/:id", () => HttpResponse.json(pasta));
+const verPasta = (pasta: Pasta) =>
+  http.get("*/v1/clientes/:id", () => HttpResponse.json(pasta));
 
 describe("pasta do cliente", () => {
   it("mostra o nome no título e as abas fechadas em Mais detalhes (spec 074, cenário 6)", async () => {
@@ -104,7 +105,10 @@ describe("pasta do cliente", () => {
   it("404 mostra pasta não encontrada", async () => {
     montar([
       http.get("*/v1/clientes/:id", () =>
-        HttpResponse.json({ status: 404, title: "não encontrado" }, { status: 404 }),
+        HttpResponse.json(
+          { status: 404, title: "não encontrado" },
+          { status: 404 },
+        ),
       ),
     ]);
     expect(await screen.findByText("Pasta não encontrada")).toBeTruthy();
@@ -157,7 +161,10 @@ describe("gravação da pasta", () => {
     montar([
       verPasta(exemplo()),
       http.patch("*/v1/clientes/:id", () =>
-        HttpResponse.json({ status: 422, title: "CPF/CNPJ inválido" }, { status: 422 }),
+        HttpResponse.json(
+          { status: 422, title: "CPF/CNPJ inválido" },
+          { status: 422 },
+        ),
       ),
     ]);
     await abrirDetalhes();
@@ -165,7 +172,9 @@ describe("gravação da pasta", () => {
     const cpf = screen.getByLabelText("CPF/CNPJ");
     fireEvent.change(cpf, { target: { value: "12345678900" } });
     fireEvent.blur(cpf);
-    expect(await screen.findByText("Não salvou: CPF/CNPJ inválido")).toBeTruthy();
+    expect(
+      await screen.findByText("Não salvou: CPF/CNPJ inválido"),
+    ).toBeTruthy();
     expect((cpf as HTMLInputElement).value).toBe("12345678900");
   });
 
@@ -187,7 +196,9 @@ describe("gravação da pasta", () => {
       target: { value: "Mar" },
     });
     fireEvent.click(await screen.findByRole("button", { name: /Maria/ }));
-    expect(await screen.findByText("Este contato já está em outra pasta")).toBeTruthy();
+    expect(
+      await screen.findByText("Este contato já está em outra pasta"),
+    ).toBeTruthy();
   });
 
   it("trocar o status pela bolinha manda o PATCH", async () => {
@@ -199,7 +210,9 @@ describe("gravação da pasta", () => {
         return HttpResponse.json(exemplo({ status: "concluido" }));
       }),
     ]);
-    fireEvent.click(await screen.findByRole("button", { name: /Trocar status/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Trocar status/ }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Concluído" }));
     await waitFor(() => expect(corpos).toEqual([{ status: "concluido" }]));
   });

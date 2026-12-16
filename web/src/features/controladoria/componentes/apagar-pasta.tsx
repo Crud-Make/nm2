@@ -35,7 +35,11 @@ export function MenuDaPasta({ pasta, aoAbrir, aoApagar }: PropsDoMenu) {
       </button>
       {aberto && (
         <span className="absolute right-0 z-20 mt-1 block w-44 rounded-lg border bg-card p-1 shadow-lg">
-          <button type="button" onClick={escolher(() => aoAbrir(pasta.id))} className={ITEM}>
+          <button
+            type="button"
+            onClick={escolher(() => aoAbrir(pasta.id))}
+            className={ITEM}
+          >
             <Icone nome="pastaAberta" classe="size-3.5" /> Abrir pasta
           </button>
           {aoApagar !== undefined && (

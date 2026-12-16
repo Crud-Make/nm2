@@ -23,7 +23,10 @@ export function useTiposDeDocumento() {
 
 // o tipo vem do começo do nome: "Documento médico — laudo" ainda é documento médico; o rótulo mais
 // longo ganha ("Comprovante de endereço" antes de um "Comprovante" que exista)
-export function tipoDoNome(nome: string, tipos: TipoDeDocumento[]): string | undefined {
+export function tipoDoNome(
+  nome: string,
+  tipos: TipoDeDocumento[],
+): string | undefined {
   const limpo = nome.trim().toLocaleLowerCase("pt-BR");
   return tipos
     .filter((t) => limpo.startsWith(t.rotulo.toLocaleLowerCase("pt-BR")))

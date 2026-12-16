@@ -33,14 +33,24 @@ export function Visao360({ pasta }: { pasta: Pasta }) {
   const tarefas = useTarefasDaPasta(pasta.id);
   const audiencias = useAudienciasDaPasta(pasta.id);
   const consultas = [barema, anexos, tarefas, audiencias];
-  if (barema.isPending || anexos.isPending || tarefas.isPending || audiencias.isPending) {
+  if (
+    barema.isPending ||
+    anexos.isPending ||
+    tarefas.isPending ||
+    audiencias.isPending
+  ) {
     return (
       <Carregando rotulo="Carregando visão da pasta">
         <Esqueleto className="h-40" />
       </Carregando>
     );
   }
-  if (barema.isError || anexos.isError || tarefas.isError || audiencias.isError) {
+  if (
+    barema.isError ||
+    anexos.isError ||
+    tarefas.isError ||
+    audiencias.isError
+  ) {
     return (
       <EstadoErro
         mensagem="Não foi possível montar a visão da pasta. Confira a conexão e tente de novo."
@@ -95,7 +105,8 @@ function Conteudo({ pasta, barema: b, anexos, tarefas, audiencias }: Dados) {
       <div className="space-y-6 lg:col-span-2">
         <Bloco titulo="Resumo Inteligente">
           <p>
-            Próxima providência: <strong>{proximaProvidencia(b, tarefas)}</strong>
+            Próxima providência:{" "}
+            <strong>{proximaProvidencia(b, tarefas)}</strong>
           </p>
           <Contagens pastaId={pasta.id} />
           <ProximaAudiencia audiencia={audiencias[0]} />
@@ -152,11 +163,12 @@ function Contagens({ pastaId }: { pastaId: string }) {
   if (processos.isError || documentos.isError) {
     return <Vazio>Não foi possível contar processos e documentos.</Vazio>;
   }
-  if (processos.isPending || documentos.isPending) return <Esqueleto className="h-4 w-64" />;
+  if (processos.isPending || documentos.isPending)
+    return <Esqueleto className="h-4 w-64" />;
   return (
     <p className="text-muted-foreground tabular-nums">
-      {processos.data.length} processo(s) · {documentos.data.length} documento(s) na Produção
-      Jurídica
+      {processos.data.length} processo(s) · {documentos.data.length}{" "}
+      documento(s) na Produção Jurídica
     </p>
   );
 }
@@ -182,8 +194,12 @@ function Compromissos({ itens }: { itens: Compromisso[] }) {
       ) : (
         <ul className="space-y-1.5 text-xs">
           {itens.map((c) => (
-            <li key={c.id} className={c.urgente ? "text-destructive" : undefined}>
-              <span className="tabular-nums">{dataEHora(c.data)}</span> — {c.texto}
+            <li
+              key={c.id}
+              className={c.urgente ? "text-destructive" : undefined}
+            >
+              <span className="tabular-nums">{dataEHora(c.data)}</span> —{" "}
+              {c.texto}
             </li>
           ))}
         </ul>

@@ -23,15 +23,16 @@ func (s *Servico) Rotas(v sessao.Validador) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
 	}
-	adm, at := sessao.Admin, sessao.Atendente
+	// Fontes e busca expõem trechos internos (podem ter dado sensível): só gestor e admin, nunca atendente.
+	adm, at, gest := sessao.Admin, sessao.Atendente, sessao.Gestor
 	return []rota.Rota{
-		{Metodo: http.MethodGet, Caminho: "/v1/conhecimento/fontes", Handler: p(at, 120, s.listarHTTP)},
+		{Metodo: http.MethodGet, Caminho: "/v1/conhecimento/fontes", Handler: p(gest, 120, s.listarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes", Handler: cortarCorpo(corpoTexto, p(adm, 30, s.criarHTTP))},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/arquivo", Handler: cortarCorpoCom(arquivoMaximo, "O arquivo passa de 200 MB", p(adm, 30, s.enviarHTTP))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/conhecimento/fontes/{id}", Handler: cortarCorpo(corpoTexto, p(adm, 30, s.editarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/conhecimento/fontes/{id}", Handler: p(adm, 30, s.arquivarHTTP)},
 		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/fontes/{id}/reindexar", Handler: p(adm, 10, s.reindexarHTTP)},
-		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/busca", Handler: cortarCorpo(corpoBusca, p(at, 12, s.buscarHTTP))},
+		{Metodo: http.MethodPost, Caminho: "/v1/conhecimento/busca", Handler: cortarCorpo(corpoBusca, p(gest, 12, s.buscarHTTP))},
 		{Metodo: http.MethodGet, Caminho: "/v1/agentes/{papel}/fontes-conhecimento", Handler: p(at, 120, s.fontesDoAgenteHTTP)},
 		{Metodo: http.MethodPut, Caminho: "/v1/agentes/{papel}/fontes-conhecimento", Handler: cortarCorpo(corpoAgente, p(adm, 30, s.definirFontesHTTP))},
 	}

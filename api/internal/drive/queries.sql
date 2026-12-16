@@ -25,10 +25,11 @@ DELETE FROM drive_contas WHERE tenant_id = sqlc.arg(tenant_id);
 SELECT modificado_em, fonte_id FROM drive_arquivos WHERE tenant_id = sqlc.arg(tenant_id) AND arquivo_id = sqlc.arg(arquivo_id);
 
 -- name: GravarArquivo :exec
-INSERT INTO drive_arquivos (tenant_id, arquivo_id, modificado_em, fonte_id, nome, motivo)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(arquivo_id), sqlc.arg(modificado_em), sqlc.narg(fonte_id), sqlc.arg(nome), sqlc.narg(motivo))
+INSERT INTO drive_arquivos (tenant_id, arquivo_id, modificado_em, fonte_id, nome, motivo, mime, caminho)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(arquivo_id), sqlc.arg(modificado_em), sqlc.narg(fonte_id), sqlc.arg(nome), sqlc.narg(motivo),
+    sqlc.arg(mime), sqlc.narg(caminho))
 ON CONFLICT (tenant_id, arquivo_id) DO UPDATE SET modificado_em = EXCLUDED.modificado_em, fonte_id = EXCLUDED.fonte_id,
-    nome = EXCLUDED.nome, motivo = EXCLUDED.motivo;
+    nome = EXCLUDED.nome, motivo = EXCLUDED.motivo, mime = EXCLUDED.mime, caminho = EXCLUDED.caminho;
 
 -- name: AdminMaisAntigo :one
 -- A fonte precisa de um autor (criada_por): o admin mais antigo do escritório.

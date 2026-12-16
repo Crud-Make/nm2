@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
@@ -47,8 +53,12 @@ const barema = (status: "pendente" | "recebido"): BaremaDaPasta => ({
 });
 
 // a aba também lista os anexos (031-D), aqui sempre vazios
-const semAnexos = http.get("*/v1/clientes/:id/anexos", () => HttpResponse.json({ itens: [] }));
-const listarModelos = http.get("*/v1/modelos-barema", () => HttpResponse.json({ modelos }));
+const semAnexos = http.get("*/v1/clientes/:id/anexos", () =>
+  HttpResponse.json({ itens: [] }),
+);
+const listarModelos = http.get("*/v1/modelos-barema", () =>
+  HttpResponse.json({ modelos }),
+);
 
 function montar(no: ReactNode, handlers: HttpHandler[]) {
   servidor.use(semAnexos, ...handlers);
@@ -66,7 +76,9 @@ describe("barema da pasta", () => {
         HttpResponse.json({ recebidos: 0, total: 0, itens: [] }),
       ),
     ]);
-    expect(await screen.findByText("Nenhum barema atribuído a esta pasta ainda.")).toBeTruthy();
+    expect(
+      await screen.findByText("Nenhum barema atribuído a esta pasta ainda."),
+    ).toBeTruthy();
     expect(screen.getByText("Sem checklist ainda.")).toBeTruthy();
     expect(screen.queryByText(/Completa/)).toBeNull();
   });
@@ -87,7 +99,9 @@ describe("barema da pasta", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: "RG" }));
     expect(await screen.findByText("100% Completa")).toBeTruthy();
     expect(corpo).toEqual({ status: "recebido" });
-    expect(screen.getByRole("checkbox", { name: "RG" }).getAttribute("aria-checked")).toBe("true");
+    expect(
+      screen.getByRole("checkbox", { name: "RG" }).getAttribute("aria-checked"),
+    ).toBe("true");
   });
 
   it("oferece só os modelos que a pasta não tem, sem o base, e atribui (cenários 26 e 27)", async () => {
@@ -130,7 +144,10 @@ describe("barema da pasta", () => {
 
   it("erro ao carregar mostra tentar de novo", async () => {
     montar(<AbaBarema pastaId={PASTA} />, [
-      http.get("*/v1/clientes/:id/barema", () => new HttpResponse(null, { status: 500 })),
+      http.get(
+        "*/v1/clientes/:id/barema",
+        () => new HttpResponse(null, { status: 500 }),
+      ),
     ]);
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
@@ -187,9 +204,12 @@ describe("Gerenciar Baremas", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar barema" }));
     expect(await screen.findByText("Adicione ao menos um item")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Itens do checklist (um por linha) *"), {
-      target: { value: "Certidão de óbito\n\nCNIS" },
-    });
+    fireEvent.change(
+      screen.getByLabelText("Itens do checklist (um por linha) *"),
+      {
+        target: { value: "Certidão de óbito\n\nCNIS" },
+      },
+    );
     fireEvent.click(screen.getByRole("button", { name: "Criar barema" }));
     await waitFor(() =>
       expect(criado).toEqual({
@@ -197,7 +217,9 @@ describe("Gerenciar Baremas", () => {
         itens: ["Certidão de óbito", "CNIS"],
       }),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Apagar o barema BPC/LOAS" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apagar o barema BPC/LOAS" }),
+    );
     await waitFor(() => expect(apagado).toBe(true));
   });
 });

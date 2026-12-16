@@ -7,7 +7,13 @@ export type Foco = "todos" | "ativas" | "documentos" | "audiencia" | "prazo";
 
 // cada número é um recorte clicável da lista; clicar de novo no ativo volta a todos
 // (spec 071, cenário 1; NM ONE ControladoriaPage.tsx:400-411)
-export function NumerosDoTopo({ foco, aoFocar }: { foco: Foco; aoFocar: (foco: Foco) => void }) {
+export function NumerosDoTopo({
+  foco,
+  aoFocar,
+}: {
+  foco: Foco;
+  aoFocar: (foco: Foco) => void;
+}) {
   const { data } = useResumo();
   const alternar = (alvo: Foco) => aoFocar(foco === alvo ? "todos" : alvo);
   const numeros: {
@@ -52,7 +58,9 @@ export function NumerosDoTopo({ foco, aoFocar }: { foco: Foco; aoFocar: (foco: F
           valor={n.valor}
           ativo={foco === n.foco}
           urgente={n.foco === "prazo" && (n.valor ?? 0) > 0}
-          aoClicar={() => (n.foco === "todos" ? aoFocar("todos") : alternar(n.foco))}
+          aoClicar={() =>
+            n.foco === "todos" ? aoFocar("todos") : alternar(n.foco)
+          }
         />
       ))}
     </div>
@@ -68,7 +76,14 @@ interface PropsDoNumero {
   aoClicar: () => void;
 }
 
-function Numero({ icone, rotulo, valor, ativo, urgente, aoClicar }: PropsDoNumero) {
+function Numero({
+  icone,
+  rotulo,
+  valor,
+  ativo,
+  urgente,
+  aoClicar,
+}: PropsDoNumero) {
   return (
     <button
       type="button"
@@ -79,7 +94,10 @@ function Numero({ icone, rotulo, valor, ativo, urgente, aoClicar }: PropsDoNumer
         ativo && "bg-canal-acento-suave text-primary",
       )}
     >
-      <Icone nome={icone} classe={cn("size-3.5 shrink-0", urgente && "text-destructive")} />
+      <Icone
+        nome={icone}
+        classe={cn("size-3.5 shrink-0", urgente && "text-destructive")}
+      />
       <span
         className={cn(
           "font-semibold tabular-nums",

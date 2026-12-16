@@ -15,7 +15,8 @@ export interface EventoDaConversa {
   texto: string;
 }
 
-export const chaveDaAtividade = (id: string) => ["controladoria", "atividade", id] as const;
+export const chaveDaAtividade = (id: string) =>
+  ["controladoria", "atividade", id] as const;
 
 export function useAtividadeDaPasta(id: string) {
   return useQuery({
@@ -31,7 +32,9 @@ export function useAtividadeDaPasta(id: string) {
 }
 
 const rotuloDaUrgencia = (chave: string | undefined) =>
-  Object.entries(URGENCIAS).find(([c]) => c === chave)?.[1].rotulo ?? chave ?? "";
+  Object.entries(URGENCIAS).find(([c]) => c === chave)?.[1].rotulo ??
+  chave ??
+  "";
 
 function oQueFez(evento: EventoDaPasta): string {
   const { de, para } = evento;
@@ -67,7 +70,10 @@ export function textoDoEvento(evento: EventoDaPasta, euId: string): string {
 }
 
 // a rota passa isto para a conversa; enquanto carrega ou se falhar, a conversa segue sem as mudanças
-export function useEventosDaPasta(id: string, euId: string): EventoDaConversa[] {
+export function useEventosDaPasta(
+  id: string,
+  euId: string,
+): EventoDaConversa[] {
   const atividade = useAtividadeDaPasta(id);
   return (atividade.data ?? []).map((e) => ({
     id: e.id,
