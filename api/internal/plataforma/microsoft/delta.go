@@ -24,6 +24,8 @@ type Email struct {
 	Assunto    string
 	Texto      string
 	RecebidoEm time.Time
+	// Rotulos: labelIds do Gmail (INBOX, SPAM, CATEGORY_PROMOTIONS...); vazio no Outlook.
+	Rotulos []string
 }
 
 // Pagina traz os e-mails e onde continuar: o nextLink no meio, o deltaLink no fim.
