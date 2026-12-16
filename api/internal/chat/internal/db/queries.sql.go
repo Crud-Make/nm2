@@ -545,6 +545,26 @@ func (q *Queries) GravarMensagemDoAgente(ctx context.Context, arg GravarMensagem
 	return id, err
 }
 
+const guardarVozDaMensagem = `-- name: GuardarVozDaMensagem :execrows
+UPDATE chat_mensagens SET voz_midia_id = $1
+WHERE tenant_id = $2 AND id = $3 AND voz_midia_id IS NULL
+`
+
+type GuardarVozDaMensagemParams struct {
+	VozMidiaID pgtype.UUID
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Spec 079: grava a fala só se ainda não há (na corrida, a primeira vence).
+func (q *Queries) GuardarVozDaMensagem(ctx context.Context, arg GuardarVozDaMensagemParams) (int64, error) {
+	result, err := q.db.Exec(ctx, guardarVozDaMensagem, arg.VozMidiaID, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const historicoDoAgente = `-- name: HistoricoDoAgente :many
 SELECT m.do_agente, m.texto
 FROM chat_mensagens m
@@ -1114,5 +1134,30 @@ func (q *Queries) VerMensagem(ctx context.Context, arg VerMensagemParams) (VerMe
 		&i.RespostaTexto,
 		&i.RespostaAutorID,
 	)
+	return i, err
+}
+
+const vozDaMensagem = `-- name: VozDaMensagem :one
+SELECT m.texto, m.voz_midia_id FROM chat_mensagens m
+JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
+WHERE m.tenant_id = $2 AND m.id = $3 AND m.do_agente
+`
+
+type VozDaMensagemParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+type VozDaMensagemRow struct {
+	Texto      string
+	VozMidiaID pgtype.UUID
+}
+
+// Spec 079: só a resposta do agente, de conversa em que quem pede participa; de fora ou de outro tenant, sem linha.
+func (q *Queries) VozDaMensagem(ctx context.Context, arg VozDaMensagemParams) (VozDaMensagemRow, error) {
+	row := q.db.QueryRow(ctx, vozDaMensagem, arg.UsuarioID, arg.TenantID, arg.ID)
+	var i VozDaMensagemRow
+	err := row.Scan(&i.Texto, &i.VozMidiaID)
 	return i, err
 }

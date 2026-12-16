@@ -401,6 +401,7 @@ type ChatMensagen struct {
 	CriadaEm    pgtype.Timestamptz
 	DoAgente    bool
 	PropostaID  pgtype.UUID
+	VozMidiaID  pgtype.UUID
 }
 
 type ChatParticipante struct {
