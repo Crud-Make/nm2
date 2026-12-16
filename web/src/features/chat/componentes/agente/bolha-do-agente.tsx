@@ -6,6 +6,7 @@ import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
 import { Markdown } from "./markdown";
+import { AvaliarResposta } from "./avaliar-resposta";
 import { BotaoOuvir } from "./ouvir-respostas";
 import { DesfazerDaMensagem } from "./painel-do-caco";
 
@@ -63,7 +64,12 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
             aoCorrigir={p.aoCorrigir}
           />
         )}
-        {doAgente && m.texto !== "" && <BotaoOuvir id={m.id} />}
+        {doAgente && m.texto !== "" && (
+          <div className="flex items-start gap-1">
+            <BotaoOuvir id={m.id} />
+            <AvaliarResposta id={m.id} />
+          </div>
+        )}
         {doAgente && m.cacoAcaoId !== undefined && <DesfazerDaMensagem id={m.cacoAcaoId} />}
         <Hora iso={m.criadaEm} />
       </div>

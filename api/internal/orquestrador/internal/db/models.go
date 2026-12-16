@@ -256,6 +256,17 @@ type CacoAco struct {
 	ResponsavelAnterior pgtype.UUID
 }
 
+type CacoAvaliaco struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	MensagemID   pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Nota         int16
+	Motivo       pgtype.Text
+	CriadaEm     pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
+}
+
 type CacoConfig struct {
 	TenantID       pgtype.UUID
 	Ligado         bool
@@ -523,33 +534,35 @@ type CitacoesMinutum struct {
 }
 
 type Cliente struct {
-	ID                pgtype.UUID
-	TenantID          pgtype.UUID
-	Nome              string
-	CpfCnpj           pgtype.Text
-	Nascimento        pgtype.Date
-	Telefone          pgtype.Text
-	Email             pgtype.Text
-	Rg                pgtype.Text
-	EstadoCivil       pgtype.Text
-	Profissao         pgtype.Text
-	Endereco          pgtype.Text
-	Cep               pgtype.Text
-	Area              pgtype.Text
-	Status            string
-	AdvogadoID        pgtype.UUID
-	EstagiarioID      pgtype.UUID
-	NumeroContrato    pgtype.Text
-	PalavrasChave     pgtype.Text
-	Titulo            pgtype.Text
-	Descricao         pgtype.Text
-	PrazoEstimado     pgtype.Date
-	Urgencia          string
-	ChaveIdempotencia pgtype.Text
-	ArquivadoEm       pgtype.Timestamptz
-	CriadoEm          pgtype.Timestamptz
-	AtualizadoEm      pgtype.Timestamptz
-	Cor               pgtype.Text
+	ID                      pgtype.UUID
+	TenantID                pgtype.UUID
+	Nome                    string
+	CpfCnpj                 pgtype.Text
+	Nascimento              pgtype.Date
+	Telefone                pgtype.Text
+	Email                   pgtype.Text
+	Rg                      pgtype.Text
+	EstadoCivil             pgtype.Text
+	Profissao               pgtype.Text
+	Endereco                pgtype.Text
+	Cep                     pgtype.Text
+	Area                    pgtype.Text
+	Status                  string
+	AdvogadoID              pgtype.UUID
+	EstagiarioID            pgtype.UUID
+	NumeroContrato          pgtype.Text
+	PalavrasChave           pgtype.Text
+	Titulo                  pgtype.Text
+	Descricao               pgtype.Text
+	PrazoEstimado           pgtype.Date
+	Urgencia                string
+	ChaveIdempotencia       pgtype.Text
+	ArquivadoEm             pgtype.Timestamptz
+	CriadoEm                pgtype.Timestamptz
+	AtualizadoEm            pgtype.Timestamptz
+	Cor                     pgtype.Text
+	ProcessamentoAutorizado bool
+	ProcessamentoAlteradoEm pgtype.Timestamptz
 }
 
 type ClientesContato struct {
@@ -923,6 +936,10 @@ type DriveArquivo struct {
 	ArquivoID    string
 	ModificadoEm pgtype.Timestamptz
 	FonteID      pgtype.UUID
+	Nome         pgtype.Text
+	Motivo       pgtype.Text
+	Mime         pgtype.Text
+	Caminho      pgtype.Text
 }
 
 type DriveConta struct {
@@ -1341,6 +1358,11 @@ type Ligacao struct {
 	Tentativas        int32
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+}
+
+type LimitesVozIum struct {
+	TenantID       pgtype.UUID
+	LimiteCentavos pgtype.Numeric
 }
 
 type LinksAgendamento struct {

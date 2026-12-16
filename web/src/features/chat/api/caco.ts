@@ -80,3 +80,18 @@ export function useSalvarConfig() {
     onSuccess: (c) => qc.setQueryData(chaveConfig, c),
   });
 }
+
+export function useAvaliarResposta() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { id: string; nota: 1 | -1; motivo?: string }) =>
+      exigir(
+        await cliente.PUT("/v1/caco/mensagens/{id}/avaliacao", {
+          params: { path: { id: p.id } },
+          body: { nota: p.nota, motivo: p.motivo },
+        }),
+        "avaliar a resposta",
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: chaveMemorias }),
+  });
+}

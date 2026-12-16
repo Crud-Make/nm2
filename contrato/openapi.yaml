@@ -9,6 +9,14 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    CacoAvaliacao:
+      type: object
+      description: "👍 (1) ou 👎 (-1) da pessoa numa resposta do Caco; o motivo só vem no 👎"
+      required: [mensagemId, nota]
+      properties:
+        mensagemId: { type: string, format: uuid }
+        nota: { type: integer, enum: [1, -1] }
+        motivo: { type: string, maxLength: 300 }
     CacoMemoria:
       type: object
       description: "o que o Caco lembra (spec 078); usuarioId ausente = do escritório"
@@ -17,7 +25,7 @@ components:
         id: { type: string, format: uuid }
         usuarioId: { type: string, format: uuid }
         usuarioNome: { type: string }
-        tipo: { type: string, enum: [fato, preferencia, combinado, pendencia] }
+        tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
         texto: { type: string, maxLength: 500 }
         clienteId: { type: string, format: uuid }
         criadaEm: { type: string, format: date-time }
@@ -4668,6 +4676,40 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problema" }
 paths:
+  /v1/caco/mensagens/{id}/avaliacao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: avaliarRespostaCaco
+      summary: "👍/👎 numa resposta do Caco; o 👎 com motivo vira correção e o 👍 com ferramenta vira acerto na memória dele"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-agente: nao
+      x-agente-motivo: "é a pessoa julgando o agente; o agente não avalia a si mesmo, só aprende pela memória"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nota]
+              properties:
+                nota: { type: integer, enum: [1, -1] }
+                motivo: { type: string, maxLength: 300 }
+      responses:
+        "200":
+          description: Avaliação gravada (repetir troca a anterior)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CacoAvaliacao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/caco/memorias:
     get:
       operationId: listarCacoMemorias
@@ -4716,7 +4758,7 @@ paths:
               type: object
               properties:
                 texto: { type: string, minLength: 1, maxLength: 500 }
-                tipo: { type: string, enum: [fato, preferencia, combinado, pendencia] }
+                tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
       responses:
         "200":
           description: Memória corrigida
