@@ -420,6 +420,18 @@ func (q *Queries) BuscarIdentidade(ctx context.Context, arg BuscarIdentidadePara
 	return i, err
 }
 
+const cacoResponsavel = `-- name: CacoResponsavel :one
+SELECT id FROM usuarios WHERE tenant_id = $1 AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1
+`
+
+// Spec 078: quem recebe os avisos da rodada (o admin ativo mais antigo).
+func (q *Queries) CacoResponsavel(ctx context.Context, tenantID pgtype.UUID) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, cacoResponsavel, tenantID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const cancelarRetorno = `-- name: CancelarRetorno :one
 UPDATE retornos
 SET cancelado_em = now(), motivo_cancelamento = $1::text, cancelado_por_usuario = $2,
@@ -894,7 +906,7 @@ func (q *Queries) DescartarRascunho(ctx context.Context, arg DescartarRascunhoPa
 const desfazerCacoAcao = `-- name: DesfazerCacoAcao :one
 UPDATE caco_acoes SET desfeita_em = now()
 WHERE tenant_id = $1 AND id = $2 AND desfeita_em IS NULL
-RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em
+RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id
 `
 
 type DesfazerCacoAcaoParams struct {
@@ -915,6 +927,8 @@ func (q *Queries) DesfazerCacoAcao(ctx context.Context, arg DesfazerCacoAcaoPara
 		&i.Resumo,
 		&i.DesfeitaEm,
 		&i.CriadaEm,
+		&i.CriadoID,
+		&i.ClienteID,
 	)
 	return i, err
 }
@@ -1272,6 +1286,29 @@ func (q *Queries) GarantirPapeis(ctx context.Context, arg GarantirPapeisParams) 
 	return result.RowsAffected(), nil
 }
 
+const gravarCacoCriado = `-- name: GravarCacoCriado :exec
+UPDATE caco_acoes SET criado_id = $1, cliente_id = $2
+WHERE tenant_id = $3 AND id = $4
+`
+
+type GravarCacoCriadoParams struct {
+	CriadoID  pgtype.UUID
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Spec 078: guarda o que a ação criou (tarefa ou pendência) para o Desfazer.
+func (q *Queries) GravarCacoCriado(ctx context.Context, arg GravarCacoCriadoParams) error {
+	_, err := q.db.Exec(ctx, gravarCacoCriado,
+		arg.CriadoID,
+		arg.ClienteID,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
+}
+
 const gravarEscolhaDeAgente = `-- name: GravarEscolhaDeAgente :execrows
 INSERT INTO escolhas_de_agente (tenant_id, conversa_id, turno_id, agente_id, confianca, resultado)
 VALUES ($1, $2, $3, $4, $5,
@@ -1328,7 +1365,7 @@ const inserirCacoAcao = `-- name: InserirCacoAcao :one
 INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (tenant_id, chave) DO NOTHING
-RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em
+RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id
 `
 
 type InserirCacoAcaoParams struct {
@@ -1362,6 +1399,8 @@ func (q *Queries) InserirCacoAcao(ctx context.Context, arg InserirCacoAcaoParams
 		&i.Resumo,
 		&i.DesfeitaEm,
 		&i.CriadaEm,
+		&i.CriadoID,
+		&i.ClienteID,
 	)
 	return i, err
 }
@@ -1769,7 +1808,7 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 }
 
 const listarCacoAcoes = `-- name: ListarCacoAcoes :many
-SELECT tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em FROM caco_acoes WHERE tenant_id = $1 ORDER BY criada_em DESC LIMIT $2
+SELECT tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id FROM caco_acoes WHERE tenant_id = $1 ORDER BY criada_em DESC LIMIT $2
 `
 
 type ListarCacoAcoesParams struct {
@@ -1796,6 +1835,8 @@ func (q *Queries) ListarCacoAcoes(ctx context.Context, arg ListarCacoAcoesParams
 			&i.Resumo,
 			&i.DesfeitaEm,
 			&i.CriadaEm,
+			&i.CriadoID,
+			&i.ClienteID,
 		); err != nil {
 			return nil, err
 		}

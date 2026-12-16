@@ -251,6 +251,8 @@ type CacoAco struct {
 	Resumo     string
 	DesfeitaEm pgtype.Timestamptz
 	CriadaEm   pgtype.Timestamptz
+	CriadoID   pgtype.UUID
+	ClienteID  pgtype.UUID
 }
 
 type CacoConfig struct {
@@ -435,6 +437,7 @@ type ChatMensagen struct {
 	DoAgente    bool
 	PropostaID  pgtype.UUID
 	VozMidiaID  pgtype.UUID
+	CacoAcaoID  pgtype.UUID
 }
 
 type ChatParticipante struct {

@@ -101,7 +101,7 @@ WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND usuario_id = @us
 -- name: ListarMensagens :many
 -- Item 5: as mais recentes primeiro, até o limite; antes é o id da mensagem mais antiga já mostrada (cursor).
 -- Cursor de outra conversa não acha linha na subquery e devolve lista vazia.
-SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.caco_acao_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -113,7 +113,7 @@ ORDER BY m.criada_em DESC, m.id DESC
 LIMIT @limite;
 
 -- name: VerMensagem :one
-SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
+SELECT m.id, m.autor_id, m.do_agente, m.proposta_id, m.caco_acao_id, m.texto, m.tipo, m.mencionados, m.criada_em, m.resposta_a_id,
        r.texto AS resposta_texto, r.autor_id AS resposta_autor_id
 FROM chat_mensagens m
 LEFT JOIN chat_mensagens r ON r.tenant_id = m.tenant_id AND r.id = m.resposta_a_id
@@ -268,3 +268,7 @@ WHERE m.tenant_id = @tenant_id AND m.id = @id AND m.do_agente;
 -- Spec 079: grava a fala só se ainda não há (na corrida, a primeira vence).
 UPDATE chat_mensagens SET voz_midia_id = @voz_midia_id
 WHERE tenant_id = @tenant_id AND id = @id AND voz_midia_id IS NULL;
+
+-- name: LigarMensagemAoCaco :exec
+-- Spec 078: a mensagem do aviso aponta a ação do Caco (botão Desfazer).
+UPDATE chat_mensagens SET caco_acao_id = @caco_acao_id WHERE tenant_id = @tenant_id AND id = @id;

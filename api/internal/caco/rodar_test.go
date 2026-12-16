@@ -1,0 +1,60 @@
+package caco
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+type modeloFixo struct{ chamadas []ia.Chamada }
+
+func (m modeloFixo) Conversar(context.Context, ia.Pedido) (ia.Resposta, error) {
+	return ia.Resposta{Chamadas: m.chamadas}, nil
+}
+
+func novaRodada(teto bool, chamadas ...ia.Chamada) (*Rodada, *[]string, *[]string) {
+	chaves := map[string]bool{}
+	var feitas, avisos []string
+	return &Rodada{Modelo: modeloFixo{chamadas}, Portas: Portas{
+		Contexto: func(context.Context, Alvo, time.Time) (string, error) { return "prazo p1 amanhã", nil },
+		Registrar: func(_ context.Context, _ Alvo, _ pgtype.UUID, _ Acao, chave string) (pgtype.UUID, bool, error) {
+			novo := !chaves[chave]
+			chaves[chave] = true
+			return pgtype.UUID{}, novo, nil
+		},
+		Executar:      func(_ context.Context, _ Alvo, _ pgtype.UUID, a Acao) error { feitas = append(feitas, a.Tipo); return nil },
+		Avisar:        func(_ context.Context, _ Alvo, _ pgtype.UUID, t string) error { avisos = append(avisos, t); return nil },
+		TetoEstourado: func(context.Context, pgtype.UUID) bool { return teto },
+		SomarGasto:    func(context.Context, pgtype.UUID, float64) {},
+	}}, &feitas, &avisos
+}
+
+func chamada(nome string) ia.Chamada {
+	e, _ := json.Marshal(map[string]string{"alvo": "p1", "resumo": "Criei a tarefa do prazo p1"})
+	return ia.Chamada{Nome: nome, Entrada: e}
+}
+
+func TestRodadaNaoRepeteNoDia(t *testing.T) {
+	r, feitas, avisos := novaRodada(false, chamada("criar_tarefa"), chamada("enviar_email"))
+	agora := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	for range 2 {
+		if err := r.Rodar(context.Background(), Alvo{}, agora); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(*feitas) != 1 || (*feitas)[0] != "criar_tarefa" || len(*avisos) != 1 {
+		t.Fatalf("feitas=%v avisos=%v, quero uma criar_tarefa e um aviso", *feitas, *avisos)
+	}
+}
+
+func TestRodadaPulaComTetoEstourado(t *testing.T) {
+	r, feitas, _ := novaRodada(true, chamada("criar_tarefa"))
+	if err := r.Rodar(context.Background(), Alvo{}, time.Now()); err != nil || len(*feitas) != 0 {
+		t.Fatalf("err=%v feitas=%v", err, *feitas)
+	}
+}
