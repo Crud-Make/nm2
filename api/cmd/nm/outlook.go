@@ -86,7 +86,7 @@ func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Wor
 	}
 	modulo := processo.New(pool, c, ms)
 	modulo.LigarGmail(g, chaveGmail(cfg))
-	modulo.LigarMemoria(memoriaDoEmail(pool, base, arq))
+	modulo.LigarMemoria(memoriaDoEmail(pool, base, arq, movimentacoesDoEmail(pool, modulo)))
 	river.AddWorker(workers, processo.NewHistoricoGmail(modulo))
 	river.AddWorker(workers, processo.NewLeitorEmails(modulo))
 	return modulo, []*river.PeriodicJob{processo.LeituraPeriodica()}, nil

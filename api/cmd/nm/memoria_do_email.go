@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/microsoft"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
 // corpoMaximoDoEmail corta o e-mail gigante (newsletter, cadeia longa) antes de indexar.
@@ -24,7 +25,7 @@ const corpoMaximoDoEmail = 100_000
 // memoriaDoEmail guarda cada e-mail novo do Gmail como material da base de conhecimento: o acervo do chat interno
 // passa a responder por ele. Não é ligado a nenhum agente de atendimento, então o cliente nunca recebe trecho de
 // e-mail. O nome leva o id do Gmail: a leitura repetida bate no nome único e não duplica.
-func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico, arq controladoria.Arquivos) func(context.Context, pgtype.UUID, microsoft.Email) {
+func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico, arq controladoria.Arquivos, movs func(context.Context, pgtype.UUID, pgtype.UUID, pgtype.UUID, microsoft.Email)) func(context.Context, pgtype.UUID, microsoft.Email) {
 	sp, err := time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
 		sp = time.FixedZone("-03", -3*60*60)
@@ -52,6 +53,9 @@ func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico, arq controla
 		}
 		if !cliente.Valid && !serveAMemoria(e) {
 			return // propaganda suja a IA (ordem do Thiago, 16/12/2026); e-mail de pasta de cliente entra sempre
+		}
+		if movs != nil {
+			movs(ctx, tenant, admin, cliente, e)
 		}
 		guardarAnexos(ctx, pool, base, arq, quem, cliente, e)
 		f, err := base.Criar(ctx, quem, nome, "documento", texto)
@@ -95,6 +99,9 @@ func guardarAnexos(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.S
 // sem rótulo (Outlook) guarda.
 func serveAMemoria(e microsoft.Email) bool {
 	de := strings.ToLower(e.Remetente)
+	if deTribunal(de) || len(processo.ExtrairCNJs(e.Assunto+"\n"+e.Texto)) > 0 {
+		return true // intimação chega de no-reply e cai em Atualizações: entra sempre
+	}
 	if e.EmMassa || strings.Contains(de, "noreply") || strings.Contains(de, "no-reply") {
 		return false
 	}
@@ -111,6 +118,20 @@ func serveAMemoria(e microsoft.Email) bool {
 		}
 	}
 	return principal
+}
+
+// deTribunal: remetente .jus.br ou de sistema processual (PJe, e-SAJ, Projudi, eproc).
+func deTribunal(de string) bool {
+	if strings.HasSuffix(de, ".jus.br") {
+		return true
+	}
+	dominio := de[strings.LastIndex(de, "@")+1:]
+	for _, s := range []string{"pje", "esaj", "projudi", "eproc"} {
+		if strings.Contains(dominio, s) {
+			return true
+		}
+	}
+	return false
 }
 
 // cortar limita o texto a n caracteres.

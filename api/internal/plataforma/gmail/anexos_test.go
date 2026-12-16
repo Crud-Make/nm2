@@ -19,7 +19,7 @@ func TestMensagemBaixaAnexosEListaAntigos(t *testing.T) {
 		case "/messages/m1/attachments/a1":
 			_, _ = fmt.Fprintf(w, `{"data":%q}`, b64([]byte("PDF")))
 		case "/messages":
-			if r.URL.Query().Get("q") != "category:primary newer_than:90d" || r.URL.Query().Get("labelIds") != "INBOX" {
+			if r.URL.Query().Get("q") != "(category:primary OR from:jus.br) newer_than:90d" || r.URL.Query().Get("labelIds") != "INBOX" {
 				t.Errorf("query = %v", r.URL.Query())
 			}
 			_, _ = w.Write([]byte(`{"messages":[{"id":"m1"}],"nextPageToken":"p2"}`))
