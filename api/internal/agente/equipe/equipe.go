@@ -17,7 +17,7 @@ import (
 const (
 	MaxTokens = 1024
 	MaxPassos = 6
-	Timeout   = 60 * time.Second
+	Timeout   = 100 * time.Second
 )
 
 // Pedido é a conversa com a pessoa que perguntou; a última mensagem é a pergunta. O agente age com a identidade dela.

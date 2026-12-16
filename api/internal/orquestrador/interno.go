@@ -61,8 +61,8 @@ const (
 )
 
 // prazoDoAgente é o teto da pergunta inteira (classificar e responder), spec 057 Fluxo item 5; abaixo do minuto
-// padrão do job no River, para sobrar tempo de gravar a resposta.
-const prazoDoAgente = 45 * time.Second
+// teto do job no River (110 s, eventos.Entregador), para sobrar tempo de gravar a resposta.
+const prazoDoAgente = 100 * time.Second
 
 // validadeProposta é quanto a proposta aberta vale; depois a limpeza diária a marca expirada (spec 057, Dados).
 const validadeProposta = 7 * 24 * time.Hour
