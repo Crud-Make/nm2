@@ -9,6 +9,38 @@ components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
   schemas:
+    CacoMemoria:
+      type: object
+      description: "o que o Caco lembra (spec 078); usuarioId ausente = do escritório"
+      required: [id, tipo, texto, criadaEm, atualizadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        usuarioId: { type: string, format: uuid }
+        usuarioNome: { type: string }
+        tipo: { type: string, enum: [fato, preferencia, combinado, pendencia] }
+        texto: { type: string, maxLength: 500 }
+        clienteId: { type: string, format: uuid }
+        criadaEm: { type: string, format: date-time }
+        atualizadaEm: { type: string, format: date-time }
+    CacoAcao:
+      type: object
+      description: "ação que o Caco fez sozinho na rodada proativa (spec 078)"
+      required: [id, tipo, alvo, resumo, podeDesfazer, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string }
+        alvo: { type: string }
+        resumo: { type: string }
+        podeDesfazer: { type: boolean }
+        desfeitaEm: { type: string, format: date-time }
+        criadaEm: { type: string, format: date-time }
+    CacoConfig:
+      type: object
+      required: [ligado, horaInicio, horaFim]
+      properties:
+        ligado: { type: boolean }
+        horaInicio: { type: integer, minimum: 0, maximum: 23 }
+        horaFim: { type: integer, minimum: 0, maximum: 23 }
     CaixaMovimentacao:
       type: object
       required: [id, nome, emailOrigem, responsavelId, ativa, totalRecebidas, ultimaRecebidaEm]
@@ -1359,6 +1391,7 @@ components:
         autorNome: { type: string }
         doAgente: { type: boolean, description: "escrita pelo agente da equipe, só na conversa do tipo agente (spec 057); a tela mostra \"Agente da equipe\"" }
         propostaId: { type: string, format: uuid, description: "mensagem do agente com cartão de tarefa; a proposta sai por GET /v1/agente-interno/propostas/{id} (spec 057)" }
+        cacoAcaoId: { type: string, format: uuid, description: "mensagem do Caco na conversa \"Caco — avisos\" sobre uma ação da rodada proativa; o botão Desfazer chama POST /v1/caco/acoes/{id}/desfazer (spec 078)" }
         texto: { type: string }
         tipo: { type: string, enum: [texto, arquivo, audio] }
         respostaA:
@@ -4632,6 +4665,171 @@ components:
         application/problem+json:
           schema: { $ref: "#/components/schemas/Problema" }
 paths:
+  /v1/caco/memorias:
+    get:
+      operationId: listarCacoMemorias
+      summary: O que o Caco lembra, da pessoa e do escritório, mais novas primeiro (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 500 }
+      x-agente: nao
+      x-agente-motivo: "o Caco grava e apaga pelas ferramentas internas lembrar/esquecer; listar é a tela"
+      parameters:
+        - { name: escopo, in: query, required: false, schema: { type: string, enum: [minhas, escritorio, todas], default: todas } }
+      responses:
+        "200":
+          description: Memórias
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/CacoMemoria" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/memorias/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: editarCacoMemoria
+      summary: Corrige o texto ou o tipo de uma memória: a própria ou a do escritório (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-agente: sim
+      x-agente-ferramenta: lembrar
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 500 }
+                tipo: { type: string, enum: [fato, preferencia, combinado, pendencia] }
+      responses:
+        "200":
+          description: Memória corrigida
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CacoMemoria" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarCacoMemoria
+      summary: Esquece a memória; repetir é 204 (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-agente: sim
+      x-agente-ferramenta: esquecer
+      responses:
+        "204": { description: Esquecida }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/acoes:
+    get:
+      operationId: listarCacoAcoes
+      summary: Ações que o Caco fez sozinho, mais novas primeiro (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 200 }
+      x-agente: nao
+      x-agente-motivo: "registro do que a rodada proativa fez; a rodada escreve, a tela supervisiona"
+      responses:
+        "200":
+          description: Ações
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/CacoAcao" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/acoes/{id}/desfazer:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: desfazerCacoAcao
+      summary: Desfaz a ação do Caco quando ela permite; repetir é 204 (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "desfazer é a correção humana do que o Caco fez sozinho"
+      responses:
+        "204": { description: Desfeita }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/config:
+    get:
+      operationId: verCacoConfig
+      summary: Liga/desliga e horário da rodada proativa (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório"
+      responses:
+        "200":
+          description: Config
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CacoConfig" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: salvarCacoConfig
+      summary: Salva liga/desliga e horário da rodada proativa (spec 078)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-agente: nao
+      x-agente-motivo: "configuração do escritório, decisão humana"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CacoConfig" }
+      responses:
+        "200":
+          description: Config salva
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CacoConfig" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/sessao:
     post:
       operationId: entrar

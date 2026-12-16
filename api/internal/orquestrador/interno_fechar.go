@@ -50,13 +50,15 @@ func responderPedido(ctx context.Context, tx pgx.Tx, p db.PedidosAgenteInterno, 
 	if err != nil {
 		return err
 	}
-	if _, err := chat.ResponderComoAgente(ctx, tx, p.TenantID, p.ConversaID, s.texto, propostaID); err != nil {
+	resposta, err := chat.ResponderComoAgente(ctx, tx, p.TenantID, p.ConversaID, s.texto, propostaID)
+	if err != nil {
 		return fmt.Errorf("responder no chat: %w", err)
 	}
 	dados := eventos.Dados{"pedidoId": p.ID.String(), "usuarioId": p.UsuarioID.String(), "resultado": s.resultado}
 	if s.dominio != "" {
 		dados["tipo"] = s.dominio // o domínio é o tipo da pergunta (spec 057, Valor e medição)
 	}
+	dados["respostaId"] = resposta.ID // o job de memória lê a troca até aqui (spec 078)
 	if s.entrada != "" {
 		dados["entrada"] = s.entrada
 	}

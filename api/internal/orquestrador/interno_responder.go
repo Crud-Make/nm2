@@ -121,6 +121,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
+	identidade += n.blocoDoContexto(ctx, p, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
 	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente})
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
