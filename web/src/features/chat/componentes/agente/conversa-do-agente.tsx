@@ -211,7 +211,7 @@ function MenuDoCaco(p: {
         aria-haspopup="menu"
         aria-expanded={aberto}
         onClick={() => (aberto ? fechar() : setAberto(true))}
-        className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
+        className="grid size-8 place-items-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-pairar hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground"
       >
         <Icone d={ICONES.menu} />
       </button>
@@ -347,14 +347,14 @@ export function ConversaDoAgente(p: {
         cheia && "fixed inset-0 z-50 bg-background",
       )}
     >
-      <header className="flex items-center gap-2 px-3 py-2">
+      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
         {p.menu ? (
           <button
             type="button"
             title="Mostrar ou esconder as conversas"
             aria-label="Mostrar ou esconder as conversas"
             onClick={p.aoVoltar}
-            className="-ml-1 grid size-8 place-items-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            className="grid size-8 shrink-0 place-items-center rounded-md border border-input bg-card text-muted-foreground transition-colors hover:bg-pairar hover:text-foreground"
           >
             <Icone d={ICONES.menu} />
           </button>
@@ -364,8 +364,8 @@ export function ConversaDoAgente(p: {
           </Button>
         )}
         {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
-        <div className="min-w-0">
-          <h2 className="w-fit rounded-md bg-white px-1.5 py-0.5">
+        <div className="flex min-w-0 items-center gap-2">
+          <h2 className="shrink-0">
             <img src="/caco.webp" alt="Caco" className="h-5 w-auto" />
           </h2>
           <p className="truncate text-xs text-muted-foreground">
