@@ -24,12 +24,22 @@ type Escuta struct {
 	Texto, Resposta, Motivo string
 }
 
+// Memoria guarda na base de conhecimento o documento anexado na conversa com o agente e devolve o que o agente
+// responde; é opcional: quem cumpre o Ouvido pode cumprir também (o main junta os dois).
+type Memoria interface {
+	Guardar(ctx context.Context, quem sessao.Identidade, nome string, dados []byte) string
+}
+
+// motivoDocumento marca a Escuta do documento guardado: o agente responde o texto fixo e não há evento de áudio.
+const motivoDocumento = "documento"
+
 // EventoAudioNaoEntendido mede o áudio que não virou pergunta (spec 063, Valor e medição): só ids e o motivo.
 var EventoAudioNaoEntendido = eventos.Declarar("agente_interno.audio_nao_entendido.v1")
 
 // ouvirSeNovo transcreve só o áudio novo da conversa do agente e põe o texto entendido na mensagem;
 // repetir o idCliente não chama o provedor (devolve Escuta vazia e a gravação devolve a mensagem já gravada).
-func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, pr *preparo, dados []byte) (Escuta, error) {
+// O anexo que não é gravação (PDF, texto, foto) vai para a memória do escritório, se o ouvido também for Memoria.
+func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, quem sessao.Identidade, pr *preparo, a anexoPronto) (Escuta, error) {
 	_, err := db.New(b).MensagemDoIDCliente(ctx, db.MensagemDoIDClienteParams{TenantID: pr.p.TenantID,
 		AutorID: pr.p.AutorID, IDCliente: pr.p.IDCliente})
 	if err == nil {
@@ -38,7 +48,10 @@ func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, pr *preparo, dados
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return Escuta{}, fmt.Errorf("mensagem do idCliente: %w", err)
 	}
-	e := ouvido.Ouvir(ctx, pr.p.TenantID, dados)
+	if m, ok := ouvido.(Memoria); ok && a.tipo == "arquivo" {
+		return Escuta{Resposta: m.Guardar(ctx, quem, a.nome, a.dados), Motivo: motivoDocumento}, nil
+	}
+	e := ouvido.Ouvir(ctx, pr.p.TenantID, a.dados)
 	pr.p.Texto = e.Texto
 	if utf8.RuneCountInString(e.Texto) > maxTexto { // shortcut: corta a fala acima de 4000 caracteres (CHECK da 0081)
 		pr.p.Texto = string([]rune(e.Texto)[:maxTexto])
@@ -52,7 +65,7 @@ func depoisDoAudio(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conve
 	if e.Resposta == "" {
 		return perguntarAoAgente(ctx, tx, quem, conversa, mensagem, entradaVoz)
 	}
-	if _, err := ResponderComoAgente(ctx, tx, quem.TenantID, conversa, e.Resposta, pgtype.UUID{}); err != nil {
+	if _, err := ResponderComoAgente(ctx, tx, quem.TenantID, conversa, e.Resposta, pgtype.UUID{}); err != nil || e.Motivo == motivoDocumento {
 		return err
 	}
 	err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAudioNaoEntendido, Chave: mensagem.String(),

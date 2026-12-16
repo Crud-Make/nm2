@@ -85,9 +85,6 @@ func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidad
 		return preparo{}, err
 	}
 	agente := tipoConversa == tipoAgente
-	if agente && tipo == "arquivo" {
-		return preparo{}, errSoTexto
-	}
 	ids, err := db.New(b).ParticipantesDaConversa(ctx, db.ParticipantesDaConversaParams{TenantID: quem.TenantID, ConversaID: conversa})
 	if err != nil {
 		return preparo{}, fmt.Errorf("participantes da conversa: %w", err)

@@ -5,7 +5,7 @@ import { Button } from "@/ui/button";
 import { useEnviarAnexo } from "../../api/anexos";
 import { useEnviarTexto, type MensagemChat } from "../../api/mensagens";
 import { textoDoErro } from "../../formatacao";
-import { useIdCliente } from "../composer";
+import { Anexar, useIdCliente } from "../composer";
 import { GravadorDeAudio } from "../gravador-de-audio";
 
 interface Props {
@@ -36,14 +36,21 @@ function useEnvio(p: Omit<Props, "ref">) {
     const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
     audio.mutate({ arquivo, idCliente, duracaoSegundos }, { onSuccess: aoEnviado });
   }
-  return { envio, mandar, audio, mandarAudio };
+  // documento (PDF, texto, foto) vai para a memória do escritório e o agente confirma na conversa
+  const documento = useEnviarAnexo(p.id);
+  function mandarDocumento(arquivo: File) {
+    const idCliente = ids.para(`d:${arquivo.name}:${arquivo.size}`);
+    const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
+    documento.mutate({ arquivo, idCliente }, { onSuccess: aoEnviado });
+  }
+  return { envio, mandar, audio, mandarAudio, documento, mandarDocumento };
 }
 
-function Situacao(p: { ouvindo: boolean; erro: Error | null }) {
-  if (p.ouvindo) {
+function Situacao(p: { ouvindo: boolean; guardando: boolean; erro: Error | null }) {
+  if (p.ouvindo || p.guardando) {
     return (
       <p role="status" className="mb-2 text-xs text-muted-foreground">
-        Ouvindo o áudio…
+        {p.ouvindo ? "Ouvindo o áudio…" : "Guardando o arquivo na memória…"}
       </p>
     );
   }
@@ -68,10 +75,10 @@ function Enviar({ desligado }: { desligado: boolean }) {
   );
 }
 
-// texto e áudio gravado; sem anexo de arquivo nem menção (spec 057; áudio pela 063)
+// texto, áudio gravado (063) e documento para a memória do escritório; sem menção (spec 057)
 export function ComposerDoAgente({ ref, ...p }: Props) {
-  const { envio, mandar, audio, mandarAudio } = useEnvio(p);
-  const erro = envio.error ?? audio.error;
+  const { envio, mandar, audio, mandarAudio, documento, mandarDocumento } = useEnvio(p);
+  const erro = envio.error ?? audio.error ?? documento.error;
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
     mandar();
@@ -84,7 +91,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
   return (
     <form onSubmit={enviar} className="px-3 pt-1 pb-3">
       <div className="mx-auto max-w-3xl">
-        <Situacao ouvindo={audio.isPending} erro={erro} />
+        <Situacao ouvindo={audio.isPending} guardando={documento.isPending} erro={erro} />
         <div className="flex items-end gap-2 rounded-3xl border bg-muted/40 p-2 pl-4">
           <textarea
             ref={ref}
@@ -97,6 +104,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             placeholder="Pergunte qualquer coisa"
             className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-[15px] outline-none"
           />
+          <Anexar compacto ocupado={documento.isPending} aoEscolher={mandarDocumento} />
           <GravadorDeAudio
             desligado={audio.isPending}
             aoComecar={p.aoGravar}
