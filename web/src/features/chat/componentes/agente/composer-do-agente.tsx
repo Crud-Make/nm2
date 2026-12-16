@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
+import { useRef, useState, type FormEvent, type KeyboardEvent, type Ref } from "react";
 
 import { Button } from "@/ui/button";
 
@@ -7,7 +7,9 @@ import { useEnviarTexto, type MensagemChat } from "../../api/mensagens";
 import { textoDoErro } from "../../formatacao";
 import { Anexar, useIdCliente } from "../composer";
 import { GravadorDeAudio } from "../gravador-de-audio";
-import { CartoesPendentes } from "../miniatura";
+import { CartoesPendentes, type Situacao } from "../miniatura";
+
+type Pendente = { arquivo: File; situacao?: Situacao };
 import { usePastaDoCaco } from "./pasta-do-caco";
 
 interface Props {
@@ -48,25 +50,35 @@ function useEnvio(p: Omit<Props, "ref">) {
   }
   // documento (PDF, texto, foto) vai para a memória do escritório e o agente confirma na conversa
   const documento = useEnviarAnexo(p.id);
-  const [fila, setFila] = useState<{ atual: number; arquivos: File[] }>();
-  // um por um, na ordem; o tamanho quem barra é o servidor
-  async function mandarDocumentos(arquivos: File[]) {
+  // cada arquivo é um cartão: some ao ser guardado, fica com aviso se falhar
+  const [pendentes, setPendentes] = useState<Pendente[]>([]);
+  const juntar = (fs: File[]) =>
+    setPendentes((atual) => [...atual, ...fs.map((arquivo) => ({ arquivo }))]);
+  const marcar = (arquivo: File, situacao?: Situacao) =>
+    setPendentes((atual) =>
+      atual.map((x) => (x.arquivo === arquivo ? { arquivo, situacao } : x)),
+    );
+  const tirar = (arquivo: File) =>
+    setPendentes((atual) => atual.filter((x) => x.arquivo !== arquivo));
+  const idsDoc = useRef(new Map<File, string>());
+  async function mandarUm(arquivo: File) {
     try {
-      for (const [i, arquivo] of arquivos.entries()) {
-        setFila({ atual: i + 1, arquivos });
-        const idCliente = ids.para(`d:${arquivo.name}:${arquivo.size}`);
-        const m = await documento.mutateAsync({
-          arquivo,
-          idCliente,
-          pastaClienteId,
-        });
-        ids.limpar();
-        p.aoEnviar(m);
-      }
+      // id por arquivo: a nova tentativa repete o mesmo e o servidor não duplica
+      const idCliente = idsDoc.current.get(arquivo) ?? crypto.randomUUID();
+      idsDoc.current.set(arquivo, idCliente);
+      const m = await documento.mutateAsync({ arquivo, idCliente, pastaClienteId });
+      idsDoc.current.delete(arquivo);
+      tirar(arquivo);
+      p.aoEnviar(m);
     } catch {
-      // o erro fica em documento.error e aparece na Situacao
-    } finally {
-      setFila(undefined);
+      marcar(arquivo, "erro");
+    }
+  }
+  // em paralelo, até 4 por vez; o tamanho quem barra é o servidor
+  async function mandarDocumentos(arquivos: File[]) {
+    for (const arquivo of arquivos) marcar(arquivo, "enviando");
+    for (let i = 0; i < arquivos.length; i += 4) {
+      await Promise.all(arquivos.slice(i, i + 4).map(mandarUm));
     }
   }
   return {
@@ -75,25 +87,21 @@ function useEnvio(p: Omit<Props, "ref">) {
     audio,
     mandarAudio,
     documento,
-    fila,
+    pendentes,
+    juntar,
+    tirar,
     mandarDocumentos,
   };
 }
 
 function Situacao(p: {
   ouvindo: boolean;
-  guardando: boolean;
-  fila?: { atual: number; arquivos: File[] };
   erro: Error | null;
 }) {
-  if (p.ouvindo || p.guardando || p.fila) {
-    const guardando =
-      p.fila && p.fila.arquivos.length > 1
-        ? `Guardando ${p.fila.atual} de ${p.fila.arquivos.length}…`
-        : "Guardando o arquivo na memória…";
+  if (p.ouvindo) {
     return (
       <p role="status" className="mb-2 text-xs text-muted-foreground">
-        {p.ouvindo ? "Ouvindo o áudio…" : guardando}
+        Ouvindo o áudio…
       </p>
     );
   }
@@ -145,20 +153,18 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
     mandar,
     audio,
     mandarAudio,
-    documento,
-    fila,
+    pendentes,
+    juntar,
+    tirar,
     mandarDocumentos,
   } = useEnvio(p);
-  const erro = envio.error ?? audio.error ?? documento.error;
-  // arquivos escolhidos esperam no composer até o envio, com X para tirar
-  const [pendentes, setPendentes] = useState<File[]>([]);
-  const juntar = (fs: File[]) => setPendentes((atual) => [...atual, ...fs]);
+  // o erro do documento fica no próprio cartão
+  const erro = envio.error ?? audio.error;
+  const enviando = pendentes.some((x) => x.situacao === "enviando");
+  const novos = pendentes.filter((x) => x.situacao === undefined);
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
-    if (pendentes.length > 0 && fila === undefined) {
-      void mandarDocumentos(pendentes);
-      setPendentes([]);
-    }
+    if (novos.length > 0) void mandarDocumentos(novos.map((x) => x.arquivo));
     mandar();
   };
   const aoTeclar = (ev: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -179,23 +185,19 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
       <div className="mx-auto max-w-7xl">
         <Situacao
           ouvindo={audio.isPending}
-          guardando={documento.isPending}
-          fila={fila}
           erro={erro}
         />
         <div className="min-h-[52px] rounded-3xl border bg-background p-2 shadow-sm">
         <CartoesPendentes
-          arquivos={fila ? fila.arquivos : pendentes}
-          aoRemover={
-            fila
-              ? undefined
-              : (i) => setPendentes((atual) => atual.filter((_, j) => j !== i))
-          }
+          arquivos={pendentes.map((x) => x.arquivo)}
+          situacao={(i) => pendentes[i]?.situacao}
+          aoRemover={(i) => pendentes[i] && tirar(pendentes[i].arquivo)}
+          aoTentar={(i) => pendentes[i] && void mandarDocumentos([pendentes[i].arquivo])}
         />
         <div className="flex items-end gap-1">
           <Anexar
             compacto
-            ocupado={fila !== undefined}
+            ocupado={enviando}
             aoEscolher={(f) => juntar([f])}
             aoEscolherVarios={juntar}
           />

@@ -87,7 +87,10 @@ function nomeCurto(nome: string, max = 16) {
 }
 
 // anexo escolhido no composer, antes de enviar (modelo do ChatGPT pedido pelo Thiago)
-export function CartaoPendente(p: { arquivo: File; aoRemover?: () => void }) {
+export type Situacao = "enviando" | "erro";
+type Cartao = { arquivo: File; situacao?: Situacao; aoRemover?: () => void; aoTentar?: () => void };
+
+export function CartaoPendente(p: Cartao) {
   const url = useUrlLocal(p.arquivo);
   const imagem = p.arquivo.type.startsWith("image/");
   return (
@@ -102,7 +105,18 @@ export function CartaoPendente(p: { arquivo: File; aoRemover?: () => void }) {
           <span className="w-full truncate text-center text-[11px]">{nomeCurto(p.arquivo.name)}</span>
         </div>
       )}
-      {p.aoRemover && (
+      {p.situacao === "enviando" && (
+        <div role="status" aria-label={`Enviando ${p.arquivo.name}`} className="absolute inset-0 grid place-items-center bg-background/60">
+          <span className="size-5 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
+        </div>
+      )}
+      {p.situacao === "erro" && (
+        <button type="button" onClick={p.aoTentar} aria-label={`Não foi enviado. Tentar de novo ${p.arquivo.name}`}
+          className="absolute inset-x-0 bottom-0 bg-destructive px-1 py-0.5 text-[11px] text-white">
+          Falhou · tentar de novo
+        </button>
+      )}
+      {p.aoRemover && p.situacao !== "enviando" && (
         <button type="button" aria-label={`Remover ${p.arquivo.name}`} onClick={p.aoRemover}
           className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] leading-none text-background hover:opacity-80">
           ✕
@@ -112,13 +126,23 @@ export function CartaoPendente(p: { arquivo: File; aoRemover?: () => void }) {
   );
 }
 
-export function CartoesPendentes(p: { arquivos: File[]; aoRemover?: (i: number) => void }) {
+export function CartoesPendentes(p: {
+  arquivos: File[];
+  aoRemover?: (i: number) => void;
+  situacao?: (i: number) => Situacao | undefined;
+  aoTentar?: (i: number) => void;
+}) {
   if (p.arquivos.length === 0) return null;
   return (
     <ul aria-label="Anexos" className="flex flex-wrap gap-2 px-2 pt-2">
       {p.arquivos.map((a, i) => (
         <li key={`${a.name}:${a.size}:${i}`}>
-          <CartaoPendente arquivo={a} aoRemover={p.aoRemover && (() => p.aoRemover?.(i))} />
+          <CartaoPendente
+            arquivo={a}
+            situacao={p.situacao?.(i)}
+            aoRemover={p.aoRemover && (() => p.aoRemover?.(i))}
+            aoTentar={p.aoTentar && (() => p.aoTentar?.(i))}
+          />
         </li>
       ))}
     </ul>
