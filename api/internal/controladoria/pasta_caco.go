@@ -77,8 +77,53 @@ func BuscarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, termo 
 	})
 }
 
-// CriarPasta abre a pasta pelo caminho normal (barema base, evento) e registra no histórico quem criou.
+// ErrPastaHomonima: há mais de uma pasta com o mesmo nome e veio sem CPF; vira pendência, não pasta nova.
+var ErrPastaHomonima = errors.New("pasta homônima sem CPF")
+
+// nomeNormalizado é o nome sem acento, minúsculo e com espaços colapsados, em SQL (mesma regra dos dois lados).
+const nomeNormalizado = `btrim(regexp_replace(lower(translate(%s, 'áàâãäéêèíìóôõòúüùçÁÀÂÃÄÉÊÈÍÌÓÔÕÒÚÜÙÇ',
+	'aaaaaeeeiiooooouuucaaaaaeeeiiooooouuuc')), '\s+', ' ', 'g'))`
+
+// pastaExistente acha a pasta ativa com o mesmo CPF/CNPJ ou o mesmo nome normalizado (CPF diferente = outra pessoa).
+func pastaExistente(ctx context.Context, b Transacional, tenant pgtype.UUID, nome, cpf string) (pgtype.UUID, error) {
+	digitos := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, cpf)
+	rows, err := b.Query(ctx, `SELECT id FROM clientes WHERE tenant_id = $1 AND arquivado_em IS NULL AND (
+		  ($3 <> '' AND regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') = $3)
+		  OR (`+fmt.Sprintf(nomeNormalizado, "nome")+` = `+fmt.Sprintf(nomeNormalizado, "$2::text")+`
+		      AND ($3 = '' OR coalesce(cpf_cnpj, '') = '')))
+		ORDER BY ($3 <> '' AND regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') = $3) DESC, criado_em LIMIT 2`,
+		tenant, nome, digitos)
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("pasta existente: %w", err)
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[pgtype.UUID])
+	if err != nil || len(ids) == 0 {
+		return pgtype.UUID{}, err
+	}
+	if len(ids) > 1 && digitos == "" {
+		return ids[0], ErrPastaHomonima
+	}
+	return ids[0], nil
+}
+
+// CriarPasta abre a pasta pelo caminho normal (barema base, evento) e registra no histórico quem criou. Se já existe
+// pasta com o mesmo CPF/CNPJ ou nome normalizado, devolve a existente; homônimo sem CPF vira pendência na mais antiga.
 func CriarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, a Autor, nome, cpf string) (pgtype.UUID, error) {
+	ja, err := pastaExistente(ctx, b, tenant, strings.TrimSpace(nome), cpf)
+	if errors.Is(err, ErrPastaHomonima) {
+		if _, errP := RegistrarPendencia(ctx, b, tenant, ja, a, "divergencia", "Homônimo sem CPF: "+strings.TrimSpace(nome)); errP != nil {
+			return pgtype.UUID{}, errP
+		}
+		return pgtype.UUID{}, err
+	}
+	if err != nil || ja.Valid {
+		return ja, err
+	}
 	c, err := Criar(ctx, b, func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) { return nil, nil },
 		tenant, NovoCliente{Nome: strings.TrimSpace(nome), CpfCnpj: strings.TrimSpace(cpf)})
 	if err != nil {
