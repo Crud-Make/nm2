@@ -7,6 +7,7 @@ import { useEnviarTexto, type MensagemChat } from "../../api/mensagens";
 import { textoDoErro } from "../../formatacao";
 import { Anexar, useIdCliente } from "../composer";
 import { GravadorDeAudio } from "../gravador-de-audio";
+import { ConversaPorVoz } from "./conversa-por-voz";
 import { usePastaDoCaco } from "./pasta-do-caco";
 
 interface Props {
@@ -128,6 +129,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
     mandarDocumentos,
   } = useEnvio(p);
   const erro = envio.error ?? audio.error ?? documento.error;
+  const [voz, setVoz] = useState(false);
   const enviar = (ev: FormEvent) => {
     ev.preventDefault();
     mandar();
@@ -174,6 +176,18 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             aoEscolher={(f) => void mandarDocumentos([f])}
             aoEscolherVarios={(fs) => void mandarDocumentos(fs)}
           />
+          <Button
+            type="button"
+            variante="fantasma"
+            aria-label="Conversar por voz"
+            title="Conversar por voz"
+            className="size-9 shrink-0 rounded-full p-0"
+            onClick={() => (p.aoGravar(), setVoz(true))}
+          >
+            <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <path d="M4 10v4M8 6v12M12 3v18M16 7v10M20 10v4" />
+            </svg>
+          </Button>
           <GravadorDeAudio
             desligado={audio.isPending}
             aoComecar={p.aoGravar}
@@ -182,6 +196,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           <Enviar desligado={p.texto.trim() === "" || envio.isPending} />
         </div>
       </div>
+      {voz && <ConversaPorVoz id={p.id} aoFechar={() => setVoz(false)} />}
     </form>
   );
 }
