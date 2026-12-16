@@ -264,6 +264,13 @@ type CacoConfig struct {
 	UltimaRodadaEm pgtype.Timestamptz
 }
 
+type CacoFerramentasFeita struct {
+	TenantID  pgtype.UUID
+	Chave     string
+	Resultado []byte
+	CriadaEm  pgtype.Timestamptz
+}
+
 type CacoMemoria struct {
 	TenantID         pgtype.UUID
 	ID               pgtype.UUID
@@ -1157,6 +1164,7 @@ type GmailConta struct {
 	HistoryID    string
 	ConectadaEm  pgtype.Timestamptz
 	Erro         pgtype.Text
+	HistoricoEm  pgtype.Timestamptz
 }
 
 type HabilidadeMinuta struct {

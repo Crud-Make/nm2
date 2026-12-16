@@ -147,6 +147,22 @@ func (q *Queries) AtualizarCacoMemoria(ctx context.Context, arg AtualizarCacoMem
 	return i, err
 }
 
+const buscarCacoFerramentaFeita = `-- name: BuscarCacoFerramentaFeita :one
+SELECT resultado FROM caco_ferramentas_feitas WHERE tenant_id = $1 AND chave = $2
+`
+
+type BuscarCacoFerramentaFeitaParams struct {
+	TenantID pgtype.UUID
+	Chave    string
+}
+
+func (q *Queries) BuscarCacoFerramentaFeita(ctx context.Context, arg BuscarCacoFerramentaFeitaParams) ([]byte, error) {
+	row := q.db.QueryRow(ctx, buscarCacoFerramentaFeita, arg.TenantID, arg.Chave)
+	var resultado []byte
+	err := row.Scan(&resultado)
+	return resultado, err
+}
+
 const buscarPedidoInterno = `-- name: BuscarPedidoInterno :one
 SELECT tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em FROM pedidos_agente_interno WHERE tenant_id = $1 AND mensagem_id = $2
 `
@@ -543,6 +559,23 @@ func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInter
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const gravarCacoFerramentaFeita = `-- name: GravarCacoFerramentaFeita :exec
+INSERT INTO caco_ferramentas_feitas (tenant_id, chave, resultado)
+VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id, chave) DO NOTHING
+`
+
+type GravarCacoFerramentaFeitaParams struct {
+	TenantID  pgtype.UUID
+	Chave     string
+	Resultado []byte
+}
+
+func (q *Queries) GravarCacoFerramentaFeita(ctx context.Context, arg GravarCacoFerramentaFeitaParams) error {
+	_, err := q.db.Exec(ctx, gravarCacoFerramentaFeita, arg.TenantID, arg.Chave, arg.Resultado)
+	return err
 }
 
 const inserirCacoMemoria = `-- name: InserirCacoMemoria :one

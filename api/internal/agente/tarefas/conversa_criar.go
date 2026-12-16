@@ -45,7 +45,9 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
 		return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, "")
 	}
-	nova, err := tarefa.CriarPelaConversa(ctx, v.c.pool, v.c.donos, v.p.Quem, novaDoRascunho(r))
+	nova, err := equipe.UmaVez(ctx, ch, func() (tarefa.Tarefa, error) {
+		return tarefa.CriarPelaConversa(ctx, v.c.pool, v.c.donos, v.p.Quem, novaDoRascunho(r))
+	})
 	if err != nil {
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui criar a tarefa: "+tituloDe(err))
 	}
