@@ -879,9 +879,18 @@ const lerContaGmail = `-- name: LerContaGmail :one
 SELECT tenant_id, endereco, token_cifrado, history_id, conectada_em, erro FROM gmail_contas WHERE tenant_id = $1
 `
 
-func (q *Queries) LerContaGmail(ctx context.Context, tenantID pgtype.UUID) (GmailConta, error) {
+type LerContaGmailRow struct {
+	TenantID     pgtype.UUID
+	Endereco     string
+	TokenCifrado []byte
+	HistoryID    string
+	ConectadaEm  pgtype.Timestamptz
+	Erro         pgtype.Text
+}
+
+func (q *Queries) LerContaGmail(ctx context.Context, tenantID pgtype.UUID) (LerContaGmailRow, error) {
 	row := q.db.QueryRow(ctx, lerContaGmail, tenantID)
-	var i GmailConta
+	var i LerContaGmailRow
 	err := row.Scan(
 		&i.TenantID,
 		&i.Endereco,

@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -40,7 +42,7 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := sessao.Ler(r.Context())
-	f, err := s.Criar(r.Context(), id, nome, corpo.Tipo, corpo.Texto)
+	f, err := s.criar(r.Context(), id, nome, corpo.Tipo, corpo.Texto, false) // tela de ensinar: externo
 	if err != nil {
 		falhar(w, r, "criar", err)
 		return
@@ -60,7 +62,7 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if nome, ok := nomeValido(w, nome); ok {
 		id, _ := sessao.Ler(r.Context())
-		f, err := s.Enviar(r.Context(), id, nome, nomeArquivo, dados)
+		f, err := s.enviar(r.Context(), id, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, false) // tela de ensinar: externo
 		if err != nil {
 			falhar(w, r, "enviar", err)
 			return

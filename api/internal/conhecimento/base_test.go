@@ -55,7 +55,7 @@ func novoEscritorio(t *testing.T, pool *pgxpool.Pool) sessao.Identidade {
 // indexada cria a fonte e roda a indexação na hora, como o job faria.
 func (b base) indexada(t *testing.T, quem sessao.Identidade, nome, tipo, texto string) pgtype.UUID {
 	t.Helper()
-	f, err := b.s.Criar(t.Context(), quem, nome, tipo, texto)
+	f, err := b.s.criar(t.Context(), quem, nome, tipo, texto, false)
 	if err != nil {
 		t.Fatal(err)
 	}

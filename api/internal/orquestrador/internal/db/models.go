@@ -1105,6 +1105,7 @@ type FontesConhecimento struct {
 	AtualizadaEm  pgtype.Timestamptz
 	ClienteID     pgtype.UUID
 	ProcessoID    pgtype.UUID
+	Interno       bool
 }
 
 type FontesDeLead struct {

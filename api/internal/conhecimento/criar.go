@@ -16,8 +16,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Criar grava FAQ ou texto colado em indexando e põe o job na mesma transação (spec 022, cenários 1 e 2).
+// Criar grava material interno (e-mail, acervo); o agente de atendimento nunca o recebe.
 func (s *Servico) Criar(ctx context.Context, quem sessao.Identidade, nome, tipo, texto string) (Fonte, error) {
+	return s.criar(ctx, quem, nome, tipo, texto, true)
+}
+
+// criar grava FAQ ou texto colado em indexando e põe o job na mesma transação (spec 022, cenários 1 e 2).
+func (s *Servico) criar(ctx context.Context, quem sessao.Identidade, nome, tipo, texto string, interno bool) (Fonte, error) {
 	if tipo == tipoFAQ && len(dividirFAQ(texto)) == 0 {
 		return Fonte{}, errFAQVazio
 	}
@@ -25,7 +30,7 @@ func (s *Servico) Criar(ctx context.Context, quem sessao.Identidade, nome, tipo,
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var err error
 		f, err = criarFonte(ctx, tx, db.CriarFonteParams{
-			TenantID: quem.TenantID, Nome: nome, Tipo: tipo, Texto: texto, HashConteudo: hashDe([]byte(texto)), CriadaPor: quem.UsuarioID,
+			TenantID: quem.TenantID, Nome: nome, Tipo: tipo, Texto: texto, HashConteudo: hashDe([]byte(texto)), CriadaPor: quem.UsuarioID, Interno: interno,
 		})
 		if err != nil {
 			return err
