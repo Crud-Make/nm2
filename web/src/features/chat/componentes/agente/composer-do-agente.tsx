@@ -90,7 +90,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
   };
   return (
     <form onSubmit={enviar} className="px-3 pt-1 pb-3">
-      <div className="mx-auto max-w-3xl">
+      <div className="mx-auto max-w-5xl">
         <Situacao ouvindo={audio.isPending} guardando={documento.isPending} erro={erro} />
         <div className="flex items-end gap-2 rounded-3xl border bg-muted/40 p-2 pl-4">
           <textarea
@@ -102,7 +102,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
             onChange={(ev) => p.aoEscrever(ev.target.value)}
             onKeyDown={aoTeclar}
             placeholder="Pergunte qualquer coisa"
-            className="max-h-40 min-h-9 flex-1 resize-none bg-transparent py-2 text-[15px] outline-none"
+            className="max-h-72 min-h-12 flex-1 resize-none bg-transparent py-2 text-base outline-none"
           />
           <Anexar compacto ocupado={documento.isPending} aoEscolher={mandarDocumento} />
           <GravadorDeAudio
