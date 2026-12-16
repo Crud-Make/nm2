@@ -1,34 +1,21 @@
-import { z } from "zod";
+import { cliente } from "@/api/cliente";
+import { exigir } from "@/api/erro";
 
-// shortcut: rotas da spec 081 ainda fora do esquema gerado; tipadas aqui com zod, trocar por `cliente` quando o contrato do back entrar
-const sessao = z.object({
-  clientSecret: z.string(),
-  expiraEm: z.string(),
-  modelo: z.string(),
-  conversaId: z.string(),
-});
-export type SessaoDeVoz = z.infer<typeof sessao>;
 export type Fala = { papel: "usuario" | "caco"; texto: string };
 
-async function postar(caminho: string, corpo: unknown): Promise<Response> {
-  const r = await fetch(`${window.location.origin}${caminho}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(corpo),
-  });
-  if (!r.ok) throw new Error(`${caminho}: status ${r.status}`);
-  return r;
+export async function abrirSessaoDeVoz() {
+  return exigir(await cliente.POST("/v1/caco/voz/sessao"), "abrir a conversa por voz");
 }
 
-export async function abrirSessaoDeVoz(): Promise<SessaoDeVoz> {
-  return sessao.parse(await (await postar("/v1/caco/voz/sessao", {})).json());
+export async function rodarFerramenta(nome: string, argumentos: Record<string, unknown>) {
+  const r = await cliente.POST("/v1/caco/voz/ferramenta", { body: { nome, argumentos } });
+  return exigir(r, "rodar a ferramenta do Caco").resultado;
 }
 
-export async function rodarFerramenta(nome: string, argumentos: unknown): Promise<unknown> {
-  const r = await postar("/v1/caco/voz/ferramenta", { nome, argumentos });
-  return z.object({ resultado: z.unknown() }).parse(await r.json()).resultado;
-}
-
+// o servidor aceita até 50 falas por envio
 export async function guardarFalas(falas: Fala[]): Promise<void> {
-  await postar("/v1/caco/voz/falas", { falas });
+  for (let i = 0; i < falas.length; i += 50) {
+    const r = await cliente.POST("/v1/caco/voz/falas", { body: { falas: falas.slice(i, i + 50) } });
+    if (!r.response.ok) exigir(r, "guardar a conversa por voz");
+  }
 }
