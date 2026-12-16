@@ -118,7 +118,7 @@ func (p *Pasta) Pai(ctx context.Context, id string) (nome string, pais []string,
 // Baixar traz o conteúdo: alt=media no binário, files.export no nativo
 // (https://developers.google.com/workspace/drive/api/guides/manage-downloads).
 func (p *Pasta) Baixar(ctx context.Context, a Arquivo) ([]byte, error) {
-	caminho := "/files/" + url.PathEscape(a.ID) + "?alt=media"
+	caminho := "/files/" + url.PathEscape(a.ID) + "?alt=media&supportsAllDrives=true"
 	if a.Nativo() {
 		caminho = "/files/" + url.PathEscape(a.ID) + "/export?mimeType=" + url.QueryEscape(exportar[a.Mime])
 	}
@@ -174,3 +174,44 @@ func (p *Pasta) pedir(ctx context.Context, caminho string) (*http.Response, erro
 	corpo, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
 	return nil, fmt.Errorf("drive respondeu %d: %s", resp.StatusCode, corpo)
 }
+
+// ErrNaoEPasta avisa que o id existe mas não é uma pasta.
+var ErrNaoEPasta = errors.New("drive: o id não é de uma pasta")
+
+// NomeDaPasta lê a pasta pelo id, inclusive em drive compartilhado; ErrNaoEncontrado quando a conta não a vê.
+func (p *Pasta) NomeDaPasta(ctx context.Context, id string) (string, error) {
+	var a Arquivo
+	if err := p.json(ctx, "/files/"+url.PathEscape(id)+"?supportsAllDrives=true&fields=id,name,mimeType", &a); err != nil {
+		return "", err
+	}
+	if a.Mime != tipoPasta {
+		return "", ErrNaoEPasta
+	}
+	return a.Nome, nil
+}
+
+// Filhos lista uma página dos itens da pasta fora da lixeira, pastas incluídas; proxima vazia = última página
+// (https://developers.google.com/workspace/drive/api/guides/search-files).
+func (p *Pasta) Filhos(ctx context.Context, pastaID, pagina string) (itens []Arquivo, proxima string, err error) {
+	q := url.Values{
+		"q":                         {fmt.Sprintf("'%s' in parents and trashed = false", strings.ReplaceAll(pastaID, "'", `\'`))},
+		"supportsAllDrives":         {"true"},
+		"includeItemsFromAllDrives": {"true"},
+		"pageSize":                  {"200"},
+		"fields":                    {"nextPageToken,files(id,name,mimeType,modifiedTime,size,parents)"},
+	}
+	if pagina != "" {
+		q.Set("pageToken", pagina)
+	}
+	var r struct {
+		Files []Arquivo `json:"files"`
+		Next  string    `json:"nextPageToken"`
+	}
+	if err := p.json(ctx, "/files?"+q.Encode(), &r); err != nil {
+		return nil, "", err
+	}
+	return r.Files, r.Next, nil
+}
+
+// EPasta diz se o item é uma pasta.
+func (a Arquivo) EPasta() bool { return a.Mime == tipoPasta }
