@@ -10,6 +10,7 @@ import {
   rodarFerramenta,
   type Fala,
 } from "../../api/voz-ao-vivo";
+import { MandacaruFalante } from "./mandacaru-falante";
 
 type Estado = "conectando" | "ouvindo" | "falando" | "erro";
 
@@ -44,7 +45,7 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
   const [erro, setErro] = useState("");
   const [legenda, setLegenda] = useState("");
   const [mudo, setMudo] = useState(false);
-  const logo = useRef<HTMLImageElement>(null);
+  const boca = useRef<SVGGElement>(null);
   const falas = useRef<Fala[]>([]);
   const lig = useRef<Ligacao>(undefined);
   const conversa = useRef<string>(undefined);
@@ -79,7 +80,7 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
     }
   }
 
-  // a logo cresce com o volume da voz do Caco; sem re-render a cada quadro
+  // a boca do mandacaru abre com o volume da voz do Caco; sem re-render a cada quadro
   function medir(ctx: AudioContext, fluxo: MediaStream, l: Ligacao) {
     const an = ctx.createAnalyser();
     ctx.createMediaStreamSource(fluxo).connect(an);
@@ -88,7 +89,7 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
     const passo = () => {
       an.getByteTimeDomainData(buf);
       const nivel = buf.reduce((m, v) => Math.max(m, Math.abs(v - 128)), 0) / 128;
-      if (logo.current) logo.current.style.transform = `scale(${1 + nivel * 0.6})`;
+      boca.current?.style.setProperty("--abre", String(Math.min(1, nivel * 2)));
       if (nivel > 0.05 !== falando) {
         falando = !falando;
         setEstado(falando ? "falando" : "ouvindo");
@@ -168,7 +169,7 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
     aoTerminar(falas.current, conversa.current);
   }
 
-  return { estado, erro, legenda, mudo, logo, alternarMudo, encerrar, comecar };
+  return { estado, erro, legenda, mudo, boca, alternarMudo, encerrar, comecar };
 }
 
 const ROTULO: Record<Estado, string> = {
@@ -195,12 +196,7 @@ export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => v
       aria-label="Conversa por voz com o Caco"
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-background/95 p-6"
     >
-      <img
-        ref={v.logo}
-        src="/caco.webp"
-        alt=""
-        className={`size-40 rounded-full transition-transform duration-75 ${v.estado === "conectando" ? "animate-pulse" : ""}`}
-      />
+      <MandacaruFalante humor={v.estado} bocaRef={v.boca} />
       <p role="status" className={v.estado === "erro" ? "text-destructive" : "text-muted-foreground"}>
         {v.estado === "erro" ? v.erro : v.mudo ? "Microfone desligado" : ROTULO[v.estado]}
       </p>
