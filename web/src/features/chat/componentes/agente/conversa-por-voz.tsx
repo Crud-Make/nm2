@@ -333,7 +333,7 @@ export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => v
       role="dialog"
       aria-modal="true"
       aria-label="Conversa por voz com o Caco"
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-background/95 p-6"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-background p-6"
     >
       <MandacaruFalante humor={v.estado} bocaRef={v.boca} />
       <p role="status" className={v.estado === "erro" ? "text-destructive" : "text-muted-foreground"}>
