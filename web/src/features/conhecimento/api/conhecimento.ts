@@ -20,12 +20,9 @@ export function useMateriais() {
   return useQuery({
     queryKey: chaveDaLista,
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/conhecimento/fontes"), "listar materiais")
-        .itens,
+      exigir(await cliente.GET("/v1/conhecimento/fontes"), "listar materiais").itens,
     refetchInterval: (consulta) =>
-      consulta.state.data?.some((m) => m.estado === "indexando")
-        ? RELEITURA_MS
-        : false,
+      consulta.state.data?.some((m) => m.estado === "indexando") ? RELEITURA_MS : false,
   });
 }
 
@@ -38,10 +35,7 @@ export function useCriarMaterial() {
   const aoMudar = useAoMudar();
   return useMutation({
     mutationFn: async (body: NovoMaterial) =>
-      exigir(
-        await cliente.POST("/v1/conhecimento/fontes", { body }),
-        "criar material",
-      ),
+      exigir(await cliente.POST("/v1/conhecimento/fontes", { body }), "criar material"),
     onSuccess: aoMudar,
   });
 }
@@ -71,10 +65,7 @@ export function useEditarMaterial(id: string) {
   return useMutation({
     mutationFn: async (body: Edicao) =>
       exigir(
-        await cliente.PATCH("/v1/conhecimento/fontes/{id}", {
-          params: { path: { id } },
-          body,
-        }),
+        await cliente.PATCH("/v1/conhecimento/fontes/{id}", { params: { path: { id } }, body }),
         "editar material",
       ),
     onSuccess: aoMudar,
@@ -85,14 +76,10 @@ export function useArquivarMaterial(id: string) {
   const aoMudar = useAoMudar();
   return useMutation({
     mutationFn: async () => {
-      const { response } = await cliente.DELETE(
-        "/v1/conhecimento/fontes/{id}",
-        {
-          params: { path: { id } },
-        },
-      );
-      if (!response.ok)
-        throw new ErroDaApi(response.status, undefined, "arquivar material");
+      const { response } = await cliente.DELETE("/v1/conhecimento/fontes/{id}", {
+        params: { path: { id } },
+      });
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "arquivar material");
     },
     onSuccess: aoMudar,
   });
@@ -103,9 +90,7 @@ export function useIndexarDeNovo(id: string) {
   return useMutation({
     mutationFn: async () =>
       exigir(
-        await cliente.POST("/v1/conhecimento/fontes/{id}/reindexar", {
-          params: { path: { id } },
-        }),
+        await cliente.POST("/v1/conhecimento/fontes/{id}/reindexar", { params: { path: { id } } }),
         "indexar de novo",
       ),
     onSuccess: aoMudar,

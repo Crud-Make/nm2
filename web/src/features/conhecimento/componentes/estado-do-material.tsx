@@ -14,17 +14,8 @@ export function EstadoDoMaterial({ material }: { material: Material }) {
   const { frase, motivo } = estadoEmFrase(material);
   return (
     <div className="min-w-0">
-      <p
-        className={cn(
-          "text-sm",
-          COR[material.estado] ?? "text-muted-foreground",
-        )}
-      >
-        {frase}
-      </p>
-      {motivo !== undefined && (
-        <p className="text-xs text-muted-foreground">{motivo}</p>
-      )}
+      <p className={cn("text-sm", COR[material.estado] ?? "text-muted-foreground")}>{frase}</p>
+      {motivo !== undefined && <p className="text-xs text-muted-foreground">{motivo}</p>}
     </div>
   );
 }
