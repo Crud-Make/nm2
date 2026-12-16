@@ -1391,6 +1391,7 @@ components:
         autorNome: { type: string }
         doAgente: { type: boolean, description: "escrita pelo agente da equipe, só na conversa do tipo agente (spec 057); a tela mostra \"Agente da equipe\"" }
         propostaId: { type: string, format: uuid, description: "mensagem do agente com cartão de tarefa; a proposta sai por GET /v1/agente-interno/propostas/{id} (spec 057)" }
+        cacoAcaoId: { type: string, format: uuid, description: "mensagem do Caco na conversa \"Caco — avisos\" sobre uma ação da rodada proativa; o botão Desfazer chama POST /v1/caco/acoes/{id}/desfazer (spec 078)" }
         texto: { type: string }
         tipo: { type: string, enum: [texto, arquivo, audio] }
         respostaA:
