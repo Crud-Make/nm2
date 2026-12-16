@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	porRodada      = 50 // arquivos por escritório a cada 5 min; o cursor segue na próxima rodada
+	porRodada      = 200 // arquivos por escritório a cada 5 min; o cursor segue na próxima rodada
 	nomeMaximo     = 120
 	erroReconectar = "reconectar"
 	fundoDaPasta   = 8 // pastas acima disso não entram no caminho
