@@ -90,6 +90,12 @@ func cacoDesfazerCriado(ctx context.Context, tx pgx.Tx, a db.CacoAco) error {
 			}
 		}
 		return processo.DesfazerPrazoDoCaco(ctx, tx, a.TenantID, a.CriadoID)
+	case a.Tipo == "vincular_acervo":
+		err := controladoria.DesvincularFonte(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID, controladoria.Autor{Caco: true})
+		if errors.Is(err, controladoria.ErrFonteNaoEncontrada) {
+			return nil // a equipe já soltou
+		}
+		return err
 	case a.Tipo == "atribuir_responsavel":
 		_, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, a.TenantID, a.CriadoID, a.ResponsavelAnterior)
 		return err

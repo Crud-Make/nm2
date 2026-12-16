@@ -19,6 +19,7 @@ type portaFalsa struct {
 	achadas    []Pasta
 	guardou    []pgtype.UUID
 	pendencias []string
+	vinculou   []pgtype.UUID
 }
 
 func (f *portaFalsa) BuscarPasta(context.Context, pgtype.UUID, string) ([]Pasta, error) {

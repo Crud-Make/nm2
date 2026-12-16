@@ -27,7 +27,7 @@ do cadastro. Mais de uma (homônimo): não escolha; registre pendência "diverge
 Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o processo. Sem nome, CPF nem CNJ, diga que não
 identificou o cliente e não crie pasta. Responda dizendo o que lançou e o link /controladoria/<id> de cada pasta usada.
 Você não apaga pasta nem documento e não muda responsável.
-` + promptEditar + equipe.Regras
+` + promptEditar + promptAcervo + equipe.Regras
 
 // Pasta é a pasta achada ou criada.
 type Pasta struct {
@@ -44,6 +44,7 @@ type Porta interface {
 	RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error
 	// EditarCampo corrige cadastro (cnj vazio) ou processo; devolve "editado", "divergencia" ou "igual".
 	EditarCampo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, campo, valor string, fonteCerta bool) (string, error)
+	Acervo
 }
 
 // Documento é o arquivo anexado na conversa; vazio quando a pergunta veio só em texto.
@@ -117,7 +118,8 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 	var usada pgtype.UUID
 	var cnj string
 	guardou := false
-	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia, AtualizarCadastroCliente, AtualizarProcesso}
+	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia, AtualizarCadastroCliente, AtualizarProcesso,
+		BuscarAcervoParaPasta, VincularAcervoAPasta}
 	if a.datajud != nil {
 		fs = append(fs, ConsultarProcessoDatajud)
 	}
@@ -133,8 +135,8 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 	t := p.Quem.TenantID
 	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		var e struct {
-			Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj, Campo, Valor string
-			FonteCerta                                                           bool
+			Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj, Campo, Valor, Q, FonteID, ProcessoID string
+			FonteCerta, Desvincular                                                                      bool
 		}
 		if json.Unmarshal(c.Entrada, &e) != nil {
 			return equipe.Recusar(ctx, c.Nome, t, "Entrada fora do esquema.")
@@ -204,6 +206,18 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 				return a.porta.EditarCampo(ctx, p.Quem, id, e.CNJ, e.Campo, e.Valor, e.FonteCerta && !homonimo[id])
 			})
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"resultado": r, "link": "/controladoria/" + id.String()}, err, "Não consegui corrigir: campo ou processo inválido para esta pasta.")
+		case BuscarAcervoParaPasta.Nome:
+			fs, err := a.porta.BuscarAcervo(ctx, t, id, e.Q)
+			return equipe.Devolver(ctx, c.Nome, t, fs, err, "Não consegui buscar no acervo agora.")
+		case VincularAcervoAPasta.Nome:
+			var fonte, proc pgtype.UUID
+			if fonte.Scan(e.FonteID) != nil || (e.ProcessoID != "" && proc.Scan(e.ProcessoID) != nil) {
+				return equipe.Recusar(ctx, c.Nome, t, "Use o id de um arquivo que buscar_acervo_para_pasta devolveu.")
+			}
+			_, err := equipe.UmaVez(ctx, c, func() (bool, error) {
+				return true, a.porta.VincularAcervo(ctx, p.Quem, id, fonte, proc, e.Desvincular)
+			})
+			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui vincular: arquivo de outra pasta ou processo de outro cliente.")
 		case RegistrarPendencia.Nome:
 			_, err := equipe.UmaVez(ctx, c, func() (bool, error) { return true, a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto) })
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui registrar a pendência.")
