@@ -11,7 +11,7 @@ EnvironmentFile=%h/nm2/.env
 ExecStart=/usr/bin/env ENDERECO=127.0.0.1:%i %h/nm2/.local/nm-%i servidor
 Restart=on-failure
 RestartSec=5
-TimeoutStopSec=30
+TimeoutStopSec=150
 
 [Install]
 WantedBy=default.target
