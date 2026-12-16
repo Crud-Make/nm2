@@ -14,16 +14,14 @@ import (
 
 const destinoGmail = "/conexoes?aberto=gmail&gmail="
 
-// RotasGmail entrega as rotas da conexão do Gmail (spec 067), ver é de todos, o resto só do admin.
+// RotasGmail entrega as rotas da conexão do Gmail (spec 067), só do admin.
 func (m *Modulo) RotasGmail(v sessao.Validador) []rota.Rota {
 	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
 	}
 	const base = "/v1/conexoes/gmail"
-	// Ver é de todo o escritório: só admin via a conta conectada e os outros achavam que não havia Gmail.
-	ver := sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.verGmailHTTP)
 	return []rota.Rota{
-		{Metodo: http.MethodGet, Caminho: base, Handler: ver},
+		{Metodo: http.MethodGet, Caminho: base, Handler: admin(120, m.verGmailHTTP)},
 		{Metodo: http.MethodDelete, Caminho: base, Handler: admin(10, m.desconectarGmailHTTP)},
 		{Metodo: http.MethodPost, Caminho: base + "/autorizar", Handler: admin(10, m.autorizarGmailHTTP)},
 		{Metodo: http.MethodGet, Caminho: base + "/retorno", Handler: logarChegada(admin(10, m.retornoGmailHTTP))},

@@ -15,15 +15,14 @@ import (
 
 const destino = "/conexoes?aberto=drive&drive="
 
-// Rotas entrega as rotas da conexão do Drive (spec 076), ver é de todos, o resto só do admin.
+// Rotas entrega as rotas da conexão do Drive (spec 076), só do admin.
 func (m *Modulo) Rotas(v sessao.Validador) []rota.Rota {
 	admin := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)
 	}
 	const base = "/v1/conexoes/drive"
-	ver := sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), m.verHTTP)
 	return []rota.Rota{
-		{Metodo: http.MethodGet, Caminho: base, Handler: ver},
+		{Metodo: http.MethodGet, Caminho: base, Handler: admin(120, m.verHTTP)},
 		{Metodo: http.MethodDelete, Caminho: base, Handler: admin(10, m.desconectarHTTP)},
 		{Metodo: http.MethodPost, Caminho: base + "/autorizar", Handler: admin(10, m.autorizarHTTP)},
 		{Metodo: http.MethodGet, Caminho: base + "/retorno", Handler: logarChegada(admin(10, m.retornoHTTP))},
