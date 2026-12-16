@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import {
   temPrevia,
@@ -18,6 +18,8 @@ const ORIGEM: Record<Anexo["origem"], string> = {
   scanner: "Scanner",
   celular: "Celular",
   whatsapp: "WhatsApp",
+  importacao: "ClickUp",
+  agente: "Caco",
 };
 const DATA = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
 
@@ -36,9 +38,11 @@ const extensao = (a: Anexo) =>
 export function CartaoDoAnexo({
   pastaId,
   anexo,
+  processo,
 }: {
   pastaId: string;
   anexo: Anexo;
+  processo?: ReactNode;
 }) {
   const abrir = useAbrirAnexo();
   const tipo = useRotuloDoTipo(anexo.tipo);
@@ -68,6 +72,7 @@ export function CartaoDoAnexo({
           {anexo.enviadoPorNome ?? "Escritório"} ·{" "}
           <span>{ORIGEM[anexo.origem]}</span>
         </p>
+        {processo}
         {abrir.isError && (
           <p role="alert" className="text-xs text-destructive">
             Não foi possível abrir o arquivo.

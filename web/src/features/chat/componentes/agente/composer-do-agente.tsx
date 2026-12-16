@@ -7,6 +7,7 @@ import { useEnviarTexto, type MensagemChat } from "../../api/mensagens";
 import { textoDoErro } from "../../formatacao";
 import { Anexar, useIdCliente } from "../composer";
 import { GravadorDeAudio } from "../gravador-de-audio";
+import { usePastaDoCaco } from "./pasta-do-caco";
 
 interface Props {
   id: string;
@@ -20,6 +21,7 @@ interface Props {
 function useEnvio(p: Omit<Props, "ref">) {
   const envio = useEnviarTexto(p.id);
   const ids = useIdCliente();
+  const pastaClienteId = usePastaDoCaco();
   function mandar() {
     const limpo = p.texto.trim();
     if (limpo === "" || envio.isPending) return;
@@ -29,7 +31,7 @@ function useEnvio(p: Omit<Props, "ref">) {
       p.aoEnviar(m);
     };
     envio.mutate(
-      { texto: limpo, idCliente: ids.para(limpo) },
+      { texto: limpo, idCliente: ids.para(limpo), pastaClienteId },
       { onSuccess: aoEnviado },
     );
   }
@@ -38,7 +40,7 @@ function useEnvio(p: Omit<Props, "ref">) {
     const idCliente = ids.para(`a:${arquivo.name}:${arquivo.size}`);
     const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
     audio.mutate(
-      { arquivo, idCliente, duracaoSegundos },
+      { arquivo, idCliente, duracaoSegundos, pastaClienteId },
       { onSuccess: aoEnviado },
     );
   }
@@ -51,7 +53,11 @@ function useEnvio(p: Omit<Props, "ref">) {
       for (const [i, arquivo] of arquivos.entries()) {
         setFila({ atual: i + 1, total: arquivos.length });
         const idCliente = ids.para(`d:${arquivo.name}:${arquivo.size}`);
-        const m = await documento.mutateAsync({ arquivo, idCliente });
+        const m = await documento.mutateAsync({
+          arquivo,
+          idCliente,
+          pastaClienteId,
+        });
         ids.limpar();
         p.aoEnviar(m);
       }
@@ -132,7 +138,17 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
     mandar();
   };
   return (
-    <form onSubmit={enviar} className="px-3 pt-1 pb-3">
+    <form
+      onSubmit={enviar}
+      onDragOver={(ev) => ev.preventDefault()}
+      onDrop={(ev) => {
+        ev.preventDefault();
+        const arquivos = [...ev.dataTransfer.files];
+        if (arquivos.length > 0 && fila === undefined)
+          void mandarDocumentos(arquivos);
+      }}
+      className="px-3 pt-1 pb-3"
+    >
       <div className="mx-auto max-w-7xl">
         <Situacao
           ouvindo={audio.isPending}

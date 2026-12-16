@@ -3,6 +3,8 @@ import { cn } from "cn";
 import type { Pasta } from "../api/pasta";
 import { AbaAgenda } from "./aba-agenda";
 import { AbaBarema } from "./aba-barema";
+import { AbaHistorico } from "./aba-historico";
+import { AbaPendencias } from "./aba-pendencias";
 import { AbaFinanceiro } from "./aba-financeiro";
 import { AbaMinutoNM } from "./aba-minutonm";
 import { AbaProcessos } from "./aba-processos";
@@ -21,6 +23,8 @@ export const ABAS = [
   "Financeiro",
   "WhatsApp",
   "MinutoNM",
+  "Pendências",
+  "Histórico",
 ] as const;
 export type Aba = (typeof ABAS)[number];
 
@@ -109,5 +113,9 @@ function Conteudo({
       );
     case "MinutoNM":
       return <AbaMinutoNM pasta={pasta} minutas={r.minutas} />;
+    case "Pendências":
+      return <AbaPendencias pastaId={pasta.id} admin={r.admin} />;
+    case "Histórico":
+      return <AbaHistorico pastaId={pasta.id} />;
   }
 }

@@ -18,4 +18,7 @@ export interface DaRota extends Navegacao {
   minutas: DoContato;
   escanear: Escaneador;
   conversa: ReactNode;
+  admin: boolean;
+  // o chat do Caco (features/chat) com a pasta aberta como contexto (spec 077, 4b)
+  caco: (clienteId?: string) => ReactNode;
 }

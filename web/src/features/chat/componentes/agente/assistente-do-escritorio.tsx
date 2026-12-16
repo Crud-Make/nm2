@@ -13,6 +13,7 @@ import {
 import { useSair } from "../../api/painel";
 import { useConversas, type ConversaChat } from "../../api/chat";
 import { ConversaDoAgente } from "./conversa-do-agente";
+import { PastaDoCaco } from "./pasta-do-caco";
 
 // título da conversa no menu: o começo da última mensagem, como num app de IA
 function titulo(c: ConversaChat) {
@@ -168,7 +169,8 @@ function Assistente({ principal }: { principal: ConversaChat }) {
 }
 
 // o app do celular (/treinar): conversas com o agente da equipe num menu lateral, igual a um app de IA
-export function AssistenteDoEscritorio() {
+// clienteId: aberto de dentro da pasta da controladoria, o Caco recebe a pasta como contexto (spec 077, 4b)
+export function AssistenteDoEscritorio({ clienteId }: { clienteId?: string }) {
   const principal = useConversaDoAgente();
   if (principal.isPending) {
     return (
@@ -185,5 +187,9 @@ export function AssistenteDoEscritorio() {
       />
     );
   }
-  return <Assistente principal={principal.data} />;
+  return (
+    <PastaDoCaco value={clienteId}>
+      <Assistente principal={principal.data} />
+    </PastaDoCaco>
+  );
 }

@@ -135,7 +135,7 @@ function montar(
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaControladoria admin={admin} aoAbrir={aoAbrir} />
+      <TelaDaControladoria caco={null} admin={admin} aoAbrir={aoAbrir} />
     </QueryClientProvider>,
   );
   return estado;

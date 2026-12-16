@@ -25,16 +25,25 @@ export interface EnvioDeAnexo {
   texto?: string;
   respostaAId?: string;
   duracaoSegundos?: number;
+  // contexto do Caco na controladoria (spec 077, 4b)
+  pastaClienteId?: string;
 }
 
 function formulario(e: EnvioDeAnexo): FormData {
   const dados = new FormData();
   // o nome vai explícito: é o que aparece na bolha e no painel
-  dados.append("arquivo", e.arquivo, e.arquivo instanceof File ? e.arquivo.name : "arquivo");
+  dados.append(
+    "arquivo",
+    e.arquivo,
+    e.arquivo instanceof File ? e.arquivo.name : "arquivo",
+  );
   dados.append("idCliente", e.idCliente);
   if (e.texto !== undefined && e.texto !== "") dados.append("texto", e.texto);
   if (e.respostaAId !== undefined) dados.append("respostaAId", e.respostaAId);
-  if (e.duracaoSegundos !== undefined) dados.append("duracaoSegundos", String(e.duracaoSegundos));
+  if (e.duracaoSegundos !== undefined)
+    dados.append("duracaoSegundos", String(e.duracaoSegundos));
+  if (e.pastaClienteId !== undefined)
+    dados.append("pastaClienteId", e.pastaClienteId);
   return dados;
 }
 

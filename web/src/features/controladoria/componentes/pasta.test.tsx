@@ -57,6 +57,8 @@ function montar(handlers: HttpHandler[]) {
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDaPasta
+        admin={false}
+        caco={() => null}
         id={ID}
         ligacoes={() => null}
         minutas={({ contatoId }) => <p>minutas de {contatoId}</p>}
@@ -91,6 +93,8 @@ describe("pasta do cliente", () => {
       "Financeiro",
       "WhatsApp",
       "MinutoNM",
+      "Pendências",
+      "Histórico",
     ]);
     // fechado até a pessoa escolher a aba (Thiago, 14/12)
     expect(screen.queryByRole("tabpanel")).toBeNull();
