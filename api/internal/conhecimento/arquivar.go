@@ -21,3 +21,15 @@ func (s *Servico) Arquivar(ctx context.Context, tenant, id pgtype.UUID) error {
 	}
 	return nil
 }
+
+// arquivarPelaTela recusa a fonte importada; a troca de versão do Drive continua arquivando por Arquivar.
+func (s *Servico) arquivarPelaTela(ctx context.Context, tenant, id pgtype.UUID) error {
+	atual, err := lerFonte(ctx, s.pool, tenant, id)
+	if err != nil {
+		return err
+	}
+	if importada(atual.Nome, atual.ClienteID) {
+		return errImportada
+	}
+	return s.Arquivar(ctx, tenant, id)
+}

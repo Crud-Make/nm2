@@ -2,9 +2,19 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useHistorico } from "../api/pasta-central";
 import { dataEHora } from "./formatos";
+import { HistoricoImportado } from "./historico-importado";
 
 // quem mexeu na pasta (pessoa ou Caco), o quê e quando, do mais novo ao mais velho (spec 077, item 6)
 export function AbaHistorico({ pastaId }: { pastaId: string }) {
+  return (
+    <>
+      <Alteracoes pastaId={pastaId} />
+      <HistoricoImportado pastaId={pastaId} />
+    </>
+  );
+}
+
+function Alteracoes({ pastaId }: { pastaId: string }) {
   const historico = useHistorico(pastaId);
   if (historico.isPending) {
     return (

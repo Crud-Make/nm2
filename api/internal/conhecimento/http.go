@@ -19,6 +19,7 @@ var (
 	errFAQVazio      = errors.New("conhecimento: FAQ sem nenhum par pergunta e resposta")
 	errArquivada     = errors.New("conhecimento: fonte arquivada")
 	errTextoArquivo  = errors.New("conhecimento: documento enviado como arquivo não troca texto")
+	errImportada     = errors.New("conhecimento: fonte importada é só leitura")
 	errFonteInterna  = errors.New("conhecimento: material interno não vai para agente de atendimento")
 	errFonteInvalida = errors.New("conhecimento: fonte de outro escritório, arquivada ou inexistente")
 	errPapel         = errors.New("conhecimento: papel inválido")
@@ -90,6 +91,8 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusConflict, "Ja existe um material com esse nome")
 	case errors.Is(err, errArquivada):
 		sessao.Problema(w, http.StatusConflict, "Material arquivado")
+	case errors.Is(err, errImportada):
+		sessao.Problema(w, http.StatusConflict, "Material importado (Drive, ClickUp ou pasta do cliente): só leitura")
 	case errors.Is(err, errTextoArquivo):
 		sessao.Problema(w, http.StatusConflict, "Documento enviado como arquivo: envie o arquivo novo")
 	case errors.Is(err, errFAQVazio):

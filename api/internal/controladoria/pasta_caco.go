@@ -82,7 +82,7 @@ var ErrPastaHomonima = errors.New("pasta homônima sem CPF")
 
 // nomeNormalizado é o nome sem acento, minúsculo e com espaços colapsados, em SQL (mesma regra dos dois lados).
 const nomeNormalizado = `btrim(regexp_replace(lower(translate(%s, 'áàâãäéêèíìóôõòúüùçÁÀÂÃÄÉÊÈÍÌÓÔÕÒÚÜÙÇ',
-	'aaaaaeeeiiooooouuucaaaaaeeeiiooooouuuc')), '\s+', ' ', 'g'))`
+	'aaaaaeeeiioooouuucaaaaaeeeiioooouuuc')), '\s+', ' ', 'g'))`
 
 // pastaExistente acha a pasta ativa com o mesmo CPF/CNPJ ou o mesmo nome normalizado (CPF diferente = outra pessoa).
 func pastaExistente(ctx context.Context, b Transacional, tenant pgtype.UUID, nome, cpf string) (pgtype.UUID, error) {
