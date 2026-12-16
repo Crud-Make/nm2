@@ -5,13 +5,18 @@ import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
 import { useCriarMaterial, useEnviarArquivo } from "../api/conhecimento";
-import { EXTENSOES, LIMITE_MB, mensagemDoErro, problemaDoArquivo } from "../formatacao";
+import {
+  EXTENSOES,
+  LIMITE_MB,
+  mensagemDoErro,
+  problemaDoArquivo,
+} from "../formatacao";
 import { CampoNome, CampoTexto } from "./campos";
 
 type Modo = "faq" | "texto" | "arquivo";
 
 const MODOS: { id: Modo; rotulo: string }[] = [
-  { id: "faq", rotulo: "Colar FAQ" },
+  { id: "faq", rotulo: "Colar perguntas" },
   { id: "texto", rotulo: "Colar texto" },
   { id: "arquivo", rotulo: "Enviar arquivo" },
 ];
@@ -24,7 +29,8 @@ function useRascunho(aoFechar: () => void) {
   const criar = useCriarMaterial();
   const enviarArquivo = useEnviarArquivo();
   const salvando = criar.isPending || enviarArquivo.isPending;
-  const erroDoArquivo = arquivo === undefined ? undefined : problemaDoArquivo(arquivo);
+  const erroDoArquivo =
+    arquivo === undefined ? undefined : problemaDoArquivo(arquivo);
   const completo =
     nome.trim() !== "" &&
     (modo === "arquivo"
@@ -34,7 +40,10 @@ function useRascunho(aoFechar: () => void) {
     evento.preventDefault();
     if (modo === "arquivo") {
       if (arquivo !== undefined)
-        enviarArquivo.mutate({ nome: nome.trim(), arquivo }, { onSuccess: aoFechar });
+        enviarArquivo.mutate(
+          { nome: nome.trim(), arquivo },
+          { onSuccess: aoFechar },
+        );
       return;
     }
     const tipo = modo === "faq" ? "faq" : "documento";
@@ -72,7 +81,7 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       ) : (
         <CampoTexto
           id="novo-texto"
-          rotulo={r.modo === "faq" ? "FAQ" : "Texto"}
+          rotulo={r.modo === "faq" ? "Perguntas" : "Texto"}
           valor={r.texto}
           faq={r.modo === "faq"}
           aoMudar={r.setTexto}
@@ -80,7 +89,10 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       )}
       {r.erro !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErro(r.erro, "Não foi possível salvar o material. Tente de novo.")}
+          {mensagemDoErro(
+            r.erro,
+            "Não foi possível salvar o material. Tente de novo.",
+          )}
         </p>
       )}
       <div className="flex gap-2">
@@ -106,9 +118,9 @@ function CampoArquivo({
     <div className="space-y-1">
       <Label htmlFor="novo-arquivo">Arquivo</Label>
       <p className="text-xs text-muted-foreground">
-        PDF, MD, TXT, foto ou áudio de até {LIMITE_MB} MB. A foto é lida e o áudio é transcrito para
-        o Caco consultar. PDF escaneado não serve: envie a versão com texto selecionável ou foto
-        das páginas.
+        PDF, MD, TXT, foto ou áudio de até {LIMITE_MB} MB. A foto é lida e o
+        áudio é transcrito para o Caco consultar. PDF escaneado não serve: envie
+        a versão com texto selecionável ou foto das páginas.
       </p>
       <input
         id="novo-arquivo"
@@ -126,9 +138,19 @@ function CampoArquivo({
   );
 }
 
-function SeletorDeModo({ modo, aoMudar }: { modo: Modo; aoMudar: (m: Modo) => void }) {
+function SeletorDeModo({
+  modo,
+  aoMudar,
+}: {
+  modo: Modo;
+  aoMudar: (m: Modo) => void;
+}) {
   return (
-    <div role="radiogroup" aria-label="Como incluir" className="flex flex-wrap gap-1">
+    <div
+      role="radiogroup"
+      aria-label="Como incluir"
+      className="flex flex-wrap gap-1"
+    >
       {MODOS.map((m) => (
         <button
           key={m.id}
