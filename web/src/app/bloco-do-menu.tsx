@@ -80,34 +80,44 @@ function ItemDoBloco({
   quantas: number;
   aoEscolher: () => void;
 }) {
+  // pedido do Thiago (16/12/2026): Conhecimento vira o botão do Caco
+  const caco = item.id === "conhecimento";
+  const rotulo = caco ? "Caco" : item.rotulo;
   return (
     <li>
       <Link
         {...item.link}
         activeOptions={{ includeSearch: false }}
-        title={recolhido ? item.rotulo : undefined}
-        aria-label={quantas > 0 ? rotuloComPendencia(item.rotulo, quantas) : undefined}
+        title={recolhido ? rotulo : undefined}
+        aria-label={rotuloComPendencia(rotulo, quantas)}
         onClick={aoEscolher}
         className={cn(
           "relative flex h-8 items-center gap-2 overflow-hidden rounded-[10px] border border-transparent px-2 text-sm hover:bg-[var(--menu-acento)] focus-visible:ring-2 focus-visible:ring-[var(--menu-primaria)] focus-visible:outline-none",
           recolhido && "md:mx-auto md:size-9 md:justify-center md:px-0",
         )}
       >
-        {item.id === "conhecimento" ? (
-          // pedido do Thiago (16/12/2026): Conhecimento vira o botão com a logo do Caco
-          <>
-            <span className={cn("rounded-md bg-white px-1.5 py-0.5", recolhido && "md:bg-transparent md:p-0")}>
-              <img src="/caco.webp" alt="Caco" className={cn("h-5 w-auto", recolhido && "md:size-4.5 md:object-contain")} />
-            </span>
-          </>
-        ) : (
-          <>
-            <Icone nome={item.icone} />
-            <span className={cn("truncate", recolhido && "md:sr-only")}>{item.rotulo}</span>
-          </>
-        )}
+        {caco ? <MarcaDoCaco /> : <Icone nome={item.icone} />}
+        <span className={cn("truncate", recolhido && "md:sr-only")}>{rotulo}</span>
         <Selo quantas={quantas} recolhido={recolhido} />
       </Link>
     </li>
+  );
+}
+
+// o monte com o cacto da logo do Caco, em vetor, no tamanho dos outros ícones
+function MarcaDoCaco() {
+  return (
+    <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden>
+      <path d="M2 21C2 11 6.5 3 12 3s10 8 10 18Z" fill="#3f9a2a" />
+      <path d="M2.6 21c2-1.6 5.6-2.6 9.4-2.6s7.4 1 9.4 2.6Z" fill="#f5a623" />
+      <path
+        d="M12 18.5V8.5M12 14.5H9.5a1 1 0 0 1-1-1v-2.5M12 12.5h2.5a1 1 0 0 0 1-1V9.5"
+        stroke="#fff"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        fill="none"
+      />
+    </svg>
   );
 }
