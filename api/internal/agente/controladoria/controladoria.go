@@ -1,0 +1,141 @@
+// Package controladoria é o agente da controladoria no chat da equipe (spec 077): acha ou cria a pasta do cliente,
+// guarda nela o documento anexado e registra pendência para conferência. Não apaga pasta nem documento e não muda
+// responsável: essas ferramentas não existem aqui.
+package controladoria
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+const prompt = `Você é o agente da controladoria do escritório: a pasta de cada cliente. Lança sozinho, sem pedir
+confirmação (ordem do Thiago); tudo fica no histórico da pasta e pode ser corrigido lá.
+Para achar o cliente use buscar_pasta com o nome, o CPF ou o número do processo (CNJ) que aparecem no pedido ou no
+documento. Uma pasta achada: use essa. Nenhuma: crie com criar_pasta e registre pendência "cliente_novo" pedindo conferência
+do cadastro. Mais de uma (homônimo): não escolha; registre pendência "divergencia" em cada uma e diga isso à pessoa.
+Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o processo. Sem nome, CPF nem CNJ, diga que não
+identificou o cliente e não crie pasta. Responda dizendo o que lançou e o link /controladoria/<id> de cada pasta usada.
+Você não apaga pasta nem documento e não muda responsável.
+` + equipe.Regras
+
+// Pasta é a pasta achada ou criada.
+type Pasta struct {
+	ID   pgtype.UUID `json:"id"`
+	Nome string      `json:"nome"`
+	CPF  string      `json:"cpf,omitempty"`
+}
+
+// Porta é o que o agente usa do módulo controladoria; o main liga às funções exportadas dele (autor Caco).
+type Porta interface {
+	BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) ([]Pasta, error)
+	CriarPasta(ctx context.Context, quem sessao.Identidade, nome, cpf string) (pgtype.UUID, error)
+	GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, nome string, dados []byte) error
+	RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error
+}
+
+// Documento é o arquivo anexado na conversa; vazio quando a pergunta veio só em texto.
+type Documento struct {
+	Nome  string
+	Dados []byte
+}
+
+var (
+	BuscarPasta = ia.Ferramenta{Nome: "buscar_pasta",
+		Descricao: "Busca a pasta do cliente na controladoria pelo nome, CPF ou número do processo (CNJ); mais de uma é homônimo",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["termo"],"properties":{
+		"termo":{"type":"string","minLength":2,"maxLength":200}}}`)}
+	CriarPasta = ia.Ferramenta{Nome: "criar_pasta",
+		Descricao: "Cria a pasta do cliente na controladoria quando a busca não achou nenhuma",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["nome"],"properties":{
+		"nome":{"type":"string","minLength":2,"maxLength":200},"cpf":{"type":"string","maxLength":20}}}`)}
+	GuardarDocumentoNaPasta = ia.Ferramenta{Nome: "guardar_documento_na_pasta",
+		Descricao: "Guarda o documento anexado na conversa na pasta do cliente (origem agente)",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
+		"pastaId":{"type":"string","format":"uuid"},
+		"cnj":{"type":"string","maxLength":30,"description":"número do processo citado no documento; liga o documento ao processo do cliente"}}}`)}
+	RegistrarPendencia = ia.Ferramenta{Nome: "registrar_pendencia",
+		Descricao: "Registra pendência na pasta do cliente para a equipe conferir",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId","tipo","texto"],"properties":{
+		"pastaId":{"type":"string","format":"uuid"},
+		"tipo":{"type":"string","enum":["divergencia","cliente_novo"]},
+		"texto":{"type":"string","minLength":1,"maxLength":1000}}}`)}
+)
+
+// Agente lança na controladoria pelo modelo.
+type Agente struct {
+	porta  Porta
+	modelo ia.Modelo
+}
+
+// New recebe a porta da controladoria e o modelo da plataforma.
+func New(p Porta, m ia.Modelo) *Agente { return &Agente{porta: p, modelo: m} }
+
+// ResponderEquipe atende o pedido em texto (sem documento).
+func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	return a.Lancar(ctx, p, Documento{})
+}
+
+// Lancar roda o agente com o documento anexado (se houver). Guardrails no código: guardar só com documento e numa
+// pasta que a busca ou a criação desta rodada devolveu; homônimo não recebe documento.
+func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, error) {
+	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia}
+	if len(doc.Dados) > 0 {
+		fs = append(fs, GuardarDocumentoNaPasta)
+	}
+	vistas := map[pgtype.UUID]bool{}
+	homonimo := map[pgtype.UUID]bool{}
+	if p.ClienteID.Valid {
+		vistas[p.ClienteID] = true
+		p.Mensagens = append([]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Pasta aberta na tela (cliente padrão): " + p.ClienteID.String()}}, p.Mensagens...)
+	}
+	t := p.Quem.TenantID
+	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		var e struct{ Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ string }
+		if json.Unmarshal(c.Entrada, &e) != nil {
+			return equipe.Recusar(ctx, c.Nome, t, "Entrada fora do esquema.")
+		}
+		switch c.Nome {
+		case BuscarPasta.Nome:
+			if utf8.RuneCountInString(strings.TrimSpace(e.Termo)) < 2 {
+				return equipe.Recusar(ctx, c.Nome, t, "Informe nome, CPF ou CNJ.")
+			}
+			ps, err := a.porta.BuscarPasta(ctx, t, e.Termo)
+			for _, x := range ps {
+				vistas[x.ID] = true
+				homonimo[x.ID] = len(ps) > 1
+			}
+			return equipe.Devolver(ctx, c.Nome, t, ps, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
+		case CriarPasta.Nome:
+			if utf8.RuneCountInString(strings.TrimSpace(e.Nome)) < 2 {
+				return equipe.Recusar(ctx, c.Nome, t, "Informe o nome do cliente.")
+			}
+			id, err := a.porta.CriarPasta(ctx, p.Quem, e.Nome, e.CPF)
+			vistas[id] = err == nil
+			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"pastaId": id.String()}, err, "Não consegui criar a pasta agora.")
+		}
+		var id pgtype.UUID
+		if id.Scan(e.PastaID) != nil || !vistas[id] {
+			return equipe.Recusar(ctx, c.Nome, t, "Use o id de uma pasta que buscar_pasta ou criar_pasta devolveu.")
+		}
+		switch c.Nome {
+		case GuardarDocumentoNaPasta.Nome:
+			if len(doc.Dados) == 0 || homonimo[id] {
+				return equipe.Recusar(ctx, c.Nome, t, "Sem documento, ou a pasta é de homônimo: registre pendência divergencia.")
+			}
+			err := a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
+			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui guardar o documento.")
+		case RegistrarPendencia.Nome:
+			err := a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto)
+			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui registrar a pendência.")
+		}
+		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
+	})
+}

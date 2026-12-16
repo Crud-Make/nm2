@@ -100,7 +100,7 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 		if midiaID, err = guardarAnexo(ctx, tx, arq, quem.TenantID, gravada.ID, pronto); err != nil || !pr.agente {
 			return err
 		}
-		return depoisDoAudio(ctx, tx, quem, conversa, gravada.ID, escuta)
+		return depoisDoAudio(ctx, tx, quem, conversa, gravada.ID, n.PastaClienteID, escuta)
 	})
 	if err != nil {
 		removerArquivo(ctx, arq, quem.TenantID, midiaID)

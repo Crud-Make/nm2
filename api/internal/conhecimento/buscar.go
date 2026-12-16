@@ -19,6 +19,11 @@ import (
 // modelo; papel vazio busca em todas as fontes, o do Atendimento só nas do agente (cenários 14 a 17, 19).
 // O ensaio (Testar da tela Agente) não grava a consulta nem emite o evento (spec 027, cenário 9).
 func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
+	return s.BuscarDoCliente(ctx, tenant, pgtype.UUID{}, papel, pergunta, limite, ensaio)
+}
+
+// BuscarDoCliente é o Buscar só nas fontes do cliente (spec 077, item 2); cliente zero, todas.
+func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
 	limite = max(1, min(limite, limiteMaximo))
 	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
 	if err != nil {
@@ -36,12 +41,12 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 			return fmt.Errorf("ligar busca iterativa: %w", err)
 		}
 		linhas, err = q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: tenant, Embedding: vetorTexto(r.Vetores[0]),
-			ModeloEmbedding: embedding.Modelo, AgenteID: agenteID, K: int32(limite)}) //nolint:gosec // limite cortado em 10
+			ModeloEmbedding: embedding.Modelo, AgenteID: agenteID, ClienteID: cliente, K: int32(limite)}) //nolint:gosec // limite cortado em 10
 		if err != nil {
 			return fmt.Errorf("buscar trechos: %w", err)
 		}
 		palavras, err = q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: tenant, Embedding: vetorTexto(r.Vetores[0]),
-			ModeloEmbedding: embedding.Modelo, AgenteID: agenteID, K: int32(limite), Pergunta: pergunta}) //nolint:gosec // limite cortado em 10
+			ModeloEmbedding: embedding.Modelo, AgenteID: agenteID, K: int32(limite), Pergunta: pergunta, ClienteID: cliente}) //nolint:gosec // limite cortado em 10
 		if err != nil {
 			return fmt.Errorf("buscar trechos por palavra: %w", err)
 		}

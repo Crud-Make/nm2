@@ -6,6 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/midia"
@@ -56,6 +59,23 @@ func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, 
 	o.teto.Somar(ctx, quem.TenantID, r.Uso.CustoCentavos)
 	if err != nil {
 		slog.WarnContext(ctx, "agente_interno.explicar_documento", "tenant_id", quem.TenantID.String(), "erro", err)
+		return ""
+	}
+	return strings.TrimSpace(r.Texto)
+}
+
+// lancar passa o documento ao agente da controladoria (spec 077, item 4): ele acha ou cria a pasta, guarda e registra
+// pendência sozinho; volta o que ele diz, ou vazio sem modelo, com o teto estourado ou na falha.
+func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte, explicacao string) string {
+	if o.modelo == nil || o.pasta == nil || o.teto.Estourado(ctx, quem.TenantID) {
+		return ""
+	}
+	texto := "Anexei o arquivo " + nome + ". Lance na pasta do cliente.\n\nO que o documento diz:\n" + explicacao
+	r, err := o.pasta.Lancar(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), ClienteID: pasta,
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}}, agctl.Documento{Nome: nome, Dados: dados})
+	o.teto.Somar(ctx, quem.TenantID, r.Uso.CustoCentavos)
+	if err != nil {
+		slog.WarnContext(ctx, "agente_interno.lancar_controladoria", "tenant_id", quem.TenantID.String(), "erro", err)
 		return ""
 	}
 	return strings.TrimSpace(r.Texto)

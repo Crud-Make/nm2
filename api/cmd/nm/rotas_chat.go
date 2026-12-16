@@ -12,6 +12,6 @@ func init() {
 	})
 	// Arquivo e áudio na mensagem (spec 041-B, item 12): o áudio vira m4a pela mídia, antes da transação.
 	registrar(func(d dependencias) []rota.Rota {
-		return chat.RotasAnexo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, d.e.midias, montarOuvido(d.cfg, d.pool, d.m))
+		return chat.RotasAnexo(d.usuarios.Validador(), d.pool, d.usuarios.Nomes, d.e.midias, montarOuvido(d.cfg, d.pool, d.m, d.e.midias))
 	})
 }

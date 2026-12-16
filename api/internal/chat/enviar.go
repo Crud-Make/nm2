@@ -24,6 +24,8 @@ const maxTexto = 4000
 type NovaMensagem struct {
 	Texto                  string
 	RespostaAID, IDCliente pgtype.UUID
+	// PastaClienteID é a pasta da controladoria aberta na tela (spec 077 4b); o agente a usa como cliente padrão.
+	PastaClienteID pgtype.UUID
 }
 
 // Enviar grava o texto com as menções conferidas, sobe a conversa, marca lida para quem envia e avisa no SSE.
@@ -44,7 +46,7 @@ func Enviar(ctx context.Context, b Transacional, nomes Nomes, quem sessao.Identi
 		if !pr.agente {
 			return nil
 		}
-		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID, entradaTexto)
+		return perguntarAoAgente(ctx, tx, quem, conversa, gravada.ID, entradaTexto, n.PastaClienteID)
 	})
 	if err != nil {
 		return Mensagem{}, false, err
@@ -60,9 +62,12 @@ const (
 )
 
 // perguntarAoAgente publica só os ids e a entrada; o orquestrador lê o texto pelo Historico.
-func perguntarAoAgente(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem pgtype.UUID, entrada string) error {
-	err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoPerguntaAoAgente, Chave: mensagem.String(), Dados: eventos.Dados{
-		"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String(), "entrada": entrada}})
+func perguntarAoAgente(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conversa, mensagem pgtype.UUID, entrada string, pasta pgtype.UUID) error {
+	dados := eventos.Dados{"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String(), "entrada": entrada}
+	if pasta.Valid {
+		dados["clienteId"] = pasta.String()
+	}
+	err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoPerguntaAoAgente, Chave: mensagem.String(), Dados: dados})
 	return embrulhar("publicar pergunta ao agente", err)
 }
 
@@ -72,6 +77,7 @@ type preparo struct {
 	autor  string
 	nomes  map[pgtype.UUID]string
 	agente bool
+	pasta  pgtype.UUID
 }
 
 // paraGravar confere a participação e monta a linha com as menções conferidas contra quem está na conversa.
@@ -101,7 +107,7 @@ func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidad
 	if agente && len(p.Mencionados) > 0 {
 		return preparo{}, &ErrRegra{"A conversa com o agente não tem menções"}
 	}
-	return preparo{p: p, autor: participantes[quem.UsuarioID], nomes: participantes, agente: agente}, nil
+	return preparo{p: p, autor: participantes[quem.UsuarioID], nomes: participantes, agente: agente, pasta: n.PastaClienteID}, nil
 }
 
 // lerEnviada confere que o idCliente é desta conversa, mede a nova e lê a mensagem como a tela recebe.
@@ -145,15 +151,16 @@ func embrulhar(onde string, err error) error {
 }
 
 type corpoMensagem struct {
-	Texto       string  `json:"texto"`
-	RespostaAID *string `json:"respostaAId"`
-	IDCliente   string  `json:"idCliente"`
+	Texto        string  `json:"texto"`
+	RespostaAID  *string `json:"respostaAId"`
+	IDCliente    string  `json:"idCliente"`
+	PastaCliente *string `json:"pastaClienteId"`
 }
 
 // nova devolve a mensagem conferida ou o status e o título do erro (400 formato, 422 regra).
 func (c corpoMensagem) nova() (NovaMensagem, int, string) {
 	n := NovaMensagem{Texto: c.Texto}
-	if n.IDCliente.Scan(c.IDCliente) != nil || !uuidOpcional(c.RespostaAID, &n.RespostaAID) {
+	if n.IDCliente.Scan(c.IDCliente) != nil || !uuidOpcional(c.RespostaAID, &n.RespostaAID) || !uuidOpcional(c.PastaCliente, &n.PastaClienteID) {
 		return n, http.StatusBadRequest, "Dados do chat inválidos"
 	}
 	if strings.TrimSpace(c.Texto) == "" {

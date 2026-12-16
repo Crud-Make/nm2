@@ -64,7 +64,7 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 	case n.teto.Estourado(ctx, r.TenantID):
 		s = saida{resultado: resultadoFalhou, texto: textoSemLimite}
 	default:
-		s = n.decidir(ctx, pedido)
+		s = n.decidir(ctx, pedido, r.Dados.ID("clienteId"))
 		if s.custo > 0 {
 			n.teto.Somar(ctx, r.TenantID, s.custo)
 		}
@@ -92,7 +92,7 @@ func (n *Interno) retomar(ctx context.Context, tenant, mensagem pgtype.UUID) err
 }
 
 // decidir lê a conversa, classifica e chama o agente do domínio, tudo dentro do prazoDoAgente; nenhum erro sobe: vira falhou.
-func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida {
+func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, cliente pgtype.UUID) saida {
 	ctx, cancelar := context.WithTimeout(ctx, prazoDoAgente)
 	defer cancelar()
 	falhou := saida{resultado: resultadoFalhou, texto: textoFalhou}
@@ -121,7 +121,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno) saida 
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
-	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade})
+	resp, err := n.agente(dominio).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente})
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
 	}
