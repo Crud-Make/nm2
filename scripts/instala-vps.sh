@@ -11,7 +11,7 @@ repo=git@github.com:Crud-Make/nm2.git
 
 # ffmpeg converte a gravação em nota de voz (midia/converter.go); sem ele o áudio falha
 apt-get update -q
-apt-get install -y -q ca-certificates curl git unzip ffmpeg ufw docker.io docker-compose caddy
+apt-get install -y -q ca-certificates curl git unzip ffmpeg rclone ufw docker.io docker-compose caddy
 
 id "$usuario" >/dev/null 2>&1 || useradd -m -s /bin/bash "$usuario"
 usermod -aG docker "$usuario"

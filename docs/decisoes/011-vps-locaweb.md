@@ -16,7 +16,7 @@
 | Rede | Firewall (`ufw`) só com 22, 80 e 443; API e Postgres só em `127.0.0.1` | Porta da API aberta |
 | Acesso | SSH só por chave; serviços no usuário `nm`, sem root. O código vem do GitHub por deploy key só de leitura | Senha; token com escrita no servidor |
 | Dados | Banco, `.env` e mídias copiados do Xavi em 25/10 (os canais da Meta seguem conectados: os tokens estão cifrados com a `CHAVE_CIFRA` do mesmo `.env`) | Começar do zero e reconectar tudo |
-| Backup | `pg_dump` diário às 03:30 em `~/backups`, guarda 7 (`infra/vps/nm-backup.*`) | Sem backup |
+| Backup | `pg_dump` diário às 03:30 em `~/backups`, guarda 7; com o remoto `drive` do rclone, banco e mídias vão também para o Google Drive (`scripts/backup-vps.sh`, `infra/vps/nm-backup.*`) | Sem backup |
 | Segredos | `.env` só na VPS (`chmod 600`), fora do git; a `ANTHROPIC_API_KEY` entra nele | Segredo no repositório ou no CI |
 
 ## Consequências
