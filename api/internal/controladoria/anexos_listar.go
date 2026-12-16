@@ -13,7 +13,8 @@ import (
 )
 
 // ListarAnexos devolve os anexos da pasta ativa, do mais novo ao mais velho, com quem enviou num join.
-func ListarAnexos(ctx context.Context, b Banco, tenant, cliente pgtype.UUID) ([]Anexo, error) {
+// processo zero = todos (spec 077).
+func ListarAnexos(ctx context.Context, b Banco, tenant, cliente, processo pgtype.UUID) ([]Anexo, error) {
 	q := db.New(b)
 	ativa, err := q.PastaAtiva(ctx, db.PastaAtivaParams{TenantID: tenant, ID: cliente})
 	if err != nil {
@@ -22,7 +23,7 @@ func ListarAnexos(ctx context.Context, b Banco, tenant, cliente pgtype.UUID) ([]
 	if !ativa {
 		return nil, ErrClienteNaoEncontrado
 	}
-	linhas, err := q.ListarAnexos(ctx, db.ListarAnexosParams{TenantID: tenant, ClienteID: cliente})
+	linhas, err := q.ListarAnexos(ctx, db.ListarAnexosParams{TenantID: tenant, ClienteID: cliente, ProcessoID: processo})
 	if err != nil {
 		return nil, fmt.Errorf("listar anexos: %w", err)
 	}
@@ -30,6 +31,9 @@ func ListarAnexos(ctx context.Context, b Banco, tenant, cliente pgtype.UUID) ([]
 	for _, l := range linhas {
 		a := Anexo{ID: l.ID.String(), Nome: l.Nome, Origem: l.Origem, Versao: l.Versao, Mime: l.Mime,
 			Tamanho: l.Tamanho, EnviadoPorNome: l.EnviadoPorNome, CriadoEm: l.CriadoEm.Time, Tipo: l.Tipo.String}
+		if l.ProcessoID.Valid {
+			a.ProcessoID = l.ProcessoID.String()
+		}
 		if l.EnviadoPor.Valid {
 			s := l.EnviadoPor.String()
 			a.EnviadoPor = &s
@@ -46,7 +50,12 @@ func listarAnexosHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		tenant, _ := sessao.TenantID(r.Context())
-		anexos, err := ListarAnexos(r.Context(), b, tenant, cliente)
+		var processo pgtype.UUID
+		if p := r.URL.Query().Get("processoId"); p != "" && processo.Scan(p) != nil {
+			sessao.Problema(w, http.StatusBadRequest, "processoId invalido")
+			return
+		}
+		anexos, err := ListarAnexos(r.Context(), b, tenant, cliente, processo)
 		switch {
 		case errors.Is(err, ErrClienteNaoEncontrado):
 			sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)

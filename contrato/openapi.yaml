@@ -2607,7 +2607,8 @@ components:
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
-        origem: { type: string, enum: [upload, scanner, celular, whatsapp] }
+        origem: { type: string, enum: [upload, scanner, celular, whatsapp, importacao, agente] }
+        processoId: { type: string, format: uuid, description: "processo da pasta a que o documento pertence (spec 077)" }
         versao: { type: integer }
         mime: { type: string }
         tamanho: { type: integer, format: int64 }
@@ -2615,6 +2616,30 @@ components:
         enviadoPorNome: { type: string }
         criadoEm: { type: string, format: date-time }
         tipo: { type: string, maxLength: 60, description: "chave da lista tipo_documento (identidade, comprovante de endereço...); ausente = nome livre (spec 074)" }
+    PendenciaCliente:
+      type: object
+      description: "o que a importação ou o Caco não conseguiram ligar na pasta (spec 077, item 5)"
+      required: [id, tipo, texto, origem, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string, enum: [sem_processo, divergencia, falta_documento, cliente_novo, outro] }
+        texto: { type: string }
+        origem: { type: string, description: "importacao, agente ou pessoa" }
+        criadaEm: { type: string, format: date-time }
+        resolvidaEm: { type: string, format: date-time }
+        resolvidaPor: { type: string, format: uuid }
+    HistoricoPasta:
+      type: object
+      description: "uma escrita na pasta: quem (pessoa ou Caco), o quê, antes e depois (spec 077, item 6)"
+      required: [id, acao, autorNome, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        acao: { type: string }
+        autorId: { type: string, format: uuid, description: "ausente quando foi o Caco" }
+        autorNome: { type: string, description: "nome da pessoa ou \"Caco\"" }
+        antes: { type: object, additionalProperties: true }
+        depois: { type: object, additionalProperties: true }
+        criadoEm: { type: string, format: date-time }
     EventoDaPasta:
       type: object
       description: "uma mudança na pasta do cliente (spec 074, cenário 8)"
@@ -5526,6 +5551,7 @@ paths:
                 texto: { type: string, minLength: 1, maxLength: 100000, description: "até 4000 fora da conversa com o agente" }
                 respostaAId: { type: string, format: uuid, description: "mensagem da mesma conversa" }
                 idCliente: { type: string, format: uuid, description: "gerado na tela; repetir devolve a mesma mensagem" }
+                pastaClienteId: { type: string, format: uuid, description: "só na conversa com o agente: pasta da controladoria aberta na tela, contexto do Caco (spec 077 4b)" }
             example: { texto: "Bom dia, @todos", idCliente: 0193a5c0-0000-7000-8000-000000000001 }
       responses:
         "200":
@@ -5567,6 +5593,7 @@ paths:
               required: [arquivo, idCliente]
               properties:
                 arquivo: { type: string, format: binary }
+                pastaClienteId: { type: string, format: uuid, description: "só na conversa com o agente: pasta aberta na tela, contexto do Caco (spec 077 4b)" }
                 idCliente: { type: string, format: uuid, description: "UUID da tela; repetir devolve a mensagem já gravada" }
                 texto: { type: string, maxLength: 100000, description: "até 4000 fora da conversa com o agente" }
                 respostaAId: { type: string, format: uuid }
@@ -16803,6 +16830,8 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     get:
       operationId: listarAnexosCliente
+      parameters:
+        - { name: processoId, in: query, schema: { type: string, format: uuid }, description: "só os documentos deste processo (spec 077)" }
       summary: Anexos da pasta, do mais novo ao mais velho (spec 031-D); pasta de outro escritório, arquivada ou inexistente, 404
       security: [{ sessao: [] }]
       x-auth: sessao
@@ -16866,6 +16895,156 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "415": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/importacao-clickup:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: importarClickUpCliente
+      summary: "Importa o pacote exportado do ClickUp para a pasta (spec 077, item 3): md com registro-clickup vira tarefa (origem clickup, sem aviso de prazo) e comentários; os demais arquivos viram anexos (origem importacao) e conhecimento do cliente; CNJ sem processo vira pendência. Repetir não duplica."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "6/min por sessao", corpo-max: 524288000, arquivo-max: 104857600, itens-max: 200 }
+      x-agente: nao
+      x-agente-motivo: "a importação só roda por ação explícita na tela (autorização do Dr. Carlos, spec 077); o Caco lança arquivo a arquivo pelas próprias ferramentas"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivos]
+              properties:
+                arquivos: { type: array, items: { type: string, format: binary }, maxItems: 200 }
+      responses:
+        "202":
+          description: Importado; resumo do que entrou
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tarefas, comentarios, documentos, pendencias]
+                properties:
+                  tarefas: { type: integer }
+                  comentarios: { type: integer }
+                  documentos: { type: integer }
+                  pendencias: { type: integer }
+                  avisos: { type: array, items: { type: string }, description: "arquivo recusado ou ilegível, pelo nome" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/pendencias:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarPendenciasCliente
+      summary: Pendências da pasta, abertas primeiro (spec 077, item 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 500 }
+      x-agente: nao
+      x-agente-motivo: "o Caco registra pendência pela ferramenta interna registrar_pendencia (domínio controladoria); listar é a tela"
+      responses:
+        "200":
+          description: Pendências
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/PendenciaCliente" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/pendencias/{pid}/resolver:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: pid, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: resolverPendenciaCliente
+      summary: Marca a pendência como resolvida; repetir é 204 (spec 077, item 5)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-agente: nao
+      x-agente-motivo: "resolver é a conferência humana do que o Caco não ligou"
+      responses:
+        "204": { description: Resolvida }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/historico:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: historicoCliente
+      summary: Histórico de alterações da pasta, do mais novo ao mais velho (spec 077, item 6)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 200 }
+      x-agente: nao
+      x-agente-motivo: "registro de auditoria; o Caco escreve nele pelas ferramentas da pasta"
+      responses:
+        "200":
+          description: Histórico
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/HistoricoPasta" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/anexos/{aid}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      - { name: aid, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: moverAnexoClienteProcesso
+      summary: Liga o documento a um processo do cliente ou tira (nulo) (spec 077, item 1); processo de outro cliente, 422
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: atendente
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-agente: nao
+      x-agente-motivo: "o Caco já escolhe o processo ao guardar (guardar_documento_na_pasta); mover é a correção do Pedro"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [processoId]
+              properties:
+                processoId: { type: [string, "null"], format: uuid }
+      responses:
+        "204": { description: Movido }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/anexos-cliente/{id}:

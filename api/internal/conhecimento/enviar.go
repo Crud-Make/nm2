@@ -2,6 +2,7 @@ package conhecimento
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,6 +13,20 @@ import (
 
 // Enviar confere o tipo pelos bytes, grava a fonte e o arquivo e põe o job; o texto é extraído no job (cenários 2 a 6).
 func (s *Servico) Enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte) (Fonte, error) {
+	return s.enviar(ctx, quem, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{})
+}
+
+// EnviarDoCliente guarda o documento como fonte ligada à pasta (e ao processo) do cliente (spec 077); o Caco filtra por ela.
+// Tipo de arquivo não legível ou nome já usado não é erro: o documento já está na pasta, só não entra na memória.
+func (s *Servico) EnviarDoCliente(ctx context.Context, quem sessao.Identidade, cliente, processo pgtype.UUID, nome string, dados []byte) error {
+	_, err := s.enviar(ctx, quem, nome, nome, dados, cliente, processo)
+	if errors.Is(err, errNomeRepetido) || errors.As(err, new(*recusaArquivo)) {
+		return nil
+	}
+	return err
+}
+
+func (s *Servico) enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID) (Fonte, error) {
 	if _, err := tipoDoArquivo(dados); err != nil {
 		return Fonte{}, err
 	}
@@ -21,7 +36,7 @@ func (s *Servico) Enviar(ctx context.Context, quem sessao.Identidade, nome, nome
 		var err error
 		f, err = criarFonte(ctx, tx, db.CriarFonteParams{
 			TenantID: quem.TenantID, Nome: nome, Tipo: tipoDocumento, HashConteudo: hashDe(dados),
-			NomeArquivo: pgtype.Text{String: nomeArquivo, Valid: true}, CriadaPor: quem.UsuarioID,
+			NomeArquivo: pgtype.Text{String: nomeArquivo, Valid: true}, CriadaPor: quem.UsuarioID, ClienteID: cliente, ProcessoID: processo,
 		})
 		if err != nil {
 			return err

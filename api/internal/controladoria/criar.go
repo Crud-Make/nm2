@@ -32,6 +32,14 @@ var ErrResponsavelForaDaEquipe = errors.New("responsável fora da equipe")
 var ErrAreaInvalida = errors.New("área fora da lista")
 
 // areaAtiva confere a área contra a lista do tenant (listas da plataforma).
+// areaOpcional deixa a pasta sem área (NULL) quando ninguém informou: a pasta aberta pelo Caco (spec 077).
+func areaOpcional(ctx context.Context, b Banco, tenantID pgtype.UUID, area string) error {
+	if area == "" {
+		return nil
+	}
+	return areaAtiva(ctx, b, tenantID, area)
+}
+
 func areaAtiva(ctx context.Context, b Banco, tenantID pgtype.UUID, area string) error {
 	ok, err := listas.Ativa(ctx, b, tenantID, "area_direito", area)
 	if err != nil {
@@ -68,7 +76,7 @@ type Nomes func(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (m
 
 // Criar abre a pasta em falta_documento com o barema base; a mesma chave devolve a pasta já criada (cenários 8, 10 e 43).
 func Criar(ctx context.Context, b Transacional, nomes Nomes, tenantID pgtype.UUID, n NovoCliente) (ClienteDaCarteira, error) {
-	if err := areaAtiva(ctx, b, tenantID, n.Area); err != nil {
+	if err := areaOpcional(ctx, b, tenantID, n.Area); err != nil {
 		return ClienteDaCarteira{}, err
 	}
 	var c db.CriarClienteRow

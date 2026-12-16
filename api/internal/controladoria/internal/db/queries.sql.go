@@ -29,6 +29,29 @@ func (q *Queries) AnexoPorChave(ctx context.Context, arg AnexoPorChaveParams) (p
 	return id, err
 }
 
+const anexoPorHash = `-- name: AnexoPorHash :one
+SELECT id, processo_id FROM anexos_cliente
+WHERE tenant_id = $1 AND cliente_id = $2 AND hash_arquivo = $3
+`
+
+type AnexoPorHashParams struct {
+	TenantID    pgtype.UUID
+	ClienteID   pgtype.UUID
+	HashArquivo pgtype.Text
+}
+
+type AnexoPorHashRow struct {
+	ID         pgtype.UUID
+	ProcessoID pgtype.UUID
+}
+
+func (q *Queries) AnexoPorHash(ctx context.Context, arg AnexoPorHashParams) (AnexoPorHashRow, error) {
+	row := q.db.QueryRow(ctx, anexoPorHash, arg.TenantID, arg.ClienteID, arg.HashArquivo)
+	var i AnexoPorHashRow
+	err := row.Scan(&i.ID, &i.ProcessoID)
+	return i, err
+}
+
 const apagarAnexo = `-- name: ApagarAnexo :one
 DELETE FROM anexos_cliente WHERE tenant_id = $1 AND id = $2 RETURNING midia_id
 `
@@ -391,6 +414,36 @@ func (q *Queries) CriarModeloBarema(ctx context.Context, arg CriarModeloBaremaPa
 	return i, err
 }
 
+const definirProcessoAnexo = `-- name: DefinirProcessoAnexo :execrows
+UPDATE anexos_cliente a SET processo_id = $1::uuid
+WHERE a.tenant_id = $2 AND a.cliente_id = $3 AND a.id = $4
+  AND ($1::uuid IS NULL OR EXISTS (
+      SELECT 1 FROM processos p WHERE p.tenant_id = a.tenant_id AND p.id = $1::uuid
+        AND EXISTS (SELECT 1 FROM clientes_contatos cc
+                    WHERE cc.tenant_id = a.tenant_id AND cc.cliente_id = a.cliente_id AND cc.contato_id = p.contato_id)))
+`
+
+type DefinirProcessoAnexoParams struct {
+	ProcessoID pgtype.UUID
+	TenantID   pgtype.UUID
+	ClienteID  pgtype.UUID
+	ID         pgtype.UUID
+}
+
+// Spec 077: nulo solta; o processo tem de ser do mesmo cliente do anexo (0 linhas = anexo ou processo alheio).
+func (q *Queries) DefinirProcessoAnexo(ctx context.Context, arg DefinirProcessoAnexoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, definirProcessoAnexo,
+		arg.ProcessoID,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const desligarContato = `-- name: DesligarContato :execrows
 DELETE FROM clientes_contatos cc
 USING clientes c
@@ -615,6 +668,122 @@ func (q *Queries) InserirAnexo(ctx context.Context, arg InserirAnexoParams) (Ins
 	return i, err
 }
 
+const inserirAnexoDaPasta = `-- name: InserirAnexoDaPasta :one
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, tipo, processo_id, hash_arquivo)
+SELECT c.tenant_id, c.id, $1, $2, $3, $4, $5, p.id, $6
+FROM clientes c
+LEFT JOIN processos p ON p.tenant_id = c.tenant_id AND p.id = $7::uuid
+    AND EXISTS (SELECT 1 FROM clientes_contatos cc
+                WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id AND cc.contato_id = p.contato_id)
+WHERE c.tenant_id = $8 AND c.id = $9 AND c.arquivado_em IS NULL
+ON CONFLICT (tenant_id, cliente_id, hash_arquivo) WHERE hash_arquivo IS NOT NULL DO NOTHING
+RETURNING id, processo_id, criado_em
+`
+
+type InserirAnexoDaPastaParams struct {
+	Nome        string
+	MidiaID     pgtype.UUID
+	Origem      string
+	EnviadoPor  pgtype.UUID
+	Tipo        pgtype.Text
+	HashArquivo pgtype.Text
+	ProcessoID  pgtype.UUID
+	TenantID    pgtype.UUID
+	ClienteID   pgtype.UUID
+}
+
+type InserirAnexoDaPastaRow struct {
+	ID         pgtype.UUID
+	ProcessoID pgtype.UUID
+	CriadoEm   pgtype.Timestamptz
+}
+
+// Spec 077: importação e Caco (origem importacao/agente), com processo opcional; processo de outro cliente (pelo contato)
+// fica nulo.
+// Mesmo hash na mesma pasta não insere: nenhuma linha volta e quem chama busca por AnexoPorHash.
+func (q *Queries) InserirAnexoDaPasta(ctx context.Context, arg InserirAnexoDaPastaParams) (InserirAnexoDaPastaRow, error) {
+	row := q.db.QueryRow(ctx, inserirAnexoDaPasta,
+		arg.Nome,
+		arg.MidiaID,
+		arg.Origem,
+		arg.EnviadoPor,
+		arg.Tipo,
+		arg.HashArquivo,
+		arg.ProcessoID,
+		arg.TenantID,
+		arg.ClienteID,
+	)
+	var i InserirAnexoDaPastaRow
+	err := row.Scan(&i.ID, &i.ProcessoID, &i.CriadoEm)
+	return i, err
+}
+
+const inserirHistorico = `-- name: InserirHistorico :exec
+INSERT INTO clientes_historico (tenant_id, cliente_id, autor_id, autor_nome, acao, antes, depois, chave)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (tenant_id, cliente_id, chave) WHERE chave IS NOT NULL DO NOTHING
+`
+
+type InserirHistoricoParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	AutorID   pgtype.UUID
+	AutorNome string
+	Acao      string
+	Antes     []byte
+	Depois    []byte
+	Chave     pgtype.Text
+}
+
+// autor_id nulo + autor_nome 'Caco' para o agente. Chave repetida não duplica (reimportação).
+func (q *Queries) InserirHistorico(ctx context.Context, arg InserirHistoricoParams) error {
+	_, err := q.db.Exec(ctx, inserirHistorico,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.AutorID,
+		arg.AutorNome,
+		arg.Acao,
+		arg.Antes,
+		arg.Depois,
+		arg.Chave,
+	)
+	return err
+}
+
+const inserirPendencia = `-- name: InserirPendencia :one
+INSERT INTO pendencias_cliente (tenant_id, cliente_id, tipo, descricao, chave)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, cliente_id, chave) WHERE chave IS NOT NULL DO UPDATE SET chave = EXCLUDED.chave
+RETURNING id, criado_em
+`
+
+type InserirPendenciaParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	Tipo      string
+	Descricao string
+	Chave     pgtype.Text
+}
+
+type InserirPendenciaRow struct {
+	ID       pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+// Chave repetida na mesma pasta não duplica: devolve a existente.
+func (q *Queries) InserirPendencia(ctx context.Context, arg InserirPendenciaParams) (InserirPendenciaRow, error) {
+	row := q.db.QueryRow(ctx, inserirPendencia,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.Tipo,
+		arg.Descricao,
+		arg.Chave,
+	)
+	var i InserirPendenciaRow
+	err := row.Scan(&i.ID, &i.CriadoEm)
+	return i, err
+}
+
 const ligarContato = `-- name: LigarContato :one
 WITH alvo AS (
     SELECT c.id AS cliente_id, ct.id AS contato_id
@@ -680,19 +849,21 @@ func (q *Queries) LigarItemAoAnexo(ctx context.Context, arg LigarItemAoAnexoPara
 }
 
 const listarAnexos = `-- name: ListarAnexos :many
-SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, a.tipo, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, a.tipo, a.processo_id, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
        a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
 FROM anexos_cliente a
 JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
 LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
 WHERE a.tenant_id = $1 AND a.cliente_id = $2
+  AND ($3::uuid IS NULL OR a.processo_id = $3::uuid)
 ORDER BY a.criado_em DESC, a.id DESC
 LIMIT 200
 `
 
 type ListarAnexosParams struct {
-	TenantID  pgtype.UUID
-	ClienteID pgtype.UUID
+	TenantID   pgtype.UUID
+	ClienteID  pgtype.UUID
+	ProcessoID pgtype.UUID
 }
 
 type ListarAnexosRow struct {
@@ -702,6 +873,7 @@ type ListarAnexosRow struct {
 	Versao         int32
 	CriadoEm       pgtype.Timestamptz
 	Tipo           pgtype.Text
+	ProcessoID     pgtype.UUID
 	Mime           string
 	Tamanho        int64
 	EnviadoPor     pgtype.UUID
@@ -709,7 +881,7 @@ type ListarAnexosRow struct {
 }
 
 func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]ListarAnexosRow, error) {
-	rows, err := q.db.Query(ctx, listarAnexos, arg.TenantID, arg.ClienteID)
+	rows, err := q.db.Query(ctx, listarAnexos, arg.TenantID, arg.ClienteID, arg.ProcessoID)
 	if err != nil {
 		return nil, err
 	}
@@ -724,6 +896,7 @@ func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]L
 			&i.Versao,
 			&i.CriadoEm,
 			&i.Tipo,
+			&i.ProcessoID,
 			&i.Mime,
 			&i.Tamanho,
 			&i.EnviadoPor,
@@ -966,6 +1139,59 @@ func (q *Queries) ListarEventosDaPasta(ctx context.Context, arg ListarEventosDaP
 	return items, nil
 }
 
+const listarHistorico = `-- name: ListarHistorico :many
+SELECT h.id, h.acao, h.antes, h.depois, h.autor_id,
+       coalesce(nullif(h.autor_nome, ''), u.nome, '')::text AS autor_nome, h.criado_em
+FROM clientes_historico h
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
+WHERE h.tenant_id = $1 AND h.cliente_id = $2
+ORDER BY h.criado_em DESC, h.id DESC
+LIMIT 200
+`
+
+type ListarHistoricoParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarHistoricoRow struct {
+	ID        pgtype.UUID
+	Acao      string
+	Antes     []byte
+	Depois    []byte
+	AutorID   pgtype.UUID
+	AutorNome string
+	CriadoEm  pgtype.Timestamptz
+}
+
+func (q *Queries) ListarHistorico(ctx context.Context, arg ListarHistoricoParams) ([]ListarHistoricoRow, error) {
+	rows, err := q.db.Query(ctx, listarHistorico, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarHistoricoRow
+	for rows.Next() {
+		var i ListarHistoricoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Acao,
+			&i.Antes,
+			&i.Depois,
+			&i.AutorID,
+			&i.AutorNome,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarItensBarema = `-- name: ListarItensBarema :many
 
 SELECT id, modelo_nome, rotulo, ordem, status, atualizado_por, atualizado_em
@@ -1057,6 +1283,56 @@ func (q *Queries) ListarModelosBarema(ctx context.Context, tenantID pgtype.UUID)
 			&i.TipoDemanda,
 			&i.Base,
 			&i.Itens,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarPendencias = `-- name: ListarPendencias :many
+SELECT id, tipo, descricao, criado_em, resolvida_em, resolvida_por
+FROM pendencias_cliente
+WHERE tenant_id = $1 AND cliente_id = $2
+ORDER BY resolvida_em IS NOT NULL, criado_em DESC
+LIMIT 200
+`
+
+type ListarPendenciasParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+type ListarPendenciasRow struct {
+	ID           pgtype.UUID
+	Tipo         string
+	Descricao    string
+	CriadoEm     pgtype.Timestamptz
+	ResolvidaEm  pgtype.Timestamptz
+	ResolvidaPor pgtype.UUID
+}
+
+// Abertas primeiro, mais novas no topo.
+func (q *Queries) ListarPendencias(ctx context.Context, arg ListarPendenciasParams) ([]ListarPendenciasRow, error) {
+	rows, err := q.db.Query(ctx, listarPendencias, arg.TenantID, arg.ClienteID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarPendenciasRow
+	for rows.Next() {
+		var i ListarPendenciasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tipo,
+			&i.Descricao,
+			&i.CriadoEm,
+			&i.ResolvidaEm,
+			&i.ResolvidaPor,
 		); err != nil {
 			return nil, err
 		}
@@ -1186,6 +1462,32 @@ func (q *Queries) RenomearAnexo(ctx context.Context, arg RenomearAnexoParams) (i
 		arg.MudarTipo,
 		arg.Tipo,
 		arg.TenantID,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const resolverPendencia = `-- name: ResolverPendencia :execrows
+UPDATE pendencias_cliente SET resolvida_em = now(), resolvida_por = $1
+WHERE tenant_id = $2 AND cliente_id = $3 AND id = $4 AND resolvida_em IS NULL
+`
+
+type ResolverPendenciaParams struct {
+	UsuarioID pgtype.UUID
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// 0 linhas: já resolvida, de outra pasta ou de outro escritório.
+func (q *Queries) ResolverPendencia(ctx context.Context, arg ResolverPendenciaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, resolverPendencia,
+		arg.UsuarioID,
+		arg.TenantID,
+		arg.ClienteID,
 		arg.ID,
 	)
 	if err != nil {
