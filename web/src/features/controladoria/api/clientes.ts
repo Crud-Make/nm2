@@ -88,6 +88,21 @@ export function useArquivarPasta() {
   });
 }
 
+// apaga de vez; com recebimentos a API recusa com 409
+export function useApagarPasta() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { response } = await cliente.DELETE("/v1/clientes/{id}/definitivo", {
+        params: { path: { id } },
+      });
+      if (!response.ok)
+        throw new ErroDaApi(response.status, undefined, "apagar pasta");
+    },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.raiz }),
+  });
+}
+
 // áreas ligadas do escritório (listas da plataforma), na ordem que o admin deixou
 export function useAreas() {
   return useQuery({
