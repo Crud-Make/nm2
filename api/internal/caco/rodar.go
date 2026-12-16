@@ -21,7 +21,8 @@ apagar ou dinheiro. "alvo" é o id da coisa (prazo, e-mail, pasta, tarefa); "res
 Sem nada a fazer, não chame ferramenta.`
 
 var esquema = json.RawMessage(`{"type":"object","properties":{"alvo":{"type":"string"},"resumo":{"type":"string"},
-"titulo":{"type":"string"},"prazo":{"type":"string","description":"AAAA-MM-DD"},"cliente_id":{"type":"string","description":"id do cliente da pasta"}},
+"titulo":{"type":"string"},"prazo":{"type":"string","description":"AAAA-MM-DD"},"cliente_id":{"type":"string","description":"id do cliente da pasta"},
+"chave":{"type":"string","description":"pendência: chave curta snake_case do fato, igual para o mesmo fato em qualquer documento (ex.: intimacao_requerido_videoconferencia)"}},
 "required":["alvo","resumo"]}`)
 
 // Ferramentas é a lista permitida; o que o modelo chamar fora dela é ignorado.

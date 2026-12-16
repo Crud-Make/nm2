@@ -63,3 +63,16 @@ func TestDocumentoSemTextoAvisaUmaVez(t *testing.T) {
 		t.Fatalf("avisos = %d; quer 1", avisos)
 	}
 }
+
+func TestPendenciaMesmoFatoEmDoisDocumentosUmaVez(t *testing.T) {
+	proc := pgtype.UUID{Valid: true}
+	mk := func(titulo string) Acao {
+		dados, _ := json.Marshal(map[string]string{"titulo": titulo, "chave": "Intimacao_requerido_videoconferencia"})
+		return Acao{Tipo: "registrar_pendencia", Dados: dados}
+	}
+	a := chaveItem(Documento{Hash: "aaaaaaaaaaaaaaaaaaaa", Processo: proc}, mk("conferir data da intimação"), 0)
+	b := chaveItem(Documento{Hash: "bbbbbbbbbbbbbbbbbbbb", Processo: proc}, mk("data da intimação a conferir"), 3)
+	if a != b {
+		t.Fatalf("chaves diferentes: %q x %q", a, b)
+	}
+}

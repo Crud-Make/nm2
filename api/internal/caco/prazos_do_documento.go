@@ -22,7 +22,8 @@ const instrucoesDocumento = `Você é o Caco lendo um documento que acabou de en
 decisão, contrato). Para cada prazo, audiência ou providência com data, chame criar_tarefa com titulo (o que fazer, com o
 número do processo se houver) e prazo AAAA-MM-DD (a data limite ou o dia da audiência). Data que o documento não diz com
 certeza (contagem sem data de intimação, "em 15 dias" sem a data de início, data ilegível): chame registrar_pendencia com o
-titulo explicando o que falta conferir; nunca invente data. Sem prazo, audiência nem providência: não chame ferramenta.`
+titulo explicando o que falta conferir e a chave curta do fato (snake_case, sem datas nem nome de arquivo, ex.:
+alegacoes_finais_prazo, intimacao_requerido_videoconferencia); nunca invente data. Sem prazo, audiência nem providência: não chame ferramenta.`
 
 // DocumentosArgs é o job periódico caco.prazos_do_documento.
 type DocumentosArgs struct{}
@@ -118,7 +119,7 @@ func (w *Documentos) extrair(ctx context.Context, d Documento) ([]Acao, error) {
 	w.SomarGasto(ctx, d.Tenant, resp.Uso.CustoCentavos)
 	var acoes []Acao
 	for i, c := range resp.Chamadas {
-		var in struct{ Titulo, Prazo string }
+		var in struct{ Titulo, Prazo, Chave string }
 		if json.Unmarshal(c.Entrada, &in) != nil || strings.TrimSpace(in.Titulo) == "" {
 			continue
 		}
@@ -126,7 +127,7 @@ func (w *Documentos) extrair(ctx context.Context, d Documento) ([]Acao, error) {
 		if _, e := time.Parse(time.DateOnly, in.Prazo); tipo != "criar_tarefa" || e != nil {
 			tipo, in.Prazo = "registrar_pendencia", ""
 		}
-		dados, _ := json.Marshal(map[string]string{"titulo": in.Titulo, "prazo": in.Prazo,
+		dados, _ := json.Marshal(map[string]string{"titulo": in.Titulo, "prazo": in.Prazo, "chave": in.Chave,
 			"cliente_id": d.Cliente.String(), "processo_id": textoDe(d.Processo)})
 		acoes = append(acoes, Acao{Tipo: tipo, Alvo: fmt.Sprintf("%s:%d", d.Chave()[:16], i), Resumo: resumo(tipo, in.Titulo, in.Prazo, d.Nome), Dados: dados})
 	}
@@ -159,15 +160,23 @@ func (w *Documentos) pular(ctx context.Context, d Documento, texto string) error
 	return w.Avisar(ctx, d.Alvo, id, texto)
 }
 
-// chaveItem: tarefa com o mesmo processo (ou pasta), data e título normalizado é a mesma, venha de que documento vier.
+// chaveItem: o mesmo fato no mesmo processo (ou pasta) é um só, venha de que documento vier (pdf, .md e .json do ClickUp):
+// tarefa por data e título normalizado; pendência pela chave canônica que o modelo dá (senão o título).
 func chaveItem(d Documento, a Acao, i int) string {
-	var in struct{ Titulo, Prazo string }
-	if a.Tipo != "criar_tarefa" || json.Unmarshal(a.Dados, &in) != nil {
+	var in struct{ Titulo, Prazo, Chave string }
+	if json.Unmarshal(a.Dados, &in) != nil || (a.Tipo != "criar_tarefa" && a.Tipo != "registrar_pendencia") {
 		return fmt.Sprintf("%s:%d", d.Chave(), i)
 	}
 	dono := textoDe(d.Processo)
 	if dono == "" {
 		dono = d.Cliente.String()
+	}
+	if a.Tipo == "registrar_pendencia" {
+		fato := in.Chave
+		if strings.TrimSpace(fato) == "" {
+			fato = in.Titulo
+		}
+		return "pendencia:" + dono + ":" + strings.Join(strings.Fields(strings.ToLower(strings.ReplaceAll(fato, "_", " "))), "_")
 	}
 	return "tarefa:" + dono + ":" + in.Prazo + ":" + strings.Join(strings.Fields(strings.ToLower(in.Titulo)), " ")
 }
