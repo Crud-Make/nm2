@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -18,9 +20,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
@@ -57,8 +61,35 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
 // 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
-func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrador.Ouvido {
-	return orquestrador.NovoOuvido(tetoInterno(cfg, pool), transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{}))
+func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos) ouvidoComMemoria {
+	return ouvidoComMemoria{orquestrador.NovoOuvido(tetoInterno(cfg, pool), transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base}
+}
+
+// ouvidoComMemoria junta o ouvido do áudio com a memória: documento anexado na conversa com o agente vira material
+// da base de conhecimento (chat.Memoria) e o acervo passa a responder por ele.
+type ouvidoComMemoria struct {
+	*orquestrador.Ouvido
+	base *conhecimento.Servico
+}
+
+// Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
+func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, nome string, dados []byte) string {
+	if len(dados) > 20<<20 {
+		return fmt.Sprintf("Não guardei %q: a memória aceita arquivo de até 20 MB.", nome)
+	}
+	titulo := nome
+	if r := []rune(titulo); len(r) > 120 {
+		titulo = string(r[:120])
+	}
+	_, err := o.base.Enviar(ctx, quem, titulo, nome, dados)
+	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
+		return fmt.Sprintf("Não guardei %q: %s", nome, motivo)
+	}
+	if err != nil {
+		slog.WarnContext(ctx, "agente_interno.guardar_documento", "tenant_id", quem.TenantID.String(), "erro", err)
+		return "Não consegui guardar o arquivo agora. Tente de novo em instantes."
+	}
+	return fmt.Sprintf("Guardei %q na memória do escritório. Em alguns minutos já dá para perguntar sobre ele aqui.", nome)
 }
 
 // tetoInterno é o gasto de IA do mês (spec 023) visto pelo agente da equipe.

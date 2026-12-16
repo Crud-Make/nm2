@@ -80,9 +80,13 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 	if err != nil {
 		return Mensagem{}, false, err
 	}
+	// na conversa do agente, arquivo que não é gravação só entra quando há memória para guardá-lo
+	if _, temMemoria := ouvido.(Memoria); pr.agente && pronto.tipo == "arquivo" && !temMemoria {
+		return Mensagem{}, false, errSoTexto
+	}
 	var escuta Escuta
 	if pr.agente {
-		if escuta, err = ouvirSeNovo(ctx, b, ouvido, &pr, pronto.dados); err != nil {
+		if escuta, err = ouvirSeNovo(ctx, b, ouvido, quem, &pr, pronto); err != nil {
 			return Mensagem{}, false, err
 		}
 	}

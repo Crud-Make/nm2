@@ -87,7 +87,7 @@ function Resposta(p: { m: MensagemChat; aoCancelar: () => void }) {
 const ICONE =
   "grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-pairar hover:text-foreground disabled:opacity-50";
 
-function Anexar(p: { ocupado: boolean; aoEscolher: (f: File) => void; compacto?: boolean }) {
+export function Anexar(p: { ocupado: boolean; aoEscolher: (f: File) => void; compacto?: boolean }) {
   const campo = useRef<HTMLInputElement>(null);
   return (
     <>
