@@ -187,7 +187,7 @@ export function Lista(p: Props) {
   return (
     <aside
       className={cn(
-        "h-full min-h-0 w-full flex-col border-r md:flex md:w-80 md:shrink-0",
+        "h-full min-h-0 w-full flex-col border-r md:flex md:w-72 md:shrink-0",
         p.aberta === undefined ? "flex" : "hidden",
       )}
     >

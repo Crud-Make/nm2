@@ -90,7 +90,7 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
   };
   return (
     <form onSubmit={enviar} className="px-3 pt-1 pb-3">
-      <div className="mx-auto max-w-5xl">
+      <div className="mx-auto max-w-7xl">
         <Situacao ouvindo={audio.isPending} guardando={documento.isPending} erro={erro} />
         <div className="flex items-end gap-2 rounded-3xl border bg-muted/40 p-2 pl-4">
           <textarea
