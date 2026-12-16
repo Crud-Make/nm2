@@ -131,7 +131,7 @@ func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdriv
 	case errors.Is(err, gdrive.ErrNaoEncontrado):
 		return nil // apagado depois da listagem
 	case errors.Is(err, gdrive.ErrGrande):
-		return pular("acima de 200 MB")
+		return pular("acima de 25 MB")
 	case err != nil:
 		return err
 	}

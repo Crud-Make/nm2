@@ -15,7 +15,7 @@ import (
 
 // TamanhoMaximo é o limite do upload da base de conhecimento (200 MB, conhecimento/fontes_http.go); acima disso o
 // arquivo nem é baixado, e o binário sem tamanho é cortado na leitura.
-const TamanhoMaximo = 200 << 20
+const TamanhoMaximo = 25 << 20 // VPS de 2 GB: 200 MB em memória derrubou o servidor (16/12/2026)
 
 // exportar diz como cada arquivo nativo do Google sai do Drive; o que não está aqui (formulário, desenho, mapa) é pulado
 // (https://developers.google.com/workspace/drive/api/guides/ref-export-formats).
@@ -47,10 +47,10 @@ func (a Arquivo) MotivoDoPulo() string {
 	if a.Nativo() {
 		return "tipo do Google sem exportação (" + a.Mime + ")"
 	}
-	return "acima de 200 MB (" + a.Mime + ")"
+	return "acima de 25 MB (" + a.Mime + ")"
 }
 
-// Importavel diz se o arquivo pode ir para a base: nativo exportável ou binário até 200 MB. Binário sem tamanho
+// Importavel diz se o arquivo pode ir para a base: nativo exportável ou binário até 25 MB. Binário sem tamanho
 // vai para o download, que corta em TamanhoMaximo.
 func (a Arquivo) Importavel() bool {
 	if a.Nativo() {
@@ -138,7 +138,7 @@ func (p *Pasta) Baixar(ctx context.Context, a Arquivo) ([]byte, error) {
 }
 
 // ErrGrande avisa que o conteúdo (o export e o binário sem size não informam tamanho antes) passou de 200 MB.
-var ErrGrande = errors.New("drive: arquivo acima de 200 MB")
+var ErrGrande = errors.New("drive: arquivo acima de 25 MB")
 
 func (p *Pasta) json(ctx context.Context, caminho string, v any) error {
 	resp, err := p.pedir(ctx, caminho)
