@@ -161,6 +161,9 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 	var out []ia.Mensagem
 	for _, f := range falas {
+		if strings.TrimSpace(f.Texto) == "" { // anexo sem legenda: a IA recusa mensagem vazia
+			continue
+		}
 		papel := ia.PapelUsuario
 		if f.DoAgente {
 			papel = ia.PapelAssistente
