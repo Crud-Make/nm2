@@ -94,13 +94,14 @@ func (m *Modulo) importar(ctx context.Context, tenantID pgtype.UUID) error {
 
 // tratar importa um arquivo: a mesma versão já tratada é pulada; a nova arquiva a fonte anterior e envia de novo.
 // motivo vazio = importado; preenchido = pulado, e o slog diz por quê (sem o nome, que pode ser dado pessoal).
-func (m *Modulo) gravar(ctx context.Context, tenant pgtype.UUID, a gdrive.Arquivo, fonte pgtype.UUID, motivo string) error {
+func (m *Modulo) gravar(ctx context.Context, tenant pgtype.UUID, a gdrive.Arquivo, fonte pgtype.UUID, motivo, caminho string) error {
 	if motivo != "" {
 		slog.InfoContext(ctx, "drive: arquivo pulado", "tenant_id", tenant.String(), "mime", a.Mime, "motivo", motivo)
 	}
 	err := db.New(m.pool).GravarArquivo(ctx, db.GravarArquivoParams{TenantID: tenant, ArquivoID: a.ID,
 		ModificadoEm: pgtype.Timestamptz{Time: a.ModificadoEm, Valid: true}, FonteID: fonte, Nome: pgtype.Text{String: a.Nome, Valid: true},
-		Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}})
+		Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}, Mime: pgtype.Text{String: a.Mime, Valid: true},
+		Caminho: pgtype.Text{String: caminho, Valid: caminho != ""}})
 	if err != nil {
 		return fmt.Errorf("gravar arquivo do drive: %w", err)
 	}
@@ -122,7 +123,7 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 
 // importarUm baixa e envia o arquivo sem olhar a versão já tratada; anterior é a fonte a arquivar (pode ser nula).
 func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdrive.Arquivo, anterior pgtype.UUID, c *caminhos) error {
-	pular := func(motivo string) error { return m.gravar(ctx, quem.TenantID, a, pgtype.UUID{}, motivo) }
+	pular := func(motivo string) error { return m.gravar(ctx, quem.TenantID, a, pgtype.UUID{}, motivo, "") }
 	if !a.Importavel() {
 		return pular(a.MotivoDoPulo())
 	}
@@ -140,7 +141,8 @@ func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdriv
 			slog.WarnContext(ctx, "drive: versão anterior não arquivada", "tenant_id", quem.TenantID.String(), "erro", err)
 		}
 	}
-	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(c.de(ctx, a), a.Nome), a.Nome, dados)
+	pastas := c.de(ctx, a)
+	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(pastas, a.Nome), a.Nome, dados)
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return pular("recusado pela base: " + motivo)
 	}
@@ -151,7 +153,7 @@ func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdriv
 	if err := fonte.Scan(f.ID); err != nil {
 		return fmt.Errorf("id da fonte: %w", err)
 	}
-	return m.gravar(ctx, quem.TenantID, a, fonte, "")
+	return m.gravar(ctx, quem.TenantID, a, fonte, "", strings.Join(append(pastas, a.Nome), "/"))
 }
 
 // precisa diz se o arquivo vai ser tratado: nunca visto ou com modifiedTime diferente do já tratado.
