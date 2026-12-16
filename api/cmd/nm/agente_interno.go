@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/atendimento"
 	"github.com/Crud-Make/nm2/api/internal/agente/comercial"
@@ -41,6 +42,10 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:   comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento: atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:      ensino.New(m.agentes, m.modelo),
+		Acervo: acervo.New(func(ctx context.Context, t pgtype.UUID, pergunta string) (any, error) {
+			r, err := m.base.Buscar(ctx, t, "", pergunta, 8, false)
+			return r.Itens, err
+		}, m.modelo),
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
