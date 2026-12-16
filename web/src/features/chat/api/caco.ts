@@ -1,0 +1,82 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { cliente } from "@/api/cliente";
+import { exigir } from "@/api/erro";
+import type { components } from "@/api/esquema";
+
+export type CacoMemoria = components["schemas"]["CacoMemoria"];
+export type CacoAcao = components["schemas"]["CacoAcao"];
+export type CacoConfig = components["schemas"]["CacoConfig"];
+
+const chaveMemorias = ["caco", "memorias"] as const;
+export const chaveAcoes = ["caco", "acoes"] as const;
+const chaveConfig = ["caco", "config"] as const;
+
+export function useMemoriasDoCaco() {
+  return useQuery({
+    queryKey: chaveMemorias,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/caco/memorias"), "listar o que o Caco lembra").itens,
+  });
+}
+
+export function useEditarMemoria() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (p: { id: string; texto: string }) =>
+      exigir(
+        await cliente.PATCH("/v1/caco/memorias/{id}", {
+          params: { path: { id: p.id } },
+          body: { texto: p.texto },
+        }),
+        "corrigir a memória",
+      ),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: chaveMemorias }),
+  });
+}
+
+export function useApagarMemoria() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const r = await cliente.DELETE("/v1/caco/memorias/{id}", { params: { path: { id } } });
+      if (!r.response.ok) exigir(r, "apagar a memória");
+    },
+    onSuccess: () => void qc.invalidateQueries({ queryKey: chaveMemorias }),
+  });
+}
+
+export function useAcoesDoCaco() {
+  return useQuery({
+    queryKey: chaveAcoes,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/caco/acoes"), "listar o que o Caco fez").itens,
+  });
+}
+
+export function useDesfazerAcao() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const r = await cliente.POST("/v1/caco/acoes/{id}/desfazer", { params: { path: { id } } });
+      if (!r.response.ok) exigir(r, "desfazer a ação");
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: chaveAcoes }),
+  });
+}
+
+export function useConfigDoCaco() {
+  return useQuery({
+    queryKey: chaveConfig,
+    queryFn: async () => exigir(await cliente.GET("/v1/caco/config"), "ler a rodada do Caco"),
+  });
+}
+
+export function useSalvarConfig() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: CacoConfig) =>
+      exigir(await cliente.PUT("/v1/caco/config", { body }), "salvar a rodada do Caco"),
+    onSuccess: (c) => qc.setQueryData(chaveConfig, c),
+  });
+}

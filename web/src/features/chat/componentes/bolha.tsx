@@ -1,5 +1,6 @@
 import { cn } from "cn";
 import { useState } from "react";
+import { DesfazerDaMensagem } from "./agente/painel-do-caco";
 
 import { Button } from "@/ui/button";
 
@@ -262,6 +263,7 @@ export function Bolha(p: {
           <p className="break-words whitespace-pre-wrap">{m.texto}</p>
         )}
         {m.texto === "" && anexos.length === 0 && <p>{resumoDaMensagem(m)}</p>}
+        {m.cacoAcaoId !== undefined && <DesfazerDaMensagem id={m.cacoAcaoId} />}
         <p className="mt-0.5 text-right text-[10px] tabular-nums opacity-70">
           {horaDaMensagem(m.criadaEm)}
         </p>
