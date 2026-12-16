@@ -2,14 +2,20 @@ package controladoria
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 )
 
 // Autor é quem escreve na pasta: uma pessoa (UsuarioID) ou o Caco (spec 077, item 6).
@@ -85,16 +91,45 @@ func CriarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, a Autor
 	return id, registrarHistorico(ctx, b, tenant, id, a, "pasta_criada", nil, map[string]string{"nome": nome})
 }
 
-// GuardarDocumento guarda o arquivo na pasta (e no processo, se veio) e registra no histórico.
+// GuardarDocumento guarda o arquivo na pasta, já ligado ao processo quando ele é do cliente (senão fica sem), e registra
+// no histórico. O mesmo arquivo (hash) na mesma pasta devolve o anexo que já existe (importação repetida não duplica).
 func GuardarDocumento(ctx context.Context, b Transacional, arq Arquivos, tenant, cliente, processo pgtype.UUID, a Autor, nome string, dados []byte, origem string) (pgtype.UUID, error) {
-	id, err := EnviarAnexo(ctx, b, arq, tenant, a.UsuarioID, cliente, NovoAnexo{Nome: nome, Origem: origem, Dados: dados})
-	if err != nil {
-		return pgtype.UUID{}, err
+	if int64(len(dados)) > anexoMaximo {
+		return pgtype.UUID{}, ErrAnexoGrande
 	}
-	if processo.Valid {
-		if err := MoverAnexo(ctx, b, tenant, cliente, id, processo, a); err != nil {
-			return id, err
+	mime := midia.MimeDe(dados, nome)
+	if !mimesAnexo[mime] {
+		return pgtype.UUID{}, ErrAnexoTipo
+	}
+	soma := sha256.Sum256(dados)
+	hash := pgtype.Text{String: hex.EncodeToString(soma[:]), Valid: true}
+	q := db.New(b)
+	if ja, err := q.AnexoPorHash(ctx, db.AnexoPorHashParams{TenantID: tenant, ClienteID: cliente, HashArquivo: hash}); err == nil {
+		return ja.ID, nil
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, fmt.Errorf("anexo pelo hash: %w", err)
+	}
+	var midiaID, id pgtype.UUID
+	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
+		var err error
+		if midiaID, err = arq.GuardarAvulsa(ctx, tx, tenant, dados, mime, nome); err != nil {
+			return fmt.Errorf("guardar arquivo: %w", err)
+		}
+		row, err := db.New(tx).InserirAnexoDaPasta(ctx, db.InserirAnexoDaPastaParams{Nome: nome, MidiaID: midiaID, Origem: origem,
+			EnviadoPor: a.UsuarioID, HashArquivo: hash, ProcessoID: processo, TenantID: tenant, ClienteID: cliente})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return ErrClienteNaoEncontrado // pasta arquivada/alheia, ou o mesmo hash entrou agora
+		}
+		if err != nil {
+			return fmt.Errorf("inserir anexo: %w", err)
+		}
+		id = row.ID
+		return registrarHistorico(ctx, tx, tenant, cliente, a, "documento_guardado", nil, map[string]string{"nome": nome, "origem": origem})
+	})
+	if err != nil && midiaID.Valid {
+		if errRm := arq.RemoverArquivo(tenant, midiaID); errRm != nil {
+			slog.ErrorContext(ctx, "anexo_arquivo_orfao", "tenant_id", tenant.String(), "midia_id", midiaID.String(), "erro", errRm)
 		}
 	}
-	return id, registrarHistorico(ctx, b, tenant, cliente, a, "documento_guardado", nil, map[string]string{"nome": nome, "origem": origem})
+	return id, err
 }

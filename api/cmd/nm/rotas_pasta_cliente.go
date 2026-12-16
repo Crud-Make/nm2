@@ -7,6 +7,6 @@ import (
 
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
-		return controladoria.RotasPasta077(d.usuarios.Validador(), d.pool, d.e.midias)
+		return controladoria.RotasPasta077(d.usuarios.Validador(), d.pool, d.e.midias, d.m.base)
 	})
 }

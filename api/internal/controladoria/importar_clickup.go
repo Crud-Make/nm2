@@ -27,6 +27,11 @@ type ResumoImportacao struct {
 	Avisos      []string `json:"avisos,omitempty"`
 }
 
+// Memoria guarda o documento como fonte de conhecimento do cliente, para o Caco ler (porta do módulo conhecimento).
+type Memoria interface {
+	EnviarDoCliente(ctx context.Context, quem sessao.Identidade, cliente, processo pgtype.UUID, nome string, dados []byte) error
+}
+
 // ArquivoImportado é um arquivo do pacote exportado do ClickUp.
 type ArquivoImportado struct {
 	Nome  string
@@ -36,7 +41,7 @@ type ArquivoImportado struct {
 // ImportarClickUp leva o pacote para a pasta: md com registro-clickup vira tarefa (origem importacao, chave clickup:<id>,
 // sem aviso de prazo) e comentários; o resto vira anexo origem importacao; CNJ citado sem processo vira pendência.
 // Repetir não duplica: a tarefa pela chave, o anexo pelo hash.
-func ImportarClickUp(ctx context.Context, b Transacional, arq Arquivos, tenant, cliente pgtype.UUID, a Autor, arquivos []ArquivoImportado) (ResumoImportacao, error) {
+func ImportarClickUp(ctx context.Context, b Transacional, arq Arquivos, mem Memoria, tenant, cliente pgtype.UUID, a Autor, arquivos []ArquivoImportado) (ResumoImportacao, error) {
 	var res ResumoImportacao
 	var cnjs []string
 	for _, f := range arquivos {
@@ -53,6 +58,10 @@ func ImportarClickUp(ctx context.Context, b Transacional, arq Arquivos, tenant, 
 				return res, err
 			}
 			res.Documentos++
+			quem := sessao.Identidade{TenantID: tenant, UsuarioID: a.UsuarioID}
+			if err := mem.EnviarDoCliente(ctx, quem, cliente, pgtype.UUID{}, f.Nome, f.Dados); err != nil {
+				return res, fmt.Errorf("memoria do cliente: %w", err)
+			}
 			continue
 		}
 		for _, r := range regs {
@@ -132,7 +141,7 @@ func cortar(s string, n int) string {
 	return s
 }
 
-func importarClickUpHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
+func importarClickUpHTTP(b Transacional, arq Arquivos, mem Memoria) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		cliente, ok := idDoCaminho(w, r, tituloNaoEncontrado)
 		if !ok {
@@ -167,7 +176,7 @@ func importarClickUpHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 			}
 			arquivos = append(arquivos, ArquivoImportado{Nome: c.Filename, Dados: dados})
 		}
-		res, err := ImportarClickUp(r.Context(), b, arq, quem.TenantID, cliente, Autor{UsuarioID: quem.UsuarioID}, arquivos)
+		res, err := ImportarClickUp(r.Context(), b, arq, mem, quem.TenantID, cliente, Autor{UsuarioID: quem.UsuarioID}, arquivos)
 		if err != nil {
 			falhar(w, r, "importar clickup", err)
 			return
@@ -177,7 +186,7 @@ func importarClickUpHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 }
 
 // RotasPasta077 entrega importação do ClickUp, pendências, histórico e documento por processo (spec 077).
-func RotasPasta077(v sessao.Validador, b Transacional, arq Arquivos) []rota.Rota {
+func RotasPasta077(v sessao.Validador, b Transacional, arq Arquivos, mem Memoria) []rota.Rota {
 	atendente := func(n int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(n, time.Minute), h)
 	}
@@ -185,7 +194,7 @@ func RotasPasta077(v sessao.Validador, b Transacional, arq Arquivos) []rota.Rota
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(n, time.Minute), h)
 	}
 	return []rota.Rota{
-		{Metodo: http.MethodPost, Caminho: "/v1/clientes/{id}/importacao-clickup", Handler: limitarCorpo(524288000, admin(6, importarClickUpHTTP(b, arq)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clientes/{id}/importacao-clickup", Handler: limitarCorpo(524288000, admin(6, importarClickUpHTTP(b, arq, mem)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/pendencias", Handler: atendente(120, listarPendenciasHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/clientes/{id}/pendencias/{pid}/resolver", Handler: admin(60, resolverPendenciaHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clientes/{id}/historico", Handler: atendente(120, historicoHTTP(b))},
