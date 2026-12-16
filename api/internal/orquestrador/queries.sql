@@ -174,3 +174,6 @@ WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
         ELSE m.usuario_id IS NULL OR m.usuario_id = sqlc.arg(usuario_id) END
 ORDER BY m.atualizada_em DESC
 LIMIT 500;
+
+-- name: VerCacoMemoria :one
+SELECT * FROM caco_memorias WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL;
