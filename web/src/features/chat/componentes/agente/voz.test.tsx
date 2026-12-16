@@ -146,6 +146,7 @@ describe("voz na conversa do agente", () => {
   it("ligado toca só a resposta nova e para ao desligar", async () => {
     const qc = montar();
     await screen.findByText("Resposta antiga.");
+    fireEvent.click(screen.getByRole("button", { name: "Menu do Caco" }));
     fireEvent.click(screen.getByRole("switch", { name: "Responder em voz" }));
     expect(localStorage.getItem("chat.agente.ouvirRespostas")).toBe("1");
     await chegaResposta(qc, "Nova resposta.");

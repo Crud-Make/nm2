@@ -4,7 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { useRelerPropostasAbertas } from "../../api/agente";
+import {
+  useNovaConversaDoAgente,
+  useRelerPropostasAbertas,
+} from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
 import {
   useMarcarLida,
@@ -14,6 +17,7 @@ import {
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
 import { Conectores } from "./conectores";
+import { ConversaPorVoz } from "./conversa-por-voz";
 import { IconeDoAgente } from "./icone-do-agente";
 import {
   ChaveOuvirRespostas,
@@ -21,6 +25,7 @@ import {
   useLerRespostaNova,
   useOuvirRespostas,
 } from "./ouvir-respostas";
+import { PainelDoCaco } from "./painel-do-caco";
 import { useRespondendo } from "./respondendo";
 
 function Historico(p: {
@@ -136,47 +141,115 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   );
 }
 
-function Anteriores(p: {
-  lista: ConversaChat[];
+// menu do Caco no canto do cabeçalho: junta as ações da conversa (Thiago, 16/12/2026)
+function MenuDoCaco(p: {
+  lista?: ConversaChat[];
   aberta: string;
-  aoAbrir: (c: ConversaChat) => void;
+  aoAbrir?: (c: ConversaChat) => void;
+  ouvir: boolean;
+  aoOuvir: (v: boolean) => void;
+  aoPainel: () => void;
+  aoVoz: () => void;
 }) {
   const [aberto, setAberto] = useState(false);
+  const [anteriores, setAnteriores] = useState(false);
+  const nova = useNovaConversaDoAgente();
+  const fechar = () => (setAberto(false), setAnteriores(false));
+  const item =
+    "block w-full truncate rounded px-2 py-1.5 text-left text-xs hover:bg-muted disabled:opacity-50";
   return (
-    <div className="relative">
+    <div className="relative ml-auto">
       <Button
         variante="contorno"
-        className="h-8 px-3 text-xs"
-        onClick={() => setAberto(!aberto)}
+        className="h-8 px-2"
+        aria-label="Menu do Caco"
+        aria-haspopup="menu"
+        aria-expanded={aberto}
+        onClick={() => (aberto ? fechar() : setAberto(true))}
       >
-        Conversas anteriores
+        <svg viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
       </Button>
       {aberto && (
-        <ul className="absolute right-0 z-20 mt-1 max-h-80 w-72 overflow-y-auto rounded-md border bg-background p-1 shadow-md">
-          {p.lista.length === 0 && (
-            <li className="px-2 py-1.5 text-xs text-muted-foreground">
-              Nenhuma conversa anterior.
-            </li>
+        <div
+          role="menu"
+          aria-label="Menu do Caco"
+          onKeyDown={(e) => e.key === "Escape" && fechar()}
+          className="absolute right-0 z-20 mt-1 w-72 rounded-md border bg-background p-1 shadow-md"
+        >
+          {p.aoAbrir && (
+            <button
+              type="button"
+              role="menuitem"
+              className={item}
+              disabled={nova.isPending}
+              onClick={() =>
+                nova.mutate(undefined, {
+                  onSuccess: (c) => (fechar(), p.aoAbrir?.(c)),
+                })
+              }
+            >
+              Nova conversa
+            </button>
           )}
-          {p.lista.map((c) => (
-            <li key={c.id}>
-              <button
-                type="button"
-                aria-current={c.id === p.aberta ? "true" : undefined}
-                className={cn(
-                  "block w-full truncate rounded px-2 py-1.5 text-left text-xs hover:bg-muted",
-                  c.id === p.aberta && "bg-muted",
-                )}
-                onClick={() => {
-                  setAberto(false);
-                  p.aoAbrir(c);
-                }}
-              >
-                {c.ultimaMensagem?.texto || c.nome}
-              </button>
-            </li>
-          ))}
-        </ul>
+          {nova.isError && (
+            <p role="alert" className="px-2 py-1 text-xs text-destructive">
+              Não foi possível abrir uma conversa nova. Tente de novo.
+            </p>
+          )}
+          {p.lista && p.aoAbrir && (
+            <button
+              type="button"
+              role="menuitem"
+              aria-expanded={anteriores}
+              className={item}
+              onClick={() => setAnteriores(!anteriores)}
+            >
+              Conversas anteriores
+            </button>
+          )}
+          {anteriores && p.lista && p.aoAbrir && (
+            <ul className="max-h-60 overflow-y-auto border-y py-1 pl-2">
+              {p.lista.length === 0 && (
+                <li className="px-2 py-1.5 text-xs text-muted-foreground">
+                  Nenhuma conversa anterior.
+                </li>
+              )}
+              {p.lista.map((c) => (
+                <li key={c.id}>
+                  <button
+                    type="button"
+                    aria-current={c.id === p.aberta ? "true" : undefined}
+                    className={cn(item, c.id === p.aberta && "bg-muted")}
+                    onClick={() => (fechar(), p.aoAbrir?.(c))}
+                  >
+                    {c.ultimaMensagem?.texto || c.nome}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            onClick={() => (fechar(), p.aoPainel())}
+          >
+            O que o Caco lembra e fez
+          </button>
+          <div className="px-2 py-1.5">
+            <ChaveOuvirRespostas ligado={p.ouvir} aoTrocar={p.aoOuvir} />
+          </div>
+          <button
+            type="button"
+            role="menuitem"
+            className={item}
+            onClick={() => (fechar(), p.aoVoz())}
+          >
+            Conversar por voz
+          </button>
+        </div>
       )}
     </div>
   );
@@ -200,6 +273,8 @@ export function ConversaDoAgente(p: {
     marcar(p.conversa.id);
   }, [p.conversa.id, marcar]);
   const [cheia, setCheia] = useState(false);
+  const [painel, setPainel] = useState(false);
+  const [voz, setVoz] = useState(false);
   useEffect(() => {
     if (!cheia) return;
     const sair = (e: KeyboardEvent) => e.key === "Escape" && setCheia(false);
@@ -232,14 +307,15 @@ export function ConversaDoAgente(p: {
             Inteligência Raiz
           </p>
         </div>
-        <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
-        {p.anteriores && p.aoAbrirAnterior && (
-          <Anteriores
-            lista={p.anteriores}
-            aberta={p.conversa.id}
-            aoAbrir={p.aoAbrirAnterior}
-          />
-        )}
+        <MenuDoCaco
+          lista={p.anteriores}
+          aberta={p.conversa.id}
+          aoAbrir={p.aoAbrirAnterior}
+          ouvir={ouvir.ligado}
+          aoOuvir={ouvir.trocar}
+          aoPainel={() => setPainel(true)}
+          aoVoz={() => (calar(), setVoz(true))}
+        />
         <Conectores />
         <Button
           variante="contorno"
@@ -249,7 +325,21 @@ export function ConversaDoAgente(p: {
           {cheia ? "Sair da tela cheia" : "Tela cheia"}
         </Button>
       </header>
-      <Miolo key={p.conversa.id} id={p.conversa.id} ouvir={ouvir.ligado} />
+      {painel ? (
+        <div className="flex min-h-0 flex-1 flex-col">
+          <Button
+            variante="contorno"
+            className="mx-4 h-8 w-fit px-3 text-xs"
+            onClick={() => setPainel(false)}
+          >
+            Voltar à conversa
+          </Button>
+          <PainelDoCaco />
+        </div>
+      ) : (
+        <Miolo key={p.conversa.id} id={p.conversa.id} ouvir={ouvir.ligado} />
+      )}
+      {voz && <ConversaPorVoz id={p.conversa.id} aoFechar={() => setVoz(false)} />}
     </section>
   );
 }
