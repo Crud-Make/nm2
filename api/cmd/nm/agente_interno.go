@@ -21,6 +21,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
+	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
@@ -46,6 +47,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	usuarios := usuario.New(pool)
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
 	leisMCP := mcpleis.Novo(cfg.LeisMCPURL, nil)
+	jurisMCP := mcpleis.Novo(cfg.MCPBrasilURL, nil)
 	agentes := orquestrador.Agentes{
 		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
@@ -57,12 +59,15 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
-		Acervo:        acervo.New(buscaHibrida(pool, m, leisMCP), m.modelo),
+		Acervo:        acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo),
 	}
 	if a := leis.New(leisMCP, m.modelo); a != nil {
 		agentes.Leis = a
+	}
+	if a := jurisprudencia.New(jurisMCP, m.modelo); a != nil {
+		agentes.Jurisprudencia = a
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
@@ -141,8 +146,9 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 	}
 }
 
-// buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp.
-func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP *mcpleis.Cliente) acervo.Buscar {
+// buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp e a
+// jurisprudência do mcp-brasil quando a pergunta pede precedente (spec 082).
+func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente) acervo.Buscar {
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
 		if cliente != "" {
 			if ps, err := controladoria.BuscarPasta(ctx, pool, t, cliente); err == nil && len(ps) == 1 {
@@ -157,10 +163,21 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP *mcpleis.Cliente) acerv
 			}
 			lei <- tl
 		}()
+		juris := make(chan []string, 1)
+		go func() {
+			tj, err := jurisprudencia.Trechos(ctx, jurisMCP, pergunta)
+			if err != nil {
+				slog.WarnContext(ctx, "acervo: jurisprudencia", "erro", err)
+			}
+			juris <- tj
+		}()
 		r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
 		ts := make([]acervo.Trecho, 0, len(r.Itens)+1)
 		for _, tl := range <-lei {
 			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
+		}
+		for _, tj := range <-juris {
+			ts = append(ts, acervo.Trecho{Conteudo: tj, Nota: 1, Fonte: jurisprudencia.Fonte})
 		}
 		for _, i := range r.Itens {
 			ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
