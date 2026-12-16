@@ -22,7 +22,10 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
     <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="space-y-1">
-          <h1 className="text-lg font-semibold">Conhecimento</h1>
+          <h1 className="flex items-center gap-2 text-lg font-semibold">
+            <img src="/caco.webp" alt="Caco" className="h-8 w-auto rounded-md bg-white px-2 py-1" />
+            <span>base de conhecimento</span>
+          </h1>
           <p className="text-sm text-muted-foreground">
             FAQ e documentos que o agente consulta antes de responder dúvida de
             fato.
