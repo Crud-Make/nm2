@@ -4696,7 +4696,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarCacoMemoria
-      summary: Corrige o texto ou o tipo de uma memória: a própria ou a do escritório (spec 078)
+      summary: "Corrige o texto ou o tipo de uma memória: a própria ou a do escritório (spec 078)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
