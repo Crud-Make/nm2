@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,8 +15,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
 
+// Cota do Gmail é por usuário por minuto: páginas de 25 com pausa, e a cota estourada espera sem contar tentativa.
+const (
+	pausaPaginaGmail = 30 * time.Second
+	esperaCotaGmail  = 2 * time.Minute
+)
+
 // HistoricoGmailArgs é o job que traz para a memória uma página dos e-mails dos últimos 90 dias (spec 086);
-// cada página põe a próxima na fila, então a leitura anda em lotes de 100 sem estourar a cota do Google.
+// cada página põe a próxima na fila, então a leitura anda em lotes de 25 sem estourar a cota do Google.
 type HistoricoGmailArgs struct {
 	TenantID string `json:"tenant_id"`
 	Pagina   string `json:"pagina"`
@@ -66,6 +73,9 @@ func (m *Modulo) lerHistoricoGmail(ctx context.Context, a HistoricoGmailArgs) er
 	if errors.Is(err, gmail.ErrRevogado) {
 		return river.JobCancel(err)
 	}
+	if errors.Is(err, gmail.ErrCota) {
+		return river.JobSnooze(esperaCotaGmail)
+	}
 	if err != nil {
 		return err
 	}
@@ -73,6 +83,9 @@ func (m *Modulo) lerHistoricoGmail(ctx context.Context, a HistoricoGmailArgs) er
 		e, err := cx.Mensagem(ctx, id)
 		if errors.Is(err, gmail.ErrNaoEncontrado) {
 			continue
+		}
+		if errors.Is(err, gmail.ErrCota) {
+			return river.JobSnooze(esperaCotaGmail) // volta a página; o que já entrou na memória não duplica
 		}
 		if err != nil {
 			return err // a página volta inteira; o que já entrou na memória não duplica
@@ -83,7 +96,8 @@ func (m *Modulo) lerHistoricoGmail(ctx context.Context, a HistoricoGmailArgs) er
 		slog.InfoContext(ctx, "histórico do gmail lido", "tenant_id", a.TenantID)
 		return nil
 	}
-	if _, err := m.fila.Insert(ctx, HistoricoGmailArgs{TenantID: a.TenantID, Pagina: proxima}, nil); err != nil {
+	if _, err := m.fila.Insert(ctx, HistoricoGmailArgs{TenantID: a.TenantID, Pagina: proxima},
+		&river.InsertOpts{ScheduledAt: time.Now().Add(pausaPaginaGmail)}); err != nil {
 		return fmt.Errorf("enfileirar próxima página do histórico: %w", err)
 	}
 	return nil

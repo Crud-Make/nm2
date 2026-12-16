@@ -1,6 +1,7 @@
 package gmail
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -177,6 +178,9 @@ func (c *Caixa) get(ctx context.Context, caminho string, v any) error {
 		return ErrRevogado
 	case resp.StatusCode != http.StatusOK:
 		corpo, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusForbidden && (bytes.Contains(corpo, []byte("ateLimitExceeded")) || bytes.Contains(corpo, []byte("uota"))) {
+			return fmt.Errorf("%w: %d", ErrCota, resp.StatusCode)
+		}
 		return fmt.Errorf("gmail respondeu %d: %s", resp.StatusCode, corpo)
 	}
 	if err := json.NewDecoder(resp.Body).Decode(v); err != nil {

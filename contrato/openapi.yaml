@@ -11086,7 +11086,7 @@ paths:
       summary: "Estado da conexão do Gmail do escritório (spec 067)"
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: admin
+      x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
@@ -11174,7 +11174,7 @@ paths:
       summary: "Estado da conexão do Google Drive do escritório (spec 076)"
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: admin
+      x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
