@@ -27,8 +27,8 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
     <li className={cn("flex flex-col", doAgente ? "items-start" : "items-end")}>
       <div
         className={cn(
-          "text-lg leading-relaxed",
-          doAgente ? "w-full" : "max-w-[85%] rounded-3xl bg-muted px-4 py-2.5",
+          "text-[15px] leading-relaxed",
+          doAgente ? "w-full" : "max-w-[85%] rounded-3xl bg-muted px-3.5 py-2",
         )}
       >
         {doAgente && <p className="sr-only">{NOME_DO_AGENTE}</p>}
