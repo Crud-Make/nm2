@@ -152,8 +152,9 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($4::uuid IS NULL OR f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
+  AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
 ORDER BY t.embedding <=> $1::text::vector
-LIMIT $5
+LIMIT $6
 `
 
 type BuscarTrechosParams struct {
@@ -161,6 +162,7 @@ type BuscarTrechosParams struct {
 	TenantID        pgtype.UUID
 	ModeloEmbedding string
 	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
 	K               int32
 }
 
@@ -179,6 +181,7 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 		arg.TenantID,
 		arg.ModeloEmbedding,
 		arg.AgenteID,
+		arg.ClienteID,
 		arg.K,
 	)
 	if err != nil {
@@ -206,7 +209,7 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', $6)::text, '&', '|'), '')::tsquery AS q
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', $7)::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
        (1 - (t.embedding <=> $1::text::vector))::real AS nota
@@ -219,8 +222,9 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($4::uuid IS NULL OR f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
+  AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
 ORDER BY ts_rank_cd(t.busca, c.q) DESC
-LIMIT $5
+LIMIT $6
 `
 
 type BuscarTrechosPorPalavraParams struct {
@@ -228,6 +232,7 @@ type BuscarTrechosPorPalavraParams struct {
 	TenantID        pgtype.UUID
 	ModeloEmbedding string
 	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
 	K               int32
 	Pergunta        string
 }
@@ -247,6 +252,7 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 		arg.TenantID,
 		arg.ModeloEmbedding,
 		arg.AgenteID,
+		arg.ClienteID,
 		arg.K,
 		arg.Pergunta,
 	)
@@ -297,10 +303,10 @@ func (q *Queries) CopiarFontesDoAgente(ctx context.Context, arg CopiarFontesDoAg
 }
 
 const criarFonte = `-- name: CriarFonte :one
-INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por)
+INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id)
 VALUES ($1, $2, $3, $4, $5,
-        $6, $7)
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em
+        $6, $7, $8, $9)
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id
 `
 
 type CriarFonteParams struct {
@@ -311,6 +317,8 @@ type CriarFonteParams struct {
 	HashConteudo string
 	NomeArquivo  pgtype.Text
 	CriadaPor    pgtype.UUID
+	ClienteID    pgtype.UUID
+	ProcessoID   pgtype.UUID
 }
 
 // Nome repetido entre as não arquivadas viola uq_fontes_conhecimento_nome (23505): o caso de uso responde 409.
@@ -323,6 +331,8 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 		arg.HashConteudo,
 		arg.NomeArquivo,
 		arg.CriadaPor,
+		arg.ClienteID,
+		arg.ProcessoID,
 	)
 	var i FontesConhecimento
 	err := row.Scan(
@@ -339,6 +349,8 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 		&i.CriadaPor,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.ClienteID,
+		&i.ProcessoID,
 	)
 	return i, err
 }
@@ -349,7 +361,7 @@ SET nome = coalesce($1, nome), texto = coalesce($2, texto),
     hash_conteudo = coalesce($3, hash_conteudo),
     estado = 'indexando', motivo = '', atualizada_em = now()
 WHERE tenant_id = $4 AND id = $5 AND estado <> 'arquivada'
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id
 `
 
 type EditarFonteParams struct {
@@ -385,6 +397,8 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 		&i.CriadaPor,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.ClienteID,
+		&i.ProcessoID,
 	)
 	return i, err
 }
@@ -451,7 +465,7 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 }
 
 const lerFonte = `-- name: LerFonte :one
-SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
+SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
@@ -477,6 +491,8 @@ type LerFonteRow struct {
 	CriadaPor     pgtype.UUID
 	CriadaEm      pgtype.Timestamptz
 	AtualizadaEm  pgtype.Timestamptz
+	ClienteID     pgtype.UUID
+	ProcessoID    pgtype.UUID
 	ModeloAtivo   pgtype.Text
 	HashAtivo     pgtype.Text
 	Trechos       int32
@@ -500,6 +516,8 @@ func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow
 		&i.CriadaPor,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.ClienteID,
+		&i.ProcessoID,
 		&i.ModeloAtivo,
 		&i.HashAtivo,
 		&i.Trechos,
@@ -661,17 +679,19 @@ SELECT EXISTS (
       AND ($2::uuid IS NULL OR f.id IN (
           SELECT fa.fonte_id FROM fontes_agente fa
           WHERE fa.tenant_id = $1 AND fa.agente_id = $2::uuid))
+  AND ($3::uuid IS NULL OR f.cliente_id = $3::uuid)
 )
 `
 
 type TemFontesParams struct {
-	TenantID pgtype.UUID
-	AgenteID pgtype.UUID
+	TenantID  pgtype.UUID
+	AgenteID  pgtype.UUID
+	ClienteID pgtype.UUID
 }
 
 // Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).
 func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temFontes, arg.TenantID, arg.AgenteID)
+	row := q.db.QueryRow(ctx, temFontes, arg.TenantID, arg.AgenteID, arg.ClienteID)
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err

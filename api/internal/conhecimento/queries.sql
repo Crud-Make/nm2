@@ -1,8 +1,8 @@
 -- name: CriarFonte :one
 -- Nome repetido entre as não arquivadas viola uq_fontes_conhecimento_nome (23505): o caso de uso responde 409.
-INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por)
+INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(tipo), sqlc.arg(texto), sqlc.arg(hash_conteudo),
-        sqlc.narg(nome_arquivo), sqlc.arg(criada_por))
+        sqlc.narg(nome_arquivo), sqlc.arg(criada_por), sqlc.narg(cliente_id), sqlc.narg(processo_id))
 RETURNING *;
 
 -- name: ListarFontes :many
@@ -88,6 +88,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -108,6 +109,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
 ORDER BY ts_rank_cd(t.busca, c.q) DESC
 LIMIT sqlc.arg(k);
 
@@ -119,6 +121,7 @@ SELECT EXISTS (
       AND (sqlc.narg(agente_id)::uuid IS NULL OR f.id IN (
           SELECT fa.fonte_id FROM fontes_agente fa
           WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
 );
 
 -- name: LerFontesAgente :many

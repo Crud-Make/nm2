@@ -269,12 +269,13 @@ WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id AND chave_idempotencia
 SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL);
 
 -- name: ListarAnexos :many
-SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, a.tipo, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
+SELECT a.id, a.nome, a.origem, a.versao, a.criado_em, a.tipo, a.processo_id, m.mime, coalesce(m.tamanho, 0)::bigint AS tamanho,
        a.enviado_por, coalesce(u.nome, '')::text AS enviado_por_nome
 FROM anexos_cliente a
 JOIN midias m ON m.tenant_id = a.tenant_id AND m.id = a.midia_id
 LEFT JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = a.enviado_por
 WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id
+  AND (sqlc.narg(processo_id)::uuid IS NULL OR a.processo_id = sqlc.narg(processo_id)::uuid)
 ORDER BY a.criado_em DESC, a.id DESC
 LIMIT 200;
 
@@ -343,3 +344,65 @@ WITH alvo AS (
     RETURNING itens_barema.id
 )
 SELECT alvo.cliente_id, EXISTS (SELECT 1 FROM mudou)::boolean AS mudou FROM alvo;
+
+-- name: InserirAnexoDaPasta :one
+-- Spec 077: importação e Caco (origem importacao/agente), com processo opcional; processo de outro cliente (pelo contato)
+-- fica nulo.
+-- Mesmo hash na mesma pasta não insere: nenhuma linha volta e quem chama busca por AnexoPorHash.
+INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, enviado_por, tipo, processo_id, hash_arquivo)
+SELECT c.tenant_id, c.id, @nome, @midia_id, @origem, sqlc.narg(enviado_por), sqlc.narg(tipo), p.id, sqlc.narg(hash_arquivo)
+FROM clientes c
+LEFT JOIN processos p ON p.tenant_id = c.tenant_id AND p.id = sqlc.narg(processo_id)::uuid
+    AND EXISTS (SELECT 1 FROM clientes_contatos cc
+                WHERE cc.tenant_id = c.tenant_id AND cc.cliente_id = c.id AND cc.contato_id = p.contato_id)
+WHERE c.tenant_id = @tenant_id AND c.id = @cliente_id AND c.arquivado_em IS NULL
+ON CONFLICT (tenant_id, cliente_id, hash_arquivo) WHERE hash_arquivo IS NOT NULL DO NOTHING
+RETURNING id, processo_id, criado_em;
+
+-- name: AnexoPorHash :one
+SELECT id, processo_id FROM anexos_cliente
+WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id AND hash_arquivo = @hash_arquivo;
+
+-- name: DefinirProcessoAnexo :execrows
+-- Spec 077: nulo solta; o processo tem de ser do mesmo cliente do anexo (0 linhas = anexo ou processo alheio).
+UPDATE anexos_cliente a SET processo_id = sqlc.narg(processo_id)::uuid
+WHERE a.tenant_id = @tenant_id AND a.cliente_id = @cliente_id AND a.id = @id
+  AND (sqlc.narg(processo_id)::uuid IS NULL OR EXISTS (
+      SELECT 1 FROM processos p WHERE p.tenant_id = a.tenant_id AND p.id = sqlc.narg(processo_id)::uuid
+        AND EXISTS (SELECT 1 FROM clientes_contatos cc
+                    WHERE cc.tenant_id = a.tenant_id AND cc.cliente_id = a.cliente_id AND cc.contato_id = p.contato_id)));
+
+-- name: InserirPendencia :one
+-- Chave repetida na mesma pasta não duplica: devolve a existente.
+INSERT INTO pendencias_cliente (tenant_id, cliente_id, tipo, descricao, chave)
+VALUES (@tenant_id, @cliente_id, @tipo, @descricao, sqlc.narg(chave))
+ON CONFLICT (tenant_id, cliente_id, chave) WHERE chave IS NOT NULL DO UPDATE SET chave = EXCLUDED.chave
+RETURNING id, criado_em;
+
+-- name: ListarPendencias :many
+-- Abertas primeiro, mais novas no topo.
+SELECT id, tipo, descricao, criado_em, resolvida_em, resolvida_por
+FROM pendencias_cliente
+WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id
+ORDER BY resolvida_em IS NOT NULL, criado_em DESC
+LIMIT 200;
+
+-- name: ResolverPendencia :execrows
+-- 0 linhas: já resolvida, de outra pasta ou de outro escritório.
+UPDATE pendencias_cliente SET resolvida_em = now(), resolvida_por = sqlc.narg(usuario_id)
+WHERE tenant_id = @tenant_id AND cliente_id = @cliente_id AND id = @id AND resolvida_em IS NULL;
+
+-- name: InserirHistorico :exec
+-- autor_id nulo + autor_nome 'Caco' para o agente. Chave repetida não duplica (reimportação).
+INSERT INTO clientes_historico (tenant_id, cliente_id, autor_id, autor_nome, acao, antes, depois, chave)
+VALUES (@tenant_id, @cliente_id, sqlc.narg(autor_id), @autor_nome, @acao, sqlc.narg(antes), sqlc.narg(depois), sqlc.narg(chave))
+ON CONFLICT (tenant_id, cliente_id, chave) WHERE chave IS NOT NULL DO NOTHING;
+
+-- name: ListarHistorico :many
+SELECT h.id, h.acao, h.antes, h.depois, h.autor_id,
+       coalesce(nullif(h.autor_nome, ''), u.nome, '')::text AS autor_nome, h.criado_em
+FROM clientes_historico h
+LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.autor_id
+WHERE h.tenant_id = @tenant_id AND h.cliente_id = @cliente_id
+ORDER BY h.criado_em DESC, h.id DESC
+LIMIT 200;

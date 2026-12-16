@@ -67,6 +67,8 @@ type AnexosCliente struct {
 	ChaveIdempotencia pgtype.UUID
 	CriadoEm          pgtype.Timestamptz
 	Tipo              pgtype.Text
+	ProcessoID        pgtype.UUID
+	HashArquivo       pgtype.Text
 }
 
 type ArquivoMinuta struct {
@@ -520,6 +522,19 @@ type ClientesEvento struct {
 	De        pgtype.Text
 	Para      pgtype.Text
 	AutorID   pgtype.UUID
+	CriadoEm  pgtype.Timestamptz
+}
+
+type ClientesHistorico struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	ClienteID pgtype.UUID
+	AutorID   pgtype.UUID
+	AutorNome string
+	Acao      string
+	Antes     []byte
+	Depois    []byte
+	Chave     pgtype.Text
 	CriadoEm  pgtype.Timestamptz
 }
 
@@ -1043,6 +1058,8 @@ type FontesConhecimento struct {
 	CriadaPor     pgtype.UUID
 	CriadaEm      pgtype.Timestamptz
 	AtualizadaEm  pgtype.Timestamptz
+	ClienteID     pgtype.UUID
+	ProcessoID    pgtype.UUID
 }
 
 type FontesDeLead struct {
@@ -1748,6 +1765,18 @@ type PedidosAgenteInterno struct {
 	Ferramentas   []string
 	CustoCentavos int32
 	CriadaEm      pgtype.Timestamptz
+}
+
+type PendenciasCliente struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	ClienteID    pgtype.UUID
+	Tipo         string
+	Descricao    string
+	Chave        pgtype.Text
+	CriadoEm     pgtype.Timestamptz
+	ResolvidaEm  pgtype.Timestamptz
+	ResolvidaPor pgtype.UUID
 }
 
 type PerfisEscritaPeca struct {
