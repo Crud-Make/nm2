@@ -15688,7 +15688,7 @@ paths:
       summary: Materiais da base de conhecimento do escritório, com o estado da indexação (spec 022)
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: atendente
+      x-papel: gestor
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
@@ -15886,7 +15886,7 @@ paths:
       summary: "Busca na base como o agente: até 10 trechos com nota ≥ 0,40, só nas fontes prontas"
       security: [{ sessao: [] }]
       x-auth: sessao
-      x-papel: atendente
+      x-papel: gestor
       x-tenant: sessao
       x-limites: { rate-limit: "12/min por sessao", corpo-max: 4096 }
       x-externos: [openai]
