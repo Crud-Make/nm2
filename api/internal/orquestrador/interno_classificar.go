@@ -25,9 +25,10 @@ Domínios:
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
+- acervo: histórico do ClickUp, Espaços, tarefas antigas e comentários, quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|nenhum>", "confianca": <0 a 1>}.`
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|nenhum>", "confianca": <0 a 1>}.`
 
 var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 
@@ -51,7 +52,7 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (stri
 		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo:
 		if saida.Confianca >= confiancaMinimaInterna {
 			return saida.Dominio, resp.Uso, nil
 		}
