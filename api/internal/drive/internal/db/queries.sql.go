@@ -32,6 +32,31 @@ func (q *Queries) ApagarConta(ctx context.Context, tenantID pgtype.UUID) error {
 	return err
 }
 
+const arquivosSemFonte = `-- name: ArquivosSemFonte :many
+SELECT arquivo_id FROM drive_arquivos WHERE tenant_id = $1 AND fonte_id IS NULL ORDER BY arquivo_id
+`
+
+// Pulados pelo importador, para o `nm drive-reprocessar` tentar de novo.
+func (q *Queries) ArquivosSemFonte(ctx context.Context, tenantID pgtype.UUID) ([]string, error) {
+	rows, err := q.db.Query(ctx, arquivosSemFonte, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var arquivo_id string
+		if err := rows.Scan(&arquivo_id); err != nil {
+			return nil, err
+		}
+		items = append(items, arquivo_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const avancarCursor = `-- name: AvancarCursor :exec
 UPDATE drive_contas SET cursor = $1 WHERE tenant_id = $2 AND cursor < $1
 `

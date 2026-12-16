@@ -117,6 +117,11 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 	if !precisa(achou, reg.ModificadoEm.Time, a) {
 		return nil
 	}
+	return m.importarUm(ctx, quem, a, reg.FonteID, c)
+}
+
+// importarUm baixa e envia o arquivo sem olhar a versão já tratada; anterior é a fonte a arquivar (pode ser nula).
+func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdrive.Arquivo, anterior pgtype.UUID, c *caminhos) error {
 	pular := func(motivo string) error { return m.gravar(ctx, quem.TenantID, a, pgtype.UUID{}, motivo) }
 	if !a.Importavel() {
 		return pular(a.MotivoDoPulo())
@@ -130,8 +135,8 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 	case err != nil:
 		return err
 	}
-	if reg.FonteID.Valid {
-		if err := m.base.Arquivar(ctx, quem.TenantID, reg.FonteID); err != nil {
+	if anterior.Valid {
+		if err := m.base.Arquivar(ctx, quem.TenantID, anterior); err != nil {
 			slog.WarnContext(ctx, "drive: versão anterior não arquivada", "tenant_id", quem.TenantID.String(), "erro", err)
 		}
 	}

@@ -33,3 +33,7 @@ ON CONFLICT (tenant_id, arquivo_id) DO UPDATE SET modificado_em = EXCLUDED.modif
 -- name: AdminMaisAntigo :one
 -- A fonte precisa de um autor (criada_por): o admin mais antigo do escritório.
 SELECT id FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
+
+-- name: ArquivosSemFonte :many
+-- Pulados pelo importador, para o `nm drive-reprocessar` tentar de novo.
+SELECT arquivo_id FROM drive_arquivos WHERE tenant_id = sqlc.arg(tenant_id) AND fonte_id IS NULL ORDER BY arquivo_id;
