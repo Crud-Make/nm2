@@ -113,6 +113,9 @@ export function criarHandlersDeConexoes({
         erro: "reconectar",
       }),
     ),
+    http.get("*/v1/conexoes/drive", () =>
+      HttpResponse.json({ configurada: true, conectada: false }),
+    ),
     http.post("*/v1/conexoes/outlook", () => HttpResponse.json(aguardando)),
     http.get("*/v1/conexoes/outlook", () => HttpResponse.json(passos.shift() ?? aguardando)),
     http.get("*/v1/conexoes/evolution", () =>

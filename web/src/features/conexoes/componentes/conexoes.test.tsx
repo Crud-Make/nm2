@@ -41,7 +41,7 @@ describe("TelaDeConexoes", () => {
     expect(screen.getByText("Vence logo")).toBeTruthy();
     expect(screen.getByText("Caiu")).toBeTruthy();
     // 4 cartões + Gmail, WhatsApp (QR code), Avisar outro sistema e Automações (só admin) + Receber leads
-    expect(screen.getAllByRole("region")).toHaveLength(9);
+    expect(screen.getAllByRole("region")).toHaveLength(10);
     // Gmail com o token revogado pede para conectar de novo
     expect(
       await screen.findByRole("button", { name: "Reconectar" }),

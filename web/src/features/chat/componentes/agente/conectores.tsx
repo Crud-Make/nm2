@@ -4,13 +4,13 @@ import type { components } from "@/api/esquema";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
+import { useConexoesDoEscritorio, useSouAdmin } from "../../api/conectores";
 import {
-  useConectarGmail,
-  useConexoesDoEscritorio,
-  useDesconectarGmail,
-  useGmailDoEscritorio,
-  useSouAdmin,
-} from "../../api/conectores";
+  useConectarGoogle,
+  useDesconectarGoogle,
+  useServicoGoogle,
+  type ServicoGoogle,
+} from "../../api/google";
 
 type Conexao = components["schemas"]["Conexao"];
 
@@ -51,16 +51,22 @@ function Linha(p: {
   );
 }
 
-function LinhaDoGmail({ admin }: { admin: boolean }) {
-  const gmail = useGmailDoEscritorio();
-  const conectar = useConectarGmail();
-  const desconectar = useDesconectarGmail();
+const NOMES_GOOGLE: Record<ServicoGoogle, string> = {
+  gmail: "Gmail",
+  drive: "Google Drive",
+};
+
+function LinhaDoGoogle({ s, admin }: { s: ServicoGoogle; admin: boolean }) {
+  const nome = NOMES_GOOGLE[s];
+  const gmail = useServicoGoogle(s);
+  const conectar = useConectarGoogle(s);
+  const desconectar = useDesconectarGoogle(s);
   const d = gmail.data;
   if (d === undefined) {
     return (
       <Linha
-        nome="Gmail"
-        situacao={gmail.isError ? "Não foi possível ler o Gmail" : "Lendo…"}
+        nome={nome}
+        situacao={gmail.isError ? `Não foi possível ler o ${nome}` : "Lendo…"}
         atencao={gmail.isError}
       />
     );
@@ -68,7 +74,7 @@ function LinhaDoGmail({ admin }: { admin: boolean }) {
   if (!d.configurada)
     return (
       <Linha
-        nome="Gmail"
+        nome={nome}
         situacao="Não configurado neste servidor"
         atencao={false}
       />
@@ -95,7 +101,7 @@ function LinhaDoGmail({ admin }: { admin: boolean }) {
   return (
     <>
       <Linha
-        nome="Gmail"
+        nome={nome}
         conta={d.endereco}
         situacao={
           !d.conectada
@@ -111,7 +117,7 @@ function LinhaDoGmail({ admin }: { admin: boolean }) {
         <p role="alert" className="pb-2 text-xs text-atencao">
           {conectar.isError
             ? "Não foi possível abrir o Google."
-            : "Não foi possível desconectar o Gmail."}
+            : `Não foi possível desconectar o ${nome}.`}
         </p>
       )}
     </>
@@ -164,7 +170,8 @@ function Lista({ admin }: { admin: boolean }) {
           }
         />
       ))}
-      <LinhaDoGmail admin={admin} />
+      <LinhaDoGoogle s="gmail" admin={admin} />
+      <LinhaDoGoogle s="drive" admin={admin} />
     </ul>
   );
 }

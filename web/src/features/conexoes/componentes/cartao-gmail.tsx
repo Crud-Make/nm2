@@ -1,13 +1,28 @@
 import { Button } from "@/ui/button";
 
-import { useConectarGmail, useDesconectarGmail, useGmail } from "../api/gmail";
+import {
+  useConectarGoogle,
+  useDesconectarGoogle,
+  useServicoGoogle,
+  type ServicoGoogle,
+} from "../api/gmail";
 import { COLUNAS } from "./cartao";
 
-// Gmail do escritório (spec 067): a IA lê as movimentações que chegam nele, como no Outlook
-export function CartaoGmail() {
-  const gmail = useGmail();
-  const conectar = useConectarGmail();
-  const desconectar = useDesconectarGmail();
+const NOMES: Record<ServicoGoogle, string> = {
+  gmail: "Gmail",
+  drive: "Google Drive",
+};
+
+// Gmail (spec 067) e Google Drive do escritório; resultado é a volta do Google (?gmail=ok|erro, ?drive=ok|erro)
+export function CartaoGoogle(p: {
+  s: ServicoGoogle;
+  admin: boolean;
+  resultado?: "ok" | "erro";
+}) {
+  const nome = NOMES[p.s];
+  const gmail = useServicoGoogle(p.s);
+  const conectar = useConectarGoogle(p.s);
+  const desconectar = useDesconectarGoogle(p.s);
   const d = gmail.data;
   const situacao =
     d === undefined
@@ -22,9 +37,9 @@ export function CartaoGmail() {
             ? "Caiu: conecte de novo"
             : "Conectado";
   return (
-    <section aria-label="Gmail" className="py-4">
+    <section aria-label={nome} className="py-4">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">Gmail</h2>
+        <h2 className="font-semibold">{nome}</h2>
         <p className="text-sm">{d?.endereco ?? "—"}</p>
         <p
           className={`text-sm ${d?.erro !== undefined ? "text-atencao" : "text-muted-foreground"}`}
@@ -33,7 +48,7 @@ export function CartaoGmail() {
         </p>
         <span />
         <div className="mt-2 flex gap-2 md:mt-0 md:justify-self-end">
-          {d?.configurada === true &&
+          {p.admin && d?.configurada === true &&
             (!d.conectada || d.erro !== undefined) && (
               <Button
                 disabled={conectar.isPending}
@@ -42,7 +57,7 @@ export function CartaoGmail() {
                 {d.conectada ? "Reconectar" : "Conectar com o Google"}
               </Button>
             )}
-          {d?.conectada === true && (
+          {p.admin && d?.conectada === true && (
             <Button
               variante="contorno"
               disabled={desconectar.isPending}
@@ -53,6 +68,21 @@ export function CartaoGmail() {
           )}
         </div>
       </div>
+      {p.resultado === "ok" && (
+        <p role="status" className="mt-2 text-sm">
+          {nome} conectado.
+        </p>
+      )}
+      {p.resultado === "erro" && (
+        <p role="alert" className="mt-2 text-sm text-atencao">
+          O Google não autorizou o {nome}. Tente de novo.
+        </p>
+      )}
+      {desconectar.isError && (
+        <p role="alert" className="mt-2 text-sm text-atencao">
+          Não foi possível desconectar o {nome}.
+        </p>
+      )}
       {conectar.isError && (
         <p role="alert" className="mt-2 text-sm text-atencao">
           Não foi possível abrir o Google.
