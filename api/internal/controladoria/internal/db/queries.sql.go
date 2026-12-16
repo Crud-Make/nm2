@@ -195,7 +195,7 @@ func (q *Queries) AtribuirModeloBarema(ctx context.Context, arg AtribuirModeloBa
 }
 
 const buscarCliente = `-- name: BuscarCliente :one
-SELECT id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor FROM clientes
+SELECT id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, processamento_autorizado, processamento_alterado_em FROM clientes
 WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL
 `
 
@@ -235,6 +235,8 @@ func (q *Queries) BuscarCliente(ctx context.Context, arg BuscarClienteParams) (C
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.Cor,
+		&i.ProcessamentoAutorizado,
+		&i.ProcessamentoAlteradoEm,
 	)
 	return i, err
 }
@@ -326,7 +328,7 @@ VALUES ($1, $2, $3, $4, $5, $6, $7,
         $12)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, processamento_autorizado, processamento_alterado_em, (xmax = 0)::boolean AS criada
 `
 
 type CriarClienteParams struct {
@@ -345,34 +347,36 @@ type CriarClienteParams struct {
 }
 
 type CriarClienteRow struct {
-	ID                pgtype.UUID
-	TenantID          pgtype.UUID
-	Nome              string
-	CpfCnpj           pgtype.Text
-	Nascimento        pgtype.Date
-	Telefone          pgtype.Text
-	Email             pgtype.Text
-	Rg                pgtype.Text
-	EstadoCivil       pgtype.Text
-	Profissao         pgtype.Text
-	Endereco          pgtype.Text
-	Cep               pgtype.Text
-	Area              pgtype.Text
-	Status            string
-	AdvogadoID        pgtype.UUID
-	EstagiarioID      pgtype.UUID
-	NumeroContrato    pgtype.Text
-	PalavrasChave     pgtype.Text
-	Titulo            pgtype.Text
-	Descricao         pgtype.Text
-	PrazoEstimado     pgtype.Date
-	Urgencia          string
-	ChaveIdempotencia pgtype.Text
-	ArquivadoEm       pgtype.Timestamptz
-	CriadoEm          pgtype.Timestamptz
-	AtualizadoEm      pgtype.Timestamptz
-	Cor               pgtype.Text
-	Criada            bool
+	ID                      pgtype.UUID
+	TenantID                pgtype.UUID
+	Nome                    string
+	CpfCnpj                 pgtype.Text
+	Nascimento              pgtype.Date
+	Telefone                pgtype.Text
+	Email                   pgtype.Text
+	Rg                      pgtype.Text
+	EstadoCivil             pgtype.Text
+	Profissao               pgtype.Text
+	Endereco                pgtype.Text
+	Cep                     pgtype.Text
+	Area                    pgtype.Text
+	Status                  string
+	AdvogadoID              pgtype.UUID
+	EstagiarioID            pgtype.UUID
+	NumeroContrato          pgtype.Text
+	PalavrasChave           pgtype.Text
+	Titulo                  pgtype.Text
+	Descricao               pgtype.Text
+	PrazoEstimado           pgtype.Date
+	Urgencia                string
+	ChaveIdempotencia       pgtype.Text
+	ArquivadoEm             pgtype.Timestamptz
+	CriadoEm                pgtype.Timestamptz
+	AtualizadoEm            pgtype.Timestamptz
+	Cor                     pgtype.Text
+	ProcessamentoAutorizado bool
+	ProcessamentoAlteradoEm pgtype.Timestamptz
+	Criada                  bool
 }
 
 // Pasta nova nasce em falta_documento (cenário 8). Repetir o Idempotency-Key devolve a pasta já criada (cenário 43):
@@ -422,6 +426,8 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cri
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.Cor,
+		&i.ProcessamentoAutorizado,
+		&i.ProcessamentoAlteradoEm,
 		&i.Criada,
 	)
 	return i, err
@@ -1670,7 +1676,7 @@ func (q *Queries) TravarClienteParaApagar(ctx context.Context, arg TravarCliente
 }
 
 const verPasta = `-- name: VerPasta :one
-SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, c.cor, adv.nome AS advogado_nome, est.nome AS estagiario_nome
+SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, c.cor, c.processamento_autorizado, c.processamento_alterado_em, adv.nome AS advogado_nome, est.nome AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -1683,35 +1689,37 @@ type VerPastaParams struct {
 }
 
 type VerPastaRow struct {
-	ID                pgtype.UUID
-	TenantID          pgtype.UUID
-	Nome              string
-	CpfCnpj           pgtype.Text
-	Nascimento        pgtype.Date
-	Telefone          pgtype.Text
-	Email             pgtype.Text
-	Rg                pgtype.Text
-	EstadoCivil       pgtype.Text
-	Profissao         pgtype.Text
-	Endereco          pgtype.Text
-	Cep               pgtype.Text
-	Area              pgtype.Text
-	Status            string
-	AdvogadoID        pgtype.UUID
-	EstagiarioID      pgtype.UUID
-	NumeroContrato    pgtype.Text
-	PalavrasChave     pgtype.Text
-	Titulo            pgtype.Text
-	Descricao         pgtype.Text
-	PrazoEstimado     pgtype.Date
-	Urgencia          string
-	ChaveIdempotencia pgtype.Text
-	ArquivadoEm       pgtype.Timestamptz
-	CriadoEm          pgtype.Timestamptz
-	AtualizadoEm      pgtype.Timestamptz
-	Cor               pgtype.Text
-	AdvogadoNome      pgtype.Text
-	EstagiarioNome    pgtype.Text
+	ID                      pgtype.UUID
+	TenantID                pgtype.UUID
+	Nome                    string
+	CpfCnpj                 pgtype.Text
+	Nascimento              pgtype.Date
+	Telefone                pgtype.Text
+	Email                   pgtype.Text
+	Rg                      pgtype.Text
+	EstadoCivil             pgtype.Text
+	Profissao               pgtype.Text
+	Endereco                pgtype.Text
+	Cep                     pgtype.Text
+	Area                    pgtype.Text
+	Status                  string
+	AdvogadoID              pgtype.UUID
+	EstagiarioID            pgtype.UUID
+	NumeroContrato          pgtype.Text
+	PalavrasChave           pgtype.Text
+	Titulo                  pgtype.Text
+	Descricao               pgtype.Text
+	PrazoEstimado           pgtype.Date
+	Urgencia                string
+	ChaveIdempotencia       pgtype.Text
+	ArquivadoEm             pgtype.Timestamptz
+	CriadoEm                pgtype.Timestamptz
+	AtualizadoEm            pgtype.Timestamptz
+	Cor                     pgtype.Text
+	ProcessamentoAutorizado bool
+	ProcessamentoAlteradoEm pgtype.Timestamptz
+	AdvogadoNome            pgtype.Text
+	EstagiarioNome          pgtype.Text
 }
 
 // A pasta com o nome dos responsáveis por join (spec 031-B, cenários 15, 18 e 23).
@@ -1746,6 +1754,8 @@ func (q *Queries) VerPasta(ctx context.Context, arg VerPastaParams) (VerPastaRow
 		&i.CriadoEm,
 		&i.AtualizadoEm,
 		&i.Cor,
+		&i.ProcessamentoAutorizado,
+		&i.ProcessamentoAlteradoEm,
 		&i.AdvogadoNome,
 		&i.EstagiarioNome,
 	)
