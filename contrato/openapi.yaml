@@ -4622,7 +4622,7 @@ components:
       additionalProperties: false
       required: [modo, titulo, paragrafos, blocos, aviso, geradoEm]
       properties:
-        modo: { type: string, enum: [resumo, perguntas] }
+        modo: { type: string, enum: [resumo, perguntas, livre] }
         titulo: { type: string }
         paragrafos: { type: array, items: { type: string } }
         blocos:
@@ -17901,10 +17901,10 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "10/min por sessao", corpo-max: 256 }
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 131072 }
       x-externos: [anthropic]
       x-agente: nao
-      x-agente-motivo: "preparo que a pessoa pede no clique da aba da audiência (Embedded AI Agent, spec 055); rascunho, a palavra final é do advogado"
+      x-agente-motivo: "preparo que a pessoa pede no clique da aba ou da agenda da audiência (Embedded AI Agent, specs 055 e 079); rascunho, a palavra final é do advogado"
       parameters:
         - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
       requestBody:
@@ -17916,7 +17916,9 @@ paths:
               additionalProperties: false
               required: [modo]
               properties:
-                modo: { type: string, enum: [resumo, perguntas] }
+                modo: { type: string, enum: [resumo, perguntas, livre], description: "livre segue o comando (spec 079); sem comando é 422" }
+                textoDoProcesso: { type: string, maxLength: 100000, description: "trecho do processo colado ou tirado de PDF pela equipe; material de consulta (spec 079)" }
+                comando: { type: string, maxLength: 2000, description: "o que a IA deve fazer; no livre, de 3 a 2000 caracteres (spec 079)" }
       responses:
         "200":
           description: Preparo da audiência pela IA

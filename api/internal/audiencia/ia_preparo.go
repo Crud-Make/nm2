@@ -21,11 +21,11 @@ const (
 	ModoResumo       = "resumo"
 	ModoPerguntas    = "perguntas"
 	maxBlocosPreparo = 4
-	corpoMaxPreparo  = 256
+	corpoMaxPreparo  = 131072
 )
 
 // errModoInvalido vira 422 sem chamar a IA (index.ts:93-95).
-var errModoInvalido = errors.New("modo deve ser resumo ou perguntas")
+var errModoInvalido = errors.New("modo deve ser resumo, perguntas ou livre")
 
 // Bloco é um grupo do preparo: "Pontos de atenção" ou "Ao cliente", com os itens.
 type Bloco struct {
@@ -43,10 +43,11 @@ type Preparo struct {
 	GeradoEm   time.Time `json:"geradoEm"`
 }
 
-// Preparar lê a audiência do tenant, o processo, o barema e as testemunhas e pede o preparo à IA (spec 055, parte B).
-func Preparar(ctx context.Context, b Banco, a *processo.Assistente, tenant, id pgtype.UUID, modo string, agora time.Time) (Preparo, error) {
-	if modo != ModoResumo && modo != ModoPerguntas {
-		return Preparo{}, errModoInvalido
+// Preparar lê a audiência do tenant, o processo, o barema e as testemunhas, junta o texto colado e o comando
+// da equipe e pede o preparo à IA (spec 055, parte B, e spec 079).
+func Preparar(ctx context.Context, b Banco, a *processo.Assistente, tenant, id pgtype.UUID, pp PedidoDePreparo, agora time.Time) (Preparo, error) {
+	if err := pp.validar(); err != nil {
+		return Preparo{}, err
 	}
 	d, err := Ver(ctx, b, tenant, id)
 	if err != nil {
@@ -60,16 +61,13 @@ func Preparar(ctx context.Context, b Banco, a *processo.Assistente, tenant, id p
 	if err != nil {
 		return Preparo{}, err
 	}
-	instrucao := instrucaoResumo
-	if modo == ModoPerguntas {
-		instrucao = instrucaoPerguntas
-	}
 	var p Preparo
-	pedido := processo.Pedido{Onde: "preparo da audiência", Instrucao: instrucao, Contexto: contextoDoPreparo(d, ficha, ts, agora), MaxTokens: 1600}
+	pedido := processo.Pedido{Onde: "preparo da audiência", Instrucao: pp.instrucao(),
+		Contexto: contextoDoPreparo(d, ficha, ts, agora) + pp.complemento(), MaxTokens: 2400}
 	if err := a.PedirJSON(ctx, tenant, pedido, &p); err != nil {
 		return Preparo{}, err
 	}
-	return normalizarPreparo(p, modo, agora), nil
+	return normalizarPreparo(p, pp.Modo, agora), nil
 }
 
 // fichaDoProcesso devolve nil quando a audiência não tem processo cadastrado (index.ts:151).
@@ -118,14 +116,12 @@ func prepararHTTP(b Banco, a *processo.Assistente) http.HandlerFunc {
 			responderPreparo(w, r, Preparo{}, err)
 			return
 		}
-		var corpo struct {
-			Modo string `json:"modo"`
-		}
+		var corpo PedidoDePreparo
 		if err := lerCorpo(r, &corpo); err != nil {
 			recusarCorpo(w, err)
 			return
 		}
-		p, err := Preparar(r.Context(), b, a, tenant, id, corpo.Modo, time.Now())
+		p, err := Preparar(r.Context(), b, a, tenant, id, corpo, time.Now())
 		responderPreparo(w, r, p, err)
 	}
 }
@@ -134,7 +130,9 @@ func responderPreparo(w http.ResponseWriter, r *http.Request, p Preparo, err err
 	e, eia := errors.AsType[*processo.ErroIA](err)
 	switch {
 	case errors.Is(err, errModoInvalido):
-		sessao.Problema(w, http.StatusUnprocessableEntity, "Escolha resumo ou perguntas.")
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Escolha resumo, perguntas ou livre.")
+	case errors.Is(err, errSemComando), errors.Is(err, errTextoLongo), errors.Is(err, errComandoLong):
+		sessao.Problema(w, http.StatusUnprocessableEntity, err.Error())
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
 	case eia:

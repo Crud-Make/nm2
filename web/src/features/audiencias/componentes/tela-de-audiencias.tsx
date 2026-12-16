@@ -3,6 +3,7 @@ import { useDeferredValue, useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
+import { AgendaDaSemana } from "./agenda/agenda-da-semana";
 import { useAudiencias, useProximaAudiencia, type FiltrosDaApi } from "../api/audiencias";
 import { diaDe, inicioDoDia, proximoMes, somarDias } from "../datas";
 import { FiltrosDasAudiencias, type Filtros, type Vista } from "./filtros-das-audiencias";
@@ -129,7 +130,28 @@ function Vazio() {
   );
 }
 
-function Audiencias({ recorte, aoAbrir, aoMudarMes, aoEscolherDia }: Conteudo) {
+function Agenda({ recorte, aoAbrir }: Pick<Conteudo, "recorte" | "aoAbrir">) {
+  const { filtros } = recorte;
+  const busca = useDeferredValue(filtros.busca.trim());
+  return (
+    <AgendaDaSemana
+      aoAbrirPagina={aoAbrir}
+      filtros={{
+        tipo: filtros.tipo,
+        status: filtros.status,
+        advogado: filtros.advogado,
+        pendencias: filtros.pendencias,
+        busca: busca === "" ? undefined : busca,
+      }}
+    />
+  );
+}
+
+function Audiencias(p: Conteudo) {
+  return p.recorte.vista === "agenda" ? <Agenda {...p} /> : <ListaOuMes {...p} />;
+}
+
+function ListaOuMes({ recorte, aoAbrir, aoMudarMes, aoEscolherDia }: Conteudo) {
   const lista = useLista(recorte);
   if (lista.isPending) return <Esqueletos />;
   if (lista.isError) {
@@ -174,7 +196,7 @@ function Proxima({ aoAbrir }: { aoAbrir: (id: string) => void }) {
 export function TelaDeAudiencias({ aoAbrir }: { aoAbrir: (id: string) => void }) {
   const [recorte, setRecorte] = useState<Recorte>(() => ({
     filtros: INICIAIS,
-    vista: "lista",
+    vista: "agenda",
     mes: diaDe(new Date()).slice(0, 7),
   }));
   const mudar = (mudanca: Partial<Recorte>) => setRecorte((atual) => ({ ...atual, ...mudanca }));

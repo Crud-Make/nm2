@@ -100,3 +100,42 @@ export function porDia<T extends { dataHora: string }>(itens: T[]): Map<string, 
   }
   return grupos;
 }
+
+// segunda-feira da semana do dia (aaaa-mm-dd); a agenda vai de segunda a domingo
+export function inicioDaSemana(dia: string): string {
+  const semana = new Date(`${dia}T00:00:00Z`).getUTCDay();
+  return somarDias(dia, semana === 0 ? -6 : 1 - semana);
+}
+
+export function diasDaSemana(segunda: string): string[] {
+  return Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
+}
+
+const DIA_DA_SEMANA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "short" });
+const DIA_E_MES = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "UTC",
+  day: "2-digit",
+  month: "short",
+});
+
+// "seg" e "16 de dez." para o cabeçalho de cada coluna
+export function cabecalhoDoDia(dia: string): { semana: string; data: string; numero: string } {
+  const d = new Date(`${dia}T00:00:00Z`);
+  return {
+    semana: DIA_DA_SEMANA.format(d).replace(".", ""),
+    data: DIA_E_MES.format(d),
+    numero: dia.slice(8, 10),
+  };
+}
+
+// "14 a 20 de dezembro de 2026"
+export function rotuloDaSemana(segunda: string): string {
+  const fim = somarDias(segunda, 6);
+  const mes = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long" });
+  const [a, b] = [new Date(`${segunda}T00:00:00Z`), new Date(`${fim}T00:00:00Z`)];
+  const inicio =
+    a.getUTCMonth() === b.getUTCMonth()
+      ? segunda.slice(8, 10)
+      : `${segunda.slice(8, 10)} de ${mes.format(a)}`;
+  return `${inicio} a ${fim.slice(8, 10)} de ${mes.format(b)} de ${fim.slice(0, 4)}`;
+}
