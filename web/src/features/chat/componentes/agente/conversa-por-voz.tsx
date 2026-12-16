@@ -104,7 +104,9 @@ function useLigacao(aoTerminar: (falas: Fala[], conversaId?: string) => void) {
     const ctx = new AudioContext();
     const sessao = await abrirSessaoDeVoz();
     conversa.current = sessao.conversaId;
-    const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mic = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 } },
+    });
     const l: Ligacao = { pc, mic, ctx, quadro: 0 };
     lig.current = l;
     const audio = new Audio();

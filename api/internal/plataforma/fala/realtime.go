@@ -15,10 +15,14 @@ import (
 // (conferido em 16/12/2026).
 const (
 	ModeloAoVivo   = "gpt-realtime-2.1"
-	ModeloLegenda  = "gpt-4o-mini-transcribe"
-	validadeChave  = 600 // segundos: a chave só abre a sessão; a sessão aberta segue depois
+	ModeloLegenda  = "gpt-4o-transcribe" // aceita language e prompt em texto livre (doc conferida em 16/12/2026)
+	validadeChave  = 600                 // segundos: a chave só abre a sessão; a sessão aberta segue depois
 	prazoChaveVivo = 15 * time.Second
 )
+
+// promptLegenda orienta a transcrição: português da Bahia e o vocabulário do escritório.
+const promptLegenda = "Conversa em português do Brasil, com sotaque baiano, num escritório de advocacia. " +
+	"Palavras comuns: Caco, Dr. Carlos, Novaes Machado, Controladoria, Pedro, processo, prazo, audiência, INSS, CNJ, PJe, TJBA, oxe, visse."
 
 // FerramentaAoVivo é a função declarada à sessão (type function, parâmetros em JSON Schema).
 type FerramentaAoVivo struct {
@@ -44,7 +48,11 @@ func (o *OpenAI) SessaoAoVivo(ctx context.Context, instrucoes string, fs []Ferra
 		"expires_after": map[string]any{"anchor": "created_at", "seconds": validadeChave},
 		"session": map[string]any{"type": "realtime", "model": ModeloAoVivo, "instructions": instrucoes, "tools": fs,
 			"audio": map[string]any{"output": map[string]any{"voice": Voz},
-				"input": map[string]any{"transcription": map[string]any{"model": ModeloLegenda}}}}, // legenda do que a pessoa fala
+				"input": map[string]any{
+					"noise_reduction": map[string]any{"type": "far_field"}, // microfone de notebook, não fone
+					"transcription":   map[string]any{"model": ModeloLegenda, "language": "pt", "prompt": promptLegenda},
+					"turn_detection":  map[string]any{"type": "semantic_vad", "eagerness": "low"}, // espera até 8s: não corta no meio
+				}}},
 	})
 	if err != nil {
 		return ChaveAoVivo{}, fmt.Errorf("fala ao vivo: montar corpo: %w", err)
