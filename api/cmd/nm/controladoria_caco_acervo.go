@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -24,7 +25,11 @@ func (p portaControladoria) BuscarAcervo(ctx context.Context, tenant, cliente pg
 
 // VincularAcervo liga vincular_acervo_a_pasta, numa transação com o registro em caco_acoes.
 func (p portaControladoria) VincularAcervo(ctx context.Context, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, desvincular bool) error {
-	return pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
 		return agente.CacoVincularAcervo(ctx, tx, quem.TenantID, cliente, fonte, processo, desvincular)
 	})
+	if errors.Is(err, controladoria.ErrProcessamentoTravado) {
+		return agctl.ErrProcessamentoTravado
+	}
+	return err
 }

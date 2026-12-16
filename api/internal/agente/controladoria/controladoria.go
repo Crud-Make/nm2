@@ -217,6 +217,9 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 			_, err := equipe.UmaVez(ctx, c, func() (bool, error) {
 				return true, a.porta.VincularAcervo(ctx, p.Quem, id, fonte, proc, e.Desvincular)
 			})
+			if errors.Is(err, ErrProcessamentoTravado) {
+				return equipe.Recusar(ctx, c.Nome, t, avisoTravado)
+			}
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui vincular: arquivo de outra pasta ou processo de outro cliente.")
 		case RegistrarPendencia.Nome:
 			_, err := equipe.UmaVez(ctx, c, func() (bool, error) { return true, a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto) })

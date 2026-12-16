@@ -58,6 +58,7 @@ function montar(handlers: HttpHandler[]) {
     <QueryClientProvider client={queryClient}>
       <TelaDaPasta
         admin={false}
+        gestor={false}
         caco={() => null}
         id={ID}
         ligacoes={() => null}

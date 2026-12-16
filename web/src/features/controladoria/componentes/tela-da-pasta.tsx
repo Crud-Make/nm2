@@ -8,6 +8,7 @@ import { usePasta, type Pasta } from "../api/pasta";
 import type { DaRota } from "./da-rota";
 import { DemandaDoCliente } from "./demanda-do-cliente";
 import { Icone } from "./icones";
+import { ProcessamentoDoCliente } from "./processamento-do-cliente";
 
 export type { DaRota, DoContato, Escaneador, Navegacao } from "./da-rota";
 
@@ -108,7 +109,12 @@ function ConteudoDaPasta({
   aoVoltar: () => void;
   daRota: Omit<DaRota, "conversa">;
 }) {
-  return <DemandaDoCliente pasta={pasta} aoVoltar={aoVoltar} daRota={daRota} />;
+  return (
+    <>
+      <ProcessamentoDoCliente pasta={pasta} gestor={daRota.gestor} />
+      <DemandaDoCliente pasta={pasta} aoVoltar={aoVoltar} daRota={daRota} />
+    </>
+  );
 }
 
 function PainelDaConversa({

@@ -2743,6 +2743,7 @@ components:
         endereco: { type: string }
         cep: { type: string }
         numeroContrato: { type: string }
+        processamentoAutorizado: { type: boolean, description: "falso = arquivos guardados mas não vinculados nem lidos pelo Caco até um gestor autorizar" }
         palavrasChave: { type: string }
         advogado: { $ref: "#/components/schemas/Responsavel" }
         estagiario: { $ref: "#/components/schemas/Responsavel" }
@@ -17102,6 +17103,46 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clientes/{id}/processamento:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: alterarProcessamentoCliente
+      summary: Trava ou autoriza o processamento dos arquivos do cliente (vincular acervo, leitura de prazos e pendências pelo Caco); registra quem e quando no histórico; ao autorizar, processa o que ficou aguardando
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: a autorização é expressa da equipe; o Caco só respeita a trava e avisa que aguarda autorização
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [autorizado]
+              properties:
+                autorizado: { type: boolean }
+      responses:
+        "200":
+          description: Estado gravado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [autorizado]
+                properties:
+                  autorizado: { type: boolean }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/{id}/definitivo:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -17666,7 +17707,7 @@ paths:
       - { name: fid, in: path, required: true, schema: { type: string, format: uuid } }
     put:
       operationId: vincularAcervoCliente
-      summary: "Vincula a fonte do acervo à pasta (e ao processo do cliente, opcional), sem copiar o arquivo; fonte de outra pasta 404, processo alheio 422"
+      summary: "Vincula a fonte do acervo à pasta (e ao processo do cliente, opcional), sem copiar o arquivo; fonte de outra pasta 404, processo alheio 422, cliente com processamento travado 409"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
@@ -17688,6 +17729,7 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
