@@ -906,7 +906,7 @@ func (q *Queries) DescartarRascunho(ctx context.Context, arg DescartarRascunhoPa
 const desfazerCacoAcao = `-- name: DesfazerCacoAcao :one
 UPDATE caco_acoes SET desfeita_em = now()
 WHERE tenant_id = $1 AND id = $2 AND desfeita_em IS NULL
-RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id
+RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id, responsavel_anterior
 `
 
 type DesfazerCacoAcaoParams struct {
@@ -929,6 +929,7 @@ func (q *Queries) DesfazerCacoAcao(ctx context.Context, arg DesfazerCacoAcaoPara
 		&i.CriadaEm,
 		&i.CriadoID,
 		&i.ClienteID,
+		&i.ResponsavelAnterior,
 	)
 	return i, err
 }
@@ -1365,7 +1366,7 @@ const inserirCacoAcao = `-- name: InserirCacoAcao :one
 INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo)
 VALUES ($1, $2, $3, $4, $5, $6)
 ON CONFLICT (tenant_id, chave) DO NOTHING
-RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id
+RETURNING tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id, responsavel_anterior
 `
 
 type InserirCacoAcaoParams struct {
@@ -1401,8 +1402,40 @@ func (q *Queries) InserirCacoAcao(ctx context.Context, arg InserirCacoAcaoParams
 		&i.CriadaEm,
 		&i.CriadoID,
 		&i.ClienteID,
+		&i.ResponsavelAnterior,
 	)
 	return i, err
+}
+
+const inserirCacoAcaoFeita = `-- name: InserirCacoAcaoFeita :one
+INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo, criado_id, cliente_id, responsavel_anterior)
+VALUES ($1, uuidv7(), $2, $3, 'chat:' || uuidv7()::text, $4,
+        $5, NULL, $6)
+RETURNING id
+`
+
+type InserirCacoAcaoFeitaParams struct {
+	TenantID            pgtype.UUID
+	Tipo                string
+	Alvo                string
+	Resumo              string
+	CriadoID            pgtype.UUID
+	ResponsavelAnterior pgtype.UUID
+}
+
+// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado e o responsável anterior para o Desfazer.
+func (q *Queries) InserirCacoAcaoFeita(ctx context.Context, arg InserirCacoAcaoFeitaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, inserirCacoAcaoFeita,
+		arg.TenantID,
+		arg.Tipo,
+		arg.Alvo,
+		arg.Resumo,
+		arg.CriadoID,
+		arg.ResponsavelAnterior,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
 }
 
 const inserirEventoConsulta = `-- name: InserirEventoConsulta :one
@@ -1808,7 +1841,7 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 }
 
 const listarCacoAcoes = `-- name: ListarCacoAcoes :many
-SELECT tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id FROM caco_acoes WHERE tenant_id = $1 ORDER BY criada_em DESC LIMIT $2
+SELECT tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id, responsavel_anterior FROM caco_acoes WHERE tenant_id = $1 ORDER BY criada_em DESC LIMIT $2
 `
 
 type ListarCacoAcoesParams struct {
@@ -1837,6 +1870,7 @@ func (q *Queries) ListarCacoAcoes(ctx context.Context, arg ListarCacoAcoesParams
 			&i.CriadaEm,
 			&i.CriadoID,
 			&i.ClienteID,
+			&i.ResponsavelAnterior,
 		); err != nil {
 			return nil, err
 		}

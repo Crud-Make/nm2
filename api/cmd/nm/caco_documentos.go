@@ -48,6 +48,8 @@ func documentosPendentes(pool *pgxpool.Pool, midias *midia.Modulo) func(context.
 				return nil, fmt.Errorf("documento do caco: %w", err)
 			}
 			if !d.Responsavel.Valid {
+				// sem advogado nem admin ativo não há a quem avisar no chat; fica no log
+				slog.WarnContext(ctx, "caco: documento sem responsável", "tenant_id", d.Tenant.String())
 				continue
 			}
 			dados, err := midias.Ler(d.Tenant, mid, 20<<20)
@@ -55,8 +57,9 @@ func documentosPendentes(pool *pgxpool.Pool, midias *midia.Modulo) func(context.
 				d.Texto, err = conhecimento.TextoDe(ctx, dados)
 			}
 			if err != nil {
+				// sem texto: o worker marca como lido e avisa o responsável no chat
 				slog.WarnContext(ctx, "caco: texto do documento", "tenant_id", d.Tenant.String(), "erro", err)
-				continue
+				d.Texto = ""
 			}
 			ds = append(ds, d)
 		}

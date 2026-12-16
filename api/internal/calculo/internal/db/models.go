@@ -242,17 +242,18 @@ type BloqueiosContato struct {
 }
 
 type CacoAco struct {
-	TenantID   pgtype.UUID
-	ID         pgtype.UUID
-	RodadaID   pgtype.UUID
-	Tipo       string
-	Alvo       string
-	Chave      string
-	Resumo     string
-	DesfeitaEm pgtype.Timestamptz
-	CriadaEm   pgtype.Timestamptz
-	CriadoID   pgtype.UUID
-	ClienteID  pgtype.UUID
+	TenantID            pgtype.UUID
+	ID                  pgtype.UUID
+	RodadaID            pgtype.UUID
+	Tipo                string
+	Alvo                string
+	Chave               string
+	Resumo              string
+	DesfeitaEm          pgtype.Timestamptz
+	CriadaEm            pgtype.Timestamptz
+	CriadoID            pgtype.UUID
+	ClienteID           pgtype.UUID
+	ResponsavelAnterior pgtype.UUID
 }
 
 type CacoConfig struct {

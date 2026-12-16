@@ -16,14 +16,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 var errCacoSemCliente = errors.New("pendência sem cliente válido")
 
 type cacoEntrada struct {
-	Titulo    string `json:"titulo"`
-	Prazo     string `json:"prazo"`
+	Titulo     string `json:"titulo"`
+	Prazo      string `json:"prazo"`
 	ClienteID  string `json:"cliente_id"`
 	ProcessoID string `json:"processo_id"`
 }
@@ -78,6 +79,20 @@ func cacoDesfazerCriado(ctx context.Context, tx pgx.Tx, a db.CacoAco) error {
 		return controladoria.DesfazerEdicaoDoCaco(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
 	case a.Tipo == "registrar_pendencia":
 		return controladoria.ResolverPendenciaDoCaco(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
+	case a.Tipo == "criar_prazo":
+		prazo, err := processo.PrazoDaMovimentacao(ctx, tx, a.TenantID, a.CriadoID)
+		if err != nil {
+			return err
+		}
+		if prazo.Valid {
+			if err := tarefa.ApagarDoPrazo(ctx, tx, a.TenantID, prazo); err != nil {
+				return err
+			}
+		}
+		return processo.DesfazerPrazoDoCaco(ctx, tx, a.TenantID, a.CriadoID)
+	case a.Tipo == "atribuir_responsavel":
+		_, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, a.TenantID, a.CriadoID, a.ResponsavelAnterior)
+		return err
 	}
 	return nil
 }

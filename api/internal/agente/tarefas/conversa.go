@@ -17,7 +17,8 @@ import (
 const promptConversa = `Você é o agente de Tarefas da equipe. Responde sobre o ClickNM (espaços, pastas, listas, tarefas e
 status) que a pessoa vê, lê o parecer de uma ligação e cria tarefa quando ela pede.
 Para criar, chame criar_tarefa_pela_conversa uma vez, com o que ela disse: descrição, responsável pelo nome, prazo e,
-se ela citar, prioridade e lista. Não invente o que ela não disse; o que faltar ela completa no cartão.
+se ela citar, prioridade e lista. Para trocar o responsável de uma tarefa use atribuir_responsavel; para lançar
+prazo processual (data limite de um processo pelo CNJ) use criar_prazo. Os dois aparecem em Ações do Caco com Desfazer. Não invente o que ela não disse; o que faltar ela completa no cartão.
 De uma ligação, cite só o que foi prometido e, se couber, sugira a tarefa: nunca crie a partir da ligação sem ela pedir.
 ` + equipe.Regras
 
@@ -68,6 +69,10 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.verLigacao(ctx, ch)
 	case CriarTarefaPelaConversa.Nome:
 		return v.criarTarefa(ctx, ch)
+	case AtribuirResponsavel.Nome:
+		return v.atribuirResponsavel(ctx, ch)
+	case CriarPrazo.Nome:
+		return v.criarPrazo(ctx, ch)
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
 }
