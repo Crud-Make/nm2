@@ -40,6 +40,7 @@ const (
 	dominioAcervo     = "acervo"
 	dominioEmail      = "email"
 	dominioControl    = "controladoria"
+	dominioLeis       = "leis"
 	dominioNenhum     = "nenhum"
 )
 
@@ -94,6 +95,7 @@ type Agentes struct {
 	Financeiro, Analise, Tarefas                      AgenteDeDominio
 	Agenda, Processos, Comercial, Atendimento, Ensino AgenteDeDominio
 	Acervo, Email, Controladoria                      AgenteDeDominio
+	Leis                                              AgenteDeDominio // nil com o leis-mcp desligado (spec 080)
 }
 
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
@@ -146,6 +148,8 @@ func (n *Interno) agente(dominio string) AgenteDeDominio {
 		return n.agentes.Email
 	case dominioControl:
 		return n.agentes.Controladoria
+	case dominioLeis:
+		return n.agentes.Leis
 	}
 	return nil
 }
