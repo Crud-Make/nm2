@@ -101,3 +101,12 @@ func TestLancar_ConsultaDatajud(t *testing.T) {
 		t.Errorf("numero = %q", d.numero)
 	}
 }
+
+// O modelo criou a pasta mas não chamou guardar_documento_na_pasta: o documento vai para ela em código.
+func TestLancar_GuardaEmCodigoSemAFerramenta(t *testing.T) {
+	p := &portaFalsa{}
+	rodar(t, p, chamada("1", CriarPasta.Nome, `{"nome":"Maria"}`))
+	if len(p.guardou) != 1 || p.guardou[0] != uuid(9) {
+		t.Errorf("guardou = %v", p.guardou)
+	}
+}
