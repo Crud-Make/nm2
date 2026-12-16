@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/banco"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -68,7 +69,7 @@ func moduloProcesso(cfg config.Config, pool *pgxpool.Pool, ms processo.Microsoft
 
 // ligarLeituraEmail registra a leitura do e-mail (Outlook e Gmail, spec 067) e devolve o módulo para receber a fila;
 // sem o app da Microsoft nem o do Google, o servidor sobe sem ela.
-func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Workers) (*processo.Modulo, []*river.PeriodicJob, error) {
+func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Workers, base *conhecimento.Servico) (*processo.Modulo, []*river.PeriodicJob, error) {
 	g := gmailDoAmbiente()
 	if cfg.MicrosoftClientID == "" && g == nil {
 		slog.Info("leitura de e-mail desligada: sem MICROSOFT_CLIENT_ID e sem Google")
@@ -84,6 +85,7 @@ func ligarLeituraEmail(cfg config.Config, pool *pgxpool.Pool, workers *river.Wor
 	}
 	modulo := processo.New(pool, c, ms)
 	modulo.LigarGmail(g, chaveGmail(cfg))
+	modulo.LigarMemoria(memoriaDoEmail(pool, base))
 	river.AddWorker(workers, processo.NewLeitorEmails(modulo))
 	return modulo, []*river.PeriodicJob{processo.LeituraPeriodica()}, nil
 }

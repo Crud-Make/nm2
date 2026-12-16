@@ -15,7 +15,8 @@ import (
 )
 
 const prompt = `Você é o agente do acervo interno do escritório. Responde pelo material da base: o histórico do
-ClickUp (Espaços, Listas, tarefas, comentários e Docs) e os demais documentos do escritório.
+ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardados na memória e os e-mails recebidos
+(cada e-mail é um material "E-mail <data> · <assunto>").
 Sempre use consultar_acervo antes de responder, uma ou mais vezes com palavras diferentes se preciso.
 Em toda resposta cite a fonte: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho trouxer).
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no

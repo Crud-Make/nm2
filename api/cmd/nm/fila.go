@@ -46,7 +46,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
 	ligarRecrutamento(workers, pool, e, m)
 	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
-	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers)
+	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers, m.base)
 	if err != nil {
 		return nil, err
 	}

@@ -74,6 +74,11 @@ func (m *Modulo) lerGmail(ctx context.Context, tenantID pgtype.UUID) error {
 		}
 		emails = append(emails, e)
 	}
+	if m.memoria != nil {
+		for _, e := range emails {
+			m.memoria(ctx, tenantID, e)
+		}
+	}
 	return m.gravarGmail(ctx, tenantID, conta.HistoryID, ultimo, emails)
 }
 
