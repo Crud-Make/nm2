@@ -32,6 +32,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/datajud"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -61,7 +62,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Ensino:        ensino.New(m.agentes, m.modelo),
 		Acervo:        acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
-		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo),
+		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
 	if a := leis.New(leisMCP, m.modelo); a != nil {
 		agentes.Leis = a
@@ -77,7 +78,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 // 018) e ao teto do mês. Sem Client.Timeout: o prazo é por chamada, pelo contexto.
 func montarOuvido(cfg config.Config, pool *pgxpool.Pool, m modulos, arq controladoria.Arquivos) ouvidoComMemoria {
 	teto := tetoInterno(cfg, pool)
-	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto, agctl.New(portaControladoria{pool, arq, m.base}, m.modelo)}
+	return ouvidoComMemoria{orquestrador.NovoOuvido(teto, transcricao.NovoOpenAI(m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})), m.base, m.modelo, teto, agctl.New(portaControladoria{pool, arq, m.base}, m.modelo).ComDatajud(novoDatajud(cfg))}
 }
 
 // ouvidoComMemoria junta o ouvido do áudio com a memória: documento anexado na conversa com o agente vira material
@@ -184,4 +185,12 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		}
 		return ts, err
 	}
+}
+
+// novoDatajud liga o DataJud (spec 083) se DATAJUD_API_KEY veio; vazia, o Caco fica sem a ferramenta.
+func novoDatajud(cfg config.Config) agctl.Datajud {
+	if cfg.DatajudAPIKey == "" {
+		return nil
+	}
+	return datajud.Novo(datajud.BaseURL, cfg.DatajudAPIKey)
 }
