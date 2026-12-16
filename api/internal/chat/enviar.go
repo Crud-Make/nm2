@@ -17,7 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// maxTexto é o teto do texto (item 11); o CHECK da 0081 repete.
+// maxTexto é o teto do texto fora da conversa do agente (item 11); nela vale maxTextoAgente (CHECK da 0201).
 const maxTexto = 4000
 
 // NovaMensagem é o texto já conferido; IDCliente é o UUID da tela que torna o envio repetível.
@@ -95,6 +95,9 @@ func paraGravar(ctx context.Context, b Banco, nomes Nomes, quem sessao.Identidad
 	}
 	p := db.GravarMensagemParams{TenantID: quem.TenantID, ConversaID: conversa, AutorID: quem.UsuarioID, Texto: n.Texto, Tipo: tipo,
 		RespostaAID: n.RespostaAID, Mencionados: mencionados(n.Texto, participantes), IDCliente: n.IDCliente}
+	if !agente && utf8.RuneCountInString(n.Texto) > maxTexto {
+		return preparo{}, &ErrRegra{"Mensagem vai até 4000 caracteres"}
+	}
 	if agente && len(p.Mencionados) > 0 {
 		return preparo{}, &ErrRegra{"A conversa com o agente não tem menções"}
 	}
@@ -156,8 +159,8 @@ func (c corpoMensagem) nova() (NovaMensagem, int, string) {
 	if strings.TrimSpace(c.Texto) == "" {
 		return n, http.StatusUnprocessableEntity, "Escreva a mensagem"
 	}
-	if utf8.RuneCountInString(c.Texto) > maxTexto || temNUL(c.Texto) {
-		return n, http.StatusUnprocessableEntity, "Mensagem vai até 4000 caracteres"
+	if utf8.RuneCountInString(c.Texto) > maxTextoAgente || temNUL(c.Texto) { // 4000 fora da conversa do agente: paraGravar
+		return n, http.StatusUnprocessableEntity, "Mensagem vai até 100000 caracteres"
 	}
 	return n, 0, ""
 }

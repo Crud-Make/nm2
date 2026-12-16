@@ -12,11 +12,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/chat/internal/db"
 )
 
+// maxTextoAgente é o teto do texto na conversa do agente (resposta e pergunta); o CHECK da 0201 repete.
+const maxTextoAgente = 100000
+
 // ResponderComoAgente grava a mensagem do agente (doAgente, autor nulo), toca a conversa e avisa chat.mensagem, na tx dada.
 // Só na conversa do tipo agente do tenant; outra devolve ErrNaoEncontrada. Não marca lida: a resposta conta como não lida.
 func ResponderComoAgente(ctx context.Context, tx pgx.Tx, tenant, conversa pgtype.UUID, texto string, propostaID pgtype.UUID) (Mensagem, error) {
-	if strings.TrimSpace(texto) == "" || utf8.RuneCountInString(texto) > maxTexto || temNUL(texto) {
-		return Mensagem{}, &ErrRegra{"Resposta do agente vazia ou acima de 4000 caracteres"}
+	if strings.TrimSpace(texto) == "" || utf8.RuneCountInString(texto) > maxTextoAgente || temNUL(texto) {
+		return Mensagem{}, &ErrRegra{"Resposta do agente vazia ou acima de 100000 caracteres"}
 	}
 	if err := soNoAgente(ctx, tx, tenant, conversa); err != nil {
 		return Mensagem{}, err

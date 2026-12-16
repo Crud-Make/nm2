@@ -3,6 +3,7 @@ package chat
 import (
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -233,4 +234,31 @@ func (m mesa) responder(t *testing.T, tenant, conversa pgtype.UUID, texto string
 		t.Fatal(err)
 	}
 	return r
+}
+
+// Na conversa do agente, pergunta e resposta vão até 100000 caracteres (CHECK da 0201); acima disso ou vazia é erro de regra.
+func TestChatAgente_RespostaLonga(t *testing.T) {
+	m := novaMesa(t)
+	_, id := m.abrirAgente(t, "ana")
+	tenant, conversa := m.tenantDe(t, "ana"), uuidDe(t, id)
+	if r := m.responder(t, tenant, conversa, strings.Repeat("é", 100000), pgtype.UUID{}); len([]rune(r.Texto)) != 100000 {
+		t.Errorf("resposta longa gravou %d caracteres, quero 100000", len([]rune(r.Texto)))
+	}
+	if st, _ := m.enviar(t, "ana", id, strings.Repeat("a", 100000), "0193a5c0-0000-7000-8000-0000000057f1"); st != http.StatusCreated {
+		t.Errorf("pergunta de 100000 ao agente = %d, quero 201", st)
+	}
+	if st, _ := m.enviar(t, "ana", id, strings.Repeat("a", 100001), "0193a5c0-0000-7000-8000-0000000057f2"); st != http.StatusUnprocessableEntity {
+		t.Errorf("pergunta de 100001 ao agente = %d, quero 422", st)
+	}
+	for _, texto := range []string{"  ", strings.Repeat("a", 100001)} {
+		tx, err := m.pool.Begin(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var regra *ErrRegra
+		if _, err := ResponderComoAgente(t.Context(), tx, tenant, conversa, texto, pgtype.UUID{}); !errors.As(err, &regra) {
+			t.Errorf("resposta de %d caracteres = %v, quero ErrRegra", len(texto), err)
+		}
+		_ = tx.Rollback(t.Context())
+	}
 }

@@ -58,8 +58,8 @@ func lerAnexo(r *http.Request) (NovoAnexo, int, string) {
 	if !camposDoAnexo(r, &n) {
 		return n, http.StatusBadRequest, "Dados do chat inválidos"
 	}
-	if utf8.RuneCountInString(n.Texto) > maxTexto || temNUL(n.Texto) {
-		return n, http.StatusUnprocessableEntity, "Mensagem vai até 4000 caracteres"
+	if utf8.RuneCountInString(n.Texto) > maxTextoAgente || temNUL(n.Texto) { // 4000 fora da conversa do agente: paraGravar
+		return n, http.StatusUnprocessableEntity, "Mensagem vai até 100000 caracteres"
 	}
 	return n, 0, ""
 }
