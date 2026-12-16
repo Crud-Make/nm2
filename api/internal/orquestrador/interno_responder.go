@@ -57,11 +57,17 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 	}
 	pedido, err := db.New(n.pool).CriarPedidoInterno(ctx, params)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return n.retomar(ctx, r.TenantID, params.MensagemID)
+		return n.retomar(ctx, r, params.MensagemID)
 	}
 	if err != nil {
 		return fmt.Errorf("criar pedido do agente interno: %w", err)
 	}
+	return n.processar(ctx, pedido, r)
+}
+
+// processar responde o pedido aberto. Job interrompido (shutdown, prazo do job) não grava falha: devolve o erro e o
+// River repete; só na última tentativa a falha vira resposta.
+func (n *Interno) processar(ctx context.Context, pedido db.PedidosAgenteInterno, r eventos.Recebido) error {
 	s, ok := n.comando(ctx, pedido)
 	switch {
 	case ok:
@@ -73,26 +79,28 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 			n.teto.Somar(ctx, r.TenantID, s.custo)
 		}
 	}
+	if err := ctx.Err(); err != nil && !eventos.UltimaTentativa(ctx) {
+		return fmt.Errorf("agente interno interrompido: %w", err)
+	}
 	s.entrada = r.Dados["entrada"]
 	return n.fechar(ctx, pedido, s)
 }
 
-// retomar trata o job repetido: pedido já respondido não faz nada; o que ficou aberto (o job caiu antes de responder)
-// espera o prazo da tentativa anterior e então responde que não deu, sem chamar o modelo.
-func (n *Interno) retomar(ctx context.Context, tenant, mensagem pgtype.UUID) error {
-	p, err := db.New(n.pool).BuscarPedidoInterno(ctx, db.BuscarPedidoInternoParams{TenantID: tenant, MensagemID: mensagem})
+// retomar trata o job repetido: pedido já respondido não faz nada (sem resposta duplicada); o que ficou aberto (o job
+// caiu antes de responder) espera o prazo da tentativa anterior e processa a pergunta de novo.
+func (n *Interno) retomar(ctx context.Context, r eventos.Recebido, mensagem pgtype.UUID) error {
+	p, err := db.New(n.pool).BuscarPedidoInterno(ctx, db.BuscarPedidoInternoParams{TenantID: r.TenantID, MensagemID: mensagem})
 	if err != nil {
 		return fmt.Errorf("buscar pedido do agente interno: %w", err)
 	}
 	if p.Resultado.Valid {
-		slog.InfoContext(ctx, "agente_interno.repetido", "tenant_id", tenant.String(), "pedido_id", p.ID.String())
+		slog.InfoContext(ctx, "agente_interno.repetido", "tenant_id", r.TenantID.String(), "pedido_id", p.ID.String())
 		return nil
 	}
-	if time.Since(p.CriadaEm.Time) < prazoRetomar {
+	if time.Since(p.CriadaEm.Time) < prazoRetomar && !eventos.UltimaTentativa(ctx) {
 		return errPedidoEmAndamento // o River tenta de novo depois do prazo
 	}
-	logFalha(ctx, p, "retomar", errPedidoEmAndamento)
-	return n.fechar(ctx, p, saida{resultado: resultadoFalhou, texto: textoFalhou})
+	return n.processar(ctx, p, r)
 }
 
 // decidir lê a conversa, classifica e chama o agente do domínio, tudo dentro do prazoDoAgente; nenhum erro sobe: vira falhou.

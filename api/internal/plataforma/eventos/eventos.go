@@ -108,3 +108,16 @@ func PorRegra(ctx context.Context) context.Context { return context.WithValue(ct
 
 // CausadoPorRegra diz se o contexto vem de ação de regra.
 func CausadoPorRegra(ctx context.Context) bool { v, _ := ctx.Value(chaveRegra{}).(bool); return v }
+
+type chaveUltima struct{}
+
+// ComTentativa marca no contexto se o job está na última tentativa (o Entregador marca; os testes simulam).
+func ComTentativa(ctx context.Context, ultima bool) context.Context {
+	return context.WithValue(ctx, chaveUltima{}, ultima)
+}
+
+// UltimaTentativa diz se o erro do assinante em job encerra as tentativas (fora de job: true, ninguém repete).
+func UltimaTentativa(ctx context.Context) bool {
+	v, ok := ctx.Value(chaveUltima{}).(bool)
+	return !ok || v
+}
