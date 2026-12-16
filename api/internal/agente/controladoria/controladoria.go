@@ -6,12 +6,14 @@ package controladoria
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/datajud"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -24,6 +26,9 @@ do cadastro. Mais de uma (homônimo): não escolha; registre pendência "diverge
 Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o processo. Sem nome, CPF nem CNJ, diga que não
 identificou o cliente e não crie pasta. Responda dizendo o que lançou e o link /controladoria/<id> de cada pasta usada.
 Você não apaga pasta nem documento e não muda responsável.
+Para o andamento de um processo use consultar_processo_datajud com o número CNJ (só leitura). Se o processo é de uma
+pasta e o DataJud mostra movimentação que a pasta não tem, registre pendência "divergencia" na pasta citando a
+movimentação e a data; não altere andamentos.
 ` + equipe.Regras
 
 // Pasta é a pasta achada ou criada.
@@ -69,11 +74,26 @@ var (
 		"texto":{"type":"string","minLength":1,"maxLength":1000}}}`)}
 )
 
+// ConsultarProcessoDatajud lê metadados e últimas movimentações no DataJud (spec 083); só leitura.
+var ConsultarProcessoDatajud = ia.Ferramenta{Nome: "consultar_processo_datajud",
+	Descricao: "Consulta no DataJud (CNJ) a classe, o órgão julgador, os assuntos e as últimas movimentações com data de um processo pelo número CNJ",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["numeroCnj"],"properties":{
+	"numeroCnj":{"type":"string","minLength":20,"maxLength":30}}}`)}
+
+// Datajud é o que o agente usa do cliente plataforma/datajud.
+type Datajud interface {
+	Consultar(ctx context.Context, numero string, ultimas int) (datajud.Processo, error)
+}
+
 // Agente lança na controladoria pelo modelo.
 type Agente struct {
-	porta  Porta
-	modelo ia.Modelo
+	porta   Porta
+	modelo  ia.Modelo
+	datajud Datajud
 }
+
+// ComDatajud liga a ferramenta consultar_processo_datajud; nil a deixa de fora.
+func (a *Agente) ComDatajud(d Datajud) *Agente { a.datajud = d; return a }
 
 // New recebe a porta da controladoria e o modelo da plataforma.
 func New(p Porta, m ia.Modelo) *Agente { return &Agente{porta: p, modelo: m} }
@@ -87,6 +107,9 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 // pasta que a busca ou a criação desta rodada devolveu; homônimo não recebe documento.
 func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, error) {
 	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia}
+	if a.datajud != nil {
+		fs = append(fs, ConsultarProcessoDatajud)
+	}
 	if len(doc.Dados) > 0 {
 		fs = append(fs, GuardarDocumentoNaPasta)
 	}
@@ -98,7 +121,7 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 	}
 	t := p.Quem.TenantID
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		var e struct{ Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ string }
+		var e struct{ Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj string }
 		if json.Unmarshal(c.Entrada, &e) != nil {
 			return equipe.Recusar(ctx, c.Nome, t, "Entrada fora do esquema.")
 		}
@@ -120,6 +143,18 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 			id, err := a.porta.CriarPasta(ctx, p.Quem, e.Nome, e.CPF)
 			vistas[id] = err == nil
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"pastaId": id.String()}, err, "Não consegui criar a pasta agora.")
+		case ConsultarProcessoDatajud.Nome:
+			if a.datajud == nil {
+				break
+			}
+			proc, err := a.datajud.Consultar(ctx, e.NumeroCnj, 10)
+			switch {
+			case errors.Is(err, datajud.ErrNumeroInvalido), errors.Is(err, datajud.ErrSemTribunal):
+				return equipe.Recusar(ctx, c.Nome, t, "Número CNJ inválido ou de tribunal fora do DataJud.")
+			case errors.Is(err, datajud.ErrNaoEncontrado):
+				return equipe.Recusar(ctx, c.Nome, t, "Processo não encontrado no DataJud (pode ser sigiloso ou ainda não indexado).")
+			}
+			return equipe.Devolver(ctx, c.Nome, t, proc, err, "O DataJud não respondeu agora; diga isso à pessoa.")
 		}
 		var id pgtype.UUID
 		if id.Scan(e.PastaID) != nil || !vistas[id] {

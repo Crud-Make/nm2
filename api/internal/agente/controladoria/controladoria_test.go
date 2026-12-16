@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/datajud"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -79,5 +80,24 @@ func TestLancar_CriaPasta(t *testing.T) {
 		chamada("3", GuardarDocumentoNaPasta.Nome, `{"pastaId":"`+uuid(9).String()+`"}`))
 	if len(p.guardou) != 1 || p.guardou[0] != uuid(9) {
 		t.Errorf("guardou = %v", p.guardou)
+	}
+}
+
+type datajudFalso struct{ numero string }
+
+func (d *datajudFalso) Consultar(_ context.Context, n string, _ int) (datajud.Processo, error) {
+	d.numero = n
+	return datajud.Processo{Classe: "Procedimento Comum"}, nil
+}
+
+// A ferramenta do DataJud só existe ligada e repassa o número.
+func TestLancar_ConsultaDatajud(t *testing.T) {
+	d := &datajudFalso{}
+	f := iateste.Novo(iateste.Chamadas(chamada("1", ConsultarProcessoDatajud.Nome, `{"numeroCnj":"0000001-02.2023.8.26.0100"}`)), iateste.Texto("ok"))
+	if _, err := New(&portaFalsa{}, f).ComDatajud(d).ResponderEquipe(t.Context(), equipe.Pedido{Agora: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if d.numero != "0000001-02.2023.8.26.0100" {
+		t.Errorf("numero = %q", d.numero)
 	}
 }
