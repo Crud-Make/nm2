@@ -53,8 +53,8 @@ func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, quem sessao.Identi
 	}
 	e := ouvido.Ouvir(ctx, pr.p.TenantID, a.dados)
 	pr.p.Texto = e.Texto
-	if utf8.RuneCountInString(e.Texto) > maxTexto { // shortcut: corta a fala acima de 4000 caracteres (CHECK da 0081)
-		pr.p.Texto = string([]rune(e.Texto)[:maxTexto])
+	if utf8.RuneCountInString(e.Texto) > maxTextoAgente { // shortcut: corta a fala acima de 100000 caracteres (CHECK da 0201)
+		pr.p.Texto = string([]rune(e.Texto)[:maxTextoAgente])
 	}
 	return e, nil
 }

@@ -5523,7 +5523,7 @@ paths:
               required: [texto, idCliente]
               additionalProperties: false
               properties:
-                texto: { type: string, minLength: 1, maxLength: 4000 }
+                texto: { type: string, minLength: 1, maxLength: 100000, description: "até 4000 fora da conversa com o agente" }
                 respostaAId: { type: string, format: uuid, description: "mensagem da mesma conversa" }
                 idCliente: { type: string, format: uuid, description: "gerado na tela; repetir devolve a mesma mensagem" }
             example: { texto: "Bom dia, @todos", idCliente: 0193a5c0-0000-7000-8000-000000000001 }
@@ -5568,7 +5568,7 @@ paths:
               properties:
                 arquivo: { type: string, format: binary }
                 idCliente: { type: string, format: uuid, description: "UUID da tela; repetir devolve a mensagem já gravada" }
-                texto: { type: string, maxLength: 4000 }
+                texto: { type: string, maxLength: 100000, description: "até 4000 fora da conversa com o agente" }
                 respostaAId: { type: string, format: uuid }
                 duracaoSegundos: { type: integer, minimum: 0, maximum: 600, description: "presente = áudio gravado no navegador" }
       responses:

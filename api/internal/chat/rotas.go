@@ -18,7 +18,7 @@ import (
 const (
 	corpoMaxDireta   = 1024
 	corpoMaxConversa = 16384
-	corpoMaxMensagem = 20480
+	corpoMaxMensagem = maxTextoAgente*6 + 4096 // texto em JSON escapado (\uXXXX) + campos
 )
 
 const tituloNaoEncontrada = "Conversa não encontrada"
