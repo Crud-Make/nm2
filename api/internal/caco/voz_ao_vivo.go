@@ -27,6 +27,7 @@ type VozAoVivo struct {
 	Memorias  func(ctx context.Context, a Alvo) ([]string, error)
 	Situacao  func(ctx context.Context, a Alvo) (string, error)
 	Acervo    func(ctx context.Context, tenant pgtype.UUID, pergunta string) (string, error)
+	Lei       func(ctx context.Context, pergunta, norma, artigo string) (string, error)
 	Chave     func(ctx context.Context, instrucoes string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error)
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
 }
@@ -45,6 +46,8 @@ var semArgs = map[string]any{"type": "object", "properties": map[string]any{}}
 var FerramentasAoVivo = []fala.FerramentaAoVivo{
 	{Tipo: "function", Nome: "buscar_acervo", Descricao: "Busca no acervo e na base de conhecimento do escritório (e na legislação, se ligada). Use para pergunta jurídica ou sobre documento.",
 		Parametros: map[string]any{"type": "object", "properties": map[string]any{"pergunta": map[string]any{"type": "string"}}, "required": []string{"pergunta"}}},
+	{Tipo: "function", Nome: "buscar_lei", Descricao: "Busca artigos de lei na base de legislação do escritório (CF, CC, CPC, CLT etc.). Chame antes de afirmar qualquer coisa de lei. Passe a pergunta; norma (ex.: CLT, Lei 8.245/91) e artigo (ex.: 477) quando souber.",
+		Parametros: map[string]any{"type": "object", "properties": map[string]any{"pergunta": map[string]any{"type": "string"}, "norma": map[string]any{"type": "string"}, "artigo": map[string]any{"type": "string"}}, "required": []string{"pergunta"}}},
 	{Tipo: "function", Nome: "situacao_do_escritorio", Descricao: "Prazos dos próximos dias, tarefas atrasadas, reuniões de hoje e pendências abertas.", Parametros: semArgs},
 	{Tipo: "function", Nome: "memorias", Descricao: "O que você lembra desta pessoa e do escritório (pendências, combinados, preferências).", Parametros: semArgs},
 }
@@ -70,7 +73,7 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	b.WriteString(v.Persona)
 	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com alguém do escritório (não chame pelo nome da conta). Fale curto e natural, " +
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
-		"ferramentas; nunca invente prazo, número ou lei. Você só consulta: não cria, altera nem envia nada nesta conversa.\n")
+		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. Você só consulta: não cria, altera nem envia nada nesta conversa.\n")
 	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID})
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
@@ -95,6 +98,14 @@ func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome st
 			return "Diga o que buscar.", nil
 		}
 		return v.Acervo(ctx, quem.TenantID, p)
+	case "buscar_lei":
+		p, _ := args["pergunta"].(string)
+		n, _ := args["norma"].(string)
+		art, _ := args["artigo"].(string)
+		if strings.TrimSpace(p+n) == "" {
+			return "Diga a lei ou o artigo a buscar.", nil
+		}
+		return v.Lei(ctx, strings.TrimSpace(p), strings.TrimSpace(n), strings.TrimSpace(art))
 	case "situacao_do_escritorio":
 		return v.Situacao(ctx, a)
 	case "memorias":
