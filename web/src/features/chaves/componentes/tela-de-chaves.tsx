@@ -2,6 +2,7 @@ import { ehStatus } from "@/api/erro";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useChaves } from "../api/chaves";
+import { ChaveDoGoogle } from "./chave-do-google";
 import { LinhaDaChave } from "./linha-da-chave";
 
 // não dono: a API dá 404 e a tela mostra "Página não encontrada" (spec 025, cenário 9)
@@ -31,9 +32,12 @@ export function TelaDeChaves({ embutida = false }: { embutida?: boolean }) {
         />
       ) : (
         <ul className="divide-y border-y">
-          {consulta.data.map((chave) => (
-            <LinhaDaChave key={chave.provedor} chave={chave} />
-          ))}
+          {consulta.data
+            .filter((chave) => !chave.provedor.startsWith("google_"))
+            .map((chave) => (
+              <LinhaDaChave key={chave.provedor} chave={chave} />
+            ))}
+          <ChaveDoGoogle chaves={consulta.data.filter((c) => c.provedor.startsWith("google_"))} />
         </ul>
       )}
     </main>
