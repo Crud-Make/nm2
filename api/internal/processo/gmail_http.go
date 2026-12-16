@@ -4,6 +4,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -23,7 +24,7 @@ func (m *Modulo) RotasGmail(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: base, Handler: admin(120, m.verGmailHTTP)},
 		{Metodo: http.MethodDelete, Caminho: base, Handler: admin(10, m.desconectarGmailHTTP)},
 		{Metodo: http.MethodPost, Caminho: base + "/autorizar", Handler: admin(10, m.autorizarGmailHTTP)},
-		{Metodo: http.MethodGet, Caminho: base + "/retorno", Handler: admin(10, m.retornoGmailHTTP)},
+		{Metodo: http.MethodGet, Caminho: base + "/retorno", Handler: logarChegada(admin(10, m.retornoGmailHTTP))},
 	}
 }
 
@@ -52,14 +53,16 @@ func (m *Modulo) retornoGmailHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
 	c := r.URL.Query()
 	if err := m.conferirStateGmail(quem, c.Get("state")); err != nil {
+		slog.WarnContext(r.Context(), "gmail retorno: state invalido", "tenant_id", quem.TenantID.String())
 		sessao.Problema(w, http.StatusBadRequest, "state invalido")
 		return
 	}
 	destino := destinoGmail + "ok"
 	if c.Get("error") != "" || c.Get("code") == "" {
+		slog.WarnContext(r.Context(), "gmail retorno: google negou ou sem code", "erro_google", c.Get("error"))
 		destino = destinoGmail + "erro"
 	} else if err := m.ConectarGmail(r.Context(), quem.TenantID, c.Get("code")); err != nil {
-		slog.WarnContext(r.Context(), "processo: conectar gmail", "erro", err)
+		slog.WarnContext(r.Context(), "gmail retorno: troca do code ou gravacao falhou", "erro", err)
 		destino = destinoGmail + "erro"
 	}
 	http.Redirect(w, r, destino, http.StatusFound)
@@ -73,3 +76,16 @@ func (m *Modulo) desconectarGmailHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// logarChegada registra a volta do Google antes da sessão: sem isso, um 401/403/429 do middleware some sem rastro.
+func logarChegada(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		_, errCookie := r.Cookie(sessao.NomeCookie)
+		slog.InfoContext(r.Context(), "gmail retorno: chegou", "com_cookie", errCookie == nil,
+			"com_code", r.URL.Query().Has("code"), "erro_google", r.URL.Query().Get("error"))
+		h(w, r)
+	}
+}
+
+// dominio mascara o endereço para o log: só o que vem depois do @.
+func dominio(endereco string) string { _, d, _ := strings.Cut(endereco, "@"); return d }

@@ -80,6 +80,6 @@ func (m *Modulo) Conectar(ctx context.Context, tenantID pgtype.UUID, code string
 	if err := db.New(m.pool).SalvarConta(ctx, db.SalvarContaParams{TenantID: tenantID, Endereco: endereco, TokenCifrado: cifrado}); err != nil {
 		return fmt.Errorf("gravar conta do drive: %w", err)
 	}
-	slog.InfoContext(ctx, "drive conectado", "tenant_id", tenantID.String())
+	slog.InfoContext(ctx, "drive conectado", "tenant_id", tenantID.String(), "endereco", "***@"+dominio(endereco))
 	return nil
 }
