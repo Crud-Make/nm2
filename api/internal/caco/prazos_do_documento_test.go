@@ -40,3 +40,26 @@ func TestDocumentoDataIncertaViraPendenciaEIdempotente(t *testing.T) {
 		t.Fatalf("tipos = %v; quer tarefa e pendência, uma vez só", tipos)
 	}
 }
+
+func TestDocumentoSemTextoAvisaUmaVez(t *testing.T) {
+	chaves := map[string]bool{}
+	avisos := 0
+	w := &Documentos{Modelo: modeloFixo{}, Portas: Portas{
+		TetoEstourado: func(context.Context, pgtype.UUID) bool { return false },
+		Registrar: func(_ context.Context, _ Alvo, _ pgtype.UUID, _ Acao, chave string) (pgtype.UUID, bool, error) {
+			novo := !chaves[chave]
+			chaves[chave] = true
+			return pgtype.UUID{Valid: true}, novo, nil
+		},
+		Avisar: func(context.Context, Alvo, pgtype.UUID, string) error { avisos++; return nil },
+	}}
+	d := Documento{Hash: "abcdef0123456789abcdef", Nome: "foto.jpg"}
+	for range 2 {
+		if err := w.Ler(t.Context(), d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if avisos != 1 {
+		t.Fatalf("avisos = %d; quer 1", avisos)
+	}
+}

@@ -17,6 +17,8 @@ providências com data como tarefa do responsável, sem ninguém digitar ("lê a
 ## Agente integrado
 Agentic Workflow: o Caco executa; a tela de ações do Caco supervisiona e desfaz.
 
-## Fora desta entrega
-- Linha em `prazos` (prazo processual): a tabela exige movimentação; o prazo do documento vira tarefa ligada ao processo.
-- Ferramentas de chat `criar_prazo` e `atribuir_responsavel`: ficam para a próxima parte.
+## Parte 2
+- Ferramentas de chat do Caco (agente de Tarefas): `criar_prazo` (movimentação manual + prazo real pelo CNJ) e
+  `atribuir_responsavel` (guarda `caco_acoes.responsavel_anterior`); ambas em Ações do Caco com Desfazer, que apaga
+  prazo, tarefa do prazo e movimentação, ou volta o responsável anterior.
+- Documento sem texto: marca como lido e avisa o responsável no chat. Sem responsável algum: só log.

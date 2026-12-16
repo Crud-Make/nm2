@@ -75,6 +75,9 @@ func (w *Documentos) Ler(ctx context.Context, d Documento) error {
 	if w.TetoEstourado(ctx, d.Tenant) {
 		return nil
 	}
+	if strings.TrimSpace(d.Texto) == "" {
+		return w.pular(ctx, d, fmt.Sprintf("Não consegui ler o texto do documento %s (imagem ou arquivo sem texto): confira os prazos na pasta.", d.Nome))
+	}
 	chamadas, err := w.extrair(ctx, d)
 	if err != nil {
 		return err
@@ -142,4 +145,16 @@ func textoDe(id pgtype.UUID) string {
 		return ""
 	}
 	return id.String()
+}
+
+// pular marca o documento como lido e avisa o responsável que ele ficou sem leitura.
+func (w *Documentos) pular(ctx context.Context, d Documento, texto string) error {
+	var rodada pgtype.UUID
+	_, _ = rand.Read(rodada.Bytes[:])
+	rodada.Valid = true
+	id, novo, err := w.Registrar(ctx, d.Alvo, rodada, Acao{Tipo: "avisar", Alvo: d.Chave()[:16], Resumo: texto}, d.Chave())
+	if err != nil || !novo {
+		return err
+	}
+	return w.Avisar(ctx, d.Alvo, id, texto)
 }

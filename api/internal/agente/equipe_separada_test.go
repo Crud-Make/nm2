@@ -73,8 +73,8 @@ func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
 			}
 		}
 	}
-	if total != 11 {
-		t.Errorf("a equipe tem %d ferramentas; a tabela da spec 057 tem 8, mais ler_resumo_do_dia, ler_consumo_da_ia e listar_notas_do_mes", total)
+	if total != 13 {
+		t.Errorf("a equipe tem %d ferramentas; a tabela da spec 057 tem 8, mais ler_resumo_do_dia, ler_consumo_da_ia, listar_notas_do_mes, atribuir_responsavel e criar_prazo (084)", total)
 	}
 }
 

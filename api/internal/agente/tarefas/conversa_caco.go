@@ -1,0 +1,100 @@
+package tarefas
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/processo"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
+)
+
+// Ferramentas do Caco no chat (spec 084): cada uma vira caco_acao com Desfazer.
+var (
+	AtribuirResponsavel = ia.Ferramenta{
+		Nome:      "atribuir_responsavel",
+		Descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tarefaId","responsavel"],"properties":{
+			"tarefaId":{"type":"string","format":"uuid"},"responsavel":{"type":"string","minLength":2,"maxLength":200}}}`),
+	}
+	CriarPrazo = ia.Ferramenta{
+		Nome:      "criar_prazo",
+		Descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cnj","data","texto"],"properties":{
+			"cnj":{"type":"string","maxLength":30},"data":{"type":"string","description":"AAAA-MM-DD, a data limite"},
+			"texto":{"type":"string","minLength":3,"maxLength":1000}}}`),
+	}
+)
+
+func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	t := v.p.Quem.TenantID
+	var e struct{ TarefaID, Responsavel string }
+	var id pgtype.UUID
+	if !ler(ch.Entrada, &e) || id.Scan(e.TarefaID) != nil {
+		return equipe.Recusar(ctx, ch.Nome, t, "Informe o id da tarefa.")
+	}
+	novo, err := v.responsavel(ctx, e.Responsavel)
+	if err != nil || !novo.Valid {
+		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não achei uma só pessoa da equipe com esse nome; pergunte qual.")
+	}
+	resumo := "Pus " + e.Responsavel + " como responsável da tarefa."
+	err = pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
+		anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo)
+		if err != nil {
+			return err
+		}
+		return registrarNoCaco(ctx, tx, t, ch.Nome, e.TarefaID, resumo, id, anterior)
+	})
+	if errors.Is(err, tarefa.ErrNaoEncontrada) {
+		return equipe.Recusar(ctx, ch.Nome, t, "Tarefa não encontrada.")
+	}
+	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"feito": true, "resumo": resumo}, err, "Não consegui trocar o responsável agora.")
+}
+
+func (v *vez) criarPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	t := v.p.Quem.TenantID
+	var e struct{ CNJ, Data, Texto string }
+	if !ler(ch.Entrada, &e) {
+		return equipe.Recusar(ctx, ch.Nome, t, "Entrada fora do esquema.")
+	}
+	limite, err := time.Parse(time.DateOnly, e.Data)
+	if err != nil || len(strings.TrimSpace(e.Texto)) < 3 {
+		return equipe.Recusar(ctx, ch.Nome, t, "Informe a data limite (AAAA-MM-DD) e o texto; data incerta: pergunte à pessoa.")
+	}
+	proc, err := processo.ProcessoPorCNJ(ctx, v.c.pool, t, e.CNJ)
+	if errors.Is(err, processo.ErrNaoEncontrada) {
+		return equipe.Recusar(ctx, ch.Nome, t, "Processo não encontrado pelo CNJ.")
+	}
+	resumo := fmt.Sprintf("Lancei o prazo de %s no processo %s: %s", e.Data, e.CNJ, e.Texto)
+	if err == nil {
+		err = pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
+			mov, err := processo.CriarPrazoDoCaco(ctx, tx, t, proc, e.Texto, limite)
+			if err != nil {
+				return err
+			}
+			return registrarNoCaco(ctx, tx, t, ch.Nome, e.CNJ, resumo, mov, pgtype.UUID{})
+		})
+	}
+	if errors.Is(err, processo.ErrPrazoForaDoAlcance) {
+		return equipe.Recusar(ctx, ch.Nome, t, "A data tem que ser futura e no máximo 180 dias à frente.")
+	}
+	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"feito": true, "resumo": resumo}, err, "Não consegui lançar o prazo agora.")
+}
+
+// registrarNoCaco grava a ação já feita em caco_acoes, na mesma transação, para a lista de ações e o Desfazer.
+func registrarNoCaco(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, tipo, alvo, resumo string, criado, anterior pgtype.UUID) error {
+	if _, err := db.New(tx).InserirCacoAcaoFeita(ctx, db.InserirCacoAcaoFeitaParams{TenantID: tenant, Tipo: tipo, Alvo: alvo,
+		Resumo: resumo, CriadoID: criado, ResponsavelAnterior: anterior}); err != nil {
+		return fmt.Errorf("registrar ação do caco: %w", err)
+	}
+	return nil
+}

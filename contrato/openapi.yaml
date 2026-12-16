@@ -9676,8 +9676,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: prazo é da equipe; o Leitor só grava prazo escrito no texto
+      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)" }
       requestBody:
         required: true
         content:
@@ -11719,8 +11718,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: nao
-      x-agente-motivo: o agente cria e conclui; editar e reatribuir é da equipe (spec 045, Agente integrado)
+      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)" }
       requestBody:
         required: true
         content:
