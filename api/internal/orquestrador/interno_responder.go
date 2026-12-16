@@ -119,7 +119,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(ctx, p, conversa, falhou.custo)
+		return n.conversaLivre(n.comParcial(ctx, p), p, conversa, falhou.custo)
 	}
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
 	if err != nil {
@@ -138,7 +138,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		responder = acervoPronto
 	}
 	inicio = time.Now()
-	resp, err := responder(ctx, pe)
+	resp, err := responder(n.comParcial(ctx, p), pe)
 	logDuracao(ctx, p, "responder_"+dominio, inicio)
 	if err != nil {
 		logFalha(ctx, p, "responder", err)

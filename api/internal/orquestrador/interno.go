@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/temporeal"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
@@ -119,6 +120,26 @@ type Interno struct {
 	teto    Teto
 	agentes Agentes
 	pessoas Pessoas
+	avisar  func(temporeal.Aviso)
+}
+
+// AvisoParcial é o texto do Caco ainda sendo escrito, entregue só na memória do hub (sem gravar nem NOTIFY).
+const AvisoParcial = "chat.mensagem_parcial"
+
+// ComTempoReal liga o stream da resposta ao hub; sem ele, a resposta só aparece inteira no fim.
+func (n *Interno) ComTempoReal(publicar func(temporeal.Aviso)) *Interno {
+	n.avisar = publicar
+	return n
+}
+
+// comParcial faz a chamada final do modelo sair em stream para a tela da conversa do pedido.
+func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno) context.Context {
+	if n.avisar == nil {
+		return ctx
+	}
+	return ia.ComParcial(ctx, func(texto string) {
+		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, MensagemID: p.ID, Texto: texto})
+	})
 }
 
 // NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas do usuario.
