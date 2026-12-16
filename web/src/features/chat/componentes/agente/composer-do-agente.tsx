@@ -96,13 +96,13 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
           <textarea
             ref={ref}
             aria-label="Mensagem"
-            rows={1}
+            rows={3}
             maxLength={4000}
             value={p.texto}
             onChange={(ev) => p.aoEscrever(ev.target.value)}
             onKeyDown={aoTeclar}
             placeholder="Pergunte ao Caco…"
-            className="max-h-72 min-h-12 flex-1 resize-none bg-transparent py-2 text-base outline-none"
+            className="max-h-72 min-h-24 flex-1 resize-none bg-transparent py-2 text-lg leading-relaxed outline-none"
           />
           <Anexar compacto ocupado={documento.isPending} aoEscolher={mandarDocumento} />
           <GravadorDeAudio

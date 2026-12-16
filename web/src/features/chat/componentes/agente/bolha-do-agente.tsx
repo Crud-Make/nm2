@@ -4,6 +4,7 @@ import { urlDoAnexo } from "../../api/anexos";
 import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
+import { Markdown } from "./markdown";
 
 export const NOME_DO_AGENTE = "Caco";
 
@@ -21,7 +22,7 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
     <li className={cn("flex flex-col", doAgente ? "items-start" : "items-end")}>
       <div
         className={cn(
-          "text-base leading-relaxed",
+          "text-lg leading-relaxed",
           doAgente ? "w-full" : "max-w-[85%] rounded-3xl bg-muted px-4 py-2.5",
         )}
       >
@@ -37,7 +38,12 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
               className="max-w-full"
             />
           ))}
-        {m.texto !== "" && <p className="break-words whitespace-pre-wrap">{m.texto}</p>}
+        {m.texto !== "" &&
+          (doAgente ? (
+            <Markdown texto={m.texto} />
+          ) : (
+            <p className="break-words whitespace-pre-wrap">{m.texto}</p>
+          ))}
         {doAgente && m.propostaId !== undefined && (
           <CartaoDaProposta id={m.propostaId} conversaId={m.conversaId} aoCorrigir={p.aoCorrigir} />
         )}

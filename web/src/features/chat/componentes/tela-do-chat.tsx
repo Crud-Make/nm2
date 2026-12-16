@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { cn } from "cn";
+
 import { useConversas, type ConversaChat, type FiltroChat } from "../api/chat";
 import { useNaoLidas } from "../api/nao-lidas";
 import { ConversaDoAgente } from "./agente/conversa-do-agente";
@@ -71,7 +73,10 @@ export function TelaDoChat({ euId, conversaInicial }: { euId: string; conversaIn
   };
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background">
-      <ListaDoChat aberta={aberta?.id} aoAbrir={setAberta} aoNova={() => setNova(true)} />
+      {/* com o Caco aberto a lista some no desktop e a conversa ganha a largura toda; "Voltar" a traz de volta */}
+      <div className={cn("contents", aberta?.tipo === "agente" && "md:hidden")}>
+        <ListaDoChat aberta={aberta?.id} aoAbrir={setAberta} aoNova={() => setNova(true)} />
+      </div>
       <Direita aberta={aberta} euId={euId} aoVoltar={() => setAberta(undefined)} />
       {nova && (
         <NovaConversa
