@@ -30,6 +30,9 @@ type modeloFalso struct{ rodadas int }
 
 func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
 	m.rodadas++
+	if strings.Contains(p.Volatil, "INSS") && len(p.Ferramentas) > 0 {
+		return ia.Resposta{}, context.Canceled // com prévia a ferramenta não vai: a segunda rodada atrasava a 1ª palavra
+	}
 	if strings.Contains(p.Volatil, "INSS") || len(p.Mensagens) > 1 {
 		return ia.Resposta{Texto: "Pelo acervo: INSS (fonte a.pdf)."}, nil
 	}

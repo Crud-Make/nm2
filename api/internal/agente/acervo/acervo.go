@@ -113,6 +113,10 @@ func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta
 func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho) (equipe.Resposta, error) {
 	achou := len(previa) > 0
 	pedido := equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p)
+	passos := passosComPrevia
+	if achou { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
+		pedido.Ferramentas, passos = nil, 1
+	}
 	pedido.MaxTokens = maxTokens
 	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
 	b, _ := json.Marshal(previa)
@@ -134,7 +138,7 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	}
 	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
 	defer cancelar()
-	texto, uso, usadas, err := equipe.Laco(ctx, a.modelo, pedido, chamar, passosComPrevia)
+	texto, uso, usadas, err := equipe.Laco(ctx, a.modelo, pedido, chamar, passos)
 	r := equipe.Resposta{Texto: texto, Ferramentas: usadas, Uso: uso}
 	if err == nil && !achou {
 		r.Texto = SemAcervo
