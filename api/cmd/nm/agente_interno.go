@@ -27,6 +27,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
@@ -207,5 +208,7 @@ func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.
 	if err != nil {
 		return a
 	}
-	return a.ComDrive(d)
+	return a.ComDrive(d).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
+		return chat.AvisarComoCaco(ctx, pool, usuario.New(pool).Nomes, quem, texto, pgtype.UUID{})
+	})
 }
