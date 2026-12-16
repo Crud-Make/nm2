@@ -5860,6 +5860,106 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
+  /v1/caco/voz/sessao:
+    post:
+      operationId: abrirVozAoVivoCaco
+      summary: Abre a conversa por voz ao vivo com o Caco; devolve a chave efêmera da Realtime API (gpt-realtime-2.1, voz ash) com a persona, o nome de quem fala, até 40 memórias e as ferramentas de leitura; o navegador fala direto com a OpenAI por WebRTC (spec 081)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0, timeout: "15s na OpenAI", teto: "teto mensal de IA do agente interno" }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: é a própria conversa com o agente (Embedded AI Agent, spec 081)
+      responses:
+        "201":
+          description: Sessão aberta; clientSecret vence em expiraEm e nunca vai para log
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [clientSecret, expiraEm, modelo, conversaId]
+                properties:
+                  clientSecret: { type: string }
+                  expiraEm: { type: string, format: date-time }
+                  modelo: { type: string }
+                  conversaId: { type: string, format: uuid }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/caco/voz/ferramenta:
+    post:
+      operationId: ferramentaVozAoVivoCaco
+      summary: Executa uma ferramenta de leitura pedida pela sessão ao vivo (buscar_acervo, situacao_do_escritorio, memorias), só no tenant da sessão; nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536, timeout: "30s no acervo" }
+      x-externos: [embedding, leis-mcp]
+      x-agente: nao
+      x-agente-motivo: é a ferramenta do próprio agente da voz
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, argumentos]
+              properties:
+                nome: { type: string }
+                argumentos: { type: object, additionalProperties: true }
+      responses:
+        "200":
+          description: O texto para o modelo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resultado]
+                properties:
+                  resultado: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/voz/falas:
+    post:
+      operationId: gravarFalasVozAoVivoCaco
+      summary: Grava a transcrição da conversa ao vivo na conversa do agente de quem fala (chat_mensagens), sem acionar o agente; 1 a 50 falas por envio (spec 081)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1048576 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: é o registro da conversa com o próprio agente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [falas]
+              properties:
+                falas:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    required: [papel, texto]
+                    properties:
+                      papel: { type: string, enum: [usuario, caco] }
+                      texto: { type: string }
+      responses:
+        "204": { description: Falas gravadas }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/chat/mensagens/{id}/reacoes/{emoji}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
