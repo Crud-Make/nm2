@@ -2,6 +2,11 @@
 
 O roteiro da entrega é a skill `entregar-feature`. Sem gates (Thiago, 09/12/2026).
 
+**Sempre vários agentes** (Thiago, 16/12/2026: "só 1 não está dando certo", "eu quero vários agentes"): todo pedido de
+código é dividido por fronteira (banco, back, front, cada integração) e cada parte vai para um agente próprio, todos
+lançados na mesma mensagem; a sessão principal não escreve a feature sozinha, só orquestra, integra e responde.
+Exceção: ajuste de poucas linhas. O hook `varios-agentes.sh` lembra disso a cada pedido.
+
 Spec aprovada, a sessão principal vira **orquestradora**: analisa o que existe, fixa o **contrato** (`contrato/openapi.yaml`,
 dela) e as **tabelas** (seção "Dados" da spec), e lança na mesma mensagem, cada agente no próprio worktree e branch:
 
