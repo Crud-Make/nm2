@@ -12,7 +12,10 @@ import { Sino } from "./sino";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
-afterEach(() => servidor.resetHandlers());
+afterEach(() => {
+  servidor.resetHandlers();
+  localStorage.clear();
+});
 afterAll(() => servidor.close());
 
 function montar(ui: React.ReactNode) {
@@ -35,6 +38,19 @@ describe("Sino", () => {
     fireEvent.click(screen.getByRole("button", { name: "Abrir a Central de avisos" }));
     expect(aoAbrir).toHaveBeenCalledOnce();
     expect(screen.queryByText("Marcações para você")).toBeNull();
+  });
+
+  it("abrir o painel zera o número; aviso novo depois volta a contar", async () => {
+    localStorage.clear();
+    const novo: Aviso = { ...conversa, id: "9b1c2d3e-0000-4000-8000-000000000001", tipo: "conexao_caiu", criadoEm: new Date(Date.now() + 60_000).toISOString() };
+    servidor.use(...criarHandlersDeAvisos());
+    const queryClient = montar(<Sino aoAbrir={() => undefined} topo={() => <p>Marcações para você</p>} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Avisos: 2 abertos" }));
+    expect(await screen.findByText("Conexão do WhatsApp caiu")).toBeTruthy();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Avisos" })).toBeTruthy());
+    servidor.use(...criarHandlersDeAvisos({ avisos: [...avisosDeExemplo, novo] }));
+    await queryClient.refetchQueries();
+    expect(await screen.findByRole("button", { name: "Avisos: 1 abertos" })).toBeTruthy();
   });
 
   it("número do sino: vazio no zero, 99+ acima de 99", () => {

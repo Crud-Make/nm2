@@ -38,6 +38,7 @@ export function criarHandlersDeAvisos({ avisos = avisosDeExemplo, latencia = 0 }
   let lista = [...avisos];
   const abertos = () => lista.filter((a) => a.status === "aberto");
   return [
+    http.get("*/v1/eu", () => HttpResponse.json({ id: "u1", nome: "Ana", email: "ana@x.com", papel: "admin", escritorio: "e" })),
     http.get("*/v1/avisos/contagem", async () => {
       await delay(latencia);
       return HttpResponse.json({ abertos: abertos().length });

@@ -1,8 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
-import { useContagemDeAvisos } from "../api/avisos";
+import { useAvisos, useContagemDeAvisos, useMeuId } from "../api/avisos";
+import { contarNaoVistos, gravarVisto, lerVisto } from "../api/visto";
 import { numeroDoSino } from "../formatacao";
+import { LinhaDoAviso } from "./linha-do-aviso";
 
 const CONTADOR =
   "absolute -top-0.5 -right-0.5 min-w-[18px] rounded-full bg-destructive px-1 text-[11px] leading-[18px] font-semibold text-white tabular-nums"; // unslop-ignore: contador do sino é pílula por definição
@@ -13,13 +15,33 @@ interface Props {
   extra?: number;
   // com topo, o clique abre o painel com ele em cima e o atalho para a Central; quem compõe é o cabeçalho
   topo?: (fechar: () => void) => ReactNode;
+  // destino do aviso clicado no painel
+  aoAbrirRota?: (rota: string) => void;
 }
 
 // erro no polling: fica o último número, sem alarme (spec 013, "Falhas")
-export function Sino({ aoAbrir, extra = 0, topo }: Props) {
+export function Sino({ aoAbrir, extra = 0, topo, aoAbrirRota }: Props) {
   const abertos = useContagemDeAvisos().data;
-  const numero = numeroDoSino(abertos === undefined && extra === 0 ? undefined : (abertos ?? 0) + extra);
+  const lista = useAvisos("aberto").data;
+  const usuario = useMeuId().data;
+  // lido a cada render (leitura barata); o contador só força o render depois de gravar
+  const [, setGravacoes] = useState(0);
+  const visto = lerVisto(usuario);
+  const criados = (lista ?? []).map((a) => a.criadoEm);
+  const numero = numeroDoSino(
+    abertos === undefined && extra === 0
+      ? undefined
+      : contarNaoVistos(criados, abertos ?? 0, extra, lista === undefined ? undefined : visto),
+  );
   const [aberto, setAberto] = useState(false);
+  // abrir o painel marca tudo como visto (não resolve nada)
+  const marcarVisto = () => {
+    if (usuario === undefined) return;
+    const maisNovo = criados.reduce((m, c) => (Date.parse(c) > Date.parse(m) ? c : m), visto?.em ?? new Date(0).toISOString());
+    const novo = { em: maisNovo, extra };
+    gravarVisto(usuario, novo);
+    setGravacoes((n) => n + 1);
+  };
   const caixa = useRef<HTMLDivElement>(null);
   const painel = useRef<HTMLDivElement>(null);
   const [ancora, setAncora] = useState({ top: 0, right: 0 });
@@ -56,7 +78,14 @@ export function Sino({ aoAbrir, extra = 0, topo }: Props) {
       <BotaoDoSino
         numero={numero}
         aberto={topo === undefined ? undefined : aberto}
-        aoClicar={topo === undefined ? aoAbrir : () => setAberto((a) => !a)}
+        aoClicar={
+          topo === undefined
+            ? aoAbrir
+            : () => {
+                if (!aberto) marcarVisto();
+                setAberto((a) => !a);
+              }
+        }
       />
       {topo !== undefined &&
         aberto &&
@@ -68,6 +97,24 @@ export function Sino({ aoAbrir, extra = 0, topo }: Props) {
           style={{ top: ancora.top, right: ancora.right, contain: "layout paint" }}
           className="fixed z-50 w-96 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md"
         >
+          {lista !== undefined && lista.length > 0 && (
+            <section className="border-b px-3">
+              <h2 className="pt-2 text-xs font-medium text-muted-foreground">Avisos abertos</h2>
+              <ul className="max-h-80 divide-y overflow-y-auto">
+                {[...lista].sort((x, y) => Date.parse(y.criadoEm) - Date.parse(x.criadoEm)).slice(0, 5).map((a) => (
+                  <LinhaDoAviso
+                    key={a.id}
+                    aviso={a}
+                    aoAbrir={(rota) => {
+                      fechar();
+                      if (aoAbrirRota) aoAbrirRota(rota);
+                      else aoAbrir();
+                    }}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
           {topo(fechar)}
           <button
             type="button"
