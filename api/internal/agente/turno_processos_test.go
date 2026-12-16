@@ -254,3 +254,30 @@ func TestTestar_ConsultaNaoRoda(t *testing.T) {
 		t.Errorf("o teste gravou: %s → %s", antes, depois)
 	}
 }
+
+// O cliente identificado só recebe o processo dele: o de outro cliente do mesmo escritório não entra na consulta.
+func TestTurno_ConsultaNaoTrazProcessoDeOutroCliente(t *testing.T) {
+	c := novoCenario(t,
+		iateste.Chamadas(chamarCPF("1", cpfDoCliente)), iateste.Chamadas(chamarConsulta("2")),
+		iateste.Chamadas(enviarTexto("3", "Saiu um despacho.")), iateste.Texto(""))
+	k := c.comChaveCPF(t)
+	outra := c.receber(t, "5511900260009", "oi")
+	c.processo(t, c.contatoDa(t, outra), "00077775620268260100", false)
+	conv := c.receber(t, "5511900260001", "como está meu processo?")
+	cliente := c.contatoDa(t, conv)
+	if _, err := contato.DefinirCPF(t.Context(), c.pool, k, c.tenant, cliente, cpfDoCliente); err != nil {
+		t.Fatal(err)
+	}
+	c.processo(t, cliente, cnjDoCliente, false)
+	if err := c.rodar(t, conv, 1); err != nil {
+		t.Fatal(err)
+	}
+	rs := c.resultados()
+	if len(rs) < 2 {
+		t.Fatalf("resultados = %q", rs)
+	}
+	conferirAndamento(t, rs[1])
+	if strings.Contains(rs[1], "7777") {
+		t.Errorf("a consulta leva o processo do outro cliente: %s", rs[1])
+	}
+}
