@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"log/slog"
-	"os"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -22,7 +21,7 @@ func montarAgenda(cfg config.Config, pool *pgxpool.Pool) (*agenda.Modulo, error)
 		return nil, err
 	}
 	var g agenda.Google = semGoogle{}
-	if gcfg, err := google.ConfigDoAmbiente(os.Getenv); err != nil {
+	if gcfg, err := google.ConfigDoAmbiente(envGoogle); err != nil {
 		slog.Warn("agenda do Google desligada", "erro", err)
 	} else {
 		g = agenda.NovoGoogle(google.Novo(gcfg))

@@ -176,7 +176,7 @@ components:
       type: object
       required: [provedor, estado, origem]
       properties:
-        provedor: { type: string, enum: [anthropic, openai, minutonm] }
+        provedor: { type: string, enum: [anthropic, openai, minutonm, google_client_id, google_client_secret] }
         estado: { type: string, enum: [configurada, faltando, invalida] }
         origem: { type: string, enum: [tela, env, nenhuma] }
         final: { type: string, minLength: 4, maxLength: 4, description: "4 últimos caracteres; ausente sem chave" }
@@ -15564,7 +15564,7 @@ paths:
               schema: { $ref: "#/components/schemas/Problema" }
   /v1/plataforma/chaves/{provedor}:
     parameters:
-      - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai, minutonm] } }
+      - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai, minutonm, google_client_id, google_client_secret] } }
     put:
       operationId: trocarChavePlataforma
       summary: Testa a chave no provedor e, aceita, grava cifrada; vale em até 60 s sem reiniciar

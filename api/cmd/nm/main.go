@@ -152,6 +152,7 @@ func montarModulos(cfg config.Config, pool *pgxpool.Pool, e envio) (modulos, err
 		return modulos{}, err
 	}
 	m.modelo = montarModelo(m.chaves.Fonte())
+	envGoogle = m.chaves.Fonte().Getenv(context.Background(), os.Getenv)
 	if m.arquivos, err = minutas.NovoArquivos(pool, cfg.MidiaDir); err != nil {
 		return modulos{}, err
 	}

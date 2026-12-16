@@ -22,9 +22,12 @@ const (
 	Anthropic Provedor = "anthropic"
 	OpenAI    Provedor = "openai"
 	MinutoNM  Provedor = "minutonm"
+	// O app OAuth do Google (Gmail, Drive, Agenda), para quem não consegue pôr no .env da VPS.
+	GoogleClientID     Provedor = "google_client_id"
+	GoogleClientSecret Provedor = "google_client_secret"
 )
 
-var provedores = []Provedor{Anthropic, OpenAI, MinutoNM}
+var provedores = []Provedor{Anthropic, OpenAI, MinutoNM, GoogleClientID, GoogleClientSecret}
 
 // Origem é de onde vem a chave em uso.
 type Origem string
@@ -194,3 +197,17 @@ func (f *Fonte) estaRecusada(p Provedor) bool {
 
 // associado é o dado associado fixo da cifra (decisão 013): a chave de um provedor não decifra como a do outro.
 func associado(p Provedor) []byte { return []byte("plataforma:" + string(p)) }
+
+// Getenv devolve o getenv do Google: o .env vale; vazio, vale o client id e o secret cadastrados na tela.
+func (f *Fonte) Getenv(ctx context.Context, getenv func(string) string) func(string) string {
+	tela := map[string]Provedor{"GOOGLE_CLIENT_ID": GoogleClientID, "GOOGLE_CLIENT_SECRET": GoogleClientSecret}
+	return func(k string) string {
+		if v := getenv(k); v != "" {
+			return v
+		}
+		if p, ok := tela[k]; ok {
+			return f.De(p).Chave(ctx)
+		}
+		return ""
+	}
+}
