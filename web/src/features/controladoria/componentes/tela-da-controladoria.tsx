@@ -1,4 +1,4 @@
-import { useDeferredValue, useState, type ReactNode } from "react";
+import { useDeferredValue, useEffect, useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
@@ -24,6 +24,8 @@ import { NumerosDoTopo, type Foco } from "./numeros-do-topo";
 import { Paginacao } from "./paginacao";
 import { TrocaDeVisao, type Visao } from "./troca-de-visao";
 import { BotaoDoCaco } from "./caco-da-controladoria";
+import { NovidadesDoCaco } from "./novidades-do-caco";
+import { marcarNovidadesVistas } from "../api/novidades";
 
 function useRecorte() {
   const [busca, setBusca] = useState("");
@@ -71,6 +73,7 @@ interface PropsDaTela {
   aoAbrir: (id: string) => void;
   // o chat do Caco (features/chat), montado pela rota (spec 077, 4b)
   caco: ReactNode;
+  usuarioId: string;
 }
 
 // a contagem por área vem da mesma lista sem o filtro de área (fica no cache ao escolher uma)
@@ -83,7 +86,9 @@ function useContagemDeAreas(consulta: FiltrosDaCarteira & { pagina: number }) {
   return { total: data.itens.length, porArea } satisfies ContagemDeAreas;
 }
 
-export function TelaDaControladoria({ admin, aoAbrir, caco }: PropsDaTela) {
+export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDaTela) {
+  // abrir a Controladoria zera o contador do menu
+  useEffect(() => marcarNovidadesVistas(usuarioId), [usuarioId]);
   const r = useRecorte();
   const contagem = useContagemDeAreas(r.consulta);
   const [visao, setVisao] = useState<Visao>("lista");
@@ -106,6 +111,7 @@ export function TelaDaControladoria({ admin, aoAbrir, caco }: PropsDaTela) {
         </div>
         <NumerosDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
       </header>
+      <NovidadesDoCaco aoAbrir={aoAbrir} />
       <Carteira
         consulta={r.consulta}
         visao={visao}

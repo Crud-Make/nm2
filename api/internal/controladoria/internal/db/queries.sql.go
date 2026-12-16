@@ -1294,6 +1294,58 @@ func (q *Queries) ListarModelosBarema(ctx context.Context, tenantID pgtype.UUID)
 	return items, nil
 }
 
+const listarNovidadesCaco = `-- name: ListarNovidadesCaco :many
+SELECT h.id, h.cliente_id, c.nome AS cliente_nome, h.acao, h.depois, h.criado_em
+FROM clientes_historico h
+JOIN clientes c ON c.tenant_id = h.tenant_id AND c.id = h.cliente_id
+WHERE h.tenant_id = $1 AND h.autor_id IS NULL AND h.autor_nome = 'Caco'
+  AND h.criado_em > coalesce($2::timestamptz, '-infinity')
+ORDER BY h.criado_em DESC, h.id DESC
+LIMIT 50
+`
+
+type ListarNovidadesCacoParams struct {
+	TenantID pgtype.UUID
+	Desde    pgtype.Timestamptz
+}
+
+type ListarNovidadesCacoRow struct {
+	ID          pgtype.UUID
+	ClienteID   pgtype.UUID
+	ClienteNome string
+	Acao        string
+	Depois      []byte
+	CriadoEm    pgtype.Timestamptz
+}
+
+// O que o Caco fez nas pastas (autor_id nulo e autor_nome 'Caco'), mais novo primeiro.
+func (q *Queries) ListarNovidadesCaco(ctx context.Context, arg ListarNovidadesCacoParams) ([]ListarNovidadesCacoRow, error) {
+	rows, err := q.db.Query(ctx, listarNovidadesCaco, arg.TenantID, arg.Desde)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarNovidadesCacoRow
+	for rows.Next() {
+		var i ListarNovidadesCacoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClienteID,
+			&i.ClienteNome,
+			&i.Acao,
+			&i.Depois,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarPendencias = `-- name: ListarPendencias :many
 SELECT id, tipo, descricao, criado_em, resolvida_em, resolvida_por
 FROM pendencias_cliente
