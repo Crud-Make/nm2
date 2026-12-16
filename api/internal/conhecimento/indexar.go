@@ -86,6 +86,7 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 			return nil, "", "", err
 		}
 	}
+	texto = mascararSenhas(texto)
 	trechos := dividirDocumento(texto, trechoMaximo)
 	if f.Tipo == tipoFAQ {
 		trechos = dividirFAQ(texto)
