@@ -1,6 +1,8 @@
 package orquestrador
 
 import (
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"context"
 	"strings"
 	"time"
@@ -31,7 +33,7 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 	}
 	resp, err := n.modelo.Conversar(ctx, ia.Pedido{
 		Modelo:    ia.ModeloConversa,
-		Estavel:   equipe.ContextoInterno + instrucoesDaConversaLivre + "\n\n## Memória do escritório\n" + memoria,
+		Estavel:   equipe.ContextoInterno + instrucoesDaConversaLivre + "\n\n## Memória do escritório\n" + memoria + n.blocoDoContexto(ctx, p, pgtype.UUID{}),
 		Volatil:   "Agora: " + time.Now().Format("02/01/2006 15:04"),
 		Mensagens: conversa,
 		MaxTokens: tetoDaConversaLivre,

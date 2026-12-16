@@ -1,0 +1,86 @@
+package orquestrador
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// NomeAssinanteMemoria é a chave de idempotência da entrega de agente_interno.pergunta.v1 ao job de memória.
+const NomeAssinanteMemoria = "orquestrador.caco_memoria"
+
+// prazoMemorizar é o teto da chamada ao modelo rápido; a gravação vem depois, sem transação aberta durante a IA.
+const prazoMemorizar = 40 * time.Second
+
+// Memorizar é o assinante em job da resposta do Caco (spec 078): o modelo rápido lê a última troca e o que o Caco já
+// lembra e devolve até 5 operações (lembrar, atualizar a parecida, esquecer). Falha da IA não repete o job.
+func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
+	usuario, conversa := r.Dados.ID("usuarioId"), r.Dados.ID("conversaId")
+	var resposta pgtype.UUID
+	if resposta.Scan(r.Dados["respostaId"]) != nil || !usuario.Valid || !conversa.Valid ||
+		r.Dados["resultado"] == resultadoFalhou || n.teto.Estourado(ctx, r.TenantID) {
+		return nil
+	}
+	falas, err := chat.Historico(ctx, n.pool, r.TenantID, conversa, resposta, 4)
+	if err != nil {
+		return fmt.Errorf("histórico para a memória: %w", err)
+	}
+	lembradas, err := n.memoriasDe(ctx, r.TenantID, usuario, pgtype.UUID{}, memoriasNoContexto)
+	if err != nil {
+		return err
+	}
+	ops, uso, err := extrairMemorias(ctx, n.modelo, falas, lembradas)
+	n.teto.Somar(ctx, r.TenantID, uso.CustoCentavos)
+	if err != nil {
+		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
+		return nil
+	}
+	validos := map[string]bool{}
+	for _, m := range lembradas {
+		validos[m.ID] = true
+	}
+	for _, o := range ops {
+		if o.Acao != "lembrar" && !validos[o.ID] { // o modelo só mexe no que viu
+			continue
+		}
+		if err := n.aplicarMemoria(ctx, r.TenantID, usuario, resposta, o); err != nil {
+			return err
+		}
+	}
+	slog.InfoContext(ctx, "caco.memorizou", "tenant_id", r.TenantID.String(), "operacoes", len(ops))
+	return nil
+}
+
+// extrairMemorias chama o modelo rápido com a troca e o que já é lembrado.
+func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, lembradas []memoriaLida) ([]operacaoDeMemoria, ia.Uso, error) {
+	ctx, cancelar := context.WithTimeout(ctx, prazoMemorizar)
+	defer cancelar()
+	var b strings.Builder
+	b.WriteString("## Já lembrado\n")
+	for _, m := range lembradas {
+		fmt.Fprintf(&b, "- id=%s [%s] %s\n", m.ID, m.Tipo, m.Texto)
+	}
+	b.WriteString("\n## Última troca\n")
+	for _, f := range falas {
+		quem := "Pessoa"
+		if f.DoAgente {
+			quem = "Caco"
+		}
+		fmt.Fprintf(&b, "%s: %s\n", quem, f.Texto)
+	}
+	resp, err := modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloRapido, Estavel: instrucoesDaMemoria, MaxTokens: 1024,
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: b.String()}}})
+	if err != nil {
+		return nil, resp.Uso, fmt.Errorf("modelo da memória: %w", err)
+	}
+	ops, err := lerOperacoes(resp.Texto)
+	return ops, resp.Uso, err
+}
