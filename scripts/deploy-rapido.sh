@@ -18,8 +18,11 @@ wait $!
 echo "montado em $((SECONDS - inicio))s"
 
 vps=/home/nm/nm2
-rsync -az --chown=nm:nm --mkpath "$saida/nm" "vps:$vps/.local/releases/$sha/"
-rsync -az --chown=nm:nm --mkpath "$saida/dist/" "vps:$vps/web/dist-${sha:0:7}/"
+# a VPS não tem rsync: tar comprimido por ssh, um envio só
+mkdir -p "$saida/pacote/.local/releases/$sha" "$saida/pacote/web"
+mv "$saida/nm" "$saida/pacote/.local/releases/$sha/"
+mv "$saida/dist" "$saida/pacote/web/dist-${sha:0:7}"
+tar -C "$saida/pacote" -cz . | ssh vps "runuser -u nm -- tar -xz -C $vps"
 echo "enviado em $((SECONDS - inicio))s"
 ssh vps "systemctl --machine=nm@.host --user start nm-atualiza.service; tail -1 $vps/.local/deploys.log"
 echo "no ar em $((SECONDS - inicio))s"
