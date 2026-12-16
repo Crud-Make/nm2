@@ -33,7 +33,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/datajud"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	mcpleis "github.com/Crud-Make/nm2/api/internal/plataforma/leis"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -199,10 +198,5 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 	}
 }
 
-// novoDatajud liga o DataJud (spec 083) se DATAJUD_API_KEY veio; vazia, o Caco fica sem a ferramenta.
-func novoDatajud(cfg config.Config) agctl.Datajud {
-	if cfg.DatajudAPIKey == "" {
-		return nil
-	}
-	return datajud.Novo(datajud.BaseURL, cfg.DatajudAPIKey)
-}
+// novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
+func novoDatajud(config.Config) agctl.Datajud { return nil }

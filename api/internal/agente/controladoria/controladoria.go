@@ -27,9 +27,6 @@ do cadastro. Mais de uma (homônimo): não escolha; registre pendência "diverge
 Com documento anexado, guarde-o com guardar_documento_na_pasta na pasta identificada, com o cnj quando o documento cita o processo. Sem nome, CPF nem CNJ, diga que não
 identificou o cliente e não crie pasta. Responda dizendo o que lançou e o link /controladoria/<id> de cada pasta usada.
 Você não apaga pasta nem documento e não muda responsável.
-Para o andamento de um processo use consultar_processo_datajud com o número CNJ (só leitura). Se o processo é de uma
-pasta e o DataJud mostra movimentação que a pasta não tem, registre pendência "divergencia" na pasta citando a
-movimentação e a data; não altere andamentos.
 ` + promptEditar + equipe.Regras
 
 // Pasta é a pasta achada ou criada.
