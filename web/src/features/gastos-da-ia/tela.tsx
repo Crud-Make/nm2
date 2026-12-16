@@ -30,6 +30,7 @@ const AREA: Record<string, string> = {
   voz_ao_vivo: "Voz ao vivo",
   voz: "Voz falada",
   memoria_caco: "Memória do Caco",
+  resumo_voz: "Resumo da ligação",
   embedding: "Busca na base",
   minutas: "Minutas",
   outros: "Antes do detalhamento",

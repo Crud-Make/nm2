@@ -31,3 +31,9 @@ export async function guardarFalas(falas: Fala[], uso?: Uso): Promise<void> {
     if (!r.response.ok) exigir(r, "guardar a conversa por voz");
   }
 }
+
+// avisa o fim da ligação depois do último guardarFalas; o Caco grava o resumo em segundo plano (3 falas ou mais)
+export async function encerrarVoz(sessao: string, falas: number): Promise<void> {
+  const r = await cliente.POST("/v1/caco/voz/encerrada", { body: { sessao, falas } });
+  if (!r.response.ok) exigir(r, "resumir a conversa por voz");
+}

@@ -6047,6 +6047,34 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/voz/encerrada:
+    post:
+      operationId: encerrarVozAoVivoCaco
+      summary: Avisa o fim da ligação por voz ao vivo depois do último lote de falas; com 3 falas ou mais o Caco grava em job o "Resumo da ligação" na conversa e guarda as pendências na memória (uma vez por conversa e sessão)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 1024 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: é o próprio Caco resumindo a ligação com ele
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sessao, falas]
+              properties:
+                sessao: { type: string, format: uuid, description: "id da ligação gerado pelo navegador; repetir não gera outro resumo" }
+                falas: { type: integer, minimum: 0, description: "quantas falas a ligação gravou; menos de 3 não gera resumo" }
+      responses:
+        "202": { description: Resumo enfileirado }
+        "204": { description: Ligação curta, sem resumo }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/caco/voz/falas:
     post:
       operationId: gravarFalasVozAoVivoCaco
