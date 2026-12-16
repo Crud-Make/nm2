@@ -22,7 +22,10 @@ import (
 )
 
 // falasDoHistorico é quanto da conversa o agente lê (spec 057, Fluxo item 2).
-const falasDoHistorico = 10
+const falasDoHistorico = 6
+
+// maxRunasFala corta fala longa (documento colado, resposta extensa) para o prompt não pesar.
+const maxRunasFala = 1500
 
 // prazoRetomar é quanto o job repetido espera antes de dar por perdida a tentativa anterior (passa o prazo do agente).
 const prazoRetomar = 2 * time.Minute
@@ -104,7 +107,9 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	}
 	conversa := mensagensDe(falas)
 	acervoPronto := n.anteciparAcervo(ctx, p, cliente, conversa)
+	inicio := time.Now()
 	dominio, uso, err := classificar(ctx, n.modelo, conversa)
+	logDuracao(ctx, p, "classificar", inicio)
 	falhou.custo = uso.CustoCentavos
 	if err != nil {
 		logFalha(ctx, p, "classificar", err)
@@ -132,7 +137,9 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	if dominio == dominioAcervo && acervoPronto != nil {
 		responder = acervoPronto
 	}
+	inicio = time.Now()
 	resp, err := responder(ctx, pe)
+	logDuracao(ctx, p, "responder_"+dominio, inicio)
 	if err != nil {
 		logFalha(ctx, p, "responder", err)
 	}
@@ -172,6 +179,9 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 	var out []ia.Mensagem
 	for _, f := range falas {
+		if r := []rune(f.Texto); len(r) > maxRunasFala {
+			f.Texto = string(r[:maxRunasFala]) + "…"
+		}
 		if strings.TrimSpace(f.Texto) == "" { // anexo sem legenda: a IA recusa mensagem vazia
 			continue
 		}
@@ -209,4 +219,10 @@ func (n *Interno) anteciparAcervo(ctx context.Context, p db.PedidosAgenteInterno
 		return nil
 	}
 	return a.Antecipar(ctx, p.TenantID, cliente, conversa[len(conversa)-1].Texto)
+}
+
+// logDuracao mede cada etapa do Caco para achar o gargalo (sem texto da conversa).
+func logDuracao(ctx context.Context, p db.PedidosAgenteInterno, etapa string, inicio time.Time) {
+	slog.InfoContext(ctx, "agente_interno.etapa", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
+		"etapa", etapa, "dur_ms", time.Since(inicio).Milliseconds())
 }

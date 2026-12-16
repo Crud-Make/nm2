@@ -178,12 +178,18 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 			}
 			juris <- tj
 		}()
+		inicio := time.Now()
 		r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
+		slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
+		inicio = time.Now()
 		ts := make([]acervo.Trecho, 0, len(r.Itens)+1)
-		for _, tl := range <-lei {
+		tls := <-lei
+		tjs := <-juris
+		slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "espera_leis_juris", "dur_ms", time.Since(inicio).Milliseconds())
+		for _, tl := range tls {
 			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
 		}
-		for _, tj := range <-juris {
+		for _, tj := range tjs {
 			ts = append(ts, acervo.Trecho{Conteudo: tj, Nota: 1, Fonte: jurisprudencia.Fonte})
 		}
 		for _, i := range r.Itens {
