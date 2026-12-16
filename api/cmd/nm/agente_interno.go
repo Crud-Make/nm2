@@ -72,7 +72,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		agentes.Jurisprudencia = a
 	}
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
-		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos})
+		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar)
 }
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão

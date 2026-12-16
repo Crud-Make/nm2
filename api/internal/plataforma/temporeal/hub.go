@@ -29,6 +29,9 @@ type Aviso struct {
 	UsuarioID  pgtype.UUID `json:"usuarioId,omitzero"`
 	ListaID    pgtype.UUID `json:"listaId,omitzero"`
 	EspacoID   pgtype.UUID `json:"espacoId,omitzero"`
+	// MensagemID (provisório: o id do pedido) e Texto acumulado só em chat.mensagem_parcial, o stream do Caco.
+	MensagemID pgtype.UUID `json:"mensagemId,omitzero"`
+	Texto      string      `json:"texto,omitzero"`
 }
 
 // Hub segura a única conexão do LISTEN; tela aberta nunca ocupa conexão do pool (decisão 001).

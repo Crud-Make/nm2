@@ -14,6 +14,7 @@ type corpoPedido struct {
 	Messages  []mensagemAPI   `json:"messages"`
 	Tools     []ferramentaAPI `json:"tools,omitempty"`
 	Output    *configSaida    `json:"output_config,omitempty"`
+	Stream    bool            `json:"stream,omitempty"`
 }
 
 // configSaida é o output_config da Messages API; nele vai o esforço (raciocínio adaptativo, sem budget_tokens).

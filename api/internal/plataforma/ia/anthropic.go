@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 )
@@ -64,6 +65,19 @@ func (a *Anthropic) chamar(ctx context.Context, chave string, p Pedido) (corpoRe
 	corpo, err := montar(p)
 	if err != nil {
 		return corpoResposta{}, err
+	}
+	if parcial := parcialDe(ctx); parcial != nil {
+		corpo.Stream = true
+		bruto, err := json.Marshal(corpo)
+		if err != nil {
+			return corpoResposta{}, fmt.Errorf("ia: codificar pedido: %w", err)
+		}
+		r, err := a.enviarStream(ctx, chave, bruto, parcial)
+		if err == nil || ctx.Err() != nil {
+			return r, err
+		}
+		slog.WarnContext(ctx, "ia: stream falhou, caindo na chamada inteira", "erro", err)
+		corpo.Stream = false
 	}
 	bruto, err := json.Marshal(corpo)
 	if err != nil {
