@@ -60,7 +60,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
-		Acervo:        acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo),
+		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo)),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
@@ -200,3 +200,12 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
 func novoDatajud(config.Config) agctl.Datajud { return nil }
+
+// acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.
+func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.Agente) *acervo.Agente {
+	d, err := moduloDrive(cfg, pool, m.base)
+	if err != nil {
+		return a
+	}
+	return a.ComDrive(d)
+}

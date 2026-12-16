@@ -25,7 +25,7 @@ Domínios:
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
-- acervo: tudo que cita o ClickUp (o sistema antigo, diferente do ClickNM): tarefa, Espaço, lista ou comentário do ClickUp; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e e-mails antigos já guardados na memória.
+- acervo: tudo que cita o ClickUp (o sistema antigo, diferente do ClickNM): tarefa, Espaço, lista ou comentário do ClickUp; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e-mails antigos já guardados na memória; e o Google Drive do escritório (link de pasta do Drive, "o drive conectado", arquivos e pastas do Drive).
 Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar tarefas.
 - email: a caixa de entrada do Gmail agora: e-mails, "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail.
 - controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.

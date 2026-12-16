@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -22,8 +23,11 @@ Os trechos achados para a última pergunta já vêm no fim das instruções; res
 Em toda resposta cite a fonte: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho trouxer).
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
-indisponível é dito assim. Você não acessa o ClickUp, o Google Drive nem links: só o acervo; nunca diga que abriu
-ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
+indisponível é dito assim. O Google Drive conectado do escritório faz parte do acervo: os arquivos dele são
+sincronizados para a base a cada 5 minutos. Nunca diga que não tem acesso ao Drive. Link de pasta ou arquivo do Drive
+do escritório, ou "o drive conectado", é esse Drive: use estado_drive (conta, quantos arquivos, quantos indexados,
+último sincronizado, erro) e buscar_arquivos_drive (pelo nome da pasta ou do arquivo) e responda pelo acervo. Não
+abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
 ` + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
@@ -33,6 +37,27 @@ var ConsultarAcervo = ia.Ferramenta{
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pergunta"],"properties":{
 		"pergunta":{"type":"string","minLength":1,"maxLength":1000},
 		"cliente":{"type":"string","maxLength":200,"description":"nome, CPF ou CNJ quando a pergunta é sobre um cliente: busca só no material dele"}}}`),
+}
+
+// EstadoDrive é o estado do Google Drive conectado do escritório.
+var EstadoDrive = ia.Ferramenta{
+	Nome:      "estado_drive",
+	Descricao: "Estado do Google Drive conectado do escritório: conta, arquivos sincronizados, quantos já indexados na base, último sincronizado e erro; só leitura",
+	Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+}
+
+// BuscarArquivosDrive lista os arquivos do Drive conectado que já estão na base, pelo nome da pasta ou do arquivo.
+var BuscarArquivosDrive = ia.Ferramenta{
+	Nome:      "buscar_arquivos_drive",
+	Descricao: "Lista até 30 arquivos do Google Drive conectado já indexados no acervo, filtrando pelo nome da pasta ou do arquivo (vazio: os mais recentes); só leitura",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+		"nome":{"type":"string","maxLength":200}}}`),
+}
+
+// Drive é o módulo do Google Drive do escritório visto pelo acervo (só leitura).
+type Drive interface {
+	VerSituacao(ctx context.Context, tenant pgtype.UUID) (drive.Situacao, error)
+	ProcurarArquivos(ctx context.Context, tenant pgtype.UUID, nome string) ([]drive.ArquivoDrive, error)
 }
 
 // Trecho é o que a busca devolve: texto, nota e nome do arquivo.
@@ -64,7 +89,11 @@ func semCredencial(t string) string {
 type Agente struct {
 	buscar Buscar
 	modelo ia.Modelo
+	drive  Drive // nil: escritório sem o módulo do Drive
 }
+
+// ComDrive liga as ferramentas do Drive conectado.
+func (a *Agente) ComDrive(d Drive) *Agente { a.drive = d; return a }
 
 // New recebe a busca da base e o modelo da plataforma.
 func New(b Buscar, m ia.Modelo) *Agente { return &Agente{buscar: b, modelo: m} }
@@ -112,9 +141,13 @@ func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta
 // SemAcervo, seja o que for que o modelo escreveu.
 func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho) (equipe.Resposta, error) {
 	achou := len(previa) > 0
-	pedido := equipe.Pedir(prompt, []ia.Ferramenta{ConsultarAcervo}, p)
+	ferramentas := []ia.Ferramenta{ConsultarAcervo}
+	if a.drive != nil {
+		ferramentas = append(ferramentas, EstadoDrive, BuscarArquivosDrive)
+	}
+	pedido := equipe.Pedir(prompt, ferramentas, p)
 	passos := passosComPrevia
-	if achou { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
+	if achou && a.drive == nil { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
 		pedido.Ferramentas, passos = nil, 1
 	}
 	pedido.MaxTokens = maxTokens
@@ -122,6 +155,11 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	b, _ := json.Marshal(previa)
 	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + string(b)
 	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		if a.drive != nil && (c.Nome == EstadoDrive.Nome || c.Nome == BuscarArquivosDrive.Nome) {
+			r, ok := a.chamarDrive(ctx, c, p)
+			achou = achou || ok
+			return r
+		}
 		if c.Nome != ConsultarAcervo.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
 		}
@@ -144,4 +182,19 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 		r.Texto = SemAcervo
 	}
 	return r, err
+}
+
+// chamarDrive roda as ferramentas do Drive; ok diz se a resposta veio (conta como material achado).
+func (a *Agente) chamarDrive(ctx context.Context, c ia.Chamada, p equipe.Pedido) (ia.Resultado, bool) {
+	t := p.Quem.TenantID
+	if c.Nome == EstadoDrive.Nome {
+		s, err := a.drive.VerSituacao(ctx, t)
+		return equipe.Devolver(ctx, c.Nome, t, s, err, "Não consegui ler o estado do Drive agora; diga isso à pessoa."), err == nil
+	}
+	var e struct{ Nome string }
+	if json.Unmarshal(c.Entrada, &e) != nil || utf8.RuneCountInString(e.Nome) > 200 {
+		return equipe.Recusar(ctx, c.Nome, t, "Informe o nome, até 200 caracteres."), false
+	}
+	fs, err := a.drive.ProcurarArquivos(ctx, t, e.Nome)
+	return equipe.Devolver(ctx, c.Nome, t, fs, err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
 }

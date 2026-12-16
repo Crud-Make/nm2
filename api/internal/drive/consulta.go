@@ -1,0 +1,63 @@
+package drive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+// Situacao é o Drive conectado visto pelo Caco: conta, arquivos sincronizados e indexados, último tratado, erro.
+type Situacao struct {
+	Conectada     bool       `json:"conectada"`
+	Endereco      string     `json:"endereco,omitempty"`
+	Arquivos      int64      `json:"arquivos"`
+	Indexados     int64      `json:"indexadosNaBase"`
+	UltimoTratado *time.Time `json:"ultimoSincronizado,omitempty"`
+	Erro          string     `json:"erro,omitempty"`
+}
+
+// VerSituacao lê o estado do Drive do tenant (só leitura).
+func (m *Modulo) VerSituacao(ctx context.Context, tenant pgtype.UUID) (Situacao, error) {
+	var s Situacao
+	var erro pgtype.Text
+	var cursor pgtype.Timestamptz
+	err := m.pool.QueryRow(ctx, `SELECT c.endereco, c.erro, c.cursor,
+		(SELECT count(*) FROM drive_arquivos a WHERE a.tenant_id = c.tenant_id),
+		(SELECT count(*) FROM drive_arquivos a WHERE a.tenant_id = c.tenant_id AND a.fonte_id IS NOT NULL)
+		FROM drive_contas c WHERE c.tenant_id = $1`, tenant).Scan(&s.Endereco, &erro, &cursor, &s.Arquivos, &s.Indexados)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s, nil
+	}
+	if err != nil {
+		return s, fmt.Errorf("situação do drive: %w", err)
+	}
+	s.Conectada, s.Erro = true, erro.String
+	if cursor.Valid && cursor.Time.Year() > 1970 {
+		s.UltimoTratado = &cursor.Time
+	}
+	return s, nil
+}
+
+// ArquivoDrive é um arquivo do Drive já indexado na base, pelo nome da fonte (pastas/arquivo).
+type ArquivoDrive struct {
+	Nome       string    `json:"nome"`
+	Estado     string    `json:"estado"`
+	Modificado time.Time `json:"modificadoEm"`
+}
+
+// ProcurarArquivos busca pelo nome (pasta ou arquivo) os arquivos do Drive do tenant que entraram na base; vazio lista
+// os mais recentes. Até 30.
+func (m *Modulo) ProcurarArquivos(ctx context.Context, tenant pgtype.UUID, nome string) ([]ArquivoDrive, error) {
+	rows, err := m.pool.Query(ctx, `SELECT f.nome, f.estado, a.modificado_em
+		FROM drive_arquivos a JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+		WHERE a.tenant_id = $1 AND ($2 = '' OR f.nome ILIKE '%' || $2 || '%')
+		ORDER BY a.modificado_em DESC LIMIT 30`, tenant, nome)
+	if err != nil {
+		return nil, fmt.Errorf("procurar arquivos do drive: %w", err)
+	}
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[ArquivoDrive])
+}

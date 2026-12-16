@@ -8,6 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -61,5 +62,33 @@ func TestSemPreviaUmaBuscaExtraESemAcervo(t *testing.T) {
 	r, err := New(buscar, m).ResponderEquipe(context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "x"}}})
 	if err != nil || m.rodadas != 2 || r.Texto != SemAcervo {
 		t.Fatalf("rodadas=%d texto=%q err=%v", m.rodadas, r.Texto, err)
+	}
+}
+
+type driveFalso struct{}
+
+func (driveFalso) VerSituacao(context.Context, pgtype.UUID) (drive.Situacao, error) {
+	return drive.Situacao{Conectada: true, Arquivos: 449, Indexados: 305}, nil
+}
+func (driveFalso) ProcurarArquivos(context.Context, pgtype.UUID, string) ([]drive.ArquivoDrive, error) {
+	return nil, nil
+}
+
+type modeloDrive struct{}
+
+func (modeloDrive) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
+	if len(p.Mensagens) > 1 {
+		return ia.Resposta{Texto: "O Drive conectado tem 449 arquivos, 305 no acervo."}, nil
+	}
+	return ia.Resposta{Chamadas: []ia.Chamada{{ID: "1", Nome: EstadoDrive.Nome, Entrada: []byte(`{}`)}}}, nil
+}
+
+// "utilize o drive conectado": sem trecho na base, o estado do Drive conta como material e a resposta não vira SemAcervo.
+func TestDriveConectadoNaoViraSemAcervo(t *testing.T) {
+	buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) { return nil, nil }
+	r, err := New(buscar, modeloDrive{}).ComDrive(driveFalso{}).ResponderEquipe(context.Background(),
+		equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "utilize o drive conectado"}}})
+	if err != nil || !strings.Contains(r.Texto, "449") {
+		t.Fatalf("texto=%q err=%v", r.Texto, err)
 	}
 }
