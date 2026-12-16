@@ -11,8 +11,10 @@ import (
 // iaFalsa transcreve o PDF com um texto fixo e conta as chamadas.
 type iaFalsa struct{ pdfs int }
 
-func (f *iaFalsa) LerImagem(context.Context, pgtype.UUID, string, []byte) (string, error) { return "", nil }
-func (f *iaFalsa) Transcrever(context.Context, string, []byte) (string, error)           { return "", nil }
+func (f *iaFalsa) LerImagem(context.Context, pgtype.UUID, string, []byte) (string, error) {
+	return "", nil
+}
+func (f *iaFalsa) Transcrever(context.Context, string, []byte) (string, error) { return "", nil }
 func (f *iaFalsa) LerPDF(context.Context, pgtype.UUID, []byte) (string, error) {
 	f.pdfs++
 	return "Contrato de honorários assinado em 2026.", nil

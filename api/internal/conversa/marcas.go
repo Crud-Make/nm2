@@ -21,8 +21,8 @@ type Marcas struct {
 	Silenciada bool `json:"silenciada"` // a tela não toca nem notifica mensagem nova dessa conversa
 	// SilenciadaAte é o fim do silêncio; nil = sempre (ou não silenciada).
 	SilenciadaAte *time.Time `json:"silenciadaAte"`
-	Arquivada  bool `json:"arquivada"`  // fora da lista padrão; mensagem nova do cliente desarquiva
-	NaoLida    bool `json:"naoLida"`    // marcada à mão; o POST /lida limpa
+	Arquivada     bool       `json:"arquivada"` // fora da lista padrão; mensagem nova do cliente desarquiva
+	NaoLida       bool       `json:"naoLida"`   // marcada à mão; o POST /lida limpa
 }
 
 // Marca é uma das marcas que PUT e DELETE /v1/conversas/{id}/<marca> ligam e desligam.

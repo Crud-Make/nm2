@@ -22,17 +22,17 @@ const (
 
 // Modulo é o ponto de entrada do usuario: o main o monta e registra as rotas dele.
 type Modulo struct {
-	pool          *pgxpool.Pool
-	validador     *Validador
-	falhas        *limite.Contador // por e-mail
-	porIP         *limite.Contador
-	limiteEu      *limite.Contador // por sessão
-	limiteSai     *limite.Contador // por sessão
-	limiteEqp     *limite.Contador // por sessão
-	limiteCnv     *limite.Contador // convites por escritório
-	limiteAce     *limite.Contador // aceites por IP
-	argon         chan struct{}
-	conferir      func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
+	pool      *pgxpool.Pool
+	validador *Validador
+	falhas    *limite.Contador // por e-mail
+	porIP     *limite.Contador
+	limiteEu  *limite.Contador // por sessão
+	limiteSai *limite.Contador // por sessão
+	limiteEqp *limite.Contador // por sessão
+	limiteCnv *limite.Contador // convites por escritório
+	limiteAce *limite.Contador // aceites por IP
+	argon     chan struct{}
+	conferir  func(hash, senha string) (bool, error) // trocado no teste para contar as verificações
 	// emailRapido é o LOGIN_RAPIDO_EMAIL (spec 058): login sem e-mail autentica a senha contra ele.
 	emailRapido string
 	// soUsuario é o LOGIN_SO_USUARIO (spec 058, parte B): nome → e-mail; vazio, o login só com o usuário dá 401.
@@ -46,17 +46,17 @@ func New(pool *pgxpool.Pool, donos ...string) *Modulo {
 		marcados[strings.ToLower(e)] = true
 	}
 	return &Modulo{
-		pool:          pool,
-		validador:     &Validador{pool: pool, donos: marcados},
-		falhas:        limite.Novo(5, janelaLogin),
-		porIP:         limite.Novo(30, janelaLogin),
-		limiteEu:      limite.Novo(120, time.Minute),
-		limiteSai:     limite.Novo(30, time.Minute),
-		limiteEqp:     limite.Novo(120, time.Minute),
-		limiteCnv:     limite.Novo(20, time.Hour),
-		limiteAce:     limite.Novo(10, time.Minute),
-		argon:         make(chan struct{}, verificacoesJunto),
-		conferir:      conferir,
+		pool:      pool,
+		validador: &Validador{pool: pool, donos: marcados},
+		falhas:    limite.Novo(5, janelaLogin),
+		porIP:     limite.Novo(30, janelaLogin),
+		limiteEu:  limite.Novo(120, time.Minute),
+		limiteSai: limite.Novo(30, time.Minute),
+		limiteEqp: limite.Novo(120, time.Minute),
+		limiteCnv: limite.Novo(20, time.Hour),
+		limiteAce: limite.Novo(10, time.Minute),
+		argon:     make(chan struct{}, verificacoesJunto),
+		conferir:  conferir,
 	}
 }
 

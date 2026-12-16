@@ -35,12 +35,14 @@ const (
 type ResultadoPasta struct {
 	Nome                                      string
 	Encontrados, Importados, JaTinha, Pulados int
+	Subpastas                                 []string       // nomes das subpastas percorridas (atalhos incluídos)
+	PorTipo                                   map[string]int // arquivos por mimeType
 }
 
 // ImportarPasta importa a pasta pastaID e as subpastas, ignorando o cursor: entra também o que é antigo ou só
 // compartilhado com a conta. Arquivo por arquivo, pela mesma rotina do importador periódico.
 func (m *Modulo) ImportarPasta(ctx context.Context, tenantID pgtype.UUID, pastaID string) (ResultadoPasta, error) {
-	var r ResultadoPasta
+	r := ResultadoPasta{PorTipo: map[string]int{}}
 	if m.google == nil {
 		return r, ErrDesconectado
 	}
@@ -95,13 +97,21 @@ func (m *Modulo) percorrer(ctx context.Context, quem sessao.Identidade, p *gdriv
 				return fmt.Errorf("listar pasta do drive: %w", err)
 			}
 			for _, a := range itens {
+				if a.EAtalho() {
+					a, err = seguirAtalho(ctx, p, a)
+					if err != nil {
+						continue // alvo apagado ou sem acesso
+					}
+				}
 				if a.EPasta() {
 					if !vistas[a.ID] { // atalho circular não volta
 						vistas[a.ID] = true
 						fila = append(fila, a.ID)
+						r.Subpastas = append(r.Subpastas, a.Nome)
 					}
 					continue
 				}
+				r.PorTipo[a.Mime]++
 				if r.Encontrados >= pastaMaximo {
 					break
 				}
@@ -117,6 +127,18 @@ func (m *Modulo) percorrer(ctx context.Context, quem sessao.Identidade, p *gdriv
 		}
 	}
 	return nil
+}
+
+// seguirAtalho troca o atalho pelo item que ele aponta (pasta ou arquivo), mantendo o nome do atalho.
+func seguirAtalho(ctx context.Context, p *gdrive.Pasta, a gdrive.Arquivo) (gdrive.Arquivo, error) {
+	if a.Atalho.AlvoMime == "application/vnd.google-apps.folder" {
+		return gdrive.Arquivo{ID: a.Atalho.Alvo, Nome: a.Nome, Mime: a.Atalho.AlvoMime}, nil
+	}
+	alvo, err := p.Arquivo(ctx, a.Atalho.Alvo)
+	if err != nil {
+		return a, fmt.Errorf("seguir atalho do drive: %w", err)
+	}
+	return alvo, nil
 }
 
 // tratarDaPasta conta o arquivo como já tinha (mesma versão já tratada), importado ou pulado.

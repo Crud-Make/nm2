@@ -41,7 +41,7 @@ func driveImportarPasta(ctx context.Context, cfg config.Config, link string) err
 			return err
 		}
 		slog.InfoContext(ctx, "drive_importar_pasta.fim", "tenant_id", t.String(), "encontrados", r.Encontrados,
-			"importados", r.Importados, "ja_tinha", r.JaTinha, "pulados", r.Pulados)
+			"importados", r.Importados, "ja_tinha", r.JaTinha, "pulados", r.Pulados, "subpastas", r.Subpastas, "por_tipo", r.PorTipo)
 	}
 	return nil
 }
