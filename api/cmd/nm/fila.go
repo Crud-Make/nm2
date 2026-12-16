@@ -60,7 +60,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	periodicos = append(periodicos, append(ligarAutomacao(workers, pool, m.automacao), ligarEventos(cfg, workers, pool, m)...)...)
 	periodicos = append(periodicos, ligarDrive(cfg, pool, workers, m.base)...)
 	periodicos = append(periodicos, ligarCaco(cfg, workers, pool, m))
-	periodicos = append(periodicos, ligarCacoDocumentos(cfg, workers, pool, m, e.midias))
+	periodicos = append(periodicos, ligarCacoDocumentos(cfg, workers, pool, m, e.midias), ligarCacoAvisos(workers, pool))
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
 		Workers:      workers,

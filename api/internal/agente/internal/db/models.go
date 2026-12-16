@@ -264,6 +264,13 @@ type CacoConfig struct {
 	UltimaRodadaEm pgtype.Timestamptz
 }
 
+type CacoFerramentasFeita struct {
+	TenantID  pgtype.UUID
+	Chave     string
+	Resultado []byte
+	CriadaEm  pgtype.Timestamptz
+}
+
 type CacoMemoria struct {
 	TenantID         pgtype.UUID
 	ID               pgtype.UUID
@@ -916,6 +923,10 @@ type DriveArquivo struct {
 	ArquivoID    string
 	ModificadoEm pgtype.Timestamptz
 	FonteID      pgtype.UUID
+	Nome         pgtype.Text
+	Motivo       pgtype.Text
+	Mime         pgtype.Text
+	Caminho      pgtype.Text
 }
 
 type DriveConta struct {
@@ -1334,6 +1345,11 @@ type Ligacao struct {
 	Tentativas        int32
 	CriadoEm          pgtype.Timestamptz
 	AtualizadoEm      pgtype.Timestamptz
+}
+
+type LimitesVozIum struct {
+	TenantID       pgtype.UUID
+	LimiteCentavos pgtype.Numeric
 }
 
 type LinksAgendamento struct {

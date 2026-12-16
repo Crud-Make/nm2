@@ -30,6 +30,7 @@ export const nomeDoTipo: Record<Aviso["tipo"], string> = {
   tarefa_mencao: "Menção num comentário",
   tarefa_comentario_atribuido: "Comentário atribuído",
   painel_mencao: "Menção no painel",
+  aviso_caco: "Avisos do Caco",
 };
 
 export const nomeDaGravidade: Record<Aviso["gravidade"], string> = {

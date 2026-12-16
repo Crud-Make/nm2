@@ -1496,6 +1496,92 @@ func (q *Queries) InserirIdentidadePublicada(ctx context.Context, arg InserirIde
 	return i, err
 }
 
+const itensDoAvisoDoCaco = `-- name: ItensDoAvisoDoCaco :many
+WITH adm AS (
+    SELECT us.id FROM usuarios us WHERE us.tenant_id = $1 AND us.papel = 'admin' AND us.ativo ORDER BY us.criado_em LIMIT 1
+), itens AS (
+    SELECT p.id AS ref_id, p.contato_id, p.numero_cnj AS rotulo,
+           CASE WHEN pz.data_limite < $2::date THEN 'vencido' ELSE 'vencendo' END AS tipo, pz.data_limite AS data
+    FROM prazos pz
+    JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+    JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+    WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL AND pz.data_limite <= $3::date
+    UNION ALL
+    SELECT p.id, p.contato_id, p.numero_cnj, 'parado', u.ultima
+    FROM processos p
+    LEFT JOIN LATERAL (SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+                       WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+    WHERE $4::bool AND p.tenant_id = $1 AND p.situacao = 'ativo'
+      AND COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < $2::date - 30
+), donos AS (
+    SELECT i.ref_id, i.rotulo, i.tipo, i.data, (SELECT c.advogado_id FROM clientes_contatos cc
+        JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id
+        WHERE cc.tenant_id = $1 AND cc.contato_id = i.contato_id AND c.advogado_id IS NOT NULL
+        ORDER BY c.criado_em LIMIT 1) AS advogado_id
+    FROM itens i
+    UNION ALL
+    SELECT pc.cliente_id, pc.tipo, 'pendencia', (pc.criado_em AT TIME ZONE 'America/Sao_Paulo')::date, c.advogado_id
+    FROM pendencias_cliente pc JOIN clientes c ON c.tenant_id = pc.tenant_id AND c.id = pc.cliente_id
+    WHERE $4::bool AND pc.tenant_id = $1 AND pc.resolvida_em IS NULL
+      AND pc.criado_em < now() - interval '7 days'
+)
+SELECT COALESCE(d.advogado_id, (SELECT id FROM adm))::uuid AS usuario_id, d.ref_id::uuid AS ref_id,
+       d.rotulo::text AS rotulo, d.tipo::text AS tipo, d.data::date AS data
+FROM donos d
+WHERE COALESCE(d.advogado_id, (SELECT id FROM adm)) IS NOT NULL
+ORDER BY 1, d.data, d.ref_id
+LIMIT 2000
+`
+
+type ItensDoAvisoDoCacoParams struct {
+	TenantID pgtype.UUID
+	Hoje     pgtype.Date
+	Limite   pgtype.Date
+	Completo bool
+}
+
+type ItensDoAvisoDoCacoRow struct {
+	UsuarioID pgtype.UUID
+	RefID     pgtype.UUID
+	Rotulo    string
+	Tipo      string
+	Data      pgtype.Date
+}
+
+// Aviso diário do Caco: prazos em aberto até @limite (vencidos inclusos), processos ativos sem movimentação há mais
+// de 30 dias e pendências da Controladoria abertas há mais de 7 dias, cada um com o responsável (advogado da pasta
+// ou, sem ele, o admin ativo mais antigo). @completo = false traz só os prazos (a passada de urgentes).
+func (q *Queries) ItensDoAvisoDoCaco(ctx context.Context, arg ItensDoAvisoDoCacoParams) ([]ItensDoAvisoDoCacoRow, error) {
+	rows, err := q.db.Query(ctx, itensDoAvisoDoCaco,
+		arg.TenantID,
+		arg.Hoje,
+		arg.Limite,
+		arg.Completo,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ItensDoAvisoDoCacoRow
+	for rows.Next() {
+		var i ItensDoAvisoDoCacoRow
+		if err := rows.Scan(
+			&i.UsuarioID,
+			&i.RefID,
+			&i.Rotulo,
+			&i.Tipo,
+			&i.Data,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lerAtendimento = `-- name: LerAtendimento :one
 SELECT t.id, t.conversa_id, t.mensagem_gatilho_id, t.resultado, t.motivo, t.vetos, t.ferramentas,
        v.numero AS versao, t.iniciado_em, t.terminado_em

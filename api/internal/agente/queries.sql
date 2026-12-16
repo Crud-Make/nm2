@@ -779,3 +779,42 @@ INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo, criado_
 VALUES (sqlc.arg(tenant_id), uuidv7(), sqlc.arg(tipo), sqlc.arg(alvo), 'chat:' || uuidv7()::text, sqlc.arg(resumo),
         sqlc.narg(criado_id), NULL, sqlc.narg(responsavel_anterior))
 RETURNING id;
+
+-- name: ItensDoAvisoDoCaco :many
+-- Aviso diário do Caco: prazos em aberto até @limite (vencidos inclusos), processos ativos sem movimentação há mais
+-- de 30 dias e pendências da Controladoria abertas há mais de 7 dias, cada um com o responsável (advogado da pasta
+-- ou, sem ele, o admin ativo mais antigo). @completo = false traz só os prazos (a passada de urgentes).
+WITH adm AS (
+    SELECT us.id FROM usuarios us WHERE us.tenant_id = sqlc.arg(tenant_id) AND us.papel = 'admin' AND us.ativo ORDER BY us.criado_em LIMIT 1
+), itens AS (
+    SELECT p.id AS ref_id, p.contato_id, p.numero_cnj AS rotulo,
+           CASE WHEN pz.data_limite < sqlc.arg(hoje)::date THEN 'vencido' ELSE 'vencendo' END AS tipo, pz.data_limite AS data
+    FROM prazos pz
+    JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+    JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+    WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.cumprido_em IS NULL AND pz.data_limite <= sqlc.arg(limite)::date
+    UNION ALL
+    SELECT p.id, p.contato_id, p.numero_cnj, 'parado', u.ultima
+    FROM processos p
+    LEFT JOIN LATERAL (SELECT max(m.data_movimento)::date AS ultima FROM movimentacoes m
+                       WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u ON true
+    WHERE sqlc.arg(completo)::bool AND p.tenant_id = sqlc.arg(tenant_id) AND p.situacao = 'ativo'
+      AND COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) < sqlc.arg(hoje)::date - 30
+), donos AS (
+    SELECT i.ref_id, i.rotulo, i.tipo, i.data, (SELECT c.advogado_id FROM clientes_contatos cc
+        JOIN clientes c ON c.tenant_id = cc.tenant_id AND c.id = cc.cliente_id
+        WHERE cc.tenant_id = sqlc.arg(tenant_id) AND cc.contato_id = i.contato_id AND c.advogado_id IS NOT NULL
+        ORDER BY c.criado_em LIMIT 1) AS advogado_id
+    FROM itens i
+    UNION ALL
+    SELECT pc.cliente_id, pc.tipo, 'pendencia', (pc.criado_em AT TIME ZONE 'America/Sao_Paulo')::date, c.advogado_id
+    FROM pendencias_cliente pc JOIN clientes c ON c.tenant_id = pc.tenant_id AND c.id = pc.cliente_id
+    WHERE sqlc.arg(completo)::bool AND pc.tenant_id = sqlc.arg(tenant_id) AND pc.resolvida_em IS NULL
+      AND pc.criado_em < now() - interval '7 days'
+)
+SELECT COALESCE(d.advogado_id, (SELECT id FROM adm))::uuid AS usuario_id, d.ref_id::uuid AS ref_id,
+       d.rotulo::text AS rotulo, d.tipo::text AS tipo, d.data::date AS data
+FROM donos d
+WHERE COALESCE(d.advogado_id, (SELECT id FROM adm)) IS NOT NULL
+ORDER BY 1, d.data, d.ref_id
+LIMIT 2000;
