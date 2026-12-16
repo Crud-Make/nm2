@@ -122,12 +122,20 @@ func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, p
 
 // tetoInterno é o gasto de IA do mês (spec 023) visto pelo agente da equipe.
 func tetoInterno(cfg config.Config, pool *pgxpool.Pool) orquestrador.Teto {
+	return tetoDe(cfg, pool, "agente_interno")
+}
+
+// tetoDe é o teto do mês com a função que aparece no detalhe por dia da tela de custos.
+func tetoDe(cfg config.Config, pool *pgxpool.Pool, funcao string) orquestrador.Teto {
 	return orquestrador.Teto{
 		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
-			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "agente_interno", centavos)
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, funcao, centavos)
+		},
+		SomarDe: func(ctx context.Context, tenant pgtype.UUID, f string, centavos float64) {
+			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, f, centavos)
 		},
 	}
 }

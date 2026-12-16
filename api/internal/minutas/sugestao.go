@@ -83,6 +83,7 @@ func (m *Modulo) Sugerir(ctx context.Context, q Quem, id pgtype.UUID, trecho, ac
 	}
 	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
 	r, err := m.modelo.Conversar(ctx, pedido)
+	m.gastarIA(ctx, tenant, r.Uso)
 	for _, e := range motivosIA {
 		if errors.Is(err, e.err) {
 			// A recusa também cobra: o uso soma, mas falhar ao somar não troca o 503 por 500.

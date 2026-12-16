@@ -27,16 +27,20 @@ func montarConhecimento(cfg config.Config, pool *pgxpool.Pool, f *chaves.Fonte, 
 	}
 	// Sem Client.Timeout: o prazo é por chamada, pelo contexto (transcricao.PrazoChamada).
 	s.LigarMidia(leitorDeMidia{modelo: modelo, transcritor: transcricao.NovoOpenAI(f.De(chaves.OpenAI), &http.Client{}),
-		estourado: func(ctx context.Context, t pgtype.UUID) bool { return agente.TetoEstourado(ctx, pool, t, cfg.IATetoMensalDolares) },
+		estourado: func(ctx context.Context, t pgtype.UUID) bool {
+			return agente.TetoEstourado(ctx, pool, t, cfg.IATetoMensalDolares)
+		},
 		somar: func(ctx context.Context, t pgtype.UUID, c float64) {
 			agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "leitura_arquivo", c)
 		}})
+	s.LigarGasto(func(ctx context.Context, t pgtype.UUID, c float64) {
+		agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "embedding", c)
+	})
 	return s, nil
 }
 
 // leitorDeMidia tira o texto da foto e do PDF escaneado pelo modelo com visão e o do áudio pelo Whisper, para a
 // base indexar; foto e PDF entram no gasto de IA do mês e param no teto.
-// shortcut: o custo do áudio (Whisper) não soma no teto; somar se a base virar gasto relevante.
 type leitorDeMidia struct {
 	modelo      ia.Modelo
 	transcritor *transcricao.OpenAI
@@ -79,8 +83,11 @@ func (l leitorDeMidia) ler(ctx context.Context, tenant pgtype.UUID, instrucao st
 	return r.Texto, nil
 }
 
-func (l leitorDeMidia) Transcrever(ctx context.Context, nome string, dados []byte) (string, error) {
+func (l leitorDeMidia) Transcrever(ctx context.Context, tenant pgtype.UUID, nome string, dados []byte) (string, error) {
 	r, err := l.transcritor.Transcrever(ctx, nome, dados)
+	if l.somar != nil {
+		l.somar(ctx, tenant, r.CustoCentavos)
+	}
 	if err != nil {
 		return "", fmt.Errorf("transcrever áudio: %w", err)
 	}
