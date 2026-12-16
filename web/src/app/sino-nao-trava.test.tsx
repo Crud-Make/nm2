@@ -32,6 +32,7 @@ const avisos: Aviso[] = [
 
 const servidor = setupServer(
   http.get("*/v1/avisos/contagem", () => HttpResponse.json({ abertos: avisos.length })),
+  http.get("*/v1/eu", () => HttpResponse.json({ id: "u1", nome: "Ana", email: "ana@x.com", papel: "admin", escritorio: "e" })),
   http.get("*/v1/avisos", () => HttpResponse.json({ itens: avisos })),
   http.get("*/v1/chat/mencoes", () => HttpResponse.json({ itens: [], total: 0 })),
 );

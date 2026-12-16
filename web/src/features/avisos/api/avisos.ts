@@ -55,3 +55,11 @@ export function useResolverTodosOsAvisos() {
     onSettled: invalidar,
   });
 }
+
+export function useMeuId() {
+  return useQuery({
+    queryKey: ["avisos", "eu"],
+    staleTime: Infinity,
+    queryFn: async () => exigir(await cliente.GET("/v1/eu"), "ler sessão").id,
+  });
+}

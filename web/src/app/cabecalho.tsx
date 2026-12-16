@@ -51,6 +51,7 @@ export function Cabecalho({ refDoBotao, menuExpandido, aoAlternarMenu }: Props) 
         <Sino
           aoAbrir={() => void navegar({ to: "/avisos" })}
           extra={marcacoes}
+          aoAbrirRota={(rota) => void navegar({ href: rota })}
           topo={(fechar) => (
             <MarcacoesParaVoce
               aoAbrir={(m) => {
