@@ -53,6 +53,8 @@ var alvos = map[Tipo]alvo{
 	SprintFechou: {"/clicknm/listas", "Abrir sprint", sessao.Gestor},
 	// Spec 055-I2: o painel da discussão, pelo id da visualização.
 	PainelMencao: {"/clicknm/paineis", "Abrir painel", sessao.Atendente},
+	// O resumo do Caco está na conversa da pessoa com ele, no chat.
+	AvisoCaco: {"/chat", "Abrir Avisos do Caco", sessao.Atendente},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.
