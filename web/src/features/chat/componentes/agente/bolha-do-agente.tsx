@@ -71,10 +71,17 @@ export function BolhaDoAgente(p: { m: MensagemChat; aoCorrigir: () => void }) {
   );
 }
 
-export function Respondendo() {
+// bolha do Caco enquanto ele responde: "pensando…" animado e, se vier o parcial, o texto crescendo
+export function Respondendo({ texto }: { texto?: string }) {
   return (
-    <p role="status" className="px-1 py-2 text-xs text-muted-foreground">
-      {NOME_DO_AGENTE} está respondendo…
-    </p>
+    <div role="status" aria-live="polite" className="mx-auto mt-6 max-w-3xl">
+      <div className="w-full text-sm">
+        {texto ? (
+          <Markdown texto={texto} />
+        ) : (
+          <p className="animate-pulse text-muted-foreground">{NOME_DO_AGENTE} está pensando…</p>
+        )}
+      </div>
+    </div>
   );
 }

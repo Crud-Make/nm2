@@ -198,7 +198,7 @@ describe("conversa do agente da equipe", () => {
       target: { value: "Quanto entrou este mês?" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
-    expect(await screen.findByText("Caco está respondendo…")).toBeTruthy();
+    expect(await screen.findByText("Caco está pensando…")).toBeTruthy();
     const resposta = new Date(Date.now() + 1000).toISOString();
     mensagens = [
       ...mensagens,
@@ -211,7 +211,7 @@ describe("conversa do agente da equipe", () => {
     ];
     await qc.invalidateQueries({ queryKey: ["chat"] });
     expect(await screen.findByText("R$ 10,00")).toBeTruthy();
-    expect(screen.queryByText("Caco está respondendo…")).toBeNull();
+    expect(screen.queryByText("Caco está pensando…")).toBeNull();
   });
 });
 

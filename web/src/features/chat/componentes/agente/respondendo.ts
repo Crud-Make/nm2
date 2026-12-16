@@ -1,3 +1,4 @@
+import { skipToken, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 
 import type { MensagemChat } from "../../api/mensagens";
@@ -24,4 +25,13 @@ export function useRespondendo(mensagens: MensagemChat[]) {
     respondendo: limite !== undefined && !chegou,
     aoEnviar: (m: MensagemChat) => setEnviada(m.criadaEm),
   };
+}
+
+// texto parcial que o SSE chat.mensagem_parcial grava (useTempoReal); some quando a resposta final chega
+export function useParcial(conversaId: string, respondendo: boolean) {
+  const q = useQuery<{ mensagemId: string; texto: string }>({
+    queryKey: ["chat", "parcial", conversaId],
+    queryFn: skipToken,
+  });
+  return respondendo ? q.data?.texto : undefined;
 }

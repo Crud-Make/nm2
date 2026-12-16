@@ -13,6 +13,8 @@ const esquemaDoAviso = z
     tipo: z.string(),
     conversaId: z.string().nullish(),
     usuarioId: z.string().nullish(),
+    mensagemId: z.string().nullish(),
+    texto: z.string().nullish(),
   })
   .refine(
     (aviso) =>
@@ -41,6 +43,15 @@ function aplicarPresenca(queryClient: QueryClient, aviso: Aviso): boolean {
   const usuario = aviso.usuarioId ?? "";
   if (aviso.tipo === "chat.presenca") {
     void queryClient.invalidateQueries({ queryKey: ["chat", "online"] });
+    return true;
+  }
+  // texto acumulado da resposta do Caco enquanto ela é escrita: só memória, sem reler a API
+  if (aviso.tipo === "chat.mensagem_parcial") {
+    if (aviso.conversaId != null && aviso.texto != null)
+      queryClient.setQueryData(["chat", "parcial", aviso.conversaId], {
+        mensagemId: aviso.mensagemId ?? "",
+        texto: aviso.texto,
+      });
     return true;
   }
   if (aviso.tipo !== "chat.digitando") return false;
