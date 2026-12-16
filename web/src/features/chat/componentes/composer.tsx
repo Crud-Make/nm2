@@ -16,14 +16,19 @@ export function useIdCliente() {
   const pendente = useRef<{ chave: string; id: string }>(undefined);
   return {
     para: (chave: string) => {
-      if (pendente.current?.chave !== chave) pendente.current = { chave, id: crypto.randomUUID() };
+      if (pendente.current?.chave !== chave)
+        pendente.current = { chave, id: crypto.randomUUID() };
       return pendente.current.id;
     },
     limpar: () => (pendente.current = undefined),
   };
 }
 
-function useEscrever(id: string, resposta: MensagemChat | undefined, aoEnviado: () => void) {
+function useEscrever(
+  id: string,
+  resposta: MensagemChat | undefined,
+  aoEnviado: () => void,
+) {
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
   const envioTexto = useEnviarTexto(id);
@@ -38,14 +43,23 @@ function useEscrever(id: string, resposta: MensagemChat | undefined, aoEnviado: 
   function mandar() {
     const limpo = texto.trim();
     if (limpo === "" || envioTexto.isPending) return;
-    const corpo = { texto: limpo, idCliente: ids.para(`t:${limpo}`), respostaAId };
+    const corpo = {
+      texto: limpo,
+      idCliente: ids.para(`t:${limpo}`),
+      respostaAId,
+    };
     envioTexto.mutate(corpo, { onSuccess: () => (ok(), setTexto("")) });
   }
   function anexar(arquivo: File, duracaoSegundos?: number) {
     setAviso(undefined);
     if (arquivo.size > ANEXO_MAX) return setAviso("Arquivo maior que 25 MB.");
-    const idCliente = ids.para(`a:${arquivo.name}:${arquivo.size}:${duracaoSegundos ?? ""}`);
-    anexo.mutate({ arquivo, idCliente, respostaAId, duracaoSegundos }, { onSuccess: ok });
+    const idCliente = ids.para(
+      `a:${arquivo.name}:${arquivo.size}:${duracaoSegundos ?? ""}`,
+    );
+    anexo.mutate(
+      { arquivo, idCliente, respostaAId, duracaoSegundos },
+      { onSuccess: ok },
+    );
   }
   function aoTeclar(e: KeyboardEvent<HTMLTextAreaElement>) {
     if (e.key === "Enter" && !e.shiftKey) {
@@ -58,14 +72,25 @@ function useEscrever(id: string, resposta: MensagemChat | undefined, aoEnviado: 
     if (novo.trim() !== "") avisar();
   }
   const erro = envioTexto.error ?? anexo.error;
-  return { texto, escrever, mandar, anexar, aoTeclar, aviso, erro, envioTexto, anexo };
+  return {
+    texto,
+    escrever,
+    mandar,
+    anexar,
+    aoTeclar,
+    aviso,
+    erro,
+    envioTexto,
+    anexo,
+  };
 }
 
 function Falha(p: { aviso: string | undefined; erro: unknown }) {
   if (p.aviso === undefined && p.erro === null) return null;
   return (
     <p role="alert" className="mb-2 text-xs text-destructive">
-      {p.aviso ?? textoDoErro(p.erro, "A mensagem não foi enviada. Tente de novo.")}
+      {p.aviso ??
+        textoDoErro(p.erro, "A mensagem não foi enviada. Tente de novo.")}
     </p>
   );
 }
@@ -74,10 +99,18 @@ function Resposta(p: { m: MensagemChat; aoCancelar: () => void }) {
   return (
     <div className="mb-2 flex items-center gap-2 border-l-2 pl-2 text-xs">
       <div className="min-w-0 flex-1">
-        <p className="font-medium">Respondendo {p.m.autorNome ?? "Colaborador"}</p>
-        <p className="truncate text-muted-foreground">{resumoDaMensagem(p.m)}</p>
+        <p className="font-medium">
+          Respondendo {p.m.autorNome ?? "Colaborador"}
+        </p>
+        <p className="truncate text-muted-foreground">
+          {resumoDaMensagem(p.m)}
+        </p>
       </div>
-      <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoCancelar}>
+      <Button
+        variante="fantasma"
+        className="h-7 px-2 text-xs"
+        onClick={p.aoCancelar}
+      >
         Cancelar resposta
       </Button>
     </div>
@@ -87,7 +120,13 @@ function Resposta(p: { m: MensagemChat; aoCancelar: () => void }) {
 const ICONE =
   "grid size-8 place-items-center rounded-md text-muted-foreground hover:bg-pairar hover:text-foreground disabled:opacity-50";
 
-export function Anexar(p: { ocupado: boolean; aoEscolher: (f: File) => void; compacto?: boolean }) {
+export function Anexar(p: {
+  ocupado: boolean;
+  aoEscolher: (f: File) => void;
+  compacto?: boolean;
+  // com aoEscolherVarios o seletor aceita vários arquivos de uma vez
+  aoEscolherVarios?: (fs: File[]) => void;
+}) {
   const campo = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -96,9 +135,11 @@ export function Anexar(p: { ocupado: boolean; aoEscolher: (f: File) => void; com
         type="file"
         aria-label="Arquivo para anexar"
         className="hidden"
+        multiple={p.aoEscolherVarios !== undefined}
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) p.aoEscolher(f);
+          const fs = Array.from(e.target.files ?? []);
+          if (p.aoEscolherVarios && fs.length > 0) p.aoEscolherVarios(fs);
+          else if (fs[0]) p.aoEscolher(fs[0]);
           e.target.value = "";
         }}
       />
@@ -175,7 +216,11 @@ export function Composer(p: {
       onKeyDown={(ev) => {
         if (!m.teclar(ev)) e.aoTeclar(ev);
       }}
-      placeholder={p.plana ? "Escreva um comentário" : "Escreva uma mensagem... (@ marca alguém)"}
+      placeholder={
+        p.plana
+          ? "Escreva um comentário"
+          : "Escreva uma mensagem... (@ marca alguém)"
+      }
       className={
         p.plana
           ? "block max-h-40 min-h-12 w-full resize-none bg-transparent px-3 pt-2.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none"
@@ -187,19 +232,39 @@ export function Composer(p: {
   if (p.plana) {
     return (
       <form onSubmit={enviar} className="shrink-0 p-3">
-        {p.resposta && <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />}
+        {p.resposta && (
+          <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />
+        )}
         <Falha aviso={e.aviso} erro={e.erro} />
         <div className="rounded-xl border bg-card focus-within:border-ring">
           <div className="relative">
-            <ListaDeMencao opcoes={m.opcoes} indice={m.indice} aoEscolher={m.escolher} />
+            <ListaDeMencao
+              opcoes={m.opcoes}
+              indice={m.indice}
+              aoEscolher={m.escolher}
+            />
             {caixa}
           </div>
           <div className="flex flex-wrap items-center gap-0.5 px-1.5 pb-1.5">
-            <Anexar compacto ocupado={e.anexo.isPending} aoEscolher={(f) => e.anexar(f)} />
-            <button type="button" aria-label="Marcar alguém" title="Marcar alguém (@)" className={ICONE} onClick={arroba}>
+            <Anexar
+              compacto
+              ocupado={e.anexo.isPending}
+              aoEscolher={(f) => e.anexar(f)}
+            />
+            <button
+              type="button"
+              aria-label="Marcar alguém"
+              title="Marcar alguém (@)"
+              className={ICONE}
+              onClick={arroba}
+            >
               <IconeChat nome="arroba" />
             </button>
-            <GravadorDeAudio compacto desligado={e.anexo.isPending} aoGravar={(f, s) => e.anexar(f, s)} />
+            <GravadorDeAudio
+              compacto
+              desligado={e.anexo.isPending}
+              aoGravar={(f, s) => e.anexar(f, s)}
+            />
             <button
               type="submit"
               aria-label="Enviar mensagem"
@@ -216,15 +281,24 @@ export function Composer(p: {
   }
   return (
     <form onSubmit={enviar} className="border-t p-3">
-      {p.resposta && <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />}
+      {p.resposta && (
+        <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />
+      )}
       <Falha aviso={e.aviso} erro={e.erro} />
       <div className="flex items-end gap-2">
         <Anexar ocupado={e.anexo.isPending} aoEscolher={(f) => e.anexar(f)} />
         <div className="relative flex flex-1">
-          <ListaDeMencao opcoes={m.opcoes} indice={m.indice} aoEscolher={m.escolher} />
+          <ListaDeMencao
+            opcoes={m.opcoes}
+            indice={m.indice}
+            aoEscolher={m.escolher}
+          />
           {caixa}
         </div>
-        <GravadorDeAudio desligado={e.anexo.isPending} aoGravar={(f, s) => e.anexar(f, s)} />
+        <GravadorDeAudio
+          desligado={e.anexo.isPending}
+          aoGravar={(f, s) => e.anexar(f, s)}
+        />
         <Button type="submit" className="h-9" disabled={vazio}>
           Enviar mensagem
         </Button>

@@ -1,9 +1,24 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { StrictMode } from "react";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 
 import type { ConversaChat } from "../api/chat";
 import type { MensagemChat } from "../api/mensagens";
@@ -52,9 +67,20 @@ function restaurar() {
       nome: "Ana Lima",
       outroUsuarioId: ANA,
       naoLidas: 2,
-      ultimaMensagem: { id: "m1", texto: "Bom dia", tipo: "texto", autorId: ANA, criadaEm: agora },
+      ultimaMensagem: {
+        id: "m1",
+        texto: "Bom dia",
+        tipo: "texto",
+        autorId: ANA,
+        criadaEm: agora,
+      },
     }),
-    conversa({ id: ID_GRUPO, tipo: "grupo", nome: "Equipe cível", prioridade: "urgente" }),
+    conversa({
+      id: ID_GRUPO,
+      tipo: "grupo",
+      nome: "Equipe cível",
+      prioridade: "urgente",
+    }),
     conversa({ id: ID_CANAL, tipo: "canal", nome: "Avisos", publico: true }),
   ];
   ultimoCorpo = undefined;
@@ -86,46 +112,63 @@ function lerLista({ request }: { request: Request }) {
   if (filtro === "grupos") itens = itens.filter((c) => c.tipo === "grupo");
   if (filtro === "diretas") itens = itens.filter((c) => c.tipo === "direta");
   if (filtro === "canais") itens = itens.filter((c) => c.tipo === "canal");
-  if (busca !== "") itens = itens.filter((c) => c.nome.toLowerCase().includes(busca));
+  if (busca !== "")
+    itens = itens.filter((c) => c.nome.toLowerCase().includes(busca));
   return HttpResponse.json({ itens });
 }
 
 const servidor = setupServer(
   http.post("*/v1/chat/agente", () =>
     HttpResponse.json(
-      conversa({ id: "0193a5c0-0000-7000-8000-000000000013", tipo: "agente", nome: "Agente" }),
+      conversa({
+        id: "0193a5c0-0000-7000-8000-000000000013",
+        tipo: "agente",
+        nome: "Agente",
+      }),
     ),
   ),
   http.get("*/v1/usuarios", () => HttpResponse.json({ itens: EQUIPE })),
   http.get("*/v1/chat/nao-lidas", () =>
-    HttpResponse.json({ total: conversas.reduce((soma, c) => soma + c.naoLidas, 0) }),
+    HttpResponse.json({
+      total: conversas.reduce((soma, c) => soma + c.naoLidas, 0),
+    }),
   ),
   http.get("*/v1/chat/conversas", lerLista),
   http.get("*/v1/chat/online", () => HttpResponse.json({ usuarioIds: [ANA] })),
-  http.post("*/v1/chat/conversas/:id/digitando", () => new HttpResponse(null, { status: 204 })),
+  http.post(
+    "*/v1/chat/conversas/:id/digitando",
+    () => new HttpResponse(null, { status: 204 }),
+  ),
   http.get("*/v1/chat/conversas/:id/mensagens", ({ params }) =>
-    HttpResponse.json({ itens: mensagens.filter((m) => m.conversaId === params.id) }),
+    HttpResponse.json({
+      itens: mensagens.filter((m) => m.conversaId === params.id),
+    }),
   ),
   http.post("*/v1/chat/conversas/:id/lida", ({ params }) => {
     lidas.push(textoDe(params.id));
-    conversas = conversas.map((c) => (c.id === params.id ? { ...c, naoLidas: 0 } : c));
+    conversas = conversas.map((c) =>
+      c.id === params.id ? { ...c, naoLidas: 0 } : c,
+    );
     return new HttpResponse(null, { status: 204 });
   }),
-  http.post("*/v1/chat/conversas/:id/mensagens", async ({ request, params }) => {
-    const body = (await request.json()) as { texto?: unknown };
-    const nova: MensagemChat = {
-      id: crypto.randomUUID(),
-      conversaId: textoDe(params.id),
-      autorId: EU,
-      autorNome: "Eu Mesmo",
-      texto: textoDe(body.texto),
-      tipo: "texto",
-      mencionados: [],
-      criadaEm: new Date().toISOString(),
-    };
-    mensagens = [...mensagens, nova];
-    return HttpResponse.json(nova, { status: 201 });
-  }),
+  http.post(
+    "*/v1/chat/conversas/:id/mensagens",
+    async ({ request, params }) => {
+      const body = (await request.json()) as { texto?: unknown };
+      const nova: MensagemChat = {
+        id: crypto.randomUUID(),
+        conversaId: textoDe(params.id),
+        autorId: EU,
+        autorNome: "Eu Mesmo",
+        texto: textoDe(body.texto),
+        tipo: "texto",
+        mencionados: [],
+        criadaEm: new Date().toISOString(),
+      };
+      mensagens = [...mensagens, nova];
+      return HttpResponse.json(nova, { status: 201 });
+    },
+  ),
   http.post("*/v1/chat/diretas", async ({ request }) => {
     const body = (await request.json()) as { usuarioId?: unknown };
     const usuarioId = textoDe(body.usuarioId);
@@ -142,7 +185,11 @@ const servidor = setupServer(
     return HttpResponse.json(nova, { status: 201 });
   }),
   http.post("*/v1/chat/conversas", async ({ request }) => {
-    const body = (await request.json()) as { nome?: unknown; tipo?: unknown; publico?: unknown };
+    const body = (await request.json()) as {
+      nome?: unknown;
+      tipo?: unknown;
+      publico?: unknown;
+    };
     ultimoCorpo = body;
     const nome = textoDe(body.nome);
     const nova = conversa({
@@ -162,7 +209,9 @@ afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
 function montar(conversaInicial?: string) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   // StrictMode como em main.tsx: o efeito roda duas vezes e o lida deve sair uma vez só.
   render(
     <StrictMode>
@@ -190,7 +239,9 @@ describe("chat da equipe", () => {
       expect(screen.getByText("Equipe cível")).toBeTruthy();
     });
     fireEvent.click(screen.getByRole("button", { name: "Todas" }));
-    fireEvent.change(screen.getByLabelText("Buscar conversas"), { target: { value: "aviso" } });
+    fireEvent.change(screen.getByLabelText("Buscar conversas"), {
+      target: { value: "aviso" },
+    });
     expect(await screen.findByText("Avisos")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("Equipe cível")).toBeNull());
   });
@@ -198,9 +249,16 @@ describe("chat da equipe", () => {
   it("mostra o vazio e o erro", async () => {
     conversas = [];
     montar();
-    expect(await screen.findByText("Comece uma nova conversa com sua equipe")).toBeTruthy();
+    expect(
+      await screen.findByText("Comece uma nova conversa com sua equipe"),
+    ).toBeTruthy();
     cleanup();
-    servidor.use(http.get("*/v1/chat/conversas", () => new HttpResponse(null, { status: 503 })));
+    servidor.use(
+      http.get(
+        "*/v1/chat/conversas",
+        () => new HttpResponse(null, { status: 503 }),
+      ),
+    );
     montar();
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Não foi possível carregar as conversas",
@@ -209,36 +267,54 @@ describe("chat da equipe", () => {
 
   it("abre direta com quem ainda não tem conversa", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Nova conversa" }),
+    );
     fireEvent.click(await screen.findByRole("button", { name: /Bruno Souza/ }));
-    expect(await screen.findByRole("heading", { name: "Bruno Souza" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Bruno Souza" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("cria grupo só com nome e participante", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Nova conversa" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Grupo" }));
     fireEvent.click(await screen.findByRole("button", { name: "Criar grupo" }));
-    expect(screen.getByRole("alert").textContent).toContain("Dê um nome ao grupo");
-    fireEvent.change(screen.getByLabelText("Nome do grupo *"), { target: { value: "Plantão" } });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Dê um nome ao grupo",
+    );
+    fireEvent.change(screen.getByLabelText("Nome do grupo *"), {
+      target: { value: "Plantão" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
-    expect(screen.getByRole("alert").textContent).toContain("Selecione ao menos um participante");
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Selecione ao menos um participante",
+    );
     fireEvent.click(await screen.findByRole("checkbox", { name: "Ana Lima" }));
     fireEvent.click(screen.getByRole("button", { name: "Criar grupo" }));
-    expect(await screen.findByRole("heading", { name: "Plantão" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Plantão" }),
+    ).toBeTruthy();
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("cria canal público", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Nova conversa" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Canal" }));
     fireEvent.change(await screen.findByLabelText("Nome do canal *"), {
       target: { value: "Avisos internos" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Criar canal" }));
-    expect(await screen.findByRole("heading", { name: "Avisos internos" })).toBeTruthy();
+    expect(
+      await screen.findByRole("heading", { name: "Avisos internos" }),
+    ).toBeTruthy();
     expect(ultimoCorpo).toMatchObject({
       tipo: "canal",
       nome: "Avisos internos",
@@ -261,19 +337,27 @@ describe("nova conversa sem a equipe", () => {
       }),
     );
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Nova conversa" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Canal" }));
     expect(screen.getByText("Carregando equipe")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Criar canal" })).toBeNull();
     expect(ultimoCorpo).toBeUndefined();
     liberar();
-    expect(await screen.findByRole("button", { name: "Criar canal" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Criar canal" }),
+    ).toBeTruthy();
   });
 
   it("mostra o erro quando a equipe não carrega", async () => {
-    servidor.use(http.get("*/v1/usuarios", () => new HttpResponse(null, { status: 500 })));
+    servidor.use(
+      http.get("*/v1/usuarios", () => new HttpResponse(null, { status: 500 })),
+    );
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: "Nova conversa" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Nova conversa" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Canal" }));
     expect(await screen.findByRole("alert")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Criar canal" })).toBeNull();
@@ -299,11 +383,19 @@ describe("conversa aberta", () => {
 
   it("mostra vazio e erro da conversa", async () => {
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: /Equipe cível/ }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /Equipe cível/ }),
+    );
     expect(await screen.findByText("Nenhuma mensagem ainda")).toBeTruthy();
     servidor.use(
-      http.get("*/v1/chat/conversas/:id/mensagens", () => new HttpResponse(null, { status: 503 })),
-      http.post("*/v1/chat/conversas/:id/mensagens", () => new HttpResponse(null, { status: 503 })),
+      http.get(
+        "*/v1/chat/conversas/:id/mensagens",
+        () => new HttpResponse(null, { status: 503 }),
+      ),
+      http.post(
+        "*/v1/chat/conversas/:id/mensagens",
+        () => new HttpResponse(null, { status: 503 }),
+      ),
     );
     fireEvent.click(screen.getByRole("button", { name: /Avisos/ }));
     expect((await screen.findByRole("alert")).textContent).toContain(

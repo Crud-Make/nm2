@@ -15,7 +15,9 @@ const CAMPO = "mt-1.5";
 
 function Participantes({ pessoas }: { pessoas: Pessoa[] }) {
   if (pessoas.length === 0) {
-    return <p className="text-sm text-muted-foreground">Ninguém mais na equipe.</p>;
+    return (
+      <p className="text-sm text-muted-foreground">Ninguém mais na equipe.</p>
+    );
   }
   return (
     <ul className="max-h-40 space-y-1 overflow-y-auto">
@@ -48,7 +50,10 @@ function Prioridade() {
   );
 }
 
-function Temporario(p: { ligado: boolean; aoMudar: (ligado: boolean) => void }) {
+function Temporario(p: {
+  ligado: boolean;
+  aoMudar: (ligado: boolean) => void;
+}) {
   return (
     <>
       <label className="flex items-center justify-between text-sm">
@@ -132,7 +137,9 @@ function NomeEDescricao({ grupo }: { grupo: boolean }) {
           autoFocus
           maxLength={120}
           className={CAMPO}
-          placeholder={grupo ? "Ex: Audiência — Processo 0055837" : "Ex: Previdenciário"}
+          placeholder={
+            grupo ? "Ex: Audiência — Processo 0055837" : "Ex: Previdenciário"
+          }
         />
       </Label>
       <Label className="text-xs text-muted-foreground">
@@ -149,7 +156,10 @@ function NomeEDescricao({ grupo }: { grupo: boolean }) {
 }
 
 // a capa vai depois de criar (PUT .../capa); se falhar, a conversa abre e troca-se pelo painel
-function comCapa(conversa: ConversaChat, capa: File | undefined): Promise<ConversaChat> {
+function comCapa(
+  conversa: ConversaChat,
+  capa: File | undefined,
+): Promise<ConversaChat> {
   if (capa === undefined) return Promise.resolve(conversa);
   return enviarCapa(conversa.id, capa).catch(() => conversa);
 }
@@ -179,7 +189,12 @@ function useFormulario(p: {
     criar.mutate(corpo, {
       onSuccess: (conversa) => void comCapa(conversa, capa).then(p.aoCriar),
       onError: (falha) =>
-        setErro(textoDoErro(falha, "Não foi possível criar a conversa. Tente de novo.")),
+        setErro(
+          textoDoErro(
+            falha,
+            "Não foi possível criar a conversa. Tente de novo.",
+          ),
+        ),
     });
   };
   return {
@@ -226,7 +241,11 @@ export function Formulario(p: {
           aoTemporario={f.setTemporario}
         />
       ) : (
-        <CamposDoCanal pessoas={p.pessoas} publico={f.publico} aoPublico={f.setPublico} />
+        <CamposDoCanal
+          pessoas={p.pessoas}
+          publico={f.publico}
+          aoPublico={f.setPublico}
+        />
       )}
       {f.erro !== undefined && (
         <p role="alert" className="text-sm text-destructive">

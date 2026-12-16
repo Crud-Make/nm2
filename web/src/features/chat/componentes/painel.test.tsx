@@ -1,8 +1,23 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { ConversaChat } from "../api/chat";
 import { Painel } from "./painel";
@@ -52,8 +67,18 @@ const servidor = setupServer(
   http.get("*/v1/chat/conversas/:id/participantes", () =>
     HttpResponse.json({
       itens: [
-        { usuarioId: EU, nome: "Eu Mesmo", admin: true, entrouEm: "2026-11-01T12:00:00.000Z" },
-        { usuarioId: ANA, nome: "Ana Lima", admin: false, entrouEm: "2026-11-01T12:05:00.000Z" },
+        {
+          usuarioId: EU,
+          nome: "Eu Mesmo",
+          admin: true,
+          entrouEm: "2026-11-01T12:00:00.000Z",
+        },
+        {
+          usuarioId: ANA,
+          nome: "Ana Lima",
+          admin: false,
+          entrouEm: "2026-11-01T12:05:00.000Z",
+        },
       ],
     }),
   ),
@@ -89,7 +114,9 @@ describe("painel da conversa (spec 041, itens 17 a 21)", () => {
     fireEvent.click(await screen.findByLabelText("Bia Souza"));
     // Quem já está na conversa não aparece como candidato (041-E).
     expect(screen.queryByLabelText("Ana Lima")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Adicionar participantes" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Adicionar participantes" }),
+    );
     await screen.findByText("Participantes adicionados");
     expect(chamadas[0]).toEqual({
       metodo: "POST",
@@ -121,11 +148,16 @@ describe("painel da conversa (spec 041, itens 17 a 21)", () => {
 
   it("erro do servidor aparece perto do botão", async () => {
     servidor.use(
-      http.post("*/v1/chat/conversas/:id/arquivar", () => new HttpResponse(null, { status: 500 })),
+      http.post(
+        "*/v1/chat/conversas/:id/arquivar",
+        () => new HttpResponse(null, { status: 500 }),
+      ),
     );
     const aoFechar = montar();
     fireEvent.click(screen.getByRole("button", { name: "Arquivar conversa" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("Não foi possível arquivar");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Não foi possível arquivar",
+    );
     expect(aoFechar).not.toHaveBeenCalled();
   });
 
@@ -140,7 +172,9 @@ describe("painel da conversa (spec 041, itens 17 a 21)", () => {
 
   it("avisa quando não há participantes", async () => {
     servidor.use(
-      http.get("*/v1/chat/conversas/:id/participantes", () => HttpResponse.json({ itens: [] })),
+      http.get("*/v1/chat/conversas/:id/participantes", () =>
+        HttpResponse.json({ itens: [] }),
+      ),
     );
     montar();
     expect(await screen.findByText("Ninguém na conversa ainda.")).toBeTruthy();
@@ -154,6 +188,8 @@ describe("painel da conversa (spec 041, itens 17 a 21)", () => {
       ),
     );
     montar();
-    expect(await screen.findByText("Não foi possível carregar os participantes.")).toBeTruthy();
+    expect(
+      await screen.findByText("Não foi possível carregar os participantes."),
+    ).toBeTruthy();
   });
 });

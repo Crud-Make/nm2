@@ -11,7 +11,9 @@ function Item({ a }: { a: AnexoChat & { autor: string } }) {
       >
         <span className="min-w-0">
           <span className="block truncate text-xs">{a.nomeArquivo}</span>
-          <span className="block text-[10px] text-muted-foreground">{a.autor}</span>
+          <span className="block text-[10px] text-muted-foreground">
+            {a.autor}
+          </span>
         </span>
         <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
           {tamanhoLegivel(a.tamanho)}
@@ -42,14 +44,26 @@ export function ArquivosEnviados({ id }: { id: string }) {
   const arquivos = q.data.pages
     .flatMap((p) => p.itens)
     .filter((m) => m.tipo === "arquivo")
-    .flatMap((m) => (m.anexos ?? []).map((a) => ({ ...a, autor: m.autorNome ?? "Colaborador" })));
+    .flatMap((m) =>
+      (m.anexos ?? []).map((a) => ({
+        ...a,
+        autor: m.autorNome ?? "Colaborador",
+      })),
+    );
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-medium text-muted-foreground">Arquivos enviados</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">
+        Arquivos enviados
+      </h3>
       {arquivos.length === 0 ? (
-        <p className="text-xs text-muted-foreground">Nenhum arquivo compartilhado ainda.</p>
+        <p className="text-xs text-muted-foreground">
+          Nenhum arquivo compartilhado ainda.
+        </p>
       ) : (
-        <ul aria-label="Arquivos enviados" className="max-h-48 space-y-1 overflow-y-auto">
+        <ul
+          aria-label="Arquivos enviados"
+          className="max-h-48 space-y-1 overflow-y-auto"
+        >
           {arquivos.map((a) => (
             <Item key={a.id} a={a} />
           ))}

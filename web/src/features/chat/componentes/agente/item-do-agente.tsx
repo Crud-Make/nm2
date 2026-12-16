@@ -22,7 +22,9 @@ function Item(p: { naoLidas: number; aberta: boolean; aoAbrir: () => void }) {
         <img src="/caco.webp" alt="Caco" className="max-h-full w-auto" />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{NOME_DO_AGENTE}</span>
+        <span className="block truncate text-sm font-medium">
+          {NOME_DO_AGENTE}
+        </span>
         <span className="mt-0.5 block truncate text-xs text-muted-foreground">
           Pergunte sobre o escritório ou peça uma tarefa
         </span>
@@ -50,9 +52,18 @@ export function ItemDoAgente(p: {
   if (q.isPending) return <Esqueleto className="mx-2 mt-2 h-14" />;
   if (q.isError) {
     return (
-      <div role="alert" className="flex items-center justify-between gap-2 px-5 pt-3 text-xs">
-        <span className="text-destructive">Não foi possível abrir o {NOME_DO_AGENTE}.</span>
-        <Button variante="contorno" className="h-7 text-xs" onClick={() => void q.refetch()}>
+      <div
+        role="alert"
+        className="flex items-center justify-between gap-2 px-5 pt-3 text-xs"
+      >
+        <span className="text-destructive">
+          Não foi possível abrir o {NOME_DO_AGENTE}.
+        </span>
+        <Button
+          variante="contorno"
+          className="h-7 text-xs"
+          onClick={() => void q.refetch()}
+        >
           Tentar de novo
         </Button>
       </div>
@@ -71,7 +82,8 @@ export function ItemDoAgente(p: {
         aberta={conversa.id === p.aberta || p.vazia?.id === p.aberta}
         aoAbrir={() => {
           if (p.vazia) p.aoAbrir(p.vazia);
-          else if (!nova.isPending) nova.mutate(undefined, { onSuccess: p.aoAbrir });
+          else if (!nova.isPending)
+            nova.mutate(undefined, { onSuccess: p.aoAbrir });
         }}
       />
     </div>

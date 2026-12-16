@@ -2,7 +2,15 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { Marcacao } from "../api/mencoes";
 import { validarBuscaDoChat } from "../busca";
@@ -24,7 +32,9 @@ const NA_PASTA: Marcacao = {
 };
 
 function montar(aoAbrir: (m: Marcacao) => void) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <MarcacoesParaVoce aoAbrir={aoAbrir} />
@@ -34,10 +44,16 @@ function montar(aoAbrir: (m: Marcacao) => void) {
 
 describe("Marcações para você", () => {
   it("lista quem marcou, onde e o trecho; o clique devolve a marcação", async () => {
-    servidor.use(http.get("*/v1/chat/mencoes", () => HttpResponse.json({ total: 1, itens: [NA_PASTA] })));
+    servidor.use(
+      http.get("*/v1/chat/mencoes", () =>
+        HttpResponse.json({ total: 1, itens: [NA_PASTA] }),
+      ),
+    );
     const aoAbrir = vi.fn();
     montar(aoAbrir);
-    expect(await screen.findByText("@ana precisa do laudo até sexta")).toBeTruthy();
+    expect(
+      await screen.findByText("@ana precisa do laudo até sexta"),
+    ).toBeTruthy();
     expect(screen.getByText("Thiago Nunes")).toBeTruthy();
     expect(screen.getByText("José da Silva")).toBeTruthy();
     expect(screen.getByText("(1)")).toBeTruthy();
@@ -46,13 +62,21 @@ describe("Marcações para você", () => {
   });
 
   it("sem marcação mostra o vazio", async () => {
-    servidor.use(http.get("*/v1/chat/mencoes", () => HttpResponse.json({ total: 0, itens: [] })));
+    servidor.use(
+      http.get("*/v1/chat/mencoes", () =>
+        HttpResponse.json({ total: 0, itens: [] }),
+      ),
+    );
     montar(() => undefined);
-    expect(await screen.findByText("Ninguém te marcou desde a última leitura.")).toBeTruthy();
+    expect(
+      await screen.findByText("Ninguém te marcou desde a última leitura."),
+    ).toBeTruthy();
   });
 
   it("?conversa= só aceita uuid", () => {
-    expect(validarBuscaDoChat({ conversa: NA_PASTA.conversaId })).toEqual({ conversa: NA_PASTA.conversaId });
+    expect(validarBuscaDoChat({ conversa: NA_PASTA.conversaId })).toEqual({
+      conversa: NA_PASTA.conversaId,
+    });
     expect(validarBuscaDoChat({ conversa: "x" })).toEqual({});
   });
 });

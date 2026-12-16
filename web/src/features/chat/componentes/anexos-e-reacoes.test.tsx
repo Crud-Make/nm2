@@ -1,9 +1,25 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { ConversaChat } from "../api/chat";
 import type { MensagemChat } from "../api/mensagens";
@@ -56,7 +72,12 @@ function restaurar() {
       mencionados: [],
       reacoes: [{ emoji: "👍", usuarioIds: [EU, ANA] }],
       anexos: [
-        { id: ANEXO_PDF, nomeArquivo: "peticao.pdf", mime: "application/pdf", tamanho: 2_097_152 },
+        {
+          id: ANEXO_PDF,
+          nomeArquivo: "peticao.pdf",
+          mime: "application/pdf",
+          tamanho: 2_097_152,
+        },
       ],
       criadaEm: agora,
     },
@@ -99,11 +120,20 @@ function mensagemNova(texto: string, tipo: MensagemChat["tipo"]): MensagemChat {
 
 const servidor = setupServer(
   http.get("*/v1/usuarios", () =>
-    HttpResponse.json({ itens: [{ id: ANA, nome: "Ana Lima", papel: "atendente" }] }),
+    HttpResponse.json({
+      itens: [{ id: ANA, nome: "Ana Lima", papel: "atendente" }],
+    }),
   ),
-  http.get("*/v1/chat/conversas/:id/mensagens", () => HttpResponse.json({ itens: mensagens })),
-  http.get("*/v1/chat/conversas/:id/participantes", () => HttpResponse.json({ itens: [] })),
-  http.post("*/v1/chat/conversas/:id/digitando", () => new HttpResponse(null, { status: 204 })),
+  http.get("*/v1/chat/conversas/:id/mensagens", () =>
+    HttpResponse.json({ itens: mensagens }),
+  ),
+  http.get("*/v1/chat/conversas/:id/participantes", () =>
+    HttpResponse.json({ itens: [] }),
+  ),
+  http.post(
+    "*/v1/chat/conversas/:id/digitando",
+    () => new HttpResponse(null, { status: 204 }),
+  ),
   http.put("*/v1/chat/mensagens/:id/reacoes/:emoji", ({ params }) => {
     reacoes.push({ metodo: "PUT", emoji: String(params.emoji) });
     return new HttpResponse(null, { status: 204 });
@@ -154,11 +184,17 @@ describe("bolha: anexos, reações e ações (spec 041, itens 12 a 15)", () => {
 
   it("a mesma reação de novo tira; outra põe", async () => {
     montar(<Mensagens id={CONV} euId={EU} />);
-    fireEvent.click(await screen.findByRole("button", { name: /👍/, pressed: true }));
-    await waitFor(() => expect(reacoes).toEqual([{ metodo: "DELETE", emoji: "👍" }]));
+    fireEvent.click(
+      await screen.findByRole("button", { name: /👍/, pressed: true }),
+    );
+    await waitFor(() =>
+      expect(reacoes).toEqual([{ metodo: "DELETE", emoji: "👍" }]),
+    );
     fireEvent.click(screen.getAllByRole("button", { name: "Reagir" })[0]!);
     fireEvent.click(screen.getByRole("button", { name: "Reagir com 👀" }));
-    await waitFor(() => expect(reacoes.at(-1)).toEqual({ metodo: "PUT", emoji: "👀" }));
+    await waitFor(() =>
+      expect(reacoes.at(-1)).toEqual({ metodo: "PUT", emoji: "👀" }),
+    );
   });
 
   it("copia o texto e deixa criar tarefa desligado", async () => {
@@ -174,13 +210,19 @@ describe("bolha: anexos, reações e ações (spec 041, itens 12 a 15)", () => {
 
   it("responder leva respostaAId no envio do texto", async () => {
     montar(<Mensagens id={CONV} euId={EU} />);
-    fireEvent.click((await screen.findAllByRole("button", { name: "Responder" }))[0]!);
+    fireEvent.click(
+      (await screen.findAllByRole("button", { name: "Responder" }))[0]!,
+    );
     expect(screen.getByText("Respondendo Ana Lima")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("Mensagem"), { target: { value: "Vi, obrigado" } });
+    fireEvent.change(screen.getByLabelText("Mensagem"), {
+      target: { value: "Vi, obrigado" },
+    });
     fireEvent.click(screen.getByRole("button", { name: "Enviar mensagem" }));
     await waitFor(() => expect(textos).toHaveLength(1));
     expect(textos[0]).toMatchObject({ texto: "Vi, obrigado", respostaAId: M1 });
-    await waitFor(() => expect(screen.queryByText("Respondendo Ana Lima")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByText("Respondendo Ana Lima")).toBeNull(),
+    );
   });
 });
 
@@ -188,7 +230,10 @@ describe("composer: anexo (spec 041, item 12)", () => {
   it("envia o arquivo em multipart com idCliente", async () => {
     montar(<Mensagens id={CONV} euId={EU} />);
     await screen.findByText("Segue a petição");
-    escolher(screen.getByLabelText("Arquivo para anexar"), new File(["%PDF"], "laudo.pdf"));
+    escolher(
+      screen.getByLabelText("Arquivo para anexar"),
+      new File(["%PDF"], "laudo.pdf"),
+    );
     await waitFor(() => expect(envios).toHaveLength(1));
     const enviado = envios[0]!;
     // o nome do arquivo não sobrevive à ponte jsdom → undici; o navegador manda
@@ -215,7 +260,10 @@ describe("composer: anexo (spec 041, item 12)", () => {
     );
     montar(<Mensagens id={CONV} euId={EU} />);
     await screen.findByText("Segue a petição");
-    escolher(screen.getByLabelText("Arquivo para anexar"), new File(["a"], "a.txt"));
+    escolher(
+      screen.getByLabelText("Arquivo para anexar"),
+      new File(["a"], "a.txt"),
+    );
     expect((await screen.findByRole("alert")).textContent).toBeTruthy();
   });
 });
@@ -223,16 +271,18 @@ describe("composer: anexo (spec 041, item 12)", () => {
 describe("painel: arquivos enviados e capa (spec 041, itens 9 e 17)", () => {
   it("lista só os arquivos, sem o áudio", async () => {
     montar(<Painel conversa={GRUPO} euId={EU} aoFechar={() => undefined} />);
-    const lista = await screen.findByRole("list", { name: "Arquivos enviados" });
+    const lista = await screen.findByRole("list", {
+      name: "Arquivos enviados",
+    });
     expect(within(lista).getAllByRole("link")).toHaveLength(1);
     expect(within(lista).getByText("peticao.pdf")).toBeTruthy();
   });
 
   it("troca a capa e recusa o que não é imagem", async () => {
     montar(<Painel conversa={GRUPO} euId={EU} aoFechar={() => undefined} />);
-    expect(screen.getByAltText("Capa de Equipe cível").getAttribute("src")).toContain(
-      `/v1/chat/conversas/${CONV}/capa`,
-    );
+    expect(
+      screen.getByAltText("Capa de Equipe cível").getAttribute("src"),
+    ).toContain(`/v1/chat/conversas/${CONV}/capa`);
     const campo = screen.getByLabelText("Imagem da capa");
     escolher(campo, new File(["x"], "nota.txt", { type: "text/plain" }));
     expect((await screen.findByRole("alert")).textContent).toContain("imagem");

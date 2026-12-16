@@ -1,8 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "vitest";
 
 import type { ConversaChat } from "../api/chat";
 import type { MensagemChat } from "../api/mensagens";
@@ -43,10 +57,13 @@ const servidor = setupServer(
   ),
   http.post("*/v1/clientes/:id/chat", ({ params }) => {
     abertas += 1;
-    if (falhar || params.id !== CLIENTE) return HttpResponse.json({}, { status: 500 });
+    if (falhar || params.id !== CLIENTE)
+      return HttpResponse.json({}, { status: 500 });
     return HttpResponse.json(CONVERSA, { status: abertas === 1 ? 201 : 200 });
   }),
-  http.get("*/v1/chat/conversas/:id/mensagens", () => HttpResponse.json({ itens: mensagens })),
+  http.get("*/v1/chat/conversas/:id/mensagens", () =>
+    HttpResponse.json({ itens: mensagens }),
+  ),
   http.post("*/v1/chat/conversas/:id/lida", ({ params }) => {
     lidas.push(String(params.id));
     return new HttpResponse(null, { status: 204 });
@@ -79,7 +96,9 @@ describe("ChatDaPasta", () => {
   it("abre a conversa da pasta, marca como lida e mostra o vazio", async () => {
     montar();
     expect(await screen.findByText("Nenhuma mensagem ainda")).toBeTruthy();
-    expect(screen.getByText(/criada em 1 de novembro de 2026 · 2 pessoas/)).toBeTruthy();
+    expect(
+      screen.getByText(/criada em 1 de novembro de 2026 · 2 pessoas/),
+    ).toBeTruthy();
     await waitFor(() => expect(lidas).toEqual([ID]));
     expect(abertas).toBe(1);
     expect(screen.getByRole("combobox", { name: "Mensagem" })).toBeTruthy();
