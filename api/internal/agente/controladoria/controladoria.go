@@ -29,7 +29,7 @@ Você não apaga pasta nem documento e não muda responsável.
 Para o andamento de um processo use consultar_processo_datajud com o número CNJ (só leitura). Se o processo é de uma
 pasta e o DataJud mostra movimentação que a pasta não tem, registre pendência "divergencia" na pasta citando a
 movimentação e a data; não altere andamentos.
-` + equipe.Regras
+` + promptEditar + equipe.Regras
 
 // Pasta é a pasta achada ou criada.
 type Pasta struct {
@@ -44,6 +44,8 @@ type Porta interface {
 	CriarPasta(ctx context.Context, quem sessao.Identidade, nome, cpf string) (pgtype.UUID, error)
 	GuardarDocumento(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, nome string, dados []byte) error
 	RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error
+	// EditarCampo corrige cadastro (cnj vazio) ou processo; devolve "editado", "divergencia" ou "igual".
+	EditarCampo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, campo, valor string, fonteCerta bool) (string, error)
 }
 
 // Documento é o arquivo anexado na conversa; vazio quando a pergunta veio só em texto.
@@ -106,7 +108,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 // Lancar roda o agente com o documento anexado (se houver). Guardrails no código: guardar só com documento e numa
 // pasta que a busca ou a criação desta rodada devolveu; homônimo não recebe documento.
 func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, error) {
-	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia}
+	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia, AtualizarCadastroCliente, AtualizarProcesso}
 	if a.datajud != nil {
 		fs = append(fs, ConsultarProcessoDatajud)
 	}
@@ -121,7 +123,10 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 	}
 	t := p.Quem.TenantID
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		var e struct{ Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj string }
+		var e struct {
+			Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj, Campo, Valor string
+			FonteCerta                                                           bool
+		}
 		if json.Unmarshal(c.Entrada, &e) != nil {
 			return equipe.Recusar(ctx, c.Nome, t, "Entrada fora do esquema.")
 		}
@@ -167,6 +172,12 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 			}
 			err := a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui guardar o documento.")
+		case AtualizarCadastroCliente.Nome, AtualizarProcesso.Nome:
+			if c.Nome == AtualizarCadastroCliente.Nome {
+				e.CNJ = ""
+			}
+			r, err := a.porta.EditarCampo(ctx, p.Quem, id, e.CNJ, e.Campo, e.Valor, e.FonteCerta && !homonimo[id])
+			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"resultado": r, "link": "/controladoria/" + id.String()}, err, "Não consegui corrigir: campo ou processo inválido para esta pasta.")
 		case RegistrarPendencia.Nome:
 			err := a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto)
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui registrar a pendência.")
