@@ -64,7 +64,7 @@ func (m *Modulo) reprocessar(ctx context.Context, tenantID pgtype.UUID, total *C
 	c := caminhos{pasta: p, nomes: map[string]pasta{}}
 	for _, id := range ids {
 		a, err := p.Arquivo(ctx, id)
-		if errors.Is(err, gdrive.ErrNaoEncontrado) {
+		if errors.Is(err, gdrive.ErrNaoEncontrado) || (err == nil && a.Lixeira) {
 			total.Sumiram++
 			continue
 		}
