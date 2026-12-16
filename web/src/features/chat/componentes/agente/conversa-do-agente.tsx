@@ -9,6 +9,7 @@ import type { ConversaChat } from "../../api/chat";
 import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
+import { Conectores } from "./conectores";
 import { IconeDoAgente } from "./icone-do-agente";
 import {
   ChaveOuvirRespostas,
@@ -145,6 +146,7 @@ export function ConversaDoAgente(p: {
         {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
         <h2 className="truncate text-sm font-semibold">{NOME_DO_AGENTE}</h2>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
+        <Conectores />
       </header>
       <Miolo key={p.conversa.id} id={p.conversa.id} ouvir={ouvir.ligado} />
     </section>
