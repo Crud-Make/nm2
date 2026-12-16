@@ -26,6 +26,6 @@
   provisório do Xavi (porta 8443) sai.
 - O backup fica no mesmo disco: protege de erro, não de perder a VPS. Cópia para fora fica para quando entrar escritório real.
 - Domínio: trocar o nome no `Caddyfile` e o `API_URL_PUBLICA` do `.env`, e reapontar o webhook da Meta.
-- Instalação: pacotes (Docker, Caddy, Go do `go.mod`, Node do `.node-version` pelo fnm), usuário `nm` com linger,
+- Instalação: pacotes (Docker, Caddy, ffmpeg para a nota de voz, Go do `go.mod`, Node do `.node-version` pelo fnm), usuário `nm` com linger,
   units de `infra/vps/` em `~/.config/systemd/user/`, `Caddyfile` em `/etc/caddy/`.
 - Voltar atrás: `systemctl --user disable --now nm-atualiza.timer nm-api nm-backup.timer` e reapontar o webhook.
