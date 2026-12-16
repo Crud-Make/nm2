@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  cleanup,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -36,9 +30,7 @@ const abrirLista = async () =>
   fireEvent.click(await screen.findByRole("button", { name: /Ver materiais/ }));
 
 const problema = (status: number, title: string) =>
-  http.post("*/v1/conhecimento/fontes", () =>
-    HttpResponse.json({ status, title }, { status }),
-  );
+  http.post("*/v1/conhecimento/fontes", () => HttpResponse.json({ status, title }, { status }));
 
 describe("TelaDoConhecimento", () => {
   it("lista com estado em frase e motivo; quem não é admin não vê ações", async () => {
@@ -57,23 +49,16 @@ describe("TelaDoConhecimento", () => {
     expect(await screen.findByText("Nenhum material ainda")).toBeTruthy();
     cleanup();
     servidor.use(
-      http.get(
-        "*/v1/conhecimento/fontes",
-        () => new HttpResponse(null, { status: 500 }),
-      ),
+      http.get("*/v1/conhecimento/fontes", () => new HttpResponse(null, { status: 500 })),
     );
     montar(true);
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "materiais do escritório",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("materiais do escritório");
   });
 
   it("cola um FAQ, mostra o formato e o material entra lendo", async () => {
     servidor.use(...criarHandlersDoConhecimento({ materiais: [] }));
     montar(true);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Novo material" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Novo material" }));
     expect(screen.getByText(/## Pergunta:/)).toBeTruthy();
     const salvar = screen.getByRole("button", {
       name: "Salvar material",
@@ -96,9 +81,7 @@ describe("TelaDoConhecimento", () => {
       ...criarHandlersDoConhecimento({ materiais: [] }),
     );
     montar(true);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Novo material" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Novo material" }));
     fireEvent.change(screen.getByLabelText("Nome"), {
       target: { value: "FAQ" },
     });
@@ -106,17 +89,13 @@ describe("TelaDoConhecimento", () => {
       target: { value: "texto solto" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Salvar material" }));
-    expect((await screen.findByRole("alert")).textContent).toBe(
-      "O FAQ não tem nenhuma pergunta.",
-    );
+    expect((await screen.findByRole("alert")).textContent).toBe("O FAQ não tem nenhuma pergunta.");
   });
 
   it("arquivo acima de 20 MB é barrado antes de enviar", async () => {
     servidor.use(...criarHandlersDoConhecimento({ materiais: [] }));
     montar(true);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Novo material" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Novo material" }));
     fireEvent.click(screen.getByRole("radio", { name: "Enviar arquivo" }));
     expect(screen.getByText(/até 20 MB/)).toBeTruthy();
     const grande = new File(["x"], "tabela.pdf");
@@ -163,17 +142,12 @@ describe("Testar a busca", () => {
       target: { value: "Quanto custa?" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
-    expect(
-      await screen.findByText(/A base não tem essa resposta.*0,31/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/A base não tem essa resposta.*0,31/)).toBeTruthy();
   });
 
   it("busca com 503 diz que falta a chave", async () => {
     servidor.use(
-      http.post(
-        "*/v1/conhecimento/busca",
-        () => new HttpResponse(null, { status: 503 }),
-      ),
+      http.post("*/v1/conhecimento/busca", () => new HttpResponse(null, { status: 503 })),
       ...criarHandlersDoConhecimento(),
     );
     montar(false);
@@ -181,8 +155,6 @@ describe("Testar a busca", () => {
       target: { value: "Prazo?" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "falta a chave",
-    );
+    expect((await screen.findByRole("alert")).textContent).toContain("falta a chave");
   });
 });

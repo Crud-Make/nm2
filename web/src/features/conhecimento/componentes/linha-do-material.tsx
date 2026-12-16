@@ -2,17 +2,8 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import {
-  useArquivarMaterial,
-  useIndexarDeNovo,
-  type Material,
-} from "../api/conhecimento";
-import {
-  dataNoAr,
-  mensagemDoErro,
-  podeIndexarDeNovo,
-  TIPOS,
-} from "../formatacao";
+import { useArquivarMaterial, useIndexarDeNovo, type Material } from "../api/conhecimento";
+import { dataNoAr, mensagemDoErro, podeIndexarDeNovo, TIPOS } from "../formatacao";
 import { EditarMaterial } from "./editar-material";
 import { EstadoDoMaterial } from "./estado-do-material";
 
@@ -21,13 +12,7 @@ export const COLUNAS =
 
 type Painel = "nenhum" | "editar" | "arquivar";
 
-export function LinhaDoMaterial({
-  material,
-  admin,
-}: {
-  material: Material;
-  admin: boolean;
-}) {
+export function LinhaDoMaterial({ material, admin }: { material: Material; admin: boolean }) {
   const [painel, setPainel] = useState<Painel>("nenhum");
   const fechar = () => setPainel("nenhum");
   return (
@@ -36,40 +21,24 @@ export function LinhaDoMaterial({
         <div className="min-w-0">
           <p className="truncate font-medium">{material.nome}</p>
           {material.nomeArquivo !== undefined && (
-            <p className="truncate text-xs text-muted-foreground">
-              {material.nomeArquivo}
-            </p>
+            <p className="truncate text-xs text-muted-foreground">{material.nomeArquivo}</p>
           )}
         </div>
         <p className="text-sm">{TIPOS[material.tipo]}</p>
         <EstadoDoMaterial material={material} />
-        <p className="text-sm tabular-nums md:text-right">
-          {material.trechos ?? "—"}
-        </p>
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {dataNoAr(material)}
-        </p>
+        <p className="text-sm tabular-nums md:text-right">{material.trechos ?? "—"}</p>
+        <p className="text-sm text-muted-foreground tabular-nums">{dataNoAr(material)}</p>
         {admin && material.estado !== "arquivada" && painel === "nenhum" && (
           <Acoes material={material} aoEscolher={setPainel} />
         )}
       </div>
-      {painel === "editar" && (
-        <EditarMaterial material={material} aoFechar={fechar} />
-      )}
-      {painel === "arquivar" && (
-        <ConfirmarArquivar material={material} aoFechar={fechar} />
-      )}
+      {painel === "editar" && <EditarMaterial material={material} aoFechar={fechar} />}
+      {painel === "arquivar" && <ConfirmarArquivar material={material} aoFechar={fechar} />}
     </li>
   );
 }
 
-function Acoes({
-  material,
-  aoEscolher,
-}: {
-  material: Material;
-  aoEscolher: (p: Painel) => void;
-}) {
+function Acoes({ material, aoEscolher }: { material: Material; aoEscolher: (p: Painel) => void }) {
   const indexar = useIndexarDeNovo(material.id);
   return (
     <div className="flex flex-col gap-1 md:items-end">
@@ -94,36 +63,23 @@ function Acoes({
       </div>
       {indexar.isError && (
         <p role="alert" className="text-xs text-destructive">
-          {mensagemDoErro(
-            indexar.error,
-            "Não foi possível pedir a leitura de novo.",
-          )}
+          {mensagemDoErro(indexar.error, "Não foi possível pedir a leitura de novo.")}
         </p>
       )}
     </div>
   );
 }
 
-function ConfirmarArquivar({
-  material,
-  aoFechar,
-}: {
-  material: Material;
-  aoFechar: () => void;
-}) {
+function ConfirmarArquivar({ material, aoFechar }: { material: Material; aoFechar: () => void }) {
   const arquivar = useArquivarMaterial(material.id);
   return (
     <div className="mt-3 max-w-xl space-y-2 border-l-2 border-atencao pl-3">
       <p className="text-sm">
-        Arquivar {material.nome}? O Caco deixa de consultar este material na
-        hora.
+        Arquivar {material.nome}? O Caco deixa de consultar este material na hora.
       </p>
       {arquivar.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErro(
-            arquivar.error,
-            "Não foi possível arquivar. Tente de novo.",
-          )}
+          {mensagemDoErro(arquivar.error, "Não foi possível arquivar. Tente de novo.")}
         </p>
       )}
       <div className="flex gap-2">

@@ -5,27 +5,12 @@ import type { Material } from "./api/conhecimento";
 export const LIMITE_MB = 20;
 export const LIMITE_BYTES = LIMITE_MB * 1024 * 1024;
 export const EXTENSOES = [
-  ".pdf",
-  ".md",
-  ".txt",
-  ".jpg",
-  ".jpeg",
-  ".png",
-  ".webp",
-  ".gif",
-  ".mp3",
-  ".m4a",
-  ".ogg",
-  ".wav",
-  ".webm",
-  ".flac",
-  ".mp4",
+  ".pdf", ".md", ".txt",
+  ".jpg", ".jpeg", ".png", ".webp", ".gif",
+  ".mp3", ".m4a", ".ogg", ".wav", ".webm", ".flac", ".mp4",
 ] as const;
 
-export const TIPOS: Record<Material["tipo"], string> = {
-  faq: "FAQ",
-  documento: "Documento",
-};
+export const TIPOS: Record<Material["tipo"], string> = { faq: "FAQ", documento: "Documento" };
 
 const ESTADOS: Record<Material["estado"], string> = {
   indexando: "Lendo o material…",
@@ -37,10 +22,7 @@ const ESTADOS: Record<Material["estado"], string> = {
 };
 
 // frase do estado + o motivo que a API manda, quando houver
-export function estadoEmFrase(material: Material): {
-  frase: string;
-  motivo?: string;
-} {
+export function estadoEmFrase(material: Material): { frase: string; motivo?: string } {
   return { frase: ESTADOS[material.estado], motivo: material.motivo };
 }
 
@@ -63,16 +45,11 @@ const data = new Intl.DateTimeFormat("pt-BR", {
 });
 
 export function dataNoAr(material: Material): string {
-  return material.indexadaEm === undefined
-    ? "—"
-    : data.format(new Date(material.indexadaEm));
+  return material.indexadaEm === undefined ? "—" : data.format(new Date(material.indexadaEm));
 }
 
 export function nota(valor: number): string {
-  return valor.toLocaleString("pt-BR", {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
+  return valor.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 // erro de arquivo checado antes de enviar: tamanho e extensão
@@ -88,11 +65,7 @@ export function problemaDoArquivo(arquivo: File): string | undefined {
 // 409, 413 e 422 trazem a frase da API; o resto vira uma frase genérica
 export function mensagemDoErro(erro: Error, padrao: string): string {
   if (ehStatus(erro, 403)) return "Só um admin muda os materiais.";
-  if (
-    erro instanceof ErroDaApi &&
-    [409, 413, 422].includes(erro.status) &&
-    erro.titulo
-  ) {
+  if (erro instanceof ErroDaApi && [409, 413, 422].includes(erro.status) && erro.titulo) {
     return erro.titulo;
   }
   if (ehStatus(erro, 413)) return `O material passa de ${LIMITE_MB} MB.`;
