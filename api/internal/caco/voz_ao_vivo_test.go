@@ -31,6 +31,7 @@ func vozFalsa(instr *string) VozAoVivo {
 		},
 		Situacao: func(context.Context, Alvo) (string, error) { return "nada", nil },
 		Acervo:   func(context.Context, pgtype.UUID, string) (string, error) { return "trecho", nil },
+		Lei:      func(_ context.Context, p, n, a string) (string, error) { return n + "|" + a + "|" + p, nil },
 		Chave: func(_ context.Context, i string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error) {
 			*instr = i
 			return fala.ChaveAoVivo{Valor: "ek_x", Expira: time.Unix(1, 0)}, nil
@@ -64,5 +65,17 @@ func TestVozAoVivo_SemSessao401(t *testing.T) {
 		if w.Code != http.StatusUnauthorized {
 			t.Errorf("%s = %d, quer 401", rt.Caminho, w.Code)
 		}
+	}
+}
+
+func TestVozAoVivo_BuscarLei(t *testing.T) {
+	var instr string
+	v := vozFalsa(&instr)
+	if _, err := v.AbrirSessao(t.Context(), sessao.Identidade{}); err != nil || !strings.Contains(instr, "chame buscar_lei") {
+		t.Fatalf("persona sem buscar_lei: %v", err)
+	}
+	got, err := v.Executar(t.Context(), sessao.Identidade{}, "buscar_lei", map[string]any{"pergunta": "multa", "norma": " CLT ", "artigo": "477"})
+	if err != nil || got != "CLT|477|multa" {
+		t.Errorf("buscar_lei = %q, %v", got, err)
 	}
 }

@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -21,12 +23,56 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
+// leisDaVoz é o leis-mcp (decisão 032) visto pela voz; *mcpleis.Cliente cumpre.
+type leisDaVoz interface {
+	Chamar(ctx context.Context, ferramenta string, args map[string]any) (string, error)
+}
+
+const leiNaoAchada = "Não achei isso na base de legislação. Diga que não achou e não cite artigo, número nem prazo de memória."
+
+// textoDaLei consulta o leis-mcp: ler_artigo com norma e artigo; buscar_texto com pergunta; buscar_norma só com norma.
+// O texto do servidor já traz norma, artigo, vigência e o link oficial; vai cortado para caber na fala.
+func textoDaLei(ctx context.Context, l leisDaVoz, pergunta, norma, artigo string) (string, error) {
+	ctx, cancelar := context.WithTimeout(ctx, mcpleis.Prazo)
+	defer cancelar()
+	var (
+		txt string
+		err error
+	)
+	switch {
+	case norma != "" && artigo != "":
+		txt, err = l.Chamar(ctx, "ler_artigo", map[string]any{"norma": norma, "artigo": artigo})
+	case pergunta != "":
+		args := map[string]any{"consulta": pergunta, "limite": 3}
+		if norma != "" {
+			args["norma"] = norma
+		}
+		txt, err = l.Chamar(ctx, "buscar_texto", args)
+	default:
+		txt, err = l.Chamar(ctx, "buscar_norma", map[string]any{"referencia": norma, "limite": 3})
+	}
+	switch {
+	case errors.Is(err, mcpleis.ErrFerramenta):
+		return leiNaoAchada, nil
+	case err != nil:
+		slog.WarnContext(ctx, "caco.voz_ao_vivo.buscar_lei", "erro", err)
+		return "A base de legislação não respondeu agora. Diga que não conseguiu consultar a lei e não cite de memória.", nil
+	case strings.TrimSpace(txt) == "":
+		return leiNaoAchada, nil
+	}
+	if r := []rune(txt); len(r) > 1500 {
+		txt = string(r[:1500]) + "…"
+	}
+	return txt + "\nCite a norma, o artigo e a fonte acima; nada além disso.", nil
+}
+
 // Conversa por voz ao vivo com o Caco (spec 081): sessão efêmera da Realtime API, ferramentas de leitura e a transcrição.
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
-		acervo := buscaHibrida(d.pool, d.m, mcpleis.Novo(d.cfg.LeisMCPURL, nil), mcpleis.Novo(d.cfg.MCPBrasilURL, nil))
+		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
+		acervo := buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil))
 		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
@@ -62,6 +108,12 @@ func init() {
 					fmt.Fprintf(&b, "[%s] %s\n", x.Fonte, x.Conteudo)
 				}
 				return b.String(), err
+			},
+			Lei: func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
+				if leis == nil {
+					return "A consulta de legislação está desligada; diga que não consegue consultar a lei agora e não cite de memória.", nil
+				}
+				return textoDaLei(ctx, leis, pergunta, norma, artigo)
 			},
 			Chave:     o.SessaoAoVivo,
 			Estourado: teto.Estourado,
