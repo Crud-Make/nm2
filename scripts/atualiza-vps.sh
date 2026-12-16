@@ -43,7 +43,9 @@ fi
 # front e API montam em paralelo; o que não mudou reaproveita o da versão no ar
 dist="dist-${alvo:0:7}"
 web_pid=""
-if mudou "$forcar" web/ contrato/ .node-version || [ ! -d "web/dist-${no_ar:0:7}" ]; then
+if [ -f "web/$dist/index.html" ]; then
+  : # veio pronto do deploy-rapido.sh
+elif mudou "$forcar" web/ contrato/ .node-version || [ ! -d "web/dist-${no_ar:0:7}" ]; then
   node="$(cat .node-version)"
   (
     cd web
@@ -58,7 +60,9 @@ else
   touch "web/$dist" # não sai na limpeza das 3 últimas
 fi
 
-if mudou "$forcar" api/ contrato/ || [ ! -x "$logs/nm-$atual" ]; then
+if [ -x "$logs/releases/$alvo/nm" ]; then
+  cp "$logs/releases/$alvo/nm" "$logs/nm-$nova" # veio pronto do deploy-rapido.sh
+elif mudou "$forcar" api/ contrato/ || [ ! -x "$logs/nm-$atual" ]; then
   (cd api && go build -ldflags "-X main.versao=${alvo:0:7}" -o "$logs/nm-$nova" ./cmd/nm)
 else
   cp "$logs/nm-$atual" "$logs/nm-$nova"
@@ -93,5 +97,6 @@ echo "$nova" > "$logs/porta-no-ar"
 echo "$alvo" > "$logs/versao-no-ar"
 # guarda as 3 últimas builds do front, para voltar atrás na mão
 ls -1dt web/dist-* | tail -n +4 | xargs -r rm -rf
+ls -1dt "$logs"/releases/* 2>/dev/null | tail -n +4 | xargs -r rm -rf
 registra "ok na porta $nova"
 echo "ok no ar: ${alvo:0:7} (porta $nova)"
