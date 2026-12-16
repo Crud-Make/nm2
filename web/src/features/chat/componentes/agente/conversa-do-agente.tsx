@@ -117,12 +117,50 @@ function Miolo({ id, ouvir }: { id: string; ouvir: boolean }) {
   );
 }
 
+function Anteriores(p: { lista: ConversaChat[]; aberta: string; aoAbrir: (c: ConversaChat) => void }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <div className="relative">
+      <Button variante="contorno" className="h-8 px-3 text-xs" onClick={() => setAberto(!aberto)}>
+        Conversas anteriores
+      </Button>
+      {aberto && (
+        <ul className="absolute right-0 z-20 mt-1 max-h-80 w-72 overflow-y-auto rounded-md border bg-background p-1 shadow-md">
+          {p.lista.length === 0 && (
+            <li className="px-2 py-1.5 text-xs text-muted-foreground">Nenhuma conversa anterior.</li>
+          )}
+          {p.lista.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                aria-current={c.id === p.aberta ? "true" : undefined}
+                className={cn(
+                  "block w-full truncate rounded px-2 py-1.5 text-left text-xs hover:bg-muted",
+                  c.id === p.aberta && "bg-muted",
+                )}
+                onClick={() => {
+                  setAberto(false);
+                  p.aoAbrir(c);
+                }}
+              >
+                {c.ultimaMensagem?.texto || c.nome}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 // a conversa só da pessoa com o agente: sem participantes nem detalhes (spec 057, decisão 1)
 // menu: no app do celular o botão da esquerda abre a lista de conversas em vez de voltar
 export function ConversaDoAgente(p: {
   conversa: ConversaChat;
   aoVoltar: () => void;
   menu?: boolean;
+  anteriores?: ConversaChat[];
+  aoAbrirAnterior?: (c: ConversaChat) => void;
 }) {
   const marcar = useMarcarLida().mutate;
   const marcada = useRef<string | null>(null);
@@ -164,6 +202,9 @@ export function ConversaDoAgente(p: {
           <p className="truncate text-xs text-muted-foreground">Inteligência Raiz</p>
         </div>
         <ChaveOuvirRespostas ligado={ouvir.ligado} aoTrocar={ouvir.trocar} />
+        {p.anteriores && p.aoAbrirAnterior && (
+          <Anteriores lista={p.anteriores} aberta={p.conversa.id} aoAbrir={p.aoAbrirAnterior} />
+        )}
         <Conectores />
         <Button
           variante="contorno"

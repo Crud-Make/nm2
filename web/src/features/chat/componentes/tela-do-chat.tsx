@@ -16,10 +16,31 @@ function PainelVazio() {
   );
 }
 
-function Direita(p: { aberta: ConversaChat | undefined; euId: string; aoVoltar: () => void }) {
+const maisNovaPrimeiro = (a: ConversaChat, b: ConversaChat) =>
+  (b.atualizadaEm ?? b.criadaEm).localeCompare(a.atualizadaEm ?? a.criadaEm);
+
+function Direita(p: {
+  aberta: ConversaChat | undefined;
+  todas: ConversaChat[] | undefined;
+  euId: string;
+  aoAbrir: (c: ConversaChat) => void;
+  aoVoltar: () => void;
+}) {
   if (p.aberta === undefined) return <PainelVazio />;
-  if (p.aberta.tipo === "agente")
-    return <ConversaDoAgente conversa={p.aberta} aoVoltar={p.aoVoltar} />;
+  if (p.aberta.tipo === "agente") {
+    const anteriores = (p.todas ?? [])
+      .filter((c) => c.tipo === "agente" && c.ultimaMensagem !== undefined)
+      .toSorted(maisNovaPrimeiro);
+    return (
+      <ConversaDoAgente
+        key={p.aberta.id}
+        conversa={p.aberta}
+        aoVoltar={p.aoVoltar}
+        anteriores={anteriores}
+        aoAbrirAnterior={p.aoAbrir}
+      />
+    );
+  }
   return <Conversa conversa={p.aberta} euId={p.euId} aoVoltar={p.aoVoltar} />;
 }
 
@@ -35,6 +56,7 @@ function ListaDoChat(p: {
   const naoLidas = useNaoLidas();
   const semFiltro = filtro === "todas" && busca.trim() === "";
   const doAgente = conversas.data?.find((c) => c.tipo === "agente");
+  const vazia = conversas.data?.find((c) => c.tipo === "agente" && c.ultimaMensagem === undefined);
   return (
     <Lista
       filtro={filtro}
@@ -51,7 +73,12 @@ function ListaDoChat(p: {
       aoAbrir={p.aoAbrir}
       fixada={
         semFiltro && (
-          <ItemDoAgente aberta={p.aberta} naoLidas={doAgente?.naoLidas ?? 0} aoAbrir={p.aoAbrir} />
+          <ItemDoAgente
+            aberta={p.aberta}
+            naoLidas={doAgente?.naoLidas ?? 0}
+            vazia={vazia}
+            aoAbrir={p.aoAbrir}
+          />
         )
       }
     />
@@ -73,7 +100,13 @@ export function TelaDoChat({ euId, conversaInicial }: { euId: string; conversaIn
     <div className="flex h-full min-h-0 overflow-hidden bg-background">
       {/* a lista fica visível no desktop com qualquer conversa aberta (Thiago, 16/12/2026); só a "Tela cheia" do Caco a cobre */}
       <ListaDoChat aberta={aberta?.id} aoAbrir={setAberta} aoNova={() => setNova(true)} />
-      <Direita aberta={aberta} euId={euId} aoVoltar={() => setAberta(undefined)} />
+      <Direita
+        aberta={aberta}
+        todas={todas.data}
+        euId={euId}
+        aoAbrir={setAberta}
+        aoVoltar={() => setAberta(undefined)}
+      />
       {nova && (
         <NovaConversa
           euId={euId}
