@@ -68,12 +68,12 @@ func PrazoDaMovimentacao(ctx context.Context, b Banco, tenant, mov pgtype.UUID) 
 	return id, nil
 }
 
-// DesfazerPrazoDoCaco apaga o prazo e a movimentação manual que o Caco criou; quem ligou tarefa a ela apaga antes.
+// DesfazerPrazoDoCaco apaga o prazo e a movimentação (manual ou do e-mail) que o Caco criou; quem ligou tarefa a ela apaga antes.
 func DesfazerPrazoDoCaco(ctx context.Context, tx pgx.Tx, tenant, mov pgtype.UUID) error {
 	for _, q := range []string{
 		`DELETE FROM prazos WHERE tenant_id = $1 AND movimentacao_id = $2`,
 		`DELETE FROM leituras_movimentacao WHERE tenant_id = $1 AND movimentacao_id = $2`,
-		`DELETE FROM movimentacoes WHERE tenant_id = $1 AND id = $2 AND origem = 'manual'`,
+		`DELETE FROM movimentacoes WHERE tenant_id = $1 AND id = $2 AND origem IN ('manual', 'email')`,
 	} {
 		if _, err := tx.Exec(ctx, q, tenant, mov); err != nil {
 			return fmt.Errorf("desfazer prazo do caco: %w", err)

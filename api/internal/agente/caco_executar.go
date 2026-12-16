@@ -79,7 +79,7 @@ func cacoDesfazerCriado(ctx context.Context, tx pgx.Tx, a db.CacoAco) error {
 		return controladoria.DesfazerEdicaoDoCaco(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
 	case a.Tipo == "registrar_pendencia":
 		return controladoria.ResolverPendenciaDoCaco(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
-	case a.Tipo == "criar_prazo":
+	case a.Tipo == "criar_prazo", a.Tipo == "movimentacao_email":
 		prazo, err := processo.PrazoDaMovimentacao(ctx, tx, a.TenantID, a.CriadoID)
 		if err != nil {
 			return err
