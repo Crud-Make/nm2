@@ -74,6 +74,8 @@ func cacoDesfazerCriado(ctx context.Context, tx pgx.Tx, a db.CacoAco) error {
 		if err := tarefa.Apagar(ctx, tx, a.TenantID, a.CriadoID); err != nil && !errors.Is(err, tarefa.ErrNaoEncontrada) {
 			return fmt.Errorf("apagar tarefa do caco: %w", err)
 		}
+	case a.Tipo == "editar_campo":
+		return controladoria.DesfazerEdicaoDoCaco(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
 	case a.Tipo == "registrar_pendencia":
 		return controladoria.ResolverPendenciaDoCaco(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
 	}

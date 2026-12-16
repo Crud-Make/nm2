@@ -1,0 +1,36 @@
+package controladoria
+
+import (
+	"encoding/json"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// Ferramentas de correção (spec 085): o Caco corrige sozinho o cadastro e o processo; valor preenchido com fonte
+// incerta vira pendência "divergencia" no código (porta), não sobrescreve.
+var (
+	AtualizarCadastroCliente = novaFerramenta("atualizar_cadastro_cliente",
+		"Corrige um campo do cadastro do cliente na pasta (telefone, e-mail, endereço, CEP, CPF/CNPJ, RG, profissão, estado civil)",
+		`{"type":"object","additionalProperties":false,"required":["pastaId","campo","valor","fonteCerta"],"properties":{
+		"pastaId":{"type":"string","format":"uuid"},
+		"campo":{"type":"string","enum":["telefone","email","endereco","cep","cpfCnpj","rg","profissao","estadoCivil"]},
+		"valor":{"type":"string","minLength":1,"maxLength":300},
+		"fonteCerta":{"type":"boolean","description":"true só se o dado veio de documento oficial ou do próprio pedido explícito da equipe"}}}`)
+	AtualizarProcesso = novaFerramenta("atualizar_processo",
+		"Corrige um campo de um processo da pasta, pelo número CNJ atual",
+		`{"type":"object","additionalProperties":false,"required":["pastaId","cnj","campo","valor","fonteCerta"],"properties":{
+		"pastaId":{"type":"string","format":"uuid"},
+		"cnj":{"type":"string","minLength":20,"maxLength":30},
+		"campo":{"type":"string","enum":["vara","tribunal","parteContraria","area","situacao","sistema","posicaoCliente","numeroCnj"]},
+		"valor":{"type":"string","minLength":1,"maxLength":300,"description":"situacao: ativo, suspenso ou arquivado; posicaoCliente: autor, reu ou outro"},
+		"fonteCerta":{"type":"boolean","description":"true só se o dado veio de documento oficial ou do próprio pedido explícito da equipe"}}}`)
+)
+
+func novaFerramenta(nome, desc, esquema string) ia.Ferramenta {
+	return ia.Ferramenta{Nome: nome, Descricao: desc, Esquema: json.RawMessage(esquema)}
+}
+
+const promptEditar = `
+Corrija sozinho dado errado ou faltando: atualizar_cadastro_cliente e atualizar_processo. Depois de guardar um documento,
+compare o que ele traz (CNJ, vara, tribunal, parte contrária, contato do cliente) com a pasta e corrija o que diverge.
+fonteCerta true só para documento oficial ou pedido explícito da equipe; com fonte incerta e campo já preenchido o sistema
+abre pendência de divergência em vez de sobrescrever. Toda correção pode ser desfeita pela equipe.`
