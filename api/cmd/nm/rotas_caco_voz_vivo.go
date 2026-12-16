@@ -122,9 +122,16 @@ func init() {
 	})
 }
 
-// gastoDaVozAoVivo soma a estimativa da sessão ao vivo (a Realtime API cobra a chave da Central direto do navegador).
-func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, []chat.FalaAoVivo) {
-	return func(ctx context.Context, quem sessao.Identidade, falas []chat.FalaAoVivo) {
+// gastoDaVozAoVivo soma o custo da sessão ao vivo (a Realtime API cobra a chave da Central direto do navegador):
+// exato pelo usage que o navegador mandou, estimado pelas falas se ele não veio ou veio incoerente.
+func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, []chat.FalaAoVivo, *fala.UsoAoVivo) {
+	return func(ctx context.Context, quem sessao.Identidade, falas []chat.FalaAoVivo, uso *fala.UsoAoVivo) {
+		if uso != nil {
+			if c, ok := fala.CentavosDoUso(*uso); ok {
+				agente.SomarGastoIA(ctx, d.pool, quem.TenantID, d.cfg.IATetoMensalDolares, "voz_ao_vivo", c)
+				return
+			}
+		}
 		fs := make([]fala.FalaDaSessao, len(falas))
 		for i, f := range falas {
 			fs[i] = fala.FalaDaSessao{DoModelo: f.Papel == "caco", Texto: f.Texto}

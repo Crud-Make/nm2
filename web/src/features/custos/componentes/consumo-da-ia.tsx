@@ -22,8 +22,13 @@ const NOME_DA_FUNCAO: Record<string, string> = {
   recrutamento: "Recrutamento",
   calculo: "Cálculos",
   ia_processo: "Análise de processo",
-  transcricao: "Transcrição",
+  transcricao: "Transcrição de áudio",
   agente_interno: "Agente interno",
+  voz_ao_vivo: "Voz ao vivo",
+  voz: "Voz falada",
+  memoria_caco: "Memória do Caco",
+  embedding: "Busca na base",
+  minutas: "Minutas",
   outros: "Antes do detalhamento",
 };
 

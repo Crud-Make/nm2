@@ -14,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/chat/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -71,13 +72,14 @@ func GravarFalas(ctx context.Context, b Transacional, nomes Nomes, quem sessao.I
 }
 
 // RotasFalasAoVivo entrega POST /v1/caco/voz/falas com sessão, papel e 60 por minuto; gastou recebe as falas gravadas
-// para somar o custo estimado da sessão no gasto de IA do mês.
-func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou func(context.Context, sessao.Identidade, []FalaAoVivo)) []rota.Rota {
+// e o usage da Realtime API (nil se não veio) para somar o custo da sessão no gasto de IA do mês.
+func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou func(context.Context, sessao.Identidade, []FalaAoVivo, *fala.UsoAoVivo)) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/falas",
 		Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 			quem, _ := sessao.Ler(r.Context())
 			var corpo struct {
-				Falas []FalaAoVivo `json:"falas"`
+				Falas []FalaAoVivo    `json:"falas"`
+				Uso   *fala.UsoAoVivo `json:"uso"`
 			}
 			if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&corpo) != nil {
 				sessao.Problema(w, http.StatusBadRequest, "Corpo inválido")
@@ -87,7 +89,7 @@ func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou fu
 				falhar(w, r, "falas ao vivo", err)
 				return
 			}
-			gastou(r.Context(), quem, corpo.Falas)
+			gastou(r.Context(), quem, corpo.Falas, corpo.Uso)
 			w.WriteHeader(http.StatusNoContent)
 		})}}
 }
