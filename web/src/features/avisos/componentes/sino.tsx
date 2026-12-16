@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 
 import { useContagemDeAvisos } from "../api/avisos";
 import { numeroDoSino } from "../formatacao";
@@ -20,10 +21,24 @@ export function Sino({ aoAbrir, extra = 0, topo }: Props) {
   const numero = numeroDoSino(abertos === undefined && extra === 0 ? undefined : (abertos ?? 0) + extra);
   const [aberto, setAberto] = useState(false);
   const caixa = useRef<HTMLDivElement>(null);
+  const painel = useRef<HTMLDivElement>(null);
+  const [ancora, setAncora] = useState({ top: 0, right: 0 });
+  // o painel vai para o body, fixo sob o botão: dentro do cabeçalho, sobre o chat do Caco, travava a pintura da aba
+  useLayoutEffect(() => {
+    if (!aberto) return;
+    const medir = () => {
+      const r = caixa.current?.getBoundingClientRect();
+      if (r) setAncora({ top: r.bottom + 4, right: window.innerWidth - r.right });
+    };
+    medir();
+    window.addEventListener("resize", medir);
+    return () => window.removeEventListener("resize", medir);
+  }, [aberto]);
   useEffect(() => {
     if (!aberto) return;
     const fora = (e: MouseEvent) => {
-      if (!caixa.current?.contains(e.target as Node)) setAberto(false);
+      const alvo = e.target as Node;
+      if (!caixa.current?.contains(alvo) && !painel.current?.contains(alvo)) setAberto(false);
     };
     const esc = (e: KeyboardEvent) => {
       if (e.key === "Escape") setAberto(false);
@@ -43,11 +58,15 @@ export function Sino({ aoAbrir, extra = 0, topo }: Props) {
         aberto={topo === undefined ? undefined : aberto}
         aoClicar={topo === undefined ? aoAbrir : () => setAberto((a) => !a)}
       />
-      {topo !== undefined && aberto && (
+      {topo !== undefined &&
+        aberto &&
+        createPortal(
         <div
+          ref={painel}
           role="dialog"
           aria-label="Avisos"
-          className="absolute right-0 z-50 mt-1 w-96 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-lg"
+          style={{ top: ancora.top, right: ancora.right, contain: "layout paint" }}
+          className="fixed z-50 w-96 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md"
         >
           {topo(fechar)}
           <button
@@ -60,8 +79,9 @@ export function Sino({ aoAbrir, extra = 0, topo }: Props) {
           >
             Abrir a Central de avisos
           </button>
-        </div>
-      )}
+        </div>,
+          document.body,
+        )}
     </div>
   );
 }
