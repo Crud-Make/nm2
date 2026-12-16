@@ -26,6 +26,14 @@ type Email struct {
 	RecebidoEm time.Time
 	// Rotulos: labelIds do Gmail (INBOX, SPAM, CATEGORY_PROMOTIONS...); vazio no Outlook.
 	Rotulos []string
+	// Anexos: arquivos baixados do e-mail (só Gmail, spec 086); vazio no Outlook.
+	Anexos []Anexo
+}
+
+// Anexo é um arquivo do e-mail já baixado.
+type Anexo struct {
+	Nome  string
+	Dados []byte
 }
 
 // Pagina traz os e-mails e onde continuar: o nextLink no meio, o deltaLink no fim.

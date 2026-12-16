@@ -82,9 +82,8 @@ func TestHistoricoVencidoERevogado(t *testing.T) {
 }
 
 func TestTextoDoHTML(t *testing.T) {
-	p := parte{MimeType: "text/html", Body: struct {
-		Data string `json:"data"`
-	}{Data: base64.RawURLEncoding.EncodeToString([]byte("<p>Olá&amp;<b>mundo</b></p>"))}}
+	p := parte{MimeType: "text/html"}
+	p.Body.Data = base64.RawURLEncoding.EncodeToString([]byte("<p>Olá&amp;<b>mundo</b></p>"))
 	if s := texto(p); s != "Olá& mundo" && s != "Olá&mundo" {
 		t.Errorf("texto = %q", s)
 	}

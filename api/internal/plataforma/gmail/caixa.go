@@ -84,8 +84,11 @@ type parte struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
 	} `json:"headers"`
-	Body struct {
-		Data string `json:"data"`
+	Filename string `json:"filename"`
+	Body     struct {
+		Data         string `json:"data"`
+		AttachmentID string `json:"attachmentId"`
+		Size         int64  `json:"size"`
 	} `json:"body"`
 	Parts []parte `json:"parts"`
 }
@@ -118,7 +121,9 @@ func (c *Caixa) Mensagem(ctx context.Context, id string) (microsoft.Email, error
 			}
 		}
 	}
-	return e, nil
+	anexos, err := c.anexos(ctx, m.ID, m.Payload)
+	e.Anexos = anexos
+	return e, err
 }
 
 func endereco(v string) string {

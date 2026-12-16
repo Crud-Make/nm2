@@ -1,0 +1,28 @@
+package gmail
+
+import (
+	"context"
+	"net/url"
+)
+
+// Antigos lista uma página (até 100) dos ids da INBOX dos últimos 90 dias e o token da próxima; "" é a última
+// (https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list).
+func (c *Caixa) Antigos(ctx context.Context, pagina string) (ids []string, proxima string, err error) {
+	q := url.Values{"labelIds": {"INBOX"}, "q": {"newer_than:90d"}, "maxResults": {"100"}}
+	if pagina != "" {
+		q.Set("pageToken", pagina)
+	}
+	var r struct {
+		Messages []struct {
+			ID string `json:"id"`
+		} `json:"messages"`
+		NextPageToken string `json:"nextPageToken"`
+	}
+	if err := c.get(ctx, "/messages?"+q.Encode(), &r); err != nil {
+		return nil, "", err
+	}
+	for _, m := range r.Messages {
+		ids = append(ids, m.ID)
+	}
+	return ids, r.NextPageToken, nil
+}
