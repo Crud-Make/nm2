@@ -51,7 +51,7 @@ func (o *OpenAI) SessaoAoVivo(ctx context.Context, instrucoes string, fs []Ferra
 				"input": map[string]any{
 					"noise_reduction": map[string]any{"type": "far_field"}, // microfone de notebook, não fone
 					"transcription":   map[string]any{"model": ModeloLegenda, "language": "pt", "prompt": promptLegenda},
-					"turn_detection":  map[string]any{"type": "semantic_vad", "eagerness": "low"}, // espera até 8s: não corta no meio
+					"turn_detection":  map[string]any{"type": "semantic_vad", "eagerness": "auto", "interrupt_response": true, "create_response": true}, // fala por cima corta o Caco na hora
 				}}},
 	})
 	if err != nil {

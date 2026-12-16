@@ -166,9 +166,14 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
       if (caco.current?.completa) fecharCaco();
     } else if (ev.type === "input_audio_buffer.speech_started") {
       setOuvindo(true);
-      // a pessoa interrompeu: no WebRTC o servidor corta o áudio não tocado (guides/realtime-conversations)
+      // a pessoa interrompeu: cancela a resposta e limpa o áudio não tocado, que no WebRTC também trunca o item
+      // (developers.openai.com/api/docs/guides/realtime-conversations, "Push-to-talk > WebRTC and SIP")
       const c = caco.current;
-      if (c && dito(c) !== c.texto) fecharCaco(performance.now() - c.inicio);
+      if (c && dito(c) !== c.texto) {
+        dc.send(JSON.stringify({ type: "response.cancel" }));
+        dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
+        fecharCaco(performance.now() - c.inicio);
+      }
     } else if (ev.type === "conversation.item.truncated" && caco.current?.item === ev.item_id) {
       fecharCaco(ev.audio_end_ms);
     } else if (ev.type === "error") {
