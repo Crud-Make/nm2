@@ -74,6 +74,8 @@ func executar(args []string) error {
 		return criarAdmin(ctx, cfg, args[1:])
 	case args[0] == "gravar-token":
 		return gravarToken(ctx, cfg, args[1:])
+	case len(args) == 3 && args[0] == "reprocessar-anexos":
+		return reprocessarAnexos(ctx, cfg, args[1], args[2])
 	case len(args) == 3 && args[0] == "teto-ia":
 		return tetoIA(ctx, cfg, args[1], args[2])
 	default:
