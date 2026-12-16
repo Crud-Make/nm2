@@ -1,0 +1,90 @@
+package caco
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	"crypto/rand"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+const instrucoes = `Você é o Caco, o assistente interno do escritório. Olhe o contexto e aja só no que precisa de atenção hoje.
+Ferramentas permitidas: criar_tarefa, registrar_pendencia, avisar. Nada além disso: nunca mensagem a cliente, e-mail,
+apagar ou dinheiro. "alvo" é o id da coisa (prazo, e-mail, pasta, tarefa); "resumo" é uma frase do que você fez.
+Sem nada a fazer, não chame ferramenta.`
+
+var esquema = json.RawMessage(`{"type":"object","properties":{"alvo":{"type":"string"},"resumo":{"type":"string"},
+"titulo":{"type":"string"},"prazo":{"type":"string","description":"AAAA-MM-DD"},"pasta_id":{"type":"string"}},
+"required":["alvo","resumo"]}`)
+
+// Ferramentas é a lista permitida; o que o modelo chamar fora dela é ignorado.
+var Ferramentas = []ia.Ferramenta{
+	{Nome: "criar_tarefa", Descricao: "Cria tarefa para o responsável (titulo, prazo).", Esquema: esquema},
+	{Nome: "registrar_pendencia", Descricao: "Registra pendência na pasta do cliente (pasta_id, titulo).", Esquema: esquema},
+	{Nome: "avisar", Descricao: "Só avisa o responsável na conversa de avisos.", Esquema: esquema},
+}
+
+// Rodar faz a rodada de um tenant: teto, contexto, modelo, ações idempotentes e aviso de cada uma.
+func (r *Rodada) Rodar(ctx context.Context, a Alvo, agora time.Time) error {
+	if r.TetoEstourado(ctx, a.Tenant) {
+		slog.InfoContext(ctx, "caco: rodada pulada, teto de IA estourado")
+		return nil
+	}
+	texto, err := r.Contexto(ctx, a, agora)
+	if err != nil {
+		return fmt.Errorf("contexto da rodada: %w", err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, ia.PrazoChamada)
+	defer cancel()
+	resp, err := r.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoes,
+		Volatil: "Agora: " + agora.Format(time.DateTime), Ferramentas: Ferramentas, MaxTokens: 2048,
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}})
+	if err != nil {
+		return fmt.Errorf("modelo da rodada: %w", err)
+	}
+	r.SomarGasto(ctx, a.Tenant, resp.Uso.CustoCentavos)
+	var rodada pgtype.UUID
+	_, _ = rand.Read(rodada.Bytes[:])
+	rodada.Valid = true
+	for _, c := range resp.Chamadas {
+		if err := r.agir(ctx, a, rodada, c, agora); err != nil {
+			slog.ErrorContext(ctx, "caco: ação da rodada", "tipo", c.Nome, "erro", err)
+		}
+	}
+	return nil
+}
+
+func (r *Rodada) agir(ctx context.Context, a Alvo, rodada pgtype.UUID, c ia.Chamada, agora time.Time) error {
+	if !permitida(c.Nome) {
+		return fmt.Errorf("ferramenta fora da lista: %s", c.Nome)
+	}
+	var in struct{ Alvo, Resumo string }
+	if err := json.Unmarshal(c.Entrada, &in); err != nil || strings.TrimSpace(in.Alvo) == "" {
+		return fmt.Errorf("entrada inválida de %s", c.Nome)
+	}
+	acao := Acao{Tipo: c.Nome, Alvo: in.Alvo, Resumo: in.Resumo, Dados: c.Entrada}
+	_, novo, err := r.Registrar(ctx, a, rodada, acao, acao.Chave(agora))
+	if err != nil || !novo {
+		return err
+	}
+	if err := r.Executar(ctx, a, acao); err != nil {
+		return fmt.Errorf("executar %s: %w", c.Nome, err)
+	}
+	return r.Avisar(ctx, a, acao.Resumo)
+}
+
+func permitida(nome string) bool {
+	for _, f := range Ferramentas {
+		if f.Nome == nome {
+			return true
+		}
+	}
+	return false
+}
