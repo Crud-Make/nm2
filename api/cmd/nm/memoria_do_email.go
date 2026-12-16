@@ -2,15 +2,18 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/microsoft"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -21,7 +24,7 @@ const corpoMaximoDoEmail = 100_000
 // memoriaDoEmail guarda cada e-mail novo do Gmail como material da base de conhecimento: o acervo do chat interno
 // passa a responder por ele. Não é ligado a nenhum agente de atendimento, então o cliente nunca recebe trecho de
 // e-mail. O nome leva o id do Gmail: a leitura repetida bate no nome único e não duplica.
-func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico) func(context.Context, pgtype.UUID, microsoft.Email) {
+func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico, arq controladoria.Arquivos) func(context.Context, pgtype.UUID, microsoft.Email) {
 	sp, err := time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
 		sp = time.FixedZone("-03", -3*60*60)
@@ -40,18 +43,47 @@ func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico) func(context
 		quando := e.RecebidoEm.In(sp).Format("02/01/2006 15:04")
 		nome := cortar(fmt.Sprintf("E-mail %s · %s", quando, cortar(e.Assunto, 60)), 100) + " · " + cortar(strings.TrimPrefix(e.ID, "gmail:"), 16)
 		texto := cortar(fmt.Sprintf("E-mail recebido em %s\nDe: %s\nAssunto: %s\n\n%s", quando, e.Remetente, e.Assunto, e.Texto), corpoMaximoDoEmail)
-		f, err := base.Criar(ctx, sessao.Identidade{TenantID: tenant, UsuarioID: admin}, nome, "documento", texto)
+		quem := sessao.Identidade{TenantID: tenant, UsuarioID: admin}
+		// a pasta do cliente quando o remetente é o e-mail cadastrado de uma pasta ativa
+		var cliente pgtype.UUID
+		if err := pool.QueryRow(ctx, `SELECT id FROM clientes WHERE tenant_id = $1 AND arquivado_em IS NULL
+			AND lower(email) = $2 LIMIT 1`, tenant, strings.ToLower(e.Remetente)).Scan(&cliente); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			slog.WarnContext(ctx, "memoria do e-mail: não achou a pasta", "tenant_id", tenant.String(), "erro", err)
+		}
+		guardarAnexos(ctx, pool, base, arq, quem, cliente, e)
+		f, err := base.Criar(ctx, quem, nome, "documento", texto)
 		if _, repetido := conhecimento.MotivoDaRecusa(err); err != nil && !repetido {
 			slog.WarnContext(ctx, "memoria do e-mail: não guardou", "tenant_id", tenant.String(), "erro", err)
 		}
-		if err != nil {
+		if err != nil || !cliente.Valid {
 			return
 		}
-		// liga a fonte à pasta do cliente quando o remetente é o e-mail cadastrado de uma pasta ativa
-		if _, err := pool.Exec(ctx, `UPDATE fontes_conhecimento SET cliente_id = (SELECT c.id FROM clientes c
-			WHERE c.tenant_id = $1 AND c.arquivado_em IS NULL AND lower(c.email) = $2 LIMIT 1)
-			WHERE tenant_id = $1 AND id = $3::uuid`, tenant, strings.ToLower(e.Remetente), f.ID); err != nil {
+		if _, err := pool.Exec(ctx, `UPDATE fontes_conhecimento SET cliente_id = $2 WHERE tenant_id = $1 AND id = $3::uuid`,
+			tenant, cliente, f.ID); err != nil {
 			slog.WarnContext(ctx, "memoria do e-mail: não ligou à pasta", "tenant_id", tenant.String(), "erro", err)
+		}
+	}
+}
+
+// guardarAnexos põe cada anexo na memória (mesma extração de docx/pdf/xlsx do envio) e, com pasta, também na pasta
+// do cliente com origem agente (spec 086); o hash na pasta e o nome com o id do Gmail na memória evitam repetir.
+func guardarAnexos(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.Servico, arq controladoria.Arquivos,
+	quem sessao.Identidade, cliente pgtype.UUID, e microsoft.Email) {
+	for _, a := range e.Anexos {
+		nome := cortar(a.Nome, 80) + " · " + cortar(strings.TrimPrefix(e.ID, "gmail:"), 16)
+		if !cliente.Valid || arq == nil {
+			if _, err := base.Enviar(ctx, quem, nome, a.Nome, a.Dados); err != nil {
+				if _, recusa := conhecimento.MotivoDaRecusa(err); !recusa {
+					slog.WarnContext(ctx, "memoria do e-mail: anexo não guardado", "tenant_id", quem.TenantID.String(), "erro", err)
+				}
+			}
+			continue
+		}
+		if _, err := controladoria.GuardarDocumento(ctx, pool, arq, quem.TenantID, cliente, pgtype.UUID{}, caco, a.Nome, a.Dados, "agente"); err != nil {
+			slog.WarnContext(ctx, "memoria do e-mail: anexo fora da pasta", "tenant_id", quem.TenantID.String(), "erro", err)
+		}
+		if err := base.EnviarDoCliente(ctx, quem, cliente, pgtype.UUID{}, nome, a.Dados); err != nil {
+			slog.WarnContext(ctx, "memoria do e-mail: anexo fora da memória", "tenant_id", quem.TenantID.String(), "erro", err)
 		}
 	}
 }

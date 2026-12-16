@@ -27,6 +27,9 @@ func (m *Modulo) lerGmails(ctx context.Context) error {
 		return fmt.Errorf("listar contas do gmail: %w", err)
 	}
 	for _, t := range tenants {
+		if err := m.iniciarHistoricoGmail(ctx, t); err != nil {
+			slog.ErrorContext(ctx, "histórico do gmail não entrou na fila", "tenant_id", t.String(), "erro", err)
+		}
 		err := m.lerGmail(ctx, t)
 		if errors.Is(err, gmail.ErrRevogado) {
 			err = db.New(m.pool).MarcarErroGmail(ctx, db.MarcarErroGmailParams{TenantID: t, Erro: pgtype.Text{String: erroReconectar, Valid: true}})
