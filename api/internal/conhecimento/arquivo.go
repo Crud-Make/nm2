@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"os/exec"
@@ -14,7 +15,7 @@ import (
 
 // Limites do upload (contrato, x-limites de enviarFonteConhecimento; spec 022, cenários 3 a 6).
 const (
-	arquivoMaximo = 20 << 20
+	arquivoMaximo = 200 << 20
 	prazoPDF      = 60 * time.Second
 )
 
@@ -22,6 +23,10 @@ const (
 const (
 	tipoPDF   = "pdf"
 	tipoTexto = "texto"
+	// tipoOffice é Word, Excel ou OpenDocument: o texto sai do XML de dentro do zip.
+	tipoOffice = "office"
+	// tipoOutro é o arquivo que não dá para ler: fica guardado como sem_texto, sem recusa.
+	tipoOutro = "outro"
 )
 
 // recusaArquivo é o 422 com a frase que a tela mostra.
@@ -33,40 +38,68 @@ func (r *recusaArquivo) Error() string { return "arquivo recusado: " + r.detalhe
 var errSemTexto = errors.New("pdf sem texto")
 
 // motivoSemTexto é o que a tela mostra na fonte sem_texto.
-const motivoSemTexto = "O PDF não tem texto selecionável (parece digitalizado). Envie a versão com texto selecionável."
+const motivoSemTexto = "Arquivo guardado, mas sem texto para ler (PDF digitalizado ou formato que não dá para ler). Envie a versão em PDF com texto ou TXT para o acervo responder por ele."
 
-// tipoDoArquivo aceita PDF, texto (MD ou TXT em UTF-8), foto e áudio; .docx e .xlsx ensinam a salvar em PDF ou TXT.
+// tipoDoArquivo aceita PDF, texto (MD, TXT, CSV, HTML, RTF em UTF-8), docx, xlsx, odt, foto e áudio; o resto
+// entra como tipoOutro (guardado sem texto). Só o arquivo vazio é recusado.
 func tipoDoArquivo(dados []byte) (string, error) {
 	switch {
+	case len(bytes.TrimSpace(dados)) == 0:
+		return "", &recusaArquivo{detalhe: "O arquivo está vazio."}
 	case bytes.HasPrefix(dados, []byte("%PDF-")):
 		return tipoPDF, nil
-	case bytes.HasPrefix(dados, []byte("PK\x03\x04")):
-		if office := escritorio(dados); office != "" {
-			return "", &recusaArquivo{detalhe: "Arquivo " + office + " não é aceito. No Word ou no Excel, use Salvar como e escolha PDF ou TXT."}
-		}
+	case bytes.HasPrefix(dados, []byte("PK\x03\x04")) && partesOffice(dados) != nil:
+		return tipoOffice, nil
 	case mimeDaMidiaTipo(dados) != "":
 		return mimeDaMidiaTipo(dados), nil
-	case utf8.Valid(dados) && !bytes.ContainsRune(dados, 0) && len(bytes.TrimSpace(dados)) > 0:
+	case utf8.Valid(dados) && !bytes.ContainsRune(dados, 0):
 		return tipoTexto, nil
 	}
-	return "", &recusaArquivo{detalhe: "Envie PDF, MD, TXT, foto ou áudio."}
+	return tipoOutro, nil
 }
 
-// escritorio reconhece o zip do Word e do Excel pela parte principal.
-func escritorio(dados []byte) string {
+// partesOffice devolve as partes do zip que têm o texto do Word, do Excel ou do OpenDocument; nil se não é nenhum.
+func partesOffice(dados []byte) []*zip.File {
 	z, err := zip.NewReader(bytes.NewReader(dados), int64(len(dados)))
 	if err != nil {
-		return ""
+		return nil
 	}
+	var partes []*zip.File
 	for _, f := range z.File {
-		switch f.Name {
-		case "word/document.xml":
-			return ".docx"
-		case "xl/workbook.xml":
-			return ".xlsx"
+		if f.Name == "word/document.xml" || f.Name == "xl/sharedStrings.xml" || f.Name == "content.xml" ||
+			strings.HasPrefix(f.Name, "xl/worksheets/sheet") {
+			partes = append(partes, f)
 		}
 	}
-	return ""
+	return partes
+}
+
+// lerOffice junta o texto de dentro das tags XML das partes, um parágrafo por elemento.
+func lerOffice(dados []byte) (string, error) {
+	var b strings.Builder
+	for _, f := range partesOffice(dados) {
+		r, err := f.Open()
+		if err != nil {
+			return "", fmt.Errorf("abrir %s: %w", f.Name, err)
+		}
+		d := xml.NewDecoder(r)
+		for {
+			t, err := d.Token()
+			if err != nil {
+				break // fim da parte ou XML quebrado: fica o que já saiu
+			}
+			switch v := t.(type) {
+			case xml.CharData:
+				b.Write(v)
+			case xml.EndElement:
+				if v.Name.Local == "p" || v.Name.Local == "si" || v.Name.Local == "c" || v.Name.Local == "row" {
+					b.WriteByte('\n')
+				}
+			}
+		}
+		_ = r.Close()
+	}
+	return b.String(), nil
 }
 
 // extrairTexto devolve o texto do arquivo guardado; o PDF passa pelo pdftotext com prazo de 60 s.
@@ -76,10 +109,16 @@ func extrairTexto(ctx context.Context, dados []byte, prazo time.Duration) (strin
 		return "", err
 	}
 	texto := string(dados)
-	if tipo == tipoPDF {
-		if texto, err = lerPDF(ctx, dados, prazo); err != nil {
-			return "", err
-		}
+	switch tipo {
+	case tipoOutro:
+		return "", errSemTexto
+	case tipoPDF:
+		texto, err = lerPDF(ctx, dados, prazo)
+	case tipoOffice:
+		texto, err = lerOffice(dados)
+	}
+	if err != nil {
+		return "", err
 	}
 	// O Postgres não aceita NUL nem UTF-8 inválido em text.
 	texto = strings.ToValidUTF8(strings.ReplaceAll(texto, "\x00", ""), "")
@@ -111,3 +150,8 @@ func lerPDF(ctx context.Context, dados []byte, prazo time.Duration) (string, err
 
 // errPDFTravou é a extração que passou do prazo: a fonte fica falhou (spec 022, cenário 6).
 var errPDFTravou = errors.New("extração do pdf travou")
+
+// TextoDe é o texto que a base tira do arquivo (PDF, texto, Word, Excel, OpenDocument); erro quando não há texto.
+func TextoDe(ctx context.Context, dados []byte) (string, error) {
+	return extrairTexto(ctx, dados, prazoPDF)
+}

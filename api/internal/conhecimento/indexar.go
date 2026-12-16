@@ -128,7 +128,7 @@ func (s *Servico) ativar(ctx context.Context, f db.LerFonteRow, trechos []string
 			return fmt.Errorf("gravar trechos (%d de %d): %w", n, len(trechos), err)
 		}
 		n, err := q.AtivarVersao(ctx, db.AtivarVersaoParams{TenantID: f.TenantID, FonteID: f.ID, VersaoID: v.ID, AnteriorID: f.VersaoAtivaID,
-			Trechos: int32(len(trechos)), Tokens: int32(tokens)}) //nolint:gosec // trechos e tokens de um material de até 20 MB
+			Trechos: int32(len(trechos)), Tokens: int32(tokens)}) //nolint:gosec // trechos e tokens de um material de até 200 MB
 		if err != nil {
 			return fmt.Errorf("ativar versão: %w", err)
 		}

@@ -83,9 +83,6 @@ type ouvidoComMemoria struct {
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
 func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, nome string, dados []byte) string {
-	if len(dados) > 20<<20 {
-		return fmt.Sprintf("Não guardei %q: a memória aceita arquivo de até 20 MB.", nome)
-	}
 	titulo := nome
 	if r := []rune(titulo); len(r) > 120 {
 		titulo = string(r[:120])

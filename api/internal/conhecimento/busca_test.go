@@ -6,9 +6,6 @@ import (
 	"context"
 	"errors"
 	"log/slog"
-	"mime/multipart"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -76,15 +72,16 @@ func TestTipoDoArquivo(t *testing.T) {
 	}{
 		"pdf":   {[]byte("%PDF-1.7 ..."), tipoPDF, ""},
 		"md":    {[]byte("# Áreas\n\nTrabalhista."), tipoTexto, ""},
-		"docx":  {zipCom(t, "word/document.xml"), "", "PDF ou TXT"},
-		"xlsx":  {zipCom(t, "xl/workbook.xml"), "", "PDF ou TXT"},
+		"docx":  {zipCom(t, "word/document.xml", ""), tipoOffice, ""},
+		"xlsx":  {zipCom(t, "xl/sharedStrings.xml", ""), tipoOffice, ""},
+		"exe":   {[]byte("MZ\x90\x00\x03\x00"), tipoOutro, ""},
 		"png":   {[]byte("\x89PNG\r\n\x1a\n\x00\x00"), tipoImagem, ""},
 		"jpeg":  {[]byte("\xFF\xD8\xFF\xE0\x00\x10JFIF\x00"), tipoImagem, ""},
 		"mp3":   {[]byte("ID3\x04\x00\x00\x00\x00"), tipoAudio, ""},
 		"ogg":   {[]byte("OggS\x00\x02\x00\x00"), tipoAudio, ""},
 		"m4a":   {[]byte("\x00\x00\x00\x20ftypM4A \x00"), tipoAudio, ""},
 		"wav":   {[]byte("RIFF\x24\x00\x00\x00WAVEfmt "), tipoAudio, ""},
-		"vazio": {[]byte("  \n"), "", "foto ou áudio"},
+		"vazio": {[]byte("  \n"), "", "vazio"},
 	}
 	for nome, c := range casos {
 		tipo, err := tipoDoArquivo(c.dados)
@@ -95,11 +92,15 @@ func TestTipoDoArquivo(t *testing.T) {
 	}
 }
 
-func zipCom(t *testing.T, parte string) []byte {
+func zipCom(t *testing.T, parte, conteudo string) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
-	if _, err := z.Create(parte); err != nil {
+	w, err := z.Create(parte)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte(conteudo)); err != nil {
 		t.Fatal(err)
 	}
 	if err := z.Close(); err != nil {
@@ -119,22 +120,14 @@ func (s sessoesFalsas) Validar(_ context.Context, hash []byte) (sessao.Identidad
 	return sessao.Identidade{}, sessao.ErrSemSessao
 }
 
-func TestEnviar_DocxRecusaEnsinandoAConverter(t *testing.T) {
-	s := &Servico{}
-	h := servidor.New(nil, "dev", s.Rotas(sessoesFalsas{"adm": {Papel: sessao.Admin}})...)
-	var corpo bytes.Buffer
-	mp := multipart.NewWriter(&corpo)
-	_ = mp.WriteField("nome", "Tabela")
-	w, _ := mp.CreateFormFile("arquivo", "tabela.docx")
-	_, _ = w.Write(zipCom(t, "word/document.xml"))
-	_ = mp.Close()
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/v1/conhecimento/fontes/arquivo", &corpo)
-	req.Header.Set("Content-Type", mp.FormDataContentType())
-	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "adm", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
-	resp := httptest.NewRecorder()
-	h.ServeHTTP(resp, req)
-	if resp.Code != http.StatusUnprocessableEntity || !strings.Contains(resp.Body.String(), "PDF ou TXT") {
-		t.Fatalf("resposta = %d %s", resp.Code, resp.Body)
+func TestExtrairTexto_DocxEBinario(t *testing.T) {
+	docx := zipCom(t, "word/document.xml", `<w:document><w:body><w:p><w:r><w:t>Contrato de honorários</w:t></w:r></w:p></w:body></w:document>`)
+	texto, err := TextoDe(t.Context(), docx)
+	if err != nil || !strings.Contains(texto, "Contrato de honorários") {
+		t.Fatalf("docx: %q %v", texto, err)
+	}
+	if _, err := TextoDe(t.Context(), []byte("MZ\x90\x00\x03\x00")); !errors.Is(err, errSemTexto) {
+		t.Fatalf("binário: %v, quer errSemTexto", err)
 	}
 }
 

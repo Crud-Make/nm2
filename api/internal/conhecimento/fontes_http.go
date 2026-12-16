@@ -51,7 +51,7 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 	nome, dados, nomeArquivo, err := lerUpload(r)
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande || errors.Is(err, errArquivoGrande) {
-		sessao.Problema(w, http.StatusRequestEntityTooLarge, "O arquivo passa de 20 MB")
+		sessao.Problema(w, http.StatusRequestEntityTooLarge, "O arquivo passa de 200 MB")
 		return
 	}
 	if err != nil {
@@ -143,9 +143,9 @@ func nomeValido(w http.ResponseWriter, nome string) (string, bool) {
 	return nome, true
 }
 
-var errArquivoGrande = errors.New("arquivo acima de 20 MB")
+var errArquivoGrande = errors.New("arquivo acima de 200 MB")
 
-// lerUpload lê o arquivo (até 20 MB, na memória) e o nome do multipart.
+// lerUpload lê o arquivo (até 200 MB, na memória) e o nome do multipart.
 func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, err error) {
 	partes, err := r.MultipartReader()
 	if err != nil {

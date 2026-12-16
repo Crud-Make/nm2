@@ -5,9 +5,9 @@ import (
 	"log/slog"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -18,6 +18,8 @@ const (
 	prazoExplicar  = 90 * time.Second
 	tokensExplicar = 8000
 	textoMaximo    = 200_000
+	// pdfMaximoModelo cabe nos 32 MB do pedido à Anthropic depois do base64; maior vai como texto.
+	pdfMaximoModelo = 20 << 20
 )
 
 const instrucoesExplicar = `Uma pessoa da equipe anexou este documento na conversa. Leia inteiro e explique em português
@@ -33,17 +35,19 @@ func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, 
 		return ""
 	}
 	msg := ia.Mensagem{Papel: ia.PapelUsuario, Texto: "Arquivo: " + nome}
-	switch tipo := midia.MimeDe(dados, nome); {
-	case tipo == ia.TipoPDF, ia.ImagemAceita(tipo, len(dados)):
+	tipo := midia.MimeDe(dados, nome)
+	if tipo == ia.TipoPDF && len(dados) <= pdfMaximoModelo || ia.ImagemAceita(tipo, len(dados)) {
 		msg.Imagens = []ia.Imagem{{Tipo: tipo, Dados: dados}}
-	case utf8.Valid(dados):
-		texto := string(dados)
+	} else {
+		// PDF acima do limite da API, Word, Excel e texto: vai só o começo do texto extraído.
+		texto, err := conhecimento.TextoDe(ctx, dados)
+		if err != nil {
+			return ""
+		}
 		if r := []rune(texto); len(r) > textoMaximo {
 			texto = string(r[:textoMaximo])
 		}
 		msg.Texto += "\n\n" + texto
-	default:
-		return ""
 	}
 	ctx, cancelar := context.WithTimeout(ctx, prazoExplicar)
 	defer cancelar()

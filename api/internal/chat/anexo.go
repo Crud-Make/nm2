@@ -31,16 +31,16 @@ type ArquivosDoAnexo interface {
 	ConverterVoz(ctx context.Context, dados []byte) ([]byte, string, error)
 }
 
-// Limites do anexo (x-limites do contrato): 25 MB de arquivo, mais as partes do multipart; áudio até 10 minutos.
+// Limites do anexo (x-limites do contrato): 200 MB de arquivo, mais as partes do multipart; áudio até 10 minutos.
 const (
-	anexoMaximo   = 25 << 20
+	anexoMaximo   = 200 << 20
 	corpoMaxAnexo = anexoMaximo + 64<<10
 	duracaoMaxima = 600
 	nomeMaximo    = 200
 )
 
-// ErrAnexoGrande vira 413: o arquivo passou de 25 MB.
-var ErrAnexoGrande = errors.New("anexo acima de 25 MB")
+// ErrAnexoGrande vira 413: o arquivo passou de 200 MB.
+var ErrAnexoGrande = errors.New("anexo acima de 200 MB")
 
 // NovoAnexo é o arquivo enviado com o texto opcional; Duracao presente diz que é áudio gravado no navegador.
 type NovoAnexo struct {

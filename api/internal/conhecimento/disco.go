@@ -45,7 +45,7 @@ func (d *disco) gravar(tenant, fonte string, dados []byte) error {
 	return nil
 }
 
-// ler devolve o arquivo inteiro; o upload já limitou a 20 MB.
+// ler devolve o arquivo inteiro; o upload já limitou a 200 MB.
 func (d *disco) ler(tenant, fonte string) ([]byte, error) {
 	f, err := d.raiz.Open(caminhoArquivo(tenant, fonte))
 	if err != nil {
