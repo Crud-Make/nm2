@@ -116,6 +116,8 @@ func (c *Caixa) Mensagem(ctx context.Context, id string) (microsoft.Email, error
 			e.Assunto = h.Value
 		case "from":
 			e.Remetente = endereco(h.Value)
+		case "list-unsubscribe":
+			e.EmMassa = true
 		case "x-forwarded-for", "resent-from":
 			for _, a := range strings.Fields(strings.ReplaceAll(h.Value, ",", " ")) {
 				e.Encaminhou = append(e.Encaminhou, endereco(a))

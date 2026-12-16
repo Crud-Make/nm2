@@ -30,7 +30,7 @@ func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico, arq controla
 		sp = time.FixedZone("-03", -3*60*60)
 	}
 	return func(ctx context.Context, tenant pgtype.UUID, e microsoft.Email) {
-		if !daCaixaDeEntrada(e.Rotulos) || strings.TrimSpace(e.Texto) == "" && strings.TrimSpace(e.Assunto) == "" {
+		if strings.TrimSpace(e.Texto) == "" && strings.TrimSpace(e.Assunto) == "" {
 			return
 		}
 		// a fonte precisa de um autor (criada_por): o admin mais antigo do escritório
@@ -49,6 +49,9 @@ func memoriaDoEmail(pool *pgxpool.Pool, base *conhecimento.Servico, arq controla
 		if err := pool.QueryRow(ctx, `SELECT id FROM clientes WHERE tenant_id = $1 AND arquivado_em IS NULL
 			AND lower(email) = $2 LIMIT 1`, tenant, strings.ToLower(e.Remetente)).Scan(&cliente); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			slog.WarnContext(ctx, "memoria do e-mail: não achou a pasta", "tenant_id", tenant.String(), "erro", err)
+		}
+		if !cliente.Valid && !serveAMemoria(e) {
+			return // propaganda suja a IA (ordem do Thiago, 16/12/2026); e-mail de pasta de cliente entra sempre
 		}
 		guardarAnexos(ctx, pool, base, arq, quem, cliente, e)
 		f, err := base.Criar(ctx, quem, nome, "documento", texto)
@@ -88,21 +91,26 @@ func guardarAnexos(ctx context.Context, pool *pgxpool.Pool, base *conhecimento.S
 	}
 }
 
-// daCaixaDeEntrada barra spam, promoções e social; sem rótulo (Outlook) guarda.
-func daCaixaDeEntrada(rotulos []string) bool {
-	if len(rotulos) == 0 {
+// serveAMemoria: do Gmail, só a aba Principal (CATEGORY_PERSONAL), sem spam, lixeira, no-reply nem lista em massa;
+// sem rótulo (Outlook) guarda.
+func serveAMemoria(e microsoft.Email) bool {
+	de := strings.ToLower(e.Remetente)
+	if e.EmMassa || strings.Contains(de, "noreply") || strings.Contains(de, "no-reply") {
+		return false
+	}
+	if len(e.Rotulos) == 0 {
 		return true
 	}
-	entrada := false
-	for _, r := range rotulos {
+	principal := false
+	for _, r := range e.Rotulos {
 		switch r {
-		case "SPAM", "TRASH", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL":
+		case "SPAM", "TRASH", "CATEGORY_PROMOTIONS", "CATEGORY_SOCIAL", "CATEGORY_UPDATES", "CATEGORY_FORUMS":
 			return false
-		case "INBOX":
-			entrada = true
+		case "CATEGORY_PERSONAL":
+			principal = true
 		}
 	}
-	return entrada
+	return principal
 }
 
 // cortar limita o texto a n caracteres.

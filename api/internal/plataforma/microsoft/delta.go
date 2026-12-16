@@ -26,6 +26,8 @@ type Email struct {
 	RecebidoEm time.Time
 	// Rotulos: labelIds do Gmail (INBOX, SPAM, CATEGORY_PROMOTIONS...); vazio no Outlook.
 	Rotulos []string
+	// EmMassa: o Gmail trouxe List-Unsubscribe (newsletter, propaganda).
+	EmMassa bool
 	// Anexos: arquivos baixados do e-mail (só Gmail, spec 086); vazio no Outlook.
 	Anexos []Anexo
 }
