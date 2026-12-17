@@ -2779,6 +2779,7 @@ components:
       required: [id, cliente, tipo, dataHora, status, preparo, semaforo, clienteCiente, testemunhasPendentes]
       properties:
         id: { type: string, format: uuid }
+        titulo: { type: string, maxLength: 200, description: "título livre escolhido pela equipe; ausente = a tela usa tipo e cliente (spec 080)" }
         cliente: { $ref: "#/components/schemas/Responsavel" }
         processoId: { type: string, format: uuid }
         numeroProcesso: { type: string, description: "CNJ do processo ligado ou o número digitado" }
@@ -2793,6 +2794,33 @@ components:
         semaforo: { $ref: "#/components/schemas/SemaforoAudiencia" }
         clienteCiente: { type: boolean, description: "item 'Cliente ciente da audiência' não está pendente" }
         testemunhasPendentes: { type: integer }
+    NumerosDoMesAudiencias:
+      type: object
+      description: "painel de /audiencias (spec 080); conta só as do mês pedido, no fuso de São Paulo; canceladas ficam fora de tudo menos de canceladas"
+      additionalProperties: false
+      required: [mes, total, faltam, realizadas, canceladas, comLink, soLocal, semLocalNemLink, clienteCiente, clienteNaoCiente, testemunhasPendentes, preparoMedio, preparoCompleto, porTipo, porDia]
+      properties:
+        mes: { type: string, description: "AAAA-MM" }
+        total: { type: integer, description: "do mês, sem as canceladas" }
+        faltam: { type: integer, description: "agendadas de agora até o fim do mês" }
+        realizadas: { type: integer }
+        canceladas: { type: integer, description: "canceladas e redesignadas" }
+        comLink: { type: integer, description: "das que faltam, com link da sala" }
+        soLocal: { type: integer, description: "das que faltam, sem link e com local" }
+        semLocalNemLink: { type: integer, description: "das que faltam, sem link e sem local" }
+        clienteCiente: { type: integer, description: "das que faltam, com o item 'Cliente ciente' concluído" }
+        clienteNaoCiente: { type: integer, description: "das que faltam, sem o cliente ciente" }
+        testemunhasPendentes: { type: integer, description: "soma das testemunhas não confirmadas nas que faltam" }
+        preparoMedio: { type: integer, minimum: 0, maximum: 100, description: "média do preparo das que faltam; sem nenhuma = 0" }
+        preparoCompleto: { type: integer, description: "das que faltam, com preparo em 100%" }
+        porTipo:
+          type: array
+          description: "do mês, sem as canceladas; só tipos com ao menos uma, maior primeiro"
+          items: { type: object, additionalProperties: false, required: [tipo, quantas], properties: { tipo: { $ref: "#/components/schemas/TipoAudiencia" }, quantas: { type: integer } } }
+        porDia:
+          type: array
+          description: "um item por dia do mês (1 a 28-31), sem as canceladas"
+          items: { type: object, additionalProperties: false, required: [dia, quantas], properties: { dia: { type: string, format: date }, quantas: { type: integer } } }
     ItemBaremaAudiencia:
       type: object
       required: [id, categoria, rotulo, ordem, status]
@@ -16304,6 +16332,7 @@ paths:
               required: [clienteId, tipo, dataHora]
               additionalProperties: false
               properties:
+                titulo: { type: string, maxLength: 200, description: "título livre (spec 080); vazio = sem título" }
                 clienteId: { type: string, format: uuid }
                 processoId: { type: string, format: uuid }
                 numeroProcesso: { type: string, maxLength: 40, description: "sem processo escolhido; CNJ exato de processo do escritório liga sozinho" }
@@ -16324,6 +16353,29 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Campo inválido (cliente, processo, tipo, data, responsável); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/audiencias/numeros-do-mes:
+    get:
+      operationId: numerosDoMesAudiencias
+      summary: Painel das audiências do mês (spec 080) - quantas faltam, com link ou local, cliente ciente, testemunhas e preparo, por tipo e por dia
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: números da tela da equipe
+      parameters:
+        - { name: mes, in: query, required: true, description: "AAAA-MM, no fuso de São Paulo; fora do formato 400", schema: { type: string, pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$" } }
+      responses:
+        "200":
+          description: Números do mês
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NumerosDoMesAudiencias" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/audiencias/resumo:
     get:
@@ -16380,7 +16432,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     patch:
       operationId: editarAudiencia
-      summary: Muda data, local, link, status, advogado ou colaborador; campo ausente fica como está, null limpa (spec 033, cenário 12)
+      summary: Muda título, data, local, link, status, advogado ou colaborador; campo ausente fica como está, null limpa (specs 033 e 080)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -16397,6 +16449,7 @@ paths:
               type: object
               additionalProperties: false
               properties:
+                titulo: { type: [string, "null"], maxLength: 200, description: "null ou vazio limpa (spec 080)" }
                 dataHora: { type: string, format: date-time }
                 local: { type: [string, "null"], maxLength: 300 }
                 link: { type: [string, "null"], maxLength: 500 }
