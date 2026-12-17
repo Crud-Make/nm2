@@ -6,9 +6,14 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { PainelJuridico } from "../api/juridico";
 import type { Lembrete } from "../api/lembretes";
+import type { PainelDaSemana } from "../api/semana";
 import { MeuPainel } from "./meu-painel";
 
-const servidor = setupServer();
+// a semana e o informe (spec 088) respondem em todos os testes; cada teste cuida do painel
+const servidor = setupServer(
+  http.get("*/v1/painel/semana", () => HttpResponse.json(semana)),
+  http.get("*/v1/informes", () => HttpResponse.json([])),
+);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
@@ -111,6 +116,30 @@ const proxima = {
   testemunhasPendentes: 0,
 };
 
+const dia = (n: number) => `2026-11-${String(2 + n).padStart(2, "0")}`;
+const semana: PainelDaSemana = {
+  inicio: dia(0),
+  fim: dia(6),
+  hoje: dia(1),
+  audiencias: {
+    total: 0,
+    porDia: [0, 1, 2, 3, 4, 5, 6].map((n) => ({ dia: dia(n), audiencias: 0, prazos: 0 })),
+    proximas: [],
+  },
+  fazer: { hoje: 0, atrasadas: 0, fatais: 0, concluidasHoje: 0, lembretes: 0, tarefas: [] },
+  pastas: { pendentesDocumento: 0, precisamAtencao: 0, finalizadasSemana: 0, porStatus: [] },
+  financeiro: {
+    comprovantes: 0,
+    confirmados: 0,
+    aConfirmar: 0,
+    comprovantesPorDia: [0, 0, 0, 0, 0, 0, 0],
+    clientesAPagar: 0,
+    parcelasNaSemana: 0,
+    parcelasPagas: 0,
+    atrasadas: 0,
+  },
+};
+
 function responder(corpo: PainelJuridico, lembretes: Lembrete[] = []) {
   servidor.use(
     http.get("*/v1/painel/juridico", () => HttpResponse.json(corpo)),
@@ -131,7 +160,7 @@ describe("Painel Jurídico", () => {
     expect(await screen.findByText("Conciliação · Dona Maria")).toBeTruthy();
     expect(screen.getByText("Processo 0001234-56.2026.8.26.0100")).toBeTruthy();
     expect(screen.getByText("por vídeo")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Abrir audiência/ }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: /Abrir audiência(?!s)/ }).getAttribute("href")).toBe(
       `/audiencias/${ID(1)}`,
     );
     expect(screen.getByText("Prazos suspensos até 6 de janeiro")).toBeTruthy();
