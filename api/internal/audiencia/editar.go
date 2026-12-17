@@ -19,6 +19,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
+// restricaoFim é o CHECK da 0216 que confere o término contra o início gravado.
+const restricaoFim = "audiencias_data_hora_fim_check"
+
+// ErrFimInvalido vira 422: o término previsto ficaria antes do início ou a mais de 12 horas dele (spec 081).
+var ErrFimInvalido = errors.New("término previsto fora da regra")
+
 const (
 	tituloStatus      = "Status da audiência inválido"
 	tituloResponsavel = "Responsável não é da equipe do escritório"
@@ -53,6 +59,7 @@ type corpoEditar struct {
 	AdvogadoID    opcional `json:"advogadoId"`
 	ColaboradorID opcional `json:"colaboradorId"`
 	Titulo        opcional `json:"titulo"`
+	DataHoraFim   opcional `json:"dataHoraFim"`
 }
 
 // mudanca monta a edição ou devolve o título do erro e o status HTTP (400 formato, 422 regra).
@@ -82,6 +89,19 @@ func (c corpoEditar) mudanca(p *db.EditarAudienciaParams) (int, string) {
 		}
 		p.DataHora = pgtype.Timestamptz{Time: d, Valid: true}
 	}
+	return c.fim(p)
+}
+
+// fim lê o término previsto: ausente mantém, null limpa. Contra o início gravado quem confere é o CHECK (ErrFimInvalido).
+func (c corpoEditar) fim(p *db.EditarAudienciaParams) (int, string) {
+	if p.MudarDataHoraFim = c.DataHoraFim.presente; !p.MudarDataHoraFim || c.DataHoraFim.valor == nil {
+		return 0, ""
+	}
+	fim, err := time.Parse(time.RFC3339, *c.DataHoraFim.valor)
+	if err != nil || (p.MudarDataHora && !fimValido(p.DataHora.Time, fim)) {
+		return http.StatusUnprocessableEntity, tituloFim
+	}
+	p.DataHoraFim = pgtype.Timestamptz{Time: fim, Valid: true}
 	return 0, ""
 }
 
@@ -97,6 +117,9 @@ func Editar(ctx context.Context, b Banco, tenantID pgtype.UUID, p db.EditarAudie
 	}
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
 		return Detalhe{}, ErrForaDoEscritorio
+	}
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.ConstraintName == restricaoFim {
+		return Detalhe{}, ErrFimInvalido // início novo ou fim novo contra o gravado: não ajusta sozinho
 	}
 	if err != nil {
 		return Detalhe{}, fmt.Errorf("editar audiência: %w", err)
@@ -127,6 +150,8 @@ func editarHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
 		case errors.Is(err, ErrForaDoEscritorio):
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloResponsavel)
+		case errors.Is(err, ErrFimInvalido):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloFim)
 		case err != nil:
 			falhar(w, r, "editar audiência", err)
 		default:

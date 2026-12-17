@@ -6,10 +6,12 @@
 -- Repetir o Idempotency-Key devolve a audiência já criada (cenários 5 e 32): o DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição, e só a nova ganha barema.
 INSERT INTO audiencias (tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link,
-                        advogado_id, colaborador_id, chave_idempotencia, criado_por, titulo)
+                        advogado_id, colaborador_id, chave_idempotencia, criado_por, titulo,
+                        data_hora_fim)
 VALUES (@tenant_id, @cliente_id, sqlc.narg(processo_id), sqlc.narg(numero_processo_manual), @tipo, @data_hora,
         sqlc.narg(local), sqlc.narg(link), sqlc.narg(advogado_id), sqlc.narg(colaborador_id),
-        sqlc.narg(chave_idempotencia), @criado_por, sqlc.narg(titulo))
+        sqlc.narg(chave_idempotencia), @criado_por, sqlc.narg(titulo),
+        sqlc.narg(data_hora_fim))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criada;
@@ -132,6 +134,7 @@ WHERE a.tenant_id = @tenant_id AND a.id = @id;
 
 -- name: EditarAudiencia :one
 -- Cabeçalho do detalhe (cenário 12): só muda o campo com a flag ligada; vale a última gravação (cenário 35).
+-- Fim inválido contra o início novo ou o gravado cai no CHECK audiencias_data_hora_fim_check (spec 081).
 UPDATE audiencias SET
     data_hora      = CASE WHEN @mudar_data_hora::boolean THEN @data_hora::timestamptz ELSE data_hora END,
     local          = CASE WHEN @mudar_local::boolean THEN sqlc.narg(local)::text ELSE local END,
@@ -140,6 +143,8 @@ UPDATE audiencias SET
     advogado_id    = CASE WHEN @mudar_advogado::boolean THEN sqlc.narg(advogado_id)::uuid ELSE advogado_id END,
     colaborador_id = CASE WHEN @mudar_colaborador::boolean THEN sqlc.narg(colaborador_id)::uuid ELSE colaborador_id END,
     titulo         = CASE WHEN @mudar_titulo::boolean THEN sqlc.narg(titulo)::text ELSE titulo END,
+    data_hora_fim  = CASE WHEN @mudar_data_hora_fim::boolean THEN sqlc.narg(data_hora_fim)::timestamptz
+                          ELSE data_hora_fim END,
     atualizado_em  = now()
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING id;

@@ -198,13 +198,15 @@ func (q *Queries) ContarRealizadas(ctx context.Context, arg ContarRealizadasPara
 const criarAudiencia = `-- name: CriarAudiencia :one
 
 INSERT INTO audiencias (tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link,
-                        advogado_id, colaborador_id, chave_idempotencia, criado_por, titulo)
+                        advogado_id, colaborador_id, chave_idempotencia, criado_por, titulo,
+                        data_hora_fim)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10,
-        $11, $12, $13)
+        $11, $12, $13,
+        $14)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link, status, advogado_id, colaborador_id, chave_idempotencia, criado_por, criado_em, atualizado_em, possui_proposta_acordo, cliente_autoriza_negociacao, valor_minimo_acordo, valor_maximo_acordo, observacoes_acordo, resultado, houve_acordo, proxima_providencia, prazo_proxima_providencia, observacoes_pos, titulo, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link, status, advogado_id, colaborador_id, chave_idempotencia, criado_por, criado_em, atualizado_em, possui_proposta_acordo, cliente_autoriza_negociacao, valor_minimo_acordo, valor_maximo_acordo, observacoes_acordo, resultado, houve_acordo, proxima_providencia, prazo_proxima_providencia, observacoes_pos, titulo, data_hora_fim, (xmax = 0)::boolean AS criada
 `
 
 type CriarAudienciaParams struct {
@@ -221,6 +223,7 @@ type CriarAudienciaParams struct {
 	ChaveIdempotencia    pgtype.Text
 	CriadoPor            pgtype.UUID
 	Titulo               pgtype.Text
+	DataHoraFim          pgtype.Timestamptz
 }
 
 type CriarAudienciaRow struct {
@@ -251,6 +254,7 @@ type CriarAudienciaRow struct {
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
 	Titulo                    pgtype.Text
+	DataHoraFim               pgtype.Timestamptz
 	Criada                    bool
 }
 
@@ -274,6 +278,7 @@ func (q *Queries) CriarAudiencia(ctx context.Context, arg CriarAudienciaParams) 
 		arg.ChaveIdempotencia,
 		arg.CriadoPor,
 		arg.Titulo,
+		arg.DataHoraFim,
 	)
 	var i CriarAudienciaRow
 	err := row.Scan(
@@ -304,6 +309,7 @@ func (q *Queries) CriarAudiencia(ctx context.Context, arg CriarAudienciaParams) 
 		&i.PrazoProximaProvidencia,
 		&i.ObservacoesPos,
 		&i.Titulo,
+		&i.DataHoraFim,
 		&i.Criada,
 	)
 	return i, err
@@ -516,8 +522,10 @@ UPDATE audiencias SET
     advogado_id    = CASE WHEN $9::boolean THEN $10::uuid ELSE advogado_id END,
     colaborador_id = CASE WHEN $11::boolean THEN $12::uuid ELSE colaborador_id END,
     titulo         = CASE WHEN $13::boolean THEN $14::text ELSE titulo END,
+    data_hora_fim  = CASE WHEN $15::boolean THEN $16::timestamptz
+                          ELSE data_hora_fim END,
     atualizado_em  = now()
-WHERE tenant_id = $15 AND id = $16
+WHERE tenant_id = $17 AND id = $18
 RETURNING id
 `
 
@@ -536,11 +544,14 @@ type EditarAudienciaParams struct {
 	ColaboradorID    pgtype.UUID
 	MudarTitulo      bool
 	Titulo           pgtype.Text
+	MudarDataHoraFim bool
+	DataHoraFim      pgtype.Timestamptz
 	TenantID         pgtype.UUID
 	ID               pgtype.UUID
 }
 
 // Cabeçalho do detalhe (cenário 12): só muda o campo com a flag ligada; vale a última gravação (cenário 35).
+// Fim inválido contra o início novo ou o gravado cai no CHECK audiencias_data_hora_fim_check (spec 081).
 func (q *Queries) EditarAudiencia(ctx context.Context, arg EditarAudienciaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, editarAudiencia,
 		arg.MudarDataHora,
@@ -557,6 +568,8 @@ func (q *Queries) EditarAudiencia(ctx context.Context, arg EditarAudienciaParams
 		arg.ColaboradorID,
 		arg.MudarTitulo,
 		arg.Titulo,
+		arg.MudarDataHoraFim,
+		arg.DataHoraFim,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -691,7 +704,7 @@ func (q *Queries) LinhasDoResumo(ctx context.Context, arg LinhasDoResumoParams) 
 }
 
 const listarAudiencias = `-- name: ListarAudiencias :many
-SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, a.titulo, c.nome AS cliente_nome,
+SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, a.titulo, a.data_hora_fim, c.nome AS cliente_nome,
        p.numero_cnj AS processo_numero_cnj,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
        b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
@@ -770,6 +783,7 @@ type ListarAudienciasRow struct {
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
 	Titulo                    pgtype.Text
+	DataHoraFim               pgtype.Timestamptz
 	ClienteNome               string
 	ProcessoNumeroCnj         pgtype.Text
 	AdvogadoNome              pgtype.Text
@@ -834,6 +848,7 @@ func (q *Queries) ListarAudiencias(ctx context.Context, arg ListarAudienciasPara
 			&i.PrazoProximaProvidencia,
 			&i.ObservacoesPos,
 			&i.Titulo,
+			&i.DataHoraFim,
 			&i.ClienteNome,
 			&i.ProcessoNumeroCnj,
 			&i.AdvogadoNome,
@@ -1512,7 +1527,7 @@ func (q *Queries) TravarTestemunha(ctx context.Context, arg TravarTestemunhaPara
 }
 
 const verAudiencia = `-- name: VerAudiencia :one
-SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, a.titulo, c.nome AS cliente_nome,
+SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, a.titulo, a.data_hora_fim, c.nome AS cliente_nome,
        p.numero_cnj AS processo_numero_cnj,
        p.tribunal, p.vara, p.sistema, p.posicao_cliente,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
@@ -1569,6 +1584,7 @@ type VerAudienciaRow struct {
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
 	Titulo                    pgtype.Text
+	DataHoraFim               pgtype.Timestamptz
 	ClienteNome               string
 	ProcessoNumeroCnj         pgtype.Text
 	Tribunal                  pgtype.Text
@@ -1615,6 +1631,7 @@ func (q *Queries) VerAudiencia(ctx context.Context, arg VerAudienciaParams) (Ver
 		&i.PrazoProximaProvidencia,
 		&i.ObservacoesPos,
 		&i.Titulo,
+		&i.DataHoraFim,
 		&i.ClienteNome,
 		&i.ProcessoNumeroCnj,
 		&i.Tribunal,

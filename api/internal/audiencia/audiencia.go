@@ -47,22 +47,23 @@ type Pessoa struct {
 
 // Audiencia é a linha da lista (schema AudienciaDaLista).
 type Audiencia struct {
-	ID                   string    `json:"id"`
-	Titulo               string    `json:"titulo,omitempty"`
-	Cliente              Pessoa    `json:"cliente"`
-	ProcessoID           string    `json:"processoId,omitempty"`
-	NumeroProcesso       string    `json:"numeroProcesso,omitempty"`
-	Tipo                 string    `json:"tipo"`
-	DataHora             time.Time `json:"dataHora"`
-	Local                string    `json:"local,omitempty"`
-	Link                 string    `json:"link,omitempty"`
-	Status               string    `json:"status"`
-	Advogado             *Pessoa   `json:"advogado,omitempty"`
-	Colaborador          *Pessoa   `json:"colaborador,omitempty"`
-	Preparo              int       `json:"preparo"`
-	Semaforo             Semaforo  `json:"semaforo"`
-	ClienteCiente        bool      `json:"clienteCiente"`
-	TestemunhasPendentes int64     `json:"testemunhasPendentes"`
+	ID                   string     `json:"id"`
+	Titulo               string     `json:"titulo,omitempty"`
+	Cliente              Pessoa     `json:"cliente"`
+	ProcessoID           string     `json:"processoId,omitempty"`
+	NumeroProcesso       string     `json:"numeroProcesso,omitempty"`
+	Tipo                 string     `json:"tipo"`
+	DataHora             time.Time  `json:"dataHora"`
+	DataHoraFim          *time.Time `json:"dataHoraFim,omitempty"`
+	Local                string     `json:"local,omitempty"`
+	Link                 string     `json:"link,omitempty"`
+	Status               string     `json:"status"`
+	Advogado             *Pessoa    `json:"advogado,omitempty"`
+	Colaborador          *Pessoa    `json:"colaborador,omitempty"`
+	Preparo              int        `json:"preparo"`
+	Semaforo             Semaforo   `json:"semaforo"`
+	ClienteCiente        bool       `json:"clienteCiente"`
+	TestemunhasPendentes int64      `json:"testemunhasPendentes"`
 }
 
 // linha são as colunas comuns da lista e do detalhe.
@@ -71,7 +72,7 @@ type linha struct {
 	ClienteNome, Tipo, Status                            string
 	NumeroManual, NumeroCnj, Local, Link, Titulo         pgtype.Text
 	AdvogadoNome, ColaboradorNome                        pgtype.Text
-	DataHora                                             pgtype.Timestamptz
+	DataHora, DataHoraFim                                pgtype.Timestamptz
 	TotalItens, ItensFeitos, TestemunhasPendentes        int64
 	ClienteCientePendente                                bool
 }
@@ -89,6 +90,9 @@ func (l linha) audiencia(agora time.Time) Audiencia {
 		Advogado: pessoa(l.AdvogadoID, l.AdvogadoNome), Colaborador: pessoa(l.ColaboradorID, l.ColaboradorNome),
 		Preparo: pct, Semaforo: semaforo(l.Status, l.DataHora.Time, agora, pct, l.TestemunhasPendentes),
 		ClienteCiente: !l.ClienteCientePendente, TestemunhasPendentes: l.TestemunhasPendentes,
+	}
+	if l.DataHoraFim.Valid {
+		a.DataHoraFim = &l.DataHoraFim.Time
 	}
 	if l.ProcessoID.Valid {
 		a.ProcessoID = l.ProcessoID.String()
