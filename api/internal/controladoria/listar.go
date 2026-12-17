@@ -29,6 +29,9 @@ type Filtros struct {
 	ComAudiencia         bool
 	ComPrazoFatal        bool
 	ComDocumentoPendente bool
+	FinalizadasSemana    bool // spec 087
+	PrecisamAtencao      bool // spec 087
+	OrdemCriacao         bool // spec 087: mais nova primeiro
 	Pagina, PorPagina    int32
 }
 
@@ -40,12 +43,13 @@ type Pagina struct {
 	PorPagina int32               `json:"porPagina"`
 }
 
-// Listar devolve a carteira do tenant em ordem de nome, sem as pastas arquivadas (cenários 1, 2 e 14; spec 071, cenários 2 e 3).
+// Listar devolve a carteira do tenant em ordem de nome ou de criação (spec 087), sem as pastas arquivadas (cenários 1, 2 e 14; spec 071, cenários 2 e 3).
 func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagina, error) {
 	linhas, err := db.New(b).ListarClientes(ctx, db.ListarClientesParams{
 		TenantID: tenantID, Area: textoOuNulo(f.Area), Status: textoOuNulo(f.Status), AdvogadoID: f.Advogado,
 		EstagiarioID: f.Estagiario, SomenteAtivas: f.SomenteAtivas,
 		ComAudiencia: f.ComAudiencia, ComPrazoFatal: f.ComPrazoFatal, ComDocumentoPendente: f.ComDocumentoPendente, Busca: textoOuNulo(termoDeBusca(f.Busca)),
+		FinalizadasSemana: f.FinalizadasSemana, PrecisamAtencao: f.PrecisamAtencao, OrdemCriacao: f.OrdemCriacao,
 		Limite: f.PorPagina, Deslocamento: (f.Pagina - 1) * f.PorPagina,
 	})
 	if err != nil {
@@ -79,25 +83,30 @@ func termoDeBusca(s string) string {
 	}, s)
 }
 
+// focos liga cada número do topo clicado (foco) ao filtro; "" = sem foco.
+var focos = map[string]func(*Filtros){
+	"":            nil,
+	"ativas":      func(f *Filtros) { f.SomenteAtivas = true },
+	"audiencia":   func(f *Filtros) { f.ComAudiencia = true },
+	"prazo":       func(f *Filtros) { f.ComPrazoFatal = true },
+	"documentos":  func(f *Filtros) { f.ComDocumentoPendente = true },
+	"finalizadas": func(f *Filtros) { f.FinalizadasSemana = true },
+	"atencao":     func(f *Filtros) { f.PrecisamAtencao = true },
+}
+
 // filtrosDaURL lê a query string; valor fora do contrato devolve false (400).
 func filtrosDaURL(r *http.Request) (Filtros, bool) {
 	q := r.URL.Query()
 	f := Filtros{Busca: q.Get("busca"), Area: q.Get("area"), Status: q.Get("status"), Pagina: 1, PorPagina: porPaginaPadrao}
 	ok := utf8.RuneCountInString(f.Busca) <= buscaMax && (f.Area == "" || areaFormato(f.Area)) && (f.Status == "" || status[f.Status])
 	ok = ok && uuidOpcional(q.Get("advogado"), &f.Advogado) && uuidOpcional(q.Get("estagiario"), &f.Estagiario)
-	switch q.Get("foco") {
-	case "":
-	case "ativas":
-		f.SomenteAtivas = true
-	case "audiencia":
-		f.ComAudiencia = true
-	case "prazo":
-		f.ComPrazoFatal = true
-	case "documentos":
-		f.ComDocumentoPendente = true
-	default:
-		ok = false
+	marcar, focoOK := focos[q.Get("foco")]
+	ordem := q.Get("ordem")
+	ok = ok && focoOK && (ordem == "" || ordem == "nome" || ordem == "criacao")
+	if marcar != nil {
+		marcar(&f)
 	}
+	f.OrdemCriacao = ordem == "criacao"
 	return f, ok && inteiro(q.Get("pagina"), 1, 1<<20, &f.Pagina) && inteiro(q.Get("porPagina"), 1, porPaginaMax, &f.PorPagina)
 }
 

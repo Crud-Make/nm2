@@ -18,6 +18,15 @@ export type NovaPasta =
 export type PastaDaCarteira =
   paths["/v1/clientes"]["get"]["responses"]["200"]["content"]["application/json"]["itens"][number];
 
+// os três recortes dos cartões do topo (spec 087)
+export type Foco = Extract<
+  NonNullable<FiltrosDaCarteira["foco"]>,
+  "finalizadas" | "documentos" | "atencao"
+>;
+export type Ordem = NonNullable<FiltrosDaCarteira["ordem"]>;
+export type Resumo =
+  paths["/v1/clientes/resumo"]["get"]["responses"]["200"]["content"]["application/json"];
+
 export const POR_PAGINA = 12;
 
 const chaves = {
