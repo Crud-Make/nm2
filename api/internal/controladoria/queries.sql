@@ -35,29 +35,69 @@ WHERE c.tenant_id = @tenant_id
   AND (NOT @com_prazo_fatal::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                                                 AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                                                 AND t.prazo <= now() + interval '48 hours'))
-  AND (NOT @com_documento_pendente::boolean OR EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id
-                                                        AND ib.cliente_id = c.id AND ib.status = 'pendente'))
+  AND (NOT @com_documento_pendente::boolean OR (c.status <> 'concluido'
+       AND EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id AND ib.status = 'pendente')))
+  -- Spec 087: finalizadas = concluída desde segunda 00:00 (America/Sao_Paulo) e ainda concluída; atenção = não concluída
+  -- com prazo fatal, pendência aberta ou urgência urgente (a mesma regra do ResumirClientes).
+  AND (NOT @finalizadas_semana::boolean OR (c.status = 'concluido'
+       AND EXISTS (SELECT 1 FROM clientes_eventos e WHERE e.tenant_id = c.tenant_id AND e.cliente_id = c.id
+                   AND e.tipo = 'status' AND e.para = 'concluido'
+                   AND e.criado_em >= date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')))
+  AND (NOT @precisam_atencao::boolean OR (c.status <> 'concluido' AND (c.urgencia = 'urgente'
+       OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                  AND t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')
+       OR EXISTS (SELECT 1 FROM pendencias_cliente pc WHERE pc.tenant_id = c.tenant_id AND pc.cliente_id = c.id
+                  AND pc.resolvida_em IS NULL))))
   AND (sqlc.narg(busca)::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
                                  c.palavras_chave)), lower(sqlc.narg(busca))) > 0)
-ORDER BY c.nome, c.id
+-- ordem_criacao (spec 087): mais nova primeiro; sem ela, alfabética.
+ORDER BY CASE WHEN @ordem_criacao::boolean THEN c.criado_em END DESC,
+         CASE WHEN @ordem_criacao::boolean THEN c.id END DESC,
+         c.nome, c.id
 LIMIT @limite OFFSET @deslocamento;
 
 -- name: ResumirClientes :one
 -- Os números do topo numa query só (cenário 4): documentos pendentes = itens pendentes das pastas não arquivadas;
 -- audiência marcada = pasta com audiência agendada; prazos fatais = pasta com tarefa fatal em aberto (regra da 045-A:
--- não concluída e prazo até 48 h à frente ou vencido).
+-- não concluída e prazo até 48 h à frente ou vencido). Spec 087: a semana começa segunda 00:00 em America/Sao_Paulo;
+-- finalizada = ainda concluída e com evento de status para concluido no intervalo; atenção conta cada pasta uma vez.
+WITH semana AS (
+    SELECT date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo') AS inicio
+), pastas AS (
+    SELECT c.status, c.urgencia,
+           (SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
+                AND ib.status = 'pendente') AS itens_pendentes,
+           EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
+                   AND a.status = 'agendada') AS audiencia,
+           EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                   AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                   AND t.prazo <= now() + interval '48 hours') AS prazo_fatal,
+           EXISTS (SELECT 1 FROM pendencias_cliente pc WHERE pc.tenant_id = c.tenant_id AND pc.cliente_id = c.id
+                   AND pc.resolvida_em IS NULL) AS pendencia_aberta,
+           EXISTS (SELECT 1 FROM clientes_eventos e WHERE e.tenant_id = c.tenant_id AND e.cliente_id = c.id
+                   AND e.tipo = 'status' AND e.para = 'concluido'
+                   AND e.criado_em >= s.inicio AT TIME ZONE 'America/Sao_Paulo') AS concluida_semana,
+           EXISTS (SELECT 1 FROM clientes_eventos e WHERE e.tenant_id = c.tenant_id AND e.cliente_id = c.id
+                   AND e.tipo = 'status' AND e.para = 'concluido'
+                   AND e.criado_em >= (s.inicio - interval '7 days') AT TIME ZONE 'America/Sao_Paulo'
+                   AND e.criado_em < s.inicio AT TIME ZONE 'America/Sao_Paulo') AS concluida_semana_passada
+    FROM clientes c CROSS JOIN semana s
+    WHERE c.tenant_id = @tenant_id AND c.arquivado_em IS NULL
+)
 SELECT count(*) AS total,
-       count(*) FILTER (WHERE c.status <> 'concluido') AS ativas,
-       coalesce(sum((SELECT count(*) FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
-                     AND ib.status = 'pendente')), 0)::bigint AS documentos_pendentes,
-       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id AND a.cliente_id = c.id
-                                      AND a.status = 'agendada')) AS audiencia_marcada,
-       count(*) FILTER (WHERE EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
-                                      AND t.status <> 'concluida' AND t.prazo IS NOT NULL
-                                      AND t.prazo <= now() + interval '48 hours')) AS prazos_fatais
-FROM clientes c
-WHERE c.tenant_id = @tenant_id AND c.arquivado_em IS NULL;
+       count(*) FILTER (WHERE status <> 'concluido') AS ativas,
+       coalesce(sum(itens_pendentes), 0)::bigint AS documentos_pendentes,
+       count(*) FILTER (WHERE audiencia) AS audiencia_marcada,
+       count(*) FILTER (WHERE prazo_fatal) AS prazos_fatais,
+       count(*) FILTER (WHERE status = 'concluido' AND concluida_semana) AS finalizadas_semana,
+       count(*) FILTER (WHERE status = 'concluido' AND concluida_semana_passada) AS finalizadas_semana_passada,
+       count(*) FILTER (WHERE status <> 'concluido' AND itens_pendentes > 0) AS pastas_com_documento_pendente,
+       count(*) FILTER (WHERE status <> 'concluido' AND (prazo_fatal OR pendencia_aberta OR urgencia = 'urgente'))
+           AS precisam_atencao,
+       count(*) FILTER (WHERE status <> 'concluido' AND prazo_fatal) AS atencao_prazos,
+       count(*) FILTER (WHERE status <> 'concluido' AND pendencia_aberta) AS atencao_pendencias
+FROM pastas;
 
 -- name: CriarCliente :one
 -- Pasta nova nasce em falta_documento (cenário 8). Repetir o Idempotency-Key devolve a pasta já criada (cenário 43):
