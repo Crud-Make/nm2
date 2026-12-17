@@ -6,33 +6,8 @@ import { Input } from "@/ui/input";
 import { useEquipe, useTiposDeAudiencia } from "../api/audiencias";
 import { Campo, Opcoes, SELETOR, Secao, type ErroDe } from "./campos-da-nova-audiencia";
 import { useEnvio } from "./envio-da-audiencia";
+import { HorarioDaAudiencia } from "./horario-da-audiencia";
 import { SeletorDeCliente } from "./seletor-de-cliente";
-
-function DataEHora({ erroDe, dataHora }: { erroDe: ErroDe; dataHora?: string }) {
-  const [data = "", hora = ""] = dataHora?.split("T") ?? [];
-  return (
-    <div className="grid grid-cols-2 gap-4">
-      <Campo id="data" rotulo="Data *" erro={erroDe("data")}>
-        <Input
-          id="data"
-          name="data"
-          type="date"
-          defaultValue={data}
-          aria-invalid={erroDe("data") !== undefined}
-        />
-      </Campo>
-      <Campo id="hora" rotulo="Hora *">
-        <Input
-          id="hora"
-          name="hora"
-          type="time"
-          defaultValue={hora}
-          aria-invalid={erroDe("data") !== undefined}
-        />
-      </Campo>
-    </div>
-  );
-}
 
 function Audiencia({ erroDe, dataHora }: { erroDe: ErroDe; dataHora?: string }) {
   const { data: tipos = [] } = useTiposDeAudiencia();
@@ -57,7 +32,7 @@ function Audiencia({ erroDe, dataHora }: { erroDe: ErroDe; dataHora?: string }) 
           <Opcoes opcoes={tipos.map((t): [string, string] => [t.chave, t.rotulo])} />
         </select>
       </Campo>
-      <DataEHora erroDe={erroDe} dataHora={dataHora} />
+      <HorarioDaAudiencia erroDe={erroDe} dataHora={dataHora} />
     </Secao>
   );
 }

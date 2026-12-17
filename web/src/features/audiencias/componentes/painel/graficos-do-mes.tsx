@@ -8,7 +8,7 @@ const ALTURA = 96;
 function Quadro(p: { titulo: string; children: ReactNode }) {
   return (
     <figure className="rounded-lg border border-(--agenda-linha) bg-(--agenda-coluna) p-3">
-      <figcaption className="mb-2 text-xs font-semibold text-(--agenda-cartao-texto)">
+      <figcaption className="mb-2 text-xs font-semibold tracking-wide text-(--agenda-titulo) uppercase">
         {p.titulo}
       </figcaption>
       {p.children}
@@ -97,6 +97,14 @@ export function PorDia({ porDia }: { porDia: NumerosDoMes["porDia"] }) {
   );
 }
 
+// escala sequencial da paleta: Royal → Electric → Skyline → Ice (rules/telas.md)
+const ESCALA = [
+  "var(--agenda-barra)",
+  "var(--agenda-barra-2)",
+  "var(--agenda-barra-3)",
+  "var(--agenda-barra-4)",
+];
+
 // barras deitadas por tipo, maior primeiro (a ordem vem da API)
 export function PorTipo({ porTipo }: { porTipo: NumerosDoMes["porTipo"] }) {
   const tipo = useRotuloDoTipo();
@@ -107,13 +115,16 @@ export function PorTipo({ porTipo }: { porTipo: NumerosDoMes["porTipo"] }) {
         <p className="py-6 text-center text-xs text-(--agenda-suave)">Nenhuma audiência no mês</p>
       ) : (
         <ul className="space-y-1.5">
-          {porTipo.map((t) => (
+          {porTipo.map((t, i) => (
             <li key={t.tipo} className="grid grid-cols-[7rem_1fr_2rem] items-center gap-2 text-xs">
               <span className="truncate text-(--agenda-cartao-texto)">{tipo(t.tipo)}</span>
               <span className="h-2.5 rounded-sm bg-(--agenda-barra-fundo)">
                 <span
-                  className="block h-full rounded-sm bg-(--agenda-barra)"
-                  style={{ width: `${(t.quantas / maximo) * 100}%` }}
+                  className="block h-full rounded-sm"
+                  style={{
+                    width: `${(t.quantas / maximo) * 100}%`,
+                    background: ESCALA[Math.min(i, ESCALA.length - 1)],
+                  }}
                 />
               </span>
               <span className="text-right font-medium text-(--agenda-cartao-texto) tabular-nums">

@@ -56,7 +56,7 @@ function montar(itens: AudienciaDaLista[] = [comSala]) {
 async function abrirGaveta() {
   // a semana tem a lista do celular e a grade do computador; o primeiro cartão basta
   const [cartao] = await screen.findAllByRole("button", {
-    name: "14:00 Conciliação · Cliente Exemplo",
+    name: "14:00–15:00 Conciliação · Cliente Exemplo",
   });
   if (cartao === undefined) throw new Error("cartão não achado");
   fireEvent.click(cartao);
@@ -153,7 +153,7 @@ describe("Semana vazia e título", () => {
   it("título livre aparece no cartão e na gaveta, com o cliente embaixo", async () => {
     montar([{ ...comSala, titulo: "Instrução com duas testemunhas" }]);
     const [cartao] = await screen.findAllByRole("button", {
-      name: "14:00 Instrução com duas testemunhas",
+      name: "14:00–15:00 Instrução com duas testemunhas",
     });
     if (cartao === undefined) throw new Error("cartão não achado");
     fireEvent.click(cartao);

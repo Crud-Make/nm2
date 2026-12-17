@@ -5,11 +5,21 @@ import { ErroDaApi } from "@/api/erro";
 import { useCadastrarAudiencia, type NovaAudiencia } from "../api/audiencias";
 import { paraIso } from "../datas";
 
-export type Campo = "titulo" | "cliente" | "tipo" | "data" | "processo" | "responsavel" | "geral";
+export type Campo =
+  | "titulo"
+  | "cliente"
+  | "tipo"
+  | "data"
+  | "fim"
+  | "processo"
+  | "responsavel"
+  | "geral";
 export interface ErroDoCampo {
   campo: Campo;
   mensagem: string;
 }
+
+const FIM_INVALIDO = "Término previsto deve ser depois do início e em até 12 horas";
 
 // os títulos do 422 (api/internal/audiencia/criar.go) apontam o campo
 const CAMPO_DO_TITULO: Record<string, Campo> = {
@@ -17,6 +27,7 @@ const CAMPO_DO_TITULO: Record<string, Campo> = {
   "Selecione o cliente": "cliente",
   "Selecione o tipo de audiência": "tipo",
   "Preencha data e hora": "data",
+  [FIM_INVALIDO]: "fim",
   "Processo não é do escritório": "processo",
   "Cliente ou responsável não é do escritório": "responsavel",
 };
@@ -44,12 +55,15 @@ function montar(dados: FormData, clienteId?: string): NovaAudiencia | ErroDoCamp
   if (clienteId === undefined) return { campo: "cliente", mensagem: "Selecione o cliente" };
   if (tipo === undefined) return { campo: "tipo", mensagem: "Selecione o tipo de audiência" };
   if (data === "" || hora === "") return { campo: "data", mensagem: "Preencha data e hora" };
+  const fim = texto(dados, "horaFim");
+  if (fim !== "" && fim <= hora) return { campo: "fim", mensagem: FIM_INVALIDO };
   return {
     titulo: opcional(dados, "titulo"),
     clienteId,
     numeroProcesso: opcional(dados, "numeroProcesso"),
     tipo,
     dataHora: paraIso(data, hora),
+    dataHoraFim: fim === "" ? undefined : paraIso(data, fim),
     local: opcional(dados, "local"),
     link: opcional(dados, "link"),
     advogadoId: opcional(dados, "advogadoId"),

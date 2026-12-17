@@ -116,7 +116,7 @@ describe("PaginaDaAudiencia: dados e estados", () => {
     expect(await screen.findAllByText("Realizada")).toBeTruthy();
   });
 
-  it("salvar data/local/link avisa 'Dados atualizados!'", async () => {
+  it("salvar título, horário e local avisa 'Dados atualizados.'", async () => {
     let corpo: unknown;
     comDetalhe();
     servidor.use(
@@ -127,10 +127,12 @@ describe("PaginaDaAudiencia: dados e estados", () => {
     );
     montar();
     fireEvent.change(await screen.findByLabelText("Local"), { target: { value: "Fórum, sala 4" } });
-    fireEvent.click(screen.getByRole("button", { name: "Salvar data/local/link" }));
-    expect(await screen.findByText("Dados atualizados!")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Salvar título, horário e local" }));
+    expect(await screen.findByText("Dados atualizados.")).toBeTruthy();
     expect(corpo).toEqual({
+      titulo: null,
       dataHora: "2026-11-10T17:00:00.000Z",
+      dataHoraFim: "2026-11-10T18:00:00.000Z",
       local: "Fórum, sala 4",
       link: null,
     });
@@ -154,5 +156,31 @@ describe("PaginaDaAudiencia: dados e estados", () => {
     );
     montar();
     expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+  });
+});
+
+describe("PaginaDaAudiencia: título e término (spec 081)", () => {
+  it("edita o título e o término; 422 do término aparece perto do campo (spec 081)", async () => {
+    let corpo: unknown;
+    const titulo = "Término previsto deve ser depois do início e em até 12 horas";
+    comDetalhe();
+    servidor.use(
+      http.patch(`*/v1/audiencias/${ID}`, async ({ request }) => {
+        corpo = await request.json();
+        return HttpResponse.json({ status: 422, title: titulo }, { status: 422 });
+      }),
+    );
+    montar();
+    fireEvent.change(await screen.findByLabelText("Título"), {
+      target: { value: "Instrução com duas testemunhas" },
+    });
+    fireEvent.change(screen.getByLabelText("Término previsto"), { target: { value: "15:30" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar título, horário e local" }));
+    expect(await screen.findByText(titulo)).toBeTruthy();
+    expect(corpo).toMatchObject({
+      titulo: "Instrução com duas testemunhas",
+      dataHora: "2026-11-10T17:00:00.000Z",
+      dataHoraFim: "2026-11-10T18:30:00.000Z",
+    });
   });
 });

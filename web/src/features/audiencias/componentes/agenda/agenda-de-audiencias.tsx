@@ -31,7 +31,7 @@ function Abas(p: { vista: Vista; aoMudar: (v: Vista) => void }) {
           className={cn(
             "h-8 rounded-md px-3 text-sm font-medium",
             p.vista === v
-              ? "bg-(--agenda-azul) text-(--agenda-destaque-texto)"
+              ? "bg-(--agenda-destaque) text-(--agenda-destaque-texto)"
               : "text-(--agenda-suave) hover:text-(--agenda-cartao-texto)",
           )}
         >
@@ -92,7 +92,7 @@ export function AgendaDeAudiencias({ aoAbrirPagina, aoNovaEm }: Props) {
   return (
     <section aria-label="Agenda" className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-(--agenda-cartao-texto)">Agenda</h2>
+        <h2 className="text-base font-semibold text-(--agenda-titulo)">Agenda</h2>
         <Abas vista={vista} aoMudar={setVista} />
       </div>
       {vista === "semana" && <AgendaDaSemana aoAbrir={setAberta} aoNovaEm={aoNovaEm} />}

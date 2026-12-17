@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import { DIA_E_HORA, porDia, rotuloDoDia } from "../datas";
+import { DIA_E_HORA, fimDe, horaDe, porDia, rotuloDoDia } from "../datas";
 import { useRotuloDoTipo, useTituloDa } from "../api/audiencias";
 import { CORES_DO_SEMAFORO, corDoPreparo, type AudienciaDaLista } from "../rotulos";
 
@@ -29,7 +29,7 @@ function Resumo({ a }: { a: AudienciaDaLista }) {
     <span className="min-w-0 flex-1">
       <span className="flex flex-wrap items-center gap-2">
         <span className="font-mono text-xs text-muted-foreground">
-          {DIA_E_HORA.format(new Date(a.dataHora))}
+          {DIA_E_HORA.format(new Date(a.dataHora))}–{horaDe(fimDe(a))}
         </span>
         <span className="rounded border px-1.5 text-[10px]">{tipo(a.tipo)}</span>
         {a.numeroProcesso !== undefined && (
