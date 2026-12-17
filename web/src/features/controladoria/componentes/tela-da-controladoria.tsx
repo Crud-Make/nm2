@@ -6,8 +6,12 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import {
   useCarteira,
   type FiltrosDaCarteira,
+  type Foco,
+  type Ordem,
   type PastaDaCarteira,
 } from "../api/clientes";
+import { SeletorDeOrdem, TituloDoRecorte } from "./barra-da-lista";
+import { CartoesDoTopo } from "./cartoes-do-topo";
 import { ConfirmarApagar, MenuDaPasta } from "./apagar-pasta";
 import {
   BotaoDeFiltros,
@@ -18,18 +22,17 @@ import {
 } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 import { GerenciarBaremas } from "./gerenciar-baremas";
-import { LinhaDaPasta, PastaNaGrade } from "./linha-da-pasta";
+import { LinhaDaPasta } from "./linha-da-pasta";
 import { NovaPastaDoCliente } from "./nova-pasta";
-import { NumerosDoTopo, type Foco } from "./numeros-do-topo";
 import { Paginacao } from "./paginacao";
-import { TrocaDeVisao, type Visao } from "./troca-de-visao";
 import { BotaoDoCaco } from "./caco-da-controladoria";
 import { NovidadesDoCaco } from "./novidades-do-caco";
 import { marcarNovidadesVistas } from "../api/novidades";
 
 function useRecorte() {
   const [busca, setBusca] = useState("");
-  const [foco, setFoco] = useState<Foco>("todos");
+  const [foco, setFoco] = useState<Foco>();
+  const [ordem, setOrdem] = useState<Ordem>("nome");
   const [filtros, setFiltros] = useState<Filtros>({});
   const [pagina, setPagina] = useState(1);
   const termo = useDeferredValue(busca.trim());
@@ -43,20 +46,22 @@ function useRecorte() {
   const consulta: FiltrosDaCarteira & { pagina: number } = {
     ...filtros,
     busca: termo === "" ? undefined : termo,
-    foco: foco === "todos" ? undefined : foco,
+    foco,
+    ordem: ordem === "nome" ? undefined : ordem,
     pagina,
   };
   const limpar = () => (
     setFiltros({}),
-    setFoco("todos"),
+    setFoco(undefined),
     setBusca(""),
     setPagina(1)
   );
   const comFiltro =
-    contarFiltros(filtros) > 0 || foco !== "todos" || termo !== "";
+    contarFiltros(filtros) > 0 || foco !== undefined || termo !== "";
   return {
     busca,
     foco,
+    ordem,
     filtros,
     consulta,
     comFiltro,
@@ -64,6 +69,7 @@ function useRecorte() {
     setPagina,
     mudarBusca: naPrimeira(setBusca),
     mudarFoco: naPrimeira(setFoco),
+    mudarOrdem: naPrimeira(setOrdem),
     mudarFiltros: naPrimeira(setFiltros),
   };
 }
@@ -86,43 +92,57 @@ function useContagemDeAreas(consulta: FiltrosDaCarteira & { pagina: number }) {
   return { total: data.itens.length, porArea } satisfies ContagemDeAreas;
 }
 
-export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDaTela) {
+export function TelaDaControladoria({
+  admin,
+  aoAbrir,
+  caco,
+  usuarioId,
+}: PropsDaTela) {
   // abrir a Controladoria zera o contador do menu
   useEffect(() => marcarNovidadesVistas(usuarioId), [usuarioId]);
   const r = useRecorte();
   const contagem = useContagemDeAreas(r.consulta);
-  const [visao, setVisao] = useState<Visao>("lista");
   const [novaPasta, setNovaPasta] = useState(false);
-  const [paraApagar, setParaApagar] = useState<{ pasta: PastaDaCarteira; deVez: boolean }>();
+  const [paraApagar, setParaApagar] = useState<{
+    pasta: PastaDaCarteira;
+    deVez: boolean;
+  }>();
   return (
     <main className="min-w-0 space-y-4 p-2 md:p-4">
-      <header className="space-y-3">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <Titulo />
+        <div className="flex items-center gap-2">
+          {admin && <AcoesDoAdmin aoNovaPasta={() => setNovaPasta(true)} />}
+          <BotaoDoCaco chat={caco} />
+        </div>
+      </header>
+      <CartoesDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
+      <NovidadesDoCaco aoAbrir={aoAbrir} usuarioId={usuarioId} />
+      <section aria-label="Pastas dos clientes" className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
           <CampoDeBusca valor={r.busca} aoMudar={r.mudarBusca} />
+          <SeletorDeOrdem ordem={r.ordem} aoMudar={r.mudarOrdem} />
           <BotaoDeFiltros
             filtros={r.filtros}
             aoMudar={r.mudarFiltros}
             contagem={contagem}
           />
-          <TrocaDeVisao visao={visao} aoTrocar={setVisao} />
-          {admin && <AcoesDoAdmin aoNovaPasta={() => setNovaPasta(true)} />}
-          <BotaoDoCaco chat={caco} />
         </div>
-        <NumerosDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
-      </header>
-      <NovidadesDoCaco aoAbrir={aoAbrir} usuarioId={usuarioId} />
-      <Carteira
-        consulta={r.consulta}
-        visao={visao}
-        comFiltro={r.comFiltro}
-        aoLimpar={r.limpar}
-        aoIr={r.setPagina}
-        aoApagar={
-          admin ? (pasta, deVez) => setParaApagar({ pasta, deVez }) : undefined
-        }
-        aoAbrir={aoAbrir}
-      />
+        <Carteira
+          consulta={r.consulta}
+          foco={r.foco}
+          aoVerTodas={() => r.mudarFoco(undefined)}
+          comFiltro={r.comFiltro}
+          aoLimpar={r.limpar}
+          aoIr={r.setPagina}
+          aoApagar={
+            admin
+              ? (pasta, deVez) => setParaApagar({ pasta, deVez })
+              : undefined
+          }
+          aoAbrir={aoAbrir}
+        />
+      </section>
       {novaPasta && (
         <NovaPastaDoCliente
           aoFechar={() => setNovaPasta(false)}
@@ -164,7 +184,8 @@ function AcoesDoAdmin({ aoNovaPasta }: { aoNovaPasta: () => void }) {
 
 interface PropsDaCarteira {
   consulta: FiltrosDaCarteira & { pagina: number };
-  visao: Visao;
+  foco: Foco | undefined;
+  aoVerTodas: () => void;
   comFiltro: boolean;
   aoLimpar: () => void;
   aoIr: (pagina: number) => void;
@@ -174,7 +195,8 @@ interface PropsDaCarteira {
 
 function Carteira({
   consulta,
-  visao,
+  foco,
+  aoVerTodas,
   comFiltro,
   aoLimpar,
   aoIr,
@@ -191,54 +213,51 @@ function Carteira({
       />
     );
   }
-  if (carteira.data.itens.length === 0) {
-    return <SemPastas comFiltro={comFiltro} aoLimpar={aoLimpar} />;
-  }
+  const vazia = carteira.data.itens.length === 0;
   return (
     <>
-      <ListaDePastas
-        itens={carteira.data.itens}
-        visao={visao}
-        aoApagar={aoApagar}
-        aoAbrir={aoAbrir}
-      />
-      <Paginacao
-        pagina={consulta.pagina}
-        total={carteira.data.total}
-        aoIr={aoIr}
-      />
+      {foco !== undefined && (
+        <TituloDoRecorte
+          foco={foco}
+          total={carteira.data.total}
+          aoVerTodas={aoVerTodas}
+        />
+      )}
+      {vazia ? (
+        <SemPastas comFiltro={comFiltro} aoLimpar={aoLimpar} />
+      ) : (
+        <>
+          <ListaDePastas
+            itens={carteira.data.itens}
+            aoApagar={aoApagar}
+            aoAbrir={aoAbrir}
+          />
+          <Paginacao
+            pagina={consulta.pagina}
+            total={carteira.data.total}
+            aoIr={aoIr}
+          />
+        </>
+      )}
     </>
   );
 }
 
 interface PropsDaLista {
   itens: PastaDaCarteira[];
-  visao: Visao;
   aoApagar: ((p: PastaDaCarteira, deVez: boolean) => void) | undefined;
   aoAbrir: (id: string) => void;
 }
 
 // sem overflow-hidden: o menu de status da linha precisa sair da lista
-function ListaDePastas({ itens, visao, aoApagar, aoAbrir }: PropsDaLista) {
+function ListaDePastas({ itens, aoApagar, aoAbrir }: PropsDaLista) {
   const menu = (p: PastaDaCarteira) => (
     <MenuDaPasta pasta={p} aoAbrir={aoAbrir} aoApagar={aoApagar} />
   );
-  if (visao === "lista") {
-    return (
-      <ul aria-label="Pastas" className="divide-y rounded-xl border">
-        {itens.map((p) => (
-          <LinhaDaPasta key={p.id} pasta={p} menu={menu(p)} aoAbrir={aoAbrir} />
-        ))}
-      </ul>
-    );
-  }
   return (
-    <ul
-      aria-label="Pastas"
-      className="grid grid-cols-[repeat(auto-fill,minmax(190px,1fr))] gap-x-4 gap-y-5"
-    >
+    <ul aria-label="Pastas" className="divide-y rounded-xl border">
       {itens.map((p) => (
-        <PastaNaGrade key={p.id} pasta={p} menu={menu(p)} aoAbrir={aoAbrir} />
+        <LinhaDaPasta key={p.id} pasta={p} menu={menu(p)} aoAbrir={aoAbrir} />
       ))}
     </ul>
   );
@@ -265,7 +284,9 @@ function SemPastas({
 }) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-20 text-center">
-      <p className="font-medium">Nenhuma pasta encontrada</p>
+      <p className="font-medium">
+        {comFiltro ? "Nenhuma pasta encontrada" : "Nenhuma pasta ainda"}
+      </p>
       <p className="text-sm text-muted-foreground">
         {comFiltro
           ? "Ajuste os filtros para ver mais resultados"

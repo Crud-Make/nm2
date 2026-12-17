@@ -65,6 +65,12 @@ function handlers(estado: Estado) {
         documentosPendentes: 7,
         audienciaMarcada: 1,
         prazosFatais: 2,
+        finalizadasSemana: 5,
+        finalizadasSemanaPassada: 3,
+        pastasComDocumentoPendente: 4,
+        precisamAtencao: 6,
+        atencaoPrazos: 2,
+        atencaoPendencias: 4,
       }),
     ),
     http.get("*/v1/clientes", ({ request }) => {
@@ -73,7 +79,7 @@ function handlers(estado: Estado) {
       const pagina = Number(q.get("pagina") ?? "1");
       const foco = q.get("foco");
       const filtradas = estado.pastas.filter((p) => {
-        if (foco === "ativas") return p.status !== "concluido";
+        if (foco === "finalizadas") return p.status === "concluido";
         if (foco === "documentos") return p.barema.recebidos < p.barema.total;
         return true;
       });
@@ -135,7 +141,12 @@ function montar(
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDaControladoria caco={null} usuarioId="u1" admin={admin} aoAbrir={aoAbrir} />
+      <TelaDaControladoria
+        caco={null}
+        usuarioId="u1"
+        admin={admin}
+        aoAbrir={aoAbrir}
+      />
     </QueryClientProvider>,
   );
   return estado;
@@ -193,14 +204,6 @@ describe("lista da Controladoria", () => {
     expect(within(lista).getByText("Prazo fatal em aberto")).toBeTruthy();
     fireEvent.click(within(lista).getAllByRole("listitem")[0] ?? lista);
     expect(aoAbrir).toHaveBeenCalledWith(pasta.id);
-    fireEvent.click(screen.getByRole("button", { name: "Visão em grade" }));
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: "Abrir a pasta de Cliente Exemplo 02",
-      }),
-    );
-    expect(aoAbrir).toHaveBeenLastCalledWith(exemplo(2).id);
-    expect(screen.getByText("2 pendentes")).toBeTruthy();
   });
 });
 
@@ -253,12 +256,12 @@ describe("linha, status e números do topo (spec 071)", () => {
     expect(
       await screen.findByText("Cadastre a primeira pasta de cliente"),
     ).toBeTruthy();
+    expect(screen.getByText("Nenhuma pasta ainda")).toBeTruthy();
     servidor.use(
       http.get("*/v1/clientes", () =>
         HttpResponse.json({ status: 500, title: "x" }, { status: 500 }),
       ),
     );
-    fireEvent.click(screen.getByRole("button", { name: "Visão em grade" }));
     fireEvent.change(screen.getByLabelText("Pesquisar pastas"), {
       target: { value: "x" },
     });
@@ -267,26 +270,88 @@ describe("linha, status e números do topo (spec 071)", () => {
     ).toBeTruthy();
   });
 
-  it("o número de pastas ativas filtra a lista e o vazio com filtro oferece limpar", async () => {
-    const estado = montar([exemplo(1, { status: "concluido" })]);
-    fireEvent.click(
-      await screen.findByRole("button", { name: /pastas ativas/ }),
-    );
-    expect(
-      await screen.findByText("Ajuste os filtros para ver mais resultados"),
-    ).toBeTruthy();
-    expect(estado.consultas.at(-1)?.get("foco")).toBe("ativas");
-    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+  it("os cinco números antigos saem; os três cartões mostram o resumo", async () => {
+    montar([exemplo(1)]);
+    const finalizadas = await screen.findByRole("button", {
+      name: /Finalizadas na semana/,
+    });
+    expect(finalizadas.textContent).toContain("5");
+    expect(finalizadas.textContent).toContain("Semana passada: 3");
+    const documentos = screen.getByRole("button", {
+      name: /Pendentes de documento/,
+    });
+    expect(documentos.textContent).toContain("4");
+    expect(documentos.textContent).toContain("7 documentos faltando");
+    const atencao = screen.getByRole("button", { name: /Precisam de atenção/ });
+    expect(atencao.textContent).toContain("6");
+    expect(atencao.textContent).toContain("2 prazos fatais · 4 pendências");
+    for (const antigo of [
+      "pastas ativas",
+      "documentos pendentes",
+      "com audiência marcada",
+      "clientes",
+    ])
+      expect(screen.queryByText(antigo)).toBeNull();
+  });
+
+  it("resumo fora do ar: cartões com — e a lista segue", async () => {
+    montar([exemplo(1)], true, [
+      http.get("*/v1/clientes/resumo", () =>
+        HttpResponse.json({ status: 500, title: "x" }, { status: 500 }),
+      ),
+    ]);
     expect(await screen.findByText("Cliente Exemplo 01")).toBeTruthy();
+    const cartao = await screen.findByRole("button", {
+      name: /Finalizadas na semana/,
+    });
+    expect(cartao.textContent).toContain("—");
+  });
+
+  it("clicar no cartão filtra pelo foco, mostra Ver todas e volta a todas", async () => {
+    const estado = montar([exemplo(1, { status: "concluido" }), exemplo(2)]);
+    const cartao = await screen.findByRole("button", {
+      name: /Finalizadas na semana/,
+    });
+    fireEvent.click(cartao);
+    await waitFor(() =>
+      expect(estado.consultas.at(-1)?.get("foco")).toBe("finalizadas"),
+    );
+    expect(cartao.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() =>
+      expect(
+        screen.getByRole("heading", { level: 2, name: /Finalizadas na semana/ })
+          .textContent,
+      ).toBe("Finalizadas na semana · 1 pasta"),
+    );
     fireEvent.click(
-      screen.getByRole("button", { name: /documentos pendentes/ }),
+      screen.getByRole("button", { name: /Precisam de atenção/ }),
+    );
+    await waitFor(() =>
+      expect(estado.consultas.at(-1)?.get("foco")).toBe("atencao"),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Pendentes de documento/ }),
     );
     await waitFor(() =>
       expect(estado.consultas.at(-1)?.get("foco")).toBe("documentos"),
     );
-    expect(
-      screen.getByRole("button", { name: /prazos fatais/ }).textContent,
-    ).toContain("2");
+    fireEvent.click(await screen.findByRole("button", { name: "Ver todas" }));
+    await waitFor(() =>
+      expect(estado.consultas.at(-1)?.get("foco")).toBeNull(),
+    );
+    expect(screen.queryByRole("button", { name: "Ver todas" })).toBeNull();
+  });
+
+  it("trocar a ordem para Mais recentes envia ordem=criacao", async () => {
+    const estado = montar([exemplo(1)]);
+    await screen.findByText("Cliente Exemplo 01");
+    expect(estado.consultas.at(-1)?.get("ordem")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Ordem"), {
+      target: { value: "criacao" },
+    });
+    await waitFor(() =>
+      expect(estado.consultas.at(-1)?.get("ordem")).toBe("criacao"),
+    );
   });
 
   it("o filtro de área mostra a contagem da lista carregada", async () => {
