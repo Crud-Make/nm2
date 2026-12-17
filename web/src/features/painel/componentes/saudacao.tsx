@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 
 import type { Periodo } from "../api/painel";
 import { dataDaSaudacao } from "../formatacao";
+import "./saudacao.css";
 
 const OPCOES: { valor: Periodo; rotulo: string }[] = [
   { valor: "mensal", rotulo: "Mês" },
@@ -74,7 +75,7 @@ export function SaudacaoDoPainel({
           {saudacao.primeiroNome !== null && (
             <>
               {", "}
-              <span className="font-semibold">{saudacao.primeiroNome}</span>
+              <span className="nome-animado font-semibold">{saudacao.primeiroNome}</span>
             </>
           )}
         </h1>
