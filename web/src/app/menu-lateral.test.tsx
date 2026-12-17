@@ -110,7 +110,7 @@ describe("Selo de não lidas do Chat (spec 041, item 27)", () => {
 describe("Menu lateral do NM ONE", () => {
   it("mostra a marca, o Jurídico e os blocos com tela", async () => {
     montar();
-    expect(await screen.findByText("NM ONE")).toBeTruthy();
+    expect(await screen.findByRole("img", { name: "NM ONE" })).toBeTruthy();
     expect(screen.getByRole("tab", { name: "Jurídico" }).getAttribute("aria-selected")).toBe(
       "true",
     );

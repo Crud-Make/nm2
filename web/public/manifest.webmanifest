@@ -5,8 +5,8 @@
   "start_url": "/treinar",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#18181b",
-  "theme_color": "#18181b",
+  "background_color": "#001b7f",
+  "theme_color": "#001b7f",
   "lang": "pt-BR",
   "icons": [
     {
