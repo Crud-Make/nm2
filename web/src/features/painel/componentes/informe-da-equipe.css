@@ -1,0 +1,38 @@
+/* Informe da equipe (spec 088): entrada suave e ponto pulsando devagar; parado com prefers-reduced-motion */
+.informe-entra {
+  animation: informe-entra 420ms ease-out both;
+}
+
+.informe-ponto {
+  animation: informe-pulsa 2.4s ease-in-out infinite;
+}
+
+@keyframes informe-entra {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes informe-pulsa {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.35;
+    transform: scale(0.8);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .informe-entra,
+  .informe-ponto {
+    animation: none;
+  }
+}
