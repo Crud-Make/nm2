@@ -1,0 +1,163 @@
+import { cn } from "cn";
+
+import { Esqueleto } from "@/ui/estado";
+
+import { useResumo, type Foco, type Resumo } from "../api/clientes";
+import { Icone, type NomeDoIcone } from "./icones";
+
+interface Cartao {
+  foco: Foco;
+  rotulo: string;
+  icone: NomeDoIcone;
+  valor: (r: Resumo) => number;
+  detalhe: (r: Resumo) => string;
+  // gradiente diagonal na paleta, tom mais claro no topo (telas.md, Paleta)
+  tom: string;
+}
+
+const plural = (n: number, um: string, varios: string) =>
+  `${n} ${n === 1 ? um : varios}`;
+
+// Thiago pediu vidro e degradê nesta tela (spec 087, item 2): exceção à regra de telas.md, só aqui
+export const CARTOES: Cartao[] = [
+  {
+    foco: "finalizadas",
+    rotulo: "Finalizadas na semana",
+    icone: "ok",
+    valor: (r) => r.finalizadasSemana,
+    detalhe: (r) => `Semana passada: ${r.finalizadasSemanaPassada}`,
+    tom: "bg-linear-to-br from-[#0045d5] to-[#001b7f]", // unslop-ignore: pedido do Thiago 17/12 (spec 087)
+  },
+  {
+    foco: "documentos",
+    rotulo: "Pendentes de documento",
+    icone: "arquivoAlerta",
+    valor: (r) => r.pastasComDocumentoPendente,
+    detalhe: (r) =>
+      `${plural(r.documentosPendentes, "documento faltando", "documentos faltando")}`,
+    tom: "bg-linear-to-br from-[#349dff] to-[#0045d5]", // unslop-ignore: pedido do Thiago 17/12 (spec 087)
+  },
+  {
+    foco: "atencao",
+    rotulo: "Precisam de atenção",
+    icone: "alarme",
+    valor: (r) => r.precisamAtencao,
+    detalhe: (r) =>
+      `${plural(r.atencaoPrazos, "prazo fatal", "prazos fatais")} · ${plural(r.atencaoPendencias, "pendência", "pendências")}`,
+    tom: "bg-linear-to-br from-[#001b7f] to-[#00041c]", // unslop-ignore: pedido do Thiago 17/12 (spec 087)
+  },
+];
+
+// cada cartão é um recorte da lista; clicar de novo no ativo volta a todas (spec 087, item 3)
+export function CartoesDoTopo({
+  foco,
+  aoFocar,
+}: {
+  foco: Foco | undefined;
+  aoFocar: (foco: Foco | undefined) => void;
+}) {
+  const resumo = useResumo();
+  if (resumo.isPending) return <EsqueletoDosCartoes />;
+  const dados = resumo.isError ? undefined : resumo.data;
+  return (
+    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      {CARTOES.map((c) => (
+        <CartaoDoTopo
+          key={c.foco}
+          cartao={c}
+          dados={dados}
+          ativo={foco === c.foco}
+          aoClicar={() => aoFocar(foco === c.foco ? undefined : c.foco)}
+        />
+      ))}
+    </div>
+  );
+}
+
+interface PropsDoCartao {
+  cartao: Cartao;
+  dados: Resumo | undefined;
+  ativo: boolean;
+  aoClicar: () => void;
+}
+
+function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
+  const valor = dados === undefined ? undefined : cartao.valor(dados);
+  const alerta = cartao.foco === "atencao" && (valor ?? 0) > 0;
+  return (
+    <button
+      type="button"
+      aria-pressed={ativo}
+      onClick={aoClicar}
+      className={cn(
+        "group relative isolate flex min-h-32 flex-col justify-between overflow-hidden rounded-xl p-4 text-left text-white outline-none",
+        "brightness-95 saturate-90 transition-[filter,box-shadow] duration-150 hover:brightness-110 hover:saturate-110",
+        "focus-visible:ring-2 focus-visible:ring-[#349dff] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        cartao.tom,
+        ativo
+          ? "ring-2 ring-white/70 brightness-110 saturate-110 ring-inset"
+          : "ring-1 ring-white/15 ring-inset",
+      )}
+    >
+      <Vidro />
+      <span className="flex items-start justify-between gap-3">
+        <span className="text-sm font-medium text-white/90">
+          {cartao.rotulo}
+        </span>
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/15 ring-1 ring-white/20 backdrop-blur-sm ring-inset">
+          <Icone nome={cartao.icone} classe="size-4.5" />
+        </span>
+      </span>
+      <span className="mt-4 flex items-end justify-between gap-3">
+        <span className="text-4xl leading-none font-semibold tabular-nums">
+          {valor ?? "—"}
+        </span>
+        <span className="flex items-center gap-1.5 text-right text-xs text-white/80">
+          {alerta && (
+            <span
+              aria-hidden
+              className="size-2 shrink-0 rounded-full bg-amber-400"
+            />
+          )}
+          {dados === undefined
+            ? "Números indisponíveis"
+            : cartao.detalhe(dados)}
+        </span>
+      </span>
+    </button>
+  );
+}
+
+// camada de vidro: véu branco translúcido e um reflexo suave no canto de cima
+function Vidro() {
+  return (
+    <>
+      <span
+        aria-hidden
+        className="pointer-events-none absolute inset-0 -z-10 bg-white/[0.04] backdrop-blur-[2px]"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -top-16 -left-10 -z-10 size-48 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),transparent)] transition-opacity group-hover:opacity-100 opacity-80" // unslop-ignore: pedido do Thiago 17/12 (spec 087)
+      />
+    </>
+  );
+}
+
+function EsqueletoDosCartoes() {
+  return (
+    <div
+      role="status"
+      aria-label="Carregando os números"
+      className="grid grid-cols-1 gap-3 md:grid-cols-3"
+    >
+      {CARTOES.map((c) => (
+        <Esqueleto key={c.foco} className="h-32 rounded-xl" />
+      ))}
+    </div>
+  );
+}
+
+export function rotuloDoFoco(foco: Foco) {
+  return CARTOES.find((c) => c.foco === foco)?.rotulo ?? "";
+}
