@@ -1,3 +1,33 @@
+-- Spec 088 (informe da equipe). Todas filtram tenant_id.
+
+-- name: ListarInformesAtivos :many
+-- Critérios 1 e 3: os ativos, mais recente primeiro, até 3; autor apagado vem com nome vazio.
+SELECT i.id, i.texto, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
+FROM informes i
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.autor_id
+WHERE i.tenant_id = @tenant_id AND i.encerrado_em IS NULL
+ORDER BY i.criado_em DESC
+LIMIT 3;
+
+-- name: CriarInforme :one
+-- Critério 2: repetir a Idempotency-Key devolve o existente; o DO UPDATE sem mudança existe só para o RETURNING
+-- trazer a linha.
+WITH novo AS (
+    INSERT INTO informes (tenant_id, texto, autor_id, chave_idempotencia)
+    VALUES (@tenant_id, @texto, @autor_id, sqlc.narg(chave_idempotencia))
+    ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+        DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+    RETURNING id, texto, autor_id, criado_em
+)
+SELECT n.id, n.texto, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
+FROM novo n
+LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = n.autor_id;
+
+-- name: EncerrarInforme :execrows
+-- Critério 3: update condicional; já encerrado, inexistente ou de outro tenant devolve 0 (404).
+UPDATE informes SET encerrado_em = now(), encerrado_por = @encerrado_por
+WHERE tenant_id = @tenant_id AND id = @id AND encerrado_em IS NULL;
+
 -- Spec 049-C. Todas filtram tenant_id.
 
 -- name: ListarLembretesPara :many

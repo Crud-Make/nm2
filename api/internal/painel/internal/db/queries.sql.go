@@ -101,6 +101,52 @@ func (q *Queries) ContarComprovantes(ctx context.Context, arg ContarComprovantes
 	return i, err
 }
 
+const criarInforme = `-- name: CriarInforme :one
+WITH novo AS (
+    INSERT INTO informes (tenant_id, texto, autor_id, chave_idempotencia)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+        DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+    RETURNING id, texto, autor_id, criado_em
+)
+SELECT n.id, n.texto, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
+FROM novo n
+LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = n.autor_id
+`
+
+type CriarInformeParams struct {
+	TenantID          pgtype.UUID
+	Texto             string
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+type CriarInformeRow struct {
+	ID        pgtype.UUID
+	Texto     string
+	AutorNome string
+	CriadoEm  pgtype.Timestamptz
+}
+
+// Critério 2: repetir a Idempotency-Key devolve o existente; o DO UPDATE sem mudança existe só para o RETURNING
+// trazer a linha.
+func (q *Queries) CriarInforme(ctx context.Context, arg CriarInformeParams) (CriarInformeRow, error) {
+	row := q.db.QueryRow(ctx, criarInforme,
+		arg.TenantID,
+		arg.Texto,
+		arg.AutorID,
+		arg.ChaveIdempotencia,
+	)
+	var i CriarInformeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Texto,
+		&i.AutorNome,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const criarLembrete = `-- name: CriarLembrete :one
 INSERT INTO lembretes (tenant_id, para_usuario_id, criado_por, mensagem, chave_idempotencia)
 SELECT $1, u.id, $2, $3, $4
@@ -194,6 +240,70 @@ func (q *Queries) DetalhesDasTarefas(ctx context.Context, arg DetalhesDasTarefas
 			&i.ClienteNome,
 			&i.NumeroProcesso,
 			&i.Area,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const encerrarInforme = `-- name: EncerrarInforme :execrows
+UPDATE informes SET encerrado_em = now(), encerrado_por = $1
+WHERE tenant_id = $2 AND id = $3 AND encerrado_em IS NULL
+`
+
+type EncerrarInformeParams struct {
+	EncerradoPor pgtype.UUID
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// Critério 3: update condicional; já encerrado, inexistente ou de outro tenant devolve 0 (404).
+func (q *Queries) EncerrarInforme(ctx context.Context, arg EncerrarInformeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, encerrarInforme, arg.EncerradoPor, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listarInformesAtivos = `-- name: ListarInformesAtivos :many
+
+SELECT i.id, i.texto, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
+FROM informes i
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.autor_id
+WHERE i.tenant_id = $1 AND i.encerrado_em IS NULL
+ORDER BY i.criado_em DESC
+LIMIT 3
+`
+
+type ListarInformesAtivosRow struct {
+	ID        pgtype.UUID
+	Texto     string
+	AutorNome string
+	CriadoEm  pgtype.Timestamptz
+}
+
+// Spec 088 (informe da equipe). Todas filtram tenant_id.
+// Critérios 1 e 3: os ativos, mais recente primeiro, até 3; autor apagado vem com nome vazio.
+func (q *Queries) ListarInformesAtivos(ctx context.Context, tenantID pgtype.UUID) ([]ListarInformesAtivosRow, error) {
+	rows, err := q.db.Query(ctx, listarInformesAtivos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarInformesAtivosRow
+	for rows.Next() {
+		var i ListarInformesAtivosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Texto,
+			&i.AutorNome,
+			&i.CriadoEm,
 		); err != nil {
 			return nil, err
 		}
