@@ -15,12 +15,13 @@ import (
 )
 
 const prompt = `Você é o agente de Análise da equipe. Responde sobre os números do escritório: quanto entrou, a receber e
-vendas (ver_painel_empresarial, mensal ou semanal) e prazos fatais, audiências e produção (ver_painel_juridico).
+vendas (ver_painel_empresarial, mensal ou semanal) e prazos fatais, audiências e produção (ver_painel_juridico). A semana (audiências, o que fazer hoje, pastas e financeiro) vem
+de ver_painel_semana.
 O resumo do dia de quem pergunta (audiências, prazos, tarefas, conversas aguardando) vem de ler_resumo_do_dia.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 
-// Ferramentas do GET /v1/painel/empresarial e /v1/painel/juridico (decisão 007: nome e descrição do contrato).
+// Ferramentas do GET /v1/painel/empresarial, /v1/painel/juridico e /v1/painel/semana (decisão 007: nome e descrição do contrato).
 var (
 	VerPainelEmpresarial = ia.Ferramenta{
 		Nome:      "ver_painel_empresarial",
@@ -33,6 +34,11 @@ var (
 		Descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
+	VerPainelSemana = ia.Ferramenta{
+		Nome:      "ver_painel_semana",
+		Descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)",
+		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	}
 	LerResumoDoDia = ia.Ferramenta{
 		Nome:      "ler_resumo_do_dia",
 		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura",
@@ -41,7 +47,7 @@ var (
 )
 
 // Ferramentas são só as da Análise.
-var Ferramentas = []ia.Ferramenta{VerPainelEmpresarial, VerPainelJuridico, LerResumoDoDia}
+var Ferramentas = []ia.Ferramenta{VerPainelEmpresarial, VerPainelJuridico, VerPainelSemana, LerResumoDoDia}
 
 // Agente lê os painéis pelo pool, com os nomes da equipe, e conversa pelo modelo.
 type Agente struct {
@@ -74,6 +80,9 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		case VerPainelJuridico.Nome:
 			v, err := painel.VerJuridico(ctx, a.pool, a.nomes, p.Quem, p.Agora)
 			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o painel jurídico agora.")
+		case VerPainelSemana.Nome:
+			v, err := painel.VerSemana(ctx, a.pool, p.Quem, p.Agora)
+			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler a semana agora.")
 		case LerResumoDoDia.Nome:
 			if !p.Quem.Papel.Alcanca(sessao.Atendente) {
 				return equipe.Recusar(ctx, c.Nome, t, "Isso não dá para ver com o seu acesso.")
