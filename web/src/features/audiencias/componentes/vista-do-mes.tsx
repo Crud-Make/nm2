@@ -1,189 +1,178 @@
 import { cn } from "cn";
 import { useState } from "react";
 
-import { Button } from "@/ui/button";
+import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { diaDe, diasDaGrade, porDia, proximoMes } from "../datas";
-import { useRotuloDoTipo } from "../api/audiencias";
-import { CORES_DO_SEMAFORO, type AudienciaDaLista } from "../rotulos";
-import { Icone } from "./icones";
+import { useAudiencias, useTituloDa } from "../api/audiencias";
+import { diaDe, diasDaGrade, horaDe, inicioDoDia, porDia, proximoMes, rotuloDoMes } from "../datas";
+import type { AudienciaDaLista } from "../rotulos";
 
-const MESES = [
-  "janeiro",
-  "fevereiro",
-  "março",
-  "abril",
-  "maio",
-  "junho",
-  "julho",
-  "agosto",
-  "setembro",
-  "outubro",
-  "novembro",
-  "dezembro",
-];
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const SELETOR = "h-8 rounded-md bg-transparent px-2 text-base font-semibold";
+const BOTAO = "h-8 rounded-md text-(--agenda-marinho-texto) hover:bg-white/10";
 
-interface Props {
-  itens: AudienciaDaLista[];
-  mes: string;
-  aoMudarMes: (mes: string) => void;
-  aoEscolherDia: (dia: string) => void;
+interface Acoes {
+  aoAbrir: (a: AudienciaDaLista) => void;
+  aoNovaEm: (dataHora: string) => void;
 }
 
-function MesEAno({ mes, aoMudarMes }: Pick<Props, "mes" | "aoMudarMes">) {
-  const ano = Number(mes.slice(0, 4));
-  const indice = Number(mes.slice(5, 7)) - 1;
-  const ir = (a: number, m: number) => aoMudarMes(`${a}-${String(m + 1).padStart(2, "0")}`);
-  const anos = Array.from({ length: 7 }, (_, i) => ano - 3 + i);
+function Navegacao(p: { mes: string; hoje: string; aoMudar: (mes: string) => void }) {
   return (
-    <div className="flex items-center gap-1.5">
-      <select
-        aria-label="Mês"
-        className={cn(SELETOR, "capitalize")}
-        value={indice}
-        onChange={(e) => ir(ano, Number(e.target.value))}
-      >
-        {MESES.map((m, i) => (
-          <option key={m} value={i}>
-            {m}
-          </option>
-        ))}
-      </select>
-      <select
-        aria-label="Ano"
-        className={cn(SELETOR, "text-muted-foreground")}
-        value={ano}
-        onChange={(e) => ir(Number(e.target.value), indice)}
-      >
-        {anos.map((a) => (
-          <option key={a} value={a}>
-            {a}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-function Navegar({ mes, aoMudarMes, hoje }: Pick<Props, "mes" | "aoMudarMes"> & { hoje: string }) {
-  const seta = "h-7 w-7 rounded-full px-0";
-  return (
-    <div className="flex items-center gap-2">
-      <Button
-        variante="contorno"
-        className="h-8 text-xs"
-        onClick={() => aoMudarMes(hoje.slice(0, 7))}
-      >
-        Hoje
-      </Button>
-      <div className="flex items-center gap-0.5 rounded-full border p-0.5">
-        <Button
-          variante="fantasma"
+    <div className="flex items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3 py-2">
+      <h2 className="text-sm font-semibold text-(--agenda-marinho-texto) first-letter:uppercase">
+        {rotuloDoMes(p.mes)}
+      </h2>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
           aria-label="Mês anterior"
-          className={seta}
-          onClick={() => aoMudarMes(proximoMes(mes, -1))}
+          className={cn(BOTAO, "w-8 text-lg")}
+          onClick={() => p.aoMudar(proximoMes(p.mes, -1))}
         >
-          <Icone nome="esquerda" className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          variante="fantasma"
+          ‹
+        </button>
+        <button
+          type="button"
+          className={cn(BOTAO, "border border-white/25 px-3 text-xs font-medium")}
+          onClick={() => p.aoMudar(p.hoje.slice(0, 7))}
+        >
+          Hoje
+        </button>
+        <button
+          type="button"
           aria-label="Próximo mês"
-          className={seta}
-          onClick={() => aoMudarMes(proximoMes(mes, 1))}
+          className={cn(BOTAO, "w-8 text-lg")}
+          onClick={() => p.aoMudar(proximoMes(p.mes, 1))}
         >
-          <Icone nome="direita" className="h-3.5 w-3.5" />
-        </Button>
+          ›
+        </button>
       </div>
     </div>
   );
 }
 
-function Pontos({ doDia }: { doDia: AudienciaDaLista[] }) {
-  const tipo = useRotuloDoTipo();
-  if (doDia.length === 0) return null;
+function Chips(p: Pick<Acoes, "aoAbrir"> & { doDia: AudienciaDaLista[] }) {
+  const tituloDa = useTituloDa();
   return (
-    <>
-      <span className="mt-0.5 flex flex-wrap gap-0.5">
-        {doDia.slice(0, 6).map((a) => (
-          <span
-            key={a.id}
-            title={`${tipo(a.tipo)} — ${a.cliente.nome}`}
-            className={cn("h-1.5 w-1.5 rounded-full", CORES_DO_SEMAFORO[a.semaforo.cor].ponto)}
-          />
-        ))}
-      </span>
-      <span className="mt-auto text-[10px] text-muted-foreground">
-        {doDia.length} audiência{doDia.length > 1 ? "s" : ""}
-      </span>
-    </>
+    <ul className="relative mt-0.5 space-y-0.5">
+      {p.doDia.slice(0, 3).map((a) => (
+        <li key={a.id}>
+          <button
+            type="button"
+            onClick={() => p.aoAbrir(a)}
+            className="block w-full truncate rounded-sm border-l-2 border-(--agenda-azul) bg-(--agenda-cartao) px-1 text-left text-[11px] text-(--agenda-cartao-texto) hover:bg-(--agenda-cartao-pairar)"
+          >
+            <span className="font-mono tabular-nums">{horaDe(a.dataHora)}</span> {tituloDa(a)}
+          </button>
+        </li>
+      ))}
+      {p.doDia.length > 3 && (
+        <li className="px-1 text-[11px] text-(--agenda-suave)">+{p.doDia.length - 3} no dia</li>
+      )}
+    </ul>
   );
 }
 
-function Dia(p: {
-  dia: string;
-  doMes: boolean;
-  hoje: boolean;
-  doDia: AudienciaDaLista[];
-  aoEscolher: () => void;
-}) {
+function Dia(
+  p: Acoes & {
+    dia: string;
+    doMes: boolean;
+    hoje: boolean;
+    doDia: AudienciaDaLista[];
+  },
+) {
+  const numero = Number(p.dia.slice(8));
   return (
-    <button
-      type="button"
-      aria-label={`Dia ${Number(p.dia.slice(8))}: ${p.doDia.length} audiência(s)`}
-      onClick={() => p.doDia.length > 0 && p.aoEscolher()}
+    <div
+      aria-current={p.hoje ? "date" : undefined}
       className={cn(
-        "flex min-h-[64px] flex-col gap-0.5 rounded-lg border p-1 text-left transition-colors",
-        p.doMes ? "border-border hover:bg-pairar" : "border-transparent",
+        "relative min-h-[92px] border-(--agenda-linha) p-1",
+        p.hoje ? "bg-(--agenda-coluna-hoje)" : "bg-(--agenda-coluna)",
+        !p.doMes && "opacity-45",
       )}
     >
+      <button
+        type="button"
+        aria-label={`Nova audiência no dia ${numero}`}
+        onClick={() => p.aoNovaEm(`${p.dia}T09:00`)}
+        className="absolute inset-0 hover:bg-(--agenda-gelo) focus-visible:bg-(--agenda-gelo) focus-visible:outline-none"
+      />
       <span
         className={cn(
-          "inline-flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-medium",
-          !p.doMes && "text-muted-foreground/40",
-          p.hoje && "bg-primary font-bold text-primary-foreground",
+          "relative inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium tabular-nums",
+          p.hoje
+            ? "bg-(--agenda-marinho) text-(--agenda-marinho-texto)"
+            : "text-(--agenda-cartao-texto)",
         )}
       >
-        {Number(p.dia.slice(8))}
+        {numero}
       </span>
-      <Pontos doDia={p.doDia} />
-    </button>
+      <Chips doDia={p.doDia} aoAbrir={p.aoAbrir} />
+    </div>
   );
 }
 
-// um ponto por audiência na cor do semáforo (spec 033, cenário 11)
-export function VistaDoMes({ itens, mes, aoMudarMes, aoEscolherDia }: Props) {
-  const [hoje] = useState(() => diaDe(new Date()));
-  const doDia = porDia(itens);
+function Grade(p: Acoes & { mes: string; hoje: string; itens: AudienciaDaLista[] }) {
+  const doDia = porDia(p.itens);
   return (
-    <section className="rounded-lg border bg-card p-4">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <MesEAno mes={mes} aoMudarMes={aoMudarMes} />
-        <Navegar mes={mes} aoMudarMes={aoMudarMes} hoje={hoje} />
-      </div>
-      <div className="mb-1.5 grid grid-cols-7 gap-1.5">
+    <div className="overflow-hidden rounded-lg border border-(--agenda-linha)">
+      <div className="grid grid-cols-7 bg-(--agenda-gelo)">
         {SEMANA.map((d) => (
           <div
             key={d}
-            className="py-1 text-center text-[11px] font-medium tracking-wide text-muted-foreground uppercase"
+            className="py-1.5 text-center text-[11px] font-semibold text-(--agenda-suave) uppercase"
           >
             {d}
           </div>
         ))}
       </div>
-      <div className="grid grid-cols-7 gap-1.5">
-        {diasDaGrade(mes).map((dia) => (
+      <div className="grid grid-cols-7 gap-px bg-(--agenda-linha)">
+        {diasDaGrade(p.mes).map((dia) => (
           <Dia
             key={dia}
             dia={dia}
-            doMes={dia.startsWith(mes)}
-            hoje={dia === hoje}
-            doDia={doDia.get(dia) ?? []}
-            aoEscolher={() => aoEscolherDia(dia)}
+            doMes={dia.startsWith(p.mes)}
+            hoje={dia === p.hoje}
+            doDia={(doDia.get(dia) ?? []).sort((a, b) => a.dataHora.localeCompare(b.dataHora))}
+            aoAbrir={p.aoAbrir}
+            aoNovaEm={p.aoNovaEm}
           />
         ))}
       </div>
-    </section>
+    </div>
+  );
+}
+
+function Conteudo(p: Acoes & { mes: string; hoje: string }) {
+  const lista = useAudiencias({
+    de: inicioDoDia(`${p.mes}-01`),
+    ate: inicioDoDia(`${proximoMes(p.mes, 1)}-01`),
+  });
+  if (lista.isPending) {
+    return (
+      <Carregando rotulo="Carregando o mês">
+        <Esqueleto className="h-[520px] w-full" />
+      </Carregando>
+    );
+  }
+  if (lista.isError) {
+    return (
+      <EstadoErro
+        mensagem="Não foi possível carregar o mês. Confira a conexão e tente de novo."
+        aoTentar={() => void lista.refetch()}
+      />
+    );
+  }
+  return <Grade {...p} itens={lista.data.itens} />;
+}
+
+// spec 080, itens 2 e 3: clicar num dia abre Nova audiência às 09:00; numa audiência, a gaveta
+export function VistaDoMes(p: Acoes) {
+  const [hoje] = useState(() => diaDe(new Date()));
+  const [mes, setMes] = useState(() => hoje.slice(0, 7));
+  return (
+    <div className="space-y-3">
+      <Navegacao mes={mes} hoje={hoje} aoMudar={setMes} />
+      <Conteudo mes={mes} hoje={hoje} {...p} />
+    </div>
   );
 }

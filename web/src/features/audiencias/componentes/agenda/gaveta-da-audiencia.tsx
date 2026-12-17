@@ -2,7 +2,7 @@ import { useEffect } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useRotuloDoTipo } from "../../api/audiencias";
+import { useRotuloDoTipo, useTituloDa } from "../../api/audiencias";
 import { DIA_E_HORA_POR_EXTENSO } from "../../datas";
 import type { AudienciaDaLista } from "../../rotulos";
 import { PreparoDaGaveta } from "./preparo-da-gaveta";
@@ -49,12 +49,14 @@ function useFecharComEsc(aoFechar: () => void) {
 }
 
 function Topo({ a, aoFechar }: { a: AudienciaDaLista; aoFechar: () => void }) {
+  const tituloDa = useTituloDa();
   return (
     <header className="flex items-start justify-between gap-3 bg-(--agenda-marinho) px-5 py-4 text-(--agenda-marinho-texto)">
       <div className="min-w-0">
         <h2 id="titulo-da-gaveta" className="truncate text-base font-semibold">
-          {a.cliente.nome}
+          {tituloDa(a)}
         </h2>
+        <p className="mt-0.5 truncate text-sm text-(--agenda-marinho-texto)">{a.cliente.nome}</p>
         <p className="mt-0.5 text-sm text-(--agenda-marinho-suave) first-letter:uppercase">
           {DIA_E_HORA_POR_EXTENSO.format(new Date(a.dataHora))}
         </p>
