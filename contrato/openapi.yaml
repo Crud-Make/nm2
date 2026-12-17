@@ -2785,6 +2785,7 @@ components:
         numeroProcesso: { type: string, description: "CNJ do processo ligado ou o número digitado" }
         tipo: { $ref: "#/components/schemas/TipoAudiencia" }
         dataHora: { type: string, format: date-time }
+        dataHoraFim: { type: string, format: date-time, description: "previsão de término (spec 081); ausente = a agenda reserva 1 hora" }
         local: { type: string }
         link: { type: string }
         status: { $ref: "#/components/schemas/StatusAudiencia" }
@@ -16338,6 +16339,7 @@ paths:
                 numeroProcesso: { type: string, maxLength: 40, description: "sem processo escolhido; CNJ exato de processo do escritório liga sozinho" }
                 tipo: { $ref: "#/components/schemas/TipoAudiencia" }
                 dataHora: { type: string, format: date-time, description: "data no passado é aceita" }
+                dataHoraFim: { type: string, format: date-time, description: "previsão de término, depois de dataHora e no máximo 12 h depois; senão 422 (spec 081)" }
                 local: { type: string, maxLength: 300 }
                 link: { type: string, maxLength: 500 }
                 advogadoId: { type: string, format: uuid }
@@ -16451,6 +16453,7 @@ paths:
               properties:
                 titulo: { type: [string, "null"], maxLength: 200, description: "null ou vazio limpa (spec 080)" }
                 dataHora: { type: string, format: date-time }
+                dataHoraFim: { type: [string, "null"], format: date-time, description: "null limpa; depois de dataHora (a nova ou a gravada) e no máximo 12 h depois, senão 422 (spec 081)" }
                 local: { type: [string, "null"], maxLength: 300 }
                 link: { type: [string, "null"], maxLength: 500 }
                 status: { $ref: "#/components/schemas/StatusAudiencia" }
