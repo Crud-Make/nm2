@@ -2,16 +2,16 @@ import { RODAPE, type Documento } from "./documento";
 
 type Docx = typeof import("docx");
 
-const MARINHO = "0F2A4A";
-const CINZA = "4A6382";
+// paleta da plataforma (spec 081): Royal Deep Blue nos títulos
+const MARINHO = "001B7F";
+const CINZA = "3D4B6E";
 
-function conteudo(docx: Docx, d: Documento) {
+function cabecalho(docx: Docx, d: Documento) {
   const { Paragraph, TextRun, HeadingLevel } = docx;
-  const p = d.preparo;
   return [
     new Paragraph({
       heading: HeadingLevel.HEADING_1,
-      children: [new TextRun({ text: p.titulo, bold: true, color: MARINHO, size: 32 })],
+      children: [new TextRun({ text: d.preparo.titulo, bold: true, color: MARINHO, size: 32 })],
     }),
     ...d.cabecalho.map(
       ([rotulo, valor]) =>
@@ -23,6 +23,14 @@ function conteudo(docx: Docx, d: Documento) {
         }),
     ),
     new Paragraph({ text: "" }),
+  ];
+}
+
+function conteudo(docx: Docx, d: Documento) {
+  const { Paragraph, TextRun, HeadingLevel } = docx;
+  const p = d.preparo;
+  return [
+    ...cabecalho(docx, d),
     ...p.paragrafos.map((t) => new Paragraph({ text: t, spacing: { after: 160 } })),
     ...p.blocos.flatMap((b) => [
       new Paragraph({
@@ -47,7 +55,14 @@ export async function documentoEmWord(d: Documento): Promise<Blob> {
   const rodape = new docx.Footer({
     children: [
       new docx.Paragraph({
-        children: [new docx.TextRun({ text: RODAPE, size: 16, color: CINZA, italics: true })],
+        children: [
+          new docx.TextRun({
+            text: RODAPE,
+            size: 16,
+            color: CINZA,
+            italics: true,
+          }),
+        ],
       }),
     ],
   });

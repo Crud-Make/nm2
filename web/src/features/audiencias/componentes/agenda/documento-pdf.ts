@@ -2,9 +2,10 @@ import type { jsPDF } from "jspdf";
 
 import { RODAPE, type Documento } from "./documento";
 
-const MARINHO: [number, number, number] = [15, 42, 74];
-const AZUL: [number, number, number] = [29, 95, 168];
-const CINZA: [number, number, number] = [74, 99, 130];
+// paleta da plataforma (spec 081): Royal Deep Blue nos títulos, Electric Blue no fio, texto Midnight Navy
+const MARINHO: [number, number, number] = [0, 27, 127];
+const AZUL: [number, number, number] = [0, 69, 213];
+const CINZA: [number, number, number] = [61, 75, 110];
 const MARGEM = 18;
 const LARGURA = 210 - MARGEM * 2;
 const FIM_DA_PAGINA = 275;
@@ -40,7 +41,7 @@ function cabecalho(doc: jsPDF, d: Documento): number {
 }
 
 function corpo(doc: jsPDF, d: Documento, inicio: number): number {
-  doc.setTextColor(20, 30, 45);
+  doc.setTextColor(0, 4, 28);
   let y = inicio;
   for (const p of d.preparo.paragrafos) y = escrever(doc, p, y, 10.5) + 2.5;
   for (const bloco of d.preparo.blocos) {
@@ -48,7 +49,7 @@ function corpo(doc: jsPDF, d: Documento, inicio: number): number {
     doc.setTextColor(...MARINHO);
     y = escrever(doc, bloco.titulo, y + 3, 11) + 1;
     doc.setFont("helvetica", "normal");
-    doc.setTextColor(20, 30, 45);
+    doc.setTextColor(0, 4, 28);
     for (const item of bloco.itens) y = escrever(doc, `•  ${item}`, y, 10.5, 3) + 1.2;
   }
   return y;

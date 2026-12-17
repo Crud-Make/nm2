@@ -47,6 +47,22 @@ export function montarDocumento(a: AudienciaDaLista, preparo: PreparoDaAudiencia
   };
 }
 
+export type Formato = "pdf" | "docx";
+
+// gera o arquivo sem baixar (separado do download para poder testar); jspdf e docx só carregam aqui (decisão 021)
+export async function gerarArquivo(
+  a: AudienciaDaLista,
+  p: PreparoDaAudiencia,
+  formato: Formato,
+): Promise<{ blob: Blob; nome: string }> {
+  const doc = montarDocumento(a, p);
+  const blob =
+    formato === "pdf"
+      ? await (await import("./documento-pdf")).documentoEmPdf(doc)
+      : await (await import("./documento-word")).documentoEmWord(doc);
+  return { blob, nome: `${doc.nome}.${formato}` };
+}
+
 export function baixar(blob: Blob, nome: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");

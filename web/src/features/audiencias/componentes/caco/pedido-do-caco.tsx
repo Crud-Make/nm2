@@ -25,14 +25,18 @@ const MODOS: { modo: Modo; rotulo: string }[] = [
 
 function EscolhaDoModo({ modo, aoEscolher }: { modo: Modo; aoEscolher: (m: Modo) => void }) {
   return (
-    <div role="group" aria-label="O que preparar" className="flex flex-wrap gap-2">
+    <div
+      role="group"
+      aria-label="O que preparar"
+      className="flex w-full overflow-hidden rounded-sm border border-(--caco-royal)"
+    >
       {MODOS.map((m) => (
         <button
           key={m.modo}
           type="button"
           aria-pressed={modo === m.modo}
           onClick={() => aoEscolher(m.modo)}
-          className="h-8 rounded-md border border-(--caco-borda) px-3 text-sm font-medium text-(--caco-texto) hover:bg-(--caco-claro) aria-pressed:border-(--caco-azul) aria-pressed:bg-(--caco-claro) aria-pressed:text-(--caco-azul)"
+          className="min-h-8 flex-1 px-3 py-1.5 text-sm leading-tight font-medium text-(--caco-titulo) not-last:border-r not-last:border-(--caco-royal) hover:bg-(--caco-claro) focus-visible:ring-2 focus-visible:ring-(--caco-azul) focus-visible:outline-none focus-visible:ring-inset aria-pressed:bg-(--caco-royal) aria-pressed:text-(--caco-royal-texto) aria-pressed:hover:bg-(--caco-royal)"
         >
           {m.rotulo}
         </button>
@@ -47,13 +51,24 @@ function usePedido(preparo: Preparo) {
   const [comando, setComando] = useState("");
   const pedir = () => {
     // com pedido escrito, o Caco segue o pedido (modo livre); sem ele, o modo escolhido
-    const pedido: PedidoDePreparo = { modo: comando.trim() === "" ? modo : "livre" };
+    const pedido: PedidoDePreparo = {
+      modo: comando.trim() === "" ? modo : "livre",
+    };
     if (texto.trim() !== "") pedido.textoDoProcesso = texto.trim();
     if (comando.trim() !== "") pedido.comando = comando.trim();
     preparo.mutate(pedido);
   };
   const comandoCurto = comando.trim() !== "" && comando.trim().length < MINIMO_DO_COMANDO;
-  return { modo, setModo, texto, setTexto, comando, setComando, pedir, comandoCurto };
+  return {
+    modo,
+    setModo,
+    texto,
+    setTexto,
+    comando,
+    setComando,
+    pedir,
+    comandoCurto,
+  };
 }
 
 function Situacao({ a, preparo }: { a: AudienciaDaLista; preparo: Preparo }) {
@@ -91,7 +106,7 @@ function AvisoDoProcesso({
         <button
           type="button"
           onClick={aoAbrir}
-          className="font-medium text-(--caco-azul) underline-offset-2 hover:underline"
+          className="font-medium text-(--caco-azul) underline underline-offset-2 hover:text-(--caco-azul-forte)"
         >
           Anexar o processo
         </button>
@@ -118,7 +133,7 @@ export function PedidoDoCaco({ a }: { a: AudienciaDaLista }) {
         />
       )}
       <Button
-        className="h-9 bg-(--caco-azul) text-(--caco-azul-texto) hover:bg-(--caco-azul)/90"
+        className="h-9 rounded-sm bg-(--caco-azul) text-(--caco-azul-texto) hover:bg-(--caco-azul-forte) focus-visible:ring-(--caco-azul) focus-visible:ring-offset-2"
         disabled={preparo.isPending || p.comandoCurto}
         onClick={p.pedir}
       >

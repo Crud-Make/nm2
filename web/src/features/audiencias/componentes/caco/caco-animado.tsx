@@ -4,52 +4,33 @@ import type { ModoDoPreparo } from "../../api/preparo-ia";
 import { useMenosMovimento } from "./movimento";
 import "./caco.css";
 
-function Olhos({ animado }: { animado: boolean }) {
-  return [84, 116].map((x) => (
-    <ellipse
-      key={x}
-      className={animado ? "caco-olho" : undefined}
-      cx={x}
-      cy="64"
-      rx="8"
-      ry="11"
-      fill="var(--caco-olho)"
-    />
-  ));
-}
+// proporção da logo oficial (public/caco.webp, 480x158)
+const PROPORCAO = 158 / 480;
 
-// logo oficial (public/caco.webp, 480x158) num selo redondo; o fundo branco do webp vira o disco
-export function SeloDoCaco({
+// spec 081, item 3: a própria logo do Caco, sem selo redondo; animada só enquanto ele prepara
+export function LogoDoCaco({
   animado = false,
-  tamanho = 40,
+  largura = 128,
 }: {
   animado?: boolean;
-  tamanho?: number;
+  largura?: number;
 }) {
+  const parado = useMenosMovimento();
+  const vivo = animado && !parado;
   return (
-    <svg
-      viewBox="0 0 200 200"
-      width={tamanho}
-      height={tamanho}
-      aria-hidden="true"
-      className={animado ? "caco-flutua shrink-0" : "shrink-0"}
-    >
-      <circle cx="100" cy="100" r="96" fill="var(--caco-claro)" />
-      <circle
-        className={animado ? "caco-anel" : undefined}
-        cx="100"
-        cy="100"
-        r="86"
-        fill="none"
-        stroke="var(--caco-azul)"
-        strokeWidth="6"
-        strokeLinecap="round"
-        strokeDasharray={animado ? "120 60 40 60 160 100" : undefined}
-      />
-      <circle cx="100" cy="100" r="74" fill="#fff" />
-      <image href="/caco.webp" x="35" y="86" width="130" height="42.8" />
-      <Olhos animado={animado} />
-    </svg>
+    <span className="caco-logo" data-animado={vivo ? "sim" : "nao"}>
+      <span className="caco-logo-placa">
+        <img
+          src="/caco.webp"
+          alt="Caco"
+          width={largura}
+          height={Math.round(largura * PROPORCAO)}
+          draggable={false}
+          className="block"
+        />
+        {vivo && <span aria-hidden="true" className="caco-logo-brilho" />}
+      </span>
+    </span>
   );
 }
 
@@ -69,7 +50,7 @@ function useFrase(modo: ModoDoPreparo, parado: boolean) {
   return FRASES[modo][i];
 }
 
-// estado "carregando" do Caco: o selo animado e a frase do que ele está fazendo agora
+// estado "carregando" do Caco: a logo maior, viva, e a frase do que ele está fazendo agora
 export function CacoPreparando({ modo }: { modo: ModoDoPreparo }) {
   const parado = useMenosMovimento();
   const frase = useFrase(modo, parado);
@@ -77,11 +58,11 @@ export function CacoPreparando({ modo }: { modo: ModoDoPreparo }) {
     <div
       role="status"
       aria-label="Caco preparando a audiência"
-      className="flex items-center gap-4 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-4"
+      className="flex flex-col items-center gap-4 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-8 text-center"
     >
-      <SeloDoCaco animado tamanho={64} />
-      <div className="min-w-0 space-y-1">
-        <p className="text-sm font-semibold text-(--caco-texto)">O Caco está preparando</p>
+      <LogoDoCaco animado largura={200} />
+      <div className="space-y-1">
+        <p className="text-sm font-semibold text-(--caco-titulo)">O Caco está preparando</p>
         <p key={frase} aria-live="polite" className="caco-frase text-sm text-(--caco-suave)">
           {frase}
         </p>
