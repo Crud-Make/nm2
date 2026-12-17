@@ -4,7 +4,15 @@ import { useState } from "react";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useAudiencias, useTituloDa } from "../api/audiencias";
-import { diaDe, diasDaGrade, horaDe, inicioDoDia, porDia, proximoMes, rotuloDoMes } from "../datas";
+import {
+  diaDe,
+  diasDaGrade,
+  faixaDe,
+  inicioDoDia,
+  porDia,
+  proximoMes,
+  rotuloDoMes,
+} from "../datas";
 import type { AudienciaDaLista } from "../rotulos";
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -61,7 +69,7 @@ function Chips(p: Pick<Acoes, "aoAbrir"> & { doDia: AudienciaDaLista[] }) {
             onClick={() => p.aoAbrir(a)}
             className="block w-full truncate rounded-sm border-l-2 border-(--agenda-azul) bg-(--agenda-cartao) px-1 text-left text-[11px] text-(--agenda-cartao-texto) hover:bg-(--agenda-cartao-pairar)"
           >
-            <span className="font-mono tabular-nums">{horaDe(a.dataHora)}</span> {tituloDa(a)}
+            <span className="font-mono tabular-nums">{faixaDe(a)}</span> {tituloDa(a)}
           </button>
         </li>
       ))}
@@ -100,7 +108,7 @@ function Dia(
         className={cn(
           "relative inline-flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium tabular-nums",
           p.hoje
-            ? "bg-(--agenda-marinho) text-(--agenda-marinho-texto)"
+            ? "bg-(--agenda-hoje) font-semibold text-(--agenda-hoje-texto)"
             : "text-(--agenda-cartao-texto)",
         )}
       >
@@ -115,7 +123,7 @@ function Grade(p: Acoes & { mes: string; hoje: string; itens: AudienciaDaLista[]
   const doDia = porDia(p.itens);
   return (
     <div className="overflow-hidden rounded-lg border border-(--agenda-linha)">
-      <div className="grid grid-cols-7 bg-(--agenda-gelo)">
+      <div className="grid grid-cols-7 bg-(--agenda-titulo)/8">
         {SEMANA.map((d) => (
           <div
             key={d}

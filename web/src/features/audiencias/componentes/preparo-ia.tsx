@@ -3,7 +3,9 @@ import { useId } from "react";
 import { Button } from "@/ui/button";
 import { EstadoErro } from "@/ui/estado";
 
+import { useAudiencia } from "../api/audiencias";
 import { ErroDoPreparo, usePrepararAudiencia, type ModoDoPreparo } from "../api/preparo-ia";
+import { ResultadoDoPreparo } from "./agenda/resultado-do-preparo";
 import { CacoPreparando } from "./caco/caco-animado";
 import { CabecalhoDoCaco } from "./caco/bloco-do-caco";
 import { ASSINATURA, TextoDoCaco } from "./caco/texto-do-caco";
@@ -15,7 +17,7 @@ const ROTULO: Record<Exclude<ModoDoPreparo, "livre">, string> = {
 
 type Preparo = ReturnType<typeof usePrepararAudiencia>;
 
-// spec 055, parte B, e spec 080: o Caco na página da audiência e no painel; rascunho para revisar, nada é gravado
+// spec 055, parte B, e specs 080 e 081: o Caco na página da audiência e no painel; rascunho para revisar, nada é gravado
 export function PreparoIa({ audienciaId }: { audienciaId: string }) {
   const titulo = useId();
   const preparo = usePrepararAudiencia(audienciaId);
@@ -23,16 +25,16 @@ export function PreparoIa({ audienciaId }: { audienciaId: string }) {
   return (
     <section
       aria-labelledby={titulo}
-      className="caco space-y-3 rounded-lg border border-(--caco-borda) bg-card px-4 py-4 text-sm"
+      className="caco overflow-hidden rounded-md border border-(--caco-borda) bg-card text-sm"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <CabecalhoDoCaco id={titulo} />
+      <CabecalhoDoCaco id={titulo} />
+      <div className="space-y-3 px-4 py-4">
         <div className="flex flex-wrap gap-2">
           {(["resumo", "perguntas"] as const).map((m) => (
             <Button
               key={m}
               variante="contorno"
-              className="h-8 border-(--caco-borda) text-(--caco-texto) hover:bg-(--caco-claro)"
+              className="h-8 rounded-sm border-(--caco-royal) text-(--caco-titulo) hover:bg-(--caco-claro)"
               disabled={preparo.isPending}
               onClick={() => pedir(m)}
             >
@@ -40,13 +42,27 @@ export function PreparoIa({ audienciaId }: { audienciaId: string }) {
             </Button>
           ))}
         </div>
+        <Conteudo audienciaId={audienciaId} preparo={preparo} />
       </div>
-      <Conteudo preparo={preparo} />
     </section>
   );
 }
 
-function Conteudo({ preparo }: { preparo: Preparo }) {
+// o resultado com PDF e Word precisa dos dados da audiência para o cabeçalho do arquivo
+function Resultado({ audienciaId, preparo }: { audienciaId: string; preparo: Preparo }) {
+  const audiencia = useAudiencia(audienciaId);
+  if (preparo.data === undefined) return null;
+  if (audiencia.data !== undefined)
+    return <ResultadoDoPreparo a={audiencia.data} p={preparo.data} />;
+  return (
+    <div className="space-y-3 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-4">
+      <p className="text-xs font-medium text-(--caco-suave)">{ASSINATURA}</p>
+      <TextoDoCaco p={preparo.data} />
+    </div>
+  );
+}
+
+function Conteudo({ audienciaId, preparo }: { audienciaId: string; preparo: Preparo }) {
   if (preparo.isPending) return <CacoPreparando modo={preparo.variables?.modo ?? "resumo"} />;
   if (preparo.isError)
     return (
@@ -66,10 +82,5 @@ function Conteudo({ preparo }: { preparo: Preparo }) {
         destinatário. Nada é gravado; revise antes de usar.
       </p>
     );
-  return (
-    <div className="space-y-3 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-4">
-      <p className="text-xs font-medium text-(--caco-suave)">{ASSINATURA}</p>
-      <TextoDoCaco p={preparo.data} />
-    </div>
-  );
+  return <Resultado audienciaId={audienciaId} preparo={preparo} />;
 }

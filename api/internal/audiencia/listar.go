@@ -45,7 +45,7 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f db.ListarAudie
 			ID: l.ID, ClienteID: l.ClienteID, ProcessoID: l.ProcessoID, AdvogadoID: l.AdvogadoID, ColaboradorID: l.ColaboradorID,
 			ClienteNome: l.ClienteNome, Tipo: l.Tipo, Status: l.Status, NumeroManual: l.NumeroProcessoManual,
 			NumeroCnj: l.ProcessoNumeroCnj, Local: l.Local, Link: l.Link, Titulo: l.Titulo, AdvogadoNome: l.AdvogadoNome,
-			ColaboradorNome: l.ColaboradorNome, DataHora: l.DataHora, TotalItens: l.TotalItens, ItensFeitos: l.ItensFeitos,
+			ColaboradorNome: l.ColaboradorNome, DataHora: l.DataHora, DataHoraFim: l.DataHoraFim, TotalItens: l.TotalItens, ItensFeitos: l.ItensFeitos,
 			TestemunhasPendentes: l.TestemunhasPendentes, ClienteCientePendente: l.ClienteCientePendente,
 		}.audiencia(agora))
 	}

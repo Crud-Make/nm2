@@ -25,11 +25,26 @@ A tela tem que parecer feita por quem conhece o escritório de advocacia, não p
 - Número decorativo ou métrica inventada; tooltip explicando o óbvio; toast para tudo (erro fica perto do campo).
 - Lorem, "Título aqui", dado falso com cara de real (só o modo mock usa exemplo, e com cara de exemplo).
 
-## Como deve ser
+## Paleta da plataforma (Thiago, 17/12/2026)
+
+"Essa é a paleta de cores da plataforma, sempre que eu pedir um design na plataforma faça com base nela para ficar um
+mix profissional de tonalidades de azul." Todo design novo ou refeito usa estes cinco azuis (e neutros), com papel fixo:
+
+| Nome | Hex | Papel |
+|---|---|---|
+| Midnight Navy | `#00041c` | faixas e cabeçalhos escuros, fundo do tema escuro, texto forte sobre Ice Blue |
+| Royal Deep Blue | `#001b7f` | títulos de seção, botão primário no claro, dia de hoje, barra principal dos gráficos |
+| Electric Blue | `#0045d5` | ação e destaque (link, seleção, foco, botão primário ao passar o mouse) |
+| Skyline Blue | `#349dff` | destaque no tema escuro, séries secundárias, indicadores |
+| Ice Blue | `#9dd5fa` | fundos suaves (10–25% de opacidade no claro), trilhos de barra, texto sobre Midnight Navy |
+
+- Texto branco só sobre Midnight Navy, Royal Deep Blue e Electric Blue; sobre Skyline e Ice, texto Midnight Navy.
+- Gráficos: escala sequencial dentro da paleta (Royal → Electric → Skyline → Ice), nunca arco-íris.
+- Verde, âmbar e vermelho continuam só para certo, atenção e erro, com texto junto.
 
 - Dados primeiro: lista densa, números à direita com `tabular-nums`, totais visíveis.
 - Formato brasileiro: R$ 1.234,56; data dd/mm/aaaa; hora hh:mm (24 h); fuso America/Sao_Paulo.
-- Uma cor de destaque: o azul do NM ONE (`--canal-acento`) ou a do canal aberto; o resto neutro. Verde e vermelho só
+- Cor: a paleta acima; nas telas antigas, o azul do NM ONE (`--canal-acento`) ou a do canal aberto; o resto neutro. Verde e vermelho só
   para certo e errado, sempre com texto junto.
 - Hierarquia por tipografia e espaço, não por caixa em volta de tudo.
 - Ação = verbo + objeto: "Assumir conversa", "Trocar token", "Ligar a um cliente"; nunca "Continuar" ou "Explorar".

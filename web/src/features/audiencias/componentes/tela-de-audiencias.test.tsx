@@ -109,7 +109,7 @@ describe("TelaDeAudiencias", () => {
     expect((within(dialogo).getByLabelText("Data *") as HTMLInputElement).value).toMatch(
       /^2026-12-1[4-9]|^2026-12-20/,
     );
-    expect((within(dialogo).getByLabelText("Hora *") as HTMLInputElement).value).toBe("14:00");
+    expect((within(dialogo).getByLabelText("Início *") as HTMLInputElement).value).toBe("14:00");
   });
 
   it("no mês, clicar num dia abre Nova audiência às 09:00", async () => {
@@ -119,7 +119,7 @@ describe("TelaDeAudiencias", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Nova audiência no dia 22" }));
     const dialogo = screen.getByRole("dialog");
     expect((within(dialogo).getByLabelText("Data *") as HTMLInputElement).value).toBe("2026-12-22");
-    expect((within(dialogo).getByLabelText("Hora *") as HTMLInputElement).value).toBe("09:00");
+    expect((within(dialogo).getByLabelText("Início *") as HTMLInputElement).value).toBe("09:00");
   });
 
   it("a lista mostra o título de reserva e abre a audiência", async () => {
@@ -149,26 +149,26 @@ describe("TelaDeAudiencias", () => {
   });
 });
 
+async function abrir() {
+  servir();
+  montar();
+  fireEvent.click(await screen.findByRole("button", { name: /^Nova audiência$/ }));
+  return screen.getByRole("dialog");
+}
+
+function preencher(dialogo: HTMLElement, tipo: string, hora: string) {
+  fireEvent.change(within(dialogo).getByLabelText("Tipo de audiência *"), {
+    target: { value: tipo },
+  });
+  fireEvent.change(within(dialogo).getByLabelText("Data *"), {
+    target: { value: "2026-11-10" },
+  });
+  fireEvent.change(within(dialogo).getByLabelText("Início *"), {
+    target: { value: hora },
+  });
+}
+
 describe("Nova audiência", () => {
-  async function abrir() {
-    servir();
-    montar();
-    fireEvent.click(await screen.findByRole("button", { name: /^Nova audiência$/ }));
-    return screen.getByRole("dialog");
-  }
-
-  function preencher(dialogo: HTMLElement, tipo: string, hora: string) {
-    fireEvent.change(within(dialogo).getByLabelText("Tipo de audiência *"), {
-      target: { value: tipo },
-    });
-    fireEvent.change(within(dialogo).getByLabelText("Data *"), {
-      target: { value: "2026-11-10" },
-    });
-    fireEvent.change(within(dialogo).getByLabelText("Hora *"), {
-      target: { value: hora },
-    });
-  }
-
   it("sem cliente avisa perto do campo e não envia", async () => {
     const dialogo = await abrir();
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
@@ -198,6 +198,7 @@ describe("Nova audiência", () => {
       titulo: "Instrução com duas testemunhas",
       tipo: "conciliacao",
       dataHora: "2026-11-10T17:00:00.000Z",
+      dataHoraFim: "2026-11-10T18:00:00.000Z",
     });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
@@ -216,5 +217,47 @@ describe("Nova audiência", () => {
     });
     fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
     expect(await within(dialogo).findByText("Processo não é do escritório")).toBeTruthy();
+  });
+});
+
+describe("Nova audiência: término previsto (spec 081)", () => {
+  it("término acompanha o início até ser editado e vai como dataHoraFim (spec 081)", async () => {
+    let corpo: unknown;
+    const dialogo = await abrir();
+    servidor.use(
+      http.post("*/v1/audiencias", async ({ request }) => {
+        corpo = await request.json();
+        return HttpResponse.json({ ...audienciaDeExemplo, barema: [] }, { status: 201 });
+      }),
+    );
+    fireEvent.click(await within(dialogo).findByRole("button", { name: "Cliente Exemplo" }));
+    preencher(dialogo, "conciliacao", "10:00");
+    const termino = within(dialogo).getByLabelText("Término previsto") as HTMLInputElement;
+    expect(termino.value).toBe("11:00");
+    fireEvent.change(termino, { target: { value: "11:30" } });
+    fireEvent.change(within(dialogo).getByLabelText("Início *"), { target: { value: "10:15" } });
+    expect(termino.value).toBe("11:30");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
+    await waitFor(() =>
+      expect(corpo).toMatchObject({
+        dataHora: "2026-11-10T13:15:00.000Z",
+        dataHoraFim: "2026-11-10T14:30:00.000Z",
+      }),
+    );
+  });
+
+  it("422 do término aparece perto do campo Término previsto", async () => {
+    const dialogo = await abrir();
+    const titulo = "Término previsto deve ser depois do início e em até 12 horas";
+    servidor.use(
+      http.post("*/v1/audiencias", () =>
+        HttpResponse.json({ status: 422, title: titulo }, { status: 422 }),
+      ),
+    );
+    fireEvent.click(await within(dialogo).findByRole("button", { name: "Cliente Exemplo" }));
+    preencher(dialogo, "una", "09:30");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
+    const campo = within(dialogo).getByLabelText("Término previsto").closest("div");
+    expect(await within(campo as HTMLElement).findByText(titulo)).toBeTruthy();
   });
 });

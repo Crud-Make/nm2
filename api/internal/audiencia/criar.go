@@ -37,7 +37,11 @@ const (
 	tituloForaEquipe = "Cliente ou responsável não é do escritório"
 	tituloChave      = "Idempotency-Key inválida"
 	tituloTitulo     = "Título da audiência com mais de 200 caracteres"
+	tituloFim        = "Término previsto deve ser depois do início e em até 12 horas"
 )
+
+// fimMax é o teto do término previsto (spec 081) e o CHECK audiencias_data_hora_fim_check da 0216.
+const fimMax = 12 * time.Hour
 
 // tituloMax é o maxLength do título (spec 080) e o CHECK da 0215.
 const tituloMax = 200
@@ -47,6 +51,7 @@ type NovaAudiencia struct {
 	ClienteID, ProcessoID, AdvogadoID, ColaboradorID pgtype.UUID
 	NumeroProcesso, Tipo, Local, Link, Titulo        string
 	DataHora                                         time.Time
+	DataHoraFim                                      pgtype.Timestamptz // NULL = sem previsão de término
 	ChaveIdempotencia                                string
 }
 
@@ -112,6 +117,7 @@ func inserir(ctx context.Context, q *db.Queries, id sessao.Identidade, n NovaAud
 		Tipo: n.Tipo, DataHora: pgtype.Timestamptz{Time: n.DataHora, Valid: true}, Local: textoOuNulo(n.Local),
 		Link: textoOuNulo(n.Link), AdvogadoID: n.AdvogadoID, ColaboradorID: n.ColaboradorID,
 		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia), CriadoPor: id.UsuarioID, Titulo: textoOuNulo(n.Titulo),
+		DataHoraFim: n.DataHoraFim,
 	})
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
 		return a, ErrForaDoEscritorio // FK composta: cliente ou usuário de outro tenant
@@ -153,6 +159,7 @@ type corpoCriar struct {
 	AdvogadoID     string `json:"advogadoId"`
 	ColaboradorID  string `json:"colaboradorId"`
 	Titulo         string `json:"titulo"`
+	DataHoraFim    string `json:"dataHoraFim"`
 }
 
 // formatoValido confere tamanhos e uuids opcionais do contrato (400).
@@ -182,7 +189,20 @@ func (c corpoCriar) nova(n *NovaAudiencia) string {
 		return tituloTitulo
 	}
 	n.DataHora = d
+	if c.DataHoraFim == "" {
+		return ""
+	}
+	fim, err := time.Parse(time.RFC3339, c.DataHoraFim)
+	if err != nil || !fimValido(d, fim) {
+		return tituloFim
+	}
+	n.DataHoraFim = pgtype.Timestamptz{Time: fim, Valid: true}
 	return ""
+}
+
+// fimValido é a regra do CHECK da 0216: depois do início e em até 12 horas.
+func fimValido(inicio, fim time.Time) bool {
+	return fim.After(inicio) && !fim.After(inicio.Add(fimMax))
 }
 
 func uuidOpcional(s string, destino *pgtype.UUID) bool {

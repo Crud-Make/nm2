@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { http, HttpResponse } from "msw";
+import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
@@ -42,11 +42,12 @@ const preparo = {
   geradoEm: "2026-11-01T12:00:00Z",
 };
 
-function montar(itens: AudienciaDaLista[], resposta?: () => Response) {
+function montar(itens: AudienciaDaLista[], resposta?: () => Response, segurar = false) {
   const corpos: { id: string; corpo: unknown }[] = [];
   servidor.use(
     http.post("*/v1/audiencias/:id/preparo-ia", async ({ request, params }) => {
       corpos.push({ id: String(params.id), corpo: await request.json() });
+      if (segurar) await delay("infinite");
       return resposta?.() ?? HttpResponse.json(preparo);
     }),
   );
@@ -72,25 +73,25 @@ describe("BlocoDoCaco", () => {
     const corpos = montar([comProcesso, { ...segunda, processoId: comProcesso.processoId }]);
     expect(screen.getByRole("heading", { name: "Caco prepara a audiência" })).toBeTruthy();
     expect(screen.queryByLabelText("Processo")).toBeNull();
-    fireEvent.change(screen.getByLabelText("Audiência"), { target: { value: segunda.id } });
+    fireEvent.change(screen.getByLabelText("Audiência"), {
+      target: { value: segunda.id },
+    });
     expect(screen.getByRole("option", { name: /Instrução do caso Exemplo/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Pedir ao Caco" }));
     expect(await screen.findByText(preparo.titulo)).toBeTruthy();
     expect(corpos).toEqual([{ id: segunda.id, corpo: { modo: "resumo" } }]);
     expect(screen.getByText("Preparado pelo Caco — revisar antes de usar")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Baixar PDF" })).toBeTruthy();
-  });
-
-  it("sem título mostra Tipo · Cliente e, sem processo, o campo de anexar já aparece", () => {
-    montar([audienciaDeExemplo]);
-    expect(screen.getByRole("option", { name: /Conciliação · Cliente Exemplo/ })).toBeTruthy();
-    expect(screen.getByLabelText("Processo")).toBeTruthy();
-    expect(screen.getByText(/Sem processo ligado/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Baixar Word" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Baixar PDF (fim do resultado)" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Baixar Word (fim do resultado)" })).toBeTruthy();
   });
 
   it("pedido escrito manda modo livre com o comando e o texto do processo", async () => {
     const corpos = montar([audienciaDeExemplo]);
-    fireEvent.change(screen.getByLabelText("Processo"), { target: { value: "Texto colado" } });
+    fireEvent.change(screen.getByLabelText("Processo"), {
+      target: { value: "Texto colado" },
+    });
     fireEvent.change(screen.getByLabelText("O que o Caco deve fazer"), {
       target: { value: "Liste as contradições" },
     });
@@ -132,9 +133,50 @@ describe("BlocoDoCaco", () => {
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(corpos).toHaveLength(2));
   });
+});
 
+describe("Logo do Caco", () => {
   it("sem audiências mostra o vazio", () => {
     montar([]);
     expect(screen.getByText("Nenhuma audiência para preparar")).toBeTruthy();
+  });
+
+  it("mostra a logo do Caco, parada e sem selo redondo, enquanto ninguém pediu", () => {
+    montar([comProcesso]);
+    const logo = screen.getByAltText("Caco");
+    expect(logo.getAttribute("src")).toBe("/caco.webp");
+    expect(logo.closest(".caco-logo")?.getAttribute("data-animado")).toBe("nao");
+    expect(document.querySelector("circle")).toBeNull();
+  });
+
+  it("durante o pedido a logo maior fica animada com o brilho", async () => {
+    menosMovimento(false);
+    montar([comProcesso], undefined, true);
+    fireEvent.click(screen.getByRole("button", { name: "Pedir ao Caco" }));
+    const status = await screen.findByRole("status", {
+      name: "Caco preparando a audiência",
+    });
+    const logo = status.querySelector(".caco-logo");
+    expect(logo?.getAttribute("data-animado")).toBe("sim");
+    expect(status.querySelector(".caco-logo-brilho")).toBeTruthy();
+    expect(status.textContent).toContain("Lendo o processo");
+  });
+
+  it("com menos movimento a logo fica parada durante o pedido", async () => {
+    menosMovimento(true);
+    montar([comProcesso], undefined, true);
+    fireEvent.click(screen.getByRole("button", { name: "Pedir ao Caco" }));
+    const status = await screen.findByRole("status", {
+      name: "Caco preparando a audiência",
+    });
+    expect(status.querySelector(".caco-logo")?.getAttribute("data-animado")).toBe("nao");
+    expect(status.querySelector(".caco-logo-brilho")).toBeNull();
+  });
+
+  it("sem título mostra Tipo · Cliente e, sem processo, o campo de anexar já aparece", () => {
+    montar([audienciaDeExemplo]);
+    expect(screen.getByRole("option", { name: /Conciliação · Cliente Exemplo/ })).toBeTruthy();
+    expect(screen.getByLabelText("Processo")).toBeTruthy();
+    expect(screen.getByText(/Sem processo ligado/)).toBeTruthy();
   });
 });

@@ -76,13 +76,15 @@ export function CartoesDoMes({ numeros }: { numeros: NumerosDoMes }) {
           key={c.rotulo}
           className={cn(
             "rounded-lg border bg-(--agenda-coluna) px-3 py-2.5",
-            c.atencao === true ? "border-l-4 border-(--agenda-azul)" : "border-(--agenda-linha)",
+            c.atencao === true
+              ? "border-l-4 border-(--agenda-linha) border-l-(--agenda-azul)"
+              : "border-(--agenda-linha)",
           )}
         >
           <p className="text-[11px] font-medium tracking-wide text-(--agenda-suave) uppercase">
             {c.rotulo}
           </p>
-          <p className="mt-0.5 text-2xl leading-tight font-semibold text-(--agenda-cartao-texto) tabular-nums">
+          <p className="mt-0.5 text-2xl leading-tight font-semibold text-(--agenda-titulo) tabular-nums">
             {c.valor}
           </p>
           <p className="text-xs text-(--agenda-suave)">{c.frase}</p>

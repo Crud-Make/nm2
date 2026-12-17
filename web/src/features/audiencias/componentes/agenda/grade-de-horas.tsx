@@ -1,8 +1,9 @@
 import { cn } from "cn";
 
-import { cabecalhoDoDia, diasDaSemana, minutosDe, porDia } from "../../datas";
+import { cabecalhoDoDia, diasDaSemana, fimDe, minutosDe, porDia } from "../../datas";
 import type { AudienciaDaLista } from "../../rotulos";
 import { CartaoDaAgenda } from "./cartao-da-agenda";
+import { dispor } from "./disposicao";
 
 // spec 080, item 2: 7h às 20h, uma linha por hora
 export const PRIMEIRA_HORA = 7;
@@ -13,11 +14,15 @@ function doisDigitos(n: number) {
   return String(n).padStart(2, "0");
 }
 
-// fora da grade, o cartão encosta na primeira ou na última linha
-function topo(a: AudienciaDaLista): number {
-  const minutos = minutosDe(a.dataHora) - PRIMEIRA_HORA * 60;
-  const limite = (HORAS.length - 1) * LINHA;
-  return Math.min(Math.max((minutos / 60) * LINHA, 0), limite);
+const ALTURA_DA_GRADE = HORAS.length * LINHA;
+
+// spec 081, item 2: o bloco ocupa só de início a término; fora da grade, encosta na borda
+export function caixaDo(a: AudienciaDaLista): { topo: number; altura: number } {
+  const inicio = minutosDe(a.dataHora) - PRIMEIRA_HORA * 60;
+  const duracao = (new Date(fimDe(a)).getTime() - new Date(a.dataHora).getTime()) / 60000;
+  const topo = Math.min(Math.max((inicio / 60) * LINHA, 0), ALTURA_DA_GRADE - 20);
+  const fim = Math.min(topo + (Math.max(duracao, 15) / 60) * LINHA, ALTURA_DA_GRADE);
+  return { topo, altura: Math.max(fim - topo, 20) };
 }
 
 interface Props {
@@ -48,7 +53,6 @@ function Coluna(
     doDia: AudienciaDaLista[];
   },
 ) {
-  const porHora = new Map<number, number>();
   return (
     <div
       className={cn(
@@ -57,17 +61,26 @@ function Coluna(
       )}
     >
       <Horarios dia={p.dia} aoNovaEm={p.aoNovaEm} />
-      {p.doDia.map((a) => {
-        const y = topo(a);
-        const lado = porHora.get(y) ?? 0;
-        porHora.set(y, lado + 1);
+      {dispor(p.doDia).map((d) => {
+        const { topo, altura } = caixaDo(d.item);
         return (
           <div
-            key={a.id}
-            className="absolute right-1 z-10"
-            style={{ top: y + 2 + lado * 6, left: 4 + lado * 10 }}
+            key={d.item.id}
+            data-testid="bloco-da-agenda"
+            className="absolute z-10 px-0.5"
+            style={{
+              top: topo + 1,
+              height: altura - 2,
+              left: `${(d.coluna / d.colunas) * 100}%`,
+              width: `${100 / d.colunas}%`,
+            }}
           >
-            <CartaoDaAgenda a={a} aoAbrir={p.aoAbrir} />
+            <CartaoDaAgenda
+              a={d.item}
+              aoAbrir={p.aoAbrir}
+              altura={altura - 2}
+              estreito={d.colunas > 1}
+            />
           </div>
         );
       })}
@@ -78,7 +91,7 @@ function Coluna(
 function Cabecalhos({ segunda, hoje }: { segunda: string; hoje: string }) {
   return (
     <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] border-b border-(--agenda-linha)">
-      <span />
+      <span className="bg-(--agenda-marinho)" />
       {diasDaSemana(segunda).map((dia) => {
         const c = cabecalhoDoDia(dia);
         return (
@@ -88,8 +101,8 @@ function Cabecalhos({ segunda, hoje }: { segunda: string; hoje: string }) {
             className={cn(
               "flex items-baseline gap-1.5 border-l border-(--agenda-linha) px-2 py-1.5",
               dia === hoje
-                ? "bg-(--agenda-marinho) text-(--agenda-marinho-texto)"
-                : "text-(--agenda-cartao-texto)",
+                ? "bg-(--agenda-hoje) text-(--agenda-hoje-texto)"
+                : "bg-(--agenda-marinho) text-(--agenda-marinho-texto)",
             )}
           >
             <span className="text-[11px] font-semibold tracking-wide uppercase opacity-80">
