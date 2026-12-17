@@ -41,15 +41,13 @@ function Cabecalho(p: { aoAbrir: (j: Janela) => void; aviso?: string }) {
   return (
     <header className="space-y-2">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-semibold text-(--agenda-marinho) dark:text-(--agenda-cartao-texto)">
-          Audiências
-        </h1>
+        <h1 className="text-xl font-semibold text-(--agenda-titulo)">Audiências</h1>
         <div className="flex items-center gap-2">
           <Button variante="contorno" onClick={() => p.aoAbrir({ tipo: "pauta" })}>
             Importar pauta
           </Button>
           <Button
-            className="gap-1.5 bg-(--agenda-azul) text-(--agenda-destaque-texto) hover:bg-(--agenda-marinho)"
+            className="gap-1.5 bg-(--agenda-hoje) text-(--agenda-hoje-texto) hover:bg-(--agenda-azul)"
             onClick={() => p.aoAbrir({ tipo: "nova" })}
           >
             <Icone nome="mais" /> Nova audiência

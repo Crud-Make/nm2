@@ -1,11 +1,13 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
+import { ErroDaApi } from "@/api/erro";
 import { Input } from "@/ui/input";
 
 import { useEditarAudiencia, useEquipe, type EdicaoDaAudiencia } from "../api/audiencias";
-import { diaDe, horaDe, paraIso } from "../datas";
+import { diaDe, fimDe, horaDe, paraIso } from "../datas";
 import { STATUS, type AudienciaDetalhe } from "../rotulos";
+import { useInicioETermino } from "./horario-da-audiencia";
 import { Icone } from "./icones";
 
 const ROTULO = "text-[11px] tracking-wide text-muted-foreground uppercase";
@@ -117,40 +119,101 @@ function Campo(p: {
   );
 }
 
-// data, hora, local e link só gravam no "Salvar" (spec 033, cenário 12)
-function DataELugar(p: { a: AudienciaDetalhe; gravar: Gravar; salvando: boolean }) {
-  const [data, setData] = useState(diaDe(p.a.dataHora));
-  const [hora, setHora] = useState(horaDe(p.a.dataHora));
-  const [local, setLocal] = useState(p.a.local ?? "");
-  const [link, setLink] = useState(p.a.link ?? "");
-  const salvar = () =>
-    p.gravar(
-      { dataHora: paraIso(data, hora), local: local.trim() || null, link: link.trim() || null },
-      "Dados atualizados!",
-    );
+const FIM_INVALIDO = "Término previsto deve ser depois do início e em até 12 horas";
+
+function Erro({ texto }: { texto?: string }) {
+  if (texto === undefined) return null;
+  return <p className="text-xs text-destructive sm:col-span-2 lg:col-span-4">{texto}</p>;
+}
+
+// título, data, início, término, local e link só gravam no "Salvar" (spec 033, cenário 12; spec 081)
+function useCamposDoHorario(a: AudienciaDetalhe) {
+  const [titulo, setTitulo] = useState(a.titulo ?? "");
+  const [data, setData] = useState(diaDe(a.dataHora));
+  const h = useInicioETermino(horaDe(a.dataHora), horaDe(fimDe(a)));
+  const [hora, setHora, fim, setFim] = [h.inicio, h.mudarInicio, h.termino, h.mudarTermino];
+  const [local, setLocal] = useState(a.local ?? "");
+  const [link, setLink] = useState(a.link ?? "");
+  const edicao = (): EdicaoDaAudiencia => ({
+    titulo: titulo.trim() || null,
+    dataHora: paraIso(data, hora),
+    dataHoraFim: fim === "" ? null : paraIso(data, fim),
+    local: local.trim() || null,
+    link: link.trim() || null,
+  });
+  return {
+    titulo,
+    setTitulo,
+    data,
+    setData,
+    hora,
+    setHora,
+    fim,
+    setFim,
+    local,
+    setLocal,
+    link,
+    setLink,
+    edicao,
+  };
+}
+
+type CamposDoHorario = ReturnType<typeof useCamposDoHorario>;
+
+function Horario({ c, erroFim }: { c: CamposDoHorario; erroFim?: string }) {
   return (
     <>
+      <Campo rotulo="Data" nome="data" tipo="date" valor={c.data} aoMudar={c.setData} />
       <div className="grid grid-cols-2 gap-2">
-        <Campo rotulo="Data" nome="data" tipo="date" valor={data} aoMudar={setData} />
-        <Campo rotulo="Hora" nome="hora" tipo="time" valor={hora} aoMudar={setHora} />
+        <Campo rotulo="Início" nome="hora" tipo="time" valor={c.hora} aoMudar={c.setHora} />
+        <Campo
+          rotulo="Término previsto"
+          nome="horaFim"
+          tipo="time"
+          valor={c.fim}
+          aoMudar={c.setFim}
+        />
       </div>
+      <Erro texto={erroFim} />
+    </>
+  );
+}
+
+function DataELugar(p: {
+  a: AudienciaDetalhe;
+  gravar: Gravar;
+  salvando: boolean;
+  erroFim?: string;
+}) {
+  const c = useCamposDoHorario(p.a);
+  return (
+    <>
+      <Campo
+        rotulo="Título"
+        nome="titulo"
+        valor={c.titulo}
+        aoMudar={c.setTitulo}
+        className="sm:col-span-2 lg:col-span-4"
+        placeholder="Ex: Instrução com as duas testemunhas"
+      />
+      <Horario c={c} erroFim={p.erroFim} />
       <Campo
         rotulo="Local"
         nome="local"
-        valor={local}
-        aoMudar={setLocal}
+        valor={c.local}
+        aoMudar={c.setLocal}
         className="sm:col-span-2"
         placeholder="Ex: Fórum Central, sala 4"
       />
-      <Link valor={link} aoMudar={setLink} />
-      <div className="sm:col-span-2 lg:col-span-4">
+      <Link valor={c.link} aoMudar={c.setLink} />
+      <div className="flex items-end sm:col-span-2">
         <Button
           variante="contorno"
           className="h-8"
-          onClick={salvar}
-          disabled={p.salvando || data === "" || hora === ""}
+          onClick={() => p.gravar(c.edicao(), "Dados atualizados.")}
+          disabled={p.salvando || c.data === "" || c.hora === ""}
         >
-          Salvar data/local/link
+          Salvar título, horário e local
         </Button>
       </div>
     </>
@@ -160,21 +223,27 @@ function DataELugar(p: { a: AudienciaDetalhe; gravar: Gravar; salvando: boolean 
 export function DadosDaAudiencia({ a }: { a: AudienciaDetalhe }) {
   const editar = useEditarAudiencia(a.id);
   const [aviso, setAviso] = useState<string>();
+  const [erroFim, setErroFim] = useState<string>();
   const gravar: Gravar = (edicao, sucesso) => {
     setAviso(undefined);
+    setErroFim(undefined);
     editar.mutate(edicao, {
       onSuccess: () => setAviso(sucesso),
-      onError: () => setAviso("Não foi possível salvar. Tente de novo."),
+      onError: (falha) =>
+        falha instanceof ErroDaApi && falha.titulo === FIM_INVALIDO
+          ? setErroFim(FIM_INVALIDO)
+          : setAviso("Não foi possível salvar. Tente de novo."),
     });
   };
   return (
     <section className="grid gap-4 rounded-lg border bg-card p-5 sm:grid-cols-2 lg:grid-cols-4">
       <StatusEEquipe a={a} gravar={gravar} />
       <DataELugar
-        key={`${a.dataHora}|${a.local ?? ""}|${a.link ?? ""}`}
+        key={`${a.titulo ?? ""}|${a.dataHora}|${a.dataHoraFim ?? ""}|${a.local ?? ""}|${a.link ?? ""}`}
         a={a}
         gravar={gravar}
         salvando={editar.isPending}
+        erroFim={erroFim}
       />
       {aviso !== undefined && (
         <p role="status" className="text-xs text-muted-foreground sm:col-span-2 lg:col-span-4">

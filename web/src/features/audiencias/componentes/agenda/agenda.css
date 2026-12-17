@@ -1,49 +1,71 @@
-/* azuis do setor de audiências (specs 079 e 080): marinho, azul, azul médio, azul-claro e azul-gelo.
-   Contraste conferido: texto #0f2a4a sobre #f1f6fc 13,6:1; branco sobre #0f2a4a 14,9:1; #1d5fa8 sobre branco 6,4:1;
-   escuro: #dce8f6 sobre #0f1c2e 13,9:1; #8dbbf0 sobre #0b1626 9,0:1.
-   Gráficos: uma só matiz (azul), do claro ao escuro; nada de arco-íris. */
+/* Paleta da plataforma (Thiago, 17/12/2026; .claude/rules/telas.md, "Paleta da plataforma").
+   Os cinco azuis ficam em :root para o painel do início e o Caco também usarem. */
+:root {
+  --paleta-navy: #00041c;
+  --paleta-royal: #001b7f;
+  --paleta-eletrico: #0045d5;
+  --paleta-skyline: #349dff;
+  --paleta-gelo: #9dd5fa;
+}
+
+/* papéis no setor de audiências (spec 081, item 5).
+   Contraste: branco sobre #00041c 20,6:1; #001b7f sobre branco 14,6:1; #0045d5 sobre branco 7,3:1;
+   escuro: #9dd5fa sobre #00041c 13,3:1; #349dff sobre #00041c 7,2:1.
+   Gráficos: Royal → Electric → Skyline → Ice; nunca arco-íris. */
 .agenda-audiencias {
-  --agenda-marinho: #0f2a4a;
+  --agenda-marinho: var(--paleta-navy);
   --agenda-marinho-texto: #ffffff;
-  --agenda-marinho-suave: #b9cbe2;
-  --agenda-azul: #1d5fa8;
-  --agenda-medio: #3d7fc6;
-  --agenda-claro: #a9c9ec;
-  --agenda-gelo: #eaf2fb;
-  --agenda-destaque: #1d5fa8;
+  --agenda-marinho-suave: var(--paleta-gelo);
+  --agenda-titulo: var(--paleta-royal);
+  --agenda-hoje: var(--paleta-royal);
+  --agenda-hoje-texto: #ffffff;
+  --agenda-azul: var(--paleta-eletrico);
+  --agenda-medio: var(--paleta-eletrico);
+  --agenda-claro: var(--paleta-skyline);
+  --agenda-gelo: rgb(157 213 250 / 0.18);
+  --agenda-destaque: var(--paleta-eletrico);
   --agenda-destaque-texto: #ffffff;
-  --agenda-cartao: #f1f6fc;
-  --agenda-cartao-borda: #d4e2f2;
-  --agenda-cartao-pairar: #e4eef9;
-  --agenda-cartao-texto: #0f2a4a;
-  --agenda-suave: #4a6382;
+  --agenda-cartao: #eaf5fe;
+  --agenda-cartao-borda: rgb(0 69 213 / 0.28);
+  --agenda-cartao-pairar: #d8ecfd;
+  --agenda-cartao-texto: var(--paleta-navy);
+  --agenda-suave: #3a4a6b;
   --agenda-coluna: #ffffff;
-  --agenda-coluna-hoje: #f5f9fe;
-  --agenda-linha: #dfe7f1;
-  --agenda-barra: #3d7fc6;
-  --agenda-barra-forte: #0f2a4a;
-  --agenda-barra-fundo: #eaf2fb;
+  --agenda-coluna-hoje: rgb(157 213 250 / 0.1);
+  --agenda-linha: rgb(0 27 127 / 0.1);
+  --agenda-barra: var(--paleta-royal);
+  --agenda-barra-2: var(--paleta-eletrico);
+  --agenda-barra-3: var(--paleta-skyline);
+  --agenda-barra-4: var(--paleta-gelo);
+  --agenda-barra-forte: var(--paleta-navy);
+  --agenda-barra-fundo: rgb(157 213 250 / 0.25);
 }
 
 [data-tema="escuro"] .agenda-audiencias {
-  --agenda-marinho: #13284a;
-  --agenda-marinho-texto: #eef4fb;
-  --agenda-marinho-suave: #9fb6d4;
-  --agenda-azul: #5b9be0;
-  --agenda-medio: #4a86c9;
-  --agenda-claro: #2a4d78;
-  --agenda-gelo: #12223a;
-  --agenda-destaque: #8dbbf0;
-  --agenda-destaque-texto: #0b1626;
-  --agenda-cartao: #0f1c2e;
-  --agenda-cartao-borda: #223a59;
-  --agenda-cartao-pairar: #15263d;
-  --agenda-cartao-texto: #dce8f6;
-  --agenda-suave: #9bb3cf;
-  --agenda-coluna: #0b1626;
-  --agenda-coluna-hoje: #0e1d33;
-  --agenda-linha: #1c2f48;
-  --agenda-barra: #5b9be0;
-  --agenda-barra-forte: #a9cdf5;
-  --agenda-barra-fundo: #12223a;
+  --agenda-marinho: #000a33;
+  --agenda-marinho-texto: var(--paleta-gelo);
+  --agenda-marinho-suave: var(--paleta-skyline);
+  --agenda-titulo: var(--paleta-gelo);
+  --agenda-hoje: var(--paleta-skyline);
+  --agenda-hoje-texto: var(--paleta-navy);
+  --agenda-azul: var(--paleta-skyline);
+  --agenda-medio: var(--paleta-skyline);
+  --agenda-claro: var(--paleta-eletrico);
+  --agenda-gelo: rgb(52 157 255 / 0.12);
+  --agenda-destaque: var(--paleta-skyline);
+  --agenda-destaque-texto: var(--paleta-navy);
+  --agenda-cartao: #06205e;
+  --agenda-cartao-borda: rgb(52 157 255 / 0.35);
+  --agenda-cartao-pairar: #0a2b78;
+  --agenda-cartao-texto: #e6f3fe;
+  --agenda-suave: #a9c6e6;
+  --agenda-coluna: var(--paleta-navy);
+  --agenda-coluna-hoje: rgb(52 157 255 / 0.07);
+  --agenda-linha: rgb(157 213 250 / 0.12);
+  --agenda-barra: var(--paleta-skyline);
+  --agenda-barra-2: var(--paleta-gelo);
+  --agenda-barra-3: var(--paleta-eletrico);
+  --agenda-barra-4: var(--paleta-royal);
+  --agenda-barra-forte: var(--paleta-gelo);
+  --agenda-barra-fundo: rgb(157 213 250 / 0.1);
 }

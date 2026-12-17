@@ -3,7 +3,7 @@ import { useEffect } from "react";
 import { Button } from "@/ui/button";
 
 import { useRotuloDoTipo, useTituloDa } from "../../api/audiencias";
-import { DIA_E_HORA_POR_EXTENSO } from "../../datas";
+import { DATA_POR_EXTENSO, faixaDe } from "../../datas";
 import type { AudienciaDaLista } from "../../rotulos";
 import { PreparoDaGaveta } from "./preparo-da-gaveta";
 import { Sala, modalidade } from "./sala";
@@ -58,7 +58,7 @@ function Topo({ a, aoFechar }: { a: AudienciaDaLista; aoFechar: () => void }) {
         </h2>
         <p className="mt-0.5 truncate text-sm text-(--agenda-marinho-texto)">{a.cliente.nome}</p>
         <p className="mt-0.5 text-sm text-(--agenda-marinho-suave) first-letter:uppercase">
-          {DIA_E_HORA_POR_EXTENSO.format(new Date(a.dataHora))}
+          {DATA_POR_EXTENSO.format(new Date(a.dataHora))}, {faixaDe(a)}
         </p>
       </div>
       <button

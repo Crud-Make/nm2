@@ -166,3 +166,14 @@ const MES_E_ANO = new Intl.DateTimeFormat("pt-BR", {
 export function rotuloDoMes(mes: string): string {
   return MES_E_ANO.format(new Date(`${mes}-01T00:00:00Z`));
 }
+
+// fim previsto da audiência: o término informado ou, sem ele, uma hora depois do início (spec 081)
+export function fimDe(a: { dataHora: string; dataHoraFim?: string | null }): string {
+  if (a.dataHoraFim) return a.dataHoraFim;
+  return new Date(new Date(a.dataHora).getTime() + 60 * 60 * 1000).toISOString();
+}
+
+// "10:00–11:00"
+export function faixaDe(a: { dataHora: string; dataHoraFim?: string | null }): string {
+  return `${horaDe(a.dataHora)}–${horaDe(fimDe(a))}`;
+}
