@@ -75,7 +75,12 @@ function Coluna(
               width: `${100 / d.colunas}%`,
             }}
           >
-            <CartaoDaAgenda a={d.item} aoAbrir={p.aoAbrir} altura={altura - 2} />
+            <CartaoDaAgenda
+              a={d.item}
+              aoAbrir={p.aoAbrir}
+              altura={altura - 2}
+              estreito={d.colunas > 1}
+            />
           </div>
         );
       })}
