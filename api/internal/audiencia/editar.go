@@ -52,6 +52,7 @@ type corpoEditar struct {
 	Status        opcional `json:"status"`
 	AdvogadoID    opcional `json:"advogadoId"`
 	ColaboradorID opcional `json:"colaboradorId"`
+	Titulo        opcional `json:"titulo"`
 }
 
 // mudanca monta a edição ou devolve o título do erro e o status HTTP (400 formato, 422 regra).
@@ -62,6 +63,9 @@ func (c corpoEditar) mudanca(p *db.EditarAudienciaParams) (int, string) {
 	}
 	p.MudarLocal, p.Local, p.MudarLink, p.Link = c.Local.presente, c.Local.texto(), c.Link.presente, c.Link.texto()
 	p.MudarAdvogado, p.MudarColaborador = c.AdvogadoID.presente, c.ColaboradorID.presente
+	if p.MudarTitulo, p.Titulo = c.Titulo.presente, c.Titulo.texto(); utf8.RuneCountInString(p.Titulo.String) > tituloMax {
+		return http.StatusUnprocessableEntity, tituloTitulo
+	}
 	if p.MudarStatus = c.Status.presente; p.MudarStatus {
 		if c.Status.valor == nil || !status[*c.Status.valor] {
 			return http.StatusUnprocessableEntity, tituloStatus

@@ -164,6 +164,7 @@ type Audiencia struct {
 	ProximaProvidencia        pgtype.Text
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
+	Titulo                    pgtype.Text
 }
 
 type Aviso struct {

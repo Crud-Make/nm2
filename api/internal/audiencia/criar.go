@@ -36,12 +36,16 @@ const (
 	tituloProcesso   = "Processo não é do escritório"
 	tituloForaEquipe = "Cliente ou responsável não é do escritório"
 	tituloChave      = "Idempotency-Key inválida"
+	tituloTitulo     = "Título da audiência com mais de 200 caracteres"
 )
+
+// tituloMax é o maxLength do título (spec 080) e o CHECK da 0215.
+const tituloMax = 200
 
 // NovaAudiencia é a audiência já conferida; ChaveIdempotencia vazia = sem repetição protegida.
 type NovaAudiencia struct {
 	ClienteID, ProcessoID, AdvogadoID, ColaboradorID pgtype.UUID
-	NumeroProcesso, Tipo, Local, Link                string
+	NumeroProcesso, Tipo, Local, Link, Titulo        string
 	DataHora                                         time.Time
 	ChaveIdempotencia                                string
 }
@@ -107,7 +111,7 @@ func inserir(ctx context.Context, q *db.Queries, id sessao.Identidade, n NovaAud
 		TenantID: id.TenantID, ClienteID: n.ClienteID, ProcessoID: n.ProcessoID, NumeroProcessoManual: textoOuNulo(n.NumeroProcesso),
 		Tipo: n.Tipo, DataHora: pgtype.Timestamptz{Time: n.DataHora, Valid: true}, Local: textoOuNulo(n.Local),
 		Link: textoOuNulo(n.Link), AdvogadoID: n.AdvogadoID, ColaboradorID: n.ColaboradorID,
-		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia), CriadoPor: id.UsuarioID,
+		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia), CriadoPor: id.UsuarioID, Titulo: textoOuNulo(n.Titulo),
 	})
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
 		return a, ErrForaDoEscritorio // FK composta: cliente ou usuário de outro tenant
@@ -148,6 +152,7 @@ type corpoCriar struct {
 	Link           string `json:"link"`
 	AdvogadoID     string `json:"advogadoId"`
 	ColaboradorID  string `json:"colaboradorId"`
+	Titulo         string `json:"titulo"`
 }
 
 // formatoValido confere tamanhos e uuids opcionais do contrato (400).
@@ -161,7 +166,7 @@ func (c corpoCriar) formatoValido(n *NovaAudiencia) bool {
 // nova devolve a audiência conferida ou o título do 422; data no passado é aceita (A DEFINIR 4).
 func (c corpoCriar) nova(n *NovaAudiencia) string {
 	n.Tipo, n.NumeroProcesso = c.Tipo, strings.TrimSpace(c.NumeroProcesso)
-	n.Local, n.Link = strings.TrimSpace(c.Local), strings.TrimSpace(c.Link)
+	n.Local, n.Link, n.Titulo = strings.TrimSpace(c.Local), strings.TrimSpace(c.Link), strings.TrimSpace(c.Titulo)
 	if n.ProcessoID.Valid {
 		n.NumeroProcesso = "" // processo escolhido: o número vem dele
 	}
@@ -173,6 +178,8 @@ func (c corpoCriar) nova(n *NovaAudiencia) string {
 		return tituloTipo
 	case err != nil:
 		return tituloDataHora
+	case utf8.RuneCountInString(n.Titulo) > tituloMax:
+		return tituloTitulo
 	}
 	n.DataHora = d
 	return ""
