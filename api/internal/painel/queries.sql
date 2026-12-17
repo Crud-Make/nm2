@@ -79,3 +79,118 @@ WHERE p.tenant_id = @tenant_id AND p.situacao = 'aberta'
   AND p.vencimento BETWEEN @de_vencimento::date AND @ate_vencimento::date
 ORDER BY p.vencimento, p.numero
 LIMIT 6;
+
+-- Spec 088, painel da semana. A semana [inicio, fim) é segunda 00:00 a segunda seguinte 00:00 em America/Sao_Paulo e
+-- [hoje_de, hoje_ate) é o dia de hoje no mesmo fuso, as duas calculadas no Go. responsavel_id nulo = todas as tarefas
+-- (admin); preenchido = só as da pessoa (atendente), a mesma regra do painel jurídico.
+
+-- name: SemanaPorDia :many
+-- Quadro 1: audiências agendadas e prazos de tarefas não concluídas em cada dia da semana, 7 linhas com zero incluso.
+SELECT d::date AS dia,
+       (SELECT count(*) FROM audiencias a
+        WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.status = 'agendada'
+          AND a.data_hora >= d AT TIME ZONE 'America/Sao_Paulo'
+          AND a.data_hora < (d + interval '1 day') AT TIME ZONE 'America/Sao_Paulo')::bigint AS audiencias,
+       (SELECT count(*) FROM tarefas t
+        WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.status <> 'concluida'
+          AND (sqlc.narg(responsavel_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(responsavel_id)::uuid)
+          AND t.prazo >= d AT TIME ZONE 'America/Sao_Paulo'
+          AND t.prazo < (d + interval '1 day') AT TIME ZONE 'America/Sao_Paulo')::bigint AS prazos
+FROM generate_series(sqlc.arg(segunda)::date::timestamp, sqlc.arg(segunda)::date::timestamp + interval '6 days', interval '1 day') AS d
+ORDER BY d;
+
+-- name: SemanaProximasAudiencias :many
+-- Quadro 1: as até 6 audiências agendadas de agora até o fim da semana; sem título, o nome do cliente.
+SELECT a.id, a.data_hora::timestamptz AS data_hora,
+       coalesce(nullif(btrim(a.titulo), ''), c.nome, '')::text AS titulo, a.tipo, coalesce(a.link, '')::text AS link
+FROM audiencias a
+LEFT JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
+WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.status = 'agendada'
+  AND a.data_hora >= sqlc.arg(agora)::timestamptz AND a.data_hora < sqlc.arg(fim)::timestamptz
+ORDER BY a.data_hora, a.id
+LIMIT 6;
+
+-- name: SemanaFazer :one
+-- Quadro 2: tarefas de hoje, atrasadas, fatais (vencidas ou em até 48 h, regra da 045-A), concluídas hoje e os
+-- lembretes pendentes de quem pergunta.
+SELECT count(*) FILTER (WHERE t.status <> 'concluida' AND t.prazo >= sqlc.arg(hoje_de)::timestamptz
+                          AND t.prazo < sqlc.arg(hoje_ate)::timestamptz)::bigint AS hoje,
+       count(*) FILTER (WHERE t.status <> 'concluida' AND t.prazo < sqlc.arg(agora)::timestamptz)::bigint AS atrasadas,
+       count(*) FILTER (WHERE t.status <> 'concluida'
+                          AND t.prazo <= sqlc.arg(agora)::timestamptz + interval '48 hours')::bigint AS fatais,
+       count(*) FILTER (WHERE t.status = 'concluida' AND t.concluida_em >= sqlc.arg(hoje_de)::timestamptz
+                          AND t.concluida_em < sqlc.arg(hoje_ate)::timestamptz)::bigint AS concluidas_hoje,
+       (SELECT count(*) FROM lembretes l
+        WHERE l.tenant_id = sqlc.arg(tenant_id) AND l.para_usuario_id = sqlc.arg(usuario_id) AND l.status = 'pendente')::bigint AS lembretes
+FROM tarefas t
+WHERE t.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(responsavel_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(responsavel_id)::uuid);
+
+-- name: SemanaTarefas :many
+-- Quadro 2: até 6 tarefas não concluídas com prazo até o fim de hoje, as atrasadas primeiro e depois por prazo.
+SELECT t.id, t.descricao, t.prazo::timestamptz AS prazo, (t.prazo < sqlc.arg(agora)::timestamptz)::boolean AS atrasada,
+       coalesce(u.nome, '')::text AS responsavel_nome
+FROM tarefas t
+LEFT JOIN usuarios u ON u.tenant_id = t.tenant_id AND u.id = t.responsavel_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.status <> 'concluida' AND t.prazo < sqlc.arg(hoje_ate)::timestamptz
+  AND (sqlc.narg(responsavel_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(responsavel_id)::uuid)
+ORDER BY (t.prazo < sqlc.arg(agora)::timestamptz) DESC, t.prazo, t.id
+LIMIT 6;
+
+-- name: SemanaPastas :one
+-- Quadro 3: as regras do ResumirClientes da controladoria (spec 087) e as pastas não arquivadas por status.
+WITH pastas AS (
+    SELECT c.status, c.urgencia,
+           EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
+                   AND ib.status = 'pendente') AS documento_pendente,
+           EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                   AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                   AND t.prazo <= now() + interval '48 hours') AS prazo_fatal,
+           EXISTS (SELECT 1 FROM pendencias_cliente pc WHERE pc.tenant_id = c.tenant_id AND pc.cliente_id = c.id
+                   AND pc.resolvida_em IS NULL) AS pendencia_aberta,
+           EXISTS (SELECT 1 FROM clientes_eventos e WHERE e.tenant_id = c.tenant_id AND e.cliente_id = c.id
+                   AND e.tipo = 'status' AND e.para = 'concluido'
+                   AND e.criado_em >= sqlc.arg(inicio)::timestamptz) AS concluida_semana
+    FROM clientes c
+    WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.arquivado_em IS NULL
+)
+SELECT count(*) FILTER (WHERE status <> 'concluido' AND documento_pendente)::bigint AS pendentes_documento,
+       count(*) FILTER (WHERE status <> 'concluido' AND (prazo_fatal OR pendencia_aberta OR urgencia = 'urgente'))::bigint
+           AS precisam_atencao,
+       count(*) FILTER (WHERE status = 'concluido' AND concluida_semana)::bigint AS finalizadas_semana,
+       count(*) FILTER (WHERE status = 'falta_documento')::bigint AS falta_documento,
+       count(*) FILTER (WHERE status = 'em_andamento')::bigint AS em_andamento,
+       count(*) FILTER (WHERE status = 'pronto_para_protocolo')::bigint AS pronto_para_protocolo,
+       count(*) FILTER (WHERE status = 'feito_protocolo')::bigint AS feito_protocolo,
+       count(*) FILTER (WHERE status = 'concluido')::bigint AS concluido,
+       count(*) FILTER (WHERE status = 'acompanhar')::bigint AS acompanhar
+FROM pastas;
+
+-- name: SemanaComprovantesPorDia :many
+-- Quadro 4: comprovantes recebidos em cada dia da semana (recebido_em), sem os descartados; 7 linhas com zero incluso.
+SELECT d::date AS dia,
+       count(c.id)::bigint AS total,
+       count(c.id) FILTER (WHERE c.situacao = 'confirmado')::bigint AS confirmados,
+       count(c.id) FILTER (WHERE c.situacao = 'novo')::bigint AS a_confirmar,
+       coalesce(sum(c.valor_centavos), 0)::bigint AS centavos
+FROM generate_series(sqlc.arg(segunda)::date::timestamp, sqlc.arg(segunda)::date::timestamp + interval '6 days', interval '1 day') AS d
+LEFT JOIN comprovantes c ON c.tenant_id = sqlc.arg(tenant_id) AND c.situacao <> 'descartado'
+     AND c.recebido_em >= d AT TIME ZONE 'America/Sao_Paulo'
+     AND c.recebido_em < (d + interval '1 day') AT TIME ZONE 'America/Sao_Paulo'
+GROUP BY d
+ORDER BY d;
+
+-- name: SemanaParcelas :one
+-- Quadro 4: parcelas abertas ou pagas que vencem na semana (honorário não cancelado), clientes distintos pelo contato
+-- do honorário; atrasadas = abertas com vencimento antes de hoje.
+SELECT count(DISTINCT h.contato_id)::bigint AS clientes,
+       count(*)::bigint AS parcelas,
+       count(*) FILTER (WHERE p.situacao = 'paga')::bigint AS pagas,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.situacao = 'aberta'), 0)::bigint AS a_receber_centavos,
+       (SELECT count(*) FROM parcelas_honorario pa
+        JOIN honorarios ha ON ha.tenant_id = pa.tenant_id AND ha.id = pa.honorario_id AND ha.situacao <> 'cancelado'
+        WHERE pa.tenant_id = sqlc.arg(tenant_id) AND pa.situacao = 'aberta' AND pa.vencimento < sqlc.arg(hoje)::date)::bigint AS atrasadas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.situacao IN ('aberta', 'paga')
+  AND p.vencimento BETWEEN sqlc.arg(segunda)::date AND sqlc.arg(segunda)::date + 6;
