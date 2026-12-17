@@ -106,7 +106,7 @@ describe("InformeDaEquipe do admin", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Publicar informe" }));
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "até 500 caracteres",
+      "de 1 a 500 caracteres",
     );
   });
 

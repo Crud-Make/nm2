@@ -26,7 +26,7 @@ function quando(iso: string): string {
 }
 
 function erroDoEnvio(erro: unknown): string {
-  if (ehStatus(erro, 422)) return "Escreva o informe com até 500 caracteres.";
+  if (ehStatus(erro, 422)) return "O informe precisa ter de 1 a 500 caracteres.";
   if (ehStatus(erro, 403)) return "Só o admin escreve informes.";
   return "Não foi possível publicar o informe. Tente de novo.";
 }
