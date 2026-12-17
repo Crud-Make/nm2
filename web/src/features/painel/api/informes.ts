@@ -46,6 +46,7 @@ export function useEncerrarInforme() {
       );
       if (!response.ok) exigir({ error, response }, "encerrar informe");
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: CHAVE }),
+    // 404 = já encerrado por outro admin: recarregar tira da tela do mesmo jeito
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CHAVE }),
   });
 }
