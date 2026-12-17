@@ -6,12 +6,14 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { usePainelJuridico, type PainelJuridico as Dados } from "../api/juridico";
 import { diaEmSaoPaulo } from "../formatacao";
+import { InformeDaEquipe } from "./informe-da-equipe";
 import { ProximaAudienciaCard } from "./proxima-audiencia";
 import { ResumoDoDiaCartao } from "./resumo-do-dia";
 import { SaudacaoDoPainel } from "./saudacao";
 import { AbaGeral } from "./juridico-geral";
 import { AbaProdutividade } from "./juridico-produtividade";
 import { ListaDeTarefas, type FiltroDaLista } from "./juridico-tarefas";
+import { QuadrosDaSemana } from "./semana/quadros-da-semana";
 
 type Aba = "visao-geral" | "lista" | "produtividade";
 const ABAS: [Aba, string][] = [
@@ -44,6 +46,8 @@ function Corpo({ dados, admin }: { dados: Dados; admin: boolean }) {
   const [filtro, setFiltro] = useState<FiltroDaLista>("todas");
   return (
     <>
+      <InformeDaEquipe admin={admin} />
+      <QuadrosDaSemana />
       <ProximaAudienciaCard />
       <ResumoDoDiaCartao />
       <Abas aba={aba} aoMudar={setAba} />
@@ -80,6 +84,7 @@ function useAtualizarAoMudar() {
       qc.getMutationCache().subscribe((ev) => {
         if (ev.type === "updated" && ev.action.type === "success") {
           void qc.invalidateQueries({ queryKey: ["painel", "juridico"] });
+          void qc.invalidateQueries({ queryKey: ["painel", "semana"] });
         }
       }),
     [qc],

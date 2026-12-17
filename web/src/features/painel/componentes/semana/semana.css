@@ -1,0 +1,190 @@
+/* Quadros da semana do Meu Painel (spec 088). Paleta da plataforma (.claude/rules/telas.md):
+   Navy #00041c, Royal #001b7f, Electric #0045d5, Skyline #349dff, Ice #9dd5fa.
+   Contraste: #001b7f sobre branco 14,6:1; #0045d5 sobre branco 7,3:1; #9dd5fa sobre #00041c 13,3:1. */
+.semana {
+  --s-navy: #00041c;
+  --s-royal: #001b7f;
+  --s-eletrico: #0045d5;
+  --s-skyline: #349dff;
+  --s-gelo: #9dd5fa;
+  --s-trilho: rgb(157 213 250 / 0.28);
+  --s-neutro: #c3cad8;
+  --s-borda: rgb(0 27 127 / 0.12);
+  --s-texto-suave: #3a4a6b;
+}
+[data-tema="escuro"] .semana {
+  --s-trilho: rgb(157 213 250 / 0.12);
+  --s-neutro: #3b4560;
+  --s-borda: rgb(157 213 250 / 0.14);
+  --s-texto-suave: #a9bad6;
+}
+
+.semana-quadro {
+  --tom: var(--s-royal);
+  --tom-2: var(--s-skyline);
+  --tom-texto: var(--s-royal);
+  --tom-fundo: rgb(0 27 127 / 0.05);
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--s-borda);
+  border-radius: 14px;
+  background: radial-gradient(120% 80% at 100% 0%, var(--tom-fundo), transparent 60%), var(--card);
+  box-shadow: 0 1px 2px rgb(0 4 28 / 0.06);
+}
+.semana-quadro::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: var(--tom);
+}
+.semana-quadro[data-tom="eletrico"] {
+  --tom: var(--s-eletrico);
+  --tom-2: var(--s-gelo);
+  --tom-texto: var(--s-eletrico);
+  --tom-fundo: rgb(0 69 213 / 0.07);
+}
+.semana-quadro[data-tom="skyline"] {
+  --tom: var(--s-skyline);
+  --tom-2: var(--s-royal);
+  --tom-texto: var(--s-navy);
+  --tom-fundo: rgb(52 157 255 / 0.09);
+}
+.semana-quadro[data-tom="gelo"] {
+  --tom: var(--s-eletrico);
+  --tom-2: var(--s-gelo);
+  --tom-texto: var(--s-royal);
+  --tom-fundo: rgb(157 213 250 / 0.32);
+}
+[data-tema="escuro"] .semana-quadro {
+  --tom: var(--s-skyline);
+  --tom-2: var(--s-gelo);
+  --tom-texto: var(--s-gelo);
+  --tom-fundo: rgb(0 27 127 / 0.55);
+  background: radial-gradient(120% 80% at 100% 0%, var(--tom-fundo), transparent 65%), var(--card);
+}
+[data-tema="escuro"] .semana-quadro[data-tom="eletrico"] {
+  --tom: #3f7bff;
+  --tom-fundo: rgb(0 69 213 / 0.4);
+}
+[data-tema="escuro"] .semana-quadro[data-tom="skyline"] {
+  --tom: var(--s-skyline);
+  --tom-2: #3f7bff;
+  --tom-fundo: rgb(52 157 255 / 0.22);
+}
+[data-tema="escuro"] .semana-quadro[data-tom="gelo"] {
+  --tom: var(--s-gelo);
+  --tom-2: var(--s-skyline);
+  --tom-fundo: rgb(157 213 250 / 0.16);
+}
+
+.semana-titulo {
+  color: var(--tom-texto);
+}
+.semana-numero {
+  color: var(--tom-texto);
+  font-variant-numeric: tabular-nums;
+}
+.semana-suave {
+  color: var(--s-texto-suave);
+}
+.semana-link {
+  color: var(--s-eletrico);
+}
+[data-tema="escuro"] .semana-link {
+  color: var(--s-skyline);
+}
+.semana-link:hover {
+  text-decoration: underline;
+}
+.semana-linha + .semana-linha {
+  border-top: 1px solid var(--s-borda);
+}
+
+/* entrada: barras e área crescem, rosca e anel desenham */
+.semana-cresce {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: semana-cresce 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.semana-desenha {
+  animation: semana-desenha 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+.semana-pulso {
+  animation: semana-pulso 2.4s ease-in-out infinite;
+}
+.semana-vivo {
+  animation: semana-vivo 2s ease-in-out infinite;
+}
+
+@keyframes semana-cresce {
+  from {
+    transform: scaleY(0);
+  }
+}
+@keyframes semana-desenha {
+  from {
+    stroke-dashoffset: var(--semana-de, 100);
+  }
+}
+@keyframes semana-pulso {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+@keyframes semana-vivo {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(52 157 255 / 0.5);
+  }
+  50% {
+    box-shadow: 0 0 0 4px rgb(52 157 255 / 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .semana-cresce,
+  .semana-desenha,
+  .semana-pulso,
+  .semana-vivo {
+    animation: none;
+  }
+}
+
+/* séries e escala sequencial dos gráficos (Royal → Electric → Skyline → Ice + neutro) */
+.semana {
+  --s-serie-1: var(--s-royal);
+  --s-serie-2: var(--s-skyline);
+  --s-esc-1: var(--s-royal);
+  --s-esc-2: var(--s-eletrico);
+  --s-esc-3: var(--s-skyline);
+  --s-esc-4: var(--s-gelo);
+  --s-esc-5: #6b7fb8;
+}
+[data-tema="escuro"] .semana {
+  --s-serie-1: var(--s-skyline);
+  --s-serie-2: var(--s-gelo);
+  --s-esc-1: #2f63f0;
+  --s-esc-2: var(--s-skyline);
+  --s-esc-3: var(--s-gelo);
+  --s-esc-4: #dff1fd;
+  --s-esc-5: #5a6ea8;
+}
+
+/* atenção e erro só com texto junto */
+.semana-atencao {
+  color: #b45309;
+}
+.semana-erro {
+  color: #b91c1c;
+}
+[data-tema="escuro"] .semana-atencao {
+  color: #fbbf24;
+}
+[data-tema="escuro"] .semana-erro {
+  color: #f87171;
+}
