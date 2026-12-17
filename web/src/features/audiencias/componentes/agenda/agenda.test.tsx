@@ -6,7 +6,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 
 import type { AudienciaDaLista } from "../../rotulos";
 import { audienciaDeExemplo, handlersBasicos, testemunhaDeExemplo } from "../../teste/dados";
-import { AgendaDaSemana } from "./agenda-da-semana";
+import { AgendaDeAudiencias } from "./agenda-de-audiencias";
 
 const servidor = setupServer();
 beforeAll(() => {
@@ -21,7 +21,10 @@ afterAll(() => {
   vi.useRealTimers();
 });
 
-const comSala: AudienciaDaLista = { ...audienciaDeExemplo, link: "https://sala.exemplo.com/123" };
+const comSala: AudienciaDaLista = {
+  ...audienciaDeExemplo,
+  link: "https://sala.exemplo.com/123",
+};
 const preparoDeExemplo = {
   modo: "livre",
   titulo: "Contradições entre inicial e contestação",
@@ -38,36 +41,39 @@ function montar(itens: AudienciaDaLista[] = [comSala]) {
       HttpResponse.json({ itens: [testemunhaDeExemplo] }),
     ),
   );
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   const aoAbrirPagina = vi.fn();
   render(
     <QueryClientProvider client={queryClient}>
-      <AgendaDaSemana filtros={{}} aoAbrirPagina={aoAbrirPagina} />
+      <AgendaDeAudiencias aoAbrirPagina={aoAbrirPagina} aoNovaEm={vi.fn()} />
     </QueryClientProvider>,
   );
   return aoAbrirPagina;
 }
 
 async function abrirGaveta() {
-  fireEvent.click(await screen.findByRole("button", { name: "14:00 Cliente Exemplo" }));
+  // a semana tem a lista do celular e a grade do computador; o primeiro cartão basta
+  const [cartao] = await screen.findAllByRole("button", {
+    name: "14:00 Conciliação · Cliente Exemplo",
+  });
+  if (cartao === undefined) throw new Error("cartão não achado");
+  fireEvent.click(cartao);
   return screen.getByRole("dialog");
 }
 
-describe("AgendaDaSemana", () => {
+describe("AgendaDeAudiencias", () => {
   it("mostra a semana com o cartão, o dia de hoje e o link da sala em outra aba", async () => {
     montar();
-    expect(await screen.findByText("Cliente Exemplo")).toBeTruthy();
+    expect((await screen.findAllByText("Conciliação · Cliente Exemplo")).length).toBeGreaterThan(0);
     expect(screen.getByText(/09 a 15 de novembro de 2026/)).toBeTruthy();
     expect(document.querySelector('[aria-current="date"]')?.textContent).toMatch(/10/);
-    const sala = screen.getByRole("link", { name: "Entrar na sala" });
+    const [sala] = screen.getAllByRole("link", { name: "Entrar na sala" });
+    if (sala === undefined) throw new Error("sala não achada");
     expect(sala.getAttribute("href")).toBe(comSala.link);
     expect(sala.getAttribute("target")).toBe("_blank");
     expect(sala.getAttribute("rel")).toMatch(/noopener/);
-  });
-
-  it("semana vazia mostra a frase", async () => {
-    montar([]);
-    expect(await screen.findByText("Nenhuma audiência nesta semana")).toBeTruthy();
   });
 
   it("clique no cartão abre a gaveta com testemunhas e Abrir audiência", async () => {
@@ -131,8 +137,33 @@ describe("AgendaDaSemana", () => {
       ),
     );
     const gaveta = await abrirGaveta();
-    fireEvent.click(within(gaveta).getByRole("button", { name: "Perguntas para as testemunhas" }));
+    fireEvent.click(
+      within(gaveta).getByRole("button", {
+        name: "Perguntas para as testemunhas",
+      }),
+    );
     expect(await within(gaveta).findByText(/ainda não foi conectada/)).toBeTruthy();
     expect(within(gaveta).getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+  });
+});
+
+describe("Semana vazia e título", () => {
+  it("semana vazia mostra a frase", async () => {
+    montar([]);
+    expect(await screen.findByText("Nenhuma audiência nesta semana.")).toBeTruthy();
+  });
+
+  it("título livre aparece no cartão e na gaveta, com o cliente embaixo", async () => {
+    montar([{ ...comSala, titulo: "Instrução com duas testemunhas" }]);
+    const [cartao] = await screen.findAllByRole("button", {
+      name: "14:00 Instrução com duas testemunhas",
+    });
+    if (cartao === undefined) throw new Error("cartão não achado");
+    fireEvent.click(cartao);
+    const gaveta = screen.getByRole("dialog");
+    expect(
+      within(gaveta).getByRole("heading", { name: "Instrução com duas testemunhas" }),
+    ).toBeTruthy();
+    expect(within(gaveta).getByText("Cliente Exemplo")).toBeTruthy();
   });
 });

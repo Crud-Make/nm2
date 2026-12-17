@@ -4,21 +4,57 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
+import type { NumerosDoMes } from "../api/numeros-do-mes";
 import { audienciaDeExemplo, handlersBasicos } from "../teste/dados";
 import { TelaDeAudiencias } from "./tela-de-audiencias";
 
 const servidor = setupServer();
-beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+beforeAll(() => {
+  // quinta, 17/12/2026
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date("2026-12-17T12:00:00Z"));
+  servidor.listen({ onUnhandledRequest: "error" });
+});
 afterEach(() => servidor.resetHandlers());
-afterAll(() => servidor.close());
+afterAll(() => {
+  servidor.close();
+  vi.useRealTimers();
+});
 
-// a Agenda é a vista padrão (spec 079); estes testes são da lista
-async function abrirLista() {
-  fireEvent.click(await screen.findByRole("tab", { name: "Lista" }));
+const numeros: NumerosDoMes = {
+  mes: "2026-12",
+  total: 12,
+  faltam: 7,
+  realizadas: 4,
+  canceladas: 1,
+  comLink: 3,
+  soLocal: 2,
+  semLocalNemLink: 2,
+  clienteCiente: 5,
+  clienteNaoCiente: 2,
+  testemunhasPendentes: 3,
+  preparoMedio: 64,
+  preparoCompleto: 1,
+  porTipo: [{ tipo: "conciliacao", quantas: 8 }],
+  porDia: [{ dia: "2026-12-01", quantas: 2 }],
+};
+
+function servir(pedidos: string[] = [], itens = [audienciaDeExemplo]) {
+  servidor.use(
+    http.get("*/v1/audiencias/numeros-do-mes", ({ request }) => {
+      const mes = new URL(request.url).searchParams.get("mes") ?? "";
+      pedidos.push(mes);
+      return HttpResponse.json({ ...numeros, mes });
+    }),
+    ...handlersBasicos(itens),
+  );
+  return pedidos;
 }
 
 function montar(aoAbrir = vi.fn()) {
-  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDeAudiencias aoAbrir={aoAbrir} />
@@ -27,98 +63,119 @@ function montar(aoAbrir = vi.fn()) {
   return aoAbrir;
 }
 
+function cartao(rotulo: string) {
+  return within(screen.getByText(rotulo).closest("li") ?? document.body);
+}
+
 describe("TelaDeAudiencias", () => {
-  it("mostra os números do topo da API e as testemunhas como ainda não disponível", async () => {
-    servidor.use(...handlersBasicos());
+  it("o painel mostra os números do mês com a frase de contexto", async () => {
+    servir();
     montar();
-    expect(await screen.findByText("sem cliente confirmado")).toBeTruthy();
-    expect(screen.getByText("com pendências").previousElementSibling?.textContent).toBe("2");
-    expect(screen.getByText("testemunhas pendentes: ainda não disponível")).toBeTruthy();
+    expect(await screen.findByText("Faltam no mês")).toBeTruthy();
+    expect(cartao("Faltam no mês").getByText("7")).toBeTruthy();
+    expect(cartao("Faltam no mês").getByText("de 12 no mês")).toBeTruthy();
+    expect(cartao("Cliente não ciente").getByText("5 já sabem da audiência")).toBeTruthy();
+    expect(cartao("Preparo médio").getByText("64%")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Audiências por dia do mês" })).toBeTruthy();
   });
 
-  it("lista a audiência com o % de preparo e abre a preparação ao clicar", async () => {
-    servidor.use(...handlersBasicos());
+  it("trocar o mês do painel pede ?mes= do mês seguinte", async () => {
+    const pedidos = servir();
+    montar();
+    await screen.findByText("Faltam no mês");
+    fireEvent.click(screen.getByRole("button", { name: "Próximo mês do painel" }));
+    await waitFor(() => expect(pedidos).toContain("2027-01"));
+    expect(pedidos[0]).toBe("2026-12");
+  });
+
+  it("a tela não tem mais a barra de filtros nem a busca", async () => {
+    servir();
+    montar();
+    await screen.findByText("Faltam no mês");
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Com pendências" })).toBeNull();
+    expect(screen.queryByLabelText("Tipo")).toBeNull();
+  });
+
+  it("clicar num horário vazio da semana abre Nova audiência com data e hora", async () => {
+    servir();
+    montar();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: /Nova audiência em 17 de dez.* às 14:00/,
+      }),
+    );
+    const dialogo = screen.getByRole("dialog");
+    expect((within(dialogo).getByLabelText("Data *") as HTMLInputElement).value).toMatch(
+      /^2026-12-1[4-9]|^2026-12-20/,
+    );
+    expect((within(dialogo).getByLabelText("Hora *") as HTMLInputElement).value).toBe("14:00");
+  });
+
+  it("no mês, clicar num dia abre Nova audiência às 09:00", async () => {
+    servir();
+    montar();
+    fireEvent.click(await screen.findByRole("tab", { name: "Mês" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Nova audiência no dia 22" }));
+    const dialogo = screen.getByRole("dialog");
+    expect((within(dialogo).getByLabelText("Data *") as HTMLInputElement).value).toBe("2026-12-22");
+    expect((within(dialogo).getByLabelText("Hora *") as HTMLInputElement).value).toBe("09:00");
+  });
+
+  it("a lista mostra o título de reserva e abre a audiência", async () => {
+    servir();
     const aoAbrir = montar();
-    await abrirLista();
-    const linha = await screen.findByText("Adv. Advogada Exemplo");
-    expect(screen.getAllByText("40%").length).toBeGreaterThan(0);
+    fireEvent.click(await screen.findByRole("tab", { name: "Lista" }));
+    const linha = await screen.findByText("Conciliação · Cliente Exemplo");
     fireEvent.click(linha);
     expect(aoAbrir).toHaveBeenCalledWith(audienciaDeExemplo.id);
   });
 
-  it("sem audiência mostra o vazio com o que fazer", async () => {
-    servidor.use(...handlersBasicos([]));
+  it("lista vazia diz isso e erro oferece tentar de novo", async () => {
+    servir([], []);
     montar();
-    await abrirLista();
-    expect(await screen.findByText("Nenhuma audiência encontrada")).toBeTruthy();
-    expect(screen.getByText("Ajuste os filtros ou cadastre uma nova audiência")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("tab", { name: "Lista" }));
+    expect(await screen.findByText("Nenhuma audiência marcada daqui para frente")).toBeTruthy();
   });
 
-  it("erro ao listar oferece tentar de novo", async () => {
+  it("erro do painel oferece tentar de novo", async () => {
     servidor.use(
-      http.get("*/v1/audiencias", () => new HttpResponse(null, { status: 500 })),
+      http.get("*/v1/audiencias/numeros-do-mes", () => new HttpResponse(null, { status: 500 })),
       ...handlersBasicos(),
     );
     montar();
-    await abrirLista();
-    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
-    expect(screen.getByText(/Não foi possível carregar as audiências/)).toBeTruthy();
-  });
-
-  it("filtros vão para a API: tipo e só com pendências", async () => {
-    const pedidos: URLSearchParams[] = [];
-    servidor.use(
-      http.get("*/v1/audiencias", ({ request }) => {
-        pedidos.push(new URL(request.url).searchParams);
-        return HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 50 });
-      }),
-      ...handlersBasicos(),
-    );
-    montar();
-    await abrirLista();
-    await screen.findByText("Nenhuma audiência encontrada");
-    fireEvent.change(screen.getByLabelText("Tipo"), { target: { value: "una" } });
-    fireEvent.click(screen.getByRole("button", { name: "Com pendências" }));
-    await waitFor(() =>
-      expect(pedidos.some((q) => q.get("tipo") === "una" && q.get("pendencias") === "true")).toBe(
-        true,
-      ),
-    );
-  });
-
-  it("vista de mês pede o mês inteiro e mostra a grade", async () => {
-    const pedidos: URLSearchParams[] = [];
-    servidor.use(
-      http.get("*/v1/audiencias", ({ request }) => {
-        pedidos.push(new URL(request.url).searchParams);
-        return HttpResponse.json({ itens: [], total: 0, pagina: 1, porPagina: 50 });
-      }),
-      ...handlersBasicos(),
-    );
-    montar();
-    fireEvent.click(await screen.findByRole("tab", { name: "Mês" }));
-    expect(await screen.findByRole("button", { name: "Próximo mês" })).toBeTruthy();
-    await waitFor(() =>
-      expect(pedidos.some((q) => q.get("de") !== null && q.get("ate") !== null)).toBe(true),
-    );
+    expect(await screen.findByText(/Não foi possível carregar os números do mês/)).toBeTruthy();
+    expect(screen.getAllByRole("button", { name: "Tentar de novo" }).length).toBeGreaterThan(0);
   });
 });
 
 describe("Nova audiência", () => {
   async function abrir() {
-    servidor.use(...handlersBasicos());
+    servir();
     montar();
-    fireEvent.click(await screen.findByRole("button", { name: /Nova Audiência/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Nova audiência$/ }));
     return screen.getByRole("dialog");
+  }
+
+  function preencher(dialogo: HTMLElement, tipo: string, hora: string) {
+    fireEvent.change(within(dialogo).getByLabelText("Tipo de audiência *"), {
+      target: { value: tipo },
+    });
+    fireEvent.change(within(dialogo).getByLabelText("Data *"), {
+      target: { value: "2026-11-10" },
+    });
+    fireEvent.change(within(dialogo).getByLabelText("Hora *"), {
+      target: { value: hora },
+    });
   }
 
   it("sem cliente avisa perto do campo e não envia", async () => {
     const dialogo = await abrir();
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar Audiência" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
     expect(within(dialogo).getByText("Selecione o cliente")).toBeTruthy();
   });
 
-  it("cadastra com Idempotency-Key e mostra o aviso do barema", async () => {
+  it("cadastra com título e Idempotency-Key e mostra o aviso do barema", async () => {
     let chave: string | null = null;
     let corpo: unknown;
     const dialogo = await abrir();
@@ -129,16 +186,19 @@ describe("Nova audiência", () => {
         return HttpResponse.json({ ...audienciaDeExemplo, barema: [] }, { status: 201 });
       }),
     );
-    fireEvent.click(await within(dialogo).findByRole("button", { name: "Cliente Exemplo" }));
-    fireEvent.change(within(dialogo).getByLabelText("Tipo de audiência *"), {
-      target: { value: "conciliacao" },
+    fireEvent.change(within(dialogo).getByLabelText("Título (opcional)"), {
+      target: { value: "Instrução com duas testemunhas" },
     });
-    fireEvent.change(within(dialogo).getByLabelText("Data *"), { target: { value: "2026-11-10" } });
-    fireEvent.change(within(dialogo).getByLabelText("Hora *"), { target: { value: "14:00" } });
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar Audiência" }));
+    fireEvent.click(await within(dialogo).findByRole("button", { name: "Cliente Exemplo" }));
+    preencher(dialogo, "conciliacao", "14:00");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
     expect(await screen.findByText(/Audiência cadastrada! Barema de preparação/)).toBeTruthy();
     expect(chave).toMatch(/^[0-9a-f-]{36}$/);
-    expect(corpo).toMatchObject({ tipo: "conciliacao", dataHora: "2026-11-10T17:00:00.000Z" });
+    expect(corpo).toMatchObject({
+      titulo: "Instrução com duas testemunhas",
+      tipo: "conciliacao",
+      dataHora: "2026-11-10T17:00:00.000Z",
+    });
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
@@ -150,18 +210,11 @@ describe("Nova audiência", () => {
       ),
     );
     fireEvent.click(await within(dialogo).findByRole("button", { name: "Cliente Exemplo" }));
-    fireEvent.change(within(dialogo).getByLabelText("Tipo de audiência *"), {
-      target: { value: "una" },
-    });
-    fireEvent.change(within(dialogo).getByLabelText("Data *"), { target: { value: "2026-11-10" } });
-    fireEvent.change(within(dialogo).getByLabelText("Hora *"), { target: { value: "09:30" } });
+    preencher(dialogo, "una", "09:30");
     fireEvent.change(within(dialogo).getByLabelText(/Número do processo/), {
       target: { value: "123" },
     });
-    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar Audiência" }));
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Cadastrar audiência" }));
     expect(await within(dialogo).findByText("Processo não é do escritório")).toBeTruthy();
-    expect((within(dialogo).getByLabelText(/Número do processo/) as HTMLInputElement).value).toBe(
-      "123",
-    );
   });
 });

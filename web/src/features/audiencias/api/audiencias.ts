@@ -3,7 +3,7 @@ import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tansta
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
-import { TIPOS, type TipoAudiencia } from "../rotulos";
+import { TIPOS, type AudienciaDaLista, type TipoAudiencia } from "../rotulos";
 
 type Consulta = NonNullable<paths["/v1/audiencias"]["get"]["parameters"]["query"]>;
 export type FiltrosDaApi = Pick<
@@ -18,7 +18,7 @@ export type EdicaoDaAudiencia =
 export const chaves = {
   raiz: ["audiencias"] as const,
   lista: (filtros: FiltrosDaApi) => ["audiencias", "lista", filtros] as const,
-  resumo: ["audiencias", "resumo"] as const,
+  numeros: (mes: string) => ["audiencias", "numeros", mes] as const,
   detalhe: (id: string) => ["audiencias", "detalhe", id] as const,
   equipe: ["audiencias", "equipe"] as const,
   clientes: (busca: string) => ["audiencias", "clientes", busca] as const,
@@ -29,30 +29,27 @@ export function useAudiencias(filtros: FiltrosDaApi) {
     queryKey: chaves.lista(filtros),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/audiencias", { params: { query: { ...filtros, porPagina: 50 } } }),
+        await cliente.GET("/v1/audiencias", {
+          params: { query: { ...filtros, porPagina: 50 } },
+        }),
         "listar audiências",
       ),
     placeholderData: keepPreviousData,
   });
 }
 
-// a próxima agendada, para o destaque do topo
+// a próxima agendada, para a semana vazia apontar para ela
 export function useProximaAudiencia() {
   return useQuery({
     queryKey: chaves.lista({ proximas: true }),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/audiencias", { params: { query: { proximas: true } } }),
+        await cliente.GET("/v1/audiencias", {
+          params: { query: { proximas: true } },
+        }),
         "listar audiências",
       ),
     select: (pagina) => pagina.itens[0],
-  });
-}
-
-export function useResumo() {
-  return useQuery({
-    queryKey: chaves.resumo,
-    queryFn: async () => exigir(await cliente.GET("/v1/audiencias/resumo"), "ver os números"),
   });
 }
 
@@ -81,7 +78,9 @@ export function useClientes(busca: string) {
     queryFn: async () =>
       exigir(
         await cliente.GET("/v1/clientes", {
-          params: { query: { busca: busca === "" ? undefined : busca, porPagina: 8 } },
+          params: {
+            query: { busca: busca === "" ? undefined : busca, porPagina: 8 },
+          },
         }),
         "buscar clientes",
       ),
@@ -111,7 +110,10 @@ export function useEditarAudiencia(id: string) {
   return useMutation({
     mutationFn: async (edicao: EdicaoDaAudiencia) =>
       exigir(
-        await cliente.PATCH("/v1/audiencias/{id}", { params: { path: { id } }, body: edicao }),
+        await cliente.PATCH("/v1/audiencias/{id}", {
+          params: { path: { id } },
+          body: edicao,
+        }),
         "editar audiência",
       ),
     onSuccess: (audiencia) => {
@@ -127,7 +129,9 @@ export function useTiposDeAudiencia() {
     queryKey: ["audiencias", "tipos"],
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo: "tipo_audiencia" } } }),
+        await cliente.GET("/v1/listas/{tipo}", {
+          params: { path: { tipo: "tipo_audiencia" } },
+        }),
         "ler tipos de audiência",
       ).filter((o) => o.ativa),
   });
@@ -137,4 +141,13 @@ export function useTiposDeAudiencia() {
 export function useRotuloDoTipo(): (chave: TipoAudiencia) => string {
   const { data = [] } = useTiposDeAudiencia();
   return (chave) => data.find((o) => o.chave === chave)?.rotulo ?? TIPOS[chave] ?? chave;
+}
+
+// spec 080, item 4: o título livre; sem ele, "<Tipo> · <Cliente>" (o cliente nunca é o título sozinho)
+export function useTituloDa(): (a: AudienciaDaLista) => string {
+  const tipo = useRotuloDoTipo();
+  return (a) => {
+    const titulo = a.titulo?.trim() ?? "";
+    return titulo === "" ? `${tipo(a.tipo)} · ${a.cliente.nome}` : titulo;
+  };
 }
