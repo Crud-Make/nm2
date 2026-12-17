@@ -17,13 +17,15 @@ import (
 // corpoMax é o corpo-max do POST do clique no contrato (x-limites: 256 bytes).
 const corpoMax = 256
 
-// Rotas entrega o Meu Painel Empresarial (049-A), o Jurídico (049-B) e o registro do clique em cartão, com sessão e limite do contrato.
+// Rotas entrega o Meu Painel Empresarial (049-A), o Jurídico (049-B), a semana (088) e o registro do clique em cartão, com sessão e limite do contrato.
 func Rotas(v sessao.Validador, b Banco, nomes Nomes) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/painel/empresarial",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), empresarialHTTP(b, nomes))},
 		{Metodo: http.MethodGet, Caminho: "/v1/painel/juridico",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), juridicoHTTP(b, nomes))},
+		{Metodo: http.MethodGet, Caminho: "/v1/painel/semana",
+			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), semanaHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/painel/cartao-clicado",
 			Handler: limitarCorpo(sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), cliqueHTTP(b)))},
 	}

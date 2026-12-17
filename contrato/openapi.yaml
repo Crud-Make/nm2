@@ -4127,6 +4127,105 @@ components:
             tarefas: { type: integer }
             movimentacoes: { type: integer }
             conversasAguardando: { type: integer }
+    Informe:
+      type: object
+      description: recado do admin para toda a equipe, no topo do Meu Painel (spec 088)
+      required: [id, texto, autorNome, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        texto: { type: string, maxLength: 500 }
+        autorNome: { type: string, description: "nome de quem escreveu; vazio se o usuário foi apagado" }
+        criadoEm: { type: string, format: date-time }
+    PainelDaSemana:
+      type: object
+      description: "os quatro quadros do Meu Painel, semana de segunda a domingo em America/Sao_Paulo (spec 088). Campos *Centavos só para admin."
+      required: [inicio, fim, hoje, audiencias, fazer, pastas, financeiro]
+      properties:
+        inicio: { type: string, format: date, description: segunda da semana }
+        fim: { type: string, format: date, description: domingo da semana }
+        hoje: { type: string, format: date }
+        audiencias:
+          type: object
+          required: [total, porDia, proximas]
+          properties:
+            total: { type: integer, description: audiências agendadas na semana }
+            porDia:
+              type: array
+              minItems: 7
+              maxItems: 7
+              description: seg..dom
+              items:
+                type: object
+                required: [dia, audiencias, prazos]
+                properties:
+                  dia: { type: string, format: date }
+                  audiencias: { type: integer }
+                  prazos: { type: integer, description: "tarefas não concluídas com prazo no dia, na visão de quem pergunta" }
+            proximas:
+              type: array
+              maxItems: 6
+              description: audiências agendadas de agora até domingo, da mais próxima
+              items:
+                type: object
+                required: [id, dataHora, titulo]
+                properties:
+                  id: { type: string, format: uuid }
+                  dataHora: { type: string, format: date-time }
+                  titulo: { type: string, description: "título da audiência ou, sem título, o nome do cliente" }
+                  tipo: { type: string }
+                  link: { type: string }
+        fazer:
+          type: object
+          required: [hoje, atrasadas, fatais, concluidasHoje, lembretes, tarefas]
+          properties:
+            hoje: { type: integer, description: "tarefas não concluídas com prazo hoje" }
+            atrasadas: { type: integer, description: "não concluídas com prazo antes de agora" }
+            fatais: { type: integer, description: "não concluídas com prazo vencido ou em até 48 h (regra da 045-A)" }
+            concluidasHoje: { type: integer }
+            lembretes: { type: integer, description: lembretes pendentes para quem pergunta }
+            tarefas:
+              type: array
+              maxItems: 6
+              description: atrasadas primeiro, depois as de hoje por prazo
+              items:
+                type: object
+                required: [id, titulo, prazo, atrasada]
+                properties:
+                  id: { type: string, format: uuid }
+                  titulo: { type: string }
+                  prazo: { type: string, format: date-time }
+                  atrasada: { type: boolean }
+                  responsavelNome: { type: string }
+        pastas:
+          type: object
+          required: [pendentesDocumento, precisamAtencao, finalizadasSemana, porStatus]
+          properties:
+            pendentesDocumento: { type: integer, description: mesma regra de pastasComDocumentoPendente (spec 087) }
+            precisamAtencao: { type: integer, description: mesma regra da spec 087 }
+            finalizadasSemana: { type: integer, description: mesma regra da spec 087 }
+            porStatus:
+              type: array
+              description: pastas não arquivadas por status, todos os 6 status (zero incluso)
+              items:
+                type: object
+                required: [status, total]
+                properties:
+                  status: { $ref: "#/components/schemas/StatusCliente" }
+                  total: { type: integer }
+        financeiro:
+          type: object
+          required: [comprovantes, confirmados, aConfirmar, comprovantesPorDia, clientesAPagar, parcelasNaSemana, parcelasPagas, atrasadas]
+          properties:
+            comprovantes: { type: integer, description: "comprovantes recebidos na semana (recebido_em), menos descartados" }
+            comprovantesCentavos: { type: integer, format: int64, description: soma dos valores lidos; só admin }
+            confirmados: { type: integer }
+            aConfirmar: { type: integer, description: situação novo }
+            comprovantesPorDia: { type: array, minItems: 7, maxItems: 7, items: { type: integer }, description: seg..dom }
+            clientesAPagar: { type: integer, description: "clientes distintos com parcela (aberta ou paga) vencendo na semana" }
+            parcelasNaSemana: { type: integer }
+            parcelasPagas: { type: integer, description: dessas, já pagas }
+            aReceberCentavos: { type: integer, format: int64, description: "soma das parcelas da semana ainda abertas; só admin" }
+            atrasadas: { type: integer, description: parcelas abertas com vencimento antes de hoje }
     PainelJuridico:
       type: object
       required: [saudacao, frases, audienciasHoje, avisosAbertos, contadores, prazosDuasSemanas, minhasPendentes, tarefas, avisos, produtividade]
@@ -21896,6 +21995,106 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ResumoDoDia" }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/semana:
+    get:
+      operationId: verPainelDaSemana
+      summary: Os quatro quadros do Meu Painel na semana (audiências e agenda, o que fazer hoje, pastas, financeiro) (spec 088)
+      description: "Semana de segunda a domingo em America/Sao_Paulo. Tarefas na visão de quem pergunta (atendente as próprias, admin todas). Campos *Centavos ausentes para quem não é admin."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_painel_semana, autonomia: executar, descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)", evento: agente_interno.pergunta.v1 }
+      responses:
+        "200":
+          description: A semana
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PainelDaSemana" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/informes:
+    get:
+      operationId: listarInformes
+      summary: Informes ativos para a equipe, mais recente primeiro (até 3) (spec 088)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a equipe; decisão humana (spec 088, Agente integrado)
+      responses:
+        "200":
+          description: Informes ativos
+          content:
+            application/json:
+              schema: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/Informe" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+    post:
+      operationId: criarInforme
+      summary: O admin escreve um informe para toda a equipe; repetir a Idempotency-Key devolve o mesmo (spec 088)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a equipe; decisão humana (spec 088, Agente integrado)
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [texto]
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 500 }
+            example: { texto: "Equipe: fazer com prioridade o habeas corpus do Fernando" }
+      responses:
+        "201":
+          description: Criado (ou o já criado com esta Idempotency-Key)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Informe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Texto vazio ou acima de 500 caracteres", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/informes/{id}/encerrar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: encerrarInforme
+      summary: O admin tira o informe do painel; já encerrado ou de outro escritório, 404 (spec 088)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a equipe; decisão humana (spec 088, Agente integrado)
+      responses:
+        "204": { description: Encerrado }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/painel/cartao-clicado:

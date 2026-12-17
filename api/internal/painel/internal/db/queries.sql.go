@@ -101,6 +101,52 @@ func (q *Queries) ContarComprovantes(ctx context.Context, arg ContarComprovantes
 	return i, err
 }
 
+const criarInforme = `-- name: CriarInforme :one
+WITH novo AS (
+    INSERT INTO informes (tenant_id, texto, autor_id, chave_idempotencia)
+    VALUES ($1, $2, $3, $4)
+    ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+        DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+    RETURNING id, texto, autor_id, criado_em
+)
+SELECT n.id, n.texto, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
+FROM novo n
+LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = n.autor_id
+`
+
+type CriarInformeParams struct {
+	TenantID          pgtype.UUID
+	Texto             string
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+}
+
+type CriarInformeRow struct {
+	ID        pgtype.UUID
+	Texto     string
+	AutorNome string
+	CriadoEm  pgtype.Timestamptz
+}
+
+// Critério 2: repetir a Idempotency-Key devolve o existente; o DO UPDATE sem mudança existe só para o RETURNING
+// trazer a linha.
+func (q *Queries) CriarInforme(ctx context.Context, arg CriarInformeParams) (CriarInformeRow, error) {
+	row := q.db.QueryRow(ctx, criarInforme,
+		arg.TenantID,
+		arg.Texto,
+		arg.AutorID,
+		arg.ChaveIdempotencia,
+	)
+	var i CriarInformeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Texto,
+		&i.AutorNome,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const criarLembrete = `-- name: CriarLembrete :one
 INSERT INTO lembretes (tenant_id, para_usuario_id, criado_por, mensagem, chave_idempotencia)
 SELECT $1, u.id, $2, $3, $4
@@ -194,6 +240,70 @@ func (q *Queries) DetalhesDasTarefas(ctx context.Context, arg DetalhesDasTarefas
 			&i.ClienteNome,
 			&i.NumeroProcesso,
 			&i.Area,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const encerrarInforme = `-- name: EncerrarInforme :execrows
+UPDATE informes SET encerrado_em = now(), encerrado_por = $1
+WHERE tenant_id = $2 AND id = $3 AND encerrado_em IS NULL
+`
+
+type EncerrarInformeParams struct {
+	EncerradoPor pgtype.UUID
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// Critério 3: update condicional; já encerrado, inexistente ou de outro tenant devolve 0 (404).
+func (q *Queries) EncerrarInforme(ctx context.Context, arg EncerrarInformeParams) (int64, error) {
+	result, err := q.db.Exec(ctx, encerrarInforme, arg.EncerradoPor, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const listarInformesAtivos = `-- name: ListarInformesAtivos :many
+
+SELECT i.id, i.texto, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
+FROM informes i
+LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.autor_id
+WHERE i.tenant_id = $1 AND i.encerrado_em IS NULL
+ORDER BY i.criado_em DESC
+LIMIT 3
+`
+
+type ListarInformesAtivosRow struct {
+	ID        pgtype.UUID
+	Texto     string
+	AutorNome string
+	CriadoEm  pgtype.Timestamptz
+}
+
+// Spec 088 (informe da equipe). Todas filtram tenant_id.
+// Critérios 1 e 3: os ativos, mais recente primeiro, até 3; autor apagado vem com nome vazio.
+func (q *Queries) ListarInformesAtivos(ctx context.Context, tenantID pgtype.UUID) ([]ListarInformesAtivosRow, error) {
+	rows, err := q.db.Query(ctx, listarInformesAtivos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarInformesAtivosRow
+	for rows.Next() {
+		var i ListarInformesAtivosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Texto,
+			&i.AutorNome,
+			&i.CriadoEm,
 		); err != nil {
 			return nil, err
 		}
@@ -378,4 +488,381 @@ func (q *Queries) RecebimentosAguardando(ctx context.Context, tenantID pgtype.UU
 	var i RecebimentosAguardandoRow
 	err := row.Scan(&i.Total, &i.Centavos)
 	return i, err
+}
+
+const semanaComprovantesPorDia = `-- name: SemanaComprovantesPorDia :many
+SELECT d::date AS dia,
+       count(c.id)::bigint AS total,
+       count(c.id) FILTER (WHERE c.situacao = 'confirmado')::bigint AS confirmados,
+       count(c.id) FILTER (WHERE c.situacao = 'novo')::bigint AS a_confirmar,
+       coalesce(sum(c.valor_centavos), 0)::bigint AS centavos
+FROM generate_series($1::date::timestamp, $1::date::timestamp + interval '6 days', interval '1 day') AS d
+LEFT JOIN comprovantes c ON c.tenant_id = $2 AND c.situacao <> 'descartado'
+     AND c.recebido_em >= d AT TIME ZONE 'America/Sao_Paulo'
+     AND c.recebido_em < (d + interval '1 day') AT TIME ZONE 'America/Sao_Paulo'
+GROUP BY d
+ORDER BY d
+`
+
+type SemanaComprovantesPorDiaParams struct {
+	Segunda  pgtype.Date
+	TenantID pgtype.UUID
+}
+
+type SemanaComprovantesPorDiaRow struct {
+	Dia         pgtype.Date
+	Total       int64
+	Confirmados int64
+	AConfirmar  int64
+	Centavos    int64
+}
+
+// Quadro 4: comprovantes recebidos em cada dia da semana (recebido_em), sem os descartados; 7 linhas com zero incluso.
+func (q *Queries) SemanaComprovantesPorDia(ctx context.Context, arg SemanaComprovantesPorDiaParams) ([]SemanaComprovantesPorDiaRow, error) {
+	rows, err := q.db.Query(ctx, semanaComprovantesPorDia, arg.Segunda, arg.TenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SemanaComprovantesPorDiaRow
+	for rows.Next() {
+		var i SemanaComprovantesPorDiaRow
+		if err := rows.Scan(
+			&i.Dia,
+			&i.Total,
+			&i.Confirmados,
+			&i.AConfirmar,
+			&i.Centavos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const semanaFazer = `-- name: SemanaFazer :one
+SELECT count(*) FILTER (WHERE t.status <> 'concluida' AND t.prazo >= $1::timestamptz
+                          AND t.prazo < $2::timestamptz)::bigint AS hoje,
+       count(*) FILTER (WHERE t.status <> 'concluida' AND t.prazo < $3::timestamptz)::bigint AS atrasadas,
+       count(*) FILTER (WHERE t.status <> 'concluida'
+                          AND t.prazo <= $3::timestamptz + interval '48 hours')::bigint AS fatais,
+       count(*) FILTER (WHERE t.status = 'concluida' AND t.concluida_em >= $1::timestamptz
+                          AND t.concluida_em < $2::timestamptz)::bigint AS concluidas_hoje,
+       (SELECT count(*) FROM lembretes l
+        WHERE l.tenant_id = $4 AND l.para_usuario_id = $5 AND l.status = 'pendente')::bigint AS lembretes
+FROM tarefas t
+WHERE t.tenant_id = $4
+  AND ($6::uuid IS NULL OR t.responsavel_id = $6::uuid)
+`
+
+type SemanaFazerParams struct {
+	HojeDe        pgtype.Timestamptz
+	HojeAte       pgtype.Timestamptz
+	Agora         pgtype.Timestamptz
+	TenantID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	ResponsavelID pgtype.UUID
+}
+
+type SemanaFazerRow struct {
+	Hoje           int64
+	Atrasadas      int64
+	Fatais         int64
+	ConcluidasHoje int64
+	Lembretes      int64
+}
+
+// Quadro 2: tarefas de hoje, atrasadas, fatais (vencidas ou em até 48 h, regra da 045-A), concluídas hoje e os
+// lembretes pendentes de quem pergunta.
+func (q *Queries) SemanaFazer(ctx context.Context, arg SemanaFazerParams) (SemanaFazerRow, error) {
+	row := q.db.QueryRow(ctx, semanaFazer,
+		arg.HojeDe,
+		arg.HojeAte,
+		arg.Agora,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.ResponsavelID,
+	)
+	var i SemanaFazerRow
+	err := row.Scan(
+		&i.Hoje,
+		&i.Atrasadas,
+		&i.Fatais,
+		&i.ConcluidasHoje,
+		&i.Lembretes,
+	)
+	return i, err
+}
+
+const semanaParcelas = `-- name: SemanaParcelas :one
+SELECT count(DISTINCT h.contato_id)::bigint AS clientes,
+       count(*)::bigint AS parcelas,
+       count(*) FILTER (WHERE p.situacao = 'paga')::bigint AS pagas,
+       coalesce(sum(p.valor_centavos) FILTER (WHERE p.situacao = 'aberta'), 0)::bigint AS a_receber_centavos,
+       (SELECT count(*) FROM parcelas_honorario pa
+        JOIN honorarios ha ON ha.tenant_id = pa.tenant_id AND ha.id = pa.honorario_id AND ha.situacao <> 'cancelado'
+        WHERE pa.tenant_id = $1 AND pa.situacao = 'aberta' AND pa.vencimento < $2::date)::bigint AS atrasadas
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+WHERE p.tenant_id = $1 AND p.situacao IN ('aberta', 'paga')
+  AND p.vencimento BETWEEN $3::date AND $3::date + 6
+`
+
+type SemanaParcelasParams struct {
+	TenantID pgtype.UUID
+	Hoje     pgtype.Date
+	Segunda  pgtype.Date
+}
+
+type SemanaParcelasRow struct {
+	Clientes         int64
+	Parcelas         int64
+	Pagas            int64
+	AReceberCentavos int64
+	Atrasadas        int64
+}
+
+// Quadro 4: parcelas abertas ou pagas que vencem na semana (honorário não cancelado), clientes distintos pelo contato
+// do honorário; atrasadas = abertas com vencimento antes de hoje.
+func (q *Queries) SemanaParcelas(ctx context.Context, arg SemanaParcelasParams) (SemanaParcelasRow, error) {
+	row := q.db.QueryRow(ctx, semanaParcelas, arg.TenantID, arg.Hoje, arg.Segunda)
+	var i SemanaParcelasRow
+	err := row.Scan(
+		&i.Clientes,
+		&i.Parcelas,
+		&i.Pagas,
+		&i.AReceberCentavos,
+		&i.Atrasadas,
+	)
+	return i, err
+}
+
+const semanaPastas = `-- name: SemanaPastas :one
+WITH pastas AS (
+    SELECT c.status, c.urgencia,
+           EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id
+                   AND ib.status = 'pendente') AS documento_pendente,
+           EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+                   AND t.status <> 'concluida' AND t.prazo IS NOT NULL
+                   AND t.prazo <= now() + interval '48 hours') AS prazo_fatal,
+           EXISTS (SELECT 1 FROM pendencias_cliente pc WHERE pc.tenant_id = c.tenant_id AND pc.cliente_id = c.id
+                   AND pc.resolvida_em IS NULL) AS pendencia_aberta,
+           EXISTS (SELECT 1 FROM clientes_eventos e WHERE e.tenant_id = c.tenant_id AND e.cliente_id = c.id
+                   AND e.tipo = 'status' AND e.para = 'concluido'
+                   AND e.criado_em >= $1::timestamptz) AS concluida_semana
+    FROM clientes c
+    WHERE c.tenant_id = $2 AND c.arquivado_em IS NULL
+)
+SELECT count(*) FILTER (WHERE status <> 'concluido' AND documento_pendente)::bigint AS pendentes_documento,
+       count(*) FILTER (WHERE status <> 'concluido' AND (prazo_fatal OR pendencia_aberta OR urgencia = 'urgente'))::bigint
+           AS precisam_atencao,
+       count(*) FILTER (WHERE status = 'concluido' AND concluida_semana)::bigint AS finalizadas_semana,
+       count(*) FILTER (WHERE status = 'falta_documento')::bigint AS falta_documento,
+       count(*) FILTER (WHERE status = 'em_andamento')::bigint AS em_andamento,
+       count(*) FILTER (WHERE status = 'pronto_para_protocolo')::bigint AS pronto_para_protocolo,
+       count(*) FILTER (WHERE status = 'feito_protocolo')::bigint AS feito_protocolo,
+       count(*) FILTER (WHERE status = 'concluido')::bigint AS concluido,
+       count(*) FILTER (WHERE status = 'acompanhar')::bigint AS acompanhar
+FROM pastas
+`
+
+type SemanaPastasParams struct {
+	Inicio   pgtype.Timestamptz
+	TenantID pgtype.UUID
+}
+
+type SemanaPastasRow struct {
+	PendentesDocumento  int64
+	PrecisamAtencao     int64
+	FinalizadasSemana   int64
+	FaltaDocumento      int64
+	EmAndamento         int64
+	ProntoParaProtocolo int64
+	FeitoProtocolo      int64
+	Concluido           int64
+	Acompanhar          int64
+}
+
+// Quadro 3: as regras do ResumirClientes da controladoria (spec 087) e as pastas não arquivadas por status.
+func (q *Queries) SemanaPastas(ctx context.Context, arg SemanaPastasParams) (SemanaPastasRow, error) {
+	row := q.db.QueryRow(ctx, semanaPastas, arg.Inicio, arg.TenantID)
+	var i SemanaPastasRow
+	err := row.Scan(
+		&i.PendentesDocumento,
+		&i.PrecisamAtencao,
+		&i.FinalizadasSemana,
+		&i.FaltaDocumento,
+		&i.EmAndamento,
+		&i.ProntoParaProtocolo,
+		&i.FeitoProtocolo,
+		&i.Concluido,
+		&i.Acompanhar,
+	)
+	return i, err
+}
+
+const semanaPorDia = `-- name: SemanaPorDia :many
+
+SELECT d::date AS dia,
+       (SELECT count(*) FROM audiencias a
+        WHERE a.tenant_id = $1 AND a.status = 'agendada'
+          AND a.data_hora >= d AT TIME ZONE 'America/Sao_Paulo'
+          AND a.data_hora < (d + interval '1 day') AT TIME ZONE 'America/Sao_Paulo')::bigint AS audiencias,
+       (SELECT count(*) FROM tarefas t
+        WHERE t.tenant_id = $1 AND t.status <> 'concluida'
+          AND ($2::uuid IS NULL OR t.responsavel_id = $2::uuid)
+          AND t.prazo >= d AT TIME ZONE 'America/Sao_Paulo'
+          AND t.prazo < (d + interval '1 day') AT TIME ZONE 'America/Sao_Paulo')::bigint AS prazos
+FROM generate_series($3::date::timestamp, $3::date::timestamp + interval '6 days', interval '1 day') AS d
+ORDER BY d
+`
+
+type SemanaPorDiaParams struct {
+	TenantID      pgtype.UUID
+	ResponsavelID pgtype.UUID
+	Segunda       pgtype.Date
+}
+
+type SemanaPorDiaRow struct {
+	Dia        pgtype.Date
+	Audiencias int64
+	Prazos     int64
+}
+
+// Spec 088, painel da semana. A semana [inicio, fim) é segunda 00:00 a segunda seguinte 00:00 em America/Sao_Paulo e
+// [hoje_de, hoje_ate) é o dia de hoje no mesmo fuso, as duas calculadas no Go. responsavel_id nulo = todas as tarefas
+// (admin); preenchido = só as da pessoa (atendente), a mesma regra do painel jurídico.
+// Quadro 1: audiências agendadas e prazos de tarefas não concluídas em cada dia da semana, 7 linhas com zero incluso.
+func (q *Queries) SemanaPorDia(ctx context.Context, arg SemanaPorDiaParams) ([]SemanaPorDiaRow, error) {
+	rows, err := q.db.Query(ctx, semanaPorDia, arg.TenantID, arg.ResponsavelID, arg.Segunda)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SemanaPorDiaRow
+	for rows.Next() {
+		var i SemanaPorDiaRow
+		if err := rows.Scan(&i.Dia, &i.Audiencias, &i.Prazos); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const semanaProximasAudiencias = `-- name: SemanaProximasAudiencias :many
+SELECT a.id, a.data_hora::timestamptz AS data_hora,
+       coalesce(nullif(btrim(a.titulo), ''), c.nome, '')::text AS titulo, a.tipo, coalesce(a.link, '')::text AS link
+FROM audiencias a
+LEFT JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
+WHERE a.tenant_id = $1 AND a.status = 'agendada'
+  AND a.data_hora >= $2::timestamptz AND a.data_hora < $3::timestamptz
+ORDER BY a.data_hora, a.id
+LIMIT 6
+`
+
+type SemanaProximasAudienciasParams struct {
+	TenantID pgtype.UUID
+	Agora    pgtype.Timestamptz
+	Fim      pgtype.Timestamptz
+}
+
+type SemanaProximasAudienciasRow struct {
+	ID       pgtype.UUID
+	DataHora pgtype.Timestamptz
+	Titulo   string
+	Tipo     string
+	Link     string
+}
+
+// Quadro 1: as até 6 audiências agendadas de agora até o fim da semana; sem título, o nome do cliente.
+func (q *Queries) SemanaProximasAudiencias(ctx context.Context, arg SemanaProximasAudienciasParams) ([]SemanaProximasAudienciasRow, error) {
+	rows, err := q.db.Query(ctx, semanaProximasAudiencias, arg.TenantID, arg.Agora, arg.Fim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SemanaProximasAudienciasRow
+	for rows.Next() {
+		var i SemanaProximasAudienciasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.DataHora,
+			&i.Titulo,
+			&i.Tipo,
+			&i.Link,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const semanaTarefas = `-- name: SemanaTarefas :many
+SELECT t.id, t.descricao, t.prazo::timestamptz AS prazo, (t.prazo < $1::timestamptz)::boolean AS atrasada,
+       coalesce(u.nome, '')::text AS responsavel_nome
+FROM tarefas t
+LEFT JOIN usuarios u ON u.tenant_id = t.tenant_id AND u.id = t.responsavel_id
+WHERE t.tenant_id = $2 AND t.status <> 'concluida' AND t.prazo < $3::timestamptz
+  AND ($4::uuid IS NULL OR t.responsavel_id = $4::uuid)
+ORDER BY (t.prazo < $1::timestamptz) DESC, t.prazo, t.id
+LIMIT 6
+`
+
+type SemanaTarefasParams struct {
+	Agora         pgtype.Timestamptz
+	TenantID      pgtype.UUID
+	HojeAte       pgtype.Timestamptz
+	ResponsavelID pgtype.UUID
+}
+
+type SemanaTarefasRow struct {
+	ID              pgtype.UUID
+	Descricao       string
+	Prazo           pgtype.Timestamptz
+	Atrasada        bool
+	ResponsavelNome string
+}
+
+// Quadro 2: até 6 tarefas não concluídas com prazo até o fim de hoje, as atrasadas primeiro e depois por prazo.
+func (q *Queries) SemanaTarefas(ctx context.Context, arg SemanaTarefasParams) ([]SemanaTarefasRow, error) {
+	rows, err := q.db.Query(ctx, semanaTarefas,
+		arg.Agora,
+		arg.TenantID,
+		arg.HojeAte,
+		arg.ResponsavelID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SemanaTarefasRow
+	for rows.Next() {
+		var i SemanaTarefasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Prazo,
+			&i.Atrasada,
+			&i.ResponsavelNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

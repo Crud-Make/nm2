@@ -164,6 +164,8 @@ type Audiencia struct {
 	ProximaProvidencia        pgtype.Text
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
+	Titulo                    pgtype.Text
+	DataHoraFim               pgtype.Timestamptz
 }
 
 type Aviso struct {
@@ -1268,6 +1270,17 @@ type IndicesEconomico struct {
 	Valor       pgtype.Numeric
 	Fonte       string
 	ImportadoEm pgtype.Timestamptz
+}
+
+type Informe struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Texto             string
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	EncerradoEm       pgtype.Timestamptz
+	EncerradoPor      pgtype.UUID
 }
 
 type ItensBarema struct {

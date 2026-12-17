@@ -26,17 +26,18 @@ func TestResponderEquipe_LeOsPaineis(t *testing.T) {
 	f := iateste.Novo(iateste.Chamadas(
 		ia.Chamada{ID: "e", Nome: VerPainelEmpresarial.Nome, Entrada: json.RawMessage(`{"periodo":"semanal"}`)},
 		ia.Chamada{ID: "j", Nome: VerPainelJuridico.Nome, Entrada: json.RawMessage(`{}`)},
+		ia.Chamada{ID: "s", Nome: VerPainelSemana.Nome, Entrada: json.RawMessage(`{}`)},
 	), iateste.Texto("Nada entrou nesta semana."))
 	r, err := New(pool, usuario.New(pool).Nomes, nil, f).ResponderEquipe(t.Context(), equipe.Pedido{Quem: quem, Agora: time.Now(),
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "como estamos?"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Texto != "Nada entrou nesta semana." || len(r.Ferramentas) != 2 {
+	if r.Texto != "Nada entrou nesta semana." || len(r.Ferramentas) != 3 {
 		t.Errorf("resposta = %+v", r)
 	}
 	ps := f.Pedidos()
-	if len(ps[0].Ferramentas) != 3 {
+	if len(ps[0].Ferramentas) != 4 {
 		t.Errorf("ferramentas = %d", len(ps[0].Ferramentas))
 	}
 	ms := ps[1].Mensagens
