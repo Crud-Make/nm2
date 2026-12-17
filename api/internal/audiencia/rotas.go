@@ -34,6 +34,7 @@ func Rotas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/audiencias", Handler: proteger(120, listarHTTP(pool))},
 		{Metodo: http.MethodPost, Caminho: "/v1/audiencias", Handler: limitarCorpo(corpoMaxCriar, proteger(60, criarHTTP(pool)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/audiencias/resumo", Handler: proteger(120, resumoHTTP(pool))},
+		{Metodo: http.MethodGet, Caminho: "/v1/audiencias/numeros-do-mes", Handler: proteger(120, numerosDoMesHTTP(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/audiencias/{id}", Handler: proteger(120, verHTTP(pool))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/audiencias/{id}", Handler: limitarCorpo(corpoMaxEditar, proteger(60, editarHTTP(pool)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/audiencias/{id}/barema", Handler: limitarCorpo(corpoMaxItem, proteger(60, adicionarItemHTTP(pool)))},

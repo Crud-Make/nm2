@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/audiencia/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/listas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -43,7 +44,7 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f db.ListarAudie
 		p.Itens = append(p.Itens, linha{
 			ID: l.ID, ClienteID: l.ClienteID, ProcessoID: l.ProcessoID, AdvogadoID: l.AdvogadoID, ColaboradorID: l.ColaboradorID,
 			ClienteNome: l.ClienteNome, Tipo: l.Tipo, Status: l.Status, NumeroManual: l.NumeroProcessoManual,
-			NumeroCnj: l.ProcessoNumeroCnj, Local: l.Local, Link: l.Link, AdvogadoNome: l.AdvogadoNome,
+			NumeroCnj: l.ProcessoNumeroCnj, Local: l.Local, Link: l.Link, Titulo: l.Titulo, AdvogadoNome: l.AdvogadoNome,
 			ColaboradorNome: l.ColaboradorNome, DataHora: l.DataHora, TotalItens: l.TotalItens, ItensFeitos: l.ItensFeitos,
 			TestemunhasPendentes: l.TestemunhasPendentes, ClienteCientePendente: l.ClienteCientePendente,
 		}.audiencia(agora))
@@ -64,6 +65,23 @@ func filtrosDaURL(r *http.Request) (db.ListarAudienciasParams, int32, bool) {
 	ok = ok && booleano(q.Get("proximas"), true, &f.Proximas) && booleano(q.Get("pendencias"), false, &f.Pendencias)
 	ok = ok && instante(q.Get("de"), &f.De) && instante(q.Get("ate"), &f.Ate)
 	return f, pagina, ok && inteiro(q.Get("pagina"), 1<<20, &pagina) && inteiro(q.Get("porPagina"), porPaginaMax, &f.Limite)
+}
+
+// tipoExiste aceita no filtro a chave da lista tipo_audiencia, ligada ou não (a desligada ainda tem audiências).
+func tipoExiste(ctx context.Context, b Banco, tenant pgtype.UUID, tipo pgtype.Text) (bool, error) {
+	if !tipo.Valid {
+		return true, nil
+	}
+	opcoes, err := listas.Listar(ctx, b, tenant, "tipo_audiencia")
+	if err != nil {
+		return false, fmt.Errorf("ler tipos de audiência: %w", err)
+	}
+	for _, o := range opcoes {
+		if o.Chave == tipo.String {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func booleano(s string, padrao bool, destino *bool) bool {
@@ -106,6 +124,15 @@ func listarHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		tenant, _ := sessao.TenantID(r.Context())
+		existe, err := tipoExiste(r.Context(), b, tenant, f.Tipo)
+		if err != nil {
+			falhar(w, r, "tipos de audiência", err)
+			return
+		}
+		if !existe {
+			sessao.Problema(w, http.StatusBadRequest, "Filtros das audiências inválidos")
+			return
+		}
 		p, err := Listar(r.Context(), b, tenant, f, pagina)
 		if err != nil {
 			falhar(w, r, "listar audiências", err)

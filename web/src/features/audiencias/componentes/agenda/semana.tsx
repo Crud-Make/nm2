@@ -5,65 +5,50 @@ import { Carregando, Esqueleto } from "@/ui/estado";
 import { cabecalhoDoDia, diasDaSemana, porDia } from "../../datas";
 import type { AudienciaDaLista } from "../../rotulos";
 import { CartaoDaAgenda } from "./cartao-da-agenda";
-
-function CabecalhoDoDia({ dia, hoje }: { dia: string; hoje: boolean }) {
-  const c = cabecalhoDoDia(dia);
-  return (
-    <div
-      className={cn(
-        "flex items-baseline gap-2 border-b px-2.5 py-2 md:flex-col md:gap-0",
-        hoje
-          ? "border-(--agenda-marinho) bg-(--agenda-marinho) text-(--agenda-marinho-texto)"
-          : "border-(--agenda-linha) text-(--agenda-cartao-texto)",
-      )}
-    >
-      <span
-        className={cn(
-          "text-[11px] font-semibold tracking-wide uppercase",
-          hoje ? "text-(--agenda-marinho-suave)" : "text-(--agenda-suave)",
-        )}
-      >
-        {c.semana}
-        {hoje && " · hoje"}
-      </span>
-      <span className="text-lg leading-tight font-semibold tabular-nums">{c.numero}</span>
-    </div>
-  );
-}
+import { GradeDeHoras } from "./grade-de-horas";
 
 interface Props {
   segunda: string;
   hoje: string;
   itens: AudienciaDaLista[];
   aoAbrir: (a: AudienciaDaLista) => void;
+  aoNovaEm: (dataHora: string) => void;
 }
 
-// segunda a domingo; no celular os dias ficam empilhados
-export function Semana({ segunda, hoje, itens, aoAbrir }: Props) {
+// celular: a semana vira lista de dias; cada dia abre Nova audiência às 09:00
+function ListaDeDias({ segunda, hoje, itens, aoAbrir, aoNovaEm }: Props) {
   const grupos = porDia(itens);
   return (
-    <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-(--agenda-linha) md:grid-cols-7">
+    <div className="divide-y divide-(--agenda-linha) overflow-hidden rounded-lg border border-(--agenda-linha) md:hidden">
       {diasDaSemana(segunda).map((dia) => {
         const doDia = (grupos.get(dia) ?? []).sort((a, b) => a.dataHora.localeCompare(b.dataHora));
+        const c = cabecalhoDoDia(dia);
         return (
           <section
             key={dia}
-            aria-label={cabecalhoDoDia(dia).data}
-            aria-current={dia === hoje ? "date" : undefined}
+            aria-label={c.data}
             className={cn(
-              "min-w-0 border-(--agenda-linha) not-last:border-b md:min-h-[320px] md:not-last:border-r md:not-last:border-b-0",
+              "space-y-2 p-2.5",
               dia === hoje ? "bg-(--agenda-coluna-hoje)" : "bg-(--agenda-coluna)",
             )}
           >
-            <CabecalhoDoDia dia={dia} hoje={dia === hoje} />
-            <div className="space-y-2 p-2">
-              {doDia.map((a) => (
-                <CartaoDaAgenda key={a.id} a={a} aoAbrir={aoAbrir} />
-              ))}
-              {doDia.length === 0 && (
-                <p className="px-1 py-1 text-xs text-(--agenda-suave) md:py-3">Livre</p>
-              )}
+            <div className="flex items-center justify-between">
+              <p className="text-sm font-semibold text-(--agenda-cartao-texto)">
+                <span className="uppercase">{c.semana}</span> {c.numero}
+                {dia === hoje && <span className="ml-1.5 text-xs text-(--agenda-azul)">hoje</span>}
+              </p>
+              <button
+                type="button"
+                onClick={() => aoNovaEm(`${dia}T09:00`)}
+                className="h-7 rounded-md px-2 text-xs font-medium text-(--agenda-azul) hover:bg-(--agenda-gelo)"
+              >
+                + Nova
+              </button>
             </div>
+            {doDia.map((a) => (
+              <CartaoDaAgenda key={a.id} a={a} aoAbrir={aoAbrir} />
+            ))}
+            {doDia.length === 0 && <p className="text-xs text-(--agenda-suave)">Livre</p>}
           </section>
         );
       })}
@@ -71,18 +56,26 @@ export function Semana({ segunda, hoje, itens, aoAbrir }: Props) {
   );
 }
 
+export function Semana(p: Props) {
+  return (
+    <>
+      <ListaDeDias {...p} />
+      <div className="hidden md:block">
+        <GradeDeHoras {...p} />
+      </div>
+    </>
+  );
+}
+
 export function EsqueletoDaSemana() {
   return (
     <Carregando rotulo="Carregando a agenda">
-      <div className="grid grid-cols-1 overflow-hidden rounded-lg border border-(--agenda-linha) md:grid-cols-7">
-        {[0, 1, 2, 3, 4, 5, 6].map((i) => (
-          <div
-            key={i}
-            className="space-y-2 border-(--agenda-linha) p-2 not-last:border-b md:min-h-[320px] md:not-last:border-r md:not-last:border-b-0"
-          >
-            <Esqueleto className="h-9 w-16" />
-            {i % 2 === 0 && <Esqueleto className="h-[92px] w-full" />}
-            {i === 2 && <Esqueleto className="h-[92px] w-full" />}
+      <div className="grid grid-cols-[3.5rem_repeat(7,minmax(0,1fr))] gap-px overflow-hidden rounded-lg border border-(--agenda-linha)">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="space-y-2 p-2">
+            <Esqueleto className="h-6 w-10" />
+            {i > 0 && i % 2 === 1 && <Esqueleto className="h-[60px] w-full" />}
+            {i === 3 && <Esqueleto className="mt-16 h-[60px] w-full" />}
           </div>
         ))}
       </div>

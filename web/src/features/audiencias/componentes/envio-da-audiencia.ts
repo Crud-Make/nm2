@@ -5,7 +5,7 @@ import { ErroDaApi } from "@/api/erro";
 import { useCadastrarAudiencia, type NovaAudiencia } from "../api/audiencias";
 import { paraIso } from "../datas";
 
-export type Campo = "cliente" | "tipo" | "data" | "processo" | "responsavel" | "geral";
+export type Campo = "titulo" | "cliente" | "tipo" | "data" | "processo" | "responsavel" | "geral";
 export interface ErroDoCampo {
   campo: Campo;
   mensagem: string;
@@ -13,6 +13,7 @@ export interface ErroDoCampo {
 
 // os títulos do 422 (api/internal/audiencia/criar.go) apontam o campo
 const CAMPO_DO_TITULO: Record<string, Campo> = {
+  "Título da audiência com mais de 200 caracteres": "titulo",
   "Selecione o cliente": "cliente",
   "Selecione o tipo de audiência": "tipo",
   "Preencha data e hora": "data",
@@ -44,6 +45,7 @@ function montar(dados: FormData, clienteId?: string): NovaAudiencia | ErroDoCamp
   if (tipo === undefined) return { campo: "tipo", mensagem: "Selecione o tipo de audiência" };
   if (data === "" || hora === "") return { campo: "data", mensagem: "Preencha data e hora" };
   return {
+    titulo: opcional(dados, "titulo"),
     clienteId,
     numeroProcesso: opcional(dados, "numeroProcesso"),
     tipo,

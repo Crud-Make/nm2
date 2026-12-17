@@ -48,6 +48,7 @@ type Pessoa struct {
 // Audiencia é a linha da lista (schema AudienciaDaLista).
 type Audiencia struct {
 	ID                   string    `json:"id"`
+	Titulo               string    `json:"titulo,omitempty"`
 	Cliente              Pessoa    `json:"cliente"`
 	ProcessoID           string    `json:"processoId,omitempty"`
 	NumeroProcesso       string    `json:"numeroProcesso,omitempty"`
@@ -68,7 +69,7 @@ type Audiencia struct {
 type linha struct {
 	ID, ClienteID, ProcessoID, AdvogadoID, ColaboradorID pgtype.UUID
 	ClienteNome, Tipo, Status                            string
-	NumeroManual, NumeroCnj, Local, Link                 pgtype.Text
+	NumeroManual, NumeroCnj, Local, Link, Titulo         pgtype.Text
 	AdvogadoNome, ColaboradorNome                        pgtype.Text
 	DataHora                                             pgtype.Timestamptz
 	TotalItens, ItensFeitos, TestemunhasPendentes        int64
@@ -83,7 +84,7 @@ func (l linha) audiencia(agora time.Time) Audiencia {
 		numero = processo.FormatarCNJ(l.NumeroCnj.String)
 	}
 	a := Audiencia{
-		ID: l.ID.String(), Cliente: Pessoa{l.ClienteID.String(), l.ClienteNome}, NumeroProcesso: numero, Tipo: l.Tipo,
+		ID: l.ID.String(), Titulo: l.Titulo.String, Cliente: Pessoa{l.ClienteID.String(), l.ClienteNome}, NumeroProcesso: numero, Tipo: l.Tipo,
 		DataHora: l.DataHora.Time, Local: l.Local.String, Link: l.Link.String, Status: l.Status,
 		Advogado: pessoa(l.AdvogadoID, l.AdvogadoNome), Colaborador: pessoa(l.ColaboradorID, l.ColaboradorNome),
 		Preparo: pct, Semaforo: semaforo(l.Status, l.DataHora.Time, agora, pct, l.TestemunhasPendentes),

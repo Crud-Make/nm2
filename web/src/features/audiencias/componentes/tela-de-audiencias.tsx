@@ -1,74 +1,96 @@
-import { useDeferredValue, useState } from "react";
+import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { AgendaDaSemana } from "./agenda/agenda-da-semana";
-import { useAudiencias, useProximaAudiencia, type FiltrosDaApi } from "../api/audiencias";
-import { diaDe, inicioDoDia, proximoMes, somarDias } from "../datas";
-import { FiltrosDasAudiencias, type Filtros, type Vista } from "./filtros-das-audiencias";
+import "./agenda/agenda.css";
+import { useAudiencias } from "../api/audiencias";
+import { diaDe, inicioDoDia, proximoMes } from "../datas";
+import { AgendaDeAudiencias } from "./agenda/agenda-de-audiencias";
+import { BlocoDoCaco } from "./caco/bloco-do-caco";
 import { Icone } from "./icones";
-import { ListaPorDia, ProximaAudiencia } from "./lista-por-dia";
 import { ImportarPauta, PAUTA_RECEBIDA } from "./importar-pauta";
 import { NovaAudiencia } from "./nova-audiencia";
-import { NumerosDoTopo } from "./numeros-do-topo";
-import { VistaDoMes } from "./vista-do-mes";
+import { PainelDoMes } from "./painel/painel-do-mes";
 
-const INICIAIS: Filtros = { proximas: true, pendencias: false, busca: "" };
 const CADASTRADA = "Audiência cadastrada! Barema de preparação montado automaticamente.";
 
-// o recorte de datas: o mês inteiro na vista de mês, o dia escolhido nele, ou nenhum
-function periodo(vista: Vista, mes: string, dia?: string): Pick<FiltrosDaApi, "de" | "ate"> {
-  if (vista === "mes") {
-    return { de: inicioDoDia(`${mes}-01`), ate: inicioDoDia(`${proximoMes(mes, 1)}-01`) };
-  }
-  if (dia !== undefined) return { de: inicioDoDia(dia), ate: inicioDoDia(somarDias(dia, 1)) };
-  return {};
-}
-
-type Janela = "nova" | "pauta";
+// "nova" leva a data e hora escolhidas na agenda (aaaa-mm-ddThh:mm, em Brasília), se houver
+type Janela = { tipo: "pauta" } | { tipo: "nova"; dataHora?: string };
 
 function Janelas(p: {
   aberta?: Janela;
   aoFechar: () => void;
   aoConcluir: (aviso: string) => void;
 }) {
-  if (p.aberta === "pauta") {
+  if (p.aberta?.tipo === "pauta") {
     return <ImportarPauta aoFechar={p.aoFechar} aoEnviar={() => p.aoConcluir(PAUTA_RECEBIDA)} />;
   }
-  if (p.aberta === "nova") {
-    return <NovaAudiencia aoFechar={p.aoFechar} aoCadastrar={() => p.aoConcluir(CADASTRADA)} />;
+  if (p.aberta?.tipo === "nova") {
+    return (
+      <NovaAudiencia
+        dataHoraInicial={p.aberta.dataHora}
+        aoFechar={p.aoFechar}
+        aoCadastrar={() => p.aoConcluir(CADASTRADA)}
+      />
+    );
   }
   return null;
 }
 
-function Cabecalho() {
-  const [aberta, setAberta] = useState<Janela>();
-  const [aviso, setAviso] = useState<string>();
+function Cabecalho(p: { aoAbrir: (j: Janela) => void; aviso?: string }) {
   return (
-    <header className="space-y-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-lg font-semibold">Audiências</h1>
-          <p className="text-sm text-muted-foreground">
-            Pauta, preparação do cliente e testemunhas
-          </p>
-        </div>
+    <header className="space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-semibold text-(--agenda-marinho) dark:text-(--agenda-cartao-texto)">
+          Audiências
+        </h1>
         <div className="flex items-center gap-2">
-          <Button variante="contorno" onClick={() => setAberta("pauta")}>
+          <Button variante="contorno" onClick={() => p.aoAbrir({ tipo: "pauta" })}>
             Importar pauta
           </Button>
-          <Button className="gap-1.5" onClick={() => setAberta("nova")}>
-            <Icone nome="mais" /> Nova Audiência
+          <Button
+            className="gap-1.5 bg-(--agenda-azul) text-(--agenda-destaque-texto) hover:bg-(--agenda-marinho)"
+            onClick={() => p.aoAbrir({ tipo: "nova" })}
+          >
+            <Icone nome="mais" /> Nova audiência
           </Button>
         </div>
       </div>
-      <NumerosDoTopo />
-      {aviso !== undefined && (
-        <p role="status" className="text-sm text-emerald-600 dark:text-emerald-400">
-          {aviso}
+      {p.aviso !== undefined && (
+        <p role="status" className="text-sm text-(--agenda-azul)">
+          {p.aviso}
         </p>
       )}
+    </header>
+  );
+}
+
+// o Caco recebe as agendadas que ainda faltam no mês corrente
+function Caco({ mes }: { mes: string }) {
+  const faltam = useAudiencias({
+    proximas: true,
+    ate: inicioDoDia(`${proximoMes(mes, 1)}-01`),
+  });
+  return <BlocoDoCaco audiencias={faltam.data?.itens ?? []} />;
+}
+
+// spec 080: cabeçalho, painel do mês com o Caco ao lado e a agenda
+export function TelaDeAudiencias({ aoAbrir }: { aoAbrir: (id: string) => void }) {
+  const [mesAtual] = useState(() => diaDe(new Date()).slice(0, 7));
+  const [mes, setMes] = useState(mesAtual);
+  const [aberta, setAberta] = useState<Janela>();
+  const [aviso, setAviso] = useState<string>();
+  return (
+    <main className="agenda-audiencias min-w-0 space-y-5 p-2 md:p-4">
+      <Cabecalho aoAbrir={setAberta} aviso={aviso} />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <PainelDoMes mes={mes} aoMudar={setMes} />
+        <Caco mes={mesAtual} />
+      </div>
+      <AgendaDeAudiencias
+        aoAbrirPagina={aoAbrir}
+        aoNovaEm={(dataHora) => setAberta({ tipo: "nova", dataHora })}
+      />
       <Janelas
         aberta={aberta}
         aoFechar={() => setAberta(undefined)}
@@ -76,147 +98,6 @@ function Cabecalho() {
           setAberta(undefined);
           setAviso(texto);
         }}
-      />
-    </header>
-  );
-}
-
-interface Recorte {
-  filtros: Filtros;
-  vista: Vista;
-  mes: string;
-  dia?: string;
-}
-
-function useLista({ filtros, vista, mes, dia }: Recorte) {
-  const busca = useDeferredValue(filtros.busca.trim());
-  return useAudiencias({
-    tipo: filtros.tipo,
-    status: filtros.status,
-    advogado: filtros.advogado,
-    proximas: filtros.proximas,
-    pendencias: filtros.pendencias,
-    busca: busca === "" ? undefined : busca,
-    ...periodo(vista, mes, dia),
-  });
-}
-
-interface Conteudo {
-  recorte: Recorte;
-  aoAbrir: (id: string) => void;
-  aoMudarMes: (mes: string) => void;
-  aoEscolherDia: (dia: string) => void;
-}
-
-function Esqueletos() {
-  return (
-    <Carregando rotulo="Carregando audiências">
-      <div className="space-y-2">
-        {[0, 1, 2].map((i) => (
-          <Esqueleto key={i} className="h-[74px] w-full" />
-        ))}
-      </div>
-    </Carregando>
-  );
-}
-
-function Vazio() {
-  return (
-    <div className="rounded-lg border bg-card">
-      <EstadoVazio titulo="Nenhuma audiência encontrada">
-        Ajuste os filtros ou cadastre uma nova audiência
-      </EstadoVazio>
-    </div>
-  );
-}
-
-function Agenda({ recorte, aoAbrir }: Pick<Conteudo, "recorte" | "aoAbrir">) {
-  const { filtros } = recorte;
-  const busca = useDeferredValue(filtros.busca.trim());
-  return (
-    <AgendaDaSemana
-      aoAbrirPagina={aoAbrir}
-      filtros={{
-        tipo: filtros.tipo,
-        status: filtros.status,
-        advogado: filtros.advogado,
-        pendencias: filtros.pendencias,
-        busca: busca === "" ? undefined : busca,
-      }}
-    />
-  );
-}
-
-function Audiencias(p: Conteudo) {
-  return p.recorte.vista === "agenda" ? <Agenda {...p} /> : <ListaOuMes {...p} />;
-}
-
-function ListaOuMes({ recorte, aoAbrir, aoMudarMes, aoEscolherDia }: Conteudo) {
-  const lista = useLista(recorte);
-  if (lista.isPending) return <Esqueletos />;
-  if (lista.isError) {
-    return (
-      <EstadoErro
-        mensagem="Não foi possível carregar as audiências. Confira a conexão e tente de novo."
-        aoTentar={() => void lista.refetch()}
-      />
-    );
-  }
-  const { itens, total } = lista.data;
-  if (recorte.vista === "mes") {
-    return (
-      <VistaDoMes
-        itens={itens}
-        mes={recorte.mes}
-        aoMudarMes={aoMudarMes}
-        aoEscolherDia={aoEscolherDia}
-      />
-    );
-  }
-  if (itens.length === 0) return <Vazio />;
-  return (
-    <>
-      <ListaPorDia itens={itens} aoAbrir={aoAbrir} />
-      {total > itens.length && (
-        <p className="text-xs text-muted-foreground">
-          Mostrando {itens.length} de {total}. Use os filtros para achar as outras.
-        </p>
-      )}
-    </>
-  );
-}
-
-function Proxima({ aoAbrir }: { aoAbrir: (id: string) => void }) {
-  const proxima = useProximaAudiencia();
-  return proxima.data === undefined ? null : (
-    <ProximaAudiencia a={proxima.data} aoAbrir={aoAbrir} />
-  );
-}
-
-export function TelaDeAudiencias({ aoAbrir }: { aoAbrir: (id: string) => void }) {
-  const [recorte, setRecorte] = useState<Recorte>(() => ({
-    filtros: INICIAIS,
-    vista: "agenda",
-    mes: diaDe(new Date()).slice(0, 7),
-  }));
-  const mudar = (mudanca: Partial<Recorte>) => setRecorte((atual) => ({ ...atual, ...mudanca }));
-  return (
-    <main className="min-w-0 space-y-4 p-2 md:p-4">
-      <Cabecalho />
-      <Proxima aoAbrir={aoAbrir} />
-      <FiltrosDasAudiencias
-        filtros={recorte.filtros}
-        aoMudar={(m) => mudar({ filtros: { ...recorte.filtros, ...m } })}
-        dia={recorte.dia}
-        aoLimparDia={() => mudar({ dia: undefined })}
-        vista={recorte.vista}
-        aoMudarVista={(vista) => mudar({ vista })}
-      />
-      <Audiencias
-        recorte={recorte}
-        aoAbrir={aoAbrir}
-        aoMudarMes={(mes) => mudar({ mes })}
-        aoEscolherDia={(dia) => mudar({ dia, vista: "lista" })}
       />
     </main>
   );

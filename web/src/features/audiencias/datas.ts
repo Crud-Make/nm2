@@ -111,7 +111,10 @@ export function diasDaSemana(segunda: string): string[] {
   return Array.from({ length: 7 }, (_, i) => somarDias(segunda, i));
 }
 
-const DIA_DA_SEMANA = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", weekday: "short" });
+const DIA_DA_SEMANA = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "UTC",
+  weekday: "short",
+});
 const DIA_E_MES = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "UTC",
   day: "2-digit",
@@ -119,7 +122,11 @@ const DIA_E_MES = new Intl.DateTimeFormat("pt-BR", {
 });
 
 // "seg" e "16 de dez." para o cabeçalho de cada coluna
-export function cabecalhoDoDia(dia: string): { semana: string; data: string; numero: string } {
+export function cabecalhoDoDia(dia: string): {
+  semana: string;
+  data: string;
+  numero: string;
+} {
   const d = new Date(`${dia}T00:00:00Z`);
   return {
     semana: DIA_DA_SEMANA.format(d).replace(".", ""),
@@ -131,11 +138,31 @@ export function cabecalhoDoDia(dia: string): { semana: string; data: string; num
 // "14 a 20 de dezembro de 2026"
 export function rotuloDaSemana(segunda: string): string {
   const fim = somarDias(segunda, 6);
-  const mes = new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC", month: "long" });
+  const mes = new Intl.DateTimeFormat("pt-BR", {
+    timeZone: "UTC",
+    month: "long",
+  });
   const [a, b] = [new Date(`${segunda}T00:00:00Z`), new Date(`${fim}T00:00:00Z`)];
   const inicio =
     a.getUTCMonth() === b.getUTCMonth()
       ? segunda.slice(8, 10)
       : `${segunda.slice(8, 10)} de ${mes.format(a)}`;
   return `${inicio} a ${fim.slice(8, 10)} de ${mes.format(b)} de ${fim.slice(0, 4)}`;
+}
+
+// minutos desde a meia-noite em Brasília, para posicionar o cartão na grade de horas
+export function minutosDe(iso: string): number {
+  const [h = 0, m = 0] = horaDe(iso).split(":").map(Number);
+  return h * 60 + m;
+}
+
+const MES_E_ANO = new Intl.DateTimeFormat("pt-BR", {
+  timeZone: "UTC",
+  month: "long",
+  year: "numeric",
+});
+
+// "dezembro de 2026"
+export function rotuloDoMes(mes: string): string {
+  return MES_E_ANO.format(new Date(`${mes}-01T00:00:00Z`));
 }

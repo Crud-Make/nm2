@@ -1,10 +1,15 @@
-/* azuis da agenda de audiências (spec 079): marinho no cabeçalho, azul médio no destaque, azul bem claro nos cartões.
+/* azuis do setor de audiências (specs 079 e 080): marinho, azul, azul médio, azul-claro e azul-gelo.
    Contraste conferido: texto #0f2a4a sobre #f1f6fc 13,6:1; branco sobre #0f2a4a 14,9:1; #1d5fa8 sobre branco 6,4:1;
-   escuro: #dce8f6 sobre #0f1c2e 13,9:1; #8dbbf0 sobre #0b1626 9,0:1 */
+   escuro: #dce8f6 sobre #0f1c2e 13,9:1; #8dbbf0 sobre #0b1626 9,0:1.
+   Gráficos: uma só matiz (azul), do claro ao escuro; nada de arco-íris. */
 .agenda-audiencias {
   --agenda-marinho: #0f2a4a;
   --agenda-marinho-texto: #ffffff;
   --agenda-marinho-suave: #b9cbe2;
+  --agenda-azul: #1d5fa8;
+  --agenda-medio: #3d7fc6;
+  --agenda-claro: #a9c9ec;
+  --agenda-gelo: #eaf2fb;
   --agenda-destaque: #1d5fa8;
   --agenda-destaque-texto: #ffffff;
   --agenda-cartao: #f1f6fc;
@@ -15,12 +20,19 @@
   --agenda-coluna: #ffffff;
   --agenda-coluna-hoje: #f5f9fe;
   --agenda-linha: #dfe7f1;
+  --agenda-barra: #3d7fc6;
+  --agenda-barra-forte: #0f2a4a;
+  --agenda-barra-fundo: #eaf2fb;
 }
 
 [data-tema="escuro"] .agenda-audiencias {
   --agenda-marinho: #13284a;
   --agenda-marinho-texto: #eef4fb;
   --agenda-marinho-suave: #9fb6d4;
+  --agenda-azul: #5b9be0;
+  --agenda-medio: #4a86c9;
+  --agenda-claro: #2a4d78;
+  --agenda-gelo: #12223a;
   --agenda-destaque: #8dbbf0;
   --agenda-destaque-texto: #0b1626;
   --agenda-cartao: #0f1c2e;
@@ -31,4 +43,7 @@
   --agenda-coluna: #0b1626;
   --agenda-coluna-hoje: #0e1d33;
   --agenda-linha: #1c2f48;
+  --agenda-barra: #5b9be0;
+  --agenda-barra-forte: #a9cdf5;
+  --agenda-barra-fundo: #12223a;
 }

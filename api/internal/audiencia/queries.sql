@@ -6,10 +6,10 @@
 -- Repetir o Idempotency-Key devolve a audiência já criada (cenários 5 e 32): o DO UPDATE sem mudança existe só para o
 -- RETURNING trazer a linha; criada (xmax = 0) separa a nova da repetição, e só a nova ganha barema.
 INSERT INTO audiencias (tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link,
-                        advogado_id, colaborador_id, chave_idempotencia, criado_por)
+                        advogado_id, colaborador_id, chave_idempotencia, criado_por, titulo)
 VALUES (@tenant_id, @cliente_id, sqlc.narg(processo_id), sqlc.narg(numero_processo_manual), @tipo, @data_hora,
         sqlc.narg(local), sqlc.narg(link), sqlc.narg(advogado_id), sqlc.narg(colaborador_id),
-        sqlc.narg(chave_idempotencia), @criado_por)
+        sqlc.narg(chave_idempotencia), @criado_por, sqlc.narg(titulo))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 RETURNING *, (xmax = 0)::boolean AS criada;
@@ -86,6 +86,25 @@ CROSS JOIN LATERAL (
 WHERE a.tenant_id = @tenant_id AND a.status = 'agendada' AND a.data_hora >= @desde
 ORDER BY a.data_hora, a.id;
 
+-- name: LinhasDoMes :many
+-- Painel do mês (spec 080): toda audiência de [de, ate), canceladas inclusive, só com o que o Go conta. O cliente ciente
+-- e o preparo pelo mesmo critério da lista.
+SELECT a.status, a.tipo, a.data_hora, a.local, a.link, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
+       (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes
+FROM audiencias a
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total_itens,
+           count(*) FILTER (WHERE i.status = 'concluido') AS itens_feitos,
+           COALESCE(bool_or(i.rotulo = 'Cliente ciente da audiência' AND i.status = 'pendente'), false)::boolean
+               AS cliente_ciente_pendente
+    FROM itens_barema_audiencia i
+    WHERE i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+) b
+WHERE a.tenant_id = @tenant_id AND a.data_hora >= @de::timestamptz AND a.data_hora < @ate::timestamptz
+ORDER BY a.data_hora, a.id;
+
 -- name: VerAudiencia :one
 -- Detalhe (cenário 12) com os dados do processo. Outro escritório = não encontrada (cenário 13).
 SELECT a.*, c.nome AS cliente_nome,
@@ -120,6 +139,7 @@ UPDATE audiencias SET
     status         = CASE WHEN @mudar_status::boolean THEN @status::text ELSE status END,
     advogado_id    = CASE WHEN @mudar_advogado::boolean THEN sqlc.narg(advogado_id)::uuid ELSE advogado_id END,
     colaborador_id = CASE WHEN @mudar_colaborador::boolean THEN sqlc.narg(colaborador_id)::uuid ELSE colaborador_id END,
+    titulo         = CASE WHEN @mudar_titulo::boolean THEN sqlc.narg(titulo)::text ELSE titulo END,
     atualizado_em  = now()
 WHERE tenant_id = @tenant_id AND id = @id
 RETURNING id;

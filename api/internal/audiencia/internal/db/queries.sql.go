@@ -198,13 +198,13 @@ func (q *Queries) ContarRealizadas(ctx context.Context, arg ContarRealizadasPara
 const criarAudiencia = `-- name: CriarAudiencia :one
 
 INSERT INTO audiencias (tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link,
-                        advogado_id, colaborador_id, chave_idempotencia, criado_por)
+                        advogado_id, colaborador_id, chave_idempotencia, criado_por, titulo)
 VALUES ($1, $2, $3, $4, $5, $6,
         $7, $8, $9, $10,
-        $11, $12)
+        $11, $12, $13)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link, status, advogado_id, colaborador_id, chave_idempotencia, criado_por, criado_em, atualizado_em, possui_proposta_acordo, cliente_autoriza_negociacao, valor_minimo_acordo, valor_maximo_acordo, observacoes_acordo, resultado, houve_acordo, proxima_providencia, prazo_proxima_providencia, observacoes_pos, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, cliente_id, processo_id, numero_processo_manual, tipo, data_hora, local, link, status, advogado_id, colaborador_id, chave_idempotencia, criado_por, criado_em, atualizado_em, possui_proposta_acordo, cliente_autoriza_negociacao, valor_minimo_acordo, valor_maximo_acordo, observacoes_acordo, resultado, houve_acordo, proxima_providencia, prazo_proxima_providencia, observacoes_pos, titulo, (xmax = 0)::boolean AS criada
 `
 
 type CriarAudienciaParams struct {
@@ -220,6 +220,7 @@ type CriarAudienciaParams struct {
 	ColaboradorID        pgtype.UUID
 	ChaveIdempotencia    pgtype.Text
 	CriadoPor            pgtype.UUID
+	Titulo               pgtype.Text
 }
 
 type CriarAudienciaRow struct {
@@ -249,6 +250,7 @@ type CriarAudienciaRow struct {
 	ProximaProvidencia        pgtype.Text
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
+	Titulo                    pgtype.Text
 	Criada                    bool
 }
 
@@ -271,6 +273,7 @@ func (q *Queries) CriarAudiencia(ctx context.Context, arg CriarAudienciaParams) 
 		arg.ColaboradorID,
 		arg.ChaveIdempotencia,
 		arg.CriadoPor,
+		arg.Titulo,
 	)
 	var i CriarAudienciaRow
 	err := row.Scan(
@@ -300,6 +303,7 @@ func (q *Queries) CriarAudiencia(ctx context.Context, arg CriarAudienciaParams) 
 		&i.ProximaProvidencia,
 		&i.PrazoProximaProvidencia,
 		&i.ObservacoesPos,
+		&i.Titulo,
 		&i.Criada,
 	)
 	return i, err
@@ -511,8 +515,9 @@ UPDATE audiencias SET
     status         = CASE WHEN $7::boolean THEN $8::text ELSE status END,
     advogado_id    = CASE WHEN $9::boolean THEN $10::uuid ELSE advogado_id END,
     colaborador_id = CASE WHEN $11::boolean THEN $12::uuid ELSE colaborador_id END,
+    titulo         = CASE WHEN $13::boolean THEN $14::text ELSE titulo END,
     atualizado_em  = now()
-WHERE tenant_id = $13 AND id = $14
+WHERE tenant_id = $15 AND id = $16
 RETURNING id
 `
 
@@ -529,6 +534,8 @@ type EditarAudienciaParams struct {
 	AdvogadoID       pgtype.UUID
 	MudarColaborador bool
 	ColaboradorID    pgtype.UUID
+	MudarTitulo      bool
+	Titulo           pgtype.Text
 	TenantID         pgtype.UUID
 	ID               pgtype.UUID
 }
@@ -548,12 +555,82 @@ func (q *Queries) EditarAudiencia(ctx context.Context, arg EditarAudienciaParams
 		arg.AdvogadoID,
 		arg.MudarColaborador,
 		arg.ColaboradorID,
+		arg.MudarTitulo,
+		arg.Titulo,
 		arg.TenantID,
 		arg.ID,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
 	return id, err
+}
+
+const linhasDoMes = `-- name: LinhasDoMes :many
+SELECT a.status, a.tipo, a.data_hora, a.local, a.link, b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
+       (SELECT count(*) FROM testemunhas_audiencia t
+        WHERE t.tenant_id = a.tenant_id AND t.audiencia_id = a.id
+          AND t.status NOT IN ('confirmada', 'nao_podera_comparecer')) AS testemunhas_pendentes
+FROM audiencias a
+CROSS JOIN LATERAL (
+    SELECT count(*) AS total_itens,
+           count(*) FILTER (WHERE i.status = 'concluido') AS itens_feitos,
+           COALESCE(bool_or(i.rotulo = 'Cliente ciente da audiência' AND i.status = 'pendente'), false)::boolean
+               AS cliente_ciente_pendente
+    FROM itens_barema_audiencia i
+    WHERE i.tenant_id = a.tenant_id AND i.audiencia_id = a.id
+) b
+WHERE a.tenant_id = $1 AND a.data_hora >= $2::timestamptz AND a.data_hora < $3::timestamptz
+ORDER BY a.data_hora, a.id
+`
+
+type LinhasDoMesParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type LinhasDoMesRow struct {
+	Status                string
+	Tipo                  string
+	DataHora              pgtype.Timestamptz
+	Local                 pgtype.Text
+	Link                  pgtype.Text
+	TotalItens            int64
+	ItensFeitos           int64
+	ClienteCientePendente bool
+	TestemunhasPendentes  int64
+}
+
+// Painel do mês (spec 080): toda audiência de [de, ate), canceladas inclusive, só com o que o Go conta. O cliente ciente
+// e o preparo pelo mesmo critério da lista.
+func (q *Queries) LinhasDoMes(ctx context.Context, arg LinhasDoMesParams) ([]LinhasDoMesRow, error) {
+	rows, err := q.db.Query(ctx, linhasDoMes, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LinhasDoMesRow
+	for rows.Next() {
+		var i LinhasDoMesRow
+		if err := rows.Scan(
+			&i.Status,
+			&i.Tipo,
+			&i.DataHora,
+			&i.Local,
+			&i.Link,
+			&i.TotalItens,
+			&i.ItensFeitos,
+			&i.ClienteCientePendente,
+			&i.TestemunhasPendentes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const linhasDoResumo = `-- name: LinhasDoResumo :many
@@ -614,7 +691,7 @@ func (q *Queries) LinhasDoResumo(ctx context.Context, arg LinhasDoResumoParams) 
 }
 
 const listarAudiencias = `-- name: ListarAudiencias :many
-SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, c.nome AS cliente_nome,
+SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, a.titulo, c.nome AS cliente_nome,
        p.numero_cnj AS processo_numero_cnj,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
        b.total_itens, b.itens_feitos, b.cliente_ciente_pendente,
@@ -692,6 +769,7 @@ type ListarAudienciasRow struct {
 	ProximaProvidencia        pgtype.Text
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
+	Titulo                    pgtype.Text
 	ClienteNome               string
 	ProcessoNumeroCnj         pgtype.Text
 	AdvogadoNome              pgtype.Text
@@ -755,6 +833,7 @@ func (q *Queries) ListarAudiencias(ctx context.Context, arg ListarAudienciasPara
 			&i.ProximaProvidencia,
 			&i.PrazoProximaProvidencia,
 			&i.ObservacoesPos,
+			&i.Titulo,
 			&i.ClienteNome,
 			&i.ProcessoNumeroCnj,
 			&i.AdvogadoNome,
@@ -1433,7 +1512,7 @@ func (q *Queries) TravarTestemunha(ctx context.Context, arg TravarTestemunhaPara
 }
 
 const verAudiencia = `-- name: VerAudiencia :one
-SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, c.nome AS cliente_nome,
+SELECT a.id, a.tenant_id, a.cliente_id, a.processo_id, a.numero_processo_manual, a.tipo, a.data_hora, a.local, a.link, a.status, a.advogado_id, a.colaborador_id, a.chave_idempotencia, a.criado_por, a.criado_em, a.atualizado_em, a.possui_proposta_acordo, a.cliente_autoriza_negociacao, a.valor_minimo_acordo, a.valor_maximo_acordo, a.observacoes_acordo, a.resultado, a.houve_acordo, a.proxima_providencia, a.prazo_proxima_providencia, a.observacoes_pos, a.titulo, c.nome AS cliente_nome,
        p.numero_cnj AS processo_numero_cnj,
        p.tribunal, p.vara, p.sistema, p.posicao_cliente,
        adv.nome AS advogado_nome, col.nome AS colaborador_nome,
@@ -1489,6 +1568,7 @@ type VerAudienciaRow struct {
 	ProximaProvidencia        pgtype.Text
 	PrazoProximaProvidencia   pgtype.Date
 	ObservacoesPos            pgtype.Text
+	Titulo                    pgtype.Text
 	ClienteNome               string
 	ProcessoNumeroCnj         pgtype.Text
 	Tribunal                  pgtype.Text
@@ -1534,6 +1614,7 @@ func (q *Queries) VerAudiencia(ctx context.Context, arg VerAudienciaParams) (Ver
 		&i.ProximaProvidencia,
 		&i.PrazoProximaProvidencia,
 		&i.ObservacoesPos,
+		&i.Titulo,
 		&i.ClienteNome,
 		&i.ProcessoNumeroCnj,
 		&i.Tribunal,
