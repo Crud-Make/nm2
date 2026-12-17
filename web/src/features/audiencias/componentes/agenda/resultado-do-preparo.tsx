@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 
 import type { PreparoDaAudiencia } from "../../api/preparo-ia";
 import type { AudienciaDaLista } from "../../rotulos";
+import { ASSINATURA, TextoDoCaco } from "../caco/texto-do-caco";
 import { baixar, montarDocumento } from "./documento";
 
 type Formato = "pdf" | "docx";
@@ -54,33 +55,12 @@ function Botoes({ a, p }: { a: AudienciaDaLista; p: PreparoDaAudiencia }) {
   );
 }
 
-// spec 079, cenário 7: o rascunho lido na tela e levado em arquivo
+// spec 079, cenário 7, e spec 080: o rascunho do Caco lido na tela e levado em arquivo
 export function ResultadoDoPreparo({ a, p }: { a: AudienciaDaLista; p: PreparoDaAudiencia }) {
   return (
-    <article className="space-y-3 rounded-md border border-(--agenda-cartao-borda) bg-(--agenda-cartao) px-4 py-4 text-(--agenda-cartao-texto)">
-      <h4 className="text-base leading-snug font-semibold">{p.titulo}</h4>
-      <div className="space-y-2 text-sm leading-relaxed">
-        {p.paragrafos.map((t, i) => (
-          <p key={i}>{t}</p>
-        ))}
-      </div>
-      {p.blocos.map((b) => (
-        <section key={b.titulo} className="space-y-1">
-          <h5 className="text-xs font-semibold tracking-wide text-(--agenda-destaque) uppercase">
-            {b.titulo}
-          </h5>
-          <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed">
-            {b.itens.map((t, i) => (
-              <li key={i}>{t}</li>
-            ))}
-          </ul>
-        </section>
-      ))}
-      {p.aviso !== null && (
-        <p className="border-t border-(--agenda-cartao-borda) pt-2 text-xs text-(--agenda-suave)">
-          {p.aviso}
-        </p>
-      )}
+    <article className="caco space-y-3 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-4">
+      <p className="text-xs font-medium text-(--caco-suave)">{ASSINATURA}</p>
+      <TextoDoCaco p={p} />
       <Botoes a={a} p={p} />
     </article>
   );

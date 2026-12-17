@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { MAXIMO_DO_COMANDO, MAXIMO_DO_TEXTO } from "../../api/preparo-ia";
 import { lerPdf } from "./ler-pdf";
@@ -82,13 +82,14 @@ interface Props {
   aoMudarComando: (comando: string) => void;
 }
 
-// spec 079, cenário 5: colar o processo ou tirar o texto de um PDF, e dizer o que fazer com ele
+// spec 079, cenário 5, e spec 080: anexar o processo para o Caco; colar o processo ou tirar o texto de um PDF, e dizer o que fazer com ele
 export function CampoDoProcesso({ texto, comando, aoMudarTexto, aoMudarComando }: Props) {
+  const id = useId();
   return (
     <div className="space-y-3">
       <div className="space-y-1.5">
         <AreaDeTexto
-          id="texto-do-processo"
+          id={`${id}-processo`}
           rotulo="Processo"
           valor={texto}
           maximo={MAXIMO_DO_TEXTO}
@@ -100,12 +101,12 @@ export function CampoDoProcesso({ texto, comando, aoMudarTexto, aoMudarComando }
       </div>
       <div className="space-y-1.5">
         <AreaDeTexto
-          id="comando-do-preparo"
-          rotulo="O que fazer com o processo"
+          id={`${id}-comando`}
+          rotulo="O que o Caco deve fazer"
           valor={comando}
           maximo={MAXIMO_DO_COMANDO}
           linhas={3}
-          exemplo="Ex.: liste as contradições entre a inicial e a contestação"
+          exemplo="Opcional. Ex.: liste as contradições entre a inicial e a contestação"
           aoMudar={aoMudarComando}
         />
       </div>
