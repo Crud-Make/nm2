@@ -7,6 +7,8 @@ import { ehStatus } from "@/api/erro";
 import { escutarErrosDaJanela } from "@/api/erros-front";
 
 import "@fontsource-variable/outfit";
+import "@fontsource/plus-jakarta-sans/500.css";
+import "@fontsource/plus-jakarta-sans/800.css";
 import "./estilos.css";
 import { criarRouter } from "./router";
 import { iniciarTema } from "./use-tema";
