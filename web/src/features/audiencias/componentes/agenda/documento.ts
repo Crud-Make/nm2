@@ -2,7 +2,7 @@ import type { PreparoDaAudiencia } from "../../api/preparo-ia";
 import { diaDe } from "../../datas";
 import type { AudienciaDaLista } from "../../rotulos";
 
-export const RODAPE = "Rascunho preparado com apoio do sistema — revisar antes de usar";
+export const RODAPE = "Preparado pelo Caco — revisar antes de usar";
 
 const DATA_E_HORA = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Sao_Paulo",

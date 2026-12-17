@@ -79,7 +79,7 @@ describe("AgendaDaSemana", () => {
     expect(aoAbrirPagina).toHaveBeenCalledWith(comSala.id);
   });
 
-  it("sem processo ligado o campo Processo já aparece; Gerar manda modo livre com texto e comando", async () => {
+  it("sem processo ligado o campo Processo já aparece; Pedir ao Caco manda modo livre com texto e comando", async () => {
     let corpo: unknown;
     montar();
     servidor.use(
@@ -92,10 +92,10 @@ describe("AgendaDaSemana", () => {
     fireEvent.change(within(gaveta).getByLabelText("Processo"), {
       target: { value: "Texto colado" },
     });
-    fireEvent.change(within(gaveta).getByLabelText("O que fazer com o processo"), {
+    fireEvent.change(within(gaveta).getByLabelText("O que o Caco deve fazer"), {
       target: { value: "Liste as contradições" },
     });
-    fireEvent.click(within(gaveta).getByRole("button", { name: "Gerar" }));
+    fireEvent.click(within(gaveta).getByRole("button", { name: "Pedir ao Caco" }));
     expect(await within(gaveta).findByText(preparoDeExemplo.titulo)).toBeTruthy();
     expect(corpo).toEqual({
       modo: "livre",
@@ -106,7 +106,7 @@ describe("AgendaDaSemana", () => {
     expect(within(gaveta).getByRole("button", { name: "Baixar Word" })).toBeTruthy();
   });
 
-  it("com processo ligado o campo fica atrás de Colar trecho do processo e o Panorama manda resumo", async () => {
+  it("com processo ligado o campo fica atrás de Anexar o processo e o Caco manda resumo", async () => {
     let corpo: unknown;
     montar([{ ...comSala, processoId: "0192b6a0-0000-7000-8000-0000000000f1" }]);
     servidor.use(
@@ -117,9 +117,9 @@ describe("AgendaDaSemana", () => {
     );
     const gaveta = await abrirGaveta();
     expect(within(gaveta).queryByLabelText("Processo")).toBeNull();
-    fireEvent.click(within(gaveta).getByRole("button", { name: "Panorama do processo" }));
+    fireEvent.click(within(gaveta).getByRole("button", { name: "Pedir ao Caco" }));
     await waitFor(() => expect(corpo).toEqual({ modo: "resumo" }));
-    fireEvent.click(within(gaveta).getByRole("button", { name: "Colar trecho do processo" }));
+    fireEvent.click(within(gaveta).getByRole("button", { name: "Anexar o processo" }));
     expect(within(gaveta).getByLabelText("Processo")).toBeTruthy();
   });
 
@@ -132,6 +132,7 @@ describe("AgendaDaSemana", () => {
     );
     const gaveta = await abrirGaveta();
     fireEvent.click(within(gaveta).getByRole("button", { name: "Perguntas para as testemunhas" }));
+    fireEvent.click(within(gaveta).getByRole("button", { name: "Pedir ao Caco" }));
     expect(await within(gaveta).findByText(/ainda não foi conectada/)).toBeTruthy();
     expect(within(gaveta).getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });

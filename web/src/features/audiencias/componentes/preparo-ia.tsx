@@ -1,38 +1,38 @@
+import { useId } from "react";
+
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro } from "@/ui/estado";
+import { EstadoErro } from "@/ui/estado";
 
-import {
-  ErroDoPreparo,
-  usePrepararAudiencia,
-  type ModoDoPreparo,
-  type PreparoDaAudiencia,
-} from "../api/preparo-ia";
+import { ErroDoPreparo, usePrepararAudiencia, type ModoDoPreparo } from "../api/preparo-ia";
+import { CacoPreparando } from "./caco/caco-animado";
+import { CabecalhoDoCaco } from "./caco/bloco-do-caco";
+import { ASSINATURA, TextoDoCaco } from "./caco/texto-do-caco";
 
-const ROTULO: Record<ModoDoPreparo, string> = {
-  resumo: "Resumo do caso",
-  perguntas: "Perguntas para a sala",
-  livre: "Pedido da equipe",
+const ROTULO: Record<Exclude<ModoDoPreparo, "livre">, string> = {
+  resumo: "Resumo do processo",
+  perguntas: "Perguntas para as testemunhas",
 };
 
-// spec 055, parte B: os dois botões do ProximaAudienciaCard do NM ONE; rascunho para o advogado ler, nada é gravado
+type Preparo = ReturnType<typeof usePrepararAudiencia>;
+
+// spec 055, parte B, e spec 080: o Caco na página da audiência e no painel; rascunho para revisar, nada é gravado
 export function PreparoIa({ audienciaId }: { audienciaId: string }) {
+  const titulo = useId();
   const preparo = usePrepararAudiencia(audienciaId);
   const pedir = (modo: ModoDoPreparo) => preparo.mutate({ modo });
   return (
     <section
-      aria-labelledby="titulo-preparo"
-      className="space-y-3 rounded-md border px-4 py-3 text-sm"
+      aria-labelledby={titulo}
+      className="caco space-y-3 rounded-lg border border-(--caco-borda) bg-card px-4 py-4 text-sm"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 id="titulo-preparo" className="font-semibold">
-          Preparar com IA
-        </h3>
-        <div className="flex gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <CabecalhoDoCaco id={titulo} />
+        <div className="flex flex-wrap gap-2">
           {(["resumo", "perguntas"] as const).map((m) => (
             <Button
               key={m}
               variante="contorno"
-              className="h-8"
+              className="h-8 border-(--caco-borda) text-(--caco-texto) hover:bg-(--caco-claro)"
               disabled={preparo.isPending}
               onClick={() => pedir(m)}
             >
@@ -41,64 +41,35 @@ export function PreparoIa({ audienciaId }: { audienciaId: string }) {
           ))}
         </div>
       </div>
-      <Conteudo preparo={preparo} aoTentar={pedir} />
+      <Conteudo preparo={preparo} />
     </section>
   );
 }
 
-function Rascunho({ p }: { p: PreparoDaAudiencia }) {
+function Conteudo({ preparo }: { preparo: Preparo }) {
+  if (preparo.isPending) return <CacoPreparando modo={preparo.variables?.modo ?? "resumo"} />;
+  if (preparo.isError)
+    return (
+      <EstadoErro
+        mensagem={
+          preparo.error instanceof ErroDoPreparo
+            ? preparo.error.message
+            : "Não foi possível falar com o Caco."
+        }
+        aoTentar={() => preparo.variables !== undefined && preparo.mutate(preparo.variables)}
+      />
+    );
+  if (preparo.data === undefined)
+    return (
+      <p className="text-(--caco-suave)">
+        O Caco lê o que está registrado e monta o resumo do processo ou as perguntas por
+        destinatário. Nada é gravado; revise antes de usar.
+      </p>
+    );
   return (
-    <div className="space-y-3">
-      <p className="text-xs text-muted-foreground">
-        {ROTULO[p.modo]} gerado por IA, para revisão do advogado
-      </p>
-      <p className="font-medium">{p.titulo}</p>
-      {p.paragrafos.map((t, i) => (
-        <p key={i}>{t}</p>
-      ))}
-      {p.blocos.map((b) => (
-        <div key={b.titulo}>
-          <p className="text-xs font-medium text-muted-foreground">{b.titulo}</p>
-          <ul className="mt-1 list-disc space-y-0.5 pl-5">
-            {b.itens.map((t, i) => (
-              <li key={i}>{t}</li>
-            ))}
-          </ul>
-        </div>
-      ))}
-      {p.aviso !== null && <p className="border-t pt-2 text-xs text-muted-foreground">{p.aviso}</p>}
+    <div className="space-y-3 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-4">
+      <p className="text-xs font-medium text-(--caco-suave)">{ASSINATURA}</p>
+      <TextoDoCaco p={preparo.data} />
     </div>
-  );
-}
-
-function Conteudo({
-  preparo,
-  aoTentar,
-}: {
-  preparo: ReturnType<typeof usePrepararAudiencia>;
-  aoTentar: (modo: ModoDoPreparo) => void;
-}) {
-  return preparo.isPending ? (
-    <Carregando rotulo="Preparando a audiência">
-      <p className="text-muted-foreground">
-        Lendo a audiência, o processo, o roteiro e as testemunhas…
-      </p>
-    </Carregando>
-  ) : preparo.isError ? (
-    <EstadoErro
-      mensagem={
-        preparo.error instanceof ErroDoPreparo
-          ? preparo.error.message
-          : "Não foi possível falar com a IA."
-      }
-      aoTentar={() => preparo.variables !== undefined && aoTentar(preparo.variables.modo)}
-    />
-  ) : preparo.data === undefined ? (
-    <p className="text-muted-foreground">
-      A IA lê o que está registrado e monta um rascunho: o resumo do caso ou as perguntas por
-      destinatário. Nada é gravado; revise antes de usar.
-    </p>
-  ) : (
-    <Rascunho p={preparo.data} />
   );
 }

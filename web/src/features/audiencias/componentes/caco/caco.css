@@ -1,0 +1,108 @@
+/* spec 080, item 7: o Caco em tons de azul, claro e escuro; sem degradê, vidro nem sombra colorida */
+.caco {
+  --caco-marinho: #0f2a4a;
+  --caco-marinho-texto: #ffffff;
+  --caco-azul: #1d5fa8;
+  --caco-azul-texto: #ffffff;
+  --caco-claro: #e4eef9;
+  --caco-fundo: #f1f6fc;
+  --caco-borda: #d4e2f2;
+  --caco-texto: #0f2a4a;
+  --caco-suave: #4a6382;
+  --caco-olho: #0f2a4a;
+}
+
+[data-tema="escuro"] .caco {
+  --caco-marinho: #13284a;
+  --caco-marinho-texto: #eef4fb;
+  --caco-azul: #8dbbf0;
+  --caco-azul-texto: #0b1626;
+  --caco-claro: #15263d;
+  --caco-fundo: #0f1c2e;
+  --caco-borda: #223a59;
+  --caco-texto: #dce8f6;
+  --caco-suave: #9bb3cf;
+  --caco-olho: #0f2a4a;
+}
+
+/* o selo flutua devagar e o anel respira enquanto o Caco prepara */
+.caco-flutua {
+  animation: caco-flutua 3.2s ease-in-out infinite;
+}
+.caco-anel {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: caco-gira 9s linear infinite;
+}
+.caco-olho {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: caco-pisca 4.2s ease-in-out infinite;
+}
+.caco-frase {
+  animation: caco-entra 0.35s ease-out both;
+}
+
+/* revelação do resultado: cada linha se escreve da esquerda para a direita, em sequência */
+.caco-linha {
+  animation: caco-escreve 0.38s ease-out both;
+}
+.caco-bloco {
+  animation: caco-entra 0.32s ease-out both;
+}
+
+@keyframes caco-flutua {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+@keyframes caco-gira {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes caco-pisca {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+@keyframes caco-entra {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes caco-escreve {
+  from {
+    opacity: 0.2;
+    clip-path: inset(0 100% 0 -2em);
+  }
+  to {
+    opacity: 1;
+    clip-path: inset(0 -2em 0 -2em);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .caco-flutua,
+  .caco-anel,
+  .caco-olho,
+  .caco-frase,
+  .caco-linha,
+  .caco-bloco {
+    animation: none;
+  }
+}
