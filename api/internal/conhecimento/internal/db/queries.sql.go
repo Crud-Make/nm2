@@ -207,6 +207,65 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 	return items, nil
 }
 
+const buscarTrechosLiteral = `-- name: BuscarTrechosLiteral :many
+SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
+  AND t.conteudo ILIKE ANY ($3::text[])
+  AND ($4::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $1 AND fa.agente_id = $4::uuid))
+  AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
+ORDER BY f.nome, t.posicao
+LIMIT $6
+`
+
+type BuscarTrechosLiteralParams struct {
+	TenantID        pgtype.UUID
+	ModeloEmbedding string
+	Padroes         []string
+	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
+	K               int32
+}
+
+type BuscarTrechosLiteralRow struct {
+	Conteudo  string
+	FonteID   pgtype.UUID
+	FonteNome string
+}
+
+// Spec 091, item 1: ID do ClickUp citado na pergunta, achado como texto literal (o ID não tem significado nem vira
+// palavra no tsvector quando está numa URL). Mesmo filtro da BuscarTrechos; os padrões já vêm com % e só [0-9a-z].
+func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLiteralParams) ([]BuscarTrechosLiteralRow, error) {
+	rows, err := q.db.Query(ctx, buscarTrechosLiteral,
+		arg.TenantID,
+		arg.ModeloEmbedding,
+		arg.Padroes,
+		arg.AgenteID,
+		arg.ClienteID,
+		arg.K,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarTrechosLiteralRow
+	for rows.Next() {
+		var i BuscarTrechosLiteralRow
+		if err := rows.Scan(&i.Conteudo, &i.FonteID, &i.FonteNome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', $7)::text, '&', '|'), '')::tsquery AS q
