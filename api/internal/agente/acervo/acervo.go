@@ -32,7 +32,8 @@ pasta do Drive com pedido de importar ou inventariar: chame importar_pasta_drive
 abrir links". Listar, inventariar ou ver o que tem numa pasta (inteira, com subpastas): chame listar_pasta_drive
 e, enquanto vier cursor, chame de novo com ele até acabar; não há limite de itens. Abrir, ler ou resumir um documento:
 chame ler_documento (fonteId, link ou nome) e peça parte 2, 3... até a última antes de concluir; se vierem candidatos,
-escolha pelo contexto ou pergunte qual. Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
+escolha pelo contexto ou pergunte qual. Auditar, conferir ou contar quantos arquivos de uma pasta entraram na base:
+chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame importar_pasta_drive com o mesmo link. Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
 ` + equipe.Regras
@@ -229,6 +230,8 @@ func (a *Agente) chamarDoDrive(ctx context.Context, c ia.Chamada, p equipe.Pedid
 		r, ok = a.chamarDrive(ctx, c, p)
 	case a.leitor != nil && (c.Nome == ListarPastaDrive.Nome || c.Nome == LerDocumento.Nome):
 		r, ok = a.chamarLeitura(ctx, c, p)
+	case a.leitor != nil && c.Nome == AuditarPastaDrive.Nome:
+		r, ok = a.chamarAuditoria(ctx, c, p)
 	case a.pasta != nil && c.Nome == ImportarPastaDrive.Nome:
 		r, ok = a.pasta.chamar(ctx, c, p), true
 	default:
@@ -247,7 +250,7 @@ func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
 		fs = append(fs, ImportarPastaDrive)
 	}
 	if a.leitor != nil {
-		fs, passos = append(fs, ListarPastaDrive, LerDocumento), passosComLeitura
+		fs, passos = append(fs, ListarPastaDrive, LerDocumento, AuditarPastaDrive), passosComLeitura
 	}
 	return fs, passos
 }

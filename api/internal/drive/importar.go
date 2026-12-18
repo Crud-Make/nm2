@@ -75,11 +75,18 @@ func (m *Modulo) importar(ctx context.Context, tenantID pgtype.UUID) error {
 	if err != nil {
 		return err
 	}
+	quem := sessao.Identidade{TenantID: tenantID, UsuarioID: admin}
+	permitidas, err := m.VerPastas(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if len(permitidas.Pastas) > 0 {
+		return m.importarPermitidas(ctx, quem, p, permitidas.Pastas)
+	}
 	arquivos, err := p.Alterados(ctx, conta.Cursor.Time, porRodada)
 	if err != nil {
 		return err
 	}
-	quem := sessao.Identidade{TenantID: tenantID, UsuarioID: admin}
 	caminhos := caminhos{pasta: p, nomes: map[string]pasta{}}
 	for _, a := range arquivos {
 		if err := m.tratar(ctx, quem, a, &caminhos); err != nil {
