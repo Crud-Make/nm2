@@ -16,7 +16,8 @@ ORDER BY f.criada_em DESC;
 
 -- name: LerFonte :one
 SELECT f.*, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
-       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
+       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
+       coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND f.id = @id;
@@ -44,16 +45,52 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arqui
 
 -- name: AbrirVersao :one
 -- Corre num job único por fonte; duas aberturas simultâneas violam (tenant_id, fonte_id, numero).
-INSERT INTO versoes_conhecimento (tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo)
-SELECT @tenant_id, @fonte_id, coalesce(max(numero), 0) + 1, @modelo_embedding, @hash_conteudo
+-- fragmentador: a versão do fragmentador que dividiu o texto (spec 091, item 9).
+INSERT INTO versoes_conhecimento (tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo, fragmentador)
+SELECT @tenant_id, @fonte_id, coalesce(max(numero), 0) + 1, @modelo_embedding, @hash_conteudo, @fragmentador
 FROM versoes_conhecimento WHERE tenant_id = @tenant_id AND fonte_id = @fonte_id
 RETURNING *;
 
 -- name: InserirTrechos :execrows
--- Em lote: posicoes, conteudos e embeddings alinhados; embedding em texto no formato '[0.1,0.2,...]'.
-INSERT INTO trechos_conhecimento (tenant_id, versao_id, fonte_id, posicao, conteudo, embedding)
+-- Em lote: posicoes, conteudos, embeddings e tarefa_ids alinhados; embedding em texto no formato '[0.1,0.2,...]';
+-- tarefa_id vazio (trecho sem tarefa do ClickUp) grava nulo.
+INSERT INTO trechos_conhecimento (tenant_id, versao_id, fonte_id, posicao, conteudo, embedding, tarefa_id)
 SELECT @tenant_id, @versao_id, @fonte_id, unnest(@posicoes::integer[]), unnest(@conteudos::text[]),
-       unnest(@embeddings::text[])::vector;
+       unnest(@embeddings::text[])::vector, NULLIF(unnest(@tarefa_ids::text[]), '');
+
+-- name: ListarParaRefragmentar :many
+-- Job de sistema (todos os escritórios, spec 091 item 9): fontes do Drive prontas cuja versão ativa veio de um
+-- fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada.
+SELECT f.tenant_id, f.id FROM fontes_conhecimento f
+JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+WHERE f.estado = 'pronta' AND f.nome LIKE 'Drive · %' AND v.fragmentador < @fragmentador
+ORDER BY f.tenant_id, f.id
+LIMIT @limite;
+
+-- name: ContarFontesPorEstado :many
+-- Auditoria do acervo (spec 091, item 8).
+SELECT estado, count(*)::integer AS fontes FROM fontes_conhecimento WHERE tenant_id = @tenant_id GROUP BY estado ORDER BY estado;
+
+-- name: ContarTrechosAtivos :one
+-- Trechos das versões ativas: total, com tarefa do ClickUp e tarefas distintas.
+SELECT count(*)::integer AS trechos, count(t.tarefa_id)::integer AS com_tarefa,
+       count(DISTINCT t.tarefa_id)::integer AS tarefas
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = @tenant_id AND f.estado <> 'arquivada';
+
+-- name: ListarTrechosComPalavraDeCredencial :many
+-- Pré-filtro largo por palavra; o código confere com o padrão de credencial e só conta (o valor nunca sai).
+SELECT t.conteudo, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND t.conteudo ~* '(senha|password|pass|token|chave|pin)';
+
+-- name: ContarInternasEmAgente :one
+-- Fontes internas ligadas a agente de atendimento: o vínculo é recusado, então tem de ser 0 (isolamento).
+SELECT count(DISTINCT fa.fonte_id)::integer FROM fontes_agente fa
+JOIN fontes_conhecimento f ON f.tenant_id = fa.tenant_id AND f.id = fa.fonte_id
+WHERE fa.tenant_id = @tenant_id AND f.interno;
 
 -- name: AtivarVersao :execrows
 -- Uma instrução só: troca a ativa se ainda for a anterior (nula na primeira) e se o conteúdo da fonte ainda é o

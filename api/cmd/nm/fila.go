@@ -43,7 +43,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	ligarAgentes(cfg, workers, pool, e, m)
 	river.AddWorker(workers, agenda.NovaConfirmadora(pool, confirmadorAgenda{pool: pool, conversas: m.conversas, templates: e.templates}))
 	ligarMinutas(cfg, workers, pool, m)
-	river.AddWorker(workers, conhecimento.NewIndexador(m.base))
+	refragmentar := ligarConhecimento(workers, m.base)
 	ligarRecrutamento(workers, pool, e, m)
 	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
 	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers, m.base, e.midias)
@@ -58,7 +58,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		processo.AvisoPeriodico(), agente.CobrancaPeriodica(), agente.AvisoDeRascunhosPeriodico(), calculo.ImportacaoPeriodica(), ligarBI(cfg, workers, pool, m.modelo))
 	periodicos = append(append(periodicos, ligarComprovantes(cfg, workers, pool, e, m)), producao.CargasPeriodicas()...)
 	periodicos = append(periodicos, append(ligarAutomacao(workers, pool, m.automacao), ligarEventos(cfg, workers, pool, m)...)...)
-	periodicos = append(periodicos, ligarDrive(cfg, pool, workers, m.base)...)
+	periodicos = append(periodicos, append(ligarDrive(cfg, pool, workers, m.base), refragmentar)...)
 	periodicos = append(periodicos, ligarCaco(cfg, workers, pool, m))
 	periodicos = append(periodicos, ligarCacoDocumentos(cfg, workers, pool, m, e.midias), ligarCacoAvisos(workers, pool))
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
@@ -112,4 +112,11 @@ func ligarNaFila(cfg config.Config, fila *river.Client[pgx.Tx], m modulos) {
 	m.base.LigarFila(fila)
 	m.recrutamento.LigarFila(fila)
 	m.ligacoes.LigarFila(fila)
+}
+
+// ligarConhecimento liga a indexação e a reindexação das fontes do Drive no fragmentador antigo (spec 091, item 9).
+func ligarConhecimento(workers *river.Workers, base *conhecimento.Servico) *river.PeriodicJob {
+	river.AddWorker(workers, conhecimento.NewIndexador(base))
+	river.AddWorker(workers, conhecimento.NewRefragmentador(base))
+	return conhecimento.RefragmentarPeriodico()
 }

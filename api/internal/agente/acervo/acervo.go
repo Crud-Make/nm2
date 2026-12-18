@@ -102,11 +102,12 @@ func semCredencial(t string) string {
 
 // Agente busca no acervo e conversa pelo modelo.
 type Agente struct {
-	pasta  *importacao // nil: sem importar_pasta_drive
-	buscar Buscar
-	modelo ia.Modelo
-	drive  Drive       // nil: escritório sem o módulo do Drive
-	leitor LeitorDrive // nil: sem listar_pasta_drive e ler_documento
+	pasta     *importacao // nil: sem importar_pasta_drive
+	buscar    Buscar
+	modelo    ia.Modelo
+	drive     Drive       // nil: escritório sem o módulo do Drive
+	leitor    LeitorDrive // nil: sem listar_pasta_drive e ler_documento
+	auditoria AuditarBase // nil: sem auditar_acervo
 }
 
 // ComDrive liga as ferramentas do Drive conectado.
@@ -238,6 +239,8 @@ func (a *Agente) chamarDoDrive(ctx context.Context, c ia.Chamada, p equipe.Pedid
 		r, ok = a.chamarLeitura(ctx, c, p)
 	case a.leitor != nil && c.Nome == AuditarPastaDrive.Nome:
 		r, ok = a.chamarAuditoria(ctx, c, p)
+	case a.auditoria != nil && c.Nome == AuditarAcervo.Nome:
+		r, ok = a.chamarAuditoriaAcervo(ctx, c, p)
 	case a.pasta != nil && c.Nome == ImportarPastaDrive.Nome:
 		r, ok = a.pasta.chamar(ctx, c, p), true
 	default:
@@ -257,6 +260,9 @@ func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
 	}
 	if a.leitor != nil {
 		fs, passos = append(fs, ListarPastaDrive, LerDocumento, AuditarPastaDrive), passosComLeitura
+	}
+	if a.auditoria != nil {
+		fs = append(fs, AuditarAcervo)
 	}
 	return fs, passos
 }
