@@ -44,7 +44,7 @@ type Avisar func(ctx context.Context, quem sessao.Identidade, texto string) erro
 // limiteRedacao cobre os 120 s do modelo no Redigir mais a leitura da pasta e a gravação.
 const limiteRedacao = 3 * time.Minute
 
-// linkProducao abre a Produção Jurídica; a tela ainda não abre um documento pelo endereço.
+// linkProducao abre o documento no editor da Produção Jurídica (?documento=<id>, spec 090).
 const linkProducao = "/producao-juridica"
 
 var categoriasProducao = map[string]bool{"peticao": true, "contrato": true, "documento": true, "oficio": true, "outro": true}
@@ -160,7 +160,7 @@ func textoDaRedacao(p producao.PedidoRedigir, d producao.Documento, err error) s
 	var eia *producao.ErroIA
 	switch {
 	case err == nil:
-		return fmt.Sprintf("Rascunho pronto: %q, em %s (Produções recentes). Revise antes de usar: nada foi protocolado nem enviado ao cliente.", d.Nome, linkProducao)
+		return fmt.Sprintf("Rascunho pronto: %q, em %s?documento=%s. Revise antes de usar: nada foi protocolado nem enviado ao cliente.", d.Nome, linkProducao, d.ID)
 	case errors.Is(err, producao.ErrTetoIA):
 		return "Não redigi " + p.TipoDocumento + ": o limite de gasto com IA do mês acabou."
 	case errors.Is(err, producao.ErrClienteNaoEncontrado), errors.Is(err, producao.ErrProcessoNaoEncontrado):
