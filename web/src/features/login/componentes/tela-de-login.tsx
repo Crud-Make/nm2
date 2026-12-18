@@ -23,17 +23,9 @@ function Cabecalho() {
       <div className="flex items-center justify-center">
         <MarcaNmOne />
       </div>
-      <h1
-        className="text-3xl"
-        style={{
-          fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif",
-          fontWeight: 500,
-          letterSpacing: "0.04em",
-          wordSpacing: "0.02em",
-          lineHeight: 1.1,
-        }}
-      >
-        NM ONE
+      <h1 className="text-3xl" style={{ letterSpacing: "0.04em", lineHeight: 1.1 }}>
+        <span className="font-extrabold">NM</span>{" "}
+        <span className="font-medium text-[#001b7f] dark:text-[#9dd5fa]">ONE</span>
       </h1>
       <p className="text-xs tracking-[0.18em] text-muted-foreground uppercase">
         Soluções Corporativas de Escritório e Tecnologia
