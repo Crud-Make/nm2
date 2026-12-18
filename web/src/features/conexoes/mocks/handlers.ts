@@ -2,6 +2,8 @@ import { delay, http, HttpResponse } from "msw";
 
 import type { components } from "@/api/esquema";
 
+import { criarHandlersDoAcervo } from "./acervo";
+
 type Conexao = components["schemas"]["Conexao"];
 type SituacaoEvolution = components["schemas"]["SituacaoEvolution"];
 type Login = {
@@ -123,5 +125,6 @@ export function criarHandlersDeConexoes({
     ),
     http.post("*/v1/conexoes/evolution", () => HttpResponse.json(QR)),
     http.delete("*/v1/conexoes/evolution", () => new HttpResponse(null, { status: 204 })),
+    ...criarHandlersDoAcervo(),
   ];
 }
