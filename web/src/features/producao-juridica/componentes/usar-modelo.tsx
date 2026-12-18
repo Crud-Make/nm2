@@ -78,15 +78,17 @@ function Previa({ conteudo, erro }: { conteudo: string; erro: Error | null }) {
 interface Escolha {
   valor: string;
   aoMudar: (id: string) => void;
+  id?: string;
 }
 
-function EscolhaDoCliente({ valor, aoMudar }: Escolha) {
+// o cartão do Caco usa as mesmas escolhas, com id próprio
+export function EscolhaDoCliente({ valor, aoMudar, id = "usar-cliente" }: Escolha) {
   const [busca, setBusca] = useState("");
   const consulta = useClientesParaEscolher(busca);
   const opcoes = (consulta.data ?? []).map((c) => ({ id: c.id, rotulo: c.nome }));
   return (
     <Escolher
-      id="usar-cliente"
+      id={id}
       rotulo="Cliente (opcional — preenche os dados automaticamente)"
       busca={busca}
       aoBuscar={setBusca}
@@ -99,7 +101,7 @@ function EscolhaDoCliente({ valor, aoMudar }: Escolha) {
   );
 }
 
-function EscolhaDoProcesso({ valor, aoMudar }: Escolha) {
+export function EscolhaDoProcesso({ valor, aoMudar, id = "usar-processo" }: Escolha) {
   const [busca, setBusca] = useState("");
   const consulta = useProcessosParaEscolher(busca);
   const opcoes = (consulta.data ?? []).map((p) => ({
@@ -108,7 +110,7 @@ function EscolhaDoProcesso({ valor, aoMudar }: Escolha) {
   }));
   return (
     <Escolher
-      id="usar-processo"
+      id={id}
       rotulo="Processo vinculado (opcional)"
       busca={busca}
       aoBuscar={setBusca}

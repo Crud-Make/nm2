@@ -1,20 +1,30 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
 
 import { chaves } from "./chaves";
-import type { DocumentoProducao, StatusDocumentoProducao, TipoProducao } from "./tipos";
+import type { CategoriaProducao, DocumentoProducao, StatusDocumentoProducao } from "./tipos";
 
-// a aba mostra só os recentes, como o NM ONE (seis)
-export function useDocumentosRecentes(tipo: TipoProducao) {
-  return useQuery({
-    queryKey: chaves.listaDeDocumentos(tipo),
-    queryFn: async () => {
-      const resposta = await cliente.GET("/v1/documentos-producao", {
-        params: { query: { tipo, porPagina: 6 } },
-      });
-      return exigir(resposta, "listar documentos").itens;
+const POR_PAGINA = 5;
+
+// Produções recentes: "Ver todas" pede a próxima página pelo cursor
+export function useProducoes(categoria: CategoriaProducao | "todas", meus: boolean) {
+  return useInfiniteQuery({
+    queryKey: chaves.producoes(categoria, meus),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (pagina: { proximoCursor?: string }) => pagina.proximoCursor,
+    queryFn: async ({ pageParam }) => {
+      const query = {
+        porPagina: POR_PAGINA,
+        ...(categoria !== "todas" && { categoria }),
+        ...(meus && { meus: true }),
+        ...(pageParam !== undefined && { cursor: pageParam }),
+      };
+      return exigir(
+        await cliente.GET("/v1/documentos-producao", { params: { query } }),
+        "listar documentos",
+      );
     },
   });
 }

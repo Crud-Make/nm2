@@ -1,26 +1,18 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
-
-import type { ModeloProducao, TipoProducao } from "../api/tipos";
+import type { CategoriaProducao, ModeloProducao, TipoProducao } from "../api/tipos";
 import type { OrigemDaPeca } from "../origem";
-import { AbaIaJuridica } from "../ia/aba-ia-juridica";
-import { AbaFundamentacao } from "./aba-fundamentacao";
+import { AtalhosRapidos } from "./atalhos-rapidos";
+import { AbasDaProducao, CabecalhoDaProducao } from "./cabecalho-da-producao";
+import { CartaoDoCaco } from "./cartao-do-caco";
+import { categoriaDe, type Atalho } from "./categorias";
 import { EditorDoDocumento } from "./editor-do-documento";
-import { FormularioDoModelo } from "./formulario-do-modelo";
 import { FaixaDaMovimentacao } from "./faixa-da-movimentacao";
-import { GaleriaDeModelos } from "./galeria-de-modelos";
+import { FerramentasDaAba } from "./ferramentas-da-aba";
+import { FormularioDoModelo } from "./formulario-do-modelo";
+import { ProducoesRecentes } from "./producoes-recentes";
 import { UsarModelo } from "./usar-modelo";
-
-const ABAS = [
-  { valor: "peticoes", rotulo: "Petições" },
-  { valor: "documentos", rotulo: "Documentos" },
-  { valor: "fundamentacao", rotulo: "Fundamentação" },
-  { valor: "ia", rotulo: "IA Jurídica" },
-] as const;
-
-type Aba = (typeof ABAS)[number]["valor"];
+import "./producao.css";
 
 type Janela =
   | { tipo: "novo"; tipoDoModelo: TipoProducao }
@@ -35,58 +27,63 @@ interface Props {
 }
 
 export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
-  const [aba, setAba] = useState<Aba>("peticoes");
   const daPeca = useOrigem(origem, aoLimparOrigem);
-  const [busca, setBusca] = useState("");
+  const [meus, setMeus] = useState(true);
   const [janela, setJanela] = useState<Janela>(null);
-  const galeria = (tipo: TipoProducao) => (
-    <GaleriaDeModelos
-      tipo={tipo}
-      busca={busca}
-      aoUsar={(modelo) => setJanela({ tipo: "usar", modelo })}
-      aoEditar={(modelo) => setJanela({ tipo: "editar", modelo })}
-      aoAbrirDocumento={(id) => setJanela({ tipo: "documento", id })}
-    />
-  );
+  const aba = useAba();
+  const categoria = categoriaDe(aba.categoria);
   return (
-    <main className="min-w-0 space-y-6 p-4 md:px-10 md:py-8">
-      <Cabecalho
-        busca={busca}
-        aoBuscar={setBusca}
-        aoNovo={(t) => setJanela({ tipo: "novo", tipoDoModelo: t })}
-      />
+    <main className="producao min-w-0 space-y-5 p-4 md:px-10 md:py-7">
+      <CabecalhoDaProducao meus={meus} aoMudarMeus={setMeus} />
       {daPeca.valida && <FaixaDaMovimentacao origem={daPeca.valida} />}
-      <div>
-        <Abas ativa={aba} aoEscolher={setAba} />
-        <div role="tabpanel" className="pt-4">
-          {aba === "peticoes" && galeria("peticao")}
-          {aba === "documentos" && galeria("documento")}
-          {aba === "fundamentacao" && <AbaFundamentacao />}
-          {aba === "ia" && <AbaIaJuridica />}
-        </div>
+      <AbasDaProducao ativa={aba.categoria} aoEscolher={aba.escolher} />
+      <div role="tabpanel" aria-label={categoria.aba} className="space-y-4">
+        <CartaoDoCaco
+          key={`${categoria.valor}-${aba.atalho.vez}`}
+          categoria={categoria}
+          tipoInicial={aba.atalho.tipo}
+          clienteInicial={daPeca.valida?.cliente}
+          processoInicial={daPeca.valida?.processo}
+          campoRef={aba.campo}
+          aoRedigir={(doc) => setJanela({ tipo: "documento", id: doc.id })}
+        />
+        <FerramentasDaAba
+          key={categoria.valor}
+          categoria={categoria}
+          modelosAbertos={daPeca.valida !== undefined}
+          aoUsar={(modelo) => setJanela({ tipo: "usar", modelo })}
+          aoEditar={(modelo) => setJanela({ tipo: "editar", modelo })}
+          aoNovo={(t) => setJanela({ tipo: "novo", tipoDoModelo: t })}
+        />
+      </div>
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+        <ProducoesRecentes meus={meus} aoAbrir={(id) => setJanela({ tipo: "documento", id })} />
+        <AtalhosRapidos aoEscolher={aba.atalhar} />
       </div>
       <Janelas janela={janela} aoTrocar={setJanela} origem={daPeca} />
     </main>
   );
 }
 
-function Abas({ ativa, aoEscolher }: { ativa: Aba; aoEscolher: (a: Aba) => void }) {
-  return (
-    <div role="tablist" className="flex gap-1 overflow-x-auto border-b">
-      {ABAS.map((a) => (
-        <button
-          key={a.valor}
-          type="button"
-          role="tab"
-          aria-selected={ativa === a.valor}
-          onClick={() => aoEscolher(a.valor)}
-          className={`-mb-px shrink-0 border-b-2 px-3 py-2 text-xs ${ativa === a.valor ? "border-canal-acento font-medium text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"}`}
-        >
-          {a.rotulo}
-        </button>
-      ))}
-    </div>
-  );
+// a aba vira a categoria; o atalho troca a aba, escolhe o tipo e leva ao pedido
+function useAba() {
+  const [categoria, setCategoria] = useState<CategoriaProducao>("peticao");
+  const [atalho, setAtalho] = useState<{ tipo?: string; vez: number }>({ vez: 0 });
+  const campo = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (atalho.vez === 0) return;
+    campo.current?.scrollIntoView?.({ behavior: "smooth", block: "center" });
+    campo.current?.focus();
+  }, [atalho.vez]);
+  const escolher = (c: CategoriaProducao) => {
+    setCategoria(c);
+    setAtalho((a) => ({ vez: a.vez }));
+  };
+  const atalhar = (a: Atalho) => {
+    setCategoria(a.categoria);
+    setAtalho((atual) => ({ tipo: a.tipo, vez: atual.vez + 1 }));
+  };
+  return { categoria, atalho, campo, escolher, atalhar };
 }
 
 interface JanelasProps {
@@ -129,63 +126,6 @@ function Janelas({ janela, aoTrocar, origem }: JanelasProps) {
     default:
       return null;
   }
-}
-
-interface CabecalhoProps {
-  busca: string;
-  aoBuscar: (b: string) => void;
-  aoNovo: (tipo: TipoProducao) => void;
-}
-
-function Cabecalho({ busca, aoBuscar, aoNovo }: CabecalhoProps) {
-  const [menu, setMenu] = useState(false);
-  const escolher = (tipo: TipoProducao) => {
-    setMenu(false);
-    aoNovo(tipo);
-  };
-  return (
-    <header className="flex flex-wrap items-end justify-between gap-3">
-      <div className="space-y-3">
-        <div>
-          <h1 className="text-lg font-semibold">Produção Jurídica</h1>
-          <p className="text-sm text-muted-foreground">
-            Laboratório jurídico do escritório — modelos e documentos
-          </p>
-        </div>
-        <Input
-          type="search"
-          aria-label="Buscar modelos"
-          placeholder="Buscar em tudo..."
-          value={busca}
-          onChange={(e) => aoBuscar(e.target.value)}
-          className="h-9 sm:w-72"
-        />
-      </div>
-      <div className="relative">
-        <Button aria-expanded={menu} onClick={() => setMenu((v) => !v)}>
-          Novo Documento
-        </Button>
-        {menu && (
-          <div className="absolute right-0 z-10 mt-1 w-64 rounded-lg border bg-card p-1 shadow-flutuante">
-            <ItemDoMenu rotulo="Novo modelo de petição" aoClicar={() => escolher("peticao")} />
-            <ItemDoMenu rotulo="Novo modelo de documento" aoClicar={() => escolher("documento")} />
-          </div>
-        )}
-      </div>
-    </header>
-  );
-}
-
-function ItemDoMenu({ rotulo, aoClicar }: { rotulo: string; aoClicar: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={aoClicar}
-      className="w-full rounded px-2 py-1.5 text-left text-sm hover:bg-pairar"
-    >
-      {rotulo}
-    </button>
-  );
 }
 
 // 404 da movimentação (cenário 27): a faixa some e a peça segue sem origem
