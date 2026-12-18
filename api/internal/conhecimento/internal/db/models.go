@@ -942,6 +942,10 @@ type DocumentoProducao struct {
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
 	ProtocoladaEm     pgtype.Timestamptz
+	Categoria         string
+	TipoDocumento     pgtype.Text
+	Area              pgtype.Text
+	Origem            string
 }
 
 type DriveArquivo struct {

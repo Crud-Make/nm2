@@ -2458,6 +2458,7 @@ type TrechosConhecimento struct {
 	Conteudo  string
 	Embedding string
 	Busca     interface{}
+	TarefaID  pgtype.Text
 }
 
 type TurnosAgente struct {
@@ -2534,6 +2535,7 @@ type VersoesConhecimento struct {
 	Tokens          int32
 	CriadaEm        pgtype.Timestamptz
 	AtivadaEm       pgtype.Timestamptz
+	Fragmentador    int16
 }
 
 type Visualizaco struct {
