@@ -102,6 +102,13 @@ describe("atalhos e salvamento automático (spec 090)", () => {
     );
   });
 
+  it("?documento=<id> abre o documento direto no editor", async () => {
+    const doc = documentoDeExemplo({ nome: "Redigido pelo Caco" });
+    servidor.use(...criarHandlersDaProducao({ documentos: [doc] }));
+    montar(<TelaDeProducao origem={{ documento: doc.id }} />);
+    expect(await screen.findByDisplayValue("Redigido pelo Caco")).toBeTruthy();
+  });
+
   it("o editor salva sozinho 2 s depois da última tecla, com a versão", async () => {
     const doc = documentoDeExemplo({ versao: 7 });
     const corpos: unknown[] = [];

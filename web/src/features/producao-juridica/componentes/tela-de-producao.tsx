@@ -29,7 +29,7 @@ interface Props {
 export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
   const daPeca = useOrigem(origem, aoLimparOrigem);
   const [meus, setMeus] = useState(true);
-  const [janela, setJanela] = useState<Janela>(null);
+  const [janela, setJanela, fecharOuTrocar] = useJanela(origem.documento, aoLimparOrigem);
   const aba = useAba();
   const categoria = categoriaDe(aba.categoria);
   return (
@@ -60,9 +60,21 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
         <ProducoesRecentes meus={meus} aoAbrir={(id) => setJanela({ tipo: "documento", id })} />
         <AtalhosRapidos aoEscolher={aba.atalhar} />
       </div>
-      <Janelas janela={janela} aoTrocar={setJanela} origem={daPeca} />
+      <Janelas janela={janela} aoTrocar={fecharOuTrocar} origem={daPeca} />
     </main>
   );
+}
+
+// ?documento=<id> (link do Caco do chat) abre o editor; fechar tira o parâmetro do endereço
+function useJanela(documento?: string, limpar?: () => void) {
+  const [janela, setJanela] = useState<Janela>(() =>
+    documento ? { tipo: "documento", id: documento } : null,
+  );
+  const trocar = (j: Janela) => {
+    if (j === null && documento) limpar?.();
+    setJanela(j);
+  };
+  return [janela, setJanela, trocar] as const;
 }
 
 // a aba vira a categoria; o atalho troca a aba, escolhe o tipo e leva ao pedido

@@ -5,6 +5,8 @@ export interface OrigemDaPeca {
   cliente?: string;
   assunto?: string;
   numero?: string;
+  // link do Caco do chat ao terminar de redigir: abre o documento no editor (spec 090)
+  documento?: string;
 }
 
 function texto(valor: unknown): string | undefined {
@@ -18,5 +20,6 @@ export function validarOrigemDaPeca(busca: Record<string, unknown>): OrigemDaPec
     cliente: texto(busca.cliente),
     assunto: texto(busca.assunto),
     numero: texto(busca.numero),
+    documento: texto(busca.documento),
   };
 }
