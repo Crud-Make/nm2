@@ -31,7 +31,11 @@ export function PastasDoCaco() {
     );
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted-foreground">Vazio: a sincronização lê o Drive inteiro da conta.</p>
+      <p className="text-muted-foreground">
+        {atuais.length === 0
+          ? "Nenhuma pasta escolhida: a sincronização lê o Drive inteiro da conta."
+          : "A sincronização lê só estas pastas e as subpastas delas."}
+      </p>
       <Lista pastas={atuais} ocupado={definir.isPending} aoSalvar={salvar} />
       {atuais.length < 20 && (
         <Adicionar
