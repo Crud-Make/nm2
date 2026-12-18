@@ -2,7 +2,7 @@
 
 @theme inline {
   --font-sans:
-    "Outfit Variable", "Segoe UI", ui-sans-serif, system-ui, sans-serif; /* a fonte do NM ONE */
+    "Plus Jakarta Sans", "Segoe UI", ui-sans-serif, system-ui, sans-serif; /* Thiago, 18/12/2026: Plus Jakarta em toda a plataforma */
   --ease-saida: cubic-bezier(0.23, 1, 0.32, 1);
   --color-background: var(--background);
   --color-foreground: var(--foreground);

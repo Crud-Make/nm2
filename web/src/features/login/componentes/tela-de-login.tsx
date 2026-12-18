@@ -26,7 +26,7 @@ function Cabecalho() {
       <h1
         className="text-3xl"
         style={{
-          fontFamily: "'Outfit Variable', Outfit, 'Segoe UI', sans-serif",
+          fontFamily: "'Plus Jakarta Sans', 'Segoe UI', sans-serif",
           fontWeight: 500,
           letterSpacing: "0.04em",
           wordSpacing: "0.02em",
