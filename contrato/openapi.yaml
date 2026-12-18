@@ -3084,8 +3084,17 @@ components:
         audienciaId: { type: string, format: uuid, description: "audiência do documento (rol de testemunhas); ausente quando não veio de uma" }
         protocoladaEm: { type: string, format: date-time, description: "quando passou a protocolada; ausente nos outros status (abrir pelo id)" }
         marcadoresFaltando: { type: integer, description: "só na criação: quantos [marcador] ficaram" }
+        categoria: { $ref: "#/components/schemas/CategoriaProducao" }
+        tipoDocumento: { type: string, description: "tipo fino (Petição inicial, Procuração, Ofício...); ausente nos gerados de modelo antigos (spec 090)" }
+        area: { type: string }
+        origem: { type: string, enum: [modelo, caco], description: "modelo com marcadores ou redigido pelo Caco (spec 090)" }
+        autor: { $ref: "#/components/schemas/Responsavel" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
+    CategoriaProducao:
+      type: string
+      description: aba da Produção Jurídica (spec 090)
+      enum: [peticao, contrato, documento, oficio, outro]
     # Spec 036-A: funil de vendas (etapas, quadro e mover).
     PlaybookEntrada:
       type: object
@@ -18415,6 +18424,8 @@ paths:
       x-agente: { ferramenta: listar_documentos_producao, autonomia: executar, descricao: "Lista os documentos gerados dos modelos, os mais recentes primeiro, por aba, por cliente ou por audiência", evento: nenhum }
       parameters:
         - { name: tipo, in: query, schema: { $ref: "#/components/schemas/TipoProducao" } }
+        - { name: categoria, in: query, schema: { $ref: "#/components/schemas/CategoriaProducao" } }
+        - { name: meus, in: query, description: "true: só os de quem está logado (spec 090)", schema: { type: boolean, default: false } }
         - { name: clienteId, in: query, schema: { type: string, format: uuid } }
         - { name: audienciaId, in: query, description: "só os ligados à audiência (aba Documentos, spec 033, cenário 27)", schema: { type: string, format: uuid } }
         - { name: cursor, in: query, description: "opaco, devolvido em proximoCursor; inválido = 400", schema: { type: string, maxLength: 200 } }
@@ -18473,6 +18484,144 @@ paths:
         "404": { description: "Modelo, cliente, processo, movimentação ou audiência não encontrado no escritório; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/documentos-producao/redigir:
+    post:
+      operationId: redigirDocumentoProducao
+      summary: "O Caco redige o documento pelo pedido, anexos, cliente e processo e grava em rascunho (spec 090)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 300KB, timeout: "120s" }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: redigir_documento, autonomia: executar, descricao: "Redige petição, contrato, procuração, ofício, parecer ou outro documento jurídico pelo pedido, com os dados do cliente e do processo, e grava em rascunho na Produção Jurídica", evento: documento_producao.gerado.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo documento", schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [categoria, tipoDocumento, pedido]
+              properties:
+                categoria: { $ref: "#/components/schemas/CategoriaProducao" }
+                tipoDocumento: { type: string, minLength: 1, maxLength: 120 }
+                area: { type: string, maxLength: 80 }
+                pedido: { type: string, minLength: 1, maxLength: 8000 }
+                clienteId: { type: string, format: uuid }
+                processoId: { type: string, format: uuid }
+                anexos:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [nome, texto]
+                    properties:
+                      nome: { type: string, minLength: 1, maxLength: 200 }
+                      texto: { type: string, maxLength: 60000, description: "texto extraído no navegador; a soma de todos até 60.000 caracteres" }
+      responses:
+        "201":
+          description: Redigido e gravado em rascunho
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DocumentoProducao" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "402": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+        "504": { $ref: "#/components/responses/Problema" }
+  /v1/documentos-producao/{id}/reescrever-trecho:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: reescreverTrechoProducao
+      summary: "O Caco reescreve o trecho selecionado do documento pela instrução; nada é gravado até a pessoa aceitar e salvar (spec 090)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 64KB, timeout: "60s" }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "é o ajuste da pessoa no editor; o agente redige o documento inteiro por redigir_documento"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [trecho, instrucao]
+              properties:
+                trecho: { type: string, minLength: 1, maxLength: 20000 }
+                instrucao: { type: string, minLength: 1, maxLength: 2000 }
+      responses:
+        "200":
+          description: Trecho reescrito
+          content:
+            application/json:
+              schema: { type: object, required: [texto], properties: { texto: { type: string } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "402": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+        "504": { $ref: "#/components/responses/Problema" }
+  /v1/documentos-producao/{id}/docx:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarDocumentoProducaoDocx
+      summary: "Documento da Produção em Word (spec 090)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "baixar arquivo é da pessoa"
+      responses:
+        "200":
+          description: Arquivo .docx
+          content:
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/documentos-producao/{id}/pdf:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarDocumentoProducaoPdf
+      summary: "Documento da Produção em PDF (spec 090)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0, timeout: "60s" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "baixar arquivo é da pessoa"
+      responses:
+        "200":
+          description: Arquivo .pdf
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/documentos-producao/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
