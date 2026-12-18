@@ -6,19 +6,17 @@ import { useModelos } from "../api/modelos";
 import type { ModeloProducao, TipoProducao } from "../api/tipos";
 import { CartaoDoModelo } from "./cartao-do-modelo";
 import { AREAS_JURIDICAS } from "./constantes";
-import { DocumentosRecentes } from "./documentos-recentes";
 
 interface Props {
   tipo: TipoProducao;
   busca: string;
   aoUsar: (m: ModeloProducao) => void;
   aoEditar: (m: ModeloProducao) => void;
-  aoAbrirDocumento: (id: string) => void;
 }
 
 const GRADE = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
 
-export function GaleriaDeModelos({ tipo, busca, aoUsar, aoEditar, aoAbrirDocumento }: Props) {
+export function GaleriaDeModelos({ tipo, busca, aoUsar, aoEditar }: Props) {
   const consulta = useModelos(tipo, busca);
   const [area, setArea] = useState("todas");
   return (
@@ -44,7 +42,6 @@ export function GaleriaDeModelos({ tipo, busca, aoUsar, aoEditar, aoAbrirDocumen
           aoEditar={aoEditar}
         />
       )}
-      <DocumentosRecentes tipo={tipo} aoAbrir={aoAbrirDocumento} />
     </div>
   );
 }
