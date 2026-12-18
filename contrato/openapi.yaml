@@ -11711,7 +11711,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
       x-externos: [google-drive-api]
-      x-agente: auditar_pasta_drive
+      x-agente: { ferramenta: auditar_pasta_drive, autonomia: executar, descricao: "Audita ao vivo uma pasta do Drive (com subpastas) contra a base do Caco: indexados, pendentes, falhas e não importados", evento: nenhum }
       parameters:
         - { name: pasta, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 500 }, description: "link ou id da pasta do Drive" }
       responses:
