@@ -35,6 +35,7 @@ var LerDocumento = ia.Ferramenta{
 type LeitorDrive interface {
 	ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, cursor string) (drive.Listagem, error)
 	LerDocumento(ctx context.Context, tenant pgtype.UUID, ref string, parte int) (drive.Documento, error)
+	Auditar(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
 }
 
 // ComLeitura liga listar_pasta_drive e ler_documento.

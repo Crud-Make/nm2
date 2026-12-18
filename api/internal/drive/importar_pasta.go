@@ -130,7 +130,7 @@ func (m *Modulo) percorrer(ctx context.Context, quem sessao.Identidade, p *gdriv
 }
 
 // seguirAtalho troca o atalho pelo item que ele aponta (pasta ou arquivo), mantendo o nome do atalho.
-func seguirAtalho(ctx context.Context, p *gdrive.Pasta, a gdrive.Arquivo) (gdrive.Arquivo, error) {
+func seguirAtalho(ctx context.Context, p arvore, a gdrive.Arquivo) (gdrive.Arquivo, error) {
 	if a.Atalho.AlvoMime == "application/vnd.google-apps.folder" {
 		return gdrive.Arquivo{ID: a.Atalho.Alvo, Nome: a.Nome, Mime: a.Atalho.AlvoMime}, nil
 	}
