@@ -77,6 +77,8 @@ type Trecho struct {
 	Caminho  string  `json:"caminho,omitempty"`
 	Link     string  `json:"link,omitempty"`
 	Tarefa   string  `json:"tarefa,omitempty"` // ID da tarefa do ClickUp, lido do cabeçalho do fragmento (spec 091)
+	// LinkTarefa abre a tarefa importada no NM (spec 091, item 6); vazio quando a tarefa não foi importada.
+	LinkTarefa string `json:"linkTarefa,omitempty"`
 }
 
 // NomeDaFonte entra no registro das consultas (equipe.ComFonte).

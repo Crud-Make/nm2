@@ -119,3 +119,12 @@ func TestRodapeComTarefaSoDoQueVoltou(t *testing.T) {
 		t.Fatalf("texto=%q err=%v", r.Texto, err)
 	}
 }
+
+func TestRodapeLevaLinkDaTarefaNoNM(t *testing.T) {
+	ts := []Trecho{{Conteudo: "[Tarefa 86adx58y4] Audiência", Nota: 0.9, Fonte: "Drive · espacos/12/006.md",
+		Tarefa: "86adx58y4", LinkTarefa: "/tarefas?aberto=abc"}}
+	got := comFontes("Resposta.", ts)
+	if !strings.Contains(got, "tarefa 86adx58y4 ([abrir no NM](/tarefas?aberto=abc))") {
+		t.Fatalf("rodapé sem link da tarefa: %q", got)
+	}
+}

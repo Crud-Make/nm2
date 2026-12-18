@@ -213,6 +213,9 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, m modulos, t, pasta 
 	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
 		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome
 	}
+	if e := comLinksDasTarefas(ctx, pool, t, ts); e != nil {
+		slog.WarnContext(ctx, "acervo: links das tarefas", "erro", e)
+	}
 	return ts, err
 }
 

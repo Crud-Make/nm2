@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"fmt"
+	"regexp"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -80,4 +81,27 @@ func auditarAcervo(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.Audita
 		}
 		return r, nil
 	}
+}
+
+// tarefaDoFragmento lê o ID do cabeçalho "[Tarefa <id>]" que a indexação põe em cada fragmento (spec 091, item 3).
+var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
+
+// comLinksDasTarefas põe nos trechos o link da tarefa importada no NM (spec 091, item 6); uma consulta por resposta.
+func comLinksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ts []acervo.Trecho) error {
+	ids := make([]string, 0, len(ts))
+	for _, t := range ts {
+		if m := tarefaDoFragmento.FindStringSubmatch(t.Conteudo); m != nil {
+			ids = append(ids, m[1])
+		}
+	}
+	links, err := linksDasTarefas(ctx, pool, tenant, ids)
+	if err != nil {
+		return err
+	}
+	for i := range ts {
+		if m := tarefaDoFragmento.FindStringSubmatch(ts[i].Conteudo); m != nil {
+			ts[i].LinkTarefa = links[m[1]]
+		}
+	}
+	return nil
 }

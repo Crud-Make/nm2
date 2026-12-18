@@ -38,6 +38,9 @@ func comFontes(texto string, trechos []Trecho) string {
 		if t.Tarefa != "" {
 			b.WriteString(" · tarefa " + t.Tarefa)
 		}
+		if t.LinkTarefa != "" {
+			b.WriteString(" ([abrir no NM](" + t.LinkTarefa + "))")
+		}
 		if t.Link != "" {
 			b.WriteString(" — " + t.Link)
 		}
