@@ -64,8 +64,9 @@ func GerarDocumento(ctx context.Context, b Banco, nomes Nomes, tenantID pgtype.U
 	doc := Documento{
 		ID: d.ID.String(), ModeloID: idOuVazio(d.ModeloID), Tipo: d.Tipo, Nome: d.Nome, Conteudo: d.Conteudo,
 		Status: d.Status, Versao: d.Versao, MovimentacaoID: idOuVazio(d.MovimentacaoID), MarcadoresFaltando: &faltando,
-		AudienciaID: idOuVazio(d.AudienciaID), CriadoEm: d.CriadoEm.Time, AtualizadoEm: d.AtualizadoEm.Time,
+		AudienciaID: idOuVazio(d.AudienciaID), Categoria: d.Categoria, Origem: d.Origem,
+		CriadoEm: d.CriadoEm.Time, AtualizadoEm: d.AtualizadoEm.Time,
 	}
 	ligacoes(&doc, d.ClienteID, textoOuNulo(valores["cliente_nome"]), d.ProcessoID, textoOuNulo(valores["processo_numero"]))
-	return doc, nil
+	return doc, autorDoDocumento(ctx, nomes, tenantID, &doc, d.AutorID)
 }

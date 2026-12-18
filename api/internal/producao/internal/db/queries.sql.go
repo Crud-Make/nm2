@@ -236,10 +236,11 @@ func (q *Queries) BuscarArtigos(ctx context.Context, arg BuscarArtigosParams) ([
 }
 
 const buscarDocumento = `-- name: BuscarDocumento :one
-SELECT d.id, d.tenant_id, d.modelo_id, d.tipo, d.nome, d.cliente_id, d.processo_id, d.movimentacao_id, d.conteudo, d.status, d.versao, d.autor_id, d.chave_idempotencia, d.criado_em, d.atualizado_em, d.audiencia_id, d.protocolada_em, c.nome AS cliente_nome, p.numero_cnj AS processo_numero
+SELECT d.id, d.tenant_id, d.modelo_id, d.tipo, d.nome, d.cliente_id, d.processo_id, d.movimentacao_id, d.conteudo, d.status, d.versao, d.autor_id, d.chave_idempotencia, d.criado_em, d.atualizado_em, d.audiencia_id, d.protocolada_em, d.categoria, d.tipo_documento, d.area, d.origem, c.nome AS cliente_nome, p.numero_cnj AS processo_numero, u.nome AS autor_nome
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
+LEFT JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.autor_id
 WHERE d.tenant_id = $1 AND d.id = $2
 `
 
@@ -266,8 +267,13 @@ type BuscarDocumentoRow struct {
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
 	ProtocoladaEm     pgtype.Timestamptz
+	Categoria         string
+	TipoDocumento     pgtype.Text
+	Area              pgtype.Text
+	Origem            string
 	ClienteNome       pgtype.Text
 	ProcessoNumero    pgtype.Text
+	AutorNome         pgtype.Text
 }
 
 func (q *Queries) BuscarDocumento(ctx context.Context, arg BuscarDocumentoParams) (BuscarDocumentoRow, error) {
@@ -291,8 +297,13 @@ func (q *Queries) BuscarDocumento(ctx context.Context, arg BuscarDocumentoParams
 		&i.AtualizadoEm,
 		&i.AudienciaID,
 		&i.ProtocoladaEm,
+		&i.Categoria,
+		&i.TipoDocumento,
+		&i.Area,
+		&i.Origem,
 		&i.ClienteNome,
 		&i.ProcessoNumero,
+		&i.AutorNome,
 	)
 	return i, err
 }
@@ -435,6 +446,24 @@ func (q *Queries) Desfavoritar(ctx context.Context, arg DesfavoritarParams) (int
 	return result.RowsAffected(), nil
 }
 
+const documentoDaChave = `-- name: DocumentoDaChave :one
+SELECT id FROM documentos_producao
+WHERE tenant_id = $1 AND chave_idempotencia = $2
+`
+
+type DocumentoDaChaveParams struct {
+	TenantID          pgtype.UUID
+	ChaveIdempotencia pgtype.Text
+}
+
+// O documento já gravado com o Idempotency-Key: o redigir repetido devolve este sem chamar o modelo de novo.
+func (q *Queries) DocumentoDaChave(ctx context.Context, arg DocumentoDaChaveParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, documentoDaChave, arg.TenantID, arg.ChaveIdempotencia)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const editarModelo = `-- name: EditarModelo :one
 UPDATE modelos_producao
 SET tipo = $1, area = $2, categoria = $3, nome = $4, descricao = $5,
@@ -524,15 +553,15 @@ func (q *Queries) Favoritar(ctx context.Context, arg FavoritarParams) error {
 }
 
 const gerarDocumento = `-- name: GerarDocumento :one
-INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id,
+INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, categoria, nome, cliente_id, processo_id, movimentacao_id,
                                  audiencia_id, conteudo, autor_id, chave_idempotencia)
-SELECT m.tenant_id, m.id, m.tipo, m.nome, $1, $2, $3,
+SELECT m.tenant_id, m.id, m.tipo, m.tipo, m.nome, $1, $2, $3,
        $4, $5, $6, $7
 FROM modelos_producao m
 WHERE m.tenant_id = $8 AND m.id = $9
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em, (xmax = 0)::boolean AS criado
+RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em, categoria, tipo_documento, area, origem, (xmax = 0)::boolean AS criado
 `
 
 type GerarDocumentoParams struct {
@@ -565,12 +594,17 @@ type GerarDocumentoRow struct {
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
 	ProtocoladaEm     pgtype.Timestamptz
+	Categoria         string
+	TipoDocumento     pgtype.Text
+	Area              pgtype.Text
+	Origem            string
 	Criado            bool
 }
 
 // O documento nasce do modelo do mesmo escritório, com o conteúdo já preenchido pelo caso de uso, em rascunho
 // (comportamento 6). Modelo de outro escritório: sem linha. Repetir o Idempotency-Key devolve o mesmo documento;
 // o DO UPDATE sem mudança existe só para o RETURNING trazer a linha existente.
+// A categoria (aba, spec 090) é o tipo do modelo: peticao ou documento.
 // criado (xmax = 0) separa o documento novo da repetição.
 func (q *Queries) GerarDocumento(ctx context.Context, arg GerarDocumentoParams) (GerarDocumentoRow, error) {
 	row := q.db.QueryRow(ctx, gerarDocumento,
@@ -603,6 +637,10 @@ func (q *Queries) GerarDocumento(ctx context.Context, arg GerarDocumentoParams) 
 		&i.AtualizadoEm,
 		&i.AudienciaID,
 		&i.ProtocoladaEm,
+		&i.Categoria,
+		&i.TipoDocumento,
+		&i.Area,
+		&i.Origem,
 		&i.Criado,
 	)
 	return i, err
@@ -656,24 +694,30 @@ func (q *Queries) GravarEmbeddingArtigo(ctx context.Context, arg GravarEmbedding
 }
 
 const listarDocumentos = `-- name: ListarDocumentos :many
-SELECT d.id, d.modelo_id, d.tipo, d.nome, d.status, d.versao, d.cliente_id, c.nome AS cliente_nome,
-       d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id, d.audiencia_id, d.autor_id, d.criado_em, d.atualizado_em
+SELECT d.id, d.modelo_id, d.tipo, d.categoria, d.tipo_documento, d.area, d.origem, d.nome, d.status, d.versao,
+       d.cliente_id, c.nome AS cliente_nome, d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id,
+       d.audiencia_id, d.autor_id, u.nome AS autor_nome, d.criado_em, d.atualizado_em
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
+LEFT JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.autor_id
 WHERE d.tenant_id = $1
   AND ($2::text IS NULL OR d.tipo = $2)
-  AND ($3::uuid IS NULL OR d.cliente_id = $3)
-  AND ($4::uuid IS NULL OR d.audiencia_id = $4)
-  AND ($5::timestamptz IS NULL
-       OR (d.atualizado_em, d.id) < ($5, $6::uuid))
+  AND ($3::text IS NULL OR d.categoria = $3)
+  AND ($4::uuid IS NULL OR d.autor_id = $4)
+  AND ($5::uuid IS NULL OR d.cliente_id = $5)
+  AND ($6::uuid IS NULL OR d.audiencia_id = $6)
+  AND ($7::timestamptz IS NULL
+       OR (d.atualizado_em, d.id) < ($7, $8::uuid))
 ORDER BY d.atualizado_em DESC, d.id DESC
-LIMIT $7
+LIMIT $9
 `
 
 type ListarDocumentosParams struct {
 	TenantID           pgtype.UUID
 	Tipo               pgtype.Text
+	Categoria          pgtype.Text
+	AutorID            pgtype.UUID
 	ClienteID          pgtype.UUID
 	AudienciaID        pgtype.UUID
 	CursorAtualizadoEm pgtype.Timestamptz
@@ -685,6 +729,10 @@ type ListarDocumentosRow struct {
 	ID             pgtype.UUID
 	ModeloID       pgtype.UUID
 	Tipo           string
+	Categoria      string
+	TipoDocumento  pgtype.Text
+	Area           pgtype.Text
+	Origem         string
 	Nome           string
 	Status         string
 	Versao         int32
@@ -695,16 +743,20 @@ type ListarDocumentosRow struct {
 	MovimentacaoID pgtype.UUID
 	AudienciaID    pgtype.UUID
 	AutorID        pgtype.UUID
+	AutorNome      pgtype.Text
 	CriadoEm       pgtype.Timestamptz
 	AtualizadoEm   pgtype.Timestamptz
 }
 
 // Recentes por atualizado_em desc com cliente e número do processo num join (comportamento 7). Cursor
 // (atualizado_em, id) do último item da página anterior.
+// Spec 090: categoria (aba) e autor ("Meus documentos") filtram; o autor volta com o nome.
 func (q *Queries) ListarDocumentos(ctx context.Context, arg ListarDocumentosParams) ([]ListarDocumentosRow, error) {
 	rows, err := q.db.Query(ctx, listarDocumentos,
 		arg.TenantID,
 		arg.Tipo,
+		arg.Categoria,
+		arg.AutorID,
 		arg.ClienteID,
 		arg.AudienciaID,
 		arg.CursorAtualizadoEm,
@@ -722,6 +774,10 @@ func (q *Queries) ListarDocumentos(ctx context.Context, arg ListarDocumentosPara
 			&i.ID,
 			&i.ModeloID,
 			&i.Tipo,
+			&i.Categoria,
+			&i.TipoDocumento,
+			&i.Area,
+			&i.Origem,
 			&i.Nome,
 			&i.Status,
 			&i.Versao,
@@ -732,6 +788,7 @@ func (q *Queries) ListarDocumentos(ctx context.Context, arg ListarDocumentosPara
 			&i.MovimentacaoID,
 			&i.AudienciaID,
 			&i.AutorID,
+			&i.AutorNome,
 			&i.CriadoEm,
 			&i.AtualizadoEm,
 		); err != nil {
@@ -972,13 +1029,107 @@ func (q *Queries) PeticoesPorAutor(ctx context.Context, arg PeticoesPorAutorPara
 	return items, nil
 }
 
+const redigirDocumento = `-- name: RedigirDocumento :one
+INSERT INTO documentos_producao (tenant_id, tipo, categoria, tipo_documento, area, origem, nome, cliente_id,
+                                 processo_id, conteudo, autor_id, chave_idempotencia)
+VALUES ($1, $2, $3, $4, $5, 'caco', $6, $7,
+        $8, $9, $10, $11)
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em, categoria, tipo_documento, area, origem, (xmax = 0)::boolean AS criado
+`
+
+type RedigirDocumentoParams struct {
+	TenantID          pgtype.UUID
+	Tipo              string
+	Categoria         string
+	TipoDocumento     pgtype.Text
+	Area              pgtype.Text
+	Nome              string
+	ClienteID         pgtype.UUID
+	ProcessoID        pgtype.UUID
+	Conteudo          string
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.Text
+}
+
+type RedigirDocumentoRow struct {
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	ModeloID          pgtype.UUID
+	Tipo              string
+	Nome              string
+	ClienteID         pgtype.UUID
+	ProcessoID        pgtype.UUID
+	MovimentacaoID    pgtype.UUID
+	Conteudo          string
+	Status            string
+	Versao            int32
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.Text
+	CriadoEm          pgtype.Timestamptz
+	AtualizadoEm      pgtype.Timestamptz
+	AudienciaID       pgtype.UUID
+	ProtocoladaEm     pgtype.Timestamptz
+	Categoria         string
+	TipoDocumento     pgtype.Text
+	Area              pgtype.Text
+	Origem            string
+	Criado            bool
+}
+
+// O documento redigido pelo Caco (spec 090, comportamento 2), em rascunho, sem modelo. Cliente e processo já foram
+// conferidos no tenant pelo caso de uso; o FK composto recusa os de outro escritório de qualquer jeito. Repetir o
+// Idempotency-Key devolve o mesmo documento, como no GerarDocumento.
+func (q *Queries) RedigirDocumento(ctx context.Context, arg RedigirDocumentoParams) (RedigirDocumentoRow, error) {
+	row := q.db.QueryRow(ctx, redigirDocumento,
+		arg.TenantID,
+		arg.Tipo,
+		arg.Categoria,
+		arg.TipoDocumento,
+		arg.Area,
+		arg.Nome,
+		arg.ClienteID,
+		arg.ProcessoID,
+		arg.Conteudo,
+		arg.AutorID,
+		arg.ChaveIdempotencia,
+	)
+	var i RedigirDocumentoRow
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.ModeloID,
+		&i.Tipo,
+		&i.Nome,
+		&i.ClienteID,
+		&i.ProcessoID,
+		&i.MovimentacaoID,
+		&i.Conteudo,
+		&i.Status,
+		&i.Versao,
+		&i.AutorID,
+		&i.ChaveIdempotencia,
+		&i.CriadoEm,
+		&i.AtualizadoEm,
+		&i.AudienciaID,
+		&i.ProtocoladaEm,
+		&i.Categoria,
+		&i.TipoDocumento,
+		&i.Area,
+		&i.Origem,
+		&i.Criado,
+	)
+	return i, err
+}
+
 const salvarDocumento = `-- name: SalvarDocumento :one
 UPDATE documentos_producao
 SET nome = $1, conteudo = $2, status = $3, versao = versao + 1, atualizado_em = now(),
     -- Decisão de 05/11 (034): protocolada guarda a data da transição; sair de protocolada a apaga.
     protocolada_em = CASE WHEN $3 = 'protocolada' THEN coalesce(protocolada_em, now()) END
 WHERE tenant_id = $4 AND id = $5 AND versao = $6
-RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em
+RETURNING id, tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id, conteudo, status, versao, autor_id, chave_idempotencia, criado_em, atualizado_em, audiencia_id, protocolada_em, categoria, tipo_documento, area, origem
 `
 
 type SalvarDocumentoParams struct {
@@ -1020,6 +1171,10 @@ func (q *Queries) SalvarDocumento(ctx context.Context, arg SalvarDocumentoParams
 		&i.AtualizadoEm,
 		&i.AudienciaID,
 		&i.ProtocoladaEm,
+		&i.Categoria,
+		&i.TipoDocumento,
+		&i.Area,
+		&i.Origem,
 	)
 	return i, err
 }

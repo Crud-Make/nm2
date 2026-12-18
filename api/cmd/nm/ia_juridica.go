@@ -18,8 +18,8 @@ import (
 )
 
 // montarIAJuridica liga a IA Jurídica (spec 034-C) ao provedor (decisão 010), ao teto (spec 023) e à
-// anonimização das minutas (spec 019, itens 7 e 14).
-func montarIAJuridica(cfg config.Config, pool *pgxpool.Pool, m modulos) *producao.IAJuridica {
+// anonimização das minutas (spec 019, itens 7 e 14); banco e nomes servem o Caco da Produção (spec 090).
+func montarIAJuridica(cfg config.Config, pool *pgxpool.Pool, nomes producao.Nomes, m modulos) *producao.IAJuridica {
 	return &producao.IAJuridica{
 		Modelo:   m.modelo,
 		TemChave: m.chaves.Fonte().De(chaves.Anthropic).Tem,
@@ -32,6 +32,8 @@ func montarIAJuridica(cfg config.Config, pool *pgxpool.Pool, m modulos) *produca
 			},
 		},
 		Tarja: func() producao.Tarjador { return minutas.NovaTarja() },
+		Banco: pool,
+		Nomes: nomes,
 	}
 }
 
@@ -40,10 +42,11 @@ func init() {
 	registrar(func(d dependencias) []rota.Rota { return rotasDaProducao(d.cfg, d.pool, d.fila, d.usuarios, d.m) })
 }
 
-// rotasDaProducao junta a Produção Jurídica (034-A), a fundamentação (034-B) e a IA Jurídica (034-C).
+// rotasDaProducao junta a Produção Jurídica (034-A), a fundamentação (034-B), a IA Jurídica (034-C) e o Caco da
+// Produção (090: redigir e reescrever trecho, nas rotas da IA Jurídica).
 func rotasDaProducao(cfg config.Config, pool *pgxpool.Pool, fila *river.Client[pgx.Tx], usuarios *usuario.Modulo, m modulos) []rota.Rota {
 	v := usuarios.Validador()
 	r := producao.Rotas(v, pool, usuarios.Nomes)
 	r = append(r, producao.RotasLegislacao(v, pool, montarFundamentador(cfg, pool, m.modelo).Embedando(embedderDaPlataforma(m.chaves.Fonte())), producao.FilaDoRiver(fila))...)
-	return append(r, montarIAJuridica(cfg, pool, m).Rotas(v)...)
+	return append(r, montarIAJuridica(cfg, pool, usuarios.Nomes, m).Rotas(v)...)
 }

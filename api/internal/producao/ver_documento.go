@@ -26,6 +26,8 @@ func VerDocumento(ctx context.Context, b Banco, tenantID, id pgtype.UUID) (Docum
 		ID: l.ID.String(), ModeloID: idOuVazio(l.ModeloID), Tipo: l.Tipo, Nome: l.Nome, Conteudo: l.Conteudo,
 		Status: l.Status, Versao: l.Versao, MovimentacaoID: idOuVazio(l.MovimentacaoID), AudienciaID: idOuVazio(l.AudienciaID), CriadoEm: l.CriadoEm.Time, AtualizadoEm: l.AtualizadoEm.Time,
 	}
+	d.Categoria, d.TipoDocumento, d.Area, d.Origem = l.Categoria, l.TipoDocumento.String, l.Area.String, l.Origem
+	autoria(&d, l.AutorID, l.AutorNome)
 	if l.ProtocoladaEm.Valid {
 		d.ProtocoladaEm = &l.ProtocoladaEm.Time
 	}
