@@ -36,3 +36,33 @@ func TestLeituraDoDrive(t *testing.T) {
 		t.Fatalf("ler: %v %q", ok, r.Conteudo)
 	}
 }
+
+func (*leitorFalso) Auditar(_ context.Context, _ pgtype.UUID, pasta string) (drive.Auditoria, error) {
+	if pasta == "sem-acesso" {
+		return drive.Auditoria{}, drive.ErrSemAcesso
+	}
+	sub := drive.ContagemSubpasta{Nome: "Espaço A", ContagemAuditoria: drive.ContagemAuditoria{NoDrive: 3, Indexados: 2, NaoImportados: 1}}
+	return drive.Auditoria{ContagemAuditoria: sub.ContagemAuditoria, PorSubpasta: []drive.ContagemSubpasta{sub}}, nil
+}
+
+func TestAuditarPastaDrive(t *testing.T) {
+	a := New(nil, nil).ComLeitura(&leitorFalso{})
+	if fs, _ := a.ferramentas(); fs[len(fs)-1].Nome != AuditarPastaDrive.Nome {
+		t.Fatalf("auditar_pasta_drive fora das ferramentas: %v", fs)
+	}
+	chamar := func(pasta string) (string, bool) {
+		r, ok, tratada := a.chamarDoDrive(context.Background(), ia.Chamada{Nome: AuditarPastaDrive.Nome,
+			Entrada: []byte(`{"pasta":"` + pasta + `"}`)}, equipe.Pedido{})
+		if !tratada {
+			t.Fatal("auditar_pasta_drive não tratada")
+		}
+		return r.Conteudo, ok
+	}
+	if c, ok := chamar("https://drive.google.com/drive/folders/1AbCdEfGhIjK"); !ok ||
+		!strings.Contains(c, `"porSubpasta":[{"noDrive":3,"indexados":2`) || !strings.Contains(c, `"nome":"Espaço A"`) {
+		t.Fatalf("auditoria: %v %q", ok, c)
+	}
+	if c, ok := chamar("sem-acesso"); ok || !strings.Contains(c, "compartilhada") {
+		t.Fatalf("sem acesso: %v %q", ok, c)
+	}
+}

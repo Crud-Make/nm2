@@ -1438,6 +1438,67 @@ components:
         emoji: { type: string, enum: ["👍", "❤️", "😂", "👏", "⚠️", "✅", "👀"] }
         usuarioIds: { type: array, items: { type: string, format: uuid }, description: "quem reagiu, na ordem em que reagiu" }
     # Spec 057: proposta do agente da equipe (cartão na conversa do tipo agente).
+    ContagemAuditoriaDrive:
+      type: object
+      required: [noDrive, indexados, pendentes, falhas, naoImportados]
+      properties:
+        noDrive: { type: integer, description: "arquivos na pasta do Drive agora (sem pastas e atalhos)" }
+        indexados: { type: integer, description: "fonte pronta na base" }
+        pendentes: { type: integer, description: "fonte ainda indexando" }
+        falhas: { type: integer, description: "fonte falhou, sem texto ou sem credencial, ou arquivo pulado com motivo" }
+        naoImportados: { type: integer, description: "no Drive e nunca visto pela sincronização" }
+    AuditoriaDrive:
+      allOf:
+        - $ref: "#/components/schemas/ContagemAuditoriaDrive"
+        - type: object
+          required: [pasta, subpastas, porSubpasta, problemas, parcial]
+          properties:
+            pasta:
+              type: object
+              required: [id, nome]
+              properties: { id: { type: string }, nome: { type: string } }
+            subpastas: { type: integer, description: "subpastas percorridas, em qualquer nível" }
+            foraDasPermitidas: { type: integer, description: "fontes do Drive na base fora das pastas permitidas; ausente sem pastas permitidas" }
+            parcial: { type: boolean, description: "a auditoria parou no tempo ou no limite e o resto não foi contado" }
+            porSubpasta:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/ContagemAuditoriaDrive"
+                  - type: object
+                    required: [nome]
+                    properties: { nome: { type: string, description: "subpasta de primeiro nível; arquivos soltos na raiz saem como \"(raiz)\"" } }
+            problemas:
+              type: array
+              maxItems: 200
+              items:
+                type: object
+                required: [caminho, situacao, link]
+                properties:
+                  caminho: { type: string }
+                  situacao: { type: string, enum: [pendente, falha, nao_importado] }
+                  motivo: { type: string }
+                  link: { type: string }
+    PastasPermitidasDrive:
+      type: object
+      required: [pastas]
+      properties:
+        pastas:
+          type: array
+          items:
+            type: object
+            required: [id, nome]
+            properties: { id: { type: string }, nome: { type: string } }
+    ConsultaAgenteInterno:
+      type: object
+      required: [criadaEm, ferramenta, resultado, itens, fontes]
+      properties:
+        criadaEm: { type: string, format: date-time }
+        usuario: { type: string, description: "nome de quem perguntou" }
+        ferramenta: { type: string }
+        resultado: { type: string, enum: [ok, erro, recusada] }
+        itens: { type: integer }
+        fontes: { type: array, items: { type: string } }
     PropostaAgenteInterno:
       type: object
       description: tarefa ou ação que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3; spec 063, itens 6 e 7)
@@ -5766,6 +5827,35 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/ConversaChat" }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/agente-interno/consultas:
+    get:
+      operationId: listarConsultasAgenteInterno
+      summary: "Últimas ferramentas que o agente interno de fato executou: quem, qual, resultado e fontes devolvidas, sem a pergunta (spec 089)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "é a fiscalização do próprio agente (spec 089)"
+      parameters:
+        - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+      responses:
+        "200":
+          description: Consultas, da mais recente
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens:
+                    type: array
+                    items: { $ref: "#/components/schemas/ConsultaAgenteInterno" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agente-interno/propostas/{id}:
     parameters:
@@ -11602,6 +11692,90 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conexoes/drive/auditoria:
+    get:
+      operationId: auditarPastaDrive
+      summary: "Auditoria ao vivo de uma pasta do Drive (com subpastas) contra a base do Caco: indexados, pendentes, falhas e não importados (spec 089)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
+      x-externos: [google-drive-api]
+      x-agente: auditar_pasta_drive
+      parameters:
+        - { name: pasta, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 500 }, description: "link ou id da pasta do Drive" }
+      responses:
+        "200":
+          description: Auditoria
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuditoriaDrive" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/conexoes/drive/pastas:
+    get:
+      operationId: verPastasPermitidasDrive
+      summary: "Pastas do Drive que a sincronização lê; vazio = o Drive inteiro (spec 089)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "quem decide o que o Caco pode ler é pessoa (spec 089)"
+      responses:
+        "200":
+          description: Pastas permitidas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastasPermitidasDrive" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: definirPastasPermitidasDrive
+      summary: "Troca as pastas permitidas (até 20, link ou id); lista vazia volta a ler o Drive inteiro (spec 089)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 16KB }
+      x-externos: [google-drive-api]
+      x-agente: nao
+      x-agente-motivo: "quem decide o que o Caco pode ler é pessoa (spec 089)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [pastas]
+              properties:
+                pastas:
+                  type: array
+                  maxItems: 20
+                  items: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "200":
+          description: Pastas gravadas, com o nome lido no Drive
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PastasPermitidasDrive" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/conexoes/drive/autorizar:
     post:
       operationId: autorizarDrive
@@ -13340,7 +13514,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
-      x-externos: [google-drive]
+      x-externos: [google-drive-api]
       x-agente: nao
       x-agente-motivo: "o advogado escolhe o arquivo do próprio Drive; o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
       requestBody:
@@ -13709,7 +13883,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao" }
-      x-externos: [google-drive]
+      x-externos: [google-drive-api]
       x-agente: nao
       x-agente-motivo: "o advogado escolhe o arquivo do próprio Drive"
       parameters:
@@ -13751,7 +13925,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 256 }
-      x-externos: [google-drive]
+      x-externos: [google-drive-api]
       x-agente: nao
       x-agente-motivo: "o advogado decide mandar a peça ao próprio Drive"
       requestBody:

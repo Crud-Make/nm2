@@ -20,7 +20,8 @@ ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardado
 (cada e-mail é um material "E-mail <data> · <assunto>").
 Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
 (no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
-Em toda resposta cite a fonte: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho trouxer).
+Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho
+trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
 indisponível é dito assim. O Google Drive conectado do escritório faz parte do acervo: os arquivos dele são
@@ -31,7 +32,8 @@ pasta do Drive com pedido de importar ou inventariar: chame importar_pasta_drive
 abrir links". Listar, inventariar ou ver o que tem numa pasta (inteira, com subpastas): chame listar_pasta_drive
 e, enquanto vier cursor, chame de novo com ele até acabar; não há limite de itens. Abrir, ler ou resumir um documento:
 chame ler_documento (fonteId, link ou nome) e peça parte 2, 3... até a última antes de concluir; se vierem candidatos,
-escolha pelo contexto ou pergunte qual. Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
+escolha pelo contexto ou pergunte qual. Auditar, conferir ou contar quantos arquivos de uma pasta entraram na base:
+chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame importar_pasta_drive com o mesmo link. Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
 ` + equipe.Regras
@@ -66,12 +68,17 @@ type Drive interface {
 	ProcurarArquivos(ctx context.Context, tenant pgtype.UUID, nome string) ([]drive.ArquivoDrive, error)
 }
 
-// Trecho é o que a busca devolve: texto, nota e nome do arquivo.
+// Trecho é o que a busca devolve: texto, nota e nome do arquivo; do Drive, também o caminho e o link (spec 089).
 type Trecho struct {
 	Conteudo string  `json:"conteudo"`
 	Nota     float64 `json:"nota"`
 	Fonte    string  `json:"fonte"`
+	Caminho  string  `json:"caminho,omitempty"`
+	Link     string  `json:"link,omitempty"`
 }
+
+// NomeDaFonte entra no registro das consultas (equipe.ComFonte).
+func (t Trecho) NomeDaFonte() string { return t.Fonte }
 
 // Buscar devolve os trechos do tenant para a pergunta; com cliente (nome, CPF ou CNJ) ou pasta, só as fontes da
 // pasta desse cliente quando ela é única (spec 077, item 2).
@@ -136,6 +143,7 @@ func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta
 		pergunta = string(r[:1000])
 	}
 	ts, err := a.buscar(ctx, tenant, pasta, "", pergunta)
+	equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err) // a prévia é uma consulta de fato: entra no registro
 	if err != nil {
 		return nil
 	}
@@ -146,9 +154,9 @@ func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta
 }
 
 // responder roda o modelo com a prévia no prompt. Guardrail: sem nenhum trecho achado (prévia ou busca), o texto é
-// SemAcervo, seja o que for que o modelo escreveu.
+// SemAcervo, seja o que for que o modelo escreveu; com trechos, o rodapé das fontes sai só do que voltou (spec 089).
 func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho) (equipe.Resposta, error) {
-	achou := len(previa) > 0
+	achou, voltaram := len(previa) > 0, append([]Trecho(nil), previa...)
 	ferramentas, passos := a.ferramentas()
 	pedido := equipe.Pedir(prompt, ferramentas, p)
 	if achou && a.drive == nil { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
@@ -163,19 +171,9 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 			achou = achou || ok
 			return r
 		}
-		if c.Nome != ConsultarAcervo.Nome {
-			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")
-		}
-		var e struct{ Pergunta, Cliente string }
-		if json.Unmarshal(c.Entrada, &e) != nil || e.Pergunta == "" || utf8.RuneCountInString(e.Pergunta) > 1000 {
-			return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres.")
-		}
-		ts, err := a.buscar(ctx, p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
-		for i := range ts {
-			ts[i].Conteudo = semCredencial(ts[i].Conteudo)
-		}
-		achou = achou || (err == nil && len(ts) > 0)
-		return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
+		r, ts := a.consultar(ctx, c, p)
+		achou, voltaram = achou || len(ts) > 0, append(voltaram, ts...)
+		return r
 	}
 	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
 	defer cancelar()
@@ -184,7 +182,30 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	if err == nil && !achou {
 		r.Texto = SemAcervo
 	}
+	if err == nil && r.Texto != SemAcervo {
+		r.Texto = comFontes(r.Texto, voltaram)
+	}
 	return r, err
+}
+
+// consultar roda consultar_acervo; ts são os trechos que voltaram (nada em erro ou recusa).
+func (a *Agente) consultar(ctx context.Context, c ia.Chamada, p equipe.Pedido) (ia.Resultado, []Trecho) {
+	if c.Nome != ConsultarAcervo.Nome {
+		return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida."), nil
+	}
+	var e struct{ Pergunta, Cliente string }
+	if json.Unmarshal(c.Entrada, &e) != nil || e.Pergunta == "" || utf8.RuneCountInString(e.Pergunta) > 1000 {
+		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres."), nil
+	}
+	ts, err := a.buscar(ctx, p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
+	for i := range ts {
+		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
+	}
+	r := equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
+	if err != nil {
+		return r, nil
+	}
+	return r, ts
 }
 
 // chamarDrive roda as ferramentas do Drive; ok diz se a resposta veio (conta como material achado).
@@ -209,6 +230,8 @@ func (a *Agente) chamarDoDrive(ctx context.Context, c ia.Chamada, p equipe.Pedid
 		r, ok = a.chamarDrive(ctx, c, p)
 	case a.leitor != nil && (c.Nome == ListarPastaDrive.Nome || c.Nome == LerDocumento.Nome):
 		r, ok = a.chamarLeitura(ctx, c, p)
+	case a.leitor != nil && c.Nome == AuditarPastaDrive.Nome:
+		r, ok = a.chamarAuditoria(ctx, c, p)
 	case a.pasta != nil && c.Nome == ImportarPastaDrive.Nome:
 		r, ok = a.pasta.chamar(ctx, c, p), true
 	default:
@@ -227,7 +250,7 @@ func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
 		fs = append(fs, ImportarPastaDrive)
 	}
 	if a.leitor != nil {
-		fs, passos = append(fs, ListarPastaDrive, LerDocumento), passosComLeitura
+		fs, passos = append(fs, ListarPastaDrive, LerDocumento, AuditarPastaDrive), passosComLeitura
 	}
 	return fs, passos
 }

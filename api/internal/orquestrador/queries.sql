@@ -214,3 +214,17 @@ RETURNING *;
 UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
   AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;
+
+-- Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
+
+-- name: GravarConsultaAgenteInterno :exec
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.arg(resultado), sqlc.arg(itens), sqlc.arg(fontes)::text[]);
+
+-- name: ListarConsultasAgenteInterno :many
+SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes
+FROM consultas_agente_interno c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
+WHERE c.tenant_id = sqlc.arg(tenant_id)
+ORDER BY c.criada_em DESC, c.id DESC
+LIMIT sqlc.arg(limite);
