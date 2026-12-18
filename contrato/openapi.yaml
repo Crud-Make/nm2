@@ -11755,7 +11755,7 @@ paths:
       x-auth: sessao
       x-papel: admin
       x-tenant: sessao
-      x-limites: { rate-limit: "20/min por sessao", corpo-max: 16KB }
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 16384 }
       x-externos: [google-drive-api]
       x-agente: nao
       x-agente-motivo: "quem decide o que o Caco pode ler é pessoa (spec 089)"
@@ -18492,7 +18492,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "10/min por sessao", corpo-max: 300KB, timeout: "120s" }
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 307200, timeout: "120s" }
       x-externos: [anthropic]
       x-agente: { ferramenta: redigir_documento, autonomia: executar, descricao: "Redige petição, contrato, procuração, ofício, parecer ou outro documento jurídico pelo pedido, com os dados do cliente e do processo, e grava em rascunho na Produção Jurídica", evento: documento_producao.gerado.v1 }
       parameters:
@@ -18547,7 +18547,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 64KB, timeout: "60s" }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536, timeout: "60s" }
       x-externos: [anthropic]
       x-agente: nao
       x-agente-motivo: "é o ajuste da pessoa no editor; o agente redige o documento inteiro por redigir_documento"
