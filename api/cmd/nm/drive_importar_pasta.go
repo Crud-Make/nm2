@@ -37,6 +37,10 @@ func driveImportarPasta(ctx context.Context, cfg config.Config, link string) err
 			slog.WarnContext(ctx, "drive_importar_pasta.sem_acesso", "tenant_id", t.String())
 			continue
 		}
+		if errors.Is(err, drive.ErrForaDasPermitidas) {
+			slog.WarnContext(ctx, "drive_importar_pasta.fora_das_permitidas", "tenant_id", t.String())
+			continue
+		}
 		if err != nil {
 			return err
 		}

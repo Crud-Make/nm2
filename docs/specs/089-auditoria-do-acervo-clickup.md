@@ -44,6 +44,10 @@
    periódica roda, então ela percorre só essas pastas (com subpastas) no lugar de ler o Drive inteiro; arquivo fora delas
    não entra. Lista vazia mantém o comportamento de hoje. Na auditoria, `foraDasPermitidas` conta as fontes do Drive já
    na base cujo caminho não está em nenhuma pasta permitida (só informa, não arquiva).
+   Com pastas permitidas, a importação pedida ao Caco (`importar_pasta_drive`) ou pelo comando `nm drive-importar-pasta`
+   só aceita pasta permitida ou dentro de uma (subindo pelas pastas-mãe); fora delas, o Caco responde que a pasta não
+   está entre as que ele lê e que o administrador acrescenta em Conexões (Thiago, 18/12/2026: "corrige a importação
+   para respeitar as pastas").
 5. **Registro das consultas (item 7).** Toda ferramenta que o agente interno executa grava uma linha em
    `consultas_agente_interno`: quem perguntou, ferramenta, resultado (`ok|erro|recusada`), quantos itens voltaram e as
    fontes devolvidas (nomes), sem o texto da pergunta (spec 022). O admin vê as últimas 100 no cartão do Drive.
