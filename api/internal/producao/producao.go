@@ -4,6 +4,7 @@ package producao
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -32,6 +33,9 @@ var (
 )
 
 var tipos = map[string]bool{"peticao": true, "documento": true}
+
+// categorias são as abas da Produção Jurídica (spec 090, schema CategoriaProducao).
+var categorias = map[string]bool{"peticao": true, "contrato": true, "documento": true, "oficio": true, "outro": true}
 
 // Pessoa é o autor do modelo, o cliente do documento (schema Responsavel do contrato).
 type Pessoa struct {
@@ -76,6 +80,11 @@ type Documento struct {
 	AudienciaID        string               `json:"audienciaId,omitempty"`
 	ProtocoladaEm      *time.Time           `json:"protocoladaEm,omitempty"`
 	MarcadoresFaltando *int                 `json:"marcadoresFaltando,omitempty"`
+	Categoria          string               `json:"categoria"`
+	TipoDocumento      string               `json:"tipoDocumento,omitempty"`
+	Area               string               `json:"area,omitempty"`
+	Origem             string               `json:"origem"`
+	Autor              *Pessoa              `json:"autor,omitempty"`
 	CriadoEm           time.Time            `json:"criadoEm"`
 	AtualizadoEm       time.Time            `json:"atualizadoEm"`
 }
@@ -88,6 +97,26 @@ func ligacoes(d *Documento, clienteID pgtype.UUID, clienteNome pgtype.Text, proc
 	if processoID.Valid {
 		d.Processo = &ProcessoDoDocumento{ID: processoID.String(), Numero: processo.FormatarCNJ(numero.String)}
 	}
+}
+
+// autoria preenche o autor do documento (Responsavel); autor apagado fica ausente.
+func autoria(d *Documento, autorID pgtype.UUID, nome pgtype.Text) {
+	if autorID.Valid {
+		d.Autor = &Pessoa{ID: autorID.String(), Nome: nome.String}
+	}
+}
+
+// autorDoDocumento põe o autor com o nome lido do módulo usuario, na resposta da criação.
+func autorDoDocumento(ctx context.Context, nomes Nomes, tenantID pgtype.UUID, d *Documento, autorID pgtype.UUID) error {
+	if !autorID.Valid {
+		return nil
+	}
+	quem, err := nomes(ctx, tenantID, []pgtype.UUID{autorID})
+	if err != nil {
+		return fmt.Errorf("nome do autor: %w", err)
+	}
+	autoria(d, autorID, textoOuNulo(quem[autorID]))
+	return nil
 }
 
 func idOuVazio(u pgtype.UUID) string {

@@ -1,0 +1,87 @@
+/*
+ * Produção Jurídica (spec 090): as cores da imagem que o Thiago mandou.
+ * O degradê azul-roxo do cartão do Caco é pedido dele nesta tela. unslop-ignore: pedido do Thiago, spec 090
+ */
+.producao {
+  --pj-azul: #0045d5;
+  --pj-azul-vivo: #2f6bff;
+  --pj-superficie: var(--card);
+  --pj-borda: rgb(15 23 42 / 0.09);
+  --pj-icone-fundo: rgb(0 69 213 / 0.08);
+  --pj-aba-ativa: rgb(0 69 213 / 0.1);
+  --pj-aba-texto: #0045d5;
+  --pj-cartao: linear-gradient(
+    115deg,
+    #eef3ff 0%,
+    #e8edff 55%,
+    #efe9ff 100%
+  ); /* unslop-ignore: pedido do Thiago, spec 090 */
+  --pj-cartao-borda: rgb(47 107 255 / 0.25);
+  --pj-campo: #ffffff;
+  --pj-linha: rgb(15 23 42 / 0.06);
+}
+
+[data-tema="escuro"] .producao {
+  --pj-superficie: #0a1330;
+  --pj-borda: rgb(120 150 255 / 0.12);
+  --pj-icone-fundo: rgb(47 107 255 / 0.16);
+  --pj-aba-ativa: #13277a;
+  --pj-aba-texto: #ffffff;
+  --pj-cartao: linear-gradient(
+    115deg,
+    #0d1f5e 0%,
+    #122a7a 45%,
+    #2b2378 100%
+  ); /* unslop-ignore: pedido do Thiago, spec 090 */
+  --pj-cartao-borda: rgb(80 120 255 / 0.35);
+  --pj-campo: rgb(4 10 36 / 0.55);
+  --pj-linha: rgb(120 150 255 / 0.1);
+}
+
+.pj-superficie {
+  background: var(--pj-superficie);
+  border: 1px solid var(--pj-borda);
+}
+
+.pj-cartao {
+  background: var(--pj-cartao);
+  border: 1px solid var(--pj-cartao-borda);
+}
+
+.pj-campo {
+  background: var(--pj-campo);
+  border: 1px solid var(--pj-cartao-borda);
+}
+
+.pj-botao {
+  background: var(--pj-azul-vivo);
+  color: #ffffff;
+}
+
+.pj-botao:hover {
+  background: var(--pj-azul);
+}
+
+.pj-icone {
+  background: var(--pj-icone-fundo);
+  color: var(--pj-azul-vivo);
+}
+
+.pj-linha {
+  border-color: var(--pj-linha);
+}
+
+.pj-aba[aria-selected="true"] {
+  background: var(--pj-aba-ativa);
+  color: var(--pj-aba-texto);
+  box-shadow: inset 0 -3px 0 var(--pj-azul-vivo);
+}
+
+.pj-selo {
+  background: linear-gradient(
+    135deg,
+    #2f6bff,
+    #0045d5
+  ); /* unslop-ignore: pedido do Thiago, spec 090 */
+  color: #ffffff;
+}

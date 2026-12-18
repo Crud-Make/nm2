@@ -60,9 +60,10 @@ WHERE tenant_id = @tenant_id AND modelo_id = @modelo_id AND usuario_id = @usuari
 -- O documento nasce do modelo do mesmo escritório, com o conteúdo já preenchido pelo caso de uso, em rascunho
 -- (comportamento 6). Modelo de outro escritório: sem linha. Repetir o Idempotency-Key devolve o mesmo documento;
 -- o DO UPDATE sem mudança existe só para o RETURNING trazer a linha existente.
-INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, nome, cliente_id, processo_id, movimentacao_id,
+-- A categoria (aba, spec 090) é o tipo do modelo: peticao ou documento.
+INSERT INTO documentos_producao (tenant_id, modelo_id, tipo, categoria, nome, cliente_id, processo_id, movimentacao_id,
                                  audiencia_id, conteudo, autor_id, chave_idempotencia)
-SELECT m.tenant_id, m.id, m.tipo, m.nome, sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.narg(movimentacao_id),
+SELECT m.tenant_id, m.id, m.tipo, m.tipo, m.nome, sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.narg(movimentacao_id),
        sqlc.narg(audiencia_id), @conteudo, @autor_id, sqlc.narg(chave_idempotencia)
 FROM modelos_producao m
 WHERE m.tenant_id = @tenant_id AND m.id = @modelo_id
@@ -71,16 +72,38 @@ ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
 -- criado (xmax = 0) separa o documento novo da repetição.
 RETURNING *, (xmax = 0)::boolean AS criado;
 
+-- name: RedigirDocumento :one
+-- O documento redigido pelo Caco (spec 090, comportamento 2), em rascunho, sem modelo. Cliente e processo já foram
+-- conferidos no tenant pelo caso de uso; o FK composto recusa os de outro escritório de qualquer jeito. Repetir o
+-- Idempotency-Key devolve o mesmo documento, como no GerarDocumento.
+INSERT INTO documentos_producao (tenant_id, tipo, categoria, tipo_documento, area, origem, nome, cliente_id,
+                                 processo_id, conteudo, autor_id, chave_idempotencia)
+VALUES (@tenant_id, @tipo, @categoria, @tipo_documento, sqlc.narg(area), 'caco', @nome, sqlc.narg(cliente_id),
+        sqlc.narg(processo_id), @conteudo, @autor_id, sqlc.narg(chave_idempotencia))
+ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
+    DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
+RETURNING *, (xmax = 0)::boolean AS criado;
+
+-- name: DocumentoDaChave :one
+-- O documento já gravado com o Idempotency-Key: o redigir repetido devolve este sem chamar o modelo de novo.
+SELECT id FROM documentos_producao
+WHERE tenant_id = @tenant_id AND chave_idempotencia = @chave_idempotencia;
+
 -- name: ListarDocumentos :many
 -- Recentes por atualizado_em desc com cliente e número do processo num join (comportamento 7). Cursor
 -- (atualizado_em, id) do último item da página anterior.
-SELECT d.id, d.modelo_id, d.tipo, d.nome, d.status, d.versao, d.cliente_id, c.nome AS cliente_nome,
-       d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id, d.audiencia_id, d.autor_id, d.criado_em, d.atualizado_em
+-- Spec 090: categoria (aba) e autor ("Meus documentos") filtram; o autor volta com o nome.
+SELECT d.id, d.modelo_id, d.tipo, d.categoria, d.tipo_documento, d.area, d.origem, d.nome, d.status, d.versao,
+       d.cliente_id, c.nome AS cliente_nome, d.processo_id, p.numero_cnj AS processo_numero, d.movimentacao_id,
+       d.audiencia_id, d.autor_id, u.nome AS autor_nome, d.criado_em, d.atualizado_em
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
+LEFT JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.autor_id
 WHERE d.tenant_id = @tenant_id
   AND (sqlc.narg(tipo)::text IS NULL OR d.tipo = sqlc.narg(tipo))
+  AND (sqlc.narg(categoria)::text IS NULL OR d.categoria = sqlc.narg(categoria))
+  AND (sqlc.narg(autor_id)::uuid IS NULL OR d.autor_id = sqlc.narg(autor_id))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR d.cliente_id = sqlc.narg(cliente_id))
   AND (sqlc.narg(audiencia_id)::uuid IS NULL OR d.audiencia_id = sqlc.narg(audiencia_id))
   AND (sqlc.narg(cursor_atualizado_em)::timestamptz IS NULL
@@ -89,10 +112,11 @@ ORDER BY d.atualizado_em DESC, d.id DESC
 LIMIT @limite;
 
 -- name: BuscarDocumento :one
-SELECT d.*, c.nome AS cliente_nome, p.numero_cnj AS processo_numero
+SELECT d.*, c.nome AS cliente_nome, p.numero_cnj AS processo_numero, u.nome AS autor_nome
 FROM documentos_producao d
 LEFT JOIN clientes c ON c.tenant_id = d.tenant_id AND c.id = d.cliente_id
 LEFT JOIN processos p ON p.tenant_id = d.tenant_id AND p.id = d.processo_id
+LEFT JOIN usuarios u ON u.tenant_id = d.tenant_id AND u.id = d.autor_id
 WHERE d.tenant_id = @tenant_id AND d.id = @id;
 
 -- name: SalvarDocumento :one

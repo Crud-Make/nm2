@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -50,11 +51,14 @@ type Tarjador interface {
 }
 
 // IAJuridica é a conversa da tela com a IA (034-C); nada da conversa é guardado, só o custo (A DEFINIR 11).
+// Banco e Nomes servem o Caco da Produção (spec 090): redigir lê a pasta e grava o rascunho.
 type IAJuridica struct {
 	Modelo   ia.Modelo
 	TemChave func(ctx context.Context) bool
 	Teto     Teto
 	Tarja    func() Tarjador
+	Banco    *pgxpool.Pool
+	Nomes    Nomes
 }
 
 // MensagemIA é uma fala do histórico da tela.

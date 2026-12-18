@@ -1,6 +1,7 @@
 package acervo
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 	"unicode"
@@ -28,11 +29,18 @@ func comFontes(texto string, trechos []Trecho) string {
 	var b strings.Builder
 	vistas := map[string]bool{}
 	for _, t := range ordem {
-		if len(vistas) == maxFontes || t.Fonte == "" || vistas[t.Fonte] {
+		chave := t.Fonte + "\x00" + t.Tarefa // o mesmo arquivo do ClickUp aparece uma vez por tarefa
+		if len(vistas) == maxFontes || t.Fonte == "" || vistas[chave] {
 			continue
 		}
-		vistas[t.Fonte] = true
+		vistas[chave] = true
 		b.WriteString("\n- " + rotulo(t))
+		if t.Tarefa != "" {
+			b.WriteString(" · tarefa " + t.Tarefa)
+		}
+		if t.LinkTarefa != "" {
+			b.WriteString(" ([abrir no NM](" + t.LinkTarefa + "))")
+		}
 		if t.Link != "" {
 			b.WriteString(" — " + t.Link)
 		}
@@ -41,6 +49,17 @@ func comFontes(texto string, trechos []Trecho) string {
 		return texto
 	}
 	return semBlocoDeFontes(texto) + "\n\n**Fontes consultadas**" + b.String()
+}
+
+// cabecalhoTarefa é a primeira linha do fragmento do Markdown do ClickUp: "[Tarefa <id>] <título>" (spec 091, item 3).
+var cabecalhoTarefa = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
+
+// tarefaDe devolve o ID da tarefa quando o trecho começa pelo cabeçalho; senão, vazio.
+func tarefaDe(conteudo string) string {
+	if m := cabecalhoTarefa.FindStringSubmatch(conteudo); m != nil {
+		return m[1]
+	}
+	return ""
 }
 
 func rotulo(t Trecho) string {

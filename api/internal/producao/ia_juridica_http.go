@@ -18,7 +18,8 @@ const corpoMaxIA = 524288
 // Rotas entrega a IA Jurídica (spec 034-C), protegida por sessão, papel e limite por sessão.
 func (s *IAJuridica) Rotas(v sessao.Validador) []rota.Rota {
 	h := sessao.Proteger(v, sessao.Atendente, limite.Novo(20, time.Minute), s.perguntarHTTP)
-	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/ia-juridica/perguntar", Handler: limitarCorpo(corpoMaxIA, h)}}
+	return append([]rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/ia-juridica/perguntar", Handler: limitarCorpo(corpoMaxIA, h)}},
+		s.rotasDoCaco(v)...)
 }
 
 func (s *IAJuridica) perguntarHTTP(w http.ResponseWriter, r *http.Request) {

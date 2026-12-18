@@ -57,11 +57,11 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), m.modelo),
 		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
-		Processos:     processos.NovaEquipe(pool, m.modelo),
+		Processos:     processosComRedigir(cfg, pool, usuarios, m),
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
-		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo)),
+		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo).ComAuditoria(auditarAcervo(pool, m.base))),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
@@ -213,11 +213,22 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, m modulos, t, pasta 
 	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
 		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome
 	}
+	if e := comLinksDasTarefas(ctx, pool, t, ts); e != nil {
+		slog.WarnContext(ctx, "acervo: links das tarefas", "erro", e)
+	}
 	return ts, err
 }
 
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
 func novoDatajud(config.Config) agctl.Datajud { return nil }
+
+// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), com o aviso na conversa.
+func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, usuarios *usuario.Modulo, m modulos) *processos.Equipe {
+	return processos.NovaEquipe(pool, m.modelo).ComRedigir(montarIAJuridica(cfg, pool, usuarios.Nomes, m),
+		func(ctx context.Context, quem sessao.Identidade, texto string) error {
+			return chat.AvisarComoCaco(ctx, pool, usuarios.Nomes, quem, texto, pgtype.UUID{})
+		})
+}
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.
 func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.Agente) *acervo.Agente {

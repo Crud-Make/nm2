@@ -12,10 +12,10 @@ import (
 )
 
 const abrirVersao = `-- name: AbrirVersao :one
-INSERT INTO versoes_conhecimento (tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo)
-SELECT $1, $2, coalesce(max(numero), 0) + 1, $3, $4
+INSERT INTO versoes_conhecimento (tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo, fragmentador)
+SELECT $1, $2, coalesce(max(numero), 0) + 1, $3, $4, $5
 FROM versoes_conhecimento WHERE tenant_id = $1 AND fonte_id = $2
-RETURNING id, tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo, trechos, tokens, criada_em, ativada_em
+RETURNING id, tenant_id, fonte_id, numero, modelo_embedding, hash_conteudo, trechos, tokens, criada_em, ativada_em, fragmentador
 `
 
 type AbrirVersaoParams struct {
@@ -23,15 +23,18 @@ type AbrirVersaoParams struct {
 	FonteID         pgtype.UUID
 	ModeloEmbedding string
 	HashConteudo    string
+	Fragmentador    int16
 }
 
 // Corre num job único por fonte; duas aberturas simultâneas violam (tenant_id, fonte_id, numero).
+// fragmentador: a versão do fragmentador que dividiu o texto (spec 091, item 9).
 func (q *Queries) AbrirVersao(ctx context.Context, arg AbrirVersaoParams) (VersoesConhecimento, error) {
 	row := q.db.QueryRow(ctx, abrirVersao,
 		arg.TenantID,
 		arg.FonteID,
 		arg.ModeloEmbedding,
 		arg.HashConteudo,
+		arg.Fragmentador,
 	)
 	var i VersoesConhecimento
 	err := row.Scan(
@@ -45,6 +48,7 @@ func (q *Queries) AbrirVersao(ctx context.Context, arg AbrirVersaoParams) (Verso
 		&i.Tokens,
 		&i.CriadaEm,
 		&i.AtivadaEm,
+		&i.Fragmentador,
 	)
 	return i, err
 }
@@ -207,6 +211,65 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 	return items, nil
 }
 
+const buscarTrechosLiteral = `-- name: BuscarTrechosLiteral :many
+SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
+  AND t.conteudo ILIKE ANY ($3::text[])
+  AND ($4::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $1 AND fa.agente_id = $4::uuid))
+  AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
+ORDER BY f.nome, t.posicao
+LIMIT $6
+`
+
+type BuscarTrechosLiteralParams struct {
+	TenantID        pgtype.UUID
+	ModeloEmbedding string
+	Padroes         []string
+	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
+	K               int32
+}
+
+type BuscarTrechosLiteralRow struct {
+	Conteudo  string
+	FonteID   pgtype.UUID
+	FonteNome string
+}
+
+// Spec 091, item 1: ID do ClickUp citado na pergunta, achado como texto literal (o ID não tem significado nem vira
+// palavra no tsvector quando está numa URL). Mesmo filtro da BuscarTrechos; os padrões já vêm com % e só [0-9a-z].
+func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLiteralParams) ([]BuscarTrechosLiteralRow, error) {
+	rows, err := q.db.Query(ctx, buscarTrechosLiteral,
+		arg.TenantID,
+		arg.ModeloEmbedding,
+		arg.Padroes,
+		arg.AgenteID,
+		arg.ClienteID,
+		arg.K,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarTrechosLiteralRow
+	for rows.Next() {
+		var i BuscarTrechosLiteralRow
+		if err := rows.Scan(&i.Conteudo, &i.FonteID, &i.FonteNome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', $7)::text, '&', '|'), '')::tsquery AS q
@@ -279,6 +342,36 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 	return items, nil
 }
 
+const contarFontesPorEstado = `-- name: ContarFontesPorEstado :many
+SELECT estado, count(*)::integer AS fontes FROM fontes_conhecimento WHERE tenant_id = $1 GROUP BY estado ORDER BY estado
+`
+
+type ContarFontesPorEstadoRow struct {
+	Estado string
+	Fontes int32
+}
+
+// Auditoria do acervo (spec 091, item 8).
+func (q *Queries) ContarFontesPorEstado(ctx context.Context, tenantID pgtype.UUID) ([]ContarFontesPorEstadoRow, error) {
+	rows, err := q.db.Query(ctx, contarFontesPorEstado, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ContarFontesPorEstadoRow
+	for rows.Next() {
+		var i ContarFontesPorEstadoRow
+		if err := rows.Scan(&i.Estado, &i.Fontes); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const contarInternas = `-- name: ContarInternas :one
 SELECT count(*) FROM fontes_conhecimento WHERE tenant_id = $1 AND id = ANY ($2::uuid[]) AND interno
 `
@@ -294,6 +387,42 @@ func (q *Queries) ContarInternas(ctx context.Context, arg ContarInternasParams) 
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const contarInternasEmAgente = `-- name: ContarInternasEmAgente :one
+SELECT count(DISTINCT fa.fonte_id)::integer FROM fontes_agente fa
+JOIN fontes_conhecimento f ON f.tenant_id = fa.tenant_id AND f.id = fa.fonte_id
+WHERE fa.tenant_id = $1 AND f.interno
+`
+
+// Fontes internas ligadas a agente de atendimento: o vínculo é recusado, então tem de ser 0 (isolamento).
+func (q *Queries) ContarInternasEmAgente(ctx context.Context, tenantID pgtype.UUID) (int32, error) {
+	row := q.db.QueryRow(ctx, contarInternasEmAgente, tenantID)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const contarTrechosAtivos = `-- name: ContarTrechosAtivos :one
+SELECT count(*)::integer AS trechos, count(t.tarefa_id)::integer AS com_tarefa,
+       count(DISTINCT t.tarefa_id)::integer AS tarefas
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = $1 AND f.estado <> 'arquivada'
+`
+
+type ContarTrechosAtivosRow struct {
+	Trechos   int32
+	ComTarefa int32
+	Tarefas   int32
+}
+
+// Trechos das versões ativas: total, com tarefa do ClickUp e tarefas distintas.
+func (q *Queries) ContarTrechosAtivos(ctx context.Context, tenantID pgtype.UUID) (ContarTrechosAtivosRow, error) {
+	row := q.db.QueryRow(ctx, contarTrechosAtivos, tenantID)
+	var i ContarTrechosAtivosRow
+	err := row.Scan(&i.Trechos, &i.ComTarefa, &i.Tarefas)
+	return i, err
 }
 
 const copiarFontesDoAgente = `-- name: CopiarFontesDoAgente :execrows
@@ -456,9 +585,9 @@ func (q *Queries) GravarConsulta(ctx context.Context, arg GravarConsultaParams) 
 }
 
 const inserirTrechos = `-- name: InserirTrechos :execrows
-INSERT INTO trechos_conhecimento (tenant_id, versao_id, fonte_id, posicao, conteudo, embedding)
+INSERT INTO trechos_conhecimento (tenant_id, versao_id, fonte_id, posicao, conteudo, embedding, tarefa_id)
 SELECT $1, $2, $3, unnest($4::integer[]), unnest($5::text[]),
-       unnest($6::text[])::vector
+       unnest($6::text[])::vector, NULLIF(unnest($7::text[]), '')
 `
 
 type InserirTrechosParams struct {
@@ -468,9 +597,11 @@ type InserirTrechosParams struct {
 	Posicoes   []int32
 	Conteudos  []string
 	Embeddings []string
+	TarefaIds  []string
 }
 
-// Em lote: posicoes, conteudos e embeddings alinhados; embedding em texto no formato '[0.1,0.2,...]'.
+// Em lote: posicoes, conteudos, embeddings e tarefa_ids alinhados; embedding em texto no formato '[0.1,0.2,...]';
+// tarefa_id vazio (trecho sem tarefa do ClickUp) grava nulo.
 func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) (int64, error) {
 	result, err := q.db.Exec(ctx, inserirTrechos,
 		arg.TenantID,
@@ -479,6 +610,7 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 		arg.Posicoes,
 		arg.Conteudos,
 		arg.Embeddings,
+		arg.TarefaIds,
 	)
 	if err != nil {
 		return 0, err
@@ -488,7 +620,8 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 
 const lerFonte = `-- name: LerFonte :one
 SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, f.interno, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
-       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
+       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
+       coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = $1 AND f.id = $2
@@ -500,26 +633,27 @@ type LerFonteParams struct {
 }
 
 type LerFonteRow struct {
-	ID            pgtype.UUID
-	TenantID      pgtype.UUID
-	Nome          string
-	Tipo          string
-	Estado        string
-	Motivo        string
-	Texto         string
-	HashConteudo  string
-	NomeArquivo   pgtype.Text
-	VersaoAtivaID pgtype.UUID
-	CriadaPor     pgtype.UUID
-	CriadaEm      pgtype.Timestamptz
-	AtualizadaEm  pgtype.Timestamptz
-	ClienteID     pgtype.UUID
-	ProcessoID    pgtype.UUID
-	Interno       bool
-	ModeloAtivo   pgtype.Text
-	HashAtivo     pgtype.Text
-	Trechos       int32
-	IndexadaEm    pgtype.Timestamptz
+	ID                pgtype.UUID
+	TenantID          pgtype.UUID
+	Nome              string
+	Tipo              string
+	Estado            string
+	Motivo            string
+	Texto             string
+	HashConteudo      string
+	NomeArquivo       pgtype.Text
+	VersaoAtivaID     pgtype.UUID
+	CriadaPor         pgtype.UUID
+	CriadaEm          pgtype.Timestamptz
+	AtualizadaEm      pgtype.Timestamptz
+	ClienteID         pgtype.UUID
+	ProcessoID        pgtype.UUID
+	Interno           bool
+	ModeloAtivo       pgtype.Text
+	HashAtivo         pgtype.Text
+	Trechos           int32
+	IndexadaEm        pgtype.Timestamptz
+	FragmentadorAtivo int16
 }
 
 func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow, error) {
@@ -546,6 +680,7 @@ func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow
 		&i.HashAtivo,
 		&i.Trechos,
 		&i.IndexadaEm,
+		&i.FragmentadorAtivo,
 	)
 	return i, err
 }
@@ -657,6 +792,79 @@ func (q *Queries) ListarFontes(ctx context.Context, arg ListarFontesParams) ([]L
 			&i.Trechos,
 			&i.IndexadaEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarParaRefragmentar = `-- name: ListarParaRefragmentar :many
+SELECT f.tenant_id, f.id FROM fontes_conhecimento f
+JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+WHERE f.estado = 'pronta' AND f.nome LIKE 'Drive · %' AND v.fragmentador < $1
+ORDER BY f.tenant_id, f.id
+LIMIT $2
+`
+
+type ListarParaRefragmentarParams struct {
+	Fragmentador int16
+	Limite       int32
+}
+
+type ListarParaRefragmentarRow struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Job de sistema (todos os escritórios, spec 091 item 9): fontes do Drive prontas cuja versão ativa veio de um
+// fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada.
+func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefragmentarParams) ([]ListarParaRefragmentarRow, error) {
+	rows, err := q.db.Query(ctx, listarParaRefragmentar, arg.Fragmentador, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarParaRefragmentarRow
+	for rows.Next() {
+		var i ListarParaRefragmentarRow
+		if err := rows.Scan(&i.TenantID, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarTrechosComPalavraDeCredencial = `-- name: ListarTrechosComPalavraDeCredencial :many
+SELECT t.conteudo, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND t.conteudo ~* '(senha|password|pass|token|chave|pin)'
+`
+
+type ListarTrechosComPalavraDeCredencialRow struct {
+	Conteudo  string
+	FonteNome string
+}
+
+// Pré-filtro largo por palavra; o código confere com o padrão de credencial e só conta (o valor nunca sai).
+func (q *Queries) ListarTrechosComPalavraDeCredencial(ctx context.Context, tenantID pgtype.UUID) ([]ListarTrechosComPalavraDeCredencialRow, error) {
+	rows, err := q.db.Query(ctx, listarTrechosComPalavraDeCredencial, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTrechosComPalavraDeCredencialRow
+	for rows.Next() {
+		var i ListarTrechosComPalavraDeCredencialRow
+		if err := rows.Scan(&i.Conteudo, &i.FonteNome); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

@@ -32,7 +32,7 @@ func (s *Servico) Indexar(ctx context.Context, tenant, id pgtype.UUID) error {
 	if f.Estado == estadoArquivada {
 		return nil
 	}
-	if f.HashAtivo.String == f.HashConteudo && f.ModeloAtivo.String == embedding.Modelo {
+	if f.HashAtivo.String == f.HashConteudo && f.ModeloAtivo.String == embedding.Modelo && f.FragmentadorAtivo == fragmentadorAtual {
 		return s.marcarConteudo(ctx, f, estadoPronta, "")
 	}
 	trechos, estado, motivo, err := s.trechosDe(ctx, f)
@@ -86,8 +86,8 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 			return nil, "", "", err
 		}
 	}
-	texto = mascararSenhas(texto)
-	trechos := dividirDocumento(texto, trechoMaximo)
+	texto = mascararCredenciais(texto)
+	trechos := fragmentar(texto)
 	if f.Tipo == tipoFAQ {
 		trechos = dividirFAQ(texto)
 	}
@@ -127,13 +127,15 @@ func traduzir(err error) error {
 func (s *Servico) ativar(ctx context.Context, f db.LerFonteRow, trechos []string, vetores [][]float32, tokens int) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		v, err := q.AbrirVersao(ctx, db.AbrirVersaoParams{TenantID: f.TenantID, FonteID: f.ID, ModeloEmbedding: embedding.Modelo, HashConteudo: f.HashConteudo})
+		v, err := q.AbrirVersao(ctx, db.AbrirVersaoParams{TenantID: f.TenantID, FonteID: f.ID, ModeloEmbedding: embedding.Modelo,
+			HashConteudo: f.HashConteudo, Fragmentador: fragmentadorAtual})
 		if err != nil {
 			return fmt.Errorf("abrir versão: %w", err)
 		}
 		p := db.InserirTrechosParams{TenantID: f.TenantID, VersaoID: v.ID, FonteID: f.ID}
 		for i, t := range trechos {
 			p.Posicoes, p.Conteudos, p.Embeddings = append(p.Posicoes, int32(i)), append(p.Conteudos, t), append(p.Embeddings, vetorTexto(vetores[i]))
+			p.TarefaIds = append(p.TarefaIds, tarefaDoTrecho(t))
 		}
 		if n, err := q.InserirTrechos(ctx, p); err != nil || n != int64(len(trechos)) {
 			return fmt.Errorf("gravar trechos (%d de %d): %w", n, len(trechos), err)

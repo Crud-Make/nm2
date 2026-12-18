@@ -21,6 +21,24 @@ func mascararSenhas(texto string) string {
 	return senhaAnotada.ReplaceAllString(texto, "${1}"+protegida)
 }
 
+// credencial é o mesmo padrão da sanitização do acervo (agente/acervo, semCredencial): "senha: valor", "token=valor",
+// "chave do PJe - valor" e afins. Copiado, não importado: o conhecimento não depende do agente (spec 091, item 8).
+var credencial = regexp.MustCompile(`(?i)\b(senha|password|pass|token|chave|login\s*/\s*senha|pin)(\s*(?:do|da|de)?\s*[\wÀ-ú]{0,20})?\s*[:=–-]\s*\S+`)
+
+// CredencialRemovida é o marcador que fica no lugar do valor; a auditoria conta o que ainda não foi trocado.
+const CredencialRemovida = "[CREDENCIAL_REMOVIDA]" //nolint:gosec // marcador que substitui o valor, não é credencial
+
+// mascararCredenciais troca o valor de senhas e credenciais antes de gravar e de embedar; é idempotente. A fonte
+// original (texto ou arquivo) não muda.
+func mascararCredenciais(texto string) string {
+	return credencial.ReplaceAllString(mascararSenhas(texto), "$1$2: "+CredencialRemovida)
+}
+
+// TemCredencial diz se o texto ainda traz o valor de uma credencial (o marcador não conta).
+func TemCredencial(texto string) bool {
+	return mascararCredenciais(texto) != texto
+}
+
 // MascararSenhasExistentes aplica a máscara nos trechos já gravados de todos os escritórios e refaz o embedding só dos
 // que mudaram, um por vez (VPS de 2 GB). Devolve quantos mudaram. Uso único pelo comando nm mascarar-senhas.
 func (s *Servico) MascararSenhasExistentes(ctx context.Context) (int, error) {
