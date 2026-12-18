@@ -20,7 +20,8 @@ ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardado
 (cada e-mail é um material "E-mail <data> · <assunto>").
 Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
 (no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
-Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho
+Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4) que não aparece nos trechos já achados: chame
+consultar_acervo com o ID literal como pergunta. Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho
 trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
@@ -75,6 +76,7 @@ type Trecho struct {
 	Fonte    string  `json:"fonte"`
 	Caminho  string  `json:"caminho,omitempty"`
 	Link     string  `json:"link,omitempty"`
+	Tarefa   string  `json:"tarefa,omitempty"` // ID da tarefa do ClickUp, lido do cabeçalho do fragmento (spec 091)
 }
 
 // NomeDaFonte entra no registro das consultas (equipe.ComFonte).
@@ -147,8 +149,14 @@ func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta
 	if err != nil {
 		return nil
 	}
+	return preparar(ts)
+}
+
+// preparar tira as credenciais e lê o ID da tarefa de cada trecho antes de chegar ao modelo e ao rodapé.
+func preparar(ts []Trecho) []Trecho {
 	for i := range ts {
 		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
+		ts[i].Tarefa = tarefaDe(ts[i].Conteudo)
 	}
 	return ts
 }
@@ -198,9 +206,7 @@ func (a *Agente) consultar(ctx context.Context, c ia.Chamada, p equipe.Pedido) (
 		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres."), nil
 	}
 	ts, err := a.buscar(ctx, p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
-	for i := range ts {
-		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
-	}
+	ts = preparar(ts)
 	r := equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
 	if err != nil {
 		return r, nil

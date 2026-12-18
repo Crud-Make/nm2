@@ -166,3 +166,19 @@ SELECT count(*) AS total, count(*) FILTER (WHERE c.melhor_nota >= sqlc.arg(limia
 FROM consultas_conhecimento c
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.criada_em >= sqlc.arg(desde)::timestamptz
   AND (sqlc.narg(agente_id)::uuid IS NULL OR c.agente_id = sqlc.narg(agente_id)::uuid);
+
+-- name: BuscarTrechosLiteral :many
+-- Spec 091, item 1: ID do ClickUp citado na pergunta, achado como texto literal (o ID não tem significado nem vira
+-- palavra no tsvector quando está numa URL). Mesmo filtro da BuscarTrechos; os padrões já vêm com % e só [0-9a-z].
+SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
+  AND t.conteudo ILIKE ANY (sqlc.arg(padroes)::text[])
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+ORDER BY f.nome, t.posicao
+LIMIT sqlc.arg(k);

@@ -86,3 +86,36 @@ type modeloFixo struct{ texto string }
 func (m modeloFixo) Conversar(context.Context, ia.Pedido) (ia.Resposta, error) {
 	return ia.Resposta{Texto: m.texto}, nil
 }
+
+func TestTarefaDe(t *testing.T) {
+	casos := map[string]string{
+		"[Tarefa 86adx58y4] Recurso do cliente\nComentário": "86adx58y4",
+		"texto com [Tarefa 86adx58y4] no meio":              "",
+		"[Tarefa 86ADX] maiúscula":                          "",
+		"sem cabeçalho":                                     "",
+	}
+	for conteudo, quer := range casos {
+		if got := tarefaDe(conteudo); got != quer {
+			t.Errorf("%q: %q, quer %q", conteudo, got, quer)
+		}
+	}
+}
+
+// Spec 091, item 5: o rodapé traz o ID da tarefa de cada trecho que voltou, uma linha por tarefa do mesmo arquivo,
+// e nada do que não voltou.
+func TestRodapeComTarefaSoDoQueVoltou(t *testing.T) {
+	link := "https://drive.google.com/file/d/X1/view"
+	buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) {
+		return []Trecho{
+			{Conteudo: "[Tarefa 86adx58y4] Recurso\nprazo", Fonte: "Drive · 006.md", Caminho: "espacos/12/006.md", Link: link, Nota: 1},
+			{Conteudo: "[Tarefa 86akgu78y] Perícia\nlaudo", Fonte: "Drive · 006.md", Caminho: "espacos/12/006.md", Link: link, Nota: 0.5},
+		}, nil
+	}
+	r, err := New(buscar, modeloFixo{texto: "Resposta.\n\nFontes:\n- espacos/99/inventada.md"}).ResponderEquipe(context.Background(),
+		equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "o que houve na 86adx58y4?"}}})
+	quer := "Resposta.\n\n**Fontes consultadas**\n- espacos/12/006.md · tarefa 86adx58y4 — " + link +
+		"\n- espacos/12/006.md · tarefa 86akgu78y — " + link
+	if err != nil || r.Texto != quer {
+		t.Fatalf("texto=%q err=%v", r.Texto, err)
+	}
+}
