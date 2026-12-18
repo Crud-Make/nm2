@@ -80,7 +80,9 @@ func (m *Modulo) ImportarPasta(ctx context.Context, tenantID pgtype.UUID, pastaI
 	if err != nil {
 		return r, fmt.Errorf("ler pasta do drive: %w", err)
 	}
-
+	if err := m.conferirPermitida(ctx, tenantID, p.Pai, pastaID); err != nil {
+		return r, err
+	}
 	return r, m.percorrer(ctx, sessao.Identidade{TenantID: tenantID, UsuarioID: admin}, p, pastaID, &r)
 }
 

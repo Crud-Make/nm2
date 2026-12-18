@@ -103,6 +103,8 @@ func (i *importacao) texto(ctx context.Context, t pgtype.UUID, id string, r driv
 			conta += " (" + e + ")"
 		}
 		return fmt.Sprintf("Não consegui abrir a pasta %s: ela precisa ser compartilhada com %s. Compartilhe e me mande o link de novo.", id, conta)
+	case errors.Is(err, drive.ErrForaDasPermitidas):
+		return "Não importei a pasta " + id + ": ela não está entre as pastas que o Caco lê. O administrador acrescenta em Conexões, no cartão do Google Drive."
 	case errors.Is(err, drive.ErrDesconectado):
 		return "Não consegui importar a pasta " + id + ": o Google Drive não está conectado."
 	case errors.Is(err, drive.ErrOcupado):

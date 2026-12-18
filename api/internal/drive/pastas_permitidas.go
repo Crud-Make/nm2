@@ -92,3 +92,44 @@ func (m *Modulo) gravarPastas(ctx context.Context, tenant pgtype.UUID, pastas []
 	}
 	return nil
 }
+
+// ErrForaDasPermitidas avisa que a pasta pedida não é permitida nem fica dentro de uma permitida (spec 089, item 4).
+var ErrForaDasPermitidas = errors.New("drive: pasta fora das pastas permitidas")
+
+// fundoPermitida limita a subida pelas pastas-mãe ao conferir se a pasta está dentro de uma permitida.
+const fundoPermitida = 30
+
+// conferirPermitida deixa importar só pasta permitida ou dentro de uma; sem pastas permitidas, qualquer uma.
+func (m *Modulo) conferirPermitida(ctx context.Context, tenant pgtype.UUID, pai func(context.Context, string) (string, []string, error), pastaID string) error {
+	ps, err := m.VerPastas(ctx, tenant)
+	if err != nil {
+		return err
+	}
+	return dentroDasPermitidas(ctx, ps.Pastas, pai, pastaID)
+}
+
+// dentroDasPermitidas sobe da pasta até a raiz pelas pastas-mãe procurando uma permitida.
+func dentroDasPermitidas(ctx context.Context, permitidas []PastaPermitida, pai func(context.Context, string) (string, []string, error), pastaID string) error {
+	if len(permitidas) == 0 {
+		return nil
+	}
+	ok := make(map[string]bool, len(permitidas))
+	for _, p := range permitidas {
+		ok[p.ID] = true
+	}
+	id := pastaID
+	for range fundoPermitida {
+		if ok[id] {
+			return nil
+		}
+		_, pais, err := pai(ctx, id)
+		if err != nil {
+			return fmt.Errorf("conferir pasta permitida: %w", err)
+		}
+		if len(pais) == 0 {
+			break
+		}
+		id = pais[0]
+	}
+	return ErrForaDasPermitidas
+}
