@@ -69,20 +69,23 @@ func Rodar(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Co
 	return Resposta{Texto: texto, Ferramentas: usadas, Uso: uso}, err
 }
 
-// Devolver vira o resultado da ferramenta em JSON para o modelo e registra só o nome, o tenant e o resultado; o erro
-// cru fica no log e o modelo recebe a frase dada.
+// Devolver vira o resultado da ferramenta em JSON para o modelo e registra só o nome, o tenant e o resultado (no log e
+// no registro do pedido, spec 089); o erro cru fica no log e o modelo recebe a frase dada.
 func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any, err error, frase string) ia.Resultado {
 	if err != nil {
 		slog.WarnContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(),
 			"resultado", "erro", "erro", err)
+		Registrar(ctx, ferramenta, nil, err)
 		return ia.Resultado{Conteudo: frase, Erro: true}
 	}
 	b, err := json.Marshal(v)
 	if err != nil {
 		slog.ErrorContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(),
 			"resultado", "erro", "erro", err)
+		Registrar(ctx, ferramenta, nil, err)
 		return ia.Resultado{Conteudo: "Não consegui ler esse dado agora.", Erro: true}
 	}
+	Registrar(ctx, ferramenta, v, nil)
 	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "ok")
 	return ia.Resultado{Conteudo: string(b)}
 }
@@ -91,5 +94,6 @@ func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any,
 // do modelo: quem chama passa Desconhecida no lugar dele.
 func Recusar(ctx context.Context, ferramenta string, tenant pgtype.UUID, frase string) ia.Resultado {
 	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "recusada")
+	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoRecusada, Fontes: []string{}})
 	return ia.Resultado{Conteudo: frase, Erro: true}
 }

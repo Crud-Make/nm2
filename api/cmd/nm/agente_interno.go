@@ -186,25 +186,34 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 			}
 			juris <- tj
 		}()
+		base, err := trechosDaBase(ctx, pool, m, t, pasta, pergunta)
 		inicio := time.Now()
-		r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
-		slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
-		inicio = time.Now()
-		ts := make([]acervo.Trecho, 0, len(r.Itens)+1)
-		tls := <-lei
-		tjs := <-juris
+		tls, tjs := <-lei, <-juris
 		slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "espera_leis_juris", "dur_ms", time.Since(inicio).Milliseconds())
+		ts := make([]acervo.Trecho, 0, len(tls)+len(tjs)+len(base))
 		for _, tl := range tls {
 			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
 		}
 		for _, tj := range tjs {
 			ts = append(ts, acervo.Trecho{Conteudo: tj, Nota: 1, Fonte: jurisprudencia.Fonte})
 		}
-		for _, i := range r.Itens {
-			ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
-		}
-		return ts, err
+		return append(ts, base...), err
 	}
+}
+
+// trechosDaBase busca na base do escritório e põe o caminho e o link nos trechos do Drive (spec 089, item 3).
+func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, m modulos, t, pasta pgtype.UUID, pergunta string) ([]acervo.Trecho, error) {
+	inicio := time.Now()
+	r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
+	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
+	ts := make([]acervo.Trecho, 0, len(r.Itens))
+	for _, i := range r.Itens {
+		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
+	}
+	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
+		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome
+	}
+	return ts, err
 }
 
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).

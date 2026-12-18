@@ -634,6 +634,34 @@ func (q *Queries) GravarCacoFerramentaFeita(ctx context.Context, arg GravarCacoF
 	return err
 }
 
+const gravarConsultaAgenteInterno = `-- name: GravarConsultaAgenteInterno :exec
+
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes)
+VALUES ($1, $2, $3, $4, $5, $6::text[])
+`
+
+type GravarConsultaAgenteInternoParams struct {
+	TenantID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Ferramenta string
+	Resultado  string
+	Itens      int32
+	Fontes     []string
+}
+
+// Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
+func (q *Queries) GravarConsultaAgenteInterno(ctx context.Context, arg GravarConsultaAgenteInternoParams) error {
+	_, err := q.db.Exec(ctx, gravarConsultaAgenteInterno,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.Ferramenta,
+		arg.Resultado,
+		arg.Itens,
+		arg.Fontes,
+	)
+	return err
+}
+
 const inserirCacoMemoria = `-- name: InserirCacoMemoria :one
 
 INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)
@@ -784,6 +812,56 @@ func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemo
 			&i.AtualizadaEm,
 			&i.EsquecidaEm,
 			&i.UsuarioNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarConsultasAgenteInterno = `-- name: ListarConsultasAgenteInterno :many
+SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes
+FROM consultas_agente_interno c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
+WHERE c.tenant_id = $1
+ORDER BY c.criada_em DESC, c.id DESC
+LIMIT $2
+`
+
+type ListarConsultasAgenteInternoParams struct {
+	TenantID pgtype.UUID
+	Limite   int32
+}
+
+type ListarConsultasAgenteInternoRow struct {
+	CriadaEm   pgtype.Timestamptz
+	Usuario    string
+	Ferramenta string
+	Resultado  string
+	Itens      int32
+	Fontes     []string
+}
+
+func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarConsultasAgenteInternoParams) ([]ListarConsultasAgenteInternoRow, error) {
+	rows, err := q.db.Query(ctx, listarConsultasAgenteInterno, arg.TenantID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarConsultasAgenteInternoRow
+	for rows.Next() {
+		var i ListarConsultasAgenteInternoRow
+		if err := rows.Scan(
+			&i.CriadaEm,
+			&i.Usuario,
+			&i.Ferramenta,
+			&i.Resultado,
+			&i.Itens,
+			&i.Fontes,
 		); err != nil {
 			return nil, err
 		}

@@ -1,0 +1,76 @@
+package acervo
+
+import (
+	"slices"
+	"strings"
+	"unicode"
+)
+
+// maxFontes é quantas fontes distintas o rodapé mostra (spec 089, item 3).
+const maxFontes = 5
+
+// comFontes acrescenta ao texto as fontes dos trechos que voltaram nesta resposta, por nota decrescente: o código cita,
+// não o modelo, então o Caco não tem como citar o que não consultou. Sem trecho, o texto fica como veio.
+func comFontes(texto string, trechos []Trecho) string {
+	if len(trechos) == 0 {
+		return texto
+	}
+	ordem := slices.Clone(trechos)
+	slices.SortStableFunc(ordem, func(a, b Trecho) int {
+		switch {
+		case a.Nota > b.Nota:
+			return -1
+		case a.Nota < b.Nota:
+			return 1
+		}
+		return 0
+	})
+	var b strings.Builder
+	vistas := map[string]bool{}
+	for _, t := range ordem {
+		if len(vistas) == maxFontes || t.Fonte == "" || vistas[t.Fonte] {
+			continue
+		}
+		vistas[t.Fonte] = true
+		b.WriteString("\n- " + rotulo(t))
+		if t.Link != "" {
+			b.WriteString(" — " + t.Link)
+		}
+	}
+	if b.Len() == 0 {
+		return texto
+	}
+	return semBlocoDeFontes(texto) + "\n\n**Fontes consultadas**" + b.String()
+}
+
+func rotulo(t Trecho) string {
+	if t.Caminho != "" {
+		return t.Caminho
+	}
+	return t.Fonte
+}
+
+// semBlocoDeFontes tira um bloco final de fontes que o próprio modelo escreveu: só quando, do fim para cima, há apenas
+// itens de lista e linhas vazias até um título que começa por "Fonte".
+func semBlocoDeFontes(texto string) string {
+	linhas := strings.Split(texto, "\n")
+	for i := len(linhas) - 1; i >= 0; i-- {
+		l := strings.TrimSpace(linhas[i])
+		switch {
+		case l == "" || ehItem(l):
+			continue
+		case strings.HasPrefix(strings.ToLower(strings.TrimLeft(l, "#*_ ")), "fonte"):
+			return strings.TrimRight(strings.Join(linhas[:i], "\n"), " \n")
+		}
+		return texto
+	}
+	return texto
+}
+
+func ehItem(l string) bool {
+	if strings.HasPrefix(l, "- ") || strings.HasPrefix(l, "* ") || strings.HasPrefix(l, "• ") {
+		return true
+	}
+	n := strings.IndexFunc(l, func(r rune) bool { return !unicode.IsDigit(r) })
+	return n > 0 && (l[n] == '.' || l[n] == ')')
+}
