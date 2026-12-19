@@ -92,6 +92,15 @@ func TestEmbedar_ErrosPorStatus(t *testing.T) {
 	}
 }
 
+// Conta sem crédito não é falha passageira: vira sem chave, para o job esperar de hora em hora em vez de esgotar.
+func TestEmbedar_SemCreditoViraSemChave(t *testing.T) {
+	corpo := `{"error":{"message":"You exceeded your current quota","type":"insufficient_quota","code":"credit_balance_exhausted"}}`
+	_, err := servidor(t, http.StatusTooManyRequests, corpo, nil).Embedar(context.Background(), []string{"a"})
+	if !errors.Is(err, ErrSemChave) {
+		t.Errorf("erro = %v, quero ErrSemChave", err)
+	}
+}
+
 func TestEmbedar_SemChaveNaoVaiARede(t *testing.T) {
 	o := NovoOpenAI(&chaveFixa{chave: ""}, &http.Client{Transport: roundTripperFalha{t}})
 	if _, err := o.Embedar(context.Background(), []string{"a"}); !errors.Is(err, ErrSemChave) {
