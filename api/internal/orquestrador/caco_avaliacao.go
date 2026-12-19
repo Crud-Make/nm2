@@ -59,18 +59,7 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 			return fmt.Errorf("trocar aprendizado da avaliação: %w", err)
 		}
 		tipo, texto := aprendizado(nota, motivo, certa, m.Pergunta, m.Texto, m.UsouFerramenta)
-		if tipo == "" {
-			return nil
-		}
-		dono := quem.UsuarioID
-		if doEscritorio {
-			dono = pgtype.UUID{}
-		}
-		if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: quem.TenantID, UsuarioID: dono,
-			Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem}); err != nil {
-			return fmt.Errorf("gravar aprendizado da avaliação: %w", err)
-		}
-		return nil
+		return lembrarAvaliacao(ctx, q, quem, mensagem, tipo, texto, doEscritorio)
 	})
 	if err != nil {
 		return CacoAvaliacao{}, err
@@ -84,6 +73,22 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "",
 		"do_escritorio", doEscritorio)
 	return CacoAvaliacao{MensagemID: mensagem.String(), Nota: nota, Motivo: motivo, RespostaCerta: certa}, nil
+}
+
+// lembrarAvaliacao grava a memória da avaliação; a do escritório fica sem dono.
+func lembrarAvaliacao(ctx context.Context, q *db.Queries, quem sessao.Identidade, mensagem pgtype.UUID, tipo, texto string, doEscritorio bool) error {
+	if tipo == "" {
+		return nil
+	}
+	dono := quem.UsuarioID
+	if doEscritorio {
+		dono = pgtype.UUID{}
+	}
+	if _, err := q.InserirCacoMemoria(ctx, db.InserirCacoMemoriaParams{TenantID: quem.TenantID, UsuarioID: dono,
+		Tipo: tipo, Texto: texto, OrigemMensagemID: mensagem}); err != nil {
+		return fmt.Errorf("gravar aprendizado da avaliação: %w", err)
+	}
+	return nil
 }
 
 // aprendizado monta a memória da avaliação; tipo vazio = nada a lembrar. Cabe nos 500 caracteres da memória.
