@@ -3,6 +3,7 @@ import { useState } from "react";
 import { cn } from "cn";
 
 import { useAvaliarResposta } from "../../api/caco";
+import { useSouAdmin } from "../../api/conectores";
 import { IconeChat } from "../icones";
 
 const botao =
@@ -14,9 +15,11 @@ export function AvaliarResposta({ id }: { id: string }) {
   const [nota, setNota] = useState<1 | -1 | null>(null);
   const [aberto, setAberto] = useState(false);
   const [motivo, setMotivo] = useState("");
+  const [certa, setCerta] = useState("");
+  const admin = useSouAdmin();
 
-  function enviar(n: 1 | -1, m?: string) {
-    avaliar.mutate({ id, nota: n, motivo: m }, { onSuccess: () => setNota(n) });
+  function enviar(n: 1 | -1, m?: string, r?: string) {
+    avaliar.mutate({ id, nota: n, motivo: m, respostaCerta: r }, { onSuccess: () => setNota(n) });
   }
 
   return (
@@ -50,10 +53,10 @@ export function AvaliarResposta({ id }: { id: string }) {
       </div>
       {aberto && (
         <form
-          className="flex items-center gap-1"
+          className="flex flex-col items-start gap-1"
           onSubmit={(e) => {
             e.preventDefault();
-            enviar(-1, motivo.trim() || undefined);
+            enviar(-1, motivo.trim() || undefined, certa.trim() || undefined);
             setAberto(false);
           }}
         >
@@ -66,6 +69,20 @@ export function AvaliarResposta({ id }: { id: string }) {
             aria-label="O que errou?"
             className="h-7 w-64 rounded border bg-background px-2 text-xs"
           />
+          <textarea
+            value={certa}
+            maxLength={2000}
+            rows={3}
+            onChange={(e) => setCerta(e.target.value)}
+            placeholder="Qual é a resposta certa?"
+            aria-label="Qual é a resposta certa?"
+            className="w-64 rounded border bg-background px-2 py-1 text-xs"
+          />
+          <span className="text-[11px] text-muted-foreground">
+            {admin.data === true
+              ? "Vale para todo o escritório e entra em Correções do Caco."
+              : "Vale só para você."}
+          </span>
           <button type="submit" disabled={avaliar.isPending} className={botao}>
             Enviar
           </button>
