@@ -90,3 +90,33 @@ func TestAnotarCorrecao_MarcadorNaRespostaNaoInjetaPar(t *testing.T) {
 		t.Fatalf("texto = %q (%v)", f.Texto, err)
 	}
 }
+
+func TestAnotarCorrecao_GravaHashVoltaAIndexarEPoeJob(t *testing.T) {
+	b := novaBase(t)
+	ctx := t.Context()
+	jobs := func(id pgtype.UUID) (n int) {
+		err := b.pool.QueryRow(ctx, "SELECT count(*) FROM river_job WHERE kind = 'conhecimento.indexar' AND args->>'fonte_id' = $1", id.String()).Scan(&n)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var id pgtype.UUID
+	for i, p := range [][2]string{{"Qual o prazo?", "15 dias."}, {"Quem assina?", "O sócio."}} {
+		if err := b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]); err != nil {
+			t.Fatal(err)
+		}
+		fontes, _ := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
+		_ = id.Scan(fontes[0].ID)
+		f, err := lerFonte(ctx, b.pool, b.a.TenantID, id)
+		if err != nil || f.HashConteudo != hashDe([]byte(f.Texto)) {
+			t.Fatalf("hash desatualizado (%v)", err)
+		}
+		if e := b.estado(t, b.a, id); e != estadoIndexando || jobs(id) != 1 { // o job é único por fonte (river:"unique")
+			t.Fatalf("rodada %d: estado = %s, jobs = %d", i, e, jobs(id))
+		}
+		if err := b.s.Indexar(ctx, b.a.TenantID, id); err != nil { // tira de indexando para a edição provar que volta
+			t.Fatal(err)
+		}
+	}
+}
