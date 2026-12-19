@@ -14,7 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 )
 
-// relerSemTexto põe de novo na fila as fontes sem_texto de todos os escritórios, para o PDF escaneado e a foto
+// relerSemTexto põe de novo na fila as fontes sem_texto, falhou e sem_credencial de todos os escritórios, para o PDF escaneado e a foto
 // passarem pela leitura por IA (16/12/2026). Uso único: o servidor no ar processa os jobs.
 func relerSemTexto(ctx context.Context, cfg config.Config) error {
 	pool, err := banco.Abrir(ctx, cfg.DatabaseURL)
@@ -36,7 +36,7 @@ func relerSemTexto(ctx context.Context, cfg config.Config) error {
 		return fmt.Errorf("cliente da fila: %w", err)
 	}
 	m.base.LigarFila(fila)
-	rows, err := pool.Query(ctx, `SELECT tenant_id, id FROM fontes_conhecimento WHERE estado = 'sem_texto' ORDER BY criada_em`)
+	rows, err := pool.Query(ctx, `SELECT tenant_id, id FROM fontes_conhecimento WHERE estado IN ('sem_texto', 'falhou', 'sem_credencial') ORDER BY criada_em`)
 	if err != nil {
 		return fmt.Errorf("listar sem_texto: %w", err)
 	}
