@@ -50,8 +50,24 @@ func (a *Agente) chamarConferencia(ctx context.Context, c ia.Chamada, p equipe.P
 		r, ok = a.chamarAuditoriaAcervo(ctx, c, p)
 	case a.validacao != nil && c.Nome == ValidarFragmentos.Nome:
 		r, ok = a.chamarValidacao(ctx, c, p)
+	case a.tarefaPorID != nil && c.Nome == VerTarefaClickUp.Nome:
+		r, ok = chamarVerTarefa(ctx, a.tarefaPorID, c, p)
 	default:
 		return r, false, false
 	}
 	return r, ok, true
+}
+
+// comConferencia acrescenta as ferramentas de conferência ligadas: auditar_acervo, validar_fragmentos e ver_tarefa_clickup.
+func (a *Agente) comConferencia(fs []ia.Ferramenta) []ia.Ferramenta {
+	if a.auditoria != nil {
+		fs = append(fs, AuditarAcervo)
+	}
+	if a.validacao != nil {
+		fs = append(fs, ValidarFragmentos)
+	}
+	if a.tarefaPorID != nil {
+		fs = append(fs, VerTarefaClickUp)
+	}
+	return fs
 }

@@ -58,3 +58,6 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	}
 	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui ler a tarefa agora; diga isso à pessoa."), err == nil
 }
+
+// ComTarefaPorID liga ver_tarefa_clickup.
+func (a *Agente) ComTarefaPorID(f TarefaPorIDBase) *Agente { a.tarefaPorID = f; return a }
