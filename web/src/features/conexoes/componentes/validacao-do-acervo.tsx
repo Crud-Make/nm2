@@ -158,10 +158,14 @@ function FontesComProblema({ fontes }: { fontes: ValidacaoFragmentos["fontes"] }
   );
 }
 
+// duplicidades e títulos valem para o escritório inteiro: o filtro de arquivo só restringe a conferência por fonte
 function Duplicidades({ d }: { d: ValidacaoFragmentos["duplicidades"] }) {
   return (
     <div className="space-y-2">
-      <h4 className="font-medium">Duplicidades entre fontes</h4>
+      <h4 className="font-medium">
+        Duplicidades entre fontes{" "}
+        <span className="font-normal text-muted-foreground">· todo o acervo</span>
+      </h4>
       <dl className="grid max-w-md grid-cols-2 gap-x-6 gap-y-2">
         <Numero
           rotulo="Tarefas em várias fontes"
@@ -198,7 +202,10 @@ function Duplicidades({ d }: { d: ValidacaoFragmentos["duplicidades"] }) {
 function Titulos({ t }: { t: ValidacaoFragmentos["titulos"] }) {
   return (
     <div className="space-y-2">
-      <h4 className="font-medium">Títulos conferidos com o ClickUp</h4>
+      <h4 className="font-medium">
+        Títulos conferidos com o ClickUp{" "}
+        <span className="font-normal text-muted-foreground">· todo o acervo</span>
+      </h4>
       <dl className="grid max-w-xl grid-cols-3 gap-x-6 gap-y-2">
         <Numero rotulo="Conferidos" valor={t.conferidos} />
         <Numero rotulo="Diferentes" valor={t.diferentes} destaque={t.diferentes > 0} />

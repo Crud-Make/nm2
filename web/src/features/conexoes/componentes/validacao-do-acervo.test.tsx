@@ -81,6 +81,8 @@ describe("ValidacaoDoAcervo", () => {
     expect(numero("Conferidos")).toBe("13");
     expect(numero("Diferentes")).toBe("1");
     expect(numero("Sem tarefa no NM")).toBe("2");
+    for (const titulo of ["Duplicidades entre fontes", "Títulos conferidos com o ClickUp"])
+      expect(screen.getByRole("heading", { name: `${titulo} · todo o acervo` })).toBeTruthy();
   });
 });
 
