@@ -36,7 +36,7 @@ func init() {
 		todas = append(todas, n.RotasMemoria(v)...)
 		todas = append(todas, n.RotasAvaliacao(v)...)
 		todas = append(todas, n.RotaVozEncerrada(v)...)
-		todas = append(todas, caco.VozAoVivo{}.Rotas(v)...)
+		todas = append(todas, caco.VozAoVivo{Estourado: tetoEstourado}.Rotas(v)...)
 		todas = append(todas, chat.RotasFalasAoVivo(v, b.pool, b.usuarios.Nomes, nil)...)
 		todas = append(todas, chat.RotasVozCaco(v, b.pool, b.midias, nil)...)
 		todas = append(todas, processo.New(b.pool, b.cifra, nil).RotasGmail(v)...)
@@ -46,7 +46,7 @@ func init() {
 		todas = append(todas, conhecimento.RotasValidacao(v, semRaioX, semValidacao)...)
 		todas = append(todas, errosfront.Rotas(v)...)
 		todas = append(todas, minutas.NovoDrive(mi, arquivos, nil, b.cifra, chave).Rotas(v, nil)...)
-		return append(todas, mi.RotasJurisprudencia(v, minutas.Gasto{})...)
+		return append(todas, mi.RotasJurisprudencia(v, minutas.Gasto{Estourado: tetoEstourado})...)
 	})
 }
 
@@ -58,3 +58,6 @@ func semRaioX(context.Context, pgtype.UUID, string) (conhecimento.RaioXDaRota, e
 func semValidacao(context.Context, pgtype.UUID, string) (conhecimento.Validacao, error) {
 	return conhecimento.Validacao{}, nil
 }
+
+// tetoEstourado faz a voz ao vivo e a jurisprudência pararem no teto de IA, antes de chamar o modelo ou a OpenAI.
+func tetoEstourado(context.Context, pgtype.UUID) bool { return true }
