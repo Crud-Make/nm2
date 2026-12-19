@@ -25,6 +25,8 @@ const TIPO: Record<CacoMemoria["tipo"], string> = {
   preferencia: "Preferência",
   combinado: "Combinado",
   pendencia: "Pendência",
+  correcao: "Correção",
+  acerto: "Acerto",
 };
 
 function Memoria({ m }: { m: CacoMemoria }) {

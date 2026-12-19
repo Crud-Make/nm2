@@ -111,12 +111,12 @@ async function chegaResposta(qc: QueryClient, texto: string, id = "r1") {
 }
 
 describe("voz na conversa do agente", () => {
-  it("tem microfone e não tem anexo de arquivo", async () => {
+  it("tem microfone e anexo de documento", async () => {
     montar();
     expect(
       await screen.findByRole("button", { name: "Gravar áudio" }),
     ).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Anexar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Anexar" })).toBeTruthy();
   });
 
   it("o áudio da pessoa mostra o texto entendido", async () => {
@@ -147,12 +147,17 @@ describe("voz na conversa do agente", () => {
     const qc = montar();
     await screen.findByText("Resposta antiga.");
     fireEvent.click(screen.getByRole("button", { name: "Menu do Caco" }));
-    fireEvent.click(screen.getByRole("switch", { name: "Responder em voz" }));
+    fireEvent.click(
+      screen.getByRole("menuitemcheckbox", { name: "Responder em voz" }),
+    );
     expect(localStorage.getItem("chat.agente.ouvirRespostas")).toBe("1");
     await chegaResposta(qc, "Nova resposta.");
     await waitFor(() => expect(falar).toHaveBeenCalledTimes(1));
     expect(falar).toHaveBeenCalledWith("/v1/chat/mensagens/r1/voz");
-    fireEvent.click(screen.getByRole("switch", { name: "Responder em voz" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu do Caco" }));
+    fireEvent.click(
+      screen.getByRole("menuitemcheckbox", { name: "Responder em voz" }),
+    );
     expect(parar).toHaveBeenCalled();
   });
 
