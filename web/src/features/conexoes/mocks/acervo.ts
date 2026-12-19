@@ -2,6 +2,8 @@ import { http, HttpResponse } from "msw";
 
 import type { components } from "@/api/esquema";
 
+import { criarHandlersDaValidacao } from "./validacao";
+
 type AuditoriaDrive = components["schemas"]["AuditoriaDrive"];
 type ConsultaAgenteInterno = components["schemas"]["ConsultaAgenteInterno"];
 
@@ -50,7 +52,7 @@ export const consultasDeExemplo: ConsultaAgenteInterno[] = [
   },
 ];
 
-// rotas do acervo do Drive (spec 089), usadas no teste e no modo mock
+// rotas do acervo do Drive (spec 089) e da prova no backend (spec 091), usadas no teste e no modo mock
 export function criarHandlersDoAcervo() {
   let pastas = [{ id: "pasta-exemplo", nome: "Pasta de exemplo" }];
   return [
@@ -64,5 +66,6 @@ export function criarHandlersDoAcervo() {
     http.get("*/v1/agente-interno/consultas", () =>
       HttpResponse.json({ itens: consultasDeExemplo }),
     ),
+    ...criarHandlersDaValidacao(),
   ];
 }
