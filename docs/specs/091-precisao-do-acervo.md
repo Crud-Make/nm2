@@ -64,3 +64,37 @@ informações de clientes diferentes não sejam associadas incorretamente."
   cabeçalho bate com `tarefa_id`; o texto do fragmento existe no original da fonte; nenhum fragmento traz o ID rotulado
   de outra tarefa (mistura de tarefas, e portanto de clientes); toda tarefa rotulada do original tem fragmento. Devolve o
   resumo do acervo e até 50 problemas (fonte, parte, tarefa, IDs estranhos, última linha mascarada), nunca credencial.
+
+## Busca exata por ID, deduplicação e prova no backend (Thiago, 19/12/2026, 2ª rodada)
+
+"as seis tarefas foram localizadas e o teste com ID fictício não gerou resposta inventada. Entretanto, ainda apareceram
+fragmentos de tarefas vizinhas e possíveis duplicidades entre as fontes ClickUp e Drive. Precisamos garantir que, quando
+a consulta for por ID, o sistema utilize um filtro exato pelo ID nos metadados do PostgreSQL, e não exclusivamente busca
+por similaridade vetorial. Confirme também a deduplicação dos conteúdos e o isolamento dos fragmentos por tarefa. A
+validação precisa ocorrer diretamente no backend, pois o CACO não consegue comprovar esses aspectos apenas pelas respostas."
+Thiago: "Não vibe code".
+
+**Causa no código (conferida):** a busca por ID fazia `conteudo ILIKE '%<id>%'` (`queries.sql`, `BuscarTrechosLiteral`),
+que também acha a parte da tarefa vizinha que cita ou termina com o ID; depois completava a resposta com a busca por
+significado (`comLiterais`), trazendo mais vizinhos. A deduplicação comparava o texto exato do trecho.
+
+1. **Busca por ID exata.** Pergunta com ID do ClickUp: `WHERE tarefa_id = ANY(ids)` (índice `(tenant_id, tarefa_id)`
+   da 0221), sem embedding e sem busca por significado. Volta só o que é da tarefa, por fonte e parte, até 30 trechos.
+   Nenhum trecho com aquele `tarefa_id`: volta só os trechos que citam o ID no texto, marcados como menção. Nenhum dos
+   dois: lista vazia (o Caco diz que não achou, como hoje).
+2. **Deduplicação por conteúdo normalizado** (sem o cabeçalho, sem espaços, minúsculas) no resultado de toda busca, e
+   não pelo texto exato; o mesmo texto em duas fontes volta uma vez.
+3. **Prova no backend, sem o Caco:**
+   - `GET /v1/conhecimento/tarefas/{tarefa}`: lê direto do PostgreSQL todos os trechos ativos com aquele `tarefa_id`
+     (fonte, parte, título do cabeçalho, primeira e última linha mascaradas, IDs de outras tarefas citados), a tarefa
+     importada no NM com o mesmo ID (título e link), as menções em trechos de outras tarefas e os problemas.
+   - `GET /v1/conhecimento/validacao?arquivo=`: a validação da rodada anterior mais duplicidades (tarefa em mais de uma
+     fonte, trecho repetido entre fontes) e a conferência do título: o título do cabeçalho de cada tarefa tem de ser o
+     título da tarefa importada do ClickUp com o mesmo ID (`importacoes_mapa`). Essa conferência não depende do formato
+     do Markdown: o JSON do ClickUp é o gabarito.
+   - Tela em Conexões > acervo: "Validar acervo" e "Conferir tarefa por ID", com esses dois resultados.
+4. **Testes no servidor** provam: pergunta com ID só devolve trechos daquele `tarefa_id`; trecho vizinho que cita o ID
+   não volta como trecho da tarefa; mesmo conteúdo em duas fontes volta uma vez; título diferente do importado vira
+   problema; tenant isolado.
+
+Agente integrado: `consultar_acervo` usa o filtro exato (1 e 2); `validar_fragmentos` devolve o relatório de 3.
