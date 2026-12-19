@@ -8,8 +8,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // modeloFalso pede consultar_acervo enquanto não houver trecho no prompt (o comportamento antigo) e conta as rodadas.
@@ -35,7 +37,7 @@ func TestPreviaNoPromptRespondeEmUmaRodada(t *testing.T) {
 		return []Trecho{{Conteudo: "INSS", Fonte: "a.pdf"}}, nil
 	}
 	m := &modeloFalso{}
-	r, err := New(buscar, m).Antecipar(context.Background(), pgtype.UUID{}, pgtype.UUID{}, "e o inss?")(
+	r, err := New(buscar, m).Antecipar(context.Background(), sessao.Identidade{}, pgtype.UUID{}, "e o inss?")(
 		context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "e o inss?"}}})
 	if err != nil || m.rodadas != 1 || buscas != 1 || len(r.Ferramentas) != 0 || !strings.Contains(r.Texto, "INSS") {
 		t.Fatalf("rodadas=%d buscas=%d ferramentas=%v texto=%q err=%v", m.rodadas, buscas, r.Ferramentas, r.Texto, err)
@@ -76,5 +78,21 @@ func TestDriveConectadoNaoViraSemAcervo(t *testing.T) {
 		equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "utilize o drive conectado"}}})
 	if err != nil || !strings.Contains(r.Texto, "449") {
 		t.Fatalf("texto=%q err=%v", r.Texto, err)
+	}
+}
+
+// Fonte restrita à direção: só a busca do admin leva a marca; a do resto da equipe, nunca.
+func TestSoAdminBuscaComDirecao(t *testing.T) {
+	for papel, quer := range map[sessao.Papel]bool{sessao.Admin: true, sessao.Gestor: false, sessao.Atendente: false} {
+		var marcada bool
+		buscar := func(ctx context.Context, _, _ pgtype.UUID, _, _ string) ([]Trecho, error) {
+			marcada = conhecimento.DaDirecao(ctx)
+			return nil, nil
+		}
+		_, _ = New(buscar, &modeloFalso{}).ResponderEquipe(context.Background(), equipe.Pedido{Quem: sessao.Identidade{Papel: papel},
+			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "manual"}}})
+		if marcada != quer {
+			t.Errorf("papel %s: marcada=%v, quer %v", papel, marcada, quer)
+		}
 	}
 }

@@ -24,13 +24,24 @@ func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunt
 	return s.BuscarDoCliente(ctx, tenant, pgtype.UUID{}, papel, pergunta, limite, ensaio)
 }
 
+type chaveDirecao struct{}
+
+// ComDirecao marca a busca como feita pela direção (admin): só o Caco do acervo chama; sem a marca, toda busca
+// exclui a fonte restrita à direção.
+func ComDirecao(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chaveDirecao{}, true)
+}
+
+// DaDirecao diz se a busca leva a marca ComDirecao.
+func DaDirecao(ctx context.Context) bool { v, _ := ctx.Value(chaveDirecao{}).(bool); return v }
+
 // BuscarDoCliente é o Buscar só nas fontes do cliente (spec 077, item 2); cliente zero, todas.
 func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
 	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
 	if err != nil {
 		return Resultado{}, err
 	}
-	b := busca{tenant: tenant, agente: agenteID, cliente: cliente, pergunta: pergunta, ids: IDsDoClickUp(pergunta),
+	b := busca{tenant: tenant, agente: agenteID, cliente: cliente, direcao: DaDirecao(ctx), pergunta: pergunta, ids: IDsDoClickUp(pergunta),
 		limite: max(1, min(limite, limiteMaximo)), fonteDe: map[string]pgtype.UUID{}}
 	res, err := s.buscarPorID(ctx, &b)
 	if err == nil && len(res.Itens) == 0 { // sem ID, ou o termo não é ID de tarefa ("covid19"): busca híbrida
@@ -66,6 +77,7 @@ type busca struct {
 	vetor, pergunta         string
 	ids                     []string // termos com formato de ID do ClickUp (IDsDoClickUp)
 	limite                  int
+	direcao                 bool // inclui fonte restrita à direção (ComDirecao)
 	porSentido, porPalavra  []Trecho
 	mencoes                 []Trecho // trechos que citam um dos ids, no caminho híbrido
 	// fonteDe: nome da fonte → id, para gravar a consulta. O nome é único entre as não arquivadas (0055), e não o
@@ -86,7 +98,7 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 			return fmt.Errorf("ligar busca iterativa: %w", err)
 		}
 		linhas, err := q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: b.tenant, Embedding: b.vetor,
-			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, K: k})
+			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, K: k})
 		if err != nil {
 			return fmt.Errorf("buscar trechos: %w", err)
 		}
@@ -94,7 +106,7 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 			b.porSentido = append(b.porSentido, guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
 		}
 		palavras, err := q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: b.tenant, Embedding: b.vetor,
-			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente})
+			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao})
 		if err != nil {
 			return fmt.Errorf("buscar trechos por palavra: %w", err)
 		}

@@ -24,7 +24,7 @@ func (s *Servico) buscarPorID(ctx context.Context, b *busca) (Resultado, error) 
 		return r, nil
 	}
 	linhas, err := db.New(s.pool).BuscarTrechosPorTarefa(ctx, db.BuscarTrechosPorTarefaParams{TenantID: b.tenant,
-		ModeloEmbedding: embedding.Modelo, Ids: b.ids, AgenteID: b.agente, ClienteID: b.cliente, K: limiteModoID})
+		ModeloEmbedding: embedding.Modelo, Ids: b.ids, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, K: limiteModoID})
 	if err != nil {
 		return Resultado{}, fmt.Errorf("buscar trechos da tarefa: %w", err)
 	}
@@ -46,7 +46,7 @@ func (b *busca) buscarMencoes(ctx context.Context, q *db.Queries, k int32) error
 		return nil
 	}
 	ls, err := q.BuscarTrechosLiteral(ctx, db.BuscarTrechosLiteralParams{TenantID: b.tenant, ModeloEmbedding: embedding.Modelo,
-		Padroes: padroesILIKE(b.ids), AgenteID: b.agente, ClienteID: b.cliente, K: k})
+		Padroes: padroesILIKE(b.ids), AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, K: k})
 	if err != nil {
 		return fmt.Errorf("buscar menções ao id: %w", err)
 	}

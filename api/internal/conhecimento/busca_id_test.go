@@ -121,7 +121,7 @@ func TestBuscar_PorIDTenantEAgenteExterno(t *testing.T) {
 	b := novaBase(t)
 	ctx, tenant := t.Context(), b.a.TenantID
 	drive := b.indexada(t, b.a, "Drive · espacos/12/006.md", tipoDocumento, tarefaEVizinha)
-	f, err := b.s.criar(ctx, b.a, "Notas internas", tipoDocumento, strings.Replace(mesmaTarefaEmOutraFonte, "março", "abril", 1), true)
+	f, err := b.s.criar(ctx, b.a, "Notas internas", tipoDocumento, strings.Replace(mesmaTarefaEmOutraFonte, "março", "abril", 1), true, false)
 	if err != nil {
 		t.Fatal(err)
 	}

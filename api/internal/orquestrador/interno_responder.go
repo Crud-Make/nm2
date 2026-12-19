@@ -19,6 +19,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // falasDoHistorico é quanto da conversa o agente lê (spec 057, Fluxo item 2).
@@ -116,7 +117,12 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		return falhou
 	}
 	conversa := mensagensDe(falas)
-	acervoPronto := n.anteciparAcervo(ctx, p, cliente, conversa)
+	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID) // antes da prévia do acervo: o papel decide a fonte da direção
+	if err != nil {
+		logFalha(ctx, p, "identidade", err)
+		return falhou
+	}
+	acervoPronto := n.anteciparAcervo(ctx, quem, cliente, conversa)
 	inicio := time.Now()
 	dominio, uso, err := classificar(ctx, n.modelo, conversa)
 	logDuracao(ctx, p, "classificar", inicio)
@@ -130,11 +136,6 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
 		return n.conversaLivre(n.comParcial(ctx, p), p, conversa, falhou.custo)
-	}
-	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
-	if err != nil {
-		logFalha(ctx, p, "identidade", err)
-		return falhou
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
@@ -218,17 +219,17 @@ func logFalha(ctx context.Context, p db.PedidosAgenteInterno, onde string, err e
 
 // antecipador é o agente do acervo que começa a busca antes de saber o domínio.
 type antecipador interface {
-	Antecipar(ctx context.Context, tenant, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error)
+	Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error)
 }
 
 // anteciparAcervo roda a busca do acervo em paralelo com o classificador (a busca é barata, o modelo não);
 // nil quando o acervo não antecipa ou a conversa está vazia.
-func (n *Interno) anteciparAcervo(ctx context.Context, p db.PedidosAgenteInterno, cliente pgtype.UUID, conversa []ia.Mensagem) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
 	a, ok := n.agentes.Acervo.(antecipador)
 	if !ok || len(conversa) == 0 {
 		return nil
 	}
-	return a.Antecipar(ctx, p.TenantID, cliente, conversa[len(conversa)-1].Texto)
+	return a.Antecipar(ctx, quem, cliente, conversa[len(conversa)-1].Texto)
 }
 
 // logDuracao mede cada etapa do Caco para achar o gargalo (sem texto da conversa).

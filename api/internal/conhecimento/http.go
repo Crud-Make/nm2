@@ -27,16 +27,17 @@ var (
 
 // Fonte é o schema FonteConhecimento do contrato; texto e trechos não saem na API.
 type Fonte struct {
-	ID           string     `json:"id"`
-	Nome         string     `json:"nome"`
-	Tipo         string     `json:"tipo"`
-	Estado       string     `json:"estado"`
-	Motivo       string     `json:"motivo,omitempty"`
-	Trechos      int32      `json:"trechos"`
-	NomeArquivo  string     `json:"nomeArquivo,omitempty"`
-	IndexadaEm   *time.Time `json:"indexadaEm,omitempty"`
-	CriadaEm     time.Time  `json:"criadaEm"`
-	AtualizadaEm time.Time  `json:"atualizadaEm"`
+	ID              string     `json:"id"`
+	Nome            string     `json:"nome"`
+	Tipo            string     `json:"tipo"`
+	Estado          string     `json:"estado"`
+	Motivo          string     `json:"motivo,omitempty"`
+	Trechos         int32      `json:"trechos"`
+	NomeArquivo     string     `json:"nomeArquivo,omitempty"`
+	IndexadaEm      *time.Time `json:"indexadaEm,omitempty"`
+	CriadaEm        time.Time  `json:"criadaEm"`
+	AtualizadaEm    time.Time  `json:"atualizadaEm"`
+	RestritaDirecao bool       `json:"restritaDirecao"`
 }
 
 // lerJSON decodifica sem campo desconhecido; corpo grande dá 413, inválido 400.

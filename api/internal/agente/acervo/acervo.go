@@ -13,6 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 const prompt = `Você é o agente do acervo interno do escritório. Responde pelo material da base: o histórico do
@@ -126,9 +127,9 @@ const passosComPrevia = 2
 
 // Antecipar começa a busca da pergunta já, em paralelo com o classificador do orquestrador; a função devolvida
 // responde com esses trechos no prompt.
-func (a *Agente) Antecipar(ctx context.Context, tenant, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+func (a *Agente) Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
 	ch := make(chan []Trecho, 1)
-	go func() { ch <- a.previa(ctx, tenant, pasta, pergunta) }()
+	go func() { ch <- a.previa(ctx, quem, pasta, pergunta) }()
 	return func(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) { return a.responder(ctx, p, <-ch) }
 }
 
@@ -138,23 +139,31 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	if n := len(p.Mensagens); n > 0 {
 		pergunta = p.Mensagens[n-1].Texto
 	}
-	return a.responder(ctx, p, a.previa(ctx, p.Quem.TenantID, p.ClienteID, pergunta))
+	return a.responder(ctx, p, a.previa(ctx, p.Quem, p.ClienteID, pergunta))
 }
 
 // previa busca a pergunta inteira; falha ou pergunta vazia vira nenhum trecho (o modelo ainda pode buscar).
-func (a *Agente) previa(ctx context.Context, tenant, pasta pgtype.UUID, pergunta string) []Trecho {
+func (a *Agente) previa(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) []Trecho {
 	if pergunta == "" {
 		return nil
 	}
 	if r := []rune(pergunta); len(r) > 1000 {
 		pergunta = string(r[:1000])
 	}
-	ts, err := a.buscar(ctx, tenant, pasta, "", pergunta)
+	ts, err := a.buscar(daDirecao(ctx, quem), quem.TenantID, pasta, "", pergunta)
 	equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err) // a prévia é uma consulta de fato: entra no registro
 	if err != nil {
 		return nil
 	}
 	return preparar(ts)
+}
+
+// daDirecao libera a fonte restrita à direção só para o admin; o resto da equipe nunca a recebe.
+func daDirecao(ctx context.Context, quem sessao.Identidade) context.Context {
+	if quem.Papel == sessao.Admin {
+		return conhecimento.ComDirecao(ctx)
+	}
+	return ctx
 }
 
 // preparar tira as credenciais e lê o ID da tarefa de cada trecho antes de chegar ao modelo e ao rodapé.
@@ -212,7 +221,7 @@ func (a *Agente) consultar(ctx context.Context, c ia.Chamada, p equipe.Pedido) (
 	if json.Unmarshal(c.Entrada, &e) != nil || e.Pergunta == "" || utf8.RuneCountInString(e.Pergunta) > 1000 {
 		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres."), nil
 	}
-	ts, err := a.buscar(ctx, p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
+	ts, err := a.buscar(daDirecao(ctx, p.Quem), p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
 	ts = preparar(ts)
 	r := equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
 	if err != nil {
