@@ -39,8 +39,7 @@ export function useSalvarRoteiro(minutaId: string) {
         }),
         "salvar roteiro",
       ),
-    onSuccess: (roteiro) =>
-      queryClient.setQueryData(chaveDoRoteiro(minutaId), roteiro),
+    onSuccess: (roteiro) => queryClient.setQueryData(chaveDoRoteiro(minutaId), roteiro),
   });
 }
 
@@ -75,10 +74,8 @@ export function useRecarregarRoteiro(minutaId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [
-        chaveDoRoteiro(minutaId),
-        chaves.minuta(minutaId),
-        ["minutas", minutaId],
-      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      [chaveDoRoteiro(minutaId), chaves.minuta(minutaId), ["minutas", minutaId]].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
     );
 }

@@ -4,12 +4,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import {
-  useCartoes,
-  useSalvarServico,
-  type Custo,
-  type CustoEntrada,
-} from "../api/custos";
+import { useCartoes, useSalvarServico, type Custo, type CustoEntrada } from "../api/custos";
 import { CAMPO } from "./comum";
 
 export const MESES = [
@@ -32,24 +27,14 @@ function numero(texto: string) {
   return texto.trim() === "" || Number.isNaN(n) ? undefined : n;
 }
 
-export function FormDeCusto({
-  custo,
-  aoFechar,
-}: {
-  custo: Custo | null;
-  aoFechar: () => void;
-}) {
+export function FormDeCusto({ custo, aoFechar }: { custo: Custo | null; aoFechar: () => void }) {
   const salvar = useSalvarServico();
   const cartoes = useCartoes();
   const [servico, setServico] = useState(custo?.servico ?? "");
   const [ativo, setAtivo] = useState(custo?.ativo ?? true);
   const [valor, setValor] = useState(custo?.valor?.toString() ?? "");
-  const [moeda, setMoeda] = useState<CustoEntrada["moeda"]>(
-    custo?.moeda ?? "BRL",
-  );
-  const [ciclo, setCiclo] = useState<CustoEntrada["ciclo"]>(
-    custo?.ciclo ?? "mensal",
-  );
+  const [moeda, setMoeda] = useState<CustoEntrada["moeda"]>(custo?.moeda ?? "BRL");
+  const [ciclo, setCiclo] = useState<CustoEntrada["ciclo"]>(custo?.ciclo ?? "mensal");
   const [dia, setDia] = useState(custo?.diaCobranca?.toString() ?? "");
   const [mes, setMes] = useState(custo?.mesCobranca?.toString() ?? "");
   const [cartaoId, setCartaoId] = useState(custo?.cartaoId ?? "");
@@ -194,11 +179,7 @@ export function FormDeCusto({
         />
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={ativo}
-          onChange={(e) => setAtivo(e.target.checked)}
-        />
+        <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />
         Estou usando este serviço (desmarcado, não entra na conta)
       </label>
       {aviso && (

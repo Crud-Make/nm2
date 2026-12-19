@@ -12,8 +12,7 @@ const CHAVE = ["painel", "resumo-do-dia"] as const;
 export function useResumoDoDia() {
   return useQuery({
     queryKey: CHAVE,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/painel/resumo-do-dia"), "ver resumo do dia"),
+    queryFn: async () => exigir(await cliente.GET("/v1/painel/resumo-do-dia"), "ver resumo do dia"),
     retry: false,
   });
 }

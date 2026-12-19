@@ -13,12 +13,7 @@ export function SeletorDeEmoji({ aoEscolher }: { aoEscolher: AoEscolher }) {
   const { aberto, area, alternar } = usePopover();
   return (
     <div ref={area} className="relative">
-      <BotaoDaCaixa
-        rotulo="Emoji"
-        aria-expanded={aberto}
-        aria-haspopup="dialog"
-        onClick={alternar}
-      >
+      <BotaoDaCaixa rotulo="Emoji" aria-expanded={aberto} aria-haspopup="dialog" onClick={alternar}>
         <IconeEmoji />
       </BotaoDaCaixa>
       {aberto && <PainelDeEmojis aoEscolher={aoEscolher} />}
@@ -35,11 +30,7 @@ function PainelDeEmojis({ aoEscolher }: { aoEscolher: AoEscolher }) {
       aria-label="Escolher emoji"
       className="absolute bottom-full left-0 z-20 mb-2 flex h-80 w-[min(22rem,calc(100vw-2rem))] flex-col overflow-hidden rounded-2xl border bg-card shadow-flutuante"
     >
-      <div
-        role="tablist"
-        aria-label="Categorias"
-        className="flex shrink-0 border-b px-1"
-      >
+      <div role="tablist" aria-label="Categorias" className="flex shrink-0 border-b px-1">
         {categorias.map((c, indice) => (
           <button
             key={c.nome}
@@ -60,9 +51,7 @@ function PainelDeEmojis({ aoEscolher }: { aoEscolher: AoEscolher }) {
           </button>
         ))}
       </div>
-      {categoria !== undefined && (
-        <GradeDeEmojis categoria={categoria} aoEscolher={aoEscolher} />
-      )}
+      {categoria !== undefined && <GradeDeEmojis categoria={categoria} aoEscolher={aoEscolher} />}
     </div>
   );
 }
@@ -75,14 +64,8 @@ function GradeDeEmojis({
   aoEscolher: AoEscolher;
 }) {
   return (
-    <div
-      role="tabpanel"
-      aria-label={categoria.nome}
-      className="min-h-0 flex-1 overflow-y-auto p-2"
-    >
-      <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">
-        {categoria.nome}
-      </p>
+    <div role="tabpanel" aria-label={categoria.nome} className="min-h-0 flex-1 overflow-y-auto p-2">
+      <p className="px-1 pb-1 text-xs font-medium text-muted-foreground">{categoria.nome}</p>
       <div className="grid grid-cols-8 gap-0.5">
         {categoria.emojis.map((emoji) => (
           <button

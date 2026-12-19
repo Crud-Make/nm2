@@ -10,32 +10,19 @@ const SEM_VALOR = "Este convite não vale mais. Peça outro ao administrador.";
 
 // 410 (vencido, usado ou desconhecido), 409 e 422 trazem a frase no title (spec 040, item 9)
 function mensagemDoErro(e: Error) {
-  if (
-    e instanceof ErroDaApi &&
-    e.titulo !== undefined &&
-    [409, 410, 422, 429].includes(e.status)
-  ) {
+  if (e instanceof ErroDaApi && e.titulo !== undefined && [409, 410, 422, 429].includes(e.status)) {
     return e.titulo;
   }
   return "Não foi possível criar a conta. Confira a conexão e tente de novo.";
 }
 
-function problemaDaSenha(
-  senha: string,
-  confirmacao: FormDataEntryValue | null,
-) {
+function problemaDaSenha(senha: string, confirmacao: FormDataEntryValue | null) {
   if (senha.length < 8) return "A senha precisa de pelo menos 8 caracteres";
   if (senha !== confirmacao) return "As senhas não conferem";
   return undefined;
 }
 
-export function AceitarConvite({
-  token,
-  aoEntrar,
-}: {
-  token: string;
-  aoEntrar: (eu: Eu) => void;
-}) {
+export function AceitarConvite({ token, aoEntrar }: { token: string; aoEntrar: (eu: Eu) => void }) {
   const aceitar = useAceitarConvite();
   const [erro, setErro] = useState<string>();
   const enviar = (evento: FormEvent<HTMLFormElement>) => {
@@ -72,34 +59,16 @@ export function AceitarConvite({
   );
 }
 
-function CamposDaSenha({
-  erro,
-  pendente,
-}: {
-  erro?: string;
-  pendente: boolean;
-}) {
+function CamposDaSenha({ erro, pendente }: { erro?: string; pendente: boolean }) {
   return (
     <>
       <label className="block space-y-1.5">
-        <span className="text-xs text-muted-foreground">
-          Senha (8 caracteres ou mais)
-        </span>
-        <Input
-          name="senha"
-          type="password"
-          autoComplete="new-password"
-          maxLength={128}
-        />
+        <span className="text-xs text-muted-foreground">Senha (8 caracteres ou mais)</span>
+        <Input name="senha" type="password" autoComplete="new-password" maxLength={128} />
       </label>
       <label className="block space-y-1.5">
         <span className="text-xs text-muted-foreground">Repita a senha</span>
-        <Input
-          name="confirmacao"
-          type="password"
-          autoComplete="new-password"
-          maxLength={128}
-        />
+        <Input name="confirmacao" type="password" autoComplete="new-password" maxLength={128} />
       </label>
       {erro !== undefined && (
         <p role="alert" className="text-sm text-destructive">

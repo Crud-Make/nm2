@@ -1,22 +1,8 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { criarConversas } from "../../mocks/dados";
 import { criarHandlersDaAgenda } from "@/features/agenda/mocks";
@@ -34,10 +20,7 @@ afterEach(() => {
 });
 afterAll(() => servidor.close());
 
-function montar(
-  conversa = "c-beatriz",
-  ...extras: Parameters<typeof servidor.use>
-) {
+function montar(conversa = "c-beatriz", ...extras: Parameters<typeof servidor.use>) {
   servidor.use(...criarHandlersDaCaixa({ eu }));
   servidor.use(...criarHandlersDaAgenda());
   servidor.use(...extras);
@@ -57,10 +40,7 @@ function montar(
   );
 }
 
-async function abrir(
-  conversa = "c-beatriz",
-  ...extras: Parameters<typeof servidor.use>
-) {
+async function abrir(conversa = "c-beatriz", ...extras: Parameters<typeof servidor.use>) {
   montar(conversa, ...extras);
   return screen.findByRole("textbox", { name: "Mensagem" });
 }
@@ -69,11 +49,7 @@ async function abrir(
 function espiarTexto(chaves: string[], derrubarPrimeira = false) {
   return http.post("*/v1/conversas/:id/mensagens", async ({ request }) => {
     const corpo: unknown = await request.clone().json();
-    if (
-      typeof corpo === "object" &&
-      corpo !== null &&
-      "chaveIdempotencia" in corpo
-    ) {
+    if (typeof corpo === "object" && corpo !== null && "chaveIdempotencia" in corpo) {
       chaves.push(String(corpo.chaveIdempotencia));
     }
     if (derrubarPrimeira && chaves.length === 1) return HttpResponse.error();
@@ -91,9 +67,7 @@ describe("caixa de mensagem", () => {
     const campo = await abrir("c-beatriz", espiarTexto(chaves));
     digitar(campo, "Bom dia, Beatriz 😊");
     fireEvent.keyDown(campo, { key: "Enter" });
-    const lista = within(
-      await screen.findByRole("list", { name: "Mensagens" }),
-    );
+    const lista = within(await screen.findByRole("list", { name: "Mensagens" }));
     expect(await lista.findByText("Bom dia, Beatriz 😊")).toBeTruthy();
     expect(chaves).toHaveLength(1);
     expect(chaves[0]).toMatch(UUID);
@@ -114,15 +88,11 @@ describe("caixa de mensagem", () => {
     const campo = await abrir("c-beatriz", espiarTexto(chaves, true));
     digitar(campo, "Segue o contrato");
     fireEvent.keyDown(campo, { key: "Enter" });
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Tentar de novo" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Tentar de novo" }));
     await waitFor(() => expect(chaves).toHaveLength(2));
     expect(chaves[1]).toBe(chaves[0]);
     await waitFor(() =>
-      expect(
-        screen.queryByRole("button", { name: "Tentar de novo" }),
-      ).toBeNull(),
+      expect(screen.queryByRole("button", { name: "Tentar de novo" })).toBeNull(),
     );
     expect(screen.getAllByText("Segue o contrato")).toHaveLength(1);
   });
@@ -141,16 +111,9 @@ describe("caixa de mensagem", () => {
     montar("c-rafael");
     const [assumir] = await screen.findAllByRole("button", { name: "Assumir" });
     fireEvent.click(assumir ?? document.body);
-    digitar(
-      await screen.findByRole("textbox", { name: "Mensagem" }),
-      "é".repeat(501),
-    );
-    expect(
-      screen.getByRole("button", { name: "Enviar" }).hasAttribute("disabled"),
-    ).toBe(true);
-    expect(
-      screen.getByRole("status", { name: "2 acima do limite" }),
-    ).toBeTruthy();
+    digitar(await screen.findByRole("textbox", { name: "Mensagem" }), "é".repeat(501));
+    expect(screen.getByRole("button", { name: "Enviar" }).hasAttribute("disabled")).toBe(true);
+    expect(screen.getByRole("status", { name: "2 acima do limite" })).toBeTruthy();
   });
 
   it("janela de 24 h fechada troca a caixa pelo aviso", async () => {

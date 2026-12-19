@@ -3,12 +3,7 @@ import { useState } from "react";
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
-import {
-  type Tarefa,
-  useApagarEvento,
-  useCriarEvento,
-  useEditarEvento,
-} from "../../api/evento";
+import { type Tarefa, useApagarEvento, useCriarEvento, useEditarEvento } from "../../api/evento";
 import { type CampoComErro, CamposDoEvento, type Valores } from "./campos-do-evento";
 import { Janela } from "./janela";
 
@@ -68,19 +63,25 @@ function Aberto({ aoFechar, evento, inicioSugerido }: Props) {
     };
     const opcoes = { onSuccess: aoFechar };
     if (evento === undefined) {
-      criar.mutate({
-        ...comum,
-        responsavelId: v.responsavelId || undefined,
-        contatoId: v.contatoId || undefined,
-        linkReuniao: v.linkReuniao || undefined,
-      }, opcoes);
+      criar.mutate(
+        {
+          ...comum,
+          responsavelId: v.responsavelId || undefined,
+          contatoId: v.contatoId || undefined,
+          linkReuniao: v.linkReuniao || undefined,
+        },
+        opcoes,
+      );
     } else {
-      editar.mutate({
-        ...comum,
-        responsavelId: v.responsavelId || null,
-        contatoId: v.contatoId || null,
-        linkReuniao: v.linkReuniao || null,
-      }, opcoes);
+      editar.mutate(
+        {
+          ...comum,
+          responsavelId: v.responsavelId || null,
+          contatoId: v.contatoId || null,
+          linkReuniao: v.linkReuniao || null,
+        },
+        opcoes,
+      );
     }
   };
 
@@ -96,17 +97,26 @@ function Aberto({ aoFechar, evento, inicioSugerido }: Props) {
           </p>
         )}
         {apagar.isError && (
-          <p role="alert" className="text-sm text-destructive">Não foi possível excluir. Tente de novo.</p>
+          <p role="alert" className="text-sm text-destructive">
+            Não foi possível excluir. Tente de novo.
+          </p>
         )}
         <footer className="flex items-center justify-between gap-2">
           {evento !== undefined && !confirmando && (
-            <Button variante="fantasma" onClick={() => setConfirmando(true)}>Excluir</Button>
+            <Button variante="fantasma" onClick={() => setConfirmando(true)}>
+              Excluir
+            </Button>
           )}
           {confirmando && (
             <div className="flex items-center gap-2 text-sm">
               <span>Excluir este evento?</span>
-              <Button variante="contorno" onClick={() => setConfirmando(false)}>Não</Button>
-              <Button disabled={apagar.isPending} onClick={() => apagar.mutate(undefined, { onSuccess: aoFechar })}>
+              <Button variante="contorno" onClick={() => setConfirmando(false)}>
+                Não
+              </Button>
+              <Button
+                disabled={apagar.isPending}
+                onClick={() => apagar.mutate(undefined, { onSuccess: aoFechar })}
+              >
                 Sim, excluir
               </Button>
             </div>

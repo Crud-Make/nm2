@@ -79,7 +79,8 @@ export function useEvolution() {
   return useQuery({
     queryKey: chaves.evolution,
     refetchInterval: (consulta) => (consulta.state.data?.estado === "pareando" ? 3000 : false),
-    queryFn: async () => exigir(await cliente.GET("/v1/conexoes/evolution"), "estado do WhatsApp (QR)"),
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/conexoes/evolution"), "estado do WhatsApp (QR)"),
   });
 }
 

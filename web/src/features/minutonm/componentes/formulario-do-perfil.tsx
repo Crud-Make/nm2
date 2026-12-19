@@ -33,10 +33,7 @@ const FRASES_DA_EXTENSAO: Record<Rascunho["extensao"], string> = {
   detalhada: "Fundamenta ponto a ponto",
 };
 
-const opcoes = <T extends string>(
-  rotulos: Record<T, string>,
-  frases: Record<T, string>,
-) =>
+const opcoes = <T extends string>(rotulos: Record<T, string>, frases: Record<T, string>) =>
   (Object.keys(rotulos) as T[]).map((valor) => ({
     valor,
     rotulo: rotulos[valor],
@@ -44,14 +41,10 @@ const opcoes = <T extends string>(
   }));
 
 function mensagemDoErro(erro: unknown): string {
-  if (ehStatus(erro, 409))
-    return "Já existe um perfil seu com esse nome. Escolha outro.";
+  if (ehStatus(erro, 409)) return "Já existe um perfil seu com esse nome. Escolha outro.";
   if (ehStatus(erro, 404)) return "Este perfil foi apagado. Volte à lista.";
   if (ehStatus(erro, 422)) {
-    return (
-      detalheDoErro(erro) ??
-      "Alguma peça escolhida não é sua ou não existe mais."
-    );
+    return detalheDoErro(erro) ?? "Alguma peça escolhida não é sua ou não existe mais.";
   }
   return "Não foi possível salvar o perfil. Tente de novo.";
 }
@@ -122,19 +115,14 @@ interface RodapeProps {
 function Rodape({ problema, salvar, aoCancelar }: RodapeProps) {
   return (
     <>
-      {problema !== undefined && (
-        <p className="text-sm text-muted-foreground">{problema}</p>
-      )}
+      {problema !== undefined && <p className="text-sm text-muted-foreground">{problema}</p>}
       {salvar.isError && (
         <p role="alert" className="text-sm text-destructive">
           {mensagemDoErro(salvar.error)}
         </p>
       )}
       <div className="flex gap-2">
-        <Button
-          type="submit"
-          disabled={problema !== undefined || salvar.isPending}
-        >
+        <Button type="submit" disabled={problema !== undefined || salvar.isPending}>
           {salvar.isPending ? "Salvando…" : "Salvar perfil"}
         </Button>
         <Button variante="fantasma" onClick={aoCancelar}>
@@ -218,12 +206,7 @@ function CampoDeTexto({ id, rotulo, valor, maximo, aoMudar }: Campo) {
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{rotulo}</Label>
-      <Input
-        id={id}
-        maxLength={maximo}
-        value={valor}
-        onChange={(e) => aoMudar(e.target.value)}
-      />
+      <Input id={id} maxLength={maximo} value={valor} onChange={(e) => aoMudar(e.target.value)} />
     </div>
   );
 }

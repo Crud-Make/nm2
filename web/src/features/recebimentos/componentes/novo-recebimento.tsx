@@ -27,10 +27,7 @@ export function NovoRecebimento({ aoFechar }: { aoFechar: () => void }) {
         <h2 id="titulo-novo-recebimento" className="text-base font-semibold">
           Novo recebimento previdenciário
         </h2>
-        <EscolhaDoTipo
-          tipo={form.formulario.tipo}
-          aoEscolher={(tipo) => form.mudar({ tipo })}
-        />
+        <EscolhaDoTipo tipo={form.formulario.tipo} aoEscolher={(tipo) => form.mudar({ tipo })} />
         <EscolhaDoCliente
           cliente={form.formulario.cliente}
           aoEscolher={(cliente) => form.mudar({ cliente })}
@@ -62,9 +59,7 @@ function useFormulario(aoFechar: () => void) {
     setAviso(undefined);
     criar.mutate({ corpo, chave }, { onSuccess: aoFechar });
   };
-  const erroApi = criar.isError
-    ? mensagemDoErro(criar.error, FALHA)
-    : undefined;
+  const erroApi = criar.isError ? mensagemDoErro(criar.error, FALHA) : undefined;
   return {
     formulario,
     mudar,
@@ -79,9 +74,7 @@ function CamposDoTipo(p: {
   aoMudar: (parte: Partial<Formulario>) => void;
 }) {
   if (p.formulario.tipo === "administrativo") {
-    return (
-      <CamposAdministrativos formulario={p.formulario} aoMudar={p.aoMudar} />
-    );
+    return <CamposAdministrativos formulario={p.formulario} aoMudar={p.aoMudar} />;
   }
   return <CamposJudiciais formulario={p.formulario} aoMudar={p.aoMudar} />;
 }
@@ -133,9 +126,7 @@ function CamposComuns(p: {
             id="rec-observacoes"
             className={TEXTO}
             value={p.formulario.observacoes}
-            onChange={(evento) =>
-              p.aoMudar({ observacoes: evento.target.value })
-            }
+            onChange={(evento) => p.aoMudar({ observacoes: evento.target.value })}
           />
         </Campo>
       </div>

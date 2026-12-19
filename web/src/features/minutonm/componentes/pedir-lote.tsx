@@ -9,8 +9,7 @@ import { EscolhaDeClientes } from "./escolha-de-clientes";
 import { CampoDoTitulo, EscolhaDoModelo } from "./passo-modelo";
 
 function mensagemDoLote(erro: unknown): string {
-  if (ehStatus(erro, 429))
-    return "Muitos lotes seguidos. Espere um minuto e peça de novo.";
+  if (ehStatus(erro, 429)) return "Muitos lotes seguidos. Espere um minuto e peça de novo.";
   return "Não foi possível pedir o lote. Tente de novo em instantes.";
 }
 
@@ -59,17 +58,14 @@ export function PedirLote({ aoCriar }: { aoCriar: (loteId: string) => void }) {
       }}
     >
       <p className="text-sm text-muted-foreground">
-        A minuta do primeiro cliente sai antes. Depois que você aprova, ela vira
-        o molde dos demais.
+        A minuta do primeiro cliente sai antes. Depois que você aprova, ela vira o molde dos demais.
       </p>
       <EscolhaDeClientes escolhidos={p.clientes} aoMudar={p.setClientes} />
       <EscolhaDoModelo valor={p.modeloId} aoMudar={p.setModeloId} />
       <CampoDoTitulo valor={p.titulo} aoMudar={p.setTitulo} />
       <CampoDeInstrucao valor={p.instrucao} aoMudar={p.setInstrucao} />
       {p.clientes.length === 1 && (
-        <p className="text-sm text-muted-foreground">
-          Inclua ao menos 2 clientes.
-        </p>
+        <p className="text-sm text-muted-foreground">Inclua ao menos 2 clientes.</p>
       )}
       {p.pedir.isError && (
         <p role="alert" className="text-sm text-destructive">

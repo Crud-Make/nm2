@@ -8,11 +8,7 @@ export function usePopover() {
   useEffect(() => {
     if (!aberto) return;
     const aoClicar = (evento: PointerEvent) => {
-      if (
-        evento.target instanceof Node &&
-        area.current?.contains(evento.target)
-      )
-        return;
+      if (evento.target instanceof Node && area.current?.contains(evento.target)) return;
       setAberto(false);
     };
     const aoTeclar = (evento: KeyboardEvent) => {

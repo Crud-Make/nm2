@@ -10,8 +10,7 @@ export type MensagemConversa = components["schemas"]["MensagemConversa"];
 
 const INTERVALO_RESPONDENDO_MS = 2000;
 
-const chaveDaConversa = (minutaId: string) =>
-  ["minutonm", "conversa", minutaId] as const;
+const chaveDaConversa = (minutaId: string) => ["minutonm", "conversa", minutaId] as const;
 
 // modo Chat (spec 056, item 6): relê a cada 2 s enquanto a resposta está sendo escrita
 export function useConversa(minutaId: string) {
@@ -25,9 +24,7 @@ export function useConversa(minutaId: string) {
         "ler conversa",
       ),
     refetchInterval: (consulta) =>
-      consulta.state.data?.respondendo === true
-        ? INTERVALO_RESPONDENDO_MS
-        : false,
+      consulta.state.data?.respondendo === true ? INTERVALO_RESPONDENDO_MS : false,
   });
 }
 
@@ -43,8 +40,7 @@ export function useEnviarMensagem(minutaId: string) {
         }),
         "mandar mensagem",
       ),
-    onSuccess: (conversa) =>
-      queryClient.setQueryData(chaveDaConversa(minutaId), conversa),
+    onSuccess: (conversa) => queryClient.setQueryData(chaveDaConversa(minutaId), conversa),
   });
 }
 
@@ -54,10 +50,8 @@ export function useRecarregarConversa(minutaId: string) {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
-      [
-        chaveDaConversa(minutaId),
-        chaves.minuta(minutaId),
-        ["minutas", minutaId],
-      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+      [chaveDaConversa(minutaId), chaves.minuta(minutaId), ["minutas", minutaId]].map((queryKey) =>
+        queryClient.invalidateQueries({ queryKey }),
+      ),
     );
 }

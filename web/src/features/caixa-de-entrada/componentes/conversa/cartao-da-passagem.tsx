@@ -27,9 +27,7 @@ export function CartaoDaPassagem({ conversa, euId, ultimaFala }: Props) {
       aria-label="Por que a conversa passou para você"
       className="mx-auto mb-3 max-w-190 rounded-md border border-atencao/40 bg-atencao-fundo px-3 py-2.5 text-sm"
     >
-      <p className="font-medium text-atencao">
-        {conversa.motivo ?? "Precisa de você"}
-      </p>
+      <p className="font-medium text-atencao">{conversa.motivo ?? "Precisa de você"}</p>
       {conversa.aguardandoDesde !== undefined && (
         <p className="text-xs text-texto-2">
           Espera {tempoDeEspera(conversa.aguardandoDesde, agora)}
@@ -46,11 +44,7 @@ export function CartaoDaPassagem({ conversa, euId, ultimaFala }: Props) {
         <p className="mt-2 text-xs text-texto-2">{gesto.nome} está atendendo</p>
       )}
       {gesto.tipo === "ver-conversa" && (
-        <Button
-          variante="contorno"
-          className="mt-2 h-8"
-          onClick={() => setRecolhido(true)}
-        >
+        <Button variante="contorno" className="mt-2 h-8" onClick={() => setRecolhido(true)}>
           Ver conversa
         </Button>
       )}
@@ -63,11 +57,7 @@ function Assumir({ conversaId }: { conversaId: string }) {
   const erro = assumir.error;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-3">
-      <Button
-        className="h-8"
-        disabled={assumir.isPending}
-        onClick={() => assumir.mutate()}
-      >
+      <Button className="h-8" disabled={assumir.isPending} onClick={() => assumir.mutate()}>
         Assumir e responder
       </Button>
       {erro !== null && (

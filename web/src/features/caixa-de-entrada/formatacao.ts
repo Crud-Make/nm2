@@ -18,11 +18,7 @@ const MINUTO = 60_000;
 const DIA = 24 * 60 * MINUTO;
 
 export function inicioDoDia(data: Date): number {
-  return new Date(
-    data.getFullYear(),
-    data.getMonth(),
-    data.getDate(),
-  ).getTime();
+  return new Date(data.getFullYear(), data.getMonth(), data.getDate()).getTime();
 }
 
 function diasAtras(data: Date, agora: Date): number {
@@ -53,10 +49,7 @@ export function horarioDaMensagem(iso: string): string {
 }
 
 export function tempoDeEspera(iso: string, agora = Date.now()): string {
-  const minutos = Math.max(
-    0,
-    Math.floor((agora - new Date(iso).getTime()) / MINUTO),
-  );
+  const minutos = Math.max(0, Math.floor((agora - new Date(iso).getTime()) / MINUTO));
   if (minutos < 1) return "agora";
   if (minutos < 60) return `há ${minutos} min`;
   const horas = Math.floor(minutos / 60);
@@ -72,20 +65,13 @@ export const nomeDoCanal: Record<Canal, string> = {
 };
 
 export function nomeDoContato({ contato, canal }: ConversaResumo): string {
-  return contato.nome !== ""
-    ? contato.nome
-    : `Cliente do ${nomeDoCanal[canal]}`;
+  return contato.nome !== "" ? contato.nome : `Cliente do ${nomeDoCanal[canal]}`;
 }
 
 // telefone no WhatsApp; @usuario no Instagram quando conhecido (o IGSID não diz nada a ninguém)
-export function identificadorDoContato({
-  contato,
-  canal,
-}: ConversaResumo): string | undefined {
+export function identificadorDoContato({ contato, canal }: ConversaResumo): string | undefined {
   if (canal === "whatsapp") return contato.telefone;
-  return contato.usuario === undefined
-    ? undefined
-    : `@${contato.usuario.replace(/^@/, "")}`;
+  return contato.usuario === undefined ? undefined : `@${contato.usuario.replace(/^@/, "")}`;
 }
 
 export function iniciais(nome: string): string {
@@ -93,9 +79,7 @@ export function iniciais(nome: string): string {
     .replace(/[^\p{L}\s]/gu, "")
     .trim()
     .split(/\s+/);
-  const letras =
-    (partes[0]?.[0] ?? "") +
-    (partes.length > 1 ? (partes.at(-1)?.[0] ?? "") : "");
+  const letras = (partes[0]?.[0] ?? "") + (partes.length > 1 ? (partes.at(-1)?.[0] ?? "") : "");
   return letras.toUpperCase() || "#";
 }
 
@@ -111,9 +95,7 @@ const dataEHora = new Intl.DateTimeFormat("pt-BR", {
 // "30/10/2026 às 09:00", no fuso do escritório
 export function dataEHoraDoEscritorio(iso: string): string {
   const partes = Object.fromEntries(
-    dataEHora
-      .formatToParts(new Date(iso))
-      .map((parte) => [parte.type, parte.value]),
+    dataEHora.formatToParts(new Date(iso)).map((parte) => [parte.type, parte.value]),
   );
   return `${partes.day}/${partes.month}/${partes.year} às ${partes.hour}:${partes.minute}`;
 }

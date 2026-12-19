@@ -15,8 +15,7 @@ interface Cartao {
   tom: string;
 }
 
-const plural = (n: number, um: string, varios: string) =>
-  `${n} ${n === 1 ? um : varios}`;
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 
 // Thiago pediu vidro e degradê nesta tela (spec 087, item 2): exceção à regra de telas.md, só aqui
 export const CARTOES: Cartao[] = [
@@ -33,8 +32,7 @@ export const CARTOES: Cartao[] = [
     rotulo: "Pendentes de documento",
     icone: "arquivoAlerta",
     valor: (r) => r.pastasComDocumentoPendente,
-    detalhe: (r) =>
-      `${plural(r.documentosPendentes, "documento faltando", "documentos faltando")}`,
+    detalhe: (r) => `${plural(r.documentosPendentes, "documento faltando", "documentos faltando")}`,
     tom: "bg-linear-to-br from-[#349dff] to-[#0045d5]", // unslop-ignore: pedido do Thiago 17/12 (spec 087)
   },
   {
@@ -81,6 +79,7 @@ interface PropsDoCartao {
   aoClicar: () => void;
 }
 
+// cartão baixo (spec 092): ícone, rótulo e detalhe à esquerda, número à direita, tudo numa faixa só
 function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
   const valor = dados === undefined ? undefined : cartao.valor(dados);
   const alerta = cartao.foco === "atencao" && (valor ?? 0) > 0;
@@ -90,7 +89,7 @@ function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
       aria-pressed={ativo}
       onClick={aoClicar}
       className={cn(
-        "group relative isolate flex min-h-32 flex-col justify-between overflow-hidden rounded-xl p-4 text-left text-white outline-none",
+        "group relative isolate flex h-[72px] items-center gap-2.5 overflow-hidden rounded-xl px-3.5 text-left text-white outline-none",
         "brightness-95 saturate-90 transition-[filter,box-shadow] duration-150 hover:brightness-110 hover:saturate-110",
         "focus-visible:ring-2 focus-visible:ring-[#349dff] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         cartao.tom,
@@ -100,29 +99,20 @@ function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
       )}
     >
       <Vidro />
-      <span className="flex items-start justify-between gap-3">
-        <span className="text-sm font-medium text-white/90">
-          {cartao.rotulo}
-        </span>
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-white/15 ring-1 ring-white/20 backdrop-blur-sm ring-inset">
-          <Icone nome={cartao.icone} classe="size-4.5" />
+      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/15 ring-1 ring-white/20 backdrop-blur-sm ring-inset">
+        <Icone nome={cartao.icone} classe="size-4" />
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-sm font-medium text-white/95">{cartao.rotulo}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-xs text-white/75">
+          {alerta && <span aria-hidden className="size-2 shrink-0 rounded-full bg-amber-400" />}
+          <span className="truncate">
+            {dados === undefined ? "Números indisponíveis" : cartao.detalhe(dados)}
+          </span>
         </span>
       </span>
-      <span className="mt-4 flex items-end justify-between gap-3">
-        <span className="text-4xl leading-none font-semibold tabular-nums">
-          {valor ?? "—"}
-        </span>
-        <span className="flex items-center gap-1.5 text-right text-xs text-white/80">
-          {alerta && (
-            <span
-              aria-hidden
-              className="size-2 shrink-0 rounded-full bg-amber-400"
-            />
-          )}
-          {dados === undefined
-            ? "Números indisponíveis"
-            : cartao.detalhe(dados)}
-        </span>
+      <span className="shrink-0 text-[28px] leading-none font-semibold tabular-nums">
+        {valor ?? "—"}
       </span>
     </button>
   );
@@ -138,7 +128,7 @@ function Vidro() {
       />
       <span
         aria-hidden
-        className="pointer-events-none absolute -top-16 -left-10 -z-10 size-48 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),transparent)] transition-opacity group-hover:opacity-100 opacity-80" // unslop-ignore: pedido do Thiago 17/12 (spec 087)
+        className="pointer-events-none absolute -top-14 -left-8 -z-10 size-32 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),transparent)] opacity-80 transition-opacity group-hover:opacity-100" // unslop-ignore: pedido do Thiago 17/12 (spec 087)
       />
     </>
   );
@@ -152,7 +142,7 @@ function EsqueletoDosCartoes() {
       className="grid grid-cols-1 gap-3 md:grid-cols-3"
     >
       {CARTOES.map((c) => (
-        <Esqueleto key={c.foco} className="h-32 rounded-xl" />
+        <Esqueleto key={c.foco} className="h-[72px] rounded-xl" />
       ))}
     </div>
   );

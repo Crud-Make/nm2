@@ -7,11 +7,7 @@ import type { ConversaResumo } from "@/api/tipos";
 import { chaves } from "./chaves";
 
 // o CPF vai no corpo e some: não entra em chave, cache nem variável da mutação; volta só o final
-export function useDefinirCpf(
-  conversaId: string,
-  contatoId: string,
-  lerCpf: () => string,
-) {
+export function useDefinirCpf(conversaId: string, contatoId: string, lerCpf: () => string) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async () =>
@@ -23,12 +19,8 @@ export function useDefinirCpf(
         "gravar CPF",
       ).cpfFinal,
     onSuccess: (cpfFinal) => {
-      queryClient.setQueryData<ConversaResumo>(
-        chaves.conversa(conversaId),
-        (atual) =>
-          atual === undefined
-            ? atual
-            : { ...atual, contato: { ...atual.contato, cpfFinal } },
+      queryClient.setQueryData<ConversaResumo>(chaves.conversa(conversaId), (atual) =>
+        atual === undefined ? atual : { ...atual, contato: { ...atual.contato, cpfFinal } },
       );
     },
   });

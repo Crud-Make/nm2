@@ -17,19 +17,14 @@ export function useIdCliente() {
   const pendente = useRef<{ chave: string; id: string }>(undefined);
   return {
     para: (chave: string) => {
-      if (pendente.current?.chave !== chave)
-        pendente.current = { chave, id: crypto.randomUUID() };
+      if (pendente.current?.chave !== chave) pendente.current = { chave, id: crypto.randomUUID() };
       return pendente.current.id;
     },
     limpar: () => (pendente.current = undefined),
   };
 }
 
-function useEscrever(
-  id: string,
-  resposta: MensagemChat | undefined,
-  aoEnviado: () => void,
-) {
+function useEscrever(id: string, resposta: MensagemChat | undefined, aoEnviado: () => void) {
   const [texto, setTexto] = useState("");
   const [aviso, setAviso] = useState<string>();
   const [pendente, setPendente] = useState<File>();
@@ -109,8 +104,7 @@ function Falha(p: { aviso: string | undefined; erro: unknown }) {
   if (p.aviso === undefined && p.erro === null) return null;
   return (
     <p role="alert" className="mb-2 text-xs text-destructive">
-      {p.aviso ??
-        textoDoErro(p.erro, "A mensagem não foi enviada. Tente de novo.")}
+      {p.aviso ?? textoDoErro(p.erro, "A mensagem não foi enviada. Tente de novo.")}
     </p>
   );
 }
@@ -119,18 +113,10 @@ function Resposta(p: { m: MensagemChat; aoCancelar: () => void }) {
   return (
     <div className="mb-2 flex items-center gap-2 border-l-2 pl-2 text-xs">
       <div className="min-w-0 flex-1">
-        <p className="font-medium">
-          Respondendo {p.m.autorNome ?? "Colaborador"}
-        </p>
-        <p className="truncate text-muted-foreground">
-          {resumoDaMensagem(p.m)}
-        </p>
+        <p className="font-medium">Respondendo {p.m.autorNome ?? "Colaborador"}</p>
+        <p className="truncate text-muted-foreground">{resumoDaMensagem(p.m)}</p>
       </div>
-      <Button
-        variante="fantasma"
-        className="h-7 px-2 text-xs"
-        onClick={p.aoCancelar}
-      >
+      <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoCancelar}>
         Cancelar resposta
       </Button>
     </div>
@@ -236,11 +222,7 @@ export function Composer(p: {
       onKeyDown={(ev) => {
         if (!m.teclar(ev)) e.aoTeclar(ev);
       }}
-      placeholder={
-        p.plana
-          ? "Escreva um comentário"
-          : "Escreva uma mensagem... (@ marca alguém)"
-      }
+      placeholder={p.plana ? "Escreva um comentário" : "Escreva uma mensagem... (@ marca alguém)"}
       className={
         p.plana
           ? "block max-h-40 min-h-12 w-full resize-none bg-transparent px-3 pt-2.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none"
@@ -259,26 +241,16 @@ export function Composer(p: {
   if (p.plana) {
     return (
       <form onSubmit={enviar} className="shrink-0 p-3">
-        {p.resposta && (
-          <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />
-        )}
+        {p.resposta && <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />}
         <Falha aviso={e.aviso} erro={e.erro} />
         <div className="rounded-xl border bg-card focus-within:border-ring">
           {cartoes}
           <div className="relative">
-            <ListaDeMencao
-              opcoes={m.opcoes}
-              indice={m.indice}
-              aoEscolher={m.escolher}
-            />
+            <ListaDeMencao opcoes={m.opcoes} indice={m.indice} aoEscolher={m.escolher} />
             {caixa}
           </div>
           <div className="flex flex-wrap items-center gap-0.5 px-1.5 pb-1.5">
-            <Anexar
-              compacto
-              ocupado={e.anexo.isPending}
-              aoEscolher={e.escolher}
-            />
+            <Anexar compacto ocupado={e.anexo.isPending} aoEscolher={e.escolher} />
             <button
               type="button"
               aria-label="Marcar alguém"
@@ -309,25 +281,16 @@ export function Composer(p: {
   }
   return (
     <form onSubmit={enviar} className="border-t p-3">
-      {p.resposta && (
-        <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />
-      )}
+      {p.resposta && <Resposta m={p.resposta} aoCancelar={p.aoLimparResposta} />}
       <Falha aviso={e.aviso} erro={e.erro} />
       {e.pendente && <div className="mb-2 -ml-2">{cartoes}</div>}
       <div className="flex items-end gap-2">
         <Anexar ocupado={e.anexo.isPending} aoEscolher={e.escolher} />
         <div className="relative flex flex-1">
-          <ListaDeMencao
-            opcoes={m.opcoes}
-            indice={m.indice}
-            aoEscolher={m.escolher}
-          />
+          <ListaDeMencao opcoes={m.opcoes} indice={m.indice} aoEscolher={m.escolher} />
           {caixa}
         </div>
-        <GravadorDeAudio
-          desligado={e.anexo.isPending}
-          aoGravar={(f, s) => e.anexar(f, s)}
-        />
+        <GravadorDeAudio desligado={e.anexo.isPending} aoGravar={(f, s) => e.anexar(f, s)} />
         <Button type="submit" className="h-9" disabled={vazio}>
           Enviar mensagem
         </Button>

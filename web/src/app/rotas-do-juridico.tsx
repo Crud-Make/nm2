@@ -4,17 +4,10 @@ import { validarBuscaDeProcessos } from "@/features/processos";
 import { PaginaDoMinutoNM } from "@/features/minutonm";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { AssistenteDoEscritorio, ChatDaPasta } from "@/features/chat";
-import {
-  TelaDaControladoria,
-  TelaDaPasta,
-  useEventosDaPasta,
-} from "@/features/controladoria";
+import { TelaDaControladoria, TelaDaPasta, useEventosDaPasta } from "@/features/controladoria";
 import { EscanearNaPasta } from "@/features/documentos";
 import { PaginaDaAudiencia, TelaDeAudiencias } from "@/features/audiencias";
-import {
-  TelaDeProducao,
-  validarOrigemDaPeca,
-} from "@/features/producao-juridica";
+import { TelaDeProducao, validarOrigemDaPeca } from "@/features/producao-juridica";
 import { TelaDeCalculos } from "@/features/calculos";
 import { TelaDeRecebimentos } from "@/features/recebimentos";
 import { TelaDeTarefas, validarBuscaDeTarefas } from "@/features/tarefas";
@@ -32,12 +25,7 @@ const processos = createRoute({
   component: function RotaProcessos() {
     const navegar = processos.useNavigate();
     const busca = processos.useSearch();
-    return (
-      <PaginaDeProcessos
-        busca={busca}
-        aoNavegar={(search) => void navegar({ search })}
-      />
-    );
+    return <PaginaDeProcessos busca={busca} aoNavegar={(search) => void navegar({ search })} />;
   },
 });
 
@@ -49,9 +37,7 @@ const textoDaBusca = (valor: unknown) =>
 const minutonm = createRoute({
   getParentRoute: () => autenticada,
   path: "/minutonm",
-  validateSearch: (
-    busca: Record<string, unknown>,
-  ): { contato?: string; origem?: string } => ({
+  validateSearch: (busca: Record<string, unknown>): { contato?: string; origem?: string } => ({
     contato: textoDaBusca(busca.contato),
     origem: textoDaBusca(busca.origem),
   }),
@@ -90,9 +76,7 @@ const controladoria = createRoute({
         admin={usuario.papel === "admin"}
         usuarioId={usuario.id}
         caco={<AssistenteDoEscritorio />}
-        aoAbrir={(id) =>
-          void navegar({ to: "/controladoria/$id", params: { id } })
-        }
+        aoAbrir={(id) => void navegar({ to: "/controladoria/$id", params: { id } })}
       />
     );
   },
@@ -118,16 +102,10 @@ const pastaDoCliente = createRoute({
         admin={usuario.papel === "admin"}
         gestor={usuario.papel !== "atendente"}
         caco={(clienteId) => <AssistenteDoEscritorio clienteId={clienteId} />}
-        conversa={
-          <ChatDaPasta clienteId={id} euId={usuario.id} eventos={eventos} />
-        }
+        conversa={<ChatDaPasta clienteId={id} euId={usuario.id} eventos={eventos} />}
         aoVoltar={() => void navegar({ to: "/controladoria" })}
-        aoAbrirProcesso={(aberto) =>
-          void navegar({ to: "/processos", search: { aberto } })
-        }
-        aoAbrirAudiencia={(a) =>
-          void navegar({ to: "/audiencias/$id", params: { id: a } })
-        }
+        aoAbrirProcesso={(aberto) => void navegar({ to: "/processos", search: { aberto } })}
+        aoAbrirAudiencia={(a) => void navegar({ to: "/audiencias/$id", params: { id: a } })}
         aoAbrirConversa={(conversa) =>
           void navegar({ to: "/caixa", search: { aba: "todas", conversa } })
         }
@@ -143,11 +121,7 @@ const audiencias = createRoute({
   component: function RotaAudiencias() {
     const navegar = useNavigate();
     return (
-      <TelaDeAudiencias
-        aoAbrir={(id) =>
-          void navegar({ to: "/audiencias/$id", params: { id } })
-        }
-      />
+      <TelaDeAudiencias aoAbrir={(id) => void navegar({ to: "/audiencias/$id", params: { id } })} />
     );
   },
 });
@@ -159,11 +133,7 @@ const audiencia = createRoute({
     const { id } = audiencia.useParams();
     const navegar = useNavigate();
     return (
-      <PaginaDaAudiencia
-        key={id}
-        id={id}
-        aoVoltar={() => void navegar({ to: "/audiencias" })}
-      />
+      <PaginaDaAudiencia key={id} id={id} aoVoltar={() => void navegar({ to: "/audiencias" })} />
     );
   },
 });
@@ -176,12 +146,7 @@ const producao = createRoute({
   component: function RotaProducao() {
     const origem = producao.useSearch();
     const navegar = producao.useNavigate();
-    return (
-      <TelaDeProducao
-        origem={origem}
-        aoLimparOrigem={() => void navegar({ search: {} })}
-      />
-    );
+    return <TelaDeProducao origem={origem} aoLimparOrigem={() => void navegar({ search: {} })} />;
   },
 });
 

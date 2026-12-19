@@ -31,11 +31,7 @@ export function EscolherArquivo({ rotulo, aceita, ocupado, aoEscolher, aoEscolhe
           else if (arquivos[0] !== undefined) aoEscolher?.(arquivos[0]);
         }}
       />
-      <Button
-        variante="contorno"
-        disabled={ocupado}
-        onClick={() => campo.current?.click()}
-      >
+      <Button variante="contorno" disabled={ocupado} onClick={() => campo.current?.click()}>
         {ocupado ? "Enviando…" : rotulo}
       </Button>
     </>

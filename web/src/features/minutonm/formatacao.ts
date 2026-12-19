@@ -12,20 +12,14 @@ export const ESTADOS_DA_MINUTA: Record<Minuta["estado"], string> = {
   descartada: "Descartada",
 };
 
-export const ESTADOS_DO_DOCUMENTO: Record<
-  DocumentoDoProcesso["estado"],
-  string
-> = {
+export const ESTADOS_DO_DOCUMENTO: Record<DocumentoDoProcesso["estado"], string> = {
   extraindo: "Lendo o texto",
   pronto: "Pronto",
   ilegivel: "Ilegível",
   grande_demais: "Grande demais",
 };
 
-export const ORIGENS_DO_DOCUMENTO: Record<
-  NonNullable<DocumentoDoProcesso["origem"]>,
-  string
-> = {
+export const ORIGENS_DO_DOCUMENTO: Record<NonNullable<DocumentoDoProcesso["origem"]>, string> = {
   pdf: "PDF",
   texto: "Texto",
   link: "Link",
@@ -37,13 +31,9 @@ export const ORIGENS_DO_DOCUMENTO: Record<
 };
 
 // áudio e vídeo em extração estão sendo transcritos, não lidos
-export function estadoDoDocumento(
-  d: Pick<DocumentoDoProcesso, "estado" | "origem">,
-): string {
+export function estadoDoDocumento(d: Pick<DocumentoDoProcesso, "estado" | "origem">): string {
   const midia = d.origem === "audio" || d.origem === "video";
-  return midia && d.estado === "extraindo"
-    ? "Transcrevendo…"
-    : ESTADOS_DO_DOCUMENTO[d.estado];
+  return midia && d.estado === "extraindo" ? "Transcrevendo…" : ESTADOS_DO_DOCUMENTO[d.estado];
 }
 
 // "1 h 12 min", "2 h", "8 min"; abaixo de um minuto, "menos de 1 min"
@@ -87,8 +77,7 @@ export function formatarTamanho(bytes: number): string {
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
-const tituloDe = (erro: unknown) =>
-  erro instanceof ErroDaApi ? erro.titulo : undefined;
+const tituloDe = (erro: unknown) => (erro instanceof ErroDaApi ? erro.titulo : undefined);
 
 // 422 da aderência (spec 056, item 14): Molde com modelo PDF, ou aderência que não vale para o pedido
 function mensagemDaAderencia(erro: unknown): string | undefined {
@@ -124,12 +113,10 @@ export function mensagemDoPedido(erro: unknown): string {
     return "Algum documento marcado ainda está sendo lido ou não pôde ser lido. Desmarque ou espere.";
   if (perfilSumiu(erro))
     return "O perfil escolhido não existe mais. Escolha outro ou peça sem perfil.";
-  if (ehStatus(erro, 404))
-    return "A conversa ou análise de origem não está mais disponível.";
+  if (ehStatus(erro, 404)) return "A conversa ou análise de origem não está mais disponível.";
   if (ehStatus(erro, 422))
     return "A conversa ou análise de origem precisa ser deste cliente e não pode estar descartada.";
-  if (ehStatus(erro, 429))
-    return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
+  if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
   return "Não foi possível fazer o pedido. Tente de novo em instantes.";
 }
 
@@ -140,12 +127,9 @@ const ETAPAS_DA_GERACAO: Record<NonNullable<Minuta["etapa"]>, string> = {
 };
 
 // a análise faz fatos → parecer, sem estrutura; o parecer vem na etapa de redação
-export function textoDaEtapa(
-  minuta: Pick<Minuta, "modo" | "etapa">,
-): string | undefined {
+export function textoDaEtapa(minuta: Pick<Minuta, "modo" | "etapa">): string | undefined {
   if (minuta.etapa === undefined) return undefined;
-  if (modoDe(minuta) === "analise" && minuta.etapa === "redacao")
-    return "Escrevendo o parecer";
+  if (modoDe(minuta) === "analise" && minuta.etapa === "redacao") return "Escrevendo o parecer";
   return ETAPAS_DA_GERACAO[minuta.etapa];
 }
 
@@ -156,19 +140,14 @@ export const NOMES_DO_MODO: Record<Modo, string> = {
 };
 
 // a minuta antiga (antes da 056-A2) não traz o modo: é minuta
-export const modoDe = (minuta: { modo?: Modo }): Modo =>
-  minuta.modo ?? "minuta";
+export const modoDe = (minuta: { modo?: Modo }): Modo => minuta.modo ?? "minuta";
 
 // o estilo que a geração seguiu; perfil apagado depois perde o nome
-export function textoDoEstilo(
-  minuta: Pick<Minuta, "estilo" | "perfilNome">,
-): string | undefined {
+export function textoDoEstilo(minuta: Pick<Minuta, "estilo" | "perfilNome">): string | undefined {
   if (minuta.estilo === "proprio") return "Estilo: seu";
   if (minuta.estilo === "neutro") return "Estilo neutro (envie 3 peças suas)";
   if (minuta.estilo === "perfil") {
-    return minuta.perfilNome === undefined
-      ? "Perfil apagado"
-      : `Perfil: ${minuta.perfilNome}`;
+    return minuta.perfilNome === undefined ? "Perfil apagado" : `Perfil: ${minuta.perfilNome}`;
   }
   return undefined;
 }
@@ -183,20 +162,16 @@ export const NOMES_DA_ADERENCIA: Record<Aderencia, string> = {
 export function textoDaAderencia(
   minuta: Pick<Minuta, "modo" | "modeloId" | "aderencia">,
 ): string | undefined {
-  if (modoDe(minuta) !== "minuta" || minuta.modeloId === undefined)
-    return undefined;
+  if (modoDe(minuta) !== "minuta" || minuta.modeloId === undefined) return undefined;
   if (minuta.aderencia === undefined) return undefined;
   return `Aderência: ${NOMES_DA_ADERENCIA[minuta.aderencia]}`;
 }
 
 // os artigos de legislação que entraram no contexto da geração
-export function textoDosArtigos(
-  minuta: Pick<Minuta, "artigos">,
-): string | undefined {
+export function textoDosArtigos(minuta: Pick<Minuta, "artigos">): string | undefined {
   const artigos = minuta.artigos ?? [];
   if (artigos.length === 0) return undefined;
   return `Legislação: ${artigos.map((a) => `${a.norma} ${a.numero}`).join(", ")}`;
 }
 
-export const PESQUISA_WEB_INDISPONIVEL =
-  "Pesquisa web indisponível: saiu sem consultar a internet";
+export const PESQUISA_WEB_INDISPONIVEL = "Pesquisa web indisponível: saiu sem consultar a internet";

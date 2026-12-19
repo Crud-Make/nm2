@@ -21,8 +21,7 @@ export function FiltroDeNumero({ filtros, aoMudar, classe }: Props) {
   const escolhido = filtros.numero;
   const lista = numeros.data ?? [];
   if (escolhido === undefined && lista.length < 2) return null;
-  const foraDaLista =
-    escolhido !== undefined && !lista.some((n) => n.id === escolhido);
+  const foraDaLista = escolhido !== undefined && !lista.some((n) => n.id === escolhido);
   return (
     <select
       aria-label="Número de WhatsApp"
@@ -42,9 +41,7 @@ export function FiltroDeNumero({ filtros, aoMudar, classe }: Props) {
         </option>
       ))}
       {foraDaLista && (
-        <option value={escolhido}>
-          {rotuloDoEscolhido(numeros.data, escolhido)}
-        </option>
+        <option value={escolhido}>{rotuloDoEscolhido(numeros.data, escolhido)}</option>
       )}
     </select>
   );

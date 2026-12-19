@@ -16,32 +16,21 @@ export function TestarBusca() {
     buscar.mutate(pergunta.trim());
   }
   return (
-    <section
-      aria-labelledby="testar-busca"
-      className="max-w-3xl space-y-3 pt-2"
-    >
+    <section aria-labelledby="testar-busca" className="max-w-3xl space-y-3 pt-2">
       <div className="space-y-1">
         <h2 id="testar-busca" className="text-base font-semibold">
           Testar a busca
         </h2>
         <p className="text-sm text-muted-foreground">
-          Mostra o que o agente de Atendimento acharia nos materiais escolhidos
-          para ele.
+          Mostra o que o agente de Atendimento acharia nos materiais escolhidos para ele.
         </p>
       </div>
       <form onSubmit={enviar} className="flex flex-wrap items-end gap-2">
         <div className="min-w-0 flex-1 basis-64 space-y-1">
           <Label htmlFor="pergunta">Pergunta do cliente</Label>
-          <Input
-            id="pergunta"
-            value={pergunta}
-            onChange={(e) => setPergunta(e.target.value)}
-          />
+          <Input id="pergunta" value={pergunta} onChange={(e) => setPergunta(e.target.value)} />
         </div>
-        <Button
-          type="submit"
-          disabled={pergunta.trim() === "" || buscar.isPending}
-        >
+        <Button type="submit" disabled={pergunta.trim() === "" || buscar.isPending}>
           {buscar.isPending ? "Buscando…" : "Buscar trechos"}
         </Button>
       </form>

@@ -38,19 +38,12 @@ interface Opcoes {
   evolution?: SituacaoEvolution[];
 }
 
-function trocar(
-  tipo: "whatsapp" | "instagram",
-  conexoes: Conexao[],
-  latencia: number,
-) {
+function trocar(tipo: "whatsapp" | "instagram", conexoes: Conexao[], latencia: number) {
   return async ({ request }: { request: Request }) => {
     await delay(latencia);
     const { token } = (await request.json()) as { token: string };
     if (token.startsWith("ruim")) {
-      return HttpResponse.json(
-        { status: 422, title: "token invalido" },
-        { status: 422 },
-      );
+      return HttpResponse.json({ status: 422, title: "token invalido" }, { status: 422 });
     }
     const atual = conexoes.find((c) => c.tipo === tipo) ?? conexoesDeExemplo[0];
     return HttpResponse.json({ ...atual, situacao: "conectado" });
@@ -79,24 +72,15 @@ export function criarHandlersDeConexoes({
       await delay(latencia);
       return HttpResponse.json({ itens: conexoes });
     }),
-    http.put(
-      "*/v1/conexoes/whatsapp/token",
-      trocar("whatsapp", conexoes, latencia),
-    ),
-    http.put(
-      "*/v1/conexoes/instagram/token",
-      trocar("instagram", conexoes, latencia),
-    ),
+    http.put("*/v1/conexoes/whatsapp/token", trocar("whatsapp", conexoes, latencia)),
+    http.put("*/v1/conexoes/instagram/token", trocar("instagram", conexoes, latencia)),
     http.post("*/v1/conexoes/whatsapp/numeros", async ({ request }) => {
       await delay(latencia);
       const { phoneNumberId } = (await request.json()) as {
         phoneNumberId: string;
       };
       if (phoneNumberId === "999999") {
-        return HttpResponse.json(
-          { status: 409, title: "numero ja conectado" },
-          { status: 409 },
-        );
+        return HttpResponse.json({ status: 409, title: "numero ja conectado" }, { status: 409 });
       }
       return HttpResponse.json(
         {

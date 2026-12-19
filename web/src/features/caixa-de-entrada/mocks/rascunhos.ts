@@ -6,11 +6,7 @@ export type Rascunho = Omit<Mensagem, "id" | "enviadaEm" | "status"> & {
   status?: Mensagem["status"];
 };
 
-export const cliente = (
-  minutos: number,
-  texto: string | undefined,
-  tipo = "texto",
-): Rascunho => ({
+export const cliente = (minutos: number, texto: string | undefined, tipo = "texto"): Rascunho => ({
   direcao: "recebida",
   autor: "cliente",
   tipo,
@@ -25,11 +21,7 @@ export const ia = (minutos: number, texto: string): Rascunho => ({
   minutos,
   status: "lida",
 });
-export const humano = (
-  minutos: number,
-  texto: string,
-  nome: string,
-): Rascunho => ({
+export const humano = (minutos: number, texto: string, nome: string): Rascunho => ({
   direcao: "enviada",
   autor: "humano",
   autorNome: nome,
@@ -42,11 +34,7 @@ export const humano = (
 type Midia = NonNullable<Mensagem["midia"]>;
 
 // os arquivos destes exemplos saem de mocks/midias.ts, pelo mime
-export const midia = (
-  mime: string,
-  tamanho: number,
-  extra: Partial<Midia> = {},
-): Midia => ({
+export const midia = (mime: string, tamanho: number, extra: Partial<Midia> = {}): Midia => ({
   disponivel: true,
   mime,
   tamanho,

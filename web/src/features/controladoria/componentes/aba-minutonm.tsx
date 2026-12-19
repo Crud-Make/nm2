@@ -14,8 +14,7 @@ export function AbaMinutoNM({ pasta, minutas: Minutas }: Props) {
   if (pasta.contatos.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum contato ligado">
-        Ligue o contato do WhatsApp em Dados Pessoais para pedir e ver as
-        minutas aqui.
+        Ligue o contato do WhatsApp em Dados Pessoais para pedir e ver as minutas aqui.
       </EstadoVazio>
     );
   }
@@ -23,16 +22,8 @@ export function AbaMinutoNM({ pasta, minutas: Minutas }: Props) {
   return (
     <div className="space-y-6 py-2">
       {pasta.contatos.map((c) => (
-        <section
-          key={c.id}
-          aria-label={`Minutas de ${c.nome}`}
-          className="space-y-2"
-        >
-          {varios && (
-            <h3 className="text-xs font-medium text-muted-foreground">
-              {c.nome}
-            </h3>
-          )}
+        <section key={c.id} aria-label={`Minutas de ${c.nome}`} className="space-y-2">
+          {varios && <h3 className="text-xs font-medium text-muted-foreground">{c.nome}</h3>}
           <Minutas contatoId={c.id} />
         </section>
       ))}

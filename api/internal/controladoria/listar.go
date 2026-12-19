@@ -25,6 +25,7 @@ const (
 type Filtros struct {
 	Busca, Area, Status  string
 	Advogado, Estagiario pgtype.UUID
+	Grupo                pgtype.UUID // spec 092
 	SomenteAtivas        bool
 	ComAudiencia         bool
 	ComPrazoFatal        bool
@@ -47,7 +48,7 @@ type Pagina struct {
 func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagina, error) {
 	linhas, err := db.New(b).ListarClientes(ctx, db.ListarClientesParams{
 		TenantID: tenantID, Area: textoOuNulo(f.Area), Status: textoOuNulo(f.Status), AdvogadoID: f.Advogado,
-		EstagiarioID: f.Estagiario, SomenteAtivas: f.SomenteAtivas,
+		EstagiarioID: f.Estagiario, GrupoID: f.Grupo, SomenteAtivas: f.SomenteAtivas,
 		ComAudiencia: f.ComAudiencia, ComPrazoFatal: f.ComPrazoFatal, ComDocumentoPendente: f.ComDocumentoPendente, Busca: textoOuNulo(termoDeBusca(f.Busca)),
 		FinalizadasSemana: f.FinalizadasSemana, PrecisamAtencao: f.PrecisamAtencao, OrdemCriacao: f.OrdemCriacao,
 		Limite: f.PorPagina, Deslocamento: (f.Pagina - 1) * f.PorPagina,
@@ -59,7 +60,7 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagi
 	for _, l := range linhas {
 		p.Total = l.Total
 		p.Itens = append(p.Itens, ClienteDaCarteira{
-			ID: l.ID.String(), Nome: l.Nome, CpfCnpj: l.CpfCnpj.String, Area: l.Area.String, Status: l.Status, Cor: l.Cor.String,
+			ID: l.ID.String(), Nome: l.Nome, CpfCnpj: l.CpfCnpj.String, Area: l.Area.String, Status: l.Status, Cor: l.Cor.String, GrupoID: uuidOuVazio(l.GrupoID),
 			Advogado: responsavel(l.AdvogadoID, l.AdvogadoNome.String), Processos: l.Processos,
 			Estagiario:       responsavel(l.EstagiarioID, l.EstagiarioNome.String),
 			Barema:           progresso(l.BaremaRecebidos, l.BaremaTotal),
@@ -99,7 +100,8 @@ func filtrosDaURL(r *http.Request) (Filtros, bool) {
 	q := r.URL.Query()
 	f := Filtros{Busca: q.Get("busca"), Area: q.Get("area"), Status: q.Get("status"), Pagina: 1, PorPagina: porPaginaPadrao}
 	ok := utf8.RuneCountInString(f.Busca) <= buscaMax && (f.Area == "" || areaFormato(f.Area)) && (f.Status == "" || status[f.Status])
-	ok = ok && uuidOpcional(q.Get("advogado"), &f.Advogado) && uuidOpcional(q.Get("estagiario"), &f.Estagiario)
+	ok = ok && uuidOpcional(q.Get("advogado"), &f.Advogado) && uuidOpcional(q.Get("estagiario"), &f.Estagiario) &&
+		uuidOpcional(q.Get("grupo"), &f.Grupo)
 	marcar, focoOK := focos[q.Get("foco")]
 	ordem := q.Get("ordem")
 	ok = ok && focoOK && (ordem == "" || ordem == "nome" || ordem == "criacao")
@@ -108,6 +110,14 @@ func filtrosDaURL(r *http.Request) (Filtros, bool) {
 	}
 	f.OrdemCriacao = ordem == "criacao"
 	return f, ok && inteiro(q.Get("pagina"), 1, 1<<20, &f.Pagina) && inteiro(q.Get("porPagina"), 1, porPaginaMax, &f.PorPagina)
+}
+
+// uuidOuVazio devolve "" para o uuid nulo (campo omitido no JSON).
+func uuidOuVazio(u pgtype.UUID) string {
+	if !u.Valid {
+		return ""
+	}
+	return u.String()
 }
 
 func uuidOpcional(s string, destino *pgtype.UUID) bool {

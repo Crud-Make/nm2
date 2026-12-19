@@ -16,10 +16,7 @@ const CICLO = {
 function porMes(lista: Custo[], moeda: "BRL" | "USD") {
   return lista
     .filter((c) => c.ativo && c.moeda === moeda && c.valor !== undefined)
-    .reduce(
-      (soma, c) => soma + (c.valor ?? 0) / (c.ciclo === "anual" ? 12 : 1),
-      0,
-    );
+    .reduce((soma, c) => soma + (c.valor ?? 0) / (c.ciclo === "anual" ? 12 : 1), 0);
 }
 
 function quando(c: Custo) {
@@ -46,24 +43,19 @@ export function Servicos() {
             {dinheiro(porMes(lista, "BRL"))}
           </span>
           {porMes(lista, "USD") > 0 && (
-            <span className="ml-2 text-sm tabular-nums text-muted-foreground">
+            <span className="ml-2 text-sm text-muted-foreground tabular-nums">
               + {dinheiro(porMes(lista, "USD"), "USD")}
             </span>
           )}
         </p>
-        <Button
-          className="ml-auto shrink-0"
-          onClick={() => setEmEdicao("novo")}
-        >
+        <Button className="ml-auto shrink-0" onClick={() => setEmEdicao("novo")}>
           Novo custo
         </Button>
       </div>
       {semValor > 0 && (
         <p className="text-sm text-muted-foreground">
-          {semValor === 1
-            ? "1 serviço em uso está"
-            : `${semValor} serviços em uso estão`}{" "}
-          sem valor informado; o total acima está incompleto.
+          {semValor === 1 ? "1 serviço em uso está" : `${semValor} serviços em uso estão`} sem valor
+          informado; o total acima está incompleto.
         </p>
       )}
       {emEdicao && (
@@ -76,8 +68,7 @@ export function Servicos() {
       <EstadoDaConsulta consulta={servicos} oQue="os custos" />
       {servicos.data?.length === 0 && (
         <EstadoVazio titulo="Nenhum custo registrado">
-          Registre os serviços que mantêm a plataforma no ar e quanto cada um
-          custa.
+          Registre os serviços que mantêm a plataforma no ar e quanto cada um custa.
         </EstadoVazio>
       )}
       {lista.length > 0 && (
@@ -88,9 +79,7 @@ export function Servicos() {
                 <p className="font-medium">
                   {c.servico}
                   {!c.ativo && (
-                    <span className="ml-2 text-xs text-muted-foreground">
-                      não utilizado
-                    </span>
+                    <span className="ml-2 text-xs text-muted-foreground">não utilizado</span>
                   )}
                 </p>
                 <p className="text-xs text-muted-foreground">
@@ -110,8 +99,7 @@ export function Servicos() {
                 className="text-destructive"
                 disabled={apagar.isPending}
                 onClick={() => {
-                  if (window.confirm(`Remover ${c.servico}?`))
-                    apagar.mutate(c.id);
+                  if (window.confirm(`Remover ${c.servico}?`)) apagar.mutate(c.id);
                 }}
               >
                 Remover

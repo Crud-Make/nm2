@@ -98,9 +98,7 @@ function FiltrosDeContato({ filtros, aoMudar }: Props) {
           type="button"
           aria-pressed={soParadas}
           className={estiloDoChip(soParadas)}
-          onClick={() =>
-            aoMudar({ parada: soParadas ? undefined : 1, conversa: undefined })
-          }
+          onClick={() => aoMudar({ parada: soParadas ? undefined : 1, conversa: undefined })}
         >
           Paradas
         </button>
@@ -117,9 +115,7 @@ function FiltroDeConsulta({ filtros, aoMudar }: Props) {
       type="button"
       aria-pressed={ligado}
       className={estiloDoChip(ligado)}
-      onClick={() =>
-        aoMudar({ comConsulta: ligado ? undefined : 1, conversa: undefined })
-      }
+      onClick={() => aoMudar({ comConsulta: ligado ? undefined : 1, conversa: undefined })}
     >
       Com consulta aberta
     </button>
@@ -160,11 +156,7 @@ export function Filtros({ filtros, aoMudar }: Props) {
   );
 }
 
-function LinhaDeFiltros({
-  filtros,
-  aoMudar,
-  aoLimpar,
-}: Props & { aoLimpar: () => void }) {
+function LinhaDeFiltros({ filtros, aoMudar, aoLimpar }: Props & { aoLimpar: () => void }) {
   const soNaoLidas = filtros.naoLidas === 1;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -177,31 +169,19 @@ function LinhaDeFiltros({
       >
         Só não lidas
       </button>
-      <Chip
-        ligado={filtros.favoritas === 1}
-        aoMudar={(v) => aoMudar({ favoritas: v })}
-      >
+      <Chip ligado={filtros.favoritas === 1} aoMudar={(v) => aoMudar({ favoritas: v })}>
         Favoritas
       </Chip>
-      <Chip
-        ligado={filtros.esperando === 1}
-        aoMudar={(v) => aoMudar({ esperando: v })}
-      >
+      <Chip ligado={filtros.esperando === 1} aoMudar={(v) => aoMudar({ esperando: v })}>
         Esperando
       </Chip>
-      <Chip
-        ligado={filtros.arquivadas === 1}
-        aoMudar={(v) => aoMudar({ arquivadas: v })}
-      >
+      <Chip ligado={filtros.arquivadas === 1} aoMudar={(v) => aoMudar({ arquivadas: v })}>
         Arquivadas
       </Chip>
       <FiltroDeNumero
         filtros={filtros}
         aoMudar={aoMudar}
-        classe={cn(
-          estiloDoChip(filtros.numero !== undefined),
-          "max-w-44 bg-transparent",
-        )}
+        classe={cn(estiloDoChip(filtros.numero !== undefined), "max-w-44 bg-transparent")}
       />
       <FiltroDeEtiquetas
         filtros={filtros}
@@ -211,10 +191,7 @@ function LinhaDeFiltros({
       <FiltroDeAgente
         filtros={filtros}
         aoMudar={aoMudar}
-        classe={cn(
-          estiloDoChip(filtros.agente !== undefined),
-          "max-w-44 bg-transparent",
-        )}
+        classe={cn(estiloDoChip(filtros.agente !== undefined), "max-w-44 bg-transparent")}
       />
       {haFiltro(filtros) && (
         <button

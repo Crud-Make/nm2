@@ -11,12 +11,7 @@ interface Props {
   admin: boolean;
 }
 
-export function CartaoDoColaborador({
-  pessoa,
-  concluidas,
-  carregando,
-  admin,
-}: Props) {
+export function CartaoDoColaborador({ pessoa, concluidas, carregando, admin }: Props) {
   return (
     <li className="flex items-center gap-3 rounded-lg border bg-card p-4">
       <span
@@ -26,14 +21,10 @@ export function CartaoDoColaborador({
         {iniciais(pessoa.nome)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
-          {nomeVisivel(pessoa.nome)}
-        </p>
+        <p className="truncate text-sm font-medium">{nomeVisivel(pessoa.nome)}</p>
         <p className="text-xs text-muted-foreground">
           {rotuloDoPapel(pessoa.papel)}
-          {!admin &&
-            pessoa.areas.length > 0 &&
-            ` · ${pessoa.areas.map(rotuloDaArea).join(", ")}`}
+          {!admin && pessoa.areas.length > 0 && ` · ${pessoa.areas.map(rotuloDaArea).join(", ")}`}
         </p>
         {admin && <AreasDoColaborador pessoa={pessoa} />}
       </div>
@@ -42,13 +33,7 @@ export function CartaoDoColaborador({
   );
 }
 
-function Contagem({
-  valor,
-  carregando,
-}: {
-  valor: number | undefined;
-  carregando: boolean;
-}) {
+function Contagem({ valor, carregando }: { valor: number | undefined; carregando: boolean }) {
   if (carregando) return <Esqueleto className="h-5 w-8 shrink-0" />;
   if (valor === undefined) return <Indisponivel />;
   return (

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  duracaoCurta,
-  motivoDoEnvioBloqueado,
-  relogioDaJanela,
-} from "./janela";
+import { duracaoCurta, motivoDoEnvioBloqueado, relogioDaJanela } from "./janela";
 
 const agora = Date.parse("2026-10-23T12:00:00Z");
 const em = (min: number) => new Date(agora + min * 60_000).toISOString();
@@ -22,14 +18,10 @@ describe("relogioDaJanela", () => {
       emDestaque: false,
     });
     expect(relogioDaJanela(em(120), agora)?.emDestaque).toBe(true);
-    expect(relogioDaJanela(em(35), agora)?.texto).toBe(
-      "Janela fecha em 35 min",
-    );
+    expect(relogioDaJanela(em(35), agora)?.texto).toBe("Janela fecha em 35 min");
   });
   it("menos de 1 min", () => {
-    expect(
-      relogioDaJanela(new Date(agora + 30_000).toISOString(), agora),
-    ).toEqual({
+    expect(relogioDaJanela(new Date(agora + 30_000).toISOString(), agora)).toEqual({
       texto: "Janela fecha em menos de 1 min",
       emDestaque: true,
     });
@@ -47,9 +39,7 @@ describe("motivoDoEnvioBloqueado", () => {
     );
   });
   it("cliente que nunca escreveu", () => {
-    expect(motivoDoEnvioBloqueado(undefined, agora)).toContain(
-      "ainda não escreveu",
-    );
+    expect(motivoDoEnvioBloqueado(undefined, agora)).toContain("ainda não escreveu");
   });
 });
 

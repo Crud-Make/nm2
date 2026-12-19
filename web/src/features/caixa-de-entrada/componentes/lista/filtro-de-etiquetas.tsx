@@ -12,11 +12,7 @@ interface Props {
 
 const ID_DO_PAINEL = "filtro-de-etiquetas";
 
-export function FiltroDeEtiquetas({
-  filtros,
-  aoMudar,
-  classe,
-}: Props & { classe: string }) {
+export function FiltroDeEtiquetas({ filtros, aoMudar, classe }: Props & { classe: string }) {
   const { aberto, area, alternar } = usePopover();
   const total = filtros.etiquetas?.length ?? 0;
   return (
@@ -37,18 +33,12 @@ export function FiltroDeEtiquetas({
 }
 
 // a escolhida que já não está em uso continua na lista para poder desmarcar
-function opcoes(
-  emUso: readonly string[],
-  escolhidas: readonly string[],
-): string[] {
+function opcoes(emUso: readonly string[], escolhidas: readonly string[]): string[] {
   const todas = [...emUso, ...escolhidas.filter((e) => !emUso.includes(e))];
   return todas.toSorted((a, b) => a.localeCompare(b, "pt-BR"));
 }
 
-function alternarEtiqueta(
-  filtros: FiltrosDaCaixa,
-  etiqueta: string,
-): Partial<FiltrosDaCaixa> {
+function alternarEtiqueta(filtros: FiltrosDaCaixa, etiqueta: string): Partial<FiltrosDaCaixa> {
   const atuais = filtros.etiquetas ?? [];
   const novas = atuais.includes(etiqueta)
     ? atuais.filter((e) => e !== etiqueta)
@@ -70,9 +60,7 @@ function PainelDeEtiquetas({ filtros, aoMudar }: Props) {
       aria-label="Filtrar por etiquetas"
       className="absolute top-full left-0 z-20 mt-2 w-64 rounded-xl border bg-card p-1.5 shadow-flutuante"
     >
-      {escolhidas.length > 1 && (
-        <ModoDasEtiquetas filtros={filtros} aoMudar={aoMudar} />
-      )}
+      {escolhidas.length > 1 && <ModoDasEtiquetas filtros={filtros} aoMudar={aoMudar} />}
       <ConteudoDoPainel
         consulta={emUso}
         escolhidas={escolhidas}
@@ -89,17 +77,12 @@ interface ConteudoProps {
 }
 
 function ConteudoDoPainel({ consulta, escolhidas, aoAlternar }: ConteudoProps) {
-  if (consulta.isPending)
-    return <p className="px-2.5 py-2 text-[13px]">Carregando etiquetas…</p>;
+  if (consulta.isPending) return <p className="px-2.5 py-2 text-[13px]">Carregando etiquetas…</p>;
   if (consulta.isError) {
     return (
       <p role="alert" className="px-2.5 py-2 text-[13px] text-destructive">
         Não foi possível carregar as etiquetas.{" "}
-        <button
-          type="button"
-          className="underline"
-          onClick={() => void consulta.refetch()}
-        >
+        <button type="button" className="underline" onClick={() => void consulta.refetch()}>
           Tentar de novo
         </button>
       </p>
@@ -107,11 +90,7 @@ function ConteudoDoPainel({ consulta, escolhidas, aoAlternar }: ConteudoProps) {
   }
   const lista = opcoes(consulta.data, escolhidas);
   if (lista.length === 0) {
-    return (
-      <p className="px-2.5 py-2 text-[13px] text-muted-foreground">
-        Nenhuma etiqueta ainda
-      </p>
-    );
+    return <p className="px-2.5 py-2 text-[13px] text-muted-foreground">Nenhuma etiqueta ainda</p>;
   }
   return (
     <ul className="max-h-64 overflow-y-auto">
@@ -140,11 +119,7 @@ const modos = [
 // E é o padrão: a conversa tem todas as escolhidas; OU: pelo menos uma (spec 012, item 11)
 function ModoDasEtiquetas({ filtros, aoMudar }: Props) {
   return (
-    <div
-      role="group"
-      aria-label="Combinar etiquetas"
-      className="flex gap-1 border-b p-1 pb-2"
-    >
+    <div role="group" aria-label="Combinar etiquetas" className="flex gap-1 border-b p-1 pb-2">
       {modos.map(({ valor, rotulo }) => (
         <button
           key={rotulo}

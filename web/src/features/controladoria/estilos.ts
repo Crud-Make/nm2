@@ -149,8 +149,7 @@ const VERMELHO = "bg-destructive text-white";
 const AZUL = "bg-primary text-primary-foreground";
 const AMARELO = "bg-atencao text-white";
 const VERDE = "bg-emerald-600 text-white";
-const CINZA =
-  "bg-transparent text-muted-foreground ring-1 ring-inset ring-muted-foreground/40";
+const CINZA = "bg-transparent text-muted-foreground ring-1 ring-inset ring-muted-foreground/40";
 
 // 6 etapas em 5 grupos de cor (spec 031, cenário 8; NM ONE status-cliente.ts:9-75)
 export const STATUS: Record<Status, EstiloDoStatus> = {
@@ -193,13 +192,9 @@ export function iniciais(nome: string) {
 
 export function formatarDocumento(digitos: string | undefined) {
   if (digitos === undefined || digitos === "") return "CPF não informado";
-  if (digitos.length === 11)
-    return digitos.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
+  if (digitos.length === 11) return digitos.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, "$1.$2.$3-$4");
   if (digitos.length === 14) {
-    return digitos.replace(
-      /(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/,
-      "$1.$2.$3/$4-$5",
-    );
+    return digitos.replace(/(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})/, "$1.$2.$3/$4-$5");
   }
   return digitos;
 }

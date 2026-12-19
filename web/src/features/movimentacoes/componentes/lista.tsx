@@ -50,7 +50,9 @@ export function ListaDeMovimentacoes({
           >
             <option value="">Todas as caixas</option>
             {(caixas.data ?? []).map((c) => (
-              <option key={c.id} value={c.id}>{c.nome}</option>
+              <option key={c.id} value={c.id}>
+                {c.nome}
+              </option>
             ))}
           </select>
         )}

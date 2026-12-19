@@ -23,8 +23,7 @@ function formulario(campos: Record<string, string | Blob>): FormData {
 export function useModelos() {
   return useQuery({
     queryKey: chaves.modelos,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/modelos-peca"), "listar modelos").itens,
+    queryFn: async () => exigir(await cliente.GET("/v1/modelos-peca"), "listar modelos").itens,
   });
 }
 
@@ -35,13 +34,11 @@ export function useSubirModelo() {
       exigir(
         await cliente.POST("/v1/modelos-peca", {
           body: { nome, arquivo },
-          bodySerializer: (corpo) =>
-            formulario({ nome: corpo.nome, arquivo: corpo.arquivo }),
+          bodySerializer: (corpo) => formulario({ nome: corpo.nome, arquivo: corpo.arquivo }),
         }),
         "subir modelo",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
   });
 }
 
@@ -52,11 +49,9 @@ export function useDesativarModelo() {
       const { response } = await cliente.DELETE("/v1/modelos-peca/{id}", {
         params: { path: { id } },
       });
-      if (!response.ok)
-        throw new ErroDaApi(response.status, undefined, "desativar modelo");
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "desativar modelo");
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
   });
 }
 
@@ -72,9 +67,7 @@ export function useDocumentos(contatoId: string) {
         "listar documentos",
       ).itens,
     refetchInterval: (consulta) =>
-      consulta.state.data?.some((d) => d.estado === "extraindo") === true
-        ? 4000
-        : false,
+      consulta.state.data?.some((d) => d.estado === "extraindo") === true ? 4000 : false,
   });
 }
 
@@ -90,8 +83,7 @@ export function useSubirDocumento(contatoId: string) {
         }),
         "subir documento",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
 }
 
@@ -99,13 +91,7 @@ export function useSubirDocumento(contatoId: string) {
 export function useEnviarMidia(contatoId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({
-      arquivo,
-      titulo,
-    }: {
-      arquivo: File;
-      titulo: string;
-    }) =>
+    mutationFn: async ({ arquivo, titulo }: { arquivo: File; titulo: string }) =>
       exigirComDetalhe(
         await cliente.POST("/v1/contatos/{id}/documentos-minuta/midia", {
           params: { path: { id: contatoId } },
@@ -119,8 +105,7 @@ export function useEnviarMidia(contatoId: string) {
         }),
         "enviar áudio ou vídeo",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
 }
 
@@ -145,8 +130,7 @@ export function useColarTexto(contatoId: string) {
         }),
         "colar texto",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
 }
 
@@ -162,8 +146,7 @@ export function useBaixarLink(contatoId: string) {
         }),
         "baixar link",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
 }
 
@@ -176,8 +159,7 @@ export function useTimbrado() {
         parseAs: "blob",
       });
       if (response.status === 404) return null;
-      if (!response.ok)
-        throw new ErroDaApi(response.status, undefined, "ler timbrado");
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "ler timbrado");
       return URL.createObjectURL(await response.blob());
     },
   });
@@ -194,8 +176,7 @@ export function useTrocarTimbrado() {
         }),
         "trocar timbrado",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.timbrado }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.timbrado }),
   });
 }
 
@@ -211,7 +192,6 @@ export function useMarcarSigilo(contatoId: string) {
         }),
         "marcar sigilo",
       ),
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
 }

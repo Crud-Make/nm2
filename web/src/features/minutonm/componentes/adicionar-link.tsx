@@ -11,10 +11,8 @@ import { FormularioDeOrigem } from "./formulario-de-origem";
 
 // 422: o servidor diz por que não baixou (privado, inacessível, grande demais, sem texto, tipo)
 function avisoDoErro(erro: unknown): string {
-  if (ehStatus(erro, 422))
-    return detalheDoErro(erro) ?? "Não foi possível baixar este link.";
-  if (ehStatus(erro, 429))
-    return "Muitos links seguidos. Espere um minuto e tente de novo.";
+  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "Não foi possível baixar este link.";
+  if (ehStatus(erro, 429)) return "Muitos links seguidos. Espere um minuto e tente de novo.";
   return "Não foi possível baixar o link. Confira a conexão e tente de novo.";
 }
 

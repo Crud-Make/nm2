@@ -18,18 +18,11 @@ export function RodapeDeJanelaFechada({ conversa, envio }: Props) {
   const [aberto, setAberto] = useState(false);
   const comTemplate = conversa.canal === "whatsapp";
   return (
-    <footer
-      role="status"
-      className="shrink-0 border-t bg-muted px-5 py-3 text-sm"
-    >
-      {conversa.clienteBloqueado === true && (
-        <AvisoDeBloqueio bloqueio={envio.bloqueio} />
-      )}
+    <footer role="status" className="shrink-0 border-t bg-muted px-5 py-3 text-sm">
+      {conversa.clienteBloqueado === true && <AvisoDeBloqueio bloqueio={envio.bloqueio} />}
       <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-center text-texto-2">
         {motivoDoEnvioBloqueado(conversa.janelaAbertaAte)}
-        {comTemplate && !aberto && (
-          <Button onClick={() => setAberto(true)}>Enviar template</Button>
-        )}
+        {comTemplate && !aberto && <Button onClick={() => setAberto(true)}>Enviar template</Button>}
       </div>
       {comTemplate && aberto && (
         <EnvioDeTemplate

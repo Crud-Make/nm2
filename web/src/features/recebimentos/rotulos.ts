@@ -11,7 +11,6 @@ export function referencia(r: {
   numeroBeneficio?: string;
   numeroProcesso?: string;
 }): string {
-  const texto =
-    r.tipo === "administrativo" ? r.numeroBeneficio : r.numeroProcesso;
+  const texto = r.tipo === "administrativo" ? r.numeroBeneficio : r.numeroProcesso;
   return texto === undefined || texto === "" ? "—" : texto;
 }

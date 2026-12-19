@@ -38,15 +38,9 @@ export function Historico({ conversa, euId, temNaoLidas, envio }: Props) {
     );
   }
   // as páginas chegam da mais recente para trás; o chat mostra da mais antiga para a mais recente
-  const recebidas = consulta.data.pages
-    .flatMap((pagina) => pagina.itens)
-    .toReversed();
+  const recebidas = consulta.data.pages.flatMap((pagina) => pagina.itens).toReversed();
   const mensagens = [...recebidas, ...envio.otimistas];
-  if (
-    mensagens.length === 0 &&
-    notas.length === 0 &&
-    conversa.atendimento !== "aguardando_humano"
-  )
+  if (mensagens.length === 0 && notas.length === 0 && conversa.atendimento !== "aguardando_humano")
     return <EstadoVazio titulo="Sem mensagens nesta conversa" />;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta;
   return (
@@ -85,16 +79,7 @@ interface ListaProps extends Props {
 }
 
 function ListaDeMensagens(props: ListaProps) {
-  const {
-    conversa,
-    euId,
-    notas,
-    temNaoLidas,
-    envio,
-    mensagens,
-    haAnteriores,
-    carregando,
-  } = props;
+  const { conversa, euId, notas, temNaoLidas, envio, mensagens, haAnteriores, carregando } = props;
   const ultima = mensagens.at(-1);
   const { caixa, aoRolar, pedirAnteriores } = useRolagemDoHistorico({
     primeiraId: mensagens[0]?.id,
@@ -105,14 +90,8 @@ function ListaDeMensagens(props: ListaProps) {
   useMarcarComoLidaAoVer(conversa.id, temNaoLidas, ultima?.enviadaEm);
 
   return (
-    <div
-      ref={caixa}
-      onScroll={aoRolar}
-      className="h-full overflow-y-auto px-3 pt-2 pb-6 md:px-6"
-    >
-      {haAnteriores && (
-        <BotaoAnteriores carregando={carregando} aoPedir={pedirAnteriores} />
-      )}
+    <div ref={caixa} onScroll={aoRolar} className="h-full overflow-y-auto px-3 pt-2 pb-6 md:px-6">
+      {haAnteriores && <BotaoAnteriores carregando={carregando} aoPedir={pedirAnteriores} />}
       <CartaoDaPassagem
         conversa={conversa}
         euId={euId}
@@ -124,9 +103,7 @@ function ListaDeMensagens(props: ListaProps) {
             <NotaNoHistorico key={item.nota.id} nota={item.nota} />
           ) : (
             <Fragment key={item.linha.mensagem.id}>
-              {item.linha.abreODia && (
-                <SeparadorDoDia iso={item.linha.mensagem.enviadaEm} />
-              )}
+              {item.linha.abreODia && <SeparadorDoDia iso={item.linha.mensagem.enviadaEm} />}
               <BalaoDeMensagem
                 linha={item.linha}
                 aoTentarDeNovo={envio.tentarDeNovo(item.linha.mensagem)}
@@ -149,21 +126,10 @@ function SeparadorDoDia({ iso }: { iso: string }) {
   );
 }
 
-function BotaoAnteriores({
-  carregando,
-  aoPedir,
-}: {
-  carregando: boolean;
-  aoPedir: () => void;
-}) {
+function BotaoAnteriores({ carregando, aoPedir }: { carregando: boolean; aoPedir: () => void }) {
   return (
     <div className="mb-3 text-center">
-      <Button
-        variante="fantasma"
-        className="h-8"
-        disabled={carregando}
-        onClick={aoPedir}
-      >
+      <Button variante="fantasma" className="h-8" disabled={carregando} onClick={aoPedir}>
         {carregando ? "Carregando…" : "Carregar mensagens anteriores"}
       </Button>
     </div>

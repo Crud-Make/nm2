@@ -9,10 +9,7 @@ export function useTemplatesAprovados(ativo: boolean) {
     queryKey: ["templates-aprovados"],
     enabled: ativo,
     queryFn: async () => {
-      const { itens } = exigir(
-        await cliente.GET("/v1/templates"),
-        "listar templates",
-      );
+      const { itens } = exigir(await cliente.GET("/v1/templates"), "listar templates");
       return itens.filter((t) => t.situacao === "aprovado");
     },
   });

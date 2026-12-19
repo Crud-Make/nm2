@@ -6,8 +6,7 @@ import type { FiltroTipo, Filtros } from "../indicadores";
 import { SELETOR } from "./campo";
 
 function tipoDe(valor: string): FiltroTipo {
-  if (valor === "administrativo" || valor === "rpv" || valor === "precatorio")
-    return valor;
+  if (valor === "administrativo" || valor === "rpv" || valor === "precatorio") return valor;
   return "todos";
 }
 
@@ -27,10 +26,7 @@ export function FiltrosDeRecebimentos({ filtros, aoMudar }: Props) {
   return (
     <div className="flex flex-wrap gap-3 print:hidden">
       <Busca valor={filtros.busca} aoMudar={(busca) => aoMudar({ busca })} />
-      <SeletorDeTipo
-        tipo={filtros.tipo}
-        aoMudar={(tipo) => aoMudar({ tipo })}
-      />
+      <SeletorDeTipo tipo={filtros.tipo} aoMudar={(tipo) => aoMudar({ tipo })} />
       <SeletorDeColaborador
         id={filtros.responsavelId}
         aoMudar={(responsavelId) => aoMudar({ responsavelId })}
@@ -58,10 +54,7 @@ function Busca(p: { valor: string; aoMudar: (valor: string) => void }) {
   );
 }
 
-function SeletorDeTipo(p: {
-  tipo: FiltroTipo;
-  aoMudar: (tipo: FiltroTipo) => void;
-}) {
+function SeletorDeTipo(p: { tipo: FiltroTipo; aoMudar: (tipo: FiltroTipo) => void }) {
   return (
     <select
       aria-label="Tipo"
@@ -78,10 +71,7 @@ function SeletorDeTipo(p: {
   );
 }
 
-function SeletorDeColaborador(p: {
-  id: string;
-  aoMudar: (id: string) => void;
-}) {
+function SeletorDeColaborador(p: { id: string; aoMudar: (id: string) => void }) {
   const equipe = useEquipe();
   return (
     <select

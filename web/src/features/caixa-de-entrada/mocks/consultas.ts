@@ -69,13 +69,9 @@ export function criarConsultas(): Consultas {
   return new Map([["c-joao", [consultaAberta(), consultaResolvida()]]]);
 }
 
-export function temConsultaAberta(
-  consultas: Consultas,
-  conversaId: string,
-): boolean {
+export function temConsultaAberta(consultas: Consultas, conversaId: string): boolean {
   return (consultas.get(conversaId) ?? []).some(
-    (c) =>
-      c.status === "aguardando_equipe" || c.status === "aguardando_cliente",
+    (c) => c.status === "aguardando_equipe" || c.status === "aguardando_cliente",
   );
 }
 
@@ -85,19 +81,11 @@ const STATUS_DEPOIS: Record<Acao, Consulta["status"]> = {
   assumir: "assumida",
 };
 
-function lerResposta(
-  corpo: unknown,
-): { acao: Acao; texto: string } | undefined {
+function lerResposta(corpo: unknown): { acao: Acao; texto: string } | undefined {
   if (typeof corpo !== "object" || corpo === null) return undefined;
-  if (
-    !("acao" in corpo) ||
-    !("texto" in corpo) ||
-    typeof corpo.texto !== "string"
-  )
+  if (!("acao" in corpo) || !("texto" in corpo) || typeof corpo.texto !== "string")
     return undefined;
-  const acao = Object.keys(STATUS_DEPOIS).find(
-    (a): a is Acao => a === corpo.acao,
-  );
+  const acao = Object.keys(STATUS_DEPOIS).find((a): a is Acao => a === corpo.acao);
   return acao === undefined ? undefined : { acao, texto: corpo.texto };
 }
 
@@ -127,12 +115,7 @@ function responder(
   return consulta;
 }
 
-export function handlersDeConsulta({
-  consultas,
-  conversas,
-  eu,
-  latencia,
-}: Opcoes) {
+export function handlersDeConsulta({ consultas, conversas, eu, latencia }: Opcoes) {
   return [
     http.get("*/v1/conversas/:id/consultas", async ({ params }) => {
       await delay(latencia);
@@ -142,9 +125,7 @@ export function handlersDeConsulta({
     }),
     http.post("*/v1/consultas/:id/responder", async ({ params, request }) => {
       await delay(latencia);
-      const consulta = [...consultas.values()]
-        .flat()
-        .find((c) => c.id === params.id);
+      const consulta = [...consultas.values()].flat().find((c) => c.id === params.id);
       if (consulta === undefined)
         return HttpResponse.json(
           { status: 404, title: "consulta nao encontrada" },
@@ -157,10 +138,7 @@ export function handlersDeConsulta({
         );
       const resposta = lerResposta(await request.json());
       if (resposta === undefined)
-        return HttpResponse.json(
-          { status: 400, title: "resposta invalida" },
-          { status: 400 },
-        );
+        return HttpResponse.json({ status: 400, title: "resposta invalida" }, { status: 400 });
       const conversa = conversas.find((c) => c.id === consulta.conversaId);
       if (resposta.acao === "assumir" && conversa !== undefined)
         Object.assign(conversa, { atendimento: "humano", assumidaPor: eu });

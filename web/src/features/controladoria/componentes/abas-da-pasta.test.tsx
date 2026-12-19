@@ -51,9 +51,7 @@ function montar(handlers: HttpHandler[], tela: ReactNode) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
-  render(
-    <QueryClientProvider client={queryClient}>{tela}</QueryClientProvider>,
-  );
+  render(<QueryClientProvider client={queryClient}>{tela}</QueryClientProvider>);
 }
 
 const tarefa = (extra: Partial<Tarefa>): Tarefa => ({
@@ -72,12 +70,12 @@ const tarefa = (extra: Partial<Tarefa>): Tarefa => ({
 describe("próxima providência da linha (cenários 7 e 39)", () => {
   it("só aparece com documentação completa", () => {
     const completo = { recebidos: 2, total: 2, percentual: 100 };
-    expect(
-      providenciaDaLinha({ status: "em_andamento", barema: completo }),
-    ).toBe("Iniciar Produção Jurídica");
-    expect(
-      providenciaDaLinha({ status: "pronto_para_protocolo", barema: completo }),
-    ).toBe("Protocolar");
+    expect(providenciaDaLinha({ status: "em_andamento", barema: completo })).toBe(
+      "Iniciar Produção Jurídica",
+    );
+    expect(providenciaDaLinha({ status: "pronto_para_protocolo", barema: completo })).toBe(
+      "Protocolar",
+    );
     expect(
       providenciaDaLinha({
         status: "em_andamento",
@@ -90,9 +88,7 @@ describe("próxima providência da linha (cenários 7 e 39)", () => {
         barema: { recebidos: 0, total: 0 },
       }),
     ).toBeNull();
-    expect(
-      providenciaDaLinha({ status: "concluido", barema: completo }),
-    ).toBeNull();
+    expect(providenciaDaLinha({ status: "concluido", barema: completo })).toBeNull();
   });
 });
 
@@ -117,9 +113,7 @@ describe("Visão 360º", () => {
             ],
           }),
         ),
-        http.get("*/v1/clientes/:id/anexos", () =>
-          HttpResponse.json({ itens: [] }),
-        ),
+        http.get("*/v1/clientes/:id/anexos", () => HttpResponse.json({ itens: [] })),
         http.get("*/v1/tarefas", () =>
           HttpResponse.json({
             itens: [tarefa({ prazo: "2026-11-10T15:00:00Z", fatal: true })],
@@ -129,12 +123,8 @@ describe("Visão 360º", () => {
       ],
       <Visao360 pasta={pasta} />,
     );
-    expect(
-      await screen.findByText("Juntar procuração", { selector: "strong" }),
-    ).toBeTruthy();
-    expect(
-      await screen.findByText(/0 processo\(s\) · 0 documento\(s\)/),
-    ).toBeTruthy();
+    expect(await screen.findByText("Juntar procuração", { selector: "strong" })).toBeTruthy();
+    expect(await screen.findByText(/0 processo\(s\) · 0 documento\(s\)/)).toBeTruthy();
     expect(screen.getByText(/apta para Produção Jurídica/)).toBeTruthy();
     expect(screen.getByText("Documento conferido: RG")).toBeTruthy();
     expect(screen.getByText("Tarefa criada: Juntar procuração")).toBeTruthy();
@@ -144,21 +134,13 @@ describe("Visão 360º", () => {
   it("erro mostra tentar de novo", async () => {
     montar(
       [
-        http.get("*/v1/clientes/:id/barema", () =>
-          HttpResponse.json({}, { status: 500 }),
-        ),
-        http.get("*/v1/clientes/:id/anexos", () =>
-          HttpResponse.json({ itens: [] }),
-        ),
-        http.get("*/v1/tarefas", () =>
-          HttpResponse.json({ itens: [], total: 0 }),
-        ),
+        http.get("*/v1/clientes/:id/barema", () => HttpResponse.json({}, { status: 500 })),
+        http.get("*/v1/clientes/:id/anexos", () => HttpResponse.json({ itens: [] })),
+        http.get("*/v1/tarefas", () => HttpResponse.json({ itens: [], total: 0 })),
       ],
       <Visao360 pasta={pasta} />,
     );
-    expect(
-      await screen.findByRole("button", { name: "Tentar de novo" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });
 
@@ -198,19 +180,13 @@ describe("aba Produção Jurídica", () => {
     const botao = await screen.findByRole("button", {
       name: "Iniciar Produção Jurídica",
     });
-    await waitFor(() =>
-      expect((botao as HTMLButtonElement).disabled).toBe(false),
-    );
+    await waitFor(() => expect((botao as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(botao);
     fireEvent.change(screen.getByLabelText("Tipo da demanda"), {
       target: { value: "BPC" },
     });
-    fireEvent.click(
-      screen.getByRole("button", { name: "Criar tarefa da produção" }),
-    );
-    expect(
-      await screen.findByText(/tarefa criada para o responsável/),
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Criar tarefa da produção" }));
+    expect(await screen.findByText(/tarefa criada para o responsável/)).toBeTruthy();
     expect(corpos).toEqual([
       {
         descricao: "Produção Jurídica — BPC (Cliente Exemplo)",
@@ -264,15 +240,9 @@ describe("aba Financeiro", () => {
 
   it("vazio diz que não há honorário", async () => {
     montar(
-      [
-        http.get("*/v1/honorarios", () =>
-          HttpResponse.json({ itens: [], total: 0 }),
-        ),
-      ],
+      [http.get("*/v1/honorarios", () => HttpResponse.json({ itens: [], total: 0 }))],
       <AbaFinanceiro pastaId={ID} />,
     );
-    expect(
-      await screen.findByText("Nenhum honorário nesta pasta"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Nenhum honorário nesta pasta")).toBeTruthy();
   });
 });

@@ -10,13 +10,7 @@ const estilos: Record<ConversaResumo["atendimento"], string> = {
   humano: "bg-canal-acento-suave text-canal-acento-texto",
 };
 
-export function SeloDeAtendimento({
-  conversa,
-  euId,
-}: {
-  conversa: ConversaResumo;
-  euId: string;
-}) {
+export function SeloDeAtendimento({ conversa, euId }: { conversa: ConversaResumo; euId: string }) {
   const quem = quemCuida(conversa, euId);
   if (quem === undefined) return null;
   return (

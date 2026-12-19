@@ -15,9 +15,7 @@ describe("handlersDeMidia (modo mock)", () => {
     const resposta = await pedir("c-joao-m2", "?baixar=true");
     expect(resposta.status).toBe(200);
     expect(resposta.headers.get("Content-Type")).toBe("application/pdf");
-    expect(resposta.headers.get("Content-Disposition")).toContain(
-      "contrato.pdf",
-    );
+    expect(resposta.headers.get("Content-Disposition")).toContain("contrato.pdf");
   });
 
   it("409 sem o arquivo e 404 sem mídia", async () => {

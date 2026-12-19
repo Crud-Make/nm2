@@ -16,11 +16,7 @@ const NOMES: Record<ServicoGoogle, string> = {
 };
 
 // Gmail (spec 067) e Google Drive do escritório; resultado é a volta do Google (?gmail=ok|erro, ?drive=ok|erro)
-export function CartaoGoogle(p: {
-  s: ServicoGoogle;
-  admin: boolean;
-  resultado?: "ok" | "erro";
-}) {
+export function CartaoGoogle(p: { s: ServicoGoogle; admin: boolean; resultado?: "ok" | "erro" }) {
   const nome = NOMES[p.s];
   const gmail = useServicoGoogle(p.s);
   const conectar = useConectarGoogle(p.s);
@@ -50,15 +46,11 @@ export function CartaoGoogle(p: {
         </p>
         <span />
         <div className="mt-2 flex gap-2 md:mt-0 md:justify-self-end">
-          {p.admin && d?.configurada === true &&
-            (!d.conectada || d.erro !== undefined) && (
-              <Button
-                disabled={conectar.isPending}
-                onClick={() => conectar.mutate()}
-              >
-                {d.conectada ? "Reconectar" : "Conectar com o Google"}
-              </Button>
-            )}
+          {p.admin && d?.configurada === true && (!d.conectada || d.erro !== undefined) && (
+            <Button disabled={conectar.isPending} onClick={() => conectar.mutate()}>
+              {d.conectada ? "Reconectar" : "Conectar com o Google"}
+            </Button>
+          )}
           {p.admin && d?.conectada === true && (
             <Button
               variante="contorno"

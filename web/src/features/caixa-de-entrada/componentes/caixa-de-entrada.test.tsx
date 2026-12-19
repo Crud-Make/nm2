@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
@@ -48,9 +42,12 @@ describe("abas (spec 012, itens 1 a 5)", () => {
   it("Fila, Minhas, Automático e Todas, nessa ordem, com o número de cada uma", async () => {
     montar({ aba: "fila" });
     const abas = await screen.findAllByRole("tab");
-    expect(
-      abas.map((a) => a.textContent?.replace(/\d+ conversas$/, "")),
-    ).toEqual(["Fila", "Minhas", "Automático", "Todas"]);
+    expect(abas.map((a) => a.textContent?.replace(/\d+ conversas$/, ""))).toEqual([
+      "Fila",
+      "Minhas",
+      "Automático",
+      "Todas",
+    ]);
     await waitFor(() =>
       expect(abas.map((a) => a.textContent)).toEqual([
         "Fila2 conversas",
@@ -90,9 +87,7 @@ describe("abas (spec 012, itens 1 a 5)", () => {
 describe("CaixaDeEntrada", () => {
   it("aba Fila mostra só quem o automático passou, com o motivo", async () => {
     montar({ aba: "fila" });
-    expect(
-      await screen.findByText("Cliente pediu para falar com uma pessoa"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Cliente pediu para falar com uma pessoa")).toBeTruthy();
     expect(screen.getByText("Cliente quer negociar honorários")).toBeTruthy();
     expect(screen.queryByText("João Pereira")).toBeNull();
   });
@@ -107,19 +102,13 @@ describe("CaixaDeEntrada", () => {
       name: "Assumir",
     });
     fireEvent.click(assumir ?? document.body);
-    expect(
-      await conversa.findByRole("button", { name: "Devolver ao automático" }),
-    ).toBeTruthy();
-    expect(
-      await conversa.findByRole("textbox", { name: "Mensagem" }),
-    ).toBeTruthy();
+    expect(await conversa.findByRole("button", { name: "Devolver ao automático" })).toBeTruthy();
+    expect(await conversa.findByRole("textbox", { name: "Mensagem" })).toBeTruthy();
   });
 
   it("conversa de outro atendente mostra quem assumiu, sem botão", async () => {
     montar({ aba: "todas", conversa: "c-carlos" });
-    const conversa = within(
-      await screen.findByRole("region", { name: /Conversa com/ }),
-    );
+    const conversa = within(await screen.findByRole("region", { name: /Conversa com/ }));
     expect(await conversa.findByText("Dr. Paulo assumiu")).toBeTruthy();
     expect(conversa.queryByRole("button", { name: "Assumir" })).toBeNull();
   });
@@ -127,9 +116,7 @@ describe("CaixaDeEntrada", () => {
   // spec 012, item 6: aba desconhecida na URL abre a Fila com aviso
   it("aba inválida mostra o aviso; aba válida não", async () => {
     const { unmount } = montar({ aba: "fila", abaInvalida: 1 });
-    const aviso = await screen.findByText(
-      "A aba do link não existe; abrimos a Fila.",
-    );
+    const aviso = await screen.findByText("A aba do link não existe; abrimos a Fila.");
     expect(aviso.getAttribute("role")).toBe("status");
     unmount();
     montar({ aba: "fila" });

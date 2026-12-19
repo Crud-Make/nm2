@@ -30,9 +30,7 @@ function trocarPelaSeta(
   const passo = evento.key === "ArrowRight" ? 1 : -1;
   const proxima = abas[(i + passo + abas.length) % abas.length]?.valor ?? ativa;
   aoMudar(proxima);
-  evento.currentTarget
-    .querySelector<HTMLButtonElement>(`[data-aba="${proxima}"]`)
-    ?.focus();
+  evento.currentTarget.querySelector<HTMLButtonElement>(`[data-aba="${proxima}"]`)?.focus();
 }
 
 export function Abas({ ativa, filtros, aoMudar, idDoPainel }: Props) {

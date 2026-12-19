@@ -32,7 +32,15 @@ const avisos: Aviso[] = [
 
 const servidor = setupServer(
   http.get("*/v1/avisos/contagem", () => HttpResponse.json({ abertos: avisos.length })),
-  http.get("*/v1/eu", () => HttpResponse.json({ id: "u1", nome: "Ana", email: "ana@x.com", papel: "admin", escritorio: "e" })),
+  http.get("*/v1/eu", () =>
+    HttpResponse.json({
+      id: "u1",
+      nome: "Ana",
+      email: "ana@x.com",
+      papel: "admin",
+      escritorio: "e",
+    }),
+  ),
   http.get("*/v1/avisos", () => HttpResponse.json({ itens: avisos })),
   http.get("*/v1/chat/mencoes", () => HttpResponse.json({ itens: [], total: 0 })),
 );
@@ -42,14 +50,21 @@ afterAll(() => servidor.close());
 
 const montar = (ui: React.ReactNode) =>
   render(
-    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
       {ui}
     </QueryClientProvider>,
   );
 
 describe("sino e Central de avisos não travam", () => {
   it("abre o painel do sino com as marcações", async () => {
-    montar(<Sino aoAbrir={() => undefined} topo={() => <MarcacoesParaVoce aoAbrir={() => undefined} />} />);
+    montar(
+      <Sino
+        aoAbrir={() => undefined}
+        topo={() => <MarcacoesParaVoce aoAbrir={() => undefined} />}
+      />,
+    );
     fireEvent.click(await screen.findByRole("button", { name: "Avisos: 2 abertos" }));
     const texto = await screen.findByText("Ninguém te marcou desde a última leitura.");
     const painel = screen.getByRole("dialog", { name: "Avisos" });
@@ -64,7 +79,9 @@ describe("sino e Central de avisos não travam", () => {
 
   it("lista conhecimento_sem_chave e aviso_caco", async () => {
     montar(<CentralDeAvisos aoAbrir={() => undefined} decisaoDaProposta={decisaoDaProposta} />);
-    expect(await screen.findByText("Base de conhecimento sem chave", { selector: "p" })).toBeTruthy();
+    expect(
+      await screen.findByText("Base de conhecimento sem chave", { selector: "p" }),
+    ).toBeTruthy();
     expect(screen.getByText("Avisos do Caco", { selector: "p" })).toBeTruthy();
   });
 });

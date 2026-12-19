@@ -7,7 +7,11 @@ export interface OpcaoDeMencao {
   marca: string;
 }
 
-export const TODOS: OpcaoDeMencao = { id: "todos", rotulo: "todos (avisa a conversa inteira)", marca: "todos" };
+export const TODOS: OpcaoDeMencao = {
+  id: "todos",
+  rotulo: "todos (avisa a conversa inteira)",
+  marca: "todos",
+};
 
 // "@ana" antes do cursor, no começo ou depois de espaço; undefined quando o cursor não está numa menção.
 export function consultaDoArroba(
@@ -36,7 +40,10 @@ export function opcoesDoArroba(
   euId: string,
 ): OpcaoDeMencao[] {
   const t = semAcento(termo);
-  const casa = (rotulo: string) => semAcento(rotulo).split(/\s+/).some((p) => p.startsWith(t));
+  const casa = (rotulo: string) =>
+    semAcento(rotulo)
+      .split(/\s+/)
+      .some((p) => p.startsWith(t));
   const nomes = pessoas
     .filter((p) => p.id !== euId && primeiroNome(p.nome) !== "" && casa(p.nome))
     .map((p) => ({ id: p.id, rotulo: p.nome, marca: primeiroNome(p.nome) }));
@@ -51,5 +58,8 @@ export function inserirMencao(
   opcao: OpcaoDeMencao,
 ): { texto: string; cursor: number } {
   const marca = `@${opcao.marca} `;
-  return { texto: texto.slice(0, inicio) + marca + texto.slice(cursor), cursor: inicio + marca.length };
+  return {
+    texto: texto.slice(0, inicio) + marca + texto.slice(cursor),
+    cursor: inicio + marca.length,
+  };
 }

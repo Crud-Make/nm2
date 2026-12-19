@@ -22,15 +22,24 @@ export function PlaybooksDoFunil({ aoFechar }: { aoFechar: () => void }) {
           Fechar
         </Button>
       </div>
-      {playbooks.isPending && <p className="text-sm text-muted-foreground">Carregando playbooks...</p>}
+      {playbooks.isPending && (
+        <p className="text-sm text-muted-foreground">Carregando playbooks...</p>
+      )}
       {playbooks.isError && (
-        <EstadoErro mensagem="Não foi possível carregar os playbooks." aoTentar={() => void playbooks.refetch()} />
+        <EstadoErro
+          mensagem="Não foi possível carregar os playbooks."
+          aoTentar={() => void playbooks.refetch()}
+        />
       )}
       {playbooks.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">Crie etapas no funil para definir playbooks.</p>
+        <p className="text-sm text-muted-foreground">
+          Crie etapas no funil para definir playbooks.
+        </p>
       )}
       <ul className="flex flex-col gap-2">
-        {playbooks.data?.map((p) => <Etapa key={p.etapaId} playbook={p} />)}
+        {playbooks.data?.map((p) => (
+          <Etapa key={p.etapaId} playbook={p} />
+        ))}
       </ul>
     </section>
   );
@@ -38,7 +47,8 @@ export function PlaybooksDoFunil({ aoFechar }: { aoFechar: () => void }) {
 
 function Etapa({ playbook }: { playbook: Playbook }) {
   const [aberto, setAberto] = useState(false);
-  const vazio = playbook.objetivo === "" && playbook.dicas === "" && playbook.topicosProibidos.length === 0;
+  const vazio =
+    playbook.objetivo === "" && playbook.dicas === "" && playbook.topicosProibidos.length === 0;
   return (
     <li className="rounded-md border">
       <button
@@ -48,7 +58,9 @@ function Etapa({ playbook }: { playbook: Playbook }) {
         onClick={() => setAberto(!aberto)}
       >
         <span className="font-medium">{playbook.etapaNome}</span>
-        <span className="text-xs text-muted-foreground">{vazio ? "Sem playbook" : playbook.objetivo || "Definido"}</span>
+        <span className="text-xs text-muted-foreground">
+          {vazio ? "Sem playbook" : playbook.objetivo || "Definido"}
+        </span>
       </button>
       {aberto && <Editor playbook={playbook} vazio={vazio} />}
     </li>
@@ -74,12 +86,22 @@ function Editor({ playbook, vazio }: { playbook: Playbook; vazio: boolean }) {
       className="flex flex-col gap-3 border-t px-3 py-3"
       onSubmit={(e) => {
         e.preventDefault();
-        salvar.mutate({ etapaId: playbook.etapaId, objetivo: objetivo.trim(), dicas: dicas.trim(), topicosProibidos: topicos });
+        salvar.mutate({
+          etapaId: playbook.etapaId,
+          objetivo: objetivo.trim(),
+          dicas: dicas.trim(),
+          topicosProibidos: topicos,
+        });
       }}
     >
       <label className="flex flex-col gap-1 text-xs font-medium">
         Objetivo da etapa
-        <Input value={objetivo} maxLength={1000} onChange={(e) => setObjetivo(e.target.value)} placeholder="Ex: agendar a consulta inicial" />
+        <Input
+          value={objetivo}
+          maxLength={1000}
+          onChange={(e) => setObjetivo(e.target.value)}
+          placeholder="Ex: agendar a consulta inicial"
+        />
       </label>
       <label className="flex flex-col gap-1 text-xs font-medium">
         Dicas ao comercial
@@ -97,7 +119,11 @@ function Editor({ playbook, vazio }: { playbook: Playbook; vazio: boolean }) {
           {topicos.map((t) => (
             <li key={t} className="flex items-center gap-1 rounded border px-2 py-0.5 text-xs">
               {t}
-              <button type="button" aria-label={`Remover ${t}`} onClick={() => setTopicos(topicos.filter((x) => x !== t))}>
+              <button
+                type="button"
+                aria-label={`Remover ${t}`}
+                onClick={() => setTopicos(topicos.filter((x) => x !== t))}
+              >
                 ×
               </button>
             </li>
@@ -126,11 +152,17 @@ function Editor({ playbook, vazio }: { playbook: Playbook; vazio: boolean }) {
           {salvar.isPending ? "Salvando..." : "Salvar"}
         </Button>
         {!vazio && (
-          <Button variante="fantasma" disabled={ocupado} onClick={() => limpar.mutate(playbook.etapaId)}>
+          <Button
+            variante="fantasma"
+            disabled={ocupado}
+            onClick={() => limpar.mutate(playbook.etapaId)}
+          >
             Limpar
           </Button>
         )}
-        {salvar.isSuccess && !ocupado && <span className="text-xs text-muted-foreground">Salvo</span>}
+        {salvar.isSuccess && !ocupado && (
+          <span className="text-xs text-muted-foreground">Salvo</span>
+        )}
         {erro && (
           <span role="alert" className="text-xs text-destructive">
             Não foi possível salvar: tente de novo

@@ -6,8 +6,7 @@ import { exigir } from "@/api/erro";
 export function useEquipe() {
   return useQuery({
     queryKey: ["recebimentos", "equipe"] as const,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/usuarios"), "listar equipe").itens,
+    queryFn: async () => exigir(await cliente.GET("/v1/usuarios"), "listar equipe").itens,
   });
 }
 

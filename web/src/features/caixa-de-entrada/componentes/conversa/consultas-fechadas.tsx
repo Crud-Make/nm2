@@ -1,11 +1,6 @@
 import type { Consulta } from "../../api/consultas";
 import { dataEHoraDoEscritorio } from "../../formatacao";
-import {
-  quemFez,
-  ROTULO_DA_ACAO,
-  rotuloDoStatus,
-  ultimaResposta,
-} from "../../regras/consulta";
+import { quemFez, ROTULO_DA_ACAO, rotuloDoStatus, ultimaResposta } from "../../regras/consulta";
 
 // recolhido: o histórico é consulta de apoio, a conversa continua em primeiro plano (cenário 12)
 export function ConsultasFechadas({ consultas }: { consultas: Consulta[] }) {
@@ -30,9 +25,7 @@ function ConsultaFechada({ consulta }: { consulta: Consulta }) {
     <li className="space-y-0.5 py-2">
       <p className="flex flex-wrap items-baseline gap-x-2">
         <span className="font-medium">{consulta.titulo}</span>
-        <span className="text-xs text-muted-foreground">
-          {rotuloDoStatus(consulta.status)}
-        </span>
+        <span className="text-xs text-muted-foreground">{rotuloDoStatus(consulta.status)}</span>
         {consulta.fechadaEm !== undefined && (
           <span className="ml-auto text-xs text-muted-foreground tabular-nums">
             {dataEHoraDoEscritorio(consulta.fechadaEm)}
@@ -43,8 +36,7 @@ function ConsultaFechada({ consulta }: { consulta: Consulta }) {
         <p className="text-texto-2">
           <span className="font-medium">
             {quemFez(resposta)}
-            {resposta.acao !== undefined &&
-              ` · ${ROTULO_DA_ACAO[resposta.acao]}`}
+            {resposta.acao !== undefined && ` · ${ROTULO_DA_ACAO[resposta.acao]}`}
           </span>
           {resposta.texto !== undefined && ` — ${resposta.texto}`}
         </p>

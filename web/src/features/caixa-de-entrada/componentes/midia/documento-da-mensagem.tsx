@@ -1,9 +1,5 @@
 import { enderecoDaMidia } from "../../api/midia";
-import {
-  extensaoDoDocumento,
-  type Midia,
-  tamanhoLegivel,
-} from "../../regras/midia";
+import { extensaoDoDocumento, type Midia, tamanhoLegivel } from "../../regras/midia";
 import { IconeBaixar } from "./icones-de-midia";
 
 interface Props {

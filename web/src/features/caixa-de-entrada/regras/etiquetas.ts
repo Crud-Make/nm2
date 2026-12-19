@@ -26,19 +26,13 @@ export function normalizarEtiquetas(lista: readonly string[]): string[] {
   return resultado;
 }
 
-export function temEtiqueta(
-  lista: readonly string[],
-  etiqueta: string,
-): boolean {
+export function temEtiqueta(lista: readonly string[], etiqueta: string): boolean {
   return lista.some((atual) => chave(atual) === chave(etiqueta.trim()));
 }
 
 export type ResultadoDaEtiqueta = { etiquetas: string[] } | { erro: string };
 
-export function porEtiqueta(
-  atuais: readonly string[],
-  texto: string,
-): ResultadoDaEtiqueta {
+export function porEtiqueta(atuais: readonly string[], texto: string): ResultadoDaEtiqueta {
   const etiqueta = texto.trim();
   if (etiqueta === "") return { erro: "Escreva a etiqueta." };
   if (tamanho(etiqueta) > MAXIMO_DA_ETIQUETA) {
@@ -51,9 +45,6 @@ export function porEtiqueta(
   return { etiquetas: [...atuais, etiqueta] };
 }
 
-export function tirarEtiqueta(
-  atuais: readonly string[],
-  etiqueta: string,
-): string[] {
+export function tirarEtiqueta(atuais: readonly string[], etiqueta: string): string[] {
   return atuais.filter((atual) => atual !== etiqueta);
 }

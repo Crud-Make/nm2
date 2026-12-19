@@ -6,10 +6,7 @@ import { AUDIO_MAX_S } from "../api/anexos";
 
 // junta os pedaços e entrega o arquivo ao parar; o rótulo do tipo não importa: o servidor
 // detecta pelos bytes e converte para m4a (spec 041, item 12)
-function gravar(
-  fluxo: MediaStream,
-  aoFim: (arquivo: File | undefined) => void,
-): MediaRecorder {
+function gravar(fluxo: MediaStream, aoFim: (arquivo: File | undefined) => void): MediaRecorder {
   const pedacos: Blob[] = [];
   const r = new MediaRecorder(fluxo);
   r.ondataavailable = (e) => e.data.size > 0 && pedacos.push(e.data);
@@ -17,9 +14,7 @@ function gravar(
     fluxo.getTracks().forEach((t) => t.stop());
     const tipo = r.mimeType || "audio/webm";
     aoFim(
-      pedacos.length === 0
-        ? undefined
-        : new File(pedacos, `audio-${Date.now()}`, { type: tipo }),
+      pedacos.length === 0 ? undefined : new File(pedacos, `audio-${Date.now()}`, { type: tipo }),
     );
   };
   r.start();
@@ -60,10 +55,7 @@ function useGravador(aoGravar: (arquivo: File, segundos: number) => void) {
   }, []);
 
   const decorrido = () =>
-    Math.min(
-      Math.round((Date.now() - estado.current.inicio) / 1000),
-      AUDIO_MAX_S,
-    );
+    Math.min(Math.round((Date.now() - estado.current.inicio) / 1000), AUDIO_MAX_S);
   async function comecar() {
     setErro(undefined);
     try {
@@ -79,9 +71,7 @@ function useGravador(aoGravar: (arquivo: File, segundos: number) => void) {
         else setSegundos(s);
       }, 1000);
     } catch {
-      setErro(
-        "Não foi possível usar o microfone. Confira a permissão do navegador.",
-      );
+      setErro("Não foi possível usar o microfone. Confira a permissão do navegador.");
     }
   }
   return {
@@ -93,14 +83,9 @@ function useGravador(aoGravar: (arquivo: File, segundos: number) => void) {
   };
 }
 
-const relogioTexto = (s: number) =>
-  `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+const relogioTexto = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
-function Gravando(p: {
-  segundos: number;
-  aoDescartar: () => void;
-  aoParar: () => void;
-}) {
+function Gravando(p: { segundos: number; aoDescartar: () => void; aoParar: () => void }) {
   return (
     <div className="flex h-9 items-center gap-2 rounded-lg border border-destructive/40 px-2 text-xs">
       <span
@@ -110,18 +95,10 @@ function Gravando(p: {
       >
         {relogioTexto(p.segundos)}
       </span>
-      <Button
-        variante="fantasma"
-        className="h-7 px-2 text-xs"
-        onClick={p.aoDescartar}
-      >
+      <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoDescartar}>
         Descartar
       </Button>
-      <Button
-        variante="contorno"
-        className="h-7 px-2 text-xs"
-        onClick={p.aoParar}
-      >
+      <Button variante="contorno" className="h-7 px-2 text-xs" onClick={p.aoParar}>
         Parar e enviar
       </Button>
     </div>
@@ -137,13 +114,7 @@ export function GravadorDeAudio(p: {
 }) {
   const g = useGravador(p.aoGravar);
   if (g.segundos !== undefined) {
-    return (
-      <Gravando
-        segundos={g.segundos}
-        aoDescartar={g.cancelar}
-        aoParar={g.parar}
-      />
-    );
+    return <Gravando segundos={g.segundos} aoDescartar={g.cancelar} aoParar={g.parar} />;
   }
   return (
     <div className="flex flex-col items-end">
@@ -152,9 +123,7 @@ export function GravadorDeAudio(p: {
         aria-label="Gravar áudio"
         title="Gravar áudio"
         className={
-          p.compacto
-            ? "size-8 rounded-md p-0 text-muted-foreground"
-            : "size-9 rounded-full p-0"
+          p.compacto ? "size-8 rounded-md p-0 text-muted-foreground" : "size-9 rounded-full p-0"
         }
         disabled={p.desligado}
         onClick={() => (p.aoComecar?.(), void g.comecar())}

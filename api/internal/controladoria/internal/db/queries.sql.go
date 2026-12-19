@@ -116,6 +116,24 @@ func (q *Queries) ApagarDependentesDoCliente(ctx context.Context, arg ApagarDepe
 	return err
 }
 
+const apagarGrupoCliente = `-- name: ApagarGrupoCliente :execrows
+DELETE FROM grupos_clientes WHERE tenant_id = $1 AND id = $2
+`
+
+type ApagarGrupoClienteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
+func (q *Queries) ApagarGrupoCliente(ctx context.Context, arg ApagarGrupoClienteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarGrupoCliente, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarItensModeloBarema = `-- name: ApagarItensModeloBarema :exec
 DELETE FROM itens_modelo_barema WHERE tenant_id = $1 AND modelo_id = $2
 `
@@ -195,7 +213,7 @@ func (q *Queries) AtribuirModeloBarema(ctx context.Context, arg AtribuirModeloBa
 }
 
 const buscarCliente = `-- name: BuscarCliente :one
-SELECT id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, processamento_autorizado, processamento_alterado_em FROM clientes
+SELECT id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, processamento_autorizado, processamento_alterado_em, grupo_id FROM clientes
 WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL
 `
 
@@ -237,6 +255,7 @@ func (q *Queries) BuscarCliente(ctx context.Context, arg BuscarClienteParams) (C
 		&i.Cor,
 		&i.ProcessamentoAutorizado,
 		&i.ProcessamentoAlteradoEm,
+		&i.GrupoID,
 	)
 	return i, err
 }
@@ -322,13 +341,13 @@ func (q *Queries) CopiarBaremaBase(ctx context.Context, arg CopiarBaremaBasePara
 
 const criarCliente = `-- name: CriarCliente :one
 INSERT INTO clientes (tenant_id, nome, cpf_cnpj, nascimento, telefone, email, area, advogado_id, estagiario_id, numero_contrato,
-                      palavras_chave, chave_idempotencia)
+                      palavras_chave, chave_idempotencia, grupo_id)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
         $8, $9, $10, $11,
-        $12)
+        $12, $13)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, processamento_autorizado, processamento_alterado_em, (xmax = 0)::boolean AS criada
+RETURNING id, tenant_id, nome, cpf_cnpj, nascimento, telefone, email, rg, estado_civil, profissao, endereco, cep, area, status, advogado_id, estagiario_id, numero_contrato, palavras_chave, titulo, descricao, prazo_estimado, urgencia, chave_idempotencia, arquivado_em, criado_em, atualizado_em, cor, processamento_autorizado, processamento_alterado_em, grupo_id, (xmax = 0)::boolean AS criada
 `
 
 type CriarClienteParams struct {
@@ -344,6 +363,7 @@ type CriarClienteParams struct {
 	NumeroContrato    pgtype.Text
 	PalavrasChave     pgtype.Text
 	ChaveIdempotencia pgtype.Text
+	GrupoID           pgtype.UUID
 }
 
 type CriarClienteRow struct {
@@ -376,6 +396,7 @@ type CriarClienteRow struct {
 	Cor                     pgtype.Text
 	ProcessamentoAutorizado bool
 	ProcessamentoAlteradoEm pgtype.Timestamptz
+	GrupoID                 pgtype.UUID
 	Criada                  bool
 }
 
@@ -396,6 +417,7 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cri
 		arg.NumeroContrato,
 		arg.PalavrasChave,
 		arg.ChaveIdempotencia,
+		arg.GrupoID,
 	)
 	var i CriarClienteRow
 	err := row.Scan(
@@ -428,8 +450,32 @@ func (q *Queries) CriarCliente(ctx context.Context, arg CriarClienteParams) (Cri
 		&i.Cor,
 		&i.ProcessamentoAutorizado,
 		&i.ProcessamentoAlteradoEm,
+		&i.GrupoID,
 		&i.Criada,
 	)
+	return i, err
+}
+
+const criarGrupoCliente = `-- name: CriarGrupoCliente :one
+INSERT INTO grupos_clientes (tenant_id, nome) VALUES ($1, $2)
+RETURNING id, nome
+`
+
+type CriarGrupoClienteParams struct {
+	TenantID pgtype.UUID
+	Nome     string
+}
+
+type CriarGrupoClienteRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Nome repetido (sem diferença de maiúscula) bate no índice grupos_clientes_nome e vira 409 (spec 092, critério 1).
+func (q *Queries) CriarGrupoCliente(ctx context.Context, arg CriarGrupoClienteParams) (CriarGrupoClienteRow, error) {
+	row := q.db.QueryRow(ctx, criarGrupoCliente, arg.TenantID, arg.Nome)
+	var i CriarGrupoClienteRow
+	err := row.Scan(&i.ID, &i.Nome)
 	return i, err
 }
 
@@ -575,12 +621,13 @@ UPDATE clientes SET
     advogado_id     = CASE WHEN 'advogadoId' = ANY($3::text[]) THEN $22 ELSE advogado_id END,
     estagiario_id   = CASE WHEN 'estagiarioId' = ANY($3::text[]) THEN $23 ELSE estagiario_id END,
     cor             = CASE WHEN 'cor' = ANY($3::text[]) THEN $24 ELSE cor END,
+    grupo_id        = CASE WHEN 'grupoId' = ANY($3::text[]) THEN $25 ELSE grupo_id END,
     atualizado_em   = now()
 WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL
 RETURNING status, urgencia, cor, advogado_id
 ), eventos AS (
     INSERT INTO clientes_eventos (tenant_id, cliente_id, tipo, de, para, autor_id)
-    SELECT $1, $2, e.tipo, e.de, e.para, $25
+    SELECT $1, $2, e.tipo, e.de, e.para, $26
     FROM antes, depois,
     LATERAL (VALUES
         ('status', antes.status_antes, depois.status, antes.status_antes, depois.status),
@@ -620,6 +667,7 @@ type EditarPastaParams struct {
 	AdvogadoID     pgtype.UUID
 	EstagiarioID   pgtype.UUID
 	Cor            pgtype.Text
+	GrupoID        pgtype.UUID
 	AutorID        pgtype.UUID
 }
 
@@ -654,6 +702,7 @@ func (q *Queries) EditarPasta(ctx context.Context, arg EditarPastaParams) (int64
 		arg.AdvogadoID,
 		arg.EstagiarioID,
 		arg.Cor,
+		arg.GrupoID,
 		arg.AutorID,
 	)
 	var editadas int64
@@ -968,7 +1017,7 @@ func (q *Queries) ListarAnexos(ctx context.Context, arg ListarAnexosParams) ([]L
 
 const listarClientes = `-- name: ListarClientes :many
 
-SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor,
+SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor, c.grupo_id,
        c.advogado_id, adv.nome AS advogado_nome,
        c.estagiario_id, est.nome AS estagiario_nome,
        (SELECT count(*) FROM clientes_contatos cc
@@ -993,32 +1042,34 @@ WHERE c.tenant_id = $1
   AND ($3::text IS NULL OR c.status = $3)
   AND ($4::uuid IS NULL OR c.advogado_id = $4)
   AND ($5::uuid IS NULL OR c.estagiario_id = $5)
-  AND (NOT $6::boolean OR c.status <> 'concluido')
-  AND (NOT $7::boolean OR EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id
+  -- spec 092: a pasta de clientes escolhida na barra
+  AND ($6::uuid IS NULL OR c.grupo_id = $6)
+  AND (NOT $7::boolean OR c.status <> 'concluido')
+  AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id
                                                AND a.cliente_id = c.id AND a.status = 'agendada'))
-  AND (NOT $8::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
+  AND (NOT $9::boolean OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                                                 AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                                                 AND t.prazo <= now() + interval '48 hours'))
-  AND (NOT $9::boolean OR (c.status <> 'concluido'
+  AND (NOT $10::boolean OR (c.status <> 'concluido'
        AND EXISTS (SELECT 1 FROM itens_barema ib WHERE ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id AND ib.status = 'pendente')))
   -- Spec 087: finalizadas = concluída desde segunda 00:00 (America/Sao_Paulo) e ainda concluída; atenção = não concluída
   -- com prazo fatal, pendência aberta ou urgência urgente (a mesma regra do ResumirClientes).
-  AND (NOT $10::boolean OR (c.status = 'concluido'
+  AND (NOT $11::boolean OR (c.status = 'concluido'
        AND EXISTS (SELECT 1 FROM clientes_eventos e WHERE e.tenant_id = c.tenant_id AND e.cliente_id = c.id
                    AND e.tipo = 'status' AND e.para = 'concluido'
                    AND e.criado_em >= date_trunc('week', now() AT TIME ZONE 'America/Sao_Paulo') AT TIME ZONE 'America/Sao_Paulo')))
-  AND (NOT $11::boolean OR (c.status <> 'concluido' AND (c.urgencia = 'urgente'
+  AND (NOT $12::boolean OR (c.status <> 'concluido' AND (c.urgencia = 'urgente'
        OR EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                   AND t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')
        OR EXISTS (SELECT 1 FROM pendencias_cliente pc WHERE pc.tenant_id = c.tenant_id AND pc.cliente_id = c.id
                   AND pc.resolvida_em IS NULL))))
-  AND ($12::text IS NULL
+  AND ($13::text IS NULL
        OR strpos(lower(concat_ws(' ', c.nome, c.cpf_cnpj, c.telefone, c.email, c.numero_contrato,
-                                 c.palavras_chave)), lower($12)) > 0)
-ORDER BY CASE WHEN $13::boolean THEN c.criado_em END DESC,
-         CASE WHEN $13::boolean THEN c.id END DESC,
+                                 c.palavras_chave)), lower($13)) > 0)
+ORDER BY CASE WHEN $14::boolean THEN c.criado_em END DESC,
+         CASE WHEN $14::boolean THEN c.id END DESC,
          c.nome, c.id
-LIMIT $15 OFFSET $14
+LIMIT $16 OFFSET $15
 `
 
 type ListarClientesParams struct {
@@ -1027,6 +1078,7 @@ type ListarClientesParams struct {
 	Status               pgtype.Text
 	AdvogadoID           pgtype.UUID
 	EstagiarioID         pgtype.UUID
+	GrupoID              pgtype.UUID
 	SomenteAtivas        bool
 	ComAudiencia         bool
 	ComPrazoFatal        bool
@@ -1047,6 +1099,7 @@ type ListarClientesRow struct {
 	Status           string
 	Urgencia         string
 	Cor              pgtype.Text
+	GrupoID          pgtype.UUID
 	AdvogadoID       pgtype.UUID
 	AdvogadoNome     pgtype.Text
 	EstagiarioID     pgtype.UUID
@@ -1072,6 +1125,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 		arg.Status,
 		arg.AdvogadoID,
 		arg.EstagiarioID,
+		arg.GrupoID,
 		arg.SomenteAtivas,
 		arg.ComAudiencia,
 		arg.ComPrazoFatal,
@@ -1098,6 +1152,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.Status,
 			&i.Urgencia,
 			&i.Cor,
+			&i.GrupoID,
 			&i.AdvogadoID,
 			&i.AdvogadoNome,
 			&i.EstagiarioID,
@@ -1203,6 +1258,42 @@ func (q *Queries) ListarEventosDaPasta(ctx context.Context, arg ListarEventosDaP
 			&i.AutorNome,
 			&i.CriadoEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarGruposClientes = `-- name: ListarGruposClientes :many
+SELECT g.id, g.nome,
+       (SELECT count(*) FROM clientes c WHERE c.tenant_id = g.tenant_id AND c.grupo_id = g.id
+            AND c.arquivado_em IS NULL)::bigint AS clientes
+FROM grupos_clientes g
+WHERE g.tenant_id = $1
+ORDER BY lower(g.nome), g.id
+`
+
+type ListarGruposClientesRow struct {
+	ID       pgtype.UUID
+	Nome     string
+	Clientes int64
+}
+
+// As pastas de clientes do escritório em ordem de nome, com quantos clientes não arquivados cada uma tem (spec 092).
+func (q *Queries) ListarGruposClientes(ctx context.Context, tenantID pgtype.UUID) ([]ListarGruposClientesRow, error) {
+	rows, err := q.db.Query(ctx, listarGruposClientes, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarGruposClientesRow
+	for rows.Next() {
+		var i ListarGruposClientesRow
+		if err := rows.Scan(&i.ID, &i.Nome, &i.Clientes); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -1597,6 +1688,31 @@ func (q *Queries) RenomearAnexo(ctx context.Context, arg RenomearAnexoParams) (i
 	return result.RowsAffected(), nil
 }
 
+const renomearGrupoCliente = `-- name: RenomearGrupoCliente :one
+UPDATE grupos_clientes SET nome = $1, atualizado_em = now()
+WHERE tenant_id = $2 AND id = $3
+RETURNING id, nome
+`
+
+type RenomearGrupoClienteParams struct {
+	Nome     string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type RenomearGrupoClienteRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Sem linha = pasta de outro escritório ou inexistente (404).
+func (q *Queries) RenomearGrupoCliente(ctx context.Context, arg RenomearGrupoClienteParams) (RenomearGrupoClienteRow, error) {
+	row := q.db.QueryRow(ctx, renomearGrupoCliente, arg.Nome, arg.TenantID, arg.ID)
+	var i RenomearGrupoClienteRow
+	err := row.Scan(&i.ID, &i.Nome)
+	return i, err
+}
+
 const resolverPendencia = `-- name: ResolverPendencia :execrows
 UPDATE pendencias_cliente SET resolvida_em = now(), resolvida_por = $1
 WHERE tenant_id = $2 AND cliente_id = $3 AND id = $4 AND resolvida_em IS NULL
@@ -1734,7 +1850,7 @@ func (q *Queries) TravarClienteParaApagar(ctx context.Context, arg TravarCliente
 }
 
 const verPasta = `-- name: VerPasta :one
-SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, c.cor, c.processamento_autorizado, c.processamento_alterado_em, adv.nome AS advogado_nome, est.nome AS estagiario_nome
+SELECT c.id, c.tenant_id, c.nome, c.cpf_cnpj, c.nascimento, c.telefone, c.email, c.rg, c.estado_civil, c.profissao, c.endereco, c.cep, c.area, c.status, c.advogado_id, c.estagiario_id, c.numero_contrato, c.palavras_chave, c.titulo, c.descricao, c.prazo_estimado, c.urgencia, c.chave_idempotencia, c.arquivado_em, c.criado_em, c.atualizado_em, c.cor, c.processamento_autorizado, c.processamento_alterado_em, c.grupo_id, adv.nome AS advogado_nome, est.nome AS estagiario_nome
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
 LEFT JOIN usuarios est ON est.tenant_id = c.tenant_id AND est.id = c.estagiario_id
@@ -1776,6 +1892,7 @@ type VerPastaRow struct {
 	Cor                     pgtype.Text
 	ProcessamentoAutorizado bool
 	ProcessamentoAlteradoEm pgtype.Timestamptz
+	GrupoID                 pgtype.UUID
 	AdvogadoNome            pgtype.Text
 	EstagiarioNome          pgtype.Text
 }
@@ -1814,6 +1931,7 @@ func (q *Queries) VerPasta(ctx context.Context, arg VerPastaParams) (VerPastaRow
 		&i.Cor,
 		&i.ProcessamentoAutorizado,
 		&i.ProcessamentoAlteradoEm,
+		&i.GrupoID,
 		&i.AdvogadoNome,
 		&i.EstagiarioNome,
 	)

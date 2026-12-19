@@ -52,7 +52,10 @@ function Memoria({ m }: { m: CacoMemoria }) {
             className="h-7 text-xs"
             disabled={texto.trim() === "" || editar.isPending}
             onClick={() =>
-              editar.mutate({ id: m.id, texto: texto.trim() }, { onSuccess: () => setTexto(undefined) })
+              editar.mutate(
+                { id: m.id, texto: texto.trim() },
+                { onSuccess: () => setTexto(undefined) },
+              )
             }
           >
             Salvar
@@ -110,7 +113,9 @@ function OQueLembra() {
       </Carregando>
     );
   if (q.isError)
-    return <EstadoErro mensagem="Não foi possível ler as memórias." aoTentar={() => void q.refetch()} />;
+    return (
+      <EstadoErro mensagem="Não foi possível ler as memórias." aoTentar={() => void q.refetch()} />
+    );
   if (q.data.length === 0)
     return <EstadoVazio titulo="O Caco ainda não guardou nada. Ele aprende pelas conversas." />;
   // agrupa por pessoa; sem usuarioId é do escritório
@@ -163,7 +168,9 @@ function OQueFez() {
       </Carregando>
     );
   if (q.isError)
-    return <EstadoErro mensagem="Não foi possível ler as ações." aoTentar={() => void q.refetch()} />;
+    return (
+      <EstadoErro mensagem="Não foi possível ler as ações." aoTentar={() => void q.refetch()} />
+    );
   if (q.data.length === 0) return <EstadoVazio titulo="O Caco ainda não agiu sozinho." />;
   return (
     <ul className="divide-y">
@@ -171,7 +178,9 @@ function OQueFez() {
         <li key={a.id} className="flex items-start gap-2 py-2 text-sm">
           <div className="min-w-0 flex-1">
             <p className="break-words">{a.resumo}</p>
-            <p className="text-xs text-muted-foreground tabular-nums">{horaDaMensagem(a.criadaEm)}</p>
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {horaDaMensagem(a.criadaEm)}
+            </p>
           </div>
           <DesfazerAcao acao={a} />
         </li>
@@ -210,7 +219,11 @@ function FormDaRodada({ inicial }: { inicial: CacoConfig }) {
       }}
     >
       <label className="flex items-center gap-2">
-        <input type="checkbox" checked={c.ligado} onChange={(e) => setC({ ...c, ligado: e.target.checked })} />
+        <input
+          type="checkbox"
+          checked={c.ligado}
+          onChange={(e) => setC({ ...c, ligado: e.target.checked })}
+        />
         Caco age sozinho a cada 30 min
       </label>
       <div className="flex gap-4">
@@ -222,7 +235,11 @@ function FormDaRodada({ inicial }: { inicial: CacoConfig }) {
           Não foi possível salvar. Tente de novo.
         </p>
       )}
-      {salvar.isSuccess && <p role="status" className="text-xs text-muted-foreground">Salvo.</p>}
+      {salvar.isSuccess && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Salvo.
+        </p>
+      )}
       <Button type="submit" className="h-8 text-xs" disabled={salvar.isPending}>
         Salvar
       </Button>
@@ -239,7 +256,9 @@ function Rodada() {
       </Carregando>
     );
   if (q.isError)
-    return <EstadoErro mensagem="Não foi possível ler a rodada." aoTentar={() => void q.refetch()} />;
+    return (
+      <EstadoErro mensagem="Não foi possível ler a rodada." aoTentar={() => void q.refetch()} />
+    );
   return <FormDaRodada inicial={q.data} />;
 }
 
@@ -249,16 +268,22 @@ export function PainelDoCaco() {
   return (
     <div className="mx-auto w-full max-w-2xl space-y-6 overflow-y-auto p-4">
       <section aria-labelledby="caco-fez">
-        <h3 id="caco-fez" className="font-semibold">O que o Caco fez</h3>
+        <h3 id="caco-fez" className="font-semibold">
+          O que o Caco fez
+        </h3>
         <OQueFez />
       </section>
       <section aria-labelledby="caco-lembra">
-        <h3 id="caco-lembra" className="font-semibold">O que o Caco lembra</h3>
+        <h3 id="caco-lembra" className="font-semibold">
+          O que o Caco lembra
+        </h3>
         <OQueLembra />
       </section>
       {admin.data === true && (
         <section aria-labelledby="caco-rodada">
-          <h3 id="caco-rodada" className="font-semibold">Rodada</h3>
+          <h3 id="caco-rodada" className="font-semibold">
+            Rodada
+          </h3>
           <Rodada />
         </section>
       )}

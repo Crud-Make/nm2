@@ -4,10 +4,7 @@ import type { Canal } from "@/api/tipos";
 
 import type { RespostaRapida } from "../../api/respostas-rapidas";
 import { sobraDoTexto } from "../../regras/limites";
-import {
-  temVariavelDeNome,
-  trocarVariaveis,
-} from "../../regras/resposta-rapida";
+import { temVariavelDeNome, trocarVariaveis } from "../../regras/resposta-rapida";
 import type { Enviar } from "../conversa/use-envio-da-conversa";
 import { BotaoDaCaixa } from "./botao-da-caixa";
 import { CampoDeTexto, type Selecao } from "./campo-de-texto";
@@ -68,18 +65,11 @@ function useRespostaRapida(
   return { menu, escolher, semNome: faltouNome && temVariavelDeNome(texto) };
 }
 
-function SobreOCampo({
-  resposta,
-}: {
-  resposta: ReturnType<typeof useRespostaRapida>;
-}) {
+function SobreOCampo({ resposta }: { resposta: ReturnType<typeof useRespostaRapida> }) {
   return (
     <>
       {resposta.menu.aberto && (
-        <MenuDeRespostasRapidas
-          menu={resposta.menu}
-          aoEscolher={resposta.escolher}
-        />
+        <MenuDeRespostasRapidas menu={resposta.menu} aoEscolher={resposta.escolher} />
       )}
       {resposta.semNome && <AvisoSemNome />}
     </>
@@ -87,18 +77,10 @@ function SobreOCampo({
 }
 
 // a caixa de mensagem do WhatsApp: emoji, clipe, campo e microfone que vira enviar (spec 005)
-export function CaixaDeMensagem({
-  canal,
-  nome,
-  enviar,
-  escolherArquivo,
-}: Props) {
-  const { texto, setTexto, cursor, aoSelecionar, inserir, substituir } =
-    useTexto();
+export function CaixaDeMensagem({ canal, nome, enviar, escolherArquivo }: Props) {
+  const { texto, setTexto, cursor, aoSelecionar, inserir, substituir } = useTexto();
   const resposta = useRespostaRapida(texto, nome, substituir);
-  const gravador = useGravador((arquivo) =>
-    enviar({ tipo: "midia", arquivo, voz: true }),
-  );
+  const gravador = useGravador((arquivo) => enviar({ tipo: "midia", arquivo, voz: true }));
   const sobra = sobraDoTexto(canal, texto);
   const mandar = () => {
     if (texto.trim() === "" || sobra < 0) return;
@@ -107,14 +89,9 @@ export function CaixaDeMensagem({
   };
   const { fase } = gravador.estado;
   if (fase === "sem-permissao") {
-    return (
-      <AvisoDoMicrofone
-        aoFechar={() => gravador.setEstado({ fase: "parado" })}
-      />
-    );
+    return <AvisoDoMicrofone aoFechar={() => gravador.setEstado({ fase: "parado" })} />;
   }
-  if (fase === "gravando" || fase === "previa")
-    return <BarraDoGravador gravador={gravador} />;
+  if (fase === "gravando" || fase === "previa") return <BarraDoGravador gravador={gravador} />;
   return (
     <div className="relative flex flex-1 items-end gap-1">
       <SobreOCampo resposta={resposta} />
@@ -129,10 +106,7 @@ export function CaixaDeMensagem({
         aoTeclar={resposta.menu.teclar}
       />
       {texto.trim() === "" ? (
-        <BotaoGravar
-          pedindo={fase === "pedindo"}
-          aoGravar={() => void gravador.comecar()}
-        />
+        <BotaoGravar pedindo={fase === "pedindo"} aoGravar={() => void gravador.comecar()} />
       ) : (
         <BotaoEnviar sobra={sobra} aoEnviar={mandar} />
       )}
@@ -140,13 +114,7 @@ export function CaixaDeMensagem({
   );
 }
 
-function BotaoGravar({
-  pedindo,
-  aoGravar,
-}: {
-  pedindo: boolean;
-  aoGravar: () => void;
-}) {
+function BotaoGravar({ pedindo, aoGravar }: { pedindo: boolean; aoGravar: () => void }) {
   return (
     <BotaoDaCaixa rotulo="Gravar áudio" disabled={pedindo} onClick={aoGravar}>
       <IconeMicrofone />
@@ -155,13 +123,7 @@ function BotaoGravar({
 }
 
 // passou do limite do canal: o enviar desativa e mostra quanto passou (cenário 3)
-function BotaoEnviar({
-  sobra,
-  aoEnviar,
-}: {
-  sobra: number;
-  aoEnviar: () => void;
-}) {
+function BotaoEnviar({ sobra, aoEnviar }: { sobra: number; aoEnviar: () => void }) {
   return (
     <>
       {sobra < 0 && (

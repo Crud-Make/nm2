@@ -32,10 +32,7 @@ export function useModelosBarema() {
   return useQuery({
     queryKey: chaves.modelos,
     queryFn: async () =>
-      exigir(
-        await cliente.GET("/v1/modelos-barema"),
-        "listar modelos de barema",
-      ).modelos,
+      exigir(await cliente.GET("/v1/modelos-barema"), "listar modelos de barema").modelos,
   });
 }
 
@@ -85,8 +82,7 @@ export function useMarcarItem(pastaId: string) {
         },
         body: { status },
       });
-      if (!response.ok)
-        throw new ErroDaApi(response.status, error?.title, "marcar item");
+      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "marcar item");
     },
     onSuccess: redesenhar,
   });
@@ -96,8 +92,7 @@ function useMexerNoModelo<T>(fazer: (v: T) => Promise<unknown>) {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: fazer,
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
   });
 }
 
@@ -128,14 +123,10 @@ export const useEditarModelo = () =>
 
 export const useApagarModelo = () =>
   useMexerNoModelo(async (id: string) => {
-    const { response, error } = await cliente.DELETE(
-      "/v1/modelos-barema/{id}",
-      {
-        params: { path: { id }, header: chave() },
-      },
-    );
-    if (!response.ok)
-      throw new ErroDaApi(response.status, error?.title, "apagar modelo");
+    const { response, error } = await cliente.DELETE("/v1/modelos-barema/{id}", {
+      params: { path: { id }, header: chave() },
+    });
+    if (!response.ok) throw new ErroDaApi(response.status, error?.title, "apagar modelo");
   });
 
 export function corpoDe(m: ModeloBarema, itens: string[]): CorpoModelo {

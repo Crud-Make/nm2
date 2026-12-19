@@ -8,8 +8,7 @@ import { textoDoErro } from "../formatacao";
 
 // só imagem, até 3 MB (spec 041, item 9); o servidor confere pelos bytes
 export function conferirCapa(arquivo: File): string | undefined {
-  if (!arquivo.type.startsWith("image/"))
-    return "A capa precisa ser uma imagem (JPG ou PNG).";
+  if (!arquivo.type.startsWith("image/")) return "A capa precisa ser uma imagem (JPG ou PNG).";
   if (arquivo.size > CAPA_MAX) return "A capa pode ter até 3 MB.";
   return undefined;
 }
@@ -55,11 +54,7 @@ export function CampoDaCapa(p: { aoEscolher: (f?: File) => void }) {
         />
       </label>
       {previa.url && (
-        <img
-          src={previa.url}
-          alt="Prévia da capa"
-          className="h-16 w-16 rounded-md object-cover"
-        />
+        <img src={previa.url} alt="Prévia da capa" className="h-16 w-16 rounded-md object-cover" />
       )}
       {erro !== undefined && (
         <p role="alert" className="text-destructive">
@@ -70,10 +65,7 @@ export function CampoDaCapa(p: { aoEscolher: (f?: File) => void }) {
   );
 }
 
-function EscolherImagem(p: {
-  ocupado: boolean;
-  aoEscolher: (f: File) => void;
-}) {
+function EscolherImagem(p: { ocupado: boolean; aoEscolher: (f: File) => void }) {
   const campo = useRef<HTMLInputElement>(null);
   return (
     <>
@@ -122,11 +114,7 @@ export function TrocarCapa({ conversa }: { conversa: ConversaChat }) {
       <EscolherImagem ocupado={trocar.isPending} aoEscolher={escolher} />
       {(aviso !== undefined || trocar.isError) && (
         <p role="alert" className="text-xs text-destructive">
-          {aviso ??
-            textoDoErro(
-              trocar.error,
-              "Não foi possível trocar a capa. Tente de novo.",
-            )}
+          {aviso ?? textoDoErro(trocar.error, "Não foi possível trocar a capa. Tente de novo.")}
         </p>
       )}
     </div>

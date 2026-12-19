@@ -2,12 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { EstadoErro, Esqueleto } from "@/ui/estado";
 
-import {
-  marcarNovidadesVistas,
-  useNovidades,
-  useVistoEm,
-  type Novidade,
-} from "../api/novidades";
+import { marcarNovidadesVistas, useNovidades, useVistoEm, type Novidade } from "../api/novidades";
 
 const hora = (iso: string) =>
   new Date(iso).toLocaleString("pt-BR", {

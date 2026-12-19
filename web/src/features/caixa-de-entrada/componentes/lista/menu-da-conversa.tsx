@@ -61,17 +61,9 @@ export function MenuDaConversa({ conversa }: { conversa: ConversaResumo }) {
           role="menu"
           className="absolute top-full right-0 z-20 mt-1 w-52 rounded-xl border bg-card p-1 shadow-flutuante"
         >
-          {opcao(
-            "naoLida",
-            naoLida,
-            naoLida ? "Marcar como lida" : "Marcar como não lida",
-          )}
+          {opcao("naoLida", naoLida, naoLida ? "Marcar como lida" : "Marcar como não lida")}
           <hr className="my-1" />
-          {opcao(
-            "fixada",
-            conversa.fixada,
-            conversa.fixada ? "Desafixar" : "Fixar no topo",
-          )}
+          {opcao("fixada", conversa.fixada, conversa.fixada ? "Desafixar" : "Fixar no topo")}
           {opcao(
             "favorita",
             conversa.favorita,

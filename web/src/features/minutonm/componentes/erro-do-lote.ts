@@ -8,8 +8,7 @@ export function mensagemDoErroDoLote(
   generica: string,
   porStatus: Record<number, string> = {},
 ): string {
-  if (ehStatus(erro, 429))
-    return "Muitos pedidos seguidos. Espere um minuto e tente de novo.";
+  if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e tente de novo.";
   const detalhe = detalheDoErro(erro);
   if (detalhe !== undefined) return detalhe;
   if (ehStatus(erro, 413)) return "O arquivo passou do tamanho aceito (2 MB).";

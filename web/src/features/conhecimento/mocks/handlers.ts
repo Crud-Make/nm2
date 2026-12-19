@@ -56,11 +56,7 @@ interface Base {
 const repetido = (base: Base, nome: string) =>
   base.lista.some((m) => m.nome === nome && m.estado !== "arquivada");
 
-function novo(
-  nome: string,
-  tipo: Material["tipo"],
-  nomeArquivo?: string,
-): Material {
+function novo(nome: string, tipo: Material["tipo"], nomeArquivo?: string): Material {
   return {
     id: crypto.randomUUID(),
     nome,
@@ -75,10 +71,7 @@ function novo(
 }
 
 function tipoDe(corpo: unknown): Material["tipo"] {
-  return typeof corpo === "object" &&
-    corpo !== null &&
-    "tipo" in corpo &&
-    corpo.tipo === "faq"
+  return typeof corpo === "object" && corpo !== null && "tipo" in corpo && corpo.tipo === "faq"
     ? "faq"
     : "documento";
 }
@@ -92,9 +85,7 @@ function handlersDaLista(base: Base, latencia: number) {
         itens: base.lista.filter((m) => m.estado !== "arquivada"),
       };
       base.lista = base.lista.map((m) =>
-        m.estado === "indexando"
-          ? { ...m, estado: "pronta", trechos: 3, indexadaEm: agora() }
-          : m,
+        m.estado === "indexando" ? { ...m, estado: "pronta", trechos: 3, indexadaEm: agora() } : m,
       );
       return HttpResponse.json(resposta);
     }),
@@ -102,8 +93,7 @@ function handlersDaLista(base: Base, latencia: number) {
       await delay(latencia);
       const corpo: unknown = await request.json();
       const nome = nomeDe(corpo);
-      if (repetido(base, nome))
-        return problema(409, "Já existe um material com este nome.");
+      if (repetido(base, nome)) return problema(409, "Já existe um material com este nome.");
       const criado = novo(nome, tipoDe(corpo));
       base.lista = [criado, ...base.lista];
       return HttpResponse.json(criado, { status: 201 });
@@ -113,13 +103,8 @@ function handlersDaLista(base: Base, latencia: number) {
       const dados = await request.formData();
       const nome = String(dados.get("nome") ?? "");
       const arquivo = dados.get("arquivo");
-      if (repetido(base, nome))
-        return problema(409, "Já existe um material com este nome.");
-      const criado = novo(
-        nome,
-        "documento",
-        arquivo instanceof File ? arquivo.name : undefined,
-      );
+      if (repetido(base, nome)) return problema(409, "Já existe um material com este nome.");
+      const criado = novo(nome, "documento", arquivo instanceof File ? arquivo.name : undefined);
       base.lista = [criado, ...base.lista];
       return HttpResponse.json(criado, { status: 201 });
     }),
@@ -139,9 +124,7 @@ function handlersDoMaterial(base: Base, latencia: number) {
     }),
     http.delete("*/v1/conhecimento/fontes/:id", async ({ params }) => {
       await delay(latencia);
-      base.lista = base.lista.map((m) =>
-        m.id === params.id ? { ...m, estado: "arquivada" } : m,
-      );
+      base.lista = base.lista.map((m) => (m.id === params.id ? { ...m, estado: "arquivada" } : m));
       return new HttpResponse(null, { status: 204 });
     }),
     http.post("*/v1/conhecimento/fontes/:id/reindexar", async ({ params }) => {

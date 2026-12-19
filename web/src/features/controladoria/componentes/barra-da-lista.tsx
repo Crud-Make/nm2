@@ -9,13 +9,7 @@ const ORDENS: { valor: Ordem; rotulo: string }[] = [
   { valor: "criacao", rotulo: "Mais recentes" },
 ];
 
-export function SeletorDeOrdem({
-  ordem,
-  aoMudar,
-}: {
-  ordem: Ordem;
-  aoMudar: (o: Ordem) => void;
-}) {
+export function SeletorDeOrdem({ ordem, aoMudar }: { ordem: Ordem; aoMudar: (o: Ordem) => void }) {
   return (
     <label className="flex h-9 items-center gap-2 rounded-xl border border-input bg-card pl-3 text-xs text-muted-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
       Ordem
@@ -54,8 +48,7 @@ export function TituloDoRecorte({
         {rotuloDoFoco(foco)}
         <span className="font-normal text-muted-foreground">
           {" · "}
-          <span className="tabular-nums">{total}</span>{" "}
-          {total === 1 ? "pasta" : "pastas"}
+          <span className="tabular-nums">{total}</span> {total === 1 ? "pasta" : "pastas"}
         </span>
       </h2>
       <Button variante="contorno" className="h-8" onClick={aoVerTodas}>

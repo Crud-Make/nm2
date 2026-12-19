@@ -27,7 +27,10 @@ export function VisaoMes({ data, eventos, aoAbrir, aoCriar }: Props) {
         return (
           <div
             key={dia.toISOString()}
-            className={cn("min-h-24 border-b border-l p-1", dia.getMonth() !== data.getMonth() && "bg-muted/40")}
+            className={cn(
+              "min-h-24 border-b border-l p-1",
+              dia.getMonth() !== data.getMonth() && "bg-muted/40",
+            )}
           >
             <button
               type="button"

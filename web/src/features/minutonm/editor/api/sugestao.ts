@@ -19,13 +19,10 @@ export class ErroDaSugestao extends ErroComDetalhe {
 export function useSugestao(id: string) {
   return useMutation({
     mutationFn: async (body: { trecho: string; acao: AcaoDaSugestao }) => {
-      const { data, error, response } = await cliente.POST(
-        "/v1/minutas/{id}/sugestao",
-        {
-          params: { path: { id } },
-          body,
-        },
-      );
+      const { data, error, response } = await cliente.POST("/v1/minutas/{id}/sugestao", {
+        params: { path: { id } },
+        body,
+      });
       if (!response.ok || data === undefined) {
         throw new ErroDaSugestao(response.status, detalheDe(error));
       }

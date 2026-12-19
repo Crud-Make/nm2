@@ -15,8 +15,7 @@ import {
 import { ConsultasFechadas } from "./consultas-fechadas";
 import { RespostaDaConsulta } from "./resposta-da-consulta";
 
-const FAIXA =
-  "flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 px-3 py-2 text-sm md:px-5";
+const FAIXA = "flex min-h-10 shrink-0 flex-wrap items-center gap-x-3 px-3 py-2 text-sm md:px-5";
 const LINK =
   "shrink-0 font-medium text-canal-acento-texto underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none";
 
@@ -34,14 +33,8 @@ export function ConsultaDaConversa({ conversaId }: { conversaId: string }) {
   if (consultas.isError) {
     return (
       <div role="alert" className={`${FAIXA} border-b bg-card`}>
-        <span className="text-muted-foreground">
-          Não foi possível ler a consulta à equipe.
-        </span>
-        <button
-          type="button"
-          onClick={() => void consultas.refetch()}
-          className={LINK}
-        >
+        <span className="text-muted-foreground">Não foi possível ler a consulta à equipe.</span>
+        <button type="button" onClick={() => void consultas.refetch()} className={LINK}>
           Tentar de novo
         </button>
       </div>
@@ -50,21 +43,13 @@ export function ConsultaDaConversa({ conversaId }: { conversaId: string }) {
   return <FaixaDaConsulta conversaId={conversaId} consultas={consultas.data} />;
 }
 
-function FaixaDaConsulta({
-  conversaId,
-  consultas,
-}: {
-  conversaId: string;
-  consultas: Consulta[];
-}) {
+function FaixaDaConsulta({ conversaId, consultas }: { conversaId: string; consultas: Consulta[] }) {
   const responder = useResponderConsulta(conversaId);
   const { aberta, fechadas } = separarConsultas(consultas);
   // o aviso do 409 fica enquanto a tela mostra aquela consulta
-  const daMesma =
-    aberta === undefined || aberta.id === responder.variables?.consultaId;
+  const daMesma = aberta === undefined || aberta.id === responder.variables?.consultaId;
   const conflito = daMesma ? conflitoDaResposta(responder.error) : undefined;
-  if (aberta === undefined && fechadas.length === 0 && conflito === undefined)
-    return null;
+  if (aberta === undefined && fechadas.length === 0 && conflito === undefined) return null;
   return (
     <section
       aria-label="Consulta à equipe"
@@ -77,9 +62,7 @@ function FaixaDaConsulta({
             : "Outra pessoa já respondeu esta consulta. Veja abaixo como ela ficou."}
         </p>
       )}
-      {aberta !== undefined && (
-        <ConsultaAberta consulta={aberta} responder={responder} />
-      )}
+      {aberta !== undefined && <ConsultaAberta consulta={aberta} responder={responder} />}
       <ConsultasFechadas consultas={fechadas} />
     </section>
   );
@@ -94,12 +77,8 @@ function ConsultaAberta({ consulta, responder }: AbertaProps) {
   return (
     <div className="space-y-2 px-3 py-2.5 text-sm md:px-5">
       <p className="flex flex-wrap items-baseline gap-x-2 text-xs">
-        <span className="font-semibold text-canal-acento-texto">
-          Consulta à equipe
-        </span>
-        <span className="text-texto-2">
-          O atendimento automático pediu ajuda
-        </span>
+        <span className="font-semibold text-canal-acento-texto">Consulta à equipe</span>
+        <span className="text-texto-2">O atendimento automático pediu ajuda</span>
         <span className="ml-auto text-muted-foreground tabular-nums">
           aberta {tempoDeEspera(consulta.abertaEm)}
         </span>
@@ -116,11 +95,7 @@ function ConsultaAberta({ consulta, responder }: AbertaProps) {
       </dl>
       <FalasCongeladas falas={consulta.falas} />
       {consulta.status === "aguardando_equipe" ? (
-        <RespostaDaConsulta
-          key={consulta.id}
-          consultaId={consulta.id}
-          responder={responder}
-        />
+        <RespostaDaConsulta key={consulta.id} consultaId={consulta.id} responder={responder} />
       ) : (
         <EsperandoOCliente consulta={consulta} />
       )}

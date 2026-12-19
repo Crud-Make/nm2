@@ -20,12 +20,7 @@ export function MenuDoClipe({ canal, aoEscolher }: Props) {
   };
   return (
     <div ref={area} className="relative">
-      <BotaoDaCaixa
-        rotulo="Anexar"
-        aria-expanded={aberto}
-        aria-haspopup="menu"
-        onClick={alternar}
-      >
+      <BotaoDaCaixa rotulo="Anexar" aria-expanded={aberto} aria-haspopup="menu" onClick={alternar}>
         <IconeClipe />
       </BotaoDaCaixa>
       {aberto && <OpcoesDoClipe canal={canal} aoEscolher={escolher} />}

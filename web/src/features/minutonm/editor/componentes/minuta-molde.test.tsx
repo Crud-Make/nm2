@@ -1,11 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import {
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -70,12 +64,8 @@ function servir(m: Minuta) {
     http.get("*/v1/minutas/:id/conversa", () =>
       HttpResponse.json({ minutaId: m.id, mensagens: [], respondendo: false }),
     ),
-    http.get("*/v1/minutas/:id/alteracoes", () =>
-      HttpResponse.json({ itens: [] }),
-    ),
-    http.put("*/v1/minutas/:id/conteudo", () =>
-      HttpResponse.json(minuta({ versaoAtual: 2 })),
-    ),
+    http.get("*/v1/minutas/:id/alteracoes", () => HttpResponse.json({ itens: [] })),
+    http.put("*/v1/minutas/:id/conteudo", () => HttpResponse.json(minuta({ versaoAtual: 2 }))),
   );
 }
 
@@ -101,17 +91,13 @@ describe("minuta Molde no editor", () => {
     servir(minuta());
     montar();
     const painel = await screen.findByRole("region", { name: "O que mudou" });
-    expect(
-      within(painel).getByText("2 trechos · 1 para conferir"),
-    ).toBeTruthy();
+    expect(within(painel).getByText("2 trechos · 1 para conferir")).toBeTruthy();
     expect(within(painel).getByText("Autor: [NOME]")).toBeTruthy();
     expect(within(painel).getByText("Autor: Fulano (exemplo)")).toBeTruthy();
     expect(within(painel).getByText("Parágrafo 7")).toBeTruthy();
     expect(within(painel).getByText("Conferir")).toBeTruthy();
     expect(
-      within(painel).getByText(
-        /Não deu para trocar com segurança.*R\$ 1.000,00/,
-      ),
+      within(painel).getByText(/Não deu para trocar com segurança.*R\$ 1.000,00/),
     ).toBeTruthy();
     expect(screen.getByText("Aderência: Molde")).toBeTruthy();
   });
@@ -119,9 +105,7 @@ describe("minuta Molde no editor", () => {
   it("sem trocas diz que nenhum trecho foi trocado", async () => {
     servir(minuta({ alteracoesMolde: undefined }));
     montar();
-    expect(
-      await screen.findByText("Nenhum trecho do modelo foi trocado."),
-    ).toBeTruthy();
+    expect(await screen.findByText("Nenhum trecho do modelo foi trocado.")).toBeTruthy();
   });
 
   it("Rigoroso não mostra o painel nem o aviso", async () => {

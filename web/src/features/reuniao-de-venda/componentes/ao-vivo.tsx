@@ -81,7 +81,9 @@ export function AoVivo({ contatoId, reuniaoId, aoTexto }: Props) {
     ws.current = conexao;
     gravador.current = new MediaRecorder(microfone);
     conexao.onopen = () => {
-      conexao.send(JSON.stringify({ model: "stt-rt-v6", audio_format: "auto", language_hints: ["pt"] }));
+      conexao.send(
+        JSON.stringify({ model: "stt-rt-v6", audio_format: "auto", language_hints: ["pt"] }),
+      );
       gravador.current?.addEventListener("dataavailable", (ev) => {
         if (conexao.readyState === WebSocket.OPEN && ev.data.size > 0) conexao.send(ev.data);
       });
@@ -129,7 +131,9 @@ export function AoVivo({ contatoId, reuniaoId, aoTexto }: Props) {
           {estado === "abrindo" ? "Conectando..." : "Transcrever ao vivo"}
         </Button>
       )}
-      {estado === "ouvindo" && <span className="text-xs text-muted-foreground">Ouvindo o microfone</span>}
+      {estado === "ouvindo" && (
+        <span className="text-xs text-muted-foreground">Ouvindo o microfone</span>
+      )}
       {gravar.isSuccess && estado === "parado" && (
         <span className="text-xs text-muted-foreground">Transcrição gravada na reunião</span>
       )}

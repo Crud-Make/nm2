@@ -26,9 +26,7 @@ function somDeExemplo(): ArrayBuffer {
   const amostras = taxa * 2;
   const dados = new DataView(new ArrayBuffer(44 + amostras));
   const escrever = (posicao: number, texto: string) =>
-    [...texto].forEach((letra, i) =>
-      dados.setUint8(posicao + i, letra.charCodeAt(0)),
-    );
+    [...texto].forEach((letra, i) => dados.setUint8(posicao + i, letra.charCodeAt(0)));
   escrever(0, "RIFF");
   dados.setUint32(4, 36 + amostras, true);
   escrever(8, "WAVEfmt ");
@@ -42,10 +40,7 @@ function somDeExemplo(): ArrayBuffer {
   escrever(36, "data");
   dados.setUint32(40, amostras, true);
   for (let i = 0; i < amostras; i += 1)
-    dados.setUint8(
-      44 + i,
-      128 + Math.round(16 * Math.sin((2 * Math.PI * 330 * i) / taxa)),
-    );
+    dados.setUint8(44 + i, 128 + Math.round(16 * Math.sin((2 * Math.PI * 330 * i) / taxa)));
   return dados.buffer;
 }
 

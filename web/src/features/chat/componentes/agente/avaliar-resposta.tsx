@@ -49,7 +49,9 @@ export function AvaliarResposta({ id }: { id: string }) {
           <IconeChat nome="naoGostei" classe="size-3.5" />
         </button>
         {avaliar.isError && <span className="text-xs text-destructive">Não deu para salvar</span>}
-        {nota !== null && !aberto && <span className="text-xs text-muted-foreground">Obrigado</span>}
+        {nota !== null && !aberto && (
+          <span className="text-xs text-muted-foreground">Obrigado</span>
+        )}
       </div>
       {aberto && (
         <form

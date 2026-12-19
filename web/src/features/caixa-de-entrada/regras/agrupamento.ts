@@ -10,15 +10,11 @@ export interface MensagemNoHistorico {
 }
 
 function mesmoDia(a: Mensagem, b: Mensagem): boolean {
-  return (
-    inicioDoDia(new Date(a.enviadaEm)) === inicioDoDia(new Date(b.enviadaEm))
-  );
+  return inicioDoDia(new Date(a.enviadaEm)) === inicioDoDia(new Date(b.enviadaEm));
 }
 
 // mensagens seguidas do mesmo lado e do mesmo dia formam um grupo; a lista chega da mais antiga à mais recente
-export function organizarHistorico(
-  mensagens: Mensagem[],
-): MensagemNoHistorico[] {
+export function organizarHistorico(mensagens: Mensagem[]): MensagemNoHistorico[] {
   return mensagens.map((mensagem, i) => {
     const anterior = mensagens[i - 1];
     return {

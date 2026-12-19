@@ -25,11 +25,7 @@ function useNovaPasta({ paiId, aoCriar }: Omit<Props, "rotulo">) {
       setChave(crypto.randomUUID());
       aoCriar(pasta.id);
     };
-    if (pode)
-      criar.mutate(
-        { nome: nome.trim(), paiId, chave },
-        { onSuccess: aoTerminar },
-      );
+    if (pode) criar.mutate({ nome: nome.trim(), paiId, chave }, { onSuccess: aoTerminar });
   };
   return { criar, nome, setNome, pode, enviar };
 }

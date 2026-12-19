@@ -8,15 +8,13 @@ export type Colaborador = components["schemas"]["UsuarioDaEquipe"];
 
 const chaves = {
   equipe: ["equipe", "usuarios"] as const,
-  concluidas: (ids: readonly string[]) =>
-    ["equipe", "concluidas", ids] as const,
+  concluidas: (ids: readonly string[]) => ["equipe", "concluidas", ids] as const,
 };
 
 export function useEquipe() {
   return useQuery({
     queryKey: chaves.equipe,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/usuarios"), "listar a equipe").itens,
+    queryFn: async () => exigir(await cliente.GET("/v1/usuarios"), "listar a equipe").itens,
   });
 }
 
@@ -32,9 +30,7 @@ async function totalConcluidas(id: string) {
 }
 
 async function buscarContagens(ids: readonly string[]) {
-  const pares = await Promise.all(
-    ids.map(async (id) => [id, await totalConcluidas(id)] as const),
-  );
+  const pares = await Promise.all(ids.map(async (id) => [id, await totalConcluidas(id)] as const));
   return Object.fromEntries(pares);
 }
 

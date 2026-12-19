@@ -10,8 +10,7 @@ const chave = ["emails-de-movimentacao"] as const;
 export function useCaixas() {
   return useQuery({
     queryKey: chave,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/conexoes/outlook/caixas"), "listar caixas"),
+    queryFn: async () => exigir(await cliente.GET("/v1/conexoes/outlook/caixas"), "listar caixas"),
   });
 }
 
@@ -55,7 +54,9 @@ export function useRemoverCaixa() {
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: async (id: string) => {
-      const r = await cliente.DELETE("/v1/conexoes/outlook/caixas/{id}", { params: { path: { id } } });
+      const r = await cliente.DELETE("/v1/conexoes/outlook/caixas/{id}", {
+        params: { path: { id } },
+      });
       if (!r.response.ok) exigir(r, "remover caixa");
     },
     onSuccess: invalidar,
@@ -65,7 +66,15 @@ export function useRemoverCaixa() {
 export function useEditarCaixa() {
   const invalidar = useInvalidar();
   return useMutation({
-    mutationFn: async ({ id, nome, responsavelId }: { id: string; nome: string; responsavelId: string | null }) =>
+    mutationFn: async ({
+      id,
+      nome,
+      responsavelId,
+    }: {
+      id: string;
+      nome: string;
+      responsavelId: string | null;
+    }) =>
       exigir(
         await cliente.PATCH("/v1/conexoes/outlook/caixas/{id}", {
           params: { path: { id } },

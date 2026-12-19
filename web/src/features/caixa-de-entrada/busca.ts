@@ -112,18 +112,14 @@ function uuidDaUrl(valor: unknown): string | undefined {
 // só etiquetas válidas, até 20; a lista vazia vira "sem filtro"
 function etiquetasDaUrl(valor: unknown): string[] | undefined {
   if (!Array.isArray(valor)) return undefined;
-  const textos = valor.filter(
-    (item): item is string => typeof item === "string",
-  );
+  const textos = valor.filter((item): item is string => typeof item === "string");
   const validas = normalizarEtiquetas(textos).slice(0, MAXIMO_DE_ETIQUETAS);
   return validas.length > 0 ? validas : undefined;
 }
 
 // aba desconhecida avisa; sem aba ou o "precisa" de link salvo cai na Fila calado (spec 012, Riscos)
 function abaInvalida(valor: unknown): 1 | undefined {
-  return valor === undefined || valor === "precisa" || ehAba(valor)
-    ? undefined
-    : 1;
+  return valor === undefined || valor === "precisa" || ehAba(valor) ? undefined : 1;
 }
 
 // filtro inválido na URL vira "sem filtro" (spec 003, cenário 6); sem aba, "precisa" ou aba inválida = Fila (spec 012, item 6)

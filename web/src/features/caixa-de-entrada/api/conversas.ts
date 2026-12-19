@@ -1,9 +1,4 @@
-import {
-  keepPreviousData,
-  queryOptions,
-  useInfiniteQuery,
-  useQuery,
-} from "@tanstack/react-query";
+import { keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -48,10 +43,7 @@ async function buscarPagina(filtros: FiltrosDaCaixa, cursor: string) {
     busca: filtros.busca,
     cursor: cursor === "" ? undefined : cursor,
   };
-  return exigir(
-    await cliente.GET("/v1/conversas", { params: { query } }),
-    "listar conversas",
-  );
+  return exigir(await cliente.GET("/v1/conversas", { params: { query } }), "listar conversas");
 }
 
 export function useConversas(filtros: FiltrosDaCaixa) {
@@ -103,13 +95,7 @@ export function useConversa(id: string) {
 }
 
 // a tela inteira usa as cores do filtro de canal escolhido; com "Todos", as da conversa aberta (spec 003)
-export function useCanalDaTela({
-  conversa,
-  canal,
-}: {
-  conversa?: string;
-  canal?: Canal;
-}) {
+export function useCanalDaTela({ conversa, canal }: { conversa?: string; canal?: Canal }) {
   const aberta = useQuery({
     ...opcoesDaConversa(conversa ?? ""),
     enabled: conversa !== undefined,

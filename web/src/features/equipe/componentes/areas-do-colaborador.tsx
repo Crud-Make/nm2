@@ -15,12 +15,9 @@ export function rotuloDaArea(area: Area) {
 // admin marca as áreas da pessoa; cada clique salva na hora
 export function AreasDoColaborador({ pessoa }: { pessoa: Colaborador }) {
   const definir = useDefinirAreas(pessoa.id);
-  const atuais =
-    definir.isPending && definir.variables ? definir.variables : pessoa.areas;
+  const atuais = definir.isPending && definir.variables ? definir.variables : pessoa.areas;
   function alternar(area: Area, marcada: boolean) {
-    definir.mutate(
-      marcada ? [...atuais, area] : atuais.filter((a) => a !== area),
-    );
+    definir.mutate(marcada ? [...atuais, area] : atuais.filter((a) => a !== area));
   }
   return (
     <fieldset className="mt-2 space-y-1">

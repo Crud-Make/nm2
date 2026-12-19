@@ -19,13 +19,9 @@ export function PaginaDeProcessos(p: {
     <TelaDeProcessos
       busca={p.busca}
       aoNavegar={p.aoNavegar}
-      movimentacoes={
-        <MovimentacoesDaAba busca={p.busca} aoNavegar={p.aoNavegar} />
-      }
+      movimentacoes={<MovimentacoesDaAba busca={p.busca} aoNavegar={p.aoNavegar} />}
       emails={<EmailsDeMovimentacao />}
-      aoManifestar={(origem) =>
-        void navegar({ to: "/producao-juridica", search: origem })
-      }
+      aoManifestar={(origem) => void navegar({ to: "/producao-juridica", search: origem })}
     />
   );
 }
@@ -35,9 +31,7 @@ function MovimentacoesDaAba(p: {
   aoNavegar: (busca: BuscaDeProcessos) => void;
 }) {
   const navegar = useNavigate();
-  const [visao, setVisao] = useState<"advogado" | "historico" | "todas">(
-    "advogado",
-  );
+  const [visao, setVisao] = useState<"advogado" | "historico" | "todas">("advogado");
   const abrir = (id: string) => p.aoNavegar({ ...p.busca, movimentacao: id });
   return (
     <div className="space-y-3">
@@ -62,10 +56,7 @@ function MovimentacoesDaAba(p: {
         ))}
       </div>
       {visao === "advogado" && (
-        <MovimentacoesPorAdvogado
-          aberta={p.busca.movimentacao}
-          aoAbrir={abrir}
-        />
+        <MovimentacoesPorAdvogado aberta={p.busca.movimentacao} aoAbrir={abrir} />
       )}
       {visao === "historico" && (
         <HistoricoDeCiencia aberta={p.busca.movimentacao} aoAbrir={abrir} />
@@ -74,9 +65,7 @@ function MovimentacoesDaAba(p: {
         <div className="h-[32rem] overflow-hidden rounded-xl border">
           <DetalheDaMovimentacao
             id={p.busca.movimentacao}
-            aoFazerPeca={(peca) =>
-              void navegar({ to: "/producao-juridica", search: peca })
-            }
+            aoFazerPeca={(peca) => void navegar({ to: "/producao-juridica", search: peca })}
           />
         </div>
       )}
@@ -91,20 +80,14 @@ function MovimentacoesDaAba(p: {
               p.aoNavegar({
                 ...p.busca,
                 semCliente:
-                  semCliente === undefined
-                    ? p.busca.semCliente
-                    : semCliente
-                      ? 1
-                      : undefined,
+                  semCliente === undefined ? p.busca.semCliente : semCliente ? 1 : undefined,
                 movimentacao: aberta,
               })
             }
           />
           <DetalheDaMovimentacao
             id={p.busca.movimentacao}
-            aoFazerPeca={(peca) =>
-              void navegar({ to: "/producao-juridica", search: peca })
-            }
+            aoFazerPeca={(peca) => void navegar({ to: "/producao-juridica", search: peca })}
           />
         </div>
       )}

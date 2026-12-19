@@ -1,8 +1,4 @@
-import type {
-  CamposPerfil,
-  PerfilEscrita,
-  PerfilEscritaEntrada,
-} from "../api/perfis";
+import type { CamposPerfil, PerfilEscrita, PerfilEscritaEntrada } from "../api/perfis";
 
 type Formalidade = CamposPerfil["formalidade"];
 type Extensao = CamposPerfil["extensao"];
@@ -46,11 +42,7 @@ export const RASCUNHO_VAZIO: Rascunho = {
   pecaIds: [],
 };
 
-export function rascunhoDosCampos(
-  campos: CamposPerfil,
-  nome: string,
-  pecaIds: string[],
-): Rascunho {
+export function rascunhoDosCampos(campos: CamposPerfil, nome: string, pecaIds: string[]): Rascunho {
   return {
     nome,
     tom: campos.tom,
@@ -88,10 +80,7 @@ export function entradaDoRascunho(r: Rascunho): PerfilEscritaEntrada {
   };
 }
 
-function problemaDasExpressoes(
-  texto: string,
-  rotulo: string,
-): string | undefined {
+function problemaDasExpressoes(texto: string, rotulo: string): string | undefined {
   const lista = linhas(texto);
   if (lista.length > MAXIMO_DE_EXPRESSOES) {
     return `${rotulo}: no máximo ${MAXIMO_DE_EXPRESSOES} expressões.`;

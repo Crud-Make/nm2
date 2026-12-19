@@ -26,22 +26,37 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
           <div className="flex flex-wrap items-center gap-2 text-sm">
             <span className="truncate font-medium">{caixa.nome}</span>
             <span className="text-xs text-muted-foreground">
-              {caixa.totalRecebidas > 0 ? `${caixa.totalRecebidas} recebidos` : "nada recebido ainda"}
+              {caixa.totalRecebidas > 0
+                ? `${caixa.totalRecebidas} recebidos`
+                : "nada recebido ainda"}
             </span>
             {!caixa.ativa && <span className="text-xs text-atencao">desligada</span>}
           </div>
           <p className="truncate text-xs text-muted-foreground">
-            {caixa.emailOrigem} · {caixa.responsavelNome ? `responsável: ${caixa.responsavelNome}` : "sem responsável"}
+            {caixa.emailOrigem} ·{" "}
+            {caixa.responsavelNome ? `responsável: ${caixa.responsavelNome}` : "sem responsável"}
           </p>
           {caixa.ultimaRecebidaEm && (
-            <p className="text-xs text-muted-foreground">último aviso em {quando(caixa.ultimaRecebidaEm)}</p>
+            <p className="text-xs text-muted-foreground">
+              último aviso em {quando(caixa.ultimaRecebidaEm)}
+            </p>
           )}
         </div>
         <div className="flex shrink-0 gap-1">
-          <Button variante="contorno" className="h-8 px-3 text-xs" aria-expanded={aberto} onClick={() => setAberto(!aberto)}>
+          <Button
+            variante="contorno"
+            className="h-8 px-3 text-xs"
+            aria-expanded={aberto}
+            onClick={() => setAberto(!aberto)}
+          >
             Como ligar
           </Button>
-          <Button variante="fantasma" className="h-8 px-3 text-xs" aria-expanded={editando} onClick={() => setEditando(!editando)}>
+          <Button
+            variante="fantasma"
+            className="h-8 px-3 text-xs"
+            aria-expanded={editando}
+            onClick={() => setEditando(!editando)}
+          >
             Editar
           </Button>
           <Button
@@ -52,23 +67,39 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
           >
             {caixa.ativa ? "Desligar" : "Ligar"}
           </Button>
-          <Button variante="fantasma" className="h-8 px-3 text-xs text-destructive" onClick={() => setConfirmando(true)}>
+          <Button
+            variante="fantasma"
+            className="h-8 px-3 text-xs text-destructive"
+            onClick={() => setConfirmando(true)}
+          >
             Remover
           </Button>
         </div>
       </div>
       {(ligar.isError || remover.isError) && (
-        <p role="alert" className="text-xs text-destructive">Não foi possível salvar. Tente de novo.</p>
+        <p role="alert" className="text-xs text-destructive">
+          Não foi possível salvar. Tente de novo.
+        </p>
       )}
       {confirmando && (
-        <div role="alertdialog" aria-label={`Remover ${caixa.nome}`} className="space-y-2 rounded-xl border p-3 text-sm">
+        <div
+          role="alertdialog"
+          aria-label={`Remover ${caixa.nome}`}
+          className="space-y-2 rounded-xl border p-3 text-sm"
+        >
           <p>
-            Remover “{caixa.nome}”? Os avisos que já chegaram continuam; os novos deste e-mail passam a
-            ser ignorados.
+            Remover “{caixa.nome}”? Os avisos que já chegaram continuam; os novos deste e-mail
+            passam a ser ignorados.
           </p>
           <div className="flex justify-end gap-2">
-            <Button variante="fantasma" className="h-8" onClick={() => setConfirmando(false)}>Cancelar</Button>
-            <Button className="h-8 bg-destructive hover:bg-destructive/90" disabled={remover.isPending} onClick={() => remover.mutate(caixa.id)}>
+            <Button variante="fantasma" className="h-8" onClick={() => setConfirmando(false)}>
+              Cancelar
+            </Button>
+            <Button
+              className="h-8 bg-destructive hover:bg-destructive/90"
+              disabled={remover.isPending}
+              onClick={() => remover.mutate(caixa.id)}
+            >
               Remover
             </Button>
           </div>
@@ -102,15 +133,25 @@ export function EmailsDeMovimentacao() {
             </p>
           )}
         </div>
-        {!novo && <Button className="h-8 text-xs" onClick={() => setNovo(true)}>Adicionar e-mail</Button>}
+        {!novo && (
+          <Button className="h-8 text-xs" onClick={() => setNovo(true)}>
+            Adicionar e-mail
+          </Button>
+        )}
       </header>
       {novo && <NovaCaixa aoFechar={() => setNovo(false)} />}
       {caixas.isPending ? (
         <Carregando rotulo="Carregando e-mails">
-          <div className="space-y-2 p-4"><Esqueleto className="h-12" /><Esqueleto className="h-12" /></div>
+          <div className="space-y-2 p-4">
+            <Esqueleto className="h-12" />
+            <Esqueleto className="h-12" />
+          </div>
         </Carregando>
       ) : caixas.isError ? (
-        <EstadoErro mensagem="Não foi possível carregar os e-mails." aoTentar={() => void caixas.refetch()} />
+        <EstadoErro
+          mensagem="Não foi possível carregar os e-mails."
+          aoTentar={() => void caixas.refetch()}
+        />
       ) : caixas.data.caixas.length === 0 ? (
         <EstadoVazio titulo="Nenhum e-mail cadastrado ainda">
           Cadastre o e-mail em que cada advogado recebe os avisos do PJe, e-SAJ ou Projudi. As

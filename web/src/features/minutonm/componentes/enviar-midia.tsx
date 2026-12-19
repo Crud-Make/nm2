@@ -18,11 +18,9 @@ const GRANDE_DEMAIS = "O arquivo passa de 1 GB. Escolha um arquivo menor.";
 
 // 422: o servidor diz que não é áudio nem vídeo; 413: passou do limite
 function avisoDoErro(erro: unknown): string {
-  if (ehStatus(erro, 422))
-    return detalheDoErro(erro) ?? "O arquivo não é áudio nem vídeo.";
+  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "O arquivo não é áudio nem vídeo.";
   if (ehStatus(erro, 413)) return GRANDE_DEMAIS;
-  if (ehStatus(erro, 429))
-    return "Muitos envios seguidos. Espere um minuto e tente de novo.";
+  if (ehStatus(erro, 429)) return "Muitos envios seguidos. Espere um minuto e tente de novo.";
   return "Não foi possível enviar o arquivo. Confira a conexão e tente de novo.";
 }
 
@@ -37,11 +35,7 @@ export function EnviarMidia({ contatoId, aoTerminar }: Props) {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [titulo, setTitulo] = useState("");
   const grande = arquivo !== null && arquivo.size > LIMITE_MIDIA;
-  const aviso = grande
-    ? GRANDE_DEMAIS
-    : enviar.isError
-      ? avisoDoErro(enviar.error)
-      : null;
+  const aviso = grande ? GRANDE_DEMAIS : enviar.isError ? avisoDoErro(enviar.error) : null;
   return (
     <FormularioDeOrigem
       rotulo="Enviar áudio ou vídeo"
@@ -51,10 +45,7 @@ export function EnviarMidia({ contatoId, aoTerminar }: Props) {
       acao={{ rotulo: "Enviar arquivo", enviando: "Enviando…" }}
       aoEnviar={() => {
         if (arquivo !== null)
-          enviar.mutate(
-            { arquivo, titulo: titulo.trim() },
-            { onSuccess: aoTerminar },
-          );
+          enviar.mutate({ arquivo, titulo: titulo.trim() }, { onSuccess: aoTerminar });
       }}
       aoCancelar={aoTerminar}
     >

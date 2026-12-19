@@ -28,29 +28,17 @@ export function ListaDeAnexos({
     <section aria-labelledby="titulo-anexos" className="space-y-3">
       <Cabecalho
         total={anexos.data?.length ?? 0}
-        aoEscanear={
-          escanear === undefined ? undefined : () => setEscaneando(true)
-        }
+        aoEscanear={escanear === undefined ? undefined : () => setEscaneando(true)}
         aoAnexar={() => setEnviando(true)}
       />
       {escaneando && escanear?.(() => setEscaneando(false))}
-      <Conteudo
-        pastaId={pastaId}
-        anexos={anexos}
-        aoAnexar={() => setEnviando(true)}
-      />
-      {enviando && (
-        <EnviarAnexo pastaId={pastaId} aoFechar={() => setEnviando(false)} />
-      )}
+      <Conteudo pastaId={pastaId} anexos={anexos} aoAnexar={() => setEnviando(true)} />
+      {enviando && <EnviarAnexo pastaId={pastaId} aoFechar={() => setEnviando(false)} />}
     </section>
   );
 }
 
-function Cabecalho(p: {
-  total: number;
-  aoEscanear?: () => void;
-  aoAnexar: () => void;
-}) {
+function Cabecalho(p: { total: number; aoEscanear?: () => void; aoAnexar: () => void }) {
   return (
     <div className="flex items-center justify-between gap-2">
       <h2 id="titulo-anexos" className="text-base font-semibold">
@@ -123,9 +111,7 @@ function Grade(p: { pastaId: string; anexos: Anexo[]; aoAnexar: () => void }) {
       id: null,
       titulo: "Sem processo",
       // processo que não veio na lista (de outro contato) também cai aqui
-      itens: p.anexos.filter(
-        (a) => !lista.some((pr) => pr.id === a.processoId),
-      ),
+      itens: p.anexos.filter((a) => !lista.some((pr) => pr.id === a.processoId)),
     },
   ];
   const seletor = (a: Anexo) =>
@@ -134,9 +120,7 @@ function Grade(p: { pastaId: string; anexos: Anexo[]; aoAnexar: () => void }) {
         aria-label={`Processo de ${a.nome}`}
         value={a.processoId ?? ""}
         disabled={mover.isPending}
-        onChange={(e) =>
-          mover.mutate({ anexoId: a.id, processoId: e.target.value || null })
-        }
+        onChange={(e) => mover.mutate({ anexoId: a.id, processoId: e.target.value || null })}
         className="w-full rounded-md border bg-background px-1.5 py-1 text-xs"
       >
         <option value="">Sem processo</option>
@@ -155,28 +139,19 @@ function Grade(p: { pastaId: string; anexos: Anexo[]; aoAnexar: () => void }) {
         </p>
       )}
       {p.anexos.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          Nenhum documento anexado ainda.
-        </p>
+        <p className="text-sm text-muted-foreground">Nenhum documento anexado ainda.</p>
       )}
       {grupos.map((g) => (
         <div key={g.id ?? "sem"} className="space-y-2">
           {grupos.length > 1 && (
             <h3 className="text-sm font-medium tabular-nums">
               {g.titulo}
-              <span className="ml-2 font-normal text-muted-foreground">
-                {g.itens.length}
-              </span>
+              <span className="ml-2 font-normal text-muted-foreground">{g.itens.length}</span>
             </h3>
           )}
           <ul className={GRADE}>
             {g.itens.map((a) => (
-              <CartaoDoAnexo
-                key={a.id}
-                pastaId={p.pastaId}
-                anexo={a}
-                processo={seletor(a)}
-              />
+              <CartaoDoAnexo key={a.id} pastaId={p.pastaId} anexo={a} processo={seletor(a)} />
             ))}
             {g.id === null && (
               <li>

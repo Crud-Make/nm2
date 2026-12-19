@@ -34,10 +34,7 @@ function liberacaoEm30Dias(data: string | undefined, agora: Date): boolean {
   return dias <= 0 && dias >= -30;
 }
 
-export function indicadoresDe(
-  ativos: readonly Recebimento[],
-  agora = new Date(),
-): Indicadores {
+export function indicadoresDe(ativos: readonly Recebimento[], agora = new Date()): Indicadores {
   let administrativos = 0;
   let rpvs = 0;
   let precatorios = 0;
@@ -95,11 +92,7 @@ function casaTipo(r: Recebimento, tipo: FiltroTipo): boolean {
 function casaBusca(r: Recebimento, busca: string): boolean {
   const q = busca.trim().toLowerCase();
   if (q === "") return true;
-  const campos = [
-    r.cliente.nome,
-    r.numeroBeneficio ?? "",
-    r.numeroProcesso ?? "",
-  ];
+  const campos = [r.cliente.nome, r.numeroBeneficio ?? "", r.numeroProcesso ?? ""];
   return campos.some((campo) => campo.toLowerCase().includes(q));
 }
 
@@ -110,14 +103,10 @@ export function filtrar(
 ): Recebimento[] {
   return ativos.filter((r) => {
     if (!casaTipo(r, filtros.tipo)) return false;
-    if (
-      filtros.responsavelId !== "todos" &&
-      r.responsavel?.id !== filtros.responsavelId
-    ) {
+    if (filtros.responsavelId !== "todos" && r.responsavel?.id !== filtros.responsavelId) {
       return false;
     }
-    if (filtros.somenteAtrasados && !calcularPrazo(r, agora).atrasado)
-      return false;
+    if (filtros.somenteAtrasados && !calcularPrazo(r, agora).atrasado) return false;
     return casaBusca(r, filtros.busca);
   });
 }
@@ -136,10 +125,7 @@ function mesPrevisto(r: Recebimento): string | undefined {
   return d.toISOString().slice(0, 7);
 }
 
-export function evolucaoPorMes(
-  itens: readonly Recebimento[],
-  meses = 12,
-): Mes[] {
+export function evolucaoPorMes(itens: readonly Recebimento[], meses = 12): Mes[] {
   const mapa = new Map<string, Mes>();
   const de = (mes: string) =>
     mapa.get(mes) ?? mapa.set(mes, { mes, previsto: 0, recebido: 0 }).get(mes)!;
@@ -150,7 +136,5 @@ export function evolucaoPorMes(
     if (r.status === "pago" && r.pagoEm)
       de(r.pagoEm.slice(0, 7)).recebido += r.valorAguardandoCentavos;
   }
-  return [...mapa.values()]
-    .sort((a, b) => a.mes.localeCompare(b.mes))
-    .slice(-meses);
+  return [...mapa.values()].sort((a, b) => a.mes.localeCompare(b.mes)).slice(-meses);
 }

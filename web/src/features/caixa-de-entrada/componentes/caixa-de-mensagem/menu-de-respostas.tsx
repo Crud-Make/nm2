@@ -25,8 +25,7 @@ export function MenuDeRespostasRapidas({
       </p>
     );
   }
-  if (consulta.isError)
-    return <ErroDoMenu aoTentar={() => void consulta.refetch()} />;
+  if (consulta.isError) return <ErroDoMenu aoTentar={() => void consulta.refetch()} />;
   if (opcoes.length === 0) {
     return (
       <p role="status" className={AVISO}>
@@ -36,22 +35,13 @@ export function MenuDeRespostasRapidas({
       </p>
     );
   }
-  return (
-    <ListaDeRespostas
-      opcoes={opcoes}
-      indice={menu.indice}
-      aoEscolher={aoEscolher}
-    />
-  );
+  return <ListaDeRespostas opcoes={opcoes} indice={menu.indice} aoEscolher={aoEscolher} />;
 }
 
 // a lista não carregou: o campo segue funcionando para digitar (regra 15)
 function ErroDoMenu({ aoTentar }: { aoTentar: () => void }) {
   return (
-    <p
-      role="alert"
-      className={cn(CAIXA, "flex items-center gap-2 px-3 py-2 text-sm")}
-    >
+    <p role="alert" className={cn(CAIXA, "flex items-center gap-2 px-3 py-2 text-sm")}>
       <span className="text-destructive">Não deu para carregar.</span>
       <button
         type="button"
@@ -89,14 +79,10 @@ function ListaDeRespostas({ opcoes, indice, aoEscolher }: PropsDaLista) {
           <p className="flex items-baseline gap-2 text-sm">
             <span className="truncate font-medium">{resposta.titulo}</span>
             {resposta.atalho !== undefined && (
-              <span className="shrink-0 text-xs text-muted-foreground">
-                /{resposta.atalho}
-              </span>
+              <span className="shrink-0 text-xs text-muted-foreground">/{resposta.atalho}</span>
             )}
           </p>
-          <p className="truncate text-xs text-muted-foreground">
-            {resposta.texto}
-          </p>
+          <p className="truncate text-xs text-muted-foreground">{resposta.texto}</p>
         </li>
       ))}
     </ul>

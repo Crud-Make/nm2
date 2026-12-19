@@ -48,12 +48,8 @@ function montar(corpos: unknown[], extra: HttpHandler[] = []) {
 describe("propriedades da pasta (spec 074, cenário 3)", () => {
   it("valor vazio aparece como Vazio e o processo sem nenhum também", async () => {
     montar([]);
-    expect(
-      screen.getByRole("button", { name: "Prazo estimado: vazio. Editar" }),
-    ).toBeTruthy();
-    expect(
-      screen.getByRole("button", { name: "Etiquetas: vazio. Editar" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Prazo estimado: vazio. Editar" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Etiquetas: vazio. Editar" })).toBeTruthy();
     // prazo, etiquetas, processo, responsáveis e cor
     await waitFor(() => expect(screen.getAllByText("Vazio")).toHaveLength(5));
   });
@@ -61,12 +57,8 @@ describe("propriedades da pasta (spec 074, cenário 3)", () => {
   it("a seta passa para o próximo status e o ✓ conclui", async () => {
     const corpos: unknown[] = [];
     montar(corpos);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Passar para Pronto para protocolo" }),
-    );
-    await waitFor(() =>
-      expect(corpos).toEqual([{ status: "pronto_para_protocolo" }]),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Passar para Pronto para protocolo" }));
+    await waitFor(() => expect(corpos).toEqual([{ status: "pronto_para_protocolo" }]));
     fireEvent.click(screen.getByRole("button", { name: "Concluir" }));
     await waitFor(() => expect(corpos).toContainEqual({ status: "concluido" }));
   });
@@ -74,15 +66,11 @@ describe("propriedades da pasta (spec 074, cenário 3)", () => {
   it("clicar no valor edita ali mesmo e grava ao sair", async () => {
     const corpos: unknown[] = [];
     montar(corpos);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Etiquetas: vazio. Editar" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Etiquetas: vazio. Editar" }));
     const campo = screen.getByRole("textbox", { name: "Etiquetas" });
     fireEvent.change(campo, { target: { value: "INSS, rural" } });
     fireEvent.blur(campo);
-    await waitFor(() =>
-      expect(corpos).toEqual([{ palavrasChave: "INSS, rural" }]),
-    );
+    await waitFor(() => expect(corpos).toEqual([{ palavrasChave: "INSS, rural" }]));
   });
 
   it("escolher uma cor grava a cor do cliente", async () => {

@@ -15,10 +15,7 @@ const LINK =
 export function CpfDoContato({ conversa }: { conversa: ConversaResumo }) {
   const [editando, setEditando] = useState(false);
   const final = conversa.contato.cpfFinal;
-  if (editando)
-    return (
-      <CampoDoCpf conversa={conversa} aoFechar={() => setEditando(false)} />
-    );
+  if (editando) return <CampoDoCpf conversa={conversa} aoFechar={() => setEditando(false)} />;
   return (
     <p className="flex items-center gap-2 px-3 pb-2 text-xs md:px-5">
       <span className="text-muted-foreground">CPF</span>
@@ -33,10 +30,8 @@ export function CpfDoContato({ conversa }: { conversa: ConversaResumo }) {
 }
 
 function mensagemDoErro(erro: Error): string {
-  if (ehStatus(erro, 400))
-    return "O servidor recusou este CPF. Confira os 11 dígitos.";
-  if (ehStatus(erro, 404))
-    return "Contato não encontrado. Recarregue a conversa.";
+  if (ehStatus(erro, 400)) return "O servidor recusou este CPF. Confira os 11 dígitos.";
+  if (ehStatus(erro, 404)) return "Contato não encontrado. Recarregue a conversa.";
   return "Não foi possível gravar o CPF. Tente de novo.";
 }
 
@@ -72,10 +67,7 @@ function CampoDoCpf(props: CampoProps) {
   const { cpf, mudar, enviar, erro, gravando } = useCampoDoCpf(props);
   const idDoErro = useId();
   return (
-    <form
-      onSubmit={enviar}
-      className="flex flex-wrap items-center gap-2 px-3 pb-2 md:px-5"
-    >
+    <form onSubmit={enviar} className="flex flex-wrap items-center gap-2 px-3 pb-2 md:px-5">
       <Input
         autoFocus
         aria-label="CPF do contato"
@@ -96,11 +88,7 @@ function CampoDoCpf(props: CampoProps) {
         Cancelar
       </Button>
       {erro !== undefined && (
-        <p
-          id={idDoErro}
-          role="alert"
-          className="basis-full text-xs text-destructive"
-        >
+        <p id={idDoErro} role="alert" className="basis-full text-xs text-destructive">
           {erro}
         </p>
       )}

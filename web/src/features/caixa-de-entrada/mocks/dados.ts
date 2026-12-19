@@ -186,8 +186,7 @@ export function criarConversas(agora = Date.now()): ConversaResumo[] {
       naoLida: false,
       etiquetas: etiquetas ?? [],
       ultimaMensagemEm: haMinutos(minutos, agora),
-      aguardandoDesde:
-        esperando === undefined ? undefined : haMinutos(esperando, agora),
+      aguardandoDesde: esperando === undefined ? undefined : haMinutos(esperando, agora),
       parada: parada && {
         ...parada,
         ha: undefined,
@@ -200,28 +199,19 @@ export function criarConversas(agora = Date.now()): ConversaResumo[] {
 const historicos: Record<string, Rascunho[]> = {
   "c-maria": [
     cliente(30, "Boa tarde! Fui demitida e não recebi a rescisão."),
-    ia(
-      29,
-      "Boa tarde, Maria! Sinto muito. Você tem a carteira de trabalho e o termo de rescisão?",
-    ),
+    ia(29, "Boa tarde, Maria! Sinto muito. Você tem a carteira de trabalho e o termo de rescisão?"),
     {
       ...cliente(20, "Tenho sim, segue a foto", "imagem"),
       midia: midia("image/svg+xml", 48_213, {
         legenda: "Tenho sim, segue a foto",
       }),
     },
-    ia(
-      19,
-      "Recebi, obrigado. Pelo que você contou, cabe uma ação trabalhista.",
-    ),
+    ia(19, "Recebi, obrigado. Pelo que você contou, cabe uma ação trabalhista."),
     cliente(4, "Quanto fica a ação? Preciso saber hoje"),
   ],
   "c-rafael": [
     cliente(60, undefined, "story_resposta"),
-    ia(
-      59,
-      "Oi, Rafael! Que bom que gostou do conteúdo. Posso ajudar com algo?",
-    ),
+    ia(59, "Oi, Rafael! Que bom que gostou do conteúdo. Posso ajudar com algo?"),
     cliente(41, "Quero falar com um advogado, por favor"),
   ],
   "c-joao": [
@@ -245,11 +235,7 @@ const historicos: Record<string, Rascunho[]> = {
   ],
   "c-beatriz": [
     cliente(200, "A audiência foi remarcada?"),
-    humano(
-      120,
-      "Foi para quinta às 14h. Leve RG e carteira de trabalho.",
-      "Ana Lima",
-    ),
+    humano(120, "Foi para quinta às 14h. Leve RG e carteira de trabalho.", "Ana Lima"),
     {
       ...humano(119, "", "Ana Lima"),
       tipo: "documento",

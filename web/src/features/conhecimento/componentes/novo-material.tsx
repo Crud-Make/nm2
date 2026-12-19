@@ -4,11 +4,7 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
-import {
-  type Area,
-  useCriarMaterial,
-  useEnviarArquivo,
-} from "../api/conhecimento";
+import { type Area, useCriarMaterial, useEnviarArquivo } from "../api/conhecimento";
 import { mensagemDoErro } from "../formatacao";
 import { CampoNome, CampoQuemConsulta, CampoTexto } from "./campos";
 
@@ -33,16 +29,13 @@ function useRascunho(aoFechar: () => void) {
   const salvando = criar.isPending || fila !== undefined;
   // vários arquivos: cada um leva o próprio nome; um só usa o nome digitado, se houver
   const completo =
-    modo === "arquivo"
-      ? arquivos.length > 0
-      : nome.trim() !== "" && texto.trim() !== "";
+    modo === "arquivo" ? arquivos.length > 0 : nome.trim() !== "" && texto.trim() !== "";
   async function enviarTodos() {
     try {
       for (const [i, arquivo] of arquivos.entries()) {
         setFila({ atual: i + 1, total: arquivos.length });
         const proprio = arquivo.name.replace(/\.[^.]+$/, "");
-        const n =
-          arquivos.length === 1 && nome.trim() !== "" ? nome.trim() : proprio;
+        const n = arquivos.length === 1 && nome.trim() !== "" ? nome.trim() : proprio;
         await enviarArquivo.mutateAsync({
           nome: n,
           arquivo,
@@ -116,10 +109,7 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       )}
       {r.erro !== null && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErro(
-            r.erro,
-            "Não foi possível salvar o material. Tente de novo.",
-          )}
+          {mensagemDoErro(r.erro, "Não foi possível salvar o material. Tente de novo.")}
         </p>
       )}
       <div className="flex gap-2">
@@ -143,10 +133,9 @@ function CampoArquivo({ aoEscolher }: { aoEscolher: (a: File[]) => void }) {
     <div className="space-y-1">
       <Label htmlFor="novo-arquivo">Arquivos</Label>
       <p className="text-xs text-muted-foreground">
-        Qualquer arquivo: PDF, Word, planilha, texto, foto, áudio. Pode escolher
-        vários de uma vez. A foto é lida e o áudio é transcrito para o Caco
-        consultar. PDF escaneado não serve: envie a versão com texto
-        selecionável ou foto das páginas.
+        Qualquer arquivo: PDF, Word, planilha, texto, foto, áudio. Pode escolher vários de uma vez.
+        A foto é lida e o áudio é transcrito para o Caco consultar. PDF escaneado não serve: envie a
+        versão com texto selecionável ou foto das páginas.
       </p>
       <input
         id="novo-arquivo"
@@ -159,19 +148,9 @@ function CampoArquivo({ aoEscolher }: { aoEscolher: (a: File[]) => void }) {
   );
 }
 
-function SeletorDeModo({
-  modo,
-  aoMudar,
-}: {
-  modo: Modo;
-  aoMudar: (m: Modo) => void;
-}) {
+function SeletorDeModo({ modo, aoMudar }: { modo: Modo; aoMudar: (m: Modo) => void }) {
   return (
-    <div
-      role="radiogroup"
-      aria-label="Como incluir"
-      className="flex flex-wrap gap-1"
-    >
+    <div role="radiogroup" aria-label="Como incluir" className="flex flex-wrap gap-1">
       {MODOS.map((m) => (
         <button
           key={m.id}

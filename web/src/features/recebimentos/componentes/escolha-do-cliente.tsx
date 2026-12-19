@@ -39,34 +39,18 @@ export function EscolhaDoCliente(p: {
   );
 }
 
-function Resultados(p: {
-  texto: string;
-  aoEscolher: (cliente: ClienteEscolhido) => void;
-}) {
+function Resultados(p: { texto: string; aoEscolher: (cliente: ClienteEscolhido) => void }) {
   const busca = useDeferredValue(p.texto.trim());
   const clientes = useClientes(busca);
   if (busca.length < 2) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Digite ao menos 2 letras do nome.
-      </p>
-    );
+    return <p className="text-xs text-muted-foreground">Digite ao menos 2 letras do nome.</p>;
   }
-  if (clientes.isPending)
-    return <p className="text-xs text-muted-foreground">Buscando...</p>;
+  if (clientes.isPending) return <p className="text-xs text-muted-foreground">Buscando...</p>;
   if (clientes.isError) {
-    return (
-      <p className="text-xs text-destructive">
-        Não foi possível buscar clientes.
-      </p>
-    );
+    return <p className="text-xs text-destructive">Não foi possível buscar clientes.</p>;
   }
   if (clientes.data.length === 0) {
-    return (
-      <p className="text-xs text-muted-foreground">
-        Nenhum cliente com esse nome.
-      </p>
-    );
+    return <p className="text-xs text-muted-foreground">Nenhum cliente com esse nome.</p>;
   }
   return (
     <ul className="flex flex-col">

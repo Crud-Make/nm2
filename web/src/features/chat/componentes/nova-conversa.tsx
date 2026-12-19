@@ -69,8 +69,7 @@ function Corpo(p: {
     );
   }
   const pessoas = pessoasDaEquipe(equipe.data, p.euId);
-  if (p.aba === "direta")
-    return <AbaDireta pessoas={pessoas} aoCriar={p.aoCriar} />;
+  if (p.aba === "direta") return <AbaDireta pessoas={pessoas} aoCriar={p.aoCriar} />;
   return (
     <Formulario
       key={p.aba}
@@ -100,12 +99,7 @@ export function NovaConversa(p: {
           Nova conversa
         </h2>
         <Abas aba={aba} aoMudar={setAba} />
-        <Corpo
-          aba={aba}
-          euId={p.euId}
-          aoCriar={p.aoCriar}
-          aoFechar={p.aoFechar}
-        />
+        <Corpo aba={aba} euId={p.euId} aoCriar={p.aoCriar} aoFechar={p.aoFechar} />
       </div>
     </Fundo>
   );

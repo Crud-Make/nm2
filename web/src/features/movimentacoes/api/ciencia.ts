@@ -1,9 +1,4 @@
-import {
-  useInfiniteQuery,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
@@ -42,10 +37,7 @@ export function usePorAdvogado() {
   return useQuery({
     queryKey: [...chaves.raiz, "por-advogado"],
     queryFn: async () =>
-      exigir(
-        await cliente.GET("/v1/movimentacoes/por-advogado"),
-        "agrupar por advogado",
-      ),
+      exigir(await cliente.GET("/v1/movimentacoes/por-advogado"), "agrupar por advogado"),
   });
 }
 

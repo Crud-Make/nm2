@@ -43,38 +43,28 @@ function montar() {
 function servir(resposta: () => Response) {
   const corpos: string[] = [];
   servidor.use(
-    http.get("*/v1/contatos/:id/documentos-minuta", () =>
-      HttpResponse.json({ itens: [] }),
-    ),
-    http.post(
-      "*/v1/contatos/:id/documentos-minuta/midia",
-      async ({ request }) => {
-        corpos.push(await request.text());
-        return resposta();
-      },
-    ),
+    http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json({ itens: [] })),
+    http.post("*/v1/contatos/:id/documentos-minuta/midia", async ({ request }) => {
+      corpos.push(await request.text());
+      return resposta();
+    }),
   );
   return corpos;
 }
 
 async function abrirEEscolher(arquivo: File) {
   montar();
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Enviar áudio ou vídeo" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "Enviar áudio ou vídeo" }));
   fireEvent.change(screen.getByLabelText("Escolher arquivo"), {
     target: { files: [arquivo] },
   });
 }
 
-const gravacao = () =>
-  new File(["fala"], "audiencia.m4a", { type: "audio/mp4" });
+const gravacao = () => new File(["fala"], "audiencia.m4a", { type: "audio/mp4" });
 
 describe("Enviar áudio ou vídeo", () => {
   it("manda o arquivo e o título no multipart e fecha o formulário", async () => {
-    const corpos = servir(() =>
-      HttpResponse.json(documento({}), { status: 201 }),
-    );
+    const corpos = servir(() => HttpResponse.json(documento({}), { status: 201 }));
     await abrirEEscolher(gravacao());
     expect(screen.getByText(/audiencia\.m4a · 1 KB/)).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Título (opcional)"), {
@@ -82,23 +72,15 @@ describe("Enviar áudio ou vídeo", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Enviar arquivo" }));
     await waitFor(() =>
-      expect(
-        screen.queryByRole("form", { name: "Enviar áudio ou vídeo" }),
-      ).toBeNull(),
+      expect(screen.queryByRole("form", { name: "Enviar áudio ou vídeo" })).toBeNull(),
     );
     // o undici renomeia o File do jsdom para "blob": confere o campo e o tipo
-    expect(corpos[0]).toMatch(
-      /name="arquivo"; filename="[^"]+"\r\nContent-Type: audio\/mp4/,
-    );
-    expect(corpos[0]).toMatch(
-      /name="titulo"\r\n\r\nAudiência de instrução\r\n/,
-    );
+    expect(corpos[0]).toMatch(/name="arquivo"; filename="[^"]+"\r\nContent-Type: audio\/mp4/);
+    expect(corpos[0]).toMatch(/name="titulo"\r\n\r\nAudiência de instrução\r\n/);
   });
 
   it("sem título não manda o campo", async () => {
-    const corpos = servir(() =>
-      HttpResponse.json(documento({}), { status: 201 }),
-    );
+    const corpos = servir(() => HttpResponse.json(documento({}), { status: 201 }));
     await abrirEEscolher(gravacao());
     fireEvent.click(screen.getByRole("button", { name: "Enviar arquivo" }));
     await waitFor(() => expect(corpos).toHaveLength(1));
@@ -106,18 +88,14 @@ describe("Enviar áudio ou vídeo", () => {
   });
 
   it("acima de 1 GB avisa antes e não envia", async () => {
-    const corpos = servir(() =>
-      HttpResponse.json(documento({}), { status: 201 }),
-    );
+    const corpos = servir(() => HttpResponse.json(documento({}), { status: 201 }));
     const grande = gravacao();
     Object.defineProperty(grande, "size", { value: 1024 * 1024 * 1024 + 1 });
     await abrirEEscolher(grande);
     expect(screen.getByRole("alert").textContent).toBe(
       "O arquivo passa de 1 GB. Escolha um arquivo menor.",
     );
-    expect(
-      screen.getByRole("button", { name: "Enviar arquivo" }),
-    ).toHaveProperty("disabled", true);
+    expect(screen.getByRole("button", { name: "Enviar arquivo" })).toHaveProperty("disabled", true);
     expect(corpos).toHaveLength(0);
   });
 
@@ -127,8 +105,7 @@ describe("Enviar áudio ou vídeo", () => {
         {
           status: 422,
           title: "Tipo de arquivo não aceito",
-          detail:
-            "envie áudio ou vídeo (mp3, m4a, mp4, ogg, opus, wav, webm ou mov)",
+          detail: "envie áudio ou vídeo (mp3, m4a, mp4, ogg, opus, wav, webm ou mov)",
         },
         { status: 422 },
       ),
@@ -138,9 +115,7 @@ describe("Enviar áudio ou vídeo", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "envie áudio ou vídeo (mp3, m4a, mp4, ogg, opus, wav, webm ou mov)",
     );
-    expect(
-      screen.getByRole("form", { name: "Enviar áudio ou vídeo" }),
-    ).toBeTruthy();
+    expect(screen.getByRole("form", { name: "Enviar áudio ou vídeo" })).toBeTruthy();
   });
 });
 

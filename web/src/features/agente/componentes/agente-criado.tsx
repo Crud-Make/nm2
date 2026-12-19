@@ -21,9 +21,7 @@ interface Props {
 
 // um agente criado abre o mesmo que o Atendimento tem, mais cadastro e onde atende (spec 029)
 export function AgenteCriado({ agentes, id, admin, aoVoltar, travar }: Props) {
-  const agente = agentes.find(
-    (a) => a.id === id && a.arquivadoEm === undefined,
-  );
+  const agente = agentes.find((a) => a.id === id && a.arquivadoEm === undefined);
   return (
     <div className="space-y-8">
       <Button variante="fantasma" className="-ml-2 h-8 px-2" onClick={aoVoltar}>
@@ -38,28 +36,14 @@ export function AgenteCriado({ agentes, id, admin, aoVoltar, travar }: Props) {
           </ul>
           <Cadastro agente={agente} id={id} admin={admin} />
           <OndeAtende id={id} salvos={agente.numeros} admin={admin} />
-          {travar(
-            <MateriaisDoAgente
-              papel={id}
-              nome={agente.nome ?? "o agente"}
-              admin={admin}
-            />,
-          )}
+          {travar(<MateriaisDoAgente papel={id} nome={agente.nome ?? "o agente"} admin={admin} />)}
         </>
       )}
     </div>
   );
 }
 
-function Cadastro({
-  agente,
-  id,
-  admin,
-}: {
-  agente: Agente;
-  id: string;
-  admin: boolean;
-}) {
+function Cadastro({ agente, id, admin }: { agente: Agente; id: string; admin: boolean }) {
   const [editando, setEditando] = useState(false);
   const editar = useEditarCadastro(id);
   return (
@@ -69,11 +53,7 @@ function Cadastro({
           Mensagens de cliente que são dele
         </h2>
         {admin && !editando && (
-          <Button
-            variante="contorno"
-            className="h-8"
-            onClick={() => setEditando(true)}
-          >
+          <Button variante="contorno" className="h-8" onClick={() => setEditando(true)}>
             Editar cadastro
           </Button>
         )}
@@ -87,14 +67,8 @@ function Cadastro({
           }}
           rotulo="Salvar cadastro"
           salvando={editar.isPending}
-          erro={
-            editar.isError
-              ? mensagemDoErro(editar.error, { padrao: ERRO })
-              : undefined
-          }
-          aoSalvar={(cadastro) =>
-            editar.mutate(cadastro, { onSuccess: () => setEditando(false) })
-          }
+          erro={editar.isError ? mensagemDoErro(editar.error, { padrao: ERRO }) : undefined}
+          aoSalvar={(cadastro) => editar.mutate(cadastro, { onSuccess: () => setEditando(false) })}
           aoCancelar={() => {
             editar.reset();
             setEditando(false);

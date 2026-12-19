@@ -23,14 +23,9 @@ export function IniciarProducao({ pasta }: { pasta: Pasta }) {
   const [aberto, setAberto] = useState(false);
   const [feito, setFeito] = useState(false);
   const completo =
-    barema.data !== undefined &&
-    barema.data.total > 0 &&
-    barema.data.percentual === 100;
+    barema.data !== undefined && barema.data.total > 0 && barema.data.percentual === 100;
   return (
-    <section
-      aria-label="Iniciar Produção Jurídica"
-      className="space-y-2 rounded-md border p-4"
-    >
+    <section aria-label="Iniciar Produção Jurídica" className="space-y-2 rounded-md border p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold">Iniciar Produção Jurídica</h2>
@@ -49,10 +44,7 @@ export function IniciarProducao({ pasta }: { pasta: Pasta }) {
         </Button>
       </div>
       {feito && (
-        <p
-          role="status"
-          className="text-xs text-emerald-600 dark:text-emerald-400"
-        >
+        <p role="status" className="text-xs text-emerald-600 dark:text-emerald-400">
           Produção Jurídica iniciada: tarefa criada para o responsável.
         </p>
       )}
@@ -70,13 +62,7 @@ export function IniciarProducao({ pasta }: { pasta: Pasta }) {
   );
 }
 
-function Campo({
-  rotulo,
-  children,
-}: {
-  rotulo: string;
-  children: (id: string) => ReactNode;
-}) {
+function Campo({ rotulo, children }: { rotulo: string; children: (id: string) => ReactNode }) {
   const id = useId();
   return (
     <div className="space-y-1">
@@ -88,8 +74,7 @@ function Campo({
   );
 }
 
-const SELETOR =
-  "block h-9 w-full rounded-lg border border-input bg-card px-2 text-sm";
+const SELETOR = "block h-9 w-full rounded-lg border border-input bg-card px-2 text-sm";
 
 function useFormulario(pasta: Pasta, aoCriar: () => void) {
   const iniciar = useIniciarProducao(pasta.id);
@@ -113,16 +98,12 @@ function useFormulario(pasta: Pasta, aoCriar: () => void) {
           descricao,
           prioridade,
           responsavelId: responsavelId === "" ? undefined : responsavelId,
-          prazo:
-            prazo === ""
-              ? undefined
-              : new Date(`${prazo}T12:00:00-03:00`).toISOString(),
+          prazo: prazo === "" ? undefined : new Date(`${prazo}T12:00:00-03:00`).toISOString(),
         },
       },
       {
         onSuccess: aoCriar,
-        onError: () =>
-          setAviso("Não foi possível criar a tarefa. Tente de novo."),
+        onError: () => setAviso("Não foi possível criar a tarefa. Tente de novo."),
       },
     );
   };
@@ -171,12 +152,7 @@ export function JanelaDeInicio({
         </h2>
         <Campo rotulo="Tipo da demanda">
           {(id) => (
-            <Input
-              id={id}
-              autoFocus
-              value={f.tipo}
-              onChange={(e) => f.setTipo(e.target.value)}
-            />
+            <Input id={id} autoFocus value={f.tipo} onChange={(e) => f.setTipo(e.target.value)} />
           )}
         </Campo>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -203,9 +179,7 @@ export function JanelaDeInicio({
                 id={id}
                 value={f.prioridade}
                 onChange={(e) => {
-                  const p = LISTA_DE_PRIORIDADES.find(
-                    (x) => x === e.target.value,
-                  );
+                  const p = LISTA_DE_PRIORIDADES.find((x) => x === e.target.value);
                   if (p !== undefined) f.setPrioridade(p);
                 }}
                 className={SELETOR}

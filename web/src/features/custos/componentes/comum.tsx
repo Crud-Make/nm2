@@ -17,15 +17,8 @@ interface Consulta {
 }
 
 // carregando e erro iguais nas três abas
-export function EstadoDaConsulta({
-  consulta,
-  oQue,
-}: {
-  consulta: Consulta;
-  oQue: string;
-}) {
-  if (consulta.isPending)
-    return <p className="p-4 text-sm text-muted-foreground">Carregando…</p>;
+export function EstadoDaConsulta({ consulta, oQue }: { consulta: Consulta; oQue: string }) {
+  if (consulta.isPending) return <p className="p-4 text-sm text-muted-foreground">Carregando…</p>;
   if (consulta.isError)
     return (
       <EstadoErro

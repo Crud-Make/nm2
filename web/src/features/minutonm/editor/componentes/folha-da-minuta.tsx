@@ -20,15 +20,10 @@ function AvisoDeConflito({
       className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2 text-sm"
     >
       <p>
-        Outra pessoa salvou antes. Seu texto continua aqui; recarregue para
-        salvar por cima da versão nova.
+        Outra pessoa salvou antes. Seu texto continua aqui; recarregue para salvar por cima da
+        versão nova.
       </p>
-      <Button
-        variante="contorno"
-        className="h-8"
-        disabled={recarregando}
-        onClick={aoRecarregar}
-      >
+      <Button variante="contorno" className="h-8" disabled={recarregando} onClick={aoRecarregar}>
         Recarregar e manter meu texto
       </Button>
     </div>
@@ -44,15 +39,9 @@ function SituacaoDoSalvamento({
   salvoEm: Date | null;
   erro: boolean;
 }) {
-  if (erro)
-    return (
-      <span className="text-destructive">
-        Não deu para salvar. Tente de novo.
-      </span>
-    );
+  if (erro) return <span className="text-destructive">Não deu para salvar. Tente de novo.</span>;
   if (sujo) return <span>Alterações não salvas</span>;
-  if (salvoEm !== null)
-    return <span className="tabular-nums">Salvo às {hora(salvoEm)}</span>;
+  if (salvoEm !== null) return <span className="tabular-nums">Salvo às {hora(salvoEm)}</span>;
   return null;
 }
 
@@ -60,15 +49,7 @@ function SituacaoDoSalvamento({
 const mantemFormatacao = (minuta: Minuta) =>
   minuta.aderencia === "molde" && minuta.versaoAtual === 1;
 
-function Edicao({
-  minuta,
-  editor,
-  s,
-}: {
-  minuta: Minuta;
-  editor: Editor;
-  s: Salvamento;
-}) {
+function Edicao({ minuta, editor, s }: { minuta: Minuta; editor: Editor; s: Salvamento }) {
   const { sujo } = s;
   return (
     <>
@@ -79,25 +60,15 @@ function Edicao({
         />
       )}
       {sujo && mantemFormatacao(minuta) && (
-        <p
-          role="note"
-          className="border-b border-border px-4 py-2 text-sm text-atencao"
-        >
+        <p role="note" className="border-b border-border px-4 py-2 text-sm text-atencao">
           Salvar no editor tira a formatação do modelo do .docx.
         </p>
       )}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <BarraDeFormatacao editor={editor} />
-        <div
-          className="flex items-center gap-3 text-xs text-muted-foreground"
-          aria-live="polite"
-        >
+        <div className="flex items-center gap-3 text-xs text-muted-foreground" aria-live="polite">
           <SituacaoDoSalvamento sujo={sujo} salvoEm={s.salvoEm} erro={s.erro} />
-          <Button
-            className="h-8"
-            disabled={!sujo || s.salvando || s.conflito}
-            onClick={s.enviar}
-          >
+          <Button className="h-8" disabled={!sujo || s.salvando || s.conflito} onClick={s.enviar}>
             {s.salvando ? "Salvando" : "Salvar minuta"}
           </Button>
         </div>
@@ -106,11 +77,7 @@ function Edicao({
   );
 }
 
-export function FolhaDaMinuta(p: {
-  minuta: Minuta;
-  editor: Editor;
-  salvamento: Salvamento;
-}) {
+export function FolhaDaMinuta(p: { minuta: Minuta; editor: Editor; salvamento: Salvamento }) {
   const { minuta, editor } = p;
   const descartada = minuta.estado === "descartada";
   const timbrado = useTimbrado();

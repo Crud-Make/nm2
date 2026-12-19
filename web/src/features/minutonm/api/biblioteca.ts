@@ -10,20 +10,14 @@ export type PastaBiblioteca = components["schemas"]["PastaBiblioteca"];
 export type ItemBiblioteca = components["schemas"]["ItemBiblioteca"];
 export type TipoDoItem = ItemBiblioteca["tipo"];
 export type Compartilhamento = components["schemas"]["Compartilhamento"];
-type NovoItem = Omit<
-  ItemBiblioteca,
-  "id" | "estado" | "permissao" | "criadoEm"
->;
+type NovoItem = Omit<ItemBiblioteca, "id" | "estado" | "permissao" | "criadoEm">;
 
 // pastas que o advogado vê: as suas e as compartilhadas com ele (spec 056, item 21)
 export function usePastas() {
   return useQuery({
     queryKey: chaves.pastas,
     queryFn: async () =>
-      exigirComDetalhe(
-        await cliente.GET("/v1/biblioteca/pastas"),
-        "listar pastas",
-      ).itens,
+      exigirComDetalhe(await cliente.GET("/v1/biblioteca/pastas"), "listar pastas").itens,
   });
 }
 
@@ -39,18 +33,12 @@ export function useItensDaPasta(pastaId: string) {
         "listar itens",
       ).itens,
     refetchInterval: (consulta) =>
-      consulta.state.data?.some((i) => i.estado === "extraindo") === true
-        ? 4000
-        : false,
+      consulta.state.data?.some((i) => i.estado === "extraindo") === true ? 4000 : false,
   });
 }
 
 // o "@" da caixa: busca por nome e tipo, só enquanto o menu está aberto
-export function useBuscarNaBiblioteca(
-  busca: string,
-  tipo: TipoDoItem | "",
-  ligada: boolean,
-) {
+export function useBuscarNaBiblioteca(busca: string, tipo: TipoDoItem | "", ligada: boolean) {
   const q = busca.trim();
   return useQuery({
     queryKey: chaves.buscaNaBiblioteca(q, tipo),
@@ -79,10 +67,7 @@ export function useCriarPasta() {
     mutationFn: async (p: { nome: string; paiId?: string; chave: string }) => {
       const pai = p.paiId === undefined ? {} : { paiId: p.paiId };
       const body = { nome: p.nome, ...pai, chaveIdempotencia: p.chave };
-      return exigirComDetalhe(
-        await cliente.POST("/v1/biblioteca/pastas", { body }),
-        "criar pasta",
-      );
+      return exigirComDetalhe(await cliente.POST("/v1/biblioteca/pastas", { body }), "criar pasta");
     },
     onSettled: invalidar,
   });
@@ -94,16 +79,8 @@ export function useApagarPasta() {
   return useMutation({
     mutationFn: async (id: string) => {
       const params = { path: { id } };
-      const { error, response } = await cliente.DELETE(
-        "/v1/biblioteca/pastas/{id}",
-        { params },
-      );
-      if (!response.ok)
-        throw new ErroComDetalhe(
-          response.status,
-          detalheDe(error),
-          "apagar pasta",
-        );
+      const { error, response } = await cliente.DELETE("/v1/biblioteca/pastas/{id}", { params });
+      if (!response.ok) throw new ErroComDetalhe(response.status, detalheDe(error), "apagar pasta");
     },
     onSettled: invalidar,
   });
@@ -114,16 +91,8 @@ export function useApagarItem() {
   return useMutation({
     mutationFn: async (id: string) => {
       const params = { path: { id } };
-      const { error, response } = await cliente.DELETE(
-        "/v1/biblioteca/itens/{id}",
-        { params },
-      );
-      if (!response.ok)
-        throw new ErroComDetalhe(
-          response.status,
-          detalheDe(error),
-          "apagar item",
-        );
+      const { error, response } = await cliente.DELETE("/v1/biblioteca/itens/{id}", { params });
+      if (!response.ok) throw new ErroComDetalhe(response.status, detalheDe(error), "apagar item");
     },
     onSettled: invalidar,
   });
@@ -135,10 +104,7 @@ export function useCriarItem() {
   return useMutation({
     mutationFn: async (p: { item: NovoItem; chave: string }) => {
       const body = { ...p.item, chaveIdempotencia: p.chave };
-      return exigirComDetalhe(
-        await cliente.POST("/v1/biblioteca/itens", { body }),
-        "criar item",
-      );
+      return exigirComDetalhe(await cliente.POST("/v1/biblioteca/itens", { body }), "criar item");
     },
     onSettled: invalidar,
   });
@@ -148,11 +114,7 @@ export function useCriarItem() {
 export function useEnviarDocumento() {
   const invalidar = useInvalidarBiblioteca();
   return useMutation({
-    mutationFn: async (p: {
-      pastaId: string;
-      tipo: "documento" | "peca";
-      arquivo: File;
-    }) => {
+    mutationFn: async (p: { pastaId: string; tipo: "documento" | "peca"; arquivo: File }) => {
       const enviado = exigirComDetalhe(
         await cliente.POST("/v1/biblioteca/documentos", {
           body: { arquivo: p.arquivo },
@@ -169,10 +131,7 @@ export function useEnviarDocumento() {
         arquivoId: enviado.id,
         chaveIdempotencia,
       };
-      return exigirComDetalhe(
-        await cliente.POST("/v1/biblioteca/itens", { body }),
-        "criar item",
-      );
+      return exigirComDetalhe(await cliente.POST("/v1/biblioteca/itens", { body }), "criar item");
     },
     onSettled: invalidar,
   });
@@ -188,11 +147,7 @@ function comArquivo(arquivo: string | Blob): FormData {
 export function useCompartilhar() {
   const invalidar = useInvalidarBiblioteca();
   return useMutation({
-    mutationFn: async (p: {
-      alvo: "pasta" | "item";
-      id: string;
-      lista: Compartilhamento[];
-    }) => {
+    mutationFn: async (p: { alvo: "pasta" | "item"; id: string; lista: Compartilhamento[] }) => {
       const params = { path: { id: p.id } };
       const body = { compartilhamentos: p.lista };
       const resposta =
@@ -225,8 +180,7 @@ export function useCompartilhamentos(alvo: "pasta" | "item", id: string) {
           : await cliente.GET("/v1/biblioteca/itens/{id}/compartilhamentos", {
               params,
             });
-      return exigirComDetalhe(resposta, "ler compartilhamento")
-        .compartilhamentos;
+      return exigirComDetalhe(resposta, "ler compartilhamento").compartilhamentos;
     },
   });
 }
@@ -235,8 +189,6 @@ export function useCompartilhamentos(alvo: "pasta" | "item", id: string) {
 export function useEquipe() {
   return useQuery({
     queryKey: chaves.equipe,
-    queryFn: async () =>
-      exigirComDetalhe(await cliente.GET("/v1/usuarios"), "listar equipe")
-        .itens,
+    queryFn: async () => exigirComDetalhe(await cliente.GET("/v1/usuarios"), "listar equipe").itens,
   });
 }

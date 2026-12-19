@@ -33,7 +33,6 @@ export function useConferirCitacoes(id: string) {
         }),
         "conferir citações",
       ),
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["minutas", id] }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["minutas", id] }),
   });
 }

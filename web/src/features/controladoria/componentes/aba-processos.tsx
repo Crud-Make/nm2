@@ -21,8 +21,7 @@ export function AbaProcessos({ pasta, aoAbrir }: Props) {
   if (pasta.contatos.length === 0) {
     return (
       <EstadoVazio titulo="Nenhum contato ligado">
-        Ligue o contato do WhatsApp em Dados Pessoais para ver os processos dele
-        aqui.
+        Ligue o contato do WhatsApp em Dados Pessoais para ver os processos dele aqui.
       </EstadoVazio>
     );
   }
@@ -76,19 +75,13 @@ function LinhaDoProcesso({
       <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
         {[p.tribunal, p.area, p.parteContraria].filter(Boolean).join(" · ")}
       </span>
-      <span className="text-xs text-muted-foreground">
-        {SITUACAO[p.situacao]}
-      </span>
+      <span className="text-xs text-muted-foreground">{SITUACAO[p.situacao]}</span>
       {p.proximoPrazo !== undefined ? (
-        <span className="text-xs font-medium">
-          Prazo {dataSemHora(p.proximoPrazo)}
-        </span>
+        <span className="text-xs font-medium">Prazo {dataSemHora(p.proximoPrazo)}</span>
       ) : (
         p.diasParado !== undefined &&
         p.diasParado > 31 && (
-          <span className="text-xs text-muted-foreground">
-            Parado há {p.diasParado} dias
-          </span>
+          <span className="text-xs text-muted-foreground">Parado há {p.diasParado} dias</span>
         )
       )}
     </li>

@@ -26,10 +26,7 @@ function retornosDeExemplo(): Map<string, Retorno> {
 }
 
 const semRetorno = () =>
-  HttpResponse.json(
-    { status: 404, title: "sem retorno agendado" },
-    { status: 404 },
-  );
+  HttpResponse.json({ status: 404, title: "sem retorno agendado" }, { status: 404 });
 
 export function handlersDeRetorno({ latencia = 0 }: { latencia?: number }) {
   const retornos = retornosDeExemplo();
@@ -41,22 +38,18 @@ export function handlersDeRetorno({ latencia = 0 }: { latencia?: number }) {
         ? new HttpResponse(null, { status: 204 })
         : HttpResponse.json(retorno);
     }),
-    http.post(
-      "*/v1/conversas/:id/retorno/cancelar",
-      async ({ params, request }) => {
-        await delay(latencia);
-        const retorno = retornos.get(String(params.id));
-        if (retorno === undefined) return semRetorno();
-        const corpo = await request.json();
-        const motivo =
-          typeof corpo === "object" && corpo !== null && "motivo" in corpo;
-        retornos.delete(String(params.id));
-        return HttpResponse.json({
-          ...retorno,
-          canceladoEm: new Date().toISOString(),
-          motivoCancelamento: motivo ? String(corpo.motivo) : "",
-        });
-      },
-    ),
+    http.post("*/v1/conversas/:id/retorno/cancelar", async ({ params, request }) => {
+      await delay(latencia);
+      const retorno = retornos.get(String(params.id));
+      if (retorno === undefined) return semRetorno();
+      const corpo = await request.json();
+      const motivo = typeof corpo === "object" && corpo !== null && "motivo" in corpo;
+      retornos.delete(String(params.id));
+      return HttpResponse.json({
+        ...retorno,
+        canceladoEm: new Date().toISOString(),
+        motivoCancelamento: motivo ? String(corpo.motivo) : "",
+      });
+    }),
   ];
 }

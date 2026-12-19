@@ -10,8 +10,7 @@ export type Consulta = components["schemas"]["Consulta"];
 export type AcaoDaConsulta = NonNullable<Consulta["eventos"][number]["acao"]>;
 
 // sob a chave da conversa: o tempo real que relê a conversa relê as consultas junto
-export const chaveDasConsultas = (id: string) =>
-  [...chaves.conversa(id), "consultas"] as const;
+export const chaveDasConsultas = (id: string) => [...chaves.conversa(id), "consultas"] as const;
 
 // a aberta vem primeiro, depois as fechadas, cada uma com os eventos (spec 021, cenário 12)
 export function useConsultas(conversaId: string) {
@@ -64,9 +63,7 @@ export function useResponderConsulta(conversaId: string) {
 }
 
 // o 409 do responder tem duas causas; o title do Problema diz qual (api/internal/agente/consulta_equipe_http.go)
-export function conflitoDaResposta(
-  erro: unknown,
-): "respondida" | "assumida" | undefined {
+export function conflitoDaResposta(erro: unknown): "respondida" | "assumida" | undefined {
   if (!ehStatus(erro, 409)) return undefined;
   const titulo = erro instanceof ErroDaApi ? (erro.titulo ?? "") : "";
   return titulo.includes("assumida") ? "assumida" : "respondida";

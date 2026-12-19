@@ -11,9 +11,7 @@ import { NovaConversa } from "./nova-conversa";
 function PainelVazio() {
   return (
     <div className="hidden flex-1 flex-col items-center justify-center gap-1 px-6 text-center md:flex">
-      <p className="text-sm font-medium">
-        Escolha uma conversa para ler e responder
-      </p>
+      <p className="text-sm font-medium">Escolha uma conversa para ler e responder</p>
     </div>
   );
 }
@@ -58,9 +56,7 @@ function ListaDoChat(p: {
   const naoLidas = useNaoLidas();
   const semFiltro = filtro === "todas" && busca.trim() === "";
   const doAgente = conversas.data?.find((c) => c.tipo === "agente");
-  const vazia = conversas.data?.find(
-    (c) => c.tipo === "agente" && c.ultimaMensagem === undefined,
-  );
+  const vazia = conversas.data?.find((c) => c.tipo === "agente" && c.ultimaMensagem === undefined);
   return (
     <Lista
       filtro={filtro}
@@ -90,13 +86,7 @@ function ListaDoChat(p: {
 }
 
 // conversaInicial vem de /chat?conversa=<id> (a marcação fora da pasta): abre quando a lista chega
-export function TelaDoChat({
-  euId,
-  conversaInicial,
-}: {
-  euId: string;
-  conversaInicial?: string;
-}) {
+export function TelaDoChat({ euId, conversaInicial }: { euId: string; conversaInicial?: string }) {
   const [nova, setNova] = useState(false);
   const [escolhida, setEscolhida] = useState<ConversaChat>();
   const [inicial, setInicial] = useState(conversaInicial);
@@ -109,11 +99,7 @@ export function TelaDoChat({
   return (
     <div className="flex h-full min-h-0 overflow-hidden bg-background">
       {/* a lista fica visível no desktop com qualquer conversa aberta (Thiago, 16/12/2026); só a "Tela cheia" do Caco a cobre */}
-      <ListaDoChat
-        aberta={aberta?.id}
-        aoAbrir={setAberta}
-        aoNova={() => setNova(true)}
-      />
+      <ListaDoChat aberta={aberta?.id} aoAbrir={setAberta} aoNova={() => setNova(true)} />
       <Direita
         aberta={aberta}
         todas={todas.data}

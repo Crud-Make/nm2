@@ -18,8 +18,6 @@ export function useSouAdmin() {
 export function useConexoesDoEscritorio() {
   return useQuery({
     queryKey: chaveDaLista,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/conexoes"), "listar conexões").itens,
+    queryFn: async () => exigir(await cliente.GET("/v1/conexoes"), "listar conexões").itens,
   });
 }
-

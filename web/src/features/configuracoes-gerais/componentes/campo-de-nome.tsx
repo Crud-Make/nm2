@@ -38,10 +38,7 @@ export function CampoDeNome({ rotulo, inicial, salvar }: Props) {
           }}
           className="max-w-sm flex-1"
         />
-        <Button
-          type="submit"
-          disabled={limpo === "" || limpo === inicial || salvar.isPending}
-        >
+        <Button type="submit" disabled={limpo === "" || limpo === inicial || salvar.isPending}>
           {salvar.isPending ? "Salvando…" : "Salvar"}
         </Button>
       </div>

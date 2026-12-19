@@ -25,10 +25,7 @@ export function useRolagemDoHistorico({
     if (elemento === null) return;
     if (ultimaId !== vistas.current.ultimaId) {
       elemento.scrollTop = elemento.scrollHeight;
-    } else if (
-      primeiraId !== vistas.current.primeiraId &&
-      alturaAntes.current !== null
-    ) {
+    } else if (primeiraId !== vistas.current.primeiraId && alturaAntes.current !== null) {
       elemento.scrollTop += elemento.scrollHeight - alturaAntes.current;
       alturaAntes.current = null;
     }

@@ -12,25 +12,17 @@ export function ehOptOutProvavel(motivo: string | undefined): boolean {
   return minusculo.includes("parar") || minusculo.includes("opt");
 }
 
-export function gestoDaPassagem(
-  conversa: ConversaResumo,
-  euId: string,
-): GestoDaPassagem {
+export function gestoDaPassagem(conversa: ConversaResumo, euId: string): GestoDaPassagem {
   if (ehOptOutProvavel(conversa.motivo)) return { tipo: "ver-conversa" };
   const dono = conversa.assumidaPor;
   if (dono === undefined) return { tipo: "assumir" };
-  return dono.id === euId
-    ? { tipo: "nenhum" }
-    : { tipo: "com-outro", nome: dono.nome };
+  return dono.id === euId ? { tipo: "nenhum" } : { tipo: "com-outro", nome: dono.nome };
 }
 
 // última fala de texto do cliente, da página já carregada (mensagens da mais antiga à mais recente)
 export function ultimaFalaDoCliente(mensagens: Mensagem[]): string | undefined {
   const fala = mensagens.findLast(
-    (m) =>
-      m.direcao === "recebida" &&
-      m.tipo === "texto" &&
-      (m.texto ?? "").trim() !== "",
+    (m) => m.direcao === "recebida" && m.tipo === "texto" && (m.texto ?? "").trim() !== "",
   );
   return fala?.texto;
 }

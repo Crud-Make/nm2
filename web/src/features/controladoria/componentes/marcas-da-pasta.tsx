@@ -1,4 +1,3 @@
-
 import type { PastaDaCarteira } from "../api/clientes";
 import { Icone } from "./icones";
 

@@ -1,8 +1,4 @@
-import {
-  type InfiniteData,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -10,8 +6,7 @@ import type { ConversaResumo } from "@/api/tipos";
 
 import { chaves } from "./chaves";
 
-export type Marca =
-  "fixada" | "favorita" | "silenciada" | "arquivada" | "naoLida";
+export type Marca = "fixada" | "favorita" | "silenciada" | "arquivada" | "naoLida";
 
 interface Pedido {
   id: string;
@@ -66,18 +61,14 @@ export function useMarcar() {
               ...dados,
               pages: dados.pages.map((p) => ({
                 ...p,
-                itens: p.itens.map((c) =>
-                  c.id === id ? { ...c, [marca]: valor } : c,
-                ),
+                itens: p.itens.map((c) => (c.id === id ? { ...c, [marca]: valor } : c)),
               })),
             },
       );
       return { antes };
     },
     onError: (_erro, _pedido, contexto) =>
-      contexto?.antes.forEach(([chave, dados]) =>
-        fila.setQueryData(chave, dados),
-      ),
+      contexto?.antes.forEach(([chave, dados]) => fila.setQueryData(chave, dados)),
     onSettled: () => fila.invalidateQueries({ queryKey: chaves.raiz }),
   });
 }

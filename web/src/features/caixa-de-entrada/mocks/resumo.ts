@@ -23,10 +23,7 @@ function resumosDeExemplo(): Map<string, Resumo> {
       {
         resumo:
           "Inquilino com três aluguéis atrasados; o cliente quer entrar com a ação de despejo.",
-        compromissos: [
-          "Enviar o contrato de locação hoje",
-          "Mandar os comprovantes de cobrança",
-        ],
+        compromissos: ["Enviar o contrato de locação hoje", "Mandar os comprovantes de cobrança"],
         resumoEm: new Date(Date.now() - 26 * MINUTO).toISOString(),
       },
     ],
@@ -38,9 +35,7 @@ export function handlersDeResumo({ latencia = 0 }: { latencia?: number }) {
   return [
     http.get("*/v1/conversas/:id/resumo", async ({ params }) => {
       await delay(latencia);
-      return HttpResponse.json(
-        resumos.get(String(params.id)) ?? { resumo: "", compromissos: [] },
-      );
+      return HttpResponse.json(resumos.get(String(params.id)) ?? { resumo: "", compromissos: [] });
     }),
   ];
 }

@@ -7,8 +7,7 @@ import type { components } from "@/api/esquema";
 export type Alteracao = components["schemas"]["AlteracaoMinuta"];
 export type Decisao = "aceitar" | "recusar";
 
-const chaveDasAlteracoes = (id: string) =>
-  ["minutas", id, "alteracoes"] as const;
+const chaveDasAlteracoes = (id: string) => ["minutas", id, "alteracoes"] as const;
 
 // `respondidas` entra na chave: cada resposta nova do chat relê as alterações que ela propôs
 export function useAlteracoes(id: string, respondidas: number) {

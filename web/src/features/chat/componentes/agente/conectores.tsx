@@ -72,13 +72,7 @@ function LinhaDoGoogle({ s, admin }: { s: ServicoGoogle; admin: boolean }) {
     );
   }
   if (!d.configurada)
-    return (
-      <Linha
-        nome={nome}
-        situacao="Não configurado neste servidor"
-        atencao={false}
-      />
-    );
+    return <Linha nome={nome} situacao="Não configurado neste servidor" atencao={false} />;
   const caiu = d.conectada && d.erro !== undefined;
   const acao = !admin ? undefined : !d.conectada || caiu ? (
     <Button
@@ -103,13 +97,7 @@ function LinhaDoGoogle({ s, admin }: { s: ServicoGoogle; admin: boolean }) {
       <Linha
         nome={nome}
         conta={d.endereco}
-        situacao={
-          !d.conectada
-            ? "Desconectada"
-            : caiu
-              ? "Precisa reconectar"
-              : "Conectada"
-        }
+        situacao={!d.conectada ? "Desconectada" : caiu ? "Precisa reconectar" : "Conectada"}
         atencao={caiu}
         acao={acao}
       />
@@ -143,9 +131,7 @@ function Lista({ admin }: { admin: boolean }) {
   }
   return (
     <ul className="divide-y">
-      {q.data.length === 0 && (
-        <EstadoVazio titulo="Nenhuma conexão cadastrada" />
-      )}
+      {q.data.length === 0 && <EstadoVazio titulo="Nenhuma conexão cadastrada" />}
       {q.data.map((c) => (
         <Linha
           key={c.tipo}
@@ -197,9 +183,7 @@ export function Conectores() {
         >
           <Lista admin={admin} />
           {!admin && (
-            <p className="pt-2 text-xs text-muted-foreground">
-              Só o admin conecta e desconecta.
-            </p>
+            <p className="pt-2 text-xs text-muted-foreground">Só o admin conecta e desconecta.</p>
           )}
         </section>
       )}

@@ -25,17 +25,11 @@ export function handlersDeCpf({ conversas, latencia }: Opcoes) {
       await delay(latencia);
       const doContato = conversas.filter((c) => c.contato.id === params.id);
       if (doContato.length === 0) {
-        return HttpResponse.json(
-          { status: 404, title: "contato nao encontrado" },
-          { status: 404 },
-        );
+        return HttpResponse.json({ status: 404, title: "contato nao encontrado" }, { status: 404 });
       }
       const cpf = cpfDoCorpo(await request.json());
       if (cpf === undefined || !cpfValido(cpf)) {
-        return HttpResponse.json(
-          { status: 400, title: "cpf: invalido" },
-          { status: 400 },
-        );
+        return HttpResponse.json({ status: 400, title: "cpf: invalido" }, { status: 400 });
       }
       const cpfFinal = soDigitos(cpf).slice(-2);
       for (const conversa of doContato) conversa.contato.cpfFinal = cpfFinal;

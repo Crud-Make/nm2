@@ -87,18 +87,8 @@ export function FormularioDeOrientacao() {
 export function LinhaDaOrientacao({ habilidade }: { habilidade: Habilidade }) {
   const [editando, setEditando] = useState(false);
   if (editando)
-    return (
-      <EdicaoDaOrientacao
-        habilidade={habilidade}
-        aoAcabar={() => setEditando(false)}
-      />
-    );
-  return (
-    <VistaDaOrientacao
-      habilidade={habilidade}
-      aoAcabar={() => setEditando(true)}
-    />
-  );
+    return <EdicaoDaOrientacao habilidade={habilidade} aoAcabar={() => setEditando(false)} />;
+  return <VistaDaOrientacao habilidade={habilidade} aoAcabar={() => setEditando(true)} />;
 }
 
 interface Linha {
@@ -117,9 +107,7 @@ function VistaDaOrientacao({ habilidade, aoAcabar: aoEditar }: Linha) {
             <span className="text-sm text-muted-foreground"> · desativada</span>
           )}
         </p>
-        <p className="text-sm whitespace-pre-line text-muted-foreground">
-          {habilidade.texto}
-        </p>
+        <p className="text-sm whitespace-pre-line text-muted-foreground">{habilidade.texto}</p>
       </div>
       <Button variante="contorno" className="h-8" onClick={aoEditar}>
         Editar
@@ -181,20 +169,10 @@ function EdicaoDaOrientacao({ habilidade, aoAcabar: aoFechar }: Linha) {
   );
 }
 
-function CampoAtiva({
-  valor,
-  aoMudar,
-}: {
-  valor: boolean;
-  aoMudar: (v: boolean) => void;
-}) {
+function CampoAtiva({ valor, aoMudar }: { valor: boolean; aoMudar: (v: boolean) => void }) {
   return (
     <label className="flex items-center gap-2 text-sm">
-      <input
-        type="checkbox"
-        checked={valor}
-        onChange={(e) => aoMudar(e.target.checked)}
-      />
+      <input type="checkbox" checked={valor} onChange={(e) => aoMudar(e.target.checked)} />
       Ativa (entra nas gerações)
     </label>
   );

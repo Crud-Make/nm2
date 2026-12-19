@@ -27,17 +27,11 @@ export function PreviaDeMidia({ canal, previa, aoFechar }: Props) {
         <BotaoDaCaixa rotulo="Cancelar envio" onClick={() => aoFechar()}>
           <IconeFechar />
         </BotaoDaCaixa>
-        <p className="truncate text-sm font-medium text-foreground">
-          {previa.arquivo.name}
-        </p>
+        <p className="truncate text-sm font-medium text-foreground">{previa.arquivo.name}</p>
       </div>
       <div className="grid min-h-0 flex-1 place-items-center p-6">
         {video ? (
-          <video
-            controls
-            src={previa.url}
-            className="max-h-full max-w-full rounded-lg"
-          />
+          <video controls src={previa.url} className="max-h-full max-w-full rounded-lg" />
         ) : (
           <img
             src={previa.url}
@@ -51,13 +45,7 @@ export function PreviaDeMidia({ canal, previa, aoFechar }: Props) {
   );
 }
 
-function Legenda({
-  canal,
-  aoEnviar,
-}: {
-  canal: Canal;
-  aoEnviar: (legenda: string) => void;
-}) {
+function Legenda({ canal, aoEnviar }: { canal: Canal; aoEnviar: (legenda: string) => void }) {
   const [legenda, setLegenda] = useState("");
   const passou = sobraDoTexto(canal, legenda) < 0;
   return (

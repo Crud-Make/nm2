@@ -47,14 +47,19 @@ export function PaginaDaAgenda({ admin, euId }: { admin: boolean; euId: string }
             <Esqueleto className="h-full min-h-96" />
           </Carregando>
         ) : eventos.isError ? (
-          <EstadoErro mensagem="Não foi possível carregar a agenda" aoTentar={() => void eventos.refetch()} />
+          <EstadoErro
+            mensagem="Não foi possível carregar a agenda"
+            aoTentar={() => void eventos.refetch()}
+          />
         ) : visao === "semana" ? (
           <VisaoSemana inicio={de} eventos={eventos.data} aoAbrir={abrirEvento} aoCriar={criar} />
         ) : visao === "mes" ? (
           <VisaoMes data={data} eventos={eventos.data} aoAbrir={abrirEvento} aoCriar={criar} />
         ) : eventos.data.length === 0 ? (
           <EstadoVazio titulo="Nada marcado neste período">
-            <Button variante="contorno" className="mt-2 h-8" onClick={() => criar(new Date())}>Novo evento</Button>
+            <Button variante="contorno" className="mt-2 h-8" onClick={() => criar(new Date())}>
+              Novo evento
+            </Button>
           </EstadoVazio>
         ) : (
           <VisaoLista eventos={eventos.data} aoAbrir={abrirEvento} />

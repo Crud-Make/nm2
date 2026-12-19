@@ -40,8 +40,7 @@ function posicaoNoBloco({ no, inicio }: Bloco, deslocamento: number): number {
   for (let i = 0; i < no.childCount; i++) {
     const filho = no.child(i);
     const tamanho = filho.isText ? (filho.text ?? "").length : 0;
-    if (filho.isText && texto + tamanho >= deslocamento)
-      return posicao + deslocamento - texto;
+    if (filho.isText && texto + tamanho >= deslocamento) return posicao + deslocamento - texto;
     texto += tamanho;
     posicao += filho.nodeSize;
   }
@@ -49,12 +48,8 @@ function posicaoNoBloco({ no, inicio }: Bloco, deslocamento: number): number {
 }
 
 // procura o trecho no parágrafo indicado; se o texto andou, no primeiro parágrafo que o tiver
-function achar(
-  blocos: Bloco[],
-  m: Marcada,
-): { de: number; ate: number } | null {
-  const indicado =
-    m.paragrafo === undefined ? undefined : blocos[m.paragrafo - 1];
+function achar(blocos: Bloco[], m: Marcada): { de: number; ate: number } | null {
+  const indicado = m.paragrafo === undefined ? undefined : blocos[m.paragrafo - 1];
   if (m.antes === "") {
     if (indicado === undefined) return null;
     const fim = indicado.inicio + indicado.no.content.size;
@@ -96,9 +91,7 @@ function decorar(doc: NoDoProseMirror, marcadas: Marcada[]): DecorationSet {
       );
     }
     if (m.depois !== "") {
-      decoracoes.push(
-        Decoration.widget(lugar.ate, () => inserido(m.depois), { key: m.id }),
-      );
+      decoracoes.push(Decoration.widget(lugar.ate, () => inserido(m.depois), { key: m.id }));
     }
   }
   return DecorationSet.create(doc, decoracoes);

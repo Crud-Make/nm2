@@ -21,12 +21,7 @@ interface Props {
   travar?: (conteudo: ReactNode) => ReactNode;
 }
 
-export function TelaDoAgente({
-  admin,
-  busca,
-  aoMudar,
-  travar = (c) => c,
-}: Props) {
+export function TelaDoAgente({ admin, busca, aoMudar, travar = (c) => c }: Props) {
   return (
     <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
       <div className="space-y-1">
@@ -35,9 +30,7 @@ export function TelaDoAgente({
       </div>
       <UsoDoMes />
       <AbasDoAgente aba={busca.aba} aoMudar={aoMudar} />
-      {busca.aba === "atendimentos" && (
-        <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
-      )}
+      {busca.aba === "atendimentos" && <AbaAtendimentos busca={busca} aoMudar={aoMudar} />}
       {busca.aba === undefined && (
         <Configuracao
           admin={admin}
@@ -90,14 +83,7 @@ function Configuracao({ admin, aberto, aoAbrir, travar }: PropsDaConfiguracao) {
       />
     );
   }
-  return (
-    <ListaDeAgentes
-      agentes={consulta.data}
-      admin={admin}
-      aoAbrir={aoAbrir}
-      travar={travar}
-    />
-  );
+  return <ListaDeAgentes agentes={consulta.data} admin={admin} aoAbrir={aoAbrir} travar={travar} />;
 }
 
 interface PropsDaLista {
@@ -126,13 +112,7 @@ function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
           ))}
         </ul>
       )}
-      {travar(
-        <MateriaisDoAgente
-          papel="atendimento"
-          nome="o Atendimento"
-          admin={admin}
-        />,
-      )}
+      {travar(<MateriaisDoAgente papel="atendimento" nome="o Atendimento" admin={admin} />)}
       <ListaDeCriados
         criados={agentes.filter((a) => a.papel === "criado")}
         admin={admin}
@@ -146,9 +126,8 @@ function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
 function ComoMudar({ admin }: { admin: boolean }) {
   return (
     <p className="text-sm text-muted-foreground">
-      As instruções mudam num rascunho; a versão publicada segue atendendo até
-      você publicar. Ligar, desligar e publicar valem a partir da próxima
-      mensagem do cliente.
+      As instruções mudam num rascunho; a versão publicada segue atendendo até você publicar. Ligar,
+      desligar e publicar valem a partir da próxima mensagem do cliente.
       {!admin && " Só um admin liga, desliga ou muda as instruções."}
     </p>
   );

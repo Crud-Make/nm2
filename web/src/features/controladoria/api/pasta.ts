@@ -16,12 +16,8 @@ export function usePasta(id: string) {
   return useQuery({
     queryKey: chaveDaPasta(id),
     queryFn: async () =>
-      exigir(
-        await cliente.GET("/v1/clientes/{id}", { params: { path: { id } } }),
-        "ver pasta",
-      ),
-    retry: (falhas, erro) =>
-      !(erro instanceof ErroDaApi && erro.status === 404) && falhas < 2,
+      exigir(await cliente.GET("/v1/clientes/{id}", { params: { path: { id } } }), "ver pasta"),
+    retry: (falhas, erro) => !(erro instanceof ErroDaApi && erro.status === 404) && falhas < 2,
   });
 }
 
@@ -54,11 +50,7 @@ export function useEditarPasta() {
 
 // 422 traz no title o campo errado, em português (falha 44)
 export function mensagemDeGravacao(erro: unknown) {
-  if (
-    erro instanceof ErroDaApi &&
-    erro.status === 422 &&
-    erro.titulo !== undefined
-  ) {
+  if (erro instanceof ErroDaApi && erro.status === 422 && erro.titulo !== undefined) {
     return `Não salvou: ${erro.titulo}`;
   }
   return "Não salvou. Confira a conexão e saia do campo de novo.";
@@ -91,14 +83,11 @@ function useLigacao(metodo: "PUT" | "DELETE", pastaId: string) {
           : await cliente.DELETE("/v1/clientes/{id}/contatos/{contatoId}", {
               params,
             });
-      if (!response.ok)
-        throw new ErroDaApi(response.status, error?.title, "ligar contato");
+      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "ligar contato");
     },
-    onSuccess: () =>
-      queryClient.invalidateQueries({ queryKey: chaveDaPasta(pastaId) }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaveDaPasta(pastaId) }),
   });
 }
 
 export const useLigarContato = (pastaId: string) => useLigacao("PUT", pastaId);
-export const useDesligarContato = (pastaId: string) =>
-  useLigacao("DELETE", pastaId);
+export const useDesligarContato = (pastaId: string) => useLigacao("DELETE", pastaId);

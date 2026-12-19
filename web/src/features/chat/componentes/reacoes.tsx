@@ -11,9 +11,7 @@ import { IconeChat } from "./icones";
 function useAlternar(m: MensagemChat, euId: string) {
   const reagir = useReagir(m.conversaId);
   const minha = (emoji: Emoji) =>
-    (m.reacoes ?? []).some(
-      (r) => r.emoji === emoji && r.usuarioIds.includes(euId),
-    );
+    (m.reacoes ?? []).some((r) => r.emoji === emoji && r.usuarioIds.includes(euId));
   const alternar = (emoji: Emoji) =>
     reagir.mutate({ mensagemId: m.id, emoji, tirar: minha(emoji) });
   return { reagir, minha, alternar };
@@ -28,11 +26,7 @@ function ErroDeReacao({ erro }: { erro: Error | null }) {
   );
 }
 
-export function Reacoes(p: {
-  m: MensagemChat;
-  euId: string;
-  nomeDe: (id: string) => string;
-}) {
+export function Reacoes(p: { m: MensagemChat; euId: string; nomeDe: (id: string) => string }) {
   const { reagir, minha, alternar } = useAlternar(p.m, p.euId);
   const lista = p.m.reacoes ?? [];
   if (lista.length === 0 && !reagir.isError) return null;
@@ -80,11 +74,7 @@ function OpcaoDeEmoji(p: {
 }
 
 // compacta: só o ícone, para a barra que aparece no hover da mensagem da pasta (spec 074)
-export function EscolherReacao(p: {
-  m: MensagemChat;
-  euId: string;
-  compacta?: boolean;
-}) {
+export function EscolherReacao(p: { m: MensagemChat; euId: string; compacta?: boolean }) {
   const { reagir, minha, alternar } = useAlternar(p.m, p.euId);
   const [aberto, setAberto] = useState(false);
   return (

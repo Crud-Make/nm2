@@ -33,16 +33,9 @@ describe("termo do menu", () => {
 
 describe("filtro", () => {
   it("filtra por trecho do título ou do atalho, sem caixa", () => {
-    const lista = [
-      resposta("Documentos pedidos", "docs"),
-      resposta("Endereço", "end"),
-    ];
-    expect(filtrarRespostas(lista, "PEDI").map((r) => r.titulo)).toEqual([
-      "Documentos pedidos",
-    ]);
-    expect(filtrarRespostas(lista, "end").map((r) => r.titulo)).toEqual([
-      "Endereço",
-    ]);
+    const lista = [resposta("Documentos pedidos", "docs"), resposta("Endereço", "end")];
+    expect(filtrarRespostas(lista, "PEDI").map((r) => r.titulo)).toEqual(["Documentos pedidos"]);
+    expect(filtrarRespostas(lista, "end").map((r) => r.titulo)).toEqual(["Endereço"]);
     expect(filtrarRespostas(lista, "")).toHaveLength(2);
   });
 });

@@ -27,8 +27,7 @@ export function StatusDaPasta({ pasta }: { pasta: Pasta }) {
   const editar = useEditarPasta();
   const estilo = estiloDoStatus(pasta.status);
   const proximo = proximoStatus(pasta.status);
-  const trocar = (status: Status) =>
-    editar.mutate({ id: pasta.id, campos: { status } });
+  const trocar = (status: Status) => editar.mutate({ id: pasta.id, campos: { status } });
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-1">
       <span

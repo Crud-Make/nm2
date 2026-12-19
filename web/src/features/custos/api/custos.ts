@@ -28,16 +28,14 @@ export function useConsumoDaIA(mes: string) {
 export function useServicos() {
   return useQuery({
     queryKey: SERVICOS,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/custos/servicos"), "ler custos"),
+    queryFn: async () => exigir(await cliente.GET("/v1/custos/servicos"), "ler custos"),
   });
 }
 
 export function useCartoes() {
   return useQuery({
     queryKey: CARTOES,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/custos/cartoes"), "ler cartões"),
+    queryFn: async () => exigir(await cliente.GET("/v1/custos/cartoes"), "ler cartões"),
   });
 }
 
@@ -59,10 +57,7 @@ export function useSalvarServico() {
             }),
             "salvar custo",
           )
-        : exigir(
-            await cliente.POST("/v1/custos/servicos", { body: corpo }),
-            "criar custo",
-          ),
+        : exigir(await cliente.POST("/v1/custos/servicos", { body: corpo }), "criar custo"),
     onSuccess: recarregar,
   });
 }
@@ -93,10 +88,7 @@ export function useSalvarCartao() {
             }),
             "salvar cartão",
           )
-        : exigir(
-            await cliente.POST("/v1/custos/cartoes", { body: corpo }),
-            "criar cartão",
-          ),
+        : exigir(await cliente.POST("/v1/custos/cartoes", { body: corpo }), "criar cartão"),
     onSuccess: recarregar,
   });
 }

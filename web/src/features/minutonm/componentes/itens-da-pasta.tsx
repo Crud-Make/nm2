@@ -4,17 +4,9 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import {
-  useApagarItem,
-  useItensDaPasta,
-  type ItemBiblioteca,
-} from "../api/biblioteca";
+import { useApagarItem, useItensDaPasta, type ItemBiblioteca } from "../api/biblioteca";
 import { ESTADOS_DO_DOCUMENTO } from "../formatacao";
-import {
-  ehArquivo,
-  mensagemDaBiblioteca,
-  NOMES_DO_TIPO,
-} from "../formatacao-da-biblioteca";
+import { ehArquivo, mensagemDaBiblioteca, NOMES_DO_TIPO } from "../formatacao-da-biblioteca";
 import { Compartilhar } from "./compartilhar";
 
 export function ItensDaPasta({ pastaId }: { pastaId: string }) {
@@ -37,8 +29,7 @@ export function ItensDaPasta({ pastaId }: { pastaId: string }) {
   if (consulta.data.length === 0) {
     return (
       <EstadoVazio titulo="Pasta vazia">
-        Envie um documento ou uma peça pronta, ou ponha um modelo, prompt ou
-        artigo.
+        Envie um documento ou uma peça pronta, ou ponha um modelo, prompt ou artigo.
       </EstadoVazio>
     );
   }
@@ -57,9 +48,7 @@ function LinhaDoItem({ item }: { item: ItemBiblioteca }) {
     <li className="flex flex-wrap items-baseline gap-x-6 gap-y-1 py-2">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm font-medium">{item.nome}</p>
-        <p className="text-sm text-muted-foreground">
-          {NOMES_DO_TIPO[item.tipo]}
-        </p>
+        <p className="text-sm text-muted-foreground">{NOMES_DO_TIPO[item.tipo]}</p>
       </div>
       <EstadoDoArquivo item={item} />
       <AcoesDoItem
@@ -128,8 +117,7 @@ function AcoesDoItem({ item, compartilhando, aoCompartilhar }: PropsDasAcoes) {
 // documento e peça mostram se o texto já foi lido
 function EstadoDoArquivo({ item }: { item: ItemBiblioteca }) {
   if (!ehArquivo(item) || item.estado === undefined) return null;
-  const problema =
-    item.estado === "ilegivel" || item.estado === "grande_demais";
+  const problema = item.estado === "ilegivel" || item.estado === "grande_demais";
   return (
     <p
       className={cn(

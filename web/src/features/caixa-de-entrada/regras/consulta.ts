@@ -19,10 +19,7 @@ export const ROTULO_DO_TIPO: Record<Consulta["tipo"], string> = {
   outro: "Outro",
 };
 
-export const ROTULO_DO_AUTOR: Record<
-  Consulta["falas"][number]["autor"],
-  string
-> = {
+export const ROTULO_DO_AUTOR: Record<Consulta["falas"][number]["autor"], string> = {
   cliente: "Cliente",
   agente: "Atendimento automático",
   equipe: "Equipe",
@@ -36,14 +33,10 @@ const ROTULO_DO_FIM: Record<Consulta["status"], string> = {
   cancelada: "Encerrada pelo atendimento automático",
 };
 
-export const rotuloDoStatus = (status: Consulta["status"]) =>
-  ROTULO_DO_FIM[status];
+export const rotuloDoStatus = (status: Consulta["status"]) => ROTULO_DO_FIM[status];
 
 export function estaAberta(consulta: Consulta): boolean {
-  return (
-    consulta.status === "aguardando_equipe" ||
-    consulta.status === "aguardando_cliente"
-  );
+  return consulta.status === "aguardando_equipe" || consulta.status === "aguardando_cliente";
 }
 
 // uma aberta por conversa (cenário 3); o resto é histórico
@@ -63,7 +56,5 @@ export function quemFez(evento: Evento): string {
 
 // a última decisão da equipe, ou o fechamento pelo agente (cenário 11)
 export function ultimaResposta(consulta: Consulta): Evento | undefined {
-  return consulta.eventos.findLast(
-    (e) => e.acao !== undefined || e.tipo === "fechada",
-  );
+  return consulta.eventos.findLast((e) => e.acao !== undefined || e.tipo === "fechada");
 }

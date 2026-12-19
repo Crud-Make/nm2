@@ -3,15 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { LinhaDoLote, Lote } from "../api/lotes";
 import { AbaDoLote } from "./aba-do-lote";
@@ -94,8 +86,7 @@ async function incluirClientes() {
   for (const nome of ["Cliente Um", "Cliente Dois"]) {
     const item = await screen.findByText(nome);
     const botao = item.parentElement?.querySelector("button");
-    if (botao === null || botao === undefined)
-      throw new Error("sem botão Incluir");
+    if (botao === null || botao === undefined) throw new Error("sem botão Incluir");
     fireEvent.click(botao);
   }
 }
@@ -164,12 +155,8 @@ describe("Aba Lote: Análise em lote", () => {
 describe("Aba Lote: Mala direta", () => {
   function servirMala(pedido: Parameters<typeof http.post>[1]) {
     servidor.use(
-      http.get("*/v1/modelos-peca", () =>
-        HttpResponse.json({ itens: [MODELO] }),
-      ),
-      http.post("*/v1/lotes/planilhas", () =>
-        HttpResponse.json(PLANILHA, { status: 201 }),
-      ),
+      http.get("*/v1/modelos-peca", () => HttpResponse.json({ itens: [MODELO] })),
+      http.post("*/v1/lotes/planilhas", () => HttpResponse.json(PLANILHA, { status: 201 })),
       http.post("*/v1/lotes", pedido),
     );
   }
@@ -203,9 +190,7 @@ describe("Aba Lote: Mala direta", () => {
     expect(screen.getByRole("columnheader", { name: "cpf" })).toBeTruthy();
     expect(screen.getByText("Pessoa de exemplo")).toBeTruthy();
     expect(screen.getByText("Mostrando a primeira linha.")).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Gerar os documentos" }),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Gerar os documentos" }));
     await waitFor(() =>
       expect(corpo).toMatchObject({
         tipo: "mala_direta",
@@ -217,27 +202,18 @@ describe("Aba Lote: Mala direta", () => {
   });
 
   it("422: campos do modelo que faltam na planilha, nada gerado", async () => {
-    const detalhe =
-      "o modelo usa campos que não são colunas da planilha: endereco, cep";
-    servirMala(() =>
-      problema(422, detalhe, "campos do modelo fora da planilha"),
-    );
+    const detalhe = "o modelo usa campos que não são colunas da planilha: endereco, cep";
+    servirMala(() => problema(422, detalhe, "campos do modelo fora da planilha"));
     await prepararMala();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Gerar os documentos" }),
-    );
-    expect(
-      await screen.findByText("Nenhum documento foi gerado."),
-    ).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Gerar os documentos" }));
+    expect(await screen.findByText("Nenhum documento foi gerado.")).toBeTruthy();
     expect(screen.getByText(detalhe)).toBeTruthy();
   });
 
   it("planilha recusada mostra o motivo do servidor", async () => {
     servidor.use(
       http.get("*/v1/modelos-peca", () => HttpResponse.json({ itens: [] })),
-      http.post("*/v1/lotes/planilhas", () =>
-        problema(422, "a planilha tem mais de 200 linhas"),
-      ),
+      http.post("*/v1/lotes/planilhas", () => problema(422, "a planilha tem mais de 200 linhas")),
     );
     montar(<AbaDoLote aoAbrirLote={() => {}} />);
     escolherTipo("Mala direta");
@@ -246,9 +222,7 @@ describe("Aba Lote: Mala direta", () => {
     fireEvent.change(screen.getByLabelText("Enviar planilha"), {
       target: { files: [arquivo] },
     });
-    expect(
-      await screen.findByText("a planilha tem mais de 200 linhas"),
-    ).toBeTruthy();
+    expect(await screen.findByText("a planilha tem mais de 200 linhas")).toBeTruthy();
   });
 });
 
@@ -276,19 +250,13 @@ describe("TelaDoLote: análise", () => {
   it("uma linha por cliente, resposta por coluna, estado e Abrir análise", async () => {
     const aoAbrir = vi.fn();
     servidor.use(http.get("*/v1/lotes/:id", () => HttpResponse.json(gerando)));
-    montar(
-      <TelaDoLote loteId={gerando.id} aoAbrir={aoAbrir} aoVoltar={() => {}} />,
-    );
-    expect(
-      await screen.findByText("Análise em lote: Carteira de revisionais"),
-    ).toBeTruthy();
+    montar(<TelaDoLote loteId={gerando.id} aoAbrir={aoAbrir} aoVoltar={() => {}} />);
+    expect(await screen.findByText("Análise em lote: Carteira de revisionais")).toBeTruthy();
     expect(screen.getByText("Gerando as análises · 3 clientes")).toBeTruthy();
     expect(screen.getByRole("columnheader", { name: "Risco" })).toBeTruthy();
     expect(screen.getByText("baixo")).toBeTruthy();
     expect(screen.getByText(/Sem documento lido/)).toBeTruthy();
-    expect(
-      screen.getByText("1 de 3 prontas · 1 gerando · 1 não geradas"),
-    ).toBeTruthy();
+    expect(screen.getByText("1 de 3 prontas · 1 gerando · 1 não geradas")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Abrir análise" }));
     expect(aoAbrir).toHaveBeenCalledWith("m1");
   });
@@ -314,12 +282,8 @@ describe("TelaDoLote: análise", () => {
         }),
       ),
     );
-    montar(
-      <TelaDoLote loteId={gerando.id} aoAbrir={() => {}} aoVoltar={() => {}} />,
-    );
-    expect(
-      await screen.findByText("Concluído · 1 clientes", {}, { timeout: 10000 }),
-    ).toBeTruthy();
+    montar(<TelaDoLote loteId={gerando.id} aoAbrir={() => {}} aoVoltar={() => {}} />);
+    expect(await screen.findByText("Concluído · 1 clientes", {}, { timeout: 10000 })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalled());
   });
@@ -351,22 +315,12 @@ describe("TelaDoLote: mala direta", () => {
         return HttpResponse.arrayBuffer(new ArrayBuffer(4));
       }),
     );
-    montar(
-      <TelaDoLote loteId={mala.id} aoAbrir={() => {}} aoVoltar={() => {}} />,
-    );
-    expect(
-      await screen.findByText("Mala direta: Carteira de revisionais"),
-    ).toBeTruthy();
+    montar(<TelaDoLote loteId={mala.id} aoAbrir={() => {}} aoVoltar={() => {}} />);
+    expect(await screen.findByText("Mala direta: Carteira de revisionais")).toBeTruthy();
     expect(screen.getByText("a coluna cpf está vazia")).toBeTruthy();
-    expect(
-      screen.getByText("1 pronta · 1 com erro (ficam fora do .zip)"),
-    ).toBeTruthy();
-    expect(
-      screen.queryByRole("button", { name: "Baixar .docx da linha 2" }),
-    ).toBeNull();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Baixar .docx da linha 1" }),
-    );
+    expect(screen.getByText("1 pronta · 1 com erro (ficam fora do .zip)")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Baixar .docx da linha 2" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar .docx da linha 1" }));
     await waitFor(() => expect(pedida).toBe("1"));
   });
 
@@ -377,27 +331,17 @@ describe("TelaDoLote: mala direta", () => {
         problema(409, "Nenhuma linha ficou pronta para gerar o documento."),
       ),
     );
-    montar(
-      <TelaDoLote loteId={mala.id} aoAbrir={() => {}} aoVoltar={() => {}} />,
-    );
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Baixar todos (.zip)" }),
-    );
+    montar(<TelaDoLote loteId={mala.id} aoAbrir={() => {}} aoVoltar={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar todos (.zip)" }));
     expect(
-      await screen.findByText(
-        "Nenhuma linha ficou pronta para gerar o documento.",
-      ),
+      await screen.findByText("Nenhuma linha ficou pronta para gerar o documento."),
     ).toBeTruthy();
   });
 
   it("erro ao ler o lote oferece tentar de novo", async () => {
     servidor.use(http.get("*/v1/lotes/:id", () => problema(500)));
-    montar(
-      <TelaDoLote loteId={mala.id} aoAbrir={() => {}} aoVoltar={() => {}} />,
-    );
-    expect(
-      await screen.findByText("Não foi possível ler o lote."),
-    ).toBeTruthy();
+    montar(<TelaDoLote loteId={mala.id} aoAbrir={() => {}} aoVoltar={() => {}} />);
+    expect(await screen.findByText("Não foi possível ler o lote.")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });

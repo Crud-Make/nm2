@@ -61,9 +61,7 @@ function Valores({ formulario, aoMudar }: Props) {
         id="rec-atrasados"
         rotulo="Valor dos atrasados"
         centavos={formulario.valorAtrasadosCentavos}
-        aoMudar={(valorAtrasadosCentavos) =>
-          aoMudar({ valorAtrasadosCentavos })
-        }
+        aoMudar={(valorAtrasadosCentavos) => aoMudar({ valorAtrasadosCentavos })}
       />
     </>
   );

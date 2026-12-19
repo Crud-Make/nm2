@@ -1,16 +1,10 @@
 import { useState, type KeyboardEvent } from "react";
 
-import {
-  useRespostasRapidas,
-  type RespostaRapida,
-} from "../../api/respostas-rapidas";
+import { useRespostasRapidas, type RespostaRapida } from "../../api/respostas-rapidas";
 import { filtrarRespostas, termoDoMenu } from "../../regras/resposta-rapida";
 
 // menu "/" sobre o campo: abre pelo texto, filtra e anda com setas, Enter escolhe, Esc fecha (spec 059, regras 1 e 2)
-export function useMenuDeRespostas(
-  texto: string,
-  aoEscolher: (resposta: RespostaRapida) => void,
-) {
+export function useMenuDeRespostas(texto: string, aoEscolher: (resposta: RespostaRapida) => void) {
   const termo = termoDoMenu(texto);
   // Esc fecha para aquele texto; digitar de novo reabre
   const [fechadoEm, setFechadoEm] = useState<string | null>(null);
@@ -18,11 +12,8 @@ export function useMenuDeRespostas(
   const aberto = termo !== null && fechadoEm !== texto;
   const consulta = useRespostasRapidas(aberto);
   const opcoes =
-    aberto && consulta.data !== undefined
-      ? filtrarRespostas(consulta.data, termo)
-      : [];
-  const indice =
-    ativo.termo === termo ? Math.min(ativo.indice, opcoes.length - 1) : 0;
+    aberto && consulta.data !== undefined ? filtrarRespostas(consulta.data, termo) : [];
+  const indice = ativo.termo === termo ? Math.min(ativo.indice, opcoes.length - 1) : 0;
 
   function mover(passo: number) {
     if (opcoes.length === 0 || termo === null) return;

@@ -3,10 +3,22 @@ import { cn } from "cn";
 import { useNumerosDaAgenda } from "../../api/eventos";
 import { diaEHora } from "./datas";
 
-function Numero({ rotulo, valor, alerta, dica }: { rotulo: string; valor: string | number; alerta?: boolean; dica?: string }) {
+function Numero({
+  rotulo,
+  valor,
+  alerta,
+  dica,
+}: {
+  rotulo: string;
+  valor: string | number;
+  alerta?: boolean;
+  dica?: string;
+}) {
   return (
     <span title={dica} className="flex items-baseline gap-1.5">
-      <span className={cn("font-semibold tabular-nums", alerta && "text-destructive")}>{valor}</span>
+      <span className={cn("font-semibold tabular-nums", alerta && "text-destructive")}>
+        {valor}
+      </span>
       <span className="text-muted-foreground">{rotulo}</span>
     </span>
   );

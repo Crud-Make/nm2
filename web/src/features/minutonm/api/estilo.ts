@@ -14,9 +14,7 @@ export function useEstilo() {
     queryKey: chaves.estilo,
     queryFn: async () => exigir(await cliente.GET("/v1/estilo"), "ler estilo"),
     refetchInterval: (consulta) =>
-      consulta.state.data?.pecas.some((p) => p.estado === "extraindo") === true
-        ? 4000
-        : false,
+      consulta.state.data?.pecas.some((p) => p.estado === "extraindo") === true ? 4000 : false,
   });
 }
 
@@ -46,8 +44,7 @@ export function useTirarPeca() {
       const { response } = await cliente.DELETE("/v1/estilo/{id}", {
         params: { path: { id } },
       });
-      if (!response.ok)
-        throw new ErroDaApi(response.status, undefined, "tirar peça");
+      if (!response.ok) throw new ErroDaApi(response.status, undefined, "tirar peça");
     },
     // a peça tirada sai também dos perfis que a usavam
     onSuccess: () =>

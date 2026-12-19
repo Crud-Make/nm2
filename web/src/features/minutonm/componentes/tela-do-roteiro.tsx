@@ -73,8 +73,7 @@ function Cabecalho() {
         Roteiro da minuta
       </h3>
       <p className="text-sm text-muted-foreground">
-        Ajuste, corte ou reordene os itens. A minuta só é escrita depois que
-        você aprovar.
+        Ajuste, corte ou reordene os itens. A minuta só é escrita depois que você aprovar.
       </p>
     </>
   );
@@ -99,12 +98,10 @@ function useEdicao({ minutaId, roteiro, aoMudarVersao }: PropsDaEdicao) {
     if (ehStatus(erro, 409)) aoMudarVersao();
   };
   const gravar = () =>
-    salvar
-      .mutateAsync({ versao: roteiro.versao, itens })
-      .catch((erro: Error) => {
-        seMudou(erro);
-        return null;
-      });
+    salvar.mutateAsync({ versao: roteiro.versao, itens }).catch((erro: Error) => {
+      seMudou(erro);
+      return null;
+    });
   // com edição pendente, salva antes e aprova a versão nova
   const aprovarERedigir = async () => {
     const versao = alterado ? (await gravar())?.versao : roteiro.versao;
@@ -116,11 +113,8 @@ function useEdicao({ minutaId, roteiro, aoMudarVersao }: PropsDaEdicao) {
 function EdicaoDoRoteiro(props: PropsDaEdicao) {
   const e = useEdicao(props);
   const ocupado = e.salvar.isPending || e.aprovar.isPending;
-  const valido =
-    e.itens.length > 0 && e.itens.every((i) => i.titulo.trim() !== "");
-  const erro = [e.salvar.error, e.aprovar.error].find(
-    (x) => x !== null && !ehStatus(x, 409),
-  );
+  const valido = e.itens.length > 0 && e.itens.every((i) => i.titulo.trim() !== "");
+  const erro = [e.salvar.error, e.aprovar.error].find((x) => x !== null && !ehStatus(x, 409));
   return (
     <div className="space-y-3">
       <ListaDoRoteiro itens={e.itens} aoMudar={e.mudar} />
@@ -137,10 +131,7 @@ function EdicaoDoRoteiro(props: PropsDaEdicao) {
         >
           {e.salvar.isPending ? "Salvando…" : "Salvar roteiro"}
         </Button>
-        <Button
-          disabled={ocupado || !valido}
-          onClick={() => void e.aprovarERedigir()}
-        >
+        <Button disabled={ocupado || !valido} onClick={() => void e.aprovarERedigir()}>
           {e.aprovar.isPending ? "Aprovando…" : "Aprovar e escrever"}
         </Button>
       </div>

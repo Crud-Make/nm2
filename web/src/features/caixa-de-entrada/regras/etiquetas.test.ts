@@ -6,26 +6,17 @@ const vinte = Array.from({ length: 20 }, (_, i) => `Etiqueta ${i + 1}`);
 
 describe("regra da etiqueta (spec 012, item 9)", () => {
   it("apara as pontas e descarta vazia ou com mais de 40 caracteres", () => {
-    expect(
-      normalizarEtiquetas([
-        "  Urgente ",
-        "",
-        "   ",
-        "x".repeat(41),
-        "y".repeat(40),
-      ]),
-    ).toEqual(["Urgente", "y".repeat(40)]);
+    expect(normalizarEtiquetas(["  Urgente ", "", "   ", "x".repeat(41), "y".repeat(40)])).toEqual([
+      "Urgente",
+      "y".repeat(40),
+    ]);
   });
 
   it("repetida ignorando maiúsculas entra uma vez, com a primeira grafia", () => {
-    expect(
-      normalizarEtiquetas([
-        "Trabalhista",
-        "TRABALHISTA",
-        "trabalhista ",
-        "Família",
-      ]),
-    ).toEqual(["Trabalhista", "Família"]);
+    expect(normalizarEtiquetas(["Trabalhista", "TRABALHISTA", "trabalhista ", "Família"])).toEqual([
+      "Trabalhista",
+      "Família",
+    ]);
   });
 
   it("conta caracteres, não bytes", () => {
@@ -45,8 +36,6 @@ describe("regra da etiqueta (spec 012, item 9)", () => {
   });
 
   it("tirar remove só a etiqueta escolhida", () => {
-    expect(tirarEtiqueta(["Urgente", "Família"], "Urgente")).toEqual([
-      "Família",
-    ]);
+    expect(tirarEtiqueta(["Urgente", "Família"], "Urgente")).toEqual(["Família"]);
   });
 });

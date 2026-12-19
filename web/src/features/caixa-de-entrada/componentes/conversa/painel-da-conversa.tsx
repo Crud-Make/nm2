@@ -31,14 +31,7 @@ interface Props {
   faixa?: ReactNode;
 }
 
-export function PainelDaConversa({
-  conversaId,
-  euId,
-  euNome,
-  admin,
-  aoVoltar,
-  faixa,
-}: Props) {
+export function PainelDaConversa({ conversaId, euId, euNome, admin, aoVoltar, faixa }: Props) {
   const consulta = useConversa(conversaId);
   if (consulta.isPending) {
     return (
@@ -82,23 +75,14 @@ function ConversaAberta({
   aoVoltar,
   faixa,
 }: Omit<Props, "conversaId"> & { conversa: ConversaResumo }) {
-  const envio = useEnvioDaConversa(
-    conversa.id,
-    euNome,
-    conversa.clienteBloqueado === true,
-  );
+  const envio = useEnvioDaConversa(conversa.id, euNome, conversa.clienteBloqueado === true);
   const arquivo = useArquivoEscolhido(conversa.canal, envio.enviar);
   return (
     <section
       aria-label={`Conversa com ${nomeDoContato(conversa)}`}
       className="relative flex h-full min-h-0 flex-col"
     >
-      <CabecalhoDaConversa
-        conversa={conversa}
-        euId={euId}
-        admin={admin}
-        aoVoltar={aoVoltar}
-      />
+      <CabecalhoDaConversa conversa={conversa} euId={euId} admin={admin} aoVoltar={aoVoltar} />
       {faixa}
       <CardDaReuniao conversaId={conversa.id} />
       <ResumoDaConversa conversaId={conversa.id} />
@@ -113,12 +97,7 @@ function ConversaAberta({
           <HistoricoDaConversa conversa={conversa} euId={euId} envio={envio} />
         </div>
         <CampoDeNota conversaId={conversa.id} />
-        <RodapeDaConversa
-          conversa={conversa}
-          euId={euId}
-          envio={envio}
-          arquivo={arquivo}
-        />
+        <RodapeDaConversa conversa={conversa} euId={euId} envio={envio} arquivo={arquivo} />
       </ZonaDeSoltar>
       <PreviaAberta canal={conversa.canal} arquivo={arquivo} />
     </section>
@@ -133,13 +112,7 @@ function PreviaAberta({
   arquivo: ReturnType<typeof useArquivoEscolhido>;
 }) {
   if (arquivo.previa === null) return null;
-  return (
-    <PreviaDeMidia
-      canal={canal}
-      previa={arquivo.previa}
-      aoFechar={arquivo.fecharPrevia}
-    />
-  );
+  return <PreviaDeMidia canal={canal} previa={arquivo.previa} aoFechar={arquivo.fecharPrevia} />;
 }
 
 function HistoricoDaConversa({

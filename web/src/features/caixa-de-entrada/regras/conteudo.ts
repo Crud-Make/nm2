@@ -15,12 +15,7 @@ const rotulos: Record<string, string> = {
 };
 
 export type TipoDeMidia = "imagem" | "video" | "audio" | "documento";
-const tiposDeMidia: readonly string[] = [
-  "imagem",
-  "video",
-  "audio",
-  "documento",
-];
+const tiposDeMidia: readonly string[] = ["imagem", "video", "audio", "documento"];
 
 function ehTipoDeMidia(tipo: string): tipo is TipoDeMidia {
   return tiposDeMidia.includes(tipo);

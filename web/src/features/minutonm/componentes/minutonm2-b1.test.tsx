@@ -31,16 +31,10 @@ afterAll(() => servidor.close());
 const CONTATO = "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c10";
 const MINUTA = "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c11";
 const PERFIL = "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c20";
-const PECAS = ["21", "22", "23", "24"].map(
-  (fim) => `0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c${fim}`,
-);
+const PECAS = ["21", "22", "23", "24"].map((fim) => `0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8c${fim}`);
 const vazio = { itens: [] };
 
-const peca = (
-  id: string,
-  i: number,
-  estado: Estilo["pecas"][number]["estado"] = "pronto",
-) => ({
+const peca = (id: string, i: number, estado: Estilo["pecas"][number]["estado"] = "pronto") => ({
   id,
   tipo: "estilo" as const,
   nomeArquivo: `Peça de exemplo ${i + 1}.docx`,
@@ -111,10 +105,7 @@ const objeto = (v: unknown): Record<string, unknown> =>
   typeof v === "object" && v !== null ? { ...v } : {};
 
 // GET da lista e do estilo; captura o corpo do POST/PUT e o DELETE
-function servirPerfis(
-  perfis: PerfilEscrita[],
-  extra: Parameters<typeof servidor.use> = [],
-) {
+function servirPerfis(perfis: PerfilEscrita[], extra: Parameters<typeof servidor.use> = []) {
   const capturado: {
     corpo: Record<string, unknown>;
     metodo: string;
@@ -145,8 +136,7 @@ function servirPerfis(
   return capturado;
 }
 
-const clicar = (nome: string) =>
-  fireEvent.click(screen.getByRole("button", { name: nome }));
+const clicar = (nome: string) => fireEvent.click(screen.getByRole("button", { name: nome }));
 
 describe("Perfis de escrita", () => {
   it("vazio diz Nenhum perfil ainda e oferece criar", async () => {
@@ -160,9 +150,7 @@ describe("Perfis de escrita", () => {
   it("criar manda campos, peças e a chave; volta à lista", async () => {
     const capturado = servirPerfis([]);
     montar(<PerfisDeEscrita />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Criar perfil" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Criar perfil" }));
     const salvar = screen.getByRole("button", { name: "Salvar perfil" });
     expect(salvar).toHaveProperty("disabled", true);
     fireEvent.change(screen.getByLabelText("Nome do perfil"), {
@@ -175,9 +163,7 @@ describe("Perfis de escrita", () => {
     fireEvent.change(screen.getByLabelText(/Expressões a evitar/), {
       target: { value: "outrossim\n\n  destarte " },
     });
-    fireEvent.click(
-      await screen.findByRole("checkbox", { name: /Peça de exemplo 2/ }),
-    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Peça de exemplo 2/ }));
     fireEvent.click(salvar);
     await waitFor(() => expect(capturado.metodo).toBe("POST"));
     expect(capturado.corpo).toMatchObject({
@@ -190,10 +176,7 @@ describe("Perfis de escrita", () => {
       },
       pecaIds: [PECAS[1]],
     });
-    expect(objeto(capturado.corpo.campos).evitar).toEqual([
-      "outrossim",
-      "destarte",
-    ]);
+    expect(objeto(capturado.corpo.campos).evitar).toEqual(["outrossim", "destarte"]);
     expect(typeof capturado.corpo.chaveIdempotencia).toBe("string");
     expect(await screen.findByText("Perfis de escrita")).toBeTruthy();
   });
@@ -201,16 +184,10 @@ describe("Perfis de escrita", () => {
   it("409 diz que o nome já existe, perto do botão", async () => {
     servirPerfis(
       [],
-      [
-        http.post("*/v1/perfis-escrita", () =>
-          HttpResponse.json({ status: 409 }, { status: 409 }),
-        ),
-      ],
+      [http.post("*/v1/perfis-escrita", () => HttpResponse.json({ status: 409 }, { status: 409 }))],
     );
     montar(<PerfisDeEscrita />);
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Criar perfil" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Criar perfil" }));
     fireEvent.change(screen.getByLabelText("Nome do perfil"), {
       target: { value: "Recursos" },
     });
@@ -218,9 +195,7 @@ describe("Perfis de escrita", () => {
       target: { value: "técnico" },
     });
     clicar("Salvar perfil");
-    expect(
-      await screen.findByText(/Já existe um perfil seu com esse nome/),
-    ).toBeTruthy();
+    expect(await screen.findByText(/Já existe um perfil seu com esse nome/)).toBeTruthy();
   });
 
   it("editar abre preenchido e troca tudo pelo PUT", async () => {
@@ -228,17 +203,12 @@ describe("Perfis de escrita", () => {
     montar(<PerfisDeEscrita />);
     expect(await screen.findByText("Formal · Média · 1 peça")).toBeTruthy();
     clicar("Editar Contestação trabalhista");
-    expect(screen.getByLabelText("Tom")).toHaveProperty(
-      "value",
-      "firme e técnico",
+    expect(screen.getByLabelText("Tom")).toHaveProperty("value", "firme e técnico");
+    expect(screen.getByLabelText(/Expressões a usar/)).toHaveProperty("value", "data venia");
+    expect(await screen.findByRole("checkbox", { name: /Peça de exemplo 1/ })).toHaveProperty(
+      "checked",
+      true,
     );
-    expect(screen.getByLabelText(/Expressões a usar/)).toHaveProperty(
-      "value",
-      "data venia",
-    );
-    expect(
-      await screen.findByRole("checkbox", { name: /Peça de exemplo 1/ }),
-    ).toHaveProperty("checked", true);
     fireEvent.change(screen.getByLabelText("Nome do perfil"), {
       target: { value: "Defesas" },
     });
@@ -280,13 +250,12 @@ async function abrirCriarComIA(resposta: () => Response) {
   montar(<PerfisDeEscrita />);
   fireEvent.click(await screen.findByRole("button", { name: "Criar com IA" }));
   const propor = screen.getByRole("button", { name: "Propor perfil" });
-  expect(
-    await screen.findByRole("checkbox", { name: /Peça de exemplo 4/ }),
-  ).toHaveProperty("disabled", true);
+  expect(await screen.findByRole("checkbox", { name: /Peça de exemplo 4/ })).toHaveProperty(
+    "disabled",
+    true,
+  );
   for (const i of [1, 2])
-    fireEvent.click(
-      screen.getByRole("checkbox", { name: new RegExp(`exemplo ${i}`) }),
-    );
+    fireEvent.click(screen.getByRole("checkbox", { name: new RegExp(`exemplo ${i}`) }));
   expect(propor).toHaveProperty("disabled", true);
   expect(screen.getByText("Marque mais 1 peça.")).toBeTruthy();
   fireEvent.click(screen.getByRole("checkbox", { name: /Peça de exemplo 3/ }));
@@ -302,18 +271,13 @@ describe("Criar com IA", () => {
       extensao: "concisa",
     };
     const pedido = await abrirCriarComIA(() => HttpResponse.json(proposta));
-    expect(await screen.findByLabelText("Tom")).toHaveProperty(
-      "value",
-      "sóbrio",
-    );
+    expect(await screen.findByLabelText("Tom")).toHaveProperty("value", "sóbrio");
     expect(pedido().pecaIds).toEqual(PECAS.slice(0, 3));
-    expect(screen.getByRole("radio", { name: /Simples/ })).toHaveProperty(
+    expect(screen.getByRole("radio", { name: /Simples/ })).toHaveProperty("checked", true);
+    expect(await screen.findByRole("checkbox", { name: /Peça de exemplo 3/ })).toHaveProperty(
       "checked",
       true,
     );
-    expect(
-      await screen.findByRole("checkbox", { name: /Peça de exemplo 3/ }),
-    ).toHaveProperty("checked", true);
     expect(screen.getByLabelText("Nome do perfil")).toHaveProperty("value", "");
   });
 
@@ -321,9 +285,7 @@ describe("Criar com IA", () => {
     [422, "peça 123 está ilegível"],
     [503, "a IA não propôs um perfil válido; tente de novo"],
   ])("%i mostra o motivo do servidor", async (status, detail) => {
-    await abrirCriarComIA(() =>
-      HttpResponse.json({ status, detail }, { status }),
-    );
+    await abrirCriarComIA(() => HttpResponse.json({ status, detail }, { status }));
     expect(await screen.findByText(detail)).toBeTruthy();
     expect(screen.getByRole("button", { name: "Propor perfil" })).toBeTruthy();
   });
@@ -332,16 +294,10 @@ describe("Criar com IA", () => {
 function capturarPedido() {
   const capturado: { corpo: Record<string, unknown> } = { corpo: {} };
   servidor.use(
-    http.get("*/v1/contatos/:id/documentos-minuta", () =>
-      HttpResponse.json(vazio),
-    ),
+    http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
     http.get("*/v1/modelos-peca", () => HttpResponse.json(vazio)),
-    http.get("*/v1/perfis-escrita", () =>
-      HttpResponse.json({ itens: [perfil] }),
-    ),
-    http.get("*/v1/minutas/:id", () =>
-      HttpResponse.json(minuta({ estado: "gerando" })),
-    ),
+    http.get("*/v1/perfis-escrita", () => HttpResponse.json({ itens: [perfil] })),
+    http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta({ estado: "gerando" }))),
     http.post("*/v1/minutas", async ({ request }) => {
       capturado.corpo = objeto(await request.json());
       return HttpResponse.json(minuta({ estado: "gerando" }), { status: 202 });
@@ -352,9 +308,7 @@ function capturarPedido() {
 
 async function irAoModelo() {
   montar(<PedirMinuta contatoId={CONTATO} aoAbrir={() => {}} />);
-  fireEvent.click(
-    await screen.findByRole("button", { name: "Seguir para o modelo" }),
-  );
+  fireEvent.click(await screen.findByRole("button", { name: "Seguir para o modelo" }));
   fireEvent.change(screen.getByLabelText("Título"), {
     target: { value: "Contestação" },
   });
@@ -364,9 +318,7 @@ describe("seletor Perfil na caixa", () => {
   it("começa em Sem perfil e não manda perfilId", async () => {
     const capturado = capturarPedido();
     await irAoModelo();
-    expect(
-      await screen.findByRole("option", { name: "Sem perfil" }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("option", { name: "Sem perfil" })).toBeTruthy();
     clicar("Gerar minuta");
     clicar("Gerar sem documentos");
     await waitFor(() => expect(capturado.corpo.modo).toBe("minuta"));
@@ -407,9 +359,7 @@ describe("Veio de: perfil", () => {
       estilo: "perfil",
     });
     servidor.use(
-      http.get("*/v1/minutas", () =>
-        HttpResponse.json({ itens: [comPerfil, semNome] }),
-      ),
+      http.get("*/v1/minutas", () => HttpResponse.json({ itens: [comPerfil, semNome] })),
     );
     montar(<ListaDeMinutas contatoId={CONTATO} aoAbrir={() => {}} />);
     expect(await screen.findByText("Perfil: Recursos")).toBeTruthy();

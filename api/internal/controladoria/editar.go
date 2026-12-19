@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
@@ -38,10 +37,7 @@ func Editar(ctx context.Context, b Banco, p db.EditarPastaParams) (PastaCliente,
 		}
 	}
 	n, err := db.New(b).EditarPasta(ctx, p)
-	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return PastaCliente{}, ErrResponsavelForaDaEquipe // FK composta: usuário de outro tenant
-	}
-	if err != nil {
+	if err = erroDeChave(err); err != nil {
 		return PastaCliente{}, fmt.Errorf("editar pasta: %w", err)
 	}
 	if n == 0 {
@@ -87,6 +83,7 @@ type corpoEditar struct {
 	AdvogadoID     campo `json:"advogadoId"`
 	EstagiarioID   campo `json:"estagiarioId"`
 	Cor            campo `json:"cor"`
+	GrupoID        campo `json:"grupoId"`
 }
 
 // textoLivre é um campo de texto que aceita null, com o maxLength do contrato.
@@ -122,7 +119,7 @@ func (c corpoEditar) formato(p *db.EditarPastaParams) bool {
 	for nome, r := range map[string]struct {
 		c       campo
 		destino *pgtype.UUID
-	}{"advogadoId": {c.AdvogadoID, &p.AdvogadoID}, "estagiarioId": {c.EstagiarioID, &p.EstagiarioID}} {
+	}{"advogadoId": {c.AdvogadoID, &p.AdvogadoID}, "estagiarioId": {c.EstagiarioID, &p.EstagiarioID}, "grupoId": {c.GrupoID, &p.GrupoID}} {
 		if !r.c.presente {
 			continue
 		}
@@ -232,6 +229,8 @@ func editarHTTP(b Banco) http.HandlerFunc {
 			sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
 		case errors.Is(err, ErrResponsavelForaDaEquipe):
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloResponsavel)
+		case errors.Is(err, ErrGrupoNaoEncontrado):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloGrupoNaoEncontrado)
 		case err != nil:
 			falhar(w, r, "editar pasta", err)
 		default:

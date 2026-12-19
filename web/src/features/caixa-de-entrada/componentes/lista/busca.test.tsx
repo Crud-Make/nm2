@@ -2,15 +2,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import {
-  afterAll,
-  afterEach,
-  beforeAll,
-  describe,
-  expect,
-  it,
-  vi,
-} from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { FiltrosDaCaixa } from "../../busca";
 import { handlerDeContagem } from "../../mocks/busca";
@@ -63,13 +55,7 @@ function montar(filtros: FiltrosDaCaixa, aoMudar = vi.fn()) {
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <CaixaDeEntrada
-        filtros={filtros}
-        euId="eu"
-        euNome="Ana"
-        admin={false}
-        aoMudar={aoMudar}
-      />
+      <CaixaDeEntrada filtros={filtros} euId="eu" euNome="Ana" admin={false} aoMudar={aoMudar} />
     </QueryClientProvider>,
   );
   return aoMudar;
@@ -79,9 +65,7 @@ describe("busca e contadores", () => {
   it("só envia o termo à URL após 300 ms e com 2+ letras", () => {
     vi.useFakeTimers();
     const aoMudar = montar({ aba: "todas" });
-    const campo = screen.getByPlaceholderText(
-      "Buscar por nome, telefone ou mensagem",
-    );
+    const campo = screen.getByPlaceholderText("Buscar por nome, telefone ou mensagem");
     fireEvent.change(campo, { target: { value: "m" } });
     act(() => void vi.advanceTimersByTime(400));
     expect(aoMudar).not.toHaveBeenCalled();
@@ -94,31 +78,19 @@ describe("busca e contadores", () => {
 
   it("o termo da URL volta no campo ao recarregar", () => {
     montar({ aba: "todas", busca: "maria" });
-    const campo = screen.getByPlaceholderText(
-      "Buscar por nome, telefone ou mensagem",
-    );
+    const campo = screen.getByPlaceholderText("Buscar por nome, telefone ou mensagem");
     expect((campo as HTMLInputElement).value).toBe("maria");
   });
 
   it("abas mostram a contagem da API", async () => {
     montar({ aba: "todas" });
-    expect(
-      await screen.findByRole("tab", { name: /Fila\s*\d+/ }, { timeout: 4000 }),
-    ).toBeTruthy();
-    expect(
-      await screen.findByRole(
-        "tab",
-        { name: /Todas\s*\d+/ },
-        { timeout: 4000 },
-      ),
-    ).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Fila\s*\d+/ }, { timeout: 4000 })).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Todas\s*\d+/ }, { timeout: 4000 })).toBeTruthy();
   });
 
   it("sem resultado com filtro mostra Limpar filtros, nunca a caixa vazia", async () => {
     const aoMudar = montar({ aba: "todas", busca: "zzz" });
-    expect(
-      await screen.findByText("Nenhuma conversa com esses filtros"),
-    ).toBeTruthy();
+    expect(await screen.findByText("Nenhuma conversa com esses filtros")).toBeTruthy();
     expect(screen.queryByText("Nenhuma conversa ainda")).toBeNull();
     const [daBarra, doVazio] = screen.getAllByRole("button", {
       name: "Limpar filtros",
@@ -148,22 +120,14 @@ function montarComMock(filtros: FiltrosDaCaixa, aoMudar = vi.fn()) {
   });
   const tela = (f: FiltrosDaCaixa) => (
     <QueryClientProvider client={queryClient}>
-      <CaixaDeEntrada
-        filtros={f}
-        euId="eu"
-        euNome="Ana"
-        admin={false}
-        aoMudar={aoMudar}
-      />
+      <CaixaDeEntrada filtros={f} euId="eu" euNome="Ana" admin={false} aoMudar={aoMudar} />
     </QueryClientProvider>
   );
   const { rerender } = render(tela(filtros));
   return { aoMudar, trocar: (f: FiltrosDaCaixa) => rerender(tela(f)) };
 }
 
-const [primeira = "", segunda = ""] = criarConversas().map(
-  (c) => c.contato.nome,
-);
+const [primeira = "", segunda = ""] = criarConversas().map((c) => c.contato.nome);
 
 describe("lead, cliente e paradas", () => {
   it("clicar em Clientes muda a URL e a lista mostra só clientes", async () => {
@@ -174,9 +138,7 @@ describe("lead, cliente e paradas", () => {
       conversa: undefined,
     });
     trocar({ aba: "todas", tipo: "cliente" });
-    expect(
-      await screen.findByRole("tab", { name: /Todas\s*2/ }, { timeout: 4000 }),
-    ).toBeTruthy();
+    expect(await screen.findByRole("tab", { name: /Todas\s*2/ }, { timeout: 4000 })).toBeTruthy();
     const lista = screen.getByRole("tabpanel");
     expect(await within(lista).findByText(segunda)).toBeTruthy();
     expect(within(lista).getByText(primeira)).toBeTruthy();
@@ -190,14 +152,10 @@ describe("lead, cliente e paradas", () => {
     fireEvent.click(screen.getByRole("button", { name: "Paradas" }));
     expect(aoMudar).toHaveBeenCalledWith({ parada: 1, conversa: undefined });
     trocar({ aba: "todas", tipo: "cliente", parada: 1 });
-    expect(
-      await screen.findByRole("tab", { name: /Todas\s*1/ }, { timeout: 4000 }),
-    ).toBeTruthy();
-    expect(
-      screen
-        .getByRole("button", { name: "Paradas" })
-        .getAttribute("aria-pressed"),
-    ).toBe("true");
+    expect(await screen.findByRole("tab", { name: /Todas\s*1/ }, { timeout: 4000 })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Paradas" }).getAttribute("aria-pressed")).toBe(
+      "true",
+    );
     fireEvent.click(screen.getByRole("button", { name: "Paradas" }));
     expect(aoMudar).toHaveBeenLastCalledWith({
       parada: undefined,

@@ -32,8 +32,7 @@ export function ListaDeMinutas({ contatoId, aoAbrir, aoAbrirLote }: Props) {
     );
   }
   const minutas = consulta.data.pages.flatMap((p) => p.itens);
-  if (minutas.length === 0)
-    return <SemMinutas doEscritorio={contatoId === undefined} />;
+  if (minutas.length === 0) return <SemMinutas doEscritorio={contatoId === undefined} />;
   return (
     <Tabela
       minutas={minutas}
@@ -93,11 +92,7 @@ function Tabela(p: PropsDaTabela) {
       </ul>
       {p.maisPaginas && (
         <div className="py-3 text-center">
-          <Button
-            variante="contorno"
-            disabled={p.lendoMais}
-            onClick={p.aoPedirMais}
-          >
+          <Button variante="contorno" disabled={p.lendoMais} onClick={p.aoPedirMais}>
             {p.lendoMais ? "Lendo…" : "Mostrar mais minutas"}
           </Button>
         </div>

@@ -30,11 +30,9 @@ export function Paginacao({ pagina, total, aoIr }: Props) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
       <span className="tabular-nums">
-        {primeiro}–{ultimo} de {total} pastas
+        {primeiro}–{ultimo} de {total} {total === 1 ? "cliente" : "clientes"}
       </span>
-      {totalDePaginas > 1 && (
-        <Botoes pagina={pagina} total={totalDePaginas} aoIr={aoIr} />
-      )}
+      {totalDePaginas > 1 && <Botoes pagina={pagina} total={totalDePaginas} aoIr={aoIr} />}
     </div>
   );
 }
@@ -60,8 +58,7 @@ function Botoes({ pagina, total, aoIr }: Props) {
             aria-current={p === pagina ? "page" : undefined}
             className={cn(
               BOTAO,
-              p === pagina &&
-                "border-primary bg-primary text-primary-foreground",
+              p === pagina && "border-primary bg-primary text-primary-foreground",
             )}
             onClick={() => aoIr(p)}
           >
@@ -88,13 +85,7 @@ interface PropsDaSeta {
 
 function Seta({ rotulo, icone, desligada, aoIr }: PropsDaSeta) {
   return (
-    <button
-      type="button"
-      aria-label={rotulo}
-      className={BOTAO}
-      disabled={desligada}
-      onClick={aoIr}
-    >
+    <button type="button" aria-label={rotulo} className={BOTAO} disabled={desligada} onClick={aoIr}>
       <Icone nome={icone} />
     </button>
   );

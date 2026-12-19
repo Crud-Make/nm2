@@ -6,12 +6,7 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversas } from "../../api/conversas";
-import {
-  type Aba,
-  type FiltrosDaCaixa,
-  haFiltro,
-  SEM_FILTROS,
-} from "../../busca";
+import { type Aba, type FiltrosDaCaixa, haFiltro, SEM_FILTROS } from "../../busca";
 import { ItemDaConversa } from "./item-da-conversa";
 
 interface Props {
@@ -36,9 +31,7 @@ export function ListaDeConversas({ filtros, euId, aoMudar }: Props) {
   }
   const conversas = consulta.data.pages.flatMap((pagina) => pagina.itens);
   if (conversas.length === 0)
-    return (
-      <ListaVazia filtros={filtros} aoLimpar={() => aoMudar(SEM_FILTROS)} />
-    );
+    return <ListaVazia filtros={filtros} aoLimpar={() => aoMudar(SEM_FILTROS)} />;
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = consulta;
   return (
     <ItensDaLista
@@ -71,10 +64,7 @@ function ItensDaLista({
 }: ItensProps) {
   function aoRolar(evento: UIEvent<HTMLDivElement>) {
     const { scrollTop, scrollHeight, clientHeight } = evento.currentTarget;
-    if (
-      podeCarregar &&
-      scrollHeight - scrollTop - clientHeight < FOLGA_PARA_CARREGAR
-    )
+    if (podeCarregar && scrollHeight - scrollTop - clientHeight < FOLGA_PARA_CARREGAR)
       carregarMais();
   }
   return (
@@ -92,9 +82,7 @@ function ItensDaLista({
           </li>
         ))}
       </ul>
-      {haMais && (
-        <BotaoCarregarMais podeCarregar={podeCarregar} aoPedir={carregarMais} />
-      )}
+      {haMais && <BotaoCarregarMais podeCarregar={podeCarregar} aoPedir={carregarMais} />}
     </div>
   );
 }
@@ -108,12 +96,7 @@ function BotaoCarregarMais({
 }) {
   return (
     <div className="p-3 text-center">
-      <Button
-        variante="fantasma"
-        className="h-8"
-        disabled={!podeCarregar}
-        onClick={aoPedir}
-      >
+      <Button variante="fantasma" className="h-8" disabled={!podeCarregar} onClick={aoPedir}>
         {podeCarregar ? "Carregar mais" : "Carregando…"}
       </Button>
     </div>
@@ -153,12 +136,7 @@ function ErroDaLista({ erro, aoTentar, aoLimpar }: ErroProps) {
       />
     );
   }
-  return (
-    <EstadoErro
-      mensagem="Não foi possível carregar as conversas."
-      aoTentar={aoTentar}
-    />
-  );
+  return <EstadoErro mensagem="Não foi possível carregar as conversas." aoTentar={aoTentar} />;
 }
 
 // padrão proposto para o vazio de cada aba sem filtro; a Todas mantém o texto de caixa vazia
@@ -168,19 +146,11 @@ const vazioDaAba: Partial<Record<Aba, string>> = {
   automatico: "Nenhuma conversa no automático agora.",
 };
 
-function ListaVazia({
-  filtros,
-  aoLimpar,
-}: {
-  filtros: FiltrosDaCaixa;
-  aoLimpar: () => void;
-}) {
+function ListaVazia({ filtros, aoLimpar }: { filtros: FiltrosDaCaixa; aoLimpar: () => void }) {
   if (haFiltro(filtros)) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center">
-        <p className="text-sm font-medium">
-          Nenhuma conversa com esses filtros
-        </p>
+        <p className="text-sm font-medium">Nenhuma conversa com esses filtros</p>
         <Button variante="contorno" className="h-8" onClick={aoLimpar}>
           Limpar filtros
         </Button>
@@ -191,8 +161,7 @@ function ListaVazia({
   if (titulo !== undefined) return <EstadoVazio titulo={titulo} />;
   return (
     <EstadoVazio titulo="Nenhuma conversa ainda">
-      Quando um cliente mandar mensagem no WhatsApp ou no Instagram, ela aparece
-      aqui.
+      Quando um cliente mandar mensagem no WhatsApp ou no Instagram, ela aparece aqui.
     </EstadoVazio>
   );
 }

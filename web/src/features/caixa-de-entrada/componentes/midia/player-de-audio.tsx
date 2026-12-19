@@ -43,18 +43,12 @@ const classeDoBotao =
 
 // play, barra e tempo, como no WhatsApp; nota de voz leva o microfone, azul quando o cliente já ouviu
 export function PlayerDeAudio({ mensagemId, voz, tocada, aoFalhar }: Props) {
-  const { audio, tocando, posicao, duracao, alternar, irPara, eventos } =
-    useAudio();
+  const { audio, tocando, posicao, duracao, alternar, irPara, eventos } = useAudio();
   return (
     <div className="flex w-64 max-w-full items-center gap-2 py-1">
       {voz && (
-        <span
-          role="img"
-          aria-label={tocada ? "Nota de voz ouvida" : "Nota de voz"}
-        >
-          <IconeMicrofone
-            className={cn(tocada ? "text-lido" : "text-muted-foreground")}
-          />
+        <span role="img" aria-label={tocada ? "Nota de voz ouvida" : "Nota de voz"}>
+          <IconeMicrofone className={cn(tocada ? "text-lido" : "text-muted-foreground")} />
         </span>
       )}
       <button

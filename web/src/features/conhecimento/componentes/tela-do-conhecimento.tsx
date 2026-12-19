@@ -32,13 +32,9 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
       <Secao titulo="Materiais">
         <div className="space-y-6">
           {!admin && (
-            <p className="text-sm text-muted-foreground">
-              Só um admin inclui ou muda material.
-            </p>
+            <p className="text-sm text-muted-foreground">Só um admin inclui ou muda material.</p>
           )}
-          {admin && !criando && (
-            <Button onClick={() => setCriando(true)}>Novo material</Button>
-          )}
+          {admin && !criando && <Button onClick={() => setCriando(true)}>Novo material</Button>}
           {criando && <NovoMaterial aoFechar={() => setCriando(false)} />}
           {consulta.isPending ? (
             <Carregando rotulo="Lendo os materiais">
@@ -74,21 +70,11 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-function Lista({
-  materiais,
-  admin,
-}: {
-  materiais: Material[];
-  admin: boolean;
-}) {
+function Lista({ materiais, admin }: { materiais: Material[]; admin: boolean }) {
   const [aberta, setAberta] = useState(false);
   return (
     <div className="space-y-3">
-      <Button
-        variante="contorno"
-        aria-expanded={aberta}
-        onClick={() => setAberta((a) => !a)}
-      >
+      <Button variante="contorno" aria-expanded={aberta} onClick={() => setAberta((a) => !a)}>
         {aberta ? "Esconder materiais" : `Ver materiais (${materiais.length})`}
       </Button>
       {aberta && (

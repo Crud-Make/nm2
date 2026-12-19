@@ -12,8 +12,7 @@ const CHAVE = ["painel", "informes"] as const;
 export function useInformes() {
   return useQuery({
     queryKey: CHAVE,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/informes"), "listar informes"),
+    queryFn: async () => exigir(await cliente.GET("/v1/informes"), "listar informes"),
     refetchInterval: 60_000,
   });
 }
@@ -38,12 +37,9 @@ export function useEncerrarInforme() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error, response } = await cliente.POST(
-        "/v1/informes/{id}/encerrar",
-        {
-          params: { path: { id } },
-        },
-      );
+      const { error, response } = await cliente.POST("/v1/informes/{id}/encerrar", {
+        params: { path: { id } },
+      });
       if (!response.ok) exigir({ error, response }, "encerrar informe");
     },
     // 404 = já encerrado por outro admin: recarregar tira da tela do mesmo jeito

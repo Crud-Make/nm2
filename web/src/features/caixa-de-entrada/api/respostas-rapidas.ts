@@ -13,9 +13,6 @@ export function useRespostasRapidas(aberto: boolean) {
     enabled: aberto,
     staleTime: 0,
     queryFn: async () =>
-      exigir(
-        await cliente.GET("/v1/respostas-rapidas"),
-        "listar respostas rápidas",
-      ).itens,
+      exigir(await cliente.GET("/v1/respostas-rapidas"), "listar respostas rápidas").itens,
   });
 }

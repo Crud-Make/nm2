@@ -40,8 +40,7 @@ export function useEventos({ de, ate, tipo, responsavel, status }: FiltrosDaAgen
 export function useNumerosDaAgenda() {
   return useQuery({
     queryKey: chaves.numeros,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/agenda/numeros"), "ver números da agenda"),
+    queryFn: async () => exigir(await cliente.GET("/v1/agenda/numeros"), "ver números da agenda"),
   });
 }
 

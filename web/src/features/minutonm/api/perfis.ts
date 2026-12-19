@@ -8,16 +8,14 @@ import { chaves } from "./chaves";
 import { ErroComDetalhe, exigirComDetalhe } from "./problema";
 
 export type PerfilEscrita = components["schemas"]["PerfilEscrita"];
-export type PerfilEscritaEntrada =
-  components["schemas"]["PerfilEscritaEntrada"];
+export type PerfilEscritaEntrada = components["schemas"]["PerfilEscritaEntrada"];
 export type CamposPerfil = components["schemas"]["CamposPerfil"];
 
 // os perfis de escrita do próprio advogado, por nome (spec 056, item 11)
 export function usePerfis() {
   return useQuery({
     queryKey: chaves.perfis,
-    queryFn: async () =>
-      exigir(await cliente.GET("/v1/perfis-escrita"), "listar perfis").itens,
+    queryFn: async () => exigir(await cliente.GET("/v1/perfis-escrita"), "listar perfis").itens,
   });
 }
 
@@ -30,17 +28,10 @@ function useInvalidarPerfis() {
 export function useSalvarPerfil() {
   const invalidar = useInvalidarPerfis();
   return useMutation({
-    mutationFn: async (p: {
-      id?: string;
-      entrada: PerfilEscritaEntrada;
-      chave: string;
-    }) => {
+    mutationFn: async (p: { id?: string; entrada: PerfilEscritaEntrada; chave: string }) => {
       if (p.id === undefined) {
         const body = { ...p.entrada, chaveIdempotencia: p.chave };
-        return exigirComDetalhe(
-          await cliente.POST("/v1/perfis-escrita", { body }),
-          "criar perfil",
-        );
+        return exigirComDetalhe(await cliente.POST("/v1/perfis-escrita", { body }), "criar perfil");
       }
       const params = { path: { id: p.id } };
       return exigirComDetalhe(
@@ -62,8 +53,7 @@ export function useApagarPerfil() {
       const { response } = await cliente.DELETE("/v1/perfis-escrita/{id}", {
         params: { path: { id } },
       });
-      if (!response.ok)
-        throw new ErroComDetalhe(response.status, undefined, "apagar perfil");
+      if (!response.ok) throw new ErroComDetalhe(response.status, undefined, "apagar perfil");
     },
     onSettled: invalidar,
   });
@@ -84,6 +74,4 @@ export function useProporPerfil() {
 
 // 404 do POST /v1/minutas com title "perfil nao encontrado": o perfil escolhido foi apagado
 export const perfilSumiu = (erro: unknown): boolean =>
-  erro instanceof ErroDaApi &&
-  erro.status === 404 &&
-  erro.titulo === "perfil nao encontrado";
+  erro instanceof ErroDaApi && erro.status === 404 && erro.titulo === "perfil nao encontrado";

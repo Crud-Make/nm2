@@ -51,8 +51,7 @@ export function useEnviarFoto() {
 export function useRemoverFoto() {
   const aoMudar = useAoMudar();
   return useMutation({
-    mutationFn: async () =>
-      exigir(await cliente.DELETE("/v1/eu/foto"), "remover foto"),
+    mutationFn: async () => exigir(await cliente.DELETE("/v1/eu/foto"), "remover foto"),
     onSuccess: aoMudar,
   });
 }
@@ -61,10 +60,7 @@ export function useSalvarEscritorio() {
   const aoMudar = useAoMudar();
   return useMutation({
     mutationFn: async (nome: string) =>
-      exigir(
-        await cliente.PATCH("/v1/escritorio", { body: { nome } }),
-        "salvar escritório",
-      ),
+      exigir(await cliente.PATCH("/v1/escritorio", { body: { nome } }), "salvar escritório"),
     onSuccess: aoMudar,
   });
 }
@@ -87,8 +83,7 @@ export function useEnviarLogo() {
 export function useRemoverLogo() {
   const aoMudar = useAoMudar();
   return useMutation({
-    mutationFn: async () =>
-      exigir(await cliente.DELETE("/v1/escritorio/logo"), "remover logo"),
+    mutationFn: async () => exigir(await cliente.DELETE("/v1/escritorio/logo"), "remover logo"),
     onSuccess: aoMudar,
   });
 }
@@ -96,9 +91,6 @@ export function useRemoverLogo() {
 export function useTrocarSenha() {
   return useMutation({
     mutationFn: async (corpo: { senhaAtual: string; senhaNova: string }) =>
-      exigir(
-        await cliente.POST("/v1/eu/senha", { body: corpo }),
-        "trocar senha",
-      ),
+      exigir(await cliente.POST("/v1/eu/senha", { body: corpo }), "trocar senha"),
   });
 }

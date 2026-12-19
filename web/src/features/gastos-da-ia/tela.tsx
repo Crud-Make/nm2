@@ -50,7 +50,10 @@ export function TelaDeGastosDaIA({ admin }: { admin: boolean }) {
         </Carregando>
       )}
       {consulta.isError && (
-        <EstadoErro mensagem="Não deu para ler os gastos da IA." aoTentar={() => void consulta.refetch()} />
+        <EstadoErro
+          mensagem="Não deu para ler os gastos da IA."
+          aoTentar={() => void consulta.refetch()}
+        />
       )}
       {consulta.data && <Conteudo c={consulta.data} />}
       {consulta.data && <LimiteDeVoz />}
@@ -66,19 +69,23 @@ function Conteudo({ c }: { c: Consumo }) {
     <>
       <section className="space-y-2">
         {pct >= 80 && (
-          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
+          <p
+            role="alert"
+            className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm"
+          >
             {pct >= 100
               ? "O teto do mês acabou: a IA para e as conversas passam à equipe."
               : `O gasto já passou de 80% do teto (${texto}).`}
           </p>
         )}
         <p id="gasto-do-mes" className="text-sm">
-          Gasto no mês: <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
+          Gasto no mês:{" "}
+          <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
           {c.tetoCentavos > 0 ? ` de ${dolar(c.tetoCentavos)} (${texto})` : " · sem teto"}
         </p>
         <p className="text-sm text-muted-foreground">
           Áudio (voz ao vivo, voz falada e transcrição):{" "}
-          <span className="font-semibold tabular-nums text-foreground">{dolar(audio)}</span>
+          <span className="font-semibold text-foreground tabular-nums">{dolar(audio)}</span>
         </p>
         {c.tetoCentavos > 0 && (
           <div
@@ -111,7 +118,10 @@ function Conteudo({ c }: { c: Consumo }) {
             <Barras
               titulo="Gasto da IA por área"
               formatar={dolar}
-              dados={c.porFuncao.map((f) => ({ rotulo: AREA[f.funcao] ?? f.funcao, valor: f.centavos }))}
+              dados={c.porFuncao.map((f) => ({
+                rotulo: AREA[f.funcao] ?? f.funcao,
+                valor: f.centavos,
+              }))}
             />
           </section>
         </>
@@ -144,7 +154,11 @@ function FormDoTeto({ c }: { c: Consumo }) {
         {definir.isPending ? "Salvando…" : "Salvar teto"}
       </Button>
       {c.tetoProprio && (
-        <Button variante="fantasma" disabled={definir.isPending} onClick={() => definir.mutate(null)}>
+        <Button
+          variante="fantasma"
+          disabled={definir.isPending}
+          onClick={() => definir.mutate(null)}
+        >
           Voltar ao padrão
         </Button>
       )}
@@ -167,7 +181,12 @@ function PorDia({ c }: { c: Consumo }) {
   const L = 12;
   const A = 100;
   return (
-    <svg role="img" aria-label="Gasto da IA por dia" viewBox={`0 0 ${dias * L} ${A + 12}`} className="w-full text-[7px]">
+    <svg
+      role="img"
+      aria-label="Gasto da IA por dia"
+      viewBox={`0 0 ${dias * L} ${A + 12}`}
+      className="w-full text-[7px]"
+    >
       {soma.map((v, i) => {
         const h = (v / max) * A;
         return (
@@ -176,7 +195,12 @@ function PorDia({ c }: { c: Consumo }) {
               <title>{`Dia ${i + 1}: ${dolar(v)}`}</title>
             </rect>
             {(i + 1) % 5 === 1 && (
-              <text x={i * L + L / 2} y={A + 9} textAnchor="middle" className="fill-muted-foreground">
+              <text
+                x={i * L + L / 2}
+                y={A + 9}
+                textAnchor="middle"
+                className="fill-muted-foreground"
+              >
                 {i + 1}
               </text>
             )}

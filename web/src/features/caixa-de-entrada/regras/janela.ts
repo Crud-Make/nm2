@@ -15,9 +15,7 @@ export function duracaoCurta(ms: number): string {
   }
   const resto = minutos % 60;
   const horas = Math.floor(minutos / 60);
-  return resto === 0
-    ? `${horas}h`
-    : `${horas}h${String(resto).padStart(2, "0")}`;
+  return resto === 0 ? `${horas}h` : `${horas}h${String(resto).padStart(2, "0")}`;
 }
 
 export interface RelogioDaJanela {
@@ -31,8 +29,7 @@ export function relogioDaJanela(
   janelaAbertaAte: string | undefined,
   agora = Date.now(),
 ): RelogioDaJanela | undefined {
-  if (!janelaAberta(janelaAbertaAte, agora) || janelaAbertaAte === undefined)
-    return undefined;
+  if (!janelaAberta(janelaAbertaAte, agora) || janelaAbertaAte === undefined) return undefined;
   const falta = Date.parse(janelaAbertaAte) - agora;
   const duracao = duracaoCurta(falta);
   return {

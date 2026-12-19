@@ -5,11 +5,7 @@ import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
 import type { Modo } from "../api/minutas";
-import {
-  useSalvarPrompt,
-  type EscopoDoPrompt,
-  type PromptMinuta,
-} from "../api/prompts";
+import { useSalvarPrompt, type EscopoDoPrompt, type PromptMinuta } from "../api/prompts";
 import { NOMES_DO_MODO } from "../formatacao";
 import { mensagemDoPrompt, NOMES_DO_ESCOPO } from "../formatacao-da-biblioteca";
 
@@ -23,14 +19,9 @@ interface Props {
 
 const MODOS: Modo[] = ["minuta", "analise", "chat"];
 
-function escoposDe(
-  gestor: boolean,
-  atual: EscopoDoPrompt | undefined,
-): EscopoDoPrompt[] {
+function escoposDe(gestor: boolean, atual: EscopoDoPrompt | undefined): EscopoDoPrompt[] {
   const escopos: EscopoDoPrompt[] = ["meu", "compartilhado"];
-  return gestor || atual === "escritorio"
-    ? [...escopos, "escritorio"]
-    : escopos;
+  return gestor || atual === "escritorio" ? [...escopos, "escritorio"] : escopos;
 }
 
 function useFormulario({ prompt, aoTerminar }: Omit<Props, "gestor">) {
@@ -43,11 +34,7 @@ function useFormulario({ prompt, aoTerminar }: Omit<Props, "gestor">) {
   const pode = nome.trim() !== "" && texto.trim() !== "" && !salvar.isPending;
   const enviar = () => {
     const entrada = { nome: nome.trim(), texto: texto.trim(), modo, escopo };
-    if (pode)
-      salvar.mutate(
-        { id: prompt?.id, entrada, chave },
-        { onSuccess: aoTerminar },
-      );
+    if (pode) salvar.mutate({ id: prompt?.id, entrada, chave }, { onSuccess: aoTerminar });
   };
   const campos = {
     nome,
@@ -81,10 +68,7 @@ export function FormularioDoPrompt({ prompt, gestor, aoTerminar }: Props) {
       />
       <Escolha
         rotulo="Quem usa"
-        opcoes={escoposDe(gestor, prompt?.escopo).map((e) => [
-          e,
-          NOMES_DO_ESCOPO[e],
-        ])}
+        opcoes={escoposDe(gestor, prompt?.escopo).map((e) => [e, NOMES_DO_ESCOPO[e]])}
         atual={f.escopo}
         aoMudar={f.setEscopo}
       />
@@ -129,12 +113,7 @@ interface PropsDoRodape {
 }
 
 // erro perto do botão, "Salvar prompt" e "Cancelar"; vale também para o "Salvar como prompt" da caixa
-export function RodapeDoPrompt({
-  salvar,
-  pode,
-  aoCancelar,
-  aoSalvar,
-}: PropsDoRodape) {
+export function RodapeDoPrompt({ salvar, pode, aoCancelar, aoSalvar }: PropsDoRodape) {
   return (
     <>
       {salvar.isError && (
@@ -170,11 +149,7 @@ function Escolha<T extends string>(p: {
       <div className="flex flex-wrap gap-4">
         {p.opcoes.map(([valor, rotulo]) => (
           <label key={valor} className="flex items-center gap-2 text-sm">
-            <input
-              type="radio"
-              checked={valor === p.atual}
-              onChange={() => p.aoMudar(valor)}
-            />
+            <input type="radio" checked={valor === p.atual} onChange={() => p.aoMudar(valor)} />
             {rotulo}
           </label>
         ))}

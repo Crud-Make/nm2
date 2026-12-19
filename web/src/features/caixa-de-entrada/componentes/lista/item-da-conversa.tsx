@@ -18,13 +18,7 @@ interface Props {
   aoAbrir: () => void;
 }
 
-export function ItemDaConversa({
-  conversa,
-  euId,
-  aberta,
-  modoPrecisa,
-  aoAbrir,
-}: Props) {
+export function ItemDaConversa({ conversa, euId, aberta, modoPrecisa, aoAbrir }: Props) {
   const nome = nomeDoContato(conversa);
   const temNaoLidas = conversa.naoLidas > 0;
   return (
@@ -40,12 +34,7 @@ export function ItemDaConversa({
       >
         <Avatar nome={nome} canal={conversa.canal} />
         <div className="min-w-0 flex-1">
-          <LinhaDoNome
-            conversa={conversa}
-            euId={euId}
-            nome={nome}
-            mostrarSelo={!modoPrecisa}
-          />
+          <LinhaDoNome conversa={conversa} euId={euId} nome={nome} mostrarSelo={!modoPrecisa} />
           <div className="mt-0.5 flex items-center gap-2">
             <p
               className={cn(
@@ -100,9 +89,7 @@ function MotivoDaEspera({ conversa }: { conversa: ConversaResumo }) {
           espera {tempoDeEspera(conversa.aguardandoDesde)}
         </time>
       )}
-      <span className="truncate text-texto-2">
-        {conversa.motivo ?? "Precisa de você"}
-      </span>
+      <span className="truncate text-texto-2">{conversa.motivo ?? "Precisa de você"}</span>
     </p>
   );
 }
@@ -118,12 +105,7 @@ function LinhaDoNome({ conversa, euId, nome, mostrarSelo }: LinhaProps) {
   const temNaoLidas = conversa.naoLidas > 0 || conversa.naoLida;
   return (
     <div className="flex items-center gap-2">
-      <p
-        className={cn(
-          "truncate text-sm",
-          temNaoLidas ? "font-semibold" : "font-medium",
-        )}
-      >
+      <p className={cn("truncate text-sm", temNaoLidas ? "font-semibold" : "font-medium")}>
         {nome}
       </p>
       {conversa.tipoContato === "cliente" && <SeloDeCliente />}

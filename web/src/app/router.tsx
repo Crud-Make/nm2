@@ -1,10 +1,5 @@
 import type { QueryClient } from "@tanstack/react-query";
-import {
-  createRoute,
-  createRouter,
-  redirect,
-  useNavigate,
-} from "@tanstack/react-router";
+import { createRoute, createRouter, redirect, useNavigate } from "@tanstack/react-router";
 
 import {
   CaixaDeEntrada,
@@ -13,10 +8,7 @@ import {
   type FiltrosDaCaixa,
 } from "@/features/caixa-de-entrada";
 import { AssistenteDoEscritorio, TelaDoChat, validarBuscaDoChat } from "@/features/chat";
-import {
-  DetalheDaMovimentacao,
-  ListaDeMovimentacoes,
-} from "@/features/movimentacoes";
+import { DetalheDaMovimentacao, ListaDeMovimentacoes } from "@/features/movimentacoes";
 import { PaginaDaAgenda, TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDoFinanceiro } from "@/features/financeiro";
@@ -118,9 +110,7 @@ const conexoes = createRoute({
           aberta={busca.movimentacao}
           aoMudar={({ semCliente, aberta }) =>
             mudar({
-              ...(semCliente === undefined
-                ? {}
-                : { semCliente: semCliente ? 1 : undefined }),
+              ...(semCliente === undefined ? {} : { semCliente: semCliente ? 1 : undefined }),
               ...(aberta === undefined ? {} : { movimentacao: aberta }),
             })
           }
@@ -165,7 +155,11 @@ const agente = createRoute({
         // os materiais leem o acervo, que a API só abre a gestor e admin (x-papel: gestor)
         travar={
           usuario.papel === "atendente"
-            ? () => <p className="text-sm text-muted-foreground">Materiais: disponível para gestores.</p>
+            ? () => (
+                <p className="text-sm text-muted-foreground">
+                  Materiais: disponível para gestores.
+                </p>
+              )
             : undefined
         }
       />
@@ -257,9 +251,7 @@ const financeiro = createRoute({
   path: "/financeiro",
   component: function RotaFinanceiro() {
     const { usuario } = financeiro.useRouteContext();
-    return (
-      <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />
-    );
+    return <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />;
   },
 });
 
@@ -275,9 +267,7 @@ const agenda = createRoute({
   },
   component: function RotaAgenda() {
     const { usuario } = agenda.useRouteContext();
-    return (
-      <PaginaDaAgenda admin={usuario.papel === "admin"} euId={usuario.id} />
-    );
+    return <PaginaDaAgenda admin={usuario.papel === "admin"} euId={usuario.id} />;
   },
 });
 

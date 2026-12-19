@@ -17,7 +17,10 @@ export function useDefinirTeto() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (tetoDolares: number | null) =>
-      exigir(await cliente.PUT("/v1/custos/teto-ia", { body: { tetoDolares } }), "gravar teto da IA"),
+      exigir(
+        await cliente.PUT("/v1/custos/teto-ia", { body: { tetoDolares } }),
+        "gravar teto da IA",
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: CHAVE }),
   });
 }
@@ -35,7 +38,10 @@ export function useDefinirLimiteVoz() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (limiteDolares: number) =>
-      exigir(await cliente.PUT("/v1/caco/voz/limite", { body: { limiteDolares } }), "gravar limite de voz"),
+      exigir(
+        await cliente.PUT("/v1/caco/voz/limite", { body: { limiteDolares } }),
+        "gravar limite de voz",
+      ),
     onSuccess: () => qc.invalidateQueries({ queryKey: VOZ }),
   });
 }
