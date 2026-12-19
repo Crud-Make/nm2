@@ -8,6 +8,8 @@ import (
 	"errors"
 	"fmt"
 	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -27,7 +29,24 @@ const (
 	tipoOffice = "office"
 	// tipoOutro é o arquivo que não dá para ler: fica guardado como sem_texto, sem recusa.
 	tipoOutro = "outro"
+	// tipoVideo não vai para a transcrição: fica sem_texto pedindo o áudio.
+	tipoVideo = "video"
 )
+
+// motivoVideo é o que a tela mostra no vídeo guardado.
+const motivoVideo = "Vídeo não é lido; envie o áudio."
+
+// ehVideo reconhece MP4/MOV de vídeo pela marca do ftyp; M4A/M4B/M4P/F4A são áudio.
+func ehVideo(dados []byte) bool {
+	if len(dados) < 12 || string(dados[4:8]) != "ftyp" {
+		return false
+	}
+	switch string(dados[8:12]) {
+	case "M4A ", "M4B ", "M4P ", "F4A ":
+		return false
+	}
+	return true
+}
 
 // recusaArquivo é o 422 com a frase que a tela mostra.
 type recusaArquivo struct{ detalhe string }
@@ -40,7 +59,7 @@ var errSemTexto = errors.New("pdf sem texto")
 // motivoSemTexto é o que a tela mostra na fonte sem_texto.
 const motivoSemTexto = "Arquivo guardado, mas sem texto para ler (PDF digitalizado ou formato que não dá para ler). Envie a versão em PDF com texto ou TXT para o acervo responder por ele."
 
-// tipoDoArquivo aceita PDF, texto (MD, TXT, CSV, HTML, RTF em UTF-8), docx, xlsx, odt, foto e áudio; o resto
+// tipoDoArquivo aceita PDF, texto (MD, TXT, CSV, HTML, RTF em UTF-8), docx, xlsx, pptx, odt, foto e áudio; o resto
 // entra como tipoOutro (guardado sem texto). Só o arquivo vazio é recusado.
 func tipoDoArquivo(dados []byte) (string, error) {
 	switch {
@@ -50,6 +69,8 @@ func tipoDoArquivo(dados []byte) (string, error) {
 		return tipoPDF, nil
 	case bytes.HasPrefix(dados, []byte("PK\x03\x04")) && partesOffice(dados) != nil:
 		return tipoOffice, nil
+	case ehVideo(dados):
+		return tipoVideo, nil
 	case mimeDaMidiaTipo(dados) != "":
 		return mimeDaMidiaTipo(dados), nil
 	case utf8.Valid(dados) && !bytes.ContainsRune(dados, 0):
@@ -67,11 +88,19 @@ func partesOffice(dados []byte) []*zip.File {
 	var partes []*zip.File
 	for _, f := range z.File {
 		if f.Name == "word/document.xml" || f.Name == "xl/sharedStrings.xml" || f.Name == "content.xml" ||
-			strings.HasPrefix(f.Name, "xl/worksheets/sheet") {
+			strings.HasPrefix(f.Name, "xl/worksheets/sheet") || strings.HasPrefix(f.Name, "ppt/slides/slide") {
 			partes = append(partes, f)
 		}
 	}
+	// Slides na ordem do número (slide2 antes de slide10), não na do zip.
+	slices.SortStableFunc(partes, func(a, b *zip.File) int { return numeroSlide(a.Name) - numeroSlide(b.Name) })
 	return partes
+}
+
+// numeroSlide é o N de ppt/slides/slideN.xml; 0 para as outras partes.
+func numeroSlide(nome string) int {
+	n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(nome, "ppt/slides/slide"), ".xml"))
+	return n
 }
 
 // lerOffice junta o texto de dentro das tags XML das partes, um parágrafo por elemento.
@@ -112,6 +141,8 @@ func extrairTexto(ctx context.Context, dados []byte, prazo time.Duration) (strin
 	switch tipo {
 	case tipoOutro:
 		return "", errSemTexto
+	case tipoVideo:
+		return "", &semTextoPorque{detalhe: motivoVideo}
 	case tipoPDF:
 		texto, err = lerPDF(ctx, dados, prazo)
 	case tipoOffice:

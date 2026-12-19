@@ -43,7 +43,7 @@ func mimeDaMidia(dados []byte) (tipo, mime string) {
 		return tipoAudio, "audio/flac"
 	case len(dados) > 12 && bytes.HasPrefix(dados, []byte("RIFF")) && string(dados[8:12]) == "WAVE":
 		return tipoAudio, "audio/wav"
-	case len(dados) > 8 && string(dados[4:8]) == "ftyp":
+	case len(dados) > 8 && string(dados[4:8]) == "ftyp" && !ehVideo(dados):
 		return tipoAudio, "audio/mp4"
 	case bytes.HasPrefix(dados, []byte{0x1A, 0x45, 0xDF, 0xA3}):
 		return tipoAudio, "audio/webm"
