@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -29,8 +30,22 @@ var credencial = regexp.MustCompile(`(?i)\b(senha|password|pass|token|chave|logi
 const CredencialRemovida = "[CREDENCIAL_REMOVIDA]" //nolint:gosec // marcador que substitui o valor, não é credencial
 
 // mascararCredenciais troca o valor de senhas e credenciais antes de gravar e de embedar; é idempotente. A fonte
-// original (texto ou arquivo) não muda.
+// original (texto ou arquivo) não muda. O marcador registro-clickup fica intacto: o ID "pinx8k2a" ou "PIN-123" não é
+// valor e, trocado, a tarefa perderia o limite (spec 091, 3ª rodada).
 func mascararCredenciais(texto string) string {
+	var b strings.Builder
+	ini := 0
+	for _, m := range registroClickUp.FindAllStringIndex(texto, -1) {
+		b.WriteString(mascararTexto(texto[ini:m[0]]))
+		b.WriteString(texto[m[0]:m[1]])
+		ini = m[1]
+	}
+	b.WriteString(mascararTexto(texto[ini:]))
+	return b.String()
+}
+
+// mascararTexto aplica as duas máscaras a um texto sem marcador.
+func mascararTexto(texto string) string {
 	return credencial.ReplaceAllString(mascararSenhas(texto), "$1$2: "+CredencialRemovida)
 }
 
