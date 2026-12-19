@@ -48,3 +48,19 @@ Migration 0221, módulo conhecimento: `trechos_conhecimento.tarefa_id text` + í
 
 Agentic Feature: `consultar_acervo` passa a achar por ID; `auditar_acervo` (só leitura). Teste: busca por
 "86adx58y4" acha o trecho da tarefa mesmo com cosseno baixo.
+
+## Correção e validação (Thiago, 19/12/2026)
+
+"Alguns fragmentos terminam com o ID da tarefa seguinte, além de apresentarem cabeçalhos repetidos. A quantidade de
+partes também mudou de 49 para 55. [...] comparar o Markdown bruto do Drive com os fragmentos armazenados no PostgreSQL
+e verificar se cada fragmento possui o ID correto [...] de forma automatizada em todo o acervo [...] garantir que
+informações de clientes diferentes não sejam associadas incorretamente."
+
+- Cabeçalho repetido é esperado (tarefa longa repete `[Tarefa <id>] título` em cada parte); mais partes também.
+- **Defeito:** subtarefa com título abaixo do nível da primeira tarefa e o ID na linha de baixo ("ID: …") ficava dentro
+  da tarefa anterior. Correção: ID rotulado ("ID:", "**ID:**", "id: `…`") ou no próprio título abre tarefa em qualquer
+  nível; link, `(id)` e `[id]` só no nível da primeira tarefa ou acima. Fragmentador passa a 3 e o acervo refragmenta.
+- **Validação automática** (ferramenta `validar_fragmentos` do Caco, só leitura), para cada fonte com tarefas: o ID do
+  cabeçalho bate com `tarefa_id`; o texto do fragmento existe no original da fonte; nenhum fragmento traz o ID rotulado
+  de outra tarefa (mistura de tarefas, e portanto de clientes); toda tarefa rotulada do original tem fragmento. Devolve o
+  resumo do acervo e até 50 problemas (fonte, parte, tarefa, IDs estranhos, última linha mascarada), nunca credencial.
