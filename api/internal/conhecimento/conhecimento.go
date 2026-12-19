@@ -112,19 +112,21 @@ func (s *Servico) LigarFila(fila *river.Client[pgx.Tx]) { s.fila = fila }
 const rrfK = 60
 
 // hibrido junta a busca por significado (cortada no limiar) e a por palavra (achou o termo, entra mesmo com nota
-// baixa: nome próprio, número de processo) pelo RRF; o mesmo trecho nas duas soma. A melhor nota segue sendo a do cosseno.
+// baixa: nome próprio, número de processo) pelo RRF; o mesmo conteúdo (chaveDeConteudo) nas duas soma e volta uma vez.
+// A melhor nota segue sendo a do cosseno.
 func hibrido(porSentido, porPalavra []Trecho, limite int) Resultado {
-	r := acimaDoLimiar(porSentido, limite)
+	r := acimaDoLimiar(semRepetir(porSentido), limite)
 	pontos := map[string]float64{}
 	itens := map[string]Trecho{}
 	somar := func(ts []Trecho) {
 		for i, t := range ts {
-			pontos[t.Conteudo] += 1.0 / float64(rrfK+i+1)
-			itens[t.Conteudo] = t
+			k := chaveDeConteudo(tarefaDoTrecho(t.Conteudo), t.Conteudo)
+			pontos[k] += 1.0 / float64(rrfK+i+1)
+			itens[k] = t
 		}
 	}
 	somar(r.Itens)
-	somar(porPalavra)
+	somar(semRepetir(porPalavra))
 	ordem := make([]string, 0, len(itens))
 	for c := range itens {
 		ordem = append(ordem, c)

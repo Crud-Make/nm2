@@ -27,15 +27,6 @@ func TestIDsDoClickUp(t *testing.T) {
 	}
 }
 
-func TestComLiterais_TopoSemRepetirNoLimite(t *testing.T) {
-	r := Resultado{Itens: []Trecho{{Conteudo: "a", Nota: 0.9}, {Conteudo: "id", Nota: 0.1}, {Conteudo: "b", Nota: 0.5}}}
-	got := comLiterais([]Trecho{{Conteudo: "id", Nota: 1}}, r, 2)
-	if len(got.Itens) != 2 || got.Itens[0].Conteudo != "id" || got.Itens[0].Nota != 1 || got.Itens[1].Conteudo != "a" ||
-		got.MelhorNota == nil || *got.MelhorNota != 1 {
-		t.Fatalf("resultado = %+v", got)
-	}
-}
-
 // Spec 091: o ID no meio do texto, com cosseno 0 (o falso dá vetores ortogonais), volta pela busca literal, no tenant
 // e fora do atendimento quando o material é interno.
 func TestBuscar_IDDoClickUpComCossenoBaixo(t *testing.T) {

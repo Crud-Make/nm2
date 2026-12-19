@@ -26,6 +26,7 @@ type Trecho struct {
 	Conteudo string  `json:"conteudo"`
 	Nota     float64 `json:"nota"`
 	Fonte    string  `json:"fonte"`
+	Mencao   bool    `json:"-"` // só cita o ID do ClickUp da pergunta, dentro de outra tarefa (spec 091); fora do contrato
 }
 
 // Conhecimento é a base do escritório como o turno a usa; no ensaio, Buscar não grava nem emite evento (027, cenário 9).

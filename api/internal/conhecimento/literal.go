@@ -43,22 +43,3 @@ func padroesILIKE(ids []string) []string {
 	}
 	return ps
 }
-
-// comLiterais põe no topo, sem limiar e com nota 1, os trechos que citam o ID literal; o resto do híbrido segue
-// depois, sem repetir, até o limite. A melhor nota passa a 1 quando houve acerto literal.
-func comLiterais(literais []Trecho, r Resultado, limite int) Resultado {
-	if len(literais) == 0 {
-		return r
-	}
-	itens, vistos := make([]Trecho, 0, limite), map[string]bool{}
-	for _, t := range append(literais, r.Itens...) {
-		if len(itens) == limite || vistos[t.Conteudo] {
-			continue
-		}
-		vistos[t.Conteudo] = true
-		itens = append(itens, t)
-	}
-	um := 1.0
-	r.Itens, r.MelhorNota = itens, &um
-	return r
-}

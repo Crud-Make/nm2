@@ -342,6 +342,73 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 	return items, nil
 }
 
+const buscarTrechosPorTarefa = `-- name: BuscarTrechosPorTarefa :many
+SELECT t.conteudo, t.posicao, coalesce(t.tarefa_id, '')::text AS tarefa_id, f.id AS fonte_id, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
+  AND t.tarefa_id = ANY ($3::text[])
+  AND ($4::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $1 AND fa.agente_id = $4::uuid))
+  AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
+ORDER BY array_position($3::text[], t.tarefa_id), f.nome, t.posicao
+LIMIT $6
+`
+
+type BuscarTrechosPorTarefaParams struct {
+	TenantID        pgtype.UUID
+	ModeloEmbedding string
+	Ids             []string
+	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
+	K               int32
+}
+
+type BuscarTrechosPorTarefaRow struct {
+	Conteudo  string
+	Posicao   int32
+	TarefaID  string
+	FonteID   pgtype.UUID
+	FonteNome string
+}
+
+// Spec 091, 2ª rodada, item 1: pergunta com ID do ClickUp lê os trechos pelo tarefa_id (filtro exato, índice
+// (tenant_id, tarefa_id) da 0221, sem embedding), na ordem dos IDs da pergunta, por fonte e parte. Mesmo filtro da BuscarTrechos.
+func (q *Queries) BuscarTrechosPorTarefa(ctx context.Context, arg BuscarTrechosPorTarefaParams) ([]BuscarTrechosPorTarefaRow, error) {
+	rows, err := q.db.Query(ctx, buscarTrechosPorTarefa,
+		arg.TenantID,
+		arg.ModeloEmbedding,
+		arg.Ids,
+		arg.AgenteID,
+		arg.ClienteID,
+		arg.K,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarTrechosPorTarefaRow
+	for rows.Next() {
+		var i BuscarTrechosPorTarefaRow
+		if err := rows.Scan(
+			&i.Conteudo,
+			&i.Posicao,
+			&i.TarefaID,
+			&i.FonteID,
+			&i.FonteNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const contarFontesPorEstado = `-- name: ContarFontesPorEstado :many
 SELECT estado, count(*)::integer AS fontes FROM fontes_conhecimento WHERE tenant_id = $1 GROUP BY estado ORDER BY estado
 `
