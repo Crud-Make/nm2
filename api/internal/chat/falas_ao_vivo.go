@@ -75,7 +75,7 @@ func GravarFalas(ctx context.Context, b Transacional, nomes Nomes, quem sessao.I
 // e o usage da Realtime API (nil se não veio) para somar o custo da sessão no gasto de IA do mês.
 func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou func(context.Context, sessao.Identidade, []FalaAoVivo, *fala.UsoAoVivo)) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/falas",
-		Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), func(w http.ResponseWriter, r *http.Request) {
+		Handler: sessao.LimitarCorpo(1<<20, sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), func(w http.ResponseWriter, r *http.Request) {
 			quem, _ := sessao.Ler(r.Context())
 			var corpo struct {
 				Falas []FalaAoVivo    `json:"falas"`
@@ -91,5 +91,5 @@ func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou fu
 			}
 			gastou(r.Context(), quem, corpo.Falas, corpo.Uso)
 			w.WriteHeader(http.StatusNoContent)
-		})}}
+		}))}}
 }

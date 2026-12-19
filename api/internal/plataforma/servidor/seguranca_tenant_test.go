@@ -128,6 +128,7 @@ var fabricas = map[string]fabrica{
 	"/v1/minutas/{id}/descartar":          minutaDoB,
 	"/v1/minutas/{id}/docx":               minutaDoB,
 	"/v1/minutas/{id}/sugestao":           minutaDoB,
+	"/v1/minutas/{id}/drive":              minutaDoB,
 	"/v1/estilo/{id}":                     estiloDoB,
 	"/v1/habilidades/{id}":                habilidadeDoB,
 	"/v1/lotes/{id}":                      loteDoB,

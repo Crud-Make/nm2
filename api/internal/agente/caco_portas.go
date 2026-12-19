@@ -65,11 +65,14 @@ func RotasCaco(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 	p := func(papel sessao.Papel, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(120, time.Minute), h)
 	}
+	p30 := func(papel sessao.Papel, h http.HandlerFunc) http.HandlerFunc { // escrita: 30/min no contrato
+		return sessao.Proteger(v, papel, limite.Novo(30, time.Minute), h)
+	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/caco/acoes", Handler: p(sessao.Atendente, cacoListar(pool))},
-		{Metodo: http.MethodPost, Caminho: "/v1/caco/acoes/{id}/desfazer", Handler: p(sessao.Atendente, cacoDesfazer(pool))},
+		{Metodo: http.MethodPost, Caminho: "/v1/caco/acoes/{id}/desfazer", Handler: p30(sessao.Atendente, cacoDesfazer(pool))},
 		{Metodo: http.MethodGet, Caminho: "/v1/caco/config", Handler: p(sessao.Atendente, cacoVerConfig(pool))},
-		{Metodo: http.MethodPut, Caminho: "/v1/caco/config", Handler: p(sessao.Admin, cacoSalvarConfig(pool))},
+		{Metodo: http.MethodPut, Caminho: "/v1/caco/config", Handler: sessao.LimitarCorpo(1<<10, p30(sessao.Admin, cacoSalvarConfig(pool)))},
 	}
 }
 

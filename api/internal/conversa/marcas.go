@@ -21,8 +21,8 @@ type Marcas struct {
 	Silenciada bool `json:"silenciada"` // a tela não toca nem notifica mensagem nova dessa conversa
 	// SilenciadaAte é o fim do silêncio; nil = sempre (ou não silenciada).
 	SilenciadaAte *time.Time `json:"silenciadaAte"`
-	Arquivada  bool `json:"arquivada"`  // fora da lista padrão; mensagem nova do cliente desarquiva
-	NaoLida    bool `json:"naoLida"`    // marcada à mão; o POST /lida limpa
+	Arquivada     bool       `json:"arquivada"` // fora da lista padrão; mensagem nova do cliente desarquiva
+	NaoLida       bool       `json:"naoLida"`   // marcada à mão; o POST /lida limpa
 }
 
 // Marca é uma das marcas que PUT e DELETE /v1/conversas/{id}/<marca> ligam e desligam.
@@ -91,11 +91,11 @@ func (m *Modulo) rotasDasMarcas(proteger func(int, http.HandlerFunc) http.Handle
 	rs := []rota.Rota{{Metodo: http.MethodDelete, Caminho: "/v1/conversas/{id}/lida", Handler: proteger(120, m.marcar(MarcaNaoLida, true))}}
 	for _, mc := range []Marca{MarcaFixada, MarcaFavorita, MarcaSilenciada, MarcaArquivada} {
 		c := "/v1/conversas/{id}/" + string(mc)
-		ligar := m.marcar(mc, true)
-		if mc == MarcaSilenciada {
-			ligar = limitarCorpo(corpoMaxSilenciar, m.silenciar) // aceita a duração (8h, 1semana, sempre)
+		ligar := proteger(120, m.marcar(mc, true))
+		if mc == MarcaSilenciada { // aceita a duração (8h, 1semana, sempre); 413 antes da sessão
+			ligar = limitarCorpo(corpoMaxSilenciar, proteger(120, m.silenciar))
 		}
-		rs = append(rs, rota.Rota{Metodo: http.MethodPut, Caminho: c, Handler: proteger(120, ligar)},
+		rs = append(rs, rota.Rota{Metodo: http.MethodPut, Caminho: c, Handler: ligar},
 			rota.Rota{Metodo: http.MethodDelete, Caminho: c, Handler: proteger(120, m.marcar(mc, false))})
 	}
 	return rs

@@ -38,7 +38,7 @@ func (e *erroFront) validar() bool {
 // Rotas entrega POST /v1/erros-front, de qualquer atendente logado.
 func Rotas(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/erros-front",
-		Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), receber)}}
+		Handler: sessao.LimitarCorpo(16<<10, sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), receber))}}
 }
 
 func receber(w http.ResponseWriter, r *http.Request) {

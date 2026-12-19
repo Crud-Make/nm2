@@ -100,3 +100,16 @@ func Problema(w http.ResponseWriter, status int, titulo string) {
 	// O título é sempre uma constante do código, sem aspas: dispensa o encoder.
 	_, _ = w.Write([]byte(`{"status":` + strconv.Itoa(status) + `,"title":"` + titulo + `"}`)) // cliente que já foi embora não é erro
 }
+
+// LimitarCorpo recusa com 413 o corpo declarado acima do x-limites corpo-max antes da sessão; o MaxBytesReader pega
+// o que mente no tamanho.
+func LimitarCorpo(maximo int64, h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maximo {
+			Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, maximo)
+		h(w, r)
+	}
+}

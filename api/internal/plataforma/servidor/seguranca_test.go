@@ -28,8 +28,9 @@ func atacar(t *testing.T, h http.Handler, op operacao, corpo []byte) *httptest.R
 
 // semRecursoNoCaminho são rotas cujo parâmetro é um catálogo fixo, não recurso de tenant: não há "recurso do B".
 var semRecursoNoCaminho = map[string]string{
-	"/v1/listas/{tipo}":       "tipo é enum do contrato; as opções são lidas e gravadas pelo tenant da sessão",
-	"/v1/listas/{tipo}/ordem": "tipo é enum do contrato; ids de outro tenant no corpo são ignorados (listas.Ordenar)",
+	"/v1/listas/{tipo}":                 "tipo é enum do contrato; as opções são lidas e gravadas pelo tenant da sessão",
+	"/v1/listas/{tipo}/ordem":           "tipo é enum do contrato; ids de outro tenant no corpo são ignorados (listas.Ordenar)",
+	"/v1/conhecimento/tarefas/{tarefa}": "id do ClickUp, não recurso do NM; os trechos são lidos só do tenant da sessão",
 }
 
 func TestSecurityGate(t *testing.T) {
