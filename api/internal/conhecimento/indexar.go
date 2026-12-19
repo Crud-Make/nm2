@@ -176,11 +176,11 @@ func vetorTexto(v []float32) string {
 
 // semChave marca a fonte e abre um aviso só para o escritório (idempotente enquanto aberto).
 func (s *Servico) semChave(ctx context.Context, tenant, id pgtype.UUID) error {
-	if err := s.marcar(ctx, tenant, id, estadoSemCredencial, "A chave do serviço de busca não está configurada. Avise o suporte; tentamos de novo a cada hora."); err != nil {
+	if err := s.marcar(ctx, tenant, id, estadoSemCredencial, "A chave do serviço de busca não está configurada ou está sem crédito. Avise o suporte; tentamos de novo a cada hora."); err != nil {
 		return err
 	}
 	return aviso.Abrir(ctx, s.pool, aviso.Novo{TenantID: tenant, Tipo: aviso.ConhecimentoSemChave, Gravidade: aviso.Critico,
-		Titulo: "Base de conhecimento sem chave", Corpo: "Os materiais não estão sendo indexados: falta a chave do serviço de embedding."})
+		Titulo: "Base de conhecimento sem chave", Corpo: "Os materiais não estão sendo indexados: falta a chave do serviço de embedding ou o crédito dela acabou."})
 }
 
 // marcarConteudo marca o estado que vale para o conteúdo lido; se a fonte foi editada no meio, o job roda de novo.

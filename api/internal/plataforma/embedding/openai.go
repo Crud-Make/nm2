@@ -34,7 +34,8 @@ const (
 )
 
 var (
-	// ErrSemChave é a chave ausente ou recusada (401, 403): a fonte fica sem_credencial.
+	// ErrSemChave é a chave ausente, recusada (401, 403) ou sem crédito (429 insufficient_quota): a fonte fica
+	// sem_credencial e o job tenta de hora em hora, sem esgotar as tentativas até o crédito voltar.
 	ErrSemChave = errors.New("embedding: chave ausente ou recusada")
 	// ErrIndisponivel é o provedor fora do ar, sobrecarregado ou lento (429, 5xx, timeout): tentar de novo depois.
 	ErrIndisponivel = errors.New("embedding: provedor indisponível")
@@ -201,7 +202,8 @@ func erroDoStatus(status int, corpo []byte) error {
 	_ = json.Unmarshal(corpo, &e) // corpo fora do formato: o status basta
 	detalhe := fmt.Errorf("status %d %s %s", status, e.Error.Type, e.Error.Code)
 	switch {
-	case status == http.StatusUnauthorized, status == http.StatusForbidden:
+	case status == http.StatusUnauthorized, status == http.StatusForbidden,
+		status == http.StatusTooManyRequests && (e.Error.Type == "insufficient_quota" || e.Error.Code == "insufficient_quota"):
 		return fmt.Errorf("%w: %w", ErrSemChave, detalhe)
 	case status == http.StatusRequestTimeout, status == http.StatusTooManyRequests, status >= 500:
 		return fmt.Errorf("%w: %w", ErrIndisponivel, detalhe)
