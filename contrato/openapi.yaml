@@ -17,6 +17,7 @@ components:
         mensagemId: { type: string, format: uuid }
         nota: { type: integer, enum: [1, -1] }
         motivo: { type: string, maxLength: 300 }
+        respostaCerta: { type: string, maxLength: 2000, description: "só no 👎; da direção (admin) vira par na FAQ 'Correções do Caco' e memória do escritório" }
     CacoMemoria:
       type: object
       description: "o que o Caco lembra (spec 078); usuarioId ausente = do escritório"
@@ -4993,7 +4994,7 @@ paths:
       x-tenant: sessao
       x-externos: []
       x-papel: atendente
-      x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 16384 }
       x-agente: nao
       x-agente-motivo: "é a pessoa julgando o agente; o agente não avalia a si mesmo, só aprende pela memória"
       requestBody:
@@ -5006,6 +5007,7 @@ paths:
               properties:
                 nota: { type: integer, enum: [1, -1] }
                 motivo: { type: string, maxLength: 300 }
+                respostaCerta: { type: string, maxLength: 2000 }
       responses:
         "200":
           description: Avaliação gravada (repetir troca a anterior)

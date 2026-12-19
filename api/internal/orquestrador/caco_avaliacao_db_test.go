@@ -1,6 +1,7 @@
 package orquestrador
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -102,5 +103,41 @@ func TestAvaliacao_SemSessaoDa401(t *testing.T) {
 	a.n.RotasAvaliacao(nil)[0].Handler(w, r)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("status %d, quer 401", w.Code)
+	}
+}
+
+func TestAvaliacao_RespostaCertaDaDirecaoVaiParaBaseEDoAtendenteNao(t *testing.T) {
+	a := novoInterno(t)
+	e := a.equipe(t)
+	var anotados []string
+	a.n.ComCorrecoes(func(_ context.Context, _ sessao.Identidade, pergunta, resposta string) error {
+		anotados = append(anotados, pergunta+"→"+resposta)
+		return nil
+	})
+	msg := a.respostaDoCaco(t, e, []string{})
+	corpo := `{"nota":-1,"respostaCerta":"Você recebeu R$ 20"}`
+
+	if w := a.avaliar(t, e, e.usuario, msg, corpo); w.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", w.Code, w.Body.String())
+	}
+	if len(anotados) != 0 {
+		t.Fatalf("atendente mexeu na base: %v", anotados)
+	}
+	ms, _ := a.n.memoriasDe(t.Context(), e.tenant, e.usuario, pgtype.UUID{}, memoriasNoContexto)
+	if len(ms) != 1 || ms[0].DoEscritorio || !strings.Contains(ms[0].Texto, "R$ 20") {
+		t.Fatalf("memória pessoal = %+v", ms)
+	}
+
+	r := httptest.NewRequestWithContext(sessao.ComIdentidade(t.Context(), sessao.Identidade{TenantID: e.tenant,
+		UsuarioID: e.usuario, Papel: sessao.Admin}), http.MethodPut, "/", strings.NewReader(corpo))
+	r.SetPathValue("id", msg.String())
+	w := httptest.NewRecorder()
+	a.n.avaliarHTTP(w, r)
+	if w.Code != http.StatusOK || len(anotados) != 1 || !strings.Contains(anotados[0], "quanto recebi?→Você recebeu R$ 20") {
+		t.Fatalf("status %d, anotados %v", w.Code, anotados)
+	}
+	ms, _ = a.n.memoriasDe(t.Context(), e.tenant, e.usuario, pgtype.UUID{}, memoriasNoContexto)
+	if len(ms) != 1 || !ms[0].DoEscritorio {
+		t.Fatalf("memória do escritório = %+v", ms)
 	}
 }

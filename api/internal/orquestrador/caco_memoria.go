@@ -31,7 +31,7 @@ func blocoDeMemorias(ms []memoriaLida) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo)\n")
+	b.WriteString("\n\n## O que você lembra (use quando ajudar; não repita sem motivo; correção do escritório prevalece sobre outras fontes)\n")
 	for _, m := range ms {
 		dono := "pessoa"
 		if m.DoEscritorio {
