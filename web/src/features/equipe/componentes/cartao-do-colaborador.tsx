@@ -2,14 +2,21 @@ import { Esqueleto } from "@/ui/estado";
 
 import type { Colaborador } from "../api/equipe";
 import { iniciais, nomeVisivel, rotuloDoPapel } from "../rotulos";
+import { AreasDoColaborador, rotuloDaArea } from "./areas-do-colaborador";
 
 interface Props {
   pessoa: Colaborador;
   concluidas: number | undefined;
   carregando: boolean;
+  admin: boolean;
 }
 
-export function CartaoDoColaborador({ pessoa, concluidas, carregando }: Props) {
+export function CartaoDoColaborador({
+  pessoa,
+  concluidas,
+  carregando,
+  admin,
+}: Props) {
   return (
     <li className="flex items-center gap-3 rounded-lg border bg-card p-4">
       <span
@@ -19,15 +26,29 @@ export function CartaoDoColaborador({ pessoa, concluidas, carregando }: Props) {
         {iniciais(pessoa.nome)}
       </span>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{nomeVisivel(pessoa.nome)}</p>
-        <p className="text-xs text-muted-foreground">{rotuloDoPapel(pessoa.papel)}</p>
+        <p className="truncate text-sm font-medium">
+          {nomeVisivel(pessoa.nome)}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {rotuloDoPapel(pessoa.papel)}
+          {!admin &&
+            pessoa.areas.length > 0 &&
+            ` · ${pessoa.areas.map(rotuloDaArea).join(", ")}`}
+        </p>
+        {admin && <AreasDoColaborador pessoa={pessoa} />}
       </div>
       <Contagem valor={concluidas} carregando={carregando} />
     </li>
   );
 }
 
-function Contagem({ valor, carregando }: { valor: number | undefined; carregando: boolean }) {
+function Contagem({
+  valor,
+  carregando,
+}: {
+  valor: number | undefined;
+  carregando: boolean;
+}) {
   if (carregando) return <Esqueleto className="h-5 w-8 shrink-0" />;
   if (valor === undefined) return <Indisponivel />;
   return (

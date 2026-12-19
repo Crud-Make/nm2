@@ -5,6 +5,7 @@ import { ErroDaApi, exigir } from "@/api/erro";
 import type { components, paths } from "@/api/esquema";
 
 export type Material = components["schemas"]["FonteConhecimento"];
+export type Area = Material["areas"][number];
 export type NovoMaterial =
   paths["/v1/conhecimento/fontes"]["post"]["requestBody"]["content"]["application/json"];
 export type Edicao =
@@ -53,19 +54,22 @@ export function useEnviarArquivo() {
       nome,
       arquivo,
       restritaDirecao,
+      areas,
     }: {
       nome: string;
       arquivo: File;
       restritaDirecao: boolean;
+      areas: Area[];
     }) =>
       exigir(
         await cliente.POST("/v1/conhecimento/fontes/arquivo", {
-          body: { nome, arquivo, restritaDirecao },
+          body: { nome, arquivo, restritaDirecao, areas },
           bodySerializer: (corpo) => {
             const dados = new FormData();
             dados.append("nome", corpo.nome);
             dados.append("arquivo", corpo.arquivo);
             if (corpo.restritaDirecao) dados.append("restritaDirecao", "true");
+            for (const area of corpo.areas ?? []) dados.append("areas", area);
             return dados;
           },
         }),

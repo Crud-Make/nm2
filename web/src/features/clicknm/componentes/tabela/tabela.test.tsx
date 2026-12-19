@@ -29,9 +29,9 @@ const DONO = { tipo: "lista", id: LISTA } as const;
 const BETO = "90000000-0000-4000-8000-0000000000b0";
 const CARLA = "90000000-0000-4000-8000-0000000000c0";
 const EQUIPE = [
-  { id: PESSOA, nome: "Ana Souza", papel: "atendente" as const },
-  { id: BETO, nome: "Beto Lima", papel: "atendente" as const },
-  { id: CARLA, nome: "Carla Dias", papel: "atendente" as const },
+  { id: PESSOA, nome: "Ana Souza", papel: "atendente" as const, areas: [] },
+  { id: BETO, nome: "Beto Lima", papel: "atendente" as const, areas: [] },
+  { id: CARLA, nome: "Carla Dias", papel: "atendente" as const, areas: [] },
 ];
 const COMARCA = "f0000000-0000-4000-8000-000000000001";
 const CAMPO_COMARCA: Campo = {
