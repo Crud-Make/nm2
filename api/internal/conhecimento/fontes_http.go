@@ -36,7 +36,7 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 	if !lerJSON(w, r, &corpo) {
 		return
 	}
-	if corpo.Tipo != tipoFAQ && corpo.Tipo != tipoDocumento || strings.TrimSpace(corpo.Texto) == "" || !AreasValidas(corpo.Areas) {
+	if corpo.Tipo != tipoFAQ && corpo.Tipo != tipoDocumento || strings.TrimSpace(corpo.Texto) == "" || !sessao.AreasValidas(corpo.Areas) {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
@@ -62,7 +62,7 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "O arquivo passa de 200 MB")
 		return
 	}
-	if err != nil || !AreasValidas(areas) {
+	if err != nil || !sessao.AreasValidas(areas) {
 		sessao.Problema(w, http.StatusBadRequest, "envie os campos arquivo e nome em multipart/form-data")
 		return
 	}
@@ -134,7 +134,7 @@ type edicao struct {
 
 func (c edicao) valida() bool {
 	vazio := c.Nome == nil && c.Texto == nil && c.RestritaDirecao == nil && c.Areas == nil
-	return !vazio && (c.Areas == nil || AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
+	return !vazio && (c.Areas == nil || sessao.AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
 }
 
 func (s *Servico) arquivarHTTP(w http.ResponseWriter, r *http.Request) {

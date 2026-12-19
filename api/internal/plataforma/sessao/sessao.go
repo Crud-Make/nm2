@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -85,4 +86,17 @@ func ApagarCookie(w http.ResponseWriter) {
 		Name: NomeCookie, Path: "/", MaxAge: -1,
 		HttpOnly: true, Secure: true, SameSite: http.SameSiteLaxMode,
 	})
+}
+
+// AreasDoEscritorio é a lista fixa de áreas do escritório (CHECK da migration 0224).
+var AreasDoEscritorio = []string{"juridico", "comercial", "marketing", "financeiro", "atendimento"}
+
+// AreasValidas diz se todas estão na lista fixa.
+func AreasValidas(areas []string) bool {
+	for _, a := range areas {
+		if !slices.Contains(AreasDoEscritorio, a) {
+			return false
+		}
+	}
+	return true
 }

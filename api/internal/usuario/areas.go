@@ -9,7 +9,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/usuario/internal/db"
 )
@@ -32,7 +31,7 @@ func (m *Modulo) trocarAreas(w http.ResponseWriter, r *http.Request) {
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
-	if err := dec.Decode(&corpo); err != nil || corpo.Areas == nil || !conhecimento.AreasValidas(corpo.Areas) {
+	if err := dec.Decode(&corpo); err != nil || corpo.Areas == nil || !sessao.AreasValidas(corpo.Areas) {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,19 +33,6 @@ func (s *Servico) MarcarAreas(ctx context.Context, tenant, id pgtype.UUID, areas
 		return Fonte{}, fmt.Errorf("marcar áreas da fonte: %w", err)
 	}
 	return deFonte(f), nil
-}
-
-// Areas é a lista fixa de áreas do escritório (CHECK da migration 0224).
-var Areas = []string{"juridico", "comercial", "marketing", "financeiro", "atendimento"}
-
-// AreasValidas diz se todas estão na lista fixa.
-func AreasValidas(areas []string) bool {
-	for _, a := range areas {
-		if !slices.Contains(Areas, a) {
-			return false
-		}
-	}
-	return true
 }
 
 // comAreas marca as áreas logo depois de criar ou enviar; o trecho só responde depois do job, então não vaza.
