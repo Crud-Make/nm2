@@ -132,11 +132,22 @@ func (n *Interno) EditarMemoria(ctx context.Context, quem sessao.Identidade, id 
 	return cacoMemoriaDe(m, ""), nil
 }
 
-// EsquecerMemoria marca a memória esquecida; repetir não é erro (204), de outra pessoa também não aparece.
+// EsquecerMemoria marca a memória esquecida; repetir não é erro (204), de outra pessoa ou escritório é ErrNaoEncontrada.
 func (n *Interno) EsquecerMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) error {
-	if _, err := db.New(n.pool).EsquecerCacoMemoria(ctx, db.EsquecerCacoMemoriaParams{TenantID: quem.TenantID, ID: id,
-		UsuarioID: quem.UsuarioID}); err != nil {
+	q := db.New(n.pool)
+	linhas, err := q.EsquecerCacoMemoria(ctx, db.EsquecerCacoMemoriaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
+	if err != nil {
 		return fmt.Errorf("esquecer memória do Caco: %w", err)
+	}
+	if linhas > 0 {
+		return nil
+	}
+	existe, err := q.ExisteCacoMemoria(ctx, db.ExisteCacoMemoriaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
+	if err != nil {
+		return fmt.Errorf("esquecer memória do Caco: %w", err)
+	}
+	if !existe {
+		return ErrNaoEncontrada
 	}
 	return nil
 }

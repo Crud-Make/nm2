@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
@@ -90,6 +91,15 @@ func resolverPendenciaHTTP(b Transacional) http.HandlerFunc {
 		if err != nil {
 			falhar(w, r, "resolver pendencia", err)
 			return
+		}
+		if n == 0 { // pasta de outro escritório é 404; pendência já resolvida segue 204
+			if _, err := db.New(b).BuscarCliente(r.Context(), db.BuscarClienteParams{TenantID: quem.TenantID, ID: cliente}); errors.Is(err, pgx.ErrNoRows) {
+				sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrado)
+				return
+			} else if err != nil {
+				falhar(w, r, "resolver pendencia", err)
+				return
+			}
 		}
 		if n > 0 {
 			if err := registrarHistorico(r.Context(), b, quem.TenantID, cliente, Autor{UsuarioID: quem.UsuarioID}, "pendencia_resolvida", nil, map[string]string{"id": pid.String()}); err != nil {

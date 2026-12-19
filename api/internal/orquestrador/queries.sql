@@ -228,3 +228,9 @@ LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
 ORDER BY c.criada_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
+
+-- name: ExisteCacoMemoria :one
+-- Esquecida também conta: repetir o esquecer é 204, só a alheia ou inexistente é 404.
+SELECT EXISTS (SELECT 1 FROM caco_memorias
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id)));

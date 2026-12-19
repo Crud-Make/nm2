@@ -2,6 +2,7 @@ package orquestrador
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"time"
 	"unicode/utf8"
@@ -82,7 +83,12 @@ func (n *Interno) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	if err := n.EsquecerMemoria(r.Context(), quem, id); err != nil {
+	err := n.EsquecerMemoria(r.Context(), quem, id)
+	if errors.Is(err, ErrNaoEncontrada) {
+		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		return
+	}
+	if err != nil {
 		falhar(w, r, "memória do Caco", err)
 		return
 	}

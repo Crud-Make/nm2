@@ -41,8 +41,10 @@ var fabricas = map[string]fabrica{
 	"/v1/processos/{id}/contato": processoDoB,
 	"/v1/movimentacoes/{id}":     movimentacaoDoB,
 	// Spec 026: ficha, edição, lançamento, leitura e prazo do B dão 404 antes de ler o corpo.
-	"/v1/processos/{id}":                     processoDoB,
-	"/v1/clientes/{id}":                      clienteDoB,
+	"/v1/processos/{id}": processoDoB,
+	"/v1/clientes/{id}":  clienteDoB,
+	// Memória do Caco do B: editar e esquecer dão 404.
+	"/v1/caco/memorias/{id}":                 memoriaCacoDoB,
 	"/v1/clientes/{id}/contatos/{contatoId}": clienteDoB,
 	// Audiência e item do barema do B: 404 igual ao inexistente (spec 033, cenário 13).
 	"/v1/audiencias/{id}":             audienciaDoB,

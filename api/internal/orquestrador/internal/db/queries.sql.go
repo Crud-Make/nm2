@@ -528,6 +528,26 @@ func (q *Queries) EsquecerMemoriasDaAvaliacao(ctx context.Context, arg EsquecerM
 	return err
 }
 
+const existeCacoMemoria = `-- name: ExisteCacoMemoria :one
+SELECT EXISTS (SELECT 1 FROM caco_memorias
+WHERE tenant_id = $1 AND id = $2
+  AND (usuario_id IS NULL OR usuario_id = $3))
+`
+
+type ExisteCacoMemoriaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Esquecida também conta: repetir o esquecer é 204, só a alheia ou inexistente é 404.
+func (q *Queries) ExisteCacoMemoria(ctx context.Context, arg ExisteCacoMemoriaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, existeCacoMemoria, arg.TenantID, arg.ID, arg.UsuarioID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const expirarPropostasInternas = `-- name: ExpirarPropostasInternas :execrows
 UPDATE propostas_agente_interno SET status = 'expirada', decidida_em = now()
 WHERE (tenant_id, id) IN (
