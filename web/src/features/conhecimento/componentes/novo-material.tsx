@@ -6,7 +6,7 @@ import { Label } from "@/ui/label";
 
 import { useCriarMaterial, useEnviarArquivo } from "../api/conhecimento";
 import { mensagemDoErro } from "../formatacao";
-import { CampoNome, CampoTexto } from "./campos";
+import { CampoNome, CampoSoDirecao, CampoTexto } from "./campos";
 
 type Modo = "faq" | "texto" | "arquivo";
 
@@ -21,6 +21,7 @@ function useRascunho(aoFechar: () => void) {
   const [nome, setNome] = useState("");
   const [texto, setTexto] = useState("");
   const [arquivos, setArquivos] = useState<File[]>([]);
+  const [soDirecao, setSoDirecao] = useState(false);
   const [fila, setFila] = useState<{ atual: number; total: number }>();
   const criar = useCriarMaterial();
   const enviarArquivo = useEnviarArquivo();
@@ -37,7 +38,11 @@ function useRascunho(aoFechar: () => void) {
         const proprio = arquivo.name.replace(/\.[^.]+$/, "");
         const n =
           arquivos.length === 1 && nome.trim() !== "" ? nome.trim() : proprio;
-        await enviarArquivo.mutateAsync({ nome: n, arquivo });
+        await enviarArquivo.mutateAsync({
+          nome: n,
+          arquivo,
+          restritaDirecao: soDirecao,
+        });
       }
       aoFechar();
     } catch {
@@ -61,6 +66,8 @@ function useRascunho(aoFechar: () => void) {
     texto,
     setTexto,
     setArquivos,
+    soDirecao,
+    setSoDirecao,
     fila,
     completo,
     salvando,
@@ -80,7 +87,14 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       <SeletorDeModo modo={r.modo} aoMudar={r.setModo} />
       <CampoNome id="novo-nome" valor={r.nome} aoMudar={r.setNome} />
       {r.modo === "arquivo" ? (
-        <CampoArquivo aoEscolher={r.setArquivos} />
+        <>
+          <CampoArquivo aoEscolher={r.setArquivos} />
+          <CampoSoDirecao
+            id="novo-so-direcao"
+            valor={r.soDirecao}
+            aoMudar={r.setSoDirecao}
+          />
+        </>
       ) : (
         <CampoTexto
           id="novo-texto"

@@ -49,14 +49,23 @@ export function useCriarMaterial() {
 export function useEnviarArquivo() {
   const aoMudar = useAoMudar();
   return useMutation({
-    mutationFn: async ({ nome, arquivo }: { nome: string; arquivo: File }) =>
+    mutationFn: async ({
+      nome,
+      arquivo,
+      restritaDirecao,
+    }: {
+      nome: string;
+      arquivo: File;
+      restritaDirecao: boolean;
+    }) =>
       exigir(
         await cliente.POST("/v1/conhecimento/fontes/arquivo", {
-          body: { nome, arquivo },
+          body: { nome, arquivo, restritaDirecao },
           bodySerializer: (corpo) => {
             const dados = new FormData();
             dados.append("nome", corpo.nome);
             dados.append("arquivo", corpo.arquivo);
+            if (corpo.restritaDirecao) dados.append("restritaDirecao", "true");
             return dados;
           },
         }),

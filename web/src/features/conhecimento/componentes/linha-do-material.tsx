@@ -34,7 +34,14 @@ export function LinhaDoMaterial({
     <li className="py-3">
       <div className={COLUNAS}>
         <div className="min-w-0">
-          <p className="truncate font-medium">{material.nome}</p>
+          <p className="truncate font-medium">
+            {material.nome}
+            {material.restritaDirecao && (
+              <span className="ml-2 rounded border px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+                Direção
+              </span>
+            )}
+          </p>
           {material.nomeArquivo !== undefined && (
             <p className="truncate text-xs text-muted-foreground">
               {material.nomeArquivo}
