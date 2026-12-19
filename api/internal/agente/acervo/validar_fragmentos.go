@@ -17,7 +17,8 @@ var ValidarFragmentos = ia.Ferramenta{
 	Nome: "validar_fragmentos",
 	Descricao: "Valida automaticamente os fragmentos do acervo contra o original de cada fonte: o ID do cabeçalho [Tarefa x] " +
 		"bate com a tarefa gravada, o texto do fragmento existe no original, nenhum fragmento traz o ID de outra tarefa " +
-		"(mistura de tarefas e de clientes) e toda tarefa do original tem fragmento. Devolve os totais, a conta por fonte e " +
+		"(mistura de tarefas e de clientes), toda tarefa do original tem fragmento, o título bate com a tarefa importada do " +
+		"ClickUp e o mesmo conteúdo não se repete entre fontes (duplicidades). Devolve os totais, a conta por fonte e " +
 		"até 50 exemplos (fonte, parte, tarefa, IDs estranhos, última linha), nunca credencial; parcial=true se passou do " +
 		"tempo. Sem arquivo: todas as fontes com tarefa e as do Drive; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
@@ -50,8 +51,24 @@ func (a *Agente) chamarConferencia(ctx context.Context, c ia.Chamada, p equipe.P
 		r, ok = a.chamarAuditoriaAcervo(ctx, c, p)
 	case a.validacao != nil && c.Nome == ValidarFragmentos.Nome:
 		r, ok = a.chamarValidacao(ctx, c, p)
+	case a.tarefaPorID != nil && c.Nome == VerTarefaClickUp.Nome:
+		r, ok = chamarVerTarefa(ctx, a.tarefaPorID, c, p)
 	default:
 		return r, false, false
 	}
 	return r, ok, true
+}
+
+// comConferencia acrescenta as ferramentas de conferência ligadas: auditar_acervo, validar_fragmentos e ver_tarefa_clickup.
+func (a *Agente) comConferencia(fs []ia.Ferramenta) []ia.Ferramenta {
+	if a.auditoria != nil {
+		fs = append(fs, AuditarAcervo)
+	}
+	if a.validacao != nil {
+		fs = append(fs, ValidarFragmentos)
+	}
+	if a.tarefaPorID != nil {
+		fs = append(fs, VerTarefaClickUp)
+	}
+	return fs
 }

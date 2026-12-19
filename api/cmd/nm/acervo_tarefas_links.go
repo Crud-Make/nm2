@@ -20,26 +20,13 @@ func linkDaTarefa(id string) string { return "/tarefas?aberto=" + id }
 
 // linksDasTarefas devolve, para cada ID do ClickUp que virou tarefa no NM e ainda existe, o link da tarefa.
 func linksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ids []string) (map[string]string, error) {
-	links := map[string]string{}
-	if len(ids) == 0 {
-		return links, nil
-	}
-	rows, err := pool.Query(ctx, `SELECT m.id_externo, m.id_interno::text FROM importacoes_mapa m
-		JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
-		WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ANY($2)`, tenant, ids)
+	ts, err := tarefasImportadas(ctx, pool, tenant, ids)
 	if err != nil {
 		return nil, fmt.Errorf("links das tarefas: %w", err)
 	}
-	defer rows.Close()
-	for rows.Next() {
-		var externo, interno string
-		if err := rows.Scan(&externo, &interno); err != nil {
-			return nil, fmt.Errorf("links das tarefas: %w", err)
-		}
-		links[externo] = linkDaTarefa(interno)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("links das tarefas: %w", err)
+	links := make(map[string]string, len(ts))
+	for externo, t := range ts {
+		links[externo] = t.Link
 	}
 	return links, nil
 }
@@ -83,15 +70,16 @@ func auditarAcervo(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.Audita
 	}
 }
 
-// validarFragmentos monta a validar_fragmentos do Caco (spec 091, "Correção e validação").
-func validarFragmentos(base *conhecimento.Servico) acervo.ValidarBase {
+// validarFragmentos monta a validar_fragmentos do Caco (spec 091): o mesmo relatório da GET /v1/conhecimento/validacao,
+// com duplicidades e títulos.
+func validarFragmentos(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.ValidarBase {
 	return func(ctx context.Context, tenant pgtype.UUID, arquivo string) (any, error) {
-		return base.ValidarFragmentos(ctx, tenant, arquivo)
+		return relatorioDeValidacao(ctx, pool, base, tenant, arquivo)
 	}
 }
 
 // tarefaDoFragmento lê o ID do cabeçalho "[Tarefa <id>]" que a indexação põe em cada fragmento (spec 091, item 3).
-var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
+var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([A-Za-z0-9_-]+)\]`)
 
 // comLinksDasTarefas põe nos trechos o link da tarefa importada no NM (spec 091, item 6); uma consulta por resposta.
 func comLinksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ts []acervo.Trecho) error {

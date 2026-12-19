@@ -44,21 +44,17 @@ func padroesILIKE(ids []string) []string {
 	return ps
 }
 
-// comLiterais põe no topo, sem limiar e com nota 1, os trechos que citam o ID literal; o resto do híbrido segue
-// depois, sem repetir, até o limite. A melhor nota passa a 1 quando houve acerto literal.
-func comLiterais(literais []Trecho, r Resultado, limite int) Resultado {
-	if len(literais) == 0 {
+// comMencoes põe no topo, com nota 1 e sem limiar, os trechos que citam o termo com formato de ID (marcados como
+// menção); o resto da híbrida segue depois, sem repetir conteúdo (chaveDeConteudo), até o limite. A melhor nota passa
+// a 1 quando houve menção, como antes da busca exata por ID.
+func comMencoes(mencoes []Trecho, r Resultado, limite int) Resultado {
+	if len(mencoes) == 0 {
 		return r
 	}
-	itens, vistos := make([]Trecho, 0, limite), map[string]bool{}
-	for _, t := range append(literais, r.Itens...) {
-		if len(itens) == limite || vistos[t.Conteudo] {
-			continue
-		}
-		vistos[t.Conteudo] = true
-		itens = append(itens, t)
-	}
+	todos := append(append(make([]Trecho, 0, len(mencoes)+len(r.Itens)), mencoes...), r.Itens...)
+	r.Itens = semRepetir(todos)
+	r.Itens = r.Itens[:min(len(r.Itens), limite)]
 	um := 1.0
-	r.Itens, r.MelhorNota = itens, &um
+	r.MelhorNota = &um
 	return r
 }

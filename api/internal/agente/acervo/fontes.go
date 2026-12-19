@@ -52,7 +52,7 @@ func comFontes(texto string, trechos []Trecho) string {
 }
 
 // cabecalhoTarefa é a primeira linha do fragmento do Markdown do ClickUp: "[Tarefa <id>] <título>" (spec 091, item 3).
-var cabecalhoTarefa = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
+var cabecalhoTarefa = regexp.MustCompile(`^\[Tarefa ([A-Za-z0-9_-]+)\]`)
 
 // tarefaDe devolve o ID da tarefa quando o trecho começa pelo cabeçalho; senão, vazio.
 func tarefaDe(conteudo string) string {

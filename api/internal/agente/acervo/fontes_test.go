@@ -91,7 +91,7 @@ func TestTarefaDe(t *testing.T) {
 	casos := map[string]string{
 		"[Tarefa 86adx58y4] Recurso do cliente\nComentário": "86adx58y4",
 		"texto com [Tarefa 86adx58y4] no meio":              "",
-		"[Tarefa 86ADX] maiúscula":                          "",
+		"[Tarefa NM-123] id customizado":                    "NM-123", // marcador do export aceita [A-Za-z0-9_-] (controladoria/clickup_ler.go:21)
 		"sem cabeçalho":                                     "",
 	}
 	for conteudo, quer := range casos {

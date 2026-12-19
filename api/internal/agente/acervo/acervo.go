@@ -20,8 +20,8 @@ ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardado
 (cada e-mail é um material "E-mail <data> · <assunto>").
 Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
 (no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
-Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4) que não aparece nos trechos já achados: chame
-consultar_acervo com o ID literal como pergunta. Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho
+Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4): chame ver_tarefa_clickup com o ID e responda pelo registro
+dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho
 trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
@@ -80,6 +80,7 @@ type Trecho struct {
 	Tarefa   string  `json:"tarefa,omitempty"` // ID da tarefa do ClickUp, lido do cabeçalho do fragmento (spec 091)
 	// LinkTarefa abre a tarefa importada no NM (spec 091, item 6); vazio quando a tarefa não foi importada.
 	LinkTarefa string `json:"linkTarefa,omitempty"`
+	Mencao     bool   `json:"-"` // só cita o ID da pergunta: o aviso vai no conteúdo (comAvisoDeMencao)
 }
 
 // NomeDaFonte entra no registro das consultas (equipe.ComFonte).
@@ -105,13 +106,14 @@ func semCredencial(t string) string {
 
 // Agente busca no acervo e conversa pelo modelo.
 type Agente struct {
-	pasta     *importacao // nil: sem importar_pasta_drive
-	buscar    Buscar
-	modelo    ia.Modelo
-	drive     Drive       // nil: escritório sem o módulo do Drive
-	leitor    LeitorDrive // nil: sem listar_pasta_drive e ler_documento
-	auditoria AuditarBase // nil: sem auditar_acervo
-	validacao ValidarBase // nil: sem validar_fragmentos
+	pasta       *importacao // nil: sem importar_pasta_drive
+	buscar      Buscar
+	modelo      ia.Modelo
+	drive       Drive           // nil: escritório sem o módulo do Drive
+	leitor      LeitorDrive     // nil: sem listar_pasta_drive e ler_documento
+	auditoria   AuditarBase     // nil: sem auditar_acervo
+	validacao   ValidarBase     // nil: sem validar_fragmentos
+	tarefaPorID TarefaPorIDBase // nil: sem ver_tarefa_clickup
 }
 
 // ComDrive liga as ferramentas do Drive conectado.
@@ -162,6 +164,7 @@ func preparar(ts []Trecho) []Trecho {
 	for i := range ts {
 		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
 		ts[i].Tarefa = tarefaDe(ts[i].Conteudo)
+		ts[i].Conteudo = comAvisoDeMencao(ts[i])
 	}
 	return ts
 }
@@ -263,11 +266,5 @@ func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
 	if a.leitor != nil {
 		fs, passos = append(fs, ListarPastaDrive, LerDocumento, AuditarPastaDrive), passosComLeitura
 	}
-	if a.auditoria != nil {
-		fs = append(fs, AuditarAcervo)
-	}
-	if a.validacao != nil {
-		fs = append(fs, ValidarFragmentos)
-	}
-	return fs, passos
+	return a.comConferencia(fs), passos
 }

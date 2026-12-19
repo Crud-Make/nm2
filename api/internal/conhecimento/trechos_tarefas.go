@@ -8,8 +8,9 @@ import (
 
 // fragmentadorAtual entra na versão: com o mesmo hash, a fonte dividida por um fragmentador anterior volta a indexar
 // (spec 091, item 9). 1 = só parágrafos; 2 = por tarefa do ClickUp e credenciais mascaradas; 3 = limites de subtarefa
-// corrigidos (subtarefa com o ID rotulado abaixo do título não fica mais dentro da tarefa anterior).
-const fragmentadorAtual = 3
+// corrigidos (subtarefa com o ID rotulado abaixo do título não fica mais dentro da tarefa anterior); 4 = arquivo com o
+// marcador registro-clickup cortado pelo marcador (spec 091, 3ª rodada).
+const fragmentadorAtual = 4
 
 // Detector de tarefa do Markdown do ClickUp (spec 091, item 3): início de tarefa é um título (# a ####) cujo texto, ou
 // uma das linhas curtas logo abaixo, traz o ID da tarefa. O ID tem de 7 a 12 letras minúsculas e dígitos, com ao menos
@@ -21,8 +22,9 @@ var (
 	idCitado       = regexp.MustCompile("app\\.clickup\\.com/t/(?:\\d+/)?([0-9a-z]{7,12})\\b" +
 		`|\(([0-9a-z]{7,12})\)|\[([0-9a-z]{7,12})\]`)
 	idClickUp = regexp.MustCompile(idRotulado.String() + "|" + idCitado.String())
-	// cabecalhoTarefa é o formato fixo do início de todo fragmento de tarefa; a busca lê o ID por ele.
-	cabecalhoTarefa = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
+	// cabecalhoTarefa é o formato fixo do início de todo fragmento de tarefa; a busca lê o ID por ele. Aceita os
+	// caracteres do ID do marcador (registroClickUp), como o ID customizado do ClickUp.
+	cabecalhoTarefa = regexp.MustCompile(`^\[Tarefa ([A-Za-z0-9_-]+)\]`)
 )
 
 const (
@@ -177,8 +179,12 @@ func dividirPorTarefa(texto string, maximo int) []string {
 	return trechos
 }
 
-// fragmentar divide o texto já mascarado: por tarefa quando é Markdown do ClickUp, senão por parágrafos.
+// fragmentar divide o texto já mascarado: pelo marcador registro-clickup quando houver; senão por tarefa do Markdown
+// do ClickUp (fragmentador 3); senão por parágrafos.
 func fragmentar(texto string) []string {
+	if t := dividirPorMarcador(texto, trechoMaximo); t != nil {
+		return t
+	}
 	if t := dividirPorTarefa(texto, trechoMaximo); t != nil {
 		return t
 	}
