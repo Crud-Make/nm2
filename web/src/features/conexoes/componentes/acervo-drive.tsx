@@ -3,13 +3,22 @@ import { useState, type ReactNode } from "react";
 import { AuditoriaDePasta } from "./auditoria-drive";
 import { ConsultasDoCaco } from "./consultas-do-caco";
 import { PastasDoCaco } from "./pastas-do-caco";
+import { RaioXDaTarefa } from "./raio-x-da-tarefa";
+import { ValidacaoDoAcervo } from "./validacao-do-acervo";
 
 // spec 089: só admin e só com o Drive conectado; cada seção abre quando clicada e só então lê a API
+// spec 091: validação dos fragmentos e conferência por ID, lidas direto do PostgreSQL
 export function AcervoDoDrive() {
   return (
     <div className="mt-3 divide-y border-t">
       <Secao titulo="Auditoria de pasta">
         <AuditoriaDePasta />
+      </Secao>
+      <Secao titulo="Validação dos fragmentos">
+        <ValidacaoDoAcervo />
+      </Secao>
+      <Secao titulo="Conferir tarefa por ID">
+        <RaioXDaTarefa />
       </Secao>
       <Secao titulo="Pastas que o Caco lê">
         <PastasDoCaco />
