@@ -80,8 +80,9 @@ significado (`comLiterais`), trazendo mais vizinhos. A deduplicação comparava 
 
 1. **Busca por ID exata.** Pergunta com ID do ClickUp: `WHERE tarefa_id = ANY(ids)` (índice `(tenant_id, tarefa_id)`
    da 0221), sem embedding e sem busca por significado. Volta só o que é da tarefa, por fonte e parte, até 30 trechos.
-   Nenhum trecho com aquele `tarefa_id`: volta só os trechos que citam o ID no texto, marcados como menção. Nenhum dos
-   dois: lista vazia (o Caco diz que não achou, como hoje).
+   Nenhum trecho com aquele `tarefa_id`: o termo pode não ser ID de tarefa ("covid19", parte de e-mail), então roda a
+   busca normal, com os trechos que citam o termo no topo marcados como menção (comportamento anterior; o atendimento
+   externo não perde a busca por um falso positivo).
 2. **Deduplicação por conteúdo normalizado** (sem o cabeçalho, sem espaços, minúsculas) no resultado de toda busca, e
    não pelo texto exato; o mesmo texto em duas fontes volta uma vez.
 3. **Prova no backend, sem o Caco:**
