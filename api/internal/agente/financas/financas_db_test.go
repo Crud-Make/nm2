@@ -50,7 +50,7 @@ func TestResponderEquipe_RecebimentosSoDoTenant(t *testing.T) {
 		t.Errorf("resposta = %+v", r)
 	}
 	ps := f.Pedidos()
-	if len(ps[0].Ferramentas) != 2 || ps[0].MaxTokens != equipe.MaxTokens {
+	if len(ps[0].Ferramentas) != len(Ferramentas) || ps[0].MaxTokens != equipe.MaxTokens {
 		t.Errorf("pedido = %d ferramentas, %d tokens", len(ps[0].Ferramentas), ps[0].MaxTokens)
 	}
 	ms := ps[1].Mensagens

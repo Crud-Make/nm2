@@ -190,7 +190,7 @@ func TestClientes_CarteiraFiltraEIsola(t *testing.T) {
 	if _, p := c.pedir(t, "a", http.MethodGet, "/v1/clientes?porPagina=2", ""); p["total"] != float64(3) || p["porPagina"] != float64(2) {
 		t.Errorf("total da página = %v", p)
 	}
-	for _, q := range []string{"?area=x", "?porPagina=51", "?pagina=0", "?foco=y", "?advogado=x"} {
+	for _, q := range []string{"?area=" + strings.Repeat("x", 61), "?porPagina=51", "?pagina=0", "?foco=y", "?advogado=x"} {
 		if st, _ := c.pedir(t, "a", http.MethodGet, "/v1/clientes"+q, ""); st != http.StatusBadRequest {
 			t.Errorf("GET %s = %d, quero 400", q, st)
 		}

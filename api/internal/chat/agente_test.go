@@ -93,14 +93,13 @@ func TestChatAgente_EnviarPublica(t *testing.T) {
 	}
 }
 
-// Na conversa do agente só entra texto da pessoa: participante, sair, arquivar, menção, anexo e capa dão 422.
+// Na conversa do agente só entra texto da pessoa: participante, arquivar, menção, anexo e capa dão 422 (sair é o "apagar" de 13/12 e vale).
 func TestChatAgente_Recusas(t *testing.T) {
 	m := novaMesa(t)
 	_, conversa := m.abrirAgente(t, "ana")
 	base := "/v1/chat/conversas/" + conversa
 	for _, r := range [][3]string{
 		{http.MethodPost, base + "/participantes", `{"usuarioIds":["` + m.usuario["bia"].String() + `"]}`},
-		{http.MethodDelete, base + "/participantes/eu", ""},
 		{http.MethodPost, base + "/arquivar", ""},
 	} {
 		if st, d := m.pedir(t, "ana", r[0], r[1], r[2]); st != http.StatusUnprocessableEntity {
