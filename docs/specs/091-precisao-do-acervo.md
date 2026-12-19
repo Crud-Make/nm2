@@ -98,3 +98,38 @@ significado (`comLiterais`), trazendo mais vizinhos. A deduplicação comparava 
    problema; tenant isolado.
 
 Agente integrado: `consultar_acervo` usa o filtro exato (1 e 2); `validar_fragmentos` devolve o relatório de 3.
+
+## Recuperação estruturada por ID (equipe, 19/12/2026, 3ª rodada)
+
+Pedido: busca exata pelo ID no PostgreSQL; cada trecho ligado ao ID da sua tarefa, sem comentário ou anexo de tarefa
+vizinha; sem duplicidade entre Drive e ClickUp; comentários completos de uma tarefa; metadados (ID, título, espaço,
+lista, status, comentários, anexos, link original); ferramenta de consulta estruturada por ID para o Caco, com a busca
+semântica mantida para pesquisa ampla; credencial removida antes da indexação. "Não precisamos reconstruir o RAG."
+
+**Causa encontrada (com prova):** o formato do export do ClickUp já está no repo (spec 077,
+`controladoria/clickup_ler.go:21`, exemplo em `clickup_ler_test.go:5`): cada tarefa começa com
+`<!-- registro-clickup:<ID> -->`, depois `#### Título`, `**Status:**`, `**Prioridade:**`, `**Prazo:**`,
+`**Descrição original**` e `Comentário · data · autor`. O corte da spec 091 (fragmentadores 2 e 3) ignora o marcador:
+com o exemplo do repo, as duas tarefas caem no mesmo fragmento, sem `tarefa_id`, e o marcador da tarefa seguinte fica no
+fim do fragmento da anterior. É o defeito relatado.
+
+1. **Corte pelo marcador (fragmentador 4).** Arquivo com `registro-clickup`: o limite da tarefa é o marcador, a mesma
+   regra do `LerClickUp` (spec 077); nada de título ou "ID:". O texto antes do primeiro marcador ("# Lista: …") é
+   fragmento sem tarefa, e o nome da lista vai na segunda linha do cabeçalho de cada tarefa. O marcador sai do conteúdo
+   (o ID fica no cabeçalho e no `tarefa_id`). Arquivo sem marcador segue o corte atual. O acervo refragmenta sozinho.
+2. **Validação pelo marcador.** O validador e o raio-X usam o marcador como gabarito: trecho com marcador de outra
+   tarefa é `id_de_outra_tarefa`; toda tarefa marcada no original precisa de trecho.
+3. **Ferramenta `ver_tarefa_clickup {id}` do Caco**, determinística, sem embedding:
+   - da tarefa importada no NM (`importacoes_mapa` → `tarefas`): título, status, prazo, prioridade, espaço, pasta, lista,
+     responsáveis, todos os comentários em ordem, anexos e o histórico gravado no NM;
+   - do acervo: todos os trechos com aquele `tarefa_id`, juntos em ordem e sem a sobreposição, com o registro lido pelo
+     `LerClickUp` (título, status, prioridade, prazo, descrição e todos os comentários) e o caminho do arquivo no Drive;
+   - uma tarefa = um registro: o mesmo texto em duas fontes aparece uma vez, com as duas fontes listadas;
+   - link original `https://app.clickup.com/t/<id>` e link da tarefa no NM;
+   - todo texto sai mascarado; ID que não existe: "não encontrada", nunca inventado.
+   A busca semântica (`consultar_acervo`) continua para pesquisa ampla; pergunta por ID usa o filtro exato.
+4. **Histórico de status do ClickUp:** o importador grava só o status atual (`clicknm_importar_tarefas.go:131` grava
+   o histórico da própria importação; nenhuma chamada a `time_in_status`). A ferramenta diz isso em vez de inventar.
+5. **Credenciais:** já são trocadas antes de fragmentar e embedar (`indexar.go:89`), e o `ler_documento` só lê trechos
+   (`drive/ler_documento.go:192`). O dado operacional da tarefa no NM e o arquivo no Drive não são alterados; a
+   ferramenta nova mascara na saída. Limite: a máscara é por padrão (`mascarar.go:15,26`, "senha/token/chave/pin: valor").
