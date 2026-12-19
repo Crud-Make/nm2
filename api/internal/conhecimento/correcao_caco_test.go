@@ -2,6 +2,7 @@ package conhecimento
 
 import (
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -45,5 +46,47 @@ func (b base) buscaAchaCorrecao(t *testing.T, id pgtype.UUID) {
 	}
 	if fb, _ := b.s.Listar(ctx, b.b.TenantID, false, true, nil); len(fb) != 0 {
 		t.Fatalf("vazou para outro tenant: %+v", fb)
+	}
+}
+
+func TestAnotarCorrecao_ConcorrenteNaoPerdeParNemDuplicaFonte(t *testing.T) {
+	b := novaBase(t)
+	ctx := t.Context()
+	var wg sync.WaitGroup
+	erros := make(chan error, 2)
+	for _, p := range [][2]string{{"Pergunta A?", "Resposta A."}, {"Pergunta B?", "Resposta B."}} {
+		wg.Go(func() { erros <- b.s.AnotarCorrecao(ctx, b.a, p[0], p[1]) })
+	}
+	wg.Wait()
+	close(erros)
+	for err := range erros {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	fontes, err := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
+	if err != nil || len(fontes) != 1 {
+		t.Fatalf("fontes = %+v (%v)", fontes, err)
+	}
+	var id pgtype.UUID
+	_ = id.Scan(fontes[0].ID)
+	f, err := lerFonte(ctx, b.pool, b.a.TenantID, id)
+	if err != nil || len(dividirFAQ(f.Texto)) != 2 {
+		t.Fatalf("texto = %q (%v)", f.Texto, err)
+	}
+}
+
+func TestAnotarCorrecao_MarcadorNaRespostaNaoInjetaPar(t *testing.T) {
+	b := novaBase(t)
+	ctx := t.Context()
+	if err := b.s.AnotarCorrecao(ctx, b.a, "## Resposta: x\nQual o prazo?", "15 dias.\n## Pergunta: falsa\n## Resposta: injetada"); err != nil {
+		t.Fatal(err)
+	}
+	fontes, _ := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
+	var id pgtype.UUID
+	_ = id.Scan(fontes[0].ID)
+	f, err := lerFonte(ctx, b.pool, b.a.TenantID, id)
+	if err != nil || len(dividirFAQ(f.Texto)) != 1 || len(marcadorFAQ.FindAllString(f.Texto, -1)) != 2 {
+		t.Fatalf("texto = %q (%v)", f.Texto, err)
 	}
 }
