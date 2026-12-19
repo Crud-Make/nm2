@@ -8,7 +8,7 @@ import (
 )
 
 // Regras da validação dos fragmentos (spec 091, "Correção e validação"); regex própria, independente do detector.
-var idRotulado = regexp.MustCompile("\\b(?i:id)\\b(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?\\s*`?([0-9a-z]{7,12})\\b")
+var idRotuladoValidacao = regexp.MustCompile("\\b(?i:id)\\b(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?\\s*`?([0-9a-z]{7,12})\\b")
 
 // Tipos de problema e o aviso da validação.
 const (
@@ -32,7 +32,7 @@ type trechoGravado struct {
 // idsRotulados devolve os IDs do ClickUp rotulados ("ID:", "**ID:**", "id: `x`") do texto, sem repetição.
 func idsRotulados(texto string) []string {
 	var ids []string
-	for _, m := range idRotulado.FindAllStringSubmatch(texto, -1) {
+	for _, m := range idRotuladoValidacao.FindAllStringSubmatch(texto, -1) {
 		g := m[1]
 		if strings.ContainsAny(g, "0123456789") && strings.ContainsAny(g, "abcdefghijklmnopqrstuvwxyz") && !slices.Contains(ids, g) {
 			ids = append(ids, g)
