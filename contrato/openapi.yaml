@@ -5056,8 +5056,8 @@ paths:
       x-externos: []
       x-papel: atendente
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 2048 }
-      x-agente: sim
-      x-agente-ferramenta: lembrar
+      x-agente: nao
+      x-agente-motivo: "o Caco lembra e esquece pelo job de memória (operações lembrar da spec 078), sem passar por esta rota"
       requestBody:
         required: true
         content:
@@ -5086,8 +5086,8 @@ paths:
       x-externos: []
       x-papel: atendente
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
-      x-agente: sim
-      x-agente-ferramenta: esquecer
+      x-agente: nao
+      x-agente-motivo: "o Caco lembra e esquece pelo job de memória (operações esquecer da spec 078), sem passar por esta rota"
       responses:
         "204": { description: Esquecida }
         "401": { $ref: "#/components/responses/Problema" }
@@ -8079,6 +8079,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
       x-externos: []
+      x-agente: nao
       x-agente-motivo: o teto limita o próprio agente; só o admin muda
       requestBody:
         required: true
@@ -10246,7 +10247,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)" }
+      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)", evento: prazo.criado.v1 }
       requestBody:
         required: true
         content:
@@ -12402,7 +12403,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)" }
+      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)", evento: tarefa.atribuida.v1 }
       requestBody:
         required: true
         content:
@@ -13923,7 +13924,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "120/min por sessao" }
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "conexão pessoal do advogado; o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
@@ -13947,7 +13948,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "10/min por sessao" }
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "conexão pessoal do advogado"
@@ -13963,7 +13964,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "10/min por sessao" }
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
       x-externos: [google-oauth]
       x-agente: nao
       x-agente-motivo: "consentimento é da pessoa no navegador"
@@ -13980,7 +13981,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "10/min por sessao" }
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
       x-externos: [google-oauth]
       x-agente: nao
       x-agente-motivo: "consentimento é da pessoa no navegador"
@@ -14001,7 +14002,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao" }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: [google-drive-api]
       x-agente: nao
       x-agente-motivo: "o advogado escolhe o arquivo do próprio Drive"

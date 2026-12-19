@@ -68,7 +68,7 @@ func TestLegislacaoEPesquisaWebNaRedacao(t *testing.T) {
 
 func conferirSecaoLegislacao(t *testing.T, red string) {
 	t.Helper()
-	if !strings.Contains(red, "Legislação escolhida") || !strings.Contains(red, textoArt186) || !strings.Contains(red, "[CONFERIR") {
+	if !strings.Contains(red, "Legislação e jurisprudência escolhidas") || !strings.Contains(red, textoArt186) || !strings.Contains(red, "[CONFERIR") {
 		t.Errorf("redação sem a seção da legislação: %s", red)
 	}
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // Sair apaga a participação de quem pediu (item 21) e avisa chat.conversa; quem não participa recebe ErrNaoEncontrada.
-// Da conversa com o agente não se sai (spec 057).
+// Na conversa com o agente, sair é o "apagar" do menu (Thiago, 13/12/2026).
 func Sair(ctx context.Context, b Transacional, quem sessao.Identidade, conversa pgtype.UUID) error {
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)

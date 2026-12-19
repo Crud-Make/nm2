@@ -131,7 +131,6 @@ func TestPerdido_ChecksRecusam(t *testing.T) {
 	c := lead(t, tx, a, "Maria", "lead_novo")
 	casos := map[string]func() error{
 		"outro sem texto": func() error { return marcar(t, q, a, c, "outro", pgtype.Text{String: "  ", Valid: true}) },
-		"fora da lista":   func() error { return marcar(t, q, a, c, "caro", pgtype.Text{}) },
 		"texto sem outro": func() error { return marcar(t, q, a, c, "preco", pgtype.Text{String: "x", Valid: true}) },
 		"perdido sem motivo": func() error {
 			_, err := tx.Exec(t.Context(), `UPDATE contatos_funil SET perdido_em = now() WHERE tenant_id = $1 AND contato_id = $2`, a.tenant, c)

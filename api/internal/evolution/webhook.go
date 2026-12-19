@@ -24,9 +24,14 @@ import (
 // corpoMax: o webhook vai sem base64 da mídia, então 1 MB sobra.
 const corpoMax = 1 << 20
 
-// receber valida o segredo do caminho (401 sem gravar) e aplica o evento na hora: nada aqui chama fora.
+// receber recusa o corpo acima do x-limites (413), valida o segredo do caminho (401 sem gravar) e aplica o evento na hora: nada aqui chama fora.
 func (m *Modulo) receber(fila *river.Client[pgx.Tx]) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		corpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, corpoMax))
+		if err != nil {
+			http.Error(w, "corpo grande demais", http.StatusRequestEntityTooLarge)
+			return
+		}
 		inst, err := db.New(m.pool).InstanciaDoSegredo(r.Context(), r.PathValue("segredo"))
 		if errors.Is(err, pgx.ErrNoRows) {
 			http.Error(w, "segredo inválido", http.StatusUnauthorized)
@@ -35,11 +40,6 @@ func (m *Modulo) receber(fila *river.Client[pgx.Tx]) http.HandlerFunc {
 		if err != nil {
 			slog.ErrorContext(r.Context(), "webhook evolution: instância", "erro", err)
 			http.Error(w, "erro interno", http.StatusInternalServerError)
-			return
-		}
-		corpo, err := io.ReadAll(http.MaxBytesReader(w, r.Body, corpoMax))
-		if err != nil {
-			http.Error(w, "corpo grande demais", http.StatusRequestEntityTooLarge)
 			return
 		}
 		if err := m.aplicar(r.Context(), fila, inst.TenantID, corpo); err != nil {
