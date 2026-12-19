@@ -25,6 +25,7 @@ func init() {
 	fabricas["/v1/pesquisas-profundas/{id}"] = pesquisaProfundaDoB
 	fabricas["/v1/pesquisas-profundas/{id}/relatorio"] = pesquisaProfundaDoB
 	fabricas["/v1/caco/acoes/{id}/desfazer"] = acaoCacoDoB
+	fabricas["/v1/chat/mensagens/{id}/voz"] = mensagemDoChatDoB
 }
 
 const usuarioDoBSQL = tenantDoBSQL + `, u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)

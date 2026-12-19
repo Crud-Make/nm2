@@ -108,11 +108,19 @@ func exportarHTTP(b Banco, e Exportador, tipo string, f exportar) http.HandlerFu
 		if !ok {
 			return
 		}
+		tenant, _ := sessao.TenantID(r.Context())
 		if e == nil {
+			// dono antes da dependência: de outro tenant é 404 mesmo sem exportador
+			if _, err := VerDocumento(r.Context(), b, tenant, id); errors.Is(err, ErrNaoEncontrado) {
+				sessao.Problema(w, http.StatusNotFound, "Documento não encontrado")
+				return
+			} else if err != nil {
+				falhar(w, r, "exportar documento", err)
+				return
+			}
 			sessao.Problema(w, http.StatusServiceUnavailable, "exportação indisponível no servidor")
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
 		a, err := f(r.Context(), b, e, tenant, id)
 		switch {
 		case errors.Is(err, ErrNaoEncontrado):

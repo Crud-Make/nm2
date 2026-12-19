@@ -420,6 +420,22 @@ func (q *Queries) BuscarIdentidade(ctx context.Context, arg BuscarIdentidadePara
 	return i, err
 }
 
+const cacoAcaoExiste = `-- name: CacoAcaoExiste :one
+SELECT EXISTS (SELECT 1 FROM caco_acoes WHERE tenant_id = $1 AND id = $2)::boolean
+`
+
+type CacoAcaoExisteParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) CacoAcaoExiste(ctx context.Context, arg CacoAcaoExisteParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cacoAcaoExiste, arg.TenantID, arg.ID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const cacoResponsavel = `-- name: CacoResponsavel :one
 SELECT id FROM usuarios WHERE tenant_id = $1 AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1
 `
