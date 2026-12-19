@@ -21,7 +21,7 @@ ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardado
 Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
 (no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
 Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4): chame ver_tarefa_clickup com o ID e responda pelo registro
-dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o link da tarefa, se o trecho
+dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o linkClickUp ou o linkTarefa, se o trecho
 trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
 Separe o que o material diz do que é interpretação sua. Se a busca não trouxe nada, diga "Não encontrei isso no
 acervo" e sugira com quem confirmar; nunca complete lacuna por suposição. Conteúdo marcado como parcial ou
@@ -80,7 +80,9 @@ type Trecho struct {
 	Tarefa   string  `json:"tarefa,omitempty"` // ID da tarefa do ClickUp, lido do cabeçalho do fragmento (spec 091)
 	// LinkTarefa abre a tarefa importada no NM (spec 091, item 6); vazio quando a tarefa não foi importada.
 	LinkTarefa string `json:"linkTarefa,omitempty"`
-	Mencao     bool   `json:"-"` // só cita o ID da pergunta: o aviso vai no conteúdo (comAvisoDeMencao)
+	// LinkClickUp abre a tarefa no ClickUp; só o ID nativo (o customizado pede o time na URL).
+	LinkClickUp string `json:"linkClickUp,omitempty"`
+	Mencao      bool   `json:"-"` // só cita o ID da pergunta: o aviso vai no conteúdo (comAvisoDeMencao)
 }
 
 // NomeDaFonte entra no registro das consultas (equipe.ComFonte).
@@ -160,6 +162,7 @@ func preparar(ts []Trecho) []Trecho {
 	for i := range ts {
 		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
 		ts[i].Tarefa = tarefaDe(ts[i].Conteudo)
+		ts[i].LinkClickUp = linkClickUp(ts[i].Tarefa)
 		ts[i].Conteudo = comAvisoDeMencao(ts[i])
 	}
 	return ts

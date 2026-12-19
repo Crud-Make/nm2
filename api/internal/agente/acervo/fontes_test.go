@@ -113,8 +113,8 @@ func TestRodapeComTarefaSoDoQueVoltou(t *testing.T) {
 	}
 	r, err := New(buscar, modeloFixo{texto: "Resposta.\n\nFontes:\n- espacos/99/inventada.md"}).ResponderEquipe(context.Background(),
 		equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "o que houve na 86adx58y4?"}}})
-	quer := "Resposta.\n\n**Fontes consultadas**\n- espacos/12/006.md · tarefa 86adx58y4 — " + link +
-		"\n- espacos/12/006.md · tarefa 86akgu78y — " + link
+	quer := "Resposta.\n\n**Fontes consultadas**\n- espacos/12/006.md · tarefa 86adx58y4 ([abrir no ClickUp](https://app.clickup.com/t/86adx58y4)) — " + link +
+		"\n- espacos/12/006.md · tarefa 86akgu78y ([abrir no ClickUp](https://app.clickup.com/t/86akgu78y)) — " + link
 	if err != nil || r.Texto != quer {
 		t.Fatalf("texto=%q err=%v", r.Texto, err)
 	}
@@ -126,5 +126,15 @@ func TestRodapeLevaLinkDaTarefaNoNM(t *testing.T) {
 	got := comFontes("Resposta.", ts)
 	if !strings.Contains(got, "tarefa 86adx58y4 ([abrir no NM](/tarefas?aberto=abc))") {
 		t.Fatalf("rodapé sem link da tarefa: %q", got)
+	}
+}
+
+func TestPrepararLinkDoClickUp(t *testing.T) {
+	ts := preparar([]Trecho{{Conteudo: "[Tarefa 86adx58y4] Audiência\ntexto", Fonte: "a.md"}, {Conteudo: "[Tarefa NM-12] x", Fonte: "b.md"}})
+	if ts[0].LinkClickUp != "https://app.clickup.com/t/86adx58y4" || ts[1].LinkClickUp != "" {
+		t.Fatalf("links = %q, %q", ts[0].LinkClickUp, ts[1].LinkClickUp)
+	}
+	if r := comFontes("ok", ts); !strings.Contains(r, "(https://app.clickup.com/t/86adx58y4)") {
+		t.Fatalf("rodapé sem o link do ClickUp: %s", r)
 	}
 }

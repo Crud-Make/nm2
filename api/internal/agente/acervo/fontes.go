@@ -41,6 +41,9 @@ func comFontes(texto string, trechos []Trecho) string {
 		if t.LinkTarefa != "" {
 			b.WriteString(" ([abrir no NM](" + t.LinkTarefa + "))")
 		}
+		if t.LinkClickUp != "" {
+			b.WriteString(" ([abrir no ClickUp](" + t.LinkClickUp + "))")
+		}
 		if t.Link != "" {
 			b.WriteString(" — " + t.Link)
 		}
@@ -60,6 +63,17 @@ func tarefaDe(conteudo string) string {
 		return m[1]
 	}
 	return ""
+}
+
+// idNativo é o ID que o ClickUp gera (letras minúsculas e dígitos), o único que abre por app.clickup.com/t/<id>.
+var idNativo = regexp.MustCompile(`^[0-9a-z]{7,12}$`)
+
+// linkClickUp devolve o link da tarefa no ClickUp ("" sem tarefa ou com ID customizado).
+func linkClickUp(id string) string {
+	if !idNativo.MatchString(id) {
+		return ""
+	}
+	return "https://app.clickup.com/t/" + id
 }
 
 func rotulo(t Trecho) string {

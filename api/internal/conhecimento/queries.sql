@@ -130,10 +130,12 @@ ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
 -- name: BuscarTrechosPorPalavra :many
--- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), ordenado pelo ts_rank_cd; a nota é o
--- cosseno, para o mesmo corte e a mesma melhor nota.
+-- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), sem acento e sem caixa (índice 0222),
+-- no texto do trecho ou no nome da fonte (o arquivo do ClickUp traz o Espaço e a Lista), ordenado pelo ts_rank_cd; a
+-- nota é o cosseno, para o mesmo corte e a mesma melhor nota.
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', sqlc.arg(pergunta))::text, '&', '|'), '')::tsquery AS q
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
+        'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
        (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
@@ -142,12 +144,15 @@ CROSS JOIN consulta c
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
-  AND c.q IS NOT NULL AND t.busca @@ c.q
+  AND c.q IS NOT NULL
+  AND (to_tsvector('portuguese', translate(lower(t.conteudo), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
+       OR to_tsvector('portuguese', translate(lower(f.nome), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q)
   AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
-ORDER BY ts_rank_cd(t.busca, c.q) DESC
+ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
+    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
 
 -- name: TemFontes :one

@@ -165,9 +165,13 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 // jurisprudência do mcp-brasil quando a pergunta pede precedente (spec 082).
 func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente) acervo.Buscar {
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
+		doBase, porNome := pergunta, false // pasta achada pelo nome: o histórico do ClickUp não é da pasta, então sem trecho busca em tudo
 		if cliente != "" {
 			if ps, err := controladoria.BuscarPasta(ctx, pool, t, cliente); err == nil && len(ps) == 1 {
-				pasta = ps[0].ID
+				pasta, porNome = ps[0].ID, true
+			}
+			if !strings.Contains(strings.ToLower(pergunta), strings.ToLower(cliente)) {
+				doBase += " " + cliente // o nome entra na busca por palavra mesmo sem pasta única (não vai às buscas de lei)
 			}
 		}
 		lei := make(chan []string, 1) // RAG híbrido (spec 080): a lei oficial em paralelo com o acervo
@@ -186,7 +190,10 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 			}
 			juris <- tj
 		}()
-		base, err := trechosDaBase(ctx, pool, m, t, pasta, pergunta)
+		base, err := trechosDaBase(ctx, pool, m, t, pasta, doBase)
+		if err == nil && len(base) == 0 && porNome {
+			base, err = trechosDaBase(ctx, pool, m, t, pgtype.UUID{}, doBase)
+		}
 		inicio := time.Now()
 		tls, tjs := <-lei, <-juris
 		slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "espera_leis_juris", "dur_ms", time.Since(inicio).Milliseconds())
