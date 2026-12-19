@@ -31,6 +31,9 @@ type semTextoPorque struct{ detalhe string }
 
 func (e *semTextoPorque) Error() string { return "sem texto: " + e.detalhe }
 
+// Unwrap deixa quem só conhece errSemTexto (validar) tratar como sem texto.
+func (e *semTextoPorque) Unwrap() error { return errSemTexto }
+
 var rePaginas = regexp.MustCompile(`(?m)^Pages:\s+(\d+)`)
 
 // lerPDFEscaneado conta as páginas, divide em partes e junta a transcrição de cada uma.
