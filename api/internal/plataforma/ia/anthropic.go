@@ -137,6 +137,6 @@ func erroDoStatus(status int, corpo []byte) error {
 	case status == http.StatusBadRequest && pesquisaWebDesligada(e.Error.Type, e.Error.Message):
 		return fmt.Errorf("%w: %w", ErrPesquisaWebDesligada, detalhe)
 	default:
-		return fmt.Errorf("ia: pedido recusado pela API: %w", detalhe)
+		return fmt.Errorf("%w: %w", ErrPedidoInvalido, detalhe)
 	}
 }
