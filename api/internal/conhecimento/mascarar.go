@@ -92,3 +92,7 @@ func (s *Servico) MascararSenhasExistentes(ctx context.Context) (int, error) {
 	}
 	return mudaram, nil
 }
+
+// MascararCredenciais é a máscara da indexação para quem entrega ao modelo texto que não passou por ela, como a tarefa
+// do NM lida pela ver_tarefa_clickup (spec 091, 3ª rodada); o dado guardado não muda.
+func MascararCredenciais(texto string) string { return mascararCredenciais(texto) }
