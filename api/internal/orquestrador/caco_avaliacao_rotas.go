@@ -15,7 +15,7 @@ import (
 // RotasAvaliacao entrega PUT /v1/caco/mensagens/{id}/avaliacao: o 👍/👎 numa resposta do Caco.
 func (n *Interno) RotasAvaliacao(v sessao.Validador) []rota.Rota {
 	return []rota.Rota{{Metodo: http.MethodPut, Caminho: "/v1/caco/mensagens/{id}/avaliacao",
-		Handler: limitarCorpo(2048, sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), n.avaliarHTTP))}}
+		Handler: limitarCorpo(16384, sessao.Proteger(v, sessao.Atendente, limite.Novo(60, time.Minute), n.avaliarHTTP))}}
 }
 
 func (n *Interno) avaliarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -24,8 +24,9 @@ func (n *Interno) avaliarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c struct {
-		Nota   int16  `json:"nota"`
-		Motivo string `json:"motivo"`
+		Nota          int16  `json:"nota"`
+		Motivo        string `json:"motivo"`
+		RespostaCerta string `json:"respostaCerta"`
 	}
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -33,7 +34,7 @@ func (n *Interno) avaliarHTTP(w http.ResponseWriter, r *http.Request) {
 		recusarCorpo(w, err)
 		return
 	}
-	c.Motivo = strings.TrimSpace(c.Motivo)
+	c.Motivo, c.RespostaCerta = strings.TrimSpace(c.Motivo), strings.TrimSpace(c.RespostaCerta)
 	if c.Nota != 1 && c.Nota != -1 {
 		sessao.Problema(w, http.StatusBadRequest, "nota deve ser 1 ou -1")
 		return
@@ -42,10 +43,14 @@ func (n *Interno) avaliarHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, "motivo deve ter até 300 caracteres")
 		return
 	}
+	if utf8.RuneCountInString(c.RespostaCerta) > respostaCertaMax {
+		sessao.Problema(w, http.StatusBadRequest, "resposta certa deve ter até 2000 caracteres")
+		return
+	}
 	if c.Nota > 0 {
-		c.Motivo = ""
+		c.Motivo, c.RespostaCerta = "", ""
 	}
 	quem, _ := sessao.Ler(r.Context())
-	a, err := n.AvaliarResposta(r.Context(), quem, id, c.Nota, c.Motivo)
+	a, err := n.AvaliarResposta(r.Context(), quem, id, c.Nota, c.Motivo, c.RespostaCerta)
 	responderInterna(w, r, a, err)
 }

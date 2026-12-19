@@ -131,6 +131,8 @@ type Interno struct {
 	agentes Agentes
 	pessoas Pessoas
 	avisar  func(temporeal.Aviso)
+
+	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 }
 
 // AvisoParcial é o texto do Caco ainda sendo escrito, entregue só na memória do hub (sem gravar nem NOTIFY).
