@@ -25,10 +25,7 @@ func (s *Servico) validarFonte(ctx context.Context, tenant pgtype.UUID, f fonteA
 	anotar := func(p ProblemaFragmento) {
 		p.Fonte = f.nome
 		fv.Problemas[p.Tipo]++
-		v.Problemas[p.Tipo]++
-		if len(v.Exemplos) < maxExemplosDeFragmentos {
-			v.Exemplos = append(v.Exemplos, p)
-		}
+		v.AnotarProblema(p) // a fonte só entra em v.Fontes no fim: a conta dela fica aqui
 	}
 	if errOriginal != nil {
 		anotar(ProblemaFragmento{Tipo: ProblemaOriginal})
@@ -55,16 +52,11 @@ func conferirTrechos(ts []trechoGravado, original string, conferirTexto bool, fv
 		if t.tarefa != "" && !slices.Contains(comFragmento, t.tarefa) {
 			comFragmento = append(comFragmento, t.tarefa)
 		}
-		tipos, estranhos := problemasDoTrecho(t, normalizado, conferirTexto)
-		for _, tipo := range tipos {
-			p := ProblemaFragmento{Parte: t.posicao + 1, Tarefa: t.tarefa, Tipo: tipo, UltimaLinha: ultimaLinha(t.conteudo)}
-			if tipo == ProblemaIDDeOutra {
-				p.IDsEstranhos = estranhos
-			}
+		for _, p := range problemasDoFragmento(t, normalizado, conferirTexto) {
 			anotar(p)
 		}
 	}
-	for _, id := range idsRotulados(original) {
+	for _, id := range tarefasDoOriginal(original) {
 		fv.TarefasNoOriginal++
 		if slices.Contains(comFragmento, id) {
 			fv.TarefasComFragmento++
