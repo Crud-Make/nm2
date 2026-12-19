@@ -1,6 +1,7 @@
 package conhecimento
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -128,5 +129,79 @@ func TestMascararCredenciais(t *testing.T) {
 	}
 	if tr := fragmentar(got); tarefaDoTrecho(tr[0]) != "86adx58y4" {
 		t.Errorf("a máscara estragou o cabeçalho: %q", tr)
+	}
+}
+
+func idsDosTrechos(trechos []string) []string {
+	ids := make([]string, len(trechos))
+	for i, tr := range trechos {
+		ids[i] = tarefaDoTrecho(tr)
+	}
+	return ids
+}
+
+func TestFragmentar_SubtarefaComIDRotuladoAbaixoDoTitulo(t *testing.T) {
+	texto := "## A\n**ID:** a1b2c3d4e\ncorpo A\n\n### B\nID: b2c3d4e5f\ncorpo B"
+	got := fragmentar(texto)
+	if !slices.Equal(idsDosTrechos(got), []string{"a1b2c3d4e", "b2c3d4e5f"}) {
+		t.Fatalf("trechos = %q", got)
+	}
+	if strings.Contains(got[0], "b2c3d4e5f") || !strings.Contains(got[1], "corpo B") {
+		t.Errorf("a tarefa A levou a subtarefa B: %q", got)
+	}
+}
+
+func TestFragmentar_ComentariosComLinkDeOutraTarefaFicamNaTarefa(t *testing.T) {
+	texto := "## A\nID: a1b2c3d4e\ncorpo A\n\n#### Comentários\n- Ana: ver https://app.clickup.com/t/z9y8x7w6v\n- Bruno: ok"
+	got := fragmentar(texto)
+	if !slices.Equal(idsDosTrechos(got), []string{"a1b2c3d4e"}) || !strings.Contains(got[0], "Bruno: ok") {
+		t.Fatalf("trechos = %q", got)
+	}
+}
+
+func TestFragmentar_IDRotuladoSemTituloViraBlocoProprio(t *testing.T) {
+	texto := "## A\nID: a1b2c3d4e\ncorpo A\n\nSubtarefa sem título\nID: c3d4e5f6g\ncorpo C"
+	got := fragmentar(texto)
+	if !slices.Equal(idsDosTrechos(got), []string{"a1b2c3d4e", "c3d4e5f6g"}) {
+		t.Fatalf("trechos = %q", got)
+	}
+	if !strings.HasPrefix(got[1], "[Tarefa c3d4e5f6g] Subtarefa sem título\n") || strings.Contains(got[0], "c3d4e5f6g") {
+		t.Errorf("trechos = %q", got)
+	}
+}
+
+// Propriedade: num documento com tarefas e subtarefas em formatos variados, cada fragmento traz só o ID rotulado da
+// própria tarefa.
+func TestFragmentar_CadaTrechoSoComOIDRotuladoDaPropriaTarefa(t *testing.T) {
+	rotulos := []string{"ID: %s", "- **ID:** %s", "- id: `%s`"}
+	var b strings.Builder
+	b.WriteString("# Espaço 12\nexportado do ClickUp\n\n")
+	var ids []string
+	for n := range 60 {
+		id := fmt.Sprintf("t%07dx", n)
+		ids = append(ids, id)
+		nivel := 2 + n%3
+		fmt.Fprintf(&b, "%s Tarefa %d\n", strings.Repeat("#", nivel), n)
+		fmt.Fprintf(&b, rotulos[n%len(rotulos)]+"\n- Status: aberta\n", id)
+		b.WriteString(strings.Repeat("Descrição longa da tarefa com andamento do processo. ", n%7*8) + "\n\n")
+		if n > 0 {
+			fmt.Fprintf(&b, "#### Comentários\n- Ana: ver https://app.clickup.com/t/%s\n\n", ids[n-1])
+		}
+	}
+	got := fragmentar(b.String())
+	vistos := map[string]bool{}
+	for _, tr := range got {
+		dono := tarefaDoTrecho(tr)
+		vistos[dono] = true
+		for _, m := range idRotulado.FindAllStringSubmatch(tr, -1) {
+			if m[1] != dono {
+				t.Errorf("trecho da tarefa %q traz o ID rotulado %q: %q", dono, m[1], tr)
+			}
+		}
+	}
+	for _, id := range ids {
+		if !vistos[id] {
+			t.Errorf("tarefa %s sem trecho", id)
+		}
 	}
 }

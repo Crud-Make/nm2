@@ -7,17 +7,20 @@ import (
 )
 
 // fragmentadorAtual entra na versão: com o mesmo hash, a fonte dividida por um fragmentador anterior volta a indexar
-// (spec 091, item 9). 1 = só parágrafos; 2 = por tarefa do ClickUp e credenciais mascaradas.
-const fragmentadorAtual = 2
+// (spec 091, item 9). 1 = só parágrafos; 2 = por tarefa do ClickUp e credenciais mascaradas; 3 = limites de subtarefa
+// corrigidos (subtarefa com o ID rotulado abaixo do título não fica mais dentro da tarefa anterior).
+const fragmentadorAtual = 3
 
 // Detector de tarefa do Markdown do ClickUp (spec 091, item 3): início de tarefa é um título (# a ####) cujo texto, ou
-// uma das linhas curtas logo abaixo, traz o ID da tarefa (app.clickup.com/t/<id>, "ID: <id>", "**ID:** <id>",
-// "(<id>)", "[<id>]"). O ID tem de 7 a 12 letras minúsculas e dígitos, com ao menos um de cada.
+// uma das linhas curtas logo abaixo, traz o ID da tarefa. O ID tem de 7 a 12 letras minúsculas e dígitos, com ao menos
+// um de cada. ID rotulado ("ID: <id>", "**ID:** <id>", "id: `<id>`") é o metadado da própria tarefa; ID citado
+// (app.clickup.com/t/<id>, "(<id>)", "[<id>]") pode ser só a menção a outra tarefa num comentário.
 var (
 	tituloMarkdown = regexp.MustCompile(`^(#{1,4})\s+(.+?)\s*#*\s*$`)
-	idClickUp      = regexp.MustCompile("app\\.clickup\\.com/t/(?:\\d+/)?([0-9a-z]{7,12})\\b" +
-		"|\\b(?i:id)\\b(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?\\s*`?([0-9a-z]{7,12})\\b" +
+	idRotulado     = regexp.MustCompile("\\b(?i:id)\\b(?:\\*\\*)?\\s*:\\s*(?:\\*\\*)?\\s*`?([0-9a-z]{7,12})\\b")
+	idCitado       = regexp.MustCompile("app\\.clickup\\.com/t/(?:\\d+/)?([0-9a-z]{7,12})\\b" +
 		`|\(([0-9a-z]{7,12})\)|\[([0-9a-z]{7,12})\]`)
+	idClickUp = regexp.MustCompile(idRotulado.String() + "|" + idCitado.String())
 	// cabecalhoTarefa é o formato fixo do início de todo fragmento de tarefa; a busca lê o ID por ele.
 	cabecalhoTarefa = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
 )
@@ -36,9 +39,12 @@ func tarefaDoTrecho(t string) string {
 	return ""
 }
 
-// idDaLinha devolve o primeiro ID do ClickUp válido da linha.
-func idDaLinha(l string) string {
-	for _, m := range idClickUp.FindAllStringSubmatch(l, -1) {
+// idDaLinha devolve o primeiro ID do ClickUp válido da linha, rotulado ou citado.
+func idDaLinha(l string) string { return primeiroID(idClickUp, l) }
+
+// primeiroID devolve o primeiro ID válido (letra e dígito) que o padrão acha na linha.
+func primeiroID(padrao *regexp.Regexp, l string) string {
+	for _, m := range padrao.FindAllStringSubmatch(l, -1) {
 		for _, g := range m[1:] {
 			if g != "" && strings.ContainsAny(g, "0123456789") && strings.ContainsAny(g, "abcdefghijklmnopqrstuvwxyz") {
 				return g
@@ -54,41 +60,57 @@ type bloco struct {
 	linhas     []string
 }
 
-// inicioDeTarefa diz se a linha i abre uma tarefa e devolve o ID e o título; com noTitulo, o ID só vale se estiver no
-// próprio título (subtítulo dentro da tarefa, como "Comentários", não abre tarefa pelo link citado logo abaixo).
-func inicioDeTarefa(linhas []string, i int, noTitulo func(nivel int) bool) (id, titulo string, nivel int) {
+// inicioDeTarefa diz se a linha i abre uma tarefa e devolve o ID e o título. Vale o ID do próprio título; senão o
+// rotulado de uma das linhas curtas logo abaixo (antes do próximo título); o citado ali só quando aceitaCitado(nivel):
+// subtítulo dentro da tarefa, como "Comentários", não abre tarefa pelo link de outra tarefa citado logo abaixo.
+func inicioDeTarefa(linhas []string, i int, aceitaCitado func(nivel int) bool) (id, titulo string, nivel int) {
 	m := tituloMarkdown.FindStringSubmatch(linhas[i])
 	if m == nil {
 		return "", "", 0
 	}
 	nivel, titulo = len(m[1]), m[2]
-	if id = idDaLinha(titulo); id != "" || noTitulo(nivel) {
+	if id = idDaLinha(titulo); id != "" {
 		return id, titulo, nivel
 	}
+	citado := ""
 	for j := i + 1; j < len(linhas) && j <= i+linhasAbaixoDoTitulo; j++ {
 		if tituloMarkdown.MatchString(linhas[j]) {
 			break
 		}
-		if utf8.RuneCountInString(linhas[j]) <= linhaCurta {
-			if id = idDaLinha(linhas[j]); id != "" {
-				return id, titulo, nivel
-			}
+		if utf8.RuneCountInString(linhas[j]) > linhaCurta {
+			continue
 		}
+		if id = primeiroID(idRotulado, linhas[j]); id != "" {
+			return id, titulo, nivel
+		}
+		if citado == "" {
+			citado = primeiroID(idCitado, linhas[j])
+		}
+	}
+	if aceitaCitado(nivel) {
+		return citado, titulo, nivel
 	}
 	return "", titulo, nivel
 }
 
 // blocosDeTarefas separa o texto nas tarefas. Depois da primeira tarefa (nível N), título com ID diferente abre outra
-// (abaixo de N, só com o ID no próprio título: subtarefa); título sem ID de nível acima de N (lista, espaço) fecha a
-// tarefa e o que segue fica sem tarefa; os demais títulos (Comentários, Descrição) ficam na tarefa. Sem nenhuma tarefa
-// devolve nil.
+// (abaixo de N, só com o ID no título ou rotulado logo abaixo: subtarefa); título sem ID de nível acima de N (lista,
+// espaço) fecha a tarefa e o que segue fica sem tarefa; os demais títulos (Comentários, Descrição) ficam na tarefa.
+// Garantia contra fragmento com o ID de outra tarefa: linha com ID rotulado diferente do bloco atual, sem título que a
+// abra (formato inesperado), abre um bloco nessa linha, com o título da linha não vazia anterior se curta. Sem nenhuma
+// tarefa devolve nil.
 func blocosDeTarefas(texto string) []bloco {
 	linhas := strings.Split(strings.ReplaceAll(texto, "\r\n", "\n"), "\n")
 	var blocos []bloco
 	atual, nivelTarefa, achou := bloco{}, 0, false
-	subtitulo := func(nivel int) bool { return achou && nivel > nivelTarefa }
+	aceitaCitado := func(nivel int) bool { return !achou || nivel <= nivelTarefa }
 	for i, l := range linhas {
-		id, titulo, nivel := inicioDeTarefa(linhas, i, subtitulo)
+		id, titulo, nivel := inicioDeTarefa(linhas, i, aceitaCitado)
+		if nivel == 0 && achou {
+			if id = primeiroID(idRotulado, l); id != "" {
+				titulo = tituloAnterior(linhas[:i])
+			}
+		}
 		novo := id != "" && id != atual.id
 		fecha := nivel > 0 && id == "" && achou && nivel < nivelTarefa
 		if novo || fecha {
@@ -108,6 +130,19 @@ func blocosDeTarefas(texto string) []bloco {
 		return nil
 	}
 	return append(blocos, atual)
+}
+
+// tituloAnterior devolve a última linha não vazia (sem marcas de título ou lista) se for curta, senão "(sem título)".
+func tituloAnterior(linhas []string) string {
+	for k := len(linhas) - 1; k >= 0; k-- {
+		if t := strings.TrimLeft(strings.TrimSpace(linhas[k]), "#-* "); t != "" {
+			if utf8.RuneCountInString(t) <= linhaCurta {
+				return t
+			}
+			break
+		}
+	}
+	return "(sem título)"
 }
 
 // tituloDaTarefa limpa o título para o cabeçalho: uma linha, sem quebra, até 200 caracteres.
