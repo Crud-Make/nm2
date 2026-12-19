@@ -29,16 +29,16 @@ var (
 	marcasDoTitulo = strings.NewReplacer("#", "", "*", "", "_", "", `\`, "", "`", "")
 )
 
-// tarefaNoNM é a tarefa importada no NM com o mesmo ID do ClickUp.
-type tarefaNoNM struct {
+// tarefaLigadaNoNM é a tarefa importada no NM com o mesmo ID do ClickUp.
+type tarefaLigadaNoNM struct {
 	ID     string `json:"id"`
 	Titulo string `json:"titulo"`
 	Link   string `json:"link"`
 }
 
 // tarefasImportadas devolve, por ID do ClickUp, a tarefa importada no NM que ainda existe, com o título mascarado.
-func tarefasImportadas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ids []string) (map[string]tarefaNoNM, error) {
-	ts := map[string]tarefaNoNM{}
+func tarefasImportadas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ids []string) (map[string]tarefaLigadaNoNM, error) {
+	ts := map[string]tarefaLigadaNoNM{}
 	if len(ids) == 0 {
 		return ts, nil
 	}
@@ -54,7 +54,7 @@ func tarefasImportadas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UU
 		if err := rows.Scan(&externo, &id, &titulo); err != nil {
 			return nil, fmt.Errorf("tarefas importadas: %w", err)
 		}
-		ts[externo] = tarefaNoNM{ID: id, Titulo: conhecimento.LinhaSegura(titulo, tituloNoNMMaximo), Link: linkDaTarefa(id)}
+		ts[externo] = tarefaLigadaNoNM{ID: id, Titulo: conhecimento.LinhaSegura(titulo, tituloNoNMMaximo), Link: linkDaTarefa(id)}
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("tarefas importadas: %w", err)
@@ -166,7 +166,7 @@ func tituloComparavel(titulo, id string) string {
 // raioXComTarefa é o raio-X do acervo mais a tarefa importada no NM com o mesmo ID (ausente sem importação).
 type raioXComTarefa struct {
 	conhecimento.RaioXTarefa
-	TarefaNoNM *tarefaNoNM `json:"tarefaNoNM,omitempty"`
+	TarefaNoNM *tarefaLigadaNoNM `json:"tarefaLigadaNoNM,omitempty"`
 }
 
 // raioXDaTarefa é o raio-X com a tarefa do NM e o titulo_diferente de cada título distinto, por fonte, dos trechos dela.

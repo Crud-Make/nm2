@@ -88,7 +88,7 @@ func TestConferirTitulos_ContraATarefaImportada(t *testing.T) {
 	}
 }
 
-// O raio-X traz a tarefa do NM com o link da tela de tarefas e o titulo_diferente; sem importação, sem tarefaNoNM.
+// O raio-X traz a tarefa do NM com o link da tela de tarefas e o titulo_diferente; sem importação, sem tarefaLigadaNoNM.
 func TestRaioXDaTarefa_TarefaNoNMETitulo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	a, ids := escritorioDoAcervo(t, pool, map[string]string{"86akgu78y": "Segunda tarefa"},
@@ -102,7 +102,7 @@ func TestRaioXDaTarefa_TarefaNoNMETitulo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x.TarefaNoNM == nil || *x.TarefaNoNM != (tarefaNoNM{ID: ids["86akgu78y"], Titulo: "Segunda tarefa", Link: "/tarefas?aberto=" + ids["86akgu78y"]}) {
+	if x.TarefaNoNM == nil || *x.TarefaNoNM != (tarefaLigadaNoNM{ID: ids["86akgu78y"], Titulo: "Segunda tarefa", Link: "/tarefas?aberto=" + ids["86akgu78y"]}) {
 		t.Fatalf("tarefa no NM = %+v", x.TarefaNoNM)
 	}
 	if len(x.Problemas) != 1 || x.Problemas[0].Tipo != conhecimento.ProblemaTituloDiferente || x.Problemas[0].TituloNoTrecho != "Outra coisa" {

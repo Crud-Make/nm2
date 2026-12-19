@@ -13,6 +13,8 @@ var casosDeChave = []struct{ tarefa, conteudo, chave string }{
 	{"", "AÇÃO\u00a0de\u0085Revisão\u202fÚtil", ":açãoderevisãoútil"},
 	{"x1y2z3w45", "[Tarefa x1y2z3w45] só o cabeçalho", "x1y2z3w45:"},
 	{"", "Texto com [Tarefa 86adx58y4] no meio", ":textocom[tarefa86adx58y4]nomeio"},
+	{"86adx58y4", "[Tarefa 86adx58y4] Pedir documentos\nLista: Cliente Exemplo\nPedir CNIS atualizado.", "86adx58y4:pedircnisatualizado."},
+	{"NM-123", "[Tarefa NM-123] Tarefa customizada\nLista: X\nCerto", "NM-123:certo"},
 }
 
 func TestChaveDeConteudo(t *testing.T) {

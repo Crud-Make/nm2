@@ -79,7 +79,7 @@ func validarFragmentos(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.Va
 }
 
 // tarefaDoFragmento lê o ID do cabeçalho "[Tarefa <id>]" que a indexação põe em cada fragmento (spec 091, item 3).
-var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
+var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([A-Za-z0-9_-]+)\]`)
 
 // comLinksDasTarefas põe nos trechos o link da tarefa importada no NM (spec 091, item 6); uma consulta por resposta.
 func comLinksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ts []acervo.Trecho) error {

@@ -61,7 +61,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
-		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base))),
+		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool))),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
@@ -208,7 +208,7 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, m modulos, t, pasta 
 	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
 	ts := make([]acervo.Trecho, 0, len(r.Itens))
 	for _, i := range r.Itens {
-		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte})
+		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Mencao: i.Mencao})
 	}
 	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
 		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome

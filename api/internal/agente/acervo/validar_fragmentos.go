@@ -17,7 +17,8 @@ var ValidarFragmentos = ia.Ferramenta{
 	Nome: "validar_fragmentos",
 	Descricao: "Valida automaticamente os fragmentos do acervo contra o original de cada fonte: o ID do cabeçalho [Tarefa x] " +
 		"bate com a tarefa gravada, o texto do fragmento existe no original, nenhum fragmento traz o ID de outra tarefa " +
-		"(mistura de tarefas e de clientes) e toda tarefa do original tem fragmento. Devolve os totais, a conta por fonte e " +
+		"(mistura de tarefas e de clientes), toda tarefa do original tem fragmento, o título bate com a tarefa importada do " +
+		"ClickUp e o mesmo conteúdo não se repete entre fontes (duplicidades). Devolve os totais, a conta por fonte e " +
 		"até 50 exemplos (fonte, parte, tarefa, IDs estranhos, última linha), nunca credencial; parcial=true se passou do " +
 		"tempo. Sem arquivo: todas as fontes com tarefa e as do Drive; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
