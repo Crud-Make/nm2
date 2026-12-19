@@ -55,6 +55,7 @@ interface Estado {
 
 function handlers(estado: Estado) {
   return [
+    http.get("*/v1/grupos-clientes", () => HttpResponse.json({ itens: [] })),
     http.get("*/v1/usuarios", () =>
       HttpResponse.json({ itens: [{ ...ANA, papel: "atendente" }] }),
     ),
@@ -254,9 +255,9 @@ describe("linha, status e números do topo (spec 071)", () => {
   it("vazio sem filtro pede a primeira pasta; erro oferece tentar de novo", async () => {
     montar([]);
     expect(
-      await screen.findByText("Cadastre a primeira pasta de cliente"),
+      await screen.findByText("Cadastre o primeiro cliente"),
     ).toBeTruthy();
-    expect(screen.getByText("Nenhuma pasta ainda")).toBeTruthy();
+    expect(screen.getByText("Nenhum cliente ainda")).toBeTruthy();
     servidor.use(
       http.get("*/v1/clientes", () =>
         HttpResponse.json({ status: 500, title: "x" }, { status: 500 }),
@@ -365,9 +366,9 @@ describe("linha, status e números do topo (spec 071)", () => {
 
   it("pagina de 12 em 12 e o filtro volta à página 1", async () => {
     const estado = montar(Array.from({ length: 14 }, (_, i) => exemplo(i + 1)));
-    expect(await screen.findByText("1–12 de 14 pastas")).toBeTruthy();
+    expect(await screen.findByText("1–12 de 14 clientes")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Próxima página" }));
-    expect(await screen.findByText("13–14 de 14 pastas")).toBeTruthy();
+    expect(await screen.findByText("13–14 de 14 clientes")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Filtros/ }));
     fireEvent.change(screen.getByLabelText("Status"), {
       target: { value: "em_andamento" },
@@ -384,9 +385,9 @@ describe("nova pasta e apagar", () => {
   it("cria com Idempotency-Key, mostra o 422 no campo e abre a pasta nova", async () => {
     const aoAbrir = vi.fn();
     const estado = montar([exemplo(1)], true, [], aoAbrir);
-    fireEvent.click(await screen.findByRole("button", { name: "Nova Pasta" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Novo cliente" }));
     const form = screen.getByRole("dialog");
-    fireEvent.click(within(form).getByRole("button", { name: "Criar pasta" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Cadastrar cliente" }));
     expect(within(form).getByRole("alert").textContent).toBe(
       "Nome do cliente é obrigatório",
     );
@@ -399,14 +400,14 @@ describe("nova pasta e apagar", () => {
     fireEvent.change(within(form).getByLabelText("CPF/CNPJ"), {
       target: { value: "111" },
     });
-    fireEvent.click(within(form).getByRole("button", { name: "Criar pasta" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Cadastrar cliente" }));
     expect(
       await within(form).findByText("CPF/CNPJ inválido: confira os dígitos"),
     ).toBeTruthy();
     fireEvent.change(within(form).getByLabelText("CPF/CNPJ"), {
       target: { value: "" },
     });
-    fireEvent.click(within(form).getByRole("button", { name: "Criar pasta" }));
+    fireEvent.click(within(form).getByRole("button", { name: "Cadastrar cliente" }));
     await waitFor(() => expect(aoAbrir).toHaveBeenCalledWith(exemplo(99).id));
     expect(estado.chaves[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(estado.chaves[1]).toBe(estado.chaves[0]);
@@ -438,7 +439,7 @@ describe("nova pasta e apagar", () => {
     const aoAbrir = vi.fn();
     montar([exemplo(1)], false, [], aoAbrir);
     await screen.findByText("Cliente Exemplo 01");
-    expect(screen.queryByRole("button", { name: "Nova Pasta" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Novo cliente" })).toBeNull();
     fireEvent.click(
       screen.getByRole("button", {
         name: "Ações da pasta de Cliente Exemplo 01",

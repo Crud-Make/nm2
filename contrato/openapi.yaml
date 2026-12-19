@@ -2882,6 +2882,21 @@ components:
         audienciaMarcada: { type: boolean, description: "tem audiência futura agendada (spec 071, cenário 3)" }
         prazoFatal: { type: boolean, description: "tem tarefa de prazo fatal em aberto (spec 071, cenário 3)" }
         atualizadoEm: { type: string, format: date-time, description: "última alteração da pasta; a tela mostra relativo (spec 071, cenário 3)" }
+        grupoId: { type: string, format: uuid, description: "pasta de clientes em que o cliente está; ausente = sem pasta (spec 092)" }
+    NomeDoGrupoCliente:
+      type: object
+      required: [nome]
+      additionalProperties: false
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 80 }
+    GrupoCliente:
+      type: object
+      description: pasta de clientes da Controladoria (spec 092)
+      required: [id, nome]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        clientes: { type: integer, description: "clientes não arquivados na pasta; só vem na lista" }
     UrgenciaCliente:
       type: string
       description: urgência em 4 níveis (spec 031, cenário 15)
@@ -17506,6 +17521,7 @@ paths:
         - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusCliente" } }
         - { name: advogado, in: query, schema: { type: string, format: uuid } }
         - { name: estagiario, in: query, schema: { type: string, format: uuid } }
+        - { name: grupo, in: query, description: "só os clientes desta pasta de clientes (spec 092)", schema: { type: string, format: uuid } }
         - { name: foco, in: query, description: "número do topo clicado: ativas = status diferente de concluído; audiencia = com audiência agendada; prazo = com tarefa de prazo fatal em aberto (spec 031, cenário 4); documentos = com item de barema pendente (spec 071, cenário 2; desde a spec 087 só pastas não concluídas); finalizadas = concluída nesta semana; atencao = não concluída com prazo fatal, pendência aberta ou urgência urgente (spec 087)", schema: { type: string, enum: [ativas, audiencia, prazo, documentos, finalizadas, atencao] } }
         - { name: ordem, in: query, description: "nome = alfabética (padrão); criacao = mais nova primeiro (spec 087)", schema: { type: string, enum: [nome, criacao], default: nome } }
         - { name: pagina, in: query, schema: { type: integer, minimum: 1, default: 1 } }
@@ -17556,6 +17572,7 @@ paths:
                 advogadoId: { type: string, format: uuid }
                 estagiarioId: { type: string, format: uuid }
                 numeroContrato: { type: string, maxLength: 60 }
+                grupoId: { type: string, format: uuid, description: "pasta de clientes em que o cliente nasce (spec 092); de outro escritório, 422" }
             example: { nome: "Maria Souza", area: "previdenciario", cpfCnpj: "529.982.247-25" }
       responses:
         "201":
@@ -17566,7 +17583,109 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { description: "Campo inválido (área, CPF/CNPJ, data, responsável); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { description: "Campo inválido (área, CPF/CNPJ, data, responsável, pasta); o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/grupos-clientes:
+    get:
+      operationId: listarGruposClientes
+      summary: As pastas de clientes da Controladoria em ordem de nome, com quantos clientes cada uma tem (spec 092)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: organizar pastas de clientes é trabalho da equipe na tela (spec 092)
+      responses:
+        "200":
+          description: As pastas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/GrupoCliente" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: criarGrupoCliente
+      summary: Cria uma pasta de clientes; nome repetido no escritório (sem diferença de maiúscula) dá 409 (spec 092)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 512 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: organizar pastas de clientes é trabalho da equipe na tela (spec 092)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NomeDoGrupoCliente" }
+            example: { nome: "Clientes previdenciários" }
+      responses:
+        "201":
+          description: Criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrupoCliente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/grupos-clientes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: renomearGrupoCliente
+      summary: Renomeia a pasta de clientes sem tirar os clientes dela (spec 092); de outro escritório, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 512 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: organizar pastas de clientes é trabalho da equipe na tela (spec 092)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NomeDoGrupoCliente" }
+      responses:
+        "200":
+          description: Renomeada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/GrupoCliente" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    delete:
+      operationId: apagarGrupoCliente
+      summary: Apaga a pasta de clientes; os clientes dela continuam na carteira, sem pasta (spec 092); de outro escritório, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: apagar pasta é decisão do admin na tela (spec 092)
+      responses:
+        "204": { description: Apagada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clientes/resumo:
     get:
@@ -17667,6 +17786,7 @@ paths:
                 palavrasChave: { type: [string, "null"], maxLength: 300 }
                 advogadoId: { type: [string, "null"], format: uuid }
                 estagiarioId: { type: [string, "null"], format: uuid }
+                grupoId: { type: [string, "null"], format: uuid, description: "pasta de clientes; null tira o cliente da pasta (spec 092)" }
             example: { status: "em_andamento" }
       responses:
         "200":

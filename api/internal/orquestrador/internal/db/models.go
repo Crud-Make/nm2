@@ -565,6 +565,7 @@ type Cliente struct {
 	Cor                     pgtype.Text
 	ProcessamentoAutorizado bool
 	ProcessamentoAlteradoEm pgtype.Timestamptz
+	GrupoID                 pgtype.UUID
 }
 
 type ClientesContato struct {
@@ -1203,6 +1204,14 @@ type GmailConta struct {
 	ConectadaEm  pgtype.Timestamptz
 	Erro         pgtype.Text
 	HistoricoEm  pgtype.Timestamptz
+}
+
+type GruposCliente struct {
+	ID           pgtype.UUID
+	TenantID     pgtype.UUID
+	Nome         string
+	CriadoEm     pgtype.Timestamptz
+	AtualizadoEm pgtype.Timestamptz
 }
 
 type HabilidadeMinuta struct {

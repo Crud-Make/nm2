@@ -13,7 +13,7 @@ import {
 
 export type CampoDeTexto = Exclude<
   keyof EdicaoDaPasta,
-  "area" | "status" | "urgencia" | "advogadoId" | "estagiarioId" | "cor"
+  "area" | "status" | "urgencia" | "advogadoId" | "estagiarioId" | "cor" | "grupoId"
 >;
 
 interface Props {

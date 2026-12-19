@@ -30,7 +30,7 @@ export function Paginacao({ pagina, total, aoIr }: Props) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
       <span className="tabular-nums">
-        {primeiro}–{ultimo} de {total} pastas
+        {primeiro}–{ultimo} de {total} {total === 1 ? "cliente" : "clientes"}
       </span>
       {totalDePaginas > 1 && (
         <Botoes pagina={pagina} total={totalDePaginas} aoIr={aoIr} />

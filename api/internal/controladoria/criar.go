@@ -11,7 +11,6 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
@@ -67,7 +66,7 @@ const (
 type NovoCliente struct {
 	Nome, Area, CpfCnpj, Telefone, Email, NumeroContrato string
 	Nascimento                                           pgtype.Date
-	AdvogadoID, EstagiarioID                             pgtype.UUID
+	AdvogadoID, EstagiarioID, GrupoID                    pgtype.UUID
 	ChaveIdempotencia                                    string
 }
 
@@ -111,12 +110,9 @@ func criarCliente(ctx context.Context, tx pgx.Tx, tenantID pgtype.UUID, n NovoCl
 		TenantID: tenantID, Nome: n.Nome, CpfCnpj: textoOuNulo(n.CpfCnpj), Nascimento: n.Nascimento,
 		Telefone: textoOuNulo(n.Telefone), Email: textoOuNulo(n.Email), Area: textoOuNulo(n.Area),
 		AdvogadoID: n.AdvogadoID, EstagiarioID: n.EstagiarioID, NumeroContrato: textoOuNulo(n.NumeroContrato),
-		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia),
+		ChaveIdempotencia: textoOuNulo(n.ChaveIdempotencia), GrupoID: n.GrupoID,
 	})
-	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return c, ErrResponsavelForaDaEquipe // FK composta: usuário de outro tenant
-	}
-	if err != nil {
+	if err = erroDeChave(err); err != nil {
 		return c, fmt.Errorf("criar cliente: %w", err)
 	}
 	return c, nil
@@ -132,6 +128,7 @@ type corpoCriar struct {
 	AdvogadoID     string `json:"advogadoId"`
 	EstagiarioID   string `json:"estagiarioId"`
 	NumeroContrato string `json:"numeroContrato"`
+	GrupoID        string `json:"grupoId"`
 }
 
 // formatoValido confere tamanhos e uuids do contrato (400).
@@ -139,7 +136,8 @@ func (c corpoCriar) formatoValido(n *NovoCliente) bool {
 	tamanhos := utf8.RuneCountInString(c.Nome) <= 200 && utf8.RuneCountInString(c.CpfCnpj) <= 20 &&
 		utf8.RuneCountInString(c.Telefone) <= 30 && utf8.RuneCountInString(c.Email) <= 200 &&
 		utf8.RuneCountInString(c.NumeroContrato) <= 60
-	return tamanhos && uuidOpcional(c.AdvogadoID, &n.AdvogadoID) && uuidOpcional(c.EstagiarioID, &n.EstagiarioID)
+	return tamanhos && uuidOpcional(c.AdvogadoID, &n.AdvogadoID) && uuidOpcional(c.EstagiarioID, &n.EstagiarioID) &&
+		uuidOpcional(c.GrupoID, &n.GrupoID)
 }
 
 // novo devolve a pasta conferida ou o título do 422 (cenário 44).
@@ -200,6 +198,8 @@ func criarHTTP(b Transacional, nomes Nomes) http.HandlerFunc {
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloAreaInvalida)
 		case errors.Is(err, ErrResponsavelForaDaEquipe):
 			sessao.Problema(w, http.StatusUnprocessableEntity, tituloResponsavel)
+		case errors.Is(err, ErrGrupoNaoEncontrado):
+			sessao.Problema(w, http.StatusUnprocessableEntity, tituloGrupoNaoEncontrado)
 		case err != nil:
 			falhar(w, r, "criar cliente", err)
 		default:

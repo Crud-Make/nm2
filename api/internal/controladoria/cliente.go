@@ -44,6 +44,7 @@ type ClienteDaCarteira struct {
 	Estagiario *Responsavel `json:"estagiario,omitempty"`
 	Processos  int64        `json:"processos"`
 	Cor        string       `json:"cor,omitempty"`
+	GrupoID    string       `json:"grupoId,omitempty"` // spec 092: a pasta de clientes; vazio = sem pasta
 	Barema     Progresso    `json:"barema"`
 	// Selos da linha e data relativa (spec 071, cenário 3).
 	AudienciaMarcada bool      `json:"audienciaMarcada"`

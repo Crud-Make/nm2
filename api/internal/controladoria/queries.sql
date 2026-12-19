@@ -4,7 +4,7 @@
 -- A carteira em ordem de nome, com filtros e busca sem diferença de maiúscula (cenários 1, 5, 6).
 -- total é a contagem com os mesmos filtros, para a paginação. processos vem pelos contatos da pasta.
 -- audiencia_marcada, prazo_fatal e o foco documentos usam a mesma regra do ResumirClientes (spec 071, cenários 2 e 3).
-SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor,
+SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor, c.grupo_id,
        c.advogado_id, adv.nome AS advogado_nome,
        c.estagiario_id, est.nome AS estagiario_nome,
        (SELECT count(*) FROM clientes_contatos cc
@@ -29,6 +29,8 @@ WHERE c.tenant_id = @tenant_id
   AND (sqlc.narg(status)::text IS NULL OR c.status = sqlc.narg(status))
   AND (sqlc.narg(advogado_id)::uuid IS NULL OR c.advogado_id = sqlc.narg(advogado_id))
   AND (sqlc.narg(estagiario_id)::uuid IS NULL OR c.estagiario_id = sqlc.narg(estagiario_id))
+  -- spec 092: a pasta de clientes escolhida na barra
+  AND (sqlc.narg(grupo_id)::uuid IS NULL OR c.grupo_id = sqlc.narg(grupo_id))
   AND (NOT @somente_ativas::boolean OR c.status <> 'concluido')
   AND (NOT @com_audiencia::boolean OR EXISTS (SELECT 1 FROM audiencias a WHERE a.tenant_id = c.tenant_id
                                                AND a.cliente_id = c.id AND a.status = 'agendada'))
@@ -103,10 +105,10 @@ FROM pastas;
 -- Pasta nova nasce em falta_documento (cenário 8). Repetir o Idempotency-Key devolve a pasta já criada (cenário 43):
 -- o DO UPDATE sem mudança existe só para o RETURNING trazer a linha existente.
 INSERT INTO clientes (tenant_id, nome, cpf_cnpj, nascimento, telefone, email, area, advogado_id, estagiario_id, numero_contrato,
-                      palavras_chave, chave_idempotencia)
+                      palavras_chave, chave_idempotencia, grupo_id)
 VALUES (@tenant_id, @nome, sqlc.narg(cpf_cnpj), sqlc.narg(nascimento), sqlc.narg(telefone), sqlc.narg(email), sqlc.narg(area),
         sqlc.narg(advogado_id), sqlc.narg(estagiario_id), sqlc.narg(numero_contrato), sqlc.narg(palavras_chave),
-        sqlc.narg(chave_idempotencia))
+        sqlc.narg(chave_idempotencia), sqlc.narg(grupo_id))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
     DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
 -- criada (xmax = 0) separa a linha nova da repetição, para o evento sair uma vez só.
@@ -170,6 +172,7 @@ UPDATE clientes SET
     advogado_id     = CASE WHEN 'advogadoId' = ANY(@campos::text[]) THEN sqlc.narg(advogado_id) ELSE advogado_id END,
     estagiario_id   = CASE WHEN 'estagiarioId' = ANY(@campos::text[]) THEN sqlc.narg(estagiario_id) ELSE estagiario_id END,
     cor             = CASE WHEN 'cor' = ANY(@campos::text[]) THEN sqlc.narg(cor) ELSE cor END,
+    grupo_id        = CASE WHEN 'grupoId' = ANY(@campos::text[]) THEN sqlc.narg(grupo_id) ELSE grupo_id END,
     atualizado_em   = now()
 WHERE tenant_id = @tenant_id AND id = @id AND arquivado_em IS NULL
 RETURNING status, urgencia, cor, advogado_id
@@ -477,3 +480,27 @@ DELETE FROM anexos_cliente WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid;
 
 -- name: ApagarCliente :exec
 DELETE FROM clientes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ListarGruposClientes :many
+-- As pastas de clientes do escritório em ordem de nome, com quantos clientes não arquivados cada uma tem (spec 092).
+SELECT g.id, g.nome,
+       (SELECT count(*) FROM clientes c WHERE c.tenant_id = g.tenant_id AND c.grupo_id = g.id
+            AND c.arquivado_em IS NULL)::bigint AS clientes
+FROM grupos_clientes g
+WHERE g.tenant_id = @tenant_id
+ORDER BY lower(g.nome), g.id;
+
+-- name: CriarGrupoCliente :one
+-- Nome repetido (sem diferença de maiúscula) bate no índice grupos_clientes_nome e vira 409 (spec 092, critério 1).
+INSERT INTO grupos_clientes (tenant_id, nome) VALUES (@tenant_id, @nome)
+RETURNING id, nome;
+
+-- name: RenomearGrupoCliente :one
+-- Sem linha = pasta de outro escritório ou inexistente (404).
+UPDATE grupos_clientes SET nome = @nome, atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id
+RETURNING id, nome;
+
+-- name: ApagarGrupoCliente :execrows
+-- Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
+DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;

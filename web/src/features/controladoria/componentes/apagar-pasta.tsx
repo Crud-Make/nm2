@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 
 import { useApagarPasta, useArquivarPasta, type PastaDaCarteira } from "../api/clientes";
 import { Icone } from "./icones";
+import { MoverParaPasta } from "./mover-para-pasta";
 
 const ITEM =
   "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-pairar";
@@ -34,7 +35,7 @@ export function MenuDaPasta({ pasta, aoAbrir, aoApagar }: PropsDoMenu) {
         <Icone nome="menu" />
       </button>
       {aberto && (
-        <span className="absolute right-0 z-20 mt-1 block w-44 rounded-lg border bg-card p-1 shadow-lg">
+        <span className="absolute right-0 z-20 mt-1 block w-52 rounded-lg border bg-card p-1 shadow-lg">
           <button
             type="button"
             onClick={escolher(() => aoAbrir(pasta.id))}
@@ -42,6 +43,7 @@ export function MenuDaPasta({ pasta, aoAbrir, aoApagar }: PropsDoMenu) {
           >
             <Icone nome="pastaAberta" classe="size-3.5" /> Abrir pasta
           </button>
+          <MoverParaPasta pasta={pasta} aoFechar={() => setAberto(false)} />
           {aoApagar !== undefined && (
             <>
               <button

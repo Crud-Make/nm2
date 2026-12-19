@@ -10,6 +10,7 @@ import {
   useEquipe,
   type NovaPasta,
 } from "../api/clientes";
+import { useGrupos } from "../api/grupos";
 import { SELECAO } from "./filtros-da-carteira";
 import { Icone } from "./icones";
 
@@ -46,6 +47,7 @@ function lerFormulario(dados: FormData): NovaPasta {
     numeroContrato: texto("numeroContrato"),
     advogadoId: texto("advogadoId"),
     estagiarioId: texto("estagiarioId"),
+    grupoId: texto("grupoId"),
   };
 }
 
@@ -64,7 +66,7 @@ function useEnvio(aoCriar: (id: string) => void) {
         ? {
             campo: "geral",
             texto:
-              "Não foi possível criar a pasta. Confira a conexão e tente de novo.",
+              "Não foi possível cadastrar o cliente. Confira a conexão e tente de novo.",
           }
         : { campo: campoDoErro(titulo), texto: titulo },
     );
@@ -91,9 +93,15 @@ function useEnvio(aoCriar: (id: string) => void) {
 interface PropsDaNovaPasta {
   aoFechar: () => void;
   aoCriar: (id: string) => void;
+  // a pasta escolhida na barra já vem marcada (spec 092)
+  grupo?: string;
 }
 
-export function NovaPastaDoCliente({ aoFechar, aoCriar }: PropsDaNovaPasta) {
+export function NovaPastaDoCliente({
+  aoFechar,
+  aoCriar,
+  grupo,
+}: PropsDaNovaPasta) {
   const { enviar, msg, pendente } = useEnvio(aoCriar);
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
@@ -109,10 +117,10 @@ export function NovaPastaDoCliente({ aoFechar, aoCriar }: PropsDaNovaPasta) {
           id="titulo-nova-pasta"
           className="flex items-center gap-2 font-semibold"
         >
-          <Icone nome="pasta" classe="size-5 text-primary" /> Nova Pasta do
-          Cliente
+          <Icone nome="pessoas" classe="size-5 text-primary" /> Novo cliente
         </h2>
         <DadosDoCliente msg={msg} />
+        <PastaDoCliente grupo={grupo} />
         <AreaEResponsaveis msg={msg} />
         {msg("geral") !== undefined && (
           <p role="alert" className="text-sm text-destructive">
@@ -124,7 +132,7 @@ export function NovaPastaDoCliente({ aoFechar, aoCriar }: PropsDaNovaPasta) {
             Cancelar
           </Button>
           <Button type="submit" disabled={pendente}>
-            <Icone nome="pasta" /> Criar pasta
+            <Icone nome="mais" /> Cadastrar cliente
           </Button>
         </div>
       </form>
@@ -160,6 +168,32 @@ function DadosDoCliente({ msg }: { msg: Mensagem }) {
         </Campo>
       </div>
     </>
+  );
+}
+
+// opcional: sem pasta o cliente fica só em "Todos os clientes"
+function PastaDoCliente({ grupo }: { grupo: string | undefined }) {
+  const grupos = useGrupos();
+  // controlado: as pastas chegam depois e a escolhida da barra continua marcada
+  const [valor, setValor] = useState(grupo ?? "");
+  return (
+    <Campo rotulo="Pasta">
+      <select
+        name="grupoId"
+        value={valor}
+        onChange={(e) => setValor(e.target.value)}
+        className={SELECAO}
+      >
+        <option value="">
+          {grupos.isError ? "Pastas indisponíveis" : "Sem pasta"}
+        </option>
+        {(grupos.data ?? []).map((g) => (
+          <option key={g.id} value={g.id}>
+            {g.nome}
+          </option>
+        ))}
+      </select>
+    </Campo>
   );
 }
 
