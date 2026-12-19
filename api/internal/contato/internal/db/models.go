@@ -1142,6 +1142,7 @@ type FontesConhecimento struct {
 	ProcessoID      pgtype.UUID
 	Interno         bool
 	RestritaDirecao bool
+	Areas           []string
 }
 
 type FontesDeLead struct {
@@ -2499,6 +2500,7 @@ type Usuario struct {
 	Ativo     bool
 	CriadoEm  pgtype.Timestamptz
 	FotoMidia pgtype.UUID
+	Areas     []string
 }
 
 type VersaoMinuta struct {

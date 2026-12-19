@@ -85,6 +85,7 @@ func (m *Modulo) Rotas() []rota.Rota {
 		{Metodo: http.MethodDelete, Caminho: "/v1/sessao", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteSai, m.sair)},
 		{Metodo: http.MethodGet, Caminho: "/v1/eu", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteEu, m.eu)},
 		{Metodo: http.MethodGet, Caminho: "/v1/usuarios", Handler: sessao.Proteger(m.validador, sessao.Atendente, m.limiteEqp, m.equipe)},
+		{Metodo: http.MethodPatch, Caminho: "/v1/usuarios/{id}", Handler: recusarGrande(sessao.Proteger(m.validador, sessao.Admin, m.limiteEqp, m.trocarAreas))},
 		// Spec 040-B: o mesmo contador de 20/hora vale por sessão (Proteger) e por escritório (handler).
 		{Metodo: http.MethodPost, Caminho: "/v1/convites", Handler: recusarGrande(sessao.Proteger(m.validador, sessao.Admin, m.limiteCnv, m.convidar))},
 		{Metodo: http.MethodPost, Caminho: "/v1/convites/aceitar", Handler: recusarGrande(sessao.LimitarPorIP(m.limiteAce, m.aceitarConvite))},

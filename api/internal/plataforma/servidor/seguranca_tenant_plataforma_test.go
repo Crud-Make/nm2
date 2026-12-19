@@ -30,6 +30,7 @@ func init() {
 		"/v1/listas/opcoes/{id}":              opcaoListaDoB,
 		"/v1/conexoes/outlook/caixas/{id}":    caixaOutlookDoB,
 		"/v1/usuarios/{id}/foto":              usuarioDoB,
+		"/v1/usuarios/{id}":                   usuarioDoB,
 	} {
 		fabricas[caminho] = f
 	}

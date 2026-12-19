@@ -57,7 +57,7 @@ func (q *Queries) BuscarConviteVivo(ctx context.Context, arg BuscarConviteVivoPa
 }
 
 const buscarUsuario = `-- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = $1 AND u.id = $2
@@ -75,6 +75,7 @@ type BuscarUsuarioRow struct {
 	Papel      string
 	Ativo      bool
 	FotoMidia  pgtype.UUID
+	Areas      []string
 	TenantID   pgtype.UUID
 	TenantNome string
 	LogoMidia  pgtype.UUID
@@ -90,6 +91,7 @@ func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (B
 		&i.Papel,
 		&i.Ativo,
 		&i.FotoMidia,
+		&i.Areas,
 		&i.TenantID,
 		&i.TenantNome,
 		&i.LogoMidia,
@@ -415,7 +417,7 @@ func (q *Queries) GravarLogo(ctx context.Context, arg GravarLogoParams) error {
 }
 
 const listarEquipe = `-- name: ListarEquipe :many
-SELECT id, nome, papel, email FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id
+SELECT id, nome, papel, email, areas FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id
 `
 
 type ListarEquipeRow struct {
@@ -423,6 +425,7 @@ type ListarEquipeRow struct {
 	Nome  string
 	Papel string
 	Email string
+	Areas []string
 }
 
 // Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
@@ -441,6 +444,7 @@ func (q *Queries) ListarEquipe(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 			&i.Nome,
 			&i.Papel,
 			&i.Email,
+			&i.Areas,
 		); err != nil {
 			return nil, err
 		}
@@ -555,6 +559,40 @@ func (q *Queries) TocarSessao(ctx context.Context, arg TocarSessaoParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const trocarAreas = `-- name: TrocarAreas :one
+UPDATE usuarios SET areas = $1::text[]
+WHERE tenant_id = $2 AND id = $3
+RETURNING id, nome, papel, email, areas
+`
+
+type TrocarAreasParams struct {
+	Areas    []string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type TrocarAreasRow struct {
+	ID    pgtype.UUID
+	Nome  string
+	Papel string
+	Email string
+	Areas []string
+}
+
+// Só a direção (rota admin) troca as áreas de alguém do próprio tenant.
+func (q *Queries) TrocarAreas(ctx context.Context, arg TrocarAreasParams) (TrocarAreasRow, error) {
+	row := q.db.QueryRow(ctx, trocarAreas, arg.Areas, arg.TenantID, arg.ID)
+	var i TrocarAreasRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.Papel,
+		&i.Email,
+		&i.Areas,
+	)
+	return i, err
+}
+
 const trocarCerebroSenha = `-- name: TrocarCerebroSenha :execrows
 UPDATE cerebro_senhas SET senha_hash = $3, atualizada_em = now() WHERE tenant_id = $1 AND usuario_id = $2
 `
@@ -650,7 +688,7 @@ func (q *Queries) UsarConvite(ctx context.Context, tokenHash []byte) (UsarConvit
 }
 
 const validarSessao = `-- name: ValidarSessao :one
-SELECT s.id, s.tenant_id, s.usuario_id, u.papel, u.email
+SELECT s.id, s.tenant_id, s.usuario_id, u.papel, u.email, u.areas
 FROM sessoes s
 JOIN usuarios u ON u.tenant_id = s.tenant_id AND u.id = s.usuario_id AND u.ativo
 WHERE s.token_hash = $1
@@ -665,6 +703,7 @@ type ValidarSessaoRow struct {
 	UsuarioID pgtype.UUID
 	Papel     string
 	Email     string
+	Areas     []string
 }
 
 // Sem tenant de propósito: o token_hash é o que diz de qual tenant é a sessão.
@@ -677,6 +716,7 @@ func (q *Queries) ValidarSessao(ctx context.Context, tokenHash []byte) (ValidarS
 		&i.UsuarioID,
 		&i.Papel,
 		&i.Email,
+		&i.Areas,
 	)
 	return i, err
 }

@@ -158,8 +158,9 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
       WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
+  AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
 ORDER BY t.embedding <=> $1::text::vector
-LIMIT $7
+LIMIT $8
 `
 
 type BuscarTrechosParams struct {
@@ -169,6 +170,7 @@ type BuscarTrechosParams struct {
 	AgenteID        pgtype.UUID
 	ClienteID       pgtype.UUID
 	Direcao         bool
+	Areas           []string
 	K               int32
 }
 
@@ -189,6 +191,7 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 		arg.AgenteID,
 		arg.ClienteID,
 		arg.Direcao,
+		arg.Areas,
 		arg.K,
 	)
 	if err != nil {
@@ -226,8 +229,9 @@ WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
       WHERE fa.tenant_id = $1 AND fa.agente_id = $4::uuid))
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
+  AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
 ORDER BY f.nome, t.posicao
-LIMIT $7
+LIMIT $8
 `
 
 type BuscarTrechosLiteralParams struct {
@@ -237,6 +241,7 @@ type BuscarTrechosLiteralParams struct {
 	AgenteID        pgtype.UUID
 	ClienteID       pgtype.UUID
 	Direcao         bool
+	Areas           []string
 	K               int32
 }
 
@@ -256,6 +261,7 @@ func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLit
 		arg.AgenteID,
 		arg.ClienteID,
 		arg.Direcao,
+		arg.Areas,
 		arg.K,
 	)
 	if err != nil {
@@ -278,7 +284,7 @@ func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLit
 
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($8::text),
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($9::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
@@ -296,9 +302,10 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
       WHERE fa.tenant_id = $2 AND fa.agente_id = $4::uuid))
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
+  AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
-LIMIT $7
+LIMIT $8
 `
 
 type BuscarTrechosPorPalavraParams struct {
@@ -308,6 +315,7 @@ type BuscarTrechosPorPalavraParams struct {
 	AgenteID        pgtype.UUID
 	ClienteID       pgtype.UUID
 	Direcao         bool
+	Areas           []string
 	K               int32
 	Pergunta        string
 }
@@ -330,6 +338,7 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 		arg.AgenteID,
 		arg.ClienteID,
 		arg.Direcao,
+		arg.Areas,
 		arg.K,
 		arg.Pergunta,
 	)
@@ -368,8 +377,9 @@ WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND v.modelo_embedding = $2
       WHERE fa.tenant_id = $1 AND fa.agente_id = $4::uuid))
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
+  AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
 ORDER BY array_position($3::text[], t.tarefa_id), f.nome, t.posicao
-LIMIT $7
+LIMIT $8
 `
 
 type BuscarTrechosPorTarefaParams struct {
@@ -379,6 +389,7 @@ type BuscarTrechosPorTarefaParams struct {
 	AgenteID        pgtype.UUID
 	ClienteID       pgtype.UUID
 	Direcao         bool
+	Areas           []string
 	K               int32
 }
 
@@ -400,6 +411,7 @@ func (q *Queries) BuscarTrechosPorTarefa(ctx context.Context, arg BuscarTrechosP
 		arg.AgenteID,
 		arg.ClienteID,
 		arg.Direcao,
+		arg.Areas,
 		arg.K,
 	)
 	if err != nil {
@@ -537,7 +549,7 @@ const criarFonte = `-- name: CriarFonte :one
 INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id, interno, restrita_direcao)
 VALUES ($1, $2, $3, $4, $5,
         $6, $7, $8, $9, $10, $11)
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao, areas
 `
 
 type CriarFonteParams struct {
@@ -588,6 +600,7 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 		&i.ProcessoID,
 		&i.Interno,
 		&i.RestritaDirecao,
+		&i.Areas,
 	)
 	return i, err
 }
@@ -598,7 +611,7 @@ SET nome = coalesce($1, nome), texto = coalesce($2, texto),
     hash_conteudo = coalesce($3, hash_conteudo),
     estado = 'indexando', motivo = '', atualizada_em = now()
 WHERE tenant_id = $4 AND id = $5 AND estado <> 'arquivada'
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao, areas
 `
 
 type EditarFonteParams struct {
@@ -638,6 +651,7 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 		&i.ProcessoID,
 		&i.Interno,
 		&i.RestritaDirecao,
+		&i.Areas,
 	)
 	return i, err
 }
@@ -707,7 +721,7 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 }
 
 const lerFonte = `-- name: LerFonte :one
-SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, f.interno, f.restrita_direcao, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
+SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, f.interno, f.restrita_direcao, f.areas, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
        coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo
 FROM fontes_conhecimento f
@@ -738,6 +752,7 @@ type LerFonteRow struct {
 	ProcessoID        pgtype.UUID
 	Interno           bool
 	RestritaDirecao   bool
+	Areas             []string
 	ModeloAtivo       pgtype.Text
 	HashAtivo         pgtype.Text
 	Trechos           int32
@@ -766,6 +781,7 @@ func (q *Queries) LerFonte(ctx context.Context, arg LerFonteParams) (LerFonteRow
 		&i.ProcessoID,
 		&i.Interno,
 		&i.RestritaDirecao,
+		&i.Areas,
 		&i.ModeloAtivo,
 		&i.HashAtivo,
 		&i.Trechos,
@@ -834,12 +850,13 @@ func (q *Queries) LimparFontesAgente(ctx context.Context, arg LimparFontesAgente
 }
 
 const listarFontes = `-- name: ListarFontes :many
-SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao,
+SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao, f.areas,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = $1 AND ($2::boolean OR f.estado <> 'arquivada')
   AND ($3::boolean OR NOT f.restrita_direcao)
+  AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])
 ORDER BY f.criada_em DESC
 `
 
@@ -847,6 +864,7 @@ type ListarFontesParams struct {
 	TenantID          pgtype.UUID
 	IncluirArquivadas bool
 	Direcao           bool
+	Areas             []string
 }
 
 type ListarFontesRow struct {
@@ -859,13 +877,19 @@ type ListarFontesRow struct {
 	CriadaEm        pgtype.Timestamptz
 	AtualizadaEm    pgtype.Timestamptz
 	RestritaDirecao bool
+	Areas           []string
 	Trechos         int32
 	IndexadaEm      pgtype.Timestamptz
 }
 
 // indexada_em: quando a versão ativa foi ativada; trechos: os da versão ativa.
 func (q *Queries) ListarFontes(ctx context.Context, arg ListarFontesParams) ([]ListarFontesRow, error) {
-	rows, err := q.db.Query(ctx, listarFontes, arg.TenantID, arg.IncluirArquivadas, arg.Direcao)
+	rows, err := q.db.Query(ctx, listarFontes,
+		arg.TenantID,
+		arg.IncluirArquivadas,
+		arg.Direcao,
+		arg.Areas,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -883,6 +907,7 @@ func (q *Queries) ListarFontes(ctx context.Context, arg ListarFontesParams) ([]L
 			&i.CriadaEm,
 			&i.AtualizadaEm,
 			&i.RestritaDirecao,
+			&i.Areas,
 			&i.Trechos,
 			&i.IndexadaEm,
 		); err != nil {
@@ -969,6 +994,45 @@ func (q *Queries) ListarTrechosComPalavraDeCredencial(ctx context.Context, tenan
 	return items, nil
 }
 
+const marcarAreas = `-- name: MarcarAreas :one
+UPDATE fontes_conhecimento SET areas = $1::text[], atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado <> 'arquivada'
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao, areas
+`
+
+type MarcarAreasParams struct {
+	Areas    []string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Só a direção (rota admin) troca as áreas; não reindexa.
+func (q *Queries) MarcarAreas(ctx context.Context, arg MarcarAreasParams) (FontesConhecimento, error) {
+	row := q.db.QueryRow(ctx, marcarAreas, arg.Areas, arg.TenantID, arg.ID)
+	var i FontesConhecimento
+	err := row.Scan(
+		&i.ID,
+		&i.TenantID,
+		&i.Nome,
+		&i.Tipo,
+		&i.Estado,
+		&i.Motivo,
+		&i.Texto,
+		&i.HashConteudo,
+		&i.NomeArquivo,
+		&i.VersaoAtivaID,
+		&i.CriadaPor,
+		&i.CriadaEm,
+		&i.AtualizadaEm,
+		&i.ClienteID,
+		&i.ProcessoID,
+		&i.Interno,
+		&i.RestritaDirecao,
+		&i.Areas,
+	)
+	return i, err
+}
+
 const marcarEstadoFonte = `-- name: MarcarEstadoFonte :execrows
 UPDATE fontes_conhecimento SET estado = $1, motivo = $2, atualizada_em = now()
 WHERE tenant_id = $3 AND id = $4 AND estado <> 'arquivada'
@@ -1001,7 +1065,7 @@ func (q *Queries) MarcarEstadoFonte(ctx context.Context, arg MarcarEstadoFontePa
 const marcarRestritaDirecao = `-- name: MarcarRestritaDirecao :one
 UPDATE fontes_conhecimento SET restrita_direcao = $1, atualizada_em = now()
 WHERE tenant_id = $2 AND id = $3 AND estado <> 'arquivada'
-RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao
+RETURNING id, tenant_id, nome, tipo, estado, motivo, texto, hash_conteudo, nome_arquivo, versao_ativa_id, criada_por, criada_em, atualizada_em, cliente_id, processo_id, interno, restrita_direcao, areas
 `
 
 type MarcarRestritaDirecaoParams struct {
@@ -1032,6 +1096,7 @@ func (q *Queries) MarcarRestritaDirecao(ctx context.Context, arg MarcarRestritaD
 		&i.ProcessoID,
 		&i.Interno,
 		&i.RestritaDirecao,
+		&i.Areas,
 	)
 	return i, err
 }
@@ -1045,6 +1110,7 @@ SELECT EXISTS (
           WHERE fa.tenant_id = $1 AND fa.agente_id = $2::uuid))
   AND ($3::uuid IS NULL OR f.cliente_id = $3::uuid)
   AND ($4::boolean OR NOT f.restrita_direcao)
+  AND ($4::boolean OR cardinality(f.areas) = 0 OR f.areas && $5::text[])
 )
 `
 
@@ -1053,6 +1119,7 @@ type TemFontesParams struct {
 	AgenteID  pgtype.UUID
 	ClienteID pgtype.UUID
 	Direcao   bool
+	Areas     []string
 }
 
 // Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).
@@ -1062,6 +1129,7 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 		arg.AgenteID,
 		arg.ClienteID,
 		arg.Direcao,
+		arg.Areas,
 	)
 	var exists bool
 	err := row.Scan(&exists)

@@ -38,6 +38,7 @@ type Identidade struct {
 	UsuarioID pgtype.UUID
 	Papel     Papel
 	Email     string
+	Areas     []string // áreas do escritório (usuarios.areas): liberam a fonte de conhecimento dessas áreas
 	// DonoPlataforma é o e-mail em DONOS_PLATAFORMA (decisão 013): acima do escritório, só para a tela Chaves.
 	DonoPlataforma bool
 }
