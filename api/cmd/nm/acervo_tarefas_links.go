@@ -83,6 +83,13 @@ func auditarAcervo(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.Audita
 	}
 }
 
+// validarFragmentos monta a validar_fragmentos do Caco (spec 091, "Correção e validação").
+func validarFragmentos(base *conhecimento.Servico) acervo.ValidarBase {
+	return func(ctx context.Context, tenant pgtype.UUID, arquivo string) (any, error) {
+		return base.ValidarFragmentos(ctx, tenant, arquivo)
+	}
+}
+
 // tarefaDoFragmento lê o ID do cabeçalho "[Tarefa <id>]" que a indexação põe em cada fragmento (spec 091, item 3).
 var tarefaDoFragmento = regexp.MustCompile(`^\[Tarefa ([0-9a-z]+)\]`)
 

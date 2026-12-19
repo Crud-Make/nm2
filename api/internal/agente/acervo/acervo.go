@@ -34,7 +34,8 @@ abrir links". Listar, inventariar ou ver o que tem numa pasta (inteira, com subp
 e, enquanto vier cursor, chame de novo com ele até acabar; não há limite de itens. Abrir, ler ou resumir um documento:
 chame ler_documento (fonteId, link ou nome) e peça parte 2, 3... até a última antes de concluir; se vierem candidatos,
 escolha pelo contexto ou pergunte qual. Auditar, conferir ou contar quantos arquivos de uma pasta entraram na base:
-chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame importar_pasta_drive com o mesmo link. Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
+chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame importar_pasta_drive com o mesmo link. Validar ou conferir fragmentos, partes ou IDs das tarefas: chame validar_fragmentos (com o arquivo, se citado).
+Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
 ` + equipe.Regras
@@ -110,6 +111,7 @@ type Agente struct {
 	drive     Drive       // nil: escritório sem o módulo do Drive
 	leitor    LeitorDrive // nil: sem listar_pasta_drive e ler_documento
 	auditoria AuditarBase // nil: sem auditar_acervo
+	validacao ValidarBase // nil: sem validar_fragmentos
 }
 
 // ComDrive liga as ferramentas do Drive conectado.
@@ -241,12 +243,10 @@ func (a *Agente) chamarDoDrive(ctx context.Context, c ia.Chamada, p equipe.Pedid
 		r, ok = a.chamarLeitura(ctx, c, p)
 	case a.leitor != nil && c.Nome == AuditarPastaDrive.Nome:
 		r, ok = a.chamarAuditoria(ctx, c, p)
-	case a.auditoria != nil && c.Nome == AuditarAcervo.Nome:
-		r, ok = a.chamarAuditoriaAcervo(ctx, c, p)
 	case a.pasta != nil && c.Nome == ImportarPastaDrive.Nome:
 		r, ok = a.pasta.chamar(ctx, c, p), true
 	default:
-		return r, false, false
+		return a.chamarConferencia(ctx, c, p)
 	}
 	return r, ok, true
 }
@@ -265,6 +265,9 @@ func (a *Agente) ferramentas() ([]ia.Ferramenta, int) {
 	}
 	if a.auditoria != nil {
 		fs = append(fs, AuditarAcervo)
+	}
+	if a.validacao != nil {
+		fs = append(fs, ValidarFragmentos)
 	}
 	return fs, passos
 }
