@@ -27,15 +27,6 @@ func TestIDsDoClickUp(t *testing.T) {
 	}
 }
 
-func TestComLiterais_TopoSemRepetirNoLimite(t *testing.T) {
-	r := Resultado{Itens: []Trecho{{Conteudo: "a", Nota: 0.9}, {Conteudo: "id", Nota: 0.1}, {Conteudo: "b", Nota: 0.5}}}
-	got := comLiterais([]Trecho{{Conteudo: "id", Nota: 1}}, r, 2)
-	if len(got.Itens) != 2 || got.Itens[0].Conteudo != "id" || got.Itens[0].Nota != 1 || got.Itens[1].Conteudo != "a" ||
-		got.MelhorNota == nil || *got.MelhorNota != 1 {
-		t.Fatalf("resultado = %+v", got)
-	}
-}
-
 // Spec 091: o ID no meio do texto, com cosseno 0 (o falso dá vetores ortogonais), volta pela busca literal, no tenant
 // e fora do atendimento quando o material é interno.
 func TestBuscar_IDDoClickUpComCossenoBaixo(t *testing.T) {
@@ -98,5 +89,20 @@ func TestBuscar_PorPalavraComCossenoBaixoNaoECortado(t *testing.T) {
 	r, err := b.s.Buscar(t.Context(), b.a.TenantID, "", "Joaquim", 5, true)
 	if err != nil || len(r.Itens) != 1 || r.Itens[0].Nota >= Limiar {
 		t.Fatalf("itens = %+v (%v)", r.Itens, err)
+	}
+}
+
+// A menção vai ao topo marcada, a cópia dela na híbrida (mesmo conteúdo normalizado) não repete e o corte é no limite.
+func TestComMencoes(t *testing.T) {
+	m := Trecho{Conteudo: "Pacientes com covid19.", Nota: 1, Fonte: "a", Mencao: true}
+	r := Resultado{Itens: []Trecho{{Conteudo: "pacientes  com COVID19.", Nota: 0.9, Fonte: "b"}, {Conteudo: "x", Nota: 0.8},
+		{Conteudo: "y", Nota: 0.7}}, Limiar: Limiar}
+	got := comMencoes([]Trecho{m}, r, 2)
+	if len(got.Itens) != 2 || got.Itens[0] != m || got.Itens[1].Conteudo != "x" || got.Itens[1].Mencao ||
+		got.MelhorNota == nil || *got.MelhorNota != 1 {
+		t.Fatalf("resultado = %+v", got)
+	}
+	if sem := comMencoes(nil, r, 2); len(sem.Itens) != 3 || sem.MelhorNota != nil {
+		t.Fatalf("sem menção mudou a híbrida: %+v", sem)
 	}
 }

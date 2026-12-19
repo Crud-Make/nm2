@@ -219,3 +219,19 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
 ORDER BY f.nome, t.posicao
 LIMIT sqlc.arg(k);
+
+-- name: BuscarTrechosPorTarefa :many
+-- Spec 091, 2ª rodada, item 1: pergunta com ID do ClickUp lê os trechos pelo tarefa_id (filtro exato, índice
+-- (tenant_id, tarefa_id) da 0221, sem embedding), na ordem dos IDs da pergunta, por fonte e parte. Mesmo filtro da BuscarTrechos.
+SELECT t.conteudo, t.posicao, coalesce(t.tarefa_id, '')::text AS tarefa_id, f.id AS fonte_id, f.nome AS fonte_nome
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
+  AND t.tarefa_id = ANY (sqlc.arg(ids)::text[])
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+ORDER BY array_position(sqlc.arg(ids)::text[], t.tarefa_id), f.nome, t.posicao
+LIMIT sqlc.arg(k);

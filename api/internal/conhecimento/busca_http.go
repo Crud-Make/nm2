@@ -35,7 +35,8 @@ func (s *Servico) buscarHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "buscar", err)
 		return
 	}
-	resposta := map[string]any{"itens": res.Itens, "limiar": res.Limiar}
+	// O modo ID volta até 30 trechos; a rota segue o contrato (até limite, no máximo 10).
+	resposta := map[string]any{"itens": res.Itens[:min(len(res.Itens), limite)], "limiar": res.Limiar}
 	if res.MelhorNota != nil {
 		resposta["melhorNota"] = *res.MelhorNota
 	}

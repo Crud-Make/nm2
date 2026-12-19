@@ -80,6 +80,7 @@ type Trecho struct {
 	Tarefa   string  `json:"tarefa,omitempty"` // ID da tarefa do ClickUp, lido do cabeçalho do fragmento (spec 091)
 	// LinkTarefa abre a tarefa importada no NM (spec 091, item 6); vazio quando a tarefa não foi importada.
 	LinkTarefa string `json:"linkTarefa,omitempty"`
+	Mencao     bool   `json:"-"` // só cita o ID da pergunta: o aviso vai no conteúdo (comAvisoDeMencao)
 }
 
 // NomeDaFonte entra no registro das consultas (equipe.ComFonte).
@@ -162,6 +163,7 @@ func preparar(ts []Trecho) []Trecho {
 	for i := range ts {
 		ts[i].Conteudo = semCredencial(ts[i].Conteudo)
 		ts[i].Tarefa = tarefaDe(ts[i].Conteudo)
+		ts[i].Conteudo = comAvisoDeMencao(ts[i])
 	}
 	return ts
 }
