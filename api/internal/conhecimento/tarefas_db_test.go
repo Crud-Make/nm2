@@ -2,7 +2,10 @@ package conhecimento
 
 import (
 	"slices"
+	"strings"
 	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Spec 091, itens 3, 4 e 8: o Markdown do ClickUp grava tarefa_id em cada trecho, a credencial vai mascarada e a
@@ -98,4 +101,62 @@ func TestRefragmentar_SoDriveNoFragmentadorAntigo(t *testing.T) {
 	if b.falso.chamadas.Load() == antes || f.Estado != estadoPronta || f.FragmentadorAtivo != fragmentadorAtual {
 		t.Fatalf("reindexação: estado %s, fragmentador %d", f.Estado, f.FragmentadorAtivo)
 	}
+}
+
+// Spec 091, 3ª rodada: o export com marcador grava o tarefa_id de cada trecho pelo marcador, sem o marcador e sem a
+// credencial no conteúdo (ID "pin…" incluído); a fonte do Drive no fragmentador 3 volta para a fila e refaz os trechos.
+func TestIndexar_TarefaIDPeloMarcadorERefragmentar(t *testing.T) {
+	b := novaBase(t)
+	texto := exportClickUp + "<!-- registro-clickup:pinx8k2a -->\n#### Acesso ao PJe\nsenha: Segredo@123\n"
+	fonte := b.indexada(t, b.a, "Drive · clientes/exemplo.md", tipoDocumento, texto)
+	quero := []string{"", "86adx58y4", "86akgu78y", "pinx8k2a"}
+	if ids := tarefaIDsAtivos(t, b, fonte); !slices.Equal(ids, quero) {
+		t.Fatalf("tarefa_ids = %q", ids)
+	}
+	if _, err := b.pool.Exec(t.Context(), `UPDATE versoes_conhecimento v SET fragmentador = 3 FROM fontes_conhecimento f
+		WHERE f.tenant_id = v.tenant_id AND f.versao_ativa_id = v.id AND f.id = $1`, fonte); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.pool.Exec(t.Context(), `UPDATE trechos_conhecimento SET tarefa_id = NULL WHERE tenant_id = $1`, b.a.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.s.Refragmentar(t.Context(), 1000); err != nil {
+		t.Fatal(err)
+	}
+	if e := b.estado(t, b.a, fonte); e != estadoIndexando {
+		t.Fatalf("a fonte no fragmentador 3 ficou %s", e)
+	}
+	if err := b.s.Indexar(t.Context(), b.a.TenantID, fonte); err != nil {
+		t.Fatal(err)
+	}
+	if ids := tarefaIDsAtivos(t, b, fonte); !slices.Equal(ids, quero) {
+		t.Fatalf("depois de refragmentar, tarefa_ids = %q", ids)
+	}
+}
+
+// tarefaIDsAtivos lê o tarefa_id dos trechos da versão ativa da fonte, falhando se algum tem credencial ou marcador.
+func tarefaIDsAtivos(t *testing.T, b base, fonte pgtype.UUID) []string {
+	t.Helper()
+	rows, err := b.pool.Query(t.Context(), `SELECT coalesce(t.tarefa_id, ''), t.conteudo FROM trechos_conhecimento t
+		JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+		WHERE f.tenant_id = $1 AND f.id = $2 ORDER BY t.posicao`, b.a.TenantID, fonte)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var ids []string
+	for rows.Next() {
+		var id, conteudo string
+		if err := rows.Scan(&id, &conteudo); err != nil {
+			t.Fatal(err)
+		}
+		if TemCredencial(conteudo) || strings.Contains(conteudo, "registro-clickup") || strings.Contains(conteudo, "Segredo@123") {
+			t.Errorf("trecho gravado com credencial ou marcador: %q", conteudo)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return ids
 }
