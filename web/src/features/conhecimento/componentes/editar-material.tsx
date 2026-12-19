@@ -8,7 +8,7 @@ import {
   type Material,
 } from "../api/conhecimento";
 import { mensagemDoErro, podeEditarTexto } from "../formatacao";
-import { CampoNome, CampoTexto } from "./campos";
+import { CampoNome, CampoSoDirecao, CampoTexto } from "./campos";
 
 interface Props {
   material: Material;
@@ -19,6 +19,7 @@ interface Props {
 function useEdicao({ material, aoFechar }: Props) {
   const [nome, setNome] = useState(material.nome);
   const [texto, setTexto] = useState("");
+  const [soDirecao, setSoDirecao] = useState(material.restritaDirecao);
   const editar = useEditarMaterial(material.id);
   const nomeNovo = nome.trim();
   const mudanca: Edicao = {
@@ -26,6 +27,9 @@ function useEdicao({ material, aoFechar }: Props) {
       ? { nome: nomeNovo }
       : {}),
     ...(texto.trim() !== "" ? { texto } : {}),
+    ...(soDirecao !== material.restritaDirecao
+      ? { restritaDirecao: soDirecao }
+      : {}),
   };
   function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -36,6 +40,8 @@ function useEdicao({ material, aoFechar }: Props) {
     setNome,
     texto,
     setTexto,
+    soDirecao,
+    setSoDirecao,
     editar,
     temMudanca: Object.keys(mudanca).length > 0,
     salvar,
@@ -65,6 +71,11 @@ export function EditarMaterial(props: Props) {
           aoMudar={e.setTexto}
         />
       )}
+      <CampoSoDirecao
+        id={`so-direcao-${material.id}`}
+        valor={e.soDirecao}
+        aoMudar={e.setSoDirecao}
+      />
       {e.editar.isError && (
         <p role="alert" className="text-sm text-destructive">
           {mensagemDoErro(

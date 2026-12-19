@@ -119,7 +119,7 @@ describe("TelaDoConhecimento", () => {
       tipo: "documento" as const,
       estado: "falhou" as const,
       criadaEm: "2026-10-20T13:00:00Z",
-      atualizadaEm: "2026-10-20T13:00:00Z",
+      atualizadaEm: "2026-10-20T13:00:00Z", restritaDirecao: false,
     };
     servidor.use(...criarHandlersDoConhecimento({ materiais: [falhou] }));
     montar(true);

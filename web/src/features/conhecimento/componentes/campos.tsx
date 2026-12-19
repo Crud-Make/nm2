@@ -59,3 +59,25 @@ export function CampoTexto({ id, rotulo, valor, faq, aoMudar }: PropsDoTexto) {
     </div>
   );
 }
+
+export function CampoSoDirecao({
+  id,
+  valor,
+  aoMudar,
+}: {
+  id: string;
+  valor: boolean;
+  aoMudar: (v: boolean) => void;
+}) {
+  return (
+    <label htmlFor={id} className="flex items-center gap-2 text-sm">
+      <input
+        id={id}
+        type="checkbox"
+        checked={valor}
+        onChange={(e) => aoMudar(e.target.checked)}
+      />
+      Só a direção
+    </label>
+  );
+}
