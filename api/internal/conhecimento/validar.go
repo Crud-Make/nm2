@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -12,15 +13,25 @@ import (
 // Validacao compara o original de cada fonte com os trechos gravados (spec 091, "Correção e validação"); só leitura,
 // nunca leva valor de credencial.
 type Validacao struct {
-	FontesConferidas int                 `json:"fontesConferidas"`
-	FontesOK         int                 `json:"fontesOk"`
-	FontesPuladas    int                 `json:"fontesPuladas"` // áudio, foto ou PDF digitalizado: o original pede o modelo
-	Trechos          int                 `json:"trechos"`
-	TrechosComTarefa int                 `json:"trechosComTarefa"`
-	Problemas        map[string]int      `json:"problemas"`
-	Fontes           []FonteValidada     `json:"fontes"`
-	Exemplos         []ProblemaFragmento `json:"exemplos"`
-	Parcial          bool                `json:"parcial"`
+	FontesConferidas int                  `json:"fontesConferidas"`
+	FontesOK         int                  `json:"fontesOk"`
+	FontesPuladas    int                  `json:"fontesPuladas"` // áudio, foto ou PDF digitalizado: o original pede o modelo
+	Trechos          int                  `json:"trechos"`
+	TrechosComTarefa int                  `json:"trechosComTarefa"`
+	Problemas        map[string]int       `json:"problemas"`
+	Fontes           []FonteValidada      `json:"fontes"`
+	Exemplos         []ProblemaFragmento  `json:"exemplos"`
+	Parcial          bool                 `json:"parcial"`
+	Duplicidades     Duplicidades         `json:"duplicidades"`
+	Titulos          ConferenciaDeTitulos `json:"titulos"` // preenchida por quem lê as tarefas importadas (cmd/nm)
+}
+
+// ConferenciaDeTitulos conta as tarefas do acervo cujo título do cabeçalho foi conferido com o da tarefa importada do
+// ClickUp, as diferentes e as sem tarefa importada no NM (spec 091, 2ª rodada).
+type ConferenciaDeTitulos struct {
+	Conferidos    int `json:"conferidos"`
+	Diferentes    int `json:"diferentes"`
+	SemTarefaNoNM int `json:"semTarefaNoNM"`
 }
 
 // FonteValidada é a conta de uma fonte.
@@ -34,12 +45,40 @@ type FonteValidada struct {
 
 // ProblemaFragmento é um exemplo de problema; Parte começa em 1 (0 quando a tarefa não tem trecho).
 type ProblemaFragmento struct {
-	Fonte        string   `json:"fonte"`
-	Parte        int      `json:"parte"`
-	Tarefa       string   `json:"tarefa,omitempty"`
-	Tipo         string   `json:"tipo"`
-	IDsEstranhos []string `json:"idsEstranhos,omitempty"`
-	UltimaLinha  string   `json:"ultimaLinha,omitempty"`
+	Fonte          string   `json:"fonte"`
+	Parte          int      `json:"parte"`
+	Tarefa         string   `json:"tarefa,omitempty"`
+	Tipo           string   `json:"tipo"`
+	IDsEstranhos   []string `json:"idsEstranhos,omitempty"`
+	UltimaLinha    string   `json:"ultimaLinha,omitempty"`
+	TituloEsperado string   `json:"tituloEsperado,omitempty"`
+	TituloNoTrecho string   `json:"tituloNoTrecho,omitempty"`
+	OutrasFontes   []string `json:"outrasFontes,omitempty"`
+}
+
+// AnotarProblema soma o problema na conta por tipo e na da fonte dele, se já conferida (a fonte sem problema deixa de
+// contar em FontesOK), e guarda o exemplo dentro do teto de 50.
+func (v *Validacao) AnotarProblema(p ProblemaFragmento) {
+	v.Problemas[p.Tipo]++
+	if i := slices.IndexFunc(v.Fontes, func(f FonteValidada) bool { return f.Nome == p.Fonte }); i >= 0 {
+		if semProblema(v.Fontes[i].Problemas) {
+			v.FontesOK--
+		}
+		v.Fontes[i].Problemas[p.Tipo]++
+	}
+	if len(v.Exemplos) < maxExemplosDeFragmentos {
+		v.Exemplos = append(v.Exemplos, p)
+	}
+}
+
+// semProblema diz se a conta da fonte só tem o aviso de refragmentar (que não tira a fonte de FontesOK).
+func semProblema(conta map[string]int) bool {
+	for tipo := range conta {
+		if tipo != AvisoRefragmentar {
+			return false
+		}
+	}
+	return true
 }
 
 // fonteAValidar é a fonte com versão ativa que entra na conferência.
@@ -50,10 +89,16 @@ type fonteAValidar struct {
 	fragmentador      int16
 }
 
-// ValidarFragmentos confere as fontes do tenant (filtro: trecho do nome; vazio: as com tarefa e as do Drive). Prazo
-// estourado devolve o que já conferiu com Parcial.
+// ValidarFragmentos confere as fontes do tenant (filtro: trecho do nome; vazio: as com tarefa e as do Drive) e as
+// duplicidades do escritório inteiro, que vêm antes por serem uma consulta só. Prazo estourado devolve o que já
+// conferiu com Parcial.
 func (s *Servico) ValidarFragmentos(ctx context.Context, tenant pgtype.UUID, filtroNome string) (Validacao, error) {
 	v := Validacao{Problemas: map[string]int{}, Fontes: []FonteValidada{}, Exemplos: []ProblemaFragmento{}}
+	d, err := s.Duplicidades(ctx, tenant)
+	if err != nil {
+		return v, err
+	}
+	v.Duplicidades = d
 	fontes, err := s.fontesAValidar(ctx, tenant, filtroNome)
 	if err != nil {
 		return v, err
