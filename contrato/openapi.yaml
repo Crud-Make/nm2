@@ -2712,6 +2712,7 @@ components:
         parcial: { type: boolean }
         duplicidades:
           type: object
+          description: calculado no acervo inteiro do escritório; ignora o filtro arquivo
           required: [tarefasEmVariasFontes, trechosRepetidos, exemplos]
           properties:
             tarefasEmVariasFontes: { type: integer }
@@ -2728,7 +2729,7 @@ components:
                   trechos: { type: integer }
         titulos:
           type: object
-          description: título do cabeçalho de cada tarefa conferido com o da tarefa importada do ClickUp
+          description: título do cabeçalho de cada tarefa conferido com o da tarefa importada do ClickUp; acervo inteiro, ignora o filtro arquivo
           required: [conferidos, diferentes, semTarefaNoNM]
           properties:
             conferidos: { type: integer }
