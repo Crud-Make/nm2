@@ -9,6 +9,7 @@ import { erroAoSalvar, estadoEmFrase } from "../formatacao";
 
 // o Google pede os dois valores juntos; sem teste no provedor, passa a valer quando o servidor reinicia
 export function ChaveDoGoogle({ chaves }: { chaves: Chave[] }) {
+  const pendente = chaves.find((c) => c.estado !== "configurada");
   const idCampo = useId();
   const segredoCampo = useId();
   const [clienteId, setClienteId] = useState("");
@@ -41,7 +42,7 @@ export function ChaveDoGoogle({ chaves }: { chaves: Chave[] }) {
           Google <span className="font-normal text-muted-foreground">— Gmail, Drive e Agenda</span>
         </h2>
         <span className={configurado ? "text-sm font-medium" : "text-sm font-medium text-destructive"}>
-          {configurado ? "Configurada" : estadoEmFrase(chaves.find((c) => c.estado !== "configurada") ?? chaves[0])}
+          {configurado ? "Configurada" : pendente ? estadoEmFrase(pendente) : "Faltando"}
         </span>
       </div>
       <p className="text-sm text-muted-foreground">

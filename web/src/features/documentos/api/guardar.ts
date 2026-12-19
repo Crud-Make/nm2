@@ -8,7 +8,8 @@ export type PastaEncontrada = components["schemas"]["ClienteDaCarteira"];
 // o que o "Guardar na pasta" mostra da pasta: vale a da busca ou a já aberta (spec 071, item 14)
 export type PastaDoGuardar = Pick<PastaEncontrada, "id" | "nome" | "cpfCnpj" | "area">;
 export type ItemPendente = components["schemas"]["ItemBarema"];
-export type OrigemDoDocumento = components["schemas"]["AnexoCliente"]["origem"];
+// Só as origens que o upload aceita; "importacao" e "agente" vêm do servidor.
+export type OrigemDoDocumento = Exclude<components["schemas"]["AnexoCliente"]["origem"], "importacao" | "agente">;
 
 // pasta por nome ou CPF (NM ONE GuardarNaPasta.tsx:52-62); a busca é do servidor
 export function usePastas(busca: string) {

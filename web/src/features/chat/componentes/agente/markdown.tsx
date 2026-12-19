@@ -47,12 +47,12 @@ function blocos(texto: string): Bloco[] {
     const item = /^(?:([-*•])|\d+[.)])\s+(.*)$/.exec(t);
     if (t === "") out.push({ tipo: "paragrafo", linhas: [] });
     else if (titulo)
-      out.push({ tipo: "titulo", nivel: titulo[1].length, texto: titulo[2] });
+      out.push({ tipo: "titulo", nivel: (titulo[1] ?? "").length, texto: titulo[2] ?? "" });
     else if (item) {
       const ordenada = item[1] === undefined;
       if (ultimo?.tipo === "lista" && ultimo.ordenada === ordenada)
-        ultimo.itens.push(item[2]);
-      else out.push({ tipo: "lista", ordenada, itens: [item[2]] });
+        ultimo.itens.push(item[2] ?? "");
+      else out.push({ tipo: "lista", ordenada, itens: [item[2] ?? ""] });
     } else if (ultimo?.tipo === "paragrafo") ultimo.linhas.push(t);
     else out.push({ tipo: "paragrafo", linhas: [t] });
   }

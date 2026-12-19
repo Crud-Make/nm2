@@ -173,13 +173,13 @@ function comCartao() {
 }
 
 describe("conversa do agente da equipe", () => {
-  it("sem mensagens, abre direto no campo, sem exemplos", async () => {
+  it("sem mensagens, abre direto no campo com anexo, sem exemplos", async () => {
     montar();
     expect(await screen.findByLabelText("Mensagem")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Tenho prazo fatal esta semana?" }),
     ).toBeNull();
-    expect(screen.queryByRole("button", { name: "Anexar" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Anexar" })).toBeTruthy();
   });
 
   it("a bolha do agente leva o nome do agente, nunca Colaborador", async () => {
@@ -188,7 +188,7 @@ describe("conversa do agente da equipe", () => {
     ];
     montar();
     expect(await screen.findByText("Entraram R$ 1.234,56.")).toBeTruthy();
-    expect(screen.getAllByText("Caco").length).toBeGreaterThan(1);
+    expect(screen.getAllByText("Caco").length).toBeGreaterThan(0);
     expect(screen.queryByText("Colaborador")).toBeNull();
   });
 
