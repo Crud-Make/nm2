@@ -1,0 +1,60 @@
+package acervo
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// VerTarefaClickUp lê uma tarefa do ClickUp pelo ID, com filtro exato no banco e sem embedding (spec 091, 3ª rodada,
+// item 3); a busca por significado (consultar_acervo) continua para a pesquisa ampla.
+var VerTarefaClickUp = ia.Ferramenta{
+	Nome: "ver_tarefa_clickup",
+	Descricao: "Lê UMA tarefa do ClickUp pelo ID, completa e exata: metadados, todos os comentários, anexos, histórico e " +
+		"o texto do acervo. Use sempre que a pergunta trouxer o ID de uma tarefa.",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{
+		"id":{"type":"string","minLength":1,"maxLength":40,"description":"ID da tarefa no ClickUp, ex. 86adx58y4"}}}`),
+}
+
+// TarefaPorIDBase lê a tarefa do tenant pelo ID do ClickUp (a importada no NM e o texto do acervo), já mascarada;
+// devolve ErrTarefaNaoEncontrada quando nenhum dos dois a tem.
+type TarefaPorIDBase func(ctx context.Context, tenant pgtype.UUID, id string) (any, error)
+
+// ErrTarefaNaoEncontrada é o ID que não está no NM nem no acervo do tenant.
+var ErrTarefaNaoEncontrada = errors.New("acervo: tarefa não encontrada no NM nem no acervo")
+
+// idDeTarefa é o ID do ClickUp como o marcador do export o aceita (controladoria/clickup_ler.go:21), até 40 caracteres.
+var idDeTarefa = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
+// limiteVerTarefa cabe no laço do chat (equipe.Timeout): são só leituras no banco.
+const limiteVerTarefa = 20 * time.Second
+
+// chamarVerTarefa roda ver_tarefa_clickup pelo tenant de quem pergunta; ok diz se a tarefa veio (conta como material
+// achado). O ID que não existe volta dito assim, nunca inventado.
+func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p equipe.Pedido) (ia.Resultado, bool) {
+	t := p.Quem.TenantID
+	var e struct{ ID string }
+	if json.Unmarshal(c.Entrada, &e) != nil {
+		return equipe.Recusar(ctx, c.Nome, t, "Informe o ID da tarefa do ClickUp."), false
+	}
+	id := strings.TrimPrefix(strings.TrimSpace(e.ID), "#") // o ClickUp mostra o ID como #86adx58y4
+	if !idDeTarefa.MatchString(id) {
+		return equipe.Recusar(ctx, c.Nome, t, "Informe só o ID da tarefa do ClickUp (letras, dígitos, - ou _, até 40), ex. 86adx58y4."), false
+	}
+	ctx, cancelar := context.WithTimeout(ctx, limiteVerTarefa)
+	defer cancelar()
+	r, err := base(ctx, t, id)
+	if errors.Is(err, ErrTarefaNaoEncontrada) {
+		naoAchada := map[string]string{"id": id, "resultado": "tarefa " + id + " não encontrada no NM nem no acervo"}
+		return equipe.Devolver(ctx, c.Nome, t, naoAchada, nil, ""), false
+	}
+	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui ler a tarefa agora; diga isso à pessoa."), err == nil
+}
