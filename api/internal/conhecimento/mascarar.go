@@ -24,7 +24,11 @@ func mascararSenhas(texto string) string {
 
 // credencial é o mesmo padrão da sanitização do acervo (agente/acervo, semCredencial): "senha: valor", "token=valor",
 // "chave do PJe - valor" e afins. Copiado, não importado: o conhecimento não depende do agente (spec 091, item 8).
-var credencial = regexp.MustCompile(`(?i)\b(senha|password|pass|token|chave|login\s*/\s*senha|pin)(\s*(?:do|da|de)?\s*[\wÀ-ú]{0,20})?\s*[:=–-]\s*\S+`)
+var credencial = regexp.MustCompile(`(?i)\b(senha|password|pass|token|chave|login\s*/\s*senha|pin)(\s*(?:do|da|de)?\s*[\wÀ-ú.]{0,20})?\s*[:=–-]\s*\S+`)
+
+// senhaGov pega as anotações do escritório sem ":" depois de "senha": "gov.br: <cpf> / <senha>" (o CPF fica, o acervo
+// busca por ele) e "senha gov <valor>". O "[" de fora deixa a máscara idempotente.
+var senhaGov = regexp.MustCompile(`(?i)(\bgov\.?br\s*[:=–-]\s*[^\s/]+\s*/\s*|\bsenha\s+(?:d[oa]\s+)?gov(?:\.br)?\s+)[^\s\[]\S*`)
 
 // CredencialRemovida é o marcador que fica no lugar do valor; a auditoria conta o que ainda não foi trocado.
 const CredencialRemovida = "[CREDENCIAL_REMOVIDA]" //nolint:gosec // marcador que substitui o valor, não é credencial
@@ -46,7 +50,8 @@ func mascararCredenciais(texto string) string {
 
 // mascararTexto aplica as duas máscaras a um texto sem marcador.
 func mascararTexto(texto string) string {
-	return credencial.ReplaceAllString(mascararSenhas(texto), "$1$2: "+CredencialRemovida)
+	t := credencial.ReplaceAllString(mascararSenhas(texto), "$1$2: "+CredencialRemovida)
+	return senhaGov.ReplaceAllString(t, "${1}"+CredencialRemovida)
 }
 
 // TemCredencial diz se o texto ainda traz o valor de uma credencial (o marcador não conta).
@@ -54,10 +59,10 @@ func TemCredencial(texto string) bool {
 	return mascararCredenciais(texto) != texto
 }
 
-// MascararSenhasExistentes aplica a máscara nos trechos já gravados de todos os escritórios e refaz o embedding só dos
+// MascararSenhasExistentes aplica a máscara da indexação (mascararCredenciais) nos trechos já gravados de todos os escritórios e refaz o embedding só dos
 // que mudaram, um por vez (VPS de 2 GB). Devolve quantos mudaram. Uso único pelo comando nm mascarar-senhas.
 func (s *Servico) MascararSenhasExistentes(ctx context.Context) (int, error) {
-	rows, err := s.pool.Query(ctx, `SELECT id, conteudo FROM trechos_conhecimento WHERE conteudo ~* '(senha|password|passwd|pwd)[^\n:=]{0,30}[:=]'`)
+	rows, err := s.pool.Query(ctx, `SELECT id, conteudo FROM trechos_conhecimento WHERE conteudo ~* '(senha|password|passwd|pwd|pass|token|chave|pin|gov\.?br)'`)
 	if err != nil {
 		return 0, fmt.Errorf("listar trechos com senha: %w", err)
 	}
@@ -74,7 +79,7 @@ func (s *Servico) MascararSenhasExistentes(ctx context.Context) (int, error) {
 	}
 	mudaram := 0
 	for _, t := range lista {
-		novo := mascararSenhas(t.conteudo)
+		novo := mascararCredenciais(t.conteudo)
 		if novo == t.conteudo {
 			continue
 		}
