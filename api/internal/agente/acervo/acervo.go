@@ -5,12 +5,12 @@ package acervo
 import (
 	"context"
 	"encoding/json"
-	"regexp"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -96,13 +96,9 @@ const maxTokens = 16000
 // SemAcervo é a resposta fixa quando nenhuma busca trouxe trecho: o modelo não responde com o que "sabe".
 const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do assunto no escritório."
 
-// credencial pega "senha: valor", "token=valor" e afins; o valor vira o marcador da sanitização do acervo.
-var credencial = regexp.MustCompile(`(?i)\b(senha|password|pass|token|chave|login\s*/\s*senha|pin)(\s*(?:do|da|de)?\s*[\wÀ-ú]{0,20})?\s*[:=–-]\s*\S+`)
-
-// semCredencial troca o valor de toda credencial do trecho antes de chegar ao modelo (guardrail, não só prompt).
-func semCredencial(t string) string {
-	return credencial.ReplaceAllString(t, "$1$2: [CREDENCIAL_REMOVIDA]")
-}
+// semCredencial troca o valor de toda credencial do trecho antes de chegar ao modelo (guardrail, não só prompt); a
+// indexação já grava mascarado, isto cobre o trecho antigo e o documento lido ao vivo.
+var semCredencial = conhecimento.MascararCredenciais
 
 // Agente busca no acervo e conversa pelo modelo.
 type Agente struct {
