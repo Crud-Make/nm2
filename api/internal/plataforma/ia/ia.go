@@ -35,6 +35,8 @@ var (
 	ErrIndisponivel = errors.New("ia: provedor indisponível")
 	// ErrRecusado é o modelo recusando o pedido por política; a Resposta volta com o Uso para gravar o custo.
 	ErrRecusado = errors.New("ia: o modelo recusou o pedido")
+	// ErrPedidoInvalido é o 400/4xx de pedido que a API nunca vai aceitar (imagem grande demais etc.): não retentar.
+	ErrPedidoInvalido = errors.New("ia: pedido recusado pela API")
 	// ErrPesquisaWebDesligada é o 400 da conta com a pesquisa web desligada pelo administrador (decisão 022).
 	ErrPesquisaWebDesligada = errors.New("ia: pesquisa web desligada na conta")
 )

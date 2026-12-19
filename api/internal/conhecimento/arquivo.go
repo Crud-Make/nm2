@@ -88,17 +88,22 @@ func partesOffice(dados []byte) []*zip.File {
 	var partes []*zip.File
 	for _, f := range z.File {
 		if f.Name == "word/document.xml" || f.Name == "xl/sharedStrings.xml" || f.Name == "content.xml" ||
-			strings.HasPrefix(f.Name, "xl/worksheets/sheet") || strings.HasPrefix(f.Name, "ppt/slides/slide") {
+			strings.HasPrefix(f.Name, "xl/worksheets/sheet") || strings.HasPrefix(f.Name, "ppt/slides/slide") ||
+			strings.HasPrefix(f.Name, "ppt/notesSlides/notesSlide") {
 			partes = append(partes, f)
 		}
 	}
-	// Slides na ordem do número (slide2 antes de slide10), não na do zip.
+	// Slides na ordem do número (slide2 antes de slide10), não na do zip; anotações depois dos slides.
 	slices.SortStableFunc(partes, func(a, b *zip.File) int { return numeroSlide(a.Name) - numeroSlide(b.Name) })
 	return partes
 }
 
-// numeroSlide é o N de ppt/slides/slideN.xml; 0 para as outras partes.
+// numeroSlide é o N de ppt/slides/slideN.xml (1e6+N nas anotações); 0 para as outras partes.
 func numeroSlide(nome string) int {
+	if n, ok := strings.CutPrefix(nome, "ppt/notesSlides/notesSlide"); ok {
+		i, _ := strconv.Atoi(strings.TrimSuffix(n, ".xml"))
+		return 1_000_000 + i
+	}
 	n, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(nome, "ppt/slides/slide"), ".xml"))
 	return n
 }

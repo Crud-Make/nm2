@@ -59,6 +59,10 @@ func (s *Servico) textoDaMidia(ctx context.Context, tenant pgtype.UUID, tipo, mi
 		return "", &recusaArquivo{detalhe: "Leitura de foto e áudio não está ligada neste servidor."}
 	}
 	if tipo == tipoImagem {
+		mime, dados, err := reduzirImagem(mime, dados)
+		if err != nil {
+			return "", err
+		}
 		return s.midia.LerImagem(ctx, tenant, mime, dados)
 	}
 	return s.midia.Transcrever(ctx, tenant, nome, dados)

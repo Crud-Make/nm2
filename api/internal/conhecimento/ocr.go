@@ -34,6 +34,9 @@ func (e *semTextoPorque) Error() string { return "sem texto: " + e.detalhe }
 // Unwrap deixa quem só conhece errSemTexto (validar) tratar como sem texto.
 func (e *semTextoPorque) Unwrap() error { return errSemTexto }
 
+// SemTexto é o erro do leitor de mídia que deixa a fonte sem_texto com o motivo, sem nova tentativa.
+func SemTexto(motivo string) error { return &semTextoPorque{detalhe: motivo} }
+
 var rePaginas = regexp.MustCompile(`(?m)^Pages:\s+(\d+)`)
 
 // lerPDFEscaneado conta as páginas, divide em partes e junta a transcrição de cada uma.

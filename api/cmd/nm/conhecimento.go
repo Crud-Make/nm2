@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
@@ -76,6 +77,9 @@ func (l leitorDeMidia) ler(ctx context.Context, tenant pgtype.UUID, instrucao st
 	})
 	if l.somar != nil {
 		l.somar(ctx, tenant, r.Uso.CustoCentavos)
+	}
+	if errors.Is(err, ia.ErrPedidoInvalido) {
+		return "", conhecimento.SemTexto("A IA recusou o arquivo (" + anexo.Tipo + "): não dá para ler. Envie em outro formato ou menor.")
 	}
 	if err != nil {
 		return "", fmt.Errorf("ler %s: %w", anexo.Tipo, err)
