@@ -13,7 +13,7 @@ import (
 // Spec 089: auditoria e pastas permitidas sem sessão válida respondem 401, sem chegar ao módulo.
 func TestDriveAuditoriaSemSessao401(t *testing.T) {
 	mux := http.NewServeMux()
-	for _, r := range rotasDriveAuditoria(validadorRecusa{}, drive.New(nil, nil, nil, nil, nil)) {
+	for _, r := range drive.New(nil, nil, nil, nil, nil).RotasAuditoria(validadorRecusa{}) {
 		mux.Handle(r.Metodo+" "+r.Caminho, r.Handler)
 	}
 	for _, c := range []struct{ metodo, caminho, corpo string }{
