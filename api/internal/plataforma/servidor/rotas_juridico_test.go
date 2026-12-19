@@ -20,7 +20,7 @@ func init() {
 		todas = append(todas, controladoria.Rotas(v, pool, b.usuarios.Nomes)...)
 		todas = append(todas, controladoria.RotasAnexos(v, pool, nil)...)
 		todas = append(todas, producao.Rotas(v, pool, b.usuarios.Nomes)...)
-		todas = append(todas, (&producao.IAJuridica{}).Rotas(v)...)
+		todas = append(todas, (&producao.IAJuridica{Banco: pool}).Rotas(v)...)
 		todas = append(todas, producao.RotasLegislacao(v, pool, producao.NovoFundamentador(pool, nil, producao.Teto{}), nil)...)
 		todas = append(todas, audiencia.Rotas(v, pool)...)
 		todas = append(todas, rotasPautas(t, pool, b.cifra, v)...)

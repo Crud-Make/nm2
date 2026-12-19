@@ -22,7 +22,7 @@ func (m *Modulo) RotasAuditoria(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: base + "/situacao", Handler: admin(120, m.situacaoHTTP)},
 		{Metodo: http.MethodGet, Caminho: base + "/auditoria", Handler: admin(10, m.auditarHTTP)},
 		{Metodo: http.MethodGet, Caminho: base + "/pastas", Handler: admin(120, m.verPastasHTTP)},
-		{Metodo: http.MethodPut, Caminho: base + "/pastas", Handler: admin(20, m.definirPastasHTTP)},
+		{Metodo: http.MethodPut, Caminho: base + "/pastas", Handler: sessao.LimitarCorpo(16<<10, admin(20, m.definirPastasHTTP))},
 	}
 }
 

@@ -120,8 +120,9 @@ func RotasLimiteVoz(val sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}
+	gravarProtegido := sessao.Proteger(val, sessao.Gestor, limite.Novo(30, time.Minute), gravar)
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/caco/voz/limite", Handler: sessao.Proteger(val, sessao.Gestor, limite.Novo(60, time.Minute), ler)},
-		{Metodo: http.MethodPut, Caminho: "/v1/caco/voz/limite", Handler: sessao.Proteger(val, sessao.Gestor, limite.Novo(30, time.Minute), gravar)},
+		{Metodo: http.MethodPut, Caminho: "/v1/caco/voz/limite", Handler: sessao.LimitarCorpo(256, gravarProtegido)},
 	}
 }

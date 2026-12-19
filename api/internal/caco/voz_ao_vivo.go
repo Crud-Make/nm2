@@ -206,7 +206,7 @@ func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade
 func (v VozAoVivo) Rotas(val sessao.Validador) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/sessao", Handler: sessao.Proteger(val, sessao.Atendente, limite.Novo(10, time.Minute), v.sessaoHTTP)},
-		{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/ferramenta", Handler: sessao.Proteger(val, sessao.Atendente, limite.Novo(60, time.Minute), v.ferramentaHTTP)},
+		{Metodo: http.MethodPost, Caminho: "/v1/caco/voz/ferramenta", Handler: sessao.LimitarCorpo(1<<16, sessao.Proteger(val, sessao.Atendente, limite.Novo(60, time.Minute), v.ferramentaHTTP))},
 	}
 }
 
