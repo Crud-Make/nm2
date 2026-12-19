@@ -84,11 +84,11 @@ export function useSalvarConfig() {
 export function useAvaliarResposta() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (p: { id: string; nota: 1 | -1; motivo?: string }) =>
+    mutationFn: async (p: { id: string; nota: 1 | -1; motivo?: string; respostaCerta?: string }) =>
       exigir(
         await cliente.PUT("/v1/caco/mensagens/{id}/avaliacao", {
           params: { path: { id: p.id } },
-          body: { nota: p.nota, motivo: p.motivo },
+          body: { nota: p.nota, motivo: p.motivo, respostaCerta: p.respostaCerta },
         }),
         "avaliar a resposta",
       ),
