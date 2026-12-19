@@ -679,6 +679,17 @@ type Consulta struct {
 	FechadaEm       pgtype.Timestamptz
 }
 
+type ConsultasAgenteInterno struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	UsuarioID  pgtype.UUID
+	Ferramenta string
+	Resultado  string
+	Itens      int32
+	Fontes     []string
+	CriadaEm   pgtype.Timestamptz
+}
+
 type ConsultasConhecimento struct {
 	ID         pgtype.UUID
 	TenantID   pgtype.UUID
@@ -931,6 +942,10 @@ type DocumentoProducao struct {
 	AtualizadoEm      pgtype.Timestamptz
 	AudienciaID       pgtype.UUID
 	ProtocoladaEm     pgtype.Timestamptz
+	Categoria         string
+	TipoDocumento     pgtype.Text
+	Area              pgtype.Text
+	Origem            string
 }
 
 type DriveArquivo struct {
@@ -945,12 +960,13 @@ type DriveArquivo struct {
 }
 
 type DriveConta struct {
-	TenantID     pgtype.UUID
-	Endereco     string
-	TokenCifrado []byte
-	Cursor       pgtype.Timestamptz
-	ConectadaEm  pgtype.Timestamptz
-	Erro         pgtype.Text
+	TenantID         pgtype.UUID
+	Endereco         string
+	TokenCifrado     []byte
+	Cursor           pgtype.Timestamptz
+	ConectadaEm      pgtype.Timestamptz
+	Erro             pgtype.Text
+	PastasPermitidas []byte
 }
 
 type EntregasWebhook struct {
@@ -1109,22 +1125,23 @@ type FontesAgente struct {
 }
 
 type FontesConhecimento struct {
-	ID            pgtype.UUID
-	TenantID      pgtype.UUID
-	Nome          string
-	Tipo          string
-	Estado        string
-	Motivo        string
-	Texto         string
-	HashConteudo  string
-	NomeArquivo   pgtype.Text
-	VersaoAtivaID pgtype.UUID
-	CriadaPor     pgtype.UUID
-	CriadaEm      pgtype.Timestamptz
-	AtualizadaEm  pgtype.Timestamptz
-	ClienteID     pgtype.UUID
-	ProcessoID    pgtype.UUID
-	Interno       bool
+	ID              pgtype.UUID
+	TenantID        pgtype.UUID
+	Nome            string
+	Tipo            string
+	Estado          string
+	Motivo          string
+	Texto           string
+	HashConteudo    string
+	NomeArquivo     pgtype.Text
+	VersaoAtivaID   pgtype.UUID
+	CriadaPor       pgtype.UUID
+	CriadaEm        pgtype.Timestamptz
+	AtualizadaEm    pgtype.Timestamptz
+	ClienteID       pgtype.UUID
+	ProcessoID      pgtype.UUID
+	Interno         bool
+	RestritaDirecao bool
 }
 
 type FontesDeLead struct {
@@ -1270,6 +1287,17 @@ type IndicesEconomico struct {
 	Valor       pgtype.Numeric
 	Fonte       string
 	ImportadoEm pgtype.Timestamptz
+}
+
+type Informe struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Texto             string
+	AutorID           pgtype.UUID
+	ChaveIdempotencia pgtype.UUID
+	CriadoEm          pgtype.Timestamptz
+	EncerradoEm       pgtype.Timestamptz
+	EncerradoPor      pgtype.UUID
 }
 
 type ItensBarema struct {
@@ -2431,6 +2459,7 @@ type TrechosConhecimento struct {
 	Conteudo  string
 	Embedding string
 	Busca     interface{}
+	TarefaID  pgtype.Text
 }
 
 type TurnosAgente struct {
@@ -2507,6 +2536,7 @@ type VersoesConhecimento struct {
 	Tokens          int32
 	CriadaEm        pgtype.Timestamptz
 	AtivadaEm       pgtype.Timestamptz
+	Fragmentador    int16
 }
 
 type Visualizaco struct {

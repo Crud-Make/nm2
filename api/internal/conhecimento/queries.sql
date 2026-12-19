@@ -1,17 +1,18 @@
 -- name: CriarFonte :one
 -- Nome repetido entre as não arquivadas viola uq_fontes_conhecimento_nome (23505): o caso de uso responde 409.
-INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id, interno)
+INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, texto, hash_conteudo, nome_arquivo, criada_por, cliente_id, processo_id, interno, restrita_direcao)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(tipo), sqlc.arg(texto), sqlc.arg(hash_conteudo),
-        sqlc.narg(nome_arquivo), sqlc.arg(criada_por), sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.arg(interno))
+        sqlc.narg(nome_arquivo), sqlc.arg(criada_por), sqlc.narg(cliente_id), sqlc.narg(processo_id), sqlc.arg(interno), sqlc.arg(restrita_direcao))
 RETURNING *;
 
 -- name: ListarFontes :many
 -- indexada_em: quando a versão ativa foi ativada; trechos: os da versão ativa.
-SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em,
+SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND (@incluir_arquivadas::boolean OR f.estado <> 'arquivada')
+  AND (@direcao::boolean OR NOT f.restrita_direcao)
 ORDER BY f.criada_em DESC;
 
 -- name: LerFonte :one
@@ -29,6 +30,12 @@ UPDATE fontes_conhecimento
 SET nome = coalesce(sqlc.narg(nome), nome), texto = coalesce(sqlc.narg(texto), texto),
     hash_conteudo = coalesce(sqlc.narg(hash_conteudo), hash_conteudo),
     estado = 'indexando', motivo = '', atualizada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
+RETURNING *;
+
+-- name: MarcarRestritaDirecao :one
+-- Só a direção (rota admin) marca ou desmarca; não reindexa.
+UPDATE fontes_conhecimento SET restrita_direcao = sqlc.arg(restrita), atualizada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
 RETURNING *;
 
@@ -126,6 +133,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -151,6 +159,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
@@ -164,6 +173,7 @@ SELECT EXISTS (
           SELECT fa.fonte_id FROM fontes_agente fa
           WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
 );
 
 -- name: LerFontesAgente :many
@@ -222,6 +232,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
 ORDER BY f.nome, t.posicao
 LIMIT sqlc.arg(k);
 
@@ -238,5 +249,6 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
 ORDER BY array_position(sqlc.arg(ids)::text[], t.tarefa_id), f.nome, t.posicao
 LIMIT sqlc.arg(k);

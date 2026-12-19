@@ -18,11 +18,11 @@ import (
 
 // Criar grava material interno (e-mail, acervo); o agente de atendimento nunca o recebe.
 func (s *Servico) Criar(ctx context.Context, quem sessao.Identidade, nome, tipo, texto string) (Fonte, error) {
-	return s.criar(ctx, quem, nome, tipo, texto, true)
+	return s.criar(ctx, quem, nome, tipo, texto, true, false)
 }
 
 // criar grava FAQ ou texto colado em indexando e põe o job na mesma transação (spec 022, cenários 1 e 2).
-func (s *Servico) criar(ctx context.Context, quem sessao.Identidade, nome, tipo, texto string, interno bool) (Fonte, error) {
+func (s *Servico) criar(ctx context.Context, quem sessao.Identidade, nome, tipo, texto string, interno, restrita bool) (Fonte, error) {
 	if tipo == tipoFAQ && len(dividirFAQ(texto)) == 0 {
 		return Fonte{}, errFAQVazio
 	}
@@ -31,6 +31,7 @@ func (s *Servico) criar(ctx context.Context, quem sessao.Identidade, nome, tipo,
 		var err error
 		f, err = criarFonte(ctx, tx, db.CriarFonteParams{
 			TenantID: quem.TenantID, Nome: nome, Tipo: tipo, Texto: texto, HashConteudo: hashDe([]byte(texto)), CriadaPor: quem.UsuarioID, Interno: interno,
+			RestritaDirecao: restrita,
 		})
 		if err != nil {
 			return err
@@ -70,7 +71,7 @@ func hashDe(dados []byte) string {
 func deFonte(f db.FontesConhecimento) Fonte {
 	return Fonte{
 		ID: f.ID.String(), Nome: f.Nome, Tipo: f.Tipo, Estado: f.Estado, Motivo: f.Motivo, NomeArquivo: f.NomeArquivo.String,
-		CriadaEm: f.CriadaEm.Time, AtualizadaEm: f.AtualizadaEm.Time,
+		CriadaEm: f.CriadaEm.Time, AtualizadaEm: f.AtualizadaEm.Time, RestritaDirecao: f.RestritaDirecao,
 	}
 }
 
@@ -78,7 +79,7 @@ func deFonte(f db.FontesConhecimento) Fonte {
 func deLida(l db.LerFonteRow) Fonte {
 	f := deFonte(db.FontesConhecimento{
 		ID: l.ID, Nome: l.Nome, Tipo: l.Tipo, Estado: l.Estado, Motivo: l.Motivo, NomeArquivo: l.NomeArquivo,
-		CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm,
+		CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm, RestritaDirecao: l.RestritaDirecao,
 	})
 	f.Trechos, f.IndexadaEm = l.Trechos, momento(l.IndexadaEm)
 	return f

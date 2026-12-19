@@ -2622,7 +2622,7 @@ components:
     FonteConhecimento:
       type: object
       description: Material da base de conhecimento (spec 022); o texto e os trechos não saem na API
-      required: [id, nome, tipo, estado, criadaEm, atualizadaEm]
+      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string, minLength: 1, maxLength: 120 }
@@ -2634,6 +2634,7 @@ components:
         indexadaEm: { type: string, format: date-time, description: quando a versão ativa entrou no ar }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+        restritaDirecao: { type: boolean, description: "só a direção (admin) vê a fonte e o Caco só usa o trecho para ela; o atendimento e as demais buscas nunca" }
     RaioXTarefa:
       type: object
       description: o que o PostgreSQL guarda de uma tarefa do ClickUp (spec 091); texto sempre mascarado
@@ -16262,7 +16263,7 @@ paths:
   /v1/conhecimento/fontes:
     get:
       operationId: listarFontesConhecimento
-      summary: Materiais da base de conhecimento do escritório, com o estado da indexação (spec 022)
+      summary: Materiais da base de conhecimento do escritório, com o estado da indexação (spec 022); a fonte restrita à direção só volta para admin
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: gestor
@@ -16303,6 +16304,7 @@ paths:
                 nome: { type: string, minLength: 1, maxLength: 120 }
                 tipo: { type: string, enum: [faq, documento] }
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
+                restritaDirecao: { type: boolean, default: false, description: só da direção (admin) }
       responses:
         "201":
           description: Criada em indexando
@@ -16346,6 +16348,7 @@ paths:
               properties:
                 arquivo: { type: string, format: binary }
                 nome: { type: string, minLength: 1, maxLength: 120 }
+                restritaDirecao: { type: boolean, default: false, description: "só da direção (admin); o texto true marca" }
       responses:
         "201":
           description: Criada em indexando
@@ -16372,7 +16375,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarFonteConhecimento
-      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave
+      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -16392,6 +16395,7 @@ paths:
               properties:
                 nome: { type: string, minLength: 1, maxLength: 120 }
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
+                restritaDirecao: { type: boolean }
       responses:
         "200":
           description: Fonte atualizada

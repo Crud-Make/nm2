@@ -13,10 +13,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// versionar trata o nome já usado por uma fonte ativa: mesmo conteúdo reaproveita a fonte; conteúdo diferente num
+// versionar (restrita só aperta: a versão nova nunca solta a marca da direção) trata o nome já usado por uma fonte ativa: mesmo conteúdo reaproveita a fonte; conteúdo diferente num
 // documento da mesma pasta vira nova versão (o job abre a versão em versoes_conhecimento e troca a ativa); senão
 // (FAQ, texto colado ou documento de outra pasta) grava com " (2)", " (3)"...
-func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno bool) (Fonte, error) {
+func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool) (Fonte, error) {
 	hash := hashDe(dados)
 	var f Fonte
 	cabe := false
@@ -42,7 +42,7 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 			return nil
 		}
 		if _, err := tx.Exec(ctx, `UPDATE fontes_conhecimento SET hash_conteudo = $3, nome_arquivo = $4, estado = 'indexando',
-			motivo = '', atualizada_em = now() WHERE tenant_id = $1 AND id = $2`, quem.TenantID, id, hash, nomeArquivo); err != nil {
+			motivo = '', restrita_direcao = restrita_direcao OR $5, atualizada_em = now() WHERE tenant_id = $1 AND id = $2`, quem.TenantID, id, hash, nomeArquivo, restrita); err != nil {
 			return fmt.Errorf("abrir nova versao da fonte: %w", err)
 		}
 		// Gravado antes do commit, como no envio: o job nunca lê o arquivo antigo com o hash novo.
@@ -67,7 +67,7 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		return f, nil
 	}
 	for n := 2; n <= 50; n++ {
-		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno)
+		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita)
 		if !errors.Is(err, errNomeRepetido) {
 			return f, err
 		}
