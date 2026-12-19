@@ -18,7 +18,7 @@ const FonteCorrecoes = "Correções do Caco"
 func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error {
 	pergunta = strings.Join(strings.Fields(pergunta), " ") // o marcador da FAQ é por linha
 	resposta = strings.TrimSpace(resposta)
-	fontes, err := s.Listar(ctx, quem.TenantID, false, true)
+	fontes, err := s.Listar(ctx, quem.TenantID, false, true, nil)
 	if err != nil {
 		return err
 	}

@@ -16,7 +16,7 @@ func TestAnotarCorrecao_CriaFAQReavaliarTrocaEBuscaAcha(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	fontes, err := b.s.Listar(ctx, b.a.TenantID, false, true)
+	fontes, err := b.s.Listar(ctx, b.a.TenantID, false, true, nil)
 	if err != nil || len(fontes) != 1 || fontes[0].Nome != FonteCorrecoes || fontes[0].Tipo != tipoFAQ {
 		t.Fatalf("fontes = %+v (%v)", fontes, err)
 	}
@@ -43,7 +43,7 @@ func (b base) buscaAchaCorrecao(t *testing.T, id pgtype.UUID) {
 	if err != nil || len(r.Itens) == 0 || r.Itens[0].Fonte != FonteCorrecoes {
 		t.Fatalf("busca = %+v (%v)", r.Itens, err)
 	}
-	if fb, _ := b.s.Listar(ctx, b.b.TenantID, false, true); len(fb) != 0 {
+	if fb, _ := b.s.Listar(ctx, b.b.TenantID, false, true, nil); len(fb) != 0 {
 		t.Fatalf("vazou para outro tenant: %+v", fb)
 	}
 }
