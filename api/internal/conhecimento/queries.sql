@@ -7,12 +7,13 @@ RETURNING *;
 
 -- name: ListarFontes :many
 -- indexada_em: quando a versão ativa foi ativada; trechos: os da versão ativa.
-SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao,
+SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao, f.areas,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
 FROM fontes_conhecimento f
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND (@incluir_arquivadas::boolean OR f.estado <> 'arquivada')
   AND (@direcao::boolean OR NOT f.restrita_direcao)
+  AND (@direcao::boolean OR cardinality(f.areas) = 0 OR f.areas && @areas::text[])
 ORDER BY f.criada_em DESC;
 
 -- name: LerFonte :one
@@ -36,6 +37,12 @@ RETURNING *;
 -- name: MarcarRestritaDirecao :one
 -- Só a direção (rota admin) marca ou desmarca; não reindexa.
 UPDATE fontes_conhecimento SET restrita_direcao = sqlc.arg(restrita), atualizada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
+RETURNING *;
+
+-- name: MarcarAreas :one
+-- Só a direção (rota admin) troca as áreas; não reindexa.
+UPDATE fontes_conhecimento SET areas = sqlc.arg(areas)::text[], atualizada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
 RETURNING *;
 
@@ -134,6 +141,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -160,6 +168,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
@@ -174,6 +183,7 @@ SELECT EXISTS (
           WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
 );
 
 -- name: LerFontesAgente :many
@@ -233,6 +243,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
 ORDER BY f.nome, t.posicao
 LIMIT sqlc.arg(k);
 
@@ -250,5 +261,6 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
 ORDER BY array_position(sqlc.arg(ids)::text[], t.tarefa_id), f.nome, t.posicao
 LIMIT sqlc.arg(k);

@@ -69,9 +69,12 @@ func hashDe(dados []byte) string {
 
 // deFonte converte a linha no schema do contrato.
 func deFonte(f db.FontesConhecimento) Fonte {
+	if f.Areas == nil {
+		f.Areas = []string{}
+	}
 	return Fonte{
 		ID: f.ID.String(), Nome: f.Nome, Tipo: f.Tipo, Estado: f.Estado, Motivo: f.Motivo, NomeArquivo: f.NomeArquivo.String,
-		CriadaEm: f.CriadaEm.Time, AtualizadaEm: f.AtualizadaEm.Time, RestritaDirecao: f.RestritaDirecao,
+		CriadaEm: f.CriadaEm.Time, AtualizadaEm: f.AtualizadaEm.Time, RestritaDirecao: f.RestritaDirecao, Areas: f.Areas,
 	}
 }
 
@@ -79,7 +82,7 @@ func deFonte(f db.FontesConhecimento) Fonte {
 func deLida(l db.LerFonteRow) Fonte {
 	f := deFonte(db.FontesConhecimento{
 		ID: l.ID, Nome: l.Nome, Tipo: l.Tipo, Estado: l.Estado, Motivo: l.Motivo, NomeArquivo: l.NomeArquivo,
-		CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm, RestritaDirecao: l.RestritaDirecao,
+		CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm, RestritaDirecao: l.RestritaDirecao, Areas: l.Areas,
 	})
 	f.Trechos, f.IndexadaEm = l.Trechos, momento(l.IndexadaEm)
 	return f

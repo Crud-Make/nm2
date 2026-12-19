@@ -26,6 +26,7 @@ type respostaEu struct {
 	Email      string     `json:"email"`
 	Papel      string     `json:"papel"`
 	Dono       bool       `json:"donoPlataforma"`
+	Areas      []string   `json:"areas"`
 	FotoURL    string     `json:"fotoUrl,omitempty"`
 	Escritorio escritorio `json:"escritorio"`
 }
@@ -45,7 +46,7 @@ func (m *Modulo) responderEu(ctx context.Context, w http.ResponseWriter, tenantI
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(respostaEu{ // cliente que já foi embora não é erro
-		ID: u.ID.String(), Nome: u.Nome, Email: u.Email, Papel: u.Papel, Dono: m.validador.donos[strings.ToLower(u.Email)],
+		ID: u.ID.String(), Nome: u.Nome, Email: u.Email, Papel: u.Papel, Areas: semNulo(u.Areas), Dono: m.validador.donos[strings.ToLower(u.Email)],
 		FotoURL:    urlVersionada("/v1/eu/foto", u.FotoMidia),
 		Escritorio: escritorio{ID: tenantID.String(), Nome: u.TenantNome, LogoURL: urlVersionada("/v1/escritorio/logo", u.LogoMidia)},
 	})

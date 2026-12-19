@@ -158,12 +158,13 @@ func (a *Agente) previa(ctx context.Context, quem sessao.Identidade, pasta pgtyp
 	return preparar(ts)
 }
 
-// daDirecao libera a fonte restrita à direção só para o admin; o resto da equipe nunca a recebe.
+// daDirecao libera a fonte restrita à direção e a de qualquer área só para o admin; o resto da equipe recebe só a
+// fonte sem área e a das próprias áreas.
 func daDirecao(ctx context.Context, quem sessao.Identidade) context.Context {
 	if quem.Papel == sessao.Admin {
 		return conhecimento.ComDirecao(ctx)
 	}
-	return ctx
+	return conhecimento.ComAreas(ctx, quem.Areas)
 }
 
 // preparar tira as credenciais e lê o ID da tarefa de cada trecho antes de chegar ao modelo e ao rodapé.

@@ -16,7 +16,7 @@ import (
 
 func (s *Servico) listarHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
-	fontes, err := s.Listar(r.Context(), quem.TenantID, r.URL.Query().Get("arquivadas") == "true", quem.Papel == sessao.Admin)
+	fontes, err := s.Listar(r.Context(), quem.TenantID, r.URL.Query().Get("arquivadas") == "true", quem.Papel == sessao.Admin, quem.Areas)
 	if err != nil {
 		falhar(w, r, "listar", err)
 		return
@@ -30,12 +30,13 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		Tipo  string `json:"tipo"`
 		Texto string `json:"texto"`
 		// Só a direção marca: a rota já é admin (x-papel), então quem chega aqui pode.
-		RestritaDirecao bool `json:"restritaDirecao"`
+		RestritaDirecao bool     `json:"restritaDirecao"`
+		Areas           []string `json:"areas"`
 	}
 	if !lerJSON(w, r, &corpo) {
 		return
 	}
-	if corpo.Tipo != tipoFAQ && corpo.Tipo != tipoDocumento || strings.TrimSpace(corpo.Texto) == "" {
+	if corpo.Tipo != tipoFAQ && corpo.Tipo != tipoDocumento || strings.TrimSpace(corpo.Texto) == "" || !AreasValidas(corpo.Areas) {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
@@ -45,6 +46,9 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	id, _ := sessao.Ler(r.Context())
 	f, err := s.criar(r.Context(), id, nome, corpo.Tipo, corpo.Texto, false, corpo.RestritaDirecao) // tela de ensinar: externo
+	if err == nil {
+		f, err = s.comAreas(r.Context(), id.TenantID, f, corpo.Areas)
+	}
 	if err != nil {
 		falhar(w, r, "criar", err)
 		return
@@ -53,18 +57,21 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
-	nome, dados, nomeArquivo, restrita, err := lerUpload(r)
+	nome, dados, nomeArquivo, restrita, areas, err := lerUpload(r)
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande || errors.Is(err, errArquivoGrande) {
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "O arquivo passa de 200 MB")
 		return
 	}
-	if err != nil {
+	if err != nil || !AreasValidas(areas) {
 		sessao.Problema(w, http.StatusBadRequest, "envie os campos arquivo e nome em multipart/form-data")
 		return
 	}
 	if nome, ok := nomeValido(w, nome); ok {
 		id, _ := sessao.Ler(r.Context())
 		f, err := s.enviar(r.Context(), id, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, false, restrita) // tela de ensinar: externo
+		if err == nil {
+			f, err = s.comAreas(r.Context(), id.TenantID, f, areas)
+		}
 		if err != nil {
 			falhar(w, r, "enviar", err)
 			return
@@ -84,16 +91,11 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "editar", err)
 		return
 	}
-	var corpo struct {
-		Nome  *string `json:"nome"`
-		Texto *string `json:"texto"`
-		// A rota é admin (direção): marcar ou desmarcar não reindexa.
-		RestritaDirecao *bool `json:"restritaDirecao"`
-	}
+	var corpo edicao
 	if !lerJSON(w, r, &corpo) {
 		return
 	}
-	if corpo.Nome == nil && corpo.Texto == nil && corpo.RestritaDirecao == nil || corpo.Texto != nil && strings.TrimSpace(*corpo.Texto) == "" {
+	if !corpo.valida() {
 		sessao.Problema(w, http.StatusBadRequest, "dados invalidos")
 		return
 	}
@@ -109,6 +111,9 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 	if corpo.RestritaDirecao != nil {
 		f, err = s.MarcarRestrita(r.Context(), tenant, id, *corpo.RestritaDirecao)
 	}
+	if err == nil && corpo.Areas != nil {
+		f, err = s.MarcarAreas(r.Context(), tenant, id, *corpo.Areas)
+	}
 	if err == nil && (corpo.Nome != nil || corpo.Texto != nil) {
 		f, err = s.Editar(r.Context(), tenant, id, corpo.Nome, corpo.Texto)
 	}
@@ -117,6 +122,19 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	responder(w, http.StatusOK, f)
+}
+
+// edicao é o corpo do PATCH; a rota é admin (direção): restrita e áreas não reindexam.
+type edicao struct {
+	Nome            *string   `json:"nome"`
+	Texto           *string   `json:"texto"`
+	RestritaDirecao *bool     `json:"restritaDirecao"`
+	Areas           *[]string `json:"areas"`
+}
+
+func (c edicao) valida() bool {
+	vazio := c.Nome == nil && c.Texto == nil && c.RestritaDirecao == nil && c.Areas == nil
+	return !vazio && (c.Areas == nil || AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
 }
 
 func (s *Servico) arquivarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -158,11 +176,11 @@ func nomeValido(w http.ResponseWriter, nome string) (string, bool) {
 
 var errArquivoGrande = errors.New("arquivo acima de 200 MB")
 
-// lerUpload lê o arquivo (até 200 MB, na memória), o nome e o restritaDirecao ("true") do multipart.
-func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, restrita bool, err error) {
+// lerUpload lê o arquivo (até 200 MB, na memória), o nome, o restritaDirecao ("true") e as áreas (uma parte "areas" por área) do multipart.
+func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, restrita bool, areas []string, err error) {
 	partes, err := r.MultipartReader()
 	if err != nil {
-		return "", nil, "", false, err
+		return "", nil, "", false, nil, err
 	}
 	for {
 		p, err := partes.NextPart()
@@ -170,12 +188,12 @@ func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, 
 			break
 		}
 		if err != nil {
-			return "", nil, "", false, err
+			return "", nil, "", false, nil, err
 		}
 		switch p.FormName() {
 		case "arquivo":
 			if dados != nil {
-				return "", nil, "", false, errors.New("mais de um arquivo")
+				return "", nil, "", false, nil, errors.New("mais de um arquivo")
 			}
 			nomeArquivo = nomeArquivoSeguro(p.FileName())
 			dados, err = lerParte(p, arquivoMaximo)
@@ -187,15 +205,19 @@ func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, 
 			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 8))
 			restrita = string(v) == "true"
+		case "areas":
+			var v []byte
+			v, err = io.ReadAll(io.LimitReader(p, 32))
+			areas = append(areas, string(v))
 		}
 		if err != nil {
-			return "", nil, "", false, err
+			return "", nil, "", false, nil, err
 		}
 	}
 	if dados == nil {
-		return "", nil, "", false, errors.New("campo arquivo ausente")
+		return "", nil, "", false, nil, errors.New("campo arquivo ausente")
 	}
-	return nome, dados, nomeArquivo, restrita, nil
+	return nome, dados, nomeArquivo, restrita, areas, nil
 }
 
 func lerParte(p *multipart.Part, maximo int64) ([]byte, error) {

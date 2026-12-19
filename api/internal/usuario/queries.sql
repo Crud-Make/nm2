@@ -20,7 +20,7 @@ RETURNING id, expira_em, expira_absoluta_em;
 
 -- name: ValidarSessao :one
 -- Sem tenant de propósito: o token_hash é o que diz de qual tenant é a sessão.
-SELECT s.id, s.tenant_id, s.usuario_id, u.papel, u.email
+SELECT s.id, s.tenant_id, s.usuario_id, u.papel, u.email, u.areas
 FROM sessoes s
 JOIN usuarios u ON u.tenant_id = s.tenant_id AND u.id = s.usuario_id AND u.ativo
 WHERE s.token_hash = sqlc.arg(token_hash)
@@ -38,7 +38,7 @@ UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogada_em IS NULL;
 
 -- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id);
@@ -49,7 +49,7 @@ SELECT id, nome FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = ANY
 -- name: ListarEquipe :many
 -- Responsáveis que a Controladoria oferece (spec 031): só quem ainda entra no sistema.
 -- O e-mail é do avatar do chat (spec 041, "Pessoas da equipe").
-SELECT id, nome, papel, email FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND ativo ORDER BY nome, id;
+SELECT id, nome, papel, email, areas FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND ativo ORDER BY nome, id;
 
 -- name: EmailTemConta :one
 -- Sem tenant de propósito: o e-mail é único no sistema todo (spec 002); convite para e-mail com conta dá 409.
@@ -144,3 +144,9 @@ SELECT EXISTS (
     WHERE s.id = $1 AND s.tenant_id = $2
       AND NOT EXISTS (SELECT 1 FROM cerebro_destravas d WHERE d.sessao_id = s.id AND d.expira_em > now())
 )::boolean AS travado;
+
+-- name: TrocarAreas :one
+-- Só a direção (rota admin) troca as áreas de alguém do próprio tenant.
+UPDATE usuarios SET areas = sqlc.arg(areas)::text[]
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+RETURNING id, nome, papel, email, areas;

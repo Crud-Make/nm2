@@ -38,6 +38,7 @@ type Fonte struct {
 	CriadaEm        time.Time  `json:"criadaEm"`
 	AtualizadaEm    time.Time  `json:"atualizadaEm"`
 	RestritaDirecao bool       `json:"restritaDirecao"`
+	Areas           []string   `json:"areas"`
 }
 
 // lerJSON decodifica sem campo desconhecido; corpo grande dá 413, inválido 400.

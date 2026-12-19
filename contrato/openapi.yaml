@@ -197,12 +197,13 @@ components:
         preferido: { type: boolean }
     Eu:
       type: object
-      required: [id, nome, email, papel, escritorio]
+      required: [id, nome, email, papel, areas, escritorio]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
         email: { type: string, format: email }
         papel: { type: string, enum: [admin, gestor, atendente] }
+        areas: { type: array, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "áreas de quem está logado" }
         donoPlataforma: { type: boolean, description: "e-mail em DONOS_PLATAFORMA (spec 025): vê a tela Chaves" }
         fotoUrl: { type: string, description: "GET /v1/eu/foto com versão; ausente sem foto" }
         escritorio:
@@ -2622,7 +2623,7 @@ components:
     FonteConhecimento:
       type: object
       description: Material da base de conhecimento (spec 022); o texto e os trechos não saem na API
-      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao]
+      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao, areas]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string, minLength: 1, maxLength: 120 }
@@ -2635,6 +2636,7 @@ components:
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
         restritaDirecao: { type: boolean, description: "só a direção (admin) vê a fonte e o Caco só usa o trecho para ela; o atendimento e as demais buscas nunca" }
+        areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "vazio: toda a equipe; com áreas: o Caco só usa o trecho e a lista só mostra para quem é dessas áreas e para a direção; o atendimento e as demais buscas nunca" }
     RaioXTarefa:
       type: object
       description: o que o PostgreSQL guarda de uma tarefa do ClickUp (spec 091); texto sempre mascarado
@@ -3077,14 +3079,18 @@ components:
             sistema: { type: string }
             posicaoCliente: { type: string, enum: [autor, reu, outro] }
             barema: { type: array, items: { $ref: "#/components/schemas/ItemBaremaAudiencia" }, description: "grupos geral, conciliacao, testemunhas, nessa ordem" }
+    AreaEscritorio:
+      type: string
+      enum: [juridico, comercial, marketing, financeiro, atendimento]
     UsuarioDaEquipe:
       type: object
-      required: [id, nome, papel]
+      required: [id, nome, papel, areas]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string }
         papel: { type: string, enum: [admin, gestor, atendente] }
         email: { type: string, description: "spec 041, Pessoas da equipe: o servidor sempre manda; só para o avatar do chat" }
+        areas: { type: array, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "liberam as fontes de conhecimento dessas áreas" }
     Convite:
       type: object
       required: [id, email, papel, expiraEm]
@@ -16305,6 +16311,7 @@ paths:
                 tipo: { type: string, enum: [faq, documento] }
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
                 restritaDirecao: { type: boolean, default: false, description: só da direção (admin) }
+                areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "sem áreas: toda a equipe; com áreas: só quem é delas e a direção" }
       responses:
         "201":
           description: Criada em indexando
@@ -16349,6 +16356,7 @@ paths:
                 arquivo: { type: string, format: binary }
                 nome: { type: string, minLength: 1, maxLength: 120 }
                 restritaDirecao: { type: boolean, default: false, description: "só da direção (admin); o texto true marca" }
+                areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "uma parte areas por área; sem nenhuma: toda a equipe" }
       responses:
         "201":
           description: Criada em indexando
@@ -16375,7 +16383,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarFonteConhecimento
-      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar)
+      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar); areas troca as áreas que podem ver a fonte
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -16396,6 +16404,7 @@ paths:
                 nome: { type: string, minLength: 1, maxLength: 120 }
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
                 restritaDirecao: { type: boolean }
+                areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "troca as áreas da fonte (vazio: toda a equipe), sem reindexar" }
       responses:
         "200":
           description: Fonte atualizada
@@ -17343,6 +17352,41 @@ paths:
                 properties:
                   itens: { type: array, items: { $ref: "#/components/schemas/UsuarioDaEquipe" } }
         "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/usuarios/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: trocarAreasUsuario
+      summary: A direção troca as áreas de alguém do escritório (liberam as fontes de conhecimento dessas áreas)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: quem vê o quê é decisão da direção
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [areas]
+              additionalProperties: false
+              properties:
+                areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" } }
+      responses:
+        "200":
+          description: Usuário com as áreas novas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/UsuarioDaEquipe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/convites:
     post:

@@ -34,5 +34,5 @@ func (v *Validador) Validar(ctx context.Context, tokenHash []byte) (sessao.Ident
 		return sessao.Identidade{}, fmt.Errorf("tocar sessão: %w", err)
 	}
 	return sessao.Identidade{SessaoID: s.ID, TenantID: s.TenantID, UsuarioID: s.UsuarioID, Papel: sessao.Papel(s.Papel),
-		Email: s.Email, DonoPlataforma: v.donos[strings.ToLower(s.Email)]}, nil
+		Email: s.Email, Areas: s.Areas, DonoPlataforma: v.donos[strings.ToLower(s.Email)]}, nil
 }
