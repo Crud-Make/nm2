@@ -22,7 +22,11 @@ export function TelaDaEquipe({ admin }: { admin: boolean }) {
       <h1 className="sr-only">Equipe</h1>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Busca valor={busca} aoMudar={setBusca} />
-        {admin && <Button onClick={() => setConvidando(true)}>Adicionar colaborador</Button>}
+        {admin && (
+          <Button onClick={() => setConvidando(true)}>
+            Adicionar colaborador
+          </Button>
+        )}
       </div>
       {convidando && <NovoColaborador aoFechar={() => setConvidando(false)} />}
       <Corpo
@@ -32,12 +36,19 @@ export function TelaDaEquipe({ admin }: { admin: boolean }) {
         pessoas={filtrada}
         contagens={concluidas.data}
         contagemPendente={concluidas.isLoading}
+        admin={admin}
       />
     </main>
   );
 }
 
-function Busca({ valor, aoMudar }: { valor: string; aoMudar: (valor: string) => void }) {
+function Busca({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (valor: string) => void;
+}) {
   return (
     <div className="relative w-full sm:w-72">
       <IconeBusca />
@@ -78,9 +89,18 @@ interface CorpoProps {
   pessoas: readonly Colaborador[];
   contagens: Record<string, number> | undefined;
   contagemPendente: boolean;
+  admin: boolean;
 }
 
-function Corpo({ pendente, erro, aoTentar, pessoas, contagens, contagemPendente }: CorpoProps) {
+function Corpo({
+  pendente,
+  erro,
+  aoTentar,
+  pessoas,
+  contagens,
+  contagemPendente,
+  admin,
+}: CorpoProps) {
   if (pendente) return <Esqueletos />;
   if (erro) {
     return (
@@ -105,6 +125,7 @@ function Corpo({ pendente, erro, aoTentar, pessoas, contagens, contagemPendente 
           pessoa={pessoa}
           concluidas={contagens?.[pessoa.id]}
           carregando={contagemPendente}
+          admin={admin}
         />
       ))}
     </ul>

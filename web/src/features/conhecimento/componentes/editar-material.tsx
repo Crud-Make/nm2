@@ -5,10 +5,11 @@ import { Button } from "@/ui/button";
 import {
   useEditarMaterial,
   type Edicao,
+  type Area,
   type Material,
 } from "../api/conhecimento";
 import { mensagemDoErro, podeEditarTexto } from "../formatacao";
-import { CampoNome, CampoSoDirecao, CampoTexto } from "./campos";
+import { CampoNome, CampoQuemConsulta, CampoTexto } from "./campos";
 
 interface Props {
   material: Material;
@@ -16,10 +17,15 @@ interface Props {
 }
 
 // a API não devolve o texto: o campo fica vazio e só troca o texto quando algo é colado
+function mesmasAreas(a: Area[], b: Area[]) {
+  return a.length === b.length && a.every((x) => b.includes(x));
+}
+
 function useEdicao({ material, aoFechar }: Props) {
   const [nome, setNome] = useState(material.nome);
   const [texto, setTexto] = useState("");
   const [soDirecao, setSoDirecao] = useState(material.restritaDirecao);
+  const [areas, setAreas] = useState<Area[]>(material.areas);
   const editar = useEditarMaterial(material.id);
   const nomeNovo = nome.trim();
   const mudanca: Edicao = {
@@ -30,6 +36,7 @@ function useEdicao({ material, aoFechar }: Props) {
     ...(soDirecao !== material.restritaDirecao
       ? { restritaDirecao: soDirecao }
       : {}),
+    ...(mesmasAreas(areas, material.areas) ? {} : { areas }),
   };
   function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -42,6 +49,8 @@ function useEdicao({ material, aoFechar }: Props) {
     setTexto,
     soDirecao,
     setSoDirecao,
+    areas,
+    setAreas,
     editar,
     temMudanca: Object.keys(mudanca).length > 0,
     salvar,
@@ -71,10 +80,12 @@ export function EditarMaterial(props: Props) {
           aoMudar={e.setTexto}
         />
       )}
-      <CampoSoDirecao
-        id={`so-direcao-${material.id}`}
-        valor={e.soDirecao}
-        aoMudar={e.setSoDirecao}
+      <CampoQuemConsulta
+        id={`acesso-${material.id}`}
+        soDirecao={e.soDirecao}
+        aoMudarDirecao={e.setSoDirecao}
+        areas={e.areas}
+        aoMudarAreas={e.setAreas}
       />
       {e.editar.isError && (
         <p role="alert" className="text-sm text-destructive">

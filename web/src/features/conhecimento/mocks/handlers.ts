@@ -22,7 +22,9 @@ export const MATERIAIS_DE_EXEMPLO: Material[] = [
     trechos: 12,
     indexadaEm: "2026-10-20T13:30:00Z",
     criadaEm: "2026-10-20T13:29:00Z",
-    atualizadaEm: "2026-10-20T13:30:00Z", restritaDirecao: false,
+    atualizadaEm: "2026-10-20T13:30:00Z",
+    restritaDirecao: false,
+    areas: [],
   },
   {
     id: "00000000-0000-4000-8000-000000000002",
@@ -32,7 +34,9 @@ export const MATERIAIS_DE_EXEMPLO: Material[] = [
     motivo: "O PDF só tem imagem. Envie a versão com texto selecionável.",
     nomeArquivo: "exemplo.pdf",
     criadaEm: "2026-10-21T10:00:00Z",
-    atualizadaEm: "2026-10-21T10:00:00Z", restritaDirecao: false,
+    atualizadaEm: "2026-10-21T10:00:00Z",
+    restritaDirecao: false,
+    areas: [],
   },
 ];
 
@@ -64,7 +68,9 @@ function novo(
     estado: "indexando",
     nomeArquivo,
     criadaEm: agora(),
-    atualizadaEm: agora(), restritaDirecao: false,
+    atualizadaEm: agora(),
+    restritaDirecao: false,
+    areas: [],
   };
 }
 

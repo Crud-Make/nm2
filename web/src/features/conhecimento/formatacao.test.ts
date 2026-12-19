@@ -9,7 +9,9 @@ const base: Material = {
   tipo: "faq",
   estado: "pronta",
   criadaEm: "2026-10-20T13:00:00Z",
-  atualizadaEm: "2026-10-20T13:00:00Z", restritaDirecao: false,
+  atualizadaEm: "2026-10-20T13:00:00Z",
+  restritaDirecao: false,
+  areas: [],
 };
 
 describe("formatação do conhecimento", () => {

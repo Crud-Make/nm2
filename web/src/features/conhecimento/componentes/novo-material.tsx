@@ -4,9 +4,13 @@ import { useState, type FormEvent } from "react";
 import { Button } from "@/ui/button";
 import { Label } from "@/ui/label";
 
-import { useCriarMaterial, useEnviarArquivo } from "../api/conhecimento";
+import {
+  type Area,
+  useCriarMaterial,
+  useEnviarArquivo,
+} from "../api/conhecimento";
 import { mensagemDoErro } from "../formatacao";
-import { CampoNome, CampoSoDirecao, CampoTexto } from "./campos";
+import { CampoNome, CampoQuemConsulta, CampoTexto } from "./campos";
 
 type Modo = "faq" | "texto" | "arquivo";
 
@@ -22,6 +26,7 @@ function useRascunho(aoFechar: () => void) {
   const [texto, setTexto] = useState("");
   const [arquivos, setArquivos] = useState<File[]>([]);
   const [soDirecao, setSoDirecao] = useState(false);
+  const [areas, setAreas] = useState<Area[]>([]);
   const [fila, setFila] = useState<{ atual: number; total: number }>();
   const criar = useCriarMaterial();
   const enviarArquivo = useEnviarArquivo();
@@ -42,6 +47,7 @@ function useRascunho(aoFechar: () => void) {
           nome: n,
           arquivo,
           restritaDirecao: soDirecao,
+          areas: soDirecao ? [] : areas,
         });
       }
       aoFechar();
@@ -68,6 +74,8 @@ function useRascunho(aoFechar: () => void) {
     setArquivos,
     soDirecao,
     setSoDirecao,
+    areas,
+    setAreas,
     fila,
     completo,
     salvando,
@@ -89,10 +97,12 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
       {r.modo === "arquivo" ? (
         <>
           <CampoArquivo aoEscolher={r.setArquivos} />
-          <CampoSoDirecao
-            id="novo-so-direcao"
-            valor={r.soDirecao}
-            aoMudar={r.setSoDirecao}
+          <CampoQuemConsulta
+            id="novo-acesso"
+            soDirecao={r.soDirecao}
+            aoMudarDirecao={r.setSoDirecao}
+            areas={r.areas}
+            aoMudarAreas={r.setAreas}
           />
         </>
       ) : (

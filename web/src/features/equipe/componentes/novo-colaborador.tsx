@@ -10,20 +10,32 @@ import { ROTULOS } from "../rotulos";
 type Campo = "nome" | "email" | "geral";
 type Erro = { campo: Campo; texto: string };
 
-const PAPEIS = ["atendente", "gestor", "admin"] as const satisfies readonly Convite["papel"][];
+const PAPEIS = [
+  "atendente",
+  "gestor",
+  "admin",
+] as const satisfies readonly Convite["papel"][];
 
 export function validarConvite(convite: NovoConvite): Erro | undefined {
   if (convite.nome === "") return { campo: "nome", texto: "Informe o nome" };
-  if (!convite.email.includes("@")) return { campo: "email", texto: "Informe um email válido" };
+  if (!convite.email.includes("@"))
+    return { campo: "email", texto: "Informe um email válido" };
   return undefined;
 }
 
 // 409, 422 e 429 trazem no title a frase pronta para a tela (spec 040, itens 7, 10 e 15)
 function erroDoServidor(e: Error): Erro {
-  if (e instanceof ErroDaApi && e.titulo !== undefined && [409, 422, 429].includes(e.status)) {
+  if (
+    e instanceof ErroDaApi &&
+    e.titulo !== undefined &&
+    [409, 422, 429].includes(e.status)
+  ) {
     return { campo: e.status === 409 ? "email" : "geral", texto: e.titulo };
   }
-  return { campo: "geral", texto: "Não foi possível convidar. Confira a conexão e tente de novo." };
+  return {
+    campo: "geral",
+    texto: "Não foi possível convidar. Confira a conexão e tente de novo.",
+  };
 }
 
 function lerFormulario(dados: FormData): NovoConvite {
@@ -47,7 +59,8 @@ export function NovoColaborador({ aoFechar }: { aoFechar: () => void }) {
       convidar.mutate(convite, { onError: (e) => setErro(erroDoServidor(e)) });
     }
   };
-  const msg = (campo: Campo) => (erro?.campo === campo ? erro.texto : undefined);
+  const msg = (campo: Campo) =>
+    erro?.campo === campo ? erro.texto : undefined;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/40 p-4">
       <div
@@ -107,7 +120,12 @@ function Campos({ msg }: { msg: (campo: Campo) => string | undefined }) {
   return (
     <>
       <Rotulado rotulo="Nome" erro={msg("nome")}>
-        <Input name="nome" autoFocus maxLength={120} aria-invalid={msg("nome") !== undefined} />
+        <Input
+          name="nome"
+          autoFocus
+          maxLength={120}
+          aria-invalid={msg("nome") !== undefined}
+        />
       </Rotulado>
       <Rotulado rotulo="Email" erro={msg("email")}>
         <Input
@@ -158,16 +176,25 @@ function Rotulado({
   );
 }
 
-function ConviteCriado({ convite, aoFechar }: { convite: Convite; aoFechar: () => void }) {
+function ConviteCriado({
+  convite,
+  aoFechar,
+}: {
+  convite: Convite;
+  aoFechar: () => void;
+}) {
   return (
     <div className="space-y-4">
       <h2 id="titulo-novo-colaborador" className="font-semibold">
-        {convite.link === undefined ? "Convite já enviado" : "Colaborador criado"}
+        {convite.link === undefined
+          ? "Convite já enviado"
+          : "Colaborador criado"}
       </h2>
       {convite.link === undefined ? (
         <p className="text-sm text-muted-foreground">
-          {convite.email} já tem um convite valendo até {formatarData(convite.expiraEm)}. Use o link
-          que você recebeu ao convidar; para um novo, espere esse vencer.
+          {convite.email} já tem um convite valendo até{" "}
+          {formatarData(convite.expiraEm)}. Use o link que você recebeu ao
+          convidar; para um novo, espere esse vencer.
         </p>
       ) : (
         <LinkDoConvite link={`${window.location.origin}${convite.link}`} />
@@ -189,7 +216,12 @@ function LinkDoConvite({ link }: { link: string }) {
   return (
     <div className="space-y-2">
       <div className="flex gap-2">
-        <Input readOnly value={link} aria-label="Link do convite" className="font-mono text-xs" />
+        <Input
+          readOnly
+          value={link}
+          aria-label="Link do convite"
+          className="font-mono text-xs"
+        />
         <Button variante="contorno" onClick={copiar}>
           {copiado === "sim" ? "Link copiado" : "Copiar link"}
         </Button>
@@ -200,7 +232,8 @@ function LinkDoConvite({ link }: { link: string }) {
         </p>
       )}
       <p className="text-sm text-muted-foreground">
-        Passe este link para a pessoa. Ela cria a própria senha ao abrir; o link vale 72 horas.
+        Passe este link para a pessoa. Ela cria a própria senha ao abrir; o link
+        vale 72 horas.
       </p>
     </div>
   );

@@ -13,6 +13,7 @@ import {
   podeIndexarDeNovo,
   TIPOS,
 } from "../formatacao";
+import { rotuloDaArea } from "./campos";
 import { EditarMaterial } from "./editar-material";
 import { EstadoDoMaterial } from "./estado-do-material";
 
@@ -41,6 +42,15 @@ export function LinhaDoMaterial({
                 Direção
               </span>
             )}
+            {!material.restritaDirecao &&
+              material.areas.map((area) => (
+                <span
+                  key={area}
+                  className="ml-2 rounded border px-1.5 py-0.5 text-xs font-normal text-muted-foreground"
+                >
+                  {rotuloDaArea(area)}
+                </span>
+              ))}
           </p>
           {material.nomeArquivo !== undefined && (
             <p className="truncate text-xs text-muted-foreground">

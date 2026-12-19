@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { inserirMencao, mencionadosNoTexto, quemCombina, termoDaMencao } from "./mencao";
 
 const equipe = [
-  { id: "1", nome: "Ana Exemplo", papel: "atendente" as const },
-  { id: "2", nome: "Júlia Exemplo", papel: "gestor" as const },
+  { id: "1", nome: "Ana Exemplo", papel: "atendente" as const, areas: [] },
+  { id: "2", nome: "Júlia Exemplo", papel: "gestor" as const, areas: [] },
 ];
 
 describe("menção", () => {

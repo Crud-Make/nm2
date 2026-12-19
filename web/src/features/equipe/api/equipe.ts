@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
@@ -8,13 +8,15 @@ export type Colaborador = components["schemas"]["UsuarioDaEquipe"];
 
 const chaves = {
   equipe: ["equipe", "usuarios"] as const,
-  concluidas: (ids: readonly string[]) => ["equipe", "concluidas", ids] as const,
+  concluidas: (ids: readonly string[]) =>
+    ["equipe", "concluidas", ids] as const,
 };
 
 export function useEquipe() {
   return useQuery({
     queryKey: chaves.equipe,
-    queryFn: async () => exigir(await cliente.GET("/v1/usuarios"), "listar a equipe").itens,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/usuarios"), "listar a equipe").itens,
   });
 }
 
@@ -30,7 +32,9 @@ async function totalConcluidas(id: string) {
 }
 
 async function buscarContagens(ids: readonly string[]) {
-  const pares = await Promise.all(ids.map(async (id) => [id, await totalConcluidas(id)] as const));
+  const pares = await Promise.all(
+    ids.map(async (id) => [id, await totalConcluidas(id)] as const),
+  );
   return Object.fromEntries(pares);
 }
 
@@ -39,5 +43,22 @@ export function useConcluidas(ids: readonly string[]) {
     queryKey: chaves.concluidas(ids),
     enabled: ids.length > 0,
     queryFn: () => buscarContagens(ids),
+  });
+}
+
+export type Area = Colaborador["areas"][number];
+
+export function useDefinirAreas(id: string) {
+  const consultas = useQueryClient();
+  return useMutation({
+    mutationFn: async (areas: Area[]) =>
+      exigir(
+        await cliente.PATCH("/v1/usuarios/{id}", {
+          params: { path: { id } },
+          body: { areas },
+        }),
+        "salvar as áreas",
+      ),
+    onSuccess: () => consultas.invalidateQueries({ queryKey: chaves.equipe }),
   });
 }
