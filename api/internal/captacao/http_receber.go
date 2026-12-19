@@ -26,6 +26,10 @@ func (m *Modulo) receberHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	f, err := db.New(m.pool).FontePorToken(r.Context(), r.PathValue("token"))
 	if errors.Is(err, pgx.ErrNoRows) {
+		if r.ContentLength > corpoMaxEntrada { // o limite vale antes do token, como no webhook da Evolution
+			sessao.Problema(w, http.StatusRequestEntityTooLarge, "Corpo grande demais")
+			return
+		}
 		sessao.Problema(w, http.StatusNotFound, "nao encontrado")
 		return
 	}

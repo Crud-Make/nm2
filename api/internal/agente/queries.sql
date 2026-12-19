@@ -740,6 +740,9 @@ UPDATE caco_acoes SET desfeita_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND desfeita_em IS NULL
 RETURNING *;
 
+-- name: CacoAcaoExiste :one
+SELECT EXISTS (SELECT 1 FROM caco_acoes WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id))::boolean;
+
 -- name: LerCacoConfig :one
 -- Sem linha, os padrões da tabela (ligado, 7h às 20h).
 SELECT coalesce(c.ligado, true)::boolean AS ligado, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,

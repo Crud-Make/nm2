@@ -120,6 +120,14 @@ func cacoDesfazer(pool *pgxpool.Pool) http.HandlerFunc {
 			return cacoDesfazerCriado(r.Context(), tx, a)
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
+			// inexistente ou de outro tenant é 404; 409 só para ação do tenant já desfeita
+			if existe, errE := db.New(pool).CacoAcaoExiste(r.Context(), db.CacoAcaoExisteParams{TenantID: tenant, ID: id}); errE != nil {
+				falhar(w, r, "desfazer acao do caco", errE)
+				return
+			} else if !existe {
+				sessao.Problema(w, http.StatusNotFound, "acao nao encontrada")
+				return
+			}
 			sessao.Problema(w, http.StatusConflict, "acao nao pode ser desfeita")
 			return
 		}

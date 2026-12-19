@@ -28,11 +28,12 @@ type ChaveTranscricao struct {
 
 // EmitirChaveTranscricao confere a reunião no tenant e pede ao Soniox uma chave de uso único (decisão 030).
 func EmitirChaveTranscricao(ctx context.Context, b Banco, mestra string, tenant, id pgtype.UUID) (ChaveTranscricao, error) {
-	if mestra == "" {
-		return ChaveTranscricao{}, ErrSemSoniox
-	}
+	// dono antes da dependência: de outro tenant é 404 mesmo sem Soniox
 	if _, err := Ver(ctx, b, tenant, id); err != nil {
 		return ChaveTranscricao{}, err
+	}
+	if mestra == "" {
+		return ChaveTranscricao{}, ErrSemSoniox
 	}
 	// a chave só abre a conexão em 60 s; a sessão de áudio dura até 3 h
 	corpo, _ := json.Marshal(map[string]any{
