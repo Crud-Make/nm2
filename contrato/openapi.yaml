@@ -5067,6 +5067,7 @@ paths:
               properties:
                 texto: { type: string, minLength: 1, maxLength: 500 }
                 tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
+            example: { texto: "Prefere contato pela manhã", tipo: preferencia }
       responses:
         "200":
           description: Memória corrigida
@@ -5233,7 +5234,7 @@ paths:
       x-tenant: sessao
       x-externos: []
       x-papel: admin
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 512 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
       x-agente: nao
       x-agente-motivo: "configuração do escritório, decisão humana"
       requestBody:
@@ -6183,7 +6184,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao", corpo-max: 20480 }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 604096 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: conversa privada da equipe; o agente não lê nem escreve no chat (spec 041, Fora do escopo)
@@ -9099,6 +9100,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/DisponibilidadeUsuario" }
+            example: { faixas: [{ diaSemana: 1, de: "08:00", ate: "17:00" }] }
       responses:
         "200":
           description: Faixas salvas
@@ -11119,7 +11121,7 @@ paths:
       x-auth: publico
       x-papel: nenhum
       x-tenant: token-url
-      x-limites: { rate-limit: "60/min por fonte", corpo-max: 1024 }
+      x-limites: { rate-limit: "60/min por fonte", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: porta de entrada pública; o agente age sobre a conversa que ela cria
@@ -12846,7 +12848,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
@@ -14529,7 +14531,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 056)"
@@ -14987,6 +14989,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/TeseMinutaEntrada" }
+            example: { titulo: Tese do gate, area: trabalhista, texto: Texto da tese }
       responses:
         "200":
           description: "Tese"
@@ -16050,6 +16053,7 @@ paths:
               required: [relatorio]
               properties:
                 relatorio: { type: string, minLength: 1, maxLength: 60000 }
+            example: { relatorio: Relatório revisado }
       responses:
         "200":
           description: Pesquisa com o relatório revisado
@@ -17713,6 +17717,7 @@ paths:
               required: [autorizado]
               properties:
                 autorizado: { type: boolean }
+            example: { autorizado: true }
       responses:
         "200":
           description: Estado gravado
@@ -18310,6 +18315,7 @@ paths:
               additionalProperties: false
               properties:
                 processoId: { type: [string, "null"], format: uuid }
+            example: { processoId: null }
       responses:
         "204": { description: Vinculada }
         "400": { $ref: "#/components/responses/Problema" }
@@ -18360,6 +18366,7 @@ paths:
               required: [processoId]
               properties:
                 processoId: { type: [string, "null"], format: uuid }
+            example: { processoId: null }
       responses:
         "204": { description: Movido }
         "400": { $ref: "#/components/responses/Problema" }
@@ -18761,6 +18768,7 @@ paths:
               properties:
                 trecho: { type: string, minLength: 1, maxLength: 20000 }
                 instrucao: { type: string, minLength: 1, maxLength: 2000 }
+            example: { trecho: Trecho original, instrucao: Deixe mais formal }
       responses:
         "200":
           description: Trecho reescrito
@@ -20361,7 +20369,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe: aguarda o agente interno da equipe (regra de 03/11; Thiago, 05/11/2026, spec 055)"
@@ -23851,7 +23859,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
@@ -23888,7 +23896,7 @@ paths:
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
@@ -24026,7 +24034,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
@@ -24076,7 +24084,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
