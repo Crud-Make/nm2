@@ -6,7 +6,10 @@ export const soDigitos = (texto: string) => texto.replace(/\D/g, "");
 
 function digitoVerificador(base: string): number {
   const peso = base.length + 1;
-  const soma = Array.from(base).reduce((total, d, i) => total + Number(d) * (peso - i), 0);
+  const soma = Array.from(base).reduce(
+    (total, d, i) => total + Number(d) * (peso - i),
+    0,
+  );
   const resto = (soma * 10) % 11;
   return resto === 10 ? 0 : resto;
 }

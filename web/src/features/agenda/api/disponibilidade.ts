@@ -15,9 +15,7 @@ export function useDisponibilidade(usuarioId: string) {
     queryKey: chave(usuarioId),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/agenda/disponibilidade/{id}", {
-          params: { path: { id: usuarioId } },
-        }),
+        await cliente.GET("/v1/agenda/disponibilidade/{id}", { params: { path: { id: usuarioId } } }),
         "ver horário de trabalho",
       ).faixas,
   });

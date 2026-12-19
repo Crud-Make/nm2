@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
@@ -41,7 +47,9 @@ const prompt = (parcial: Partial<PromptMinuta>): PromptMinuta => ({
 
 describe("Prompts", () => {
   it("sem prompt mostra o vazio com a ação (cenário 29)", async () => {
-    servidor.use(http.get("*/v1/prompts-minuta", () => HttpResponse.json(vazio)));
+    servidor.use(
+      http.get("*/v1/prompts-minuta", () => HttpResponse.json(vazio)),
+    );
     montar(<TelaDePrompts gestor={false} />);
     expect(await screen.findByText("Nenhum prompt salvo")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Novo prompt" })).toBeTruthy();
@@ -55,10 +63,14 @@ describe("Prompts", () => {
       meu: false,
     });
     servidor.use(
-      http.get("*/v1/prompts-minuta", () => HttpResponse.json({ itens: [prompt({}), colega] })),
+      http.get("*/v1/prompts-minuta", () =>
+        HttpResponse.json({ itens: [prompt({}), colega] }),
+      ),
     );
     montar(<TelaDePrompts gestor={false} />);
-    expect(await screen.findByText("Do escritório", { selector: "p" })).toBeTruthy();
+    expect(
+      await screen.findByText("Do escritório", { selector: "p" }),
+    ).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Editar" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Novo prompt" }));
     expect(screen.getByRole("radio", { name: "Só seu" })).toBeTruthy();
@@ -91,7 +103,9 @@ describe("Prompts", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Do escritório" }));
     fireEvent.click(screen.getByRole("radio", { name: "Chat" }));
     fireEvent.click(screen.getByRole("button", { name: "Salvar prompt" }));
-    expect(await screen.findByText("Só o gestor cria prompt do escritório.")).toBeTruthy();
+    expect(
+      await screen.findByText("Só o gestor cria prompt do escritório."),
+    ).toBeTruthy();
     expect(recebido).toMatchObject({
       nome: "Padrão",
       texto: "Siga o padrão.",
@@ -104,9 +118,13 @@ describe("Prompts", () => {
   it("editar manda PUT e apagar manda DELETE", async () => {
     const pedidos: string[] = [];
     servidor.use(
-      http.get("*/v1/prompts-minuta", () => HttpResponse.json({ itens: [prompt({})] })),
+      http.get("*/v1/prompts-minuta", () =>
+        HttpResponse.json({ itens: [prompt({})] }),
+      ),
       http.put("*/v1/prompts-minuta/:id", async ({ request, params }) => {
-        pedidos.push(`PUT ${String(params.id)} ${String((await corpo(request)).nome)}`);
+        pedidos.push(
+          `PUT ${String(params.id)} ${String((await corpo(request)).nome)}`,
+        );
         return HttpResponse.json(prompt({ nome: "Novo nome" }));
       }),
       http.delete("*/v1/prompts-minuta/:id", ({ params }) => {
@@ -125,7 +143,9 @@ describe("Prompts", () => {
         name: "Apagar Inicial de alimentos",
       }),
     );
-    await waitFor(() => expect(pedidos).toEqual(["PUT p-1 Novo nome", "DELETE p-1"]));
+    await waitFor(() =>
+      expect(pedidos).toEqual(["PUT p-1 Novo nome", "DELETE p-1"]),
+    );
   });
 });
 
@@ -161,13 +181,20 @@ const ITEM: ItemBiblioteca = {
   criadoEm: criado,
 };
 
-function servirBiblioteca(pastas: PastaBiblioteca[], itens: ItemBiblioteca[] = []) {
+function servirBiblioteca(
+  pastas: PastaBiblioteca[],
+  itens: ItemBiblioteca[] = [],
+) {
   const pedidos: { rota: string; corpo?: Record<string, unknown> }[] = [];
   servidor.use(
-    http.get("*/v1/biblioteca/pastas", () => HttpResponse.json({ itens: pastas })),
+    http.get("*/v1/biblioteca/pastas", () =>
+      HttpResponse.json({ itens: pastas }),
+    ),
     http.get("*/v1/biblioteca/itens", ({ request }) =>
       HttpResponse.json({
-        itens: itens.filter((i) => i.pastaId === new URL(request.url).searchParams.get("pastaId")),
+        itens: itens.filter(
+          (i) => i.pastaId === new URL(request.url).searchParams.get("pastaId"),
+        ),
       }),
     ),
     http.get("*/v1/usuarios", () =>
@@ -199,14 +226,19 @@ function servirBiblioteca(pastas: PastaBiblioteca[], itens: ItemBiblioteca[] = [
     }),
     http.get("*/v1/biblioteca/pastas/:id/compartilhamentos", () =>
       HttpResponse.json({
-        compartilhamentos: [{ com: "usuario", usuarioId: "u-1", permissao: "editar" }],
+        compartilhamentos: [
+          { com: "usuario", usuarioId: "u-1", permissao: "editar" },
+        ],
       }),
     ),
-    http.put("*/v1/biblioteca/pastas/:id/compartilhamentos", async ({ request }) => {
-      const recebido = await corpo(request);
-      pedidos.push({ rota: "compartilhar", corpo: recebido });
-      return HttpResponse.json(recebido);
-    }),
+    http.put(
+      "*/v1/biblioteca/pastas/:id/compartilhamentos",
+      async ({ request }) => {
+        const recebido = await corpo(request);
+        pedidos.push({ rota: "compartilhar", corpo: recebido });
+        return HttpResponse.json(recebido);
+      },
+    ),
   );
   montar(<TelaDaBiblioteca />);
   return pedidos;
@@ -221,21 +253,33 @@ describe("Biblioteca", () => {
 
   it("subpasta abaixo da mãe; a dos modelos só para ver; apagar pasta com itens dá o motivo", async () => {
     servirBiblioteca([MODELOS, SUB, PASTA], [ITEM]);
-    const pastas = within(await screen.findByRole("navigation", { name: "Pastas" }));
+    const pastas = within(
+      await screen.findByRole("navigation", { name: "Pastas" }),
+    );
     const nomes = pastas
       .getAllByRole("button")
       .slice(1)
       .map((b) => b.textContent);
-    expect(nomes).toEqual(["Família", "Alimentos", "Modelos de peça · compartilhada"]);
+    expect(nomes).toEqual([
+      "Família",
+      "Alimentos",
+      "Modelos de peça · compartilhada",
+    ]);
     fireEvent.click(pastas.getByRole("button", { name: /Modelos de peça/ }));
-    expect(await screen.findByText("Compartilhada com você: só ver")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Enviar documento" })).toBeNull();
+    expect(
+      await screen.findByText("Compartilhada com você: só ver"),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Enviar documento" }),
+    ).toBeNull();
     fireEvent.click(pastas.getByRole("button", { name: "Família" }));
     expect(await screen.findByText("Contrato.pdf")).toBeTruthy();
     expect(screen.getByText("Lendo o texto")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Apagar pasta" }));
     expect(
-      await screen.findByText("A pasta não está vazia: tire os itens e as subpastas antes."),
+      await screen.findByText(
+        "A pasta não está vazia: tire os itens e as subpastas antes.",
+      ),
     ).toBeTruthy();
   });
 
@@ -248,7 +292,9 @@ describe("Biblioteca", () => {
     fireEvent.change(await screen.findByLabelText("Enviar peça pronta"), {
       target: { files: [arquivo] },
     });
-    await waitFor(() => expect(pedidos.map((p) => p.rota)).toEqual(["documentos", "itens"]));
+    await waitFor(() =>
+      expect(pedidos.map((p) => p.rota)).toEqual(["documentos", "itens"]),
+    );
     expect(pedidos[1]?.corpo).toMatchObject({
       pastaId: "f-1",
       tipo: "peca",
@@ -260,13 +306,22 @@ describe("Biblioteca", () => {
   it("parte do compartilhamento de hoje e acrescenta a equipe para ver", async () => {
     const pedidos = servirBiblioteca([PASTA]);
     fireEvent.click(await screen.findByRole("button", { name: "Família" }));
-    fireEvent.click(await screen.findByRole("button", { name: "Compartilhar pasta" }));
-    fireEvent.change(await screen.findByLabelText("Permissão de Equipe inteira"), {
-      target: { value: "ver" },
-    });
-    const marina = await screen.findByLabelText<HTMLSelectElement>("Permissão de Marina Souza");
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Compartilhar pasta" }),
+    );
+    fireEvent.change(
+      await screen.findByLabelText("Permissão de Equipe inteira"),
+      {
+        target: { value: "ver" },
+      },
+    );
+    const marina = await screen.findByLabelText<HTMLSelectElement>(
+      "Permissão de Marina Souza",
+    );
     expect(marina.value).toBe("editar");
-    fireEvent.click(screen.getByRole("button", { name: "Gravar compartilhamento" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Gravar compartilhamento" }),
+    );
     await waitFor(() =>
       expect(pedidos[0]?.corpo).toEqual({
         compartilhamentos: [
@@ -276,7 +331,9 @@ describe("Biblioteca", () => {
       }),
     );
     await waitFor(() =>
-      expect(screen.queryByRole("button", { name: "Gravar compartilhamento" })).toBeNull(),
+      expect(
+        screen.queryByRole("button", { name: "Gravar compartilhamento" }),
+      ).toBeNull(),
     );
   });
 });

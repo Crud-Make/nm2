@@ -31,14 +31,8 @@ export function intercalar(
   rotulo: (iso: string) => string = rotuloDoDia,
 ): ItemDaLinha[] {
   const juntos = [
-    ...mensagens.map((m) => ({
-      quando: m.criadaEm,
-      item: { tipo: "mensagem", chave: m.id, m } as const,
-    })),
-    ...eventos.map((e) => ({
-      quando: e.quando,
-      item: { tipo: "evento", chave: `ev-${e.id}`, e } as const,
-    })),
+    ...mensagens.map((m) => ({ quando: m.criadaEm, item: { tipo: "mensagem", chave: m.id, m } as const })),
+    ...eventos.map((e) => ({ quando: e.quando, item: { tipo: "evento", chave: `ev-${e.id}`, e } as const })),
   ].sort((a, b) => Date.parse(a.quando) - Date.parse(b.quando));
   const out: ItemDaLinha[] = [];
   let anterior = "";

@@ -1,4 +1,8 @@
-import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
@@ -8,7 +12,8 @@ import { chaves } from "./chat";
 
 export type MensagemChat = components["schemas"]["MensagemChat"];
 
-export const chaveMensagens = (id: string) => ["chat", "mensagens", id] as const;
+export const chaveMensagens = (id: string) =>
+  ["chat", "mensagens", id] as const;
 
 function releLista(qc: ReturnType<typeof useQueryClient>) {
   void qc.invalidateQueries({ queryKey: chaves.listas });
@@ -42,7 +47,8 @@ export function useMarcarLida() {
       const { response } = await cliente.POST("/v1/chat/conversas/{id}/lida", {
         params: { path: { id } },
       });
-      if (!response.ok) throw new ErroDaApi(response.status, undefined, "marcar como lida");
+      if (!response.ok)
+        throw new ErroDaApi(response.status, undefined, "marcar como lida");
     },
     onSuccess: () => releLista(qc),
   });

@@ -1,7 +1,11 @@
 import type { ConversaResumo } from "@/api/tipos";
 import { ReuniaoDeVenda } from "@/features/reuniao-de-venda";
 
-import { identificadorDoContato, nomeDoCanal, nomeDoContato } from "../../formatacao";
+import {
+  identificadorDoContato,
+  nomeDoCanal,
+  nomeDoContato,
+} from "../../formatacao";
 import { Avatar } from "../avatar";
 import { IconeVoltar } from "../icones";
 import { SeloDoAgente } from "../selo-do-agente";
@@ -18,7 +22,12 @@ interface Props {
   aoVoltar: () => void;
 }
 
-export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) {
+export function CabecalhoDaConversa({
+  conversa,
+  euId,
+  admin,
+  aoVoltar,
+}: Props) {
   const nome = nomeDoContato(conversa);
   // as etiquetas ficam numa faixa logo abaixo da linha do contato, dentro do cabeçalho (spec 012, Tela)
   return (
@@ -34,7 +43,9 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
         </button>
         <Avatar nome={nome} canal={conversa.canal} pequeno />
         <Identificacao conversa={conversa} nome={nome} />
-        {admin && conversa.clienteBloqueado === true && <Desbloquear conversa={conversa} />}
+        {admin && conversa.clienteBloqueado === true && (
+          <Desbloquear conversa={conversa} />
+        )}
         {/* minutas do cliente (spec 019): a "aba" da ficha enquanto não há ficha própria */}
         <a
           href={`/minutonm?contato=${conversa.contato.id}`}
@@ -55,7 +66,13 @@ export function CabecalhoDaConversa({ conversa, euId, admin, aoVoltar }: Props) 
 }
 
 // nome, agente criado que atende (spec 029) e por onde o contato fala
-function Identificacao({ conversa, nome }: { conversa: ConversaResumo; nome: string }) {
+function Identificacao({
+  conversa,
+  nome,
+}: {
+  conversa: ConversaResumo;
+  nome: string;
+}) {
   const identificador = identificadorDoContato(conversa);
   return (
     <div className="min-w-0 flex-1">

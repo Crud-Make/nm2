@@ -13,9 +13,12 @@ import {
 import { detalheDoErro } from "../api/problema";
 
 function avisoDoErro(erro: unknown): string {
-  if (ehStatus(erro, 409)) return "A conexão com o Google Drive caiu. Conecte de novo.";
-  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "Este arquivo não pode ser importado.";
-  if (ehStatus(erro, 503)) return "O Google Drive não está configurado neste servidor.";
+  if (ehStatus(erro, 409))
+    return "A conexão com o Google Drive caiu. Conecte de novo.";
+  if (ehStatus(erro, 422))
+    return detalheDoErro(erro) ?? "Este arquivo não pode ser importado.";
+  if (ehStatus(erro, 503))
+    return "O Google Drive não está configurado neste servidor.";
   return "O Google Drive não respondeu. Tente de novo em instantes.";
 }
 
@@ -46,11 +49,13 @@ export function DoGoogleDrive({
   const importar = useImportarDoDrive(contatoId);
   const retorno = retornoDoDrive();
 
-  if (drive.isPending) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  if (drive.isPending)
+    return <p className="text-sm text-muted-foreground">Carregando…</p>;
   if (drive.isError || drive.data.configurado !== true) {
     return (
       <p role="alert" className="text-sm text-muted-foreground">
-        O Google Drive não está configurado neste servidor. Peça ao administrador.
+        O Google Drive não está configurado neste servidor. Peça ao
+        administrador.
       </p>
     );
   }
@@ -63,7 +68,9 @@ export function DoGoogleDrive({
       )}
       {!conectado ? (
         <div className="flex items-center justify-between gap-2">
-          <p className="text-sm">Conecte o seu Google Drive para importar documentos.</p>
+          <p className="text-sm">
+            Conecte o seu Google Drive para importar documentos.
+          </p>
           <a
             href="/v1/minutas/drive/conectar"
             className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
@@ -101,16 +108,23 @@ export function DoGoogleDrive({
           )}
           <ul className="max-h-64 divide-y overflow-y-auto">
             {arquivos.data?.itens.map((a) => (
-              <li key={a.id} className="flex items-center justify-between gap-2 py-1.5 text-sm">
+              <li
+                key={a.id}
+                className="flex items-center justify-between gap-2 py-1.5 text-sm"
+              >
                 <span className="truncate">
                   {a.nome}{" "}
-                  <span className="text-xs text-muted-foreground">{TIPOS[a.mime] ?? a.mime}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {TIPOS[a.mime] ?? a.mime}
+                  </span>
                 </span>
                 <Button
                   variante="contorno"
                   className="h-7"
                   disabled={importar.isPending}
-                  onClick={() => importar.mutate(a.id, { onSuccess: aoTerminar })}
+                  onClick={() =>
+                    importar.mutate(a.id, { onSuccess: aoTerminar })
+                  }
                 >
                   Importar
                 </Button>

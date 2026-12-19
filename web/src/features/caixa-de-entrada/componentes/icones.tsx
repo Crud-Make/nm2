@@ -4,7 +4,13 @@ import type { Canal, Mensagem } from "@/api/tipos";
 
 import { nomeDoCanal } from "../formatacao";
 
-export function IconeCanal({ canal, className }: { canal: Canal; className?: string }) {
+export function IconeCanal({
+  canal,
+  className,
+}: {
+  canal: Canal;
+  className?: string;
+}) {
   const cor = canal === "whatsapp" ? "text-[#1a8f4a]" : "text-[#c2256a]";
   return (
     <svg
@@ -49,7 +55,8 @@ function corDoStatus(status: Mensagem["status"]): string {
 
 // relógio, um tique, dois tiques, dois azuis, ou o alerta vermelho (spec 005, cenário 10)
 function desenhoDoStatus(status: Mensagem["status"]): string {
-  if (status === "enviando") return "M12 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 5v3l2 1.5";
+  if (status === "enviando")
+    return "M12 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 5v3l2 1.5";
   if (status === "falhou")
     return "M12 2.5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11M12 5.5v3M12 11h.01";
   if (status === "entregue" || status === "lida" || status === "tocada")
@@ -77,8 +84,19 @@ export function IconeStatus({ status }: { status: Mensagem["status"] }) {
 
 export function IconeVoltar() {
   return (
-    <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" aria-hidden>
-      <path d="M15 18l-6-6 6-6" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      aria-hidden
+    >
+      <path
+        d="M15 18l-6-6 6-6"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
     </svg>
   );
 }

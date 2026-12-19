@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { useEffect, useState } from "react";
@@ -23,7 +29,8 @@ function CaixaComUrl({ inicial }: { inicial: FiltrosDaCaixa }) {
   useEffect(() => {
     atuais = filtros;
   }, [filtros]);
-  const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) => setFiltros((a) => ({ ...a, ...mudanca }));
+  const aoMudar = (mudanca: Partial<FiltrosDaCaixa>) =>
+    setFiltros((a) => ({ ...a, ...mudanca }));
   return (
     <CaixaDeEntrada
       filtros={filtros}
@@ -35,7 +42,10 @@ function CaixaComUrl({ inicial }: { inicial: FiltrosDaCaixa }) {
   );
 }
 
-function montar(inicial: FiltrosDaCaixa, ...extras: Parameters<typeof servidor.use>) {
+function montar(
+  inicial: FiltrosDaCaixa,
+  ...extras: Parameters<typeof servidor.use>
+) {
   servidor.use(...extras, ...criarHandlersDaCaixa({ eu }));
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -102,7 +112,9 @@ describe("filtro Agente (spec 029, cenário 15)", () => {
   });
 
   it("sem agente criado, o filtro não aparece", async () => {
-    const nenhum = http.get("*/v1/agentes", () => HttpResponse.json({ itens: [] }));
+    const nenhum = http.get("*/v1/agentes", () =>
+      HttpResponse.json({ itens: [] }),
+    );
     montar({ aba: "todas" }, nenhum);
     expect(await lista().findByText("Maria Souza")).toBeTruthy();
     expect(screen.queryByRole("combobox", { name: "Agente" })).toBeNull();

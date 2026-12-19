@@ -1,8 +1,22 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { PainelMinutas, PainelUso } from "../api/painel";
 import { formatarTempoMedio, somarMes } from "../formatacao-do-painel";
@@ -52,7 +66,10 @@ const CAMPOS = [
   "custoCentavos",
 ] as const;
 
-const painel = (mes: string, advogados: PainelMinutas["advogados"]): PainelMinutas => {
+const painel = (
+  mes: string,
+  advogados: PainelMinutas["advogados"],
+): PainelMinutas => {
   const total = { ...zerado };
   for (const a of advogados) {
     for (const k of CAMPOS) total[k] += a[k];
@@ -67,7 +84,10 @@ const painel = (mes: string, advogados: PainelMinutas["advogados"]): PainelMinut
 
 type Pedido = { mes: string | null; advogadoId: string | null };
 
-function responder(fn: (p: Pedido) => Response | PainelMinutas, pedidos: Pedido[] = []) {
+function responder(
+  fn: (p: Pedido) => Response | PainelMinutas,
+  pedidos: Pedido[] = [],
+) {
   servidor.use(
     http.get("*/v1/minutas/painel", ({ request }) => {
       const url = new URL(request.url);
@@ -110,21 +130,25 @@ describe("Painel de uso (056-G)", () => {
       "Você usou 42 de 100 minutas do plano do MinutaIA.",
     );
     const linhas = within(screen.getByRole("table")).getAllByRole("row");
-    expect(linhas.map((l) => within(l).queryByRole("rowheader")?.textContent)).toEqual([
-      undefined,
-      "Ana Souza",
-      "Bruno Lima",
-    ]);
-    expect(within(linhas[1] ?? document.body).getByText(/^R\$\s1\.234,56$/)).toBeTruthy();
+    expect(
+      linhas.map((l) => within(l).queryByRole("rowheader")?.textContent),
+    ).toEqual([undefined, "Ana Souza", "Bruno Lima"]);
+    expect(
+      within(linhas[1] ?? document.body).getByText(/^R\$\s1\.234,56$/),
+    ).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText("Advogado"), {
       target: { value: BRUNO.advogadoId },
     });
     await waitFor(() =>
-      expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2),
+      expect(
+        within(screen.getByRole("table")).getAllByRole("row"),
+      ).toHaveLength(2),
     );
     expect(pedidos.at(-1)).toEqual({ mes: null, advogadoId: BRUNO.advogadoId });
-    expect(screen.getByText(/minutas do plano/).textContent).toContain("usou 12 de 100");
+    expect(screen.getByText(/minutas do plano/).textContent).toContain(
+      "usou 12 de 100",
+    );
   });
 
   it("atendente vê só a própria linha, sem filtro de pessoa", async () => {
@@ -132,7 +156,9 @@ describe("Painel de uso (056-G)", () => {
     montar(false);
     expect(await screen.findByText("Bruno Lima")).toBeTruthy();
     expect(screen.queryByLabelText("Advogado")).toBeNull();
-    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2);
+    expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(
+      2,
+    );
     expect(pedidos.every((p) => p.advogadoId === null)).toBe(true);
   });
 
@@ -155,7 +181,9 @@ describe("Painel de uso (056-G)", () => {
 describe("Painel de uso (056-G): mês e erro", () => {
   it("troca de mês pede o anterior e volta; o próximo do corrente fica desligado", async () => {
     const pedidos = responder((p) =>
-      p.mes === "2026-10" ? painel("2026-10", [ANA]) : painel("2026-11", [ANA, BRUNO]),
+      p.mes === "2026-10"
+        ? painel("2026-10", [ANA])
+        : painel("2026-11", [ANA, BRUNO]),
     );
     vi.useFakeTimers({
       toFake: ["Date"],
@@ -164,13 +192,17 @@ describe("Painel de uso (056-G): mês e erro", () => {
     try {
       montar(true);
       expect(await screen.findByText("Uso em novembro de 2026")).toBeTruthy();
-      expect(screen.getByRole("button", { name: "Próximo mês" }).hasAttribute("disabled")).toBe(
-        true,
-      );
+      expect(
+        screen
+          .getByRole("button", { name: "Próximo mês" })
+          .hasAttribute("disabled"),
+      ).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
       expect(await screen.findByText("Uso em outubro de 2026")).toBeTruthy();
       await waitFor(() =>
-        expect(within(screen.getByRole("table")).getAllByRole("row")).toHaveLength(2),
+        expect(
+          within(screen.getByRole("table")).getAllByRole("row"),
+        ).toHaveLength(2),
       );
       expect(pedidos.some((p) => p.mes === "2026-10")).toBe(true);
       fireEvent.click(screen.getByRole("button", { name: "Próximo mês" }));
@@ -192,7 +224,9 @@ describe("Painel de uso (056-G): mês e erro", () => {
       ),
     );
     montar(false);
-    expect(await screen.findByText("Você só pode ver o próprio uso.")).toBeTruthy();
+    expect(
+      await screen.findByText("Você só pode ver o próprio uso."),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 

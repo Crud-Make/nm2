@@ -56,7 +56,8 @@ export function TelaGeral() {
   const enviarLogo = useEnviarLogo();
   const removerLogo = useRemoverLogo();
 
-  if (eu.isPending) return <p className="p-6 text-sm text-muted-foreground">Carregando…</p>;
+  if (eu.isPending)
+    return <p className="p-6 text-sm text-muted-foreground">Carregando…</p>;
   if (eu.isError || !eu.data) {
     return (
       <div className="space-y-2 p-6">
@@ -74,7 +75,10 @@ export function TelaGeral() {
   return (
     <div className="mx-auto max-w-2xl space-y-6 p-6">
       <h1 className="text-xl font-semibold">Geral</h1>
-      <Secao titulo="Seu perfil" descricao="Foto e nome que aparecem para a equipe.">
+      <Secao
+        titulo="Seu perfil"
+        descricao="Foto e nome que aparecem para a equipe."
+      >
         <Imagem
           url={fotoUrl}
           textoVazio={iniciais(nome)}
@@ -85,12 +89,19 @@ export function TelaGeral() {
           aviso={avisoFoto}
           aoAvisar={setAvisoFoto}
         />
-        <CampoDeNome key={nome} rotulo="Nome" inicial={nome} salvar={salvarNome} />
+        <CampoDeNome
+          key={nome}
+          rotulo="Nome"
+          inicial={nome}
+          salvar={salvarNome}
+        />
       </Secao>
       <Secao
         titulo="Escritório"
         descricao={
-          admin ? "Nome e logo do escritório." : "Só o administrador muda o nome e a logo."
+          admin
+            ? "Nome e logo do escritório."
+            : "Só o administrador muda o nome e a logo."
         }
       >
         {admin ? (

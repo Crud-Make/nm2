@@ -1,6 +1,10 @@
 import { useState } from "react";
 
-import { useBuscarNaBiblioteca, type ItemBiblioteca, type TipoDoItem } from "../api/biblioteca";
+import {
+  useBuscarNaBiblioteca,
+  type ItemBiblioteca,
+  type TipoDoItem,
+} from "../api/biblioteca";
 import { ESTADOS_DO_DOCUMENTO } from "../formatacao";
 import { NOMES_DO_TIPO, prontoParaUsar } from "../formatacao-da-biblioteca";
 import { ErroDoMenu, LinhaDoMenu } from "./linha-do-menu";
@@ -50,7 +54,8 @@ interface PropsDoConteudo {
 }
 
 function Conteudo({ consulta, aoEscolher }: PropsDoConteudo) {
-  if (consulta.isPending) return <LinhaDoMenu texto="Buscando na Biblioteca…" />;
+  if (consulta.isPending)
+    return <LinhaDoMenu texto="Buscando na Biblioteca…" />;
   if (consulta.isError) {
     return (
       <ErroDoMenu
@@ -94,7 +99,9 @@ function Opcao({
       <span className="block font-medium">{item.nome}</span>
       <span className="block text-muted-foreground">
         {NOMES_DO_TIPO[item.tipo]}
-        {!pronto && item.estado !== undefined && ` · ${ESTADOS_DO_DOCUMENTO[item.estado]}`}
+        {!pronto &&
+          item.estado !== undefined &&
+          ` · ${ESTADOS_DO_DOCUMENTO[item.estado]}`}
       </span>
     </button>
   );

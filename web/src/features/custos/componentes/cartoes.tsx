@@ -4,12 +4,23 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import { useApagarCartao, useCartoes, useSalvarCartao, type Cartao } from "../api/custos";
+import {
+  useApagarCartao,
+  useCartoes,
+  useSalvarCartao,
+  type Cartao,
+} from "../api/custos";
 import { EstadoDaConsulta, EstadoVazio } from "./comum";
 
 const VENCIMENTO = /^(0[1-9]|1[0-2])\/\d{2}$/;
 
-function FormDeCartao({ cartao, aoFechar }: { cartao: Cartao | null; aoFechar: () => void }) {
+function FormDeCartao({
+  cartao,
+  aoFechar,
+}: {
+  cartao: Cartao | null;
+  aoFechar: () => void;
+}) {
   const salvar = useSalvarCartao();
   const [apelido, setApelido] = useState(cartao?.apelido ?? "");
   const [bandeira, setBandeira] = useState(cartao?.bandeira ?? "");
@@ -21,8 +32,10 @@ function FormDeCartao({ cartao, aoFechar }: { cartao: Cartao | null; aoFechar: (
 
   function confirmar() {
     if (!apelido.trim()) return setAviso("Dê um apelido ao cartão.");
-    if (ultimos4 && !/^\d{4}$/.test(ultimos4)) return setAviso("Os últimos dígitos são 4 números.");
-    if (vencimento && !VENCIMENTO.test(vencimento)) return setAviso("Vencimento no formato MM/AA.");
+    if (ultimos4 && !/^\d{4}$/.test(ultimos4))
+      return setAviso("Os últimos dígitos são 4 números.");
+    if (vencimento && !VENCIMENTO.test(vencimento))
+      return setAviso("Vencimento no formato MM/AA.");
     salvar.mutate(
       {
         id: cartao?.id,
@@ -87,10 +100,18 @@ function FormDeCartao({ cartao, aoFechar }: { cartao: Cartao | null; aoFechar: (
       </div>
       <div className="space-y-1">
         <Label htmlFor="obs-cartao">Observação</Label>
-        <Input id="obs-cartao" value={observacao} onChange={(e) => setObservacao(e.target.value)} />
+        <Input
+          id="obs-cartao"
+          value={observacao}
+          onChange={(e) => setObservacao(e.target.value)}
+        />
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />
+        <input
+          type="checkbox"
+          checked={ativo}
+          onChange={(e) => setAtivo(e.target.checked)}
+        />
         Em uso
       </label>
       {aviso && (
@@ -119,10 +140,13 @@ export function Cartoes() {
     <div className="space-y-4">
       <div className="flex items-start gap-3">
         <p className="text-sm text-muted-foreground">
-          Registro de qual cartão paga cada serviço. Trocar aqui não troca a cobrança: para isso,
-          entre no site do serviço.
+          Registro de qual cartão paga cada serviço. Trocar aqui não troca a
+          cobrança: para isso, entre no site do serviço.
         </p>
-        <Button className="ml-auto shrink-0" onClick={() => setEmEdicao("novo")}>
+        <Button
+          className="ml-auto shrink-0"
+          onClick={() => setEmEdicao("novo")}
+        >
           Novo cartão
         </Button>
       </div>
@@ -136,7 +160,8 @@ export function Cartoes() {
       <EstadoDaConsulta consulta={cartoes} oQue="os cartões" />
       {cartoes.data?.length === 0 && (
         <EstadoVazio titulo="Nenhum cartão cadastrado">
-          Cadastre os cartões para saber, num lugar só, o que cai em cada fatura.
+          Cadastre os cartões para saber, num lugar só, o que cai em cada
+          fatura.
         </EstadoVazio>
       )}
       {!!cartoes.data?.length && (
@@ -147,7 +172,9 @@ export function Cartoes() {
                 <p className="font-medium">
                   {c.apelido}
                   {!c.ativo && (
-                    <span className="ml-2 text-xs text-muted-foreground">fora de uso</span>
+                    <span className="ml-2 text-xs text-muted-foreground">
+                      fora de uso
+                    </span>
                   )}
                 </p>
                 <p className="text-xs text-muted-foreground tabular-nums">
@@ -168,7 +195,11 @@ export function Cartoes() {
                 className="text-destructive"
                 disabled={apagar.isPending}
                 onClick={() => {
-                  if (window.confirm(`Remover ${c.apelido}? Os serviços dele ficam sem cartão.`))
+                  if (
+                    window.confirm(
+                      `Remover ${c.apelido}? Os serviços dele ficam sem cartão.`,
+                    )
+                  )
                     apagar.mutate(c.id);
                 }}
               >

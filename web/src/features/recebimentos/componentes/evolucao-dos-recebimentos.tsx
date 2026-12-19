@@ -12,7 +12,9 @@ export function EvolucaoDosRecebimentos({ meses }: { meses: readonly Mes[] }) {
   return (
     <section className="space-y-2 border-t border-border pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">Evolução dos recebimentos previstos</h2>
+        <h2 className="text-sm font-medium">
+          Evolução dos recebimentos previstos
+        </h2>
         <div className="flex gap-3 text-xs text-muted-foreground">
           <span className="flex items-center gap-1">
             <span className="size-2 rounded-sm bg-primary/40" /> Previsto
@@ -23,7 +25,9 @@ export function EvolucaoDosRecebimentos({ meses }: { meses: readonly Mes[] }) {
         </div>
       </div>
       {meses.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nenhum recebimento com data prevista ainda.</p>
+        <p className="text-sm text-muted-foreground">
+          Nenhum recebimento com data prevista ainda.
+        </p>
       ) : (
         <Grafico meses={meses} />
       )}
@@ -67,7 +71,10 @@ function Grafico({ meses }: { meses: readonly Mes[] }) {
       </svg>
       <div className="mt-1 flex text-[10px] text-muted-foreground">
         {meses.map((m) => (
-          <span key={m.mes} className="flex-1 truncate text-center tabular-nums">
+          <span
+            key={m.mes}
+            className="flex-1 truncate text-center tabular-nums"
+          >
             {rotulo(m.mes)}
           </span>
         ))}

@@ -3,12 +3,22 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import type { ReactNode } from "react";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { AceitarConvite } from "./aceitar-convite";
 import { TelaDaEquipe } from "./tela-da-equipe";
 
-const servidor = setupServer(http.get("*/v1/usuarios", () => HttpResponse.json({ itens: [] })));
+const servidor = setupServer(
+  http.get("*/v1/usuarios", () => HttpResponse.json({ itens: [] })),
+);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
@@ -29,7 +39,9 @@ const CONVITE = {
 
 function abrirModal() {
   montar(<TelaDaEquipe admin />);
-  fireEvent.click(screen.getByRole("button", { name: "Adicionar colaborador" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Adicionar colaborador" }),
+  );
 }
 
 function preencher(nome: string, email: string) {
@@ -43,7 +55,9 @@ function preencher(nome: string, email: string) {
 describe("adicionar colaborador", () => {
   it("só admin vê o botão", () => {
     montar(<TelaDaEquipe admin={false} />);
-    expect(screen.queryByRole("button", { name: "Adicionar colaborador" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar colaborador" }),
+    ).toBeNull();
   });
 
   it("abre com foco no nome e Esc fecha", () => {
@@ -67,7 +81,10 @@ describe("adicionar colaborador", () => {
     servidor.use(
       http.post("*/v1/convites", async ({ request }) => {
         corpo = await request.json();
-        return HttpResponse.json({ ...CONVITE, link: "/convite#abc" }, { status: 201 });
+        return HttpResponse.json(
+          { ...CONVITE, link: "/convite#abc" },
+          { status: 201 },
+        );
       }),
     );
     const escrever = vi.fn().mockResolvedValue(undefined);
@@ -80,10 +97,16 @@ describe("adicionar colaborador", () => {
       email: "bia@exemplo.invalid",
       papel: "atendente",
     });
-    expect((link as HTMLInputElement).value).toBe(`${window.location.origin}/convite#abc`);
+    expect((link as HTMLInputElement).value).toBe(
+      `${window.location.origin}/convite#abc`,
+    );
     fireEvent.click(screen.getByRole("button", { name: "Copiar link" }));
-    expect(await screen.findByRole("button", { name: "Link copiado" })).toBeTruthy();
-    expect(escrever).toHaveBeenCalledWith(`${window.location.origin}/convite#abc`);
+    expect(
+      await screen.findByRole("button", { name: "Link copiado" }),
+    ).toBeTruthy();
+    expect(escrever).toHaveBeenCalledWith(
+      `${window.location.origin}/convite#abc`,
+    );
   });
 
   it("repetição sem link avisa que o convite já existe", async () => {
@@ -97,12 +120,17 @@ describe("adicionar colaborador", () => {
   it("409 mostra a frase do servidor no email", async () => {
     servidor.use(
       http.post("*/v1/convites", () =>
-        HttpResponse.json({ title: "Já existe uma conta com esse email" }, { status: 409 }),
+        HttpResponse.json(
+          { title: "Já existe uma conta com esse email" },
+          { status: 409 },
+        ),
       ),
     );
     abrirModal();
     preencher("Bia", "bia@exemplo.invalid");
-    expect(await screen.findByText("Já existe uma conta com esse email")).toBeTruthy();
+    expect(
+      await screen.findByText("Já existe uma conta com esse email"),
+    ).toBeTruthy();
   });
 });
 
@@ -114,7 +142,9 @@ describe("aceitar convite", () => {
     fireEvent.change(screen.getByLabelText("Repita a senha"), {
       target: { value: repetida },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Criar senha e entrar" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Criar senha e entrar" }),
+    );
   }
 
   it("cria a conta e entra", async () => {

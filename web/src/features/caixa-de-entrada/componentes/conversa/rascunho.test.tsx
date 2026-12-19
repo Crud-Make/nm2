@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -49,7 +55,9 @@ describe("RascunhoDaConversa", () => {
 
   it("mostra o texto editado quando houver", async () => {
     servidor.use(
-      http.get(URL, () => HttpResponse.json({ ...RASCUNHO, textoEditado: "Texto novo" })),
+      http.get(URL, () =>
+        HttpResponse.json({ ...RASCUNHO, textoEditado: "Texto novo" }),
+      ),
     );
     montar();
     expect(await screen.findByText("Texto novo")).toBeTruthy();
@@ -57,9 +65,13 @@ describe("RascunhoDaConversa", () => {
   });
 
   it("erro ao ler mostra aviso com tentar de novo", async () => {
-    servidor.use(http.get(URL, () => HttpResponse.json({ status: 500 }, { status: 500 })));
+    servidor.use(
+      http.get(URL, () => HttpResponse.json({ status: 500 }, { status: 500 })),
+    );
     montar();
-    expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeTruthy();
+    expect(
+      await screen.findByRole("button", { name: "Tentar de novo" }),
+    ).toBeTruthy();
   });
 });
 
@@ -68,7 +80,9 @@ describe("decisões do rascunho", () => {
     let enviado = false;
     servidor.use(
       http.get(URL, () =>
-        enviado ? new HttpResponse(null, { status: 204 }) : HttpResponse.json(RASCUNHO),
+        enviado
+          ? new HttpResponse(null, { status: 204 })
+          : HttpResponse.json(RASCUNHO),
       ),
       http.post(`${URL}/enviar`, () => {
         enviado = true;
@@ -77,7 +91,9 @@ describe("decisões do rascunho", () => {
     );
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Enviar" }));
-    await waitFor(() => expect(screen.queryByLabelText("Rascunho do agente")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Rascunho do agente")).toBeNull(),
+    );
     expect(enviado).toBe(true);
   });
 
@@ -85,12 +101,17 @@ describe("decisões do rascunho", () => {
     servidor.use(
       http.get(URL, () => HttpResponse.json(RASCUNHO)),
       http.post(`${URL}/enviar`, () =>
-        HttpResponse.json({ status: 409, title: "janela de 24h fechada" }, { status: 409 }),
+        HttpResponse.json(
+          { status: 409, title: "janela de 24h fechada" },
+          { status: 409 },
+        ),
       ),
     );
     montar();
     fireEvent.click(await screen.findByRole("button", { name: "Enviar" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("janela de 24h fechada");
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "janela de 24h fechada",
+    );
   });
 
   it("Editar salva o texto novo pelo PATCH", async () => {
@@ -119,7 +140,9 @@ describe("decisões do rascunho", () => {
     let descartado = false;
     servidor.use(
       http.get(URL, () =>
-        descartado ? new HttpResponse(null, { status: 204 }) : HttpResponse.json(RASCUNHO),
+        descartado
+          ? new HttpResponse(null, { status: 204 })
+          : HttpResponse.json(RASCUNHO),
       ),
       http.delete(URL, () => {
         descartado = true;
@@ -130,7 +153,9 @@ describe("decisões do rascunho", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Descartar" }));
     expect(descartado).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Confirmar descarte" }));
-    await waitFor(() => expect(screen.queryByLabelText("Rascunho do agente")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Rascunho do agente")).toBeNull(),
+    );
     expect(descartado).toBe(true);
   });
 });

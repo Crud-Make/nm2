@@ -29,9 +29,7 @@ export function VisaoSemana({ inicio, eventos, aoAbrir, aoCriar }: Props) {
         <span />
         {dias.map((dia) => (
           <div key={dia.toISOString()} className="py-2 text-center text-xs">
-            <span className="text-muted-foreground">
-              {diaDaSemana.format(dia).replace(".", "")}
-            </span>{" "}
+            <span className="text-muted-foreground">{diaDaSemana.format(dia).replace(".", "")}</span>{" "}
             <span className={mesmoDia(dia, hoje) ? "font-semibold text-primary" : "font-medium"}>
               {dia.getDate()}
             </span>
@@ -41,10 +39,7 @@ export function VisaoSemana({ inicio, eventos, aoAbrir, aoCriar }: Props) {
       <div className="grid grid-cols-[3.5rem_repeat(7,1fr)]">
         <div>
           {HORAS.map((h) => (
-            <div
-              key={h}
-              className="h-[60px] pt-1 pr-2 text-right text-xs text-muted-foreground tabular-nums"
-            >
+            <div key={h} className="h-[60px] pt-1 pr-2 text-right text-xs text-muted-foreground tabular-nums">
               {h}:00
             </div>
           ))}
@@ -68,13 +63,7 @@ export function VisaoSemana({ inicio, eventos, aoAbrir, aoCriar }: Props) {
             {eventos
               .filter((e) => e.inicio && mesmoDia(new Date(e.inicio), dia))
               .map((e) => (
-                <CartaoDoEvento
-                  key={e.id}
-                  evento={e}
-                  aoAbrir={aoAbrir}
-                  className="absolute inset-x-0.5"
-                  style={posicao(e)}
-                />
+                <CartaoDoEvento key={e.id} evento={e} aoAbrir={aoAbrir} className="absolute inset-x-0.5" style={posicao(e)} />
               ))}
           </div>
         ))}

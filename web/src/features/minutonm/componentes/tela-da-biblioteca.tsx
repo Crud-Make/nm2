@@ -29,7 +29,11 @@ export function TelaDaBiblioteca() {
         />
       )}
       {consulta.isSuccess && (
-        <Pastas pastas={consulta.data} abertaId={abertaId} aoAbrir={setAbertaId} />
+        <Pastas
+          pastas={consulta.data}
+          abertaId={abertaId}
+          aoAbrir={setAbertaId}
+        />
       )}
     </section>
   );
@@ -49,16 +53,23 @@ function Pastas({ pastas, abertaId, aoAbrir }: PropsDasPastas) {
         <NovaPasta rotulo="Nova pasta" aoCriar={aoAbrir} />
         {pastas.length === 0 ? (
           <EstadoVazio titulo="Nenhuma pasta na Biblioteca">
-            Crie uma pasta para guardar documentos, peças prontas, modelos, prompts e artigos.
+            Crie uma pasta para guardar documentos, peças prontas, modelos,
+            prompts e artigos.
           </EstadoVazio>
         ) : (
-          <ArvoreDePastas pastas={pastas} abertaId={abertaId} aoAbrir={aoAbrir} />
+          <ArvoreDePastas
+            pastas={pastas}
+            abertaId={abertaId}
+            aoAbrir={aoAbrir}
+          />
         )}
       </nav>
       <div className="min-w-0 flex-1">
         {aberta === undefined ? (
           pastas.length > 0 && (
-            <p className="text-sm text-muted-foreground">Abra uma pasta para ver os itens.</p>
+            <p className="text-sm text-muted-foreground">
+              Abra uma pasta para ver os itens.
+            </p>
           )
         ) : (
           <PastaAberta
@@ -74,19 +85,26 @@ function Pastas({ pastas, abertaId, aoAbrir }: PropsDasPastas) {
 }
 
 // subpasta abaixo da mãe, com recuo; pasta cuja mãe não é visível fica na raiz
-function emOrdem(pastas: PastaBiblioteca[]): { pasta: PastaBiblioteca; nivel: number }[] {
+function emOrdem(
+  pastas: PastaBiblioteca[],
+): { pasta: PastaBiblioteca; nivel: number }[] {
   const ids = new Set(pastas.map((p) => p.id));
   const filhas = (paiId: string | undefined) =>
     pastas
       .filter((p) =>
-        paiId === undefined ? p.paiId === undefined || !ids.has(p.paiId) : p.paiId === paiId,
+        paiId === undefined
+          ? p.paiId === undefined || !ids.has(p.paiId)
+          : p.paiId === paiId,
       )
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
   const descer = (
     paiId: string | undefined,
     nivel: number,
   ): { pasta: PastaBiblioteca; nivel: number }[] =>
-    filhas(paiId).flatMap((pasta) => [{ pasta, nivel }, ...descer(pasta.id, nivel + 1)]);
+    filhas(paiId).flatMap((pasta) => [
+      { pasta, nivel },
+      ...descer(pasta.id, nivel + 1),
+    ]);
   return descer(undefined, 0);
 }
 
@@ -106,7 +124,9 @@ function ArvoreDePastas({ pastas, abertaId, aoAbrir }: PropsDasPastas) {
             onClick={() => aoAbrir(pasta.id)}
           >
             {pasta.nome}
-            {!pasta.meu && <span className="text-muted-foreground"> · compartilhada</span>}
+            {!pasta.meu && (
+              <span className="text-muted-foreground"> · compartilhada</span>
+            )}
           </button>
         </li>
       ))}

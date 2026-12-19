@@ -4,7 +4,9 @@ import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
-type Json<T> = T extends { content: { "application/json": infer C } } ? C : never;
+type Json<T> = T extends { content: { "application/json": infer C } }
+  ? C
+  : never;
 
 export type Mensagem = Json<
   paths["/v1/conversas/{id}/mensagens"]["get"]["responses"]["200"]
@@ -15,7 +17,9 @@ export type TipoDeArquivo = NonNullable<
 export type Arquivo = Json<
   paths["/v1/conversas/{id}/arquivos"]["get"]["responses"]["200"]
 >["itens"][number];
-export type Tarefa = Json<paths["/v1/tarefas"]["get"]["responses"]["200"]>["itens"][number];
+export type Tarefa = Json<
+  paths["/v1/tarefas"]["get"]["responses"]["200"]
+>["itens"][number];
 export type ReuniaoVenda = Json<
   paths["/v1/contatos/{id}/reunioes-venda"]["get"]["responses"]["200"]
 >[number];
@@ -35,7 +39,10 @@ export function useMensagens(conversaId: string | undefined) {
   });
 }
 
-export function useArquivos(conversaId: string | undefined, tipo: TipoDeArquivo) {
+export function useArquivos(
+  conversaId: string | undefined,
+  tipo: TipoDeArquivo,
+) {
   return useQuery({
     queryKey: ["funil", "ficha", "arquivos", conversaId, tipo],
     enabled: conversaId !== undefined,
@@ -87,4 +94,6 @@ export function useHistoricoEtapas(contatoId: string) {
   });
 }
 
-export type TrocaDeEtapa = NonNullable<ReturnType<typeof useHistoricoEtapas>["data"]>[number];
+export type TrocaDeEtapa = NonNullable<
+  ReturnType<typeof useHistoricoEtapas>["data"]
+>[number];

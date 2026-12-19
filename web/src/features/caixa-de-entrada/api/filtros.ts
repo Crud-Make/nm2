@@ -30,7 +30,10 @@ export function useEtiquetasEmUso() {
 async function listarAgentesCriados() {
   const { itens } = exigir(await cliente.GET("/v1/agentes"), "listar agentes");
   return itens.flatMap(({ papel, id, nome, arquivadoEm }) =>
-    papel === "criado" && arquivadoEm === undefined && id !== undefined && nome !== undefined
+    papel === "criado" &&
+    arquivadoEm === undefined &&
+    id !== undefined &&
+    nome !== undefined
       ? [{ id, nome }]
       : [],
   );

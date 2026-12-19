@@ -88,6 +88,7 @@ function ateAPalavra(texto: string, n: number): string {
   return fim > 0 ? texto.slice(0, fim) : "";
 }
 
+
 interface FalaDoCaco {
   item: string;
   texto: string;
@@ -180,10 +181,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     } else if (ev.type === "conversation.item.truncated" && caco.current?.item === ev.item_id) {
       fecharCaco(ev.audio_end_ms);
     } else if (ev.type === "error") {
-      reportarErro(
-        "voz",
-        new Error(`realtime: ${ev.error?.code ?? ""} ${ev.error?.message ?? ""}`.trim()),
-      );
+      reportarErro("voz", new Error(`realtime: ${ev.error?.code ?? ""} ${ev.error?.message ?? ""}`.trim()));
     } else if (ev.type === "response.done" && ev.response?.usage) {
       somarUso(uso.current, ev);
     } else if (ev.type === "conversation.item.input_audio_transcription.completed") {
@@ -201,11 +199,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
       dc.send(
         JSON.stringify({
           type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: ev.call_id,
-            output: JSON.stringify(resultado),
-          },
+          item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(resultado) },
         }),
       );
       dc.send(JSON.stringify({ type: "response.create" }));
@@ -237,13 +231,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     const sessao = await abrirSessaoDeVoz();
     conversa.current = sessao.conversaId;
     const mic = await navigator.mediaDevices.getUserMedia({
-      audio: {
-        echoCancellation: true,
-        noiseSuppression: true,
-        autoGainControl: true,
-        channelCount: 1,
-        sampleRate: { ideal: 48000 },
-      },
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1, sampleRate: { ideal: 48000 } },
     });
     const l: Ligacao = { pc, mic, ctx, quadro: 0 };
     lig.current = l;
@@ -266,10 +254,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     const r = await fetch(URL_REALTIME, {
       method: "POST",
       body: oferta.sdp,
-      headers: {
-        Authorization: `Bearer ${sessao.clientSecret}`,
-        "Content-Type": "application/sdp",
-      },
+      headers: { Authorization: `Bearer ${sessao.clientSecret}`, "Content-Type": "application/sdp" },
     });
     if (!r.ok) throw new Error(`realtime: status ${r.status} ${(await r.text()).slice(0, 500)}`);
     await pc.setRemoteDescription({ type: "answer", sdp: await r.text() });
@@ -316,28 +301,14 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
   function encerrar() {
     desligar();
     fecharCaco(caco.current ? performance.now() - caco.current.inicio : undefined);
-    const fim = envio.current
-      .then(() => encerrarVoz(sessao.current, falas.current))
-      .catch(() => undefined);
+    const fim = envio.current.then(() => encerrarVoz(sessao.current, falas.current)).catch(() => undefined);
     aoTerminar(conversa.current);
     return fim;
   }
 
   const conversaAtual = () => conversa.current;
 
-  return {
-    conversa: conversaAtual,
-    estado,
-    erro,
-    linhas,
-    atual,
-    ouvindo,
-    mudo,
-    boca,
-    alternarMudo,
-    encerrar,
-    comecar,
-  };
+  return { conversa: conversaAtual, estado, erro, linhas, atual, ouvindo, mudo, boca, alternarMudo, encerrar, comecar };
 }
 
 const ROTULO: Record<Estado, string> = {
@@ -365,10 +336,7 @@ export function ConversaPorVoz({ id, aoFechar }: { id: string; aoFechar: () => v
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-8 bg-background p-6"
     >
       <MandacaruFalante humor={v.estado} bocaRef={v.boca} />
-      <p
-        role="status"
-        className={v.estado === "erro" ? "text-destructive" : "text-muted-foreground"}
-      >
+      <p role="status" className={v.estado === "erro" ? "text-destructive" : "text-muted-foreground"}>
         {v.estado === "erro" ? v.erro : v.mudo ? "Microfone desligado" : ROTULO[v.estado]}
       </p>
       <Legendas linhas={v.linhas} atual={v.atual} ouvindo={v.ouvindo} />

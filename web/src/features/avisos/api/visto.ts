@@ -25,15 +25,7 @@ export function gravarVisto(usuario: string, visto: Visto) {
 }
 
 // avisos mais novos que o último visto; sem visto, conta todos os abertos
-export function contarNaoVistos(
-  criados: string[],
-  abertos: number,
-  extra: number,
-  visto: Visto | undefined,
-) {
+export function contarNaoVistos(criados: string[], abertos: number, extra: number, visto: Visto | undefined) {
   if (visto === undefined) return abertos + extra;
-  return (
-    criados.filter((c) => Date.parse(c) > Date.parse(visto.em)).length +
-    Math.max(0, extra - visto.extra)
-  );
+  return criados.filter((c) => Date.parse(c) > Date.parse(visto.em)).length + Math.max(0, extra - visto.extra);
 }

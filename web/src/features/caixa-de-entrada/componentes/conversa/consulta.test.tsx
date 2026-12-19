@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { delay, http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -33,7 +39,9 @@ const ABERTA: Consulta = {
   ],
   cobrancas: 0,
   abertaEm: "2026-10-29T12:00:00Z",
-  eventos: [{ tipo: "aberta", quem: "agente", criadoEm: "2026-10-29T12:00:00Z" }],
+  eventos: [
+    { tipo: "aberta", quem: "agente", criadoEm: "2026-10-29T12:00:00Z" },
+  ],
 };
 
 const FECHADA: Consulta = {
@@ -54,11 +62,18 @@ const FECHADA: Consulta = {
   ],
 };
 
-function servir(lista: () => Consulta[], responder?: (corpo: unknown) => Promise<Response>) {
+function servir(
+  lista: () => Consulta[],
+  responder?: (corpo: unknown) => Promise<Response>,
+) {
   servidor.use(
-    http.get("*/v1/conversas/:id/consultas", () => HttpResponse.json({ itens: lista() })),
+    http.get("*/v1/conversas/:id/consultas", () =>
+      HttpResponse.json({ itens: lista() }),
+    ),
     http.post("*/v1/consultas/:id/responder", async ({ request }) =>
-      (responder ?? (async () => HttpResponse.json(ABERTA)))(await request.json()),
+      (responder ?? (async () => HttpResponse.json(ABERTA)))(
+        await request.json(),
+      ),
     ),
   );
 }
@@ -74,7 +89,8 @@ function montar() {
   );
 }
 
-const faixa = () => within(screen.getByRole("region", { name: "Consulta à equipe" }));
+const faixa = () =>
+  within(screen.getByRole("region", { name: "Consulta à equipe" }));
 
 async function escolherEEnviar(acao: string, texto: string) {
   fireEvent.click(await screen.findByRole("radio", { name: acao }));
@@ -86,10 +102,14 @@ describe("faixa da consulta (spec 021, cenário 12)", () => {
   it("mostra o pedido, o que acontece, o que falta e as falas", async () => {
     servir(() => [ABERTA]);
     montar();
-    expect(await screen.findByText("O atendimento automático pediu ajuda")).toBeTruthy();
+    expect(
+      await screen.findByText("O atendimento automático pediu ajuda"),
+    ).toBeTruthy();
     expect(faixa().getByText("Remarcar para sexta")).toBeTruthy();
     expect(faixa().getByText("A cliente não pode na quinta.")).toBeTruthy();
-    expect(faixa().getByText("Saber se sexta às 10:00 está livre.")).toBeTruthy();
+    expect(
+      faixa().getByText("Saber se sexta às 10:00 está livre."),
+    ).toBeTruthy();
     expect(faixa().getByText("Pode ser sexta?")).toBeTruthy();
     expect(document.body.textContent).not.toMatch(/\bIA\b/);
   });
@@ -107,7 +127,9 @@ describe("faixa da consulta (spec 021, cenário 12)", () => {
     let falhar = true;
     servidor.use(
       http.get("*/v1/conversas/:id/consultas", () =>
-        falhar ? new HttpResponse(null, { status: 503 }) : HttpResponse.json({ itens: [ABERTA] }),
+        falhar
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.json({ itens: [ABERTA] }),
       ),
     );
     montar();
@@ -139,8 +161,12 @@ describe("responder a consulta (cenário 5)", () => {
       "preciso_do_cliente",
       "assumir",
     ]);
-    expect(opcoes.some((o) => o instanceof HTMLInputElement && o.checked)).toBe(false);
-    expect(screen.queryByRole("button", { name: "Enviar resposta" })).toBeNull();
+    expect(opcoes.some((o) => o instanceof HTMLInputElement && o.checked)).toBe(
+      false,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Enviar resposta" }),
+    ).toBeNull();
     fireEvent.click(screen.getByRole("radio", { name: "Resolvi" }));
     const enviar = screen.getByRole("button", { name: "Enviar resposta" });
     expect(enviar.hasAttribute("disabled")).toBe(true);
@@ -165,7 +191,9 @@ describe("responder a consulta (cenário 5)", () => {
     montar();
     await escolherEEnviar("Preciso de informação do cliente", "  Peça o RG  ");
     expect(
-      (await screen.findByRole("button", { name: "Enviando…" })).hasAttribute("disabled"),
+      (await screen.findByRole("button", { name: "Enviando…" })).hasAttribute(
+        "disabled",
+      ),
     ).toBe(true);
     expect(await screen.findByText("Consultas anteriores (1)")).toBeTruthy();
     expect(corpo).toEqual({ acao: "preciso_do_cliente", texto: "Peça o RG" });
@@ -175,14 +203,20 @@ describe("responder a consulta (cenário 5)", () => {
   it("acima de 4000 caracteres não envia", async () => {
     servir(() => [ABERTA]);
     montar();
-    fireEvent.click(await screen.findByRole("radio", { name: "Assumir a conversa" }));
+    fireEvent.click(
+      await screen.findByRole("radio", { name: "Assumir a conversa" }),
+    );
     fireEvent.change(screen.getByRole("textbox"), {
       target: { value: "a".repeat(4001) },
     });
-    expect(screen.getByText("1 caracteres acima do limite de 4000")).toBeTruthy();
-    expect(screen.getByRole("button", { name: "Enviar resposta" }).hasAttribute("disabled")).toBe(
-      true,
-    );
+    expect(
+      screen.getByText("1 caracteres acima do limite de 4000"),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole("button", { name: "Enviar resposta" })
+        .hasAttribute("disabled"),
+    ).toBe(true);
   });
 
   it("falha comum: erro perto do campo e a consulta continua", async () => {
@@ -212,7 +246,11 @@ describe("respondida por outro (cenário 6)", () => {
         lidas += 1;
         return lidas === 1 ? [ABERTA] : [respondidaPorOutro];
       },
-      async () => HttpResponse.json({ status: 409, title: "ja respondida" }, { status: 409 }),
+      async () =>
+        HttpResponse.json(
+          { status: 409, title: "ja respondida" },
+          { status: 409 },
+        ),
     );
     montar();
     await escolherEEnviar("Resolvi", "Pode sexta");
@@ -263,7 +301,9 @@ describe("esperando o cliente (cenário 8)", () => {
     servir(() => [esperando]);
     montar();
     expect(await screen.findByText("Esperando o cliente")).toBeTruthy();
-    expect(screen.getByText("Ana Lima pediu: Qual horário na sexta?")).toBeTruthy();
+    expect(
+      screen.getByText("Ana Lima pediu: Qual horário na sexta?"),
+    ).toBeTruthy();
     expect(screen.queryByRole("radio")).toBeNull();
   });
 });
@@ -284,9 +324,13 @@ describe("encerrada pelo agente (cenário 11)", () => {
     };
     servir(() => [encerrada]);
     montar();
-    expect(await screen.findByText("Encerrada pelo atendimento automático")).toBeTruthy();
+    expect(
+      await screen.findByText("Encerrada pelo atendimento automático"),
+    ).toBeTruthy();
     expect(faixa().getByText("Atendimento automático")).toBeTruthy();
-    expect(faixa().getByText(/O cliente achou o horário sozinho\./)).toBeTruthy();
+    expect(
+      faixa().getByText(/O cliente achou o horário sozinho\./),
+    ).toBeTruthy();
   });
 
   it("falas no mesmo instante aparecem todas", async () => {

@@ -95,11 +95,7 @@ function Cartao(p: Props & { cartao: CartaoFunil; coluna: ColunaDoFunil }) {
       aoVerConversa={verConversa(cartao, p.aoVerConversa)}
       aoAbrir={() => p.aoAbrir(cartao)}
       aoNaoLead={() => p.aoNaoLead(cartao)}
-      perda={
-        perdido
-          ? { motivo: rotuloDoMotivo(cartao, rotuloDoMotivoDaLista), desde: cartao.perdidoEm }
-          : undefined
-      }
+      perda={perdido ? { motivo: rotuloDoMotivo(cartao, rotuloDoMotivoDaLista), desde: cartao.perdidoEm } : undefined}
       aoPerder={perdido ? undefined : () => p.aoPerder(cartao)}
       aoReabrir={perdido ? () => p.aoReabrir(cartao) : undefined}
     />

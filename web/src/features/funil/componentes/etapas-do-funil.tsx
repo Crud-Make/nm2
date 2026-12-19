@@ -16,16 +16,8 @@ import {
 
 // mesmas cores do PipelineSettings do NM ONE
 const CORES = [
-  "#6b7280",
-  "#3b82f6",
-  "#f59e0b",
-  "#ef4444",
-  "#10b981",
-  "#8b5cf6",
-  "#ec4899",
-  "#f97316",
-  "#06b6d4",
-  "#84cc16",
+  "#6b7280", "#3b82f6", "#f59e0b", "#ef4444", "#10b981",
+  "#8b5cf6", "#ec4899", "#f97316", "#06b6d4", "#84cc16",
 ];
 
 function textoDoErro(erro: unknown): string {
@@ -38,10 +30,7 @@ export function EtapasDoFunil({ aoFechar }: { aoFechar: () => void }) {
   const [erro, setErro] = useState<string | null>(null);
   const aoFalhar = (e: unknown) => setErro(textoDoErro(e));
   return (
-    <section
-      aria-label="Etapas do funil"
-      className="flex flex-col gap-3 rounded-lg border bg-card p-4"
-    >
+    <section aria-label="Etapas do funil" className="flex flex-col gap-3 rounded-lg border bg-card p-4">
       <div className="flex items-center justify-between">
         <h2 className="text-sm font-semibold">Etapas do funil</h2>
         <Button variante="fantasma" onClick={aoFechar}>
@@ -50,17 +39,12 @@ export function EtapasDoFunil({ aoFechar }: { aoFechar: () => void }) {
       </div>
       {etapas.isPending && <p className="text-sm text-muted-foreground">Carregando etapas...</p>}
       {etapas.isError && (
-        <EstadoErro
-          mensagem="Não foi possível carregar as etapas."
-          aoTentar={() => void etapas.refetch()}
-        />
+        <EstadoErro mensagem="Não foi possível carregar as etapas." aoTentar={() => void etapas.refetch()} />
       )}
       {etapas.data !== undefined && (
         <Lista etapas={[...etapas.data].sort((a, b) => a.ordem - b.ordem)} aoFalhar={aoFalhar} />
       )}
-      {etapas.data?.length === 0 && (
-        <p className="text-sm text-muted-foreground">Nenhuma etapa ainda.</p>
-      )}
+      {etapas.data?.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma etapa ainda.</p>}
       <NovaEtapa aoFalhar={aoFalhar} />
       {erro !== null && (
         <p role="alert" className="text-sm text-destructive">
@@ -86,9 +70,7 @@ function Lista({ etapas, aoFalhar }: { etapas: Etapa[]; aoFalhar: (e: unknown) =
           etapa={etapa}
           outras={etapas.filter((e) => e.id !== etapa.id)}
           aoSubir={i > 0 && !ordenar.isPending ? () => trocar(i, i - 1) : undefined}
-          aoDescer={
-            i < etapas.length - 1 && !ordenar.isPending ? () => trocar(i, i + 1) : undefined
-          }
+          aoDescer={i < etapas.length - 1 && !ordenar.isPending ? () => trocar(i, i + 1) : undefined}
           aoFalhar={aoFalhar}
         />
       ))}
@@ -96,13 +78,7 @@ function Lista({ etapas, aoFalhar }: { etapas: Etapa[]; aoFalhar: (e: unknown) =
   );
 }
 
-function Cores({
-  valor,
-  aoEscolher,
-}: {
-  valor: string | undefined;
-  aoEscolher: (c: string) => void;
-}) {
+function Cores({ valor, aoEscolher }: { valor: string | undefined; aoEscolher: (c: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {CORES.map((c) => (
@@ -165,31 +141,17 @@ interface LinhaProps {
 function LinhaDaEtapa({ etapa, outras, aoSubir, aoDescer, aoFalhar }: LinhaProps) {
   const [editando, setEditando] = useState(false);
   const [apagando, setApagando] = useState(false);
-  if (editando)
-    return <EdicaoDaEtapa etapa={etapa} aoFechar={() => setEditando(false)} aoFalhar={aoFalhar} />;
+  if (editando) return <EdicaoDaEtapa etapa={etapa} aoFechar={() => setEditando(false)} aoFalhar={aoFalhar} />;
   return (
     <li className="flex flex-col gap-2 rounded-lg border p-2">
       <div className="flex items-center gap-2">
-        <span
-          className="h-3 w-3 shrink-0 rounded-full"
-          style={{ backgroundColor: etapa.cor ?? CORES[0] }}
-        />
+        <span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: etapa.cor ?? CORES[0] }} />
         <span className="flex-1 text-sm">{etapa.nome}</span>
         {etapa.fixa && <span className="text-xs text-muted-foreground">fixa</span>}
-        <Button
-          variante="fantasma"
-          aria-label="Subir"
-          disabled={aoSubir === undefined}
-          onClick={aoSubir}
-        >
+        <Button variante="fantasma" aria-label="Subir" disabled={aoSubir === undefined} onClick={aoSubir}>
           ↑
         </Button>
-        <Button
-          variante="fantasma"
-          aria-label="Descer"
-          disabled={aoDescer === undefined}
-          onClick={aoDescer}
-        >
+        <Button variante="fantasma" aria-label="Descer" disabled={aoDescer === undefined} onClick={aoDescer}>
           ↓
         </Button>
         <Button variante="fantasma" onClick={() => setEditando(true)}>
@@ -202,12 +164,7 @@ function LinhaDaEtapa({ etapa, outras, aoSubir, aoDescer, aoFalhar }: LinhaProps
         )}
       </div>
       {apagando && (
-        <ApagarEtapa
-          etapa={etapa}
-          outras={outras}
-          aoFechar={() => setApagando(false)}
-          aoFalhar={aoFalhar}
-        />
+        <ApagarEtapa etapa={etapa} outras={outras} aoFechar={() => setApagando(false)} aoFalhar={aoFalhar} />
       )}
     </li>
   );
@@ -224,12 +181,7 @@ function EdicaoDaEtapa(p: { etapa: Etapa; aoFechar: () => void; aoFalhar: (e: un
     );
   return (
     <li className="flex flex-col gap-2 rounded-lg border p-2">
-      <Input
-        aria-label="Nome da etapa"
-        maxLength={40}
-        value={nome}
-        onChange={(e) => setNome(e.target.value)}
-      />
+      <Input aria-label="Nome da etapa" maxLength={40} value={nome} onChange={(e) => setNome(e.target.value)} />
       <Cores valor={cor} aoEscolher={setCor} />
       <div className="flex gap-2">
         <Button disabled={editar.isPending || nome.trim() === ""} onClick={salvar}>
@@ -244,12 +196,7 @@ function EdicaoDaEtapa(p: { etapa: Etapa; aoFechar: () => void; aoFalhar: (e: un
 }
 
 // 409 = a etapa tem contatos: pede a etapa destino e tenta de novo
-function ApagarEtapa(p: {
-  etapa: Etapa;
-  outras: Etapa[];
-  aoFechar: () => void;
-  aoFalhar: (e: unknown) => void;
-}) {
+function ApagarEtapa(p: { etapa: Etapa; outras: Etapa[]; aoFechar: () => void; aoFalhar: (e: unknown) => void }) {
   const apagar = useApagarEtapa();
   const [temContatos, setTemContatos] = useState(false);
   const [destino, setDestino] = useState(p.outras[0]?.id ?? "");

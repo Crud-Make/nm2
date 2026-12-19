@@ -5,7 +5,12 @@ import { Esqueleto } from "@/ui/estado";
 
 import { useProcessosDaPasta } from "../api/abas-ligadas";
 import { useAreas, useEquipe, useRotuloDaArea } from "../api/clientes";
-import { mensagemDeGravacao, useEditarPasta, type EdicaoDaPasta, type Pasta } from "../api/pasta";
+import {
+  mensagemDeGravacao,
+  useEditarPasta,
+  type EdicaoDaPasta,
+  type Pasta,
+} from "../api/pasta";
 import {
   CORES,
   estiloDaPasta,
@@ -35,48 +40,52 @@ export function PropriedadesDaPasta({
     // duas colunas só quando o espaço da pasta comporta o valor na linha do rótulo
     <section aria-label="Propriedades" className="@container">
       <div className="grid gap-x-5 gap-y-0.5 @xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-        <div className="space-y-0.5">
-          <Propriedade icone="ampulheta" rotulo="Status">
-            <StatusDaPasta pasta={pasta} />
-          </Propriedade>
-          <Propriedade icone="agendaRelogio" rotulo="Datas">
-            <span className="pl-1.5 whitespace-nowrap tabular-nums">
-              {dataCurta(pasta.criadoEm)}
-            </span>
-            <span aria-hidden="true" className="text-muted-foreground">
-              →
-            </span>
-            <TextoNoLugar
-              pasta={pasta}
-              campo="prazoEstimado"
-              rotulo="Prazo estimado"
-              tipo="date"
-              mostrar={dataCurta}
-            />
-          </Propriedade>
-          <Propriedade icone="balanca" rotulo="Área">
-            <AreaNoLugar pasta={pasta} />
-          </Propriedade>
-          <Propriedade icone="lista" rotulo="Etiquetas">
-            <TextoNoLugar pasta={pasta} campo="palavrasChave" rotulo="Etiquetas" />
-          </Propriedade>
-        </div>
-        <div className="space-y-0.5">
-          <Propriedade icone="pessoas" rotulo="Responsáveis">
-            <Responsavel pasta={pasta} campo="advogadoId" rotulo="Advogado" />
-            <Responsavel pasta={pasta} campo="estagiarioId" rotulo="Estagiário" />
-            <NomesDosResponsaveis pasta={pasta} />
-          </Propriedade>
-          <Propriedade icone="alarme" rotulo="Prioridade">
-            <Prioridade pasta={pasta} />
-          </Propriedade>
-          <Propriedade icone="martelo" rotulo="Processo">
-            <PrimeiroProcesso pasta={pasta} aoAbrir={aoAbrirProcesso} />
-          </Propriedade>
-          <Propriedade icone="pasta" rotulo="Cor">
-            <PaletaDeCores pasta={pasta} />
-          </Propriedade>
-        </div>
+      <div className="space-y-0.5">
+        <Propriedade icone="ampulheta" rotulo="Status">
+          <StatusDaPasta pasta={pasta} />
+        </Propriedade>
+        <Propriedade icone="agendaRelogio" rotulo="Datas">
+          <span className="pl-1.5 whitespace-nowrap tabular-nums">
+            {dataCurta(pasta.criadoEm)}
+          </span>
+          <span aria-hidden="true" className="text-muted-foreground">
+            →
+          </span>
+          <TextoNoLugar
+            pasta={pasta}
+            campo="prazoEstimado"
+            rotulo="Prazo estimado"
+            tipo="date"
+            mostrar={dataCurta}
+          />
+        </Propriedade>
+        <Propriedade icone="balanca" rotulo="Área">
+          <AreaNoLugar pasta={pasta} />
+        </Propriedade>
+        <Propriedade icone="lista" rotulo="Etiquetas">
+          <TextoNoLugar
+            pasta={pasta}
+            campo="palavrasChave"
+            rotulo="Etiquetas"
+          />
+        </Propriedade>
+      </div>
+      <div className="space-y-0.5">
+        <Propriedade icone="pessoas" rotulo="Responsáveis">
+          <Responsavel pasta={pasta} campo="advogadoId" rotulo="Advogado" />
+          <Responsavel pasta={pasta} campo="estagiarioId" rotulo="Estagiário" />
+          <NomesDosResponsaveis pasta={pasta} />
+        </Propriedade>
+        <Propriedade icone="alarme" rotulo="Prioridade">
+          <Prioridade pasta={pasta} />
+        </Propriedade>
+        <Propriedade icone="martelo" rotulo="Processo">
+          <PrimeiroProcesso pasta={pasta} aoAbrir={aoAbrirProcesso} />
+        </Propriedade>
+        <Propriedade icone="pasta" rotulo="Cor">
+          <PaletaDeCores pasta={pasta} />
+        </Propriedade>
+      </div>
       </div>
     </section>
   );
@@ -84,7 +93,8 @@ export function PropriedadesDaPasta({
 
 function useGravar(pasta: Pasta) {
   const editar = useEditarPasta();
-  const gravar = (campos: EdicaoDaPasta) => editar.mutate({ id: pasta.id, campos });
+  const gravar = (campos: EdicaoDaPasta) =>
+    editar.mutate({ id: pasta.id, campos });
   const erro = editar.isError ? (
     <span role="alert" className="w-full text-xs text-destructive">
       {mensagemDeGravacao(editar.error)}
@@ -110,7 +120,9 @@ function AreaNoLugar({ pasta }: { pasta: Pasta }) {
         aria-label="Área"
         value={pasta.area}
         disabled={pendente}
-        onChange={(e) => e.target.value !== pasta.area && gravar({ area: e.target.value })}
+        onChange={(e) =>
+          e.target.value !== pasta.area && gravar({ area: e.target.value })
+        }
         className={SELETOR}
       >
         {opcoes.map((o) => (
@@ -158,7 +170,9 @@ function Responsavel({
         disabled={pendente || equipe.isPending}
         onChange={(e) => {
           const id = e.target.value === "" ? null : e.target.value;
-          gravar(campo === "advogadoId" ? { advogadoId: id } : { estagiarioId: id });
+          gravar(
+            campo === "advogadoId" ? { advogadoId: id } : { estagiarioId: id },
+          );
         }}
         className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
       >
@@ -175,7 +189,9 @@ function Responsavel({
 }
 
 function NomesDosResponsaveis({ pasta }: { pasta: Pasta }) {
-  const nomes = [pasta.advogado?.nome, pasta.estagiario?.nome].filter((n) => n !== undefined);
+  const nomes = [pasta.advogado?.nome, pasta.estagiario?.nome].filter(
+    (n) => n !== undefined,
+  );
   if (nomes.length === 0) return <Vazio />;
   return (
     <span className="ml-1 min-w-0 truncate" title={nomes.join(", ")}>
@@ -210,11 +226,21 @@ function Prioridade({ pasta }: { pasta: Pasta }) {
 }
 
 // nº e sistema do 1º processo, que abre o processo (DemandaDoCliente.tsx:100-138 do NM ONE)
-function PrimeiroProcesso({ pasta, aoAbrir }: { pasta: Pasta; aoAbrir: (id: string) => void }) {
+function PrimeiroProcesso({
+  pasta,
+  aoAbrir,
+}: {
+  pasta: Pasta;
+  aoAbrir: (id: string) => void;
+}) {
   const processos = useProcessosDaPasta(pasta.id);
   if (processos.isPending) return <Esqueleto className="h-4 w-40" />;
   if (processos.isError) {
-    return <span className="text-xs text-destructive">Não foi possível ler os processos</span>;
+    return (
+      <span className="text-xs text-destructive">
+        Não foi possível ler os processos
+      </span>
+    );
   }
   const primeiro = processos.data[0];
   if (primeiro === undefined) return <Vazio />;
@@ -265,7 +291,10 @@ function PaletaDeCores({ pasta }: { pasta: Pasta }) {
           <Vazio />
         ) : (
           <>
-            <span aria-hidden="true" className={cn("size-4 rounded-full", atual.fundo)} />
+            <span
+              aria-hidden="true"
+              className={cn("size-4 rounded-full", atual.fundo)}
+            />
             {atual.rotulo}
           </>
         )}
@@ -292,7 +321,8 @@ function PaletaDeCores({ pasta }: { pasta: Pasta }) {
               className={cn(
                 "size-6 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-primary",
                 CORES[c].fundo,
-                pasta.cor === c && "ring-2 ring-foreground ring-offset-2 ring-offset-card",
+                pasta.cor === c &&
+                  "ring-2 ring-foreground ring-offset-2 ring-offset-card",
               )}
             />
           ))}

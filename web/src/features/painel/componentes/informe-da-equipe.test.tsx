@@ -71,7 +71,9 @@ describe("InformeDaEquipe do admin", () => {
       }),
     );
     montar(true);
-    expect(await screen.findByText("Nenhum informe para a equipe")).toBeTruthy();
+    expect(
+      await screen.findByText("Nenhum informe para a equipe"),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Escrever informe" }));
     fireEvent.change(screen.getByLabelText("Texto do informe"), {
       target: { value: informe.texto },
@@ -80,23 +82,32 @@ describe("InformeDaEquipe do admin", () => {
     fireEvent.click(screen.getByRole("button", { name: "Publicar informe" }));
     await waitFor(() => expect(corpo).toEqual({ texto: informe.texto }));
     expect(chave).toMatch(/^[0-9a-f-]{36}$/);
-    await waitFor(() => expect(screen.queryByLabelText("Texto do informe")).toBeNull());
+    await waitFor(() =>
+      expect(screen.queryByLabelText("Texto do informe")).toBeNull(),
+    );
   });
 
   it("admin vê o 422 junto do campo", async () => {
     servidor.use(
       listar([]),
       http.post("*/v1/informes", () =>
-        HttpResponse.json({ title: "texto inválido", status: 422 }, { status: 422 }),
+        HttpResponse.json(
+          { title: "texto inválido", status: 422 },
+          { status: 422 },
+        ),
       ),
     );
     montar(true);
-    fireEvent.click(await screen.findByRole("button", { name: "Escrever informe" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Escrever informe" }),
+    );
     fireEvent.change(screen.getByLabelText("Texto do informe"), {
       target: { value: "x" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Publicar informe" }));
-    expect((await screen.findByRole("alert")).textContent).toContain("de 1 a 500 caracteres");
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "de 1 a 500 caracteres",
+    );
   });
 
   it("admin encerra depois de confirmar", async () => {
@@ -116,9 +127,13 @@ describe("InformeDaEquipe do admin", () => {
   });
 
   it("admin vê o erro ao carregar com Tentar de novo", async () => {
-    servidor.use(http.get("*/v1/informes", () => new HttpResponse(null, { status: 503 })));
+    servidor.use(
+      http.get("*/v1/informes", () => new HttpResponse(null, { status: 503 })),
+    );
     montar(true);
-    expect(await screen.findByText("Não foi possível carregar os informes")).toBeTruthy();
+    expect(
+      await screen.findByText("Não foi possível carregar os informes"),
+    ).toBeTruthy();
     expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeTruthy();
   });
 });

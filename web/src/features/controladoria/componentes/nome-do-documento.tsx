@@ -59,7 +59,11 @@ export function NomeDoDocumento(p: Props) {
         placeholder="Digite ou escolha da lista"
         className={p.pequeno ? "h-7 text-xs" : undefined}
         onFocus={() => setAberta(true)}
-        onChange={(e) => (p.aoMudar(e.target.value), setAberta(true), setAtivo(-1))}
+        onChange={(e) => (
+          p.aoMudar(e.target.value),
+          setAberta(true),
+          setAtivo(-1)
+        )}
         onKeyDown={teclas}
         onBlur={() => (setAberta(false), p.aoSair?.())}
       />

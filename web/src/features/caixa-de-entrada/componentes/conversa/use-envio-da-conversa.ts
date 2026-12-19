@@ -2,7 +2,12 @@ import { useCallback, useState } from "react";
 
 import type { Mensagem } from "@/api/tipos";
 
-import { useDescartarEnvio, useEnviar, useEnviosDaConversa, type Envio } from "../../api/envio";
+import {
+  useDescartarEnvio,
+  useEnviar,
+  useEnviosDaConversa,
+  type Envio,
+} from "../../api/envio";
 import { enviosReenviaveis, mensagensOtimistas } from "../../regras/otimista";
 
 export type Pedido = (
@@ -25,7 +30,11 @@ export interface Bloqueio {
 export type Enviar = (pedido: Pedido) => void;
 
 // junta o envio (rodapé) e o que ele mostra no histórico: as otimistas e o "tentar de novo"
-export function useEnvioDaConversa(conversaId: string, autorNome: string, bloqueado: boolean) {
+export function useEnvioDaConversa(
+  conversaId: string,
+  autorNome: string,
+  bloqueado: boolean,
+) {
   const mutar = useEnviar(conversaId);
   const descartar = useDescartarEnvio();
   const envios = useEnviosDaConversa(conversaId);
@@ -53,7 +62,8 @@ export function useEnvioDaConversa(conversaId: string, autorNome: string, bloque
   const bloqueio: Bloqueio = {
     pendente,
     confirmar: () => {
-      if (pendente !== null) despachar({ ...pendente, confirmarBloqueado: true });
+      if (pendente !== null)
+        despachar({ ...pendente, confirmarBloqueado: true });
       setPendente(null);
     },
     cancelar: () => setPendente(null),

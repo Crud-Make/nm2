@@ -2,7 +2,12 @@ import { useState, type FormEvent } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useEditarMaterial, type Edicao, type Area, type Material } from "../api/conhecimento";
+import {
+  useEditarMaterial,
+  type Edicao,
+  type Area,
+  type Material,
+} from "../api/conhecimento";
 import { mensagemDoErro, podeEditarTexto } from "../formatacao";
 import { CampoNome, CampoQuemConsulta, CampoTexto } from "./campos";
 
@@ -24,9 +29,13 @@ function useEdicao({ material, aoFechar }: Props) {
   const editar = useEditarMaterial(material.id);
   const nomeNovo = nome.trim();
   const mudanca: Edicao = {
-    ...(nomeNovo !== material.nome && nomeNovo !== "" ? { nome: nomeNovo } : {}),
+    ...(nomeNovo !== material.nome && nomeNovo !== ""
+      ? { nome: nomeNovo }
+      : {}),
     ...(texto.trim() !== "" ? { texto } : {}),
-    ...(soDirecao !== material.restritaDirecao ? { restritaDirecao: soDirecao } : {}),
+    ...(soDirecao !== material.restritaDirecao
+      ? { restritaDirecao: soDirecao }
+      : {}),
     ...(mesmasAreas(areas, material.areas) ? {} : { areas }),
   };
   function salvar(evento: FormEvent) {
@@ -57,7 +66,11 @@ export function EditarMaterial(props: Props) {
       aria-label={`Editar ${material.nome}`}
       className="mt-3 max-w-2xl space-y-3 border-l-2 border-border pl-3"
     >
-      <CampoNome id={`nome-${material.id}`} valor={e.nome} aoMudar={e.setNome} />
+      <CampoNome
+        id={`nome-${material.id}`}
+        valor={e.nome}
+        aoMudar={e.setNome}
+      />
       {podeEditarTexto(material) && (
         <CampoTexto
           id={`texto-${material.id}`}
@@ -76,7 +89,10 @@ export function EditarMaterial(props: Props) {
       />
       {e.editar.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {mensagemDoErro(e.editar.error, "Não foi possível salvar. Tente de novo.")}
+          {mensagemDoErro(
+            e.editar.error,
+            "Não foi possível salvar. Tente de novo.",
+          )}
         </p>
       )}
       <div className="flex gap-2">

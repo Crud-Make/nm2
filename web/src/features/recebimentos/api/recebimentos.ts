@@ -4,7 +4,8 @@ import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
 import type { paths } from "@/api/esquema";
 
-type Lista = paths["/v1/recebimentos"]["get"]["responses"]["200"]["content"]["application/json"];
+type Lista =
+  paths["/v1/recebimentos"]["get"]["responses"]["200"]["content"]["application/json"];
 export type Recebimento = Lista["itens"][number];
 export type NovoRecebimento =
   paths["/v1/recebimentos"]["post"]["requestBody"]["content"]["application/json"];
@@ -29,7 +30,13 @@ export function useRecebimentos() {
 export function useCreateRecebimento() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ corpo, chave }: { corpo: NovoRecebimento; chave: string }) =>
+    mutationFn: async ({
+      corpo,
+      chave,
+    }: {
+      corpo: NovoRecebimento;
+      chave: string;
+    }) =>
       exigir(
         await cliente.POST("/v1/recebimentos", {
           params: { header: { "Idempotency-Key": chave } },
@@ -65,7 +72,11 @@ export function useUpdateRecebimentoStatus() {
 }
 
 export function mensagemDoErro(erro: unknown, padrao: string): string {
-  if (!(erro instanceof ErroDaApi) || erro.titulo === undefined || erro.status >= 500) {
+  if (
+    !(erro instanceof ErroDaApi) ||
+    erro.titulo === undefined ||
+    erro.status >= 500
+  ) {
     return padrao;
   }
   return erro.titulo;

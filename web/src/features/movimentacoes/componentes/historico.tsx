@@ -5,7 +5,10 @@ import { useMovimentacoesPorCiencia } from "../api/ciencia";
 import { LinhaDeCiencia } from "./linha-de-ciencia";
 
 // as que já tiveram ciência, com quem deu e quando; desfazer devolve para a fila
-export function HistoricoDeCiencia(p: { aberta?: string; aoAbrir: (id: string) => void }) {
+export function HistoricoDeCiencia(p: {
+  aberta?: string;
+  aoAbrir: (id: string) => void;
+}) {
   const consulta = useMovimentacoesPorCiencia({ ciencia: "dada" });
   if (consulta.isPending)
     return (
@@ -35,7 +38,12 @@ export function HistoricoDeCiencia(p: { aberta?: string; aoAbrir: (id: string) =
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       {itens.map((m) => (
-        <LinhaDeCiencia key={m.id} item={m} aberta={m.id === p.aberta} aoAbrir={p.aoAbrir} />
+        <LinhaDeCiencia
+          key={m.id}
+          item={m}
+          aberta={m.id === p.aberta}
+          aoAbrir={p.aoAbrir}
+        />
       ))}
       {consulta.hasNextPage && (
         <div className="p-2 text-center">

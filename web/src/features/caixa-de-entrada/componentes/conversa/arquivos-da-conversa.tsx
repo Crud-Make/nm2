@@ -1,7 +1,10 @@
 import { useState } from "react";
 
 import { enderecoDaMidia } from "../../api/midia";
-import { useArquivosDaConversa, type AbaDeArquivos } from "../../api/arquivos";
+import {
+  useArquivosDaConversa,
+  type AbaDeArquivos,
+} from "../../api/arquivos";
 import { dataEHoraDoEscritorio } from "../../formatacao";
 
 const ABAS: { valor: AbaDeArquivos; rotulo: string }[] = [
@@ -47,7 +50,7 @@ function Painel({ conversaId }: { conversaId: string }) {
             role="tab"
             aria-selected={aba === a.valor}
             onClick={() => setAba(a.valor)}
-            className="rounded-md px-2 py-1 text-xs font-medium text-muted-foreground aria-selected:bg-pairar aria-selected:text-foreground"
+            className="rounded-md px-2 py-1 text-xs font-medium aria-selected:bg-pairar aria-selected:text-foreground text-muted-foreground"
           >
             {a.rotulo}
           </button>
@@ -61,24 +64,17 @@ function Painel({ conversaId }: { conversaId: string }) {
 function Lista({ conversaId, aba }: { conversaId: string; aba: AbaDeArquivos }) {
   const q = useArquivosDaConversa(conversaId, aba);
   if (q.isPending)
-    return (
-      <p role="status" className="text-xs text-muted-foreground">
-        Carregando
-      </p>
-    );
+    return <p role="status" className="text-xs text-muted-foreground">Carregando</p>;
   if (q.isError)
-    return (
-      <p role="alert" className="text-xs text-destructive">
-        Não foi possível carregar.
-      </p>
-    );
+    return <p role="alert" className="text-xs text-destructive">Não foi possível carregar.</p>;
   if (q.data.length === 0)
     return <p className="text-xs text-muted-foreground">Nada trocado nesta conversa ainda.</p>;
   return (
     <ul className="max-h-72 space-y-1 overflow-y-auto">
       {q.data.map((i, n) => {
         const link = i.url ?? enderecoDaMidia(i.mensagemId, true);
-        const nome = i.url ?? i.midia?.nomeArquivo ?? NOME_DO_TIPO[i.tipo] ?? i.tipo;
+        const nome =
+          i.url ?? i.midia?.nomeArquivo ?? NOME_DO_TIPO[i.tipo] ?? i.tipo;
         return (
           <li key={`${i.mensagemId}-${n}`}>
             <a

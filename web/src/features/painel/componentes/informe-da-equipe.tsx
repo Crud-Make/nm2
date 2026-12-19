@@ -2,7 +2,12 @@ import { useState, type FormEvent, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 
-import { useCriarInforme, useEncerrarInforme, useInformes, type Informe } from "../api/informes";
+import {
+  useCriarInforme,
+  useEncerrarInforme,
+  useInformes,
+  type Informe,
+} from "../api/informes";
 import { diaEHora } from "../formatacao";
 import "./informe-da-equipe.css";
 
@@ -29,8 +34,11 @@ function erroDoEnvio(erro: unknown): string {
 function Rotulo({ children }: { children?: ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <p className="flex items-center gap-2 text-xs font-semibold tracking-wide text-[#9dd5fa] uppercase">
-        <span aria-hidden className="informe-ponto size-2 rounded-full bg-[#349dff]" />
+      <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-[#9dd5fa]">
+        <span
+          aria-hidden
+          className="informe-ponto size-2 rounded-full bg-[#349dff]"
+        />
         Informe da equipe
       </p>
       {children}
@@ -43,14 +51,22 @@ function Encerrar({ id }: { id: string }) {
   const encerrar = useEncerrarInforme();
   if (!confirmando) {
     return (
-      <button type="button" className={BOTAO_LINHA} onClick={() => setConfirmando(true)}>
+      <button
+        type="button"
+        className={BOTAO_LINHA}
+        onClick={() => setConfirmando(true)}
+      >
         Encerrar
       </button>
     );
   }
   return (
     <div className="flex items-center gap-2 text-sm text-[#9dd5fa]">
-      <span>{encerrar.isError ? "Não foi possível encerrar." : "Encerrar este informe?"}</span>
+      <span>
+        {encerrar.isError
+          ? "Não foi possível encerrar."
+          : "Encerrar este informe?"}
+      </span>
       <button
         type="button"
         className={BOTAO_CLARO}
@@ -59,7 +75,11 @@ function Encerrar({ id }: { id: string }) {
       >
         Sim
       </button>
-      <button type="button" className={BOTAO_LINHA} onClick={() => setConfirmando(false)}>
+      <button
+        type="button"
+        className={BOTAO_LINHA}
+        onClick={() => setConfirmando(false)}
+      >
         Não
       </button>
     </div>
@@ -71,7 +91,9 @@ function Item({ informe, admin }: { informe: Informe; admin: boolean }) {
   return (
     <li className="informe-entra flex flex-wrap items-end justify-between gap-3 border-t border-[#9dd5fa]/15 pt-3 first:border-t-0 first:pt-0">
       <div className="min-w-0 flex-1">
-        <p className="text-lg leading-snug font-semibold break-words text-white">{informe.texto}</p>
+        <p className="text-lg font-semibold leading-snug break-words text-white">
+          {informe.texto}
+        </p>
         <p className="mt-1 text-xs text-[#9dd5fa]/70 tabular-nums">
           {autor} · {quando(informe.criadoEm)}
         </p>
@@ -89,7 +111,10 @@ function Rodape(p: {
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <span id="informe-contador" className="text-xs text-[#9dd5fa]/70 tabular-nums">
+      <span
+        id="informe-contador"
+        className="text-xs text-[#9dd5fa]/70 tabular-nums"
+      >
         {p.tamanho}/{LIMITE}
       </span>
       <div className="flex gap-2">
@@ -147,7 +172,11 @@ function Escrever({ aoFechar }: { aoFechar: () => void }) {
 function FaixaDoAdmin({ informes }: { informes: Informe[] }) {
   const [escrevendo, setEscrevendo] = useState(false);
   const botao = escrevendo ? null : (
-    <button type="button" className={BOTAO_CLARO} onClick={() => setEscrevendo(true)}>
+    <button
+      type="button"
+      className={BOTAO_CLARO}
+      onClick={() => setEscrevendo(true)}
+    >
       Escrever informe
     </button>
   );
@@ -155,7 +184,9 @@ function FaixaDoAdmin({ informes }: { informes: Informe[] }) {
     <section aria-label="Informe da equipe" className={FAIXA}>
       <Rotulo>{botao}</Rotulo>
       {informes.length === 0 && !escrevendo ? (
-        <p className="mt-2 text-sm text-[#9dd5fa]/80">Nenhum informe para a equipe</p>
+        <p className="mt-2 text-sm text-[#9dd5fa]/80">
+          Nenhum informe para a equipe
+        </p>
       ) : null}
       {escrevendo ? <Escrever aoFechar={() => setEscrevendo(false)} /> : null}
       <Lista informes={informes} admin />
@@ -178,7 +209,10 @@ function ErroDoAdmin({ tentar }: { tentar: () => void }) {
   return (
     <section aria-label="Informe da equipe" className={FAIXA}>
       <Rotulo />
-      <p role="alert" className="mt-2 flex flex-wrap items-center gap-3 text-sm text-[#9dd5fa]">
+      <p
+        role="alert"
+        className="mt-2 flex flex-wrap items-center gap-3 text-sm text-[#9dd5fa]"
+      >
         Não foi possível carregar os informes
         <button type="button" className={BOTAO_LINHA} onClick={tentar}>
           Tentar de novo
@@ -193,11 +227,16 @@ export function InformeDaEquipe({ admin }: { admin: boolean }) {
   const informes = useInformes();
   if (informes.isPending) {
     return admin ? (
-      <div aria-hidden className="h-16 animate-pulse rounded-lg bg-[#00041c]/10" />
+      <div
+        aria-hidden
+        className="h-16 animate-pulse rounded-lg bg-[#00041c]/10"
+      />
     ) : null;
   }
   if (informes.isError)
-    return admin ? <ErroDoAdmin tentar={() => void informes.refetch()} /> : null;
+    return admin ? (
+      <ErroDoAdmin tentar={() => void informes.refetch()} />
+    ) : null;
   if (admin) return <FaixaDoAdmin informes={informes.data} />;
   if (informes.data.length === 0) return null;
   return (

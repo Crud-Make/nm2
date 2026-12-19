@@ -17,9 +17,7 @@ export function VisaoLista({ eventos, aoAbrir }: Props) {
     <div className="space-y-4">
       {[...porDia].map(([dia, doDia]) => (
         <section key={dia}>
-          <h3 className="mb-1 text-sm font-medium first-letter:uppercase">
-            {diaCompleto.format(dia)}
-          </h3>
+          <h3 className="mb-1 text-sm font-medium first-letter:uppercase">{diaCompleto.format(dia)}</h3>
           <div className="space-y-1">
             {doDia.map((e) => (
               <CartaoDoEvento key={e.id} evento={e} aoAbrir={aoAbrir} className="py-1.5 text-sm" />

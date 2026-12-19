@@ -13,13 +13,21 @@ import {
 } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
 import { useSair } from "../../api/painel";
-import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
+import {
+  useMarcarLida,
+  useMensagens,
+  type MensagemChat,
+} from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
 import { Conectores } from "./conectores";
 import { ConversaPorVoz } from "./conversa-por-voz";
 import { IconeDoAgente } from "./icone-do-agente";
-import { calar, useLerRespostaNova, useOuvirRespostas } from "./ouvir-respostas";
+import {
+  calar,
+  useLerRespostaNova,
+  useOuvirRespostas,
+} from "./ouvir-respostas";
 import { PainelDoCaco } from "./painel-do-caco";
 import { useParcial, useRespondendo } from "./respondendo";
 
@@ -33,7 +41,8 @@ function Historico(p: {
   // rola só a caixa (não a página) ao chegar mensagem nova e ao aparecer o "está respondendo"
   const alvo = p.respondendo ? `respondendo${p.parcial ?? ""}` : p.mensagens.at(-1)?.id;
   useEffect(() => {
-    if (alvo !== undefined && caixa.current) caixa.current.scrollTop = caixa.current.scrollHeight;
+    if (alvo !== undefined && caixa.current)
+      caixa.current.scrollTop = caixa.current.scrollHeight;
   }, [alvo]);
   return (
     <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
@@ -79,7 +88,7 @@ function Corpo(p: {
           src="/caco.webp"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none size-56 object-contain opacity-10 select-none"
+          className="pointer-events-none size-56 select-none object-contain opacity-10"
         />
       </div>
     );
@@ -96,7 +105,11 @@ function Corpo(p: {
 
 // a resposta do agente chega com a conversa aberta e contaria como não lida: marca de novo a
 // cada mensagem nova do agente (a abertura já é marcada em ConversaDoAgente)
-function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | undefined) {
+function useMarcarAoChegar(
+  id: string,
+  pronta: boolean,
+  ultima: MensagemChat | undefined,
+) {
   const marcar = useMarcarLida().mutate;
   const reler = useRelerPropostasAbertas();
   const vista = useRef<string | null | undefined>(undefined);
@@ -112,12 +125,22 @@ function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | u
   }, [id, pronta, ultimaId, doAgente, marcar, reler]);
 }
 
-function Miolo({ id, ouvir, aoVoz }: { id: string; ouvir: boolean; aoVoz: () => void }) {
+function Miolo({
+  id,
+  ouvir,
+  aoVoz,
+}: {
+  id: string;
+  ouvir: boolean;
+  aoVoz: () => void;
+}) {
   const q = useMensagens(id);
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
   const paginas = q.data?.pages;
-  const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
+  const mensagens = paginas
+    ? paginas.toReversed().flatMap((pg) => pg.itens)
+    : [];
   const espera = useRespondendo(mensagens);
   const parcial = useParcial(id, espera.respondendo);
   const qcParcial = useQueryClient();
@@ -171,16 +194,7 @@ const ICONES = {
 
 function Icone(p: { d: string; className?: string }) {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className={cn("size-4 shrink-0", p.className)}
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.75"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
+    <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0", p.className)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={p.d} />
     </svg>
   );
@@ -204,12 +218,7 @@ function MenuDoCaco(p: {
   const painel = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const nova = useNovaConversaDoAgente();
-  const fechar = () => (
-    setAberto(false),
-    setAnteriores(false),
-    setLimpar(false),
-    botao.current?.focus()
-  );
+  const fechar = () => (setAberto(false), setAnteriores(false), setLimpar(false), botao.current?.focus());
   const [limpar, setLimpar] = useState(false);
   const sair = useSair(p.aberta);
   const qc = useQueryClient();
@@ -240,9 +249,7 @@ function MenuDoCaco(p: {
   // setas, Home/End e Esc, como num menu nativo
   const teclas = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" || e.key === "Tab") return fechar();
-    const itens = [
-      ...(painel.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? []),
-    ];
+    const itens = [...(painel.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
     const i = itens.indexOf(document.activeElement as HTMLElement);
     const alvo = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: itens.length - 1 }[e.key];
     if (alvo === undefined || itens.length === 0) return;
@@ -303,20 +310,11 @@ function MenuDoCaco(p: {
             >
               <Icone d={ICONES.anteriores} className="text-muted-foreground" />
               <span className="flex-1">Conversas anteriores</span>
-              <Icone
-                d={ICONES.seta}
-                className={cn(
-                  "size-3.5 text-muted-foreground transition-transform",
-                  anteriores && "rotate-90",
-                )}
-              />
+              <Icone d={ICONES.seta} className={cn("size-3.5 text-muted-foreground transition-transform", anteriores && "rotate-90")} />
             </button>
           )}
           {anteriores && p.lista && p.aoAbrir && (
-            <div
-              role="group"
-              className="mx-1 mb-1 max-h-60 overflow-y-auto rounded-lg bg-muted/50 p-1"
-            >
+            <div role="group" className="mx-1 mb-1 max-h-60 overflow-y-auto rounded-lg bg-muted/50 p-1">
               {p.lista.length === 0 && (
                 <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
                   Nenhuma conversa anterior.
@@ -328,11 +326,7 @@ function MenuDoCaco(p: {
                   type="button"
                   role="menuitem"
                   aria-current={c.id === p.aberta ? "true" : undefined}
-                  className={cn(
-                    ITEM,
-                    "block truncate py-1.5 text-xs",
-                    c.id === p.aberta && "bg-muted font-medium",
-                  )}
+                  className={cn(ITEM, "block truncate py-1.5 text-xs", c.id === p.aberta && "bg-muted font-medium")}
                   onClick={() => (fechar(), p.aoAbrir?.(c))}
                 >
                   {c.ultimaMensagem?.texto || c.nome}
@@ -363,16 +357,10 @@ function MenuDoCaco(p: {
             <div className="space-y-2 px-2.5 py-2 text-sm">
               <p>Apagar as mensagens desta conversa? A memória do Caco continua.</p>
               {(sair.isError || nova.isError) && (
-                <p role="alert" className="text-xs text-destructive">
-                  Não foi possível limpar. Tente de novo.
-                </p>
+                <p role="alert" className="text-xs text-destructive">Não foi possível limpar. Tente de novo.</p>
               )}
               <div className="flex justify-end gap-2">
-                <Button
-                  variante="contorno"
-                  className="h-7 px-2.5 text-xs"
-                  onClick={() => setLimpar(false)}
-                >
+                <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={() => setLimpar(false)}>
                   Cancelar
                 </Button>
                 <Button

@@ -8,8 +8,10 @@ export type Pendencia = components["schemas"]["PendenciaCliente"];
 export type Alteracao = components["schemas"]["HistoricoPasta"];
 
 // pendências, histórico e importação do ClickUp da pasta (spec 077, itens 3, 5 e 6)
-const chavePendencias = (id: string) => ["controladoria", "pendencias", id] as const;
-const chaveHistorico = (id: string) => ["controladoria", "historico", id] as const;
+const chavePendencias = (id: string) =>
+  ["controladoria", "pendencias", id] as const;
+const chaveHistorico = (id: string) =>
+  ["controladoria", "historico", id] as const;
 
 export function usePendencias(pastaId: string) {
   return useQuery({
@@ -32,7 +34,12 @@ export function useResolverPendencia(pastaId: string) {
         "/v1/clientes/{id}/pendencias/{pid}/resolver",
         { params: { path: { id: pastaId, pid } } },
       );
-      if (!response.ok) throw new ErroDaApi(response.status, error?.title, "resolver pendência");
+      if (!response.ok)
+        throw new ErroDaApi(
+          response.status,
+          error?.title,
+          "resolver pendência",
+        );
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: chavePendencias(pastaId) });
@@ -79,12 +86,19 @@ export function useMoverAnexo(pastaId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (v: { anexoId: string; processoId: string | null }) => {
-      const { response, error } = await cliente.PATCH("/v1/clientes/{id}/anexos/{aid}", {
-        params: { path: { id: pastaId, aid: v.anexoId } },
-        body: { processoId: v.processoId },
-      });
+      const { response, error } = await cliente.PATCH(
+        "/v1/clientes/{id}/anexos/{aid}",
+        {
+          params: { path: { id: pastaId, aid: v.anexoId } },
+          body: { processoId: v.processoId },
+        },
+      );
       if (!response.ok)
-        throw new ErroDaApi(response.status, error?.title, "mudar o processo do documento");
+        throw new ErroDaApi(
+          response.status,
+          error?.title,
+          "mudar o processo do documento",
+        );
     },
     onSuccess: () => {
       void qc.invalidateQueries({

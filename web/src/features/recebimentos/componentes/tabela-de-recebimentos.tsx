@@ -27,7 +27,10 @@ export function TabelaDeRecebimentos({ itens }: { itens: Recebimento[] }) {
         </thead>
         <tbody>
           {itens.map((recebimento) => (
-            <LinhaDoRecebimento key={recebimento.id} recebimento={recebimento} />
+            <LinhaDoRecebimento
+              key={recebimento.id}
+              recebimento={recebimento}
+            />
           ))}
         </tbody>
       </table>

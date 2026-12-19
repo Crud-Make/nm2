@@ -11,9 +11,7 @@ export function Disponibilidade({ admin, euId }: { admin: boolean; euId: string 
   const [aberto, setAberto] = useState(false);
   return (
     <>
-      <Button variante="contorno" onClick={() => setAberto(true)}>
-        Disponibilidade
-      </Button>
+      <Button variante="contorno" onClick={() => setAberto(true)}>Disponibilidade</Button>
       {aberto && (
         <Janela titulo="Disponibilidade" lateral aoFechar={() => setAberto(false)}>
           <HorarioDaPessoa admin={admin} euId={euId} />

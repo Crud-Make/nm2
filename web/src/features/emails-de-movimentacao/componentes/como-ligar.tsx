@@ -45,31 +45,25 @@ export function ComoLigar(p: { emailOrigem: string; encaminharPara: string | nul
           regra.
         </p>
         <p>
-          No Gmail: engrenagem → Ver todas as configurações → Encaminhamento e POP/IMAP → Adicionar
-          um endereço de encaminhamento, com o endereço do passo 3. O Gmail manda um código de
-          confirmação para esse endereço: ele chega no Outlook do escritório, e quem tem acesso a
-          ele confirma o link ou passa o código. Confirmado, crie em Filtros e endereços bloqueados
-          um filtro com os remetentes dos tribunais e a ação Encaminhar para esse endereço.
+          No Gmail: engrenagem → Ver todas as configurações → Encaminhamento e POP/IMAP → Adicionar um
+          endereço de encaminhamento, com o endereço do passo 3. O Gmail manda um código de confirmação
+          para esse endereço: ele chega no Outlook do escritório, e quem tem acesso a ele confirma o
+          link ou passa o código. Confirmado, crie em Filtros e endereços bloqueados um filtro com os
+          remetentes dos tribunais e a ação Encaminhar para esse endereço.
         </p>
       </Passo>
       <Passo numero={2} titulo="Filtre pelos remetentes dos tribunais">
         <p>
           Na condição De, o Outlook exige o endereço completo de quem envia (ex.:
-          naoresponda@tjba.jus.br). Abra um aviso que você já recebeu, copie o remetente, cole e
-          aperte Enter. Cada tribunal manda de um endereço: repita em Adicionar outra condição.
+          naoresponda@tjba.jus.br). Abra um aviso que você já recebeu, copie o remetente, cole e aperte
+          Enter. Cada tribunal manda de um endereço: repita em Adicionar outra condição.
         </p>
       </Passo>
       <Passo numero={3} titulo="Encaminhe para o Outlook do escritório">
         <p>Na ação, escolha Encaminhar para e cole este endereço:</p>
         <div className="flex items-center gap-2">
-          <code className="min-w-0 flex-1 truncate rounded-lg bg-muted px-2 py-1 text-xs">
-            {destino}
-          </code>
-          <Button
-            variante="contorno"
-            className="h-7 px-2 text-xs"
-            onClick={() => void copiar(destino)}
-          >
+          <code className="min-w-0 flex-1 truncate rounded-lg bg-muted px-2 py-1 text-xs">{destino}</code>
+          <Button variante="contorno" className="h-7 px-2 text-xs" onClick={() => void copiar(destino)}>
             {copiado ? "Copiado" : "Copiar"}
           </Button>
         </div>

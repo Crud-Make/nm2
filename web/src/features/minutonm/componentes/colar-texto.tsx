@@ -21,8 +21,10 @@ const AREA =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
 
 function avisoDoErro(erro: unknown): string {
-  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "O texto está vazio. Cole um texto.";
-  if (ehStatus(erro, 429)) return "Muitos textos seguidos. Espere um minuto e tente de novo.";
+  if (ehStatus(erro, 422))
+    return detalheDoErro(erro) ?? "O texto está vazio. Cole um texto.";
+  if (ehStatus(erro, 429))
+    return "Muitos textos seguidos. Espere um minuto e tente de novo.";
   return "Não foi possível guardar o texto. Confira a conexão e tente de novo.";
 }
 
@@ -39,7 +41,10 @@ export function ColarTexto({ contatoId, aoTerminar }: Props) {
   const [texto, setTexto] = useState("");
   const enviar = () => {
     const chaveIdempotencia = chaveDe(`${titulo}\n${texto}`);
-    colar.mutate({ titulo: titulo.trim(), texto, chaveIdempotencia }, aoResponder(aoTerminar));
+    colar.mutate(
+      { titulo: titulo.trim(), texto, chaveIdempotencia },
+      aoResponder(aoTerminar),
+    );
   };
   return (
     <FormularioDeOrigem
@@ -64,7 +69,13 @@ export function ColarTexto({ contatoId, aoTerminar }: Props) {
   );
 }
 
-function CampoDoTexto({ texto, aoMudar }: { texto: string; aoMudar: (texto: string) => void }) {
+function CampoDoTexto({
+  texto,
+  aoMudar,
+}: {
+  texto: string;
+  aoMudar: (texto: string) => void;
+}) {
   return (
     <div className="space-y-1">
       <Label htmlFor="texto-colado">Texto</Label>
@@ -76,7 +87,8 @@ function CampoDoTexto({ texto, aoMudar }: { texto: string; aoMudar: (texto: stri
         onChange={(e) => aoMudar(cortar(e.target.value, LIMITE_TEXTO))}
       />
       <p className="text-right text-xs text-muted-foreground tabular-nums">
-        {numero.format(caracteres(texto))} de {numero.format(LIMITE_TEXTO)} caracteres
+        {numero.format(caracteres(texto))} de {numero.format(LIMITE_TEXTO)}{" "}
+        caracteres
       </p>
     </div>
   );

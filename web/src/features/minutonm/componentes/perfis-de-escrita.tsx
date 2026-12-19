@@ -111,7 +111,11 @@ function Perfis(p: AcoesProps & { aoEditar: (perfil: PerfilEscrita) => void }) {
       <Acoes aoCriar={p.aoCriar} aoCriarComIA={p.aoCriarComIA} />
       <ul className="divide-y border-y">
         {consulta.data.map((perfil) => (
-          <LinhaDoPerfil key={perfil.id} perfil={perfil} aoEditar={() => p.aoEditar(perfil)} />
+          <LinhaDoPerfil
+            key={perfil.id}
+            perfil={perfil}
+            aoEditar={() => p.aoEditar(perfil)}
+          />
         ))}
       </ul>
     </div>
@@ -122,8 +126,8 @@ function SemPerfis(p: AcoesProps) {
   return (
     <div className="space-y-3">
       <EstadoVazio titulo="Nenhum perfil ainda">
-        Um perfil guarda o tom, a formalidade e as peças de exemplo de um tipo de peça. Na hora de
-        pedir a minuta, escolha o perfil.
+        Um perfil guarda o tom, a formalidade e as peças de exemplo de um tipo
+        de peça. Na hora de pedir a minuta, escolha o perfil.
       </EstadoVazio>
       <div className="flex justify-center">
         <Acoes aoCriar={p.aoCriar} aoCriarComIA={p.aoCriarComIA} />

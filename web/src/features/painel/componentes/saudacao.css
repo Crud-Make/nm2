@@ -2,10 +2,7 @@
    unslop-ignore: texto em degradê animado é pedido explícito do Thiago ("varias tonalidades de azul se mexendo, brilhoso") */
 .nome-animado {
   --nome-cores: #001b7f, #0045d5, #349dff, #9dd5fa, #349dff, #0045d5, #001b7f;
-  background-image: linear-gradient(
-    100deg,
-    var(--nome-cores)
-  ); /* unslop-ignore: pedido do Thiago 17/12 */
+  background-image: linear-gradient(100deg, var(--nome-cores)); /* unslop-ignore: pedido do Thiago 17/12 */
   background-size: 300% 100%;
   background-clip: text;
   -webkit-background-clip: text;
@@ -21,25 +18,14 @@
 }
 
 @keyframes nome-corre {
-  0% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
 }
 
 @keyframes nome-brilha {
-  0%,
-  100% {
-    filter: drop-shadow(0 0 0 rgb(52 157 255 / 0));
-  }
-  50% {
-    filter: drop-shadow(0 0 10px rgb(52 157 255 / 0.45));
-  }
+  0%, 100% { filter: drop-shadow(0 0 0 rgb(52 157 255 / 0)); }
+  50% { filter: drop-shadow(0 0 10px rgb(52 157 255 / 0.45)); }
 }
 
 @media (prefers-reduced-motion: reduce) {

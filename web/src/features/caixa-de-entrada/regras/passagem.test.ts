@@ -38,12 +38,12 @@ describe("gestoDaPassagem", () => {
     });
   });
   it("opt-out provável só oferece ver a conversa", () => {
-    expect(gestoDaPassagem({ ...base, motivo: "Pediu para PARAR" }, "eu").tipo).toBe(
-      "ver-conversa",
-    );
-    expect(gestoDaPassagem({ ...base, motivo: "Possível opt-out" }, "eu").tipo).toBe(
-      "ver-conversa",
-    );
+    expect(
+      gestoDaPassagem({ ...base, motivo: "Pediu para PARAR" }, "eu").tipo,
+    ).toBe("ver-conversa");
+    expect(
+      gestoDaPassagem({ ...base, motivo: "Possível opt-out" }, "eu").tipo,
+    ).toBe("ver-conversa");
   });
 });
 
@@ -58,7 +58,11 @@ describe("ultimaFalaDoCliente", () => {
   });
   it("pega a última recebida", () => {
     expect(
-      ultimaFalaDoCliente([msg("recebida", "a"), msg("recebida", "b"), msg("enviada", "c")]),
+      ultimaFalaDoCliente([
+        msg("recebida", "a"),
+        msg("recebida", "b"),
+        msg("enviada", "c"),
+      ]),
     ).toBe("b");
   });
   it("sem fala do cliente: nada", () => {

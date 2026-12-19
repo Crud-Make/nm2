@@ -20,7 +20,11 @@ export function TrocarSenha() {
       : confirma !== "" && confirma !== nova
         ? "A confirmação não bate com a nova senha."
         : null;
-  const pode = atual !== "" && nova.length >= MINIMO && confirma === nova && !trocar.isPending;
+  const pode =
+    atual !== "" &&
+    nova.length >= MINIMO &&
+    confirma === nova &&
+    !trocar.isPending;
   const aoEnviar = (evento: FormEvent) => {
     evento.preventDefault();
     trocar.mutate(
@@ -60,7 +64,13 @@ export function TrocarSenha() {
     <form onSubmit={aoEnviar} className="space-y-3">
       {campo("senha-atual", "Senha atual", atual, setAtual, "current-password")}
       {campo("senha-nova", "Nova senha", nova, setNova, "new-password")}
-      {campo("senha-confirma", "Confirmar nova senha", confirma, setConfirma, "new-password")}
+      {campo(
+        "senha-confirma",
+        "Confirmar nova senha",
+        confirma,
+        setConfirma,
+        "new-password",
+      )}
       {aviso && <p className="text-sm text-destructive">{aviso}</p>}
       {trocar.isError && (
         <p role="alert" className="text-sm text-destructive">

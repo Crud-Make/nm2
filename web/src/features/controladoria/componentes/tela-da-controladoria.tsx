@@ -61,7 +61,10 @@ function useRecorte() {
     setPagina(1)
   );
   const comFiltro =
-    contarFiltros(filtros) > 0 || foco !== undefined || grupo !== undefined || termo !== "";
+    contarFiltros(filtros) > 0 ||
+    foco !== undefined ||
+    grupo !== undefined ||
+    termo !== "";
   return {
     busca,
     foco,
@@ -93,11 +96,17 @@ function useContagemDeAreas(consulta: FiltrosDaCarteira & { pagina: number }) {
   const { data } = useCarteira({ ...consulta, area: undefined });
   if (data === undefined) return undefined;
   const porArea = new Map<string, number>();
-  for (const p of data.itens) porArea.set(p.area, (porArea.get(p.area) ?? 0) + 1);
+  for (const p of data.itens)
+    porArea.set(p.area, (porArea.get(p.area) ?? 0) + 1);
   return { total: data.itens.length, porArea } satisfies ContagemDeAreas;
 }
 
-export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDaTela) {
+export function TelaDaControladoria({
+  admin,
+  aoAbrir,
+  caco,
+  usuarioId,
+}: PropsDaTela) {
   // abrir a Controladoria zera o contador do menu
   useEffect(() => marcarNovidadesVistas(usuarioId), [usuarioId]);
   const r = useRecorte();
@@ -112,18 +121,28 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
       <header className="flex flex-wrap items-center justify-between gap-3">
         <Titulo />
         <div className="flex items-center gap-2">
-          {admin && <AcoesDoAdmin aoNovoCliente={() => setNovaPasta(true)} />}
+          {admin && (
+            <AcoesDoAdmin aoNovoCliente={() => setNovaPasta(true)} />
+          )}
           <BotaoDoCaco chat={caco} />
         </div>
       </header>
       <CartoesDoTopo foco={r.foco} aoFocar={r.mudarFoco} />
       <NovidadesDoCaco aoAbrir={aoAbrir} usuarioId={usuarioId} />
       <section aria-label="Clientes" className="space-y-3">
-        <BarraDePastas grupo={r.grupo} aoEscolher={r.mudarGrupo} admin={admin} />
+        <BarraDePastas
+          grupo={r.grupo}
+          aoEscolher={r.mudarGrupo}
+          admin={admin}
+        />
         <div className="flex flex-wrap items-center gap-2">
           <CampoDeBusca valor={r.busca} aoMudar={r.mudarBusca} />
           <SeletorDeOrdem ordem={r.ordem} aoMudar={r.mudarOrdem} />
-          <BotaoDeFiltros filtros={r.filtros} aoMudar={r.mudarFiltros} contagem={contagem} />
+          <BotaoDeFiltros
+            filtros={r.filtros}
+            aoMudar={r.mudarFiltros}
+            contagem={contagem}
+          />
         </div>
         <Carteira
           consulta={r.consulta}
@@ -132,7 +151,11 @@ export function TelaDaControladoria({ admin, aoAbrir, caco, usuarioId }: PropsDa
           comFiltro={r.comFiltro}
           aoLimpar={r.limpar}
           aoIr={r.setPagina}
-          aoApagar={admin ? (pasta, deVez) => setParaApagar({ pasta, deVez }) : undefined}
+          aoApagar={
+            admin
+              ? (pasta, deVez) => setParaApagar({ pasta, deVez })
+              : undefined
+          }
           aoAbrir={aoAbrir}
         />
       </section>
@@ -211,14 +234,26 @@ function Carteira({
   return (
     <>
       {foco !== undefined && (
-        <TituloDoRecorte foco={foco} total={carteira.data.total} aoVerTodas={aoVerTodas} />
+        <TituloDoRecorte
+          foco={foco}
+          total={carteira.data.total}
+          aoVerTodas={aoVerTodas}
+        />
       )}
       {vazia ? (
         <SemPastas comFiltro={comFiltro} aoLimpar={aoLimpar} />
       ) : (
         <>
-          <ListaDePastas itens={carteira.data.itens} aoApagar={aoApagar} aoAbrir={aoAbrir} />
-          <Paginacao pagina={consulta.pagina} total={carteira.data.total} aoIr={aoIr} />
+          <ListaDePastas
+            itens={carteira.data.itens}
+            aoApagar={aoApagar}
+            aoAbrir={aoAbrir}
+          />
+          <Paginacao
+            pagina={consulta.pagina}
+            total={carteira.data.total}
+            aoIr={aoIr}
+          />
         </>
       )}
     </>
@@ -257,14 +292,22 @@ function EsqueletoDaLista() {
   );
 }
 
-function SemPastas({ comFiltro, aoLimpar }: { comFiltro: boolean; aoLimpar: () => void }) {
+function SemPastas({
+  comFiltro,
+  aoLimpar,
+}: {
+  comFiltro: boolean;
+  aoLimpar: () => void;
+}) {
   return (
     <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed py-20 text-center">
       <p className="font-medium">
         {comFiltro ? "Nenhum cliente encontrado" : "Nenhum cliente ainda"}
       </p>
       <p className="text-sm text-muted-foreground">
-        {comFiltro ? "Ajuste os filtros para ver mais resultados" : "Cadastre o primeiro cliente"}
+        {comFiltro
+          ? "Ajuste os filtros para ver mais resultados"
+          : "Cadastre o primeiro cliente"}
       </p>
       {comFiltro && (
         <Button variante="contorno" className="mt-2 h-8" onClick={aoLimpar}>

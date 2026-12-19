@@ -43,7 +43,9 @@ const data = new Intl.DateTimeFormat("pt-BR", {
 });
 
 export function dataNoAr(material: Material): string {
-  return material.indexadaEm === undefined ? "—" : data.format(new Date(material.indexadaEm));
+  return material.indexadaEm === undefined
+    ? "—"
+    : data.format(new Date(material.indexadaEm));
 }
 
 export function nota(valor: number): string {
@@ -56,7 +58,11 @@ export function nota(valor: number): string {
 // 409, 413 e 422 trazem a frase da API; o resto vira uma frase genérica
 export function mensagemDoErro(erro: Error, padrao: string): string {
   if (ehStatus(erro, 403)) return "Só um admin muda os materiais.";
-  if (erro instanceof ErroDaApi && [409, 413, 422].includes(erro.status) && erro.titulo) {
+  if (
+    erro instanceof ErroDaApi &&
+    [409, 413, 422].includes(erro.status) &&
+    erro.titulo
+  ) {
     return erro.titulo;
   }
   if (ehStatus(erro, 413)) return "O arquivo é grande demais para o servidor.";

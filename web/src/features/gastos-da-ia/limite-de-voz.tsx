@@ -11,16 +11,9 @@ const dolar = (centavos: number) =>
 
 export function LimiteDeVoz() {
   const consulta = useLimiteVoz();
-  if (consulta.isError)
-    return <p className="text-sm text-destructive">Não deu para ler o limite de voz.</p>;
+  if (consulta.isError) return <p className="text-sm text-destructive">Não deu para ler o limite de voz.</p>;
   if (!consulta.data) return null;
-  return (
-    <Form
-      key={consulta.data.limiteCentavos}
-      gasto={consulta.data.gastoHojeCentavos}
-      limite={consulta.data.limiteCentavos}
-    />
-  );
+  return <Form key={consulta.data.limiteCentavos} gasto={consulta.data.gastoHojeCentavos} limite={consulta.data.limiteCentavos} />;
 }
 
 function Form({ gasto, limite }: { gasto: number; limite: number }) {
@@ -40,23 +33,13 @@ function Form({ gasto, limite }: { gasto: number; limite: number }) {
       <form onSubmit={salvar} className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <Label htmlFor="limite-voz">Limite diário de voz (US$, 0 = sem limite)</Label>
-          <Input
-            id="limite-voz"
-            inputMode="decimal"
-            value={valor}
-            onChange={(e) => setValor(e.target.value)}
-            className="h-9 w-36"
-          />
+          <Input id="limite-voz" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="h-9 w-36" />
         </div>
         <Button type="submit" disabled={definir.isPending}>
           {definir.isPending ? "Salvando…" : "Salvar limite"}
         </Button>
         <span role="status" className="text-xs text-muted-foreground">
-          {definir.isError
-            ? "Não deu para gravar o limite."
-            : definir.isSuccess
-              ? "Limite gravado."
-              : ""}
+          {definir.isError ? "Não deu para gravar o limite." : definir.isSuccess ? "Limite gravado." : ""}
         </span>
       </form>
     </section>

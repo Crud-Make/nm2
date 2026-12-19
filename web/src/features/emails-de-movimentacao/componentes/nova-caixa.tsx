@@ -18,8 +18,7 @@ export function NovaCaixa(p: { aoFechar: () => void }) {
   const salvar = (e: React.FormEvent) => {
     e.preventDefault();
     if (!nome.trim() || !email.trim()) return setAviso("Preencha o nome e o e-mail.");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))
-      return setAviso("Esse e-mail não parece válido.");
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setAviso("Esse e-mail não parece válido.");
     setAviso(undefined);
     criar.mutate(
       {
@@ -48,21 +47,11 @@ export function NovaCaixa(p: { aoFechar: () => void }) {
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="space-y-1">
           <Label htmlFor="caixa-nome">Como você chama esta caixa</Label>
-          <Input
-            id="caixa-nome"
-            value={nome}
-            onChange={(e) => setNome(e.target.value)}
-            placeholder="Ex: PJe do Dr. Pedro"
-          />
+          <Input id="caixa-nome" value={nome} onChange={(e) => setNome(e.target.value)} placeholder="Ex: PJe do Dr. Pedro" />
         </div>
         <div className="space-y-1">
           <Label htmlFor="caixa-email">E-mail que recebe os avisos</Label>
-          <Input
-            id="caixa-email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+          <Input id="caixa-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
         </div>
         <div className="space-y-1">
           <Label htmlFor="caixa-resp">Advogado responsável</Label>
@@ -74,22 +63,14 @@ export function NovaCaixa(p: { aoFechar: () => void }) {
           >
             <option value="">Ninguém em especial</option>
             {(equipe.data ?? []).map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nome}
-              </option>
+              <option key={u.id} value={u.id}>{u.nome}</option>
             ))}
           </select>
         </div>
       </div>
-      {aviso !== undefined && (
-        <p role="alert" className="text-sm text-destructive">
-          {aviso}
-        </p>
-      )}
+      {aviso !== undefined && <p role="alert" className="text-sm text-destructive">{aviso}</p>}
       <div className="flex justify-end gap-2">
-        <Button variante="fantasma" onClick={p.aoFechar}>
-          Cancelar
-        </Button>
+        <Button variante="fantasma" onClick={p.aoFechar}>Cancelar</Button>
         <Button type="submit" disabled={criar.isPending}>
           {criar.isPending ? "Cadastrando…" : "Cadastrar"}
         </Button>

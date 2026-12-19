@@ -10,8 +10,14 @@ import { ConteudoDaMensagem } from "./conteudo-da-mensagem";
 // raio 18px; do lado de quem mandou, o canto fica em 6px onde a bolha encosta na vizinha do grupo
 function cantos(enviada: boolean, inicioDoGrupo: boolean): string {
   if (enviada)
-    return cn("rounded-[var(--canal-raio-bolha)] rounded-br-md", !inicioDoGrupo && "rounded-tr-md");
-  return cn("rounded-[var(--canal-raio-bolha)] rounded-bl-md", !inicioDoGrupo && "rounded-tl-md");
+    return cn(
+      "rounded-[var(--canal-raio-bolha)] rounded-br-md",
+      !inicioDoGrupo && "rounded-tr-md",
+    );
+  return cn(
+    "rounded-[var(--canal-raio-bolha)] rounded-bl-md",
+    !inicioDoGrupo && "rounded-tl-md",
+  );
 }
 
 interface Props {
@@ -47,7 +53,9 @@ export function BalaoDeMensagem({ linha, aoTentarDeNovo }: Props) {
         )}
         <ConteudoDaMensagem mensagem={mensagem} />
         <span className="-mb-0.5 flex items-center justify-end gap-1 text-[11px] text-muted-foreground tabular-nums">
-          <time dateTime={mensagem.enviadaEm}>{horarioDaMensagem(mensagem.enviadaEm)}</time>
+          <time dateTime={mensagem.enviadaEm}>
+            {horarioDaMensagem(mensagem.enviadaEm)}
+          </time>
           {enviada && <IconeStatus status={mensagem.status} />}
         </span>
         {mensagem.status === "falhou" && (
@@ -80,7 +88,10 @@ function NaoEnviada({
   aoTentarDeNovo,
 }: Pick<Props, "aoTentarDeNovo"> & { mensagem: Mensagem }) {
   return (
-    <div role="alert" className="mt-1 flex flex-wrap items-center justify-end gap-x-2 text-xs">
+    <div
+      role="alert"
+      className="mt-1 flex flex-wrap items-center justify-end gap-x-2 text-xs"
+    >
       <span className="text-destructive">
         Não enviada{mensagem.erro === undefined ? "" : `: ${mensagem.erro}`}
       </span>

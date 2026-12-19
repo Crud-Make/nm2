@@ -3,11 +3,7 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import {
-  type Faixa,
-  useDisponibilidade,
-  useSalvarDisponibilidade,
-} from "../../api/disponibilidade";
+import { type Faixa, useDisponibilidade, useSalvarDisponibilidade } from "../../api/disponibilidade";
 import { useColaboradores } from "../../api/evento";
 
 const DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
@@ -23,8 +19,7 @@ export function HorarioDaPessoa({ admin, euId }: { admin: boolean; euId: string 
         Horário de trabalho
       </h2>
       <p className="text-sm text-muted-foreground">
-        Sem faixas, vale o horário do escritório. Com faixas, os horários livres e o link de
-        agendamento usam estas.
+        Sem faixas, vale o horário do escritório. Com faixas, os horários livres e o link de agendamento usam estas.
       </p>
       {admin && (
         <label className="block text-sm">
@@ -48,10 +43,7 @@ export function HorarioDaPessoa({ admin, euId }: { admin: boolean; euId: string 
         </Carregando>
       )}
       {consulta.isError && (
-        <EstadoErro
-          mensagem="Não foi possível ler o horário de trabalho."
-          aoTentar={() => void consulta.refetch()}
-        />
+        <EstadoErro mensagem="Não foi possível ler o horário de trabalho." aoTentar={() => void consulta.refetch()} />
       )}
       {consulta.isSuccess && <Editor key={pessoa} usuarioId={pessoa} inicial={consulta.data} />}
     </section>
@@ -65,9 +57,7 @@ function Editor({ usuarioId, inicial }: { usuarioId: string; inicial: Faixa[] })
     setFaixas((fs) => fs.map((x, j) => (j === i ? { ...x, ...f } : x)));
   return (
     <div className="space-y-2">
-      {faixas.length === 0 && (
-        <p className="text-sm text-muted-foreground">Usando o horário do escritório.</p>
-      )}
+      {faixas.length === 0 && <p className="text-sm text-muted-foreground">Usando o horário do escritório.</p>}
       {faixas.map((f, i) => (
         <div key={i} className="flex items-center gap-2">
           <select
@@ -96,11 +86,7 @@ function Editor({ usuarioId, inicial }: { usuarioId: string; inicial: Faixa[] })
             value={f.ate}
             onChange={(e) => mudar(i, { ate: e.target.value })}
           />
-          <Button
-            variante="fantasma"
-            className="h-8"
-            onClick={() => setFaixas((fs) => fs.filter((_, j) => j !== i))}
-          >
+          <Button variante="fantasma" className="h-8" onClick={() => setFaixas((fs) => fs.filter((_, j) => j !== i))}>
             Tirar
           </Button>
         </div>
@@ -120,8 +106,7 @@ function Editor({ usuarioId, inicial }: { usuarioId: string; inicial: Faixa[] })
       </div>
       {salvar.isError && (
         <p role="alert" className="text-sm text-destructive">
-          Não foi possível salvar: confira se as faixas do mesmo dia não se sobrepõem e se o início
-          vem antes do fim.
+          Não foi possível salvar: confira se as faixas do mesmo dia não se sobrepõem e se o início vem antes do fim.
         </p>
       )}
       {salvar.isSuccess && <p className="text-sm text-muted-foreground">Horário salvo.</p>}

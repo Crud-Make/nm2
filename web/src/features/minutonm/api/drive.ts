@@ -12,7 +12,8 @@ const chaveDrive = ["minutonm", "drive"] as const;
 export function useDrive() {
   return useQuery({
     queryKey: chaveDrive,
-    queryFn: async () => exigir(await cliente.GET("/v1/minutas/drive"), "ver drive"),
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/minutas/drive"), "ver drive"),
   });
 }
 
@@ -52,7 +53,8 @@ export function useImportarDoDrive(contatoId: string) {
         }),
         "importar do drive",
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: chaves.documentos(contatoId) }),
   });
 }
 

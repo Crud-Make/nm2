@@ -2,7 +2,11 @@ import { useMarcacoes, type Marcacao } from "../api/mencoes";
 import { horaDaLista, iniciais } from "../formatacao";
 
 // Spec 074, cenário 10: só quem foi marcado vê; o clique abre a pasta (ou a conversa) e a leitura zera
-export function MarcacoesParaVoce({ aoAbrir }: { aoAbrir: (m: Marcacao) => void }) {
+export function MarcacoesParaVoce({
+  aoAbrir,
+}: {
+  aoAbrir: (m: Marcacao) => void;
+}) {
   const marcacoes = useMarcacoes();
   const itens = marcacoes.data?.itens ?? [];
   return (
@@ -22,7 +26,9 @@ export function MarcacoesParaVoce({ aoAbrir }: { aoAbrir: (m: Marcacao) => void 
         </p>
       ) : itens.length === 0 ? (
         <p className="px-3 pb-3 text-sm text-muted-foreground">
-          {marcacoes.isPending ? "Carregando…" : "Ninguém te marcou desde a última leitura."}
+          {marcacoes.isPending
+            ? "Carregando…"
+            : "Ninguém te marcou desde a última leitura."}
         </p>
       ) : (
         <ul className="max-h-80 overflow-y-auto pb-1">
@@ -42,14 +48,17 @@ export function MarcacoesParaVoce({ aoAbrir }: { aoAbrir: (m: Marcacao) => void 
                 <span className="min-w-0 flex-1">
                   <span className="flex items-baseline gap-2">
                     <span className="min-w-0 flex-1 truncate text-sm">
-                      <span className="font-medium">{m.autor.nome}</span> te marcou em{" "}
+                      <span className="font-medium">{m.autor.nome}</span> te
+                      marcou em{" "}
                       <span className="font-medium">{m.conversa}</span>
                     </span>
                     <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                       {horaDaLista(m.criadaEm)}
                     </span>
                   </span>
-                  <span className="line-clamp-2 text-sm text-muted-foreground">{m.trecho}</span>
+                  <span className="line-clamp-2 text-sm text-muted-foreground">
+                    {m.trecho}
+                  </span>
                 </span>
               </button>
             </li>

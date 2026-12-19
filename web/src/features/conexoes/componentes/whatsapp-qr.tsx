@@ -45,9 +45,7 @@ function Conteudo() {
   if (conectar.isError || desconectar.isError) {
     return (
       <EstadoErro
-        mensagem={
-          conectar.isError ? "Não foi possível gerar o QR code." : "Não foi possível desconectar."
-        }
+        mensagem={conectar.isError ? "Não foi possível gerar o QR code." : "Não foi possível desconectar."}
         aoTentar={() => (conectar.isError ? conectar.mutate() : desconectar.mutate())}
       />
     );
@@ -59,11 +57,7 @@ function Conteudo() {
   if (estado === "pareando" && qrcode !== undefined) return <Qr qrCode={qrcode} />;
   return (
     <Button disabled={conectar.isPending} onClick={() => conectar.mutate()}>
-      {conectar.isPending
-        ? "Gerando QR code…"
-        : estado === "desconectado"
-          ? "Reconectar"
-          : "Conectar"}
+      {conectar.isPending ? "Gerando QR code…" : estado === "desconectado" ? "Reconectar" : "Conectar"}
     </Button>
   );
 }

@@ -29,9 +29,7 @@ export function CartaoDoEvento({ evento, aoAbrir, style, className }: Props) {
         className,
       )}
     >
-      {evento.inicio && (
-        <span className="mr-1 tabular-nums">{hora.format(new Date(evento.inicio))}</span>
-      )}
+      {evento.inicio && <span className="mr-1 tabular-nums">{hora.format(new Date(evento.inicio))}</span>}
       {evento.descricao}
     </button>
   );

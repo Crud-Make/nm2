@@ -18,12 +18,7 @@ describe("evolucaoPorMes", () => {
         dataMigracaoRpv: "2026-01-01",
         prazoEsperadoDias: 60,
       },
-      {
-        ...base,
-        status: "pago",
-        dataPrevistaPagamento: "2026-02-20",
-        pagoEm: "2026-03-10T12:00:00Z",
-      },
+      { ...base, status: "pago", dataPrevistaPagamento: "2026-02-20", pagoEm: "2026-03-10T12:00:00Z" },
       { ...base, status: "cancelado", dataPrevistaPagamento: "2026-02-20" },
     ] as Recebimento[];
     expect(evolucaoPorMes(itens)).toEqual([

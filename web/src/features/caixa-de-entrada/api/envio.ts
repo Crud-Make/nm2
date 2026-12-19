@@ -42,7 +42,10 @@ const chaveDoEnvio = (conversaId: string) => ["envio", conversaId] as const;
 
 type EnvioDeTemplate = Extract<Envio, { tipo: "template" }>;
 
-async function enviarTemplate(envio: EnvioDeTemplate, params: { path: { id: string } }) {
+async function enviarTemplate(
+  envio: EnvioDeTemplate,
+  params: { path: { id: string } },
+) {
   const body = {
     templateId: envio.templateId,
     variaveis: envio.variaveis,
@@ -89,7 +92,8 @@ async function enviar(envio: Envio): Promise<Mensagem> {
       if (corpo.legenda !== undefined && corpo.legenda !== "")
         dados.append("legenda", corpo.legenda);
       dados.append("voz", String(corpo.voz ?? false));
-      if (corpo.confirmarBloqueado === true) dados.append("confirmarBloqueado", "true");
+      if (corpo.confirmarBloqueado === true)
+        dados.append("confirmarBloqueado", "true");
       return dados;
     },
   });
@@ -97,25 +101,40 @@ async function enviar(envio: Envio): Promise<Mensagem> {
 }
 
 // a resposta substitui a otimista; repetir a chave devolve a mesma mensagem, então troca no lugar
-function gravarNoHistorico(queryClient: QueryClient, conversaId: string, mensagem: Mensagem) {
-  queryClient.setQueryData<InfiniteData<Pagina, string>>(chaves.mensagens(conversaId), (atual) => {
-    if (atual === undefined) return atual;
-    const existe = atual.pages.some((pagina) => pagina.itens.some((m) => m.id === mensagem.id));
-    const pages = atual.pages.map((pagina, indice) => {
-      if (existe)
-        return {
-          ...pagina,
-          itens: pagina.itens.map((m) => (m.id === mensagem.id ? mensagem : m)),
-        };
-      return indice === 0 ? { ...pagina, itens: [mensagem, ...pagina.itens] } : pagina;
-    });
-    return { ...atual, pages };
-  });
+function gravarNoHistorico(
+  queryClient: QueryClient,
+  conversaId: string,
+  mensagem: Mensagem,
+) {
+  queryClient.setQueryData<InfiniteData<Pagina, string>>(
+    chaves.mensagens(conversaId),
+    (atual) => {
+      if (atual === undefined) return atual;
+      const existe = atual.pages.some((pagina) =>
+        pagina.itens.some((m) => m.id === mensagem.id),
+      );
+      const pages = atual.pages.map((pagina, indice) => {
+        if (existe)
+          return {
+            ...pagina,
+            itens: pagina.itens.map((m) =>
+              m.id === mensagem.id ? mensagem : m,
+            ),
+          };
+        return indice === 0
+          ? { ...pagina, itens: [mensagem, ...pagina.itens] }
+          : pagina;
+      });
+      return { ...atual, pages };
+    },
+  );
 }
 
 function descartar(queryClient: QueryClient, envio: Envio) {
   const cache = queryClient.getMutationCache();
-  cache.findAll({ predicate: (m) => m.state.variables === envio }).forEach((m) => cache.remove(m));
+  cache
+    .findAll({ predicate: (m) => m.state.variables === envio })
+    .forEach((m) => cache.remove(m));
 }
 
 // envios da mesma conversa saem em fila, na ordem em que foram feitos; falhou, fica até tentar de novo

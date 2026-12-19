@@ -26,7 +26,10 @@ describe("acaoDeAtendimento", () => {
   it("automático cuidando ou pedindo ajuda: Assumir", () => {
     expect(acaoDeAtendimento(base, EU)).toEqual({ tipo: "assumir" });
     expect(
-      acaoDeAtendimento({ ...base, atendimento: "aguardando_humano", motivo: "pediu humano" }, EU),
+      acaoDeAtendimento(
+        { ...base, atendimento: "aguardando_humano", motivo: "pediu humano" },
+        EU,
+      ),
     ).toEqual({
       tipo: "assumir",
     });
@@ -57,6 +60,8 @@ describe("acaoDeAtendimento", () => {
 
   it("selo de quem cuida", () => {
     expect(quemCuida(base, EU)).toBeUndefined();
-    expect(quemCuida({ ...base, atendimento: "aguardando_humano" }, EU)).toBe("Precisa de você");
+    expect(quemCuida({ ...base, atendimento: "aguardando_humano" }, EU)).toBe(
+      "Precisa de você",
+    );
   });
 });

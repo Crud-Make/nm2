@@ -39,8 +39,9 @@ export function TelaDeListas({ admin }: { admin: boolean }) {
       <div>
         <h1 className="text-xl font-semibold">Listas da plataforma</h1>
         <p className="text-sm text-muted-foreground">
-          Marque o que o escritório usa, mude o nome do que chama diferente e acrescente o que
-          faltar. O que ficar desmarcado some das telas, sem apagar nada do que já existe.
+          Marque o que o escritório usa, mude o nome do que chama diferente e
+          acrescente o que faltar. O que ficar desmarcado some das telas, sem
+          apagar nada do que já existe.
         </p>
       </div>
       <div role="tablist" className="flex gap-1 border-b">

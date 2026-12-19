@@ -37,10 +37,7 @@ export function Sino({ aoAbrir, extra = 0, topo, aoAbrirRota }: Props) {
   // abrir o painel marca tudo como visto (não resolve nada)
   const marcarVisto = () => {
     if (usuario === undefined) return;
-    const maisNovo = criados.reduce(
-      (m, c) => (Date.parse(c) > Date.parse(m) ? c : m),
-      visto?.em ?? new Date(0).toISOString(),
-    );
+    const maisNovo = criados.reduce((m, c) => (Date.parse(c) > Date.parse(m) ? c : m), visto?.em ?? new Date(0).toISOString());
     const novo = { em: maisNovo, extra };
     gravarVisto(usuario, novo);
     setGravacoes((n) => n + 1);
@@ -93,57 +90,50 @@ export function Sino({ aoAbrir, extra = 0, topo, aoAbrirRota }: Props) {
       {topo !== undefined &&
         aberto &&
         createPortal(
-          <div
-            ref={painel}
-            role="dialog"
-            aria-label="Avisos"
-            style={{ top: ancora.top, right: ancora.right, contain: "layout paint" }}
-            className="fixed z-50 w-96 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md"
+        <div
+          ref={painel}
+          role="dialog"
+          aria-label="Avisos"
+          style={{ top: ancora.top, right: ancora.right, contain: "layout paint" }}
+          className="fixed z-50 w-96 max-w-[calc(100vw-1rem)] overflow-hidden rounded-lg border bg-popover text-popover-foreground shadow-md"
+        >
+          {lista !== undefined && lista.length > 0 && (
+            <section className="border-b px-3">
+              <h2 className="pt-2 text-xs font-medium text-muted-foreground">Avisos abertos</h2>
+              <ul className="max-h-80 divide-y overflow-y-auto">
+                {[...lista].sort((x, y) => Date.parse(y.criadoEm) - Date.parse(x.criadoEm)).slice(0, 5).map((a) => (
+                  <LinhaDoAviso
+                    key={a.id}
+                    aviso={a}
+                    aoAbrir={(rota) => {
+                      fechar();
+                      if (aoAbrirRota) aoAbrirRota(rota);
+                      else aoAbrir();
+                    }}
+                  />
+                ))}
+              </ul>
+            </section>
+          )}
+          {topo(fechar)}
+          <button
+            type="button"
+            onClick={() => {
+              fechar();
+              aoAbrir();
+            }}
+            className="w-full px-3 py-2 text-left text-sm font-medium hover:bg-pairar focus-visible:bg-pairar focus-visible:outline-none"
           >
-            {lista !== undefined && lista.length > 0 && (
-              <section className="border-b px-3">
-                <h2 className="pt-2 text-xs font-medium text-muted-foreground">Avisos abertos</h2>
-                <ul className="max-h-80 divide-y overflow-y-auto">
-                  {[...lista]
-                    .sort((x, y) => Date.parse(y.criadoEm) - Date.parse(x.criadoEm))
-                    .slice(0, 5)
-                    .map((a) => (
-                      <LinhaDoAviso
-                        key={a.id}
-                        aviso={a}
-                        aoAbrir={(rota) => {
-                          fechar();
-                          if (aoAbrirRota) aoAbrirRota(rota);
-                          else aoAbrir();
-                        }}
-                      />
-                    ))}
-                </ul>
-              </section>
-            )}
-            {topo(fechar)}
-            <button
-              type="button"
-              onClick={() => {
-                fechar();
-                aoAbrir();
-              }}
-              className="w-full px-3 py-2 text-left text-sm font-medium hover:bg-pairar focus-visible:bg-pairar focus-visible:outline-none"
-            >
-              Abrir a Central de avisos
-            </button>
-          </div>,
+            Abrir a Central de avisos
+          </button>
+        </div>,
           document.body,
         )}
     </div>
   );
 }
 
-function BotaoDoSino(p: {
-  numero: string | undefined;
-  aberto: boolean | undefined;
-  aoClicar: () => void;
-}) {
+function BotaoDoSino(p: { numero: string | undefined; aberto: boolean | undefined; aoClicar: () => void }) {
   const numero = p.numero;
   return (
     <button

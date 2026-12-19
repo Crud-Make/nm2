@@ -8,26 +8,15 @@ import { useAtualizarResumo, useResumoDoDia, type ResumoDoDia } from "../api/res
 // Markdown curto: uma linha por parágrafo, "- " vira item e **x** vira negrito; nada de HTML.
 function Negrito({ texto }: { texto: string }) {
   return texto.split(/\*\*(.+?)\*\*/g).map((parte, i) =>
-    i % 2 === 1 ? (
-      <strong key={i} className="text-foreground">
-        {parte}
-      </strong>
-    ) : (
-      <Fragment key={i}>{parte}</Fragment>
-    ),
+    i % 2 === 1 ? <strong key={i} className="text-foreground">{parte}</strong> : <Fragment key={i}>{parte}</Fragment>,
   );
 }
 
 function Texto({ texto }: { texto: string }) {
-  const linhas = texto
-    .split("\n")
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const linhas = texto.split("\n").map((l) => l.trim()).filter(Boolean);
   return linhas.map((linha, i) =>
     /^[-*] /.test(linha) ? (
-      <p key={i} className="pl-3">
-        • <Negrito texto={linha.slice(2)} />
-      </p>
+      <p key={i} className="pl-3">• <Negrito texto={linha.slice(2)} /></p>
     ) : (
       <p key={i} className={i === 0 ? "text-foreground/90" : ""}>
         <Negrito texto={linha.replace(/^#+\s*/, "")} />
@@ -54,7 +43,7 @@ export function ResumoDoDiaCartao() {
   return (
     <section className="rounded-lg border p-3.5 text-sm" aria-label="Resumo Inteligente do Dia">
       <header className="mb-2 flex items-center gap-3">
-        <h2 className="text-xs font-semibold tracking-wider text-primary uppercase">
+        <h2 className="text-xs font-semibold uppercase tracking-wider text-primary">
           Resumo Inteligente do Dia
         </h2>
         {dados !== undefined && (
@@ -86,9 +75,7 @@ export function ResumoDoDiaCartao() {
           <ul className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-xs">
             {NUMEROS.map(([chave, rotulo]) => (
               <li key={chave}>
-                <span className="font-semibold text-foreground tabular-nums">
-                  {dados.itens[chave]}
-                </span>{" "}
+                <span className="font-semibold tabular-nums text-foreground">{dados.itens[chave]}</span>{" "}
                 {rotulo}
               </li>
             ))}

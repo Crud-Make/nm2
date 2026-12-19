@@ -26,12 +26,16 @@ export function GerenciarBaremas({ aoFechar }: { aoFechar: () => void }) {
         aria-labelledby="titulo-baremas"
         className="max-h-[85vh] w-full max-w-2xl space-y-3 overflow-y-auto rounded-xl border bg-card p-5 shadow-lg"
       >
-        <h2 id="titulo-baremas" className="flex items-center gap-2 font-semibold">
-          <Icone nome="prancheta" classe="size-5 text-primary" /> Gerenciar Baremas
+        <h2
+          id="titulo-baremas"
+          className="flex items-center gap-2 font-semibold"
+        >
+          <Icone nome="prancheta" classe="size-5 text-primary" /> Gerenciar
+          Baremas
         </h2>
         <p className="text-xs text-muted-foreground">
-          Modelos de checklist configuráveis — crie quantos precisar, sem depender de mudança no
-          código.
+          Modelos de checklist configuráveis — crie quantos precisar, sem
+          depender de mudança no código.
         </p>
         <ListaDeModelos />
         {novo ? (
@@ -70,7 +74,8 @@ function ListaDeModelos() {
       />
     );
   }
-  if (modelos.data.length === 0) return <EstadoVazio titulo="Nenhum barema ainda" />;
+  if (modelos.data.length === 0)
+    return <EstadoVazio titulo="Nenhum barema ainda" />;
   return (
     <ul className="space-y-2">
       {modelos.data.map((m) => (
@@ -85,7 +90,11 @@ function ListaDeModelos() {
   );
 }
 
-function Modelo(p: { modelo: ModeloBarema; aberto: boolean; aoAlternar: () => void }) {
+function Modelo(p: {
+  modelo: ModeloBarema;
+  aberto: boolean;
+  aoAlternar: () => void;
+}) {
   const rotuloDaArea = useRotuloDaArea();
   const { modelo } = p;
   const apagar = useApagarModelo();
@@ -98,10 +107,15 @@ function Modelo(p: { modelo: ModeloBarema; aberto: boolean; aoAlternar: () => vo
           onClick={p.aoAlternar}
           className="flex min-w-0 flex-1 items-center gap-2 text-left"
         >
-          <Icone nome={p.aberto ? "abaixo" : "proxima"} classe="size-3.5 shrink-0" />
+          <Icone
+            nome={p.aberto ? "abaixo" : "proxima"}
+            classe="size-3.5 shrink-0"
+          />
           <span className="truncate text-sm font-medium">{modelo.nome}</span>
           {modelo.base && <Selo>Base — toda pasta</Selo>}
-          {modelo.area !== undefined && <Selo>{rotuloDaArea(modelo.area)}</Selo>}
+          {modelo.area !== undefined && (
+            <Selo>{rotuloDaArea(modelo.area)}</Selo>
+          )}
         </button>
         {!modelo.base && (
           <button
@@ -124,12 +138,19 @@ function Modelo(p: { modelo: ModeloBarema; aberto: boolean; aoAlternar: () => vo
 function ItensDoModelo({ modelo }: { modelo: ModeloBarema }) {
   const editar = useEditarModelo();
   const trocar = (itens: string[], depois?: () => void) =>
-    editar.mutate({ id: modelo.id, corpo: corpoDe(modelo, itens) }, { onSuccess: depois });
-  const adicionar = (novo: string, limpar: () => void) => trocar([...modelo.itens, novo], limpar);
+    editar.mutate(
+      { id: modelo.id, corpo: corpoDe(modelo, itens) },
+      { onSuccess: depois },
+    );
+  const adicionar = (novo: string, limpar: () => void) =>
+    trocar([...modelo.itens, novo], limpar);
   return (
     <div className="mt-3 space-y-2 border-t pt-3">
       {modelo.itens.map((item, i) => (
-        <div key={`${i}-${item}`} className="flex items-center justify-between gap-2 text-sm">
+        <div
+          key={`${i}-${item}`}
+          className="flex items-center justify-between gap-2 text-sm"
+        >
           <span>{item}</span>
           <button
             type="button"
@@ -142,8 +163,14 @@ function ItensDoModelo({ modelo }: { modelo: ModeloBarema }) {
           </button>
         </div>
       ))}
-      <NovoItem modelo={modelo} pendente={editar.isPending} aoAdicionar={adicionar} />
-      {editar.isError && <Falha>Não foi possível salvar o barema. Tente de novo.</Falha>}
+      <NovoItem
+        modelo={modelo}
+        pendente={editar.isPending}
+        aoAdicionar={adicionar}
+      />
+      {editar.isError && (
+        <Falha>Não foi possível salvar o barema. Tente de novo.</Falha>
+      )}
     </div>
   );
 }
@@ -154,7 +181,8 @@ function NovoItem(p: {
   aoAdicionar: (rotulo: string, limpar: () => void) => void;
 }) {
   const [rotulo, setRotulo] = useState("");
-  const adicionar = () => rotulo.trim() !== "" && p.aoAdicionar(rotulo.trim(), () => setRotulo(""));
+  const adicionar = () =>
+    rotulo.trim() !== "" && p.aoAdicionar(rotulo.trim(), () => setRotulo(""));
   return (
     <div className="flex gap-2 pt-1">
       <Input

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+
 import { tamanhoLegivel } from "../api/anexos";
 
 // o pdfjs é pesado: só baixa quando aparece um PDF; devolve a 1ª página como imagem
@@ -10,14 +11,14 @@ async function primeiraPagina(fonte: string, largura: number): Promise<string> {
   ]);
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   const doc = await pdfjs.getDocument({ url: fonte, withCredentials: true }).promise;
-  const pagina = await doc.getPage(1);
-  const base = pagina.getViewport({ scale: 1 });
-  const viewport = pagina.getViewport({ scale: (largura * 2) / base.width });
-  const canvas = document.createElement("canvas");
-  canvas.width = viewport.width;
-  canvas.height = viewport.height;
-  await pagina.render({ canvas, viewport }).promise;
-  return canvas.toDataURL("image/png");
+    const pagina = await doc.getPage(1);
+    const base = pagina.getViewport({ scale: 1 });
+    const viewport = pagina.getViewport({ scale: (largura * 2) / base.width });
+    const canvas = document.createElement("canvas");
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    await pagina.render({ canvas, viewport }).promise;
+    return canvas.toDataURL("image/png");
 }
 
 function usePrevia(fonte: string | undefined, pdf: boolean, largura: number) {
@@ -63,31 +64,16 @@ export function Miniatura(p: Props) {
   const foto = imagem ? p.url : previa;
   if (foto !== undefined) {
     return (
-      <a
-        href={p.url}
-        target="_blank"
-        rel="noreferrer"
-        title={p.nome}
-        className="block max-w-60 overflow-hidden rounded-lg border bg-background"
-      >
+      <a href={p.url} target="_blank" rel="noreferrer" title={p.nome} className="block max-w-60 overflow-hidden rounded-lg border bg-background">
         <img src={foto} alt={p.nome} loading="lazy" className="max-h-60 max-w-60 rounded-lg" />
       </a>
     );
   }
   return (
-    <a
-      href={p.url}
-      download={p.nome}
-      title={p.nome}
-      className="flex w-60 items-center gap-2 rounded-lg border bg-background/60 px-2 py-1.5 text-foreground"
-    >
-      <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-semibold">
-        {pdf ? "PDF" : extensao(p.nome)}
-      </span>
+    <a href={p.url} download={p.nome} title={p.nome} className="flex w-60 items-center gap-2 rounded-lg border bg-background/60 px-2 py-1.5 text-foreground">
+      <span className="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] font-semibold">{pdf ? "PDF" : extensao(p.nome)}</span>
       <span className="min-w-0 flex-1 truncate text-xs font-medium">{p.nome}</span>
-      <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
-        {tamanhoLegivel(p.tamanho)}
-      </span>
+      <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">{tamanhoLegivel(p.tamanho)}</span>
     </a>
   );
 }
@@ -108,10 +94,7 @@ export function CartaoPendente(p: Cartao) {
   const url = useUrlLocal(p.arquivo);
   const imagem = p.arquivo.type.startsWith("image/");
   return (
-    <div
-      title={p.arquivo.name}
-      className="relative h-[90px] w-[120px] shrink-0 overflow-hidden rounded-2xl bg-muted"
-    >
+    <div title={p.arquivo.name} className="relative h-[90px] w-[120px] shrink-0 overflow-hidden rounded-2xl bg-muted">
       {imagem && url !== undefined ? (
         <img src={url} alt={p.arquivo.name} className="size-full object-cover" />
       ) : (
@@ -119,37 +102,23 @@ export function CartaoPendente(p: Cartao) {
           <span className="rounded-md bg-background px-1.5 py-1 text-xs font-semibold">
             {p.arquivo.type === "application/pdf" ? "PDF" : extensao(p.arquivo.name)}
           </span>
-          <span className="w-full truncate text-center text-[11px]">
-            {nomeCurto(p.arquivo.name)}
-          </span>
+          <span className="w-full truncate text-center text-[11px]">{nomeCurto(p.arquivo.name)}</span>
         </div>
       )}
       {p.situacao === "enviando" && (
-        <div
-          role="status"
-          aria-label={`Enviando ${p.arquivo.name}`}
-          className="absolute inset-0 grid place-items-center bg-background/60"
-        >
+        <div role="status" aria-label={`Enviando ${p.arquivo.name}`} className="absolute inset-0 grid place-items-center bg-background/60">
           <span className="size-5 animate-spin rounded-full border-2 border-foreground border-t-transparent" />
         </div>
       )}
       {p.situacao === "erro" && (
-        <button
-          type="button"
-          onClick={p.aoTentar}
-          aria-label={`Não foi enviado. Tentar de novo ${p.arquivo.name}`}
-          className="absolute inset-x-0 bottom-0 bg-destructive px-1 py-0.5 text-[11px] text-white"
-        >
+        <button type="button" onClick={p.aoTentar} aria-label={`Não foi enviado. Tentar de novo ${p.arquivo.name}`}
+          className="absolute inset-x-0 bottom-0 bg-destructive px-1 py-0.5 text-[11px] text-white">
           Falhou · tentar de novo
         </button>
       )}
       {p.aoRemover && p.situacao !== "enviando" && (
-        <button
-          type="button"
-          aria-label={`Remover ${p.arquivo.name}`}
-          onClick={p.aoRemover}
-          className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] leading-none text-background hover:opacity-80"
-        >
+        <button type="button" aria-label={`Remover ${p.arquivo.name}`} onClick={p.aoRemover}
+          className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-full bg-foreground text-[11px] leading-none text-background hover:opacity-80">
           ✕
         </button>
       )}

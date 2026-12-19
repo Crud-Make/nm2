@@ -2,7 +2,8 @@ import type { ReactNode } from "react";
 
 // markdown mínimo das respostas do Caco, só elementos React (sem HTML cru): **negrito**, *itálico*, [link](http...),
 // títulos #, listas - e 1., parágrafos. shortcut: sem tabela, código nem lista aninhada; trocar por biblioteca se precisar
-const INLINE = /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+const INLINE =
+  /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
 
 export function inline(texto: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -12,10 +13,17 @@ export function inline(texto: string): ReactNode[] {
     if (i > ultimo) out.push(texto.slice(ultimo, i));
     const k = `${i}`;
     if (m[1] !== undefined) out.push(<strong key={k}>{inline(m[1])}</strong>);
-    else if (m[2] !== undefined || m[3] !== undefined) out.push(<em key={k}>{m[2] ?? m[3]}</em>);
+    else if (m[2] !== undefined || m[3] !== undefined)
+      out.push(<em key={k}>{m[2] ?? m[3]}</em>);
     else
       out.push(
-        <a key={k} href={m[5]} target="_blank" rel="noreferrer" className="underline">
+        <a
+          key={k}
+          href={m[5]}
+          target="_blank"
+          rel="noreferrer"
+          className="underline"
+        >
           {m[4]}
         </a>,
       );
@@ -57,14 +65,22 @@ export function Markdown({ texto }: { texto: string }) {
       {blocos(texto).map((b, i) => {
         if (b.tipo === "titulo")
           return (
-            <p key={i} className={b.nivel <= 2 ? "text-xl font-semibold" : "font-semibold"}>
+            <p
+              key={i}
+              className={
+                b.nivel <= 2 ? "text-xl font-semibold" : "font-semibold"
+              }
+            >
               {inline(b.texto)}
             </p>
           );
         if (b.tipo === "lista") {
           const Lista = b.ordenada ? "ol" : "ul";
           return (
-            <Lista key={i} className={b.ordenada ? "list-decimal pl-6" : "list-disc pl-6"}>
+            <Lista
+              key={i}
+              className={b.ordenada ? "list-decimal pl-6" : "list-disc pl-6"}
+            >
               {b.itens.map((it, j) => (
                 <li key={j}>{inline(it)}</li>
               ))}

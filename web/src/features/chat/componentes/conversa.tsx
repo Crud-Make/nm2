@@ -5,9 +5,18 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useEquipe, type ConversaChat } from "../api/chat";
-import { useMarcarLida, useMensagens, type MensagemChat } from "../api/mensagens";
+import {
+  useMarcarLida,
+  useMensagens,
+  type MensagemChat,
+} from "../api/mensagens";
 import { horaDaMensagem, separadorDoDia } from "../formatacao";
-import { filtrarPorTexto, intercalar, rotuloDoDia, type EventoDaPasta } from "../linha-do-tempo";
+import {
+  filtrarPorTexto,
+  intercalar,
+  rotuloDoDia,
+  type EventoDaPasta,
+} from "../linha-do-tempo";
 import { Bolha } from "./bolha";
 import { Composer } from "./composer";
 import { Painel } from "./painel";
@@ -27,17 +36,29 @@ function Linhas(p: {
   plana?: boolean;
 }) {
   const equipe = useEquipe();
-  const nomeDe = (id: string) => equipe.data?.find((u) => u.id === id)?.nome ?? "Colaborador";
+  const nomeDe = (id: string) =>
+    equipe.data?.find((u) => u.id === id)?.nome ?? "Colaborador";
   // na pasta, "sexta-feira, 15 de maio" e as mudanças intercaladas (spec 074, item 8); no chat, "Hoje"/"Ontem"
-  const itens = intercalar(p.mensagens, p.eventos ?? [], p.eventos ? rotuloDoDia : separadorDoDia);
+  const itens = intercalar(
+    p.mensagens,
+    p.eventos ?? [],
+    p.eventos ? rotuloDoDia : separadorDoDia,
+  );
   return (
     <ul className={p.plana ? "space-y-0.5" : "space-y-1.5"}>
       {itens.map((it) => {
         if (it.tipo === "dia") {
           return (
-            <li key={it.chave} className="py-2 text-center text-[11px] text-muted-foreground">
+            <li
+              key={it.chave}
+              className="py-2 text-center text-[11px] text-muted-foreground"
+            >
               {/* na pasta, o dia numa pílula centralizada, como a referência (spec 074) */}
-              <span className={cn(p.plana && "rounded-full border bg-card px-2.5 py-0.5")}>
+              <span
+                className={cn(
+                  p.plana && "rounded-full border bg-card px-2.5 py-0.5",
+                )}
+              >
                 {it.rotulo}
               </span>
             </li>
@@ -45,8 +66,14 @@ function Linhas(p: {
         }
         if (it.tipo === "evento") {
           return (
-            <li key={it.chave} className="py-1 text-center text-[11px] text-muted-foreground">
-              {it.e.texto} · <span className="tabular-nums">{horaDaMensagem(it.e.quando)}</span>
+            <li
+              key={it.chave}
+              className="py-1 text-center text-[11px] text-muted-foreground"
+            >
+              {it.e.texto} ·{" "}
+              <span className="tabular-nums">
+                {horaDaMensagem(it.e.quando)}
+              </span>
             </li>
           );
         }
@@ -129,7 +156,10 @@ function Historico(
   return (
     <div className="flex-1 overflow-y-auto p-4">
       {q.hasNextPage && (
-        <Anteriores ocupado={q.isFetchingNextPage} aoCarregar={() => void q.fetchNextPage()} />
+        <Anteriores
+          ocupado={q.isFetchingNextPage}
+          aoCarregar={() => void q.fetchNextPage()}
+        />
       )}
       <Linhas
         mensagens={mensagens}
@@ -144,11 +174,21 @@ function Historico(
 }
 
 // histórico e composer juntos: "Responder" na bolha preenche a citação do composer (item 13)
-export function Mensagens({ id, euId, ...extras }: Extras & { id: string; euId: string }) {
+export function Mensagens({
+  id,
+  euId,
+  ...extras
+}: Extras & { id: string; euId: string }) {
   const [resposta, setResposta] = useState<MensagemChat>();
   return (
     <>
-      <Historico key={id} id={id} euId={euId} aoResponder={setResposta} {...extras} />
+      <Historico
+        key={id}
+        id={id}
+        euId={euId}
+        aoResponder={setResposta}
+        {...extras}
+      />
       <Composer
         key={`e-${id}`}
         id={id}
@@ -186,10 +226,17 @@ export function Conversa({ conversa, euId, aoVoltar }: Props) {
     <div className="flex min-h-0 min-w-0 flex-1">
       <section
         aria-label={conversa.nome}
-        className={cn("min-h-0 min-w-0 flex-1 flex-col", detalhes ? "hidden md:flex" : "flex")}
+        className={cn(
+          "min-h-0 min-w-0 flex-1 flex-col",
+          detalhes ? "hidden md:flex" : "flex",
+        )}
       >
         <header className="flex items-center gap-2 border-b px-4 py-3">
-          <Button variante="contorno" className="h-7 text-xs md:hidden" onClick={aoVoltar}>
+          <Button
+            variante="contorno"
+            className="h-7 text-xs md:hidden"
+            onClick={aoVoltar}
+          >
             Voltar
           </Button>
           <Titulo conversa={conversa} euId={euId} />
@@ -204,7 +251,14 @@ export function Conversa({ conversa, euId, aoVoltar }: Props) {
         </header>
         <Mensagens key={conversa.id} id={conversa.id} euId={euId} />
       </section>
-      {detalhes && <Painel key={conversa.id} conversa={conversa} euId={euId} aoFechar={aoVoltar} />}
+      {detalhes && (
+        <Painel
+          key={conversa.id}
+          conversa={conversa}
+          euId={euId}
+          aoFechar={aoVoltar}
+        />
+      )}
     </div>
   );
 }

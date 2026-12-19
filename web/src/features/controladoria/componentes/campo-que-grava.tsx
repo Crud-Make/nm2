@@ -4,7 +4,12 @@ import { useId, useState } from "react";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import { mensagemDeGravacao, useEditarPasta, type EdicaoDaPasta, type Pasta } from "../api/pasta";
+import {
+  mensagemDeGravacao,
+  useEditarPasta,
+  type EdicaoDaPasta,
+  type Pasta,
+} from "../api/pasta";
 
 export type CampoDeTexto = Exclude<
   keyof EdicaoDaPasta,
@@ -38,7 +43,8 @@ export function useGravacao(pasta: Pasta, campo: CampoDeTexto) {
   const gravar = () => {
     const limpo = texto.trim();
     if (limpo === salvo) return setAviso(undefined);
-    if (campo === "nome" && limpo === "") return setAviso("O nome não pode ficar vazio");
+    if (campo === "nome" && limpo === "")
+      return setAviso("O nome não pode ficar vazio");
     editar.mutate(
       { id: pasta.id, campos: corpoDe(campo, limpo) },
       {
@@ -89,7 +95,10 @@ export function CampoQueGrava({
   }
   return (
     <div className={cn("space-y-1", classe)}>
-      <Label htmlFor={id} className={titulo ? "sr-only" : "text-xs text-muted-foreground"}>
+      <Label
+        htmlFor={id}
+        className={titulo ? "sr-only" : "text-xs text-muted-foreground"}
+      >
         {rotulo}
       </Label>
       <Input

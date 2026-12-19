@@ -26,8 +26,7 @@ interface Props {
 const LIMITE_PRINT = 5 * 1024 * 1024;
 
 function avisoDaFonte(erro: unknown, padrao: string): string {
-  if (ehStatus(erro, 503))
-    return detalheDoErro(erro) ?? "A fonte está fora do ar. Siga sem ela ou tente de novo.";
+  if (ehStatus(erro, 503)) return detalheDoErro(erro) ?? "A fonte está fora do ar. Siga sem ela ou tente de novo.";
   if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? padrao;
   if (ehStatus(erro, 413)) return "A imagem passa de 5 MB.";
   if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e tente de novo.";
@@ -126,12 +125,7 @@ export function BuscarNatJus({ contatoId, aoTerminar }: Props) {
         {buscar.data?.resultados.map((r) => (
           <li key={r.url} className="flex flex-wrap items-start justify-between gap-2 py-2">
             <div className="min-w-0 flex-1">
-              <a
-                href={r.url}
-                target="_blank"
-                rel="noreferrer"
-                className="text-sm font-medium underline"
-              >
+              <a href={r.url} target="_blank" rel="noreferrer" className="text-sm font-medium underline">
                 {r.titulo || r.url}
               </a>
               <p className="text-sm text-muted-foreground">{r.trecho}</p>
@@ -157,9 +151,7 @@ export function BuscarNatJus({ contatoId, aoTerminar }: Props) {
           </li>
         ))}
       </ul>
-      <Aviso
-        texto={usar.isError ? avisoDaFonte(usar.error, "Não foi possível guardar a fonte.") : null}
-      />
+      <Aviso texto={usar.isError ? avisoDaFonte(usar.error, "Não foi possível guardar a fonte.") : null} />
     </div>
   );
 }
@@ -194,21 +186,11 @@ export function BuscarPNCP({ contatoId, aoTerminar }: Props) {
       >
         <div className="space-y-1">
           <Label htmlFor="pncp-cnpj">CNPJ do órgão</Label>
-          <Input
-            id="pncp-cnpj"
-            maxLength={18}
-            value={cnpj}
-            onChange={(e) => setCnpj(e.target.value)}
-          />
+          <Input id="pncp-cnpj" maxLength={18} value={cnpj} onChange={(e) => setCnpj(e.target.value)} />
         </div>
         <div className="min-w-48 flex-1 space-y-1">
           <Label htmlFor="pncp-objeto">Objeto (opcional)</Label>
-          <Input
-            id="pncp-objeto"
-            maxLength={200}
-            value={objeto}
-            onChange={(e) => setObjeto(e.target.value)}
-          />
+          <Input id="pncp-objeto" maxLength={200} value={objeto} onChange={(e) => setObjeto(e.target.value)} />
         </div>
         <Button type="submit" disabled={buscar.isPending || cnpj.replace(/\D/g, "").length !== 14}>
           {buscar.isPending ? "Buscando no PNCP…" : "Buscar contratos"}
@@ -243,9 +225,7 @@ export function BuscarPNCP({ contatoId, aoTerminar }: Props) {
           </li>
         ))}
       </ul>
-      <Aviso
-        texto={usar.isError ? avisoDaFonte(usar.error, "Não foi possível guardar a fonte.") : null}
-      />
+      <Aviso texto={usar.isError ? avisoDaFonte(usar.error, "Não foi possível guardar a fonte.") : null} />
     </div>
   );
 }

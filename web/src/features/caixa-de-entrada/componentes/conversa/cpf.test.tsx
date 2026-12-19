@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
@@ -31,7 +37,9 @@ async function abrir(conversa: string, nome: string) {
       />
     </QueryClientProvider>,
   );
-  return within(await screen.findByRole("region", { name: `Conversa com ${nome}` }));
+  return within(
+    await screen.findByRole("region", { name: `Conversa com ${nome}` }),
+  );
 }
 
 function digitar(tela: Awaited<ReturnType<typeof abrir>>, cpf: string) {
@@ -66,14 +74,19 @@ describe("CPF do contato (spec 026, cenário 11)", () => {
     expect(tela.getByText("•••.•••.•••-25")).toBeTruthy();
     fireEvent.click(tela.getByRole("button", { name: "Trocar CPF" }));
     digitar(tela, "529.982.247-24");
-    expect(await tela.findByText("CPF inválido. Confira os 11 dígitos.")).toBeTruthy();
+    expect(
+      await tela.findByText("CPF inválido. Confira os 11 dígitos."),
+    ).toBeTruthy();
     expect(chamou).toBe(false);
   });
 
   it("400 do servidor fica perto do campo e o CPF antigo continua", async () => {
     servidor.use(
       http.put("*/v1/contatos/:id/cpf", () =>
-        HttpResponse.json({ status: 400, title: "cpf: invalido" }, { status: 400 }),
+        HttpResponse.json(
+          { status: 400, title: "cpf: invalido" },
+          { status: 400 },
+        ),
       ),
       ...criarHandlersDaCaixa({ eu }),
     );

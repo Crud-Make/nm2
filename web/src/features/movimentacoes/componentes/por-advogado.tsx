@@ -3,7 +3,11 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
-import { useCienciaEmLote, useMovimentacoesPorCiencia, usePorAdvogado } from "../api/ciencia";
+import {
+  useCienciaEmLote,
+  useMovimentacoesPorCiencia,
+  usePorAdvogado,
+} from "../api/ciencia";
 import { LinhaDeCiencia } from "./linha-de-ciencia";
 
 type Grupo = NonNullable<ReturnType<typeof usePorAdvogado>["data"]>["itens"][number];
@@ -19,7 +23,11 @@ export function MovimentacoesPorAdvogado({ aberta, aoAbrir }: Props) {
   const grupos = usePorAdvogado();
   const todas = useMovimentacoesPorCiencia({ ciencia: "pendente" });
   const tribunais = [
-    ...new Set((todas.data?.pages ?? []).flatMap((p) => p.itens.flatMap((m) => m.tribunal ?? []))),
+    ...new Set(
+      (todas.data?.pages ?? []).flatMap((p) =>
+        p.itens.flatMap((m) => m.tribunal ?? []),
+      ),
+    ),
   ].sort();
 
   if (grupos.isPending) return <CarregandoColunas />;
@@ -34,8 +42,8 @@ export function MovimentacoesPorAdvogado({ aberta, aoAbrir }: Props) {
   if (comPendentes.length === 0)
     return (
       <EstadoVazio titulo="Tudo em dia">
-        Nenhuma movimentação esperando ciência. O que chegar dos tribunais aparece aqui, separado
-        por advogado.
+        Nenhuma movimentação esperando ciência. O que chegar dos tribunais
+        aparece aqui, separado por advogado.
       </EstadoVazio>
     );
   return (
@@ -92,7 +100,9 @@ function Coluna({ grupo, tribunal, aberta, aoAbrir }: ColunaProps) {
     <section className="min-w-0 overflow-hidden rounded-xl border bg-card">
       <header className="flex items-center gap-2 border-b px-4 py-3">
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold">{grupo.advogado?.nome ?? "Sem advogado"}</p>
+          <p className="truncate text-sm font-semibold">
+            {grupo.advogado?.nome ?? "Sem advogado"}
+          </p>
           <p className="text-xs text-muted-foreground tabular-nums">
             {grupo.pendentes} {plural(grupo.pendentes)} de {grupo.total}
           </p>
@@ -103,7 +113,9 @@ function Coluna({ grupo, tribunal, aberta, aoAbrir }: ColunaProps) {
           disabled={lote.isPending || itens.length === 0}
           onClick={() => lote.mutate(itens.map((m) => m.id))}
         >
-          {lote.isPending ? "Dando ciência…" : `Dar ciência nas ${itens.length}`}
+          {lote.isPending
+            ? "Dando ciência…"
+            : `Dar ciência nas ${itens.length}`}
         </Button>
       </header>
       {lote.isError && (
@@ -125,7 +137,12 @@ function Coluna({ grupo, tribunal, aberta, aoAbrir }: ColunaProps) {
           </p>
         ) : (
           itens.map((m) => (
-            <LinhaDeCiencia key={m.id} item={m} aberta={m.id === aberta} aoAbrir={aoAbrir} />
+            <LinhaDeCiencia
+              key={m.id}
+              item={m}
+              aberta={m.id === aberta}
+              aoAbrir={aoAbrir}
+            />
           ))
         )}
         {consulta.hasNextPage && (

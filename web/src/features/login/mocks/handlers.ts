@@ -14,8 +14,7 @@ export const usuarioDeExemplo: Eu = {
   id: "0199a1f0-0000-7000-8000-000000000001",
   nome: "Ana Lima",
   email: credenciaisDeExemplo.email,
-  papel: "atendente",
-  areas: [],
+  papel: "atendente", areas: [],
   escritorio: { id: "0199a1f0-0000-7000-8000-0000000000e1", nome: "Novaes Machado" },
 };
 

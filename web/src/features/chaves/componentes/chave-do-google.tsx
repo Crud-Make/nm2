@@ -41,9 +41,7 @@ export function ChaveDoGoogle({ chaves }: { chaves: Chave[] }) {
         <h2 className="text-sm font-semibold">
           Google <span className="font-normal text-muted-foreground">— Gmail, Drive e Agenda</span>
         </h2>
-        <span
-          className={configurado ? "text-sm font-medium" : "text-sm font-medium text-destructive"}
-        >
+        <span className={configurado ? "text-sm font-medium" : "text-sm font-medium text-destructive"}>
           {configurado ? "Configurada" : pendente ? estadoEmFrase(pendente) : "Faltando"}
         </span>
       </div>

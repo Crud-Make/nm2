@@ -16,13 +16,21 @@ export function CabecalhoDaDemanda({ pasta }: { pasta: Pasta }) {
       <p className="flex items-center gap-1.5 px-1 text-xs text-muted-foreground">
         <span
           aria-hidden="true"
-          className={cn("grid size-5 place-items-center rounded text-white", estilo.fundo)}
+          className={cn(
+            "grid size-5 place-items-center rounded text-white",
+            estilo.fundo,
+          )}
         >
           <Icone nome={estilo.icone} classe="size-3" />
         </span>
         {rotuloDaArea(pasta.area)}
       </p>
-      <CampoQueGrava pasta={pasta} campo="nome" rotulo="Nome do cliente" titulo />
+      <CampoQueGrava
+        pasta={pasta}
+        campo="nome"
+        rotulo="Nome do cliente"
+        titulo
+      />
     </header>
   );
 }

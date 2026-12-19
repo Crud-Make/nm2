@@ -93,5 +93,7 @@ function AcoesDoItem({ posicao, total, aoMover, aoCortar }: Props) {
 }
 
 function tipoDe(valor: string): ItemDoRoteiro["tipo"] {
-  return valor === "tese" || valor === "pedido" || valor === "fonte" ? valor : "secao";
+  return valor === "tese" || valor === "pedido" || valor === "fonte"
+    ? valor
+    : "secao";
 }

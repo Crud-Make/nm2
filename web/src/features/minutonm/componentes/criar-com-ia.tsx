@@ -13,9 +13,12 @@ const MINIMO_DE_PECAS = 3;
 // 422 (peça que não serve) e 503 (IA fora ou proposta inválida) trazem o motivo no detail
 function mensagemDoErro(erro: unknown): string {
   const detalhe = detalheDoErro(erro);
-  if (ehStatus(erro, 422)) return detalhe ?? "Alguma peça escolhida não pode ser lida.";
-  if (ehStatus(erro, 503)) return detalhe ?? "A proposta não saiu agora. Tente de novo.";
-  if (ehStatus(erro, 429)) return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
+  if (ehStatus(erro, 422))
+    return detalhe ?? "Alguma peça escolhida não pode ser lida.";
+  if (ehStatus(erro, 503))
+    return detalhe ?? "A proposta não saiu agora. Tente de novo.";
+  if (ehStatus(erro, 429))
+    return "Muitos pedidos seguidos. Espere um minuto e peça de novo.";
   return "Não foi possível propor o perfil. Tente de novo.";
 }
 
@@ -32,10 +35,15 @@ export function CriarComIA({ aoPropor, aoCancelar }: Props) {
   return (
     <div className="max-w-2xl space-y-4">
       <p className="text-sm text-texto-2">
-        Escolha de {MINIMO_DE_PECAS} a {MAXIMO_DE_PECAS} peças suas. A proposta preenche o
-        formulário para você ajustar antes de salvar.
+        Escolha de {MINIMO_DE_PECAS} a {MAXIMO_DE_PECAS} peças suas. A proposta
+        preenche o formulário para você ajustar antes de salvar.
       </p>
-      <PecasDoPerfil legenda="Peças para ler" marcados={marcados} aoMudar={setMarcados} soProntas />
+      <PecasDoPerfil
+        legenda="Peças para ler"
+        marcados={marcados}
+        aoMudar={setMarcados}
+        soProntas
+      />
       {faltam > 0 && (
         <p className="text-sm text-muted-foreground">
           Marque mais {faltam} {faltam === 1 ? "peça" : "peças"}.

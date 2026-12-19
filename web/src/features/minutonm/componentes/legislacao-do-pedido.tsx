@@ -4,7 +4,12 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
-import { MAXIMO_DE_ARTIGOS, mesmoArtigo, useNormas, type ArtigoEscolhido } from "../api/legislacao";
+import {
+  MAXIMO_DE_ARTIGOS,
+  mesmoArtigo,
+  useNormas,
+  type ArtigoEscolhido,
+} from "../api/legislacao";
 import { ArtigosAchados } from "./artigos-achados";
 
 const ESPERA_DA_BUSCA_MS = 400;
@@ -33,8 +38,8 @@ export function LegislacaoDoPedido({ escolhidos, aoMudar }: Props) {
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Legislação</legend>
       <p className="text-sm text-muted-foreground">
-        Os artigos postos no contexto entram com o texto da lei. Outra lei citada vem marcada
-        [CONFERIR].
+        Os artigos postos no contexto entram com o texto da lei. Outra lei
+        citada vem marcada [CONFERIR].
       </p>
       <div className="flex flex-wrap gap-2">
         <div className="min-w-48 flex-1 space-y-1">
@@ -49,13 +54,24 @@ export function LegislacaoDoPedido({ escolhidos, aoMudar }: Props) {
         </div>
         <FiltroDaNorma valor={norma} aoMudar={setNorma} />
       </div>
-      <ArtigosAchados busca={termo} norma={norma} escolhidos={escolhidos} aoMudar={aoMudar} />
+      <ArtigosAchados
+        busca={termo}
+        norma={norma}
+        escolhidos={escolhidos}
+        aoMudar={aoMudar}
+      />
       <Escolhidos escolhidos={escolhidos} aoMudar={aoMudar} />
     </fieldset>
   );
 }
 
-function FiltroDaNorma({ valor, aoMudar }: { valor: string; aoMudar: (norma: string) => void }) {
+function FiltroDaNorma({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (norma: string) => void;
+}) {
   const normas = useNormas();
   return (
     <div className="space-y-1">
@@ -93,7 +109,10 @@ function Escolhidos({ escolhidos, aoMudar }: Props) {
       </p>
       <ul aria-label="Artigos no contexto" className="divide-y border-y">
         {escolhidos.map((a) => (
-          <li key={`${a.norma} ${a.numero}`} className="flex items-center gap-2 py-1 text-sm">
+          <li
+            key={`${a.norma} ${a.numero}`}
+            className="flex items-center gap-2 py-1 text-sm"
+          >
             <span className="min-w-0 flex-1 truncate">
               {a.norma} {a.numero}
             </span>
@@ -101,7 +120,9 @@ function Escolhidos({ escolhidos, aoMudar }: Props) {
               variante="fantasma"
               className="h-8"
               aria-label={`Tirar ${a.norma} ${a.numero} do contexto`}
-              onClick={() => aoMudar(escolhidos.filter((e) => !mesmoArtigo(e, a)))}
+              onClick={() =>
+                aoMudar(escolhidos.filter((e) => !mesmoArtigo(e, a)))
+              }
             >
               Tirar
             </Button>

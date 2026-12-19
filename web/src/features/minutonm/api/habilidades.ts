@@ -12,7 +12,8 @@ type Edicao = Pick<Habilidade, "id" | "nome" | "texto" | "ativa">;
 export function useHabilidades() {
   return useQuery({
     queryKey: chaves.habilidades,
-    queryFn: async () => exigir(await cliente.GET("/v1/habilidades"), "listar orientações").itens,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/habilidades"), "listar orientações").itens,
   });
 }
 
@@ -25,7 +26,10 @@ export function useCriarHabilidade() {
   const invalidar = useInvalidar();
   return useMutation({
     mutationFn: async (body: { nome: string; texto: string }) =>
-      exigir(await cliente.POST("/v1/habilidades", { body }), "criar orientação"),
+      exigir(
+        await cliente.POST("/v1/habilidades", { body }),
+        "criar orientação",
+      ),
     onSuccess: invalidar,
   });
 }
@@ -52,7 +56,8 @@ export function useDesativarHabilidade() {
       const { response } = await cliente.DELETE("/v1/habilidades/{id}", {
         params: { path: { id } },
       });
-      if (!response.ok) throw new ErroDaApi(response.status, undefined, "desativar orientação");
+      if (!response.ok)
+        throw new ErroDaApi(response.status, undefined, "desativar orientação");
     },
     onSuccess: invalidar,
   });
@@ -61,7 +66,13 @@ export function useDesativarHabilidade() {
 export function useOrientarModelo() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: async ({ id, orientacao }: { id: string; orientacao: string }) =>
+    mutationFn: async ({
+      id,
+      orientacao,
+    }: {
+      id: string;
+      orientacao: string;
+    }) =>
       exigir(
         await cliente.PATCH("/v1/modelos-peca/{id}", {
           params: { path: { id } },
@@ -69,6 +80,7 @@ export function useOrientarModelo() {
         }),
         "orientar modelo",
       ),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: chaves.modelos }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: chaves.modelos }),
   });
 }

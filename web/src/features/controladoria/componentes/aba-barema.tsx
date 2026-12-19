@@ -35,7 +35,9 @@ export function AbaBarema({ pastaId }: { pastaId: string }) {
 function Documentacao({ barema }: { barema: BaremaDaPasta }) {
   const percentual = barema.percentual ?? 0;
   const completo = barema.total > 0 && barema.recebidos === barema.total;
-  const pendentes = barema.itens.filter((i) => i.status === "pendente").map((i) => i.rotulo);
+  const pendentes = barema.itens
+    .filter((i) => i.status === "pendente")
+    .map((i) => i.rotulo);
   return (
     <section aria-label="Documentação">
       <div className="mb-2 flex items-center justify-between gap-3">
@@ -61,13 +63,21 @@ function Documentacao({ barema }: { barema: BaremaDaPasta }) {
           Documentação Básica Concluída — apta para iniciar a Produção Jurídica.
         </p>
       ) : (
-        <p className="mt-3 text-xs text-muted-foreground">Faltam: {pendentes.join(", ")}</p>
+        <p className="mt-3 text-xs text-muted-foreground">
+          Faltam: {pendentes.join(", ")}
+        </p>
       )}
     </section>
   );
 }
 
-function Barra({ percentual, completo }: { percentual: number; completo: boolean }) {
+function Barra({
+  percentual,
+  completo,
+}: {
+  percentual: number;
+  completo: boolean;
+}) {
   return (
     <div
       role="progressbar"

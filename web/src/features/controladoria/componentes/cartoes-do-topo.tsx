@@ -15,7 +15,8 @@ interface Cartao {
   tom: string;
 }
 
-const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+const plural = (n: number, um: string, varios: string) =>
+  `${n} ${n === 1 ? um : varios}`;
 
 // Thiago pediu vidro e degradê nesta tela (spec 087, item 2): exceção à regra de telas.md, só aqui
 export const CARTOES: Cartao[] = [
@@ -32,7 +33,8 @@ export const CARTOES: Cartao[] = [
     rotulo: "Pendentes de documento",
     icone: "arquivoAlerta",
     valor: (r) => r.pastasComDocumentoPendente,
-    detalhe: (r) => `${plural(r.documentosPendentes, "documento faltando", "documentos faltando")}`,
+    detalhe: (r) =>
+      `${plural(r.documentosPendentes, "documento faltando", "documentos faltando")}`,
     tom: "bg-linear-to-br from-[#349dff] to-[#0045d5]", // unslop-ignore: pedido do Thiago 17/12 (spec 087)
   },
   {
@@ -103,11 +105,20 @@ function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
         <Icone nome={cartao.icone} classe="size-4" />
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium text-white/95">{cartao.rotulo}</span>
+        <span className="truncate text-sm font-medium text-white/95">
+          {cartao.rotulo}
+        </span>
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-white/75">
-          {alerta && <span aria-hidden className="size-2 shrink-0 rounded-full bg-amber-400" />}
+          {alerta && (
+            <span
+              aria-hidden
+              className="size-2 shrink-0 rounded-full bg-amber-400"
+            />
+          )}
           <span className="truncate">
-            {dados === undefined ? "Números indisponíveis" : cartao.detalhe(dados)}
+            {dados === undefined
+              ? "Números indisponíveis"
+              : cartao.detalhe(dados)}
           </span>
         </span>
       </span>
@@ -128,7 +139,7 @@ function Vidro() {
       />
       <span
         aria-hidden
-        className="pointer-events-none absolute -top-14 -left-8 -z-10 size-32 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),transparent)] opacity-80 transition-opacity group-hover:opacity-100" // unslop-ignore: pedido do Thiago 17/12 (spec 087)
+        className="pointer-events-none absolute -top-14 -left-8 -z-10 size-32 rounded-full bg-[radial-gradient(closest-side,rgba(255,255,255,0.22),transparent)] transition-opacity group-hover:opacity-100 opacity-80" // unslop-ignore: pedido do Thiago 17/12 (spec 087)
       />
     </>
   );

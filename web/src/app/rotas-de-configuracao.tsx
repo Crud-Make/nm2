@@ -64,11 +64,4 @@ const listas = createRoute({
   },
 });
 
-export const rotasDeConfiguracao = [
-  templates,
-  gastosDaIA,
-  respostasRapidas,
-  geral,
-  custos,
-  listas,
-] as const;
+export const rotasDeConfiguracao = [templates, gastosDaIA, respostasRapidas, geral, custos, listas] as const;

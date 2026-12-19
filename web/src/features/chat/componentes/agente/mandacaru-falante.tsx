@@ -21,10 +21,7 @@ const CSS = `
 `;
 
 // 48 barras em volta do logo; cada uma com um peso fixo para a onda não ficar uniforme
-const BARRAS = Array.from({ length: 48 }, (_, i) => ({
-  a: i * 7.5,
-  k: 0.5 + 0.5 * Math.abs(Math.sin(i * 1.7)),
-}));
+const BARRAS = Array.from({ length: 48 }, (_, i) => ({ a: i * 7.5, k: 0.5 + 0.5 * Math.abs(Math.sin(i * 1.7)) }));
 
 // logo oficial do Caco (public/caco.webp, 480x158); olhos acima do logo, boca abaixo da palavra CACO
 export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Ref<SVGGElement> }) {
@@ -35,16 +32,13 @@ export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Re
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     let t: number;
     const agenda = () => {
-      t = window.setTimeout(
-        () => {
-          rosto.current?.classList.add("cl-pisca");
-          t = window.setTimeout(() => {
-            rosto.current?.classList.remove("cl-pisca");
-            agenda();
-          }, 140);
-        },
-        3000 + Math.random() * 2000,
-      );
+      t = window.setTimeout(() => {
+        rosto.current?.classList.add("cl-pisca");
+        t = window.setTimeout(() => {
+          rosto.current?.classList.remove("cl-pisca");
+          agenda();
+        }, 140);
+      }, 3000 + Math.random() * 2000);
     };
     agenda();
     return () => clearTimeout(t);
@@ -66,38 +60,21 @@ export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Re
         </filter>
       </defs>
       <g ref={bocaRef}>
-        <circle
-          className={`cl-c ${falando ? "cl-brilho" : "opacity-10"}`}
-          cx="100"
-          cy="100"
-          r="98"
-          fill="url(#cl-halo)"
-        />
+        <circle className={`cl-c ${falando ? "cl-brilho" : "opacity-10"}`} cx="100" cy="100" r="98" fill="url(#cl-halo)" />
         {falando &&
           BARRAS.map((b) => (
             <g key={b.a} transform={`rotate(${b.a} 100 100)`}>
               <rect
-                className="cl-c cl-barra"
-                style={{ ["--k" as string]: b.k }}
-                x="98.5"
-                y="2"
-                width="3"
-                height="14"
-                rx="1"
-                fill="currentColor"
-                filter="url(#cl-luz)"
-              />
+              className="cl-c cl-barra"
+              style={{ ["--k" as string]: b.k }}
+              x="98.5" y="2" width="3" height="14"
+              rx="1"
+              fill="currentColor"
+              filter="url(#cl-luz)"
+            />
             </g>
           ))}
-        <circle
-          cx="100"
-          cy="100"
-          r="76"
-          fill="none"
-          stroke="currentColor"
-          strokeOpacity=".45"
-          strokeWidth="2"
-        />
+        <circle cx="100" cy="100" r="76" fill="none" stroke="currentColor" strokeOpacity=".45" strokeWidth="2" />
         <circle
           className={`cl-c ${humor === "conectando" ? "cl-gira" : humor === "ouvindo" ? "cl-respira" : "cl-gira-lento"}`}
           cx="100"
@@ -113,14 +90,7 @@ export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Re
         />
         {/* disco branco: o webp tem fundo branco, então o fundo vira um selo redondo */}
         <circle cx="100" cy="100" r="70" fill="#fff" stroke="currentColor" strokeOpacity=".3" />
-        <image
-          href="/caco.webp"
-          x="35"
-          y="83"
-          width="130"
-          height="42.8"
-          preserveAspectRatio="xMidYMid meet"
-        />
+        <image href="/caco.webp" x="35" y="83" width="130" height="42.8" preserveAspectRatio="xMidYMid meet" />
         <g ref={rosto} className={humor === "ouvindo" ? "cl-c cl-espia" : undefined}>
           {falando ? (
             <g fill="none" stroke="#1e2a6e" strokeWidth="5" strokeLinecap="round">
@@ -139,17 +109,7 @@ export function MandacaruFalante({ humor, bocaRef }: { humor: Humor; bocaRef: Re
             </g>
           )}
         </g>
-        <ellipse
-          className="cl-c cl-boca"
-          cx="100"
-          cy="136"
-          rx="9"
-          ry="6"
-          fill="#b3263a"
-          stroke="#1e2a6e"
-          strokeWidth="1.5"
-          style={{ transform: falando ? undefined : "scaleY(.2)" }}
-        />
+        <ellipse className="cl-c cl-boca" cx="100" cy="136" rx="9" ry="6" fill="#b3263a" stroke="#1e2a6e" strokeWidth="1.5" style={{ transform: falando ? undefined : "scaleY(.2)" }} />
       </g>
     </svg>
   );

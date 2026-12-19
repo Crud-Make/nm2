@@ -41,7 +41,10 @@ function montar(conversaId: string) {
   );
 }
 
-function servirRetorno(retorno: Retorno, cancelar: (corpo: unknown) => Promise<Response>) {
+function servirRetorno(
+  retorno: Retorno,
+  cancelar: (corpo: unknown) => Promise<Response>,
+) {
   servidor.use(
     http.get("*/v1/conversas/:id/retorno", () => HttpResponse.json(retorno)),
     http.post("*/v1/conversas/:id/retorno/cancelar", async ({ request }) =>
@@ -51,26 +54,34 @@ function servirRetorno(retorno: Retorno, cancelar: (corpo: unknown) => Promise<R
 }
 
 async function pedirCancelamento(motivo: string) {
-  fireEvent.click(await screen.findByRole("button", { name: "Cancelar retorno" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Cancelar retorno" }),
+  );
   fireEvent.change(screen.getByLabelText("Por que cancelar"), {
     target: { value: motivo },
   });
-  fireEvent.click(screen.getByRole("button", { name: "Confirmar cancelamento" }));
+  fireEvent.click(
+    screen.getByRole("button", { name: "Confirmar cancelamento" }),
+  );
 }
 
 describe("RetornoDaConversa", () => {
   it("mostra data no fuso do escritório, motivo e quem agendou", async () => {
     servirRetorno(RETORNO, async () => HttpResponse.json(RETORNO));
     montar("c-maria");
-    expect(await screen.findByText("Retorno agendado para 30/10/2026 às 09:00")).toBeTruthy();
-    expect(screen.getByRole("region", { name: "Retorno agendado" }).textContent).toContain(
-      "— Ver se o cliente recebeu o termo de rescisão",
-    );
+    expect(
+      await screen.findByText("Retorno agendado para 30/10/2026 às 09:00"),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("region", { name: "Retorno agendado" }).textContent,
+    ).toContain("— Ver se o cliente recebeu o termo de rescisão");
     expect(screen.getByText("agendado pelo agente")).toBeTruthy();
   });
 
   it("mostra o nome de quem da equipe agendou", async () => {
-    servirRetorno({ ...RETORNO, agendadoPor: "Ana" }, async () => HttpResponse.json(RETORNO));
+    servirRetorno({ ...RETORNO, agendadoPor: "Ana" }, async () =>
+      HttpResponse.json(RETORNO),
+    );
     montar("c-maria");
     expect(await screen.findByText("agendado por Ana")).toBeTruthy();
   });
@@ -90,17 +101,23 @@ describe("RetornoDaConversa", () => {
     servidor.use(
       http.get("*/v1/conversas/:id/retorno", async () => {
         await delay(10);
-        return falhar ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(RETORNO);
+        return falhar
+          ? new HttpResponse(null, { status: 503 })
+          : HttpResponse.json(RETORNO);
       }),
     );
     montar("c-maria");
-    expect(screen.getByRole("status").textContent).toBe("Lendo o retorno agendado");
+    expect(screen.getByRole("status").textContent).toBe(
+      "Lendo o retorno agendado",
+    );
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Não foi possível ler o retorno agendado.",
     );
     falhar = false;
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
-    expect(await screen.findByText("Retorno agendado para 30/10/2026 às 09:00")).toBeTruthy();
+    expect(
+      await screen.findByText("Retorno agendado para 30/10/2026 às 09:00"),
+    ).toBeTruthy();
   });
 });
 
@@ -121,20 +138,26 @@ describe("Cancelar o retorno", () => {
     expect(botao.hasAttribute("disabled")).toBe(true);
     await delay(40);
     expect(corpoEnviado).toEqual({ motivo: "Cliente já mandou o termo" });
-    expect(screen.queryByRole("region", { name: "Retorno agendado" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Retorno agendado" }),
+    ).toBeNull();
   });
 
   it("sem motivo não confirma; desistir mantém o retorno", async () => {
     servirRetorno(RETORNO, async () => HttpResponse.json(RETORNO));
     montar("c-maria");
-    fireEvent.click(await screen.findByRole("button", { name: "Cancelar retorno" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Cancelar retorno" }),
+    );
     const confirmar = screen.getByRole("button", {
       name: "Confirmar cancelamento",
     });
     expect(confirmar.hasAttribute("disabled")).toBe(true);
     fireEvent.click(screen.getByRole("button", { name: "Manter retorno" }));
     expect(screen.queryByLabelText("Por que cancelar")).toBeNull();
-    expect(screen.getByRole("button", { name: "Cancelar retorno" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Cancelar retorno" }),
+    ).toBeTruthy();
   });
 
   it("falha ao cancelar: erro perto do campo e o retorno continua", async () => {
@@ -144,7 +167,9 @@ describe("Cancelar o retorno", () => {
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Não foi possível cancelar o retorno. Tente de novo.",
     );
-    expect(screen.getByText("Retorno agendado para 30/10/2026 às 09:00")).toBeTruthy();
+    expect(
+      screen.getByText("Retorno agendado para 30/10/2026 às 09:00"),
+    ).toBeTruthy();
   });
 
   it("retorno que já saiu (404): relê e a faixa some", async () => {
@@ -152,16 +177,23 @@ describe("Cancelar o retorno", () => {
     servidor.use(
       http.get("*/v1/conversas/:id/retorno", () => {
         lido += 1;
-        return lido === 1 ? HttpResponse.json(RETORNO) : new HttpResponse(null, { status: 204 });
+        return lido === 1
+          ? HttpResponse.json(RETORNO)
+          : new HttpResponse(null, { status: 204 });
       }),
       http.post("*/v1/conversas/:id/retorno/cancelar", () =>
-        HttpResponse.json({ status: 404, title: "sem retorno" }, { status: 404 }),
+        HttpResponse.json(
+          { status: 404, title: "sem retorno" },
+          { status: 404 },
+        ),
       ),
     );
     montar("c-maria");
     await pedirCancelamento("Não precisa mais");
     await delay(30);
     expect(lido).toBe(2);
-    expect(screen.queryByRole("region", { name: "Retorno agendado" })).toBeNull();
+    expect(
+      screen.queryByRole("region", { name: "Retorno agendado" }),
+    ).toBeNull();
   });
 });

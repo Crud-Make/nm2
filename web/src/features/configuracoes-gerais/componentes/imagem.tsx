@@ -39,7 +39,8 @@ export function Imagem({
   const aoEscolher = (arquivo: File | undefined) => {
     if (entrada.current) entrada.current.value = "";
     if (!arquivo) return;
-    if (!TIPOS.includes(arquivo.type)) return aoAvisar("Use uma imagem PNG, JPEG ou WebP.");
+    if (!TIPOS.includes(arquivo.type))
+      return aoAvisar("Use uma imagem PNG, JPEG ou WebP.");
     if (arquivo.size > MAXIMO) return aoAvisar("A imagem passa de 2 MB.");
     aoAvisar(null);
     enviar.mutate(arquivo);
@@ -50,7 +51,11 @@ export function Imagem({
   return (
     <div className="flex items-center gap-4">
       {url ? (
-        <img src={url} alt={rotulo} className={`size-16 object-cover ${forma} border`} />
+        <img
+          src={url}
+          alt={rotulo}
+          className={`size-16 object-cover ${forma} border`}
+        />
       ) : (
         <span
           className={`grid size-16 place-items-center border bg-muted text-sm font-medium text-muted-foreground ${forma}`}
@@ -71,7 +76,7 @@ export function Imagem({
           <Button
             type="button"
             variante="contorno"
-
+           
             disabled={ocupado}
             onClick={() => entrada.current?.click()}
           >
@@ -81,7 +86,7 @@ export function Imagem({
             <Button
               type="button"
               variante="fantasma"
-
+             
               disabled={ocupado}
               onClick={() => remover.mutate()}
             >
@@ -89,7 +94,9 @@ export function Imagem({
             </Button>
           )}
         </div>
-        <p className="text-xs text-muted-foreground">PNG, JPEG ou WebP, até 2 MB.</p>
+        <p className="text-xs text-muted-foreground">
+          PNG, JPEG ou WebP, até 2 MB.
+        </p>
         {(aviso ?? erro) && (
           <p role="alert" className="text-xs text-destructive">
             {aviso ??

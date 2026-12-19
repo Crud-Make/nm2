@@ -24,10 +24,7 @@ describe("blocos do menu", () => {
 
   it("no Empresarial a caixa fica e os setores jurídicos somem", () => {
     expect(resumo(blocosVisiveis("empresarial", false))).toEqual([
-      {
-        nome: "Começo do dia",
-        itens: ["Meu Painel", "Agenda", "Caixa de entrada", "Contatos", "Chat"],
-      },
+      { nome: "Começo do dia", itens: ["Meu Painel", "Agenda", "Caixa de entrada", "Contatos", "Chat"] },
       { nome: "Comercial", itens: ["Funil de Vendas", "Marketing e Vendas"] },
       { nome: "Gestão", itens: ["Financeiro", "Business Intelligence", "Equipe"] },
       { nome: "Agentes de IA", itens: AGENTES },

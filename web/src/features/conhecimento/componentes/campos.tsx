@@ -21,7 +21,12 @@ export function CampoNome({
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>Nome</Label>
-      <Input id={id} value={valor} maxLength={200} onChange={(e) => aoMudar(e.target.value)} />
+      <Input
+        id={id}
+        value={valor}
+        maxLength={200}
+        onChange={(e) => aoMudar(e.target.value)}
+      />
     </div>
   );
 }
@@ -41,7 +46,9 @@ export function CampoTexto({ id, rotulo, valor, faq, aoMudar }: PropsDoTexto) {
       {faq && (
         <p className="text-xs text-muted-foreground">
           Uma pergunta por bloco, neste formato:
-          <code className="mt-1 block whitespace-pre-wrap">{FORMATO_DO_FAQ}</code>
+          <code className="mt-1 block whitespace-pre-wrap">
+            {FORMATO_DO_FAQ}
+          </code>
         </p>
       )}
       <textarea
@@ -89,7 +96,10 @@ export function CampoQuemConsulta({
   return (
     <fieldset className="space-y-2">
       <legend className="text-sm font-medium">Quem pode consultar</legend>
-      <label htmlFor={`${id}-direcao`} className="flex items-center gap-2 text-sm">
+      <label
+        htmlFor={`${id}-direcao`}
+        className="flex items-center gap-2 text-sm"
+      >
         <input
           id={`${id}-direcao`}
           type="checkbox"

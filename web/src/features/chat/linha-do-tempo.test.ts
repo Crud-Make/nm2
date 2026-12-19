@@ -32,10 +32,7 @@ describe("linha do tempo da pasta (spec 074, item 8)", () => {
   });
 
   it("busca filtra pelo texto sem acento", () => {
-    const ms = [
-      msg("a", "2026-05-15T12:00:00Z", "Laudo médico"),
-      msg("b", "2026-05-15T12:00:00Z", "RG"),
-    ];
+    const ms = [msg("a", "2026-05-15T12:00:00Z", "Laudo médico"), msg("b", "2026-05-15T12:00:00Z", "RG")];
     expect(filtrarPorTexto(ms, "medico").map((m) => m.id)).toEqual(["a"]);
     expect(filtrarPorTexto(ms, " ")).toHaveLength(2);
   });

@@ -28,7 +28,9 @@ describe("conteudoDaMensagem", () => {
       mime: "application/pdf",
       tamanho: 100,
     };
-    expect(conteudoDaMensagem({ tipo: "documento", texto: "", midia: semLegenda })).toMatchObject({
+    expect(
+      conteudoDaMensagem({ tipo: "documento", texto: "", midia: semLegenda }),
+    ).toMatchObject({
       tipo: "midia",
       legenda: undefined,
     });
@@ -40,7 +42,9 @@ describe("conteudoDaMensagem", () => {
       rotulo: "Imagem",
       legenda: undefined,
     });
-    expect(conteudoDaMensagem({ tipo: "documento", texto: "contrato.pdf" })).toEqual({
+    expect(
+      conteudoDaMensagem({ tipo: "documento", texto: "contrato.pdf" }),
+    ).toEqual({
       tipo: "rotulo",
       rotulo: "Documento",
       legenda: "contrato.pdf",

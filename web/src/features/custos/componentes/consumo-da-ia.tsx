@@ -34,7 +34,9 @@ const NOME_DA_FUNCAO: Record<string, string> = {
 };
 
 function mesAtual() {
-  return new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }).slice(0, 7);
+  return new Date()
+    .toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })
+    .slice(0, 7);
 }
 
 export function ConsumoDaIA() {
@@ -43,7 +45,8 @@ export function ConsumoDaIA() {
   const dados = consumo.data;
 
   const porDia = new Map<string, number>();
-  for (const d of dados?.porDia ?? []) porDia.set(d.dia, (porDia.get(d.dia) ?? 0) + d.centavos);
+  for (const d of dados?.porDia ?? [])
+    porDia.set(d.dia, (porDia.get(d.dia) ?? 0) + d.centavos);
 
   return (
     <div className="space-y-4">
@@ -60,7 +63,9 @@ export function ConsumoDaIA() {
         </div>
         {dados && (
           <p className="ml-auto text-right">
-            <span className="block text-xs text-muted-foreground">Gasto no mês</span>
+            <span className="block text-xs text-muted-foreground">
+              Gasto no mês
+            </span>
             <span className="text-lg font-semibold tabular-nums">
               {dolarDeCentavos(dados.totalCentavos)}
             </span>

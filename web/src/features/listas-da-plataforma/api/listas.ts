@@ -13,7 +13,10 @@ export function useOpcoes(tipo: TipoDeLista) {
   return useQuery({
     queryKey: chave(tipo),
     queryFn: async () =>
-      exigir(await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo } } }), "ler lista"),
+      exigir(
+        await cliente.GET("/v1/listas/{tipo}", { params: { path: { tipo } } }),
+        "ler lista",
+      ),
   });
 }
 
@@ -40,7 +43,14 @@ export function useCriarOpcao(tipo: TipoDeLista) {
 export function useAjustarOpcao(tipo: TipoDeLista) {
   const recarregar = useRecarregar(tipo);
   return useMutation({
-    mutationFn: async ({ id, ...corpo }: { id: string; rotulo?: string; ativa?: boolean }) =>
+    mutationFn: async ({
+      id,
+      ...corpo
+    }: {
+      id: string;
+      rotulo?: string;
+      ativa?: boolean;
+    }) =>
       exigir(
         await cliente.PATCH("/v1/listas/opcoes/{id}", {
           params: { path: { id } },
@@ -60,7 +70,8 @@ export function useOrdenar(tipo: TipoDeLista) {
         params: { path: { tipo } },
         body: { ids },
       });
-      if (!response.ok) throw new ErroDaApi(response.status, undefined, "ordenar lista");
+      if (!response.ok)
+        throw new ErroDaApi(response.status, undefined, "ordenar lista");
     },
     onSettled: recarregar,
   });

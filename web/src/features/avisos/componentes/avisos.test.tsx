@@ -42,16 +42,9 @@ describe("Sino", () => {
 
   it("abrir o painel zera o número; aviso novo depois volta a contar", async () => {
     localStorage.clear();
-    const novo: Aviso = {
-      ...conversa,
-      id: "9b1c2d3e-0000-4000-8000-000000000001",
-      tipo: "conexao_caiu",
-      criadoEm: new Date(Date.now() + 60_000).toISOString(),
-    };
+    const novo: Aviso = { ...conversa, id: "9b1c2d3e-0000-4000-8000-000000000001", tipo: "conexao_caiu", criadoEm: new Date(Date.now() + 60_000).toISOString() };
     servidor.use(...criarHandlersDeAvisos());
-    const queryClient = montar(
-      <Sino aoAbrir={() => undefined} topo={() => <p>Marcações para você</p>} />,
-    );
+    const queryClient = montar(<Sino aoAbrir={() => undefined} topo={() => <p>Marcações para você</p>} />);
     fireEvent.click(await screen.findByRole("button", { name: "Avisos: 2 abertos" }));
     expect(await screen.findByText("Conexão do WhatsApp caiu")).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("button", { name: "Avisos" })).toBeTruthy());

@@ -97,13 +97,16 @@ function montar(ui: ReactNode) {
 function capturarPedido(resposta?: () => Response) {
   const capturado: { corpo: Record<string, unknown> } = { corpo: {} };
   servidor.use(
-    http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
+    http.get("*/v1/contatos/:id/documentos-minuta", () =>
+      HttpResponse.json(vazio),
+    ),
     http.get("*/v1/modelos-peca", () => HttpResponse.json({ itens: MODELOS })),
     http.get("*/v1/perfis-escrita", () => HttpResponse.json(vazio)),
     http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta({}))),
     http.post("*/v1/minutas", async ({ request }) => {
       const recebido = await request.json();
-      if (typeof recebido === "object" && recebido !== null) capturado.corpo = { ...recebido };
+      if (typeof recebido === "object" && recebido !== null)
+        capturado.corpo = { ...recebido };
       return resposta?.() ?? HttpResponse.json(minuta({}), { status: 202 });
     }),
   );
@@ -112,7 +115,9 @@ function capturarPedido(resposta?: () => Response) {
 
 async function irAoModelo() {
   montar(<PedirMinuta contatoId={CONTATO} aoAbrir={() => {}} />);
-  fireEvent.click(await screen.findByRole("button", { name: "Seguir para o modelo" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Seguir para o modelo" }),
+  );
   fireEvent.change(screen.getByLabelText("Título"), {
     target: { value: "Inicial" },
   });
@@ -143,7 +148,10 @@ describe("Aderência no passo Modelo", () => {
     const capturado = capturarPedido();
     await irAoModelo();
     escolherModelo(DOCX_ID);
-    expect(screen.getByRole("radio", { name: /Rigoroso/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Rigoroso/ })).toHaveProperty(
+      "checked",
+      true,
+    );
     fireEvent.click(screen.getByRole("radio", { name: /Planejada/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Molde/ }));
     expect(screen.queryByRole("radio", { name: /Planejada/ })).toBeNull();
@@ -163,7 +171,10 @@ describe("Aderência no passo Modelo", () => {
     escolherModelo(PDF_ID);
     expect(screen.queryByRole("radio", { name: /Molde/ })).toBeNull();
     expect(screen.getByText(/O Molde precisa do modelo em .docx/)).toBeTruthy();
-    expect(screen.getByRole("radio", { name: /Rigoroso/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Rigoroso/ })).toHaveProperty(
+      "checked",
+      true,
+    );
     fireEvent.click(screen.getByRole("radio", { name: /Flexível/ }));
     gerar();
     await waitFor(() => expect(capturado.corpo.aderencia).toBe("flexivel"));
@@ -184,13 +195,18 @@ describe("Aderência no passo Modelo", () => {
   });
 
   it.each([
-    ["o Molde precisa do modelo em .docx", /O Molde precisa do modelo em .docx. Escolha outro/],
+    [
+      "o Molde precisa do modelo em .docx",
+      /O Molde precisa do modelo em .docx. Escolha outro/,
+    ],
     [
       "titulo, instrucao, documentos, modo, aderencia ou perfil fora do limite",
       /A aderência não vale para este pedido/,
     ],
   ])("422 %s mostra o motivo perto do botão", async (title, texto) => {
-    capturarPedido(() => HttpResponse.json({ status: 422, title }, { status: 422 }));
+    capturarPedido(() =>
+      HttpResponse.json({ status: 422, title }, { status: 422 }),
+    );
     await irAoModelo();
     escolherModelo(DOCX_ID);
     fireEvent.click(screen.getByRole("radio", { name: /Molde/ }));
@@ -215,7 +231,11 @@ describe("Veio de: aderência", () => {
       estado: "pronta",
       aderencia: "rigoroso",
     });
-    servidor.use(http.get("*/v1/minutas", () => HttpResponse.json({ itens: [molde, semModelo] })));
+    servidor.use(
+      http.get("*/v1/minutas", () =>
+        HttpResponse.json({ itens: [molde, semModelo] }),
+      ),
+    );
     montar(<ListaDeMinutas contatoId={CONTATO} aoAbrir={() => {}} />);
     expect(await screen.findByText("Aderência: Molde")).toBeTruthy();
     expect(screen.getAllByText(/Aderência/)).toHaveLength(1);

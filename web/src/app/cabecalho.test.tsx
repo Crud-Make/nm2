@@ -9,10 +9,7 @@ vi.mock("@tanstack/react-router", async (original) => ({
   useNavigate: () => vi.fn(),
 }));
 vi.mock("@/features/avisos", () => ({ Sino: () => null }));
-vi.mock("@/features/chat", () => ({
-  MarcacoesParaVoce: () => null,
-  useMarcacoes: () => ({ data: undefined }),
-}));
+vi.mock("@/features/chat", () => ({ MarcacoesParaVoce: () => null, useMarcacoes: () => ({ data: undefined }) }));
 
 afterEach(cleanup);
 

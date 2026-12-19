@@ -14,7 +14,10 @@ export type Eu = components["schemas"]["Eu"];
 
 // repetir para o mesmo e-mail devolve o convite vivo, sem link (spec 040, cenário 14)
 async function convidar(convite: NovoConvite) {
-  return exigir(await cliente.POST("/v1/convites", { body: convite }), "convidar");
+  return exigir(
+    await cliente.POST("/v1/convites", { body: convite }),
+    "convidar",
+  );
 }
 
 export function useConvidar() {
@@ -26,7 +29,10 @@ export function useConvidar() {
 }
 
 async function aceitar(corpo: { token: string; senha: string }): Promise<Eu> {
-  return exigir(await cliente.POST("/v1/convites/aceitar", { body: corpo }), "aceitar convite");
+  return exigir(
+    await cliente.POST("/v1/convites/aceitar", { body: corpo }),
+    "aceitar convite",
+  );
 }
 
 export function useAceitarConvite() {

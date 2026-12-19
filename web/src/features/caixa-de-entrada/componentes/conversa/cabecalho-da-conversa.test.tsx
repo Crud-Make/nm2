@@ -35,7 +35,9 @@ describe("cabeçalho da conversa", () => {
     const link = conversa.getByRole("link", {
       name: "Ver atendimentos desta conversa",
     });
-    expect(link.getAttribute("href")).toBe("/agente?aba=atendimentos&conversa=c-maria");
+    expect(link.getAttribute("href")).toBe(
+      "/agente?aba=atendimentos&conversa=c-maria",
+    );
     expect(link.textContent).toBe("Atendimentos");
   });
 });

@@ -21,7 +21,9 @@ interface Props {
 }
 
 const rolarAte = (id: string) =>
-  document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  document
+    .getElementById(id)
+    ?.scrollIntoView({ behavior: "smooth", block: "start" });
 
 // a pasta como o detalhe de uma tarefa: título, próximo passo, propriedades, descrição, documentos
 // e o resto fechado em "Mais detalhes" (spec 074, cenários 1 a 6; Thiago, 14/12)
@@ -36,7 +38,11 @@ export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <Button variante="fantasma" className="-ml-2 h-8 gap-1.5" onClick={aoVoltar}>
+        <Button
+          variante="fantasma"
+          className="-ml-2 h-8 gap-1.5"
+          onClick={aoVoltar}
+        >
           <Icone nome="anterior" /> Voltar para a lista de clientes
         </Button>
         <span className="flex items-start gap-2">
@@ -46,12 +52,22 @@ export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
       </div>
       <CabecalhoDaDemanda key={pasta.id} pasta={pasta} />
       <ProximoPasso pasta={pasta} aoIr={aoIr} />
-      <PropriedadesDaPasta pasta={pasta} aoAbrirProcesso={daRota.aoAbrirProcesso} />
-      <CampoQueGrava pasta={pasta} campo="descricao" rotulo="Descrição" descricao />
+      <PropriedadesDaPasta
+        pasta={pasta}
+        aoAbrirProcesso={daRota.aoAbrirProcesso}
+      />
+      <CampoQueGrava
+        pasta={pasta}
+        campo="descricao"
+        rotulo="Descrição"
+        descricao
+      />
       <div id="documentos-da-pasta" className="scroll-mt-4">
         <ListaDeAnexos
           pastaId={pasta.id}
-          escanear={(aoFechar) => <Escanear pasta={pasta} aoFechar={aoFechar} />}
+          escanear={(aoFechar) => (
+            <Escanear pasta={pasta} aoFechar={aoFechar} />
+          )}
         />
       </div>
       <MaisDetalhes pasta={pasta} aba={aba} aoTrocar={setAba} {...daRota} />

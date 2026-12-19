@@ -36,7 +36,10 @@ describe("prazo calculado no front", () => {
     });
     expect(rotuloDoPrazo(passado)).toBe("3d atrasado");
 
-    const semData = calcularPrazo({ tipo: "administrativo", prazoEsperadoDias: 60 }, HOJE);
+    const semData = calcularPrazo(
+      { tipo: "administrativo", prazoEsperadoDias: 60 },
+      HOJE,
+    );
     expect(semData.semPrevisao).toBe(true);
     expect(rotuloDoPrazo(semData)).toBe("sem previsão");
   });
@@ -71,7 +74,10 @@ describe("prazo calculado no front", () => {
     });
     expect(rotuloDoPrazo(estourado)).toBe("15d atrasado");
 
-    const semMigracao = calcularPrazo({ tipo: "judicial", prazoEsperadoDias: 60 }, HOJE);
+    const semMigracao = calcularPrazo(
+      { tipo: "judicial", prazoEsperadoDias: 60 },
+      HOJE,
+    );
     expect(semMigracao.semPrevisao).toBe(true);
   });
 });

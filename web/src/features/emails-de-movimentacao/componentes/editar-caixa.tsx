@@ -43,25 +43,15 @@ export function EditarCaixa(p: { caixa: Caixa; aoFechar: () => void }) {
           >
             <option value="">Ninguém em especial</option>
             {(equipe.data ?? []).map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.nome}
-              </option>
+              <option key={u.id} value={u.id}>{u.nome}</option>
             ))}
           </select>
         </div>
       </div>
-      {aviso !== undefined && (
-        <p role="alert" className="text-sm text-destructive">
-          {aviso}
-        </p>
-      )}
+      {aviso !== undefined && <p role="alert" className="text-sm text-destructive">{aviso}</p>}
       <div className="flex justify-end gap-2">
-        <Button variante="fantasma" onClick={p.aoFechar}>
-          Cancelar
-        </Button>
-        <Button type="submit" disabled={editar.isPending}>
-          {editar.isPending ? "Salvando…" : "Salvar"}
-        </Button>
+        <Button variante="fantasma" onClick={p.aoFechar}>Cancelar</Button>
+        <Button type="submit" disabled={editar.isPending}>{editar.isPending ? "Salvando…" : "Salvar"}</Button>
       </div>
     </form>
   );

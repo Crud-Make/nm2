@@ -4,12 +4,20 @@ import type { ReactNode } from "react";
 import { useRotuloDaArea, type PastaDaCarteira } from "../api/clientes";
 import { estiloDaPasta, formatarDocumento, iniciais } from "../estilos";
 import { Icone } from "./icones";
-import { ChipDocumentos, QuandoMudou, SinaisDaPasta } from "./marcas-da-pasta";
+import {
+  ChipDocumentos,
+  QuandoMudou,
+  SinaisDaPasta,
+} from "./marcas-da-pasta";
 import { ProximaProvidencia } from "./proxima-providencia";
 import { TrocaDeStatus } from "./troca-de-status";
 
 // a linha inteira abre a pasta (spec 071, cenário 3); o nome é o botão para quem usa o teclado
-function NomeQueAbre({ pasta, aoAbrir, classe }: PropsDaLinha & { classe: string }) {
+function NomeQueAbre({
+  pasta,
+  aoAbrir,
+  classe,
+}: PropsDaLinha & { classe: string }) {
   return (
     <button
       type="button"
@@ -67,11 +75,16 @@ function AreaCpfProcessos({ pasta }: { pasta: PastaDaCarteira }) {
       <Icone nome={area.icone} classe={cn("size-3 shrink-0", area.texto)} />
       <span className="truncate">{rotuloDaArea(pasta.area)}</span>
       <span className="shrink-0 text-muted-foreground/40">·</span>
-      <span className="truncate tabular-nums">{formatarDocumento(pasta.cpfCnpj)}</span>
+      <span className="truncate tabular-nums">
+        {formatarDocumento(pasta.cpfCnpj)}
+      </span>
       {pasta.processos > 0 && (
         <>
           <span className="shrink-0 text-muted-foreground/40">·</span>
-          <span className="flex shrink-0 items-center gap-1 tabular-nums" title="Processos">
+          <span
+            className="flex shrink-0 items-center gap-1 tabular-nums"
+            title="Processos"
+          >
             <Icone nome="martelo" classe="size-3" />
             {pasta.processos}
           </span>
@@ -81,7 +94,11 @@ function AreaCpfProcessos({ pasta }: { pasta: PastaDaCarteira }) {
   );
 }
 
-export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: ReactNode }) {
+export function LinhaDaPasta({
+  pasta,
+  menu,
+  aoAbrir,
+}: PropsDaLinha & { menu: ReactNode }) {
   const area = estiloDaPasta(pasta);
   return (
     <li
@@ -89,7 +106,10 @@ export function LinhaDaPasta({ pasta, menu, aoAbrir }: PropsDaLinha & { menu: Re
       className="group relative flex cursor-pointer items-center gap-3 px-4 py-2.5 hover:bg-pairar"
     >
       <span
-        className={cn("absolute inset-y-1.5 left-0 w-[2px] rounded-full opacity-70", area.trilho)}
+        className={cn(
+          "absolute inset-y-1.5 left-0 w-[2px] rounded-full opacity-70",
+          area.trilho,
+        )}
       />
       <TrocaDeStatus id={pasta.id} nome={pasta.nome} status={pasta.status} />
       <NomeQueAbre

@@ -54,11 +54,6 @@ export function periodo(visao: Visao, data: Date) {
 }
 
 export const hora = fmt({ hour: "2-digit", minute: "2-digit" });
-export const diaEHora = fmt({
-  day: "2-digit",
-  month: "2-digit",
-  hour: "2-digit",
-  minute: "2-digit",
-});
+export const diaEHora = fmt({ day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
 export const diaDaSemana = fmt({ weekday: "short" });
 export const diaCompleto = fmt({ weekday: "long", day: "numeric", month: "long" });

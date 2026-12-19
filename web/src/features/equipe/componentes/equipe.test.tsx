@@ -74,7 +74,9 @@ describe("leitura da equipe", () => {
     expect(await screen.findByText("2")).toBeTruthy();
     expect(screen.getByText("0")).toBeTruthy();
     expect(screen.getByText("4")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Adicionar colaborador" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Adicionar colaborador" }),
+    ).toBeNull();
     expect(screen.queryByTitle("ainda não disponível")).toBeNull();
   });
 
@@ -108,7 +110,9 @@ describe("leitura da equipe", () => {
   it("escritório sem colaboradores mostra o vazio", async () => {
     servidor.use(usuarios([]));
     montar();
-    expect(await screen.findByText("Nenhum colaborador encontrado")).toBeTruthy();
+    expect(
+      await screen.findByText("Nenhum colaborador encontrado"),
+    ).toBeTruthy();
   });
 
   it("nome vazio vira Sem nome", async () => {
@@ -123,7 +127,9 @@ describe("estados da equipe", () => {
   it("enquanto carrega mostra o esqueleto da grade", async () => {
     servidor.use(http.get("*/v1/usuarios", () => delay("infinite")));
     montar();
-    expect(await screen.findByRole("status", { name: "Carregando a equipe" })).toBeTruthy();
+    expect(
+      await screen.findByRole("status", { name: "Carregando a equipe" }),
+    ).toBeTruthy();
   });
 
   it("erro ao listar oferece tentar de novo", async () => {
@@ -138,7 +144,9 @@ describe("estados da equipe", () => {
     );
     montar();
     expect(
-      await screen.findByText("Não foi possível carregar a equipe. Tente de novo."),
+      await screen.findByText(
+        "Não foi possível carregar a equipe. Tente de novo.",
+      ),
     ).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
     expect(await screen.findByText("Ana Lima")).toBeTruthy();

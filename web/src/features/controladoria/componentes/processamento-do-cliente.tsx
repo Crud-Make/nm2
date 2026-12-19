@@ -29,14 +29,22 @@ function useAlterarProcessamento(id: string) {
   });
 }
 
-export function ProcessamentoDoCliente({ pasta, gestor }: { pasta: Pasta; gestor: boolean }) {
+export function ProcessamentoDoCliente({
+  pasta,
+  gestor,
+}: {
+  pasta: Pasta;
+  gestor: boolean;
+}) {
   const alterar = useAlterarProcessamento(pasta.id);
   const autorizado = pasta.processamentoAutorizado !== false;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
       <span
         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
-          autorizado ? "bg-emerald-100 text-emerald-800" : "bg-amber-100 text-amber-900"
+          autorizado
+            ? "bg-emerald-100 text-emerald-800"
+            : "bg-amber-100 text-amber-900"
         }`}
       >
         {autorizado ? "Processamento autorizado" : "Processamento travado"}

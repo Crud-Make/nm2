@@ -57,13 +57,16 @@ function montar(ui: ReactNode) {
 function pedirSemDocumentos(): { corpo: Record<string, unknown> } {
   const capturado: { corpo: Record<string, unknown> } = { corpo: {} };
   servidor.use(
-    http.get("*/v1/contatos/:id/documentos-minuta", () => HttpResponse.json(vazio)),
+    http.get("*/v1/contatos/:id/documentos-minuta", () =>
+      HttpResponse.json(vazio),
+    ),
     http.get("*/v1/modelos-peca", () => HttpResponse.json(vazio)),
     http.get("*/v1/perfis-escrita", () => HttpResponse.json(vazio)),
     http.get("*/v1/minutas/:id", () => HttpResponse.json(minuta({}))),
     http.post("*/v1/minutas", async ({ request }) => {
       const recebido = await request.json();
-      if (typeof recebido === "object" && recebido !== null) capturado.corpo = { ...recebido };
+      if (typeof recebido === "object" && recebido !== null)
+        capturado.corpo = { ...recebido };
       return HttpResponse.json(minuta({}), { status: 202 });
     }),
   );
@@ -83,13 +86,21 @@ describe("PedirMinuta (056-A1)", () => {
   it("padrão Equilibrado, Longo e Instantânea; os seletores vão no corpo", async () => {
     const capturado = pedirSemDocumentos();
     await irAoModelo();
-    expect(screen.getByRole("radio", { name: /Equilibrado/ })).toHaveProperty("checked", true);
-    expect(screen.getByRole("radio", { name: /Longo/ })).toHaveProperty("checked", true);
+    expect(screen.getByRole("radio", { name: /Equilibrado/ })).toHaveProperty(
+      "checked",
+      true,
+    );
+    expect(screen.getByRole("radio", { name: /Longo/ })).toHaveProperty(
+      "checked",
+      true,
+    );
     fireEvent.click(screen.getByRole("radio", { name: /Profundo/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Curto/ }));
     fireEvent.click(screen.getByRole("radio", { name: /Planejada/ }));
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar sem documentos" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Gerar sem documentos" }),
+    );
     await waitFor(() => expect(capturado.corpo.esforco).toBe("profundo"));
     expect(capturado.corpo.tamanho).toBe("curto");
     expect(capturado.corpo.planejamento).toBe("planejada");
@@ -99,14 +110,26 @@ describe("PedirMinuta (056-A1)", () => {
     const capturado = pedirSemDocumentos();
     await irAoModelo();
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
-    expect(screen.getByText("A minuta sai genérica sem documentos. Continuar?")).toBeTruthy();
+    expect(
+      screen.getByText("A minuta sai genérica sem documentos. Continuar?"),
+    ).toBeTruthy();
     expect(capturado.corpo.titulo).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Escolher documentos" }));
-    expect(await screen.findByText("Nenhum documento do processo")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Seguir para o modelo" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Escolher documentos" }),
+    );
+    expect(
+      await screen.findByText("Nenhum documento do processo"),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Seguir para o modelo" }),
+    );
     fireEvent.click(screen.getByRole("button", { name: "Gerar minuta" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Não avisar de novo hoje" }));
-    fireEvent.click(screen.getByRole("button", { name: "Gerar sem documentos" }));
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Não avisar de novo hoje" }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Gerar sem documentos" }),
+    );
     await waitFor(() => expect(capturado.corpo.esforco).toBe("equilibrado"));
     expect(window.localStorage.length).toBe(1);
   });
@@ -121,7 +144,9 @@ describe("TelaDoRoteiro", () => {
       ),
       http.put("*/v1/minutas/:id/roteiro", async ({ request }) => {
         corpo = await request.json();
-        return HttpResponse.json(roteiro(2, ["Mérito", "Fatos do caso", "Pedidos"]));
+        return HttpResponse.json(
+          roteiro(2, ["Mérito", "Fatos do caso", "Pedidos"]),
+        );
       }),
     );
     montar(<TelaDoRoteiro minutaId={ID} />);
@@ -137,7 +162,11 @@ describe("TelaDoRoteiro", () => {
     await waitFor(() => expect(corpo).not.toBeNull());
     expect(corpo).toMatchObject({
       versao: 1,
-      itens: [{ titulo: "Mérito" }, { titulo: "Fatos do caso" }, { titulo: "Pedidos" }],
+      itens: [
+        { titulo: "Mérito" },
+        { titulo: "Fatos do caso" },
+        { titulo: "Pedidos" },
+      ],
     });
     fireEvent.click(screen.getByRole("button", { name: "Cortar item 3" }));
     expect(screen.queryByLabelText("Título do item 3")).toBeNull();
@@ -148,10 +177,15 @@ describe("TelaDoRoteiro", () => {
     servidor.use(
       http.get("*/v1/minutas/:id/roteiro", () => {
         leituras += 1;
-        return HttpResponse.json(leituras === 1 ? roteiro(1, ["Fatos"]) : roteiro(3, ["Novo"]));
+        return HttpResponse.json(
+          leituras === 1 ? roteiro(1, ["Fatos"]) : roteiro(3, ["Novo"]),
+        );
       }),
       http.put("*/v1/minutas/:id/roteiro", () =>
-        HttpResponse.json({ status: 409, title: "versão mudou" }, { status: 409 }),
+        HttpResponse.json(
+          { status: 409, title: "versão mudou" },
+          { status: 409 },
+        ),
       ),
     );
     montar(<TelaDoRoteiro minutaId={ID} />);
@@ -159,23 +193,34 @@ describe("TelaDoRoteiro", () => {
       target: { value: "Fatos editados" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Salvar roteiro" }));
-    expect(await screen.findByText(/O roteiro mudou, recarregamos/)).toBeTruthy();
+    expect(
+      await screen.findByText(/O roteiro mudou, recarregamos/),
+    ).toBeTruthy();
     await waitFor(() =>
-      expect(screen.getByLabelText("Título do item 1")).toHaveProperty("value", "Novo"),
+      expect(screen.getByLabelText("Título do item 1")).toHaveProperty(
+        "value",
+        "Novo",
+      ),
     );
   });
 
   it("Aprovar e escrever manda a versão vista", async () => {
     let corpo: unknown = null;
     servidor.use(
-      http.get("*/v1/minutas/:id/roteiro", () => HttpResponse.json(roteiro(4, ["Fatos"]))),
+      http.get("*/v1/minutas/:id/roteiro", () =>
+        HttpResponse.json(roteiro(4, ["Fatos"])),
+      ),
       http.post("*/v1/minutas/:id/roteiro/aprovar", async ({ request }) => {
         corpo = await request.json();
-        return HttpResponse.json(minuta({ estado: "gerando", etapa: "redacao" }));
+        return HttpResponse.json(
+          minuta({ estado: "gerando", etapa: "redacao" }),
+        );
       }),
     );
     montar(<TelaDoRoteiro minutaId={ID} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Aprovar e escrever" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Aprovar e escrever" }),
+    );
     await waitFor(() => expect(corpo).toEqual({ versao: 4 }));
   });
 });
@@ -186,17 +231,28 @@ describe("roteiro aprovado em outra aba", () => {
     servidor.use(
       http.get("*/v1/minutas/:id", () => {
         leituras += 1;
-        const estado = leituras === 1 ? ("aguardando_roteiro" as const) : ("gerando" as const);
+        const estado =
+          leituras === 1
+            ? ("aguardando_roteiro" as const)
+            : ("gerando" as const);
         return HttpResponse.json(minuta({ estado, etapa: "redacao" }));
       }),
-      http.get("*/v1/minutas/:id/roteiro", () => HttpResponse.json(roteiro(2, ["Fatos"]))),
+      http.get("*/v1/minutas/:id/roteiro", () =>
+        HttpResponse.json(roteiro(2, ["Fatos"])),
+      ),
       http.post("*/v1/minutas/:id/roteiro/aprovar", () =>
         HttpResponse.json({ status: 409, title: "estado" }, { status: 409 }),
       ),
     );
-    montar(<PassoGeracao minutaId={ID} aoAbrir={() => {}} aoPedirOutra={() => {}} />);
-    fireEvent.click(await screen.findByRole("button", { name: "Aprovar e escrever" }));
+    montar(
+      <PassoGeracao minutaId={ID} aoAbrir={() => {}} aoPedirOutra={() => {}} />,
+    );
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Aprovar e escrever" }),
+    );
     expect(await screen.findByText(/Redigindo a peça/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Aprovar e escrever" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Aprovar e escrever" }),
+    ).toBeNull();
   });
 });

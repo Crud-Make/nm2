@@ -99,8 +99,15 @@ export function ChatDaPasta({
   const conversa = useConversaDaPasta(clienteId);
   const [busca, setBusca] = useState("");
   return (
-    <section aria-label="Conversa da demanda" className="flex h-full min-h-0 flex-col">
-      <Cabecalho criadaEm={conversa.data?.criadaEm} busca={busca} aoBuscar={setBusca} />
+    <section
+      aria-label="Conversa da demanda"
+      className="flex h-full min-h-0 flex-col"
+    >
+      <Cabecalho
+        criadaEm={conversa.data?.criadaEm}
+        busca={busca}
+        aoBuscar={setBusca}
+      />
       {conversa.isPending && (
         <Carregando rotulo="Abrindo a conversa">
           <div className="space-y-2 p-4">
@@ -116,7 +123,12 @@ export function ChatDaPasta({
         />
       )}
       {conversa.isSuccess && (
-        <Aberta id={conversa.data.id} euId={euId} eventos={eventos} busca={busca} />
+        <Aberta
+          id={conversa.data.id}
+          euId={euId}
+          eventos={eventos}
+          busca={busca}
+        />
       )}
     </section>
   );

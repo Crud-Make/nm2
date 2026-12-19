@@ -10,7 +10,9 @@ const CLIENTE_ID = "00000000-0000-7000-8000-0000000000c1";
 const RESPONSAVEL_ID = "00000000-0000-7000-8000-0000000000a1";
 
 const servidor = setupServer(
-  http.get("*/v1/recebimentos", () => HttpResponse.json({ itens: [], total: 0 })),
+  http.get("*/v1/recebimentos", () =>
+    HttpResponse.json({ itens: [], total: 0 }),
+  ),
   http.get("*/v1/usuarios", () =>
     HttpResponse.json({
       itens: [{ id: RESPONSAVEL_ID, nome: "Carla Dias", papel: "atendente" }],
@@ -57,7 +59,9 @@ function montar(responder: () => Response) {
 }
 
 async function abrir() {
-  fireEvent.click(await screen.findByRole("button", { name: "Novo recebimento" }));
+  fireEvent.click(
+    await screen.findByRole("button", { name: "Novo recebimento" }),
+  );
   expect(await screen.findByRole("dialog")).toBeTruthy();
 }
 
@@ -75,10 +79,14 @@ const problema = (status: number, title: string) =>
   );
 
 it("sem cliente não grava; processo e responsável são opcionais", async () => {
-  const pedidos = montar(() => HttpResponse.json({ id: CLIENTE_ID }, { status: 201 }));
+  const pedidos = montar(() =>
+    HttpResponse.json({ id: CLIENTE_ID }, { status: 201 }),
+  );
   await abrir();
   fireEvent.click(screen.getByRole("button", { name: "Cadastrar" }));
-  expect((await screen.findByRole("alert")).textContent).toBe("Selecione o cliente.");
+  expect((await screen.findByRole("alert")).textContent).toBe(
+    "Selecione o cliente.",
+  );
   expect(pedidos).toHaveLength(0);
 
   await escolherMaria();

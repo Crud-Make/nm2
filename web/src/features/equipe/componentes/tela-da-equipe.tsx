@@ -22,7 +22,11 @@ export function TelaDaEquipe({ admin }: { admin: boolean }) {
       <h1 className="sr-only">Equipe</h1>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Busca valor={busca} aoMudar={setBusca} />
-        {admin && <Button onClick={() => setConvidando(true)}>Adicionar colaborador</Button>}
+        {admin && (
+          <Button onClick={() => setConvidando(true)}>
+            Adicionar colaborador
+          </Button>
+        )}
       </div>
       {convidando && <NovoColaborador aoFechar={() => setConvidando(false)} />}
       <Corpo
@@ -38,7 +42,13 @@ export function TelaDaEquipe({ admin }: { admin: boolean }) {
   );
 }
 
-function Busca({ valor, aoMudar }: { valor: string; aoMudar: (valor: string) => void }) {
+function Busca({
+  valor,
+  aoMudar,
+}: {
+  valor: string;
+  aoMudar: (valor: string) => void;
+}) {
   return (
     <div className="relative w-full sm:w-72">
       <IconeBusca />

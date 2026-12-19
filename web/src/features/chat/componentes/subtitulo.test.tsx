@@ -1,11 +1,29 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import type { ConversaChat } from "../api/chat";
-import { chaveDigitando, quemDigita, useAvisarDigitando } from "../api/presenca";
+import {
+  chaveDigitando,
+  quemDigita,
+  useAvisarDigitando,
+} from "../api/presenca";
 import { Subtitulo } from "./subtitulo";
 
 const EU = "0193a5c0-0000-7000-8000-000000000001";

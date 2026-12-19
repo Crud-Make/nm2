@@ -21,7 +21,9 @@ export function FontesDaWeb({ fontes }: { fontes: Fonte[] }) {
             >
               {f.titulo}
             </a>
-            {f.trecho !== undefined && <p className="text-muted-foreground">“{f.trecho}”</p>}
+            {f.trecho !== undefined && (
+              <p className="text-muted-foreground">“{f.trecho}”</p>
+            )}
           </li>
         ))}
       </ul>

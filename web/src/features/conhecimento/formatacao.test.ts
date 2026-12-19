@@ -26,7 +26,9 @@ describe("formatação do conhecimento", () => {
       frase: "Sem texto para ler",
       motivo: "Só imagem.",
     });
-    expect(estadoEmFrase({ ...base, estado: "sem_credencial" }).frase).not.toMatch(/\bIA\b/);
+    expect(
+      estadoEmFrase({ ...base, estado: "sem_credencial" }).frase,
+    ).not.toMatch(/\bIA\b/);
   });
 
   it("indexar de novo só quando falhou ou sem chave", () => {
@@ -37,7 +39,9 @@ describe("formatação do conhecimento", () => {
   });
 
   it("data no ar no fuso de São Paulo", () => {
-    expect(dataNoAr({ ...base, indexadaEm: "2026-10-20T13:30:00Z" })).toBe("20/10/2026, 10:30");
+    expect(dataNoAr({ ...base, indexadaEm: "2026-10-20T13:30:00Z" })).toBe(
+      "20/10/2026, 10:30",
+    );
     expect(dataNoAr(base)).toBe("—");
   });
 });

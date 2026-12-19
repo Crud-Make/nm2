@@ -14,10 +14,13 @@ export function useRespondendo(mensagens: MensagemChat[]) {
     const relogio = setTimeout(() => setEnviada(undefined), ESPERA_MAXIMA_MS);
     return () => clearTimeout(relogio);
   }, [enviada]);
-  const limite = enviada === undefined ? undefined : new Date(enviada).getTime();
+  const limite =
+    enviada === undefined ? undefined : new Date(enviada).getTime();
   const chegou =
     limite !== undefined &&
-    mensagens.some((m) => m.doAgente === true && new Date(m.criadaEm).getTime() >= limite);
+    mensagens.some(
+      (m) => m.doAgente === true && new Date(m.criadaEm).getTime() >= limite,
+    );
   return {
     respondendo: limite !== undefined && !chegou,
     aoEnviar: (m: MensagemChat) => setEnviada(m.criadaEm),

@@ -48,7 +48,9 @@ const useTocador = () =>
 
 // preferência só do navegador, nasce desligada
 export function useOuvirRespostas() {
-  const [ligado, setLigado] = useState(() => localStorage.getItem(CHAVE) === "1");
+  const [ligado, setLigado] = useState(
+    () => localStorage.getItem(CHAVE) === "1",
+  );
   useEffect(() => () => calar(), []);
   const trocar = (v: boolean) => {
     localStorage.setItem(CHAVE, v ? "1" : "0");
@@ -59,7 +61,11 @@ export function useOuvirRespostas() {
 }
 
 // toca só a resposta nova que chega com a conversa aberta (chave ligada ou a pessoa falou por áudio); o histórico fica mudo
-export function useLerRespostaNova(ligado: boolean, pronta: boolean, ultima?: MensagemChat) {
+export function useLerRespostaNova(
+  ligado: boolean,
+  pronta: boolean,
+  ultima?: MensagemChat,
+) {
   const vista = useRef<string | null | undefined>(undefined);
   const falouPorAudio = useRef(false);
   const id = ultima?.id ?? null;
@@ -106,7 +112,10 @@ export function BotaoOuvir({ id }: { id: string }) {
   );
 }
 
-export function ChaveOuvirRespostas(p: { ligado: boolean; aoTrocar: (v: boolean) => void }) {
+export function ChaveOuvirRespostas(p: {
+  ligado: boolean;
+  aoTrocar: (v: boolean) => void;
+}) {
   return (
     <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
       <input

@@ -37,12 +37,18 @@ export function TelaDaPasta({ id, aoVoltar, conversa, ...daRota }: Props) {
             aoTentar={() => void pasta.refetch()}
           />
         ) : (
-          <ConteudoDaPasta pasta={pasta.data} aoVoltar={aoVoltar} daRota={daRota} />
+          <ConteudoDaPasta
+            pasta={pasta.data}
+            aoVoltar={aoVoltar}
+            daRota={daRota}
+          />
         )}
       </main>
       {pasta.isSuccess && (
         <>
-          <aside className="hidden h-full w-2/5 shrink-0 border-l lg:block">{conversa}</aside>
+          <aside className="hidden h-full w-2/5 shrink-0 border-l lg:block">
+            {conversa}
+          </aside>
           <Button
             className="fixed right-4 bottom-4 z-30 shadow-lg lg:hidden"
             aria-expanded={conversaAberta}
@@ -72,7 +78,11 @@ function FalhaDaPasta({
 }) {
   return (
     <div className="space-y-4">
-      <Button variante="fantasma" className="-ml-2 h-8 gap-1.5" onClick={aoVoltar}>
+      <Button
+        variante="fantasma"
+        className="-ml-2 h-8 gap-1.5"
+        onClick={aoVoltar}
+      >
         <Icone nome="anterior" /> Voltar para a lista de clientes
       </Button>
       {ehStatus(erro, 404) ? (
@@ -107,9 +117,18 @@ function ConteudoDaPasta({
   );
 }
 
-function PainelDaConversa({ aoFechar, children }: { aoFechar: () => void; children: ReactNode }) {
+function PainelDaConversa({
+  aoFechar,
+  children,
+}: {
+  aoFechar: () => void;
+  children: ReactNode;
+}) {
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:hidden" onClick={aoFechar}>
+    <div
+      className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:hidden"
+      onClick={aoFechar}
+    >
       <div
         role="dialog"
         aria-modal="true"

@@ -11,9 +11,11 @@ import { LinhaDaRevisao } from "./linha-da-revisao";
 const LIMITE_REVISAO = 20 * 1024 * 1024;
 
 function mensagemDoEnvio(erro: unknown): string {
-  if (ehStatus(erro, 422)) return detalheDoErro(erro) ?? "Envie a peça em .docx ou PDF.";
+  if (ehStatus(erro, 422))
+    return detalheDoErro(erro) ?? "Envie a peça em .docx ou PDF.";
   if (ehStatus(erro, 413)) return "A peça passa de 20 MB.";
-  if (ehStatus(erro, 429)) return "Muitas peças seguidas. Espere um minuto e envie de novo.";
+  if (ehStatus(erro, 429))
+    return "Muitas peças seguidas. Espere um minuto e envie de novo.";
   return "Não foi possível enviar a peça. Tente de novo.";
 }
 
@@ -39,9 +41,12 @@ export function RevisarPeca() {
         />
       </div>
       <p className="text-sm text-muted-foreground">
-        Nomes e dados pessoais da peça ficam escondidos da IA. Só você vê as suas revisões.
+        Nomes e dados pessoais da peça ficam escondidos da IA. Só você vê as
+        suas revisões.
       </p>
-      {grande && <p className="text-sm text-destructive">A peça passa de 20 MB.</p>}
+      {grande && (
+        <p className="text-sm text-destructive">A peça passa de 20 MB.</p>
+      )}
       {enviar.isError && (
         <p role="alert" className="text-sm text-destructive">
           {mensagemDoEnvio(enviar.error)}

@@ -38,16 +38,22 @@ export function diasDesde(dataIso: string, agora: Date): number {
   return ordinal(diaEmSaoPaulo(agora)) - ordinal(dataIso);
 }
 
-export function dataComDeslocamento(deltaDias: number, agora = new Date()): string {
+export function dataComDeslocamento(
+  deltaDias: number,
+  agora = new Date(),
+): string {
   const [ano, mes, dia] = diaEmSaoPaulo(agora).split("-").map(Number);
-  const data = new Date(Date.UTC(ano ?? 0, (mes ?? 1) - 1, (dia ?? 1) + deltaDias));
+  const data = new Date(
+    Date.UTC(ano ?? 0, (mes ?? 1) - 1, (dia ?? 1) + deltaDias),
+  );
   const mesTexto = String(data.getUTCMonth() + 1).padStart(2, "0");
   const diaTexto = String(data.getUTCDate()).padStart(2, "0");
   return `${data.getUTCFullYear()}-${mesTexto}-${diaTexto}`;
 }
 
 export function calcularPrazo(r: DadosDoPrazo, agora = new Date()): PrazoInfo {
-  if (r.tipo === "administrativo") return prazoPelaData(r.dataPrevistaPagamento, agora);
+  if (r.tipo === "administrativo")
+    return prazoPelaData(r.dataPrevistaPagamento, agora);
   return prazoPelaMigracao(r.dataMigracaoRpv, r.prazoEsperadoDias, agora);
 }
 
@@ -57,7 +63,11 @@ function prazoPelaData(data: string | undefined, agora: Date): PrazoInfo {
   return { diasRestantes: -dias, atrasado: dias > 0, semPrevisao: false };
 }
 
-function prazoPelaMigracao(data: string | undefined, prazo: number, agora: Date): PrazoInfo {
+function prazoPelaMigracao(
+  data: string | undefined,
+  prazo: number,
+  agora: Date,
+): PrazoInfo {
   if (data === undefined || data === "") return SEM_PREVISAO;
   const restantes = prazo - diasDesde(data, agora);
   return {

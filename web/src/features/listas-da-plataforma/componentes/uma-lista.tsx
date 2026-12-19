@@ -38,7 +38,9 @@ function LinhaDaOpcao({
         className="size-4 shrink-0"
         checked={opcao.ativa}
         disabled={ajustar.isPending}
-        onChange={(e) => ajustar.mutate({ id: opcao.id, ativa: e.target.checked })}
+        onChange={(e) =>
+          ajustar.mutate({ id: opcao.id, ativa: e.target.checked })
+        }
         aria-label={`Usar ${opcao.rotulo}`}
       />
       <Input
@@ -49,7 +51,9 @@ function LinhaDaOpcao({
         aria-label={`Nome de ${opcao.rotulo}`}
       />
       {opcao.propria && (
-        <span className="shrink-0 text-xs text-muted-foreground">do escritório</span>
+        <span className="shrink-0 text-xs text-muted-foreground">
+          do escritório
+        </span>
       )}
       {mudou && (
         <Button
@@ -88,7 +92,13 @@ function LinhaDaOpcao({
   );
 }
 
-export function UmaLista({ tipo, explicacao }: { tipo: TipoDeLista; explicacao: string }) {
+export function UmaLista({
+  tipo,
+  explicacao,
+}: {
+  tipo: TipoDeLista;
+  explicacao: string;
+}) {
   const consulta = useOpcoes(tipo);
   const criar = useCriarOpcao(tipo);
   const ordenar = useOrdenar(tipo);
@@ -170,7 +180,9 @@ export function UmaLista({ tipo, explicacao }: { tipo: TipoDeLista; explicacao: 
       </form>
       {criar.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {ehStatus(criar.error, 409) ? "Essa opção já existe." : "Não foi possível acrescentar."}
+          {ehStatus(criar.error, 409)
+            ? "Essa opção já existe."
+            : "Não foi possível acrescentar."}
         </p>
       )}
       {ordenar.isError && (

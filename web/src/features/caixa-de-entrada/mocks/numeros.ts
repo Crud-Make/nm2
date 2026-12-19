@@ -15,7 +15,12 @@ const [NUMERO_1, NUMERO_2] = NUMEROS_WHATSAPP.map((n) => n.id);
 const noSegundoNumero = new Set(["c-beatriz", "c-helena", "c-carlos"]);
 
 // o número de cada conversa do WhatsApp (antiga de índice ímpar no segundo); a do Instagram não tem
-export function numeroDaConversa({ id, canal }: Pick<ConversaResumo, "id" | "canal">) {
+export function numeroDaConversa({
+  id,
+  canal,
+}: Pick<ConversaResumo, "id" | "canal">) {
   if (canal !== "whatsapp") return undefined;
-  return noSegundoNumero.has(id) || /^c-antiga-\d*[13579]$/.test(id) ? NUMERO_2 : NUMERO_1;
+  return noSegundoNumero.has(id) || /^c-antiga-\d*[13579]$/.test(id)
+    ? NUMERO_2
+    : NUMERO_1;
 }

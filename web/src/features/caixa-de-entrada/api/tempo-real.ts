@@ -95,7 +95,8 @@ const ESPERA_MAXIMA_MS = 8_000;
 const ESPERA_TETO_MS = 60_000;
 
 function esperaParaReabrir(fechamentosSeguidos: number): number {
-  const sorteada = ESPERA_MINIMA_MS + Math.random() * (ESPERA_MAXIMA_MS - ESPERA_MINIMA_MS);
+  const sorteada =
+    ESPERA_MINIMA_MS + Math.random() * (ESPERA_MAXIMA_MS - ESPERA_MINIMA_MS);
   return Math.min(sorteada * 2 ** fechamentosSeguidos, ESPERA_TETO_MS);
 }
 
@@ -111,7 +112,8 @@ export function useTempoReal(): void {
     let reabrir: ReturnType<typeof setTimeout> | undefined;
     let fechamentosSeguidos = 0;
     let caiu = false;
-    const releTudo = () => void queryClient.invalidateQueries({ queryKey: chaves.raiz });
+    const releTudo = () =>
+      void queryClient.invalidateQueries({ queryKey: chaves.raiz });
 
     const conectar = () => {
       reabrir = undefined;
@@ -128,7 +130,8 @@ export function useTempoReal(): void {
       };
       atual.onerror = () => {
         caiu = true;
-        if (atual.readyState !== EventSource.CLOSED || reabrir !== undefined) return;
+        if (atual.readyState !== EventSource.CLOSED || reabrir !== undefined)
+          return;
         // fechado de vez: o REST cai no 401 e o handler global leva ao login
         releTudo();
         reabrir = setTimeout(conectar, esperaParaReabrir(fechamentosSeguidos));

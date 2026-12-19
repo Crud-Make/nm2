@@ -37,7 +37,11 @@ export function ImagemDaMensagem({ mensagemId, descricao, aoFalhar }: Props) {
         />
       </button>
       {aberta && (
-        <VisualizadorDeImagem mensagemId={mensagemId} descricao={descricao} aoFechar={fechar} />
+        <VisualizadorDeImagem
+          mensagemId={mensagemId}
+          descricao={descricao}
+          aoFechar={fechar}
+        />
       )}
     </>
   );
@@ -68,7 +72,11 @@ function useFecharComEsc(aoFechar: () => void) {
   return botaoFechar;
 }
 
-function VisualizadorDeImagem({ mensagemId, descricao, aoFechar }: VisualizadorProps) {
+function VisualizadorDeImagem({
+  mensagemId,
+  descricao,
+  aoFechar,
+}: VisualizadorProps) {
   const botaoFechar = useFecharComEsc(aoFechar);
   return createPortal(
     <div
