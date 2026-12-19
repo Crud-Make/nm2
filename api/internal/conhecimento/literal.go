@@ -43,3 +43,18 @@ func padroesILIKE(ids []string) []string {
 	}
 	return ps
 }
+
+// comMencoes põe no topo, com nota 1 e sem limiar, os trechos que citam o termo com formato de ID (marcados como
+// menção); o resto da híbrida segue depois, sem repetir conteúdo (chaveDeConteudo), até o limite. A melhor nota passa
+// a 1 quando houve menção, como antes da busca exata por ID.
+func comMencoes(mencoes []Trecho, r Resultado, limite int) Resultado {
+	if len(mencoes) == 0 {
+		return r
+	}
+	todos := append(append(make([]Trecho, 0, len(mencoes)+len(r.Itens)), mencoes...), r.Itens...)
+	r.Itens = semRepetir(todos)
+	r.Itens = r.Itens[:min(len(r.Itens), limite)]
+	um := 1.0
+	r.MelhorNota = &um
+	return r
+}

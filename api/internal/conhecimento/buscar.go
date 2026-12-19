@@ -16,8 +16,9 @@ import (
 )
 
 // Buscar responde pela base só no tenant, na versão ativa e no mesmo modelo; papel vazio busca em todas as fontes, o
-// do Atendimento só nas do agente (cenários 14 a 17, 19). Pergunta com ID do ClickUp vai pelo filtro exato do
-// tarefa_id (buscarPorID); as demais, pela busca híbrida até limite trechos. Toda busca volta sem conteúdo repetido.
+// do Atendimento só nas do agente (cenários 14 a 17, 19). Pergunta com ID do ClickUp que tem trecho próprio vai só pelo
+// filtro exato do tarefa_id (buscarPorID); as demais, pela busca híbrida até limite trechos, com as menções ao termo
+// no topo. Toda busca volta sem conteúdo repetido.
 // O ensaio (Testar da tela Agente) não grava a consulta nem emite o evento (spec 027, cenário 9).
 func (s *Servico) Buscar(ctx context.Context, tenant pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
 	return s.BuscarDoCliente(ctx, tenant, pgtype.UUID{}, papel, pergunta, limite, ensaio)
@@ -29,12 +30,10 @@ func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 	if err != nil {
 		return Resultado{}, err
 	}
-	b := busca{tenant: tenant, agente: agenteID, cliente: cliente, pergunta: pergunta,
+	b := busca{tenant: tenant, agente: agenteID, cliente: cliente, pergunta: pergunta, ids: IDsDoClickUp(pergunta),
 		limite: max(1, min(limite, limiteMaximo)), fonteDe: map[string]pgtype.UUID{}}
-	var res Resultado
-	if ids := IDsDoClickUp(pergunta); len(ids) > 0 {
-		res, err = s.buscarPorID(ctx, &b, ids)
-	} else {
+	res, err := s.buscarPorID(ctx, &b)
+	if err == nil && len(res.Itens) == 0 { // sem ID, ou o termo não é ID de tarefa ("covid19"): busca híbrida
 		res, err = s.buscarHibrido(ctx, &b)
 	}
 	if err != nil {
@@ -46,7 +45,8 @@ func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 	return res, nil
 }
 
-// buscarHibrido embeda a pergunta e junta a busca por significado (nota ≥ 0,40) e a por palavra pelo RRF.
+// buscarHibrido embeda a pergunta e junta a busca por significado (nota ≥ 0,40) e a por palavra pelo RRF; os trechos
+// que citam o termo com formato de ID entram no topo, marcados como menção.
 func (s *Servico) buscarHibrido(ctx context.Context, b *busca) (Resultado, error) {
 	r, err := s.embedder.Embedar(ctx, []string{b.pergunta})
 	if err != nil {
@@ -57,21 +57,23 @@ func (s *Servico) buscarHibrido(ctx context.Context, b *busca) (Resultado, error
 	if err := s.consultar(ctx, b); err != nil {
 		return Resultado{}, err
 	}
-	return hibrido(b.porSentido, b.porPalavra, b.limite), nil
+	return comMencoes(b.mencoes, hibrido(b.porSentido, b.porPalavra, b.limite), b.limite), nil
 }
 
 // busca guarda a entrada e os resultados de uma consulta.
 type busca struct {
 	tenant, agente, cliente pgtype.UUID
 	vetor, pergunta         string
+	ids                     []string // termos com formato de ID do ClickUp (IDsDoClickUp)
 	limite                  int
 	porSentido, porPalavra  []Trecho
+	mencoes                 []Trecho // trechos que citam um dos ids, no caminho híbrido
 	// fonteDe: nome da fonte → id, para gravar a consulta. O nome é único entre as não arquivadas (0055), e não o
 	// conteúdo: o mesmo texto em duas fontes gravaria a fonte errada.
 	fonteDe map[string]pgtype.UUID
 }
 
-// consultar roda as duas buscas numa transação só (o scan iterativo do HNSW vale para ela).
+// consultar roda as buscas numa transação só (o scan iterativo do HNSW vale para ela); as menções só com ids.
 func (s *Servico) consultar(ctx context.Context, b *busca) error {
 	k := int32(b.limite) //nolint:gosec // limite cortado em 10
 	guardar := func(conteudo, fonte string, nota float32, id pgtype.UUID) Trecho {
@@ -99,7 +101,7 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 		for _, l := range palavras {
 			b.porPalavra = append(b.porPalavra, guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
 		}
-		return nil
+		return b.buscarMencoes(ctx, q, k)
 	})
 }
 

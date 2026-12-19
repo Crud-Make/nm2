@@ -1,12 +1,14 @@
 package conhecimento
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 )
 
 // tarefaEVizinha: X (86adx58y4) e a vizinha Y (17tkhj545cb), ambas sobre honorários (o falso dá cosseno 1 entre elas).
@@ -63,9 +65,8 @@ func conferirTarefaGravada(t *testing.T, b base, tenant pgtype.UUID, itens []Tre
 	}
 }
 
-// Sem trecho daquela tarefa, volta o que cita o ID, marcado como menção; ID fictício volta vazio; tarefas diferentes
-// com o mesmo corpo não se fundem.
-func TestBuscar_PorIDMencaoFicticioEIsolamentoPorTarefa(t *testing.T) {
+// Tarefas diferentes com o mesmo corpo não se fundem: as duas voltam, na ordem dos IDs da pergunta.
+func TestBuscar_PorIDTarefasComMesmoCorpoNaoSeFundem(t *testing.T) {
 	b := novaBase(t)
 	ctx, tenant := t.Context(), b.a.TenantID
 	b.indexada(t, b.a, "Drive · espacos/12/006.md", tipoDocumento, tarefaEVizinha+"\n### Recurso\n- **ID:** x1y2z3w45\nRecurso.\n")
@@ -78,17 +79,40 @@ func TestBuscar_PorIDMencaoFicticioEIsolamentoPorTarefa(t *testing.T) {
 		tarefaDoTrecho(r.Itens[1].Conteudo) != "x1y2z3w45" {
 		t.Fatalf("tarefas com o mesmo corpo: %+v (%v)", r.Itens, err)
 	}
-	if _, err := b.pool.Exec(ctx, `UPDATE trechos_conhecimento SET conteudo = conteudo || E'\nVer m1n2b3v45.'
-		WHERE tenant_id = $1 AND tarefa_id = '17tkhj545cb'`, tenant); err != nil {
-		t.Fatal(err)
+}
+
+// Termo com formato de ID sem trecho próprio ("covid19") não é tratado como tarefa: a busca volta à híbrida e chama o
+// embedder; o ID que tem trecho segue sem embedder. O falso sem chave prova qual caminho rodou.
+func TestBuscar_TermoSemTarefaChamaOEmbedder(t *testing.T) {
+	b := novaBase(t)
+	ctx, tenant := t.Context(), b.a.TenantID
+	b.indexada(t, b.a, "Drive · espacos/12/006.md", tipoDocumento, tarefaEVizinha)
+	b.indexada(t, b.a, "Atendimentos", tipoDocumento, "Pacientes com covid19 pedem auxílio-doença.")
+	b.falso.err = embedding.ErrSemChave
+	antes := b.falso.chamadas.Load()
+	if r, err := b.s.Buscar(ctx, tenant, "", "86adx58y4", 5, true); err != nil || len(r.Itens) != 1 || b.falso.chamadas.Load() != antes {
+		t.Fatalf("ID com trecho: %+v (%v), chamadas %d -> %d", r.Itens, err, antes, b.falso.chamadas.Load())
 	}
-	r, err = b.s.Buscar(ctx, tenant, "", "e a m1n2b3v45?", 5, true)
-	if err != nil || len(r.Itens) != 1 || !r.Itens[0].Mencao || tarefaDoTrecho(r.Itens[0].Conteudo) != "17tkhj545cb" {
-		t.Fatalf("menção: %+v (%v)", r.Itens, err)
+	if _, err := b.s.Buscar(ctx, tenant, "", "quem teve covid19?", 5, true); !errors.Is(err, ErrSemChave) || b.falso.chamadas.Load() != antes+1 {
+		t.Fatalf("covid19 não foi para a híbrida: %v, chamadas %d -> %d", err, antes, b.falso.chamadas.Load())
 	}
-	r, err = b.s.Buscar(ctx, tenant, "", "e a z0z0z0z0z?", 5, false)
-	if err != nil || r.Itens == nil || len(r.Itens) != 0 || r.MelhorNota != nil {
-		t.Fatalf("ID fictício: %+v melhor %v (%v)", r.Itens, r.MelhorNota, err)
+}
+
+// Caminho híbrido do termo sem tarefa: a menção vem no topo, marcada, e o resto é a híbrida; ID fictício sem menção
+// volta só a híbrida. Precisa do pgvector com hnsw.iterative_scan (0.8, o do CI).
+func TestBuscar_TermoSemTarefaHibridaComMencaoNoTopo(t *testing.T) {
+	b := novaBase(t)
+	ctx, tenant := t.Context(), b.a.TenantID
+	b.indexada(t, b.a, "Contrato", tipoDocumento, "Honorários seguem a tabela da OAB.")
+	b.indexada(t, b.a, "Atendimentos", tipoDocumento, "Pacientes com covid19 pedem auxílio-doença.")
+	r, err := b.s.Buscar(ctx, tenant, "", "honorários de quem teve covid19", 5, true)
+	if err != nil || len(r.Itens) != 2 || !r.Itens[0].Mencao || !strings.Contains(r.Itens[0].Conteudo, "covid19") ||
+		r.Itens[1].Mencao || r.Itens[1].Fonte != "Contrato" {
+		t.Fatalf("menção no topo e híbrida depois: %+v (%v)", r.Itens, err)
+	}
+	r, err = b.s.Buscar(ctx, tenant, "", "honorários da z0z0z0z0z", 5, true)
+	if err != nil || len(r.Itens) != 1 || r.Itens[0].Mencao || r.Itens[0].Fonte != "Contrato" {
+		t.Fatalf("ID fictício: %+v (%v)", r.Itens, err)
 	}
 }
 
@@ -108,8 +132,10 @@ func TestBuscar_PorIDTenantEAgenteExterno(t *testing.T) {
 	if err := b.s.Indexar(ctx, tenant, interno); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := b.s.Buscar(ctx, b.b.TenantID, "", "86adx58y4", 5, true); err != nil || len(r.Itens) != 0 {
-		t.Fatalf("outro escritório achou a tarefa: %+v %v", r.Itens, err)
+	b.indexada(t, b.b, "Do B", tipoDocumento, "### Tarefa do B\n- **ID:** k5j4h3g21\nSó do B.\n")
+	if r, err := b.s.Buscar(ctx, b.b.TenantID, "", "86adx58y4 e k5j4h3g21", 5, true); err != nil || len(r.Itens) != 1 ||
+		tarefaDoTrecho(r.Itens[0].Conteudo) != "k5j4h3g21" {
+		t.Fatalf("outro escritório achou a tarefa do A: %+v %v", r.Itens, err)
 	}
 	if r, err := b.s.Buscar(ctx, tenant, "", "86adx58y4", 5, true); err != nil || len(r.Itens) != 2 {
 		t.Fatalf("a equipe vê a tarefa nas duas fontes: %+v %v", r.Itens, err)

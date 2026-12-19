@@ -14,12 +14,17 @@ import (
 // limite da busca por significado (spec 091, 2ª rodada, item 1).
 const limiteModoID = 30
 
-// buscarPorID responde a pergunta com ID do ClickUp pelo filtro exato do tarefa_id, sem embedding nem busca por
-// significado. Sem trecho da tarefa, volta só o que cita o ID no texto, marcado como menção; sem nenhum, vazio.
-func (s *Servico) buscarPorID(ctx context.Context, b *busca, ids []string) (Resultado, error) {
-	q := db.New(s.pool)
-	linhas, err := q.BuscarTrechosPorTarefa(ctx, db.BuscarTrechosPorTarefaParams{TenantID: b.tenant,
-		ModeloEmbedding: embedding.Modelo, Ids: ids, AgenteID: b.agente, ClienteID: b.cliente, K: limiteModoID})
+// buscarPorID: pergunta com ID do ClickUp que tem trecho próprio (tarefa_id igual a um dos IDs) volta só com os
+// trechos dessas tarefas, pelo filtro exato, sem embedding nem busca por significado (spec 091, 2ª rodada, item 1).
+// Sem ID, ou sem trecho de nenhum deles (o termo pode não ser ID de tarefa: "covid19"), volta vazio e quem chama segue
+// pela busca híbrida, com as menções no topo (buscarMencoes).
+func (s *Servico) buscarPorID(ctx context.Context, b *busca) (Resultado, error) {
+	r := Resultado{Itens: []Trecho{}, Limiar: Limiar}
+	if len(b.ids) == 0 {
+		return r, nil
+	}
+	linhas, err := db.New(s.pool).BuscarTrechosPorTarefa(ctx, db.BuscarTrechosPorTarefaParams{TenantID: b.tenant,
+		ModeloEmbedding: embedding.Modelo, Ids: b.ids, AgenteID: b.agente, ClienteID: b.cliente, K: limiteModoID})
 	if err != nil {
 		return Resultado{}, fmt.Errorf("buscar trechos da tarefa: %w", err)
 	}
@@ -27,31 +32,28 @@ func (s *Servico) buscarPorID(ctx context.Context, b *busca, ids []string) (Resu
 	for _, l := range linhas {
 		ts = append(ts, b.achado(l.Conteudo, l.FonteNome, l.FonteID, false))
 	}
-	if len(ts) == 0 {
-		if ts, err = b.mencoes(ctx, q, ids); err != nil {
-			return Resultado{}, err
-		}
-	}
-	r := Resultado{Itens: semRepetir(ts), Limiar: Limiar}
-	if len(r.Itens) > 0 {
+	if r.Itens = semRepetir(ts); len(r.Itens) > 0 {
 		um := 1.0
 		r.MelhorNota = &um
 	}
 	return r, nil
 }
 
-// mencoes são os trechos de outra tarefa (ou sem tarefa) que citam o ID no texto.
-func (b *busca) mencoes(ctx context.Context, q *db.Queries, ids []string) ([]Trecho, error) {
+// buscarMencoes acha, na transação da busca híbrida, os trechos que citam no texto um termo com formato de ID sem
+// tarefa própria; marcados como menção, entram no topo (comMencoes).
+func (b *busca) buscarMencoes(ctx context.Context, q *db.Queries, k int32) error {
+	if len(b.ids) == 0 {
+		return nil
+	}
 	ls, err := q.BuscarTrechosLiteral(ctx, db.BuscarTrechosLiteralParams{TenantID: b.tenant, ModeloEmbedding: embedding.Modelo,
-		Padroes: padroesILIKE(ids), AgenteID: b.agente, ClienteID: b.cliente, K: limiteModoID})
+		Padroes: padroesILIKE(b.ids), AgenteID: b.agente, ClienteID: b.cliente, K: k})
 	if err != nil {
-		return nil, fmt.Errorf("buscar menções ao id: %w", err)
+		return fmt.Errorf("buscar menções ao id: %w", err)
 	}
-	ts := make([]Trecho, 0, len(ls))
 	for _, l := range ls {
-		ts = append(ts, b.achado(l.Conteudo, l.FonteNome, l.FonteID, true))
+		b.mencoes = append(b.mencoes, b.achado(l.Conteudo, l.FonteNome, l.FonteID, true))
 	}
-	return ts, nil
+	return nil
 }
 
 // achado guarda a fonte do trecho para gravar a consulta e o devolve com nota 1: filtro exato, sem limiar.
