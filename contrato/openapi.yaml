@@ -2634,6 +2634,106 @@ components:
         indexadaEm: { type: string, format: date-time, description: quando a versão ativa entrou no ar }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
+    RaioXTarefa:
+      type: object
+      description: o que o PostgreSQL guarda de uma tarefa do ClickUp (spec 091); texto sempre mascarado
+      required: [tarefa, fontes, trechos, mencoes, problemas]
+      properties:
+        tarefa: { type: string, description: ID da tarefa no ClickUp }
+        tarefaNoNM:
+          type: object
+          description: tarefa importada do ClickUp com o mesmo ID; ausente quando não foi importada
+          required: [id, titulo, link]
+          properties:
+            id: { type: string, format: uuid }
+            titulo: { type: string }
+            link: { type: string }
+        fontes: { type: integer, description: fontes distintas com trecho desta tarefa }
+        trechos: { type: array, items: { $ref: "#/components/schemas/FragmentoDaTarefa" } }
+        mencoes:
+          type: array
+          description: trechos que citam o ID no texto mas são de outra tarefa ou de nenhuma
+          items:
+            type: object
+            required: [fonte, parte]
+            properties:
+              fonte: { type: string }
+              parte: { type: integer, minimum: 1 }
+              tarefa: { type: string, description: tarefa dona do trecho; ausente quando o trecho não tem tarefa }
+        problemas: { type: array, items: { $ref: "#/components/schemas/ProblemaFragmento" } }
+    FragmentoDaTarefa:
+      type: object
+      required: [fonteId, fonte, parte, titulo, caracteres, primeiraLinha, ultimaLinha, idsCitados]
+      properties:
+        fonteId: { type: string, format: uuid }
+        fonte: { type: string }
+        parte: { type: integer, minimum: 1 }
+        titulo: { type: string, description: "título do cabeçalho [Tarefa <id>]" }
+        caracteres: { type: integer }
+        primeiraLinha: { type: string, description: primeira linha depois do cabeçalho, mascarada, até 120 caracteres }
+        ultimaLinha: { type: string, description: última linha, mascarada, até 120 caracteres }
+        idsCitados: { type: array, items: { type: string }, description: IDs de outras tarefas que aparecem no trecho }
+    ProblemaFragmento:
+      type: object
+      required: [fonte, parte, tipo]
+      properties:
+        fonte: { type: string }
+        parte: { type: integer, minimum: 0, description: "posição + 1; 0 quando a tarefa não tem trecho" }
+        tarefa: { type: string }
+        tipo: { type: string, enum: [cabecalho, texto_ausente, id_de_outra_tarefa, tarefa_sem_fragmento, original_indisponivel, aguardando_refragmentar, titulo_diferente, duplicado] }
+        idsEstranhos: { type: array, items: { type: string } }
+        ultimaLinha: { type: string }
+        tituloEsperado: { type: string, description: título da tarefa importada do ClickUp (titulo_diferente) }
+        tituloNoTrecho: { type: string, description: título do cabeçalho do trecho (titulo_diferente) }
+        outrasFontes: { type: array, items: { type: string }, description: fontes com o mesmo conteúdo (duplicado) }
+    ValidacaoFragmentos:
+      type: object
+      description: validação dos trechos do acervo no backend (spec 091); só contagens e exemplos mascarados
+      required: [fontesConferidas, fontesOk, fontesPuladas, trechos, trechosComTarefa, problemas, fontes, exemplos, parcial, duplicidades, titulos]
+      properties:
+        fontesConferidas: { type: integer }
+        fontesOk: { type: integer }
+        fontesPuladas: { type: integer, description: áudio, foto ou PDF digitalizado }
+        trechos: { type: integer }
+        trechosComTarefa: { type: integer }
+        problemas: { type: object, additionalProperties: { type: integer }, description: conta por tipo }
+        fontes:
+          type: array
+          items:
+            type: object
+            required: [nome, trechos, tarefasNoOriginal, tarefasComFragmento, problemas]
+            properties:
+              nome: { type: string }
+              trechos: { type: integer }
+              tarefasNoOriginal: { type: integer }
+              tarefasComFragmento: { type: integer }
+              problemas: { type: object, additionalProperties: { type: integer } }
+        exemplos: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ProblemaFragmento" } }
+        parcial: { type: boolean }
+        duplicidades:
+          type: object
+          required: [tarefasEmVariasFontes, trechosRepetidos, exemplos]
+          properties:
+            tarefasEmVariasFontes: { type: integer }
+            trechosRepetidos: { type: integer, description: trechos com o mesmo conteúdo normalizado de outro trecho ativo }
+            exemplos:
+              type: array
+              maxItems: 20
+              items:
+                type: object
+                required: [fontes, trechos]
+                properties:
+                  tarefa: { type: string }
+                  fontes: { type: array, items: { type: string } }
+                  trechos: { type: integer }
+        titulos:
+          type: object
+          description: título do cabeçalho de cada tarefa conferido com o da tarefa importada do ClickUp
+          required: [conferidos, diferentes, semTarefaNoNM]
+          properties:
+            conferidos: { type: integer }
+            diferentes: { type: integer }
+            semTarefaNoNM: { type: integer }
     TrechoEncontrado:
       type: object
       required: [conteudo, nota, fonte]
@@ -16400,6 +16500,53 @@ paths:
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
+  /v1/conhecimento/tarefas/{tarefa}:
+    get:
+      operationId: raioXDaTarefa
+      summary: "Trechos gravados de uma tarefa do ClickUp, lidos direto do PostgreSQL pelo tarefa_id, com a tarefa importada no NM, as menções e os problemas (spec 091)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "é a prova do backend para quem confere o Caco; o Caco já lê a tarefa pelo filtro exato em consultar_acervo"
+      parameters:
+        - { name: tarefa, in: path, required: true, schema: { type: string, pattern: "^[0-9a-z]{7,12}$" }, description: "ID da tarefa no ClickUp" }
+      responses:
+        "200":
+          description: Raio-X da tarefa (listas vazias quando o ID não existe no acervo)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RaioXTarefa" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/validacao:
+    get:
+      operationId: validarFragmentosDoAcervo
+      summary: "Confere no backend os trechos ativos contra o original e contra as tarefas importadas do ClickUp: ID, texto, mistura de tarefas, duplicidades e títulos (spec 091)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "6/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: validar_fragmentos, autonomia: executar, descricao: "Confere no backend os trechos do acervo contra o original e contra as tarefas importadas do ClickUp: ID, texto, mistura de tarefas, duplicidades e títulos", evento: nenhum }
+      parameters:
+        - { name: arquivo, in: query, required: false, schema: { type: string, maxLength: 500 }, description: "trecho do nome da fonte; vazio confere as fontes com tarefa e as do Drive" }
+      responses:
+        "200":
+          description: Resultado da validação (parcial quando o prazo de 60 s estoura)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ValidacaoFragmentos" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/agentes/{papel}/fontes-conhecimento:
     parameters:
       - { name: papel, in: path, required: true, schema: { type: string, description: "atendimento ou id de agente criado (spec 029)", pattern: "^(atendimento|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" } }
