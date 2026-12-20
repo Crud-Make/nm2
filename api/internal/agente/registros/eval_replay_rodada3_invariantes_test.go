@@ -216,7 +216,6 @@ func faltando(final string, fatos []string) []string {
 var pendentesP0 = map[string]string{
 	"i:45#30":  "a recusa \"Sem informação\" da base atual vence as duas fontes históricas (total 1, c10) e o rodapé some",
 	"i:45#31":  "a montada diz \"não há Ana Souza\" sem dizer que só a base atual foi consultada (ela tem 5 no histórico)",
-	"i:21#12":  "a montada diz \"tarefa pedida não localizada\", mas a listagem histórica devolveu a c02",
 	"i:R3#29":  "o modelo disse \"c04 não tem prazo\" e a conferência aceitou; a fonte devolveu prazoTextoNaoData",
 	"i:R3#31":  "os status de valores_dos_filtros são descartados e a montada diz \"não confirmei\"",
 	"i:R3#32":  "os responsáveis de valores_dos_filtros são descartados e a montada diz \"não confirmei\"",
