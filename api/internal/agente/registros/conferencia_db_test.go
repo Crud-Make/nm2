@@ -75,7 +75,8 @@ func TestIntegrado_ConferenciaTrocaOQueNaoVeio(t *testing.T) {
 
 func TestIntegrado_SemFerramentaNuncaNumero(t *testing.T) {
 	a := novoAmbiente(t)
-	got, rs := a.perguntar(t, a.admin, "quantas tarefas temos no ClickUp?", texto("Vocês têm 40 tarefas."))
+	// a nova tentativa (repeticao.go) também responde sem consultar: nenhuma terceira volta
+	got, rs := a.perguntar(t, a.admin, "quantas tarefas temos no ClickUp?", texto("Vocês têm 40 tarefas."), texto("São 40."))
 	if got != TextoSemConsulta {
 		t.Fatalf("resposta sem consulta: %s", got)
 	}
