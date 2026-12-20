@@ -79,7 +79,7 @@ func lerTarefaPorID(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID,
 		return tarefaPorID{}, err
 	}
 	if len(nm) == 0 && len(textos) == 0 {
-		return tarefaPorID{}, acervo.ErrTarefaNaoEncontrada
+		return tarefaPorID{}, tarefaEscondida(ctx, pool, tenant, id)
 	}
 	r := tarefaPorID{ID: id, LinkClickUp: "https://app.clickup.com/t/" + id, NoNM: nm, NoAcervo: textos, Avisos: []string{avisoHistoricoClickUp}}
 	if len(nm) > 1 {

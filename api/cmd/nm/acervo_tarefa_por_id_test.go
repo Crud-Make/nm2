@@ -197,6 +197,25 @@ func TestVerTarefa_SoNoAcervoTextoInteiroSemSobreposicao(t *testing.T) {
 	}
 }
 
+// Spec 092, regra 1: a tarefa só em fonte de área que quem pede não tem é ErrTarefaSemAcesso; com a área, lê.
+func TestVerTarefa_EscondidaPelaArea(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, ana := escritorioDoClickUp(t, pool)
+	fonteComTrechos(t, pool, tenant, ana, "Drive · Clientes/maria.md", "arq1", "86akgu78y", cabecalho86akgu78y+corpo1)
+	if _, err := pool.Exec(t.Context(), `UPDATE fontes_conhecimento SET areas = '{financeiro}' WHERE tenant_id = $1`, tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := lerTarefaPorID(conhecimento.ComAreas(t.Context(), []string{"comercial"}), pool, tenant, "86akgu78y"); !errors.Is(err, acervo.ErrTarefaSemAcesso) {
+		t.Fatalf("sem a área: %v", err)
+	}
+	if _, err := lerTarefaPorID(t.Context(), pool, tenant, "zz99zz99z"); !errors.Is(err, acervo.ErrTarefaNaoEncontrada) {
+		t.Fatalf("inexistente: %v", err)
+	}
+	if r, err := lerTarefaPorID(conhecimento.ComAreas(t.Context(), []string{"financeiro"}), pool, tenant, "86akgu78y"); err != nil || len(r.NoAcervo) != 1 {
+		t.Fatalf("com a área: %v %+v", err, r)
+	}
+}
+
 // O mesmo texto em duas fontes (espaços e maiúsculas diferentes) aparece uma vez, com as duas fontes; texto diferente
 // da mesma tarefa em outra fonte aparece à parte.
 func TestVerTarefa_MesmoTextoEmDuasFontesUmaVez(t *testing.T) {

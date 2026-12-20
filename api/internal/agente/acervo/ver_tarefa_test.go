@@ -44,6 +44,19 @@ func TestVerTarefa_NaoEncontradaNuncaInventada(t *testing.T) {
 	}
 }
 
+// Spec 092, regra 1: tarefa só em fonte escondida pela área é "sem acesso", gravada como negada, nunca "não existe".
+func TestVerTarefa_EscondidaPelaAreaSemAcesso(t *testing.T) {
+	base := func(context.Context, pgtype.UUID, string) (any, error) { return nil, ErrTarefaSemAcesso }
+	var regs []equipe.Registro
+	ctx := equipe.ComRegistro(context.Background(), func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
+	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":"zz99zz99z"}`)}
+	r, ok := chamarVerTarefa(ctx, base, c, pedidoDe(pgtype.UUID{Valid: true}))
+	if ok || !strings.HasPrefix(r.Conteudo, "Sem acesso") || len(regs) != 1 || regs[0].Resultado != equipe.ResultadoNegada ||
+		regs[0].Motivo != equipe.MotivoSemAcesso {
+		t.Fatalf("ok=%v resultado=%+v regs=%+v", ok, r, regs)
+	}
+}
+
 // Entrada que não é um ID do ClickUp é recusada sem consultar o banco.
 func TestVerTarefa_IDInvalidoNaoConsulta(t *testing.T) {
 	chamou := false

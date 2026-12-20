@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 )
@@ -72,6 +73,22 @@ const sqlTrechosDaTarefa = `SELECT f.id::text, f.nome, coalesce(d.arquivo_id, ''
 	WHERE t.tenant_id = $1 AND t.tarefa_id = $2 AND f.estado <> 'arquivada'
 		AND ($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])
 	ORDER BY f.nome, f.id, t.posicao`
+
+// tarefaEscondida distingue a tarefa que só está em fonte que quem pede não vê (acervo.ErrTarefaSemAcesso) da que
+// não existe (spec 092, regra 1).
+func tarefaEscondida(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string) error {
+	var existe bool
+	err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM trechos_conhecimento t
+		JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+		WHERE t.tenant_id = $1 AND t.tarefa_id = $2 AND f.estado <> 'arquivada')`, tenant, id).Scan(&existe)
+	switch {
+	case err != nil:
+		return fmt.Errorf("tarefa escondida: %w", err)
+	case existe:
+		return acervo.ErrTarefaSemAcesso
+	}
+	return acervo.ErrTarefaNaoEncontrada
+}
 
 // textosNoAcervo junta os trechos de cada fonte, funde as fontes com o mesmo texto e aplica a cota a cada texto;
 // comRegistro lê o registro do texto pelo LerClickUp antes da cota.

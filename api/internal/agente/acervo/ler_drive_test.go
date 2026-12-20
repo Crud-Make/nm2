@@ -81,7 +81,7 @@ func TestAuditarPastaDrive(t *testing.T) {
 	}
 	chamar := func(pasta string) (string, bool) {
 		r, ok, tratada := a.chamarDoDrive(context.Background(), ia.Chamada{Nome: AuditarPastaDrive.Nome,
-			Entrada: []byte(`{"pasta":"` + pasta + `"}`)}, equipe.Pedido{})
+			Entrada: []byte(`{"pasta":"` + pasta + `"}`)}, equipe.Pedido{Quem: sessao.Identidade{Papel: sessao.Admin}})
 		if !tratada {
 			t.Fatal("auditar_pasta_drive não tratada")
 		}
@@ -93,5 +93,12 @@ func TestAuditarPastaDrive(t *testing.T) {
 	}
 	if c, ok := chamar("sem-acesso"); ok || !strings.Contains(c, "compartilhada") {
 		t.Fatalf("sem acesso: %v %q", ok, c)
+	}
+	var regs []equipe.Registro // spec 092: quem não é da direção não audita a pasta
+	ctx := equipe.ComRegistro(context.Background(), func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
+	r, ok, _ := a.chamarDoDrive(ctx, ia.Chamada{Nome: AuditarPastaDrive.Nome, Entrada: []byte(`{"pasta":"1AbCdEfGhIjK"}`)},
+		equipe.Pedido{Quem: sessao.Identidade{Papel: sessao.Atendente}})
+	if ok || !strings.HasPrefix(r.Conteudo, "Sem acesso") || len(regs) != 1 || regs[0].Motivo != equipe.MotivoSemAcesso {
+		t.Fatalf("não admin: %v %q %+v", ok, r.Conteudo, regs)
 	}
 }
