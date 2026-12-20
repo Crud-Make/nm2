@@ -344,6 +344,32 @@ func (q *Queries) ClientesTravados(ctx context.Context, tenantID pgtype.UUID) ([
 	return items, nil
 }
 
+const clientesValidos = `-- name: ClientesValidos :many
+SELECT id FROM clientes WHERE tenant_id = $1 ORDER BY id
+`
+
+// Spec 094 (Fase 2, item 1): os clientes que existem no escritório. Excluir apaga a linha (ApagarCliente), então
+// excluído não volta; arquivado segue válido (é o mesmo cliente, só fora da lista).
+func (q *Queries) ClientesValidos(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, clientesValidos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copiarBaremaBase = `-- name: CopiarBaremaBase :exec
 INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
 SELECT m.tenant_id, $1, m.id, m.nome, i.rotulo, i.ordem

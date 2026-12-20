@@ -92,7 +92,8 @@ WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY(sqlc.arg(espacos_visiveis)::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && sqlc.arg(areas_usuario)::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY(sqlc.arg(clientes_validos)::uuid[])))
         AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce(sqlc.arg(clientes_travados)::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
     AND (sqlc.narg(espacos)::text[] IS NULL OR r.espaco = ANY(sqlc.narg(espacos)::text[]))
@@ -160,7 +161,8 @@ WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY(sqlc.arg(espacos_visiveis)::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && sqlc.arg(areas_usuario)::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY(sqlc.arg(clientes_validos)::uuid[])))
         AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce(sqlc.arg(clientes_travados)::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
     AND (sqlc.narg(espacos)::text[] IS NULL OR r.espaco = ANY(sqlc.narg(espacos)::text[]))
@@ -208,7 +210,8 @@ WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY(sqlc.arg(espacos_visiveis)::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && sqlc.arg(areas_usuario)::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY(sqlc.arg(clientes_validos)::uuid[])))
         AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce(sqlc.arg(clientes_travados)::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
     AND (sqlc.narg(espacos)::text[] IS NULL OR r.espaco = ANY(sqlc.narg(espacos)::text[]))
@@ -256,7 +259,8 @@ WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY(sqlc.arg(espacos_visiveis)::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && sqlc.arg(areas_usuario)::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY(sqlc.arg(clientes_validos)::uuid[])))
         AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce(sqlc.arg(clientes_travados)::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
     AND v.valor IS NOT NULL
@@ -337,3 +341,52 @@ SELECT id_externo, titulo, status_historico, lista
 FROM registros_historicos_clickup
 WHERE tenant_id = @tenant_id AND fotografia_id = @fotografia_id
 ORDER BY id_externo COLLATE "C";
+
+-- ---------------------------------------------------------------- revisão dos sanitizados (admin)
+
+-- name: ListarRegistrosEmRevisao :many
+-- Registros com campo sanitizado ou a revisar, só a cópia sanitizada (o original nunca é lido). Em revisão: a_revisar
+-- da permissão, ou do registro quando não há linha de permissão. situacao: a_revisar, revisados (com alguma decisão)
+-- ou todos. Sem decisão: ultima_decisao '' e ultima_em nulo. Keyset por id_externo em COLLATE "C"; primeira página: depois ''.
+SELECT r.id_externo, r.linha, r.titulo, r.campos_sanitizados,
+    jsonb_build_object('titulo', r.titulo, 'espaco', r.espaco, 'pasta', r.pasta, 'lista', r.lista,
+        'status_historico', r.status_historico, 'prioridade_historica', r.prioridade_historica,
+        'inicio_historico', r.inicio_texto, 'prazo_historico', r.prazo_texto,
+        'arquivada_historico', r.arquivada_historico, 'metadados_parciais', r.metadados_parciais,
+        'link_original', r.link_original, 'fonte', r.fonte_origem,
+        'validacao_operacional', r.validacao_operacional, 'responsaveis_historicos', r.responsaveis)::jsonb AS dados,
+    coalesce(p.a_revisar, r.a_revisar)::boolean AS a_revisar,
+    coalesce(u.decisao, '')::text AS ultima_decisao, coalesce(u.motivo, '')::text AS ultimo_motivo,
+    u.usuario_id AS ultimo_usuario_id, u.em AS ultima_em
+FROM registros_historicos_clickup r
+LEFT JOIN permissoes_registros_historicos p
+    ON p.tenant_id = r.tenant_id AND p.fotografia_id = r.fotografia_id AND p.id_externo = r.id_externo
+LEFT JOIN LATERAL (
+    SELECT v.decisao, v.motivo, v.usuario_id, v.em
+    FROM revisoes_registros_historicos v
+    WHERE v.tenant_id = r.tenant_id AND v.fotografia_id = r.fotografia_id AND v.id_externo = r.id_externo
+    ORDER BY v.em DESC, v.id DESC
+    LIMIT 1
+) AS u ON true
+WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
+    AND (cardinality(r.campos_sanitizados) > 0 OR r.a_revisar OR coalesce(p.a_revisar, false))
+    AND r.id_externo COLLATE "C" > sqlc.arg(depois)::text COLLATE "C"
+    AND (sqlc.arg(situacao)::text = 'todos'
+        OR (sqlc.arg(situacao)::text = 'a_revisar' AND coalesce(p.a_revisar, r.a_revisar))
+        OR (sqlc.arg(situacao)::text = 'revisados' AND u.decisao IS NOT NULL))
+ORDER BY r.id_externo COLLATE "C"
+LIMIT sqlc.arg(limite)::integer;
+
+-- name: GravarRevisao :copyfrom
+INSERT INTO revisoes_registros_historicos (tenant_id, fotografia_id, id_externo, decisao, motivo, usuario_id)
+VALUES (@tenant_id, @fotografia_id, @id_externo, @decisao, @motivo, @usuario_id);
+
+-- name: LiberarRevisao :execrows
+-- Tira o a_revisar dos ids da fotografia; registro sem linha de permissão ganha uma (as dimensões ficam
+-- nao_identificada, então continua restrito até a validação). Linhas = ids que existem na fotografia.
+INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
+SELECT r.tenant_id, r.fotografia_id, r.id_externo, false
+FROM registros_historicos_clickup r
+WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
+    AND r.id_externo = ANY(sqlc.arg(ids)::text[])
+ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = false;

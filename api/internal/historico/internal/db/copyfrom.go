@@ -9,6 +9,43 @@ import (
 	"context"
 )
 
+// iteratorForGravarRevisao implements pgx.CopyFromSource.
+type iteratorForGravarRevisao struct {
+	rows                 []GravarRevisaoParams
+	skippedFirstNextCall bool
+}
+
+func (r *iteratorForGravarRevisao) Next() bool {
+	if len(r.rows) == 0 {
+		return false
+	}
+	if !r.skippedFirstNextCall {
+		r.skippedFirstNextCall = true
+		return true
+	}
+	r.rows = r.rows[1:]
+	return len(r.rows) > 0
+}
+
+func (r iteratorForGravarRevisao) Values() ([]interface{}, error) {
+	return []interface{}{
+		r.rows[0].TenantID,
+		r.rows[0].FotografiaID,
+		r.rows[0].IDExterno,
+		r.rows[0].Decisao,
+		r.rows[0].Motivo,
+		r.rows[0].UsuarioID,
+	}, nil
+}
+
+func (r iteratorForGravarRevisao) Err() error {
+	return nil
+}
+
+func (q *Queries) GravarRevisao(ctx context.Context, arg []GravarRevisaoParams) (int64, error) {
+	return q.db.CopyFrom(ctx, []string{"revisoes_registros_historicos"}, []string{"tenant_id", "fotografia_id", "id_externo", "decisao", "motivo", "usuario_id"}, &iteratorForGravarRevisao{rows: arg})
+}
+
 // iteratorForInserirPermissoesHistoricas implements pgx.CopyFromSource.
 type iteratorForInserirPermissoesHistoricas struct {
 	rows                 []InserirPermissoesHistoricasParams
