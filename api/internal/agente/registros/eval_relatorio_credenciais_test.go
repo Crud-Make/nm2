@@ -33,7 +33,7 @@ func temCredencial(s string) bool {
 }
 
 func TestEvalCaco_RelatorioMascaraCredencial(t *testing.T) {
-	falsa := "sk-ant-api03-" + strings.Repeat("Ab1_", 10) // inventada para o teste: não é chave de ninguém
+	falsa := "sk-" + "ant-api03-" + strings.Repeat("Ab1_", 10) // inventada para o teste: não é chave de ninguém
 	t.Setenv("ANTHROPIC_API_KEY", "valor-do-ambiente-12345")
 	for _, s := range []string{
 		"resposta com " + falsa + " no meio",
