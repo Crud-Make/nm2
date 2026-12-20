@@ -24,6 +24,8 @@ const (
 var (
 	// ErrDocumentoNaoAchado avisa que nem a base nem o Drive têm o documento pedido.
 	ErrDocumentoNaoAchado = errors.New("drive: documento não encontrado")
+	// ErrDocumentoSemAcesso avisa que a fonte existe, mas é de área que quem pede não tem (ou restrita à direção).
+	ErrDocumentoSemAcesso = errors.New("drive: sem acesso ao documento")
 	// ErrPulado avisa que o arquivo do Drive não entra na base (o motivo vem no erro).
 	ErrPulado = errors.New("drive: arquivo não importável")
 )
@@ -41,8 +43,10 @@ type Documento struct {
 }
 
 // LerDocumento devolve a parte (1..M) do texto extraído de um documento: por id da fonte, por id ou link de arquivo
-// do Drive (importado na hora se ainda não está na base) ou pelo nome.
-func (m *Modulo) LerDocumento(ctx context.Context, tenant pgtype.UUID, ref string, parte int) (Documento, error) {
+// do Drive (importado na hora se ainda não está na base) ou pelo nome. Só a fonte que quem pede pode ver, pelo mesmo
+// filtro de área e restrita_direcao do BuscarTrechos (spec 092, regra 1); a outra é ErrDocumentoSemAcesso.
+func (m *Modulo) LerDocumento(ctx context.Context, quem sessao.Identidade, ref string, parte int) (Documento, error) {
+	tenant, v := quem.TenantID, visaoDe(quem)
 	ref = strings.TrimSpace(ref)
 	var fonte pgtype.UUID
 	if fonte.Scan(ref) != nil {
@@ -53,7 +57,7 @@ func (m *Modulo) LerDocumento(ctx context.Context, tenant pgtype.UUID, ref strin
 		}
 		if !ok || (id == ref && errors.Is(err, ErrDocumentoNaoAchado)) { // id solto pode ser um nome de uma palavra
 			var cands []string
-			fonte, cands, err = m.fontePeloNome(ctx, tenant, ref)
+			fonte, cands, err = m.fontePeloNome(ctx, tenant, v, ref)
 			if len(cands) > 0 {
 				return Documento{Candidatos: cands}, nil
 			}
@@ -62,8 +66,25 @@ func (m *Modulo) LerDocumento(ctx context.Context, tenant pgtype.UUID, ref strin
 			return Documento{}, err
 		}
 	}
-	return m.lerParte(ctx, tenant, fonte, max(parte, 1))
+	return m.lerParte(ctx, tenant, v, fonte, max(parte, 1))
 }
+
+// visao é o que quem pede vê do acervo: a direção (admin) tudo; o resto, a fonte sem área e a das próprias áreas.
+type visao struct {
+	direcao bool
+	areas   []string
+}
+
+func visaoDe(quem sessao.Identidade) visao {
+	v := visao{direcao: quem.Papel == sessao.Admin, areas: quem.Areas}
+	if v.areas == nil {
+		v.areas = []string{} // o SQL compara com &&
+	}
+	return v
+}
+
+// sqlVisivel é o filtro de conhecimento/queries.sql BuscarTrechos, com a visão em $3 e $4.
+const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])`
 
 // idDeArquivo tira o id de /file/d/<id>, /document/d/<id> (e afins), open?id=<id> ou aceita o id solto.
 func idDeArquivo(ref string) (string, bool) {
@@ -142,22 +163,32 @@ func (m *Modulo) esperarIndexar(ctx context.Context, tenant, fonte pgtype.UUID) 
 	}
 }
 
-// fontePeloNome acha a fonte pelo nome (exato primeiro); várias parecidas viram candidatos.
-func (m *Modulo) fontePeloNome(ctx context.Context, tenant pgtype.UUID, nome string) (pgtype.UUID, []string, error) {
-	rows, err := m.pool.Query(ctx, `SELECT id, nome FROM fontes_conhecimento
-		WHERE tenant_id = $1 AND estado <> 'arquivada' AND nome ILIKE '%' || $2 || '%'
-		ORDER BY lower(nome) = lower($2) DESC, atualizada_em DESC LIMIT 20`, tenant, nome)
+// fontePeloNome acha a fonte pelo nome (exato primeiro) entre as que quem pede vê; várias parecidas viram candidatos.
+// A escondida nunca vira candidata (nem o nome dela); só ela bater é ErrDocumentoSemAcesso.
+func (m *Modulo) fontePeloNome(ctx context.Context, tenant pgtype.UUID, v visao, nome string) (pgtype.UUID, []string, error) {
+	rows, err := m.pool.Query(ctx, `SELECT f.id, f.nome, `+sqlVisivel+` FROM fontes_conhecimento f
+		WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND f.nome ILIKE '%' || $2 || '%'
+		ORDER BY `+sqlVisivel+` DESC, lower(f.nome) = lower($2) DESC, f.atualizada_em DESC LIMIT 20`, tenant, nome, v.direcao, v.areas)
 	if err != nil {
 		return pgtype.UUID{}, nil, fmt.Errorf("procurar documento: %w", err)
 	}
 	type achado struct {
-		ID   pgtype.UUID
-		Nome string
+		ID      pgtype.UUID
+		Nome    string
+		Visivel bool
 	}
 	as, err := pgx.CollectRows(rows, pgx.RowToStructByPos[achado])
 	if err != nil {
 		return pgtype.UUID{}, nil, fmt.Errorf("procurar documento: %w", err)
 	}
+	vistos := 0 // as visíveis vêm primeiro
+	for vistos < len(as) && as[vistos].Visivel {
+		vistos++
+	}
+	if len(as) > 0 && vistos == 0 {
+		return pgtype.UUID{}, nil, ErrDocumentoSemAcesso
+	}
+	as = as[:vistos]
 	switch {
 	case len(as) == 0:
 		return pgtype.UUID{}, nil, ErrDocumentoNaoAchado
@@ -172,17 +203,21 @@ func (m *Modulo) fontePeloNome(ctx context.Context, tenant pgtype.UUID, nome str
 }
 
 // lerParte junta, em ordem, os trechos da versão ativa da parte pedida, tirando a sobreposição entre eles.
-func (m *Modulo) lerParte(ctx context.Context, tenant, fonte pgtype.UUID, parte int) (Documento, error) {
+func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fonte pgtype.UUID, parte int) (Documento, error) {
 	d := Documento{FonteID: fonte.String(), Parte: parte}
 	var total int
-	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0)
+	var visivel bool
+	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0), `+sqlVisivel+`
 		FROM fontes_conhecimento f LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-		WHERE f.tenant_id = $1 AND f.id = $2`, tenant, fonte).Scan(&d.Nome, &d.Estado, &d.Motivo, &total)
+		WHERE f.tenant_id = $1 AND f.id = $2`, tenant, fonte, vis.direcao, vis.areas).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return d, ErrDocumentoNaoAchado
+		return Documento{}, ErrDocumentoNaoAchado
 	}
 	if err != nil {
-		return d, fmt.Errorf("ler documento: %w", err)
+		return Documento{}, fmt.Errorf("ler documento: %w", err)
+	}
+	if !visivel {
+		return Documento{}, ErrDocumentoSemAcesso
 	}
 	d.Partes = (total + trechosPorParte - 1) / trechosPorParte
 	if parte > d.Partes {

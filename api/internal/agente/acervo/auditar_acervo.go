@@ -8,6 +8,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // AuditarAcervo é a auditoria da base inteira do escritório (spec 091, item 8): só leitura, só contagens.
@@ -28,6 +29,10 @@ func (a *Agente) ComAuditoria(f AuditarBase) *Agente { a.auditoria = f; return a
 // chamarAuditoriaAcervo roda auditar_acervo; ok diz se a conta veio (conta como material achado).
 func (a *Agente) chamarAuditoriaAcervo(ctx context.Context, c ia.Chamada, p equipe.Pedido) (ia.Resultado, bool) {
 	t := p.Quem.TenantID
+	if p.Quem.Papel != sessao.Admin { // a auditoria é do acervo inteiro, com nomes de fontes de toda área (spec 092, regra 1)
+		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		return ia.Resultado{Conteudo: "Sem acesso: a auditoria do acervo inteiro é só da direção.", Erro: true}, false
+	}
 	r, err := a.auditoria(ctx, t)
 	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui auditar o acervo agora; diga isso à pessoa."), err == nil
 }

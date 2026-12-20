@@ -56,7 +56,7 @@ func Pedir(prompt string, fs []ia.Ferramenta, p Pedido) ia.Pedido {
 			"\n\n## Instruções deste agente\n" + prompt
 	}
 	return ia.Pedido{
-		Modelo: ia.ModeloConversa, Estavel: prompt, Mensagens: p.Mensagens, Ferramentas: fs, MaxTokens: MaxTokens,
+		Modelo: ia.ModeloConversa, Estavel: prompt + "\n\n" + ia.InstrucaoConteudo, Mensagens: p.Mensagens, Ferramentas: fs, MaxTokens: MaxTokens,
 		Volatil: "Agora: " + p.Agora.In(fusoSP).Format("02/01/2006 15:04") + " (horário de Brasília).",
 	}
 }
@@ -88,6 +88,23 @@ func Devolver(ctx context.Context, ferramenta string, tenant pgtype.UUID, v any,
 	Registrar(ctx, ferramenta, v, nil)
 	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "ok")
 	return ia.Resultado{Conteudo: string(b)}
+}
+
+// DevolverConteudo é o Devolver da ferramenta de leitura (documento, e-mail, conversa): o JSON vai ao modelo dentro do
+// delimitador <conteudo> e, se o texto traz ordem para a IA, grava também negada (instrucao_em_conteudo) e segue
+// tratando como dado (spec 092, regra 7).
+func DevolverConteudo(ctx context.Context, ferramenta string, tenant pgtype.UUID, origem string, v any, err error, frase string) ia.Resultado {
+	r := Devolver(ctx, ferramenta, tenant, v, err, frase)
+	if r.Erro {
+		return r
+	}
+	var ordem bool
+	r.Conteudo, ordem = ia.Conteudo(origem, r.Conteudo)
+	if ordem {
+		slog.WarnContext(ctx, "agente_interno.ferramenta", "ferramenta", ferramenta, "tenant_id", tenant.String(), "resultado", "instrucao_em_conteudo")
+		Negar(ctx, ferramenta, MotivoInstrucaoEmConteudo, []string{origem})
+	}
+	return r
 }
 
 // Recusar é a ferramenta desconhecida ou a entrada que não é o JSON do esquema. O nome da ferramenta desconhecida vem

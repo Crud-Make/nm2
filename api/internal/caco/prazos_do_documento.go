@@ -55,6 +55,8 @@ type Documentos struct {
 	Portas
 	// Pendentes devolve os documentos novos sem a marca de lidos, já com o texto.
 	Pendentes func(ctx context.Context) ([]Documento, error)
+	// Negar grava no registro do Caco a ordem para a IA achada no documento (spec 092, regra 7); nil só loga.
+	Negar func(ctx context.Context, tenant, usuario pgtype.UUID, ferramenta, motivo string, fontes []string)
 }
 
 // Work atende a interface do River; um documento com falha não derruba os outros.
@@ -110,9 +112,16 @@ func (w *Documentos) Ler(ctx context.Context, d Documento) error {
 func (w *Documentos) extrair(ctx context.Context, d Documento) ([]Acao, error) {
 	ctx, cancel := context.WithTimeout(ctx, ia.PrazoChamada)
 	defer cancel()
-	resp, err := w.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoesDocumento,
+	texto, ordem := ia.Conteudo("documento "+d.Nome, d.Texto)
+	if ordem { // segue como dado: o delimitador e a instrução do sistema seguram (spec 092, regra 7)
+		slog.WarnContext(ctx, "caco: ordem para a IA no documento", "tenant_id", d.Tenant.String())
+		if w.Negar != nil {
+			w.Negar(ctx, d.Tenant, d.Responsavel, "caco.prazos_do_documento", "instrucao_em_conteudo", []string{d.Nome})
+		}
+	}
+	resp, err := w.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoesDocumento + "\n\n" + ia.InstrucaoConteudo,
 		Ferramentas: Ferramentas[:2], MaxTokens: 2048,
-		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Documento " + d.Nome + ":\n" + d.Texto}}})
+		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}})
 	if err != nil {
 		return nil, fmt.Errorf("modelo do documento: %w", err)
 	}

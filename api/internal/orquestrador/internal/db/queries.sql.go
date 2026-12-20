@@ -656,8 +656,9 @@ func (q *Queries) GravarCacoFerramentaFeita(ctx context.Context, arg GravarCacoF
 
 const gravarConsultaAgenteInterno = `-- name: GravarConsultaAgenteInterno :exec
 
-INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes)
-VALUES ($1, $2, $3, $4, $5, $6::text[])
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes, motivo)
+VALUES ($1, $2, $3, $4, $5, $6::text[],
+        $7)
 `
 
 type GravarConsultaAgenteInternoParams struct {
@@ -667,6 +668,7 @@ type GravarConsultaAgenteInternoParams struct {
 	Resultado  string
 	Itens      int32
 	Fontes     []string
+	Motivo     pgtype.Text
 }
 
 // Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
@@ -678,6 +680,7 @@ func (q *Queries) GravarConsultaAgenteInterno(ctx context.Context, arg GravarCon
 		arg.Resultado,
 		arg.Itens,
 		arg.Fontes,
+		arg.Motivo,
 	)
 	return err
 }
@@ -844,17 +847,20 @@ func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemo
 }
 
 const listarConsultasAgenteInterno = `-- name: ListarConsultasAgenteInterno :many
-SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes
+SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes,
+       COALESCE(c.motivo, '')::text AS motivo
 FROM consultas_agente_interno c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
 WHERE c.tenant_id = $1
+  AND ($2::text IS NULL OR c.resultado = $2)
 ORDER BY c.criada_em DESC, c.id DESC
-LIMIT $2
+LIMIT $3
 `
 
 type ListarConsultasAgenteInternoParams struct {
-	TenantID pgtype.UUID
-	Limite   int32
+	TenantID  pgtype.UUID
+	Resultado pgtype.Text
+	Limite    int32
 }
 
 type ListarConsultasAgenteInternoRow struct {
@@ -864,10 +870,11 @@ type ListarConsultasAgenteInternoRow struct {
 	Resultado  string
 	Itens      int32
 	Fontes     []string
+	Motivo     string
 }
 
 func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarConsultasAgenteInternoParams) ([]ListarConsultasAgenteInternoRow, error) {
-	rows, err := q.db.Query(ctx, listarConsultasAgenteInterno, arg.TenantID, arg.Limite)
+	rows, err := q.db.Query(ctx, listarConsultasAgenteInterno, arg.TenantID, arg.Resultado, arg.Limite)
 	if err != nil {
 		return nil, err
 	}
@@ -882,6 +889,7 @@ func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarCo
 			&i.Resultado,
 			&i.Itens,
 			&i.Fontes,
+			&i.Motivo,
 		); err != nil {
 			return nil, err
 		}

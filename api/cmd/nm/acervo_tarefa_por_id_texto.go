@@ -62,19 +62,21 @@ type trechoDaFonte struct {
 }
 
 // sqlTrechosDaTarefa: trechos da versão ativa de fonte não arquivada, pela fonte e posição; o arquivo do Drive mais
-// recente da fonte (drive_arquivos não é único por fonte).
+// recente da fonte (drive_arquivos não é único por fonte). Só as fontes que quem pede vê, pelo filtro do BuscarTrechos
+// (spec 092, regra 1: marcas conhecimento.ComDirecao/ComAreas no ctx).
 const sqlTrechosDaTarefa = `SELECT f.id::text, f.nome, coalesce(d.arquivo_id, ''), coalesce(d.caminho, ''), t.conteudo
 	FROM trechos_conhecimento t
 	JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 	LEFT JOIN LATERAL (SELECT a.arquivo_id, a.caminho FROM drive_arquivos a
 		WHERE a.tenant_id = f.tenant_id AND a.fonte_id = f.id ORDER BY a.modificado_em DESC LIMIT 1) d ON true
 	WHERE t.tenant_id = $1 AND t.tarefa_id = $2 AND f.estado <> 'arquivada'
+		AND ($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])
 	ORDER BY f.nome, f.id, t.posicao`
 
 // textosNoAcervo junta os trechos de cada fonte, funde as fontes com o mesmo texto e aplica a cota a cada texto;
 // comRegistro lê o registro do texto pelo LerClickUp antes da cota.
 func textosNoAcervo(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string, comRegistro bool) ([]textoNoAcervo, error) {
-	rows, err := pool.Query(ctx, sqlTrechosDaTarefa, tenant, id)
+	rows, err := pool.Query(ctx, sqlTrechosDaTarefa, tenant, id, conhecimento.DaDirecao(ctx), conhecimento.AreasDe(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("trechos da tarefa: %w", err)
 	}

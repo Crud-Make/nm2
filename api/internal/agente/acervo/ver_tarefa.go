@@ -51,7 +51,7 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	}
 	ctx, cancelar := context.WithTimeout(ctx, limiteVerTarefa)
 	defer cancelar()
-	r, err := base(ctx, t, id)
+	r, err := base(daDirecao(ctx, p.Quem), t, id) // o texto do acervo só das fontes que quem pede vê (spec 092)
 	if errors.Is(err, ErrTarefaNaoEncontrada) {
 		naoAchada := map[string]string{"id": id, "resultado": "tarefa " + id + " não encontrada no NM nem no acervo"}
 		return equipe.Devolver(ctx, c.Nome, t, naoAchada, nil, ""), false
