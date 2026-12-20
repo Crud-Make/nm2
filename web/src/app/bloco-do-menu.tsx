@@ -96,7 +96,7 @@ function ItemDoBloco({
         className={cn(
           "relative flex h-8 items-center gap-2 overflow-hidden rounded-[10px] border border-transparent px-2 text-sm hover:bg-[var(--menu-acento)] focus-visible:ring-2 focus-visible:ring-[var(--menu-primaria)] focus-visible:outline-none",
           recolhido && "md:mx-auto md:size-9 md:justify-center md:px-0",
-          caco && "caco-aurora", // unslop-ignore: brilho animado no Caco, pedido do Thiago (20/12/2026, opção Aurora)
+          caco && "caco-aurora", // unslop-ignore: brilho neon animado no Caco, pedido do Thiago (20/12/2026, Aurora viva)
         )}
       >
         {caco ? <MarcaDoCaco /> : <Icone nome={item.icone} />}
