@@ -59,12 +59,12 @@ WHERE tenant_id = @tenant_id AND fonte = @fonte AND entidade = @entidade AND ref
 -- ---------------------------------------------------------------- carga
 
 -- name: InserirRegistrosHistoricos :copyfrom
-INSERT INTO registros_historicos_clickup (tenant_id, fotografia_id, id_externo, linha, dados, hash_linha_original,
-    hash_linha, campos_sanitizados, campos_ausentes, a_revisar, titulo, espaco, pasta, lista, status_historico,
+INSERT INTO registros_historicos_clickup (tenant_id, fotografia_id, id_externo, linha, dados, hmac_linha_original,
+    chave_hmac_versao, hash_linha, campos_sanitizados, campos_ausentes, a_revisar, titulo, espaco, pasta, lista, status_historico,
     prioridade_historica, inicio_texto, inicio_em, prazo_texto, prazo_em, arquivada_historico, metadados_parciais,
     link_original, fonte_origem, validacao_operacional, responsaveis)
-VALUES (@tenant_id, @fotografia_id, @id_externo, @linha, @dados, @hash_linha_original, @hash_linha,
-    @campos_sanitizados, @campos_ausentes, @a_revisar, @titulo, @espaco, @pasta, @lista, @status_historico,
+VALUES (@tenant_id, @fotografia_id, @id_externo, @linha, @dados, @hmac_linha_original, @chave_hmac_versao,
+    @hash_linha, @campos_sanitizados, @campos_ausentes, @a_revisar, @titulo, @espaco, @pasta, @lista, @status_historico,
     @prioridade_historica, @inicio_texto, @inicio_em, @prazo_texto, @prazo_em, @arquivada_historico,
     @metadados_parciais, @link_original, @fonte_origem, @validacao_operacional, @responsaveis);
 

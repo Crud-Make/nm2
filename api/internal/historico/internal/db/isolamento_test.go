@@ -29,7 +29,7 @@ func fotografiaDeTeste(t *testing.T, pool *pgxpool.Pool, sha string) (pgtype.UUI
 	var perms []InserirPermissoesHistoricasParams
 	for i, id := range []string{"abc", "def"} {
 		r := InserirRegistrosHistoricosParams{TenantID: tenant, FotografiaID: f.ID, IDExterno: id, Linha: int32(i + 1),
-			Dados: []byte("{}"), HashLinhaOriginal: strings.Repeat("b", 64), HashLinha: strings.Repeat("c", 64),
+			Dados: []byte("{}"), HmacLinhaOriginal: strings.Repeat("b", 64), ChaveHmacVersao: 1, HashLinha: strings.Repeat("c", 64),
 			CamposSanitizados: []string{}, CamposAusentes: []string{}, Espaco: pgtype.Text{String: "Jurídico", Valid: true}}
 		if id == "abc" {
 			r.Responsaveis = []string{}

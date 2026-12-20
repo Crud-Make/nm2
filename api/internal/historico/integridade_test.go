@@ -8,7 +8,7 @@ import (
 
 func TestLoteIntegro(t *testing.T) {
 	dados := arquivoSintetico()
-	l := lerLote(dados, esperadoDe(dados))
+	l := lerLote(dados, esperadoDe(dados), chaveHMACDeTeste(t))
 	r := l.relatorio
 	if len(r.Problemas) != 0 {
 		t.Fatalf("problemas: %+v", r.Problemas)
@@ -22,8 +22,8 @@ func TestLoteIntegro(t *testing.T) {
 		reg[x.idExterno] = x
 	}
 	conferirLacunasLote(t, reg)
-	if reg["t1"].hashOriginal != sha256Hex(dividirLinhas(dados)[0]) {
-		t.Error("hash_linha_original tem de ser dos bytes crus")
+	if reg["t1"].hmacOriginal != hmacHex(l.chaveHMAC, dividirLinhas(dados)[0]) {
+		t.Error("hmac_linha_original tem de ser dos bytes crus, com a chave")
 	}
 }
 
@@ -87,7 +87,7 @@ func TestLoteRejeita(t *testing.T) {
 	}
 	for nome, c := range casos {
 		dados := []byte(c.arquivo)
-		r := lerLote(dados, esperadoDe(dados)).relatorio
+		r := lerLote(dados, esperadoDe(dados), chaveHMACDeTeste(t)).relatorio
 		if len(r.Problemas) == 0 || r.Problemas[0].Campo != c.campo {
 			t.Errorf("%s: problemas %+v", nome, r.Problemas)
 		}
@@ -104,7 +104,7 @@ func TestLoteConfereHashes(t *testing.T) {
 	} {
 		x := e
 		mudar(&x)
-		if r := lerLote(dados, x).relatorio; len(r.Problemas) != 1 {
+		if r := lerLote(dados, x, chaveHMACDeTeste(t)).relatorio; len(r.Problemas) != 1 {
 			t.Errorf("%s: %+v", nome, r.Problemas)
 		}
 	}
@@ -112,7 +112,7 @@ func TestLoteConfereHashes(t *testing.T) {
 
 func TestSanitizacaoNaoVaza(t *testing.T) {
 	dados := arquivoSintetico()
-	l := lerLote(dados, esperadoDe(dados))
+	l := lerLote(dados, esperadoDe(dados), chaveHMACDeTeste(t))
 	for _, r := range l.registros {
 		for _, proibido := range []string{senhaFalsa, chaveFalsa} {
 			if bytes.Contains(r.dados, []byte(proibido)) || bytes.Contains(r.metadados, []byte(proibido)) ||

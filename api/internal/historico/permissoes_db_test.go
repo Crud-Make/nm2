@@ -39,7 +39,7 @@ func permDeTesteEscritorio(t *testing.T, pool *pgxpool.Pool) permEscritorio {
 		encode(sha256(uuidv7()::text::bytea), 'hex'), 10, 3, 3, 'c') RETURNING id`, e.adm.TenantID)
 	for i, r := range [][3]any{{"r1", "Petição", "aberta"}, {"r2", nil, semValorNaOrigem}, {"r3", "Recurso", "feito"}} {
 		if _, err := pool.Exec(ctx, `INSERT INTO registros_historicos_clickup (tenant_id, fotografia_id, id_externo, linha,
-			dados, hash_linha_original, hash_linha, titulo, status_historico, lista) VALUES ($1, $2, $3, $4, '{}',
+			dados, hmac_linha_original, hash_linha, titulo, status_historico, lista) VALUES ($1, $2, $3, $4, '{}',
 			repeat('a', 64), repeat('b', 64), $5, $6, 'Prazos')`, e.adm.TenantID, e.foto, r[0], i+1, r[1], r[2]); err != nil {
 			t.Fatal(err)
 		}

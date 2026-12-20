@@ -114,7 +114,8 @@ func (r iteratorForInserirRegistrosHistoricos) Values() ([]interface{}, error) {
 		r.rows[0].IDExterno,
 		r.rows[0].Linha,
 		r.rows[0].Dados,
-		r.rows[0].HashLinhaOriginal,
+		r.rows[0].HmacLinhaOriginal,
+		r.rows[0].ChaveHmacVersao,
 		r.rows[0].HashLinha,
 		r.rows[0].CamposSanitizados,
 		r.rows[0].CamposAusentes,
@@ -144,5 +145,5 @@ func (r iteratorForInserirRegistrosHistoricos) Err() error {
 
 // ---------------------------------------------------------------- carga
 func (q *Queries) InserirRegistrosHistoricos(ctx context.Context, arg []InserirRegistrosHistoricosParams) (int64, error) {
-	return q.db.CopyFrom(ctx, []string{"registros_historicos_clickup"}, []string{"tenant_id", "fotografia_id", "id_externo", "linha", "dados", "hash_linha_original", "hash_linha", "campos_sanitizados", "campos_ausentes", "a_revisar", "titulo", "espaco", "pasta", "lista", "status_historico", "prioridade_historica", "inicio_texto", "inicio_em", "prazo_texto", "prazo_em", "arquivada_historico", "metadados_parciais", "link_original", "fonte_origem", "validacao_operacional", "responsaveis"}, &iteratorForInserirRegistrosHistoricos{rows: arg})
+	return q.db.CopyFrom(ctx, []string{"registros_historicos_clickup"}, []string{"tenant_id", "fotografia_id", "id_externo", "linha", "dados", "hmac_linha_original", "chave_hmac_versao", "hash_linha", "campos_sanitizados", "campos_ausentes", "a_revisar", "titulo", "espaco", "pasta", "lista", "status_historico", "prioridade_historica", "inicio_texto", "inicio_em", "prazo_texto", "prazo_em", "arquivada_historico", "metadados_parciais", "link_original", "fonte_origem", "validacao_operacional", "responsaveis"}, &iteratorForInserirRegistrosHistoricos{rows: arg})
 }

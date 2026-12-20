@@ -41,6 +41,9 @@ type Config struct {
 	LoginRapidoEmail     string   // opcional: login sem e-mail entra como este usuário (spec 058); vazio, login sem e-mail dá 401
 	// LoginSoUsuario é o LOGIN_SO_USUARIO (spec 058, parte B): nome → e-mail, em minúsculas; vazio, o modo fica desligado.
 	LoginSoUsuario map[string]string
+	// HistoricoHMACChave é a HISTORICO_HMAC_CHAVE decodificada (spec 094): HMAC da linha original do histórico,
+	// separada da CHAVE_CIFRA; vazia, a carga do histórico falha fechado; nunca no log.
+	HistoricoHMACChave []byte
 }
 
 // Carregar recebe getenv injetado para o teste não depender do ambiente do processo.
@@ -79,6 +82,10 @@ func Carregar(getenv func(string) string) (Config, error) {
 	}
 	c.IATetoMensalDolares = teto
 	c.LoginSoUsuario, err = loginSoUsuario(getenv("LOGIN_SO_USUARIO"))
+	if err != nil {
+		return Config{}, err
+	}
+	c.HistoricoHMACChave, err = historicoHMAC(getenv("HISTORICO_HMAC_CHAVE"), c.ChaveCifra)
 	if err != nil {
 		return Config{}, err
 	}

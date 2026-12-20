@@ -39,7 +39,10 @@ func (e *ErrCargaRejeitada) Error() string {
 // Carregar confere, sanitiza e grava a versão nova numa transação; o mesmo sha256 (ou a mesma Idempotency-Key)
 // devolve a que já existe com nova=false. O original vai cifrado para o disco antes do commit (cenários 1 a 10).
 func (m *Modulo) Carregar(ctx context.Context, quem sessao.Identidade, e Envio) (Relatorio, bool, error) {
-	l := lerLote(e.Arquivo, e.Esperado)
+	if len(m.hmac) == 0 { // falha fechado: sem a chave nada grava, e nunca cai de volta no sha256 cru
+		return Relatorio{}, false, ErrSemChaveHMAC
+	}
+	l := lerLote(e.Arquivo, e.Esperado, m.hmac)
 	if len(l.relatorio.Problemas) > 0 {
 		l.relatorio.Fotografia = fotografiaRejeitada(e, l.relatorio)
 		return Relatorio{}, false, &ErrCargaRejeitada{Relatorio: l.relatorio}

@@ -30,7 +30,7 @@ func revisaoRegistroSanitizado(t *testing.T, e permEscritorio) {
 	ctx := t.Context()
 	pool := testebanco.Pool(t)
 	if _, err := pool.Exec(ctx, `INSERT INTO registros_historicos_clickup (tenant_id, fotografia_id, id_externo, linha, dados,
-		hash_linha_original, hash_linha, titulo, metadados_parciais, campos_sanitizados, a_revisar) VALUES ($1, $2, 's1', 9,
+		hmac_linha_original, hash_linha, titulo, metadados_parciais, campos_sanitizados, a_revisar) VALUES ($1, $2, 's1', 9,
 		'{}', repeat('a', 64), repeat('c', 64), $3, $4, $5, true)`, e.adm.TenantID, e.foto, dados["titulo"], meta,
 		append(s.campos, "caminho_que_nao_existe")); err != nil {
 		t.Fatal(err)
