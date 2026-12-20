@@ -11,13 +11,15 @@ import (
 // Conferência por papel (revisão da Fase 2, achados 1 a 5): número citado como contagem só vale se a ferramenta o
 // devolveu como total ou contagem; nome citado como responsável só vale se veio como responsável.
 var (
-	reNumero      = `(\d{1,3}(?:\.\d{3})+|\d+|(?:` + palavrasExtenso() + `)(?: e (?:` + palavrasExtenso() + `))*)`
+	reNumero      = `(\d{1,3}(?:\.\d{3})+|\d+|(?:` + palavrasExtenso() + `|mil)(?:(?: e | )(?:` + palavrasExtenso() + `|mil))*)`
 	reAntesDoNum  = regexp.MustCompile(`\b(total(?: de| e| sao| foi| geral)?|ao todo|ha|sao|existem|temos|tem|somam|soma)\s*:?\s+` + reNumero + `\b`)
-	reDepoisDoNum = regexp.MustCompile(`\b` + reNumero + `\s+(tarefas?|registros?|itens|item)\b`)
-	reNoTotal     = regexp.MustCompile(`\b(no total|ao todo|no geral|total geral|totaliza)`)
-	reFrase       = regexp.MustCompile(`[.!?;]+(?:\s|$)|\n`)
-	reNomeResp    = `(\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3})`
-	reResponsavel = []*regexp.Regexp{
+	reDepoisDoNum = regexp.MustCompile(`\b` + reNumero + `\s+(?:\p{L}+\s+)?(` + palavrasDeQuantidade + `)\b`)
+	// palavrasDeQuantidade são os substantivos que fazem do número que vem antes uma contagem.
+	palavrasDeQuantidade = `tarefas?|registros?|itens|item|casos?|clientes?|processos?|pendencias?|demandas?|atividades?`
+	reNoTotal            = regexp.MustCompile(`\b(no total|ao todo|no geral|total geral|totaliza)`)
+	reFrase              = regexp.MustCompile(`[.!?;]+(?:\s|$)|\n`)
+	reNomeResp           = `(\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3})`
+	reResponsavel        = []*regexp.Regexp{
 		regexp.MustCompile(`\bresponsave(?:l|is)(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp),
 		regexp.MustCompile(`\batribuid[ao]s?[ \t]+(?:a|ao|para)[ \t]+` + reNomeResp),
 		regexp.MustCompile(`\b(?:a cargo de|sob responsabilidade de|cuidad[ao]s? por|com)[ \t]+` + reNomeResp),
@@ -84,35 +86,58 @@ func contagemDevolvida(s string, doTotal bool, c *colhido) bool {
 
 // responsaveisConferem: todo nome depois de "responsável é", "atribuída a", "com", "a cargo de" (uma ou mais
 // palavras, qualquer caixa) tem de casar, palavra a palavra, com um responsável devolvido; "com Ana" vale para
-// "Ana Souza", "com Ana Lima" não. Depois de "com" ou "responsável", palavra comum (prazo, status, o, a) não é nome.
+// "Ana Souza", "com Ana Lima" não. Depois de "com" ou "responsável", palavra comum (prazo, status, o, a) ou de um
+// espaço, lista ou status devolvido não é nome; "com Ana Souza e Joana" confere os dois nomes.
 func responsaveisConferem(t string, c *colhido) bool {
 	for _, re := range reResponsavel {
 		for _, m := range re.FindAllStringSubmatch(t, -1) {
-			nome := palavrasDoNome(m[1])
-			if len(nome) > 0 && !slices.ContainsFunc(c.responsaveis, func(r string) bool { return casaNome(nome, strings.Fields(r)) }) {
-				return false
+			for _, nome := range nomesDoCandidato(m[1], c) {
+				if !slices.ContainsFunc(c.responsaveis, func(r string) bool { return casaNome(nome, strings.Fields(r)) }) {
+					return false
+				}
 			}
 		}
 	}
 	return true
 }
 
-// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum; se começa com palavra comum
-// ou dígito, não é nome.
-func palavrasDoNome(s string) []string {
+// nomesDoCandidato separa o candidato em "e" e devolve cada nome não vazio.
+func nomesDoCandidato(s string, c *colhido) [][]string {
+	var nomes [][]string
+	parte := []string{}
+	for _, p := range append(strings.Fields(s), "e") {
+		if p != "e" {
+			parte = append(parte, p)
+			continue
+		}
+		if nome := palavrasDoNome(parte, c); len(nome) > 0 {
+			nomes = append(nomes, nome)
+		}
+		parte = []string{}
+	}
+	return nomes
+}
+
+// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, verbo comum, rótulo devolvido
+// ou dígito; se começa com uma delas, não é nome.
+func palavrasDoNome(ps []string, c *colhido) []string {
 	var nome []string
-	ps := strings.Fields(s)
 	for len(ps) > 1 && slices.Contains([]string{"o", "a", "os", "as"}, ps[0]) {
 		ps = ps[1:]
 	}
 	for _, p := range ps {
-		if slices.Contains(naoNome, p) || strings.IndexFunc(p, unicode.IsDigit) >= 0 {
+		if slices.Contains(naoNome, p) || slices.Contains(verbosDeResponsavel, p) || slices.Contains(verbosComuns, p) ||
+			c.ehRotulo(p) || strings.IndexFunc(p, unicode.IsDigit) >= 0 {
 			break
 		}
 		nome = append(nome, p)
 	}
 	return nome
 }
+
+// verbosComuns encerram o nome depois de "e" ("com Ana Souza e vence amanhã").
+var verbosComuns = strings.Fields(`vence vencem venceu vencia sao foi sera era estao ficam aguarda aguardam precisa precisam
+	deve devem segue seguem continua continuam`)
 
 // casaNome: um é prefixo, palavra a palavra, do outro.
 func casaNome(nome, resp []string) bool {

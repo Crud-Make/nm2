@@ -139,7 +139,7 @@ func TestDevolver_ErrosDoModulo(t *testing.T) {
 		motivo string
 		frase  string
 	}{
-		{historico.ErrFiltroAmbiguo{Campo: "listas", Candidatos: []string{"Lista A", "Lista B"}}, MotivoFiltroAmbiguo, "Lista A; Lista B"},
+		{historico.ErrFiltroAmbiguo{Campo: "listas", Candidatos: []string{"Lista A", "Lista B"}}, MotivoFiltroAmbiguo, `["Lista A","Lista B"]`},
 		{historico.ErrPermissoesMudaram, MotivoPermissoesMudaram, "do início"},
 		{historico.ErrCursorInvalido, MotivoCursorInvalido, "sem cursor"},
 		{historico.ErrDesligada, MotivoDesligada, "desativada"},

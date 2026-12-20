@@ -108,7 +108,13 @@ func (n *Interno) encaminhar(ctx context.Context, tenant pgtype.UUID, dominio, p
 	return dominioAcervo, true
 }
 
-var rePerguntaDeContagem = regexp.MustCompile(`(?i)\b(quantas|quantos|quantidade|total de|n[uú]mero de|contagem|contar|conte)\b`)
+// rePerguntaDeContagem: as palavras de contagem e de quantidade (etapa complementar da Fase 2, item 5, acrescentou
+// "muita tarefa", "é muita coisa", "volume de", "quanto tem de", "tantas"). Go não trata acento em \b, por isso os
+// grupos com vogal acentuada vão explícitos.
+var rePerguntaDeContagem = regexp.MustCompile(`(?i)\b(quantas|quantos|quantidade|total de|totais|n[uú]mero de|contagem|` +
+	`contar|conte|volume|tantas|tantos|quanto (?:tem|t[eê]m|h[aá]|existe|sobra|falta|resta|deu|d[aá])|` +
+	`muit[oa]s? (?:tarefa|coisa|registro|caso|processo|cliente|pend[eê]ncia|demanda|prazo|item|itens)|` +
+	`mais de [0-9]+|menos de [0-9]+)`)
 
 // perguntaDeContagem é o detector por palavras da pergunta de contagem ou quantidade (spec 094, cenário 32).
 func perguntaDeContagem(pergunta string) bool { return rePerguntaDeContagem.MatchString(pergunta) }
