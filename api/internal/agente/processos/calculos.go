@@ -30,7 +30,7 @@ var (
 	FazerCalculo = ia.Ferramenta{Nivel: 2, Nome: "fazer_calculo",
 		Descricao: "Faz o cálculo do tipo pedido com o formulário preenchido e grava; os números vêm só do motor",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tipo","formulario"],"properties":{
-		"tipo":{"type":"string","enum":["previdenciario_atrasados"]},
+		"tipo":{"type":"string","enum":["previdenciario_atrasados","alimentos_atrasados","civel_atualizacao"]},
 		"formulario":{"type":"object","additionalProperties":true,"description":"valores pela chave de cada campo do catálogo; moeda e decimal como texto com ponto (\"1234.56\"), data AAAA-MM-DD, mês AAAA-MM, lista como array de objetos"},
 		"observacoes":{"type":"string","maxLength":4000,"description":"as observações da pessoa, como ela escreveu"},
 		"ajustesDoCaco":{"type":"array","maxItems":50,"description":"cada campo que você mudou por causa das observações","items":{"type":"object","additionalProperties":false,"required":["campo","para","trecho"],"properties":{
@@ -58,7 +58,7 @@ var (
 var FerramentasDeCalculo = []ia.Ferramenta{ListarTiposDeCalculo, FazerCalculo, VerCalculo, ListarCalculos, AnexarCalculoAoProcesso}
 
 // tiposDoCatalogo é o enum de tipo do POST /v1/calculos no contrato (etapa 1; os demais entram nas etapas 2 a 4).
-var tiposDoCatalogo = map[string]bool{"previdenciario_atrasados": true}
+var tiposDoCatalogo = map[string]bool{"previdenciario_atrasados": true, "alimentos_atrasados": true, "civel_atualizacao": true}
 
 const promptCalculos = `
 Cálculos judiciais (atrasados do INSS e, quando estiverem no catálogo, alimentos, cível, trabalhista e criminal):
