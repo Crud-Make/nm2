@@ -1,0 +1,160 @@
+package registros
+
+import (
+	"encoding/json"
+	"fmt"
+	"maps"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// TituloFontes abre o rodapé de rastreio, que o código escreve e o modelo nunca (contrato da correção do CACO).
+const TituloFontes = "Fontes:"
+
+// fonte é uma consulta com resultado, na ordem das chamadas: o que o rodapé e a resposta montada citam.
+type fonte struct {
+	ferramenta, base, filtros, agrupado string
+	total                               *int
+	foto, assinatura                    string
+	dado                                json.RawMessage
+}
+
+// anotarFonte guarda a consulta de contar, listar ou reconciliar; consulta igual a uma já guardada não repete.
+func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo string) {
+	if nome != ContarRegistros.Nome && nome != ListarRegistros.Nome && nome != ReconciliarFotografia.Nome {
+		return
+	}
+	var e struct {
+		Base       string         `json:"base"`
+		Filtros    map[string]any `json:"filtros"`
+		AgruparPor string         `json:"agruparPor"`
+		Categoria  string         `json:"categoria"`
+	}
+	_ = json.Unmarshal(entrada, &e) // entrada já validada pela ferramenta
+	var r struct {
+		Total      *int   `json:"total"`
+		Base       string `json:"base"`
+		Assinatura string `json:"assinatura"`
+		Fotografia *struct {
+			Sha256 string `json:"sha256"`
+		} `json:"fotografia"`
+	}
+	if json.Unmarshal([]byte(conteudo), &r) != nil {
+		return
+	}
+	f := fonte{ferramenta: nome, base: baseExibida(r.Base, e.Base), filtros: filtrosExibidos(e.Filtros),
+		agrupado: e.AgruparPor, total: r.Total, assinatura: curto(r.Assinatura), dado: json.RawMessage(conteudo)}
+	if nome == ReconciliarFotografia.Nome && e.Categoria != "" {
+		f.filtros = "categoria=" + e.Categoria
+	}
+	if r.Fotografia != nil {
+		f.foto = curto(r.Fotografia.Sha256)
+	}
+	if !slices.ContainsFunc(c.fontes, func(x fonte) bool { return x.linha(true) == f.linha(true) }) {
+		c.fontes = append(c.fontes, f)
+	}
+}
+
+// linha é a linha do rodapé sem o número; a fotografia só vai para o admin.
+func (f fonte) linha(admin bool) string {
+	partes := []string{f.ferramenta, f.base, "filtros: " + f.filtros}
+	if f.agrupado != "" {
+		partes = append(partes, "agrupado por "+f.agrupado)
+	}
+	if f.total != nil {
+		partes = append(partes, fmt.Sprintf("total %d", *f.total))
+	}
+	if admin && f.foto != "" {
+		partes = append(partes, "fotografia "+f.foto)
+	}
+	if f.assinatura != "" {
+		partes = append(partes, "assinatura "+f.assinatura)
+	}
+	return strings.Join(partes, " · ")
+}
+
+// comFontes termina a resposta com o rodapé das consultas que deram resultado; sem nenhuma, o texto fica como veio.
+func comFontes(texto string, papel sessao.Papel, c *colhido) string {
+	if len(c.fontes) == 0 {
+		return texto
+	}
+	linhas := []string{strings.TrimSpace(texto), "", TituloFontes}
+	for i, f := range c.fontes {
+		linhas = append(linhas, fmt.Sprintf("[%d] %s", i+1, f.linha(papel == sessao.Admin)))
+	}
+	return strings.Join(linhas, "\n")
+}
+
+func baseExibida(doResultado, daEntrada string) string {
+	if doResultado == "" {
+		doResultado = daEntrada
+	}
+	if doResultado == "atual" {
+		return "base atual"
+	}
+	return "base histórica"
+}
+
+// filtrosExibidos escreve chave=valor em ordem de chave, separados por "; "; lista separada por ", ".
+func filtrosExibidos(fs map[string]any) string {
+	var partes []string
+	for _, k := range slices.Sorted(maps.Keys(fs)) {
+		if v := valorExibido(fs[k]); v != "" {
+			partes = append(partes, k+"="+v)
+		}
+	}
+	if len(partes) == 0 {
+		return "sem filtros"
+	}
+	return strings.Join(partes, "; ")
+}
+
+func valorExibido(v any) string {
+	switch x := v.(type) {
+	case []any:
+		var vs []string
+		for _, e := range x {
+			vs = append(vs, fmt.Sprint(e))
+		}
+		return strings.Join(vs, ", ")
+	case map[string]any: // prazo e início: {de, ate}
+		var vs []string
+		for _, k := range []string{"de", "ate"} {
+			if s, ok := x[k].(string); ok && s != "" {
+				vs = append(vs, map[string]string{"de": "de ", "ate": "até "}[k]+s)
+			}
+		}
+		return strings.Join(vs, " ")
+	case nil:
+		return ""
+	}
+	return fmt.Sprint(v)
+}
+
+func curto(h string) string {
+	h = strings.ToLower(h)
+	if len(h) > 12 {
+		return h[:12]
+	}
+	return h
+}
+
+var (
+	reLinhaRastreio = regexp.MustCompile(`(?im)^[\s*_>-]*(fotografia|assinatura|sha256)\b[^\n]*\b[0-9a-f]{6,64}\b[^\n]*$`)
+	reRastreio      = regexp.MustCompile(`(?i)(?:\s+(?:na|da|com|e|pela)\b)?\s*[(\[,;·]?\s*\b(fotografia|assinatura|sha256)\b[^\n]{0,40}?\b[0-9a-f]{6,64}\b[)\]]?`)
+	reFontesModelo  = regexp.MustCompile(`(?im)^[\s*_]*fontes:?[\s*_]*$(\n[\s-]*\[\d+\][^\n]*)*`)
+	reLinhasVazias  = regexp.MustCompile(`\n{3,}`)
+	rePontoDobrado  = regexp.MustCompile(`([^.])\.\.(\s|$)`)
+)
+
+// semRastreio tira do texto do modelo a fotografia, a assinatura e o rodapé que ele escreveu: quem os escreve é o código.
+func semRastreio(t string) string {
+	t = reFontesModelo.ReplaceAllString(t, "")
+	t = reLinhaRastreio.ReplaceAllString(t, "")
+	t = reRastreio.ReplaceAllString(t, "")
+	t = rePontoDobrado.ReplaceAllString(strings.ReplaceAll(t, " .", "."), "$1.$2")
+	return strings.TrimSpace(reLinhasVazias.ReplaceAllString(t, "\n\n"))
+}

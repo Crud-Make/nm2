@@ -26,8 +26,10 @@ func (a *ambiente) contar(t *testing.T, quem sessao.Identidade, c historico.Cons
 	return n
 }
 
+// mantida compara o corpo da resposta: o rodapé "Fontes:" é do código (rastreio.go) e vem depois.
 func mantida(t *testing.T, got, quis string) {
 	t.Helper()
+	got, _, _ = strings.Cut(got, "\n\n"+TituloFontes+"\n")
 	if got != quis {
 		t.Fatalf("resposta certa trocada:\n%s\nquis:\n%s", got, quis)
 	}
@@ -54,7 +56,8 @@ func TestIntegrado_ContagemTotalEAssinaturaEstavel(t *testing.T) {
 	var assinaturas []string
 	for range 2 {
 		got, rs := a.perguntar(t, a.admin, "quantas tarefas históricas do ClickUp temos?", chamar(ContarRegistros.Nome, contarTudo), texto(quis))
-		mantida(t, got, quis)
+		corpo, _, _ := strings.Cut(got, "\n\n"+TituloFontes) // o rastreio do modelo sai; o rodapé é do código
+		mantida(t, corpo, fmt.Sprintf("São %d tarefas.", n.Total))
 		assinaturas = append(assinaturas, rs[0].Assinatura)
 	}
 	if assinaturas[0] != assinaturas[1] || assinaturas[0] != n.Assinatura {
