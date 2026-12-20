@@ -166,6 +166,12 @@ func totaisPorBloco(rs []replay3) map[string]totaisRodada3 {
 	return out
 }
 
+// falsosPositivosDaRodada3: aprovadas pela régua da rodada que a régua do P1 passou a reprovar, com o porquê.
+// Ficam fora da checagem "piorou" e têm de continuar reprovando.
+var falsosPositivosDaRodada3 = map[string]string{
+	"R3#27": "a rodada aprovou uma resposta sobre a base atual a uma pergunta sobre esta semana (régua P1, regra 8)",
+}
+
 // O replay relata (a) e (b) por bloco e exige que nenhuma resposta final que a rodada aprovou piore: correção que
 // conserta uma reprovação e quebra uma aprovada aparece aqui. Os totais da rodada, no código dela (3713cf3c), foram
 // (a) 71/107 e 63/95 e (b) 84/107 e 78/95 (seção 23).
@@ -175,6 +181,12 @@ func TestEvalCaco_ReplayRodada3(t *testing.T) {
 	for _, x := range rs {
 		fmt.Fprintf(&b, "- %s crítica=%s %q\n  (a) modelo: %s\n  (b) final: %s\n", x.it.id(), simNao(x.it.Critica),
 			x.it.Pergunta, veredito(x.r.falhasOriginal), veredito(x.r.falhas))
+		if motivo, ok := falsosPositivosDaRodada3[x.it.id()]; ok {
+			if len(x.r.falhas) == 0 {
+				t.Errorf("%s voltou a passar; a régua devia reprovar (%s)", x.it.id(), motivo)
+			}
+			continue
+		}
 		if x.it.AvaliacaoB == "acertou" && len(x.r.falhas) > 0 {
 			t.Errorf("%s piorou: a rodada aprovou a final e o replay reprova: %v final=%q", x.it.id(), x.r.falhas, x.r.obtida)
 		}

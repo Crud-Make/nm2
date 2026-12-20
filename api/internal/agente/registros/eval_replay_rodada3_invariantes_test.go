@@ -2,7 +2,6 @@ package registros
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -65,7 +64,6 @@ func valoresDe(es []evidencia3, dim string) []string {
 	return out
 }
 
-var reMarcadorFonte = regexp.MustCompile(`\[\d+\]`)
 
 // corpoSemMarcador é o corpo da resposta sem o rodapé e sem os "[n]" (que não são total).
 func corpoSemMarcador(final string) string {

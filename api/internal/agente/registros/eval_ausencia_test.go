@@ -21,7 +21,7 @@ const (
 // marcaDe diz se o texto (normal) é da classe de ausência.
 var marcaDe = map[string]func(baixo string) bool{
 	ausInexistente: func(b string) bool { return strings.HasPrefix(b, normal("Sem informação: o campo")) },
-	ausVazio:       func(b string) bool { return strings.Contains(b, "nao tem") && strings.Contains(b, "preenchido") },
+	ausVazio:       func(b string) bool { return strings.Contains(b, "nao tem") && (strings.Contains(b, "preenchido") || strings.Contains(b, "preenchida")) },
 	ausNaoAchado: func(b string) bool {
 		return strings.Contains(b, normal("não foi localizada nos registros que você pode ver"))
 	},
