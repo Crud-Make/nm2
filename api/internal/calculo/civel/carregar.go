@@ -58,7 +58,11 @@ func pedidos(c Criterios, de, ate time.Time) []pedido {
 	if c.Regime == RegimeTitulo {
 		out = juntar(out, serieDoIndice[c.CorrecaoTitulo], mesDe(de), ultimoCorr)
 	} else {
-		out = juntar(out, serieDoIndice[c.CorrecaoAntes], mesDe(de), min(ultimoCorr, mesIPCA-1))
+		// o índice antes dos juros só vale se o saldo tiver correção antes dos juros: falta só acusada no Atualizar
+		if ps := juntar(nil, serieDoIndice[c.CorrecaoAntes], mesDe(de), min(ultimoCorr, mesIPCA-1)); len(ps) > 0 {
+			ps[0].opcional = true
+			out = append(out, ps[0])
+		}
 		out = juntar(out, motor.SerieIPCA, max(mesDe(de), mesIPCA), ultimoCorr)
 	}
 	todo := intervalo{de, ate}
@@ -77,7 +81,7 @@ func juntar(ps []pedido, serie string, de, ate mes) []pedido {
 	if serie == "" || de > ate {
 		return ps
 	}
-	return append(ps, pedido{serie, de, ate})
+	return append(ps, pedido{serie: serie, de: de, ate: ate})
 }
 
 func juntarDias(ps []pedido, serie string, i intervalo) []pedido {
