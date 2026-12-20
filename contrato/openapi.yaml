@@ -3181,6 +3181,7 @@ components:
               numero: { type: string, description: "ex.: Art. 186" }
               texto: { type: string }
         resposta: { type: string, description: "resposta da IA ou o 'não encontrei'; ausente quando a IA não respondeu" }
+        fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "páginas oficiais que a busca na web leu (planalto.gov.br e afins); sem artigo no banco, a resposta vem só delas (spec 093)" }
         motivoIA:
           type: string
           enum: [chave_invalida, sem_credito, limite, falha]
@@ -3212,6 +3213,7 @@ components:
         tipoDocumento: { type: string, description: "tipo fino (Petição inicial, Procuração, Ofício...); ausente nos gerados de modelo antigos (spec 090)" }
         area: { type: string }
         origem: { type: string, enum: [modelo, caco], description: "modelo com marcadores ou redigido pelo Caco (spec 090)" }
+        fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "só na resposta da redação pelo Caco: sites oficiais consultados na web; não fica gravado (spec 093)" }
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
@@ -18905,6 +18907,55 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
         "504": { $ref: "#/components/responses/Problema" }
+  /v1/documentos-producao/{id}/ajustar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: ajustarDocumentoProducao
+      summary: "O Caco ajusta o documento inteiro pelo pedido da pessoa (\"corrija o valor da causa\", \"tire o pedido de tutela\"); devolve a proposta sem gravar: a pessoa confere e aplica pelo salvar (spec 093, parte D)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 8192, timeout: "120s" }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "é o pedido de correção da pessoa no editor; o agente redige o documento inteiro por redigir_documento"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [instrucao]
+              properties:
+                instrucao: { type: string, minLength: 1, maxLength: 2000, description: "o que está errado e como deve ficar; só espaços = 422" }
+            example: { instrucao: "O valor da causa é R$ 15.000,00 e tire o pedido de justiça gratuita" }
+      responses:
+        "200":
+          description: "Proposta do documento inteiro ajustado; nada gravado"
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [conteudo, versao, fontes]
+                properties:
+                  conteudo: { type: string, description: "o documento inteiro já ajustado, no mesmo formato do conteudo do DocumentoProducao" }
+                  versao: { type: integer, description: "versão do documento que a proposta ajustou; vai no PUT de salvar (versão velha = 409)" }
+                  resumo: { type: string, maxLength: 500, description: "uma frase do que mudou" }
+                  fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "sites oficiais consultados (spec 093)" }
+                  pesquisaWebIndisponivel: { type: boolean }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "402": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+        "504": { $ref: "#/components/responses/Problema" }
   /v1/documentos-producao/{id}/docx:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -19176,9 +19227,11 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [resposta]
+                required: [resposta, fontes]
                 properties:
                   resposta: { type: string }
+                  fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "sites oficiais (planalto, tribunais, CNJ, Senado, Câmara, LexML) que a busca na web leu para a resposta; vazia quando não buscou (spec 093)" }
+                  pesquisaWebIndisponivel: { type: boolean, description: "true quando a busca na web não rodou (desligada na conta ou falhou); a resposta veio só do conhecimento do modelo (spec 093)" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }

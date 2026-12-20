@@ -43,7 +43,7 @@ func (s *IAJuridica) perguntarHTTP(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		falhar(w, r, "ia jurídica", err)
 	default:
-		responder(w, http.StatusOK, map[string]string{"resposta": resposta})
+		responder(w, http.StatusOK, resposta)
 	}
 }
 

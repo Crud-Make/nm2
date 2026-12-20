@@ -38,6 +38,19 @@ mix profissional de tonalidades de azul." Todo design novo ou refeito usa estes 
 | Skyline Blue | `#349dff` | destaque no tema escuro, séries secundárias, indicadores |
 | Ice Blue | `#9dd5fa` | fundos suaves (10–25% de opacidade no claro), trilhos de barra, texto sobre Midnight Navy |
 
+### Destaque quente: laranja pastel (Thiago, 20/12/2026, spec 093)
+
+"misturar na plataforma inteira também tons de laranja, pastel, em algumas situações mais específicas." Um só papel,
+nunca para erro, atenção ou ação primária (essas continuam verde/âmbar/vermelho e azul):
+
+| Token | Claro | Escuro | Papel |
+|---|---|---|---|
+| `--quente-suave` (`bg-quente-suave`) | `#fff1e6` | `rgb(244 162 97 / 0.14)` | fundo de chip ou ícone |
+| `--quente` (`text-quente`, `border-quente`) | `#f4a261` | `#f4a261` | linha fina, ícone |
+| `--quente-texto` (`text-quente-texto`) | `#8a3b0f` | `#ffc79a` | texto sobre o fundo suave |
+
+Onde: fonte externa oficial (link de planalto, tribunal), atalho, sugestão. No máximo um elemento quente por bloco.
+
 - Texto branco só sobre Midnight Navy, Royal Deep Blue e Electric Blue; sobre Skyline e Ice, texto Midnight Navy.
 - Gráficos: escala sequencial dentro da paleta (Royal → Electric → Skyline → Ice), nunca arco-íris.
 - Verde, âmbar e vermelho continuam só para certo, atenção e erro, com texto junto.

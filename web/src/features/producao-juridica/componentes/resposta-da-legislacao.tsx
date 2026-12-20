@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { EstadoVazio } from "@/ui/estado";
 
 import { textoDoMotivo, type RespostaLegislacao } from "../api/legislacao";
+import { FontesOficiais } from "./fontes-oficiais";
 
 type Artigo = RespostaLegislacao["artigos"][number];
 
@@ -11,11 +12,14 @@ export function RespostaDaLegislacao({ r }: { r: RespostaLegislacao }) {
   return (
     <section aria-label="Resultado da consulta" className="space-y-4">
       {r.resposta !== undefined && (
-        <div className="space-y-1 rounded-lg border p-4">
+        <div className="space-y-2 rounded-lg border p-4">
           <p className="text-xs font-medium text-muted-foreground">
-            Resposta da IA, baseada só nos artigos abaixo
+            {r.fontes !== undefined && r.fontes.length > 0
+              ? "Resposta da IA, baseada nos artigos abaixo e nos sites oficiais"
+              : "Resposta da IA, baseada só nos artigos abaixo"}
           </p>
           <p className="text-sm leading-relaxed whitespace-pre-wrap">{r.resposta}</p>
+          <FontesOficiais fontes={r.fontes} />
         </div>
       )}
       {r.motivoIA !== undefined && (

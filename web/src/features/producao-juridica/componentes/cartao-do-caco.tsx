@@ -30,9 +30,9 @@ export function CartaoDoCaco({ categoria: c, campoRef, aoRedigir, ...inicio }: P
   return (
     <section
       aria-label={c.titulo}
-      className="pj-cartao grid gap-6 rounded-2xl p-6 lg:grid-cols-[1fr_auto] lg:px-8 lg:py-7"
+      className="pj-cartao grid gap-4 rounded-xl p-4 lg:grid-cols-[1fr_auto]"
     >
-      <div className="min-w-0 space-y-5">
+      <div className="min-w-0 space-y-3">
         <Titulo categoria={c} />
         <textarea
           ref={campoRef}
@@ -42,7 +42,8 @@ export function CartaoDoCaco({ categoria: c, campoRef, aoRedigir, ...inicio }: P
           maxLength={MAXIMO_DO_PEDIDO}
           onChange={(e) => mudar.setPedido(e.target.value)}
           placeholder={c.exemplo}
-          className="pj-campo min-h-[92px] w-full resize-y rounded-lg px-4 py-3 text-[15px] outline-none placeholder:text-muted-foreground focus-visible:border-[var(--pj-azul-vivo)]"
+          rows={3}
+          className="pj-campo h-[76px] min-h-[76px] w-full resize-y rounded-lg px-3 py-2 text-[13px] leading-5 outline-none placeholder:text-muted-foreground focus-visible:border-[var(--pj-azul-vivo)]"
         />
         <Opcoes categoria={c} estado={estado} />
         <Situacao estado={estado} />
@@ -54,12 +55,12 @@ export function CartaoDoCaco({ categoria: c, campoRef, aoRedigir, ...inicio }: P
 
 function Titulo({ categoria: c }: { categoria: Categoria }) {
   return (
-    <div className="flex gap-5">
+    <div className="flex items-center gap-3">
       {/* unslop-ignore: pedido do Thiago, spec 090 (ícone de brilho da imagem) */}
-      <Icone nome="brilho" classe="size-12 shrink-0 text-[var(--pj-azul-vivo)]" />
+      <Icone nome="brilho" classe="size-8 shrink-0 text-[var(--pj-azul-vivo)]" />
       <div>
-        <h2 className="text-[26px] leading-tight font-semibold">{c.titulo}</h2>
-        <p className="mt-1 max-w-xl text-[15px] text-texto-2">{c.texto}</p>
+        <h2 className="text-lg leading-tight font-semibold">{c.titulo}</h2>
+        <p className="text-xs text-texto-2">{c.texto}</p>
       </div>
     </div>
   );
@@ -68,13 +69,13 @@ function Titulo({ categoria: c }: { categoria: Categoria }) {
 type Estado = ReturnType<typeof usePedidoAoCaco>;
 
 const SELETOR =
-  "h-10 appearance-none rounded-lg bg-transparent pr-7 pl-9 text-sm font-medium outline-none hover:bg-pairar";
+  "h-8 appearance-none rounded-lg bg-transparent pr-6 pl-7 text-xs font-medium outline-none hover:bg-pairar";
 
 function Opcoes({ categoria: c, estado }: { categoria: Categoria; estado: Estado }) {
   const { campos, mudar } = estado;
   const [vincular, setVincular] = useState(campos.clienteId !== "" || campos.processoId !== "");
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center gap-x-1 gap-y-2">
         <Seletores categoria={c} estado={estado} />
         <AnexosDoPedido anexos={estado.anexos} />
@@ -82,9 +83,9 @@ function Opcoes({ categoria: c, estado }: { categoria: Categoria; estado: Estado
           type="button"
           aria-expanded={vincular}
           onClick={() => setVincular((v) => !v)}
-          className="flex h-10 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-pairar"
+          className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-pairar"
         >
-          <Icone nome="pessoas" classe="size-5" />
+          <Icone nome="pessoas" classe="size-4" />
           Cliente ou processo
         </button>
         <BotaoGerar categoria={c} estado={estado} />
@@ -113,11 +114,11 @@ function BotaoGerar({ categoria: c, estado }: { categoria: Categoria; estado: Es
       type="button"
       onClick={estado.gerar}
       disabled={estado.redigir.isPending}
-      className="pj-botao ml-auto flex h-12 min-w-[200px] items-center justify-center gap-3 rounded-lg px-6 text-[17px] font-medium disabled:opacity-70"
+      className="pj-botao ml-auto flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium disabled:opacity-70"
     >
-      <Icone nome="brilho" classe="size-5" />
+      <Icone nome="brilho" classe="size-4" />
       {estado.redigir.isPending ? "Redigindo…" : c.gerar}
-      <Icone nome="direita" classe="size-5" />
+      <Icone nome="direita" classe="size-4" />
     </button>
   );
 }
@@ -157,7 +158,7 @@ interface SeletorProps {
 function Seletor({ icone, rotulo, valor, aoMudar, children }: SeletorProps) {
   return (
     <span className="relative flex items-center">
-      <Icone nome={icone} classe="pointer-events-none absolute left-2 size-5" />
+      <Icone nome={icone} classe="pointer-events-none absolute left-1.5 size-4" />
       <select
         aria-label={rotulo}
         value={valor}
@@ -166,7 +167,7 @@ function Seletor({ icone, rotulo, valor, aoMudar, children }: SeletorProps) {
       >
         {children}
       </select>
-      <Icone nome="abaixo" classe="pointer-events-none absolute right-2 size-4" />
+      <Icone nome="abaixo" classe="pointer-events-none absolute right-1.5 size-3.5" />
     </span>
   );
 }
@@ -175,7 +176,7 @@ function Situacao({ estado }: { estado: Estado }) {
   const { redigir, aviso } = estado;
   if (redigir.isPending) {
     return (
-      <p role="status" className="text-sm text-texto-2">
+      <p role="status" className="text-[13px] text-texto-2">
         O Caco está redigindo. Pode levar até 2 minutos; o documento abre sozinho quando ficar
         pronto.
       </p>
@@ -184,7 +185,7 @@ function Situacao({ estado }: { estado: Estado }) {
   const erro = aviso || estado.anexos.erro || (redigir.isError ? motivoDoCaco(redigir.error) : "");
   if (erro === "") return null;
   return (
-    <p role="alert" className="text-sm text-destructive">
+    <p role="alert" className="text-[13px] text-destructive">
       {erro}
     </p>
   );
@@ -198,15 +199,15 @@ const VANTAGENS: { icone: NomeDoIcone; titulo: string; texto: string }[] = [
 
 function Vantagens() {
   return (
-    <ul className="pj-linha hidden space-y-7 border-l py-2 pl-10 lg:block">
+    <ul className="pj-linha hidden flex-col justify-center gap-4 border-l pl-4 whitespace-nowrap lg:flex">
       {VANTAGENS.map((v) => (
-        <li key={v.titulo} className="flex items-center gap-4">
-          <span className="pj-icone grid size-14 place-items-center rounded-xl">
-            <Icone nome={v.icone} classe="size-7" />
+        <li key={v.titulo} className="flex items-center gap-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-quente-suave text-quente-texto">
+            <Icone nome={v.icone} classe="size-4" />
           </span>
           <span>
-            <span className="block text-[17px] font-medium">{v.titulo}</span>
-            <span className="text-sm text-texto-2">{v.texto}</span>
+            <span className="block text-sm leading-5 font-medium">{v.titulo}</span>
+            <span className="text-xs text-texto-2">{v.texto}</span>
           </span>
         </li>
       ))}

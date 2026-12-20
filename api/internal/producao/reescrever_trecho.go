@@ -29,6 +29,7 @@ func (s *IAJuridica) ReescreverTrecho(ctx context.Context, tenant, id pgtype.UUI
 		return "", err
 	}
 	tarja := s.Tarja()
-	return s.escrever(ctx, tenant, "reescrever trecho", prazoReescrever, tarja,
+	c, err := s.escrever(ctx, tenant, "reescrever trecho", prazoReescrever, tarja,
 		pedidoReescrever(d.Nome, trecho, strings.TrimSpace(instrucao), tarja))
+	return c.Texto, err
 }

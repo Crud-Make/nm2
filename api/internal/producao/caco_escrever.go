@@ -23,24 +23,25 @@ func (s *IAJuridica) liberar(ctx context.Context, tenant pgtype.UUID) error {
 	return nil
 }
 
-// escrever chama o modelo com prazo, soma o gasto e devolve o texto com os dados reais (Devolver da tarja).
-// Prazo estourado volta embrulhando context.DeadlineExceeded (504); texto vazio é falha.
-func (s *IAJuridica) escrever(ctx context.Context, tenant pgtype.UUID, onde string, prazo time.Duration, tarja Tarjador, ped ia.Pedido) (string, error) {
+// escrever chama o modelo com prazo (e a busca oficial, se o pedido liga), soma o gasto e devolve o texto com os
+// dados reais (Devolver da tarja) e as fontes. Prazo estourado volta embrulhando context.DeadlineExceeded (504);
+// texto vazio é falha.
+func (s *IAJuridica) escrever(ctx context.Context, tenant pgtype.UUID, onde string, prazo time.Duration, tarja Tarjador, ped ia.Pedido) (consultaOficial, error) {
 	ctxIA, cancelar := context.WithTimeout(ctx, prazo)
 	defer cancelar()
-	r, err := s.Modelo.Conversar(ctxIA, ped)
-	s.Teto.Somar(context.WithoutCancel(ctx), tenant, r.Uso.CustoCentavos)
-	slog.InfoContext(ctx, "caco produção: "+onde, "tenant_id", tenant.String(), "entrada", r.Uso.Entrada,
-		"saida", r.Uso.Saida, "custo_centavos", r.Uso.CustoCentavos, "parada", r.Parada)
+	c, err := conversarOficial(ctxIA, s.Modelo, onde, ped)
+	s.Teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
+	slog.InfoContext(ctx, "caco produção: "+onde, "tenant_id", tenant.String(), "entrada", c.Uso.Entrada,
+		"saida", c.Uso.Saida, "custo_centavos", c.Uso.CustoCentavos, "parada", c.Parada)
 	if errors.Is(ctxIA.Err(), context.DeadlineExceeded) {
-		return "", &ErroIA{Motivo: motivoFalha, causa: errors.Join(context.DeadlineExceeded, err)}
+		return consultaOficial{}, &ErroIA{Motivo: motivoFalha, causa: errors.Join(context.DeadlineExceeded, err)}
 	}
 	if err != nil {
-		return "", &ErroIA{Motivo: motivoDoErro(err), causa: err}
+		return consultaOficial{}, &ErroIA{Motivo: motivoDoErro(err), causa: err}
 	}
-	texto := strings.TrimSpace(tarja.Devolver(r.Texto))
-	if texto == "" {
-		return "", &ErroIA{Motivo: motivoFalha, causa: errors.New("resposta vazia")}
+	c.Texto = strings.TrimSpace(tarja.Devolver(c.Texto))
+	if c.Texto == "" {
+		return consultaOficial{}, &ErroIA{Motivo: motivoFalha, causa: errors.New("resposta vazia")}
 	}
-	return texto, nil
+	return c, nil
 }

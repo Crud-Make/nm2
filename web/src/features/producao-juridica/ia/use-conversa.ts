@@ -26,6 +26,22 @@ function useAnexo(setAviso: (a: string | null) => void) {
   return { anexo, setAnexo, lendo, anexar };
 }
 
+// o servidor recebe só papel e texto; as fontes ficam na tela
+function historicoDe(mensagens: Mensagem[]) {
+  return mensagens.slice(-MAXIMO_DO_HISTORICO).map((m) => ({ papel: m.papel, texto: m.texto }));
+}
+
+type Resposta = Awaited<ReturnType<ReturnType<typeof usePerguntarIaJuridica>["mutateAsync"]>>;
+
+function respostaDe(r: Resposta): Mensagem {
+  return {
+    papel: "assistente",
+    texto: r.resposta,
+    fontes: r.fontes,
+    semConsulta: r.pesquisaWebIndisponivel === true,
+  };
+}
+
 export function useConversa() {
   const [mensagens, setMensagens] = useState<Mensagem[]>([]);
   const [entrada, setEntrada] = useState("");
@@ -37,13 +53,13 @@ export function useConversa() {
   const enviar = async () => {
     const texto = entrada.trim();
     if (texto === "") return setAviso("Escreva sua pergunta.");
-    const historico = mensagens.slice(-MAXIMO_DO_HISTORICO);
+    const historico = historicoDe(mensagens);
     setMensagens([...mensagens, { papel: "usuario", texto }]);
     setEntrada("");
     setAviso(null);
     try {
       const r = await perguntar.mutateAsync({ mensagem: texto, historico, anexo });
-      setMensagens((atual) => [...atual, { papel: "assistente", texto: r.resposta }]);
+      setMensagens((atual) => [...atual, respostaDe(r)]);
       setAnexo(null); // o anexo vale só para a pergunta em que foi enviado
     } catch (erro) {
       setMensagens(mensagens);

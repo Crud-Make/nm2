@@ -14,19 +14,22 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// corpo-max do contrato (spec 090): 300KB no redigir, 64KB no reescrever.
+// corpo-max do contrato: 300KB no redigir e 64KB no reescrever (spec 090), 8KB no ajustar (spec 093).
 const (
 	corpoMaxRedigir    = 300 * 1024
 	corpoMaxReescrever = 64 * 1024
+	corpoMaxAjustar    = 8192
 )
 
-// rotasDoCaco entrega o Caco da Produção Jurídica (spec 090), por sessão, papel e limite por sessão.
+// rotasDoCaco entrega o Caco da Produção Jurídica (specs 090 e 093), por sessão, papel e limite por sessão.
 func (s *IAJuridica) rotasDoCaco(v sessao.Validador) []rota.Rota {
 	redigir := sessao.Proteger(v, sessao.Atendente, limite.Novo(10, time.Minute), s.redigirHTTP)
 	reescrever := sessao.Proteger(v, sessao.Atendente, limite.Novo(30, time.Minute), s.reescreverHTTP)
+	ajustar := sessao.Proteger(v, sessao.Atendente, limite.Novo(20, time.Minute), s.ajustarHTTP)
 	return []rota.Rota{
 		{Metodo: http.MethodPost, Caminho: "/v1/documentos-producao/redigir", Handler: limitarCorpo(corpoMaxRedigir, redigir)},
 		{Metodo: http.MethodPost, Caminho: "/v1/documentos-producao/{id}/reescrever-trecho", Handler: limitarCorpo(corpoMaxReescrever, reescrever)},
+		{Metodo: http.MethodPost, Caminho: "/v1/documentos-producao/{id}/ajustar", Handler: limitarCorpo(corpoMaxAjustar, ajustar)},
 	}
 }
 
@@ -92,12 +95,36 @@ func (s *IAJuridica) reescreverHTTP(w http.ResponseWriter, r *http.Request) {
 	responderErroCaco(w, r, "reescrever trecho", err)
 }
 
+type corpoAjustar struct {
+	Instrucao string `json:"instrucao"`
+}
+
+func (s *IAJuridica) ajustarHTTP(w http.ResponseWriter, r *http.Request) {
+	id, ok := idDoCaminho(w, r)
+	if !ok {
+		return
+	}
+	var c corpoAjustar
+	if err := lerCorpo(r, &c); err != nil {
+		recusarCorpo(w, err)
+		return
+	}
+	a, err := s.AjustarDocumento(r.Context(), identidade(r).TenantID, id, c.Instrucao)
+	if err == nil {
+		responder(w, http.StatusOK, a)
+		return
+	}
+	responderErroCaco(w, r, "ajustar documento", err)
+}
+
 // responderErroCaco traduz cada erro do Caco da Produção num status do contrato (spec 090, item 8).
 func responderErroCaco(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	var eia *ErroIA
 	switch {
 	case errors.Is(err, ErrPedidoInvalido):
 		sessao.Problema(w, http.StatusBadRequest, "Dados inválidos")
+	case errors.Is(err, ErrInstrucaoVazia):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "Escreva o que o Caco deve ajustar.")
 	case errors.Is(err, ErrAnexosGrandes):
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "Os anexos passam de 60.000 caracteres")
 	case errors.Is(err, ErrNaoEncontrado):

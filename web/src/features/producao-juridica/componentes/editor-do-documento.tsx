@@ -8,7 +8,9 @@ import { useDocumento } from "../api/documentos";
 import type { DocumentoProducao, StatusDocumentoProducao } from "../api/tipos";
 import { ExcluirDocumento } from "./excluir-documento";
 import { ExportarDocumento } from "./exportar-documento";
+import { FontesOficiais } from "./fontes-oficiais";
 import { Janela } from "./janela";
+import { ComAjusteDoCaco } from "./pedir-ajuste";
 import { ReescreverTrecho, type Selecao } from "./reescrever-trecho";
 import { AvisoDeFaltando, Retorno } from "./retorno-do-editor";
 import { SeloDoStatus } from "./selo-do-status";
@@ -18,10 +20,12 @@ interface Props {
   id: string;
   // só na criação: quantos [campos] ficaram sem dado
   faltando?: number;
+  // só logo depois da redação pelo Caco: os sites oficiais lidos (spec 093)
+  fontes?: DocumentoProducao["fontes"];
   aoFechar: () => void;
 }
 
-export function EditorDoDocumento({ id, faltando, aoFechar }: Props) {
+export function EditorDoDocumento({ id, faltando, fontes, aoFechar }: Props) {
   const consulta = useDocumento(id);
   // recarregar (depois de um 409) recria o formulário com a versão nova
   const [recarga, setRecarga] = useState(0);
@@ -46,6 +50,7 @@ export function EditorDoDocumento({ id, faltando, aoFechar }: Props) {
       key={recarga}
       documento={consulta.data}
       faltando={faltando}
+      fontes={fontes}
       aoRecarregar={() => void consulta.refetch().then(() => setRecarga((r) => r + 1))}
       aoFechar={aoFechar}
     />
@@ -73,11 +78,12 @@ function Vinculos({ documento: d }: { documento: DocumentoProducao }) {
 interface FormProps {
   documento: DocumentoProducao;
   faltando?: number;
+  fontes?: DocumentoProducao["fontes"];
   aoRecarregar: () => void;
   aoFechar: () => void;
 }
 
-function Formulario({ documento: d, faltando, aoRecarregar, aoFechar }: FormProps) {
+function Formulario({ documento: d, faltando, fontes, aoRecarregar, aoFechar }: FormProps) {
   const e = useSalvamentoAutomatico(d);
   const titulo = d.tipoDocumento ?? (d.tipo === "peticao" ? "Petição" : "Documento");
   return (
@@ -85,6 +91,7 @@ function Formulario({ documento: d, faltando, aoRecarregar, aoFechar }: FormProp
       <div className="space-y-3 print:hidden">
         <Vinculos documento={{ ...d, status: e.status }} />
         <AvisoDeFaltando faltando={faltando} />
+        <FontesOficiais fontes={fontes} />
         <Input
           aria-label="Nome do documento"
           name="nome"
@@ -92,7 +99,9 @@ function Formulario({ documento: d, faltando, aoRecarregar, aoFechar }: FormProp
           onChange={(ev) => e.setNome(ev.target.value)}
           className="font-medium"
         />
-        <Texto id={d.id} salvamento={e} />
+        <ComAjusteDoCaco id={d.id} salvamento={e}>
+          <Texto id={d.id} salvamento={e} />
+        </ComAjusteDoCaco>
       </div>
       <Retorno salvamento={e} aoRecarregar={aoRecarregar} />
       <Acoes documento={d} salvamento={e} aoFechar={aoFechar} />

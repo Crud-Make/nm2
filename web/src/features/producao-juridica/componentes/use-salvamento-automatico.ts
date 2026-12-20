@@ -7,6 +7,11 @@ import type { DocumentoProducao, StatusDocumentoProducao } from "../api/tipos";
 
 export const ESPERA_DO_SALVAMENTO = 2000;
 
+interface Ajuste {
+  conteudo: string;
+  versao: number;
+}
+
 const HORA = new Intl.DateTimeFormat("pt-BR", {
   hour: "2-digit",
   minute: "2-digit",
@@ -26,10 +31,14 @@ export function useSalvamentoAutomatico(d: DocumentoProducao) {
   // depois de uma falha, só tenta de novo na próxima tecla (409 espera o recarregar)
   const [parado, setParado] = useState(false);
 
-  const gravar = async (novoStatus: StatusDocumentoProducao = status) => {
-    const corpo = { nome: nome.trim() || d.nome, conteudo, status: novoStatus };
-    const doc = await salvar.mutateAsync({ id: d.id, ...corpo, versao: gravado.current.versao });
-    gravado.current = { nome, conteudo, versao: doc.versao };
+  // o ajuste do Caco (spec 093, item 17) grava o texto proposto com a versão que ele ajustou
+  const gravar = async (novoStatus: StatusDocumentoProducao = status, ajuste?: Ajuste) => {
+    const texto = ajuste?.conteudo ?? conteudo;
+    const corpo = { nome: nome.trim() || d.nome, conteudo: texto, status: novoStatus };
+    const versao = ajuste?.versao ?? gravado.current.versao;
+    const doc = await salvar.mutateAsync({ id: d.id, ...corpo, versao });
+    gravado.current = { nome, conteudo: texto, versao: doc.versao };
+    if (ajuste) setConteudo(texto);
     setStatus(doc.status);
     setSalvoAs(HORA.format(new Date()));
   };

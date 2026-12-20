@@ -10,20 +10,19 @@ export function FontesDaWeb({ fontes }: { fontes: Fonte[] }) {
       <summary className="cursor-pointer text-muted-foreground tabular-nums">
         Fontes da web ({fontes.length})
       </summary>
-      <ul aria-label="Fontes da web" className="mt-1 space-y-1">
+      <ul aria-label="Fontes da web" className="mt-1 space-y-1.5">
         {fontes.map((f) => (
           <li key={f.url}>
+            {/* destaque quente (spec 093, item 14): fonte externa oficial */}
             <a
               href={f.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-foreground underline underline-offset-2"
+              className="inline-block max-w-full truncate rounded-md border border-quente/40 bg-quente-suave px-2 py-0.5 font-medium text-quente-texto hover:underline"
             >
               {f.titulo}
             </a>
-            {f.trecho !== undefined && (
-              <p className="text-muted-foreground">“{f.trecho}”</p>
-            )}
+            {f.trecho !== undefined && <p className="mt-0.5 text-muted-foreground">“{f.trecho}”</p>}
           </li>
         ))}
       </ul>

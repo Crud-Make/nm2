@@ -12,7 +12,8 @@ Regras da redação de documentos:
 - Você é o Caco e redige o documento pedido inteiro, pronto para a revisão do advogado.
 - Texto puro, sem Markdown: nada de #, ** ou crases; títulos e seções em MAIÚSCULAS em linha própria, parágrafos separados por uma linha em branco.
 - Devolva só o documento, sem comentário antes ou depois.
-- Só os artigos do bloco <legislacao> podem ser citados literalmente; qualquer outro dispositivo legal, súmula ou precedente sai [CONFERIR: tema].
+- Podem ser citados literalmente os artigos do bloco <legislacao> e o que a busca nos sites oficiais trouxe, com a fonte; qualquer outro dispositivo legal, súmula ou precedente sai [CONFERIR: tema].
+- Não narre as buscas; devolva só o documento.
 - Nunca invente número de processo: sem o número nos dados, escreva [NÚMERO DO PROCESSO].
 - Use a qualificação dos dados da pasta; o que não consta fica entre colchetes, como [CPF DO CLIENTE].`
 
@@ -71,10 +72,10 @@ func pedidoRedigir(p PedidoRedigir, valores map[string]string, artigos []ArtigoL
 		msg += " (área: " + p.Area + ")"
 	}
 	msg += "\n" + instrucaoPorCategoria[p.Categoria] + "\n\nPedido:\n" + p.Pedido
-	return ia.Pedido{
+	return comPesquisaOficial(ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: instrucaoRedigir, Volatil: tarja.Tarjar(b.String()),
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tarja.Tarjar(msg)}}, MaxTokens: maxTokensRedigir,
-	}
+	})
 }
 
 // instrucaoReescrever é a base anti-invenção para o ajuste de trecho no editor (spec 090, item 3).

@@ -137,3 +137,29 @@ func TestCaco_ReescreveSemGravar(t *testing.T) {
 		t.Errorf("reescrever gravou: %v", aberto)
 	}
 }
+
+// Spec 093, parte D: o ajuste devolve o documento inteiro, o resumo e a versão sem gravar; outro tenant é 404 sem IA.
+func TestCaco_AjustaSemGravarEIsolaTenant(t *testing.T) {
+	e, modelo := novoCacoProducao(t, iateste.Texto("DOC"), iateste.Texto("RESUMO: Troquei o valor.\nDOC NOVO"))
+	_, d := e.pedir(t, "a", http.MethodPost, "/v1/documentos-producao/redigir", `{"categoria":"outro","tipoDocumento":"Parecer jurídico","pedido":"x"}`)
+	url := "/v1/documentos-producao/" + d["id"].(string) + "/ajustar"
+	if st, _ := e.pedir(t, "b", http.MethodPost, url, `{"instrucao":"troque o valor"}`); st != http.StatusNotFound {
+		t.Fatalf("outro tenant = %d, quero 404", st)
+	}
+	if st, _ := e.pedir(t, "a", http.MethodPost, url, `{"instrucao":"  "}`); st != http.StatusUnprocessableEntity {
+		t.Fatalf("vazia = %d, quero 422", st)
+	}
+	if len(modelo.Pedidos()) != 1 {
+		t.Fatal("404 ou 422 chamou a IA")
+	}
+	st, r := e.pedir(t, "a", http.MethodPost, url, `{"instrucao":"troque o valor"}`)
+	if st != http.StatusOK || r["conteudo"] != "DOC NOVO" || r["resumo"] != "Troquei o valor." || r["versao"] != float64(1) {
+		t.Fatalf("ajustar = %d %v", st, r)
+	}
+	if f, ok := r["fontes"].([]any); !ok || len(f) != 0 || !modelo.Pedidos()[1].PesquisaWeb {
+		t.Fatalf("fontes %v", r["fontes"])
+	}
+	if _, aberto := e.pedir(t, "a", http.MethodGet, "/v1/documentos-producao/"+d["id"].(string), ""); aberto["conteudo"] != "DOC" {
+		t.Errorf("ajustar gravou: %v", aberto)
+	}
+}
