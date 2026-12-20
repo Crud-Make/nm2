@@ -982,3 +982,37 @@ Autorizada pelo Thiago depois do ponto de controle; a Fase 3 continua sem autori
 | 6. Nomes e trava | Contrato e telas trazem nomes de usuário, espaço e cliente em vez de IDs; id sem nome mostra "nome indisponível". Cliente travado tem selo na tabela e no seletor (a lista de clientes passou a trazer `processamentoAutorizado`) |
 | 7. Teste com o modelo real | `scripts/eval-caco-registros.sh`: a chave de teste vem só de um arquivo fora do repositório (`NM_EVAL_CHAVE_ARQUIVO`) e entra só no ambiente do `go test`; chave em variável é recusada; o banco tem de ser local (URL com `host=`/`dbname=` na query e variáveis `PG*` recusadas). A Anthropic não aceita segredo de rede da nuvem, então roda na máquina do Thiago: `scripts/windows/avaliar-caco.ps1` (Docker Desktop, banco em memória, chave apagada no fim). Roteiro de 10 categorias com relatório em `NM_EVAL_RELATORIO` |
 
+
+## Revisão proposta P2 (aguarda aprovação)
+
+- **Status:** proposta, aguarda aprovação expressa do Thiago. Nada desta seção está implementado; o que está acima
+  continua valendo até a aprovação.
+- **Decisão:** [036 — fatos pelo código, interpretação pela IA](../decisoes/036-fatos-pelo-codigo-interpretacao-pela-ia.md),
+  que revisa a [035](../decisoes/035-caco-rastreio-pelo-codigo.md).
+- **Por quê:** a rodada 3 deu 78/95 críticas na resposta final, com seis ausências falsas, cinco delas escritas pelo
+  próprio código. A conferência textual (1.750 linhas, 67 regex) não converge (`PONTO_DE_CONTROLE_SPEC_094.md`,
+  seção 23). O Thiago: "Não quero continuar indefinidamente acrescentando expressões regulares".
+
+**O que muda no comportamento (resumo da 036):**
+1. O modelo escolhe ferramentas, base e filtros, e termina pela ferramenta interna `responder` (ato, fontes, campos e,
+   se quiser, uma interpretação). Ele não escreve mais número, nome, data, prazo, ausência, recusa nem fonte.
+2. O módulo devolve evidência estruturada: total, grupos, itens com o estado de cada campo (preenchido, nulo, lista
+   vazia, texto que não é data, inexistente), lacunas, recusa com escopo, candidatos, fotografia e assinatura.
+3. O código escreve os fatos com templates em pt-BR, com variação controlada e determinística. A ausência só sai de
+   uma lacuna da evidência.
+4. A interpretação vem depois dos fatos, rotulada "Leitura:" ou "Sugestão:", sem algarismo, data, nome novo nem
+   ausência. Reprovada, sai só ela.
+5. Cada consulta é uma parte: a recusa de uma não apaga o resultado da outra; histórico e atual podem aparecer na mesma
+   resposta, em partes separadas, nunca somadas (o item 21 fica: as bases não se misturam).
+6. Permissão no módulo, tenant pela identidade e rodapé "Fontes:" do código continuam iguais. `valores_dos_filtros`
+   entra no rodapé marcado "só nomes", sem contagem.
+7. O núcleo (`api/internal/agente/fatos/`) serve aos outros domínios (jurídico, comercial, financeiro, atendimento,
+   gestão) por adaptador e vocabulário.
+
+**O que não muda:** contrato (`responder` é interna), migrations (nenhuma; a chave é `NM_CACO_FATOS` por tenant), o
+orquestrador, o módulo `historico`, as regras de permissão, cursor, assinatura e auditoria desta spec.
+
+**Migração:** em oito etapas com critério de saída (contrato da evidência, formatador, `responder`, caminho novo por
+chave com o antigo de fallback, replay das 66 e das 107, adversariais, rodada paga 4, desligar o antigo). Meta: 95/95
+críticas na resposta final, zero ausência falsa escrita pelo código, zero troca do certo, zero vazamento, sem
+flexibilizar a régua. Detalhes, exemplos, riscos, impacto por arquivo e critérios de aceitação na 036.
