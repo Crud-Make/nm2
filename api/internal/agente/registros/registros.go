@@ -90,7 +90,7 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	}
 	r, err := a.rodar(ctx, p, a.chamador(p, col, &avisos))
 	if err == nil {
-		r.Texto = comAvisos(conferida(ctx, r.Texto, p, col), avisos)
+		r.Texto = comFontes(comAvisos(conferida(ctx, r.Texto, p, col), avisos), p.Quem.Papel, col)
 	}
 	return r, err
 }
@@ -147,7 +147,7 @@ func (a *Agente) consultar(ctx context.Context, quem sessao.Identidade, c ia.Cha
 func (a *Agente) reconciliar(ctx context.Context, quem sessao.Identidade, c ia.Chamada) ia.Resultado {
 	if quem.Papel != sessao.Admin {
 		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
-		return ia.Resultado{Conteudo: "A reconciliação é só da direção; diga isso à pessoa.", Erro: true}
+		return recusado(FraseSemPermissaoReconciliacao)
 	}
 	var e reconciliacao
 	if ler(c.Entrada, &e) != nil || e.FotografiaID == "" || !uuidOuVazio(e.FotografiaID) || !slices.Contains(categorias, e.Categoria) ||

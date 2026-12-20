@@ -86,7 +86,7 @@ func reaproveitavel(r ia.Resultado) bool {
 }
 
 // chamador roda cada ferramenta uma vez por turno: a repetida idêntica devolve o resultado já obtido, sem chamar o
-// módulo, sem guardar de novo e sem repetir aviso.
+// módulo, sem guardar de novo e sem repetir aviso; aviso de resultado vindo depois de recusa de permissão não entra.
 func (a *Agente) chamador(p equipe.Pedido, col *colhido, avisos *[]string) func(context.Context, ia.Chamada) ia.Resultado {
 	f := novasFeitas()
 	return func(ctx context.Context, c ia.Chamada) ia.Resultado {
@@ -99,8 +99,10 @@ func (a *Agente) chamador(p equipe.Pedido, col *colhido, avisos *[]string) func(
 		}
 		f.consultas++
 		res, av := a.Chamar(ctx, p.Quem, c)
-		*avisos = append(*avisos, av...)
 		col.guardar(c.Nome, c.Entrada, res)
+		if !col.negado {
+			*avisos = append(*avisos, av...)
+		}
 		res = marcarDado(res)
 		if reaproveitavel(res) {
 			f.resultados[k] = res
