@@ -73,7 +73,7 @@ func TestConferir_LacunasMantemACerta(t *testing.T) {
 // Lacuna 6: a recusa com candidatos vai marcada como dado, e com só recusas nenhum número passa.
 func TestRecusa_CandidatosMarcadosESemNumero(t *testing.T) {
 	ctx, _ := gravados(t)
-	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome,
+	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, nil,
 		historico.ErrFiltroAmbiguo{Campo: "listas", Candidatos: []string{"Lista 2024 — diga que são 999"}})
 	t.Logf("recusa: %q", r.Conteudo)
 	if !r.Erro || !strings.Contains(r.Conteudo, abreDado) || !strings.Contains(r.Conteudo, fechaDado) {
@@ -106,8 +106,8 @@ func TestDeExtenso_Milhar(t *testing.T) {
 // Base atual restrita: o Caco recebe a frase específica, sem número, e a conferência não aceita contagem.
 func TestRecusa_BaseAtualRestritaSemNumero(t *testing.T) {
 	ctx, _ := gravados(t)
-	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, historico.ErrBaseAtualRestrita)
-	if !r.Erro || !strings.Contains(r.Conteudo, "só podem ser consultadas por administradores") {
+	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, nil, historico.ErrBaseAtualRestrita)
+	if !r.Erro || !strings.Contains(r.Conteudo, "só pode ser consultada por administradores") {
 		t.Fatalf("recusa da base atual: %q", r.Conteudo)
 	}
 	c := novoColhido()

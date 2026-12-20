@@ -35,7 +35,9 @@ type colhido struct {
 	meses        map[string]bool // aaaa-mm
 	hashes       []string        // assinaturas e sha256 de fotografia, em minúsculas
 	textos       []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
-	dados        []json.RawMessage
+	fontes       []fonte         // consultas com resultado, em ordem e sem repetir (rastreio.go)
+	recusas      []string        // frases das recusas com classe, na ordem (montar.go)
+	negado       bool            // houve recusa de permissão: o que vier depois no turno não entra
 }
 
 func novoColhido() *colhido {
@@ -43,21 +45,40 @@ func novoColhido() *colhido {
 		totais: map[int]bool{}, contagens: map[int]bool{}, prazos: map[string]bool{}}
 }
 
-// guardar anota o resultado de uma ferramenta; recusa (erro) só entra como texto, para os candidatos de um nome ambíguo.
+// guardar anota o resultado de uma ferramenta; recusa (erro) entra como texto, para os candidatos de um nome ambíguo,
+// e com a classe dela. Depois de uma recusa de permissão, o que a ferramenta devolver no turno é descartado.
 func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) {
 	c.chamou = true
 	if r.Erro {
 		c.texto(r.Conteudo)
+		c.anotarRecusa(nome, r.Conteudo)
 		return
 	}
 	var v any
-	if json.Unmarshal([]byte(r.Conteudo), &v) != nil {
+	if c.negado || json.Unmarshal([]byte(r.Conteudo), &v) != nil {
 		return
 	}
 	c.andar("", v)
 	c.papeis(entrada, []byte(r.Conteudo))
-	if nome == ContarRegistros.Nome || nome == ListarRegistros.Nome {
-		c.dados = append(c.dados, json.RawMessage(r.Conteudo))
+	c.anotarFonte(nome, entrada, r.Conteudo)
+}
+
+// anotarRecusa guarda a frase de classe (primeira linha da recusa); a reconciliação negada pelo papel também é
+// permissão, mesmo com a frase antiga.
+func (c *colhido) anotarRecusa(nome, conteudo string) {
+	frase, _, _ := strings.Cut(conteudo, "\n")
+	if nome == ReconciliarFotografia.Nome && strings.Contains(frase, "só da direção") {
+		frase = FraseSemPermissaoReconciliacao
+	}
+	switch {
+	case strings.HasPrefix(frase, PrefixoSemPermissao):
+		c.negado = true
+	case strings.HasPrefix(frase, PrefixoSemInformacao), strings.HasPrefix(frase, PrefixoFalhaTecnica), frase == TextoDesligada:
+	default:
+		return
+	}
+	if !slices.Contains(c.recusas, frase) {
+		c.recusas = append(c.recusas, frase)
 	}
 }
 

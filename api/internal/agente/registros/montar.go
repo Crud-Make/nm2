@@ -4,23 +4,27 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// Textos fixos da troca (spec 094, Fase 2, item 7).
+// Textos fixos da troca (spec 094, Fase 2, item 7, e a correção do CACO).
 const (
-	FraseMontada       = "Resposta montada a partir dos dados da consulta."
-	TextoSemConsulta   = "Não consegui consultar os registros; tente de novo."
+	FraseMontada = "Resposta montada a partir dos dados da consulta."
+	// TextoSemConsulta é o nome antigo da frase sem consulta, mantido para quem já o usa.
+	TextoSemConsulta   = FraseFalhaSemConsulta
 	MotivoTrocada      = "resposta_conferida_trocada"
 	FerramentaConferir = "conferir_resposta"
 	maxItensMontados   = 10
 )
 
-// lidoDaConsulta é o que a versão montada usa de ContagemRegistros e PaginaRegistros.
+// lidoDaConsulta é o que a versão montada usa de ContagemRegistros, PaginaRegistros e da reconciliação.
 type lidoDaConsulta struct {
 	Total  int    `json:"total"`
 	Base   string `json:"base"`
@@ -34,15 +38,17 @@ type lidoDaConsulta struct {
 		Status    *string    `json:"statusHistorico"`
 		PrazoEm   *time.Time `json:"prazoEm"`
 	} `json:"itens"`
-	Avisos     []string `json:"avisos"`
-	Assinatura string   `json:"assinatura"`
+	Resumo map[string]int `json:"resumo"`
+	Avisos []string       `json:"avisos"`
 }
 
-// conferida confere a resposta do modelo; falhou, grava a troca (só as falhas, nunca o texto) e devolve a montada.
+// conferida confere a resposta do modelo e tira dela a fotografia e a assinatura que ele escreveu (o rodapé é do
+// código, comFontes). Recusa honesta (a ferramenta recusou e o texto não tem número além da frase) fica; falhou,
+// grava a troca (só as falhas, nunca o texto) e devolve a montada.
 func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) string {
 	falhas := conferir(texto, ultimaPergunta(p.Mensagens), c)
-	if len(falhas) == 0 {
-		return texto
+	if len(falhas) == 0 || recusaHonesta(texto, falhas, c) {
+		return semRastreio(texto)
 	}
 	params, _ := json.Marshal(map[string][]string{"falhas": falhas})
 	equipe.Anotar(ctx, equipe.Registro{Ferramenta: FerramentaConferir, Resultado: equipe.ResultadoRecusada,
@@ -50,13 +56,62 @@ func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) s
 	return montar(c)
 }
 
-// montar escreve a resposta só com o último resultado de contar ou listar; sem resultado, nunca um número.
-func montar(c *colhido) string {
-	var r lidoDaConsulta
-	if len(c.dados) == 0 || json.Unmarshal(c.dados[len(c.dados)-1], &r) != nil {
-		return TextoSemConsulta
+// recusaHonesta: houve recusa com classe, o texto sem as frases dela não tem dígito e não cita responsável que não veio.
+func recusaHonesta(texto string, falhas []string, c *colhido) bool {
+	if len(c.recusas) == 0 || slices.Contains(falhas, FalhaResponsavel) {
+		return false
 	}
-	linhas := []string{FraseMontada, fmt.Sprintf("Total: %d registros (base %s).", r.Total, r.Base)}
+	for _, f := range c.recusas {
+		texto = strings.ReplaceAll(texto, f, " ")
+	}
+	return strings.IndexFunc(texto, unicode.IsDigit) < 0
+}
+
+// montar responde a recusa quando houve (a de permissão primeiro, nunca uma contagem anterior); senão, um bloco
+// numerado por consulta com resultado; sem nenhuma, a falha técnica, nunca um número.
+func montar(c *colhido) string {
+	if f := recusaPrincipal(c.recusas); f != "" {
+		return f
+	}
+	var blocos []string
+	for i, f := range c.fontes {
+		if b := bloco(i+1, f); b != "" {
+			blocos = append(blocos, b)
+		}
+	}
+	if len(blocos) == 0 {
+		return FraseFalhaSemConsulta
+	}
+	return FraseMontada + "\n" + strings.Join(blocos, "\n")
+}
+
+// recusaPrincipal: permissão antes de ausência, ausência antes de falha técnica e de chave desligada.
+func recusaPrincipal(rs []string) string {
+	for _, prefixo := range []string{PrefixoSemPermissao, PrefixoSemInformacao, ""} {
+		for _, r := range rs {
+			if strings.HasPrefix(r, prefixo) {
+				return r
+			}
+		}
+	}
+	return ""
+}
+
+// bloco escreve o resultado de uma fonte começando por "[n]": total e grupos, itens até o limite, resumo da
+// reconciliação e os avisos.
+func bloco(n int, f fonte) string {
+	var r lidoDaConsulta
+	if json.Unmarshal(f.dado, &r) != nil {
+		return ""
+	}
+	if f.ferramenta == ReconciliarFotografia.Nome {
+		var partes []string
+		for _, k := range slices.Sorted(maps.Keys(r.Resumo)) {
+			partes = append(partes, fmt.Sprintf("%s %d", k, r.Resumo[k]))
+		}
+		return fmt.Sprintf("[%d] Reconciliação (%s): %s.", n, f.base, strings.Join(partes, "; "))
+	}
+	linhas := []string{fmt.Sprintf("[%d] Total: %d registros (%s).", n, r.Total, f.base)}
 	for _, g := range r.Grupos {
 		linhas = append(linhas, fmt.Sprintf("- %s: %d", g.Rotulo, g.Total))
 	}
@@ -71,9 +126,7 @@ func montar(c *colhido) string {
 		}
 		linhas = append(linhas, linha)
 	}
-	linhas = append(linhas, r.Avisos...)
-	linhas = append(linhas, "Assinatura: "+r.Assinatura)
-	return strings.Join(linhas, "\n")
+	return strings.Join(append(linhas, r.Avisos...), "\n")
 }
 
 func valorOu(s *string) string {

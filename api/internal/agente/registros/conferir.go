@@ -15,10 +15,13 @@ const (
 	FalhaData        = "data"
 	FalhaResponsavel = "responsavel"
 	FalhaSemConsulta = "sem_consulta"
+	// FalhaHashInventado: hex de 8 ou mais caracteres que não é prefixo de assinatura nem de sha256 devolvido.
+	FalhaHashInventado = "hash_inventado"
 )
 
 var (
-	reHex      = regexp.MustCompile(`\b[0-9a-f]{12,64}\b`)
+	reHex      = regexp.MustCompile(`(?i)\b[0-9a-f]{8,64}\b`)
+	reUUID     = regexp.MustCompile(`(?i)\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	reDiaBR    = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})/(\d{4})\b`)
 	reDiaISO   = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})\b`)
 	reMesISO   = regexp.MustCompile(`\b(\d{4})-(\d{2})\b`)
@@ -44,6 +47,9 @@ func conferir(texto, pergunta string, c *colhido) []string {
 		return []string{FalhaSemConsulta}
 	}
 	var falhas []string
+	if !hashesConferem(texto, c) {
+		falhas = append(falhas, FalhaHashInventado)
+	}
 	n := normalizarLinhas(texto)
 	if !nomesConferem(texto, pergunta, c) || !nomesSoltosConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
 		falhas = append(falhas, FalhaResponsavel)
@@ -59,14 +65,38 @@ func conferir(texto, pergunta string, c *colhido) []string {
 	return falhas
 }
 
-// semHashes tira do texto as assinaturas e os sha256 devolvidos (inteiros ou um prefixo de 12 ou mais).
+// semHashes tira do texto as assinaturas e os sha256 devolvidos (inteiros ou um prefixo de 8 ou mais).
 func semHashes(t string, c *colhido) string {
 	return reHex.ReplaceAllStringFunc(t, func(h string) string {
-		if slices.ContainsFunc(c.hashes, func(x string) bool { return strings.HasPrefix(x, h) }) {
+		if c.hashDevolvido(h) {
 			return " "
 		}
 		return h
 	})
+}
+
+func (c *colhido) hashDevolvido(h string) bool {
+	h = strings.ToLower(h)
+	return slices.ContainsFunc(c.hashes, func(x string) bool { return strings.HasPrefix(x, h) })
+}
+
+// hashesConferem: todo hex de 8 ou mais com letra e dígito (cara de hash) tem de ser prefixo de um hash devolvido ou
+// um texto devolvido (ID do ClickUp); UUID devolvido (id da fotografia) não conta.
+func hashesConferem(t string, c *colhido) bool {
+	t = reUUID.ReplaceAllStringFunc(t, func(u string) string {
+		if slices.Contains(c.textos, strings.ToLower(u)) {
+			return " "
+		}
+		return u
+	})
+	for _, h := range reHex.FindAllString(t, -1) {
+		temLetra := strings.IndexFunc(h, unicode.IsLetter) >= 0
+		temDigito := strings.IndexFunc(h, unicode.IsDigit) >= 0
+		if temLetra && temDigito && !c.hashDevolvido(h) && !slices.Contains(c.textos, strings.ToLower(h)) {
+			return false
+		}
+	}
+	return true
 }
 
 // semDevolvidos tira do texto os textos que a ferramenta devolveu, do mais longo ao mais curto.

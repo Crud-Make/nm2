@@ -66,7 +66,7 @@ func TestIntegrado_ConferenciaTrocaOQueNaoVeio(t *testing.T) {
 	got, _ := a.perguntar(t, a.admin, "pergunta de registros", chamar(ListarRegistros.Nome, listar), texto(certa))
 	mantida(t, got, certa)
 	montada, _ := a.perguntar(t, a.admin, "x", chamar(ListarRegistros.Nome, listar), texto("São 99."))
-	for _, parte := range []string{"Total: 2 registros", "- c01 — Tarefa c01 — em andamento — prazo 10/03/2026", "Assinatura: "} {
+	for _, parte := range []string{"Total: 2 registros", "- c01 — Tarefa c01 — em andamento — prazo 10/03/2026", "[1] Total: 2 registros (base histórica)."} {
 		if !strings.Contains(montada, parte) {
 			t.Fatalf("montada sem %q: %s", parte, montada)
 		}
