@@ -81,6 +81,29 @@ export function useSalvarConfig() {
   });
 }
 
+// spec 092: interrupção de emergência, só admin
+export function useSuspenderCaco() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async () => {
+      const r = await cliente.POST("/v1/caco/suspender");
+      if (!r.response.ok) exigir(r, "suspender o Caco");
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: chaveConfig }),
+  });
+}
+
+export function useRetomarCaco() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (motivo: string) => {
+      const r = await cliente.POST("/v1/caco/retomar", { body: { motivo } });
+      if (!r.response.ok) exigir(r, "retomar o Caco");
+    },
+    onSettled: () => void qc.invalidateQueries({ queryKey: chaveConfig }),
+  });
+}
+
 export function useAvaliarResposta() {
   const qc = useQueryClient();
   return useMutation({

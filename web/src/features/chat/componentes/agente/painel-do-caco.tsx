@@ -12,7 +12,9 @@ import {
   useDesfazerAcao,
   useEditarMemoria,
   useMemoriasDoCaco,
+  useRetomarCaco,
   useSalvarConfig,
+  useSuspenderCaco,
   type CacoAcao,
   type CacoConfig,
   type CacoMemoria,
@@ -206,7 +208,7 @@ function FormDaRodada({ inicial }: { inicial: CacoConfig }) {
       className="space-y-2 text-sm"
       onSubmit={(e) => {
         e.preventDefault();
-        salvar.mutate(c);
+        salvar.mutate({ ligado: c.ligado, horaInicio: c.horaInicio, horaFim: c.horaFim });
       }}
     >
       <label className="flex items-center gap-2">
@@ -243,6 +245,69 @@ function Rodada() {
   return <FormDaRodada inicial={q.data} />;
 }
 
+// spec 092: suspender corta consultas e cartões na hora; retomar exige motivo
+function Emergencia() {
+  const q = useConfigDoCaco();
+  const suspender = useSuspenderCaco();
+  const retomar = useRetomarCaco();
+  const [motivo, setMotivo] = useState("");
+  if (q.isPending)
+    return (
+      <Carregando rotulo="Carregando o estado do Caco">
+        <Esqueleto className="h-10 w-full" />
+      </Carregando>
+    );
+  if (q.isError)
+    return <EstadoErro mensagem="Não foi possível ler o estado do Caco." aoTentar={() => void q.refetch()} />;
+  if (q.data.suspenso !== true)
+    return (
+      <div className="space-y-2 text-sm">
+        <p>Ativo. Teto de autonomia: nível {q.data.tetoNivel ?? "—"}.</p>
+        {suspender.isError && (
+          <p role="alert" className="text-xs text-destructive">
+            Não foi possível suspender. Tente de novo.
+          </p>
+        )}
+        <Button
+          variante="contorno"
+          className="h-8 text-xs text-destructive"
+          disabled={suspender.isPending}
+          onClick={() => {
+            if (window.confirm("Suspender o Caco? Consultas e cartões pendentes param até alguém retomar."))
+              suspender.mutate();
+          }}
+        >
+          Suspender Caco
+        </Button>
+      </div>
+    );
+  return (
+    <form
+      className="space-y-2 text-sm"
+      onSubmit={(e) => {
+        e.preventDefault();
+        retomar.mutate(motivo.trim(), { onSuccess: () => setMotivo("") });
+      }}
+    >
+      <p className="font-medium text-destructive">
+        Suspenso{q.data.suspensoEm ? ` desde ${horaDaMensagem(q.data.suspensoEm)}` : ""}.
+      </p>
+      <label className="block space-y-1">
+        <span>Motivo para retomar</span>
+        <Input value={motivo} maxLength={500} required onChange={(e) => setMotivo(e.target.value)} />
+      </label>
+      {retomar.isError && (
+        <p role="alert" className="text-xs text-destructive">
+          Não foi possível retomar. Tente de novo.
+        </p>
+      )}
+      <Button type="submit" className="h-8 text-xs" disabled={retomar.isPending || motivo.trim() === ""}>
+        Retomar
+      </Button>
+    </form>
+  );
+}
+
 // spec 078: o que o Caco lembra, o que fez sozinho e (admin) a rodada
 export function PainelDoCaco() {
   const admin = useSouAdmin();
@@ -256,6 +321,12 @@ export function PainelDoCaco() {
         <h3 id="caco-lembra" className="font-semibold">O que o Caco lembra</h3>
         <OQueLembra />
       </section>
+      {admin.data === true && (
+        <section aria-labelledby="caco-emergencia">
+          <h3 id="caco-emergencia" className="font-semibold">Interrupção de emergência</h3>
+          <Emergencia />
+        </section>
+      )}
       {admin.data === true && (
         <section aria-labelledby="caco-rodada">
           <h3 id="caco-rodada" className="font-semibold">Rodada</h3>
