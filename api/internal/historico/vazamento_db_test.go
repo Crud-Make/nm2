@@ -136,18 +136,7 @@ func TestMatrizDeVazamento(t *testing.T) {
 	if depois.Assinatura != antes.Assinatura {
 		t.Errorf("assinatura mudou com %d restritos a mais", n)
 	}
-	for _, g := range agrupamentos {
-		c, err := a.m.Contar(ctx, eq, Consulta{Entidade: EntidadeTarefa, AgruparPor: g})
-		if err != nil {
-			t.Fatalf("agrupar %s: %v", g, err)
-		}
-		semRestritos(t, "agrupamento "+g, c.Grupos)
-	}
-	v, err := a.m.ValoresDosFiltros(ctx, eq, EntidadeTarefa, "", pgtype.UUID{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	semRestritos(t, "valores dos filtros", v)
+	conferirGruposEValores(t, a)
 	conferirFiltrosSemRestritos(t, a)
 	p, err := a.m.Listar(ctx, eq, Consulta{Entidade: EntidadeTarefa})
 	if err != nil || len(p.Itens) != 1 || p.Itens[0].IDExterno != "t001" || p.Total != 1 {
@@ -157,12 +146,35 @@ func TestMatrizDeVazamento(t *testing.T) {
 	if _, err := a.m.Reconciliar(ctx, eq, a.foto, "", "", 10); !errors.Is(err, ErrNaoEncontrado) {
 		t.Errorf("reconciliação para a equipe: %v, quero 404", err)
 	}
-	adm, err := a.m.Contar(ctx, a.admin(), Consulta{Entidade: EntidadeTarefa})
-	if err != nil || adm.Total != 1+n {
+	conferirAdminVeTudo(t, a, 1+n)
+}
+
+// conferirGruposEValores: nenhum grupo de nenhuma dimensão e nenhum valor de filtro cita o restrito.
+func conferirGruposEValores(t *testing.T, a *ambienteConsulta) {
+	t.Helper()
+	for _, g := range agrupamentos {
+		c, err := a.m.Contar(t.Context(), a.equipe(), Consulta{Entidade: EntidadeTarefa, AgruparPor: g})
+		if err != nil {
+			t.Fatalf("agrupar %s: %v", g, err)
+		}
+		semRestritos(t, "agrupamento "+g, c.Grupos)
+	}
+	v, err := a.m.ValoresDosFiltros(t.Context(), a.equipe(), EntidadeTarefa, "", pgtype.UUID{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	semRestritos(t, "valores dos filtros", v)
+}
+
+// conferirAdminVeTudo: o admin conta e lista todos os registros, restritos inclusive.
+func conferirAdminVeTudo(t *testing.T, a *ambienteConsulta, total int) {
+	t.Helper()
+	adm, err := a.m.Contar(t.Context(), a.admin(), Consulta{Entidade: EntidadeTarefa})
+	if err != nil || adm.Total != total {
 		t.Fatalf("admin vê tudo: %+v %v", adm, err)
 	}
-	pa, err := a.m.Listar(ctx, a.admin(), Consulta{Entidade: EntidadeTarefa})
-	if err != nil || len(pa.Itens) != 1+n {
+	pa, err := a.m.Listar(t.Context(), a.admin(), Consulta{Entidade: EntidadeTarefa})
+	if err != nil || len(pa.Itens) != total {
 		t.Fatalf("admin lista tudo: %d %v", len(pa.Itens), err)
 	}
 }
