@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Eval com o provedor de verdade (spec 094, Fase 2, item 8), no padrão de legislacao_eval_test.go: só com a chave de
@@ -79,6 +80,17 @@ func comRodapeDoCodigo(original, final string) string {
 	return original
 }
 
+// falhasDoOriginal mede o texto do modelo; sem resposta final ou sem texto do modelo, o original nunca conta como certo.
+func falhasDoOriginal(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaEval, original string, r resultadoEval, rs []equipe.Registro) []string {
+	switch {
+	case r.obtida == "" && len(r.falhas) > 0:
+		return append([]string{}, r.falhas...)
+	case strings.TrimSpace(original) == "":
+		return []string{"o modelo não respondeu"}
+	}
+	return conferirEval(t, a, quem, p, comRodapeDoCodigo(original, r.obtida), rs)
+}
+
 // trocadaDe devolve as falhas da troca gravada pelo conferir_resposta (nil: a resposta do modelo ficou).
 func trocadaDe(rs []equipe.Registro) []string {
 	for _, r := range rs {
@@ -123,8 +135,8 @@ func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval, blo
 		} else {
 			r.obtida, r.uso = resp.Texto, resp.Uso
 			r.falhas = conferirEval(t, a, quem, p, resp.Texto, rs)
-			r.falhasOriginal = conferirEval(t, a, quem, p, comRodapeDoCodigo(g.texto, resp.Texto), rs)
 		}
+		r.falhasOriginal = falhasDoOriginal(t, a, quem, p, g.texto, r, rs)
 		out = append(out, r)
 	}
 	return out
