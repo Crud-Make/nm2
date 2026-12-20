@@ -33,6 +33,18 @@ services:
       NM_EVAL_RELATORIO: /saida/relatorio-eval-caco.md
       GOTOOLCHAIN: local
       GOFLAGS: -buildvcs=false
-    command: ["bash", "-c", "bash scripts/eval-caco-registros.sh 2>&1 | tee /saida/log-eval-caco.txt; exit $${PIPESTATUS[0]}"]
+    # O Git do Windows (core.autocrlf) e editores gravam CRLF, e o bash lê "pipefail\r" como opção inválida. O comando
+    # fica aqui no YAML (que aceita CRLF): copia api/ e scripts/ para /trabalho, troca CRLF por LF em todo arquivo de
+    # texto (grep -I pula os binários) e roda dali; o /src segue só leitura.
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -eu
+        mkdir -p /trabalho
+        cp -r /src/api /src/scripts /trabalho/
+        grep -rlI "$$(printf '\r')" /trabalho | xargs -r sed -i 's/\r$$//'
+        cd /trabalho
+        bash scripts/eval-caco-registros.sh 2>&1 | tee /saida/log-eval-caco.txt
+        exit "$${PIPESTATUS[0]}"
 volumes:
   cache-go:
