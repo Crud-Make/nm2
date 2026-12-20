@@ -96,10 +96,11 @@ function ItemDoBloco({
         className={cn(
           "relative flex h-8 items-center gap-2 overflow-hidden rounded-[10px] border border-transparent px-2 text-sm hover:bg-[var(--menu-acento)] focus-visible:ring-2 focus-visible:ring-[var(--menu-primaria)] focus-visible:outline-none",
           recolhido && "md:mx-auto md:size-9 md:justify-center md:px-0",
+          caco && "caco-aurora", // unslop-ignore: brilho animado no Caco, pedido do Thiago (20/12/2026, opção Aurora)
         )}
       >
         {caco ? <MarcaDoCaco /> : <Icone nome={item.icone} />}
-        <span className={cn("truncate", recolhido && "md:sr-only")}>{rotulo}</span>
+        <span className={cn("truncate", caco && "caco-aurora-nome", recolhido && "md:sr-only")}>{rotulo}</span>
         <Selo quantas={quantas} recolhido={recolhido} />
       </Link>
     </li>
@@ -109,7 +110,7 @@ function ItemDoBloco({
 // o monte com o cacto da logo do Caco, em vetor, no tamanho dos outros ícones
 function MarcaDoCaco() {
   return (
-    <svg viewBox="0 0 24 24" className="size-4 shrink-0" aria-hidden>
+    <svg viewBox="0 0 24 24" className="caco-aurora-icone size-4 shrink-0" aria-hidden>
       <path d="M2 21C2 11 6.5 3 12 3s10 8 10 18Z" fill="#3f9a2a" />
       <path d="M2.6 21c2-1.6 5.6-2.6 9.4-2.6s7.4 1 9.4 2.6Z" fill="#f5a623" />
       <path
