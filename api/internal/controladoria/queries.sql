@@ -508,3 +508,8 @@ DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
 -- name: ClientesTravados :many
 -- Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
 SELECT id FROM clientes WHERE tenant_id = @tenant_id AND NOT processamento_autorizado ORDER BY id;
+
+-- name: ClientesValidos :many
+-- Spec 094 (Fase 2, item 1): os clientes que existem no escritório. Excluir apaga a linha (ApagarCliente), então
+-- excluído não volta; arquivado segue válido (é o mesmo cliente, só fora da lista).
+SELECT id FROM clientes WHERE tenant_id = @tenant_id ORDER BY id;

@@ -50,30 +50,31 @@ WHERE r.tenant_id = $2 AND r.fotografia_id = $3
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY($5::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && $6::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
-        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($7::uuid[], '{}')))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY($7::uuid[])))
+        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($8::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
-    AND ($8::text[] IS NULL OR r.espaco = ANY($8::text[]))
-    AND ($9::text[] IS NULL OR r.pasta = ANY($9::text[]))
-    AND ($10::text[] IS NULL OR r.lista = ANY($10::text[]))
-    AND ($11::text[] IS NULL OR r.status_historico = ANY($11::text[]))
-    AND ($12::text[] IS NULL OR r.prioridade_historica = ANY($12::text[]))
-    AND ($13::text[] IS NULL OR r.arquivada_historico = ANY($13::text[]))
-    AND ($14::text[] IS NULL OR r.validacao_operacional = ANY($14::text[]))
-    AND ($15::text[] IS NULL OR r.responsaveis && $15::text[])
-    AND ($16::text[] IS NULL OR (CASE
+    AND ($9::text[] IS NULL OR r.espaco = ANY($9::text[]))
+    AND ($10::text[] IS NULL OR r.pasta = ANY($10::text[]))
+    AND ($11::text[] IS NULL OR r.lista = ANY($11::text[]))
+    AND ($12::text[] IS NULL OR r.status_historico = ANY($12::text[]))
+    AND ($13::text[] IS NULL OR r.prioridade_historica = ANY($13::text[]))
+    AND ($14::text[] IS NULL OR r.arquivada_historico = ANY($14::text[]))
+    AND ($15::text[] IS NULL OR r.validacao_operacional = ANY($15::text[]))
+    AND ($16::text[] IS NULL OR r.responsaveis && $16::text[])
+    AND ($17::text[] IS NULL OR (CASE
             WHEN r.responsaveis IS NULL THEN 'nulo'
             WHEN cardinality(r.responsaveis) = 0 THEN 'lista_vazia'
-            ELSE 'com_responsavel' END) = ANY($16::text[]))
-    AND ($17::text[] IS NULL OR (CASE
+            ELSE 'com_responsavel' END) = ANY($17::text[]))
+    AND ($18::text[] IS NULL OR (CASE
             WHEN r.prazo_em IS NOT NULL THEN 'valido'
             WHEN r.prazo_texto IS NULL THEN 'nulo'
-            ELSE 'texto_nao_data' END) = ANY($17::text[]))
-    AND ($18::timestamptz IS NULL OR r.prazo_em >= $18::timestamptz)
-    AND ($19::timestamptz IS NULL OR r.prazo_em < $19::timestamptz)
-    AND ($20::timestamptz IS NULL OR r.inicio_em >= $20::timestamptz)
-    AND ($21::timestamptz IS NULL OR r.inicio_em < $21::timestamptz)
-    AND ($22::text[] IS NULL OR r.id_externo = ANY($22::text[]))
+            ELSE 'texto_nao_data' END) = ANY($18::text[]))
+    AND ($19::timestamptz IS NULL OR r.prazo_em >= $19::timestamptz)
+    AND ($20::timestamptz IS NULL OR r.prazo_em < $20::timestamptz)
+    AND ($21::timestamptz IS NULL OR r.inicio_em >= $21::timestamptz)
+    AND ($22::timestamptz IS NULL OR r.inicio_em < $22::timestamptz)
+    AND ($23::text[] IS NULL OR r.id_externo = ANY($23::text[]))
 GROUP BY g.chave, g.tipo
 ORDER BY g.tipo, g.chave COLLATE "C"
 `
@@ -85,6 +86,7 @@ type AgruparRegistrosHistoricosParams struct {
 	EhAdmin              bool
 	EspacosVisiveis      []pgtype.UUID
 	AreasUsuario         []string
+	ClientesValidos      []pgtype.UUID
 	ClientesTravados     []pgtype.UUID
 	Espacos              []string
 	Pastas               []string
@@ -121,6 +123,7 @@ func (q *Queries) AgruparRegistrosHistoricos(ctx context.Context, arg AgruparReg
 		arg.EhAdmin,
 		arg.EspacosVisiveis,
 		arg.AreasUsuario,
+		arg.ClientesValidos,
 		arg.ClientesTravados,
 		arg.Espacos,
 		arg.Pastas,
@@ -172,30 +175,31 @@ WHERE r.tenant_id = $1 AND r.fotografia_id = $2
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY($4::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && $5::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
-        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($6::uuid[], '{}')))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY($6::uuid[])))
+        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($7::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
-    AND ($7::text[] IS NULL OR r.espaco = ANY($7::text[]))
-    AND ($8::text[] IS NULL OR r.pasta = ANY($8::text[]))
-    AND ($9::text[] IS NULL OR r.lista = ANY($9::text[]))
-    AND ($10::text[] IS NULL OR r.status_historico = ANY($10::text[]))
-    AND ($11::text[] IS NULL OR r.prioridade_historica = ANY($11::text[]))
-    AND ($12::text[] IS NULL OR r.arquivada_historico = ANY($12::text[]))
-    AND ($13::text[] IS NULL OR r.validacao_operacional = ANY($13::text[]))
-    AND ($14::text[] IS NULL OR r.responsaveis && $14::text[])
-    AND ($15::text[] IS NULL OR (CASE
+    AND ($8::text[] IS NULL OR r.espaco = ANY($8::text[]))
+    AND ($9::text[] IS NULL OR r.pasta = ANY($9::text[]))
+    AND ($10::text[] IS NULL OR r.lista = ANY($10::text[]))
+    AND ($11::text[] IS NULL OR r.status_historico = ANY($11::text[]))
+    AND ($12::text[] IS NULL OR r.prioridade_historica = ANY($12::text[]))
+    AND ($13::text[] IS NULL OR r.arquivada_historico = ANY($13::text[]))
+    AND ($14::text[] IS NULL OR r.validacao_operacional = ANY($14::text[]))
+    AND ($15::text[] IS NULL OR r.responsaveis && $15::text[])
+    AND ($16::text[] IS NULL OR (CASE
             WHEN r.responsaveis IS NULL THEN 'nulo'
             WHEN cardinality(r.responsaveis) = 0 THEN 'lista_vazia'
-            ELSE 'com_responsavel' END) = ANY($15::text[]))
-    AND ($16::text[] IS NULL OR (CASE
+            ELSE 'com_responsavel' END) = ANY($16::text[]))
+    AND ($17::text[] IS NULL OR (CASE
             WHEN r.prazo_em IS NOT NULL THEN 'valido'
             WHEN r.prazo_texto IS NULL THEN 'nulo'
-            ELSE 'texto_nao_data' END) = ANY($16::text[]))
-    AND ($17::timestamptz IS NULL OR r.prazo_em >= $17::timestamptz)
-    AND ($18::timestamptz IS NULL OR r.prazo_em < $18::timestamptz)
-    AND ($19::timestamptz IS NULL OR r.inicio_em >= $19::timestamptz)
-    AND ($20::timestamptz IS NULL OR r.inicio_em < $20::timestamptz)
-    AND ($21::text[] IS NULL OR r.id_externo = ANY($21::text[]))
+            ELSE 'texto_nao_data' END) = ANY($17::text[]))
+    AND ($18::timestamptz IS NULL OR r.prazo_em >= $18::timestamptz)
+    AND ($19::timestamptz IS NULL OR r.prazo_em < $19::timestamptz)
+    AND ($20::timestamptz IS NULL OR r.inicio_em >= $20::timestamptz)
+    AND ($21::timestamptz IS NULL OR r.inicio_em < $21::timestamptz)
+    AND ($22::text[] IS NULL OR r.id_externo = ANY($22::text[]))
 `
 
 type ContarRegistrosHistoricosParams struct {
@@ -204,6 +208,7 @@ type ContarRegistrosHistoricosParams struct {
 	EhAdmin              bool
 	EspacosVisiveis      []pgtype.UUID
 	AreasUsuario         []string
+	ClientesValidos      []pgtype.UUID
 	ClientesTravados     []pgtype.UUID
 	Espacos              []string
 	Pastas               []string
@@ -237,6 +242,7 @@ func (q *Queries) ContarRegistrosHistoricos(ctx context.Context, arg ContarRegis
 		arg.EhAdmin,
 		arg.EspacosVisiveis,
 		arg.AreasUsuario,
+		arg.ClientesValidos,
 		arg.ClientesTravados,
 		arg.Espacos,
 		arg.Pastas,
@@ -424,6 +430,15 @@ func (q *Queries) FotografiaReferencia(ctx context.Context, arg FotografiaRefere
 	return i, err
 }
 
+type GravarRevisaoParams struct {
+	TenantID     pgtype.UUID
+	FotografiaID pgtype.UUID
+	IDExterno    string
+	Decisao      string
+	Motivo       string
+	UsuarioID    pgtype.UUID
+}
+
 type InserirPermissoesHistoricasParams struct {
 	TenantID        pgtype.UUID
 	FotografiaID    pgtype.UUID
@@ -593,6 +608,31 @@ func (q *Queries) LerVersaoPermissoes(ctx context.Context, tenantID pgtype.UUID)
 	return versao, err
 }
 
+const liberarRevisao = `-- name: LiberarRevisao :execrows
+INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
+SELECT r.tenant_id, r.fotografia_id, r.id_externo, false
+FROM registros_historicos_clickup r
+WHERE r.tenant_id = $1 AND r.fotografia_id = $2
+    AND r.id_externo = ANY($3::text[])
+ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = false
+`
+
+type LiberarRevisaoParams struct {
+	TenantID     pgtype.UUID
+	FotografiaID pgtype.UUID
+	Ids          []string
+}
+
+// Tira o a_revisar dos ids da fotografia; registro sem linha de permissão ganha uma (as dimensões ficam
+// nao_identificada, então continua restrito até a validação). Linhas = ids que existem na fotografia.
+func (q *Queries) LiberarRevisao(ctx context.Context, arg LiberarRevisaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, liberarRevisao, arg.TenantID, arg.FotografiaID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const listarFotografias = `-- name: ListarFotografias :many
 SELECT tenant_id, id, fonte, entidade, nome_arquivo, drive_arquivo_id, md5, sha256, tamanho_bytes, linhas, ids_distintos, inventario, caminho_original, estado, referencia, motivo, carregada_por, carregada_em, validada_por, validada_em, chave_idempotencia FROM fotografias_historicas WHERE tenant_id = $1 ORDER BY carregada_em DESC, id DESC
 `
@@ -734,6 +774,100 @@ func (q *Queries) ListarPermissoesHistoricas(ctx context.Context, arg ListarPerm
 	return items, nil
 }
 
+const listarRegistrosEmRevisao = `-- name: ListarRegistrosEmRevisao :many
+
+SELECT r.id_externo, r.linha, r.titulo, r.campos_sanitizados,
+    jsonb_build_object('titulo', r.titulo, 'espaco', r.espaco, 'pasta', r.pasta, 'lista', r.lista,
+        'status_historico', r.status_historico, 'prioridade_historica', r.prioridade_historica,
+        'inicio_historico', r.inicio_texto, 'prazo_historico', r.prazo_texto,
+        'arquivada_historico', r.arquivada_historico, 'metadados_parciais', r.metadados_parciais,
+        'link_original', r.link_original, 'fonte', r.fonte_origem,
+        'validacao_operacional', r.validacao_operacional, 'responsaveis_historicos', r.responsaveis)::jsonb AS dados,
+    coalesce(p.a_revisar, r.a_revisar)::boolean AS a_revisar,
+    coalesce(u.decisao, '')::text AS ultima_decisao, coalesce(u.motivo, '')::text AS ultimo_motivo,
+    u.usuario_id AS ultimo_usuario_id, u.em AS ultima_em
+FROM registros_historicos_clickup r
+LEFT JOIN permissoes_registros_historicos p
+    ON p.tenant_id = r.tenant_id AND p.fotografia_id = r.fotografia_id AND p.id_externo = r.id_externo
+LEFT JOIN LATERAL (
+    SELECT v.decisao, v.motivo, v.usuario_id, v.em
+    FROM revisoes_registros_historicos v
+    WHERE v.tenant_id = r.tenant_id AND v.fotografia_id = r.fotografia_id AND v.id_externo = r.id_externo
+    ORDER BY v.em DESC, v.id DESC
+    LIMIT 1
+) AS u ON true
+WHERE r.tenant_id = $1 AND r.fotografia_id = $2
+    AND (cardinality(r.campos_sanitizados) > 0 OR r.a_revisar OR coalesce(p.a_revisar, false))
+    AND r.id_externo COLLATE "C" > $3::text COLLATE "C"
+    AND ($4::text = 'todos'
+        OR ($4::text = 'a_revisar' AND coalesce(p.a_revisar, r.a_revisar))
+        OR ($4::text = 'revisados' AND u.decisao IS NOT NULL))
+ORDER BY r.id_externo COLLATE "C"
+LIMIT $5::integer
+`
+
+type ListarRegistrosEmRevisaoParams struct {
+	TenantID     pgtype.UUID
+	FotografiaID pgtype.UUID
+	Depois       string
+	Situacao     string
+	Limite       int32
+}
+
+type ListarRegistrosEmRevisaoRow struct {
+	IDExterno         string
+	Linha             int32
+	Titulo            pgtype.Text
+	CamposSanitizados []string
+	Dados             []byte
+	ARevisar          bool
+	UltimaDecisao     string
+	UltimoMotivo      string
+	UltimoUsuarioID   pgtype.UUID
+	UltimaEm          pgtype.Timestamptz
+}
+
+// ---------------------------------------------------------------- revisão dos sanitizados (admin)
+// Registros com campo sanitizado ou a revisar, só a cópia sanitizada (o original nunca é lido). Em revisão: a_revisar
+// da permissão, ou do registro quando não há linha de permissão. situacao: a_revisar, revisados (com alguma decisão)
+// ou todos. Sem decisão: ultima_decisao ” e ultima_em nulo. Keyset por id_externo em COLLATE "C"; primeira página: depois ”.
+func (q *Queries) ListarRegistrosEmRevisao(ctx context.Context, arg ListarRegistrosEmRevisaoParams) ([]ListarRegistrosEmRevisaoRow, error) {
+	rows, err := q.db.Query(ctx, listarRegistrosEmRevisao,
+		arg.TenantID,
+		arg.FotografiaID,
+		arg.Depois,
+		arg.Situacao,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarRegistrosEmRevisaoRow
+	for rows.Next() {
+		var i ListarRegistrosEmRevisaoRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.Linha,
+			&i.Titulo,
+			&i.CamposSanitizados,
+			&i.Dados,
+			&i.ARevisar,
+			&i.UltimaDecisao,
+			&i.UltimoMotivo,
+			&i.UltimoUsuarioID,
+			&i.UltimaEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarRegistrosHistoricos = `-- name: ListarRegistrosHistoricos :many
 SELECT r.id_externo, r.linha, r.titulo, r.espaco, r.pasta, r.lista, r.status_historico, r.prioridade_historica,
     r.inicio_texto, r.inicio_em, r.prazo_texto, r.prazo_em, r.arquivada_historico, r.responsaveis,
@@ -753,33 +887,34 @@ WHERE r.tenant_id = $2 AND r.fotografia_id = $3
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY($5::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && $6::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
-        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($7::uuid[], '{}')))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY($7::uuid[])))
+        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($8::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
-    AND ($8::text[] IS NULL OR r.espaco = ANY($8::text[]))
-    AND ($9::text[] IS NULL OR r.pasta = ANY($9::text[]))
-    AND ($10::text[] IS NULL OR r.lista = ANY($10::text[]))
-    AND ($11::text[] IS NULL OR r.status_historico = ANY($11::text[]))
-    AND ($12::text[] IS NULL OR r.prioridade_historica = ANY($12::text[]))
-    AND ($13::text[] IS NULL OR r.arquivada_historico = ANY($13::text[]))
-    AND ($14::text[] IS NULL OR r.validacao_operacional = ANY($14::text[]))
-    AND ($15::text[] IS NULL OR r.responsaveis && $15::text[])
-    AND ($16::text[] IS NULL OR (CASE
+    AND ($9::text[] IS NULL OR r.espaco = ANY($9::text[]))
+    AND ($10::text[] IS NULL OR r.pasta = ANY($10::text[]))
+    AND ($11::text[] IS NULL OR r.lista = ANY($11::text[]))
+    AND ($12::text[] IS NULL OR r.status_historico = ANY($12::text[]))
+    AND ($13::text[] IS NULL OR r.prioridade_historica = ANY($13::text[]))
+    AND ($14::text[] IS NULL OR r.arquivada_historico = ANY($14::text[]))
+    AND ($15::text[] IS NULL OR r.validacao_operacional = ANY($15::text[]))
+    AND ($16::text[] IS NULL OR r.responsaveis && $16::text[])
+    AND ($17::text[] IS NULL OR (CASE
             WHEN r.responsaveis IS NULL THEN 'nulo'
             WHEN cardinality(r.responsaveis) = 0 THEN 'lista_vazia'
-            ELSE 'com_responsavel' END) = ANY($16::text[]))
-    AND ($17::text[] IS NULL OR (CASE
+            ELSE 'com_responsavel' END) = ANY($17::text[]))
+    AND ($18::text[] IS NULL OR (CASE
             WHEN r.prazo_em IS NOT NULL THEN 'valido'
             WHEN r.prazo_texto IS NULL THEN 'nulo'
-            ELSE 'texto_nao_data' END) = ANY($17::text[]))
-    AND ($18::timestamptz IS NULL OR r.prazo_em >= $18::timestamptz)
-    AND ($19::timestamptz IS NULL OR r.prazo_em < $19::timestamptz)
-    AND ($20::timestamptz IS NULL OR r.inicio_em >= $20::timestamptz)
-    AND ($21::timestamptz IS NULL OR r.inicio_em < $21::timestamptz)
-    AND ($22::text[] IS NULL OR r.id_externo = ANY($22::text[]))
-    AND (k.chave, r.linha) > ($23::text COLLATE "C", $24::integer)
+            ELSE 'texto_nao_data' END) = ANY($18::text[]))
+    AND ($19::timestamptz IS NULL OR r.prazo_em >= $19::timestamptz)
+    AND ($20::timestamptz IS NULL OR r.prazo_em < $20::timestamptz)
+    AND ($21::timestamptz IS NULL OR r.inicio_em >= $21::timestamptz)
+    AND ($22::timestamptz IS NULL OR r.inicio_em < $22::timestamptz)
+    AND ($23::text[] IS NULL OR r.id_externo = ANY($23::text[]))
+    AND (k.chave, r.linha) > ($24::text COLLATE "C", $25::integer)
 ORDER BY k.chave, r.linha
-LIMIT $25::integer
+LIMIT $26::integer
 `
 
 type ListarRegistrosHistoricosParams struct {
@@ -789,6 +924,7 @@ type ListarRegistrosHistoricosParams struct {
 	EhAdmin              bool
 	EspacosVisiveis      []pgtype.UUID
 	AreasUsuario         []string
+	ClientesValidos      []pgtype.UUID
 	ClientesTravados     []pgtype.UUID
 	Espacos              []string
 	Pastas               []string
@@ -843,6 +979,7 @@ func (q *Queries) ListarRegistrosHistoricos(ctx context.Context, arg ListarRegis
 		arg.EhAdmin,
 		arg.EspacosVisiveis,
 		arg.AreasUsuario,
+		arg.ClientesValidos,
 		arg.ClientesTravados,
 		arg.Espacos,
 		arg.Pastas,
@@ -1113,8 +1250,9 @@ WHERE r.tenant_id = $1 AND r.fotografia_id = $2
             OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY($4::uuid[])))
         AND (p.area_estado = 'liberada_admin'
             OR (p.area_estado = 'identificada' AND p.areas && $5::text[]))
-        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada' AND p.cliente_id IS NOT NULL))
-        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($6::uuid[], '{}')))
+        AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
+            AND p.cliente_id = ANY($6::uuid[])))
+        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($7::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
     AND v.valor IS NOT NULL
 GROUP BY v.dimensao, v.valor
@@ -1127,6 +1265,7 @@ type ValoresDosFiltrosHistoricosParams struct {
 	EhAdmin          bool
 	EspacosVisiveis  []pgtype.UUID
 	AreasUsuario     []string
+	ClientesValidos  []pgtype.UUID
 	ClientesTravados []pgtype.UUID
 }
 
@@ -1144,6 +1283,7 @@ func (q *Queries) ValoresDosFiltrosHistoricos(ctx context.Context, arg ValoresDo
 		arg.EhAdmin,
 		arg.EspacosVisiveis,
 		arg.AreasUsuario,
+		arg.ClientesValidos,
 		arg.ClientesTravados,
 	)
 	if err != nil {
