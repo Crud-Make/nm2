@@ -9,14 +9,13 @@ import {
 import { textoDoErro } from "../../formatacao";
 import { ehDeNivel, lerAcaoDeNivel } from "./acao-de-nivel";
 
-export function mensagemDoErro(erro: unknown, deNivel = false): string {
+export function mensagemDoErro(erro: unknown): string {
   if (ehStatus(erro, 409)) {
     if (erro instanceof ErroDaApi && erro.titulo === "Caco suspenso")
       return "Caco suspenso pela administração";
-    // o back devolve o mesmo título para "já decidida" e "conteúdo mudou"; no cartão de nível o caso é o segundo
-    return deNivel
-      ? "O conteúdo mudou desde a proposta; peça de novo ao Caco"
-      : "Esta proposta já foi decidida ou expirou.";
+    if (erro instanceof ErroDaApi && erro.titulo === "Proposta mudou")
+      return "O conteúdo mudou desde a proposta; peça de novo ao Caco";
+    return "Esta proposta já foi decidida ou expirou.";
   }
   if (ehStatus(erro, 422) || ehStatus(erro, 403)) {
     return textoDoErro(erro, "Não foi possível fazer isto. Confira o pedido.");
@@ -64,7 +63,6 @@ export function CartaoDaAcao(p: {
   const recusar = useRecusarProposta(proposta.id, p.conversaId);
   const ocupado = aceitar.isPending || recusar.isPending;
   const erro = aceitar.error ?? recusar.error;
-  const deNivel = ehDeNivel(proposta.tipo);
   return (
     <>
       <OQueSeraFeito proposta={proposta} />
@@ -72,7 +70,7 @@ export function CartaoDaAcao(p: {
         <>
           {erro !== null && (
             <p role="alert" className="mt-2 text-xs text-destructive">
-              {mensagemDoErro(erro, deNivel)}
+              {mensagemDoErro(erro)}
             </p>
           )}
           <div className="mt-2 flex gap-2">
