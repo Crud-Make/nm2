@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -21,6 +22,7 @@ type fonte struct {
 	ferramenta, base, filtros, agrupado string
 	total                               *int
 	foto, assinatura                    string
+	validada                            string // DD/MM/AAAA da validação da fotografia; não é a data de corte
 	dado                                json.RawMessage
 	ids, itens                          []string                   // IDs pedidos no filtro e IDs devolvidos nos itens (ausencia.go)
 	preenchidos                         map[string]map[string]bool // por ID devolvido, as chaves com valor
@@ -44,9 +46,7 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 		Assinatura string                     `json:"assinatura"`
 		Aplicados  map[string]json.RawMessage `json:"filtrosAplicados"`
 		Sha256     string                     `json:"sha256"` // rastrear_fotografia
-		Fotografia *struct {
-			Sha256 string `json:"sha256"`
-		} `json:"fotografia"`
+		Fotografia *fotoDaFonte               `json:"fotografia"`
 	}
 	if json.Unmarshal([]byte(conteudo), &r) != nil {
 		return
@@ -56,9 +56,7 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	if nome == ReconciliarFotografia.Nome && e.Categoria != "" {
 		f.filtros = "categoria=" + limpo(e.Categoria)
 	}
-	if f.foto = curto(r.Sha256); r.Fotografia != nil {
-		f.foto = curto(r.Fotografia.Sha256)
-	}
+	f.comFotografia(r.Sha256, r.Fotografia)
 	f.ids, f.itens, f.preenchidos = idsDe(e.Filtros, conteudo)
 	i := slices.IndexFunc(c.fontes, func(x fonte) bool { return x.linha(true) == f.linha(true) })
 	if i < 0 {
@@ -67,7 +65,24 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	c.ultimaFonte = i + 1
 }
 
-// linha é a linha do rodapé sem o número; a fotografia só vai para o admin.
+// fotoDaFonte é a fotografia do resultado (contrato: FotografiaResumo).
+type fotoDaFonte struct {
+	Sha256     string     `json:"sha256"`
+	ValidadaEm *time.Time `json:"validadaEm"`
+}
+
+// comFotografia guarda o hash (o de rastrear_fotografia vem no topo) e a data de validação no fuso de Brasília.
+func (f *fonte) comFotografia(sha string, foto *fotoDaFonte) {
+	if f.foto = curto(sha); foto == nil {
+		return
+	}
+	f.foto = curto(foto.Sha256)
+	if foto.ValidadaEm != nil {
+		f.validada = foto.ValidadaEm.In(fusoBrasilia).Format("02/01/2006")
+	}
+}
+
+// linha é a linha do rodapé sem o número; a data de validação vai a todo papel, o hash da fotografia só ao admin.
 func (f fonte) linha(admin bool) string {
 	partes := []string{f.ferramenta, f.base, "filtros: " + f.filtros}
 	if f.agrupado != "" {
@@ -75,6 +90,9 @@ func (f fonte) linha(admin bool) string {
 	}
 	if f.total != nil {
 		partes = append(partes, fmt.Sprintf("total %d", *f.total))
+	}
+	if f.validada != "" {
+		partes = append(partes, "fotografia validada em "+f.validada)
 	}
 	if admin && f.foto != "" {
 		partes = append(partes, "fotografia "+f.foto)

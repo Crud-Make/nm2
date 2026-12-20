@@ -88,6 +88,8 @@ type FotografiaDaConsulta struct {
 	DriveArquivoID *string `json:"driveArquivoId"`
 	Estado         string  `json:"estado"`
 	Referencia     bool    `json:"referencia"`
+	// ValidadaEm é a data da validação da fotografia, não a data de corte dos dados (spec 094, etapa B).
+	ValidadaEm *time.Time `json:"validadaEm,omitempty"`
 }
 
 // ItemRegistro é um registro como veio na cópia sanitizada, com a origem (contrato: RegistroHistorico).

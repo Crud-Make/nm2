@@ -5105,6 +5105,7 @@ components:
         driveArquivoId: { type: [string, "null"] }
         estado: { type: string, enum: [carregada, validada, rejeitada] }
         referencia: { type: boolean }
+        validadaEm: { type: [string, "null"], format: date-time, description: "Data em que a fotografia foi validada; NÃO é a data de corte dos dados do ClickUp, que não está registrada (spec 094, etapa B)" }
     FotografiaHistorica:
       allOf:
         - { $ref: "#/components/schemas/FotografiaResumo" }
