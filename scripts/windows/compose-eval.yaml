@@ -11,7 +11,7 @@ services:
     tmpfs:
       - /var/lib/postgresql
     healthcheck:
-      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-d", "nm_eval"]
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "nm_eval"]
       interval: 2s
       retries: 30
   avaliacao:
