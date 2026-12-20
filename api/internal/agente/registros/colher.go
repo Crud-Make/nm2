@@ -46,11 +46,14 @@ type colhido struct {
 	soNomes bool
 	// ultimaFonte é o [n] do último resultado guardado (0: não virou fonte); vai ao modelo na linha "Fonte [n].".
 	ultimaFonte int
+	// qtdResponsaveis é o tamanho da lista de responsáveis de cada item devolvido, pelo ID normalizado.
+	qtdResponsaveis map[string]int
 }
 
 func novoColhido() *colhido {
 	return &colhido{agora: time.Now(), numeros: map[int]bool{}, datas: map[string]bool{}, meses: map[string]bool{},
-		totais: map[int]bool{}, contagens: map[int]bool{}, prazos: map[string]bool{}, horarios: map[string]bool{}}
+		totais: map[int]bool{}, contagens: map[int]bool{}, prazos: map[string]bool{}, horarios: map[string]bool{},
+		qtdResponsaveis: map[string]int{}}
 }
 
 // guardar anota o resultado de uma ferramenta; recusa (erro) entra como texto, para os candidatos de um nome ambíguo,
@@ -114,6 +117,11 @@ func (c *colhido) andar(chave string, v any) {
 			c.andar(chave, e)
 		}
 	case map[string]any:
+		if id, ok := x["idExterno"].(string); ok {
+			if r, ok := x["responsaveis"].([]any); ok {
+				c.qtdResponsaveis[normalizar(id)] = len(r)
+			}
+		}
 		for k, e := range x {
 			c.andar(k, e)
 		}

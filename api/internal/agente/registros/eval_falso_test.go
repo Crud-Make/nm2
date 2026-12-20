@@ -177,6 +177,9 @@ func respostaDoResultado(q perguntaEval, r ia.Resultado) string {
 	if len(q.contem) > 0 {
 		s += "\nO resto, pergunte ao " + strings.Join(q.contem, " e ") + "."
 	}
+	if len(q.contemUm) > 0 { // a ausência pedida, sustentada pela consulta por ID
+		s += " A tarefa está " + q.contemUm[0] + "."
+	}
 	return s // sem hash: o rodapé "Fontes:" é do código (contrato 094f; prompt do B)
 }
 

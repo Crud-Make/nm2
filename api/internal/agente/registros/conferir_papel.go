@@ -62,6 +62,10 @@ func normalizarLinhas(s string) string {
 // devolvidos: número dentro de título não prova contagem.
 func contagensConferem(t string, c *colhido) bool {
 	for _, f := range frases(t) {
+		f, ok := semQtdResponsaveis(f, c)
+		if !ok {
+			return false
+		}
 		doTotal := reNoTotal.MatchString(f)
 		for _, m := range reAnoEmContagem.FindAllStringSubmatch(f, -1) {
 			if !contagemDevolvida(m[1], doTotal, c) {
