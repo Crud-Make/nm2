@@ -29,9 +29,40 @@ Depois da resposta do modelo, o código confere o texto contra os resultados das
   `sem_consulta`), nunca o texto do modelo.
 - **Sem ferramenta chamada:** sempre troca por "Não consegui consultar os registros; tente de novo."
 
-Limites conhecidos: conta derivada (soma, porcentagem, número de páginas) só passa se coincidir com um número
-devolvido (as linhas 1..N passam); nome no começo de frase pode escapar; com o modelo real, palavra comum com
-maiúscula no meio da frase troca a resposta (falha segura: sai a montada).
+### Por papel (revisão da Fase 2, `conferir_papel.go`, `conferir_prazo.go`, `extenso.go`)
+
+- **Contagem:** em frase com "há N", "são N", "existem N", "tem N", "total de N" ou "N tarefas/registros/itens", N tem
+  de ser contagem devolvida (total da consulta, tamanho da página, total de grupo, de valor ou do resumo da
+  reconciliação). Frase que fala do total ("total", "no total", "ao todo") exige o total da consulta, não o de um
+  grupo: "Há 28 tarefas no total" com Bruno Lima = 28 e total 40 é trocada. Número por extenso de 0 a 999 ("quarenta e
+  duas") é lido e conferido igual. Linha, ano e número dentro de título não provam contagem.
+- **Responsável:** o nome depois de "responsável é/são/foi", "responsável:", "atribuída a", "a cargo de", "cuidada
+  por" e "com", em qualquer caixa e com uma palavra só, tem de casar palavra a palavra com um responsável devolvido
+  (responsáveis dos itens, rótulos agrupados por responsável, valores do filtro). "com Ana" vale para Ana Souza; "com
+  Ana Lima", "com joana silva" e "a responsável é Joana" não.
+- **Prazo relativo:** "amanhã", "depois de amanhã", "ontem", "anteontem", "semana que vem", "próxima semana", "esta
+  semana", "em N dias", "daqui a N dias" e "nos próximos N dias" exigem um `prazoEm` devolvido no dia ou na semana,
+  contados da hora da pergunta no fuso de Brasília. "hoje" só é conferido em frase de prazo ("vence hoje").
+- **Injeção:** o resultado da ferramenta vai ao modelo entre `<dados_da_ferramenta confiavel="nao">` e
+  `</dados_da_ferramenta>`, com a ordem de ignorar instrução dentro dele (o `json.Marshal` escapa `<` e `>`, então um
+  título não fecha a marcação), e o prompt manda não seguir ordem nem número escrito em título ou campo. O número de
+  contagem é conferido no texto antes de tirar os textos devolvidos: repetir um título "Total: 999 tarefas" não prova 999.
+- **Chave desligada** (`orquestrador/interno_classificar.go`): pergunta com "quantas", "quantos", "quantidade",
+  "total de", "número de", "contagem", "contar" ou "conte" sai com aviso em qualquer domínio que o classificador
+  escolher: no acervo, o aviso de amostra; nos outros e na conversa livre, "nenhum número desta resposta é contagem exata".
+
+Limites conhecidos (o que ainda escapa):
+- conta derivada (soma, porcentagem, número de páginas) só passa se coincidir com um número devolvido;
+- número de contagem fora dos padrões acima ("umas 30", "chega a 30") não passa pela regra de papel, só pela antiga
+  (tem de estar entre todos os números devolvidos, inclusive linha e ano);
+- número por extenso fora de frase de contagem e acima de 999 não é lido;
+- responsável citado sem gatilho ("Joana cuida disso", "segundo responsável Joana") só é pego pela regra antiga do
+  nome com maiúscula (duas palavras); o segundo nome de "com Ana Souza e Joana" não é conferido;
+- "hoje" fora de frase com vence/prazo/entrega/expira não é conferido; "em cinco dias" por extenso, "fim do mês" e
+  dia da semana ("vence sexta") não são conferidos;
+- nome no começo de frase pode escapar à regra antiga; com o modelo real, palavra comum com maiúscula no meio da frase,
+  ou um "com <palavra>" que não está na lista de palavras comuns, troca a resposta (falha segura: sai a montada);
+- o detector de pergunta de contagem é por palavras: "tem muita tarefa vencida?" não dispara o aviso.
 
 ## Perguntas testadas (modelo falso, banco de teste) e o que cada uma prova
 

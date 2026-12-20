@@ -145,12 +145,12 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	if dominio == dominioNenhum && n.agentes.Leis != nil && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
 		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
 	}
-	dominio, indisponivel := n.encaminhar(ctx, p.TenantID, dominio) // spec 094, cenário 32
+	dominio, indisponivel := n.encaminhar(ctx, p.TenantID, dominio, ultimaFala(conversa)) // spec 094, cenário 32
 	if indisponivel {
 		ctx = acervo.ComContagemIndisponivel(ctx)
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(n.comParcial(ctx, p), p, conversa, falhou.custo)
+		return comAvisoSe(indisponivel, dominioNenhum, n.conversaLivre(n.comParcial(ctx, p), p, conversa, falhou.custo))
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
@@ -177,9 +177,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		logFalha(ctx, p, "responder", err)
 	}
 	s := saidaDoDominio(resp, err)
-	if indisponivel {
-		s = comAvisoIndisponivel(s)
-	}
+	s = comAvisoSe(indisponivel, dominio, s)
 	s.dominio, s.ferramentas, s.custo = dominio, resp.Ferramentas, falhou.custo+resp.Uso.CustoCentavos
 	return s
 }

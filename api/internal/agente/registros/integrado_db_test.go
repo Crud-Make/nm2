@@ -109,7 +109,7 @@ func paginar(ids *[]string, total *int) passo {
 		entrada := `{"entidade":"clickup_tarefa","tamanho":5}`
 		if len(res) == 1 {
 			var p historico.Pagina
-			_ = json.Unmarshal([]byte(res[0].Conteudo), &p)
+			_ = json.Unmarshal([]byte(strings.TrimSuffix(strings.TrimPrefix(res[0].Conteudo, abreDado), fechaDado)), &p) // o modelo recebe o JSON marcado como dado
 			for _, i := range p.Itens {
 				*ids = append(*ids, i.IDExterno)
 			}

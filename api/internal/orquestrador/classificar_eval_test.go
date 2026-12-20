@@ -106,17 +106,17 @@ func TestEncaminhar_ChaveDesligadaVaiAoAcervoComAviso(t *testing.T) {
 	for _, c := range casos {
 		var rs []equipe.Registro
 		ctx := equipe.ComRegistro(t.Context(), func(_ context.Context, r equipe.Registro) { rs = append(rs, r) })
-		d, ind := c.n.encaminhar(ctx, pgtype.UUID{}, dominioRegistros)
+		d, ind := c.n.encaminhar(ctx, pgtype.UUID{}, dominioRegistros, "quantas tarefas?")
 		if d != c.quer || ind != c.indisponivel || (ind && (len(rs) != 1 || rs[0].Resultado != equipe.ResultadoRecusada ||
 			rs[0].Motivo != "consulta_estruturada_desligada")) || (!ind && len(rs) != 0) {
 			t.Errorf("%s: %s %v %+v", c.nome, d, ind, rs)
 		}
 	}
-	if d, ind := (&Interno{}).encaminhar(t.Context(), pgtype.UUID{}, dominioAcervo); d != dominioAcervo || ind {
+	if d, ind := (&Interno{}).encaminhar(t.Context(), pgtype.UUID{}, dominioAcervo, "o que diz a tarefa c01?"); d != dominioAcervo || ind {
 		t.Fatal("outro domínio não muda")
 	}
-	s := comAvisoIndisponivel(saida{resultado: resultadoRespondeu, texto: "Nos trechos encontrados há 3 tarefas."})
-	if !strings.HasPrefix(s.texto, TextoContagemIndisponivel) || comAvisoIndisponivel(s).texto != s.texto {
+	s := comAvisoSe(true, dominioAcervo, saida{resultado: resultadoRespondeu, texto: "Nos trechos encontrados há 3 tarefas."})
+	if !strings.HasPrefix(s.texto, TextoContagemIndisponivel) || comAvisoSe(true, dominioAcervo, s).texto != s.texto {
 		t.Fatalf("aviso fixo no início, uma vez só: %q", s.texto)
 	}
 	if !strings.HasPrefix(TextoContagemIndisponivel, "A consulta estruturada está desativada: não posso dar contagem exata.") {

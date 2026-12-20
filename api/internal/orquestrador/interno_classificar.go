@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -85,9 +86,10 @@ func (n *Interno) ComConsultaEstruturada(ligada func(ctx context.Context, tenant
 }
 
 // encaminhar manda registros ao acervo quando a chave está desligada, ilegível ou sem o agente: grava a recusa e
-// devolve indisponivel = true para a resposta sair com o aviso fixo. Os outros domínios passam como vieram.
-func (n *Interno) encaminhar(ctx context.Context, tenant pgtype.UUID, dominio string) (destino string, indisponivel bool) {
-	if dominio != dominioRegistros {
+// devolve indisponivel = true para a resposta sair com o aviso fixo. Pergunta de contagem que o classificador mandou
+// a outro domínio também sai com o aviso quando a chave está desligada (o código decide, não a rota).
+func (n *Interno) encaminhar(ctx context.Context, tenant pgtype.UUID, dominio, pergunta string) (destino string, indisponivel bool) {
+	if dominio != dominioRegistros && !perguntaDeContagem(pergunta) {
 		return dominio, false
 	}
 	if n.consultaLigada != nil && n.agentes.Registros != nil {
@@ -99,14 +101,41 @@ func (n *Interno) encaminhar(ctx context.Context, tenant pgtype.UUID, dominio st
 			slog.WarnContext(ctx, "agente_interno.consulta_estruturada", "tenant_id", tenant.String(), "erro", err)
 		}
 	}
+	if dominio != dominioRegistros {
+		return dominio, true
+	}
 	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "contar_registros", Resultado: equipe.ResultadoRecusada, Motivo: motivoDesligada})
 	return dominioAcervo, true
 }
 
-// comAvisoIndisponivel põe o aviso fixo no início do texto do acervo (uma vez só).
-func comAvisoIndisponivel(s saida) saida {
-	if !strings.HasPrefix(s.texto, TextoContagemIndisponivel) {
-		s.texto = strings.TrimSpace(TextoContagemIndisponivel + "\n\n" + s.texto)
+var rePerguntaDeContagem = regexp.MustCompile(`(?i)\b(quantas|quantos|quantidade|total de|n[uú]mero de|contagem|contar|conte)\b`)
+
+// perguntaDeContagem é o detector por palavras da pergunta de contagem ou quantidade (spec 094, cenário 32).
+func perguntaDeContagem(pergunta string) bool { return rePerguntaDeContagem.MatchString(pergunta) }
+
+// TextoContagemNaoExata abre a resposta de outro domínio a uma pergunta de contagem com a chave desligada.
+const TextoContagemNaoExata = "A consulta estruturada está desativada: nenhum número desta resposta é contagem exata " +
+	"dos registros."
+
+// comAvisoSe põe o aviso fixo no início do texto (uma vez só) quando a contagem está indisponível: o do acervo no
+// acervo, o de contagem não exata nos outros domínios.
+func comAvisoSe(indisponivel bool, dominio string, s saida) saida {
+	aviso := TextoContagemIndisponivel
+	if dominio != dominioAcervo {
+		aviso = TextoContagemNaoExata
+	}
+	if indisponivel && !strings.HasPrefix(s.texto, aviso) {
+		s.texto = strings.TrimSpace(aviso + "\n\n" + s.texto)
 	}
 	return s
+}
+
+// ultimaFala é o texto da última mensagem da pessoa, a que o detector de contagem lê.
+func ultimaFala(conversa []ia.Mensagem) string {
+	for i := len(conversa) - 1; i >= 0; i-- {
+		if conversa[i].Papel == ia.PapelUsuario {
+			return conversa[i].Texto
+		}
+	}
+	return ""
 }
