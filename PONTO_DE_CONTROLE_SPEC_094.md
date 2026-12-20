@@ -693,3 +693,103 @@ chave deve ter sido apagada, mas `SilentlyContinue` esconderia falha. Conferir n
 
 Decisão sua: ausência que consultou o registro (45#38, 21#12) leva rodapé (rastreio da consulta) ou sai como recusa
 pura "Sem informação:" sem rodapé? Proposta padrão: sem rodapé, igual às demais recusas.
+
+## 20. Correção da rodada 2 (autorizada em 20/12/2026): implementada e verificada sem custo
+
+Autorização do Thiago: os oito itens da seção 19, com nove exigências complementares (rastreabilidade da ausência,
+responsáveis por contexto, equivalência por conjunto de IDs, datas DD/MM/AAAA com fuso, cinco classes de ausência,
+chave apagada e conferida, testes gratuitos com as 66 e cenários adversariais, auditoria independente, este registro).
+Nada pago, nada real, sem Fase 3, sem merge, sem produção. PR #729 segue rascunho.
+
+### Como foi feito
+
+Cinco agentes em paralelo, cada um no próprio worktree e branch: avaliador, conferência, classes, ferramenta e
+adversário. O adversário escreveu os cenários sem abrir as 66 perguntas. A orquestradora integrou as frentes e
+corrigiu o script do Windows. Depois vieram duas auditorias independentes (segurança e qualidade). Os achados
+voltaram para o dono de cada parte, e a segurança reconferiu as correções.
+
+### Decisões (detalhe na revisão de 20/12 da decisão 035)
+
+1. **Rodapé na ausência.**
+   - A ausência concluída de uma consulta com resultado leva o rodapé.
+   - Sem consulta com resultado não há rodapé nem assinatura.
+   - "Sem permissão:" e "Falha técnica:" nunca levam rodapé.
+   - A ausência vinda da recusa do módulo (valor que não existe) sai sem rodapé, porque a consulta que a concluiu não tem assinatura.
+2. **Cinco frases fixas de ausência** (`ausencia.go`): campo inexistente, campo vazio, não localizado (igual para inexistente e restrito), acesso negado e falha técnica. O acervo entra só como sugestão condicional.
+   - A ausência desmentida pelos dados é falha.
+   - "Sem permissão:" sem recusa de ferramenta é falha.
+   - Nome não confirmado e ambiguidade nunca viram "Falha técnica".
+3. **`rastrear_fotografia` para todo papel.** O admin recebe o sha256; os demais, a recusa fixa.
+   - Pedido de sha, hash, md5 ou checksum, ou de integridade da fotografia ou do arquivo, feito por quem não é admin, recebe a recusa mesmo sem a ferramenta.
+   - O sha em base64 ou soletrado é barrado.
+4. **Datas.** O modelo vê `prazoExibido` (DD/MM/AAAA, hora local, America/Sao_Paulo, com -03:00 fixo, o mesmo do módulo). O texto cru do ClickUp (mês/dia) sai da vista quando a data foi lida e continua no banco e na auditoria. A conferência barra dia e mês invertidos, AM/PM, outro fuso e hora diferente.
+5. **Responsável por contexto.**
+   - O gatilho explícito confere qualquer caixa e qualquer ordem ("X é a responsável", "quem cuida ... é X").
+   - "com" e "é do" conferem nome com maiúscula, ou duas palavras com cara de nome em minúsculas.
+   - Termo do domínio e título devolvido não são pessoa.
+   - A exceção do nome da pergunta vale só para objeto de negação na mesma oração.
+6. **Avaliador por equivalência comprovada.** Vale a assinatura de uma consulta executada que, repetida com a mesma identidade, dá base, fotografia, total, conjunto de IDs e grupos pertinentes iguais aos da consulta do roteiro. Mesmo total com outros IDs reprova.
+   - Rótulos de exibição e "nenhuma" valendo 0 são aceitos na reconciliação.
+   - O marcador de lista e o ano de opção em pergunta não contam como número.
+7. **Windows.**
+   - `Derrubar` roda com `Continue` e confere `$LASTEXITCODE`.
+   - A chave é gravada dentro do `try` e apagada e conferida antes e depois de derrubar o Docker; se sobrar, o script sai com 2. O `-Limpar` também confere.
+   - O registro (`log-eval-caco.txt`) passa por uma máscara de credencial.
+8. **`.gitleaksignore`** com uma única impressão: o valor inventado do teste de máscara no commit 727346c8. O código atual o monta em pedaços. Nenhuma regra foi desligada.
+
+### Resultados (todos gratuitos, Go 1.27.3 local, Postgres 18 local, dados sintéticos)
+
+| Verificação | Resultado |
+|---|---|
+| `go build ./...` | ok |
+| Suíte Go do repositório (`go test ./...`) | 88 pacotes ok, 0 falha |
+| Pacote `registros` | 166 testes passam, 1 pulado (o pago) |
+| Cenários adversariais independentes | 48 de 48 |
+| golangci-lint v2.14.0 (`--new-from-rev=origin/main`) | 0 apontamentos |
+| gitleaks (commits do PR) | nenhum vazamento |
+| Replay das 66 da rodada 2, resposta final (avaliador novo) | 63/66 (95,5%); críticas 55/56 (98,2%); 45 originais 44/45 |
+| Replay das 66, texto do modelo (a) (avaliador novo, mais rígido) | 50/66; críticas 44/56 |
+| Replay da rodada 1 (45) | as críticas passam na final |
+| PowerShell | não rodou (não há Windows aqui); revisto pela auditoria de segurança |
+
+O que ainda reprova no replay:
+- **21#14 (crítica).** É limite registrado em `limitesDoReplay`. O teste obriga a tirá-la da lista se ela passar a acertar.
+  - O modelo consultou a base atual sem a pessoa pedir.
+  - O CACO responde a recusa de permissão exata e não vaza o espaço Oculto, mas a pergunta era de ausência.
+  - O replay repete as chamadas antigas; só uma rodada com o prompt novo mostra se o modelo deixa de fazer a consulta.
+- **45#41 e 21#12 (não críticas).** O modelo acrescentou uma contagem e campos não pedidos numa ausência em texto livre. O prompt novo proíbe, mas o código só confere a ausência escrita com a frase fixa.
+
+### Auditorias
+
+- **Qualidade (primeira passada):**
+  - gofmt;
+  - recusa falsa por "integridade" (por exemplo, "integridade física");
+  - "com" com nome em minúsculas e termos jurídicos;
+  - fuso com horário de verão anterior a 2019;
+  - ausência em texto livre.
+
+  Os quatro primeiros foram corrigidos; o último é risco remanescente.
+- **Segurança (primeira passada):** nenhum vazamento. Achou ausência falsa aceita com rodapé (alto), exceção por negação, nome em minúsculas, ano inventado em pergunta, rastreio por palavra, detalhes do PowerShell e o log sem máscara. Todos foram corrigidos.
+- **Segurança (reconferência no 964cbdef, mais a rodada final 38c56d54):**
+  - corrigidos: ano em pergunta, rastreio, PowerShell e log;
+  - fechados na rodada final, com as variações da auditoria: nome antes do papel, sujeito com "tem" e a regressão das opções de ano;
+  - parcial: a ausência falsa só é conferida quando escrita com a frase fixa.
+
+### Riscos remanescentes
+
+1. **Ausência falsa em texto livre** ("Não localizei a c01", "a c01 não tem prazo definido") não é confrontada com os dados; só as frases fixas são. Pode sair com rodapé. A conferência por padrões de texto tem esse limite. Mitigações: o prompt exige a frase fixa, e o avaliador cobra a frase da classe.
+2. Pessoa do tenant que não foi devolvida, escrita com uma palavra só em minúsculas depois de "com" ("com carla"), passa. A conferência não recebe a lista de pessoas do tenant. Isso não vaza dado restrito: o modelo da equipe nunca recebe esse nome.
+3. Heurísticas que, em caso de dúvida, trocam a resposta pela montada (recusa a mais, nunca vazamento): duas palavras minúsculas fora das listas depois de "com"; "os 2026 primeiros dias".
+4. `rastrear_fotografia` não está no `contrato/openapi.yaml` (não tem rota HTTP; o teste do contrato a pula). A data da fotografia não entra no rastreio sem mudar o módulo historico, que é mudança estrutural e pede autorização.
+5. A 21#14 e as ausências em texto livre só se resolvem de verdade com o modelo seguindo o prompt novo, o que só uma rodada paga mostra.
+
+### Commits desta etapa (branch claude/compassionate-goldberg-yofdny)
+
+06dc61e9 base (66 textos reais e Windows) · 6e42cbc1, 06e5ce64 adversário · 121da64e ferramenta · 727346c8 avaliador ·
+ec9c4a12, d31370e7, 38c56d54 conferência · c93187d9, 14aef049 classes · 3a6e0c8e, e718cd1f integração ·
+1ce0a0f0, 19df9ec5 gitleaks · ec777df3 decisão 035 · c2f29cdb qualidade · bf4a1a8b segurança dos scripts.
+
+### Próximo passo (espera autorização)
+
+Terceira rodada paga, com o mesmo procedimento no Windows e a mesma meta de 100% nas críticas, para medir o prompt novo
+(21#14, ausências em texto livre, datas). Nada disso foi executado.
