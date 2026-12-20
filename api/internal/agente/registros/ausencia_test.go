@@ -140,7 +140,8 @@ func TestAusencia_SemConsultaSemRodape(t *testing.T) {
 // Tarefa que não veio na listagem por ID: registro não localizado, igual para inexistente e restrita; id com dígito
 // não é ecoado.
 func TestAusencia_NaoLocalizada(t *testing.T) {
-	if got := montar("A tarefa c99 está com a Ana.", colhidoCom(t, listou("c99"))); got != FraseNaoLocalizado("") ||
+	// P0.1 regra 3: a ausência diz a base em que foi concluída; o id com dígito continua sem eco.
+	if got := montar("A tarefa c99 está com a Ana.", colhidoCom(t, listou("c99"))); got != naBase(FraseNaoLocalizado(""), "base histórica") ||
 		!strings.Contains(got, "a tarefa pedida não foi localizada") {
 		t.Fatalf("got %q", got)
 	}

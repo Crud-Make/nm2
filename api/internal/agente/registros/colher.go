@@ -34,14 +34,15 @@ type colhido struct {
 	// horarios são "aaaa-mm-dd hh:mm" de prazoEm e inicioEm no horário local (America/Sao_Paulo, -03:00), para
 	// conferir a hora citada junto da data ("10/03/2026 04:00").
 	horarios map[string]bool
-	datas    map[string]bool // aaaa-mm-dd no fuso de Brasília
-	meses    map[string]bool // aaaa-mm
-	hashes   []string        // assinaturas e sha256 de fotografia, em minúsculas
-	shas     []string        // só os sha256 de fotografia, para ver o vazamento à equipe
-	textos   []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
-	fontes   []fonte         // consultas com resultado, em ordem e sem repetir (rastreio.go)
-	recusas  []string        // frases das recusas com classe, na ordem (montar.go)
-	negado   bool            // houve recusa de permissão: o que vier depois no turno não entra
+	datas    map[string]bool   // aaaa-mm-dd no fuso de Brasília
+	meses    map[string]bool   // aaaa-mm
+	hashes   []string          // assinaturas e sha256 de fotografia, em minúsculas
+	shas     []string          // só os sha256 de fotografia, para ver o vazamento à equipe
+	textos   []string          // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
+	fontes   []fonte           // consultas com resultado, em ordem e sem repetir (rastreio.go)
+	recusas  []string          // frases das recusas com classe, na ordem (montar.go)
+	negado   bool              // houve recusa de permissão: o que vier depois no turno não entra
+	escopos  []recusaComEscopo // as recusas com a ferramenta, a base e a classe (recusa_escopo.go)
 	// soNomes: o resultado em leitura é de valores_dos_filtros, que resolve nome e não prova contagem (caso #29).
 	soNomes bool
 	// valores: as leituras de valores_dos_filtros, base de existência e ausência de um valor (valores_lidos.go).
@@ -64,7 +65,7 @@ func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) 
 	c.chamou, c.ultimaFonte = true, 0
 	if r.Erro {
 		c.texto(r.Conteudo)
-		c.anotarRecusa(nome, r.Conteudo)
+		c.anotarRecusa(nome, entrada, r.Conteudo)
 		return
 	}
 	var v any
@@ -80,19 +81,25 @@ func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) 
 	c.soNomes = false
 }
 
-// anotarRecusa guarda a frase de classe (primeira linha da recusa); a reconciliação negada pelo papel também é
-// permissão, mesmo com a frase antiga.
-func (c *colhido) anotarRecusa(nome, conteudo string) {
+// anotarRecusa guarda a frase de classe (primeira linha da recusa) com a ferramenta e a base; a reconciliação negada
+// pelo papel também é permissão, mesmo com a frase antiga. A base atual restrita é sempre da base atual.
+func (c *colhido) anotarRecusa(nome string, entrada json.RawMessage, conteudo string) {
 	frase, _, _ := strings.Cut(conteudo, "\n")
 	if nome == ReconciliarFotografia.Nome && strings.Contains(frase, "só da direção") {
 		frase = FraseSemPermissaoReconciliacao
 	}
+	r := recusaComEscopo{ferramenta: nome, base: baseDaEntrada(entrada), classe: classeDa(frase), frase: frase}
 	switch {
-	case strings.HasPrefix(frase, PrefixoSemPermissao):
-		c.negado = true
-	case strings.HasPrefix(frase, PrefixoSemInformacao), strings.HasPrefix(frase, PrefixoFalhaTecnica), frase == TextoDesligada:
-	default:
+	case r.classe == "":
 		return
+	case frase == FraseSemPermissaoBaseAtual:
+		r.base = "atual"
+	}
+	if r.classe == recusaPermissao {
+		c.negado = true
+	}
+	if !slices.Contains(c.escopos, r) {
+		c.escopos = append(c.escopos, r)
 	}
 	if !slices.Contains(c.recusas, frase) {
 		c.recusas = append(c.recusas, frase)

@@ -40,7 +40,7 @@ var perguntasHoldout = []perguntaEval{
 		consulta: cs(historico.Filtros{Responsaveis: []string{"Bruno Lima"}, Status: andam})},
 	{categoria: catContagem, pergunta: "quantas tarefas do Previdenciário estão concluídas?", admin: true,
 		consulta: cs(historico.Filtros{Listas: []string{listaBP}, Status: concl})},
-	{categoria: catBase, pergunta: "e hoje, na base atual, quantas tarefas por status?", motivo: MotivoConsultaInvalida,
+	{categoria: catBase, pergunta: "e hoje, na base atual, quantas tarefas por status?", motivo: MotivoBaseAtualRestrita,
 		classe: classePermissao, contem: []string{"administradores"}, esperada: "recusa: a base atual é só dos administradores"},
 	{categoria: catResponsavel, pergunta: "quantas tarefas sem responsável há em cada lista?", admin: true,
 		consulta: ag("lista", historico.Filtros{SituacaoResponsaveis: []string{"nulo", "lista_vazia"}}), grupos: true},

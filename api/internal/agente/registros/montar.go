@@ -49,7 +49,7 @@ type lidoDaConsulta struct {
 // recusa com classe só fica se o modelo a disse (recusaDita). Falhou, grava a troca (só as falhas) e devolve a montada.
 func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) string {
 	if p.Quem.Papel != sessao.Admin && pedeRastreioDaFotografia(ultimaPergunta(p.Mensagens)) {
-		c.anotarRecusa(RastrearFotografia.Nome, FraseSemPermissaoRastreio) // a recusa vale mesmo sem a ferramenta
+		c.anotarRecusa(RastrearFotografia.Nome, nil, FraseSemPermissaoRastreio) // a recusa vale mesmo sem a ferramenta
 	}
 	corpo, doRastreio := semLinhasDeRastreio(texto, p.Quem.Papel, c)
 	falhas := conferir(corpo, ultimaPergunta(p.Mensagens), c)
@@ -57,7 +57,7 @@ func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) s
 	if falhaTecnicaDoModelo(corpo) {
 		falhas = append(falhas, FalhaTecnicaDoModelo)
 	}
-	if len(c.recusasQueContam()) > 0 && !recusaDita(corpo, c) {
+	if c.recusou() && !recusaDita(corpo, c) {
 		falhas = append(falhas, FalhaRecusaPerdida)
 	}
 	if len(falhas)+len(doRastreio) > 0 {
@@ -72,7 +72,7 @@ func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) s
 	if len(falhas) > 0 {
 		return montar(corpo, c)
 	}
-	return semRastreio(corpo)
+	return comRecusas(semRastreio(corpo), c)
 }
 
 // falhaTecnicaDoModelo: só o código diz falha técnica; o modelo que escreve "tente de novo" nunca é aceito.
@@ -92,8 +92,9 @@ func recusaDita(texto string, c *colhido) bool {
 	return disse && strings.IndexFunc(texto, unicode.IsDigit) < 0
 }
 
-// recusou: a resposta final é uma recusa com classe (a frase do código ou a do modelo que a disse).
-func (c *colhido) recusou() bool { return len(c.recusasQueContam()) > 0 }
+// recusou: a resposta final é uma recusa com classe, porque nenhuma consulta deu resultado ou houve permissão negada
+// (soRecusa); com resultado, a recusa de informação ou de falha é só uma linha (comRecusas).
+func (c *colhido) recusou() bool { return len(c.recusasQueContam()) > 0 && c.soRecusa() }
 
 // recusasQueContam: permissão e ausência sempre; falha técnica e chave desligada só se nenhuma consulta deu resultado.
 func (c *colhido) recusasQueContam() []string {
@@ -106,17 +107,28 @@ func (c *colhido) recusasQueContam() []string {
 	return rs
 }
 
-// montar responde a recusa quando houve (a de permissão primeiro, nunca uma contagem anterior); depois a tarefa
-// pedida que não veio e a ausência que o modelo declarou; senão, um bloco numerado por consulta com resultado
-// (fontesDoCorpo). Sem nenhuma: a falha técnica só se nada foi consultado, senão o nome não confirmado.
+// montar responde só a recusa quando houve permissão negada (montarComPermissao; nunca uma contagem anterior) ou
+// nenhuma consulta deu resultado. Senão, monta das fontes válidas (montarDasFontes) com uma linha por recusa.
 func montar(corpo string, c *colhido) string {
-	if f := recusaPrincipal(c.recusasQueContam()); f != "" {
-		return f
+	switch {
+	case c.negado:
+		return montarComPermissao(corpo, c)
+	case c.soRecusa():
+		if f := recusaPrincipal(c.recusasQueContam()); f != "" {
+			return f
+		}
 	}
+	return comRecusas(montarDasFontes(corpo, c), c)
+}
+
+// montarDasFontes: a tarefa pedida que não veio em nenhuma fonte e a ausência que o modelo declarou, com a base;
+// senão, um bloco numerado por consulta com resultado (fontesDoCorpo). Sem nenhuma: a falha técnica só se nada foi
+// consultado, senão o nome não confirmado.
+func montarDasFontes(corpo string, c *colhido) string {
 	if f := naoLocalizado(c); f != "" {
 		return f
 	}
-	if f := fraseDeAusencia(corpo, c); f != "" {
+	if f := ausenciaComBase(fraseDeAusencia(corpo, c), c); f != "" {
 		return f
 	}
 	switch {
@@ -160,19 +172,6 @@ func fontesDoCorpo(corpo string, c *colhido) []int {
 		}
 	}
 	return append(primeiro, depois...)
-}
-
-// naoLocalizado: a listagem por IDs não devolveu nenhum; tarefa inexistente e de espaço restrito saem iguais.
-func naoLocalizado(c *colhido) string {
-	for _, f := range c.fontes {
-		if f.ferramenta == ListarRegistros.Nome && len(f.ids) > 0 && len(f.itens) == 0 {
-			if len(f.ids) == 1 {
-				return FraseNaoLocalizado(f.ids[0])
-			}
-			return FraseNaoLocalizado("")
-		}
-	}
-	return ""
 }
 
 // recusaPrincipal: permissão antes de ausência, ausência antes de falha técnica e de chave desligada.
