@@ -45,18 +45,22 @@ func ausenciaSemBase(texto string, c *colhido) []string {
 	for _, f := range append(slices.Clone(c.recusas), FraseAcervo, FraseNomeNaoConfirmado, FraseAmbiguo) {
 		t = strings.ReplaceAll(t, f, " ")
 	}
-	for _, f := range frases(normalizarLinhas(t)) {
+	todo := normalizarLinhas(t)
+	for _, f := range frases(todo) {
 		if reEsquema.MatchString(f) {
 			continue
 		}
-		ok := true
+		ok := !ehAusencia(f) || ausenciaFechada(f, todo, c)
 		switch {
+		case !ok:
 		case reCampoAusente.MatchString(f):
 			ok = campoAusenteConfere(f, c)
 		case reNaoAchado.MatchString(f):
 			ok = naoAchadoConfere(f, c)
 		case reZero.MatchString(f):
 			ok = zeroConfere(f, c)
+		case reNaoExisteValor.MatchString(f):
+			ok = naoAchadoConfere(f, c)
 		}
 		if !ok {
 			return []string{FalhaAusenciaSemBase}
@@ -199,9 +203,11 @@ var filtrosDaLacuna = map[string][]string{"prazo": {"situacaoPrazo"}, "venciment
 
 // lacunaDe: um agrupamento pelo campo trouxe o grupo de lacuna (nulo, lista vazia, sem data) com total, ou um filtro
 // de situação pelo campo pediu a lacuna no valor da própria chave (situacaoPrazo, situacaoResponsaveis: nulo,
-// texto_nao_data, lista_vazia), e a fonte fala do recorte da frase (conferir_recorte.go).
+// texto_nao_data, lista_vazia) com total maior que 0 se a frase afirma a lacuna e 0 se a nega, e a fonte fala do
+// recorte da frase (conferir_recorte.go).
 func (c *colhido) lacunaDe(campo, f string) bool {
 	var dims, filtros []string
+	nega := reZero.MatchString(f) || reNaoAchado.MatchString(f)
 	for nome, ds := range dimensoesDoCampo {
 		if strings.HasPrefix(campo, nome) {
 			dims, filtros = ds, filtrosDaLacuna[nome]
@@ -212,10 +218,11 @@ func (c *colhido) lacunaDe(campo, f string) bool {
 		pediu := slices.ContainsFunc(filtros, func(k string) bool {
 			return slices.ContainsFunc(fs[k], func(v string) bool { return slices.Contains(valoresDeLacuna, v) })
 		})
-		agrupou := slices.Contains(dims, fo.agrupado) && slices.ContainsFunc(gruposDaFonte(fo), func(g grupoLido) bool {
+		pediu = pediu && fo.total != nil && (*fo.total == 0) == nega
+		agrupou := !nega && slices.Contains(dims, fo.agrupado) && slices.ContainsFunc(gruposDaFonte(fo), func(g grupoLido) bool {
 			return g.Total > 0 && (g.Chave == nil || *g.Chave == "nulo" || *g.Chave == "texto_nao_data")
 		})
-		return (pediu || agrupou) && recorteConfere(f, fo, false, slices.Concat(filtros, dims)...)
+		return (pediu || agrupou) && recorteConfere(f, c.pergunta, fo, false, slices.Concat(filtros, dims)...)
 	})
 }
 
@@ -231,6 +238,6 @@ func outrosGruposConferem(f string, c *colhido) bool {
 	return slices.ContainsFunc(c.fontes, func(fo fonte) bool {
 		d := strings.TrimSuffix(strings.ReplaceAll(fo.agrupado, "_", " "), "el")
 		return d != "" && fo.total != nil && *fo.total > 0 && strings.Contains(f, d) && len(gruposDaFonte(fo)) > 0 &&
-			recorteConfere(f, fo, true, fo.agrupado)
+			recorteConfere(f, c.pergunta, fo, true, fo.agrupado)
 	})
 }

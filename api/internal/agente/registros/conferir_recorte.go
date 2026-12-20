@@ -60,26 +60,33 @@ func filtrosLidos(fo fonte) map[string][]string {
 
 var rePronomePessoa = regexp.MustCompile(`\b(?:dela|dele|delas|deles|nela|nele)\b`)
 
-// recorteConfere: a fonte fala do recorte da frase. Todo nome citado numa dimensão está nos filtros dela; com filtro
-// de recorte (fora das chaves ignoradas), a frase cita um valor dele ou, filtrada por responsável, fala "dela/dele";
-// sem filtro de recorte, vale só se exigeRecorte é falso e a frase não cita nome nem pronome.
-func recorteConfere(f string, fo fonte, exigeRecorte bool, ignorar ...string) bool {
+// recorteConfere: a fonte fala do recorte exato da frase (falha fechada, segunda auditoria do P0). Todo nome citado
+// numa dimensão está nos filtros dela, e todo filtro (fora das chaves ignoradas: agrupamento e situação da lacuna) tem
+// todos os seus valores ditos na frase; "dela/dele" só faz as vezes de um único responsável filtrado que a pergunta
+// nomeia. Sem filtro, vale só se exigeRecorte é falso e a frase não cita nome nem pronome.
+func recorteConfere(f, pergunta string, fo fonte, exigeRecorte bool, ignorar ...string) bool {
 	fs := filtrosLidos(fo)
 	for dim, n := range nomesCitados(f) {
 		if !slices.Contains(ignorar, dim) && !slices.Contains(fs[dim], n) {
 			return false
 		}
 	}
-	recortes := 0
+	recortes, pronome := 0, rePronomePessoa.MatchString(f)
 	for k, vs := range fs {
 		if slices.Contains(ignorar, k) {
 			continue
 		}
 		recortes++
-		if slices.ContainsFunc(vs, func(v string) bool { return semPalavra(f, v) != f }) ||
-			(k == "responsaveis" && rePronomePessoa.MatchString(f)) {
-			return true
+		dito := !slices.ContainsFunc(vs, func(v string) bool { return semPalavra(f, v) == f })
+		if k == "responsaveis" && pronome {
+			dito = len(vs) == 1 && semPalavra(pergunta, vs[0]) != pergunta
+		}
+		if !dito {
+			return false
 		}
 	}
-	return recortes == 0 && !exigeRecorte && len(nomesCitados(f)) == 0 && !rePronomePessoa.MatchString(f)
+	if _, temResp := fs["responsaveis"]; pronome && !temResp {
+		return false
+	}
+	return recortes > 0 || (!exigeRecorte && len(nomesCitados(f)) == 0 && !pronome)
 }

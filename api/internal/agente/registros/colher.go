@@ -49,6 +49,8 @@ type colhido struct {
 	valores []valoresLidos
 	// ultimaFonte é o [n] do último resultado guardado (0: não virou fonte); vai ao modelo na linha "Fonte [n].".
 	ultimaFonte int
+	valoresDim  []string // valores de dimensão devolvidos, sem rótulo de mês e de situação (conferir_ausencia_fechada.go)
+	pergunta    string   // a pergunta normalizada (conferir.go), para o "dela/dele" do recorte (conferir_recorte.go)
 	// qtdResponsaveis é o tamanho da lista de responsáveis de cada item devolvido, pelo ID normalizado.
 	qtdResponsaveis map[string]int
 }
@@ -162,7 +164,7 @@ func (c *colhido) valor(chave, s string) {
 		return // o texto cru do ClickUp é mês/dia: copiado, não pode passar como texto devolvido (45#38)
 	}
 	if slices.Contains(chavesDeRotulo, chave) {
-		c.rotulos = append(c.rotulos, normalizar(s))
+		c.rotulos, c.valoresDim = append(c.rotulos, normalizar(s)), append(c.valoresDim, normalizar(s))
 	}
 	if chave == "chave" && reMesChave.MatchString(s) {
 		c.meses[s] = true
@@ -221,11 +223,7 @@ func (c *colhido) papeis(entrada, conteudo []byte) {
 		c.contagens[n] = true
 	}
 	for _, g := range r.Grupos {
-		if e.AgruparPor == "responsavel" {
-			c.responsaveis = append(c.responsaveis, normalizar(g.Rotulo))
-		} else {
-			c.rotulos = append(c.rotulos, normalizar(g.Rotulo))
-		}
+		c.grupo(e.AgruparPor, g.Rotulo)
 	}
 	for dim, vs := range r.Dimensoes {
 		for _, v := range vs {
@@ -241,6 +239,6 @@ func (c *colhido) dimensao(dim string, v *string) {
 	case dim == "responsaveis":
 		c.responsaveis = append(c.responsaveis, normalizar(*v))
 	default:
-		c.rotulos = append(c.rotulos, normalizar(*v))
+		c.rotulos, c.valoresDim = append(c.rotulos, normalizar(*v)), append(c.valoresDim, normalizar(*v))
 	}
 }

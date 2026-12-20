@@ -64,7 +64,7 @@ func dimensoesCitadas(f string) []string {
 
 // valoresSustentamAusencia: "não há a lista X" sem ID citado vale quando houve valores_dos_filtros, a frase nomeia
 // uma dimensão dele, não cita inteiro valor devolvido (o valor que veio desmente) nem um nome contido num valor
-// devolvido (ambíguo, não ausente; vale só a frase que diz "exatamente" e desfaz a ambiguidade), e a leitura cobre
+// devolvido (ambíguo: barrado antes, em ausenciaFechada, conferir_ausencia_fechada.go), e a leitura cobre
 // a base: a frase nomeia uma base e a dimensão veio com valores nela, ou (a frase cita as duas ou nenhuma) foram
 // lidas todas as bases que a identidade pode consultar (auditoria do P0.2, 20/12/2026).
 func valoresSustentamAusencia(f string, c *colhido) bool {
@@ -72,15 +72,10 @@ func valoresSustentamAusencia(f string, c *colhido) bool {
 	if len(c.valores) == 0 || len(ds) == 0 || valorDevolvidoCitado(f, c) {
 		return false
 	}
-	nomes := nomesCitados(f)
-	for dim, n := range nomes {
-		if slices.ContainsFunc(c.valores, func(v valoresLidos) bool {
-			return slices.ContainsFunc(v.norms[dim], func(x string) bool { return x != n && semPalavra(x, n) != x })
-		}) {
-			return strings.Contains(f, "exatamente") // "não há exatamente X; há X Y e X Z" desfaz a ambiguidade
-		}
+	if len(parecidos(f, valoresDaConversa(c))) > 0 { // ambígua: só chega aqui com o "exatamente" de ausenciaFechada
+		return basesDoExatamente(f, c)
 	}
-	if len(nomes) > 0 {
+	if nomes := nomesCitados(f); len(nomes) > 0 {
 		ds = slices.Collect(maps.Keys(nomes))
 	}
 	if b := baseCitada(f); b != "" && !citaAsDuasBases(f) {

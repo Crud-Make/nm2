@@ -58,6 +58,7 @@ func conferir(textoComMarcas, pergunta string, c *colhido) []string {
 		return []string{FalhaSemConsulta}
 	}
 	var falhas []string
+	c.pergunta = normalizar(pergunta)
 	if !hashesConferem(texto, c) {
 		falhas = append(falhas, FalhaHashInventado)
 	}
