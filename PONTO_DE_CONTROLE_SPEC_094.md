@@ -157,7 +157,8 @@ Lista completa: `git diff --name-only origin/main...claude/compassionate-goldber
 | Teste no navegador (Playwright, admin sintético, claro e escuro) | Fase 2: carga, 422, validação, referência, permissões por seletor, revisão com motivo e confirmação, reconciliação, chave. Complementar: 20 linhas com `hmac_linha_original` de 64 caracteres e `chave_hmac_versao` 1; nomes de quem validou, revisou, do espaço e do cliente; selo "Processamento travado" na tabela e no seletor; histórico de alterações; nenhum UUID na tela |
 | Auditoria de segurança independente (complementar) | sem crítico ou alto; 3 médios e 3 baixos, corrigidos ou registrados (seção 9) |
 | QA independente (complementar) | aprovado com ressalvas; 10 mutações, 9 pegas na hora e a 10ª pega depois do teste novo |
-| Teste com o modelo real (`TestEvalCacoRegistrosComProvedor`) | **não rodou** (falta a chave de teste como segredo de rede; preparado, seção 12, passo 8) |
+| Roteiro da avaliação do Caco (45 perguntas, 10 categorias) com modelo simulado | ok: o modelo falso erra 3 de propósito e o relatório mostra 42 de 45 com as 3 falhas certas; as 45 regras recusam uma resposta errada (`TestEvalCaco_CadaRegraRecusaRespostaErrada`) |
+| Teste com o modelo real (`TestEvalCacoRegistrosComProvedor`) | **não rodou**: a plataforma da nuvem não guarda chave da Anthropic; preparado para o Windows (seção 15). Ensaio com chave falsa: 401 tratado, chave 0 vezes no log |
 
 As capturas de tela ficaram no scratchpad da sessão anterior (efêmero, já perdido); para refazer, seção 12.
 
@@ -359,3 +360,56 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
 6. Trabalho de código segue `.claude/rules/orquestracao.md`: a sessão principal orquestra e lança agentes por
    fronteira, cada um no próprio worktree. Commits levam o trailer da sessão e nenhum id de modelo.
 7. Ao terminar cada fase: relatório (o que mudou, testes rodados e não rodados, riscos) e esperar a próxima autorização.
+
+## 15. Avaliação do CACO com o modelo real (preparada, não executada)
+
+**Infraestrutura que já existe:**
+- Não há homologação nem avaliação automática. O CI só roda o gitleaks, o staging da decisão 002 não foi criado e a
+  "pista lenta" noturna com eval nunca foi implementada.
+- Os evals com modelo real são manuais e acionados por chave: CACO, classificador, parecer do funil e legislação.
+- A central de chaves (decisão 013) guarda chaves dos escritórios, de produção, e não pode ser usada.
+- A sessão da nuvem não aceita segredo de rede para a Anthropic.
+- O que foi reaproveitado: o Postgres descartável em Docker (`testa-go.sh`, decisão 029) e os próprios evals.
+
+**Roteiro** (`api/internal/agente/registros/eval_*_test.go`):
+- 45 perguntas nas 10 categorias, perguntadas por admin e por atendente sobre dados sintéticos.
+- Todo número esperado sai do módulo na hora.
+- O relatório traz: pergunta, esperada, obtida, acertou ou não (com o motivo), tokens, acerto geral e por categoria,
+  falhas e custo pela tabela de `plataforma/ia/custo.go`.
+- O relatório vai para `NM_EVAL_RELATORIO`, fora do repositório.
+
+**Execução no Windows:**
+- `scripts/windows/avaliar-caco.ps1` com `scripts/windows/compose-eval.yaml`.
+- Só o Docker Desktop precisa estar instalado.
+- A chave é digitada sem aparecer na tela, gravada num arquivo que só o usuário lê e apagada no fim, junto com os
+  containers.
+- O banco fica em memória.
+- O passo a passo para o Thiago está no relatório desta etapa, repetido abaixo em resumo:
+  1. Instalar o Docker Desktop e abri-lo.
+  2. Baixar o ZIP do branch pelo GitHub e extrair.
+  3. Criar no console da Anthropic um workspace só de teste, com limite de gasto, e uma chave nele.
+  4. No PowerShell, na pasta do projeto, rodar:
+     ```powershell
+     powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1
+     ```
+     Depois, colar a chave quando o script pedir.
+  5. Mandar `%USERPROFILE%\nm-eval-caco\saida\relatorio-eval-caco.md`.
+  6. Revogar a chave no console e rodar o mesmo comando com `-Limpar`.
+
+**Custo estimado:**
+- Haiku 5.5 a US$ 0,10 por milhão de tokens de entrada e US$ 0,50 por milhão de saída, pela tabela do código.
+- Cada chamada do CACO manda cerca de 8–9 KB, uns 2,5 mil tokens.
+- Estimativa: 45 perguntas × 2 a 3 chamadas, mais os 26 casos do classificador. Fica entre **US$ 0,05 e US$ 0,50**
+  por rodada.
+- Limite de gasto sugerido no workspace: US$ 5.
+
+**O que se sabe antes de rodar:**
+- A conferência troca por "Não consegui consultar os registros" toda resposta dada sem chamar ferramenta. Nas perguntas
+  ambíguas, de permissão e sem evidência, o modelo só acerta se consultar antes.
+- As regras de "sem prazo" e "sem responsável" aceitam uma lista de frases, então uma redação diferente pode dar falha
+  falsa. Conferir a coluna "obtida".
+- O script não foi executado num Windows real. Foram conferidos aqui:
+  - a sintaxe do PowerShell (0 erros) e a mensagem de Docker fechado;
+  - o compose (`docker compose config`);
+  - o fluxo do script com chave falsa.
+
