@@ -4327,6 +4327,44 @@ components:
             tarefas: { type: integer }
             movimentacoes: { type: integer }
             conversasAguardando: { type: integer }
+    SituacaoBomDia:
+      type: object
+      required: [tipo, quantidade]
+      properties:
+        tipo: { $ref: "#/components/schemas/TipoSituacaoBomDia" }
+        quantidade: { type: integer, description: "contagem do SQL; na conversão comercial, os que fecharam na semana" }
+        valorCentavos: { type: integer, format: int64, description: "só em valor_em_atraso" }
+        variacao: { type: integer, description: "só em conversao_comercial: variação em pontos percentuais da taxa fecharam/novos contra a semana anterior" }
+    TipoSituacaoBomDia:
+      type: string
+      enum: [valor_em_atraso, processos_revisao, contratos_sem_responsavel, oportunidades_sem_acompanhamento, conversao_comercial]
+    PrioridadeBomDia:
+      type: object
+      required: [ordem, texto]
+      properties:
+        ordem: { type: integer, minimum: 1, maximum: 5 }
+        texto: { type: string, maxLength: 300 }
+        situacao: { $ref: "#/components/schemas/TipoSituacaoBomDia" }
+    BomDia:
+      type: object
+      description: Bom dia do Caco (spec 093); os números vêm do SQL, a IA só escreve o texto e as prioridades
+      required: [saudacao, texto, situacoes, prioridades, aprovadas, geradoEm, fontesSemDados]
+      properties:
+        saudacao: { type: string }
+        texto: { type: string, description: "vazio quando não houve IA (teto estourado ou Caco suspenso)" }
+        situacoes: { type: array, items: { $ref: "#/components/schemas/SituacaoBomDia" }, description: "só as > 0, em ordem de gravidade" }
+        prioridades: { type: array, maxItems: 5, items: { $ref: "#/components/schemas/PrioridadeBomDia" } }
+        aprovadas: { type: boolean }
+        geradoEm: { type: string, format: date-time }
+        fontesSemDados: { type: array, items: { $ref: "#/components/schemas/TipoSituacaoBomDia" } }
+    RegistroSituacaoBomDia:
+      type: object
+      required: [id, nome, motivo, link]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        motivo: { type: string }
+        link: { type: string, description: "caminho da tela (lead, cliente, parcela ou processo)" }
     Informe:
       type: object
       description: recado do admin para toda a equipe, no topo do Meu Painel (spec 088)
@@ -22754,6 +22792,116 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/bom-dia:
+    get:
+      operationId: verBomDia
+      summary: Bom dia do Caco (spec 093) com as situações do dia e as prioridades sugeridas; gera na primeira leitura se o job das 07:00 não gerou
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: { ferramenta: ler_bom_dia, autonomia: executar, descricao: "Lê o Bom dia do Caco (situações que pedem atenção hoje, com os números, e as prioridades sugeridas); só leitura, nível 1", evento: agente_interno.pergunta.v1 }
+      responses:
+        "200":
+          description: Bom dia de hoje
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BomDia" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/painel/bom-dia/refazer:
+    post:
+      operationId: refazerBomDia
+      summary: Gera de novo o Bom dia de hoje; prioridades já aprovadas ficam
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "6/min por sessao", corpo-max: 0 }
+      x-externos: [anthropic]
+      x-agente: nao
+      x-agente-motivo: "o agente lê pelo GET (ler_bom_dia); refazer é pedido do gestor"
+      responses:
+        "200":
+          description: Bom dia refeito
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BomDia" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/painel/bom-dia/situacoes/{tipo}:
+    get:
+      operationId: listarRegistrosDaSituacaoBomDia
+      summary: Registros que compõem o número de uma situação do Bom dia (máx. 100)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente lê os números pelo ler_bom_dia; a lista é para o gestor abrir os registros"
+      parameters:
+        - { name: tipo, in: path, required: true, schema: { $ref: "#/components/schemas/TipoSituacaoBomDia" } }
+      responses:
+        "200":
+          description: Registros da situação
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/RegistroSituacaoBomDia" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/painel/bom-dia/prioridades:
+    put:
+      operationId: aprovarPrioridadesBomDia
+      summary: Aprova (com ajustes) a lista de prioridades do dia; grava quem aprovou e quando
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 8192 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "aprovar é do gestor; o Caco não aprova (spec 093)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prioridades]
+              properties:
+                prioridades:
+                  type: array
+                  maxItems: 5
+                  items:
+                    type: object
+                    required: [ordem, texto]
+                    properties:
+                      ordem: { type: integer, minimum: 1, maximum: 5 }
+                      texto: { type: string, minLength: 1, maxLength: 300 }
+            example: { prioridades: [{ ordem: 1, texto: "Ligar para os 8 leads parados" }] }
+      responses:
+        "200":
+          description: Bom dia com as prioridades aprovadas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BomDia" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/painel/semana:
     get:
       operationId: verPainelDaSemana
