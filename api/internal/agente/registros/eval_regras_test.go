@@ -2,6 +2,7 @@ package registros
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/historico"
@@ -49,5 +50,14 @@ func TestEvalCaco_GrupoNuloDoResponsavel(t *testing.T) {
 	}
 	if grupoNaLinha("- Responsável nulo: 1", "status", nulo) {
 		t.Error("o equivalente do nulo só vale no responsável")
+	}
+}
+
+// A resposta entra inteira no relatório: quebras de linha mantidas e a cerca maior que qualquer ``` do texto.
+func TestEvalCaco_BlocoDeTextoInteiro(t *testing.T) {
+	s := "linha 1\n```\nlinha 3 " + strings.Repeat("x", 500)
+	got := blocoDeTexto("Resposta final", s)
+	if !strings.Contains(got, "\n````\n"+s+"\n````\n") {
+		t.Errorf("bloco: %q", got)
 	}
 }

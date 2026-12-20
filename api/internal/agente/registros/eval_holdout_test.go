@@ -61,7 +61,7 @@ func TestEvalCaco_HoldoutModeloFalso(t *testing.T) {
 	if len(perguntasHoldout) < 15 {
 		t.Fatalf("só %d cenários novos", len(perguntasHoldout))
 	}
-	for _, r := range avaliarLista(t, a, &modeloFalso{foto: a.foto.String()}, perguntasHoldout) {
+	for _, r := range avaliarLista(t, a, &modeloFalso{foto: a.foto.String()}, perguntasHoldout, "21") {
 		if len(r.falhas) > 0 {
 			t.Errorf("#%d %q: %v\nmodelo: %q\nfinal: %q", r.numero, r.p.pergunta, r.falhas, r.original, r.obtida)
 		}
