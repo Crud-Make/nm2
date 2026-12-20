@@ -14,7 +14,7 @@ func TestVincularImportados_PeloNomeSemAcentoEIsolado(t *testing.T) {
 	cli := criar(t, q, a, "Josefa Pereira Castro", "")
 	criar(t, q, b, "Josefa Pereira Castro", "")
 	var u any
-	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, 'x@x.com', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, uuidv7()::text || '@x.invalid', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
 		t.Fatal(err)
 	}
 	for _, nome := range []string{"ClickUp · JOSEFA PEREIRA CASTRO/rg.pdf", "Drive · outro.pdf"} {
@@ -37,7 +37,7 @@ func TestVincularImportados_TextoComESemAcentoECPF(t *testing.T) {
 	q := db.New(pool)
 	a := novoTenant(t, pool)
 	var u any
-	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, 'y@x.com', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, uuidv7()::text || '@x.invalid', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
 		t.Fatal(err)
 	}
 	fonte := func(nome, texto string) {
