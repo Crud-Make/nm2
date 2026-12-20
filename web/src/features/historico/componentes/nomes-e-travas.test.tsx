@@ -86,7 +86,7 @@ describe("nomes no lugar do id", () => {
       ),
     );
     montar(<ListaDeFotografias aberta={undefined} aoAbrir={() => undefined} />);
-    expect(await screen.findByText("usuário removido")).toBeTruthy();
+    expect(await screen.findByText("nome indisponível")).toBeTruthy();
     expect(document.body.textContent).not.toContain(USUARIO);
   });
 
@@ -109,7 +109,7 @@ describe("nomes no lugar do id", () => {
     permissoes(registro({ espacoNome: null, clienteNome: null, validadaPorNome: null }));
     expect(await screen.findByText("espaço apagado")).toBeTruthy();
     expect(screen.getByText("cliente excluído")).toBeTruthy();
-    expect(screen.getByText(/usuário removido em/)).toBeTruthy();
+    expect(screen.getByText(/nome indisponível em/)).toBeTruthy();
     for (const id of [USUARIO, ESPACO, CLIENTE])
       expect(document.body.textContent).not.toContain(id);
   });

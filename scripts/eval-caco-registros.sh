@@ -5,7 +5,7 @@
 # qualquer outro (produção, staging, IP remoto) é recusado. Nunca use chave de produção: só a chave de teste.
 # Chave com segurança (sessão na nuvem): a chave de teste fica salva como segredo de rede do ambiente para
 # api.anthropic.com, no cabeçalho x-api-key, e o proxy a injeta; aqui vai só um marcador (NM_EVAL_CACO_CHAVE=via-proxy),
-# então a chave nunca passa por variável, arquivo, log ou chat. Chave com cara de chave real na variável é recusada.
+# então a chave nunca passa por variável, arquivo, log ou chat. Qualquer valor diferente de via-proxy é recusado.
 set -euo pipefail
 
 url="${TEST_DATABASE_URL:-}"
@@ -18,6 +18,19 @@ case "$host" in
   127.0.0.1|localhost|"[::1]") ;;
   *) echo "recusado: o banco do eval tem de ser local (host $host)" >&2; exit 2 ;;
 esac
+# o pgx deixa a query trocar host e banco: só aceita host= local (socket ou loopback) e recusa o resto
+if [[ "$url" == *\?* ]]; then
+  IFS='&' read -ra params <<<"${url#*\?}"
+  for kv in "${params[@]}"; do
+    chave="${kv%%=*}"; valor="${kv#*=}"
+    case "$chave" in
+      host) [[ "$valor" == /* || "$valor" =~ ^(127\.0\.0\.1|localhost|::1)$ ]] || { echo "recusado: host= na URL não é local" >&2; exit 2; } ;;
+      hostaddr|dbname|database|service|servicefile|target_session_attrs) echo "recusado: a URL não pode trocar $chave" >&2; exit 2 ;;
+    esac
+  done
+fi
+# variável PG* do ambiente também troca o destino: o eval roda sem elas
+unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGSERVICEFILE
 if ! grep -Eqi 'test|eval|f2' <<<"$banco"; then
   echo "recusado: o nome do banco ($banco) não é de teste (precisa conter test, eval ou f2)" >&2; exit 2
 fi
@@ -26,8 +39,9 @@ if [[ -z "${NM_EVAL_CACO_CHAVE:-}" && -z "${NM_EVAL_CLASSIFICADOR_CHAVE:-}" ]]; 
 fi
 
 for v in NM_EVAL_CACO_CHAVE NM_EVAL_CLASSIFICADOR_CHAVE; do
-  if [[ "${!v:-}" == sk-* ]]; then
-    echo "recusado: $v traz uma chave; salve-a como segredo de rede de api.anthropic.com e use $v=via-proxy" >&2; exit 2
+  # só vazio ou o marcador: qualquer outro valor pode ser uma chave de verdade
+  if [[ -n "${!v:-}" && "${!v}" != via-proxy ]]; then
+    echo "recusado: $v só aceita via-proxy; salve a chave como segredo de rede de api.anthropic.com" >&2; exit 2
   fi
 done
 cd "$(dirname "$0")/../api"

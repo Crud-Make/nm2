@@ -51,10 +51,10 @@ export const NOMES_DAS_CATEGORIAS: Record<Categoria, string> = {
   metadado_divergente: "Dado diferente do atual",
 };
 
-// nome de quem agiu; o id nunca aparece: sem id é "—", id sem nome é usuário que não existe mais
+// nome de quem agiu; o id nunca aparece: sem id é "—"; id sem nome pode ser usuário removido ou a fonte fora do ar, então texto neutro
 export function nomeDoUsuario(id: string | null | undefined, nome: string | null | undefined) {
   if (nome != null && nome !== "") return nome;
-  return id == null ? "—" : "usuário removido";
+  return id == null ? "—" : "nome indisponível";
 }
 
 export interface NomesGravados {

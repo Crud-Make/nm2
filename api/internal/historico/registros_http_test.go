@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -106,5 +108,20 @@ func TestRotaBaseAtualRestritaDa403(t *testing.T) {
 	}
 	if w := chamarConsulta(t, a, a.admin(), http.MethodPost, "/v1/historico/registros/contagem", corpo, true); w.Code != http.StatusOK {
 		t.Fatalf("admin na base atual: %d %s", w.Code, w.Body)
+	}
+}
+
+// Com todas as tarefas de hoje de cliente travado, a equipe recebe a mesma recusa, não "0" (auditoria da Fase 2
+// complementar: tirar a trava antes da área esvaziava a lista e a contagem saía zero).
+func TestRotaBaseAtualTodaTravadaNaoDaZero(t *testing.T) {
+	a := novoAmbiente(t, 2)
+	a.travado = []pgtype.UUID{a.c2}
+	a.m.fontes.TarefasAtuais = func(context.Context, sessao.Identidade) ([]RegistroAtual, error) {
+		return []RegistroAtual{{IDExterno: "hoje1", Titulo: "Tarefa de hoje", ClienteID: a.c2}}, nil
+	}
+	corpo := `{"entidade":"clickup_tarefa","base":"atual"}`
+	w := chamarConsulta(t, a, a.equipe(), http.MethodPost, "/v1/historico/registros/contagem", corpo, true)
+	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), `"total"`) {
+		t.Fatalf("equipe na base atual toda travada: %d %s", w.Code, w.Body)
 	}
 }

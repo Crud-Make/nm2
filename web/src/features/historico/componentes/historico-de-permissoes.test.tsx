@@ -77,7 +77,7 @@ describe("HistoricoDePermissoes", () => {
     expect(screen.queryByText(/^Cliente:/)).toBeNull();
     expect(screen.queryByText(/^Direção:/)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
-    expect(await screen.findByText("usuário removido")).toBeTruthy();
+    expect(await screen.findByText("nome indisponível")).toBeTruthy();
     expect(cursores).toEqual([null, "c2"]);
     expect(document.body.textContent).not.toContain(USUARIO);
     expect(screen.queryByRole("button", { name: "Carregar mais" })).toBeNull();

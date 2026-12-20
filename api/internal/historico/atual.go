@@ -30,12 +30,13 @@ func (m *Modulo) carregarAtual(ctx context.Context, quem sessao.Identidade, esc 
 		return nil, fmt.Errorf("tarefas atuais: %w", err)
 	}
 	if !esc.admin {
-		atuais = slices.DeleteFunc(atuais, func(a RegistroAtual) bool {
-			return a.ClienteID.Valid && slices.Contains(esc.travados, a.ClienteID)
-		})
+		// área antes da trava: com todas as tarefas de cliente travado, tirar a trava primeiro dava "0" em vez da recusa
 		if atuais, err = daArea(atuais, esc.areas); err != nil {
 			return nil, err
 		}
+		atuais = slices.DeleteFunc(atuais, func(a RegistroAtual) bool {
+			return a.ClienteID.Valid && slices.Contains(esc.travados, a.ClienteID)
+		})
 	}
 	return linhasAtuais(atuais), nil
 }

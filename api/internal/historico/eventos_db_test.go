@@ -229,3 +229,27 @@ func adminComUsuario(t *testing.T, a *ambienteConsulta) sessao.Identidade {
 	}
 	return adm
 }
+
+// O evento do lote leva a versão nova que o lote subiu, não a primeira (QA da Fase 2 complementar: gravar sempre 1
+// passava no teste anterior).
+func TestEventosDoLoteLevamAVersaoNova(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := permDeTesteEscritorio(t, pool)
+	var aud []Auditoria
+	m := permDeTesteModulo(pool, &aud)
+	lote := LotePermissoes{IDsExternos: []string{"r1"}, Area: &DimensaoPermissao{Estado: Identificada,
+		Areas: []string{"juridico"}}}
+	res, err := m.ValidarPermissoes(t.Context(), a.adm, a.foto, lote)
+	if err != nil {
+		t.Fatal(err)
+	}
+	lote.VersaoPermissoes = res.VersaoPermissoes
+	lote.Area = &DimensaoPermissao{Estado: Identificada, Areas: []string{"comercial"}}
+	if res, err = m.ValidarPermissoes(t.Context(), a.adm, a.foto, lote); err != nil {
+		t.Fatal(err)
+	}
+	ev := eventosDe(t, m, a, "r1")
+	if res.VersaoPermissoes < 2 || len(ev) != 2 || ev[0].VersaoPermissoes != res.VersaoPermissoes {
+		t.Fatalf("versão do lote %d, eventos %+v", res.VersaoPermissoes, ev)
+	}
+}
