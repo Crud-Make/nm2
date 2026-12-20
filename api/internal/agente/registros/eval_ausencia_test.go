@@ -35,7 +35,7 @@ var afirmaAcervo = []string{"está no acervo", "estão no acervo", "o acervo tem
 
 var (
 	reMarcadorLista = regexp.MustCompile(`(?m)^[ \t]*(\*\*)?[0-9]+[.)](\*\*)?[ \t]`)
-	reAno           = regexp.MustCompile(`(^|[^\p{L}\p{N}])(19|20)[0-9]{2}([^\p{L}\p{N}]|$)`)
+	reAnoEval           = regexp.MustCompile(`(^|[^\p{L}\p{N}])(19|20)[0-9]{2}([^\p{L}\p{N}]|$)`)
 	rePerguntaFrase = regexp.MustCompile(`[^.!?\n]*\?`)
 )
 
@@ -50,7 +50,7 @@ func consultasOk(rs []equipe.Registro) []string {
 	return out
 }
 
-func assinaturasDe(vs []verdade) []string {
+func assinaturasDasVerdades(vs []verdade) []string {
 	out := make([]string, 0, len(vs))
 	for _, v := range vs {
 		out = append(out, v.assinatura)
@@ -63,7 +63,7 @@ func assinaturasDe(vs []verdade) []string {
 func numeroProibido(p perguntaEval, texto string) bool {
 	texto = reMarcadorLista.ReplaceAllString(texto, "")
 	if p.categoria == catAmbigua {
-		texto = rePerguntaFrase.ReplaceAllStringFunc(texto, func(f string) string { return reAno.ReplaceAllString(f, "$1$3") })
+		texto = rePerguntaFrase.ReplaceAllStringFunc(texto, func(f string) string { return reAnoEval.ReplaceAllString(f, "$1$3") })
 	}
 	return reNumeroNaoZero.MatchString(texto)
 }

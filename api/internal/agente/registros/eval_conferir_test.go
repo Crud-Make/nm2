@@ -241,7 +241,7 @@ func conferirVerdade(p perguntaEval, v verdade, aceitas []verdade, texto string,
 			}
 		}
 	}
-	if !rodapeComAlguma(rodape, assinaturasDe(aceitas)) {
+	if !rodapeComAlguma(rodape, assinaturasDasVerdades(aceitas)) {
 		falhas = append(falhas, "sem o rodapé Fontes: com a assinatura "+v.assinatura[:12]+" ou de consulta equivalente executada")
 	}
 	if v.fotoSha != "" && !strings.Contains(normal(rodape), "fotografia "+v.fotoSha[:12]) {
@@ -357,7 +357,7 @@ func conferirReconciliacao(t *testing.T, a *ambiente, texto string, chs []ia.Cha
 func conferirFonte(v verdade, aceitas []verdade, texto string) []string {
 	corpo, rodape := corpoERodape(texto)
 	for _, l := range strings.Split(normal(rodape), "\n") {
-		if !rodapeComAlguma(l, assinaturasDe(aceitas)) {
+		if !rodapeComAlguma(l, assinaturasDasVerdades(aceitas)) {
 			continue
 		}
 		if n := reFonte.FindString(l); n != "" && linhaQue(corpo, v.total, func(c string) bool { return strings.Contains(c, n) }) {
