@@ -140,6 +140,193 @@ components:
         whatsapp: { type: string, description: "E.164 +55" }
         cliques: { type: integer }
         criadoEm: { type: string, format: date-time }
+    TipoDeCalculo:
+      type: object
+      description: Um tipo do catálogo da spec 094 com o formulário que o motor espera
+      required: [tipo, nome, area, versaoRegras, situacao, grupos]
+      properties:
+        tipo: { type: string, description: "ex.: previdenciario_atrasados" }
+        nome: { type: string }
+        area: { type: string, enum: [previdenciario, familia, civel, trabalhista, criminal] }
+        versaoRegras: { type: string, description: "AAAA-MM-DD da tabela de regras usada (regra geral 2)" }
+        situacao: { type: string, enum: [pronto, em_conferencia], description: "em_conferencia: sem gabarito oficial ainda (cenário 29)" }
+        grupos:
+          type: array
+          items:
+            type: object
+            required: [chave, titulo, campos]
+            properties:
+              chave: { type: string, enum: [processo, parametros, lancamentos, criterios, observacoes] }
+              titulo: { type: string }
+              campos: { type: array, items: { $ref: "#/components/schemas/CampoDoCalculo" } }
+    CampoDoCalculo:
+      type: object
+      required: [chave, rotulo, tipo, obrigatorio]
+      properties:
+        chave: { type: string }
+        rotulo: { type: string }
+        tipo: { type: string, enum: [texto, inteiro, decimal, moeda, percentual, data, mes, booleano, opcao, lista] }
+        obrigatorio: { type: boolean }
+        padrao: { description: "valor já marcado; nos critérios, o padrão da spec" }
+        opcoes:
+          type: array
+          items:
+            type: object
+            required: [valor, rotulo]
+            properties:
+              valor: { type: string }
+              rotulo: { type: string }
+              fonte: { type: string, description: "lei, súmula ou manual que sustenta a opção" }
+        ajuda: { type: string }
+        fonte: { type: string, description: "fundamento do critério, quando o campo é um critério" }
+        condicao:
+          type: object
+          description: "o campo só vale quando o campo indicado tem um destes valores (cenário 5)"
+          required: [campo, valores]
+          properties:
+            campo: { type: string }
+            valores: { type: array, items: { type: string } }
+        minimo: { type: string }
+        maximo: { type: string }
+        maxItens: { type: integer, description: "só no tipo lista" }
+        itens: { type: array, items: { $ref: "#/components/schemas/CampoDoCalculo" }, description: "campos de cada linha, só no tipo lista" }
+    AjusteDoCaco:
+      type: object
+      required: [campo, para, trecho]
+      properties:
+        campo: { type: string }
+        de: { description: "valor antes; ausente quando o campo estava vazio" }
+        para: { description: "valor novo" }
+        trecho: { type: string, maxLength: 500, description: "o trecho da observação que motivou a mudança" }
+    ResultadoCalculo:
+      type: object
+      description: "Saída do motor, igual para todos os tipos; valores como texto exato (moeda \"1234.56\", percentual \"2.45\", fator \"1.1896586348\", data AAAA-MM-DD, mês AAAA-MM); é daqui que saem a tela e os arquivos"
+      required: [tipo, versaoRegras, titulo, dataBase, resumo, tabelas, criterios, indices, avisos, fundamentos, situacao]
+      properties:
+        tipo: { type: string }
+        versaoRegras: { type: string }
+        titulo: { type: string }
+        dataBase: { type: string, format: date, description: "data da conta" }
+        situacao: { type: string, enum: [pronto, em_conferencia] }
+        resumo:
+          type: array
+          items:
+            type: object
+            required: [chave, rotulo, valor, tipo]
+            properties:
+              chave: { type: string }
+              rotulo: { type: string }
+              valor: { type: string }
+              tipo: { $ref: "#/components/schemas/TipoDeValorDoCalculo" }
+              destaque: { type: boolean, description: "o valor principal (ex.: total devido)" }
+        tabelas:
+          type: array
+          items:
+            type: object
+            required: [chave, titulo, colunas, linhas]
+            properties:
+              chave: { type: string }
+              titulo: { type: string }
+              colunas:
+                type: array
+                items:
+                  type: object
+                  required: [chave, rotulo, tipo]
+                  properties:
+                    chave: { type: string }
+                    rotulo: { type: string }
+                    tipo: { $ref: "#/components/schemas/TipoDeValorDoCalculo" }
+                    somar: { type: boolean, description: "a coluna tem total (no Excel, fórmula de soma)" }
+              linhas:
+                type: array
+                items:
+                  type: object
+                  required: [valores]
+                  properties:
+                    valores: { type: object, additionalProperties: { type: [string, "null"] } }
+                    marca: { type: string, enum: [normal, prescrita, subtotal, total], default: normal }
+              totais: { type: object, additionalProperties: { type: [string, "null"] } }
+        criterios:
+          type: array
+          description: "quadro Critérios adotados (regra geral 5)"
+          items:
+            type: object
+            required: [chave, rotulo, escolha, fonte, padrao]
+            properties:
+              chave: { type: string }
+              rotulo: { type: string }
+              escolha: { type: string }
+              fonte: { type: string }
+              padrao: { type: boolean, description: "falso quando a pessoa ou o Caco mudou o padrão" }
+              porForcaDoTitulo: { type: boolean }
+        indices:
+          type: array
+          items:
+            type: object
+            required: [serie, nome, fonte, valores]
+            properties:
+              serie: { type: string }
+              nome: { type: string }
+              codigo: { type: string, description: "código SGS do Banco Central, quando houver" }
+              fonte: { type: string }
+              valores:
+                type: array
+                items:
+                  type: object
+                  required: [mes, valor]
+                  properties:
+                    mes: { type: string, description: "AAAA-MM" }
+                    valor: { type: string }
+        avisos: { type: array, items: { type: string } }
+        fundamentos: { type: array, items: { type: string } }
+    TipoDeValorDoCalculo:
+      type: string
+      enum: [texto, moeda, percentual, fator, data, mes, inteiro, dias]
+    Calculo:
+      type: object
+      required: [id, tipo, versaoRegras, processoId, clienteId, formulario, observacoes, ajustesDoCaco, resultado, origem, criadoEm, refazId, arquivos]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string }
+        versaoRegras: { type: string }
+        processoId: { type: [string, "null"], format: uuid }
+        clienteId: { type: [string, "null"], format: uuid }
+        formulario: { type: object, additionalProperties: true }
+        observacoes: { type: [string, "null"] }
+        ajustesDoCaco: { type: array, items: { $ref: "#/components/schemas/AjusteDoCaco" } }
+        resultado: { $ref: "#/components/schemas/ResultadoCalculo" }
+        origem: { type: string, enum: [tela, caco] }
+        criadoEm: { type: string, format: date-time }
+        refazId: { type: [string, "null"], format: uuid }
+        arquivos:
+          type: array
+          items:
+            type: object
+            required: [formato, anexoClienteId, geradoEm]
+            properties:
+              formato: { type: string, enum: [pdf, docx, xlsx] }
+              anexoClienteId: { type: [string, "null"], format: uuid }
+              geradoEm: { type: string, format: date-time }
+    CalculoResumo:
+      type: object
+      required: [id, tipo, titulo, processoId, clienteId, origem, criadoEm]
+      properties:
+        id: { type: string, format: uuid }
+        tipo: { type: string }
+        titulo: { type: string }
+        processoId: { type: [string, "null"], format: uuid }
+        clienteId: { type: [string, "null"], format: uuid }
+        destaque: { type: [object, "null"], required: [rotulo, valor, tipo], properties: { rotulo: { type: string }, valor: { type: string }, tipo: { $ref: "#/components/schemas/TipoDeValorDoCalculo" } } }
+        origem: { type: string, enum: [tela, caco] }
+        criadoEm: { type: string, format: date-time }
+    ProblemaDoCalculo:
+      allOf:
+        - { $ref: "#/components/schemas/Problema" }
+        - type: object
+          properties:
+            campo: { type: string, description: "chave do campo; em lista, chave[índice].subchave" }
+            motivo: { type: string }
+            faltando: { type: array, items: { type: object, required: [serie, meses], properties: { serie: { type: string }, meses: { type: array, items: { type: string, description: "AAAA-MM" } } } } }
     Problema:
       type: object
       description: Problem Details (RFC 9457), sem detalhe interno
@@ -9841,6 +10028,201 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/tipos:
+    get:
+      operationId: listarTiposDeCalculo
+      summary: Catálogo dos tipos de cálculo com o formulário de cada um (spec 094, cenários 1, 2 e 39)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: listar_tipos_de_calculo, autonomia: executar, descricao: "Lista os tipos de cálculo (previdenciário, alimentos, cível, trabalhista, criminal) com os campos do formulário de cada um", evento: nenhum }
+      responses:
+        "200":
+          description: Tipos disponíveis, na ordem de exibição
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens, indicesDesatualizados]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/TipoDeCalculo" } }
+                  indicesDesatualizados: { type: boolean, description: "o job de índices não importa há mais de 40 dias (cenário 39)" }
+                  ultimoMesDeIndices: { type: [string, "null"], description: "AAAA-MM, o mês mais antigo entre os últimos meses das séries usadas" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos:
+    get:
+      operationId: listarCalculos
+      summary: Cálculos do escritório, do mais novo ao mais velho; filtra por processo ou cliente (spec 094)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 100 }
+      x-externos: []
+      x-agente: { ferramenta: listar_calculos, autonomia: executar, descricao: "Lista os cálculos já feitos, de um processo ou de um cliente", evento: nenhum }
+      parameters:
+        - { name: processoId, in: query, schema: { type: string, format: uuid } }
+        - { name: clienteId, in: query, schema: { type: string, format: uuid } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200":
+          description: Resumo de cada cálculo
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/CalculoResumo" } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: calcular
+      summary: "Calcula pelo motor do tipo e grava o cálculo, imutável; refazer cria outro com refazId (spec 094, regras gerais 1 a 7 e cenários 4, 5, 9, 38 e 42)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144, timeout: "30s" }
+      x-externos: []
+      x-agente: { ferramenta: fazer_calculo, autonomia: executar, descricao: "Faz o cálculo do tipo pedido com o formulário preenchido e grava; os números vêm só do motor", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tipo, formulario]
+              properties:
+                tipo: { type: string, enum: [previdenciario_atrasados], description: "os demais tipos entram nas etapas 2 a 4 da spec 094" }
+                formulario: { type: object, additionalProperties: true, description: "valores pela chave de cada campo do catálogo; moeda e decimal como texto com ponto (\"1234.56\"), data AAAA-MM-DD, mês AAAA-MM, lista como array de objetos" }
+                observacoes: { type: [string, "null"], maxLength: 4000 }
+                ajustesDoCaco: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/AjusteDoCaco" }, description: "o que o Caco mudou no formulário por causa das observações (cenário 9)" }
+                processoId: { type: [string, "null"], format: uuid }
+                clienteId: { type: [string, "null"], format: uuid }
+                refazId: { type: [string, "null"], format: uuid, description: "o cálculo que este refaz (cenário 40)" }
+                origem: { type: string, enum: [tela, caco], default: tela }
+      responses:
+        "201":
+          description: Cálculo gravado com o resultado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Calculo" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: "Campo inválido (campo e motivo) ou mês sem índice (faltando); nada é contado como 0%"
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/ProblemaDoCalculo" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: obterCalculo
+      summary: Um cálculo com formulário, ajustes do Caco, resultado e arquivos gerados; de outro escritório, 404
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: ver_calculo, autonomia: executar, descricao: "Mostra um cálculo já feito, com os critérios e o resultado", evento: nenhum }
+      responses:
+        "200":
+          description: O cálculo
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Calculo" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/calculos/{id}/arquivo:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: exportarCalculo
+      summary: "O arquivo do cálculo gravado, sem recalcular (spec 094, cenários 35 e 36); PDF sai do Word pelo soffice"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 0, timeout: "60s" }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o Caco entrega o arquivo anexando ao processo (anexar_calculo_ao_processo) ou mandando o link deste endpoint"
+      parameters:
+        - { name: formato, in: query, required: true, schema: { type: string, enum: [pdf, docx, xlsx] } }
+      responses:
+        "200":
+          description: O arquivo, com Content-Disposition attachment
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema: { type: string, format: binary }
+            application/vnd.openxmlformats-officedocument.spreadsheetml.sheet:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/calculos/{id}/anexar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: anexarCalculoAoProcesso
+      summary: "Guarda o arquivo na pasta do cliente, ligado ao processo do cálculo (spec 094, cenário 37); repetir a Idempotency-Key devolve o mesmo anexo"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "20/min por sessao", corpo-max: 256, timeout: "60s" }
+      x-externos: []
+      x-agente: { ferramenta: anexar_calculo_ao_processo, autonomia: com-aprovacao, descricao: "Anexa o arquivo do cálculo (PDF, Word ou Excel) à pasta do cliente, no processo do cálculo, depois que a pessoa confirma", evento: nenhum }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [formato]
+              properties:
+                formato: { type: string, enum: [pdf, docx, xlsx] }
+      responses:
+        "201":
+          description: Anexo guardado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [anexoClienteId, nome]
+                properties:
+                  anexoClienteId: { type: string, format: uuid }
+                  nome: { type: string }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "422":
+          description: O cálculo não está ligado a processo nem a cliente
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/calculos/prazo:
     post:
       operationId: calcularPrazo

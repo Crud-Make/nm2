@@ -233,7 +233,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
   | `meta_selic` | 432 | conferir |
 
   - O job `importa-indices-bacen` passa a importar as séries novas.
-  - **Taxa legal previdenciária** (com dedução do INPC): o BCB não publica. É **calculada** pela fórmula R9 (Manual 2026) a partir da 29541 e da 188, e gravada como `taxa_legal_inpc` com `fonte = 'calculada R9'`.
+  - **Taxa legal previdenciária** (com dedução do INPC): o BCB não publica. É **calculada no motor** pela fórmula R9 (Manual 2026) a partir da 29541 e da 188; nada é gravado, para a conta ficar reproduzível pelas séries brutas. Do mesmo jeito, os juros da poupança (maio/2012 a nov./2021) saem da `meta_selic` (SGS 432, gravada como a meta vigente no dia 1º de cada mês): juros do mês m = 0,5% se a meta do dia 1º de m−1 passar de 8,5% a.a., senão (1 + 0,7 × meta)^(1/12) − 1. Conferido em 20/12/2026 contra o Manual: soma de fev. a dez./2021 = 2,4563% (o exemplo mostra 2,45, truncado), dez./2021 = 0,4412%.
   - O teste confere os 9 meses da tabela do Manual (set./2025 a maio/2026) até a 6ª casa.
 - **Tabelas normativas versionadas** (no código, não no banco, para virem com teste e revisão em PR), em `calculo/regras/`:
   - salário mínimo por vigência;
@@ -256,7 +256,7 @@ Todas com `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` e `x-extern
 | `obterCalculo` | `GET /v1/calculos/{id}` | 120/min | `ver_calculo`, executar |
 | `listarCalculos` | `GET /v1/calculos?processoId=&clienteId=` | 120/min, até 100 itens | `listar_calculos`, executar |
 | `exportarCalculo` | `GET /v1/calculos/{id}/arquivo?formato=pdf\|docx\|xlsx` | 20/min, 60 s | não (o Caco anexa ou entrega o link) |
-| `anexarCalculoAoProcesso` | `POST /v1/calculos/{id}/anexar` (`formato`), com `Idempotency-Key` | 20/min, 60 s | `anexar_calculo_ao_processo`, **propor** (a pessoa confirma antes de ir para a pasta) |
+| `anexarCalculoAoProcesso` | `POST /v1/calculos/{id}/anexar` (`formato`), com `Idempotency-Key` | 20/min, 60 s | `anexar_calculo_ao_processo`, **com-aprovacao** (a pessoa confirma antes de ir para a pasta) |
 
 - `calcularAtrasadosPrevidenciarios` continua igual por fora, com o motor novo por dentro (cenário 16).
 - Erros:
