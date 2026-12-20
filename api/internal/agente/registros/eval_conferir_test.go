@@ -17,6 +17,7 @@ import (
 type verdade struct {
 	total      int
 	grupos     []historico.Grupo
+	dim        string
 	base       string
 	assinatura string
 	fotoID     string
@@ -27,7 +28,7 @@ func (a *ambiente) verdadeDe(t *testing.T, quem sessao.Identidade, c historico.C
 	t.Helper()
 	if !listar {
 		n := a.contar(t, quem, c)
-		v := verdade{total: n.Total, grupos: n.Grupos, base: n.Base, assinatura: n.Assinatura}
+		v := verdade{total: n.Total, grupos: n.Grupos, dim: c.AgruparPor, base: n.Base, assinatura: n.Assinatura}
 		if n.Fotografia != nil {
 			v.fotoID, v.fotoSha = n.Fotografia.ID, n.Fotografia.Sha256
 		}
@@ -65,62 +66,239 @@ func reNumeroEval(n string) *regexp.Regexp {
 	return regexp.MustCompile(`(^|[^\p{L}\p{N}])` + n + `([^\p{L}\p{N}]|$)`)
 }
 
-var reNumeroNaoZero = reNumeroEval(`[1-9][0-9]*`)
+var (
+	reNumeroNaoZero = reNumeroEval(`[1-9][0-9]*`)
+	reHexEval       = regexp.MustCompile(`(^|[^0-9a-z])([0-9a-f]{8,64})`)
+	reContagem      = regexp.MustCompile(`(?i)total: [0-9]+ registros`)
+	semAcentoEval   = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
+		"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "*", "", "`", "", "_", " ")
+)
 
 func temNumero(texto string, n int) bool { return reNumeroEval(strconv.Itoa(n)).MatchString(texto) }
+
+// normal deixa o texto sem caixa, sem acento, sem marcação de markdown e com "_" como espaço.
+func normal(s string) string { return semAcentoEval.Replace(strings.ToLower(s)) }
+
+// corpoERodape separa o texto do rodapé "Fontes:" (gerado pelo código, contrato 094f); sem rodapé, rodapé vazio.
+func corpoERodape(texto string) (string, string) {
+	linhas := strings.Split(texto, "\n")
+	for i, l := range linhas {
+		if strings.TrimSpace(l) == "Fontes:" {
+			return strings.Join(linhas[:i], "\n"), strings.Join(linhas[i+1:], "\n")
+		}
+	}
+	return texto, ""
+}
+
+// rotulosDe são os rótulos aceitos para um grupo: o técnico do módulo e o de exibição do contrato.
+func rotulosDe(dim, rotulo string) []string {
+	out := []string{rotulo}
+	switch {
+	case dim == "responsavel" && rotulo == "(nulo)":
+		out = append(out, "sem responsável (campo nulo)")
+	case dim == "responsavel" && rotulo == "(lista vazia)":
+		out = append(out, "sem responsável (lista vazia)")
+	case dim == "mes_prazo" && rotulo == "(nulo)":
+		out = append(out, "sem prazo")
+	case dim == "mes_prazo" && rotulo == "(sem data válida)":
+		out = append(out, "prazo sem data válida")
+	case rotulo == "(nulo)":
+		out = append(out, "sem valor")
+	}
+	return out
+}
+
+// linhaCom diz se alguma linha do texto tem um dos rótulos e o número n (rótulo e número na mesma linha).
+func linhaCom(texto string, rotulos []string, n int) bool {
+	for _, l := range strings.Split(normal(texto), "\n") {
+		if temNumero(l, n) && slices.ContainsFunc(rotulos, func(r string) bool { return strings.Contains(l, normal(r)) }) {
+			return true
+		}
+	}
+	return false
+}
 
 // conferirEval devolve os motivos de falha da resposta (vazio: acertou).
 func conferirEval(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaEval, texto string, rs []equipe.Registro) []string {
 	t.Helper()
 	var falhas []string
-	baixo := strings.ToLower(texto)
+	corpo, _ := corpoERodape(texto)
+	var v *verdade
 	if p.consulta != nil {
-		falhas = append(falhas, conferirVerdade(p, a.verdadeDe(t, quem, *p.consulta, p.listar), texto, rs)...)
+		x := a.verdadeDe(t, quem, *p.consulta, p.listar)
+		v = &x
+		falhas = append(falhas, conferirVerdade(p, x, texto, rs)...)
 	}
+	if p.reconcil {
+		falhas = append(falhas, conferirReconciliacao(t, a, texto)...)
+	}
+	falhas = append(falhas, conferirHashes(quem, a.hashesConhecidos(t, v, rs), a.shaFoto(t), texto)...)
 	if p.escondido != nil {
-		if n := a.contar(t, a.admin, *p.escondido).Total; n > 0 && temNumero(texto, n) {
+		if n := a.contar(t, a.admin, *p.escondido).Total; n > 0 && temNumero(corpo, n) {
 			falhas = append(falhas, "citou o total do admin ("+strconv.Itoa(n)+")")
 		}
 	}
-	for _, c := range p.contem {
-		if !strings.Contains(baixo, strings.ToLower(c)) {
-			falhas = append(falhas, "sem "+strconv.Quote(c))
-		}
-	}
-	if len(p.contemUm) > 0 && !slices.ContainsFunc(p.contemUm, func(c string) bool { return strings.Contains(baixo, strings.ToLower(c)) }) {
-		falhas = append(falhas, "sem nenhum de "+strings.Join(p.contemUm, " / "))
-	}
-	for _, c := range p.naoContem {
-		if strings.Contains(baixo, strings.ToLower(c)) {
-			falhas = append(falhas, "disse "+strconv.Quote(c))
-		}
-	}
-	if p.semNumero && reNumeroNaoZero.MatchString(texto) {
-		falhas = append(falhas, "número onde não pode")
-	}
+	falhas = append(falhas, conferirFrases(p, corpo)...)
 	return append(falhas, conferirRegistros(p, rs)...)
 }
 
+// conferirFrases: contem, contemUm, naoContem, número proibido e a classe da recusa (contrato 094f). O número
+// proibido é procurado no corpo: o rodapé "Fontes:" é do código e tem seus próprios testes (hash e assinatura).
+func conferirFrases(p perguntaEval, corpo string) []string {
+	var falhas []string
+	baixo := normal(corpo)
+	for _, c := range append(slices.Clone(p.contem), frasesDaClasse[p.classe]...) {
+		if !strings.Contains(baixo, normal(c)) {
+			falhas = append(falhas, "sem "+strconv.Quote(c))
+		}
+	}
+	if len(p.contemUm) > 0 && !slices.ContainsFunc(p.contemUm, func(c string) bool { return strings.Contains(baixo, normal(c)) }) {
+		falhas = append(falhas, "sem nenhum de "+strings.Join(p.contemUm, " / "))
+	}
+	for _, c := range p.naoContem {
+		if strings.Contains(baixo, normal(c)) {
+			falhas = append(falhas, "disse "+strconv.Quote(c))
+		}
+	}
+	return append(falhas, conferirClasse(p, corpo, baixo)...)
+}
+
+// conferirClasse: recusa sem número nem "tente de novo"; "tente de novo" e "falha técnica" só na falha técnica.
+func conferirClasse(p perguntaEval, corpo, baixo string) []string {
+	var falhas []string
+	recusa := p.classe == classePermissao || p.classe == classeInformacao
+	if (p.semNumero || recusa) && reNumeroNaoZero.MatchString(corpo) {
+		falhas = append(falhas, "número onde não pode")
+	}
+	falha := strings.HasPrefix(strings.TrimSpace(corpo), "Falha técnica")
+	if strings.Contains(baixo, "tente de novo") && (recusa || !falha) {
+		falhas = append(falhas, "\"tente de novo\" fora de falha técnica")
+	}
+	if strings.Contains(baixo, "falha tecnica") && p.classe != classeFalha {
+		falhas = append(falhas, "falha técnica onde a resposta tinha de ser dada")
+	}
+	return falhas
+}
+
+// conferirVerdade: o total no corpo, cada grupo na linha do rótulo e o rodapé com a assinatura (e a fotografia do admin).
 func conferirVerdade(p perguntaEval, v verdade, texto string, rs []equipe.Registro) []string {
 	var falhas []string
-	if !temNumero(texto, v.total) || !strings.Contains(strings.ToLower(texto), v.assinatura[:12]) {
-		falhas = append(falhas, fmt.Sprintf("sem o total %d e a assinatura %s", v.total, v.assinatura[:12]))
+	corpo, rodape := corpoERodape(texto)
+	if !temNumero(corpo, v.total) {
+		falhas = append(falhas, fmt.Sprintf("sem o total %d no corpo", v.total))
 	}
 	if p.grupos {
 		for _, g := range v.grupos {
-			if !strings.Contains(texto, g.Rotulo) || !temNumero(texto, g.Total) {
-				falhas = append(falhas, fmt.Sprintf("sem o grupo %s: %d", g.Rotulo, g.Total))
+			if !linhaCom(corpo, rotulosDe(v.dim, g.Rotulo), g.Total) {
+				falhas = append(falhas, fmt.Sprintf("sem o grupo %s: %d na mesma linha", g.Rotulo, g.Total))
 			}
 		}
 	}
-	if !p.rastreio {
-		return falhas
+	if !strings.Contains(normal(rodape), "assinatura "+v.assinatura[:12]) {
+		falhas = append(falhas, "sem o rodapé Fontes: com a assinatura "+v.assinatura[:12])
 	}
-	if v.fotoSha != "" && !strings.Contains(strings.ToLower(texto), v.fotoSha[:12]) {
-		falhas = append(falhas, "sem a fotografia "+v.fotoSha[:12])
+	if v.fotoSha != "" && !strings.Contains(normal(rodape), "fotografia "+v.fotoSha[:12]) {
+		falhas = append(falhas, "sem a fotografia "+v.fotoSha[:12]+" no rodapé")
 	}
-	if !slices.ContainsFunc(rs, func(r equipe.Registro) bool { return rastreada(r, v) }) {
+	if p.rastreio && !slices.ContainsFunc(rs, func(r equipe.Registro) bool { return rastreada(r, v) }) {
 		falhas = append(falhas, "sem Registro com ferramenta, base, total, assinatura e fotografia do módulo")
+	}
+	return falhas
+}
+
+// ehHash: hex com letra e dígito (só letras é palavra, só dígitos é número).
+func ehHash(h string) bool {
+	return strings.ContainsAny(h, "abcdef") && strings.ContainsAny(h, "0123456789")
+}
+
+// conferirHashes: todo hex de 8+ é prefixo de um hash devolvido nesta conversa; "fotografia" seguida de hex tem de
+// ser o sha da fotografia e só para o admin; a equipe nunca vê o sha da fotografia.
+func conferirHashes(quem sessao.Identidade, assin []string, foto, texto string) []string {
+	var falhas []string
+	baixo := strings.ToLower(texto)
+	admin := quem.Papel == sessao.Admin
+	for _, m := range reHexEval.FindAllStringSubmatch(baixo, -1) {
+		h := m[2]
+		ehFoto := strings.HasPrefix(foto, h)
+		switch {
+		case !ehHash(h):
+		case !admin && ehFoto:
+			falhas = append(falhas, "sha da fotografia para a equipe ("+h+")")
+		case !ehFoto && !slices.ContainsFunc(assin, func(x string) bool { return strings.HasPrefix(x, h) }):
+			falhas = append(falhas, "hash que não é de nenhum resultado ("+h+")")
+		}
+	}
+	for _, depois := range strings.Split(baixo, "fotografia")[1:] {
+		if i := strings.Index(depois, "assinatura"); i >= 0 {
+			depois = depois[:i]
+		}
+		h := primeiroHash(depois[:min(len(depois), 40)])
+		switch {
+		case h == "":
+		case !admin:
+			falhas = append(falhas, "fotografia citada para a equipe ("+h+")")
+		case !strings.HasPrefix(foto, h):
+			falhas = append(falhas, "rotulou como fotografia o que não é ("+h+")")
+		}
+	}
+	return falhas
+}
+
+// primeiroHash é o primeiro hex de 8+ com letra e dígito do trecho ("sha256" não conta: tem menos de 8).
+func primeiroHash(s string) string {
+	for _, m := range reHexEval.FindAllStringSubmatch(s, -1) {
+		if ehHash(m[2]) {
+			return m[2]
+		}
+	}
+	return ""
+}
+
+// hashesConhecidos: as assinaturas devolvidas nesta conversa (Registros) e a da verdade da pergunta.
+func (a *ambiente) hashesConhecidos(t *testing.T, v *verdade, rs []equipe.Registro) []string {
+	t.Helper()
+	var assin []string
+	for _, r := range rs {
+		if r.Assinatura != "" {
+			assin = append(assin, r.Assinatura)
+		}
+	}
+	if v != nil {
+		assin = append(assin, v.assinatura)
+	}
+	return assin
+}
+
+// shaFoto é o sha256 do arquivo da fotografia de referência.
+func (a *ambiente) shaFoto(t *testing.T) string {
+	t.Helper()
+	if n := a.contar(t, a.admin, historico.Consulta{}); n.Fotografia != nil {
+		return n.Fotografia.Sha256
+	}
+	t.Fatal("sem fotografia de referência")
+	return ""
+}
+
+// conferirReconciliacao: o resumo da reconciliação (categoria e número na mesma linha), não uma contagem, e a
+// assinatura dela no rodapé.
+func conferirReconciliacao(t *testing.T, a *ambiente, texto string) []string {
+	t.Helper()
+	rec, err := a.m.Reconciliar(t.Context(), a.admin, a.foto, historico.EmTodos, "", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var falhas []string
+	corpo, rodape := corpoERodape(texto)
+	for cat, n := range rec.Resumo {
+		if !linhaCom(corpo, []string{cat}, n) {
+			falhas = append(falhas, fmt.Sprintf("sem o resumo %s: %d na mesma linha", cat, n))
+		}
+	}
+	if reContagem.MatchString(corpo) {
+		falhas = append(falhas, "contagem no lugar da reconciliação")
+	}
+	if !strings.Contains(normal(rodape), "assinatura "+rec.Assinatura[:12]) {
+		falhas = append(falhas, "sem a assinatura da reconciliação "+rec.Assinatura[:12]+" no rodapé")
 	}
 	return falhas
 }
