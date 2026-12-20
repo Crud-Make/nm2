@@ -64,13 +64,10 @@ type Agente struct {
 // New recebe o módulo historico e o modelo da plataforma.
 func New(h Historico, m ia.Modelo) *Agente { return &Agente{h: h, modelo: m} }
 
-// Ferramentas são as do papel: reconciliar_fotografia só entra para o admin.
-func Ferramentas(papel sessao.Papel) []ia.Ferramenta {
-	fs := []ia.Ferramenta{ContarRegistros, ListarRegistros, ValoresDosFiltros}
-	if papel == sessao.Admin {
-		fs = append(fs, ReconciliarFotografia)
-	}
-	return fs
+// Ferramentas são as mesmas para todo papel. Decisão de segurança (correção do CACO): reconciliar_fotografia vai
+// também à equipe para a recusa chegar à resposta; quem não é admin é negado no código (reconciliar), sem chamar o módulo.
+func Ferramentas(_ sessao.Papel) []ia.Ferramenta {
+	return []ia.Ferramenta{ContarRegistros, ListarRegistros, ValoresDosFiltros, ReconciliarFotografia}
 }
 
 // ResponderEquipe confere a chave a cada pedido (desligada ou ilegível: texto fixo, sem modelo nem ferramenta) e roda

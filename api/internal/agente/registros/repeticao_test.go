@@ -62,16 +62,20 @@ func TestNovaTentativa_NoMaximoUma(t *testing.T) {
 }
 
 func TestNovaTentativa_MesmasFerramentasDoPapel(t *testing.T) {
-	m := iateste.Novo(falar("ok"), falar("ok"))
-	perguntar(t, &historicoFalso{ligada: true}, m, atendente, "reconcilie a fotografia")
+	f := &historicoFalso{ligada: true}
+	rec := iateste.Passo{Resposta: ia.Resposta{Uso: usoPasso, Chamadas: []ia.Chamada{{ID: "r0", Nome: ReconciliarFotografia.Nome,
+		Entrada: json.RawMessage(`{"fotografiaId":"0193e2a0-0000-7000-8000-000000000001"}`)}}}}
+	m := iateste.Novo(falar("ok"), rec, falar("A reconciliação mostra 3 divergências."))
+	r := perguntar(t, f, m, atendente, "reconcilie a fotografia")
 	ps := m.Pedidos()
-	if len(ps) != 2 || ps[0].Estavel != ps[1].Estavel || len(ps[0].Ferramentas) != len(ps[1].Ferramentas) {
+	if len(ps) != 3 || ps[0].Estavel != ps[1].Estavel || len(ps[0].Ferramentas) != len(ps[1].Ferramentas) {
 		t.Fatal("a nova tentativa muda o prompt ou as ferramentas")
 	}
-	for _, x := range ps[1].Ferramentas {
-		if x.Nome == ReconciliarFotografia.Nome {
-			t.Fatal("o atendente ganhou reconciliar_fotografia na nova tentativa")
-		}
+	if !slices.ContainsFunc(ps[1].Ferramentas, func(x ia.Ferramenta) bool { return x.Nome == ReconciliarFotografia.Nome }) {
+		t.Fatal("o atendente não recebeu reconciliar_fotografia (a recusa tem de chegar à resposta)")
+	}
+	if f.reconciliacao != 0 || r.Texto != FraseSemPermissaoReconciliacao {
+		t.Fatalf("atendente reconciliou ou perdeu a recusa: módulo=%d %q", f.reconciliacao, r.Texto)
 	}
 }
 

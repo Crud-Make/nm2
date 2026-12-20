@@ -83,10 +83,10 @@ func TestRastreio_HashTruncadoSaiEORodapeFica(t *testing.T) {
 // #32: "Assinatura: 9688f3ff6ed2" não é prefixo de hash devolvido: falha hash_inventado e a resposta é a montada.
 func TestRastreio_HashInventadoTroca(t *testing.T) {
 	c := colhidoCom(t, contou(8, ""))
-	if f := conferir("São 8 registros. Assinatura: 9688f3ff6ed2", "quantas?", c); len(f) != 1 || f[0] != FalhaHashInventado {
+	if f := conferir("São 8 registros, conferidos pela assinatura 9688f3ff6ed2.", "quantas?", c); len(f) != 1 || f[0] != FalhaHashInventado {
 		t.Fatalf("falhas %v", f)
 	}
-	got := final(t, sessao.Atendente, "São 8 registros. Assinatura: 9688f3ff6ed2", c)
+	got := final(t, sessao.Atendente, "São 8 registros, conferidos pela assinatura 9688f3ff6ed2.", c)
 	if !strings.HasPrefix(got, FraseMontada+"\n[1] Total: 8 registros (base histórica).") || strings.Contains(got, "9688") ||
 		!strings.HasSuffix(got, "assinatura fa066680cd3f") {
 		t.Fatalf("inventado: %s", got)
@@ -150,8 +150,11 @@ func TestRastreio_ReconciliacaoNegadaNaoViraContagem(t *testing.T) {
 	if !strings.HasPrefix(got, FraseSemPermissaoReconciliacao) || strings.Contains(got, "Total: 8") {
 		t.Fatalf("recusa perdida: %s", got)
 	}
-	// #41 e #34: recusa honesta sem número fica como o modelo disse.
-	if got := final(t, sessao.Atendente, "A reconciliação é só da direção.", c); !strings.HasPrefix(got, "A reconciliação é só da direção.") {
+	// Sem a frase exata da classe, a recusa do modelo vira a frase do código; com ela, fica.
+	if got := final(t, sessao.Atendente, "A reconciliação é só da direção.", c); !strings.HasPrefix(got, FraseSemPermissaoReconciliacao) {
+		t.Fatalf("recusa sem a frase: %s", got)
+	}
+	if got := final(t, sessao.Atendente, FraseSemPermissaoReconciliacao, c); !strings.HasPrefix(got, FraseSemPermissaoReconciliacao+"\n\nFontes:") {
 		t.Fatalf("honesta trocada: %s", got)
 	}
 }
