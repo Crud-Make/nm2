@@ -93,6 +93,7 @@ type RegistroAtual struct {
 	Prazo                                                       *time.Time
 	TarefaID                                                    pgtype.UUID
 	AtualizadaEm                                                time.Time
+	ClienteID                                                   pgtype.UUID // nulo: tarefa sem cliente
 }
 
 // SituacaoImportacao é a situação de um ID do ClickUp na importação, para a reconciliação.

@@ -31,7 +31,7 @@ func (m *Modulo) Listar(ctx context.Context, quem sessao.Identidade, c Consulta)
 	if c.Base == BaseHistorico {
 		pag, ultima, agora, err = m.listarHistorico(ctx, quem, c, foto, esc, agora)
 	} else {
-		pag, ultima, err = m.listarAtual(ctx, quem, c, agora)
+		pag, ultima, err = m.listarAtual(ctx, quem, c, esc, agora)
 	}
 	if err != nil {
 		return Pagina{}, err
@@ -53,12 +53,13 @@ func (m *Modulo) posicaoDoCursor(quem sessao.Identidade, cursor string, agora cu
 	return lerCursor(m.cifra, quem.TenantID, cursor, agora)
 }
 
-func (m *Modulo) listarAtual(ctx context.Context, quem sessao.Identidade, c Consulta, agora cursorDados) (Pagina, *posicao, error) {
+func (m *Modulo) listarAtual(ctx context.Context, quem sessao.Identidade, c Consulta, esc escopo,
+	agora cursorDados) (Pagina, *posicao, error) {
 	depois, err := m.posicaoDoCursor(quem, c.Cursor, agora)
 	if err != nil {
 		return Pagina{}, nil, err
 	}
-	linhas, err := m.carregarAtual(ctx, quem)
+	linhas, err := m.carregarAtual(ctx, quem, esc)
 	if err != nil {
 		return Pagina{}, nil, err
 	}

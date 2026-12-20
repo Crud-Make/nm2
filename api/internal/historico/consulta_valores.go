@@ -27,7 +27,7 @@ func (m *Modulo) ValoresDosFiltros(ctx context.Context, quem sessao.Identidade, 
 		return Valores{}, err
 	}
 	if base == BaseAtual {
-		linhas, err := m.carregarAtual(ctx, quem)
+		linhas, err := m.carregarAtual(ctx, quem, esc)
 		if err != nil {
 			return Valores{}, err
 		}

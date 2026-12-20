@@ -46,6 +46,7 @@ type Atual struct {
 	Prazo                                                       *time.Time
 	TarefaID                                                    pgtype.UUID
 	AtualizadaEm                                                time.Time
+	ClienteID                                                   pgtype.UUID // nulo: tarefa sem cliente
 }
 
 // TarefasAtuais devolve as tarefas vindas do ClickUp que a pessoa vê hoje, pela regra do espaço privado.
@@ -59,7 +60,7 @@ func TarefasAtuais(ctx context.Context, b Banco, quem sessao.Identidade) ([]Atua
 	for _, l := range linhas {
 		t := Atual{IDExterno: l.IDExterno, Titulo: l.Titulo, Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista,
 			Status: l.Status, Prioridade: l.Prioridade, Responsaveis: l.Responsaveis, TarefaID: l.TarefaID,
-			AtualizadaEm: l.AtualizadaEm.Time}
+			AtualizadaEm: l.AtualizadaEm.Time, ClienteID: l.ClienteID}
 		if l.Prazo.Valid {
 			t.Prazo = &l.Prazo.Time
 		}
