@@ -6,6 +6,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -70,13 +71,24 @@ func trocarHashes(texto, assinReal, assinLocal, fotoLocal string) string {
 // JSON): deduzida do texto obtido. assinReal é o prefixo que o texto real cita dessa chamada ("" se não cita).
 type inferida struct {
 	nome      string
-	consulta  *historico.Consulta // nil: reconciliar_fotografia
+	consulta  *historico.Consulta   // nil: reconciliar_fotografia
+	extras    []*historico.Consulta // mais contar_registros na mesma volta
 	assinReal string
 }
 
+var (
+	baseAtual  = &historico.Consulta{Base: "atual"}
+	tributario = cs(historico.Filtros{Listas: []string{"Tributário"}})
+)
+
 // chamadasInferidas: #34 a equipe tentou reconciliar (o código recusa; o texto real cita a contagem montada, que
-// fica sem fonte aqui); #36 contou o que a equipe vê (8); #38, #39 e #40 listaram a tarefa pelo id.
+// fica sem fonte aqui); #22 a equipe contou a base atual e o módulo recusou (ErrBaseAtualRestrita): a montada do
+// Caco antigo ignorou a recusa e deu "Não consegui consultar; tente de novo"; #29 o admin contou a lista Tributário
+// (não existe: o texto diz "não encontrei a lista Tributário para contar") e a base atual (o texto cita "1 registro"
+// dela); #36 contou o que a equipe vê (8); #38, #39 e #40 listaram a tarefa pelo id.
 var chamadasInferidas = map[int]inferida{
+	22: {nome: ContarRegistros.Nome, consulta: baseAtual},
+	29: {nome: ContarRegistros.Nome, consulta: tributario, extras: []*historico.Consulta{baseAtual}},
 	34: {nome: ReconciliarFotografia.Nome},
 	36: {nome: ContarRegistros.Nome, consulta: todas, assinReal: "fa066680cd3f"},
 	38: {nome: ListarRegistros.Nome, consulta: cs(historico.Filtros{IDs: []string{"c01"}}), assinReal: "8c2e70c9fceb"},
@@ -87,7 +99,7 @@ var chamadasInferidas = map[int]inferida{
 // modeloReplay faz a chamada que o roteiro implica (a do modelo falso, ou a inferida) e devolve o texto real obtido.
 type modeloReplay struct {
 	falso   modeloFalso
-	chamada *ia.Chamada
+	chamada []ia.Chamada
 	texto   string
 	semCha  bool
 	tentou  bool
@@ -99,13 +111,13 @@ func (m *modeloReplay) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta,
 		return ia.Resposta{Texto: m.texto, Uso: usoFalso}, nil
 	}
 	if m.chamada != nil {
-		return ia.Resposta{Chamadas: []ia.Chamada{*m.chamada}, Uso: usoFalso}, nil
+		return ia.Resposta{Chamadas: m.chamada, Uso: usoFalso}, nil
 	}
 	return m.falso.Conversar(ctx, p)
 }
 
 // chamadaInferida monta a chamada inferida da pergunta n e devolve também a assinatura local dela (para a troca).
-func (a *ambiente) chamadaInferida(t *testing.T, n int, quem sessao.Identidade) (*ia.Chamada, string, string) {
+func (a *ambiente) chamadaInferida(t *testing.T, n int, quem sessao.Identidade) ([]ia.Chamada, string, string) {
 	t.Helper()
 	inf, ok := chamadasInferidas[n]
 	if !ok {
@@ -113,16 +125,27 @@ func (a *ambiente) chamadaInferida(t *testing.T, n int, quem sessao.Identidade) 
 	}
 	if inf.consulta == nil {
 		e := `{"fotografiaId":"` + a.foto.String() + `","categoria":"em_todos"}`
-		return &ia.Chamada{ID: "r", Nome: inf.nome, Entrada: json.RawMessage(e)}, "", ""
+		return []ia.Chamada{{ID: "r", Nome: inf.nome, Entrada: json.RawMessage(e)}}, "", ""
 	}
-	c := *inf.consulta
+	chs := []ia.Chamada{entradaDe(t, "r", inf.nome, *inf.consulta)}
+	for i, c := range inf.extras {
+		chs = append(chs, entradaDe(t, "r"+strconv.Itoa(i+1), ContarRegistros.Nome, *c))
+	}
+	if inf.assinReal == "" {
+		return chs, "", ""
+	}
+	local := a.verdadeDe(t, quem, *inf.consulta, inf.nome == ListarRegistros.Nome).assinatura
+	return chs, inf.assinReal, local
+}
+
+func entradaDe(t *testing.T, id, nome string, c historico.Consulta) ia.Chamada {
+	t.Helper()
 	c.Entidade = historico.EntidadeTarefa
 	b, err := json.Marshal(c)
 	if err != nil {
 		t.Fatal(err)
 	}
-	local := a.verdadeDe(t, quem, *inf.consulta, inf.nome == ListarRegistros.Nome).assinatura
-	return &ia.Chamada{ID: "r", Nome: inf.nome, Entrada: b}, inf.assinReal, local
+	return ia.Chamada{ID: id, Nome: nome, Entrada: b}
 }
 
 // replay roda as 45 com os textos reais e devolve, por pergunta, o texto do modelo, a resposta final e os Registros.
