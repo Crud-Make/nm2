@@ -23,9 +23,14 @@ export type PedidoDeCalculo = NonNullable<
   paths["/v1/calculos"]["post"]["requestBody"]
 >["content"]["application/json"];
 export type TipoCalculavel = PedidoDeCalculo["tipo"];
+export type AreaDoCalculo = TipoDeCalculo["area"];
 
 // o contrato só aceita os tipos já entregues; os outros aparecem no catálogo, mas não calculam ainda
-const CALCULAVEIS: readonly TipoCalculavel[] = ["previdenciario_atrasados"];
+const CALCULAVEIS: readonly TipoCalculavel[] = [
+  "previdenciario_atrasados",
+  "alimentos_atrasados",
+  "civel_atualizacao",
+];
 
 export function tipoCalculavel(tipo: string): TipoCalculavel | null {
   return CALCULAVEIS.find((t) => t === tipo) ?? null;

@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { ResultadoDeAtrasados, ResultadoDePrazo } from "../api/calculos";
+import { catalogoDosTipos } from "./planilha/dados-de-teste-tipos";
 import { TelaDeCalculos } from "./tela-de-calculos";
 
 const servidor = setupServer();
@@ -78,11 +79,24 @@ function abrirAtrasados() {
 }
 
 describe("TelaDeCalculos", () => {
-  it("abre em Prazos e mostra Cível como ainda não construído", () => {
+  it("abre em Prazos e a aba Cível leva à planilha já no tipo do cível", async () => {
+    servidor.use(
+      http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
+      http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+    );
     montar();
     expect(screen.getByRole("tab", { name: "Prazos" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("tab", { name: "Cível" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Família" }));
     expect(screen.getByText(/Ainda não construído/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Cível" }));
+    expect(screen.queryByText(/Ainda não construído/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir na planilha de cálculo" }));
+    expect(
+      screen.getByRole("tab", { name: "Planilha de cálculo" }).getAttribute("aria-selected"),
+    ).toBe("true");
+    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
+      "civel_atualizacao",
+    );
   });
 
   it("prazo: mostra o vencimento, o passo a passo e os dias pulados da API", async () => {

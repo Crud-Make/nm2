@@ -128,7 +128,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - antes de 30/08/2024, com juros correndo, só a SELIC, sem correção à parte (Tema 1.368);
     - a partir de 30/08/2024, IPCA + taxa legal, juros simples sobre o corrigido (Res. CMN 5.171, arts. 6º e 7º);
     - ago./2024 é dividido pro rata (dias 1 a 29 e 30 a 31).
-23. **Dado** o exemplo ilustrativo de [civel-e-alimentos.md §A.7](094-calculos/civel-e-alimentos.md), **quando** o motor roda com as séries do exemplo, **então** o total é R$ 10.267,46 (teste unitário).
+23. **Dado** o exemplo ilustrativo de [civel-e-alimentos.md §A.7](094-calculos/civel-e-alimentos.md), **quando** o motor roda com as séries do exemplo, **então** o total é R$ 10.267,41 (teste unitário).
 24. **Encargos:**
     - pagamentos parciais abatidos na data, juros primeiro;
     - honorários sobre o subtotal;

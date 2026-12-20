@@ -32,12 +32,21 @@ function valoresAtuais(tipo: TipoDeCalculo | undefined, rascunho: Rascunho | nul
   return rascunho?.tipo === tipo.tipo ? rascunho.valores : valoresIniciais(tipo);
 }
 
+// sem escolha, abre no primeiro tipo que já calcula; os outros ficam desabilitados no seletor
+function tipoEscolhido(itens: TipoDeCalculo[], escolhido: string | null) {
+  return (
+    itens.find((t) => t.tipo === escolhido) ??
+    itens.find((t) => tipoCalculavel(t.tipo) !== null) ??
+    itens[0]
+  );
+}
+
 // o que foi digitado, na forma da tela; trocar de tipo recomeça dos padrões do catálogo
-function useRascunho(itens: TipoDeCalculo[]) {
-  const [escolhido, setEscolhido] = useState<string | null>(null);
+function useRascunho(itens: TipoDeCalculo[], tipoInicial: string | null) {
+  const [escolhido, setEscolhido] = useState<string | null>(tipoInicial);
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
   const [junto, setJunto] = useState<Junto>({ observacoes: "", vinculo: null, refazId: null });
-  const tipo = itens.find((t) => t.tipo === escolhido) ?? itens[0];
+  const tipo = tipoEscolhido(itens, escolhido);
   const valores = valoresAtuais(tipo, rascunho);
 
   // devolve o envio já montado, para mandar sem esperar o estado novo
@@ -74,10 +83,10 @@ function useRascunho(itens: TipoDeCalculo[]) {
  * Estado da planilha: o formulário, o processo e o cálculo aberto. A conta é do servidor; aqui
  * só se monta o formulário do contrato e se mostra a resposta.
  */
-export function usePlanilha() {
+export function usePlanilha(tipoInicial: string | null = null) {
   const catalogo = useTiposDeCalculo();
   const calculo = useCalcular();
-  const r = useRascunho(catalogo.data?.itens ?? []);
+  const r = useRascunho(catalogo.data?.itens ?? [], tipoInicial);
   const [errosLocais, setErrosLocais] = useState<Erros>({});
   const [aberto, setAberto] = useState<string | null>(null);
 

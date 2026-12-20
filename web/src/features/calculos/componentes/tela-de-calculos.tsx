@@ -1,5 +1,7 @@
 import { useState } from "react";
 
+import { Button } from "@/ui/button";
+
 import { AtrasadosPrevidenciarios } from "./atrasados-previdenciarios";
 import { CalculadoraDePrazos } from "./calculadora-de-prazos";
 import { PlanilhaDeCalculo } from "./planilha/planilha-de-calculo";
@@ -18,20 +20,35 @@ const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "planilha", rotulo: "Planilha de cálculo" },
 ];
 
-const CIVEL = [
-  "Correção monetária e juros (Lei 14.905/2024 e regra anterior)",
-  "Cumprimento de sentença com multa e honorários do art. 523",
-  "Atualização de dívida em geral",
-];
-const FAMILIA = [
-  "Pensão alimentícia — percentual, valor fixo ou salário mínimo",
-  "Atrasados de alimentos",
-  "Rateio de despesas extraordinárias",
-  "Revisional — majoração e redução",
-];
+type Area = { titulo: string; tipo: string; naPlanilha: string; previstas: string[] };
+
+// o que já calcula vai para a planilha, no tipo certo; o resto segue dito como não construído
+const CIVEL: Area = {
+  titulo: "Cível",
+  tipo: "civel_atualizacao",
+  naPlanilha:
+    "Atualização de débito judicial por parcela: correção, juros (Lei 14.905/2024 e regra anterior), pagamentos parciais, honorários e multa e honorários do art. 523.",
+  previstas: [],
+};
+const FAMILIA: Area = {
+  titulo: "Família",
+  tipo: "alimentos_atrasados",
+  naPlanilha:
+    "Atrasados de alimentos: prestações devidas e pagas, prescrição, imputação dos pagamentos e separação entre rito da prisão e da penhora.",
+  previstas: [
+    "Pensão alimentícia — percentual, valor fixo ou salário mínimo",
+    "Rateio de despesas extraordinárias",
+    "Revisional — majoração e redução",
+  ],
+};
 
 export function TelaDeCalculos() {
   const [aba, setAba] = useState<Aba>("prazos");
+  const [tipoInicial, setTipoInicial] = useState<string | null>(null);
+  const abrirNaPlanilha = (tipo: string) => {
+    setTipoInicial(tipo);
+    setAba("planilha");
+  };
   return (
     <div className="mx-auto max-w-3xl min-w-0 space-y-4 p-4">
       <h1 className="text-xl font-semibold">Cálculos</h1>
@@ -52,26 +69,34 @@ export function TelaDeCalculos() {
       <div role="tabpanel">
         {aba === "prazos" && <CalculadoraDePrazos />}
         {aba === "previdenciario" && <AtrasadosPrevidenciarios />}
-        {aba === "civel" && <AindaNaoFeito titulo="Cível" previstas={CIVEL} />}
-        {aba === "familia" && <AindaNaoFeito titulo="Família" previstas={FAMILIA} />}
-        {aba === "planilha" && <PlanilhaDeCalculo />}
+        {aba === "civel" && <NaPlanilha area={CIVEL} aoAbrir={abrirNaPlanilha} />}
+        {aba === "familia" && <NaPlanilha area={FAMILIA} aoAbrir={abrirNaPlanilha} />}
+        {aba === "planilha" && <PlanilhaDeCalculo key={tipoInicial} tipoInicial={tipoInicial} />}
       </div>
     </div>
   );
 }
 
-function AindaNaoFeito({ titulo, previstas }: { titulo: string; previstas: string[] }) {
+function NaPlanilha({ area, aoAbrir }: { area: Area; aoAbrir: (tipo: string) => void }) {
   return (
-    <div className="rounded-lg border bg-card p-6">
-      <h3 className="text-sm font-semibold">{titulo}</h3>
-      <p className="mt-2 text-xs text-muted-foreground">
-        Ainda não construído. Estas são as contas previstas para esta área:
-      </p>
-      <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm">
-        {previstas.map((o) => (
-          <li key={o}>{o}</li>
-        ))}
-      </ul>
+    <div className="space-y-3 rounded-lg border bg-card p-6">
+      <h3 className="text-sm font-semibold">{area.titulo}</h3>
+      <p className="text-sm">{area.naPlanilha}</p>
+      <Button variante="contorno" className="h-8" onClick={() => aoAbrir(area.tipo)}>
+        Abrir na planilha de cálculo
+      </Button>
+      {area.previstas.length > 0 && (
+        <>
+          <p className="pt-2 text-xs text-muted-foreground">
+            Ainda não construído. Estas são as outras contas previstas para esta área:
+          </p>
+          <ul className="list-disc space-y-1.5 pl-5 text-sm">
+            {area.previstas.map((o) => (
+              <li key={o}>{o}</li>
+            ))}
+          </ul>
+        </>
+      )}
     </div>
   );
 }
