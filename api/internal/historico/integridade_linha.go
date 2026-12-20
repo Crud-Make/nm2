@@ -39,7 +39,7 @@ func lerLinha(numero int, crua []byte) (linhaLida, []Problema) {
 	var probs []Problema
 	for k := range valores {
 		if !chaveConhecida(k) {
-			probs = append(probs, Problema{Linha: numero, Campo: k, Motivo: "chave fora das 15"})
+			probs = append(probs, Problema{Linha: numero, Campo: nomeSeguro(k), Motivo: "chave fora das 15"})
 		}
 	}
 	for _, k := range chaves {
@@ -50,6 +50,9 @@ func lerLinha(numero int, crua []byte) (linhaLida, []Problema) {
 	id, _ := valores["clickup_id"].(string)
 	if strings.TrimSpace(id) == "" {
 		probs = append(probs, Problema{Linha: numero, Campo: "clickup_id", Motivo: "clickup_id ausente ou vazio"})
+	} else if idSuspeito(id) {
+		// o ID é a chave do registro e aparece ao Caco: com cara de credencial, a versão volta para o admin corrigir
+		probs = append(probs, Problema{Linha: numero, Campo: "clickup_id", Motivo: "clickup_id fora do formato do ClickUp"})
 	}
 	slices.SortFunc(probs, func(a, b Problema) int { return strings.Compare(a.Campo, b.Campo) })
 	return linhaLida{numero: numero, crua: crua, id: id, valores: valores}, probs

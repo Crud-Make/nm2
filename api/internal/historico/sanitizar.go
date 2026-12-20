@@ -1,8 +1,9 @@
 package historico
 
 import (
+	"maps"
 	"math"
-	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -10,23 +11,6 @@ import (
 )
 
 const removida = conhecimento.CredencialRemovida
-
-// padroes completam a máscara do acervo (conhecimento.MascararCredenciais) com o que aparece em link e metadado.
-var padroes = []struct {
-	re   *regexp.Regexp
-	troc string
-}{
-	{regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}`), removida},
-	{regexp.MustCompile(`(?i)\b(Bearer)\s+[A-Za-z0-9._~+/=-]{8,}`), "$1 " + removida},
-	{regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{16,}`), removida},
-	{regexp.MustCompile(`\bAKIA[0-9A-Z]{16}\b`), removida},
-	{regexp.MustCompile(`\bghp_[A-Za-z0-9]{20,}`), removida},
-	{regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^\s/:@\[]+:[^\s/@]+@`), "${1}" + removida + "@"},
-	{regexp.MustCompile(`(?i)\b(token|key|senha|api_key|apikey|access_token|password)=[^\s&\[]+`), "$1=" + removida},
-}
-
-// candidatoSegredo é uma palavra longa só de caracteres de chave (sem ponto nem dois-pontos: link e e-mail não entram).
-var candidatoSegredo = regexp.MustCompile(`[A-Za-z0-9+/=_-]{32,}`)
 
 // sanitizado é o resultado da sanitização de uma linha: os caminhos trocados e se ela vai para "a revisar".
 type sanitizado struct {
@@ -54,24 +38,50 @@ func (s *sanitizado) percorrer(caminho string, v any) any {
 		if limpo != t {
 			s.campos = append(s.campos, caminho)
 		}
-		// spec 094, Fase 2: todo registro que teve algo mascarado só fica visível à equipe depois da revisão do admin
-		s.aRevisar = s.aRevisar || entropia || limpo != t
+		// spec 094, Fase 2: algo mascarado, ou o nome de uma credencial sem valor reconhecido, só depois da revisão do admin
+		s.aRevisar = s.aRevisar || entropia || limpo != t || palavraSensivel.MatchString(t)
 		return limpo
 	case []any:
 		for i, item := range t {
 			t[i] = s.percorrer(caminho+"["+strconv.Itoa(i)+"]", item)
 		}
 	case map[string]any:
-		for k, item := range t {
-			t[k] = s.percorrer(caminho+"."+k, item)
-		}
+		return s.objeto(caminho, t)
 	}
 	return v
 }
 
-// mascarar aplica os padrões e, por fim, troca palavra longa de alta entropia (diz true: a linha vai para revisão).
+// objeto troca o nome de chave com cara de segredo e, sob chave sensível, o valor inteiro (número e objeto inclusive).
+func (s *sanitizado) objeto(caminho string, m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for _, k := range slices.Sorted(maps.Keys(m)) {
+		nome := k
+		if nomeSuspeito(k) {
+			nome = livre(out, removida)
+			s.aRevisar = true
+		}
+		c := caminho + "." + nome
+		if chaveSensivel(k) {
+			s.aRevisar = true
+			if m[k] != nil {
+				out[nome] = removida
+				s.campos = append(s.campos, c)
+				continue
+			}
+		}
+		out[nome] = s.percorrer(c, m[k])
+	}
+	return out
+}
+
+// mascarar aplica a máscara do acervo, os padrões e, por fim, troca palavra longa de alta entropia (diz true: a linha
+// vai para revisão).
 func mascarar(texto string) (string, bool) {
-	t := conhecimento.MascararCredenciais(texto)
+	return mascararPadroes(conhecimento.MascararCredenciais(texto))
+}
+
+// mascararPadroes é o mascarar sem a máscara do acervo, que troca "PIN-123" e serve mal a um ID.
+func mascararPadroes(t string) (string, bool) {
 	for _, p := range padroes {
 		t = p.re.ReplaceAllString(t, p.troc)
 	}
