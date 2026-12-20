@@ -73,6 +73,11 @@ type Fontes struct {
 	TarefasAtuais func(ctx context.Context, quem sessao.Identidade) ([]RegistroAtual, error)
 	// SituacaoNaImportacao: para a reconciliação (admin): situação de cada ID na importação.
 	SituacaoNaImportacao func(ctx context.Context, tenant pgtype.UUID, ids []string) (map[string]SituacaoImportacao, error)
+	// NomesDeUsuarios, NomesDeEspacos e NomesDeClientes: id -> nome, só do tenant; o que não existe mais não volta.
+	// Nome é só exibição: fonte nil ou com erro deixa o nome nulo e nunca muda permissão (nomes.go).
+	NomesDeUsuarios func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+	NomesDeEspacos  func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
+	NomesDeClientes func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 }
 
 // TarefaDoMapa é a tarefa do NM ligada a um ID do ClickUp; ClienteID inválido = sem cliente.

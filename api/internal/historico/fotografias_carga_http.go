@@ -46,6 +46,7 @@ func (m *Modulo) carregarHTTP(w http.ResponseWriter, r *http.Request) {
 		m.falhar(w, r, "carregar fotografia", err)
 		return
 	}
+	m.nomearFotografias(r.Context(), quem.TenantID, &rel.Fotografia)
 	status = http.StatusOK
 	if nova {
 		status = http.StatusCreated

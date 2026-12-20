@@ -139,6 +139,7 @@ type UltimaRevisao struct {
 	Decisao string    `json:"decisao"`
 	Motivo  string    `json:"motivo"`
 	Por     string    `json:"por"`
+	PorNome *string   `json:"porNome"`
 	Em      time.Time `json:"em"`
 }
 

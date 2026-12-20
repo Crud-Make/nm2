@@ -1671,6 +1671,41 @@ func (q *Queries) MidiaDoAnexo(ctx context.Context, arg MidiaDoAnexoParams) (pgt
 	return midia_id, err
 }
 
+const nomesDeClientes = `-- name: NomesDeClientes :many
+SELECT id, nome FROM clientes WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type NomesDeClientesParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesDeClientesRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 094 (Fase 2 complementar): o nome de cada cliente pedido, só do tenant; excluído (DELETE) não volta.
+func (q *Queries) NomesDeClientes(ctx context.Context, arg NomesDeClientesParams) ([]NomesDeClientesRow, error) {
+	rows, err := q.db.Query(ctx, nomesDeClientes, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDeClientesRow
+	for rows.Next() {
+		var i NomesDeClientesRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pastaAtiva = `-- name: PastaAtiva :one
 SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL)
 `

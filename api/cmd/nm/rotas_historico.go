@@ -17,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // Consulta estruturada do Caco (spec 094): fotografias, registros, permissões e reconciliação do módulo historico,
@@ -51,7 +52,7 @@ func moduloHistorico(cfg config.Config, pool *pgxpool.Pool, base *conhecimento.S
 // fontesDoHistorico adapta as leituras de tarefa, controladoria e conhecimento aos tipos do historico (decisão 003:19:
 // o historico não lê tabela alheia).
 func fontesDoHistorico(pool *pgxpool.Pool, base *conhecimento.Servico) historico.Fontes {
-	return historico.Fontes{
+	return comNomesDoHistorico(pool, historico.Fontes{
 		TarefasDoMapa: func(ctx context.Context, t pgtype.UUID, ids []string) (map[string]historico.TarefaDoMapa, error) {
 			m, err := tarefa.TarefasDoMapa(ctx, pool, t, ids)
 			return converterMapa(m, func(v tarefa.DoMapa) historico.TarefaDoMapa { return historico.TarefaDoMapa(v) }), err
@@ -85,7 +86,21 @@ func fontesDoHistorico(pool *pgxpool.Pool, base *conhecimento.Servico) historico
 			m, err := tarefa.SituacaoNaImportacao(ctx, pool, t, ids)
 			return converterMapa(m, func(v tarefa.SituacaoImportacao) historico.SituacaoImportacao { return historico.SituacaoImportacao(v) }), err
 		},
+	})
+}
+
+// comNomesDoHistorico liga as fontes de nome (usuário, espaço e cliente), só para exibição nas telas do histórico.
+func comNomesDoHistorico(pool *pgxpool.Pool, f historico.Fontes) historico.Fontes {
+	f.NomesDeUsuarios = func(ctx context.Context, t pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return usuario.NomesDeUsuarios(ctx, pool, t, ids)
 	}
+	f.NomesDeEspacos = func(ctx context.Context, t pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return tarefa.NomesDeEspacos(ctx, pool, t, ids)
+	}
+	f.NomesDeClientes = func(ctx context.Context, t pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return controladoria.NomesDeClientes(ctx, pool, t, ids)
+	}
+	return f
 }
 
 // fontesDoAcervo troca o tipo das fontes do conhecimento pelo do historico.

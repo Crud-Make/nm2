@@ -3514,3 +3514,8 @@ LEFT JOIN LATERAL (
     SELECT fs.motivo FROM falhas fs WHERE fs.id_externo = x.id_externo ORDER BY fs.criada_em DESC LIMIT 1
 ) fa ON true
 ORDER BY x.id_externo;
+
+-- name: NomesDeEspacos :many
+-- Spec 094 (Fase 2 complementar): o nome de cada espaço pedido, só do tenant; o da lixeira não volta.
+SELECT id, nome FROM espacos
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND apagado_em IS NULL;
