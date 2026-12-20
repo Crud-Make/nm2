@@ -218,14 +218,17 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
 -- Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
 
 -- name: GravarConsultaAgenteInterno :exec
-INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes)
-VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.arg(resultado), sqlc.arg(itens), sqlc.arg(fontes)::text[]);
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes, motivo)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.arg(resultado), sqlc.arg(itens), sqlc.arg(fontes)::text[],
+        sqlc.narg(motivo));
 
 -- name: ListarConsultasAgenteInterno :many
-SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes
+SELECT c.criada_em, COALESCE(u.nome, '')::text AS usuario, c.ferramenta, c.resultado, c.itens, c.fontes,
+       COALESCE(c.motivo, '')::text AS motivo
 FROM consultas_agente_interno c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.usuario_id
 WHERE c.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.narg(resultado)::text IS NULL OR c.resultado = sqlc.narg(resultado))
 ORDER BY c.criada_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 

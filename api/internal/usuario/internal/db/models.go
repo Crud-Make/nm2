@@ -689,6 +689,7 @@ type ConsultasAgenteInterno struct {
 	Itens      int32
 	Fontes     []string
 	CriadaEm   pgtype.Timestamptz
+	Motivo     pgtype.Text
 }
 
 type ConsultasConhecimento struct {

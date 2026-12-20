@@ -12,6 +12,7 @@ import (
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
@@ -19,7 +20,7 @@ import (
 // ligarCacoDocumentos registra a leitura dos documentos novos da pasta pelo Caco (spec 084).
 func ligarCacoDocumentos(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m modulos, midias *midia.Modulo) *river.PeriodicJob {
 	teto := tetoInterno(cfg, pool)
-	river.AddWorker(workers, &cacoproativo.Documentos{Modelo: m.modelo, Pendentes: documentosPendentes(pool, midias),
+	river.AddWorker(workers, &cacoproativo.Documentos{Modelo: m.modelo, Pendentes: documentosPendentes(pool, midias), Negar: orquestrador.GravarNegada(pool),
 		Portas: cacoproativo.Portas{Registrar: agente.CacoRegistrar(pool), Executar: agente.CacoExecutar(pool),
 			Avisar: agente.CacoAvisar(pool, usuario.New(pool).Nomes), TetoEstourado: teto.Estourado, SomarGasto: teto.Somar}})
 	return cacoproativo.DocumentosPeriodico()

@@ -10,6 +10,7 @@ const (
 	ResultadoOk       = "ok"
 	ResultadoErro     = "erro"
 	ResultadoRecusada = "recusada"
+	ResultadoNegada   = "negada" // spec 092, regra 4: acesso ou ordem barrados
 )
 
 // Registro é uma ferramenta que o agente interno de fato executou: nunca a pergunta (spec 022).
@@ -18,6 +19,7 @@ type Registro struct {
 	Resultado  string
 	Itens      int
 	Fontes     []string
+	Motivo     string // só no negada: sem_acesso, instrucao_em_conteudo, nivel_bloqueado
 }
 
 // Registrador grava o Registro; falhar não derruba a resposta (quem implementa só loga).
@@ -68,4 +70,18 @@ func registroOk(ferramenta string, v any) Registro {
 		r.Fontes = append(r.Fontes, f.NomeDaFonte())
 	}
 	return r
+}
+
+// Motivos do negada (spec 092).
+const (
+	MotivoSemAcesso           = "sem_acesso"
+	MotivoInstrucaoEmConteudo = "instrucao_em_conteudo"
+)
+
+// Negar anota a ferramenta barrada (sem acesso, ordem no conteúdo) com o motivo e as fontes.
+func Negar(ctx context.Context, ferramenta, motivo string, fontes []string) {
+	if fontes == nil {
+		fontes = []string{}
+	}
+	anotar(ctx, Registro{Ferramenta: ferramenta, Resultado: ResultadoNegada, Motivo: motivo, Fontes: fontes})
 }

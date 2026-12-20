@@ -27,18 +27,24 @@ type ConsultaAgenteInterno struct {
 	Resultado  string    `json:"resultado"`
 	Itens      int32     `json:"itens"`
 	Fontes     []string  `json:"fontes"`
+	Motivo     string    `json:"motivo,omitempty"`
 }
 
-// ListarConsultas devolve as últimas consultas do tenant, da mais recente, com o nome de quem perguntou.
-func ListarConsultas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, lim int32) ([]ConsultaAgenteInterno, error) {
-	rs, err := db.New(pool).ListarConsultasAgenteInterno(ctx, db.ListarConsultasAgenteInternoParams{TenantID: tenant, Limite: lim})
+// resultadosConsulta são os valores aceitos no filtro resultado.
+var resultadosConsulta = map[string]bool{"ok": true, "erro": true, "recusada": true, "negada": true}
+
+// ListarConsultas devolve as últimas consultas do tenant, da mais recente, com o nome de quem perguntou; resultado
+// vazio traz todas.
+func ListarConsultas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, resultado string, lim int32) ([]ConsultaAgenteInterno, error) {
+	rs, err := db.New(pool).ListarConsultasAgenteInterno(ctx, db.ListarConsultasAgenteInternoParams{TenantID: tenant,
+		Resultado: pgtype.Text{String: resultado, Valid: resultado != ""}, Limite: lim})
 	if err != nil {
 		return nil, fmt.Errorf("listar consultas do agente interno: %w", err)
 	}
 	cs := make([]ConsultaAgenteInterno, 0, len(rs))
 	for _, r := range rs {
 		cs = append(cs, ConsultaAgenteInterno{CriadaEm: r.CriadaEm.Time, Usuario: r.Usuario, Ferramenta: r.Ferramenta,
-			Resultado: r.Resultado, Itens: r.Itens, Fontes: r.Fontes})
+			Resultado: r.Resultado, Itens: r.Itens, Fontes: r.Fontes, Motivo: r.Motivo})
 	}
 	return cs, nil
 }
@@ -55,8 +61,13 @@ func RotasConsultas(v sessao.Validador, pool *pgxpool.Pool) []rota.Rota {
 			}
 			lim = n
 		}
+		res := r.URL.Query().Get("resultado")
+		if res != "" && !resultadosConsulta[res] {
+			sessao.Problema(w, http.StatusBadRequest, "resultado deve ser ok, erro, recusada ou negada")
+			return
+		}
 		quem, _ := sessao.Ler(r.Context())
-		cs, err := ListarConsultas(r.Context(), pool, quem.TenantID, int32(lim))
+		cs, err := ListarConsultas(r.Context(), pool, quem.TenantID, res, int32(lim))
 		if err != nil {
 			falhar(w, r, "consultas do agente interno", err)
 			return

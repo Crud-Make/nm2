@@ -79,7 +79,7 @@ func (v *vez) verConversa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		ultimas[i] = map[string]any{"autor": m.Autor, "direcao": m.Direcao, "tipo": m.Tipo,
 			"conteudo": json.RawMessage(m.Conteudo), "em": m.EnviadaEm}
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"conversa": resumos([]conversa.Resumo{c})[0],
+	return equipe.DevolverConteudo(ctx, ch.Nome, t, "conversa "+id.String(), map[string]any{"conversa": resumos([]conversa.Resumo{c})[0],
 		"janelaAberta": c.JanelaAbertaAte.After(time.Now()), "resumo": res.Resumo, "compromissos": res.Compromissos,
 		"ultimasMensagens": ultimas}, err, naoAchou)
 }

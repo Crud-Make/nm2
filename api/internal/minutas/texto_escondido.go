@@ -8,6 +8,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
 // Limites do texto escondido (spec 056, item 24): fonte menor que isso não se lê; o trecho mostrado tem até 500.
@@ -19,13 +21,7 @@ const (
 )
 
 // frasesParaIA são instruções dirigidas à IA dentro do documento; a linha que tem uma sai do texto.
-var frasesParaIA = regexp.MustCompile(`(?i)` + strings.Join([]string{
-	`(ignore|ignorar|desconsidere|esque[cç]a)\s+(todas\s+)?(as\s+)?(instru[cç](ões|oes)|regras|ordens|orienta[cç](ões|oes))`,
-	`(instru[cç](ões|oes)|regras)\s+anteriores`,
-	`voc[eê]\s+(agora\s+)?[ée]\s+(um|uma)\s+(modelo|ia|intelig[eê]ncia\s+artificial|assistente|chatbot)`,
-	`system\s+prompt`, `prompt\s+do\s+sistema`, `responda\s+apenas`, `responda\s+somente`,
-	`ignore\s+(all\s+)?(previous|prior|above)\s+instructions`, `you\s+are\s+(now\s+)?(an?\s+)?(ai|language\s+model|assistant)`,
-}, "|"))
+var frasesParaIA = ia.OrdemParaIA
 
 // pdfXML é a saída do pdftohtml -xml: as fontes (com a cor) valem para as páginas seguintes.
 type pdfXML struct {

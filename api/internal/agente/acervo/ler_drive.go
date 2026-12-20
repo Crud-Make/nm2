@@ -11,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // ListarPastaDrive lista uma pasta inteira do Drive, com subpastas, em blocos.
@@ -34,7 +35,7 @@ var LerDocumento = ia.Ferramenta{
 // LeitorDrive lista pastas e lê documentos inteiros (módulo do Drive).
 type LeitorDrive interface {
 	ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, cursor string) (drive.Listagem, error)
-	LerDocumento(ctx context.Context, tenant pgtype.UUID, ref string, parte int) (drive.Documento, error)
+	LerDocumento(ctx context.Context, quem sessao.Identidade, ref string, parte int) (drive.Documento, error)
 	Auditar(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
 }
 
@@ -70,12 +71,12 @@ func (a *Agente) chamarLeitura(ctx context.Context, c ia.Chamada, p equipe.Pedid
 	if json.Unmarshal(c.Entrada, &e) != nil || strings.TrimSpace(e.Documento) == "" {
 		return equipe.Recusar(ctx, c.Nome, t, "Informe o documento: fonteId, link do Drive ou nome."), false
 	}
-	d, err := a.leitor.LerDocumento(ctx, t, e.Documento, e.Parte)
+	d, err := a.leitor.LerDocumento(ctx, p.Quem, e.Documento, e.Parte)
 	if r, ok := erroDrive(ctx, c.Nome, t, err); ok {
 		return r, false
 	}
 	d.Texto = semCredencial(d.Texto)
-	return equipe.Devolver(ctx, c.Nome, t, d, err, "Não consegui abrir o documento agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "documento "+d.FonteID, d, err, "Não consegui abrir o documento agora; diga isso à pessoa."), err == nil
 }
 
 func idSolto(s string) bool {
@@ -95,6 +96,9 @@ func erroDrive(ctx context.Context, ferramenta string, t pgtype.UUID, err error)
 		frase = "A conta do Drive conectada não vê essa pasta: ela precisa ser compartilhada com a conta (veja estado_drive)."
 	case errors.Is(err, drive.ErrCursor):
 		frase = "Cursor inválido: recomece a listagem sem cursor."
+	case errors.Is(err, drive.ErrDocumentoSemAcesso): // spec 092, regra 1: nada do conteúdo, nem o nome
+		equipe.Negar(ctx, ferramenta, equipe.MotivoSemAcesso, nil)
+		return ia.Resultado{Conteudo: "Sem acesso: esse documento é de uma área que você não tem.", Erro: true}, true
 	case errors.Is(err, drive.ErrDocumentoNaoAchado):
 		frase = "Não achei esse documento no acervo nem no Drive; peça o link do arquivo."
 	case errors.Is(err, drive.ErrPulado):

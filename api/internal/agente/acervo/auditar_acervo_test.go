@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // modeloAuditor pede auditar_acervo e responde com o que voltou.
@@ -36,7 +37,7 @@ func TestAuditarAcervo_PeloTenantDeQuemPergunta(t *testing.T) {
 	}
 	m := &modeloAuditor{}
 	p := equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "audite o acervo"}}}
-	p.Quem.TenantID = tenant
+	p.Quem.TenantID, p.Quem.Papel = tenant, sessao.Admin // spec 092: a auditoria do acervo inteiro é só da direção
 	r, err := New(buscar, m).ComAuditoria(auditar).ResponderEquipe(context.Background(), p)
 	if err != nil || !m.ofereceu || auditado != tenant || r.Texto == SemAcervo || !strings.HasPrefix(r.Texto, "Auditoria") {
 		t.Fatalf("ofereceu=%v tenant=%v texto=%q err=%v", m.ofereceu, auditado, r.Texto, err)

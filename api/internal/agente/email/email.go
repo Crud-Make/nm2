@@ -114,7 +114,7 @@ func chamar(ctx context.Context, cx Caixa, tenant pgtype.UUID, c ia.Chamada) ia.
 			m.Texto = string(r[:maxTexto]) + "\n[texto cortado]"
 		}
 		v := map[string]any{"id": e.ID, "remetente": m.Remetente, "assunto": m.Assunto, "recebidoEm": m.RecebidoEm, "texto": m.Texto}
-		return equipe.Devolver(ctx, c.Nome, tenant, v, err, "Não consegui ler o e-mail agora; diga isso à pessoa.")
+		return equipe.DevolverConteudo(ctx, c.Nome, tenant, "e-mail "+e.ID, v, err, "Não consegui ler o e-mail agora; diga isso à pessoa.")
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, tenant, "Ferramenta desconhecida.")
 }
