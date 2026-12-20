@@ -67,13 +67,7 @@ func fontesDoHistorico(pool *pgxpool.Pool, base *conhecimento.Servico) historico
 		},
 		FontesDasTarefas: func(ctx context.Context, quem sessao.Identidade, ids []string) (map[string][]historico.FonteAcervo, error) {
 			m, err := base.FontesDasTarefas(ctx, quem, ids)
-			return converterMapa(m, func(fs []conhecimento.FonteDaTarefa) []historico.FonteAcervo {
-				out := make([]historico.FonteAcervo, len(fs))
-				for i, f := range fs {
-					out[i] = historico.FonteAcervo(f)
-				}
-				return out
-			}), err
+			return converterMapa(m, fontesDoAcervo), err
 		},
 		TarefasNoAcervo: func(ctx context.Context, t pgtype.UUID) (map[string]historico.SituacaoAcervo, error) {
 			m, err := base.TarefasNoAcervo(ctx, t)
@@ -92,6 +86,15 @@ func fontesDoHistorico(pool *pgxpool.Pool, base *conhecimento.Servico) historico
 			return converterMapa(m, func(v tarefa.SituacaoImportacao) historico.SituacaoImportacao { return historico.SituacaoImportacao(v) }), err
 		},
 	}
+}
+
+// fontesDoAcervo troca o tipo das fontes do conhecimento pelo do historico.
+func fontesDoAcervo(fs []conhecimento.FonteDaTarefa) []historico.FonteAcervo {
+	out := make([]historico.FonteAcervo, len(fs))
+	for i, f := range fs {
+		out[i] = historico.FonteAcervo(f)
+	}
+	return out
 }
 
 // converterMapa troca o tipo dos valores de um mapa (nil continua nil).
