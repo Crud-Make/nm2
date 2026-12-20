@@ -13,21 +13,14 @@ import {
 } from "../../api/agente";
 import type { ConversaChat } from "../../api/chat";
 import { useSair } from "../../api/painel";
-import {
-  useMarcarLida,
-  useMensagens,
-  type MensagemChat,
-} from "../../api/mensagens";
+import { useMarcarLida, useMensagens, type MensagemChat } from "../../api/mensagens";
 import { BolhaDoAgente, NOME_DO_AGENTE, Respondendo } from "./bolha-do-agente";
 import { ComposerDoAgente } from "./composer-do-agente";
 import { Conectores } from "./conectores";
 import { ConversaPorVoz } from "./conversa-por-voz";
 import { IconeDoAgente } from "./icone-do-agente";
-import {
-  calar,
-  useLerRespostaNova,
-  useOuvirRespostas,
-} from "./ouvir-respostas";
+import { LogoDoCaco } from "./marca-do-caco";
+import { calar, useLerRespostaNova, useOuvirRespostas } from "./ouvir-respostas";
 import { PainelDoCaco } from "./painel-do-caco";
 import { useParcial, useRespondendo } from "./respondendo";
 
@@ -41,15 +34,23 @@ function Historico(p: {
   // rola só a caixa (não a página) ao chegar mensagem nova e ao aparecer o "está respondendo"
   const alvo = p.respondendo ? `respondendo${p.parcial ?? ""}` : p.mensagens.at(-1)?.id;
   useEffect(() => {
-    if (alvo !== undefined && caixa.current)
-      caixa.current.scrollTop = caixa.current.scrollHeight;
+    if (alvo !== undefined && caixa.current) caixa.current.scrollTop = caixa.current.scrollHeight;
   }, [alvo]);
   return (
-    <div ref={caixa} className="flex-1 overflow-y-auto px-4 py-6">
-      <ul className="mx-auto max-w-3xl space-y-6">
-        {p.mensagens.map((m) => (
-          <BolhaDoAgente key={m.id} m={m} aoCorrigir={p.aoCorrigir} />
-        ))}
+    <div ref={caixa} className="cc-rolagem flex-1 overflow-y-auto px-4 py-6">
+      <ul className="mx-auto max-w-3xl">
+        {p.mensagens.map((m, i) => {
+          const seguida = i > 0 && p.mensagens[i - 1]?.doAgente === m.doAgente;
+          return (
+            <BolhaDoAgente
+              key={m.id}
+              m={m}
+              aoCorrigir={p.aoCorrigir}
+              seguida={seguida && m.doAgente === true}
+              className={i === 0 ? undefined : seguida ? "mt-2" : "mt-5"}
+            />
+          );
+        })}
       </ul>
       {p.respondendo && <Respondendo texto={p.parcial} />}
     </div>
@@ -88,7 +89,7 @@ function Corpo(p: {
           src="/caco.webp"
           alt=""
           aria-hidden="true"
-          className="pointer-events-none size-56 select-none object-contain opacity-10"
+          className="pointer-events-none size-56 object-contain opacity-10 select-none"
         />
       </div>
     );
@@ -105,11 +106,7 @@ function Corpo(p: {
 
 // a resposta do agente chega com a conversa aberta e contaria como não lida: marca de novo a
 // cada mensagem nova do agente (a abertura já é marcada em ConversaDoAgente)
-function useMarcarAoChegar(
-  id: string,
-  pronta: boolean,
-  ultima: MensagemChat | undefined,
-) {
+function useMarcarAoChegar(id: string, pronta: boolean, ultima: MensagemChat | undefined) {
   const marcar = useMarcarLida().mutate;
   const reler = useRelerPropostasAbertas();
   const vista = useRef<string | null | undefined>(undefined);
@@ -129,21 +126,23 @@ function Miolo({
   id,
   ouvir,
   aoVoz,
+  aoPensar,
 }: {
   id: string;
   ouvir: boolean;
   aoVoz: () => void;
+  aoPensar: (v: boolean) => void;
 }) {
   const q = useMensagens(id);
   const [texto, setTexto] = useState("");
   const campo = useRef<HTMLTextAreaElement>(null);
   const paginas = q.data?.pages;
-  const mensagens = paginas
-    ? paginas.toReversed().flatMap((pg) => pg.itens)
-    : [];
+  const mensagens = paginas ? paginas.toReversed().flatMap((pg) => pg.itens) : [];
   const espera = useRespondendo(mensagens);
   const parcial = useParcial(id, espera.respondendo);
   const qcParcial = useQueryClient();
+  // a logo do cabeçalho "pensa" junto com o "Caco está pensando…"
+  useEffect(() => aoPensar(espera.respondendo), [aoPensar, espera.respondendo]);
   useMarcarAoChegar(id, q.isSuccess, mensagens.at(-1));
   useLerRespostaNova(ouvir, q.isSuccess, mensagens.at(-1));
   return (
@@ -194,7 +193,16 @@ const ICONES = {
 
 function Icone(p: { d: string; className?: string }) {
   return (
-    <svg viewBox="0 0 24 24" className={cn("size-4 shrink-0", p.className)} fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      viewBox="0 0 24 24"
+      className={cn("size-4 shrink-0", p.className)}
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d={p.d} />
     </svg>
   );
@@ -218,7 +226,12 @@ function MenuDoCaco(p: {
   const painel = useRef<HTMLDivElement>(null);
   const botao = useRef<HTMLButtonElement>(null);
   const nova = useNovaConversaDoAgente();
-  const fechar = () => (setAberto(false), setAnteriores(false), setLimpar(false), botao.current?.focus());
+  const fechar = () => (
+    setAberto(false),
+    setAnteriores(false),
+    setLimpar(false),
+    botao.current?.focus()
+  );
   const [limpar, setLimpar] = useState(false);
   const sair = useSair(p.aberta);
   const qc = useQueryClient();
@@ -249,7 +262,9 @@ function MenuDoCaco(p: {
   // setas, Home/End e Esc, como num menu nativo
   const teclas = (e: React.KeyboardEvent) => {
     if (e.key === "Escape" || e.key === "Tab") return fechar();
-    const itens = [...(painel.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? [])];
+    const itens = [
+      ...(painel.current?.querySelectorAll<HTMLElement>("[role^=menuitem]:not(:disabled)") ?? []),
+    ];
     const i = itens.indexOf(document.activeElement as HTMLElement);
     const alvo = { ArrowDown: i + 1, ArrowUp: i - 1, Home: 0, End: itens.length - 1 }[e.key];
     if (alvo === undefined || itens.length === 0) return;
@@ -310,11 +325,20 @@ function MenuDoCaco(p: {
             >
               <Icone d={ICONES.anteriores} className="text-muted-foreground" />
               <span className="flex-1">Conversas anteriores</span>
-              <Icone d={ICONES.seta} className={cn("size-3.5 text-muted-foreground transition-transform", anteriores && "rotate-90")} />
+              <Icone
+                d={ICONES.seta}
+                className={cn(
+                  "size-3.5 text-muted-foreground transition-transform",
+                  anteriores && "rotate-90",
+                )}
+              />
             </button>
           )}
           {anteriores && p.lista && p.aoAbrir && (
-            <div role="group" className="mx-1 mb-1 max-h-60 overflow-y-auto rounded-lg bg-muted/50 p-1">
+            <div
+              role="group"
+              className="mx-1 mb-1 max-h-60 overflow-y-auto rounded-lg bg-muted/50 p-1"
+            >
               {p.lista.length === 0 && (
                 <p className="px-2.5 py-1.5 text-xs text-muted-foreground">
                   Nenhuma conversa anterior.
@@ -326,7 +350,11 @@ function MenuDoCaco(p: {
                   type="button"
                   role="menuitem"
                   aria-current={c.id === p.aberta ? "true" : undefined}
-                  className={cn(ITEM, "block truncate py-1.5 text-xs", c.id === p.aberta && "bg-muted font-medium")}
+                  className={cn(
+                    ITEM,
+                    "block truncate py-1.5 text-xs",
+                    c.id === p.aberta && "bg-muted font-medium",
+                  )}
                   onClick={() => (fechar(), p.aoAbrir?.(c))}
                 >
                   {c.ultimaMensagem?.texto || c.nome}
@@ -357,10 +385,16 @@ function MenuDoCaco(p: {
             <div className="space-y-2 px-2.5 py-2 text-sm">
               <p>Apagar as mensagens desta conversa? A memória do Caco continua.</p>
               {(sair.isError || nova.isError) && (
-                <p role="alert" className="text-xs text-destructive">Não foi possível limpar. Tente de novo.</p>
+                <p role="alert" className="text-xs text-destructive">
+                  Não foi possível limpar. Tente de novo.
+                </p>
               )}
               <div className="flex justify-end gap-2">
-                <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={() => setLimpar(false)}>
+                <Button
+                  variante="contorno"
+                  className="h-7 px-2.5 text-xs"
+                  onClick={() => setLimpar(false)}
+                >
                   Cancelar
                 </Button>
                 <Button
@@ -395,6 +429,17 @@ function MenuDoCaco(p: {
   );
 }
 
+// filete fino sob o cabeçalho com as três cores da logo, em blocos (sem degradê)
+function Filete() {
+  return (
+    <div aria-hidden className="flex h-0.5 shrink-0">
+      <span className="flex-[6] bg-(--cc-azul)" />
+      <span className="flex-[2.5] bg-(--cc-verde)" />
+      <span className="flex-[1.5] bg-(--cc-laranja)" />
+    </div>
+  );
+}
+
 // a conversa só da pessoa com o agente: sem participantes nem detalhes (spec 057, decisão 1)
 // menu: no app do celular o botão da esquerda abre a lista de conversas em vez de voltar
 export function ConversaDoAgente(p: {
@@ -417,6 +462,7 @@ export function ConversaDoAgente(p: {
   const [cheia, setCheia] = useState(false);
   const [painel, setPainel] = useState(false);
   const [voz, setVoz] = useState(false);
+  const [pensando, setPensando] = useState(false);
   useEffect(() => {
     if (!cheia) return;
     const sair = (e: KeyboardEvent) => e.key === "Escape" && setCheia(false);
@@ -427,11 +473,11 @@ export function ConversaDoAgente(p: {
     <section
       aria-label={NOME_DO_AGENTE}
       className={cn(
-        "flex min-h-0 min-w-0 flex-1 flex-col",
+        "cc-tela flex min-h-0 min-w-0 flex-1 flex-col bg-background",
         cheia && "fixed inset-0 z-50 bg-background",
       )}
     >
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b px-3">
+      <header className="flex h-14 shrink-0 items-center gap-2 px-3">
         {p.menu ? (
           <button
             type="button"
@@ -448,11 +494,9 @@ export function ConversaDoAgente(p: {
           </Button>
         )}
         {!p.menu && <IconeDoAgente className="size-5 text-muted-foreground" />}
-        <div className="flex min-w-0 items-center gap-2">
-          <h2 className="shrink-0">
-            <img src="/caco.webp" alt="Caco" className="h-5 w-auto" />
-          </h2>
-        </div>
+        <h2 className="flex shrink-0 items-center">
+          <LogoDoCaco pensando={pensando && !painel} />
+        </h2>
         <MenuDoCaco
           lista={p.anteriores}
           aberta={p.conversa.id}
@@ -471,6 +515,7 @@ export function ConversaDoAgente(p: {
           {cheia ? "Sair da tela cheia" : "Tela cheia"}
         </Button>
       </header>
+      <Filete />
       {painel ? (
         <div className="flex min-h-0 flex-1 flex-col">
           <Button
@@ -488,6 +533,7 @@ export function ConversaDoAgente(p: {
           id={p.conversa.id}
           ouvir={ouvir.ligado}
           aoVoz={() => (calar(), setVoz(true))}
+          aoPensar={setPensando}
         />
       )}
       {voz && <ConversaPorVoz id={p.conversa.id} aoFechar={() => setVoz(false)} />}

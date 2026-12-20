@@ -1,0 +1,162 @@
+/* Tela do Caco: cores da logo (letras azul-marinho, cacto verde, sol laranja, chapéu de couro).
+   Só valem dentro de .caco; a paleta global fica intacta. */
+.cc-tela {
+  --cc-azul: #0b2a78;
+  --cc-azul-forte: #082060;
+  --cc-verde: #3a8a1f;
+  --cc-laranja: #f5a01a;
+  --cc-couro: #a8401c;
+  --cc-verde-suave: rgb(58 138 31 / 0.08);
+  --cc-verde-borda: rgb(58 138 31 / 0.22);
+  --cc-laranja-suave: rgb(245 160 26 / 0.12);
+  --cc-azul-suave: rgb(11 42 120 / 0.07);
+  --cc-gaveta: #f7f6f2;
+  --cc-texto-usuario: #ffffff;
+  --cc-rolagem: rgb(15 23 42 / 0.18);
+  --cc-titulo: #0b2a78;
+}
+
+[data-tema="escuro"] .cc-tela {
+  --cc-azul: #2f5bd3;
+  --cc-azul-forte: #3d6be6;
+  --cc-verde: #6cc04a;
+  --cc-laranja: #f7b041;
+  --cc-couro: #e07a4f;
+  --cc-verde-suave: rgb(108 192 74 / 0.1);
+  --cc-verde-borda: rgb(108 192 74 / 0.28);
+  --cc-laranja-suave: rgb(247 176 65 / 0.14);
+  --cc-azul-suave: rgb(61 107 230 / 0.16);
+  --cc-gaveta: rgb(255 255 255 / 0.03);
+  --cc-rolagem: rgb(255 255 255 / 0.18);
+  --cc-titulo: #9dd5fa;
+}
+
+/* barra de rolagem fina (6px), sem setas */
+.cc-rolagem {
+  scrollbar-width: thin;
+  scrollbar-color: var(--cc-rolagem) transparent;
+}
+.cc-rolagem::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.cc-rolagem::-webkit-scrollbar-button {
+  display: none;
+}
+.cc-rolagem::-webkit-scrollbar-track {
+  background: transparent;
+}
+.cc-rolagem::-webkit-scrollbar-thumb {
+  background: var(--cc-rolagem);
+  border-radius: 999px;
+}
+
+/* logo animada: entra uma vez, balança de leve parada, reage ao mouse e "pensa" enquanto responde */
+.cc-logo {
+  display: inline-block;
+  mix-blend-mode: multiply; /* o fundo branco da imagem some no fundo claro */
+  transform-origin: 30% 80%;
+  animation:
+    cc-entra 600ms cubic-bezier(0.34, 1.56, 0.64, 1) both,
+    cc-balanca 7s ease-in-out 1.2s infinite;
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.cc-logo-botao:hover .cc-logo,
+.cc-logo-botao:focus-visible .cc-logo {
+  animation: none;
+  transform: rotate(-4deg) translateY(-1.5px) scale(1.05);
+}
+.cc-logo-botao[data-pulo="1"] .cc-logo {
+  animation: cc-pula 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+.cc-logo-botao[data-pensando="1"] .cc-logo {
+  animation: cc-pensa 1.6s ease-in-out infinite;
+}
+
+@keyframes cc-entra {
+  0% {
+    opacity: 0;
+    transform: scale(0.6) rotate(-8deg);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.08) rotate(2deg);
+  }
+  100% {
+    transform: scale(1) rotate(0);
+  }
+}
+@keyframes cc-balanca {
+  0%,
+  80%,
+  100% {
+    transform: rotate(0);
+  }
+  86% {
+    transform: rotate(-2.5deg);
+  }
+  92% {
+    transform: rotate(2deg);
+  }
+}
+@keyframes cc-pula {
+  0%,
+  100% {
+    transform: translateY(0) scale(1);
+  }
+  35% {
+    transform: translateY(-4px) scale(1.06, 0.96);
+  }
+  65% {
+    transform: translateY(0) scale(0.97, 1.03);
+  }
+}
+@keyframes cc-pensa {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0);
+  }
+  25% {
+    transform: translateY(-1.5px) rotate(-2deg);
+  }
+  75% {
+    transform: translateY(-1.5px) rotate(2deg);
+  }
+}
+
+/* marca pequena ao lado da mensagem do Caco: o cacto balança de leve enquanto ele pensa */
+.cc-cacto {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+}
+.cc-marca-pensando .cc-cacto {
+  animation: cc-cacto 1.4s ease-in-out infinite;
+}
+@keyframes cc-cacto {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cc-logo,
+  .cc-logo-botao:hover .cc-logo,
+  .cc-logo-botao:focus-visible .cc-logo,
+  .cc-logo-botao[data-pulo="1"] .cc-logo,
+  .cc-logo-botao[data-pensando="1"] .cc-logo,
+  .cc-marca-pensando .cc-cacto {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
+/* no escuro, as letras azul-marinho da logo somem: a logo vai numa plaquinha clara */
+[data-tema="escuro"] .cc-logo-botao {
+  background: #f8fafc;
+  padding: 2px 8px;
+}
