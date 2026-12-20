@@ -99,7 +99,7 @@ func (m *Modulo) registrar(r *http.Request, quem sessao.Identidade, ferramenta s
 // falhar traduz o erro no status do contrato; o resto é 500 sem detalhe.
 func (m *Modulo) falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if rej, ok := errors.AsType[*ErrCargaRejeitada](err); ok {
-		responder(w, http.StatusUnprocessableEntity, rej.Relatorio)
+		responder(w, http.StatusUnprocessableEntity, rej.Relatorio.rejeitado())
 		return
 	}
 	switch {

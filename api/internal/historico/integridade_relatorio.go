@@ -66,3 +66,41 @@ func (r *Relatorio) contarDatas(textos ...*string) {
 		}
 	}
 }
+
+// RelatorioRejeitado é a resposta 422 do arquivo recusado: o que foi calculado sobre os bytes e os problemas. Nada foi
+// gravado, por isso não leva id, estado nem fotografia (spec 094, Fase 2, item 5).
+type RelatorioRejeitado struct {
+	Rejeitado          bool              `json:"rejeitado"`
+	Arquivo            ArquivoRejeitado  `json:"arquivo"`
+	RepetidosIdenticos int               `json:"repetidosIdenticos"`
+	Chaves             []InventarioChave `json:"chaves"`
+	Problemas          []Problema        `json:"problemas"`
+}
+
+// ArquivoRejeitado é o calculado sobre os bytes recebidos.
+type ArquivoRejeitado struct {
+	NomeArquivo  *string `json:"nomeArquivo"`
+	TamanhoBytes int64   `json:"tamanhoBytes"`
+	MD5          string  `json:"md5"`
+	SHA256       string  `json:"sha256"`
+	Linhas       int     `json:"linhas"`
+}
+
+// rejeitado tira do relatório da carga recusada só o que o contrato do 422 descreve; a fotografia calculada
+// (sem id) serve apenas de origem para os números do arquivo.
+func (r Relatorio) rejeitado() RelatorioRejeitado {
+	f := r.Fotografia
+	a := ArquivoRejeitado{TamanhoBytes: f.TamanhoBytes, MD5: f.MD5, SHA256: f.SHA256, Linhas: f.Linhas}
+	if f.NomeArquivo != "" {
+		a.NomeArquivo = &f.NomeArquivo
+	}
+	out := RelatorioRejeitado{Rejeitado: true, Arquivo: a, RepetidosIdenticos: r.RepetidosIdenticos,
+		Chaves: r.Chaves, Problemas: r.Problemas}
+	if out.Chaves == nil {
+		out.Chaves = []InventarioChave{}
+	}
+	if out.Problemas == nil {
+		out.Problemas = []Problema{}
+	}
+	return out
+}
