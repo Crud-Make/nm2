@@ -53,10 +53,25 @@ func TestLiberadaAdminNaoFuraTravaDoCliente(t *testing.T) {
 		t.Fatalf("liberada_admin furou a trava:\nantes  %s\ndepois %s", antes, depois)
 	}
 	conferirAdminVeTudo(t, a, 10)
+	conferirTelaDoAdmin(t, a, "t005", false)
 	// destravado o c1, a liberação do admin vale: a trava continua sendo a única coisa que esconde o t005.
 	a.travado = []pgtype.UUID{}
 	a.m.fontes = a.fontes()
 	if !slices.Contains(a.idsDaEquipe(t), "t005") {
 		t.Fatal("cliente destravado e liberado continua escondido")
+	}
+}
+
+// conferirTelaDoAdmin: o "visível à equipe" da tela de permissões tem de bater com o que a equipe vê de fato.
+func conferirTelaDoAdmin(t *testing.T, a *ambienteConsulta, id string, quer bool) {
+	t.Helper()
+	p, err := a.m.ListarPermissoes(t.Context(), a.admin(), a.foto, "", "", 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, it := range p.Itens {
+		if it.IDExterno == id && it.VisivelAEquipe != quer {
+			t.Fatalf("%s: tela do admin diz visivelAEquipe=%v, a equipe vê=%v", id, it.VisivelAEquipe, quer)
+		}
 	}
 }

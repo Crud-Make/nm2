@@ -62,6 +62,10 @@ func (m *Modulo) ListarPermissoes(ctx context.Context, quem sessao.Identidade, f
 	if err := fotografiaDoAdmin(ctx, q, quem, foto); err != nil {
 		return PaginaPermissoes{}, err
 	}
+	travados, err := m.travadosDoAdmin(ctx, quem)
+	if err != nil {
+		return PaginaPermissoes{}, err
+	}
 	versao, err := q.LerVersaoPermissoes(ctx, quem.TenantID)
 	if err != nil {
 		return PaginaPermissoes{}, fmt.Errorf("ler versão das permissões: %w", err)
@@ -77,19 +81,33 @@ func (m *Modulo) ListarPermissoes(ctx context.Context, quem sessao.Identidade, f
 			p.ProximoCursor = escreverCursorReconciliacao(foto, "permissoes|"+situacao, linhas[i-1].IDExterno)
 			break
 		}
-		p.Itens = append(p.Itens, permissaoDaLinha(l))
+		p.Itens = append(p.Itens, permissaoDaLinha(l, travados))
 	}
 	return p, nil
 }
 
-func permissaoDaLinha(l db.ListarPermissoesHistoricasRow) PermissaoRegistro {
+// travadosDoAdmin lê os clientes travados para o "visível à equipe" da tela; sem a fonte, a listagem falha.
+func (m *Modulo) travadosDoAdmin(ctx context.Context, quem sessao.Identidade) ([]pgtype.UUID, error) {
+	if m.fontes.ClientesTravados == nil {
+		return nil, fmt.Errorf("clientes travados: fonte não ligada")
+	}
+	cctx, cancelar := context.WithTimeout(ctx, prazoFonte)
+	defer cancelar()
+	travados, err := m.fontes.ClientesTravados(cctx, quem.TenantID)
+	if err != nil {
+		return nil, fmt.Errorf("clientes travados: %w", err)
+	}
+	return travados, nil
+}
+
+func permissaoDaLinha(l db.ListarPermissoesHistoricasRow, travados []pgtype.UUID) PermissaoRegistro {
 	p := PermissaoRegistro{IDExterno: l.IDExterno, ARevisar: l.ARevisar,
 		Espaco:  dimensaoLida(l.EspacoEstado, DimensaoPermissao{EspacoID: l.EspacoID}),
 		Area:    dimensaoLida(l.AreaEstado, DimensaoPermissao{Areas: l.Areas}),
 		Cliente: dimensaoLida(l.ClienteEstado, DimensaoPermissao{ClienteID: l.ClienteID}),
 		Direcao: dimensaoLida(l.DirecaoEstado, DimensaoPermissao{RestritaDirecao: &l.RestritaDirecao})}
 	p.VisivelAEquipe = !l.ARevisar && !slices.Contains([]string{p.Espaco.Estado, p.Area.Estado, p.Cliente.Estado,
-		p.Direcao.Estado}, NaoIdentificada)
+		p.Direcao.Estado}, NaoIdentificada) && !(l.ClienteID.Valid && slices.Contains(travados, l.ClienteID))
 	if l.ValidadaPor.Valid {
 		s := l.ValidadaPor.String()
 		p.ValidadaPor = &s

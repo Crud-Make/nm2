@@ -49,7 +49,8 @@ func permDeTesteEscritorio(t *testing.T, pool *pgxpool.Pool) permEscritorio {
 
 func permDeTesteModulo(pool *pgxpool.Pool, aud *[]Auditoria) *Modulo {
 	f := Fontes{
-		EspacosVisiveis: func(context.Context, sessao.Identidade) ([]pgtype.UUID, error) { return nil, nil },
+		EspacosVisiveis:  func(context.Context, sessao.Identidade) ([]pgtype.UUID, error) { return nil, nil },
+		ClientesTravados: func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return nil, nil },
 		SituacaoNaImportacao: func(context.Context, pgtype.UUID, []string) (map[string]SituacaoImportacao, error) {
 			return map[string]SituacaoImportacao{"r1": {NoMapa: true, TarefaExiste: true, Titulo: "Petição", Status: "aberta", Lista: "Prazos"},
 				"r3": {NoMapa: true, TarefaExiste: true, Titulo: "Recurso novo", Status: "feito", Lista: "Prazos"},
