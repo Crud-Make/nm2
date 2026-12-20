@@ -16,10 +16,16 @@ export function AnexosDoPedido({ anexos }: { anexos: Anexos }) {
         type="button"
         disabled={cheio || anexos.lendo}
         onClick={() => entrada.current?.click()}
-        className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm font-medium hover:bg-pairar disabled:opacity-60"
+        className="flex h-8 items-center gap-1.5 rounded-lg px-2 text-xs font-medium hover:bg-pairar disabled:opacity-60"
       >
-        <Icone nome="documento" classe="size-5" />
-        {anexos.lendo ? "Lendo anexo…" : "Anexar documentos (opcional)"}
+        <Icone nome="documento" classe="size-4" />
+        {anexos.lendo ? (
+          "Lendo anexo…"
+        ) : (
+          <span>
+            Anexar<span className="sr-only min-[1440px]:not-sr-only"> documentos (opcional)</span>
+          </span>
+        )}
       </button>
       <input
         ref={entrada}

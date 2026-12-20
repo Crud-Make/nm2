@@ -26,7 +26,7 @@ function Inicio() {
       <p className="text-sm font-medium">IA Jurídica</p>
       <p className="max-w-sm text-sm text-muted-foreground">
         Tire dúvidas sobre um caso, anexe uma sentença para resumir, peça para melhorar a redação de
-        uma peça. Ela não cita jurisprudência — para isso, use a Fundamentação.
+        uma peça. Ela consulta os sites oficiais (Planalto, tribunais) e mostra as fontes.
       </p>
     </div>
   );

@@ -30,16 +30,16 @@ interface Props {
 export function FerramentasDaAba({ categoria, modelosAbertos, ...acoes }: Props) {
   const [painel, setPainel] = useState<Painel>(modelosAbertos ? "modelos" : null);
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-1 text-sm">
-        <span className="mr-2 text-muted-foreground">Também nesta aba:</span>
+    <div className="space-y-3">
+      <div className="flex h-7 items-center gap-1 overflow-hidden text-[13px]">
+        <span className="mr-2 shrink-0 text-muted-foreground">Também nesta aba:</span>
         {PAINEIS.map((p) => (
           <button
             key={p.valor}
             type="button"
             aria-expanded={painel === p.valor}
             onClick={() => setPainel((atual) => (atual === p.valor ? null : p.valor))}
-            className={`rounded-md px-2.5 py-1 hover:bg-pairar ${painel === p.valor ? "font-medium text-[var(--pj-azul-vivo)]" : "text-texto-2"}`}
+            className={`h-7 shrink-0 rounded-md px-2.5 hover:bg-pairar ${painel === p.valor ? "font-medium text-[var(--pj-azul-vivo)]" : "text-texto-2"}`}
           >
             {p.rotulo}
           </button>

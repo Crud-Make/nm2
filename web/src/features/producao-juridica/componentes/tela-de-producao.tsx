@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 
-import type { CategoriaProducao, ModeloProducao, TipoProducao } from "../api/tipos";
+import type {
+  CategoriaProducao,
+  DocumentoProducao,
+  ModeloProducao,
+  TipoProducao,
+} from "../api/tipos";
 import type { OrigemDaPeca } from "../origem";
 import { AtalhosRapidos } from "./atalhos-rapidos";
 import { AbasDaProducao, CabecalhoDaProducao } from "./cabecalho-da-producao";
@@ -18,7 +23,7 @@ type Janela =
   | { tipo: "novo"; tipoDoModelo: TipoProducao }
   | { tipo: "editar"; modelo: ModeloProducao }
   | { tipo: "usar"; modelo: ModeloProducao }
-  | { tipo: "documento"; id: string; faltando?: number }
+  | { tipo: "documento"; id: string; faltando?: number; fontes?: DocumentoProducao["fontes"] }
   | null;
 
 interface Props {
@@ -33,11 +38,11 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
   const aba = useAba();
   const categoria = categoriaDe(aba.categoria);
   return (
-    <main className="producao min-w-0 space-y-5 p-4 md:px-10 md:py-7">
+    <main className="producao min-w-0 space-y-3 p-4 md:px-6 md:py-3">
       <CabecalhoDaProducao meus={meus} aoMudarMeus={setMeus} />
       {daPeca.valida && <FaixaDaMovimentacao origem={daPeca.valida} />}
       <AbasDaProducao ativa={aba.categoria} aoEscolher={aba.escolher} />
-      <div role="tabpanel" aria-label={categoria.aba} className="space-y-4">
+      <div role="tabpanel" aria-label={categoria.aba} className="space-y-3">
         <CartaoDoCaco
           key={`${categoria.valor}-${aba.atalho.vez}`}
           categoria={categoria}
@@ -45,7 +50,7 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
           clienteInicial={daPeca.valida?.cliente}
           processoInicial={daPeca.valida?.processo}
           campoRef={aba.campo}
-          aoRedigir={(doc) => setJanela({ tipo: "documento", id: doc.id })}
+          aoRedigir={(doc) => setJanela({ tipo: "documento", id: doc.id, fontes: doc.fontes })}
         />
         <FerramentasDaAba
           key={categoria.valor}
@@ -56,7 +61,7 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
           aoNovo={(t) => setJanela({ tipo: "novo", tipoDoModelo: t })}
         />
       </div>
-      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_336px]">
         <ProducoesRecentes meus={meus} aoAbrir={(id) => setJanela({ tipo: "documento", id })} />
         <AtalhosRapidos aoEscolher={aba.atalhar} />
       </div>
@@ -134,7 +139,7 @@ function Janelas({ janela, aoTrocar, origem }: JanelasProps) {
         />
       );
     case "documento":
-      return <EditorDoDocumento id={janela.id} faltando={janela.faltando} aoFechar={fechar} />;
+      return <EditorDoDocumento {...janela} aoFechar={fechar} />;
     default:
       return null;
   }

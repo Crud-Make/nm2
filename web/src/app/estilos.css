@@ -31,6 +31,9 @@
   --color-marca: var(--marca);
   --color-marca-texto: var(--marca-texto);
   --color-marca-suave: var(--marca-suave);
+  --color-quente-suave: var(--quente-suave);
+  --color-quente: var(--quente);
+  --color-quente-texto: var(--quente-texto);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) * 1.4);
   --shadow-flutuante: var(--sombra-flutuante);
@@ -75,6 +78,10 @@
   --lido: #cfe6ff;
   --atencao: #b45309;
   --atencao-fundo: #fef3c7;
+  /* destaque quente (spec 093, telas.md): fonte oficial, atalho, sugestão */
+  --quente-suave: #fff1e6;
+  --quente: #f4a261;
+  --quente-texto: #8a3b0f;
   --destructive: #c62828;
   /* rampa do funil, a mesma do NM ONE (spec 036, item 3): tom 1 a 5 */
   --funil-1: hsl(204 75% 66%);
@@ -169,6 +176,9 @@
   --lido: #cfe6ff;
   --atencao: #fbbf24;
   --atencao-fundo: rgb(251 191 36 / 0.12);
+  --quente-suave: rgb(244 162 97 / 0.14);
+  --quente: #f4a261;
+  --quente-texto: #ffc79a;
   --destructive: #f87171;
   --funil-1: hsl(204 90% 80%);
   --funil-2: hsl(206 95% 70%);

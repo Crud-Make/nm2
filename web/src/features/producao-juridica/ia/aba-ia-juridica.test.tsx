@@ -71,7 +71,60 @@ describe("AbaIaJuridica", () => {
     fireEvent.click(screen.getByRole("button", { name: "Copiar" }));
     await waitFor(() => expect(escrever).toHaveBeenCalledWith("Resposta de exemplo"));
   });
+});
 
+describe("AbaIaJuridica: fontes oficiais (spec 093)", () => {
+  it("mostra as fontes oficiais da resposta e manda o histórico só com papel e texto", async () => {
+    let corpo: unknown;
+    servidor.use(
+      http.post(ROTA, async ({ request }) => {
+        corpo = await request.json();
+        return HttpResponse.json({
+          resposta: "Resposta com fonte",
+          fontes: [{ url: "https://www.planalto.gov.br/cf.htm", titulo: "Constituição Federal" }],
+        });
+      }),
+    );
+    montar();
+    perguntar("Primeira");
+    const link = await screen.findByRole("link", { name: "Constituição Federal" });
+    expect(link.getAttribute("target")).toBe("_blank");
+    perguntar("Segunda");
+    await waitFor(() =>
+      expect(corpo).toMatchObject({
+        historico: [
+          { papel: "usuario", texto: "Primeira" },
+          { papel: "assistente", texto: "Resposta com fonte" },
+        ],
+      }),
+    );
+    expect(Object.keys((corpo as { historico: object[] }).historico[1] ?? {})).toEqual([
+      "papel",
+      "texto",
+    ]);
+  });
+
+  it("sem consulta aos sites oficiais, avisa embaixo da resposta", async () => {
+    servidor.use(
+      http.post(ROTA, () =>
+        HttpResponse.json({
+          resposta: "Resposta sem busca",
+          fontes: [],
+          pesquisaWebIndisponivel: true,
+        }),
+      ),
+    );
+    montar();
+    perguntar("Qual o prazo?");
+    expect(
+      await screen.findByText(
+        "Não consegui consultar os sites oficiais agora; a resposta veio sem consulta.",
+      ),
+    ).toBeTruthy();
+  });
+});
+
+describe("AbaIaJuridica: falha", () => {
   it("falha mostra o motivo e devolve a pergunta ao campo", async () => {
     servidor.use(
       http.post(ROTA, () =>
