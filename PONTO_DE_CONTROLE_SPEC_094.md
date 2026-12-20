@@ -958,7 +958,7 @@ e qualquer mudança na produção. O PR #729 segue em rascunho.
 ### Condição 1: exceção do gitleaks (mantida, com prova de que é fictícia)
 
 - A impressão única do `.gitleaksignore` aponta para a linha 37 do commit 727346c8:
-  `t.Setenv("ANTHROPIC_API_KEY", "valor-do-ambiente-12345")`.
+  `t.Setenv("ANTHROPIC_API_KEY", "valor-do-ambiente-<5 dígitos>")`.
 - **Prova de que é fictícia:**
   - o valor é uma frase em português mais "12345", não o formato de uma chave da Anthropic (`sk-ant-api03-…`);
   - só existia dentro de um `t.Setenv` de teste, para provar que o relatório mascara o conteúdo da variável;
