@@ -1,6 +1,7 @@
 package registros
 
 import (
+	"fmt"
 	"regexp"
 	"strconv"
 	"strings"
@@ -20,9 +21,9 @@ func fontesAmarradas(texto string, c *colhido) bool {
 	if len(c.consultasDistintas()) < 2 {
 		return true
 	}
-	for _, frase := range reFraseFonte.Split(texto, -1) {
+	for _, frase := range reFraseFonte.Split(reOrdinal.ReplaceAllString(texto, " "), -1) { // "1." de lista não é número
 		marcas := reMarcaFonte.FindAllStringSubmatch(frase, -1)
-		resto := reOrdinal.ReplaceAllString(reMarcaFonte.ReplaceAllString(frase, " "), " ")
+		resto := reMarcaFonte.ReplaceAllString(frase, " ")
 		if !reDigito.MatchString(semDatasCruas(semHashes(normalizar(resto), c))) {
 			continue
 		}
@@ -55,14 +56,16 @@ func semDatasCruas(t string) string {
 	return strings.TrimSpace(t)
 }
 
-// semMarcas tira as marcas [n] de fontes que existem, para o n não ser lido como número da resposta.
-func semMarcas(t string, c *colhido) string {
-	return reMarcaFonte.ReplaceAllStringFunc(t, func(m string) string {
-		if n, _ := strconv.Atoi(m[1 : len(m)-1]); n >= 1 && n <= len(c.fontes) {
-			return " "
+// semMarcas tira toda marca [n]; marca de fonte que não existe é falha (e nunca é lida como número).
+func semMarcas(t string, c *colhido) (string, bool) {
+	ok := true
+	t = reMarcaFonte.ReplaceAllStringFunc(t, func(m string) string {
+		if n, _ := strconv.Atoi(m[1 : len(m)-1]); n < 1 || n > len(c.fontes) {
+			ok = false
 		}
-		return m
+		return " "
 	})
+	return t, ok
 }
 
 // consultasDistintas: as páginas de uma mesma listagem (mesmos filtros e total, assinatura de página diferente)
@@ -74,4 +77,17 @@ func (c *colhido) consultasDistintas() map[string]bool {
 		ks[f.linha(false)] = true
 	}
 	return ks
+}
+
+// comMarcaDeFonte põe no JSON que vai ao modelo o campo "fonte" com o [n] que a consulta tem no rodapé (a repetida
+// ganha o mesmo); é escrito pelo código depois de o colhido ler o resultado, então não vira número da resposta.
+func comMarcaDeFonte(r ia.Resultado, n int) ia.Resultado {
+	if n > 0 && !r.Erro && strings.HasPrefix(r.Conteudo, "{") {
+		sep := ","
+		if strings.HasPrefix(r.Conteudo, "{}") {
+			sep = ""
+		}
+		r.Conteudo = fmt.Sprintf(`{"fonte":%d%s`, n, sep) + r.Conteudo[1:]
+	}
+	return r
 }

@@ -55,9 +55,11 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	if r.Fotografia != nil {
 		f.foto = curto(r.Fotografia.Sha256)
 	}
-	if !slices.ContainsFunc(c.fontes, func(x fonte) bool { return x.linha(true) == f.linha(true) }) {
-		c.fontes = append(c.fontes, f)
+	i := slices.IndexFunc(c.fontes, func(x fonte) bool { return x.linha(true) == f.linha(true) })
+	if i < 0 {
+		c.fontes, i = append(c.fontes, f), len(c.fontes)
 	}
+	c.ultimaFonte = i + 1
 }
 
 // linha é a linha do rodapé sem o número; a fotografia só vai para o admin.

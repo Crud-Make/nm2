@@ -124,7 +124,7 @@ func (a *Agente) chamador(p equipe.Pedido, col *colhido, avisos *[]string) func(
 		if !col.negado {
 			*avisos = append(*avisos, av...)
 		}
-		res = marcarDado(res)
+		res = marcarDado(comMarcaDeFonte(res, col.ultimaFonte))
 		switch {
 		case permissoesMudaram(res):
 			clear(f.resultados)

@@ -50,7 +50,8 @@ var (
 // palavra, não número. Além disso, por papel (conferir_papel.go, conferir_prazo.go): número em frase de contagem tem
 // de ser total ou contagem devolvidos, mesmo por extenso e mesmo dentro de um título repetido; nome citado como
 // responsável tem de ser um responsável devolvido; prazo relativo tem de casar com um prazoEm devolvido.
-func conferir(texto, pergunta string, c *colhido) []string {
+func conferir(textoComMarcas, pergunta string, c *colhido) []string {
+	texto := textoComMarcas
 	if !c.chamou {
 		return []string{FalhaSemConsulta}
 	}
@@ -58,15 +59,15 @@ func conferir(texto, pergunta string, c *colhido) []string {
 	if !hashesConferem(texto, c) {
 		falhas = append(falhas, FalhaHashInventado)
 	}
-	if !fontesAmarradas(texto, c) {
+	texto, marcasOk := semMarcas(texto, c)
+	if !marcasOk || !fontesAmarradas(textoComMarcas, c) {
 		falhas = append(falhas, FalhaNumeroSemFonte)
 	}
-	texto = semMarcas(texto, c)
 	n := normalizarLinhas(texto)
 	if !nomesConferem(texto, pergunta, c) || !nomesSoltosConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
 		falhas = append(falhas, FalhaResponsavel)
 	}
-	semHash, okConta := contasConferem(semHashes(n, c), c)
+	semHash, okConta := contasConferem(semHashes(reOrdinal.ReplaceAllString(n, " "), c), c) // "1." de lista não é número
 	t, okData := semDatas(semDevolvidos(semHash, c), c)
 	if !okData || !prazosRelativosConferem(n, c) {
 		falhas = append(falhas, FalhaData)

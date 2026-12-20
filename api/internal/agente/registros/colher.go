@@ -41,6 +41,8 @@ type colhido struct {
 	negado       bool            // houve recusa de permissão: o que vier depois no turno não entra
 	// soNomes: o resultado em leitura é de valores_dos_filtros, que resolve nome e não prova contagem (caso #29).
 	soNomes bool
+	// ultimaFonte é o [n] do último resultado guardado (0: não virou fonte); vai ao modelo na linha "Fonte [n].".
+	ultimaFonte int
 }
 
 func novoColhido() *colhido {
@@ -51,7 +53,7 @@ func novoColhido() *colhido {
 // guardar anota o resultado de uma ferramenta; recusa (erro) entra como texto, para os candidatos de um nome ambíguo,
 // e com a classe dela. Depois de uma recusa de permissão, o que a ferramenta devolver no turno é descartado.
 func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) {
-	c.chamou = true
+	c.chamou, c.ultimaFonte = true, 0
 	if r.Erro {
 		c.texto(r.Conteudo)
 		c.anotarRecusa(nome, r.Conteudo)
