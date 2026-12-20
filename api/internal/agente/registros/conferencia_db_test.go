@@ -19,7 +19,7 @@ func TestIntegrado_AmbiguaPerguntaQualNaoChuta(t *testing.T) {
 	}
 	got, rs = a.perguntar(t, a.admin, "quantas tarefas da lista Benefício?",
 		chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","filtros":{"listas":["Benefício"]}}`), texto("A lista Benefício tem 7 tarefas."))
-	if got != TextoSemConsulta {
+	if got != FraseFalhaSemConsulta {
 		t.Fatalf("chute numa lista ambígua passou: %s", got)
 	}
 	trocada(t, got, rs, FalhaNumero)
@@ -77,7 +77,7 @@ func TestIntegrado_SemFerramentaNuncaNumero(t *testing.T) {
 	a := novoAmbiente(t)
 	// a nova tentativa (repeticao.go) também responde sem consultar: nenhuma terceira volta
 	got, rs := a.perguntar(t, a.admin, "quantas tarefas temos no ClickUp?", texto("Vocês têm 40 tarefas."), texto("São 40."))
-	if got != TextoSemConsulta {
+	if got != FraseFalhaSemConsulta {
 		t.Fatalf("resposta sem consulta: %s", got)
 	}
 	trocada(t, got, rs, FalhaSemConsulta)

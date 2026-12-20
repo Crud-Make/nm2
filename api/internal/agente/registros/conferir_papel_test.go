@@ -64,7 +64,7 @@ func TestConferir_PorPapelMantemACerta(t *testing.T) {
 		"A c01 é a linha 7 da fotografia.",
 	}
 	for _, r := range certas {
-		if falhas := conferir(r, "quantas tarefas por responsável?", c); len(falhas) > 0 {
+		if falhas := semFalhaDeFonte(conferir(r, "quantas tarefas por responsável?", c)); len(falhas) > 0 {
 			t.Errorf("certa trocada: %q falhas=%v", r, falhas)
 		}
 	}

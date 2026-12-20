@@ -16,10 +16,8 @@ import (
 
 // Textos fixos da troca (spec 094, Fase 2, item 7, e a correção do CACO).
 const (
-	FraseMontada = "Resposta montada a partir dos dados da consulta."
-	// TextoSemConsulta é o nome antigo da frase sem consulta, mantido para quem já o usa.
-	TextoSemConsulta = FraseFalhaSemConsulta
-	MotivoTrocada    = "resposta_conferida_trocada"
+	FraseMontada  = "Resposta montada a partir dos dados da consulta."
+	MotivoTrocada = "resposta_conferida_trocada"
 	// MotivoRastreioRemovido: a resposta ficou, mas o modelo escreveu linha de rastreio com hash que não valia.
 	MotivoRastreioRemovido = "rastreio_do_modelo_removido"
 	FerramentaConferir     = "conferir_resposta"
@@ -88,6 +86,9 @@ func recusaDita(texto string, c *colhido) bool {
 	return disse && strings.IndexFunc(texto, unicode.IsDigit) < 0
 }
 
+// recusou: a resposta final é uma recusa com classe (a frase do código ou a do modelo que a disse).
+func (c *colhido) recusou() bool { return len(c.recusasQueContam()) > 0 }
+
 // recusasQueContam: permissão e ausência sempre; falha técnica e chave desligada só se nenhuma consulta deu resultado.
 func (c *colhido) recusasQueContam() []string {
 	var rs []string
@@ -139,26 +140,29 @@ func bloco(n int, f fonte) string {
 	if f.ferramenta == ReconciliarFotografia.Nome {
 		var partes []string
 		for _, k := range slices.Sorted(maps.Keys(r.Resumo)) {
-			partes = append(partes, fmt.Sprintf("%s %d", k, r.Resumo[k]))
+			partes = append(partes, fmt.Sprintf("%s %d", limpo(k), r.Resumo[k]))
 		}
 		return fmt.Sprintf("[%d] Reconciliação (%s): %s.", n, f.base, strings.Join(partes, "; "))
 	}
 	linhas := []string{fmt.Sprintf("[%d] Total: %d registros (%s).", n, r.Total, f.base)}
 	for _, g := range r.Grupos {
-		linhas = append(linhas, fmt.Sprintf("- %s: %d", g.Rotulo, g.Total))
+		linhas = append(linhas, fmt.Sprintf("- %s: %d", limpo(g.Rotulo), g.Total))
 	}
 	for i, it := range r.Itens {
 		if i == maxItensMontados {
 			linhas = append(linhas, fmt.Sprintf("(mostrando %d de %d)", maxItensMontados, len(r.Itens)))
 			break
 		}
-		linha := "- " + it.IDExterno + " — " + valorOu(it.Titulo) + " — " + valorOu(it.Status)
+		linha := "- " + limpo(it.IDExterno) + " — " + limpo(valorOu(it.Titulo)) + " — " + limpo(valorOu(it.Status))
 		if it.PrazoEm != nil {
 			linha += " — prazo " + it.PrazoEm.In(fusoBrasilia).Format("02/01/2006")
 		}
 		linhas = append(linhas, linha)
 	}
-	return strings.Join(append(linhas, r.Avisos...), "\n")
+	for _, av := range r.Avisos {
+		linhas = append(linhas, limpo(av))
+	}
+	return strings.Join(linhas, "\n")
 }
 
 func valorOu(s *string) string {

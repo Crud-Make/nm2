@@ -23,6 +23,8 @@ const (
 	FalhaTecnicaDoModelo = "falha_tecnica_do_modelo"
 	// FalhaRecusaPerdida: houve recusa com classe e o modelo não disse a frase dela (ou pôs número junto).
 	FalhaRecusaPerdida = "recusa_perdida"
+	// FalhaNumeroSemFonte: com mais de uma fonte, número sem o [n] da fonte dele, ou de outra fonte.
+	FalhaNumeroSemFonte = "numero_sem_fonte"
 )
 
 var (
@@ -56,6 +58,10 @@ func conferir(texto, pergunta string, c *colhido) []string {
 	if !hashesConferem(texto, c) {
 		falhas = append(falhas, FalhaHashInventado)
 	}
+	if !fontesAmarradas(texto, c) {
+		falhas = append(falhas, FalhaNumeroSemFonte)
+	}
+	texto = semMarcas(texto, c)
 	n := normalizarLinhas(texto)
 	if !nomesConferem(texto, pergunta, c) || !nomesSoltosConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
 		falhas = append(falhas, FalhaResponsavel)

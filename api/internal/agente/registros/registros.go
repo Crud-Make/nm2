@@ -88,7 +88,10 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	}
 	r, err := a.rodar(ctx, p, a.chamador(p, col, &avisos))
 	if err == nil {
-		r.Texto = comFontes(comAvisos(conferida(ctx, r.Texto, p, col), avisos), p.Quem.Papel, col)
+		r.Texto = conferida(ctx, r.Texto, p, col)
+		if !col.recusou() { // recusa (permissão, ausência) sai sem aviso e sem rodapé de consulta anterior
+			r.Texto = comFontes(comAvisos(r.Texto, avisos), p.Quem.Papel, col)
+		}
 	}
 	return r, err
 }

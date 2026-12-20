@@ -7,6 +7,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -35,9 +36,10 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	}
 	_ = json.Unmarshal(entrada, &e) // entrada já validada pela ferramenta
 	var r struct {
-		Total      *int   `json:"total"`
-		Base       string `json:"base"`
-		Assinatura string `json:"assinatura"`
+		Total      *int                       `json:"total"`
+		Base       string                     `json:"base"`
+		Assinatura string                     `json:"assinatura"`
+		Aplicados  map[string]json.RawMessage `json:"filtrosAplicados"`
 		Fotografia *struct {
 			Sha256 string `json:"sha256"`
 		} `json:"fotografia"`
@@ -45,10 +47,10 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	if json.Unmarshal([]byte(conteudo), &r) != nil {
 		return
 	}
-	f := fonte{ferramenta: nome, base: baseExibida(r.Base, e.Base), filtros: filtrosExibidos(e.Filtros),
+	f := fonte{ferramenta: nome, base: baseExibida(r.Base, e.Base), filtros: filtrosExibidos(filtrosDaFonte(r.Aplicados, e.Filtros)),
 		agrupado: e.AgruparPor, total: r.Total, assinatura: curto(r.Assinatura), dado: json.RawMessage(conteudo)}
 	if nome == ReconciliarFotografia.Nome && e.Categoria != "" {
-		f.filtros = "categoria=" + e.Categoria
+		f.filtros = "categoria=" + limpo(e.Categoria)
 	}
 	if r.Fotografia != nil {
 		f.foto = curto(r.Fotografia.Sha256)
@@ -78,7 +80,7 @@ func (f fonte) linha(admin bool) string {
 
 // comFontes termina a resposta com o rodapé das consultas que deram resultado; sem nenhuma, o texto fica como veio.
 func comFontes(texto string, papel sessao.Papel, c *colhido) string {
-	if len(c.fontes) == 0 {
+	if len(c.fontes) == 0 || c.recusou() { // a recusa sai sem o total de consulta anterior
 		return texto
 	}
 	linhas := []string{strings.TrimSpace(texto), "", TituloFontes}
@@ -98,12 +100,36 @@ func baseExibida(doResultado, daEntrada string) string {
 	return "base histórica"
 }
 
+// filtrosDaFonte: os filtros que o módulo aplicou (valores exatos do arquivo); o período e, na listagem, que não traz
+// filtrosAplicados, os da entrada, que o módulo aceitou. Todo valor passa por limpo ao ser escrito.
+func filtrosDaFonte(aplicados map[string]json.RawMessage, entrada map[string]any) map[string]any {
+	if len(aplicados) == 0 {
+		return entrada
+	}
+	fs := map[string]any{}
+	for k, v := range aplicados {
+		var textos map[string][]any
+		var lista []any
+		switch {
+		case k == "prazo" || k == "inicio":
+			fs[k] = entrada[k]
+		case k == "textos" && json.Unmarshal(v, &textos) == nil:
+			for kt, vt := range textos {
+				fs[kt] = vt
+			}
+		case json.Unmarshal(v, &lista) == nil:
+			fs[k] = lista
+		}
+	}
+	return fs
+}
+
 // filtrosExibidos escreve chave=valor em ordem de chave, separados por "; "; lista separada por ", ".
 func filtrosExibidos(fs map[string]any) string {
 	var partes []string
 	for _, k := range slices.Sorted(maps.Keys(fs)) {
 		if v := valorExibido(fs[k]); v != "" {
-			partes = append(partes, k+"="+v)
+			partes = append(partes, limpo(k)+"="+v)
 		}
 	}
 	if len(partes) == 0 {
@@ -117,21 +143,33 @@ func valorExibido(v any) string {
 	case []any:
 		var vs []string
 		for _, e := range x {
-			vs = append(vs, fmt.Sprint(e))
+			vs = append(vs, limpo(fmt.Sprint(e)))
 		}
 		return strings.Join(vs, ", ")
 	case map[string]any: // prazo e início: {de, ate}
 		var vs []string
 		for _, k := range []string{"de", "ate"} {
 			if s, ok := x[k].(string); ok && s != "" {
-				vs = append(vs, map[string]string{"de": "de ", "ate": "até "}[k]+s)
+				vs = append(vs, map[string]string{"de": "de ", "ate": "até "}[k]+limpo(s))
 			}
 		}
 		return strings.Join(vs, " ")
 	case nil:
 		return ""
 	}
-	return fmt.Sprint(v)
+	return limpo(fmt.Sprint(v))
+}
+
+// limpo tira de um valor escrito pelo código (rodapé, montada) o que forjaria linha ou campo: caractere de controle
+// (quebra de linha incluída) vira espaço, e o separador "·" e os colchetes viram hífen e parênteses.
+func limpo(s string) string {
+	s = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s)
+	return strings.Join(strings.Fields(strings.NewReplacer("·", "-", "[", "(", "]", ")").Replace(s)), " ")
 }
 
 func curto(h string) string {

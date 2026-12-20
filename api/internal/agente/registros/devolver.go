@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/historico"
@@ -120,17 +121,31 @@ var artigos = map[string]string{"espacos": "o espaço", "pastas": "a pasta", "li
 	"prioridades": "a prioridade", "responsaveis": "o responsável", "arquivada": "o valor de arquivada",
 	"validacaoOperacional": "a validação operacional"}
 
-// FraseSemInformacao diz que o valor pedido não existe nos registros que a pessoa vê.
+// FraseSemInformacao diz que o valor pedido não existe nos registros que a pessoa vê. O módulo não diz qual dos
+// valores falhou: com um só pedido, ele é ecoado; com vários, a frase não aponta nenhum (nunca diz que um valor que
+// existe não existe). Valor com controle, dígito, "[" ou cara de hash nunca é ecoado (a recusa não leva número nem
+// linha forjada); o ecoado vai entre aspas e com até 60 runas.
 func FraseSemInformacao(campo string, valores []string) string {
 	nome, ok := artigos[campo]
 	if !ok {
-		nome = "o valor de " + campo
+		nome = "o valor pedido"
 	}
-	aspas := make([]string, len(valores))
-	for i, v := range valores {
-		aspas[i] = strconv.Quote(v)
+	switch {
+	case len(valores) > 1:
+		return PrefixoSemInformacao + "um dos valores pedidos para " + nome + " não está nos registros que você pode ver."
+	case len(valores) == 1 && ecoavel(valores[0]):
+		v := []rune(valores[0])
+		return PrefixoSemInformacao + "não há " + nome + " " + strconv.Quote(string(v[:min(len(v), 60)])) + " nos registros que você pode ver."
 	}
-	return PrefixoSemInformacao + "não há " + nome + " " + strings.Join(aspas, ", ") + " nos registros que você pode ver."
+	if !ok {
+		return PrefixoSemInformacao + "não há o valor pedido nos registros que você pode ver."
+	}
+	return PrefixoSemInformacao + "não há " + nome + " com o valor pedido nos registros que você pode ver."
+}
+
+func ecoavel(v string) bool {
+	return strings.IndexFunc(v, func(r rune) bool { return unicode.IsControl(r) || unicode.IsDigit(r) || r == '[' }) < 0 &&
+		!reHex.MatchString(v)
 }
 
 // recusado é a recusa de uma classe: a frase fixa na primeira linha (o colhido a lê dali) e a instrução ao modelo.

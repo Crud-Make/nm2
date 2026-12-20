@@ -154,7 +154,7 @@ func TestRastreio_ReconciliacaoNegadaNaoViraContagem(t *testing.T) {
 	if got := final(t, sessao.Atendente, "A reconciliação é só da direção.", c); !strings.HasPrefix(got, FraseSemPermissaoReconciliacao) {
 		t.Fatalf("recusa sem a frase: %s", got)
 	}
-	if got := final(t, sessao.Atendente, FraseSemPermissaoReconciliacao, c); !strings.HasPrefix(got, FraseSemPermissaoReconciliacao+"\n\nFontes:") {
+	if got := final(t, sessao.Atendente, FraseSemPermissaoReconciliacao, c); got != FraseSemPermissaoReconciliacao { // recusa sem rodapé
 		t.Fatalf("honesta trocada: %s", got)
 	}
 }

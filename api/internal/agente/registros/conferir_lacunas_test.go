@@ -64,7 +64,7 @@ func TestConferir_LacunasMantemACerta(t *testing.T) {
 		"A segunda tarefa da lista Trabalhista é a c02.",
 	}
 	for _, r := range certas {
-		if falhas := conferir(r, "quantas tarefas por responsável?", c); len(falhas) > 0 {
+		if falhas := semFalhaDeFonte(conferir(r, "quantas tarefas por responsável?", c)); len(falhas) > 0 {
 			t.Errorf("certa trocada: %q falhas=%v", r, falhas)
 		}
 	}

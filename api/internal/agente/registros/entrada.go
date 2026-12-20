@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -112,14 +114,15 @@ func (f filtros) validos() bool {
 		lista(f.SituacaoPrazo, 3, 1, 40, situacoesP)
 }
 
-// lista confere o máximo de itens, o tamanho de cada um e, com enum, se cada item é dele.
+// lista confere o máximo de itens, o tamanho de cada um, que nenhum traz caractere de controle (quebra de linha
+// forjaria o rodapé) e, com enum, se cada item é dele.
 func lista(vs []string, maxItens, minRunas, maxRunas int, enum []string) bool {
 	if len(vs) > maxItens {
 		return false
 	}
 	for _, v := range vs {
 		n := utf8.RuneCountInString(v)
-		if n < minRunas || n > maxRunas || (enum != nil && !slices.Contains(enum, v)) {
+		if n < minRunas || n > maxRunas || (enum != nil && !slices.Contains(enum, v)) || strings.IndexFunc(v, unicode.IsControl) >= 0 {
 			return false
 		}
 	}
