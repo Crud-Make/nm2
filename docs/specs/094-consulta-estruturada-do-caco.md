@@ -104,8 +104,9 @@ bate **exatamente** com o layout `01/02/2006 03:04 PM` seguido do sufixo literal
    prefixo conhecido (`sk-`, `AKIA`, `ghp_`), usuário e senha em URL e parâmetros `token=`, `key=`, `senha=`. O valor
    achado é trocado pela máscara; o caminho vai para `campos_sanitizados`. Texto longo e de alta entropia fora dos
    padrões é trocado por precaução e a linha vai para "a revisar", restrita até o admin decidir.
-9. Grava-se `hash_linha_original` (sha256 dos bytes crus da linha, antes do parse: o `jsonb` não preserva ordem nem
-   espaços) e `hash_linha` (da cópia sanitizada). A sanitização roda mesmo sem nada achado (Thiago: a verificação
+9. Grava-se `hmac_linha_original` (HMAC-SHA256 dos bytes crus da linha, antes do parse, com a chave própria
+   `HISTORICO_HMAC_CHAVE`, separada da `CHAVE_CIFRA`, e `chave_hmac_versao`; migration 0236, Fase 2 complementar) e
+   `hash_linha` (sha256 da cópia sanitizada). Sem a chave, a carga recusa (500, falha fechada). A sanitização roda mesmo sem nada achado (Thiago: a verificação
    preliminar "não dispensa a sanitização").
 10. O Caco e as ferramentas leem só a cópia sanitizada. Os registros históricos **não são indexados** no RAG. Logs só
     com contagens, número de linha e caminho do campo; erro de leitura de JSON é reescrito sem o trecho da linha.
@@ -235,8 +236,8 @@ nova mais a chave desligada.
     índice único parcial `(tenant_id, fonte, entidade) WHERE referencia`. Troca de referência num só `UPDATE ... SET
     referencia = (id = $novo) WHERE ... AND (referencia OR id = $novo)` (a unicidade é conferida por comando).
   - `registros_historicos_clickup`: PK `(tenant_id, fotografia_id, id_externo)`; `UNIQUE (tenant_id, fotografia_id,
-    linha)` (paginação por chave); FK `(tenant_id, fotografia_id)`; `dados jsonb` sanitizado; `hash_linha_original`,
-    `hash_linha`, `campos_sanitizados text[]`, `campos_ausentes text[]`, `a_revisar boolean`; as colunas da tabela de
+    linha)` (paginação por chave); FK `(tenant_id, fotografia_id)`; `dados jsonb` sanitizado; `hmac_linha_original` e
+    `chave_hmac_versao` (0236), `hash_linha`, `campos_sanitizados text[]`, `campos_ausentes text[]`, `a_revisar boolean`; as colunas da tabela de
     estrutura, todas aceitando nulo. Sem índices de filtro nem GIN: 573 linhas por versão, a varredura ganha (decisão
     003:20, "índice só com medição").
   - Gatilhos `BEFORE UPDATE OR DELETE` (linha) e `BEFORE TRUNCATE` (comando) em `registros_historicos_clickup` que
@@ -966,3 +967,18 @@ QA e revisão de segurança independentes acharam falhas; todas corrigidas no br
 
 Ficam para decisão do Thiago: hash sem sal da linha original no banco; trilha histórica das permissões (hoje só a auditoria);
 critério de área na base atual (a tarefa de hoje não tem área); cursor que invalida ao criar qualquer cliente (seguro, incômodo).
+
+## Fase 2 complementar (Thiago, 20/12/2026)
+
+Autorizada pelo Thiago depois do ponto de controle; a Fase 3 continua sem autorização.
+
+| Item | O que ficou |
+|---|---|
+| 1. HMAC da linha original | Migration 0236 renomeia `hash_linha_original` para `hmac_linha_original` e cria `chave_hmac_versao` (1). Chave `HISTORICO_HMAC_CHAVE` (base64, ≥ 32 bytes, diferente da `CHAVE_CIFRA`, conferida em tempo constante). Sem a chave as rotas sobem e só a carga recusa |
+| 2. Histórico imutável das permissões | Migration 0237 cria `eventos_permissoes_historicas` (gatilhos recusam UPDATE, DELETE e TRUNCATE; FK composta com o tenant). Validar em lote, liberar e manter restrito gravam o evento no mesmo comando SQL da mudança, com antes, depois, versão, quem e quando. Rota `GET /v1/historico/fotografias/{id}/permissoes/eventos`, só admin |
+| 3. Área não identificada na base atual | Tarefa de hoje não tem área (tarefas, listas e espaços sem coluna de área; `clientes.area` usa outro vocabulário). Por isso a base atual inteira fica só do admin: a equipe recebe 403 nas rotas e o Caco diz que só administradores consultam, sem número. A área é conferida antes da trava, para nunca sair "0". Telas do ClickNM e `agente/tarefas` não usam esse caminho. Liberar à equipe exige a fonte de área por tarefa (decisão do Thiago, com migration) |
+| 4. Invalidação preventiva | Mantida: qualquer mudança no escopo (papel, espaços, áreas, travados, válidos) dá 409 no cursor |
+| 5. Precisão do Caco | Conta derivada, aproximação ("umas 30"), extenso até 999.999, prazo por dia da semana e responsável só contra os responsáveis devolvidos (nome do título ou da lista não serve). O que ainda escapa está em `docs/produto/094-validacao-ia.md` |
+| 6. Nomes e trava | Contrato e telas trazem nomes de usuário, espaço e cliente em vez de IDs; id sem nome mostra "nome indisponível". Cliente travado tem selo na tabela e no seletor (a lista de clientes passou a trazer `processamentoAutorizado`) |
+| 7. Teste com o modelo real | `scripts/eval-caco-registros.sh`: a chave fica como segredo de rede do ambiente para `api.anthropic.com` (cabeçalho `x-api-key`), injetada pelo proxy; as variáveis só aceitam `via-proxy`; o banco tem de ser local (URL com `host=`/`dbname=` na query e variáveis `PG*` recusadas) |
+

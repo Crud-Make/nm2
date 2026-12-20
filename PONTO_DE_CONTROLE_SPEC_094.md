@@ -1,9 +1,10 @@
 # Ponto de controle — Spec 094 (consulta estruturada do CACO)
 
-Gravado em 20/12/2026, na pausa pedida pelo Thiago depois da Fase 2. Serve para outra sessão retomar deste ponto sem
+Gravado em 20/12/2026, na pausa pedida pelo Thiago depois da Fase 2; atualizado no mesmo dia ao fim da etapa
+complementar da Fase 2. Serve para outra sessão retomar deste ponto sem
 depender da conversa anterior. Não há credencial, senha, token nem dado real de cliente neste documento.
 
-**Situação:** Fases 0, 1 e 2 concluídas. **A Fase 3 NÃO foi iniciada e espera autorização expressa do Thiago.**
+**Situação:** Fases 0, 1, 2 e a etapa complementar da Fase 2 concluídas. **A Fase 3 NÃO foi iniciada e espera autorização expressa do Thiago.**
 PR em rascunho, sem merge, sem deploy, sem acesso à produção, sem importação dos 573 registros reais.
 
 ## 1. Onde está
@@ -13,8 +14,8 @@ PR em rascunho, sem merge, sem deploy, sem acesso à produção, sem importaçã
 | Repositório | `Crud-Make/nm2` |
 | Branch | `claude/compassionate-goldberg-yofdny` (só este; nunca a `main`) |
 | PR | [Crud-Make/nm2#729](https://github.com/Crud-Make/nm2/pull/729), **rascunho**, aberto |
-| Último commit de código antes deste documento | `53c6586` (docs da auditoria); o commit deste documento vem logo depois (`git log -1`) |
-| Tamanho | 47 commits à frente da `origin/main`, 217 arquivos, ~24,9 mil linhas |
+| Último commit de código | `37d9154` (merge do sanitizador, etapa complementar); o commit desta atualização vem logo depois (`git log -1`) |
+| Tamanho | 73 commits à frente da `origin/main`, 254 arquivos, ~29 mil linhas |
 | Backup da Fase 1 | tag local `backup-094-fase1-integracao` (não enviada) |
 | Spec | [`docs/specs/094-consulta-estruturada-do-caco.md`](docs/specs/094-consulta-estruturada-do-caco.md) |
 | Decisão | [`docs/decisoes/034-fotografia-historica-imutavel.md`](docs/decisoes/034-fotografia-historica-imutavel.md) |
@@ -93,6 +94,10 @@ duplicidades, 15 campos, 293.849 bytes, MD5 `fab299ff885076cb2d3b852a6bedc4a2`, 
 - **Fase 2:** integração, correções, migration 0235, revisão dos sanitizados, seletores, 422 sem fotografia, conferência
   da resposta, testes integrados e com modelo real (preparado), teste no navegador, auditoria independente e correção
   dos achados.
+- **Fase 2 complementar** (commits `68527ab`…`37d9154`): HMAC da linha original com chave própria (0236), histórico
+  imutável das permissões (0237 e rota de eventos), base atual só do admin enquanto a tarefa não tem área, nomes em vez
+  de IDs e selo de cliente travado, precisão do Caco, eval com modelo real via proxy, nova auditoria de segurança e QA
+  independentes, com todos os achados corrigidos (seção 9, itens 14–23). Detalhe na seção "Fase 2 complementar" da spec.
 
 ## 6. Funcionalidades implementadas
 
@@ -103,9 +108,10 @@ duplicidades, 15 campos, 293.849 bytes, MD5 `fab299ff885076cb2d3b852a6bedc4a2`, 
 | validar / tornar referência | admin | muda o estado da fotografia (com confirmação na tela) |
 | `GET/PUT` permissões | admin | lista e define as quatro dimensões em lote, com versão e seletores |
 | `GET/POST .../revisao` | admin | revisão auditável dos sanitizados |
+| `GET .../permissoes/eventos` | admin | histórico imutável das mudanças de permissão (antes, depois, versão, quem, quando) |
 | `.../reconciliacao` | admin | compara histórico, tarefas de hoje e acervo por ID, só leitura |
 | chave do CACO | admin | liga e desliga a consulta estruturada |
-| ferramentas do agente `registros` | CACO | contagem, agrupamento, valores de filtro, listagem, bases histórica e atual |
+| ferramentas do agente `registros` | CACO | contagem, agrupamento, valores de filtro, listagem, bases histórica e atual (atual só para admin) |
 | Tela | admin | Conexões > Histórico do ClickUp: abas Relatório, Permissões, Revisão dos sanitizados, Reconciliação |
 
 Rotas e esquemas exatos: `contrato/openapi.yaml`, caminhos `/v1/historico/*`.
@@ -114,25 +120,30 @@ Rotas e esquemas exatos: `contrato/openapi.yaml`, caminhos `/v1/historico/*`.
 
 - **Banco:** `api/migrations/0231_cria_fotografias_historicas.sql`, `0232_cria_permissoes_registros_historicos.sql`,
   `0233_consultas_agente_interno_rastreio.sql`, `0234_caco_consulta_estruturada.sql`,
-  `0235_cria_revisoes_registros_historicos.sql` e testes em `api/migrations/`.
-- **Back histórico:** `api/internal/historico/` (71 arquivos: carga, integridade, `sanitizar*.go`, disco, permissões,
-  revisão, reconciliação, consulta, cursor, assinatura, base atual, HTTP) e `historico/internal/db/`.
+  `0235_cria_revisoes_registros_historicos.sql`, `0236_hmac_linha_original.sql`,
+  `0237_cria_eventos_permissoes_historicas.sql` e testes em `api/migrations/`.
+- **Back histórico:** `api/internal/historico/` (75 arquivos: carga, integridade, HMAC (`hmac_linha.go`),
+  `sanitizar*.go` (com `sanitizar_normalizar.go`), disco, permissões, eventos (`eventos*.go`), nomes (`nomes.go`), revisão,
+  reconciliação, consulta, cursor, assinatura, base atual, HTTP) e `historico/internal/db/`.
+- **Config:** `api/internal/plataforma/config/config_historico.go` (`HISTORICO_HMAC_CHAVE`) e `.env.example`.
 - **Back CACO:** `api/internal/agente/registros/` (conferência, colhedor, extenso, montagem, devolução marcada),
   `api/internal/orquestrador/` (classificador, aviso de contagem, auditor), `agente/acervo`, `agente/equipe`.
-- **Outros módulos (queries que o histórico consome):** `controladoria` (clientes travados e válidos), `tarefa`
-  (`TarefasAtuaisDoClickUp`, `DoMapa`, `Atual`), `conhecimento`, `plataforma/servidor` (gate de segurança).
+- **Outros módulos (queries que o histórico consome):** `controladoria` (clientes travados e válidos, `NomesDeClientes`,
+  `processamentoAutorizado` na lista de clientes), `tarefa` (`TarefasAtuaisDoClickUp`, `DoMapa`, `Atual`,
+  `NomesDeEspacos`), `usuario` (`NomesDeUsuarios`), `conhecimento`, `plataforma/servidor` (gate de segurança).
 - **Gerado:** os `models.go` de vários módulos (agenda, chat, financeiro etc.) mudam só pela regeneração do sqlc;
   `api/sqlc.yaml` ganhou o módulo `historico`.
 - **Rotas:** `api/cmd/nm/rotas_historico.go` e testes em `api/cmd/nm/`.
 - **Contrato:** `contrato/openapi.yaml` (rotas `/v1/historico/*`, `RelatorioRejeitado`, `RegistroEmRevisao`, exemplo no
   PATCH de grupos de clientes para o gate entre tenants).
-- **Front:** `web/src/features/historico/` (36 arquivos), `web/src/features/conexoes/` (cartão do Drive, seção sem
+- **Front:** `web/src/features/historico/` (42 arquivos, com `historico-de-permissoes.tsx`, `aviso-de-travado.tsx`,
+  `api/eventos.ts`), `web/src/features/conexoes/` (cartão do Drive, seção sem
   Drive), `web/src/app/router.tsx`.
 - **Scripts e docs:** `scripts/eval-caco-registros.sh`, spec, decisão 034, docs de produto listados na seção 1.
 
 Lista completa: `git diff --name-only origin/main...claude/compassionate-goldberg-yofdny`.
 
-## 8. Resultados dos testes (20/12/2026, HEAD `53c6586`)
+## 8. Resultados dos testes (20/12/2026, HEAD `37d9154`, etapa complementar)
 
 | Verificação | Resultado |
 |---|---|
@@ -142,9 +153,11 @@ Lista completa: `git diff --name-only origin/main...claude/compassionate-goldber
 | Testes integrados com dados sintéticos (`TestIntegrado_*`) | ok: contagens, agrupamentos, filtros combinados, paginação, assinaturas, permissões, reconciliação, ambíguas, histórico × atual |
 | `golangci-lint v2.14.0 --new-from-rev=origin/main ./...` | 0 apontamentos |
 | gitleaks 8.30.1 sobre os commits do PR | nenhum vazamento |
-| Front: `pnpm tipos`, `pnpm build`, `vitest` de `historico` e `conexoes` | ok; 10 arquivos, 33 testes |
-| Teste no navegador (Playwright, admin sintético, claro e escuro) | carga, 422, validação, referência, permissões por seletor, revisão com motivo e confirmação, reconciliação, chave |
-| Teste com o modelo real (`TestEvalCacoRegistrosComProvedor`) | **não rodou** (exige `NM_EVAL_CACO_CHAVE`; preparado) |
+| Front: `pnpm tipos`, `pnpm build`, `vitest` de `historico` e `conexoes`, `oxlint` | ok; 12 arquivos, 43 testes |
+| Teste no navegador (Playwright, admin sintético, claro e escuro) | Fase 2: carga, 422, validação, referência, permissões por seletor, revisão com motivo e confirmação, reconciliação, chave. Complementar: 20 linhas com `hmac_linha_original` de 64 caracteres e `chave_hmac_versao` 1; nomes de quem validou, revisou, do espaço e do cliente; selo "Processamento travado" na tabela e no seletor; histórico de alterações; nenhum UUID na tela |
+| Auditoria de segurança independente (complementar) | sem crítico ou alto; 3 médios e 3 baixos, corrigidos ou registrados (seção 9) |
+| QA independente (complementar) | aprovado com ressalvas; 10 mutações, 9 pegas na hora e a 10ª pega depois do teste novo |
+| Teste com o modelo real (`TestEvalCacoRegistrosComProvedor`) | **não rodou** (falta a chave de teste como segredo de rede; preparado, seção 12, passo 8) |
 
 As capturas de tela ficaram no scratchpad da sessão anterior (efêmero, já perdido); para refazer, seção 12.
 
@@ -170,6 +183,22 @@ Na auditoria independente (QA e segurança, agentes que não participaram da imp
 12. Conteúdo dos registros entrava no modelo como texto confiável (prompt injection). Agora marcado como dado.
 13. Com a chave desligada, o aviso de contagem só saía se o classificador escolhesse `registros`. Agora sai sempre.
 
+Na etapa complementar (navegador, auditoria de segurança e QA independentes):
+14. A lista de clientes não trazia a trava, então o seletor não mostrava o selo. Agora traz `processamentoAutorizado`.
+15. Nome do título ou da lista passava como responsável ("Joana cuida disso", "com Marcos"). Agora o nome em posição de
+    responsável só vale contra os responsáveis devolvidos.
+16. Variações de senha escapavam da máscara (`s3nha`, `S E N H A`, fullwidth, "a senha do certificado fica X", hex de 32,
+    pass phrase, 2FA com espaços, chave `AIza`). Agora há normalização antes da palavra-gatilho e padrões novos, sem
+    mascarar texto jurídico comum (número CNJ, "a senha do processo foi entregue").
+17. A trava do script de eval aceitava `?host=`/`?dbname=` na URL, que trocam o destino no pgx. Agora são recusados,
+    junto com as variáveis `PG*`; a variável da chave só aceita `via-proxy`.
+18. Base atual toda de cliente travado dava "0" à equipe. Agora a área é conferida antes da trava e a recusa vale sempre.
+19. O teste dos eventos do lote só conferia a versão 1. Agora confere a versão nova.
+20. Id sem nome aparecia como "usuário removido" mesmo com a fonte fora do ar. Agora mostra "nome indisponível".
+21. A recusa da base atual pelo Caco só era testada direto. Agora há teste pela ferramenta, com o módulo de verdade.
+22. Base atual sem área dava 400 genérico na rota; agora dá 403 com auditoria "negada".
+23. Migration 0237 e testes do Caco quebraram ao juntar o HMAC (nome da coluna e chave no ambiente de teste).
+
 Cada correção tem o teste que falhava antes e passa depois. Lint: os 13 apontamentos da 094 corrigidos. Migration
 0234: teste de regressão (os 15 domínios aceitos, um inventado recusado).
 
@@ -179,37 +208,39 @@ Cada correção tem o teste que falhava antes e passa depois. Lint: os 13 aponta
   - ordenação da `controladoria` quebra com collation C; risco em produção se o banco usar C;
   - `TestChat_AvisoSemTexto` instável em paralelo;
   - funções longas nas telas de conexões.
-- **Conferência do CACO ainda não pega:**
-  - conta derivada (soma, porcentagem);
-  - "umas 30";
-  - responsável citado sem gatilho ("Joana cuida disso");
-  - "vence sexta";
-  - número por extenso fora de frase de contagem ou acima de 999.
-
-  Em todos esses casos o erro vai para o lado de recusar demais, nunca de mostrar o que é proibido. A lista completa
-  está em `094-validacao-ia.md`.
-- **Pontos de tela:**
-  - "Por" e partes das permissões mostram o UUID do usuário, porque o contrato não traz o nome;
-  - o seletor de cliente não mostra se o cliente está travado ou excluído.
+- **Conferência do CACO:** conta derivada, aproximação, extenso até 999.999, dia da semana e responsável vindo do
+  título ou da lista agora são pegos. O que ainda escapa (por exemplo, "A c01 é do Marcos, que vence amanhã", com o nome
+  no meio da frase) está em `094-validacao-ia.md`; o erro vai para o lado de recusar demais.
+- **Sanitização:** hex de 32+ caracteres com letras e dígitos agora é mascarado e vai para revisão; um UUID sem hífen
+  ou um hash de arquivo no texto cai junto (falso positivo que o admin libera na revisão).
+- **`HISTORICO_HMAC_CHAVE` no deploy:** sem ela a carga responde 500 (falha fechada). Gerar a chave na Fase 4, guardar
+  como segredo, separada da `CHAVE_CIFRA`. A rotação da chave do HMAC não existe ainda (a versão é fixa em 1).
+- **Hash do arquivo inteiro:** `fotografias.sha256` e `md5` do original continuam guardados (integridade e
+  idempotência). Quem tem o banco e um arquivo com um único segredo curto poderia tentar adivinhá-lo, se conseguisse
+  reconstruir os bytes exatos. Registrado; decidir na Fase 3 se vira HMAC também.
+- **Nome de cliente arquivado:** aparece na tela de permissões do admin (arquivado segue sendo o mesmo cliente, decisão
+  da Fase 2). Só admin vê.
+- **Base atual para a equipe:** fica fechada até haver fonte de área por tarefa (seção 11).
 - **Atomicidade do PUT:** a conferência de espaço e cliente no PUT de permissões roda fora da transação. O predicado
   da consulta ainda restringe; fechar de vez exige que as fontes recebam a `tx` (mudança na interface `Fontes`).
 - **Migration 0234:** usa `NOT VALID` + `VALIDATE` na mesma transação, então não ganha nada no lock. O volume é
   pequeno.
 - **Rotação da `CHAVE_CIFRA`:** pendência prioritária; a chave atual não foi alterada.
 
-## 11. As quatro decisões que dependem do Thiago
+## 11. Decisões do Thiago
 
-1. **Hash sem sal da linha original** (`hash_linha_original`, migration 0231): é o sha256 dos bytes crus, guardado no
-   banco. Quem lê o banco ou um backup descobre, por tentativa, uma senha curta ou PIN que foi mascarado. Proposta:
-   trocar por HMAC com chave própria, ou deixar de guardar. **Recomendado decidir antes da Fase 3.**
-2. **Trilha histórica das permissões:** `permissoes_registros_historicos` é mutável e guarda só a última validação; o
-   histórico de quem mudou o quê fica só na auditoria. Decidir se vale uma tabela de eventos imutável.
-3. **Critério de área na base atual:** a tarefa de hoje não tem área; `clientes.area` (cível, trabalhista…) não casa
-   com `usuarios.areas` (jurídico, comercial…). Hoje a base atual filtra só por espaço e trava. Ligar os dois é regra
-   nova.
-4. **Cursor que invalida ao criar qualquer cliente:** o escopo inclui todos os clientes válidos, então criar um cliente
-   dá 409 em paginações abertas. É seguro, mas incomoda; decidir se o escopo passa a usar só os clientes presentes na
-   fotografia.
+Resolvidas na etapa complementar (ordem de 20/12/2026):
+1. **Hash da linha original:** virou HMAC-SHA256 com `HISTORICO_HMAC_CHAVE`, separada da `CHAVE_CIFRA` (0236).
+2. **Trilha das permissões:** tabela de eventos imutável (0237) e rota de leitura só do admin.
+3. **Área na base atual:** área não identificada é só do admin; como nenhuma tarefa de hoje tem área, a base atual
+   inteira fica só do admin.
+4. **Cursor:** a invalidação preventiva fica (qualquer mudança no escopo dá 409).
+
+Ainda dependem do Thiago:
+- **Fonte de área por tarefa de hoje** para liberar a base atual à equipe: coluna de área na tarefa ou mapa
+  espaço → área, com migration. Depois disso só `areaDaTarefaAtual` muda.
+- **Hash do arquivo inteiro** (seção 10): manter sha256/md5 ou trocar por HMAC.
+- **Rotação da `CHAVE_CIFRA`** e, depois, da chave do HMAC (pendência prioritária).
 
 ## 12. Reconstruir o ambiente de testes
 
@@ -247,8 +278,8 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
    - Banco dedicado, por exemplo `nm_navegador`.
    - Exportar `DATABASE_URL`, `ENDERECO=:8080` (o proxy do vite aponta para 8080), `MIDIA_DIR` numa pasta 0700 e
      `API_URL_PUBLICA=http://localhost:8080`.
-   - Gerar na hora `CHAVE_CIFRA`, `CPF_CHAVE` e `MIDIA_CHAVE_URL` (`head -c 32 /dev/urandom | base64`), num arquivo
-     0600 fora do repositório.
+   - Gerar na hora `CHAVE_CIFRA`, `CPF_CHAVE`, `MIDIA_CHAVE_URL` e `HISTORICO_HMAC_CHAVE` (cada uma com
+     `head -c 32 /dev/urandom | base64`, todas diferentes), num arquivo 0600 fora do repositório.
    - Os segredos de Meta e Microsoft levam valores de teste.
    - Subir:
      ```bash
@@ -269,14 +300,18 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
      montada por concatenação em `metadados_parciais` (sin005) e outra no `titulo` (sin009).
    - Carregar em Conexões > Histórico do ClickUp; o MD5 errado deve dar 422.
 8. **Teste com o modelo real (ambiente autorizado):**
-   ```bash
-   NM_EVAL_CACO_CHAVE=<chave de teste> scripts/eval-caco-registros.sh
-   ```
-   Usa chave de teste, nunca a de produção. O script recusa banco que não seja local.
+   - A chave de **teste** da Anthropic é salva pelo Thiago como segredo de rede do ambiente da nuvem, pelo formulário
+     seguro: host `api.anthropic.com`, cabeçalho `x-api-key`, sem prefixo. Nunca no chat, em arquivo ou em variável.
+     O segredo vale para todas as sessões desse ambiente e libera o host.
+   - Depois:
+     ```bash
+     NM_EVAL_CACO_CHAVE=via-proxy NM_EVAL_CLASSIFICADOR_CHAVE=via-proxy TEST_DATABASE_URL="postgres://postgres@localhost/nm_eval?host=<socket>&port=<porta>" scripts/eval-caco-registros.sh
+     ```
+   - O script só aceita `via-proxy` nas variáveis da chave e banco local com nome de teste.
 
 ## 13. Próximos passos
 
-**Fase 3 — validação local com o arquivo real** (espera autorização; antes, decidir a seção 11, item 1):
+**Fase 3 — validação local com o arquivo real** (espera autorização; precisa de `HISTORICO_HMAC_CHAVE` gerada na hora):
 - Baixar o JSONL num diretório restrito fora do repositório e conferir MD5 e SHA256 contra a seção 2.
 - Carregar num banco local descartável:
   - a carga deve reproduzir 573 · 573 · 0 · 15 · 293.849 bytes;
@@ -289,7 +324,7 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
 **Fase 4 — produção (autorização à parte):**
 - Merge do PR #729 pelo Thiago.
 - Deploy com a chave **desligada**.
-- Migrations 0231–0235.
+- Migrations 0231–0237 e a `HISTORICO_HMAC_CHAVE` de produção (sem ela a carga recusa).
 - Carga do arquivo real pela tela, conferência do relatório.
 - Validação das permissões em lote e revisão dos sanitizados.
 
@@ -314,7 +349,7 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
    ```
    O esperado é `true` e `open`.
 4. **Não fazer nada da Fase 3 sem a frase de autorização do Thiago.** Se ele autorizar, perguntar antes (ou seguir a
-   resposta dele) sobre as quatro decisões da seção 11.
+   resposta dele) sobre as decisões ainda abertas da seção 11.
 5. Proibido em qualquer caso:
    - merge na `main`;
    - deploy;
