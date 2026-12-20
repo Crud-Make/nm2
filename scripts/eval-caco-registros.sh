@@ -57,7 +57,7 @@ export TEST_DATABASE_URL
 unset CI
 # a chave só vive no ambiente destes dois processos; o -v mostra os nomes dos testes, nunca a chave (ia/anthropic.go:44)
 status=0
-NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalCacoRegistrosComProvedor' -count=1 -v || status=1
+NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalCacoRegistrosComProvedor' -count=1 -timeout 40m -v || status=1
 NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEvalClassificadorComProvedor' -count=1 -v || status=1
 unset chave
 exit "$status"
