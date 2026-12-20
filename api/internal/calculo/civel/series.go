@@ -61,7 +61,7 @@ func (t *Tabela) ler(ctx context.Context, l motor.Leitor, pedidos []pedido) erro
 		}
 		for m := p.de; m <= p.ate; m++ {
 			v, ok := lidos[m.String()]
-			if !ok {
+			if !ok || t.parcial(p.serie, m) {
 				falta.anotar(p.serie, m)
 				continue
 			}
@@ -69,6 +69,11 @@ func (t *Tabela) ler(ctx context.Context, l motor.Leitor, pedidos []pedido) erro
 		}
 	}
 	return falta.erro()
+}
+
+// parcial diz se o mês ainda não fechou: o SGS 4390 publica o mês corrente parcial (conferido em 20/12/2026).
+func (t *Tabela) parcial(serie string, m mes) bool {
+	return serie == motor.SerieSELIC && !t.criterios.Hoje.IsZero() && m >= mesDe(t.criterios.Hoje)
 }
 
 // consulta lê os valores da Tabela numa atualização e anota o que faltar.

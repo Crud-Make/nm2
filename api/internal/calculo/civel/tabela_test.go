@@ -166,3 +166,24 @@ func TestPeriodoVazio(t *testing.T) {
 	conferir(t, "Total", a.Total, "100")
 	conferir(t, "Fator", a.Fator, "1")
 }
+
+func TestSelicDoMesCorrenteFalta(t *testing.T) {
+	l := leitorFalso{motor.SerieSELIC: {"2024-01": "0.97", "2024-02": "0.80", "2024-03": "0.83"}}
+	c := Criterios{Regime: RegimeTitulo, CorrecaoTitulo: "nenhuma", JurosTitulo: "selic", Hoje: data("2024-03-20")}
+	_, err := Carregar(context.Background(), l, data("2024-01-10"), data("2024-03-20"), c)
+	var ei *motor.ErroDeIndices
+	if !errors.As(err, &ei) || len(ei.Faltando) != 1 || ei.Faltando[0].Serie != motor.SerieSELIC || ei.Faltando[0].Meses[0] != "2024-03" {
+		t.Fatalf("erro = %v, quer SELIC 2024-03 faltando (mês corrente parcial)", err)
+	}
+}
+
+func TestIPCAETrimestralFalta(t *testing.T) {
+	// a SGS 10764 sai por trimestre: em dez./2026 só vai até set./2026
+	l := leitorFalso{motor.SerieIPCAE: constante("0.3", data("2026-01-01"), data("2026-09-01"))}
+	c := Criterios{Regime: RegimeTitulo, CorrecaoTitulo: "ipcae", JurosTitulo: "um_por_cento"}
+	_, err := Carregar(context.Background(), l, data("2026-06-01"), data("2026-12-01"), c)
+	var ei *motor.ErroDeIndices
+	if !errors.As(err, &ei) || len(ei.Faltando) != 1 || len(ei.Faltando[0].Meses) != 2 || ei.Faltando[0].Meses[1] != "2026-11" {
+		t.Fatalf("erro = %v, quer IPCA-E 2026-10 e 2026-11 faltando", err)
+	}
+}

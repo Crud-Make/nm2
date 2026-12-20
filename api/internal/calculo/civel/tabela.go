@@ -18,10 +18,11 @@ const (
 // Criterios diz como corrigir e com que juros.
 type Criterios struct {
 	Regime         string
-	CorrecaoAntes  string   // índice antes do termo inicial dos juros, até 29/08/2024 (inpc, ipca, ipcae)
-	CorrecaoTitulo string   // com RegimeTitulo: inpc, ipca, ipcae, tr ou nenhuma
-	JurosTitulo    string   // com RegimeTitulo: selic, legal, um_por_cento ou mensal
-	JurosMensal    *big.Rat // % ao mês quando JurosTitulo = mensal
+	CorrecaoAntes  string    // índice antes do termo inicial dos juros, até 29/08/2024 (inpc, ipca, ipcae)
+	CorrecaoTitulo string    // com RegimeTitulo: inpc, ipca, ipcae, tr ou nenhuma
+	JurosTitulo    string    // com RegimeTitulo: selic, legal, um_por_cento ou mensal
+	JurosMensal    *big.Rat  // % ao mês quando JurosTitulo = mensal
+	Hoje           time.Time // dia da conta: a SELIC (SGS 4390) do mês de Hoje em diante sai parcial e conta como faltando
 }
 
 // Saldo é um valor a atualizar, com os termos iniciais da correção e dos juros.
