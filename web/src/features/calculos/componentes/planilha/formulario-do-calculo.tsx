@@ -3,8 +3,9 @@ import { Label } from "@/ui/label";
 
 import type { ErroDaPlanilha } from "../../api/erro-da-planilha";
 import type { CatalogoDeCalculos, TipoDeCalculo } from "../../api/planilha";
-import { dataBr, mesNumerico, textoDaFalta } from "../../formatacao";
+import { textoDaFalta } from "../../formatacao";
 import { CampoDoFormulario } from "./campo-do-formulario";
+import { EscolhaDoTipo } from "./escolha-do-tipo";
 import { SeletorDeProcesso } from "./seletor-de-processo";
 import { LIMITE_DAS_OBSERVACOES, type Planilha } from "./use-planilha";
 import { camposDo, visivel } from "./valores";
@@ -15,7 +16,7 @@ type Props = { p: Planilha; catalogo: CatalogoDeCalculos; tipo: TipoDeCalculo };
 export function FormularioDoCalculo({ p, catalogo, tipo }: Props) {
   return (
     <div className="space-y-5">
-      <EscolhaDoTipo p={p} catalogo={catalogo} tipo={tipo} />
+      <EscolhaDoTipo catalogo={catalogo} tipo={tipo} aoTrocar={p.trocarTipo} />
       {tipo.grupos
         .filter((g) => g.chave !== "observacoes")
         .map((g) => (
@@ -39,46 +40,6 @@ export function FormularioDoCalculo({ p, catalogo, tipo }: Props) {
       <SeletorDeProcesso vinculo={p.vinculo} aoEscolher={p.setVinculo} />
       <Observacoes p={p} />
       <Envio p={p} />
-    </div>
-  );
-}
-
-function EscolhaDoTipo({ p, catalogo, tipo }: Props) {
-  return (
-    <div className="space-y-2">
-      <Label htmlFor="calculo-tipo" className="text-xs">
-        Tipo de cálculo
-      </Label>
-      <select
-        id="calculo-tipo"
-        value={tipo.tipo}
-        onChange={(e) => p.trocarTipo(e.target.value)}
-        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm"
-      >
-        {catalogo.itens.map((t) => (
-          <option key={t.tipo} value={t.tipo}>
-            {t.nome}
-            {t.situacao === "em_conferencia" ? " (em conferência)" : ""}
-          </option>
-        ))}
-      </select>
-      <p className="text-[11px] text-muted-foreground tabular-nums">
-        Regras de {dataBr(tipo.versaoRegras)}
-        {tipo.situacao === "em_conferencia" && (
-          <span className="text-atencao">
-            {" "}
-            · em conferência: ainda sem gabarito oficial; confira o valor antes de juntar
-          </span>
-        )}
-      </p>
-      {catalogo.indicesDesatualizados && (
-        <p role="status" className="rounded-md bg-atencao-fundo px-3 py-2 text-xs text-atencao">
-          Os índices do Banco Central estão desatualizados
-          {catalogo.ultimoMesDeIndices != null &&
-            ` (o último mês importado é ${mesNumerico(catalogo.ultimoMesDeIndices)})`}
-          . A conta não passa desse mês.
-        </p>
-      )}
     </div>
   );
 }
@@ -124,7 +85,7 @@ function Envio({ p }: { p: Planilha }) {
       )}
       {!p.calculavel && (
         <p className="text-xs text-muted-foreground">
-          Este tipo ainda não calcula pela tela; por enquanto só o previdenciário.
+          Este tipo ainda não calcula pela tela; escolha outro no tipo de cálculo.
         </p>
       )}
       {p.refazId !== null && (

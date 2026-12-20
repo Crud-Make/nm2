@@ -9,11 +9,12 @@ import { ResultadoDoCalculo } from "./resultado-do-calculo";
 import { usePlanilha, type Planilha } from "./use-planilha";
 
 /*
- * Planilha de cálculo da spec 094, etapa 1: formulário genérico montado pelo catálogo do servidor.
+ * Planilha de cálculo da spec 094: formulário genérico montado pelo catálogo do servidor, o mesmo
+ * para o previdenciário, os alimentos e o cível.
  * O layout definitivo fica para a spec de design; aqui só o funcional, com os componentes de sempre.
  */
-export function PlanilhaDeCalculo() {
-  const p = usePlanilha();
+export function PlanilhaDeCalculo({ tipoInicial = null }: { tipoInicial?: string | null }) {
+  const p = usePlanilha(tipoInicial);
   return (
     <div className="space-y-4">
       <div className="space-y-4 rounded-lg border bg-card p-4">
