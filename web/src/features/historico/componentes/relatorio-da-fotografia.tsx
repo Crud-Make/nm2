@@ -4,7 +4,7 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useRelatorio } from "../api/fotografias";
 import type { Relatorio } from "../api/tipos";
-import { dataEHora, ESTADOS, numero } from "../formatacao";
+import { dataEHora, ESTADOS, nomeDoUsuario, numero } from "../formatacao";
 import { DecisaoDaFotografia } from "./decisao-da-fotografia";
 import { ProblemasPorLinha } from "./problemas-por-linha";
 
@@ -28,7 +28,7 @@ export function RelatorioDaFotografia({ id }: { id: string }) {
         <span className="font-medium">{ESTADOS[f.estado]}</span>
         {f.referencia && " · referência das consultas"}
         {f.validadaEm != null &&
-          ` · validada em ${dataEHora(f.validadaEm)} por ${f.validadaPor ?? "—"}`}
+          ` · validada em ${dataEHora(f.validadaEm)} por ${nomeDoUsuario(f.validadaPor, f.validadaPorNome)}`}
         {f.motivo != null && ` · motivo: ${f.motivo}`}
       </p>
       <DecisaoDaFotografia f={f} />

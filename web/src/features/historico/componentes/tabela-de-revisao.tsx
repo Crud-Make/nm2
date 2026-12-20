@@ -1,5 +1,5 @@
 import type { RegistroEmRevisao } from "../api/tipos";
-import { dataEHora, numero } from "../formatacao";
+import { dataEHora, nomeDoUsuario, numero } from "../formatacao";
 
 interface Props {
   itens: RegistroEmRevisao[];
@@ -118,7 +118,9 @@ function UltimaRevisao({ u }: { u: RegistroEmRevisao["ultimaRevisao"] }) {
     <span className="block">
       <span className="font-medium">{DECISOES[u.decisao]}</span> em {dataEHora(u.em)}
       <span className="block text-xs">{u.motivo}</span>
-      <span className="block font-mono text-xs text-muted-foreground">por {u.por}</span>
+      <span className="block text-xs text-muted-foreground">
+        por {nomeDoUsuario(u.por, u.porNome)}
+      </span>
     </span>
   );
 }

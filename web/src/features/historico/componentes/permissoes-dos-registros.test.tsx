@@ -7,7 +7,11 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { PermissaoDoRegistro } from "../api/tipos";
 import { PermissoesDosRegistros } from "./permissoes-dos-registros";
 
-const servidor = setupServer();
+const servidor = setupServer(
+  http.get("*/v1/historico/fotografias/:id/permissoes/eventos", () =>
+    HttpResponse.json({ itens: [] }),
+  ),
+);
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
