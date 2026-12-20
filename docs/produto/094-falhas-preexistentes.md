@@ -92,3 +92,13 @@ Prova depois da integração:
 cd api && TEST_DATABASE_URL=<banco novo, colação en-US> go test ./internal/plataforma/servidor/ ./cmd/nm/ -count=1 \
   -run 'TestSecurityGate|TestInventarioBateComRouter|TestRegistroDeProducaoBateComContrato'
 ```
+
+## 8. `internal/chat`, `TestChat_AvisoSemTexto` (instável, fora da 094)
+
+Falhou uma vez na suíte inteira com `-p 4` (auditoria de QA de 20/12/2026) e passou 3 de 3 sozinho e na suíte com `-p 2`.
+A 094 só regenerou o `models.go` do chat. Impacto: ruído na suíte; nenhum na 094.
+
+## 9. Lint nas telas de conexões (de antes da 094)
+
+`CartaoGoogle` (79 → 82 linhas), `Tabela` (42 → 47) e `LinhasProprias` (52) já passavam de 40 na `origin/main`;
+a 094 somou de 3 a 5 linhas para montar o histórico. O lint não é gate do CI; a quebra das funções fica para a feature dona.
