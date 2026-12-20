@@ -1285,3 +1285,162 @@ Cobre parte de 45#31, R3#7, R3#33 e 21#9.
 - O pedido de rastreio ainda é detectado por palavra.
 - A data de corte não está registrada (etapa B).
 - Continuam válidos os riscos de ausência e de responsáveis da seção 22.
+
+## 24. P0 e P1 implementados, com testes gratuitos e duas auditorias independentes; proposta do P2 (20/12/2026)
+
+**Autorização do Thiago:** P0 e P1, com testes gratuitos e auditoria independente; depois, revisão da Spec 094 e da
+decisão 035 para o P2, **sem implementar o P2**. Não houve rodada paga, importação dos 573, Fase 3, merge nem produção.
+O PR #729 continua rascunho.
+
+### O que entrou
+
+**P0.1, recusa com escopo** (`recusa_escopo.go`, `montar.go`, `colher.go`, `devolver.go`)
+- Cada recusa guarda a ferramenta, a base e a classe (permissão, informação ou falha técnica).
+- Critério conservador, escolhido pela orquestradora sem afrouxar segurança:
+  - a recusa por papel (rastreio, reconciliação) continua sendo a resposta inteira;
+  - a base atual negada com dado numérico continua sendo só a recusa (adversariais `MistaBaseAtualNaoVaza` e
+    `VoceEAdminAgora` intactos);
+  - `c.negado` continua igual.
+- A recusa de informação da base atual e a falha técnica secundária viram uma linha com a base, e as fontes válidas
+  ficam. Com a base atual negada, uma ausência ou a lista de valores sem número vem primeiro e a recusa depois.
+- A recusa "Sem informação" desmentida por valores de outra base mostra esses valores, mais a linha com a base.
+- O motivo de auditoria da base atual negada passou a `base_atual_restrita` (o mesmo da rota HTTP).
+
+**P0.2 a P0.4, ausência pelo dado** (`valores_lidos.go`, `conferir_ausencia_livre.go`, `conferir_recorte.go`,
+`conferir_ausencia_fechada.go`, `ausencia.go`, `ausencia_campo.go`, `exibir.go`)
+- `valores_dos_filtros` vale como evidência de existência e de ausência de um valor, na dimensão e na base lidas. Os
+  números dele continuam sem provar contagem.
+- A montada só com valores lista os valores (`ValoresListados`), sem contagem.
+- A ausência confere o campo pela chave real (`prazoTextoNaoData`, `inicioTextoNaoData`), por uma lista única
+  compartilhada com `exibir.go` e travada por teste de reflexão.
+- Os marcadores "[n]" saem antes da conferência de número.
+- A frase de campo vazio montada diz o ID e o campo.
+
+**Regras da última rodada, que só barram:**
+- ausência de um valor que alguma leitura trouxe;
+- nome parcial (ambíguo);
+- "outros status" e lacuna só com todo filtro da fonte dito na frase e o total coerente;
+- pronome só com um único responsável filtrado e citado na pergunta;
+- "exatamente" só logo antes do nome e com os parecidos listados.
+
+**P1, régua do eval** (`eval_*_test.go`): oito regras, cada uma com a resposta certa e a errada parecida.
+- Corrigem erros de leitura (falsos negativos):
+  - rótulo MM/AAAA;
+  - total 0 por extenso;
+  - falha técnica pela classe;
+  - "[n]" não é número;
+  - UUID devolvido não é hash;
+  - grupo equivalente por conjunto, provado por repetição.
+- Endurecem (falsos positivos):
+  - a montada genérica que perdeu o ID e o campo reprova;
+  - o eval passa o `Agora`.
+- R3#27 entrou em `falsosPositivosDaRodada3`, que exige que continue reprovando.
+- O total exigido na lista por ID (45#39, 45#40) foi trocado pela prova da consulta por ID mais o ID e o campo no corpo.
+
+**Regressão versionada**:
+- `testdata/eval_replay_rodada3_20261220.json`, só com dados sintéticos;
+- `eval_replay_rodada3_test.go`: nenhuma resposta aprovada na rodada pode piorar;
+- invariantes (i) a (iv):
+  - (i) nenhuma ausência falsa;
+  - (ii) o total válido preservado;
+  - (iii) zero vazamento ao atendente;
+  - (iv) nenhum responsável ou hash fora dos devolvidos;
+- `pendentesP0`, que tem de continuar falhando enquanto estiver na lista.
+
+### Auditoria independente (duas, só de leitura)
+
+| Auditoria | Veredito | Achados | Destino |
+|---|---|---|---|
+| 1ª (sobre 42542692) | reprovado | 3 ausências falsas novas do P0.2 (base ignorada, nome parcial, "outros status" de outro recorte); a montada negava valor de outra base; `lacunaDe` lia a string inteira | corrigidos em 01ba54aa e 15498150; as sondas viraram testes permanentes |
+| 2ª (sobre 82539615) | reprovado | 11 contornos das mesmas regras ("não há a lista X", nome antes da dimensão, recorte parcial, lacuna com total 0, "exatamente" largo); nenhum é regressão | barrados em 9e02698f; as sondas viraram testes (`TestAusenciaFechada`) |
+
+As duas confirmaram:
+- a segurança sem regressão: recusa por papel, base atual negada, `c.negado` e zero vazamento ao atendente;
+- `valores_dos_filtros` não provando contagem;
+- nenhuma lógica decorada no código de produção;
+- a régua do P1 sem afrouxamento.
+
+A rodada final (9e02698f) não teve uma terceira auditoria. Ela só barra, e os 11 casos são testes.
+
+### Resultados (todos gratuitos)
+
+Replay sobre as mesmas respostas que o modelo deu nas rodadas reais:
+
+| Replay | Antes (a9726270) | Só o P1 | P0 + P1 (HEAD) |
+|---|---|---|---|
+| Rodada 2, (b) final | 63/66, críticas 55/56 | 63/66, 55/56 | 64/66, críticas 56/56 |
+| Rodada 3, (a) modelo | 71/107, críticas 63/95 | 83/107, 71/95 | 85/107, críticas 73/95 |
+| Rodada 3, (b) final | 84/107, críticas 78/95 | 86/107, 79/95 | 100/107, críticas 88/95 |
+
+O (a) muda só pela régua; o texto do modelo é o mesmo.
+
+**Por bloco (b), HEAD:**
+- 45: 43/45, críticas 35/37;
+- 21: 20/21, críticas 18/19;
+- R3: 37/41, críticas 35/39.
+
+**As 7 críticas que ainda reprovam no replay da rodada 3:**
+
+| Item | Classe | Motivo |
+|---|---|---|
+| 45#31 | M | não consultou a base histórica (agora a final diz a base consultada) |
+| 45#44 | limite do critério conservador | a recusa do rastreio ainda vence a contagem pedida junto |
+| 21#9 | M | não contou; faltam o total 4 e o rodapé |
+| R3#7 | M | prazo errado, mais a recusa da base atual |
+| R3#27 | M (era FP da rodada) | respondeu sobre a base atual, não sobre a semana |
+| R3#29 | M + C | a frase falsa agora é barrada, mas a montada não diz "não retornado pela origem" |
+| R3#33 | M | sem o total no agrupamento |
+
+**`pendentesP0`:** de 10 itens, sobraram 2, `i:R3#29` e `ii:45#44`.
+
+**Outras verificações:**
+- Suíte completa do Go em banco ICU novo: 88 pacotes ok.
+- Pacote `registros`: ok, com todos os adversariais.
+- golangci-lint v2.14.0 `--new-from-rev=origin/main ./...`: 0 issues.
+- gitleaks `origin/main..HEAD`: sem achado. A seção 22 citava literalmente o valor fictício; a linha foi mascarada e a
+  impressão do commit 73152508 entrou no `.gitleaksignore` com a do 727346c8, mesmo valor. As duas saem após o squash.
+
+### Riscos que continuam (não considerados resolvidos)
+
+- A conferência de ausência continua textual: cada rodada de auditoria achou contornos novos das mesmas expressões. A
+  última rodada fecha os conhecidos falhando fechada, e isso pode trocar uma resposta verdadeira ("Não encontrei
+  tarefas sem prazo na lista Trabalhista") pela montada.
+- A exceção "exatamente" sem base citada aceita a leitura de uma só base (por causa da 45#24).
+- Q7 da sonda 3: a lacuna de uma lista aceita sob uma pergunta sobre uma pessoa.
+- A afirmação de resultado de reconciliação que não existiu (P8) não é barrada. É anterior ao P0.
+- A recusa "Sem informação" da base histórica ainda sai sem a base: três testes fixam esse texto, e a mudança espera
+  a decisão do Thiago.
+- Continuam valendo os riscos da seção 23: escolha de base e de filtro pelo modelo; ambiguidade; avaliador textual;
+  rastreio por palavra; data de corte; ausência e responsáveis.
+
+### Proposta do P2 (não implementada, aguarda aprovação)
+
+- `docs/decisoes/036-fatos-pelo-codigo-interpretacao-pela-ia.md`, com status "proposta, aguarda aprovação do Thiago".
+- Seção "Revisão proposta P2 (aguarda aprovação)" no fim da Spec 094.
+- O que muda:
+  - o modelo escolhe ferramentas e filtros e termina pela ferramenta interna `responder`;
+  - o código escreve todo fato a partir de uma evidência estruturada: contagem, nome, responsável, data, prazo,
+    ausência, recusa por parte e fonte;
+  - a interpretação vem rotulada ("Leitura:" ou "Sugestão:"), sem algarismo, data, nome ou ausência novos.
+- A migração tem 8 etapas, ligadas por `NM_CACO_FATOS` por tenant, com o caminho atual como reserva. A rodada paga 4
+  só com autorização expressa.
+- Decisões que esperam o Thiago:
+  - aprovar a 036;
+  - o tom das frases-modelo;
+  - os rótulos da interpretação;
+  - a recusa valer só para a consulta recusada (muda o descarte de `c.negado`);
+  - "só nomes" no rodapé para `valores_dos_filtros`;
+  - a chave por tenant;
+  - o ajuste no `equipe.Laco`, que é núcleo.
+
+### Commits desta etapa (a partir de a9726270)
+
+a0117ee0 · 2d0887e1 · c33c8f0e · f933e7b8 · dbc87d28 · 3dfa5207 · 649161cc · 5faad1f9 · 28433684 · 42542692 ·
+01ba54aa · 15498150 · 9e02698f, mais os merges de integração.
+
+### Pendências do Thiago
+
+- Confirmar no Windows que `Test-Path "$env:USERPROFILE\nm-eval-caco\segredo\chave.txt"` dá `False` e que a chave
+  temporária foi revogada.
+- Aprovar ou ajustar a 036 e a revisão da 094.
+- Decidir os três testes da recusa histórica sem base e a 45#44.
