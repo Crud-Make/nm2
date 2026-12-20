@@ -191,7 +191,7 @@ Na etapa complementar (navegador, auditoria de segurança e QA independentes):
     pass phrase, 2FA com espaços, chave `AIza`). Agora há normalização antes da palavra-gatilho e padrões novos, sem
     mascarar texto jurídico comum (número CNJ, "a senha do processo foi entregue").
 17. A trava do script de eval aceitava `?host=`/`?dbname=` na URL, que trocam o destino no pgx. Agora são recusados,
-    junto com as variáveis `PG*`; a variável da chave só aceita `via-proxy`.
+    junto com as variáveis `PG*`; a chave só vem de arquivo fora do repositório (`NM_EVAL_CHAVE_ARQUIVO`).
 18. Base atual toda de cliente travado dava "0" à equipe. Agora a área é conferida antes da trava e a recusa vale sempre.
 19. O teste dos eventos do lote só conferia a versão 1. Agora confere a versão nova.
 20. Id sem nome aparecia como "usuário removido" mesmo com a fonte fora do ar. Agora mostra "nome indisponível".
@@ -299,15 +299,12 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
    - Gerar um JSONL de 20 linhas com as 15 chaves do arquivo real e IDs `sin001`…`sin020`. Colocar uma credencial falsa
      montada por concatenação em `metadados_parciais` (sin005) e outra no `titulo` (sin009).
    - Carregar em Conexões > Histórico do ClickUp; o MD5 errado deve dar 422.
-8. **Teste com o modelo real (ambiente autorizado):**
-   - A chave de **teste** da Anthropic é salva pelo Thiago como segredo de rede do ambiente da nuvem, pelo formulário
-     seguro: host `api.anthropic.com`, cabeçalho `x-api-key`, sem prefixo. Nunca no chat, em arquivo ou em variável.
-     O segredo vale para todas as sessões desse ambiente e libera o host.
-   - Depois:
-     ```bash
-     NM_EVAL_CACO_CHAVE=via-proxy NM_EVAL_CLASSIFICADOR_CHAVE=via-proxy TEST_DATABASE_URL="postgres://postgres@localhost/nm_eval?host=<socket>&port=<porta>" scripts/eval-caco-registros.sh
-     ```
-   - O script só aceita `via-proxy` nas variáveis da chave e banco local com nome de teste.
+8. **Teste com o modelo real:** na máquina do Thiago (Windows), pelo passo a passo da seção 15. A plataforma da nuvem
+   não guarda segredo para os endereços da Anthropic, então o formulário seguro não serve. Em Linux ou macOS:
+   ```bash
+   NM_EVAL_CHAVE_ARQUIVO=/caminho/fora/do/repo/chave.txt NM_EVAL_RELATORIO=/caminho/fora/do/repo/relatorio.md TEST_DATABASE_URL="postgres://postgres:teste@127.0.0.1:5432/nm_eval?sslmode=disable" scripts/eval-caco-registros.sh
+   ```
+   O script recusa chave em variável, arquivo dentro do repositório e banco que não seja local com nome de teste.
 
 ## 13. Próximos passos
 
