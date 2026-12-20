@@ -47,7 +47,7 @@ func (f fontesBomDia) ler(ctx context.Context, tenant pgtype.UUID, tipo string, 
 		n, ps, err := processo.ProcessosParaRevisao(ctx, f.pool, tenant, hoje)
 		out := lista{total: n}
 		for _, p := range ps {
-			out.itens = append(out.itens, painel.RegistroSituacao{ID: p.ID, Nome: p.Numero, Motivo: p.Motivo, Link: "/processos?id=" + p.ID.String()})
+			out.itens = append(out.itens, painel.RegistroSituacao{ID: p.ID, Nome: p.Numero, Motivo: p.Motivo, Link: "/processos?aberto=" + p.ID.String()})
 		}
 		return out, err
 	}
