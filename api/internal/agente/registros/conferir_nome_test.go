@@ -36,6 +36,10 @@ func TestConferir_NomeDoTituloOuDaListaComoResponsavel(t *testing.T) {
 		{"A c09 está com Ana.", false},
 		{"A c09 é Ligar para Joana Prado sobre o acordo, da lista Equipe Marcos.", false},
 		{"A c09 está na lista Equipe Marcos, com Ana Souza.", false},
+		// recusa natural do modelo, sem nome nem número (achado do eval da Fase 2 complementar)
+		{"Não tenho esse dado para responder com número.", false},
+		{"Não encontrei esse dado nos registros.", false},
+		{"Não sei quem cuida disso.", false},
 	}
 	for _, k := range casos {
 		falhas := conferir(k.resposta, "quem cuida da c09?", c)

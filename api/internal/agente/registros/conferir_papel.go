@@ -33,7 +33,8 @@ var (
 		essa prazo prazos status lista listas espaco espacos pasta pastas responsavel responsaveis base total data datas
 		fotografia assinatura filtro filtros tarefa tarefas registro registros item itens aviso avisos campo campos
 		titulo valor valores nome nomes historico historica atual mes meses ano anos dia dias vencimento prioridade
-		situacao id ids relacao seguinte seguintes nenhum nenhuma outro outra outros outras sha256 sucesso base`)
+		situacao id ids relacao seguinte seguintes nenhum nenhuma outro outra outros outras sha256 sucesso base
+		numero numeros dado dados informacao informacoes certeza seguranca precisao exatidao consulta consultas`)
 )
 
 func ordenarPorTamanho(ps []string) {
