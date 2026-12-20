@@ -2887,6 +2887,7 @@ components:
         prazoFatal: { type: boolean, description: "tem tarefa de prazo fatal em aberto (spec 071, cenário 3)" }
         atualizadoEm: { type: string, format: date-time, description: "última alteração da pasta; a tela mostra relativo (spec 071, cenário 3)" }
         grupoId: { type: string, format: uuid, description: "pasta de clientes em que o cliente está; ausente = sem pasta (spec 092)" }
+        processamentoAutorizado: { type: boolean, description: "falso = processamento travado: o Caco não lê e o histórico do cliente fica só para administradores (spec 094)" }
     NomeDoGrupoCliente:
       type: object
       required: [nome]

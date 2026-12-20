@@ -128,3 +128,24 @@ func conferirResumo(t *testing.T, q *db.Queries, tenant pgtype.UUID) {
 		t.Fatalf("resumo: %+v, %v", resumo, err)
 	}
 }
+
+// A lista leva o selo de processamento travado: o seletor do histórico depende dele (spec 094).
+func TestClientes_ListaLevaProcessamentoAutorizado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	q := db.New(pool)
+	tenant := novoTenant(t, pool)
+	livre := criar(t, q, tenant, "Ana", "")
+	travado := criar(t, q, tenant, "Bia", "")
+	if _, err := pool.Exec(t.Context(), `UPDATE clientes SET processamento_autorizado = false WHERE id = $1`, travado.ID); err != nil {
+		t.Fatal(err)
+	}
+	lista, err := q.ListarClientes(t.Context(), db.ListarClientesParams{TenantID: tenant, Limite: 10})
+	if err != nil || len(lista) != 2 {
+		t.Fatalf("lista: %+v, %v", lista, err)
+	}
+	for _, c := range lista {
+		if want := c.ID != travado.ID; c.ProcessamentoAutorizado != want {
+			t.Fatalf("cliente %v: processamentoAutorizado=%v, quer %v (livre=%v)", c.Nome, c.ProcessamentoAutorizado, want, livre.ID)
+		}
+	}
+}

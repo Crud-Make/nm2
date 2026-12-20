@@ -18,7 +18,7 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor, c.grupo_id
        EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
-       c.atualizado_em,
+       c.atualizado_em, c.processamento_autorizado,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id

@@ -1082,7 +1082,7 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor, c.grupo_id
        EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
-       c.atualizado_em,
+       c.atualizado_em, c.processamento_autorizado,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -1143,25 +1143,26 @@ type ListarClientesParams struct {
 }
 
 type ListarClientesRow struct {
-	ID               pgtype.UUID
-	Nome             string
-	CpfCnpj          pgtype.Text
-	Area             pgtype.Text
-	Status           string
-	Urgencia         string
-	Cor              pgtype.Text
-	GrupoID          pgtype.UUID
-	AdvogadoID       pgtype.UUID
-	AdvogadoNome     pgtype.Text
-	EstagiarioID     pgtype.UUID
-	EstagiarioNome   pgtype.Text
-	Processos        int64
-	BaremaRecebidos  int64
-	BaremaTotal      int64
-	AudienciaMarcada bool
-	PrazoFatal       bool
-	AtualizadoEm     pgtype.Timestamptz
-	Total            int64
+	ID                      pgtype.UUID
+	Nome                    string
+	CpfCnpj                 pgtype.Text
+	Area                    pgtype.Text
+	Status                  string
+	Urgencia                string
+	Cor                     pgtype.Text
+	GrupoID                 pgtype.UUID
+	AdvogadoID              pgtype.UUID
+	AdvogadoNome            pgtype.Text
+	EstagiarioID            pgtype.UUID
+	EstagiarioNome          pgtype.Text
+	Processos               int64
+	BaremaRecebidos         int64
+	BaremaTotal             int64
+	AudienciaMarcada        bool
+	PrazoFatal              bool
+	AtualizadoEm            pgtype.Timestamptz
+	ProcessamentoAutorizado bool
+	Total                   int64
 }
 
 // Dono: controladoria (spec 031-A). Toda query filtra tenant_id; pasta arquivada não aparece em nenhuma leitura.
@@ -1214,6 +1215,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.AudienciaMarcada,
 			&i.PrazoFatal,
 			&i.AtualizadoEm,
+			&i.ProcessamentoAutorizado,
 			&i.Total,
 		); err != nil {
 			return nil, err
