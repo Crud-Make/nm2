@@ -11,6 +11,205 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const clienteDoProcesso = `-- name: ClienteDoProcesso :one
+SELECT (SELECT cc.cliente_id FROM processos p
+        JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+        WHERE p.tenant_id = $1 AND p.id = $2)::uuid AS cliente_id
+`
+
+type ClienteDoProcessoParams struct {
+	TenantID   pgtype.UUID
+	ProcessoID pgtype.UUID
+}
+
+// Cliente ligado ao processo pelo contato; sem cliente, nulo.
+func (q *Queries) ClienteDoProcesso(ctx context.Context, arg ClienteDoProcessoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, clienteDoProcesso, arg.TenantID, arg.ProcessoID)
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
+}
+
+const conferirVinculoDoCalculo = `-- name: ConferirVinculoDoCalculo :one
+
+SELECT
+    ($1::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM processos p WHERE p.tenant_id = $2 AND p.id = $1::uuid))::boolean AS processo_ok,
+    (SELECT cc.cliente_id FROM processos p
+     JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+     WHERE p.tenant_id = $2 AND p.id = $1::uuid)::uuid AS cliente_do_processo,
+    ($3::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM clientes c WHERE c.tenant_id = $2 AND c.id = $3::uuid))::boolean AS cliente_ok,
+    ($4::uuid IS NULL OR EXISTS (
+        SELECT 1 FROM calculos k WHERE k.tenant_id = $2 AND k.id = $4::uuid))::boolean AS refaz_ok
+`
+
+type ConferirVinculoDoCalculoParams struct {
+	ProcessoID pgtype.UUID
+	TenantID   pgtype.UUID
+	ClienteID  pgtype.UUID
+	RefazID    pgtype.UUID
+}
+
+type ConferirVinculoDoCalculoRow struct {
+	ProcessoOk        bool
+	ClienteDoProcesso pgtype.UUID
+	ClienteOk         bool
+	RefazOk           bool
+}
+
+// Cálculos da spec 094 (dono: calculo). Toda query filtra tenant_id; recurso de outro tenant volta vazio (404).
+// Processo, cliente e cálculo refeito são do tenant da sessão? O cliente do processo sai pelo contato (spec 077).
+func (q *Queries) ConferirVinculoDoCalculo(ctx context.Context, arg ConferirVinculoDoCalculoParams) (ConferirVinculoDoCalculoRow, error) {
+	row := q.db.QueryRow(ctx, conferirVinculoDoCalculo,
+		arg.ProcessoID,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.RefazID,
+	)
+	var i ConferirVinculoDoCalculoRow
+	err := row.Scan(
+		&i.ProcessoOk,
+		&i.ClienteDoProcesso,
+		&i.ClienteOk,
+		&i.RefazOk,
+	)
+	return i, err
+}
+
+const inserirCalculo = `-- name: InserirCalculo :one
+INSERT INTO calculos (tenant_id, tipo, versao_regras, processo_id, cliente_id, formulario, observacoes, ajustes_do_caco,
+                      resultado, criado_por, origem, refaz_id)
+VALUES ($1, $2, $3, $4, $5, $6,
+        $7, $8, $9, $10, $11, $12)
+RETURNING id, criado_em
+`
+
+type InserirCalculoParams struct {
+	TenantID      pgtype.UUID
+	Tipo          string
+	VersaoRegras  string
+	ProcessoID    pgtype.UUID
+	ClienteID     pgtype.UUID
+	Formulario    []byte
+	Observacoes   pgtype.Text
+	AjustesDoCaco []byte
+	Resultado     []byte
+	CriadoPor     pgtype.UUID
+	Origem        string
+	RefazID       pgtype.UUID
+}
+
+type InserirCalculoRow struct {
+	ID       pgtype.UUID
+	CriadoEm pgtype.Timestamptz
+}
+
+// Linha imutável: refazer insere outra com refaz_id.
+func (q *Queries) InserirCalculo(ctx context.Context, arg InserirCalculoParams) (InserirCalculoRow, error) {
+	row := q.db.QueryRow(ctx, inserirCalculo,
+		arg.TenantID,
+		arg.Tipo,
+		arg.VersaoRegras,
+		arg.ProcessoID,
+		arg.ClienteID,
+		arg.Formulario,
+		arg.Observacoes,
+		arg.AjustesDoCaco,
+		arg.Resultado,
+		arg.CriadoPor,
+		arg.Origem,
+		arg.RefazID,
+	)
+	var i InserirCalculoRow
+	err := row.Scan(&i.ID, &i.CriadoEm)
+	return i, err
+}
+
+const listarCalculos = `-- name: ListarCalculos :many
+SELECT k.id, k.tipo, k.versao_regras, k.processo_id, k.cliente_id, k.formulario, k.observacoes, k.ajustes_do_caco,
+       k.resultado, k.origem, k.criado_em, k.refaz_id,
+       coalesce((SELECT p.numero_cnj FROM processos p WHERE p.tenant_id = k.tenant_id AND p.id = k.processo_id), '')::text AS numero_cnj,
+       coalesce((SELECT jsonb_agg(jsonb_build_object('formato', a.formato, 'anexoClienteId', a.anexo_cliente_id,
+                                                     'geradoEm', a.gerado_em) ORDER BY a.gerado_em, a.id)
+                 FROM calculo_arquivos a WHERE a.tenant_id = k.tenant_id AND a.calculo_id = k.id), '[]')::jsonb AS arquivos
+FROM calculos k
+WHERE k.tenant_id = $1
+  AND ($2::uuid IS NULL OR k.id = $2::uuid)
+  AND ($3::uuid IS NULL OR k.processo_id = $3::uuid)
+  AND ($4::uuid IS NULL OR k.cliente_id = $4::uuid)
+ORDER BY k.criado_em DESC, k.id DESC
+LIMIT $5
+`
+
+type ListarCalculosParams struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	ProcessoID pgtype.UUID
+	ClienteID  pgtype.UUID
+	Limite     int32
+}
+
+type ListarCalculosRow struct {
+	ID            pgtype.UUID
+	Tipo          string
+	VersaoRegras  string
+	ProcessoID    pgtype.UUID
+	ClienteID     pgtype.UUID
+	Formulario    []byte
+	Observacoes   pgtype.Text
+	AjustesDoCaco []byte
+	Resultado     []byte
+	Origem        string
+	CriadoEm      pgtype.Timestamptz
+	RefazID       pgtype.UUID
+	NumeroCnj     string
+	Arquivos      []byte
+}
+
+// Um cálculo (id) ou a lista por processo ou cliente, do mais novo ao mais velho, com os arquivos já gerados e o
+// número do processo (nome do arquivo).
+func (q *Queries) ListarCalculos(ctx context.Context, arg ListarCalculosParams) ([]ListarCalculosRow, error) {
+	rows, err := q.db.Query(ctx, listarCalculos,
+		arg.TenantID,
+		arg.ID,
+		arg.ProcessoID,
+		arg.ClienteID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarCalculosRow
+	for rows.Next() {
+		var i ListarCalculosRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Tipo,
+			&i.VersaoRegras,
+			&i.ProcessoID,
+			&i.ClienteID,
+			&i.Formulario,
+			&i.Observacoes,
+			&i.AjustesDoCaco,
+			&i.Resultado,
+			&i.Origem,
+			&i.CriadoEm,
+			&i.RefazID,
+			&i.NumeroCnj,
+			&i.Arquivos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarIndices = `-- name: ListarIndices :many
 SELECT mes, valor
 FROM indices_economicos
@@ -118,6 +317,31 @@ func (q *Queries) ListarUltimosMeses(ctx context.Context) ([]ListarUltimosMesesR
 		return nil, err
 	}
 	return items, nil
+}
+
+const registrarArquivoDoCalculo = `-- name: RegistrarArquivoDoCalculo :exec
+INSERT INTO calculo_arquivos (tenant_id, calculo_id, formato, anexo_cliente_id)
+SELECT k.tenant_id, k.id, $1, $2
+FROM calculos k WHERE k.tenant_id = $3 AND k.id = $4
+ON CONFLICT (tenant_id, calculo_id, formato, anexo_cliente_id) DO UPDATE SET gerado_em = now()
+`
+
+type RegistrarArquivoDoCalculoParams struct {
+	Formato        string
+	AnexoClienteID pgtype.UUID
+	TenantID       pgtype.UUID
+	CalculoID      pgtype.UUID
+}
+
+// Uma linha por (cálculo, formato, anexo): baixar de novo só atualiza gerado_em (UNIQUE NULLS NOT DISTINCT).
+func (q *Queries) RegistrarArquivoDoCalculo(ctx context.Context, arg RegistrarArquivoDoCalculoParams) error {
+	_, err := q.db.Exec(ctx, registrarArquivoDoCalculo,
+		arg.Formato,
+		arg.AnexoClienteID,
+		arg.TenantID,
+		arg.CalculoID,
+	)
+	return err
 }
 
 const salvarIndices = `-- name: SalvarIndices :execrows
