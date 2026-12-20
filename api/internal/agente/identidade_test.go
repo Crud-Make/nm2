@@ -110,7 +110,8 @@ func TestIdentidadeEntraNosPedidos(t *testing.T) {
 	if i, s := strings.Index(p.Estavel, manual), strings.Index(p.Estavel, "PROMPT DA EQUIPE"); i < 0 || s < i {
 		t.Errorf("pedido da equipe = %q", p.Estavel)
 	}
-	if p := equipe.Pedir("PROMPT", nil, equipe.Pedido{Agora: time.Now()}); p.Estavel != "PROMPT" {
+	// sem identidade, o prompt do agente vem primeiro, sem a do escritório; o bloco "Conteúdo de fora" (spec 092) vem depois
+	if p := equipe.Pedir("PROMPT", nil, equipe.Pedido{Agora: time.Now()}); !strings.HasPrefix(p.Estavel, "PROMPT") || strings.Contains(p.Estavel, manual) {
 		t.Errorf("equipe sem identidade = %q", p.Estavel)
 	}
 }

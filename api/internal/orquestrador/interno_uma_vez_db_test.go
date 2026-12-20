@@ -40,6 +40,11 @@ func TestInterno_RepeticaoNaoDuplicaEscritaDaFerramenta(t *testing.T) {
 	if _, err := a.pool.Exec(t.Context(), `UPDATE usuarios SET nome = 'Caio' WHERE tenant_id = $1 AND id = $2`, e.tenant, e.outro); err != nil {
 		t.Fatal(err)
 	}
+	// teto 3: o teste é da escrita direta da ferramenta; no teto padrão (2) ela vira cartão (spec 092)
+	if _, err := a.pool.Exec(t.Context(), `INSERT INTO caco_config (tenant_id, teto_nivel) VALUES ($1, 3)
+		ON CONFLICT (tenant_id) DO UPDATE SET teto_nivel = 3`, e.tenant); err != nil {
+		t.Fatal(err)
+	}
 	criar := iateste.Chamadas(ia.Chamada{ID: "c1", Nome: "criar_tarefa_pela_conversa",
 		Entrada: json.RawMessage(`{"descricao":"Ligar para o cliente","responsavel":"Bia","prazo":"2030-01-10"}`)})
 	ctx, cair := context.WithCancel(t.Context())

@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
 	"log/slog"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -10,6 +12,8 @@ import (
 	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -55,4 +59,28 @@ func (p portaControladoria) GuardarDocumento(ctx context.Context, quem sessao.Id
 func (p portaControladoria) RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error {
 	_, err := controladoria.RegistrarPendencia(ctx, p.pool, quem.TenantID, cliente, caco, tipo, texto)
 	return err
+}
+
+// LerAnexo lê da base o anexo guardado que o cartão do Caco referencia (spec 092).
+func (p portaControladoria) LerAnexo(_ context.Context, tenant pgtype.UUID, fonte string) ([]byte, error) {
+	if p.base == nil {
+		return nil, errSemBase
+	}
+	return p.base.LerArquivo(tenant, fonte)
+}
+
+var errSemBase = errors.New("base de conhecimento não ligada")
+
+// midiasDoCaco abre o armazenamento de mídia para a controladoria do chat do Caco guardar o anexo aceito no cartão;
+// sem configuração, nil (o aceite falha com erro, nada é gravado pela metade).
+func midiasDoCaco(cfg config.Config, pool *pgxpool.Pool) controladoria.Arquivos {
+	chave, err := base64.StdEncoding.DecodeString(cfg.MidiaChaveURL)
+	if err != nil {
+		return nil
+	}
+	m, err := midia.New(pool, midia.Config{Dir: cfg.MidiaDir, ChaveURL: chave, URLPublica: cfg.APIURLPublica})
+	if err != nil {
+		return nil
+	}
+	return m
 }

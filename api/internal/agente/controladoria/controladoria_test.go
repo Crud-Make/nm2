@@ -132,3 +132,33 @@ func TestLancar_GuardaEmCodigoSemAFerramenta(t *testing.T) {
 		t.Errorf("guardou = %v", p.guardou)
 	}
 }
+
+func (f *portaFalsa) LerAnexo(context.Context, pgtype.UUID, string) ([]byte, error) {
+	return []byte("pdf"), nil
+}
+
+// Teto 2: guardar_documento_na_pasta vira cartão com a referência do anexo; o aceite (liberada + anexo) guarda o
+// documento lido da base, sem binário no rascunho (spec 092).
+func TestLancar_AnexoNoCartaoEAceiteGuarda(t *testing.T) {
+	p := &portaFalsa{achadas: []Pasta{{ID: uuid(1), Nome: "Maria"}}}
+	cs := []ia.Chamada{chamada("1", BuscarPasta.Nome, `{"termo":"Maria"}`),
+		chamada("2", GuardarDocumentoNaPasta.Nome, `{"pastaId":"`+uuid(1).String()+`"}`)}
+	anexo := &equipe.Anexo{FonteID: "f1", Nome: "a.pdf"}
+	pt := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao, Anexo: anexo}
+	f := iateste.Novo(iateste.Chamadas(cs...), iateste.Texto("ok"))
+	if _, err := New(p, f).Lancar(equipe.ComPortao(t.Context(), pt), equipe.Pedido{Agora: time.Now()}, Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	var r equipe.Roteiro
+	if len(p.guardou) != 0 || pt.Proposta == nil || json.Unmarshal(pt.Proposta.Dados, &r) != nil || r.Anexo == nil || r.Anexo.FonteID != "f1" {
+		t.Fatalf("guardou = %v, proposta = %+v", p.guardou, pt.Proposta)
+	}
+	aceite := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao, Liberada: GuardarDocumentoNaPasta.Nome,
+		Anexo: r.Anexo, Modelo: &equipe.Roteirizado{Chamadas: r.Chamadas, Texto: "Feito."}}
+	if _, err := New(p, nil).ResponderEquipe(equipe.ComPortao(t.Context(), aceite), equipe.Pedido{Agora: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.guardou) != 1 || p.guardou[0] != uuid(1) {
+		t.Errorf("aceite guardou = %v", p.guardou)
+	}
+}

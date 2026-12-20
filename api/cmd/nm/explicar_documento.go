@@ -6,12 +6,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -67,23 +71,30 @@ func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, 
 // lancar passa o documento ao agente da controladoria (spec 077, item 4): ele acha ou cria a pasta e registra pendência;
 // o documento vai para a pasta em código mesmo que o modelo não chame a ferramenta. Sem pasta na tela, usa a última
 // pasta usada pelo Caco com essa pessoa. Volta o que o agente diz, ou vazio.
-func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte, explicacao string) string {
+// Acima do teto do Caco (spec 092) o que gravaria vira cartão, com a referência do anexo já guardado na base.
+func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, anexo *equipe.Anexo, dados []byte, explicacao string) (string, chat.Cartao) {
 	if o.pasta == nil {
-		return ""
+		return "", nil
 	}
+	nome := anexo.Nome
 	chave := quem.TenantID.String() + "|" + quem.UsuarioID.String()
 	if !pasta.Valid && o.ultimas != nil {
 		if v, ok := o.ultimas.Load(chave); ok {
 			pasta = v.(pgtype.UUID)
 		}
 	}
+	pt := o.portaoDoAnexo(ctx, quem, pasta, anexo)
+	if pt.Suspenso {
+		return agente.TextoCacoSuspenso, nil
+	}
+	ctx = equipe.ComPortao(ctx, pt)
 	if o.modelo == nil || o.teto.Estourado(ctx, quem.TenantID) {
-		if pasta.Valid {
+		if pasta.Valid && equipe.Permite(ctx, "guardar_documento_automatico", equipe.NivelExecutivo) {
 			if err := o.porta.GuardarDocumento(ctx, quem, pasta, "", nome, dados); err != nil {
 				slog.WarnContext(ctx, "agente_interno.arquivar_sem_modelo", "tenant_id", quem.TenantID.String(), "erro", err)
 			}
 		}
-		return ""
+		return "", nil
 	}
 	texto := "Anexei o arquivo " + nome + ". Lance na pasta do cliente.\n\nO que o documento diz:\n" + explicacao
 	r, usada, err := o.pasta.LancarDocumento(ctx, equipe.Pedido{Quem: quem, Agora: time.Now(), ClienteID: pasta,
@@ -97,7 +108,30 @@ func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pa
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "agente_interno.lancar_controladoria", "tenant_id", quem.TenantID.String(), "erro", err)
-		return ""
+		return "", nil
 	}
-	return strings.TrimSpace(r.Texto)
+	return strings.TrimSpace(r.Texto), cartaoDe(quem, pt.Proposta)
+}
+
+// portaoDoAnexo é o portão do Caco (spec 092) com o anexo já guardado e a pasta, que vão no roteiro do cartão.
+func (o ouvidoComMemoria) portaoDoAnexo(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, anexo *equipe.Anexo) *equipe.Portao {
+	pt := agente.PortaoDoCaco(ctx, o.porta.pool, quem.TenantID, "controladoria")
+	if anexo.FonteID != "" {
+		pt.Anexo = anexo
+	}
+	if pasta.Valid {
+		pt.Cliente = pasta.String()
+	}
+	return pt
+}
+
+// cartaoDe grava o cartão da proposta na transação da mensagem do anexo; nil sem proposta.
+func cartaoDe(quem sessao.Identidade, a *equipe.Acao) chat.Cartao {
+	if a == nil {
+		return nil
+	}
+	acao := *a
+	return func(ctx context.Context, tx pgx.Tx, conversa, mensagem pgtype.UUID) (pgtype.UUID, error) {
+		return orquestrador.CartaoDoAnexo(ctx, tx, quem, conversa, mensagem, acao, "controladoria")
+	}
 }

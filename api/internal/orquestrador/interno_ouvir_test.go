@@ -48,7 +48,7 @@ func TestOuvido_Ouvir(t *testing.T) {
 				Estourado: func(context.Context, pgtype.UUID) bool { return c.estourado },
 				Somar:     func(_ context.Context, _ pgtype.UUID, v float64) { somado += v },
 			}, &c.tr)
-			if got := o.Ouvir(t.Context(), pgtype.UUID{}, []byte("audio")); got != c.quer || c.tr.chamadas != c.chamadas {
+			if got := o.Ouvir(t.Context(), pgtype.UUID{}, []byte("audio")); got.Texto != c.quer.Texto || got.Resposta != c.quer.Resposta || got.Motivo != c.quer.Motivo || c.tr.chamadas != c.chamadas {
 				t.Fatalf("Ouvir = %+v (%d chamadas), quer %+v (%d)", got, c.tr.chamadas, c.quer, c.chamadas)
 			}
 			if somado != c.tr.r.CustoCentavos {

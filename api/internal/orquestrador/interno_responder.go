@@ -160,6 +160,9 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	}
 	inicio = time.Now()
 	pt := n.portao(ctx, p.TenantID, dominio) // nível e suspensão no despacho de toda ferramenta (spec 092)
+	if cliente.Valid {
+		pt.Cliente = cliente.String()
+	}
 	resp, err := responder(equipe.ComPortao(n.comParcial(ctx, p), pt), pe)
 	if resp.Acao == nil && pt.Proposta != nil {
 		resp.Acao = pt.Proposta

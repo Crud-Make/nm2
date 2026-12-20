@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -85,7 +86,7 @@ func TestVozAoVivo_BuscarLei(t *testing.T) {
 func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
 	var instr string
 	v := vozFalsa(&instr)
-	v.Leituras = []Leitura{{Papel: sessao.Gestor, Ferramentas: []ia.Ferramenta{{Nome: "estado_drive", Esquema: []byte(`{"type":"object"}`)}},
+	v.Leituras = []Leitura{{Papel: sessao.Gestor, Ferramentas: []ia.Ferramenta{{Nome: "estado_drive", Nivel: 1, Esquema: []byte(`{"type":"object"}`)}},
 		Executar: func(ctx context.Context, _ sessao.Identidade, nome string, _ json.RawMessage) (ia.Resultado, bool) {
 			if nome != "estado_drive" {
 				return ia.Resultado{}, false
@@ -105,5 +106,26 @@ func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
 	v.Situacao = func(ctx context.Context, _ Alvo) (string, error) { <-ctx.Done(); return "", nil }
 	if r, _ := v.Executar(t.Context(), atendente, "situacao_do_escritorio", nil); r != naoConsegui {
 		t.Errorf("sem prazo: %q", r)
+	}
+}
+
+// Voz passa pelo mesmo portão do chat (spec 092): suspenso não roda nem leitura; ferramenta acima do teto é negada.
+func TestVozAoVivo_PortaoDeNivelESuspensao(t *testing.T) {
+	var instr string
+	v := vozFalsa(&instr)
+	rodou := false
+	v.Leituras = []Leitura{{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{{Nome: "importar", Nivel: 3}, {Nome: "ler", Nivel: 1}},
+		Executar: func(context.Context, sessao.Identidade, string, json.RawMessage) (ia.Resultado, bool) {
+			rodou = true
+			return ia.Resultado{Conteudo: "ok"}, true
+		}}}
+	quem := sessao.Identidade{Papel: sessao.Admin}
+	v.Portao = func(context.Context, pgtype.UUID) *equipe.Portao { return &equipe.Portao{Teto: equipe.TetoPadrao} }
+	if _, err := v.Executar(t.Context(), quem, "importar", nil); err != nil || rodou {
+		t.Fatalf("nível 3 rodou na voz com teto 2 (admin): %v", err)
+	}
+	v.Portao = func(context.Context, pgtype.UUID) *equipe.Portao { return &equipe.Portao{Teto: 4, Suspenso: true} }
+	if _, err := v.Executar(t.Context(), quem, "ler", nil); err != nil || rodou {
+		t.Fatalf("leitura rodou com o Caco suspenso: %v", err)
 	}
 }

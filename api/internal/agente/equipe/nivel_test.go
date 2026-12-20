@@ -3,7 +3,9 @@ package equipe
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
@@ -58,5 +60,14 @@ func TestPortao_LiberadaPassa(t *testing.T) {
 	rodou, _ := rodarComPortao(t, &Portao{Teto: TetoPadrao, Liberada: "criar_pasta"}, ia.Ferramenta{Nome: "criar_pasta", Nivel: NivelExecutivo})
 	if !rodou {
 		t.Fatal("a ferramenta liberada no aceite não rodou")
+	}
+}
+
+// O resumo corta por campo inteiro, nunca no meio de um valor, e cabe na coluna.
+func TestResumoCortaPorCampo(t *testing.T) {
+	longo := strings.Repeat("a", 1990)
+	r := resumoDe(ia.Ferramenta{Descricao: "Cria"}, json.RawMessage(`{"nome":"João","texto":"`+longo+`"}`))
+	if utf8.RuneCountInString(r) > maxResumo || !strings.HasPrefix(r, `Cria: nome: "João"`) || strings.Contains(r, "aaa") {
+		t.Fatalf("resumo = %.80q (%d)", r, utf8.RuneCountInString(r))
 	}
 }

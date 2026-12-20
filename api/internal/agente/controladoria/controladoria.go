@@ -44,6 +44,8 @@ type Porta interface {
 	RegistrarPendencia(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, tipo, texto string) error
 	// EditarCampo corrige cadastro (cnj vazio) ou processo; devolve "editado", "divergencia" ou "igual".
 	EditarCampo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, cnj, campo, valor string, fonteCerta bool) (string, error)
+	// LerAnexo lê o arquivo anexado já guardado na base (fonte do tenant): o aceite do cartão usa (spec 092).
+	LerAnexo(ctx context.Context, tenant pgtype.UUID, fonteID string) ([]byte, error)
 	Acervo
 }
 
@@ -100,8 +102,17 @@ func (a *Agente) ComDatajud(d Datajud) *Agente { a.datajud = d; return a }
 func New(p Porta, m ia.Modelo) *Agente { return &Agente{porta: p, modelo: m} }
 
 // ResponderEquipe atende o pedido em texto (sem documento).
+// No aceite de um cartão com anexo (spec 092), o documento vem da referência guardada no roteiro.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	return a.Lancar(ctx, p, Documento{})
+	doc := Documento{}
+	if pt := equipe.DoPortao(ctx); pt != nil && pt.Anexo != nil {
+		dados, err := a.porta.LerAnexo(ctx, p.Quem.TenantID, pt.Anexo.FonteID)
+		if err != nil {
+			return equipe.Resposta{}, fmt.Errorf("ler anexo do cartão: %w", err)
+		}
+		doc = Documento{Nome: pt.Anexo.Nome, Dados: dados}
+	}
+	return a.Lancar(ctx, p, doc)
 }
 
 // Lancar roda o agente com o documento anexado (se houver). Guardrails no código: guardar só com documento e numa

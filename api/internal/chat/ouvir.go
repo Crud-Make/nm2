@@ -22,12 +22,16 @@ type Ouvido interface {
 // Escuta é o que o áudio virou: o texto entendido, ou a resposta fixa do agente e o motivo (vazio, indisponivel, teto).
 type Escuta struct {
 	Texto, Resposta, Motivo string
+	Cartao                  Cartao // proposta do Caco ao guardar o anexo (spec 092); nil sem cartão
 }
+
+// Cartao grava, na transação da mensagem, o cartão que o agente propôs e devolve o id que a resposta leva.
+type Cartao func(ctx context.Context, tx pgx.Tx, conversa, mensagem pgtype.UUID) (pgtype.UUID, error)
 
 // Memoria guarda na base de conhecimento o documento anexado na conversa com o agente e devolve o que o agente
 // responde; é opcional: quem cumpre o Ouvido pode cumprir também (o main junta os dois).
 type Memoria interface {
-	Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) string
+	Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) (string, Cartao)
 }
 
 // motivoDocumento marca a Escuta do documento guardado: o agente responde o texto fixo e não há evento de áudio.
@@ -49,7 +53,8 @@ func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, quem sessao.Identi
 		return Escuta{}, fmt.Errorf("mensagem do idCliente: %w", err)
 	}
 	if m, ok := ouvido.(Memoria); ok && a.tipo == "arquivo" {
-		return Escuta{Resposta: m.Guardar(ctx, quem, pr.pasta, a.nome, a.dados), Motivo: motivoDocumento}, nil
+		r, c := m.Guardar(ctx, quem, pr.pasta, a.nome, a.dados)
+		return Escuta{Resposta: r, Motivo: motivoDocumento, Cartao: c}, nil
 	}
 	e := ouvido.Ouvir(ctx, pr.p.TenantID, a.dados)
 	pr.p.Texto = e.Texto
@@ -65,7 +70,15 @@ func depoisDoAudio(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, conve
 	if e.Resposta == "" {
 		return perguntarAoAgente(ctx, tx, quem, conversa, mensagem, entradaVoz, pasta)
 	}
-	if _, err := ResponderComoAgente(ctx, tx, quem.TenantID, conversa, e.Resposta, pgtype.UUID{}); err != nil || e.Motivo == motivoDocumento {
+	var proposta pgtype.UUID
+	if e.Cartao != nil {
+		id, err := e.Cartao(ctx, tx, conversa, mensagem)
+		if err != nil {
+			return embrulhar("gravar cartão do anexo", err)
+		}
+		proposta = id
+	}
+	if _, err := ResponderComoAgente(ctx, tx, quem.TenantID, conversa, e.Resposta, proposta); err != nil || e.Motivo == motivoDocumento {
 		return err
 	}
 	err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAudioNaoEntendido, Chave: mensagem.String(),
