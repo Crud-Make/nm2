@@ -17957,6 +17957,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/NomeDoGrupoCliente" }
+            example: { nome: Pasta do gate }
       responses:
         "200":
           description: Renomeada
