@@ -31,6 +31,41 @@ func (q *Queries) AlvoDaMeta(ctx context.Context, arg AlvoDaMetaParams) (int64, 
 	return valor_alvo_centavos, err
 }
 
+const aprovarPrioridades = `-- name: AprovarPrioridades :one
+UPDATE bom_dia SET prioridades = $1, aprovadas_por = $2, aprovadas_em = now()
+WHERE tenant_id = $3 AND dia = $4
+RETURNING tenant_id, dia, situacoes, texto, prioridades, aprovadas_por, aprovadas_em, gerado_em
+`
+
+type AprovarPrioridadesParams struct {
+	Prioridades []byte
+	Por         pgtype.UUID
+	TenantID    pgtype.UUID
+	Dia         pgtype.Date
+}
+
+// Só o Bom dia que já existe; aprovar de novo (Ajustar) troca a lista e quem aprovou.
+func (q *Queries) AprovarPrioridades(ctx context.Context, arg AprovarPrioridadesParams) (BomDium, error) {
+	row := q.db.QueryRow(ctx, aprovarPrioridades,
+		arg.Prioridades,
+		arg.Por,
+		arg.TenantID,
+		arg.Dia,
+	)
+	var i BomDium
+	err := row.Scan(
+		&i.TenantID,
+		&i.Dia,
+		&i.Situacoes,
+		&i.Texto,
+		&i.Prioridades,
+		&i.AprovadasPor,
+		&i.AprovadasEm,
+		&i.GeradoEm,
+	)
+	return i, err
+}
+
 const comprovantesAConferir = `-- name: ComprovantesAConferir :many
 SELECT c.id, ct.nome AS cliente, COALESCE(c.valor_centavos, 0)::bigint AS valor_centavos, c.recebido_em
 FROM comprovantes c
@@ -271,6 +306,31 @@ func (q *Queries) EncerrarInforme(ctx context.Context, arg EncerrarInformeParams
 	return result.RowsAffected(), nil
 }
 
+const lerBomDia = `-- name: LerBomDia :one
+SELECT tenant_id, dia, situacoes, texto, prioridades, aprovadas_por, aprovadas_em, gerado_em FROM bom_dia WHERE tenant_id = $1 AND dia = $2
+`
+
+type LerBomDiaParams struct {
+	TenantID pgtype.UUID
+	Dia      pgtype.Date
+}
+
+func (q *Queries) LerBomDia(ctx context.Context, arg LerBomDiaParams) (BomDium, error) {
+	row := q.db.QueryRow(ctx, lerBomDia, arg.TenantID, arg.Dia)
+	var i BomDium
+	err := row.Scan(
+		&i.TenantID,
+		&i.Dia,
+		&i.Situacoes,
+		&i.Texto,
+		&i.Prioridades,
+		&i.AprovadasPor,
+		&i.AprovadasEm,
+		&i.GeradoEm,
+	)
+	return i, err
+}
+
 const listarInformesAtivos = `-- name: ListarInformesAtivos :many
 
 SELECT i.id, i.texto, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
@@ -421,6 +481,60 @@ func (q *Queries) MudarStatusLembrete(ctx context.Context, arg MudarStatusLembre
 	return i, err
 }
 
+const parcelasEmAtraso = `-- name: ParcelasEmAtraso :many
+SELECT p.id, c.nome, p.vencimento, p.valor_centavos,
+       count(*) OVER () AS total, (sum(p.valor_centavos) OVER ())::bigint AS soma_centavos
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+WHERE p.tenant_id = $1 AND p.situacao = 'aberta' AND p.vencimento < $2::date
+ORDER BY p.vencimento, p.id
+LIMIT 100
+`
+
+type ParcelasEmAtrasoParams struct {
+	TenantID pgtype.UUID
+	Hoje     pgtype.Date
+}
+
+type ParcelasEmAtrasoRow struct {
+	ID            pgtype.UUID
+	Nome          string
+	Vencimento    pgtype.Date
+	ValorCentavos int64
+	Total         int64
+	SomaCentavos  int64
+}
+
+// Bom dia, situação 3 (spec 093): parcelas abertas vencidas antes de hoje, honorário não cancelado (o join de
+// SemanaParcelas). Total e soma pela janela, lista até 100.
+func (q *Queries) ParcelasEmAtraso(ctx context.Context, arg ParcelasEmAtrasoParams) ([]ParcelasEmAtrasoRow, error) {
+	rows, err := q.db.Query(ctx, parcelasEmAtraso, arg.TenantID, arg.Hoje)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ParcelasEmAtrasoRow
+	for rows.Next() {
+		var i ParcelasEmAtrasoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Vencimento,
+			&i.ValorCentavos,
+			&i.Total,
+			&i.SomaCentavos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const proximasParcelas = `-- name: ProximasParcelas :many
 SELECT p.id, ct.nome AS cliente, p.vencimento, p.valor_centavos
 FROM parcelas_honorario p
@@ -487,6 +601,45 @@ func (q *Queries) RecebimentosAguardando(ctx context.Context, tenantID pgtype.UU
 	row := q.db.QueryRow(ctx, recebimentosAguardando, tenantID)
 	var i RecebimentosAguardandoRow
 	err := row.Scan(&i.Total, &i.Centavos)
+	return i, err
+}
+
+const salvarBomDia = `-- name: SalvarBomDia :one
+INSERT INTO bom_dia (tenant_id, dia, situacoes, texto, prioridades)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, dia) DO UPDATE SET situacoes = EXCLUDED.situacoes, texto = EXCLUDED.texto, gerado_em = now(),
+    prioridades = CASE WHEN bom_dia.aprovadas_em IS NULL THEN EXCLUDED.prioridades ELSE bom_dia.prioridades END
+RETURNING tenant_id, dia, situacoes, texto, prioridades, aprovadas_por, aprovadas_em, gerado_em
+`
+
+type SalvarBomDiaParams struct {
+	TenantID    pgtype.UUID
+	Dia         pgtype.Date
+	Situacoes   []byte
+	Texto       string
+	Prioridades []byte
+}
+
+// Idempotente por (tenant_id, dia); refazer não troca prioridades já aprovadas.
+func (q *Queries) SalvarBomDia(ctx context.Context, arg SalvarBomDiaParams) (BomDium, error) {
+	row := q.db.QueryRow(ctx, salvarBomDia,
+		arg.TenantID,
+		arg.Dia,
+		arg.Situacoes,
+		arg.Texto,
+		arg.Prioridades,
+	)
+	var i BomDium
+	err := row.Scan(
+		&i.TenantID,
+		&i.Dia,
+		&i.Situacoes,
+		&i.Texto,
+		&i.Prioridades,
+		&i.AprovadasPor,
+		&i.AprovadasEm,
+		&i.GeradoEm,
+	)
 	return i, err
 }
 

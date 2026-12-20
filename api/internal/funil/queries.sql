@@ -358,3 +358,31 @@ LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.movido_por
 WHERE h.tenant_id = $1 AND h.contato_id = $2
 ORDER BY h.criado_em DESC, h.id DESC
 LIMIT 200;
+
+-- name: OportunidadesSemAcompanhamento :many
+-- Bom dia, situação 1 (spec 093): lead aberto fora de lead_novo e fechamento cuja última mensagem (ou, sem conversa,
+-- a entrada na etapa) é anterior ao limite (agora - 48 h). Total pela janela, lista até 100.
+SELECT cf.contato_id AS id, c.nome, e.rotulo AS etapa, COALESCE(u.ultima, cf.etapa_desde)::timestamptz AS ultima, count(*) OVER () AS total
+FROM contatos_funil cf
+JOIN etapas_funil e ON e.tenant_id = cf.tenant_id AND e.id = cf.etapa_id AND e.chave NOT IN ('lead_novo', 'fechamento')
+JOIN contatos c ON c.tenant_id = cf.tenant_id AND c.id = cf.contato_id
+CROSS JOIN LATERAL (
+    SELECT max(cv.ultima_mensagem_em) AS ultima
+    FROM conversas cv WHERE cv.tenant_id = cf.tenant_id AND cv.contato_id = cf.contato_id) u
+WHERE cf.tenant_id = sqlc.arg(tenant_id) AND cf.triagem = 'lead' AND cf.perdido_em IS NULL
+  AND COALESCE(u.ultima, cf.etapa_desde) < sqlc.arg(limite)::timestamptz
+ORDER BY COALESCE(u.ultima, cf.etapa_desde), cf.contato_id
+LIMIT 100;
+
+-- name: FechadosSemResponsavel :many
+-- Bom dia, situação 2 (spec 093): lead aberto em fechamento sem cliente ligado ou com cliente sem advogado.
+SELECT cf.contato_id AS id, c.nome, (cc.cliente_id IS NULL)::bool AS sem_cliente, count(*) OVER () AS total
+FROM contatos_funil cf
+JOIN etapas_funil e ON e.tenant_id = cf.tenant_id AND e.id = cf.etapa_id AND e.chave = 'fechamento'
+JOIN contatos c ON c.tenant_id = cf.tenant_id AND c.id = cf.contato_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = cf.tenant_id AND cc.contato_id = cf.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE cf.tenant_id = sqlc.arg(tenant_id) AND cf.triagem = 'lead' AND cf.perdido_em IS NULL
+  AND (cc.cliente_id IS NULL OR cl.advogado_id IS NULL)
+ORDER BY cf.etapa_desde, cf.contato_id
+LIMIT 100;

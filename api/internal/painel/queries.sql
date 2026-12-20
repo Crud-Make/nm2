@@ -224,3 +224,32 @@ FROM parcelas_honorario p
 JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
 WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.situacao IN ('aberta', 'paga')
   AND p.vencimento BETWEEN sqlc.arg(segunda)::date AND sqlc.arg(segunda)::date + 6;
+
+-- name: ParcelasEmAtraso :many
+-- Bom dia, situação 3 (spec 093): parcelas abertas vencidas antes de hoje, honorário não cancelado (o join de
+-- SemanaParcelas). Total e soma pela janela, lista até 100.
+SELECT p.id, c.nome, p.vencimento, p.valor_centavos,
+       count(*) OVER () AS total, (sum(p.valor_centavos) OVER ())::bigint AS soma_centavos
+FROM parcelas_honorario p
+JOIN honorarios h ON h.tenant_id = p.tenant_id AND h.id = p.honorario_id AND h.situacao <> 'cancelado'
+JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
+WHERE p.tenant_id = sqlc.arg(tenant_id) AND p.situacao = 'aberta' AND p.vencimento < sqlc.arg(hoje)::date
+ORDER BY p.vencimento, p.id
+LIMIT 100;
+
+-- name: SalvarBomDia :one
+-- Idempotente por (tenant_id, dia); refazer não troca prioridades já aprovadas.
+INSERT INTO bom_dia (tenant_id, dia, situacoes, texto, prioridades)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(dia), sqlc.arg(situacoes), sqlc.arg(texto), sqlc.arg(prioridades))
+ON CONFLICT (tenant_id, dia) DO UPDATE SET situacoes = EXCLUDED.situacoes, texto = EXCLUDED.texto, gerado_em = now(),
+    prioridades = CASE WHEN bom_dia.aprovadas_em IS NULL THEN EXCLUDED.prioridades ELSE bom_dia.prioridades END
+RETURNING *;
+
+-- name: LerBomDia :one
+SELECT * FROM bom_dia WHERE tenant_id = sqlc.arg(tenant_id) AND dia = sqlc.arg(dia);
+
+-- name: AprovarPrioridades :one
+-- Só o Bom dia que já existe; aprovar de novo (Ajustar) troca a lista e quem aprovou.
+UPDATE bom_dia SET prioridades = sqlc.arg(prioridades), aprovadas_por = sqlc.arg(por), aprovadas_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND dia = sqlc.arg(dia)
+RETURNING *;

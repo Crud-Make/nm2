@@ -391,6 +391,52 @@ func (q *Queries) FatosDoContato(ctx context.Context, arg FatosDoContatoParams) 
 	return items, nil
 }
 
+const fechadosSemResponsavel = `-- name: FechadosSemResponsavel :many
+SELECT cf.contato_id AS id, c.nome, (cc.cliente_id IS NULL)::bool AS sem_cliente, count(*) OVER () AS total
+FROM contatos_funil cf
+JOIN etapas_funil e ON e.tenant_id = cf.tenant_id AND e.id = cf.etapa_id AND e.chave = 'fechamento'
+JOIN contatos c ON c.tenant_id = cf.tenant_id AND c.id = cf.contato_id
+LEFT JOIN clientes_contatos cc ON cc.tenant_id = cf.tenant_id AND cc.contato_id = cf.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+WHERE cf.tenant_id = $1 AND cf.triagem = 'lead' AND cf.perdido_em IS NULL
+  AND (cc.cliente_id IS NULL OR cl.advogado_id IS NULL)
+ORDER BY cf.etapa_desde, cf.contato_id
+LIMIT 100
+`
+
+type FechadosSemResponsavelRow struct {
+	ID         pgtype.UUID
+	Nome       string
+	SemCliente bool
+	Total      int64
+}
+
+// Bom dia, situação 2 (spec 093): lead aberto em fechamento sem cliente ligado ou com cliente sem advogado.
+func (q *Queries) FechadosSemResponsavel(ctx context.Context, tenantID pgtype.UUID) ([]FechadosSemResponsavelRow, error) {
+	rows, err := q.db.Query(ctx, fechadosSemResponsavel, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FechadosSemResponsavelRow
+	for rows.Next() {
+		var i FechadosSemResponsavelRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.SemCliente,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const filaTriagem = `-- name: FilaTriagem :many
 
 SELECT ct.id AS contato_id, ct.nome, ct.id_externo, cv.id AS conversa_id, f.palpite,
@@ -929,6 +975,61 @@ func (q *Queries) MoverEtapa(ctx context.Context, arg MoverEtapaParams) (MoverEt
 	var i MoverEtapaRow
 	err := row.Scan(&i.EtapaID, &i.EtapaDesde)
 	return i, err
+}
+
+const oportunidadesSemAcompanhamento = `-- name: OportunidadesSemAcompanhamento :many
+SELECT cf.contato_id AS id, c.nome, e.rotulo AS etapa, COALESCE(u.ultima, cf.etapa_desde)::timestamptz AS ultima, count(*) OVER () AS total
+FROM contatos_funil cf
+JOIN etapas_funil e ON e.tenant_id = cf.tenant_id AND e.id = cf.etapa_id AND e.chave NOT IN ('lead_novo', 'fechamento')
+JOIN contatos c ON c.tenant_id = cf.tenant_id AND c.id = cf.contato_id
+CROSS JOIN LATERAL (
+    SELECT max(cv.ultima_mensagem_em) AS ultima
+    FROM conversas cv WHERE cv.tenant_id = cf.tenant_id AND cv.contato_id = cf.contato_id) u
+WHERE cf.tenant_id = $1 AND cf.triagem = 'lead' AND cf.perdido_em IS NULL
+  AND COALESCE(u.ultima, cf.etapa_desde) < $2::timestamptz
+ORDER BY COALESCE(u.ultima, cf.etapa_desde), cf.contato_id
+LIMIT 100
+`
+
+type OportunidadesSemAcompanhamentoParams struct {
+	TenantID pgtype.UUID
+	Limite   pgtype.Timestamptz
+}
+
+type OportunidadesSemAcompanhamentoRow struct {
+	ID     pgtype.UUID
+	Nome   string
+	Etapa  string
+	Ultima pgtype.Timestamptz
+	Total  int64
+}
+
+// Bom dia, situação 1 (spec 093): lead aberto fora de lead_novo e fechamento cuja última mensagem (ou, sem conversa,
+// a entrada na etapa) é anterior ao limite (agora - 48 h). Total pela janela, lista até 100.
+func (q *Queries) OportunidadesSemAcompanhamento(ctx context.Context, arg OportunidadesSemAcompanhamentoParams) ([]OportunidadesSemAcompanhamentoRow, error) {
+	rows, err := q.db.Query(ctx, oportunidadesSemAcompanhamento, arg.TenantID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []OportunidadesSemAcompanhamentoRow
+	for rows.Next() {
+		var i OportunidadesSemAcompanhamentoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.Etapa,
+			&i.Ultima,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const ordenarEtapas = `-- name: OrdenarEtapas :execrows

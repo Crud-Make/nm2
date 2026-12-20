@@ -243,6 +243,17 @@ type BloqueiosContato struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type BomDium struct {
+	TenantID     pgtype.UUID
+	Dia          pgtype.Date
+	Situacoes    []byte
+	Texto        string
+	Prioridades  []byte
+	AprovadasPor pgtype.UUID
+	AprovadasEm  pgtype.Timestamptz
+	GeradoEm     pgtype.Timestamptz
+}
+
 type CacoAco struct {
 	TenantID            pgtype.UUID
 	ID                  pgtype.UUID
