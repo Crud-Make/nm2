@@ -61,8 +61,9 @@ func (p PedidoRevisao) validar() error {
 	return nil
 }
 
-// Revisar grava a decisão de cada ID que existe na fotografia e, se for liberar, tira o a_revisar; tudo numa transação
-// que começa subindo a versão das permissões (versão lida diferente = ErrPermissoesMudaram e nada muda). Só admin.
+// Revisar grava a decisão de cada ID que existe na fotografia; liberar tira o a_revisar e manter_restrito o põe de
+// volta (desfaz um liberar por engano). Tudo numa transação que começa subindo a versão das permissões (versão lida
+// diferente = ErrPermissoesMudaram e nada muda). Só admin.
 func (m *Modulo) Revisar(ctx context.Context, quem sessao.Identidade, foto pgtype.UUID, p PedidoRevisao) (RevisaoGravada, error) {
 	if err := p.validar(); err != nil {
 		return RevisaoGravada{}, err
@@ -120,11 +121,15 @@ func gravarDecisoes(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 	if _, err := q.GravarRevisao(ctx, linhas); err != nil {
 		return fmt.Errorf("gravar revisão: %w", err)
 	}
-	if p.Decisao != DecisaoLiberar {
+	if p.Decisao == DecisaoLiberar {
+		if _, err := q.LiberarRevisao(ctx, db.LiberarRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids}); err != nil {
+			return fmt.Errorf("liberar revisão: %w", err)
+		}
 		return nil
 	}
-	if _, err := q.LiberarRevisao(ctx, db.LiberarRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids}); err != nil {
-		return fmt.Errorf("liberar revisão: %w", err)
+	// manter_restrito volta o a_revisar: desfaz um liberar anterior (spec 094, Fase 2, revisão).
+	if _, err := q.RestringirRevisao(ctx, db.RestringirRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids}); err != nil {
+		return fmt.Errorf("restringir revisão: %w", err)
 	}
 	return nil
 }

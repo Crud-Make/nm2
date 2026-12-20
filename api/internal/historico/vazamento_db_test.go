@@ -54,6 +54,8 @@ func motivosRestritos(t *testing.T) []motivoRestrito {
 		com("cliente_inexistente", func(m *motivoRestrito) { m.cliEstado, m.cliID = "identificada", fora }),
 		com("cliente_outro_escritorio", func(m *motivoRestrito) { m.cliEstado, m.cliID = "identificada", fora }),
 		com("cliente_travado", func(m *motivoRestrito) { m.cliEstado, m.cliID = "identificada", c1 }),
+		// liberada_admin guarda o cliente do registro: a trava continua valendo (Fase 2, falha 2).
+		com("cliente_travado_liberado", func(m *motivoRestrito) { m.cliID = c1 }),
 		com("area", func(m *motivoRestrito) { m.areaEst, m.areas = "identificada", []string{"comercial"} }),
 		com("direcao", func(m *motivoRestrito) { m.direcao = true }),
 		com("a_revisar", func(m *motivoRestrito) { m.revisar = true }),

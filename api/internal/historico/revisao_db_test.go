@@ -27,28 +27,19 @@ func (a *ambienteConsulta) revisor() sessao.Identidade {
 	return adm
 }
 
-// t007 (perfil 7) só esconde por estar a revisar. manter_restrito grava e não muda a visibilidade; liberar faz aparecer;
-// cada decisão sobe a versão (cursor aberto dá 409); versão velha, outro escritório e atendente não gravam nada.
-func TestRevisaoMudaAVisibilidadeSoAoLiberar(t *testing.T) {
+// t007 (perfil 7) só esconde por estar a revisar. liberar faz aparecer; manter_restrito depois de liberar volta a
+// esconder (o admin que liberou por engano restringe de novo); cada decisão sobe a versão (cursor aberto dá 409);
+// versão velha, outro escritório e atendente não gravam nada.
+func TestRevisaoLiberarEDepoisManterRestritoEscondeDeNovo(t *testing.T) {
 	a := novoAmbiente(t, 10)
 	ctx := t.Context()
 	antes := a.idsDaEquipe(t) // t001 e t010 sempre; t009 depende de o c2 estar entre os clientes válidos
 	if !slices.Contains(antes, "t001") || slices.Contains(antes, "t007") || slices.Contains(antes, "t008") {
 		t.Fatalf("antes: equipe vê %v", antes)
 	}
-	pg, err := a.m.Listar(ctx, a.equipe(), Consulta{Entidade: EntidadeTarefa, Tamanho: 1})
-	if err != nil || pg.ProximoCursor == "" {
-		t.Fatalf("primeira página: %v", err)
-	}
-	r, err := a.m.Revisar(ctx, a.revisor(), a.foto, PedidoRevisao{IDsExternos: []string{"t007"},
-		Decisao: DecisaoManterRestrito, Motivo: "ainda tem senha no link"})
-	if err != nil || r.Revisados != 1 || r.VersaoPermissoes != 1 {
-		t.Fatalf("manter_restrito = %+v (%v)", r, err)
-	}
-	conferirManterRestrito(t, a, pg.ProximoCursor)
-	r, err = a.m.Revisar(ctx, a.revisor(), a.foto, PedidoRevisao{IDsExternos: []string{"t007", "t008", "zz"},
-		Decisao: DecisaoLiberar, Motivo: "conferido sem credencial", VersaoPermissoes: 1})
-	if err != nil || r.Revisados != 2 || r.ignorados != 1 || r.VersaoPermissoes != 2 {
+	r, err := a.m.Revisar(ctx, a.revisor(), a.foto, PedidoRevisao{IDsExternos: []string{"t007", "t008", "zz"},
+		Decisao: DecisaoLiberar, Motivo: "conferido sem credencial"})
+	if err != nil || r.Revisados != 2 || r.ignorados != 1 || r.VersaoPermissoes != 1 {
 		t.Fatalf("liberar = %+v (%v)", r, err)
 	}
 	// t008 não tinha linha de permissão: ganha uma com as dimensões não identificadas e segue restrito.
@@ -57,18 +48,28 @@ func TestRevisaoMudaAVisibilidadeSoAoLiberar(t *testing.T) {
 	if ids := a.idsDaEquipe(t); !slices.Equal(ids, quero) {
 		t.Fatalf("depois de liberar: equipe vê %v", ids)
 	}
+	pg, err := a.m.Listar(ctx, a.equipe(), Consulta{Entidade: EntidadeTarefa, Tamanho: 1})
+	if err != nil || pg.ProximoCursor == "" {
+		t.Fatalf("primeira página: %v", err)
+	}
+	r, err = a.m.Revisar(ctx, a.revisor(), a.foto, PedidoRevisao{IDsExternos: []string{"t007"},
+		Decisao: DecisaoManterRestrito, Motivo: "ainda tem senha no link", VersaoPermissoes: 1})
+	if err != nil || r.Revisados != 1 || r.VersaoPermissoes != 2 {
+		t.Fatalf("manter_restrito = %+v (%v)", r, err)
+	}
+	conferirManterRestrito(t, a, antes, pg.ProximoCursor)
 	conferirRevisaoRecusada(t, a)
 }
 
-// manter_restrito não muda a visibilidade, mas sobe a versão: o cursor aberto antes dá 409.
-func conferirManterRestrito(t *testing.T, a *ambienteConsulta, cursor string) {
+// manter_restrito volta a esconder o que foi liberado e sobe a versão: o cursor aberto antes dá 409.
+func conferirManterRestrito(t *testing.T, a *ambienteConsulta, antes []string, cursor string) {
 	t.Helper()
-	if ids := a.idsDaEquipe(t); slices.Contains(ids, "t007") {
-		t.Fatalf("manter_restrito liberou: %v", ids)
+	if ids := a.idsDaEquipe(t); !slices.Equal(ids, antes) {
+		t.Fatalf("manter_restrito depois de liberar: equipe vê %v, quero %v", ids, antes)
 	}
 	c := Consulta{Entidade: EntidadeTarefa, Tamanho: 1, Cursor: cursor}
 	if _, err := a.m.Listar(t.Context(), a.equipe(), c); !errors.Is(err, ErrPermissoesMudaram) {
-		t.Fatalf("cursor aberto depois da revisão = %v, quero 409", err)
+		t.Fatalf("cursor aberto antes da revisão = %v, quero 409", err)
 	}
 }
 
@@ -101,7 +102,7 @@ func conferirRevisaoRecusada(t *testing.T, a *ambienteConsulta) {
 	if err != nil || len(p.Itens) != 2 || p.VersaoPermissoes != 2 {
 		t.Fatalf("revisados = %+v (%v)", p, err)
 	}
-	if u := p.Itens[0].UltimaRevisao; p.Itens[0].IDExterno != "t007" || u == nil || u.Decisao != DecisaoLiberar || p.Itens[0].ARevisar {
+	if u := p.Itens[0].UltimaRevisao; p.Itens[0].IDExterno != "t007" || u == nil || u.Decisao != DecisaoManterRestrito || !p.Itens[0].ARevisar {
 		t.Fatalf("última revisão do t007 = %+v", p.Itens[0])
 	}
 	if _, err := a.m.ListarRevisao(ctx, b.revisor(), a.foto, "todos", "", 50); !errors.Is(err, ErrNaoEncontrado) {

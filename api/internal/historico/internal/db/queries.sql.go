@@ -1085,6 +1085,31 @@ func (q *Queries) RegistrosDaFotografia(ctx context.Context, arg RegistrosDaFoto
 	return items, nil
 }
 
+const restringirRevisao = `-- name: RestringirRevisao :execrows
+INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
+SELECT r.tenant_id, r.fotografia_id, r.id_externo, true
+FROM registros_historicos_clickup r
+WHERE r.tenant_id = $1 AND r.fotografia_id = $2
+    AND r.id_externo = ANY($3::text[])
+ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = true
+`
+
+type RestringirRevisaoParams struct {
+	TenantID     pgtype.UUID
+	FotografiaID pgtype.UUID
+	Ids          []string
+}
+
+// manter_restrito: volta o a_revisar dos ids da fotografia (desfaz um liberar anterior); registro sem linha de
+// permissão ganha uma com as dimensões nao_identificada. Linhas = ids que existem na fotografia.
+func (q *Queries) RestringirRevisao(ctx context.Context, arg RestringirRevisaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, restringirRevisao, arg.TenantID, arg.FotografiaID, arg.Ids)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const subirVersaoPermissoes = `-- name: SubirVersaoPermissoes :one
 INSERT INTO versoes_permissoes_historicas AS v (tenant_id, versao)
 SELECT $1, 1
@@ -1178,7 +1203,10 @@ ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET
     area_estado = CASE WHEN $4::boolean THEN excluded.area_estado ELSE p.area_estado END,
     areas = CASE WHEN $4::boolean THEN excluded.areas ELSE p.areas END,
     cliente_estado = CASE WHEN $7::boolean THEN excluded.cliente_estado ELSE p.cliente_estado END,
-    cliente_id = CASE WHEN $7::boolean THEN excluded.cliente_id ELSE p.cliente_id END,
+    -- só identificada troca o cliente; liberada_admin e nao_identificada guardam o que já havia (o do mapa), para a
+    -- trava do cliente (clientes_travados) continuar valendo: liberar pelo admin não fura a trava.
+    cliente_id = CASE WHEN $7::boolean AND excluded.cliente_estado = 'identificada' THEN excluded.cliente_id
+        ELSE p.cliente_id END,
     direcao_estado = CASE WHEN $10::boolean THEN excluded.direcao_estado ELSE p.direcao_estado END,
     restrita_direcao = CASE WHEN $10::boolean THEN excluded.restrita_direcao ELSE p.restrita_direcao END,
     a_revisar = coalesce($13::boolean, p.a_revisar),

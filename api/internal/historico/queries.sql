@@ -318,7 +318,10 @@ ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET
     area_estado = CASE WHEN @mexe_area::boolean THEN excluded.area_estado ELSE p.area_estado END,
     areas = CASE WHEN @mexe_area::boolean THEN excluded.areas ELSE p.areas END,
     cliente_estado = CASE WHEN @mexe_cliente::boolean THEN excluded.cliente_estado ELSE p.cliente_estado END,
-    cliente_id = CASE WHEN @mexe_cliente::boolean THEN excluded.cliente_id ELSE p.cliente_id END,
+    -- só identificada troca o cliente; liberada_admin e nao_identificada guardam o que já havia (o do mapa), para a
+    -- trava do cliente (clientes_travados) continuar valendo: liberar pelo admin não fura a trava.
+    cliente_id = CASE WHEN @mexe_cliente::boolean AND excluded.cliente_estado = 'identificada' THEN excluded.cliente_id
+        ELSE p.cliente_id END,
     direcao_estado = CASE WHEN @mexe_direcao::boolean THEN excluded.direcao_estado ELSE p.direcao_estado END,
     restrita_direcao = CASE WHEN @mexe_direcao::boolean THEN excluded.restrita_direcao ELSE p.restrita_direcao END,
     a_revisar = coalesce(sqlc.narg(a_revisar)::boolean, p.a_revisar),
@@ -392,3 +395,13 @@ FROM registros_historicos_clickup r
 WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
     AND r.id_externo = ANY(sqlc.arg(ids)::text[])
 ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = false;
+
+-- name: RestringirRevisao :execrows
+-- manter_restrito: volta o a_revisar dos ids da fotografia (desfaz um liberar anterior); registro sem linha de
+-- permissão ganha uma com as dimensões nao_identificada. Linhas = ids que existem na fotografia.
+INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
+SELECT r.tenant_id, r.fotografia_id, r.id_externo, true
+FROM registros_historicos_clickup r
+WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
+    AND r.id_externo = ANY(sqlc.arg(ids)::text[])
+ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = true;
