@@ -44,30 +44,33 @@ func semHoras(t string, c *colhido) (string, bool) {
 	return t, ok
 }
 
+const anoRe = `(?:19\d{2}|20\d{2}|2100)`
+
 var (
-	// rePergunta: frase que termina em "?" (a pergunta de esclarecimento do CACO).
-	rePergunta = regexp.MustCompile(`[^.!?\n]*\?`)
-	reAno      = regexp.MustCompile(`\b(?:19\d{2}|20\d{2}|2100)\b`)
-	reAnoConta = regexp.MustCompile(`\b(?:19\d{2}|20\d{2}|2100)\s+(?:\p{L}+\s+)?(?:` + palavrasDeQuantidade + `)\b`)
+	// rePergunta: frase que termina em "?" (a pergunta de esclarecimento do CACO); ponto colado ("ex.:") não a encerra.
+	rePergunta = regexp.MustCompile(`(?:[^!?\n.]|\.\S)*\?`)
+	// reAnoDeData: ano em posição de data, depois de mês, "de", "em" ou "ano", com as opções seguintes ("de 2025 ou 2026").
+	reAnoDeData = regexp.MustCompile(`\b(?:` + strings.Join(nomesMeses, "|") + `|de|em|ano)\s+` + anoRe +
+		`(?:\s*(?:,|ou|e)\s*` + anoRe + `)*\b`)
+	// reOpcoesDeAno: "2025 ou 2026" na frase que fala de mês ou de ano ("qual março? 2025 ou 2026?").
+	reOpcoesDeAno = regexp.MustCompile(`\b` + anoRe + `(?:\s*(?:,|ou)\s*` + anoRe + `)+\b`)
+	reFalaDeData  = regexp.MustCompile(`\b(?:` + strings.Join(nomesMeses, "|") + `|ano|anos|mes)\b`)
+	reAno         = regexp.MustCompile(`\b` + anoRe + `\b`)
+	reAnoConta    = regexp.MustCompile(`\b` + anoRe + `\s+(?:\p{L}+\s+)?(?:` + palavrasDeQuantidade + `)\b`)
 )
 
-// semAnosDePergunta tira o ano (1900 a 2100) de uma frase de pergunta ("março de 2025 ou 2026?"): ali é opção de
-// esclarecimento, não contagem. Com palavra de quantidade junto ("há 2025 tarefas?") o ano fica e é conferido.
+// semAnosDePergunta tira, de uma frase de pergunta, o ano que é opção de data ("março de 2025 ou 2026?", "em 2025?",
+// "2025 ou 2026?" quando a frase fala de mês ou ano): ali é esclarecimento, não contagem. Ano em posição de contagem
+// ("há 2025 tarefas?", "seriam 2031 no espaço, confirma?") fica e é conferido.
 func semAnosDePergunta(t string) string {
 	return rePergunta.ReplaceAllStringFunc(t, func(f string) string {
-		if reAnoConta.MatchString(f) || reAntesDoNum.MatchString(f) && reAntesAno(f) {
+		if reAnoConta.MatchString(f) {
 			return f
 		}
-		return reAno.ReplaceAllString(f, " ")
-	})
-}
-
-// reAntesAno: o ano vem logo depois de "há", "são", "total de" ("são 2025?"), que fazem dele contagem.
-func reAntesAno(f string) bool {
-	for _, m := range reAntesDoNum.FindAllStringSubmatch(f, -1) {
-		if reAno.MatchString(m[2]) && strings.TrimSpace(m[2]) == reAno.FindString(m[2]) {
-			return true
+		f = reAnoDeData.ReplaceAllStringFunc(f, func(s string) string { return reAno.ReplaceAllString(s, " ") })
+		if reFalaDeData.MatchString(f) {
+			f = reOpcoesDeAno.ReplaceAllString(f, " ")
 		}
-	}
-	return false
+		return f
+	})
 }

@@ -49,16 +49,16 @@ func semAcentoComCaixa(s string) string { return semAcento.Replace(semAcentoCaix
 func responsaveisConferem(texto, pergunta string, c *colhido) bool {
 	perg := normalizar(pergunta)
 	for _, f := range frases(semAcentoComCaixa(texto)) {
-		negada := reNegaPessoa.MatchString(f)
 		if m := reSujeitoQualquerCaixa.FindStringSubmatch(f); m != nil {
 			sujeito := strings.Fields(m[1]) // só se o sujeito inteiro tem cara de nome ("não sei quem cuida" não)
-			if nome := palavrasDoNome(sujeito, c); len(nome) == len(sujeito) && !c.pessoaConfere(nome, true, negada, perg) {
+			if nome := palavrasDoNome(sujeito, c); len(nome) == len(sujeito) && !c.pessoaConfere(nome, true, false, perg) {
 				return false
 			}
 		}
 		for _, g := range reResponsavel {
-			for _, m := range g.re.FindAllStringSubmatch(f, -1) {
-				for _, nome := range nomesDoCandidato(m[1], c) {
+			for _, m := range g.re.FindAllStringSubmatchIndex(f, -1) {
+				negada := negaNaOracao(f[:m[0]])
+				for _, nome := range nomesDoCandidato(f[m[2]:m[3]], c) {
 					if !c.pessoaConfere(nome, g.explicito, negada, perg) {
 						return false
 					}
@@ -69,14 +69,54 @@ func responsaveisConferem(texto, pergunta string, c *colhido) bool {
 	return true
 }
 
-// pessoaConfere: nome (palavras com a caixa do texto) devolvido como responsável passa; repetido da pergunta em
-// frase que nega a pessoa passa; com gatilho explícito, o resto reprova; com gatilho fraco, só reprova com maiúscula.
+// negaNaOracao: a negação está na mesma oração do gatilho; vírgula e dois-pontos separam ("Não encontrei divergência,
+// a c01 está com Carla Dias" não nega a Carla).
+func negaNaOracao(antes string) bool {
+	if i := strings.LastIndexAny(antes, ",:"); i >= 0 {
+		antes = antes[i+1:]
+	}
+	return reNegaPessoa.MatchString(antes)
+}
+
+// pessoaConfere: nome (palavras com a caixa do texto) devolvido como responsável passa; com gatilho explícito, o resto
+// reprova. Com gatilho fraco ("com", "é do"), o nome da pergunta que é objeto da própria negação passa ("não achei
+// tarefa com a Carla Dias"); reprova o que tem cara de pessoa: com maiúscula (menos um texto devolvido inteiro, como o
+// título "Tutela Antecipada") ou, em minúsculas, duas ou mais palavras que não são comuns nem saíram de texto
+// devolvido ("com joão pereira", "é do marcos pereira").
 func (c *colhido) pessoaConfere(nome []string, explicito, negada bool, pergunta string) bool {
 	baixo := strings.Fields(normalizar(strings.Join(nome, " ")))
-	if c.ehResponsavel(baixo) || (negada && strings.Contains(pergunta, strings.Join(baixo, " "))) {
+	if c.ehResponsavel(baixo) {
 		return true
 	}
-	return !explicito && !unicode.IsUpper([]rune(nome[0])[0])
+	if explicito {
+		return false
+	}
+	if negada && strings.Contains(pergunta, strings.Join(baixo, " ")) {
+		return true
+	}
+	if unicode.IsUpper([]rune(nome[0])[0]) {
+		return slices.Contains(c.textos, strings.Join(baixo, " "))
+	}
+	var proprias int
+	for _, p := range baixo {
+		if c.palavraDevolvida(p) {
+			return true
+		}
+		if !slices.Contains(conectivos, p) {
+			proprias++
+		}
+	}
+	return proprias < 2
+}
+
+// conectivos podem ficar no meio de um nome ("Maria da Silva Lima", "joão da silva").
+var conectivos = []string{"de", "da", "do", "dos", "das"}
+
+// palavraDevolvida: a palavra está num texto ou rótulo devolvido (título, lista, status) e não é de um responsável
+// ("silva" de "Maria da Silva Lima" não faz de "joão da silva" um título).
+func (c *colhido) palavraDevolvida(p string) bool {
+	tem := func(t string) bool { return slices.Contains(strings.Fields(t), p) }
+	return (slices.ContainsFunc(c.textos, tem) || slices.ContainsFunc(c.rotulos, tem)) && !slices.ContainsFunc(c.responsaveis, tem)
 }
 
 // nomesDoCandidato separa o candidato em "e" e devolve cada nome não vazio, com a caixa do texto.
@@ -96,9 +136,10 @@ func nomesDoCandidato(s string, c *colhido) [][]string {
 	return nomes
 }
 
-// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, termo do sistema (NM, ClickUp),
-// verbo comum, dígito ou no começo de um rótulo devolvido inteiro ("com Trabalhista"); se começa com uma delas, não é
-// nome. Palavra solta de um rótulo não corta: "com Marcos" é nome mesmo com a lista "Equipe Marcos".
+// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, termo do domínio ou do sistema
+// (NM, ClickUp), verbo comum, dígito ou no começo de um rótulo devolvido inteiro ("com Trabalhista"); se começa com uma delas, não é
+// nome. Palavra solta de um rótulo não corta: "com Marcos" é nome mesmo com a lista "Equipe Marcos". Conectivo (de,
+// da, do) entre duas palavras de nome fica: "joão da silva".
 func palavrasDoNome(ps []string, c *colhido) []string {
 	baixo := strings.Fields(normalizar(strings.Join(ps, " ")))
 	for len(baixo) > 1 && slices.Contains([]string{"o", "a", "os", "as"}, baixo[0]) {
@@ -106,13 +147,21 @@ func palavrasDoNome(ps []string, c *colhido) []string {
 	}
 	var nome []string
 	for i, p := range baixo {
-		if slices.Contains(naoNome, p) || slices.Contains(palavrasDoCaco, p) || slices.Contains(verbosDeResponsavel, p) ||
-			slices.Contains(verbosComuns, p) || c.comecaRotulo(baixo[i:]) || strings.IndexFunc(p, unicode.IsDigit) >= 0 {
+		meio := i > 0 && i+1 < len(baixo) && slices.Contains(conectivos, p) && !c.corta(baixo[i+1:])
+		if !meio && c.corta(baixo[i:]) {
 			break
 		}
 		nome = append(nome, ps[i])
 	}
 	return nome
+}
+
+// corta: a primeira palavra encerra o nome (palavra comum, termo do domínio ou do sistema, verbo, dígito, rótulo).
+func (c *colhido) corta(ps []string) bool {
+	p := ps[0]
+	return slices.Contains(naoNome, p) || slices.Contains(termosDoDominio, p) || slices.Contains(palavrasDoCaco, p) ||
+		slices.Contains(verbosDeResponsavel, p) || slices.Contains(verbosComuns, p) || c.comecaRotulo(ps) ||
+		strings.IndexFunc(p, unicode.IsDigit) >= 0
 }
 
 // ehResponsavel: o nome casa, palavra a palavra, com um responsável devolvido; título e lista não provam responsável.

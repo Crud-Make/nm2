@@ -58,11 +58,41 @@ func TestConferir_ResponsavelPorContexto(t *testing.T) {
 		{"Se quiser, confira com o acervo.", false},
 		{"A lista Trabalhista tem 1 tarefa, com status em andamento.", false},
 		{"O sistema tem 2 tarefas.", false},
+		// gatilho fraco com nome minúsculo inventado (auditoria de qualidade e de segurança)
+		{"Há 2 tarefas, uma com joão pereira.", true},
+		{"Há 2 tarefas, uma com joão da silva.", true},
+		{"A c01 é do marcos pereira", true},
+		{"Há 2 tarefas, uma com Marcos Pereira.", true},
+		{"A c02 é da ana souza", false},
 	}
 	for _, k := range casos {
 		falhas := conferir(k.resposta, "quem cuida das tarefas?", c)
 		if temFalha(falhas, FalhaResponsavel) != k.falha {
 			t.Errorf("%q: falhas=%v, queria responsável=%v", k.resposta, falhas, k.falha)
+		}
+	}
+}
+
+// colhidoComTitulos: títulos com termo do domínio em maiúscula, que não são pessoa.
+func colhidoComTitulos(t *testing.T) *colhido {
+	t.Helper()
+	c := colhidoComposto(t)
+	c.guardar(ListarRegistros.Nome, json.RawMessage(`{"entidade":"clickup_tarefa"}`), ia.Resultado{Conteudo: `{"itens":[` +
+		`{"idExterno":"c03","titulo":"Tutela Antecipada","responsaveis":[],"linha":3},` +
+		`{"idExterno":"c04","titulo":"Pedido de Justiça Gratuita","responsaveis":[],"linha":4}],"total":2}`})
+	return c
+}
+
+func TestConferir_TermoDoDominioDepoisDeComNaoEPessoa(t *testing.T) {
+	c := colhidoComTitulos(t)
+	for _, r := range []string{"Há 2 tarefas, uma com Tutela Antecipada.", "Há 2 tarefas, uma com pedido de Justiça Gratuita."} {
+		if f := conferir(r, "x", c); temFalha(f, FalhaResponsavel) {
+			t.Errorf("título lido como pessoa: %q %v", r, f)
+		}
+	}
+	for _, r := range []string{"Há 2 tarefas, uma com Marcos Pereira.", "Há 2 tarefas, uma com joão pereira."} {
+		if f := conferir(r, "x", c); !temFalha(f, FalhaResponsavel) {
+			t.Errorf("nome inventado passou: %q %v", r, f)
 		}
 	}
 }
@@ -73,7 +103,9 @@ func TestConferir_NegaPessoaDaPergunta(t *testing.T) {
 	if f := conferir(certa, "quantas tarefas tem a Carla Dias?", c); temFalha(f, FalhaResponsavel) {
 		t.Errorf("ausência da pessoa perguntada barrada: %v", f)
 	}
-	for _, errada := range []string{"A c01 está com a Carla Dias.", "Não, a c01 está com a Carla Dias."} {
+	for _, errada := range []string{"A c01 está com a Carla Dias.", "Não, a c01 está com a Carla Dias.",
+		"Não encontrei divergência, a c01 está com Carla Dias.", "Não encontrei divergência, o responsável é Carla Dias.",
+		"Nenhuma outra pessoa: o responsável é Carla Dias", "Não encontrei divergência, uma com Carla Dias."} {
 		if f := conferir(errada, "quantas tarefas tem a Carla Dias?", c); !temFalha(f, FalhaResponsavel) {
 			t.Errorf("pessoa não devolvida passou: %q %v", errada, f)
 		}
@@ -95,13 +127,17 @@ func TestConferir_ListaComNegritoComecaFrase(t *testing.T) {
 
 func TestConferir_AnoNaPerguntaNaoEContagem(t *testing.T) {
 	c := colhidoComposto(t)
-	for _, errada := range []string{"Há 2025 tarefas?", "São 2025?", "Foram 2026 tarefas em março de 2026."} {
+	for _, errada := range []string{"Há 2025 tarefas?", "São 2025?", "Foram 2026 tarefas em março de 2026.",
+		"Seriam 2031 no espaço Trabalhista, confirma?", "As 2026 vencidas, ok?", "Seriam 2026 em março, ok?"} {
 		if f := conferir(errada, "x", c); !temFalha(f, FalhaNumero) {
 			t.Errorf("contagem inventada passou: %q %v", errada, f)
 		}
 	}
-	if f := conferir("Qual ano: 2025 ou 2026?", "x", c); temFalha(f, FalhaNumero) {
-		t.Errorf("ano de esclarecimento barrado: %v", f)
+	for _, certa := range []string{"Qual ano: 2025 ou 2026?", "Pode ser março de algum ano (ex.: 2025 ou 2026)?",
+		"Março de 2025?", "Você quis dizer em 2026?"} {
+		if f := conferir(certa, "x", c); temFalha(f, FalhaNumero) {
+			t.Errorf("ano de esclarecimento barrado: %q %v", certa, f)
+		}
 	}
 }
 
