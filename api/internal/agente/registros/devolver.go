@@ -117,6 +117,9 @@ func recusa(ctx context.Context, quem sessao.Identidade, ferramenta string, err 
 	case errors.Is(err, historico.ErrDesligada):
 		reg.Motivo = MotivoDesligada
 		frase = TextoDesligada + " Diga isso à pessoa."
+	case errors.Is(err, historico.ErrBaseAtualRestrita):
+		reg.Motivo = MotivoConsultaInvalida
+		frase = "As tarefas de hoje só podem ser consultadas por administradores até a área ser identificada. Diga isso à pessoa, sem número; a base histórica continua disponível."
 	case errors.Is(err, historico.ErrConsultaInvalida), errors.As(err, new(historico.ErrPedidoInvalido)):
 		reg.Motivo = MotivoConsultaInvalida
 		frase = "A consulta não vale como foi pedida (filtro, data ou campo fora do permitido); corrija a entrada sem inventar valor."

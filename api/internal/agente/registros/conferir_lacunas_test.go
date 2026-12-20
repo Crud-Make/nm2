@@ -102,3 +102,17 @@ func TestDeExtenso_Milhar(t *testing.T) {
 		}
 	}
 }
+
+// Base atual restrita: o Caco recebe a frase específica, sem número, e a conferência não aceita contagem.
+func TestRecusa_BaseAtualRestritaSemNumero(t *testing.T) {
+	ctx, _ := gravados(t)
+	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, historico.ErrBaseAtualRestrita)
+	if !r.Erro || !strings.Contains(r.Conteudo, "só podem ser consultadas por administradores") {
+		t.Fatalf("recusa da base atual: %q", r.Conteudo)
+	}
+	c := novoColhido()
+	c.guardar(ContarRegistros.Nome, nil, r)
+	if len(conferir("Hoje há 0 tarefas.", "quantas tarefas hoje?", c)) == 0 {
+		t.Fatal("aceitou número com a base atual recusada")
+	}
+}
