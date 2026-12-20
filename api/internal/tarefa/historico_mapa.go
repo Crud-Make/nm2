@@ -11,19 +11,19 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// TarefaDoMapa é a tarefa interna de um ID do ClickUp, o espaço onde ela está hoje e o cliente (inválido = sem).
-type TarefaDoMapa struct{ TarefaID, EspacoID, ClienteID pgtype.UUID }
+// DoMapa é a tarefa interna de um ID do ClickUp, o espaço onde ela está hoje e o cliente (inválido = sem).
+type DoMapa struct{ TarefaID, EspacoID, ClienteID pgtype.UUID }
 
 // TarefasDoMapa devolve, por ID do ClickUp com par no mapa e tarefa viva no tenant, a tarefa, o espaço e o cliente
 // (spec 094). ID sem par ou tarefa apagada não volta.
-func TarefasDoMapa(ctx context.Context, b Banco, tenant pgtype.UUID, ids []string) (map[string]TarefaDoMapa, error) {
+func TarefasDoMapa(ctx context.Context, b Banco, tenant pgtype.UUID, ids []string) (map[string]DoMapa, error) {
 	linhas, err := db.New(b).TarefasDoMapaClickUp(ctx, db.TarefasDoMapaClickUpParams{TenantID: tenant, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("tarefas do mapa: %w", err)
 	}
-	out := make(map[string]TarefaDoMapa, len(linhas))
+	out := make(map[string]DoMapa, len(linhas))
 	for _, l := range linhas {
-		out[l.IDExterno] = TarefaDoMapa{TarefaID: l.TarefaID, EspacoID: l.EspacoID, ClienteID: l.ClienteID}
+		out[l.IDExterno] = DoMapa{TarefaID: l.TarefaID, EspacoID: l.EspacoID, ClienteID: l.ClienteID}
 	}
 	return out, nil
 }
@@ -39,8 +39,8 @@ func EspacosVisiveis(ctx context.Context, b Banco, quem sessao.Identidade) ([]pg
 	return ids, nil
 }
 
-// TarefaAtual é uma tarefa de hoje vinda do ClickUp, como a base atual da consulta estruturada a lê.
-type TarefaAtual struct {
+// Atual é uma tarefa de hoje vinda do ClickUp, como a base atual da consulta estruturada a lê.
+type Atual struct {
 	IDExterno, Titulo, Espaco, Pasta, Lista, Status, Prioridade string
 	Responsaveis                                                []string
 	Prazo                                                       *time.Time
@@ -49,15 +49,15 @@ type TarefaAtual struct {
 }
 
 // TarefasAtuais devolve as tarefas vindas do ClickUp que a pessoa vê hoje, pela regra do espaço privado.
-func TarefasAtuais(ctx context.Context, b Banco, quem sessao.Identidade) ([]TarefaAtual, error) {
+func TarefasAtuais(ctx context.Context, b Banco, quem sessao.Identidade) ([]Atual, error) {
 	linhas, err := db.New(b).TarefasAtuaisDoClickUp(ctx, db.TarefasAtuaisDoClickUpParams{
 		TenantID: quem.TenantID, VePrivados: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("tarefas atuais do ClickUp: %w", err)
 	}
-	out := make([]TarefaAtual, 0, len(linhas))
+	out := make([]Atual, 0, len(linhas))
 	for _, l := range linhas {
-		t := TarefaAtual{IDExterno: l.IDExterno, Titulo: l.Titulo, Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista,
+		t := Atual{IDExterno: l.IDExterno, Titulo: l.Titulo, Espaco: l.Espaco, Pasta: l.Pasta, Lista: l.Lista,
 			Status: l.Status, Prioridade: l.Prioridade, Responsaveis: l.Responsaveis, TarefaID: l.TarefaID,
 			AtualizadaEm: l.AtualizadaEm.Time}
 		if l.Prazo.Valid {

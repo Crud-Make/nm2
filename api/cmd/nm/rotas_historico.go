@@ -54,7 +54,7 @@ func fontesDoHistorico(pool *pgxpool.Pool, base *conhecimento.Servico) historico
 	return historico.Fontes{
 		TarefasDoMapa: func(ctx context.Context, t pgtype.UUID, ids []string) (map[string]historico.TarefaDoMapa, error) {
 			m, err := tarefa.TarefasDoMapa(ctx, pool, t, ids)
-			return converterMapa(m, func(v tarefa.TarefaDoMapa) historico.TarefaDoMapa { return historico.TarefaDoMapa(v) }), err
+			return converterMapa(m, func(v tarefa.DoMapa) historico.TarefaDoMapa { return historico.TarefaDoMapa(v) }), err
 		},
 		EspacosVisiveis: func(ctx context.Context, quem sessao.Identidade) ([]pgtype.UUID, error) {
 			return tarefa.EspacosVisiveis(ctx, pool, quem)

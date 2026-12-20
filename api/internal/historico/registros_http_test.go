@@ -3,6 +3,7 @@ package historico
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -25,7 +26,7 @@ func chamarConsulta(t *testing.T, a *ambienteConsulta, quem sessao.Identidade, m
 	}
 	req := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpo))
 	if cookie {
-		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "token"})
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "token", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 	}
 	w := httptest.NewRecorder()
 	mux.ServeHTTP(w, req)
@@ -58,6 +59,12 @@ func TestRotasRegistros(t *testing.T) {
 	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"responsaveis"`) {
 		t.Fatalf("valores: %d %s", w.Code, w.Body)
 	}
+	conferirDesligada(t, a, corpo)
+}
+
+// conferirDesligada: com a chave do Caco desligada, as três rotas de consulta respondem 404.
+func conferirDesligada(t *testing.T, a *ambienteConsulta, corpo string) {
+	t.Helper()
 	a.ligada = false
 	for _, r := range [][3]string{{http.MethodPost, "/v1/historico/registros/contagem", corpo},
 		{http.MethodPost, "/v1/historico/registros/lista", corpo},
@@ -71,7 +78,7 @@ func TestRotasRegistros(t *testing.T) {
 func TestAmbiguoSoComCandidatosPermitidos(t *testing.T) {
 	a := novoAmbiente(t, 20)
 	_, err := a.m.Contar(t.Context(), a.equipe(), Consulta{Entidade: EntidadeTarefa, Filtros: Filtros{Listas: []string{"prazo"}}})
-	amb, ok := err.(ErrFiltroAmbiguo)
+	amb, ok := errors.AsType[ErrFiltroAmbiguo](err)
 	if !ok || amb.Campo != "listas" || len(amb.Candidatos) == 0 {
 		t.Fatalf("esperado ambíguo com candidatos: %v", err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/historico/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -57,6 +58,11 @@ func (m *Modulo) decidirHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
 	id, ok := idDoCaminho(w, r)
 	if !ok {
+		return
+	}
+	// fotografia de outro escritório dá 404 antes de ler o corpo (Security Gate entre tenants).
+	if _, err := m.lerFotografia(r.Context(), db.New(m.pool), quem.TenantID, id); err != nil {
+		m.falhar(w, r, "decidir fotografia", err)
 		return
 	}
 	var corpo struct {
