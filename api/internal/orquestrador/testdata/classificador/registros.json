@@ -14,5 +14,9 @@
   {"frase": "qual o procedimento interno para protocolar um recurso?", "dominio": "acervo"},
   {"frase": "resuma os comentários da tarefa de revisão do ClickUp", "dominio": "acervo"},
   {"frase": "o que significa o status 'aguardando perícia' que usávamos no ClickUp?", "dominio": "acervo"},
-  {"frase": "quem cuida das audiências trabalhistas no escritório?", "dominio": "acervo"}
+  {"frase": "quem cuida das audiências trabalhistas no escritório?", "dominio": "acervo"},
+  {"frase": "quantas tarefas da lista Benefício?", "dominio": "registros"},
+  {"frase": "quantas tarefas históricas da lista Trabalhista e o que diz o contrato da cliente Maria Silva?", "dominio": "registros"},
+  {"frase": "quantas tarefas abertas hoje e quantas havia no histórico do ClickUp?", "dominio": "registros"},
+  {"frase": "o que diz o contrato da cliente Maria Silva?", "dominio": "acervo"}
 ]
