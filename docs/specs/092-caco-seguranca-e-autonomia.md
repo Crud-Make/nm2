@@ -36,6 +36,7 @@ Mudar o teto não é feito pelo Caco nem por rota da API nesta fase (só migrati
 - Dado um cartão aceito, quando o conteúdo ou o destino mudar depois de proposto, então o aceite antigo não vale e pede novo.
 - Dado qualquer ferramenta de nível > teto (inclusive pedida pelo admin), então o despacho recusa, grava `negada` com motivo
   `nivel_bloqueado` e o Caco responde dizendo que não pode, por quê, e oferece a alternativa (minuta, proposta).
+- Na voz ao vivo, o "sim" falado depois de o Caco ler o resumo vale como o aceite do cartão (Thiago, 20/12/2026: "mantém o sim falado na voz").
 - Envio de mensagem/e-mail, protocolo, pagamento e exclusão: continuam fora de qualquer ferramenta do Caco.
 
 **Permissões (regra 1)**
