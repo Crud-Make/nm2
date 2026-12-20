@@ -15,8 +15,11 @@ var (
 	reDepoisDoNum = regexp.MustCompile(`\b` + reNumero + `\s+(?:\p{L}+\s+)?(` + palavrasDeQuantidade + `)\b`)
 	// palavrasDeQuantidade são os substantivos que fazem do número que vem antes uma contagem.
 	palavrasDeQuantidade = `tarefas?|registros?|itens|item|casos?|clientes?|processos?|pendencias?|demandas?|atividades?`
-	reNoTotal            = regexp.MustCompile(`\b(no total|ao todo|no geral|total geral|totaliza)`)
-	reFrase              = regexp.MustCompile(`[.!?;]+(?:\s|$)|\n`)
+	// reAnoEmContagem: número de 4 dígitos depois de artigo ou verbo de quantidade, sem palavra de quantidade ("as 2026
+	// vencidas", "seriam 2031 no espaço"): é contagem mesmo que coincida com o ano de uma data devolvida.
+	reAnoEmContagem = regexp.MustCompile(`\b(?:as|os|seriam|serao|foram|sao|ha|temos|existem)\s+((?:19|20)\d{2}|2100)(?:[\s,;!?)]|$)`)
+	reNoTotal       = regexp.MustCompile(`\b(no total|ao todo|no geral|total geral|totaliza)`)
+	reFrase         = regexp.MustCompile(`[.!?;]+(?:\s|$)|\n`)
 	// naoNome são as palavras que, logo depois de "com" ou "responsável", não são nome; também encerram um nome.
 	naoNome = strings.Fields(`o a os as um uma uns umas e de da do das dos que em no na nos nas para por pelo pela ao aos
 		ate como mas ou sem cada todos todas todo toda varios varias mais menos ele ela eles elas voce isso este esta esse
@@ -26,6 +29,15 @@ var (
 		situacao id ids relacao seguinte seguintes nenhum nenhuma outro outra outros outras sha256 sucesso base
 		numero numeros dado dados informacao informacoes certeza seguranca precisao exatidao consulta consultas
 		quem ninguem alguem`)
+	// termosDoDominio são substantivos comuns do escritório e do sistema: depois de "com" não abrem nome de pessoa
+	// ("com Tutela Antecipada", "com pedido de Justiça Gratuita", "com texto que não é data"). Ficam fora do dicionário
+	// de nomesSoltos: com maiúscula no meio da frase continuam conferidos contra o devolvido.
+	termosDoDominio = strings.Fields(`texto textos pedido pedidos tutela justica documento documentos sistema sistemas
+		processo acao acoes recurso recursos peticao audiencia sentenca contrato contratos arquivo arquivos planilha
+		acervo ferramenta tempo beneficio auxilio aposentadoria pericia revisao liminar urgencia cliente acordo
+		honorarios mandado intimacao citacao prova provas laudo etiqueta etiquetas urgente andamento concluida
+		concluidas pendente pendentes atraso acesso permissao direcao equipe administradores origem motivo causa
+		divergencia metadado metadados conferencia integridade reconciliacao conciliacao`)
 )
 
 func ordenarPorTamanho(ps []string) {
@@ -51,6 +63,11 @@ func normalizarLinhas(s string) string {
 func contagensConferem(t string, c *colhido) bool {
 	for _, f := range frases(t) {
 		doTotal := reNoTotal.MatchString(f)
+		for _, m := range reAnoEmContagem.FindAllStringSubmatch(f, -1) {
+			if !contagemDevolvida(m[1], doTotal, c) {
+				return false
+			}
+		}
 		for _, m := range reAntesDoNum.FindAllStringSubmatch(f, -1) {
 			if !contagemDevolvida(m[2], doTotal || strings.HasPrefix(m[1], "total"), c) {
 				return false
