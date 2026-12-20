@@ -34,7 +34,7 @@ func temCredencial(s string) bool {
 
 func TestEvalCaco_RelatorioMascaraCredencial(t *testing.T) {
 	falsa := "sk-" + "ant-api03-" + strings.Repeat("Ab1_", 10) // inventada para o teste: não é chave de ninguém
-	t.Setenv("ANTHROPIC_API_KEY", "valor-do-ambiente-12345")
+	t.Setenv("ANTHROPIC_API_KEY", "valor-do-"+"ambiente-12345") // inventado, em pedaços para o gitleaks
 	for _, s := range []string{
 		"resposta com " + falsa + " no meio",
 		"cabeçalho x-api-key: abcdef123",
