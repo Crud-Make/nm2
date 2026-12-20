@@ -7,7 +7,7 @@ import { Label } from "@/ui/label";
 import { useCarregarFotografia, type ResultadoDaCarga } from "../api/fotografias";
 import { CAMPOS_VAZIOS, validarCarga, type CamposDaCarga } from "../carga";
 import { numero } from "../formatacao";
-import { ProblemasPorLinha } from "./problemas-por-linha";
+import { CargaRecusada } from "./carga-recusada";
 
 export function CarregarFotografia({ aoCarregar }: { aoCarregar: (id: string) => void }) {
   const [campos, setCampos] = useState<CamposDaCarga>(CAMPOS_VAZIOS);
@@ -92,16 +92,7 @@ function Resultado({ r }: { r: ResultadoDaCarga }) {
           : "Este arquivo já estava carregado (mesmo SHA256). O relatório abaixo é o da versão existente."}
       </p>
     );
-  const f = r.relatorio.fotografia;
-  return (
-    <div role="alert" className="space-y-2">
-      <p className="text-sm text-destructive">
-        Fotografia rejeitada, nada foi gravado.{" "}
-        {f.motivo ?? `${numero(r.relatorio.problemas.length)} problema(s) no arquivo.`}
-      </p>
-      <ProblemasPorLinha problemas={r.relatorio.problemas} />
-    </div>
-  );
+  return <CargaRecusada r={r.relatorio} />;
 }
 
 interface PropsDoTexto {

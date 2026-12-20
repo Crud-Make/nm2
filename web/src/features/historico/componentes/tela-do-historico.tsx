@@ -8,12 +8,14 @@ import { ListaDeFotografias } from "./lista-de-fotografias";
 import { PermissoesDosRegistros } from "./permissoes-dos-registros";
 import { ReconciliacaoDaFotografia } from "./reconciliacao-da-fotografia";
 import { RelatorioDaFotografia } from "./relatorio-da-fotografia";
+import { RevisaoDosSanitizados } from "./revisao-dos-sanitizados";
 
-type Aba = "relatorio" | "permissoes" | "reconciliacao";
+type Aba = "relatorio" | "permissoes" | "revisao" | "reconciliacao";
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "relatorio", rotulo: "Relatório" },
   { aba: "permissoes", rotulo: "Permissões" },
+  { aba: "revisao", rotulo: "Revisão dos sanitizados" },
   { aba: "reconciliacao", rotulo: "Reconciliação" },
 ];
 
@@ -70,6 +72,7 @@ function FotografiaAberta({ id }: { id: string }) {
       </div>
       {aba === "relatorio" && <RelatorioDaFotografia id={id} />}
       {aba === "permissoes" && <PermissoesDosRegistros id={id} />}
+      {aba === "revisao" && <RevisaoDosSanitizados id={id} />}
       {aba === "reconciliacao" && <ReconciliacaoDaFotografia id={id} />}
     </Bloco>
   );

@@ -56,11 +56,12 @@ describe("PermissoesDosRegistros", () => {
     ]);
   });
 
-  it("identificada sem ID válido não envia", async () => {
+  it("identificada sem espaço escolhido não envia", async () => {
     servidor.use(
       http.get("*/v1/historico/fotografias/:id/permissoes", () =>
         HttpResponse.json({ itens: [registro], versaoPermissoes: 1 }),
       ),
+      http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [] })),
     );
     abrir();
     fireEvent.click(await screen.findByLabelText("Selecionar exemplo1"));
@@ -68,6 +69,6 @@ describe("PermissoesDosRegistros", () => {
       target: { value: "identificada" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Gravar permissões" }));
-    expect(screen.getByRole("alert").textContent).toContain("Espaço: informe o ID do NM");
+    expect(screen.getByRole("alert").textContent).toContain("Espaço: escolha na lista.");
   });
 });

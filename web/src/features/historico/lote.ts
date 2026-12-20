@@ -6,7 +6,8 @@ import { NOMES_DAS_DIMENSOES } from "./formatacao";
 
 export interface Edicao {
   estado: Dimensao["estado"];
-  valor: string; // espacoId ou clienteId
+  valor: string; // espacoId ou clienteId, escolhido no seletor
+  nome?: string; // o nome mostrado do espaço ou cliente escolhido
   areas: Area[];
   direcao: boolean;
 }
@@ -26,7 +27,7 @@ function dimensao(nome: NomeDaDimensao, e: Edicao): Dimensao | string {
     return e.areas.length > 0 ? { estado: e.estado, areas: e.areas } : "Marque ao menos uma área.";
   if (nome === "direcao") return { estado: e.estado, restritaDirecao: e.direcao };
   const valor = e.valor.trim();
-  if (!uuid.safeParse(valor).success) return `${rotulo}: informe o ID do NM (formato UUID).`;
+  if (!uuid.safeParse(valor).success) return `${rotulo}: escolha na lista.`;
   return nome === "espaco"
     ? { estado: e.estado, espacoId: valor }
     : { estado: e.estado, clienteId: valor };

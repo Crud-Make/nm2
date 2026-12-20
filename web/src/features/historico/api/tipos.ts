@@ -3,6 +3,8 @@ import type { components } from "@/api/esquema";
 // spec 094: tipos do contrato, só os usados pela tela
 export type Fotografia = components["schemas"]["FotografiaHistorica"];
 export type Relatorio = components["schemas"]["RelatorioFotografia"];
+export type RelatorioRejeitado = components["schemas"]["RelatorioRejeitado"];
+export type RegistroEmRevisao = components["schemas"]["RegistroEmRevisao"];
 export type Dimensao = components["schemas"]["DimensaoPermissao"];
 export type PermissaoDoRegistro = components["schemas"]["PermissaoRegistroHistorico"];
 export type Reconciliacao = components["schemas"]["Reconciliacao"];

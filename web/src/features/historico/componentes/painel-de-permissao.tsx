@@ -1,12 +1,13 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Input } from "@/ui/input";
 
 import type { Lote } from "../api/permissoes";
 import { AREAS, DIMENSOES, type Area, type Dimensao, type NomeDaDimensao } from "../api/tipos";
 import { ESTADOS_DA_DIMENSAO, NOMES_DAS_AREAS, NOMES_DAS_DIMENSOES } from "../formatacao";
 import { montarDimensoes, type Edicao, type Edicoes } from "../lote";
+import { SeletorDeCliente } from "./seletor-de-cliente";
+import { SeletorDeEspaco } from "./seletor-de-espaco";
 
 const ESTADOS: Dimensao["estado"][] = ["identificada", "liberada_admin", "nao_identificada"];
 
@@ -102,15 +103,12 @@ function Valor({ nome, edicao, aoMudar }: PropsDaLinha & { edicao: Edicao }) {
         Só a direção vê
       </label>
     );
-  const rotulo = `ID do ${NOMES_DAS_DIMENSOES[nome].toLowerCase()} no NM`;
-  return (
-    <Input
-      aria-label={rotulo}
-      placeholder={rotulo}
-      className="h-8 w-80 font-mono text-xs"
-      value={edicao.valor}
-      onChange={(e) => aoMudar({ ...edicao, valor: e.target.value })}
-    />
+  const escolher = (valor: string, nomeDoValor: string) =>
+    aoMudar({ ...edicao, valor, nome: nomeDoValor });
+  return nome === "espaco" ? (
+    <SeletorDeEspaco valor={edicao.valor} aoEscolher={escolher} />
+  ) : (
+    <SeletorDeCliente valor={edicao.valor} nome={edicao.nome} aoEscolher={escolher} />
   );
 }
 
