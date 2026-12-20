@@ -132,7 +132,8 @@ func (m *Modulo) contarHistorico(ctx context.Context, quem sessao.Identidade, c 
 	return saida, err
 }
 
-// resumo: o sha256 do arquivo original inteiro fica só com o admin (Thiago, 20/12/2026: MD5 e SHA256 com acesso restrito).
+// resumo: o sha256 do arquivo original inteiro fica só com o admin (Thiago, 20/12/2026: MD5 e SHA256 com acesso restrito);
+// a data de validação vai a todos.
 func resumo(f db.FotografiaHistorica, admin bool) *FotografiaDaConsulta {
 	r := &FotografiaDaConsulta{ID: f.ID.String(), Estado: f.Estado, Referencia: f.Referencia}
 	if admin {
@@ -140,6 +141,9 @@ func resumo(f db.FotografiaHistorica, admin bool) *FotografiaDaConsulta {
 	}
 	if f.DriveArquivoID.Valid {
 		r.DriveArquivoID = &f.DriveArquivoID.String
+	}
+	if f.ValidadaEm.Valid { // metadado de versão da base: vai a todo papel que consulta o histórico
+		r.ValidadaEm = &f.ValidadaEm.Time
 	}
 	return r
 }

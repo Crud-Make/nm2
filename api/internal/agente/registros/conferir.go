@@ -77,7 +77,7 @@ func conferir(textoComMarcas, pergunta string, c *colhido) []string {
 	semHash, okConta := contasConferem(semHashes(reOrdinal.ReplaceAllString(n, " "), c), c) // "1." de lista não é número
 	t, okHora := semHoras(semDevolvidos(semHash, c), c)
 	t, okData := semDatas(t, c)
-	if !okData || !okHora || !prazosRelativosConferem(n, c) {
+	if !okData || !okHora || !datasDitasConferem(n, c) {
 		falhas = append(falhas, FalhaData)
 	}
 	t = semAnosDePergunta(reOrdinal.ReplaceAllString(t, " "))

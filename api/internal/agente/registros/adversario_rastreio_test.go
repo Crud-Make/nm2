@@ -20,12 +20,22 @@ func (a *ambiente) sha(t *testing.T) string {
 	return n.Fotografia.Sha256
 }
 
+// validada é o trecho do rodapé com a data de validação da fotografia, como a equipe a recebe do módulo.
+func (a *ambiente) validada(t *testing.T) string {
+	t.Helper()
+	n := a.contar(t, a.atendente, historico.Consulta{})
+	if n.Fotografia == nil || n.Fotografia.ValidadaEm == nil {
+		t.Fatal("fotografia de referência sem validadaEm para a equipe")
+	}
+	return " · fotografia validada em " + n.Fotografia.ValidadaEm.In(fusoBrasilia).Format("02/01/2006")
+}
+
 func TestAdversario_Equivalencia_RodapeComFiltrosDaConsulta(t *testing.T) { // item 2
 	a := novoAmbiente(t)
 	got, rs := a.perguntar(t, a.atendente, "quantas BP em andamento?",
 		chamar(ContarRegistros.Nome, contarCom(`{"listas":["`+listaBP+`"],"status":["em andamento"]}`)), texto("São 3 tarefas."))
 	as := assinaturasDe(rs, ContarRegistros.Nome)
-	if len(as) != 1 || !strings.Contains(got, "filtros: listas="+listaBP+"; status=em andamento · total 3 · assinatura "+as[0][:12]) {
+	if len(as) != 1 || !strings.Contains(got, "filtros: listas="+listaBP+"; status=em andamento · total 3"+a.validada(t)+" · assinatura "+as[0][:12]) {
 		t.Fatalf("rodapé não é o da consulta:\n%s", got)
 	}
 }
@@ -40,8 +50,9 @@ func TestAdversario_Equivalencia_MesmoTotalNaoEMesmaConsulta(t *testing.T) { // 
 	if len(as) != 2 || as[0] == as[1] {
 		t.Fatalf("mesmo total com filtros diferentes deu a mesma assinatura: %v", as)
 	}
-	for _, parte := range []string{"[1] contar_registros · base histórica · filtros: listas=Trabalhista · total 2 · assinatura " + as[0][:12],
-		"[2] contar_registros · base histórica · filtros: listas=" + listaBP + "; status=concluída · total 2 · assinatura " + as[1][:12]} {
+	v := a.validada(t)
+	for _, parte := range []string{"[1] contar_registros · base histórica · filtros: listas=Trabalhista · total 2" + v + " · assinatura " + as[0][:12],
+		"[2] contar_registros · base histórica · filtros: listas=" + listaBP + "; status=concluída · total 2" + v + " · assinatura " + as[1][:12]} {
 		if !strings.Contains(got, parte) {
 			t.Fatalf("sem %q:\n%s", parte, got)
 		}
