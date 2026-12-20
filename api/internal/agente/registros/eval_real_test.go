@@ -127,7 +127,7 @@ func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval, blo
 		}
 		r.esperada = esperadaDe(v, p)
 		g := &gravador{m: m}
-		resp, err := New(a.m, g).ResponderEquipe(ctx, equipe.Pedido{Quem: quem,
+		resp, err := New(a.m, g).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Agora: agoraEval,
 			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
 		r.original, r.chamadas, r.registros, r.voltas, r.trocada = g.texto, g.chamadas, rs, g.voltas, trocadaDe(rs)
 		if err != nil {

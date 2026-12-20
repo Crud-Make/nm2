@@ -137,8 +137,15 @@ func (a *ambiente) aceitas(t *testing.T, quem sessao.Identidade, canon historico
 		out = append(out, vc)
 	}
 	for _, e := range a.executadas(t, quem, chs, rs) {
-		if e.v.assinatura != vc.assinatura && a.equivalente(t, quem, canon, vc, e, grupos) {
+		if e.v.assinatura == vc.assinatura {
+			continue
+		}
+		if a.equivalente(t, quem, canon, vc, e, grupos) {
 			out = append(out, e.v)
+		} else if g, ok := a.grupoEquivalente(t, quem, canon, vc, e); ok && !grupos {
+			x := e.v
+			x.grupo = &g
+			out = append(out, x)
 		}
 	}
 	return out

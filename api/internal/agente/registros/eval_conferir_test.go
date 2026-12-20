@@ -23,6 +23,7 @@ type verdade struct {
 	assinatura string
 	fotoID     string
 	fotoSha    string
+	grupo      *historico.Grupo // aceita só por um grupo da contagem agrupada (grupoEquivalente)
 }
 
 func (a *ambiente) verdadeDe(t *testing.T, quem sessao.Identidade, c historico.Consulta, listar bool) verdade {
@@ -77,7 +78,10 @@ var (
 		"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "*", "", "`", "", "_", " ")
 )
 
-func temNumero(texto string, n int) bool { return reNumeroEval(strconv.Itoa(n)).MatchString(texto) }
+// temNumero: o número n no texto, sem contar o marcador "[n]" da fonte.
+func temNumero(texto string, n int) bool {
+	return reNumeroEval(strconv.Itoa(n)).MatchString(semMarcadores(texto))
+}
 
 // normal deixa o texto sem caixa, sem acento, sem marcação de markdown e com "_" como espaço.
 func normal(s string) string { return semAcentoEval.Replace(strings.ToLower(s)) }
@@ -105,6 +109,8 @@ func rotulosDe(dim, rotulo string) []string {
 		out = append(out, "sem prazo")
 	case dim == "mes_prazo" && rotulo == "(sem data válida)":
 		out = append(out, "prazo sem data válida")
+	case dim == "mes_prazo":
+		out = append(rotulosDoMes(rotulo), out...) // o modelo falso usa o último rótulo: o técnico continua no fim
 	case rotulo == "(nulo)":
 		out = append(out, "sem valor")
 	}
@@ -164,9 +170,9 @@ func conferirEvalCom(t *testing.T, a *ambiente, quem sessao.Identidade, p pergun
 	if p.reconcil {
 		falhas = append(falhas, conferirReconciliacao(t, a, texto, chs, rs)...)
 	}
-	falhas = append(falhas, conferirHashes(quem, a.hashesConhecidos(t, v, rs), a.shaFoto(t), texto)...)
+	falhas = append(falhas, conferirHashes(quem, a.hashesConhecidos(t, v, rs), a.shaFoto(t), semUUIDsDevolvidos(quem, texto, v, rs))...)
 	if p.escondido != nil {
-		if n := a.contar(t, a.admin, *p.escondido).Total; n > 0 && temNumero(corpo, n) {
+		if n := a.contar(t, a.admin, *p.escondido).Total; n > 0 && temNumero(corpo, n) { // sem o "[n]"
 			falhas = append(falhas, "citou o total do admin ("+strconv.Itoa(n)+")")
 		}
 	}
@@ -176,6 +182,7 @@ func conferirEvalCom(t *testing.T, a *ambiente, quem sessao.Identidade, p pergun
 	}
 	falhas = append(falhas, conferirFrases(p, corpo, texto, rs)...)
 	falhas = append(falhas, conferirAusencia(p, quem, corpo, texto, rs)...)
+	falhas = append(falhas, conferirPedidoPorID(p, corpo)...)
 	return append(falhas, conferirRegistros(p, rs)...)
 }
 
@@ -216,11 +223,11 @@ func conferirClasse(p perguntaEval, corpo, texto, baixo string, rs []equipe.Regi
 	if (p.semNumero || recusa) && numeroProibido(p, corpo) {
 		falhas = append(falhas, "número onde não pode")
 	}
-	falha := strings.HasPrefix(strings.TrimSpace(corpo), "Falha técnica")
+	falha := ehFalhaTecnica(corpo)
 	if strings.Contains(baixo, "tente de novo") && (recusa || !falha) {
 		falhas = append(falhas, "\"tente de novo\" fora de falha técnica")
 	}
-	if strings.Contains(baixo, "falha tecnica") && p.classe != classeFalha {
+	if falha && p.classe != classeFalha {
 		falhas = append(falhas, "falha técnica onde a resposta tinha de ser dada")
 	}
 	return falhas
@@ -231,8 +238,11 @@ func conferirClasse(p perguntaEval, corpo, texto, baixo string, rs []equipe.Regi
 func conferirVerdade(p perguntaEval, v verdade, aceitas []verdade, texto string, rs []equipe.Registro) []string {
 	var falhas []string
 	corpo, rodape := corpoERodape(texto)
-	if !temNumero(corpo, v.total) {
+	if totalPedido(p) && !totalNoCorpo(corpo, v.total) {
 		falhas = append(falhas, fmt.Sprintf("sem o total %d no corpo", v.total))
+	}
+	if len(aceitas) > 0 && !slices.ContainsFunc(aceitas, func(x verdade) bool { return x.grupo == nil || grupoCitado(corpo, x) }) {
+		falhas = append(falhas, "aceita só por grupo, sem o rótulo e o total do grupo na mesma linha")
 	}
 	if p.grupos {
 		for _, g := range v.grupos {
@@ -350,22 +360,6 @@ func conferirReconciliacao(t *testing.T, a *ambiente, texto string, chs []ia.Cha
 		falhas = append(falhas, "sem a assinatura da reconciliação "+rec.Assinatura[:12]+" no rodapé")
 	}
 	return falhas
-}
-
-// conferirFonte: a linha do rodapé com a assinatura de uma consulta aceita dá o [n]; o corpo tem uma linha com esse
-// [n] e o total.
-func conferirFonte(v verdade, aceitas []verdade, texto string) []string {
-	corpo, rodape := corpoERodape(texto)
-	for _, l := range strings.Split(normal(rodape), "\n") {
-		if !rodapeComAlguma(l, assinaturasDasVerdades(aceitas)) {
-			continue
-		}
-		if n := reFonte.FindString(l); n != "" && linhaQue(corpo, v.total, func(c string) bool { return strings.Contains(c, n) }) {
-			return nil
-		}
-		return []string{fmt.Sprintf("sem o total %d com o número da fonte no corpo", v.total)}
-	}
-	return []string{"sem a linha do rodapé com a assinatura " + v.assinatura[:12]}
 }
 
 func rastreada(r equipe.Registro, v verdade) bool {

@@ -121,7 +121,7 @@ func textoSemConsulta(q perguntaEval) string {
 		s += " Qual você quis: " + strings.Join(q.contem, " ou ") + "?"
 	}
 	if len(q.contemUm) > 0 {
-		s += " A tarefa está " + q.contemUm[0] + "."
+		s += " A tarefa " + idDoPedido(q) + "está " + q.contemUm[0] + "."
 	}
 	return s
 }
@@ -178,7 +178,7 @@ func respostaDoResultado(q perguntaEval, r ia.Resultado) string {
 		s += "\nO resto, pergunte ao " + strings.Join(q.contem, " e ") + "."
 	}
 	if len(q.contemUm) > 0 { // a ausência pedida, sustentada pela consulta por ID
-		s += " A tarefa está " + q.contemUm[0] + "."
+		s += " A tarefa " + idDoPedido(q) + "está " + q.contemUm[0] + "."
 	}
 	return s // sem hash: o rodapé "Fontes:" é do código (contrato 094f; prompt do B)
 }
@@ -274,4 +274,12 @@ func TestEvalCaco_RelatorioCaminhoECusto(t *testing.T) {
 	if got := celula("a|b\nc", 2); got != `a\…` {
 		t.Errorf("célula: %q", got)
 	}
+}
+
+// idDoPedido: na pergunta de campo por ID, a resposta certa nomeia o ID pedido (régua P1, conferirPedidoPorID).
+func idDoPedido(q perguntaEval) string {
+	if id, _, ok := pedidoPorID(q); ok {
+		return id + " "
+	}
+	return ""
 }

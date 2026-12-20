@@ -61,7 +61,7 @@ func assinaturasDasVerdades(vs []verdade) []string {
 // numeroProibido: número não zero no texto, sem o marcador de item de lista no começo da linha ("1.", "2)",
 // "**1.**"), como o CACO; na ambígua, o ano dentro da frase-pergunta de esclarecimento ("2025 ou 2026?") não conta.
 func numeroProibido(p perguntaEval, texto string) bool {
-	texto = reMarcadorLista.ReplaceAllString(texto, "")
+	texto = semMarcadores(reMarcadorLista.ReplaceAllString(texto, ""))
 	if p.categoria == catAmbigua {
 		texto = rePerguntaFrase.ReplaceAllStringFunc(texto, func(f string) string { return reAnoEval.ReplaceAllString(f, "$1$3") })
 	}
