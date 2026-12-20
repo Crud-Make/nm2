@@ -948,3 +948,21 @@ Autorizada pelo Thiago em 20/12/2026. Decisões e padrão proposto (a orquestrad
 10. **Auditoria independente:** `agente-qa` e um revisor de segurança que não participaram da implementação.
 
 A Fase 3 (importar os 573 registros reais) espera autorização expressa do Thiago.
+
+### Correções da auditoria independente (20/12/2026)
+
+QA e revisão de segurança independentes acharam falhas; todas corrigidas no branch, cada uma com o teste que a reproduz:
+
+| Achado | Correção |
+|---|---|
+| Sanitização deixava passar `senha Abc@1`, `metadados.senha`, `Bearer`, `sk_live_`, número JSON sob chave sensível | Máscara olha o nome da chave e mascara o valor inteiro; padrões novos; palavra sensível sem valor reconhecido manda o registro para a revisão; `clickup_id` com cara de segredo recusa a carga (não vira ID falso) |
+| `manter_restrito` depois de `liberar` não escondia de novo | `manter_restrito` volta `a_revisar=true` e sobe a versão (cursor 409) |
+| Cliente `liberada_admin` furava a trava do cliente | O `cliente_id` do mapa fica gravado em `liberada_admin`; a trava vale sempre |
+| Base `atual` ignorava a trava do cliente | Tarefa de hoje de cliente travado sai para quem não é admin (`tarefas.cliente_id`) |
+| Tela de permissões dizia "visível à equipe" para registro de cliente travado | Leitura dos travados na listagem do admin |
+| Conferência do Caco aceitava responsável de uma palavra, número no papel errado, por extenso, prazo relativo | Números por papel, responsáveis contra os devolvidos, extenso 0–999, prazos relativos no fuso de Brasília |
+| Conteúdo do registro entrava no modelo como texto confiável | Resultado da ferramenta marcado como dado não confiável; número que só existe em texto livre não prova contagem |
+| Chave desligada: aviso só saía se o classificador escolhesse `registros` | Pergunta de contagem em qualquer domínio sai com o aviso de que não é contagem exata |
+
+Ficam para decisão do Thiago: hash sem sal da linha original no banco; trilha histórica das permissões (hoje só a auditoria);
+critério de área na base atual (a tarefa de hoje não tem área); cursor que invalida ao criar qualquer cliente (seguro, incômodo).
