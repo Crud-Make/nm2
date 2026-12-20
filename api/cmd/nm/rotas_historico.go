@@ -46,7 +46,14 @@ func moduloHistorico(cfg config.Config, pool *pgxpool.Pool, base *conhecimento.S
 		return nil, err
 	}
 	chave := agente.NovaConsultaEstruturada(pool, nil)
-	return historico.New(pool, c, cfg.MidiaDir, fontesDoHistorico(pool, base), chave.Ligada, orquestrador.AuditorHistorico(pool)), nil
+	m := historico.New(pool, c, cfg.MidiaDir, fontesDoHistorico(pool, base), chave.Ligada, orquestrador.AuditorHistorico(pool))
+	// sem a chave do HMAC as rotas sobem e só a carga recusa (spec 094); o erro não leva a chave
+	if len(cfg.HistoricoHMACChave) > 0 {
+		if err := m.UsarChaveHMAC(cfg.HistoricoHMACChave); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
 }
 
 // fontesDoHistorico adapta as leituras de tarefa, controladoria e conhecimento aos tipos do historico (decisão 003:19:
