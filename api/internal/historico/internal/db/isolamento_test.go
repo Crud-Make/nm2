@@ -142,15 +142,7 @@ func TestVersaoEReferencia(t *testing.T) {
 	ctx := t.Context()
 	a, foto := fotografiaDeTeste(t, pool, novoSha(t, pool))
 
-	if v, err := q.SubirVersaoPermissoes(ctx, SubirVersaoPermissoesParams{TenantID: a, Esperada: 0}); err != nil || v != 1 {
-		t.Fatalf("primeira versão: %d (%v)", v, err)
-	}
-	if _, err := q.SubirVersaoPermissoes(ctx, SubirVersaoPermissoesParams{TenantID: a, Esperada: 0}); err == nil {
-		t.Fatal("subiu a partir de uma versão velha")
-	}
-	if v, err := q.LerVersaoPermissoes(ctx, a); err != nil || v != 1 {
-		t.Fatalf("ler versão: %d (%v)", v, err)
-	}
+	conferirVersao(t, q, a)
 
 	ref := TornarReferenciaParams{TenantID: a, ID: foto, Fonte: "clickup", Entidade: "tarefa"}
 	if n, err := q.TornarReferencia(ctx, ref); err != nil || n != 0 {
@@ -176,4 +168,25 @@ func novoSha(t *testing.T, pool *pgxpool.Pool) string {
 		t.Fatal(err)
 	}
 	return sha
+}
+
+// A versão sobe 0 -> 1 -> 2, sempre só a partir da esperada.
+func conferirVersao(t *testing.T, q *Queries, a pgtype.UUID) {
+	t.Helper()
+	ctx := t.Context()
+	if v, err := q.SubirVersaoPermissoes(ctx, SubirVersaoPermissoesParams{TenantID: a, Esperada: 0}); err != nil || v != 1 {
+		t.Fatalf("primeira versão: %d (%v)", v, err)
+	}
+	if _, err := q.SubirVersaoPermissoes(ctx, SubirVersaoPermissoesParams{TenantID: a, Esperada: 0}); err == nil {
+		t.Fatal("subiu a partir de uma versão velha")
+	}
+	if v, err := q.LerVersaoPermissoes(ctx, a); err != nil || v != 1 {
+		t.Fatalf("ler versão: %d (%v)", v, err)
+	}
+	if v, err := q.SubirVersaoPermissoes(ctx, SubirVersaoPermissoesParams{TenantID: a, Esperada: 1}); err != nil || v != 2 {
+		t.Fatalf("segunda versão: %d (%v)", v, err)
+	}
+	if _, err := q.SubirVersaoPermissoes(ctx, SubirVersaoPermissoesParams{TenantID: a, Esperada: 1}); err == nil {
+		t.Fatal("subiu de novo a partir da 1")
+	}
 }

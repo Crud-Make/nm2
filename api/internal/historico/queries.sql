@@ -326,8 +326,10 @@ ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET
 
 -- name: SubirVersaoPermissoes :one
 -- Sobe a versão só se ainda é a esperada (0 = sem linha). Sem linha devolvida: outra validação passou na frente.
+-- Com a linha existindo, o SELECT gera uma linha para cair no conflito, e o UPDATE só passa com a versão esperada.
 INSERT INTO versoes_permissoes_historicas AS v (tenant_id, versao)
-SELECT @tenant_id, 1 WHERE @esperada::bigint = 0
+SELECT @tenant_id, 1
+WHERE @esperada::bigint = 0 OR EXISTS (SELECT 1 FROM versoes_permissoes_historicas WHERE tenant_id = @tenant_id)
 ON CONFLICT (tenant_id) DO UPDATE SET versao = v.versao + 1 WHERE v.versao = @esperada::bigint
 RETURNING versao;
 
