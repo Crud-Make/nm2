@@ -155,3 +155,38 @@ func TestReconciliarQuatroCategoriasSemMudarNada(t *testing.T) {
 		t.Errorf("atendente reconciliou: %v", err)
 	}
 }
+
+// O PUT recusa cliente que não está entre os válidos do escritório e espaço que o admin não vê; fonte não ligada recusa
+// também (falha fechada), nunca pula a conferência. Cliente válido passa.
+func TestValidarPermissoesRecusaReferenciaInvalida(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	a := permDeTesteEscritorio(t, pool)
+	var valido, fora pgtype.UUID
+	if err := pool.QueryRow(ctx, `SELECT uuidv7(), uuidv7()`).Scan(&valido, &fora); err != nil {
+		t.Fatal(err)
+	}
+	var aud []Auditoria
+	m := permDeTesteModulo(pool, &aud)
+	m.fontes.ClientesValidos = func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return []pgtype.UUID{valido}, nil }
+	cliente := func(id pgtype.UUID) LotePermissoes {
+		return LotePermissoes{IDsExternos: []string{"r1"}, Cliente: &DimensaoPermissao{Estado: Identificada, ClienteID: id}}
+	}
+	var inval ErrPedidoInvalido
+	if _, err := m.ValidarPermissoes(ctx, a.adm, a.foto, cliente(fora)); !errors.As(err, &inval) || inval.Motivo != "cliente não encontrado" {
+		t.Fatalf("cliente de fora = %v", err)
+	}
+	if res, err := m.ValidarPermissoes(ctx, a.adm, a.foto, cliente(valido)); err != nil || res.Atualizados != 1 {
+		t.Fatalf("cliente válido = %+v (%v)", res, err)
+	}
+	sem := New(pool, nil, "", Fontes{}, nil, nil)
+	espaco := LotePermissoes{IDsExternos: []string{"r1"}, VersaoPermissoes: 1, Espaco: &DimensaoPermissao{Estado: Identificada, EspacoID: valido}}
+	for nome, l := range map[string]LotePermissoes{"cliente": cliente(valido), "espaço": espaco} {
+		if _, err := sem.ValidarPermissoes(ctx, a.adm, a.foto, l); !errors.Is(err, errFonteAusente) {
+			t.Errorf("%s com fonte nil = %v, quero recusa", nome, err)
+		}
+	}
+	if pg, err := m.ListarPermissoes(ctx, a.adm, a.foto, "", "", 50); err != nil || pg.VersaoPermissoes != 1 {
+		t.Fatalf("as recusas mexeram na versão: %+v (%v)", pg, err)
+	}
+}
