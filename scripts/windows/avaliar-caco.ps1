@@ -74,7 +74,8 @@ try {
     [IO.File]::WriteAllText($chave, $texto, (New-Object Text.UTF8Encoding($false)))
     $texto = $null
     Write-Host 'Rodando a avaliação (a primeira vez baixa as imagens e pode levar uns 10 minutos)...'
-    docker compose -f $compose up --abort-on-container-exit --exit-code-from avaliacao
+    Derrubar # banco novo e isolado: nada de container nem banco de uma rodada anterior
+    docker compose -f $compose up --force-recreate --abort-on-container-exit --exit-code-from avaliacao
     $resultado = $LASTEXITCODE
 } finally {
     # a chave sai primeiro e é conferida, mesmo que o Docker falhe depois
