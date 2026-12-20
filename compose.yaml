@@ -5,7 +5,7 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: nm
-      POSTGRES_PASSWORD: nm-local
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-nm-local}
       POSTGRES_DB: nm
     ports:
       - "127.0.0.1:5432:5432"
@@ -29,7 +29,7 @@ services:
       AUTHENTICATION_API_KEY: ${EVOLUTION_API_KEY:-} # vem do .env; a API usa a mesma
       DATABASE_ENABLED: "true"
       DATABASE_PROVIDER: postgresql
-      DATABASE_CONNECTION_URI: postgresql://nm:nm-local@postgres:5432/evolution?schema=public
+      DATABASE_CONNECTION_URI: postgresql://nm:${POSTGRES_PASSWORD:-nm-local}@postgres:5432/evolution?schema=public
       DATABASE_CONNECTION_CLIENT_NAME: nm2
       CACHE_REDIS_ENABLED: "false"
       CACHE_LOCAL_ENABLED: "true"

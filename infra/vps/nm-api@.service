@@ -9,6 +9,9 @@ WorkingDirectory=%h/nm2
 EnvironmentFile=%h/nm2/.env
 # o .env traz ENDERECO e o EnvironmentFile venceria o Environment=: a porta da cor vai pelo env na linha de comando
 ExecStart=/usr/bin/env ENDERECO=127.0.0.1:%i %h/nm2/.local/nm-%i servidor
+# a API não alcança o backup nem a config do rclone (spec 092); o .env ela só lê
+InaccessiblePaths=-/home/nm-backup
+ReadOnlyPaths=%h/nm2/.env
 Restart=on-failure
 RestartSec=5
 TimeoutStopSec=150

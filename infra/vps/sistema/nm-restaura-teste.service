@@ -1,0 +1,9 @@
+# Restauração de teste semanal (spec 092): o último dump num banco descartável; falhou, o unit fica "failed".
+[Unit]
+Description=NM 2.0: teste de restauração do backup
+
+[Service]
+Type=oneshot
+User=nm-backup
+Environment=PATH=/usr/local/bin:/usr/bin
+ExecStart=/home/nm/nm2/scripts/restaura-teste.sh

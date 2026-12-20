@@ -1,0 +1,12 @@
+# Backup diário (decisão 011, spec 092): unit do sistema, roda como nm-backup (a API, usuário nm, não alcança a pasta
+# nem a config do rclone). Postgres em ~nm-backup/backups (guarda 7) e, com rclone configurado, banco e mídias no Drive.
+[Unit]
+Description=NM 2.0: backup do Postgres
+
+[Service]
+Type=oneshot
+User=nm-backup
+Environment=PATH=/usr/local/bin:/usr/bin
+# MIDIA_DIR vem do .env da API (lido pelo systemd como root; o nm-backup não lê o arquivo)
+EnvironmentFile=/home/nm/nm2/.env
+ExecStart=/home/nm/nm2/scripts/backup-vps.sh

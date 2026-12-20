@@ -1,8 +1,0 @@
-# Backup diário (decisão 011): Postgres em ~/backups (guarda 7) e, com rclone configurado, banco e mídias no Google Drive.
-[Unit]
-Description=NM 2.0: backup do Postgres
-
-[Service]
-Type=oneshot
-Environment=PATH=/usr/local/bin:/usr/bin
-ExecStart=%h/nm2/scripts/backup-vps.sh
