@@ -4,7 +4,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useFotografias } from "../api/fotografias";
 import type { Fotografia } from "../api/tipos";
-import { dataEHora, ESTADOS, numero } from "../formatacao";
+import { dataEHora, ESTADOS, nomeDoUsuario, numero } from "../formatacao";
 
 interface Props {
   aberta: string | undefined;
@@ -73,7 +73,7 @@ function Linha({ f, aberta, aoAbrir }: { f: Fotografia; aberta: boolean; aoAbrir
         {f.sha256.slice(0, 12)}
       </td>
       <td className="py-1.5 pr-3 tabular-nums">{dataEHora(f.criadaEm)}</td>
-      <td className="py-1.5">{f.carregadaPor ?? "—"}</td>
+      <td className="py-1.5">{nomeDoUsuario(f.carregadaPor, f.carregadaPorNome)}</td>
     </tr>
   );
 }

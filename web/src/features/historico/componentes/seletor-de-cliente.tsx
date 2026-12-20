@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
 import { MAXIMO_DE_CLIENTES, useClientes } from "../api/seletores";
+import { AvisoDeTravado } from "./aviso-de-travado";
 
 const ESPERA_MS = 300;
 
@@ -76,7 +77,7 @@ function Resultados({ busca, aoEscolher }: { busca: string; aoEscolher: Props["a
 }
 
 interface PropsDaLista {
-  itens: { id: string; nome: string }[];
+  itens: { id: string; nome: string; processamentoAutorizado?: boolean }[];
   total: number;
   aoEscolher: Props["aoEscolher"];
 }
@@ -93,6 +94,7 @@ function ListaDeClientes({ itens, total, aoEscolher }: PropsDaLista) {
               onClick={() => aoEscolher(c.id, c.nome)}
             >
               {c.nome}
+              {c.processamentoAutorizado === false && <AvisoDeTravado />}
             </button>
           </li>
         ))}

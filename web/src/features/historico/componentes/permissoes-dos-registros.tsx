@@ -7,6 +7,7 @@ import { usePermissoes, useSalvarPermissoes, type Lote } from "../api/permissoes
 import type { Situacao } from "../api/tipos";
 import { usePaginas } from "../paginas";
 import { Filtro } from "./filtro";
+import { HistoricoDePermissoes } from "./historico-de-permissoes";
 import { NavegacaoDePaginas } from "./navegacao-de-paginas";
 import { PainelDePermissao } from "./painel-de-permissao";
 import { TabelaDePermissoes } from "./tabela-de-permissoes";
@@ -25,6 +26,16 @@ const AVISO = "Registro com alguma dimensão não identificada fica visível só
 type Dimensoes = Omit<Lote, "idsExternos" | "versaoPermissoes">;
 
 export function PermissoesDosRegistros({ id }: { id: string }) {
+  const [registro, setRegistro] = useState<string>();
+  return (
+    <div className="space-y-3">
+      <Registros id={id} aoVerHistorico={setRegistro} />
+      <HistoricoDePermissoes id={id} registro={registro} aoFiltrar={setRegistro} />
+    </div>
+  );
+}
+
+function Registros({ id, aoVerHistorico }: { id: string; aoVerHistorico: (r: string) => void }) {
   const [situacao, setSituacao] = useState<Situacao>();
   const [selecao, setSelecao] = useState<ReadonlySet<string>>(new Set());
   const paginas = usePaginas();
@@ -49,7 +60,7 @@ export function PermissoesDosRegistros({ id }: { id: string }) {
         valor={situacao}
         aoEscolher={filtrar}
       />
-      <Conteudo lista={lista} paginas={paginas} selecao={selecao} aoSelecionar={setSelecao} />
+      <Conteudo {...{ lista, paginas, selecao, aoVerHistorico }} aoSelecionar={setSelecao} />
       <Selecao
         quantos={selecao.size}
         aoLimpar={() => setSelecao(new Set())}
@@ -69,9 +80,10 @@ interface PropsDoConteudo {
   paginas: ReturnType<typeof usePaginas>;
   selecao: ReadonlySet<string>;
   aoSelecionar: (s: ReadonlySet<string>) => void;
+  aoVerHistorico: (idExterno: string) => void;
 }
 
-function Conteudo({ lista, paginas, selecao, aoSelecionar }: PropsDoConteudo) {
+function Conteudo({ lista, paginas, selecao, aoSelecionar, aoVerHistorico }: PropsDoConteudo) {
   return lista.isPending ? (
     <Carregando rotulo="Lendo as permissões">
       <Esqueleto className="h-40 w-full" />
@@ -87,6 +99,7 @@ function Conteudo({ lista, paginas, selecao, aoSelecionar }: PropsDoConteudo) {
         selecao={selecao}
         aoSelecionar={aoSelecionar}
         maximo={MAXIMO_DO_LOTE}
+        aoVerHistorico={aoVerHistorico}
       />
       <NavegacaoDePaginas
         paginas={paginas}

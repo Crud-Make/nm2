@@ -14,6 +14,8 @@ export const chavesDoHistorico = {
   fotografias: ["historico", "fotografias"] as const,
   relatorio: (id: string) => ["historico", "fotografias", id] as const,
   permissoes: (id: string) => ["historico", "permissoes", id] as const,
+  // debaixo de permissoes: gravar permissões ou uma revisão invalida o histórico junto
+  eventos: (id: string) => ["historico", "permissoes", id, "eventos"] as const,
   reconciliacao: (id: string) => ["historico", "reconciliacao", id] as const,
   chave: ["historico", "chave"] as const,
 };

@@ -51,11 +51,22 @@ export const NOMES_DAS_CATEGORIAS: Record<Categoria, string> = {
   metadado_divergente: "Dado diferente do atual",
 };
 
-// o valor de uma dimensão como ela foi registrada; sem valor, só o estado conta
-export function valorDaDimensao(nome: NomeDaDimensao, d: Dimensao): string {
+// nome de quem agiu; o id nunca aparece: sem id é "—", id sem nome é usuário que não existe mais
+export function nomeDoUsuario(id: string | null | undefined, nome: string | null | undefined) {
+  if (nome != null && nome !== "") return nome;
+  return id == null ? "—" : "usuário removido";
+}
+
+export interface NomesGravados {
+  espacoNome?: string | null;
+  clienteNome?: string | null;
+}
+
+// o valor de uma dimensão como ela foi registrada; sem valor, só o estado conta; espaço e cliente pelo nome
+export function valorDaDimensao(nome: NomeDaDimensao, d: Dimensao, nomes: NomesGravados): string {
   if (d.estado !== "identificada") return "";
-  if (nome === "espaco") return d.espacoId ?? "";
-  if (nome === "cliente") return d.clienteId ?? "";
+  if (nome === "espaco") return nomes.espacoNome ?? "espaço apagado";
+  if (nome === "cliente") return nomes.clienteNome ?? "cliente excluído";
   if (nome === "area") return (d.areas ?? []).map((a) => NOMES_DAS_AREAS[a]).join(", ");
   return d.restritaDirecao === true ? "Só direção" : "Toda a equipe";
 }
