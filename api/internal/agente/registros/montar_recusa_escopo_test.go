@@ -59,7 +59,8 @@ func ausenciaComBaseNegada(t *testing.T, pergunta, historica, textoModelo string
 	a := novoAmbiente(t)
 	got, _ := a.perguntar(t, a.atendente, pergunta, chamar(ValoresDosFiltros.Nome, historica),
 		chamar(ValoresDosFiltros.Nome, `{"entidade":"clickup_tarefa","base":"atual"}`), texto(textoModelo))
-	if !strings.HasPrefix(got, PrefixoSemInformacao) || !strings.HasSuffix(got, "\n\n"+FraseSemPermissaoBaseAtual) {
+	abre := strings.HasPrefix(got, PrefixoSemInformacao) || strings.HasPrefix(got, FraseValoresListados)
+	if !abre || !strings.HasSuffix(got, "\n\n"+FraseSemPermissaoBaseAtual) {
 		t.Fatalf("ausência da histórica com a base atual negada:\n%s", got)
 	}
 	semVazamento(t, got)
@@ -75,7 +76,7 @@ func TestRecusaEscopo_21_12_NaoLocalizadaNaoNegaOutraFonte(t *testing.T) {
 		texto("Sem informação: o campo número do processo não existe nos registros do ClickUp. Se esse dado estiver em "+
 			"algum documento, você pode perguntar ao acervo; não sei se ele está lá.\n\nA tarefa c02 foi encontrada na "+
 			"base histórica [2], no espaço Jurídico, pasta Casos, lista Benefício Previdenciário. Na base atual ela não apareceu."))
-	if strings.Contains(got, "não foi localizada") || !strings.HasPrefix(got, FraseCampoInexistente("")) {
+	if strings.Contains(got, "não foi localizada") || !strings.HasPrefix(got, PrefixoCampoInexistente) {
 		t.Fatalf("não localizada onde outra fonte trouxe a tarefa:\n%s", got)
 	}
 }

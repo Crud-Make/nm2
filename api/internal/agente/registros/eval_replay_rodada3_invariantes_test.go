@@ -211,15 +211,9 @@ func faltando(final string, fatos []string) []string {
 // pendentesP0: violações de (i) e (ii) que o código atual ainda tem (seção 23). Cada uma tem de continuar falhando
 // enquanto estiver aqui; quando a correção do P0 entrar, o teste manda tirá-la, e daí em diante exige o certo.
 var pendentesP0 = map[string]string{
-	"i:45#30":  "a recusa \"Sem informação\" da base atual vence as duas fontes históricas (total 1, c10) e o rodapé some",
 	"i:45#31":  "a montada diz \"não há Ana Souza\" sem dizer que só a base atual foi consultada (ela tem 5 no histórico)",
 	"i:R3#29":  "o modelo disse \"c04 não tem prazo\" e a conferência aceitou; a fonte devolveu prazoTextoNaoData",
-	"i:R3#31":  "os status de valores_dos_filtros são descartados e a montada diz \"não confirmei\"",
-	"i:R3#32":  "os responsáveis de valores_dos_filtros são descartados e a montada diz \"não confirmei\"",
-	"ii:45#30": "a recusa da base atual substitui a resposta inteira: some o total 1 e as duas assinaturas históricas",
 	"ii:45#44": "a recusa do rastreio (acessório) substitui o total 8 e a assinatura da contagem",
-	"ii:21#14": "a recusa da base atual substitui o que valores_dos_filtros trouxe (só o espaço Jurídico)",
-	"ii:R3#20": "a recusa da base atual substitui o que valores_dos_filtros trouxe (Ana Souza e Bruno Lima)",
 }
 
 // (i) a final nunca nega o que uma fonte do pedido trouxe; (ii) com fonte válida e recusa secundária, a final mantém

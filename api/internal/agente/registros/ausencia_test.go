@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode"
 
 	"github.com/Crud-Make/nm2/api/internal/historico"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -61,11 +62,16 @@ func reconciliou(c *colhido) {
 
 func temRodape(t string) bool { return strings.Contains(t, "\n"+TituloFontes+"\n") }
 
-// 45#29: só valores_dos_filtros, sem fonte e sem recusa: não houve falha técnica, o nome não foi confirmado.
+// soValoresSemNumero: a montada de só valores_dos_filtros (P0.2) lista os valores lidos, sem contagem nem número.
+func soValoresSemNumero(s string) bool {
+	return strings.HasPrefix(s, FraseValoresListados) && strings.IndexFunc(s, unicode.IsDigit) < 0
+}
+
+// 45#29: só valores_dos_filtros, sem fonte e sem recusa: não houve falha técnica; lista os valores, sem contagem.
 func TestAusencia_45_29_NomeNaoConfirmado(t *testing.T) {
 	c := colhidoCom(t, pediuValores, pediuValores)
 	got := final(t, sessao.Admin, textoRodada2(t, 45, 29), c)
-	if got != FraseNomeNaoConfirmado || strings.Contains(got, "Tributário") {
+	if !soValoresSemNumero(got) || strings.Contains(got, "Tributário") {
 		t.Fatalf("got %q", got)
 	}
 }

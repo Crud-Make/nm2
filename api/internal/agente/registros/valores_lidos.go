@@ -126,8 +126,9 @@ func ValoresListados(texto string, c *colhido) string {
 					vs = append(vs, e)
 				}
 			}
-			if len(vs) > 0 {
-				linhas = append(linhas, "- "+d.rotulo+" ("+baseExibida(v.base, v.base)+"): "+strings.Join(vs, "; "))
+			l := "- " + d.rotulo + " (" + baseExibida(v.base, v.base) + "): " + strings.Join(vs, "; ")
+			if len(vs) > 0 && !slices.Contains(linhas, l) { // a mesma leitura repetida não duplica a linha
+				linhas = append(linhas, l)
 			}
 		}
 	}

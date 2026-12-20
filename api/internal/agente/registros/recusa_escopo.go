@@ -109,12 +109,13 @@ func juntarRecusas(texto string, c *colhido) string {
 	return strings.Join(slices.DeleteFunc(partes, func(s string) bool { return s == "" }), "\n\n")
 }
 
-// montarComPermissao: com só a base atual negada, a ausência concluída das fontes válidas, sem número, vem primeiro e
-// a recusa da base depois (casos 21#14 e R3#20); qualquer outra resposta é só a recusa de permissão.
+// montarComPermissao: com só a base atual negada, a ausência concluída das fontes válidas (ou a lista dos valores
+// lidos), sem número, vem primeiro e a recusa da base depois (casos 21#14 e R3#20); qualquer outra resposta é só a recusa de permissão.
 func montarComPermissao(corpo string, c *colhido) string {
 	if c.soBaseNegada() && (c.teveResultado() || len(c.rotulos) > 0) {
 		f := montarDasFontes(corpo, c)
-		if strings.HasPrefix(f, PrefixoSemInformacao) && strings.IndexFunc(f, unicode.IsDigit) < 0 {
+		semNumero := strings.IndexFunc(f, unicode.IsDigit) < 0
+		if semNumero && (strings.HasPrefix(f, PrefixoSemInformacao) || strings.HasPrefix(f, FraseValoresListados)) {
 			return juntarRecusas(f, c)
 		}
 	}

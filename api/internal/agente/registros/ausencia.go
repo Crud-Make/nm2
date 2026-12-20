@@ -119,6 +119,9 @@ func fraseDeAusencia(texto string, c *colhido) string {
 	case strings.HasPrefix(n, normalizar(PrefixoCampoInexistente)) || livre:
 		return FraseCampoInexistente(campoPedido) + " " + FraseAcervo
 	}
+	if l := ValoresListados(texto, c); l != "" {
+		return l
+	}
 	return FraseNomeNaoConfirmado
 }
 

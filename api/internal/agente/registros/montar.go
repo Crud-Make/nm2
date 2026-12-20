@@ -136,6 +136,9 @@ func montarDasFontes(corpo string, c *colhido) string {
 	case c.ambiguo():
 		return FraseAmbiguo
 	case c.chamou:
+		if l := ValoresListados(corpo, c); l != "" {
+			return l
+		}
 		return FraseNomeNaoConfirmado
 	}
 	var blocos []string
