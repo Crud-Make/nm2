@@ -5119,7 +5119,9 @@ components:
             idsDistintos: { type: integer }
             motivo: { type: [string, "null"] }
             carregadaPor: { type: [string, "null"] }
+            carregadaPorNome: { type: [string, "null"], description: "nome do usuário; nulo se o usuário não existe mais" }
             validadaPor: { type: [string, "null"] }
+            validadaPorNome: { type: [string, "null"] }
             criadaEm: { type: string, format: date-time }
             validadaEm: { type: [string, "null"], format: date-time }
     RelatorioFotografia:
@@ -5170,6 +5172,7 @@ components:
             decisao: { type: string, enum: [liberar, manter_restrito] }
             motivo: { type: string }
             por: { type: string, format: uuid }
+            porNome: { type: [string, "null"], description: "nome do usuário; nulo se o usuário não existe mais" }
             em: { type: string, format: date-time }
     DimensaoPermissao:
       type: object
@@ -5193,7 +5196,34 @@ components:
         visivelAEquipe: { type: boolean, description: "falso se alguma dimensão está nao_identificada" }
         aRevisar: { type: boolean }
         validadaPor: { type: [string, "null"] }
+        validadaPorNome: { type: [string, "null"] }
         validadaEm: { type: [string, "null"], format: date-time }
+        espacoNome: { type: [string, "null"], description: "nome do espaço gravado; nulo se não identificado ou apagado" }
+        clienteNome: { type: [string, "null"], description: "nome do cliente gravado; nulo se não identificado ou excluído" }
+        clienteTravado: { type: boolean, description: "o cliente gravado está com processamento travado: só admin vê o registro" }
+    EventoPermissaoHistorica:
+      type: object
+      description: "Uma mudança de permissão de um registro; gravada sem poder ser alterada (spec 094, Fase 2 complementar)"
+      required: [id, idExterno, origem, depois, versaoPermissoes, por, em]
+      properties:
+        id: { type: string, format: uuid }
+        idExterno: { type: string }
+        origem: { type: string, enum: [validacao_lote, revisao_liberar, revisao_manter_restrito] }
+        antes: { oneOf: [{ $ref: "#/components/schemas/RetratoPermissaoHistorica" }, { type: "null" }] }
+        depois: { $ref: "#/components/schemas/RetratoPermissaoHistorica" }
+        versaoPermissoes: { type: integer }
+        por: { type: string, format: uuid }
+        porNome: { type: [string, "null"] }
+        em: { type: string, format: date-time }
+    RetratoPermissaoHistorica:
+      type: object
+      required: [espaco, area, cliente, direcao, aRevisar]
+      properties:
+        espaco: { $ref: "#/components/schemas/DimensaoPermissao" }
+        area: { $ref: "#/components/schemas/DimensaoPermissao" }
+        cliente: { $ref: "#/components/schemas/DimensaoPermissao" }
+        direcao: { $ref: "#/components/schemas/DimensaoPermissao" }
+        aRevisar: { type: boolean }
     Reconciliacao:
       type: object
       required: [resumo, itens, assinatura]
@@ -25600,6 +25630,31 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias/{id}/permissoes/eventos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarEventosPermissoesHistoricas
+      summary: "Histórico das mudanças de permissão dos registros da fotografia, do mais novo ao mais antigo; só leitura (spec 094, Fase 2 complementar)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "trilha de auditoria das permissões é da direção (spec 094)"
+      parameters:
+        - { name: idExterno, in: query, required: false, schema: { type: string, minLength: 1, maxLength: 40 } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 1000 } }
+        - { name: tamanho, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Eventos de permissão, content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/EventoPermissaoHistorica" } }, proximoCursor: { type: string } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/historico/fotografias/{id}/revisao:
     parameters:
