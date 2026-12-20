@@ -20,9 +20,12 @@ var (
 	reFrase              = regexp.MustCompile(`[.!?;]+(?:\s|$)|\n`)
 	reNomeResp           = `(\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3})`
 	reResponsavel        = []*regexp.Regexp{
-		regexp.MustCompile(`\bresponsave(?:l|is)(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp),
+		regexp.MustCompile(`\bresponsave(?:l|is)(?:[ \t]+(?:pel[ao]s?|d[ao]s?)[ \t]+[\p{L}\p{N}_-]+)?` +
+			`(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp),
 		regexp.MustCompile(`\batribuid[ao]s?[ \t]+(?:a|ao|para)[ \t]+` + reNomeResp),
 		regexp.MustCompile(`\b(?:a cargo de|sob responsabilidade de|cuidad[ao]s? por|com)[ \t]+` + reNomeResp),
+		// "a c01 é do Marcos": só no fim da frase, para "é da lista X, com Ana" não virar nome.
+		regexp.MustCompile(`\be d[ao]s?[ \t]+` + reNomeResp + `[ \t]*$`),
 	}
 	// naoNome são as palavras que, logo depois de "com" ou "responsável", não são nome; também encerram um nome.
 	naoNome = strings.Fields(`o a os as um uma uns umas e de da do das dos que em no na nos nas para por pelo pela ao aos
@@ -89,16 +92,23 @@ func contagemDevolvida(s string, doTotal bool, c *colhido) bool {
 // "Ana Souza", "com Ana Lima" não. Depois de "com" ou "responsável", palavra comum (prazo, status, o, a) ou de um
 // espaço, lista ou status devolvido não é nome; "com Ana Souza e Joana" confere os dois nomes.
 func responsaveisConferem(t string, c *colhido) bool {
-	for _, re := range reResponsavel {
-		for _, m := range re.FindAllStringSubmatch(t, -1) {
-			for _, nome := range nomesDoCandidato(m[1], c) {
-				if !slices.ContainsFunc(c.responsaveis, func(r string) bool { return casaNome(nome, strings.Fields(r)) }) {
-					return false
+	for _, f := range frases(t) {
+		for _, re := range reResponsavel {
+			for _, m := range re.FindAllStringSubmatch(f, -1) {
+				for _, nome := range nomesDoCandidato(m[1], c) {
+					if !c.ehResponsavel(nome) {
+						return false
+					}
 				}
 			}
 		}
 	}
 	return true
+}
+
+// ehResponsavel: o nome casa, palavra a palavra, com um responsável devolvido; título e lista não provam responsável.
+func (c *colhido) ehResponsavel(nome []string) bool {
+	return slices.ContainsFunc(c.responsaveis, func(r string) bool { return casaNome(nome, strings.Fields(r)) })
 }
 
 // nomesDoCandidato separa o candidato em "e" e devolve cada nome não vazio.
@@ -118,16 +128,17 @@ func nomesDoCandidato(s string, c *colhido) [][]string {
 	return nomes
 }
 
-// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, verbo comum, rótulo devolvido
-// ou dígito; se começa com uma delas, não é nome.
+// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, verbo comum, dígito ou no
+// começo de um rótulo devolvido inteiro ("com Trabalhista"); se começa com uma delas, não é nome. Palavra solta de um
+// rótulo não corta: "com Marcos" é nome mesmo com a lista "Equipe Marcos".
 func palavrasDoNome(ps []string, c *colhido) []string {
 	var nome []string
 	for len(ps) > 1 && slices.Contains([]string{"o", "a", "os", "as"}, ps[0]) {
 		ps = ps[1:]
 	}
-	for _, p := range ps {
+	for i, p := range ps {
 		if slices.Contains(naoNome, p) || slices.Contains(verbosDeResponsavel, p) || slices.Contains(verbosComuns, p) ||
-			c.ehRotulo(p) || strings.IndexFunc(p, unicode.IsDigit) >= 0 {
+			c.comecaRotulo(ps[i:]) || strings.IndexFunc(p, unicode.IsDigit) >= 0 {
 			break
 		}
 		nome = append(nome, p)
