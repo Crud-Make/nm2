@@ -3,6 +3,9 @@
 # Uso: TEST_DATABASE_URL=postgres://...@127.0.0.1:PORTA/nm_teste NM_EVAL_CACO_CHAVE=... NM_EVAL_CLASSIFICADOR_CHAVE=... scripts/eval-caco-registros.sh
 # Regra do banco: o host tem de ser 127.0.0.1, localhost ou ::1, e o nome do banco tem de conter "test", "eval" ou "f2";
 # qualquer outro (produção, staging, IP remoto) é recusado. Nunca use chave de produção: só a chave de teste.
+# Chave com segurança (sessão na nuvem): a chave de teste fica salva como segredo de rede do ambiente para
+# api.anthropic.com, no cabeçalho x-api-key, e o proxy a injeta; aqui vai só um marcador (NM_EVAL_CACO_CHAVE=via-proxy),
+# então a chave nunca passa por variável, arquivo, log ou chat. Chave com cara de chave real na variável é recusada.
 set -euo pipefail
 
 url="${TEST_DATABASE_URL:-}"
@@ -22,6 +25,11 @@ if [[ -z "${NM_EVAL_CACO_CHAVE:-}" && -z "${NM_EVAL_CLASSIFICADOR_CHAVE:-}" ]]; 
   echo "sem NM_EVAL_CACO_CHAVE nem NM_EVAL_CLASSIFICADOR_CHAVE: nada a rodar" >&2; exit 2
 fi
 
+for v in NM_EVAL_CACO_CHAVE NM_EVAL_CLASSIFICADOR_CHAVE; do
+  if [[ "${!v:-}" == sk-* ]]; then
+    echo "recusado: $v traz uma chave; salve-a como segredo de rede de api.anthropic.com e use $v=via-proxy" >&2; exit 2
+  fi
+done
 cd "$(dirname "$0")/../api"
 export TEST_DATABASE_URL
 unset CI
