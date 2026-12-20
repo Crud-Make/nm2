@@ -140,7 +140,12 @@ func revisaoConferirAuditoria(t *testing.T, aud []Auditoria) {
 	if aud[0].Resultado != "negada" || aud[1].Resultado != "negada" || aud[2].Resultado != "recusada" || aud[5].Resultado != "recusada" {
 		t.Errorf("recusas: %+v", aud[:3])
 	}
-	ok, velha := aud[7], aud[8]
+	conferirAuditoriaDaDecisao(t, aud[7], aud[8])
+}
+
+// a decisão gravada audita decisão e quantidades, sem o motivo; o 409 sai como recusada.
+func conferirAuditoriaDaDecisao(t *testing.T, ok, velha Auditoria) {
+	t.Helper()
 	var p map[string]any
 	if err := json.Unmarshal(ok.Parametros, &p); err != nil || ok.Ferramenta != "revisar_registros_historicos" ||
 		ok.Resultado != "ok" || ok.Itens != 1 || p["decisao"] != "liberar" || p["ignorados"] != 1.0 || p["motivo"] != nil {

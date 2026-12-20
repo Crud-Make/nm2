@@ -105,6 +105,15 @@ func conferirListagensDepoisDoLote(t *testing.T, m *Modulo, a, b permEscritorio)
 	if err != nil || pg.VersaoPermissoes != 1 || len(pg.Itens) != 1 || !pg.Itens[0].VisivelAEquipe || pg.Itens[0].ValidadaPor == nil {
 		t.Fatalf("liberados = %+v (%v); a versão velha mexeu no espaço?", pg, err)
 	}
+	if pb, err := m.ListarPermissoes(ctx, b.adm, b.foto, "", "", 50); err != nil || pb.VersaoPermissoes != 0 || len(pb.Itens) != 3 {
+		t.Fatalf("B = %+v (%v): a versão do B subiu com a do A?", pb, err)
+	}
+	conferirRestritosPaginados(t, m, a)
+}
+
+func conferirRestritosPaginados(t *testing.T, m *Modulo, a permEscritorio) {
+	t.Helper()
+	ctx := t.Context()
 	p1, err := m.ListarPermissoes(ctx, a.adm, a.foto, "restrito", "", 1)
 	if err != nil || len(p1.Itens) != 1 || p1.Itens[0].IDExterno != "r2" || p1.ProximoCursor == "" {
 		t.Fatalf("restritos p1 = %+v (%v)", p1, err)
@@ -112,9 +121,6 @@ func conferirListagensDepoisDoLote(t *testing.T, m *Modulo, a, b permEscritorio)
 	p2, err := m.ListarPermissoes(ctx, a.adm, a.foto, "restrito", p1.ProximoCursor, 1)
 	if err != nil || len(p2.Itens) != 1 || p2.Itens[0].IDExterno != "r3" || p2.ProximoCursor != "" || p2.Itens[0].VisivelAEquipe {
 		t.Fatalf("restritos p2 = %+v (%v)", p2, err)
-	}
-	if pb, err := m.ListarPermissoes(ctx, b.adm, b.foto, "", "", 50); err != nil || pb.VersaoPermissoes != 0 || len(pb.Itens) != 3 {
-		t.Fatalf("B = %+v (%v): a versão do B subiu com a do A?", pb, err)
 	}
 }
 

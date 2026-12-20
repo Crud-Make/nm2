@@ -45,12 +45,7 @@ func TestRevisaoMudaAVisibilidadeSoAoLiberar(t *testing.T) {
 	if err != nil || r.Revisados != 1 || r.VersaoPermissoes != 1 {
 		t.Fatalf("manter_restrito = %+v (%v)", r, err)
 	}
-	if ids := a.idsDaEquipe(t); slices.Contains(ids, "t007") {
-		t.Fatalf("manter_restrito liberou: %v", ids)
-	}
-	if _, err := a.m.Listar(ctx, a.equipe(), Consulta{Entidade: EntidadeTarefa, Tamanho: 1, Cursor: pg.ProximoCursor}); !errors.Is(err, ErrPermissoesMudaram) {
-		t.Fatalf("cursor aberto depois da revisão = %v, quero 409", err)
-	}
+	conferirManterRestrito(t, a, pg.ProximoCursor)
 	r, err = a.m.Revisar(ctx, a.revisor(), a.foto, PedidoRevisao{IDsExternos: []string{"t007", "t008", "zz"},
 		Decisao: DecisaoLiberar, Motivo: "conferido sem credencial", VersaoPermissoes: 1})
 	if err != nil || r.Revisados != 2 || r.ignorados != 1 || r.VersaoPermissoes != 2 {
@@ -63,6 +58,18 @@ func TestRevisaoMudaAVisibilidadeSoAoLiberar(t *testing.T) {
 		t.Fatalf("depois de liberar: equipe vê %v", ids)
 	}
 	conferirRevisaoRecusada(t, a)
+}
+
+// manter_restrito não muda a visibilidade, mas sobe a versão: o cursor aberto antes dá 409.
+func conferirManterRestrito(t *testing.T, a *ambienteConsulta, cursor string) {
+	t.Helper()
+	if ids := a.idsDaEquipe(t); slices.Contains(ids, "t007") {
+		t.Fatalf("manter_restrito liberou: %v", ids)
+	}
+	c := Consulta{Entidade: EntidadeTarefa, Tamanho: 1, Cursor: cursor}
+	if _, err := a.m.Listar(t.Context(), a.equipe(), c); !errors.Is(err, ErrPermissoesMudaram) {
+		t.Fatalf("cursor aberto depois da revisão = %v, quero 409", err)
+	}
 }
 
 func conferirRevisaoRecusada(t *testing.T, a *ambienteConsulta) {
