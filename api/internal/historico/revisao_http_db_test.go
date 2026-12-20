@@ -84,7 +84,7 @@ func TestRotasRevisaoSegurancaSemVazarCredencial(t *testing.T) {
 	if strings.Contains(registro, motivoComDadoPessoal) {
 		t.Error("o motivo da revisão foi para o log ou a auditoria")
 	}
-	if !strings.Contains(corpos.String(), `"campo":"metadados_parciais.lista[1]","valorSanitizado":"token sk: [CREDENCIAL_REMOVIDA]"`) ||
+	if !strings.Contains(corpos.String(), `"campo":"metadados_parciais.lista[1]","valorSanitizado":"token [CREDENCIAL_REMOVIDA]"`) ||
 		!strings.Contains(corpos.String(), `"campo":"caminho_que_nao_existe","valorSanitizado":null`) {
 		t.Errorf("trechos fora do esperado: %s", corpos.String())
 	}
