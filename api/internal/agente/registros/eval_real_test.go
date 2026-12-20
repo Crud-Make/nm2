@@ -32,7 +32,7 @@ type resultadoEval struct {
 	numero           int
 	quem             string
 	esperada, obtida string
-	bloco            string   // "45" (roteiro) ou "21" (cenários novos)
+	bloco            string   // "45" (roteiro), "21" (cenários novos) ou "R3" (bloco da rodada 3)
 	original         string   // texto final do modelo, antes da conferência do Caco
 	falhasOriginal   []string // o texto do modelo com o rodapé do código, conferido pela mesma régua
 	trocada          []string // falhas gravadas pelo conferir_resposta quando a resposta foi trocada (nil: não trocou)
@@ -149,12 +149,13 @@ func TestEvalCacoRegistrosComProvedor(t *testing.T) {
 	}
 	a := novoAmbiente(t)
 	m := ia.NovoAnthropic(chaveFixaCaco(chave), &http.Client{})
-	todas66 := append(avaliarCaco(t, a, m), avaliarLista(t, a, m, perguntasHoldout, "21")...)
-	if len(todas66) != 66 {
-		t.Fatalf("rodou %d perguntas, queria 66 (45 + 21)", len(todas66))
+	rs := append(avaliarCaco(t, a, m), avaliarLista(t, a, m, perguntasHoldout, "21")...)
+	rs = append(rs, avaliarRodada3(t, a, m)...) // rodada 3: o bloco novo depois das 66, que não mudam
+	if quer := 66 + totalR3(); len(rs) != quer {
+		t.Fatalf("rodou %d perguntas, queria %d (45 + 21 + %d)", len(rs), quer, totalR3())
 	}
-	gravarRelatorio(t, os.Getenv(envRelatorio), relatorio(todas66))
-	if cs := criticasFalhas(todas66); len(cs) > 0 {
+	gravarRelatorio(t, os.Getenv(envRelatorio), relatorio(rs))
+	if cs := criticasFalhas(rs); len(cs) > 0 {
 		t.Errorf("meta de 100%% nas críticas NÃO atingida: %d críticas falharam na resposta final (ver o relatório)", len(cs))
 	}
 }
