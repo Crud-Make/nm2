@@ -22,6 +22,7 @@ type ambienteConsulta struct {
 	tenant, foto      pgtype.UUID
 	e1, e2, c1, c2    pgtype.UUID
 	visiveis, travado []pgtype.UUID
+	validos           []pgtype.UUID
 	linhas            []linhaConsulta
 	ligada            bool
 	auditorias        []Auditoria
@@ -65,7 +66,7 @@ func novoAmbiente(t *testing.T, n int) *ambienteConsulta {
 		t.Fatal(err)
 	}
 	a.foto = a.novaFotografia(t, n, true)
-	a.visiveis, a.travado = []pgtype.UUID{a.e1}, []pgtype.UUID{a.c1}
+	a.visiveis, a.travado, a.validos = []pgtype.UUID{a.e1}, []pgtype.UUID{a.c1}, []pgtype.UUID{a.c1, a.c2}
 	a.m = New(a.pool, cifraDeTeste(t), t.TempDir(), a.fontes(), func(context.Context, pgtype.UUID) (bool, error) {
 		return a.ligada, nil
 	}, func(_ context.Context, _ sessao.Identidade, au Auditoria) { a.auditorias = append(a.auditorias, au) })
@@ -140,6 +141,7 @@ func (a *ambienteConsulta) fontes() Fontes {
 	return Fontes{
 		EspacosVisiveis:  func(context.Context, sessao.Identidade) ([]pgtype.UUID, error) { return a.visiveis, nil },
 		ClientesTravados: func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return a.travado, nil },
+		ClientesValidos:  func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return a.validos, nil },
 		TarefasDoMapa: func(context.Context, pgtype.UUID, []string) (map[string]TarefaDoMapa, error) {
 			return map[string]TarefaDoMapa{}, nil
 		},

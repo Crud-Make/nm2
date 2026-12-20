@@ -14,13 +14,14 @@ import (
 // prazoFonte limita cada leitura de outro módulo; nenhuma roda com a transação da consulta aberta.
 const prazoFonte = 10 * time.Second
 
-// lerEscopo lê a cada chamada o que a pessoa vê agora: espaços visíveis, áreas e clientes travados.
+// lerEscopo lê a cada chamada o que a pessoa vê agora: espaços visíveis, áreas, clientes travados e
+// clientes válidos. Fonte nil ou com erro fecha a consulta de quem não é admin.
 func (m *Modulo) lerEscopo(ctx context.Context, quem sessao.Identidade) (escopo, error) {
 	if quem.Papel == sessao.Admin {
 		return escopo{admin: true}, nil
 	}
 	e := escopo{areas: slices.Clone(quem.Areas)}
-	if m.fontes.EspacosVisiveis == nil || m.fontes.ClientesTravados == nil {
+	if m.fontes.EspacosVisiveis == nil || m.fontes.ClientesTravados == nil || m.fontes.ClientesValidos == nil {
 		return escopo{}, fmt.Errorf("escopo: fontes não ligadas")
 	}
 	cctx, cancelar := context.WithTimeout(ctx, prazoFonte)
@@ -31,6 +32,9 @@ func (m *Modulo) lerEscopo(ctx context.Context, quem sessao.Identidade) (escopo,
 	}
 	if e.travados, err = m.fontes.ClientesTravados(cctx, quem.TenantID); err != nil {
 		return escopo{}, fmt.Errorf("clientes travados: %w", err)
+	}
+	if e.validos, err = m.fontes.ClientesValidos(cctx, quem.TenantID); err != nil {
+		return escopo{}, fmt.Errorf("clientes válidos: %w", err)
 	}
 	return e, nil
 }

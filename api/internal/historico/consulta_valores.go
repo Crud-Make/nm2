@@ -37,7 +37,7 @@ func (m *Modulo) ValoresDosFiltros(ctx context.Context, quem sessao.Identidade, 
 	err = m.naFotografia(ctx, quem.TenantID, fotografia, esc, func(l leitura) error {
 		linhas, err := l.q.ValoresDosFiltrosHistoricos(ctx, db.ValoresDosFiltrosHistoricosParams{TenantID: l.foto.TenantID,
 			FotografiaID: l.foto.ID, EhAdmin: esc.admin, EspacosVisiveis: naoNulos(esc.espacos),
-			AreasUsuario: naoNulos(esc.areas), ClientesTravados: naoNulos(esc.travados)})
+			AreasUsuario: naoNulos(esc.areas), ClientesTravados: naoNulos(esc.travados), ClientesValidos: naoNulos(esc.validos)})
 		if err != nil {
 			return fmt.Errorf("valores dos filtros: %w", err)
 		}

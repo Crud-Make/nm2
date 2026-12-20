@@ -150,11 +150,19 @@ func TestCursorPresoAPermissoesEFotografia(t *testing.T) {
 		t.Fatalf("primeira página: %v", err)
 	}
 	c.Cursor = p.ProximoCursor
-	// cliente travado depois da primeira página: some sem 409 (não muda escopo nem versão).
+	// travar, destravar ou excluir um cliente depois da primeira página muda o escopo: 409 (spec 094, Fase 2, item 2).
 	a.travado = []pgtype.UUID{a.c1, a.c2}
-	p2, err := a.m.Listar(t.Context(), a.equipe(), c)
-	if err != nil || p2.Total != len(a.visiveisAEquipe())-4 {
-		t.Fatalf("travar cliente entre páginas: total %d, %v", p2.Total, err)
+	if _, err := a.m.Listar(t.Context(), a.equipe(), c); !errors.Is(err, ErrPermissoesMudaram) {
+		t.Fatalf("travar cliente entre páginas: %v", err)
+	}
+	a.travado = []pgtype.UUID{a.c1}
+	a.validos = []pgtype.UUID{a.c1}
+	if _, err := a.m.Listar(t.Context(), a.equipe(), c); !errors.Is(err, ErrPermissoesMudaram) {
+		t.Fatalf("excluir cliente entre páginas: %v", err)
+	}
+	a.validos = []pgtype.UUID{a.c2, a.c1} // mesma lista em outra ordem: o cursor segue
+	if _, err := a.m.Listar(t.Context(), a.equipe(), c); err != nil {
+		t.Fatalf("mesma lista em outra ordem: %v", err)
 	}
 	a.visiveis = nil
 	if _, err := a.m.Listar(t.Context(), a.equipe(), c); !errors.Is(err, ErrPermissoesMudaram) {
