@@ -39,7 +39,7 @@ func (s *sanitizado) percorrer(caminho string, v any) any {
 			s.campos = append(s.campos, caminho)
 		}
 		// spec 094, Fase 2: algo mascarado, ou o nome de uma credencial sem valor reconhecido, só depois da revisão do admin
-		s.aRevisar = s.aRevisar || entropia || limpo != t || palavraSensivel.MatchString(t)
+		s.aRevisar = s.aRevisar || entropia || limpo != t || palavraSensivel.MatchString(normalizar(t))
 		return limpo
 	case []any:
 		for i, item := range t {
@@ -75,16 +75,33 @@ func (s *sanitizado) objeto(caminho string, m map[string]any) map[string]any {
 }
 
 // mascarar aplica a máscara do acervo, os padrões e, por fim, troca palavra longa de alta entropia (diz true: a linha
-// vai para revisão).
+// vai para revisão). Se o texto normalizado (largura total, leet, letras separadas) esconder mais, vale o normalizado.
 func mascarar(texto string) (string, bool) {
-	return mascararPadroes(conhecimento.MascararCredenciais(texto))
+	limpo, entropia := mascararBruto(texto)
+	if n := normalizar(texto); n != texto {
+		if ln, en := mascararBruto(n); marcas(ln) > marcas(limpo) || en && !entropia {
+			return ln, en
+		}
+	}
+	return limpo, entropia
+}
+
+// mascararBruto é o mascarar sem a normalização; a chave de serviço sai antes da máscara do acervo.
+func mascararBruto(texto string) (string, bool) {
+	return mascararPadroes(conhecimento.MascararCredenciais(trocar(chavesServico, texto)))
+}
+
+// trocar aplica os padrões na ordem.
+func trocar(lista []troca, t string) string {
+	for _, p := range lista {
+		t = p.re.ReplaceAllString(t, p.troc)
+	}
+	return t
 }
 
 // mascararPadroes é o mascarar sem a máscara do acervo, que troca "PIN-123" e serve mal a um ID.
 func mascararPadroes(t string) (string, bool) {
-	for _, p := range padroes {
-		t = p.re.ReplaceAllString(t, p.troc)
-	}
+	t = trocar(padroes, trocar(chavesServico, t))
 	entropia := false
 	t = candidatoSegredo.ReplaceAllStringFunc(t, func(w string) string {
 		if !pareceSegredo(w) {
@@ -103,6 +120,9 @@ func pareceSegredo(w string) bool {
 	}
 	if !strings.ContainsAny(w, "0123456789") || strings.ToLower(w) == w && strings.ToUpper(w) == w {
 		return false
+	}
+	if hexLongo.MatchString(w) {
+		return true
 	}
 	freq := map[rune]float64{}
 	for _, r := range w {
