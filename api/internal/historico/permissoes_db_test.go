@@ -93,10 +93,27 @@ func TestValidarPermissoesSobeVersaoERecusaVersaoVelha(t *testing.T) {
 	if _, err := m.ValidarPermissoes(ctx, a.adm, a.foto, alheio); !errors.As(err, &inval) {
 		t.Fatalf("espaço de fora do escritório aceito: %v", err)
 	}
+	conferirListagensDepoisDoLote(t, m, a, b)
+}
+
+// conferirListagensDepoisDoLote: a versão velha não mexeu em nada, a paginação dos restritos anda por ID e o B fica
+// com a própria versão.
+func conferirListagensDepoisDoLote(t *testing.T, m *Modulo, a, b permEscritorio) {
+	t.Helper()
+	ctx := t.Context()
 	pg, err := m.ListarPermissoes(ctx, a.adm, a.foto, "liberado", "", 50)
 	if err != nil || pg.VersaoPermissoes != 1 || len(pg.Itens) != 1 || !pg.Itens[0].VisivelAEquipe || pg.Itens[0].ValidadaPor == nil {
 		t.Fatalf("liberados = %+v (%v); a versão velha mexeu no espaço?", pg, err)
 	}
+	if pb, err := m.ListarPermissoes(ctx, b.adm, b.foto, "", "", 50); err != nil || pb.VersaoPermissoes != 0 || len(pb.Itens) != 3 {
+		t.Fatalf("B = %+v (%v): a versão do B subiu com a do A?", pb, err)
+	}
+	conferirRestritosPaginados(t, m, a)
+}
+
+func conferirRestritosPaginados(t *testing.T, m *Modulo, a permEscritorio) {
+	t.Helper()
+	ctx := t.Context()
 	p1, err := m.ListarPermissoes(ctx, a.adm, a.foto, "restrito", "", 1)
 	if err != nil || len(p1.Itens) != 1 || p1.Itens[0].IDExterno != "r2" || p1.ProximoCursor == "" {
 		t.Fatalf("restritos p1 = %+v (%v)", p1, err)
@@ -104,9 +121,6 @@ func TestValidarPermissoesSobeVersaoERecusaVersaoVelha(t *testing.T) {
 	p2, err := m.ListarPermissoes(ctx, a.adm, a.foto, "restrito", p1.ProximoCursor, 1)
 	if err != nil || len(p2.Itens) != 1 || p2.Itens[0].IDExterno != "r3" || p2.ProximoCursor != "" || p2.Itens[0].VisivelAEquipe {
 		t.Fatalf("restritos p2 = %+v (%v)", p2, err)
-	}
-	if pb, err := m.ListarPermissoes(ctx, b.adm, b.foto, "", "", 50); err != nil || pb.VersaoPermissoes != 0 || len(pb.Itens) != 3 {
-		t.Fatalf("B = %+v (%v): a versão do B subiu com a do A?", pb, err)
 	}
 }
 
@@ -145,5 +159,40 @@ func TestReconciliarQuatroCategoriasSemMudarNada(t *testing.T) {
 	}
 	if _, err := m.Reconciliar(ctx, a.at, a.foto, "", "", 50); !errors.Is(err, ErrNaoEncontrado) {
 		t.Errorf("atendente reconciliou: %v", err)
+	}
+}
+
+// O PUT recusa cliente que não está entre os válidos do escritório e espaço que o admin não vê; fonte não ligada recusa
+// também (falha fechada), nunca pula a conferência. Cliente válido passa.
+func TestValidarPermissoesRecusaReferenciaInvalida(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	a := permDeTesteEscritorio(t, pool)
+	var valido, fora pgtype.UUID
+	if err := pool.QueryRow(ctx, `SELECT uuidv7(), uuidv7()`).Scan(&valido, &fora); err != nil {
+		t.Fatal(err)
+	}
+	var aud []Auditoria
+	m := permDeTesteModulo(pool, &aud)
+	m.fontes.ClientesValidos = func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return []pgtype.UUID{valido}, nil }
+	cliente := func(id pgtype.UUID) LotePermissoes {
+		return LotePermissoes{IDsExternos: []string{"r1"}, Cliente: &DimensaoPermissao{Estado: Identificada, ClienteID: id}}
+	}
+	var inval ErrPedidoInvalido
+	if _, err := m.ValidarPermissoes(ctx, a.adm, a.foto, cliente(fora)); !errors.As(err, &inval) || inval.Motivo != "cliente não encontrado" {
+		t.Fatalf("cliente de fora = %v", err)
+	}
+	if res, err := m.ValidarPermissoes(ctx, a.adm, a.foto, cliente(valido)); err != nil || res.Atualizados != 1 {
+		t.Fatalf("cliente válido = %+v (%v)", res, err)
+	}
+	sem := New(pool, nil, "", Fontes{}, nil, nil)
+	espaco := LotePermissoes{IDsExternos: []string{"r1"}, VersaoPermissoes: 1, Espaco: &DimensaoPermissao{Estado: Identificada, EspacoID: valido}}
+	for nome, l := range map[string]LotePermissoes{"cliente": cliente(valido), "espaço": espaco} {
+		if _, err := sem.ValidarPermissoes(ctx, a.adm, a.foto, l); !errors.Is(err, errFonteAusente) {
+			t.Errorf("%s com fonte nil = %v, quero recusa", nome, err)
+		}
+	}
+	if pg, err := m.ListarPermissoes(ctx, a.adm, a.foto, "", "", 50); err != nil || pg.VersaoPermissoes != 1 {
+		t.Fatalf("as recusas mexeram na versão: %+v (%v)", pg, err)
 	}
 }

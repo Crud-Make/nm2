@@ -34,9 +34,9 @@ func TestRotasPermissoesSegurancaEAuditoria(t *testing.T) {
 		mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
 	}
 	pedir := func(token, metodo, caminho, corpo string) int {
-		req := httptest.NewRequest(metodo, caminho, strings.NewReader(corpo))
+		req := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpo))
 		if token != "" {
-			req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: token})
+			req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: token, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)

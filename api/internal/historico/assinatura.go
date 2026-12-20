@@ -19,18 +19,25 @@ type escopo struct {
 	espacos  []pgtype.UUID
 	areas    []string
 	travados []pgtype.UUID
+	validos  []pgtype.UUID
 	versao   int64
 }
 
-// hash do escopo: papel, espaços e áreas ordenados, sem nomes (spec 094, cenário 23).
+// hash do escopo: papel, espaços, áreas, clientes travados e clientes válidos, ordenados e sem nomes (spec 094,
+// cenário 23 e Fase 2, item 2): travar, destravar ou excluir um cliente muda o hash e o cursor dá 409.
 func (e escopo) hash(papel sessao.Papel) string {
-	espacos := make([]string, 0, len(e.espacos))
-	for _, id := range e.espacos {
-		espacos = append(espacos, id.String())
+	return somaHex(string(papel), idsOrdenados(e.espacos), strings.Join(ordenados(e.areas), ","),
+		idsOrdenados(e.travados), idsOrdenados(e.validos))
+}
+
+// idsOrdenados une os ids em texto, ordenados, para o hash não depender da ordem da leitura.
+func idsOrdenados(ids []pgtype.UUID) string {
+	s := make([]string, 0, len(ids))
+	for _, id := range ids {
+		s = append(s, id.String())
 	}
-	slices.Sort(espacos)
-	areas := ordenados(e.areas)
-	return somaHex(string(papel), strings.Join(espacos, ","), strings.Join(areas, ","))
+	slices.Sort(s)
+	return strings.Join(s, ",")
 }
 
 // consultaNormalizada é a consulta sem o texto livre da pessoa: filtros já resolvidos nos valores do arquivo.

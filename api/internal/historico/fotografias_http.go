@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/historico/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -59,6 +60,11 @@ func (m *Modulo) decidirHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	// fotografia de outro escritório dá 404 antes de ler o corpo (Security Gate entre tenants).
+	if _, err := m.lerFotografia(r.Context(), db.New(m.pool), quem.TenantID, id); err != nil {
+		m.falhar(w, r, "decidir fotografia", err)
+		return
+	}
 	var corpo struct {
 		Decisao string `json:"decisao"`
 		Motivo  string `json:"motivo"`
@@ -99,7 +105,7 @@ func (m *Modulo) registrar(r *http.Request, quem sessao.Identidade, ferramenta s
 // falhar traduz o erro no status do contrato; o resto é 500 sem detalhe.
 func (m *Modulo) falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 	if rej, ok := errors.AsType[*ErrCargaRejeitada](err); ok {
-		responder(w, http.StatusUnprocessableEntity, rej.Relatorio)
+		responder(w, http.StatusUnprocessableEntity, rej.Relatorio.rejeitado())
 		return
 	}
 	switch {

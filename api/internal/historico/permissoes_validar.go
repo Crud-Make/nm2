@@ -28,7 +28,7 @@ func (m *Modulo) ValidarPermissoes(ctx context.Context, quem sessao.Identidade, 
 	if err != nil {
 		return ResultadoLote{}, err
 	}
-	if err := m.espacoDoTenant(ctx, quem, l.Espaco); err != nil {
+	if err := m.referenciasDoTenant(ctx, quem, l); err != nil {
 		return ResultadoLote{}, err
 	}
 	res := ResultadoLote{ids: ids}
@@ -54,18 +54,38 @@ func (m *Modulo) ValidarPermissoes(ctx context.Context, quem sessao.Identidade, 
 	return res, err
 }
 
-// espacoDoTenant recusa espaço identificado que não é do escritório (a 0232 não tem FK de espaço). O cliente de fora
-// não é conferido aqui: a consulta nunca libera por ele, porque só cruza com os clientes travados do próprio tenant.
-func (m *Modulo) espacoDoTenant(ctx context.Context, quem sessao.Identidade, d *DimensaoPermissao) error {
-	if d == nil || d.Estado != Identificada || quem.Papel != sessao.Admin || m.fontes.EspacosVisiveis == nil {
-		return nil
+// errFonteAusente: o módulo foi montado sem a fonte que confere a referência; a conferência falha fechada (500).
+var errFonteAusente = errors.New("historico: fonte de conferência não ligada")
+
+// referenciasDoTenant recusa espaço ou cliente identificado que não existe no escritório (a 0232 não tem FK de espaço
+// nem de cliente; spec 094, Fase 2, item 1). Fonte nil ou com erro recusa: a conferência nunca é pulada.
+func (m *Modulo) referenciasDoTenant(ctx context.Context, quem sessao.Identidade, l LotePermissoes) error {
+	if quem.Papel != sessao.Admin {
+		return ErrNaoEncontrado
 	}
-	espacos, err := m.fontes.EspacosVisiveis(ctx, quem)
-	if err != nil {
-		return fmt.Errorf("espaços do escritório: %w", err)
+	if d := l.Espaco; d != nil && d.Estado == Identificada {
+		if m.fontes.EspacosVisiveis == nil {
+			return fmt.Errorf("espaços do escritório: %w", errFonteAusente)
+		}
+		espacos, err := m.fontes.EspacosVisiveis(ctx, quem)
+		if err != nil {
+			return fmt.Errorf("espaços do escritório: %w", err)
+		}
+		if !slices.Contains(espacos, d.EspacoID) {
+			return ErrPedidoInvalido{"espaço não encontrado"}
+		}
 	}
-	if !slices.Contains(espacos, d.EspacoID) {
-		return ErrPedidoInvalido{"espaço não encontrado"}
+	if d := l.Cliente; d != nil && d.Estado == Identificada {
+		if m.fontes.ClientesValidos == nil {
+			return fmt.Errorf("clientes do escritório: %w", errFonteAusente)
+		}
+		clientes, err := m.fontes.ClientesValidos(ctx, quem.TenantID)
+		if err != nil {
+			return fmt.Errorf("clientes do escritório: %w", err)
+		}
+		if !slices.Contains(clientes, d.ClienteID) {
+			return ErrPedidoInvalido{"cliente não encontrado"}
+		}
 	}
 	return nil
 }

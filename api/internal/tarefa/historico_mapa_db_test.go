@@ -45,7 +45,7 @@ func TestHistoricoMapaPrivadoETenant(t *testing.T) {
 	at := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
 	doB := sessao.Identidade{TenantID: b.tenant, UsuarioID: b.usuario, Papel: sessao.Admin}
 	mapa, err := TarefasDoMapa(ctx, pool, a.tenant, []string{"86h1", "86ff"})
-	if err != nil || len(mapa) != 1 || mapa["86h1"] != (TarefaDoMapa{TarefaID: tarefa, EspacoID: espaco, ClienteID: a.cliente}) {
+	if err != nil || len(mapa) != 1 || mapa["86h1"] != (DoMapa{TarefaID: tarefa, EspacoID: espaco, ClienteID: a.cliente}) {
 		t.Fatalf("mapa do A = %+v (%v)", mapa, err)
 	}
 	if m, err := TarefasDoMapa(ctx, pool, b.tenant, []string{"86h1"}); err != nil || len(m) != 0 {
@@ -61,11 +61,17 @@ func TestHistoricoMapaPrivadoETenant(t *testing.T) {
 			t.Errorf("%v: espaços %v, atuais %+v (%v, %v)", c.quem.Papel, esp, atuais, err1, err2)
 		}
 	}
-	sit, err := SituacaoNaImportacao(ctx, pool, a.tenant, nil)
+	conferirSituacao(t, pool, a.tenant, b.tenant)
+}
+
+// conferirSituacao: o A vê a situação dos IDs dele na importação; o B não vê nada do A.
+func conferirSituacao(t *testing.T, pool *pgxpool.Pool, a, b pgtype.UUID) {
+	t.Helper()
+	sit, err := SituacaoNaImportacao(t.Context(), pool, a, nil)
 	if err != nil || len(sit) != 2 || !sit["86h1"].TarefaExiste || sit["86h1"].Lista != "Prazos" || sit["86ff"].FalhaRegistrada != "lista sem par" {
 		t.Fatalf("situação do A = %+v (%v)", sit, err)
 	}
-	if s, err := SituacaoNaImportacao(ctx, pool, b.tenant, nil); err != nil || len(s) != 0 {
+	if s, err := SituacaoNaImportacao(t.Context(), pool, b, nil); err != nil || len(s) != 0 {
 		t.Fatalf("situação do B = %+v (%v)", s, err)
 	}
 }

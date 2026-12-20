@@ -15,7 +15,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// RotasPermissoes entrega a lista e a validação em lote das permissões e a reconciliação, todas só do admin.
+// RotasPermissoes entrega a lista e a validação em lote das permissões, a reconciliação e a revisão dos sanitizados,
+// todas só do admin.
 func (m *Modulo) RotasPermissoes(v sessao.Validador) []rota.Rota {
 	adm := func(n int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(n, time.Minute), h)
@@ -25,6 +26,8 @@ func (m *Modulo) RotasPermissoes(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: caminho + "permissoes", Handler: adm(60, m.listarPermissoesHTTP)},
 		{Metodo: http.MethodPut, Caminho: caminho + "permissoes", Handler: sessao.LimitarCorpo(65536, adm(30, m.validarPermissoesHTTP))},
 		{Metodo: http.MethodGet, Caminho: caminho + "reconciliacao", Handler: adm(12, m.reconciliarHTTP)},
+		{Metodo: http.MethodGet, Caminho: caminho + "revisao", Handler: adm(60, m.listarRevisaoHTTP)},
+		{Metodo: http.MethodPost, Caminho: caminho + "revisao", Handler: sessao.LimitarCorpo(65536, adm(30, m.revisarHTTP))},
 	}
 }
 
@@ -69,19 +72,11 @@ func (m *Modulo) validarPermissoesHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var chave pgtype.UUID
-	if h := r.Header.Get("Idempotency-Key"); h != "" && chave.Scan(h) != nil {
-		sessao.Problema(w, http.StatusBadRequest, "Idempotency-Key deve ser um UUID")
-		return
-	}
-	var l LotePermissoes
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&l); err != nil {
-		sessao.Problema(w, http.StatusBadRequest, "corpo inválido")
-		return
-	}
 	quem, _ := sessao.Ler(r.Context())
+	var l LotePermissoes
+	if !m.fotografiaAntesDoCorpo(w, r, quem, foto, "validar_permissoes_historicas") || !lerCorpoComChave(w, r, &l) {
+		return
+	}
 	res, err := m.ValidarPermissoes(r.Context(), quem, foto, l)
 	m.permAuditar(r, quem, Auditoria{Ferramenta: "validar_permissoes_historicas", FotografiaID: foto,
 		Itens: int(res.Atualizados), Fontes: res.ids, Parametros: permParametros(map[string]any{

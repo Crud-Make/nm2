@@ -95,6 +95,7 @@ func TestRotasFotografias(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity || strings.Contains(rec.Body.String(), senhaFalsa) {
 		t.Fatalf("sha errado: %d %s", rec.Code, rec.Body)
 	}
+	conferirRejeitado(t, bc, rec.Body.Bytes(), dados)
 	if rec := chamar(mux, "b", http.MethodGet, "/v1/historico/fotografias/"+f.ID, nil, ""); rec.Code != http.StatusNotFound {
 		t.Fatalf("outro tenant viu: %d", rec.Code)
 	}
@@ -150,5 +151,34 @@ func TestCargaAcimaDoLimite(t *testing.T) {
 	bc.servidor().ServeHTTP(rec, req)
 	if rec.Code != http.StatusRequestEntityTooLarge {
 		t.Fatalf("413: %d", rec.Code)
+	}
+}
+
+// conferirRejeitado: o 422 é RelatorioRejeitado (sem id, estado nem fotografia) e nada foi gravado.
+func conferirRejeitado(t *testing.T, bc *baseCarga, corpo, dados []byte) {
+	t.Helper()
+	var bruto map[string]any
+	if err := json.Unmarshal(corpo, &bruto); err != nil {
+		t.Fatal(err)
+	}
+	for _, proibida := range []string{"fotografia", "id", "estado"} {
+		if _, tem := bruto[proibida]; tem {
+			t.Fatalf("422 com %q: %s", proibida, corpo)
+		}
+	}
+	if strings.Contains(string(corpo), "00000000-0000-0000-0000-000000000000") {
+		t.Fatalf("422 com UUID zero: %s", corpo)
+	}
+	var r RelatorioRejeitado
+	if err := json.Unmarshal(corpo, &r); err != nil || !r.Rejeitado || r.Arquivo.TamanhoBytes != int64(len(dados)) ||
+		r.Arquivo.SHA256 != esperadoDe(dados).SHA256 || r.Arquivo.MD5 != esperadoDe(dados).MD5 || r.Arquivo.Linhas < 1 ||
+		len(r.Chaves) == 0 || len(r.Problemas) == 0 {
+		t.Fatalf("relatório rejeitado: %+v %v", r, err)
+	}
+	var n int
+	if err := bc.m.pool.QueryRow(t.Context(), `SELECT count(*) FROM fotografias_historicas
+		WHERE tenant_id = $1 AND sha256 = $2 AND estado <> 'validada' AND estado <> 'carregada'`,
+		bc.a.TenantID, esperadoDe(dados).SHA256).Scan(&n); err != nil || n != 0 {
+		t.Fatalf("o 422 gravou fotografia: %d %v", n, err)
 	}
 }
