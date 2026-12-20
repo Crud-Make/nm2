@@ -231,12 +231,13 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, m modulos, t, pasta 
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
 func novoDatajud(config.Config) agctl.Datajud { return nil }
 
-// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), com o aviso na conversa.
+// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), com o aviso na
+// conversa, e as ferramentas de cálculo (spec 094).
 func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, usuarios *usuario.Modulo, m modulos) *processos.Equipe {
 	return processos.NovaEquipe(pool, m.modelo).ComRedigir(montarIAJuridica(cfg, pool, usuarios.Nomes, m),
 		func(ctx context.Context, quem sessao.Identidade, texto string) error {
 			return chat.AvisarComoCaco(ctx, pool, usuarios.Nomes, quem, texto, pgtype.UUID{})
-		})
+		}).ComCalculos(servicoDeCalculosParaCaco(pool, m))
 }
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.
