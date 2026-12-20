@@ -18,13 +18,20 @@ export type PropsDoCampo = {
   erro: string | undefined;
   aoMudar: (v: ValorSimples) => void;
   rotulo?: string;
+  // dentro de uma lista: o número da linha vai no nome lido pelo leitor de tela, não no rótulo visível
+  linha?: number;
 };
+
+function NaLinha({ linha }: { linha: number | undefined }) {
+  return linha === undefined ? null : <span className="sr-only"> (linha {linha})</span>;
+}
 
 function Moldura(p: PropsDoCampo & { children: ReactNode; dica?: string | undefined }) {
   return (
     <div className="space-y-1.5">
       <Label htmlFor={p.id} className="text-xs">
         {p.rotulo ?? p.campo.rotulo}
+        <NaLinha linha={p.linha} />
         {p.campo.obrigatorio && <span className="text-muted-foreground"> (obrigatório)</span>}
       </Label>
       {p.children}
@@ -139,6 +146,7 @@ export function CampoBooleano(p: PropsDoCampo) {
           className="size-4 accent-canal-acento"
         />
         {p.rotulo ?? p.campo.rotulo}
+        <NaLinha linha={p.linha} />
       </label>
       {p.campo.ajuda !== undefined && (
         <p className="pl-6 text-[11px] text-muted-foreground">{p.campo.ajuda}</p>
