@@ -15,8 +15,27 @@ $chave = Join-Path $segredo 'chave.txt'
 $compose = Join-Path $PSScriptRoot 'compose-eval.yaml'
 $env:NM_EVAL_PASTA = $pasta -replace '\\', '/'
 
+# O docker escreve o progresso no stderr; com 'Stop' o Windows PowerShell 5.1 o trata como erro que encerra o
+# script (rodada 2). Aqui o erro não para nada: o resultado é conferido pelo código de saída.
 function Derrubar {
-    docker compose -f $compose down -v --remove-orphans 2>$null | Out-Null
+    $antes = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        docker compose -f $compose down -v --remove-orphans *> $null
+        if ($LASTEXITCODE -ne 0) { Write-Host 'Aviso: o Docker não derrubou tudo. Rode de novo com -Limpar.' }
+    } finally {
+        $ErrorActionPreference = $antes
+    }
+}
+
+# ApagarChave apaga a chave e confere que ela sumiu; se não sumiu, avisa com o caminho e devolve falso.
+function ApagarChave {
+    if (Test-Path $chave) { Remove-Item $chave -Force -ErrorAction Continue }
+    if (Test-Path $chave) {
+        Write-Host "ATENÇÃO: a chave NÃO foi apagada. Apague à mão: $chave e revogue a chave no console da Anthropic."
+        return $false
+    }
+    return $true
 }
 
 if ($Limpar) {
@@ -50,19 +69,24 @@ if ($texto.Length -lt 20) {
 [IO.File]::WriteAllText($chave, $texto, (New-Object Text.UTF8Encoding($false)))
 $texto = $null
 
+$resultado = 1
+$chaveApagada = $false
 try {
     Write-Host 'Rodando a avaliação (a primeira vez baixa as imagens e pode levar uns 10 minutos)...'
     docker compose -f $compose up --abort-on-container-exit --exit-code-from avaliacao
     $resultado = $LASTEXITCODE
 } finally {
-    Remove-Item $chave -Force -ErrorAction SilentlyContinue
+    # a chave sai primeiro e é conferida, mesmo que o Docker falhe depois
+    $chaveApagada = ApagarChave
     Derrubar
 }
+if (-not (ApagarChave)) { $chaveApagada = $false }
 
 Write-Host ''
-Write-Host 'A chave foi apagada deste computador e o banco de teste foi destruído.'
+if ($chaveApagada) { Write-Host 'A chave foi apagada deste computador (conferido) e o banco de teste foi destruído.' }
 Write-Host "Relatório: $saida\relatorio-eval-caco.md"
 Write-Host "Registro completo: $saida\log-eval-caco.txt"
+if (-not $chaveApagada) { $resultado = 2 }
 if ($resultado -ne 0) { Write-Host 'Houve falhas na avaliação: estão listadas no relatório e no registro.' }
 Write-Host 'Lembre de revogar a chave no console da Anthropic quando terminar.'
 exit $resultado
