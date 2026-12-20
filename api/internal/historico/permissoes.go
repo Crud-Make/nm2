@@ -107,7 +107,7 @@ func permissaoDaLinha(l db.ListarPermissoesHistoricasRow, travados []pgtype.UUID
 		Cliente: dimensaoLida(l.ClienteEstado, DimensaoPermissao{ClienteID: l.ClienteID}),
 		Direcao: dimensaoLida(l.DirecaoEstado, DimensaoPermissao{RestritaDirecao: &l.RestritaDirecao})}
 	p.VisivelAEquipe = !l.ARevisar && !slices.Contains([]string{p.Espaco.Estado, p.Area.Estado, p.Cliente.Estado,
-		p.Direcao.Estado}, NaoIdentificada) && !(l.ClienteID.Valid && slices.Contains(travados, l.ClienteID))
+		p.Direcao.Estado}, NaoIdentificada) && (!l.ClienteID.Valid || !slices.Contains(travados, l.ClienteID))
 	if l.ValidadaPor.Valid {
 		s := l.ValidadaPor.String()
 		p.ValidadaPor = &s
