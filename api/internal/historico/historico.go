@@ -61,6 +61,9 @@ type Fontes struct {
 	EspacosVisiveis func(ctx context.Context, quem sessao.Identidade) ([]pgtype.UUID, error)
 	// ClientesTravados: clientes com processamento_autorizado = false.
 	ClientesTravados func(ctx context.Context, tenant pgtype.UUID) ([]pgtype.UUID, error)
+	// ClientesValidos: clientes que existem no escritório e não foram excluídos (spec 094, Fase 2, item 1). Registro
+	// com cliente fora desta lista fica só para o admin; fonte nil ou com erro fecha a consulta de quem não é admin.
+	ClientesValidos func(ctx context.Context, tenant pgtype.UUID) ([]pgtype.UUID, error)
 	// FontesDasTarefas: fontes ativas com trecho daquele tarefa_id que a pessoa pode ver (interno, área, direção).
 	FontesDasTarefas func(ctx context.Context, quem sessao.Identidade, ids []string) (map[string][]FonteAcervo, error)
 	// TarefasNoAcervo: tarefa_id -> situação no acervo, para a reconciliação.
