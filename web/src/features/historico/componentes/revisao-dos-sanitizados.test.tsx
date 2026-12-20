@@ -20,6 +20,7 @@ const registro = (idExterno: string): RegistroEmRevisao => ({
   camposSanitizados: ["metadados_parciais.lista[1]", "titulo"],
   trechos: [
     { campo: "metadados_parciais.lista[1]", valorSanitizado: "acesso [credencial removida]" },
+    { campo: "titulo", valorSanitizado: null },
   ],
   aRevisar: true,
   ultimaRevisao: null,
@@ -64,6 +65,7 @@ describe("RevisaoDosSanitizados", () => {
     expect((await screen.findAllByText("acesso [credencial removida]")).length).toBe(2);
     expect(screen.getByText(AVISO_DO_ORIGINAL)).toBeTruthy();
     expect(screen.getAllByText("titulo").length).toBe(2);
+    expect(screen.getAllByText("valor não encontrado").length).toBe(2);
     expect(situacoes).toEqual(["a_revisar"]);
     const acoes = [...screen.getAllByRole("button"), ...screen.queryAllByRole("link")];
     for (const a of acoes) expect(a.textContent ?? "").not.toMatch(/original/i);

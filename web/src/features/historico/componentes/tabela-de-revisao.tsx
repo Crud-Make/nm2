@@ -97,7 +97,7 @@ function Trechos({ r }: { r: RegistroEmRevisao }) {
         <li key={`${t.campo}-${i}`}>
           <span className="font-mono text-xs">{t.campo}</span>
           <span className="block text-xs break-all text-muted-foreground">
-            {t.valorSanitizado ?? "nulo"}
+            {t.valorSanitizado ?? "valor não encontrado"}
           </span>
         </li>
       ))}
