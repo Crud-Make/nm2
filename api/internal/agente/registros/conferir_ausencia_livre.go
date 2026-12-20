@@ -163,7 +163,7 @@ func campoAusenteConfere(f string, c *colhido) bool {
 	if ids := idsCitados(f, c); len(ids) > 0 {
 		return !slices.ContainsFunc(ids, func(id string) bool { return !vazio(c.itemDe(id)) })
 	}
-	if c.lacunaDe(campo) || valoresSemCampo(campo, f, c) {
+	if c.lacunaDe(campo, f) || valoresSemCampo(campo, f, c) {
 		return true
 	}
 	itens := 0
@@ -194,12 +194,13 @@ func campoDaFrase(f string) string {
 }
 
 // filtrosDaLacuna: o filtro de situação cujo valor de lacuna sustenta "sem prazo" ou "sem responsável" sem ID citado.
-var filtrosDaLacuna = map[string][]string{"prazo": {"situacaoPrazo="}, "vencimento": {"situacaoPrazo="}, "data": {"situacaoPrazo="},
-	"responsav": {"situacaoResponsaveis="}}
+var filtrosDaLacuna = map[string][]string{"prazo": {"situacaoPrazo"}, "vencimento": {"situacaoPrazo"}, "data": {"situacaoPrazo"},
+	"responsav": {"situacaoResponsaveis"}}
 
 // lacunaDe: um agrupamento pelo campo trouxe o grupo de lacuna (nulo, lista vazia, sem data) com total, ou um filtro
-// de situação pelo campo pediu a lacuna (situacaoPrazo, situacaoResponsaveis: nulo, texto_nao_data, lista_vazia).
-func (c *colhido) lacunaDe(campo string) bool {
+// de situação pelo campo pediu a lacuna no valor da própria chave (situacaoPrazo, situacaoResponsaveis: nulo,
+// texto_nao_data, lista_vazia), e a fonte fala do recorte da frase (conferir_recorte.go).
+func (c *colhido) lacunaDe(campo, f string) bool {
 	var dims, filtros []string
 	for nome, ds := range dimensoesDoCampo {
 		if strings.HasPrefix(campo, nome) {
@@ -207,24 +208,29 @@ func (c *colhido) lacunaDe(campo string) bool {
 		}
 	}
 	return slices.ContainsFunc(c.fontes, func(fo fonte) bool {
-		if slices.ContainsFunc(filtros, func(k string) bool { return strings.Contains(fo.filtros, k) }) &&
-			(strings.Contains(fo.filtros, "nulo") || strings.Contains(fo.filtros, "texto_nao_data") || strings.Contains(fo.filtros, "lista_vazia")) {
-			return true
-		}
-		return slices.Contains(dims, fo.agrupado) && slices.ContainsFunc(gruposDaFonte(fo), func(g grupoLido) bool {
+		fs := filtrosLidos(fo)
+		pediu := slices.ContainsFunc(filtros, func(k string) bool {
+			return slices.ContainsFunc(fs[k], func(v string) bool { return slices.Contains(valoresDeLacuna, v) })
+		})
+		agrupou := slices.Contains(dims, fo.agrupado) && slices.ContainsFunc(gruposDaFonte(fo), func(g grupoLido) bool {
 			return g.Total > 0 && (g.Chave == nil || *g.Chave == "nulo" || *g.Chave == "texto_nao_data")
 		})
+		return (pediu || agrupou) && recorteConfere(f, fo, false, slices.Concat(filtros, dims)...)
 	})
 }
 
+// valoresDeLacuna: o valor do filtro de situação que pede a lacuna do campo.
+var valoresDeLacuna = []string{"nulo", "texto_nao_data", "lista_vazia"}
+
 // outrosGruposConferem: "não há tarefas dela em outros status" vale quando uma contagem agrupada pela dimensão dita
-// veio com total (os grupos devolvidos são todos os que há).
+// veio com total (os grupos devolvidos são todos os que há) e filtrada pelo recorte de que a frase fala.
 func outrosGruposConferem(f string, c *colhido) bool {
 	if !strings.Contains(f, " outr") {
 		return false
 	}
 	return slices.ContainsFunc(c.fontes, func(fo fonte) bool {
 		d := strings.TrimSuffix(strings.ReplaceAll(fo.agrupado, "_", " "), "el")
-		return d != "" && fo.total != nil && *fo.total > 0 && strings.Contains(f, d) && len(gruposDaFonte(fo)) > 0
+		return d != "" && fo.total != nil && *fo.total > 0 && strings.Contains(f, d) && len(gruposDaFonte(fo)) > 0 &&
+			recorteConfere(f, fo, true, fo.agrupado)
 	})
 }

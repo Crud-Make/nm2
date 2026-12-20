@@ -2,6 +2,7 @@ package registros
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"strings"
 )
@@ -62,17 +63,52 @@ func dimensoesCitadas(f string) []string {
 }
 
 // valoresSustentamAusencia: "não há a lista X" sem ID citado vale quando houve valores_dos_filtros, a frase nomeia
-// uma dimensão dele e não cita inteiro nenhum valor devolvido em dimensão nenhuma (o valor que veio desmente).
+// uma dimensão dele, não cita inteiro valor devolvido (o valor que veio desmente) nem um nome contido num valor
+// devolvido (ambíguo, não ausente; vale só a frase que diz "exatamente" e desfaz a ambiguidade), e a leitura cobre
+// a base: a frase nomeia uma base e a dimensão veio com valores nela, ou (a frase cita as duas ou nenhuma) foram
+// lidas todas as bases que a identidade pode consultar (auditoria do P0.2, 20/12/2026).
 func valoresSustentamAusencia(f string, c *colhido) bool {
 	ds := dimensoesCitadas(f)
-	if len(c.valores) == 0 || len(ds) == 0 {
+	if len(c.valores) == 0 || len(ds) == 0 || valorDevolvidoCitado(f, c) {
 		return false
 	}
-	for _, v := range c.valores {
+	nomes := nomesCitados(f)
+	for dim, n := range nomes {
+		if slices.ContainsFunc(c.valores, func(v valoresLidos) bool {
+			return slices.ContainsFunc(v.norms[dim], func(x string) bool { return x != n && semPalavra(x, n) != x })
+		}) {
+			return strings.Contains(f, "exatamente") // "não há exatamente X; há X Y e X Z" desfaz a ambiguidade
+		}
+	}
+	if len(nomes) > 0 {
+		ds = slices.Collect(maps.Keys(nomes))
+	}
+	if b := baseCitada(f); b != "" && !citaAsDuasBases(f) {
+		return slices.ContainsFunc(c.valores, func(v valoresLidos) bool {
+			return v.base == b && slices.ContainsFunc(ds, func(d string) bool { return len(v.dims[d]) > 0 })
+		})
+	}
+	return c.leuTodasAsBases()
+}
+
+// valorDevolvidoCitado: a frase cita inteiro algum valor devolvido por valores_dos_filtros, em qualquer dimensão.
+func valorDevolvidoCitado(f string, c *colhido) bool {
+	return slices.ContainsFunc(c.valores, func(v valoresLidos) bool {
 		for _, ns := range v.norms {
 			if slices.ContainsFunc(ns, func(n string) bool { return len([]rune(n)) >= 3 && semPalavra(f, n) != f }) {
-				return false
+				return true
 			}
+		}
+		return false
+	})
+}
+
+// leuTodasAsBases: valores_dos_filtros leu a histórica e a atual; a base recusada por permissão não conta.
+func (c *colhido) leuTodasAsBases() bool {
+	for _, b := range []string{"historico", "atual"} {
+		negada := slices.ContainsFunc(c.escopos, func(r recusaComEscopo) bool { return r.base == b && r.classe == recusaPermissao })
+		if !negada && !slices.ContainsFunc(c.valores, func(v valoresLidos) bool { return v.base == b }) {
+			return false
 		}
 	}
 	return true
@@ -97,6 +133,12 @@ func valoresSemCampo(campo, f string, c *colhido) bool {
 		}
 	}
 	return lidas > 0
+}
+
+// citaAsDuasBases: a frase fala da histórica e da atual ("nem na fotografia nem na base atual").
+func citaAsDuasBases(f string) bool {
+	return (strings.Contains(f, "base atual") || strings.Contains(f, "hoje")) &&
+		(strings.Contains(f, "histor") || strings.Contains(f, "fotografia"))
 }
 
 func baseCitada(f string) string {
