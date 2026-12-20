@@ -17,6 +17,12 @@ const (
 	FalhaSemConsulta = "sem_consulta"
 	// FalhaHashInventado: hex de 8 ou mais caracteres que não é prefixo de assinatura nem de sha256 devolvido.
 	FalhaHashInventado = "hash_inventado"
+	// FalhaFotografiaEquipe: o modelo escreveu à equipe o sha256 da fotografia, que é só do admin.
+	FalhaFotografiaEquipe = "fotografia_para_equipe"
+	// FalhaTecnicaDoModelo: o modelo escreveu "tente de novo" ou "não consegui consultar"; falha técnica só o código diz.
+	FalhaTecnicaDoModelo = "falha_tecnica_do_modelo"
+	// FalhaRecusaPerdida: houve recusa com classe e o modelo não disse a frase dela (ou pôs número junto).
+	FalhaRecusaPerdida = "recusa_perdida"
 )
 
 var (

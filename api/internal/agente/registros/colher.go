@@ -34,6 +34,7 @@ type colhido struct {
 	datas        map[string]bool // aaaa-mm-dd no fuso de Brasília
 	meses        map[string]bool // aaaa-mm
 	hashes       []string        // assinaturas e sha256 de fotografia, em minúsculas
+	shas         []string        // só os sha256 de fotografia, para ver o vazamento à equipe
 	textos       []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
 	fontes       []fonte         // consultas com resultado, em ordem e sem repetir (rastreio.go)
 	recusas      []string        // frases das recusas com classe, na ordem (montar.go)
@@ -109,6 +110,9 @@ func (c *colhido) andar(chave string, v any) {
 }
 
 func (c *colhido) valor(chave, s string) {
+	if chave == "sha256" {
+		c.shas = append(c.shas, strings.ToLower(s))
+	}
 	if chave == "assinatura" || chave == "sha256" {
 		c.hashes = append(c.hashes, strings.ToLower(s))
 		return

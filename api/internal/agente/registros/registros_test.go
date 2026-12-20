@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,12 +99,9 @@ func TestChamar_ReconciliarSoAdmin(t *testing.T) {
 	if r, _ := a.Chamar(ctx, sessao.Identidade{Papel: sessao.Admin}, c); r.Erro || f.reconciliacao != 1 {
 		t.Fatalf("admin reconcilia: %+v", r)
 	}
-	for _, fs := range [][]ia.Ferramenta{Ferramentas(sessao.Atendente), Ferramentas(sessao.Gestor)} {
-		for _, x := range fs {
-			if x.Nome == ReconciliarFotografia.Nome {
-				t.Fatal("reconciliar_fotografia na lista de quem não é admin")
-			}
-		}
+	// Todo papel recebe reconciliar_fotografia; a negação é do código, acima.
+	if !slices.ContainsFunc(Ferramentas(sessao.Atendente), func(x ia.Ferramenta) bool { return x.Nome == ReconciliarFotografia.Nome }) {
+		t.Fatal("reconciliar_fotografia fora da lista do atendente")
 	}
 }
 

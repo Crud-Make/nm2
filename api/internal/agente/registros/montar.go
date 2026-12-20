@@ -18,10 +18,12 @@ import (
 const (
 	FraseMontada = "Resposta montada a partir dos dados da consulta."
 	// TextoSemConsulta é o nome antigo da frase sem consulta, mantido para quem já o usa.
-	TextoSemConsulta   = FraseFalhaSemConsulta
-	MotivoTrocada      = "resposta_conferida_trocada"
-	FerramentaConferir = "conferir_resposta"
-	maxItensMontados   = 10
+	TextoSemConsulta = FraseFalhaSemConsulta
+	MotivoTrocada    = "resposta_conferida_trocada"
+	// MotivoRastreioRemovido: a resposta ficou, mas o modelo escreveu linha de rastreio com hash que não valia.
+	MotivoRastreioRemovido = "rastreio_do_modelo_removido"
+	FerramentaConferir     = "conferir_resposta"
+	maxItensMontados       = 10
 )
 
 // lidoDaConsulta é o que a versão montada usa de ContagemRegistros, PaginaRegistros e da reconciliação.
@@ -42,35 +44,65 @@ type lidoDaConsulta struct {
 	Avisos []string       `json:"avisos"`
 }
 
-// conferida confere a resposta do modelo e tira dela a fotografia e a assinatura que ele escreveu (o rodapé é do
-// código, comFontes). Recusa honesta (a ferramenta recusou e o texto não tem número além da frase) fica; falhou,
-// grava a troca (só as falhas, nunca o texto) e devolve a montada.
+// conferida confere a resposta do modelo. As linhas de rastreio que ele escreveu (fotografia, sha256, assinatura,
+// hash) saem sempre e só anotam a falha, sem trocar (o rodapé é do código, comFontes); o resto é conferido, e a
+// recusa com classe só fica se o modelo a disse (recusaDita). Falhou, grava a troca (só as falhas) e devolve a montada.
 func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) string {
-	falhas := conferir(texto, ultimaPergunta(p.Mensagens), c)
-	if len(falhas) == 0 || recusaHonesta(texto, falhas, c) {
-		return semRastreio(texto)
+	corpo, doRastreio := semLinhasDeRastreio(texto, p.Quem.Papel, c)
+	falhas := conferir(corpo, ultimaPergunta(p.Mensagens), c)
+	if falhaTecnicaDoModelo(corpo) {
+		falhas = append(falhas, FalhaTecnicaDoModelo)
 	}
-	params, _ := json.Marshal(map[string][]string{"falhas": falhas})
-	equipe.Anotar(ctx, equipe.Registro{Ferramenta: FerramentaConferir, Resultado: equipe.ResultadoRecusada,
-		Motivo: MotivoTrocada, Origem: origemCaco, Parametros: params})
-	return montar(c)
+	if len(c.recusasQueContam()) > 0 && !recusaDita(corpo, c) {
+		falhas = append(falhas, FalhaRecusaPerdida)
+	}
+	if len(falhas)+len(doRastreio) > 0 {
+		params, _ := json.Marshal(map[string][]string{"falhas": append(slices.Clone(falhas), doRastreio...)})
+		reg := equipe.Registro{Ferramenta: FerramentaConferir, Resultado: equipe.ResultadoRecusada,
+			Motivo: MotivoTrocada, Origem: origemCaco, Parametros: params}
+		if len(falhas) == 0 {
+			reg.Resultado, reg.Motivo = equipe.ResultadoOk, MotivoRastreioRemovido
+		}
+		equipe.Anotar(ctx, reg)
+	}
+	if len(falhas) > 0 {
+		return montar(c)
+	}
+	return semRastreio(corpo)
 }
 
-// recusaHonesta: houve recusa com classe, o texto sem as frases dela não tem dígito e não cita responsável que não veio.
-func recusaHonesta(texto string, falhas []string, c *colhido) bool {
-	if len(c.recusas) == 0 || slices.Contains(falhas, FalhaResponsavel) {
-		return false
+// falhaTecnicaDoModelo: só o código diz falha técnica; o modelo que escreve "tente de novo" nunca é aceito.
+func falhaTecnicaDoModelo(t string) bool {
+	n := normalizar(t)
+	return strings.Contains(n, "tente de novo") || strings.Contains(n, "nao consegui consultar")
+}
+
+// recusaDita: o texto traz a frase exata de uma recusa que conta e, sem ela, não tem dígito.
+func recusaDita(texto string, c *colhido) bool {
+	disse := false
+	for _, f := range c.recusasQueContam() {
+		if strings.Contains(texto, f) {
+			disse, texto = true, strings.ReplaceAll(texto, f, " ")
+		}
 	}
-	for _, f := range c.recusas {
-		texto = strings.ReplaceAll(texto, f, " ")
+	return disse && strings.IndexFunc(texto, unicode.IsDigit) < 0
+}
+
+// recusasQueContam: permissão e ausência sempre; falha técnica e chave desligada só se nenhuma consulta deu resultado.
+func (c *colhido) recusasQueContam() []string {
+	var rs []string
+	for _, r := range c.recusas {
+		if strings.HasPrefix(r, PrefixoSemPermissao) || strings.HasPrefix(r, PrefixoSemInformacao) || len(c.fontes) == 0 {
+			rs = append(rs, r)
+		}
 	}
-	return strings.IndexFunc(texto, unicode.IsDigit) < 0
+	return rs
 }
 
 // montar responde a recusa quando houve (a de permissão primeiro, nunca uma contagem anterior); senão, um bloco
 // numerado por consulta com resultado; sem nenhuma, a falha técnica, nunca um número.
 func montar(c *colhido) string {
-	if f := recusaPrincipal(c.recusas); f != "" {
+	if f := recusaPrincipal(c.recusasQueContam()); f != "" {
 		return f
 	}
 	var blocos []string
