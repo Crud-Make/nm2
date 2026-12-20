@@ -62,6 +62,9 @@ func fontesDoHistorico(pool *pgxpool.Pool, base *conhecimento.Servico) historico
 		ClientesTravados: func(ctx context.Context, t pgtype.UUID) ([]pgtype.UUID, error) {
 			return controladoria.ClientesTravados(ctx, pool, t)
 		},
+		ClientesValidos: func(ctx context.Context, t pgtype.UUID) ([]pgtype.UUID, error) {
+			return controladoria.ClientesValidos(ctx, pool, t)
+		},
 		FontesDasTarefas: func(ctx context.Context, quem sessao.Identidade, ids []string) (map[string][]historico.FonteAcervo, error) {
 			m, err := base.FontesDasTarefas(ctx, quem, ids)
 			return converterMapa(m, func(fs []conhecimento.FonteDaTarefa) []historico.FonteAcervo {

@@ -15,7 +15,7 @@ import (
 func (l leitura) params(fr filtroResolvido) db.ContarRegistrosHistoricosParams {
 	p := db.ContarRegistrosHistoricosParams{TenantID: l.foto.TenantID, FotografiaID: l.foto.ID, EhAdmin: l.esc.admin,
 		EspacosVisiveis: naoNulos(l.esc.espacos), AreasUsuario: naoNulos(l.esc.areas),
-		ClientesTravados: naoNulos(l.esc.travados), Espacos: fr.Textos["espacos"], Pastas: fr.Textos["pastas"],
+		ClientesTravados: naoNulos(l.esc.travados), ClientesValidos: naoNulos(l.esc.validos), Espacos: fr.Textos["espacos"], Pastas: fr.Textos["pastas"],
 		Listas: fr.Textos["listas"], Status: fr.Textos["status"], Prioridades: fr.Textos["prioridades"],
 		Arquivada: fr.Textos["arquivada"], Validacao: fr.Textos["validacaoOperacional"], Responsaveis: fr.Responsaveis,
 		SituacaoResponsaveis: fr.SitResp, SituacaoPrazo: fr.SitPrazo, Ids: fr.IDs}
@@ -31,7 +31,7 @@ func (l leitura) params(fr filtroResolvido) db.ContarRegistrosHistoricosParams {
 func agruparParams(p db.ContarRegistrosHistoricosParams, dimensao string) db.AgruparRegistrosHistoricosParams {
 	return db.AgruparRegistrosHistoricosParams{Dimensao: dimensao, TenantID: p.TenantID, FotografiaID: p.FotografiaID,
 		EhAdmin: p.EhAdmin, EspacosVisiveis: p.EspacosVisiveis, AreasUsuario: p.AreasUsuario,
-		ClientesTravados: p.ClientesTravados, Espacos: p.Espacos, Pastas: p.Pastas, Listas: p.Listas, Status: p.Status,
+		ClientesTravados: p.ClientesTravados, ClientesValidos: p.ClientesValidos, Espacos: p.Espacos, Pastas: p.Pastas, Listas: p.Listas, Status: p.Status,
 		Prioridades: p.Prioridades, Arquivada: p.Arquivada, Validacao: p.Validacao, Responsaveis: p.Responsaveis,
 		SituacaoResponsaveis: p.SituacaoResponsaveis, SituacaoPrazo: p.SituacaoPrazo, PrazoDe: p.PrazoDe,
 		PrazoAte: p.PrazoAte, InicioDe: p.InicioDe, InicioAte: p.InicioAte, Ids: p.Ids}
@@ -40,7 +40,7 @@ func agruparParams(p db.ContarRegistrosHistoricosParams, dimensao string) db.Agr
 func listarParams(p db.ContarRegistrosHistoricosParams, ordenar string, depois posicao, limite int) db.ListarRegistrosHistoricosParams {
 	return db.ListarRegistrosHistoricosParams{Ordenar: ordenar, TenantID: p.TenantID, FotografiaID: p.FotografiaID,
 		EhAdmin: p.EhAdmin, EspacosVisiveis: p.EspacosVisiveis, AreasUsuario: p.AreasUsuario,
-		ClientesTravados: p.ClientesTravados, Espacos: p.Espacos, Pastas: p.Pastas, Listas: p.Listas, Status: p.Status,
+		ClientesTravados: p.ClientesTravados, ClientesValidos: p.ClientesValidos, Espacos: p.Espacos, Pastas: p.Pastas, Listas: p.Listas, Status: p.Status,
 		Prioridades: p.Prioridades, Arquivada: p.Arquivada, Validacao: p.Validacao, Responsaveis: p.Responsaveis,
 		SituacaoResponsaveis: p.SituacaoResponsaveis, SituacaoPrazo: p.SituacaoPrazo, PrazoDe: p.PrazoDe,
 		PrazoAte: p.PrazoAte, InicioDe: p.InicioDe, InicioAte: p.InicioAte, Ids: p.Ids, UltimaChave: depois.Chave,

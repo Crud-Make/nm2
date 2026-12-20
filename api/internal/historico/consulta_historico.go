@@ -61,7 +61,7 @@ func (m *Modulo) naFotografia(ctx context.Context, tenant, foto pgtype.UUID, esc
 func (l leitura) resolverNoBanco(ctx context.Context, f Filtros) (filtroResolvido, error) {
 	linhas, err := l.q.ValoresDosFiltrosHistoricos(ctx, db.ValoresDosFiltrosHistoricosParams{TenantID: l.foto.TenantID,
 		FotografiaID: l.foto.ID, EhAdmin: l.esc.admin, EspacosVisiveis: naoNulos(l.esc.espacos),
-		AreasUsuario: naoNulos(l.esc.areas), ClientesTravados: naoNulos(l.esc.travados)})
+		AreasUsuario: naoNulos(l.esc.areas), ClientesTravados: naoNulos(l.esc.travados), ClientesValidos: naoNulos(l.esc.validos)})
 	if err != nil {
 		return filtroResolvido{}, fmt.Errorf("valores dos filtros: %w", err)
 	}
