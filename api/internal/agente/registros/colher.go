@@ -39,6 +39,8 @@ type colhido struct {
 	fontes       []fonte         // consultas com resultado, em ordem e sem repetir (rastreio.go)
 	recusas      []string        // frases das recusas com classe, na ordem (montar.go)
 	negado       bool            // houve recusa de permissão: o que vier depois no turno não entra
+	// soNomes: o resultado em leitura é de valores_dos_filtros, que resolve nome e não prova contagem (caso #29).
+	soNomes bool
 }
 
 func novoColhido() *colhido {
@@ -59,9 +61,11 @@ func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) 
 	if c.negado || json.Unmarshal([]byte(r.Conteudo), &v) != nil {
 		return
 	}
+	c.soNomes = nome == ValoresDosFiltros.Nome
 	c.andar("", v)
 	c.papeis(entrada, []byte(r.Conteudo))
 	c.anotarFonte(nome, entrada, r.Conteudo)
+	c.soNomes = false
 }
 
 // anotarRecusa guarda a frase de classe (primeira linha da recusa); a reconciliação negada pelo papel também é
@@ -86,7 +90,7 @@ func (c *colhido) anotarRecusa(nome, conteudo string) {
 func (c *colhido) andar(chave string, v any) {
 	switch x := v.(type) {
 	case float64:
-		if x == float64(int(x)) {
+		if x == float64(int(x)) && !c.soNomes {
 			c.numeros[int(x)] = true
 			if chave == "total" {
 				c.contagens[int(x)] = true
@@ -98,7 +102,9 @@ func (c *colhido) andar(chave string, v any) {
 		}
 		c.valor(chave, x)
 	case []any:
-		c.numeros[len(x)] = true
+		if !c.soNomes {
+			c.numeros[len(x)] = true
+		}
 		for _, e := range x {
 			c.andar(chave, e)
 		}
