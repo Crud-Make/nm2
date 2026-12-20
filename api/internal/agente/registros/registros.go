@@ -63,7 +63,8 @@ func Ferramentas(papel sessao.Papel) []ia.Ferramenta {
 }
 
 // ResponderEquipe confere a chave a cada pedido (desligada ou ilegível: texto fixo, sem modelo nem ferramenta) e roda
-// o laço; os avisos que as ferramentas devolveram vão no fim se o modelo não os repetiu (guardrail, não só prompt).
+// o laço; a resposta é conferida contra o que as ferramentas devolveram (conferir.go) e os avisos vão no fim se
+// o modelo não os repetiu (guardrail, não só prompt).
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	if ligada, err := a.h.Ligada(ctx, p.Quem.TenantID); err != nil || !ligada {
 		if err != nil {
@@ -72,13 +73,15 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		return equipe.Resposta{Texto: TextoDesligada}, nil
 	}
 	var avisos []string
+	col := novoColhido()
 	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas(p.Quem.Papel), p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		res, av := a.Chamar(ctx, p.Quem, c)
 		avisos = append(avisos, av...)
+		col.guardar(c.Nome, res)
 		return res
 	})
 	if err == nil {
-		r.Texto = comAvisos(r.Texto, avisos)
+		r.Texto = comAvisos(conferida(ctx, r.Texto, p, col), avisos)
 	}
 	return r, err
 }

@@ -1,0 +1,179 @@
+package registros
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// Falhas da conferência, gravadas na auditoria (nunca o texto do modelo).
+const (
+	FalhaNumero      = "numero"
+	FalhaData        = "data"
+	FalhaResponsavel = "responsavel"
+	FalhaSemConsulta = "sem_consulta"
+)
+
+var (
+	reHex      = regexp.MustCompile(`\b[0-9a-f]{12,64}\b`)
+	reDiaBR    = regexp.MustCompile(`\b(\d{1,2})/(\d{1,2})/(\d{4})\b`)
+	reDiaISO   = regexp.MustCompile(`\b(\d{4})-(\d{2})-(\d{2})\b`)
+	reMesISO   = regexp.MustCompile(`\b(\d{4})-(\d{2})\b`)
+	reMesBR    = regexp.MustCompile(`\b(\d{1,2})/(\d{4})\b`)
+	reMesNome  = regexp.MustCompile(`\b(janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)( de|/| ) ?(\d{4})\b`)
+	reOrdinal  = regexp.MustCompile(`(?m)^\s*\d{1,3}[.)]\s`)
+	reToken    = regexp.MustCompile(`[\p{L}\p{N}_]+(?:[.,]\p{N}+)*`)
+	reMilhar   = regexp.MustCompile(`^\d{1,3}(?:\.\d{3})+$`)
+	reNome     = regexp.MustCompile(`\p{Lu}[\p{L}'-]+(?:\s+(?:(?:de|da|do|dos|das)\s+)?\p{Lu}[\p{L}'-]+)+`)
+	reMarcador = regexp.MustCompile(`(?:^|\n)\s*\d{1,3}[.)]$`)
+	nomesMeses = []string{"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"}
+)
+
+// conferir devolve as falhas da resposta final contra o que as ferramentas devolveram; vazio é resposta mantida.
+// Não contam como número: a assinatura e o sha256 da fotografia (inteiros ou um prefixo de 12 ou mais), todo texto
+// devolvido pela ferramenta (ID, título, espaço, pasta, lista, status, rótulo; com 4 ou mais letras), os ordinais de
+// lista no começo da linha ("1.", "2)") e o ano de uma data devolvida. Número colado em letra ("sha256", "t001") é
+// palavra, não número.
+func conferir(texto, pergunta string, c *colhido) []string {
+	if !c.chamou {
+		return []string{FalhaSemConsulta}
+	}
+	var falhas []string
+	if !nomesConferem(texto, pergunta, c) {
+		falhas = append(falhas, FalhaResponsavel)
+	}
+	t := semDevolvidos(normalizar(texto), c)
+	t, okData := semDatas(t, c)
+	if !okData {
+		falhas = append(falhas, FalhaData)
+	}
+	if !numerosConferem(reOrdinal.ReplaceAllString(t, " "), c) {
+		falhas = append(falhas, FalhaNumero)
+	}
+	return falhas
+}
+
+// semDevolvidos tira do texto os hashes e os textos que a ferramenta devolveu, do mais longo ao mais curto.
+func semDevolvidos(t string, c *colhido) string {
+	t = reHex.ReplaceAllStringFunc(t, func(h string) string {
+		if slices.ContainsFunc(c.hashes, func(x string) bool { return strings.HasPrefix(x, h) }) {
+			return " "
+		}
+		return h
+	})
+	textos := slices.Clone(c.textos)
+	slices.SortFunc(textos, func(a, b string) int { return len(b) - len(a) })
+	for _, x := range textos {
+		t = semPalavra(t, x)
+	}
+	return t
+}
+
+// semPalavra tira x de t só onde x não está colado em letra ou dígito ("tarefa t1" não sai de "tarefa t10").
+func semPalavra(t, x string) string {
+	var b strings.Builder
+	for {
+		i := strings.Index(t, x)
+		if i < 0 {
+			return b.String() + t
+		}
+		fim := i + len(x)
+		if colado(t[:i], false) || colado(t[fim:], true) {
+			b.WriteString(t[:fim])
+		} else {
+			b.WriteString(t[:i] + " ")
+		}
+		t = t[fim:]
+	}
+}
+
+func colado(s string, depois bool) bool {
+	r := []rune(s)
+	if len(r) == 0 {
+		return false
+	}
+	c := r[len(r)-1]
+	if depois {
+		c = r[0]
+	}
+	return unicode.IsLetter(c) || unicode.IsDigit(c)
+}
+
+// semDatas confere cada data e mês citados contra os devolvidos e os tira do texto.
+func semDatas(t string, c *colhido) (string, bool) {
+	ok := true
+	checar := func(re *regexp.Regexp, chave func(m []string) (string, bool)) {
+		t = re.ReplaceAllStringFunc(t, func(s string) string {
+			k, dia := chave(re.FindStringSubmatch(s))
+			if (dia && !c.datas[k]) || (!dia && !c.meses[k]) {
+				ok = false
+			}
+			return " "
+		})
+	}
+	checar(reDiaBR, func(m []string) (string, bool) { return m[3] + "-" + dois(m[2]) + "-" + dois(m[1]), true })
+	checar(reDiaISO, func(m []string) (string, bool) { return m[1] + "-" + m[2] + "-" + m[3], true })
+	checar(reMesISO, func(m []string) (string, bool) { return m[1] + "-" + m[2], false })
+	checar(reMesBR, func(m []string) (string, bool) { return m[2] + "-" + dois(m[1]), false })
+	checar(reMesNome, func(m []string) (string, bool) {
+		return fmt.Sprintf("%s-%02d", m[3], slices.Index(nomesMeses, m[1])+1), false
+	})
+	return t, ok
+}
+
+func dois(s string) string {
+	if len(s) == 1 {
+		return "0" + s
+	}
+	return s
+}
+
+// numerosConferem: todo número que sobrou tem de ser um número devolvido (total, grupo, quantidade, linha, ano).
+func numerosConferem(t string, c *colhido) bool {
+	for _, tok := range reToken.FindAllString(t, -1) {
+		if strings.IndexFunc(tok, unicode.IsLetter) >= 0 || strings.Contains(tok, "_") {
+			continue
+		}
+		if reMilhar.MatchString(tok) {
+			tok = strings.ReplaceAll(tok, ".", "")
+		}
+		n, err := strconv.Atoi(tok)
+		if err != nil || !c.numeros[n] {
+			return false
+		}
+	}
+	return true
+}
+
+// nomesConferem: nome é uma sequência de duas ou mais palavras com inicial maiúscula (de, da, do, dos, das no meio);
+// a primeira palavra de uma frase não conta. Cada nome tem de aparecer, sem acento e sem caixa, num texto devolvido
+// pela ferramenta (responsáveis, títulos, listas, candidatos de um nome ambíguo) ou na pergunta da pessoa.
+func nomesConferem(texto, pergunta string, c *colhido) bool {
+	corpus := normalizar(pergunta) + "\n" + strings.Join(c.textos, "\n")
+	for _, idx := range reNome.FindAllStringIndex(texto, -1) {
+		nome := texto[idx[0]:idx[1]]
+		if inicioDeFrase(texto[:idx[0]]) {
+			_, resto, _ := strings.Cut(nome, " ")
+			if nome = strings.TrimSpace(resto); reNome.FindString(nome) != nome {
+				continue
+			}
+		}
+		if !strings.Contains(corpus, normalizar(nome)) {
+			return false
+		}
+	}
+	return true
+}
+
+// inicioDeFrase: começo do texto ou depois de ".", "!", "?", ":" ou quebra de linha; marcador de lista ("-", "1.")
+// não é começo de frase, para o nome no item ser conferido inteiro.
+func inicioDeFrase(antes string) bool {
+	antes = strings.TrimRight(antes, " \t")
+	if antes == "" || strings.HasSuffix(antes, "\n") {
+		return true
+	}
+	return strings.ContainsAny(antes[len(antes)-1:], ".:!?") && !reMarcador.MatchString(antes)
+}
