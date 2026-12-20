@@ -22,7 +22,8 @@ type fonte struct {
 	total                               *int
 	foto, assinatura                    string
 	dado                                json.RawMessage
-	ids, itens                          []string // IDs pedidos no filtro e IDs devolvidos nos itens (ausencia.go)
+	ids, itens                          []string                   // IDs pedidos no filtro e IDs devolvidos nos itens (ausencia.go)
+	preenchidos                         map[string]map[string]bool // por ID devolvido, as chaves com valor
 }
 
 // anotarFonte guarda a consulta de contar, listar, reconciliar ou rastrear; consulta igual a uma já guardada não repete.
@@ -58,7 +59,7 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	if f.foto = curto(r.Sha256); r.Fotografia != nil {
 		f.foto = curto(r.Fotografia.Sha256)
 	}
-	f.ids, f.itens = idsDe(e.Filtros, conteudo)
+	f.ids, f.itens, f.preenchidos = idsDe(e.Filtros, conteudo)
 	i := slices.IndexFunc(c.fontes, func(x fonte) bool { return x.linha(true) == f.linha(true) })
 	if i < 0 {
 		c.fontes, i = append(c.fontes, f), len(c.fontes)

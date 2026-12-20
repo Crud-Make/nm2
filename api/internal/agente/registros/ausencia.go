@@ -27,7 +27,9 @@ const (
 	FalhaPermissaoInventada = "permissao_sem_recusa"
 	// FalhaAcervoAfirmado: a resposta afirma que o dado está no acervo; só vale a sugestão condicional.
 	FalhaAcervoAfirmado = "acervo_afirmado"
-	campoPedido         = "pedido"
+	// FalhaAusenciaContraditada: a ausência declarada é desmentida pelo que a ferramenta devolveu.
+	FalhaAusenciaContraditada = "ausencia_contraditada"
+	campoPedido               = "pedido"
 )
 
 // FraseCampoInexistente diz que o campo não existe nos registros do ClickUp (campo não ecoável vira "pedido").
@@ -79,6 +81,9 @@ func classeIndevida(corpo string, c *colhido) []string {
 	if ausenciaDeclarada(corpo) && contagemNaAusencia(corpo, c) {
 		falhas = append(falhas, FalhaContagemNaAusencia)
 	}
+	if ausenciaContraditada(corpo, c) {
+		falhas = append(falhas, FalhaAusenciaContraditada)
+	}
 	if reAcervoAfirmado.MatchString(normalizar(strings.ReplaceAll(corpo, FraseAcervo, " "))) {
 		falhas = append(falhas, FalhaAcervoAfirmado)
 	}
@@ -103,7 +108,7 @@ func contagemNaAusencia(texto string, c *colhido) bool {
 func fraseDeAusencia(texto string, c *colhido) string {
 	n := normalizar(texto)
 	livre := reAusenciaLivre.MatchString(n) && soPorIDs(c)
-	if !ausenciaDeclarada(texto) && !livre {
+	if (!ausenciaDeclarada(texto) && !livre) || ausenciaContraditada(texto, c) {
 		return ""
 	}
 	switch {
@@ -136,21 +141,97 @@ func idUnico(c *colhido) string {
 	return ids[0]
 }
 
-// idsDe lê os IDs pedidos no filtro e os devolvidos nos itens.
-func idsDe(filtros map[string]any, conteudo string) (ids, itens []string) {
+// idsDe lê os IDs pedidos no filtro, os devolvidos nos itens e, de cada item, as chaves que vieram com valor.
+func idsDe(filtros map[string]any, conteudo string) (ids, itens []string, preenchidos map[string]map[string]bool) {
 	if vs, ok := filtros["ids"].([]any); ok {
 		for _, id := range vs {
 			ids = append(ids, fmt.Sprint(id))
 		}
 	}
 	var r struct {
-		Itens []struct {
-			IDExterno string `json:"idExterno"`
-		} `json:"itens"`
+		Itens []map[string]any `json:"itens"`
 	}
 	_ = json.Unmarshal([]byte(conteudo), &r) // já lido por anotarFonte; sem itens, a lista fica vazia
+	preenchidos = map[string]map[string]bool{}
 	for _, it := range r.Itens {
-		itens = append(itens, it.IDExterno)
+		id, _ := it["idExterno"].(string)
+		itens, preenchidos[normalizar(id)] = append(itens, id), map[string]bool{}
+		for k, v := range it {
+			preenchidos[normalizar(id)][k] = comValor(v)
+		}
 	}
-	return ids, itens
+	return ids, itens, preenchidos
+}
+
+func comValor(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case string:
+		return strings.TrimSpace(x) != ""
+	case []any:
+		return len(x) > 0
+	}
+	return true
+}
+
+// camposDoClickUp: o nome do campo (normalizado, pelo começo) e as chaves de historico.ItemRegistro que o guardam.
+var camposDoClickUp = []struct {
+	nome   string
+	chaves []string
+}{
+	{"prazo", []string{"prazoEm", "prazoTexto"}}, {"vencimento", []string{"prazoEm", "prazoTexto"}},
+	{"inicio", []string{"inicioEm", "inicioTexto"}}, {"responsav", []string{"responsaveis"}},
+	{"status", []string{"statusHistorico"}}, {"prioridade", []string{"prioridadeHistorica"}}, {"lista", []string{"lista"}},
+	{"espaco", []string{"espaco"}}, {"pasta", []string{"pasta"}}, {"titulo", []string{"titulo"}},
+	{"link", []string{"linkOriginal"}}, {"arquivad", []string{"arquivadaHistorico"}},
+	{"validacao", []string{"validacaoOperacional"}},
+}
+
+// chavesDoCampo: as chaves do campo citado; nil quando não é campo do ClickUp.
+func chavesDoCampo(campo string) []string {
+	campo = strings.TrimPrefix(strings.TrimPrefix(campo, "o "), "a ")
+	for _, c := range camposDoClickUp {
+		if strings.HasPrefix(campo, c.nome) {
+			return c.chaves
+		}
+	}
+	return nil
+}
+
+var (
+	reNaoLocalizada = regexp.MustCompile(`a tarefa (\S+) nao foi localizada`)
+	reNaoPreenchido = regexp.MustCompile(`a tarefa (\S+) nao tem ([^.\n]{1,40}?) preenchid`)
+	reNaoExiste     = regexp.MustCompile(`o campo ([^.\n]{1,40}?) nao existe`)
+)
+
+// ausenciaContraditada: a ausência declarada que o colhido desmente; tarefa "não localizada" que veio, campo "não
+// preenchido" que veio com valor, campo "que não existe" que o ClickUp tem. O título da tarefa não esconde o dado.
+func ausenciaContraditada(texto string, c *colhido) bool {
+	n := normalizar(texto)
+	if m := reNaoExiste.FindStringSubmatch(n); m != nil && chavesDoCampo(m[1]) != nil {
+		return true
+	}
+	if m := reNaoLocalizada.FindStringSubmatch(n); m != nil && c.itemDe(m[1]) != nil {
+		return true
+	}
+	m := reNaoPreenchido.FindStringSubmatch(n)
+	if m == nil {
+		return false
+	}
+	item := c.itemDe(m[1])
+	return slices.ContainsFunc(chavesDoCampo(m[2]), func(k string) bool { return item[k] })
+}
+
+// itemDe: as chaves com valor do item devolvido com esse ID ("pedida": o único item listado); nil se não veio.
+func (c *colhido) itemDe(id string) map[string]bool {
+	if id == "pedida" {
+		id = normalizar(idUnico(c))
+	}
+	for _, f := range c.fontes {
+		if p, ok := f.preenchidos[id]; ok {
+			return p
+		}
+	}
+	return nil
 }
