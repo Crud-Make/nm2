@@ -33,6 +33,21 @@ function Numero({ s }: { s: Situacao }) {
   return <>{s.quantidade}</>;
 }
 
+// o link sai do tipo + id (o back só dá o id certo); conversão não tem registro próprio
+export function linkDoRegistro(tipo: TipoSituacao, r: { id: string; nome: string; link: string }) {
+  switch (tipo) {
+    case "oportunidades_sem_acompanhamento":
+    case "contratos_sem_responsavel":
+      return `/funil-vendas?contato=${encodeURIComponent(r.id)}`;
+    case "valor_em_atraso":
+      return `/financeiro?${new URLSearchParams({ parcela: r.id, busca: r.nome })}`;
+    case "processos_revisao":
+      return `/processos?aberto=${encodeURIComponent(r.id)}`;
+    default:
+      return r.link;
+  }
+}
+
 function Registros({ tipo, aoFechar }: { tipo: TipoSituacao; aoFechar: () => void }) {
   const consulta = useRegistrosDaSituacao(tipo);
   return (
@@ -56,7 +71,7 @@ function Registros({ tipo, aoFechar }: { tipo: TipoSituacao; aoFechar: () => voi
       <ul className="divide-y text-sm">
         {consulta.data?.itens.map((r) => (
           <li key={r.id} className="py-2">
-            <a href={r.link} className="font-medium text-primary hover:underline">{r.nome}</a>
+            <a href={linkDoRegistro(tipo, r)} className="font-medium text-primary hover:underline">{r.nome}</a>
             <p className="text-xs text-muted-foreground">{r.motivo}</p>
           </li>
         ))}

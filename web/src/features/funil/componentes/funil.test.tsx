@@ -175,7 +175,7 @@ function SemTemplate() {
   return null;
 }
 
-function montar() {
+function montar(contatoAberto?: string) {
   const aoVer = vi.fn();
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -183,6 +183,7 @@ function montar() {
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDoFunil
+        contatoAberto={contatoAberto}
         aoVerConversa={aoVer}
         template={SemTemplate}
         ligacoes={() => null}
@@ -194,6 +195,13 @@ function montar() {
 }
 
 describe("quadro do funil", () => {
+  it("?contato= do Bom dia abre a ficha do contato", async () => {
+    servidor.use(...criarApi().handlers);
+    montar(MARIA);
+    expect(await screen.findByRole("tablist", { name: "Abas da ficha" })).toBeTruthy();
+  });
+
+
   it("mostra colunas, iniciais, dias e o total sem filtrar a faixa", async () => {
     servidor.use(...criarApi().handlers);
     montar();

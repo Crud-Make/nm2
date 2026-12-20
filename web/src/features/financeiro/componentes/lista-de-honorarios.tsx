@@ -9,8 +9,16 @@ import { CartaoDoHonorario } from "./cartao-do-honorario";
 import { NovoHonorario } from "./novo-honorario";
 import { Icone } from "./icones";
 
-export function ListaDeHonorarios({ admin }: { admin: boolean }) {
-  const [texto, setTexto] = useState("");
+export function ListaDeHonorarios({
+  admin,
+  parcela,
+  buscaInicial = "",
+}: {
+  admin: boolean;
+  parcela?: string;
+  buscaInicial?: string;
+}) {
+  const [texto, setTexto] = useState(buscaInicial);
   const busca = useDeferredValue(texto.trim());
   const lista = useHonorarios(busca);
   const itens = lista.data?.pages.flatMap((p) => p.itens) ?? [];
@@ -27,6 +35,7 @@ export function ListaDeHonorarios({ admin }: { admin: boolean }) {
       {novo && <NovoHonorario aoFechar={() => setNovo(false)} />}
       <Corpo
         admin={admin}
+        parcela={parcela}
         pendente={lista.isPending}
         erro={lista.isError}
         aoTentar={() => void lista.refetch()}
@@ -89,6 +98,7 @@ function Cabecalho({
 
 interface CorpoProps {
   admin: boolean;
+  parcela?: string;
   pendente: boolean;
   erro: boolean;
   aoTentar: () => void;
@@ -101,6 +111,7 @@ interface CorpoProps {
 
 function Corpo({
   admin,
+  parcela,
   pendente,
   erro,
   aoTentar,
@@ -124,7 +135,7 @@ function Corpo({
   return (
     <div className="flex flex-col gap-2">
       {itens.map((h) => (
-        <CartaoDoHonorario key={h.id} honorario={h} admin={admin} />
+        <CartaoDoHonorario key={h.id} honorario={h} admin={admin} destaque={parcela} />
       ))}
       {temMais && (
         <Button variante="contorno" onClick={aoMais} disabled={carregandoMais}>

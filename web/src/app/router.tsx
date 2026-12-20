@@ -225,10 +225,15 @@ function TemplateDoFunil(p: { conversaId: string; aoFechar: () => void }) {
 const funil = createRoute({
   getParentRoute: () => autenticada,
   path: "/funil-vendas",
+  validateSearch: (busca: Record<string, unknown>): { contato?: string } => ({
+    contato: typeof busca.contato === "string" && busca.contato !== "" ? busca.contato : undefined,
+  }),
   component: function RotaDoFunil() {
     const navegar = useNavigate();
+    const { contato } = funil.useSearch();
     return (
       <TelaDoFunil
+        contatoAberto={contato}
         template={TemplateDoFunil}
         ligacoes={LigacoesDoContato}
         reunioes={ReunioesDeVenda}
@@ -255,10 +260,15 @@ const equipe = createRoute({
 const financeiro = createRoute({
   getParentRoute: () => autenticada,
   path: "/financeiro",
+  validateSearch: (b: Record<string, unknown>): { parcela?: string; busca?: string } => ({
+    parcela: typeof b.parcela === "string" && b.parcela !== "" ? b.parcela : undefined,
+    busca: typeof b.busca === "string" && b.busca !== "" ? b.busca.slice(0, 100) : undefined,
+  }),
   component: function RotaFinanceiro() {
     const { usuario } = financeiro.useRouteContext();
+    const { parcela, busca } = financeiro.useSearch();
     return (
-      <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} />
+      <TelaDoFinanceiro admin={usuario.papel === "admin"} euId={usuario.id} parcela={parcela} busca={busca} />
     );
   },
 });
