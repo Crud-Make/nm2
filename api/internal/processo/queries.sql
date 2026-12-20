@@ -662,3 +662,7 @@ SELECT p.id, p.numero_cnj, b.prioridade::int AS prioridade, count(*) OVER () AS 
 FROM melhor b JOIN processos p ON p.tenant_id = sqlc.arg(tenant_id) AND p.id = b.processo_id
 ORDER BY b.prioridade, p.id
 LIMIT 100;
+
+-- name: TemProcessos :one
+-- Bom dia (093): sem nenhum processo, a revisão prioritária é fonte sem dados.
+SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = @tenant_id) AS tem;

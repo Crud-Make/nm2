@@ -470,3 +470,7 @@ FROM (
 JOIN contatos ct ON ct.tenant_id = @tenant_id AND ct.id = pg.contato_id
 GROUP BY pg.contato_id, ct.nome
 ORDER BY nome;
+
+-- name: TemHonorarios :one
+-- Bom dia (093): sem nenhum honorário, o financeiro é fonte sem dados.
+SELECT EXISTS (SELECT 1 FROM honorarios WHERE tenant_id = @tenant_id) AS tem;
