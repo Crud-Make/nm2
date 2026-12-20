@@ -114,7 +114,7 @@ func montar(corpo string, c *colhido) string {
 	case c.negado:
 		return montarComPermissao(corpo, c)
 	case c.soRecusa():
-		if f := recusaPrincipal(c.recusasQueContam()); f != "" {
+		if f := recusaMontada(c); f != "" {
 			return f
 		}
 	}

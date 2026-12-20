@@ -171,3 +171,45 @@ func naoLocalizado(c *colhido) string {
 	}
 	return ""
 }
+
+// recusaMontada: a resposta só de recusa, sem permissão negada (montar). A de informação desmentida pelos valores que
+// valores_dos_filtros trouxe no mesmo pedido (de qualquer base) vem, com a base, depois da lista desses valores: a
+// montada não nega o valor que uma leitura trouxe. A da base atual diz a base (ausência só de hoje, caso 45#31); a da
+// histórica, a base padrão, sai como a ferramenta a escreveu (TestRastreio_SemInformacao, TestValores_NaoProvamContagem).
+func recusaMontada(c *colhido) string {
+	f := recusaPrincipal(c.recusasQueContam())
+	i := slices.IndexFunc(c.escopos, func(r recusaComEscopo) bool { return r.frase == f })
+	if i < 0 || c.escopos[i].classe != recusaInformacao {
+		return f
+	}
+	for _, r := range c.escopos {
+		if r.classe != recusaInformacao || !valoresDesmentem(r.frase, c) {
+			continue
+		}
+		if l := ValoresListados(r.frase, c); l != "" {
+			return juntarRecusas(l, c)
+		}
+	}
+	if c.escopos[i].base == "atual" {
+		return c.escopos[i].linha()
+	}
+	return f
+}
+
+// valoresDesmentem: algum valor lido por valores_dos_filtros, na dimensão que a frase nomeia (em todas, se não nomeia
+// nenhuma), aparece inteiro na frase de ausência.
+func valoresDesmentem(frase string, c *colhido) bool {
+	n := normalizar(frase)
+	ds := dimensoesCitadas(n)
+	for _, v := range c.valores {
+		for dim, ns := range v.norms {
+			if len(ds) > 0 && !slices.Contains(ds, dim) {
+				continue
+			}
+			if slices.ContainsFunc(ns, func(x string) bool { return len([]rune(x)) >= 3 && semPalavra(n, x) != n }) {
+				return true
+			}
+		}
+	}
+	return false
+}
