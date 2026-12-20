@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/financeiro"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/marketing"
+	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/painel"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -63,5 +64,5 @@ func montarFundamentador(cfg config.Config, pool *pgxpool.Pool, modelo ia.Modelo
 		Somar: func(ctx context.Context, tenant pgtype.UUID, centavos float64) {
 			agente.SomarGastoIA(ctx, pool, tenant, cfg.IATetoMensalDolares, "fundamentacao", centavos)
 		},
-	})
+	}).Tarjando(func() producao.Tarjador { return minutas.NovaTarja() })
 }

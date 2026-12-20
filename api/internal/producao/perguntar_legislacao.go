@@ -59,11 +59,18 @@ type Fundamentador struct {
 	modelo ia.Modelo
 	teto   Teto
 	emb    Embedder
+	tarja  func() Tarjador
 }
 
 // NovoFundamentador monta o caso de uso; o modelo usa a chave da plataforma (spec 025).
 func NovoFundamentador(b Banco, modelo ia.Modelo, teto Teto) *Fundamentador {
 	return &Fundamentador{banco: b, modelo: modelo, teto: teto}
+}
+
+// Tarjando esconde o dado pessoal da pergunta antes da IA e da busca na web (spec 093, item 9).
+func (f *Fundamentador) Tarjando(t func() Tarjador) *Fundamentador {
+	f.tarja = t
+	return f
 }
 
 // Embedando liga a busca por sentido (spec 054, item 8); sem ele a Fundamentação busca só por palavra.
@@ -125,7 +132,11 @@ func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergu
 	}
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoFundamentar)
 	defer cancelar()
-	c, err := conversarOficial(ctxIA, f.modelo, "fundamentação", pedidoFundamentacao(pergunta, artigos))
+	tarja := Tarjador(semTarja{})
+	if f.tarja != nil {
+		tarja = f.tarja()
+	}
+	c, err := conversarOficial(ctxIA, f.modelo, "fundamentação", pedidoFundamentacao(tarja.Tarjar(pergunta), artigos))
 	f.teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	// Registro de uso sem texto (spec 034, "Dados"): só tokens e custo.
 	slog.InfoContext(ctx, "fundamentacao_uso_ia", "tenant_id", tenant.String(), "tokens_entrada", c.Uso.Entrada,
@@ -141,5 +152,11 @@ func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergu
 	case strings.TrimSpace(c.Texto) == "":
 		return "", semFontes, MotivoFalha
 	}
-	return strings.TrimSpace(c.Texto), c.Fontes, ""
+	return strings.TrimSpace(tarja.Devolver(c.Texto)), c.Fontes, ""
 }
+
+// semTarja é o Fundamentador sem Tarjando (testes): o texto passa igual.
+type semTarja struct{}
+
+func (semTarja) Tarjar(t string) string   { return t }
+func (semTarja) Devolver(t string) string { return t }
