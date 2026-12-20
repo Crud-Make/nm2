@@ -948,3 +948,114 @@ pequenos, ficaram com a orquestradora.
 
 28d834ef gitleaks · eebeded6 responsável · adad2795 ausência · ff573d6b rodada 3 · d4663994 bancos de teste ·
 e38c85d2 roteiro c03/c04 · 543f2287 quantidade de responsáveis e modelo falso.
+
+## 22. Preparação final da terceira rodada paga (autorizada em 20/12/2026)
+
+Autorização do Thiago: a preparação final e a terceira rodada paga, **executada por ele, localmente, no Windows, com a
+chave de teste dele**. Nada pago roda no ambiente remoto. Continuam proibidos: os 573 registros reais, a Fase 3, o merge
+e qualquer mudança na produção. O PR #729 segue em rascunho.
+
+### Condição 1: exceção do gitleaks (mantida, com prova de que é fictícia)
+
+- A impressão única do `.gitleaksignore` aponta para a linha 37 do commit 727346c8:
+  `t.Setenv("ANTHROPIC_API_KEY", "valor-do-ambiente-12345")`.
+- **Prova de que é fictícia:**
+  - o valor é uma frase em português mais "12345", não o formato de uma chave da Anthropic (`sk-ant-api03-…`);
+  - só existia dentro de um `t.Setenv` de teste, para provar que o relatório mascara o conteúdo da variável;
+  - entrou num commit desta sessão (727346c8), foi partido em pedaços em 19df9ec5 e substituído por
+    `CHAVE_FICTICIA_DE_TESTE` em 28d834ef;
+  - `git log --all -S` encontra o valor só nesses três commits.
+- **Remoção obrigatória:** no primeiro PR depois do merge por squash do #729, apagar o `.gitleaksignore`. Depois do
+  squash o commit 727346c8 não existe na main, e a exceção não tem mais o que cobrir. Se o #729 for mesclado sem
+  squash, a exceção não pode sair, e isso volta para decisão do Thiago.
+
+### Condição 2: etapa A da data da fotografia (d930c523)
+
+- **historico:** `FotografiaDaConsulta.validadaEm` (opcional, preenchido a partir da coluna `validada_em`, que já
+  existia) vai a todos os papéis que consultam o histórico. O sha256 continua só do admin. Não há migration, coluna
+  nova, query nova nem campo alterado.
+- **Contrato:** `FotografiaResumo.validadaEm`, opcional, com a descrição "Data em que a fotografia foi validada; NÃO é a
+  data de corte dos dados do ClickUp, que não está registrada (spec 094, etapa B)". O `FotografiaHistorica` já tinha o
+  mesmo campo. `pnpm tipos` e `pnpm build` passam; o `esquema.d.ts` não é versionado.
+- **Rodapé do CACO:** `… · total 3 · fotografia validada em 19/12/2026 · assinatura …`, em Brasília. O admin vê, além
+  disso, `fotografia <hash>`. Fotografia carregada e ainda não validada sai sem a data.
+- **Distinção expressa entre validação e corte:**
+  - o prompt diz que `validadaEm` é a data da validação, não a de corte; nunca "dados até", "atualizado em" ou "corte
+    em"; perguntado pela data de corte, a resposta é que ela não está registrada;
+  - a conferência barra qualquer data dita como corte, com `FalhaData`: "dados/registros/base … até DATA",
+    "atualizado(s) em/até DATA", "última atualização DATA", "corte em DATA", "posição de DATA";
+  - passam: "na fotografia validada em 19/12/2026" e "a data de corte dos dados não está registrada";
+  - **limite:** "validada em X, com dados até essa data", sem a data repetida depois, não é barrada.
+- A data de corte real (`exportada_em`) é a etapa B, estrutural e não autorizada. A frase de ausência com o recorte no
+  tempo também não foi feita.
+
+### Condição 3: banco novo e isolado na avaliação
+
+- `scripts/windows/avaliar-caco.ps1` derruba tudo (`down -v`) antes de subir e sobe com `--force-recreate`. O compose
+  já mantém o banco só em memória (tmpfs). Cada rodada começa num banco vazio, migrado do zero.
+- **Pendência estrutural do bi** (não corrigida): o leitor de conversas do `bi` varre o banco inteiro com limite de 250
+  por rodada (`conversa/queries.sql:844-857`), e `TestLeConversas_GravaFatoUmaVezETarja` falha num banco reaproveitado
+  com muitos escritórios. O leitor de comprovantes do `financeiro` tem o mesmo desenho, com limite de 4000. Corrigir
+  pede um banco por pacote ou leitor com escopo, ambos estruturais. Não afeta a avaliação do CACO, que roda num banco
+  novo.
+
+### Condições 4 e 5: 107 perguntas, 95 críticas, (a) e (b) separados
+
+- As 66 anteriores (45 + 21) não mudaram; o bloco R3 tem 41 cenários. Os critérios são os de sempre
+  (`conferirEvalCom`) e o classificador continua desligado.
+- O relatório traz, por bloco (45, 21, R3, todas), quatro colunas: **(a) modelo geral, (a) modelo críticas, (b) final
+  geral, (b) final críticas**. O topo traz "Críticas: X de 95 — meta de 100%". Cada pergunta tem o texto do modelo e
+  a resposta final inteiros, as falhas, as ferramentas, os tokens e o custo.
+- **Simulação aqui, sem custo:**
+  - script `scripts/eval-caco-registros.sh`, banco novo `nm_eval_r3sim`, chave claramente fictícia;
+  - 107 detalhes no relatório, 401 em todas as perguntas, 0 tokens, US$ 0,0000;
+  - a chave aparece 0 vezes no log e 0 vezes no relatório; o arquivo da chave foi apagado;
+  - o classificador não rodou; o script saiu com 1 (0 de 95 críticas), como esperado.
+
+### Condição 6: riscos que NÃO estão resolvidos
+
+Ausência de informação:
+- só é conferida nos campos conhecidos (prazo, vencimento, início, data, responsável, status, prioridade, título,
+  descrição, etiqueta, conclusão); "não tem número do processo" passa sem conferência;
+- "nenhuma tarefa" sem grupo citado é aceito se alguma consulta do pedido deu 0, sem casar o recorte;
+- a ausência dita em texto livre é conferida por padrões de frase; uma redação que nenhum padrão pega passa.
+
+Responsáveis:
+- um nome sem palavra de posse na oração ("uma com carla") passa;
+- "é do X" no meio da oração ("é do marcos e vence amanhã") passa;
+- um primeiro nome igual ao de um responsável devolvido passa, mesmo que seja outra pessoa;
+- um nome igual a um substantivo das listas de "não é pessoa" passa;
+- a conferência não conhece as pessoas do tenant, só as que a ferramenta devolveu.
+
+Outros: a 21#14 (consulta à base atual sem pedido) só se mede na rodada paga; e "esta semana" (R3 #27) depende da data
+da execução, porque os prazos sintéticos vão de março a junho de 2026.
+
+### Verificação desta etapa
+
+| Verificação | Resultado |
+|---|---|
+| `go build ./...` | ok |
+| Suíte Go completa, banco novo (ICU en-US) | 88 pacotes ok, 0 falha, 68 s |
+| Replay das 66 da rodada 2 | final 63/66; críticas 55/56; texto do modelo 50/66 |
+| Adversário R3 | 67 de 67 |
+| golangci-lint v2.14.0 (`--new-from-rev=origin/main ./...`) | 0 |
+| gitleaks (`origin/main..HEAD`) | nenhum vazamento (com a impressão da condição 1) |
+| Front (`pnpm tipos`, `pnpm build`) | ok (agente da etapa A) |
+| PowerShell | não executado aqui (não há Windows); mudança de duas linhas |
+
+### Execução no Windows (Thiago)
+
+Na pasta do projeto, no PowerShell, com o Docker Desktop aberto:
+1. `git fetch origin claude/compassionate-goldberg-yofdny`
+2. `git checkout claude/compassionate-goldberg-yofdny`
+3. `git pull --ff-only`
+4. `powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1`
+   (colar a chave de teste quando o script pedir; o limite de gasto sugerido no workspace é US$ 5)
+5. Mandar `%USERPROFILE%\nm-eval-caco\saida\relatorio-eval-caco.md` e `log-eval-caco.txt`.
+6. Revogar a chave no console e rodar `powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1 -Limpar`.
+
+Tempo: uns 7 minutos depois de baixar as imagens. Custo previsto: US$ 0,06 a 0,07 (mínimo US$ 0,05, máximo US$ 0,16).
+
+### Commits desta etapa
+
+d930c523 etapa A da data da fotografia · o commit do banco novo no Windows · o merge e este registro.
