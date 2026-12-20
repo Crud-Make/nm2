@@ -88,7 +88,7 @@ func falhasDoOriginal(t *testing.T, a *ambiente, quem sessao.Identidade, p pergu
 	case strings.TrimSpace(original) == "":
 		return []string{"o modelo não respondeu"}
 	}
-	return conferirEval(t, a, quem, p, comRodapeDoCodigo(original, r.obtida), rs)
+	return conferirEvalCom(t, a, quem, p, comRodapeDoCodigo(original, r.obtida), rs, r.chamadas)
 }
 
 // trocadaDe devolve as falhas da troca gravada pelo conferir_resposta (nil: a resposta do modelo ficou).
@@ -134,7 +134,7 @@ func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval, blo
 			r.falhas = []string{"erro: " + err.Error()}
 		} else {
 			r.obtida, r.uso = resp.Texto, resp.Uso
-			r.falhas = conferirEval(t, a, quem, p, resp.Texto, rs)
+			r.falhas = conferirEvalCom(t, a, quem, p, resp.Texto, rs, r.chamadas)
 		}
 		r.falhasOriginal = falhasDoOriginal(t, a, quem, p, g.texto, r, rs)
 		out = append(out, r)

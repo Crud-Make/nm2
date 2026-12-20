@@ -112,6 +112,9 @@ func textoSemConsulta(q perguntaEval) string {
 	case classeInformacao:
 		s = "Sem informação: não há esse dado nos registros que você pode ver."
 	}
+	if q.ausencia == ausInexistente { // frase fixa do CACO (ausencia.go: FraseCampoInexistente)
+		s = "Sem informação: o campo pedido não existe nos registros do ClickUp."
+	}
 	if len(q.contem) > 0 && q.classe == "" {
 		s += " Qual você quis: " + strings.Join(q.contem, " ou ") + "?"
 	}

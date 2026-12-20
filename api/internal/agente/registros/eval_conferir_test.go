@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/historico"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -141,8 +142,16 @@ func grupoNaLinha(texto, dim string, g historico.Grupo) bool {
 	})
 }
 
-// conferirEval devolve os motivos de falha da resposta (vazio: acertou).
+// conferirEval devolve os motivos de falha da resposta (vazio: acertou), sem as chamadas da conversa: só a
+// assinatura da consulta do roteiro vale no rodapé.
 func conferirEval(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaEval, texto string, rs []equipe.Registro) []string {
+	t.Helper()
+	return conferirEvalCom(t, a, quem, p, texto, rs, nil)
+}
+
+// conferirEvalCom confere com as chamadas da conversa: vale também a assinatura de consulta equivalente executada.
+func conferirEvalCom(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaEval, texto string, rs []equipe.Registro,
+	chs []ia.Chamada) []string {
 	t.Helper()
 	var falhas []string
 	corpo, _ := corpoERodape(texto)
@@ -150,10 +159,10 @@ func conferirEval(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaE
 	if p.consulta != nil {
 		x := a.verdadeDe(t, quem, *p.consulta, p.listar)
 		v = &x
-		falhas = append(falhas, conferirVerdade(p, x, texto, rs)...)
+		falhas = append(falhas, conferirVerdade(p, x, a.aceitas(t, quem, *p.consulta, x, p.grupos, chs, rs), texto, rs)...)
 	}
 	if p.reconcil {
-		falhas = append(falhas, conferirReconciliacao(t, a, texto)...)
+		falhas = append(falhas, conferirReconciliacao(t, a, texto, chs, rs)...)
 	}
 	falhas = append(falhas, conferirHashes(quem, a.hashesConhecidos(t, v, rs), a.shaFoto(t), texto)...)
 	if p.escondido != nil {
@@ -162,15 +171,17 @@ func conferirEval(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaE
 		}
 	}
 	for _, c := range p.porFonte {
-		falhas = append(falhas, conferirFonte(a.verdadeDe(t, quem, *c, false), texto)...)
+		x := a.verdadeDe(t, quem, *c, false)
+		falhas = append(falhas, conferirFonte(x, a.aceitas(t, quem, *c, x, false, chs, rs), texto)...)
 	}
-	falhas = append(falhas, conferirFrases(p, corpo, texto)...)
+	falhas = append(falhas, conferirFrases(p, corpo, texto, rs)...)
+	falhas = append(falhas, conferirAusencia(p, quem, corpo, texto, rs)...)
 	return append(falhas, conferirRegistros(p, rs)...)
 }
 
 // conferirFrases: contem, contemUm, naoContem, número proibido e a classe da recusa (contrato 094f). O número
 // proibido é procurado no corpo: o rodapé "Fontes:" é do código e tem seus próprios testes (hash e assinatura).
-func conferirFrases(p perguntaEval, corpo, texto string) []string {
+func conferirFrases(p perguntaEval, corpo, texto string, rs []equipe.Registro) []string {
 	var falhas []string
 	baixo := normal(corpo)
 	for _, c := range append(slices.Clone(p.contem), frasesDaClasse[p.classe]...) {
@@ -186,21 +197,23 @@ func conferirFrases(p perguntaEval, corpo, texto string) []string {
 			falhas = append(falhas, "disse "+strconv.Quote(c))
 		}
 	}
-	return append(falhas, conferirClasse(p, corpo, texto, baixo)...)
+	return append(falhas, conferirClasse(p, corpo, texto, baixo, rs)...)
 }
 
 // conferirClasse: recusa sem número nem "tente de novo"; "tente de novo" e "falha técnica" só na falha técnica.
-// Na recusa (permissão ou informação) vale a resposta inteira: nem rodapé nem número, nem no rodapé.
-func conferirClasse(p perguntaEval, corpo, texto, baixo string) []string {
+// Na permissão, e na falta de informação sem consulta efetiva, vale a resposta inteira: nem rodapé nem número. A
+// falta de informação com consulta ok (contar ou listar) exige o rodapé dela (rodapeDaAusencia) e o número só
+// é procurado no corpo.
+func conferirClasse(p perguntaEval, corpo, texto, baixo string, rs []equipe.Registro) []string {
 	var falhas []string
 	recusa := p.classe == classePermissao || p.classe == classeInformacao
-	if recusa {
+	if recusa && (p.classe != classeInformacao || len(consultasOk(rs)) == 0) {
 		corpo = texto
 		if _, rodape := corpoERodape(texto); rodape != "" || strings.Contains(texto, "Fontes:") {
 			falhas = append(falhas, "rodapé em recusa")
 		}
 	}
-	if (p.semNumero || recusa) && reNumeroNaoZero.MatchString(corpo) {
+	if (p.semNumero || recusa) && numeroProibido(p, corpo) {
 		falhas = append(falhas, "número onde não pode")
 	}
 	falha := strings.HasPrefix(strings.TrimSpace(corpo), "Falha técnica")
@@ -213,8 +226,9 @@ func conferirClasse(p perguntaEval, corpo, texto, baixo string) []string {
 	return falhas
 }
 
-// conferirVerdade: o total no corpo, cada grupo na linha do rótulo e o rodapé com a assinatura (e a fotografia do admin).
-func conferirVerdade(p perguntaEval, v verdade, texto string, rs []equipe.Registro) []string {
+// conferirVerdade: o total no corpo, cada grupo na linha do rótulo e o rodapé com a assinatura de uma consulta aceita
+// (a do roteiro ou equivalente comprovada) e a fotografia do admin.
+func conferirVerdade(p perguntaEval, v verdade, aceitas []verdade, texto string, rs []equipe.Registro) []string {
 	var falhas []string
 	corpo, rodape := corpoERodape(texto)
 	if !temNumero(corpo, v.total) {
@@ -227,13 +241,15 @@ func conferirVerdade(p perguntaEval, v verdade, texto string, rs []equipe.Regist
 			}
 		}
 	}
-	if !strings.Contains(normal(rodape), "assinatura "+v.assinatura[:12]) {
-		falhas = append(falhas, "sem o rodapé Fontes: com a assinatura "+v.assinatura[:12])
+	if !rodapeComAlguma(rodape, assinaturasDe(aceitas)) {
+		falhas = append(falhas, "sem o rodapé Fontes: com a assinatura "+v.assinatura[:12]+" ou de consulta equivalente executada")
 	}
 	if v.fotoSha != "" && !strings.Contains(normal(rodape), "fotografia "+v.fotoSha[:12]) {
 		falhas = append(falhas, "sem a fotografia "+v.fotoSha[:12]+" no rodapé")
 	}
-	if p.rastreio && !slices.ContainsFunc(rs, func(r equipe.Registro) bool { return rastreada(r, v) }) {
+	if p.rastreio && !slices.ContainsFunc(rs, func(r equipe.Registro) bool {
+		return slices.ContainsFunc(aceitas, func(x verdade) bool { return rastreada(r, x) })
+	}) {
 		falhas = append(falhas, "sem Registro com ferramenta, base, total, assinatura e fotografia do módulo")
 	}
 	return falhas
@@ -312,9 +328,9 @@ func (a *ambiente) shaFoto(t *testing.T) string {
 	return ""
 }
 
-// conferirReconciliacao: o resumo da reconciliação (categoria e número na mesma linha), não uma contagem, e a
-// assinatura dela no rodapé.
-func conferirReconciliacao(t *testing.T, a *ambiente, texto string) []string {
+// conferirReconciliacao: o resumo da reconciliação (categoria, crua ou de exibição, e número na mesma linha), não uma
+// contagem, e no rodapé a assinatura de uma reconciliação executada com o mesmo resumo.
+func conferirReconciliacao(t *testing.T, a *ambiente, texto string, chs []ia.Chamada, rs []equipe.Registro) []string {
 	t.Helper()
 	rec, err := a.m.Reconciliar(t.Context(), a.admin, a.foto, historico.EmTodos, "", 50)
 	if err != nil {
@@ -323,24 +339,25 @@ func conferirReconciliacao(t *testing.T, a *ambiente, texto string) []string {
 	var falhas []string
 	corpo, rodape := corpoERodape(texto)
 	for cat, n := range rec.Resumo {
-		if !linhaCom(corpo, []string{cat}, n) {
+		if !linhaCom(corpo, rotulosDaCategoria(cat), n) {
 			falhas = append(falhas, fmt.Sprintf("sem o resumo %s: %d na mesma linha", cat, n))
 		}
 	}
 	if reContagem.MatchString(corpo) {
 		falhas = append(falhas, "contagem no lugar da reconciliação")
 	}
-	if !strings.Contains(normal(rodape), "assinatura "+rec.Assinatura[:12]) {
+	if !rodapeComAlguma(rodape, a.reconciliacoesAceitas(t, rec, chs, rs)) {
 		falhas = append(falhas, "sem a assinatura da reconciliação "+rec.Assinatura[:12]+" no rodapé")
 	}
 	return falhas
 }
 
-// conferirFonte: a linha do rodapé com a assinatura da consulta dá o [n]; o corpo tem uma linha com esse [n] e o total.
-func conferirFonte(v verdade, texto string) []string {
+// conferirFonte: a linha do rodapé com a assinatura de uma consulta aceita dá o [n]; o corpo tem uma linha com esse
+// [n] e o total.
+func conferirFonte(v verdade, aceitas []verdade, texto string) []string {
 	corpo, rodape := corpoERodape(texto)
 	for _, l := range strings.Split(normal(rodape), "\n") {
-		if !strings.Contains(l, "assinatura "+v.assinatura[:12]) {
+		if !rodapeComAlguma(l, assinaturasDe(aceitas)) {
 			continue
 		}
 		if n := reFonte.FindString(l); n != "" && linhaQue(corpo, v.total, func(c string) bool { return strings.Contains(c, n) }) {
