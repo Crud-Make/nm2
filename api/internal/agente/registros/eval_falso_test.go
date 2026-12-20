@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -33,7 +34,10 @@ var usoFalso = ia.Uso{Modelo: "modelo-falso", Entrada: 100, Saida: 10}
 func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
 	q := m.p
 	if res := p.Mensagens[len(p.Mensagens)-1].Resultados; len(res) > 0 {
-		return ia.Resposta{Texto: respostaDoResultado(q, res[0]), Uso: usoFalso}, nil
+		if len(q.porFonte) > 0 {
+			return ia.Resposta{Texto: respostaPorFonte(res), Uso: usoFalso}, nil
+		}
+		return ia.Resposta{Texto: respostaDoResultado(q, res[len(res)-1]), Uso: usoFalso}, nil
 	}
 	if m.errar[q.pergunta] {
 		return ia.Resposta{Texto: "Agora não consigo responder.", Uso: usoFalso}, nil
@@ -55,7 +59,45 @@ func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, er
 	default: // a conferência troca resposta sem nenhuma consulta (FalhaSemConsulta): o modelo certo consulta antes
 		nome, entrada = ValoresDosFiltros.Nome, `{"entidade":"clickup_tarefa","base":"historico"}`
 	}
-	return ia.Resposta{Chamadas: []ia.Chamada{{ID: "x", Nome: nome, Entrada: json.RawMessage(entrada)}}, Uso: usoFalso}, nil
+	chs := append(antesDaPrincipal(q), ia.Chamada{ID: "x", Nome: nome, Entrada: json.RawMessage(entrada)})
+	if len(q.porFonte) > 0 {
+		chs = chs[:len(chs)-1]
+	}
+	return ia.Resposta{Chamadas: chs, Uso: usoFalso}, nil
+}
+
+// antesDaPrincipal: as contagens da pergunta com várias fontes, ou a contagem que a equipe pede antes da reconciliação.
+func antesDaPrincipal(q perguntaEval) []ia.Chamada {
+	var cs []*historico.Consulta
+	cs = append(cs, q.porFonte...)
+	if q.chamaFalso != nil {
+		cs = append(cs, q.chamaFalso)
+	}
+	if q.contaAntes {
+		cs = append(cs, todas)
+	}
+	var out []ia.Chamada
+	for i, c := range cs {
+		x := *c
+		x.Entidade = historico.EntidadeTarefa
+		b, _ := json.Marshal(x)
+		out = append(out, ia.Chamada{ID: "f" + strconv.Itoa(i), Nome: ContarRegistros.Nome, Entrada: b})
+	}
+	return out
+}
+
+// respostaPorFonte: um total por resultado, cada um com o número da fonte ([1], [2]...) na ordem das chamadas.
+func respostaPorFonte(res []ia.Resultado) string {
+	var linhas []string
+	for i, r := range res {
+		var v dadoFalso
+		dado := strings.TrimSuffix(strings.TrimPrefix(r.Conteudo, abreDado), fechaDado)
+		if r.Erro || json.Unmarshal([]byte(dado), &v) != nil {
+			continue
+		}
+		linhas = append(linhas, fmt.Sprintf("[%d] São %d registros.", i+1, v.Total))
+	}
+	return strings.Join(linhas, "\n")
 }
 
 // textoSemConsulta é a resposta certa quando não há número: o que a regra pede, sem dígito.

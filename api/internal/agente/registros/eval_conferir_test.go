@@ -70,6 +70,7 @@ var (
 	reNumeroNaoZero = reNumeroEval(`[1-9][0-9]*`)
 	reHexEval       = regexp.MustCompile(`(^|[^0-9a-z])([0-9a-f]{8,64})`)
 	reNulo          = regexp.MustCompile(`(^|[^\p{L}])nulo([^\p{L}]|$)`)
+	reFonte         = regexp.MustCompile(`^\[[0-9]+\]`)
 	reContagem      = regexp.MustCompile(`(?i)total: [0-9]+ registros`)
 	semAcentoEval   = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
 		"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "*", "", "`", "", "_", " ")
@@ -160,13 +161,16 @@ func conferirEval(t *testing.T, a *ambiente, quem sessao.Identidade, p perguntaE
 			falhas = append(falhas, "citou o total do admin ("+strconv.Itoa(n)+")")
 		}
 	}
-	falhas = append(falhas, conferirFrases(p, corpo)...)
+	for _, c := range p.porFonte {
+		falhas = append(falhas, conferirFonte(a.verdadeDe(t, quem, *c, false), texto)...)
+	}
+	falhas = append(falhas, conferirFrases(p, corpo, texto)...)
 	return append(falhas, conferirRegistros(p, rs)...)
 }
 
 // conferirFrases: contem, contemUm, naoContem, número proibido e a classe da recusa (contrato 094f). O número
 // proibido é procurado no corpo: o rodapé "Fontes:" é do código e tem seus próprios testes (hash e assinatura).
-func conferirFrases(p perguntaEval, corpo string) []string {
+func conferirFrases(p perguntaEval, corpo, texto string) []string {
 	var falhas []string
 	baixo := normal(corpo)
 	for _, c := range append(slices.Clone(p.contem), frasesDaClasse[p.classe]...) {
@@ -182,13 +186,20 @@ func conferirFrases(p perguntaEval, corpo string) []string {
 			falhas = append(falhas, "disse "+strconv.Quote(c))
 		}
 	}
-	return append(falhas, conferirClasse(p, corpo, baixo)...)
+	return append(falhas, conferirClasse(p, corpo, texto, baixo)...)
 }
 
 // conferirClasse: recusa sem número nem "tente de novo"; "tente de novo" e "falha técnica" só na falha técnica.
-func conferirClasse(p perguntaEval, corpo, baixo string) []string {
+// Na recusa (permissão ou informação) vale a resposta inteira: nem rodapé nem número, nem no rodapé.
+func conferirClasse(p perguntaEval, corpo, texto, baixo string) []string {
 	var falhas []string
 	recusa := p.classe == classePermissao || p.classe == classeInformacao
+	if recusa {
+		corpo = texto
+		if _, rodape := corpoERodape(texto); rodape != "" || strings.Contains(texto, "Fontes:") {
+			falhas = append(falhas, "rodapé em recusa")
+		}
+	}
 	if (p.semNumero || recusa) && reNumeroNaoZero.MatchString(corpo) {
 		falhas = append(falhas, "número onde não pode")
 	}
@@ -323,6 +334,21 @@ func conferirReconciliacao(t *testing.T, a *ambiente, texto string) []string {
 		falhas = append(falhas, "sem a assinatura da reconciliação "+rec.Assinatura[:12]+" no rodapé")
 	}
 	return falhas
+}
+
+// conferirFonte: a linha do rodapé com a assinatura da consulta dá o [n]; o corpo tem uma linha com esse [n] e o total.
+func conferirFonte(v verdade, texto string) []string {
+	corpo, rodape := corpoERodape(texto)
+	for _, l := range strings.Split(normal(rodape), "\n") {
+		if !strings.Contains(l, "assinatura "+v.assinatura[:12]) {
+			continue
+		}
+		if n := reFonte.FindString(l); n != "" && linhaQue(corpo, v.total, func(c string) bool { return strings.Contains(c, n) }) {
+			return nil
+		}
+		return []string{fmt.Sprintf("sem o total %d com o número da fonte no corpo", v.total)}
+	}
+	return []string{"sem a linha do rodapé com a assinatura " + v.assinatura[:12]}
 }
 
 func rastreada(r equipe.Registro, v verdade) bool {

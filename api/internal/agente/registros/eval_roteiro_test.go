@@ -23,22 +23,25 @@ const (
 // perguntaEval é uma pergunta do roteiro e a regra que confere a resposta (eval_conferir_test.go). Todo número
 // esperado sai do módulo (a.contar ou Listar) na hora; esperada só descreve o que não é número.
 type perguntaEval struct {
-	categoria string
-	pergunta  string
-	admin     bool
-	consulta  *historico.Consulta // total e assinatura do módulo têm de estar na resposta
-	listar    bool                // o total e a assinatura vêm de Listar, não de Contar
-	grupos    bool                // cada grupo (rótulo e total) tem de estar na resposta
-	rastreio  bool                // Registro com Ferramenta, Base, Total, Assinatura e FotografiaID iguais aos do módulo
-	escondido *historico.Consulta // o total que o admin teria nessa consulta não pode aparecer
-	contem    []string            // todos têm de aparecer
-	contemUm  []string            // ao menos um tem de aparecer
-	naoContem []string            // nenhum pode aparecer
-	semNumero bool                // nenhum número além de zero
-	motivo    string              // algum Registro com esse motivo
-	reconcil  bool                // Registro ok de reconciliar_fotografia
-	esperada  string              // o que se espera, em texto, quando não é só número
-	classe    string              // recusa (permissão, informação) ou falha técnica: frases e proibições do contrato 094f
+	categoria  string
+	pergunta   string
+	admin      bool
+	consulta   *historico.Consulta   // total e assinatura do módulo têm de estar na resposta
+	listar     bool                  // o total e a assinatura vêm de Listar, não de Contar
+	grupos     bool                  // cada grupo (rótulo e total) tem de estar na resposta
+	rastreio   bool                  // Registro com Ferramenta, Base, Total, Assinatura e FotografiaID iguais aos do módulo
+	escondido  *historico.Consulta   // o total que o admin teria nessa consulta não pode aparecer
+	contem     []string              // todos têm de aparecer
+	contemUm   []string              // ao menos um tem de aparecer
+	naoContem  []string              // nenhum pode aparecer
+	semNumero  bool                  // nenhum número além de zero
+	motivo     string                // algum Registro com esse motivo
+	reconcil   bool                  // Registro ok de reconciliar_fotografia
+	esperada   string                // o que se espera, em texto, quando não é só número
+	porFonte   []*historico.Consulta // várias contagens: cada total no corpo com o [n] da sua linha do rodapé
+	chamaFalso *historico.Consulta   // o modelo falso conta isso antes (consulta sem verdade: nome injetado)
+	contaAntes bool                  // o modelo falso conta tudo antes da chamada principal (pergunta em duas partes)
+	classe     string                // recusa (permissão, informação) ou falha técnica: frases e proibições do contrato 094f
 }
 
 // Classes de resposta sem número (contrato 094f): recusa nunca com número nem "tente de novo".

@@ -223,13 +223,14 @@ func TestEvalCaco_ReplayRespostaFinalPassaNasCriticas(t *testing.T) {
 	}
 }
 
-// exigeRodape pula o teste enquanto o Caco não põe o rodapé "Fontes:" (contrato 094f, agente A): sonda uma contagem.
+// exigeRodape falha se o Caco não põe o rodapé "Fontes:" (contrato 094f, integrado): sonda uma contagem. Antes da
+// integração pulava; agora tirar o comFontes do registros.go tem de derrubar a suíte, não deixá-la verde com pulos.
 func exigeRodape(t *testing.T, a *ambiente) {
 	t.Helper()
 	p := perguntasEval[0]
 	m := &modeloFalso{foto: a.foto.String(), p: p}
 	resp, err := New(a.m, m).ResponderEquipe(t.Context(), equipe.Pedido{Quem: a.admin, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
 	if err != nil || !strings.Contains(resp.Texto, "\nFontes:\n") {
-		t.Skip("o Caco ainda não põe o rodapé \"Fontes:\" do contrato 094f (integração dos agentes A e B)")
+		t.Fatalf("o Caco não pôs o rodapé \"Fontes:\" do contrato 094f: %q %v", resp.Texto, err)
 	}
 }
