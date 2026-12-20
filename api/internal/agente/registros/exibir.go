@@ -26,6 +26,14 @@ type itemExibido struct {
 	PrazoTextoNaoData  *string `json:"prazoTextoNaoData,omitempty"`
 }
 
+// chavesDoPrazo e chavesDoInicio são as chaves JSON que guardam o prazo e o início no item como vai ao modelo
+// (itemExibido e historico.ItemRegistro): a conferência de ausência (ausencia.go) procura o campo por elas, para
+// "não tem prazo" não passar quando o prazo veio em prazoTextoNaoData (R3#29). exibir_chaves_test.go cobra a sincronia.
+var (
+	chavesDoPrazo  = []string{"prazoEm", "prazoTexto", "prazoExibido", "prazoTextoNaoData"}
+	chavesDoInicio = []string{"inicioEm", "inicioTexto", "inicioExibido", "inicioTextoNaoData"}
+)
+
 type paginaExibida struct {
 	historico.Pagina
 	Itens []itemExibido `json:"itens"`

@@ -84,7 +84,8 @@ func idsCitados(f string, c *colhido) []string {
 }
 
 // naoAchadoConfere: o ID dito não localizado foi pedido por ID e não veio; sem ID, alguma consulta veio vazia ou
-// deixou um ID pedido de fora, ou o módulo recusou o nome com "Sem informação:".
+// deixou um ID pedido de fora, valores_dos_filtros não trouxe o valor dito (valores_lidos.go), ou o módulo recusou
+// o nome com "Sem informação:".
 func naoAchadoConfere(f string, c *colhido) bool {
 	ids := idsCitados(f, c)
 	for _, id := range ids {
@@ -92,7 +93,7 @@ func naoAchadoConfere(f string, c *colhido) bool {
 			return false
 		}
 	}
-	return len(ids) > 0 || c.consultaVazia() || slices.ContainsFunc(c.fontes, func(fo fonte) bool {
+	return len(ids) > 0 || c.consultaVazia() || valoresSustentamAusencia(f, c) || slices.ContainsFunc(c.fontes, func(fo fonte) bool {
 		return slices.ContainsFunc(fo.ids, func(id string) bool { return c.itemDe(normalizar(id)) == nil })
 	}) || slices.ContainsFunc(c.recusas, func(r string) bool { return strings.HasPrefix(r, PrefixoSemInformacao) })
 }
@@ -112,6 +113,9 @@ func (c *colhido) consultaVazia() bool {
 
 // zeroConfere: "nenhuma tarefa" pede uma consulta que veio vazia e nenhum grupo citado na frase com total.
 func zeroConfere(f string, c *colhido) bool {
+	if outrosGruposConferem(f, c) {
+		return true
+	}
 	if !c.consultaVazia() {
 		return false
 	}
@@ -142,12 +146,13 @@ func gruposDaFonte(fo fonte) []grupoLido {
 var reDataDe = regexp.MustCompile(`\bdatas? (?:de|do|da) (\w+)`)
 
 // campoAusenteConfere: o campo dito vazio tem chave no ClickUp e está vazio em cada ID citado (que veio); sem ID,
-// em todo item devolvido, ou um agrupamento pelo campo trouxe o grupo de lacuna.
+// em todo item devolvido, um agrupamento ou um filtro pelo campo trouxe a lacuna, ou valores_dos_filtros da base dita
+// não trouxe valor nenhum no campo.
 func campoAusenteConfere(f string, c *colhido) bool {
 	campo := campoDaFrase(f)
 	chaves := chavesDoCampo(campo)
 	if strings.HasPrefix(campo, "data") {
-		chaves = []string{"prazoEm", "prazoTexto", "inicioEm", "inicioTexto"}
+		chaves = slices.Concat(chavesDoPrazo, chavesDoInicio)
 	}
 	if len(chaves) == 0 {
 		return false
@@ -158,7 +163,7 @@ func campoAusenteConfere(f string, c *colhido) bool {
 	if ids := idsCitados(f, c); len(ids) > 0 {
 		return !slices.ContainsFunc(ids, func(id string) bool { return !vazio(c.itemDe(id)) })
 	}
-	if c.lacunaDe(campo) {
+	if c.lacunaDe(campo) || valoresSemCampo(campo, f, c) {
 		return true
 	}
 	itens := 0
@@ -188,22 +193,38 @@ func campoDaFrase(f string) string {
 	return campo
 }
 
+// filtrosDaLacuna: o filtro de situação cujo valor de lacuna sustenta "sem prazo" ou "sem responsável" sem ID citado.
+var filtrosDaLacuna = map[string][]string{"prazo": {"situacaoPrazo="}, "vencimento": {"situacaoPrazo="}, "data": {"situacaoPrazo="},
+	"responsav": {"situacaoResponsaveis="}}
+
 // lacunaDe: um agrupamento pelo campo trouxe o grupo de lacuna (nulo, lista vazia, sem data) com total, ou um filtro
-// de situação de prazo pediu a lacuna.
+// de situação pelo campo pediu a lacuna (situacaoPrazo, situacaoResponsaveis: nulo, texto_nao_data, lista_vazia).
 func (c *colhido) lacunaDe(campo string) bool {
-	var dims []string
+	var dims, filtros []string
 	for nome, ds := range dimensoesDoCampo {
 		if strings.HasPrefix(campo, nome) {
-			dims = ds
+			dims, filtros = ds, filtrosDaLacuna[nome]
 		}
 	}
 	return slices.ContainsFunc(c.fontes, func(fo fonte) bool {
-		if slices.Contains(dims, "situacao_prazo") && strings.Contains(fo.filtros, "situacao_prazo=") &&
-			(strings.Contains(fo.filtros, "nulo") || strings.Contains(fo.filtros, "texto_nao_data")) {
+		if slices.ContainsFunc(filtros, func(k string) bool { return strings.Contains(fo.filtros, k) }) &&
+			(strings.Contains(fo.filtros, "nulo") || strings.Contains(fo.filtros, "texto_nao_data") || strings.Contains(fo.filtros, "lista_vazia")) {
 			return true
 		}
 		return slices.Contains(dims, fo.agrupado) && slices.ContainsFunc(gruposDaFonte(fo), func(g grupoLido) bool {
 			return g.Total > 0 && (g.Chave == nil || *g.Chave == "nulo" || *g.Chave == "texto_nao_data")
 		})
+	})
+}
+
+// outrosGruposConferem: "não há tarefas dela em outros status" vale quando uma contagem agrupada pela dimensão dita
+// veio com total (os grupos devolvidos são todos os que há).
+func outrosGruposConferem(f string, c *colhido) bool {
+	if !strings.Contains(f, " outr") {
+		return false
+	}
+	return slices.ContainsFunc(c.fontes, func(fo fonte) bool {
+		d := strings.TrimSuffix(strings.ReplaceAll(fo.agrupado, "_", " "), "el")
+		return d != "" && fo.total != nil && *fo.total > 0 && strings.Contains(f, d) && len(gruposDaFonte(fo)) > 0
 	})
 }
