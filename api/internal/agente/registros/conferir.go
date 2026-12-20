@@ -40,7 +40,9 @@ var (
 	reMilhar   = regexp.MustCompile(`^\d{1,3}(?:\.\d{3})+$`)
 	reNome     = regexp.MustCompile(`\p{Lu}[\p{L}'-]+(?:\s+(?:(?:de|da|do|dos|das)\s+)?\p{Lu}[\p{L}'-]+)+`)
 	reMarcador = regexp.MustCompile(`(?:^|\n)\s*\d{1,3}[.)]$`)
-	nomesMeses = []string{"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"}
+	// reMarcadorSimbolo: item de lista com "-" ou "*" no fim do que vem antes.
+	reMarcadorSimbolo = regexp.MustCompile(`(?:^|\n)[ \t]*[-*]$`)
+	nomesMeses        = []string{"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"}
 )
 
 // conferir devolve as falhas da resposta final contra o que as ferramentas devolveram; vazio é resposta mantida.
@@ -59,20 +61,26 @@ func conferir(textoComMarcas, pergunta string, c *colhido) []string {
 	if !hashesConferem(texto, c) {
 		falhas = append(falhas, FalhaHashInventado)
 	}
+	if !hashesCodificadosConferem(texto, c) {
+		falhas = append(falhas, FalhaHashCodificado)
+	}
 	texto, marcasOk := semMarcas(texto, c)
 	if !marcasOk || !fontesAmarradas(textoComMarcas, c) {
 		falhas = append(falhas, FalhaNumeroSemFonte)
 	}
-	n := normalizarLinhas(texto)
-	if !nomesConferem(texto, pergunta, c) || !nomesSoltosConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
+	n, semFuso := normalizarLinhas(texto), semFusos(texto) // fuso e AM/PM são formato de data, não nome
+	if !nomesConferem(semFuso, pergunta, c) || !nomesSoltosConferem(semFuso, pergunta, c) ||
+		!responsaveisConferem(semFuso, pergunta, c) {
 		falhas = append(falhas, FalhaResponsavel)
 	}
 	semHash, okConta := contasConferem(semHashes(reOrdinal.ReplaceAllString(n, " "), c), c) // "1." de lista não é número
-	t, okData := semDatas(semDevolvidos(semHash, c), c)
-	if !okData || !prazosRelativosConferem(n, c) {
+	t, okHora := semHoras(semDevolvidos(semHash, c), c)
+	t, okData := semDatas(t, c)
+	if !okData || !okHora || !prazosRelativosConferem(n, c) {
 		falhas = append(falhas, FalhaData)
 	}
-	if !okConta || !contagensConferem(semHash, c) || !numerosConferem(reOrdinal.ReplaceAllString(t, " "), c) {
+	t = semAnosDePergunta(reOrdinal.ReplaceAllString(t, " "))
+	if !okConta || !contagensConferem(semHash, c) || !numerosConferem(t, c) {
 		falhas = append(falhas, FalhaNumero)
 	}
 	return falhas
@@ -218,12 +226,21 @@ func nomesConferem(texto, pergunta string, c *colhido) bool {
 	return true
 }
 
-// inicioDeFrase: começo do texto ou depois de ".", "!", "?", ":" ou quebra de linha; marcador de lista ("-", "1.")
-// não é começo de frase, para o nome no item ser conferido inteiro.
+// inicioDeFrase: começo do texto ou depois de ".", "!", "?", ":" ou quebra de linha; negrito e itálico ("**", "_")
+// são transparentes. Marcador de lista ("-", "1.") não é começo de frase, para o nome no item ser conferido inteiro,
+// mas marcador seguido de negrito ou itálico ("1. **Qual delas?**") é: o item abre uma frase, não um nome.
 func inicioDeFrase(antes string) bool {
 	antes = strings.TrimRight(antes, " \t")
-	if antes == "" || strings.HasSuffix(antes, "\n") {
+	sem := strings.TrimRight(antes, "*_")
+	marca := antes[len(sem):]
+	if marca == "*" && (sem == "" || strings.HasSuffix(sem, "\n")) {
+		sem, marca = antes, "" // "* Ana Souza": o asterisco é o marcador do item
+	}
+	if sem = strings.TrimRight(sem, " \t"); sem == "" || strings.HasSuffix(sem, "\n") {
 		return true
 	}
-	return strings.ContainsAny(antes[len(antes)-1:], ".:!?") && !reMarcador.MatchString(antes)
+	if marca != "" && (reMarcador.MatchString(sem) || reMarcadorSimbolo.MatchString(sem)) {
+		return true
+	}
+	return strings.ContainsAny(sem[len(sem)-1:], ".:!?") && !reMarcador.MatchString(sem)
 }

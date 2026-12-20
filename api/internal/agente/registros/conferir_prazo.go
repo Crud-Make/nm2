@@ -16,21 +16,19 @@ var (
 		`(?:neste|este|esse|nesse) mes|mes que vem|proximo mes|` +
 		`(?:em|daqui a) ` + reNumero + ` dias?|(?:nos )?proximos ` + reNumero + ` dias|` +
 		`(?:(proxima|proximo|nesta|neste|na|no|venc\w*|entreg\w*|ate|expir\w*) )?(segunda|terca|quarta|quinta|sexta|sabado|domingo)(-feira)?)\b`)
-	rePrazo = regexp.MustCompile(`\b(venc|prazo|entreg|expir|limite|atras)`)
-	// reDaBase: frase que fala da base ou da consulta, onde "hoje" é a data dos dados, não prazo.
-	reDaBase     = regexp.MustCompile(`\b(base|fotografia|consulta|dados|atualizad)`)
+	rePrazo      = regexp.MustCompile(`\b(venc|prazo|entreg|expir|limite|atras|para hoje)`)
 	diasDaSemana = []string{"domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"}
 )
 
-// prazosRelativosConferem: cada expressão relativa precisa de um prazo devolvido no intervalo dela. "hoje" fora de
-// frase de prazo conta, menos na frase da base ("base atual de hoje"); dia da semana só conta com "-feira" ou logo
+// prazosRelativosConferem: cada expressão relativa precisa de um prazo devolvido no intervalo dela. "hoje" só conta
+// em frase de prazo (vence, prazo, entrega, atrasada): "o número de hoje", "a base de hoje" não são prazo; dia da semana só conta com "-feira" ou logo
 // depois de "vence", "até", "na", "nesta", "próxima" ("a segunda tarefa" não é segunda-feira).
 func prazosRelativosConferem(t string, c *colhido) bool {
 	agora := c.agora.In(fusoBrasilia)
 	hoje := time.Date(agora.Year(), agora.Month(), agora.Day(), 0, 0, 0, 0, fusoBrasilia)
 	for _, f := range frases(t) {
 		for _, m := range reRelativo.FindAllStringSubmatch(f, -1) {
-			if (m[1] == "hoje" && !rePrazo.MatchString(f) && reDaBase.MatchString(f)) ||
+			if (m[1] == "hoje" && !rePrazo.MatchString(f)) ||
 				(m[5] != "" && m[4] == "" && m[6] == "") {
 				continue
 			}
