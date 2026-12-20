@@ -2081,6 +2081,72 @@ func (q *Queries) ProcessosDoContato(ctx context.Context, arg ProcessosDoContato
 	return items, nil
 }
 
+const processosParaRevisao = `-- name: ProcessosParaRevisao :many
+WITH sinais AS (
+    SELECT m.processo_id, 1 AS prioridade
+    FROM prazos pz JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+    WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL AND pz.data_limite <= $2::date + 3
+    UNION ALL
+    SELECT m.processo_id, 2 FROM movimentacoes m
+    WHERE m.tenant_id = $1 AND m.ciencia_em IS NULL
+    UNION ALL
+    SELECT m.processo_id, 2
+    FROM leituras_movimentacao l JOIN movimentacoes m ON m.tenant_id = l.tenant_id AND m.id = l.movimentacao_id
+    WHERE l.tenant_id = $1 AND l.situacao = 'a_conferir'
+    UNION ALL
+    SELECT p.id, 3 FROM processos p
+    CROSS JOIN LATERAL (
+        SELECT COALESCE(max(m.data_movimento)::date, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date) AS ultima
+        FROM movimentacoes m WHERE m.tenant_id = p.tenant_id AND m.processo_id = p.id) u
+    WHERE p.tenant_id = $1 AND p.situacao = 'ativo' AND u.ultima <= $2::date - 30
+), melhor AS (
+    SELECT processo_id, min(prioridade) AS prioridade FROM sinais GROUP BY processo_id
+)
+SELECT p.id, p.numero_cnj, b.prioridade::int AS prioridade, count(*) OVER () AS total
+FROM melhor b JOIN processos p ON p.tenant_id = $1 AND p.id = b.processo_id
+ORDER BY b.prioridade, p.id
+LIMIT 100
+`
+
+type ProcessosParaRevisaoParams struct {
+	TenantID pgtype.UUID
+	Hoje     pgtype.Date
+}
+
+type ProcessosParaRevisaoRow struct {
+	ID         pgtype.UUID
+	NumeroCnj  string
+	Prioridade int32
+	Total      int64
+}
+
+// Bom dia, situação 4 (spec 093): processos distintos com o sinal de maior prioridade: 1 prazo aberto até hoje+3
+// (inclui vencidos), 2 movimentação sem ciência ou leitura a conferir, 3 ativo parado há 30 dias (ParadosDoPainel).
+func (q *Queries) ProcessosParaRevisao(ctx context.Context, arg ProcessosParaRevisaoParams) ([]ProcessosParaRevisaoRow, error) {
+	rows, err := q.db.Query(ctx, processosParaRevisao, arg.TenantID, arg.Hoje)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ProcessosParaRevisaoRow
+	for rows.Next() {
+		var i ProcessosParaRevisaoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.NumeroCnj,
+			&i.Prioridade,
+			&i.Total,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const recomecarLeitura = `-- name: RecomecarLeitura :execrows
 UPDATE contas_email SET cursor_delta = NULL, ler_desde = COALESCE(lido_em - interval '5 minutes', ler_desde)
 WHERE tenant_id = $1 AND provedor = $2
