@@ -122,7 +122,7 @@ function Lista({
   aoEscolher: () => void;
 }) {
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-2">
+    <div className="menu-rolagem min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
       {blocos.map((bloco, indice) => (
         <BlocoDoMenu
           key={bloco.nome}

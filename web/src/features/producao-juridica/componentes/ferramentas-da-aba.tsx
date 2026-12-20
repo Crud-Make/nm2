@@ -44,6 +44,12 @@ export function FerramentasDaAba({ categoria, modelosAbertos, ...acoes }: Props)
             {p.rotulo}
           </button>
         ))}
+        <a
+          href="/minutonm"
+          className="h-7 shrink-0 rounded-md px-2.5 leading-7 text-texto-2 hover:bg-pairar"
+        >
+          Minutas (MinutoNM)
+        </a>
       </div>
       {painel === "modelos" && <Modelos tipo={categoria.modelos} {...acoes} />}
       {painel === "fundamentacao" && <AbaFundamentacao />}
