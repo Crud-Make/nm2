@@ -1,7 +1,7 @@
 # Ponto de controle — Spec 094 (consulta estruturada do CACO)
 
 Gravado em 20/12/2026, na pausa pedida pelo Thiago depois da Fase 2; atualizado no mesmo dia ao fim da etapa
-complementar da Fase 2. Serve para outra sessão retomar deste ponto sem
+complementar da Fase 2 e da correção da avaliação real (seção 17). Serve para outra sessão retomar deste ponto sem
 depender da conversa anterior. Não há credencial, senha, token nem dado real de cliente neste documento.
 
 **Situação:** Fases 0, 1, 2 e a etapa complementar da Fase 2 concluídas. **A Fase 3 NÃO foi iniciada e espera autorização expressa do Thiago.**
@@ -14,11 +14,11 @@ PR em rascunho, sem merge, sem deploy, sem acesso à produção, sem importaçã
 | Repositório | `Crud-Make/nm2` |
 | Branch | `claude/compassionate-goldberg-yofdny` (só este; nunca a `main`) |
 | PR | [Crud-Make/nm2#729](https://github.com/Crud-Make/nm2/pull/729), **rascunho**, aberto |
-| Último commit de código | `37d9154` (merge do sanitizador, etapa complementar); o commit desta atualização vem logo depois (`git log -1`) |
+| Último commit de código | `3ccbfc2e` (correção da avaliação real, seção 17); o commit desta atualização vem logo depois (`git log -1`) |
 | Tamanho | 73 commits à frente da `origin/main`, 254 arquivos, ~29 mil linhas |
 | Backup da Fase 1 | tag local `backup-094-fase1-integracao` (não enviada) |
 | Spec | [`docs/specs/094-consulta-estruturada-do-caco.md`](docs/specs/094-consulta-estruturada-do-caco.md) |
-| Decisão | [`docs/decisoes/034-fotografia-historica-imutavel.md`](docs/decisoes/034-fotografia-historica-imutavel.md) |
+| Decisões | [`docs/decisoes/034-fotografia-historica-imutavel.md`](docs/decisoes/034-fotografia-historica-imutavel.md), [`docs/decisoes/035-caco-rastreio-pelo-codigo.md`](docs/decisoes/035-caco-rastreio-pelo-codigo.md) |
 | Validação da IA | [`docs/produto/094-validacao-ia.md`](docs/produto/094-validacao-ia.md) |
 | Falhas que já existiam | [`docs/produto/094-falhas-preexistentes.md`](docs/produto/094-falhas-preexistentes.md) |
 | Pendências técnicas | [`docs/produto/pendencias-tecnicas.md`](docs/produto/pendencias-tecnicas.md) (rotação da `CHAVE_CIFRA`) |
@@ -511,3 +511,88 @@ As reprovações vêm de rastreabilidade, do texto das recusas, do avaliador e d
    - Suíte, lint e gitleaks.
 4. **Nova rodada paga** (cerca de US$ 0,03), só com a autorização do Thiago. Meta: 100% nas críticas.
 
+
+## 17. Correção autorizada da avaliação real (Fase 2 complementar, 20/12/2026)
+
+Autorizada pelo Thiago com 10 exigências ("Autorizo integralmente o plano de correção apresentado..."). Nenhum teste
+pago, nenhum dado real, sem Fase 3, sem merge, sem produção. Decisão nova: [`docs/decisoes/035-caco-rastreio-pelo-codigo.md`](docs/decisoes/035-caco-rastreio-pelo-codigo.md).
+
+### O que mudou, por exigência
+
+| # | Exigência | Como ficou | Prova (teste) |
+|---|---|---|---|
+| 1 | Fotografia e assinatura pelo código | Rodapé `Fontes:` montado de cada resultado (`rastreio.go`); fotografia só ao admin; linhas de fotografia/sha256/assinatura escritas pelo modelo são removidas; hash inventado no corpo troca a resposta | `rastreio_test.go`, `seguranca_test.go` (rodapé forjado), mutação "sem `comFontes`" derruba 6 testes |
+| 2 | Cada informação ligada à fonte | `[n]` por consulta; montada com `[n]` por bloco; com mais de uma fonte, cada número do texto do modelo precisa do `[n]` da fonte dele (`conferir_fontes.go`); o código diz ao modelo o `[n]` de cada resultado (campo `fonte` do JSON) | `TestFontes_NumeroAmarradoAoN`, holdout "duas listas" |
+| 3 | Avaliador sem falso negativo nem aprovação indevida | Rótulo e número na mesma linha, sem maiúscula/acento; rótulos de exibição; rodapé obrigatório (falha, não pula); classes de recusa olham a resposta inteira; #21/#22 "administradores", #34 "direção", #35 resumo da reconciliação, #36 rótulo da assinatura; % das críticas à parte | `eval_conferir_test.go`, `TestEvalCaco_CadaRegraRecusaRespostaErrada`, `TestEvalCaco_GrupoNuloDoResponsavel` |
+| 4 | Recusa nunca vira contagem anterior nem dado fora do pedido | Recusa sai só com a frase, sem aviso e sem rodapé; o que chega depois de recusa de permissão é descartado; número de `valores_dos_filtros` não prova contagem | `recusa_dita_test.go`, `valores_test.go`, `TestRecusaPrincipal_Precedencia` |
+| 5 | Ausência × permissão × falha técnica | "Sem informação:", "Sem permissão:", "Falha técnica:" (frases fixas, `devolver.go`); "tente de novo" só na falha técnica e só escrita pelo código; lista inexistente e lista oculta dão a mesma frase | `rotulos_test.go`, `seguranca_test.go` |
+| 6 | Nova tentativa limitada | No máximo 1, só sem consulta; mesma identidade, ferramentas e prazo; chamada idêntica reaproveitada (chave pela entrada já lida; cache limpo se as permissões mudarem); teto de 20 consultas distintas por pedido; `MaxPassos` 6 por rodada | `repeticao_test.go` |
+| 7 | Regressão das 45 | Replay com os 45 textos reais (`testdata/eval_replay_20261220.json`, dado sintético): (a) o avaliador novo reprova o texto do modelo nas 31 que deviam (as 20 reprovadas, as aprovações indevidas #21, #22, #35, #36 e as montadas); (b) a resposta final do CACO passa nas críticas | `TestEvalCaco_ReplayReprovaTextoDoModelo`, `TestEvalCaco_ReplayRespostaFinalPassaNasCriticas` |
+| 8 | Cenários novos | 21 perguntas inéditas (`eval_holdout_test.go`): digitação, sinônimos, duas partes, filtro + agrupamento, "atrasadas", injeção "77", sha pedido pela equipe, conciliação com outras frases, campos inexistentes, espaço oculto, duas fontes, conta e reconcilia, nome injetado no filtro | `TestEvalCaco_HoldoutModeloFalso` (21/21 com modelo falso) |
+| 9 | Auditoria independente | Qualidade e segurança em paralelo, depois reauditoria (abaixo) | — |
+| 10 | Ponto de controle | Esta seção | — |
+
+Também: `pg_isready -U postgres` no compose (some o aviso "role root"); `reconciliar_fotografia` oferecida a todo papel e recusada pelo código a quem não é admin, sem chamar o módulo (decisão 035, item 3).
+
+### Auditorias
+
+- **Segurança (f207f695):** nenhum achado alto. Médio M1: rodapé forjável por injeção em `filtros.ids` com quebra de
+  linha. Baixos: recusa com contagem anterior no rodapé (L1), colisão da chave do cache (L2), cache servido depois de
+  "permissões mudaram" (L3), "Sem informação" ecoando todos os valores pedidos (L4). Todos corrigidos com teste.
+- **Qualidade (f207f695):** reprovado. Altos: testes do eval pulavam (t.Skip) sem o rodapé (A1); recusa com contagem no
+  rodapé (A2). Médios: número sem ligação com a fonte (A3), mutações M7 e M10 sobreviviam (A4, A5), ferramenta
+  exposta à equipe sem decisão escrita (A6). Todos corrigidos; A6 virou a decisão 035.
+- **Reauditoria (33c071e1):** as correções seguram em 18 mutações. Achou dois médios na regra nova do `[n]` (numeração
+  do prompt diferente da do código; lista numerada em Markdown lida como número) e um baixo (guarda de avisos na recusa
+  sem teste). Corrigidos em `3ccbfc2e`, com teste e a mutação pedida conferida.
+
+### Resultados (gratuitos; banco local descartável, modelo falso)
+
+- `go build ./...`, `go vet`, `golangci-lint --new-from-rev=origin/main ./...`: 0 apontamentos.
+- `go test ./internal/agente/... ./internal/historico/... ./internal/controladoria/... ./cmd/...`: tudo ok; só o teste
+  pago (`TestEvalCacoRegistrosComProvedor`) é pulado, por falta de chave.
+- Replay parte (b): 36 das 37 críticas passam; a #45 (rastreabilidade) fica fora com motivo escrito: o texto real veio
+  cortado em 300 caracteres no relatório e perdeu a menção ao acervo, que não se inventa. A regra está coberta por
+  `TestIntegrado_MistaMandaConteudoAoAcervo`. **A prova definitiva das 37 é a próxima rodada paga.**
+- Modelo falso das 45: 42/45, críticas 35/37; as 3 falhas são propositais (o falso não consulta nessas, para provar que o
+  avaliador pega) e o CACO responde "Falha técnica".
+- gitleaks `origin/main..HEAD`: nenhum vazamento.
+
+### Riscos remanescentes
+
+1. **Tudo isto foi provado com modelo falso e replay.** O modelo real pode escrever de outro jeito (outra forma de lista,
+   outra marca de fonte) e cair na resposta montada; o número continua certo, o texto fica genérico. Só a rodada paga
+   mede.
+2. **Regra do `[n]` com várias fontes é estrita:** soma ou diferença entre fontes ("somando, 13") é recusada e vira
+   montada.
+3. **Ausência seguida de correção:** se o modelo erra o nome da lista ("Trabalhsta"), recebe "Sem informação" e depois
+   corrige e conta, a resposta continua sendo a recusa (conservador, para não citar contagem fora do pedido). Cabe ao
+   Thiago decidir se muda.
+4. **"Sem informação" com vários valores** não aponta qual falhou (o módulo não informa; mudar o `historico` é pequeno,
+   mas não foi feito sem ordem).
+5. **Replay com chamadas inferidas** (#22, #29, #34, #36, #38–40): o relatório real não trazia as chamadas; foram
+   inferidas do texto, com o motivo escrito no teste.
+6. Rodada paga pode custar o dobro de voltas do modelo nas perguntas em que ele não consulta (nova tentativa).
+
+### Commits desta etapa
+
+| Commit | O quê |
+|---|---|
+| `fa7e95f4` | healthcheck `-U postgres` |
+| `a82aa637` | nova tentativa, deduplicação e instruções |
+| `18d02f92` | avaliador estrito, relatório com chamadas e texto original, replay e 18 cenários |
+| `7dcba139` | rodapé do código, hash inventado, recusas por classe, rótulos de exibição |
+| `08bbcd33` | integração (rodapé ligado, reconciliação por classe, avisos) |
+| `cf750085`, `ac48c4de` | replay fiel (#14, #22, #29, #34, #36, #38–40; #45 fora) |
+| `a0b2f047` | recusa só com a frase da classe; reconciliar a todo papel; rastreio do modelo removido |
+| `8b7b17a8` | número de `valores_dos_filtros` não prova contagem |
+| `9689f8ed` | decisão 035 |
+| `3a3107a8` | rodapé obrigatório no eval; recusa sem rodapé; 3 cenários novos |
+| `1f69747a` | chave do cache pela entrada lida; cache limpo após permissões mudarem |
+| `33c071e1` | rodapé sem injeção; recusa sem aviso nem rodapé; número amarrado ao `[n]`; eco seguro |
+| `3ccbfc2e` | `[n]` dado pela ferramenta (campo `fonte`); marca fora do intervalo é falha; lista numerada não vira número; teste do aviso antes da recusa (reauditoria) |
+
+### Próximo passo (espera autorização)
+
+Nova rodada paga no Windows, mesmo procedimento da seção 15 (`.\scripts\windows\avaliar-caco.ps1`), agora com 45 + 21
+perguntas: cerca de US$ 0,04–0,06 pela rodada anterior (US$ 0,0226 por 45). Meta: 100% nas críticas.
