@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { usePainelEmpresarial, type PainelEmpresarial, type Periodo } from "../api/painel";
+import { BomDiaDoCaco } from "./bom-dia";
 import { Cartoes } from "./cartoes";
 import { ComprovantesAConferir } from "./conferir";
 import { CurvaDaMeta } from "./curva";
@@ -32,6 +33,7 @@ function Corpo({ dados, admin }: { dados: PainelEmpresarial; admin: boolean }) {
   const { metaEEquipe } = useSlots();
   return (
     <>
+      {admin && <BomDiaDoCaco />}
       <Cartoes dados={dados} />
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">

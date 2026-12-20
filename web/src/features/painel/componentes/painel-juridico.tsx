@@ -8,6 +8,7 @@ import { usePainelJuridico, type PainelJuridico as Dados } from "../api/juridico
 import { diaEmSaoPaulo } from "../formatacao";
 import { InformeDaEquipe } from "./informe-da-equipe";
 import { ProximaAudienciaCard } from "./proxima-audiencia";
+import { BomDiaDoCaco } from "./bom-dia";
 import { ResumoDoDiaCartao } from "./resumo-do-dia";
 import { SaudacaoDoPainel } from "./saudacao";
 import { AbaGeral } from "./juridico-geral";
@@ -46,10 +47,11 @@ function Corpo({ dados, admin }: { dados: Dados; admin: boolean }) {
   const [filtro, setFiltro] = useState<FiltroDaLista>("todas");
   return (
     <>
+      {admin && <BomDiaDoCaco />}
       <InformeDaEquipe admin={admin} />
       <QuadrosDaSemana />
       <ProximaAudienciaCard />
-      <ResumoDoDiaCartao />
+      {!admin && <ResumoDoDiaCartao />}
       <Abas aba={aba} aoMudar={setAba} />
       {aba === "visao-geral" && (
         <AbaGeral
