@@ -11,11 +11,16 @@ import (
 
 // Nomes devolve o nome de cada usuário do tenant pelo id; id de outro tenant simplesmente não aparece.
 func (m *Modulo) Nomes(ctx context.Context, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+	return NomesDeUsuarios(ctx, m.pool, tenantID, ids)
+}
+
+// NomesDeUsuarios é o Nomes sem o módulo, para quem só tem o banco (spec 094: nomes nas telas do histórico).
+func NomesDeUsuarios(ctx context.Context, b db.DBTX, tenantID pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
 	nomes := make(map[pgtype.UUID]string, len(ids))
 	if len(ids) == 0 {
 		return nomes, nil
 	}
-	linhas, err := db.New(m.pool).NomesDeUsuarios(ctx, db.NomesDeUsuariosParams{TenantID: tenantID, Ids: ids})
+	linhas, err := db.New(b).NomesDeUsuarios(ctx, db.NomesDeUsuariosParams{TenantID: tenantID, Ids: ids})
 	if err != nil {
 		return nil, fmt.Errorf("nomes de usuários: %w", err)
 	}

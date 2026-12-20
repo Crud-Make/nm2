@@ -15,23 +15,27 @@ import (
 
 // Fotografia é o schema FotografiaHistorica do contrato.
 type Fotografia struct {
-	ID             string     `json:"id"`
-	SHA256         string     `json:"sha256"`
-	DriveArquivoID *string    `json:"driveArquivoId"`
-	Estado         string     `json:"estado"`
-	Referencia     bool       `json:"referencia"`
-	Fonte          string     `json:"fonte"`
-	Entidade       string     `json:"entidade"`
-	NomeArquivo    string     `json:"nomeArquivo"`
-	MD5            string     `json:"md5"`
-	TamanhoBytes   int64      `json:"tamanhoBytes"`
-	Linhas         int        `json:"linhas"`
-	IDsDistintos   int        `json:"idsDistintos"`
-	Motivo         *string    `json:"motivo"`
-	CarregadaPor   *string    `json:"carregadaPor"`
-	ValidadaPor    *string    `json:"validadaPor"`
-	CriadaEm       time.Time  `json:"criadaEm"`
-	ValidadaEm     *time.Time `json:"validadaEm"`
+	ID               string     `json:"id"`
+	SHA256           string     `json:"sha256"`
+	DriveArquivoID   *string    `json:"driveArquivoId"`
+	Estado           string     `json:"estado"`
+	Referencia       bool       `json:"referencia"`
+	Fonte            string     `json:"fonte"`
+	Entidade         string     `json:"entidade"`
+	NomeArquivo      string     `json:"nomeArquivo"`
+	MD5              string     `json:"md5"`
+	TamanhoBytes     int64      `json:"tamanhoBytes"`
+	Linhas           int        `json:"linhas"`
+	IDsDistintos     int        `json:"idsDistintos"`
+	Motivo           *string    `json:"motivo"`
+	CarregadaPor     *string    `json:"carregadaPor"`
+	CarregadaPorNome *string    `json:"carregadaPorNome"`
+	ValidadaPor      *string    `json:"validadaPor"`
+	ValidadaPorNome  *string    `json:"validadaPorNome"`
+	CriadaEm         time.Time  `json:"criadaEm"`
+	ValidadaEm       *time.Time `json:"validadaEm"`
+
+	carregadaPorID, validadaPorID pgtype.UUID // para o nomearFotografias; não saem no JSON
 }
 
 // errJaDecidida é validar ou rejeitar versão que já saiu de "carregada", ou referência de versão não validada (409).
@@ -47,9 +51,12 @@ func (m *Modulo) ListarFotografias(ctx context.Context, tenant pgtype.UUID) ([]F
 		return nil, fmt.Errorf("listar fotografias: %w", err)
 	}
 	out := make([]Fotografia, len(lista))
+	ptrs := make([]*Fotografia, len(lista))
 	for i, f := range lista {
 		out[i] = deFotografia(f)
+		ptrs[i] = &out[i]
 	}
+	m.nomearFotografias(ctx, tenant, ptrs...)
 	return out, nil
 }
 
@@ -59,7 +66,9 @@ func (m *Modulo) VerFotografia(ctx context.Context, tenant, id pgtype.UUID) (Rel
 	if err != nil {
 		return Relatorio{}, err
 	}
-	return relatorioDe(f)
+	r, err := relatorioDe(f)
+	m.nomearFotografias(ctx, tenant, &r.Fotografia)
+	return r, err
 }
 
 // DecidirFotografia valida ou rejeita a versão carregada, ou torna a validada a referência (cenário 6).
@@ -74,7 +83,9 @@ func (m *Modulo) DecidirFotografia(ctx context.Context, quem sessao.Identidade, 
 		if err == nil && n == 0 {
 			err = errJaDecidida
 		}
-		return deFotografia(f), err
+		out := deFotografia(f)
+		m.nomearFotografias(ctx, quem.TenantID, &out)
+		return out, err
 	}
 	estado := map[string]string{"validar": "validada", "rejeitar": "rejeitada"}[decisao]
 	f, err := q.DecidirFotografia(ctx, db.DecidirFotografiaParams{
@@ -90,7 +101,9 @@ func (m *Modulo) DecidirFotografia(ctx context.Context, quem sessao.Identidade, 
 	if err != nil {
 		return Fotografia{}, fmt.Errorf("decidir fotografia: %w", err)
 	}
-	return deFotografia(f), nil
+	out := deFotografia(f)
+	m.nomearFotografias(ctx, quem.TenantID, &out)
+	return out, nil
 }
 
 func (m *Modulo) lerFotografia(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID) (db.FotografiaHistorica, error) {

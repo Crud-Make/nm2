@@ -16,15 +16,19 @@ import (
 
 // PermissaoRegistro é a permissão de um registro por dimensão (contrato PermissaoRegistroHistorico).
 type PermissaoRegistro struct {
-	IDExterno      string            `json:"idExterno"`
-	Espaco         DimensaoPermissao `json:"espaco"`
-	Area           DimensaoPermissao `json:"area"`
-	Cliente        DimensaoPermissao `json:"cliente"`
-	Direcao        DimensaoPermissao `json:"direcao"`
-	VisivelAEquipe bool              `json:"visivelAEquipe"`
-	ARevisar       bool              `json:"aRevisar"`
-	ValidadaPor    *string           `json:"validadaPor"`
-	ValidadaEm     *time.Time        `json:"validadaEm"`
+	IDExterno       string            `json:"idExterno"`
+	Espaco          DimensaoPermissao `json:"espaco"`
+	Area            DimensaoPermissao `json:"area"`
+	Cliente         DimensaoPermissao `json:"cliente"`
+	Direcao         DimensaoPermissao `json:"direcao"`
+	VisivelAEquipe  bool              `json:"visivelAEquipe"`
+	ARevisar        bool              `json:"aRevisar"`
+	ValidadaPor     *string           `json:"validadaPor"`
+	ValidadaPorNome *string           `json:"validadaPorNome"`
+	ValidadaEm      *time.Time        `json:"validadaEm"`
+	EspacoNome      *string           `json:"espacoNome"`
+	ClienteNome     *string           `json:"clienteNome"`
+	ClienteTravado  bool              `json:"clienteTravado"`
 }
 
 // PaginaPermissoes é a resposta do GET de permissões.
@@ -76,12 +80,13 @@ func (m *Modulo) ListarPermissoes(ctx context.Context, quem sessao.Identidade, f
 		return PaginaPermissoes{}, fmt.Errorf("listar permissões: %w", err)
 	}
 	p := PaginaPermissoes{Itens: make([]PermissaoRegistro, 0, len(linhas)), VersaoPermissoes: versao}
-	for i, l := range linhas {
-		if i == tamanho {
-			p.ProximoCursor = escreverCursorReconciliacao(foto, "permissoes|"+situacao, linhas[i-1].IDExterno)
-			break
-		}
-		p.Itens = append(p.Itens, permissaoDaLinha(l, travados))
+	if len(linhas) > tamanho {
+		p.ProximoCursor = escreverCursorReconciliacao(foto, "permissoes|"+situacao, linhas[tamanho-1].IDExterno)
+		linhas = linhas[:tamanho]
+	}
+	n := m.nomesDasPermissoes(ctx, quem.TenantID, linhas)
+	for _, l := range linhas {
+		p.Itens = append(p.Itens, permissaoDaLinha(l, travados, n))
 	}
 	return p, nil
 }
@@ -100,7 +105,7 @@ func (m *Modulo) travadosDoAdmin(ctx context.Context, quem sessao.Identidade) ([
 	return travados, nil
 }
 
-func permissaoDaLinha(l db.ListarPermissoesHistoricasRow, travados []pgtype.UUID) PermissaoRegistro {
+func permissaoDaLinha(l db.ListarPermissoesHistoricasRow, travados []pgtype.UUID, n nomesDaPagina) PermissaoRegistro {
 	p := PermissaoRegistro{IDExterno: l.IDExterno, ARevisar: l.ARevisar,
 		Espaco:  dimensaoLida(l.EspacoEstado, DimensaoPermissao{EspacoID: l.EspacoID}),
 		Area:    dimensaoLida(l.AreaEstado, DimensaoPermissao{Areas: l.Areas}),
@@ -108,9 +113,17 @@ func permissaoDaLinha(l db.ListarPermissoesHistoricasRow, travados []pgtype.UUID
 		Direcao: dimensaoLida(l.DirecaoEstado, DimensaoPermissao{RestritaDirecao: &l.RestritaDirecao})}
 	p.VisivelAEquipe = !l.ARevisar && !slices.Contains([]string{p.Espaco.Estado, p.Area.Estado, p.Cliente.Estado,
 		p.Direcao.Estado}, NaoIdentificada) && (!l.ClienteID.Valid || !slices.Contains(travados, l.ClienteID))
+	p.ClienteTravado = l.ClienteID.Valid && slices.Contains(travados, l.ClienteID)
 	if l.ValidadaPor.Valid {
 		s := l.ValidadaPor.String()
 		p.ValidadaPor = &s
+		p.ValidadaPorNome = nomeOuNil(n.usuarios, l.ValidadaPor)
+	}
+	if l.EspacoEstado == Identificada {
+		p.EspacoNome = nomeOuNil(n.espacos, l.EspacoID)
+	}
+	if l.ClienteEstado == Identificada {
+		p.ClienteNome = nomeOuNil(n.clientes, l.ClienteID)
 	}
 	if l.ValidadaEm.Valid {
 		p.ValidadaEm = &l.ValidadaEm.Time

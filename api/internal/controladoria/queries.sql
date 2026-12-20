@@ -513,3 +513,7 @@ SELECT id FROM clientes WHERE tenant_id = @tenant_id AND NOT processamento_autor
 -- Spec 094 (Fase 2, item 1): os clientes que existem no escritório. Excluir apaga a linha (ApagarCliente), então
 -- excluído não volta; arquivado segue válido (é o mesmo cliente, só fora da lista).
 SELECT id FROM clientes WHERE tenant_id = @tenant_id ORDER BY id;
+
+-- name: NomesDeClientes :many
+-- Spec 094 (Fase 2 complementar): o nome de cada cliente pedido, só do tenant; excluído (DELETE) não volta.
+SELECT id, nome FROM clientes WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);

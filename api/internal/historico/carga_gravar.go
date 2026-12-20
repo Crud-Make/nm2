@@ -100,7 +100,7 @@ func deFotografia(f db.FotografiaHistorica) Fotografia {
 		Referencia: f.Referencia, Fonte: f.Fonte, Entidade: f.Entidade, NomeArquivo: f.NomeArquivo, MD5: f.Md5,
 		TamanhoBytes: f.TamanhoBytes, Linhas: int(f.Linhas), IDsDistintos: int(f.IdsDistintos), Motivo: textoOuNil(f.Motivo),
 		CarregadaPor: uuidOuNil(f.CarregadaPor), ValidadaPor: uuidOuNil(f.ValidadaPor), CriadaEm: f.CarregadaEm.Time,
-		ValidadaEm: instanteOuNil(f.ValidadaEm),
+		ValidadaEm: instanteOuNil(f.ValidadaEm), carregadaPorID: f.CarregadaPor, validadaPorID: f.ValidadaPor,
 	}
 }
 

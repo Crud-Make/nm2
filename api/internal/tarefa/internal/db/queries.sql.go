@@ -9998,6 +9998,42 @@ func (q *Queries) NoDoTenantExiste(ctx context.Context, arg NoDoTenantExistePara
 	return existe, err
 }
 
+const nomesDeEspacos = `-- name: NomesDeEspacos :many
+SELECT id, nome FROM espacos
+WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND apagado_em IS NULL
+`
+
+type NomesDeEspacosParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesDeEspacosRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 094 (Fase 2 complementar): o nome de cada espaço pedido, só do tenant; o da lixeira não volta.
+func (q *Queries) NomesDeEspacos(ctx context.Context, arg NomesDeEspacosParams) ([]NomesDeEspacosRow, error) {
+	rows, err := q.db.Query(ctx, nomesDeEspacos, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDeEspacosRow
+	for rows.Next() {
+		var i NomesDeEspacosRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many
 SELECT x.tipo::text AS tipo, u.nome
 FROM (SELECT 'mencao' AS tipo, m.id AS usuario_id

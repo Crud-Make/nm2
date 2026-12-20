@@ -38,17 +38,22 @@ func (m *Modulo) ListarRevisao(ctx context.Context, quem sessao.Identidade, foto
 		return PaginaRevisao{}, fmt.Errorf("listar registros em revisão: %w", err)
 	}
 	p := PaginaRevisao{Itens: make([]RegistroEmRevisao, 0, len(linhas)), VersaoPermissoes: versao}
+	if len(linhas) > tamanho {
+		p.ProximoCursor = escreverCursorReconciliacao(foto, "revisao|"+situacao, linhas[tamanho-1].IDExterno)
+		linhas = linhas[:tamanho]
+	}
+	ids := make([]pgtype.UUID, len(linhas))
 	for i, l := range linhas {
-		if i == tamanho {
-			p.ProximoCursor = escreverCursorReconciliacao(foto, "revisao|"+situacao, linhas[i-1].IDExterno)
-			break
-		}
-		p.Itens = append(p.Itens, revisaoDaLinha(l))
+		ids[i] = l.UltimoUsuarioID
+	}
+	nomes := lerNomes(ctx, m.fontes.NomesDeUsuarios, "usuarios", quem.TenantID, ids)
+	for _, l := range linhas {
+		p.Itens = append(p.Itens, revisaoDaLinha(l, nomes))
 	}
 	return p, nil
 }
 
-func revisaoDaLinha(l db.ListarRegistrosEmRevisaoRow) RegistroEmRevisao {
+func revisaoDaLinha(l db.ListarRegistrosEmRevisaoRow, nomes map[pgtype.UUID]string) RegistroEmRevisao {
 	r := RegistroEmRevisao{IDExterno: l.IDExterno, Linha: l.Linha, CamposSanitizados: l.CamposSanitizados,
 		Trechos: trechosDosCampos(l.Dados, l.CamposSanitizados), ARevisar: l.ARevisar}
 	if r.CamposSanitizados == nil {
@@ -59,7 +64,7 @@ func revisaoDaLinha(l db.ListarRegistrosEmRevisaoRow) RegistroEmRevisao {
 	}
 	if l.UltimaDecisao != "" {
 		r.UltimaRevisao = &UltimaRevisao{Decisao: l.UltimaDecisao, Motivo: l.UltimoMotivo,
-			Por: l.UltimoUsuarioID.String(), Em: l.UltimaEm.Time}
+			Por: l.UltimoUsuarioID.String(), PorNome: nomeOuNil(nomes, l.UltimoUsuarioID), Em: l.UltimaEm.Time}
 	}
 	return r
 }
