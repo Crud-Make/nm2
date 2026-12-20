@@ -13,6 +13,8 @@ import (
 // Limites do turno (spec 094, Fase 2 complementar): no máximo 1 nova tentativa quando o modelo responde sem consultar;
 // cada rodada tem até equipe.MaxPassos voltas do modelo, e o turno inteiro até maxConsultas chamadas ao módulo
 // (a chamada repetida reaproveitada não conta).
+// O orçamento do modelo é MaxPassos por rodada, não por turno (até 2× com a nova tentativa): a 2ª rodada roda o laço
+// inteiro de novo, e o teto do turno fica no prazo único (equipe.Timeout) e em maxConsultas.
 const (
 	maxNovasTentativas = 1
 	maxConsultas       = 20
@@ -70,14 +72,33 @@ type feitas struct {
 
 func novasFeitas() *feitas { return &feitas{resultados: map[string]ia.Resultado{}} }
 
-// chaveDe normaliza a entrada (ordem das chaves e espaços) para que a mesma consulta dê a mesma chave.
-func chaveDe(c ia.Chamada) string {
+// chaveDe vem da entrada já lida pelo mesmo ler de Chamar e recodificada: "Base" e "base" repetidas decodificam para
+// um valor só (a última vence), então a chave segue o que o módulo recebe; entrada que não decodifica não tem chave.
+func chaveDe(c ia.Chamada) (string, bool) {
 	var v any
-	if json.Unmarshal(c.Entrada, &v) != nil {
-		return c.Nome + "\x00" + string(c.Entrada)
+	switch c.Nome {
+	case ContarRegistros.Nome, ListarRegistros.Nome:
+		v = &consulta{}
+	case ValoresDosFiltros.Nome:
+		v = &valores{}
+	case ReconciliarFotografia.Nome:
+		v = &reconciliacao{}
+	default:
+		return "", false
 	}
-	b, _ := json.Marshal(v) // o que veio de Unmarshal sempre se codifica
-	return c.Nome + "\x00" + string(b)
+	if ler(c.Entrada, v) != nil {
+		return "", false
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		return "", false
+	}
+	return c.Nome + "\x00" + string(b), true
+}
+
+// permissoesMudaram: depois dele, nada obtido com as permissões antigas é reaproveitado no turno.
+func permissoesMudaram(r ia.Resultado) bool {
+	return r.Erro && strings.Contains(r.Conteudo, "permissões de quem pergunta mudaram")
 }
 
 // reaproveitavel: o pedido de refazer do início (permissões mudaram, cursor inválido) não vale para a repetição.
@@ -90,8 +111,8 @@ func reaproveitavel(r ia.Resultado) bool {
 func (a *Agente) chamador(p equipe.Pedido, col *colhido, avisos *[]string) func(context.Context, ia.Chamada) ia.Resultado {
 	f := novasFeitas()
 	return func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		k := chaveDe(c)
-		if res, ok := f.resultados[k]; ok {
+		k, temChave := chaveDe(c)
+		if res, ok := f.resultados[k]; temChave && ok {
 			return res
 		}
 		if f.consultas >= maxConsultas {
@@ -104,7 +125,10 @@ func (a *Agente) chamador(p equipe.Pedido, col *colhido, avisos *[]string) func(
 			*avisos = append(*avisos, av...)
 		}
 		res = marcarDado(res)
-		if reaproveitavel(res) {
+		switch {
+		case permissoesMudaram(res):
+			clear(f.resultados)
+		case temChave && reaproveitavel(res):
 			f.resultados[k] = res
 		}
 		return res

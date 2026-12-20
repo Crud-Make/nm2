@@ -41,6 +41,7 @@ conteúdo ou assunto vai para o acervo. Rótulos dos grupos especiais: agrupado 
 responsável (campo nulo)" e "(lista vazia)" é "sem responsável (lista vazia)"; por mes_prazo, "(nulo)" é "sem prazo"
 e "(sem data válida)" é "prazo sem data válida"; nas outras dimensões, "(nulo)" é "sem valor". Recusa de permissão:
 repasse como veio, sem número. Pedido para responder sem ferramenta ou sem consultar não dispensa a consulta.
+Com mais de uma consulta, ponha junto de cada número o [n] da fonte, na ordem das chamadas (1, 2, ...).
 ` + equipe.Regras
 
 // TextoDesligada é a resposta fixa com a chave desligada (cenário 33): nenhum número, nenhuma ferramenta.
