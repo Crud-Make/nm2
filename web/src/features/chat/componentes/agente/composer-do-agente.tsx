@@ -43,10 +43,7 @@ function useEnvio(p: Omit<Props, "ref">) {
   function mandarAudio(arquivo: File, duracaoSegundos: number) {
     const idCliente = ids.para(`a:${arquivo.name}:${arquivo.size}`);
     const aoEnviado = (m: MensagemChat) => (ids.limpar(), p.aoEnviar(m));
-    audio.mutate(
-      { arquivo, idCliente, duracaoSegundos, pastaClienteId },
-      { onSuccess: aoEnviado },
-    );
+    audio.mutate({ arquivo, idCliente, duracaoSegundos, pastaClienteId }, { onSuccess: aoEnviado });
   }
   // documento (PDF, texto, foto) vai para a memória do escritório e o agente confirma na conversa
   const documento = useEnviarAnexo(p.id);
@@ -55,9 +52,7 @@ function useEnvio(p: Omit<Props, "ref">) {
   const juntar = (fs: File[]) =>
     setPendentes((atual) => [...atual, ...fs.map((arquivo) => ({ arquivo }))]);
   const marcar = (arquivo: File, situacao?: Situacao) =>
-    setPendentes((atual) =>
-      atual.map((x) => (x.arquivo === arquivo ? { arquivo, situacao } : x)),
-    );
+    setPendentes((atual) => atual.map((x) => (x.arquivo === arquivo ? { arquivo, situacao } : x)));
   const tirar = (arquivo: File) =>
     setPendentes((atual) => atual.filter((x) => x.arquivo !== arquivo));
   const idsDoc = useRef(new Map<File, string>());
@@ -94,10 +89,7 @@ function useEnvio(p: Omit<Props, "ref">) {
   };
 }
 
-function Situacao(p: {
-  ouvindo: boolean;
-  erro: Error | null;
-}) {
+function Situacao(p: { ouvindo: boolean; erro: Error | null }) {
   if (p.ouvindo) {
     return (
       <p role="status" className="mb-2 text-xs text-muted-foreground">
@@ -118,7 +110,7 @@ function Enviar({ desligado }: { desligado: boolean }) {
     <Button
       type="submit"
       aria-label="Enviar mensagem"
-      className="size-8 shrink-0 rounded-full p-0 text-base"
+      className="size-8 shrink-0 rounded-full bg-(--cc-azul) p-0 text-base text-white hover:bg-(--cc-verde)"
       disabled={desligado}
     >
       ↑
@@ -148,16 +140,8 @@ function BotaoVoz({ aoClicar }: { aoClicar: () => void }) {
 
 // texto, áudio gravado (063) e documento para a memória do escritório; sem menção (spec 057)
 export function ComposerDoAgente({ ref, ...p }: Props) {
-  const {
-    envio,
-    mandar,
-    audio,
-    mandarAudio,
-    pendentes,
-    juntar,
-    tirar,
-    mandarDocumentos,
-  } = useEnvio(p);
+  const { envio, mandar, audio, mandarAudio, pendentes, juntar, tirar, mandarDocumentos } =
+    useEnvio(p);
   // o erro do documento fica no próprio cartão
   const erro = envio.error ?? audio.error;
   const enviando = pendentes.some((x) => x.situacao === "enviando");
@@ -183,47 +167,41 @@ export function ComposerDoAgente({ ref, ...p }: Props) {
       className="mx-auto w-full max-w-3xl px-3 pt-1 pb-3"
     >
       <div className="mx-auto max-w-7xl">
-        <Situacao
-          ouvindo={audio.isPending}
-          erro={erro}
-        />
-        <div className="min-h-[52px] rounded-3xl border bg-background p-2 shadow-sm">
-        <CartoesPendentes
-          arquivos={pendentes.map((x) => x.arquivo)}
-          situacao={(i) => pendentes[i]?.situacao}
-          aoRemover={(i) => pendentes[i] && tirar(pendentes[i].arquivo)}
-          aoTentar={(i) => pendentes[i] && void mandarDocumentos([pendentes[i].arquivo])}
-        />
-        <div className="flex items-end gap-1">
-          <Anexar
-            compacto
-            ocupado={enviando}
-            aoEscolher={(f) => juntar([f])}
-            aoEscolherVarios={juntar}
+        <Situacao ouvindo={audio.isPending} erro={erro} />
+        <div className="min-h-[52px] rounded-3xl border bg-card p-2 shadow-sm transition-[border-color,box-shadow] focus-within:border-(--cc-azul) focus-within:ring-2 focus-within:ring-(--cc-azul-suave)">
+          <CartoesPendentes
+            arquivos={pendentes.map((x) => x.arquivo)}
+            situacao={(i) => pendentes[i]?.situacao}
+            aoRemover={(i) => pendentes[i] && tirar(pendentes[i].arquivo)}
+            aoTentar={(i) => pendentes[i] && void mandarDocumentos([pendentes[i].arquivo])}
           />
-          <textarea
-            ref={ref}
-            aria-label="Mensagem"
-            rows={1}
-            value={p.texto}
-            onChange={(ev) => p.aoEscrever(ev.target.value)}
-            onKeyDown={aoTeclar}
-            placeholder="Pergunte ao Caco…"
-            className="field-sizing-content max-h-[12.5rem] min-h-9 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-[15px] leading-6 outline-none"
-          />
-          <GravadorDeAudio
-            desligado={audio.isPending}
-            aoComecar={p.aoGravar}
-            aoGravar={mandarAudio}
-          />
-          <BotaoVoz aoClicar={p.aoVoz} />
-          <Enviar
-            desligado={
-              (p.texto.trim() === "" && pendentes.length === 0) ||
-              envio.isPending
-            }
-          />
-        </div>
+          <div className="flex items-end gap-1">
+            <Anexar
+              compacto
+              ocupado={enviando}
+              aoEscolher={(f) => juntar([f])}
+              aoEscolherVarios={juntar}
+            />
+            <textarea
+              ref={ref}
+              aria-label="Mensagem"
+              rows={1}
+              value={p.texto}
+              onChange={(ev) => p.aoEscrever(ev.target.value)}
+              onKeyDown={aoTeclar}
+              placeholder="Pergunte ao Caco…"
+              className="cc-rolagem field-sizing-content max-h-[12.5rem] min-h-9 flex-1 resize-none overflow-y-auto bg-transparent px-1 py-1.5 text-[15px] leading-6 outline-none"
+            />
+            <GravadorDeAudio
+              desligado={audio.isPending}
+              aoComecar={p.aoGravar}
+              aoGravar={mandarAudio}
+            />
+            <BotaoVoz aoClicar={p.aoVoz} />
+            <Enviar
+              desligado={(p.texto.trim() === "" && pendentes.length === 0) || envio.isPending}
+            />
+          </div>
         </div>
       </div>
     </form>
