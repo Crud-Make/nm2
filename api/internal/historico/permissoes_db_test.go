@@ -93,6 +93,14 @@ func TestValidarPermissoesSobeVersaoERecusaVersaoVelha(t *testing.T) {
 	if _, err := m.ValidarPermissoes(ctx, a.adm, a.foto, alheio); !errors.As(err, &inval) {
 		t.Fatalf("espaço de fora do escritório aceito: %v", err)
 	}
+	conferirListagensDepoisDoLote(t, m, a, b)
+}
+
+// conferirListagensDepoisDoLote: a versão velha não mexeu em nada, a paginação dos restritos anda por ID e o B fica
+// com a própria versão.
+func conferirListagensDepoisDoLote(t *testing.T, m *Modulo, a, b permEscritorio) {
+	t.Helper()
+	ctx := t.Context()
 	pg, err := m.ListarPermissoes(ctx, a.adm, a.foto, "liberado", "", 50)
 	if err != nil || pg.VersaoPermissoes != 1 || len(pg.Itens) != 1 || !pg.Itens[0].VisivelAEquipe || pg.Itens[0].ValidadaPor == nil {
 		t.Fatalf("liberados = %+v (%v); a versão velha mexeu no espaço?", pg, err)

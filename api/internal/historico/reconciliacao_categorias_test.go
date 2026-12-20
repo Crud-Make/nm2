@@ -1,6 +1,7 @@
 package historico
 
 import (
+	"errors"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -69,10 +70,10 @@ func TestPaginarReconciliacaoSemRepetirEAssinaturaEstavel(t *testing.T) {
 	if p1.Assinatura != p2.Assinatura {
 		t.Error("assinatura muda entre páginas")
 	}
-	if _, err := paginarReconciliacao(itens, foto, SoHistorico, p1.ProximoCursor, 2); err != ErrCursorInvalido {
+	if _, err := paginarReconciliacao(itens, foto, SoHistorico, p1.ProximoCursor, 2); !errors.Is(err, ErrCursorInvalido) {
 		t.Errorf("cursor de outra categoria = %v", err)
 	}
-	if _, err := paginarReconciliacao(itens, foto, EmTodos, "lixo!", 2); err != ErrCursorInvalido {
+	if _, err := paginarReconciliacao(itens, foto, EmTodos, "lixo!", 2); !errors.Is(err, ErrCursorInvalido) {
 		t.Errorf("cursor adulterado = %v", err)
 	}
 	outra := itens[:3]
