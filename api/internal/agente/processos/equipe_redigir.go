@@ -22,6 +22,7 @@ import (
 
 // RedigirDocumento é o x-agente de POST /v1/documentos-producao/redigir (spec 090, "Agente integrado").
 var RedigirDocumento = ia.Ferramenta{
+	Nivel:     2,
 	Nome:      "redigir_documento",
 	Descricao: "Redige petição, contrato, procuração, ofício, parecer ou outro documento jurídico pelo pedido, com os dados do cliente e do processo, e grava em rascunho na Produção Jurídica",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["categoria","tipoDocumento","pedido"],"properties":{

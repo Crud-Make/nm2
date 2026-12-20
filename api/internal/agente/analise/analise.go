@@ -24,22 +24,26 @@ Cite os números como a ferramenta trouxe, sem projeção.
 // Ferramentas do GET /v1/painel/empresarial, /v1/painel/juridico e /v1/painel/semana (decisão 007: nome e descrição do contrato).
 var (
 	VerPainelEmpresarial = ia.Ferramenta{
+		Nivel:     1,
 		Nome:      "ver_painel_empresarial",
 		Descricao: "Lê os números do painel empresarial (quanto entrou, a receber, vendas) no período, com a visão de quem pergunta; só leitura (spec 057, origem 049)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"periodo":{"type":"string","enum":["mensal","semanal"]}}}`),
 	}
 	VerPainelJuridico = ia.Ferramenta{
+		Nivel:     1,
 		Nome:      "ver_painel_juridico",
 		Descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	VerPainelSemana = ia.Ferramenta{
+		Nivel:     1,
 		Nome:      "ver_painel_semana",
 		Descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	LerResumoDoDia = ia.Ferramenta{
+		Nivel:     1,
 		Nome:      "ler_resumo_do_dia",
 		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),

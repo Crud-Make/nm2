@@ -34,11 +34,11 @@ type Acervo interface {
 
 var (
 	// BuscarAcervoParaPasta e VincularAcervoAPasta são as ferramentas x-agente da busca e do vínculo do acervo.
-	BuscarAcervoParaPasta = novaFerramenta("buscar_acervo_para_pasta",
+	BuscarAcervoParaPasta = novaFerramenta(1, "buscar_acervo_para_pasta",
 		"Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto",
 		`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},"q":{"type":"string","maxLength":200}}}`)
-	VincularAcervoAPasta = novaFerramenta("vincular_acervo_a_pasta",
+	VincularAcervoAPasta = novaFerramenta(3, "vincular_acervo_a_pasta",
 		"Vincula (ou desvincula) um arquivo do acervo importado à pasta do cliente e, se vier, ao processo; só quando pedido",
 		`{"type":"object","additionalProperties":false,"required":["pastaId","fonteId"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},"fonteId":{"type":"string","format":"uuid"},

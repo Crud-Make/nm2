@@ -1,0 +1,143 @@
+package equipe
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// Níveis de autonomia das ferramentas do Caco (spec 092, "Níveis").
+const (
+	NivelConsultivo = 1
+	NivelAssistente = 2
+	NivelExecutivo  = 3
+	NivelAutonomo   = 4
+	TetoPadrao      = NivelAssistente
+)
+
+// Motivos de negada do portão de nível (spec 092, regra 4).
+const (
+	MotivoNivelBloqueado = "nivel_bloqueado"
+	MotivoSuspenso       = "suspenso"
+)
+
+// SepNivel marca no Tipo da Acao a proposta criada pelo portão: "<dominio>.nivel.<ferramenta>".
+const SepNivel = ".nivel."
+
+// Portao é o teto do tenant e a suspensão, lidos pelo Orquestrador antes do pedido; a primeira ferramenta acima do
+// teto que vira proposta fica em Proposta. Liberada é a ferramenta do cartão aceito, a única que passa do teto.
+type Portao struct {
+	Dominio  string
+	Teto     int
+	Suspenso bool
+	Liberada string
+	Proposta *Acao
+	Modelo   ia.Modelo    // o aceite troca o modelo pelo Roteirizado
+	feitas   []ia.Chamada // chamadas de leitura antes da proposta: o aceite as repete para chegar ao mesmo destino
+}
+
+type chavePortao struct{}
+
+// ComPortao liga o portão ao pedido; sem ele vale o TetoPadrao e nada vira proposta (o Laco recusa acima do teto).
+func ComPortao(ctx context.Context, p *Portao) context.Context {
+	return context.WithValue(ctx, chavePortao{}, p)
+}
+
+// DoPortao devolve o portão do pedido ou nil.
+func DoPortao(ctx context.Context) *Portao {
+	p, _ := ctx.Value(chavePortao{}).(*Portao)
+	return p
+}
+
+// Roteiro é o que a proposta do portão guarda: as chamadas a repetir no aceite, a última é a ferramenta proposta.
+type Roteiro struct {
+	Chamadas []ia.Chamada `json:"chamadas"`
+}
+
+// Permite diz se a ferramenta de nível dado passa sem aceite neste pedido (a rodada autônoma usa sem o Laco).
+func Permite(ctx context.Context, nome string, nivel int) bool {
+	p := DoPortao(ctx)
+	teto := TetoPadrao
+	if p != nil {
+		if p.Suspenso {
+			return false
+		}
+		teto = p.Teto
+		if p.Liberada != "" && p.Liberada == nome {
+			return true
+		}
+	}
+	return nivel >= NivelConsultivo && nivel <= teto
+}
+
+// barrar decide antes de rodar a ferramenta: suspenso recusa; acima do teto, nível 3 e 4 viram proposta (cartão) e o
+// resto é negado com nivel_bloqueado, seja quem for que pediu. tratada=false roda a ferramenta.
+func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado, bool) {
+	f, ok := dada(fs, c.Nome)
+	if !ok {
+		return ia.Resultado{}, false // o dono recusa a desconhecida, como sempre
+	}
+	p := DoPortao(ctx)
+	if p != nil && p.Suspenso {
+		Negar(ctx, f.Nome, MotivoSuspenso, nil)
+		return ia.Resultado{Conteudo: "O Caco está suspenso pela administração; diga isso à pessoa e não faça nada.", Erro: true}, true
+	}
+	if Permite(ctx, f.Nome, f.Nivel) {
+		if p != nil {
+			p.feitas = append(p.feitas, c)
+		}
+		return ia.Resultado{}, false
+	}
+	if p == nil || p.Dominio == "" || (f.Nivel != NivelExecutivo && f.Nivel != NivelAutonomo) {
+		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
+		return ia.Resultado{Conteudo: "Isso eu não posso fazer: está acima do que o escritório liberou para o Caco, " +
+			"mesmo para quem administra. Diga isso à pessoa e ofereça uma minuta ou uma proposta para ela fazer.", Erro: true}, true
+	}
+	if p.Proposta != nil {
+		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
+		return ia.Resultado{Conteudo: "Já deixei uma proposta nesta resposta; uma por vez. Diga o que falta à pessoa.", Erro: true}, true
+	}
+	dados, _ := json.Marshal(Roteiro{Chamadas: append(append([]ia.Chamada(nil), p.feitas...), c)}) // chamadas: não falha
+	p.Proposta = &Acao{Tipo: p.Dominio + SepNivel + f.Nome, Resumo: resumoDe(f, c.Entrada), Dados: dados}
+	Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
+	return ia.Resultado{Conteudo: "Não fiz ainda: virou proposta no cartão abaixo e só acontece quando a pessoa confirmar. " +
+		"Diga isso, curto, com o que será feito."}, true
+}
+
+// resumoDe é o que o cartão mostra: a ação e a entrada exata (destino e conteúdo), até o limite da coluna.
+func resumoDe(f ia.Ferramenta, entrada json.RawMessage) string {
+	desc, _, _ := strings.Cut(f.Descricao, ";")
+	r := []rune(desc + ": " + string(entrada))
+	if len(r) > 2000 {
+		r = r[:2000]
+	}
+	return string(r)
+}
+
+func dada(fs []ia.Ferramenta, nome string) (ia.Ferramenta, bool) {
+	for _, f := range fs {
+		if f.Nome == nome {
+			return f, true
+		}
+	}
+	return ia.Ferramenta{}, false
+}
+
+// Roteirizado é o modelo do aceite: devolve as chamadas guardadas na proposta de uma vez e depois o texto dado,
+// para o dono repetir a ferramenta com as próprias validações e a identidade de quem aceitou.
+type Roteirizado struct {
+	Chamadas []ia.Chamada
+	Texto    string
+	rodou    bool
+}
+
+// Conversar atende ia.Modelo.
+func (m *Roteirizado) Conversar(_ context.Context, _ ia.Pedido) (ia.Resposta, error) {
+	if m.rodou {
+		return ia.Resposta{Texto: m.Texto}, nil
+	}
+	m.rodou = true
+	return ia.Resposta{Chamadas: m.Chamadas}, nil
+}

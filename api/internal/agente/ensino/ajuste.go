@@ -16,6 +16,7 @@ import (
 
 // ProporAjuste monta o ajuste do manual; nada publica antes do aceite (spec 064).
 var ProporAjuste = ia.Ferramenta{
+	Nivel:     4,
 	Nome:      "propor_ajuste_do_manual",
 	Descricao: "Propõe ajustar o manual do atendimento (identidade do escritório): troca trechos exatos e/ou acrescenta texto; vira cartão que a pessoa confirma antes de publicar (spec 064)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["resumo"],"properties":{

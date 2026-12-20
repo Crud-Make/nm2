@@ -24,6 +24,7 @@ ler_consumo_da_ia (só admin). Quem precisa de nota fiscal no mês (todo cliente
 
 // ConsultarRecebimentos é a ferramenta do GET /v1/recebimentos (decisão 007: nome e descrição do contrato).
 var ConsultarRecebimentos = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "consultar_recebimentos",
 	Descricao: "Lista os recebimentos do escritório de quem pergunta, por tipo e status (quanto o cliente deve, RPV pendente); só leitura, nunca lança nem dá baixa (spec 057, origem 038)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
@@ -33,6 +34,7 @@ var ConsultarRecebimentos = ia.Ferramenta{
 
 // LerConsumoDaIA é a ferramenta do GET /v1/custos/consumo-ia (x-papel admin).
 var LerConsumoDaIA = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "ler_consumo_da_ia",
 	Descricao: "Lê o gasto da IA do escritório no mês, o total, por função (atendimento, IA jurídica, BI, reunião de venda...) e por dia",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
@@ -41,6 +43,7 @@ var LerConsumoDaIA = ia.Ferramenta{
 
 // ListarNotasDoMes é a ferramenta do GET /v1/financeiro/notas-fiscais.
 var ListarNotasDoMes = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "listar_notas_do_mes",
 	Descricao: "Diz à equipe quais clientes pagaram no mês e precisam de nota fiscal, com o total de cada um",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{

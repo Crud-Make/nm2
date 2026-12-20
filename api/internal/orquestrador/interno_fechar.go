@@ -102,6 +102,7 @@ func propostaDeAcao(params db.CriarPropostaInternaParams, a equipe.Acao) db.Cria
 	if len(a.Dados) == 0 {
 		params.Rascunho = []byte("{}")
 	}
+	params.HashConteudo = pgtype.Text{String: hashConteudo(a.Tipo, a.Resumo, params.Rascunho), Valid: true}
 	return params
 }
 

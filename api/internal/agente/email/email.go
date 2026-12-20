@@ -30,6 +30,7 @@ diga que não encontrou e qual busca usou. Você não envia, apaga nem marca e-m
 var (
 	// ListarEmails busca na caixa do Gmail.
 	ListarEmails = ia.Ferramenta{
+		Nivel:     1,
 		Nome:      "listar_emails",
 		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
@@ -37,6 +38,7 @@ var (
 	}
 	// LerEmail lê um e-mail inteiro pelo id.
 	LerEmail = ia.Ferramenta{
+		Nivel:     1,
 		Nome:      "ler_email",
 		Descricao: "Lê o texto completo de um e-mail do Gmail pelo id devolvido em listar_emails; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{

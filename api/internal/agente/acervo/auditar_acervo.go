@@ -13,7 +13,8 @@ import (
 
 // AuditarAcervo é a auditoria da base inteira do escritório (spec 091, item 8): só leitura, só contagens.
 var AuditarAcervo = ia.Ferramenta{
-	Nome: "auditar_acervo",
+	Nivel: 1,
+	Nome:  "auditar_acervo",
 	Descricao: "Audita a base do acervo do escritório: fontes por estado, total de trechos, trechos ligados a tarefa do ClickUp, " +
 		"tarefas distintas e quantas batem com tarefas importadas no NM, trechos que ainda têm valor de credencial (só a conta " +
 		"e o nome da fonte, nunca o valor) e fontes internas ligadas a agente de atendimento externo (tem de ser 0); só leitura",

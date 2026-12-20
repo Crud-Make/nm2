@@ -20,12 +20,14 @@ type portaFalsa struct {
 	guardou    []pgtype.UUID
 	pendencias []string
 	vinculou   []pgtype.UUID
+	criadas    int
 }
 
 func (f *portaFalsa) BuscarPasta(context.Context, pgtype.UUID, string) ([]Pasta, error) {
 	return f.achadas, nil
 }
 func (f *portaFalsa) CriarPasta(context.Context, sessao.Identidade, string, string) (pgtype.UUID, error) {
+	f.criadas++
 	return uuid(9), nil
 }
 func (f *portaFalsa) GuardarDocumento(_ context.Context, _ sessao.Identidade, c pgtype.UUID, _, _ string, _ []byte) error {
@@ -46,7 +48,8 @@ func chamada(id, nome, entrada string) ia.Chamada {
 func rodar(t *testing.T, p *portaFalsa, cs ...ia.Chamada) {
 	t.Helper()
 	f := iateste.Novo(iateste.Chamadas(cs...), iateste.Texto("ok"))
-	_, err := New(p, f).Lancar(t.Context(), equipe.Pedido{Agora: time.Now()}, Documento{Nome: "a.pdf", Dados: []byte("x")})
+	ctx := equipe.ComPortao(t.Context(), &equipe.Portao{Teto: equipe.NivelExecutivo}) // estes testes são do dono executando
+	_, err := New(p, f).Lancar(ctx, equipe.Pedido{Agora: time.Now()}, Documento{Nome: "a.pdf", Dados: []byte("x")})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +84,24 @@ func TestLancar_CriaPasta(t *testing.T) {
 		chamada("3", GuardarDocumentoNaPasta.Nome, `{"pastaId":"`+uuid(9).String()+`"}`))
 	if len(p.guardou) != 1 || p.guardou[0] != uuid(9) {
 		t.Errorf("guardou = %v", p.guardou)
+	}
+}
+
+// Teto padrão (2): criar_pasta vira proposta com o roteiro até ela e nada é gravado; o documento não vai sozinho.
+func TestLancar_TetoPadraoViraProposta(t *testing.T) {
+	p := &portaFalsa{}
+	f := iateste.Novo(iateste.Chamadas(chamada("1", BuscarPasta.Nome, `{"termo":"João"}`), chamada("2", CriarPasta.Nome, `{"nome":"João"}`)), iateste.Texto("ok"))
+	pt := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao}
+	if _, err := New(p, f).Lancar(equipe.ComPortao(t.Context(), pt), equipe.Pedido{Agora: time.Now(), ClienteID: uuid(3)},
+		Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	if p.criadas != 0 || len(p.guardou) != 0 || pt.Proposta == nil || pt.Proposta.Tipo != "controladoria"+equipe.SepNivel+CriarPasta.Nome {
+		t.Fatalf("criadas = %d, guardou = %v, proposta = %+v", p.criadas, p.guardou, pt.Proposta)
+	}
+	var r equipe.Roteiro
+	if json.Unmarshal(pt.Proposta.Dados, &r) != nil || len(r.Chamadas) != 2 || r.Chamadas[1].Nome != CriarPasta.Nome {
+		t.Errorf("roteiro = %s", pt.Proposta.Dados)
 	}
 }
 

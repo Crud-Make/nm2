@@ -28,15 +28,15 @@ diga que não encontrou a norma ou o artigo; nunca cite lei de memória.
 ` + equipe.Regras
 
 var (
-	buscarLei = ia.Ferramenta{Nome: "buscar_lei", Descricao: "Acha a norma (lei, código, decreto) e devolve título, ementa, vigência e a fonte oficial; só leitura",
+	buscarLei = ia.Ferramenta{Nivel: 1, Nome: "buscar_lei", Descricao: "Acha a norma (lei, código, decreto) e devolve título, ementa, vigência e a fonte oficial; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 		"referencia":{"type":"string","maxLength":200,"description":"ex.: \"Lei 8.245/91\", \"CLT\", \"CPC\", \"LC 123/2006\""},
 		"numero":{"type":"string","maxLength":20},"ano":{"type":"integer"},"limite":{"type":"integer","minimum":1,"maximum":10}}}`)}
-	lerArtigo = ia.Ferramenta{Nome: "ler_artigo", Descricao: "Texto exato de um artigo (e parágrafo, inciso, alínea) de uma norma, com vigência e fonte; só leitura",
+	lerArtigo = ia.Ferramenta{Nivel: 1, Nome: "ler_artigo", Descricao: "Texto exato de um artigo (e parágrafo, inciso, alínea) de uma norma, com vigência e fonte; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["norma","artigo"],"properties":{
 		"norma":{"type":"string","maxLength":200},"artigo":{"type":"string","maxLength":20},
 		"paragrafo":{"type":"string","maxLength":20},"inciso":{"type":"string","maxLength":20},"alinea":{"type":"string","maxLength":5}}}`)}
-	buscarNoTexto = ia.Ferramenta{Nome: "buscar_no_texto_da_lei", Descricao: "Procura uma palavra ou trecho no texto de uma norma (ou nas já baixadas) e diz o artigo de cada ocorrência; só leitura",
+	buscarNoTexto = ia.Ferramenta{Nivel: 1, Nome: "buscar_no_texto_da_lei", Descricao: "Procura uma palavra ou trecho no texto de uma norma (ou nas já baixadas) e diz o artigo de cada ocorrência; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["consulta"],"properties":{
 		"consulta":{"type":"string","minLength":1,"maxLength":300},"norma":{"type":"string","maxLength":200},"limite":{"type":"integer","minimum":1,"maximum":20}}}`)}
 	// nome da ferramenta do Caco -> nome no leis-mcp

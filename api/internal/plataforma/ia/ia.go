@@ -75,6 +75,9 @@ type Ferramenta struct {
 	Nome      string
 	Descricao string
 	Esquema   json.RawMessage
+	// Nivel é o grau de autonomia da ferramenta do Caco (spec 092): 1 leitura, 2 proposta/minuta, 3 executa com
+	// aceite, 4 rotina sem aceite. Zero é sem classificação: o despacho do Caco recusa.
+	Nivel int `json:"-"`
 }
 
 // Chamada é o modelo pedindo para rodar uma ferramenta.

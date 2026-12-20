@@ -15,7 +15,7 @@ func TestLaco_SomaUsoENomes(t *testing.T) {
 	p1, p2 := iateste.Chamadas(c, c), iateste.Texto("fim")
 	p1.Resposta.Uso, p2.Resposta.Uso = ia.Uso{Entrada: 10, Saida: 2, CustoCentavos: 1}, ia.Uso{Entrada: 5, CacheLida: 5, Saida: 1}
 	chamadas := 0
-	texto, uso, nomes, err := Laco(t.Context(), iateste.Novo(p1, p2), ia.Pedido{Ferramentas: []ia.Ferramenta{{Nome: "x"}}}, func(context.Context, ia.Chamada) ia.Resultado {
+	texto, uso, nomes, err := Laco(t.Context(), iateste.Novo(p1, p2), ia.Pedido{Ferramentas: []ia.Ferramenta{{Nome: "x", Nivel: 1}}}, func(context.Context, ia.Chamada) ia.Resultado {
 		chamadas++
 		return ia.Resultado{Conteudo: "{}"}
 	}, MaxPassos)
@@ -37,7 +37,7 @@ func TestLaco_PassosAcabam(t *testing.T) {
 func TestLaco_NomeForaDasFerramentas(t *testing.T) {
 	c := ia.Chamada{ID: "1", Nome: "o cliente Fulano deve 300 reais"}
 	_, _, nomes, err := Laco(t.Context(), iateste.Novo(iateste.Chamadas(c), iateste.Texto("fim")),
-		ia.Pedido{Ferramentas: []ia.Ferramenta{{Nome: "x"}}}, func(context.Context, ia.Chamada) ia.Resultado { return ia.Resultado{} }, 2)
+		ia.Pedido{Ferramentas: []ia.Ferramenta{{Nome: "x", Nivel: 1}}}, func(context.Context, ia.Chamada) ia.Resultado { return ia.Resultado{} }, 2)
 	if err != nil || len(nomes) != 1 || nomes[0] != Desconhecida {
 		t.Errorf("nomes = %q, err = %v", nomes, err)
 	}

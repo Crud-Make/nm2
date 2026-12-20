@@ -18,6 +18,7 @@ func TestDocumentoDataIncertaViraPendenciaEIdempotente(t *testing.T) {
 		{Nome: "criar_tarefa", Entrada: json.RawMessage(`{"alvo":"x","resumo":"r","titulo":"Réplica em 15 dias"}`)},
 	}}, Portas: Portas{
 		TetoEstourado: func(context.Context, pgtype.UUID) bool { return false },
+		TetoNivel:     func(context.Context, pgtype.UUID) (int16, error) { return 3, nil },
 		SomarGasto:    func(context.Context, pgtype.UUID, float64) {},
 		Registrar: func(_ context.Context, _ Alvo, _ pgtype.UUID, _ Acao, chave string) (pgtype.UUID, bool, error) {
 			novo := !chaves[chave]

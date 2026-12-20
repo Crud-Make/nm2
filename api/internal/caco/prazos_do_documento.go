@@ -93,8 +93,18 @@ func (w *Documentos) Ler(ctx context.Context, d Documento) error {
 		return err
 	}
 	for i, a := range chamadas {
+		executa, propoe := w.decidir(ctx, d.Tenant, a.Tipo)
+		if !executa && !propoe {
+			continue
+		}
 		id, novo, err := w.Registrar(ctx, d.Alvo, rodada, a, chaveItem(d, a, i))
 		if err != nil || !novo {
+			continue
+		}
+		if propoe {
+			if err := w.propor(ctx, d.Alvo, id, a); err != nil {
+				slog.ErrorContext(ctx, "caco: proposta do documento", "erro", err)
+			}
 			continue
 		}
 		if err := w.Executar(ctx, d.Alvo, id, a); err != nil {
@@ -145,9 +155,9 @@ func (w *Documentos) extrair(ctx context.Context, d Documento) ([]Acao, error) {
 
 func resumo(tipo, titulo, prazo, nome string) string {
 	if tipo == "criar_tarefa" {
-		return fmt.Sprintf("Criei a tarefa \"%s\" para %s, lida no documento %s.", titulo, prazo, nome)
+		return fmt.Sprintf("Tarefa \"%s\" para %s, lida no documento %s.", titulo, prazo, nome)
 	}
-	return fmt.Sprintf("Data incerta no documento %s: registrei pendência \"%s\" para conferir.", nome, titulo)
+	return fmt.Sprintf("Data incerta no documento %s: pendência \"%s\" para conferir.", nome, titulo)
 }
 
 func textoDe(id pgtype.UUID) string {

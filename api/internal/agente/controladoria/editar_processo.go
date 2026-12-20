@@ -8,14 +8,14 @@ import (
 // Ferramentas de correção (spec 085): o Caco corrige sozinho o cadastro e o processo; valor preenchido com fonte
 // incerta vira pendência "divergencia" no código (porta), não sobrescreve.
 var (
-	AtualizarCadastroCliente = novaFerramenta("atualizar_cadastro_cliente",
+	AtualizarCadastroCliente = novaFerramenta(3, "atualizar_cadastro_cliente",
 		"Corrige um campo do cadastro do cliente na pasta (telefone, e-mail, endereço, CEP, CPF/CNPJ, RG, profissão, estado civil)",
 		`{"type":"object","additionalProperties":false,"required":["pastaId","campo","valor","fonteCerta"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},
 		"campo":{"type":"string","enum":["telefone","email","endereco","cep","cpfCnpj","rg","profissao","estadoCivil"]},
 		"valor":{"type":"string","minLength":1,"maxLength":300},
 		"fonteCerta":{"type":"boolean","description":"true só se o dado veio de documento oficial ou do próprio pedido explícito da equipe"}}}`)
-	AtualizarProcesso = novaFerramenta("atualizar_processo",
+	AtualizarProcesso = novaFerramenta(3, "atualizar_processo",
 		"Corrige um campo de um processo da pasta, pelo número CNJ atual",
 		`{"type":"object","additionalProperties":false,"required":["pastaId","cnj","campo","valor","fonteCerta"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},
@@ -25,8 +25,8 @@ var (
 		"fonteCerta":{"type":"boolean","description":"true só se o dado veio de documento oficial ou do próprio pedido explícito da equipe"}}}`)
 )
 
-func novaFerramenta(nome, desc, esquema string) ia.Ferramenta {
-	return ia.Ferramenta{Nome: nome, Descricao: desc, Esquema: json.RawMessage(esquema)}
+func novaFerramenta(nivel int, nome, desc, esquema string) ia.Ferramenta {
+	return ia.Ferramenta{Nivel: nivel, Nome: nome, Descricao: desc, Esquema: json.RawMessage(esquema)}
 }
 
 const promptEditar = `
