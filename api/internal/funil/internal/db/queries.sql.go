@@ -514,6 +514,19 @@ func (q *Queries) FilaTriagem(ctx context.Context, arg FilaTriagemParams) ([]Fil
 	return items, nil
 }
 
+const funilTemDados = `-- name: FunilTemDados :one
+SELECT (SELECT count(*) FROM etapas_funil e WHERE e.tenant_id = $1 AND e.ativa AND e.chave IN ('lead_novo', 'fechamento')) = 2
+   AND EXISTS (SELECT 1 FROM contatos_funil c WHERE c.tenant_id = $1) AS tem
+`
+
+// Bom dia (093): o funil tem as etapas ativas lead_novo e fechamento e ao menos um contato; senão, fonte sem dados.
+func (q *Queries) FunilTemDados(ctx context.Context, tenantID pgtype.UUID) (pgtype.Bool, error) {
+	row := q.db.QueryRow(ctx, funilTemDados, tenantID)
+	var tem pgtype.Bool
+	err := row.Scan(&tem)
+	return tem, err
+}
+
 const gravarEtapas = `-- name: GravarEtapas :exec
 INSERT INTO etapas_funil (tenant_id, chave, rotulo, descricao, ordem, ativa, propria)
 SELECT $1::uuid, unnest($2::text[]), unnest($3::text[]),

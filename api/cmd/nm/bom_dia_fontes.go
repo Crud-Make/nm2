@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/contato"
+	"github.com/Crud-Make/nm2/api/internal/financeiro"
 	"github.com/Crud-Make/nm2/api/internal/funil"
 	"github.com/Crud-Make/nm2/api/internal/painel"
 	"github.com/Crud-Make/nm2/api/internal/processo"
@@ -61,31 +62,61 @@ func deFunil(n int64, ps []funil.Pendencia, link string) lista {
 	return out
 }
 
-// Contar lê as cinco situações; conversão sem contato novo nas duas semanas vai para as fontes sem dados.
-// shortcut: as outras fontes não dizem se estão vazias (tenant sem as etapas lead_novo/fechamento conta 0); quando a query disser, entram aqui.
+// Contar lê as cinco situações; fonte sem dados (funil sem as etapas ou sem contato, nenhum honorário, nenhum processo)
+// vai para SemDados e não aparece como zero.
 func (f fontesBomDia) Contar(ctx context.Context, tenant pgtype.UUID, agora time.Time) (painel.Contagem, error) {
 	var c painel.Contagem
-	for _, tipo := range painel.TiposBomDia[:4] {
-		l, err := f.ler(ctx, tenant, tipo, agora)
-		if err != nil {
-			return c, err
-		}
-		s := painel.SituacaoBomDia{Tipo: tipo, Quantidade: int(l.total)}
-		if tipo == painel.ValorEmAtraso {
-			s.ValorCentavos = l.centavos
-		}
-		c.Situacoes = append(c.Situacoes, s)
-	}
-	conv, ok, err := f.conversao(ctx, tenant, agora)
+	tem, err := f.temDados(ctx, tenant)
 	if err != nil {
 		return c, err
 	}
-	if !ok {
-		c.SemDados = append(c.SemDados, painel.ConversaoComercial)
-	} else {
-		c.Situacoes = append(c.Situacoes, conv)
+	for _, tipo := range painel.TiposBomDia {
+		if !tem[tipo] {
+			c.SemDados = append(c.SemDados, tipo)
+			continue
+		}
+		s, ok, err := f.situacao(ctx, tenant, tipo, agora)
+		if err != nil {
+			return c, err
+		}
+		if ok {
+			c.Situacoes = append(c.Situacoes, s)
+		}
 	}
 	return c, nil
+}
+
+// temDados diz, por situação, se a fonte dela tem dado no tenant.
+func (f fontesBomDia) temDados(ctx context.Context, tenant pgtype.UUID) (map[string]bool, error) {
+	temFunil, err := funil.FunilTemDados(ctx, f.pool, tenant)
+	if err != nil {
+		return nil, err
+	}
+	temHon, err := financeiro.TemHonorarios(ctx, f.pool, tenant)
+	if err != nil {
+		return nil, err
+	}
+	temProc, err := processo.TemProcessos(ctx, f.pool, tenant)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]bool{painel.OportunidadesParadas: temFunil, painel.ContratosSemResp: temFunil,
+		painel.ConversaoComercial: temFunil, painel.ValorEmAtraso: temHon, painel.ProcessosRevisao: temProc}, nil
+}
+
+func (f fontesBomDia) situacao(ctx context.Context, tenant pgtype.UUID, tipo string, agora time.Time) (painel.SituacaoBomDia, bool, error) {
+	if tipo == painel.ConversaoComercial {
+		return f.conversao(ctx, tenant, agora)
+	}
+	l, err := f.ler(ctx, tenant, tipo, agora)
+	if err != nil {
+		return painel.SituacaoBomDia{}, false, err
+	}
+	s := painel.SituacaoBomDia{Tipo: tipo, Quantidade: int(l.total)}
+	if tipo == painel.ValorEmAtraso {
+		s.ValorCentavos = l.centavos
+	}
+	return s, true, nil
 }
 
 // conversao compara fecharam/novos dos últimos 7 dias com os 7 anteriores, em pontos percentuais.
@@ -104,7 +135,7 @@ func (f fontesBomDia) conversao(ctx context.Context, tenant pgtype.UUID, agora t
 		return painel.SituacaoBomDia{}, false, err
 	}
 	if novos == 0 || novosAntes == 0 {
-		return painel.SituacaoBomDia{}, novos+novosAntes > 0, nil
+		return painel.SituacaoBomDia{}, false, nil // sem contato novo numa das semanas a taxa não existe
 	}
 	v := int(math.Round(100 * (float64(r.Fecharam)/float64(novos) - float64(r.FecharamAntes)/float64(novosAntes))))
 	return painel.SituacaoBomDia{Tipo: painel.ConversaoComercial, Quantidade: int(r.Fecharam), Variacao: &v}, true, nil

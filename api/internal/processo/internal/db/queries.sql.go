@@ -2450,6 +2450,18 @@ func (q *Queries) SomarProcessosDoPainel(ctx context.Context, arg SomarProcessos
 	return i, err
 }
 
+const temProcessos = `-- name: TemProcessos :one
+SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = $1) AS tem
+`
+
+// Bom dia (093): sem nenhum processo, a revisão prioritária é fonte sem dados.
+func (q *Queries) TemProcessos(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, temProcessos, tenantID)
+	var tem bool
+	err := row.Scan(&tem)
+	return tem, err
+}
+
 const ultimasMovimentacoesDosProcessos = `-- name: UltimasMovimentacoesDosProcessos :many
 SELECT p.id AS processo_id, mv.data_movimento, mv.tipo, mv.texto
 FROM processos p

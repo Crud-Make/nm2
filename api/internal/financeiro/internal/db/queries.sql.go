@@ -1844,6 +1844,18 @@ func (q *Queries) TarefasDasMetas(ctx context.Context, arg TarefasDasMetasParams
 	return items, nil
 }
 
+const temHonorarios = `-- name: TemHonorarios :one
+SELECT EXISTS (SELECT 1 FROM honorarios WHERE tenant_id = $1) AS tem
+`
+
+// Bom dia (093): sem nenhum honorário, o financeiro é fonte sem dados.
+func (q *Queries) TemHonorarios(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, temHonorarios, tenantID)
+	var tem bool
+	err := row.Scan(&tem)
+	return tem, err
+}
+
 const travarHonorario = `-- name: TravarHonorario :one
 SELECT situacao FROM honorarios WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `

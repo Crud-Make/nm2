@@ -386,3 +386,8 @@ WHERE cf.tenant_id = sqlc.arg(tenant_id) AND cf.triagem = 'lead' AND cf.perdido_
   AND (cc.cliente_id IS NULL OR cl.advogado_id IS NULL)
 ORDER BY cf.etapa_desde, cf.contato_id
 LIMIT 100;
+
+-- name: FunilTemDados :one
+-- Bom dia (093): o funil tem as etapas ativas lead_novo e fechamento e ao menos um contato; senão, fonte sem dados.
+SELECT (SELECT count(*) FROM etapas_funil e WHERE e.tenant_id = @tenant_id AND e.ativa AND e.chave IN ('lead_novo', 'fechamento')) = 2
+   AND EXISTS (SELECT 1 FROM contatos_funil c WHERE c.tenant_id = @tenant_id) AS tem;
