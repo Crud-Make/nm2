@@ -596,3 +596,28 @@ Também: `pg_isready -U postgres` no compose (some o aviso "role root"); `reconc
 
 Nova rodada paga no Windows, mesmo procedimento da seção 15 (`.\scripts\windows\avaliar-caco.ps1`), agora com 45 + 21
 perguntas: cerca de US$ 0,04–0,06 pela rodada anterior (US$ 0,0226 por 45). Meta: 100% nas críticas.
+
+## 18. Segunda avaliação paga (autorizada em 20/12/2026; preparada, à espera da execução no Windows)
+
+Autorização do Thiago: modelo real, só no ambiente local de testes, dados sintéticos, 66 perguntas, 100% nas críticas,
+relatório sem truncamento, modelo original e resposta corrigida em separado, falhas, ferramentas, consumo e custo.
+Sem dados reais, Fase 3, merge, deploy ou produção.
+
+**Preparação (commit `9a0d2608`):**
+- Relatório sem corte: a tabela não traz a resposta; o detalhe de cada pergunta mostra o texto do modelo e a resposta
+  final inteiros, em blocos cercados com as quebras de linha originais (`TestEvalCaco_BlocoDeTextoInteiro`).
+- (a) modelo original (com o rodapé do código, que é sempre do código) e (b) resposta final, cada um com veredito,
+  coluna "trocada pelo código" com as falhas, e percentuais geral e das críticas para 45, 21 e 66.
+- Topo do relatório: "Críticas: X de Y — meta de 100%: atingida/NÃO atingida" e a lista das críticas que falharam; o
+  teste falha se uma crítica falhar na resposta final (o relatório é gravado antes).
+- Por pergunta: chamadas com entrada, registros, voltas do modelo e tokens; no fim, tokens, custo e chamadas ao modelo
+  por bloco e no total.
+- O teste confere que são 66 (45 + 21). Tempo do `go test` subiu para 40 min.
+- O classificador (26 casos pagos) não roda mais por padrão (`NM_EVAL_CLASSIFICADOR=1` liga): não estava na autorização.
+- **Bug achado na simulação e corrigido:** com o provedor recusando a chave, a coluna (a) saía 66/66 "acertou". Agora
+  o original sem texto ou com erro nunca conta como certo (`TestEvalCaco_OriginalSemRespostaNuncaAcerta`, que falha sem
+  a correção).
+- Simulação local com chave falsa: 66 perguntas, 401 em todas, 0 de 66 nos dois lados, chave ausente do log e do
+  relatório, classificador não executado.
+
+**Resultado:** pendente (o Thiago roda e manda o relatório; esta seção recebe o resultado e o diagnóstico).
