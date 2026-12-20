@@ -61,8 +61,9 @@ func moduloAtualDeTeste(t *testing.T, pool *pgxpool.Pool) *historico.Modulo {
 		func(context.Context, sessao.Identidade, historico.Auditoria) {})
 }
 
-// Spec 094, Fase 2: na base atual, a tarefa de hoje de cliente com processamento travado fica só para o admin
-// (contar, agrupar e listar), e travar um cliente no meio da paginação invalida o cursor (409).
+// Spec 094, Fase 2: na base atual nenhuma tarefa de hoje tem área identificada, então quem não é admin recebe a
+// recusa (nunca um número) em contar, agrupar, listar e valores; o admin vê tudo, até a de cliente travado, e o
+// admin de outro escritório não vê nenhuma.
 func TestBaseAtualRespeitaClienteTravado(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
@@ -71,51 +72,74 @@ func TestBaseAtualRespeitaClienteTravado(t *testing.T) {
 	livre := outraTarefaImportada(t, pool, tenant, travada, "cu-livre")
 	outraTarefaImportada(t, pool, tenant, travada, "cu-sem-cliente")
 	clienteDaTarefa(t, pool, tenant, travada, false)
-	clienteLivre := clienteDaTarefa(t, pool, tenant, livre, true)
+	clienteDaTarefa(t, pool, tenant, livre, true)
 	m := moduloAtualDeTeste(t, pool)
 	equipe := sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Atendente, Areas: []string{"juridico"}}
 	admin := sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Admin}
 	atual := historico.Consulta{Entidade: historico.EntidadeTarefa, Base: historico.BaseAtual}
+	conferirRecusaAtual(t, m, equipe)
+	conferirAdminAtual(t, m, admin)
 
-	for _, caso := range []struct {
-		nome  string
-		quem  sessao.Identidade
-		total int
-	}{{"atendente", equipe, 2}, {"admin", admin, 3}} {
-		agrupada := atual
-		agrupada.AgruparPor = "espaco"
-		cont, err := m.Contar(ctx, caso.quem, agrupada)
-		if err != nil {
-			t.Fatal(err)
-		}
-		soma := 0
-		for _, g := range cont.Grupos {
-			soma += g.Total
-		}
-		pag, err := m.Listar(ctx, caso.quem, atual)
-		if err != nil {
-			t.Fatal(err)
-		}
-		vê := false
-		for _, it := range pag.Itens {
-			vê = vê || it.IDExterno == "cu-travada"
-		}
-		if cont.Total != caso.total || soma != caso.total || pag.Total != caso.total || vê != (caso.nome == "admin") {
-			t.Errorf("%s: contar %d, agrupar %d, listar %d, vê a travada %v; quer %d", caso.nome, cont.Total, soma,
-				pag.Total, vê, caso.total)
+	outro, outroUsuario := escritorioDoClickUp(t, pool)
+	alheio := sessao.Identidade{TenantID: outro, UsuarioID: outroUsuario, Papel: sessao.Admin}
+	if c, err := m.Contar(ctx, alheio, atual); err != nil || c.Total != 0 {
+		t.Errorf("admin de outro escritório: %d, %v; quer 0 (isolamento de tenant)", c.Total, err)
+	}
+}
+
+// conferirRecusaAtual: quem não é admin recebe ErrBaseAtualRestrita e nenhum número em contar, agrupar, listar e valores.
+func conferirRecusaAtual(t *testing.T, m *historico.Modulo, equipe sessao.Identidade) {
+	t.Helper()
+	ctx := t.Context()
+	atual := historico.Consulta{Entidade: historico.EntidadeTarefa, Base: historico.BaseAtual}
+	agrupada := atual
+	agrupada.AgruparPor = "espaco"
+	cont, errC := m.Contar(ctx, equipe, atual)
+	grup, errG := m.Contar(ctx, equipe, agrupada)
+	pag, errL := m.Listar(ctx, equipe, atual)
+	val, errV := m.ValoresDosFiltros(ctx, equipe, historico.EntidadeTarefa, historico.BaseAtual, pgtype.UUID{})
+	for nome, err := range map[string]error{"contar": errC, "agrupar": errG, "listar": errL, "valores": errV} {
+		if !errors.Is(err, historico.ErrBaseAtualRestrita) || !errors.Is(err, historico.ErrConsultaInvalida) {
+			t.Errorf("atendente, %s: %v; quer ErrBaseAtualRestrita", nome, err)
 		}
 	}
+	if cont.Total != 0 || grup.Grupos != nil || pag.Itens != nil || val.Dimensoes != nil || cont.Assinatura != "" {
+		t.Errorf("a recusa devolveu dado: %+v %+v %+v %+v", cont, grup, pag, val)
+	}
+}
 
+// conferirAdminAtual: o admin vê as 3 tarefas, a de cliente travado inclusive, em contar, agrupar e nas duas páginas.
+func conferirAdminAtual(t *testing.T, m *historico.Modulo, admin sessao.Identidade) {
+	t.Helper()
+	ctx := t.Context()
+	atual := historico.Consulta{Entidade: historico.EntidadeTarefa, Base: historico.BaseAtual}
+	agrupada := atual
+	agrupada.AgruparPor = "espaco"
+	cont, err := m.Contar(ctx, admin, agrupada)
+	if err != nil {
+		t.Fatal(err)
+	}
+	soma := 0
+	for _, g := range cont.Grupos {
+		soma += g.Total
+	}
 	pagina := atual
-	pagina.Tamanho = 1
-	primeira, err := m.Listar(ctx, equipe, pagina)
+	pagina.Tamanho = 2
+	primeira, err := m.Listar(ctx, admin, pagina)
 	if err != nil || primeira.ProximoCursor == "" {
-		t.Fatalf("primeira página: %v, cursor %q", err, primeira.ProximoCursor)
+		t.Fatalf("admin, primeira página: %v, cursor %q", err, primeira.ProximoCursor)
 	}
-	gravarTeste(t, pool, `UPDATE clientes SET processamento_autorizado = false WHERE tenant_id = $1 AND id = $2`,
-		tenant, clienteLivre)
 	pagina.Cursor = primeira.ProximoCursor
-	if _, err := m.Listar(ctx, equipe, pagina); !errors.Is(err, historico.ErrPermissoesMudaram) {
-		t.Fatalf("travar no meio da paginação: %v, quer ErrPermissoesMudaram (409)", err)
+	segunda, err := m.Listar(ctx, admin, pagina)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vê := map[string]bool{}
+	for _, it := range append(primeira.Itens, segunda.Itens...) {
+		vê[it.IDExterno] = true
+	}
+	if cont.Total != 3 || soma != 3 || primeira.Total != 3 || len(vê) != 3 || !vê["cu-travada"] {
+		t.Errorf("admin: contar %d, agrupar %d, listar %d, viu %v; quer as 3 com a travada", cont.Total, soma,
+			primeira.Total, vê)
 	}
 }
