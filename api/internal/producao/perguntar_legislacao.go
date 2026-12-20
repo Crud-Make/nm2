@@ -19,7 +19,7 @@ const (
 	maxPergunta       = 1000
 	maxArtigos        = 8
 	maxTextoNaIA      = 2200
-	prazoFundamentar  = 30 * time.Second
+	prazoFundamentar  = 60 * time.Second // as buscas nos sites oficiais levam tempo (spec 093)
 	maxTokensResposta = 1500
 )
 
@@ -33,7 +33,8 @@ const (
 	MotivoFalha    = "falha"
 )
 
-// RespostaNaoEncontrei é a resposta sem artigo, sem chamar a IA (item 16).
+// RespostaNaoEncontrei é a resposta sem artigo no banco quando a IA não pôde responder pelos sites oficiais (item 16;
+// spec 093, item 12).
 const RespostaNaoEncontrei = "Não encontrei nenhum artigo sobre isso na legislação carregada. Tente outras palavras, " +
 	"ou verifique se a norma que você procura já foi carregada."
 
@@ -83,10 +84,12 @@ type RespostaLegislacao struct {
 	EncontrouArtigos bool               `json:"encontrouArtigos"`
 	Artigos          []ArtigoEncontrado `json:"artigos"`
 	Resposta         string             `json:"resposta,omitempty"`
+	Fontes           []FonteWeb         `json:"fontes"`
 	MotivoIA         string             `json:"motivoIA,omitempty"`
 }
 
-// Perguntar busca até 8 artigos e pede a resposta à IA; a busca nunca se perde por causa da IA (item 17).
+// Perguntar busca até 8 artigos e pede a resposta à IA com a busca nos sites oficiais; sem artigo no banco, a IA
+// responde só pelos sites oficiais (spec 093, item 12). A busca nunca se perde por causa da IA (item 17).
 func (f *Fundamentador) Perguntar(ctx context.Context, tenant pgtype.UUID, pergunta, norma string) (RespostaLegislacao, error) {
 	pergunta = strings.TrimSpace(pergunta)
 	switch n := utf8.RuneCountInString(pergunta); {
@@ -99,44 +102,44 @@ func (f *Fundamentador) Perguntar(ctx context.Context, tenant pgtype.UUID, pergu
 	if err != nil {
 		return RespostaLegislacao{}, err
 	}
-	res := RespostaLegislacao{Artigos: make([]ArtigoEncontrado, 0, len(linhas))}
+	res := RespostaLegislacao{Artigos: make([]ArtigoEncontrado, 0, len(linhas)), Fontes: []FonteWeb{}}
 	for _, l := range linhas {
 		res.Artigos = append(res.Artigos, ArtigoEncontrado{Norma: l.Norma, Numero: l.Numero, Texto: l.Texto})
 	}
-	if len(res.Artigos) == 0 {
-		res.Resposta = RespostaNaoEncontrei
-		slog.InfoContext(ctx, "legislacao.consultada.v1", "tenant_id", tenant.String(), "encontrou", false, "artigos", 0)
-		return res, nil
+	res.EncontrouArtigos = len(res.Artigos) > 0
+	res.Resposta, res.Fontes, res.MotivoIA = f.responder(ctx, tenant, pergunta, res.Artigos)
+	if !res.EncontrouArtigos && res.MotivoIA != "" {
+		// Sem artigo e sem IA (sem chave, teto, falha): o "não encontrei" de hoje (spec 034, item 16).
+		res.Resposta, res.MotivoIA = RespostaNaoEncontrei, ""
 	}
-	res.EncontrouArtigos = true
-	res.Resposta, res.MotivoIA = f.responder(ctx, tenant, pergunta, res.Artigos)
-	slog.InfoContext(ctx, "legislacao.consultada.v1", "tenant_id", tenant.String(), "encontrou", true,
-		"artigos", len(res.Artigos), "ia", res.MotivoIA == "")
+	slog.InfoContext(ctx, "legislacao.consultada.v1", "tenant_id", tenant.String(), "encontrou", res.EncontrouArtigos,
+		"artigos", len(res.Artigos), "fontes", len(res.Fontes), "ia", res.MotivoIA == "")
 	return res, nil
 }
 
 // responder confere o teto, chama a IA sem transação aberta e soma o gasto, inclusive da chamada que falhou.
-func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergunta string, artigos []ArtigoEncontrado) (string, string) {
+func (f *Fundamentador) responder(ctx context.Context, tenant pgtype.UUID, pergunta string, artigos []ArtigoEncontrado) (string, []FonteWeb, string) {
+	semFontes := []FonteWeb{}
 	if f.teto.Estourado(ctx, tenant) {
-		return "", MotivoTeto
+		return "", semFontes, MotivoTeto
 	}
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoFundamentar)
 	defer cancelar()
-	r, err := f.modelo.Conversar(ctxIA, pedidoFundamentacao(pergunta, artigos))
-	f.teto.Somar(context.WithoutCancel(ctx), tenant, r.Uso.CustoCentavos)
+	c, err := conversarOficial(ctxIA, f.modelo, "fundamentação", pedidoFundamentacao(pergunta, artigos))
+	f.teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
 	// Registro de uso sem texto (spec 034, "Dados"): só tokens e custo.
-	slog.InfoContext(ctx, "fundamentacao_uso_ia", "tenant_id", tenant.String(), "tokens_entrada", r.Uso.Entrada,
-		"tokens_saida", r.Uso.Saida, "custo_centavos", r.Uso.CustoCentavos, "ok", err == nil)
+	slog.InfoContext(ctx, "fundamentacao_uso_ia", "tenant_id", tenant.String(), "tokens_entrada", c.Uso.Entrada,
+		"tokens_saida", c.Uso.Saida, "custo_centavos", c.Uso.CustoCentavos, "ok", err == nil)
 	switch {
 	case errors.Is(err, ia.ErrChaveRecusada):
-		return "", MotivoSemChave
+		return "", semFontes, MotivoSemChave
 	case errors.Is(err, ia.ErrIndisponivel), errors.Is(err, context.DeadlineExceeded):
-		return "", MotivoLimite
+		return "", semFontes, MotivoLimite
 	case err != nil:
 		slog.WarnContext(ctx, "producao: fundamentação sem resposta", "tenant_id", tenant.String(), "erro", err)
-		return "", MotivoFalha
-	case strings.TrimSpace(r.Texto) == "":
-		return "", MotivoFalha
+		return "", semFontes, MotivoFalha
+	case strings.TrimSpace(c.Texto) == "":
+		return "", semFontes, MotivoFalha
 	}
-	return strings.TrimSpace(r.Texto), ""
+	return strings.TrimSpace(c.Texto), c.Fontes, ""
 }

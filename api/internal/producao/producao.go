@@ -87,6 +87,7 @@ type Documento struct {
 	Autor              *Pessoa              `json:"autor,omitempty"`
 	CriadoEm           time.Time            `json:"criadoEm"`
 	AtualizadoEm       time.Time            `json:"atualizadoEm"`
+	Fontes             []FonteWeb           `json:"fontes,omitempty"` // só na resposta do redigir (spec 093)
 }
 
 // ligacoes monta cliente e processo do documento a partir das colunas do join.

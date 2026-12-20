@@ -106,13 +106,20 @@ func TestPerguntar_BuscaRespondeESomaNoTenant(t *testing.T) {
 	}
 }
 
-func TestPerguntar_SemArtigoNaoChamaIA(t *testing.T) {
+// Spec 093, item 12: sem artigo no banco, a IA responde pelos sites oficiais; sem IA, o "não encontrei" de hoje.
+func TestPerguntar_SemArtigoRespondePelosSitesOficiais(t *testing.T) {
 	pool := testebanco.Pool(t)
 	normaCarregada(t, pool)
-	m := &modeloFalso{}
-	res, err := NovoFundamentador(pool, m, (&tetoGravado{}).teto()).Perguntar(t.Context(), novoTenant(t, pool), "usucapião de navio", "")
-	if err != nil || res.EncontrouArtigos || res.Resposta != RespostaNaoEncontrei || m.chamadas != 0 {
+	tenant := novoTenant(t, pool)
+	m := &modeloFalso{resposta: ia.Resposta{Texto: "Pelo site oficial.", Citacoes: []ia.Citacao{{URL: "https://www.planalto.gov.br/x", Titulo: "Lei"}}}}
+	res, err := NovoFundamentador(pool, m, (&tetoGravado{}).teto()).Perguntar(t.Context(), tenant, "usucapião de navio", "")
+	if err != nil || res.EncontrouArtigos || res.Resposta != "Pelo site oficial." || len(res.Fontes) != 1 || m.chamadas != 1 {
 		t.Fatalf("res = %+v, err = %v, chamadas = %d", res, err, m.chamadas)
+	}
+	semChave := &modeloFalso{err: ia.ErrChaveRecusada}
+	res, err = NovoFundamentador(pool, semChave, (&tetoGravado{}).teto()).Perguntar(t.Context(), tenant, "usucapião de navio", "")
+	if err != nil || res.Resposta != RespostaNaoEncontrei || res.MotivoIA != "" {
+		t.Fatalf("sem chave: res = %+v, err = %v", res, err)
 	}
 }
 

@@ -18,7 +18,7 @@ import (
 const (
 	maxHistorico = 12
 	maxAnexo     = 24000
-	prazoIA      = 30 * time.Second
+	prazoIA      = 60 * time.Second // as buscas nos sites oficiais levam tempo (spec 093)
 )
 
 // Motivos da falha (cenários 29-31), os mesmos que a tela mostra.
@@ -75,28 +75,36 @@ type Pergunta struct {
 	AnexoNome string       `json:"anexoNome"`
 }
 
-// Perguntar confere a pergunta, a chave e o teto, anonimiza o anexo, chama a IA e devolve o texto real.
-func (s *IAJuridica) Perguntar(ctx context.Context, tenant pgtype.UUID, p Pergunta) (string, error) {
+// RespostaIAJuridica é a resposta da tela: o texto real e os sites oficiais que a busca leu (spec 093, item 11).
+type RespostaIAJuridica struct {
+	Resposta                string     `json:"resposta"`
+	Fontes                  []FonteWeb `json:"fontes"`
+	PesquisaWebIndisponivel bool       `json:"pesquisaWebIndisponivel,omitempty"`
+}
+
+// Perguntar confere a pergunta, a chave e o teto, anonimiza pergunta, histórico e anexo, chama a IA com a busca nos
+// sites oficiais e devolve o texto real com as fontes.
+func (s *IAJuridica) Perguntar(ctx context.Context, tenant pgtype.UUID, p Pergunta) (RespostaIAJuridica, error) {
 	if strings.TrimSpace(p.Pergunta) == "" {
-		return "", errPerguntaVazia
+		return RespostaIAJuridica{}, errPerguntaVazia
 	}
 	if s.Modelo == nil || !s.TemChave(ctx) {
-		return "", &ErroIA{Motivo: motivoSemChave, causa: ia.ErrChaveRecusada}
+		return RespostaIAJuridica{}, &ErroIA{Motivo: motivoSemChave, causa: ia.ErrChaveRecusada}
 	}
 	if s.Teto.Estourado(ctx, tenant) {
-		return "", &ErroIA{Motivo: motivoSemCredito, causa: errors.New("teto do mês")}
+		return RespostaIAJuridica{}, &ErroIA{Motivo: motivoSemCredito, causa: errors.New("teto do mês")}
 	}
 	tarja := s.Tarja()
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoIA)
 	defer cancelar()
-	r, err := s.Modelo.Conversar(ctxIA, pedidoIAJuridica(p, tarja))
-	s.Teto.Somar(context.WithoutCancel(ctx), tenant, r.Uso.CustoCentavos)
-	slog.InfoContext(ctx, "ia jurídica: pergunta", "tenant_id", tenant.String(), "entrada", r.Uso.Entrada,
-		"saida", r.Uso.Saida, "custo_centavos", r.Uso.CustoCentavos, "anexo", p.Anexo != "")
+	c, err := conversarOficial(ctxIA, s.Modelo, "ia jurídica", pedidoIAJuridica(p, tarja))
+	s.Teto.Somar(context.WithoutCancel(ctx), tenant, c.Uso.CustoCentavos)
+	slog.InfoContext(ctx, "ia jurídica: pergunta", "tenant_id", tenant.String(), "entrada", c.Uso.Entrada,
+		"saida", c.Uso.Saida, "custo_centavos", c.Uso.CustoCentavos, "anexo", p.Anexo != "")
 	if err != nil {
-		return "", &ErroIA{Motivo: motivoDoErro(err), causa: err}
+		return RespostaIAJuridica{}, &ErroIA{Motivo: motivoDoErro(err), causa: err}
 	}
-	return tarja.Devolver(r.Texto), nil
+	return RespostaIAJuridica{Resposta: tarja.Devolver(c.Texto), Fontes: c.Fontes, PesquisaWebIndisponivel: c.Indisponivel}, nil
 }
 
 // motivoDoErro segue ia.ErrChaveRecusada (401, 402, 403) e ia.ErrIndisponivel (429, 5xx); o resto é falha.

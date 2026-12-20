@@ -78,11 +78,13 @@ func (s *IAJuridica) Redigir(ctx context.Context, tenant pgtype.UUID, p PedidoRe
 	}
 	tarja := s.Tarja()
 	ped := pedidoRedigir(p, valores, s.artigosDoPedido(ctx, p), tarja)
-	texto, err := s.escrever(ctx, tenant, "redigir", prazoRedigir, tarja, ped)
+	c, err := s.escrever(ctx, tenant, "redigir", prazoRedigir, tarja, ped)
 	if err != nil {
 		return Documento{}, err
 	}
-	return s.gravarRedigido(ctx, tenant, p, valores, texto)
+	d, err := s.gravarRedigido(ctx, tenant, p, valores, c.Texto)
+	d.Fontes = c.Fontes // só na resposta da redação; não fica gravado (spec 093)
+	return d, err
 }
 
 // conferirPedidoRedigir confere o corpo pelo contrato: obrigatórios, tamanhos e a soma dos anexos (413).
