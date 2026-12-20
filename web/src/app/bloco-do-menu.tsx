@@ -15,7 +15,9 @@ interface Props {
 export function BlocoDoMenu({ bloco, recolhido, primeiro, contadores, aoEscolher }: Props) {
   return (
     <div className={cn(primeiro ? "pt-3" : "pt-1")}>
-      {recolhido && !primeiro && <div className="hidden h-1 md:block" aria-hidden />}
+      {recolhido && !primeiro && (
+        <div className="mx-auto my-1.5 hidden h-px w-6 bg-[hsl(210_25%_92%/0.12)] md:block" aria-hidden />
+      )}
       <p
         className={cn(
           "px-2 pb-1 text-[11px] font-medium tracking-wider text-[hsl(210_25%_92%/0.45)] uppercase",

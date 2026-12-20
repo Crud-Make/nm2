@@ -49,6 +49,8 @@ export interface ItemDoMenu {
   lugar: "menu" | "configuracoes";
   soDono?: boolean;
   soAdmin?: boolean;
+  // fora da lista do menu, mas a tela continua (ex.: MinutoNM, aberta pela Produção Jurídica)
+  foraDoMenu?: boolean;
   caminho?: string;
   link?: LinkDoMenu;
 }
@@ -64,6 +66,7 @@ interface Extra {
   soDono?: boolean;
   soAdmin?: boolean;
   lugar?: ItemDoMenu["lugar"];
+  foraDoMenu?: boolean;
 }
 
 function item(
@@ -120,6 +123,7 @@ export const ITENS_DO_MENU: readonly ItemDoMenu[] = [
   item("minutonm", "MinutoNM", "juridico", "Trabalho técnico", "minutonm", true, {
     link: LINK_DO_MINUTONM,
     caminho: "/minutonm",
+    foraDoMenu: true,
   }),
   item("calculos", "Cálculos", "juridico", "Trabalho técnico", "calculos", true, {
     link: LINK_DOS_CALCULOS,
@@ -213,7 +217,7 @@ export function blocosVisiveis(
 ): BlocoVisivel[] {
   const blocos: BlocoVisivel[] = [];
   for (const candidato of itens) {
-    if (candidato.lugar !== "menu" || !pronto(candidato, dono)) continue;
+    if (candidato.lugar !== "menu" || candidato.foraDoMenu || !pronto(candidato, dono)) continue;
     if (candidato.ambiente !== "ambos" && candidato.ambiente !== ambiente) continue;
     const ultimo = blocos.at(-1);
     if (ultimo && ultimo.nome === candidato.bloco) ultimo.itens.push(candidato);

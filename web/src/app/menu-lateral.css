@@ -51,3 +51,37 @@
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.18);
   }
 }
+
+/* Rolagem do menu: trilho invisível, polegar fino que aparece mais ao passar o mouse; sem setas.
+   O espaço fica reservado dos dois lados para os ícones do menu recolhido não saírem do centro. */
+.menu-rolagem {
+  scrollbar-width: thin;
+  scrollbar-color: hsl(210 25% 92% / 0.18) transparent;
+  scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain;
+}
+
+.menu-rolagem:hover {
+  scrollbar-color: hsl(210 25% 92% / 0.34) transparent;
+}
+
+.menu-rolagem::-webkit-scrollbar {
+  width: 6px;
+}
+
+.menu-rolagem::-webkit-scrollbar-button {
+  display: none;
+}
+
+.menu-rolagem::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.menu-rolagem::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: hsl(210 25% 92% / 0.18);
+}
+
+.menu-rolagem:hover::-webkit-scrollbar-thumb {
+  background: hsl(210 25% 92% / 0.34);
+}

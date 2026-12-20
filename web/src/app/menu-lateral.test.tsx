@@ -122,7 +122,7 @@ describe("Menu lateral do NM ONE", () => {
     expect(screen.getByRole("link", { name: "Controladoria" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Audiências" })).toBeTruthy();
     expect(screen.getByRole("link", { name: "Produção Jurídica" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "MinutoNM" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "MinutoNM" })).toBeNull();
     expect(screen.getByRole("link", { name: "Cálculos" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Conta de Ana Lima" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mudar para o tema escuro" })).toBeTruthy();
