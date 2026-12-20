@@ -40,7 +40,7 @@ func TestEvalCaco_ClassesDeAusencia(t *testing.T) {
 		switch {
 		case c.falha == "" && len(fs) > 0:
 			t.Errorf("%s: reprovou %v", c.nome, fs)
-		case c.falha != "" && !temFalha(fs, c.falha):
+		case c.falha != "" && !temFalhaEval(fs, c.falha):
 			t.Errorf("%s: queria %q, veio %v", c.nome, c.falha, fs)
 		}
 	}

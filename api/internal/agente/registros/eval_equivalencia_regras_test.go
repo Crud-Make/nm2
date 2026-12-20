@@ -24,7 +24,7 @@ func (a *ambiente) rodarCom(t *testing.T, quem sessao.Identidade, p perguntaEval
 	return final, rs, []ia.Chamada{{ID: "x", Nome: nome, Entrada: b}}
 }
 
-func temFalha(fs []string, trecho string) bool {
+func temFalhaEval(fs []string, trecho string) bool {
 	return slices.ContainsFunc(fs, func(f string) bool { return strings.Contains(f, trecho) })
 }
 
@@ -35,10 +35,10 @@ func TestEvalCaco_EquivalenciaAgrupamentoAMais(t *testing.T) {
 	p := perguntasEval[31]
 	final, rs, chs := a.rodarCom(t, a.atendente, p, ContarRegistros.Nome, historico.Consulta{AgruparPor: "espaco"},
 		"Temos **8 tarefas** no total, na fotografia histórica de referência [1].")
-	if fs := conferirEvalCom(t, a, a.atendente, p, final, rs, chs); temFalha(fs, "assinatura") {
+	if fs := conferirEvalCom(t, a, a.atendente, p, final, rs, chs); temFalhaEval(fs, "assinatura") {
 		t.Errorf("equivalente reprovada: %v\n%q", fs, final)
 	}
-	if fs := conferirEval(t, a, a.atendente, p, final, rs); !temFalha(fs, "assinatura") {
+	if fs := conferirEval(t, a, a.atendente, p, final, rs); !temFalhaEval(fs, "assinatura") {
 		t.Error("sem as chamadas, só a assinatura do roteiro vale")
 	}
 }
@@ -53,7 +53,7 @@ func TestEvalCaco_EquivalenciaMesmoTotalOutrosIDs(t *testing.T) {
 	if n := a.contar(t, a.admin, outra).Total; n != a.contar(t, a.admin, *p.consulta).Total {
 		t.Fatalf("o cenário pede o mesmo total: %d", n)
 	}
-	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); !temFalha(fs, "assinatura") {
+	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); !temFalhaEval(fs, "assinatura") {
 		t.Errorf("mesmo total com IDs diferentes aprovou: %q", final)
 	}
 }
@@ -66,13 +66,13 @@ func TestEvalCaco_EquivalenciaFiltroAMais(t *testing.T) {
 	igual := *p.consulta
 	igual.Filtros.SituacaoPrazo = []string{"valido"}
 	final, rs, chs := a.rodarCom(t, a.admin, p, ContarRegistros.Nome, igual, "Encontrei **4 tarefas** em andamento com prazo em março de 2026 [1].")
-	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); temFalha(fs, "assinatura") {
+	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); temFalhaEval(fs, "assinatura") {
 		t.Errorf("filtro que não muda o conjunto reprovou: %v", fs)
 	}
 	muda := *p.consulta
 	muda.Filtros.Listas = []string{listaBP}
 	final, rs, chs = a.rodarCom(t, a.admin, p, ContarRegistros.Nome, muda, "Encontrei **4 tarefas** em andamento com prazo em março de 2026 [1].")
-	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); !temFalha(fs, "assinatura") && !temFalha(fs, "total") {
+	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); !temFalhaEval(fs, "assinatura") && !temFalhaEval(fs, "total") {
 		t.Errorf("filtro que muda o conjunto aprovou: %q", final)
 	}
 }
@@ -82,7 +82,7 @@ func TestEvalCaco_EquivalenciaGrupoPedido(t *testing.T) {
 	a := novoAmbiente(t)
 	p := perguntasEval[5]
 	final, rs, chs := a.rodarCom(t, a.admin, p, ContarRegistros.Nome, historico.Consulta{AgruparPor: "lista"}, "São **12 tarefas** [1].")
-	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); !temFalha(fs, "assinatura") {
+	if fs := conferirEvalCom(t, a, a.admin, p, final, rs, chs); !temFalhaEval(fs, "assinatura") {
 		t.Errorf("agrupamento diferente do pedido aprovou: %q", final)
 	}
 }

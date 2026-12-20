@@ -25,12 +25,9 @@ type fonte struct {
 	ids, itens                          []string // IDs pedidos no filtro e IDs devolvidos nos itens (ausencia.go)
 }
 
-// nomeRastrear: o rastreio da fotografia (sha256) só chega ao admin; vira fonte para o sha sair no rodapé do código.
-const nomeRastrear = "rastrear_fotografia"
-
 // anotarFonte guarda a consulta de contar, listar, reconciliar ou rastrear; consulta igual a uma já guardada não repete.
 func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo string) {
-	if !slices.Contains([]string{ContarRegistros.Nome, ListarRegistros.Nome, ReconciliarFotografia.Nome, nomeRastrear}, nome) {
+	if !slices.Contains([]string{ContarRegistros.Nome, ListarRegistros.Nome, ReconciliarFotografia.Nome, RastrearFotografia.Nome}, nome) {
 		return
 	}
 	var e struct {

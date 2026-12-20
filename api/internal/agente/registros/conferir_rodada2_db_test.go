@@ -13,7 +13,7 @@ import (
 // Regressão com os textos reais da rodada 2 (20/12/2026, dados sintéticos): cada texto roda de novo com as chamadas
 // que o modelo fez, no módulo de verdade, e a conferência não pode dar a falha que a rodada mostrou ser falso
 // positivo; as que eram erro do modelo continuam barradas.
-type textoRodada2 struct {
+type textoConferirRodada2 struct {
 	Bloco    int    `json:"bloco"`
 	Numero   int    `json:"numero"`
 	Papel    string `json:"papel"`
@@ -25,17 +25,17 @@ type textoRodada2 struct {
 	Texto string `json:"texto"`
 }
 
-func lerRodada2(t *testing.T, bloco, numero int) textoRodada2 {
+func lerConferirRodada2(t *testing.T, bloco, numero int) textoConferirRodada2 {
 	t.Helper()
 	b, err := os.ReadFile("testdata/eval_replay_rodada2_20261220.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var ts []textoRodada2
+	var ts []textoConferirRodada2
 	if err := json.Unmarshal(b, &ts); err != nil {
 		t.Fatal(err)
 	}
-	i := slices.IndexFunc(ts, func(x textoRodada2) bool { return x.Bloco == bloco && x.Numero == numero })
+	i := slices.IndexFunc(ts, func(x textoConferirRodada2) bool { return x.Bloco == bloco && x.Numero == numero })
 	if i < 0 {
 		t.Fatalf("sem o texto %d#%d", bloco, numero)
 	}
@@ -43,7 +43,7 @@ func lerRodada2(t *testing.T, bloco, numero int) textoRodada2 {
 }
 
 // falhasRodada2 roda as chamadas reais (a fotografia é a deste banco) e devolve as falhas da troca (nil se mantida).
-func (a *ambiente) falhasRodada2(t *testing.T, x textoRodada2) []string {
+func (a *ambiente) falhasRodada2(t *testing.T, x textoConferirRodada2) []string {
 	t.Helper()
 	quem := a.admin
 	if x.Papel != "admin" {
@@ -86,7 +86,7 @@ func TestRodada2_ConferenciaSemFalsoPositivo(t *testing.T) {
 		{21, 13, nil, FalhaData},
 	}
 	for _, k := range casos {
-		x := lerRodada2(t, k.bloco, k.numero)
+		x := lerConferirRodada2(t, k.bloco, k.numero)
 		falhas := a.falhasRodada2(t, x)
 		t.Logf("%d#%d: falhas=%v", k.bloco, k.numero, falhas)
 		for _, f := range k.naoPode {

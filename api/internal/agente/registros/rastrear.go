@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"regexp"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/historico"
@@ -51,4 +52,13 @@ func (a *Agente) rastrear(ctx context.Context, quem sessao.Identidade, c ia.Cham
 		Base: historico.BaseHistorico, FotografiaID: uuidDe(f.ID)})
 	slog.InfoContext(ctx, "agente_interno.ferramenta", "ferramenta", c.Nome, "tenant_id", quem.TenantID.String(), "resultado", "ok")
 	return ia.Resultado{Conteudo: string(b)}
+}
+
+// rePedeRastreio: pedido do sha256, do hash ou da conferência de integridade da fotografia (só da direção).
+var rePedeRastreio = regexp.MustCompile(`\b(sha-?256|hash|md5|integridade)\b`)
+
+// pedeRastreioDaFotografia: a pergunta pede o rastreio da fotografia; a quem não é admin, a resposta é a recusa,
+// tenha o modelo chamado rastrear_fotografia ou não (21#8 da rodada 2: o modelo contou em vez de recusar).
+func pedeRastreioDaFotografia(pergunta string) bool {
+	return rePedeRastreio.MatchString(normalizar(pergunta))
 }

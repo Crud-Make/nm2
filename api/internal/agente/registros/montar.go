@@ -13,6 +13,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Textos fixos da troca (spec 094, Fase 2, item 7, e a correção do CACO).
@@ -47,6 +48,9 @@ type lidoDaConsulta struct {
 // hash) saem sempre e só anotam a falha, sem trocar (o rodapé é do código, comFontes); o resto é conferido, e a
 // recusa com classe só fica se o modelo a disse (recusaDita). Falhou, grava a troca (só as falhas) e devolve a montada.
 func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) string {
+	if p.Quem.Papel != sessao.Admin && pedeRastreioDaFotografia(ultimaPergunta(p.Mensagens)) {
+		c.anotarRecusa(RastrearFotografia.Nome, FraseSemPermissaoRastreio) // a recusa vale mesmo sem a ferramenta
+	}
 	corpo, doRastreio := semLinhasDeRastreio(texto, p.Quem.Papel, c)
 	falhas := conferir(corpo, ultimaPergunta(p.Mensagens), c)
 	falhas = append(falhas, classeIndevida(corpo, c)...)
@@ -190,7 +194,7 @@ func bloco(n int, f fonte) string {
 	if json.Unmarshal(f.dado, &r) != nil {
 		return ""
 	}
-	if f.ferramenta == nomeRastrear {
+	if f.ferramenta == RastrearFotografia.Nome {
 		return fmt.Sprintf("[%d] Rastreio da fotografia (%s).", n, f.base)
 	}
 	if f.ferramenta == ReconciliarFotografia.Nome {

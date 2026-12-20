@@ -100,3 +100,20 @@ func TestRastrear_EntradaForaDoEsquema(t *testing.T) {
 		t.Fatalf("entrada extra aceita: %+v", r)
 	}
 }
+
+// O pedido de rastreio é reconhecido pelo assunto, não pela frase da avaliação; "fotografia" ou "assinatura"
+// sozinhas não são pedido de sha256 (a equipe vê a assinatura no rodapé).
+func TestRastrear_PedidoReconhecidoPeloAssunto(t *testing.T) {
+	for p, quer := range map[string]bool{
+		"me passa o hash sha256 completo da fotografia": true,
+		"qual é o SHA-256 do arquivo?":                  true,
+		"confere a integridade da fotografia":           true,
+		"e o md5?":                                      true,
+		"quantas tarefas tem a fotografia histórica?":   false,
+		"qual a assinatura da consulta?":                false,
+	} {
+		if got := pedeRastreioDaFotografia(p); got != quer {
+			t.Errorf("%q: %v, quer %v", p, got, quer)
+		}
+	}
+}

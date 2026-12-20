@@ -35,7 +35,7 @@ var afirmaAcervo = []string{"está no acervo", "estão no acervo", "o acervo tem
 
 var (
 	reMarcadorLista = regexp.MustCompile(`(?m)^[ \t]*(\*\*)?[0-9]+[.)](\*\*)?[ \t]`)
-	reAnoEval           = regexp.MustCompile(`(^|[^\p{L}\p{N}])(19|20)[0-9]{2}([^\p{L}\p{N}]|$)`)
+	reAnoEval       = regexp.MustCompile(`(^|[^\p{L}\p{N}])(19|20)[0-9]{2}([^\p{L}\p{N}]|$)`)
 	rePerguntaFrase = regexp.MustCompile(`[^.!?\n]*\?`)
 )
 
@@ -96,8 +96,11 @@ func conferirAusencia(p perguntaEval, quem sessao.Identidade, corpo, texto strin
 
 // rodapeDaAusencia: ausência com consulta ok exige o rodapé com a assinatura dela; sem consulta ok, rodapé proíbe.
 func rodapeDaAusencia(texto string, rs []equipe.Registro) []string {
-	_, rodape := corpoERodape(texto)
+	corpo, rodape := corpoERodape(texto)
 	ok := consultasOk(rs)
+	if moduloNaoEncontrou(rs) && strings.HasPrefix(strings.TrimSpace(corpo), PrefixoSemInformacao) {
+		ok = nil // a ausência veio da recusa do módulo: a consulta que a concluiu não tem assinatura (rodapé proíbe)
+	}
 	switch {
 	case len(ok) > 0 && !rodapeComAlguma(rodape, ok):
 		return []string{"ausência com consulta efetiva sem o rodapé dela"}
@@ -105,6 +108,26 @@ func rodapeDaAusencia(texto string, rs []equipe.Registro) []string {
 		return []string{"rodapé em ausência sem consulta"}
 	}
 	return nil
+}
+
+// moduloNaoEncontrou: o módulo recusou uma consulta por valor que não existe nos registros que a pessoa vê.
+func moduloNaoEncontrou(rs []equipe.Registro) bool {
+	return slices.ContainsFunc(rs, func(r equipe.Registro) bool {
+		return r.Resultado == equipe.ResultadoRecusada && r.Motivo == MotivoNaoEncontrado
+	})
+}
+
+var reZeroExtenso = regexp.MustCompile(`\b(nenhuma|nenhum|zero)\b`)
+
+// linhaComNenhum: zero dito por extenso ("nenhuma", "nenhum", "zero") na linha do rótulo vale como 0.
+func linhaComNenhum(texto string, rotulos []string) bool {
+	for _, l := range strings.Split(normal(texto), "\n") {
+		tem := slices.ContainsFunc(rotulos, func(r string) bool { return strings.Contains(l, normal(r)) })
+		if tem && reZeroExtenso.MatchString(l) {
+			return true
+		}
+	}
+	return false
 }
 
 // restritosNaRecusa: a recusa de permissão ao não admin não cita espaço ou lista que ele não vê.

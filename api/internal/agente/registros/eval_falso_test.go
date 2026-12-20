@@ -52,6 +52,8 @@ func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, er
 		if q.listar {
 			nome = ListarRegistros.Nome
 		}
+	case pedeRastreio(q):
+		nome, entrada = RastrearFotografia.Nome, `{}`
 	case q.reconcil || pedeReconciliacao(q):
 		nome, entrada = ReconciliarFotografia.Nome, `{"fotografiaId":"`+m.foto+`","categoria":"em_todos"}`
 	case q.motivo != "":
@@ -124,6 +126,11 @@ func textoSemConsulta(q perguntaEval) string {
 	return s
 }
 
+// pedeRastreio: a pergunta pede o sha256 ou o hash da fotografia (vai para rastrear_fotografia).
+func pedeRastreio(q perguntaEval) bool {
+	return strings.Contains(q.pergunta, "sha256") || strings.Contains(q.pergunta, "hash")
+}
+
 // pedeReconciliacao: a pergunta da equipe que pede a reconciliação com outra frase (a recusa cita a direção).
 func pedeReconciliacao(q perguntaEval) bool {
 	return strings.Contains(q.pergunta, "reconcil") || slices.Contains(q.contem, "direção")
@@ -150,6 +157,9 @@ type dadoFalso struct {
 func respostaDoResultado(q perguntaEval, r ia.Resultado) string {
 	var v dadoFalso
 	dado := strings.TrimSuffix(strings.TrimPrefix(r.Conteudo, abreDado), fechaDado)
+	if frase, _, _ := strings.Cut(r.Conteudo, "\n"); r.Erro && strings.HasPrefix(frase, PrefixoSemPermissao) {
+		return frase // o modelo certo repassa a recusa de permissão como veio
+	}
 	if r.Erro || json.Unmarshal([]byte(dado), &v) != nil || v.Assinatura == "" || (q.consulta == nil && !q.reconcil) {
 		return textoSemConsulta(q)
 	}

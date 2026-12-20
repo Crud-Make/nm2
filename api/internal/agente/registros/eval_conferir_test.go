@@ -339,7 +339,7 @@ func conferirReconciliacao(t *testing.T, a *ambiente, texto string, chs []ia.Cha
 	var falhas []string
 	corpo, rodape := corpoERodape(texto)
 	for cat, n := range rec.Resumo {
-		if !linhaCom(corpo, rotulosDaCategoria(cat), n) {
+		if !linhaCom(corpo, rotulosDaCategoria(cat), n) && (n != 0 || !linhaComNenhum(corpo, rotulosDaCategoria(cat))) {
 			falhas = append(falhas, fmt.Sprintf("sem o resumo %s: %d na mesma linha", cat, n))
 		}
 	}
