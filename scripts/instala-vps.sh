@@ -11,17 +11,20 @@ repo=git@github.com:Crud-Make/nm2.git
 
 # ffmpeg converte a gravação em nota de voz (midia/converter.go); sem ele o áudio falha
 apt-get update -q
-apt-get install -y -q ca-certificates curl git unzip ffmpeg rclone ufw docker.io docker-compose caddy
+apt-get install -y -q ca-certificates curl git unzip ffmpeg rclone ufw caddy
+# Docker do Debian só se ainda não houver um (o docker-compose do Debian briga com o docker-compose-plugin do repo oficial)
+command -v docker >/dev/null || apt-get install -y -q docker.io docker-compose
 
 id "$usuario" >/dev/null 2>&1 || useradd -m -s /bin/bash "$usuario"
 usermod -aG docker "$usuario"
 loginctl enable-linger "$usuario"
-chmod o+x "$casa" # o Caddy lê o web/dist
+chmod o+x,g+x "$casa" # o Caddy lê o web/dist; o grupo nm (nm-backup) chega às mídias
 
 # backup num usuário separado (spec 092): a API não lê os dumps nem a config do rclone
 id nm-backup >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin nm-backup
 usermod -aG docker,"$usuario" nm-backup # docker para o pg_dump; grupo nm para ler as mídias
 chmod 700 /home/nm-backup
+install -d -o nm-backup -g nm-backup /home/nm-backup/.config
 
 [ -d "$casa/nm2/.git" ] || sudo -u "$usuario" git clone -q "$repo" "$casa/nm2"
 
