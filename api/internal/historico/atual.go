@@ -10,9 +10,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
+// ErrBaseAtualRestrita recusa a base atual a quem não é admin enquanto houver tarefa de hoje sem área identificada
+// (spec 094, Fase 2): contar sem ela seria número falso. Embrulha ErrConsultaInvalida, então quem ainda não a
+// distingue responde como consulta inválida (400 na rota, recusa sem número no Caco).
+var ErrBaseAtualRestrita = fmt.Errorf("%w: as tarefas de hoje só podem ser consultadas por administradores até a área ser identificada",
+	ErrConsultaInvalida)
+
 // carregarAtual lê numa só chamada as tarefas de hoje vindas do ClickUp que a pessoa vê (base atual, cenário 21);
 // filtro, agrupamento e página são os mesmos da base histórica, em Go. Quem não é admin não vê tarefa de cliente
-// travado (spec 094, Fase 2), pelo esc.travados que também entra no hash do cursor.
+// travado (spec 094, Fase 2), pelo esc.travados que também entra no hash do cursor, nem tarefa fora da sua área.
 func (m *Modulo) carregarAtual(ctx context.Context, quem sessao.Identidade, esc escopo) ([]linhaConsulta, error) {
 	if m.fontes.TarefasAtuais == nil {
 		return nil, fmt.Errorf("tarefas atuais: fonte não ligada")
@@ -27,8 +33,32 @@ func (m *Modulo) carregarAtual(ctx context.Context, quem sessao.Identidade, esc 
 		atuais = slices.DeleteFunc(atuais, func(a RegistroAtual) bool {
 			return a.ClienteID.Valid && slices.Contains(esc.travados, a.ClienteID)
 		})
+		if atuais, err = daArea(atuais, esc.areas); err != nil {
+			return nil, err
+		}
 	}
 	return linhasAtuais(atuais), nil
+}
+
+// daArea deixa só as tarefas da área de quem pergunta; uma tarefa de área não identificada recusa a consulta
+// inteira, como na base histórica a área nao_identificada é só do admin.
+func daArea(atuais []RegistroAtual, areas []string) ([]RegistroAtual, error) {
+	vistas := make([]RegistroAtual, 0, len(atuais))
+	for _, a := range atuais {
+		area, ok := areaDaTarefaAtual(a)
+		if !ok {
+			return nil, ErrBaseAtualRestrita
+		}
+		if slices.Contains(areas, area) {
+			vistas = append(vistas, a)
+		}
+	}
+	return vistas, nil
+}
+
+// areaDaTarefaAtual: tarefas, listas e espaços não têm área, e clientes.area usa outro vocabulário que usuarios.areas.
+func areaDaTarefaAtual(RegistroAtual) (string, bool) {
+	return "", false
 }
 
 // linhasAtuais numera por ID externo (ordem estável) e usa atualizada_em como conteúdo da assinatura.
