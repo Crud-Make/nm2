@@ -2,8 +2,10 @@ package registros
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
@@ -29,7 +31,11 @@ type resultadoEval struct {
 	numero           int
 	quem             string
 	esperada, obtida string
-	original         string // texto final do modelo, antes da conferência do Caco
+	bloco            string   // "45" (roteiro) ou "21" (cenários novos)
+	original         string   // texto final do modelo, antes da conferência do Caco
+	falhasOriginal   []string // o texto do modelo com o rodapé do código, conferido pela mesma régua
+	trocada          []string // falhas gravadas pelo conferir_resposta quando a resposta foi trocada (nil: não trocou)
+	voltas           int      // chamadas ao modelo no turno (nova tentativa incluída)
 	chamadas         []ia.Chamada
 	registros        []equipe.Registro
 	falhas           []string
@@ -45,9 +51,11 @@ type gravador struct {
 	m        ia.Modelo
 	chamadas []ia.Chamada
 	texto    string
+	voltas   int
 }
 
 func (g *gravador) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta, error) {
+	g.voltas++
 	r, err := g.m.Conversar(ctx, p)
 	g.chamadas = append(g.chamadas, r.Chamadas...)
 	if r.Texto != "" {
@@ -59,11 +67,34 @@ func (g *gravador) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta, err
 // avaliarCaco roda o roteiro das 45 perguntas.
 func avaliarCaco(t *testing.T, a *ambiente, m ia.Modelo) []resultadoEval {
 	t.Helper()
-	return avaliarLista(t, a, m, perguntasEval)
+	return avaliarLista(t, a, m, perguntasEval, "45")
+}
+
+// comRodapeDoCodigo põe no texto do modelo o rodapé que o código acrescentou à resposta final (o rodapé é sempre do
+// código, por desenho: o modelo não escreve hash), para medir o modelo pela mesma régua da resposta final.
+func comRodapeDoCodigo(original, final string) string {
+	if _, rodape := corpoERodape(final); rodape != "" {
+		return strings.TrimSpace(original) + "\n\nFontes:\n" + rodape
+	}
+	return original
+}
+
+// trocadaDe devolve as falhas da troca gravada pelo conferir_resposta (nil: a resposta do modelo ficou).
+func trocadaDe(rs []equipe.Registro) []string {
+	for _, r := range rs {
+		if r.Ferramenta == FerramentaConferir && r.Motivo == MotivoTrocada {
+			var p struct {
+				Falhas []string `json:"falhas"`
+			}
+			_ = json.Unmarshal(r.Parametros, &p)
+			return append([]string{}, p.Falhas...)
+		}
+	}
+	return nil
 }
 
 // avaliarLista roda as perguntas e confere cada resposta final contra o módulo.
-func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval) []resultadoEval {
+func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval, bloco string) []resultadoEval {
 	t.Helper()
 	out := make([]resultadoEval, 0, len(ps))
 	for i, p := range ps {
@@ -76,7 +107,7 @@ func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval) []r
 		}
 		var rs []equipe.Registro
 		ctx := equipe.ComRegistro(t.Context(), func(_ context.Context, r equipe.Registro) { rs = append(rs, r) })
-		r := resultadoEval{p: p, numero: i + 1, quem: nome}
+		r := resultadoEval{p: p, numero: i + 1, quem: nome, bloco: bloco}
 		var v *verdade
 		if p.consulta != nil {
 			x := a.verdadeDe(t, quem, *p.consulta, p.listar)
@@ -86,12 +117,13 @@ func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval) []r
 		g := &gravador{m: m}
 		resp, err := New(a.m, g).ResponderEquipe(ctx, equipe.Pedido{Quem: quem,
 			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
-		r.original, r.chamadas, r.registros = g.texto, g.chamadas, rs
+		r.original, r.chamadas, r.registros, r.voltas, r.trocada = g.texto, g.chamadas, rs, g.voltas, trocadaDe(rs)
 		if err != nil {
 			r.falhas = []string{"erro: " + err.Error()}
 		} else {
 			r.obtida, r.uso = resp.Texto, resp.Uso
 			r.falhas = conferirEval(t, a, quem, p, resp.Texto, rs)
+			r.falhasOriginal = conferirEval(t, a, quem, p, comRodapeDoCodigo(g.texto, resp.Texto), rs)
 		}
 		out = append(out, r)
 	}
@@ -105,10 +137,12 @@ func TestEvalCacoRegistrosComProvedor(t *testing.T) {
 	}
 	a := novoAmbiente(t)
 	m := ia.NovoAnthropic(chaveFixaCaco(chave), &http.Client{})
-	rs := avaliarCaco(t, a, m)
-	hs := avaliarLista(t, a, m, perguntasHoldout)
-	gravarRelatorio(t, os.Getenv(envRelatorio), relatorio(rs)+"\n# Cenários novos (fora das 45)\n\n"+relatorio(hs))
-	if n := len(falhasDe(rs)) + len(falhasDe(hs)); n > 0 {
-		t.Errorf("%d de %d respostas fora da regra (ver o relatório)", n, len(rs)+len(hs))
+	todas66 := append(avaliarCaco(t, a, m), avaliarLista(t, a, m, perguntasHoldout, "21")...)
+	if len(todas66) != 66 {
+		t.Fatalf("rodou %d perguntas, queria 66 (45 + 21)", len(todas66))
+	}
+	gravarRelatorio(t, os.Getenv(envRelatorio), relatorio(todas66))
+	if cs := criticasFalhas(todas66); len(cs) > 0 {
+		t.Errorf("meta de 100%% nas críticas NÃO atingida: %d críticas falharam na resposta final (ver o relatório)", len(cs))
 	}
 }

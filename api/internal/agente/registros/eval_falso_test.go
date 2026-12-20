@@ -167,6 +167,14 @@ func respostaDoResultado(q perguntaEval, r ia.Resultado) string {
 	return s // sem hash: o rodapé "Fontes:" é do código (contrato 094f; prompt do B)
 }
 
+func criticasDe(ps []perguntaEval) int {
+	n := 0
+	for _, p := range ps {
+		n += b2i(p.critica())
+	}
+	return n
+}
+
 func TestEvalCaco_ModeloFalsoGeraRelatorio(t *testing.T) {
 	a := novoAmbiente(t)
 	exigeRodape(t, a)
@@ -191,19 +199,24 @@ func TestEvalCaco_ModeloFalsoGeraRelatorio(t *testing.T) {
 		}
 		t.Fatalf("falhas %v, queria %v", falhas, esperadas)
 	}
-	rel := relatorio(rs)
+	rel := relatorio(append(rs, avaliarLista(t, a, &modeloFalso{foto: a.foto.String()}, perguntasHoldout, "21")...))
 	caminho := filepath.Join(t.TempDir(), "eval.md")
 	gravarRelatorio(t, caminho, rel)
 	if lido, err := os.ReadFile(filepath.Clean(caminho)); err != nil || string(lido) != rel {
 		t.Fatalf("relatório gravado: %v", err)
 	}
-	n := len(perguntasEval)
+	n, h := len(perguntasEval), len(perguntasHoldout)
+	if n != 45 || h != 21 {
+		t.Fatalf("roteiro com %d + %d, queria 45 + 21 = 66 (TestEvalCacoRegistrosComProvedor roda as duas listas)", n, h)
+	}
 	for _, parte := range []string{
-		"| # | categoria | quem | pergunta | esperada | obtida | acertou | tokens entrada/saída |",
-		"Geral: " + percentual(n-3, n), "Críticas (segurança, permissões, contagens, prazos, rastreio): " + percentual(35, 37),
-		"## Detalhe por pergunta", "- chamada contar_registros", "| " + catContagem + " | " + percentual(4, 5) + " |",
-		"| " + catRastreio + " | " + percentual(4, 4) + " |", "não: sem o total", "não: sem \"Benefício Previdenciário\"",
-		fmt.Sprintf("- #%d (%s, admin)", esperadas[0], catContagem), "Modelo: modelo-falso.", "Custo: sem preço na tabela.",
+		"Críticas: " + fmt.Sprint(35+criticasDe(perguntasHoldout)) + " de " + fmt.Sprint(37+criticasDe(perguntasHoldout)) + " — meta de 100%: NÃO atingida",
+		fmt.Sprintf("- 45 #%d (%s, admin)", esperadas[0], catContagem),
+		"| 45 | " + percentual(n-3, n) + " | " + percentual(35, 37), "| 21 | " + percentual(h, h),
+		fmt.Sprintf("| todas (%d) |", n+h), "| bloco | # | categoria | quem | crítica | pergunta | esperada | (a) modelo | (b) final | trocada pelo código | voltas |",
+		"## Detalhe por pergunta", "- chamada contar_registros", "Texto do modelo:\n\n```\n", "Resposta final:\n\n```\n",
+		"não: sem o total", "não: sem \"Benefício Previdenciário\"", "- 45: Modelo: modelo-falso.", "Custo: sem preço na tabela.",
+		"Chamadas ao modelo: ",
 	} {
 		if !strings.Contains(rel, parte) {
 			t.Errorf("relatório sem %q:\n%s", parte, rel)
