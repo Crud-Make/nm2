@@ -18,6 +18,11 @@ usermod -aG docker "$usuario"
 loginctl enable-linger "$usuario"
 chmod o+x "$casa" # o Caddy lê o web/dist
 
+# backup num usuário separado (spec 092): a API não lê os dumps nem a config do rclone
+id nm-backup >/dev/null 2>&1 || useradd -m -s /usr/sbin/nologin nm-backup
+usermod -aG docker,"$usuario" nm-backup # docker para o pg_dump; grupo nm para ler as mídias
+chmod 700 /home/nm-backup
+
 [ -d "$casa/nm2/.git" ] || sudo -u "$usuario" git clone -q "$repo" "$casa/nm2"
 
 # Go da versão do go.mod em /usr/local (o nm-atualiza.service só vê /usr/local/bin e /usr/bin)
@@ -42,6 +47,11 @@ fi
 sudo -u "$usuario" mkdir -p "$casa/.config/systemd/user"
 install -m 644 -o "$usuario" -g "$usuario" "$casa"/nm2/infra/vps/*.service "$casa"/nm2/infra/vps/*.timer "$casa/.config/systemd/user/"
 
+install -m 644 "$casa"/nm2/infra/vps/sistema/* /etc/systemd/system/
+rm -f "$casa/.config/systemd/user/nm-backup."* # antes o backup rodava como nm
+systemctl daemon-reload
+systemctl enable --now nm-backup.timer nm-restaura-teste.timer
+
 cp "$casa/nm2/infra/vps/Caddyfile" /etc/caddy/Caddyfile
 systemctl reload-or-restart caddy
 
@@ -51,5 +61,5 @@ ufw allow 22/tcp && ufw allow 80/tcp && ufw allow 443/tcp && ufw --force enable
 como_nm() { sudo -u "$usuario" XDG_RUNTIME_DIR="/run/user/$(id -u "$usuario")" "$@"; }
 como_nm bash -c "cd $casa/nm2 && scripts/atualiza-vps.sh --forcar"
 como_nm systemctl --user daemon-reload
-como_nm systemctl --user enable --now nm-atualiza.timer nm-backup.timer nm-saude.timer
+como_nm systemctl --user enable --now nm-atualiza.timer nm-saude.timer
 echo "pronto: https://$(awk 'NR>1 && /{$/{print $1; exit}' /etc/caddy/Caddyfile)"

@@ -16,7 +16,7 @@
 | Rede | Firewall (`ufw`) só com 22, 80 e 443; API e Postgres só em `127.0.0.1` | Porta da API aberta |
 | Acesso | SSH só por chave; serviços no usuário `nm`, sem root. O código vem do GitHub por deploy key só de leitura | Senha; token com escrita no servidor |
 | Dados | Banco, `.env` e mídias copiados do Xavi em 25/10 (os canais da Meta seguem conectados: os tokens estão cifrados com a `CHAVE_CIFRA` do mesmo `.env`) | Começar do zero e reconectar tudo |
-| Backup | `pg_dump` diário às 03:30 em `~/backups`, guarda 7; com o remoto `drive` do rclone, banco e mídias vão também para o Google Drive (`scripts/backup-vps.sh`, `infra/vps/nm-backup.*`) | Sem backup |
+| Backup | `pg_dump` diário às 03:30 em `~nm-backup/backups`, guarda 7, pelo usuário de SO `nm-backup` (a API não alcança); com o remoto `drive` do rclone (config só do `nm-backup`), banco e mídias vão por `rclone copy` para o Google Drive; restauração de teste semanal (`scripts/backup-vps.sh`, `scripts/restaura-teste.sh`, `infra/vps/sistema/`, spec 092) | Sem backup |
 | Segredos | `.env` só na VPS (`chmod 600`), fora do git; a `ANTHROPIC_API_KEY` entra nele | Segredo no repositório ou no CI |
 
 ## Consequências
@@ -28,4 +28,9 @@
 - Domínio: trocar o nome no `Caddyfile` e o `API_URL_PUBLICA` do `.env`, e reapontar o webhook da Meta.
 - Instalação (`scripts/instala-vps.sh`): pacotes (Docker, Caddy, ffmpeg para a nota de voz, Go do `go.mod`, Node do `.node-version` pelo fnm), usuário `nm` com linger,
   units de `infra/vps/` em `~/.config/systemd/user/`, `Caddyfile` em `/etc/caddy/`.
-- Voltar atrás: `systemctl --user disable --now nm-atualiza.timer nm-api nm-backup.timer` e reapontar o webhook.
+- Voltar atrás: `systemctl --user disable --now nm-atualiza.timer nm-api` e `sudo systemctl disable --now nm-backup.timer nm-restaura-teste.timer` e reapontar o webhook.
+
+## Papel do banco da API (spec 092)
+A API conecta como `nm_app` (LOGIN, sem superuser, sem ser dona: só DML e uso de sequências, com default privileges
+para as tabelas futuras), criado por `scripts/cria-papel-app.sh`. `nm migrar` (goose e River) roda com o dono pelo
+`DATABASE_URL_MIGRACAO` no `scripts/atualiza-vps.sh`. Voltar atrás: `DATABASE_URL` do `.env` de volta ao `nm`.

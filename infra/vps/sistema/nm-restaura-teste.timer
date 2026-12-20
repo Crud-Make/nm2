@@ -1,0 +1,10 @@
+# Teste de restauração todo domingo às 05:00, depois do backup das 03:30 (spec 092).
+[Unit]
+Description=NM 2.0: teste semanal de restauração
+
+[Timer]
+OnCalendar=Sun *-*-* 05:00:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target

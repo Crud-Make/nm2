@@ -69,7 +69,8 @@ else
 fi
 [ -z "$web_pid" ] || wait "$web_pid"
 # migration roda com a versão antiga no ar: tem que ser compatível com ela (decisão 030)
-"$logs/nm-$nova" migrar
+# migrations com o dono das tabelas; a API roda com nm_app, só DML (spec 092)
+DATABASE_URL="${DATABASE_URL_MIGRACAO:-$DATABASE_URL}" "$logs/nm-$nova" migrar
 
 # Unidades do systemd vêm do repo: mudou em infra/vps, vale nesta rodada.
 cp infra/vps/*.service infra/vps/*.timer "$HOME/.config/systemd/user/"
