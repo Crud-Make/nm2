@@ -79,12 +79,14 @@ export function useDefinirPastas() {
   });
 }
 
-export function useConsultasDoCaco() {
+export function useConsultasDoCaco(soNegadas = false) {
   return useQuery({
-    queryKey: ["agente-interno", "consultas"],
+    queryKey: ["agente-interno", "consultas", soNegadas],
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/agente-interno/consultas", { params: { query: { limite: 100 } } }),
+        await cliente.GET("/v1/agente-interno/consultas", {
+          params: { query: { limite: 100, ...(soNegadas ? { resultado: "negada" as const } : {}) } },
+        }),
         "ler consultas do caco",
       ).itens,
   });

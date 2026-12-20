@@ -1,19 +1,32 @@
+import { useState } from "react";
+
 import { Button } from "@/ui/button";
 
 import { useConsultasDoCaco, type ConsultaAgenteInterno } from "../api/drive-acervo";
 import { dataEHora } from "../formatacao";
 
-const RESULTADO = { ok: "Ok", erro: "Erro", recusada: "Recusada" } as const;
+const RESULTADO = { ok: "Ok", erro: "Erro", recusada: "Recusada", negada: "Negada" } as const;
+const MOTIVO = {
+  sem_acesso: "Sem acesso",
+  nivel_bloqueado: "Nível bloqueado",
+  instrucao_em_conteudo: "Instrução no conteúdo",
+  suspenso: "Caco suspenso",
+} as const;
 
 // spec 089, item 7: o que o Caco de fato executou, sem a pergunta
 export function ConsultasDoCaco() {
-  const q = useConsultasDoCaco();
+  const [soNegadas, setSoNegadas] = useState(false);
+  const q = useConsultasDoCaco(soNegadas);
   return (
     <div className="space-y-2 text-sm">
       <div className="flex items-center justify-between gap-4">
         <p className="text-muted-foreground">
           Últimas 100 ferramentas que o Caco executou, da mais recente.
         </p>
+        <label className="flex items-center gap-2 whitespace-nowrap">
+          <input type="checkbox" checked={soNegadas} onChange={(e) => setSoNegadas(e.target.checked)} />
+          Negadas
+        </label>
         <Button
           variante="contorno"
           className="h-8"
@@ -33,7 +46,9 @@ export function ConsultasDoCaco() {
           Não foi possível ler as consultas.
         </p>
       )}
-      {q.data?.length === 0 && <p>O Caco ainda não consultou nada.</p>}
+      {q.data?.length === 0 && (
+        <p>{soNegadas ? "Nenhuma tentativa negada." : "O Caco ainda não consultou nada."}</p>
+      )}
       {q.data !== undefined && q.data.length > 0 && <Tabela itens={q.data} />}
     </div>
   );
@@ -61,6 +76,7 @@ function Tabela({ itens }: { itens: ConsultaAgenteInterno[] }) {
             <th className="py-1 pr-4 font-medium">Quem</th>
             <th className="py-1 pr-4 font-medium">Ferramenta</th>
             <th className="py-1 pr-4 font-medium">Resultado</th>
+            <th className="py-1 pr-4 font-medium">Motivo</th>
             <th className="py-1 pr-4 text-right font-medium">Itens</th>
             <th className="py-1 font-medium">Fontes</th>
           </tr>
@@ -74,6 +90,7 @@ function Tabela({ itens }: { itens: ConsultaAgenteInterno[] }) {
               <td className={`py-1 pr-4 ${c.resultado === "ok" ? "" : "text-atencao"}`}>
                 {RESULTADO[c.resultado]}
               </td>
+              <td className="py-1 pr-4">{c.motivo ? MOTIVO[c.motivo] : "—"}</td>
               <td className="py-1 pr-4 text-right tabular-nums">
                 {c.itens.toLocaleString("pt-BR")}
               </td>
