@@ -32,8 +32,8 @@ func TestPublicarLote_MuitosEventosEmDoisTenants(t *testing.T) {
 	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = $2`, a.tenantB, nome); n != 50 {
 		t.Errorf("eventos do B = %d, quero 50", n)
 	}
-	n := a.contar(t, `SELECT count(*) FROM river_job WHERE kind = $1 AND args->>'eventoId' IN (SELECT id::text FROM eventos WHERE nome = $2)`,
-		DistribuirArgs{}.Kind(), nome)
+	n := a.contar(t, `SELECT count(*) FROM river_job WHERE kind = $1 AND args->>'eventoId' IN (SELECT id::text FROM eventos WHERE nome = $2 AND tenant_id IN ($3, $4))`,
+		DistribuirArgs{}.Kind(), nome, a.tenantA, a.tenantB)
 	if n != 150 {
 		t.Errorf("jobs de distribuição = %d, quero 150 (repetir não enfileira)", n)
 	}
