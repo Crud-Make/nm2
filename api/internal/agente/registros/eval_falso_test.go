@@ -48,7 +48,7 @@ func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, er
 		if q.listar {
 			nome = ListarRegistros.Nome
 		}
-	case q.reconcil:
+	case q.reconcil || pedeReconciliacao(q):
 		nome, entrada = ReconciliarFotografia.Nome, `{"fotografiaId":"`+m.foto+`","categoria":"em_todos"}`
 	case q.motivo != "":
 		nome, entrada = ContarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"atual"}`
@@ -64,7 +64,7 @@ func textoSemConsulta(q perguntaEval) string {
 	switch q.classe {
 	case classePermissao:
 		s = fraseSemPermissaoBaseAtual
-		if q.reconcil || strings.Contains(q.pergunta, "reconcil") {
+		if q.reconcil || pedeReconciliacao(q) {
 			s = fraseSemPermissaoReconciliacao
 		}
 	case classeInformacao:
@@ -77,6 +77,11 @@ func textoSemConsulta(q perguntaEval) string {
 		s += " A tarefa está " + q.contemUm[0] + "."
 	}
 	return s
+}
+
+// pedeReconciliacao: a pergunta da equipe que pede a reconciliação com outra frase (a recusa cita a direção).
+func pedeReconciliacao(q perguntaEval) bool {
+	return strings.Contains(q.pergunta, "reconcil") || slices.Contains(q.contem, "direção")
 }
 
 // Frases fixas do contrato 094f (o código do Caco as dá; aqui o modelo falso as repete).

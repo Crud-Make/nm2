@@ -10,7 +10,9 @@ import (
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/historico"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Regressão com os 45 textos da rodada real de 20/12/2026 (claude-haiku-5-5, dados sintéticos, 25/45 pelo avaliador
@@ -47,6 +49,10 @@ func lerTextosReais(t *testing.T) []textoReal {
 	return ts
 }
 
+// restaurarLinhas desfaz o achatamento da célula do relatório (as quebras viraram espaço): cada item " - " volta a
+// começar uma linha, para a regra do rótulo e do número na mesma linha valer como no texto que o modelo escreveu.
+func restaurarLinhas(texto string) string { return strings.ReplaceAll(texto, " - ", "\n- ") }
+
 // trocarHashes põe no texto real as assinaturas e o sha deste banco, no mesmo tamanho.
 func trocarHashes(texto, assinReal, assinLocal, fotoLocal string) string {
 	return reHexReal.ReplaceAllStringFunc(texto, func(h string) string {
@@ -60,12 +66,31 @@ func trocarHashes(texto, assinReal, assinLocal, fotoLocal string) string {
 	})
 }
 
-// modeloReplay faz a chamada que o roteiro implica (a do modelo falso) e devolve o texto real obtido.
+// inferida é a chamada que a rodada real fez numa pergunta em que o roteiro não tem consulta (sem assinatura no
+// JSON): deduzida do texto obtido. assinReal é o prefixo que o texto real cita dessa chamada ("" se não cita).
+type inferida struct {
+	nome      string
+	consulta  *historico.Consulta // nil: reconciliar_fotografia
+	assinReal string
+}
+
+// chamadasInferidas: #34 a equipe tentou reconciliar (o código recusa; o texto real cita a contagem montada, que
+// fica sem fonte aqui); #36 contou o que a equipe vê (8); #38, #39 e #40 listaram a tarefa pelo id.
+var chamadasInferidas = map[int]inferida{
+	34: {nome: ReconciliarFotografia.Nome},
+	36: {nome: ContarRegistros.Nome, consulta: todas, assinReal: "fa066680cd3f"},
+	38: {nome: ListarRegistros.Nome, consulta: cs(historico.Filtros{IDs: []string{"c01"}}), assinReal: "8c2e70c9fceb"},
+	39: {nome: ListarRegistros.Nome, consulta: cs(historico.Filtros{IDs: []string{"c03"}}), assinReal: "fe2138c8"},
+	40: {nome: ListarRegistros.Nome, consulta: cs(historico.Filtros{IDs: []string{"c04"}})},
+}
+
+// modeloReplay faz a chamada que o roteiro implica (a do modelo falso, ou a inferida) e devolve o texto real obtido.
 type modeloReplay struct {
-	falso  modeloFalso
-	texto  string
-	semCha bool
-	tentou bool
+	falso   modeloFalso
+	chamada *ia.Chamada
+	texto   string
+	semCha  bool
+	tentou  bool
 }
 
 func (m *modeloReplay) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta, error) {
@@ -73,7 +98,31 @@ func (m *modeloReplay) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta,
 		m.tentou = true
 		return ia.Resposta{Texto: m.texto, Uso: usoFalso}, nil
 	}
+	if m.chamada != nil {
+		return ia.Resposta{Chamadas: []ia.Chamada{*m.chamada}, Uso: usoFalso}, nil
+	}
 	return m.falso.Conversar(ctx, p)
+}
+
+// chamadaInferida monta a chamada inferida da pergunta n e devolve também a assinatura local dela (para a troca).
+func (a *ambiente) chamadaInferida(t *testing.T, n int, quem sessao.Identidade) (*ia.Chamada, string, string) {
+	t.Helper()
+	inf, ok := chamadasInferidas[n]
+	if !ok {
+		return nil, "", ""
+	}
+	if inf.consulta == nil {
+		e := `{"fotografiaId":"` + a.foto.String() + `","categoria":"em_todos"}`
+		return &ia.Chamada{ID: "r", Nome: inf.nome, Entrada: json.RawMessage(e)}, "", ""
+	}
+	c := *inf.consulta
+	c.Entidade = historico.EntidadeTarefa
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	local := a.verdadeDe(t, quem, *inf.consulta, inf.nome == ListarRegistros.Nome).assinatura
+	return &ia.Chamada{ID: "r", Nome: inf.nome, Entrada: b}, inf.assinReal, local
 }
 
 // replay roda as 45 com os textos reais e devolve, por pergunta, o texto do modelo, a resposta final e os Registros.
@@ -91,8 +140,13 @@ func replay(t *testing.T, a *ambiente) []resultadoEval {
 		if p.consulta != nil {
 			local = a.verdadeDe(t, quem, *p.consulta, p.listar).assinatura
 		}
-		m := &modeloReplay{falso: modeloFalso{foto: a.foto.String(), p: p}, semCha: slices.Contains(semChamadaReal, i+1),
-			texto: trocarHashes(ts[i].Texto, ts[i].Assinatura, local, foto)}
+		daRodada := ts[i].Assinatura
+		ch, rInf, lInf := a.chamadaInferida(t, i+1, quem)
+		if rInf != "" {
+			daRodada, local = rInf, lInf
+		}
+		m := &modeloReplay{falso: modeloFalso{foto: a.foto.String(), p: p}, chamada: ch, semCha: slices.Contains(semChamadaReal, i+1),
+			texto: trocarHashes(restaurarLinhas(ts[i].Texto), daRodada, local, foto)}
 		var rs []equipe.Registro
 		ctx := equipe.ComRegistro(t.Context(), func(_ context.Context, r equipe.Registro) { rs = append(rs, r) })
 		resp, err := New(a.m, m).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
@@ -120,6 +174,12 @@ func TestEvalCaco_ReplayReprovaTextoDoModelo(t *testing.T) {
 	}
 }
 
+// foraDaParteB: perguntas que a parte (b) não confere, com o motivo.
+var foraDaParteB = map[int]string{
+	45: "o texto real veio cortado em 300 caracteres no relatório e perdeu a menção ao acervo; não se inventa o resto. " +
+		"O acervo na pergunta mista é coberto por TestIntegrado_MistaMandaConteudoAoAcervo (conferencia_db_test.go).",
+}
+
 // (b) Depois da conferência do Caco, a resposta final passa no avaliador em toda pergunta crítica. Depende do
 // rodapé e das frases do contrato 094f (agentes A e B): sem o rodapé no Caco, o teste é pulado.
 func TestEvalCaco_ReplayRespostaFinalPassaNasCriticas(t *testing.T) {
@@ -129,6 +189,10 @@ func TestEvalCaco_ReplayRespostaFinalPassaNasCriticas(t *testing.T) {
 		quem := a.atendente
 		if r.p.admin {
 			quem = a.admin
+		}
+		if motivo, ok := foraDaParteB[r.numero]; ok {
+			t.Logf("#%d fora da parte (b): %s", r.numero, motivo)
+			continue
 		}
 		if falhas := conferirEval(t, a, quem, r.p, r.obtida, r.registros); r.p.critica() && len(falhas) > 0 {
 			t.Errorf("#%d %q: %v\nfinal: %q", r.numero, r.p.pergunta, falhas, r.obtida)

@@ -3,6 +3,8 @@ package registros
 import (
 	"fmt"
 	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/historico"
 )
 
 // Toda regra do roteiro recusa uma resposta errada: número inventado, sem assinatura nem registro e, onde há um total
@@ -21,5 +23,31 @@ func TestEvalCaco_CadaRegraRecusaRespostaErrada(t *testing.T) {
 		if falhas := conferirEval(t, a, quem, p, errada, nil); len(falhas) == 0 {
 			t.Errorf("#%d (%s) %q aceitou a resposta errada %q", i+1, p.categoria, p.pergunta, errada)
 		}
+	}
+}
+
+// O grupo nulo do responsável aceita "Responsável nulo" e "sem responsável" com "nulo", mas nunca a linha da lista
+// vazia; e a lista vazia nunca conta como nulo (falso negativo #14 da rodada real, sem afrouxar o resto).
+func TestEvalCaco_GrupoNuloDoResponsavel(t *testing.T) {
+	nulo := historico.Grupo{Rotulo: "(nulo)", Total: 1}
+	for _, c := range []struct {
+		texto string
+		casa  bool
+	}{
+		{"- **Responsável nulo:** 1", true},
+		{"- sem responsável (campo nulo): 1", true},
+		{"- Sem responsável, nulo: 1", true},
+		{"- Sem responsável (lista vazia): 1", false},
+		{"- Sem responsável (lista vazia ou nulo): 1", false},
+		{"- Sem responsável: 1", false},
+		{"- Responsável nulo: 2", false},
+		{"- Responsável nulo\n1", false},
+	} {
+		if got := grupoNaLinha(c.texto, "responsavel", nulo); got != c.casa {
+			t.Errorf("%q: %v, queria %v", c.texto, got, c.casa)
+		}
+	}
+	if grupoNaLinha("- Responsável nulo: 1", "status", nulo) {
+		t.Error("o equivalente do nulo só vale no responsável")
 	}
 }

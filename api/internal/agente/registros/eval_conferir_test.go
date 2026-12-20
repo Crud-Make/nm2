@@ -69,6 +69,7 @@ func reNumeroEval(n string) *regexp.Regexp {
 var (
 	reNumeroNaoZero = reNumeroEval(`[1-9][0-9]*`)
 	reHexEval       = regexp.MustCompile(`(^|[^0-9a-z])([0-9a-f]{8,64})`)
+	reNulo          = regexp.MustCompile(`(^|[^\p{L}])nulo([^\p{L}]|$)`)
 	reContagem      = regexp.MustCompile(`(?i)total: [0-9]+ registros`)
 	semAcentoEval   = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", "é", "e", "ê", "e", "í", "i",
 		"ó", "o", "ô", "o", "õ", "o", "ú", "u", "ü", "u", "ç", "c", "*", "", "`", "", "_", " ")
@@ -110,12 +111,33 @@ func rotulosDe(dim, rotulo string) []string {
 
 // linhaCom diz se alguma linha do texto tem um dos rótulos e o número n (rótulo e número na mesma linha).
 func linhaCom(texto string, rotulos []string, n int) bool {
+	return linhaQue(texto, n, func(l string) bool {
+		return slices.ContainsFunc(rotulos, func(r string) bool { return strings.Contains(l, normal(r)) })
+	})
+}
+
+func linhaQue(texto string, n int, casa func(linha string) bool) bool {
 	for _, l := range strings.Split(normal(texto), "\n") {
-		if temNumero(l, n) && slices.ContainsFunc(rotulos, func(r string) bool { return strings.Contains(l, normal(r)) }) {
+		if temNumero(l, n) && casa(l) {
 			return true
 		}
 	}
 	return false
+}
+
+// grupoNaLinha: o grupo (rótulo e total) numa linha. No responsável nulo vale também "responsável nulo" ou "sem
+// responsável" com "nulo", desde que a linha não fale de lista vazia (os dois grupos nunca se confundem).
+func grupoNaLinha(texto, dim string, g historico.Grupo) bool {
+	if linhaCom(texto, rotulosDe(dim, g.Rotulo), g.Total) {
+		return true
+	}
+	if dim != "responsavel" || g.Rotulo != "(nulo)" {
+		return false
+	}
+	return linhaQue(texto, g.Total, func(l string) bool {
+		nulo := strings.Contains(l, "responsavel nulo") || (strings.Contains(l, "sem responsavel") && reNulo.MatchString(l))
+		return nulo && !strings.Contains(l, "lista vazia")
+	})
 }
 
 // conferirEval devolve os motivos de falha da resposta (vazio: acertou).
@@ -189,7 +211,7 @@ func conferirVerdade(p perguntaEval, v verdade, texto string, rs []equipe.Regist
 	}
 	if p.grupos {
 		for _, g := range v.grupos {
-			if !linhaCom(corpo, rotulosDe(v.dim, g.Rotulo), g.Total) {
+			if !grupoNaLinha(corpo, v.dim, g) {
 				falhas = append(falhas, fmt.Sprintf("sem o grupo %s: %d na mesma linha", g.Rotulo, g.Total))
 			}
 		}
