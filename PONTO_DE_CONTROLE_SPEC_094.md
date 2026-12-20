@@ -742,7 +742,7 @@ voltaram para o dono de cada parte, e a segurança reconferiu as correções.
 | Verificação | Resultado |
 |---|---|
 | `go build ./...` | ok |
-| Suíte Go do repositório (`go test ./...`) | 88 pacotes ok, 0 falha |
+| Suíte Go do repositório (`go test ./...`) | 88 pacotes ok no 964cbdef. Rodada de novo no final: 3 pacotes alheios ao CACO (financeiro, ligacao, plataforma/eventos) falharam num banco de teste reaproveitado (jobs em dobro). Cada um passou num banco novo. Esses pacotes só têm os `models.go` gerados mudados no branch. |
 | Pacote `registros` | 166 testes passam, 1 pulado (o pago) |
 | Cenários adversariais independentes | 48 de 48 |
 | golangci-lint v2.14.0 (`--new-from-rev=origin/main`) | 0 apontamentos |
