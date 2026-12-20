@@ -32,6 +32,27 @@ function desfecho(
   return status === "recusada" ? "Cancelada" : "Expirou";
 }
 
+function OQueSeraFeito({ proposta }: { proposta: PropostaAgente }) {
+  if (!ehDeNivel(proposta.tipo))
+    return <p className="text-xs break-words whitespace-pre-wrap">{proposta.resumo}</p>;
+  const nivel = lerAcaoDeNivel(proposta.tipo, proposta.resumo ?? "");
+  return (
+    <>
+      <p className="text-xs font-medium">{nivel.acao}</p>
+      {nivel.campos.length > 0 && (
+        <dl className="mt-1 space-y-0.5 text-xs">
+          {nivel.campos.map((c) => (
+            <div key={c.rotulo} className="flex gap-1 break-words">
+              <dt className="shrink-0 text-muted-foreground">{c.rotulo}:</dt>
+              <dd className="min-w-0">{c.valor}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  );
+}
+
 // proposta fora de tarefa.criar (spec 063): só o resumo do que será feito, confirmar ou cancelar
 export function CartaoDaAcao(p: {
   proposta: PropostaAgente;
@@ -44,28 +65,9 @@ export function CartaoDaAcao(p: {
   const ocupado = aceitar.isPending || recusar.isPending;
   const erro = aceitar.error ?? recusar.error;
   const deNivel = ehDeNivel(proposta.tipo);
-  const nivel = deNivel ? lerAcaoDeNivel(proposta.tipo, proposta.resumo ?? "") : null;
   return (
     <>
-      {nivel === null ? (
-        <p className="text-xs break-words whitespace-pre-wrap">
-          {proposta.resumo}
-        </p>
-      ) : (
-        <>
-          <p className="text-xs font-medium">{nivel.acao}</p>
-          {nivel.campos.length > 0 && (
-            <dl className="mt-1 space-y-0.5 text-xs">
-              {nivel.campos.map((c) => (
-                <div key={c.rotulo} className="flex gap-1 break-words">
-                  <dt className="shrink-0 text-muted-foreground">{c.rotulo}:</dt>
-                  <dd className="min-w-0">{c.valor}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </>
-      )}
+      <OQueSeraFeito proposta={proposta} />
       {proposta.status === "aberta" ? (
         <>
           {erro !== null && (
