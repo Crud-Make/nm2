@@ -18,6 +18,7 @@ const prompt = `Você é o agente de Análise da equipe. Responde sobre os núme
 vendas (ver_painel_empresarial, mensal ou semanal) e prazos fatais, audiências e produção (ver_painel_juridico). A semana (audiências, o que fazer hoje, pastas e financeiro) vem
 de ver_painel_semana.
 O resumo do dia de quem pergunta (audiências, prazos, tarefas, conversas aguardando) vem de ler_resumo_do_dia.
+"O que eu preciso ver hoje?" do gestor vem de ler_bom_dia (situações com os números e prioridades sugeridas); você não executa nem aprova prioridade.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 
@@ -48,22 +49,29 @@ var (
 		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
+	LerBomDia = ia.Ferramenta{
+		Nivel:     1,
+		Nome:      "ler_bom_dia",
+		Descricao: "Lê o Bom dia do Caco (situações que pedem atenção hoje, com os números, e as prioridades sugeridas); só leitura, nível 1",
+		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
+	}
 )
 
 // Ferramentas são só as da Análise.
-var Ferramentas = []ia.Ferramenta{VerPainelEmpresarial, VerPainelJuridico, VerPainelSemana, LerResumoDoDia}
+var Ferramentas = []ia.Ferramenta{VerPainelEmpresarial, VerPainelJuridico, VerPainelSemana, LerResumoDoDia, LerBomDia}
 
 // Agente lê os painéis pelo pool, com os nomes da equipe, e conversa pelo modelo.
 type Agente struct {
 	pool   *pgxpool.Pool
 	nomes  painel.Nomes
 	resumo *painel.Resumidor
+	bomDia *painel.Caco
 	modelo ia.Modelo
 }
 
-// New recebe o pool, os nomes dos usuários (usuario.Modulo.Nomes), o resumo do dia (o mesmo da rota) e o modelo.
-func New(pool *pgxpool.Pool, nomes painel.Nomes, r *painel.Resumidor, m ia.Modelo) *Agente {
-	return &Agente{pool: pool, nomes: nomes, resumo: r, modelo: m}
+// New recebe o pool, os nomes dos usuários (usuario.Modulo.Nomes), o resumo e o Bom dia (os mesmos das rotas) e o modelo.
+func New(pool *pgxpool.Pool, nomes painel.Nomes, r *painel.Resumidor, b *painel.Caco, m ia.Modelo) *Agente {
+	return &Agente{pool: pool, nomes: nomes, resumo: r, bomDia: b, modelo: m}
 }
 
 // ResponderEquipe responde à pergunta com os painéis como quem perguntou os vê.
@@ -93,6 +101,12 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			}
 			v, err := a.resumo.Ver(ctx, p.Quem, false)
 			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui gerar o resumo do dia agora.")
+		case LerBomDia.Nome:
+			if !p.Quem.Papel.Alcanca(sessao.Admin) {
+				return equipe.Recusar(ctx, c.Nome, t, "O Bom dia é só da administração.")
+			}
+			v, err := a.bomDia.Ver(ctx, p.Quem, p.Agora)
+			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o Bom dia agora.")
 		}
 		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
 	})
