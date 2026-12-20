@@ -85,3 +85,116 @@
 .menu-rolagem:hover::-webkit-scrollbar-thumb {
   background: hsl(210 25% 92% / 0.34);
 }
+
+/* Caco em destaque (opção Aurora, Thiago 20/12/2026): contorno com as cores da logo girando, halo suave,
+   reflexo de luz no nome e o cacto pulsando. Exceção pedida à regra de "sem brilho" do telas.md. */
+@property --caco-giro {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+.menu-nm-one ul a.caco-aurora {
+  --caco-cores: conic-gradient(from var(--caco-giro), #3f9a2a, #349dff, #f5a623, #3f9a2a);
+  isolation: isolate;
+  background: hsl(216 60% 12%);
+}
+
+.menu-nm-one ul a.caco-aurora::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  padding: 1px;
+  background: var(--caco-cores);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  animation: caco-giro 4s linear infinite;
+}
+
+.menu-nm-one ul a.caco-aurora::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: auto;
+  height: auto;
+  transform: none;
+  border-radius: inherit;
+  background: var(--caco-cores);
+  filter: blur(10px);
+  opacity: 0.3;
+  animation: caco-giro 4s linear infinite;
+  transition: opacity 0.2s;
+}
+
+/* aberto: o halo toma o lugar da barrinha da esquerda e o fundo marca a página */
+.menu-nm-one ul a.caco-aurora[data-status="active"] {
+  background: hsl(223 100% 66% / 0.18);
+}
+
+.menu-nm-one ul a.caco-aurora:hover::before {
+  opacity: 0.55;
+}
+
+.menu-nm-one .caco-aurora-nome {
+  background: linear-gradient(
+    90deg,
+    var(--menu-texto) 0%,
+    var(--menu-texto) 40%,
+    #fff 50%,
+    #9dd5fa 55%,
+    var(--menu-texto) 65%,
+    var(--menu-texto) 100%
+  );
+  background-size: 250% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  font-weight: 600;
+  animation: caco-reflexo 3s ease-in-out infinite;
+}
+
+.menu-nm-one ul a.caco-aurora .caco-aurora-icone {
+  filter: drop-shadow(0 0 4px rgb(63 154 42 / 0.8));
+  animation: caco-respira 2.4s ease-in-out infinite;
+}
+
+@keyframes caco-giro {
+  to {
+    --caco-giro: 360deg;
+  }
+}
+
+@keyframes caco-reflexo {
+  0% {
+    background-position: 100% 0;
+  }
+  60%,
+  100% {
+    background-position: -50% 0;
+  }
+}
+
+@keyframes caco-respira {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu-nm-one ul a.caco-aurora::before,
+  .menu-nm-one ul a.caco-aurora::after,
+  .menu-nm-one .caco-aurora-nome,
+  .menu-nm-one ul a.caco-aurora .caco-aurora-icone {
+    animation: none;
+  }
+}
