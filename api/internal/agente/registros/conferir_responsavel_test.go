@@ -64,6 +64,20 @@ func TestConferir_ResponsavelPorContexto(t *testing.T) {
 		{"A c01 é do marcos pereira", true},
 		{"Há 2 tarefas, uma com Marcos Pereira.", true},
 		{"A c02 é da ana souza", false},
+		// nome antes do papel e "quem cuida ... é", em qualquer caixa (reconferência de segurança)
+		{"Pedro Alves é o responsável pela c01.", true},
+		{"pedro alves é o responsável pela c01.", true},
+		{"Quem cuida da c01 é joana prado.", true},
+		{"quem acompanha a c01 é Pedro Alves.", true},
+		{"Maria da Silva Lima é a responsável pela c01.", false},
+		{"Quem cuida da c01 é Maria da Silva Lima.", false},
+		{"Quem é a responsável pela c01?", false},
+		// "<nome> tem a <id>" em minúsculas
+		{"pedro alves tem a c01.", true},
+		{"joana prado tem 2 tarefas.", true},
+		{"ana souza tem a c02.", false},
+		{"A lista Trabalhista tem 1 tarefa.", false},
+		{"Você tem 2 tarefas.", false},
 	}
 	for _, k := range casos {
 		falhas := conferir(k.resposta, "quem cuida das tarefas?", c)
@@ -105,7 +119,9 @@ func TestConferir_NegaPessoaDaPergunta(t *testing.T) {
 	}
 	for _, errada := range []string{"A c01 está com a Carla Dias.", "Não, a c01 está com a Carla Dias.",
 		"Não encontrei divergência, a c01 está com Carla Dias.", "Não encontrei divergência, o responsável é Carla Dias.",
-		"Nenhuma outra pessoa: o responsável é Carla Dias", "Não encontrei divergência, uma com Carla Dias."} {
+		"Nenhuma outra pessoa: o responsável é Carla Dias", "Não encontrei divergência, uma com Carla Dias.",
+		"Carla Dias é a responsável pela c01.", "quem cuida da c01 é Carla Dias.",
+		"Não há divergência: Carla Dias é a responsável pela c01."} {
 		if f := conferir(errada, "quantas tarefas tem a Carla Dias?", c); !temFalha(f, FalhaResponsavel) {
 			t.Errorf("pessoa não devolvida passou: %q %v", errada, f)
 		}
@@ -134,8 +150,9 @@ func TestConferir_AnoNaPerguntaNaoEContagem(t *testing.T) {
 		}
 	}
 	for _, certa := range []string{"Qual ano: 2025 ou 2026?", "Pode ser março de algum ano (ex.: 2025 ou 2026)?",
-		"Março de 2025?", "Você quis dizer em 2026?"} {
-		if f := conferir(certa, "x", c); temFalha(f, FalhaNumero) {
+		"Março de 2025?", "Você quis dizer em 2026?", "Você quis março de 2025 ou março de 2026?",
+		"Quer que eu conte 2026 ou 2025?"} {
+		if f := conferir(certa, "x", c); len(f) > 0 {
 			t.Errorf("ano de esclarecimento barrado: %q %v", certa, f)
 		}
 	}

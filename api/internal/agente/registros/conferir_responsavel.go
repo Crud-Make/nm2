@@ -15,19 +15,24 @@ import (
 type gatilho struct {
 	re        *regexp.Regexp
 	explicito bool
+	antes     bool // o nome vem antes do papel ("Carla Dias é a responsável"): vale o fim do candidato
 }
 
 var (
 	reNomeResp    = `(\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3})`
 	reResponsavel = []gatilho{
 		{regexp.MustCompile(`(?i)\bresponsave(?:l|is)(?:[ \t]+(?:pel[ao]s?|d[ao]s?)[ \t]+[\p{L}\p{N}_-]+)?` +
-			`(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp), true},
-		{regexp.MustCompile(`(?i)\batribuid[ao]s?[ \t]+(?:a|ao|para)[ \t]+` + reNomeResp), true},
-		{regexp.MustCompile(`(?i)\b(?:a cargo de|sob responsabilidade de|cuidad[ao]s? por)[ \t]+` + reNomeResp), true},
-		{regexp.MustCompile(`(?i)\b(?:esta|estao|estava|estavam|fica|ficam|ficou|ficaram)[ \t]+com[ \t]+` + reNomeResp), true},
-		{regexp.MustCompile(`(?i)\bcom[ \t]+` + reNomeResp), false},
+			`(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp), true, false},
+		{regexp.MustCompile(`(?i)\batribuid[ao]s?[ \t]+(?:a|ao|para)[ \t]+` + reNomeResp), true, false},
+		{regexp.MustCompile(`(?i)\b(?:a cargo de|sob responsabilidade de|cuidad[ao]s? por)[ \t]+` + reNomeResp), true, false},
+		{regexp.MustCompile(`(?i)\b(?:esta|estao|estava|estavam|fica|ficam|ficou|ficaram)[ \t]+com[ \t]+` + reNomeResp), true, false},
+		// nome antes do papel, em qualquer ordem: "Carla Dias é a responsável", "quem cuida da c01 é joana prado"
+		{regexp.MustCompile(`(?i)` + reNomeResp + `[ \t]+(?:e|sao|foi|era|sera)[ \t]+(?:(?:a|o|as|os)[ \t]+)?responsave(?:l|is)\b`), true, true},
+		{regexp.MustCompile(`(?i)\bquem[ \t]+(?:cuida|cuidou|acompanha|acompanhou|toca|conduz|responde|esta com|fica com|ficou com)` +
+			`\b[^,:]*?\b(?:e|sao|foi|era)[ \t]+` + reNomeResp + `[ \t]*(?:[,)]|$)`), true, false},
+		{regexp.MustCompile(`(?i)\bcom[ \t]+` + reNomeResp), false, false},
 		// "a c01 é do Marcos": só no fim da frase, para "é da lista X, com Ana" não virar nome.
-		{regexp.MustCompile(`(?i)\be d[ao]s?[ \t]+` + reNomeResp + `[ \t]*$`), false},
+		{regexp.MustCompile(`(?i)\be d[ao]s?[ \t]+` + reNomeResp + `[ \t]*$`), false, false},
 	}
 	// reNegaPessoa: frase que nega ter achado a pessoa ("não achei nenhuma tarefa com a Carla Dias"); o nome que a
 	// pessoa perguntou pode ser repetido nela sem ter vindo da ferramenta.
@@ -37,7 +42,7 @@ var (
 	// ser responsável devolvido. Fora "tem", "está", "fica", "trata": "o sistema tem", "o caso trata de".
 	reSujeitoQualquerCaixa = regexp.MustCompile(`(?i)^[ \t*_>#-]*(?:\d{1,3}[.)][ \t*_]*)?(\p{L}+(?:[ \t]+\p{L}+){0,3}?)` +
 		`[ \t]+(?:(?:tambem|ainda|agora|ja|so)[ \t]+)?(?:cuida|cuidam|cuidou|cuidara|assumiu|pegou|toca|tocou|acompanha|` +
-		`acompanhou|conduz|conduziu)\b`)
+		`acompanhou|conduz|conduziu|tem[ \t]+(?:(?:a|as|o|os)[ \t]+)?(?:\d+[ \t]+)?(?:tarefas?\b|\p{L}*\d[\p{L}\d]*))\b`)
 	semAcentoCaixa = strings.NewReplacer("Á", "A", "À", "A", "Â", "A", "Ã", "A", "É", "E", "Ê", "E", "Í", "I", "Ó", "O",
 		"Ô", "O", "Õ", "O", "Ú", "U", "Ü", "U", "Ç", "C")
 )
@@ -58,7 +63,11 @@ func responsaveisConferem(texto, pergunta string, c *colhido) bool {
 		for _, g := range reResponsavel {
 			for _, m := range g.re.FindAllStringSubmatchIndex(f, -1) {
 				negada := negaNaOracao(f[:m[0]])
-				for _, nome := range nomesDoCandidato(f[m[2]:m[3]], c) {
+				cand := f[m[2]:m[3]]
+				if g.antes {
+					cand = strings.Join(nomeDoFim(strings.Fields(cand), c), " ")
+				}
+				for _, nome := range nomesDoCandidato(cand, c) {
 					if !c.pessoaConfere(nome, g.explicito, negada, perg) {
 						return false
 					}
@@ -107,6 +116,17 @@ func (c *colhido) pessoaConfere(nome []string, explicito, negada bool, pergunta 
 		}
 	}
 	return proprias < 2
+}
+
+// nomeDoFim devolve as últimas palavras do candidato que podem ser nome ("não há divergência: Carla Dias" -> "Carla
+// Dias"; "a tarefa de Carla Dias" -> "Carla Dias"), com conectivo no meio.
+func nomeDoFim(ps []string, c *colhido) []string {
+	baixo := strings.Fields(normalizar(strings.Join(ps, " ")))
+	i := len(baixo)
+	for i > 0 && (!c.corta(baixo[i-1:]) || i < len(baixo) && i > 1 && slices.Contains(conectivos, baixo[i-1]) && !c.corta(baixo[i-2:])) {
+		i--
+	}
+	return ps[i:]
 }
 
 // conectivos podem ficar no meio de um nome ("Maria da Silva Lima", "joão da silva").
@@ -159,7 +179,7 @@ func palavrasDoNome(ps []string, c *colhido) []string {
 // corta: a primeira palavra encerra o nome (palavra comum, termo do domínio ou do sistema, verbo, dígito, rótulo).
 func (c *colhido) corta(ps []string) bool {
 	p := ps[0]
-	return slices.Contains(naoNome, p) || slices.Contains(termosDoDominio, p) || slices.Contains(palavrasDoCaco, p) ||
+	return p == "com" || slices.Contains(naoNome, p) || slices.Contains(termosDoDominio, p) || slices.Contains(palavrasDoCaco, p) ||
 		slices.Contains(verbosDeResponsavel, p) || slices.Contains(verbosComuns, p) || c.comecaRotulo(ps) ||
 		strings.IndexFunc(p, unicode.IsDigit) >= 0
 }

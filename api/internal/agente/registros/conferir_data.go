@@ -29,6 +29,7 @@ func semFusos(texto string) string {
 // semHoras confere, no texto normalizado, o AM/PM, o fuso e a hora junto da data; deixa a data para semDatas e tira
 // a hora e o fuso do texto, para não contarem como número.
 func semHoras(t string, c *colhido) (string, bool) {
+	t = semMesesDePergunta(t)
 	ok := !reAMPM.MatchString(t)
 	t = reFusoIANA.ReplaceAllStringFunc(t, func(z string) string {
 		ok = ok && z == fusoLocal
@@ -52,15 +53,16 @@ var (
 	// reAnoDeData: ano em posição de data, depois de mês, "de", "em" ou "ano", com as opções seguintes ("de 2025 ou 2026").
 	reAnoDeData = regexp.MustCompile(`\b(?:` + strings.Join(nomesMeses, "|") + `|de|em|ano)\s+` + anoRe +
 		`(?:\s*(?:,|ou|e)\s*` + anoRe + `)*\b`)
-	// reOpcoesDeAno: "2025 ou 2026" na frase que fala de mês ou de ano ("qual março? 2025 ou 2026?").
+	// reOpcoesDeAno: "2025 ou 2026" na pergunta ("quer que eu conte 2026 ou 2025?").
 	reOpcoesDeAno = regexp.MustCompile(`\b` + anoRe + `(?:\s*(?:,|ou)\s*` + anoRe + `)+\b`)
-	reFalaDeData  = regexp.MustCompile(`\b(?:` + strings.Join(nomesMeses, "|") + `|ano|anos|mes)\b`)
-	reAno         = regexp.MustCompile(`\b` + anoRe + `\b`)
-	reAnoConta    = regexp.MustCompile(`\b` + anoRe + `\s+(?:\p{L}+\s+)?(?:` + palavrasDeQuantidade + `)\b`)
+	// reMesDeAno: "março de 2025" ou "março/2025" (só mês e ano, sem dia).
+	reMesDeAno = regexp.MustCompile(`\b(?:` + strings.Join(nomesMeses, "|") + `)(?:[ \t]+de[ \t]+|/|[ \t]+)` + anoRe + `\b`)
+	reAno      = regexp.MustCompile(`\b` + anoRe + `\b`)
+	reAnoConta = regexp.MustCompile(`\b` + anoRe + `\s+(?:\p{L}+\s+)?(?:` + palavrasDeQuantidade + `)\b`)
 )
 
 // semAnosDePergunta tira, de uma frase de pergunta, o ano que é opção de data ("março de 2025 ou 2026?", "em 2025?",
-// "2025 ou 2026?" quando a frase fala de mês ou ano): ali é esclarecimento, não contagem. Ano em posição de contagem
+// "2026 ou 2025?"): ali é esclarecimento, não contagem. Ano em posição de contagem
 // ("há 2025 tarefas?", "seriam 2031 no espaço, confirma?") fica e é conferido.
 func semAnosDePergunta(t string) string {
 	return rePergunta.ReplaceAllStringFunc(t, func(f string) string {
@@ -68,9 +70,17 @@ func semAnosDePergunta(t string) string {
 			return f
 		}
 		f = reAnoDeData.ReplaceAllStringFunc(f, func(s string) string { return reAno.ReplaceAllString(s, " ") })
-		if reFalaDeData.MatchString(f) {
-			f = reOpcoesDeAno.ReplaceAllString(f, " ")
+		return reOpcoesDeAno.ReplaceAllString(f, " ")
+	})
+}
+
+// semMesesDePergunta tira, de uma frase de pergunta sem palavra de quantidade, o mês com ano ("você quis março de 2025
+// ou março de 2026?"): é opção de esclarecimento, não data afirmada. Data com dia (DD/MM/AAAA) continua conferida.
+func semMesesDePergunta(t string) string {
+	return rePergunta.ReplaceAllStringFunc(t, func(f string) string {
+		if reAnoConta.MatchString(f) {
+			return f
 		}
-		return f
+		return reMesDeAno.ReplaceAllString(f, " ")
 	})
 }
