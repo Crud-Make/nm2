@@ -275,6 +275,11 @@ type CacoConfig struct {
 	HoraInicio     int16
 	HoraFim        int16
 	UltimaRodadaEm pgtype.Timestamptz
+	TetoNivel      int16
+	SuspensoEm     pgtype.Timestamptz
+	SuspensoPor    pgtype.UUID
+	RetomadoPor    pgtype.UUID
+	MotivoRetomada pgtype.Text
 }
 
 type CacoFerramentasFeita struct {
