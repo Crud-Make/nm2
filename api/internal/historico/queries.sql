@@ -326,8 +326,10 @@ ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET
 
 -- name: SubirVersaoPermissoes :one
 -- Sobe a versão só se ainda é a esperada (0 = sem linha). Sem linha devolvida: outra validação passou na frente.
+-- Com a linha existindo, o SELECT gera uma linha para cair no conflito, e o UPDATE só passa com a versão esperada.
 INSERT INTO versoes_permissoes_historicas AS v (tenant_id, versao)
-SELECT @tenant_id, 1 WHERE @esperada::bigint = 0
+SELECT @tenant_id, 1
+WHERE @esperada::bigint = 0 OR EXISTS (SELECT 1 FROM versoes_permissoes_historicas WHERE tenant_id = @tenant_id)
 ON CONFLICT (tenant_id) DO UPDATE SET versao = v.versao + 1 WHERE v.versao = @esperada::bigint
 RETURNING versao;
 
@@ -345,7 +347,7 @@ ORDER BY id_externo COLLATE "C";
 -- ---------------------------------------------------------------- revisão dos sanitizados (admin)
 
 -- name: ListarRegistrosEmRevisao :many
--- Registros com campo sanitizado ou a revisar, só a cópia sanitizada (o original nunca é lido). Em revisão: a_revisar
+-- Registros com campo sanitizado, a revisar ou já revisados, só a cópia sanitizada (o original nunca é lido). Em revisão: a_revisar
 -- da permissão, ou do registro quando não há linha de permissão. situacao: a_revisar, revisados (com alguma decisão)
 -- ou todos. Sem decisão: ultima_decisao '' e ultima_em nulo. Keyset por id_externo em COLLATE "C"; primeira página: depois ''.
 SELECT r.id_externo, r.linha, r.titulo, r.campos_sanitizados,
@@ -369,7 +371,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS u ON true
 WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
-    AND (cardinality(r.campos_sanitizados) > 0 OR r.a_revisar OR coalesce(p.a_revisar, false))
+    AND (cardinality(r.campos_sanitizados) > 0 OR r.a_revisar OR coalesce(p.a_revisar, false) OR u.decisao IS NOT NULL)
     AND r.id_externo COLLATE "C" > sqlc.arg(depois)::text COLLATE "C"
     AND (sqlc.arg(situacao)::text = 'todos'
         OR (sqlc.arg(situacao)::text = 'a_revisar' AND coalesce(p.a_revisar, r.a_revisar))

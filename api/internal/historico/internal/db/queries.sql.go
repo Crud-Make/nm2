@@ -797,7 +797,7 @@ LEFT JOIN LATERAL (
     LIMIT 1
 ) AS u ON true
 WHERE r.tenant_id = $1 AND r.fotografia_id = $2
-    AND (cardinality(r.campos_sanitizados) > 0 OR r.a_revisar OR coalesce(p.a_revisar, false))
+    AND (cardinality(r.campos_sanitizados) > 0 OR r.a_revisar OR coalesce(p.a_revisar, false) OR u.decisao IS NOT NULL)
     AND r.id_externo COLLATE "C" > $3::text COLLATE "C"
     AND ($4::text = 'todos'
         OR ($4::text = 'a_revisar' AND coalesce(p.a_revisar, r.a_revisar))
@@ -828,7 +828,7 @@ type ListarRegistrosEmRevisaoRow struct {
 }
 
 // ---------------------------------------------------------------- revisão dos sanitizados (admin)
-// Registros com campo sanitizado ou a revisar, só a cópia sanitizada (o original nunca é lido). Em revisão: a_revisar
+// Registros com campo sanitizado, a revisar ou já revisados, só a cópia sanitizada (o original nunca é lido). Em revisão: a_revisar
 // da permissão, ou do registro quando não há linha de permissão. situacao: a_revisar, revisados (com alguma decisão)
 // ou todos. Sem decisão: ultima_decisao ” e ultima_em nulo. Keyset por id_externo em COLLATE "C"; primeira página: depois ”.
 func (q *Queries) ListarRegistrosEmRevisao(ctx context.Context, arg ListarRegistrosEmRevisaoParams) ([]ListarRegistrosEmRevisaoRow, error) {
@@ -1087,7 +1087,8 @@ func (q *Queries) RegistrosDaFotografia(ctx context.Context, arg RegistrosDaFoto
 
 const subirVersaoPermissoes = `-- name: SubirVersaoPermissoes :one
 INSERT INTO versoes_permissoes_historicas AS v (tenant_id, versao)
-SELECT $1, 1 WHERE $2::bigint = 0
+SELECT $1, 1
+WHERE $2::bigint = 0 OR EXISTS (SELECT 1 FROM versoes_permissoes_historicas WHERE tenant_id = $1)
 ON CONFLICT (tenant_id) DO UPDATE SET versao = v.versao + 1 WHERE v.versao = $2::bigint
 RETURNING versao
 `
@@ -1098,6 +1099,7 @@ type SubirVersaoPermissoesParams struct {
 }
 
 // Sobe a versão só se ainda é a esperada (0 = sem linha). Sem linha devolvida: outra validação passou na frente.
+// Com a linha existindo, o SELECT gera uma linha para cair no conflito, e o UPDATE só passa com a versão esperada.
 func (q *Queries) SubirVersaoPermissoes(ctx context.Context, arg SubirVersaoPermissoesParams) (int64, error) {
 	row := q.db.QueryRow(ctx, subirVersaoPermissoes, arg.TenantID, arg.Esperada)
 	var versao int64
