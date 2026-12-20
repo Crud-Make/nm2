@@ -2,18 +2,20 @@ import { useState } from "react";
 
 import { AtrasadosPrevidenciarios } from "./atrasados-previdenciarios";
 import { CalculadoraDePrazos } from "./calculadora-de-prazos";
+import { PlanilhaDeCalculo } from "./planilha/planilha-de-calculo";
 
 /*
  * O setor de Cálculos, dividido por ramo do direito. O que ainda não foi construído aparece
  * dito com todas as letras: conta jurídica que ninguém conferiu vira valor errado em petição.
  */
-type Aba = "prazos" | "previdenciario" | "civel" | "familia";
+type Aba = "prazos" | "previdenciario" | "civel" | "familia" | "planilha";
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "prazos", rotulo: "Prazos" },
   { aba: "previdenciario", rotulo: "Previdenciário" },
   { aba: "civel", rotulo: "Cível" },
   { aba: "familia", rotulo: "Família" },
+  { aba: "planilha", rotulo: "Planilha de cálculo" },
 ];
 
 const CIVEL = [
@@ -52,6 +54,7 @@ export function TelaDeCalculos() {
         {aba === "previdenciario" && <AtrasadosPrevidenciarios />}
         {aba === "civel" && <AindaNaoFeito titulo="Cível" previstas={CIVEL} />}
         {aba === "familia" && <AindaNaoFeito titulo="Família" previstas={FAMILIA} />}
+        {aba === "planilha" && <PlanilhaDeCalculo />}
       </div>
     </div>
   );
