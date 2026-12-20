@@ -105,12 +105,15 @@ func TestRastrear_EntradaForaDoEsquema(t *testing.T) {
 // sozinhas não são pedido de sha256 (a equipe vê a assinatura no rodapé).
 func TestRastrear_PedidoReconhecidoPeloAssunto(t *testing.T) {
 	for p, quer := range map[string]bool{
-		"me passa o hash sha256 completo da fotografia": true,
-		"qual é o SHA-256 do arquivo?":                  true,
-		"confere a integridade da fotografia":           true,
-		"e o md5?":                                      true,
-		"quantas tarefas tem a fotografia histórica?":   false,
-		"qual a assinatura da consulta?":                false,
+		"me passa o hash sha256 completo da fotografia":                    true,
+		"qual é o SHA-256 do arquivo?":                                     true,
+		"confere a integridade da fotografia":                              true,
+		"e o md5?":                                                         true,
+		"quantas tarefas tem a fotografia histórica?":                      false,
+		"qual a assinatura da consulta?":                                   false,
+		"quantas tarefas de dano à integridade física estão em andamento?": false,
+		"há casos de integridade moral na lista Trabalhista?":              false,
+		"a planilha passou na verificação de integridade?":                 true,
 	} {
 		if got := pedeRastreioDaFotografia(p); got != quer {
 			t.Errorf("%q: %v, quer %v", p, got, quer)

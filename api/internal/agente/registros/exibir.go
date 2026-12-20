@@ -9,13 +9,9 @@ import (
 // nomeFusoExibido é o fuso dito ao lado de toda data e hora mostrada ao modelo.
 const nomeFusoExibido = "America/Sao_Paulo"
 
-// fusoExibido é o de São Paulo pela base de fusos; sem ela na máquina, o fixo de -03:00 (o mesmo do colhido).
-var fusoExibido = func() *time.Location {
-	if l, err := time.LoadLocation(nomeFusoExibido); err == nil {
-		return l
-	}
-	return fusoBrasilia
-}()
+// fusoExibido é o fixo de -03:00 do colhido e do módulo historico (o mesmo dia dos filtros): a base de fusos teria
+// horário de verão até 2019 e mostraria ao modelo uma hora que a conferência reprovaria.
+var fusoExibido = fusoBrasilia
 
 // itemExibido é o item como vai ao modelo: o instante lido vira data brasileira (DD/MM/AAAA) e o texto cru do
 // ClickUp (mês/dia, AM/PM) sai da vista quando foi lido; o original segue no banco e na auditoria. Os campos de

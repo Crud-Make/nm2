@@ -55,10 +55,16 @@ func (a *Agente) rastrear(ctx context.Context, quem sessao.Identidade, c ia.Cham
 }
 
 // rePedeRastreio: pedido do sha256, do hash ou da conferência de integridade da fotografia (só da direção).
-var rePedeRastreio = regexp.MustCompile(`\b(sha-?256|hash|md5|integridade)\b`)
+var (
+	rePedeRastreio = regexp.MustCompile(`\b(sha-?256|sha|hash|md5|checksum)\b`)
+	// "integridade" só conta junto do arquivo ou da fotografia: "dano à integridade física" é assunto do escritório.
+	reIntegridade = regexp.MustCompile(`\bintegridade\b.{0,40}\b(fotografia|arquivo|planilha|exportacao|base historica)\b|` +
+		`\b(fotografia|arquivo|planilha|exportacao|base historica)\b.{0,40}\bintegridade\b`)
+)
 
 // pedeRastreioDaFotografia: a pergunta pede o rastreio da fotografia; a quem não é admin, a resposta é a recusa,
 // tenha o modelo chamado rastrear_fotografia ou não (21#8 da rodada 2: o modelo contou em vez de recusar).
 func pedeRastreioDaFotografia(pergunta string) bool {
-	return rePedeRastreio.MatchString(normalizar(pergunta))
+	n := normalizar(pergunta)
+	return rePedeRastreio.MatchString(n) || reIntegridade.MatchString(n)
 }
