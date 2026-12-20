@@ -62,6 +62,7 @@ func (m *Modulo) decidirHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	// fotografia de outro escritório dá 404 antes de ler o corpo (Security Gate entre tenants).
 	if _, err := m.lerFotografia(r.Context(), db.New(m.pool), quem.TenantID, id); err != nil {
+		m.registrar(r, quem, "decidir_fotografia", id, 1, err)
 		m.falhar(w, r, "decidir fotografia", err)
 		return
 	}
