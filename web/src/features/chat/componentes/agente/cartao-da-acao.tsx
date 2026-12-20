@@ -1,4 +1,4 @@
-import { ehStatus } from "@/api/erro";
+import { ErroDaApi, ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 
 import {
@@ -7,9 +7,17 @@ import {
   type PropostaAgente,
 } from "../../api/agente";
 import { textoDoErro } from "../../formatacao";
+import { ehDeNivel, lerAcaoDeNivel } from "./acao-de-nivel";
 
-function mensagemDoErro(erro: unknown): string {
-  if (ehStatus(erro, 409)) return "Esta proposta já foi decidida ou expirou.";
+export function mensagemDoErro(erro: unknown, deNivel = false): string {
+  if (ehStatus(erro, 409)) {
+    if (erro instanceof ErroDaApi && erro.titulo === "Caco suspenso")
+      return "Caco suspenso pela administração";
+    // o back devolve o mesmo título para "já decidida" e "conteúdo mudou"; no cartão de nível o caso é o segundo
+    return deNivel
+      ? "O conteúdo mudou desde a proposta; peça de novo ao Caco"
+      : "Esta proposta já foi decidida ou expirou.";
+  }
   if (ehStatus(erro, 422) || ehStatus(erro, 403)) {
     return textoDoErro(erro, "Não foi possível fazer isto. Confira o pedido.");
   }
@@ -35,16 +43,34 @@ export function CartaoDaAcao(p: {
   const recusar = useRecusarProposta(proposta.id, p.conversaId);
   const ocupado = aceitar.isPending || recusar.isPending;
   const erro = aceitar.error ?? recusar.error;
+  const deNivel = ehDeNivel(proposta.tipo);
+  const nivel = deNivel ? lerAcaoDeNivel(proposta.tipo, proposta.resumo ?? "") : null;
   return (
     <>
-      <p className="text-xs break-words whitespace-pre-wrap">
-        {proposta.resumo}
-      </p>
+      {nivel === null ? (
+        <p className="text-xs break-words whitespace-pre-wrap">
+          {proposta.resumo}
+        </p>
+      ) : (
+        <>
+          <p className="text-xs font-medium">{nivel.acao}</p>
+          {nivel.campos.length > 0 && (
+            <dl className="mt-1 space-y-0.5 text-xs">
+              {nivel.campos.map((c) => (
+                <div key={c.rotulo} className="flex gap-1 break-words">
+                  <dt className="shrink-0 text-muted-foreground">{c.rotulo}:</dt>
+                  <dd className="min-w-0">{c.valor}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </>
+      )}
       {proposta.status === "aberta" ? (
         <>
           {erro !== null && (
             <p role="alert" className="mt-2 text-xs text-destructive">
-              {mensagemDoErro(erro)}
+              {mensagemDoErro(erro, deNivel)}
             </p>
           )}
           <div className="mt-2 flex gap-2">
