@@ -103,6 +103,13 @@ func novoAmbiente(t *testing.T) *ambiente {
 	a.atendente = sessao.Identidade{TenantID: a.admin.TenantID, Papel: sessao.Atendente}
 	a.m = historico.New(pool, cifraDeTeste(t), t.TempDir(), a.fontes(), func(context.Context, pgtype.UUID) (bool, error) { return true, nil },
 		func(context.Context, sessao.Identidade, historico.Auditoria) {})
+	chave := make([]byte, historico.MinChaveHMAC)
+	if _, err := rand.Read(chave); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.m.UsarChaveHMAC(chave); err != nil {
+		t.Fatal(err)
+	}
 	a.carregar(t)
 	return a
 }

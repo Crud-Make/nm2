@@ -22,7 +22,8 @@ func TestEventosPermissoesHistoricas_ImutavelEDownNaoApaga(t *testing.T) {
 	}
 	tenant, outro := inserir(t, conn, sqlTenant), inserir(t, conn, sqlTenant)
 	foto := inserir(t, conn, sqlFotografia, tenant, strings.Repeat("7", 64))
-	inserir(t, conn, sqlRegistro, tenant, foto)
+	// depois da 0236 a coluna do hash da linha original é o HMAC
+	inserir(t, conn, strings.Replace(sqlRegistro, "hash_linha_original", "hmac_linha_original", 1), tenant, foto)
 	inserir(t, conn, sqlEventoPermissao, tenant, foto)
 
 	recusa(t, conn, "origem fora da lista", strings.Replace(sqlEventoPermissao, "'validacao_lote'", "'manual'", 1), tenant, foto)

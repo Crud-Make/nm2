@@ -1094,6 +1094,19 @@ type EventoConsulta struct {
 	CriadoEm   pgtype.Timestamptz
 }
 
+type EventosPermissoesHistorica struct {
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+	FotografiaID     pgtype.UUID
+	IDExterno        string
+	Origem           string
+	Antes            []byte
+	Depois           []byte
+	VersaoPermissoes int64
+	UsuarioID        pgtype.UUID
+	CriadoEm         pgtype.Timestamptz
+}
+
 type EvolutionInstancia struct {
 	TenantID       pgtype.UUID
 	NomeInstancia  string

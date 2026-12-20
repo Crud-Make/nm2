@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -56,6 +57,14 @@ func TestEventosValidarEmLoteUmPorRegistro(t *testing.T) {
 	}
 	if n := len(eventosDe(t, m, a, "")); n != 2 {
 		t.Fatalf("lote repetido sem mudança gravou evento: %d", n)
+	}
+	m.fontes.NomesDeUsuarios = func(_ context.Context, _ pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return map[pgtype.UUID]string{ids[0]: "Admin Sintético"}, nil
+	}
+	for _, e := range eventosDe(t, m, a, "") {
+		if e.PorNome == nil || *e.PorNome != "Admin Sintético" {
+			t.Fatalf("porNome = %v, quero o nome de quem validou", e.PorNome)
+		}
 	}
 }
 

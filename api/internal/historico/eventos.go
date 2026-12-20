@@ -88,8 +88,15 @@ func eventoDaLinha(l db.ListarEventosPermissoesHistoricasRow) EventoPermissao {
 		usuario: l.UsuarioID}
 }
 
-// nomesDosEventos é o ponto único onde o nome de quem mudou entra no evento (porNome). Enquanto a fonte de nomes de
-// usuários não está ligada ao módulo, porNome sai nulo, como o contrato prevê para usuário sem nome.
-func (m *Modulo) nomesDosEventos(_ context.Context, _ pgtype.UUID, _ []EventoPermissao) error {
+// nomesDosEventos põe o nome de quem mudou (porNome) com uma leitura por página; sem a fonte, porNome sai nulo.
+func (m *Modulo) nomesDosEventos(ctx context.Context, tenant pgtype.UUID, itens []EventoPermissao) error {
+	ids := make([]pgtype.UUID, 0, len(itens))
+	for _, e := range itens {
+		ids = append(ids, e.usuario)
+	}
+	nomes := lerNomes(ctx, m.fontes.NomesDeUsuarios, "usuarios", tenant, ids)
+	for i := range itens {
+		itens[i].PorNome = nomeOuNil(nomes, itens[i].usuario)
+	}
 	return nil
 }
