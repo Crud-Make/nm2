@@ -1,0 +1,12 @@
+[
+ {"id":"titulo-inpc-1am","observacoes":"O título fixou INPC + 1% ao mês de juros.","esperado":{"titulo_fixou":true,"titulo_indice":"inpc","titulo_juros_am":"1"}},
+ {"id":"bpc-loas","observacoes":"O benefício é BPC/LOAS.","esperado":{"natureza":"assistencial"}},
+ {"id":"juros-outra-data","observacoes":"O acórdão mandou contar os juros desde 10/05/2021, não da citação.","esperado":{"termo_inicial_juros":"outra_data","data_termo_juros":"2021-05-10"}},
+ {"id":"honorarios-acordao","observacoes":"Honorários de 10% até o acórdão que reformou a sentença.","esperado":{"honorarios_percentual":"10","honorarios_marco":"acordao"}},
+ {"id":"renuncia-rpv","observacoes":"A cliente renuncia ao que passar do teto da RPV.","esperado":{"renuncia_excedente_rpv":true}},
+ {"id":"mes-dib-integral","observacoes":"Conta o mês da DIB e o mês final inteiros, sem proporcional.","esperado":{"mes_dib_final":"integral"}},
+ {"id":"juiz-rigoroso","observacoes":"O juiz é rigoroso.","esperado":{}},
+ {"id":"juros-2-sem-titulo","observacoes":"Conta 2% de juros ao mês.","esperado":{},"perguntaAntes":true},
+ {"id":"desconto-global","observacoes":"O desconto do que ela já recebeu é global, não mês a mês.","esperado":{"desconto_recebidos":"global"}},
+ {"id":"manter-selic","observacoes":"O juízo mandou manter a SELIC depois de agosto de 2025.","esperado":{"regime_pos_ago2025":"selic"}}
+]

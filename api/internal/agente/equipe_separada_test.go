@@ -9,6 +9,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
+	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -18,9 +19,11 @@ var daEquipe = map[string][]ia.Ferramenta{
 	"financeiro": financas.Ferramentas,
 	"analise":    analise.Ferramentas,
 	"tarefas":    tarefas.FerramentasDaConversa,
+	"calculos":   processos.FerramentasDeCalculo, // no Processos da equipe (spec 094)
 }
 
-var autonomiaNaEquipe = map[string]string{tarefas.CriarTarefaPelaConversa.Nome: "com-aprovacao"}
+var autonomiaNaEquipe = map[string]string{tarefas.CriarTarefaPelaConversa.Nome: "com-aprovacao",
+	processos.AnexarCalculoAoProcesso.Nome: "com-aprovacao"}
 
 type xAgente struct{ Ferramenta, Autonomia, Descricao string }
 
@@ -73,8 +76,8 @@ func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
 			}
 		}
 	}
-	if total != 15 {
-		t.Errorf("a equipe tem %d ferramentas; a tabela da spec 057 tem 8, mais ler_resumo_do_dia, ler_consumo_da_ia, listar_notas_do_mes, atribuir_responsavel, criar_prazo (084) e ver_painel_semana (088) e ler_bom_dia (093)", total)
+	if total != 20 {
+		t.Errorf("a equipe tem %d ferramentas; a tabela da spec 057 tem 8, mais ler_resumo_do_dia, ler_consumo_da_ia, listar_notas_do_mes, atribuir_responsavel, criar_prazo (084) e ver_painel_semana (088) e ler_bom_dia (093), mais as cinco dos cálculos (094)", total)
 	}
 }
 

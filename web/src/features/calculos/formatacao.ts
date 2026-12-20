@@ -102,3 +102,100 @@ export function paraCentavos(texto: string): number | null {
 export function textoDoFaltando(f: IndiceFaltando): string {
   return `Faltam os índices de ${NOME_DO_INDICE[f.indice]} de ${f.meses.map(mesBr).join(", ")}`;
 }
+
+// ---- planilha de cálculo (spec 094): o servidor manda e recebe texto exato, a tela mostra em português
+
+const decimal = new Intl.NumberFormat("pt-BR", {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+const inteiro = new Intl.NumberFormat("pt-BR", { maximumFractionDigits: 0 });
+
+// "1234.56" -> "1.234,56" (sem o R$, para o campo)
+export function moedaDaApi(valor: string): string {
+  const n = Number(valor);
+  return Number.isFinite(n) && valor.trim() !== "" ? decimal.format(n) : "";
+}
+
+// digitação de dinheiro: os dígitos são centavos, "123456" -> "1.234,56"
+export function mascaraDeMoeda(texto: string): string {
+  const digitos = texto
+    .replace(/\D/g, "")
+    .replace(/^0+(?=\d)/, "")
+    .slice(0, 15);
+  if (digitos === "") return "";
+  return decimal.format(Number(digitos) / 100);
+}
+
+// "1.234,56" -> "1234.56"; "2,5" -> "2.5" (moeda, decimal e percentual vão assim para o servidor)
+export function numeroParaApi(texto: string): string {
+  return texto.replace(/\./g, "").replace(",", ".").trim();
+}
+
+// "2.5" -> "2,5"
+export function numeroDaApi(valor: string): string {
+  return valor.replace(".", ",");
+}
+
+export function mascaraDeMes(v: string): string {
+  const n = v.replace(/\D/g, "").slice(0, 6);
+  return n.length <= 2 ? n : `${n.slice(0, 2)}/${n.slice(2)}`;
+}
+
+// mm/aaaa -> AAAA-MM; null se o mês não existe
+export function mesParaIso(texto: string): string | null {
+  const m = /^(\d{2})\/(\d{4})$/.exec(texto);
+  if (m === null) return null;
+  const [, mes = "", ano = ""] = m;
+  return Number(mes) >= 1 && Number(mes) <= 12 ? `${ano}-${mes}` : null;
+}
+
+// AAAA-MM -> mm/aaaa
+export function mesNumerico(iso: string): string {
+  const [a, m] = iso.split("-");
+  return `${m}/${a}`;
+}
+
+function mesAnterior(iso: string): string {
+  const [a = 0, m = 1] = iso.split("-").map(Number);
+  return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, "0")}`;
+}
+
+// valor do resultado no formato da tela, pelo tipo que o motor declarou
+export function valorDoCalculo(valor: string | null | undefined, tipo: string): string {
+  if (valor === null || valor === undefined || valor === "") return "—";
+  const n = Number(valor);
+  if (tipo === "moeda") return Number.isFinite(n) ? real.format(n) : valor;
+  if (tipo === "percentual") return Number.isFinite(n) ? `${numeroDaApi(valor)}%` : valor;
+  if (tipo === "fator") return numeroDaApi(valor);
+  if (tipo === "data") return dataBr(valor);
+  if (tipo === "mes") return mesBr(valor);
+  if (tipo === "inteiro") return Number.isFinite(n) ? inteiro.format(n) : valor;
+  if (tipo === "dias") return Number.isFinite(n) ? `${inteiro.format(n)} dias` : valor;
+  return valor;
+}
+
+// tipos que alinham à direita nas tabelas
+export function ehNumero(tipo: string): boolean {
+  return ["moeda", "percentual", "fator", "inteiro", "dias"].includes(tipo);
+}
+
+function nomeDaSerie(serie: string): string {
+  const conhecida = Object.entries(NOME_DO_INDICE).find(([chave]) => chave === serie);
+  return conhecida?.[1] ?? serie.toUpperCase();
+}
+
+// cenário 38: o mês que falta e até onde dá para fazer a conta
+export function textoDaFalta(f: { serie: string; meses: string[] }): string {
+  const meses = [...f.meses].sort();
+  const primeiro = meses[0];
+  const base = `Falta ${nomeDaSerie(f.serie)} de ${meses.map(mesNumerico).join(", ")}; o Banco Central ainda não publicou.`;
+  if (primeiro === undefined) return base;
+  return `${base} Use a data da conta até ${mesNumerico(mesAnterior(primeiro))}.`;
+}
+
+// 20 dígitos -> NNNNNNN-DD.AAAA.J.TR.OOOO
+export function numeroCnj(n: string): string {
+  const m = /^(\d{7})(\d{2})(\d{4})(\d)(\d{2})(\d{4})$/.exec(n);
+  return m === null ? n : `${m[1]}-${m[2]}.${m[3]}.${m[4]}.${m[5]}.${m[6]}`;
+}

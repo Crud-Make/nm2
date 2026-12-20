@@ -64,10 +64,12 @@ func servidorDeTeste(pool *pgxpool.Pool) http.Handler {
 	return servidor.New(pool, "teste", Rotas(sessoesFalsas{"ana": {TenantID: tenant, Papel: sessao.Atendente}}, pool)...)
 }
 
-// sgsFalso responde as quatro séries de jan/2023 a jun/2024; a janela sem dado volta 404, como o SGS.
+// sgsFalso responde as séries importadas de jan/2023 a jun/2024 (a meta SELIC com o ponto do dia 1º); a janela sem dado
+// volta 404, como o SGS.
 func sgsFalso(t *testing.T, falha string) *httptest.Server {
 	t.Helper()
-	valores := map[string]string{"188": "0.00", "4390": "0.00", "196": "0.50", "1619": "1412.00"}
+	valores := map[string]string{"188": "0.00", "4390": "0.00", "196": "0.50", "1619": "1412.00", "433": "0.40", "7478": "0.30",
+		"10764": "0.30", "7811": "0.0100", "29543": "0.5000", "29541": "1.01164156", "432": "10.50"}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		codigo := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/dados/serie/bcdata.sgs."), "/dados")
 		fim, _ := time.Parse("02/01/2006", r.URL.Query().Get("dataFinal"))
@@ -129,8 +131,8 @@ func TestImportarECalcular(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if n := contarIndices(t, pool); n != 4*18 {
-		t.Errorf("depois de importar duas vezes: %d linhas, quero %d", n, 4*18)
+	if n := contarIndices(t, pool); n != len(seriesImportadas)*18 {
+		t.Errorf("depois de importar duas vezes: %d linhas, quero %d", n, len(seriesImportadas)*18)
 	}
 	st, r := pedir(t, h, "ana", http.MethodPost, "/v1/calculos/atrasados-previdenciarios", fmt.Sprintf(corpoAtrasados, "2024-03-31"))
 	if st != http.StatusOK || r["totalBrutoCentavos"] != 300000.0 || r["tetoRpvCentavos"] != 8472000.0 || r["enquadramento"] != "rpv" {
@@ -141,7 +143,7 @@ func TestImportarECalcular(t *testing.T) {
 		t.Errorf("mês sem índice = %d %v, quero 422 com os faltantes", st, r)
 	}
 	st, r = pedir(t, h, "ana", http.MethodGet, "/v1/calculos/indices", "")
-	if series, _ := r["series"].([]any); st != http.StatusOK || len(series) != 4 || series[0].(map[string]any)["ultimoMes"] != "2024-06" {
+	if series, _ := r["series"].([]any); st != http.StatusOK || len(series) != len(seriesImportadas) || series[0].(map[string]any)["ultimoMes"] != "2024-06" {
 		t.Errorf("situação = %d %v", st, r)
 	}
 }
@@ -154,8 +156,8 @@ func TestImportar_FalhaParcial(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "selic") {
 		t.Fatalf("erro = %v, quero a falha da selic", err)
 	}
-	if n := contarIndices(t, pool); n != 3*18 {
-		t.Errorf("%d linhas, quero as 3 séries que deram certo", n)
+	if n := contarIndices(t, pool); n != (len(seriesImportadas)-1)*18 {
+		t.Errorf("%d linhas, quero as séries que deram certo", n)
 	}
 }
 
