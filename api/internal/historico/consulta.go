@@ -84,7 +84,7 @@ type Pagina struct {
 // FotografiaDaConsulta identifica a fotografia que respondeu (contrato: FotografiaResumo).
 type FotografiaDaConsulta struct {
 	ID             string  `json:"id"`
-	Sha256         string  `json:"sha256"`
+	Sha256         string  `json:"sha256,omitempty"` // só para o admin: é o hash do arquivo original inteiro
 	DriveArquivoID *string `json:"driveArquivoId"`
 	Estado         string  `json:"estado"`
 	Referencia     bool    `json:"referencia"`

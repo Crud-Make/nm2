@@ -127,7 +127,7 @@ func (l leitura) pagina(ctx context.Context, c Consulta, depois posicao, escopoH
 	if err != nil {
 		return Pagina{}, nil, fmt.Errorf("listar registros: %w", err)
 	}
-	pag := Pagina{Itens: make([]ItemRegistro, 0, c.Tamanho), Total: int(conta.Total), Base: BaseHistorico, Fotografia: resumo(l.foto)}
+	pag := Pagina{Itens: make([]ItemRegistro, 0, c.Tamanho), Total: int(conta.Total), Base: BaseHistorico, Fotografia: resumo(l.foto, l.esc.admin)}
 	corte := make([]linhaConsulta, 0, c.Tamanho)
 	var ultima *posicao
 	for k, r := range linhas {

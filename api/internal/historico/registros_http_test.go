@@ -125,3 +125,22 @@ func TestRotaBaseAtualTodaTravadaNaoDaZero(t *testing.T) {
 		t.Fatalf("equipe na base atual toda travada: %d %s", w.Code, w.Body)
 	}
 }
+
+// O sha256 do arquivo original inteiro só vai ao admin, na contagem e na listagem (Thiago, 20/12/2026: MD5 e SHA256
+// com acesso restrito); a equipe recebe a fotografia sem o hash.
+func TestRotaSha256DoArquivoSoParaAdmin(t *testing.T) {
+	a := novoAmbiente(t, 2)
+	for _, rota := range []struct{ metodo, caminho, corpo string }{
+		{http.MethodPost, "/v1/historico/registros/contagem", `{"entidade":"clickup_tarefa"}`},
+		{http.MethodPost, "/v1/historico/registros/lista", `{"entidade":"clickup_tarefa"}`},
+	} {
+		w := chamarConsulta(t, a, a.equipe(), rota.metodo, rota.caminho, rota.corpo, true)
+		if w.Code != http.StatusOK || strings.Contains(w.Body.String(), `"sha256"`) {
+			t.Fatalf("equipe %s: %d %s", rota.caminho, w.Code, w.Body)
+		}
+		w = chamarConsulta(t, a, a.admin(), rota.metodo, rota.caminho, rota.corpo, true)
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"sha256":"`) {
+			t.Fatalf("admin %s: %d %s", rota.caminho, w.Code, w.Body)
+		}
+	}
+}

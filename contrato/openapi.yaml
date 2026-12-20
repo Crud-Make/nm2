@@ -5098,10 +5098,10 @@ components:
         fontesAcervo: { type: array, items: { type: object, required: [nome], properties: { nome: { type: string }, caminho: { type: string } } } }
     FotografiaResumo:
       type: object
-      required: [id, sha256, estado, referencia]
+      required: [id, estado, referencia]
       properties:
         id: { type: string, format: uuid }
-        sha256: { type: string }
+        sha256: { type: string, description: "Hash do arquivo original inteiro; só vem para o admin (spec 094, acesso restrito)" }
         driveArquivoId: { type: [string, "null"] }
         estado: { type: string, enum: [carregada, validada, rejeitada] }
         referencia: { type: boolean }
@@ -5109,8 +5109,9 @@ components:
       allOf:
         - { $ref: "#/components/schemas/FotografiaResumo" }
         - type: object
-          required: [fonte, entidade, nomeArquivo, md5, tamanhoBytes, linhas, idsDistintos, criadaEm]
+          required: [sha256, fonte, entidade, nomeArquivo, md5, tamanhoBytes, linhas, idsDistintos, criadaEm]
           properties:
+            sha256: { type: string }
             fonte: { type: string, enum: [clickup] }
             entidade: { type: string, enum: [tarefa] }
             nomeArquivo: { type: string }

@@ -125,15 +125,19 @@ func (m *Modulo) contarHistorico(ctx context.Context, quem sessao.Identidade, c 
 			saida.MultiValor = c.AgruparPor == "responsavel"
 		}
 		norm := consultaNormalizada{Entidade: c.Entidade, Base: BaseHistorico, Fotografia: l.foto.ID.String(), Filtros: fr, AgruparPor: c.AgruparPor}
-		saida.Total, saida.Base, saida.Fotografia, saida.FiltrosAplicados = int(conta.Total), BaseHistorico, resumo(l.foto), aplicados(fr)
+		saida.Total, saida.Base, saida.Fotografia, saida.FiltrosAplicados = int(conta.Total), BaseHistorico, resumo(l.foto, esc.admin), aplicados(fr)
 		saida.Assinatura = assinar(l.foto.ID.String(), l.foto.Sha256, norm, esc.hash(quem.Papel), conta.Assinatura, saida.Total)
 		return nil
 	})
 	return saida, err
 }
 
-func resumo(f db.FotografiaHistorica) *FotografiaDaConsulta {
-	r := &FotografiaDaConsulta{ID: f.ID.String(), Sha256: f.Sha256, Estado: f.Estado, Referencia: f.Referencia}
+// resumo: o sha256 do arquivo original inteiro fica só com o admin (Thiago, 20/12/2026: MD5 e SHA256 com acesso restrito).
+func resumo(f db.FotografiaHistorica, admin bool) *FotografiaDaConsulta {
+	r := &FotografiaDaConsulta{ID: f.ID.String(), Estado: f.Estado, Referencia: f.Referencia}
+	if admin {
+		r.Sha256 = f.Sha256
+	}
 	if f.DriveArquivoID.Valid {
 		r.DriveArquivoID = &f.DriveArquivoID.String
 	}
