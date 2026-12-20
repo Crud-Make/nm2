@@ -13,7 +13,7 @@ func init() {
 		if d.e.midias != nil {
 			arq = d.e.midias
 		}
-		s := calculo.NovoServico(d.pool, motoresDeCalculo, geradorProvisorio{}, anexadorDeCalculo{pool: d.pool, arq: arq})
+		s := servicoDeCalculos(d.pool, d.m, arq)
 		return calculo.RotasCalculos(d.usuarios.Validador(), s)
 	})
 }

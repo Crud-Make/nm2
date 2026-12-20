@@ -237,7 +237,7 @@ func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, usuarios *usuari
 	return processos.NovaEquipe(pool, m.modelo).ComRedigir(montarIAJuridica(cfg, pool, usuarios.Nomes, m),
 		func(ctx context.Context, quem sessao.Identidade, texto string) error {
 			return chat.AvisarComoCaco(ctx, pool, usuarios.Nomes, quem, texto, pgtype.UUID{})
-		}).ComCalculos(servicoDeCalculosParaCaco(pool, m))
+		}).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
 }
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.
