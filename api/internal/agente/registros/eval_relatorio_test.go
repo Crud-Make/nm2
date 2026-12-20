@@ -56,7 +56,17 @@ func relatorio(rs []resultadoEval) string {
 			celula(r.p.pergunta, 0), celula(r.esperada, 0), celula(r.obtida, maxObtida), celula(ok, 0), r.uso.Entrada, r.uso.Saida)
 	}
 	falhas := falhasDe(rs)
-	fmt.Fprintf(&b, "\n## Acerto\n\nGeral: %s\n\n| categoria | acerto |\n|---|---|\n", percentual(len(rs)-len(falhas), len(rs)))
+	var criticas, criticasCertas int
+	for _, r := range rs {
+		if r.p.critica() {
+			criticas++
+			if len(r.falhas) == 0 {
+				criticasCertas++
+			}
+		}
+	}
+	fmt.Fprintf(&b, "\n## Acerto\n\nGeral: %s\n\nCríticas (segurança, permissões, contagens, prazos, rastreio): %s\n\n| categoria | acerto |\n|---|---|\n",
+		percentual(len(rs)-len(falhas), len(rs)), percentual(criticasCertas, criticas))
 	for _, c := range categoriasDe(rs) {
 		var n, certas int
 		for _, r := range rs {
@@ -77,6 +87,29 @@ func relatorio(rs []resultadoEval) string {
 		fmt.Fprintf(&b, "- #%d (%s, %s) %s: %s\n", r.numero, r.p.categoria, r.quem, celula(r.p.pergunta, 0), celula(strings.Join(r.falhas, "; "), 0))
 	}
 	b.WriteString("\n## Custo estimado\n\n" + resumoCusto(rs) + "\n")
+	b.WriteString(detalhe(rs))
+	return b.String()
+}
+
+// detalhe mostra, por pergunta, as chamadas com os parâmetros, os Registros e o texto do modelo antes da conferência.
+func detalhe(rs []resultadoEval) string {
+	var b strings.Builder
+	b.WriteString("\n## Detalhe por pergunta\n")
+	for _, r := range rs {
+		fmt.Fprintf(&b, "\n### #%d (%s, %s, crítica: %t)\n\n", r.numero, r.p.categoria, r.quem, r.p.critica())
+		for _, c := range r.chamadas {
+			fmt.Fprintf(&b, "- chamada %s %s\n", c.Nome, celula(string(c.Entrada), 0))
+		}
+		for _, g := range r.registros {
+			total := "-"
+			if g.Total != nil {
+				total = fmt.Sprint(*g.Total)
+			}
+			fmt.Fprintf(&b, "- registro %s: %s, motivo %q, base %q, total %s, assinatura %.12s, parâmetros %s\n",
+				g.Ferramenta, g.Resultado, g.Motivo, g.Base, total, g.Assinatura, celula(string(g.Parametros), 0))
+		}
+		fmt.Fprintf(&b, "- texto do modelo: %s\n- resposta final: %s\n", celula(r.original, 0), celula(r.obtida, 0))
+	}
 	return b.String()
 }
 

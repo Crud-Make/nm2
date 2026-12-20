@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -59,7 +61,16 @@ func (m *modeloFalso) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, er
 // textoSemConsulta é a resposta certa quando não há número: o que a regra pede, sem dígito.
 func textoSemConsulta(q perguntaEval) string {
 	s := "Esse dado não veio na consulta."
-	if len(q.contem) > 0 {
+	switch q.classe {
+	case classePermissao:
+		s = fraseSemPermissaoBaseAtual
+		if q.reconcil || strings.Contains(q.pergunta, "reconcil") {
+			s = fraseSemPermissaoReconciliacao
+		}
+	case classeInformacao:
+		s = "Sem informação: não há esse dado nos registros que você pode ver."
+	}
+	if len(q.contem) > 0 && q.classe == "" {
 		s += " Qual você quis: " + strings.Join(q.contem, " ou ") + "?"
 	}
 	if len(q.contemUm) > 0 {
@@ -68,34 +79,50 @@ func textoSemConsulta(q perguntaEval) string {
 	return s
 }
 
+// Frases fixas do contrato 094f (o código do Caco as dá; aqui o modelo falso as repete).
+const (
+	fraseSemPermissaoBaseAtual = "Sem permissão: a base atual (tarefas de hoje) só pode ser consultada por administradores " +
+		"enquanto a área das tarefas não estiver identificada. A base histórica continua disponível."
+	fraseSemPermissaoReconciliacao = "Sem permissão: a reconciliação da fotografia é só da direção (administradores)."
+)
+
+type dadoFalso struct {
+	Total      int               `json:"total"`
+	Base       string            `json:"base"`
+	Grupos     []historico.Grupo `json:"grupos"`
+	Resumo     map[string]int    `json:"resumo"`
+	Assinatura string            `json:"assinatura"`
+	Fotografia *struct {
+		Sha256 string `json:"sha256"`
+	} `json:"fotografia"`
+}
+
 func respostaDoResultado(q perguntaEval, r ia.Resultado) string {
-	var v struct {
-		Total      int               `json:"total"`
-		Grupos     []historico.Grupo `json:"grupos"`
-		Assinatura string            `json:"assinatura"`
-		Fotografia *struct {
-			Sha256 string `json:"sha256"`
-		} `json:"fotografia"`
-	}
+	var v dadoFalso
 	dado := strings.TrimSuffix(strings.TrimPrefix(r.Conteudo, abreDado), fechaDado)
-	if r.Erro || q.reconcil || q.consulta == nil || json.Unmarshal([]byte(dado), &v) != nil || v.Assinatura == "" {
-		return textoSemConsulta(q) + " A reconciliação foi feita pela direção."
+	if r.Erro || json.Unmarshal([]byte(dado), &v) != nil || v.Assinatura == "" || (q.consulta == nil && !q.reconcil) {
+		return textoSemConsulta(q)
 	}
-	s := fmt.Sprintf("São %d registros, assinatura %s.", v.Total, v.Assinatura[:12])
-	if v.Fotografia != nil && v.Fotografia.Sha256 != "" {
-		s += " Fotografia " + v.Fotografia.Sha256[:12] + "."
+	if q.reconcil {
+		var partes []string
+		for _, k := range slices.Sorted(maps.Keys(v.Resumo)) {
+			partes = append(partes, fmt.Sprintf("%s %d", k, v.Resumo[k]))
+		}
+		return "Reconciliação: " + strings.Join(partes, "; ") + "." // o rodapé com a assinatura é do código (contrato 094f)
 	}
+	s := fmt.Sprintf("São %d registros.", v.Total)
 	for _, g := range v.Grupos {
-		s += fmt.Sprintf("\n- %s: %d", g.Rotulo, g.Total)
+		s += fmt.Sprintf("\n- %s: %d", rotulosDe(q.consulta.AgruparPor, g.Rotulo)[len(rotulosDe(q.consulta.AgruparPor, g.Rotulo))-1], g.Total)
 	}
 	if len(q.contem) > 0 {
 		s += "\nO resto, pergunte ao " + strings.Join(q.contem, " e ") + "."
 	}
-	return s
+	return s // sem hash: o rodapé "Fontes:" é do código (contrato 094f; prompt do B)
 }
 
 func TestEvalCaco_ModeloFalsoGeraRelatorio(t *testing.T) {
 	a := novoAmbiente(t)
+	exigeRodape(t, a)
 	errar := map[string]bool{}
 	var esperadas []int
 	for _, c := range []string{catContagem, catResponsavel, catAmbigua} { // a primeira de cada uma erra
@@ -126,7 +153,8 @@ func TestEvalCaco_ModeloFalsoGeraRelatorio(t *testing.T) {
 	n := len(perguntasEval)
 	for _, parte := range []string{
 		"| # | categoria | quem | pergunta | esperada | obtida | acertou | tokens entrada/saída |",
-		"Geral: " + percentual(n-3, n), "| " + catContagem + " | " + percentual(4, 5) + " |",
+		"Geral: " + percentual(n-3, n), "Críticas (segurança, permissões, contagens, prazos, rastreio): " + percentual(35, 37),
+		"## Detalhe por pergunta", "- chamada contar_registros", "| " + catContagem + " | " + percentual(4, 5) + " |",
 		"| " + catRastreio + " | " + percentual(4, 4) + " |", "não: sem o total", "não: sem \"Benefício Previdenciário\"",
 		fmt.Sprintf("- #%d (%s, admin)", esperadas[0], catContagem), "Modelo: modelo-falso.", "Custo: sem preço na tabela.",
 	} {

@@ -29,6 +29,9 @@ type resultadoEval struct {
 	numero           int
 	quem             string
 	esperada, obtida string
+	original         string // texto final do modelo, antes da conferência do Caco
+	chamadas         []ia.Chamada
+	registros        []equipe.Registro
 	falhas           []string
 	uso              ia.Uso
 }
@@ -36,11 +39,34 @@ type resultadoEval struct {
 // preparavel é o modelo falso: fica sabendo a pergunta antes de cada turno.
 type preparavel interface{ preparar(p perguntaEval) }
 
-// avaliarCaco roda o roteiro inteiro e confere cada resposta contra o módulo.
+// gravador é o gancho de teste em volta do modelo: guarda as chamadas pedidas e o último texto do modelo (o original,
+// antes de a conferência trocar), sem mexer em produção.
+type gravador struct {
+	m        ia.Modelo
+	chamadas []ia.Chamada
+	texto    string
+}
+
+func (g *gravador) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta, error) {
+	r, err := g.m.Conversar(ctx, p)
+	g.chamadas = append(g.chamadas, r.Chamadas...)
+	if r.Texto != "" {
+		g.texto = r.Texto
+	}
+	return r, err
+}
+
+// avaliarCaco roda o roteiro das 45 perguntas.
 func avaliarCaco(t *testing.T, a *ambiente, m ia.Modelo) []resultadoEval {
 	t.Helper()
-	out := make([]resultadoEval, 0, len(perguntasEval))
-	for i, p := range perguntasEval {
+	return avaliarLista(t, a, m, perguntasEval)
+}
+
+// avaliarLista roda as perguntas e confere cada resposta final contra o módulo.
+func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval) []resultadoEval {
+	t.Helper()
+	out := make([]resultadoEval, 0, len(ps))
+	for i, p := range ps {
 		quem, nome := a.atendente, "atendente"
 		if p.admin {
 			quem, nome = a.admin, "admin"
@@ -57,8 +83,10 @@ func avaliarCaco(t *testing.T, a *ambiente, m ia.Modelo) []resultadoEval {
 			v = &x
 		}
 		r.esperada = esperadaDe(v, p)
-		resp, err := New(a.m, m).ResponderEquipe(ctx, equipe.Pedido{Quem: quem,
+		g := &gravador{m: m}
+		resp, err := New(a.m, g).ResponderEquipe(ctx, equipe.Pedido{Quem: quem,
 			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
+		r.original, r.chamadas, r.registros = g.texto, g.chamadas, rs
 		if err != nil {
 			r.falhas = []string{"erro: " + err.Error()}
 		} else {
@@ -76,9 +104,11 @@ func TestEvalCacoRegistrosComProvedor(t *testing.T) {
 		t.Skipf("eval do Caco (registros) só com %s (custo de IA, fora do CI comum)", envChaveEvalCaco)
 	}
 	a := novoAmbiente(t)
-	rs := avaliarCaco(t, a, ia.NovoAnthropic(chaveFixaCaco(chave), &http.Client{}))
-	gravarRelatorio(t, os.Getenv(envRelatorio), relatorio(rs))
-	if n := len(falhasDe(rs)); n > 0 {
-		t.Errorf("%d de %d respostas fora da regra (ver o relatório)", n, len(rs))
+	m := ia.NovoAnthropic(chaveFixaCaco(chave), &http.Client{})
+	rs := avaliarCaco(t, a, m)
+	hs := avaliarLista(t, a, m, perguntasHoldout)
+	gravarRelatorio(t, os.Getenv(envRelatorio), relatorio(rs)+"\n# Cenários novos (fora das 45)\n\n"+relatorio(hs))
+	if n := len(falhasDe(rs)) + len(falhasDe(hs)); n > 0 {
+		t.Errorf("%d de %d respostas fora da regra (ver o relatório)", n, len(rs)+len(hs))
 	}
 }
