@@ -1,4 +1,4 @@
-// proposta do portão da spec 092: tipo "<dominio>.nivel.<ferramenta>", resumo "Descrição: {entrada em JSON}"
+// proposta do portão da spec 092: tipo "<dominio>.nivel.<ferramenta>", resumo "Descrição: campo: valor; campo: valor"
 const SEP = ".nivel.";
 
 const ACOES: [string, string][] = [
@@ -29,30 +29,18 @@ function rotuloDe(chave: string): string {
   return t.charAt(0).toUpperCase() + t.slice(1);
 }
 
-function valorDe(v: unknown): string {
-  if (v === null || v === undefined || v === "") return "—";
-  if (typeof v === "boolean") return v ? "Sim" : "Não";
-  if (Array.isArray(v)) return v.map(valorDe).join(", ");
-  if (typeof v === "object")
-    return Object.entries(v).map(([k, x]) => `${rotuloDe(k)}: ${valorDe(x)}`).join("; ");
-  return String(v);
-}
-
 export function lerAcaoDeNivel(tipo: string, resumo: string): AcaoDeNivel {
   const nome = tipo.slice(tipo.indexOf(SEP) + SEP.length);
   const acao = ACOES.find(([p]) => nome.startsWith(p))?.[1] ?? rotuloDe(nome);
-  const i = resumo.indexOf(": {");
+  // resumo "Descrição: campo: valor; campo: valor", cortado com "…" se passou de 2000 no back
+  const i = resumo.indexOf(": ");
   if (i < 0) return { acao, campos: [] };
-  try {
-    const entrada: unknown = JSON.parse(resumo.slice(i + 2));
-    if (typeof entrada !== "object" || entrada === null || Array.isArray(entrada))
-      return { acao, campos: [] };
-    return {
-      acao,
-      campos: Object.entries(entrada).map(([k, v]) => ({ rotulo: rotuloDe(k), valor: valorDe(v) })),
-    };
-  } catch {
-    // resumo cortado em 2000 caracteres no back: JSON incompleto, fica sem a lista
-    return { acao, campos: [] };
-  }
+  const campos = resumo
+    .slice(i + 2)
+    .split("; ")
+    .flatMap((par) => {
+      const j = par.indexOf(": ");
+      return j < 0 ? [] : [{ rotulo: rotuloDe(par.slice(0, j)), valor: par.slice(j + 2) || "—" }];
+    });
+  return { acao, campos };
 }
