@@ -1,6 +1,9 @@
 package registros
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // valoresExtenso são as palavras de número em pt-BR, já normalizadas (sem acento), de zero a novecentos.
 var valoresExtenso = map[string]int{
@@ -23,11 +26,37 @@ func palavrasExtenso() string {
 	return strings.Join(ps, "|")
 }
 
-// deExtenso lê "quarenta e duas" como 42 (0 a 999, texto normalizado); ok é falso se não for número por extenso.
-// Cada parte tem de ser menor que a anterior ("cento e vinte e tres"); "vinte e trinta" não é número.
+// deExtenso lê "quarenta e duas" como 42 e "mil e duzentas" como 1200 (0 a 999.999, texto normalizado); ok é falso
+// se não for número por extenso. "mil" aparece uma vez só, com o multiplicador antes ("dois mil") e o resto depois,
+// com ou sem "e" ("mil e duzentas", "mil duzentas e trinta").
 func deExtenso(s string) (int, bool) {
-	total, anterior := 0, 1000
 	ps := strings.Fields(s)
+	i := slices.Index(ps, "mil")
+	if i < 0 {
+		return ateNovecentos(ps)
+	}
+	mult, resto := 1, ps[i+1:]
+	if i > 0 {
+		m, ok := ateNovecentos(ps[:i])
+		if !ok || m == 0 {
+			return 0, false
+		}
+		mult = m
+	}
+	if len(resto) == 0 {
+		return mult * 1000, true
+	}
+	if resto[0] == "e" {
+		resto = resto[1:]
+	}
+	n, ok := ateNovecentos(resto)
+	return mult*1000 + n, ok && n > 0
+}
+
+// ateNovecentos lê de zero a 999. Cada parte tem de ser menor que a anterior ("cento e vinte e tres"); "vinte e
+// trinta" não é número.
+func ateNovecentos(ps []string) (int, bool) {
+	total, anterior := 0, 1000
 	if len(ps)%2 == 0 {
 		return 0, false
 	}

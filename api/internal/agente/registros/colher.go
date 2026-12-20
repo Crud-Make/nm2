@@ -3,6 +3,7 @@ package registros
 import (
 	"encoding/json"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 	"unicode"
@@ -15,6 +16,9 @@ var fusoBrasilia = time.FixedZone("BRT", -3*60*60)
 
 var reMesChave = regexp.MustCompile(`^\d{4}-\d{2}$`)
 
+// chavesDeRotulo são as chaves do contrato cujo valor é espaço, pasta, lista, status ou prioridade.
+var chavesDeRotulo = []string{"espaco", "pasta", "lista", "statusHistorico", "prioridadeHistorica", "status", "prioridade"}
+
 // colhido é o que as ferramentas devolveram neste pedido: a única fonte de número, data e nome da resposta final.
 type colhido struct {
 	chamou  bool
@@ -24,6 +28,7 @@ type colhido struct {
 	// e do resumo da reconciliação. Número dentro de texto (título, campo) não entra em nenhum dos dois.
 	totais       map[int]bool
 	contagens    map[int]bool
+	rotulos      []string        // normalizados: espaço, pasta, lista, status, prioridade e rótulo de grupo que não é pessoa
 	responsaveis []string        // normalizados: responsáveis dos itens, rótulos agrupados por responsável, valores
 	prazos       map[string]bool // aaaa-mm-dd de prazoEm, no fuso de Brasília
 	datas        map[string]bool // aaaa-mm-dd no fuso de Brasília
@@ -94,6 +99,9 @@ func (c *colhido) valor(chave, s string) {
 		}
 		return
 	}
+	if slices.Contains(chavesDeRotulo, chave) {
+		c.rotulos = append(c.rotulos, normalizar(s))
+	}
 	if chave == "chave" && reMesChave.MatchString(s) {
 		c.meses[s] = true
 	}
@@ -134,10 +142,8 @@ func (c *colhido) papeis(entrada, conteudo []byte) {
 		Grupos []struct {
 			Rotulo string `json:"rotulo"`
 		} `json:"grupos"`
-		Dimensoes struct {
-			Responsaveis []struct {
-				Valor *string `json:"valor"`
-			} `json:"responsaveis"`
+		Dimensoes map[string][]struct {
+			Valor *string `json:"valor"`
 		} `json:"dimensoes"`
 	}
 	if json.Unmarshal(conteudo, &r) != nil {
@@ -155,11 +161,24 @@ func (c *colhido) papeis(entrada, conteudo []byte) {
 	for _, g := range r.Grupos {
 		if e.AgruparPor == "responsavel" {
 			c.responsaveis = append(c.responsaveis, normalizar(g.Rotulo))
+		} else {
+			c.rotulos = append(c.rotulos, normalizar(g.Rotulo))
 		}
 	}
-	for _, v := range r.Dimensoes.Responsaveis {
-		if v.Valor != nil {
-			c.responsaveis = append(c.responsaveis, normalizar(*v.Valor))
+	for dim, vs := range r.Dimensoes {
+		for _, v := range vs {
+			c.dimensao(dim, v.Valor)
 		}
+	}
+}
+
+// dimensao guarda um valor de filtro devolvido: o de responsáveis é pessoa, o resto é rótulo.
+func (c *colhido) dimensao(dim string, v *string) {
+	switch {
+	case v == nil:
+	case dim == "responsaveis":
+		c.responsaveis = append(c.responsaveis, normalizar(*v))
+	default:
+		c.rotulos = append(c.rotulos, normalizar(*v))
 	}
 }

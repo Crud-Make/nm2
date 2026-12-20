@@ -48,21 +48,46 @@ Depois da resposta do modelo, o código confere o texto contra os resultados das
   título não fecha a marcação), e o prompt manda não seguir ordem nem número escrito em título ou campo. O número de
   contagem é conferido no texto antes de tirar os textos devolvidos: repetir um título "Total: 999 tarefas" não prova 999.
 - **Chave desligada** (`orquestrador/interno_classificar.go`): pergunta com "quantas", "quantos", "quantidade",
-  "total de", "número de", "contagem", "contar" ou "conte" sai com aviso em qualquer domínio que o classificador
-  escolher: no acervo, o aviso de amostra; nos outros e na conversa livre, "nenhum número desta resposta é contagem exata".
+  "total de", "número de", "contagem", "contar", "conte", "volume", "tantas", "quanto tem/há/falta/sobra de",
+  "muita tarefa/coisa/pendência…", "mais de N" sai com aviso em qualquer domínio que o classificador escolher: no
+  acervo, o aviso de amostra; nos outros e na conversa livre, "nenhum número desta resposta é contagem exata". As
+  frases com `"contagem": true` em `orquestrador/testdata/classificador/registros.json` provam o detector.
 
-Limites conhecidos (o que ainda escapa):
-- conta derivada (soma, porcentagem, número de páginas) só passa se coincidir com um número devolvido;
-- número de contagem fora dos padrões acima ("umas 30", "chega a 30") não passa pela regra de papel, só pela antiga
-  (tem de estar entre todos os números devolvidos, inclusive linha e ano);
-- número por extenso fora de frase de contagem e acima de 999 não é lido;
-- responsável citado sem gatilho ("Joana cuida disso", "segundo responsável Joana") só é pego pela regra antiga do
-  nome com maiúscula (duas palavras); o segundo nome de "com Ana Souza e Joana" não é conferido;
-- "hoje" fora de frase com vence/prazo/entrega/expira não é conferido; "em cinco dias" por extenso, "fim do mês" e
-  dia da semana ("vence sexta") não são conferidos;
-- nome no começo de frase pode escapar à regra antiga; com o modelo real, palavra comum com maiúscula no meio da frase,
-  ou um "com <palavra>" que não está na lista de palavras comuns, troca a resposta (falha segura: sai a montada);
-- o detector de pergunta de contagem é por palavras: "tem muita tarefa vencida?" não dispara o aviso.
+Etapa complementar da Fase 2 (item 5): o que passou a ser pego (`conferir_lacunas_test.go`, cada caso falhava antes):
+- **Conta derivada** (`conferir_conta.go`): porcentagem ("30%", "30 por cento", inteiro ou uma casa) só passa se for
+  grupo/total de uma contagem e de um total devolvidos; soma ("somando dá", "juntos somam") só se for uma contagem ou a
+  soma de duas; diferença ("16 a mais", "a menos", "diferença de") só se for a diferença de duas contagens. Outra
+  conta (média, metade, três números) cai na regra antiga e, se o número não veio, troca a resposta.
+- **Aproximação** ("umas", "cerca de", "aproximadamente", "quase", "por volta de", "mais de", "pelo menos"…) junto de
+  número diferente de um: sempre recusa, mesmo que o número bata. Decisão: a consulta é exata, e "umas 40" com 40
+  certo faz a pessoa ler estimativa onde há contagem; a resposta montada pelo código diz o número exato.
+- **Nome sem gatilho** (`conferir_nome.go`): toda palavra com maiúscula fora do começo da frase, e a primeira da frase
+  seguida de verbo de responsável ("Joana cuida", "Pedro ficou"), tem de estar no dicionário: palavras de todo texto
+  devolvido (responsáveis, espaços, listas, status, clientes, títulos), da pergunta, as palavras comuns e as do CACO
+  (ClickUp, NM, INSS…). "com Ana Souza e Joana" confere os dois nomes.
+- **"com <palavra>"**: palavra de espaço, pasta, lista, status, prioridade ou rótulo de grupo devolvido não é nome
+  ("com Protocolo pendente" passa); verbo comum depois de "e" encerra o nome.
+- **Prazo** (`conferir_prazo.go`): dia da semana com "-feira" ou depois de "vence", "até", "na", "próxima" (a próxima
+  ocorrência, ou a anterior para "venceu na sexta"; "próxima sexta" aceita esta ou a seguinte), "fim da semana",
+  "fim do mês", "este mês", "mês que vem", "em cinco dias" por extenso; "hoje" é conferido sempre, menos na frase da
+  base ("base atual de hoje").
+- **Extenso** até 999.999 ("mil e duzentas", "dois mil e quinhentos"); número antes de "casos", "clientes",
+  "processos", "pendências", "demandas", "atividades" (com um adjetivo no meio) conta como contagem.
+- **Recusa com candidatos**: os candidatos de filtro ambíguo vão na mesma marcação `<dados_da_ferramenta>` dos
+  resultados. Qualquer recusa do módulo (inclusive uma nova, que cai no texto genérico de erro) chega ao modelo com
+  `Erro: true` e não acrescenta número nenhum ao que pode ser citado: com só recusas, nenhum número passa.
+
+O que a conferência **não garante** (é heurística por palavras, não leitura do sentido):
+- frase que cita um número devolvido no papel certo mas com sentido errado ("12 estão vencidas" quando 12 é o total
+  da Ana) passa, se o número for uma contagem devolvida;
+- conta com outro formato ("a Ana tem quase um terço", "metade", média, razão "1 para 2") não é lida como conta;
+- nome sem maiúscula e sem gatilho ("joana cuida disso") escapa; nome que aparece num título ou cliente devolvido
+  passa como responsável se vier sem gatilho; só uma palavra do nome precisa estar no dicionário ("Souza" sozinha passa);
+- palavra comum com maiúscula no meio da frase que não está no dicionário troca a resposta (falha segura);
+- prazo por data por extenso ("vinte e três de dezembro"), "dia 25", "daqui a duas semanas" e "semana passada" não
+  são conferidos;
+- o detector de contagem é por palavras: "a lista está cheia?" ou "tem bastante coisa?" não disparam o aviso.
+Em todos os casos pegos o erro vai para o lado de recusar (sai a resposta montada pelo código), nunca de mostrar.
 
 ## Perguntas testadas (modelo falso, banco de teste) e o que cada uma prova
 

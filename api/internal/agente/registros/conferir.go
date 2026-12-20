@@ -45,15 +45,15 @@ func conferir(texto, pergunta string, c *colhido) []string {
 	}
 	var falhas []string
 	n := normalizarLinhas(texto)
-	if !nomesConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
+	if !nomesConferem(texto, pergunta, c) || !nomesSoltosConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
 		falhas = append(falhas, FalhaResponsavel)
 	}
-	semHash := semHashes(n, c)
+	semHash, okConta := contasConferem(semHashes(n, c), c)
 	t, okData := semDatas(semDevolvidos(semHash, c), c)
 	if !okData || !prazosRelativosConferem(n, c) {
 		falhas = append(falhas, FalhaData)
 	}
-	if !contagensConferem(semHash, c) || !numerosConferem(reOrdinal.ReplaceAllString(t, " "), c) {
+	if !okConta || !contagensConferem(semHash, c) || !numerosConferem(reOrdinal.ReplaceAllString(t, " "), c) {
 		falhas = append(falhas, FalhaNumero)
 	}
 	return falhas
