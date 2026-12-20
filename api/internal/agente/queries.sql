@@ -746,7 +746,8 @@ SELECT EXISTS (SELECT 1 FROM caco_acoes WHERE tenant_id = sqlc.arg(tenant_id) AN
 -- name: LerCacoConfig :one
 -- Sem linha, os padrões da tabela (ligado, 7h às 20h).
 SELECT coalesce(c.ligado, true)::boolean AS ligado, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
-       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
+       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em,
+       (c.suspenso_em IS NOT NULL)::boolean AS suspenso, c.suspenso_em, coalesce(c.teto_nivel, 2)::smallint AS teto_nivel
 FROM (SELECT sqlc.arg(tenant_id)::uuid AS tenant_id) t
 LEFT JOIN caco_config c ON c.tenant_id = t.tenant_id;
 
@@ -765,7 +766,18 @@ ON CONFLICT (tenant_id) DO UPDATE SET ultima_rodada_em = EXCLUDED.ultima_rodada_
 SELECT t.id AS tenant_id, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
        coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
 FROM tenants t LEFT JOIN caco_config c ON c.tenant_id = t.id
-WHERE coalesce(c.ligado, true);
+WHERE coalesce(c.ligado, true) AND c.suspenso_em IS NULL;
+
+-- name: SuspenderCaco :exec
+-- Spec 092: suspender de novo mantém a hora e o autor da primeira suspensão.
+INSERT INTO caco_config (tenant_id, suspenso_em, suspenso_por) VALUES (sqlc.arg(tenant_id), now(), sqlc.arg(usuario_id))
+ON CONFLICT (tenant_id) DO UPDATE SET suspenso_em = coalesce(caco_config.suspenso_em, now()),
+    suspenso_por = coalesce(caco_config.suspenso_por, EXCLUDED.suspenso_por);
+
+-- name: RetomarCaco :exec
+INSERT INTO caco_config (tenant_id, retomado_por, motivo_retomada) VALUES (sqlc.arg(tenant_id), sqlc.arg(usuario_id), sqlc.arg(motivo))
+ON CONFLICT (tenant_id) DO UPDATE SET suspenso_em = NULL, retomado_por = EXCLUDED.retomado_por,
+    motivo_retomada = EXCLUDED.motivo_retomada;
 
 -- name: GravarCacoCriado :exec
 -- Spec 078: guarda o que a ação criou (tarefa ou pendência) para o Desfazer.

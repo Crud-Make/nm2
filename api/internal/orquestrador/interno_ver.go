@@ -15,6 +15,8 @@ import (
 var (
 	// ErrPropostaFechada vira 409: a proposta foi recusada, expirou ou já tem outra decisão.
 	ErrPropostaFechada = errors.New("proposta do agente fechada")
+	// ErrCacoSuspenso vira 409: a administração suspendeu o Caco no tenant (spec 092).
+	ErrCacoSuspenso = errors.New("caco suspenso")
 	// ErrFaltaDado vira 422: ainda falta o que o cartão pede.
 	ErrFaltaDado = errors.New("falta dado para criar a tarefa")
 )

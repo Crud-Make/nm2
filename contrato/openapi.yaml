@@ -50,6 +50,9 @@ components:
         ligado: { type: boolean }
         horaInicio: { type: integer, minimum: 0, maximum: 23 }
         horaFim: { type: integer, minimum: 0, maximum: 23 }
+        suspenso: { type: boolean, readOnly: true, description: "spec 092: suspenso pela administração; só no GET, o PUT ignora" }
+        suspensoEm: { type: string, format: date-time, readOnly: true, description: "spec 092: desde quando está suspenso; ausente se não está" }
+        tetoNivel: { type: integer, minimum: 1, maximum: 4, readOnly: true, description: "spec 092: teto de autonomia do Caco no escritório; só no GET" }
     CaixaMovimentacao:
       type: object
       required: [id, nome, emailOrigem, responsavelId, ativa, totalRecebidas, ultimaRecebidaEm]
@@ -1498,9 +1501,10 @@ components:
         criadaEm: { type: string, format: date-time }
         usuario: { type: string, description: "nome de quem perguntou" }
         ferramenta: { type: string }
-        resultado: { type: string, enum: [ok, erro, recusada] }
+        resultado: { type: string, enum: [ok, erro, recusada, negada] }
         itens: { type: integer }
         fontes: { type: array, items: { type: string } }
+        motivo: { type: string, enum: [sem_acesso, nivel_bloqueado, instrucao_em_conteudo, suspenso], description: "spec 092: por que a consulta foi negada; ausente quando não foi" }
     PropostaAgenteInterno:
       type: object
       description: tarefa ou ação que o agente da equipe montou da frase da pessoa; só quem pediu decide (spec 057, cenário 3; spec 063, itens 6 e 7)
@@ -5270,6 +5274,51 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/suspender:
+    post:
+      operationId: suspenderCaco
+      summary: Interrupção de emergência do Caco no escritório (spec 092); chat responde suspenso, jobs pulam e cartões não podem ser aceitos
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
+      x-agente: nao
+      x-agente-motivo: "freio de emergência humano; o agente não se suspende nem se retoma"
+      responses:
+        "204": { description: Suspenso (repetir mantém a primeira suspensão) }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/retomar:
+    post:
+      operationId: retomarCaco
+      summary: Retoma o Caco suspenso; grava quem retomou e o motivo (spec 092)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-tenant: sessao
+      x-externos: []
+      x-papel: admin
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
+      x-agente: nao
+      x-agente-motivo: "freio de emergência humano; o agente não se suspende nem se retoma"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [motivo]
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 500 }
+      responses:
+        "204": { description: Retomado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/sessao:
     post:
       operationId: entrar
@@ -5980,6 +6029,7 @@ paths:
       x-agente-motivo: "é a fiscalização do próprio agente (spec 089)"
       parameters:
         - { name: limite, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 100 } }
+        - { name: resultado, in: query, required: false, description: "spec 092: filtra pelo resultado; fora do enum = 400", schema: { type: string, enum: [ok, erro, recusada, negada] } }
       responses:
         "200":
           description: Consultas, da mais recente
@@ -5992,6 +6042,7 @@ paths:
                   itens:
                     type: array
                     items: { $ref: "#/components/schemas/ConsultaAgenteInterno" }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

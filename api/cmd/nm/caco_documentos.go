@@ -37,6 +37,7 @@ func documentosPendentes(pool *pgxpool.Pool, midias *midia.Modulo) func(context.
 			FROM anexos_cliente a
 			JOIN clientes cl ON cl.tenant_id = a.tenant_id AND cl.id = a.cliente_id AND cl.processamento_autorizado
 			WHERE greatest(a.criado_em, cl.processamento_alterado_em) > now() - interval '1 day' AND a.hash_arquivo IS NOT NULL AND a.origem IN ('agente', 'importacao')
+			  AND NOT EXISTS (SELECT 1 FROM caco_config s WHERE s.tenant_id = a.tenant_id AND s.suspenso_em IS NOT NULL)
 			  AND NOT EXISTS (SELECT 1 FROM caco_acoes k WHERE k.tenant_id = a.tenant_id AND k.chave = 'doc:' || a.hash_arquivo)
 			ORDER BY a.criado_em LIMIT 20`)
 		if err != nil {

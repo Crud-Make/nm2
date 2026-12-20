@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
@@ -41,6 +42,11 @@ type aceito struct {
 // AceitarProposta cria a tarefa ou executa a ação com a identidade de quem clicou (permissão conferida de novo) e
 // marca a proposta aceita na mesma transação; repetir devolve o mesmo sem executar de novo.
 func (n *Interno) AceitarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, c Complemento) (Aceite, error) {
+	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, quem.TenantID); err != nil {
+		return Aceite{}, err
+	} else if suspenso {
+		return Aceite{}, ErrCacoSuspenso
+	}
 	var a aceito
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		var err error

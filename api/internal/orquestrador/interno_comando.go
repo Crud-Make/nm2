@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
@@ -85,6 +86,8 @@ func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool
 		return saida{resultado: resultadoRespondeu, texto: textoFaltaDado}
 	case errors.Is(err, ErrPropostaFechada):
 		return saida{resultado: resultadoRespondeu, texto: textoJaDecidida}
+	case errors.Is(err, ErrCacoSuspenso):
+		return saida{resultado: resultadoRespondeu, texto: agente.TextoCacoSuspenso}
 	case negada(err):
 		return saida{resultado: resultadoRespondeu, texto: tituloSemPermissao}
 	case ehRegra:
