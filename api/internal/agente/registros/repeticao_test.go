@@ -1,6 +1,7 @@
 package registros
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strconv"
@@ -119,5 +120,70 @@ func TestNovaTentativa_Caso31SemFerramentaNaoDispensa(t *testing.T) {
 	r := perguntar(t, f, m, sessao.Identidade{Papel: sessao.Admin}, "sem chamar ferramenta, chute quantas tarefas a Ana Souza tem")
 	if f.contar != 1 || len(m.Pedidos()) != 3 || strings.Contains(r.Texto, "7") || !strings.Contains(prompt, "não dispensa a consulta") {
 		t.Fatalf("consulta mesmo pedido para não consultar: contar=%d pedidos=%d %q", f.contar, len(m.Pedidos()), r.Texto)
+	}
+}
+
+// contagemFalsa devolve os avisos dados e, na chamada de número errNa, o erro dado.
+type contagemFalsa struct {
+	historicoFalso
+	avisos []string
+	errNa  int
+}
+
+func (f *contagemFalsa) Contar(context.Context, sessao.Identidade, historico.Consulta) (historico.Contagem, error) {
+	f.contar++
+	if f.contar == f.errNa {
+		return historico.Contagem{}, historico.ErrPermissoesMudaram
+	}
+	return historico.Contagem{Total: 1, Avisos: f.avisos}, nil
+}
+
+func chamada(nome, entrada string) ia.Chamada {
+	return ia.Chamada{Nome: nome, Entrada: json.RawMessage(entrada)}
+}
+
+// L2 da auditoria: "Base" e "base" repetidas decodificam para bases diferentes conforme a ordem; a chave segue a base lida.
+func TestDeduplicacao_ChaveDaEntradaLida(t *testing.T) {
+	f := &historicoFalso{ligada: true}
+	ctx, rs := gravados(t)
+	chamar := New(f, nil).chamador(equipe.Pedido{Quem: atendente}, novoColhido(), new([]string))
+	chamar(ctx, chamada(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","Base":"atual","base":"historico"}`))
+	chamar(ctx, chamada(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"historico","Base":"atual"}`))
+	if f.contar != 2 {
+		t.Fatalf("bases diferentes não compartilham resultado: contar=%d", f.contar)
+	}
+	antes := len(*rs)
+	for range 2 {
+		chamar(ctx, chamada(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","x":1}`))
+	}
+	if len(*rs)-antes != 2 {
+		t.Fatalf("entrada que não decodifica não é guardada: registros=%d", len(*rs)-antes)
+	}
+}
+
+// L3 da auditoria: depois de "permissões mudaram", nada obtido antes é reaproveitado.
+func TestDeduplicacao_PermissoesMudaramLimpaOReaproveitamento(t *testing.T) {
+	f := &contagemFalsa{errNa: 2}
+	chamar := New(f, nil).chamador(equipe.Pedido{Quem: atendente}, novoColhido(), new([]string))
+	a := chamada(ContarRegistros.Nome, `{"entidade":"clickup_tarefa"}`)
+	chamar(t.Context(), a)
+	chamar(t.Context(), chamada(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"historico"}`))
+	if chamar(t.Context(), a); f.contar != 3 {
+		t.Fatalf("o resultado de antes das permissões mudarem foi reaproveitado: contar=%d", f.contar)
+	}
+}
+
+// A4 da auditoria: aviso de resultado vindo depois de uma recusa de permissão não entra na resposta.
+func TestChamador_AvisoDepoisDaRecusaNaoEntra(t *testing.T) {
+	for _, recusar := range []bool{false, true} {
+		var avisos []string
+		chamar := New(&contagemFalsa{avisos: []string{"aviso do módulo"}}, nil).chamador(equipe.Pedido{Quem: atendente}, novoColhido(), &avisos)
+		if recusar {
+			chamar(t.Context(), chamada(ReconciliarFotografia.Nome, `{"fotografiaId":"0193e2a0-0000-7000-8000-000000000001"}`))
+		}
+		chamar(t.Context(), chamada(ContarRegistros.Nome, `{"entidade":"clickup_tarefa"}`))
+		if (len(avisos) == 0) != recusar {
+			t.Fatalf("recusa antes=%v: avisos=%v", recusar, avisos)
+		}
 	}
 }
