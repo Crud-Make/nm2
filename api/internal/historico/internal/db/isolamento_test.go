@@ -97,6 +97,10 @@ func TestConsultaHistorica_IsolamentoEPermissao(t *testing.T) {
 	if n, err := q.ValidarPermissoesEmLote(ctx, lote); err != nil || n != 2 {
 		t.Fatalf("validar em lote: %d (%v)", n, err)
 	}
+	if n := contar(t, q, pessoa); n != 0 {
+		t.Fatalf("cliente fora de clientes_validos apareceu: %d", n)
+	}
+	pessoa.ClientesValidos = []pgtype.UUID{cliente}
 	if n := contar(t, q, pessoa); n != 2 {
 		t.Fatalf("depois de liberar: %d", n)
 	}

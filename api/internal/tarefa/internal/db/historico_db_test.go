@@ -55,14 +55,24 @@ func semear(t *testing.T, pool *pgxpool.Pool, privado bool) semente {
 // O tenant A só lê o que é dele, mesmo com o mesmo ID do ClickUp no B; espaço privado só para o membro.
 func TestHistorico_TenantENaoMembro(t *testing.T) {
 	pool := testebanco.Pool(t)
-	ctx := context.Background()
 	q := New(pool)
 	a, b := semear(t, pool, true), semear(t, pool, false)
 
-	mapa, err := q.TarefasDoMapaClickUp(ctx, TarefasDoMapaClickUpParams{TenantID: a.tenant, Ids: []string{"abc", "xyz"}})
+	t.Run("mapa", func(t *testing.T) { conferirMapa(t, q, a) })
+	t.Run("espacos visiveis", func(t *testing.T) { conferirEspacosVisiveis(t, q, a) })
+	t.Run("tarefas atuais", func(t *testing.T) { conferirTarefasAtuais(t, q, a, b) })
+	t.Run("situacao na importacao", func(t *testing.T) { conferirSituacao(t, q, a) })
+}
+
+func conferirMapa(t *testing.T, q *Queries, a semente) {
+	mapa, err := q.TarefasDoMapaClickUp(context.Background(), TarefasDoMapaClickUpParams{TenantID: a.tenant, Ids: []string{"abc", "xyz"}})
 	if err != nil || len(mapa) != 1 || mapa[0].TarefaID != a.tarefa || mapa[0].EspacoID != a.espaco || mapa[0].ClienteID.Valid {
 		t.Fatalf("mapa do A: %+v (%v)", mapa, err)
 	}
+}
+
+func conferirEspacosVisiveis(t *testing.T, q *Queries, a semente) {
+	ctx := context.Background()
 	espacos, err := q.EspacosVisiveisDoUsuario(ctx, EspacosVisiveisDoUsuarioParams{TenantID: a.tenant, UsuarioID: a.estranho})
 	if err != nil || len(espacos) != 0 {
 		t.Fatalf("estranho viu o espaço privado: %v (%v)", espacos, err)
@@ -71,6 +81,10 @@ func TestHistorico_TenantENaoMembro(t *testing.T) {
 	if err != nil || len(espacos) != 1 || espacos[0] != a.espaco {
 		t.Fatalf("membro: %v (%v)", espacos, err)
 	}
+}
+
+func conferirTarefasAtuais(t *testing.T, q *Queries, a, b semente) {
+	ctx := context.Background()
 	atuais, err := q.TarefasAtuaisDoClickUp(ctx, TarefasAtuaisDoClickUpParams{TenantID: a.tenant, UsuarioID: a.membro})
 	if err != nil || len(atuais) != 1 || atuais[0].TarefaID != a.tarefa || len(atuais[0].Responsaveis) != 1 ||
 		atuais[0].Responsaveis[0] != "Ana" || atuais[0].Lista != "Prazos" || atuais[0].Pasta != "" {
@@ -80,6 +94,10 @@ func TestHistorico_TenantENaoMembro(t *testing.T) {
 	if err != nil || len(atuais) != 0 {
 		t.Fatalf("usuário do B leu tarefa do A: %+v (%v)", atuais, err)
 	}
+}
+
+func conferirSituacao(t *testing.T, q *Queries, a semente) {
+	ctx := context.Background()
 	todos, err := q.SituacaoNaImportacao(ctx, SituacaoNaImportacaoParams{TenantID: a.tenant})
 	if err != nil || len(todos) != 2 || !todos[0].NoMapa || !todos[0].TarefaExiste || todos[0].Titulo != "Petição" ||
 		todos[1].IDExterno != "xyz" || todos[1].NoMapa || todos[1].FalhaRegistrada != "recusada" {
