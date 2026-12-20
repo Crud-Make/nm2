@@ -8,7 +8,7 @@ import (
 
 // Fotografias históricas da spec 094: o A pedindo a fotografia do B dá 404 em todas as rotas com {id}.
 func init() {
-	for _, c := range []string{"", "/decisao", "/permissoes", "/revisao", "/reconciliacao"} {
+	for _, c := range []string{"", "/decisao", "/permissoes", "/permissoes/eventos", "/revisao", "/reconciliacao"} {
 		fabricas["/v1/historico/fotografias/{id}"+c] = fotografiaHistoricaDoB
 	}
 }

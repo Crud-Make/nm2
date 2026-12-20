@@ -43,6 +43,17 @@ func visiveis(t *testing.T, q *Queries, tenant, foto pgtype.UUID, admin bool, cl
 	return n
 }
 
+// novoUsuario grava um admin do escritório: o evento de permissão da 0237 exige o autor, e validada_por tem FK.
+func novoUsuario(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+		VALUES ($1, uuidv7()::text || '@x.com', 'Pessoa', 'admin', 'h') RETURNING id`, tenant).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func novoUUID(t *testing.T, pool *pgxpool.Pool) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
@@ -62,7 +73,8 @@ func TestConsultaHistorica_ClienteEEspacoValidos(t *testing.T) {
 	if n, err := q.ValidarPermissoesEmLote(t.Context(), ValidarPermissoesEmLoteParams{TenantID: tenant,
 		FotografiaID: foto, Ids: []string{"abc", "def"}, MexeEspaco: true, EspacoEstado: "identificada",
 		EspacoID: espaco, MexeArea: true, AreaEstado: "liberada_admin", Areas: []string{}, MexeCliente: true,
-		ClienteEstado: "identificada", ClienteID: cliente, MexeDirecao: true, DirecaoEstado: "liberada_admin"}); err != nil || n != 2 {
+		ClienteEstado: "identificada", ClienteID: cliente, MexeDirecao: true, DirecaoEstado: "liberada_admin",
+		UsuarioID: novoUsuario(t, pool, tenant), Versao: 1}); err != nil || n != 2 {
 		t.Fatalf("validar: %d (%v)", n, err)
 	}
 	um := func(id pgtype.UUID) []pgtype.UUID { return []pgtype.UUID{id} }

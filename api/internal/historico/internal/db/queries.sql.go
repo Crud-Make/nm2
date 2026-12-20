@@ -610,28 +610,116 @@ func (q *Queries) LerVersaoPermissoes(ctx context.Context, tenantID pgtype.UUID)
 }
 
 const liberarRevisao = `-- name: LiberarRevisao :execrows
+WITH antes AS (
+    SELECT a.id_externo, retrato_permissao_historica(a.espaco_estado, a.espaco_id, a.area_estado, a.areas, a.cliente_estado,
+        a.cliente_id, a.direcao_estado, a.restrita_direcao, a.a_revisar) AS retrato
+    FROM permissoes_registros_historicos a
+    WHERE a.tenant_id = $1 AND a.fotografia_id = $2 AND a.id_externo = ANY($5::text[])
+), mudou AS (
 INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
 SELECT r.tenant_id, r.fotografia_id, r.id_externo, false
 FROM registros_historicos_clickup r
 WHERE r.tenant_id = $1 AND r.fotografia_id = $2
-    AND r.id_externo = ANY($3::text[])
+    AND r.id_externo = ANY($5::text[])
 ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = false
+RETURNING p.id_externo, retrato_permissao_historica(p.espaco_estado, p.espaco_id, p.area_estado, p.areas, p.cliente_estado,
+        p.cliente_id, p.direcao_estado, p.restrita_direcao, p.a_revisar) AS retrato
+)
+INSERT INTO eventos_permissoes_historicas (tenant_id, fotografia_id, id_externo, origem, antes, depois,
+    versao_permissoes, usuario_id)
+SELECT $1, $2, m.id_externo, 'revisao_liberar', a.retrato, m.retrato, $3::bigint,
+    $4::uuid
+FROM mudou m LEFT JOIN antes a ON a.id_externo = m.id_externo
+WHERE a.retrato IS DISTINCT FROM m.retrato
 `
 
 type LiberarRevisaoParams struct {
 	TenantID     pgtype.UUID
 	FotografiaID pgtype.UUID
+	Versao       int64
+	UsuarioID    pgtype.UUID
 	Ids          []string
 }
 
 // Tira o a_revisar dos ids da fotografia; registro sem linha de permissão ganha uma (as dimensões ficam
-// nao_identificada, então continua restrito até a validação). Linhas = ids que existem na fotografia.
+// nao_identificada, então continua restrito até a validação). Grava, no mesmo comando, um evento por registro cujo retrato mudou; linhas = eventos gravados.
 func (q *Queries) LiberarRevisao(ctx context.Context, arg LiberarRevisaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, liberarRevisao, arg.TenantID, arg.FotografiaID, arg.Ids)
+	result, err := q.db.Exec(ctx, liberarRevisao,
+		arg.TenantID,
+		arg.FotografiaID,
+		arg.Versao,
+		arg.UsuarioID,
+		arg.Ids,
+	)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const listarEventosPermissoesHistoricas = `-- name: ListarEventosPermissoesHistoricas :many
+SELECT id, id_externo, origem, antes, depois, versao_permissoes, usuario_id, criado_em
+FROM eventos_permissoes_historicas
+WHERE tenant_id = $1 AND fotografia_id = $2
+    AND ($3::text = '' OR id_externo = $3::text)
+    AND ($4::uuid IS NULL OR id < $4::uuid)
+ORDER BY id DESC
+LIMIT $5::integer
+`
+
+type ListarEventosPermissoesHistoricasParams struct {
+	TenantID     pgtype.UUID
+	FotografiaID pgtype.UUID
+	IDExterno    string
+	AntesDe      pgtype.UUID
+	Limite       int32
+}
+
+type ListarEventosPermissoesHistoricasRow struct {
+	ID               pgtype.UUID
+	IDExterno        string
+	Origem           string
+	Antes            []byte
+	Depois           []byte
+	VersaoPermissoes int64
+	UsuarioID        pgtype.UUID
+	CriadoEm         pgtype.Timestamptz
+}
+
+// Eventos da fotografia do mais novo ao mais antigo (id uuidv7); id_externo vazio = todos; antes_de nulo = primeira página.
+func (q *Queries) ListarEventosPermissoesHistoricas(ctx context.Context, arg ListarEventosPermissoesHistoricasParams) ([]ListarEventosPermissoesHistoricasRow, error) {
+	rows, err := q.db.Query(ctx, listarEventosPermissoesHistoricas,
+		arg.TenantID,
+		arg.FotografiaID,
+		arg.IDExterno,
+		arg.AntesDe,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarEventosPermissoesHistoricasRow
+	for rows.Next() {
+		var i ListarEventosPermissoesHistoricasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IDExterno,
+			&i.Origem,
+			&i.Antes,
+			&i.Depois,
+			&i.VersaoPermissoes,
+			&i.UsuarioID,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarFotografias = `-- name: ListarFotografias :many
@@ -1087,24 +1175,47 @@ func (q *Queries) RegistrosDaFotografia(ctx context.Context, arg RegistrosDaFoto
 }
 
 const restringirRevisao = `-- name: RestringirRevisao :execrows
+WITH antes AS (
+    SELECT a.id_externo, retrato_permissao_historica(a.espaco_estado, a.espaco_id, a.area_estado, a.areas, a.cliente_estado,
+        a.cliente_id, a.direcao_estado, a.restrita_direcao, a.a_revisar) AS retrato
+    FROM permissoes_registros_historicos a
+    WHERE a.tenant_id = $1 AND a.fotografia_id = $2 AND a.id_externo = ANY($5::text[])
+), mudou AS (
 INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
 SELECT r.tenant_id, r.fotografia_id, r.id_externo, true
 FROM registros_historicos_clickup r
 WHERE r.tenant_id = $1 AND r.fotografia_id = $2
-    AND r.id_externo = ANY($3::text[])
+    AND r.id_externo = ANY($5::text[])
 ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = true
+RETURNING p.id_externo, retrato_permissao_historica(p.espaco_estado, p.espaco_id, p.area_estado, p.areas, p.cliente_estado,
+        p.cliente_id, p.direcao_estado, p.restrita_direcao, p.a_revisar) AS retrato
+)
+INSERT INTO eventos_permissoes_historicas (tenant_id, fotografia_id, id_externo, origem, antes, depois,
+    versao_permissoes, usuario_id)
+SELECT $1, $2, m.id_externo, 'revisao_manter_restrito', a.retrato, m.retrato, $3::bigint,
+    $4::uuid
+FROM mudou m LEFT JOIN antes a ON a.id_externo = m.id_externo
+WHERE a.retrato IS DISTINCT FROM m.retrato
 `
 
 type RestringirRevisaoParams struct {
 	TenantID     pgtype.UUID
 	FotografiaID pgtype.UUID
+	Versao       int64
+	UsuarioID    pgtype.UUID
 	Ids          []string
 }
 
 // manter_restrito: volta o a_revisar dos ids da fotografia (desfaz um liberar anterior); registro sem linha de
-// permissão ganha uma com as dimensões nao_identificada. Linhas = ids que existem na fotografia.
+// permissão ganha uma com as dimensões nao_identificada. Grava, no mesmo comando, um evento por registro cujo retrato mudou; linhas = eventos gravados.
 func (q *Queries) RestringirRevisao(ctx context.Context, arg RestringirRevisaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, restringirRevisao, arg.TenantID, arg.FotografiaID, arg.Ids)
+	result, err := q.db.Exec(ctx, restringirRevisao,
+		arg.TenantID,
+		arg.FotografiaID,
+		arg.Versao,
+		arg.UsuarioID,
+		arg.Ids,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -1181,40 +1292,60 @@ func (q *Queries) TravarCargaDoTenant(ctx context.Context, tenantID pgtype.UUID)
 	return err
 }
 
-const validarPermissoesEmLote = `-- name: ValidarPermissoesEmLote :execrows
+const validarPermissoesEmLote = `-- name: ValidarPermissoesEmLote :one
+WITH antes AS (
+    SELECT a.id_externo, retrato_permissao_historica(a.espaco_estado, a.espaco_id, a.area_estado, a.areas, a.cliente_estado,
+        a.cliente_id, a.direcao_estado, a.restrita_direcao, a.a_revisar) AS retrato
+    FROM permissoes_registros_historicos a
+    WHERE a.tenant_id = $1 AND a.fotografia_id = $2 AND a.id_externo = ANY($3::text[])
+), mudou AS (
 INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, espaco_estado, espaco_id,
     area_estado, areas, cliente_estado, cliente_id, direcao_estado, restrita_direcao, a_revisar, validada_por,
     validada_em)
 SELECT r.tenant_id, r.fotografia_id, r.id_externo,
-    CASE WHEN $1::boolean THEN $2::text ELSE 'nao_identificada' END,
-    CASE WHEN $1::boolean THEN $3::uuid END,
     CASE WHEN $4::boolean THEN $5::text ELSE 'nao_identificada' END,
-    CASE WHEN $4::boolean THEN $6::text[] ELSE '{}'::text[] END,
+    CASE WHEN $4::boolean THEN $6::uuid END,
     CASE WHEN $7::boolean THEN $8::text ELSE 'nao_identificada' END,
-    CASE WHEN $7::boolean THEN $9::uuid END,
+    CASE WHEN $7::boolean THEN $9::text[] ELSE '{}'::text[] END,
     CASE WHEN $10::boolean THEN $11::text ELSE 'nao_identificada' END,
-    $10::boolean AND $12::boolean,
-    coalesce($13::boolean, false),
-    $14::uuid, now()
+    CASE WHEN $10::boolean THEN $12::uuid END,
+    CASE WHEN $13::boolean THEN $14::text ELSE 'nao_identificada' END,
+    $13::boolean AND $15::boolean,
+    coalesce($16::boolean, false),
+    $17::uuid, now()
 FROM registros_historicos_clickup r
-WHERE r.tenant_id = $15 AND r.fotografia_id = $16 AND r.id_externo = ANY($17::text[])
+WHERE r.tenant_id = $1 AND r.fotografia_id = $2 AND r.id_externo = ANY($3::text[])
 ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET
-    espaco_estado = CASE WHEN $1::boolean THEN excluded.espaco_estado ELSE p.espaco_estado END,
-    espaco_id = CASE WHEN $1::boolean THEN excluded.espaco_id ELSE p.espaco_id END,
-    area_estado = CASE WHEN $4::boolean THEN excluded.area_estado ELSE p.area_estado END,
-    areas = CASE WHEN $4::boolean THEN excluded.areas ELSE p.areas END,
-    cliente_estado = CASE WHEN $7::boolean THEN excluded.cliente_estado ELSE p.cliente_estado END,
+    espaco_estado = CASE WHEN $4::boolean THEN excluded.espaco_estado ELSE p.espaco_estado END,
+    espaco_id = CASE WHEN $4::boolean THEN excluded.espaco_id ELSE p.espaco_id END,
+    area_estado = CASE WHEN $7::boolean THEN excluded.area_estado ELSE p.area_estado END,
+    areas = CASE WHEN $7::boolean THEN excluded.areas ELSE p.areas END,
+    cliente_estado = CASE WHEN $10::boolean THEN excluded.cliente_estado ELSE p.cliente_estado END,
     -- só identificada troca o cliente; liberada_admin e nao_identificada guardam o que já havia (o do mapa), para a
     -- trava do cliente (clientes_travados) continuar valendo: liberar pelo admin não fura a trava.
-    cliente_id = CASE WHEN $7::boolean AND excluded.cliente_estado = 'identificada' THEN excluded.cliente_id
+    cliente_id = CASE WHEN $10::boolean AND excluded.cliente_estado = 'identificada' THEN excluded.cliente_id
         ELSE p.cliente_id END,
-    direcao_estado = CASE WHEN $10::boolean THEN excluded.direcao_estado ELSE p.direcao_estado END,
-    restrita_direcao = CASE WHEN $10::boolean THEN excluded.restrita_direcao ELSE p.restrita_direcao END,
-    a_revisar = coalesce($13::boolean, p.a_revisar),
+    direcao_estado = CASE WHEN $13::boolean THEN excluded.direcao_estado ELSE p.direcao_estado END,
+    restrita_direcao = CASE WHEN $13::boolean THEN excluded.restrita_direcao ELSE p.restrita_direcao END,
+    a_revisar = coalesce($16::boolean, p.a_revisar),
     validada_por = excluded.validada_por, validada_em = excluded.validada_em
+RETURNING p.id_externo, retrato_permissao_historica(p.espaco_estado, p.espaco_id, p.area_estado, p.areas, p.cliente_estado,
+        p.cliente_id, p.direcao_estado, p.restrita_direcao, p.a_revisar) AS retrato
+), eventos AS (
+INSERT INTO eventos_permissoes_historicas (tenant_id, fotografia_id, id_externo, origem, antes, depois,
+    versao_permissoes, usuario_id)
+SELECT $1, $2, m.id_externo, 'validacao_lote', a.retrato, m.retrato, $18::bigint,
+    $17::uuid
+FROM mudou m LEFT JOIN antes a ON a.id_externo = m.id_externo
+WHERE a.retrato IS DISTINCT FROM m.retrato
+)
+SELECT count(*)::bigint FROM mudou
 `
 
 type ValidarPermissoesEmLoteParams struct {
+	TenantID        pgtype.UUID
+	FotografiaID    pgtype.UUID
+	Ids             []string
 	MexeEspaco      bool
 	EspacoEstado    string
 	EspacoID        pgtype.UUID
@@ -1229,15 +1360,17 @@ type ValidarPermissoesEmLoteParams struct {
 	RestritaDirecao bool
 	ARevisar        pgtype.Bool
 	UsuarioID       pgtype.UUID
-	TenantID        pgtype.UUID
-	FotografiaID    pgtype.UUID
-	Ids             []string
+	Versao          int64
 }
 
 // Upsert só dos ids que existem na fotografia; dimensão sem "mexe" fica como estava (no insert, nao_identificada);
-// a_revisar nulo fica como estava.
+// a_revisar nulo fica como estava. No mesmo comando grava um evento por registro cujo retrato mudou (antes nulo =
+// não havia linha); falhou o evento, nada muda. Devolve quantos registros o upsert tocou.
 func (q *Queries) ValidarPermissoesEmLote(ctx context.Context, arg ValidarPermissoesEmLoteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, validarPermissoesEmLote,
+	row := q.db.QueryRow(ctx, validarPermissoesEmLote,
+		arg.TenantID,
+		arg.FotografiaID,
+		arg.Ids,
 		arg.MexeEspaco,
 		arg.EspacoEstado,
 		arg.EspacoID,
@@ -1252,14 +1385,11 @@ func (q *Queries) ValidarPermissoesEmLote(ctx context.Context, arg ValidarPermis
 		arg.RestritaDirecao,
 		arg.ARevisar,
 		arg.UsuarioID,
-		arg.TenantID,
-		arg.FotografiaID,
-		arg.Ids,
+		arg.Versao,
 	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const valoresDosFiltrosHistoricos = `-- name: ValoresDosFiltrosHistoricos :many

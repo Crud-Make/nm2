@@ -85,7 +85,7 @@ func (m *Modulo) Revisar(ctx context.Context, quem sessao.Identidade, foto pgtyp
 		if err != nil {
 			return err
 		}
-		if err := gravarDecisoes(ctx, q, quem, foto, ids, p); err != nil {
+		if err := gravarDecisoes(ctx, q, quem, foto, ids, p, v); err != nil {
 			return err
 		}
 		res = RevisaoGravada{Revisados: int64(len(ids)), VersaoPermissoes: v, ignorados: len(p.IDsExternos) - len(ids)}
@@ -109,7 +109,9 @@ func idsNaFotografia(ctx context.Context, q *db.Queries, tenant, foto pgtype.UUI
 	return ids, nil
 }
 
-func gravarDecisoes(ctx context.Context, q *db.Queries, quem sessao.Identidade, foto pgtype.UUID, ids []string, p PedidoRevisao) error {
+// gravarDecisoes grava a decisão e muda o a_revisar; o mesmo comando grava o evento de permissão de cada registro
+// mudado (versão nova v), então falhou o evento, a transação desfaz tudo.
+func gravarDecisoes(ctx context.Context, q *db.Queries, quem sessao.Identidade, foto pgtype.UUID, ids []string, p PedidoRevisao, v int64) error {
 	if len(ids) == 0 {
 		return nil
 	}
@@ -122,13 +124,15 @@ func gravarDecisoes(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 		return fmt.Errorf("gravar revisão: %w", err)
 	}
 	if p.Decisao == DecisaoLiberar {
-		if _, err := q.LiberarRevisao(ctx, db.LiberarRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids}); err != nil {
+		if _, err := q.LiberarRevisao(ctx, db.LiberarRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids,
+			Versao: v, UsuarioID: quem.UsuarioID}); err != nil {
 			return fmt.Errorf("liberar revisão: %w", err)
 		}
 		return nil
 	}
 	// manter_restrito volta o a_revisar: desfaz um liberar anterior (spec 094, Fase 2, revisão).
-	if _, err := q.RestringirRevisao(ctx, db.RestringirRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids}); err != nil {
+	if _, err := q.RestringirRevisao(ctx, db.RestringirRevisaoParams{TenantID: quem.TenantID, FotografiaID: foto, Ids: ids,
+		Versao: v, UsuarioID: quem.UsuarioID}); err != nil {
 		return fmt.Errorf("restringir revisão: %w", err)
 	}
 	return nil

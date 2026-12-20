@@ -93,7 +93,7 @@ func TestConsultaHistorica_IsolamentoEPermissao(t *testing.T) {
 	if n, err := q.ValidarPermissoesEmLote(ctx, lote); err != nil || n != 0 {
 		t.Fatalf("outro tenant validou %d permissões da fotografia do A (%v)", n, err)
 	}
-	lote.TenantID = a
+	lote.TenantID, lote.UsuarioID, lote.Versao = a, novoUsuario(t, pool, a), 1
 	if n, err := q.ValidarPermissoesEmLote(ctx, lote); err != nil || n != 2 {
 		t.Fatalf("validar em lote: %d (%v)", n, err)
 	}

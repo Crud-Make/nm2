@@ -15,8 +15,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// RotasPermissoes entrega a lista e a validação em lote das permissões, a reconciliação e a revisão dos sanitizados,
-// todas só do admin.
+// RotasPermissoes entrega a lista e a validação em lote das permissões, a trilha dos eventos de permissão, a
+// reconciliação e a revisão dos sanitizados, todas só do admin.
 func (m *Modulo) RotasPermissoes(v sessao.Validador) []rota.Rota {
 	adm := func(n int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(n, time.Minute), h)
@@ -28,6 +28,7 @@ func (m *Modulo) RotasPermissoes(v sessao.Validador) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: caminho + "reconciliacao", Handler: adm(12, m.reconciliarHTTP)},
 		{Metodo: http.MethodGet, Caminho: caminho + "revisao", Handler: adm(60, m.listarRevisaoHTTP)},
 		{Metodo: http.MethodPost, Caminho: caminho + "revisao", Handler: sessao.LimitarCorpo(65536, adm(30, m.revisarHTTP))},
+		{Metodo: http.MethodGet, Caminho: caminho + "permissoes/eventos", Handler: adm(60, m.listarEventosHTTP)},
 	}
 }
 
