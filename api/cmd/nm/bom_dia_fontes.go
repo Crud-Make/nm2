@@ -88,7 +88,7 @@ func (f fontesBomDia) Contar(ctx context.Context, tenant pgtype.UUID, agora time
 
 // temDados diz, por situação, se a fonte dela tem dado no tenant.
 func (f fontesBomDia) temDados(ctx context.Context, tenant pgtype.UUID) (map[string]bool, error) {
-	temFunil, err := funil.FunilTemDados(ctx, f.pool, tenant)
+	temFunil, err := funil.TemDados(ctx, f.pool, tenant)
 	if err != nil {
 		return nil, err
 	}
