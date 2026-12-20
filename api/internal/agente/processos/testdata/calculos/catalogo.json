@@ -1,0 +1,24 @@
+[{"tipo":"previdenciario_atrasados","nome":"Atrasados do INSS desde a DIB","area":"previdenciario","versaoRegras":"2026-12-20","situacao":"vigente",
+ "grupos":[
+  {"chave":"processo","titulo":"Dados do processo","campos":[
+   {"chave":"data_ajuizamento","rotulo":"Data do ajuizamento","tipo":"data","obrigatorio":true},
+   {"chave":"data_citacao","rotulo":"Data da citação","tipo":"data","obrigatorio":true}]},
+  {"chave":"parametros","titulo":"Parâmetros","campos":[
+   {"chave":"dib","rotulo":"DIB","tipo":"data","obrigatorio":true},
+   {"chave":"data_final","rotulo":"Mês da conta","tipo":"mes","obrigatorio":true},
+   {"chave":"rmi","rotulo":"RMI","tipo":"moeda","obrigatorio":true},
+   {"chave":"natureza","rotulo":"Natureza do benefício","tipo":"opcao","obrigatorio":true,"padrao":"previdenciario","opcoes":[{"valor":"previdenciario","rotulo":"Previdenciário (INPC)"},{"valor":"assistencial","rotulo":"Assistencial/BPC-LOAS (IPCA-E; sem 13º)"}]}]},
+  {"chave":"criterios","titulo":"Critérios","campos":[
+   {"chave":"regime_pos_ago2025","rotulo":"Regime depois de ago./2025","tipo":"opcao","obrigatorio":true,"padrao":"manual_cjf_2026","fonte":"Manual de Cálculos da JF 2026","opcoes":[{"valor":"manual_cjf_2026","rotulo":"Manual CJF 2026: INPC + taxa legal-INPC"},{"valor":"selic","rotulo":"Manter SELIC"},{"valor":"ipca_2","rotulo":"IPCA + 2% limitado à SELIC"}]},
+   {"chave":"termo_inicial_juros","rotulo":"Termo inicial dos juros","tipo":"opcao","obrigatorio":true,"padrao":"citacao","fonte":"Súmula 204 do STJ","opcoes":[{"valor":"citacao","rotulo":"Citação"},{"valor":"outra_data","rotulo":"Outra data do título"},{"valor":"sem_juros","rotulo":"Sem juros"}]},
+   {"chave":"data_termo_juros","rotulo":"Data do termo dos juros","tipo":"data","obrigatorio":false,"condicao":{"campo":"termo_inicial_juros","valores":["outra_data"]}},
+   {"chave":"mes_dib_final","rotulo":"Mês da DIB e mês final","tipo":"opcao","obrigatorio":true,"padrao":"pro_rata","opcoes":[{"valor":"pro_rata","rotulo":"Pro rata dias/30"},{"valor":"integral","rotulo":"Integral"}]},
+   {"chave":"primeiro_reajuste","rotulo":"1º reajuste","tipo":"opcao","obrigatorio":true,"padrao":"pro_rata","opcoes":[{"valor":"pro_rata","rotulo":"Pro rata pela Portaria"},{"valor":"inpc_cheio","rotulo":"INPC cheio"}]},
+   {"chave":"desconto_recebidos","rotulo":"Desconto de valores recebidos","tipo":"opcao","obrigatorio":true,"padrao":"mes_a_mes","fonte":"Tema 1.207 do STJ","opcoes":[{"valor":"mes_a_mes","rotulo":"Mês a mês, limitado"},{"valor":"global","rotulo":"Global"}]},
+   {"chave":"honorarios_percentual","rotulo":"Honorários sucumbenciais (%)","tipo":"decimal","obrigatorio":false},
+   {"chave":"honorarios_marco","rotulo":"Marco dos honorários","tipo":"opcao","obrigatorio":false,"padrao":"sentenca","fonte":"Súmula 111 do STJ","opcoes":[{"valor":"sentenca","rotulo":"Sentença"},{"valor":"acordao","rotulo":"Acórdão de reforma"}]},
+   {"chave":"renuncia_excedente_rpv","rotulo":"Renúncia ao excedente da RPV","tipo":"booleano","obrigatorio":false,"padrao":false},
+   {"chave":"titulo_fixou","rotulo":"O título fixou outro critério?","tipo":"booleano","obrigatorio":false,"padrao":false},
+   {"chave":"titulo_indice","rotulo":"Índice fixado no título","tipo":"opcao","obrigatorio":false,"condicao":{"campo":"titulo_fixou","valores":["true"]},"opcoes":[{"valor":"inpc","rotulo":"INPC"},{"valor":"ipca_e","rotulo":"IPCA-E"},{"valor":"tr","rotulo":"TR"},{"valor":"selic","rotulo":"SELIC"}]},
+   {"chave":"titulo_juros_am","rotulo":"Juros do título (% ao mês)","tipo":"decimal","obrigatorio":false,"condicao":{"campo":"titulo_fixou","valores":["true"]}}]},
+  {"chave":"observacoes","titulo":"Observações","campos":[{"chave":"observacoes","rotulo":"Observações para o Caco","tipo":"texto","obrigatorio":false,"maximo":"4000"}]}]}]

@@ -27,9 +27,10 @@ const papelDaEscrita = sessao.Atendente
 
 // Equipe é o agente de Processos respondendo à equipe (spec 063, partes B e C), separado do agente dos eventos.
 type Equipe struct {
-	pool    *pgxpool.Pool
-	modelo  ia.Modelo
-	redacao *redacao // nil: sem redigir_documento
+	pool     *pgxpool.Pool
+	modelo   ia.Modelo
+	redacao  *redacao  // nil: sem redigir_documento
+	calculos *calculos // nil: sem as ferramentas de cálculo (spec 094)
 }
 
 // NovaEquipe recebe o pool e o modelo da plataforma.
@@ -38,27 +39,46 @@ func NovaEquipe(pool *pgxpool.Pool, m ia.Modelo) *Equipe { return &Equipe{pool: 
 // ResponderEquipe responde com os processos do tenant de quem perguntou; pedido de escrita volta como Acao, sem gravar.
 func (e *Equipe) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	v := &vez{e: e, p: p}
-	r, err := equipe.Rodar(ctx, e.modelo, equipe.Pedir(promptEquipe, e.ferramentas(), p), v.chamar)
+	r, err := equipe.Rodar(ctx, e.modelo, equipe.Pedir(e.prompt(), e.ferramentas(), p), v.chamar)
 	r.Acao = v.acao
+	if err == nil {
+		r.Texto = v.conferido.guardar(ctx, v.p.Quem.TenantID, r.Texto)
+	}
 	return r, err
 }
 
-// ferramentas são as do Processos mais redigir_documento quando o Caco da Produção está ligado.
-func (e *Equipe) ferramentas() []ia.Ferramenta {
-	if e.redacao == nil {
-		return FerramentasDaEquipe
+// prompt é o do Processos mais as regras dos cálculos quando eles estão ligados.
+func (e *Equipe) prompt() string {
+	if e.calculos == nil {
+		return promptEquipe
 	}
-	return append(slices.Clone(FerramentasDaEquipe), RedigirDocumento)
+	return promptEquipe + promptCalculos
+}
+
+// ferramentas são as do Processos mais redigir_documento e os cálculos quando cada um está ligado.
+func (e *Equipe) ferramentas() []ia.Ferramenta {
+	fs := slices.Clone(FerramentasDaEquipe)
+	if e.redacao != nil {
+		fs = append(fs, RedigirDocumento)
+	}
+	if e.calculos != nil {
+		fs = append(fs, FerramentasDeCalculo...)
+	}
+	return fs
 }
 
 // vez guarda a ação proposta numa resposta: uma só.
 type vez struct {
-	e    *Equipe
-	p    equipe.Pedido
-	acao *equipe.Acao
+	e         *Equipe
+	p         equipe.Pedido
+	acao      *equipe.Acao
+	conferido conferencia // os números que as ferramentas de cálculo devolveram nesta resposta
 }
 
 func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	if r, tratada := v.chamarCalculo(ctx, ch); tratada {
+		return r
+	}
 	switch ch.Nome {
 	case BuscarProcessos.Nome:
 		return v.buscar(ctx, ch)

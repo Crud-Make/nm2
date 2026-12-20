@@ -78,9 +78,16 @@ func prazoAberto(f processo.Ficha, id string) (processo.Prazo, string) {
 
 // ExecutarAcao roda a ação aceita com a identidade de quem aceitou: valida e confere o papel de novo antes de gravar.
 func (e *Equipe) ExecutarAcao(ctx context.Context, quem sessao.Identidade, ac equipe.Acao) (string, error) {
-	if ac.Tipo != AcaoConcluirPrazo {
-		return "", fmt.Errorf("processos: ação desconhecida %q", ac.Tipo)
+	switch ac.Tipo {
+	case AcaoConcluirPrazo:
+		return e.executarConcluir(ctx, quem, ac)
+	case AcaoAnexarCalculo:
+		return e.executarAnexar(ctx, quem, ac)
 	}
+	return "", fmt.Errorf("processos: ação desconhecida %q", ac.Tipo)
+}
+
+func (e *Equipe) executarConcluir(ctx context.Context, quem sessao.Identidade, ac equipe.Acao) (string, error) {
 	if !quem.Papel.Alcanca(papelDaEscrita) {
 		return "", ErrSemPermissao
 	}
