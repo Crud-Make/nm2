@@ -21,10 +21,12 @@ var descricoes = map[string]descricaoSerie{
 	motor.SerieTaxaLegal: {"Taxa legal (Res. CMN 5.171/2024), % a.m.", "29543"},
 }
 
-// pedido é um trecho de meses [de, ate] de uma série.
+// pedido é um trecho de meses [de, ate] de uma série; o opcional só falta de verdade se algum saldo usar o mês,
+// e aí quem acusa é o Atualizar.
 type pedido struct {
-	serie   string
-	de, ate mes
+	serie    string
+	de, ate  mes
+	opcional bool
 }
 
 // faltas junta os meses sem valor por série, para um só ErroDeIndices (regra geral 4).
@@ -62,7 +64,9 @@ func (t *Tabela) ler(ctx context.Context, l motor.Leitor, pedidos []pedido) erro
 		for m := p.de; m <= p.ate; m++ {
 			v, ok := lidos[m.String()]
 			if !ok || t.parcial(p.serie, m) {
-				falta.anotar(p.serie, m)
+				if !p.opcional {
+					falta.anotar(p.serie, m)
+				}
 				continue
 			}
 			t.valores[p.serie][m] = v

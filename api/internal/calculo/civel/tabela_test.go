@@ -187,3 +187,21 @@ func TestIPCAETrimestralFalta(t *testing.T) {
 		t.Fatalf("erro = %v, quer IPCA-E 2026-10 e 2026-11 faltando", err)
 	}
 }
+
+func TestIndiceAntesDosJurosSoQuandoUsado(t *testing.T) {
+	l := leitorFalso{motor.SerieSELIC: constante("0.5", data("2020-01-01"), data("2020-06-01"))}
+	s := Saldo{Valor: rat("1000"), InicioCorrecao: data("2020-01-01"), InicioJuros: data("2020-01-01")}
+	tab, err := Carregar(context.Background(), l, data("2020-01-01"), data("2020-07-01"), Criterios{})
+	if err != nil {
+		t.Fatalf("Carregar sem INPC, com correção e juros juntos: %v", err)
+	}
+	if _, err := tab.Atualizar(s, data("2020-07-01")); err != nil {
+		t.Fatalf("Atualizar: %v", err)
+	}
+	s.InicioJuros = data("2020-03-01")
+	_, err = tab.Atualizar(s, data("2020-07-01"))
+	var ei *motor.ErroDeIndices
+	if !errors.As(err, &ei) || ei.Faltando[0].Serie != motor.SerieINPC || len(ei.Faltando[0].Meses) != 2 {
+		t.Fatalf("erro = %v, quer INPC 2020-01 e 2020-02 faltando", err)
+	}
+}
