@@ -64,7 +64,10 @@ Etapa complementar da Fase 2 (item 5): o que passou a ser pego (`conferir_lacuna
 - **Nome sem gatilho** (`conferir_nome.go`): toda palavra com maiúscula fora do começo da frase, e a primeira da frase
   seguida de verbo de responsável ("Joana cuida", "Pedro ficou"), tem de estar no dicionário: palavras de todo texto
   devolvido (responsáveis, espaços, listas, status, clientes, títulos), da pergunta, as palavras comuns e as do CACO
-  (ClickUp, NM, INSS…). "com Ana Souza e Joana" confere os dois nomes.
+  (ClickUp, NM, INSS…). "com Ana Souza e Joana" confere os dois nomes. Nome em posição de responsável (sujeito antes de
+  verbo de responsável, "responsável pela c09 é", "é do <nome>." no fim da frase, "está com") só vale contra os
+  responsáveis devolvidos, nunca contra título ou lista (auditoria da Fase 2 complementar: "Joana cuida disso" com Joana
+  só no título e "com Marcos" com a lista "Equipe Marcos" passavam).
 - **"com <palavra>"**: palavra de espaço, pasta, lista, status, prioridade ou rótulo de grupo devolvido não é nome
   ("com Protocolo pendente" passa); verbo comum depois de "e" encerra o nome.
 - **Prazo** (`conferir_prazo.go`): dia da semana com "-feira" ou depois de "vence", "até", "na", "próxima" (a próxima
@@ -81,8 +84,10 @@ O que a conferência **não garante** (é heurística por palavras, não leitura
 - frase que cita um número devolvido no papel certo mas com sentido errado ("12 estão vencidas" quando 12 é o total
   da Ana) passa, se o número for uma contagem devolvida;
 - conta com outro formato ("a Ana tem quase um terço", "metade", média, razão "1 para 2") não é lida como conta;
-- nome sem maiúscula e sem gatilho ("joana cuida disso") escapa; nome que aparece num título ou cliente devolvido
-  passa como responsável se vier sem gatilho; só uma palavra do nome precisa estar no dicionário ("Souza" sozinha passa);
+- nome sem maiúscula e sem gatilho ("joana cuida disso") escapa; "é do <nome>" no meio da frase ("A c01 é do Marcos,
+  que vence amanhã") não é lido como responsável; só uma palavra do nome precisa estar no dicionário ("Souza" sozinha
+  passa); rótulo só protege a frase se vier inteiro ou pelo começo ("Marcos tem 2 tarefas" com Marcos só na lista é
+  recusada, falha segura);
 - palavra comum com maiúscula no meio da frase que não está no dicionário troca a resposta (falha segura);
 - prazo por data por extenso ("vinte e três de dezembro"), "dia 25", "daqui a duas semanas" e "semana passada" não
   são conferidos;
