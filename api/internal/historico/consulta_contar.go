@@ -73,7 +73,7 @@ func (m *Modulo) Contar(ctx context.Context, quem sessao.Identidade, c Consulta)
 	if c.Base == BaseHistorico {
 		return m.contarHistorico(ctx, quem, c, foto, esc)
 	}
-	linhas, err := m.carregarAtual(ctx, quem)
+	linhas, err := m.carregarAtual(ctx, quem, esc)
 	if err != nil {
 		return Contagem{}, err
 	}

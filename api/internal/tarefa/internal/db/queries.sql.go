@@ -11809,7 +11809,7 @@ func (q *Queries) TarefasAbertasDaSprint(ctx context.Context, arg TarefasAbertas
 const tarefasAtuaisDoClickUp = `-- name: TarefasAtuaisDoClickUp :many
 SELECT m.id_externo, t.descricao AS titulo, e.nome AS espaco, coalesce(p.nome, '')::text AS pasta, l.nome AS lista,
        coalesce(s.nome, t.status)::text AS status, t.prioridade, t.prazo, t.atualizada_em, t.id AS tarefa_id,
-       e.id AS espaco_id, e.privado,
+       e.id AS espaco_id, e.privado, t.cliente_id,
        coalesce((SELECT array_agg(u.nome ORDER BY u.nome) FROM tarefas_responsaveis r
                  JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
                  WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id), '{}')::text[] AS responsaveis
@@ -11848,12 +11848,14 @@ type TarefasAtuaisDoClickUpRow struct {
 	TarefaID     pgtype.UUID
 	EspacoID     pgtype.UUID
 	Privado      bool
+	ClienteID    pgtype.UUID
 	Responsaveis []string
 }
 
 // As tarefas de hoje vindas do ClickUp (pelo mapa) que a pessoa vê: não arquivadas, fora da lixeira e de espaço,
 // pasta e lista não arquivados; espaço privado só para membro ou ve_privados. Status pelo status_tarefa, senão o
-// simples; pasta vazia quando a lista está direto no espaço.
+// simples; pasta vazia quando a lista está direto no espaço. cliente_id vai para o historico tirar o cliente travado
+// de quem não é admin (spec 094, Fase 2), com o mesmo escopo do hash do cursor.
 func (q *Queries) TarefasAtuaisDoClickUp(ctx context.Context, arg TarefasAtuaisDoClickUpParams) ([]TarefasAtuaisDoClickUpRow, error) {
 	rows, err := q.db.Query(ctx, tarefasAtuaisDoClickUp, arg.TenantID, arg.VePrivados, arg.UsuarioID)
 	if err != nil {
@@ -11876,6 +11878,7 @@ func (q *Queries) TarefasAtuaisDoClickUp(ctx context.Context, arg TarefasAtuaisD
 			&i.TarefaID,
 			&i.EspacoID,
 			&i.Privado,
+			&i.ClienteID,
 			&i.Responsaveis,
 		); err != nil {
 			return nil, err

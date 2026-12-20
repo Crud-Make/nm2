@@ -11,8 +11,9 @@ import (
 )
 
 // carregarAtual lê numa só chamada as tarefas de hoje vindas do ClickUp que a pessoa vê (base atual, cenário 21);
-// filtro, agrupamento e página são os mesmos da base histórica, em Go.
-func (m *Modulo) carregarAtual(ctx context.Context, quem sessao.Identidade) ([]linhaConsulta, error) {
+// filtro, agrupamento e página são os mesmos da base histórica, em Go. Quem não é admin não vê tarefa de cliente
+// travado (spec 094, Fase 2), pelo esc.travados que também entra no hash do cursor.
+func (m *Modulo) carregarAtual(ctx context.Context, quem sessao.Identidade, esc escopo) ([]linhaConsulta, error) {
 	if m.fontes.TarefasAtuais == nil {
 		return nil, fmt.Errorf("tarefas atuais: fonte não ligada")
 	}
@@ -21,6 +22,11 @@ func (m *Modulo) carregarAtual(ctx context.Context, quem sessao.Identidade) ([]l
 	atuais, err := m.fontes.TarefasAtuais(ctx, quem)
 	if err != nil {
 		return nil, fmt.Errorf("tarefas atuais: %w", err)
+	}
+	if !esc.admin {
+		atuais = slices.DeleteFunc(atuais, func(a RegistroAtual) bool {
+			return a.ClienteID.Valid && slices.Contains(esc.travados, a.ClienteID)
+		})
 	}
 	return linhasAtuais(atuais), nil
 }
