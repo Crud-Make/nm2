@@ -81,3 +81,19 @@ func TestIntegrado_SemFerramentaNuncaNumero(t *testing.T) {
 	}
 	trocada(t, got, rs, FalhaSemConsulta)
 }
+
+// Pela ferramenta, com o módulo de verdade: a base atual sem área recusa a equipe sem número, e o chute do modelo
+// é trocado; o admin conta (QA da Fase 2 complementar: antes só recusa() era testada direto).
+func TestIntegrado_BaseAtualRestritaPelaFerramenta(t *testing.T) {
+	a := novoAmbiente(t)
+	entrada := `{"entidade":"clickup_tarefa","base":"atual"}`
+	got, rs := a.perguntar(t, a.atendente, "quantas tarefas temos hoje?", chamar(ContarRegistros.Nome, entrada),
+		texto("Hoje são 3 tarefas."))
+	if rs[0].Motivo != MotivoConsultaInvalida || rs[0].Total != nil || strings.Contains(got, "3") {
+		t.Fatalf("equipe na base atual: %q %+v", got, rs[0])
+	}
+	_, rs = a.perguntar(t, a.admin, "quantas tarefas temos hoje?", chamar(ContarRegistros.Nome, entrada), texto("Hoje é 1 tarefa."))
+	if rs[0].Total == nil || *rs[0].Total != 1 {
+		t.Fatalf("admin na base atual: %+v", rs[0])
+	}
+}

@@ -125,6 +125,9 @@ func (a *ambiente) fontes() historico.Fontes {
 			}
 			return out, nil
 		},
+		TarefasAtuais: func(context.Context, sessao.Identidade) ([]historico.RegistroAtual, error) {
+			return []historico.RegistroAtual{{IDExterno: "hoje1", Titulo: "Tarefa sintética de hoje"}}, nil
+		},
 		EspacosVisiveis:  func(context.Context, sessao.Identidade) ([]pgtype.UUID, error) { return []pgtype.UUID{a.visivel}, nil },
 		ClientesTravados: func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return nil, nil },
 		ClientesValidos:  func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return []pgtype.UUID{}, nil },
