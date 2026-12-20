@@ -11,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // AuditarPastaDrive confere ao vivo quantos arquivos de uma pasta do Drive estão na base (spec 089).
@@ -29,6 +30,10 @@ func (a *Agente) chamarAuditoria(ctx context.Context, c ia.Chamada, p equipe.Ped
 	var e struct{ Pasta string }
 	if json.Unmarshal(c.Entrada, &e) != nil || strings.TrimSpace(e.Pasta) == "" || utf8.RuneCountInString(e.Pasta) > 500 {
 		return equipe.Recusar(ctx, c.Nome, t, "Informe o link ou o id da pasta do Drive."), false
+	}
+	if p.Quem.Papel != sessao.Admin { // a auditoria lista os arquivos da pasta e as fontes de toda área (spec 092, regra 1)
+		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		return ia.Resultado{Conteudo: "Sem acesso: a auditoria de pasta do Drive é só da direção.", Erro: true}, false
 	}
 	ctx, cancelar := context.WithTimeout(ctx, limiteAuditoria)
 	defer cancelar()

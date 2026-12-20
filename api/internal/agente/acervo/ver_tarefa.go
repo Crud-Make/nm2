@@ -31,6 +31,9 @@ type TarefaPorIDBase func(ctx context.Context, tenant pgtype.UUID, id string) (a
 // ErrTarefaNaoEncontrada é o ID que não está no NM nem no acervo do tenant.
 var ErrTarefaNaoEncontrada = errors.New("acervo: tarefa não encontrada no NM nem no acervo")
 
+// ErrTarefaSemAcesso é a tarefa que só está em fonte de área que quem pede não tem (spec 092, regra 1).
+var ErrTarefaSemAcesso = errors.New("acervo: tarefa só em fonte sem acesso")
+
 // idDeTarefa é o ID do ClickUp como o marcador do export o aceita (controladoria/clickup_ler.go:21), até 40 caracteres.
 var idDeTarefa = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 
@@ -52,6 +55,10 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	ctx, cancelar := context.WithTimeout(ctx, limiteVerTarefa)
 	defer cancelar()
 	r, err := base(daDirecao(ctx, p.Quem), t, id) // o texto do acervo só das fontes que quem pede vê (spec 092)
+	if errors.Is(err, ErrTarefaSemAcesso) {       // nada do conteúdo nem da fonte
+		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		return ia.Resultado{Conteudo: "Sem acesso: a tarefa " + id + " está em material de uma área que você não tem.", Erro: true}, false
+	}
 	if errors.Is(err, ErrTarefaNaoEncontrada) {
 		naoAchada := map[string]string{"id": id, "resultado": "tarefa " + id + " não encontrada no NM nem no acervo"}
 		return equipe.Devolver(ctx, c.Nome, t, naoAchada, nil, ""), false
