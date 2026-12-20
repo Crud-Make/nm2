@@ -833,3 +833,13 @@ FROM donos d
 WHERE COALESCE(d.advogado_id, (SELECT id FROM adm)) IS NOT NULL
 ORDER BY 1, d.data, d.ref_id
 LIMIT 2000;
+
+-- name: LerConsultaEstruturada :one
+-- Spec 094: a chave da consulta estruturada; sem linha de config, desligada.
+SELECT coalesce((SELECT c.consulta_estruturada FROM caco_config c WHERE c.tenant_id = sqlc.arg(tenant_id)), false)::boolean;
+
+-- name: TrocarConsultaEstruturada :one
+-- Spec 094: liga ou desliga a chave (upsert, repetir é idempotente) e devolve o valor gravado.
+INSERT INTO caco_config (tenant_id, consulta_estruturada) VALUES (sqlc.arg(tenant_id), sqlc.arg(ligada))
+ON CONFLICT (tenant_id) DO UPDATE SET consulta_estruturada = EXCLUDED.consulta_estruturada
+RETURNING consulta_estruturada;

@@ -1677,6 +1677,18 @@ func (q *Queries) LerCacoConfig(ctx context.Context, tenantID pgtype.UUID) (LerC
 	return i, err
 }
 
+const lerConsultaEstruturada = `-- name: LerConsultaEstruturada :one
+SELECT coalesce((SELECT c.consulta_estruturada FROM caco_config c WHERE c.tenant_id = $1), false)::boolean
+`
+
+// Spec 094: a chave da consulta estruturada; sem linha de config, desligada.
+func (q *Queries) LerConsultaEstruturada(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, lerConsultaEstruturada, tenantID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const lerCriadoParaTurno = `-- name: LerCriadoParaTurno :one
 SELECT a.ligado, a.modo_assistido, (a.arquivado_em IS NOT NULL)::bool AS arquivado, a.nome::text AS nome, v.id AS versao_id,
        v.numero AS versao, v.instrucoes, v.palavras_passagem
@@ -2928,6 +2940,25 @@ SELECT pg_advisory_xact_lock(hashtextextended('agentes_criados:' || $1::uuid::te
 func (q *Queries) TravarCriados(ctx context.Context, tenantID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, travarCriados, tenantID)
 	return err
+}
+
+const trocarConsultaEstruturada = `-- name: TrocarConsultaEstruturada :one
+INSERT INTO caco_config (tenant_id, consulta_estruturada) VALUES ($1, $2)
+ON CONFLICT (tenant_id) DO UPDATE SET consulta_estruturada = EXCLUDED.consulta_estruturada
+RETURNING consulta_estruturada
+`
+
+type TrocarConsultaEstruturadaParams struct {
+	TenantID pgtype.UUID
+	Ligada   bool
+}
+
+// Spec 094: liga ou desliga a chave (upsert, repetir é idempotente) e devolve o valor gravado.
+func (q *Queries) TrocarConsultaEstruturada(ctx context.Context, arg TrocarConsultaEstruturadaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trocarConsultaEstruturada, arg.TenantID, arg.Ligada)
+	var consulta_estruturada bool
+	err := row.Scan(&consulta_estruturada)
+	return consulta_estruturada, err
 }
 
 const verConsulta = `-- name: VerConsulta :one

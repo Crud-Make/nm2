@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 import { Button } from "@/ui/button";
 
 import {
@@ -20,6 +22,8 @@ export function CartaoGoogle(p: {
   s: ServicoGoogle;
   admin: boolean;
   resultado?: "ok" | "erro";
+  // histórico do ClickUp (feature historico, spec 094), montado pela rota
+  historico?: ReactNode;
 }) {
   const nome = NOMES[p.s];
   const gmail = useServicoGoogle(p.s);
@@ -71,7 +75,7 @@ export function CartaoGoogle(p: {
         </div>
       </div>
       {p.s === "drive" && d?.conectada === true && <SituacaoDrive />}
-      {p.s === "drive" && p.admin && d?.conectada === true && <AcervoDoDrive />}
+      {p.s === "drive" && p.admin && d?.conectada === true && <AcervoDoDrive historico={p.historico} />}
       {p.resultado === "ok" && (
         <p role="status" className="mt-2 text-sm">
           {nome} conectado.

@@ -264,3 +264,29 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
 ORDER BY array_position(sqlc.arg(ids)::text[], t.tarefa_id), f.nome, t.posicao
 LIMIT sqlc.arg(k);
+
+-- Spec 094 (consulta estruturada do Caco): o que o módulo historico lê do acervo.
+
+-- name: FontesDasTarefas :many
+-- Para cada ID do ClickUp, as fontes não arquivadas com trecho dele na versão ativa que a pessoa da equipe pode ver:
+-- os mesmos filtros de direção e área da BuscarTrechos sem agente (a equipe vê as internas). Caminho = nome_arquivo.
+SELECT DISTINCT t.tarefa_id::text AS tarefa_id, f.nome AS fonte_nome, coalesce(f.nome_arquivo, '')::text AS caminho
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND t.tarefa_id = ANY(@ids::text[])
+  AND (@direcao::boolean OR NOT f.restrita_direcao)
+  AND (@direcao::boolean OR cardinality(f.areas) = 0 OR f.areas && @areas::text[])
+ORDER BY 1, 2;
+
+-- name: TarefasNoAcervo :many
+-- Reconciliação (admin): por tarefa_id, se há trecho da versão ativa em fonte não arquivada, se só há em fonte
+-- arquivada, e os nomes das fontes.
+SELECT t.tarefa_id::text AS tarefa_id,
+       bool_or(f.estado <> 'arquivada')::boolean AS ativo,
+       bool_and(f.estado = 'arquivada')::boolean AS so_arquivada,
+       array_agg(DISTINCT f.nome ORDER BY f.nome)::text[] AS fontes
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = @tenant_id AND t.tarefa_id IS NOT NULL
+GROUP BY t.tarefa_id
+ORDER BY t.tarefa_id;

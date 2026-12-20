@@ -281,16 +281,17 @@ type CacoAvaliaco struct {
 }
 
 type CacoConfig struct {
-	TenantID       pgtype.UUID
-	Ligado         bool
-	HoraInicio     int16
-	HoraFim        int16
-	UltimaRodadaEm pgtype.Timestamptz
-	TetoNivel      int16
-	SuspensoEm     pgtype.Timestamptz
-	SuspensoPor    pgtype.UUID
-	RetomadoPor    pgtype.UUID
-	MotivoRetomada pgtype.Text
+	TenantID            pgtype.UUID
+	Ligado              bool
+	HoraInicio          int16
+	HoraFim             int16
+	UltimaRodadaEm      pgtype.Timestamptz
+	TetoNivel           int16
+	SuspensoEm          pgtype.Timestamptz
+	SuspensoPor         pgtype.UUID
+	RetomadoPor         pgtype.UUID
+	MotivoRetomada      pgtype.Text
+	ConsultaEstruturada bool
 }
 
 type CacoFerramentasFeita struct {
@@ -697,15 +698,21 @@ type Consulta struct {
 }
 
 type ConsultasAgenteInterno struct {
-	TenantID   pgtype.UUID
-	ID         pgtype.UUID
-	UsuarioID  pgtype.UUID
-	Ferramenta string
-	Resultado  string
-	Itens      int32
-	Fontes     []string
-	CriadaEm   pgtype.Timestamptz
-	Motivo     pgtype.Text
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Ferramenta   string
+	Resultado    string
+	Itens        int32
+	Fontes       []string
+	CriadaEm     pgtype.Timestamptz
+	Motivo       pgtype.Text
+	Origem       pgtype.Text
+	FotografiaID pgtype.UUID
+	Parametros   []byte
+	Base         pgtype.Text
+	Total        pgtype.Int4
+	Assinatura   pgtype.Text
 }
 
 type ConsultasConhecimento struct {
@@ -1200,6 +1207,30 @@ type FormulariosEnvio struct {
 	TarefaID     pgtype.UUID
 	IpHash       []byte
 	CriadoEm     pgtype.Timestamptz
+}
+
+type FotografiaHistorica struct {
+	TenantID          pgtype.UUID
+	ID                pgtype.UUID
+	Fonte             string
+	Entidade          string
+	NomeArquivo       string
+	DriveArquivoID    pgtype.Text
+	Md5               string
+	Sha256            string
+	TamanhoBytes      int64
+	Linhas            int32
+	IdsDistintos      int32
+	Inventario        []byte
+	CaminhoOriginal   string
+	Estado            string
+	Referencia        bool
+	Motivo            pgtype.Text
+	CarregadaPor      pgtype.UUID
+	CarregadaEm       pgtype.Timestamptz
+	ValidadaPor       pgtype.UUID
+	ValidadaEm        pgtype.Timestamptz
+	ChaveIdempotencia pgtype.UUID
 }
 
 type FuncoesLigada struct {
@@ -1923,6 +1954,23 @@ type PerfisEscritum struct {
 	AtualizadoEm      pgtype.Timestamptz
 }
 
+type PermissaoRegistroHistorico struct {
+	TenantID        pgtype.UUID
+	FotografiaID    pgtype.UUID
+	IDExterno       string
+	EspacoEstado    string
+	EspacoID        pgtype.UUID
+	AreaEstado      string
+	Areas           []string
+	ClienteEstado   string
+	ClienteID       pgtype.UUID
+	DirecaoEstado   string
+	RestritaDirecao bool
+	ARevisar        bool
+	ValidadaPor     pgtype.UUID
+	ValidadaEm      pgtype.Timestamptz
+}
+
 type PesquisasProfunda struct {
 	ID                pgtype.UUID
 	TenantID          pgtype.UUID
@@ -2074,6 +2122,36 @@ type Recebimento struct {
 	CriadoEm               pgtype.Timestamptz
 	AtualizadoEm           pgtype.Timestamptz
 	PagoEm                 pgtype.Timestamptz
+}
+
+type RegistrosHistoricosClickup struct {
+	TenantID             pgtype.UUID
+	FotografiaID         pgtype.UUID
+	IDExterno            string
+	Linha                int32
+	Dados                []byte
+	HashLinhaOriginal    string
+	HashLinha            string
+	CamposSanitizados    []string
+	CamposAusentes       []string
+	ARevisar             bool
+	Titulo               pgtype.Text
+	Espaco               pgtype.Text
+	Pasta                pgtype.Text
+	Lista                pgtype.Text
+	StatusHistorico      pgtype.Text
+	PrioridadeHistorica  pgtype.Text
+	InicioTexto          pgtype.Text
+	InicioEm             pgtype.Timestamptz
+	PrazoTexto           pgtype.Text
+	PrazoEm              pgtype.Timestamptz
+	ArquivadaHistorico   pgtype.Text
+	MetadadosParciais    []byte
+	LinkOriginal         pgtype.Text
+	FonteOrigem          pgtype.Text
+	ValidacaoOperacional pgtype.Text
+	Responsaveis         []string
+	CriadoEm             pgtype.Timestamptz
 }
 
 type RegrasAutomacao struct {
@@ -2538,6 +2616,11 @@ type VersaoMinuta struct {
 	Conteudo  []byte
 	CriadaPor pgtype.UUID
 	CriadaEm  pgtype.Timestamptz
+}
+
+type VersaoPermissoesHistoricas struct {
+	TenantID pgtype.UUID
+	Versao   int64
 }
 
 type VersoesAgente struct {

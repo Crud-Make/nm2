@@ -692,6 +692,51 @@ func (q *Queries) GravarConsultaAgenteInterno(ctx context.Context, arg GravarCon
 	return err
 }
 
+const gravarConsultaRastreada = `-- name: GravarConsultaRastreada :exec
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes, motivo,
+                                      origem, fotografia_id, parametros, base, total, assinatura)
+VALUES ($1, $2, $3, $4, $5,
+        $6::text[], $7, $8, $9, $10,
+        $11, $12, $13)
+`
+
+type GravarConsultaRastreadaParams struct {
+	TenantID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	Ferramenta   string
+	Resultado    string
+	Itens        int32
+	Fontes       []string
+	Motivo       pgtype.Text
+	Origem       pgtype.Text
+	FotografiaID pgtype.UUID
+	Parametros   []byte
+	Base         pgtype.Text
+	Total        pgtype.Int4
+	Assinatura   pgtype.Text
+}
+
+// Spec 094 ("Auditoria"): a consulta estruturada grava também a origem (caco ou http), a fotografia, os filtros
+// normalizados (só ids e valores do arquivo), a base, o total e a assinatura. Nunca a pergunta.
+func (q *Queries) GravarConsultaRastreada(ctx context.Context, arg GravarConsultaRastreadaParams) error {
+	_, err := q.db.Exec(ctx, gravarConsultaRastreada,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.Ferramenta,
+		arg.Resultado,
+		arg.Itens,
+		arg.Fontes,
+		arg.Motivo,
+		arg.Origem,
+		arg.FotografiaID,
+		arg.Parametros,
+		arg.Base,
+		arg.Total,
+		arg.Assinatura,
+	)
+	return err
+}
+
 const inserirCacoMemoria = `-- name: InserirCacoMemoria :one
 
 INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)

@@ -1,0 +1,84 @@
+package historico
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+type validadorFixo struct{ quem sessao.Identidade }
+
+func (v validadorFixo) Validar(context.Context, []byte) (sessao.Identidade, error) {
+	return v.quem, nil
+}
+
+func chamarConsulta(t *testing.T, a *ambienteConsulta, quem sessao.Identidade, metodo, caminho, corpo string, cookie bool) *httptest.ResponseRecorder {
+	t.Helper()
+	mux := http.NewServeMux()
+	for _, r := range a.m.RotasRegistros(validadorFixo{quem}) {
+		mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
+	}
+	req := httptest.NewRequestWithContext(t.Context(), metodo, caminho, strings.NewReader(corpo))
+	if cookie {
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "token"})
+	}
+	w := httptest.NewRecorder()
+	mux.ServeHTTP(w, req)
+	return w
+}
+
+func TestRotasRegistros(t *testing.T) {
+	a := novoAmbiente(t, 20)
+	corpo := `{"entidade":"clickup_tarefa","agruparPor":"responsavel"}`
+	if w := chamarConsulta(t, a, a.admin(), http.MethodPost, "/v1/historico/registros/contagem", corpo, false); w.Code != http.StatusUnauthorized {
+		t.Fatalf("sem sessão: %d", w.Code)
+	}
+	w := chamarConsulta(t, a, a.admin(), http.MethodPost, "/v1/historico/registros/contagem", corpo, true)
+	var cont Contagem
+	if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &cont) != nil || cont.Total != 20 || !cont.MultiValor {
+		t.Fatalf("contagem: %d %s", w.Code, w.Body)
+	}
+	if au := a.auditorias[len(a.auditorias)-1]; au.Origem != "http" || au.Resultado != "ok" || au.Total == nil || *au.Total != 20 {
+		t.Fatalf("auditoria: %+v", au)
+	}
+	w = chamarConsulta(t, a, a.equipe(), http.MethodPost, "/v1/historico/registros/lista", `{"entidade":"clickup_tarefa","filtros":{"espacos":["comer"]}}`, true)
+	if w.Code != http.StatusUnprocessableEntity || !strings.Contains(w.Body.String(), `"campo":"espacos"`) {
+		t.Fatalf("ambíguo: %d %s", w.Code, w.Body)
+	}
+	w = chamarConsulta(t, a, a.admin(), http.MethodPost, "/v1/historico/registros/lista", `{"entidade":"clickup_tarefa","cursor":"xyz"}`, true)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("cursor adulterado: %d", w.Code)
+	}
+	w = chamarConsulta(t, a, a.admin(), http.MethodGet, "/v1/historico/registros/valores-dos-filtros?entidade=clickup_tarefa", "", true)
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"responsaveis"`) {
+		t.Fatalf("valores: %d %s", w.Code, w.Body)
+	}
+	a.ligada = false
+	for _, r := range [][3]string{{http.MethodPost, "/v1/historico/registros/contagem", corpo},
+		{http.MethodPost, "/v1/historico/registros/lista", corpo},
+		{http.MethodGet, "/v1/historico/registros/valores-dos-filtros?entidade=clickup_tarefa", ""}} {
+		if w := chamarConsulta(t, a, a.admin(), r[0], r[1], r[2], true); w.Code != http.StatusNotFound {
+			t.Fatalf("desligada %s: %d", r[1], w.Code)
+		}
+	}
+}
+
+func TestAmbiguoSoComCandidatosPermitidos(t *testing.T) {
+	a := novoAmbiente(t, 20)
+	_, err := a.m.Contar(t.Context(), a.equipe(), Consulta{Entidade: EntidadeTarefa, Filtros: Filtros{Listas: []string{"prazo"}}})
+	amb, ok := err.(ErrFiltroAmbiguo)
+	if !ok || amb.Campo != "listas" || len(amb.Candidatos) == 0 {
+		t.Fatalf("esperado ambíguo com candidatos: %v", err)
+	}
+	permitidos := permitidosDe(a.visiveisAEquipe())["listas"]
+	for _, c := range amb.Candidatos {
+		if !strings.Contains(strings.Join(permitidos, "|"), c) {
+			t.Fatalf("candidato fora do permitido: %s", c)
+		}
+	}
+}

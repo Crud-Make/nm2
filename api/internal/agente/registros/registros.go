@@ -1,0 +1,152 @@
+// Package registros é o agente da consulta estruturada do Caco (spec 094): conta, lista e agrupa os registros da
+// fotografia histórica do ClickUp (ou da base atual) pelo módulo historico, só leitura, e responde só com o número
+// que a ferramenta devolveu, citando total e assinatura.
+package registros
+
+import (
+	"context"
+	"encoding/json"
+	"log/slog"
+	"slices"
+	"strings"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/historico"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+const prompt = `Você é o agente da consulta estruturada do escritório: conta, lista, filtra, agrupa e totaliza os
+registros das tarefas do ClickUp (a fotografia histórica conferida, ou a base atual do NM quando a pessoa pede "hoje").
+Todo número da resposta vem de contar_registros ou listar_registros nesta conversa; nunca estime, some de cabeça nem
+complete número. Cite o total, a fotografia (sha256 curto) e a assinatura que a ferramenta devolveu. Fale só dos
+registros que a ferramenta devolveu; nunca de registro que não veio. Nome de espaço, lista, status, prioridade ou
+responsável incerto: chame valores_dos_filtros e use o valor exato. Se a ferramenta disser que o nome é ambíguo,
+pergunte à pessoa qual dos candidatos ela quis; não escolha sozinho. Se disser que as permissões mudaram, refaça a
+consulta do início, sem cursor. Agrupado por responsável: explique que uma tarefa com vários responsáveis conta em
+cada um (multiValor), e que o total continua sendo de tarefas distintas. Pergunta que mistura contagem com assunto ou
+texto (ex.: "quantas falam de INSS"): avise que a consulta estruturada não filtra por texto e sugira perguntar o
+conteúdo ao acervo. Repasse todo aviso que a ferramenta devolveu. Lista longa: até 50 por página, peça a próxima com
+o cursor se a pessoa quiser mais. A base histórica e a atual nunca se misturam na mesma resposta.
+` + equipe.Regras
+
+// TextoDesligada é a resposta fixa com a chave desligada (cenário 33): nenhum número, nenhuma ferramenta.
+const TextoDesligada = "A consulta estruturada está desativada neste escritório: não posso dar contagem exata."
+
+// Historico é o módulo historico visto pelo agente (fronteira de quem usa).
+type Historico interface {
+	Contar(ctx context.Context, quem sessao.Identidade, c historico.Consulta) (historico.Contagem, error)
+	Listar(ctx context.Context, quem sessao.Identidade, c historico.Consulta) (historico.Pagina, error)
+	ValoresDosFiltros(ctx context.Context, quem sessao.Identidade, entidade, base string, fotografia pgtype.UUID) (historico.Valores, error)
+	Reconciliar(ctx context.Context, quem sessao.Identidade, fotografia pgtype.UUID, categoria, cursor string, tamanho int) (historico.Reconciliacao, error)
+	Ligada(ctx context.Context, tenant pgtype.UUID) (bool, error)
+}
+
+// Agente responde as perguntas de contagem e lista da equipe.
+type Agente struct {
+	h      Historico
+	modelo ia.Modelo
+}
+
+// New recebe o módulo historico e o modelo da plataforma.
+func New(h Historico, m ia.Modelo) *Agente { return &Agente{h: h, modelo: m} }
+
+// Ferramentas são as do papel: reconciliar_fotografia só entra para o admin.
+func Ferramentas(papel sessao.Papel) []ia.Ferramenta {
+	fs := []ia.Ferramenta{ContarRegistros, ListarRegistros, ValoresDosFiltros}
+	if papel == sessao.Admin {
+		fs = append(fs, ReconciliarFotografia)
+	}
+	return fs
+}
+
+// ResponderEquipe confere a chave a cada pedido (desligada ou ilegível: texto fixo, sem modelo nem ferramenta) e roda
+// o laço; os avisos que as ferramentas devolveram vão no fim se o modelo não os repetiu (guardrail, não só prompt).
+func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	if ligada, err := a.h.Ligada(ctx, p.Quem.TenantID); err != nil || !ligada {
+		if err != nil {
+			slog.WarnContext(ctx, "agente_interno.registros", "tenant_id", p.Quem.TenantID.String(), "erro", err)
+		}
+		return equipe.Resposta{Texto: TextoDesligada}, nil
+	}
+	var avisos []string
+	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas(p.Quem.Papel), p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		res, av := a.Chamar(ctx, p.Quem, c)
+		avisos = append(avisos, av...)
+		return res
+	})
+	if err == nil {
+		r.Texto = comAvisos(r.Texto, avisos)
+	}
+	return r, err
+}
+
+// comAvisos acrescenta ao texto cada aviso distinto que ainda não está nele.
+func comAvisos(texto string, avisos []string) string {
+	for _, av := range avisos {
+		if av != "" && !strings.Contains(texto, av) {
+			texto = strings.TrimSpace(texto) + "\n\n" + av
+		}
+	}
+	return texto
+}
+
+// Chamar roda uma ferramenta do domínio com a identidade de quem perguntou e devolve também os avisos dela.
+func (a *Agente) Chamar(ctx context.Context, quem sessao.Identidade, c ia.Chamada) (ia.Resultado, []string) {
+	switch c.Nome {
+	case ContarRegistros.Nome, ListarRegistros.Nome:
+		return a.consultar(ctx, quem, c)
+	case ValoresDosFiltros.Nome:
+		var e valores
+		if ler(c.Entrada, &e) != nil || e.Entidade != entidadeClickUp || !uuidOuVazio(e.FotografiaID) || !slices.Contains(bases, e.Base) {
+			return equipe.Recusar(ctx, c.Nome, quem.TenantID, "Entrada fora do esquema: entidade clickup_tarefa, base historico ou atual."), nil
+		}
+		v, err := a.h.ValoresDosFiltros(ctx, quem, e.Entidade, e.Base, uuidDe(e.FotografiaID))
+		return devolver(ctx, quem, c.Nome, nil, v, err)
+	case ReconciliarFotografia.Nome:
+		return a.reconciliar(ctx, quem, c), nil
+	}
+	return equipe.Recusar(ctx, equipe.Desconhecida, quem.TenantID, "Ferramenta desconhecida."), nil
+}
+
+func (a *Agente) consultar(ctx context.Context, quem sessao.Identidade, c ia.Chamada) (ia.Resultado, []string) {
+	var e consulta
+	listar := c.Nome == ListarRegistros.Nome
+	if ler(c.Entrada, &e) != nil || e.validar(listar) != nil {
+		return equipe.Recusar(ctx, c.Nome, quem.TenantID, "Entrada fora do esquema: confira os campos, os filtros e os valores permitidos."), nil
+	}
+	var hc historico.Consulta
+	if err := json.Unmarshal(c.Entrada, &hc); err != nil {
+		return equipe.Recusar(ctx, c.Nome, quem.TenantID, "Entrada fora do esquema."), nil
+	}
+	params, _ := json.Marshal(consulta{Entidade: e.Entidade, Base: e.Base, FotografiaID: e.FotografiaID, Filtros: e.Filtros,
+		AgruparPor: e.AgruparPor, Ordenar: e.Ordenar}) // sem cursor: o rastreio guarda só a consulta
+	if listar {
+		v, err := a.h.Listar(ctx, quem, hc)
+		return devolver(ctx, quem, c.Nome, params, v, err)
+	}
+	v, err := a.h.Contar(ctx, quem, hc)
+	return devolver(ctx, quem, c.Nome, params, v, err)
+}
+
+// reconciliar é só da direção: outro papel grava negada sem_acesso e não chama o módulo.
+func (a *Agente) reconciliar(ctx context.Context, quem sessao.Identidade, c ia.Chamada) ia.Resultado {
+	if quem.Papel != sessao.Admin {
+		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
+		return ia.Resultado{Conteudo: "A reconciliação é só da direção; diga isso à pessoa.", Erro: true}
+	}
+	var e reconciliacao
+	if ler(c.Entrada, &e) != nil || e.FotografiaID == "" || !uuidOuVazio(e.FotografiaID) || !slices.Contains(categorias, e.Categoria) ||
+		e.Tamanho < 0 || e.Tamanho > 100 || len(e.Cursor) > 1000 {
+		return equipe.Recusar(ctx, c.Nome, quem.TenantID, "Entrada fora do esquema: fotografiaId obrigatório, categoria e tamanho até 100.")
+	}
+	tamanho := e.Tamanho
+	if tamanho == 0 {
+		tamanho = 50
+	}
+	v, err := a.h.Reconciliar(ctx, quem, uuidDe(e.FotografiaID), e.Categoria, e.Cursor, tamanho)
+	r, _ := devolver(ctx, quem, c.Nome, nil, v, err)
+	return r
+}

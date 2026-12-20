@@ -298,3 +298,6 @@ overrides:
       decisoes_orquestrador: DecisaoOrquestrador
       tarefas_observaco: ObservacaoTarefa
       ligaco: Ligacao
+      fotografias_historica: FotografiaHistorica
+      permissoes_registros_historico: PermissaoRegistroHistorico
+      versoes_permissoes_historica: VersaoPermissoesHistoricas

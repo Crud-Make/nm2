@@ -5,8 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -25,15 +29,16 @@ Domínios:
 - comercial: funil, leads, etapas, mover lead de etapa.
 - atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema).
-- acervo: tudo que cita o ClickUp (o sistema antigo, diferente do ClickNM): tarefa, Espaço, lista ou comentário do ClickUp; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e-mails antigos já guardados na memória; e o Google Drive do escritório (link de pasta do Drive, pedido para importar ou inventariar uma pasta do Drive, "o drive conectado", arquivos e pastas do Drive).
-Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar tarefas.
+- acervo: conteúdo e significado do que está no ClickUp (o sistema antigo, diferente do ClickNM): o que diz uma tarefa, Espaço, lista ou comentário, o que foi feito num caso; uma tarefa específica pelo ID; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e-mails antigos já guardados na memória; e o Google Drive do escritório (link de pasta do Drive, pedido para importar ou inventariar uma pasta do Drive, "o drive conectado", arquivos e pastas do Drive).
+- registros: contar, listar, filtrar, agrupar ou totalizar as tarefas do ClickUp ("quantas", "quais tarefas", "liste as tarefas", "por responsável", "por status", "inventário", "total", "quantas vencem em"), mesmo citando o ClickUp; também a conferência da fotografia histórica com o NM. Pergunta que mistura contagem com assunto ("quantas tarefas da lista X falam de INSS") é registros.
+Se a mensagem diz "ClickUp", é acervo só quando pede o conteúdo ou o significado; para contar, listar ou agrupar, é registros.
 - email: a caixa de entrada do Gmail agora: e-mails, "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail.
 - controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.
 - leis: legislação: o que diz uma lei, artigo, código (CLT, CPC, Código Civil...), ou a Constituição.
 - jurisprudencia: como os tribunais decidem: súmula, precedente, julgado, acórdão, tema de repercussão geral, informativo do STF, STJ ou TST.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>}.`
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|registros|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>}.`
 
 var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
 
@@ -57,10 +62,51 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem) (stri
 		return "", resp.Uso, fmt.Errorf("classificador: ler resposta: %w", err)
 	}
 	switch saida.Dominio {
-	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioEmail, dominioControl, dominioLeis, dominioJurisp:
+	case dominioFinanceiro, dominioAnalise, dominioTarefas, dominioAgenda, dominioProcessos, dominioComercial, dominioAtend, dominioEnsino, dominioAcervo, dominioRegistros, dominioEmail, dominioControl, dominioLeis, dominioJurisp:
 		if saida.Confianca >= confiancaMinimaInterna {
 			return saida.Dominio, resp.Uso, nil
 		}
 	}
 	return dominioNenhum, resp.Uso, nil
+}
+
+// TextoContagemIndisponivel abre a resposta do acervo quando a pergunta de contagem chega com a consulta estruturada
+// desligada (spec 094, cenário 32): posto pelo código, não pelo prompt.
+const TextoContagemIndisponivel = "A consulta estruturada está desativada: não posso dar contagem exata. O que segue são " +
+	"trechos encontrados no acervo, uma amostra, não o total."
+
+// motivoDesligada é o motivo da recusa gravada quando registros vai ao acervo.
+const motivoDesligada = "consulta_estruturada_desligada"
+
+// ComConsultaEstruturada liga a chave da consulta estruturada (spec 094); sem ela, registros cai no acervo com aviso.
+func (n *Interno) ComConsultaEstruturada(ligada func(ctx context.Context, tenant pgtype.UUID) (bool, error)) *Interno {
+	n.consultaLigada = ligada
+	return n
+}
+
+// encaminhar manda registros ao acervo quando a chave está desligada, ilegível ou sem o agente: grava a recusa e
+// devolve indisponivel = true para a resposta sair com o aviso fixo. Os outros domínios passam como vieram.
+func (n *Interno) encaminhar(ctx context.Context, tenant pgtype.UUID, dominio string) (destino string, indisponivel bool) {
+	if dominio != dominioRegistros {
+		return dominio, false
+	}
+	if n.consultaLigada != nil && n.agentes.Registros != nil {
+		ligada, err := n.consultaLigada(ctx, tenant)
+		if err == nil && ligada {
+			return dominio, false
+		}
+		if err != nil {
+			slog.WarnContext(ctx, "agente_interno.consulta_estruturada", "tenant_id", tenant.String(), "erro", err)
+		}
+	}
+	equipe.Anotar(ctx, equipe.Registro{Ferramenta: "contar_registros", Resultado: equipe.ResultadoRecusada, Motivo: motivoDesligada})
+	return dominioAcervo, true
+}
+
+// comAvisoIndisponivel põe o aviso fixo no início do texto do acervo (uma vez só).
+func comAvisoIndisponivel(s saida) saida {
+	if !strings.HasPrefix(s.texto, TextoContagemIndisponivel) {
+		s.texto = strings.TrimSpace(TextoContagemIndisponivel + "\n\n" + s.texto)
+	}
+	return s
 }

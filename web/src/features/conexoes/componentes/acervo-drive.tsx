@@ -8,7 +8,8 @@ import { ValidacaoDoAcervo } from "./validacao-do-acervo";
 
 // spec 089: só admin e só com o Drive conectado; cada seção abre quando clicada e só então lê a API
 // spec 091: validação dos fragmentos e conferência por ID, lidas direto do PostgreSQL
-export function AcervoDoDrive() {
+// spec 094: o histórico do ClickUp vem de outra feature, montado pela rota
+export function AcervoDoDrive({ historico }: { historico?: ReactNode }) {
   return (
     <div className="mt-3 divide-y border-t">
       <Secao titulo="Auditoria de pasta">
@@ -26,6 +27,7 @@ export function AcervoDoDrive() {
       <Secao titulo="Consultas do Caco">
         <ConsultasDoCaco />
       </Secao>
+      {historico !== undefined && <Secao titulo="Histórico do ClickUp">{historico}</Secao>}
     </div>
   );
 }

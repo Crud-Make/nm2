@@ -40,6 +40,10 @@ chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame i
 Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
+Contagem: número que você tira dos trechos é "nos trechos encontrados", nunca o total de tarefas do escritório; os
+trechos são uma amostra. Para contar, listar ou agrupar tarefas existe a consulta estruturada: sugira a pessoa
+perguntar a contagem por ela. Os números de auditar_acervo e estado_drive são de arquivos e trechos indexados, não de
+tarefas.
 ` + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
@@ -194,6 +198,7 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	pedido.MaxTokens = maxTokens
 	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
 	b, _ := json.Marshal(previa)
+	pedido.Volatil += notaDaContagem(ctx)
 	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + string(b)
 	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if r, ok, tratada := a.chamarDoDrive(ctx, c, p); tratada {

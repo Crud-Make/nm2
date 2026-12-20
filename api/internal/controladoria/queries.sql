@@ -504,3 +504,7 @@ RETURNING id, nome;
 -- name: ApagarGrupoCliente :execrows
 -- Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
 DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ClientesTravados :many
+-- Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
+SELECT id FROM clientes WHERE tenant_id = @tenant_id AND NOT processamento_autorizado ORDER BY id;

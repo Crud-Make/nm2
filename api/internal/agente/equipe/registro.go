@@ -2,7 +2,10 @@ package equipe
 
 import (
 	"context"
+	"encoding/json"
 	"reflect"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // Resultados gravados no registro das consultas (spec 089, item 7).
@@ -19,7 +22,14 @@ type Registro struct {
 	Resultado  string
 	Itens      int
 	Fontes     []string
-	Motivo     string // só no negada: sem_acesso, instrucao_em_conteudo, nivel_bloqueado
+	Motivo     string // negada: sem_acesso, instrucao_em_conteudo, nivel_bloqueado; recusada da spec 094 também
+	// Rastreio da consulta estruturada (spec 094, cenário 29); vazio em quem não preenche.
+	Origem       string          // "caco" ou "http"; vazio grava "caco"
+	FotografiaID pgtype.UUID     // fotografia consultada
+	Parametros   json.RawMessage // filtros normalizados, só ids e valores do arquivo
+	Base         string          // historico ou atual
+	Total        *int            // total devolvido pela ferramenta
+	Assinatura   string          // sha256 hex da resposta
 }
 
 // Registrador grava o Registro; falhar não derruba a resposta (quem implementa só loga).
@@ -45,6 +55,14 @@ func Registrar(ctx context.Context, ferramenta string, v any, err error) {
 		return
 	}
 	anotar(ctx, registroOk(ferramenta, v))
+}
+
+// Anotar grava o Registro montado por quem chama (a consulta estruturada, com total e assinatura, spec 094).
+func Anotar(ctx context.Context, r Registro) {
+	if r.Fontes == nil {
+		r.Fontes = []string{}
+	}
+	anotar(ctx, r)
 }
 
 func anotar(ctx context.Context, r Registro) {

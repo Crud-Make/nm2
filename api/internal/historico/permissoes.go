@@ -1,0 +1,110 @@
+package historico
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/historico/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+)
+
+// PermissaoRegistro é a permissão de um registro por dimensão (contrato PermissaoRegistroHistorico).
+type PermissaoRegistro struct {
+	IDExterno      string            `json:"idExterno"`
+	Espaco         DimensaoPermissao `json:"espaco"`
+	Area           DimensaoPermissao `json:"area"`
+	Cliente        DimensaoPermissao `json:"cliente"`
+	Direcao        DimensaoPermissao `json:"direcao"`
+	VisivelAEquipe bool              `json:"visivelAEquipe"`
+	ARevisar       bool              `json:"aRevisar"`
+	ValidadaPor    *string           `json:"validadaPor"`
+	ValidadaEm     *time.Time        `json:"validadaEm"`
+}
+
+// PaginaPermissoes é a resposta do GET de permissões.
+type PaginaPermissoes struct {
+	Itens            []PermissaoRegistro `json:"itens"`
+	VersaoPermissoes int64               `json:"versaoPermissoes"`
+	ProximoCursor    string              `json:"proximoCursor,omitempty"`
+}
+
+// fotografiaDoAdmin confere que quem pede é admin e que a fotografia é do tenant; senão, não encontrada.
+func fotografiaDoAdmin(ctx context.Context, q *db.Queries, quem sessao.Identidade, foto pgtype.UUID) error {
+	if quem.Papel != sessao.Admin {
+		return ErrNaoEncontrado
+	}
+	_, err := q.LerFotografia(ctx, db.LerFotografiaParams{TenantID: quem.TenantID, ID: foto})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return ErrNaoEncontrado
+	}
+	if err != nil {
+		return fmt.Errorf("ler fotografia: %w", err)
+	}
+	return nil
+}
+
+// ListarPermissoes lista a permissão de cada registro da fotografia, filtrada pela situação e paginada por ID.
+func (m *Modulo) ListarPermissoes(ctx context.Context, quem sessao.Identidade, foto pgtype.UUID, situacao, cursor string, tamanho int) (PaginaPermissoes, error) {
+	if !slices.Contains([]string{"", "restrito", "liberado", "a_revisar"}, situacao) {
+		return PaginaPermissoes{}, ErrPedidoInvalido{"situação desconhecida"}
+	}
+	depois, err := lerCursorReconciliacao(cursor, foto, "permissoes|"+situacao)
+	if err != nil {
+		return PaginaPermissoes{}, err
+	}
+	q := db.New(m.pool)
+	if err := fotografiaDoAdmin(ctx, q, quem, foto); err != nil {
+		return PaginaPermissoes{}, err
+	}
+	versao, err := q.LerVersaoPermissoes(ctx, quem.TenantID)
+	if err != nil {
+		return PaginaPermissoes{}, fmt.Errorf("ler versão das permissões: %w", err)
+	}
+	linhas, err := q.ListarPermissoesHistoricas(ctx, db.ListarPermissoesHistoricasParams{TenantID: quem.TenantID,
+		FotografiaID: foto, Depois: depois, Situacao: situacao, Limite: int32(tamanho) + 1}) //nolint:gosec // até 101
+	if err != nil {
+		return PaginaPermissoes{}, fmt.Errorf("listar permissões: %w", err)
+	}
+	p := PaginaPermissoes{Itens: make([]PermissaoRegistro, 0, len(linhas)), VersaoPermissoes: versao}
+	for i, l := range linhas {
+		if i == tamanho {
+			p.ProximoCursor = escreverCursorReconciliacao(foto, "permissoes|"+situacao, linhas[i-1].IDExterno)
+			break
+		}
+		p.Itens = append(p.Itens, permissaoDaLinha(l))
+	}
+	return p, nil
+}
+
+func permissaoDaLinha(l db.ListarPermissoesHistoricasRow) PermissaoRegistro {
+	p := PermissaoRegistro{IDExterno: l.IDExterno, ARevisar: l.ARevisar,
+		Espaco:  dimensaoLida(l.EspacoEstado, DimensaoPermissao{EspacoID: l.EspacoID}),
+		Area:    dimensaoLida(l.AreaEstado, DimensaoPermissao{Areas: l.Areas}),
+		Cliente: dimensaoLida(l.ClienteEstado, DimensaoPermissao{ClienteID: l.ClienteID}),
+		Direcao: dimensaoLida(l.DirecaoEstado, DimensaoPermissao{RestritaDirecao: &l.RestritaDirecao})}
+	p.VisivelAEquipe = !l.ARevisar && !slices.Contains([]string{p.Espaco.Estado, p.Area.Estado, p.Cliente.Estado,
+		p.Direcao.Estado}, NaoIdentificada)
+	if l.ValidadaPor.Valid {
+		s := l.ValidadaPor.String()
+		p.ValidadaPor = &s
+	}
+	if l.ValidadaEm.Valid {
+		p.ValidadaEm = &l.ValidadaEm.Time
+	}
+	return p
+}
+
+// dimensaoLida só mostra o valor quando a dimensão está identificada.
+func dimensaoLida(estado string, valor DimensaoPermissao) DimensaoPermissao {
+	if estado != Identificada {
+		return DimensaoPermissao{Estado: estado}
+	}
+	valor.Estado = estado
+	return valor
+}

@@ -319,6 +319,31 @@ func (q *Queries) ClienteDaConversa(ctx context.Context, arg ClienteDaConversaPa
 	return cliente_id, err
 }
 
+const clientesTravados = `-- name: ClientesTravados :many
+SELECT id FROM clientes WHERE tenant_id = $1 AND NOT processamento_autorizado ORDER BY id
+`
+
+// Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
+func (q *Queries) ClientesTravados(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, clientesTravados, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copiarBaremaBase = `-- name: CopiarBaremaBase :exec
 INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
 SELECT m.tenant_id, $1, m.id, m.nome, i.rotulo, i.ordem
