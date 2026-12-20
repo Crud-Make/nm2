@@ -39,6 +39,9 @@ func novaBaseCarga(t *testing.T) *baseCarga {
 	}
 	aud := func(_ context.Context, _ sessao.Identidade, a Auditoria) { bc.auditados = append(bc.auditados, a) }
 	bc.m = New(pool, cifraDeTeste(t), t.TempDir(), Fontes{TarefasDoMapa: mapa}, nil, aud)
+	if err := bc.m.UsarChaveHMAC(chaveHMACDeTeste(t)); err != nil {
+		t.Fatal(err)
+	}
 	return bc
 }
 
@@ -132,7 +135,7 @@ func (bc *baseCarga) chaveReusada(t *testing.T, outro []byte, qualquer string) {
 func (bc *baseCarga) hashes(t *testing.T, foto string) string {
 	t.Helper()
 	var s string
-	if err := bc.pool.QueryRow(t.Context(), `SELECT string_agg(id_externo || hash_linha || hash_linha_original, ',' ORDER BY id_externo)
+	if err := bc.pool.QueryRow(t.Context(), `SELECT string_agg(id_externo || hash_linha || hmac_linha_original, ',' ORDER BY id_externo)
 		FROM registros_historicos_clickup WHERE fotografia_id = $1`, foto).Scan(&s); err != nil {
 		t.Fatal(err)
 	}

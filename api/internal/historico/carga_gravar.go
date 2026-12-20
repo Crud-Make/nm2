@@ -40,7 +40,7 @@ func gravarRegistros(ctx context.Context, q *db.Queries, foto, tenant pgtype.UUI
 func paramsRegistro(tenant, foto pgtype.UUID, r registro) db.InserirRegistrosHistoricosParams {
 	return db.InserirRegistrosHistoricosParams{
 		TenantID: tenant, FotografiaID: foto, IDExterno: r.idExterno, Linha: int32(r.linha), //nolint:gosec // número de linha cabe
-		Dados: r.dados, HashLinhaOriginal: r.hashOriginal, HashLinha: r.hashLinha,
+		Dados: r.dados, HmacLinhaOriginal: r.hmacOriginal, ChaveHmacVersao: versaoChaveHMAC, HashLinha: r.hashLinha,
 		CamposSanitizados: naoNulo(r.camposSanitizados), CamposAusentes: naoNulo(r.ausentes), ARevisar: r.aRevisar,
 		Titulo: txt(r.titulo), Espaco: txt(r.espaco), Pasta: txt(r.pasta), Lista: txt(r.lista),
 		StatusHistorico: txt(r.status), PrioridadeHistorica: txt(r.prioridade),

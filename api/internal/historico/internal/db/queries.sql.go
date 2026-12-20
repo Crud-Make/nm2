@@ -460,7 +460,8 @@ type InserirRegistrosHistoricosParams struct {
 	IDExterno            string
 	Linha                int32
 	Dados                []byte
-	HashLinhaOriginal    string
+	HmacLinhaOriginal    string
+	ChaveHmacVersao      int16
 	HashLinha            string
 	CamposSanitizados    []string
 	CamposAusentes       []string

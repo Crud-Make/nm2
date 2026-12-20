@@ -70,7 +70,7 @@ func (a *ambienteConsulta) gravarRestrito(t *testing.T, m motivoRestrito, linha 
 	ctx := t.Context()
 	id, marca := "zqx-"+m.nome, "Zqx "+m.nome
 	_, err := a.pool.Exec(ctx, `INSERT INTO registros_historicos_clickup (tenant_id, fotografia_id, id_externo, linha,
-		dados, hash_linha_original, hash_linha, espaco, pasta, lista, status_historico, prioridade_historica, responsaveis,
+		dados, hmac_linha_original, hash_linha, espaco, pasta, lista, status_historico, prioridade_historica, responsaveis,
 		validacao_operacional, prazo_texto, prazo_em)
 		VALUES ($1,$2,$3::text,$4,'{}',encode(sha256(convert_to($3::text, 'UTF8')),'hex'),encode(sha256(convert_to($3::text, 'UTF8')),'hex'),$5,$5,$5,$5,$5,ARRAY[$5::text],$5,$5,'2031-07-01T12:00:00Z')`,
 		a.tenant, a.foto, id, linha, marca)

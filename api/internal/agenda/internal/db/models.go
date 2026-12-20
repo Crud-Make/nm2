@@ -2130,7 +2130,6 @@ type RegistrosHistoricosClickup struct {
 	IDExterno            string
 	Linha                int32
 	Dados                []byte
-	HashLinhaOriginal    string
 	HashLinha            string
 	CamposSanitizados    []string
 	CamposAusentes       []string
@@ -2152,6 +2151,9 @@ type RegistrosHistoricosClickup struct {
 	ValidacaoOperacional pgtype.Text
 	Responsaveis         []string
 	CriadoEm             pgtype.Timestamptz
+	// HMAC-SHA256 em hex dos bytes crus da linha, com a HISTORICO_HMAC_CHAVE da versão chave_hmac_versao (nunca sha256 cru)
+	HmacLinhaOriginal string
+	ChaveHmacVersao   int16
 }
 
 type RegrasAutomacao struct {

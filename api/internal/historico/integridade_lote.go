@@ -11,7 +11,7 @@ type registro struct {
 	linha                         int
 	idExterno                     string
 	dados                         []byte // JSON sanitizado canônico
-	hashOriginal, hashLinha       string
+	hmacOriginal, hashLinha       string
 	camposSanitizados, ausentes   []string
 	aRevisar                      bool
 	titulo, espaco, pasta, lista  *string
@@ -27,11 +27,13 @@ type registro struct {
 type lote struct {
 	registros []registro
 	relatorio Relatorio
+	chaveHMAC []byte // HMAC da linha original; nunca sha256 cru (migration 0236)
 }
 
-// lerLote confere o arquivo inteiro; qualquer problema rejeita a versão (o relatório diz linha e chave).
-func lerLote(dados []byte, e Esperado) lote {
-	l := lote{relatorio: novoRelatorio()}
+// lerLote confere o arquivo inteiro; qualquer problema rejeita a versão (o relatório diz linha e chave). chaveHMAC
+// calcula o hmac_linha_original de cada linha.
+func lerLote(dados []byte, e Esperado, chaveHMAC []byte) lote {
+	l := lote{relatorio: novoRelatorio(), chaveHMAC: chaveHMAC}
 	l.problema(conferirArquivo(dados, e)...)
 	vistos := map[string][]byte{} // id -> conteúdo canônico da primeira linha
 	for i, crua := range dividirLinhas(dados) {
@@ -69,7 +71,7 @@ func (l *lote) montar(lida linhaLida) registro {
 	slices.Sort(s.campos)
 	v := lida.valores
 	r := registro{
-		linha: lida.numero, idExterno: lida.id, hashOriginal: sha256Hex(lida.crua),
+		linha: lida.numero, idExterno: lida.id, hmacOriginal: hmacHex(l.chaveHMAC, lida.crua),
 		camposSanitizados: s.campos, aRevisar: s.aRevisar,
 		titulo: texto(v, "titulo"), espaco: texto(v, "espaco"), pasta: texto(v, "pasta"), lista: texto(v, "lista"),
 		status: texto(v, "status_historico"), prioridade: texto(v, "prioridade_historica"),

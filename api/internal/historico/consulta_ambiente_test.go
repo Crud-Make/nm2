@@ -91,7 +91,7 @@ func (a *ambienteConsulta) novaFotografia(t *testing.T, n int, referencia bool) 
 		it := registroSintetico(i)
 		a.linhas = append(a.linhas, linhaConsulta{item: it, conteudo: it.HashLinha})
 		_, err := a.pool.Exec(ctx, `INSERT INTO registros_historicos_clickup (tenant_id, fotografia_id, id_externo, linha,
-			dados, hash_linha_original, hash_linha, espaco, lista, status_historico, responsaveis, validacao_operacional,
+			dados, hmac_linha_original, hash_linha, espaco, lista, status_historico, responsaveis, validacao_operacional,
 			arquivada_historico, prazo_texto, prazo_em) VALUES ($1,$2,$3,$4,'{}',$5,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
 			a.tenant, foto, it.IDExterno, it.Linha, it.HashLinha, it.Espaco, it.Lista, it.StatusHistorico, it.Responsaveis,
 			it.ValidacaoOperacional, it.ArquivadaHistorico, it.PrazoTexto, it.PrazoEm)

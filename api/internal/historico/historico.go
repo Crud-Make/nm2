@@ -23,6 +23,7 @@ type Modulo struct {
 	fontes   Fontes
 	ligada   func(ctx context.Context, tenant pgtype.UUID) (bool, error) // caco_config.consulta_estruturada
 	auditar  Auditor
+	hmac     []byte // HISTORICO_HMAC_CHAVE (UsarChaveHMAC); vazia, a carga falha fechado
 }
 
 // New monta o módulo; f traz os dados de outros módulos e ligada lê a chave do Caco.
