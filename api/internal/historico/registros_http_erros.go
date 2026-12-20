@@ -21,6 +21,9 @@ func (m *Modulo) recusarConsulta(w http.ResponseWriter, r *http.Request, quem se
 		w.WriteHeader(http.StatusUnprocessableEntity)
 		_ = json.NewEncoder(w).Encode(map[string]any{"status": http.StatusUnprocessableEntity, // cliente que já foi embora não é erro
 			"title": "filtro ambiguo ou inexistente", "campo": ambiguo.Campo, "candidatos": naoNulos(ambiguo.Candidatos)})
+	case errors.Is(err, ErrBaseAtualRestrita):
+		m.auditarFalha(r, quem, ferramenta, base, "negada", "base_atual_restrita")
+		sessao.Problema(w, http.StatusForbidden, "as tarefas de hoje so podem ser consultadas por administradores ate a area ser identificada")
 	case errors.Is(err, ErrConsultaInvalida), errors.Is(err, ErrCursorInvalido):
 		m.auditarFalha(r, quem, ferramenta, base, "erro", "consulta_invalida")
 		sessao.Problema(w, http.StatusBadRequest, "consulta invalida")

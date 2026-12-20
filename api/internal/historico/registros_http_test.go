@@ -89,3 +89,22 @@ func TestAmbiguoSoComCandidatosPermitidos(t *testing.T) {
 		}
 	}
 }
+
+// Base atual sem área identificada é só do admin: a rota recusa com 403 e nenhum número, nunca "0 tarefas".
+func TestRotaBaseAtualRestritaDa403(t *testing.T) {
+	a := novoAmbiente(t, 2)
+	a.m.fontes.TarefasAtuais = func(context.Context, sessao.Identidade) ([]RegistroAtual, error) {
+		return []RegistroAtual{{IDExterno: "hoje1", Titulo: "Tarefa de hoje"}}, nil
+	}
+	corpo := `{"entidade":"clickup_tarefa","base":"atual"}`
+	w := chamarConsulta(t, a, a.equipe(), http.MethodPost, "/v1/historico/registros/contagem", corpo, true)
+	if w.Code != http.StatusForbidden || strings.Contains(w.Body.String(), `"total"`) {
+		t.Fatalf("equipe na base atual: %d %s", w.Code, w.Body)
+	}
+	if au := a.auditorias[len(a.auditorias)-1]; au.Resultado != "negada" {
+		t.Fatalf("auditoria: %+v", au)
+	}
+	if w := chamarConsulta(t, a, a.admin(), http.MethodPost, "/v1/historico/registros/contagem", corpo, true); w.Code != http.StatusOK {
+		t.Fatalf("admin na base atual: %d %s", w.Code, w.Body)
+	}
+}

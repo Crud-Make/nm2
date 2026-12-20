@@ -25760,6 +25760,7 @@ paths:
         "200": { description: Contagem, content: { application/json: { schema: { $ref: "#/components/schemas/ContagemRegistros" } } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { description: "Base atual restrita a administradores enquanto a área das tarefas de hoje não é identificada (spec 094, Fase 2 complementar)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Nome ambíguo ou inexistente; candidatos só do conjunto permitido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/FiltroAmbiguo" } } } }
@@ -25791,6 +25792,7 @@ paths:
         "200": { description: Página, content: { application/json: { schema: { $ref: "#/components/schemas/PaginaRegistros" } } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { description: "Base atual restrita a administradores enquanto a área das tarefas de hoje não é identificada (spec 094, Fase 2 complementar)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "404": { $ref: "#/components/responses/Problema" }
         "409": { description: "As permissões mudaram; refaça a consulta", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
@@ -25815,6 +25817,7 @@ paths:
         "200": { description: Valores, content: { application/json: { schema: { $ref: "#/components/schemas/ValoresDosFiltros" } } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { description: "Base atual restrita a administradores enquanto a área das tarefas de hoje não é identificada (spec 094, Fase 2 complementar)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/caco/consulta-estruturada:
