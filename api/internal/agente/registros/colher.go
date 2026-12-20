@@ -44,6 +44,8 @@ type colhido struct {
 	negado   bool            // houve recusa de permissão: o que vier depois no turno não entra
 	// soNomes: o resultado em leitura é de valores_dos_filtros, que resolve nome e não prova contagem (caso #29).
 	soNomes bool
+	// valores: as leituras de valores_dos_filtros, base de existência e ausência de um valor (valores_lidos.go).
+	valores []valoresLidos
 	// ultimaFonte é o [n] do último resultado guardado (0: não virou fonte); vai ao modelo na linha "Fonte [n].".
 	ultimaFonte int
 	// qtdResponsaveis é o tamanho da lista de responsáveis de cada item devolvido, pelo ID normalizado.
@@ -69,7 +71,9 @@ func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) 
 	if c.negado || json.Unmarshal([]byte(r.Conteudo), &v) != nil {
 		return
 	}
-	c.soNomes = nome == ValoresDosFiltros.Nome
+	if c.soNomes = nome == ValoresDosFiltros.Nome; c.soNomes {
+		c.anotarValores(entrada, r.Conteudo)
+	}
 	c.andar("", v)
 	c.papeis(entrada, []byte(r.Conteudo))
 	c.anotarFonte(nome, entrada, r.Conteudo)

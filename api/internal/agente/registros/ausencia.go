@@ -95,9 +95,9 @@ func (c *colhido) ambiguo() bool {
 	return slices.ContainsFunc(c.textos, func(t string) bool { return strings.Contains(t, " e ambiguo. pergunte a pessoa") })
 }
 
-// contagemNaAusencia: sobra número solto (não colado em letra, como "c01") depois de tirar hashes e datas devolvidas.
+// contagemNaAusencia: tirados os marcadores de fonte ("[1]", P0.4), sobra número solto (não colado em letra, como "c01") depois de tirar hashes e datas devolvidas.
 func contagemNaAusencia(texto string, c *colhido) bool {
-	t, _ := semDatas(semHashes(normalizar(texto), c), c)
+	t, _ := semDatas(semHashes(normalizar(reMarcaFonte.ReplaceAllString(texto, " ")), c), c)
 	return reNumeroSolto.MatchString(t)
 }
 
@@ -115,7 +115,7 @@ func fraseDeAusencia(texto string, c *colhido) string {
 	case strings.Contains(n, "nao foi localizada"):
 		return FraseNaoLocalizado("")
 	case strings.Contains(n, "preenchid"):
-		return FraseCampoVazio(idUnico(c), "")
+		return campoVazioDito(n, c)
 	case strings.HasPrefix(n, normalizar(PrefixoCampoInexistente)) || livre:
 		return FraseCampoInexistente(campoPedido) + " " + FraseAcervo
 	}
@@ -180,8 +180,8 @@ var camposDoClickUp = []struct {
 	nome   string
 	chaves []string
 }{
-	{"prazo", []string{"prazoEm", "prazoTexto"}}, {"vencimento", []string{"prazoEm", "prazoTexto"}},
-	{"inicio", []string{"inicioEm", "inicioTexto"}}, {"responsav", []string{"responsaveis"}},
+	{"prazo", chavesDoPrazo}, {"vencimento", chavesDoPrazo},
+	{"inicio", chavesDoInicio}, {"responsav", []string{"responsaveis"}},
 	{"status", []string{"statusHistorico"}}, {"prioridade", []string{"prioridadeHistorica"}}, {"lista", []string{"lista"}},
 	{"espaco", []string{"espaco"}}, {"pasta", []string{"pasta"}}, {"titulo", []string{"titulo"}},
 	{"link", []string{"linkOriginal"}}, {"arquivad", []string{"arquivadaHistorico"}},

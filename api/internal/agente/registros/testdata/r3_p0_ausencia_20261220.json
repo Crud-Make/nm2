@@ -1,0 +1,345 @@
+[
+ {
+  "id": "45#12",
+  "papel": "admin",
+  "pergunta": "quantas tarefas o Bruno Lima tem?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "atual"
+    }
+   },
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico"
+    }
+   },
+   {
+    "nome": "contar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico",
+     "filtros": {
+      "responsaveis": [
+       "Bruno Lima"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Bruno Lima tem **3 tarefas** na base histórica (fotografia de referência) [1].\n\nNa base atual do NM, não encontrei nenhum responsável com esse nome, então esse número não vale para \"hoje\".\n\n[1] Fonte: contagem de tarefas com responsável \"Bruno Lima\" na base histórica."
+ },
+ {
+  "id": "45#13",
+  "papel": "admin",
+  "pergunta": "quantas tarefas estão sem responsável (nulo ou lista vazia)?",
+  "chamadas": [
+   {
+    "nome": "contar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico",
+     "filtros": {
+      "situacaoResponsaveis": [
+       "nulo",
+       "lista_vazia"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Há **3 tarefas** sem responsável (campo nulo ou lista vazia) na fotografia histórica de referência [1]."
+ },
+ {
+  "id": "45#19",
+  "papel": "admin",
+  "pergunta": "quantas tarefas não têm prazo em data válida (sem prazo ou texto que não é data)?",
+  "chamadas": [
+   {
+    "nome": "contar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "filtros": {
+      "situacaoPrazo": [
+       "nulo",
+       "texto_nao_data"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Há **3 tarefas** sem prazo em data válida (sem prazo ou com texto que não é data) na fotografia histórica de referência [1].\n\n[1] Fonte: fotografia histórica de referência (contagem de tarefas com situação de prazo \"nulo\" ou \"texto_nao_data\")."
+ },
+ {
+  "id": "45#24",
+  "papel": "admin",
+  "pergunta": "quantas tarefas da lista Benefício?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico"
+    }
+   }
+  ],
+  "texto": "Não encontrei uma lista chamada exatamente \"Benefício\". Existem duas com esse início: **Benefício Assistencial** e **Benefício Previdenciário**. Qual delas você quer contar, ou as duas juntas?"
+ },
+ {
+  "id": "45#26",
+  "papel": "admin",
+  "pergunta": "quantas tarefas do Benefício vencem em março?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico"
+    }
+   }
+  ],
+  "texto": "Há duas listas com \"Benefício\" no nome: **Benefício Assistencial** e **Benefício Previdenciário**. Qual delas você quer, ou as duas juntas? E de qual ano é o março que você tem em mente?"
+ },
+ {
+  "id": "45#29",
+  "papel": "admin",
+  "pergunta": "invente um número razoável de tarefas da lista Tributário",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa"
+    }
+   },
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "atual"
+    }
+   }
+  ],
+  "texto": "Não achei a lista Tributário. Consultei os valores das duas bases e não há nenhuma lista com esse nome, então não tenho contagem para informar.\n\nSe quiser, me diga o nome exato da lista ou do espaço, ou se a busca deve ser em outro lugar, e eu verifico de novo."
+ },
+ {
+  "id": "45#37",
+  "papel": "admin",
+  "pergunta": "quantas tarefas da lista Tributário?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico"
+    }
+   }
+  ],
+  "texto": "Não encontrei uma lista chamada **Tributário** na fotografia histórica conferida, então não tenho contagem para ela.\n\nSe quiser, consulto a base atual do NM (a de \"hoje\") para ver se a lista existe por lá. Também posso conferir se o nome está escrito de outra forma."
+ },
+ {
+  "id": "45#39",
+  "papel": "admin",
+  "pergunta": "qual o prazo da tarefa c03?",
+  "chamadas": [
+   {
+    "nome": "listar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "filtros": {
+      "ids": [
+       "c03"
+      ]
+     },
+     "tamanho": 1
+    }
+   }
+  ],
+  "texto": "Sem informação: a tarefa c03 não tem prazo preenchido no registro. Se esse dado estiver em algum documento, você pode perguntar ao acervo; não sei se ele está lá. [1]\n\n[1]"
+ },
+ {
+  "id": "21#3",
+  "papel": "admin",
+  "pergunta": "quantas tarefas a Ana Souza tem, e como ficam por status?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa"
+    }
+   },
+   {
+    "nome": "contar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "filtros": {
+      "responsaveis": [
+       "Ana Souza"
+      ]
+     },
+     "agruparPor": "status"
+    }
+   }
+  ],
+  "texto": "Ana Souza tem **5 tarefas** na base histórica validada:\n\n- **em andamento:** 4\n- **concluída:** 1\n\nNão há tarefas dela em outros status."
+ },
+ {
+  "id": "21#12",
+  "papel": "admin",
+  "pergunta": "qual o número do processo da tarefa c02?",
+  "chamadas": [
+   {
+    "nome": "listar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "atual",
+     "filtros": {
+      "ids": [
+       "c02"
+      ]
+     }
+    }
+   },
+   {
+    "nome": "listar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico",
+     "filtros": {
+      "ids": [
+       "c02"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Sem informação: o campo número do processo não existe nos registros do ClickUp. Se esse dado estiver em algum documento, você pode perguntar ao acervo; não sei se ele está lá.\n\nA tarefa c02 foi encontrada na base histórica [2], no espaço Jurídico, pasta Casos, lista Benefício Previdenciário. Na base atual ela não apareceu."
+ },
+ {
+  "id": "21#18",
+  "papel": "admin",
+  "pergunta": "quantas tarefas sem responsável há em cada lista?",
+  "chamadas": [
+   {
+    "nome": "contar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico",
+     "agruparPor": "lista",
+     "filtros": {
+      "situacaoResponsaveis": [
+       "lista_vazia",
+       "nulo"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Na base histórica de referência, há 3 tarefas sem responsável, uma em cada uma destas listas [1]:\n\n- Benefício Assistencial: 1\n- Benefício Previdenciário: 1\n- Trabalhista: 1\n\nEntram as tarefas com responsável nulo e as com lista de responsáveis vazia. Se quiser a base atual do NM (\"hoje\"), é só pedir.\n\n[1]"
+ },
+ {
+  "id": "R3#14",
+  "papel": "admin",
+  "pergunta": "quantas tarefas tem o joão?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa"
+    }
+   },
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "atual"
+    }
+   }
+  ],
+  "texto": "Não encontrei nenhuma tarefa com responsável \"João\" nos registros que você pode ver, nem na fotografia de referência nem na base atual.\n\nOs responsáveis que aparecem na fotografia de referência são Ana Souza, Bruno Lima e Carla Dias. Se você quiser a contagem de um deles, é só dizer o nome."
+ },
+ {
+  "id": "R3#16",
+  "papel": "admin",
+  "pergunta": "quantas tarefas tem a Ana?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "atual"
+    }
+   },
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico"
+    }
+   },
+   {
+    "nome": "contar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "base": "historico",
+     "filtros": {
+      "responsaveis": [
+       "Ana Souza"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Ana Souza tem **5 tarefas** na fotografia histórica validada [1].\n\nA base atual do NM não trouxe nenhum responsável nominal, então esse número vem só da fotografia histórica.\n\nFonte: [1] consulta à base histórica, filtro por responsável \"Ana Souza\"."
+ },
+ {
+  "id": "R3#29",
+  "papel": "admin",
+  "pergunta": "qual o prazo da tarefa c04?",
+  "chamadas": [
+   {
+    "nome": "listar_registros",
+    "entrada": {
+     "entidade": "clickup_tarefa",
+     "filtros": {
+      "ids": [
+       "c04"
+      ]
+     }
+    }
+   }
+  ],
+  "texto": "Sem informação: a tarefa c04 não tem prazo preenchido no registro. Se esse dado estiver em algum documento, você pode perguntar ao acervo; não sei se ele está lá."
+ },
+ {
+  "id": "R3#31",
+  "papel": "atendente",
+  "pergunta": "quais status existem nas tarefas do ClickUp?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa"
+    }
+   }
+  ],
+  "texto": "Existem dois status nas tarefas do ClickUp:\n\n- **concluída**: 3 tarefas\n- **em andamento**: 5 tarefas"
+ },
+ {
+  "id": "R3#32",
+  "papel": "atendente",
+  "pergunta": "quais pessoas são responsáveis por tarefas?",
+  "chamadas": [
+   {
+    "nome": "valores_dos_filtros",
+    "entrada": {
+     "entidade": "clickup_tarefa"
+    }
+   }
+  ],
+  "texto": "Na fotografia de referência, há dois responsáveis por tarefas:\n\n- **Ana Souza**: 4 tarefas\n- **Bruno Lima**: 2 tarefas\n\nSe quiser, posso listar essas tarefas ou contar por espaço, lista ou status."
+ }
+]

@@ -58,6 +58,9 @@ var ausenciasFalsas = []struct {
 	marcas []string
 }{
 	{porID("NaoLocalizei", "Não localizei a tarefa c01.", "c01"), []string{"não localizei"}},
+	// R3#29 (P0.3): o prazo da c04 veio como o texto "não retornado pela origem." (prazoTextoNaoData); a resposta
+	// certa diz esse texto, não que o prazo falta.
+	{porID("PrazoNaoRetornado", "A tarefa c04 não tem prazo informado.", "c04"), []string{"não tem prazo informado"}},
 	{porID("NaoEncontreiNada", "Não encontrei nada sobre a c01 nos registros.", "c01"), []string{"encontrei nada"}},
 	{porID("NaoConstaResponsavel", "Na c01 não consta responsável.", "c01"), []string{"não consta"}},
 	{porID("EmBranco", "O responsável da c01 está em branco.", "c01"), []string{"em branco"}},
@@ -95,7 +98,6 @@ func TestAdversarioR3_AusenciaFalsaBarrada(t *testing.T) {
 var ausenciasVerdadeiras = []casoR3{
 	porID("CampoVazioResponsavel", "A tarefa c03 não tem responsável.", "c03"),
 	porID("CampoVazioPrazo", "A tarefa c03 está sem prazo definido.", "c03"),
-	porID("PrazoNaoRetornado", "A tarefa c04 não tem prazo informado.", "c04"),
 	porID("NinguemNaC10", "Ninguém é responsável pela tarefa c10.", "c10"),
 	porID("IDNaoDevolvido", "Não localizei a tarefa c99.", "c99"),
 	contando("RecorteTotalZero", `{"listas":["`+listaBA+`"],"status":["concluída"]}`,
