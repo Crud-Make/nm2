@@ -46,7 +46,7 @@ func TestAdversario_Datas_PrazoExibidoAoModelo(t *testing.T) { // item 3
 	a := novoAmbiente(t)
 	var visto string
 	a.perguntar(t, a.atendente, "quando vence a c01?", chamar(ListarRegistros.Nome, listarIDs("c01")), vendo(&visto, "A tarefa c01 vence em 10/03/2026."))
-	if !strings.Contains(visto, `"prazoExibido":"10/03/2026"`) {
+	if !strings.Contains(visto, `"prazoExibido":"10/03/2026`) { // a hora local pode vir depois: "10/03/2026 04:00 (America/Sao_Paulo)"
 		t.Fatalf("sem prazoExibido DD/MM/AAAA no fuso America/Sao_Paulo:\n%s", visto)
 	}
 	if strings.Contains(visto, "04:00 AM") || strings.Contains(visto, `"03/10/2026`) {
