@@ -68,6 +68,7 @@ func conferir(textoComMarcas, pergunta string, c *colhido) []string {
 	if !marcasOk || !fontesAmarradas(textoComMarcas, c) {
 		falhas = append(falhas, FalhaNumeroSemFonte)
 	}
+	falhas = append(falhas, ausenciaSemBase(texto, c)...)
 	n, semFuso := normalizarLinhas(texto), semFusos(texto) // fuso e AM/PM são formato de data, não nome
 	if !nomesConferem(semFuso, pergunta, c) || !nomesSoltosConferem(semFuso, pergunta, c) ||
 		!responsaveisConferem(semFuso, pergunta, c) {
