@@ -81,3 +81,16 @@ func cacoRetomar(pool *pgxpool.Pool) http.HandlerFunc {
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
+
+// TenantsDoCacoAtivo são os tenants com o Caco ligado e não suspenso (job do Bom dia, spec 093).
+func TenantsDoCacoAtivo(ctx context.Context, pool *pgxpool.Pool) ([]pgtype.UUID, error) {
+	ts, err := db.New(pool).ListarTenantsCacoLigado(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("tenants do caco ativo: %w", err)
+	}
+	out := make([]pgtype.UUID, len(ts))
+	for i, t := range ts {
+		out[i] = t.TenantID
+	}
+	return out, nil
+}
