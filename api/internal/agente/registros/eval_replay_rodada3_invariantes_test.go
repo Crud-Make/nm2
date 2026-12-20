@@ -64,7 +64,6 @@ func valoresDe(es []evidencia3, dim string) []string {
 	return out
 }
 
-
 // corpoSemMarcador é o corpo da resposta sem o rodapé e sem os "[n]" (que não são total).
 func corpoSemMarcador(final string) string {
 	c, _ := corpoERodape(final)
