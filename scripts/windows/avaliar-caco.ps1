@@ -41,6 +41,7 @@ function ApagarChave {
 if ($Limpar) {
     Derrubar
     if (Test-Path $pasta) { Remove-Item $pasta -Recurse -Force }
+    if (-not (ApagarChave)) { exit 2 }
     Write-Host 'Pronto: containers, banco, cache e a pasta nm-eval-caco foram apagados.'
     exit 0
 }
@@ -66,12 +67,12 @@ if ($texto.Length -lt 20) {
     Write-Host 'A chave parece incompleta. Nada foi rodado.'
     exit 1
 }
-[IO.File]::WriteAllText($chave, $texto, (New-Object Text.UTF8Encoding($false)))
-$texto = $null
-
 $resultado = 1
 $chaveApagada = $false
 try {
+    # gravada dentro do try: se a gravação quebrar no meio, o finally apaga o que sobrou
+    [IO.File]::WriteAllText($chave, $texto, (New-Object Text.UTF8Encoding($false)))
+    $texto = $null
     Write-Host 'Rodando a avaliação (a primeira vez baixa as imagens e pode levar uns 10 minutos)...'
     docker compose -f $compose up --abort-on-container-exit --exit-code-from avaliacao
     $resultado = $LASTEXITCODE
@@ -80,7 +81,7 @@ try {
     $chaveApagada = ApagarChave
     Derrubar
 }
-if (-not (ApagarChave)) { $chaveApagada = $false }
+$chaveApagada = ApagarChave # a segunda conferência vale: se a primeira falhou e esta apagou, a chave sumiu
 
 Write-Host ''
 if ($chaveApagada) { Write-Host 'A chave foi apagada deste computador (conferido) e o banco de teste foi destruído.' }

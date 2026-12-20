@@ -56,11 +56,27 @@ cd "$(dirname "$0")/../api"
 export TEST_DATABASE_URL
 unset CI
 # a chave só vive no ambiente destes dois processos; o -v mostra os nomes dos testes, nunca a chave (ia/anthropic.go:44)
+# mascarar: o que sai para o registro (log-eval-caco.txt) passa sem a chave, mesmo que algum dia ela apareça
+mascarar() {
+	local linha
+	while IFS= read -r linha || [[ -n "$linha" ]]; do
+		linha="${linha//"$chave"/[chave mascarada]}"
+		printf '%s\n' "$linha" | sed -E 's/sk-ant-[A-Za-z0-9_-]+/[chave mascarada]/g; s/(x-api-key[=: ]+)[^ ]+/\1[chave mascarada]/Ig'
+	done
+}
 status=0
-NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalCacoRegistrosComProvedor' -count=1 -timeout 40m -v || status=1
+set +e # o código de saída que conta é o do go test, não o do filtro
+NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalCacoRegistrosComProvedor' -count=1 -timeout 40m -v 2>&1 | mascarar
+st=("${PIPESTATUS[@]}")
+set -e
+[[ "${st[0]}" -eq 0 ]] || status=1
 # o classificador (26 casos pagos) só roda quando pedido: NM_EVAL_CLASSIFICADOR=1
 if [ "${NM_EVAL_CLASSIFICADOR:-}" = "1" ]; then
-	NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEvalClassificadorComProvedor' -count=1 -v || status=1
+	set +e
+	NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEvalClassificadorComProvedor' -count=1 -v 2>&1 | mascarar
+	st=("${PIPESTATUS[@]}")
+	set -e
+	[[ "${st[0]}" -eq 0 ]] || status=1
 fi
 unset chave
 exit "$status"
