@@ -33,19 +33,7 @@ Regras:
 )
 
 // tribunais são os sites onde a busca roda (allowed_domains; subdomínios entram): superiores, TRFs, TJs e TRTs.
-var tribunais = func() []string {
-	d := []string{"stf.jus.br", "stj.jus.br", "tst.jus.br", "tse.jus.br", "stm.jus.br"}
-	for i := 1; i <= 6; i++ {
-		d = append(d, fmt.Sprintf("trf%d.jus.br", i))
-	}
-	for _, uf := range strings.Fields("ac al am ap ba ce dft es go ma mg ms mt pa pb pe pi pr rj rn ro rr rs sc se sp to") {
-		d = append(d, "tj"+uf+".jus.br")
-	}
-	for i := 1; i <= 24; i++ {
-		d = append(d, fmt.Sprintf("trt%d.jus.br", i))
-	}
-	return d
-}()
+var tribunais = ia.DominiosTribunais
 
 var (
 	// ErrJurisSigilosa é a busca com documento sigiloso ou pedida como sigilosa (spec 019, item 15): vira 422.

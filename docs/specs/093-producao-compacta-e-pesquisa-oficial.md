@@ -28,6 +28,14 @@ A tela da Produção Jurídica (spec 090) mede ~940 px de altura num notebook de
 13. Tokens novos em `estilos.css` (claro e escuro): `--quente-suave` (fundo pêssego), `--quente` (linha e ícone) e `--quente-texto` (texto sobre o fundo suave), com papel fixo em `telas.md`: **destaque quente**, para o que é fonte externa oficial, atalho e sugestão — nunca para erro, atenção ou ação primária (continua o azul).
 14. Onde entra nesta entrega: chips de "Fontes oficiais consultadas" (Produção Jurídica e as fontes da web da MinutoNM), ícones dos atalhos rápidos e a coluna de vantagens do Caco.
 
+### D. Pedir ajuste do documento ao Caco (pedido do Thiago, 20/12/2026)
+"adicione um local para eu pedir para ele alterar alguma coisa. Caso eu perceba alguma coisa de errada na petição [...] um espaçozinho para eu pedir para ela editar [...] o que ela fez."
+15. No editor do documento da Produção Jurídica, um campo fixo "Pedir ajuste ao Caco" (uma linha que cresce até 4, botão "Ajustar documento"), sempre visível, sem precisar selecionar trecho (o "Reescrever com o Caco" do trecho continua).
+16. `POST /v1/documentos-producao/{id}/ajustar {instrucao}`: o Caco lê o documento gravado (tarjado), aplica só o que foi pedido, mantém o resto igual e devolve o documento inteiro + uma frase do que mudou + fontes. Nada é gravado.
+17. A tela mostra a proposta no lugar do texto, com o resumo e as fontes, e dois botões: "Aplicar ajuste" (grava pelo salvar de hoje, com a `versao` devolvida; 409 = "O documento mudou enquanto o Caco ajustava; peça de novo") e "Descartar". Edição não salva no editor: antes de pedir, salva (ou o botão fica desligado com "Salve antes de pedir ajuste").
+18. Instrução vazia: 422 sem chamar a IA. Documento de outro escritório: 404 antes de chamar a IA. Sem chave/teto: mesmas respostas do reescrever trecho (402/503). Prazo 120 s (504).
+19. A MinutoNM já tem o chat do documento que propõe alterações (spec 056, item 22); nada muda lá.
+
 ## Cenários de falha
 - **Pesquisa web desligada na conta** (`ia.ErrPesquisaWebDesligada`, 400 da Anthropic): refaz o mesmo pedido sem a busca, responde, `fontes: []` e `pesquisaWebIndisponivel: true`; a tela diz "Não consegui consultar os sites oficiais agora; a resposta veio sem consulta."
 - **Busca falhou no meio** (`BuscaFalhou`): segue com o que voltou; sem nenhuma citação, `pesquisaWebIndisponivel: true`.
@@ -35,6 +43,7 @@ A tela da Produção Jurídica (spec 090) mede ~940 px de altura num notebook de
 - **Sem chave / teto:** igual a hoje (503 com motivo / `motivoIA`).
 
 ## Fora do escopo
+- Histórico de pedidos de ajuste (cada pedido é avulso; a versão do documento já guarda o antes).
 - Gravar as fontes no documento redigido (a redação devolve `fontes` na hora; não vira coluna).
 - Busca web nas outras telas além da Produção Jurídica e da MinutoNM que já tinha.
 - Trocar as cores de telas que não foram citadas no item 14.
@@ -43,7 +52,7 @@ A tela da Produção Jurídica (spec 090) mede ~940 px de altura num notebook de
 Nenhuma tabela nova.
 
 ## API
-Só campos novos, opcionais na compatibilidade: `fontes` e `pesquisaWebIndisponivel` na resposta de `perguntarIaJuridica`; `fontes` em `RespostaLegislacao` e em `DocumentoProducao` (só na resposta da redação). Mesmos `x-auth`, `x-papel`, `x-tenant`, `x-limites` e `x-externos: [anthropic]` (a busca é ferramenta de servidor da Anthropic, decisão 022).
+Rota nova `ajustarDocumentoProducao` (parte D, sessão, atendente, 20/min, corpo 8 KB, 120 s, `x-externos: [anthropic]`). Campos novos, opcionais na compatibilidade: `fontes` e `pesquisaWebIndisponivel` na resposta de `perguntarIaJuridica`; `fontes` em `RespostaLegislacao` e em `DocumentoProducao` (só na resposta da redação). Mesmos `x-auth`, `x-papel`, `x-tenant`, `x-limites` e `x-externos: [anthropic]` (a busca é ferramenta de servidor da Anthropic, decisão 022).
 
 ## Agente integrado
 - **Tipo:** Embedded AI Agent (o Caco e a conversa jurídica da tela).
