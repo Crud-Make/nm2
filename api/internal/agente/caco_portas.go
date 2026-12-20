@@ -148,6 +148,14 @@ type cacoConfigJSON struct {
 	HoraFim    int16 `json:"horaFim"`
 }
 
+// cacoVerConfigJSON é a config lida com o estado da emergência e o teto (spec 092); o PUT segue com cacoConfigJSON.
+type cacoVerConfigJSON struct {
+	cacoConfigJSON
+	Suspenso   bool       `json:"suspenso"`
+	SuspensoEm *time.Time `json:"suspensoEm,omitempty"`
+	TetoNivel  int16      `json:"tetoNivel"`
+}
+
 func cacoVerConfig(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tenant, _ := sessao.TenantID(r.Context())
@@ -156,7 +164,11 @@ func cacoVerConfig(pool *pgxpool.Pool) http.HandlerFunc {
 			falhar(w, r, "ler config do caco", err)
 			return
 		}
-		responder(w, http.StatusOK, cacoConfigJSON{c.Ligado, c.HoraInicio, c.HoraFim})
+		out := cacoVerConfigJSON{cacoConfigJSON: cacoConfigJSON{c.Ligado, c.HoraInicio, c.HoraFim}, Suspenso: c.Suspenso, TetoNivel: c.TetoNivel}
+		if c.SuspensoEm.Valid {
+			out.SuspensoEm = &c.SuspensoEm.Time
+		}
+		responder(w, http.StatusOK, out)
 	}
 }
 

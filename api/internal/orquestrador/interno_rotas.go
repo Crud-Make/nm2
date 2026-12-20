@@ -100,6 +100,8 @@ func responderInterna(w http.ResponseWriter, r *http.Request, corpo any, err err
 		sessao.Problema(w, http.StatusForbidden, tituloSemPermissao)
 	case errors.Is(err, ErrNaoEncontrada):
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+	case errors.Is(err, ErrCacoSuspenso):
+		sessao.Problema(w, http.StatusConflict, "Caco suspenso")
 	case errors.Is(err, ErrPropostaFechada):
 		sessao.Problema(w, http.StatusConflict, "a proposta já foi decidida ou expirou")
 	case errors.Is(err, ErrFaltaDado):

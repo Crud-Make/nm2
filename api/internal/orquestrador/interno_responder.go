@@ -69,8 +69,18 @@ func (n *Interno) Responder(ctx context.Context, r eventos.Recebido) error {
 // processar responde o pedido aberto. Job interrompido (shutdown, prazo do job) não grava falha: devolve o erro e o
 // River repete; só na última tentativa a falha vira resposta.
 func (n *Interno) processar(ctx context.Context, pedido db.PedidosAgenteInterno, r eventos.Recebido) error {
-	s, ok := n.comando(ctx, pedido)
+	suspenso, err := agente.CacoSuspenso(ctx, n.pool, pedido.TenantID)
+	var s saida
+	ok := false
+	if err == nil && !suspenso {
+		s, ok = n.comando(ctx, pedido)
+	}
 	switch {
+	case err != nil: // sem saber se está suspenso, não age (o freio de emergência falha fechado)
+		logFalha(ctx, pedido, "suspensao", err)
+		s = saida{resultado: resultadoFalhou, texto: textoFalhou}
+	case suspenso: // spec 092: sem modelo nem ferramenta enquanto a administração mantém o Caco suspenso
+		s = saida{resultado: resultadoRespondeu, texto: agente.TextoCacoSuspenso}
 	case ok:
 	case n.teto.Estourado(ctx, r.TenantID):
 		s = saida{resultado: resultadoFalhou, texto: textoSemLimite}

@@ -1645,7 +1645,8 @@ func (q *Queries) LerAtendimento(ctx context.Context, arg LerAtendimentoParams) 
 
 const lerCacoConfig = `-- name: LerCacoConfig :one
 SELECT coalesce(c.ligado, true)::boolean AS ligado, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
-       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
+       coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em,
+       (c.suspenso_em IS NOT NULL)::boolean AS suspenso, c.suspenso_em, coalesce(c.teto_nivel, 2)::smallint AS teto_nivel
 FROM (SELECT $1::uuid AS tenant_id) t
 LEFT JOIN caco_config c ON c.tenant_id = t.tenant_id
 `
@@ -1655,6 +1656,9 @@ type LerCacoConfigRow struct {
 	HoraInicio     int16
 	HoraFim        int16
 	UltimaRodadaEm pgtype.Timestamptz
+	Suspenso       bool
+	SuspensoEm     pgtype.Timestamptz
+	TetoNivel      int16
 }
 
 // Sem linha, os padrões da tabela (ligado, 7h às 20h).
@@ -1666,6 +1670,9 @@ func (q *Queries) LerCacoConfig(ctx context.Context, tenantID pgtype.UUID) (LerC
 		&i.HoraInicio,
 		&i.HoraFim,
 		&i.UltimaRodadaEm,
+		&i.Suspenso,
+		&i.SuspensoEm,
+		&i.TetoNivel,
 	)
 	return i, err
 }
@@ -2183,7 +2190,7 @@ const listarTenantsCacoLigado = `-- name: ListarTenantsCacoLigado :many
 SELECT t.id AS tenant_id, coalesce(c.hora_inicio, 7)::smallint AS hora_inicio,
        coalesce(c.hora_fim, 20)::smallint AS hora_fim, c.ultima_rodada_em
 FROM tenants t LEFT JOIN caco_config c ON c.tenant_id = t.id
-WHERE coalesce(c.ligado, true)
+WHERE coalesce(c.ligado, true) AND c.suspenso_em IS NULL
 `
 
 type ListarTenantsCacoLigadoRow struct {
@@ -2690,6 +2697,23 @@ func (q *Queries) ResumoAtendimentos(ctx context.Context, arg ResumoAtendimentos
 	return i, err
 }
 
+const retomarCaco = `-- name: RetomarCaco :exec
+INSERT INTO caco_config (tenant_id, retomado_por, motivo_retomada) VALUES ($1, $2, $3)
+ON CONFLICT (tenant_id) DO UPDATE SET suspenso_em = NULL, retomado_por = EXCLUDED.retomado_por,
+    motivo_retomada = EXCLUDED.motivo_retomada
+`
+
+type RetomarCacoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Motivo    pgtype.Text
+}
+
+func (q *Queries) RetomarCaco(ctx context.Context, arg RetomarCacoParams) error {
+	_, err := q.db.Exec(ctx, retomarCaco, arg.TenantID, arg.UsuarioID, arg.Motivo)
+	return err
+}
+
 const salvarCacoConfig = `-- name: SalvarCacoConfig :exec
 INSERT INTO caco_config (tenant_id, ligado, hora_inicio, hora_fim)
 VALUES ($1, $2, $3, $4)
@@ -2805,6 +2829,23 @@ func (q *Queries) SomarUsoDoTurno(ctx context.Context, arg SomarUsoDoTurnoParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const suspenderCaco = `-- name: SuspenderCaco :exec
+INSERT INTO caco_config (tenant_id, suspenso_em, suspenso_por) VALUES ($1, now(), $2)
+ON CONFLICT (tenant_id) DO UPDATE SET suspenso_em = coalesce(caco_config.suspenso_em, now()),
+    suspenso_por = coalesce(caco_config.suspenso_por, EXCLUDED.suspenso_por)
+`
+
+type SuspenderCacoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Spec 092: suspender de novo mantém a hora e o autor da primeira suspensão.
+func (q *Queries) SuspenderCaco(ctx context.Context, arg SuspenderCacoParams) error {
+	_, err := q.db.Exec(ctx, suspenderCaco, arg.TenantID, arg.UsuarioID)
+	return err
 }
 
 const travarAgente = `-- name: TravarAgente :one
