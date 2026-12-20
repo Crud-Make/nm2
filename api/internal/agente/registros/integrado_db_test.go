@@ -37,7 +37,7 @@ func mantida(t *testing.T, got, quis string) {
 
 func trocada(t *testing.T, got string, rs []equipe.Registro, falha string) {
 	t.Helper()
-	if !strings.HasPrefix(got, FraseMontada) && got != FraseFalhaSemConsulta {
+	if !strings.HasPrefix(got, FraseMontada) && got != FraseFalhaSemConsulta && got != FraseAmbiguo {
 		t.Fatalf("resposta errada mantida: %s", got)
 	}
 	ult := rs[len(rs)-1]

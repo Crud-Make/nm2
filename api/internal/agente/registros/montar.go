@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -48,6 +49,7 @@ type lidoDaConsulta struct {
 func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) string {
 	corpo, doRastreio := semLinhasDeRastreio(texto, p.Quem.Papel, c)
 	falhas := conferir(corpo, ultimaPergunta(p.Mensagens), c)
+	falhas = append(falhas, classeIndevida(corpo, c)...)
 	if falhaTecnicaDoModelo(corpo) {
 		falhas = append(falhas, FalhaTecnicaDoModelo)
 	}
@@ -64,7 +66,7 @@ func conferida(ctx context.Context, texto string, p equipe.Pedido, c *colhido) s
 		equipe.Anotar(ctx, reg)
 	}
 	if len(falhas) > 0 {
-		return montar(c)
+		return montar(corpo, c)
 	}
 	return semRastreio(corpo)
 }
@@ -100,15 +102,29 @@ func (c *colhido) recusasQueContam() []string {
 	return rs
 }
 
-// montar responde a recusa quando houve (a de permissão primeiro, nunca uma contagem anterior); senão, um bloco
-// numerado por consulta com resultado; sem nenhuma, a falha técnica, nunca um número.
-func montar(c *colhido) string {
+// montar responde a recusa quando houve (a de permissão primeiro, nunca uma contagem anterior); depois a tarefa
+// pedida que não veio e a ausência que o modelo declarou; senão, um bloco numerado por consulta com resultado
+// (fontesDoCorpo). Sem nenhuma: a falha técnica só se nada foi consultado, senão o nome não confirmado.
+func montar(corpo string, c *colhido) string {
 	if f := recusaPrincipal(c.recusasQueContam()); f != "" {
 		return f
 	}
+	if f := naoLocalizado(c); f != "" {
+		return f
+	}
+	if f := fraseDeAusencia(corpo, c); f != "" {
+		return f
+	}
+	switch {
+	case len(c.fontes) > 0:
+	case c.ambiguo():
+		return FraseAmbiguo
+	case c.chamou:
+		return FraseNomeNaoConfirmado
+	}
 	var blocos []string
-	for i, f := range c.fontes {
-		if b := bloco(i+1, f); b != "" {
+	for _, i := range fontesDoCorpo(corpo, c) {
+		if b := bloco(i+1, c.fontes[i]); b != "" {
 			blocos = append(blocos, b)
 		}
 	}
@@ -116,6 +132,43 @@ func montar(c *colhido) string {
 		return FraseFalhaSemConsulta
 	}
 	return FraseMontada + "\n" + strings.Join(blocos, "\n")
+}
+
+// fontesDoCorpo: as fontes que o modelo marcou com [n] (sem marca válida, todas), a reconciliação primeiro; sem
+// marca, a contagem não entra ao lado da reconciliação, que a pessoa pediu no lugar dela.
+func fontesDoCorpo(corpo string, c *colhido) []int {
+	marcadas := map[int]bool{}
+	for _, m := range reMarcaFonte.FindAllStringSubmatch(corpo, -1) {
+		if n, err := strconv.Atoi(m[1]); err == nil && n >= 1 && n <= len(c.fontes) {
+			marcadas[n-1] = true
+		}
+	}
+	reconcilia := slices.ContainsFunc(c.fontes, func(f fonte) bool { return f.ferramenta == ReconciliarFotografia.Nome })
+	var primeiro, depois []int
+	for i, f := range c.fontes {
+		switch {
+		case len(marcadas) > 0 && !marcadas[i]:
+		case f.ferramenta == ReconciliarFotografia.Nome:
+			primeiro = append(primeiro, i)
+		case len(marcadas) == 0 && reconcilia && f.ferramenta == ContarRegistros.Nome:
+		default:
+			depois = append(depois, i)
+		}
+	}
+	return append(primeiro, depois...)
+}
+
+// naoLocalizado: a listagem por IDs não devolveu nenhum; tarefa inexistente e de espaço restrito saem iguais.
+func naoLocalizado(c *colhido) string {
+	for _, f := range c.fontes {
+		if f.ferramenta == ListarRegistros.Nome && len(f.ids) > 0 && len(f.itens) == 0 {
+			if len(f.ids) == 1 {
+				return FraseNaoLocalizado(f.ids[0])
+			}
+			return FraseNaoLocalizado("")
+		}
+	}
+	return ""
 }
 
 // recusaPrincipal: permissão antes de ausência, ausência antes de falha técnica e de chave desligada.
@@ -136,6 +189,9 @@ func bloco(n int, f fonte) string {
 	var r lidoDaConsulta
 	if json.Unmarshal(f.dado, &r) != nil {
 		return ""
+	}
+	if f.ferramenta == nomeRastrear {
+		return fmt.Sprintf("[%d] Rastreio da fotografia (%s).", n, f.base)
 	}
 	if f.ferramenta == ReconciliarFotografia.Nome {
 		var partes []string
