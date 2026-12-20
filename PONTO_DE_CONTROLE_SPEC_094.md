@@ -621,3 +621,53 @@ Sem dados reais, Fase 3, merge, deploy ou produção.
   relatório, classificador não executado.
 
 **Resultado:** pendente (o Thiago roda e manda o relatório; esta seção recebe o resultado e o diagnóstico).
+
+**Resultado informado pelo Thiago (20/12/2026):** 54/66 finais aprovadas (81,8%); críticas 50/56 (89,3%); nas 45
+originais, de 55,6% para 84,4%; custo US$ 0,0359. Meta de 100% nas críticas **não atingida**. Erro do PowerShell no
+encerramento (linha 19 do `avaliar-caco.ps1`).
+
+## 19. Auditoria da segunda rodada (diagnóstico preliminar, sem mudança de código)
+
+O relatório (`relatorio-eval-caco.md`) e o registro (`log-eval-caco.txt`) **não chegaram** a esta sessão: veio só o
+resumo. O que segue foi confirmado no código; a auditoria pergunta a pergunta das 12 reprovações espera os dois arquivos.
+
+### Confirmado no código
+
+1. **O avaliador exige a assinatura de uma consulta fixa.** `conferirVerdade` e `conferirFonte`
+   (`eval_conferir_test.go:230`, `:343`) procuram no rodapé a assinatura da consulta do roteiro. A assinatura entra a
+   consulta normalizada (`historico/assinatura.go`, `assinar(... c.json() ...)`), então uma consulta equivalente com
+   filtro a mais (ex.: `espacos=[Jurídico]` quando a lista só existe no Jurídico), que conta exatamente as mesmas
+   tarefas, tem outra assinatura e é reprovada mesmo com total, grupos e rodapé corretos. **Falso negativo estrutural**.
+2. **Reconciliação:** `conferirReconciliacao` recalcula com `categoria=em_todos`, mas a assinatura da reconciliação
+   inclui a categoria (`historico/reconciliacao_pagina.go:74`). Se o modelo pediu outra categoria, o resumo é o mesmo e
+   a assinatura do rodapé é verdadeira, mas o avaliador reprova.
+3. **Várias fontes:** mesma causa do item 1 em `conferirFonte`.
+4. **Números de enumeração:** em recusa e em pergunta `semNumero`, `reNumeroNaoZero` (`eval_conferir_test.go:70`,
+   `:203`) conta qualquer dígito, inclusive o marcador "1." de uma lista de candidatos numerada. O CACO já ignora o
+   marcador de lista (`3ccbfc2e`); o avaliador não. Falso negativo provável nas ambíguas.
+5. **PowerShell, linha 19:** com `$ErrorActionPreference = 'Stop'` (linha 9), o Windows PowerShell 5.1 transforma a
+   saída do `docker compose down` no stderr (o progresso "Container ... Stopping") em erro que encerra o script, mesmo
+   com `2>$null`. No `finally`, o `Remove-Item` da chave (linha 58) roda **antes** do `Derrubar`, então a chave deve ter
+   sido apagada; mas o `-ErrorAction SilentlyContinue` esconderia uma falha, e as mensagens finais e o
+   `exit $resultado` não rodaram. O `down -v` pode ter ficado incompleto (o banco é em memória; o volume do cache do Go
+   pode ter ficado).
+
+### Hipóteses que dependem do relatório
+
+- Campos inexistentes e acervo: a resposta certa do modelo não traz o prefixo fixo do código (nenhuma ferramenta recusou),
+  então a regra de classe pode reprovar uma resposta correta; ou a conferência troca por montada e perde o "acervo".
+- Recusas explícitas: o modelo pode ter dito a recusa com outras palavras sem chamar a ferramenta que recusaria.
+- Falso positivo da conferência: rejeição de texto correto do modelo (ver a coluna "trocada pelo código").
+
+### Plano de correção (espera autorização)
+
+1. **Avaliador por equivalência comprovada, sem afrouxar:** uma assinatura do rodapé vale se for de uma consulta
+   **executada nesta conversa** (Registro) cuja contagem, repetida pelo módulo com a mesma identidade, devolve os
+   **mesmos IDs** que a consulta do roteiro (mesma base, mesma fotografia, mesmo total, mesmos grupos). Filtro a mais
+   que muda o conjunto continua reprovando. Reconciliação: vale a assinatura que a ferramenta devolveu se o resumo bater.
+2. Avaliador: ignorar o marcador de lista no começo da linha ao procurar número proibido (a mesma regra do CACO).
+3. Itens das hipóteses: decidir pergunta a pergunta com o relatório, separando erro do modelo, do CACO e do avaliador.
+4. **PowerShell:** `Derrubar` com `$ErrorActionPreference = 'Continue'` local e `*> $null`, conferir `$LASTEXITCODE`;
+   depois do `finally`, `Test-Path` na chave com aviso explícito se ela ainda existir.
+5. Prova gratuita: um teste por falso negativo com o texto real; replay da rodada 2; suíte, lint e gitleaks.
+6. Nova rodada paga só com nova autorização.
