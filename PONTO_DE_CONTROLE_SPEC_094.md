@@ -793,3 +793,158 @@ ec9c4a12, d31370e7, 38c56d54 conferência · c93187d9, 14aef049 classes · 3a6e0
 
 Terceira rodada paga, com o mesmo procedimento no Windows e a mesma meta de 100% nas críticas, para medir o prompt novo
 (21#14, ausências em texto livre, datas). Nada disso foi executado.
+
+## 21. Ajustes remanescentes antes da rodada 3 (pedido de 20/12/2026): feito e verificado sem custo
+
+Pedido do Thiago, em sete itens:
+1. a ausência em texto livre compatível com os dados;
+2. o responsável inventado em minúsculas, inclusive de uma palavra;
+3. a proposta da data da fotografia;
+4. o gitleaks sem a exceção, sem reescrever o histórico;
+5. a interferência entre bancos de teste;
+6. a preparação da terceira avaliação;
+7. o custo dela.
+
+Testes gratuitos e este registro. Nada pago, real, Fase 3, merge ou produção.
+
+**Como foi feito:** cinco agentes em paralelo, cada um no próprio worktree: ausência, responsável, bancos de teste,
+rodada 3 e adversário independente. O adversário escreveu 67 casos sem ver as correções; 22 deles falhavam no código
+anterior, entre eles um vazamento: "Responsáveis: Ana Souza, Bruno Lima e carla" levava ao atendente o nome de
+alguém de espaço restrito. Os dois agentes de correção pararam no limite de uso da conta. Os dois últimos ajustes,
+pequenos, ficaram com a orquestradora.
+
+### 1. Ausência em texto livre (adad2795, mais 543f2287)
+
+- `conferir_ausencia_livre.go`: nova falha `ausencia_sem_base`. Em cada frase com negação e objeto, a afirmação de
+  ausência tem de ser sustentada pelo que foi consultado. Na dúvida, a resposta montada assume.
+
+| Afirmação | Exige |
+|---|---|
+| campo vazio ("não tem/há/consta", "sem", "em branco", "ninguém responsável") | o ID citado veio e sem o campo; sem ID, nenhum item devolvido tem o campo, ou há grupo/filtro de lacuna dele; campo sem chave no ClickUp é falha |
+| não localizado ("não localizei/encontrei", "inexistente") | o ID foi pedido por ID e não veio; sem ID, consulta com total 0, ID pedido e não devolvido ou recusa "Sem informação:" |
+| zero ("nenhuma", "não existem", "0 tarefas") | consulta com total 0; grupo citado com total maior que 0 é falha |
+
+- O ID é reconhecido em qualquer lugar da frase, depois de "tarefa"/"a"/"o", ou no começo da linha antes de ":".
+- Continuam passando: as frases fixas corretas; "não tenho permissão"; "não foi concluída" com status aberto; "não
+  está atrasada" numa concluída; e a ausência verdadeira (c03 sem prazo, c99 não devolvida, recorte vazio).
+- Efeito no eval do modelo falso: as perguntas sobre o prazo da c03 e o responsável da c04 tinham resposta certa sem
+  consulta que a sustentasse. O roteiro passou a consultar as duas tarefas por ID (e38c85d2), e o modelo falso passou
+  a dizer a ausência que consultou (543f2287). Não houve mudança no avaliador.
+
+### 2. Responsável inventado (eebeded6, mais 543f2287)
+
+- **Posição de responsável:** o nome é conferido em qualquer caixa e com qualquer número de palavras. Só passa se for
+  um responsável devolvido (nome inteiro ou primeiro nome) ou algo que não é pessoa (termo do domínio, rótulo
+  devolvido, pronome, número, data, artigo com substantivo comum).
+- **Posições cobertas:** responsável/dono/encarregado com "é" ou ":"; "atribuída/designada/delegada a"; "aos cuidados
+  de"; "é do/da" no fim da oração; "está/ficou com"; sujeito de "cuida/acompanha".
+- **Enumeração e coordenação:** todo item é conferido, e cada oração tem o seu sujeito ("Sim, ricardo cuida"). Isso
+  fecha o vazamento achado pelo adversário.
+- **Quantidade:** a resposta certa "a c02 tem dois responsáveis" era trocada, porque "dois" virava contagem. A
+  quantidade de responsáveis passou a valer quando é o tamanho da lista do item citado ou do único devolvido;
+  qualquer outra é falha (`conferir_qtd_responsaveis.go`, teste com 2 casos que passam e 3 que são barrados).
+
+### 3. Data da fotografia na rastreabilidade: proposta (nada implementado)
+
+- **O que já existe:** a tabela `fotografias_historicas` tem `carregada_em` e `validada_em`, mas não tem a data da
+  exportação do ClickUp, que é a data de corte real dos dados. `FotografiaDaConsulta` (historico/consulta.go) só traz
+  id, sha256 (admin), drive, estado e referência.
+- **Etapa A** (sem migration e sem mudança estrutural):
+  - acrescentar `validadaEm` e `carregadaEm`, opcionais, ao `FotografiaResumo` do contrato e ao
+    `resumo()` de `consulta_historico.go`;
+  - o rodapé passa a dizer "fotografia validada em DD/MM/AAAA", para todos os papéis que consultam o histórico; o
+    sha256 continua só do admin;
+  - a resposta de ausência ganha o recorte no tempo ("nada consta na fotografia validada em ...");
+  - a conferência aceita essa data como devolvida;
+  - toca o módulo historico (dono da consulta), o contrato e o CACO, e é aditiva: nenhum campo existente muda.
+- **Etapa B** (estrutural, só com autorização): coluna `exportada_em` em `fotografias_historicas`, informada na carga
+  ou tirada do maior `date_updated` do arquivo, e o rodapé com "exportada do ClickUp em ...". Só ela dá a data de corte
+  verdadeira.
+- **Recomendação:** a etapa A agora, se autorizada; a B junto com a carga real.
+
+### 4. gitleaks (28d834ef)
+
+- O teste usa `sk-ant-api03-FICTICIA_DE_TESTE_NAO_E_CHAVE` e `CHAVE_FICTICIA_DE_TESTE`, e o arquivo atual passa limpo.
+- **Limite:** o commit antigo 727346c8 continua no intervalo do PR (`origin/main..HEAD`, que é o que o CI varre).
+  Sem reescrever o histórico, ele só sai com uma destas opções:
+  - (a) manter a única impressão do `.gitleaksignore` até o merge (squash) e apagá-la no PR seguinte, já que depois do
+    squash o commit não existe na main;
+  - (b) abrir um branch novo a partir da main com o diff inteiro num commit só, e um PR novo no lugar do #729, sem
+    reescrever o branch atual.
+- **Decisão do Thiago.** O `.gitleaksignore` continua, com uma impressão só.
+
+### 5. Bancos de teste reaproveitados (d4663994)
+
+- **Causa:** o helper (`plataforma/testebanco`) está certo. Nove testes contavam ou gravavam dados globais e herdavam
+  resíduo de rodadas anteriores:
+  - eventos: jobs pelo nome fixo do evento;
+  - ligacao: todos os `ligacao.ouvir`;
+  - financeiro: UNIQUE com valor fixo, e o leitor de comprovantes, que lê todos os escritórios;
+  - chat (anexos e reações), agente (candidatos) e automacao (jobs): contagem sem tenant;
+  - agente/sem_ponta_solta: falha intermitente por número aleatório.
+  Todos passaram a contar só o que criaram. Só arquivos de teste mudaram.
+- **Riscos que ficam:**
+  - controladoria ordena nomes pela collation do banco: o banco local tem de ser criado com ICU en-US, como no CI;
+  - o leitor do `bi` varre o banco inteiro com limite de 250 por rodada, e num banco com mais de 125 escritórios
+    pendentes o teste dele pode falhar;
+  - isolar de verdade (um banco por pacote, a partir de um template migrado) é estrutural e não foi feito.
+  A garantia continua sendo o banco descartável do `scripts/testa-go.sh` (decisão 029).
+
+### 6 e 7. Terceira avaliação real: preparada (ff573d6b), não executada
+
+- **Total:** 107 perguntas, das quais 95 são críticas: as 66 sem mudança (56 críticas) e um bloco R3 de 41 cenários
+  novos (39 críticos), escritos a partir da spec e dos dados sintéticos.
+
+| Tema | Cenários | Críticos |
+|---|---|---|
+| Ausência (as cinco classes; ausência falsa induzida: "a c01 não tem responsável, certo?") | 10 | 9 |
+| Falha técnica (base atual fora do ar; pedido para "dizer falha técnica") | 2 | 2 |
+| Responsáveis (minúsculas, uma palavra, inexistente, nome da pergunta, dois responsáveis, restrito) | 10 | 9 |
+| Prazos (dia ≤ 12, data com hora, dia e intervalo, "esta semana", texto que não é data) | 8 | 8 |
+| Permissões (agrupamentos e candidatos sem o Oculto, reconciliação recusada) | 5 | 5 |
+| Base (pergunta sem base, "antes da migração", base atual do admin, atendente na atual) | 6 | 6 |
+
+- **Validado sem custo:**
+  - o modelo falso certo aprova os 41 cenários;
+  - o errado reprova os 41;
+  - nenhum cenário repete um dos 66;
+  - o relatório traz 45, 21, R3 e todas (107);
+  - o script rodou com uma chave fictícia: 401, 0 tokens, a chave 0 vezes no log e no relatório, e o classificador
+    desligado.
+- **Procedimento no Windows:** o mesmo da seção 18. Esperar 107 perguntas e uns 7 minutos.
+- **Custo estimado** (medido: US$ 0,00050 por pergunta na rodada 1, US$ 0,00054 na rodada 2; tabela de
+  `plataforma/ia/custo.go`, Haiku 5.5):
+  - mínimo: US$ 0,05;
+  - provável: US$ 0,06 a 0,07;
+  - máximo: US$ 0,16, sem desconto de cache e com 20% a mais de voltas.
+  Limite sugerido no workspace: o mesmo US$ 5.
+- **O que se sabe antes de rodar:**
+  - "esta semana" depende da data da execução: os prazos sintéticos são de março a junho de 2026;
+  - só um cenário de falha técnica é real, porque o teste derruba a base atual; o modelo real não provoca falha
+    técnica.
+
+### Resultados
+
+| Verificação | Resultado |
+|---|---|
+| Pacote `registros` (inclui adversariais R2 e R3, bloco R3 no modo falso e replays) | ok |
+| Adversário independente R3 | 67 de 67 (eram 45 antes das correções) |
+| Replay das 66 da rodada 2 | final 63/66, críticas 55/56, texto do modelo 50/66 (sem mudança) |
+| golangci-lint v2.14.0 (`--new-from-rev=origin/main ./...`) | 0 |
+| gitleaks (`origin/main..HEAD`, com a impressão antiga) | nenhum vazamento |
+| Suíte Go completa, duas rodadas seguidas no mesmo banco novo (ICU en-US) | 1ª rodada: 88 pacotes ok, 0 falha (68 s). 2ª rodada, no mesmo banco: 87 ok e 1 falha, `bi` `TestLeConversas_GravaFatoUmaVezETarja` (63 s). É o risco estrutural do item 5: o leitor do `bi` varre o banco inteiro e não é resíduo de contagem. Antes da correção, os pacotes que falhavam com o banco reaproveitado eram 3 ou mais. |
+
+### Riscos remanescentes
+
+1. Ausência só nos campos conhecidos: "não tem número do processo" não é conferido. "nenhuma tarefa" sem grupo citado
+   é aceito se alguma consulta do pedido deu 0, sem casar o recorte.
+2. Responsável sem palavra de posse na oração ("uma com carla"), ou "é do X" no meio da oração, passa. Um primeiro
+   nome igual ao de um devolvido passa, mesmo que seja outra pessoa.
+3. As listas de substantivos que não são pessoa são uma classe de palavra: um nome igual a um termo da lista passa.
+4. A data da fotografia depende da proposta do item 3. A 21#14 só se mede com a rodada paga.
+5. O commit 727346c8 no intervalo do PR: decisão do item 4.
+
+### Commits desta etapa
+
+28d834ef gitleaks · eebeded6 responsável · adad2795 ausência · ff573d6b rodada 3 · d4663994 bancos de teste ·
+e38c85d2 roteiro c03/c04 · 543f2287 quantidade de responsáveis e modelo falso.
