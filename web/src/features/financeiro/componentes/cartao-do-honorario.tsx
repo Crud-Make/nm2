@@ -8,8 +8,16 @@ import { CancelarHonorario, CancelarParcela } from "./cancelar";
 import { Icone } from "./icones";
 import { LinhaDaParcela } from "./linha-da-parcela";
 
-export function CartaoDoHonorario({ honorario, admin }: { honorario: Honorario; admin: boolean }) {
-  const [aberto, setAberto] = useState(false);
+export function CartaoDoHonorario({
+  honorario,
+  admin,
+  destaque,
+}: {
+  honorario: Honorario;
+  admin: boolean;
+  destaque?: string;
+}) {
+  const [aberto, setAberto] = useState(() => honorario.parcelas.some((p) => p.id === destaque));
   const pago = recebido(honorario.parcelas);
   return (
     <div className="overflow-hidden rounded-lg border bg-card">
@@ -30,7 +38,7 @@ export function CartaoDoHonorario({ honorario, admin }: { honorario: Honorario; 
       {honorario.forma !== "exito" && (
         <Barra pct={percentual(pago, honorario.valorTotalCentavos)} />
       )}
-      {aberto && <Detalhe honorario={honorario} admin={admin} />}
+      {aberto && <Detalhe honorario={honorario} admin={admin} destaque={destaque} />}
     </div>
   );
 }
@@ -100,7 +108,15 @@ function Barra({ pct }: { pct: number }) {
   );
 }
 
-function Detalhe({ honorario, admin }: { honorario: Honorario; admin: boolean }) {
+function Detalhe({
+  honorario,
+  admin,
+  destaque,
+}: {
+  honorario: Honorario;
+  admin: boolean;
+  destaque?: string;
+}) {
   const cancelavel = admin && honorario.situacao === "ativo";
   if (honorario.parcelas.length === 0) {
     return (
@@ -116,7 +132,12 @@ function Detalhe({ honorario, admin }: { honorario: Honorario; admin: boolean })
     <div className="flex flex-col gap-1.5 px-3 pb-3">
       {honorario.parcelas.map((p) => (
         <Fragment key={p.id}>
-          <LinhaDaParcela parcela={p} bloqueada={honorario.situacao === "cancelado"} />
+          <div
+            aria-current={p.id === destaque ? "true" : undefined}
+            className={cn(p.id === destaque && "rounded-lg ring-2 ring-primary")}
+          >
+            <LinhaDaParcela parcela={p} bloqueada={honorario.situacao === "cancelado"} />
+          </div>
           {cancelavel && p.situacao === "aberta" && <CancelarParcela id={p.id} numero={p.numero} />}
         </Fragment>
       ))}

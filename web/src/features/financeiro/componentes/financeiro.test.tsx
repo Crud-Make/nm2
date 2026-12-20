@@ -13,13 +13,13 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
-function montar() {
+function montar(parcela?: string, busca?: string) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   render(
     <QueryClientProvider client={queryClient}>
-      <TelaDoFinanceiro admin={false} euId="u-1" />
+      <TelaDoFinanceiro admin={false} euId="u-1" parcela={parcela} busca={busca} />
     </QueryClientProvider>,
   );
 }
@@ -86,6 +86,22 @@ const CARLOS: Honorario = {
 function lista(itens: Honorario[], total = itens.length) {
   return http.get("*/v1/honorarios", () => HttpResponse.json({ itens, total }));
 }
+
+describe("link do Bom dia", () => {
+  it("?parcela= busca o cliente, abre o contrato e destaca a parcela", async () => {
+    let termo: string | null = null;
+    servidor.use(
+      http.get("*/v1/honorarios", ({ request }) => {
+        termo = new URL(request.url).searchParams.get("busca");
+        return HttpResponse.json({ itens: [JOSEFA], total: 1 });
+      }),
+    );
+    montar("00000000-0000-7000-8000-000000000012", "Josefa Almeida");
+    expect(await screen.findByText("Entrada combinada na reunião")).toBeTruthy();
+    expect(termo).toBe("Josefa Almeida");
+    expect(document.querySelectorAll('[aria-current="true"]').length).toBe(1);
+  });
+});
 
 describe("estados da lista", () => {
   it("mostra vazio com o botão de cadastrar", async () => {

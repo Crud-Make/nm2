@@ -27,6 +27,8 @@ import { QuadroDoFunil } from "./quadro-do-funil";
 import { TriagemDeContatos } from "./triagem-de-contatos";
 
 interface Props {
+  // ?contato=<id> (link do Bom dia, spec 093) abre o painel do contato
+  contatoAberto?: string;
   aoVerConversa: (conversaId: string) => void;
   template: Template;
   ligacoes: Ligacoes;
@@ -36,7 +38,7 @@ interface Props {
 type Mover = ReturnType<typeof useMoverEtapa>;
 type Reabrir = ReturnType<typeof useReabrir>;
 
-export function TelaDoFunil({ aoVerConversa, template, ligacoes, reunioes }: Props) {
+export function TelaDoFunil({ aoVerConversa, template, ligacoes, reunioes, contatoAberto }: Props) {
   const [busca, setBusca] = useState("");
   const termo = useDeferredValue(busca.trim().slice(0, 100));
   const quadro = useQuadro(termo);
@@ -44,7 +46,7 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes, reunioes }: Pro
   const classificar = useClassificar();
   const reabrir = useReabrir();
   const [aviso, setAviso] = useState<Aviso | null>(null);
-  const [aberto, setAberto] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<string | null>(contatoAberto ?? null);
   const [perdendo, setPerdendo] = useState<CartaoFunil | null>(null);
   const [etapas, setEtapas] = useState(false);
   const [playbooks, setPlaybooks] = useState(false);

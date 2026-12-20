@@ -5,7 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 
 import type { BomDia } from "../api/bom-dia";
-import { BomDiaDoCaco } from "./bom-dia";
+import { BomDiaDoCaco, linkDoRegistro } from "./bom-dia";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
@@ -51,7 +51,9 @@ describe("Bom dia do Caco", () => {
     expect(screen.getByText(/↓ 20 p.p./)).toBeTruthy();
     fireEvent.click(screen.getByText(/R\$\s?1\.234,56/));
     const link = await screen.findByRole("link", { name: "Parcela de Ana" });
-    expect(link.getAttribute("href")).toBe("/financeiro");
+    expect(link.getAttribute("href")).toBe(
+      "/financeiro?parcela=0199a1f0-0000-7000-8000-000000000001&busca=Parcela+de+Ana",
+    );
   });
 
   it("sem situação diz nada pendente e fonte sem dados à parte", async () => {
@@ -88,5 +90,15 @@ describe("Bom dia do Caco", () => {
     servidor.use(http.get("*/v1/painel/bom-dia", () => HttpResponse.json({}, { status: 500 })));
     montar();
     expect(await screen.findByText("O bom dia está indisponível agora.")).toBeTruthy();
+  });
+});
+
+describe("linkDoRegistro", () => {
+  const r = { id: "abc", nome: "Ana", link: "/x" };
+  it("monta o link pelo tipo e id", () => {
+    expect(linkDoRegistro("oportunidades_sem_acompanhamento", r)).toBe("/funil-vendas?contato=abc");
+    expect(linkDoRegistro("contratos_sem_responsavel", r)).toBe("/funil-vendas?contato=abc");
+    expect(linkDoRegistro("valor_em_atraso", r)).toBe("/financeiro?parcela=abc&busca=Ana");
+    expect(linkDoRegistro("processos_revisao", r)).toBe("/processos?aberto=abc");
   });
 });
