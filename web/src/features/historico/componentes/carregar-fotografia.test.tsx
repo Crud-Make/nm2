@@ -4,7 +4,7 @@ import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import type { Relatorio } from "../api/tipos";
+import type { RelatorioRejeitado } from "../api/tipos";
 import { CarregarFotografia } from "./carregar-fotografia";
 
 const servidor = setupServer();
@@ -29,21 +29,9 @@ function preencher(md5 = MD5, sha256 = SHA) {
   fireEvent.click(screen.getByRole("button", { name: "Carregar fotografia" }));
 }
 
-const rejeitada: Relatorio = {
-  fotografia: {
-    id: "00000000-0000-4000-8000-000000000001",
-    sha256: SHA,
-    estado: "rejeitada",
-    referencia: false,
-    fonte: "clickup",
-    entidade: "tarefa",
-    nomeArquivo: "exemplo.jsonl",
-    md5: MD5,
-    tamanhoBytes: 26,
-    linhas: 3,
-    idsDistintos: 2,
-    criadaEm: "2026-12-20T12:00:00Z",
-  },
+const rejeitada: RelatorioRejeitado = {
+  rejeitado: true,
+  arquivo: { nomeArquivo: "exemplo.jsonl", tamanhoBytes: 26, md5: MD5, sha256: SHA, linhas: 3 },
   chaves: [],
   problemas: [
     { linha: 2, campo: "responsaveis_historicos", motivo: "tipo fora do esperado: número" },
@@ -78,7 +66,12 @@ describe("CarregarFotografia", () => {
     const linhas = within(tabela).getAllByRole("row");
     expect(linhas[1]?.textContent).toBe("2responsaveis_historicostipo fora do esperado: número");
     expect(linhas[2]?.textContent).toBe("3—linha não é JSON");
-    expect(screen.getByText(/nada foi gravado/)).toBeTruthy();
+    expect(screen.getByText("Arquivo recusado; nada foi gravado.")).toBeTruthy();
+    const calculados = screen.getByLabelText("Valores calculados sobre o arquivo");
+    expect(calculados.textContent).toContain("26 bytes");
+    expect(calculados.textContent).toContain(SHA);
+    expect(document.body.textContent).not.toMatch(/00000000-0000|Rejeitada|Carregada|Validada/);
+    expect(screen.queryByText(/Fotografia/)).toBeNull();
     expect(campos).toEqual(
       expect.arrayContaining([
         "arquivo",
