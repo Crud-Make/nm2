@@ -78,6 +78,9 @@ func init() {
 		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
+			Portao: func(ctx context.Context, t pgtype.UUID) *equipe.Portao {
+				return agente.PortaoDoCaco(ctx, d.pool, t, "")
+			},
 			Conversa: func(ctx context.Context, quem sessao.Identidade) (string, error) {
 				c, _, err := chat.AbrirConversaDoAgente(ctx, d.pool, d.usuarios.Nomes, quem)
 				return c.ID, err

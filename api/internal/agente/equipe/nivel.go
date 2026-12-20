@@ -3,7 +3,10 @@ package equipe
 import (
 	"context"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -35,6 +38,8 @@ type Portao struct {
 	Liberada string
 	Proposta *Acao
 	Modelo   ia.Modelo    // o aceite troca o modelo pelo Roteirizado
+	Anexo    *Anexo       // o documento anexado no pedido, já guardado; vai no roteiro da proposta
+	Cliente  string       // a pasta aberta na tela (pgtype.UUID em texto); vai no roteiro
 	feitas   []ia.Chamada // chamadas de leitura antes da proposta: o aceite as repete para chegar ao mesmo destino
 }
 
@@ -54,6 +59,14 @@ func DoPortao(ctx context.Context) *Portao {
 // Roteiro é o que a proposta do portão guarda: as chamadas a repetir no aceite, a última é a ferramenta proposta.
 type Roteiro struct {
 	Chamadas []ia.Chamada `json:"chamadas"`
+	Anexo    *Anexo       `json:"anexo,omitempty"`
+	Cliente  string       `json:"cliente,omitempty"` // a pasta aberta na tela quando propôs
+}
+
+// Anexo é a referência ao arquivo anexado já guardado na base (fonte), nunca o binário: o aceite lê de lá.
+type Anexo struct {
+	FonteID string `json:"fonteId"`
+	Nome    string `json:"nome"`
 }
 
 // Permite diz se a ferramenta de nível dado passa sem aceite neste pedido (a rodada autônoma usa sem o Laco).
@@ -99,22 +112,40 @@ func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
 		return ia.Resultado{Conteudo: "Já deixei uma proposta nesta resposta; uma por vez. Diga o que falta à pessoa.", Erro: true}, true
 	}
-	dados, _ := json.Marshal(Roteiro{Chamadas: append(append([]ia.Chamada(nil), p.feitas...), c)}) // chamadas: não falha
+	dados, _ := json.Marshal(Roteiro{Chamadas: append(append([]ia.Chamada(nil), p.feitas...), c), Anexo: p.Anexo, Cliente: p.Cliente}) // chamadas: não falha
 	p.Proposta = &Acao{Tipo: p.Dominio + SepNivel + f.Nome, Resumo: resumoDe(f, c.Entrada), Dados: dados}
 	Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
 	return ia.Resultado{Conteudo: "Não fiz ainda: virou proposta no cartão abaixo e só acontece quando a pessoa confirmar. " +
 		"Diga isso, curto, com o que será feito."}, true
 }
 
-// resumoDe é o que o cartão mostra: a ação e a entrada exata (destino e conteúdo), até o limite da coluna.
+// resumoDe é o que o cartão mostra: a ação e cada campo da entrada (destino e conteúdo), cortado por campo inteiro
+// no limite da coluna; a entrada completa fica no roteiro do rascunho.
 func resumoDe(f ia.Ferramenta, entrada json.RawMessage) string {
 	desc, _, _ := strings.Cut(f.Descricao, ";")
-	r := []rune(desc + ": " + string(entrada))
-	if len(r) > 2000 {
-		r = r[:2000]
+	var campos map[string]json.RawMessage
+	if json.Unmarshal(entrada, &campos) != nil {
+		return desc
 	}
-	return string(r)
+	nomes := slices.Sorted(maps.Keys(campos))
+	b := strings.Builder{}
+	b.WriteString(desc)
+	for i, n := range nomes {
+		parte := "; " + n + ": " + string(campos[n])
+		if i == 0 {
+			parte = ": " + n + ": " + string(campos[n])
+		}
+		if utf8.RuneCountInString(b.String())+utf8.RuneCountInString(parte) > maxResumo-1 {
+			b.WriteString("…")
+			break
+		}
+		b.WriteString(parte)
+	}
+	return b.String()
 }
+
+// maxResumo é o CHECK da coluna resumo (0153).
+const maxResumo = 2000
 
 func dada(fs []ia.Ferramenta, nome string) (ia.Ferramenta, bool) {
 	for _, f := range fs {

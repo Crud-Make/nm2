@@ -6,6 +6,8 @@ import (
 	"io"
 	"os"
 	"path"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // disco guarda o arquivo enviado em <MIDIA_DIR>/<tenant>/conhecimento/<fonte_id> (decisão 008); o job lê dali.
@@ -62,4 +64,14 @@ func (d *disco) ler(tenant, fonte string) ([]byte, error) {
 // apagar desfaz a gravação quando a transação da fonte não confirmou.
 func (d *disco) apagar(tenant, fonte string) {
 	_ = d.raiz.Remove(caminhoArquivo(tenant, fonte)) // já pode não existir
+}
+
+// LerArquivo devolve o arquivo original da fonte do tenant (o caminho é por tenant): o aceite do cartão do Caco lê o
+// anexo daqui, sem guardar o binário no cartão (spec 092).
+func (s *Servico) LerArquivo(tenant pgtype.UUID, fonte string) ([]byte, error) {
+	var id pgtype.UUID
+	if err := id.Scan(fonte); err != nil {
+		return nil, fmt.Errorf("id da fonte: %w", err)
+	}
+	return s.arquivos.ler(tenant.String(), id.String())
 }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
@@ -34,6 +35,8 @@ type VozAoVivo struct {
 	Leituras  []Leitura // Drive e Processos, as mesmas do Caco de texto
 	Acoes     map[string]AcaoDeVoz
 	Propostas *Propostas
+	// Portao é o teto de autonomia e a suspensão do Caco no tenant (spec 092); nil vale teto 2, não suspenso.
+	Portao func(ctx context.Context, tenant pgtype.UUID) *equipe.Portao
 }
 
 // Leitura é um grupo de ferramentas de leitura de outro agente, liberado a partir de um papel.
@@ -152,11 +155,45 @@ func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome st
 
 func (v VozAoVivo) executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
 	for _, f := range v.ferramentas(quem.Papel) {
-		if f.Nome == nome {
-			return v.executarPermitida(ctx, quem, nome, args)
+		if f.Nome != nome {
+			continue
 		}
+		if v.Portao != nil {
+			pt := v.Portao(ctx, quem.TenantID)
+			if pt.Suspenso {
+				equipe.Negar(ctx, nome, equipe.MotivoSuspenso, nil)
+				return "O Caco está suspenso pela administração; diga isso e não faça nada.", nil
+			}
+			ctx = equipe.ComPortao(ctx, pt)
+		}
+		// confirmar_acao é o aceite humano dito em voz depois de ouvir o resumo: o mesmo papel do clique no cartão.
+		if nome != "confirmar_acao" && !equipe.Permite(ctx, nome, v.nivel(nome)) {
+			equipe.Negar(ctx, nome, equipe.MotivoNivelBloqueado, nil)
+			return "Isso eu não posso fazer: está acima do que o escritório liberou para o Caco. Ofereça uma proposta.", nil
+		}
+		return v.executarPermitida(ctx, quem, nome, args)
 	}
 	return "", ErrFerramentaDesconhecida
+}
+
+// nivel é o nível da ferramenta da voz: as leituras fixas 1, propor_acao 2 e as leituras de outro agente o da definição.
+func (v VozAoVivo) nivel(nome string) int {
+	if nome == "propor_acao" {
+		return equipe.NivelAssistente
+	}
+	for _, f := range FerramentasAoVivo {
+		if f.Nome == nome {
+			return equipe.NivelConsultivo
+		}
+	}
+	for _, l := range v.Leituras {
+		for _, f := range l.Ferramentas {
+			if f.Nome == nome {
+				return f.Nivel
+			}
+		}
+	}
+	return 0
 }
 
 func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {

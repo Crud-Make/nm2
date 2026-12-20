@@ -63,7 +63,7 @@ func reprocessarAnexos(ctx context.Context, cfg config.Config, de, ate string) e
 		if err != nil {
 			return fmt.Errorf("ler arquivo %s: %w", i.caminho.String(), err)
 		}
-		resposta := ouvido.Guardar(ctx, i.quem, pgtype.UUID{}, i.nome, dados)
+		resposta, _ := ouvido.Guardar(ctx, i.quem, pgtype.UUID{}, i.nome, dados) // reprocesso sem mensagem nova: sem cartão
 		if err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 			_, err := chat.ResponderComoAgente(ctx, tx, i.quem.TenantID, i.conversa, resposta, pgtype.UUID{})
 			return err

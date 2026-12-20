@@ -21,6 +21,7 @@ import (
 	agctl "github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
@@ -63,7 +64,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Ensino:        ensino.New(m.agentes, m.modelo),
 		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool))),
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
-		Controladoria: agctl.New(portaControladoria{pool: pool}, m.modelo).ComDatajud(novoDatajud(cfg)),
+		Controladoria: agctl.New(portaControladoria{pool, midiasDoCaco(cfg, pool), m.base}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
 	if a := leis.New(leisMCP, m.modelo); a != nil {
 		agentes.Leis = a
@@ -98,26 +99,27 @@ type ouvidoComMemoria struct {
 }
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
-func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) string {
+func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) (string, chat.Cartao) {
 	titulo := nome
 	if r := []rune(titulo); len(r) > 120 {
 		titulo = string(r[:120])
 	}
-	_, err := o.base.Enviar(ctx, quem, titulo, nome, dados)
+	fonte, err := o.base.Enviar(ctx, quem, titulo, nome, dados)
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
-		return fmt.Sprintf("Não guardei %q: %s", nome, motivo)
+		return fmt.Sprintf("Não guardei %q: %s", nome, motivo), nil
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "agente_interno.guardar_documento", "tenant_id", quem.TenantID.String(), "erro", err)
-		return "Não consegui guardar o arquivo agora. Tente de novo em instantes."
+		return "Não consegui guardar o arquivo agora. Tente de novo em instantes.", nil
 	}
 	guardado := fmt.Sprintf("Guardei %q na memória do escritório; dá para perguntar sobre ele aqui.", nome)
 	explicacao := o.explicar(ctx, quem, nome, dados)
 	resposta := strings.TrimSpace(explicacao + "\n\n" + guardado)
-	if lancado := o.lancar(ctx, quem, pasta, nome, dados, explicacao); lancado != "" {
+	lancado, cartao := o.lancar(ctx, quem, pasta, &equipe.Anexo{FonteID: fonte.ID, Nome: nome}, dados, explicacao)
+	if lancado != "" {
 		resposta += "\n\n" + lancado
 	}
-	return resposta
+	return resposta, cartao
 }
 
 // tetoInterno é o gasto de IA do mês (spec 023) visto pelo agente da equipe.
