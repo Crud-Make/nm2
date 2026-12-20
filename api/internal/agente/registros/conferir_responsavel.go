@@ -19,20 +19,25 @@ type gatilho struct {
 }
 
 var (
-	reNomeResp    = `(\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3})`
-	reResponsavel = []gatilho{
-		{regexp.MustCompile(`(?i)\bresponsave(?:l|is)(?:[ \t]+(?:pel[ao]s?|d[ao]s?)[ \t]+[\p{L}\p{N}_-]+)?` +
+	// reNomeResp: um nome de até quatro palavras ou a enumeração "A, B e C" (todo item é conferido).
+	reNomeResp     = `((?:` + rePalavrasResp + `(?:,[ \t]*` + rePalavrasResp + `)+[ \t]+e[ \t]+)?` + rePalavrasResp + `)`
+	rePalavrasResp = `\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3}`
+	reResponsavel  = []gatilho{
+		{regexp.MustCompile(`(?i)\b(?:responsave(?:l|is)|don[ao]s?|encarregad[ao]s?)(?:[ \t]+(?:pel[ao]s?|d[ao]s?)[ \t]+[\p{L}\p{N}_-]+)?` +
 			`(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp), true, false},
-		{regexp.MustCompile(`(?i)\batribuid[ao]s?[ \t]+(?:a|ao|para)[ \t]+` + reNomeResp), true, false},
-		{regexp.MustCompile(`(?i)\b(?:a cargo de|sob responsabilidade de|cuidad[ao]s? por)[ \t]+` + reNomeResp), true, false},
+		{regexp.MustCompile(`(?i)\b(?:tem|teve|tinha)[ \t]+como[ \t]+(?:responsave(?:l|is)|don[ao]s?|encarregad[ao]s?)[ \t]+` +
+			reNomeResp), true, false},
+		{regexp.MustCompile(`(?i)\b(?:atribuid|designad|delegad|repassad)[ao]s?[ \t]+(?:a|ao|aos|para)[ \t]+` + reNomeResp), true, false},
+		{regexp.MustCompile(`(?i)\b(?:a cargo de|sob (?:a )?responsabilidade de|cuidad[ao]s? por|(?:sob|aos) (?:os )?cuidados? de)[ \t]+` +
+			reNomeResp), true, false},
 		{regexp.MustCompile(`(?i)\b(?:esta|estao|estava|estavam|fica|ficam|ficou|ficaram)[ \t]+com[ \t]+` + reNomeResp), true, false},
 		// nome antes do papel, em qualquer ordem: "Carla Dias é a responsável", "quem cuida da c01 é joana prado"
-		{regexp.MustCompile(`(?i)` + reNomeResp + `[ \t]+(?:e|sao|foi|era|sera)[ \t]+(?:(?:a|o|as|os)[ \t]+)?responsave(?:l|is)\b`), true, true},
+		{regexp.MustCompile(`(?i)` + reNomeResp + `[ \t]+(?:e|sao|foi|era|sera)[ \t]+(?:(?:a|o|as|os)[ \t]+)?(?:responsave(?:l|is)|don[ao]s?|encarregad[ao]s?)\b`), true, true},
 		{regexp.MustCompile(`(?i)\bquem[ \t]+(?:cuida|cuidou|acompanha|acompanhou|toca|conduz|responde|esta com|fica com|ficou com)` +
 			`\b[^,:]*?\b(?:e|sao|foi|era)[ \t]+` + reNomeResp + `[ \t]*(?:[,)]|$)`), true, false},
 		{regexp.MustCompile(`(?i)\bcom[ \t]+` + reNomeResp), false, false},
-		// "a c01 é do Marcos": só no fim da frase, para "é da lista X, com Ana" não virar nome.
-		{regexp.MustCompile(`(?i)\be d[ao]s?[ \t]+` + reNomeResp + `[ \t]*$`), false, false},
+		// "a c01 é do marcos": posse, só antes de pontuação ou do fim, para "é da lista X com prazo" não virar nome.
+		{regexp.MustCompile(`(?i)\be d[ao]s?[ \t]+` + reNomeResp + `[ \t]*(?:[,)]|$)`), true, false},
 	}
 	// reNegaPessoa: frase que nega ter achado a pessoa ("não achei nenhuma tarefa com a Carla Dias"); o nome que a
 	// pessoa perguntou pode ser repetido nela sem ter vindo da ferramenta.
@@ -40,8 +45,8 @@ var (
 	// reSujeitoQualquerCaixa: até quatro palavras no começo da frase (depois do marcador de lista e do negrito) e um
 	// verbo que só pessoa faz ("carla dias também cuida de tarefas"): em qualquer caixa, o sujeito é pessoa e tem de
 	// ser responsável devolvido. Fora "tem", "está", "fica", "trata": "o sistema tem", "o caso trata de".
-	reSujeitoQualquerCaixa = regexp.MustCompile(`(?i)^[ \t*_>#-]*(?:\d{1,3}[.)][ \t*_]*)?(\p{L}+(?:[ \t]+\p{L}+){0,3}?)` +
-		`[ \t]+(?:(?:tambem|ainda|agora|ja|so)[ \t]+)?(?:cuida|cuidam|cuidou|cuidara|assumiu|pegou|toca|tocou|acompanha|` +
+	reSujeitoQualquerCaixa = regexp.MustCompile(`(?i)^[ \t*_>#-]*(?:\d{1,3}[.)][ \t*_]*)?(\p{L}+(?:[ \t]+\p{L}+){0,5}?)` +
+		`[ \t]+(?:(?:tambem|ainda|agora|ja|so)[ \t]+)?(?:(?:esta|estava|vem|segue)[ \t]+(?:cuidando|acompanhando|conduzindo)|cuida|cuidam|cuidou|cuidara|assumiu|pegou|toca|tocou|acompanha|` +
 		`acompanhou|conduz|conduziu|tem[ \t]+(?:(?:a|as|o|os)[ \t]+)?(?:\d+[ \t]+)?(?:tarefas?\b|\p{L}*\d[\p{L}\d]*))\b`)
 	semAcentoCaixa = strings.NewReplacer("Á", "A", "À", "A", "Â", "A", "Ã", "A", "É", "E", "Ê", "E", "Í", "I", "Ó", "O",
 		"Ô", "O", "Õ", "O", "Ú", "U", "Ü", "U", "Ç", "C")
@@ -54,24 +59,48 @@ func semAcentoComCaixa(s string) string { return semAcento.Replace(semAcentoCaix
 func responsaveisConferem(texto, pergunta string, c *colhido) bool {
 	perg := normalizar(pergunta)
 	for _, f := range frases(semAcentoComCaixa(texto)) {
-		if m := reSujeitoQualquerCaixa.FindStringSubmatch(f); m != nil {
-			sujeito := strings.Fields(m[1]) // só se o sujeito inteiro tem cara de nome ("não sei quem cuida" não)
-			if nome := palavrasDoNome(sujeito, c); len(nome) == len(sujeito) && !c.pessoaConfere(nome, true, false, perg) {
-				return false
-			}
+		if !sujeitosConferem(f, perg, c) {
+			return false
 		}
 		for _, g := range reResponsavel {
 			for _, m := range g.re.FindAllStringSubmatchIndex(f, -1) {
 				negada := negaNaOracao(f[:m[0]])
+				explicito := g.explicito || reOracaoDePosse.MatchString(normalizar(oracaoEm(f, m[0], m[1])))
 				cand := f[m[2]:m[3]]
 				if g.antes {
 					cand = strings.Join(nomeDoFim(strings.Fields(cand), c), " ")
 				}
 				for _, nome := range nomesDoCandidato(cand, c) {
-					if !c.pessoaConfere(nome, g.explicito, negada, perg) {
+					if !c.pessoaConfere(nome, explicito, negada, perg) {
 						return false
 					}
 				}
+			}
+		}
+	}
+	return true
+}
+
+// sujeitosConferem: em cada oração (vírgula e dois-pontos separam: "Sim, ricardo cuida"), o sujeito de verbo que só
+// pessoa faz é conferido em qualquer caixa, item a item na coordenação ("Ana Souza e beatriz cuidam"); só vale se
+// todo item tem cara de nome ("não sei quem cuida" não). O nome da pergunta não vale: o sujeito afirma, não nega.
+func sujeitosConferem(f, perg string, c *colhido) bool {
+	for _, o := range strings.FieldsFunc(f, func(r rune) bool { return r == ',' || r == ':' }) {
+		m := reSujeitoQualquerCaixa.FindStringSubmatch(o)
+		if m == nil {
+			continue
+		}
+		var nomes [][]string
+		for _, parte := range partesDoCandidato(m[1]) {
+			if nome := palavrasDoNome(parte, c); len(nome) != len(parte) {
+				nomes = nil
+				break
+			}
+			nomes = append(nomes, parte)
+		}
+		for _, nome := range nomes {
+			if !c.pessoaConfere(nome, true, false, perg) {
+				return false
 			}
 		}
 	}
@@ -94,14 +123,11 @@ func negaNaOracao(antes string) bool {
 // devolvido ("com joão pereira", "é do marcos pereira").
 func (c *colhido) pessoaConfere(nome []string, explicito, negada bool, pergunta string) bool {
 	baixo := strings.Fields(normalizar(strings.Join(nome, " ")))
-	if c.ehResponsavel(baixo) {
+	if c.ehResponsavel(baixo) || negada && strings.Contains(pergunta, strings.Join(baixo, " ")) {
 		return true
 	}
 	if explicito {
 		return false
-	}
-	if negada && strings.Contains(pergunta, strings.Join(baixo, " ")) {
-		return true
 	}
 	if unicode.IsUpper([]rune(nome[0])[0]) {
 		return slices.Contains(c.textos, strings.Join(baixo, " "))
@@ -139,21 +165,36 @@ func (c *colhido) palavraDevolvida(p string) bool {
 	return (slices.ContainsFunc(c.textos, tem) || slices.ContainsFunc(c.rotulos, tem)) && !slices.ContainsFunc(c.responsaveis, tem)
 }
 
-// nomesDoCandidato separa o candidato em "e" e devolve cada nome não vazio, com a caixa do texto.
+// nomesDoCandidato separa o candidato nos itens da enumeração e devolve cada nome não vazio, com a caixa do texto.
 func nomesDoCandidato(s string, c *colhido) [][]string {
 	var nomes [][]string
+	for _, parte := range partesDoCandidato(s) {
+		if nome := palavrasDoNome(parte, c); len(nome) > 0 {
+			nomes = append(nomes, nome)
+		}
+	}
+	return nomes
+}
+
+// partesDoCandidato separa em vírgula e em "e"; o "com" que repete o gatilho na coordenação sai ("com ana e com
+// jorge": jorge também é conferido).
+func partesDoCandidato(s string) [][]string {
+	var partes [][]string
 	parte := []string{}
-	for _, p := range append(strings.Fields(s), "e") {
+	for _, p := range append(strings.Fields(strings.ReplaceAll(s, ",", " e ")), "e") {
 		if strings.ToLower(p) != "e" {
 			parte = append(parte, p)
 			continue
 		}
-		if nome := palavrasDoNome(parte, c); len(nome) > 0 {
-			nomes = append(nomes, nome)
+		if len(partes) > 0 && len(parte) > 1 && strings.EqualFold(parte[0], "com") {
+			parte = parte[1:]
+		}
+		if len(parte) > 0 {
+			partes = append(partes, parte)
 		}
 		parte = []string{}
 	}
-	return nomes
+	return partes
 }
 
 // palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, termo do domínio ou do sistema
@@ -179,7 +220,7 @@ func palavrasDoNome(ps []string, c *colhido) []string {
 // corta: a primeira palavra encerra o nome (palavra comum, termo do domínio ou do sistema, verbo, dígito, rótulo).
 func (c *colhido) corta(ps []string) bool {
 	p := ps[0]
-	return p == "com" || slices.Contains(naoNome, p) || slices.Contains(termosDoDominio, p) || slices.Contains(palavrasDoCaco, p) ||
+	return p == "com" || slices.Contains(naoNome, p) || slices.Contains(substantivosNaoPessoa, p) || slices.Contains(termosDoDominio, p) || slices.Contains(palavrasDoCaco, p) ||
 		slices.Contains(verbosDeResponsavel, p) || slices.Contains(verbosComuns, p) || c.comecaRotulo(ps) ||
 		strings.IndexFunc(p, unicode.IsDigit) >= 0
 }

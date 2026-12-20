@@ -215,3 +215,47 @@ func TestConferir_HashCodificado(t *testing.T) {
 		t.Errorf("palavra comum lida como base64: %v", f)
 	}
 }
+
+// Rodada 3: em posição de responsável, nome de uma palavra em minúsculas também é conferido; só passa responsável
+// devolvido (nome inteiro ou primeiro nome) ou o que claramente não é pessoa. Nomes fictícios.
+func TestConferir_ResponsavelUmaPalavraMinuscula(t *testing.T) {
+	c := colhidoComposto(t) // devolvidos: Maria da Silva Lima, ana souza
+	inventados := []string{"A c01 está com carla.", "A c01 ficou com joão.", "A c01 ficou com joao.", "Responsável: pedro.",
+		"Responsavel: pedro.", "A c01 foi atribuída a pedro.", "A c01 foi designada a pedro.", "A c01 foi delegada para pedro.",
+		"A c01 é do marcos.", "A c01 é da renata, desde março.", "O dono da c01 é pedro.", "pedro é o encarregado da c01.",
+		"A c01 tem como responsável pedro.", "pedro está cuidando da c01.", "A c01 está aos cuidados de pedro.",
+		"Há 2 tarefas, uma com carla como responsável.", "A c01 está com maria clara.", "A c01 está com o pedro.",
+		"A c01 foi atribuída a ana e a pedro.", "A c01 está com ana e com jorge.", "Ana Souza e beatriz cuidam da c01.",
+		"Responsáveis: Ana Souza, Maria da Silva e carla.", "Sim, ricardo cuida da c01.", "Na c01, rodrigo acompanha o caso."}
+	for _, r := range inventados {
+		if f := conferir(r, "quem cuida da c01?", c); !temFalha(f, FalhaResponsavel) {
+			t.Errorf("responsável inventado passou: %q %v", r, f)
+		}
+	}
+	legitimos := []string{"A c01 está com maria.", "A c02 está com ana.", "A c01 está com maria da silva lima.",
+		"A c02 é da ana", "A c01 tem como responsável Maria da Silva Lima.", "Responsáveis: ana, maria e Ana Souza.",
+		"A c01 está com prazo em 10/03/2026.", "A c01 está com status concluída.", "A c01 está com a equipe do contencioso.",
+		"A c01 está com o cliente.", "A c01 ficou com o jurídico.", "A c01 está com nenhum responsável.",
+		"Se precisar, converse com o responsável.", "A c01 é da lista Benefício Previdenciário.", "A c01 é do mês passado.",
+		"A responsável é a equipe.", "A c01 foi atribuída ao jurídico.", "A c01 ficou com você.", "A c01 está com ela.",
+		"A c01 tem responsável definido.", "A c01 ficou com a advogada.", "Há 2 tarefas com prazo e uma com responsável.",
+		"Sim, ana cuida da c02.", "Maria e ana cuidam das duas."}
+	for _, r := range legitimos {
+		if f := conferir(r, "quem cuida da c01?", c); temFalha(f, FalhaResponsavel) {
+			t.Errorf("responsável legítimo barrado: %q %v", r, f)
+		}
+	}
+}
+
+// O nome da pergunta, negado na mesma oração, passa mesmo depois de gatilho explícito; afirmado, reprova.
+func TestConferir_NomeDaPerguntaNegadoComGatilhoExplicito(t *testing.T) {
+	c := colhidoComposto(t)
+	if f := conferir("Não há tarefa atribuída a carla.", "a carla tem tarefa?", c); temFalha(f, FalhaResponsavel) {
+		t.Errorf("ausência da pessoa perguntada barrada: %v", f)
+	}
+	for _, r := range []string{"Sim, a c01 está com carla.", "Não, a c01 está com carla.", "carla cuida da c01."} {
+		if f := conferir(r, "a carla tem tarefa?", c); !temFalha(f, FalhaResponsavel) {
+			t.Errorf("nome da pergunta afirmado passou: %q %v", r, f)
+		}
+	}
+}
