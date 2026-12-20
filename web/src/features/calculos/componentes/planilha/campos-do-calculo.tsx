@@ -20,6 +20,8 @@ export type PropsDoCampo = {
   rotulo?: string;
   // dentro de uma lista: o número da linha vai no nome lido pelo leitor de tela, não no rótulo visível
   linha?: number;
+  // lido só pelo leitor de tela antes do rótulo (ex.: "Pena aplicada" antes de "Meses")
+  contexto?: string | undefined;
 };
 
 function NaLinha({ linha }: { linha: number | undefined }) {
@@ -30,6 +32,7 @@ function Moldura(p: PropsDoCampo & { children: ReactNode; dica?: string | undefi
   return (
     <div className="space-y-1.5">
       <Label htmlFor={p.id} className="text-xs">
+        {p.contexto !== undefined && <span className="sr-only">{p.contexto}, </span>}
         {p.rotulo ?? p.campo.rotulo}
         <NaLinha linha={p.linha} />
         {p.campo.obrigatorio && <span className="text-muted-foreground"> (obrigatório)</span>}

@@ -4,7 +4,8 @@ import { Label } from "@/ui/label";
 import type { ErroDaPlanilha } from "../../api/erro-da-planilha";
 import type { CatalogoDeCalculos, TipoDeCalculo } from "../../api/planilha";
 import { textoDaFalta } from "../../formatacao";
-import { CampoDoFormulario } from "./campo-do-formulario";
+import { agruparCampos, chaveDaPeca } from "./agrupar";
+import { PecaDoFormulario } from "./campo-do-formulario";
 import { EscolhaDoTipo } from "./escolha-do-tipo";
 import { SeletorDeProcesso } from "./seletor-de-processo";
 import { LIMITE_DAS_OBSERVACOES, type Planilha } from "./use-planilha";
@@ -23,17 +24,15 @@ export function FormularioDoCalculo({ p, catalogo, tipo }: Props) {
           <fieldset key={g.chave} className="space-y-3">
             <legend className="mb-2 text-sm font-semibold">{g.titulo}</legend>
             <div className="grid gap-3 sm:grid-cols-2">
-              {g.campos
-                .filter((c) => visivel(c, p.valores))
-                .map((c) => (
-                  <CampoDoFormulario
-                    key={c.chave}
-                    campo={c}
-                    valor={p.valores[c.chave] ?? ""}
-                    erros={p.erros}
-                    aoMudar={(v) => p.mudar(c.chave, v)}
-                  />
-                ))}
+              {agruparCampos(g.campos.filter((c) => visivel(c, p.valores))).map((peca) => (
+                <PecaDoFormulario
+                  key={chaveDaPeca(peca)}
+                  peca={peca}
+                  valores={p.valores}
+                  erros={p.erros}
+                  aoMudar={p.mudar}
+                />
+              ))}
             </div>
           </fieldset>
         ))}
