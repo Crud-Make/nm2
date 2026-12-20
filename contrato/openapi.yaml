@@ -5133,6 +5133,44 @@ components:
         sanitizados: { type: array, items: { type: object, required: [linha, campo], properties: { linha: { type: integer }, campo: { type: string } } } }
         aRevisar: { type: integer }
         problemas: { type: array, maxItems: 200, items: { type: object, required: [linha, motivo], properties: { linha: { type: integer }, campo: { type: string }, motivo: { type: string } } } }
+    RelatorioRejeitado:
+      type: object
+      description: "Arquivo recusado: nada foi gravado, por isso não há fotografia, id nem estado (spec 094, Fase 2)"
+      required: [rejeitado, arquivo, chaves, problemas]
+      properties:
+        rejeitado: { type: boolean, const: true }
+        arquivo:
+          type: object
+          required: [tamanhoBytes, md5, sha256, linhas]
+          description: "o que foi calculado sobre os bytes recebidos"
+          properties:
+            nomeArquivo: { type: [string, "null"] }
+            tamanhoBytes: { type: integer }
+            md5: { type: string }
+            sha256: { type: string }
+            linhas: { type: integer }
+        repetidosIdenticos: { type: integer }
+        chaves: { type: array, items: { type: object, required: [nome, presentes, nulos, tipos], properties: { nome: { type: string }, presentes: { type: integer }, nulos: { type: integer }, tipos: { type: object, additionalProperties: { type: integer } } } } }
+        problemas: { type: array, maxItems: 200, items: { type: object, required: [linha, motivo], properties: { linha: { type: integer }, campo: { type: string }, motivo: { type: string } } } }
+    RegistroEmRevisao:
+      type: object
+      description: "Registro com credencial mascarada ou texto suspeito; só a cópia sanitizada, nunca o original (spec 094, Fase 2)"
+      required: [idExterno, linha, camposSanitizados, trechos, aRevisar]
+      properties:
+        idExterno: { type: string }
+        linha: { type: integer }
+        titulo: { type: [string, "null"], description: "já sanitizado" }
+        camposSanitizados: { type: array, items: { type: string }, description: "caminhos, ex.: metadados_parciais.lista[1]" }
+        trechos: { type: array, items: { type: object, required: [campo, valorSanitizado], properties: { campo: { type: string }, valorSanitizado: { type: [string, "null"] } } } }
+        aRevisar: { type: boolean }
+        ultimaRevisao:
+          type: [object, "null"]
+          required: [decisao, motivo, por, em]
+          properties:
+            decisao: { type: string, enum: [liberar, manter_restrito] }
+            motivo: { type: string }
+            por: { type: string, format: uuid }
+            em: { type: string, format: date-time }
     DimensaoPermissao:
       type: object
       additionalProperties: false
@@ -25445,7 +25483,7 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "409": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { description: "Rejeitada: hash, tamanho, linha, chave ou tipo fora do esperado; relatório por linha", content: { application/json: { schema: { $ref: "#/components/schemas/RelatorioFotografia" } } } }
+        "422": { description: "Rejeitada: hash, tamanho, linha, chave ou tipo fora do esperado; relatório por linha. Nada é gravado: não há fotografia nem id (spec 094, Fase 2)", content: { application/json: { schema: { $ref: "#/components/schemas/RelatorioRejeitado" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/historico/fotografias/{id}:
     parameters:
@@ -25555,6 +25593,66 @@ paths:
                 direcao: { $ref: "#/components/schemas/DimensaoPermissao" }
       responses:
         "200": { description: Lote validado, content: { application/json: { schema: { type: object, required: [atualizados, versaoPermissoes], properties: { atualizados: { type: integer }, versaoPermissoes: { type: integer } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias/{id}/revisao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarRegistrosEmRevisao
+      summary: "Registros sanitizados para revisão: só a cópia mascarada e os caminhos, nunca o original (spec 094, Fase 2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "liberar conteúdo que teve credencial mascarada é decisão humana de segurança; o agente não revisa nem libera (spec 094, Fase 2)"
+      parameters:
+        - { name: situacao, in: query, required: false, schema: { type: string, enum: [a_revisar, revisados, todos], default: a_revisar } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 1000 } }
+        - { name: tamanho, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Registros em revisão, content: { application/json: { schema: { type: object, required: [itens, versaoPermissoes], properties: { itens: { type: array, items: { $ref: "#/components/schemas/RegistroEmRevisao" } }, versaoPermissoes: { type: integer }, proximoCursor: { type: string } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: revisarRegistrosHistoricos
+      summary: "Libera ou mantém restritos registros sanitizados, com motivo; cada decisão fica gravada sem poder ser alterada e sobe a versão das permissões (spec 094, Fase 2)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "liberar conteúdo que teve credencial mascarada é decisão humana de segurança; o agente não revisa nem libera (spec 094, Fase 2)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idsExternos, decisao, motivo, versaoPermissoes]
+              properties:
+                idsExternos: { type: array, minItems: 1, maxItems: 200, items: { type: string, minLength: 1, maxLength: 40 } }
+                decisao: { type: string, enum: [liberar, manter_restrito] }
+                motivo: { type: string, minLength: 5, maxLength: 500 }
+                versaoPermissoes: { type: integer, description: "a lida antes; diferente = 409" }
+      responses:
+        "200": { description: Revisão gravada, content: { application/json: { schema: { type: object, required: [revisados, versaoPermissoes], properties: { revisados: { type: integer }, versaoPermissoes: { type: integer } } } } } }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }

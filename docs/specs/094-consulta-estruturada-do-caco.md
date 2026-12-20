@@ -915,3 +915,36 @@ inteira, e a tela atual, que não manda o campo, desligaria a consulta a cada sa
 
 `x-papel: atendente` nas consultas é o mínimo; a regra cumulativa da seção "Permissões" decide o que cada pessoa vê.
 `Problema` (schema, linha 143, e response, linha 5032) e `MuitasTentativas` (linha 5037) são os que o contrato já usa; nulo segue o padrão 3.1 do contrato (`type: [string, "null"]`).
+
+## Fase 2 — integração, correções e validação (Thiago, 20/12/2026)
+
+Autorizada pelo Thiago em 20/12/2026. Decisões e padrão proposto (a orquestradora fixa; o que mudar vira correção):
+
+1. **Cliente ou espaço inválido restringe.** Cliente excluído, inexistente ou de outro escritório, e espaço apagado,
+   inexistente ou de outro escritório, tornam o registro restrito (só admin) na hora da consulta, sem depender de FK.
+   O PUT de permissões recusa (400) espaço ou cliente que não existe no escritório.
+2. **Trava do cliente invalida a paginação.** O escopo do cursor passa a incluir a lista de clientes travados e a de
+   clientes válidos; travar ou destravar um cliente, ou excluí-lo, no meio da paginação dá 409, como as demais mudanças.
+3. **Todos os caminhos com o mesmo predicado.** Contagem, agrupamento, valores dos filtros, lista, `fontesAcervo`,
+   `tarefaNm` e reconciliação (só admin) provados por uma matriz de teste: registro restrito nunca aparece para quem
+   não é admin, nem como número, grupo, candidato, item, fonte ou tarefa.
+4. **Revisão dos sanitizados** (`GET/POST /v1/historico/fotografias/{id}/revisao`): o admin vê só a cópia mascarada e
+   os caminhos dos campos; decide `liberar` (tira o `a_revisar`) ou `manter_restrito`, sempre com motivo. Cada decisão
+   fica numa tabela que não aceita UPDATE, DELETE nem TRUNCATE (`revisoes_registros_historicos`, migration 0235),
+   audita em `consultas_agente_interno` e sobe a versão das permissões. O original cifrado nunca é lido por rota.
+   Sem `x-agente`: liberar o que teve credencial mascarada é decisão humana de segurança.
+5. **422 sem fotografia.** O arquivo recusado devolve `RelatorioRejeitado` (o que foi calculado sobre os bytes e os
+   problemas), sem id, estado nem fotografia.
+6. **Seletores** de espaço e cliente na tela de permissões pelas rotas que já existem (`/v1/clicknm/espacos`,
+   `/v1/clientes`), do escritório da sessão; o servidor confere de novo.
+7. **O Caco não inventa.** Toda resposta do agente `registros` passa por uma conferência no código: número, data e
+   responsável citados têm de estar no resultado das ferramentas daquele pedido; se não estiverem, a resposta é
+   trocada pela versão montada pelo código a partir do resultado (total, grupos, itens e assinatura).
+8. **Testes com o modelo real** preparados atrás de variável de ambiente com chave de teste (nunca a de produção),
+   com dados sintéticos; não rodam no CI nem sem a variável.
+9. **Qualidade:** os 13 apontamentos de lint da 094 corrigidos; as 4 falhas que já existiam na suíte e o panic
+   "closed pool" do gate de segurança investigados, com causa e impacto escritos; o gate de segurança tem de passar
+   para as rotas da 094.
+10. **Auditoria independente:** `agente-qa` e um revisor de segurança que não participaram da implementação.
+
+A Fase 3 (importar os 573 registros reais) espera autorização expressa do Thiago.
