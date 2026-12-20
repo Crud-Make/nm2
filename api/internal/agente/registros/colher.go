@@ -18,20 +18,28 @@ var reMesChave = regexp.MustCompile(`^\d{4}-\d{2}$`)
 // colhido é o que as ferramentas devolveram neste pedido: a única fonte de número, data e nome da resposta final.
 type colhido struct {
 	chamou  bool
-	numeros map[int]bool
-	datas   map[string]bool // aaaa-mm-dd no fuso de Brasília
-	meses   map[string]bool // aaaa-mm
-	hashes  []string        // assinaturas e sha256 de fotografia, em minúsculas
-	textos  []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
-	dados   []json.RawMessage
+	agora   time.Time    // o momento da pergunta, para conferir "amanhã", "hoje", "semana que vem"
+	numeros map[int]bool // todo inteiro do JSON (linha, ano, tamanho): vale fora de frase de contagem
+	// totais são o total de cada consulta e o tamanho da página; contagens somam a eles os totais de grupo, de valor
+	// e do resumo da reconciliação. Número dentro de texto (título, campo) não entra em nenhum dos dois.
+	totais       map[int]bool
+	contagens    map[int]bool
+	responsaveis []string        // normalizados: responsáveis dos itens, rótulos agrupados por responsável, valores
+	prazos       map[string]bool // aaaa-mm-dd de prazoEm, no fuso de Brasília
+	datas        map[string]bool // aaaa-mm-dd no fuso de Brasília
+	meses        map[string]bool // aaaa-mm
+	hashes       []string        // assinaturas e sha256 de fotografia, em minúsculas
+	textos       []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
+	dados        []json.RawMessage
 }
 
 func novoColhido() *colhido {
-	return &colhido{numeros: map[int]bool{}, datas: map[string]bool{}, meses: map[string]bool{}}
+	return &colhido{agora: time.Now(), numeros: map[int]bool{}, datas: map[string]bool{}, meses: map[string]bool{},
+		totais: map[int]bool{}, contagens: map[int]bool{}, prazos: map[string]bool{}}
 }
 
 // guardar anota o resultado de uma ferramenta; recusa (erro) só entra como texto, para os candidatos de um nome ambíguo.
-func (c *colhido) guardar(nome string, r ia.Resultado) {
+func (c *colhido) guardar(nome string, entrada json.RawMessage, r ia.Resultado) {
 	c.chamou = true
 	if r.Erro {
 		c.texto(r.Conteudo)
@@ -42,6 +50,7 @@ func (c *colhido) guardar(nome string, r ia.Resultado) {
 		return
 	}
 	c.andar("", v)
+	c.papeis(entrada, []byte(r.Conteudo))
 	if nome == ContarRegistros.Nome || nome == ListarRegistros.Nome {
 		c.dados = append(c.dados, json.RawMessage(r.Conteudo))
 	}
@@ -52,8 +61,14 @@ func (c *colhido) andar(chave string, v any) {
 	case float64:
 		if x == float64(int(x)) {
 			c.numeros[int(x)] = true
+			if chave == "total" {
+				c.contagens[int(x)] = true
+			}
 		}
 	case string:
+		if chave == "responsaveis" {
+			c.responsaveis = append(c.responsaveis, normalizar(x))
+		}
 		c.valor(chave, x)
 	case []any:
 		c.numeros[len(x)] = true
@@ -74,6 +89,9 @@ func (c *colhido) valor(chave, s string) {
 	}
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		c.dia(t.In(fusoBrasilia))
+		if chave == "prazoEm" {
+			c.prazos[t.In(fusoBrasilia).Format("2006-01-02")] = true
+		}
 		return
 	}
 	if chave == "chave" && reMesChave.MatchString(s) {
@@ -100,4 +118,48 @@ var semAcento = strings.NewReplacer("á", "a", "à", "a", "â", "a", "ã", "a", 
 // normalizar põe em minúsculas, sem acento e com um espaço só entre palavras.
 func normalizar(s string) string {
 	return strings.Join(strings.Fields(semAcento.Replace(strings.ToLower(s))), " ")
+}
+
+// papeis lê pelas chaves do contrato o que pode provar contagem e responsável: o total do topo e o tamanho da página
+// (totais), os totais de grupo, de valor e do resumo (contagens), e os nomes agrupados por responsável.
+func (c *colhido) papeis(entrada, conteudo []byte) {
+	var e struct {
+		AgruparPor string `json:"agruparPor"`
+	}
+	_ = json.Unmarshal(entrada, &e) // entrada já validada; sem agrupamento, os rótulos não são responsáveis
+	var r struct {
+		Total  *int           `json:"total"`
+		Itens  *[]any         `json:"itens"`
+		Resumo map[string]int `json:"resumo"`
+		Grupos []struct {
+			Rotulo string `json:"rotulo"`
+		} `json:"grupos"`
+		Dimensoes struct {
+			Responsaveis []struct {
+				Valor *string `json:"valor"`
+			} `json:"responsaveis"`
+		} `json:"dimensoes"`
+	}
+	if json.Unmarshal(conteudo, &r) != nil {
+		return
+	}
+	if r.Total != nil {
+		c.totais[*r.Total], c.contagens[*r.Total] = true, true
+	}
+	if r.Itens != nil {
+		c.totais[len(*r.Itens)], c.contagens[len(*r.Itens)] = true, true
+	}
+	for _, n := range r.Resumo {
+		c.contagens[n] = true
+	}
+	for _, g := range r.Grupos {
+		if e.AgruparPor == "responsavel" {
+			c.responsaveis = append(c.responsaveis, normalizar(g.Rotulo))
+		}
+	}
+	for _, v := range r.Dimensoes.Responsaveis {
+		if v.Valor != nil {
+			c.responsaveis = append(c.responsaveis, normalizar(*v.Valor))
+		}
+	}
 }

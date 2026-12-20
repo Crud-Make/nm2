@@ -36,34 +36,41 @@ var (
 // Não contam como número: a assinatura e o sha256 da fotografia (inteiros ou um prefixo de 12 ou mais), todo texto
 // devolvido pela ferramenta (ID, título, espaço, pasta, lista, status, rótulo; com 4 ou mais letras), os ordinais de
 // lista no começo da linha ("1.", "2)") e o ano de uma data devolvida. Número colado em letra ("sha256", "t001") é
-// palavra, não número.
+// palavra, não número. Além disso, por papel (conferir_papel.go, conferir_prazo.go): número em frase de contagem tem
+// de ser total ou contagem devolvidos, mesmo por extenso e mesmo dentro de um título repetido; nome citado como
+// responsável tem de ser um responsável devolvido; prazo relativo tem de casar com um prazoEm devolvido.
 func conferir(texto, pergunta string, c *colhido) []string {
 	if !c.chamou {
 		return []string{FalhaSemConsulta}
 	}
 	var falhas []string
-	if !nomesConferem(texto, pergunta, c) {
+	n := normalizarLinhas(texto)
+	if !nomesConferem(texto, pergunta, c) || !responsaveisConferem(n, c) {
 		falhas = append(falhas, FalhaResponsavel)
 	}
-	t := semDevolvidos(normalizar(texto), c)
-	t, okData := semDatas(t, c)
-	if !okData {
+	semHash := semHashes(n, c)
+	t, okData := semDatas(semDevolvidos(semHash, c), c)
+	if !okData || !prazosRelativosConferem(n, c) {
 		falhas = append(falhas, FalhaData)
 	}
-	if !numerosConferem(reOrdinal.ReplaceAllString(t, " "), c) {
+	if !contagensConferem(semHash, c) || !numerosConferem(reOrdinal.ReplaceAllString(t, " "), c) {
 		falhas = append(falhas, FalhaNumero)
 	}
 	return falhas
 }
 
-// semDevolvidos tira do texto os hashes e os textos que a ferramenta devolveu, do mais longo ao mais curto.
-func semDevolvidos(t string, c *colhido) string {
-	t = reHex.ReplaceAllStringFunc(t, func(h string) string {
+// semHashes tira do texto as assinaturas e os sha256 devolvidos (inteiros ou um prefixo de 12 ou mais).
+func semHashes(t string, c *colhido) string {
+	return reHex.ReplaceAllStringFunc(t, func(h string) string {
 		if slices.ContainsFunc(c.hashes, func(x string) bool { return strings.HasPrefix(x, h) }) {
 			return " "
 		}
 		return h
 	})
+}
+
+// semDevolvidos tira do texto os textos que a ferramenta devolveu, do mais longo ao mais curto.
+func semDevolvidos(t string, c *colhido) string {
 	textos := slices.Clone(c.textos)
 	slices.SortFunc(textos, func(a, b string) int { return len(b) - len(a) })
 	for _, x := range textos {
