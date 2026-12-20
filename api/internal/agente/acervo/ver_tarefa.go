@@ -17,7 +17,8 @@ import (
 // VerTarefaClickUp lê uma tarefa do ClickUp pelo ID, com filtro exato no banco e sem embedding (spec 091, 3ª rodada,
 // item 3); a busca por significado (consultar_acervo) continua para a pesquisa ampla.
 var VerTarefaClickUp = ia.Ferramenta{
-	Nome: "ver_tarefa_clickup",
+	Nivel: 1,
+	Nome:  "ver_tarefa_clickup",
 	Descricao: "Lê UMA tarefa do ClickUp pelo ID, completa e exata: metadados, todos os comentários, anexos, histórico e " +
 		"o texto do acervo. Use sempre que a pergunta trouxer o ID de uma tarefa.",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["id"],"properties":{

@@ -159,7 +159,11 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		responder = acervoPronto
 	}
 	inicio = time.Now()
-	resp, err := responder(n.comParcial(ctx, p), pe)
+	pt := n.portao(ctx, p.TenantID, dominio) // nível e suspensão no despacho de toda ferramenta (spec 092)
+	resp, err := responder(equipe.ComPortao(n.comParcial(ctx, p), pt), pe)
+	if resp.Acao == nil && pt.Proposta != nil {
+		resp.Acao = pt.Proposta
+	}
 	logDuracao(ctx, p, "responder_"+dominio, inicio)
 	if err != nil {
 		logFalha(ctx, p, "responder", err)

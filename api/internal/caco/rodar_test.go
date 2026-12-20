@@ -34,6 +34,7 @@ func novaRodada(teto bool, chamadas ...ia.Chamada) (*Rodada, *[]string, *[]strin
 		Avisar:        func(_ context.Context, _ Alvo, _ pgtype.UUID, t string) error { avisos = append(avisos, t); return nil },
 		TetoEstourado: func(context.Context, pgtype.UUID) bool { return teto },
 		SomarGasto:    func(context.Context, pgtype.UUID, float64) {},
+		TetoNivel:     func(context.Context, pgtype.UUID) (int16, error) { return 3, nil }, // estes testes são da execução
 	}}, &feitas, &avisos
 }
 
@@ -52,6 +53,20 @@ func TestRodadaNaoRepeteNoDia(t *testing.T) {
 	}
 	if len(*feitas) != 1 || (*feitas)[0] != "criar_tarefa" || len(*avisos) != 1 {
 		t.Fatalf("feitas=%v avisos=%v, quero uma criar_tarefa e um aviso", *feitas, *avisos)
+	}
+}
+
+// Teto padrão (2): criar_tarefa não grava, vira proposta ao responsável; suspenso não faz nem propõe (spec 092).
+func TestRodadaTetoPadraoPropoeESuspensoPara(t *testing.T) {
+	r, feitas, avisos := novaRodada(false, chamada("criar_tarefa"))
+	r.TetoNivel = nil
+	if err := r.Rodar(context.Background(), Alvo{}, time.Now()); err != nil || len(*feitas) != 0 || len(*avisos) != 1 {
+		t.Fatalf("err=%v feitas=%v avisos=%v", err, *feitas, *avisos)
+	}
+	r, feitas, avisos = novaRodada(false, chamada("criar_tarefa"))
+	r.Suspenso = func(context.Context, pgtype.UUID) (bool, error) { return true, nil }
+	if err := r.Rodar(context.Background(), Alvo{}, time.Now()); err != nil || len(*feitas)+len(*avisos) != 0 {
+		t.Fatalf("suspenso: err=%v feitas=%v avisos=%v", err, *feitas, *avisos)
 	}
 }
 

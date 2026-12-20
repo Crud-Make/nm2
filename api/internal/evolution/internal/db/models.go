@@ -2017,19 +2017,20 @@ type Proposta struct {
 }
 
 type PropostasAgenteInterno struct {
-	TenantID   pgtype.UUID
-	ID         pgtype.UUID
-	PedidoID   pgtype.UUID
-	UsuarioID  pgtype.UUID
-	ConversaID pgtype.UUID
-	Status     string
-	Rascunho   []byte
-	Faltando   []string
-	TarefaID   pgtype.UUID
-	CriadaEm   pgtype.Timestamptz
-	DecididaEm pgtype.Timestamptz
-	Tipo       string
-	Resumo     string
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	PedidoID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	ConversaID   pgtype.UUID
+	Status       string
+	Rascunho     []byte
+	Faltando     []string
+	TarefaID     pgtype.UUID
+	CriadaEm     pgtype.Timestamptz
+	DecididaEm   pgtype.Timestamptz
+	Tipo         string
+	Resumo       string
+	HashConteudo pgtype.Text
 }
 
 type Recebimento struct {

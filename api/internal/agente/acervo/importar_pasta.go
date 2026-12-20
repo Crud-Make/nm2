@@ -20,6 +20,7 @@ import (
 
 // ImportarPastaDrive importa para o acervo os arquivos de uma pasta do Drive conectado, em segundo plano.
 var ImportarPastaDrive = ia.Ferramenta{
+	Nivel:     3,
 	Nome:      "importar_pasta_drive",
 	Descricao: "Importa e inventaria para o acervo os arquivos de uma pasta do Google Drive pelo link ou id da pasta; roda em segundo plano e o resultado chega depois nesta conversa",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pasta"],"properties":{

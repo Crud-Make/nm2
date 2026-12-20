@@ -84,9 +84,10 @@ WHERE tenant_id = @tenant_id AND id = @id AND resultado IS NULL;
 -- name: CriarPropostaInterna :one
 -- aberta (faltou dado) ou já aceita com tarefa_id (o agente criou direto); decidida_em segue o status.
 INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando,
-                                      tarefa_id, tipo, resumo, decidida_em)
+                                      tarefa_id, tipo, resumo, decidida_em, hash_conteudo)
 VALUES (@tenant_id, @pedido_id, @usuario_id, @conversa_id, @status, @rascunho, @faltando::text[],
-        sqlc.narg(tarefa_id), @tipo, @resumo, CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END)
+        sqlc.narg(tarefa_id), @tipo, @resumo, CASE WHEN @status::text = 'aberta' THEN NULL ELSE now() END,
+        sqlc.narg(hash_conteudo))
 RETURNING *;
 
 -- name: BuscarPropostaInterna :one

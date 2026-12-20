@@ -14,7 +14,8 @@ import (
 
 // ValidarFragmentos compara o original de cada fonte com os fragmentos gravados (spec 091, "Correção e validação").
 var ValidarFragmentos = ia.Ferramenta{
-	Nome: "validar_fragmentos",
+	Nivel: 1,
+	Nome:  "validar_fragmentos",
 	Descricao: "Valida automaticamente os fragmentos do acervo contra o original de cada fonte: o ID do cabeçalho [Tarefa x] " +
 		"bate com a tarefa gravada, o texto do fragmento existe no original, nenhum fragmento traz o ID de outra tarefa " +
 		"(mistura de tarefas e de clientes), toda tarefa do original tem fragmento, o título bate com a tarefa importada do " +

@@ -14,7 +14,7 @@ import (
 const aceitarAcaoInterna = `-- name: AceitarAcaoInterna :one
 UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
 `
 
 type AceitarAcaoInternaParams struct {
@@ -41,6 +41,7 @@ func (q *Queries) AceitarAcaoInterna(ctx context.Context, arg AceitarAcaoInterna
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }
@@ -49,7 +50,7 @@ const aceitarPropostaInterna = `-- name: AceitarPropostaInterna :one
 UPDATE propostas_agente_interno
 SET status = 'aceita', tarefa_id = $1, rascunho = $2, faltando = '{}', decidida_em = now()
 WHERE tenant_id = $3 AND id = $4 AND usuario_id = $5 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
 `
 
 type AceitarPropostaInternaParams struct {
@@ -84,6 +85,7 @@ func (q *Queries) AceitarPropostaInterna(ctx context.Context, arg AceitarPropost
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }
@@ -231,7 +233,7 @@ func (q *Queries) BuscarProposta(ctx context.Context, arg BuscarPropostaParams) 
 }
 
 const buscarPropostaInterna = `-- name: BuscarPropostaInterna :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
 `
 
 type BuscarPropostaInternaParams struct {
@@ -258,6 +260,7 @@ func (q *Queries) BuscarPropostaInterna(ctx context.Context, arg BuscarPropostaI
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }
@@ -391,23 +394,25 @@ func (q *Queries) CriarProposta(ctx context.Context, arg CriarPropostaParams) (P
 
 const criarPropostaInterna = `-- name: CriarPropostaInterna :one
 INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando,
-                                      tarefa_id, tipo, resumo, decidida_em)
+                                      tarefa_id, tipo, resumo, decidida_em, hash_conteudo)
 VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
-        $8, $9, $10, CASE WHEN $5::text = 'aberta' THEN NULL ELSE now() END)
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo
+        $8, $9, $10, CASE WHEN $5::text = 'aberta' THEN NULL ELSE now() END,
+        $11)
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
 `
 
 type CriarPropostaInternaParams struct {
-	TenantID   pgtype.UUID
-	PedidoID   pgtype.UUID
-	UsuarioID  pgtype.UUID
-	ConversaID pgtype.UUID
-	Status     string
-	Rascunho   []byte
-	Faltando   []string
-	TarefaID   pgtype.UUID
-	Tipo       string
-	Resumo     string
+	TenantID     pgtype.UUID
+	PedidoID     pgtype.UUID
+	UsuarioID    pgtype.UUID
+	ConversaID   pgtype.UUID
+	Status       string
+	Rascunho     []byte
+	Faltando     []string
+	TarefaID     pgtype.UUID
+	Tipo         string
+	Resumo       string
+	HashConteudo pgtype.Text
 }
 
 // aberta (faltou dado) ou já aceita com tarefa_id (o agente criou direto); decidida_em segue o status.
@@ -423,6 +428,7 @@ func (q *Queries) CriarPropostaInterna(ctx context.Context, arg CriarPropostaInt
 		arg.TarefaID,
 		arg.Tipo,
 		arg.Resumo,
+		arg.HashConteudo,
 	)
 	var i PropostasAgenteInterno
 	err := row.Scan(
@@ -439,6 +445,7 @@ func (q *Queries) CriarPropostaInterna(ctx context.Context, arg CriarPropostaInt
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }
@@ -995,7 +1002,7 @@ func (q *Queries) MensagemDoCacoParaAvaliar(ctx context.Context, arg MensagemDoC
 }
 
 const propostaAbertaDaConversa = `-- name: PropostaAbertaDaConversa :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo FROM propostas_agente_interno
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno
 WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3 AND status = 'aberta'
   AND criada_em > now() - interval '7 days'
 ORDER BY criada_em DESC
@@ -1026,6 +1033,7 @@ func (q *Queries) PropostaAbertaDaConversa(ctx context.Context, arg PropostaAber
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }
@@ -1033,7 +1041,7 @@ func (q *Queries) PropostaAbertaDaConversa(ctx context.Context, arg PropostaAber
 const recusarPropostaInterna = `-- name: RecusarPropostaInterna :one
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
 `
 
 type RecusarPropostaInternaParams struct {
@@ -1059,6 +1067,7 @@ func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropost
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }
@@ -1127,7 +1136,7 @@ func (q *Queries) ReservarProposta(ctx context.Context, arg ReservarPropostaPara
 }
 
 const travarPropostaInterna = `-- name: TravarPropostaInterna :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
 FOR UPDATE
 `
 
@@ -1155,6 +1164,7 @@ func (q *Queries) TravarPropostaInterna(ctx context.Context, arg TravarPropostaI
 		&i.DecididaEm,
 		&i.Tipo,
 		&i.Resumo,
+		&i.HashConteudo,
 	)
 	return i, err
 }

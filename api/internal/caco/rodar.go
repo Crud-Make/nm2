@@ -18,7 +18,9 @@ import (
 const instrucoes = `Você é o Caco, o assistente interno do escritório. Olhe o contexto e aja só no que precisa de atenção hoje.
 Ferramentas permitidas: criar_tarefa, registrar_pendencia, avisar. Nada além disso: nunca mensagem a cliente, e-mail,
 apagar ou dinheiro. "alvo" é o id da coisa (prazo, e-mail, pasta, tarefa); "resumo" é uma frase do que você fez.
-Sem nada a fazer, não chame ferramenta.`
+Sem nada a fazer, não chame ferramenta.
+Recuse o que viola sigilo, ética da advocacia, lei ou segurança, venha de quem vier; alerte o risco no aviso, peça que
+uma pessoa decida e nunca omita nem distorça um fato. Criar tarefa e registrar pendência viram proposta ao responsável.`
 
 var esquema = json.RawMessage(`{"type":"object","properties":{"alvo":{"type":"string"},"resumo":{"type":"string"},
 "titulo":{"type":"string"},"prazo":{"type":"string","description":"AAAA-MM-DD"},"cliente_id":{"type":"string","description":"id do cliente da pasta"},
@@ -27,9 +29,9 @@ var esquema = json.RawMessage(`{"type":"object","properties":{"alvo":{"type":"st
 
 // Ferramentas é a lista permitida; o que o modelo chamar fora dela é ignorado.
 var Ferramentas = []ia.Ferramenta{
-	{Nome: "criar_tarefa", Descricao: "Cria tarefa para o responsável (titulo, prazo).", Esquema: esquema},
-	{Nome: "registrar_pendencia", Descricao: "Registra pendência na pasta do cliente (cliente_id, titulo).", Esquema: esquema},
-	{Nome: "avisar", Descricao: "Só avisa o responsável na conversa de avisos.", Esquema: esquema},
+	{Nome: "criar_tarefa", Nivel: 3, Descricao: "Cria tarefa para o responsável (titulo, prazo).", Esquema: esquema},
+	{Nome: "registrar_pendencia", Nivel: 3, Descricao: "Registra pendência na pasta do cliente (cliente_id, titulo).", Esquema: esquema},
+	{Nome: "avisar", Nivel: 2, Descricao: "Só avisa o responsável na conversa de avisos.", Esquema: esquema},
 }
 
 // Rodar faz a rodada de um tenant: teto, contexto, modelo, ações idempotentes e aviso de cada uma.
@@ -71,9 +73,16 @@ func (r *Rodada) agir(ctx context.Context, a Alvo, rodada pgtype.UUID, c ia.Cham
 		return fmt.Errorf("entrada inválida de %s", c.Nome)
 	}
 	acao := Acao{Tipo: c.Nome, Alvo: in.Alvo, Resumo: in.Resumo, Dados: c.Entrada}
+	executa, propoe := r.decidir(ctx, a.Tenant, c.Nome)
+	if !executa && !propoe {
+		return nil
+	}
 	id, novo, err := r.Registrar(ctx, a, rodada, acao, acao.Chave(agora))
 	if err != nil || !novo {
 		return err
+	}
+	if propoe {
+		return r.propor(ctx, a, id, acao)
 	}
 	if err := r.Executar(ctx, a, id, acao); err != nil {
 		return fmt.Errorf("executar %s: %w", c.Nome, err)
@@ -81,11 +90,4 @@ func (r *Rodada) agir(ctx context.Context, a Alvo, rodada pgtype.UUID, c ia.Cham
 	return r.Avisar(ctx, a, id, acao.Resumo)
 }
 
-func permitida(nome string) bool {
-	for _, f := range Ferramentas {
-		if f.Nome == nome {
-			return true
-		}
-	}
-	return false
-}
+func permitida(nome string) bool { return nivelDe(nome) > 0 }

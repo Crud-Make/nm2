@@ -16,6 +16,7 @@ import (
 
 // ListarPastaDrive lista uma pasta inteira do Drive, com subpastas, em blocos.
 var ListarPastaDrive = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "listar_pasta_drive",
 	Descricao: "Lista INTEIRA uma pasta do Google Drive e as subpastas, direto do Google, em blocos de ~200 itens: nome, tipo, tamanho, modificado, se já está no acervo (fonteId) ou por que foi pulado, e a contagem de cada pasta concluída. Se vier cursor, chame de novo com ele até acabar; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pasta"],"properties":{
@@ -25,6 +26,7 @@ var ListarPastaDrive = ia.Ferramenta{
 
 // LerDocumento abre um documento e devolve o texto completo, em partes.
 var LerDocumento = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "ler_documento",
 	Descricao: "Abre um documento e devolve o texto INTEGRAL extraído, em partes (parte N de M; peça as seguintes até a última). Aceita o fonteId do acervo, o link ou id do arquivo no Drive (se ainda não estiver no acervo, importa na hora) ou o nome do arquivo; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["documento"],"properties":{

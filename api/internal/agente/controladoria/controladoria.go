@@ -54,20 +54,20 @@ type Documento struct {
 }
 
 var (
-	BuscarPasta = ia.Ferramenta{Nome: "buscar_pasta",
+	BuscarPasta = ia.Ferramenta{Nivel: 1, Nome: "buscar_pasta",
 		Descricao: "Busca a pasta do cliente na controladoria pelo nome, CPF ou número do processo (CNJ); mais de uma é homônimo",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["termo"],"properties":{
 		"termo":{"type":"string","minLength":2,"maxLength":200}}}`)}
-	CriarPasta = ia.Ferramenta{Nome: "criar_pasta",
+	CriarPasta = ia.Ferramenta{Nivel: 3, Nome: "criar_pasta",
 		Descricao: "Cria a pasta do cliente na controladoria quando a busca não achou nenhuma",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["nome"],"properties":{
 		"nome":{"type":"string","minLength":2,"maxLength":200},"cpf":{"type":"string","maxLength":20}}}`)}
-	GuardarDocumentoNaPasta = ia.Ferramenta{Nome: "guardar_documento_na_pasta",
+	GuardarDocumentoNaPasta = ia.Ferramenta{Nivel: 3, Nome: "guardar_documento_na_pasta",
 		Descricao: "Guarda o documento anexado na conversa na pasta do cliente (origem agente)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},
 		"cnj":{"type":"string","maxLength":30,"description":"número do processo citado no documento; liga o documento ao processo do cliente"}}}`)}
-	RegistrarPendencia = ia.Ferramenta{Nome: "registrar_pendencia",
+	RegistrarPendencia = ia.Ferramenta{Nivel: 3, Nome: "registrar_pendencia",
 		Descricao: "Registra pendência na pasta do cliente para a equipe conferir",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pastaId","tipo","texto"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},
@@ -76,7 +76,7 @@ var (
 )
 
 // ConsultarProcessoDatajud lê metadados e últimas movimentações no DataJud (spec 083); só leitura.
-var ConsultarProcessoDatajud = ia.Ferramenta{Nome: "consultar_processo_datajud",
+var ConsultarProcessoDatajud = ia.Ferramenta{Nivel: 1, Nome: "consultar_processo_datajud",
 	Descricao: "Consulta no DataJud (CNJ) a classe, o órgão julgador, os assuntos e as últimas movimentações com data de um processo pelo número CNJ",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["numeroCnj"],"properties":{
 	"numeroCnj":{"type":"string","minLength":20,"maxLength":30}}}`)}
@@ -235,6 +235,10 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 	}
 	if !usada.Valid {
 		return r, usada, err
+	}
+	if !equipe.Permite(ctx, "guardar_documento_automatico", equipe.NivelExecutivo) { // spec 092: acima do teto não grava
+		equipe.Negar(ctx, "guardar_documento_automatico", equipe.MotivoNivelBloqueado, nil)
+		return r, pgtype.UUID{}, err
 	}
 	auto := ia.Chamada{Nome: "guardar_documento_automatico", Entrada: json.RawMessage(fmt.Sprintf("[%q,%q,%q]", usada.String(), cnj, doc.Nome))}
 	if _, errG := equipe.UmaVez(ctx, auto, func() (bool, error) {

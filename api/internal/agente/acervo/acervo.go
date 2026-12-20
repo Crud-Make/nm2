@@ -44,6 +44,7 @@ tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alt
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
 var ConsultarAcervo = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "consultar_acervo",
 	Descricao: "Busca no acervo interno do escritório (histórico do ClickUp e documentos) os trechos mais parecidos com a pergunta, com o nome do arquivo de origem; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pergunta"],"properties":{
@@ -53,6 +54,7 @@ var ConsultarAcervo = ia.Ferramenta{
 
 // EstadoDrive é o estado do Google Drive conectado do escritório.
 var EstadoDrive = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "estado_drive",
 	Descricao: "Estado do Google Drive conectado do escritório: conta, arquivos sincronizados, quantos já indexados na base, último sincronizado e erro; só leitura",
 	Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
@@ -60,6 +62,7 @@ var EstadoDrive = ia.Ferramenta{
 
 // BuscarArquivosDrive lista os arquivos do Drive conectado que já estão na base, pelo nome da pasta ou do arquivo.
 var BuscarArquivosDrive = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "buscar_arquivos_drive",
 	Descricao: "Lista até 30 arquivos do Google Drive conectado já indexados no acervo, filtrando pelo nome da pasta ou do arquivo (vazio: os mais recentes); só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{

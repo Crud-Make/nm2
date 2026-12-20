@@ -1,6 +1,9 @@
 package main
 
 import (
+	"context"
+
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 
@@ -21,6 +24,17 @@ func ligarCaco(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, m 
 		Avisar:        agente.CacoAvisar(pool, usuario.New(pool).Nomes),
 		TetoEstourado: teto.Estourado,
 		SomarGasto:    teto.Somar,
+		Suspenso:      cacoSuspenso(pool),
+		TetoNivel:     cacoTetoNivel(pool),
 	}})
 	return cacoproativo.RodadaPeriodica()
+}
+
+// cacoSuspenso e cacoTetoNivel ligam a rodada ao freio e ao teto de autonomia do tenant (spec 092).
+func cacoSuspenso(pool *pgxpool.Pool) func(context.Context, pgtype.UUID) (bool, error) {
+	return func(ctx context.Context, t pgtype.UUID) (bool, error) { return agente.CacoSuspenso(ctx, pool, t) }
+}
+
+func cacoTetoNivel(pool *pgxpool.Pool) func(context.Context, pgtype.UUID) (int16, error) {
+	return func(ctx context.Context, t pgtype.UUID) (int16, error) { return agente.CacoTetoNivel(ctx, pool, t) }
 }

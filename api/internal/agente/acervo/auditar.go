@@ -15,6 +15,7 @@ import (
 
 // AuditarPastaDrive confere ao vivo quantos arquivos de uma pasta do Drive estão na base (spec 089).
 var AuditarPastaDrive = ia.Ferramenta{
+	Nivel:     1,
 	Nome:      "auditar_pasta_drive",
 	Descricao: "Audita ao vivo uma pasta do Google Drive com todas as subpastas contra o acervo: total no Drive, indexados, pendentes, falhas e não importados, a conta por subpasta de primeiro nível e até 200 problemas com caminho, motivo e link; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pasta"],"properties":{

@@ -21,6 +21,9 @@ var ErrSemResposta = errors.New("equipe: o modelo não respondeu dentro dos pass
 func Laco(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado, maxPassos int) (string, ia.Uso, []string, error) {
 	var uso ia.Uso
 	var usadas []string
+	if pt := DoPortao(ctx); pt != nil && pt.Modelo != nil {
+		m = pt.Modelo
+	}
 	for range maxPassos {
 		r, err := m.Conversar(ctx, p)
 		somar(&uso, r.Uso)
@@ -37,7 +40,11 @@ func Laco(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Con
 			if nome := nomeDada(p.Ferramentas, c.Nome); !slices.Contains(usadas, nome) {
 				usadas = append(usadas, nome)
 			}
-			resultados[i] = chamar(ctx, c)
+			r, barrada := barrar(ctx, p.Ferramentas, c) // nível e suspensão no código, antes do dono (spec 092)
+			if !barrada {
+				r = chamar(ctx, c)
+			}
+			resultados[i] = r
 			resultados[i].ChamadaID = c.ID
 		}
 		p.Mensagens = append(p.Mensagens, ia.Mensagem{Papel: ia.PapelUsuario, Resultados: resultados})

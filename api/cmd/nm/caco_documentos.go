@@ -22,7 +22,8 @@ func ligarCacoDocumentos(cfg config.Config, workers *river.Workers, pool *pgxpoo
 	teto := tetoInterno(cfg, pool)
 	river.AddWorker(workers, &cacoproativo.Documentos{Modelo: m.modelo, Pendentes: documentosPendentes(pool, midias), Negar: orquestrador.GravarNegada(pool),
 		Portas: cacoproativo.Portas{Registrar: agente.CacoRegistrar(pool), Executar: agente.CacoExecutar(pool),
-			Avisar: agente.CacoAvisar(pool, usuario.New(pool).Nomes), TetoEstourado: teto.Estourado, SomarGasto: teto.Somar}})
+			Avisar: agente.CacoAvisar(pool, usuario.New(pool).Nomes), TetoEstourado: teto.Estourado, SomarGasto: teto.Somar,
+			Suspenso: cacoSuspenso(pool), TetoNivel: cacoTetoNivel(pool)}})
 	return cacoproativo.DocumentosPeriodico()
 }
 

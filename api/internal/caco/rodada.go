@@ -63,6 +63,46 @@ type Portas struct {
 	// TetoEstourado diz se o teto de IA do mês (023) acabou; SomarGasto soma o custo da chamada.
 	TetoEstourado func(ctx context.Context, tenant pgtype.UUID) bool
 	SomarGasto    func(ctx context.Context, tenant pgtype.UUID, centavos float64)
+	// Suspenso e TetoNivel são o freio e o teto de autonomia do Caco no tenant (spec 092); nil vale não suspenso, teto 2.
+	Suspenso  func(ctx context.Context, tenant pgtype.UUID) (bool, error)
+	TetoNivel func(ctx context.Context, tenant pgtype.UUID) (int16, error)
+}
+
+// decidir diz o que fazer com a ação no tenant: executar, só propor ao responsável (nível acima do teto) ou nada
+// (suspenso ou leitura falhou: o mais fechado).
+func (p Portas) decidir(ctx context.Context, tenant pgtype.UUID, tipo string) (executa, propoe bool) {
+	if p.Suspenso != nil {
+		if s, err := p.Suspenso(ctx, tenant); err != nil || s {
+			return false, false
+		}
+	}
+	teto := int16(2)
+	if p.TetoNivel != nil {
+		t, err := p.TetoNivel(ctx, tenant)
+		if err != nil {
+			return false, true
+		}
+		teto = t
+	}
+	if int16(nivelDe(tipo)) <= teto {
+		return true, false
+	}
+	return false, true
+}
+
+// propor avisa o responsável do que o Caco faria, sem gravar no destino: ele decide e faz (spec 092, regra 3).
+// shortcut: aviso em texto, sem cartão de aceite; vira cartão quando a rodada tiver conversa de pedido própria.
+func (p Portas) propor(ctx context.Context, a Alvo, id pgtype.UUID, acao Acao) error {
+	return p.Avisar(ctx, a, id, "Proposta para você decidir (não fiz nada): "+acao.Resumo)
+}
+
+func nivelDe(tipo string) int {
+	for _, f := range Ferramentas {
+		if f.Nome == tipo {
+			return f.Nivel
+		}
+	}
+	return 0
 }
 
 // Rodada é o worker do job caco.rodada.

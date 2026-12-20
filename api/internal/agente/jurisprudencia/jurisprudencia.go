@@ -27,14 +27,14 @@ nunca cite julgado ou súmula de memória.
 const consulta = `"query":{"type":"string","minLength":1,"maxLength":300,"description":"termos de busca"}`
 
 var (
-	buscarJuris = ia.Ferramenta{Nome: "buscar_jurisprudencia", Descricao: "Busca acórdãos e decisões no STF, STJ ou TST (ementa, processo, data e link); só leitura",
+	buscarJuris = ia.Ferramenta{Nivel: 1, Nome: "buscar_jurisprudencia", Descricao: "Busca acórdãos e decisões no STF, STJ ou TST (ementa, processo, data e link); só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tribunal","query"],"properties":{
 		"tribunal":{"type":"string","enum":["stf","stj","tst"]},` + consulta + `,"pagina":{"type":"integer","minimum":1},"tamanho":{"type":"integer","minimum":1,"maximum":20}}}`)}
-	buscarSumulas = ia.Ferramenta{Nome: "buscar_sumulas", Descricao: "Súmulas (e vinculantes) do STF, com filtro por texto; só leitura",
+	buscarSumulas = ia.Ferramenta{Nivel: 1, Nome: "buscar_sumulas", Descricao: "Súmulas (e vinculantes) do STF, com filtro por texto; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"tribunal":{"type":"string","enum":["stf"]},"query":{"type":"string","maxLength":300}}}`)}
-	buscarRG = ia.Ferramenta{Nome: "buscar_repercussao_geral", Descricao: "Temas de repercussão geral do STF por número do tema ou texto; só leitura",
+	buscarRG = ia.Ferramenta{Nivel: 1, Nome: "buscar_repercussao_geral", Descricao: "Temas de repercussão geral do STF por número do tema ou texto; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"query":{"type":"string","maxLength":300},"tema":{"type":"integer","minimum":1}}}`)}
-	buscarInfo = ia.Ferramenta{Nome: "buscar_informativos", Descricao: "Informativos de jurisprudência do STF, STJ ou TST; só leitura",
+	buscarInfo = ia.Ferramenta{Nivel: 1, Nome: "buscar_informativos", Descricao: "Informativos de jurisprudência do STF, STJ ou TST; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{"tribunal":{"type":"string","enum":["stf","stj","tst"]},"query":{"type":"string","maxLength":300}}}`)}
 )
 
