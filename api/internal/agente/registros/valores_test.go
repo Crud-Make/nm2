@@ -17,8 +17,8 @@ func pediuValores(c *colhido) {
 	c.guardar(ValoresDosFiltros.Nome, json.RawMessage(`{"entidade":"clickup_tarefa","base":"atual"}`), ia.Resultado{Conteudo: valoresJSON})
 }
 
-// #29: contagem que só existe no resultado de valores_dos_filtros não é prova; sozinha, vira a falha técnica,
-// e depois do "Sem informação" da lista pedida, vira a frase de ausência.
+// #29: contagem que só existe no resultado de valores_dos_filtros não é prova; sozinha, vira o nome não confirmado
+// (não houve falha técnica, rodada 2), e depois do "Sem informação" da lista pedida, vira a frase de ausência.
 func TestValores_NaoProvamContagem(t *testing.T) {
 	var texto string
 	for _, r := range lerTextosReais(t) {
@@ -33,7 +33,7 @@ func TestValores_NaoProvamContagem(t *testing.T) {
 	if f := conferir("A lista Benefício Assistencial tem 4 tarefas.", "quantas?", c); len(f) == 0 {
 		t.Fatal("contagem só de valores_dos_filtros aceita")
 	}
-	if got := final(t, sessao.Admin, texto, c); got != FraseFalhaSemConsulta {
+	if got := final(t, sessao.Admin, texto, c); got != FraseNomeNaoConfirmado {
 		t.Fatalf("só valores: %q", got)
 	}
 	ctx, _ := gravados(t)

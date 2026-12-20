@@ -45,8 +45,8 @@ func TestRotulos_ExibicaoNoResultadoENaConferencia(t *testing.T) {
 	if f := conferir(texto, "quantas por responsável?", c); len(f) > 0 {
 		t.Fatalf("rótulo de exibição recusado: %v", f)
 	}
-	if !strings.Contains(montar(c), "- sem responsável (campo nulo): 1") {
-		t.Fatalf("montada: %s", montar(c))
+	if !strings.Contains(montar("", c), "- sem responsável (campo nulo): 1") {
+		t.Fatalf("montada: %s", montar("", c))
 	}
 }
 

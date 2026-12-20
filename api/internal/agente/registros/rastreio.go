@@ -1,6 +1,7 @@
 package registros
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -21,11 +22,15 @@ type fonte struct {
 	total                               *int
 	foto, assinatura                    string
 	dado                                json.RawMessage
+	ids, itens                          []string // IDs pedidos no filtro e IDs devolvidos nos itens (ausencia.go)
 }
 
-// anotarFonte guarda a consulta de contar, listar ou reconciliar; consulta igual a uma já guardada não repete.
+// nomeRastrear: o rastreio da fotografia (sha256) só chega ao admin; vira fonte para o sha sair no rodapé do código.
+const nomeRastrear = "rastrear_fotografia"
+
+// anotarFonte guarda a consulta de contar, listar, reconciliar ou rastrear; consulta igual a uma já guardada não repete.
 func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo string) {
-	if nome != ContarRegistros.Nome && nome != ListarRegistros.Nome && nome != ReconciliarFotografia.Nome {
+	if !slices.Contains([]string{ContarRegistros.Nome, ListarRegistros.Nome, ReconciliarFotografia.Nome, nomeRastrear}, nome) {
 		return
 	}
 	var e struct {
@@ -40,6 +45,7 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 		Base       string                     `json:"base"`
 		Assinatura string                     `json:"assinatura"`
 		Aplicados  map[string]json.RawMessage `json:"filtrosAplicados"`
+		Sha256     string                     `json:"sha256"` // rastrear_fotografia
 		Fotografia *struct {
 			Sha256 string `json:"sha256"`
 		} `json:"fotografia"`
@@ -52,9 +58,10 @@ func (c *colhido) anotarFonte(nome string, entrada json.RawMessage, conteudo str
 	if nome == ReconciliarFotografia.Nome && e.Categoria != "" {
 		f.filtros = "categoria=" + limpo(e.Categoria)
 	}
-	if r.Fotografia != nil {
+	if f.foto = curto(r.Sha256); r.Fotografia != nil {
 		f.foto = curto(r.Fotografia.Sha256)
 	}
+	f.ids, f.itens = idsDe(e.Filtros, conteudo)
 	i := slices.IndexFunc(c.fontes, func(x fonte) bool { return x.linha(true) == f.linha(true) })
 	if i < 0 {
 		c.fontes, i = append(c.fontes, f), len(c.fontes)
@@ -80,9 +87,14 @@ func (f fonte) linha(admin bool) string {
 	return strings.Join(partes, " · ")
 }
 
-// comFontes termina a resposta com o rodapé das consultas que deram resultado; sem nenhuma, o texto fica como veio.
+// comFontes termina a resposta com o rodapé das consultas que deram resultado. Sem consulta efetiva, sem rodapé;
+// "Sem permissão:" e "Falha técnica:" nunca o levam, nem resposta depois de permissão negada (metadado restrito);
+// a ausência concluída das consultas ("Sem informação:" do modelo ou da montada) leva o rodapé delas; a recusa
+// com classe do módulo não veio de consulta com resultado e sai sem o total de consulta anterior.
 func comFontes(texto string, papel sessao.Papel, c *colhido) string {
-	if len(c.fontes) == 0 || c.recusou() { // a recusa sai sem o total de consulta anterior
+	t := strings.TrimSpace(texto)
+	semRodape := strings.HasPrefix(t, PrefixoSemPermissao) || strings.HasPrefix(t, PrefixoFalhaTecnica) || c.negado
+	if len(c.fontes) == 0 || semRodape || c.recusou() {
 		return texto
 	}
 	linhas := []string{strings.TrimSpace(texto), "", TituloFontes}
@@ -93,10 +105,7 @@ func comFontes(texto string, papel sessao.Papel, c *colhido) string {
 }
 
 func baseExibida(doResultado, daEntrada string) string {
-	if doResultado == "" {
-		doResultado = daEntrada
-	}
-	if doResultado == "atual" {
+	if cmp.Or(doResultado, daEntrada) == "atual" {
 		return "base atual"
 	}
 	return "base histórica"

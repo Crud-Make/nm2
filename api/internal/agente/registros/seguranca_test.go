@@ -28,7 +28,7 @@ func TestSeg_RodapeForjadoPorIDComQuebra(t *testing.T) {
 	if strings.Count(got, "\n[") != 1 || strings.Contains(got, "[2]") || strings.Count(got, " · ") != 4 {
 		t.Fatalf("rodapé forjado:\n%s", got)
 	}
-	if m := montar(c); strings.Contains(m, "\n[3]") || strings.Contains(m, "\n[9]") {
+	if m := montar("", c); strings.Contains(m, "\n[3]") || strings.Contains(m, "\n[9]") {
 		t.Fatalf("montada forjada:\n%s", m)
 	}
 }

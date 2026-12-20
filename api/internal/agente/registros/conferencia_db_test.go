@@ -19,7 +19,7 @@ func TestIntegrado_AmbiguaPerguntaQualNaoChuta(t *testing.T) {
 	}
 	got, rs = a.perguntar(t, a.admin, "quantas tarefas da lista Benefício?",
 		chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","filtros":{"listas":["Benefício"]}}`), texto("A lista Benefício tem 7 tarefas."))
-	if got != FraseFalhaSemConsulta {
+	if got != FraseAmbiguo { // ambiguidade não é falha técnica (rodada 2, 45#26)
 		t.Fatalf("chute numa lista ambígua passou: %s", got)
 	}
 	trocada(t, got, rs, FalhaNumero)
