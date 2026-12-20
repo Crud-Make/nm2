@@ -2256,6 +2256,17 @@ type RevisoesPeca struct {
 	CriadoEm          pgtype.Timestamptz
 }
 
+type RevisoesRegistrosHistorico struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	FotografiaID pgtype.UUID
+	IDExterno    string
+	Decisao      string
+	Motivo       string
+	UsuarioID    pgtype.UUID
+	Em           pgtype.Timestamptz
+}
+
 type Sesso struct {
 	ID               pgtype.UUID
 	TenantID         pgtype.UUID
