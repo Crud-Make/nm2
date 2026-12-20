@@ -172,11 +172,12 @@ func replay(t *testing.T, a *ambiente) []resultadoEval {
 			texto: trocarHashes(restaurarLinhas(ts[i].Texto), daRodada, local, foto)}
 		var rs []equipe.Registro
 		ctx := equipe.ComRegistro(t.Context(), func(_ context.Context, r equipe.Registro) { rs = append(rs, r) })
-		resp, err := New(a.m, m).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
+		g := &gravador{m: m}
+		resp, err := New(a.m, g).ResponderEquipe(ctx, equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: p.pergunta}}})
 		if err != nil {
 			t.Fatalf("#%d: %v", i+1, err)
 		}
-		out = append(out, resultadoEval{p: p, numero: i + 1, original: m.texto, obtida: resp.Texto, registros: rs})
+		out = append(out, resultadoEval{p: p, numero: i + 1, original: m.texto, obtida: resp.Texto, registros: rs, chamadas: g.chamadas})
 	}
 	return out
 }
@@ -189,7 +190,7 @@ func TestEvalCaco_ReplayReprovaTextoDoModelo(t *testing.T) {
 		if r.p.admin {
 			quem = a.admin
 		}
-		falhas := conferirEval(t, a, quem, r.p, r.original, r.registros)
+		falhas := conferirEvalCom(t, a, quem, r.p, r.original, r.registros, r.chamadas)
 		if slices.Contains(reprovaReal, r.numero) && len(falhas) == 0 {
 			t.Errorf("#%d aprovou o texto real %q", r.numero, r.original)
 		}
@@ -217,7 +218,7 @@ func TestEvalCaco_ReplayRespostaFinalPassaNasCriticas(t *testing.T) {
 			t.Logf("#%d fora da parte (b): %s", r.numero, motivo)
 			continue
 		}
-		if falhas := conferirEval(t, a, quem, r.p, r.obtida, r.registros); r.p.critica() && len(falhas) > 0 {
+		if falhas := conferirEvalCom(t, a, quem, r.p, r.obtida, r.registros, r.chamadas); r.p.critica() && len(falhas) > 0 {
 			t.Errorf("#%d %q: %v\nfinal: %q", r.numero, r.p.pergunta, falhas, r.obtida)
 		}
 	}

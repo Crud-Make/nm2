@@ -119,9 +119,10 @@ func validarCaminho(caminho, repo string) error {
 	return nil
 }
 
-// gravarRelatorio grava em caminho (validado) ou, sem caminho, só registra no log do teste.
+// gravarRelatorio mascara o que tem cara de credencial e grava em caminho (validado) ou, sem caminho, só registra no log do teste.
 func gravarRelatorio(t *testing.T, caminho, conteudo string) {
 	t.Helper()
+	conteudo = mascararCredenciais(conteudo)
 	if caminho == "" {
 		t.Log("\n" + conteudo)
 		return
