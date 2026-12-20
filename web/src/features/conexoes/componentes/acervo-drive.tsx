@@ -32,6 +32,16 @@ export function AcervoDoDrive({ historico }: { historico?: ReactNode }) {
   );
 }
 
+// spec 094, Fase 2: a carga do histórico é por arquivo enviado, não pelo Drive; sem Drive conectado, só essa seção
+export function HistoricoSemDrive({ historico }: { historico?: ReactNode }) {
+  if (historico === undefined) return null;
+  return (
+    <div className="mt-3 divide-y border-t">
+      <Secao titulo="Histórico do ClickUp">{historico}</Secao>
+    </div>
+  );
+}
+
 function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   const [vista, setVista] = useState(false); // depois de aberta fica montada: fechar não perde a auditoria
   return (

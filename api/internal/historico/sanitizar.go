@@ -54,7 +54,8 @@ func (s *sanitizado) percorrer(caminho string, v any) any {
 		if limpo != t {
 			s.campos = append(s.campos, caminho)
 		}
-		s.aRevisar = s.aRevisar || entropia
+		// spec 094, Fase 2: todo registro que teve algo mascarado só fica visível à equipe depois da revisão do admin
+		s.aRevisar = s.aRevisar || entropia || limpo != t
 		return limpo
 	case []any:
 		for i, item := range t {

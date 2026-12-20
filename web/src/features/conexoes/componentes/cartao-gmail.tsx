@@ -9,7 +9,7 @@ import {
   useSituacaoDrive,
   type ServicoGoogle,
 } from "../api/gmail";
-import { AcervoDoDrive } from "./acervo-drive";
+import { AcervoDoDrive, HistoricoSemDrive } from "./acervo-drive";
 import { COLUNAS } from "./cartao";
 
 const NOMES: Record<ServicoGoogle, string> = {
@@ -76,6 +76,7 @@ export function CartaoGoogle(p: {
       </div>
       {p.s === "drive" && d?.conectada === true && <SituacaoDrive />}
       {p.s === "drive" && p.admin && d?.conectada === true && <AcervoDoDrive historico={p.historico} />}
+      {p.s === "drive" && p.admin && d?.conectada !== true && <HistoricoSemDrive historico={p.historico} />}
       {p.resultado === "ok" && (
         <p role="status" className="mt-2 text-sm">
           {nome} conectado.

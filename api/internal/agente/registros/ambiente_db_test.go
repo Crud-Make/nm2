@@ -120,6 +120,7 @@ func (a *ambiente) fontes() historico.Fontes {
 		},
 		EspacosVisiveis:  func(context.Context, sessao.Identidade) ([]pgtype.UUID, error) { return []pgtype.UUID{a.visivel}, nil },
 		ClientesTravados: func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return nil, nil },
+		ClientesValidos:  func(context.Context, pgtype.UUID) ([]pgtype.UUID, error) { return []pgtype.UUID{}, nil },
 		FontesDasTarefas: func(context.Context, sessao.Identidade, []string) (map[string][]historico.FonteAcervo, error) {
 			return nil, nil
 		},
