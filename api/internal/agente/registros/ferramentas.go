@@ -62,4 +62,13 @@ var (
 "cursor":{"type":"string","maxLength":1000},
 "tamanho":{"type":"integer","minimum":1,"maximum":100}}}`),
 	}
+	// RastrearFotografia é só do agente (sem rota HTTP nem x-agente no contrato): devolve ao admin o rastreio da
+	// fotografia (id e sha256); a outro papel o código recusa (rastrear.go).
+	RastrearFotografia = ia.Ferramenta{
+		Nivel:     1,
+		Nome:      "rastrear_fotografia",
+		Descricao: "Rastreio da fotografia histórica (id, sha256 e estado) para conferir a integridade; só leitura, só direção",
+		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
+"fotografiaId":{"type":"string","format":"uuid","description":"vazio: a fotografia de referência"}}}`),
+	}
 )

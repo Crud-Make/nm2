@@ -196,6 +196,9 @@ func TestFerramentas_BatemComOContrato(t *testing.T) {
 		}
 	}
 	for _, f := range Ferramentas(sessao.Admin) {
+		if f.Nome == RastrearFotografia.Nome { // só do agente: sem rota nem x-agente no contrato
+			continue
+		}
 		if descricoes[f.Nome] != f.Descricao || f.Nivel != 1 || !json.Valid(f.Esquema) {
 			t.Errorf("%s: contrato %q, agente %q", f.Nome, descricoes[f.Nome], f.Descricao)
 		}

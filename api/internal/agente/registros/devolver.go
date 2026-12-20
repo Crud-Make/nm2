@@ -50,7 +50,7 @@ func devolver(ctx context.Context, quem sessao.Identidade, ferramenta string, pa
 	if err != nil {
 		return recusa(ctx, quem, ferramenta, params, err), nil
 	}
-	b, err := json.Marshal(comRotulos(v, params))
+	b, err := json.Marshal(paraModelo(comRotulos(v, params)))
 	if err != nil {
 		return recusa(ctx, quem, ferramenta, params, err), nil
 	}
