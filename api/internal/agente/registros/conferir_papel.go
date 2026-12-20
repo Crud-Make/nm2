@@ -5,7 +5,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode"
 )
 
 // Conferência por papel (revisão da Fase 2, achados 1 a 5): número citado como contagem só vale se a ferramenta o
@@ -18,23 +17,15 @@ var (
 	palavrasDeQuantidade = `tarefas?|registros?|itens|item|casos?|clientes?|processos?|pendencias?|demandas?|atividades?`
 	reNoTotal            = regexp.MustCompile(`\b(no total|ao todo|no geral|total geral|totaliza)`)
 	reFrase              = regexp.MustCompile(`[.!?;]+(?:\s|$)|\n`)
-	reNomeResp           = `(\p{L}[\p{L}'-]*(?:[ \t]+[\p{L}'-]+){0,3})`
-	reResponsavel        = []*regexp.Regexp{
-		regexp.MustCompile(`\bresponsave(?:l|is)(?:[ \t]+(?:pel[ao]s?|d[ao]s?)[ \t]+[\p{L}\p{N}_-]+)?` +
-			`(?:[ \t]+(?:e|sao|era|foi|sera|fica com|ficou com)[ \t]+|[ \t]*:[ \t]*)` + reNomeResp),
-		regexp.MustCompile(`\batribuid[ao]s?[ \t]+(?:a|ao|para)[ \t]+` + reNomeResp),
-		regexp.MustCompile(`\b(?:a cargo de|sob responsabilidade de|cuidad[ao]s? por|com)[ \t]+` + reNomeResp),
-		// "a c01 é do Marcos": só no fim da frase, para "é da lista X, com Ana" não virar nome.
-		regexp.MustCompile(`\be d[ao]s?[ \t]+` + reNomeResp + `[ \t]*$`),
-	}
 	// naoNome são as palavras que, logo depois de "com" ou "responsável", não são nome; também encerram um nome.
 	naoNome = strings.Fields(`o a os as um uma uns umas e de da do das dos que em no na nos nas para por pelo pela ao aos
 		ate como mas ou sem cada todos todas todo toda varios varias mais menos ele ela eles elas voce isso este esta esse
 		essa prazo prazos status lista listas espaco espacos pasta pastas responsavel responsaveis base total data datas
 		fotografia assinatura filtro filtros tarefa tarefas registro registros item itens aviso avisos campo campos
-		titulo valor valores nome nomes historico historica atual mes meses ano anos dia dias vencimento prioridade
+		titulo valor valores nome nomes historico historica atual mes meses ano anos dia vencimento prioridade
 		situacao id ids relacao seguinte seguintes nenhum nenhuma outro outra outros outras sha256 sucesso base
-		numero numeros dado dados informacao informacoes certeza seguranca precisao exatidao consulta consultas`)
+		numero numeros dado dados informacao informacoes certeza seguranca precisao exatidao consulta consultas
+		quem ninguem alguem`)
 )
 
 func ordenarPorTamanho(ps []string) {
@@ -86,65 +77,6 @@ func contagemDevolvida(s string, doTotal bool, c *colhido) bool {
 		return c.totais[n]
 	}
 	return c.contagens[n]
-}
-
-// responsaveisConferem: todo nome depois de "responsável é", "atribuída a", "com", "a cargo de" (uma ou mais
-// palavras, qualquer caixa) tem de casar, palavra a palavra, com um responsável devolvido; "com Ana" vale para
-// "Ana Souza", "com Ana Lima" não. Depois de "com" ou "responsável", palavra comum (prazo, status, o, a) ou de um
-// espaço, lista ou status devolvido não é nome; "com Ana Souza e Joana" confere os dois nomes.
-func responsaveisConferem(t string, c *colhido) bool {
-	for _, f := range frases(t) {
-		for _, re := range reResponsavel {
-			for _, m := range re.FindAllStringSubmatch(f, -1) {
-				for _, nome := range nomesDoCandidato(m[1], c) {
-					if !c.ehResponsavel(nome) {
-						return false
-					}
-				}
-			}
-		}
-	}
-	return true
-}
-
-// ehResponsavel: o nome casa, palavra a palavra, com um responsável devolvido; título e lista não provam responsável.
-func (c *colhido) ehResponsavel(nome []string) bool {
-	return slices.ContainsFunc(c.responsaveis, func(r string) bool { return casaNome(nome, strings.Fields(r)) })
-}
-
-// nomesDoCandidato separa o candidato em "e" e devolve cada nome não vazio.
-func nomesDoCandidato(s string, c *colhido) [][]string {
-	var nomes [][]string
-	parte := []string{}
-	for _, p := range append(strings.Fields(s), "e") {
-		if p != "e" {
-			parte = append(parte, p)
-			continue
-		}
-		if nome := palavrasDoNome(parte, c); len(nome) > 0 {
-			nomes = append(nomes, nome)
-		}
-		parte = []string{}
-	}
-	return nomes
-}
-
-// palavrasDoNome tira o artigo do começo e corta o candidato na primeira palavra comum, verbo comum, dígito ou no
-// começo de um rótulo devolvido inteiro ("com Trabalhista"); se começa com uma delas, não é nome. Palavra solta de um
-// rótulo não corta: "com Marcos" é nome mesmo com a lista "Equipe Marcos".
-func palavrasDoNome(ps []string, c *colhido) []string {
-	var nome []string
-	for len(ps) > 1 && slices.Contains([]string{"o", "a", "os", "as"}, ps[0]) {
-		ps = ps[1:]
-	}
-	for i, p := range ps {
-		if slices.Contains(naoNome, p) || slices.Contains(verbosDeResponsavel, p) || slices.Contains(verbosComuns, p) ||
-			c.comecaRotulo(ps[i:]) || strings.IndexFunc(p, unicode.IsDigit) >= 0 {
-			break
-		}
-		nome = append(nome, p)
-	}
-	return nome
 }
 
 // verbosComuns encerram o nome depois de "e" ("com Ana Souza e vence amanhã").

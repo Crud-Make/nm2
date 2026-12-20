@@ -31,14 +31,17 @@ type colhido struct {
 	rotulos      []string        // normalizados: espaço, pasta, lista, status, prioridade e rótulo de grupo que não é pessoa
 	responsaveis []string        // normalizados: responsáveis dos itens, rótulos agrupados por responsável, valores
 	prazos       map[string]bool // aaaa-mm-dd de prazoEm, no fuso de Brasília
-	datas        map[string]bool // aaaa-mm-dd no fuso de Brasília
-	meses        map[string]bool // aaaa-mm
-	hashes       []string        // assinaturas e sha256 de fotografia, em minúsculas
-	shas         []string        // só os sha256 de fotografia, para ver o vazamento à equipe
-	textos       []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
-	fontes       []fonte         // consultas com resultado, em ordem e sem repetir (rastreio.go)
-	recusas      []string        // frases das recusas com classe, na ordem (montar.go)
-	negado       bool            // houve recusa de permissão: o que vier depois no turno não entra
+	// horarios são "aaaa-mm-dd hh:mm" de prazoEm e inicioEm no horário local (America/Sao_Paulo, -03:00), para
+	// conferir a hora citada junto da data ("10/03/2026 04:00").
+	horarios map[string]bool
+	datas    map[string]bool // aaaa-mm-dd no fuso de Brasília
+	meses    map[string]bool // aaaa-mm
+	hashes   []string        // assinaturas e sha256 de fotografia, em minúsculas
+	shas     []string        // só os sha256 de fotografia, para ver o vazamento à equipe
+	textos   []string        // textos devolvidos (ID, título, espaço, lista, status, rótulo, responsável), normalizados
+	fontes   []fonte         // consultas com resultado, em ordem e sem repetir (rastreio.go)
+	recusas  []string        // frases das recusas com classe, na ordem (montar.go)
+	negado   bool            // houve recusa de permissão: o que vier depois no turno não entra
 	// soNomes: o resultado em leitura é de valores_dos_filtros, que resolve nome e não prova contagem (caso #29).
 	soNomes bool
 	// ultimaFonte é o [n] do último resultado guardado (0: não virou fonte); vai ao modelo na linha "Fonte [n].".
@@ -47,7 +50,7 @@ type colhido struct {
 
 func novoColhido() *colhido {
 	return &colhido{agora: time.Now(), numeros: map[int]bool{}, datas: map[string]bool{}, meses: map[string]bool{},
-		totais: map[int]bool{}, contagens: map[int]bool{}, prazos: map[string]bool{}}
+		totais: map[int]bool{}, contagens: map[int]bool{}, prazos: map[string]bool{}, horarios: map[string]bool{}}
 }
 
 // guardar anota o resultado de uma ferramenta; recusa (erro) entra como texto, para os candidatos de um nome ambíguo,
@@ -126,11 +129,18 @@ func (c *colhido) valor(chave, s string) {
 		return
 	}
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		c.dia(t.In(fusoBrasilia))
+		local := t.In(fusoBrasilia)
+		c.dia(local)
 		if chave == "prazoEm" {
-			c.prazos[t.In(fusoBrasilia).Format("2006-01-02")] = true
+			c.prazos[local.Format("2006-01-02")] = true
+		}
+		if chave == "prazoEm" || chave == "inicioEm" {
+			c.horarios[local.Format("2006-01-02 15:04")] = true
 		}
 		return
+	}
+	if (chave == "prazoTexto" || chave == "inicioTexto") && reDiaBR.MatchString(s) {
+		return // o texto cru do ClickUp é mês/dia: copiado, não pode passar como texto devolvido (45#38)
 	}
 	if slices.Contains(chavesDeRotulo, chave) {
 		c.rotulos = append(c.rotulos, normalizar(s))
