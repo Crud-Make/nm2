@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
+import type { paths } from "@/api/esquema";
 
 import { chaves } from "./chaves";
 import type { CategoriaProducao, DocumentoProducao } from "./tipos";
@@ -86,6 +87,32 @@ export function useReescreverTrecho(id: string) {
       );
       if (!response.ok || data === undefined) throw new ErroDoCaco(frase(response.status, error));
       return data.texto;
+    },
+  });
+}
+
+export type PropostaDeAjuste =
+  paths["/v1/documentos-producao/{id}/ajustar"]["post"]["responses"][200]["content"]["application/json"];
+
+// spec 093, item 18: instrução vazia e prazo estourado têm frase própria; o resto é o do Caco
+function fraseDoAjuste(status: number, erro: unknown): string {
+  if (status === 422) return "Escreva o que o Caco deve ajustar no documento.";
+  if (status === 504) return "O Caco demorou demais; tente de novo.";
+  if (status === 404) return "Documento não encontrado. Feche e abra de novo.";
+  return frase(status, erro);
+}
+
+// spec 093, item 16: o Caco devolve o documento inteiro ajustado; nada é gravado
+export function useAjustarDocumento(id: string) {
+  return useMutation({
+    mutationFn: async (instrucao: string): Promise<PropostaDeAjuste> => {
+      const { data, error, response } = await cliente.POST("/v1/documentos-producao/{id}/ajustar", {
+        params: { path: { id } },
+        body: { instrucao },
+      });
+      if (!response.ok || data === undefined)
+        throw new ErroDoCaco(fraseDoAjuste(response.status, error));
+      return data;
     },
   });
 }

@@ -10,6 +10,7 @@ import { ExcluirDocumento } from "./excluir-documento";
 import { ExportarDocumento } from "./exportar-documento";
 import { FontesOficiais } from "./fontes-oficiais";
 import { Janela } from "./janela";
+import { ComAjusteDoCaco } from "./pedir-ajuste";
 import { ReescreverTrecho, type Selecao } from "./reescrever-trecho";
 import { AvisoDeFaltando, Retorno } from "./retorno-do-editor";
 import { SeloDoStatus } from "./selo-do-status";
@@ -98,7 +99,9 @@ function Formulario({ documento: d, faltando, fontes, aoRecarregar, aoFechar }: 
           onChange={(ev) => e.setNome(ev.target.value)}
           className="font-medium"
         />
-        <Texto id={d.id} salvamento={e} />
+        <ComAjusteDoCaco id={d.id} salvamento={e}>
+          <Texto id={d.id} salvamento={e} />
+        </ComAjusteDoCaco>
       </div>
       <Retorno salvamento={e} aoRecarregar={aoRecarregar} />
       <Acoes documento={d} salvamento={e} aoFechar={aoFechar} />
