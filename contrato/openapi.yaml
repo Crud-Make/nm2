@@ -3181,6 +3181,7 @@ components:
               numero: { type: string, description: "ex.: Art. 186" }
               texto: { type: string }
         resposta: { type: string, description: "resposta da IA ou o 'não encontrei'; ausente quando a IA não respondeu" }
+        fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "páginas oficiais que a busca na web leu (planalto.gov.br e afins); sem artigo no banco, a resposta vem só delas (spec 093)" }
         motivoIA:
           type: string
           enum: [chave_invalida, sem_credito, limite, falha]
@@ -3212,6 +3213,7 @@ components:
         tipoDocumento: { type: string, description: "tipo fino (Petição inicial, Procuração, Ofício...); ausente nos gerados de modelo antigos (spec 090)" }
         area: { type: string }
         origem: { type: string, enum: [modelo, caco], description: "modelo com marcadores ou redigido pelo Caco (spec 090)" }
+        fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "só na resposta da redação pelo Caco: sites oficiais consultados na web; não fica gravado (spec 093)" }
         autor: { $ref: "#/components/schemas/Responsavel" }
         criadoEm: { type: string, format: date-time }
         atualizadoEm: { type: string, format: date-time }
@@ -19176,9 +19178,11 @@ paths:
               schema:
                 type: object
                 additionalProperties: false
-                required: [resposta]
+                required: [resposta, fontes]
                 properties:
                   resposta: { type: string }
+                  fontes: { type: array, maxItems: 20, items: { $ref: "#/components/schemas/FonteWeb" }, description: "sites oficiais (planalto, tribunais, CNJ, Senado, Câmara, LexML) que a busca na web leu para a resposta; vazia quando não buscou (spec 093)" }
+                  pesquisaWebIndisponivel: { type: boolean, description: "true quando a busca na web não rodou (desligada na conta ou falhou); a resposta veio só do conhecimento do modelo (spec 093)" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
