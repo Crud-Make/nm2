@@ -408,7 +408,13 @@ Tudo local e sintético; nunca o arquivo real nem a produção. Valores de chave
   ambíguas, de permissão e sem evidência, o modelo só acerta se consultar antes.
 - As regras de "sem prazo" e "sem responsável" aceitam uma lista de frases, então uma redação diferente pode dar falha
   falsa. Conferir a coluna "obtida".
-- O script não foi executado num Windows real. Foram conferidos aqui:
+- Primeira execução do Thiago no Windows (20/12/2026):
+  - O container parou com `set: pipefail` (exit 2), porque o Git do Windows grava CRLF.
+  - Corrigido: o container copia `api/` e `scripts/` para `/trabalho` e troca CRLF por LF antes de rodar, e o
+    `.gitattributes` fixa LF nos `.sh`.
+  - Testado aqui com uma cópia inteira do projeto em CRLF: o erro se repete sem a correção. Com a correção, as
+    migrations e o eval rodam, e com chave falsa saem 45 recusas 401 no relatório, sem a chave no log.
+- O script não foi executado de novo num Windows real depois da correção. Foram conferidos aqui:
   - a sintaxe do PowerShell (0 erros) e a mensagem de Docker fechado;
   - o compose (`docker compose config`);
   - o fluxo do script com chave falsa.
