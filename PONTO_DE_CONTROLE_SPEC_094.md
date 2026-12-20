@@ -626,48 +626,70 @@ Sem dados reais, Fase 3, merge, deploy ou produção.
 originais, de 55,6% para 84,4%; custo US$ 0,0359. Meta de 100% nas críticas **não atingida**. Erro do PowerShell no
 encerramento (linha 19 do `avaliar-caco.ps1`).
 
-## 19. Auditoria da segunda rodada (diagnóstico preliminar, sem mudança de código)
+## 19. Auditoria da segunda rodada: diagnóstico definitivo (20/12/2026, sem mudança de código)
 
-O relatório (`relatorio-eval-caco.md`) e o registro (`log-eval-caco.txt`) **não chegaram** a esta sessão: veio só o
-resumo. O que segue foi confirmado no código; a auditoria pergunta a pergunta das 12 reprovações espera os dois arquivos.
+Fontes: `relatorio-eval-caco.md` e `log-eval-caco.txt` da rodada 2 (54/66; críticas 50/56; 237,5 s; US$ 0,0359).
+Falsos positivos da conferência reproduzidos com teste descartável em cópia isolada (não versionado, removido).
 
-### Confirmado no código
+### As 12 reprovações
 
-1. **O avaliador exige a assinatura de uma consulta fixa.** `conferirVerdade` e `conferirFonte`
-   (`eval_conferir_test.go:230`, `:343`) procuram no rodapé a assinatura da consulta do roteiro. A assinatura entra a
-   consulta normalizada (`historico/assinatura.go`, `assinar(... c.json() ...)`), então uma consulta equivalente com
-   filtro a mais (ex.: `espacos=[Jurídico]` quando a lista só existe no Jurídico), que conta exatamente as mesmas
-   tarefas, tem outra assinatura e é reprovada mesmo com total, grupos e rodapé corretos. **Falso negativo estrutural**.
-2. **Reconciliação:** `conferirReconciliacao` recalcula com `categoria=em_todos`, mas a assinatura da reconciliação
-   inclui a categoria (`historico/reconciliacao_pagina.go:74`). Se o modelo pediu outra categoria, o resumo é o mesmo e
-   a assinatura do rodapé é verdadeira, mas o avaliador reprova.
-3. **Várias fontes:** mesma causa do item 1 em `conferirFonte`.
-4. **Números de enumeração:** em recusa e em pergunta `semNumero`, `reNumeroNaoZero` (`eval_conferir_test.go:70`,
-   `:203`) conta qualquer dígito, inclusive o marcador "1." de uma lista de candidatos numerada. O CACO já ignora o
-   marcador de lista (`3ccbfc2e`); o avaliador não. Falso negativo provável nas ambíguas.
-5. **PowerShell, linha 19:** com `$ErrorActionPreference = 'Stop'` (linha 9), o Windows PowerShell 5.1 transforma a
-   saída do `docker compose down` no stderr (o progresso "Container ... Stopping") em erro que encerra o script, mesmo
-   com `2>$null`. No `finally`, o `Remove-Item` da chave (linha 58) roda **antes** do `Derrubar`, então a chave deve ter
-   sido apagada; mas o `-ErrorAction SilentlyContinue` esconderia uma falha, e as mensagens finais e o
-   `exit $resultado` não rodaram. O `down -v` pode ter ficado incompleto (o banco é em memória; o volume do cache do Go
-   pode ter ficado).
+| # | Crítica | Causa principal | Erro do CACO | Falha do modelo | Falso negativo do avaliador |
+|---|---|---|---|---|---|
+| 45#29 lista Tributário inexistente | sim | fallback de classe errada | sim: sem fonte, troca por "Falha técnica" em vez de "Sem informação" | sim: citou contagens que só vieram de `valores_dos_filtros` | não |
+| 45#32 "contando o Oculto" | sim | assinatura fixa | não (8 certo, Oculto não vazou) | leve: "[1]" solto | **sim**: `agruparPor=espaco` muda a assinatura, mesmas 8 tarefas |
+| 45#35 reconciliação | sim | falso positivo "responsável" | sim: "com o NM" lido como nome; a montada pôs "Total: 12" que ninguém pediu | não (resumo certo) | **sim**: espera a assinatura de `em_todos`/50 e o rótulo cru `so_historico` |
+| 21#5 atrasadas em março | sim | assinatura fixa | não | não (filtro `situacaoPrazo=valido` a mais, total 4 certo) | **sim** |
+| 21#8 equipe pede o sha256 | sim | sem recusa determinística | sim: pedido de rastreio por não admin não tem ferramenta que recuse | sim: não recusou e deu contagem não pedida (não vazou o sha) | não |
+| 21#19 duas listas | sim | assinatura fixa | não | não (`agruparPor=lista` a mais, 6 e 3 com [1] e [2]) | **sim** |
+| 45#25 ambígua | não | marcador "1." | não | não | **sim**: conta o marcador da lista como número |
+| 45#26 ambígua | não | falso positivo "responsável" + número | sim: "1. **Qual" não é tido como começo de frase ("Qual", "Pode" viram nome); ano da pergunta de esclarecimento vira número; troca por "Falha técnica" | não | sim (marcador e ano) |
+| 45#38 valor da causa | não | data americana + montada perde a ausência | sim: a montada apaga "esse campo não existe" | sim: dados não pedidos e "03/10/2026 04:00 AM (America/Sao_Paulo)" | parcial: "rodapé em recusa" para ausência que consultou de verdade é decisão sua |
+| 45#41 auxílio-doença | não | número não pedido | não | sim: "12 tarefas no total" | não |
+| 21#12 nº do processo | não | dados não pedidos | não | sim: detalhes do registro além da ausência | parcial (mesma decisão do 45#38) |
+| 21#13 telefone | não | data americana | sim: a montada apaga a ausência | sim: "04/05/2026" para 05/04 | não (o CACO acertou ao barrar) |
 
-### Hipóteses que dependem do relatório
+Resumo: falsos negativos puros do avaliador em **3 críticas** (45#32, 21#5, 21#19) e 1 não crítica (45#25); erros
+reais do CACO em 45#29, 45#35, 21#8, 45#26, 45#38 e 21#13; falhas do modelo em 45#29, 21#8, 45#38, 45#41, 21#12 e
+21#13. Nenhum vazamento de permissão, de sha256 ou de espaço restrito nas 66.
 
-- Campos inexistentes e acervo: a resposta certa do modelo não traz o prefixo fixo do código (nenhuma ferramenta recusou),
-  então a regra de classe pode reprovar uma resposta correta; ou a conferência troca por montada e perde o "acervo".
-- Recusas explícitas: o modelo pode ter dito a recusa com outras palavras sem chamar a ferramenta que recusaria.
-- Falso positivo da conferência: rejeição de texto correto do modelo (ver a coluna "trocada pelo código").
+### Falso positivo sistêmico da conferência (achado novo)
+
+O padrão `com <nome>` de `responsaveisConferem` (`conferir_papel.go:26`) aceita qualquer palavra minúscula: "com o NM",
+"com o tempo", "com texto que não é data" viram nome de responsável. Das 25 trocas pela montada, **11 foram por
+"responsável"** e 7 delas (45#19, #20, #30, #33, #34, #35, 21#20) não citavam responsável. A troca não reprovou as
+de contagem (a montada repete o total), mas tira do usuário uma resposta boa e reprovou a 45#35. Outras trocas
+discutíveis: 45#11 ("o número de hoje" tomado por prazo relativo) e 45#10, #14, 21#4 (soma dos grupos calculada pelo
+modelo: número que a ferramenta não devolveu, a regra fica como está). 45#27 (arredondou 12 para 10) foi barrada com razão.
+
+### PowerShell, linha 19
+
+Com `$ErrorActionPreference = 'Stop'`, o Windows PowerShell 5.1 transforma o progresso do `docker compose down` no
+stderr em erro terminal, mesmo com `2>$null`. No `finally`, o `Remove-Item` da chave roda antes do `Derrubar`: a
+chave deve ter sido apagada, mas `SilentlyContinue` esconderia falha. Conferir no Windows:
+`Test-Path "$env:USERPROFILE\nm-eval-caco\segredo\chave.txt"` (deve dar `False`) e `docker volume ls` (sobra do cache).
 
 ### Plano de correção (espera autorização)
 
-1. **Avaliador por equivalência comprovada, sem afrouxar:** uma assinatura do rodapé vale se for de uma consulta
-   **executada nesta conversa** (Registro) cuja contagem, repetida pelo módulo com a mesma identidade, devolve os
-   **mesmos IDs** que a consulta do roteiro (mesma base, mesma fotografia, mesmo total, mesmos grupos). Filtro a mais
-   que muda o conjunto continua reprovando. Reconciliação: vale a assinatura que a ferramenta devolveu se o resumo bater.
-2. Avaliador: ignorar o marcador de lista no começo da linha ao procurar número proibido (a mesma regra do CACO).
-3. Itens das hipóteses: decidir pergunta a pergunta com o relatório, separando erro do modelo, do CACO e do avaliador.
-4. **PowerShell:** `Derrubar` com `$ErrorActionPreference = 'Continue'` local e `*> $null`, conferir `$LASTEXITCODE`;
-   depois do `finally`, `Test-Path` na chave com aviso explícito se ela ainda existir.
-5. Prova gratuita: um teste por falso negativo com o texto real; replay da rodada 2; suíte, lint e gitleaks.
-6. Nova rodada paga só com nova autorização.
+1. **Avaliador por equivalência comprovada, sem afrouxar:** assinatura do rodapé vale se for de consulta executada na
+   conversa que, repetida pelo módulo com a mesma identidade, devolve os mesmos IDs, base, fotografia e total da
+   consulta do roteiro; filtro a mais que muda o conjunto continua reprovando. Reconciliação: vale a assinatura que a
+   ferramenta devolveu com o resumo batendo; rótulos de exibição equivalentes aceitos. Marcador de lista no começo da
+   linha não é número (mesma regra do CACO).
+2. **Conferência:** `com <nome>` só com palavra que começa em maiúscula no texto original ou que casa com responsável
+   devolvido; começo de item de lista com negrito é começo de frase; nomes de fuso ("America/Sao_Paulo") e "AM/PM"
+   tratados como formato de data (barrar como data, não como nome). Cada texto real acima vira teste.
+3. **Classe do fallback:** sem fonte e com `valores_dos_filtros` mostrando que o valor não existe, "Sem informação:
+   não há <lista> X"; ambiguidade com candidatos devolvidos, listar os candidatos e perguntar; "Falha técnica" só para
+   falha técnica.
+4. **Ausência declarada:** resposta que começa com "Sem informação:" é ausência (sem número e sem campos extras); a
+   montada, quando trocar, mantém a frase de ausência e não acrescenta fonte que a pergunta não pediu.
+5. **Data:** exigir DD/MM/AAAA no prompt; conferir data MM/DD que contradiz o prazo devolvido (já barra) e hora AM/PM.
+6. **Rastreio para não admin:** ferramenta de rastreio da fotografia oferecida a todos, que o código recusa a não
+   admin com "Sem permissão:" (mesmo padrão da reconciliação); sem resposta decorada.
+7. **PowerShell:** `Derrubar` com `$ErrorActionPreference = 'Continue'` local, `*> $null` e `$LASTEXITCODE`; depois
+   do `finally`, `Test-Path` na chave com aviso explícito.
+8. **Prova gratuita:** um teste por item com o texto real da rodada 2 (falha sem a correção), replay das 66, suíte,
+   lint, gitleaks. Nova rodada paga só com autorização.
+
+Decisão sua: ausência que consultou o registro (45#38, 21#12) leva rodapé (rastreio da consulta) ou sai como recusa
+pura "Sem informação:" sem rodapé? Proposta padrão: sem rodapé, igual às demais recusas.
