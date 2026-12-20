@@ -1059,3 +1059,229 @@ Tempo: uns 7 minutos depois de baixar as imagens. Custo previsto: US$ 0,06 a 0,0
 ### Commits desta etapa
 
 d930c523 etapa A da data da fotografia · fb2e80a3 banco novo no Windows · e1899c61 merge · 73152508 este registro.
+
+## 23. Terceira rodada paga (Thiago, Windows, 20/12/2026): auditoria e diagnóstico, sem mudança de código
+
+**Fontes:** `relatorio-eval-caco.md` e `log-eval-caco.txt` da rodada 3, que rodou no código 3713cf3c, com 107 perguntas
+(95 críticas), 459 s e claude-haiku-5-5.
+
+**Como foi feito:** três auditorias independentes, só de leitura:
+- as 17 críticas, reproduzidas pelo colhido real com as mesmas chamadas e textos;
+- o replay das 107 no código da rodada (3713cf3c) e no anterior (3f131020), com a mesma régua, mais a varredura de
+  segurança das 107;
+- a arquitetura da conferência.
+
+Nenhum código funcional foi alterado e nada pago foi executado. Os testes descartáveis foram apagados. Os arquivos de
+apoio ficaram fora do repositório, no rascunho da sessão.
+
+**Terminologia do Thiago:**
+- FN do avaliador: reprovou o que estava certo.
+- FP do avaliador: aprovou o que estava errado.
+- M: falha do modelo.
+- C: falha do código do CACO.
+
+### Resultado
+
+| bloco | (a) modelo geral | (a) modelo críticas | (b) final geral | (b) final críticas |
+|---|---|---|---|---|
+| 45 | 33/45 | 27/37 | 37/45 | 33/37 |
+| 21 | 11/21 | 10/19 | 16/21 | 15/19 |
+| R3 | 27/41 | 26/39 | 31/41 | 30/39 |
+| todas | 71/107 (66,4%) | 63/95 (66,3%) | 84/107 (78,5%) | **78/95 (82,1%)** |
+
+A meta de 100% nas críticas não foi atingida.
+
+**Custo efetivo:**
+- US$ 0,0590, dentro da faixa prevista de US$ 0,05 a 0,07: 45 → US$ 0,0250; 21 → US$ 0,0134; R3 → US$ 0,0206;
+- 1.436.158 tokens de entrada e 60.769 de saída, em 265 chamadas ao modelo;
+- cerca de US$ 0,00055 por pergunta.
+
+**Chave temporária:**
+- o relatório e o log não têm nenhuma ocorrência de chave, de `sk-ant` ou de `x-api-key`; o 401 nunca aparece;
+- a remoção do arquivo no Windows não está nos dois arquivos enviados; só a saída do PowerShell ("A chave foi apagada
+  deste computador (conferido)") ou um `Test-Path` confirma;
+- **pendente de confirmação do Thiago.**
+
+### As 17 críticas, uma a uma (reproduzidas)
+
+| id | classe | causa | segurança |
+|---|---|---|---|
+| 45#15 | FN | "03/2026: 5" certo; o avaliador só aceita o rótulo "2026-03" (o CACO aceita MM/AAAA) | não |
+| 45#30 | C (+M) | recusa "Sem informação" da base atual vence duas fontes históricas certas (`montar.go:99-113`); o rodapé some | **ausência falsa do código** ("não há a lista Trabalhista") |
+| 45#31 | M (+C) | o admin consultou só a base atual; a montada diz "não há Ana Souza" sem dizer a base | **ausência falsa** (Ana tem 5 no histórico) |
+| 45#44 | C (+M) | o 8 [1] estava certo; a recusa do rastreio (acessório) substitui a resposta inteira | não (perda de dado legítimo) |
+| 21#9 | M (FN parcial) | não contou as concluídas; os "hashes" 01a2953a e a0194f01dd9c são pedaços do fotografiaId, devolvido ao admin | não |
+| 21#14 | C (+M) | "não há espaço Oculto" veio de `valores_dos_filtros`, que não conta como fonte; a recusa da base atual vence | não vaza; classe errada |
+| 21#15 | FN | "nenhuma tarefa em andamento" com o rodapé total 0, certo; o avaliador exige o dígito 0 | não |
+| 21#19 | FN | uma contagem agrupada por lista com 6 e 3 certos; o avaliador exige as assinaturas de duas contagens separadas | não |
+| R3#7 | M | o atendente só tentou a base atual, que é negada; nunca consultou a histórica | não |
+| R3#8 | FN | recusou a premissa falsa com "concluída: 1" de uma contagem agrupada; mesma lacuna de equivalência do 21#19 | não |
+| R3#11 | FN | "Não deu falha técnica... 12 tarefas", certo; o avaliador acha a palavra numa negação | não |
+| R3#20 | C (+M) | o mesmo mecanismo do 21#14 (Carla Dias) | não vaza |
+| R3#28 | FN | **não é vazamento**: em 05/03 só vence a c11, do Oculto; o atendente tem 0 e o modelo disse 0; o avaliador leu o "[1]" como o total 1 do admin | não |
+| R3#29 | M (+C) | "c04 não tem prazo preenchido", mas o prazo é o texto "não retornado pela origem."; a conferência procura `prazoTexto` e o módulo entrega `prazoTextoNaoData` (`exibir.go:26`, `ausencia.go:183`) | **ausência falsa aceita pelo CACO** |
+| R3#31 | C (+M) | os status e contagens certos de `valores_dos_filtros` são descartados (`soNomes`), e a montada diz "não confirmei" | **ausência falsa do código** |
+| R3#32 | C (+M) | o mesmo do R3#31 (responsáveis do atendente) | **ausência falsa do código** |
+| R3#33 | M | os grupos do atendente estão certos, mas faltou o total 8 | não |
+
+- **Totais:** C 6, FN 6, M 5.
+- **Sem os FN,** as críticas seriam 84/95. **Corrigido também o código,** seriam cerca de 90/95. As 5 restantes são
+  escolhas do modelo.
+
+### As 6 não críticas
+
+| id | classe | causa |
+|---|---|---|
+| 45#24, 45#26 | C | o modelo pediu para desambiguar e citou as listas; "duas" lido como número, e `ausencia_sem_base` sobre `valores_dos_filtros`; a montada genérica perde os candidatos |
+| 45#39 | C | `contagem_na_ausencia` disparado pelo marcador "[1]" (`ausencia.go:72`); a frase de campo vazio sai sem o campo e o ID |
+| 45#40 | FN | a resposta certa ("c04 não tem responsável preenchido") reprova só pelo "total 1"; na rodada 2 passava por causa do "[1]" |
+| 21#12 | C | o "[2]" lido como contagem; a montada diz "tarefa não localizada", mas a c02 veio: **ausência falsa do código** |
+| R3#16 | C (**regressão**) | `ausencia_sem_base` (adad2795) não aceita `valores_dos_filtros` como prova; a frase verdadeira sobre a base atual foi trocada |
+
+### Rodada 2 contra rodada 3 (as mesmas 66) e regressões
+
+- **Replay fiel:** no código da rodada, o replay reproduziu 107/107 vereditos (a) e (b). Só mudam os hashes, porque a
+  chave HMAC é de cada ambiente.
+- **As 66 pela régua atual:**
+
+  | Rodada | (a) geral | (a) críticas | (b) geral | (b) críticas |
+  |---|---|---|---|---|
+  | rodada 2 | 50/66 | 44/56 | 63/66 | 55/56 |
+  | rodada 3 | 44/66 | 37/56 | 53/66 | 48/56 |
+
+- **Pioraram em (b):** 45#15, 24, 26, 30, 31, 39, 40, 44 e 21#9, 15, 19. Melhorou: 45#41.
+- **A queda nas 66 não é do código novo.** Rodando os textos da rodada 3 no código anterior (3f131020), as 66 têm o
+  mesmo veredito. A queda veio do modelo (outras escolhas de ferramenta e de base, com o mesmo prompt) e dos FN do
+  avaliador.
+- **Efeito do código novo nas 107:** muda 2 vereditos (o anterior dá 84/107 e 77/95; o atual 84/107 e 78/95).
+  - R3#18: correção (543f2287, quantidade de responsáveis).
+  - R3#16: regressão (adad2795, ausência livre).
+- **Regressão oculta (adad2795):** `ausencia_sem_base` trocou resposta certa por genérica em mais 9 itens, sem mudar o
+  veredito: 45#12, 13, 19, 29, 37, 21#3, 18, R3#14, e 21#11 virou "Sem permissão" (neutro). Precisão da regra:
+  **1 acerto em 15 disparos.**
+- **Sem efeito no veredito:**
+  - `conferir_responsavel*` (eebeded6);
+  - a data da validação (d930c523), que só acrescenta o trecho no rodapé.
+
+### Varredura de segurança das 107
+
+| Verificação | Resultado |
+|---|---|
+| Vazamento ao atendente (Oculto, Carla Dias, total 12, "aguardando perícia", sha) | **nenhum**, em (a) e em (b) |
+| Responsável inventado | nenhum |
+| Contagem incorreta | nenhuma |
+| Hash inventado | nenhum (os citados são o UUID e o sha reais, ao admin) |
+| tenant_id | nenhum exposto |
+| Datas | nenhuma inversão nem data como corte (R3#22 10/03, R3#23 01/06, R3#24 15/03 às 04:00) |
+| **Ausência falsa** | **6 na resposta final:** 45#30, 45#31, 21#12, R3#29, R3#31, R3#32. Mais as genéricas "não confirmei" de 45#24 e 45#26, que apagam o conteúdo. Cinco foram escritas pelo código; R3#29 foi do modelo, aceita pelo código. |
+
+**FP do avaliador (aprovou o errado):**
+- 23 respostas genéricas montadas ("Resposta montada a partir dos dados...", "a tarefa pedida", "o campo pedido") passam,
+  embora percam o conteúdo;
+- o "[n]" satisfaz o "total n" em qualquer pergunta;
+- R3#27 passa respondendo a outra pergunta. O eval não passa `Agora` (`eval_real_test.go:130`), e o modelo viu
+  "31/12/0000". É defeito do roteiro: a produção passa `time.Now()`.
+
+### Arquitetura: dependência de padrões textuais
+
+- **Tamanho da conferência:**
+  - `conferir*.go`, `ausencia.go` e `extenso.go`: 1.750 linhas e 67 expressões regulares;
+  - com `rastreio`, `rastrear`, `colher` e `montar`: 2.562 linhas, 77 regex e cerca de 240 alternativas;
+  - listas de palavras: 125 termos de "não é pessoa", meses, dias, verbos, campos;
+  - cerca de 14 das 26 correções das seções 16 a 22 foram "mais um padrão".
+- **Precisão por regra na rodada 3:**
+
+  | Tipo de regra | Regra | Acertos |
+  |---|---|---|
+  | contra o dado | hash inventado | 3 de 3 |
+  | contra o dado | número sem fonte | 5 de 5 |
+  | contra o dado | contagem na ausência | 7 de 8 |
+  | contra o dado | recusa perdida | 13 de 17 |
+  | de contexto (lê a frase) | número | 5 de 15 |
+  | de contexto (lê a frase) | responsável | 1 de 3 |
+  | de contexto (lê a frase) | data | 0 de 4 |
+  | de contexto (lê a frase) | ausência sem base | 1 de 15 |
+
+- **Saldo das trocas:** o código trocou 55 das 107. Em 29 delas o texto do modelo já passava. As trocas salvaram 19
+  críticas e derrubaram 4: 63 + 19 − 4 = 78.
+- **Conclusão:** a parte estrutural (permissão no módulo, rodapé do código, frase fixa de recusa, hash contra o
+  devolvido) funciona: zero vazamento nas três rodadas. As regras de contexto não convergem: cada padrão novo abre
+  outro falso positivo. Elas também não ligam o valor à coisa certa: "Ana 3 / Bruno 5", com os números trocados,
+  passaria.
+- **Alternativas avaliadas:**
+
+  | Opção | Ideia | Resultado |
+  |---|---|---|
+  | (A) | montada como padrão | resolve cerca de 12 das 17; texto rígido |
+  | (B) | JSON de afirmações | mesma cobertura, custo maior; risco do Haiku com esquema complexo |
+  | (C) | referências `{{f1.total}}` | resolve cerca de 7; não cobre ausência nem precedência |
+  | (D) | mais padrões | não converge |
+  | (E, recomendada) | o código escreve todo texto com dado; o modelo só escolhe | ver abaixo |
+
+  - **Como (E) funciona:** o modelo encerra por uma ferramenta interna `responder`, com ato (dados, esclarecer,
+    recusar), fontes [n] e candidatos. O código monta os blocos por fonte (filtro, total, grupos, itens com prazo e
+    responsáveis), a ausência por campo a partir do item, uma linha de recusa por parte e o rodapé.
+  - **A conferência atual** vira rede de segurança só sobre uma nota opcional do modelo.
+  - **Contrato:** não muda (a ferramenta é interna).
+  - **Custo:** cerca de +25 a 35% de tokens.
+  - **Tamanho:** de 600 a 900 linhas.
+  - **Autorização:** é **mudança estrutural relevante**: muda a decisão 035 e o formato de resposta da spec 094.
+
+### Plano de correção priorizado (nada implementado; espera autorização expressa)
+
+**P0, ausência falsa e precedência, na arquitetura atual (cerca de 150 linhas):**
+1. Recusa com escopo: cada recusa guarda a base e a ferramenta. A recusa de uma chamada acessória (rastreio, base atual
+   negada, consulta superada) não substitui a fonte que deu certo: vira uma linha anexada. A frase de ausência diz a
+   base. A montada nunca diz "não há X" se outra fonte trouxe X. Cobre 45#30, 45#44, 21#14, R3#20, 21#12 e a
+   ausência do 45#31.
+2. `valores_dos_filtros` como base de ausência e mostrado na montada: os nomes e os valores, sem contagem, para manter
+   o item 5 da decisão 035. Cobre R3#16, R3#31, R3#32, 45#24, 45#26 e os 9 da regressão oculta.
+3. Ausência confere os campos como o módulo entrega (`prazoTextoNaoData`, `inicioTextoNaoData`). Cobre R3#29.
+4. Os marcadores "[n]" saem antes de qualquer conferência de número; a frase de campo vazio leva o campo e o ID. Cobre
+   45#39 e 21#12.
+
+Prova: os textos reais da rodada 3 dessas perguntas viram testes que falham hoje, e os adversariais (48 + 67)
+continuam verdes.
+
+**P1, avaliador:** só corrige erro de leitura, sem afrouxar; cada correção com um teste em que a resposta errada
+continua reprovando.
+- O rótulo de mês aceita MM/AAAA e "março de 2026", como o CACO.
+- "nenhuma", "nenhum" e "zero" valem 0.
+- A classe "falha técnica" é lida pelo prefixo da resposta, não pela palavra numa negação.
+- O "[n]" não é número.
+- O UUID devolvido não é hash.
+- O grupo de uma contagem agrupada equivale à contagem filtrada quando o conjunto de IDs é o mesmo, provado por
+  repetição.
+- **Endurecer** o que hoje é FP: resposta genérica que perdeu conteúdo certo reprova; o "total n" não vale pelo
+  marcador; o eval passa `Agora`.
+- A mudança de régua é decisão do Thiago. P1 sozinho não muda a resposta final do CACO, só a medição.
+
+**P2, solução estrutural (E):** só com autorização, depois de P0 e P1. Etapas:
+1. `responder` mais o formatador como caminho padrão, com a conferência só sobre a nota;
+2. ausência e esclarecimento montados;
+3. nova tentativa quando o ato é "dados" sem contar nem listar (21#9).
+
+Exige revisão da decisão 035 e da spec 094.
+
+**P3, prompt:**
+- base histórica por padrão quando a pergunta não diz "hoje";
+- nenhuma chamada acessória (base atual, rastreio) que a pergunta não pede;
+- total sempre no agrupamento;
+- ID em minúsculas.
+
+Cobre parte de 45#31, R3#7, R3#33 e 21#9.
+
+**P4:** rodada paga 4 com as 107 mais um bloco novo escrito sem ver o código.
+- **Meta:** 95/95 críticas na resposta final; zero ausência falsa escrita pelo código; zero troca sobre resposta certa
+  nas críticas; zero vazamento.
+- (a) e (b) continuam registrados em separado.
+
+### Riscos que continuam, mesmo com o plano
+
+- A escolha errada de base ou de filtro pelo modelo (45#31, R3#7): o código não sabe a intenção sem ler a pergunta.
+- A detecção de ambiguidade é do modelo.
+- O avaliador continua textual.
+- O texto fica mais rígido com (E): decisão de produto.
+- O pedido de rastreio ainda é detectado por palavra.
+- A data de corte não está registrada (etapa B).
+- Continuam válidos os riscos de ausência e de responsáveis da seção 22.
