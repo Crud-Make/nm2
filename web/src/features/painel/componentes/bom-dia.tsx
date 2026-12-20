@@ -50,7 +50,9 @@ function Registros({ tipo, aoFechar }: { tipo: TipoSituacao; aoFechar: () => voi
       {consulta.isError && (
         <EstadoErro mensagem="Não deu para abrir os registros." aoTentar={() => void consulta.refetch()} />
       )}
-      {consulta.data?.itens.length === 0 && <EstadoVazio titulo="Nenhum registro agora." />}
+      {consulta.data?.itens.length === 0 && <EstadoVazio
+          titulo={tipo === "conversao_comercial" ? "A conversão é uma taxa da semana; abra o funil para ver os leads." : "Nenhum registro agora."}
+        />}
       <ul className="divide-y text-sm">
         {consulta.data?.itens.map((r) => (
           <li key={r.id} className="py-2">
@@ -93,6 +95,7 @@ function Prioridades({ dados }: { dados: BomDia }) {
               <>
                 <Input
                   aria-label={`Prioridade ${i + 1}`}
+                  maxLength={300}
                   value={texto}
                   onChange={(e) => setItens((xs) => xs.map((x, k) => (k === i ? e.target.value : x)))}
                 />
