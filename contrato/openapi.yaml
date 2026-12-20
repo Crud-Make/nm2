@@ -5014,6 +5014,177 @@ components:
               itens: { type: array, items: { type: string } }
         aviso: { type: [string, "null"] }
         geradoEm: { type: string, format: date-time }
+    ConsultaRegistros:
+      type: object
+      additionalProperties: false
+      required: [entidade]
+      properties:
+        entidade: { type: string, enum: [clickup_tarefa] }
+        base: { type: string, enum: [historico, atual], default: historico }
+        fotografiaId: { type: string, format: uuid, description: "vazio: a referência" }
+        filtros:
+          type: object
+          additionalProperties: false
+          properties:
+            espacos: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            pastas: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            listas: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            status: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            prioridades: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            responsaveis: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            situacaoResponsaveis: { type: array, items: { type: string, enum: [com_responsavel, lista_vazia, nulo] } }
+            situacaoPrazo: { type: array, items: { type: string, enum: [valido, nulo, texto_nao_data] } }
+            prazo: { $ref: "#/components/schemas/IntervaloDeDatas" }
+            inicio: { $ref: "#/components/schemas/IntervaloDeDatas" }
+            arquivada: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            validacaoOperacional: { type: array, maxItems: 20, items: { type: string, maxLength: 200 } }
+            ids: { type: array, maxItems: 100, items: { type: string, minLength: 1, maxLength: 40 } }
+        agruparPor: { type: string, enum: [espaco, pasta, lista, status, prioridade, responsavel, situacao_prazo, mes_prazo, validacao_operacional] }
+    IntervaloDeDatas:
+      type: object
+      additionalProperties: false
+      properties:
+        de: { type: string, format: date, description: "inclusive, fuso de Brasília" }
+        ate: { type: string, format: date, description: "inclusive, fuso de Brasília" }
+    ContagemRegistros:
+      type: object
+      required: [total, base, assinatura, filtrosAplicados, avisos]
+      properties:
+        total: { type: integer, description: "IDs distintos que a pessoa pode ver" }
+        grupos: { type: array, items: { type: object, required: [rotulo, total], properties: { chave: { type: [string, "null"] }, rotulo: { type: string }, total: { type: integer } } } }
+        multiValor: { type: boolean }
+        base: { type: string, enum: [historico, atual] }
+        fotografia: { $ref: "#/components/schemas/FotografiaResumo" }
+        assinatura: { type: string, pattern: "^[0-9a-f]{64}$" }
+        filtrosAplicados: { type: object, additionalProperties: true }
+        avisos: { type: array, items: { type: string } }
+    PaginaRegistros:
+      type: object
+      required: [itens, total, base, assinatura, avisos]
+      properties:
+        itens: { type: array, items: { $ref: "#/components/schemas/RegistroHistorico" } }
+        total: { type: integer }
+        proximoCursor: { type: string }
+        base: { type: string, enum: [historico, atual] }
+        fotografia: { $ref: "#/components/schemas/FotografiaResumo" }
+        assinatura: { type: string, pattern: "^[0-9a-f]{64}$" }
+        avisos: { type: array, items: { type: string } }
+    RegistroHistorico:
+      type: object
+      required: [idExterno, linha, hashLinha, camposAusentes]
+      description: "Valores como vieram na cópia sanitizada; nulo continua nulo, lista vazia continua vazia"
+      properties:
+        idExterno: { type: string }
+        titulo: { type: [string, "null"] }
+        espaco: { type: [string, "null"] }
+        pasta: { type: [string, "null"] }
+        lista: { type: [string, "null"] }
+        statusHistorico: { type: [string, "null"] }
+        prioridadeHistorica: { type: [string, "null"] }
+        inicioTexto: { type: [string, "null"] }
+        inicioEm: { type: [string, "null"], format: date-time }
+        prazoTexto: { type: [string, "null"] }
+        prazoEm: { type: [string, "null"], format: date-time }
+        arquivadaHistorico: { type: [string, "null"] }
+        responsaveis: { type: [array, "null"], items: { type: string } }
+        validacaoOperacional: { type: [string, "null"] }
+        linkOriginal: { type: [string, "null"] }
+        fonteOrigem: { type: [string, "null"] }
+        linha: { type: integer }
+        hashLinha: { type: string }
+        camposAusentes: { type: array, items: { type: string } }
+        tarefaNm: { type: [string, "null"], format: uuid }
+        fontesAcervo: { type: array, items: { type: object, required: [nome], properties: { nome: { type: string }, caminho: { type: string } } } }
+    FotografiaResumo:
+      type: object
+      required: [id, sha256, estado, referencia]
+      properties:
+        id: { type: string, format: uuid }
+        sha256: { type: string }
+        driveArquivoId: { type: [string, "null"] }
+        estado: { type: string, enum: [carregada, validada, rejeitada] }
+        referencia: { type: boolean }
+    FotografiaHistorica:
+      allOf:
+        - { $ref: "#/components/schemas/FotografiaResumo" }
+        - type: object
+          required: [fonte, entidade, nomeArquivo, md5, tamanhoBytes, linhas, idsDistintos, criadaEm]
+          properties:
+            fonte: { type: string, enum: [clickup] }
+            entidade: { type: string, enum: [tarefa] }
+            nomeArquivo: { type: string }
+            md5: { type: string }
+            tamanhoBytes: { type: integer }
+            linhas: { type: integer }
+            idsDistintos: { type: integer }
+            motivo: { type: [string, "null"] }
+            carregadaPor: { type: [string, "null"] }
+            validadaPor: { type: [string, "null"] }
+            criadaEm: { type: string, format: date-time }
+            validadaEm: { type: [string, "null"], format: date-time }
+    RelatorioFotografia:
+      type: object
+      required: [fotografia, chaves, problemas]
+      properties:
+        fotografia: { $ref: "#/components/schemas/FotografiaHistorica" }
+        repetidosIdenticos: { type: integer }
+        chaves: { type: array, items: { type: object, required: [nome, presentes, nulos, tipos], properties: { nome: { type: string }, presentes: { type: integer }, nulos: { type: integer }, tipos: { type: object, additionalProperties: { type: integer } } } } }
+        datas: { type: object, properties: { lidas: { type: integer }, emTexto: { type: integer } } }
+        sanitizados: { type: array, items: { type: object, required: [linha, campo], properties: { linha: { type: integer }, campo: { type: string } } } }
+        aRevisar: { type: integer }
+        problemas: { type: array, maxItems: 200, items: { type: object, required: [linha, motivo], properties: { linha: { type: integer }, campo: { type: string }, motivo: { type: string } } } }
+    DimensaoPermissao:
+      type: object
+      additionalProperties: false
+      required: [estado]
+      properties:
+        estado: { type: string, enum: [identificada, liberada_admin, nao_identificada] }
+        espacoId: { type: string, format: uuid }
+        areas: { type: array, items: { type: string, enum: [juridico, comercial, marketing, financeiro, atendimento] } }
+        clienteId: { type: string, format: uuid }
+        restritaDirecao: { type: boolean }
+    PermissaoRegistroHistorico:
+      type: object
+      required: [idExterno, espaco, area, cliente, direcao, visivelAEquipe]
+      properties:
+        idExterno: { type: string }
+        espaco: { $ref: "#/components/schemas/DimensaoPermissao" }
+        area: { $ref: "#/components/schemas/DimensaoPermissao" }
+        cliente: { $ref: "#/components/schemas/DimensaoPermissao" }
+        direcao: { $ref: "#/components/schemas/DimensaoPermissao" }
+        visivelAEquipe: { type: boolean, description: "falso se alguma dimensão está nao_identificada" }
+        aRevisar: { type: boolean }
+        validadaPor: { type: [string, "null"] }
+        validadaEm: { type: [string, "null"], format: date-time }
+    Reconciliacao:
+      type: object
+      required: [resumo, itens, assinatura]
+      properties:
+        resumo: { type: object, additionalProperties: { type: integer } }
+        itens:
+          type: array
+          items:
+            type: object
+            required: [idExterno, categoria]
+            properties:
+              idExterno: { type: string }
+              categoria: { type: string, enum: [em_todos, so_historico, fora_do_historico, metadado_divergente] }
+              causa: { type: string, description: "a causa registrada, ou 'sem causa registrada'" }
+              divergencias: { type: array, items: { type: object, required: [campo], properties: { campo: { type: string }, historico: {}, atual: {} } } }
+        proximoCursor: { type: string }
+        assinatura: { type: string }
+    ValoresDosFiltros:
+      type: object
+      required: [dimensoes]
+      properties:
+        dimensoes: { type: object, additionalProperties: { type: array, items: { type: object, required: [valor, total], properties: { valor: { type: [string, "null"] }, total: { type: integer } } } } }
+    FiltroAmbiguo:
+      allOf:
+        - { $ref: "#/components/schemas/Problema" }
+        - type: object
+          properties:
+            campo: { type: string }
+            candidatos: { type: array, maxItems: 20, items: { type: string } }
   responses:
     IaSemResposta055:
       description: "A IA não respondeu; a tela mostra o aviso do motivo e o botão de tentar de novo (spec 055)"
@@ -25220,4 +25391,314 @@ paths:
         "409": { description: "A sprint não está fechada, ou a pasta não tem sprint atual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "A lista não é de sprint", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias:
+    get:
+      operationId: listarFotografiasHistoricas
+      summary: Fotografias históricas do escritório, a mais nova primeiro (spec 094)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "administração da fonte histórica; o Caco consulta, não administra (spec 094)"
+      responses:
+        "200": { description: Fotografias, content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/FotografiaHistorica" } } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    post:
+      operationId: carregarFotografiaHistorica
+      summary: "Carrega o JSONL, confere tamanho, md5 e sha256 esperados, sanitiza e grava versão nova; mesmo sha256 devolve a existente (spec 094, cenários 1 a 10)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "6/hora por sessao", corpo-max: 33554432 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "carga da fonte histórica é ato da direção (spec 094)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [arquivo, fonte, entidade, tamanhoEsperado, md5Esperado, sha256Esperado]
+              properties:
+                arquivo: { type: string, format: binary }
+                fonte: { type: string, enum: [clickup] }
+                entidade: { type: string, enum: [tarefa] }
+                tamanhoEsperado: { type: integer, minimum: 1 }
+                md5Esperado: { type: string, pattern: "^[0-9a-f]{32}$" }
+                sha256Esperado: { type: string, pattern: "^[0-9a-f]{64}$" }
+                driveArquivoId: { type: string, maxLength: 200, description: "só referência de origem; o servidor não baixa do Drive na v1" }
+      responses:
+        "201": { description: Versão nova, carregada, content: { application/json: { schema: { $ref: "#/components/schemas/FotografiaHistorica" } } } }
+        "200": { description: Mesmo arquivo; a versão que já existe, content: { application/json: { schema: { $ref: "#/components/schemas/FotografiaHistorica" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Rejeitada: hash, tamanho, linha, chave ou tipo fora do esperado; relatório por linha", content: { application/json: { schema: { $ref: "#/components/schemas/RelatorioFotografia" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verFotografiaHistorica
+      summary: A fotografia e o relatório de integridade e estrutura (spec 094, cenário 4)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "relatório da direção (spec 094)"
+      responses:
+        "200": { description: Fotografia e relatório, content: { application/json: { schema: { $ref: "#/components/schemas/RelatorioFotografia" } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias/{id}/decisao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: decidirFotografiaHistorica
+      summary: "Valida ou rejeita a versão carregada; validada pode virar a referência (spec 094, cenário 6)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "decisão da direção (spec 094)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decisao]
+              properties:
+                decisao: { type: string, enum: [validar, rejeitar, tornar_referencia] }
+                motivo: { type: string, maxLength: 500 }
+      responses:
+        "200": { description: Fotografia atualizada, content: { application/json: { schema: { $ref: "#/components/schemas/FotografiaHistorica" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias/{id}/permissoes:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: listarPermissoesRegistrosHistoricos
+      summary: "Permissão de cada registro por dimensão; filtro por situação, paginado (spec 094, cenários 11 a 16)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "administração de permissão é da direção (spec 094)"
+      parameters:
+        - { name: situacao, in: query, required: false, schema: { type: string, enum: [restrito, liberado, a_revisar] } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 1000 } }
+        - { name: tamanho, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Permissões, content: { application/json: { schema: { type: object, required: [itens, versaoPermissoes], properties: { itens: { type: array, items: { $ref: "#/components/schemas/PermissaoRegistroHistorico" } }, versaoPermissoes: { type: integer }, proximoCursor: { type: string } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: validarPermissoesRegistrosHistoricos
+      summary: "Valida em lote as dimensões de permissão de até 600 registros; sobe a versão das permissões (spec 094, cenário 16)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "decisão da direção (spec 094)"
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idsExternos, versaoPermissoes]
+              properties:
+                idsExternos: { type: array, minItems: 1, maxItems: 600, items: { type: string, minLength: 1, maxLength: 40 } }
+                versaoPermissoes: { type: integer, description: "a lida antes; diferente = 409 (outra pessoa mudou)" }
+                espaco: { $ref: "#/components/schemas/DimensaoPermissao" }
+                area: { $ref: "#/components/schemas/DimensaoPermissao" }
+                cliente: { $ref: "#/components/schemas/DimensaoPermissao" }
+                direcao: { $ref: "#/components/schemas/DimensaoPermissao" }
+      responses:
+        "200": { description: Lote validado, content: { application/json: { schema: { type: object, required: [atualizados, versaoPermissoes], properties: { atualizados: { type: integer }, versaoPermissoes: { type: integer } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/fotografias/{id}/reconciliacao:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: reconciliarFotografiaHistorica
+      summary: "Cruza por ID a fotografia com as tarefas importadas e o acervo, sem alterar nada (spec 094, cenários 27 e 28)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "12/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: reconciliar_fotografia, autonomia: executar, descricao: "Cruza por ID a fotografia histórica do ClickUp com as tarefas importadas no NM e o acervo e explica cada divergência pela causa registrada; só leitura, só direção", evento: nenhum }
+      parameters:
+        - { name: categoria, in: query, required: false, schema: { type: string, enum: [em_todos, so_historico, fora_do_historico, metadado_divergente] } }
+        - { name: cursor, in: query, required: false, schema: { type: string, maxLength: 1000 } }
+        - { name: tamanho, in: query, required: false, schema: { type: integer, minimum: 1, maximum: 100, default: 50 } }
+      responses:
+        "200": { description: Reconciliação, content: { application/json: { schema: { $ref: "#/components/schemas/Reconciliacao" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/registros/contagem:
+    post:
+      operationId: contarRegistrosHistoricos
+      summary: "Contagem exata por IDs distintos, com agrupamento opcional, só no que a pessoa pode ver; só leitura (spec 094, cenários 18 a 23)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: { ferramenta: contar_registros, autonomia: executar, descricao: "Conta registros por IDs distintos, com filtros validados e agrupamento opcional, só no que a pessoa pode ver; devolve fotografia e assinatura; só leitura", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsultaRegistros" }
+      responses:
+        "200": { description: Contagem, content: { application/json: { schema: { $ref: "#/components/schemas/ContagemRegistros" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "Nome ambíguo ou inexistente; candidatos só do conjunto permitido", content: { application/problem+json: { schema: { $ref: "#/components/schemas/FiltroAmbiguo" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/registros/lista:
+    post:
+      operationId: listarRegistrosHistoricos
+      summary: "Lista paginada por chave, com a origem de cada item; cursor preso à fotografia e às permissões (spec 094, cenários 24 e 25)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 16384 }
+      x-externos: []
+      x-agente: { ferramenta: listar_registros, autonomia: executar, descricao: "Lista registros com filtros validados, até 50 por página, com a origem de cada um; só leitura", evento: nenhum }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/ConsultaRegistros" }
+                - type: object
+                  properties:
+                    ordenar: { type: string, enum: [linha, prazo, id] }
+                    cursor: { type: string, maxLength: 1000 }
+                    tamanho: { type: integer, minimum: 1, maximum: 50, default: 50 }
+      responses:
+        "200": { description: Página, content: { application/json: { schema: { $ref: "#/components/schemas/PaginaRegistros" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { description: "As permissões mudaram; refaça a consulta", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: Nome ambíguo ou inexistente, content: { application/problem+json: { schema: { $ref: "#/components/schemas/FiltroAmbiguo" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/historico/registros/valores-dos-filtros:
+    get:
+      operationId: valoresDosFiltrosHistoricos
+      summary: "Valores existentes de cada filtro, com contagem, só do conjunto permitido (spec 094, cenário 17)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: { ferramenta: valores_dos_filtros, autonomia: executar, descricao: "Valores de espaço, lista, status, prioridade e responsável que a pessoa pode ver, com contagem, para resolver nomes sem chute; só leitura", evento: nenhum }
+      parameters:
+        - { name: entidade, in: query, required: true, schema: { type: string, enum: [clickup_tarefa] } }
+        - { name: base, in: query, required: false, schema: { type: string, enum: [historico, atual], default: historico } }
+        - { name: fotografiaId, in: query, required: false, schema: { type: string, format: uuid } }
+      responses:
+        "200": { description: Valores, content: { application/json: { schema: { $ref: "#/components/schemas/ValoresDosFiltros" } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/caco/consulta-estruturada:
+    get:
+      operationId: verConsultaEstruturadaCaco
+      summary: Se a consulta estruturada do Caco está ligada no escritório (spec 094, cenário 33)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "chave de operação da direção (spec 094)"
+      responses:
+        "200": { description: Estado, content: { application/json: { schema: { type: object, required: [ligada], properties: { ligada: { type: boolean } } } } } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+    put:
+      operationId: trocarConsultaEstruturadaCaco
+      summary: Liga ou desliga a consulta estruturada do Caco no escritório, sem deploy; auditado (spec 094, cenário 33)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "o agente não liga nem desliga a si mesmo (spec 094)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { type: object, additionalProperties: false, required: [ligada], properties: { ligada: { type: boolean } } }
+      responses:
+        "200": { description: Estado novo, content: { application/json: { schema: { type: object, required: [ligada], properties: { ligada: { type: boolean } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

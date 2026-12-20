@@ -1,7 +1,7 @@
 # 094 — Consulta estruturada do Caco (v1: fotografia histórica do ClickUp)
 
-- **Status:** aprovada pelo Thiago (conceito em 20/12/2026; Fase 0 autorizada em 20/12/2026). A Fase 1 (código, banco)
-  espera autorização expressa.
+- **Status:** aprovada pelo Thiago (conceito e Fase 0 em 20/12/2026; Fase 1 autorizada em 20/12/2026). Fase 2 espera
+  autorização expressa.
 - **Decisão ligada:** [034 — fotografia histórica imutável](../decisoes/034-fotografia-historica-imutavel.md).
 
 ## Definição do dono
@@ -124,8 +124,8 @@ bate **exatamente** com o layout `01/02/2006 03:04 PM` seguido do sufixo literal
 14. **Cliente:** o NM não tem hoje restrição de leitura por cliente (controladoria, processos e pasta do cliente exigem só
     `atendente`, `controladoria/rotas.go:22-44`; spec 077:38). A dimensão fica `identificada` só quando o `clickup_id`
     está no mapa como `tarefa` e essa tarefa tem `cliente_id` do mesmo tenant; caso contrário `nao_identificada`.
-    Ligação por nome, CPF, CNPJ ou CNJ achado no texto **não** é usada. **Padrão proposto (decisão do Thiago
-    pendente):** cliente com `processamento_autorizado = false` (a trava da 0213) deixa o registro restrito (só admin).
+    Ligação por nome, CPF, CNPJ ou CNJ achado no texto **não** é usada. **Decidido (Thiago, 20/12/2026):** cliente
+    com `processamento_autorizado = false` (a trava da 0213) deixa o registro restrito aos admins do próprio escritório.
 15. **Direção:** registro marcado restrito à direção só aparece para admin (mesma regra de `restrita_direcao`).
 16. O sistema propõe sozinho só o que é determinístico (espaço e cliente pelo mapa); área e direção dependem do admin.
     Consequência: no começo, os 573 registros ficam visíveis só ao admin, até a validação em lote. Toda validação sobe o
@@ -326,7 +326,7 @@ entra com a segunda (`rules/go.md`: sem abstração com uma implementação só)
 11. Registro restrito invisível a quem não é admin em contagem, grupos, candidatos, lista e fontes; sem total da versão
     nem ocultos.
 12. Cliente: ligado pelo mapa a tarefa com `cliente_id` = identificado; sem ligação = restrito; `processamento_autorizado
-    = false` = restrito (padrão proposto).
+    = false` = restrito aos admins do escritório.
 13. Assinatura: duas versões com o mesmo total e IDs diferentes dão assinaturas diferentes; repetir dá a mesma.
 14. Paginação: soma das páginas = total, sem repetição; revogar acesso entre páginas esconde o registro; mudar escopo
     ou contador = 409; cursor adulterado, de outra versão, filtro ou tenant = 400.
@@ -398,13 +398,14 @@ Nenhum Down apaga fotografia, permissão ou auditoria.
 - **Ponto de atrito:** `agente/acervo/acervo.go` (aviso de contagem) e `orquestrador/interno_classificar.go` são de um só
   agente (back Caco).
 
-## Pendências para o Thiago
+## Decisões do Thiago (20/12/2026, Fase 1 autorizada)
 
-1. **Trava de cliente:** cliente com `processamento_autorizado = false` deixa o registro restrito (padrão proposto) —
-   hoje a trava só barra processar arquivo (`controladoria/processamento.go:18`), não leitura.
-2. **Drive direto:** a v1 carrega por envio do arquivo; baixar do Drive pelo fileId pede mexer no pacote
-   `minutas/drive` (md5 e tipo) e escolher a sessão Google — spec própria se quiser.
-3. **Rotação da `CHAVE_CIFRA`:** sem caminho hoje (decisão 013:16); vale para todo o repo, não só para esta spec.
+1. **Trava de cliente:** cliente com processamento travado tem o histórico restrito aos administradores, respeitando o
+   isolamento entre escritórios (cenário 14).
+2. **Drive direto:** fica para uma especificação futura; a v1 carrega por envio do arquivo (cenário 1).
+3. **Rotação da `CHAVE_CIFRA`:** pendência técnica prioritária, registrada em
+   [`docs/produto/pendencias-tecnicas.md`](../produto/pendencias-tecnicas.md). A chave atual não muda e nenhum dado
+   existente é tocado por esta spec.
 
 ## Valor e medição
 
