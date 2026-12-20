@@ -25,13 +25,13 @@ func (l leitorDeTeste) Serie(_ context.Context, nome, de, ate string) (map[strin
 	return out, nil
 }
 
-// novoLeitor carrega salário mínimo (1619), SELIC (4390), IPCA (433), taxa legal (29543) e INPC (188), de 20/12/2026.
+// novoLeitor carrega salário mínimo (1619), SELIC (4390), IPCA (433) e taxa legal (29543), baixados em 20/12/2026.
 func novoLeitor(t *testing.T) leitorDeTeste {
 	t.Helper()
 	l := leitorDeTeste{}
 	for nome, arq := range map[string]string{motor.SerieSalarioMinimo: "testdata/salario_minimo_sgs1619.json",
 		motor.SerieSELIC: "testdata/selic_sgs4390.json", motor.SerieIPCA: "testdata/ipca_sgs433.json",
-		motor.SerieTaxaLegal: "testdata/taxa_legal_sgs29543.json", motor.SerieINPC: "testdata/inpc_sgs188.json"} {
+		motor.SerieTaxaLegal: "testdata/taxa_legal_sgs29543.json"} {
 		b, err := os.ReadFile(arq)
 		if err != nil {
 			t.Fatal(err)
