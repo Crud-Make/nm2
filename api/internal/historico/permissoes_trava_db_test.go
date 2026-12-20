@@ -46,7 +46,7 @@ func TestLiberadaAdminNaoFuraTravaDoCliente(t *testing.T) {
 		t.Fatal("t005 (cliente travado) já visível antes")
 	}
 	lote := LotePermissoes{IDsExternos: []string{"t005"}, Cliente: &DimensaoPermissao{Estado: LiberadaAdmin}}
-	if r, err := a.m.ValidarPermissoes(t.Context(), a.admin(), a.foto, lote); err != nil || r.Atualizados != 1 {
+	if r, err := a.m.ValidarPermissoes(t.Context(), adminComUsuario(t, a), a.foto, lote); err != nil || r.Atualizados != 1 {
 		t.Fatalf("liberar cliente = %+v (%v)", r, err)
 	}
 	if depois := retratoDaEquipe(t, a); depois != antes {

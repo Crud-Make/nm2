@@ -56,7 +56,7 @@ func gravarELiberar(t *testing.T, q *Queries, a, foto, usuario pgtype.UUID) {
 		t.Fatalf("gravar revisão: %d (%v)", n, err)
 	}
 	if n, err := q.LiberarRevisao(t.Context(), LiberarRevisaoParams{TenantID: a, FotografiaID: foto,
-		Ids: []string{"abc", "nao-existe"}}); err != nil || n != 1 {
+		Ids: []string{"abc", "nao-existe"}, Versao: 1, UsuarioID: usuario}); err != nil || n != 1 {
 		t.Fatalf("liberar: %d (%v)", n, err)
 	}
 }

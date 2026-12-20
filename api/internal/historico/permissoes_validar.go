@@ -44,7 +44,9 @@ func (m *Modulo) ValidarPermissoes(ctx context.Context, quem sessao.Identidade, 
 		if err != nil {
 			return fmt.Errorf("subir versão das permissões: %w", err)
 		}
-		n, err := q.ValidarPermissoesEmLote(ctx, parametrosDoLote(quem, foto, ids, l))
+		params := parametrosDoLote(quem, foto, ids, l)
+		params.Versao = v // o evento de cada registro mudado leva a versão nova (mesmo comando do upsert)
+		n, err := q.ValidarPermissoesEmLote(ctx, params)
 		if err != nil {
 			return traduzirLote(err)
 		}

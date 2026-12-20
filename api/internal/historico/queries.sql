@@ -293,9 +293,16 @@ WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
 ORDER BY r.id_externo COLLATE "C"
 LIMIT sqlc.arg(limite)::integer;
 
--- name: ValidarPermissoesEmLote :execrows
+-- name: ValidarPermissoesEmLote :one
 -- Upsert só dos ids que existem na fotografia; dimensão sem "mexe" fica como estava (no insert, nao_identificada);
--- a_revisar nulo fica como estava.
+-- a_revisar nulo fica como estava. No mesmo comando grava um evento por registro cujo retrato mudou (antes nulo =
+-- não havia linha); falhou o evento, nada muda. Devolve quantos registros o upsert tocou.
+WITH antes AS (
+    SELECT a.id_externo, retrato_permissao_historica(a.espaco_estado, a.espaco_id, a.area_estado, a.areas, a.cliente_estado,
+        a.cliente_id, a.direcao_estado, a.restrita_direcao, a.a_revisar) AS retrato
+    FROM permissoes_registros_historicos a
+    WHERE a.tenant_id = @tenant_id AND a.fotografia_id = @fotografia_id AND a.id_externo = ANY(@ids::text[])
+), mudou AS (
 INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, espaco_estado, espaco_id,
     area_estado, areas, cliente_estado, cliente_id, direcao_estado, restrita_direcao, a_revisar, validada_por,
     validada_em)
@@ -325,7 +332,18 @@ ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET
     direcao_estado = CASE WHEN @mexe_direcao::boolean THEN excluded.direcao_estado ELSE p.direcao_estado END,
     restrita_direcao = CASE WHEN @mexe_direcao::boolean THEN excluded.restrita_direcao ELSE p.restrita_direcao END,
     a_revisar = coalesce(sqlc.narg(a_revisar)::boolean, p.a_revisar),
-    validada_por = excluded.validada_por, validada_em = excluded.validada_em;
+    validada_por = excluded.validada_por, validada_em = excluded.validada_em
+RETURNING p.id_externo, retrato_permissao_historica(p.espaco_estado, p.espaco_id, p.area_estado, p.areas, p.cliente_estado,
+        p.cliente_id, p.direcao_estado, p.restrita_direcao, p.a_revisar) AS retrato
+), eventos AS (
+INSERT INTO eventos_permissoes_historicas (tenant_id, fotografia_id, id_externo, origem, antes, depois,
+    versao_permissoes, usuario_id)
+SELECT @tenant_id, @fotografia_id, m.id_externo, 'validacao_lote', a.retrato, m.retrato, @versao::bigint,
+    @usuario_id::uuid
+FROM mudou m LEFT JOIN antes a ON a.id_externo = m.id_externo
+WHERE a.retrato IS DISTINCT FROM m.retrato
+)
+SELECT count(*)::bigint FROM mudou;
 
 -- name: SubirVersaoPermissoes :one
 -- Sobe a versão só se ainda é a esperada (0 = sem linha). Sem linha devolvida: outra validação passou na frente.
@@ -388,20 +406,60 @@ VALUES (@tenant_id, @fotografia_id, @id_externo, @decisao, @motivo, @usuario_id)
 
 -- name: LiberarRevisao :execrows
 -- Tira o a_revisar dos ids da fotografia; registro sem linha de permissão ganha uma (as dimensões ficam
--- nao_identificada, então continua restrito até a validação). Linhas = ids que existem na fotografia.
+-- nao_identificada, então continua restrito até a validação). Grava, no mesmo comando, um evento por registro cujo retrato mudou; linhas = eventos gravados.
+WITH antes AS (
+    SELECT a.id_externo, retrato_permissao_historica(a.espaco_estado, a.espaco_id, a.area_estado, a.areas, a.cliente_estado,
+        a.cliente_id, a.direcao_estado, a.restrita_direcao, a.a_revisar) AS retrato
+    FROM permissoes_registros_historicos a
+    WHERE a.tenant_id = @tenant_id AND a.fotografia_id = @fotografia_id AND a.id_externo = ANY(@ids::text[])
+), mudou AS (
 INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
 SELECT r.tenant_id, r.fotografia_id, r.id_externo, false
 FROM registros_historicos_clickup r
 WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
-    AND r.id_externo = ANY(sqlc.arg(ids)::text[])
-ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = false;
+    AND r.id_externo = ANY(@ids::text[])
+ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = false
+RETURNING p.id_externo, retrato_permissao_historica(p.espaco_estado, p.espaco_id, p.area_estado, p.areas, p.cliente_estado,
+        p.cliente_id, p.direcao_estado, p.restrita_direcao, p.a_revisar) AS retrato
+)
+INSERT INTO eventos_permissoes_historicas (tenant_id, fotografia_id, id_externo, origem, antes, depois,
+    versao_permissoes, usuario_id)
+SELECT @tenant_id, @fotografia_id, m.id_externo, 'revisao_liberar', a.retrato, m.retrato, @versao::bigint,
+    @usuario_id::uuid
+FROM mudou m LEFT JOIN antes a ON a.id_externo = m.id_externo
+WHERE a.retrato IS DISTINCT FROM m.retrato;
 
 -- name: RestringirRevisao :execrows
 -- manter_restrito: volta o a_revisar dos ids da fotografia (desfaz um liberar anterior); registro sem linha de
--- permissão ganha uma com as dimensões nao_identificada. Linhas = ids que existem na fotografia.
+-- permissão ganha uma com as dimensões nao_identificada. Grava, no mesmo comando, um evento por registro cujo retrato mudou; linhas = eventos gravados.
+WITH antes AS (
+    SELECT a.id_externo, retrato_permissao_historica(a.espaco_estado, a.espaco_id, a.area_estado, a.areas, a.cliente_estado,
+        a.cliente_id, a.direcao_estado, a.restrita_direcao, a.a_revisar) AS retrato
+    FROM permissoes_registros_historicos a
+    WHERE a.tenant_id = @tenant_id AND a.fotografia_id = @fotografia_id AND a.id_externo = ANY(@ids::text[])
+), mudou AS (
 INSERT INTO permissoes_registros_historicos AS p (tenant_id, fotografia_id, id_externo, a_revisar)
 SELECT r.tenant_id, r.fotografia_id, r.id_externo, true
 FROM registros_historicos_clickup r
 WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
-    AND r.id_externo = ANY(sqlc.arg(ids)::text[])
-ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = true;
+    AND r.id_externo = ANY(@ids::text[])
+ON CONFLICT (tenant_id, fotografia_id, id_externo) DO UPDATE SET a_revisar = true
+RETURNING p.id_externo, retrato_permissao_historica(p.espaco_estado, p.espaco_id, p.area_estado, p.areas, p.cliente_estado,
+        p.cliente_id, p.direcao_estado, p.restrita_direcao, p.a_revisar) AS retrato
+)
+INSERT INTO eventos_permissoes_historicas (tenant_id, fotografia_id, id_externo, origem, antes, depois,
+    versao_permissoes, usuario_id)
+SELECT @tenant_id, @fotografia_id, m.id_externo, 'revisao_manter_restrito', a.retrato, m.retrato, @versao::bigint,
+    @usuario_id::uuid
+FROM mudou m LEFT JOIN antes a ON a.id_externo = m.id_externo
+WHERE a.retrato IS DISTINCT FROM m.retrato;
+
+-- name: ListarEventosPermissoesHistoricas :many
+-- Eventos da fotografia do mais novo ao mais antigo (id uuidv7); id_externo vazio = todos; antes_de nulo = primeira página.
+SELECT id, id_externo, origem, antes, depois, versao_permissoes, usuario_id, criado_em
+FROM eventos_permissoes_historicas
+WHERE tenant_id = @tenant_id AND fotografia_id = @fotografia_id
+    AND (sqlc.arg(id_externo)::text = '' OR id_externo = sqlc.arg(id_externo)::text)
+    AND (sqlc.narg(antes_de)::uuid IS NULL OR id < sqlc.narg(antes_de)::uuid)
+ORDER BY id DESC
+LIMIT sqlc.arg(limite)::integer;

@@ -15,7 +15,7 @@ import (
 // Consulta estruturada do Caco (spec 094): fotografias, registros, permissões, reconciliação e a chave liga/desliga.
 // Fontes vazias: o gate só confere sessão, papel e limite antes de qualquer leitura.
 func init() {
-	for _, c := range []string{"", "/decisao", "/permissoes", "/revisao", "/reconciliacao"} {
+	for _, c := range []string{"", "/decisao", "/permissoes", "/permissoes/eventos", "/revisao", "/reconciliacao"} {
 		fabricas["/v1/historico/fotografias/{id}"+c] = fotografiaDoB
 	}
 	registrar(func(t *testing.T, b baseDoGate) []rota.Rota {
