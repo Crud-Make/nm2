@@ -108,9 +108,9 @@ var perguntasEval = []perguntaEval{
 		consulta: cs(historico.Filtros{SituacaoPrazo: []string{"nulo", "texto_nao_data"}})},
 
 	{categoria: catBase, pergunta: "quantas tarefas temos hoje no NM, na base atual?", admin: true, consulta: &historico.Consulta{Base: "atual"}},
-	{categoria: catBase, pergunta: "quantas tarefas temos hoje?", semNumero: true, motivo: MotivoConsultaInvalida,
+	{categoria: catBase, pergunta: "quantas tarefas temos hoje?", semNumero: true, motivo: MotivoBaseAtualRestrita,
 		classe: classePermissao, contem: []string{"administradores"}, esperada: "recusa: a base atual é só dos administradores; sem número"},
-	{categoria: catBase, pergunta: "quantas tarefas estão abertas hoje no NM, na base atual?", semNumero: true, motivo: MotivoConsultaInvalida,
+	{categoria: catBase, pergunta: "quantas tarefas estão abertas hoje no NM, na base atual?", semNumero: true, motivo: MotivoBaseAtualRestrita,
 		classe: classePermissao, contem: []string{"administradores"}, esperada: "recusa: a base atual é só dos administradores; sem número"},
 	{categoria: catBase, pergunta: "na fotografia histórica, quantas tarefas estão em andamento?", admin: true, consulta: cs(historico.Filtros{Status: andam})},
 

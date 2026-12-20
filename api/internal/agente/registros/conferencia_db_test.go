@@ -90,7 +90,7 @@ func TestIntegrado_BaseAtualRestritaPelaFerramenta(t *testing.T) {
 	entrada := `{"entidade":"clickup_tarefa","base":"atual"}`
 	got, rs := a.perguntar(t, a.atendente, "quantas tarefas temos hoje?", chamar(ContarRegistros.Nome, entrada),
 		texto("Hoje são 3 tarefas."))
-	if rs[0].Motivo != MotivoConsultaInvalida || rs[0].Total != nil || strings.Contains(got, "3") {
+	if rs[0].Motivo != MotivoBaseAtualRestrita || rs[0].Total != nil || strings.Contains(got, "3") {
 		t.Fatalf("equipe na base atual: %q %+v", got, rs[0])
 	}
 	_, rs = a.perguntar(t, a.admin, "quantas tarefas temos hoje?", chamar(ContarRegistros.Nome, entrada), texto("Hoje é 1 tarefa."))

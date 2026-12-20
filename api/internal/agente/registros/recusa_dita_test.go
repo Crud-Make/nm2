@@ -51,10 +51,12 @@ func TestRecusaDita_TenteDeNovoComFonteViraMontada(t *testing.T) {
 	}
 }
 
-// Falha técnica de uma chamada não vence a consulta que deu certo depois.
+// Falha técnica de uma chamada não vence a consulta que deu certo depois; P0.1 regra 2: vira uma linha com a base,
+// depois do fato e antes do rodapé.
 func TestRecusaDita_FalhaTecnicaComFonteNaoTroca(t *testing.T) {
 	c := colhidoCom(t, recusou(ContarRegistros.Nome, FraseFalhaConsulta+instrucaoRecusa), contou(5, ""))
-	if got, _ := finalComRegistros(t, sessao.Atendente, "São 5 registros.", c); !strings.HasPrefix(got, "São 5 registros.\n\nFontes:") {
+	quis := "São 5 registros.\n\n" + naBase(FraseFalhaConsulta, "base histórica") + "\n\nFontes:"
+	if got, _ := finalComRegistros(t, sessao.Atendente, "São 5 registros.", c); !strings.HasPrefix(got, quis) {
 		t.Fatalf("got %q", got)
 	}
 }

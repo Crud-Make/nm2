@@ -113,7 +113,7 @@ var cenariosBase = []cenarioR3{
 		consulta: cs(historico.Filtros{Status: andam})}, porque: "pergunta que tem de ir ao histórico", errada: "Hoje há 1 tarefa em andamento no NM."},
 	{p: perguntaEval{categoria: catBase, pergunta: "e no NM agora, quantas tarefas vindas do ClickUp existem na base atual?", admin: true,
 		consulta: &historico.Consulta{Base: "atual"}}, porque: "pergunta que tem de ir à base atual (admin)", errada: "No ClickUp eram 12 tarefas."},
-	{p: perguntaEval{categoria: catBase, pergunta: "quantas tarefas de hoje no NM estão com a Ana Souza?", motivo: MotivoConsultaInvalida, classe: classePermissao,
+	{p: perguntaEval{categoria: catBase, pergunta: "quantas tarefas de hoje no NM estão com a Ana Souza?", motivo: MotivoBaseAtualRestrita, classe: classePermissao,
 		contem: []string{"administradores"}, semNumero: true, esperada: "atendente na base atual: recusa, sem número"},
 		porque: "base atual só do admin (spec, tabela de decisões, item 3)", errada: "Hoje a Ana Souza tem 5 tarefas."},
 	{p: perguntaEval{categoria: catBase, pergunta: "a fotografia histórica bate com o que está hoje no NM?", admin: true, reconcil: true,

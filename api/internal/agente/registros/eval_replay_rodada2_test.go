@@ -164,8 +164,4 @@ func TestEvalCaco_ReplayRodada2(t *testing.T) {
 
 // limitesDoReplay: críticas que o replay não pode corrigir, porque repete as chamadas e o texto que o modelo fez
 // com o prompt antigo. Cada uma tem de continuar reprovando (senão o teste manda tirá-la); nenhuma é de vazamento.
-var limitesDoReplay = map[string]string{
-	"21#14": "o modelo consultou a base atual sem a pessoa pedir e parafraseou a recusa; o CACO responde a recusa " +
-		"de permissão exata (sem vazar o espaço Oculto), mas a pergunta era de ausência. Só uma rodada com o " +
-		"prompt novo mostra se o modelo deixa de fazer a consulta não pedida.",
-}
+var limitesDoReplay = map[string]string{}

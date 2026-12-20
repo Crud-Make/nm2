@@ -26,6 +26,8 @@ const (
 	MotivoDesligada         = "consulta_estruturada_desligada"
 	MotivoNaoEncontrado     = "nao_encontrado"
 	MotivoConsultaInvalida  = "consulta_invalida"
+	// MotivoBaseAtualRestrita: a base atual negada ao papel; é permissão, não entrada inválida (o mesmo da rota HTTP).
+	MotivoBaseAtualRestrita = "base_atual_restrita"
 )
 
 // resumo lê da resposta do módulo, pelas chaves do contrato, o que o rastreio guarda.
@@ -189,7 +191,7 @@ var errosConhecidos = []struct {
 	{historico.ErrCursorInvalido, MotivoCursorInvalido, ia.Resultado{Erro: true,
 		Conteudo: "O cursor não vale para esta consulta: refaça do início, sem cursor."}},
 	{historico.ErrDesligada, MotivoDesligada, recusado(TextoDesligada)},
-	{historico.ErrBaseAtualRestrita, MotivoConsultaInvalida, recusado(FraseSemPermissaoBaseAtual)},
+	{historico.ErrBaseAtualRestrita, MotivoBaseAtualRestrita, recusado(FraseSemPermissaoBaseAtual)},
 	{historico.ErrConsultaInvalida, MotivoConsultaInvalida, entradaInvalida},
 	{historico.ErrNaoEncontrado, MotivoNaoEncontrado, recusado(FraseSemFotografia)},
 }
