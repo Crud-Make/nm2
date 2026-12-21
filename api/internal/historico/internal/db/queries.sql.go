@@ -17,18 +17,19 @@ FROM registros_historicos_clickup r
 LEFT JOIN permissoes_registros_historicos p
     ON p.tenant_id = r.tenant_id AND p.fotografia_id = r.fotografia_id AND p.id_externo = r.id_externo
 CROSS JOIN LATERAL (
-    SELECT u.v AS chave, CASE WHEN u.v IS NULL THEN 'nulo' ELSE 'valor' END AS tipo
+    SELECT coalesce(($1::text[])[array_position($2::text[], u.v)], u.v) AS chave,
+        CASE WHEN u.v IS NULL THEN 'nulo' ELSE 'valor' END AS tipo
     FROM unnest(r.responsaveis) AS u (v)
-    WHERE $1::text = 'responsavel'
+    WHERE $3::text = 'responsavel'
     UNION ALL
     SELECT NULL, CASE WHEN r.responsaveis IS NULL THEN 'nulo' ELSE 'lista_vazia' END
-    WHERE $1::text = 'responsavel' AND coalesce(cardinality(r.responsaveis), 0) = 0
+    WHERE $3::text = 'responsavel' AND coalesce(cardinality(r.responsaveis), 0) = 0
     UNION ALL
     SELECT d.chave, CASE
             WHEN d.chave IS NOT NULL THEN 'valor'
-            WHEN $1::text = 'mes_prazo' AND r.prazo_texto IS NOT NULL THEN 'texto_nao_data'
+            WHEN $3::text = 'mes_prazo' AND r.prazo_texto IS NOT NULL THEN 'texto_nao_data'
             ELSE 'nulo' END
-    FROM (SELECT CASE $1::text
+    FROM (SELECT CASE $3::text
             WHEN 'espaco' THEN r.espaco
             WHEN 'pasta' THEN r.pasta
             WHEN 'lista' THEN r.lista
@@ -41,45 +42,47 @@ CROSS JOIN LATERAL (
                 ELSE 'texto_nao_data' END
             WHEN 'mes_prazo' THEN to_char(r.prazo_em AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM')
             END AS chave) AS d
-    WHERE $1::text <> 'responsavel'
+    WHERE $3::text <> 'responsavel'
 ) AS g
-WHERE r.tenant_id = $2 AND r.fotografia_id = $3
-    AND ($4::boolean OR (
+WHERE r.tenant_id = $4 AND r.fotografia_id = $5
+    AND ($6::boolean OR (
         p.tenant_id IS NOT NULL AND NOT p.a_revisar
         AND (p.espaco_estado = 'liberada_admin'
-            OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY($5::uuid[])))
+            OR (p.espaco_estado = 'identificada' AND p.espaco_id = ANY($7::uuid[])))
         AND (p.area_estado = 'liberada_admin'
-            OR (p.area_estado = 'identificada' AND p.areas && $6::text[]))
+            OR (p.area_estado = 'identificada' AND p.areas && $8::text[]))
         AND (p.cliente_estado = 'liberada_admin' OR (p.cliente_estado = 'identificada'
-            AND p.cliente_id = ANY($7::uuid[])))
-        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($8::uuid[], '{}')))
+            AND p.cliente_id = ANY($9::uuid[])))
+        AND (p.cliente_id IS NULL OR p.cliente_id <> ALL(coalesce($10::uuid[], '{}')))
         AND (p.direcao_estado = 'liberada_admin' OR (p.direcao_estado = 'identificada' AND NOT p.restrita_direcao))))
-    AND ($9::text[] IS NULL OR r.espaco = ANY($9::text[]))
-    AND ($10::text[] IS NULL OR r.pasta = ANY($10::text[]))
-    AND ($11::text[] IS NULL OR r.lista = ANY($11::text[]))
-    AND ($12::text[] IS NULL OR r.status_historico = ANY($12::text[]))
-    AND ($13::text[] IS NULL OR r.prioridade_historica = ANY($13::text[]))
-    AND ($14::text[] IS NULL OR r.arquivada_historico = ANY($14::text[]))
-    AND ($15::text[] IS NULL OR r.validacao_operacional = ANY($15::text[]))
-    AND ($16::text[] IS NULL OR r.responsaveis && $16::text[])
-    AND ($17::text[] IS NULL OR (CASE
+    AND ($11::text[] IS NULL OR r.espaco = ANY($11::text[]))
+    AND ($12::text[] IS NULL OR r.pasta = ANY($12::text[]))
+    AND ($13::text[] IS NULL OR r.lista = ANY($13::text[]))
+    AND ($14::text[] IS NULL OR r.status_historico = ANY($14::text[]))
+    AND ($15::text[] IS NULL OR r.prioridade_historica = ANY($15::text[]))
+    AND ($16::text[] IS NULL OR r.arquivada_historico = ANY($16::text[]))
+    AND ($17::text[] IS NULL OR r.validacao_operacional = ANY($17::text[]))
+    AND ($18::text[] IS NULL OR r.responsaveis && $18::text[])
+    AND ($19::text[] IS NULL OR (CASE
             WHEN r.responsaveis IS NULL THEN 'nulo'
             WHEN cardinality(r.responsaveis) = 0 THEN 'lista_vazia'
-            ELSE 'com_responsavel' END) = ANY($17::text[]))
-    AND ($18::text[] IS NULL OR (CASE
+            ELSE 'com_responsavel' END) = ANY($19::text[]))
+    AND ($20::text[] IS NULL OR (CASE
             WHEN r.prazo_em IS NOT NULL THEN 'valido'
             WHEN r.prazo_texto IS NULL THEN 'nulo'
-            ELSE 'texto_nao_data' END) = ANY($18::text[]))
-    AND ($19::timestamptz IS NULL OR r.prazo_em >= $19::timestamptz)
-    AND ($20::timestamptz IS NULL OR r.prazo_em < $20::timestamptz)
-    AND ($21::timestamptz IS NULL OR r.inicio_em >= $21::timestamptz)
-    AND ($22::timestamptz IS NULL OR r.inicio_em < $22::timestamptz)
-    AND ($23::text[] IS NULL OR r.id_externo = ANY($23::text[]))
+            ELSE 'texto_nao_data' END) = ANY($20::text[]))
+    AND ($21::timestamptz IS NULL OR r.prazo_em >= $21::timestamptz)
+    AND ($22::timestamptz IS NULL OR r.prazo_em < $22::timestamptz)
+    AND ($23::timestamptz IS NULL OR r.inicio_em >= $23::timestamptz)
+    AND ($24::timestamptz IS NULL OR r.inicio_em < $24::timestamptz)
+    AND ($25::text[] IS NULL OR r.id_externo = ANY($25::text[]))
 GROUP BY g.chave, g.tipo
 ORDER BY g.tipo, g.chave COLLATE "C"
 `
 
 type AgruparRegistrosHistoricosParams struct {
+	Pessoas              []string
+	Grafias              []string
 	Dimensao             string
 	TenantID             pgtype.UUID
 	FotografiaID         pgtype.UUID
@@ -114,9 +117,12 @@ type AgruparRegistrosHistoricosRow struct {
 // dimensao: espaco, pasta, lista, status, prioridade, responsavel, situacao_prazo, mes_prazo, validacao_operacional.
 // tipo distingue as lacunas: valor (chave preenchida), nulo, lista_vazia (responsável), texto_nao_data (mes_prazo);
 // fora de valor, a chave vem ”.
-// Por responsável um registro conta em cada um (multiValor).
+// Por responsável um registro conta uma vez em cada pessoa (multiValor): grafias e pessoas são pares paralelos
+// (grafia crua do arquivo -> rótulo da pessoa) montados no Go só com o que a pessoa vê; grafia sem par fica como veio.
 func (q *Queries) AgruparRegistrosHistoricos(ctx context.Context, arg AgruparRegistrosHistoricosParams) ([]AgruparRegistrosHistoricosRow, error) {
 	rows, err := q.db.Query(ctx, agruparRegistrosHistoricos,
+		arg.Pessoas,
+		arg.Grafias,
 		arg.Dimensao,
 		arg.TenantID,
 		arg.FotografiaID,

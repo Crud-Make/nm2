@@ -94,7 +94,7 @@ func contarEmMemoria(c Consulta, linhas []linhaConsulta, escopoHash string) (Con
 		saida.Avisos = append(saida.Avisos, avisoNaoReproduz)
 	}
 	if c.AgruparPor != "" {
-		if saida.Grupos, saida.MultiValor, err = agrupar(sel, c.AgruparPor); err != nil {
+		if saida.Grupos, saida.MultiValor, err = agrupar(sel, c.AgruparPor, fr.pessoas); err != nil {
 			return Contagem{}, err
 		}
 	}

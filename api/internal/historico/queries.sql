@@ -122,13 +122,15 @@ WHERE r.tenant_id = @tenant_id AND r.fotografia_id = @fotografia_id
 -- dimensao: espaco, pasta, lista, status, prioridade, responsavel, situacao_prazo, mes_prazo, validacao_operacional.
 -- tipo distingue as lacunas: valor (chave preenchida), nulo, lista_vazia (responsável), texto_nao_data (mes_prazo);
 -- fora de valor, a chave vem ''.
--- Por responsável um registro conta em cada um (multiValor).
+-- Por responsável um registro conta uma vez em cada pessoa (multiValor): grafias e pessoas são pares paralelos
+-- (grafia crua do arquivo -> rótulo da pessoa) montados no Go só com o que a pessoa vê; grafia sem par fica como veio.
 SELECT coalesce(g.chave, '')::text AS chave, g.tipo::text AS tipo, count(DISTINCT r.id_externo)::bigint AS total
 FROM registros_historicos_clickup r
 LEFT JOIN permissoes_registros_historicos p
     ON p.tenant_id = r.tenant_id AND p.fotografia_id = r.fotografia_id AND p.id_externo = r.id_externo
 CROSS JOIN LATERAL (
-    SELECT u.v AS chave, CASE WHEN u.v IS NULL THEN 'nulo' ELSE 'valor' END AS tipo
+    SELECT coalesce((sqlc.arg(pessoas)::text[])[array_position(sqlc.arg(grafias)::text[], u.v)], u.v) AS chave,
+        CASE WHEN u.v IS NULL THEN 'nulo' ELSE 'valor' END AS tipo
     FROM unnest(r.responsaveis) AS u (v)
     WHERE sqlc.arg(dimensao)::text = 'responsavel'
     UNION ALL

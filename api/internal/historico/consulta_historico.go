@@ -119,7 +119,7 @@ func (m *Modulo) contarHistorico(ctx context.Context, quem sessao.Identidade, c 
 			return err
 		}
 		if c.AgruparPor != "" {
-			if saida.Grupos, err = l.grupos(ctx, p, c.AgruparPor); err != nil {
+			if saida.Grupos, err = l.grupos(ctx, p, c.AgruparPor, fr.pessoas); err != nil {
 				return err
 			}
 			saida.MultiValor = c.AgruparPor == "responsavel"
