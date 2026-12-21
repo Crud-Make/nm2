@@ -2063,3 +2063,81 @@ git worktree add ../nm2-094 claude/compassionate-goldberg-yofdny
 
 Tudo está salvo e enviado. Nenhuma correção autorizada ficou pendente. O próximo passo **espera a autorização do
 Thiago**: os itens 1 e 2 da Fase 4 e o envio de dados reais ao modelo.
+
+## 31. Correções autorizadas: responsáveis, relatórios sem dado pessoal, branch atualizado com a main (21/12/2026)
+
+Autorização do Thiago (21/12/2026):
+1. responsáveis com e sem @;
+2. relatórios sem dado pessoal;
+3. atualizar o branch com a `main`;
+4. preparar o PR #729 para a revisão do Tiago;
+5. documentar as alternativas de uso sem expor dado.
+
+Condições: só verificações indispensáveis, sem repetir os 573, sem avaliação paga, sem merge, deploy nem produção, e
+**sem envio de dados reais de clientes ao modelo externo** (essa autorização foi negada por agora).
+
+### O que foi feito
+
+| # | Entrega | Commits |
+|---|---|---|
+| 1 | Responsável por pessoa (`api/internal/historico/responsaveis.go`). Sem migration: tudo é calculado na consulta. | `8d674c2b` e o merge `6c4644f0` |
+| 2 | Relatório e log da Fase 3 sem nenhum rótulo de dado: grupos e combinações aparecem só como dimensão e número. Os erros saem pelo texto fixo ou pelo SQLSTATE. O contador independente foi refeito com a regra de pessoa. | `665dc132`, `003eeca0` e o merge `e662297e` |
+| 3 | Merge da `main` (`51c6e02a`). Era a única colisão; não houve conflito de texto. As migrations da 094 foram **renumeradas de 0231–0237 para 0232–0238**, e a 0231 da `main` (cálculos) ficou intacta. O contrato ficou com as duas partes, e o código gerado foi refeito. | `7d0f6edf`, `199bde5f` |
+| 4 | Descrição do PR #729 refeita no modelo do repositório. O PR continua **rascunho**. | (no GitHub) |
+| 5 | `docs/specs/094-anexo-dados-ao-modelo.md`: o que vai hoje ao modelo e as alternativas A a F, com recomendação | este commit |
+
+As seções 1 a 30 citam 0231–0237 com o número da época. O que vale agora é **0232–0238**.
+
+### Regra dos responsáveis
+
+- **Menção.** "[@Nome](#id)" é a pessoa do id. Duas menções com o mesmo id são a mesma pessoa, mesmo com o nome escrito
+  de outro jeito.
+- **Nome simples.** Junta-se à menção só se o nome normalizado (sem acento, sem caixa, espaços colapsados) tiver **um
+  único id** entre os registros que a pessoa que consulta vê. Com dois ids ou mais, nada se une: pessoas distintas não
+  são juntadas.
+- **Rótulo.** É o nome legível, sem "[@" e sem o id. Quando há homônimo, as menções ganham "(1)" e "(2)" pela ordem do
+  id, e o id cru nunca aparece.
+- **Contagem.** A tarefa com as duas grafias conta uma vez para a pessoa. O `multiValor` continua.
+- **Filtro.** Qualquer grafia acha a pessoa inteira.
+- **Permissões.** O cálculo usa só o que a pessoa vê. A consequência aceita é que o sufixo de um homônimo pode variar
+  entre papéis; calcular sobre a fotografia inteira revelaria o homônimo restrito.
+- **Original preservado.** A coluna `responsaveis`, o original cifrado, o hash, a assinatura e a listagem continuam como
+  vieram.
+
+### Verificações (só as indispensáveis, sem dado real)
+
+- **Go:** `go build ./...`, `go vet ./...` e golangci-lint (`--new-from-rev=origin/main`) passaram, com 0 issues.
+- **Testes** no banco de teste próprio, todos passando:
+  - `internal/historico/...`, com os testes novos dos 7 casos de responsável;
+  - `migrations` (UpTo/DownTo renumerados; `DownTo(231)` não desfaz os cálculos da `main`);
+  - `plataforma/servidor` (inventário do contrato).
+- **`agente/registros`:** só falharam `TestEvalCaco_ReplayFatosRodada2/3`. Elas já falhavam no commit base `60a569f4` (régua do avaliador, seção 27).
+- **Validador da Fase 3 com um sintético de 573 linhas com menções:** nome simples e menção da mesma pessoa, a mesma
+  pessoa com as duas grafias na mesma tarefa e um homônimo com dois ids. Deu APROVADO nos 6 blocos, com 44 grupos,
+  10 combinações e **0 diferenças** entre o contador independente e o CACO. Nenhum nome inventado aparece no relatório.
+- **Web:** `pnpm tipos && pnpm build` passou, depois de `pnpm gerar:api` e `pnpm gerar:ferramentas`, que são arquivos gerados fora do Git.
+- **gitleaks:** sem vazamento.
+- **Não rodou:** o arquivo real (por ordem), a avaliação paga, a suíte completa do Go e o vitest do web.
+
+### Achado para o Tiago (não muda nada sozinho)
+
+A `main` tem `docs/specs/094-calculos-pelo-caco.md`, então dois assuntos usam o número 094. Renomear é decisão do
+Thiago. Fica registrado.
+
+### Pendências que continuam
+
+**Segurança (seção 30):**
+- as cópias do relatório e do log com dados reais, anexadas à sessão, que não pude apagar;
+- a revogação da chave de teste;
+- as 2 exceções do gitleaks, que saem depois do squash.
+
+**Envio de dados ao modelo:** **negado por agora**. O piloto da Fase 4 segue a alternativa E do anexo (sem dado de
+cliente ao CACO) até nova decisão.
+
+**Fase 4 (seção 30):** a correção dos responsáveis e a atualização com a `main` estão **feitas**. Faltam o squash e o
+merge (do Thiago), o deploy, a chave do histórico, a carga, as permissões, o piloto e a reversão.
+
+### Situação
+
+As correções autorizadas estão concluídas, verificadas, com commit e push. O PR #729 está pronto para a revisão do
+Tiago e continua rascunho. Não houve merge, deploy, produção nem dado real.
