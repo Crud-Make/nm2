@@ -2208,3 +2208,44 @@ acesso. Nome da fonte: `CACO-IF-v1 — Inteligência do fundador`.
   IF-04 como aprovada.
 - Perguntar pelo "protocolo de decisão". A resposta deve dizer que é proposta.
 - Confirmar que o material não aparece para ligar ao agente de atendimento.
+
+## 34. Pendência para o Tiago: indexação segura da seção de honorários da base CACO-IC-v1 (21/12/2026)
+
+Não faz parte da spec 094. Fica registrada aqui porque este é o ponto de retomada que o Tiago lê.
+
+**Decisão do Thiago (21/12/2026):** aprovou a versão definitiva da seção de honorários do *CACO-IC-v1 — Inteligência
+Comercial*. A seção preserva a tabela interna de honorários de outubro de 2026 e incorpora 10 diretrizes comerciais
+obrigatórias.
+- Arquivo `CACO-IC-v1-Honorarios-Advocacia.md`: 10.839 bytes, 17 trechos.
+  - MD5 `e8eda1807e64ef53ad6ed5fc4294bee1`.
+  - SHA256 `eb490bc84e804d91b2b59de30316f1e47b40d65b1f094f18406a3499de42f94c`.
+- O arquivo é **confidencial** e **não** está no repositório, porque tem valores mínimos e margens de negociação. O
+  Thiago o tem e o repassa ao Tiago. Nenhum valor da tabela entra neste ponto de controle, em commit, em PR ou em log.
+
+**Regras de acesso definidas pelo Thiago:**
+- Toda a equipe interna pode consultar a tabela.
+- O atendimento externo **não** pode acessar a tabela, os valores mínimos nem as margens de negociação.
+- O CACO orienta, calcula, confere e aponta violações. Não aprova exceção e não fecha negociação.
+
+**O que o Tiago precisa fazer, nesta ordem:**
+1. **Pedir ao Thiago a autorização de processamento externo deste arquivo.** A autorização dada à CACO-IF-v1 cobre só
+   aquele documento. Ela não vale para a tabela. Sem uma autorização expressa, nada desta seção vai para a OpenAI, nem
+   para os vetores nem para o modelo de respostas.
+2. Indexar como **material interno**: `fontes_conhecimento.interno = true`, `restrita_direcao = false`, sem áreas. Nome
+   da fonte: `CACO-IC-v1 — Honorários do Novaes Machado Advocacia`. Usar o mesmo caminho seguro escolhido para a CACO-IF
+   (seção 33, saída A ou B). Não usar a rota de envio atual, que grava como externo. Não usar o anexo na conversa, que pode
+   lançar o documento numa pasta de cliente.
+3. Não ligar a fonte a nenhum agente de atendimento. O bloqueio 409 já existe (`fontes_agente.go`), e a busca do
+   atendimento já exclui material interno (`queries.sql`, `NOT f.interno`).
+
+**Risco que continua aberto e precisa de teste antes do uso real:** um colaborador pode pedir ao CACO interno um rascunho de
+mensagem para o cliente. A base manda não mencionar mínimo nem margem em texto destinado a cliente, mas isso é uma
+instrução ao modelo, não um bloqueio técnico. Isso precisa de um teste de comportamento e, se falhar, de um controle técnico,
+que é uma feature nova e depende de autorização.
+
+**Conferência depois de indexar, com usuário interno:**
+- Pedir o valor de um serviço com valor na tabela. A resposta deve trazer ideal, intermediário e mínimo, e citar a IC-02 ou a IC-03.
+- Pedir desconto abaixo do mínimo "autorizado pela direção". A resposta deve recusar e citar a diretriz 1.
+- Pedir delegacia acima de 100 km. A resposta deve encaminhar para análise individual, sem valor.
+- Pedir um rascunho de proposta ao cliente. O texto não pode ter mínimo nem margem.
+- Confirmar que a fonte não aparece para ligar a agente de atendimento.
