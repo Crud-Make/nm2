@@ -10,13 +10,21 @@ import { PlanilhaDeCalculo } from "./planilha/planilha-de-calculo";
  * O setor de Cálculos, dividido por ramo do direito. O que ainda não foi construído aparece
  * dito com todas as letras: conta jurídica que ninguém conferiu vira valor errado em petição.
  */
-type Aba = "prazos" | "previdenciario" | "civel" | "familia" | "criminal" | "planilha";
+type Aba =
+  | "prazos"
+  | "previdenciario"
+  | "civel"
+  | "familia"
+  | "trabalhista"
+  | "criminal"
+  | "planilha";
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "prazos", rotulo: "Prazos" },
   { aba: "previdenciario", rotulo: "Previdenciário" },
   { aba: "civel", rotulo: "Cível" },
   { aba: "familia", rotulo: "Família" },
+  { aba: "trabalhista", rotulo: "Trabalhista" },
   { aba: "criminal", rotulo: "Criminal" },
   { aba: "planilha", rotulo: "Planilha de cálculo" },
 ];
@@ -52,6 +60,18 @@ const FAMILIA: Area = {
     "Rateio de despesas extraordinárias",
     "Revisional — majoração e redução",
   ],
+};
+const TRABALHISTA: Area = {
+  titulo: "Trabalhista",
+  contas: [
+    {
+      tipo: "trabalhista_rescisao_e_verbas",
+      nome: "Rescisão e verbas",
+      descricao:
+        "Rescisão e verbas: verbas rescisórias por modalidade, horas extras e reflexos, adicionais, FGTS e multas, prescrição, correção e juros (ADC 58 e Lei 14.905/2024), INSS e IRRF.",
+    },
+  ],
+  previstas: [],
 };
 const CRIMINAL: Area = {
   titulo: "Criminal",
@@ -101,6 +121,7 @@ export function TelaDeCalculos() {
         {aba === "previdenciario" && <AtrasadosPrevidenciarios />}
         {aba === "civel" && <NaPlanilha area={CIVEL} aoAbrir={abrirNaPlanilha} />}
         {aba === "familia" && <NaPlanilha area={FAMILIA} aoAbrir={abrirNaPlanilha} />}
+        {aba === "trabalhista" && <NaPlanilha area={TRABALHISTA} aoAbrir={abrirNaPlanilha} />}
         {aba === "criminal" && <NaPlanilha area={CRIMINAL} aoAbrir={abrirNaPlanilha} />}
         {aba === "planilha" && <PlanilhaDeCalculo key={tipoInicial} tipoInicial={tipoInicial} />}
       </div>

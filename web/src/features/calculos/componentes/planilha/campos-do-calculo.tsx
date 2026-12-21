@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import type { ComponentProps, ReactNode } from "react";
 
 import { Input } from "@/ui/input";
@@ -22,27 +23,45 @@ export type PropsDoCampo = {
   linha?: number;
   // lido só pelo leitor de tela antes do rótulo (ex.: "Pena aplicada" antes de "Meses")
   contexto?: string | undefined;
+  // linha de lista em tabela: o rótulo fica no cabeçalho (só o leitor de tela o lê na linha, no computador)
+  compacto?: boolean;
 };
+
+// o rótulo como aparece na tela: moeda e percentual levam a unidade
+export function rotuloVisivel(campo: CampoDoCalculo, rotulo = campo.rotulo): string {
+  if (campo.tipo === "moeda") return `${rotulo} (R$)`;
+  if (campo.tipo === "percentual") return `${rotulo} (%)`;
+  return rotulo;
+}
 
 function NaLinha({ linha }: { linha: number | undefined }) {
   return linha === undefined ? null : <span className="sr-only"> (linha {linha})</span>;
 }
 
+// na linha de tabela (celular) o "(obrigatório)" vira um asterisco; o leitor de tela lê a palavra
+function Obrigatorio({ curto }: { curto: boolean }) {
+  if (!curto) return <span className="text-muted-foreground"> (obrigatório)</span>;
+  return (
+    <span className="text-muted-foreground">
+      <span aria-hidden> *</span>
+      <span className="sr-only"> (obrigatório)</span>
+    </span>
+  );
+}
+
 function Moldura(p: PropsDoCampo & { children: ReactNode; dica?: string | undefined }) {
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor={p.id} className="text-xs">
+    <div className="min-w-0 space-y-1.5">
+      <Label htmlFor={p.id} className={p.compacto === true ? "text-xs sm:sr-only" : "text-xs"}>
         {p.contexto !== undefined && <span className="sr-only">{p.contexto}, </span>}
         {p.rotulo ?? p.campo.rotulo}
         <NaLinha linha={p.linha} />
-        {p.campo.obrigatorio && <span className="text-muted-foreground"> (obrigatório)</span>}
+        {p.campo.obrigatorio && <Obrigatorio curto={p.compacto === true} />}
       </Label>
       {p.children}
-      {p.campo.ajuda !== undefined && (
-        <p className="text-[11px] text-muted-foreground">{p.campo.ajuda}</p>
-      )}
-      {(p.dica ?? p.campo.fonte) !== undefined && (
-        <p className="text-[11px] text-muted-foreground">{p.dica ?? p.campo.fonte}</p>
+      {p.compacto !== true && <Ajuda {...p} />}
+      {p.compacto === true && p.dica !== undefined && (
+        <p className="text-[11px] text-muted-foreground">{p.dica}</p>
       )}
       {p.erro !== undefined && (
         <p id={`${p.id}-erro`} className="text-xs text-destructive">
@@ -50,6 +69,19 @@ function Moldura(p: PropsDoCampo & { children: ReactNode; dica?: string | undefi
         </p>
       )}
     </div>
+  );
+}
+
+function Ajuda(p: PropsDoCampo & { dica?: string | undefined }) {
+  return (
+    <>
+      {p.campo.ajuda !== undefined && (
+        <p className="text-[11px] text-muted-foreground">{p.campo.ajuda}</p>
+      )}
+      {(p.dica ?? p.campo.fonte) !== undefined && (
+        <p className="text-[11px] text-muted-foreground">{p.dica ?? p.campo.fonte}</p>
+      )}
+    </>
   );
 }
 
@@ -66,8 +98,8 @@ function Entrada(p: PropsDoCampo & { mascara?: (v: string) => string; extra?: Ex
         onChange={(e) => p.aoMudar(mascara(e.target.value))}
         aria-invalid={p.erro !== undefined}
         aria-describedby={p.erro !== undefined ? `${p.id}-erro` : undefined}
-        className="h-9 tabular-nums"
         {...p.extra}
+        className={cn("h-9 tabular-nums", p.compacto === true && "px-2", p.extra?.className)}
       />
     </Moldura>
   );
@@ -94,12 +126,12 @@ export function CampoMoeda(p: PropsDoCampo) {
   return (
     <Entrada
       {...p}
-      rotulo={`${p.rotulo ?? p.campo.rotulo} (R$)`}
+      rotulo={rotuloVisivel(p.campo, p.rotulo)}
       mascara={mascaraDeMoeda}
       extra={{
         inputMode: "numeric",
         placeholder: "R$ 0,00",
-        className: "h-9 text-right tabular-nums",
+        className: "text-right",
       }}
     />
   );
@@ -109,7 +141,7 @@ export function CampoPercentual(p: PropsDoCampo) {
   return (
     <Entrada
       {...p}
-      rotulo={`${p.rotulo ?? p.campo.rotulo} (%)`}
+      rotulo={rotuloVisivel(p.campo, p.rotulo)}
       mascara={soNumero}
       extra={{ inputMode: "decimal", placeholder: "0,00" }}
     />
@@ -175,7 +207,10 @@ export function CampoOpcao(p: PropsDoCampo) {
         onChange={(e) => p.aoMudar(e.target.value)}
         aria-invalid={p.erro !== undefined}
         aria-describedby={p.erro !== undefined ? `${p.id}-erro` : undefined}
-        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm aria-invalid:border-destructive"
+        className={cn(
+          "h-9 w-full min-w-0 truncate rounded-lg border border-input bg-card text-sm aria-invalid:border-destructive",
+          p.compacto === true ? "px-2" : "px-3",
+        )}
       >
         {escolhida === undefined && <option value="">Escolha uma opção</option>}
         {opcoes.map((o) => (

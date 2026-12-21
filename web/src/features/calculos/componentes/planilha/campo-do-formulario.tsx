@@ -1,5 +1,8 @@
+import { cn } from "cn";
+
 import type { CampoDoCalculo } from "../../api/planilha";
 import type { Peca } from "./agrupar";
+import { chaveDoItem, type ItemDoGrupo } from "./blocos";
 import { CampoLista } from "./lista-do-calculo";
 import { PenaEmLinha } from "./pena-do-formulario";
 import { POR_TIPO } from "./por-tipo";
@@ -18,14 +21,23 @@ export function CampoDoFormulario({ campo, valor, erros, aoMudar }: Props) {
   }
   const Componente = POR_TIPO[campo.tipo];
   return (
-    <Componente
-      campo={campo}
-      id={`calculo-${campo.chave}`}
-      valor={Array.isArray(valor) ? "" : valor}
-      erro={erros[campo.chave]}
-      aoMudar={aoMudar}
-    />
+    <div className={cn("min-w-0", temOpcaoLonga(campo) && "sm:col-span-2")}>
+      <Componente
+        campo={campo}
+        id={`calculo-${campo.chave}`}
+        valor={Array.isArray(valor) ? "" : valor}
+        erro={erros[campo.chave]}
+        aoMudar={aoMudar}
+      />
+    </div>
   );
+}
+
+// opção comprida ("Rescisão antecipada do prazo pelo empregador") ganha a linha inteira para não cortar
+const OPCAO_LONGA = 34;
+
+function temOpcaoLonga(campo: CampoDoCalculo): boolean {
+  return (campo.opcoes ?? []).some((o) => o.rotulo.length > OPCAO_LONGA);
 }
 
 type PropsDaPeca = {
@@ -59,5 +71,25 @@ export function PecaDoFormulario({ peca, valores, erros, aoMudar }: PropsDaPeca)
       erros={erros}
       aoMudar={(v) => aoMudar(c.chave, v)}
     />
+  );
+}
+
+type PropsDoItem = Omit<PropsDaPeca, "peca"> & { item: ItemDoGrupo };
+
+// pedido ligado: o campo que liga e, recuados embaixo, os campos do bloco (só os que valem agora)
+export function ItemDoFormulario({ item, ...resto }: PropsDoItem) {
+  if (item.tipo !== "bloco") return <PecaDoFormulario peca={item} {...resto} />;
+  const ligado = item.dentro.length > 0;
+  return (
+    <div className={cn("space-y-3", ligado && "sm:col-span-2")}>
+      <PecaDoFormulario peca={{ tipo: "campo", campo: item.ligador }} {...resto} />
+      {ligado && (
+        <div className="grid gap-3 border-l-2 border-canal-acento/40 pl-3 sm:ml-2 sm:grid-cols-2">
+          {item.dentro.map((d) => (
+            <ItemDoFormulario key={chaveDoItem(d)} item={d} {...resto} />
+          ))}
+        </div>
+      )}
+    </div>
   );
 }

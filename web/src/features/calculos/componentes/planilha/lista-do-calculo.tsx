@@ -1,18 +1,13 @@
+import { cn } from "cn";
+
 import { Button } from "@/ui/button";
 
 import type { CampoDoCalculo } from "../../api/planilha";
 import { agruparCampos, chaveDaPeca } from "./agrupar";
-import type { PropsDoCampo } from "./campos-do-calculo";
+import { ItemDaLinha, ehLargo, ligacaoDa, type Ligacao } from "./item-da-linha";
+import { AjudaDosItens, CabecalhoCompacto, LinhaCompacta, ehCompacta } from "./lista-compacta";
 import { PenaEmLinha } from "./pena-do-formulario";
-import { POR_TIPO } from "./por-tipo";
-import {
-  linhaVazia,
-  visivel,
-  type Erros,
-  type Linha,
-  type Valor,
-  type ValorSimples,
-} from "./valores";
+import { novaLinha, visivel, type Erros, type Linha, type Valor } from "./valores";
 
 type Props = {
   campo: CampoDoCalculo;
@@ -25,14 +20,18 @@ type Props = {
 export function CampoLista({ campo, valor, erros, aoMudar }: Props) {
   const linhas = Array.isArray(valor) ? valor : [];
   const cheia = campo.maxItens !== undefined && linhas.length >= campo.maxItens;
+  const compacta = ehCompacta(campo);
+  const LinhaDaVez = compacta ? LinhaCompacta : LinhaDaLista;
   const mudarLinha = (i: number, nova: Linha) =>
     aoMudar(linhas.map((l, j) => (j === i ? nova : l)));
   return (
-    <div className="space-y-2 sm:col-span-2">
+    <div className="min-w-0 space-y-2 sm:col-span-2">
       <TituloDaLista campo={campo} quantas={linhas.length} />
       {linhas.length === 0 && <p className="text-xs text-muted-foreground">Nenhuma linha ainda.</p>}
+      {compacta && <AjudaDosItens campo={campo} />}
+      {compacta && linhas.length > 0 && <CabecalhoCompacto campo={campo} />}
       {linhas.map((linha, i) => (
-        <LinhaDaLista
+        <LinhaDaVez
           key={i}
           campo={campo}
           indice={i}
@@ -49,7 +48,7 @@ export function CampoLista({ campo, valor, erros, aoMudar }: Props) {
         variante="contorno"
         className="h-8"
         disabled={cheia}
-        onClick={() => aoMudar([...linhas, linhaVazia(campo)])}
+        onClick={() => aoMudar([...linhas, novaLinha(campo, linhas)])}
       >
         {cheia ? "Limite de linhas atingido" : "Adicionar linha"}
       </Button>
@@ -66,49 +65,34 @@ type PropsDaLinha = {
   aoRemover: () => void;
 };
 
-type Ligacao = {
-  idDe: (chave: string) => string;
-  valorDe: (chave: string) => ValorSimples;
-  erroDe: (chave: string) => string | undefined;
-  aoMudar: (chave: string, v: ValorSimples) => void;
-  linha: number;
-};
-
-function LinhaDaLista({ campo, indice, linha, erros, aoMudar, aoRemover }: PropsDaLinha) {
-  const prefixo = `${campo.chave}[${indice}]`;
-  const itens = (campo.itens ?? []).filter((item) => visivel(item, linha));
-  const lig: Ligacao = {
-    idDe: (chave) => `calculo-${campo.chave}-${indice}-${chave}`,
-    valorDe: (chave) => linha[chave] ?? "",
-    erroDe: (chave) => erros[`${prefixo}.${chave}`],
-    aoMudar: (chave, v) => aoMudar({ ...linha, [chave]: v }),
-    linha: indice + 1,
-  };
+// linha em cartão (condenações, férias): número e "Remover" em cima, os campos com a largura toda
+function LinhaDaLista(p: PropsDaLinha) {
+  const prefixo = `${p.campo.chave}[${p.indice}]`;
+  const itens = (p.campo.itens ?? []).filter((item) => visivel(item, p.linha));
+  const lig = ligacaoDa(p);
   return (
-    <div className="flex items-start gap-3 border-l-2 border-border pl-3">
-      <span aria-hidden className="w-4 pt-7 text-xs text-muted-foreground tabular-nums">
-        {indice + 1}
-      </span>
-      <div className="min-w-0 flex-1 space-y-3">
-        <Entradas itens={itens.filter((i) => i.tipo !== "booleano")} lig={lig} />
-        <Marcas itens={itens.filter((i) => i.tipo === "booleano")} lig={lig} />
-        {erros[prefixo] !== undefined && (
-          <p className="text-xs text-destructive">{erros[prefixo]}</p>
-        )}
+    <div className="space-y-2 border-l-2 border-border pl-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs text-muted-foreground tabular-nums">Linha {p.indice + 1}</span>
+        <Button
+          variante="fantasma"
+          className="h-7 px-2 text-xs"
+          aria-label={`Remover linha ${p.indice + 1}`}
+          onClick={p.aoRemover}
+        >
+          Remover
+        </Button>
       </div>
-      <Button
-        variante="fantasma"
-        className="mt-5 h-9 px-2 text-xs"
-        aria-label={`Remover linha ${indice + 1}`}
-        onClick={aoRemover}
-      >
-        Remover
-      </Button>
+      <Entradas itens={itens.filter((i) => i.tipo !== "booleano")} lig={lig} />
+      <Marcas itens={itens.filter((i) => i.tipo === "booleano")} lig={lig} />
+      {p.erros[prefixo] !== undefined && (
+        <p className="text-xs text-destructive">{p.erros[prefixo]}</p>
+      )}
     </div>
   );
 }
 
-// datas, números e opções numa grade; a pena em anos, meses e dias ocupa duas colunas
+// datas, números e opções numa grade; opção e pena em anos, meses e dias ocupam duas colunas
 function Entradas({ itens, lig }: { itens: CampoDoCalculo[]; lig: Ligacao }) {
   if (itens.length === 0) return null;
   return (
@@ -122,14 +106,19 @@ function Entradas({ itens, lig }: { itens: CampoDoCalculo[]; lig: Ligacao }) {
             {...lig}
           />
         ) : (
-          <ItemDaLinha key={p.campo.chave} item={p.campo} lig={lig} />
+          <ItemDaLinha
+            key={p.campo.chave}
+            item={p.campo}
+            lig={lig}
+            className={cn(ehLargo(p.campo) && "col-span-full sm:col-span-2")}
+          />
         ),
       )}
     </div>
   );
 }
 
-// as caixas de marcar (violência, hediondo, homologada...) juntas, embaixo das entradas
+// as caixas de marcar (violência, hediondo, gozadas, pagas...) juntas, embaixo das entradas
 function Marcas({ itens, lig }: { itens: CampoDoCalculo[]; lig: Ligacao }) {
   if (itens.length === 0) return null;
   return (
@@ -139,20 +128,6 @@ function Marcas({ itens, lig }: { itens: CampoDoCalculo[]; lig: Ligacao }) {
       ))}
     </div>
   );
-}
-
-function ItemDaLinha({ item, lig }: { item: CampoDoCalculo; lig: Ligacao }) {
-  if (item.tipo === "lista") return null;
-  const Componente = POR_TIPO[item.tipo];
-  const props: PropsDoCampo = {
-    campo: item,
-    id: lig.idDe(item.chave),
-    valor: lig.valorDe(item.chave),
-    erro: lig.erroDe(item.chave),
-    aoMudar: (v) => lig.aoMudar(item.chave, v),
-    linha: lig.linha,
-  };
-  return <Componente {...props} />;
 }
 
 function TituloDaLista({ campo, quantas }: { campo: CampoDoCalculo; quantas: number }) {
