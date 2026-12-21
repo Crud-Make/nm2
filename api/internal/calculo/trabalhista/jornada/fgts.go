@@ -13,6 +13,10 @@ import (
 var multaFGTS = map[string]int64{"sem_justa_causa": 40, "rescisao_indireta": 40, "rescisao_antecipada_prazo_empregador": 40,
 	"acordo_484A": 20, "culpa_reciproca": 20}
 
+// fgtsDigital é a primeira competência recolhida pelo FGTS Digital (02/2024, paga em 03/2024), desde a qual o
+// depósito vence no dia 20 (Lei 14.438/2022 art. 19 I "b" 1); antes, dia 7.
+var fgtsDigital = mes(2024*12 + 1)
+
 type chaveFGTS struct {
 	comp string
 	venc time.Time
@@ -24,7 +28,11 @@ func (p *pedido) vencimentoFGTS(x verba.Parcela) chaveFGTS {
 		return chaveFGTS{mesDe(p.c.Dispensa).String(), x.Vencimento}
 	}
 	m, _ := lerMes(strings.Replace(x.Competencia, "-13", "-12", 1))
-	return chaveFGTS{m.String(), (m + 1).inicio().AddDate(0, 0, 19)} // dia 20 do mês seguinte (Lei 8.036 art. 15)
+	d := 7
+	if m >= fgtsDigital {
+		d = 20
+	}
+	return chaveFGTS{m.String(), (m + 1).inicio().AddDate(0, 0, d-1)}
 }
 
 // fgts são os depósitos de 8% sobre as parcelas com FGTS (Súm. 63) e a multa sobre eles.

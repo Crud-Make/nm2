@@ -30,7 +30,7 @@ func TestReflexosPelaMediaFisica(t *testing.T) {
 		{"reflexo_decimo_terceiro", "2024-13", "90.00"},  // 5 meses, média 12 h; 6/12 com a projeção do aviso até 03/07
 		{"reflexo_ferias", "2024-05", "240.00"},          // 12 h × 15 × 12/12 × 4/3, indenizadas
 		{"reflexo_aviso_previo", "2024-05", "198.00"},    // 12 h × 15 × 33/30
-		{"fgts_jornada", "2023-12", "22.80"},             // 8% de (180 do mês + 105 do 13º), vence 20/01/2024
+		{"fgts_jornada", "2023-12", "22.80"},             // 8% de (180 do mês + 105 do 13º), vence 07/01/2024
 		{"fgts_jornada", "2024-05", "37.44"},             // 8% de 180 (mês) + 8% de (90 + 198) na rescisão
 		{"multa_fgts_jornada", "2024-05", "81.70"},       // 40% de 204,24
 	}
@@ -48,8 +48,11 @@ func TestReflexosPelaMediaFisica(t *testing.T) {
 		t.Errorf("aviso indenizado: %+v", a)
 	}
 	for _, x := range ps {
-		if x.Rubrica == "fgts_jornada" && x.Competencia == "2023-12" && !x.Vencimento.Equal(data("2024-01-20")) {
-			t.Errorf("FGTS de 12/2023 vence dia 20 (Lei 8.036 art. 15): %s", x.Vencimento)
+		if x.Rubrica == "fgts_jornada" && x.Competencia == "2023-12" && !x.Vencimento.Equal(data("2024-01-07")) {
+			t.Errorf("FGTS de 12/2023 vence dia 7 (antes do FGTS Digital): %s", x.Vencimento)
+		}
+		if x.Rubrica == "fgts_jornada" && x.Competencia == "2024-02" && !x.Vencimento.Equal(data("2024-03-20")) {
+			t.Errorf("FGTS de 02/2024 vence dia 20 (FGTS Digital): %s", x.Vencimento)
 		}
 	}
 }
