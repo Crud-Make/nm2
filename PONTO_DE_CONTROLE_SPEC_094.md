@@ -2141,3 +2141,30 @@ merge (do Thiago), o deploy, a chave do histórico, a carga, as permissões, o p
 
 As correções autorizadas estão concluídas, verificadas, com commit e push. O PR #729 está pronto para a revisão do
 Tiago e continua rascunho. Não houve merge, deploy, produção nem dado real.
+
+## 32. Etapa encerrada; continuidade com o Tiago (21/12/2026)
+
+O Thiago (21/12/2026) encerrou a etapa de desenvolvimento da consulta estruturada do CACO e autorizou tirar o PR #729
+do rascunho para a revisão técnica do Tiago. **A partir de agora a implantação fica com o Tiago.** Não há correção,
+avaliação, teste pago nem melhoria nova. Merge, deploy e produção continuam dependendo de autorização.
+
+### Pendências técnicas e de segurança para o Tiago
+
+| # | Pendência | O que fazer |
+|---|---|---|
+| 1 | **CI:** o job `segredos` (`.github/workflows/ci.yml`) falha em todos os pushes sem rodar: sem runner e sem passos. O gitleaks local, com o mesmo intervalo `origin/main..HEAD`, não acha nada. | Ver a configuração do GitHub Actions do repositório (cota de minutos ou runners) e rodar o CI de novo antes do merge |
+| 2 | **Exceções do gitleaks:** há 2 entradas no `.gitleaksignore`, um valor inventado de teste (commit `727346c8`) e a citação dele no ponto de controle (commit `73152508`) | Remover as duas depois do squash do PR #729 |
+| 3 | **Testes de replay:** `TestEvalCaco_ReplayFatosRodada2/3` falham por 5 itens da régua do avaliador (seção 27). Não é vazamento nem contagem errada. | Decidir se a régua muda ou se fica como limitação conhecida, sem flexibilizar o critério para aprovar |
+| 4 | **Dados ao modelo externo:** no uso, o CACO manda ao modelo o resultado que a pessoa vê (rótulos, títulos, nomes). **O envio de dados reais de clientes não foi autorizado.** | Antes de ligar para clientes, escolher a alternativa no `docs/specs/094-anexo-dados-ao-modelo.md`. O piloto vai sem dado de cliente (alternativa E), e para clientes entra a B (pseudônimo), com spec própria. |
+| 5 | **Cópias com dados reais:** o relatório e o log da Fase 3, gerados antes da correção, estão anexados à sessão de nuvem e não puderam ser apagados | Ver com o Thiago o apagamento pela conta. No Windows, rodar `validar-573.ps1 -Limpar` |
+| 6 | **Chave de teste da Anthropic** | O Thiago confirma a revogação e a remoção do arquivo temporário |
+| 7 | **Migrations renumeradas para 0232–0238** | Conferir que nenhum ambiente aplicou a numeração antiga antes do merge |
+| 8 | **Duas specs 094** (esta e a de cálculos da `main`) | O Thiago decide se renomeia |
+| 9 | **Registro sanitizado** (1 dos 573) | Na carga real, o admin revisa e decide, com motivo |
+| 10 | **Fase 4** (seção 30) | Squash e merge, deploy desligado, `HISTORICO_HMAC_CHAVE` no ambiente, carga, permissões, piloto, reversão |
+| 11 | **Limitações conhecidas** (seções 27, 29 e 31) | Para tratar no futuro, nenhuma impeditiva |
+
+### Situação final
+
+O PR #729 está pronto para revisão, fora do rascunho. O último commit desta etapa é o desta seção. Não houve merge,
+deploy, produção nem dado real enviado ao modelo.
