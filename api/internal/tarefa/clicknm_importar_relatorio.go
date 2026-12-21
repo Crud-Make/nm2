@@ -18,6 +18,9 @@ type falhaImportacao struct {
 	IDExterno string `json:"idExterno"`
 	Nome      string `json:"nome,omitempty"`
 	Motivo    string `json:"motivo"`
+	// TarefaIDExterno e Tamanho vão nas falhas de anexo (spec 096, item 14).
+	TarefaIDExterno string `json:"tarefaIdExterno,omitempty"`
+	Tamanho         int64  `json:"tamanho,omitempty"`
 }
 
 // pessoaSemPar é a pessoa do ClickUp sem e-mail igual na equipe.
@@ -40,6 +43,7 @@ type relatorioImportacao struct {
 	PessoasSemPar []pessoaSemPar                `json:"pessoasSemPar"`
 	CamposSemPar  []campoSemPar                 `json:"camposSemPar"`
 	Automacoes    []string                      `json:"automacoes"`
+	Vinculos      *vinculosImportacao           `json:"vinculos,omitempty"`
 }
 
 func novoRelatorio() *relatorioImportacao {

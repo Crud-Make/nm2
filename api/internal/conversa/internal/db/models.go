@@ -1308,6 +1308,7 @@ type Importaco struct {
 	ConcluidaEm       pgtype.Timestamptz
 	CriadaEm          pgtype.Timestamptz
 	AtualizadaEm      pgtype.Timestamptz
+	IndexarNoCaco     bool
 }
 
 type ImportacoesMapa struct {

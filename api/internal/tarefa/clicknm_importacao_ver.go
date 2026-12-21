@@ -24,6 +24,7 @@ type Importacao struct {
 	Estado        string              `json:"estado"`
 	Motivo        string              `json:"motivo,omitempty"`
 	TemToken      bool                `json:"temToken"`
+	IndexarNoCaco bool                `json:"indexarNoCaco"`
 	Progresso     progressoImportacao `json:"progresso"`
 	Relatorio     json.RawMessage     `json:"relatorio,omitempty"`
 	CriadaEm      time.Time           `json:"criadaEm"`
@@ -35,7 +36,7 @@ type Importacao struct {
 func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	im := Importacao{
 		ID: l.ID.String(), Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, Estado: l.Estado,
-		Motivo: l.Motivo.String, TemToken: l.TemToken, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
+		Motivo: l.Motivo.String, TemToken: l.TemToken, IndexarNoCaco: l.IndexarNoCaco, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
 		ConcluidaEm: instante(l.ConcluidaEm),
 	}
 	if len(relatorio) > 0 && string(relatorio) != "null" {
@@ -63,7 +64,7 @@ func buscarImportacao(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID) (I
 	return importacaoDe(db.ListarImportacoesRow{
 		ID: l.ID, Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, TemToken: l.TemToken,
 		Estado: l.Estado, Motivo: l.Motivo, Progresso: l.Progresso, IniciadaEm: l.IniciadaEm, ConcluidaEm: l.ConcluidaEm,
-		CriadaEm: l.CriadaEm,
+		CriadaEm: l.CriadaEm, IndexarNoCaco: l.IndexarNoCaco,
 	}, l.Relatorio), nil
 }
 

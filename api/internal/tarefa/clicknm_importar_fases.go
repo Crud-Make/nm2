@@ -17,6 +17,8 @@ const (
 	faseComentarios = "comentarios"
 	faseTempo       = "tempo"
 	faseMetas       = "metas"
+	faseVinculos    = "vinculos"
+	faseDocs        = "docs"
 	faseFim         = "fim"
 )
 
@@ -41,6 +43,8 @@ type cursorImportacao struct {
 	Desde  int64  `json:"desde,omitempty"`
 	Pastas bool   `json:"pastas,omitempty"`
 	Meta   string `json:"meta,omitempty"`
+	// Tarefa é o último id externo de tarefa que a fase vinculos tratou (spec 096, item 8).
+	Tarefa string `json:"tarefa,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -76,6 +80,10 @@ type execucao struct {
 	membros []string
 	// metas são os goals do workspace (soltos e das pastas), lidos uma vez por rodada na fase de metas.
 	metas *metasDoClickUp
+	// pasta é a porta da pasta do cliente (spec 096); nil não liga nada.
+	pasta PastaDoCliente
+	// indexar é importacoes.indexar_no_caco: só com ele algo vai para a memória do Caco.
+	indexar bool
 }
 
 // somarTotal soma ao total do tipo o que a fase acabou de descobrir no ClickUp.
