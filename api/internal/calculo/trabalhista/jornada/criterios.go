@@ -35,8 +35,8 @@ func (p *pedido) criteriosFixos() {
 	p.criterio("jornada.fgts", "FGTS sobre as parcelas", "8% sobre as parcelas com FGTS; multa de 40% (20% no acordo e na culpa recíproca)",
 		"Lei 8.036 arts. 15 e 18 §§ 1º e 2º; Súm. 63 TST; CLT 484-A I \"b\" e Súm. 305 TST"+naoConferido, true)
 	p.criterio("jornada.vencimento", "Época própria",
-		"parcela mensal: 1º dia do mês seguinte; 13º: 20/12; rescisórias: dispensa + 10 dias; FGTS: dia 20 do mês seguinte",
-		"Súm. 381 TST; CLT 477 §6º; Lei 8.036 art. 15; 13º em 20/12: Lei 4.749/65 art. 1º"+naoConferido, true)
+		"parcela mensal: 1º dia do mês seguinte; 13º: 20/12; rescisórias: dispensa + 10 dias; FGTS: dia 7 do mês seguinte, dia 20 a partir da competência 02/2024 (FGTS Digital)",
+		"Súm. 381 TST; CLT 477 §6º; Lei 8.036 art. 15; Lei 14.438/2022 art. 19; início do FGTS Digital e 13º em 20/12 (Lei 4.749/65 art. 1º)"+naoConferido, true)
 }
 
 var rotuloReflexoDSR = map[string]string{
