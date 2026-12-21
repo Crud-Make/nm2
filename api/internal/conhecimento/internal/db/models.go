@@ -188,6 +188,15 @@ type BaremaSemeado struct {
 	CriadoEm pgtype.Timestamptz
 }
 
+type BasesCanalConhecimento struct {
+	TenantID     pgtype.UUID
+	Chave        string
+	FonteID      pgtype.UUID
+	HashConteudo string
+	AtualizadoEm pgtype.Timestamptz
+	TokenID      pgtype.UUID
+}
+
 type BiMensagensLida struct {
 	TenantID   pgtype.UUID
 	MensagemID pgtype.UUID
@@ -2496,6 +2505,17 @@ type TiposTarefa struct {
 	Nome     string
 	Icone    pgtype.Text
 	CriadoEm pgtype.Timestamptz
+}
+
+type TokensCanalConhecimento struct {
+	TenantID   pgtype.UUID
+	ID         pgtype.UUID
+	Nome       string
+	Hash       []byte
+	CriadoPor  pgtype.UUID
+	CriadoEm   pgtype.Timestamptz
+	RevogadoEm pgtype.Timestamptz
+	UsadoEm    pgtype.Timestamptz
 }
 
 type TravasTurno struct {
