@@ -61,6 +61,9 @@ func TestSecurityGateComSessao(t *testing.T) {
 					}
 				}
 			}
+			if op.Auth == "chave-canal" {
+				conferirChaveCanalMorta(t, pool, h, op)
+			}
 			conferirRajada(t, pool, h, op)
 		})
 	}
@@ -97,6 +100,10 @@ func conferirRajada(t *testing.T, pool *pgxpool.Pool, h http.Handler, op operaca
 		t.Fatalf("rate-limit %q não começa pelo máximo", op.Limites.RateLimit)
 	}
 	maximo, _ := strconv.Atoi(achado[1]) // a regexp só aceita dígitos
+	if op.Auth == "chave-canal" {
+		conferirRajadaCanal(t, pool, h, op, maximo)
+		return
+	}
 	var cookie *http.Cookie
 	if op.Auth == "sessao" {
 		cookie = criarLogado(t, pool, h, sessao.Admin).cookie

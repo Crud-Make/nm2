@@ -8,6 +8,7 @@ info:
 components:
   securitySchemes:
     sessao: { type: apiKey, in: cookie, name: __Host-nm_sessao }
+    chaveCanal: { type: http, scheme: bearer, description: "Chave do canal de conhecimento (decisão 034)" }
   schemas:
     CacoAvaliacao:
       type: object
@@ -2881,6 +2882,80 @@ components:
         tituloEsperado: { type: string, description: título da tarefa importada do ClickUp (titulo_diferente) }
         tituloNoTrecho: { type: string, description: título do cabeçalho do trecho (titulo_diferente) }
         outrasFontes: { type: array, items: { type: string }, description: fontes com o mesmo conteúdo (duplicado) }
+    NovaChaveCanal:
+      type: object
+      additionalProperties: false
+      required: [nome]
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 80 }
+    ChaveCanal:
+      type: object
+      required: [id, nome, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        nome: { type: string }
+        criadaEm: { type: string, format: date-time }
+        usadaEm: { type: string, format: date-time, nullable: true }
+        revogadaEm: { type: string, format: date-time, nullable: true }
+    ChaveCanalCriada:
+      allOf:
+        - { $ref: "#/components/schemas/ChaveCanal" }
+        - type: object
+          required: [segredo]
+          properties:
+            segredo: { type: string, description: "nmcc_...; aparece só aqui" }
+    ListaChavesCanal:
+      type: object
+      required: [itens]
+      properties:
+        itens: { type: array, items: { $ref: "#/components/schemas/ChaveCanal" } }
+    EnvioBaseCanal:
+      type: object
+      additionalProperties: false
+      required: [nome, texto, sha256]
+      properties:
+        nome: { type: string, minLength: 1, maxLength: 120 }
+        texto: { type: string, minLength: 1 }
+        sha256: { type: string, pattern: "^[0-9a-f]{64}$" }
+        restritaDirecao: { type: boolean, default: false }
+        areas: { type: array, items: { type: string }, maxItems: 20 }
+    BaseCanal:
+      type: object
+      required: [chave, nome, fonteId, sha256, estado, atualizadaEm]
+      properties:
+        chave: { type: string }
+        nome: { type: string }
+        fonteId: { type: string, format: uuid }
+        sha256: { type: string }
+        estado: { type: string, enum: [indexando, pronta, falha, arquivada] }
+        trechos: { type: integer }
+        alterada: { type: boolean }
+        atualizadaEm: { type: string, format: date-time }
+    ListaBasesCanal:
+      type: object
+      required: [itens]
+      properties:
+        itens: { type: array, items: { $ref: "#/components/schemas/BaseCanal" } }
+    ConsultaCanal:
+      type: object
+      additionalProperties: false
+      required: [pergunta]
+      properties:
+        pergunta: { type: string, minLength: 3, maxLength: 500 }
+    ResultadoConsultaCanal:
+      type: object
+      required: [trechos]
+      properties:
+        trechos:
+          type: array
+          items:
+            type: object
+            required: [chave, fonte, conteudo, nota]
+            properties:
+              chave: { type: string }
+              fonte: { type: string }
+              conteudo: { type: string }
+              nota: { type: number }
     ValidacaoFragmentos:
       type: object
       description: validação dos trechos do acervo no backend (spec 091); só contagens e exemplos mascarados
@@ -17059,6 +17134,189 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/canal/chaves:
+    get:
+      operationId: listarChavesCanal
+      summary: "Lista as chaves do canal do Claude, sem o segredo (spec 095)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a chave do canal é segredo; só o admin gera, vê uma vez e revoga"
+      responses:
+        "200":
+          description: Chaves do canal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListaChavesCanal" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+    post:
+      operationId: criarChaveCanal
+      summary: "Gera uma chave do canal do Claude; o segredo aparece só nesta resposta (spec 095)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a chave do canal é segredo; só o admin gera, vê uma vez e revoga"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NovaChaveCanal" }
+      responses:
+        "201":
+          description: Chave criada
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ChaveCanalCriada" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /v1/conhecimento/canal/chaves/{id}:
+    delete:
+      operationId: revogarChaveCanal
+      summary: "Revoga uma chave do canal; a próxima chamada com ela dá 401 (spec 095)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a chave do canal é segredo; só o admin gera, vê uma vez e revoga"
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+      responses:
+        "204": { description: Revogada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /v1/conhecimento/canal/bases:
+    get:
+      operationId: listarBasesCanal
+      summary: "Lista as bases que chegaram pelo canal, com o estado da indexação, para o admin (spec 095)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "a chave do canal é segredo; só o admin gera, vê uma vez e revoga"
+      responses:
+        "200":
+          description: Bases do canal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListaBasesCanal" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /v1/conhecimento/canal/servico/bases:
+    get:
+      operationId: listarBasesCanalServico
+      summary: "Lista as bases do canal com o estado da indexação, para o Claude conferir (spec 095)"
+      security: [{ chaveCanal: [] }]
+      x-auth: chave-canal
+      x-papel: nenhum
+      x-tenant: chave-canal
+      x-limites: { rate-limit: "30/min por chave", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "rota de máquina do Claude (spec 095); o CACO já consulta a base pela busca dele"
+      responses:
+        "200":
+          description: Bases do canal
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ListaBasesCanal" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /v1/conhecimento/canal/servico/bases/{chave}:
+    put:
+      operationId: enviarBaseCanal
+      summary: "Grava ou atualiza uma base aprovada como material interno e enfileira a indexação (spec 095)"
+      security: [{ chaveCanal: [] }]
+      x-auth: chave-canal
+      x-papel: nenhum
+      x-tenant: chave-canal
+      x-limites: { rate-limit: "30/min por chave", corpo-max: 2097152 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "rota de máquina do Claude (spec 095); o CACO já consulta a base pela busca dele"
+      parameters:
+        - { name: chave, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9._-]{2,79}$" } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EnvioBaseCanal" }
+      responses:
+        "200":
+          description: Base gravada (alterada indica nova versão)
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BaseCanal" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+    delete:
+      operationId: arquivarBaseCanal
+      summary: "Arquiva a base do canal; ela sai da busca do CACO (spec 095)"
+      security: [{ chaveCanal: [] }]
+      x-auth: chave-canal
+      x-papel: nenhum
+      x-tenant: chave-canal
+      x-limites: { rate-limit: "30/min por chave", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "rota de máquina do Claude (spec 095); o CACO já consulta a base pela busca dele"
+      parameters:
+        - { name: chave, in: path, required: true, schema: { type: string, pattern: "^[a-z0-9][a-z0-9._-]{2,79}$" } }
+      responses:
+        "204": { description: Arquivada }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
+  /v1/conhecimento/canal/servico/consulta:
+    post:
+      operationId: consultarCanal
+      summary: "Roda a busca do CACO, como membro da equipe sem direção, só nas fontes do canal (spec 095)"
+      security: [{ chaveCanal: [] }]
+      x-auth: chave-canal
+      x-papel: nenhum
+      x-tenant: chave-canal
+      x-limites: { rate-limit: "30/min por chave", corpo-max: 4096 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: "rota de máquina do Claude (spec 095); o CACO já consulta a base pela busca dele"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ConsultaCanal" }
+      responses:
+        "200":
+          description: Trechos recuperados
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResultadoConsultaCanal" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/Problema" }
   /v1/agentes/{papel}/fontes-conhecimento:
     parameters:
       - { name: papel, in: path, required: true, schema: { type: string, description: "atendimento ou id de agente criado (spec 029)", pattern: "^(atendimento|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$" } }

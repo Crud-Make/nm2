@@ -159,8 +159,10 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
+  AND (NOT $8::boolean OR f.id IN (
+      SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $2))
 ORDER BY t.embedding <=> $1::text::vector
-LIMIT $8
+LIMIT $9
 `
 
 type BuscarTrechosParams struct {
@@ -171,6 +173,7 @@ type BuscarTrechosParams struct {
 	ClienteID       pgtype.UUID
 	Direcao         bool
 	Areas           []string
+	SoCanal         bool
 	K               int32
 }
 
@@ -181,6 +184,7 @@ type BuscarTrechosRow struct {
 	Nota      float32
 }
 
+// so_canal: só as fontes que chegaram pelo canal do Claude (spec 095, consulta de conferência).
 // Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 // Sem corte por limiar: o código corta e guarda a melhor nota.
 func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([]BuscarTrechosRow, error) {
@@ -192,6 +196,7 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 		arg.ClienteID,
 		arg.Direcao,
 		arg.Areas,
+		arg.SoCanal,
 		arg.K,
 	)
 	if err != nil {
@@ -284,7 +289,7 @@ func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLit
 
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($9::text),
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($10::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
@@ -303,9 +308,11 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($5::uuid IS NULL OR f.cliente_id = $5::uuid)
   AND ($6::boolean OR NOT f.restrita_direcao)
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
+  AND (NOT $8::boolean OR f.id IN (
+      SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $2))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
-LIMIT $8
+LIMIT $9
 `
 
 type BuscarTrechosPorPalavraParams struct {
@@ -316,6 +323,7 @@ type BuscarTrechosPorPalavraParams struct {
 	ClienteID       pgtype.UUID
 	Direcao         bool
 	Areas           []string
+	SoCanal         bool
 	K               int32
 	Pergunta        string
 }
@@ -339,6 +347,7 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 		arg.ClienteID,
 		arg.Direcao,
 		arg.Areas,
+		arg.SoCanal,
 		arg.K,
 		arg.Pergunta,
 	)
@@ -428,6 +437,38 @@ func (q *Queries) BuscarTrechosPorTarefa(ctx context.Context, arg BuscarTrechosP
 			&i.FonteID,
 			&i.FonteNome,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const chavesDasFontesCanal = `-- name: ChavesDasFontesCanal :many
+SELECT b.chave, f.nome FROM bases_canal_conhecimento b
+JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
+WHERE b.tenant_id = $1 AND f.estado <> 'arquivada'
+`
+
+type ChavesDasFontesCanalRow struct {
+	Chave string
+	Nome  string
+}
+
+// Nome da fonte → chave da base, para a consulta devolver a chave de cada trecho.
+func (q *Queries) ChavesDasFontesCanal(ctx context.Context, tenantID pgtype.UUID) ([]ChavesDasFontesCanalRow, error) {
+	rows, err := q.db.Query(ctx, chavesDasFontesCanal, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ChavesDasFontesCanalRow
+	for rows.Next() {
+		var i ChavesDasFontesCanalRow
+		if err := rows.Scan(&i.Chave, &i.Nome); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -605,6 +646,47 @@ func (q *Queries) CriarFonte(ctx context.Context, arg CriarFonteParams) (FontesC
 	return i, err
 }
 
+const criarTokenCanal = `-- name: CriarTokenCanal :one
+
+INSERT INTO tokens_canal_conhecimento (tenant_id, nome, hash, criado_por)
+VALUES ($1, $2, $3, $4)
+RETURNING id, nome, criado_em, usado_em, revogado_em
+`
+
+type CriarTokenCanalParams struct {
+	TenantID  pgtype.UUID
+	Nome      string
+	Hash      []byte
+	CriadoPor pgtype.UUID
+}
+
+type CriarTokenCanalRow struct {
+	ID         pgtype.UUID
+	Nome       string
+	CriadoEm   pgtype.Timestamptz
+	UsadoEm    pgtype.Timestamptz
+	RevogadoEm pgtype.Timestamptz
+}
+
+// Canal do Claude (spec 095, decisão 034).
+func (q *Queries) CriarTokenCanal(ctx context.Context, arg CriarTokenCanalParams) (CriarTokenCanalRow, error) {
+	row := q.db.QueryRow(ctx, criarTokenCanal,
+		arg.TenantID,
+		arg.Nome,
+		arg.Hash,
+		arg.CriadoPor,
+	)
+	var i CriarTokenCanalRow
+	err := row.Scan(
+		&i.ID,
+		&i.Nome,
+		&i.CriadoEm,
+		&i.UsadoEm,
+		&i.RevogadoEm,
+	)
+	return i, err
+}
+
 const editarFonte = `-- name: EditarFonte :one
 UPDATE fontes_conhecimento
 SET nome = coalesce($1, nome), texto = coalesce($2, texto),
@@ -654,6 +736,48 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 		&i.Areas,
 	)
 	return i, err
+}
+
+const existeTokenCanal = `-- name: ExisteTokenCanal :one
+SELECT EXISTS (SELECT 1 FROM tokens_canal_conhecimento WHERE tenant_id = $1 AND id = $2)
+`
+
+type ExisteTokenCanalParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ExisteTokenCanal(ctx context.Context, arg ExisteTokenCanalParams) (bool, error) {
+	row := q.db.QueryRow(ctx, existeTokenCanal, arg.TenantID, arg.ID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
+const gravarBaseCanal = `-- name: GravarBaseCanal :exec
+INSERT INTO bases_canal_conhecimento (tenant_id, chave, fonte_id, hash_conteudo, token_id)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, chave) DO UPDATE
+SET fonte_id = excluded.fonte_id, hash_conteudo = excluded.hash_conteudo, token_id = excluded.token_id, atualizado_em = now()
+`
+
+type GravarBaseCanalParams struct {
+	TenantID     pgtype.UUID
+	Chave        string
+	FonteID      pgtype.UUID
+	HashConteudo string
+	TokenID      pgtype.UUID
+}
+
+func (q *Queries) GravarBaseCanal(ctx context.Context, arg GravarBaseCanalParams) error {
+	_, err := q.db.Exec(ctx, gravarBaseCanal,
+		arg.TenantID,
+		arg.Chave,
+		arg.FonteID,
+		arg.HashConteudo,
+		arg.TokenID,
+	)
+	return err
 }
 
 const gravarConsulta = `-- name: GravarConsulta :one
@@ -718,6 +842,31 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lerBaseCanal = `-- name: LerBaseCanal :one
+SELECT b.fonte_id, b.hash_conteudo, f.estado
+FROM bases_canal_conhecimento b
+JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
+WHERE b.tenant_id = $1 AND b.chave = $2
+`
+
+type LerBaseCanalParams struct {
+	TenantID pgtype.UUID
+	Chave    string
+}
+
+type LerBaseCanalRow struct {
+	FonteID      pgtype.UUID
+	HashConteudo string
+	Estado       string
+}
+
+func (q *Queries) LerBaseCanal(ctx context.Context, arg LerBaseCanalParams) (LerBaseCanalRow, error) {
+	row := q.db.QueryRow(ctx, lerBaseCanal, arg.TenantID, arg.Chave)
+	var i LerBaseCanalRow
+	err := row.Scan(&i.FonteID, &i.HashConteudo, &i.Estado)
+	return i, err
 }
 
 const lerFonte = `-- name: LerFonte :one
@@ -849,6 +998,54 @@ func (q *Queries) LimparFontesAgente(ctx context.Context, arg LimparFontesAgente
 	return err
 }
 
+const listarBasesCanal = `-- name: ListarBasesCanal :many
+SELECT b.chave, f.nome, b.fonte_id, b.hash_conteudo, f.estado, coalesce(v.trechos, 0)::integer AS trechos, b.atualizado_em
+FROM bases_canal_conhecimento b
+JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
+LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+WHERE b.tenant_id = $1
+ORDER BY b.atualizado_em DESC
+`
+
+type ListarBasesCanalRow struct {
+	Chave        string
+	Nome         string
+	FonteID      pgtype.UUID
+	HashConteudo string
+	Estado       string
+	Trechos      int32
+	AtualizadoEm pgtype.Timestamptz
+}
+
+// Uma linha por base, com o estado da fonte e os trechos da versão ativa; a mais recente primeiro.
+func (q *Queries) ListarBasesCanal(ctx context.Context, tenantID pgtype.UUID) ([]ListarBasesCanalRow, error) {
+	rows, err := q.db.Query(ctx, listarBasesCanal, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarBasesCanalRow
+	for rows.Next() {
+		var i ListarBasesCanalRow
+		if err := rows.Scan(
+			&i.Chave,
+			&i.Nome,
+			&i.FonteID,
+			&i.HashConteudo,
+			&i.Estado,
+			&i.Trechos,
+			&i.AtualizadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarFontes = `-- name: ListarFontes :many
 SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao, f.areas,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
@@ -961,6 +1158,45 @@ func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefr
 	return items, nil
 }
 
+const listarTokensCanal = `-- name: ListarTokensCanal :many
+SELECT id, nome, criado_em, usado_em, revogado_em FROM tokens_canal_conhecimento
+WHERE tenant_id = $1 ORDER BY criado_em DESC
+`
+
+type ListarTokensCanalRow struct {
+	ID         pgtype.UUID
+	Nome       string
+	CriadoEm   pgtype.Timestamptz
+	UsadoEm    pgtype.Timestamptz
+	RevogadoEm pgtype.Timestamptz
+}
+
+func (q *Queries) ListarTokensCanal(ctx context.Context, tenantID pgtype.UUID) ([]ListarTokensCanalRow, error) {
+	rows, err := q.db.Query(ctx, listarTokensCanal, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarTokensCanalRow
+	for rows.Next() {
+		var i ListarTokensCanalRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.CriadoEm,
+			&i.UsadoEm,
+			&i.RevogadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listarTrechosComPalavraDeCredencial = `-- name: ListarTrechosComPalavraDeCredencial :many
 SELECT t.conteudo, f.nome AS fonte_nome
 FROM trechos_conhecimento t
@@ -992,6 +1228,29 @@ func (q *Queries) ListarTrechosComPalavraDeCredencial(ctx context.Context, tenan
 		return nil, err
 	}
 	return items, nil
+}
+
+const marcarAcessoFonteCanal = `-- name: MarcarAcessoFonteCanal :exec
+UPDATE fontes_conhecimento SET restrita_direcao = $1, areas = $2::text[], atualizada_em = now()
+WHERE tenant_id = $3 AND id = $4 AND estado <> 'arquivada'
+`
+
+type MarcarAcessoFonteCanalParams struct {
+	Restrita bool
+	Areas    []string
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// O canal manda restrição à direção e áreas a cada envio; não reindexa.
+func (q *Queries) MarcarAcessoFonteCanal(ctx context.Context, arg MarcarAcessoFonteCanalParams) error {
+	_, err := q.db.Exec(ctx, marcarAcessoFonteCanal,
+		arg.Restrita,
+		arg.Areas,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const marcarAreas = `-- name: MarcarAreas :one
@@ -1101,6 +1360,25 @@ func (q *Queries) MarcarRestritaDirecao(ctx context.Context, arg MarcarRestritaD
 	return i, err
 }
 
+const revogarTokenCanal = `-- name: RevogarTokenCanal :execrows
+UPDATE tokens_canal_conhecimento SET revogado_em = now()
+WHERE tenant_id = $1 AND id = $2 AND revogado_em IS NULL
+`
+
+type RevogarTokenCanalParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Revogar de novo não muda a data: afeta 0 linhas, e o caso de uso confere se a chave existe.
+func (q *Queries) RevogarTokenCanal(ctx context.Context, arg RevogarTokenCanalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, revogarTokenCanal, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const temFontes = `-- name: TemFontes :one
 SELECT EXISTS (
     SELECT 1 FROM fontes_conhecimento f
@@ -1134,6 +1412,41 @@ func (q *Queries) TemFontes(ctx context.Context, arg TemFontesParams) (bool, err
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const travarBaseCanal = `-- name: TravarBaseCanal :exec
+SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text || '/' || $2::text, 95))
+`
+
+type TravarBaseCanalParams struct {
+	TenantID pgtype.UUID
+	Chave    string
+}
+
+// Dois envios da mesma chave de base esperam um pelo outro: sem isso, os dois criariam fonte nova.
+func (q *Queries) TravarBaseCanal(ctx context.Context, arg TravarBaseCanalParams) error {
+	_, err := q.db.Exec(ctx, travarBaseCanal, arg.TenantID, arg.Chave)
+	return err
+}
+
+const usarTokenCanal = `-- name: UsarTokenCanal :one
+UPDATE tokens_canal_conhecimento SET usado_em = now()
+WHERE hash = $1 AND revogado_em IS NULL
+RETURNING tenant_id, id, criado_por
+`
+
+type UsarTokenCanalRow struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	CriadoPor pgtype.UUID
+}
+
+// Acha a chave não revogada pelo hash e marca o uso na mesma instrução; o tenant e o autor vêm da linha.
+func (q *Queries) UsarTokenCanal(ctx context.Context, hash []byte) (UsarTokenCanalRow, error) {
+	row := q.db.QueryRow(ctx, usarTokenCanal, hash)
+	var i UsarTokenCanalRow
+	err := row.Scan(&i.TenantID, &i.ID, &i.CriadoPor)
+	return i, err
 }
 
 const vincularFontesAgente = `-- name: VincularFontesAgente :execrows
