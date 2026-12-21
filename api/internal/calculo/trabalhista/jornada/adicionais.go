@@ -64,7 +64,7 @@ func (p *pedido) validarInsalubridade() error {
 	sm := in.Base != BaseSalarioBase
 	p.insal = &adicional{de: de, ate: ate, pct: rat(int64(in.Grau)), sobreSM: sm, rubrica: "adicional_insalubridade",
 		rotulo: "Adicional de insalubridade " + strconv.Itoa(in.Grau) + "%", fonte: "CLT art. 192"}
-	escolha, fonte := "salário mínimo do mês", "CLT art. 192; SV 4 STF; Rcl 6.266 MC"+naoConferido
+	escolha, fonte := "salário mínimo do mês", "CLT art. 192; SV 4 STF e Rcl 6.266 MC"+naoConferido
 	if !sm {
 		escolha, fonte = "salário-base", "trabalhista.md §8 item 10 (título ou norma)"
 	}
@@ -83,7 +83,7 @@ func (p *pedido) validarPericulosidade() error {
 	p.peric = &adicional{de: de, ate: ate, pct: rat(30), rubrica: "adicional_periculosidade",
 		rotulo: "Adicional de periculosidade 30%", fonte: "CLT art. 193 §1º; Súm. 191 TST"}
 	p.criterio("jornada.periculosidade", "Periculosidade", "30% do salário-base, sem gratificações",
-		"CLT art. 193 §1º; Súm. 191 TST"+naoConferido, true)
+		"CLT art. 193 §§ 1º e 2º; Súm. 191 I TST", true)
 	return nil
 }
 
