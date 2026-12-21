@@ -7,14 +7,16 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
 )
 
 // Classes da ausência de informação (rodada 2 do CACO, exigência do Thiago de 20/12/2026): campo inexistente, campo
 // vazio e registro não localizado começam por PrefixoSemInformacao; acesso negado é "Sem permissão:" e falha técnica
 // é "Falha técnica:" (devolver.go). O registro de espaço restrito sai igual ao inexistente: a frase não revela existência.
 const (
-	PrefixoCampoInexistente = PrefixoSemInformacao + "o campo "
-	FraseAcervo             = "Se esse dado estiver em algum documento, você pode perguntar ao acervo; não sei se ele está lá."
+	PrefixoCampoInexistente = fatos.PrefixoCampoInexistente
+	FraseAcervo             = fatos.FraseAcervo
 	// FraseNomeNaoConfirmado: sem fonte e só valores_dos_filtros; não ecoa o valor da pergunta, que pode ser injeção.
 	FraseNomeNaoConfirmado = PrefixoSemInformacao + "não confirmei nos registros o valor pedido; " +
 		"diga o nome exato do espaço, da lista ou do status para eu contar."
@@ -34,18 +36,17 @@ const (
 
 // FraseCampoInexistente diz que o campo não existe nos registros do ClickUp (campo não ecoável vira "pedido").
 func FraseCampoInexistente(campo string) string {
-	return PrefixoCampoInexistente + ecoado(campo, campoPedido) + " não existe nos registros do ClickUp."
+	return fatos.FraseCampoInexistente(ecoado(campo, campoPedido), origemRegistros)
 }
 
 // FraseCampoVazio diz que a tarefa existe, mas o campo está vazio no registro.
 func FraseCampoVazio(id, campo string) string {
-	return PrefixoSemInformacao + "a tarefa " + ecoado(id, "pedida") + " não tem " + ecoado(campo, "o dado pedido") +
-		" preenchido no registro."
+	return fatos.FraseCampoVazio("a tarefa "+ecoado(id, "pedida"), ecoado(campo, "o dado pedido"))
 }
 
 // FraseNaoLocalizado vale para a tarefa inexistente e para a de espaço que a pessoa não vê.
 func FraseNaoLocalizado(id string) string {
-	return PrefixoSemInformacao + "a tarefa " + ecoado(id, "pedida") + " não foi localizada nos registros que você pode ver."
+	return fatos.FraseNaoLocalizado("a tarefa "+ecoado(id, "pedida"), true)
 }
 
 // ecoado devolve o valor limpo e com até 60 runas quando ecoável (devolver.go); senão, o substituto.

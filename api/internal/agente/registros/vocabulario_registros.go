@@ -16,6 +16,8 @@ func vocabularioRegistros() fatos.Vocabulario {
 			historico.BaseHistorico: "na fotografia histórica do ClickUp",
 			historico.BaseAtual:     "na base atual do NM (tarefas de hoje)",
 		},
+		NomesBase: map[string]string{historico.BaseHistorico: "base histórica", historico.BaseAtual: "base atual"},
+		Origem:    origemRegistros,
 		Dimensoes: dimensoesRegistros,
 		Campos:    camposRegistros,
 		Feminino:  femininoRegistros,
@@ -75,3 +77,6 @@ var femininoRegistros = map[string]bool{
 	"prioridade": true, "situacaoResponsaveis": true, "situacaoPrazo": true, "situacao_prazo": true,
 	"validacaoOperacional": true, "validacao_operacional": true, "categoria": true, "causa": true,
 }
+
+// origemRegistros entra na frase de campo inexistente ("não existe nos registros do ClickUp").
+const origemRegistros = "do ClickUp"
