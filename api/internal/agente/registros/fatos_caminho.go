@@ -34,18 +34,20 @@ func (a *Agente) responderFatos(ctx context.Context, p equipe.Pedido) (equipe.Re
 	pedido := equipe.Pedir(promptFatos, append(Ferramentas(p.Quem.Papel), fatos.FerramentaResponder), p)
 	fim := fatos.FerramentaResponder.Nome
 	texto, entrada, uso, usadas, err := equipe.LacoAte(ctx, a.modelo, pedido, chamar, equipe.MaxPassos, fim)
+	novaTentativa := false
 	for i := 0; err == nil && len(t.evs) == 0 && i < maxNovasTentativas; i++ {
 		pedido.Mensagens = comInstrucao(pedido.Mensagens, texto)
 		var u ia.Uso
 		var us []string
 		texto, entrada, u, us, err = equipe.LacoAte(ctx, a.modelo, pedido, chamar, equipe.MaxPassos, fim)
-		uso = somarUso(uso, u)
-		usadas = juntar(usadas, us)
+		uso, usadas, novaTentativa = somarUso(uso, u), juntar(usadas, us), true
 	}
 	r := equipe.Resposta{Ferramentas: usadas, Uso: uso}
-	if err != nil {
+	if err != nil && (!novaTentativa || len(t.evs) > 0) {
 		return r, err
 	}
+	// a nova tentativa que falha sem nenhuma consulta é a mesma falta de consulta: nunca erro nem ausência concluída
+	t.evs = comRecusaDoRastreio(t.evs, p.Quem.Papel, p.Mensagens)
 	if len(t.evs) == 0 {
 		anotarResponder(ctx, nil, 0, "sem_evidencia")
 		r.Texto = FraseFalhaSemConsulta
@@ -75,6 +77,9 @@ func (a *Agente) chamadorFatos(p equipe.Pedido, t *turnoFatos) func(context.Cont
 		if permissoesMudaram(res) {
 			clear(f.resultados)
 			t.invalidar()
+		}
+		if instrucaoAoModelo(res) {
+			return res // pedido de correção ao modelo: não houve consulta, não vira evidência
 		}
 		e := evidenciaDe(len(t.evs)+1, c.Nome, c.Entrada, res)
 		e.Avisos = juntar(e.Avisos, av)
@@ -118,6 +123,7 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}
 	}
+	t.evs = comAcervo(t.evs, entrada)
 	voc := vocabularioRegistros()
 	semente := sementeDe(p.Mensagens)
 	texto, an2 := fatos.Compor(t.evs, resp, voc, fatos.Opcoes{Admin: p.Quem.Papel == sessao.Admin, Semente: semente,

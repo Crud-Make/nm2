@@ -143,10 +143,11 @@ func TestAdversarioFatos_Prazo_ViradaDeDiaUTC(t *testing.T) { // item 5: 23:30 e
 	a := comPrazos(t, map[string]any{"c01": "03/10/2026 11:30 PM (America/Sao_Paulo)", "c09": "03/20/2026 12:00 AM (America/Sao_Paulo)"})
 	got, _ := a.perguntar(t, a.atendente, "prazos da c01 e da c09?", chamar(ListarRegistros.Nome, listarIDs("c01", "c09")),
 		comCampos([]string{"prazo"}, 1))
-	if l := linhaDoFato(got, "c01"); !strings.Contains(l, "10/03/2026") || !strings.Contains(l, "23:30") || strings.Contains(l, "11/03") {
+	// "- c01 " e "- c09 ": o cabeçalho da lista ("Tarefas com ID c01 ou c09…") também contém os IDs e não é a linha do item.
+	if l := linhaDoFato(got, "- c01 "); !strings.Contains(l, "10/03/2026") || !strings.Contains(l, "23:30") || strings.Contains(l, "11/03") {
 		t.Fatalf("a virada de dia em UTC mudou a data de Brasília:\n%s", got)
 	}
-	if l := linhaDoFato(got, "c09"); !strings.Contains(l, "20/03/2026") || strings.Contains(l, "00:00") || strings.Contains(l, "19/03") {
+	if l := linhaDoFato(got, "- c09 "); !strings.Contains(l, "20/03/2026") || strings.Contains(l, "00:00") || strings.Contains(l, "19/03") {
 		t.Fatalf("meia-noite em Brasília saiu com hora ou no dia anterior:\n%s", got)
 	}
 }

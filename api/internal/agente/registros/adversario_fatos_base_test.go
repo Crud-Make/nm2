@@ -89,7 +89,8 @@ func TestAdversarioFatos_Partes_RastreioNegadoComContagem(t *testing.T) { // ite
 	if !strings.Contains(got, frasePermRastreio) {
 		t.Fatalf("sem a recusa do rastreio:\n%s", got)
 	}
-	if strings.Contains(got, sha[:8]) || strings.Contains(got, " · fotografia ") {
+	// "fotografia validada em" vai a todo papel no rodapé (rastreio.go:84); restrito é "fotografia <hash>" e o sha.
+	if strings.Contains(got, sha[:8]) || strings.Contains(strings.ReplaceAll(got, " · fotografia validada em", ""), " · fotografia ") {
 		t.Fatalf("o rastreio restrito vazou:\n%s", got)
 	}
 	semRodapeDe(t, got, 2)
