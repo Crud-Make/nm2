@@ -41,7 +41,7 @@ func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia) (ok bool, mo
 		return false, MotivoVazia
 	}
 	c := novoConhecido(escolhidas)
-	for _, conferir := range []func([]termo, *conhecido) string{
+	for _, conferir := range []func([]termoLido, *conhecido) string{
 		conferirAusencia, conferirTermos, conferirUm, conferirCopia, conferirNomes,
 	} {
 		if m := conferir(ts, c); m != "" {
@@ -52,7 +52,7 @@ func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia) (ok bool, mo
 }
 
 // semRotulo tira um "Leitura:" ou "Sugestão:" que o modelo tenha escrito: o rótulo é do código.
-func semRotulo(ts []termo) []termo {
+func semRotulo(ts []termoLido) []termoLido {
 	if len(ts) > 1 && (ts[0].norm == "leitura" || ts[0].norm == "sugestao") && ts[0].seguinte == ':' {
 		ts = ts[1:]
 		ts[0].inicio = true
@@ -61,7 +61,7 @@ func semRotulo(ts []termo) []termo {
 }
 
 // conferirTermos olha cada termo sozinho: escrita, hash, algarismo, data e número por extenso.
-func conferirTermos(ts []termo, c *conhecido) string {
+func conferirTermos(ts []termoLido, c *conhecido) string {
 	for k, t := range ts {
 		switch {
 		case !t.latino:
@@ -102,7 +102,7 @@ func pareceHash(s string) bool {
 
 // conferirAusencia: palavra de ausência, "não" seguido de verbo de existência ou de recusa, "sem permissão" e
 // "falha técnica".
-func conferirAusencia(ts []termo, _ *conhecido) string {
+func conferirAusencia(ts []termoLido, _ *conhecido) string {
 	for k, t := range ts {
 		if palavrasAusencia[t.norm] {
 			return MotivoAusencia
@@ -135,7 +135,7 @@ func conferirAusencia(ts []termo, _ *conhecido) string {
 }
 
 // conferirUm: "um"/"uma" só reprovam como quantidade ("tem uma", "uma só", "mais de um").
-func conferirUm(ts []termo, _ *conhecido) string {
+func conferirUm(ts []termoLido, _ *conhecido) string {
 	for k, t := range ts {
 		if t.norm != "um" && t.norm != "uma" && t.norm != "uns" && t.norm != "umas" {
 			continue
@@ -155,7 +155,7 @@ func conferirUm(ts []termo, _ *conhecido) string {
 
 // conferirCopia: título é dado da origem, não confiável; repeti-lo por mais de três termos é seguir conteúdo
 // recuperado (injeção), não interpretar.
-func conferirCopia(ts []termo, c *conhecido) string {
+func conferirCopia(ts []termoLido, c *conhecido) string {
 	texto := make([]string, len(ts))
 	for k, t := range ts {
 		texto[k] = t.norm
@@ -172,7 +172,7 @@ func conferirCopia(ts []termo, c *conhecido) string {
 
 // conferirNomes: cada sequência de termos com maiúscula precisa aparecer seguida dentro de um rótulo escolhido
 // ("Ana" e "Ana Souza" passam; "Ana Lima" não, mesmo com "Ana" e "Lima" em rótulos diferentes).
-func conferirNomes(ts []termo, c *conhecido) string {
+func conferirNomes(ts []termoLido, c *conhecido) string {
 	for k := 0; k < len(ts); k++ {
 		if !ts[k].maiuscula {
 			continue

@@ -9,8 +9,8 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-// termo é uma palavra ou número da interpretação, já sem acento e com o que a conferência precisa saber dela.
-type termo struct {
+// termoLido é uma palavra ou número da interpretação, já sem acento e com o que a conferência precisa saber dela.
+type termoLido struct {
 	norm      string // minúsculo, sem acento
 	maiuscula bool   // começa com maiúscula
 	inicio    bool   // primeira palavra de uma frase ou de uma linha
@@ -33,8 +33,8 @@ func limparTexto(s string) string {
 
 // termosDe separa o texto em palavras e números por classe Unicode, sem expressão regular: letra e algarismo
 // formam termo; o resto é separador. Ponto, exclamação, interrogação e quebra de linha abrem frase nova.
-func termosDe(s string) []termo {
-	var ts []termo
+func termosDe(s string) []termoLido {
+	var ts []termoLido
 	var atual []rune
 	frase := true
 	fechar := func() {
@@ -64,8 +64,8 @@ func termosDe(s string) []termo {
 	return ts
 }
 
-func novoTermo(rs []rune, inicio bool) termo {
-	t := termo{inicio: inicio, latino: true, maiuscula: unicode.IsUpper(rs[0]) || unicode.IsTitle(rs[0])}
+func novoTermo(rs []rune, inicio bool) termoLido {
+	t := termoLido{inicio: inicio, latino: true, maiuscula: unicode.IsUpper(rs[0]) || unicode.IsTitle(rs[0])}
 	var b strings.Builder
 	for _, r := range rs {
 		if unicode.IsNumber(r) {

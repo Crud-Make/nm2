@@ -2,7 +2,6 @@ package fatos
 
 import "testing"
 
-func ptr(s string) *string { return &s }
 
 // evidenciasDeTeste usa os dados sintéticos de registros/ambiente_db_test.go: Ana Souza e Bruno Lima nas escolhidas,
 // Carla Dias fora; c10 traz a injeção no título.
