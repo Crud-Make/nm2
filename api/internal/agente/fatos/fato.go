@@ -16,20 +16,28 @@ type Resposta struct {
 	Interpretacao *Interpretacao
 }
 
-// Interpretacao é a leitura ou a sugestão do modelo: sem dado, só referências aos fatos.
+// Interpretacao é a leitura ou a sugestão que o modelo escolhe; o texto é do código, a partir da evidência Fonte.
 type Interpretacao struct {
-	Tipo  string // leitura, sugestao
-	Texto string
+	Modelo   string // Modelo*
+	Fonte    int    // o [n] da evidência que a sustenta; tem de estar entre as Fontes da resposta
+	Registro string // ID do item (modelos de item)
+	Campo    string // chave do campo no Vocabulario (modelos de item)
 }
 
-// Atos e tipos de interpretação.
+// Atos.
 const (
 	AtoResponder  = "responder"
 	AtoEsclarecer = "esclarecer"
 	AtoRecusar    = "recusar"
+)
 
-	InterpretacaoLeitura  = "leitura"
-	InterpretacaoSugestao = "sugestao"
+// Modelos de interpretação: neutros de domínio; um domínio novo ganha modelos nesta mesma tabela.
+const (
+	ModeloConcentracao    = "concentracao"     // Leitura
+	ModeloEquilibrio      = "equilibrio"       // Leitura
+	ModeloRedistribuir    = "redistribuir"     // Sugestão
+	ModeloPreencherCampo  = "preencher_campo"  // Sugestão
+	ModeloAcompanharPrazo = "acompanhar_prazo" // Sugestão
 )
 
 // Anotacao registra o que o código descartou ou decidiu na composição (auditoria, sem dado pessoal).

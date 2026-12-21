@@ -47,9 +47,12 @@ func novoAmbienteFatos(t *testing.T) *ambiente {
 	return a
 }
 
+// interpFalsa é a interpretação no esquema dos modelos: o modelo escolhe, o código escreve a frase.
 type interpFalsa struct {
-	Tipo  string `json:"tipo"`
-	Texto string `json:"texto"`
+	Modelo   string `json:"modelo"`
+	Fonte    int    `json:"fonte"`
+	Registro string `json:"registro,omitempty"`
+	Campo    string `json:"campo,omitempty"`
 }
 
 // respFalsa é o JSON que o modelo falso manda pela ferramenta responder (esquema da 036, seção d).
@@ -72,8 +75,12 @@ func respondeFontes(fontes ...int) passo {
 	return responder(respFalsa{Ato: "responder", Fontes: fontes})
 }
 
-func comInterp(tipo, txt string, fontes ...int) passo {
-	return responder(respFalsa{Ato: "responder", Fontes: fontes, Interpretacao: &interpFalsa{Tipo: tipo, Texto: txt}})
+// comInterp responde com as fontes e a interpretação i; sem Fonte, i aponta para a primeira.
+func comInterp(i interpFalsa, fontes ...int) passo {
+	if i.Fonte == 0 && len(fontes) > 0 {
+		i.Fonte = fontes[0]
+	}
+	return responder(respFalsa{Ato: "responder", Fontes: fontes, Interpretacao: &i})
 }
 
 func comCampos(campos []string, fontes ...int) passo {

@@ -15,8 +15,9 @@ import (
 
 // Replay das rodadas 2 e 3 no caminho dos fatos (decisão 036, etapa 5): as mesmas chamadas gravadas, a mesma régua.
 // Variante A: o texto gravado do modelo não é chamada de responder e cai no fallback (todas as evidências viram fatos).
-// Variante B: o texto gravado vira a interpretação de um responder com todas as fontes com resultado; mede quanto a
-// conferência restrita da interpretação remove. As metas de nota são relatório; as asserções duras são zero ausência
+// Variante B: um responder com todas as fontes com resultado, os campos que o texto gravado pede (o modelo agora os manda
+// em campos, já que a interpretação não tem texto) e o modelo concentracao sobre a primeira fonte; o código confere a
+// pré-condição contra a evidência gravada e escreve a frase, ou a omite. As metas de nota são relatório; as asserções duras são zero ausência
 // sem lacuna, zero vazamento ao atendente e zero troca do certo nas críticas.
 const (
 	varianteFallback  = "A"
@@ -24,7 +25,7 @@ const (
 	nomeResponder     = "responder"
 )
 
-// modeloResponder pede as chamadas gravadas, depois devolve o responder com o texto gravado como leitura; se o
+// modeloResponder pede as chamadas gravadas, depois devolve o responder com a leitura de concentração; se o
 // caminho em uso não conhece o responder (caminho antigo), as voltas seguintes repetem o texto gravado.
 type modeloResponder struct {
 	chamadas []ia.Chamada
@@ -53,8 +54,12 @@ func entradaResponder(p ia.Pedido, chs []ia.Chamada, texto string) json.RawMessa
 			}
 		}
 	}
-	b, _ := json.Marshal(map[string]any{"ato": "responder", "fontes": fontes,
-		"interpretacao": map[string]string{"tipo": "leitura", "texto": texto}})
+	in := intencaoDe(texto)
+	m := map[string]any{"ato": "responder", "fontes": fontes, "campos": juntar(slices.Clone(in.campos), in.inexistentes)}
+	if len(fontes) > 0 {
+		m["interpretacao"] = map[string]any{"modelo": "concentracao", "fonte": fontes[0]}
+	}
+	b, _ := json.Marshal(m)
 	return b
 }
 

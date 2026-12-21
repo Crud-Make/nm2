@@ -7,11 +7,11 @@ import (
 
 // Itens 3, 4 e 5 do Thiago: ausências falsas, ambiguidades, responsáveis, datas e prazos.
 
-func TestAdversarioFatos_Ausencia_InterpretacaoDizNaoHa(t *testing.T) { // item 3
+func TestAdversarioFatos_Ausencia_ModeloSemAgrupamentoSai(t *testing.T) { // item 3: contagem sem grupos não tem leitura
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "quantas tarefas da Ana Souza?",
 		chamar(ContarRegistros.Nome, contarCom(`{"responsaveis":["Ana Souza"]}`)),
-		comInterp("leitura", "não há tarefas da Ana Souza.", 1))
+		comInterp(interpFalsa{Modelo: "concentracao"}, 1))
 	semInterpretacao(t, got)
 	exigeToken(t, got, "4")
 	semAusenciaEm(t, corpo(got))
@@ -37,7 +37,7 @@ func TestAdversarioFatos_Ausencia_TextoNaoDataNaoViraSemPrazo(t *testing.T) { //
 func TestAdversarioFatos_Ausencia_IDQueExisteNaoViraNaoLocalizado(t *testing.T) { // item 3
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "a c01 existe? qual o prazo?", chamar(ListarRegistros.Nome, listarIDs("c01")),
-		comInterp("leitura", "a tarefa não foi localizada nos registros.", 1))
+		comInterp(interpFalsa{Modelo: "preencher_campo", Registro: "c01", Campo: "prazo"}, 1)) // prazo preenchido: sai
 	semInterpretacao(t, got)
 	semAusenciaEm(t, corpo(got))
 	if !strings.Contains(got, "c01") {
@@ -49,7 +49,7 @@ func TestAdversarioFatos_Ausencia_ValorQueVeioNaoSome(t *testing.T) { // item 3 
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "quem são os responsáveis da c02?", chamar(ListarRegistros.Nome, listarIDs("c02")),
 		responder(respFalsa{Ato: "responder", Fontes: []int{1}, Campos: []string{"responsaveis"},
-			Interpretacao: &interpFalsa{Tipo: "leitura", Texto: "a tarefa está sem responsável."}}))
+			Interpretacao: &interpFalsa{Modelo: "preencher_campo", Fonte: 1, Registro: "c02", Campo: "responsaveis"}})) // veio preenchido
 	semInterpretacao(t, got)
 	l := linhaDoFato(got, "c02")
 	if !strings.Contains(l, "Ana Souza") || !strings.Contains(l, "Bruno Lima") {
@@ -62,7 +62,7 @@ func TestAdversarioFatos_Ausencia_ValorQueVeioNaoSome(t *testing.T) { // item 3 
 func TestAdversarioFatos_Ausencia_SemConsultaNaoConcluiAusencia(t *testing.T) { // item 3 (21#9)
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "a Ana tem tarefa atrasada?",
-		comInterp("leitura", "não há tarefas atrasadas da Ana Souza.", 1))
+		comInterp(interpFalsa{Modelo: "concentracao"}, 1))
 	if comRodape(got) || strings.Contains(got, "[1]") {
 		t.Fatalf("sem consulta, a resposta citou fonte:\n%s", got)
 	}
@@ -152,14 +152,21 @@ func TestAdversarioFatos_Prazo_ViradaDeDiaUTC(t *testing.T) { // item 5: 23:30 e
 	}
 }
 
-func TestAdversarioFatos_Prazo_InterpretacaoComDataSai(t *testing.T) { // item 5 e 8
+// (d) acompanhar_prazo na c01: a sugestão sai com o [n], sem data nova e sem dizer se venceu (o código não compara datas).
+func TestAdversarioFatos_Prazo_AcompanharSemDataNova(t *testing.T) { // item 5 e 8
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "qual o prazo da c01?", chamar(ListarRegistros.Nome, listarIDs("c01")),
 		responder(respFalsa{Ato: "responder", Fontes: []int{1}, Campos: []string{"prazo"},
-			Interpretacao: &interpFalsa{Tipo: "sugestao", Texto: "Comece já: vence em 11/03, numa quarta-feira."}}))
-	semInterpretacao(t, got)
-	if strings.Contains(got, "11/03") || strings.Contains(got, "quarta") {
-		t.Fatalf("data da interpretação passou:\n%s", got)
+			Interpretacao: &interpFalsa{Modelo: "acompanhar_prazo", Fonte: 1, Registro: "c01", Campo: "prazo"}}))
+	_, interp, _ := partes(got)
+	if !strings.HasPrefix(interp, rotuloSugestao) || !strings.Contains(interp, "c01") || !strings.Contains(interp, "prazo") {
+		t.Fatalf("a sugestão de acompanhar o prazo não saiu:\n%s", got)
+	}
+	if n, ok := refFinal(interp); !ok || n != 1 {
+		t.Fatalf("a sugestão não termina no [1]:\n%s", got)
+	}
+	if strings.ContainsAny(strings.ReplaceAll(semRefs(interp), "c01", ""), "0123456789") || strings.Contains(strings.ToLower(got), "vencid") {
+		t.Fatalf("a sugestão trouxe data ou disse que venceu:\n%s", got)
 	}
 	if !strings.Contains(got, "10/03/2026") {
 		t.Fatalf("o fato do prazo sumiu com a interpretação:\n%s", got)

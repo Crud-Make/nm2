@@ -114,28 +114,33 @@ func TestCompor_FallbackEFonteInexistente(t *testing.T) {
 	if strings.Contains(got, "[1]") || strings.Contains(got, "[7]") || !strings.Contains(got, "[2]") {
 		t.Fatalf("só a fonte válida:\n%s", got)
 	}
-	got, anots = Compor(evs, &Resposta{Ato: AtoResponder, Fontes: []int{7}, Interpretacao: &Interpretacao{Tipo: InterpretacaoLeitura, Texto: "x"}}, cpVocabTeste, o)
+	got, anots = Compor(evs, &Resposta{Ato: AtoResponder, Fontes: []int{7}, Interpretacao: &Interpretacao{Modelo: ModeloEquilibrio, Fonte: 7}}, cpVocabTeste, o)
 	if got != semR || !cpTemAnotacao(anots, "fallback") {
 		t.Fatalf("nenhuma fonte válida é o fallback, sem interpretação:\n%s", got)
 	}
 }
 
-// A interpretação sai com tipo inválido ou sem fato de consulta mostrado; "Leitura:" é do código.
+// A interpretação é a frase do código, com o [n] da fonte; pré-condição falha ou sem fato de consulta, sai.
 func TestCompor_Interpretacao(t *testing.T) {
 	o, _ := cpOpcoes(false)
-	evs := []Evidencia{cpContagem(1, "historico", 2), cpNegadaAtual(2)}
-	r := &Resposta{Ato: AtoResponder, Fontes: []int{1}, Interpretacao: &Interpretacao{Tipo: InterpretacaoLeitura, Texto: "a lista está pequena."}}
-	got, _ := Compor(evs, r, cpVocabTeste, o)
-	if _, corpo, _ := cpPartesDoTexto(got); corpo != "Leitura: a lista está pequena." {
+	agrupada := cpContagem(1, "historico", 4)
+	agrupada.Agrupamento = "lista"
+	agrupada.Grupos = []Grupo{{Rotulo: "A", Total: 2}, {Rotulo: "B", Total: 2}}
+	evs := []Evidencia{agrupada, cpNegadaAtual(2)}
+	v := cpVocabTeste
+	v.Feminino = map[string]bool{"tarefa": true}
+	r := &Resposta{Ato: AtoResponder, Fontes: []int{1}, Interpretacao: &Interpretacao{Modelo: ModeloEquilibrio, Fonte: 1}}
+	got, _ := Compor(evs, r, v, o)
+	if _, corpo, _ := cpPartesDoTexto(got); corpo != "Leitura: as tarefas desta contagem estão divididas por igual entre os grupos [1]." {
 		t.Fatalf("leitura:\n%s", got)
 	}
-	r.Interpretacao.Tipo = "opiniao"
-	if got, anots := Compor(evs, r, cpVocabTeste, o); strings.Contains(got, "opiniao") || !cpTemAnotacao(anots, "interpretacao_removida") {
-		t.Fatalf("tipo inválido: %v\n%s", anots, got)
+	r.Interpretacao.Modelo = ModeloConcentracao
+	if got, anots := Compor(evs, r, v, o); strings.Contains(got, "Leitura:") || !cpTemAnotacao(anots, "interpretacao_omitida") {
+		t.Fatalf("empate não é concentração: %v\n%s", anots, got)
 	}
-	r = &Resposta{Ato: AtoRecusar, Fontes: []int{2}, Interpretacao: &Interpretacao{Tipo: InterpretacaoSugestao, Texto: "peça a um administrador."}}
+	r = &Resposta{Ato: AtoRecusar, Fontes: []int{2}, Interpretacao: &Interpretacao{Modelo: ModeloEquilibrio, Fonte: 2}}
 	if got, anots := Compor(evs, r, cpVocabTeste, o); got != cpFraseNegadaAtual || !cpTemAnotacao(anots, "interpretacao_removida") {
-		t.Fatalf("sem fato de consulta, sem sugestão: %v\n%s", anots, got)
+		t.Fatalf("sem fato de consulta, sem interpretação: %v\n%s", anots, got)
 	}
 }
 

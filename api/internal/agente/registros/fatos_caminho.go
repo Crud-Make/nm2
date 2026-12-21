@@ -21,9 +21,7 @@ var errFatosInterno = errors.New("registros: falha interna do caminho dos fatos"
 
 // turnoFatos é o que o caminho novo guarda num pedido: só evidências, nunca tenant (vem de p.Quem).
 type turnoFatos struct {
-	evs      []fatos.Evidencia
-	valores  []string // valores do domínio visíveis à pessoa, só para conferir a interpretação (fatos_valores.go)
-	semNomes bool     // a leitura dos valores falhou: nenhuma interpretação passa
+	evs []fatos.Evidencia
 }
 
 // motivoAbandonado marca, na auditoria, que as consultas anteriores foram do caminho novo abandonado: o caminho de hoje
@@ -72,8 +70,6 @@ func (a *Agente) rodarFatos(ctx context.Context, p equipe.Pedido) (equipe.Respos
 		r.Texto = FraseFalhaSemConsulta
 		return r, nil
 	}
-	valores, ok := a.valoresConhecidos(ctx, p.Quem, entrada)
-	t.valores, t.semNomes = valores, !ok
 	r.Texto = t.compor(ctx, p, entrada, texto)
 	return r, nil
 }
@@ -128,7 +124,8 @@ func (t *turnoFatos) invalidar() {
 	}
 }
 
-// compor lê o responder, confere a interpretação e escreve o texto. No fallback, livre (o texto que o modelo escreveu
+// compor lê o responder e escreve o texto; a frase da interpretação é do pacote fatos, a partir do modelo escolhido
+// e da evidência que o sustenta (pré-condição falha: a interpretação é omitida). No fallback, livre (o texto que o modelo escreveu
 // sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
 func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) string {
 	resp, an := t.lerResposta(entrada)
@@ -138,18 +135,11 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 		t.evs = comCampoNaoResolvido(t.evs, esq)
 		an = append(an, esq.anotacoes()...)
 	}
-	pedidos, acervo := t.intencao(resp, entrada, livre)
+	pedidos, acervo := t.intencao(resp, livre)
 	pedidos = juntar(pedidos, esq.resolvidos) // LerResposta descarta o nome fora da chave: aqui ele volta resolvido
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
-		interpretacao = "mantida"
-		if esq.naoResolvidos > 0 { // a interpretação pode negar ou ecoar o campo que a frase neutra não nega
-			resp.Interpretacao, interpretacao = nil, "removida:campo_nao_resolvido"
-			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: "campo_nao_resolvido"})
-		} else if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes), t.valores...); !ok {
-			resp.Interpretacao, interpretacao = nil, "removida:"+motivo
-			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
-		}
+		interpretacao = "modelo=" + resp.Interpretacao.Modelo
 	}
 	t.evs = comAcervo(t.evs, acervo || esq.naoResolvidos > 0)
 	voc := vocabularioRegistros()
@@ -169,25 +159,11 @@ func (t *turnoFatos) lerResposta(entrada []byte) (*fatos.Resposta, []fatos.Anota
 	if entrada == nil {
 		return nil, []fatos.Anotacao{{Motivo: "sem_responder"}}
 	}
-	r, an := fatos.LerResposta(entrada, t.evs, t.valores...)
+	r, an := fatos.LerResposta(entrada, t.evs)
 	if r.Ato == "" {
 		return nil, append(an, fatos.Anotacao{Motivo: "responder_invalido"})
 	}
-	if t.semNomes && r.Interpretacao != nil {
-		r.Interpretacao = nil
-		an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: "valores_indisponiveis"})
-	}
 	return &r, an
-}
-
-func escolhidas(evs []fatos.Evidencia, ns []int) []fatos.Evidencia {
-	var out []fatos.Evidencia
-	for _, e := range evs {
-		if slices.Contains(ns, e.N) {
-			out = append(out, e)
-		}
-	}
-	return out
 }
 
 // sementeDe escolhe a variação do texto: hash da pergunta, para a mesma pergunta soar igual; a pergunta não sai daqui.

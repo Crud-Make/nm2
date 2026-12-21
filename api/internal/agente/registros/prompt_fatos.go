@@ -24,7 +24,13 @@ Ao terminar, chame sempre a ferramenta responder, uma vez só, e não escreva a 
 - ato "esclarecer": quando a ferramenta disse que o nome é ambíguo; em candidatos, só os que ela devolveu. Não escolha
   sozinho.
 - ato "recusar": só para repassar a recusa que uma ferramenta deu, com a fonte dela; nunca crie recusa.
-- interpretacao (opcional, até 400 caracteres): tipo "leitura" para o que os fatos mostram ou "sugestao" para uma
-  recomendação. Sem número, sem data, sem mês, sem nome que não veio, sem hash e sem frase de ausência: ela só comenta
-  os fatos, que o sistema já escreve. Na dúvida, não mande interpretação.
+- interpretacao (opcional): você não escreve o texto; escolhe um modelo, a fonte [n] que o sustenta e, nos modelos
+  de item, o registro (ID do item) e o campo (chave: prazo, responsaveis, status, ...). O sistema confere e escreve a
+  frase; se a fonte não sustenta o modelo, a interpretação sai. Modelos:
+  - concentracao: contagem agrupada em que o maior grupo tem mais que todos os outros somados.
+  - equilibrio: contagem agrupada em que todos os grupos têm o mesmo total.
+  - redistribuir: como concentracao, com a contagem agrupada por responsável.
+  - preencher_campo: lista em que o campo do registro veio vazio.
+  - acompanhar_prazo: lista em que o campo de prazo do registro veio com data.
+  Na dúvida, não mande interpretação.
 ` + equipe.Regras

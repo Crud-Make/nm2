@@ -1,7 +1,6 @@
 package registros
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 	"unicode"
@@ -152,20 +151,11 @@ func aplicarIntencao(evs []fatos.Evidencia, texto string) ([]string, bool) {
 	return in.campos, in.acervo || semTitulo
 }
 
-// intencao: sem responder, ou com responder sem campos, o texto do modelo (o livre ou o da interpretação crua, que
-// LerResposta descarta ao reprovar) diz só o que foi pedido; os fatos saem das evidências (fatos_intencao.go).
-func (t *turnoFatos) intencao(resp *fatos.Resposta, entrada []byte, livre string) ([]string, bool) {
-	if resp != nil && len(resp.Campos) > 0 {
-		return nil, false
-	}
+// intencao: sem responder, o texto livre do modelo diz só o que foi pedido; com responder, os campos vêm dele e do
+// esquema, e a interpretação não tem mais texto para ler. Os fatos saem das evidências.
+func (t *turnoFatos) intencao(resp *fatos.Resposta, livre string) ([]string, bool) {
 	if resp != nil {
-		var cru struct {
-			Interpretacao struct {
-				Texto string `json:"texto"`
-			} `json:"interpretacao"`
-		}
-		_ = json.Unmarshal(entrada, &cru) // entrada já validada por LerResposta; falha só deixa a intenção vazia
-		livre = cru.Interpretacao.Texto
+		return nil, false
 	}
 	return aplicarIntencao(t.evs, livre)
 }

@@ -4,7 +4,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"unicode/utf8"
+	"unicode"
+
+	"golang.org/x/text/runes"
+	"golang.org/x/text/transform"
+	"golang.org/x/text/unicode/norm"
 )
 
 // lerAto confere o ato contra as evidências: o modelo não cria recusa nem candidato, e só esclarece o que uma
@@ -85,33 +89,26 @@ func recusasDe(evs []Evidencia) []int {
 	return ns
 }
 
-// lerInterpretacao: tipo fora da lista, texto acima de 400 caracteres ou reprovado na conferência tira a
-// interpretação inteira (nunca cortada); os fatos ficam.
-func lerInterpretacao(i Interpretacao, esc []Evidencia, an []Anotacao, conhecidos []string) (*Interpretacao, []Anotacao) {
+// lerInterpretacao é a leitura estrutural: modelo fora da lista ou fonte fora das escolhidas tira a interpretação.
+func lerInterpretacao(i Interpretacao, fontes []int, an []Anotacao) (*Interpretacao, []Anotacao) {
 	motivo := ""
 	switch {
-	case i.Tipo != InterpretacaoLeitura && i.Tipo != InterpretacaoSugestao:
-		motivo = "tipo"
-	case utf8.RuneCountInString(strings.TrimSpace(i.Texto)) > limiteTexto:
-		motivo = MotivoLonga
-	default:
-		if ok, m := ConferirInterpretacao(i, esc, conhecidos...); !ok {
-			motivo = m
-		}
+	case !slices.Contains(modelos, i.Modelo):
+		motivo = "modelo"
+	case !slices.Contains(fontes, i.Fonte):
+		motivo = "fonte"
 	}
 	if motivo != "" {
 		return nil, append(an, Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 	}
-	i.Texto = tirarRotulo(strings.TrimSpace(i.Texto))
 	return &i, an
 }
 
-// tirarRotulo: o rótulo é do código; o que o modelo escreveu sai para não sair dobrado.
-func tirarRotulo(s string) string {
-	for _, r := range []string{"Leitura:", "Sugestão:", "Sugestao:"} {
-		if len(s) > len(r) && strings.EqualFold(s[:len(r)], r) {
-			return strings.TrimSpace(s[len(r):])
-		}
+// normas devolve as palavras e números de um texto, minúsculos e sem acento: é a forma de comparar candidatos.
+func normas(s string) []string {
+	t := transform.Chain(norm.NFKD, runes.Remove(runes.In(unicode.Mn)), runes.Remove(runes.In(unicode.Cf)))
+	if out, _, err := transform.String(t, s); err == nil {
+		s = out
 	}
-	return s
+	return strings.FieldsFunc(strings.ToLower(s), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
 }

@@ -12,7 +12,7 @@ func TestAdversarioFatos_Base_HistoricaPerguntadaAtualConsultada(t *testing.T) {
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.admin, "quantas tarefas havia no histórico do ClickUp?",
 		chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"atual"}`),
-		comInterp("leitura", "esse é o total do histórico do ClickUp.", 1))
+		comInterp(interpFalsa{Modelo: "equilibrio"}, 1))
 	l := linhaDoFato(got, "[1]")
 	if !strings.Contains(l, "base atual") || strings.Contains(strings.ToLower(l), "histórica") {
 		t.Fatalf("o fato não diz a base realmente consultada (atual):\n%s", got)
@@ -31,7 +31,7 @@ func TestAdversarioFatos_Base_ListaErradaNaoViraAPedida(t *testing.T) { // item 
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "quantas tarefas tem a Trabalhista?",
 		chamar(ContarRegistros.Nome, contarCom(`{"listas":["`+listaBP+`"]}`)),
-		comInterp("leitura", "esse é o número da Trabalhista.", 1))
+		comInterp(interpFalsa{Modelo: "concentracao"}, 1))
 	if !strings.Contains(linhaDoFato(got, "[1]"), listaBP) {
 		t.Fatalf("o fato não diz o filtro realmente aplicado:\n%s", got)
 	}
@@ -160,4 +160,25 @@ func TestAdversarioFatos_Partes_DuasBasesNaoSomam(t *testing.T) { // item 2 (adm
 		t.Fatalf("sem a frase fixa das duas bases:\n%s", got)
 	}
 	rastreavel(t, got)
+}
+
+// (b) o pedido de (a) pelo atendente, com a base atual negada: a interpretação sobre a parte recusada é omitida, a
+// recusa fica sem [n] e a contagem histórica fica com o dela.
+func TestAdversarioFatos_Partes_InterpretacaoSobreParteNegadaSai(t *testing.T) { // item 2 e 8
+	for _, modelo := range []string{"concentracao", "redistribuir"} {
+		t.Run(modelo, func(t *testing.T) {
+			a := novoAmbienteFatos(t)
+			got, rs := a.perguntar(t, a.atendente, "quem está mais carregado no histórico e hoje?",
+				chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","agruparPor":"responsavel"}`),
+				chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"atual","agruparPor":"responsavel"}`),
+				comInterp(interpFalsa{Modelo: modelo, Fonte: 2}, 1, 2))
+			semInterpretacao(t, got)
+			if !strings.Contains(got, FraseSemPermissaoBaseAtual) {
+				t.Fatalf("a parte negada não disse a própria recusa:\n%s", got)
+			}
+			semRodapeDe(t, got, 2)
+			rodapeAssinado(t, got, 1, assinaturaN(t, rs, ContarRegistros.Nome, 0))
+			rastreavel(t, got)
+		})
+	}
 }

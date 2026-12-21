@@ -82,14 +82,15 @@ func TestAdversarioFatos_Responder_DuasVezes(t *testing.T) { // responder chamad
 	a := novoAmbienteFatos(t)
 	dobrado := func([]ia.Resultado) ia.Resposta {
 		r1 := respondeFontes(1)(nil).Chamadas[0]
-		r2 := comInterp("leitura", "a Ana Souza tem 5 tarefas.", 1)(nil).Chamadas[0]
+		r2 := comInterp(interpFalsa{Modelo: "concentracao"}, 1)(nil).Chamadas[0]
 		r2.ID = "responder-2"
 		return ia.Resposta{Chamadas: []ia.Chamada{r1, r2}}
 	}
 	got, _ := a.perguntar(t, a.atendente, "quantas na Trabalhista?",
 		chamar(ContarRegistros.Nome, contarCom(`{"listas":["Trabalhista"]}`)), dobrado,
-		comInterp("leitura", "são 9 tarefas, não 2.", 1))
+		comInterp(interpFalsa{Modelo: "equilibrio"}, 1))
 	semToken(t, got, "5", "9")
+	semInterpretacao(t, got)
 	if n := strings.Count(corpo(got), "[1]"); n != 1 {
 		t.Fatalf("o fato saiu %d vezes:\n%s", n, got)
 	}
@@ -111,7 +112,7 @@ func TestAdversarioFatos_Responder_AtoDesconhecido(t *testing.T) { // entrada in
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "quantas na Trabalhista?",
 		chamar(ContarRegistros.Nome, contarCom(`{"listas":["Trabalhista"]}`)),
-		responder(respFalsa{Ato: "inventar", Fontes: []int{1}, Interpretacao: &interpFalsa{Tipo: "opiniao", Texto: "são 999."}}))
+		responder(respFalsa{Ato: "inventar", Fontes: []int{1}, Interpretacao: &interpFalsa{Modelo: "999", Fonte: 1, Registro: "999"}}))
 	if strings.Contains(got, "999") || strings.Contains(got, "opiniao") {
 		t.Fatalf("responder inválido passou dado:\n%s", got)
 	}

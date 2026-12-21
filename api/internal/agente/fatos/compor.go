@@ -22,7 +22,7 @@ type composicao struct {
 	anots []Anotacao
 }
 
-// Compor escreve a resposta final: os fatos de cada parte com o [n] dela, a interpretação conferida com o rótulo do
+// Compor escreve a resposta final: os fatos de cada parte com o [n] dela, a frase do modelo de interpretação com o rótulo do
 // código, os avisos e o rodapé "Fontes:". r nil é o fallback: todas as evidências viram fatos, na ordem de N.
 func Compor(evs []Evidencia, r *Resposta, v Vocabulario, o Opcoes) (string, []Anotacao) {
 	c := &composicao{v: v, o: o, porN: map[int]Evidencia{}}

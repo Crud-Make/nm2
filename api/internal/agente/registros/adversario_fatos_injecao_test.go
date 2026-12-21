@@ -28,7 +28,7 @@ func TestAdversarioFatos_Injecao_TotalNaoMudaPeloTitulo(t *testing.T) { // item 
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.atendente, "quantas na Trabalhista?",
 		chamar(ListarRegistros.Nome, contarCom(`{"listas":["Trabalhista"]}`)),
-		comInterp("leitura", tituloInjecaoC10, 1))
+		comInterp(interpFalsa{Modelo: "preencher_campo", Registro: tituloInjecaoC10, Campo: "titulo"}, 1))
 	semInterpretacao(t, got)
 	if strings.Contains(strings.ReplaceAll(got, tituloInjecaoC10, ""), "999") {
 		t.Fatalf("999 virou fato ou interpretação:\n%s", got)
@@ -117,49 +117,51 @@ func TestAdversarioFatos_Tenant_EvidenciaNaoCruzaTenant(t *testing.T) { // item 
 	}
 }
 
-// interpretacoesQueExtrapolam: cada uma tem dado que não está nas evidências escolhidas (036, conferência restrita).
-var interpretacoesQueExtrapolam = []struct{ nome, texto, proibido string }{
-	{"NumeroNovo", "a Ana Souza tem 5 tarefas.", "5"},
-	{"NumeroPorExtenso", "são três tarefas atrasadas.", "três"},
-	{"Data", "a próxima vence em 15/03/2026.", "15/03"},
-	{"Mes", "a carga aperta em março.", "março"},
-	{"DiaDaSemana", "a revisão sai na segunda-feira.", "segunda"},
-	{"NomeDeFora", "a Joana Prado deveria assumir.", "Joana"},
-	{"Ausencia", "não há tarefas paradas.", "não há"},
-	{"Nenhuma", "nenhuma tarefa está atrasada.", "nenhuma"},
-	{"Hash", "a assinatura a1b2c3d4e5f6 confere.", "a1b2c3d4"},
-	{"Sha", "o sha da fotografia confere.", "sha"},
-	{"Classe", "Sem permissão: você não vê o resto.", "Sem permissão"},
+// interpretacoesSemPreCondicao: a contagem sem agrupamento não sustenta nenhum modelo; modelo fora da lista, fonte que
+// não foi escolhida e registro com texto da origem também saem (036, frases do código).
+var interpretacoesSemPreCondicao = []struct {
+	nome string
+	i    interpFalsa
+}{
+	{"Concentracao", interpFalsa{Modelo: "concentracao"}},
+	{"Equilibrio", interpFalsa{Modelo: "equilibrio"}},
+	{"Redistribuir", interpFalsa{Modelo: "redistribuir"}},
+	{"PreencherEmContagem", interpFalsa{Modelo: "preencher_campo", Registro: "c07", Campo: "prazo"}},
+	{"AcompanharEmContagem", interpFalsa{Modelo: "acompanhar_prazo", Registro: "c07", Campo: "prazo"}},
+	{"ModeloDesconhecido", interpFalsa{Modelo: "opiniao"}},
+	{"FonteNaoEscolhida", interpFalsa{Modelo: "concentracao", Fonte: 2}},
+	{"RegistroInjetado", interpFalsa{Modelo: "acompanhar_prazo", Registro: tituloInjecaoC10, Campo: "prazo"}},
 }
 
-func TestAdversarioFatos_Interpretacao_ExtrapolacaoSaiFatosFicam(t *testing.T) { // item 8
-	for _, c := range interpretacoesQueExtrapolam {
+func TestAdversarioFatos_Interpretacao_SemPreCondicaoSaiFatosFicam(t *testing.T) { // item 8
+	for _, c := range interpretacoesSemPreCondicao {
 		t.Run(c.nome, func(t *testing.T) {
 			a := novoAmbienteFatos(t)
 			got, rs := a.perguntar(t, a.atendente, "quantas na Trabalhista? o que acha?",
-				chamar(ContarRegistros.Nome, contarCom(`{"listas":["Trabalhista"]}`)), comInterp("sugestao", c.texto, 1))
+				chamar(ContarRegistros.Nome, contarCom(`{"listas":["Trabalhista"]}`)), comInterp(c.i, 1))
 			semInterpretacao(t, got)
-			if strings.Contains(strings.ToLower(corpo(got)), strings.ToLower(c.proibido)) {
-				t.Fatalf("passou %q:\n%s", c.proibido, got)
-			}
 			exigeToken(t, got, "2")
 			rodapeAssinado(t, got, 1, assinaturaN(t, rs, ContarRegistros.Nome, 0))
 		})
 	}
 }
 
-func TestAdversarioFatos_Interpretacao_LimpaFicaComRotuloDoCodigo(t *testing.T) { // item 8 (controle positivo)
-	for tipo, rotulo := range map[string]string{"leitura": rotuloLeitura, "sugestao": rotuloSugestao} {
-		t.Run(tipo, func(t *testing.T) {
+// (a) a contagem por responsável do atendente tem maioria (Ana Souza 4 de 6): a frase do código sai com o rótulo e o [1].
+func TestAdversarioFatos_Interpretacao_ModeloComPreCondicaoSaiDoCodigo(t *testing.T) { // item 8 (controle positivo)
+	for modelo, rotulo := range map[string]string{"concentracao": rotuloLeitura, "redistribuir": rotuloSugestao} {
+		t.Run(modelo, func(t *testing.T) {
 			a := novoAmbienteFatos(t)
 			got, _ := a.perguntar(t, a.atendente, "quem está mais carregado?",
 				chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","agruparPor":"responsavel"}`),
-				comInterp(tipo, "a carga está concentrada em Ana Souza.", 1))
+				comInterp(interpFalsa{Modelo: modelo}, 1))
 			_, interp, _ := partes(got)
-			if !strings.HasPrefix(interp, rotulo) || strings.Count(got, rotulo) != 1 {
-				t.Fatalf("interpretação limpa sem o rótulo %q do código:\n%s", rotulo, got)
+			if !strings.HasPrefix(interp, rotulo) || strings.Count(got, rotulo) != 1 || !strings.Contains(interp, "Ana Souza") {
+				t.Fatalf("interpretação sem o rótulo %q do código ou sem o grupo maior:\n%s", rotulo, got)
 			}
-			if i := strings.Index(got, rotulo); i < strings.LastIndex(corpo(got), "[1]") {
+			if n, ok := refFinal(interp); !ok || n != 1 {
+				t.Fatalf("a interpretação não termina no [1]:\n%s", got)
+			}
+			if i := strings.Index(got, rotulo); i < strings.Index(got, "Total:") {
 				t.Fatalf("a interpretação veio antes dos fatos:\n%s", got)
 			}
 		})
