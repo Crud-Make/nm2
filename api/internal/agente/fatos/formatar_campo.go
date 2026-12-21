@@ -1,9 +1,6 @@
 package fatos
 
-import (
-	"strconv"
-	"strings"
-)
+import "strconv"
 
 // campoDoItem escreve o fato de um campo de um registro, pelo estado do campo: só nulo, lista_vazia e inexistente
 // viram ausência.
@@ -13,7 +10,7 @@ func (f *formatador) campoDoItem(id, ref, chave string, c Campo) Fato {
 	ent := f.ent.de() + " " + f.ent.Singular + " " + limpo(id, maxID)
 	switch c.Estado {
 	case EstadoPreenchido:
-		return f.campoPreenchido(ref, ent, nome, c)
+		return f.campoPreenchido(ref, ent, chave, nome, c)
 	case EstadoTextoNaoData:
 		t := citar(texto(c))
 		return f.fato(FatoTextoNaoData, f.forma(FatoTextoNaoData,
@@ -32,12 +29,12 @@ func (f *formatador) campoDoItem(id, ref, chave string, c Campo) Fato {
 	return f.fato(FatoCampo, "O campo "+nome.Singular+" "+ent+" ficou fora desta consulta.")
 }
 
-func (f *formatador) campoPreenchido(ref, ent string, nome termo, c Campo) Fato {
+func (f *formatador) campoPreenchido(ref, ent, chave string, nome termo, c Campo) Fato {
 	switch {
 	case c.Instante != nil:
 		d := data(*c.Instante, c.ComHora)
 		tipo := FatoData
-		if strings.HasPrefix(nome.Singular, "prazo") {
+		if f.v.Prazos[chave] {
 			tipo = FatoPrazo
 		}
 		return f.fato(tipo, f.forma(tipo,
@@ -45,7 +42,11 @@ func (f *formatador) campoPreenchido(ref, ent string, nome termo, c Campo) Fato 
 			maiuscula(ref)+" tem "+nome.Singular+" em "+d+"."))
 	case len(c.Lista) > 0:
 		n := len(c.Lista)
-		return f.fato(FatoResponsavel, f.forma(FatoResponsavel,
+		tipo := FatoListaCampo
+		if f.v.Pessoas[chave] {
+			tipo = FatoResponsavel
+		}
+		return f.fato(tipo, f.forma(FatoResponsavel,
 			maiuscula(ref)+" tem "+nome.quantos(n)+": "+juntar(c.Lista)+".",
 			maiuscula(nome.forma(n))+" "+ent+" ("+strconv.Itoa(n)+"): "+juntar(c.Lista)+"."))
 	}

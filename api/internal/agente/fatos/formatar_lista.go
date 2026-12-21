@@ -39,12 +39,7 @@ func (f *formatador) pedidoPorID() bool {
 
 // textoLista escreve o cabeçalho, um item por linha com só os campos pedidos e o total da evidência.
 func (f *formatador) textoLista(campos []string) string {
-	plural := f.ent.Plural + f.filtros()
-	cab := f.forma(FatoLista,
-		maiuscula(plural)+f.espBase()+":",
-		f.naBase(plural+":"),
-		f.naBase("encontrei "+f.ent.g("estes", "estas")+" "+plural+":"))
-	linhas := []string{cab}
+	linhas := []string{f.cabecalhoLista()}
 	for _, it := range f.e.Itens {
 		l := "- " + limpo(it.ID, maxID)
 		if it.Titulo != nil {
@@ -56,14 +51,29 @@ func (f *formatador) textoLista(campos []string) string {
 		linhas = append(linhas, l)
 	}
 	if f.e.Total != nil {
-		t := "Total: " + f.ent.quantos(*f.e.Total) + "."
-		if *f.e.Total > len(f.e.Itens) {
-			t = "Total: " + f.ent.quantos(*f.e.Total) + "; aqui aparecem " +
-				f.ent.quantos(len(f.e.Itens)) + "."
+		t := "Total"
+		if f.semFiltro() {
+			t += " geral"
 		}
-		linhas = append(linhas, t)
+		t += ": " + f.ent.quantos(*f.e.Total)
+		if *f.e.Total > len(f.e.Itens) {
+			t += "; aqui aparecem " + f.ent.quantos(len(f.e.Itens))
+		}
+		linhas = append(linhas, t+".")
 	}
 	return strings.Join(linhas, "\n")
+}
+
+// cabecalhoLista: sem filtro, diz que a lista é da base inteira, como o total geral da contagem.
+func (f *formatador) cabecalhoLista() string {
+	if f.semFiltro() {
+		return f.naBase("com a base inteira e nenhum filtro aplicado, a lista geral de " + f.ent.Plural + " traz:")
+	}
+	plural := f.ent.Plural + f.filtros()
+	return f.forma(FatoLista,
+		maiuscula(plural)+f.espBase()+":",
+		f.naBase(plural+":"),
+		f.naBase("encontrei "+f.ent.g("estes", "estas")+" "+plural+":"))
 }
 
 // naLinha é um campo dentro da linha do item. Campo ausente do item é nao_retornado: a consulta não o trouxe, o que

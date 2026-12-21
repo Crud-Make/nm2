@@ -9,6 +9,8 @@ type conhecido struct {
 	// ausentes: as chaves cuja ausência uma evidência escolhida provou (lacuna, grupo especial, campo nulo ou lista
 	// vazia); só delas a interpretação pode falar ("as tarefas sem responsável").
 	ausentes []string
+	// nomesFora: nomes conhecidos do tenant (e primeiros nomes únicos) que as evidências escolhidas não trazem.
+	nomesFora [][]string
 }
 
 func novoConhecido(evs []Evidencia) *conhecido {

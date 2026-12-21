@@ -15,8 +15,12 @@ func (f *formatador) contagem() []Fato {
 	return []Fato{f.fato(FatoContagem, f.total(*f.e.Total))}
 }
 
-// total é a frase da contagem simples, com a base e os filtros.
+// total é a frase da contagem simples, com a base e os filtros. Sem filtro, diz que é o total geral: um total da base
+// inteira não pode parecer a resposta de uma pergunta com recorte.
 func (f *formatador) total(n int) string {
+	if f.semFiltro() {
+		return f.naBase("com a base inteira e nenhum filtro aplicado, o total geral é de " + f.ent.quantos(n) + ".")
+	}
 	q := f.ent.quantos(n) + f.filtros()
 	b := f.base()
 	if b == "" {

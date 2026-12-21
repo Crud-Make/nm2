@@ -44,7 +44,8 @@ type respostaLida struct {
 
 // LerResposta lê a chamada de responder contra as evidências do turno. Nunca falha: o que não confere é descartado e
 // anotado, e o que falta cai no padrão seguro (ato responder com todas as fontes, como o fallback de Compor).
-func LerResposta(args []byte, evs []Evidencia) (Resposta, []Anotacao) {
+// conhecidos são os nomes de pessoa do tenant, repassados a ConferirInterpretacao.
+func LerResposta(args []byte, evs []Evidencia, conhecidos ...string) (Resposta, []Anotacao) {
 	var l respostaLida
 	var an []Anotacao
 	if err := json.Unmarshal(args, &l); err != nil {
@@ -62,7 +63,7 @@ func LerResposta(args []byte, evs []Evidencia) (Resposta, []Anotacao) {
 	r, an = lerAto(r, l.Candidatos, evs, an)
 	if l.Interpretacao != nil {
 		r.Interpretacao, an = lerInterpretacao(Interpretacao{Tipo: l.Interpretacao.Tipo, Texto: l.Interpretacao.Texto},
-			escolhidas(r.Fontes, evs), an)
+			escolhidas(r.Fontes, evs), an, conhecidos)
 	}
 	return r, an
 }

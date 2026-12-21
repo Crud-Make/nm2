@@ -9,6 +9,7 @@ const (
 	FatoLista        = "lista"
 	FatoCampo        = "campo"
 	FatoResponsavel  = "responsavel"
+	FatoListaCampo   = "lista_campo"
 	FatoPrazo        = "prazo"
 	FatoData         = "data"
 	FatoTextoNaoData = "texto_nao_data"
@@ -107,6 +108,16 @@ func (f *formatador) filtros() string {
 		return ""
 	}
 	return " com " + juntarCru(ps)
+}
+
+// semFiltro: a consulta não recortou nada, e o fato precisa dizer que é a base inteira.
+func (f *formatador) semFiltro() bool {
+	for _, fl := range f.e.Filtros {
+		if len(fl.Valores) > 0 {
+			return false
+		}
+	}
+	return true
 }
 
 func juntarCru(ps []string) string {

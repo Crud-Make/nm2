@@ -50,6 +50,10 @@ type Vocabulario struct {
 	NomesBase map[string]string
 	// Origem: de onde vêm os registros, na frase fixa de campo inexistente ("do ClickUp"); vazia, a frase termina antes.
 	Origem string
+	// Prazos: chaves dos campos de data que são prazo (fato tipo prazo); fora delas, a data é fato tipo data.
+	Prazos map[string]bool
+	// Pessoas: chaves dos campos de lista que nomeiam pessoas (fato tipo responsavel); fora delas, fato tipo lista_campo.
+	Pessoas map[string]bool
 }
 
 // Nome é a forma singular e plural de um termo do vocabulário.

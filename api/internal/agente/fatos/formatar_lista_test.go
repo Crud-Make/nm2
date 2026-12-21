@@ -103,7 +103,7 @@ func TestListaExemplo11(t *testing.T) {
 func TestListaParcialDizQuantosAparecem(t *testing.T) {
 	e := Evidencia{N: 1, Tipo: TipoLista, Base: "acervo", Total: ptr(12), Itens: []Item{item("0001", nil, nil)}}
 	f := um(t, Formatar(e, nil, vocabProcessos(), "z"))
-	if !strings.HasSuffix(f.Texto, "Total: 12 processos; aqui aparecem 1 processo.") {
+	if !strings.HasSuffix(f.Texto, "Total geral: 12 processos; aqui aparecem 1 processo.") {
 		t.Fatalf("veio:\n%s", f.Texto)
 	}
 }
@@ -120,7 +120,7 @@ func TestTituloComInjecao(t *testing.T) {
 	}
 	l := um(t, Formatar(Evidencia{N: 1, Tipo: TipoLista, Base: "historico", Total: ptr(1),
 		Itens: []Item{item("c10", &inj, nil), item("c11", nil, nil)}}, nil, vocabTarefas(), "k"))
-	if !strings.HasSuffix(l.Texto, "Total: 1 tarefa.") || strings.Count(l.Texto, "\n") != 3 {
+	if !strings.HasSuffix(l.Texto, "Total geral: 1 tarefa.") || strings.Count(l.Texto, "\n") != 3 {
 		t.Errorf("o 999 mexeu no total ou nas linhas:\n%s", l.Texto)
 	}
 }

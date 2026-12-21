@@ -22,6 +22,8 @@ func vocabTarefas() Vocabulario {
 			"responsaveis": {"responsável", "responsáveis"}, "inicio": {"início", "inícios"},
 		},
 		Feminino: map[string]bool{"tarefa": true, "lista": true, "prioridade": true},
+		Prazos:   map[string]bool{"prazo": true},
+		Pessoas:  map[string]bool{"responsaveis": true},
 	}
 }
 
@@ -37,6 +39,8 @@ func vocabProcessos() Vocabulario {
 			"fase": {"fase", "fases"}, "audiencia": {"audiência", "audiências"},
 		},
 		Feminino: map[string]bool{"vara": true, "fase": true, "audiencia": true},
+		Prazos:   map[string]bool{"prazo_processual": true},
+		Pessoas:  map[string]bool{"advogados": true},
 	}
 }
 

@@ -87,7 +87,7 @@ func recusasDe(evs []Evidencia) []int {
 
 // lerInterpretacao: tipo fora da lista, texto acima de 400 caracteres ou reprovado na conferência tira a
 // interpretação inteira (nunca cortada); os fatos ficam.
-func lerInterpretacao(i Interpretacao, esc []Evidencia, an []Anotacao) (*Interpretacao, []Anotacao) {
+func lerInterpretacao(i Interpretacao, esc []Evidencia, an []Anotacao, conhecidos []string) (*Interpretacao, []Anotacao) {
 	motivo := ""
 	switch {
 	case i.Tipo != InterpretacaoLeitura && i.Tipo != InterpretacaoSugestao:
@@ -95,7 +95,7 @@ func lerInterpretacao(i Interpretacao, esc []Evidencia, an []Anotacao) (*Interpr
 	case utf8.RuneCountInString(strings.TrimSpace(i.Texto)) > limiteTexto:
 		motivo = MotivoLonga
 	default:
-		if ok, m := ConferirInterpretacao(i, esc); !ok {
+		if ok, m := ConferirInterpretacao(i, esc, conhecidos...); !ok {
 			motivo = m
 		}
 	}

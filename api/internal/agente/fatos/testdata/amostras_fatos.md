@@ -11,7 +11,7 @@ Na fotografia histórica, o total é de 5 tarefas com lista Benefício Previdenc
 ## 2. Contagem de uma
 
 ```
-Contei 1 tarefa na base atual.    ← contagem [2]
+Na base atual, com a base inteira e nenhum filtro aplicado, o total geral é de 1 tarefa.    ← contagem [2]
 ```
 
 ## 3. Contagem zero

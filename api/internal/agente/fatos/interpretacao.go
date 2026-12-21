@@ -19,14 +19,17 @@ const (
 	MotivoExtenso    = "extenso"
 	MotivoCopia      = "copia_de_titulo"
 	MotivoNomeFora   = "nome_fora"
+	MotivoEstado     = "estado"
 	limiteTexto      = 400
 	tokensCopiaTitul = 4 // mais de três termos seguidos de um título é cópia de conteúdo recuperado
 )
 
 // ConferirInterpretacao é a rede de segurança da interpretação (decisão 036, "Conferência restrita"): a regra é "não
 // tem". Reprova algarismo (salvo o ID de um item escolhido), número por extenso, data, ausência, recusa, hash, cópia de
-// título e nome que não é rótulo das evidências escolhidas. Trabalha por termos e listas, sem expressão regular.
-func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia) (ok bool, motivo string) {
+// título, estado de registro que não veio nas evidências e nome que não é rótulo delas. conhecidos são os nomes de
+// pessoa do tenant, que reprovam em qualquer caixa quando a evidência escolhida não os traz. Trabalha por termos e
+// listas, sem expressão regular.
+func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia, conhecidos ...string) (ok bool, motivo string) {
 	texto := strings.TrimSpace(i.Texto)
 	switch {
 	case texto == "":
@@ -41,8 +44,9 @@ func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia) (ok bool, mo
 		return false, MotivoVazia
 	}
 	c := novoConhecido(escolhidas)
+	c.foraDasEvidencias(conhecidos)
 	for _, conferir := range []func([]termoLido, *conhecido) string{
-		conferirAusencia, conferirTermos, conferirUm, conferirCopia, conferirNomes,
+		conferirAusencia, conferirTermos, conferirEstados, conferirUm, conferirCopia, conferirNomes, conferirConhecidos,
 	} {
 		if m := conferir(ts, c); m != "" {
 			return false, m
