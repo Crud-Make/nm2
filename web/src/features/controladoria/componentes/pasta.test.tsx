@@ -90,6 +90,7 @@ describe("pasta do cliente", () => {
       "Dados pessoais",
       "Processos",
       "Agenda",
+      "Tarefas",
       "Produção Jurídica",
       "Financeiro",
       "WhatsApp",

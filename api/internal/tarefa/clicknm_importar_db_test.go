@@ -74,10 +74,10 @@ func conferirRelatorioImportacao(t *testing.T, r relatorioImportacao) {
 	}
 	grande := false
 	for _, f := range r.Falhas {
-		grande = grande || f.Motivo == "anexo acima de 25 MB"
+		grande = grande || f.Motivo == motivoAnexoGrande && f.TarefaIDExterno != ""
 	}
 	if !grande {
-		t.Fatalf("falhas = %+v, quer o anexo de 26 MB", r.Falhas)
+		t.Fatalf("falhas = %+v, quer o anexo de 101 MB", r.Falhas)
 	}
 }
 

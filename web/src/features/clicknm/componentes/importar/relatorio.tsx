@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 
-import type { Relatorio as DadosDoRelatorio } from "../../api/importacoes";
+import { tamanhoLegivel } from "../../api/anexos";
+import type { FalhaImportacao, Relatorio as DadosDoRelatorio } from "../../api/importacoes";
+import { PastasDosClientes } from "./pastas-dos-clientes";
 import { rotuloDoItem } from "./textos";
 
 const LISTA =
@@ -10,6 +12,7 @@ export function Relatorio({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
   return (
     <section aria-label="Relatório" className="flex flex-col gap-5">
       <Contagens contagens={r.contagens} />
+      {r.vinculos !== undefined && <PastasDosClientes vinculos={r.vinculos} />}
       <Falhas relatorio={r} />
       <PessoasSemPar pessoas={r.pessoasSemPar} />
       {r.camposSemPar.length > 0 && (
@@ -86,6 +89,7 @@ function Falhas({ relatorio: r }: { relatorio: DadosDoRelatorio }) {
             <span className="text-muted-foreground">{rotuloDoItem(f.tipo)}</span>
             <span className="min-w-0 truncate">{f.nome ?? f.idExterno}</span>
             <span className="text-muted-foreground">— {f.motivo}</span>
+            <NoClickUp falha={f} />
           </li>
         ))}
       </ul>
@@ -110,5 +114,26 @@ function PessoasSemPar({ pessoas }: { pessoas: DadosDoRelatorio["pessoasSemPar"]
         ))}
       </ul>
     </Bloco>
+  );
+}
+
+// anexo grande não baixado: a pessoa abre a tarefa no ClickUp (spec 096, item 14)
+function NoClickUp({ falha: f }: { falha: FalhaImportacao }) {
+  return (
+    <>
+      {f.tamanho !== undefined && (
+        <span className="text-muted-foreground tabular-nums">{tamanhoLegivel(f.tamanho)}</span>
+      )}
+      {f.tarefaIdExterno !== undefined && (
+        <a
+          href={`https://app.clickup.com/t/${encodeURIComponent(f.tarefaIdExterno)}`}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="shrink-0 underline underline-offset-2"
+        >
+          Abrir no ClickUp
+        </a>
+      )}
+    </>
   );
 }

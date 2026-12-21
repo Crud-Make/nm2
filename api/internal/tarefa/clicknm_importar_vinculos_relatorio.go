@@ -1,0 +1,80 @@
+package tarefa
+
+// Regras da fase vinculos (VinculosImportacao.porRegra do contrato, spec 096).
+const (
+	regraDocumento   = "documento"
+	regraNomeTarefa  = "nomeTarefa"
+	regraNomeLista   = "nomeLista"
+	regraTarefaPai   = "tarefaPai"
+	regraPastaCriada = "pastaCriada"
+)
+
+// porRegraVinculos é o VinculosImportacao.porRegra do contrato.
+type porRegraVinculos struct {
+	Documento   int `json:"documento"`
+	NomeTarefa  int `json:"nomeTarefa"`
+	NomeLista   int `json:"nomeLista"`
+	TarefaPai   int `json:"tarefaPai"`
+	PastaCriada int `json:"pastaCriada"`
+}
+
+// tarefaSemCliente é o item de VinculosImportacao.semCliente: sem o nome dos candidatos.
+type tarefaSemCliente struct {
+	IDExterno  string `json:"idExterno"`
+	Nome       string `json:"nome"`
+	Motivo     string `json:"motivo"`
+	Candidatos int    `json:"candidatos"`
+}
+
+// vinculosImportacao é o VinculosImportacao do contrato.
+type vinculosImportacao struct {
+	PorRegra        porRegraVinculos   `json:"porRegra"`
+	AnexosNaPasta   int                `json:"anexosNaPasta"`
+	DocsNaPasta     int                `json:"docsNaPasta"`
+	DocsSemCliente  int                `json:"docsSemCliente"`
+	SemCliente      []tarefaSemCliente `json:"semCliente"`
+	SemClienteTotal int                `json:"semClienteTotal"`
+}
+
+// vinculos devolve o bloco do relatório, criado na primeira vez.
+func (r *relatorioImportacao) vinculos() *vinculosImportacao {
+	if r.Vinculos == nil {
+		r.Vinculos = &vinculosImportacao{SemCliente: []tarefaSemCliente{}}
+	}
+	return r.Vinculos
+}
+
+// ligou conta a tarefa ligada pela regra.
+func (r *relatorioImportacao) ligou(regra string) {
+	p := &r.vinculos().PorRegra
+	switch regra {
+	case regraDocumento:
+		p.Documento++
+	case regraNomeTarefa:
+		p.NomeTarefa++
+	case regraNomeLista:
+		p.NomeLista++
+	case regraTarefaPai:
+		p.TarefaPai++
+	case regraPastaCriada:
+		p.PastaCriada++
+	}
+}
+
+// semCliente registra a tarefa que ficou sem cliente; passa de 1000, só conta.
+func (r *relatorioImportacao) semCliente(t tarefaSemCliente) {
+	v := r.vinculos()
+	v.SemClienteTotal++
+	if len(v.SemCliente) < maxFalhasRelatorio {
+		v.SemCliente = append(v.SemCliente, t)
+	}
+}
+
+// somarAnexosNaPasta soma os anexos novos que entraram numa pasta.
+func (r *relatorioImportacao) somarAnexosNaPasta(n int) { r.vinculos().AnexosNaPasta += n }
+
+// somarDocNaPasta conta uma página de Doc que entrou na pasta de um cliente (fase docs).
+func (r *relatorioImportacao) somarDocNaPasta() { r.vinculos().DocsNaPasta++ }
+
+// somarDocSemCliente conta uma página de Doc guardada sem pasta (fase docs).
+func (r *relatorioImportacao) somarDocSemCliente() { r.vinculos().DocsSemCliente++ }

@@ -35,13 +35,38 @@ function importacao(extra?: Partial<Importacao>): Importacao {
   };
 }
 
-const RELATORIO: NonNullable<Importacao["relatorio"]> = {
+type RELATORIO_T = NonNullable<Importacao["relatorio"]>;
+const RELATORIO: RELATORIO_T = {
   contagens: { tarefa: { importados: 118, atualizados: 2 } },
   falhas: [{ tipo: "anexo", idExterno: "x1", nome: "contrato.pdf", motivo: "acima de 25 MB" }],
   falhasTotal: 4,
   pessoasSemPar: [{ nome: "Pessoa de exemplo", email: "exemplo@exemplo.test" }],
   camposSemPar: [{ nome: "Botão de exemplo", tipo: "button" }],
   automacoes: ["Automação de exemplo"],
+};
+
+const VINCULOS: NonNullable<RELATORIO_T["vinculos"]> = {
+  porRegra: { documento: 31, nomeTarefa: 12, nomeLista: 7, tarefaPai: 44, pastaCriada: 3 },
+  anexosNaPasta: 210,
+  docsNaPasta: 9,
+  docsSemCliente: 5,
+  semCliente: [
+    {
+      idExterno: "t9",
+      nome: "Tarefa de exemplo",
+      motivo: "2 clientes com o mesmo nome",
+      candidatos: 2,
+    },
+  ],
+  semClienteTotal: 1200,
+};
+const FALHA_GRANDE = {
+  tipo: "anexo",
+  idExterno: "a9",
+  nome: "video.mp4",
+  motivo: "anexo acima de 100 MB",
+  tarefaIdExterno: "86abc1",
+  tamanho: 157_286_400,
 };
 
 const arvore = http.get("*/v1/clicknm/arvore", () => HttpResponse.json({ espacos: [espaco()] }));
@@ -158,7 +183,10 @@ describe("começar a importação do ClickUp", () => {
     fireEvent.click(screen.getByRole("button", { name: "Importar" }));
     await screen.findByText("Na fila: começa em instantes.");
     expect(pedidos).toEqual([
-      { corpo: { token: TOKEN, workspaceId: "w1" }, chave: expect.any(String) },
+      {
+        corpo: { token: TOKEN, workspaceId: "w1", indexarNoCaco: false },
+        chave: expect.any(String),
+      },
     ]);
     expect(campo.isConnected).toBe(false);
   });
@@ -177,7 +205,7 @@ describe("começar a importação do ClickUp", () => {
     await screen.findByText("Já há uma importação rodando.");
     itens = [importacao()];
     fireEvent.click(screen.getByRole("button", { name: "Acompanhar a importação" }));
-    await screen.findByText("Fase 3 de 7: Tarefas");
+    await screen.findByText("Fase 3 de 9: Tarefas");
     expect(screen.getByText("40/120").className).toContain("tabular-nums");
   });
 });
@@ -196,7 +224,7 @@ describe("acompanhar a importação do ClickUp", () => {
       }),
     ]);
     await abrir();
-    await screen.findByText("Fase 3 de 7: Tarefas");
+    await screen.findByText("Fase 3 de 9: Tarefas");
     await act(() => vi.advanceTimersByTimeAsync(3_000));
     await waitFor(() => expect(leituras).toBe(2));
     await act(() => vi.advanceTimersByTimeAsync(3_000));
@@ -230,7 +258,7 @@ describe("acompanhar a importação do ClickUp", () => {
     fireEvent.change(campo, { target: { value: TOKEN } });
     fireEvent.click(screen.getByRole("button", { name: "Retomar" }));
     await screen.findByText("Na fila: começa em instantes.");
-    expect(corpos).toEqual([{ token: TOKEN }]);
+    expect(corpos).toEqual([{ token: TOKEN, indexarNoCaco: false }]);
   });
 
   it("apaga o token só depois de confirmar", async () => {
@@ -250,5 +278,65 @@ describe("acompanhar a importação do ClickUp", () => {
     expect(apagou).toBe(0);
     fireEvent.click(screen.getByRole("button", { name: "Confirmar e apagar" }));
     await waitFor(() => expect(apagou).toBe(1));
+  });
+});
+
+describe("importação ligada às pastas dos clientes (spec 096)", () => {
+  it("marcar a memória do Caco manda indexarNoCaco true", async () => {
+    const corpos: unknown[] = [];
+    montar([
+      lista([]),
+      workspaces,
+      http.post(BASE, async ({ request }) => {
+        corpos.push(await request.json());
+        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
+      }),
+      http.get(`${BASE}/:id`, () => HttpResponse.json(importacao({ estado: "na_fila" }))),
+    ]);
+    await abrir();
+    await conferirToken();
+    const caixa = await screen.findByRole<HTMLInputElement>("checkbox", {
+      name: "Levar também para a memória do Caco",
+    });
+    expect(caixa.checked).toBe(false);
+    screen.getByText(/Só marque com autorização do fundador/);
+    fireEvent.click(caixa);
+    fireEvent.click(screen.getByRole("button", { name: "Importar" }));
+    await screen.findByText("Na fila: começa em instantes.");
+    expect(corpos).toEqual([{ token: TOKEN, workspaceId: "w1", indexarNoCaco: true }]);
+  });
+
+  it("o relatório mostra os vínculos, as tarefas sem cliente e o link do ClickUp", async () => {
+    const corpos: unknown[] = [];
+    const concluida = importacao({
+      estado: "concluida",
+      relatorio: { ...RELATORIO, falhas: [FALHA_GRANDE], falhasTotal: 1, vinculos: VINCULOS },
+    });
+    montar([
+      lista([concluida]),
+      http.get(`${BASE}/:id`, () => HttpResponse.json(concluida)),
+      http.post(`${BASE}/:id/retomar`, async ({ request }) => {
+        corpos.push(await request.json());
+        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
+      }),
+    ]);
+    await abrir();
+    fireEvent.click(await screen.findByRole("button", { name: /Workspace de exemplo/ }));
+    const relatorio = await screen.findByRole("region", { name: "Relatório" });
+    const regra = within(relatorio).getByRole("rowheader", { name: "Ligadas pela tarefa pai" });
+    expect(regra.parentElement?.textContent).toContain("44");
+    within(relatorio).getByRole("rowheader", { name: "Docs sem cliente" });
+    within(relatorio).getByText("Tarefa de exemplo");
+    within(relatorio).getByText("2 clientes com o mesmo nome");
+    within(relatorio).getByText("(1200)");
+    within(relatorio).getByText("e mais 1199");
+    const link = within(relatorio).getByRole("link", { name: "Abrir no ClickUp" });
+    expect(link.getAttribute("href")).toBe("https://app.clickup.com/t/86abc1");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    within(relatorio).getByText("150,0 MB");
+    fireEvent.click(screen.getByRole("button", { name: "Importar de novo" }));
+    await screen.findByText("Na fila: começa em instantes.");
+    expect(corpos).toEqual([{ indexarNoCaco: false }]);
   });
 });

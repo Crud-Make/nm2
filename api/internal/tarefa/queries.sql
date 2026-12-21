@@ -1845,8 +1845,10 @@ GROUP BY tarefa_id, campo_id;
 -- name: CriarImportacao :one
 -- Sem linha: a Idempotency-Key já criou uma (ImportacaoPorChave a devolve). Já há uma ativa: 23505 em
 -- uq_importacoes_ativa (409).
-INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia)
-VALUES (@tenant_id, @fonte, @workspace_id, @workspace_nome, @token_cifrado, sqlc.narg(criada_por), sqlc.narg(chave))
+INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia,
+                         indexar_no_caco)
+VALUES (@tenant_id, @fonte, @workspace_id, @workspace_nome, @token_cifrado, sqlc.narg(criada_por), sqlc.narg(chave),
+        @indexar_no_caco)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id;
 
@@ -1860,13 +1862,13 @@ SELECT id FROM importacoes WHERE tenant_id = @tenant_id AND estado IN ('na_fila'
 -- name: BuscarImportacao :one
 -- Para a tela: o token nunca sai, só tem_token.
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em
+       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, indexar_no_caco
 FROM importacoes WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ListarImportacoes :many
 -- As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, iniciada_em, concluida_em, criada_em
+       progresso, iniciada_em, concluida_em, criada_em, indexar_no_caco
 FROM importacoes WHERE tenant_id = @tenant_id
 ORDER BY criada_em DESC, id DESC
 LIMIT 50;
@@ -1876,7 +1878,7 @@ LIMIT 50;
 -- linha: a importação não está ativa (concluída, falhou ou de outro tenant) e o job para.
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('na_fila', 'rodando')
-RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por;
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, indexar_no_caco;
 
 -- name: MudarEstadoImportacao :execrows
 -- Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em.
@@ -1895,6 +1897,7 @@ UPDATE importacoes SET
     estado        = 'na_fila',
     motivo        = NULL,
     token_cifrado = coalesce(sqlc.narg(token_cifrado), token_cifrado),
+    indexar_no_caco = coalesce(sqlc.narg(indexar_no_caco)::boolean, indexar_no_caco),
     cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
     progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
     relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
@@ -3432,3 +3435,89 @@ LIMIT 1000;
 -- name: ReagendarPrazo :exec
 -- Reagendar dependentes (055-A2): só o prazo; o histórico e o evento saem pelo registrarEscrita.
 UPDATE tarefas SET prazo = @prazo, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Spec 096. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
+
+-- name: TarefasParaVincular :many
+-- As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
+-- o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
+SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
+       t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
+       coalesce((SELECT string_agg(b ->> 'texto', E'\n')
+                 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
+                                                THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')::text AS texto,
+       coalesce((SELECT array_agg(v.valor #>> '{}')
+                 FROM tarefas_campos_valores v
+                 JOIN campos c ON c.tenant_id = v.tenant_id AND c.id = v.campo_id
+                 WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id AND c.tipo IN ('texto', 'texto_longo')
+                   AND jsonb_typeof(v.valor) = 'string'), '{}')::text[] AS campos
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > @depois::text
+ORDER BY m.id_externo
+LIMIT @limite;
+
+-- name: ClienteDaTarefa :one
+SELECT cliente_id FROM tarefas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LigarTarefaAoCliente :execrows
+-- Nunca sobrescreve: só a tarefa ainda sem cliente (spec 096, item 4).
+UPDATE tarefas SET cliente_id = @cliente_id, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND cliente_id IS NULL;
+
+-- name: LigarSubtarefasAoCliente :many
+-- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 096, itens 1.4 e 15).
+WITH RECURSIVE sub AS (
+    SELECT s.id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.tarefa_pai_id = @tarefa_id
+    UNION
+    SELECT x.id FROM tarefas x JOIN sub ON x.tarefa_pai_id = sub.id WHERE x.tenant_id = @tenant_id
+)
+UPDATE tarefas AS t SET cliente_id = @cliente_id, atualizada_em = now()
+FROM sub
+WHERE t.tenant_id = @tenant_id AND t.id = sub.id AND t.cliente_id IS NULL
+RETURNING t.id;
+
+-- name: DesligarTarefasDoCliente :execrows
+-- Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
+-- que ainda estão no cliente ligado.
+WITH RECURSIVE arvore AS (
+    SELECT r.id FROM tarefas r WHERE r.tenant_id = @tenant_id AND r.id = @tarefa_id
+    UNION
+    SELECT x.id FROM tarefas x JOIN arvore ON x.tarefa_pai_id = arvore.id WHERE x.tenant_id = @tenant_id
+)
+UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
+FROM arvore
+WHERE t.tenant_id = @tenant_id AND t.id = arvore.id AND t.cliente_id = @cliente_id;
+
+-- name: AnexosDasTarefas :many
+-- Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente.
+SELECT tarefa_id, midia_id, nome FROM tarefas_anexos
+WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefa_ids::uuid[])
+ORDER BY criado_em, id;
+
+-- name: ComentariosParaMemoria :many
+-- Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 096, item 7).
+SELECT c.texto, c.criado_em, coalesce(u.nome, '')::text AS autor
+FROM tarefas_comentarios c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+ORDER BY c.criado_em, c.id
+LIMIT 500;
+-- name: MapaDatadoDosExternos :many
+-- O mapa de um lote de ids externos com a hora da última gravação (spec 096, item 12): a página de Doc que o ClickUp
+-- não mudou desde então não é gravada de novo.
+SELECT id_externo, id_interno, atualizado_em FROM importacoes_mapa
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
+
+-- name: ClientesDoLugarImportado :many
+-- Os clientes distintos ligados às tarefas de um lugar já importado (spec 096, item 11): a própria tarefa, as tarefas
+-- da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
+SELECT DISTINCT t.cliente_id::uuid AS cliente_id
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE t.tenant_id = @tenant_id AND t.cliente_id IS NOT NULL
+  AND (t.id = sqlc.narg(tarefa_id)::uuid OR t.lista_id = sqlc.narg(lista_id)::uuid
+       OR l.pasta_id = sqlc.narg(pasta_id)::uuid)
+LIMIT 2;

@@ -1426,7 +1426,7 @@ func (q *Queries) InserirCacoAcao(ctx context.Context, arg InserirCacoAcaoParams
 const inserirCacoAcaoFeita = `-- name: InserirCacoAcaoFeita :one
 INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo, criado_id, cliente_id, responsavel_anterior)
 VALUES ($1, uuidv7(), $2, $3, 'chat:' || uuidv7()::text, $4,
-        $5, NULL, $6)
+        $5, $6, $7)
 RETURNING id
 `
 
@@ -1436,10 +1436,11 @@ type InserirCacoAcaoFeitaParams struct {
 	Alvo                string
 	Resumo              string
 	CriadoID            pgtype.UUID
+	ClienteID           pgtype.UUID
 	ResponsavelAnterior pgtype.UUID
 }
 
-// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado e o responsável anterior para o Desfazer.
+// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (096) e o responsável anterior para o Desfazer.
 func (q *Queries) InserirCacoAcaoFeita(ctx context.Context, arg InserirCacoAcaoFeitaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, inserirCacoAcaoFeita,
 		arg.TenantID,
@@ -1447,6 +1448,7 @@ func (q *Queries) InserirCacoAcaoFeita(ctx context.Context, arg InserirCacoAcaoF
 		arg.Alvo,
 		arg.Resumo,
 		arg.CriadoID,
+		arg.ClienteID,
 		arg.ResponsavelAnterior,
 	)
 	var id pgtype.UUID

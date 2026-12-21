@@ -105,7 +105,7 @@ func conferirRelatorio(t *testing.T, r *relatorioImportacao) {
 	t.Helper()
 	grande, carla := false, false
 	for _, f := range r.Falhas {
-		grande = grande || (f.Tipo == "anexo" && f.IDExterno == "a2" && strings.Contains(f.Motivo, "25 MB"))
+		grande = grande || (f.Tipo == "anexo" && f.IDExterno == "a2" && strings.Contains(f.Motivo, "100 MB") && f.TarefaIDExterno != "")
 	}
 	for _, p := range r.PessoasSemPar {
 		carla = carla || p.Email == "carla@fora.test"
