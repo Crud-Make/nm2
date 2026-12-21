@@ -1873,3 +1873,58 @@ O relatório (`0600`) e o `t.Log` trazem só vereditos e contagens. Não trazem 
 A preparação está concluída. A carga efetiva **aguarda a autorização do Thiago**.
 
 Não houve merge, deploy nem produção. Nenhum dado real foi usado, e o PR #729 continua rascunho.
+
+## 29. Fase 3 concluída: os 573 validados localmente no Windows do Thiago (21/12/2026)
+
+O Thiago rodou o `validar-573.ps1` com o arquivo real.
+
+**Resultado: APROVADO nos seis blocos, com 0 falhas.**
+- O teste passou (`--- PASS: TestFase3Validacao`, 6,08 s).
+- O banco temporário foi destruído e o arquivo original não mudou.
+
+| Bloco | Contagens |
+|---|---|
+| 1. Integridade | 293.849 bytes, 573 linhas, 573 IDs, 0 duplicados, 0 ilegíveis, 0 fora de 15 campos. MD5 e SHA256 iguais à seção 2. |
+| 2. Carga | 573 linhas e 573 IDs, com 15 campos, 1 sanitizado e 0 repetidos idênticos |
+| 3. Permissões | O admin vê 573, com os 573 pendentes. O atendente vê 0 registros e 0 valores de filtro. O outro tenant vê 0. |
+| 4. Contagens | 284 grupos e 10 combinações conferidos, com 0 diferenças |
+| 5. Rastreabilidade | 3 consultas repetidas estáveis e 5 categorias reconciliadas, sem alteração |
+| 6. Listagem | 12 páginas cobrem os 573 IDs, sem repetição nem falta |
+
+### O registro sanitizado
+
+Um dos 573 tinha, num texto, algo com cara de credencial: um padrão conhecido ou uma palavra longa de alta entropia
+(`historico/sanitizar.go`). A carga fez quatro coisas com ele:
+- trocou o trecho por `[credencial removida]` na cópia que o CACO lê;
+- guardou o original só cifrado;
+- gravou apenas o caminho do campo, nunca o valor;
+- marcou a linha como "a revisar". Ela fica restrita até o admin liberar ou manter, com motivo (spec 094, item 106).
+
+Como o bloco 4 deu 0 diferenças, a troca não atingiu espaço, pasta, lista, status nem responsável. Ficou num campo de
+texto livre (título, link ou metadados). Qual campo é, o admin vê na tela de revisão, só com a cópia mascarada.
+
+### Achados da leitura do relatório
+
+1. **Segurança: o relatório local trouxe dados pessoais.**
+   - O bloco 4 imprime o rótulo de cada grupo conferido. As listas do ClickUp têm o nome do cliente, e algumas trazem número de processo e telefone. Os responsáveis são nomes da equipe.
+   - O que a seção 28 prometia ("só vereditos e contagens, sem título, link nem ID") vale para título, link e ID, mas não para esses rótulos. Isso devia ter sido dito com clareza.
+   - O relatório e o log foram anexados a esta sessão, que roda na nuvem. Eles não entraram no repositório nem no ponto de controle.
+   - Não foi possível apagar as cópias anexadas, porque a pasta de uploads da sessão é protegida.
+   - **Providência:** se o validador voltar a rodar, o bloco 4 passa a mostrar rótulos por número (grupo 1, 2...), e só a contagem.
+2. **Precisão: o mesmo responsável aparece em dois formatos.**
+   - O arquivo traz o nome simples ("Fulano") e a menção do ClickUp ("[@Fulano](#número)"). O filtro compara o texto do arquivo, então cada formato conta à parte.
+   - Assim, "quantas tarefas do Fulano?" pode responder só uma das partes.
+   - A validação não reprova por isso: o código conta exatamente o que o arquivo diz. Mas isso afeta o uso prático e entra como providência da Fase 4.
+3. **Limitações da origem, que não impedem:**
+   - status equivalentes com rótulos diferentes ("complete", "completed", "Closed", "resolved");
+   - 28 pastas ocultadas pelo conector;
+   - 1 pasta que é um link;
+   - 543 sem pasta identificada.
+   O CACO responde com o rótulo do arquivo. Juntar status equivalentes fica para depois.
+
+### Situação
+
+**A Fase 3 está concluída e aprovada.** Não houve merge, deploy nem produção, e o PR #729 continua rascunho.
+
+A próxima etapa é a Fase 4, a implantação interna controlada. O plano está na resposta ao Thiago de 21/12/2026 e depende
+da autorização dele.
