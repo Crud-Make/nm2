@@ -52,8 +52,9 @@ func criterios(c verba.Contrato, o Opcoes, t Totais) []motor.Criterio {
 	out = append(out, criterio("irrf", "IRRF", irrf, "Lei 7.713 arts. 12-A (red. Lei 13.149/2015) e 26; OJ 400 SDI-1; Lei 9.250 art. 3º-A", o.IRRF == IRRFRRA))
 	h := strings.Replace(textoExato(o.HonorariosPercentual), ".", ",", 1)
 	out = append(out,
-		criterio("honorarios", "Honorários de sucumbência", h+"% sobre o crédito atualizado, sem deduzir INSS e IRRF",
-			"CLT art. 791-A; OJ 348 SDI-1", o.HonorariosPercentual.Cmp(rat("10")) == 0),
+		criterio("honorarios", "Honorários de sucumbência", h+"% sobre o valor líquido da condenação, apurado na fase de "+
+			"liquidação de sentença, sem a dedução dos descontos fiscais e previdenciários (crédito atualizado antes de INSS e IRRF)",
+			"CLT art. 791-A; OJ 348 SDI-1, por analogia (a OJ trata da Lei 1.060/50)", o.HonorariosPercentual.Cmp(rat("10")) == 0),
 		criterio("arredondamento", "Arredondamento", "conta exata; corrigido, juros e descontos ao centavo (meio para cima) no fim",
 			"spec 094, regra geral 1", true))
 	return out
