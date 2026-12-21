@@ -81,8 +81,8 @@ func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
 	rodarFase(t, e, faseDocs, importarDocs)
 
 	naPasta := p.anexos[c.cliente]
-	if len(naPasta) != 2 || naPasta[0].Nome != "Petição inicial · Fatos.md" || naPasta[1].Nome != "Petição inicial · Provas.md" {
-		t.Fatalf("pasta do cliente = %+v, quer as duas páginas do Doc da lista", naPasta)
+	if len(naPasta) != 3 || naPasta[0].Nome != "Petição inicial · Fatos.md" || naPasta[1].Nome != "Petição inicial · Provas.md" {
+		t.Fatalf("pasta do cliente = %+v, quer as duas páginas do Doc da lista e a do arquivado", naPasta)
 	}
 	if len(p.anexos) != 1 {
 		t.Fatalf("pastas tocadas = %d, quer só a do cliente", len(p.anexos))
@@ -90,14 +90,14 @@ func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
 	if len(p.memorias) != 0 {
 		t.Fatal("memória do Caco recebeu página sem indexar_no_caco")
 	}
-	if got := e.relatorio.Vinculos.DocsNaPasta; got != 1 {
-		t.Errorf("docsNaPasta = %d, quer 1", got)
+	if got := e.relatorio.Vinculos.DocsNaPasta; got != 2 {
+		t.Errorf("docsNaPasta = %d, quer 2", got)
 	}
 	if got := e.relatorio.Vinculos.DocsSemCliente; got != 1 {
 		t.Errorf("docsSemCliente = %d, quer 1", got)
 	}
-	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 3 {
-		t.Fatalf("páginas no mapa = %d, quer 3", n)
+	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 4 {
+		t.Fatalf("páginas no mapa = %d, quer 4", n)
 	}
 	var mime string
 	if err := pool.QueryRow(t.Context(), `SELECT m.mime FROM importacoes_mapa i JOIN midias m ON m.id = i.id_interno
@@ -111,14 +111,14 @@ func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
 	e2 := c.execucao(pool)
 	e2.pasta = p
 	rodarFase(t, e2, faseDocs, importarDocs)
-	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 3 {
-		t.Fatalf("páginas no mapa depois de repetir = %d, quer 3", n)
+	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 4 {
+		t.Fatalf("páginas no mapa depois de repetir = %d, quer 4", n)
 	}
-	if n := contarMapa(t, pool, c.tenant, tipoMapaDoc); n != 2 {
-		t.Fatalf("docs no mapa = %d, quer 2", n)
+	if n := contarMapa(t, pool, c.tenant, tipoMapaDoc); n != 3 {
+		t.Fatalf("docs no mapa = %d, quer 3", n)
 	}
-	if len(p.anexos[c.cliente]) != 2 {
-		t.Fatalf("pasta depois de repetir = %d anexos, quer 2", len(p.anexos[c.cliente]))
+	if len(p.anexos[c.cliente]) != 3 {
+		t.Fatalf("pasta depois de repetir = %d anexos, quer 3", len(p.anexos[c.cliente]))
 	}
 }
 
@@ -128,8 +128,8 @@ func TestImportarDocsIndexaNoCaco(t *testing.T) {
 	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
 	e.indexar = true
 	rodarFase(t, e, faseDocs, importarDocs)
-	if len(p.memorias) != 3 {
-		t.Fatalf("memórias = %d, quer 3", len(p.memorias))
+	if len(p.memorias) != 4 {
+		t.Fatalf("memórias = %d, quer 4", len(p.memorias))
 	}
 	if p.memorias[0].ClienteID != c.cliente || p.memorias[2].ClienteID.Valid {
 		t.Errorf("memórias = %+v", p.memorias)
@@ -148,5 +148,35 @@ func TestImportarDocsSemAPI(t *testing.T) {
 	}
 	if len(p.anexos) != 0 {
 		t.Fatal("pasta recebeu anexo sem a API")
+	}
+}
+
+// O Doc arquivado no ClickUp entra pela segunda busca (archived=true), com a página arquivada, e vai à pasta do
+// cliente da lista; rodar de novo não o duplica.
+func TestImportarDocsArquivado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
+	rodarFase(t, e, faseDocs, importarDocs)
+	if !e.cursor.Arquivados {
+		t.Fatal("a fase acabou sem passar pela busca dos arquivados")
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM importacoes_mapa WHERE tenant_id = $1
+		AND ((tipo = 'doc' AND id_externo = $2) OR (tipo = 'pagina_doc' AND id_externo = $3))`,
+		c.tenant, clickupteste.DocArquivado, clickupteste.PaginaArquivada).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("doc e página arquivados no mapa = %d, quer 2", n)
+	}
+	naPasta := p.anexos[c.cliente]
+	if naPasta[len(naPasta)-1].Nome != "Acordo antigo · Termos.md" {
+		t.Fatalf("pasta = %+v, quer a página do Doc arquivado por último", naPasta)
+	}
+	e2 := c.execucao(pool)
+	e2.pasta = p
+	rodarFase(t, e2, faseDocs, importarDocs)
+	if len(p.anexos[c.cliente]) != len(naPasta) {
+		t.Fatalf("repetir pôs %d anexos na pasta, quer %d", len(p.anexos[c.cliente]), len(naPasta))
 	}
 }

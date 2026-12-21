@@ -27,9 +27,10 @@ const (
 
 // docsDoClickUp é a página da busca de Docs lida nesta rodada: o cursor que a trouxe, os Docs e o cursor seguinte.
 type docsDoClickUp struct {
-	cursor  string
-	docs    []clickup.Doc
-	proximo string
+	arquivados bool
+	cursor     string
+	docs       []clickup.Doc
+	proximo    string
 }
 
 // paginaGuardada é a página de Doc já guardada em midias, à espera do mapa.
@@ -41,8 +42,8 @@ type paginaGuardada struct {
 
 // importarDocs é o rodar da fase: um Doc por passo; acaba depois do último Doc da última página da busca.
 func importarDocs(ctx context.Context, e *execucao) (bool, error) {
-	if e.docs == nil || e.docs.cursor != e.cursor.BuscaDocs {
-		recusou, err := e.lerDocs(ctx, e.cursor.BuscaDocs)
+	if e.docs == nil || e.docs.cursor != e.cursor.BuscaDocs || e.docs.arquivados != e.cursor.Arquivados {
+		recusou, err := e.lerDocs(ctx, e.cursor.BuscaDocs, e.cursor.Arquivados)
 		if recusou || err != nil {
 			return recusou, err
 		}
@@ -52,22 +53,22 @@ func importarDocs(ctx context.Context, e *execucao) (bool, error) {
 		i = slices.IndexFunc(e.docs.docs, func(d clickup.Doc) bool { return string(d.ID) == e.cursor.Doc }) + 1
 	}
 	if i >= len(e.docs.docs) {
-		if e.docs.proximo == "" {
-			return true, nil
+		switch {
+		case e.docs.proximo != "":
+			return false, e.gravar(ctx, cursorImportacao{Fase: faseDocs, BuscaDocs: e.docs.proximo, Arquivados: e.docs.arquivados}, nil)
+		case !e.docs.arquivados:
+			return false, e.gravar(ctx, cursorImportacao{Fase: faseDocs, Arquivados: true}, nil)
 		}
-		return false, e.gravar(ctx, cursorImportacao{Fase: faseDocs, BuscaDocs: e.docs.proximo}, nil)
+		return true, nil
 	}
 	d := e.docs.docs[i]
-	proximo := cursorImportacao{Fase: faseDocs, BuscaDocs: e.docs.cursor, Doc: string(d.ID)}
-	if err := e.importarDoc(ctx, d, proximo); err != nil {
-		return false, err
-	}
-	return i+1 == len(e.docs.docs) && e.docs.proximo == "", nil
+	proximo := cursorImportacao{Fase: faseDocs, BuscaDocs: e.docs.cursor, Doc: string(d.ID), Arquivados: e.docs.arquivados}
+	return false, e.importarDoc(ctx, d, proximo)
 }
 
 // lerDocs lê uma página da busca; o ClickUp recusando (plano sem a API v3 de Docs) vai para o relatório e a fase acaba.
-func (e *execucao) lerDocs(ctx context.Context, cursor string) (recusou bool, err error) {
-	docs, proximo, err := e.cliente.Docs(ctx, e.workspaceID, cursor)
+func (e *execucao) lerDocs(ctx context.Context, cursor string, arquivados bool) (recusou bool, err error) {
+	docs, proximo, err := e.cliente.Docs(ctx, e.workspaceID, cursor, arquivados)
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
 		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: e.workspaceID,
 			Motivo: fmt.Sprintf("a API de Docs do ClickUp não está disponível (%d)", r.Status)})
@@ -77,7 +78,7 @@ func (e *execucao) lerDocs(ctx context.Context, cursor string) (recusou bool, er
 		return false, fmt.Errorf("docs do ClickUp: %w", err)
 	}
 	e.somarTotal(tipoMapaDoc, len(docs))
-	e.docs = &docsDoClickUp{cursor: cursor, docs: docs, proximo: proximo}
+	e.docs = &docsDoClickUp{arquivados: arquivados, cursor: cursor, docs: docs, proximo: proximo}
 	return false, nil
 }
 
@@ -92,7 +93,8 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 	if err != nil {
 		return fmt.Errorf("páginas do Doc: %w", err)
 	}
-	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool { return p.Apagada || p.Arquivada })
+	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas
+	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool { return p.Apagada || (p.Arquivada && !d.Arquivado) })
 	e.somarTotal(tipoMapaPaginaDoc, len(paginas))
 	cliente, err := e.clienteDoDoc(ctx, d.Pai)
 	if err != nil {

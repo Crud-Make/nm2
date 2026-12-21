@@ -15,6 +15,9 @@ const (
 	DocDoEspaco      = "d2-200"
 	PaginaDoEspaco   = "d2-201"
 	CursorDocs       = "c2"
+	// DocArquivado pende da ListaID e só vem na busca com archived=true.
+	DocArquivado    = "d3-300"
+	PaginaArquivada = "d3-301"
 )
 
 // SemDocs faz a API v3 de Docs responder 404 a tudo, como num plano sem a API.
@@ -37,6 +40,9 @@ func (s *Servidor) docs(w http.ResponseWriter, r *http.Request) {
 	sem := s.semDocs
 	s.mu.Unlock()
 	nome := fixtureDeDocs(strings.TrimPrefix(r.URL.Path, "/api/v3"), r.URL.Query().Get("cursor"))
+	if r.URL.Query().Get("archived") == "true" && strings.HasSuffix(r.URL.Path, "/docs") {
+		nome = strings.TrimSuffix(nome, ".json") + "_arquivados.json"
+	}
 	corpo, err := fs.ReadFile(fixtures, "fixtures/"+nome)
 	w.Header().Set("Content-Type", "application/json")
 	if sem || nome == "" || err != nil {

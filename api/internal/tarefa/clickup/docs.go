@@ -93,14 +93,14 @@ func (c *Cliente) baseV3() string {
 	return strings.TrimSuffix(c.base, "/v2") + "/v3"
 }
 
-// Docs lê uma página da busca de Docs do workspace (não apagados nem arquivados); cursor vazio começa do início e
-// proximo vazio diz que acabou.
-func (c *Cliente) Docs(ctx context.Context, workspaceID, cursor string) (docs []Doc, proximo string, err error) {
+// Docs lê uma página da busca de Docs do workspace, nunca os apagados: os ativos, ou só os arquivados com arquivados
+// (a busca separa os dois); cursor vazio começa do início e proximo vazio diz que acabou.
+func (c *Cliente) Docs(ctx context.Context, workspaceID, cursor string, arquivados bool) (docs []Doc, proximo string, err error) {
 	var r struct {
 		Docs       []Doc  `json:"docs"`
 		NextCursor string `json:"next_cursor"`
 	}
-	consulta := url.Values{"limit": {strconv.Itoa(limiteDocs)}}
+	consulta := url.Values{"limit": {strconv.Itoa(limiteDocs)}, "deleted": {"false"}, "archived": {strconv.FormatBool(arquivados)}}
 	if cursor != "" {
 		consulta.Set("cursor", cursor)
 	}

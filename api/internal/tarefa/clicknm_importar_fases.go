@@ -48,6 +48,8 @@ type cursorImportacao struct {
 	// BuscaDocs é o cursor da busca de Docs da página atual e Doc o último Doc feito nela (spec 096, fase docs).
 	BuscaDocs string `json:"buscaDocs,omitempty"`
 	Doc       string `json:"doc,omitempty"`
+	// Arquivados diz que a busca dos Docs ativos acabou e a fase percorre a dos arquivados.
+	Arquivados bool `json:"arquivados,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.

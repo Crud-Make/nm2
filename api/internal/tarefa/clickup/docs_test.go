@@ -15,12 +15,12 @@ import (
 
 func TestDocsPaginadosPeloCursor(t *testing.T) {
 	c := clickupteste.Novo(t).Cliente(clickupteste.Token)
-	docs, proximo := deveDois(c.Docs(t.Context(), clickupteste.WorkspaceID, ""))(t)
+	docs, proximo := deveDois(c.Docs(t.Context(), clickupteste.WorkspaceID, "", false))(t)
 	igual(t, "docs na primeira", len(docs), 1)
 	igual(t, "cursor", proximo, clickupteste.CursorDocs)
 	igual(t, "pai", string(docs[0].Pai.ID), clickupteste.ListaID)
 	igual(t, "tipo do pai", int(docs[0].Pai.Tipo), clickup.PaiLista)
-	docs, proximo = deveDois(c.Docs(t.Context(), clickupteste.WorkspaceID, proximo))(t)
+	docs, proximo = deveDois(c.Docs(t.Context(), clickupteste.WorkspaceID, proximo, false))(t)
 	igual(t, "doc do espaço", string(docs[0].ID), clickupteste.DocDoEspaco)
 	igual(t, "tipo do pai", int(docs[0].Pai.Tipo), clickup.PaiEspaco)
 	igual(t, "fim", proximo, "")
@@ -39,15 +39,15 @@ func TestDocsErros(t *testing.T) {
 	s := clickupteste.Novo(t)
 	c := s.Cliente(clickupteste.Token)
 	s.Falhar(http.StatusUnauthorized, 1)
-	if _, _, err := c.Docs(t.Context(), clickupteste.WorkspaceID, ""); !errors.Is(err, clickup.ErrTokenInvalido) {
+	if _, _, err := c.Docs(t.Context(), clickupteste.WorkspaceID, "", false); !errors.Is(err, clickup.ErrTokenInvalido) {
 		t.Errorf("401: %v", err)
 	}
 	s.Falhar(http.StatusServiceUnavailable, 1)
-	if _, _, err := c.Docs(t.Context(), clickupteste.WorkspaceID, ""); !errors.Is(err, clickup.ErrForaDoAr) {
+	if _, _, err := c.Docs(t.Context(), clickupteste.WorkspaceID, "", false); !errors.Is(err, clickup.ErrForaDoAr) {
 		t.Errorf("503: %v", err)
 	}
 	s.SemDocs()
-	_, _, err := c.Docs(t.Context(), clickupteste.WorkspaceID, "")
+	_, _, err := c.Docs(t.Context(), clickupteste.WorkspaceID, "", false)
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); !ok || r.Status != http.StatusNotFound {
 		t.Errorf("sem a API de Docs: %v", err)
 	}
@@ -58,4 +58,13 @@ func TestTipoDoPaiPorNome(t *testing.T) {
 	if err := json.Unmarshal([]byte(`{"id":"1","type":"FOLDER"}`), &p); err != nil || int(p.Tipo) != clickup.PaiPasta {
 		t.Errorf("FOLDER: %v %d", err, p.Tipo)
 	}
+}
+
+func TestDocsArquivadosNaSegundaBusca(t *testing.T) {
+	c := clickupteste.Novo(t).Cliente(clickupteste.Token)
+	docs, proximo := deveDois(c.Docs(t.Context(), clickupteste.WorkspaceID, "", true))(t)
+	igual(t, "arquivados", len(docs), 1)
+	igual(t, "doc arquivado", string(docs[0].ID), clickupteste.DocArquivado)
+	igual(t, "arquivado", docs[0].Arquivado, true)
+	igual(t, "fim", proximo, "")
 }
