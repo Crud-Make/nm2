@@ -45,9 +45,9 @@ func comRecusaDoRastreio(evs []fatos.Evidencia, p sessao.Papel, ms []ia.Mensagem
 // comAcervo leva ao caminho novo a regra de hoje (fraseDeAusencia): campo que não existe nos registros vem com a
 // sugestão condicional do acervo. O campo inexistente é o que uma evidência provou (lacuna ou estado do item) ou um
 // campo que o modelo pediu no responder e que não é campo do ClickUp; a frase vai como aviso de uma evidência com
-// resultado, para sair uma vez só e depois dos fatos.
-func comAcervo(evs []fatos.Evidencia, entrada []byte) []fatos.Evidencia {
-	if !slices.ContainsFunc(evs, campoInexistenteProvado) && !campoForaDoVocabulario(entrada) {
+// resultado, para sair uma vez só e depois dos fatos. pedido: no fallback, o modelo remeteu ao acervo ou a documento.
+func comAcervo(evs []fatos.Evidencia, entrada []byte, pedido bool) []fatos.Evidencia {
+	if !pedido && !slices.ContainsFunc(evs, campoInexistenteProvado) && !campoForaDoVocabulario(entrada) {
 		return evs
 	}
 	for i, e := range evs {

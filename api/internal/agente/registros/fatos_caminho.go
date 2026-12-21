@@ -53,7 +53,7 @@ func (a *Agente) responderFatos(ctx context.Context, p equipe.Pedido) (equipe.Re
 		r.Texto = FraseFalhaSemConsulta
 		return r, nil
 	}
-	r.Texto, err = t.compor(ctx, p, entrada)
+	r.Texto, err = t.compor(ctx, p, entrada, texto)
 	return r, err
 }
 
@@ -107,8 +107,9 @@ func (t *turnoFatos) invalidar() {
 	}
 }
 
-// compor lê o responder, confere a interpretação e escreve o texto; um pânico da composição vira errFatosInterno.
-func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte) (texto string, err error) {
+// compor lê o responder, confere a interpretação e escreve o texto; um pânico da composição vira errFatosInterno. No
+// fallback, livre (o texto que o modelo escreveu sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
+func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) (texto string, err error) {
 	defer func() {
 		if x := recover(); x != nil {
 			err = fmt.Errorf("%w: pânico na composição (%T)", errFatosInterno, x) // o valor do pânico pode ter dado: só o tipo
@@ -123,11 +124,21 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}
 	}
-	t.evs = comAcervo(t.evs, entrada)
+	var pedidos []string
+	acervo := false
+	if resp == nil {
+		pedidos, acervo = aplicarIntencao(t.evs, livre)
+	}
+	t.evs = comAcervo(t.evs, entrada, acervo)
 	voc := vocabularioRegistros()
 	semente := sementeDe(p.Mensagens)
 	texto, an2 := fatos.Compor(t.evs, resp, voc, fatos.Opcoes{Admin: p.Quem.Papel == sessao.Admin, Semente: semente,
-		Formatar: func(e fatos.Evidencia, campos []string) []fatos.Fato { return fatos.Formatar(e, campos, voc, semente) }})
+		Formatar: func(e fatos.Evidencia, campos []string) []fatos.Fato {
+			if campos == nil {
+				campos = pedidos
+			}
+			return fatos.Formatar(e, campos, voc, semente)
+		}})
 	anotarResponder(ctx, resp, len(t.evs), interpretacao)
 	logarAnotacoes(ctx, append(an, an2...))
 	return texto, nil
