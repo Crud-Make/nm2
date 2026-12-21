@@ -2300,3 +2300,10 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
   - Se houver "pastas permitidas" configuradas, "TREINAMENTO CACO" precisa estar entre elas.
   - As fontes "Drive · TREINAMENTO CACO/CACO-…" devem aparecer como prontas.
   - A pergunta de prova é feita ao CACO interno, sem pasta de cliente aberta.
+
+**Quarta base, CACO-IL-v1 (Inteligência de Liderança), 21/12/2026:**
+- Fonte: questionário de liderança respondido pelo fundador. Está aprovada, e o fundador autorizou o processamento
+  exclusivamente para uso interno.
+- O arquivo foi enviado para a mesma pasta privada "TREINAMENTO CACO". Ele é markdown e só o dono tem acesso a ele.
+- Eu baixei o arquivo de volta e o SHA256 bateu: `9d252e1e…`.
+- Para o CACO, vale a mesma pendência das outras três bases: confirmar a importação no NM One.
