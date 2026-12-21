@@ -132,13 +132,14 @@ func (t *turnoFatos) invalidar() {
 // sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
 func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) string {
 	resp, an := t.lerResposta(entrada)
-	var resolvidos, fora []string
+	var esq pedidoDoEsquema
 	if resp != nil {
-		resolvidos, fora = camposDoEsquema(entrada)
-		t.evs = comLacunaDoEsquema(t.evs, fora)
+		esq = camposDoEsquema(entrada)
+		t.evs = comCampoNaoResolvido(t.evs, esq)
+		an = append(an, esq.anotacoes()...)
 	}
 	pedidos, acervo := t.intencao(resp, entrada, livre)
-	pedidos = juntar(juntar(pedidos, resolvidos), fora) // LerResposta descarta o nome fora da chave: aqui ele volta resolvido
+	pedidos = juntar(pedidos, esq.resolvidos) // LerResposta descarta o nome fora da chave: aqui ele volta resolvido
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "mantida"
@@ -147,7 +148,7 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}
 	}
-	t.evs = comAcervo(t.evs, entrada, acervo)
+	t.evs = comAcervo(t.evs, acervo || esq.naoResolvidos > 0)
 	voc := vocabularioRegistros()
 	semente := sementeDe(p.Mensagens)
 	texto, an2 := fatos.Compor(t.evs, resp, voc, fatos.Opcoes{Admin: p.Quem.Papel == sessao.Admin, Semente: semente,
