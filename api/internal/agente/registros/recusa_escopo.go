@@ -174,8 +174,8 @@ func naoLocalizado(c *colhido) string {
 
 // recusaMontada: a resposta só de recusa, sem permissão negada (montar). A de informação desmentida pelos valores que
 // valores_dos_filtros trouxe no mesmo pedido (de qualquer base) vem, com a base, depois da lista desses valores: a
-// montada não nega o valor que uma leitura trouxe. A da base atual diz a base (ausência só de hoje, caso 45#31); a da
-// histórica, a base padrão, sai como a ferramenta a escreveu (TestRastreio_SemInformacao, TestValores_NaoProvamContagem).
+// montada não nega o valor que uma leitura trouxe. Toda ausência montada diz a base em que foi concluída, a atual
+// (ausência só de hoje, caso 45#31) e a histórica (item 4 do Thiago, P2: a ausência sem base parece absoluta).
 func recusaMontada(c *colhido) string {
 	f := recusaPrincipal(c.recusasQueContam())
 	i := slices.IndexFunc(c.escopos, func(r recusaComEscopo) bool { return r.frase == f })
@@ -190,10 +190,7 @@ func recusaMontada(c *colhido) string {
 			return juntarRecusas(l, c)
 		}
 	}
-	if c.escopos[i].base == "atual" {
-		return c.escopos[i].linha()
-	}
-	return f
+	return c.escopos[i].linha()
 }
 
 // valoresDesmentem: algum valor lido por valores_dos_filtros, na dimensão que a frase nomeia (em todas, se não nomeia

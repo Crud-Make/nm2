@@ -174,11 +174,11 @@ func TestRastreio_MontadaComReconciliacao(t *testing.T) {
 	}
 }
 
-// #38, #37: lista que não existe é ausência de informação, com a frase do contrato, e não a contagem de outra lista.
+// #38, #37: lista que não existe é ausência de informação, com a frase do contrato e a base, e não a contagem de outra lista.
 func TestRastreio_SemInformacao(t *testing.T) {
 	ctx, _ := gravados(t)
 	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, json.RawMessage(`{"filtros":{"listas":["Tributário"]}}`), errSemLista)
-	want := `Sem informação: não há a lista "Tributário" nos registros que você pode ver.`
+	want := `Sem informação: não há a lista "Tributário" nos registros que você pode ver (base histórica).`
 	c := colhidoCom(t, recusou(ContarRegistros.Nome, r.Conteudo))
 	if got := final(t, sessao.Atendente, "Não há Tributário; a Trabalhista tem 3.", c); got != want {
 		t.Fatalf("got %q", got)

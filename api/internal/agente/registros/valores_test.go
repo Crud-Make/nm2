@@ -39,7 +39,7 @@ func TestValores_NaoProvamContagem(t *testing.T) {
 	ctx, _ := gravados(t)
 	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, json.RawMessage(`{"filtros":{"listas":["Tributário"]}}`), errSemLista)
 	c = colhidoCom(t, recusou(ContarRegistros.Nome, r.Conteudo), pediuValores)
-	want := `Sem informação: não há a lista "Tributário" nos registros que você pode ver.`
+	want := `Sem informação: não há a lista "Tributário" nos registros que você pode ver (base histórica).`
 	if got := final(t, sessao.Admin, texto, c); got != want {
 		t.Fatalf("Tributário recusado + valores: %q", got)
 	}

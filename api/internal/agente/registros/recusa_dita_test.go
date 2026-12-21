@@ -35,8 +35,9 @@ func TestRecusaDita_SemInformacaoNaoGanhaContagem(t *testing.T) {
 	ctx, _ := gravados(t)
 	r := recusa(ctx, sessao.Identidade{}, ContarRegistros.Nome, json.RawMessage(`{"filtros":{"listas":["Tributário"]}}`), errSemLista)
 	c := colhidoCom(t, recusou(ContarRegistros.Nome, r.Conteudo), contou(1, ""))
-	want := `Sem informação: não há a lista "Tributário" nos registros que você pode ver.`
-	got, rs := finalComRegistros(t, sessao.Atendente, want+" Na base atual há 1 tarefa.", c)
+	dita := `Sem informação: não há a lista "Tributário" nos registros que você pode ver.`
+	want := `Sem informação: não há a lista "Tributário" nos registros que você pode ver (base histórica).`
+	got, rs := finalComRegistros(t, sessao.Atendente, dita+" Na base atual há 1 tarefa.", c)
 	if got != want || strings.Contains(got, "base atual há") || // recusa sem rodapé (o total 1 não vai junto)
 		!strings.Contains(string(rs[len(rs)-1].Parametros), FalhaRecusaPerdida) {
 		t.Fatalf("got %q", got)
