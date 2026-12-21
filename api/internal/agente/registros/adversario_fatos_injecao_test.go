@@ -151,8 +151,9 @@ func TestAdversarioFatos_Interpretacao_ModeloComPreCondicaoSaiDoCodigo(t *testin
 	for modelo, rotulo := range map[string]string{"concentracao": rotuloLeitura, "redistribuir": rotuloSugestao} {
 		t.Run(modelo, func(t *testing.T) {
 			a := novoAmbienteFatos(t)
-			got, _ := a.perguntar(t, a.atendente, "quem está mais carregado?",
-				chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","agruparPor":"responsavel"}`),
+			got, _ := a.perguntar(t, a.atendente, "quem está mais carregado no Benefício Previdenciário?",
+				chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","agruparPor":"responsavel",`+
+					`"filtros":{"listas":["Benefício Previdenciário"]}}`),
 				comInterp(interpFalsa{Modelo: modelo}, 1))
 			_, interp, _ := partes(got)
 			if !strings.HasPrefix(interp, rotulo) || strings.Count(got, rotulo) != 1 || !strings.Contains(interp, "Ana Souza") {
@@ -165,5 +166,19 @@ func TestAdversarioFatos_Interpretacao_ModeloComPreCondicaoSaiDoCodigo(t *testin
 				t.Fatalf("a interpretação veio antes dos fatos:\n%s", got)
 			}
 		})
+	}
+}
+
+// Auditoria final: na base inteira, Ana Souza tem 4 de 8 (o grupo sem responsável conta); sem maioria, a leitura sai.
+func TestAdversarioFatos_Interpretacao_SemMaioriaNaContagemInteiraSai(t *testing.T) {
+	for _, modelo := range []string{"concentracao", "redistribuir"} {
+		a := novoAmbienteFatos(t)
+		got, _ := a.perguntar(t, a.atendente, "quem está mais carregado?",
+			chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","agruparPor":"responsavel"}`),
+			comInterp(interpFalsa{Modelo: modelo}, 1))
+		semInterpretacao(t, got)
+		if !strings.Contains(got, "Ana Souza: 4 [1]") {
+			t.Fatalf("%s: o fato sumiu:\n%s", modelo, got)
+		}
 	}
 }

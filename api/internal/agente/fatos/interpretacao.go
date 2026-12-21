@@ -1,6 +1,9 @@
 package fatos
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // modelos são os nomes aceitos no esquema do responder, na ordem do enum.
 var modelos = []string{ModeloConcentracao, ModeloEquilibrio, ModeloRedistribuir, ModeloPreencherCampo, ModeloAcompanharPrazo}
@@ -49,18 +52,25 @@ func gruposValidos(e Evidencia) ([]Grupo, string) {
 	return gs, ""
 }
 
-// maioria: o grupo maior que a soma de todos os outros grupos válidos (empate não tem maioria).
+// maioria: o grupo com mais da metade do total da contagem, grupos especiais incluídos, e maior que cada um dos
+// outros (empate não tem maioria). Sem total, só sem MultiValor, quando o total é a soma dos grupos.
 func maioria(e Evidencia) (Grupo, string) {
 	gs, motivo := gruposValidos(e)
 	if motivo != "" {
 		return Grupo{}, motivo
 	}
 	maior := slices.MaxFunc(gs, func(a, b Grupo) int { return a.Total - b.Total })
-	resto := -maior.Total
-	for _, g := range gs {
-		resto += g.Total
+	total, outroIgual := 0, false
+	for _, g := range e.Grupos {
+		total += max(g.Total, 0)
+		outroIgual = outroIgual || (g.Rotulo != maior.Rotulo && g.Total >= maior.Total)
 	}
-	if maior.Total <= resto {
+	if e.Total != nil {
+		total = *e.Total
+	} else if e.MultiValor {
+		return Grupo{}, "sem_total"
+	}
+	if outroIgual || 2*maior.Total <= total {
 		return Grupo{}, "sem_maioria"
 	}
 	return maior, ""
@@ -73,7 +83,7 @@ func concentracao(e Evidencia, v Vocabulario) (string, string) {
 	}
 	ent := v.entidade(e.Entidade)
 	return RotuloLeitura + " a maior parte d" + ent.os() + " " + ent.Plural + " desta contagem está no grupo " +
-		limpo(g.Rotulo, maxValor), ""
+		rotuloDaFrase(g.Rotulo), ""
 }
 
 func equilibrio(e Evidencia, v Vocabulario) (string, string) {
@@ -83,6 +93,9 @@ func equilibrio(e Evidencia, v Vocabulario) (string, string) {
 	}
 	if slices.ContainsFunc(gs, func(g Grupo) bool { return g.Total != gs[0].Total }) {
 		return "", "desiguais"
+	}
+	if e.MultiValor || slices.ContainsFunc(e.Grupos, func(g Grupo) bool { return g.Especial != "" && g.Total > 0 }) {
+		return "", "fora_dos_grupos" // tarefa em vários grupos ou fora de todos: "por igual" não descreve a contagem
 	}
 	ent := v.entidade(e.Entidade)
 	return RotuloLeitura + " " + ent.os() + " " + ent.Plural + " desta contagem estão " +
@@ -97,7 +110,7 @@ func redistribuir(e Evidencia, v Vocabulario) (string, string) {
 	if !v.Pessoas[e.Agrupamento] {
 		return "", "nao_pessoa"
 	}
-	return RotuloSugestao + " vale avaliar se parte da carga de " + limpo(g.Rotulo, maxValor) +
+	return RotuloSugestao + " vale avaliar se parte da carga de " + rotuloDaFrase(g.Rotulo) +
 		" pode ser redistribuída", ""
 }
 
@@ -148,5 +161,10 @@ func acompanharPrazo(i Interpretacao, e Evidencia, v Vocabulario) (string, strin
 func doItem(i Interpretacao, e Evidencia, v Vocabulario) string {
 	c := v.termoDe(v.Campos, i.Campo)
 	ent := v.entidade(e.Entidade)
-	return c.o() + " " + c.Singular + " " + ent.de() + " " + ent.Singular + " " + limpo(i.Registro, maxID)
+	return c.o() + " " + c.Singular + " " + ent.de() + " " + ent.Singular + " " + strings.TrimRight(limpo(i.Registro, maxID), pontuacaoFinal)
 }
+
+// pontuacaoFinal sai do fim do dado da origem: a frase é que termina no ponto, depois do [n].
+const pontuacaoFinal = ".:;,!? "
+
+func rotuloDaFrase(r string) string { return strings.TrimRight(limpo(r, maxValor), pontuacaoFinal) }

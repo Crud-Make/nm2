@@ -13,7 +13,11 @@ func vocabModelos() Vocabulario {
 }
 
 func agrupadaPor(n int, dim string, gs ...Grupo) Evidencia {
-	return Evidencia{N: n, Tipo: TipoContagem, Agrupamento: dim, Total: ptr(9), Grupos: gs}
+	total := 0
+	for _, g := range gs {
+		total += g.Total
+	}
+	return Evidencia{N: n, Tipo: TipoContagem, Agrupamento: dim, Total: ptr(total), Grupos: gs}
 }
 
 func listaCom(n int, campos map[string]Campo, lacunas ...Lacuna) Evidencia {
@@ -26,7 +30,7 @@ var prazoLido = time.Date(2026, 3, 10, 3, 0, 0, 0, time.UTC)
 func TestInterpretarPassa(t *testing.T) {
 	v := vocabModelos()
 	conc := agrupadaPor(3, "responsavel", Grupo{Rotulo: "Ana Souza", Total: 5}, Grupo{Rotulo: "Bruno Lima", Total: 2},
-		Grupo{Rotulo: "sem responsável", Total: 9, Especial: EstadoListaVazia}, Grupo{Rotulo: "Zé", Total: 0})
+		Grupo{Rotulo: "sem responsável", Total: 1, Especial: EstadoListaVazia}, Grupo{Rotulo: "Zé", Total: 0})
 	casos := []struct {
 		i    Interpretacao
 		e    Evidencia
@@ -114,5 +118,38 @@ func TestInterpretarRotuloInjetado(t *testing.T) {
 		if !strings.Contains(linha, "Ana Fontes: (2) total 999") {
 			t.Errorf("%s: rótulo não saiu limpo: %q", m, linha)
 		}
+	}
+}
+
+// Auditoria final: o grupo especial e a tarefa em vários grupos contam; a frase fala da contagem inteira.
+func TestInterpretarContagemInteira(t *testing.T) {
+	v := vocabModelos()
+	fixture := agrupadaPor(1, "responsavel", Grupo{Rotulo: "Ana Souza", Total: 4}, Grupo{Rotulo: "Bruno Lima", Total: 2},
+		Grupo{Rotulo: "sem responsável", Total: 2, Especial: EstadoListaVazia},
+		Grupo{Rotulo: "sem responsável", Total: 1, Especial: EstadoNulo})
+	igualComEspecial := agrupadaPor(1, "lista", Grupo{Rotulo: "A", Total: 2}, Grupo{Rotulo: "B", Total: 2},
+		Grupo{Rotulo: "sem lista", Total: 50, Especial: EstadoNulo})
+	multi := agrupadaPor(1, "responsavel", Grupo{Rotulo: "Ana", Total: 3}, Grupo{Rotulo: "Bruno", Total: 3})
+	multi.MultiValor, multi.Total = true, ptr(3)
+	multiSemTotal := agrupadaPor(1, "responsavel", Grupo{Rotulo: "Ana", Total: 4}, Grupo{Rotulo: "Bruno", Total: 1})
+	multiSemTotal.MultiValor, multiSemTotal.Total = true, nil
+	casos := []struct {
+		m      string
+		e      Evidencia
+		motivo string
+	}{
+		{ModeloConcentracao, fixture, "sem_maioria"}, {ModeloRedistribuir, fixture, "sem_maioria"},
+		{ModeloEquilibrio, igualComEspecial, "fora_dos_grupos"}, {ModeloEquilibrio, multi, "fora_dos_grupos"},
+		{ModeloConcentracao, multiSemTotal, "sem_total"},
+	}
+	for _, c := range casos {
+		if linha, motivo := interpretar(Interpretacao{Modelo: c.m}, c.e, v); linha != "" || motivo != c.motivo {
+			t.Errorf("%s: %q (%s), quero omitida por %s", c.m, linha, motivo, c.motivo)
+		}
+	}
+	pont := agrupadaPor(2, "responsavel", Grupo{Rotulo: "Ana Fontes:", Total: 5}, Grupo{Rotulo: "Bruno", Total: 1})
+	if linha, _ := interpretar(Interpretacao{Modelo: ModeloConcentracao}, pont, v); linha !=
+		"Leitura: a maior parte das tarefas desta contagem está no grupo Ana Fontes [2]." {
+		t.Errorf("pontuação do rótulo: %q", linha)
 	}
 }
