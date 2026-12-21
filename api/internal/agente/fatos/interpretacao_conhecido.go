@@ -6,6 +6,9 @@ type conhecido struct {
 	ids     map[string]bool
 	rotulos [][]string
 	titulos [][]string
+	// ausentes: as chaves cuja ausência uma evidência escolhida provou (lacuna, grupo especial, campo nulo ou lista
+	// vazia); só delas a interpretação pode falar ("as tarefas sem responsável").
+	ausentes []string
 }
 
 func novoConhecido(evs []Evidencia) *conhecido {
@@ -17,6 +20,12 @@ func novoConhecido(evs []Evidencia) *conhecido {
 		}
 		for _, g := range e.Grupos {
 			c.somar(g.Rotulo)
+			if g.Especial != "" {
+				c.ausente(e.Agrupamento)
+			}
+		}
+		for _, l := range e.Lacunas {
+			c.ausente(l.Campo)
 		}
 		for _, d := range e.Valores {
 			c.somar(d.Nome)
@@ -37,7 +46,10 @@ func (c *conhecido) somarItem(it Item) {
 	if it.Titulo != nil {
 		c.titulos = append(c.titulos, normas(*it.Titulo))
 	}
-	for _, campo := range it.Campos {
+	for chave, campo := range it.Campos {
+		if campo.Estado == EstadoNulo || campo.Estado == EstadoListaVazia {
+			c.ausente(chave)
+		}
 		c.somar(campo.Lista...)
 		if campo.Estado == EstadoPreenchido && campo.Texto != nil {
 			c.somar(*campo.Texto)
@@ -62,3 +74,22 @@ func (c *conhecido) rotulo(seq []string) bool {
 	}
 	return false
 }
+
+func (c *conhecido) ausente(chave string) {
+	c.ausentes = append(c.ausentes, normas(chave)...)
+}
+
+// provada: o termo depois de "sem" é uma chave de ausência provada; singular e plural se casam pelo radical
+// ("responsavel" e "responsaveis"), comparado por prefixo comum, sem expressão regular.
+func (c *conhecido) provada(termo string) bool {
+	for _, a := range c.ausentes {
+		n := min(len(a), len(termo), radical)
+		if n >= 4 && a[:n] == termo[:n] {
+			return true
+		}
+	}
+	return false
+}
+
+// radical: letras que bastam para casar singular e plural das chaves de campo.
+const radical = 6

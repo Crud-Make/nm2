@@ -9,9 +9,11 @@ import (
 // vocabTarefas e vocabProcessos são dois domínios de exemplo: o núcleo não conhece nenhum deles.
 func vocabTarefas() Vocabulario {
 	return Vocabulario{
-		Dominio:  "registros",
-		Entidade: Nome{"tarefa", "tarefas"},
-		Bases:    map[string]string{"historico": "na fotografia histórica", "atual": "na base atual"},
+		Dominio:   "registros",
+		Entidade:  Nome{"tarefa", "tarefas"},
+		Bases:     map[string]string{"historico": "na fotografia histórica", "atual": "na base atual"},
+		NomesBase: map[string]string{"historico": "base histórica", "atual": "base atual"},
+		Origem:    "do sistema de tarefas",
 		Dimensoes: map[string]Nome{
 			"lista": {"lista", "listas"}, "status": {"status", "status"}, "responsavel": {"responsável", "responsáveis"},
 		},
@@ -28,6 +30,7 @@ func vocabProcessos() Vocabulario {
 		Dominio:   "juridico",
 		Entidade:  Nome{"processo", "processos"},
 		Bases:     map[string]string{"acervo": "no acervo processual"},
+		NomesBase: map[string]string{"acervo": "acervo processual"},
 		Dimensoes: map[string]Nome{"vara": {"vara", "varas"}, "fase": {"fase", "fases"}},
 		Campos: map[string]Nome{
 			"prazo_processual": {"prazo processual", "prazos processuais"}, "advogados": {"advogado", "advogados"},

@@ -61,7 +61,17 @@ var verbosExistencia = conjunto("ha", "havia", "houve", "tem", "tinha", "teve", 
 	"possui", "possuem", "consta", "constam", "aparece", "aparecem", "apareceu", "encontrei", "encontramos",
 	"encontrado", "encontrada", "encontrados", "encontradas", "achei", "localizei", "localizado", "localizada",
 	"localizados", "localizadas", "resta", "restam", "sobra", "sobram", "retornou", "retornaram", "trouxe",
-	"trouxeram", "veio", "vieram", "registra", "registrou", "constou")
+	"trouxeram", "veio", "vieram", "registra", "registrou", "constou",
+	"atribuido", "atribuida", "atribuidos", "atribuidas", "definido", "definida", "definidos", "definidas",
+	"preenchido", "preenchida", "preenchidos", "preenchidas", "informado", "informada", "informados", "informadas",
+	"cadastrado", "cadastrada", "designado", "designada", "previsto", "prevista")
+
+// artigos: pulados entre "sem" e o campo ("sem o responsável").
+var artigos = conjunto("o", "a", "os", "as", "um", "uma")
+
+// locucoesSem: "sem" que não nega campo ("sem dúvida", "sem pressa"); fora destas, "sem" é afirmação de ausência.
+var locucoesSem = conjunto("duvida", "pressa", "demora", "prejuizo", "sobrecarregar", "atrasar", "perder", "esquecer",
+	"deixar", "comprometer")
 
 // recusaDepoisDeSem e recusaDepoisDeNao: a recusa só sai de uma ferramenta; o modelo não a cria na interpretação.
 var (

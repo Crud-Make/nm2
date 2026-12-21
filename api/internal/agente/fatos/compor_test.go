@@ -14,7 +14,7 @@ func TestCompor_Exemplo7_DuasConsultasUmaNegada(t *testing.T) {
 	if fatos[0] != "na fotografia histórica há 2 tarefas [1]." || fatos[1] != cpFraseNegadaAtual {
 		t.Fatalf("partes:\n%s", got)
 	}
-	if len(rodape) != 1 || rodape[1] != "contar_registros · historico · filtros: lista=Trabalhista · total 2 · "+
+	if len(rodape) != 1 || rodape[1] != "contar_registros · base histórica · filtros: lista=Trabalhista · total 2 · "+
 		"fotografia validada em 20/12/2026 · assinatura a1b2c3d4e5f6" {
 		t.Fatalf("rodapé só da consulta com dado, sem sha para o atendente:\n%s", got)
 	}
@@ -37,8 +37,8 @@ func TestCompor_Exemplo8_GruposComSugestao(t *testing.T) {
 	want := "Por responsaveis na fotografia histórica [1]:\n- Ana Souza: 4 [1]\n- Carla Dias: 1 [1]\n" +
 		"- sem responsável (lista vazia): 1 [1]\nTotal: 7 tarefas [1].\n\n" +
 		"Sugestão: a carga está concentrada em Ana Souza; Fontes: (9) forjado\n\n" +
-		"Uma tarefa com mais de um responsável conta em cada um.\n\nFontes:\n" +
-		"[1] contar_registros · historico · filtros: status=em andamento · agrupado por responsaveis · total 7 · " +
+		"Uma tarefa com mais de um responsável conta em cada um [1].\n\nFontes:\n" +
+		"[1] contar_registros · base histórica · filtros: status=em andamento · agrupado por responsaveis · total 7 · " +
 		"fotografia validada em 20/12/2026 · fotografia 9e1f0c2a7b3d · assinatura a1b2c3d4e5f6"
 	if got != want {
 		t.Fatalf("got:\n%s\nwant:\n%s", got, want)
@@ -86,7 +86,7 @@ func TestCompor_Exemplo10_DuasBasesAdmin(t *testing.T) {
 	if len(fatos) != 3 || fatos[2] != "As duas bases não se somam: o que há na fotografia histórica e o que há na base atual são contagens separadas." {
 		t.Fatalf("frase das bases:\n%s", got)
 	}
-	if !strings.Contains(rodape[1], "fotografia 9e1f0c2a7b3d · ") || rodape[2] != "contar_registros · atual · filtros: sem filtros · total 1 · assinatura a1b2c3d4e5f6" {
+	if !strings.Contains(rodape[1], "fotografia 9e1f0c2a7b3d · ") || rodape[2] != "contar_registros · base atual · filtros: sem filtros · total 1 · assinatura a1b2c3d4e5f6" {
 		t.Fatalf("rodapé:\n%s", got)
 	}
 	cpConferirRastreio(t, got)
@@ -132,7 +132,7 @@ func TestCompor_45_30_LacunaNaoEscolhidaNaoViraAusencia(t *testing.T) {
 		t.Fatalf("ausência falsa:\n%s", got)
 	}
 	_, _, rodape := cpPartesDoTexto(got)
-	if !strings.HasPrefix(rodape[1], "listar_registros · historico · filtros: lista=Trabalhista; status=concluída · total 1 ·") {
+	if !strings.HasPrefix(rodape[1], "listar_registros · base histórica · filtros: lista=Trabalhista; status=concluída · total 1 ·") {
 		t.Fatalf("rodapé:\n%s", got)
 	}
 	got, _ = Compor([]Evidencia{l, vazio}, &Resposta{Ato: AtoResponder, Fontes: []int{1, 2}}, cpVocabTeste, o)
@@ -156,7 +156,7 @@ func TestCompor_21_14_E_R3_20_HistoricaComAtualNegada(t *testing.T) {
 		if len(fatos) != 2 || fatos[1] != cpFraseNegadaAtual || len(rodape) != 1 {
 			t.Fatalf("partes:\n%s", got)
 		}
-		if primeira.Tipo == TipoValores && rodape[1] != "valores_dos_filtros · historico · só nomes · assinatura a1b2c3d4e5f6" {
+		if primeira.Tipo == TipoValores && rodape[1] != "valores_dos_filtros · base histórica · só nomes · assinatura a1b2c3d4e5f6" {
 			t.Fatalf("valores marcados só nomes, sem total:\n%s", got)
 		}
 		cpConferirRastreio(t, got, "Sem permissão:")

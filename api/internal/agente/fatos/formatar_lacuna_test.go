@@ -5,37 +5,63 @@ import (
 	"testing"
 )
 
+// As lacunas saem com as frases fixas do CACO (frases.go), o ID, o campo e o nome curto da base no fim.
 func TestLacunasTemCampoIDEBase(t *testing.T) {
 	casos := []struct {
 		l    Lacuna
 		base string
-		quer []string
+		quer string
 	}{
 		{Lacuna{Classe: LacunaCampoVazio, Campo: "prioridade", ID: "c01"}, "historico",
-			[]string{"Sem informação: na fotografia histórica, a tarefa c01 ", " prioridade preenchida."}},
+			"Sem informação: a tarefa c01 não tem o campo prioridade preenchido no registro (base histórica)."},
 		{Lacuna{Classe: LacunaCampoInexistente, Campo: "comarca", ID: "c07"}, "historico",
-			[]string{"Sem informação: na fotografia histórica, ", "o campo comarca", "nas tarefas (pedido para a tarefa c07)."}},
+			"Sem informação: o campo comarca não existe nos registros do sistema de tarefas (pedido para a tarefa c07, base histórica)."},
 		{Lacuna{Classe: LacunaNaoLocalizado, ID: "c06"}, "historico",
-			[]string{"Sem informação: na fotografia histórica, ", "a tarefa c06", "entre as tarefas que você pode ver."}},
-		{Lacuna{Classe: LacunaValorInexistente, Campo: "lista", Valor: "Trabalhista"}, "atual",
-			[]string{"Sem informação: na base atual, ", "lista Trabalhista", "entre as tarefas."}},
+			"Sem informação: a tarefa c06 não foi localizada nos registros que você pode ver (base histórica)."},
 	}
 	for _, c := range casos {
 		e := Evidencia{N: 2, Tipo: TipoLista, Base: c.base, Total: ptr(0), Lacunas: []Lacuna{c.l}}
-		formas := todasAsFormas(t, e, nil, vocabTarefas())
-		if len(formas) != 2 {
-			t.Errorf("%s: esperava 2 formas, veio %v", c.l.Classe, formas)
+		fs := Formatar(e, nil, vocabTarefas(), "a")
+		if len(fs) != 1 || fs[0].Texto != c.quer || fs[0].Tipo != FatoAusencia || fs[0].Fonte != 2 {
+			t.Errorf("%s: veio %+v, queria %q", c.l.Classe, fs, c.quer)
 		}
-		for f := range formas {
-			for _, p := range c.quer {
-				if !strings.Contains(f, p) {
-					t.Errorf("%s: faltou %q em %q", c.l.Classe, p, f)
-				}
-			}
+	}
+	v := Lacuna{Classe: LacunaValorInexistente, Campo: "lista", Valor: "Trabalhista"}
+	for f := range todasAsFormas(t, Evidencia{N: 2, Tipo: TipoLista, Base: "atual", Total: ptr(0), Lacunas: []Lacuna{v}}, nil, vocabTarefas()) {
+		if !strings.HasPrefix(f, PrefixoSemInformacao) || !strings.Contains(f, "lista Trabalhista") || !strings.HasSuffix(f, "(base atual).") {
+			t.Errorf("valor_inexistente: %q", f)
 		}
-		if fs := Formatar(e, nil, vocabTarefas(), "a"); fs[0].Tipo != FatoAusencia || fs[0].Fonte != 2 {
-			t.Errorf("%s: %+v", c.l.Classe, fs[0])
+	}
+}
+
+// As frases fixas são as de registros/ausencia.go, letra por letra.
+func TestFrasesFixasDoCaco(t *testing.T) {
+	casos := map[string]string{
+		FraseCampoInexistente("pedido", "do ClickUp"): "Sem informação: o campo pedido não existe nos registros do ClickUp.",
+		FraseCampoInexistente("pedido", ""):           "Sem informação: o campo pedido não existe nos registros.",
+		FraseCampoVazio("a tarefa c01", "prioridade"): "Sem informação: a tarefa c01 não tem prioridade preenchido no registro.",
+		FraseNaoLocalizado("a tarefa abc", true):      "Sem informação: a tarefa abc não foi localizada nos registros que você pode ver.",
+		FraseNaoLocalizado("o processo 1", false):     "Sem informação: o processo 1 não foi localizado nos registros que você pode ver.",
+		FraseAcervo: "Se esse dado estiver em algum documento, você pode perguntar ao acervo; não sei se ele está lá.",
+	}
+	for got, quer := range casos {
+		if got != quer {
+			t.Errorf("veio %q, queria %q", got, quer)
 		}
+	}
+}
+
+// Sem a base, a frase fixa sai sem parênteses; sem o nome curto no vocabulário, a base sai pela chave.
+func TestLacunaSemNomeDeBase(t *testing.T) {
+	v := vocabTarefas()
+	v.NomesBase = nil
+	e := Evidencia{N: 1, Tipo: TipoLista, Base: "historico", Total: ptr(0), Lacunas: []Lacuna{{Classe: LacunaNaoLocalizado, ID: "c9"}}}
+	if f := um(t, Formatar(e, nil, v, "a")).Texto; !strings.HasSuffix(f, "(base historico).") {
+		t.Errorf("veio %q", f)
+	}
+	e.Base = ""
+	if f := um(t, Formatar(e, nil, v, "a")).Texto; strings.Contains(f, "(") {
+		t.Errorf("sem base não há parênteses: %q", f)
 	}
 }
 
@@ -56,8 +82,8 @@ func TestLacunaOutroDominioEClasseDesconhecida(t *testing.T) {
 		{Classe: LacunaCampoVazio, Campo: "audiencia", ID: "0001234-56"},
 		{Classe: "inventada", Campo: "fase", ID: "x"},
 	}}
-	f := um(t, Formatar(e, nil, vocabProcessos(), primeiraForma(t, LacunaCampoVazio, 2)))
-	if f.Texto != "Sem informação: no acervo processual, o processo 0001234-56 não tem audiência preenchida." {
+	f := um(t, Formatar(e, nil, vocabProcessos(), "a"))
+	if f.Texto != "Sem informação: o processo 0001234-56 não tem o campo audiência preenchido no registro (acervo processual)." {
 		t.Fatalf("veio %q", f.Texto)
 	}
 }
@@ -67,7 +93,7 @@ func TestLacunaCobertaPeloCampoNaoRepete(t *testing.T) {
 	e := evItem(item("c01", nil, map[string]Campo{"prioridade": {Estado: EstadoNulo}}))
 	e.Lacunas = []Lacuna{{Classe: LacunaCampoVazio, Campo: "prioridade", ID: "c01"}}
 	f := um(t, Formatar(e, []string{"prioridade"}, vocabTarefas(), "a"))
-	if f.Texto != "Sem informação: na fotografia histórica, a tarefa c01 não tem prioridade preenchida." {
+	if f.Texto != "Sem informação: a tarefa c01 não tem o campo prioridade preenchido no registro (base histórica)." {
 		t.Fatalf("veio %q", f.Texto)
 	}
 }

@@ -102,7 +102,7 @@ func pareceHash(s string) bool {
 
 // conferirAusencia: palavra de ausência, "não" seguido de verbo de existência ou de recusa, "sem permissão" e
 // "falha técnica".
-func conferirAusencia(ts []termoLido, _ *conhecido) string {
+func conferirAusencia(ts []termoLido, c *conhecido) string {
 	for k, t := range ts {
 		if palavrasAusencia[t.norm] {
 			return MotivoAusencia
@@ -122,8 +122,8 @@ func conferirAusencia(ts []termoLido, _ *conhecido) string {
 				return MotivoRecusa
 			}
 		case "sem":
-			if recusaDepoisDeSem[prox(1)] {
-				return MotivoRecusa
+			if m := depoisDeSem(prox(1), prox(2), c); m != "" {
+				return m
 			}
 		case "falha":
 			if prox(1) == "tecnica" {
@@ -193,6 +193,21 @@ func conferirNomes(ts []termoLido, c *conhecido) string {
 		if len(seq) > 0 && !c.rotulo(seq) {
 			return MotivoNomeFora
 		}
+	}
+	return ""
+}
+
+// depoisDeSem: "sem permissão" é recusa; "está sem responsável" nega um campo, e ausência é fato que só sai da lacuna.
+// Fica a locução fixa ("sem pressa") e a referência a uma ausência que a evidência escolhida provou.
+func depoisDeSem(um, dois string, c *conhecido) string {
+	if recusaDepoisDeSem[um] {
+		return MotivoRecusa
+	}
+	if artigos[um] {
+		um = dois
+	}
+	if !locucoesSem[um] && !c.provada(um) {
+		return MotivoAusencia
 	}
 	return ""
 }

@@ -55,8 +55,12 @@ func (f *formatador) grupos() string {
 	return strings.Join(linhas, "\n")
 }
 
-// rotuloGrupo dá nome aos grupos especiais pelo estado, nunca pelo rótulo cru: o grupo nulo não se confunde com o vazio.
+// rotuloGrupo: o rótulo que o domínio deu (o do caminho antigo, ex.: "(nulo)"); grupo especial sem rótulo ganha o
+// nome pelo estado, e o nulo não se confunde com o vazio.
 func rotuloGrupo(g Grupo, dim termo) string {
+	if r := limpo(g.Rotulo, maxValor); r != "" {
+		return r
+	}
 	switch g.Especial {
 	case EstadoNulo:
 		return "sem " + dim.Singular + " (campo nulo)"
@@ -64,9 +68,6 @@ func rotuloGrupo(g Grupo, dim termo) string {
 		return "sem " + dim.Singular + " (lista vazia)"
 	case EstadoTextoNaoData:
 		return dim.Singular + " em texto que não é data"
-	}
-	if r := limpo(g.Rotulo, maxValor); r != "" {
-		return r
 	}
 	return "(rótulo em branco)"
 }
