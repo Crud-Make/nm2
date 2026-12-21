@@ -111,7 +111,7 @@ func (a *f3Ambiente) f3Carregar(t *testing.T, dados []byte, esp f3Esperado, br f
 		return b
 	}
 	if err != nil {
-		b.falha("a carga falhou: %v", err)
+		b.falha("a carga falhou: %s", f3Erro(err))
 		return b
 	}
 	f := r.Fotografia
@@ -139,7 +139,7 @@ func (a *f3Ambiente) f3Carregar(t *testing.T, dados []byte, esp f3Esperado, br f
 	}
 	for _, d := range []string{"validar", "tornar_referencia"} {
 		if _, err := a.m.DecidirFotografia(ctx, a.admin, a.foto, d, ""); err != nil {
-			b.falha("%s: %v", d, err)
+			b.falha("%s: %s", d, f3Erro(err))
 		}
 	}
 	return b
