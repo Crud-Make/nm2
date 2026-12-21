@@ -2289,3 +2289,14 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
 - outras decisões reservadas ao fundador;
 - horário e calendário em vigor;
 - quais fluxos propostos do manual já são prática.
+
+**Carga no Google Drive, 21/12/2026:**
+- As três bases foram enviadas pelo conector do Google Drive desta sessão para a pasta privada "TREINAMENTO CACO", na
+  raiz do Drive do escritório. É a pasta onde já estava o documento de teste `TESTE_MEMORIA_CACO`.
+- Os três arquivos são markdown, sem conversão para Google Docs. Só o dono tem acesso a eles: nenhum compartilhamento.
+- Eu baixei cada arquivo de volta e o SHA256 bateu com o original: IF `450dab25…`, IC `eb490bc8…`, IO `ef675496…`.
+- **Falta confirmar no NM One.** Quem precisa conferir é um admin ou o Tiago.
+  - A importação do Drive (spec 089) roda a cada 5 minutos e grava o arquivo como material interno, sem cliente.
+  - Se houver "pastas permitidas" configuradas, "TREINAMENTO CACO" precisa estar entre elas.
+  - As fontes "Drive · TREINAMENTO CACO/CACO-…" devem aparecer como prontas.
+  - A pergunta de prova é feita ao CACO interno, sem pasta de cliente aberta.
