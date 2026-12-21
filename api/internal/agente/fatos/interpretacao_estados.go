@@ -15,22 +15,45 @@ var termosDeEstado = formasDeEstado(
 	"atendid", "comecad", "esperand",
 )
 
+// verbosDeEstado: radicais de verbo que dizem estado; casam também conjugados ("concluiu", "resolvemos", "pagou",
+// "está regularizado"), porque a forma verbal afirma o mesmo fato que o particípio.
+var verbosDeEstado = []string{"conclu", "resolv", "finaliz", "encerr", "cancel", "arquiv", "termin", "cumpr", "realiz",
+	"execut", "fech", "aprov", "quit", "liquid", "pag", "regulariz", "solucion", "san", "atend", "entreg"}
+
 // fimDeEstado: flexões de gênero e número e as formas verbais que dizem estado ("aguardando", "aguardam").
 var fimDeEstado = []string{"o", "a", "os", "as", "e", "es", "ando", "am", "ado", "ada", "ados", "adas"}
 
-// formasDeEstado expande cada radical nas flexões de fimDeEstado; os termos sem essa flexão entram à parte, com o
-// próprio termo como radical.
+// fimDeVerbo: presente, pretérito, futuro e particípio, já sem acento ("pagará" vira "pagara").
+var fimDeVerbo = []string{"ou", "iu", "eu", "ei", "amos", "emos", "imos", "aram", "eram", "iram", "ara", "era", "ira",
+	"ido", "ida", "idos", "idas", "em", "endo", "indo"}
+
+// formasDeEstado expande cada radical nas flexões de fimDeEstado e os radicais de verbo também em fimDeVerbo; o
+// radical guardado é a família ("concluid" e "conclu" são a mesma), para o status "concluída" deixar passar
+// "concluiu". Os termos sem essa flexão entram à parte, com o próprio termo como radical.
 func formasDeEstado(radicais ...string) map[string]string {
 	m := map[string]string{}
 	for _, r := range radicais {
 		for _, fim := range fimDeEstado {
+			m[r+fim] = familia(r)
+		}
+	}
+	for _, r := range verbosDeEstado {
+		for _, fim := range append(fimDeEstado, fimDeVerbo...) {
 			m[r+fim] = r
 		}
 	}
-	for _, t := range []string{"pendente", "andamento", "inadimplente", "rascunho"} {
+	for _, t := range []string{"pendente", "andamento", "inadimplente", "rascunho", "ok"} {
 		m[t], m[t+"s"] = t, t
 	}
 	return m
+}
+
+// familia tira o "ad"/"id" do radical de particípio regular: "finalizad" e o verbo "finaliz" são o mesmo estado.
+func familia(r string) string {
+	if n := len(r); n > 4 && (strings.HasSuffix(r, "ad") || strings.HasSuffix(r, "id")) {
+		return r[:n-2]
+	}
+	return r
 }
 
 // termosDePrioridade: prioridade e urgência são valor de campo; sem o campo preenchido numa escolhida, afirmariam um
@@ -41,9 +64,12 @@ var termosDePrioridade = conjunto("prioridade", "prioridades", "prioritaria", "p
 // conferirEstados: termo de estado cujo radical nenhum rótulo escolhido tem reprova, como a data; termo de prioridade
 // sem o campo nas escolhidas também.
 func conferirEstados(ts []termoLido, c *conhecido) string {
-	for _, t := range ts {
+	for k, t := range ts {
 		if r, ok := termosDeEstado[t.norm]; ok && !c.estado(r) {
 			return MotivoEstado
+		}
+		if t.norm == "ordem" && k > 0 && ts[k-1].norm == "em" && !c.rotulo([]string{"em", "ordem"}) {
+			return MotivoEstado // "está em ordem": estado sem evidência
 		}
 		if termosDePrioridade[t.norm] && !c.prioridade(t.norm) {
 			return MotivoEstado

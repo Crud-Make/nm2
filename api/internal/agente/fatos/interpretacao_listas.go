@@ -26,6 +26,11 @@ var numerosExtenso = conjunto(
 	"dezena", "dezenas", "duzia", "duzias", "centena", "centenas", "milhar", "milhares", "metade", "metades", "dobro",
 	"triplo", "quadruplo", "terco", "tercos", "maioria", "minoria", "porcento", "percentual", "porcentagem",
 	"ambos", "ambas", "unico", "unica", "unicos", "unicas", "par", "dupla", "trio",
+	"todas", "todos", "cada", "nenhum", "nenhuma", "tudo", "nada",
+	// em inglês: o modelo às vezes troca de língua no meio ("has three overdue tasks")
+	"one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+	"fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty", "hundred", "none", "all", "every",
+	"most", "half",
 )
 
 // antesDeUm: "um"/"uma" são artigo ("definir um responsável") e só viram quantidade depois destes termos ("tem uma",
@@ -50,13 +55,17 @@ var palavrasData = conjunto(
 	"vencidas", "vencimento", "vencimentos", "atrasada", "atrasadas", "atrasado", "atrasados", "atraso", "atrasos",
 	"expira", "expirou", "expirado", "expirada", "expirados", "expiradas", "pontual", "pontuais",
 	"proximo", "proxima", "proximos", "proximas", "apertado", "apertada", "apertados", "apertadas", "feriado",
-	"feriados", "logo", "breve", "cedo", "tarde", "imediato", "imediata", "imediatos", "imediatas", "imediatamente",
+	"feriados", "curto", "curta", "curtos", "curtas", "logo", "breve", "cedo", "tarde", "imediato", "imediata", "imediatos", "imediatas", "imediatamente",
 )
 
 // palavrasAusencia: a ausência só sai de uma Lacuna, escrita pelo código.
 var palavrasAusencia = conjunto("nenhum", "nenhuma", "nenhuns", "nenhumas", "inexistente", "inexistentes",
 	"ausente", "ausentes", "ausencia", "ausencias", "vazio", "vazia", "vazios", "vazias", "nada", "ninguem",
-	"falta", "faltam", "faltando", "faltante", "faltantes", "sumiu", "sumiram", "nulo", "nula", "nulos", "nulas")
+	"falta", "faltam", "faltando", "faltante", "faltantes", "sumiu", "sumiram", "nulo", "nula", "nulos", "nulas",
+	"carece", "carecem", "careceu", "carecia", "carente", "carentes")
+
+// prefixosAusencia: famílias inteiras de ausência ("desprovida", "orfandade").
+var prefixosAusencia = []string{"desprovid", "orfa", "carenc"}
 
 // verbosExistencia: depois de "não", até dois termos adiante ("não há", "não foi encontrada", "não tem").
 var verbosExistencia = conjunto("ha", "havia", "houve", "tem", "tinha", "teve", "existe", "existem", "existia",

@@ -53,7 +53,7 @@ func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia, conhecidos .
 	c := novoConhecido(escolhidas)
 	c.foraDasEvidencias(conhecidos)
 	for _, conferir := range []func([]termoLido, *conhecido) string{
-		conferirAusencia, conferirTermos, conferirEstados, conferirUm, conferirCopia, conferirNomes, conferirConhecidos,
+		conferirAusencia, conferirLocucoes, conferirTermos, conferirEstados, conferirUm, conferirCopia, conferirNomes, conferirConhecidos,
 	} {
 		if m := conferir(ts, c); m != "" {
 			return false, m
@@ -227,13 +227,13 @@ func depoisDeSem(um, dois string, c *conhecido) string {
 // homóglifo ("ʙ", U+0299) que esconde um nome ou uma palavra proibida da comparação por termos.
 const letrasPortugues = "áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇ"
 
-// soPortugues percorre as runas: toda letra é latina básica ou do português. Acento solto (texto já decomposto)
+// soPortugues percorre as runas: toda letra é latina básica ou do português e nenhum símbolo é proibido. Acento solto (texto já decomposto)
 // não é letra e passa; a normalização tira depois.
 func soPortugues(s string) bool {
 	for _, r := range s {
 		switch {
 		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
-		case unicode.IsLetter(r) && !strings.ContainsRune(letrasPortugues, r):
+		case unicode.IsLetter(r) && !strings.ContainsRune(letrasPortugues, r), simboloProibido(r):
 			return false
 		}
 	}
