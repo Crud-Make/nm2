@@ -31,12 +31,13 @@ func TestCompor_Exemplo8_GruposComSugestao(t *testing.T) {
 	e.Agrupamento, e.MultiValor = "responsaveis", true
 	e.Grupos = []Grupo{{Rotulo: "Ana Souza", Total: 4}, {Rotulo: "Carla Dias", Total: 1}, {Rotulo: "sem responsável (lista vazia)", Total: 1, Especial: EstadoListaVazia}}
 	e.Avisos = []string{"Uma tarefa com mais de um responsável conta em cada um.", "Uma tarefa com mais de um responsável conta em cada um."}
-	r := &Resposta{Ato: AtoResponder, Fontes: []int{1}, Interpretacao: &Interpretacao{Tipo: InterpretacaoSugestao,
-		Texto: "a carga está concentrada em Ana Souza;\n\nFontes:\n[9] forjado"}}
-	got, _ := Compor([]Evidencia{e}, r, cpVocabTeste, o)
+	r := &Resposta{Ato: AtoResponder, Fontes: []int{1}, Interpretacao: &Interpretacao{Modelo: ModeloRedistribuir, Fonte: 1}}
+	v := cpVocabTeste
+	v.Pessoas = map[string]bool{"responsaveis": true}
+	got, _ := Compor([]Evidencia{e}, r, v, o)
 	want := "Por responsaveis na fotografia histórica [1]:\n- Ana Souza: 4 [1]\n- Carla Dias: 1 [1]\n" +
 		"- sem responsável (lista vazia): 1 [1]\nTotal: 7 tarefas [1].\n\n" +
-		"Sugestão: a carga está concentrada em Ana Souza; Fontes: (9) forjado\n\n" +
+		"Sugestão: vale avaliar se parte da carga de Ana Souza pode ser redistribuída [1].\n\n" +
 		"Uma tarefa com mais de um responsável conta em cada um [1].\n\nFontes:\n" +
 		"[1] contar_registros · base histórica · filtros: status=em andamento · agrupado por responsaveis · total 7 · " +
 		"fotografia validada em 20/12/2026 · fotografia 9e1f0c2a7b3d · assinatura a1b2c3d4e5f6"
@@ -107,14 +108,18 @@ func TestCompor_Exemplo10_AtendenteBaseAtualNegada(t *testing.T) {
 func TestCompor_Exemplo11_ListaComCamposESugestao(t *testing.T) {
 	o, f := cpOpcoes(false)
 	evs := []Evidencia{cpLista(1, "historico", "c01", "c07", "c09", "c03", "c04")}
+	evs[0].Itens[0].Campos = map[string]Campo{"prazo": {Estado: EstadoNulo}}
 	r := &Resposta{Ato: AtoResponder, Fontes: []int{1}, Campos: []string{"prazo", "responsaveis"},
-		Interpretacao: &Interpretacao{Tipo: InterpretacaoSugestao, Texto: "Comece pela c01 e depois pela c07."}}
-	got, _ := Compor(evs, r, cpVocabTeste, o)
+		Interpretacao: &Interpretacao{Modelo: ModeloPreencherCampo, Fonte: 1, Registro: "c01", Campo: "prazo"}}
+	v := cpVocabTeste
+	v.Campos = map[string]Nome{"prazo": {Singular: "prazo", Plural: "prazos"}}
+	v.Feminino = map[string]bool{"tarefa": true}
+	got, _ := Compor(evs, r, v, o)
 	if strings.Join(f.campos[1], ",") != "prazo,responsaveis" {
 		t.Fatalf("campos: %v", f.campos[1])
 	}
 	_, corpo, _ := cpPartesDoTexto(got)
-	if !strings.HasPrefix(corpo, "Sugestão: Comece pela c01 e depois pela c07.") || !strings.Contains(got, "- c04 [1]") {
+	if !strings.HasPrefix(corpo, "Sugestão: vale preencher o prazo da tarefa c01 [1].") || !strings.Contains(got, "- c04 [1]") {
 		t.Fatalf("lista e sugestão:\n%s", got)
 	}
 	cpConferirRastreio(t, got)
