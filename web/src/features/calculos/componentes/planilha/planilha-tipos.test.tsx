@@ -48,10 +48,10 @@ describe("PlanilhaDeCalculo, seletor do tipo", () => {
     montar();
     const seletor = await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo");
     expect(seletor.value).toBe("alimentos_atrasados");
-    const trabalhista = screen.getByRole<HTMLOptionElement>("option", {
-      name: "Rescisão e verbas trabalhistas — ainda não calcula pela tela",
+    const dosimetria = screen.getByRole<HTMLOptionElement>("option", {
+      name: "Dosimetria da pena — ainda não calcula pela tela",
     });
-    expect(trabalhista.disabled).toBe(true);
+    expect(dosimetria.disabled).toBe(true);
     expect(within(seletor).getByRole("group", { name: "Família" })).toBeTruthy();
     expect(
       screen.getByRole("option", { name: /Atualização de débito judicial \(em/ }),

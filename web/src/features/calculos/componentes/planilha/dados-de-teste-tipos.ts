@@ -201,18 +201,18 @@ const civel: TipoDeCalculo = {
   ],
 };
 
-// um tipo que o contrato ainda não calcula, para o seletor mostrar desabilitado
-const trabalhista: TipoDeCalculo = {
-  tipo: "trabalhista_rescisao_e_verbas",
-  nome: "Rescisão e verbas trabalhistas",
-  area: "trabalhista",
+// um tipo que o contrato ainda não calcula (a dosimetria fica para a v2), para o seletor mostrar desabilitado
+const dosimetria: TipoDeCalculo = {
+  tipo: "criminal_dosimetria",
+  nome: "Dosimetria da pena",
+  area: "criminal",
   versaoRegras: "2026-12-01",
   situacao: "em_conferencia",
-  grupos: [{ chave: "parametros", titulo: "Parâmetros", campos: [data("admissao", "Admissão")] }],
+  grupos: [{ chave: "parametros", titulo: "Parâmetros", campos: [data("fato", "Data do fato")] }],
 };
 
 export const catalogoDosTipos: CatalogoDeCalculos = {
   indicesDesatualizados: false,
   ultimoMesDeIndices: "2026-11",
-  itens: [trabalhista, alimentos, civel],
+  itens: [dosimetria, alimentos, civel],
 };
