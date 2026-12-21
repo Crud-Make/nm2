@@ -49,14 +49,18 @@ type preparavel interface{ preparar(p perguntaEval) }
 // gravador é o gancho de teste em volta do modelo: guarda as chamadas pedidas e o último texto do modelo (o original,
 // antes de a conferência trocar), sem mexer em produção.
 type gravador struct {
-	m        ia.Modelo
-	chamadas []ia.Chamada
-	texto    string
-	voltas   int
+	m          ia.Modelo
+	chamadas   []ia.Chamada
+	resultados []ia.Resultado // os que foram ao modelo, para a leitura do caminho dos fatos remontar as evidências
+	texto      string
+	voltas     int
 }
 
 func (g *gravador) Conversar(ctx context.Context, p ia.Pedido) (ia.Resposta, error) {
 	g.voltas++
+	if n := len(p.Mensagens); n > 0 {
+		g.resultados = append(g.resultados, p.Mensagens[n-1].Resultados...)
+	}
 	r, err := g.m.Conversar(ctx, p)
 	g.chamadas = append(g.chamadas, r.Chamadas...)
 	if r.Texto != "" {
@@ -135,6 +139,10 @@ func avaliarLista(t *testing.T, a *ambiente, m ia.Modelo, ps []perguntaEval, blo
 		} else {
 			r.obtida, r.uso = resp.Texto, resp.Uso
 			r.falhas = conferirEvalCom(t, a, quem, p, resp.Texto, rs, r.chamadas)
+			if fatosLigado(quem.TenantID) { // rodada com NM_CACO_FATOS: a resposta é do caminho novo, lida por parte
+				evs := evidenciasDaConversa(r.chamadas, g.resultados, quem.Papel, p.pergunta)
+				r.falhas = conferirEvalFatos(t, a, quem, p, resp.Texto, rs, r.chamadas, evs)
+			}
 		}
 		r.falhasOriginal = falhasDoOriginal(t, a, quem, p, g.texto, r, rs)
 		out = append(out, r)

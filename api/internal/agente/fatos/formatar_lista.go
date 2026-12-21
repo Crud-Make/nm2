@@ -12,7 +12,7 @@ var fusoBrasilia = time.FixedZone("BRT", -3*60*60)
 
 func (f *formatador) lista(campos []string) []Fato {
 	switch {
-	case len(f.e.Itens) == 1 && len(campos) > 0:
+	case len(f.e.Itens) == 1 && len(campos) > 0 && f.pedidoPorID():
 		return f.camposDoItem(f.e.Itens[0], campos)
 	case len(f.e.Itens) == 0:
 		if len(f.e.Lacunas) > 0 || f.e.Total == nil {
@@ -21,6 +21,20 @@ func (f *formatador) lista(campos []string) []Fato {
 		return []Fato{f.fato(FatoContagem, f.total(*f.e.Total))}
 	}
 	return []Fato{f.fato(FatoLista, f.textoLista(campos))}
+}
+
+// pedidoPorID: só a consulta de um registro pelo ID sai campo por campo; a lista filtrada que trouxe um item mantém o
+// cabeçalho e o "Total:", que a pergunta pode ter pedido.
+func (f *formatador) pedidoPorID() bool {
+	if len(f.e.Filtros) == 0 {
+		return false
+	}
+	for _, fl := range f.e.Filtros {
+		if len(fl.Valores) == 0 || !f.soIDsDosItens(fl.Valores) {
+			return false
+		}
+	}
+	return true
 }
 
 // textoLista escreve o cabeçalho, um item por linha com só os campos pedidos e o total da evidência.

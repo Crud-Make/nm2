@@ -11,7 +11,7 @@ import (
 func evItem(id, titulo string, prazo fatos.Campo) []fatos.Evidencia {
 	andamento := "em andamento"
 	return []fatos.Evidencia{{N: 1, Tipo: fatos.TipoLista, Dominio: dominioRegistros, Entidade: entidadeClickUp,
-		Ferramenta: ListarRegistros.Nome, Base: "historico",
+		Ferramenta: ListarRegistros.Nome, Base: "historico", Filtros: []fatos.Filtro{{Dimensao: "ids", Valores: []string{id}}},
 		Itens: []fatos.Item{{ID: id, Titulo: &titulo, Campos: map[string]fatos.Campo{"prazo": prazo,
 			"status": {Estado: fatos.EstadoPreenchido, Texto: &andamento}}}}}}
 }

@@ -30,7 +30,7 @@ func TestFallbackSemCamposMostraOsCamposPresentes(t *testing.T) {
 		t.Errorf("campo não trazido ou ausência não pedida entrou:\n%s", texto)
 	}
 	e := evItem(item("c01", nil, cs))
-	e.Itens = append(e.Itens, item("c02", nil, map[string]Campo{"status": {Estado: EstadoPreenchido, Texto: ptr("concluída")}}))
+	e.Itens = append(e.Itens, item("c02", nil, map[string]Campo{"status": preenchido("concluída")}))
 	e.Filtros = []Filtro{{Dimensao: "ids", Valores: []string{"c01", "c02"}}}
 	linhas := strings.Split(um0(t, Formatar(e, nil, vocabTarefas(), "a")), "\n")
 	if strings.Contains(linhas[0], "c01") || !strings.Contains(linhas[1], "c01") || !strings.Contains(linhas[1], "Ana Souza") {
@@ -99,4 +99,28 @@ func juntarTextos(fs []Fato) string {
 		ts = append(ts, f.Texto)
 	}
 	return strings.Join(ts, "\n")
+}
+
+func TestListaFiltradaDeUmItemMantemOTotal(t *testing.T) {
+	um := 1
+	item := Item{ID: "c10", Campos: map[string]Campo{"status": preenchido("concluída")}}
+	base := Evidencia{N: 1, Tipo: TipoLista, Base: "historico", Total: &um, Itens: []Item{item}}
+	filtrada := base
+	filtrada.Filtros = []Filtro{{Dimensao: "lista", Valores: []string{"Trabalhista"}}}
+	if txt := textoDosFatos(Formatar(filtrada, []string{"status"}, vocabTarefas(), "s")); !strings.Contains(txt, "Total: 1") {
+		t.Fatalf("lista filtrada de um item perdeu o total:\n%s", txt)
+	}
+	porID := base
+	porID.Filtros = []Filtro{{Dimensao: "ids", Valores: []string{"c10"}}}
+	if txt := textoDosFatos(Formatar(porID, []string{"status"}, vocabTarefas(), "s")); strings.Contains(txt, "Total:") {
+		t.Fatalf("pedido pelo ID saiu como lista:\n%s", txt)
+	}
+}
+
+func textoDosFatos(fs []Fato) string {
+	var b strings.Builder
+	for _, f := range fs {
+		b.WriteString(f.Texto + "\n")
+	}
+	return b.String()
 }
