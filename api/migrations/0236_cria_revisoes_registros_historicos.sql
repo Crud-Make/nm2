@@ -1,6 +1,6 @@
 -- Spec 094 (Fase 2, item 4) e decisão 034. Dono: historico. Cada decisão do admin sobre um registro sanitizado
--- (liberar ou manter restrito), com motivo; não muda mais (gatilhos abaixo, a função é a da 0231). A última decisão
--- de cada registro é a do maior em. usuario_id sem FK para usuarios, como a 0232: o Down desta família não apaga
+-- (liberar ou manter restrito), com motivo; não muda mais (gatilhos abaixo, a função é a da 0232). A última decisão
+-- de cada registro é a do maior em. usuario_id sem FK para usuarios, como a 0233: o Down desta família não apaga
 -- (decisão 034), e a FK travaria o Down de usuarios.
 
 -- +goose Up

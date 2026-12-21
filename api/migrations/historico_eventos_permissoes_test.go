@@ -9,7 +9,7 @@ const sqlEventoPermissao = `INSERT INTO eventos_permissoes_historicas (tenant_id
 	depois, versao_permissoes, usuario_id) VALUES ($1, $2, 'abc', 'validacao_lote', NULL, '{"aRevisar": false}', 1, uuidv7())
 	RETURNING id`
 
-// A 0237 (spec 094, Fase 2 complementar; decisão 034): o evento de permissão recusa UPDATE, DELETE e TRUNCATE, confere
+// A 0238 (spec 094, Fase 2 complementar; decisão 034): o evento de permissão recusa UPDATE, DELETE e TRUNCATE, confere
 // origem e retrato, aponta só para registro do mesmo tenant, e o Down não apaga nada.
 func TestEventosPermissoesHistoricas_ImutavelEDownNaoApaga(t *testing.T) {
 	url := esquemaIsolado(t)
@@ -17,12 +17,12 @@ func TestEventosPermissoesHistoricas_ImutavelEDownNaoApaga(t *testing.T) {
 	conn := conectar(t, url)
 	ctx := t.Context()
 
-	if _, err := provedor.UpTo(ctx, 237); err != nil {
-		t.Fatalf("aplicar 0237: %v", err)
+	if _, err := provedor.UpTo(ctx, 238); err != nil {
+		t.Fatalf("aplicar 0238: %v", err)
 	}
 	tenant, outro := inserir(t, conn, sqlTenant), inserir(t, conn, sqlTenant)
 	foto := inserir(t, conn, sqlFotografia, tenant, strings.Repeat("7", 64))
-	// depois da 0236 a coluna do hash da linha original é o HMAC
+	// depois da 0237 a coluna do hash da linha original é o HMAC
 	inserir(t, conn, strings.Replace(sqlRegistro, "hash_linha_original", "hmac_linha_original", 1), tenant, foto)
 	inserir(t, conn, sqlEventoPermissao, tenant, foto)
 
@@ -41,11 +41,11 @@ func TestEventosPermissoesHistoricas_ImutavelEDownNaoApaga(t *testing.T) {
 		}
 	}
 
-	if _, err := provedor.DownTo(ctx, 235); err != nil {
-		t.Fatalf("desfazer 0237: %v", err)
+	if _, err := provedor.DownTo(ctx, 236); err != nil {
+		t.Fatalf("desfazer 0238: %v", err)
 	}
-	if _, err := provedor.UpTo(ctx, 237); err != nil {
-		t.Fatalf("reaplicar 0237: %v", err)
+	if _, err := provedor.UpTo(ctx, 238); err != nil {
+		t.Fatalf("reaplicar 0238: %v", err)
 	}
 	var n int
 	if err := conn.QueryRow(ctx, `SELECT count(*) FROM eventos_permissoes_historicas`).Scan(&n); err != nil || n != 1 {

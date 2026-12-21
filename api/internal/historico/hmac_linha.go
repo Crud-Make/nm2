@@ -8,7 +8,7 @@ import (
 	"fmt"
 )
 
-// versaoChaveHMAC vai em chave_hmac_versao de cada registro (migration 0236); trocar a chave sobe este número.
+// versaoChaveHMAC vai em chave_hmac_versao de cada registro (migration 0237); trocar a chave sobe este número.
 const versaoChaveHMAC int16 = 1
 
 // MinChaveHMAC é o tamanho mínimo da HISTORICO_HMAC_CHAVE já decodificada.

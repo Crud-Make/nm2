@@ -59,7 +59,7 @@ func (m *Modulo) ValidarPermissoes(ctx context.Context, quem sessao.Identidade, 
 // errFonteAusente: o módulo foi montado sem a fonte que confere a referência; a conferência falha fechada (500).
 var errFonteAusente = errors.New("historico: fonte de conferência não ligada")
 
-// referenciasDoTenant recusa espaço ou cliente identificado que não existe no escritório (a 0232 não tem FK de espaço
+// referenciasDoTenant recusa espaço ou cliente identificado que não existe no escritório (a 0233 não tem FK de espaço
 // nem de cliente; spec 094, Fase 2, item 1). Fonte nil ou com erro recusa: a conferência nunca é pulada.
 func (m *Modulo) referenciasDoTenant(ctx context.Context, quem sessao.Identidade, l LotePermissoes) error {
 	if quem.Papel != sessao.Admin {

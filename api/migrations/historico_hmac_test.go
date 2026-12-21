@@ -7,30 +7,30 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// A 0236: hash_linha_original vira hmac_linha_original com chave_hmac_versao = 1, sem tocar nas linhas (os gatilhos
-// de imutabilidade da 0231 só barram UPDATE, DELETE e TRUNCATE); o Down não desfaz e o Up seguinte reaplica sem erro.
+// A 0237: hash_linha_original vira hmac_linha_original com chave_hmac_versao = 1, sem tocar nas linhas (os gatilhos
+// de imutabilidade da 0232 só barram UPDATE, DELETE e TRUNCATE); o Down não desfaz e o Up seguinte reaplica sem erro.
 func TestHistorico_HMACLinhaOriginal(t *testing.T) {
 	url := esquemaIsolado(t)
 	provedor := provedorDeTeste(t, url)
 	conn := conectar(t, url)
 	ctx := t.Context()
 
-	if _, err := provedor.UpTo(ctx, 235); err != nil {
-		t.Fatalf("aplicar 0235: %v", err)
+	if _, err := provedor.UpTo(ctx, 236); err != nil {
+		t.Fatalf("aplicar 0236: %v", err)
 	}
 	tenant := inserir(t, conn, sqlTenant)
 	foto := inserir(t, conn, sqlFotografia, tenant, strings.Repeat("4", 64))
 	inserir(t, conn, sqlRegistro, tenant, foto) // ainda com hash_linha_original
-	if _, err := provedor.UpTo(ctx, 236); err != nil {
-		t.Fatalf("aplicar 0236: %v", err)
+	if _, err := provedor.UpTo(ctx, 237); err != nil {
+		t.Fatalf("aplicar 0237: %v", err)
 	}
 	conferirHMAC(t, conn)
 
-	if _, err := provedor.DownTo(ctx, 230); err != nil {
+	if _, err := provedor.DownTo(ctx, 231); err != nil {
 		t.Fatalf("desfazer até 0230: %v", err)
 	}
-	if _, err := provedor.UpTo(ctx, 236); err != nil {
-		t.Fatalf("reaplicar até 0236: %v", err)
+	if _, err := provedor.UpTo(ctx, 237); err != nil {
+		t.Fatalf("reaplicar até 0237: %v", err)
 	}
 	conferirHMAC(t, conn)
 
@@ -40,7 +40,7 @@ func TestHistorico_HMACLinhaOriginal(t *testing.T) {
 	}
 	if _, err := conn.Exec(ctx, `UPDATE registros_historicos_clickup SET chave_hmac_versao = 2`); err == nil ||
 		!strings.Contains(err.Error(), "imutável") {
-		t.Errorf("gatilho de imutabilidade depois da 0236: %v", err)
+		t.Errorf("gatilho de imutabilidade depois da 0237: %v", err)
 	}
 }
 

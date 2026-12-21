@@ -1,9 +1,9 @@
--- Spec 094 (Fase 2, etapa complementar, item 1) e decisão 034. Dono: historico. O hash_linha_original da 0231 era o
+-- Spec 094 (Fase 2, etapa complementar, item 1) e decisão 034. Dono: historico. O hash_linha_original da 0232 era o
 -- sha256 cru da linha, gravado ao lado da cópia mascarada: quem lê o banco ou um backup acharia por força bruta um PIN
 -- ou uma senha curta mascarada. Passa a ser HMAC-SHA256 com a HISTORICO_HMAC_CHAVE (separada da CHAVE_CIFRA); o nome
 -- da coluna diz isso e chave_hmac_versao guarda com que chave cada linha foi calculada, para uma rotação futura.
--- A 0231 nunca foi para a main nem para produção: não há linha com sha256 cru a converter. RENAME e ADD COLUMN são DDL,
--- e os gatilhos de imutabilidade da 0231 só barram UPDATE, DELETE e TRUNCATE de linhas; o default não reescreve linha.
+-- A 0232 nunca foi para a main nem para produção: não há linha com sha256 cru a converter. RENAME e ADD COLUMN são DDL,
+-- e os gatilhos de imutabilidade da 0232 só barram UPDATE, DELETE e TRUNCATE de linhas; o default não reescreve linha.
 
 -- +goose Up
 -- +goose StatementBegin

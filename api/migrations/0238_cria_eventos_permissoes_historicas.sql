@@ -1,8 +1,8 @@
 -- Spec 094 (Fase 2 complementar, item 2) e decisão 034. Dono: historico. Trilha de cada mudança de permissão de um
 -- registro histórico: quem mudou, por qual caminho (validação em lote ou revisão), o retrato antes e depois e a versão
--- das permissões. Gravada na mesma transação da mudança e sem poder ser alterada (gatilhos abaixo, função da 0231).
+-- das permissões. Gravada na mesma transação da mudança e sem poder ser alterada (gatilhos abaixo, função da 0232).
 -- O retrato tem só estados, ids e áreas (formato RetratoPermissaoHistorica): nada de motivo da revisão nem valor de
--- registro. usuario_id sem FK para usuarios, como a 0232 e a 0235: o Down desta família não apaga (decisão 034).
+-- registro. usuario_id sem FK para usuarios, como a 0233 e a 0236: o Down desta família não apaga (decisão 034).
 
 -- +goose Up
 CREATE TABLE IF NOT EXISTS eventos_permissoes_historicas (

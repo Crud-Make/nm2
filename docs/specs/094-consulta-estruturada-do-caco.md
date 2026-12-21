@@ -105,7 +105,7 @@ bate **exatamente** com o layout `01/02/2006 03:04 PM` seguido do sufixo literal
    achado é trocado pela máscara; o caminho vai para `campos_sanitizados`. Texto longo e de alta entropia fora dos
    padrões é trocado por precaução e a linha vai para "a revisar", restrita até o admin decidir.
 9. Grava-se `hmac_linha_original` (HMAC-SHA256 dos bytes crus da linha, antes do parse, com a chave própria
-   `HISTORICO_HMAC_CHAVE`, separada da `CHAVE_CIFRA`, e `chave_hmac_versao`; migration 0236, Fase 2 complementar) e
+   `HISTORICO_HMAC_CHAVE`, separada da `CHAVE_CIFRA`, e `chave_hmac_versao`; migration 0237, Fase 2 complementar) e
    `hash_linha` (sha256 da cópia sanitizada). Sem a chave, a carga recusa (500, falha fechada). A sanitização roda mesmo sem nada achado (Thiago: a verificação
    preliminar "não dispensa a sanitização").
 10. O Caco e as ferramentas leem só a cópia sanitizada. Os registros históricos **não são indexados** no RAG. Logs só
@@ -227,7 +227,7 @@ com `DROP CONSTRAINT IF EXISTS` + `ADD ... NOT VALID` + `VALIDATE`). Down roda s
 (`SELECT 1;` com o comentário do porquê): `rules/banco.md:14` e decisão 003:25, "só para frente". Desfazer é migration
 nova mais a chave desligada.
 
-- **0231 `cria_fotografias_historicas`:**
+- **0232 `cria_fotografias_historicas`:**
   - `fotografias_historicas`: `tenant_id`, `id uuid DEFAULT uuidv7()`, `fonte` (`clickup`), `entidade` (`tarefa`),
     `nome_arquivo`, `drive_arquivo_id`, `md5` (`^[0-9a-f]{32}$`), `sha256` (`^[0-9a-f]{64}$`), `tamanho_bytes > 0`,
     `linhas`, `ids_distintos <= linhas`, `inventario jsonb`, `caminho_original` (disco cifrado), `estado`
@@ -237,20 +237,20 @@ nova mais a chave desligada.
     referencia = (id = $novo) WHERE ... AND (referencia OR id = $novo)` (a unicidade é conferida por comando).
   - `registros_historicos_clickup`: PK `(tenant_id, fotografia_id, id_externo)`; `UNIQUE (tenant_id, fotografia_id,
     linha)` (paginação por chave); FK `(tenant_id, fotografia_id)`; `dados jsonb` sanitizado; `hmac_linha_original` e
-    `chave_hmac_versao` (0236), `hash_linha`, `campos_sanitizados text[]`, `campos_ausentes text[]`, `a_revisar boolean`; as colunas da tabela de
+    `chave_hmac_versao` (0237), `hash_linha`, `campos_sanitizados text[]`, `campos_ausentes text[]`, `a_revisar boolean`; as colunas da tabela de
     estrutura, todas aceitando nulo. Sem índices de filtro nem GIN: 573 linhas por versão, a varredura ganha (decisão
     003:20, "índice só com medição").
   - Gatilhos `BEFORE UPDATE OR DELETE` (linha) e `BEFORE TRUNCATE` (comando) em `registros_historicos_clickup` que
     levantam exceção (decisão 034). `fotografias_historicas` não ganha gatilho (estado e referência mudam).
-- **0232 `cria_permissoes_registros_historicos`:** `permissoes_registros_historicos` (PK `(tenant_id, fotografia_id,
+- **0233 `cria_permissoes_registros_historicos`:** `permissoes_registros_historicos` (PK `(tenant_id, fotografia_id,
   id_externo)`; por dimensão espaço, área, cliente e direção: estado `identificada | liberada_admin | nao_identificada`,
   padrão `nao_identificada`, mais o valor — `espaco_id`, `areas text[]`, `cliente_id`, `restrita_direcao`; validada por
   e em) e `versoes_permissoes_historicas` (PK `tenant_id`, `versao bigint`, sobe com `UPDATE ... SET versao = versao + 1
   RETURNING`). A consulta usa `LEFT JOIN` com `COALESCE` para `nao_identificada`.
-- **0233 `consultas_agente_interno_rastreio`** (dono `orquestrador`): um só `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
+- **0234 `consultas_agente_interno_rastreio`** (dono `orquestrador`): um só `ALTER TABLE ... ADD COLUMN IF NOT EXISTS`
   de `origem`, `fotografia_id`, `parametros jsonb`, `base`, `total`, `assinatura`, todas nulas (sem reescrita,
   `sql-altertable.md:308`; `lock_timeout` de 5 s em `migrations.go:23`).
-- **0234 `caco_consulta_estruturada`:** `caco_config ADD COLUMN IF NOT EXISTS consulta_estruturada boolean NOT NULL
+- **0235 `caco_consulta_estruturada`:** `caco_config ADD COLUMN IF NOT EXISTS consulta_estruturada boolean NOT NULL
   DEFAULT false` (dono `caco`) e o CHECK de `pedidos_agente_interno.dominio` (dono `orquestrador`) com a lista da 0198
   mais `'registros'`: `financeiro, analise, tarefas, agenda, processos, comercial, atendimento, ensino, acervo, email,
   registros, nenhum`.
@@ -335,7 +335,7 @@ entra com a segunda (`rules/go.md`: sem abstração com uma implementação só)
 16. Reconciliação: as quatro categorias com a causa certa ou "sem causa registrada"; nenhuma tabela muda.
 17. Classificador: frases rotuladas (padrão `legislacao_eval_test.go`) acertam `registros` e `acervo`.
 18. Chave desligada: ferramentas fora, rotas 404, aviso fixo no acervo; religada, volta igual.
-19. Migrations: subir, gravar, `DownTo` da 0234 à 0231, conferir linhas, hashes, auditoria e versão do goose, `UpTo` de
+19. Migrations: subir, gravar, `DownTo` da 0235 à 0232, conferir linhas, hashes, auditoria e versão do goose, `UpTo` de
     novo sem erro (padrão de `migrations/clicknm_importacoes_test.go`).
 20. Auditoria: cada chamada e cada ação do admin gera linha com versão, parâmetros, total e assinatura.
 21. Contrato: `TestInventarioBateComRouter` e os testes do Security Gate (401, 403, 404, 400, 413, 429).
@@ -367,7 +367,7 @@ Nenhum Down apaga fotografia, permissão ou auditoria.
 - **Fase 0 (autorizada):** esta spec, a decisão 034, consultas (banco, Go, cliente), proposta do contrato, conflitos de
   migrations e dependências.
 - **Fase 1 (espera autorização):** a orquestradora aplica o contrato; agentes em paralelo, cada um no próprio worktree:
-  `agente-banco` (0231–0234, queries do sqlc em cada dono, testes de migration e isolamento); `agente-back` histórico
+  `agente-banco` (0232–0235, queries do sqlc em cada dono, testes de migration e isolamento); `agente-back` histórico
   (carga, integridade, sanitização, original cifrado, permissões, reconciliação, rotas); `agente-back` Caco
   (`agente/registros`, cursor, assinatura, classificador, aviso do acervo, auditoria); `agente-front` (Conexões >
   acervo: relatório, validação, permissões pendentes, chave). Ordem: banco → back (avisado com as queries) → front
@@ -381,14 +381,14 @@ Nenhum Down apaga fotografia, permissão ou auditoria.
 
 - **Migrations:** última da main 0230; nenhum PR aberto; dos três branches à frente da main (`docs/spec-contatos`,
   `feat/caco-aurora-viva`, `feat/077-banco`), nenhum cria 0229 ou acima (o `feat/077-banco` tem só a 0202, antiga) nem
-  toca arquivo desta spec. 0231–0234 livres.
+  toca arquivo desta spec. 0232–0235 livres.
 - **Nomes:** nenhuma das rotas, `operationId`, schemas ou ferramentas do apêndice A existe no contrato ou no código.
 - **Um dono por arquivo:**
 
 | Arquivo | Dono |
 |---|---|
 | `contrato/openapi.yaml`, `api/cmd/nm/rotas_historico.go`, ligação no `main.go` (`chore/nucleo-*`) | orquestradora |
-| `api/migrations/0231`–`0234` e testes de migration; `historico/queries.sql` + `internal/db/`; queries novas em `orquestrador/queries.sql` e `caco` | `agente-banco` |
+| `api/migrations/0232`–`0235` e testes de migration; `historico/queries.sql` + `internal/db/`; queries novas em `orquestrador/queries.sql` e `caco` | `agente-banco` |
 | `api/internal/historico/*.go` (carga, sanitização, disco, permissões, reconciliação, rotas) | `agente-back` histórico |
 | `api/internal/agente/registros/`, `orquestrador/interno_classificar.go`, roteamento, aviso do acervo em `agente/acervo/acervo.go`, `agente/equipe/registro.go` | `agente-back` Caco |
 | `web/src/features/historico/` (nova) | `agente-front` |
@@ -931,7 +931,7 @@ Autorizada pelo Thiago em 20/12/2026. Decisões e padrão proposto (a orquestrad
    não é admin, nem como número, grupo, candidato, item, fonte ou tarefa.
 4. **Revisão dos sanitizados** (`GET/POST /v1/historico/fotografias/{id}/revisao`): o admin vê só a cópia mascarada e
    os caminhos dos campos; decide `liberar` (tira o `a_revisar`) ou `manter_restrito`, sempre com motivo. Cada decisão
-   fica numa tabela que não aceita UPDATE, DELETE nem TRUNCATE (`revisoes_registros_historicos`, migration 0235),
+   fica numa tabela que não aceita UPDATE, DELETE nem TRUNCATE (`revisoes_registros_historicos`, migration 0236),
    audita em `consultas_agente_interno` e sobe a versão das permissões. O original cifrado nunca é lido por rota.
    Sem `x-agente`: liberar o que teve credencial mascarada é decisão humana de segurança.
 5. **422 sem fotografia.** O arquivo recusado devolve `RelatorioRejeitado` (o que foi calculado sobre os bytes e os
@@ -974,8 +974,8 @@ Autorizada pelo Thiago depois do ponto de controle; a Fase 3 continua sem autori
 
 | Item | O que ficou |
 |---|---|
-| 1. HMAC da linha original | Migration 0236 renomeia `hash_linha_original` para `hmac_linha_original` e cria `chave_hmac_versao` (1). Chave `HISTORICO_HMAC_CHAVE` (base64, ≥ 32 bytes, diferente da `CHAVE_CIFRA`, conferida em tempo constante). Sem a chave as rotas sobem e só a carga recusa |
-| 2. Histórico imutável das permissões | Migration 0237 cria `eventos_permissoes_historicas` (gatilhos recusam UPDATE, DELETE e TRUNCATE; FK composta com o tenant). Validar em lote, liberar e manter restrito gravam o evento no mesmo comando SQL da mudança, com antes, depois, versão, quem e quando. Rota `GET /v1/historico/fotografias/{id}/permissoes/eventos`, só admin |
+| 1. HMAC da linha original | Migration 0237 renomeia `hash_linha_original` para `hmac_linha_original` e cria `chave_hmac_versao` (1). Chave `HISTORICO_HMAC_CHAVE` (base64, ≥ 32 bytes, diferente da `CHAVE_CIFRA`, conferida em tempo constante). Sem a chave as rotas sobem e só a carga recusa |
+| 2. Histórico imutável das permissões | Migration 0238 cria `eventos_permissoes_historicas` (gatilhos recusam UPDATE, DELETE e TRUNCATE; FK composta com o tenant). Validar em lote, liberar e manter restrito gravam o evento no mesmo comando SQL da mudança, com antes, depois, versão, quem e quando. Rota `GET /v1/historico/fotografias/{id}/permissoes/eventos`, só admin |
 | 3. Área não identificada na base atual | Tarefa de hoje não tem área (tarefas, listas e espaços sem coluna de área; `clientes.area` usa outro vocabulário). Por isso a base atual inteira fica só do admin: a equipe recebe 403 nas rotas e o Caco diz que só administradores consultam, sem número. A área é conferida antes da trava, para nunca sair "0". Telas do ClickNM e `agente/tarefas` não usam esse caminho. Liberar à equipe exige a fonte de área por tarefa (decisão do Thiago, com migration) |
 | 4. Invalidação preventiva | Mantida: qualquer mudança no escopo (papel, espaços, áreas, travados, válidos) dá 409 no cursor |
 | 5. Precisão do Caco | Conta derivada, aproximação ("umas 30"), extenso até 999.999, prazo por dia da semana e responsável só contra os responsáveis devolvidos (nome do título ou da lista não serve). O que ainda escapa está em `docs/produto/094-validacao-ia.md` |

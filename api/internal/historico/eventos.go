@@ -13,7 +13,7 @@ import (
 )
 
 // EventoPermissao é uma mudança de permissão de um registro (contrato EventoPermissaoHistorica). Antes e depois vêm
-// do banco já no formato RetratoPermissaoHistorica (função retrato_permissao_historica da 0237); antes nulo = não
+// do banco já no formato RetratoPermissaoHistorica (função retrato_permissao_historica da 0238); antes nulo = não
 // havia linha de permissão.
 type EventoPermissao struct {
 	ID               string          `json:"id"`

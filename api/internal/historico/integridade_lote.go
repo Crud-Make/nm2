@@ -27,7 +27,7 @@ type registro struct {
 type lote struct {
 	registros []registro
 	relatorio Relatorio
-	chaveHMAC []byte // HMAC da linha original; nunca sha256 cru (migration 0236)
+	chaveHMAC []byte // HMAC da linha original; nunca sha256 cru (migration 0237)
 }
 
 // lerLote confere o arquivo inteiro; qualquer problema rejeita a versão (o relatório diz linha e chave). chaveHMAC
