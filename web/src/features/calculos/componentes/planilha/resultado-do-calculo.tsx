@@ -10,7 +10,7 @@ type Props = { calculo: Calculo; aoRefazer: () => void };
 export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
   const r = calculo.resultado;
   return (
-    <div className="space-y-5 rounded-lg border bg-card p-4">
+    <div className="min-w-0 space-y-5 rounded-lg border bg-card p-4">
       <div className="min-w-0">
         <h2 className="text-lg leading-tight font-semibold">{r.titulo}</h2>
         <p className="mt-1 text-xs text-muted-foreground tabular-nums">
@@ -19,15 +19,14 @@ export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
             timeZone: "America/Sao_Paulo",
           })}
         </p>
-        {r.situacao === "em_conferencia" && (
+        {r.situacao === "em_conferencia" && !r.avisos.some((a) => /^em conferência/i.test(a)) && (
           <p className="mt-1 text-xs text-atencao">
             Em conferência: este tipo ainda não tem gabarito oficial. Confira antes de juntar.
           </p>
         )}
       </div>
-      <Resumo resultado={r} />
       {r.avisos.length > 0 && (
-        <ul className="space-y-1">
+        <ul aria-label="Avisos do cálculo" className="space-y-1 border-l-2 border-atencao pl-3">
           {r.avisos.map((a) => (
             <li key={a} className="text-xs text-atencao">
               {a}
@@ -35,6 +34,7 @@ export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
           ))}
         </ul>
       )}
+      <Resumo resultado={r} />
       {r.tabelas.map((t) => (
         <TabelaDoCalculo key={t.chave} tabela={t} />
       ))}
