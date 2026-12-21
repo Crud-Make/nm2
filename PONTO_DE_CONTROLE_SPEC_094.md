@@ -1795,3 +1795,81 @@ isolado, com cópia sanitizada.
 Pendências que continuam:
 - confirmar que a chave temporária foi revogada;
 - retirar as duas exceções do `.gitleaksignore` depois do squash.
+
+## 28. Fase 3 preparada: validação local dos 573, aguardando autorização para a carga efetiva (21/12/2026)
+
+Autorização do Thiago (21/12/2026): avançar para a Fase 3 a partir do commit 090ddfb0 e da seção 27. A validação dos 573
+roda em ambiente local, isolado e protegido. A participação dele se limita a pôr o arquivo na pasta e rodar um comando
+no Windows. Nenhum dado real vai ao modelo externo, à nuvem ou ao GitHub. Não há rodada artificial nova nem melhoria
+opcional.
+
+### Como é feita
+
+| Peça | Arquivo | O que faz |
+|---|---|---|
+| Validador | `api/internal/agente/registros/fase3_*_test.go` (7 arquivos) | `TestFase3Validacao`. Sem `NM_FASE3_ARQUIVO`, dá skip. Usa o caminho de produção (`historico` e as ferramentas por `Agente.Chamar`), sem modelo de IA. |
+| Script do container | `scripts/fase3-validar.sh` | `compilar` e `validar`, com as travas do banco local, de ambiente e de rede |
+| Compose | `scripts/windows/compose-fase3.yaml` | `compilar` tem internet e não monta o arquivo. `banco` (tmpfs) e `validar` ficam numa rede `internal: true`. O arquivo entra só para leitura. |
+| Comando do Windows | `scripts/windows/validar-573.ps1` | Confere o hash antes de subir container, restringe a pasta com icacls, roda `down -v` sempre e refaz o SHA256 no fim |
+
+Os seis blocos do validador:
+1. **Integridade**, lendo o bruto de forma independente: bytes, linhas, IDs únicos, duplicados, linhas ilegíveis, 15 campos, MD5 e SHA256.
+2. **Carga** pela produção: confere com o bloco 1. A chave HMAC e a cifra são aleatórias, e o original fica numa pasta temporária.
+3. **Permissões:**
+   - o atendente vê 0, inclusive nos candidatos de filtro;
+   - o admin vê 573, com 573 pendentes de validação;
+   - o atendente é recusado ao rastrear e ao reconciliar;
+   - um segundo tenant vê 0 e é recusado.
+4. **Contagens, filtros e agrupamentos:** um contador independente lê o bruto e é comparado com `contar_registros`. Cobre o total, os 7 agrupamentos (espaço, lista, pasta, status, responsável, mês, sem prazo ou prazo não data) e 10 combinações de filtros escolhidas pelo próprio arquivo.
+5. **Rastreabilidade:**
+   - a fotografia e a assinatura ficam estáveis em consultas repetidas;
+   - o SHA256 do rastreio é igual ao do arquivo;
+   - a reconciliação não muda nenhuma das 6 tabelas do histórico (contagem e md5 do conteúdo iguais antes e depois).
+6. **Listagem paginada:** cobre os 573 IDs, sem repetir nem faltar.
+
+O relatório (`0600`) e o `t.Log` trazem só vereditos e contagens. Não trazem título, link, metadados nem ID de registro.
+
+### O que rodou (sem o arquivo real)
+
+- Arquivo sintético de 573 linhas, determinístico. Ele cobre responsável nulo e repetido, prazo nulo e "não retornado", "12 AM/PM" e status com acento e caixa diferentes.
+  - Teste local: os 6 blocos dão APROVADO.
+  - Docker ponta a ponta (`compilar` e depois `validar` na rede isolada): APROVADO, saída 0. O isolamento foi conferido, o SHA256 ficou igual e depois do `down -v` sobraram 0 containers e 0 volumes.
+- Mutação com uma linha duplicada: REPROVADO, saída 1. O REPROVADO aparece tanto com as referências do sintético quanto com as do próprio arquivo mutado.
+- Teste pulado conta como REPROVADO (conferido antes de o validador existir).
+- No relatório e no log do sintético não aparece nenhum ID, título ou link (conferido por busca).
+- Também passaram: `go build ./...`, `go vet`, golangci-lint (0 issues no que mudou), gitleaks (sem vazamento), `bash -n` e `docker compose config`.
+- **O que não rodou:**
+  - o `.ps1` (não há PowerShell aqui);
+  - o arquivo real;
+  - a suíte inteira do pacote, porque nada de produção mudou.
+
+### Limitações não impeditivas (para depois)
+
+1. **Repetido idêntico:** a carga aceita uma linha idêntica repetida, de propósito. Quem barra é o bloco 1.
+2. **Sanitização no arquivo real:** se ela trocar um rótulo de lista, status ou responsável, o bloco 4 acusa diferença. O relatório local mostra o rótulo bruto e a contagem de sanitizados. Se acontecer, é um achado de precisão a decidir.
+3. **Pontos do `.ps1` só testáveis no Windows:**
+   - icacls;
+   - `Get-FileHash MD5`, que falha em modo FIPS;
+   - bind `C:/...`;
+   - o retorno do código de saída do docker.
+   O erro aparece na tela, e nenhum deles expõe o arquivo.
+4. **Cache:** o `down -v` apaga o cache dos módulos do Go, então cada rodada baixa os módulos de novo, só na etapa sem o arquivo.
+5. **Verificação de "sem internet":** testa três IPs fixos. É uma garantia a mais; o isolamento vem do `internal: true`.
+6. **Log:** traz o `tenant_id` do tenant descartável, que não é dado pessoal.
+7. **Fora do escopo:** o teste com o modelo real sobre os 573 ficou de fora, porque mandaria dado real ao modelo externo.
+8. **"Mês mais cheio":** nas combinações, virou a primeira quinzena desse mês.
+
+### Procedimento do Thiago (Windows)
+
+1. Copiar `base_historica_573_metadados.jsonl` para `%USERPROFILE%\nm-fase3\entrada` (fora da pasta do projeto).
+2. Abrir o Docker Desktop.
+3. Na pasta do projeto, no branch `claude/compassionate-goldberg-yofdny` atualizado, rodar:
+   `powershell -ExecutionPolicy Bypass -File scripts\windows\validar-573.ps1`
+4. Ler na tela APROVADO ou REPROVADO. O relatório fica em `%USERPROFILE%\nm-fase3\saida`.
+5. No fim, rodar `-Limpar` e apagar a pasta `entrada` (o original segue no armazenamento restrito).
+
+### Situação
+
+A preparação está concluída. A carga efetiva **aguarda a autorização do Thiago**.
+
+Não houve merge, deploy nem produção. Nenhum dado real foi usado, e o PR #729 continua rascunho.
