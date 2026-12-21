@@ -44,7 +44,7 @@ type respostaLida struct {
 
 // LerResposta lê a chamada de responder contra as evidências do turno. Nunca falha: o que não confere é descartado e
 // anotado, e o que falta cai no padrão seguro (ato responder com todas as fontes, como o fallback de Compor).
-// conhecidos são os nomes de pessoa do tenant, repassados a ConferirInterpretacao.
+// conhecidos são os valores conhecidos do domínio (nomes, status, prioridades), repassados a ConferirInterpretacao.
 func LerResposta(args []byte, evs []Evidencia, conhecidos ...string) (Resposta, []Anotacao) {
 	var l respostaLida
 	var an []Anotacao

@@ -2,6 +2,7 @@ package fatos
 
 import (
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
@@ -25,10 +26,14 @@ const (
 )
 
 // ConferirInterpretacao é a rede de segurança da interpretação (decisão 036, "Conferência restrita"): a regra é "não
-// tem". Reprova algarismo (salvo o ID de um item escolhido), número por extenso, data, ausência, recusa, hash, cópia de
-// título, estado de registro que não veio nas evidências e nome que não é rótulo delas. conhecidos são os nomes de
-// pessoa do tenant, que reprovam em qualquer caixa quando a evidência escolhida não os traz. Trabalha por termos e
-// listas, sem expressão regular.
+// tem". Reprova letra fora do alfabeto do português, algarismo (salvo o ID de um item escolhido), número por extenso,
+// data e prazo, ausência, recusa, hash, cópia de título, estado ou prioridade que não veio nas evidências e nome que
+// não é rótulo delas.
+//
+// conhecidos são os valores conhecidos do domínio que o adaptador passa: nomes de pessoa, status, prioridades,
+// listas, qualquer valor que a interpretação poderia afirmar. Valor conhecido que as evidências escolhidas não trazem
+// reprova escrito em qualquer caixa e sem acento, inteiro ou pelo primeiro ou último termo quando esse termo é único
+// entre os conhecidos (o último só com três letras ou mais). Trabalha por termos e listas, sem expressão regular.
 func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia, conhecidos ...string) (ok bool, motivo string) {
 	texto := strings.TrimSpace(i.Texto)
 	switch {
@@ -38,6 +43,8 @@ func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia, conhecidos .
 		return false, MotivoLonga
 	case strings.ContainsRune(texto, '@') || strings.Contains(texto, "://"):
 		return false, MotivoEndereco
+	case !soPortugues(texto):
+		return false, MotivoEscrita
 	}
 	ts := semRotulo(termosDe(texto))
 	if len(ts) == 0 {
@@ -214,4 +221,21 @@ func depoisDeSem(um, dois string, c *conhecido) string {
 		return MotivoAusencia
 	}
 	return ""
+}
+
+// letrasPortugues: as letras acentuadas do português; fora delas e de a-z, A-Z, a letra é de outro alfabeto ou um
+// homóglifo ("ʙ", U+0299) que esconde um nome ou uma palavra proibida da comparação por termos.
+const letrasPortugues = "áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇ"
+
+// soPortugues percorre as runas: toda letra é latina básica ou do português. Acento solto (texto já decomposto)
+// não é letra e passa; a normalização tira depois.
+func soPortugues(s string) bool {
+	for _, r := range s {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
+		case unicode.IsLetter(r) && !strings.ContainsRune(letrasPortugues, r):
+			return false
+		}
+	}
+	return true
 }

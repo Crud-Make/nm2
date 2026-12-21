@@ -37,8 +37,8 @@ var antesDeUm = conjunto("tem", "ha", "havia", "houve", "possui", "possuem", "ex
 // depoisDeUm: "um só", "uma única", "um a mais".
 var depoisDeUm = conjunto("so", "unica", "unico", "dos", "das", "delas", "deles")
 
-// palavrasData: mês, dia da semana, datas relativas, unidades de tempo e situação de prazo (que depende do dia de
-// hoje e só o código calcula).
+// palavrasData: mês, dia da semana, datas relativas, unidades de tempo e situação de prazo ("próximo", "apertado",
+// "depois do feriado"), que depende do dia de hoje e só o código calcula.
 var palavrasData = conjunto(
 	"janeiro", "fevereiro", "marco", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro",
 	"dezembro",
@@ -49,6 +49,8 @@ var palavrasData = conjunto(
 	"vence", "vencem", "venceu", "venceram", "vencera", "vencerao", "vencendo", "vencido", "vencida", "vencidos",
 	"vencidas", "vencimento", "vencimentos", "atrasada", "atrasadas", "atrasado", "atrasados", "atraso", "atrasos",
 	"expira", "expirou", "expirado", "expirada", "expirados", "expiradas", "pontual", "pontuais",
+	"proximo", "proxima", "proximos", "proximas", "apertado", "apertada", "apertados", "apertadas", "feriado",
+	"feriados", "logo", "breve", "cedo", "tarde", "imediato", "imediata", "imediatos", "imediatas", "imediatamente",
 )
 
 // palavrasAusencia: a ausência só sai de uma Lacuna, escrita pelo código.

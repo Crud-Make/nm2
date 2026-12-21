@@ -9,14 +9,18 @@ type conhecido struct {
 	// ausentes: as chaves cuja ausência uma evidência escolhida provou (lacuna, grupo especial, campo nulo ou lista
 	// vazia); só delas a interpretação pode falar ("as tarefas sem responsável").
 	ausentes []string
-	// nomesFora: nomes conhecidos do tenant (e primeiros nomes únicos) que as evidências escolhidas não trazem.
-	nomesFora [][]string
+	// valoresFora: valores conhecidos do domínio (e o primeiro e o último termo únicos) que as escolhidas não trazem.
+	valoresFora [][]string
+	// campos: chaves e dimensões que alguma escolhida trouxe preenchidas; só delas a interpretação fala (prioridade).
+	campos []string
 }
 
 func novoConhecido(evs []Evidencia) *conhecido {
 	c := &conhecido{ids: map[string]bool{}}
 	for _, e := range evs {
+		c.campo(e.Agrupamento)
 		for _, f := range e.Filtros {
+			c.campo(f.Dimensao)
 			c.somar(f.Dimensao)
 			c.somar(f.Valores...)
 		}
@@ -30,6 +34,7 @@ func novoConhecido(evs []Evidencia) *conhecido {
 			c.ausente(l.Campo)
 		}
 		for _, d := range e.Valores {
+			c.campo(d.Nome)
 			c.somar(d.Nome)
 			c.somar(d.Valores...)
 		}
@@ -53,6 +58,9 @@ func (c *conhecido) somarItem(it Item) {
 			c.ausente(chave)
 		}
 		c.somar(campo.Lista...)
+		if campo.Estado == EstadoPreenchido {
+			c.campo(chave)
+		}
 		if campo.Estado == EstadoPreenchido && campo.Texto != nil {
 			c.somar(*campo.Texto)
 		}
@@ -75,6 +83,10 @@ func (c *conhecido) rotulo(seq []string) bool {
 		}
 	}
 	return false
+}
+
+func (c *conhecido) campo(chave string) {
+	c.campos = append(c.campos, normas(chave)...)
 }
 
 func (c *conhecido) ausente(chave string) {
