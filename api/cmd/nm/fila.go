@@ -51,7 +51,8 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		return nil, err
 	}
 	river.AddWorker(workers, processo.NewAvisador(pool))
-	river.AddWorker(workers, tarefa.NovoImportadorClickUp(pool, e.midias, e.cifra, clienteClickUp))
+	river.AddWorker(workers, tarefa.NovoImportadorClickUp(pool, e.midias, e.cifra, clienteClickUp).
+		ComPasta(pastaDoCliente{pool: pool, midias: e.midias, base: m.base}))
 	river.AddWorker(workers, producao.NovoCarregador(pool, producao.Fonte{Client: producao.ClientePlanalto()}, embedderDaPlataforma(m.chaves.Fonte())))
 	river.AddWorker(workers, calculo.NewImportador(pool, calculo.Bacen{URL: calculo.URLBacen, Client: http.DefaultClient}))
 	periodicos = append(periodicos, conversa.PresasPeriodico(), whatsapp.SincronizarPeriodico(), webhook.LimpezaPeriodica(),

@@ -4914,19 +4914,26 @@ func (q *Queries) DesbloqueadasAoFechar(ctx context.Context, arg DesbloqueadasAo
 }
 
 const desligarTarefasDoCliente = `-- name: DesligarTarefasDoCliente :execrows
-UPDATE tarefas SET cliente_id = NULL, atualizada_em = now()
-WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND cliente_id = $3
+WITH RECURSIVE arvore AS (
+    SELECT r.id FROM tarefas r WHERE r.tenant_id = $1 AND r.id = $3
+    UNION
+    SELECT x.id FROM tarefas x JOIN arvore ON x.tarefa_pai_id = arvore.id WHERE x.tenant_id = $1
+)
+UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
+FROM arvore
+WHERE t.tenant_id = $1 AND t.id = arvore.id AND t.cliente_id = $2
 `
 
 type DesligarTarefasDoClienteParams struct {
 	TenantID  pgtype.UUID
-	Ids       []pgtype.UUID
 	ClienteID pgtype.UUID
+	TarefaID  pgtype.UUID
 }
 
-// Desfazer da ferramenta vincular_tarefa_a_pasta: volta a nulo só as que ainda estão no cliente ligado.
+// Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
+// que ainda estão no cliente ligado.
 func (q *Queries) DesligarTarefasDoCliente(ctx context.Context, arg DesligarTarefasDoClienteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, desligarTarefasDoCliente, arg.TenantID, arg.Ids, arg.ClienteID)
+	result, err := q.db.Exec(ctx, desligarTarefasDoCliente, arg.TenantID, arg.ClienteID, arg.TarefaID)
 	if err != nil {
 		return 0, err
 	}

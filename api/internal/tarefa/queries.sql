@@ -3480,9 +3480,16 @@ WHERE t.tenant_id = @tenant_id AND t.id = sub.id AND t.cliente_id IS NULL
 RETURNING t.id;
 
 -- name: DesligarTarefasDoCliente :execrows
--- Desfazer da ferramenta vincular_tarefa_a_pasta: volta a nulo só as que ainda estão no cliente ligado.
-UPDATE tarefas SET cliente_id = NULL, atualizada_em = now()
-WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND cliente_id = @cliente_id;
+-- Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
+-- que ainda estão no cliente ligado.
+WITH RECURSIVE arvore AS (
+    SELECT r.id FROM tarefas r WHERE r.tenant_id = @tenant_id AND r.id = @tarefa_id
+    UNION
+    SELECT x.id FROM tarefas x JOIN arvore ON x.tarefa_pai_id = arvore.id WHERE x.tenant_id = @tenant_id
+)
+UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
+FROM arvore
+WHERE t.tenant_id = @tenant_id AND t.id = arvore.id AND t.cliente_id = @cliente_id;
 
 -- name: AnexosDasTarefas :many
 -- Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente.
