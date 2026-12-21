@@ -1595,3 +1595,100 @@ ef72598f · f80c045d · 545e6281 · 19f8cec1 · e46f666f · 866f9059 · 50a0fc66
 - Autorizar, quando quiser, a rodada paga 4 com `-Fatos` (etapa 7).
 - Confirmar no Windows que `Test-Path "$env:USERPROFILE\nm-eval-caco\segredo\chave.txt"` dá `False` e que a chave
   temporária foi revogada.
+
+## 26. A interpretação livre virou frases-modelo do código (aprovado pelo Thiago, 21/12/2026)
+
+**Autorização do Thiago:**
+- Trocar a interpretação livre por frases estruturadas, fundamentadas só nas evidências autorizadas, sem retirar a
+  capacidade interpretativa do CACO.
+- Fazer a solução mais simples e segura; sem evidência suficiente, omitir.
+- Rodar só os testes relacionados, as regressões indispensáveis e uma auditoria final.
+- Não abrir novos ciclos de melhoria opcional.
+
+Não houve rodada paga, importação dos 573, merge nem produção. O PR #729 continua rascunho.
+
+### Desenho
+
+- O modelo não escreve mais texto de interpretação. No `responder`, ele manda
+  `interpretacao: {modelo, fonte, registro, campo}`.
+- O código (`fatos/interpretacao.go`) confere a pré-condição contra a evidência escolhida e escreve a frase fixa,
+  terminada no [n] da fonte. Se a pré-condição falha, a interpretação é omitida e a anotação
+  `interpretacao_omitida:<motivo>` vai para a auditoria.
+- Os cinco modelos:
+
+| Modelo | Rótulo | Pré-condição | Frase |
+|---|---|---|---|
+| `concentracao` | Leitura | contagem agrupada; o grupo tem mais da metade do total da contagem (grupos especiais incluídos) e é maior que cada um dos outros; com MultiValor, exige o total | "a maior parte das tarefas desta contagem está no grupo X [n]" |
+| `equilibrio` | Leitura | pelo menos 2 grupos com o mesmo total; nenhum grupo especial com total maior que zero; sem MultiValor | "as tarefas desta contagem estão divididas por igual entre os grupos [n]" |
+| `redistribuir` | Sugestão | a de concentracao, e o agrupamento é por pessoa (`Vocabulario.Pessoas`) | "vale avaliar se parte da carga de X pode ser redistribuída [n]" |
+| `preencher_campo` | Sugestão | o item está na lista, o campo está no vocabulário e está vazio (nulo, lista vazia ou lacuna de campo vazio) | "vale preencher o prazo da tarefa c07 [n]" |
+| `acompanhar_prazo` | Sugestão | o item está na lista, o campo é prazo e está preenchido com data | "vale acompanhar o prazo da tarefa c07 [n]" (sem comparar datas, sem dizer vencido) |
+
+- Também é omitida a interpretação:
+  - sobre parte recusada;
+  - sobre fonte não escolhida ou não mostrada;
+  - com modelo desconhecido;
+  - no formato antigo {tipo, texto}.
+- O rótulo do grupo e o ID passam pela mesma limpeza dos fatos e perdem a pontuação final.
+- **Apagado:** a conferência por listas de palavras (`ConferirInterpretacao` e os arquivos `interpretacao_*`), os valores
+  conhecidos (`fatos_valores.go`) e a regra "campo não resolvido tira a interpretação". Nenhuma delas protege mais nada,
+  porque a frase é do código.
+- **Novo sinal `acervo` (booleano) no responder:** liga só o aviso fixo de perguntar ao acervo, que não afirma nada.
+  - Antes, esse aviso vinha do texto da interpretação.
+  - Sem o sinal, a 45#45 passaria a falhar no replay.
+- **Extensibilidade:** os modelos são neutros de domínio e usam o `Vocabulario`. Um domínio futuro (jurídico, comercial,
+  financeiro, atendimento, gestão) ganha modelos na mesma tabela, sem camada nova.
+
+### Testes (gratuitos, só os relacionados e as regressões)
+
+- `go build ./...`, `go vet ./internal/agente/...` e lint (`--new-from-rev=origin/main`): 0 issues. gitleaks: sem vazamento.
+- `go test ./internal/agente/... -count=1`: todos os pacotes ok, exceto as falhas já conhecidas do replay
+  (45#38, 21#13, R3#1, R3#10 e 45#41).
+- Replay no caminho novo, igual ao de antes da troca:
+  - rodada 2 (b): 62/66, críticas 56/56;
+  - rodada 3 (b): 97/107, críticas 90/95.
+- Caminho antigo (chave desligada): 100/107, críticas 88/95, sem mudança.
+- **Testes novos:**
+  - `fatos/interpretacao_test.go`: cada modelo passa e é omitido; contagem inteira com grupo especial e MultiValor;
+    injeção e pontuação do rótulo.
+  - Ponta a ponta no banco de teste:
+    - (a) maioria verdadeira (Benefício Previdenciário, 3 de 5) com a frase e o [1];
+    - (b) a mesma contagem na base inteira (4 de 8) omitida;
+    - (c) interpretação sobre a parte negada omitida;
+    - (d) `preencher_campo` com "cpf" omitido, com a frase neutra;
+    - (e) `acompanhar_prazo` sem data nova e sem "vencid".
+
+### Auditoria independente final
+
+- **1ª passada (ad8161e3): REPROVADO.**
+  - Alto: a maioria ignorava o grupo especial e dizia "a maior parte" com 4 de 8.
+  - Médio: equilíbrio com MultiValor.
+  - Baixo: pontuação do rótulo antes do [n].
+  - Os três foram corrigidos em c3951cc5.
+- **Reconferência (c3951cc5): APROVADO**, sem nada crítico ou alto.
+  - Conferido no fixture real com admin e atendente, em 3 modelos × 5 dimensões.
+  - Permissão, isolamento, sha só para o admin e o sinal `acervo` também conferidos.
+
+### Limitações não impeditivas (para depois)
+
+1. Um rótulo de origem feito só de pontuação ("...") fica vazio na frase ("no grupo  [n]"). É cosmético.
+2. A maioria compara os grupos pelo rótulo. Dois grupos com o mesmo texto (por exemplo, um responsável chamado como um
+   rótulo especial) não são distinguidos. É teórico.
+3. A frase "as bases não se somam" sai sem [n]. Vem de antes deste trabalho.
+4. São só cinco modelos. Leituras de comparação, ordem e tendência não existem: o modelo não as pode pedir, e a
+   interpretação é omitida.
+5. Com o responder, os campos vêm só do que o modelo pede. Os cinco casos do replay continuam como na seção 25, porque as
+   gravações são de antes da ferramenta.
+6. O lint não foi rodado de novo depois do c3951cc5 pelo auditor (rodei eu: 0 issues). `go_vulncheck` e o `web/` não
+   rodaram, porque não foram tocados.
+
+### Commits
+
+db20ea75 · e59dc28d · e29493e5 · ad8161e3 · c3951cc5 (+ merges de integração). O branch `claude/compassionate-goldberg-yofdny`
+foi enviado.
+
+### Pendências do Thiago (inalteradas)
+
+- A rodada paga 4 (`avaliar-caco.ps1 -Fatos`), quando autorizar.
+- Confirmar no Windows que o arquivo da chave temporária sumiu e que a chave foi revogada.
+- Depois do squash do PR #729, retirar as duas exceções do `.gitleaksignore`.
