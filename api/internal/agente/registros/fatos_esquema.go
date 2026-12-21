@@ -9,26 +9,26 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
 )
 
-// camposForaDoEsquema são os campos que o responder pediu (intenção do modelo) e que a entidade não tem: nem campo,
-// nem dimensão, nem ID ou título. O nome sai limpo por ecoado; o que não dá para ecoar vira "pedido".
-func camposForaDoEsquema(entrada []byte) []string {
+// camposDoEsquema separa os campos que o responder pediu (intenção do modelo): os que o vocabulário resolve (caixa,
+// acento, singular, plural ou a chave) voltam pela chave de Item.Campos, para serem mostrados; só o que nada resolve
+// é fora do esquema (nem campo, nem dimensão, nem ID ou título). O nome fora sai limpo por ecoado, senão "pedido".
+func camposDoEsquema(entrada []byte) (resolvidos, fora []string) {
 	var r struct {
 		Campos []string `json:"campos"`
 	}
 	_ = json.Unmarshal(entrada, &r) // responder ilegível: nenhum campo pedido
-	var fora []string
 	for _, c := range r.Campos {
 		c = strings.TrimSpace(c)
-		_, campo := camposRegistros[c]
-		_, dimensao := dimensoesRegistros[c]
-		if c == "" || campo || dimensao || slices.Contains(camposDoItem, c) {
+		if c == "" {
 			continue
 		}
-		if c = ecoado(c, campoPedido); !slices.Contains(fora, c) {
-			fora = append(fora, c)
+		if k, ok := chaveDoCampo(normalizar(c)); ok {
+			resolvidos = juntar(resolvidos, []string{k}) // ID e título voltam com chave vazia: sempre mostrados
+			continue
 		}
+		fora = juntar(fora, []string{ecoado(c, campoPedido)})
 	}
-	return fora
+	return resolvidos, fora
 }
 
 // comLacunaDoEsquema: o campo pedido fora do esquema é falta provada pelo código (o esquema da entidade é fixo), não

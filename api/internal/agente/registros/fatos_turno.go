@@ -75,4 +75,7 @@ func campoInexistenteProvado(e fatos.Evidencia) bool {
 // camposDoItem são os nomes que o item tem fora de Campos (ID e título): pedi-los não é pedir campo inexistente.
 var camposDoItem = []string{"id", "ids", "idExterno", "titulo", "título"}
 
-func campoForaDoVocabulario(entrada []byte) bool { return len(camposForaDoEsquema(entrada)) > 0 }
+func campoForaDoVocabulario(entrada []byte) bool {
+	_, fora := camposDoEsquema(entrada)
+	return len(fora) > 0
+}
