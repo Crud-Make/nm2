@@ -1,241 +1,152 @@
 package fatos
 
-import (
-	"strings"
-	"unicode"
-	"unicode/utf8"
-)
+import "slices"
 
-// Motivos da conferência: curtos e sem dado pessoal, vão para a anotação interpretacao_removida.
-const (
-	MotivoVazia      = "vazia"
-	MotivoLonga      = "longa"
-	MotivoEscrita    = "escrita"
-	MotivoEndereco   = "endereco"
-	MotivoHash       = "hash"
-	MotivoAlgarismo  = "algarismo"
-	MotivoAusencia   = "ausencia"
-	MotivoRecusa     = "recusa"
-	MotivoData       = "data"
-	MotivoExtenso    = "extenso"
-	MotivoCopia      = "copia_de_titulo"
-	MotivoNomeFora   = "nome_fora"
-	MotivoEstado     = "estado"
-	limiteTexto      = 400
-	tokensCopiaTitul = 4 // mais de três termos seguidos de um título é cópia de conteúdo recuperado
-)
+// modelos são os nomes aceitos no esquema do responder, na ordem do enum.
+var modelos = []string{ModeloConcentracao, ModeloEquilibrio, ModeloRedistribuir, ModeloPreencherCampo, ModeloAcompanharPrazo}
 
-// ConferirInterpretacao é a rede de segurança da interpretação (decisão 036, "Conferência restrita"): a regra é "não
-// tem". Reprova letra fora do alfabeto do português, algarismo (salvo o ID de um item escolhido), número por extenso,
-// data e prazo, ausência, recusa, hash, cópia de título, estado ou prioridade que não veio nas evidências e nome que
-// não é rótulo delas.
-//
-// conhecidos são os valores conhecidos do domínio que o adaptador passa: nomes de pessoa, status, prioridades,
-// listas, qualquer valor que a interpretação poderia afirmar. Valor conhecido que as evidências escolhidas não trazem
-// reprova escrito em qualquer caixa e sem acento, inteiro ou pelo primeiro ou último termo quando esse termo é único
-// entre os conhecidos (o último só com três letras ou mais). Trabalha por termos e listas, sem expressão regular.
-func ConferirInterpretacao(i Interpretacao, escolhidas []Evidencia, conhecidos ...string) (ok bool, motivo string) {
-	texto := strings.TrimSpace(i.Texto)
-	switch {
-	case texto == "":
-		return false, MotivoVazia
-	case utf8.RuneCountInString(texto) > limiteTexto:
-		return false, MotivoLonga
-	case strings.ContainsRune(texto, '@') || strings.Contains(texto, "://"):
-		return false, MotivoEndereco
-	case !soPortugues(texto):
-		return false, MotivoEscrita
+// interpretar escreve a frase do modelo a partir da evidência Fonte, ou devolve o motivo curto da omissão. O modelo
+// só escolhe; a pré-condição é conferida aqui contra a evidência, e o texto é todo do código, terminado no [n] dela.
+func interpretar(i Interpretacao, e Evidencia, v Vocabulario) (linha, motivo string) {
+	if e.Recusa != nil || e.Tipo == TipoRecusa {
+		return "", "recusa"
 	}
-	ts := semRotulo(termosDe(texto))
-	if len(ts) == 0 {
-		return false, MotivoVazia
+	var corpo string
+	switch i.Modelo {
+	case ModeloConcentracao:
+		corpo, motivo = concentracao(e, v)
+	case ModeloEquilibrio:
+		corpo, motivo = equilibrio(e, v)
+	case ModeloRedistribuir:
+		corpo, motivo = redistribuir(e, v)
+	case ModeloPreencherCampo:
+		corpo, motivo = preencherCampo(i, e, v)
+	case ModeloAcompanharPrazo:
+		corpo, motivo = acompanharPrazo(i, e, v)
+	default:
+		return "", "modelo"
 	}
-	c := novoConhecido(escolhidas)
-	c.foraDasEvidencias(conhecidos)
-	for _, conferir := range []func([]termoLido, *conhecido) string{
-		conferirAusencia, conferirLocucoes, conferirTermos, conferirEstados, conferirUm, conferirCopia, conferirNomes, conferirConhecidos,
-	} {
-		if m := conferir(ts, c); m != "" {
-			return false, m
-		}
+	if motivo != "" {
+		return "", motivo
 	}
-	return true, ""
+	return marcarFonte(corpo+".", e.N), ""
 }
 
-// semRotulo tira um "Leitura:" ou "Sugestão:" que o modelo tenha escrito: o rótulo é do código.
-func semRotulo(ts []termoLido) []termoLido {
-	if len(ts) > 1 && (ts[0].norm == "leitura" || ts[0].norm == "sugestao") && ts[0].seguinte == ':' {
-		ts = ts[1:]
-		ts[0].inicio = true
+// gruposValidos: os grupos de uma contagem agrupada que contam (sem o grupo especial e sem total zero).
+func gruposValidos(e Evidencia) ([]Grupo, string) {
+	if e.Tipo != TipoContagem || e.Agrupamento == "" {
+		return nil, "sem_agrupamento"
 	}
-	return ts
+	var gs []Grupo
+	for _, g := range e.Grupos {
+		if g.Especial == "" && g.Total > 0 {
+			gs = append(gs, g)
+		}
+	}
+	if len(gs) < 2 {
+		return nil, "grupos"
+	}
+	return gs, ""
 }
 
-// conferirTermos olha cada termo sozinho: escrita, hash, algarismo, data e número por extenso.
-func conferirTermos(ts []termoLido, c *conhecido) string {
-	for k, t := range ts {
-		switch {
-		case !t.latino:
-			return MotivoEscrita
-		case c.ids[t.norm]:
-			continue
-		case palavrasHash[t.norm] || pareceHash(t.norm) || (t.norm == "fotografia" && k+1 < len(ts) && ts[k+1].numero):
-			return MotivoHash
-		case t.numero:
-			return MotivoAlgarismo
-		case t.maiuscula && !t.inicio:
-			continue // maiúscula no meio da frase é nome ("Dias"): a regra de nomes decide pelos rótulos
-		case palavrasData[t.norm]:
-			return MotivoData
-		case numerosExtenso[t.norm]:
-			return MotivoExtenso
-		}
+// maioria: o grupo maior que a soma de todos os outros grupos válidos (empate não tem maioria).
+func maioria(e Evidencia) (Grupo, string) {
+	gs, motivo := gruposValidos(e)
+	if motivo != "" {
+		return Grupo{}, motivo
 	}
-	return ""
+	maior := slices.MaxFunc(gs, func(a, b Grupo) int { return a.Total - b.Total })
+	resto := -maior.Total
+	for _, g := range gs {
+		resto += g.Total
+	}
+	if maior.Total <= resto {
+		return Grupo{}, "sem_maioria"
+	}
+	return maior, ""
 }
 
-// pareceHash: oito ou mais dígitos hexadecimais com algarismo, ou dez ou mais só com letras de a a f.
-func pareceHash(s string) bool {
-	if len(s) < 8 {
-		return false
+func concentracao(e Evidencia, v Vocabulario) (string, string) {
+	g, motivo := maioria(e)
+	if motivo != "" {
+		return "", motivo
 	}
-	digito := false
-	for _, r := range s {
-		switch {
-		case r >= '0' && r <= '9':
-			digito = true
-		case r < 'a' || r > 'f':
-			return false
-		}
-	}
-	return digito || len(s) >= 10
+	ent := v.entidade(e.Entidade)
+	return RotuloLeitura + " a maior parte d" + ent.os() + " " + ent.Plural + " desta contagem está no grupo " +
+		limpo(g.Rotulo, maxValor), ""
 }
 
-// conferirAusencia: palavra de ausência, "não" seguido de verbo de existência ou de recusa, "sem permissão" e
-// "falha técnica".
-func conferirAusencia(ts []termoLido, c *conhecido) string {
-	for k, t := range ts {
-		if palavrasAusencia[t.norm] {
-			return MotivoAusencia
-		}
-		prox := func(d int) string {
-			if k+d < len(ts) {
-				return ts[k+d].norm
-			}
-			return ""
-		}
-		switch t.norm {
-		case "nao", "nunca", "jamais":
-			if verbosExistencia[prox(1)] || verbosExistencia[prox(2)] {
-				return MotivoAusencia
-			}
-			if recusaDepoisDeNao[prox(1)] || recusaDepoisDeNao[prox(2)] {
-				return MotivoRecusa
-			}
-		case "sem":
-			if m := depoisDeSem(prox(1), prox(2), c); m != "" {
-				return m
-			}
-		case "falha":
-			if prox(1) == "tecnica" {
-				return MotivoRecusa
-			}
-		}
+func equilibrio(e Evidencia, v Vocabulario) (string, string) {
+	gs, motivo := gruposValidos(e)
+	if motivo != "" {
+		return "", motivo
 	}
-	return ""
+	if slices.ContainsFunc(gs, func(g Grupo) bool { return g.Total != gs[0].Total }) {
+		return "", "desiguais"
+	}
+	ent := v.entidade(e.Entidade)
+	return RotuloLeitura + " " + ent.os() + " " + ent.Plural + " desta contagem estão " +
+		ent.g("divididos", "divididas") + " por igual entre os grupos", ""
 }
 
-// conferirUm: "um"/"uma" só reprovam como quantidade ("tem uma", "uma só", "mais de um").
-func conferirUm(ts []termoLido, _ *conhecido) string {
-	for k, t := range ts {
-		if t.norm != "um" && t.norm != "uma" && t.norm != "uns" && t.norm != "umas" {
-			continue
-		}
-		if k > 0 && antesDeUm[ts[k-1].norm] {
-			return MotivoExtenso
-		}
-		if k+1 < len(ts) && depoisDeUm[ts[k+1].norm] {
-			return MotivoExtenso
-		}
-		if k > 1 && ts[k-1].norm == "de" && (ts[k-2].norm == "mais" || ts[k-2].norm == "menos") {
-			return MotivoExtenso
-		}
+func redistribuir(e Evidencia, v Vocabulario) (string, string) {
+	g, motivo := maioria(e)
+	if motivo != "" {
+		return "", motivo
 	}
-	return ""
+	if !v.Pessoas[e.Agrupamento] {
+		return "", "nao_pessoa"
+	}
+	return RotuloSugestao + " vale avaliar se parte da carga de " + limpo(g.Rotulo, maxValor) +
+		" pode ser redistribuída", ""
 }
 
-// conferirCopia: título é dado da origem, não confiável; repeti-lo por mais de três termos é seguir conteúdo
-// recuperado (injeção), não interpretar.
-func conferirCopia(ts []termoLido, c *conhecido) string {
-	texto := make([]string, len(ts))
-	for k, t := range ts {
-		texto[k] = t.norm
+// campoDoItem acha o item Registro numa lista e devolve o campo Campo dele (zero quando o item não o tem).
+func campoDoItem(i Interpretacao, e Evidencia) (Campo, string) {
+	if e.Tipo != TipoLista {
+		return Campo{}, "sem_lista"
 	}
-	for _, titulo := range c.titulos {
-		for k := 0; k+tokensCopiaTitul <= len(titulo); k++ {
-			if contemSequencia(texto, titulo[k:k+tokensCopiaTitul]) {
-				return MotivoCopia
-			}
-		}
+	k := slices.IndexFunc(e.Itens, func(it Item) bool { return i.Registro != "" && it.ID == i.Registro })
+	if k < 0 {
+		return Campo{}, "registro"
 	}
-	return ""
+	return e.Itens[k].Campos[i.Campo], ""
 }
 
-// conferirNomes: cada sequência de termos com maiúscula precisa aparecer seguida dentro de um rótulo escolhido
-// ("Ana" e "Ana Souza" passam; "Ana Lima" não, mesmo com "Ana" e "Lima" em rótulos diferentes).
-func conferirNomes(ts []termoLido, c *conhecido) string {
-	for k := 0; k < len(ts); k++ {
-		if !ts[k].maiuscula {
-			continue
-		}
-		fim := k
-		for fim+1 < len(ts) && ts[fim].colado && ts[fim+1].maiuscula {
-			fim++
-		}
-		seq := make([]string, 0, fim-k+1)
-		for j := k; j <= fim; j++ {
-			seq = append(seq, ts[j].norm)
-		}
-		k = fim
-		// Sem dicionário, a palavra que abre a frase só se distingue de nome por esta lista: na dúvida, é nome.
-		if ts[k-len(seq)+1].inicio && iniciaisComuns[seq[0]] {
-			seq = seq[1:]
-		}
-		if len(seq) > 0 && !c.rotulo(seq) {
-			return MotivoNomeFora
-		}
+func preencherCampo(i Interpretacao, e Evidencia, v Vocabulario) (string, string) {
+	c, motivo := campoDoItem(i, e)
+	if motivo != "" {
+		return "", motivo
 	}
-	return ""
+	if _, ok := v.Campos[i.Campo]; !ok {
+		return "", "campo"
+	}
+	lacuna := slices.ContainsFunc(e.Lacunas, func(l Lacuna) bool {
+		return l.Classe == LacunaCampoVazio && l.ID == i.Registro && l.Campo == i.Campo
+	})
+	if c.Estado != EstadoNulo && c.Estado != EstadoListaVazia && !lacuna {
+		return "", "nao_vazio"
+	}
+	return RotuloSugestao + " vale preencher " + doItem(i, e, v), ""
 }
 
-// depoisDeSem: "sem permissão" é recusa; "está sem responsável" nega um campo, e ausência é fato que só sai da lacuna.
-// Fica a locução fixa ("sem pressa") e a referência a uma ausência que a evidência escolhida provou.
-func depoisDeSem(um, dois string, c *conhecido) string {
-	if recusaDepoisDeSem[um] {
-		return MotivoRecusa
+func acompanharPrazo(i Interpretacao, e Evidencia, v Vocabulario) (string, string) {
+	c, motivo := campoDoItem(i, e)
+	if motivo != "" {
+		return "", motivo
 	}
-	if artigos[um] {
-		um = dois
+	if !v.Prazos[i.Campo] {
+		return "", "campo"
 	}
-	if !locucoesSem[um] && !c.provada(um) {
-		return MotivoAusencia
+	if c.Estado != EstadoPreenchido || c.Instante == nil {
+		return "", "sem_data"
 	}
-	return ""
+	return RotuloSugestao + " vale acompanhar " + doItem(i, e, v), ""
 }
 
-// letrasPortugues: as letras acentuadas do português; fora delas e de a-z, A-Z, a letra é de outro alfabeto ou um
-// homóglifo ("ʙ", U+0299) que esconde um nome ou uma palavra proibida da comparação por termos.
-const letrasPortugues = "áàâãéêíóôõúüçÁÀÂÃÉÊÍÓÔÕÚÜÇ"
-
-// soPortugues percorre as runas: toda letra é latina básica ou do português e nenhum símbolo é proibido. Acento solto (texto já decomposto)
-// não é letra e passa; a normalização tira depois.
-func soPortugues(s string) bool {
-	for _, r := range s {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z':
-		case unicode.IsLetter(r) && !strings.ContainsRune(letrasPortugues, r), simboloProibido(r):
-			return false
-		}
-	}
-	return true
+// doItem escreve "o prazo da tarefa T-1", com a concordância do vocabulário e o ID limpo como na lista.
+func doItem(i Interpretacao, e Evidencia, v Vocabulario) string {
+	c := v.termoDe(v.Campos, i.Campo)
+	ent := v.entidade(e.Entidade)
+	return c.o() + " " + c.Singular + " " + ent.de() + " " + ent.Singular + " " + limpo(i.Registro, maxID)
 }

@@ -17,18 +17,23 @@ var FerramentaResponder = ia.Ferramenta{
 	Descricao: "Encerra a resposta. Você não escreve fatos: o sistema escreve cada número, nome, data e ausência a partir " +
 		"das consultas. Indique o ato (responder; esclarecer, quando uma consulta devolveu ambiguidade ou valores; " +
 		"recusar, só para repassar recusa que uma ferramenta deu), as fontes (os [n] das consultas que entram, na " +
-		"ordem), os campos pedidos e, em esclarecer, os candidatos devolvidos. A interpretação é opcional, até 400 " +
-		"caracteres, sem rótulo: uma leitura do que os fatos mostram ou uma sugestão, sem algarismo, número por " +
-		"extenso, data, dia, mês, prazo vencido, ausência, recusa, hash nem nome que não esteja nas consultas; " +
-		"comece a frase por artigo ou verbo e cite só nomes que as consultas devolveram",
+		"ordem), os campos pedidos e, em esclarecer, os candidatos devolvidos. A interpretação é opcional e você não " +
+		"escreve texto nela: escolha um modelo e a fonte (um [n] entre as fontes escolhidas); o sistema escreve a " +
+		"frase e a omite se a consulta não a sustenta. Modelos: concentracao, quando uma contagem agrupada tem um " +
+		"grupo maior que a soma dos outros; equilibrio, quando todos os grupos de uma contagem agrupada têm o mesmo " +
+		"total; redistribuir, como concentracao, mas agrupada por pessoa; preencher_campo, com registro (o ID de um " +
+		"item da lista) e campo, quando esse campo do item está vazio; acompanhar_prazo, com registro e campo, " +
+		"quando esse campo de prazo do item tem data",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["ato","fontes"],"properties":{
 "ato":{"type":"string","enum":["responder","esclarecer","recusar"]},
 "fontes":{"type":"array","maxItems":20,"items":{"type":"integer","minimum":1}},
 "campos":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":60}},
 "candidatos":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":200}},
-"interpretacao":{"type":"object","additionalProperties":false,"required":["tipo","texto"],"properties":{
-	"tipo":{"type":"string","enum":["leitura","sugestao"]},
-	"texto":{"type":"string","maxLength":400}}}}}`),
+"interpretacao":{"type":"object","additionalProperties":false,"required":["modelo","fonte"],"properties":{
+	"modelo":{"type":"string","enum":["concentracao","equilibrio","redistribuir","preencher_campo","acompanhar_prazo"]},
+	"fonte":{"type":"integer","minimum":1},
+	"registro":{"type":"string","maxLength":60},
+	"campo":{"type":"string","maxLength":60}}}}}`),
 }
 
 type respostaLida struct {
@@ -37,15 +42,17 @@ type respostaLida struct {
 	Campos        []string `json:"campos"`
 	Candidatos    []string `json:"candidatos"`
 	Interpretacao *struct {
-		Tipo  string `json:"tipo"`
-		Texto string `json:"texto"`
+		Modelo   string `json:"modelo"`
+		Fonte    int    `json:"fonte"`
+		Registro string `json:"registro"`
+		Campo    string `json:"campo"`
 	} `json:"interpretacao"`
 }
 
 // LerResposta lê a chamada de responder contra as evidências do turno. Nunca falha: o que não confere é descartado e
 // anotado, e o que falta cai no padrão seguro (ato responder com todas as fontes, como o fallback de Compor).
-// conhecidos são os valores conhecidos do domínio (nomes, status, prioridades), repassados a ConferirInterpretacao.
-func LerResposta(args []byte, evs []Evidencia, conhecidos ...string) (Resposta, []Anotacao) {
+// A interpretação só passa pela leitura estrutural aqui; a pré-condição de cada modelo é conferida em Compor.
+func LerResposta(args []byte, evs []Evidencia) (Resposta, []Anotacao) {
 	var l respostaLida
 	var an []Anotacao
 	if err := json.Unmarshal(args, &l); err != nil {
@@ -62,8 +69,9 @@ func LerResposta(args []byte, evs []Evidencia, conhecidos ...string) (Resposta, 
 	r.Campos, an = lerCampos(l.Campos, evs, an)
 	r, an = lerAto(r, l.Candidatos, evs, an)
 	if l.Interpretacao != nil {
-		r.Interpretacao, an = lerInterpretacao(Interpretacao{Tipo: l.Interpretacao.Tipo, Texto: l.Interpretacao.Texto},
-			escolhidas(r.Fontes, evs), an, conhecidos)
+		li := l.Interpretacao
+		r.Interpretacao, an = lerInterpretacao(Interpretacao{Modelo: li.Modelo, Fonte: li.Fonte,
+			Registro: strings.TrimSpace(li.Registro), Campo: strings.TrimSpace(li.Campo)}, r.Fontes, an)
 	}
 	return r, an
 }
@@ -74,16 +82,6 @@ func todasAsFontes(evs []Evidencia) []int {
 		ns = append(ns, e.N)
 	}
 	return ns
-}
-
-func escolhidas(fontes []int, evs []Evidencia) []Evidencia {
-	var out []Evidencia
-	for _, n := range fontes {
-		if i := slices.IndexFunc(evs, func(e Evidencia) bool { return e.N == n }); i >= 0 {
-			out = append(out, evs[i])
-		}
-	}
-	return out
 }
 
 // lerFontes: fonte que não existe sai; repetida vale uma vez; sem nenhuma, todas, como no fallback.

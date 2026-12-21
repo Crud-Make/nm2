@@ -32,7 +32,7 @@ func (c *composicao) escrever(partes []Evidencia, campos []string, interp *Inter
 		fatos = append(fatos, f)
 	}
 	blocos := []string{strings.Join(fatos, "\n")}
-	if i := c.interpretacao(interp, len(mostradas) > 0); i != "" {
+	if i := c.interpretacao(interp, mostradas); i != "" {
 		blocos = append(blocos, i)
 	}
 	if a := avisosDas(mostradas); a != "" {
@@ -120,24 +120,26 @@ func (c *composicao) fraseBases(mostradas []Evidencia) string {
 	return abre + juntarBases(ditas) + " são contagens separadas."
 }
 
-// interpretacao escreve a leitura ou a sugestão já conferida por quem chama; sem fato de consulta mostrado, sai.
-func (c *composicao) interpretacao(i *Interpretacao, comFato bool) string {
+// interpretacao escreve a frase do modelo escolhido a partir da evidência Fonte, que tem de estar entre as mostradas
+// (o [n] aponta para o rodapé); sem fato de consulta mostrado, sai. Pré-condição falha: omitida e anotada.
+func (c *composicao) interpretacao(i *Interpretacao, mostradas []Evidencia) string {
 	if i == nil {
 		return ""
 	}
-	texto := limparRodape(i.Texto) // uma linha, sem colchete: a interpretação não forja linha de fato, [n] nem rodapé
-	rotulo := map[string]string{InterpretacaoLeitura: RotuloLeitura, InterpretacaoSugestao: RotuloSugestao}[i.Tipo]
-	switch {
-	case texto == "":
-		return ""
-	case rotulo == "":
-		c.anotar("interpretacao_removida", "tipo inválido")
-		return ""
-	case !comFato:
+	if len(mostradas) == 0 {
 		c.anotar("interpretacao_removida", "sem fato de consulta mostrado")
 		return ""
 	}
-	return rotulo + " " + texto
+	k := slices.IndexFunc(mostradas, func(e Evidencia) bool { return e.N == i.Fonte })
+	if k < 0 {
+		c.anotar("interpretacao_omitida", "fonte")
+		return ""
+	}
+	linha, motivo := interpretar(*i, mostradas[k], c.v)
+	if motivo != "" {
+		c.anotar("interpretacao_omitida", motivo)
+	}
+	return linha
 }
 
 // avisosDas: os avisos das partes com rodapé, sem repetir, na ordem em que aparecem. O aviso é de uma evidência e
