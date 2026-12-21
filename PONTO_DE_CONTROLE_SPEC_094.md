@@ -2322,3 +2322,11 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
   exportado, um cliente por vez, e grava os arquivos como documentos da pasta e como memória do CACO.
 - **Impedimento:** esta sessão não tem acesso ao NM One. O token pessoal do ClickUp é colado na tela do NM One pelo
   Thiago ou pelo Tiago, e a autorização do conector do Claude não serve ao NM One.
+
+## 21/12/2026 — Spec 096: ClickUp na pasta do cliente (pronta para revisão, não enviada)
+
+- Branch local `feat/096-clickup-pasta-do-cliente` (worktree `/home/user/nm2-096`), 20 commits sobre a main, 101 arquivos. **Sem push, sem PR, sem deploy.**
+- Entrega: fase `vinculos` (CPF/CNPJ, nome da tarefa, nome da lista, tarefa pai; dúvida não liga), fase `docs` (Docs ativos e arquivados), anexos até 100 MB com link no relatório, aba "Tarefas" na pasta do cliente, ferramenta do Caco `vincular_tarefa_a_pasta` com Desfazer, opção `indexarNoCaco` (padrão desligada), migration 0232.
+- Verificado: go build/vet; go test tarefa, clickup, cmd/nm, migrations, agente (exceto falhas já existentes na main: agente/tarefas ×3, agente/analise ×1; controladoria ×2 por collation C do banco de teste); pnpm tipos/build; vitest clicknm+controladoria 317/318 (anexos.test antigo); gitleaks limpo.
+- Pendências: página de Doc alterada não substitui a antiga; aba Tarefas sem nome da lista/contagens (rota não traz); formato markdown dos Docs a confirmar na API real.
+- Próximo passo: permissão do Thiago para enviar o branch e abrir PR; depois do merge e deploy, importação pela tela "Importar do ClickUp" com o token (conferir ~19 GB de disco).
