@@ -28,14 +28,15 @@ func (p *pedido) criteriosFixos() {
 		"CLT art. 71 §4º (Lei 13.467/2017); Súm. 437 TST (regra antiga)"+naoConferido, true)
 	p.criterio("jornada.reflexos", "Reflexos em 13º, férias + 1/3 e aviso",
 		"média física das horas dos meses do pedido (ano, aquisitivo ou 12 últimos) × valor-hora do mês do pagamento × avos",
-		"Súmulas 45, 347 TST; CLT 142 §5º e 487 §5º"+naoConferido, true)
+		"Súmulas 45 e 347 TST; CLT 142 §5º e 487 §5º; média de 12 meses no aviso: praxe", true)
 	p.criterio("jornada.ferias", "Férias dos reflexos",
 		"concessivo vencido antes da dispensa: gozadas no fim do concessivo; senão indenizadas na rescisão",
 		"CLT arts. 134 e 145; OJ 195 SDI-1"+naoConferido, true)
 	p.criterio("jornada.fgts", "FGTS sobre as parcelas", "8% sobre as parcelas com FGTS; multa de 40% (20% no acordo e na culpa recíproca)",
-		"Lei 8.036 arts. 15 e 18; Súm. 63 e 305 TST"+naoConferido, true)
-	p.criterio("jornada.vencimento", "Época própria", "parcela mensal: 1º dia do mês seguinte; 13º: 20/12; rescisórias: dispensa + 10 dias; FGTS: dia 7 (dia 20 a partir da competência 03/2024)",
-		"Súm. 381 TST; Lei 4.749/65 art. 1º; CLT 477 §6º; Lei 8.036 art. 15 (Lei 14.438/2022)"+naoConferido, true)
+		"Lei 8.036 arts. 15 e 18 §§ 1º e 2º; Súm. 63 TST; CLT 484-A I \"b\" e Súm. 305 TST"+naoConferido, true)
+	p.criterio("jornada.vencimento", "Época própria",
+		"parcela mensal: 1º dia do mês seguinte; 13º: 20/12; rescisórias: dispensa + 10 dias; FGTS: dia 20 do mês seguinte",
+		"Súm. 381 TST; CLT 477 §6º; Lei 8.036 art. 15; 13º em 20/12: Lei 4.749/65 art. 1º"+naoConferido, true)
 }
 
 var rotuloReflexoDSR = map[string]string{
