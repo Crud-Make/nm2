@@ -47,7 +47,7 @@ func (k *calculo) multaFGTS(devidoNoContrato, rescisorio *big.Rat) {
 	k.rescisoria(RubricaMultaFGTS, "Multa sobre o FGTS", pct, vezes(base, fracao(k.r.multaFGTS, 100)), indenizatoria,
 		"Lei 8.036/1990 art. 18 §§1º e 2º; "+k.r.fundamento)
 	k.criterio("multa_fgts", "Multa do FGTS", pct+" sobre os depósitos do contrato (o maior entre o depositado e o "+
-		"devido) mais o FGTS das rescisórias, valores nominais", fonteFGTS, true, false)
+		"devido) mais o FGTS das rescisórias, valores nominais", "Lei 8.036/1990 art. 18 §§1º e 2º", true, true)
 }
 
 // diferencasFGTS lança, por competência, os 8% devidos no contrato que o depositado não cobre (imputado do mais
