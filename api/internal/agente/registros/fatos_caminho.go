@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -116,6 +117,7 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 		}
 	}()
 	resp, an := t.lerResposta(entrada)
+	pedidos, acervo := t.intencao(resp, entrada, livre)
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "mantida"
@@ -124,17 +126,12 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}
 	}
-	var pedidos []string
-	acervo := false
-	if resp == nil {
-		pedidos, acervo = aplicarIntencao(t.evs, livre)
-	}
 	t.evs = comAcervo(t.evs, entrada, acervo)
 	voc := vocabularioRegistros()
 	semente := sementeDe(p.Mensagens)
 	texto, an2 := fatos.Compor(t.evs, resp, voc, fatos.Opcoes{Admin: p.Quem.Papel == sessao.Admin, Semente: semente,
 		Formatar: func(e fatos.Evidencia, campos []string) []fatos.Fato {
-			if campos == nil {
+			if len(campos) == 0 {
 				campos = pedidos
 			}
 			return fatos.Formatar(e, campos, voc, semente)
@@ -142,6 +139,24 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 	anotarResponder(ctx, resp, len(t.evs), interpretacao)
 	logarAnotacoes(ctx, append(an, an2...))
 	return texto, nil
+}
+
+// intencao: sem responder, ou com responder sem campos, o texto do modelo (o livre ou o da interpretação crua, que
+// LerResposta descarta ao reprovar) diz só o que foi pedido; os fatos saem das evidências (fatos_intencao.go).
+func (t *turnoFatos) intencao(resp *fatos.Resposta, entrada []byte, livre string) ([]string, bool) {
+	if resp != nil && len(resp.Campos) > 0 {
+		return nil, false
+	}
+	if resp != nil {
+		var cru struct {
+			Interpretacao struct {
+				Texto string `json:"texto"`
+			} `json:"interpretacao"`
+		}
+		_ = json.Unmarshal(entrada, &cru) // entrada já validada por LerResposta; falha só deixa a intenção vazia
+		livre = cru.Interpretacao.Texto
+	}
+	return aplicarIntencao(t.evs, livre)
 }
 
 // lerResposta devolve nil (fallback: todas as evidências viram fatos) se o modelo não chamou responder ou mandou um

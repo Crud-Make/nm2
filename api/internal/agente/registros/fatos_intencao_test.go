@@ -30,7 +30,7 @@ func formatarIntencao(evs []fatos.Evidencia, livre string) (string, []string) {
 
 func TestFatosIntencao_PrazoNuloViraCampoVazio(t *testing.T) {
 	out, campos := formatarIntencao(evItem("c10", "Tarefa c10", fatos.Campo{Estado: fatos.EstadoNulo}), "Sem informação: a c10 não tem prazo.")
-	if strings.Join(campos, ",") != "prazo" || !strings.Contains(out, "não tem o campo prazo preenchido") || strings.Contains(out, "status") {
+	if strings.Join(campos, ",") != "prazo" || !strings.Contains(out, "não tem prazo preenchido") || strings.Contains(out, "status") {
 		t.Fatalf("campos=%v saída=%q", campos, out)
 	}
 }

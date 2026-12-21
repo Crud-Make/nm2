@@ -112,3 +112,7 @@ func (v Vocabulario) entidade(chave string) termo {
 	}
 	return termo{Nome: n, fem: v.Feminino[chave] || v.Feminino[n.Singular]}
 }
+
+// nomeVazio é o campo na frase fixa de campo vazio ("não tem prazo preenchido", como a do caminho antigo); o
+// feminino vai como "o campo audiência", porque a frase fixa termina em "preenchido".
+func nomeVazio(t termo) string { return t.g(t.Singular, "o campo "+t.Singular) }

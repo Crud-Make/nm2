@@ -7,6 +7,7 @@ import (
 
 // campoDoItem escreve o fato de um campo de um registro, pelo estado do campo: só nulo, lista_vazia e inexistente
 // viram ausência.
+// campoDoItem: a ausência sai com o ID só (sem o título, dado do cliente que pode trazer número ou injeção).
 func (f *formatador) campoDoItem(id, ref, chave string, c Campo) Fato {
 	nome := f.v.termoDe(f.v.Campos, chave)
 	ent := f.ent.de() + " " + f.ent.Singular + " " + limpo(id, maxID)
@@ -20,10 +21,10 @@ func (f *formatador) campoDoItem(id, ref, chave string, c Campo) Fato {
 			maiuscula(ref)+" tem, em "+nome.Singular+", o texto "+t+", que não é uma data."))
 	case EstadoNulo:
 		f.cobertas[id+"|"+chave] = true
-		return f.fato(FatoAusencia, f.fechar(FraseCampoVazio(ref, "o campo "+nome.Singular)))
+		return f.fato(FatoAusencia, f.fechar(FraseCampoVazio(f.registro(id), nomeVazio(nome))))
 	case EstadoListaVazia:
 		f.cobertas[id+"|"+chave] = true
-		return f.fato(FatoAusencia, f.fechar(FraseCampoVazio(ref, "o campo "+nome.Singular), "lista vazia"))
+		return f.fato(FatoAusencia, f.fechar(FraseCampoVazio(f.registro(id), nomeVazio(nome)), "lista vazia"))
 	case EstadoInexistente:
 		f.cobertas[id+"|"+chave] = true
 		return f.fato(FatoAusencia, f.fechar(FraseCampoInexistente(nome.Singular, f.v.Origem), "pedido para "+f.registro(id)))

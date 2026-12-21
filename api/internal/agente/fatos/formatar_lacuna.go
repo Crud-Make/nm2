@@ -23,7 +23,7 @@ func (f *formatador) lacuna(l Lacuna) string {
 	ref := f.registro(l.ID)
 	switch l.Classe {
 	case LacunaCampoVazio:
-		return f.fechar(FraseCampoVazio(ref, "o campo "+f.v.termoDe(f.v.Campos, l.Campo).Singular))
+		return f.fechar(FraseCampoVazio(ref, nomeVazio(f.v.termoDe(f.v.Campos, l.Campo))))
 	case LacunaCampoInexistente:
 		c := f.v.termoDe(f.v.Campos, l.Campo).Singular
 		if l.ID != "" {
