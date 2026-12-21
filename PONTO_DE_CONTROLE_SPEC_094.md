@@ -2276,7 +2276,10 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
 - Fonte: *Manual de Inteligência Estratégica* v1.0, de 19/12/2026, capítulos de geral interno, mais as definições do
   Thiago de 21/12/2026: atribuições da equipe, o CACO como primeiro filtro, a ordem de encaminhamento, a distribuição de
   responsabilidades pela Leiliane e a regra de urgência sem responsável.
-- **Não indexar** enquanto o rascunho não for aprovado. Nada de processamento externo deste arquivo está autorizado ainda.
+- **Atualização de 21/12/2026:** a versão de carga é `CACO-IO-v1-Inteligencia-Operacional.md`, com SHA256
+  `ef675496a10c2c3edb43dcf57823591d4a7828b67ff78a1bc5d11849f4dcd565`. O Thiago autorizou expressamente o processamento
+  externo dela, exclusivamente para uso interno, preservando a confidencialidade e as permissões. A carga das três bases
+  vai pela importação do Google Drive, que grava como material interno, com execução via Remote Control na máquina do Thiago.
 
 **Lacunas em aberto, sem resposta presumida:**
 - substitutos, supervisores e alçadas de cada pessoa;
