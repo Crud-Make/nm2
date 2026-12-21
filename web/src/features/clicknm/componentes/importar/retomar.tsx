@@ -6,17 +6,20 @@ import { Input } from "@/ui/input";
 
 import { useRetomarImportacao, type Importacao } from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
+import { CaixaDoCaco } from "./caixa-do-caco";
 import { erroDoToken } from "./textos";
 
 // falhou retoma do cursor; concluída roda de novo do início e atualiza pelo mapa
 export function Retomar({ importacao: i }: { importacao: Importacao }) {
   const pedeToken = !i.temToken || i.motivo === "token_invalido";
   const [token, setToken] = useState("");
+  // parte do que a importação guardou; sem nada guardado, desmarcada
+  const [indexarNoCaco, setIndexarNoCaco] = useState(i.indexarNoCaco === true);
   const retomar = useRetomarImportacao(i.id, token);
   const rotulo = i.estado === "falhou" ? "Retomar" : "Importar de novo";
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    retomar.mutate(undefined, { onSettled: () => setToken("") });
+    retomar.mutate(indexarNoCaco, { onSettled: () => setToken("") });
   };
   const erro = ehStatus(retomar.error, 409)
     ? "Já há uma importação rodando neste escritório."
@@ -26,6 +29,7 @@ export function Retomar({ importacao: i }: { importacao: Importacao }) {
       {pedeToken && (
         <TokenNovo id={i.id} valor={token} invalido={erro !== undefined} aoMudar={setToken} />
       )}
+      <CaixaDoCaco id={`caco-${i.id}`} marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
       <Button
         type="submit"
         className="h-9 self-start"
