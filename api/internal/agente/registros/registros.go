@@ -6,6 +6,7 @@ package registros
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -92,6 +93,13 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 			slog.WarnContext(ctx, "agente_interno.registros", "tenant_id", p.Quem.TenantID.String(), "erro", err)
 		}
 		return equipe.Resposta{Texto: TextoDesligada}, nil
+	}
+	if fatosLigado(p.Quem.TenantID) { // decisão 036, etapa 4: o caminho de hoje fica como fallback do erro interno
+		r, err := a.responderFatos(ctx, p)
+		if !errors.Is(err, errFatosInterno) {
+			return r, err
+		}
+		slog.WarnContext(ctx, "agente_interno.registros.fatos", "tenant_id", p.Quem.TenantID.String(), "resultado", "caminho_antigo", "erro", err)
 	}
 	var avisos []string
 	col := novoColhido()
