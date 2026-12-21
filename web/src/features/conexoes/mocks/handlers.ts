@@ -125,6 +125,8 @@ export function criarHandlersDeConexoes({
     ),
     http.post("*/v1/conexoes/evolution", () => HttpResponse.json(QR)),
     http.delete("*/v1/conexoes/evolution", () => new HttpResponse(null, { status: 204 })),
+    http.get("*/v1/conhecimento/canal/chaves", () => HttpResponse.json({ itens: [] })),
+    http.get("*/v1/conhecimento/canal/bases", () => HttpResponse.json({ itens: [] })),
     ...criarHandlersDoAcervo(),
   ];
 }

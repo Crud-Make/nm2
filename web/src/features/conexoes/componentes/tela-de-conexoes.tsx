@@ -7,6 +7,7 @@ import { Button } from "@/ui/button";
 
 import { type Conexao } from "../formatacao";
 import { Cartao, COLUNAS } from "./cartao";
+import { CanalDoClaude } from "./canal-do-claude";
 import { CartaoGoogle } from "./cartao-gmail";
 import { WhatsappQr } from "./whatsapp-qr";
 
@@ -87,6 +88,7 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
       ))}
       <CartaoGoogle s="gmail" admin={admin} resultado={p.gmail} />
       <CartaoGoogle s="drive" admin={admin} resultado={p.drive} />
+      {admin && <CanalDoClaude />}
       <LinhasProprias
         admin={admin}
         aberto={aberto}
