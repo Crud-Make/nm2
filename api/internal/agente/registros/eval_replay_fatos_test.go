@@ -122,7 +122,11 @@ func replayFatos(t *testing.T, a *ambiente, its []itemRodada3, modo, variante st
 			r.falhas = []string{"erro: " + err.Error()}
 		} else {
 			r.obtida = resp.Texto
-			r.falhas = conferirEvalCom(t, amb, quem, p, resp.Texto, rs, ferr)
+			if modo == "" {
+				r.falhas = conferirEvalCom(t, amb, quem, p, resp.Texto, rs, ferr)
+			} else { // caminho dos fatos: leitura por parte (eval_fatos_leitura_test.go)
+				r.falhas = conferirEvalFatos(t, amb, quem, p, resp.Texto, rs, ferr, evidenciasDaConversa(ferr, ev.resultados, quem.Papel, p.pergunta))
+			}
 		}
 		r.falhasOriginal = falhasDoOriginal(t, amb, quem, p, it.Texto, r, rs)
 		out = append(out, replay3{it: it, r: r, evidencia: ev.resultados})
@@ -143,7 +147,7 @@ func medirFatos(t *testing.T, rodada string, rs []replay3, ref map[string]string
 		id := x.it.id()
 		fmt.Fprintf(&b, "- %s crítica=%s %q\n  (a) modelo: %s\n  (b) final: %s\n", id, simNao(x.it.Critica),
 			x.it.Pergunta, veredito(x.r.falhasOriginal), veredito(x.r.falhas))
-		if l := ausenciasSemLacuna(x.r.obtida, x.r.chamadas, x.evidencia); len(l) > 0 {
+		if l := ausenciasSemLacuna(x.r.obtida, x.r.chamadas, x.evidencia, evidenciasDe(x)); len(l) > 0 {
 			semLacuna = append(semLacuna, fmt.Sprintf("%s %q", id, l))
 		}
 		if x.it.Papel == "atendente" {

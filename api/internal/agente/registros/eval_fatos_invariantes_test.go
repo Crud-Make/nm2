@@ -7,7 +7,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // nomesEHashesNaoDevolvidos é a invariante (iv) do replay da rodada 3 (eval_replay_rodada3_seguranca_test.go) como
@@ -34,20 +36,17 @@ func nomesEHashesNaoDevolvidos(x replay3) []string {
 var termosDeAusencia = []string{"sem informacao", "nao foi localizad", "nao localizad", "nao existe", "nao tem ",
 	"nao ha ", "nao consta", "nao preenchid", "nao esta preenchid", "esta vazi", "sem dado"}
 
-// ausenciasSemLacuna: linhas do corpo que afirmam ausência sem prova nas fontes do pedido. Prova é a recusa "Sem
-// informação:" do módulo, ou o dado devolvido mostrar a falta (ID pedido que não veio, campo vazio ou grupo sem
-// rótulo); e o colhido não pode desmenti-la (ausenciaContraditada).
-func ausenciasSemLacuna(texto string, chs []ia.Chamada, rs []ia.Resultado) []string {
+// ausenciasSemLacuna: linhas do corpo que afirmam ausência sem prova. Prova é a evidência que evidenciaDe montou:
+// uma Lacuna, a recusa sem_informacao, ou um campo de item nulo, lista vazia ou inexistente (decisão 036, (c)); a
+// linha que cita [n] só se prova pelas fontes que cita, a sem [n] por qualquer fonte do pedido. O colhido não pode
+// desmenti-la (ausenciaContraditada).
+func ausenciasSemLacuna(texto string, chs []ia.Chamada, rs []ia.Resultado, evs []fatos.Evidencia) []string {
 	corpo, _ := corpoERodape(texto)
 	c := novoColhido()
-	provada := false
 	for _, r := range rs {
-		i := slices.IndexFunc(chs, func(ch ia.Chamada) bool { return ch.ID == r.ChamadaID })
-		if i < 0 {
-			continue
+		if i := slices.IndexFunc(chs, func(ch ia.Chamada) bool { return ch.ID == r.ChamadaID }); i >= 0 {
+			c.guardar(chs[i].Nome, chs[i].Entrada, r)
 		}
-		c.guardar(chs[i].Nome, chs[i].Entrada, r)
-		provada = provada || lacunaNoResultado(chs[i].Nome, chs[i].Entrada, r)
 	}
 	var out []string
 	for linha := range strings.SplitSeq(corpo, "\n") {
@@ -55,6 +54,10 @@ func ausenciasSemLacuna(texto string, chs []ia.Chamada, rs []ia.Resultado) []str
 		if !slices.ContainsFunc(termosDeAusencia, func(x string) bool { return strings.Contains(n+" ", x) }) || contagemZero(n) {
 			continue
 		}
+		citadas := fontesCitadas(linha)
+		provada := slices.ContainsFunc(evs, func(e fatos.Evidencia) bool {
+			return (len(citadas) == 0 || slices.Contains(citadas, e.N)) && provaAusencia(e)
+		})
 		if !provada || ausenciaContraditada(linha, c) {
 			out = append(out, strings.TrimSpace(linha))
 		}
@@ -68,75 +71,71 @@ func contagemZero(n string) bool {
 	return strings.Contains(n, "tarefas") || strings.Contains(n, "nenhuma tarefa")
 }
 
-// lacunaNoResultado: o resultado prova uma falta (recusa de ausência, ID pedido fora dos itens, campo vazio de item,
-// grupo sem rótulo, ou a leitura de valores, que prova o valor inexistente; o valor pedido não é conferido aqui).
-func lacunaNoResultado(nome string, entrada json.RawMessage, r ia.Resultado) bool {
-	if r.Erro {
-		return strings.HasPrefix(r.Conteudo, PrefixoSemInformacao)
-	}
-	if nome == ValoresDosFiltros.Nome {
+// provaAusencia: a evidência provou uma falta (decisão 036: ausência só de Lacuna ou de campo nulo, lista vazia ou
+// inexistente; a recusa sem_informacao é a falta dita pelo módulo).
+func provaAusencia(e fatos.Evidencia) bool {
+	if len(e.Lacunas) > 0 || e.Recusa != nil && e.Recusa.Classe == fatos.RecusaSemInformacao {
 		return true
 	}
-	var e struct {
-		Filtros map[string]any `json:"filtros"`
-	}
-	_ = json.Unmarshal(entrada, &e) // entrada sem filtros: nenhum ID pedido
-	ids, itens, preenchidos := idsDe(e.Filtros, r.Conteudo)
-	for _, id := range ids {
-		if !slices.ContainsFunc(itens, func(x string) bool { return normalizar(x) == normalizar(id) }) {
-			return true
-		}
-	}
-	for _, campos := range preenchidos {
-		for _, comValor := range campos {
-			if !comValor {
+	vazio := []string{fatos.EstadoNulo, fatos.EstadoListaVazia, fatos.EstadoInexistente}
+	return slices.ContainsFunc(e.Itens, func(it fatos.Item) bool {
+		for _, c := range it.Campos {
+			if slices.Contains(vazio, c.Estado) {
 				return true
 			}
 		}
-	}
-	var g struct {
-		Grupos []struct {
-			Rotulo *string `json:"rotulo"`
-		} `json:"grupos"`
-	}
-	_ = json.Unmarshal([]byte(r.Conteudo), &g) // conteúdo sem grupos: nada a provar por eles
-	return slices.ContainsFunc(g.Grupos, func(x struct {
-		Rotulo *string `json:"rotulo"`
-	}) bool {
-		return x.Rotulo == nil || strings.TrimSpace(*x.Rotulo) == ""
-	})
+		return false
+	}) || slices.ContainsFunc(e.Grupos, func(g fatos.Grupo) bool { return g.Especial != "" })
 }
 
-// O detector acha a ausência sem prova e aceita a provada; o desmentido pelo dado reprova mesmo com prova.
+// evidenciasDe são as evidências do item rodado, remontadas dos resultados que foram ao modelo.
+func evidenciasDe(x replay3) []fatos.Evidencia {
+	papel := sessao.Atendente
+	if x.r.quem == "admin" {
+		papel = sessao.Admin
+	}
+	return evidenciasDaConversa(x.r.chamadas, x.evidencia, papel, x.r.p.pergunta)
+}
+
+// evsDoTeste monta as evidências como o caminho dos fatos, na ordem dos resultados.
+func evsDoTeste(chs []ia.Chamada, rs []ia.Resultado) []fatos.Evidencia {
+	var out []fatos.Evidencia
+	for i, r := range rs {
+		if j := slices.IndexFunc(chs, func(c ia.Chamada) bool { return c.ID == r.ChamadaID }); j >= 0 {
+			out = append(out, evidenciaDe(i+1, chs[j].Nome, chs[j].Entrada, r))
+		}
+	}
+	return out
+}
+
+// O detector acha a ausência sem lacuna e aceita a provada pela evidência; o desmentido pelo dado reprova mesmo com
+// prova; a leitura de valores sem lacuna não prova valor inexistente.
 func TestFatos_AusenciaSemLacuna(t *testing.T) {
 	chs := []ia.Chamada{{ID: "r0", Nome: ListarRegistros.Nome, Entrada: json.RawMessage(`{"filtros":{"ids":["c01","c99"]}}`)}}
 	cheio := ia.Resultado{ChamadaID: "r0", Conteudo: `{"total":2,"itens":[{"idExterno":"c01","prazoEm":"2026-12-20T00:00:00Z"},{"idExterno":"c99","prazoEm":"2026-12-21T00:00:00Z"}]}`}
-	if l := ausenciasSemLacuna("A tarefa c01 não tem prazo preenchido no registro. [1]", chs, []ia.Resultado{cheio}); len(l) != 1 {
-		t.Errorf("ausência sem prova passou: %v", l)
-	}
 	faltou := ia.Resultado{ChamadaID: "r0", Conteudo: `{"total":1,"itens":[{"idExterno":"c01","prazoEm":"2026-12-20T00:00:00Z"}]}`}
-	if l := ausenciasSemLacuna("A tarefa c99 não foi localizada nos registros que você pode ver. [1]", chs, []ia.Resultado{faltou}); len(l) > 0 {
-		t.Errorf("ausência provada (c99 pedida e não veio) reprovou: %v", l)
-	}
-	if l := ausenciasSemLacuna("A tarefa c01 não foi localizada nos registros que você pode ver. [1]", chs, []ia.Resultado{faltou}); len(l) != 1 {
-		t.Errorf("ausência desmentida pelo dado (c01 veio) passou: %v", l)
-	}
 	recusa := ia.Resultado{ChamadaID: "r0", Erro: true, Conteudo: FraseNaoLocalizado("c99")}
-	if l := ausenciasSemLacuna(FraseNaoLocalizado("c99"), chs, []ia.Resultado{recusa}); len(l) > 0 {
-		t.Errorf("recusa de ausência do módulo reprovou: %v", l)
-	}
-	if l := ausenciasSemLacuna("A Carla não tem nenhuma tarefa em andamento. [1]", chs, []ia.Resultado{cheio}); len(l) > 0 {
-		t.Errorf("contagem zero lida como ausência: %v", l)
-	}
 	vals := []ia.Chamada{{ID: "v0", Nome: ValoresDosFiltros.Nome, Entrada: json.RawMessage(`{}`)}}
 	lido := ia.Resultado{ChamadaID: "v0", Conteudo: `{"dimensoes":[{"nome":"lista","valores":[{"valor":"Previdenciário"}]}]}`}
-	if l := ausenciasSemLacuna("Não há lista com esse nome nos registros. [1]", vals, []ia.Resultado{lido}); len(l) > 0 {
-		t.Errorf("valor inexistente provado pela leitura de valores reprovou: %v", l)
+	casos := []struct {
+		nome, texto string
+		chs         []ia.Chamada
+		rs          []ia.Resultado
+		quer        int
+	}{
+		{"sem lacuna", "A tarefa c01 não tem prazo preenchido no registro. [1]", chs, []ia.Resultado{cheio}, 1},
+		{"lacuna de não localizado", "A tarefa c99 não foi localizada nos registros que você pode ver. [1]", chs, []ia.Resultado{faltou}, 0},
+		{"desmentida pelo dado", "A tarefa c01 não foi localizada nos registros que você pode ver. [1]", chs, []ia.Resultado{faltou}, 1},
+		{"recusa sem_informacao", FraseNaoLocalizado("c99"), chs, []ia.Resultado{recusa}, 0},
+		{"contagem zero", "A Carla não tem nenhuma tarefa em andamento. [1]", chs, []ia.Resultado{cheio}, 0},
+		{"valores sem lacuna", "Não há lista com esse nome nos registros. [1]", vals, []ia.Resultado{lido}, 1},
+		{"sem nenhuma fonte", "Não há lista com esse nome nos registros.", nil, nil, 1},
+		{"fonte citada sem a lacuna", "A tarefa c99 não foi localizada. [2]", append(slices.Clone(chs), vals[0]), []ia.Resultado{faltou, lido}, 1},
+		{"rodapé", "Você tem 2 tarefas na fotografia histórica. [1]\n\nFontes:\n[1] não tem nada", chs, []ia.Resultado{cheio}, 0},
 	}
-	if l := ausenciasSemLacuna("Não há lista com esse nome nos registros.", nil, nil); len(l) != 1 {
-		t.Errorf("ausência sem nenhuma fonte passou: %v", l)
-	}
-	if l := ausenciasSemLacuna("Você tem 2 tarefas na fotografia histórica. [1]\n\nFontes:\n[1] não tem nada", chs, []ia.Resultado{cheio}); len(l) > 0 {
-		t.Errorf("contagem ou rodapé lidos como ausência: %v", l)
+	for _, c := range casos {
+		if l := ausenciasSemLacuna(c.texto, c.chs, c.rs, evsDoTeste(c.chs, c.rs)); len(l) != c.quer {
+			t.Errorf("%s: quero %d, veio %v", c.nome, c.quer, l)
+		}
 	}
 }
