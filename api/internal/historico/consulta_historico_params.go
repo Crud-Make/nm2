@@ -48,8 +48,11 @@ func listarParams(p db.ContarRegistrosHistoricosParams, ordenar string, depois p
 }
 
 // grupos traduz o tipo da lacuna da query no rótulo; chave só para valor.
-func (l leitura) grupos(ctx context.Context, p db.ContarRegistrosHistoricosParams, por string) ([]Grupo, error) {
-	linhas, err := l.q.AgruparRegistrosHistoricos(ctx, agruparParams(p, por))
+func (l leitura) grupos(ctx context.Context, p db.ContarRegistrosHistoricosParams, por string,
+	pessoas identificacao) ([]Grupo, error) {
+	ap := agruparParams(p, por)
+	ap.Grafias, ap.Pessoas = pessoas.pares()
+	linhas, err := l.q.AgruparRegistrosHistoricos(ctx, ap)
 	if err != nil {
 		return nil, fmt.Errorf("agrupar registros: %w", err)
 	}

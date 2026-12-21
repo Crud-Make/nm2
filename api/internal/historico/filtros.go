@@ -48,6 +48,7 @@ type filtroResolvido struct {
 	Prazo        *periodo            `json:"prazo,omitempty"`
 	Inicio       *periodo            `json:"inicio,omitempty"`
 	IDs          []string            `json:"ids,omitempty"`
+	pessoas      identificacao       // responsáveis visíveis por pessoa: rótulos dos grupos e dos valores
 }
 
 // periodo vai de De (inclusive) a Ate (exclusivo, o dia seguinte à data pedida às 00:00 de Brasília).
@@ -73,8 +74,9 @@ func resolver(f Filtros, permitidos map[string][]string) (filtroResolvido, error
 		}
 		r.Textos[d.nome] = exatos
 	}
+	r.pessoas = identificar(permitidos["responsaveis"])
 	if len(f.Responsaveis) > 0 {
-		exatos, err := casar("responsaveis", f.Responsaveis, permitidos["responsaveis"])
+		exatos, err := r.pessoas.resolver(f.Responsaveis)
 		if err != nil {
 			return filtroResolvido{}, err
 		}

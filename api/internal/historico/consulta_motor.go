@@ -80,7 +80,7 @@ const (
 )
 
 // agrupar conta IDs distintos por grupo; por responsável a tarefa conta em cada um (multiValor).
-func agrupar(linhas []linhaConsulta, por string) ([]Grupo, bool, error) {
+func agrupar(linhas []linhaConsulta, por string, pessoas identificacao) ([]Grupo, bool, error) {
 	conta := map[string]*Grupo{}
 	somar := func(chave *string, rotulo string) {
 		k := rotulo
@@ -93,7 +93,7 @@ func agrupar(linhas []linhaConsulta, por string) ([]Grupo, bool, error) {
 		conta[k].Total++
 	}
 	for _, l := range linhas {
-		if err := somarGrupo(l.item, por, somar); err != nil {
+		if err := somarGrupo(l.item, por, pessoas, somar); err != nil {
 			return nil, false, err
 		}
 	}
@@ -118,7 +118,7 @@ func compararGrupos(a, b Grupo) int {
 }
 
 // somarGrupo põe o registro no(s) grupo(s) da dimensão.
-func somarGrupo(i ItemRegistro, por string, somar func(*string, string)) error {
+func somarGrupo(i ItemRegistro, por string, pessoas identificacao, somar func(*string, string)) error {
 	texto := map[string]*string{"espaco": i.Espaco, "pasta": i.Pasta, "lista": i.Lista, "status": i.StatusHistorico,
 		"prioridade": i.PrioridadeHistorica, "validacao_operacional": i.ValidacaoOperacional}
 	if v, ok := texto[por]; ok {
@@ -131,7 +131,7 @@ func somarGrupo(i ItemRegistro, por string, somar func(*string, string)) error {
 	}
 	switch por {
 	case "responsavel":
-		somarResponsaveis(i, somar)
+		somarResponsaveis(i, pessoas, somar)
 	case "situacao_prazo":
 		s := situacaoDoPrazo(i.PrazoTexto, i.PrazoEm)
 		somar(&s, s)
@@ -148,14 +148,15 @@ func somarGrupo(i ItemRegistro, por string, somar func(*string, string)) error {
 	return nil
 }
 
-func somarResponsaveis(i ItemRegistro, somar func(*string, string)) {
+// somarResponsaveis conta a tarefa uma vez em cada pessoa, com o rótulo legível (spec 094, responsáveis).
+func somarResponsaveis(i ItemRegistro, pessoas identificacao, somar func(*string, string)) {
 	switch situacaoResponsaveis(i) {
 	case "nulo":
 		somar(nil, rotuloNulo)
 	case "lista_vazia":
 		somar(nil, rotuloListaVazia)
 	default:
-		for _, n := range ordenados(i.Responsaveis) {
+		for _, n := range pessoas.rotulosDe(i.Responsaveis) {
 			somar(&n, n)
 		}
 	}

@@ -48,12 +48,28 @@ func (m *Modulo) ValoresDosFiltros(ctx context.Context, quem sessao.Identidade, 
 				v.Dimensoes[nome] = append(v.Dimensoes[nome], ValorContado{Valor: &valor, Total: int(r.Total)})
 			}
 		}
-		return nil
+		return l.valoresPorPessoa(ctx, v, identificar(permitidosDoBanco(linhas)["responsaveis"]))
 	})
 	return v, err
 }
 
-// valoresDe conta cada valor (nulo à parte) por dimensão; responsável conta a tarefa em cada nome.
+// valoresPorPessoa troca as grafias cruas de responsável pelas pessoas, cada tarefa contada uma vez por pessoa.
+func (l leitura) valoresPorPessoa(ctx context.Context, v Valores, pessoas identificacao) error {
+	grupos, err := l.grupos(ctx, l.params(filtroResolvido{}), "responsavel", pessoas)
+	if err != nil {
+		return err
+	}
+	resp := []ValorContado{}
+	for _, g := range grupos {
+		if g.Chave != nil {
+			resp = append(resp, ValorContado{Valor: g.Chave, Total: g.Total})
+		}
+	}
+	v.Dimensoes["responsaveis"] = resp
+	return nil
+}
+
+// valoresDe conta cada valor (nulo à parte) por dimensão; responsável conta a tarefa uma vez em cada pessoa.
 func valoresDe(linhas []linhaConsulta) Valores {
 	v := Valores{Dimensoes: map[string][]ValorContado{}}
 	for _, d := range dimensoesTexto {
@@ -69,8 +85,9 @@ func valoresDe(linhas []linhaConsulta) Valores {
 		v.Dimensoes[d.nome] = contados(conta, nulos)
 	}
 	resp, sitResp, sitPrazo := map[string]int{}, map[string]int{}, map[string]int{}
+	pessoas := identificar(valoresResponsaveis(linhas))
 	for _, l := range linhas {
-		for _, n := range ordenados(l.item.Responsaveis) {
+		for _, n := range pessoas.rotulosDe(l.item.Responsaveis) {
 			resp[n]++
 		}
 		sitResp[situacaoResponsaveis(l.item)]++
