@@ -20,6 +20,7 @@ var descricoes = map[string]descricaoSerie{
 	motor.SerieTR:        {"TR, % no mês", "7811"},
 	motor.SerieSELIC:     {"SELIC acumulada no mês %", "4390"},
 	motor.SerieTaxaLegal: {"Taxa legal (Res. CMN 5.171/2024), % a.m.", "29543"},
+	motor.SerieIPCA15:    {"IPCA-15 (IBGE), variação mensal %", "7478"},
 }
 
 // series guarda os valores lidos e anota o que a conta usou e o que faltou: falta nunca vale 0% (regra geral 4).
@@ -51,7 +52,10 @@ func carregar(ctx context.Context, l motor.Leitor, nomes []string, de, ate mes, 
 // valor devolve o % da série no mês; a SELIC do mês corrente ainda é parcial no SGS 4390 e conta como não publicada.
 func (s *series) valor(serie string, m mes) *big.Rat {
 	v, ok := s.valores[serie][m]
-	if !ok || (serie == motor.SerieSELIC && !s.hoje.IsZero() && m >= mesDe(s.hoje)) {
+	if !ok && serie == motor.SerieTaxaLegal && s.publicado(motor.SerieSELIC, m-1) && s.publicado(motor.SerieIPCA15, m-1) {
+		return s.taxaLegalSubstituta(m)
+	}
+	if !ok || !s.publicado(serie, m) {
 		anotar(s.falta, serie, m)
 		return ratZero
 	}
@@ -60,6 +64,22 @@ func (s *series) valor(serie string, m mes) *big.Rat {
 		return ratZero // CC art. 406 §3º: taxa negativa vale zero
 	}
 	return v
+}
+
+func (s *series) publicado(serie string, m mes) bool {
+	_, ok := s.valores[serie][m]
+	return ok && (serie != motor.SerieSELIC || s.hoje.IsZero() || m < mesDe(s.hoje))
+}
+
+// taxaLegalSubstituta é a metodologia do BCB quando o SGS 29543 falta: SELIC − IPCA-15, ambos do mês anterior,
+// piso 0, em 6 casas (Res. CMN 5.171/2024; calculadora do cidadão).
+func (s *series) taxaLegalSubstituta(m mes) *big.Rat {
+	t := menos(s.valor(motor.SerieSELIC, m-1), s.valor(motor.SerieIPCA15, m-1))
+	if t.Sign() < 0 {
+		return ratZero
+	}
+	t.SetString(t.FloatString(6))
+	return t
 }
 
 func anotar(mapa map[string]map[mes]bool, serie string, m mes) {

@@ -24,17 +24,13 @@ func (k *conta) atualizar(p verba.Parcela) atualizada {
 		return k.peloTitulo(p)
 	}
 	v, a, d := p.Vencimento, k.c.Ajuizamento, k.c.DataCalculo
+	if p.Rubrica == rubricaDanoMoral {
+		v = a // Súm. 439 cancelada (Res. TST 225/2025): tudo desde o ajuizamento (TRT9 OJ EX SE 06 V "a")
+	}
 	fPre := k.fator(mesDe(v), min(mesDe(a), mesDe(d)), k.seriePreJudicial)
 	base := vezes(p.Valor, fPre)
-	juros := new(big.Rat)
-	if p.Rubrica != rubricaDanoMoral {
-		juros = pct(base, k.jurosPreJudiciais(intervalo{v, antes(a, d)}))
-	}
-	inicioJuros := depois(v, a)
-	if p.Rubrica == rubricaDanoMoral {
-		inicioJuros = a // Súm. 439: juros desde o ajuizamento, correção desde o arbitramento
-	}
-	selic, legal := intervalo{inicioJuros, d}.corte(vigenciaLei)
+	juros := pct(base, k.jurosPreJudiciais(intervalo{v, antes(a, d)}))
+	selic, legal := intervalo{depois(v, a), d}.corte(vigenciaLei)
 	juros.Add(juros, pct(base, k.somaTaxa(selic, k.daSerie(motor.SerieSELIC))))
 	fPos := k.fator(max(mesDe(v), mesDe(a), mesIPCA), mesDe(d), func(mes) string { return motor.SerieIPCA })
 	juros.Mul(juros, fPos) // os juros já vencidos seguem corrigidos pelo IPCA, sem render juros
@@ -61,7 +57,8 @@ func (k *conta) jurosPreJudiciais(i intervalo) *big.Rat {
 	return soma(k.somaTaxa(pre, k.daSerie(motor.SerieTR)), k.somaTaxa(pos, k.daSerie(motor.SerieTaxaLegal)))
 }
 
-// peloTitulo: correção mês cheio do vencimento à data do cálculo e juros simples do ajuizamento (CLT art. 883).
+// peloTitulo: correção mês cheio do vencimento à data do cálculo e juros simples do ajuizamento (CLT art. 883), sem
+// juros TR na fase pré-judicial (TRT9 OJ EX SE 06 XVI "c").
 func (k *conta) peloTitulo(p verba.Parcela) atualizada {
 	t, v, d := k.o.Titulo, p.Vencimento, k.c.DataCalculo
 	serie := serieDoIndice[t.Correcao]

@@ -79,7 +79,8 @@ func atualizarTodas(ctx context.Context, l motor.Leitor, c verba.Contrato, ps []
 			de = min(de, mesDe(p.Vencimento))
 		}
 	}
-	s, err := carregar(ctx, l, seriesDo(o), de, mesDe(c.DataCalculo), o.Hoje)
+	// um mês antes: a taxa legal substituta usa SELIC e IPCA-15 do mês anterior
+	s, err := carregar(ctx, l, seriesDo(o), de-1, mesDe(c.DataCalculo), o.Hoje)
 	if err != nil {
 		return nil, nil, fmt.Errorf("liquidar: %w", err)
 	}
@@ -98,7 +99,7 @@ func atualizarTodas(ctx context.Context, l motor.Leitor, c verba.Contrato, ps []
 // seriesDo lista as séries que o regime pode usar.
 func seriesDo(o Opcoes) []string {
 	if o.Regime != RegimeTitulo {
-		return []string{motor.SerieIPCAE, motor.SerieIPCA, motor.SerieTR, motor.SerieSELIC, motor.SerieTaxaLegal}
+		return []string{motor.SerieIPCAE, motor.SerieIPCA, motor.SerieTR, motor.SerieSELIC, motor.SerieTaxaLegal, motor.SerieIPCA15}
 	}
 	var out []string
 	if n := serieDoIndice[o.Titulo.Correcao]; n != "" {
@@ -108,7 +109,7 @@ func seriesDo(o Opcoes) []string {
 	case JurosSELIC:
 		out = append(out, motor.SerieSELIC)
 	case JurosLegal:
-		out = append(out, motor.SerieSELIC, motor.SerieTaxaLegal)
+		out = append(out, motor.SerieSELIC, motor.SerieTaxaLegal, motor.SerieIPCA15)
 	}
 	return out
 }

@@ -66,7 +66,7 @@ func criteriosDaAtualizacao(o Opcoes) []motor.Criterio {
 	}
 	if o.Regime == RegimeTitulo {
 		c := criterio("regime", "Correção e juros", "índice "+o.Titulo.Correcao+" mês cheio desde o vencimento; juros "+
-			o.Titulo.Juros+" desde o ajuizamento, "+proRata, fonteTitulo, false)
+			o.Titulo.Juros+" desde o ajuizamento, sem juros TR antes dele, "+proRata, fonteTitulo+"; TRT9 OJ EX SE 06 XVI \"c\"", false)
 		c.PorForcaDoTitulo = true
 		return []motor.Criterio{c}
 	}
@@ -76,11 +76,12 @@ func criteriosDaAtualizacao(o Opcoes) []motor.Criterio {
 		criterio("pre_pos_lei", "Antes do ajuizamento, a partir de 30/08/2024", rotuloPrePosLei[o.PrePosLei],
 			fontePrePosLei[o.PrePosLei], o.PrePosLei == PreIPCATR),
 		criterio("judicial", "Do ajuizamento até 29/08/2024", "SELIC (SGS 4390) somada, sem outro índice", fonteADC58, true),
-		criterio("pos_lei", "A partir de 30/08/2024", "IPCA (SGS 433) mês cheio + taxa legal (SGS 29543, piso 0) somada",
+		criterio("pos_lei", "A partir de 30/08/2024", "IPCA (SGS 433) mês cheio + taxa legal (SGS 29543, piso 0; sem ela, SELIC − IPCA-15 do mês anterior) somada",
 			fonteSBDI1+", item c; "+fonteLei, true),
 		criterio("juros", "Juros", "simples, sobre o valor corrigido, nunca sobre juros; "+proRata, fonteSpec+" itens 3 e 17",
 			o.ProRata == ProRataDie),
-		criterio("danos_morais", "Danos morais", "correção desde o arbitramento; juros desde o ajuizamento", "Súm. 439 TST", true),
+		criterio("danos_morais", "Danos morais", "SELIC desde o ajuizamento até 29/08/2024; depois IPCA + taxa legal",
+			"Súm. 439 TST cancelada (Res. TST 225/2025); TRT9 OJ EX SE 06 V \"a\"", true),
 	}
 }
 

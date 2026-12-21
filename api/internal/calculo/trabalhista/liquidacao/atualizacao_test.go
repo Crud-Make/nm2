@@ -128,3 +128,30 @@ func TestOpcaoInvalida(t *testing.T) {
 		t.Errorf("erro = %v, quero ErroDeCampo honorariosPercentual", err)
 	}
 }
+
+func TestTaxaLegalSubstituta(t *testing.T) {
+	l := leitorFalso{
+		motor.SerieIPCA: todos("0.5", "2024-08", "2024-11"), motor.SerieSELIC: todos("1", "2024-08", "2024-11"),
+		motor.SerieTaxaLegal: todos("0.4", "2024-08", "2024-09"), motor.SerieIPCA15: todos("0.45", "2024-08", "2024-11"),
+	}
+	r := liquidar(t, l, contrato("2024-09-01", "2024-11-01"), []verba.Parcela{parcela("saldo_salario", "2024-08", "2024-09-01", "1000")}, padroes())
+	// out./2024 sem SGS 29543: SELIC − IPCA-15 de set. = 0,55; 1010,025 × 0,95% = 9,5952
+	igual(t, "corrigido", r.Parcelas[0].Corrigido, "1010.03")
+	igual(t, "juros", r.Parcelas[0].Juros, "9.60")
+	usou := false
+	for _, i := range r.Indices {
+		usou = usou || i.Serie == motor.SerieIPCA15
+	}
+	if !usou {
+		t.Error("o IPCA-15 usado na taxa substituta precisa aparecer nos índices")
+	}
+}
+
+func TestDanoMoralArbitradoDepoisDaLei(t *testing.T) {
+	// ajuizamento em 01/07/2024, arbitramento em 01/10/2024: SELIC de jul. a 29/08 (1 + 29/31) e, depois, IPCA de set.
+	// (1,005) sobre tudo e taxa legal 0,4 × 2/31 + 0,4 sobre 1005
+	r := liquidar(t, baseFalsa, contrato("2024-07-01", "2024-10-01"),
+		[]verba.Parcela{parcela(rubricaDanoMoral, "2024-10", "2024-10-01", "1000")}, padroes())
+	igual(t, "corrigido", r.Parcelas[0].Corrigido, "1005.00")
+	igual(t, "juros", r.Parcelas[0].Juros, "23.73") // 19,3548 × 1,005 + 4,2794
+}
