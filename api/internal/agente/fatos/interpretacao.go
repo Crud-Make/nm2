@@ -125,7 +125,7 @@ func conferirAusencia(ts []termoLido, c *conhecido) string {
 			return ""
 		}
 		switch t.norm {
-		case "nao":
+		case "nao", "nunca", "jamais":
 			if verbosExistencia[prox(1)] || verbosExistencia[prox(2)] {
 				return MotivoAusencia
 			}

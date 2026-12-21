@@ -143,7 +143,10 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "mantida"
-		if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes), t.valores...); !ok {
+		if esq.naoResolvidos > 0 { // a interpretação pode negar ou ecoar o campo que a frase neutra não nega
+			resp.Interpretacao, interpretacao = nil, "removida:campo_nao_resolvido"
+			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: "campo_nao_resolvido"})
+		} else if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes), t.valores...); !ok {
 			resp.Interpretacao, interpretacao = nil, "removida:"+motivo
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}

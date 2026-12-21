@@ -59,7 +59,7 @@ var palavrasData = conjunto(
 )
 
 // palavrasAusencia: a ausência só sai de uma Lacuna, escrita pelo código.
-var palavrasAusencia = conjunto("nenhum", "nenhuma", "nenhuns", "nenhumas", "inexistente", "inexistentes",
+var palavrasAusencia = conjunto("nenhum", "nenhuma", "nenhuns", "nenhumas", "inexistente", "inexistentes", "inexiste", "inexistem", "inexistia", "inexistiu",
 	"ausente", "ausentes", "ausencia", "ausencias", "vazio", "vazia", "vazios", "vazias", "nada", "ninguem",
 	"falta", "faltam", "faltando", "faltante", "faltantes", "sumiu", "sumiram", "nulo", "nula", "nulos", "nulas",
 	"carece", "carecem", "careceu", "carecia", "carente", "carentes")
@@ -72,7 +72,7 @@ var verbosExistencia = conjunto("ha", "havia", "houve", "tem", "tinha", "teve", 
 	"possui", "possuem", "consta", "constam", "aparece", "aparecem", "apareceu", "encontrei", "encontramos",
 	"encontrado", "encontrada", "encontrados", "encontradas", "achei", "localizei", "localizado", "localizada",
 	"localizados", "localizadas", "resta", "restam", "sobra", "sobram", "retornou", "retornaram", "trouxe",
-	"trouxeram", "veio", "vieram", "registra", "registrou", "constou",
+	"trouxeram", "veio", "vieram", "registra", "registrou", "constou", "recebeu", "receberam", "ganhou", "ganharam",
 	"atribuido", "atribuida", "atribuidos", "atribuidas", "definido", "definida", "definidos", "definidas",
 	"preenchido", "preenchida", "preenchidos", "preenchidas", "informado", "informada", "informados", "informadas",
 	"cadastrado", "cadastrada", "designado", "designada", "previsto", "prevista")
