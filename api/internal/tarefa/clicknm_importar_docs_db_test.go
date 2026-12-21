@@ -14,34 +14,34 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// pastaFalsa é a porta da controladoria nos testes da fase de Docs: anota o que foi para cada pasta e para a memória.
-type pastaFalsa struct {
+// pastaFalsaDocs é a porta da controladoria nos testes da fase de Docs: anota o que foi para cada pasta e para a memória.
+type pastaFalsaDocs struct {
 	mu        sync.Mutex
 	anexos    map[pgtype.UUID][]AnexoDaPasta
 	memorias  []MemoriaDaPasta
 	autorizar bool
 }
 
-func (p *pastaFalsa) Identificar(context.Context, pgtype.UUID, CandidatoPasta) (IdentificacaoPasta, error) {
+func (p *pastaFalsaDocs) Identificar(context.Context, pgtype.UUID, CandidatoPasta) (IdentificacaoPasta, error) {
 	return IdentificacaoPasta{}, nil
 }
 
-func (p *pastaFalsa) CriarPastaImportada(context.Context, pgtype.UUID, AutorPasta, string) (pgtype.UUID, string, error) {
+func (p *pastaFalsaDocs) CriarPastaImportada(context.Context, pgtype.UUID, AutorPasta, string) (pgtype.UUID, string, error) {
 	return pgtype.UUID{}, "", nil
 }
 
-func (p *pastaFalsa) AnexarNaPasta(_ context.Context, _, cliente pgtype.UUID, _ AutorPasta, as []AnexoDaPasta) (int, error) {
+func (p *pastaFalsaDocs) AnexarNaPasta(_ context.Context, _, cliente pgtype.UUID, _ AutorPasta, as []AnexoDaPasta) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.anexos[cliente] = append(p.anexos[cliente], as...)
 	return len(as), nil
 }
 
-func (p *pastaFalsa) Autorizado(context.Context, pgtype.UUID, pgtype.UUID) (bool, error) {
+func (p *pastaFalsaDocs) Autorizado(context.Context, pgtype.UUID, pgtype.UUID) (bool, error) {
 	return p.autorizar, nil
 }
 
-func (p *pastaFalsa) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPasta, m MemoriaDaPasta) error {
+func (p *pastaFalsaDocs) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPasta, m MemoriaDaPasta) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.memorias = append(p.memorias, m)
@@ -49,7 +49,7 @@ func (p *pastaFalsa) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPasta, m
 }
 
 // cenarioDocs liga uma tarefa da lista 9101 (mapeada) ao cliente do escritório e prepara a execução com a porta falsa.
-func cenarioDocs(t *testing.T, pool *pgxpool.Pool, srv *clickupteste.Servidor) (cenarioImportacao, *execucao, *pastaFalsa) {
+func cenarioDocs(t *testing.T, pool *pgxpool.Pool, srv *clickupteste.Servidor) (cenarioImportacao, *execucao, *pastaFalsaDocs) {
 	t.Helper()
 	c := novoCenarioImportacao(t, pool, srv)
 	r := criar(t, db.New(pool), c.escritorio, db.CriarTarefaParams{ClienteID: c.cliente})
@@ -57,7 +57,7 @@ func cenarioDocs(t *testing.T, pool *pgxpool.Pool, srv *clickupteste.Servidor) (
 		c.tenant, r.ID, c.lista); err != nil {
 		t.Fatal(err)
 	}
-	p := &pastaFalsa{anexos: map[pgtype.UUID][]AnexoDaPasta{}, autorizar: true}
+	p := &pastaFalsaDocs{anexos: map[pgtype.UUID][]AnexoDaPasta{}, autorizar: true}
 	e := c.execucao(pool)
 	e.pasta = p
 	return c, e, p
