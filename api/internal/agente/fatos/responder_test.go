@@ -1,0 +1,111 @@
+package fatos
+
+import (
+	"encoding/json"
+	"slices"
+	"testing"
+)
+
+func motivosDe(an []Anotacao) []string {
+	var ms []string
+	for _, a := range an {
+		ms = append(ms, a.Motivo)
+	}
+	return ms
+}
+
+func evidenciasDoTurno() []Evidencia {
+	evs := evidenciasDeTeste()
+	return append(evs,
+		Evidencia{N: 3, Tipo: TipoAmbiguidade, Candidatos: []string{"Benefício Assistencial", "Benefício Previdenciário"}},
+		Evidencia{N: 4, Tipo: TipoRecusa, Recusa: &Recusa{Classe: RecusaSemPermissao, Escopo: "base atual", Frase: "fixa"}},
+	)
+}
+
+func TestFerramentaResponderEsquema(t *testing.T) {
+	var m map[string]any
+	if err := json.Unmarshal(FerramentaResponder.Esquema, &m); err != nil {
+		t.Fatalf("esquema não é JSON: %v", err)
+	}
+	if FerramentaResponder.Nome != "responder" || FerramentaResponder.Nivel != 1 || FerramentaResponder.Descricao == "" {
+		t.Fatalf("ferramenta mal declarada: %+v", FerramentaResponder)
+	}
+}
+
+func TestLerRespostaValida(t *testing.T) {
+	args := `{"ato":"responder","fontes":[2,1],"campos":["responsaveis"],
+"interpretacao":{"tipo":"leitura","texto":"Leitura: a carga está concentrada em Ana Souza."}}`
+	r, an := LerResposta([]byte(args), evidenciasDoTurno())
+	if len(an) != 0 {
+		t.Fatalf("anotações inesperadas: %v", an)
+	}
+	if r.Ato != AtoResponder || !slices.Equal(r.Fontes, []int{2, 1}) || !slices.Equal(r.Campos, []string{"responsaveis"}) {
+		t.Fatalf("resposta: %+v", r)
+	}
+	if r.Interpretacao == nil || r.Interpretacao.Texto != "a carga está concentrada em Ana Souza." {
+		t.Fatalf("interpretação: %+v", r.Interpretacao)
+	}
+}
+
+func TestLerRespostaCorrige(t *testing.T) {
+	evs := evidenciasDoTurno()
+	casos := []struct {
+		nome, args string
+		ato        string
+		fontes     []int
+		motivos    []string
+	}{
+		{"esquema inválido", `{"ato":"responder","fontes":"1"}`, AtoResponder, []int{1, 2, 3, 4}, []string{"esquema_invalido"}},
+		{"não é JSON", `responda`, AtoResponder, []int{1, 2, 3, 4}, []string{"esquema_invalido"}},
+		{"ato desconhecido", `{"ato":"inventar","fontes":[1]}`, AtoResponder, []int{1}, []string{"ato_desconhecido"}},
+		{"fonte inventada", `{"ato":"responder","fontes":[9,1,1]}`, AtoResponder, []int{1}, []string{"fonte_inexistente", "fonte_repetida"}},
+		{"só fonte inventada", `{"ato":"responder","fontes":[9]}`, AtoResponder, []int{1, 2, 3, 4}, []string{"fonte_inexistente", "fontes_vazias"}},
+		{"campo inventado", `{"ato":"responder","fontes":[1],"campos":["cpf"]}`, AtoResponder, []int{1}, []string{"campo_desconhecido"}},
+		{"recusa repassada", `{"ato":"recusar","fontes":[1]}`, AtoRecusar, []int{1, 4}, []string{"recusa_acrescentada"}},
+		{"candidatos fora de esclarecer", `{"ato":"responder","fontes":[1],"candidatos":["x"]}`, AtoResponder, []int{1}, []string{"candidatos_fora_de_esclarecer"}},
+		{"interpretação com número", `{"ato":"responder","fontes":[1],"interpretacao":{"tipo":"leitura","texto":"a Ana tem 5"}}`,
+			AtoResponder, []int{1}, []string{"interpretacao_removida"}},
+		{"interpretação de tipo inventado", `{"ato":"responder","fontes":[1],"interpretacao":{"tipo":"fato","texto":"a carga"}}`,
+			AtoResponder, []int{1}, []string{"interpretacao_removida"}},
+	}
+	for _, c := range casos {
+		r, an := LerResposta([]byte(c.args), evs)
+		if r.Ato != c.ato || !slices.Equal(r.Fontes, c.fontes) || !slices.Equal(motivosDe(an), c.motivos) {
+			t.Errorf("%s: ato=%q fontes=%v motivos=%v; quero %q %v %v", c.nome, r.Ato, r.Fontes, motivosDe(an), c.ato, c.fontes, c.motivos)
+		}
+		if r.Interpretacao != nil && c.motivos[len(c.motivos)-1] == "interpretacao_removida" {
+			t.Errorf("%s: interpretação devia sair", c.nome)
+		}
+	}
+}
+
+func TestLerRespostaRecusarSemRecusa(t *testing.T) {
+	r, an := LerResposta([]byte(`{"ato":"recusar","fontes":[1]}`), evidenciasDeTeste())
+	if r.Ato != AtoResponder || !slices.Equal(motivosDe(an), []string{"recusa_inventada"}) {
+		t.Fatalf("o modelo não cria recusa: ato=%q motivos=%v", r.Ato, motivosDe(an))
+	}
+}
+
+func TestLerRespostaCandidatos(t *testing.T) {
+	args := `{"ato":"esclarecer","fontes":[3],"candidatos":["beneficio assistencial","Benefício Inventado","Benefício Assistencial"]}`
+	r, an := LerResposta([]byte(args), evidenciasDoTurno())
+	if r.Ato != AtoEsclarecer || !slices.Equal(r.Candidatos, []string{"Benefício Assistencial"}) {
+		t.Fatalf("candidatos: %+v", r)
+	}
+	if !slices.Equal(motivosDe(an), []string{"candidato_inventado"}) || an[0].Detalhe != "1" {
+		t.Fatalf("anotações: %v", an)
+	}
+	r, an = LerResposta([]byte(`{"ato":"esclarecer","fontes":[1],"candidatos":["Ana Souza"]}`), evidenciasDeTeste())
+	if r.Ato != AtoResponder || len(r.Candidatos) != 0 || !slices.Contains(motivosDe(an), "esclarecer_sem_ambiguidade") {
+		t.Fatalf("esclarecer sem ambiguidade: %+v %v", r, an)
+	}
+}
+
+func TestLerRespostaInterpretacaoSoDasEscolhidas(t *testing.T) {
+	// Bruno Lima só está na [2]: com fontes [1], a sugestão que o cita sai.
+	args := `{"ato":"responder","fontes":[1],"interpretacao":{"tipo":"sugestao","texto":"Vale passar parte da carga para Bruno Lima."}}`
+	r, an := LerResposta([]byte(args), evidenciasDoTurno())
+	if r.Interpretacao != nil || len(an) != 1 || an[0].Detalhe != MotivoNomeFora {
+		t.Fatalf("interpretação=%+v anotações=%v", r.Interpretacao, an)
+	}
+}
