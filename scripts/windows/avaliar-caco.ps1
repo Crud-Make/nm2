@@ -4,8 +4,9 @@
 # os containers e o banco. O relatório fica em %USERPROFILE%\nm-eval-caco\saida.
 # Uso (PowerShell, dentro da pasta do projeto):
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1
+#   powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1 -Fatos    (caminho novo da decisão 036)
 #   powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1 -Limpar   (apaga tudo, inclusive o relatório)
-param([switch]$Limpar)
+param([switch]$Limpar, [switch]$Fatos)
 $ErrorActionPreference = 'Stop'
 
 $pasta = Join-Path $env:USERPROFILE 'nm-eval-caco'
@@ -14,6 +15,8 @@ $saida = Join-Path $pasta 'saida'
 $chave = Join-Path $segredo 'chave.txt'
 $compose = Join-Path $PSScriptRoot 'compose-eval.yaml'
 $env:NM_EVAL_PASTA = $pasta -replace '\\', '/'
+# -Fatos liga o caminho novo (fatos pelo código) só dentro do container descartável; sem ele, o caminho de hoje.
+$env:NM_CACO_FATOS = if ($Fatos) { 'todos' } else { '' }
 
 # O docker escreve o progresso no stderr; com 'Stop' o Windows PowerShell 5.1 o trata como erro que encerra o
 # script (rodada 2). Aqui o erro não para nada: o resultado é conferido pelo código de saída.
