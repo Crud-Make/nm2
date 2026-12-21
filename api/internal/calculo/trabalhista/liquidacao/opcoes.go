@@ -30,7 +30,7 @@ const (
 	honorariosPadrao  = 10
 	honorariosMinimo  = 5
 	honorariosMaximo  = 15
-	rubricaDanoMoral  = "danos_morais"
+	rubricaDanoMoral  = "dano_moral" // igual a rescisao.RubricaDanoMoral
 	prefixoRubricaFGT = "fgts"
 )
 
