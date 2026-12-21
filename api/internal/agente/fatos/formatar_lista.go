@@ -10,8 +10,13 @@ import (
 // de verão até 2019 e daria uma hora diferente da que o módulo filtrou.
 var fusoBrasilia = time.FixedZone("BRT", -3*60*60)
 
+// CampoSoIdentificacao, como único campo pedido, faz cada item sair só com a linha de identificação.
+const CampoSoIdentificacao = "_identificacao"
+
 func (f *formatador) lista(campos []string) []Fato {
 	switch {
+	case len(f.e.Itens) > 0 && len(campos) == 1 && campos[0] == CampoSoIdentificacao:
+		return f.soIdentificacao()
 	case len(f.e.Itens) == 1 && len(campos) > 0 && f.pedidoPorID():
 		return f.camposDoItem(f.e.Itens[0], campos)
 	case len(f.e.Itens) == 0:
@@ -21,6 +26,19 @@ func (f *formatador) lista(campos []string) []Fato {
 		return []Fato{f.fato(FatoContagem, f.total(*f.e.Total))}
 	}
 	return []Fato{f.fato(FatoLista, f.textoLista(campos))}
+}
+
+// soIdentificacao escreve "Localizei a tarefa c07, “título”." por item, sem nenhum outro campo.
+func (f *formatador) soIdentificacao() []Fato {
+	fs := make([]Fato, 0, len(f.e.Itens))
+	for _, it := range f.e.Itens {
+		t := "Localizei " + f.registro(it.ID)
+		if it.Titulo != nil {
+			t += ", " + citar(*it.Titulo)
+		}
+		fs = append(fs, f.fato(FatoLista, t+"."))
+	}
+	return fs
 }
 
 // pedidoPorID: só a consulta de um registro pelo ID sai campo por campo; a lista filtrada que trouxe um item mantém o

@@ -134,6 +134,9 @@ func campoConhecido(c string, evs []Evidencia) bool {
 		return false
 	}
 	for _, e := range evs {
+		if c == CampoSoIdentificacao && len(e.Itens) > 0 {
+			return true
+		}
 		if slices.ContainsFunc(e.Lacunas, func(l Lacuna) bool { return l.Campo == c }) {
 			return true
 		}
