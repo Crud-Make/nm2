@@ -19,7 +19,7 @@ var EventoVinculadaPasta = eventos.Declarar("tarefa.vinculada_pasta.v1")
 
 // Recusas de vincularTarefaAPasta (spec 096, item 15).
 var (
-	ErrTarefaDeOutroCliente = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "A tarefa já é de outro cliente"}
+	ErrTarefaDeOutroCliente  = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "A tarefa já é de outro cliente"}
 	ErrClienteSemAutorizacao = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity,
 		Titulo: "O cliente não tem processamento autorizado"}
 )
