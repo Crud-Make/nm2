@@ -1,7 +1,6 @@
 package registros
 
 import (
-	"encoding/json"
 	"slices"
 	"strings"
 
@@ -76,15 +75,4 @@ func campoInexistenteProvado(e fatos.Evidencia) bool {
 // camposDoItem são os nomes que o item tem fora de Campos (ID e título): pedi-los não é pedir campo inexistente.
 var camposDoItem = []string{"id", "ids", "idExterno", "titulo", "título"}
 
-func campoForaDoVocabulario(entrada []byte) bool {
-	var r struct {
-		Campos []string `json:"campos"`
-	}
-	_ = json.Unmarshal(entrada, &r) // responder ilegível: nenhum campo pedido
-	return slices.ContainsFunc(r.Campos, func(c string) bool {
-		c = strings.TrimSpace(c)
-		_, campo := camposRegistros[c]
-		_, dimensao := dimensoesRegistros[c]
-		return c != "" && !campo && !dimensao && !slices.Contains(camposDoItem, c)
-	})
-}
+func campoForaDoVocabulario(entrada []byte) bool { return len(camposForaDoEsquema(entrada)) > 0 }

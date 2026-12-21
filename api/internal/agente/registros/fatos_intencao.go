@@ -1,6 +1,7 @@
 package registros
 
 import (
+	"encoding/json"
 	"slices"
 	"strings"
 	"unicode"
@@ -158,4 +159,22 @@ func semRecorte(evs []fatos.Evidencia) []fatos.Evidencia {
 	return slices.DeleteFunc(slices.Clone(evs), func(e fatos.Evidencia) bool {
 		return e.Recusa == nil && (e.Tipo == fatos.TipoContagem || e.Tipo == fatos.TipoLista) && len(e.Filtros) == 0 && e.Agrupamento == ""
 	})
+}
+
+// intencao: sem responder, ou com responder sem campos, o texto do modelo (o livre ou o da interpretação crua, que
+// LerResposta descarta ao reprovar) diz só o que foi pedido; os fatos saem das evidências (fatos_intencao.go).
+func (t *turnoFatos) intencao(resp *fatos.Resposta, entrada []byte, livre string) ([]string, bool) {
+	if resp != nil && len(resp.Campos) > 0 {
+		return nil, false
+	}
+	if resp != nil {
+		var cru struct {
+			Interpretacao struct {
+				Texto string `json:"texto"`
+			} `json:"interpretacao"`
+		}
+		_ = json.Unmarshal(entrada, &cru) // entrada já validada por LerResposta; falha só deixa a intenção vazia
+		livre = cru.Interpretacao.Texto
+	}
+	return aplicarIntencao(t.evs, livre)
 }

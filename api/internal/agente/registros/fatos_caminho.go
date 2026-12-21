@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -22,7 +21,9 @@ var errFatosInterno = errors.New("registros: falha interna do caminho dos fatos"
 
 // turnoFatos é o que o caminho novo guarda num pedido: só evidências, nunca tenant (vem de p.Quem).
 type turnoFatos struct {
-	evs []fatos.Evidencia
+	evs        []fatos.Evidencia
+	conhecidos []string // responsáveis visíveis à pessoa, só para conferir a interpretação (fatos_nomes.go)
+	semNomes   bool     // a leitura dos nomes falhou: nenhuma interpretação passa
 }
 
 // motivoAbandonado marca, na auditoria, que as consultas anteriores foram do caminho novo abandonado: o caminho de hoje
@@ -71,6 +72,8 @@ func (a *Agente) rodarFatos(ctx context.Context, p equipe.Pedido) (equipe.Respos
 		r.Texto = FraseFalhaSemConsulta
 		return r, nil
 	}
+	nomes, ok := a.nomesConhecidos(ctx, p.Quem, entrada)
+	t.conhecidos, t.semNomes = nomes, !ok
 	r.Texto = t.compor(ctx, p, entrada, texto)
 	return r, nil
 }
@@ -129,7 +132,13 @@ func (t *turnoFatos) invalidar() {
 // sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
 func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) string {
 	resp, an := t.lerResposta(entrada)
+	var fora []string
+	if resp != nil {
+		fora = camposForaDoEsquema(entrada)
+		t.evs = comLacunaDoEsquema(t.evs, fora)
+	}
 	pedidos, acervo := t.intencao(resp, entrada, livre)
+	pedidos = juntar(pedidos, fora)
 	if resp == nil && acervo {
 		if t.evs = semRecorte(t.evs); len(t.evs) == 0 {
 			anotarResponder(ctx, nil, 0, "acervo_sem_recorte")
@@ -139,7 +148,7 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "mantida"
-		if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes)); !ok {
+		if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes), t.conhecidos...); !ok {
 			resp.Interpretacao, interpretacao = nil, "removida:"+motivo
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}
@@ -159,33 +168,19 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 	return texto
 }
 
-// intencao: sem responder, ou com responder sem campos, o texto do modelo (o livre ou o da interpretação crua, que
-// LerResposta descarta ao reprovar) diz só o que foi pedido; os fatos saem das evidências (fatos_intencao.go).
-func (t *turnoFatos) intencao(resp *fatos.Resposta, entrada []byte, livre string) ([]string, bool) {
-	if resp != nil && len(resp.Campos) > 0 {
-		return nil, false
-	}
-	if resp != nil {
-		var cru struct {
-			Interpretacao struct {
-				Texto string `json:"texto"`
-			} `json:"interpretacao"`
-		}
-		_ = json.Unmarshal(entrada, &cru) // entrada já validada por LerResposta; falha só deixa a intenção vazia
-		livre = cru.Interpretacao.Texto
-	}
-	return aplicarIntencao(t.evs, livre)
-}
-
 // lerResposta devolve nil (fallback: todas as evidências viram fatos) se o modelo não chamou responder ou mandou um
 // ato inválido.
 func (t *turnoFatos) lerResposta(entrada []byte) (*fatos.Resposta, []fatos.Anotacao) {
 	if entrada == nil {
 		return nil, []fatos.Anotacao{{Motivo: "sem_responder"}}
 	}
-	r, an := fatos.LerResposta(entrada, t.evs)
+	r, an := fatos.LerResposta(entrada, t.evs, t.conhecidos...)
 	if r.Ato == "" {
 		return nil, append(an, fatos.Anotacao{Motivo: "responder_invalido"})
+	}
+	if t.semNomes && r.Interpretacao != nil {
+		r.Interpretacao = nil
+		an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: "nomes_indisponiveis"})
 	}
 	return &r, an
 }

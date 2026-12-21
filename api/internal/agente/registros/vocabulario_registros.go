@@ -18,6 +18,8 @@ func vocabularioRegistros() fatos.Vocabulario {
 		},
 		NomesBase: map[string]string{historico.BaseHistorico: "base histórica", historico.BaseAtual: "base atual"},
 		Origem:    origemRegistros,
+		Prazos:    map[string]bool{"prazo": true},
+		Pessoas:   map[string]bool{"responsaveis": true, "responsavel": true},
 		Dimensoes: dimensoesRegistros,
 		Campos:    camposRegistros,
 		Feminino:  femininoRegistros,
