@@ -2307,3 +2307,18 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
 - O arquivo foi enviado para a mesma pasta privada "TREINAMENTO CACO". Ele é markdown e só o dono tem acesso a ele.
 - Eu baixei o arquivo de volta e o SHA256 bateu: `9d252e1e…`.
 - Para o CACO, vale a mesma pendência das outras três bases: confirmar a importação no NM One.
+
+**Migração do ClickUp, 21/12/2026:**
+- O conector oficial do ClickUp está ligado nesta sessão, só para leitura e contagem. Nada foi alterado no ClickUp.
+- **Contagem atual:** 29 espaços (25 com tarefas), 1 pasta, 229 listas, 580 tarefas (575 principais e 5 subtarefas),
+  6.622 comentários e nenhuma tarefa arquivada.
+- **Inventário de 18/12:** 25 espaços, 580 tarefas e 5.011 anexos (cerca de 19 GB, nenhum baixado).
+- **Importador ClickNM (spec 055-K):** está em main. É a rota `rotas_clicknm_importacoes.go`, roda pelo job
+  `tarefa.importar_clickup` e tem a tela `clicknm/componentes/importar`.
+  - Copia a estrutura com os nomes originais e os anexos de até 25 MB, gravados em `midias`. O que passa disso vai
+    para o relatório.
+  - Não liga as tarefas à pasta do cliente e não traz os Docs.
+- **Importação na pasta do cliente (spec 077):** a função é `controladoria/importar_clickup.go`. Ela recebe o pacote
+  exportado, um cliente por vez, e grava os arquivos como documentos da pasta e como memória do CACO.
+- **Impedimento:** esta sessão não tem acesso ao NM One. O token pessoal do ClickUp é colado na tela do NM One pelo
+  Thiago ou pelo Tiago, e a autorização do conector do Claude não serve ao NM One.
