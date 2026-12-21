@@ -2228,9 +2228,13 @@ obrigatórias.
 - O CACO orienta, calcula, confere e aponta violações. Não aprova exceção e não fecha negociação.
 
 **O que o Tiago precisa fazer, nesta ordem:**
-1. **Pedir ao Thiago a autorização de processamento externo deste arquivo.** A autorização dada à CACO-IF-v1 cobre só
-   aquele documento. Ela não vale para a tabela. Sem uma autorização expressa, nada desta seção vai para a OpenAI, nem
-   para os vetores nem para o modelo de respostas.
+1. **Autorização de processamento externo: CONCEDIDA pelo Thiago em 21/12/2026.** O texto dele: "Autorizo expressamente o
+   processamento externo do documento CACO-IC-v1-Honorarios-Advocacia.md pela OpenAI, para geração dos vetores, e pelo
+   modelo responsável pelas respostas do CACO, exclusivamente para orientação comercial interna. Essa autorização não
+   abrange dados de clientes, credenciais, contratos individuais ou outros documentos confidenciais."
+   - Vale só para este arquivo, com o hash acima. Se o arquivo mudar, é preciso uma autorização nova.
+   - **A validação dos mecanismos de confidencialidade é responsabilidade do Tiago antes da utilização comercial
+     efetiva** (ordem do Thiago). Isso inclui o risco aberto e a conferência descritos abaixo.
 2. Indexar como **material interno**: `fontes_conhecimento.interno = true`, `restrita_direcao = false`, sem áreas. Nome
    da fonte: `CACO-IC-v1 — Honorários do Novaes Machado Advocacia`. Usar o mesmo caminho seguro escolhido para a CACO-IF
    (seção 33, saída A ou B). Não usar a rota de envio atual, que grava como externo. Não usar o anexo na conversa, que pode
