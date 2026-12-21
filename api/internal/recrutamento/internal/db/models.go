@@ -324,6 +324,32 @@ type CaixasMovimentacao struct {
 	CriadoEm      pgtype.Timestamptz
 }
 
+type Calculo struct {
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
+	Tipo          string
+	VersaoRegras  string
+	ProcessoID    pgtype.UUID
+	ClienteID     pgtype.UUID
+	Formulario    []byte
+	Observacoes   pgtype.Text
+	AjustesDoCaco []byte
+	Resultado     []byte
+	CriadoPor     pgtype.UUID
+	Origem        string
+	RefazID       pgtype.UUID
+	CriadoEm      pgtype.Timestamptz
+}
+
+type CalculoArquivo struct {
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+	CalculoID      pgtype.UUID
+	Formato        string
+	AnexoClienteID pgtype.UUID
+	GeradoEm       pgtype.Timestamptz
+}
+
 type Campo struct {
 	TenantID          pgtype.UUID
 	ID                pgtype.UUID

@@ -8,13 +8,18 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/calculo/motor"
 )
 
 // URLBacen é a API SGS do Banco Central.
 const URLBacen = "https://api.bcb.gov.br"
 
-// codigoSGS de cada série na API SGS (spec 035, "Dados"); o código é a fonte gravada.
-var codigoSGS = map[string]string{indiceINPC: "188", indiceSELIC: "4390", indicePoupanca: "196", indiceSalarioMinimo: "1619"}
+// codigoSGS de cada série na API SGS (specs 035 e 094, "Dados"); o código é a fonte gravada. Os da 094 foram
+// conferidos na API do BCB em 20/12/2026.
+var codigoSGS = map[string]string{indiceINPC: "188", indiceSELIC: "4390", indicePoupanca: "196", indiceSalarioMinimo: "1619",
+	motor.SerieIPCA: "433", motor.SerieIPCA15: "7478", motor.SerieIPCAE: "10764", motor.SerieTR: "7811",
+	motor.SerieTaxaLegal: "29543", motor.SerieFatorSELICTL: "29541", motor.SerieMetaSELIC: "432"}
 
 // Primeiro mês importado e tamanho de cada janela pedida ao SGS, que limita o período por consulta a 10 anos.
 var (

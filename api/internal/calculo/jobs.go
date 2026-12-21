@@ -31,7 +31,7 @@ func (w *Importador) Work(ctx context.Context, _ *river.Job[ImportarIndicesArgs]
 	return ImportarIndices(ctx, w.pool, w.bacen, time.Now())
 }
 
-// Timeout cobre as quatro séries com as janelas de 10 anos.
+// Timeout cobre as séries com as janelas de 10 anos (a meta SELIC diária pesa mais).
 func (w *Importador) Timeout(*river.Job[ImportarIndicesArgs]) time.Duration { return 10 * time.Minute }
 
 // ImportacaoPeriodica roda na subida e uma vez por mês; única por dia para várias réplicas não repetirem.
