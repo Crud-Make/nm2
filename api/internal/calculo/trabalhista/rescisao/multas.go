@@ -22,7 +22,7 @@ func (k *calculo) multa477() {
 	pago := k.e.DataPagamentoRescisorias
 	if !pago.IsZero() && !dia(pago).After(k.vencimento) {
 		k.criterio("multa_477", "Multa do art. 477 §8º", "não devida: pagas até "+k.vencimento.Format("02/01/2006"),
-			"CLT art. 477 §§6º e 8º", true, false)
+			"CLT art. 477 §§6º e 8º", true, true)
 		return
 	}
 	base, escolha := k.salario, "um salário contratual"
@@ -36,7 +36,7 @@ func (k *calculo) multa477() {
 	k.rescisoria(RubricaMulta477, "Multa do art. 477 §8º da CLT", "1 salário", base, indenizatoria,
 		"CLT art. 477 §8º; Súmula 462 TST")
 	k.criterio("multa_477", "Multa do art. 477 §8º", escolha+" ("+motivo+"; prazo "+k.vencimento.Format("02/01/2006")+
-		")", "trabalhista.md §8 #6; CLT art. 477 §§6º e 8º", k.e.BaseMulta477 != BaseMulta477Remuneracao, false)
+		")", "trabalhista.md §8 #6; CLT art. 477 §§6º e 8º", k.e.BaseMulta477 != BaseMulta477Remuneracao, true)
 }
 
 // multa467 lança 50% das rescisórias incontroversas, líquidas do TRCT (CLT art. 467).
@@ -56,7 +56,7 @@ func (k *calculo) multa467() {
 			"CLT art. 467")
 	}
 	k.criterio("multa_467", "Multa do art. 467", escolha+", líquidos do TRCT", "trabalhista.md §8 #7; CLT art. 467",
-		k.e.Multa467Inclui40, false)
+		k.e.Multa467Inclui40, true)
 }
 
 // danoMoral lança o valor arbitrado, corrigido desde o arbitramento (Súmula 439 TST; trabalhista.md §4).

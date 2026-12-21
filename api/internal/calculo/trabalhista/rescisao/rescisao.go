@@ -61,9 +61,9 @@ func (k *calculo) gerais() {
 	k.criterio("modalidade", "Modalidade da rescisão", k.c.Modalidade, "trabalhista.md §2.1; "+k.r.fundamento, true,
 		false)
 	k.criterio("remuneracao", "Remuneração das rescisórias", "salário-base da competência da dispensa ("+
-		k.salario.FloatString(2)+"); reflexos das variáveis calculados à parte", "CLT art. 487 §§3º e 5º", true, false)
+		k.salario.FloatString(2)+"); reflexos das variáveis calculados à parte", "CLT art. 487 §5º (HE habituais); média de 12 meses das demais variáveis: praxe", true, false)
 	k.criterio("vencimento", "Época própria das rescisórias", "término + 10 dias: "+k.vencimento.Format("02/01/2006"),
-		"CLT art. 477 §6º; trabalhista.md §4", true, false)
+		"CLT art. 477 §6º; trabalhista.md §4", true, true)
 	k.criterio("trct", "Valores pagos no TRCT", "abatidos em linha negativa da mesma rubrica", "padrão do cálculo",
 		true, true)
 }
