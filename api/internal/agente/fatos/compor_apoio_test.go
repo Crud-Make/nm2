@@ -18,9 +18,10 @@ const (
 )
 
 var cpVocabTeste = Vocabulario{
-	Dominio:  "teste",
-	Entidade: Nome{Singular: "tarefa", Plural: "tarefas"},
-	Bases:    map[string]string{"historico": "na fotografia histórica", "atual": "na base atual"},
+	Dominio:   "teste",
+	Entidade:  Nome{Singular: "tarefa", Plural: "tarefas"},
+	Bases:     map[string]string{"historico": "na fotografia histórica", "atual": "na base atual"},
+	NomesBase: map[string]string{"historico": "base histórica", "atual": "base atual"},
 }
 
 // formatarFalso devolve um texto simples por tipo e guarda os campos pedidos; o Formatar de verdade é de outro arquivo.

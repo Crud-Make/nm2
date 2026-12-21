@@ -31,11 +31,16 @@ func Formatar(e Evidencia, campos []string, v Vocabulario, semente string) []Fat
 	case TipoContagem:
 		fs = f.contagem()
 	case TipoLista:
+		if len(campos) == 0 {
+			campos = camposPresentes(e.Itens, v)
+		}
 		fs = f.lista(campos)
 	case TipoValores:
 		fs = f.valores()
 	case TipoAmbiguidade:
 		fs = f.ambiguidade()
+	case TipoReconcilia:
+		fs = f.reconciliacao()
 	}
 	return append(fs, f.lacunas()...)
 }
@@ -84,11 +89,12 @@ func (f *formatador) naBase(frase string) string {
 	return maiuscula(frase)
 }
 
-// filtros diz os filtros em palavras: " com lista Trabalhista e status concluída ou em andamento".
+// filtros diz os filtros em palavras: " com lista Trabalhista e status concluída ou em andamento". O filtro só de IDs
+// dos itens mostrados sai: cada item já vem com o ID na própria linha, e o cabeçalho não repete o ID fora dela.
 func (f *formatador) filtros() string {
 	var ps []string
 	for _, fl := range f.e.Filtros {
-		if len(fl.Valores) == 0 {
+		if len(fl.Valores) == 0 || f.soIDsDosItens(fl.Valores) {
 			continue
 		}
 		vs := make([]string, len(fl.Valores))

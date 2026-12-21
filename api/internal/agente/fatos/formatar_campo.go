@@ -20,13 +20,13 @@ func (f *formatador) campoDoItem(id, ref, chave string, c Campo) Fato {
 			maiuscula(ref)+" tem, em "+nome.Singular+", o texto "+t+", que não é uma data."))
 	case EstadoNulo:
 		f.cobertas[id+"|"+chave] = true
-		return f.fato(FatoAusencia, f.semInformacao(ref+" não tem "+nome.Singular+" "+nome.g("preenchido", "preenchida")+"."))
+		return f.fato(FatoAusencia, f.fechar(FraseCampoVazio(ref, "o campo "+nome.Singular)))
 	case EstadoListaVazia:
 		f.cobertas[id+"|"+chave] = true
-		return f.fato(FatoAusencia, f.semInformacao(ref+" não tem "+nome.Singular+" (a lista está vazia)."))
+		return f.fato(FatoAusencia, f.fechar(FraseCampoVazio(ref, "o campo "+nome.Singular), "lista vazia"))
 	case EstadoInexistente:
 		f.cobertas[id+"|"+chave] = true
-		return f.fato(FatoAusencia, f.semInformacao("o campo "+nome.Singular+" não existe "+ent+"."))
+		return f.fato(FatoAusencia, f.fechar(FraseCampoInexistente(nome.Singular, f.v.Origem), "pedido para "+f.registro(id)))
 	}
 	return f.fato(FatoCampo, "O campo "+nome.Singular+" "+ent+" ficou fora desta consulta.")
 }

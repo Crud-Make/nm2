@@ -1,6 +1,7 @@
 package fatos
 
 import (
+	"slices"
 	"strings"
 	"time"
 )
@@ -107,4 +108,41 @@ func (f *formatador) camposDoItem(it Item, campos []string) []Fato {
 		fs = append(fs, f.campoDoItem(it.ID, ref, chave, it.Campos[chave]))
 	}
 	return fs
+}
+
+// camposPresentes: sem os campos pedidos (fallback), os campos com valor que os itens trouxeram, em ordem fixa: os do
+// vocabulário primeiro, depois os outros, cada grupo em ordem alfabética. Campo vazio, inexistente ou não trazido não
+// entra: ausência de campo que ninguém pediu seria frase de ausência sem pedido (adversário IDQueExiste).
+func camposPresentes(its []Item, v Vocabulario) []string {
+	vistos := map[string]bool{}
+	var doVoc, outros []string
+	for _, it := range its {
+		for k, c := range it.Campos {
+			if vistos[k] || (c.Estado != EstadoPreenchido && c.Estado != EstadoTextoNaoData) {
+				continue
+			}
+			vistos[k] = true
+			if _, ok := v.Campos[k]; ok {
+				doVoc = append(doVoc, k)
+			} else {
+				outros = append(outros, k)
+			}
+		}
+	}
+	slices.Sort(doVoc)
+	slices.Sort(outros)
+	return append(doVoc, outros...)
+}
+
+// soIDsDosItens: todos os valores são IDs de itens mostrados.
+func (f *formatador) soIDsDosItens(vs []string) bool {
+	if len(f.e.Itens) == 0 {
+		return false
+	}
+	for _, x := range vs {
+		if !slices.ContainsFunc(f.e.Itens, func(it Item) bool { return it.ID == x }) {
+			return false
+		}
+	}
+	return true
 }

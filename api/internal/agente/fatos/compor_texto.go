@@ -16,14 +16,14 @@ const (
 // escrever monta o texto na ordem fixa da 036: fatos, frase das bases, interpretação, avisos e rodapé.
 func (c *composicao) escrever(partes []Evidencia, campos []string, interp *Interpretacao) string {
 	var fatos []string
-	var com, mostradas []Evidencia
+	var mostradas []Evidencia
 	for _, p := range partes {
 		linhas := c.fatosDaParte(p, campos)
 		if len(linhas) == 0 {
 			c.anotar("parte_sem_fato", fmt.Sprint(p.N))
 			continue
 		}
-		fatos, com = append(fatos, linhas...), append(com, p)
+		fatos = append(fatos, linhas...)
 		if ganhaRodape(p) {
 			mostradas = append(mostradas, p)
 		}
@@ -35,11 +35,11 @@ func (c *composicao) escrever(partes []Evidencia, campos []string, interp *Inter
 	if i := c.interpretacao(interp, len(mostradas) > 0); i != "" {
 		blocos = append(blocos, i)
 	}
-	if a := avisosDas(com); a != "" {
+	if a := avisosDas(mostradas); a != "" {
 		blocos = append(blocos, a)
 	}
 	if len(mostradas) > 0 {
-		blocos = append(blocos, rodape(mostradas, c.o.Admin))
+		blocos = append(blocos, rodape(mostradas, c.v, c.o.Admin))
 	}
 	return strings.Join(blocos, "\n\n")
 }
@@ -140,17 +140,19 @@ func (c *composicao) interpretacao(i *Interpretacao, comFato bool) string {
 	return rotulo + " " + texto
 }
 
-// avisosDas: os avisos das partes mostradas, sem repetir, na ordem em que aparecem.
+// avisosDas: os avisos das partes com rodapé, sem repetir, na ordem em que aparecem. O aviso é de uma evidência e
+// sai como frase com o [n] dela: linha sem [n] seria um fato sem fonte.
 func avisosDas(partes []Evidencia) string {
-	var vs []string
+	var vistos, linhas []string
 	for _, p := range partes {
 		for _, a := range p.Avisos {
-			if a = limparRodape(a); a != "" && !slices.Contains(vs, a) {
-				vs = append(vs, a)
+			if a = limparRodape(a); a != "" && !slices.Contains(vistos, a) {
+				vistos = append(vistos, a)
+				linhas = append(linhas, marcarFonte(maiuscula(strings.TrimRight(a, "."))+".", p.N))
 			}
 		}
 	}
-	return strings.Join(vs, "\n")
+	return strings.Join(linhas, "\n")
 }
 
 func juntarBases(vs []string) string {

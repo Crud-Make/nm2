@@ -15,20 +15,21 @@ const TituloFontes = "Fontes:"
 var fusoRodape = time.FixedZone("BRT", -3*60*60)
 
 // rodape escreve "Fontes:" e uma linha por evidência mostrada, com o [n] dela, no formato de registros/rastreio.go.
-func rodape(mostradas []Evidencia, admin bool) string {
+func rodape(mostradas []Evidencia, v Vocabulario, admin bool) string {
 	linhas := []string{TituloFontes}
 	for _, e := range mostradas {
-		linhas = append(linhas, fmt.Sprintf("[%d] %s", e.N, linhaFonte(e, admin)))
+		linhas = append(linhas, fmt.Sprintf("[%d] %s", e.N, linhaFonte(e, v, admin)))
 	}
 	return strings.Join(linhas, "\n")
 }
 
 // linhaFonte: ferramenta · base · filtros · agrupamento · total · validação · sha (só admin) · assinatura. Valores
-// saem marcados "só nomes", sem total. A base é a chave do domínio, como no exemplo da 036.
-func linhaFonte(e Evidencia, admin bool) string {
+// saem marcados "só nomes", sem total. A base sai pelo nome curto do vocabulário ("base atual"), como no rodapé de
+// registros/rastreio.go (a 036 manda o rodapé ficar igual).
+func linhaFonte(e Evidencia, v Vocabulario, admin bool) string {
 	partes := []string{limparRodape(e.Ferramenta)}
 	if e.Base != "" {
-		partes = append(partes, limparRodape(e.Base))
+		partes = append(partes, limparRodape(nomeBase(v, e.Base)))
 	}
 	if e.Tipo == TipoValores {
 		partes = append(partes, "só nomes")

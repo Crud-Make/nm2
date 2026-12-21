@@ -1,5 +1,10 @@
 package fatos
 
+import (
+	"strconv"
+	"strings"
+)
+
 // Frases de recusa para quando o módulo não mandou a dele: nunca dizem o que foi recusado além da classe.
 var frasesRecusa = map[string]string{
 	RecusaSemPermissao:  "Sem permissão: esta consulta não está disponível para você.",
@@ -62,4 +67,17 @@ func (f *formatador) ambiguidade() []Fato {
 	return []Fato{f.fato(FatoAmbiguidade, f.forma(FatoAmbiguidade,
 		"Encontrei mais de "+dim.um()+" "+dim.Singular+" com esse nome: "+cs+". Qual "+del+" você quer?",
 		"Há mais de "+dim.um()+" "+dim.Singular+" que corresponde ao pedido: "+cs+". Qual "+del+" você quer?"))}
+}
+
+// reconciliacao escreve o resumo por classe, cada classe e o número na mesma linha, com o rótulo que o domínio deu.
+func (f *formatador) reconciliacao() []Fato {
+	if len(f.e.Grupos) == 0 {
+		return nil
+	}
+	dim := f.v.termoDe(f.v.Campos, "categoria")
+	linhas := []string{f.naBase("resultado da reconciliação, por " + dim.Singular + ":")}
+	for _, g := range f.e.Grupos {
+		linhas = append(linhas, "- "+rotuloGrupo(g, dim)+": "+strconv.Itoa(g.Total))
+	}
+	return []Fato{f.fato(FatoGrupos, strings.Join(linhas, "\n"))}
 }

@@ -46,6 +46,10 @@ type Vocabulario struct {
 	Dimensoes map[string]Nome   // chave do filtro → "lista"/"listas"
 	Campos    map[string]Nome   // chave do campo → "prazo"/"prazos"
 	Feminino  map[string]bool   // concordância de entidade, dimensão ou campo
+	// NomesBase: chave da base → nome curto ("base atual"), o do rodapé e o do fim da ausência; sem ele, "base <chave>".
+	NomesBase map[string]string
+	// Origem: de onde vêm os registros, na frase fixa de campo inexistente ("do ClickUp"); vazia, a frase termina antes.
+	Origem string
 }
 
 // Nome é a forma singular e plural de um termo do vocabulário.
