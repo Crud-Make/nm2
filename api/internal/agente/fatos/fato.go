@@ -13,6 +13,7 @@ type Resposta struct {
 	Fontes        []int    // os [n] que entram, na ordem
 	Campos        []string // os campos pedidos dos itens
 	Candidatos    []string // só no ato esclarecer
+	Acervo        bool     // o pedido envolve conteúdo de documento: liga só o aviso fixo do domínio, nunca um fato
 	Interpretacao *Interpretacao
 }
 

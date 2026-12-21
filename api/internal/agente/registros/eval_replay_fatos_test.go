@@ -55,7 +55,8 @@ func entradaResponder(p ia.Pedido, chs []ia.Chamada, texto string) json.RawMessa
 		}
 	}
 	in := intencaoDe(texto)
-	m := map[string]any{"ato": "responder", "fontes": fontes, "campos": juntar(slices.Clone(in.campos), in.inexistentes)}
+	m := map[string]any{"ato": "responder", "fontes": fontes, "campos": juntar(slices.Clone(in.campos), in.inexistentes),
+		"acervo": in.acervo}
 	if len(fontes) > 0 {
 		m["interpretacao"] = map[string]any{"modelo": "concentracao", "fonte": fontes[0]}
 	}

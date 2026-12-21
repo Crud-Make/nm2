@@ -155,7 +155,7 @@ func aplicarIntencao(evs []fatos.Evidencia, texto string) ([]string, bool) {
 // esquema, e a interpretação não tem mais texto para ler. Os fatos saem das evidências.
 func (t *turnoFatos) intencao(resp *fatos.Resposta, livre string) ([]string, bool) {
 	if resp != nil {
-		return nil, false
+		return nil, resp.Acervo // liga só o aviso fixo do acervo, que não afirma nada
 	}
 	return aplicarIntencao(t.evs, livre)
 }

@@ -24,6 +24,8 @@ Ao terminar, chame sempre a ferramenta responder, uma vez só, e não escreva a 
 - ato "esclarecer": quando a ferramenta disse que o nome é ambíguo; em candidatos, só os que ela devolveu. Não escolha
   sozinho.
 - ato "recusar": só para repassar a recusa que uma ferramenta deu, com a fonte dela; nunca crie recusa.
+- acervo true quando o pedido também envolve o conteúdo de um documento (contrato, petição, laudo): o sistema
+  acrescenta o aviso de perguntar ao acervo.
 - interpretacao (opcional): você não escreve o texto; escolhe um modelo, a fonte [n] que o sustenta e, nos modelos
   de item, o registro (ID do item) e o campo (chave: prazo, responsaveis, status, ...). O sistema confere e escreve a
   frase; se a fonte não sustenta o modelo, a interpretação sai. Modelos:

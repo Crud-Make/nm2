@@ -151,3 +151,14 @@ func TestLerCamposCortaEmVinte(t *testing.T) {
 		t.Fatalf("20 campos não são corte: %v", an)
 	}
 }
+
+func TestLerResposta_Acervo(t *testing.T) {
+	evs := evidenciasDeTeste()
+	r, _ := LerResposta([]byte(`{"ato":"responder","fontes":[1],"acervo":true}`), evs)
+	if !r.Acervo {
+		t.Fatal("acervo true não foi lido")
+	}
+	if r, _ = LerResposta([]byte(`{"ato":"responder","fontes":[1]}`), evs); r.Acervo {
+		t.Fatal("acervo ligado sem pedido")
+	}
+}

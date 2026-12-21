@@ -17,7 +17,7 @@ var FerramentaResponder = ia.Ferramenta{
 	Descricao: "Encerra a resposta. Você não escreve fatos: o sistema escreve cada número, nome, data e ausência a partir " +
 		"das consultas. Indique o ato (responder; esclarecer, quando uma consulta devolveu ambiguidade ou valores; " +
 		"recusar, só para repassar recusa que uma ferramenta deu), as fontes (os [n] das consultas que entram, na " +
-		"ordem), os campos pedidos e, em esclarecer, os candidatos devolvidos. A interpretação é opcional e você não " +
+		"ordem), os campos pedidos e, em esclarecer, os candidatos devolvidos; acervo true quando o pedido também envolve o conteúdo de um documento. A interpretação é opcional e você não " +
 		"escreve texto nela: escolha um modelo e a fonte (um [n] entre as fontes escolhidas); o sistema escreve a " +
 		"frase e a omite se a consulta não a sustenta. Modelos: concentracao, quando uma contagem agrupada tem um " +
 		"grupo maior que a soma dos outros; equilibrio, quando todos os grupos de uma contagem agrupada têm o mesmo " +
@@ -29,6 +29,7 @@ var FerramentaResponder = ia.Ferramenta{
 "fontes":{"type":"array","maxItems":20,"items":{"type":"integer","minimum":1}},
 "campos":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":60}},
 "candidatos":{"type":"array","maxItems":20,"items":{"type":"string","maxLength":200}},
+"acervo":{"type":"boolean"},
 "interpretacao":{"type":"object","additionalProperties":false,"required":["modelo","fonte"],"properties":{
 	"modelo":{"type":"string","enum":["concentracao","equilibrio","redistribuir","preencher_campo","acompanhar_prazo"]},
 	"fonte":{"type":"integer","minimum":1},
@@ -41,6 +42,7 @@ type respostaLida struct {
 	Fontes        []int    `json:"fontes"`
 	Campos        []string `json:"campos"`
 	Candidatos    []string `json:"candidatos"`
+	Acervo        bool     `json:"acervo"`
 	Interpretacao *struct {
 		Modelo   string `json:"modelo"`
 		Fonte    int    `json:"fonte"`
@@ -68,6 +70,7 @@ func LerResposta(args []byte, evs []Evidencia) (Resposta, []Anotacao) {
 	r.Fontes, an = lerFontes(l.Fontes, evs, an)
 	r.Campos, an = lerCampos(l.Campos, evs, an)
 	r, an = lerAto(r, l.Candidatos, evs, an)
+	r.Acervo = l.Acervo
 	if l.Interpretacao != nil {
 		li := l.Interpretacao
 		r.Interpretacao, an = lerInterpretacao(Interpretacao{Modelo: li.Modelo, Fonte: li.Fonte,
