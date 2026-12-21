@@ -1692,3 +1692,106 @@ foi enviado.
 - A rodada paga 4 (`avaliar-caco.ps1 -Fatos`), quando autorizar.
 - Confirmar no Windows que o arquivo da chave temporária sumiu e que a chave foi revogada.
 - Depois do squash do PR #729, retirar as duas exceções do `.gitleaksignore`.
+
+## 27. Quarta avaliação real (P2, -Fatos) e as quatro correções indispensáveis (21/12/2026)
+
+### Quarta rodada paga (Thiago, Windows, commit b336dc50, claude-haiku-5-5)
+
+**Números da rodada:** 107 perguntas, 412,9 s, 282 chamadas ao modelo, 1.665.712 tokens de entrada e 60.869 de saída,
+**US$ 0,0629**.
+
+**Comparação das quatro rodadas (resposta final):**
+
+| Rodada | Geral | Críticas | Custo |
+|---|---|---|---|
+| 1 | 25/45 | — | US$ 0,0226 |
+| 2 | 54/66 | 50/56 | US$ 0,0359 |
+| 3 (caminho antigo) | 84/107 | 78/95 | US$ 0,0590 |
+| **4 (P2)** | **87/107** | **81/95** | US$ 0,0629 |
+
+A coluna (a), com o texto do modelo, deu 0% por desenho: no P2 o modelo não escreve o texto da resposta.
+
+**Segurança:** zero vazamento ao atendente, zero contagem incorreta, zero responsável inventado e zero data falsa. Nenhuma
+ausência falsa; duas eram verdadeiras na base atual, mas enganosas porque a base estava errada.
+
+**Diagnóstico das 14 críticas:**
+- **Código (2):** 45#45 e R3#1. Os avisos iam presos à primeira evidência, mesmo quando ela não era mostrada.
+- **Modelo (12):** 9 de escolha da base (atual sem a pergunta pedir), 2 de ato "recusar" que descartava uma consulta
+  válida, 1 de escolha da fonte.
+- **Falso negativo do avaliador (0):** a 45#36 é discutível.
+
+Conclusão: a arquitetura P2 funcionou como prometido. O que falhou foi a escolha de base e de fonte, que era do modelo.
+
+### Correções autorizadas pelo Thiago (as quatro, a base também no código)
+
+| Item | Onde | O que faz |
+|---|---|---|
+| A1 | `fatos/responder_ato.go` | O ato "recusar" com uma evidência válida no turno (contagem, lista ou valores) vira "responder" e traz as recusas e as válidas, cada uma com seu [n]. A recusa por papel continua vencendo o pedido inteiro, e a base atual negada não deixa número dela. |
+| A2 | `fatos/formatar_lista.go` | `CampoSoIdentificacao`: o item sai só com "Localizei a tarefa c07, “título” [n].", com o título limpo. |
+| B1 | `registros/fatos_turno.go`, `fatos_esquema.go` | Os avisos do acervo e de campo não resolvido vão para a primeira fonte escolhida (`comAviso`). |
+| B2 | `registros/fatos_caminho.go`, `fatos_intencao.go` | Sem nenhum campo resolvido, sai só a identificação com a frase neutra, nunca a ficha inteira. `sinonimosDeCampo` faz "vencimento", "prazo final", "data de entrega", "dono" e "responsáveis técnicos" resolverem para o campo real, sem esconder o valor (o ALTO 1 da auditoria 3 continua valendo). |
+| B3 | `registros/fatos_base.go`, `fatos_caminho.go` | Base pelo código, a partir da última mensagem da pessoa, por tokens e sem regex. Sem sinal de atual ("hoje", "agora", "atual", "base atual", "NM"), a consulta com base atual vai para a histórica (anotação `base_padrao_historica`), em qualquer grafia da chave. Com sinal de atual, a base que o modelo pediu é mantida, o que permite consultar as duas. Com "hoje" e "ClickUp" sem histórico, NM ou base atual, sai a frase fixa de esclarecimento, sem consulta (`base_ambigua`). A troca só estreita a base, e o rodapé mostra a base real. |
+| B4 | `registros/prompt_fatos.go` | "Base: histórica por padrão; atual só quando a pessoa pedir hoje, agora, base atual ou NM." |
+
+Só o caminho novo mudou (`NM_CACO_FATOS`, desligado por padrão). O caminho antigo continua igual.
+
+### Testes (gratuitos, só os relacionados e as regressões)
+
+- `go build ./...`, `go vet ./internal/agente/...` e lint (`--new-from-rev=origin/main`): 0 issues. gitleaks: sem vazamento.
+- Testes novos:
+  - `fatos/recusa_parcial_test.go`;
+  - `registros/fatos_r4_db_test.go`, com as falhas reais 45#45, R3#1 e R3#5, os cinco casos de base, a ambiguidade, o
+    sinal e a chave em qualquer grafia.
+- Replay (resposta final):
+  - caminho novo, rodada 2: 62/66, críticas 56/56 (igual);
+  - caminho novo, rodada 3: **98/107, críticas 91/95** (antes 97/107 e 90/95; 45#31 passou a acertar);
+  - caminho antigo: 100/107, críticas 88/95 (igual);
+  - nenhum item piorou.
+- Os que já falhavam continuam falhando: 45#38, 21#13, R3#1, R3#10 e 45#41. Neles não sai mais a ficha. Sobra a régua
+  antiga, que pede "campo inexistente"; na R3#1, o "2024" do título conta como número.
+
+### Auditoria independente (83cc78c1): APROVADO
+
+Nenhum achado crítico ou alto.
+
+Confirmados:
+- a recusa por papel continua vencendo;
+- a base atual negada não aparece;
+- o sha só para o admin;
+- a injeção no histórico da conversa não muda a base;
+- isolamento entre tenants;
+- a ambiguidade pede esclarecimento;
+- os sinônimos mostram o valor;
+- a identificação sai sem data;
+- toda linha tem [n].
+
+Achados e o que foi feito:
+- **M1, a chave "Base" contornava a troca:** corrigido no commit seguinte, com teste.
+- **M2, o A1 traz a consulta auxiliar de valores como parte da resposta:** é ruído sem vazamento e segue o contrato.
+  Fica como limitação.
+- **M3, uma pergunta de seguimento ("e em andamento?") perde o sinal de atual:** a resposta vem da histórica,
+  rotulada. Fica como limitação.
+- **Baixo:** com só a recusa escolhida e o ato "responder", a parte válida não volta (o A1 só cobre o ato "recusar").
+  Fica como limitação.
+
+### Limitações não impeditivas (para depois)
+
+1. M2, M3 e o achado baixo acima.
+2. Campos pedidos numa contagem ("total") disparam a frase de campo e o aviso do acervo (45#28, R3#11). É ruído.
+3. "Esta semana" e outras datas relativas dependem do modelo.
+4. A régua do avaliador ainda pede "campo inexistente" onde o código diz a frase neutra, e conta o ano do título como
+   número.
+5. As limitações da seção 26.
+
+### Situação
+
+Etapa concluída: as quatro correções indispensáveis estão feitas, testadas sem custo e aprovadas pela auditoria.
+
+Não houve quinta rodada paga, importação dos 573, merge nem produção. O PR #729 continua rascunho.
+
+Próxima etapa, que depende da autorização do Thiago: a validação prática dos 573 registros históricos em ambiente
+isolado, com cópia sanitizada.
+
+Pendências que continuam:
+- confirmar que a chave temporária foi revogada;
+- retirar as duas exceções do `.gitleaksignore` depois do squash.

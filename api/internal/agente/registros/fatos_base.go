@@ -3,6 +3,7 @@ package registros
 import (
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/Crud-Make/nm2/api/internal/historico"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -45,11 +46,16 @@ func comBasePadrao(c ia.Chamada, s sinalDeBase) (ia.Chamada, bool) {
 	if json.Unmarshal(c.Entrada, &m) != nil {
 		return c, false // entrada ilegível: Chamar recusa como hoje
 	}
-	var base string
-	if json.Unmarshal(m["base"], &base) != nil || base != historico.BaseAtual {
+	trocou := false
+	for k, v := range m { // json casa "Base" e "BASE" com base: toda grafia da chave é conferida
+		var base string
+		if strings.EqualFold(k, "base") && json.Unmarshal(v, &base) == nil && base == historico.BaseAtual {
+			m[k], trocou = json.RawMessage(`"`+historico.BaseHistorico+`"`), true
+		}
+	}
+	if !trocou {
 		return c, false
 	}
-	m["base"] = json.RawMessage(`"` + historico.BaseHistorico + `"`)
 	nova, err := json.Marshal(m)
 	if err != nil {
 		return c, false

@@ -149,3 +149,14 @@ func TestFatosR4_SinalDeBase(t *testing.T) {
 		}
 	}
 }
+
+// Auditoria 6, M1: a chave "Base" (o json casa sem diferenciar maiúsculas) também vai para a histórica.
+func TestComBasePadrao_ChaveEmQualquerGrafia(t *testing.T) {
+	for _, entrada := range []string{`{"entidade":"clickup_tarefa","Base":"atual"}`, `{"entidade":"clickup_tarefa","BASE":"atual"}`,
+		`{"entidade":"clickup_tarefa","base":"atual","Base":"atual"}`} {
+		c, trocou := comBasePadrao(ia.Chamada{Nome: ContarRegistros.Nome, Entrada: json.RawMessage(entrada)}, sinalDeBase{})
+		if !trocou || strings.Contains(strings.ToLower(string(c.Entrada)), `"atual"`) {
+			t.Fatalf("%s: não foi para a histórica: %s", entrada, c.Entrada)
+		}
+	}
+}
