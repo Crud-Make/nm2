@@ -42,11 +42,12 @@ func comRecusaDoRastreio(evs []fatos.Evidencia, p sessao.Papel, ms []ia.Mensagem
 }
 
 // comAcervo leva ao caminho novo a regra de hoje (fraseDeAusencia): campo que não existe nos registros vem com a
-// sugestão condicional do acervo. O campo inexistente é o que uma evidência provou (lacuna ou estado do item) ou um
-// campo que o modelo pediu no responder e que não é campo do ClickUp; a frase vai como aviso de uma evidência com
-// resultado, para sair uma vez só e depois dos fatos. pedido: no fallback, o modelo remeteu ao acervo ou a documento.
-func comAcervo(evs []fatos.Evidencia, entrada []byte, pedido bool) []fatos.Evidencia {
-	if !pedido && !slices.ContainsFunc(evs, campoInexistenteProvado) && !campoForaDoVocabulario(entrada) {
+// sugestão condicional do acervo. O campo inexistente é só o que uma evidência provou (lacuna ou estado do item); o
+// nome pedido que o vocabulário não resolve também liga o aviso, sem virar falta. A frase vai como aviso de uma
+// evidência com resultado, para sair uma vez só e depois dos fatos. pedido: o modelo remeteu ao acervo ou a
+// documento, ou pediu um nome que não resolve.
+func comAcervo(evs []fatos.Evidencia, pedido bool) []fatos.Evidencia {
+	if !pedido && !slices.ContainsFunc(evs, campoInexistenteProvado) {
 		return evs
 	}
 	for i, e := range evs {
@@ -74,8 +75,3 @@ func campoInexistenteProvado(e fatos.Evidencia) bool {
 
 // camposDoItem são os nomes que o item tem fora de Campos (ID e título): pedi-los não é pedir campo inexistente.
 var camposDoItem = []string{"id", "ids", "idExterno", "titulo", "título"}
-
-func campoForaDoVocabulario(entrada []byte) bool {
-	_, fora := camposDoEsquema(entrada)
-	return len(fora) > 0
-}

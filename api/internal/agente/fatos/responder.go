@@ -106,8 +106,15 @@ func lerFontes(pedidas []int, evs []Evidencia, an []Anotacao) ([]int, []Anotacao
 	return out, an
 }
 
+// maxCampos é o maxItems de "campos" no esquema do responder: o provedor pode não o impor, então o código corta.
+const maxCampos = 20
+
 // lerCampos: só campos que algum item ou alguma lacuna das evidências tem; o resto sai e o tipo usa o padrão.
 func lerCampos(pedidos []string, evs []Evidencia, an []Anotacao) ([]string, []Anotacao) {
+	if len(pedidos) > maxCampos {
+		pedidos = pedidos[:maxCampos]
+		an = append(an, Anotacao{Motivo: "campos_cortados"})
+	}
 	var out []string
 	for i, c := range pedidos {
 		c = strings.TrimSpace(c)

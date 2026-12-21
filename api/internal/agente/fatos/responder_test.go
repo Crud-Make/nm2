@@ -109,3 +109,19 @@ func TestLerRespostaInterpretacaoSoDasEscolhidas(t *testing.T) {
 		t.Fatalf("interpretação=%+v anotações=%v", r.Interpretacao, an)
 	}
 }
+
+// Terceira auditoria (MÉDIO 4): o provedor pode não impor o maxItems; o código corta em 20 e anota.
+func TestLerCamposCortaEmVinte(t *testing.T) {
+	pedidos := make([]string, 500)
+	for i := range pedidos {
+		pedidos[i] = "responsaveis"
+	}
+	pedidos[maxCampos] = "status" // 21º: fica de fora
+	out, an := lerCampos(pedidos, evidenciasDoTurno(), nil)
+	if !slices.Contains(motivosDe(an), "campos_cortados") || slices.Contains(out, "status") || len(out) != 1 {
+		t.Fatalf("corte: out=%v an=%v", out, an)
+	}
+	if _, an := lerCampos(pedidos[:maxCampos], evidenciasDoTurno(), nil); slices.Contains(motivosDe(an), "campos_cortados") {
+		t.Fatalf("20 campos não são corte: %v", an)
+	}
+}
