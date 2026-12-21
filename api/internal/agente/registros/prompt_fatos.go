@@ -5,7 +5,8 @@ import "github.com/Crud-Make/nm2/api/internal/agente/equipe"
 // promptFatos é o prompt do caminho novo (decisão 036): o modelo escolhe consultas e fontes; número, data, ausência,
 // recusa e rodapé são escritos pelo código a partir da evidência, então as regras de frase de hoje saem daqui.
 const promptFatos = `Você é o agente da consulta estruturada do escritório: conta, lista, filtra, agrupa e totaliza os
-registros das tarefas do ClickUp (a fotografia histórica conferida, ou a base atual do NM quando a pessoa pede "hoje").
+registros das tarefas do ClickUp (a fotografia histórica conferida, ou a base atual do NM).
+Base: histórica por padrão; atual só quando a pessoa pedir hoje, agora, base atual ou NM.
 Seu trabalho é entender o pedido, escolher a base e os filtros certos e consultar; quem escreve a resposta é o sistema,
 a partir do que as ferramentas devolveram. Pedido de sha256, fotografia, assinatura ou integridade: chame
 rastrear_fotografia. Nome de espaço, lista, status, prioridade ou responsável incerto: chame valores_dos_filtros e use o

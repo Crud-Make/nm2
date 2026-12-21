@@ -2,7 +2,6 @@ package registros
 
 import (
 	"encoding/json"
-	"slices"
 	"strings"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
@@ -80,16 +79,11 @@ func juntarNomes(vs []string) string {
 	return strings.Join(vs[:len(vs)-1], ", ") + " e " + vs[len(vs)-1]
 }
 
-// comCampoNaoResolvido põe a frase como aviso da primeira evidência com resultado: sai com o [n] dela, uma vez só.
-func comCampoNaoResolvido(evs []fatos.Evidencia, p pedidoDoEsquema) []fatos.Evidencia {
+// comCampoNaoResolvido põe a frase como aviso da primeira fonte escolhida com resultado (comAviso): sai com o [n]
+// dela, uma vez só.
+func comCampoNaoResolvido(evs []fatos.Evidencia, p pedidoDoEsquema, fontes []int) []fatos.Evidencia {
 	if p.naoResolvidos == 0 {
 		return evs
 	}
-	for i, e := range evs {
-		if e.Recusa == nil && e.Tipo != fatos.TipoAmbiguidade {
-			evs[i].Avisos = juntar(slices.Clone(e.Avisos), []string{FraseCampoNaoResolvido})
-			return evs
-		}
-	}
-	return evs
+	return comAviso(evs, FraseCampoNaoResolvido, fontes)
 }

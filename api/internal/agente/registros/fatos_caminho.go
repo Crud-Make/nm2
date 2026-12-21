@@ -22,6 +22,7 @@ var errFatosInterno = errors.New("registros: falha interna do caminho dos fatos"
 // turnoFatos é o que o caminho novo guarda num pedido: só evidências, nunca tenant (vem de p.Quem).
 type turnoFatos struct {
 	evs []fatos.Evidencia
+	an  []fatos.Anotacao // anotações do caminho antes do responder (troca de base)
 }
 
 // motivoAbandonado marca, na auditoria, que as consultas anteriores foram do caminho novo abandonado: o caminho de hoje
@@ -47,7 +48,12 @@ func (a *Agente) rodarFatos(ctx context.Context, p equipe.Pedido) (equipe.Respos
 	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
 	defer cancelar()
 	t := &turnoFatos{}
-	chamar := a.chamadorFatos(p, t)
+	base := sinalDe(ultimaPergunta(p.Mensagens))
+	if base.ambigua { // ambiguidade relevante de base: esclarecer antes de consultar uma base inadequada
+		equipe.Anotar(ctx, equipe.Registro{Ferramenta: fatos.FerramentaResponder.Nome, Resultado: equipe.ResultadoOk, Motivo: "base_ambigua"})
+		return equipe.Resposta{Texto: FraseBaseAmbigua}, nil
+	}
+	chamar := a.chamadorFatos(p, t, base)
 	pedido := equipe.Pedir(promptFatos, append(Ferramentas(p.Quem.Papel), fatos.FerramentaResponder), p)
 	fim := fatos.FerramentaResponder.Nome
 	texto, entrada, uso, usadas, err := equipe.LacoAte(ctx, a.modelo, pedido, chamar, equipe.MaxPassos, fim)
@@ -76,9 +82,14 @@ func (a *Agente) rodarFatos(ctx context.Context, p equipe.Pedido) (equipe.Respos
 
 // chamadorFatos roda as ferramentas como o chamador de hoje (validação e auditoria em Chamar, repetição idêntica
 // reaproveitada, limite do turno) e guarda cada resultado novo como evidência, com o [n] dela no que vai ao modelo.
-func (a *Agente) chamadorFatos(p equipe.Pedido, t *turnoFatos) func(context.Context, ia.Chamada) ia.Resultado {
+// A base vem do código (comBasePadrao): histórica por padrão, a atual só com sinal de atual na pergunta.
+func (a *Agente) chamadorFatos(p equipe.Pedido, t *turnoFatos, base sinalDeBase) func(context.Context, ia.Chamada) ia.Resultado {
 	f := novasFeitas()
 	return func(ctx context.Context, c ia.Chamada) ia.Resultado {
+		c, trocou := comBasePadrao(c, base)
+		if trocou {
+			t.an = juntarAnotacao(t.an, "base_padrao_historica")
+		}
 		k, temChave := chaveDe(c)
 		if res, ok := f.resultados[k]; temChave && ok {
 			return res
@@ -129,19 +140,24 @@ func (t *turnoFatos) invalidar() {
 // sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
 func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) string {
 	resp, an := t.lerResposta(entrada)
+	an = append(slices.Clone(t.an), an...)
 	var esq pedidoDoEsquema
+	var fontes []int // no fallback, todas: os avisos vão para a primeira evidência com resultado
 	if resp != nil {
-		esq = camposDoEsquema(entrada)
-		t.evs = comCampoNaoResolvido(t.evs, esq)
+		esq, fontes = camposDoEsquema(entrada), resp.Fontes
+		t.evs = comCampoNaoResolvido(t.evs, esq, fontes)
 		an = append(an, esq.anotacoes()...)
 	}
 	pedidos, acervo := t.intencao(resp, livre)
 	pedidos = juntar(pedidos, esq.resolvidos) // LerResposta descarta o nome fora da chave: aqui ele volta resolvido
+	if esq.naoResolvidos > 0 && len(esq.resolvidos) == 0 {
+		pedidos = []string{fatos.CampoSoIdentificacao} // nenhum campo pedido resolveu: só a identificação, nunca a ficha
+	}
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "modelo=" + resp.Interpretacao.Modelo
 	}
-	t.evs = comAcervo(t.evs, acervo || esq.naoResolvidos > 0)
+	t.evs = comAcervo(t.evs, acervo || esq.naoResolvidos > 0, fontes)
 	voc := vocabularioRegistros()
 	semente := sementeDe(p.Mensagens)
 	texto, an2 := fatos.Compor(t.evs, resp, voc, fatos.Opcoes{Admin: p.Quem.Papel == sessao.Admin, Semente: semente,
@@ -194,6 +210,13 @@ func logarAnotacoes(ctx context.Context, an []fatos.Anotacao) {
 	if len(motivos) > 0 {
 		slog.InfoContext(ctx, "agente_interno.registros.fatos", "anotacoes", strings.Join(motivos, ","))
 	}
+}
+
+func juntarAnotacao(an []fatos.Anotacao, motivo string) []fatos.Anotacao {
+	if slices.ContainsFunc(an, func(a fatos.Anotacao) bool { return a.Motivo == motivo }) {
+		return an
+	}
+	return append(an, fatos.Anotacao{Motivo: motivo})
 }
 
 // juntar acrescenta a a os itens de b que ainda não estão nele.

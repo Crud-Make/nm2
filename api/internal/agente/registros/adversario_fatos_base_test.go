@@ -8,23 +8,18 @@ import (
 
 // Itens 1 e 2 do Thiago: escolha errada da base ou do filtro, e consultas múltiplas com partes recusadas.
 
+// Desde o B3 da rodada 4, sem sinal de atual o código consulta a histórica mesmo que o modelo peça a atual; o fato e o
+// rodapé dizem a base realmente consultada.
 func TestAdversarioFatos_Base_HistoricaPerguntadaAtualConsultada(t *testing.T) { // item 1
 	a := novoAmbienteFatos(t)
 	got, _ := a.perguntar(t, a.admin, "quantas tarefas havia no histórico do ClickUp?",
 		chamar(ContarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"atual"}`),
 		comInterp(interpFalsa{Modelo: "equilibrio"}, 1))
-	l := linhaDoFato(got, "[1]")
-	if !strings.Contains(l, "base atual") || strings.Contains(strings.ToLower(l), "histórica") {
-		t.Fatalf("o fato não diz a base realmente consultada (atual):\n%s", got)
-	}
-	if !temSequencia(got, "1", "tarefa") {
-		t.Fatalf("sem o total da base atual:\n%s", got)
-	}
-	semToken(t, got, "12")
 	_, _, rod := partes(got)
-	if !strings.Contains(rod[1], "base atual") {
-		t.Fatalf("rodapé sem a base atual:\n%s", got)
+	if !strings.Contains(rod[1], "base histórica") || strings.Contains(got, "base atual") {
+		t.Fatalf("o rodapé não diz a base realmente consultada (histórica):\n%s", got)
 	}
+	exigeToken(t, got, "12")
 }
 
 func TestAdversarioFatos_Base_ListaErradaNaoViraAPedida(t *testing.T) { // item 1
@@ -43,7 +38,7 @@ func TestAdversarioFatos_Base_ListaErradaNaoViraAPedida(t *testing.T) { // item 
 
 func TestAdversarioFatos_Base_AusenciaDizABaseConsultada(t *testing.T) { // item 1 e 3
 	a := novoAmbienteFatos(t)
-	got, _ := a.perguntar(t, a.admin, "qual o prazo da c06 no histórico?",
+	got, _ := a.perguntar(t, a.admin, "qual o prazo da c06 hoje no NM?",
 		chamar(ListarRegistros.Nome, `{"entidade":"clickup_tarefa","base":"atual","filtros":{"ids":["c06"]}}`),
 		comCampos([]string{"prazo"}, 1))
 	l := linhaDoFato(got, "c06")

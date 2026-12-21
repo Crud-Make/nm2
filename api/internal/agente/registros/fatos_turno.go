@@ -45,16 +45,30 @@ func comRecusaDoRastreio(evs []fatos.Evidencia, p sessao.Papel, ms []ia.Mensagem
 // sugestão condicional do acervo. O campo inexistente é só o que uma evidência provou (lacuna ou estado do item); o
 // nome pedido que o vocabulário não resolve também liga o aviso, sem virar falta. A frase vai como aviso de uma
 // evidência com resultado, para sair uma vez só e depois dos fatos. pedido: o modelo remeteu ao acervo ou a
-// documento, ou pediu um nome que não resolve.
-func comAcervo(evs []fatos.Evidencia, pedido bool) []fatos.Evidencia {
+// documento, ou pediu um nome que não resolve. fontes: as escolhidas no responder (vazio no fallback).
+func comAcervo(evs []fatos.Evidencia, pedido bool, fontes []int) []fatos.Evidencia {
 	if !pedido && !slices.ContainsFunc(evs, campoInexistenteProvado) {
 		return evs
 	}
-	for i, e := range evs {
-		if e.Recusa == nil && e.Tipo != fatos.TipoAmbiguidade {
-			evs[i].Avisos = juntar(slices.Clone(e.Avisos), []string{FraseAcervo})
-			return evs
+	return comAviso(evs, FraseAcervo, fontes)
+}
+
+// comAviso prende o aviso na primeira fonte escolhida que tem resultado (nem recusa nem ambiguidade), para ele sair
+// com o [n] de uma evidência mostrada (45#45, R3#1); sem nenhuma assim, na primeira evidência com resultado.
+func comAviso(evs []fatos.Evidencia, aviso string, fontes []int) []fatos.Evidencia {
+	comResultado := func(e fatos.Evidencia) bool { return e.Recusa == nil && e.Tipo != fatos.TipoAmbiguidade }
+	i := -1
+	for _, n := range fontes {
+		if j := slices.IndexFunc(evs, func(e fatos.Evidencia) bool { return e.N == n }); j >= 0 && comResultado(evs[j]) {
+			i = j
+			break
 		}
+	}
+	if i < 0 {
+		i = slices.IndexFunc(evs, comResultado)
+	}
+	if i >= 0 {
+		evs[i].Avisos = juntar(slices.Clone(evs[i].Avisos), []string{aviso})
 	}
 	return evs
 }
