@@ -10,7 +10,7 @@ import (
 // de verão até 2019 e daria uma hora diferente da que o módulo filtrou.
 var fusoBrasilia = time.FixedZone("BRT", -3*60*60)
 
-// CampoSoIdentificacao, como único campo pedido, faz cada item sair só com a linha de identificação.
+// CampoSoIdentificacao é o campo que, pedido sozinho, faz cada item sair só com a linha de identificação.
 const CampoSoIdentificacao = "_identificacao"
 
 func (f *formatador) lista(campos []string) []Fato {

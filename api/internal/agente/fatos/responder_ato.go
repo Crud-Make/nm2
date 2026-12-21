@@ -35,8 +35,34 @@ func lerAto(r Resposta, candidatos []string, evs []Evidencia, an []Anotacao) (Re
 			r.Fontes = append(r.Fontes, recusas...)
 			an = append(an, Anotacao{Motivo: "recusa_acrescentada"})
 		}
+		r, an = recusaComParteValida(r, evs, an)
 	}
 	return r, an
+}
+
+// recusaComParteValida: a recusa não apaga a consulta válida do turno, que entra com o [n] dela; recusa por papel
+// vence o pedido inteiro, e a parte da base negada sai depois em Compor (filtrarSeguranca).
+func recusaComParteValida(r Resposta, evs []Evidencia, an []Anotacao) (Resposta, []Anotacao) {
+	var validas []int
+	for _, e := range evs {
+		if e.Recusa != nil && e.Recusa.PorPapel {
+			return r, an
+		}
+		if e.Recusa == nil && slices.Contains([]string{TipoContagem, TipoLista, TipoValores}, e.Tipo) {
+			validas = append(validas, e.N)
+		}
+	}
+	if len(validas) == 0 {
+		return r, an
+	}
+	for _, n := range validas {
+		if !slices.Contains(r.Fontes, n) {
+			r.Fontes = append(r.Fontes, n)
+		}
+	}
+	slices.Sort(r.Fontes)
+	r.Ato = AtoResponder
+	return r, append(an, Anotacao{Motivo: "recusar_com_parte_valida"})
 }
 
 // candidatosValidos: o que as evidências de ambiguidade e de valores devolveram, pela forma normalizada.
