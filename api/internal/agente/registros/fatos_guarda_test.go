@@ -33,17 +33,3 @@ func TestFatosInvalidar_PermissaoMudouApagaONumero(t *testing.T) {
 		t.Fatalf("consulta refeita: %q", out)
 	}
 }
-
-// Auditoria, Alto 3 (45#41): no fallback com o modelo remetendo ao acervo, a contagem sem filtro não sai; a filtrada sai.
-func TestFatosSemRecorte_ContagemSemFiltroNaoResponde(t *testing.T) {
-	filtrada := contagemEv(2, 3, fatos.Filtro{Dimensao: "listas", Valores: []string{"Trabalhista"}})
-	agrupada := contagemEv(3, 12)
-	agrupada.Agrupamento = "listas"
-	sobra := semRecorte([]fatos.Evidencia{contagemEv(1, 12), filtrada, agrupada})
-	if len(sobra) != 2 || sobra[0].N != 2 || sobra[1].N != 3 {
-		t.Fatalf("sobrou %+v", sobra)
-	}
-	if len(semRecorte([]fatos.Evidencia{contagemEv(1, 12)})) != 0 {
-		t.Fatal("a contagem sem filtro ficou")
-	}
-}

@@ -152,15 +152,6 @@ func aplicarIntencao(evs []fatos.Evidencia, texto string) ([]string, bool) {
 	return in.campos, in.acervo || semTitulo
 }
 
-// semRecorte: no fallback com o modelo remetendo ao acervo (o registro não tem o recorte pedido), a contagem ou a
-// lista sem nenhum filtro nem agrupamento não responde ao recorte e não é mostrada (45#41: o total geral saía como
-// resposta a "quantas tratam de auxílio-doença?").
-func semRecorte(evs []fatos.Evidencia) []fatos.Evidencia {
-	return slices.DeleteFunc(slices.Clone(evs), func(e fatos.Evidencia) bool {
-		return e.Recusa == nil && (e.Tipo == fatos.TipoContagem || e.Tipo == fatos.TipoLista) && len(e.Filtros) == 0 && e.Agrupamento == ""
-	})
-}
-
 // intencao: sem responder, ou com responder sem campos, o texto do modelo (o livre ou o da interpretação crua, que
 // LerResposta descarta ao reprovar) diz só o que foi pedido; os fatos saem das evidências (fatos_intencao.go).
 func (t *turnoFatos) intencao(resp *fatos.Resposta, entrada []byte, livre string) ([]string, bool) {

@@ -33,18 +33,27 @@ func TestFatos_PanicoCaiNoCaminhoAntigo(t *testing.T) {
 	}
 }
 
-// Auditoria, Alto 3 (45#41): o modelo contou a base inteira e disse que o recorte está no acervo; sai só a frase do
-// acervo, sem o total. Com um filtro, o total filtrado continua saindo.
-func TestFatos_AcervoSemRecorteNaoMostraOTotal(t *testing.T) {
+// Segunda auditoria, Médio (45#41): o total legítimo aparece mesmo com o modelo citando documentos ou o acervo; a
+// contagem sem filtro sai rotulada como base inteira, e o acervo continua só como aviso.
+func TestFatos_AcervoNoTextoNaoEscondeOTotal(t *testing.T) {
+	a := novoAmbiente(t)
+	t.Setenv(chaveFatos, "todos")
+	for _, livre := range []string{"São 12 tarefas; os documentos ficam no acervo.",
+		"O registro não tem o recorte de auxílio-doença; esse dado pode estar no acervo."} {
+		got, _ := a.perguntar(t, a.admin, "quantas tarefas temos no total?", chamar(ContarRegistros.Nome, contarTudo), texto(livre))
+		if !strings.Contains(got, "12 tarefas") || !strings.Contains(got, "base inteira") || got == FraseAcervo {
+			t.Fatalf("o total legítimo sumiu (%q): %q", livre, got)
+		}
+	}
+}
+
+// Positivo: com filtro, o total filtrado sai e o acervo continua como aviso.
+func TestFatos_AcervoComFiltroMostraOTotalFiltrado(t *testing.T) {
 	a := novoAmbiente(t)
 	t.Setenv(chaveFatos, "todos")
 	livre := "O registro não tem o recorte de auxílio-doença; esse dado pode estar no acervo."
-	got, _ := a.perguntar(t, a.admin, "quantas tarefas tratam de auxílio-doença?", chamar(ContarRegistros.Nome, contarTudo), texto(livre))
-	if got != FraseAcervo {
-		t.Fatalf("resposta = %q", got)
-	}
 	filtrada := contarCom(`{"listas":["` + listaBP + `"],"status":["concluída"]}`)
-	got, _ = a.perguntar(t, a.admin, "quantas concluídas tratam de auxílio-doença?", chamar(ContarRegistros.Nome, filtrada), texto(livre))
+	got, _ := a.perguntar(t, a.admin, "quantas concluídas tratam de auxílio-doença?", chamar(ContarRegistros.Nome, filtrada), texto(livre))
 	if !strings.Contains(got, "há 2 tarefas") || !strings.Contains(got, strings.TrimSuffix(FraseAcervo, ".")) {
 		t.Fatalf("a contagem filtrada sumiu: %q", got)
 	}

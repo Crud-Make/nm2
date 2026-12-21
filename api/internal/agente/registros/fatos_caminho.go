@@ -21,9 +21,9 @@ var errFatosInterno = errors.New("registros: falha interna do caminho dos fatos"
 
 // turnoFatos é o que o caminho novo guarda num pedido: só evidências, nunca tenant (vem de p.Quem).
 type turnoFatos struct {
-	evs        []fatos.Evidencia
-	conhecidos []string // responsáveis visíveis à pessoa, só para conferir a interpretação (fatos_nomes.go)
-	semNomes   bool     // a leitura dos nomes falhou: nenhuma interpretação passa
+	evs      []fatos.Evidencia
+	valores  []string // valores do domínio visíveis à pessoa, só para conferir a interpretação (fatos_valores.go)
+	semNomes bool     // a leitura dos valores falhou: nenhuma interpretação passa
 }
 
 // motivoAbandonado marca, na auditoria, que as consultas anteriores foram do caminho novo abandonado: o caminho de hoje
@@ -72,8 +72,8 @@ func (a *Agente) rodarFatos(ctx context.Context, p equipe.Pedido) (equipe.Respos
 		r.Texto = FraseFalhaSemConsulta
 		return r, nil
 	}
-	nomes, ok := a.nomesConhecidos(ctx, p.Quem, entrada)
-	t.conhecidos, t.semNomes = nomes, !ok
+	valores, ok := a.valoresConhecidos(ctx, p.Quem, entrada)
+	t.valores, t.semNomes = valores, !ok
 	r.Texto = t.compor(ctx, p, entrada, texto)
 	return r, nil
 }
@@ -132,23 +132,17 @@ func (t *turnoFatos) invalidar() {
 // sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
 func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) string {
 	resp, an := t.lerResposta(entrada)
-	var fora []string
+	var resolvidos, fora []string
 	if resp != nil {
-		fora = camposForaDoEsquema(entrada)
+		resolvidos, fora = camposDoEsquema(entrada)
 		t.evs = comLacunaDoEsquema(t.evs, fora)
 	}
 	pedidos, acervo := t.intencao(resp, entrada, livre)
-	pedidos = juntar(pedidos, fora)
-	if resp == nil && acervo {
-		if t.evs = semRecorte(t.evs); len(t.evs) == 0 {
-			anotarResponder(ctx, nil, 0, "acervo_sem_recorte")
-			return FraseAcervo
-		}
-	}
+	pedidos = juntar(juntar(pedidos, resolvidos), fora) // LerResposta descarta o nome fora da chave: aqui ele volta resolvido
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "mantida"
-		if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes), t.conhecidos...); !ok {
+		if ok, motivo := fatos.ConferirInterpretacao(*resp.Interpretacao, escolhidas(t.evs, resp.Fontes), t.valores...); !ok {
 			resp.Interpretacao, interpretacao = nil, "removida:"+motivo
 			an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: motivo})
 		}
@@ -158,10 +152,7 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 	semente := sementeDe(p.Mensagens)
 	texto, an2 := fatos.Compor(t.evs, resp, voc, fatos.Opcoes{Admin: p.Quem.Papel == sessao.Admin, Semente: semente,
 		Formatar: func(e fatos.Evidencia, campos []string) []fatos.Fato {
-			if len(campos) == 0 {
-				campos = pedidos
-			}
-			return fatos.Formatar(e, campos, voc, semente)
+			return fatos.Formatar(e, juntar(slices.Clone(campos), pedidos), voc, semente)
 		}})
 	anotarResponder(ctx, resp, len(t.evs), interpretacao)
 	logarAnotacoes(ctx, append(an, an2...))
@@ -174,13 +165,13 @@ func (t *turnoFatos) lerResposta(entrada []byte) (*fatos.Resposta, []fatos.Anota
 	if entrada == nil {
 		return nil, []fatos.Anotacao{{Motivo: "sem_responder"}}
 	}
-	r, an := fatos.LerResposta(entrada, t.evs, t.conhecidos...)
+	r, an := fatos.LerResposta(entrada, t.evs, t.valores...)
 	if r.Ato == "" {
 		return nil, append(an, fatos.Anotacao{Motivo: "responder_invalido"})
 	}
 	if t.semNomes && r.Interpretacao != nil {
 		r.Interpretacao = nil
-		an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: "nomes_indisponiveis"})
+		an = append(an, fatos.Anotacao{Motivo: "interpretacao_removida", Detalhe: "valores_indisponiveis"})
 	}
 	return &r, an
 }

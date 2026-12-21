@@ -29,3 +29,26 @@ func TestFatosNomes_InterpretacaoSemNomeContinua(t *testing.T) {
 		t.Fatalf("interpretação sem fato novo foi removida:\n%s", got)
 	}
 }
+
+// Segunda auditoria, valores conhecidos: um status que existe no tenant, mas não na evidência escolhida, não passa na
+// interpretação (c01 está "em andamento"); o status da própria evidência continua.
+func TestFatosValores_StatusForaDaEvidenciaSai(t *testing.T) {
+	a := novoAmbienteFatos(t)
+	got, _ := a.perguntar(t, a.admin, "como está a c01?", chamar(ListarRegistros.Nome, listarIDs("c01")),
+		responder(respFalsa{Ato: "responder", Fontes: []int{1}, Campos: []string{"status"},
+			Interpretacao: &interpFalsa{Tipo: "leitura", Texto: "a tarefa está aguardando perícia."}}))
+	semInterpretacao(t, got)
+	if strings.Contains(strings.ToLower(got), "perícia") || !strings.Contains(got, "em andamento") {
+		t.Fatalf("status fora da evidência passou ou o fato sumiu:\n%s", got)
+	}
+}
+
+func TestFatosValores_StatusDaEvidenciaContinua(t *testing.T) {
+	a := novoAmbienteFatos(t)
+	got, _ := a.perguntar(t, a.admin, "como está a c01?", chamar(ListarRegistros.Nome, listarIDs("c01")),
+		responder(respFalsa{Ato: "responder", Fontes: []int{1}, Campos: []string{"status"},
+			Interpretacao: &interpFalsa{Tipo: "leitura", Texto: "a tarefa segue em andamento, vale acompanhar."}}))
+	if !strings.Contains(got, "Leitura:") {
+		t.Fatalf("interpretação sustentada pela evidência foi removida:\n%s", got)
+	}
+}
