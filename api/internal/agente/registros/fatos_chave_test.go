@@ -26,8 +26,8 @@ func TestFatosLigado_PelaChave(t *testing.T) {
 		}
 	}
 	t.Setenv(chaveFatos, "todos")
-	if !fatosLigado(pgtype.UUID{}) {
-		t.Error("todos liga também o tenant sem id")
+	if fatosLigado(pgtype.UUID{}) {
+		t.Error("todos ligou o tenant sem id: tenant inválido sempre desliga")
 	}
 	t.Setenv(chaveFatos, "tenants:"+a.String())
 	if fatosLigado(pgtype.UUID{}) {

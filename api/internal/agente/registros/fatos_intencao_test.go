@@ -43,16 +43,25 @@ func TestFatosIntencao_SemPrazoComPrazoPreenchidoSaiAData(t *testing.T) {
 	}
 }
 
-func TestFatosIntencao_CampoInexistenteSoComRegistroDevolvido(t *testing.T) {
-	livre := "Sem informação: o campo CPF do cliente não existe nos registros do ClickUp."
-	out, _ := formatarIntencao(evItem("c09", "Tarefa c09", fatos.Campo{Estado: fatos.EstadoNulo}), livre)
-	if !strings.Contains(out, "cpf do cliente") || !strings.Contains(out, "não existe nos registros do ClickUp") {
-		t.Fatalf("com registro devolvido, sem a frase de campo inexistente: %q", out)
+// Auditoria, Alto 1: a frase do modelo de que um campo não existe não cria lacuna nem estado; só liga o acervo.
+func TestFatosIntencao_TextoDoModeloNaoCriaLacuna(t *testing.T) {
+	for _, livre := range []string{"O campo honorários não existe nesta tarefa.", "Sem informação: o campo CPF do cliente não existe nos registros do ClickUp."} {
+		evs := evItem("c09", "Tarefa c09", fatos.Campo{Estado: fatos.EstadoNulo})
+		campos, acervo := aplicarIntencao(evs, livre)
+		out, _ := formatarIntencao(evs, livre)
+		if len(evs[0].Lacunas) > 0 || len(evs[0].Itens[0].Campos) != 2 || len(campos) > 0 || !acervo || strings.Contains(out, "não existe") {
+			t.Fatalf("%q: lacunas=%v campos=%v pedidos=%v acervo=%v saída=%q", livre, evs[0].Lacunas, evs[0].Itens[0].Campos, campos, acervo, out)
+		}
 	}
-	oito := 8
-	contagem := []fatos.Evidencia{{N: 1, Tipo: fatos.TipoContagem, Total: &oito, Base: "historico"}}
-	if out, _ := formatarIntencao(contagem, livre); strings.Contains(out, "não existe") {
-		t.Fatalf("CPF inventado sem evidência com resultado virou fato: %q", out)
+}
+
+// Positivo: o campo que o próprio módulo declarou inexistente na evidência sai com a frase de campo inexistente.
+func TestFatosIntencao_LacunaDoModuloSaiComAFrase(t *testing.T) {
+	evs := evItem("c09", "Tarefa c09", fatos.Campo{Estado: fatos.EstadoNulo})
+	evs[0].Itens[0].Campos["etiquetas"] = fatos.Campo{Estado: fatos.EstadoInexistente}
+	evs[0].Lacunas = []fatos.Lacuna{{Classe: fatos.LacunaCampoInexistente, Campo: "etiquetas", ID: "c09"}}
+	if out, _ := formatarIntencao(evs, "A c09 não tem etiquetas."); !strings.Contains(out, "não existe") {
+		t.Fatalf("lacuna do módulo sem a frase: %q", out)
 	}
 }
 
