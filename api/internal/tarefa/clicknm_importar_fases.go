@@ -45,6 +45,11 @@ type cursorImportacao struct {
 	Meta   string `json:"meta,omitempty"`
 	// Tarefa é o último id externo de tarefa que a fase vinculos tratou (spec 096, item 8).
 	Tarefa string `json:"tarefa,omitempty"`
+	// BuscaDocs é o cursor da busca de Docs da página atual e Doc o último Doc feito nela (spec 096, fase docs).
+	BuscaDocs string `json:"buscaDocs,omitempty"`
+	Doc       string `json:"doc,omitempty"`
+	// Arquivados diz que a busca dos Docs ativos acabou e a fase percorre a dos arquivados.
+	Arquivados bool `json:"arquivados,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -80,6 +85,8 @@ type execucao struct {
 	membros []string
 	// metas são os goals do workspace (soltos e das pastas), lidos uma vez por rodada na fase de metas.
 	metas *metasDoClickUp
+	// docs é a página da busca de Docs lida nesta rodada, na fase docs.
+	docs *docsDoClickUp
 	// pasta é a porta da pasta do cliente (spec 096); nil não liga nada.
 	pasta PastaDoCliente
 	// indexar é importacoes.indexar_no_caco: só com ele algo vai para a memória do Caco.

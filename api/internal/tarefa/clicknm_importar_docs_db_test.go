@@ -1,0 +1,182 @@
+package tarefa
+
+import (
+	"context"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// pastaFalsa é a porta da controladoria nos testes da fase de Docs: anota o que foi para cada pasta e para a memória.
+type pastaFalsa struct {
+	mu        sync.Mutex
+	anexos    map[pgtype.UUID][]AnexoDaPasta
+	memorias  []MemoriaDaPasta
+	autorizar bool
+}
+
+func (p *pastaFalsa) Identificar(context.Context, pgtype.UUID, CandidatoPasta) (IdentificacaoPasta, error) {
+	return IdentificacaoPasta{}, nil
+}
+
+func (p *pastaFalsa) CriarPastaImportada(context.Context, pgtype.UUID, AutorPasta, string) (pgtype.UUID, string, error) {
+	return pgtype.UUID{}, "", nil
+}
+
+func (p *pastaFalsa) AnexarNaPasta(_ context.Context, _, cliente pgtype.UUID, _ AutorPasta, as []AnexoDaPasta) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.anexos[cliente] = append(p.anexos[cliente], as...)
+	return len(as), nil
+}
+
+func (p *pastaFalsa) Autorizado(context.Context, pgtype.UUID, pgtype.UUID) (bool, error) {
+	return p.autorizar, nil
+}
+
+func (p *pastaFalsa) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPasta, m MemoriaDaPasta) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.memorias = append(p.memorias, m)
+	return nil
+}
+
+// cenarioDocs liga uma tarefa da lista 9101 (mapeada) ao cliente do escritório e prepara a execução com a porta falsa.
+func cenarioDocs(t *testing.T, pool *pgxpool.Pool, srv *clickupteste.Servidor) (cenarioImportacao, *execucao, *pastaFalsa) {
+	t.Helper()
+	c := novoCenarioImportacao(t, pool, srv)
+	r := criar(t, db.New(pool), c.escritorio, db.CriarTarefaParams{ClienteID: c.cliente})
+	if _, err := pool.Exec(t.Context(), `UPDATE tarefas SET lista_id = $3 WHERE tenant_id = $1 AND id = $2`,
+		c.tenant, r.ID, c.lista); err != nil {
+		t.Fatal(err)
+	}
+	p := &pastaFalsa{anexos: map[pgtype.UUID][]AnexoDaPasta{}, autorizar: true}
+	e := c.execucao(pool)
+	e.pasta = p
+	return c, e, p
+}
+
+func contarMapa(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, tipo string) int {
+	t.Helper()
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM importacoes_mapa WHERE tenant_id = $1 AND tipo = $2`,
+		tenant, tipo).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	return n
+}
+
+// Página de Doc de lista ligada a um cliente vai à pasta dele; o Doc do espaço conta como sem cliente; rodar de novo
+// não duplica nada (mapa, mídias nem pasta).
+func TestImportarDocsPastaSemClienteERepeticao(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
+	rodarFase(t, e, faseDocs, importarDocs)
+
+	naPasta := p.anexos[c.cliente]
+	if len(naPasta) != 3 || naPasta[0].Nome != "Petição inicial · Fatos.md" || naPasta[1].Nome != "Petição inicial · Provas.md" {
+		t.Fatalf("pasta do cliente = %+v, quer as duas páginas do Doc da lista e a do arquivado", naPasta)
+	}
+	if len(p.anexos) != 1 {
+		t.Fatalf("pastas tocadas = %d, quer só a do cliente", len(p.anexos))
+	}
+	if len(p.memorias) != 0 {
+		t.Fatal("memória do Caco recebeu página sem indexar_no_caco")
+	}
+	if got := e.relatorio.Vinculos.DocsNaPasta; got != 2 {
+		t.Errorf("docsNaPasta = %d, quer 2", got)
+	}
+	if got := e.relatorio.Vinculos.DocsSemCliente; got != 1 {
+		t.Errorf("docsSemCliente = %d, quer 1", got)
+	}
+	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 4 {
+		t.Fatalf("páginas no mapa = %d, quer 4", n)
+	}
+	var mime string
+	if err := pool.QueryRow(t.Context(), `SELECT m.mime FROM importacoes_mapa i JOIN midias m ON m.id = i.id_interno
+		WHERE i.tenant_id = $1 AND i.tipo = 'pagina_doc' AND i.id_externo = $2`, c.tenant, clickupteste.PaginaDaLista).Scan(&mime); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.HasPrefix(mime, "text/plain") {
+		t.Errorf("mime da página = %q", mime)
+	}
+
+	e2 := c.execucao(pool)
+	e2.pasta = p
+	rodarFase(t, e2, faseDocs, importarDocs)
+	if n := contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc); n != 4 {
+		t.Fatalf("páginas no mapa depois de repetir = %d, quer 4", n)
+	}
+	if n := contarMapa(t, pool, c.tenant, tipoMapaDoc); n != 3 {
+		t.Fatalf("docs no mapa = %d, quer 3", n)
+	}
+	if len(p.anexos[c.cliente]) != 3 {
+		t.Fatalf("pasta depois de repetir = %d anexos, quer 3", len(p.anexos[c.cliente]))
+	}
+}
+
+// Com indexar_no_caco a página vai à memória: a do cliente com o cliente, a do espaço como material interno.
+func TestImportarDocsIndexaNoCaco(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
+	e.indexar = true
+	rodarFase(t, e, faseDocs, importarDocs)
+	if len(p.memorias) != 4 {
+		t.Fatalf("memórias = %d, quer 4", len(p.memorias))
+	}
+	if p.memorias[0].ClienteID != c.cliente || p.memorias[2].ClienteID.Valid {
+		t.Errorf("memórias = %+v", p.memorias)
+	}
+}
+
+// Sem a API v3 de Docs no plano, a fase registra a falha doc e termina sem erro.
+func TestImportarDocsSemAPI(t *testing.T) {
+	pool := testebanco.Pool(t)
+	srv := clickupteste.Novo(t)
+	srv.SemDocs()
+	_, e, p := cenarioDocs(t, pool, srv)
+	rodarFase(t, e, faseDocs, importarDocs)
+	if len(e.relatorio.Falhas) != 1 || e.relatorio.Falhas[0].Tipo != tipoMapaDoc {
+		t.Fatalf("falhas = %+v, quer uma de doc", e.relatorio.Falhas)
+	}
+	if len(p.anexos) != 0 {
+		t.Fatal("pasta recebeu anexo sem a API")
+	}
+}
+
+// O Doc arquivado no ClickUp entra pela segunda busca (archived=true), com a página arquivada, e vai à pasta do
+// cliente da lista; rodar de novo não o duplica.
+func TestImportarDocsArquivado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c, e, p := cenarioDocs(t, pool, clickupteste.Novo(t))
+	rodarFase(t, e, faseDocs, importarDocs)
+	if !e.cursor.Arquivados {
+		t.Fatal("a fase acabou sem passar pela busca dos arquivados")
+	}
+	var n int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM importacoes_mapa WHERE tenant_id = $1
+		AND ((tipo = 'doc' AND id_externo = $2) OR (tipo = 'pagina_doc' AND id_externo = $3))`,
+		c.tenant, clickupteste.DocArquivado, clickupteste.PaginaArquivada).Scan(&n); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Fatalf("doc e página arquivados no mapa = %d, quer 2", n)
+	}
+	naPasta := p.anexos[c.cliente]
+	if naPasta[len(naPasta)-1].Nome != "Acordo antigo · Termos.md" {
+		t.Fatalf("pasta = %+v, quer a página do Doc arquivado por último", naPasta)
+	}
+	e2 := c.execucao(pool)
+	e2.pasta = p
+	rodarFase(t, e2, faseDocs, importarDocs)
+	if len(p.anexos[c.cliente]) != len(naPasta) {
+		t.Fatalf("repetir pôs %d anexos na pasta, quer %d", len(p.anexos[c.cliente]), len(naPasta))
+	}
+}
