@@ -9,6 +9,7 @@ import { AbaFinanceiro } from "./aba-financeiro";
 import { AbaMinutoNM } from "./aba-minutonm";
 import { AbaProcessos } from "./aba-processos";
 import { AbaProducaoJuridica } from "./aba-producao-juridica";
+import { AbaTarefas } from "./aba-tarefas";
 import { AbaWhatsApp } from "./aba-whatsapp";
 import { DadosPessoais } from "./dados-pessoais";
 import type { DaRota } from "./da-rota";
@@ -19,6 +20,7 @@ export const ABAS = [
   "Dados pessoais",
   "Processos",
   "Agenda",
+  "Tarefas",
   "Produção Jurídica",
   "Financeiro",
   "WhatsApp",
@@ -101,6 +103,8 @@ function Conteudo({
       return (
         <AbaAgenda pastaId={pasta.id} aoAbrirAudiencia={r.aoAbrirAudiencia} />
       );
+    case "Tarefas":
+      return <AbaTarefas pastaId={pasta.id} />;
     case "Financeiro":
       return <AbaFinanceiro pastaId={pasta.id} />;
     case "WhatsApp":
