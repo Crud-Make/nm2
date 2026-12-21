@@ -17,7 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// errFatosInterno é a falha do próprio caminho novo (composição): quem chama volta ao caminho de hoje.
+// errFatosInterno é a falha do próprio caminho novo (um pânico em qualquer ponto dele): quem chama volta ao caminho de hoje.
 var errFatosInterno = errors.New("registros: falha interna do caminho dos fatos")
 
 // turnoFatos é o que o caminho novo guarda num pedido: só evidências, nunca tenant (vem de p.Quem).
@@ -25,9 +25,26 @@ type turnoFatos struct {
 	evs []fatos.Evidencia
 }
 
+// motivoAbandonado marca, na auditoria, que as consultas anteriores foram do caminho novo abandonado: o caminho de hoje
+// refaz o pedido e grava as dele, e a auditoria precisa distinguir as duas.
+const motivoAbandonado = "fatos_abandonado:caminho_antigo"
+
 // responderFatos é o caminho da decisão 036: o modelo consulta e chama responder; os fatos, a recusa e o rodapé são
-// escritos pelo código a partir das evidências. Erro do modelo volta como hoje; erro interno é errFatosInterno.
-func (a *Agente) responderFatos(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+// escritos pelo código a partir das evidências. Erro do modelo volta como hoje; um pânico em qualquer ponto do
+// caminho novo (laço, evidência, rastreio, intenção, composição) vira errFatosInterno, auditado como abandonado.
+func (a *Agente) responderFatos(ctx context.Context, p equipe.Pedido) (r equipe.Resposta, err error) {
+	defer func() {
+		if x := recover(); x != nil {
+			r, err = equipe.Resposta{}, fmt.Errorf("%w: pânico (%T)", errFatosInterno, x) // o valor pode ter dado: só o tipo
+		}
+		if errors.Is(err, errFatosInterno) {
+			equipe.Anotar(ctx, equipe.Registro{Ferramenta: fatos.FerramentaResponder.Nome, Resultado: equipe.ResultadoErro, Motivo: motivoAbandonado})
+		}
+	}()
+	return a.rodarFatos(ctx, p)
+}
+
+func (a *Agente) rodarFatos(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	ctx, cancelar := context.WithTimeout(ctx, equipe.Timeout)
 	defer cancelar()
 	t := &turnoFatos{}
@@ -54,8 +71,8 @@ func (a *Agente) responderFatos(ctx context.Context, p equipe.Pedido) (equipe.Re
 		r.Texto = FraseFalhaSemConsulta
 		return r, nil
 	}
-	r.Texto, err = t.compor(ctx, p, entrada, texto)
-	return r, err
+	r.Texto = t.compor(ctx, p, entrada, texto)
+	return r, nil
 }
 
 // chamadorFatos roda as ferramentas como o chamador de hoje (validação e auditoria em Chamar, repetição idêntica
@@ -108,16 +125,17 @@ func (t *turnoFatos) invalidar() {
 	}
 }
 
-// compor lê o responder, confere a interpretação e escreve o texto; um pânico da composição vira errFatosInterno. No
-// fallback, livre (o texto que o modelo escreveu sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
-func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) (texto string, err error) {
-	defer func() {
-		if x := recover(); x != nil {
-			err = fmt.Errorf("%w: pânico na composição (%T)", errFatosInterno, x) // o valor do pânico pode ter dado: só o tipo
-		}
-	}()
+// compor lê o responder, confere a interpretação e escreve o texto. No fallback, livre (o texto que o modelo escreveu
+// sem chamar responder) só diz o que foi pedido (fatos_intencao.go).
+func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte, livre string) string {
 	resp, an := t.lerResposta(entrada)
 	pedidos, acervo := t.intencao(resp, entrada, livre)
+	if resp == nil && acervo {
+		if t.evs = semRecorte(t.evs); len(t.evs) == 0 {
+			anotarResponder(ctx, nil, 0, "acervo_sem_recorte")
+			return FraseAcervo
+		}
+	}
 	interpretacao := "ausente"
 	if resp != nil && resp.Interpretacao != nil {
 		interpretacao = "mantida"
@@ -138,7 +156,7 @@ func (t *turnoFatos) compor(ctx context.Context, p equipe.Pedido, entrada []byte
 		}})
 	anotarResponder(ctx, resp, len(t.evs), interpretacao)
 	logarAnotacoes(ctx, append(an, an2...))
-	return texto, nil
+	return texto
 }
 
 // intencao: sem responder, ou com responder sem campos, o texto do modelo (o livre ou o da interpretação crua, que

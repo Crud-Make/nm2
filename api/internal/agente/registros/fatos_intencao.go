@@ -1,7 +1,6 @@
 package registros
 
 import (
-	"maps"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,7 +12,7 @@ import (
 // fato (decisão 036, condição 1). O estado de cada campo continua vindo da evidência.
 type intencao struct {
 	campos       []string // chaves de Item.Campos do vocabulário, na ordem em que aparecem
-	inexistentes []string // nomes fora do vocabulário que o modelo disse não existir, ainda não provados
+	inexistentes []string // nomes fora do vocabulário que o modelo disse não existir: só ligam o aviso do acervo
 	acervo       bool
 }
 
@@ -133,51 +132,6 @@ func nomeIgual(chave string, n fatos.Nome, nome string) bool {
 	return normalizar(chave) == nome || normalizar(n.Singular) == nome || normalizar(n.Plural) == nome
 }
 
-// provarInexistentes: um nome que o modelo disse não existir só vira campo inexistente com um registro devolvido a
-// que ele se refira (o único devolvido, ou o citado pelo ID) e sem aparecer em título nenhum (título é dado da origem
-// e pode ser injeção). Marca o estado no item e a lacuna na evidência; devolve os nomes provados.
-func provarInexistentes(evs []fatos.Evidencia, nomes []string, texto string) []string {
-	ts := tokensDe(normalizar(texto))
-	var provados []string
-	for _, bruto := range nomes {
-		nome := ecoado(bruto, "pedido")
-		i, j := registroCitado(evs, ts)
-		if i < 0 || emTitulo(evs, bruto) {
-			continue
-		}
-		it := &evs[i].Itens[j]
-		it.Campos = maps.Clone(it.Campos) // o mapa pode ser o mesmo de outra evidência: não mexer no de lá
-		if it.Campos == nil {
-			it.Campos = map[string]fatos.Campo{}
-		}
-		it.Campos[nome] = fatos.Campo{Estado: fatos.EstadoInexistente}
-		evs[i].Lacunas = append(slices.Clone(evs[i].Lacunas), fatos.Lacuna{Classe: fatos.LacunaCampoInexistente, Campo: nome, ID: it.ID})
-		provados = append(provados, nome)
-	}
-	return provados
-}
-
-// registroCitado acha o item a que o texto se refere entre as evidências com resultado: o citado pelo ID ou, sem ID
-// citado, o único item devolvido no turno. (-1, -1) quando não há como saber.
-func registroCitado(evs []fatos.Evidencia, ts []string) (int, int) {
-	ei, ej, itens := -1, -1, 0
-	for i, e := range evs {
-		if e.Recusa != nil || e.Tipo != fatos.TipoLista {
-			continue
-		}
-		for j, it := range e.Itens {
-			if slices.Contains(ts, normalizar(it.ID)) {
-				return i, j
-			}
-			ei, ej, itens = i, j, itens+1
-		}
-	}
-	if itens != 1 {
-		return -1, -1
-	}
-	return ei, ej
-}
-
 // emTitulo: o nome aparece no título de algum item devolvido; o texto do modelo pode só estar repetindo o título.
 func emTitulo(evs []fatos.Evidencia, nome string) bool {
 	return slices.ContainsFunc(evs, func(e fatos.Evidencia) bool {
@@ -187,10 +141,21 @@ func emTitulo(evs []fatos.Evidencia, nome string) bool {
 	})
 }
 
-// aplicarIntencao prepara o fallback: prova os campos inexistentes e devolve os campos pedidos para o Formatar e se
-// o aviso do acervo entra.
+// aplicarIntencao prepara o fallback: devolve os campos pedidos para o Formatar e se o aviso do acervo entra. O texto
+// do modelo nunca cria lacuna nem estado (decisão 036, condição 1): o nome fora do vocabulário que ele disse não
+// existir só liga o aviso, e a frase de campo inexistente sai apenas do que o módulo declarou na evidência. Nome que
+// está num título não liga nada: o modelo pode estar só repetindo o título, que é dado da origem e pode ser injeção.
 func aplicarIntencao(evs []fatos.Evidencia, texto string) ([]string, bool) {
 	in := intencaoDe(texto)
-	provados := provarInexistentes(evs, in.inexistentes, texto)
-	return juntar(in.campos, provados), in.acervo || len(provados) > 0
+	semTitulo := slices.ContainsFunc(in.inexistentes, func(n string) bool { return !emTitulo(evs, n) })
+	return in.campos, in.acervo || semTitulo
+}
+
+// semRecorte: no fallback com o modelo remetendo ao acervo (o registro não tem o recorte pedido), a contagem ou a
+// lista sem nenhum filtro nem agrupamento não responde ao recorte e não é mostrada (45#41: o total geral saía como
+// resposta a "quantas tratam de auxílio-doença?").
+func semRecorte(evs []fatos.Evidencia) []fatos.Evidencia {
+	return slices.DeleteFunc(slices.Clone(evs), func(e fatos.Evidencia) bool {
+		return e.Recusa == nil && (e.Tipo == fatos.TipoContagem || e.Tipo == fatos.TipoLista) && len(e.Filtros) == 0 && e.Agrupamento == ""
+	})
 }
