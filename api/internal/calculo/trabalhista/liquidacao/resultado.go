@@ -60,7 +60,7 @@ type INSSDaCompetencia struct {
 	Tabela      string   // fonte da tabela usada
 }
 
-// IRRFDoRRA é uma conta do RRA (art. 12-A): a normal e a do 13º, à parte.
+// IRRFDoRRA é uma conta do IRRF: RRA dos anos anteriores (art. 12-A) ou tabela mensal do ano do pagamento, 13º à parte.
 type IRRFDoRRA struct {
 	Rotulo      string
 	Meses       int
@@ -69,6 +69,7 @@ type IRRFDoRRA struct {
 	Honorarios  *big.Rat // parte proporcional dos honorários contratuais
 	Dependentes *big.Rat // dedução por dependente × meses
 	Base        *big.Rat
+	Reducao     *big.Rat // redução da Lei 15.270/2025 (só na tabela mensal, desde 2026)
 	Imposto     *big.Rat
 	Tabela      string
 }
