@@ -2253,3 +2253,36 @@ que é uma feature nova e depende de autorização.
 - Pedir delegacia acima de 100 km. A resposta deve encaminhar para análise individual, sem valor.
 - Pedir um rascunho de proposta ao cliente. O texto não pode ter mínimo nem margem.
 - Confirmar que a fonte não aparece para ligar a agente de atendimento.
+
+## 35. Bases de conhecimento suspensas; rascunho do CACO-IO-v1 guardado para retomar (21/12/2026)
+
+Não faz parte da spec 094. O Thiago suspendeu por um tempo a preparação das bases para avaliar o CACO funcionando no NM
+One. A ordem dele é: não alterar código, não indexar e não rodar testes técnicos.
+
+**Situação das bases:**
+
+| Base | Situação | Arquivo (fora do repositório) |
+|---|---|---|
+| CACO-IF-v1, Inteligência do fundador | aprovada; indexação com o Tiago (seção 33) | `CACO-IF-v1-Inteligencia-do-Fundador.md` |
+| CACO-IC-v1, honorários | aprovada; processamento externo autorizado; indexação e validação de sigilo com o Tiago (seção 34) | `CACO-IC-v1-Honorarios-Advocacia.md` |
+| CACO-IO-v1, Inteligência operacional | **rascunho, não aprovado, suspenso** | `CACO-IO-v1-Inteligencia-Operacional-RASCUNHO.md` |
+
+**Dados do rascunho do CACO-IO-v1:**
+- 26.199 bytes, 46 trechos.
+- MD5 `5a77085bc7635176b61559fbde987890`.
+- SHA256 `4894bc03b2abbb5b0a45245c8cfd1219d587720ee1150ab128940591f15833d4`.
+- O Thiago recebeu o arquivo nesta sessão. Ele não está no repositório, porque tem nomes e atribuições da equipe. Para
+  retomar, o arquivo deve ser reenviado: a pasta temporária da sessão não é durável.
+- Fonte: *Manual de Inteligência Estratégica* v1.0, de 19/12/2026, capítulos de geral interno, mais as definições do
+  Thiago de 21/12/2026: atribuições da equipe, o CACO como primeiro filtro, a ordem de encaminhamento, a distribuição de
+  responsabilidades pela Leiliane e a regra de urgência sem responsável.
+- **Não indexar** enquanto o rascunho não for aprovado. Nada de processamento externo deste arquivo está autorizado ainda.
+
+**Lacunas em aberto, sem resposta presumida:**
+- substitutos, supervisores e alçadas de cada pessoa;
+- as demais competências da Leiliane e o estágio da integração dela;
+- quem responde por marketing e por tecnologia;
+- o que conta como urgência jurídica e por qual canal se aciona o fundador;
+- outras decisões reservadas ao fundador;
+- horário e calendário em vigor;
+- quais fluxos propostos do manual já são prática.
