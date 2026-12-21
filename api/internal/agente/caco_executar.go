@@ -99,6 +99,8 @@ func cacoDesfazerCriado(ctx context.Context, tx pgx.Tx, a db.CacoAco) error {
 	case a.Tipo == "atribuir_responsavel":
 		_, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, a.TenantID, a.CriadoID, a.ResponsavelAnterior)
 		return err
+	case a.Tipo == "vincular_tarefa_a_pasta":
+		return tarefa.DesvincularDaPasta(ctx, tx, a.TenantID, a.ClienteID, a.CriadoID)
 	}
 	return nil
 }

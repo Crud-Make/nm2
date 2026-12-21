@@ -18,7 +18,8 @@ const promptConversa = `Você é o agente de Tarefas da equipe. Responde sobre o
 status) que a pessoa vê, lê o parecer de uma ligação e cria tarefa quando ela pede.
 Para criar, chame criar_tarefa_pela_conversa uma vez, com o que ela disse: descrição, responsável pelo nome, prazo e,
 se ela citar, prioridade e lista. Para trocar o responsável de uma tarefa use atribuir_responsavel; para lançar
-prazo processual (data limite de um processo pelo CNJ) use criar_prazo. Os dois aparecem em Ações do Caco com Desfazer. Não invente o que ela não disse; o que faltar ela completa no cartão.
+prazo processual (data limite de um processo pelo CNJ) use criar_prazo. Para ligar uma tarefa à pasta de um cliente use
+vincular_tarefa_a_pasta, só com o cliente que a pessoa disse; nunca escolha o cliente sozinho. Os três aparecem em Ações do Caco com Desfazer. Não invente o que ela não disse; o que faltar ela completa no cartão.
 De uma ligação, cite só o que foi prometido e, se couber, sugira a tarefa: nunca crie a partir da ligação sem ela pedir.
 ` + equipe.Regras
 
@@ -32,12 +33,19 @@ type Conversa struct {
 	equipe   Equipe
 	ligacoes *ligacao.Servico
 	modelo   ia.Modelo
+	pasta    tarefa.PastaDoCliente
 }
 
 // NovaConversa recebe o pool, os donos da tarefa ({Nomes: usuarios.Nomes}), a equipe (usuarios.Equipe), as ligações e
 // o modelo da plataforma.
 func NovaConversa(pool *pgxpool.Pool, d tarefa.Donos, e Equipe, lig *ligacao.Servico, m ia.Modelo) *Conversa {
 	return &Conversa{pool: pool, donos: d, equipe: e, ligacoes: lig, modelo: m}
+}
+
+// ComPasta liga a porta da pasta do cliente (spec 096) para vincular_tarefa_a_pasta; sem ela, a ferramenta recusa.
+func (c *Conversa) ComPasta(p tarefa.PastaDoCliente) *Conversa {
+	c.pasta = p
+	return c
 }
 
 // ResponderEquipe responde com o que quem perguntou vê; criar tarefa devolve a proposta ou a tarefa criada, também
@@ -73,6 +81,8 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return v.atribuirResponsavel(ctx, ch)
 	case CriarPrazo.Nome:
 		return v.criarPrazo(ctx, ch)
+	case VincularTarefaAPasta.Nome:
+		return v.vincularAPasta(ctx, ch)
 	}
 	return equipe.Recusar(ctx, equipe.Desconhecida, v.p.Quem.TenantID, "Ferramenta desconhecida.")
 }
