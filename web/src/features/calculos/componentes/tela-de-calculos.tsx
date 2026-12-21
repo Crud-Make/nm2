@@ -10,36 +10,66 @@ import { PlanilhaDeCalculo } from "./planilha/planilha-de-calculo";
  * O setor de Cálculos, dividido por ramo do direito. O que ainda não foi construído aparece
  * dito com todas as letras: conta jurídica que ninguém conferiu vira valor errado em petição.
  */
-type Aba = "prazos" | "previdenciario" | "civel" | "familia" | "planilha";
+type Aba = "prazos" | "previdenciario" | "civel" | "familia" | "criminal" | "planilha";
 
 const ABAS: { aba: Aba; rotulo: string }[] = [
   { aba: "prazos", rotulo: "Prazos" },
   { aba: "previdenciario", rotulo: "Previdenciário" },
   { aba: "civel", rotulo: "Cível" },
   { aba: "familia", rotulo: "Família" },
+  { aba: "criminal", rotulo: "Criminal" },
   { aba: "planilha", rotulo: "Planilha de cálculo" },
 ];
 
-type Area = { titulo: string; tipo: string; naPlanilha: string; previstas: string[] };
+type Conta = { tipo: string; nome: string; descricao: string };
+type Area = { titulo: string; contas: Conta[]; previstas: string[] };
 
 // o que já calcula vai para a planilha, no tipo certo; o resto segue dito como não construído
 const CIVEL: Area = {
   titulo: "Cível",
-  tipo: "civel_atualizacao",
-  naPlanilha:
-    "Atualização de débito judicial por parcela: correção, juros (Lei 14.905/2024 e regra anterior), pagamentos parciais, honorários e multa e honorários do art. 523.",
+  contas: [
+    {
+      tipo: "civel_atualizacao",
+      nome: "Atualização de débito judicial",
+      descricao:
+        "Atualização de débito judicial por parcela: correção, juros (Lei 14.905/2024 e regra anterior), pagamentos parciais, honorários e multa e honorários do art. 523.",
+    },
+  ],
   previstas: [],
 };
 const FAMILIA: Area = {
   titulo: "Família",
-  tipo: "alimentos_atrasados",
-  naPlanilha:
-    "Atrasados de alimentos: prestações devidas e pagas, prescrição, imputação dos pagamentos e separação entre rito da prisão e da penhora.",
+  contas: [
+    {
+      tipo: "alimentos_atrasados",
+      nome: "Atrasados de alimentos",
+      descricao:
+        "Atrasados de alimentos: prestações devidas e pagas, prescrição, imputação dos pagamentos e separação entre rito da prisão e da penhora.",
+    },
+  ],
   previstas: [
     "Pensão alimentícia — percentual, valor fixo ou salário mínimo",
     "Rateio de despesas extraordinárias",
     "Revisional — majoração e redução",
   ],
+};
+const CRIMINAL: Area = {
+  titulo: "Criminal",
+  contas: [
+    {
+      tipo: "criminal_execucao",
+      nome: "Execução da pena",
+      descricao:
+        "Execução da pena: pena unificada, detração, remição, datas de progressão, livramento condicional, saída temporária e término, e o efeito da falta grave.",
+    },
+    {
+      tipo: "criminal_prescricao",
+      nome: "Prescrição",
+      descricao:
+        "Prescrição: prazo da abstrata, retroativa, intercorrente e executória entre os marcos, com a situação e a próxima data.",
+    },
+  ],
+  previstas: ["Dosimetria da pena"],
 };
 
 export function TelaDeCalculos() {
@@ -71,6 +101,7 @@ export function TelaDeCalculos() {
         {aba === "previdenciario" && <AtrasadosPrevidenciarios />}
         {aba === "civel" && <NaPlanilha area={CIVEL} aoAbrir={abrirNaPlanilha} />}
         {aba === "familia" && <NaPlanilha area={FAMILIA} aoAbrir={abrirNaPlanilha} />}
+        {aba === "criminal" && <NaPlanilha area={CRIMINAL} aoAbrir={abrirNaPlanilha} />}
         {aba === "planilha" && <PlanilhaDeCalculo key={tipoInicial} tipoInicial={tipoInicial} />}
       </div>
     </div>
@@ -81,10 +112,15 @@ function NaPlanilha({ area, aoAbrir }: { area: Area; aoAbrir: (tipo: string) => 
   return (
     <div className="space-y-3 rounded-lg border bg-card p-6">
       <h3 className="text-sm font-semibold">{area.titulo}</h3>
-      <p className="text-sm">{area.naPlanilha}</p>
-      <Button variante="contorno" className="h-8" onClick={() => aoAbrir(area.tipo)}>
-        Abrir na planilha de cálculo
-      </Button>
+      {area.contas.map((c) => (
+        <div key={c.tipo} className="space-y-2">
+          <p className="text-sm">{c.descricao}</p>
+          <Button variante="contorno" className="h-8" onClick={() => aoAbrir(c.tipo)}>
+            Abrir na planilha de cálculo
+            {area.contas.length > 1 && <span className="sr-only">: {c.nome}</span>}
+          </Button>
+        </div>
+      ))}
       {area.previstas.length > 0 && (
         <>
           <p className="pt-2 text-xs text-muted-foreground">

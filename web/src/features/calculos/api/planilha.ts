@@ -30,6 +30,8 @@ const CALCULAVEIS: readonly TipoCalculavel[] = [
   "previdenciario_atrasados",
   "alimentos_atrasados",
   "civel_atualizacao",
+  "criminal_execucao",
+  "criminal_prescricao",
 ];
 
 export function tipoCalculavel(tipo: string): TipoCalculavel | null {

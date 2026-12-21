@@ -47,7 +47,9 @@ describe("PlanilhaDeCalculo, formulário", () => {
     expect(screen.getByLabelText<HTMLInputElement>(/^RMI/).value).toBe("1.412,00");
     expect(screen.getByLabelText<HTMLInputElement>("Incluir 13º").checked).toBe(true);
     expect(screen.getByText("Res. CJF 990/2026")).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Valor \(R\$\) \(linha 2\)/).value).toBe("100,00");
+    expect(screen.getByLabelText<HTMLInputElement>(/^Valor \(R\$\) \(linha 2\)/).value).toBe(
+      "100,00",
+    );
     expect(screen.getByText(/em conferência: ainda sem gabarito/)).toBeTruthy();
     expect(screen.getByText(/o último mês importado é 10\/2026/)).toBeTruthy();
     expect(screen.getByLabelText("Observações")).toBeTruthy();
@@ -80,9 +82,9 @@ describe("PlanilhaDeCalculo, formulário", () => {
     montar(calculaCom(() => HttpResponse.json(problema, { status: 422 })));
     await preencherECalcular();
     const erro = await screen.findByText("Valor acima da RMI.");
-    expect(screen.getByLabelText(/^Valor \(R\$\) \(linha 2\)/).getAttribute("aria-describedby")).toBe(
-      erro.id,
-    );
+    expect(
+      screen.getByLabelText(/^Valor \(R\$\) \(linha 2\)/).getAttribute("aria-describedby"),
+    ).toBe(erro.id);
   });
 
   it("422 com faltando diz o mês que falta e até quando dá para calcular", async () => {

@@ -10100,7 +10100,7 @@ paths:
               additionalProperties: false
               required: [tipo, formulario]
               properties:
-                tipo: { type: string, enum: [previdenciario_atrasados, alimentos_atrasados, civel_atualizacao], description: "criminal e trabalhista entram nas etapas 3 e 4 da spec 094" }
+                tipo: { type: string, enum: [previdenciario_atrasados, alimentos_atrasados, civel_atualizacao, criminal_execucao, criminal_prescricao], description: "o trabalhista entra na etapa 4 da spec 094" }
                 formulario: { type: object, additionalProperties: true, description: "valores pela chave de cada campo do catálogo; moeda e decimal como texto com ponto (\"1234.56\"), data AAAA-MM-DD, mês AAAA-MM, lista como array de objetos" }
                 observacoes: { type: [string, "null"], maxLength: 4000 }
                 ajustesDoCaco: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/AjusteDoCaco" }, description: "o que o Caco mudou no formulário por causa das observações (cenário 9)" }

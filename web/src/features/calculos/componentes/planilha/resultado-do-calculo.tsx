@@ -1,6 +1,7 @@
 import type { Calculo, ResultadoCalculo } from "../../api/planilha";
 import { dataBr, ehNumero, mesBr, numeroDaApi, valorDoCalculo } from "../../formatacao";
 import { AcoesDoCalculo } from "./acoes-do-calculo";
+import { LinhaDeStatus, ehLinhaDeStatus } from "./status-do-resultado";
 import { TabelaDoCalculo } from "./tabela-do-calculo";
 
 type Props = { calculo: Calculo; aoRefazer: () => void };
@@ -45,10 +46,14 @@ export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
 }
 
 function Resumo({ resultado: r }: { resultado: ResultadoCalculo }) {
-  const destaque = r.resumo.find((x) => x.destaque === true);
-  const demais = r.resumo.filter((x) => x !== destaque);
+  const destaque = r.resumo.find((x) => x.destaque === true && !ehLinhaDeStatus(x));
+  const status = r.resumo.filter(ehLinhaDeStatus);
+  const demais = r.resumo.filter((x) => x !== destaque && !ehLinhaDeStatus(x));
   return (
     <div className="space-y-3">
+      {status.map((x) => (
+        <LinhaDeStatus key={x.chave} item={x} />
+      ))}
       {destaque !== undefined && (
         <div className="border-l-2 border-canal-acento pl-3">
           <p className="text-xs text-muted-foreground">{destaque.rotulo}</p>
