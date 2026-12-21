@@ -107,6 +107,9 @@ func camposCitados(ts []string) []string {
 // chaveDoCampo diz se o nome normalizado é do vocabulário (campo, dimensão, ID ou título) e devolve a chave de
 // Item.Campos dele; dimensão sem campo de mesmo nome, ID e título voltam com chave vazia.
 func chaveDoCampo(nome string) (string, bool) {
+	if k, ok := sinonimosDeCampo[nome]; ok {
+		return k, true
+	}
 	if slices.ContainsFunc(camposDoItem, func(c string) bool { return normalizar(c) == nome }) {
 		return "", true
 	}
@@ -127,6 +130,12 @@ func chaveDoCampo(nome string) (string, bool) {
 	}
 	return "", false
 }
+
+// sinonimosDeCampo: nomes usuais de um campo real (já normalizados). Sem eles, só a identificação sairia e o valor
+// pedido ficaria escondido (auditoria 3, ALTO 1).
+var sinonimosDeCampo = map[string]string{"vencimento": "prazo", "data de vencimento": "prazo", "prazo final": "prazo",
+	"data de entrega": "prazo", "data limite": "prazo", "dono": "responsaveis", "donos": "responsaveis",
+	"encarregado": "responsaveis", "responsaveis tecnicos": "responsaveis", "responsavel tecnico": "responsaveis"}
 
 func nomeIgual(chave string, n fatos.Nome, nome string) bool {
 	return normalizar(chave) == nome || normalizar(n.Singular) == nome || normalizar(n.Plural) == nome

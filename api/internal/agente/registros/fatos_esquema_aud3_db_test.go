@@ -5,17 +5,17 @@ import (
 	"testing"
 )
 
-// ALTO 1: sinônimo de campo real não vira campo inexistente. Desde o B2 da rodada 4 (R3#1), nenhum campo resolvido
-// mostra só a identificação com a frase neutra, que lista os campos reais: nunca a ficha inteira.
+// ALTO 1: sinônimo de campo real não esconde o valor nem vira campo inexistente (resolve pelo sinonimosDeCampo).
 func TestFatosEsquema_SinonimoNaoEscondeValor(t *testing.T) {
 	a := novoAmbienteFatos(t)
-	for _, campo := range []string{"vencimento", "prazo final", "data de entrega", "dono", "responsáveis técnicos"} {
+	casos := map[string]string{"vencimento": "10/03/2026", "prazo final": "10/03/2026", "data de entrega": "10/03/2026",
+		"dono": "Ana Souza", "responsáveis técnicos": "Ana Souza"}
+	for campo, quer := range casos {
 		got, _ := a.perguntar(t, a.atendente, "e a c01?", chamar(ListarRegistros.Nome, listarIDs("c01")),
 			comCampos([]string{campo}, 1))
 		semFalta(t, got, campo)
-		if !strings.Contains(got, "Localizei a tarefa c01") || !strings.Contains(got, fraseNeutra()+" [1]") ||
-			strings.Contains(corpo(got), "10/03/2026") || strings.Contains(corpo(got), "Ana Souza") {
-			t.Fatalf("%q: sem só a identificação e a frase neutra:\n%s", campo, got)
+		if !strings.Contains(got, quer) || strings.Contains(got, fraseNeutra()) { // sinônimo resolve: é campo real
+			t.Fatalf("%q: sem o dado %q ou com a frase de campo não resolvido:\n%s", campo, quer, got)
 		}
 	}
 }
