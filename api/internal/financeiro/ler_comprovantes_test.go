@@ -34,11 +34,15 @@ func (arquivosFalsos) Ler(_, _ pgtype.UUID, _ int64) ([]byte, error) {
 
 func leitorFalso(m mesa, modelo *modeloFalso, temChave bool) *LeitorDeComprovantes {
 	return NewLeitorDeComprovantes(m.pool, LeituraIA{
-		Modelo:    modelo,
-		TemChave:  func(context.Context) bool { return temChave },
-		Estourado: func(context.Context, pgtype.UUID) bool { return false },
-		Somar:     func(context.Context, pgtype.UUID, float64) {},
-		Arquivos:  arquivosFalsos{},
+		Modelo:   modelo,
+		TemChave: func(context.Context) bool { return temChave },
+		// O job varre todos os escritórios; os de fora do teste (resíduo de rodadas anteriores ou de outro pacote
+		// no mesmo banco) contam como estourados e ficam de fora, para o teste ver só as imagens que criou.
+		Estourado: func(_ context.Context, tenant pgtype.UUID) bool {
+			return tenant != m.tenant["a"] && tenant != m.tenant["b"]
+		},
+		Somar:    func(context.Context, pgtype.UUID, float64) {},
+		Arquivos: arquivosFalsos{},
 	})
 }
 
@@ -50,7 +54,7 @@ func (m mesa) imagemRecebida(t *testing.T, escritorio string) pgtype.UUID {
 		VALUES ($1, $2, 'whatsapp', now()) ON CONFLICT ON CONSTRAINT conversas_tenant_id_contato_id_canal_numero_key DO UPDATE SET canal = EXCLUDED.canal
 		RETURNING id`, tenant, m.contato[escritorio])
 	msg := m.inserir(t, `INSERT INTO mensagens (tenant_id, conversa_id, canal, id_externo, direcao, tipo, conteudo, status, enviada_em)
-		VALUES ($1, $2, 'whatsapp', uuidv7()::text, 'entrada', 'image', '{}', 'recebida', '2026-10-30 12:00Z') RETURNING id`, tenant, conv)
+		VALUES ($1, $2, 'whatsapp', uuidv7()::text, 'entrada', 'image', '{}', 'recebida', now()) RETURNING id`, tenant, conv)
 	m.inserir(t, `INSERT INTO midias (tenant_id, mensagem_id, mime, tamanho, sha256, estado)
 		VALUES ($1, $2, 'image/png', 8, 'x', 'disponivel') RETURNING id`, tenant, msg)
 	return msg

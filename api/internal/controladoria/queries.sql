@@ -18,7 +18,7 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor, c.grupo_id
        EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
-       c.atualizado_em,
+       c.atualizado_em, c.processamento_autorizado,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -504,3 +504,16 @@ RETURNING id, nome;
 -- name: ApagarGrupoCliente :execrows
 -- Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
 DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ClientesTravados :many
+-- Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
+SELECT id FROM clientes WHERE tenant_id = @tenant_id AND NOT processamento_autorizado ORDER BY id;
+
+-- name: ClientesValidos :many
+-- Spec 094 (Fase 2, item 1): os clientes que existem no escritório. Excluir apaga a linha (ApagarCliente), então
+-- excluído não volta; arquivado segue válido (é o mesmo cliente, só fora da lista).
+SELECT id FROM clientes WHERE tenant_id = @tenant_id ORDER BY id;
+
+-- name: NomesDeClientes :many
+-- Spec 094 (Fase 2 complementar): o nome de cada cliente pedido, só do tenant; excluído (DELETE) não volta.
+SELECT id, nome FROM clientes WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]);

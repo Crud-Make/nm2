@@ -13,7 +13,7 @@ func init() {
 		"/pendencias", "/pendencias/{pid}/resolver", "/anexos/{aid}", "/importacao-clickup", "/processamento"} {
 		fabricas["/v1/clientes/{id}"+c] = clienteDoB
 	}
-	for _, c := range []string{"/docx", "/pdf", "/reescrever-trecho"} {
+	for _, c := range []string{"/docx", "/pdf", "/reescrever-trecho", "/ajustar"} {
 		fabricas["/v1/documentos-producao/{id}"+c] = documentoProducaoDoB
 	}
 	fabricas["/v1/documentos-minuta/{id}/imagem"] = documentoMinutaDoB
@@ -28,6 +28,7 @@ func init() {
 	fabricas["/v1/chat/mensagens/{id}/voz"] = mensagemDoChatDoB
 	fabricas["/v1/caco/mensagens/{id}/avaliacao"] = mensagemDoChatDoB
 	fabricas["/v1/contatos/{id}/documentos-minuta/drive"] = contatoDoB
+	fabricas["/v1/grupos-clientes/{id}"] = grupoClientesDoB
 }
 
 const usuarioDoBSQL = tenantDoBSQL + `, u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
@@ -55,4 +56,9 @@ func memoriaCacoDoB(t *testing.T, pool *pgxpool.Pool) string {
 	t.Helper()
 	return idDoB(t, pool, tenantDoBSQL+`INSERT INTO caco_memorias (tenant_id, tipo, texto)
 		SELECT id, 'fato', 'memória B' FROM t RETURNING id`)
+}
+
+func grupoClientesDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, tenantDoBSQL+`INSERT INTO grupos_clientes (tenant_id, nome) SELECT id, 'grupo B' FROM t RETURNING id`)
 }

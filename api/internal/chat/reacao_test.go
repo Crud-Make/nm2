@@ -36,7 +36,8 @@ func TestChat_Reacao(t *testing.T) {
 		t.Errorf("emoji fora dos 7 = %d, quero 422", st)
 	}
 	var linhas int
-	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM chat_reacoes`).Scan(&linhas); err != nil || linhas != 3 {
+	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM chat_reacoes WHERE tenant_id = (SELECT tenant_id FROM usuarios WHERE id = $1)`,
+		m.usuario["ana"]).Scan(&linhas); err != nil || linhas != 3 {
 		t.Errorf("linhas = %d (%v), quero 3", linhas, err)
 	}
 }

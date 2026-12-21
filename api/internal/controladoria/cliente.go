@@ -50,6 +50,8 @@ type ClienteDaCarteira struct {
 	AudienciaMarcada bool      `json:"audienciaMarcada"`
 	PrazoFatal       bool      `json:"prazoFatal"`
 	AtualizadoEm     time.Time `json:"atualizadoEm"`
+	// spec 094: o seletor de cliente do histórico avisa o cliente travado
+	ProcessamentoAutorizado bool `json:"processamentoAutorizado"`
 }
 
 // responsavel monta o responsável só quando a pasta tem um.

@@ -37,7 +37,7 @@ func TestResponderEquipe_LeOsPaineis(t *testing.T) {
 		t.Errorf("resposta = %+v", r)
 	}
 	ps := f.Pedidos()
-	if len(ps[0].Ferramentas) != 4 {
+	if len(ps[0].Ferramentas) != len(Ferramentas) { // ler_bom_dia entrou com a spec 093 (de0876f)
 		t.Errorf("ferramentas = %d", len(ps[0].Ferramentas))
 	}
 	ms := ps[1].Mensagens

@@ -656,6 +656,58 @@ func (q *Queries) EditarFonte(ctx context.Context, arg EditarFonteParams) (Fonte
 	return i, err
 }
 
+const fontesDasTarefas = `-- name: FontesDasTarefas :many
+
+SELECT DISTINCT t.tarefa_id::text AS tarefa_id, f.nome AS fonte_nome, coalesce(f.nome_arquivo, '')::text AS caminho
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = $1 AND f.estado <> 'arquivada' AND t.tarefa_id = ANY($2::text[])
+  AND ($3::boolean OR NOT f.restrita_direcao)
+  AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])
+ORDER BY 1, 2
+`
+
+type FontesDasTarefasParams struct {
+	TenantID pgtype.UUID
+	Ids      []string
+	Direcao  bool
+	Areas    []string
+}
+
+type FontesDasTarefasRow struct {
+	TarefaID  string
+	FonteNome string
+	Caminho   string
+}
+
+// Spec 094 (consulta estruturada do Caco): o que o módulo historico lê do acervo.
+// Para cada ID do ClickUp, as fontes não arquivadas com trecho dele na versão ativa que a pessoa da equipe pode ver:
+// os mesmos filtros de direção e área da BuscarTrechos sem agente (a equipe vê as internas). Caminho = nome_arquivo.
+func (q *Queries) FontesDasTarefas(ctx context.Context, arg FontesDasTarefasParams) ([]FontesDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, fontesDasTarefas,
+		arg.TenantID,
+		arg.Ids,
+		arg.Direcao,
+		arg.Areas,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []FontesDasTarefasRow
+	for rows.Next() {
+		var i FontesDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.FonteNome, &i.Caminho); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gravarConsulta = `-- name: GravarConsulta :one
 INSERT INTO consultas_conhecimento (tenant_id, agente_id, acertos, melhor_nota, limiar, fonte_ids)
 VALUES ($1, $2, $3, $4::real, $5,
@@ -1099,6 +1151,52 @@ func (q *Queries) MarcarRestritaDirecao(ctx context.Context, arg MarcarRestritaD
 		&i.Areas,
 	)
 	return i, err
+}
+
+const tarefasNoAcervo = `-- name: TarefasNoAcervo :many
+SELECT t.tarefa_id::text AS tarefa_id,
+       bool_or(f.estado <> 'arquivada')::boolean AS ativo,
+       bool_and(f.estado = 'arquivada')::boolean AS so_arquivada,
+       array_agg(DISTINCT f.nome ORDER BY f.nome)::text[] AS fontes
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+WHERE t.tenant_id = $1 AND t.tarefa_id IS NOT NULL
+GROUP BY t.tarefa_id
+ORDER BY t.tarefa_id
+`
+
+type TarefasNoAcervoRow struct {
+	TarefaID    string
+	Ativo       bool
+	SoArquivada bool
+	Fontes      []string
+}
+
+// Reconciliação (admin): por tarefa_id, se há trecho da versão ativa em fonte não arquivada, se só há em fonte
+// arquivada, e os nomes das fontes.
+func (q *Queries) TarefasNoAcervo(ctx context.Context, tenantID pgtype.UUID) ([]TarefasNoAcervoRow, error) {
+	rows, err := q.db.Query(ctx, tarefasNoAcervo, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasNoAcervoRow
+	for rows.Next() {
+		var i TarefasNoAcervoRow
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.Ativo,
+			&i.SoArquivada,
+			&i.Fontes,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const temFontes = `-- name: TemFontes :one

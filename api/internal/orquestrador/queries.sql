@@ -238,3 +238,12 @@ LIMIT sqlc.arg(limite);
 SELECT EXISTS (SELECT 1 FROM caco_memorias
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
   AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id)));
+
+-- name: GravarConsultaRastreada :exec
+-- Spec 094 ("Auditoria"): a consulta estruturada grava também a origem (caco ou http), a fotografia, os filtros
+-- normalizados (só ids e valores do arquivo), a base, o total e a assinatura. Nunca a pergunta.
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes, motivo,
+                                      origem, fotografia_id, parametros, base, total, assinatura)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.arg(resultado), sqlc.arg(itens),
+        sqlc.arg(fontes)::text[], sqlc.narg(motivo), sqlc.arg(origem), sqlc.narg(fotografia_id), sqlc.narg(parametros),
+        sqlc.narg(base), sqlc.narg(total), sqlc.narg(assinatura));

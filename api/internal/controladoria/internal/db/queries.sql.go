@@ -319,6 +319,57 @@ func (q *Queries) ClienteDaConversa(ctx context.Context, arg ClienteDaConversaPa
 	return cliente_id, err
 }
 
+const clientesTravados = `-- name: ClientesTravados :many
+SELECT id FROM clientes WHERE tenant_id = $1 AND NOT processamento_autorizado ORDER BY id
+`
+
+// Spec 094: clientes com o processamento travado, arquivados inclusive (o histórico deles segue restrito ao admin).
+func (q *Queries) ClientesTravados(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, clientesTravados, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const clientesValidos = `-- name: ClientesValidos :many
+SELECT id FROM clientes WHERE tenant_id = $1 ORDER BY id
+`
+
+// Spec 094 (Fase 2, item 1): os clientes que existem no escritório. Excluir apaga a linha (ApagarCliente), então
+// excluído não volta; arquivado segue válido (é o mesmo cliente, só fora da lista).
+func (q *Queries) ClientesValidos(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, clientesValidos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const copiarBaremaBase = `-- name: CopiarBaremaBase :exec
 INSERT INTO itens_barema (tenant_id, cliente_id, modelo_id, modelo_nome, rotulo, ordem)
 SELECT m.tenant_id, $1, m.id, m.nome, i.rotulo, i.ordem
@@ -1031,7 +1082,7 @@ SELECT c.id, c.nome, c.cpf_cnpj, c.area, c.status, c.urgencia, c.cor, c.grupo_id
        EXISTS (SELECT 1 FROM tarefas t WHERE t.tenant_id = c.tenant_id AND t.cliente_id = c.id
                AND t.status <> 'concluida' AND t.prazo IS NOT NULL
                AND t.prazo <= now() + interval '48 hours')::boolean AS prazo_fatal,
-       c.atualizado_em,
+       c.atualizado_em, c.processamento_autorizado,
        count(*) OVER () AS total
 FROM clientes c
 LEFT JOIN usuarios adv ON adv.tenant_id = c.tenant_id AND adv.id = c.advogado_id
@@ -1092,25 +1143,26 @@ type ListarClientesParams struct {
 }
 
 type ListarClientesRow struct {
-	ID               pgtype.UUID
-	Nome             string
-	CpfCnpj          pgtype.Text
-	Area             pgtype.Text
-	Status           string
-	Urgencia         string
-	Cor              pgtype.Text
-	GrupoID          pgtype.UUID
-	AdvogadoID       pgtype.UUID
-	AdvogadoNome     pgtype.Text
-	EstagiarioID     pgtype.UUID
-	EstagiarioNome   pgtype.Text
-	Processos        int64
-	BaremaRecebidos  int64
-	BaremaTotal      int64
-	AudienciaMarcada bool
-	PrazoFatal       bool
-	AtualizadoEm     pgtype.Timestamptz
-	Total            int64
+	ID                      pgtype.UUID
+	Nome                    string
+	CpfCnpj                 pgtype.Text
+	Area                    pgtype.Text
+	Status                  string
+	Urgencia                string
+	Cor                     pgtype.Text
+	GrupoID                 pgtype.UUID
+	AdvogadoID              pgtype.UUID
+	AdvogadoNome            pgtype.Text
+	EstagiarioID            pgtype.UUID
+	EstagiarioNome          pgtype.Text
+	Processos               int64
+	BaremaRecebidos         int64
+	BaremaTotal             int64
+	AudienciaMarcada        bool
+	PrazoFatal              bool
+	AtualizadoEm            pgtype.Timestamptz
+	ProcessamentoAutorizado bool
+	Total                   int64
 }
 
 // Dono: controladoria (spec 031-A). Toda query filtra tenant_id; pasta arquivada não aparece em nenhuma leitura.
@@ -1163,6 +1215,7 @@ func (q *Queries) ListarClientes(ctx context.Context, arg ListarClientesParams) 
 			&i.AudienciaMarcada,
 			&i.PrazoFatal,
 			&i.AtualizadoEm,
+			&i.ProcessamentoAutorizado,
 			&i.Total,
 		); err != nil {
 			return nil, err
@@ -1618,6 +1671,41 @@ func (q *Queries) MidiaDoAnexo(ctx context.Context, arg MidiaDoAnexoParams) (pgt
 	var midia_id pgtype.UUID
 	err := row.Scan(&midia_id)
 	return midia_id, err
+}
+
+const nomesDeClientes = `-- name: NomesDeClientes :many
+SELECT id, nome FROM clientes WHERE tenant_id = $1 AND id = ANY($2::uuid[])
+`
+
+type NomesDeClientesParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesDeClientesRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 094 (Fase 2 complementar): o nome de cada cliente pedido, só do tenant; excluído (DELETE) não volta.
+func (q *Queries) NomesDeClientes(ctx context.Context, arg NomesDeClientesParams) ([]NomesDeClientesRow, error) {
+	rows, err := q.db.Query(ctx, nomesDeClientes, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDeClientesRow
+	for rows.Next() {
+		var i NomesDeClientesRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const pastaAtiva = `-- name: PastaAtiva :one

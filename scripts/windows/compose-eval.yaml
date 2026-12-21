@@ -1,0 +1,51 @@
+# Avaliação do CACO com o modelo real na máquina do Thiago (spec 094), sem instalar Go nem Postgres: tudo em
+# containers descartáveis. Chamado pelo avaliar-caco.ps1, que cria a pasta NM_EVAL_PASTA e o arquivo da chave.
+# O banco vive só na memória (tmpfs): parar o container apaga os dados sintéticos. Nada de dado real.
+name: nm-eval-caco
+services:
+  banco:
+    image: pgvector/pgvector:0.8.1-pg18
+    environment:
+      POSTGRES_PASSWORD: teste
+      POSTGRES_DB: nm_eval
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "nm_eval"]
+      interval: 2s
+      retries: 30
+  avaliacao:
+    image: golang:1.27.3-bookworm
+    # mesma rede do banco: o script só aceita banco em localhost
+    network_mode: "service:banco"
+    depends_on:
+      banco:
+        condition: service_healthy
+    working_dir: /src
+    volumes:
+      - ../..:/src:ro
+      - ${NM_EVAL_PASTA:?}/saida:/saida
+      - ${NM_EVAL_PASTA:?}/segredo/chave.txt:/run/segredo/chave.txt:ro
+      - cache-go:/go/pkg/mod
+    environment:
+      TEST_DATABASE_URL: postgres://postgres:teste@127.0.0.1:5432/nm_eval?sslmode=disable
+      NM_EVAL_CHAVE_ARQUIVO: /run/segredo/chave.txt
+      NM_EVAL_RELATORIO: /saida/relatorio-eval-caco.md
+      NM_CACO_FATOS: ${NM_CACO_FATOS:-}
+      GOTOOLCHAIN: local
+      GOFLAGS: -buildvcs=false
+    # O Git do Windows (core.autocrlf) e editores gravam CRLF, e o bash lê "pipefail\r" como opção inválida. O comando
+    # fica aqui no YAML (que aceita CRLF): copia api/ e scripts/ para /trabalho, troca CRLF por LF em todo arquivo de
+    # texto (grep -I pula os binários) e roda dali; o /src segue só leitura.
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -eu
+        mkdir -p /trabalho
+        cp -r /src/api /src/scripts /trabalho/
+        grep -rlI "$$(printf '\r')" /trabalho | xargs -r sed -i 's/\r$$//'
+        cd /trabalho
+        bash scripts/eval-caco-registros.sh 2>&1 | tee /saida/log-eval-caco.txt
+        exit "$${PIPESTATUS[0]}"
+volumes:
+  cache-go:

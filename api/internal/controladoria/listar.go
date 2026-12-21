@@ -65,6 +65,7 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtros) (Pagi
 			Estagiario:       responsavel(l.EstagiarioID, l.EstagiarioNome.String),
 			Barema:           progresso(l.BaremaRecebidos, l.BaremaTotal),
 			AudienciaMarcada: l.AudienciaMarcada, PrazoFatal: l.PrazoFatal, AtualizadoEm: l.AtualizadoEm.Time,
+			ProcessamentoAutorizado: l.ProcessamentoAutorizado,
 		})
 	}
 	return p, nil

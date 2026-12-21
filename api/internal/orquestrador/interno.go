@@ -43,6 +43,7 @@ const (
 	dominioControl    = "controladoria"
 	dominioLeis       = "leis"
 	dominioJurisp     = "jurisprudencia"
+	dominioRegistros  = "registros" // consulta estruturada (spec 094)
 	dominioNenhum     = "nenhum"
 )
 
@@ -99,6 +100,7 @@ type Agentes struct {
 	Acervo, Email, Controladoria                      AgenteDeDominio
 	Leis                                              AgenteDeDominio // nil com o leis-mcp desligado (spec 080)
 	Jurisprudencia                                    AgenteDeDominio // nil com o mcp-brasil desligado (spec 082)
+	Registros                                         AgenteDeDominio // nil sem o módulo historico (spec 094)
 }
 
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
@@ -131,6 +133,9 @@ type Interno struct {
 	agentes Agentes
 	pessoas Pessoas
 	avisar  func(temporeal.Aviso)
+
+	// consultaLigada é a chave da consulta estruturada (spec 094, cenário 33), lida a cada pedido; nil = desligada.
+	consultaLigada func(ctx context.Context, tenant pgtype.UUID) (bool, error)
 
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 }
@@ -187,6 +192,8 @@ func (n *Interno) agente(dominio string) AgenteDeDominio {
 		return n.agentes.Leis
 	case dominioJurisp:
 		return n.agentes.Jurisprudencia
+	case dominioRegistros:
+		return n.agentes.Registros
 	}
 	return nil
 }
