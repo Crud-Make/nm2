@@ -47,6 +47,7 @@ type ImportadorClickUp struct {
 	cifra    *cifra.Cifra
 	cliente  NovoClienteClickUp
 	fases    []faseImportacao
+	pasta    PastaDoCliente
 }
 
 // NovoImportadorClickUp cria o worker; o token chega cifrado com o tenant como dado associado e os anexos vão para
@@ -60,7 +61,15 @@ func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente
 		{nome: faseComentarios, rodar: importarComentarios},
 		{nome: faseTempo, rodar: importarTempo},
 		{nome: faseMetas, rodar: importarMetas},
+		{nome: faseVinculos, rodar: importarVinculos},
+		{nome: faseDocs, rodar: importarDocs},
 	}}
+}
+
+// ComPasta liga a porta da pasta do cliente (spec 096); sem ela a fase vinculos não liga nada.
+func (i *ImportadorClickUp) ComPasta(p PastaDoCliente) *ImportadorClickUp {
+	i.pasta = p
+	return i
 }
 
 // Timeout cobre a rodada e a última chamada ao ClickUp dela.

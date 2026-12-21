@@ -19,6 +19,8 @@ import (
 type corpoImportacao struct {
 	Token       string `json:"token"`
 	WorkspaceID string `json:"workspaceId"`
+	// IndexarNoCaco manda histórico e anexos à memória do Caco (spec 096, item 7); padrão false.
+	IndexarNoCaco bool `json:"indexarNoCaco"`
 }
 
 // tokenValido confere o tamanho do contrato (1 a 200) e recusa caractere de controle.
@@ -56,7 +58,7 @@ func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	imp, err := im.criar(r.Context(), quem, chave, strings.TrimSpace(c.Token), c.WorkspaceID)
+	imp, err := im.criar(r.Context(), quem, chave, strings.TrimSpace(c.Token), c.WorkspaceID, c.IndexarNoCaco)
 	if err != nil {
 		falharImportacao(w, r, "criar importação", err)
 		return
@@ -64,7 +66,7 @@ func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusAccepted, imp)
 }
 
-func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave pgtype.UUID, token, workspaceID string) (Importacao, error) {
+func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave pgtype.UUID, token, workspaceID string, indexar bool) (Importacao, error) {
 	q := db.New(im.Banco)
 	if chave.Valid {
 		if id, err := q.ImportacaoPorChave(ctx, db.ImportacaoPorChaveParams{TenantID: quem.TenantID, Chave: chave}); err == nil {
@@ -88,6 +90,7 @@ func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave p
 		id, err = qt.CriarImportacao(ctx, db.CriarImportacaoParams{
 			TenantID: quem.TenantID, Fonte: FonteClickUp, WorkspaceID: workspaceID, WorkspaceNome: ws.Nome,
 			TokenCifrado: cifrado, CriadaPor: quem.UsuarioID, Chave: chave,
+			IndexarNoCaco: indexar,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			id, err = qt.ImportacaoPorChave(ctx, db.ImportacaoPorChaveParams{TenantID: quem.TenantID, Chave: chave})

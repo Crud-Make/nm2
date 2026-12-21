@@ -488,6 +488,44 @@ func (q *Queries) AnexosDaTarefaEntre(ctx context.Context, arg AnexosDaTarefaEnt
 	return items, nil
 }
 
+const anexosDasTarefas = `-- name: AnexosDasTarefas :many
+SELECT tarefa_id, midia_id, nome FROM tarefas_anexos
+WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[])
+ORDER BY criado_em, id
+`
+
+type AnexosDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type AnexosDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	MidiaID  pgtype.UUID
+	Nome     string
+}
+
+// Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente.
+func (q *Queries) AnexosDasTarefas(ctx context.Context, arg AnexosDasTarefasParams) ([]AnexosDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, anexosDasTarefas, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnexosDasTarefasRow
+	for rows.Next() {
+		var i AnexosDasTarefasRow
+		if err := rows.Scan(&i.TarefaID, &i.MidiaID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const apagarAlvo = `-- name: ApagarAlvo :execrows
 DELETE FROM metas_alvos WHERE tenant_id = $1 AND id = $2
 `
@@ -1678,7 +1716,7 @@ func (q *Queries) BuscarFormulario(ctx context.Context, arg BuscarFormularioPara
 
 const buscarImportacao = `-- name: BuscarImportacao :one
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em
+       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, indexar_no_caco
 FROM importacoes WHERE tenant_id = $1 AND id = $2
 `
 
@@ -1702,6 +1740,7 @@ type BuscarImportacaoRow struct {
 	ConcluidaEm   pgtype.Timestamptz
 	CriadaEm      pgtype.Timestamptz
 	AtualizadaEm  pgtype.Timestamptz
+	IndexarNoCaco bool
 }
 
 // Para a tela: o token nunca sai, só tem_token.
@@ -1723,6 +1762,7 @@ func (q *Queries) BuscarImportacao(ctx context.Context, arg BuscarImportacaoPara
 		&i.ConcluidaEm,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.IndexarNoCaco,
 	)
 	return i, err
 }
@@ -2628,6 +2668,22 @@ func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefa
 	return items, nil
 }
 
+const clienteDaTarefa = `-- name: ClienteDaTarefa :one
+SELECT cliente_id FROM tarefas WHERE tenant_id = $1 AND id = $2
+`
+
+type ClienteDaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ClienteDaTarefa(ctx context.Context, arg ClienteDaTarefaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, clienteDaTarefa, arg.TenantID, arg.ID)
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
+}
+
 const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
 SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
 WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
@@ -2838,6 +2894,47 @@ func (q *Queries) ComentariosDoPainel(ctx context.Context, arg ComentariosDoPain
 			&i.EditadoEm,
 			&i.CriadoEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const comentariosParaMemoria = `-- name: ComentariosParaMemoria :many
+SELECT c.texto, c.criado_em, coalesce(u.nome, '')::text AS autor
+FROM tarefas_comentarios c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.tarefa_id = $2
+ORDER BY c.criado_em, c.id
+LIMIT 500
+`
+
+type ComentariosParaMemoriaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ComentariosParaMemoriaRow struct {
+	Texto    string
+	CriadoEm pgtype.Timestamptz
+	Autor    string
+}
+
+// Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 096, item 7).
+func (q *Queries) ComentariosParaMemoria(ctx context.Context, arg ComentariosParaMemoriaParams) ([]ComentariosParaMemoriaRow, error) {
+	rows, err := q.db.Query(ctx, comentariosParaMemoria, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComentariosParaMemoriaRow
+	for rows.Next() {
+		var i ComentariosParaMemoriaRow
+		if err := rows.Scan(&i.Texto, &i.CriadoEm, &i.Autor); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3819,8 +3916,10 @@ func (q *Queries) CriarFormulario(ctx context.Context, arg CriarFormularioParams
 
 const criarImportacao = `-- name: CriarImportacao :one
 
-INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia,
+                         indexar_no_caco)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        $8)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id
 `
@@ -3833,6 +3932,7 @@ type CriarImportacaoParams struct {
 	TokenCifrado  []byte
 	CriadaPor     pgtype.UUID
 	Chave         pgtype.UUID
+	IndexarNoCaco bool
 }
 
 // Spec 055-K. Importar do ClickUp. Uma importação ativa por tenant (uq_importacoes_ativa) e o job trava a linha a cada
@@ -3848,6 +3948,7 @@ func (q *Queries) CriarImportacao(ctx context.Context, arg CriarImportacaoParams
 		arg.TokenCifrado,
 		arg.CriadaPor,
 		arg.Chave,
+		arg.IndexarNoCaco,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -4810,6 +4911,26 @@ func (q *Queries) DesbloqueadasAoFechar(ctx context.Context, arg DesbloqueadasAo
 		return nil, err
 	}
 	return items, nil
+}
+
+const desligarTarefasDoCliente = `-- name: DesligarTarefasDoCliente :execrows
+UPDATE tarefas SET cliente_id = NULL, atualizada_em = now()
+WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND cliente_id = $3
+`
+
+type DesligarTarefasDoClienteParams struct {
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+// Desfazer da ferramenta vincular_tarefa_a_pasta: volta a nulo só as que ainda estão no cliente ligado.
+func (q *Queries) DesligarTarefasDoCliente(ctx context.Context, arg DesligarTarefasDoClienteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, desligarTarefasDoCliente, arg.TenantID, arg.Ids, arg.ClienteID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const despublicarFormulario = `-- name: DespublicarFormulario :one
@@ -8125,6 +8246,65 @@ func (q *Queries) LigarAnexosAoComentario(ctx context.Context, arg LigarAnexosAo
 	return result.RowsAffected(), nil
 }
 
+const ligarSubtarefasAoCliente = `-- name: LigarSubtarefasAoCliente :many
+WITH RECURSIVE sub AS (
+    SELECT s.id FROM tarefas s WHERE s.tenant_id = $2 AND s.tarefa_pai_id = $3
+    UNION
+    SELECT x.id FROM tarefas x JOIN sub ON x.tarefa_pai_id = sub.id WHERE x.tenant_id = $2
+)
+UPDATE tarefas AS t SET cliente_id = $1, atualizada_em = now()
+FROM sub
+WHERE t.tenant_id = $2 AND t.id = sub.id AND t.cliente_id IS NULL
+RETURNING t.id
+`
+
+type LigarSubtarefasAoClienteParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+}
+
+// As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 096, itens 1.4 e 15).
+func (q *Queries) LigarSubtarefasAoCliente(ctx context.Context, arg LigarSubtarefasAoClienteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, ligarSubtarefasAoCliente, arg.ClienteID, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ligarTarefaAoCliente = `-- name: LigarTarefaAoCliente :execrows
+UPDATE tarefas SET cliente_id = $1, atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND cliente_id IS NULL
+`
+
+type LigarTarefaAoClienteParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Nunca sobrescreve: só a tarefa ainda sem cliente (spec 096, item 4).
+func (q *Queries) LigarTarefaAoCliente(ctx context.Context, arg LigarTarefaAoClienteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ligarTarefaAoCliente, arg.ClienteID, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const limparAcrescimosHerdadosDaImportacao = `-- name: LimparAcrescimosHerdadosDaImportacao :execrows
 DELETE FROM campos_listas cl
 USING campos c, listas l, importacoes_mapa m
@@ -8490,7 +8670,7 @@ func (q *Queries) ListarFormularios(ctx context.Context, arg ListarFormulariosPa
 
 const listarImportacoes = `-- name: ListarImportacoes :many
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, iniciada_em, concluida_em, criada_em
+       progresso, iniciada_em, concluida_em, criada_em, indexar_no_caco
 FROM importacoes WHERE tenant_id = $1
 ORDER BY criada_em DESC, id DESC
 LIMIT 50
@@ -8508,6 +8688,7 @@ type ListarImportacoesRow struct {
 	IniciadaEm    pgtype.Timestamptz
 	ConcluidaEm   pgtype.Timestamptz
 	CriadaEm      pgtype.Timestamptz
+	IndexarNoCaco bool
 }
 
 // As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
@@ -8532,6 +8713,7 @@ func (q *Queries) ListarImportacoes(ctx context.Context, tenantID pgtype.UUID) (
 			&i.IniciadaEm,
 			&i.ConcluidaEm,
 			&i.CriadaEm,
+			&i.IndexarNoCaco,
 		); err != nil {
 			return nil, err
 		}
@@ -11016,26 +11198,33 @@ UPDATE importacoes SET
     estado        = 'na_fila',
     motivo        = NULL,
     token_cifrado = coalesce($1, token_cifrado),
+    indexar_no_caco = coalesce($2::boolean, indexar_no_caco),
     cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
     progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
     relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
     concluida_em  = NULL,
     atualizada_em = now()
-WHERE tenant_id = $2 AND id = $3 AND estado IN ('concluida', 'falhou')
+WHERE tenant_id = $3 AND id = $4 AND estado IN ('concluida', 'falhou')
   AND coalesce($1, token_cifrado) IS NOT NULL
 `
 
 type RetomarImportacaoParams struct {
-	TokenCifrado []byte
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
+	TokenCifrado  []byte
+	IndexarNoCaco pgtype.Bool
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
 }
 
 // Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
 // relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
 // 23505 em uq_importacoes_ativa (409).
 func (q *Queries) RetomarImportacao(ctx context.Context, arg RetomarImportacaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retomarImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, retomarImportacao,
+		arg.TokenCifrado,
+		arg.IndexarNoCaco,
+		arg.TenantID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -11913,6 +12102,86 @@ func (q *Queries) TarefasDosAlvos(ctx context.Context, arg TarefasDosAlvosParams
 	return items, nil
 }
 
+const tarefasParaVincular = `-- name: TarefasParaVincular :many
+
+SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
+       t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
+       coalesce((SELECT string_agg(b ->> 'texto', E'\n')
+                 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
+                                                THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')::text AS texto,
+       coalesce((SELECT array_agg(v.valor #>> '{}')
+                 FROM tarefas_campos_valores v
+                 JOIN campos c ON c.tenant_id = v.tenant_id AND c.id = v.campo_id
+                 WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id AND c.tipo IN ('texto', 'texto_longo')
+                   AND jsonb_typeof(v.valor) = 'string'), '{}')::text[] AS campos
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
+WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > $2::text
+ORDER BY m.id_externo
+LIMIT $3
+`
+
+type TarefasParaVincularParams struct {
+	TenantID pgtype.UUID
+	Depois   string
+	Limite   int32
+}
+
+type TarefasParaVincularRow struct {
+	IDExterno   string
+	ID          pgtype.UUID
+	ClienteID   pgtype.UUID
+	TarefaPaiID pgtype.UUID
+	Nome        string
+	Status      string
+	Prazo       pgtype.Timestamptz
+	CriadaEm    pgtype.Timestamptz
+	ConcluidaEm pgtype.Timestamptz
+	Lista       string
+	TipoNome    string
+	Texto       string
+	Campos      []string
+}
+
+// Spec 096. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
+// As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
+// o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
+func (q *Queries) TarefasParaVincular(ctx context.Context, arg TarefasParaVincularParams) ([]TarefasParaVincularRow, error) {
+	rows, err := q.db.Query(ctx, tarefasParaVincular, arg.TenantID, arg.Depois, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasParaVincularRow
+	for rows.Next() {
+		var i TarefasParaVincularRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.ID,
+			&i.ClienteID,
+			&i.TarefaPaiID,
+			&i.Nome,
+			&i.Status,
+			&i.Prazo,
+			&i.CriadaEm,
+			&i.ConcluidaEm,
+			&i.Lista,
+			&i.TipoNome,
+			&i.Texto,
+			&i.Campos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasRaizDaLista = `-- name: TarefasRaizDaLista :many
 SELECT id FROM tarefas
 WHERE tenant_id = $1 AND lista_id = $2 AND tarefa_pai_id IS NULL AND arquivada_em IS NULL
@@ -12228,7 +12497,7 @@ func (q *Queries) TravarChave(ctx context.Context, trava string) error {
 const travarImportacao = `-- name: TravarImportacao :one
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado IN ('na_fila', 'rodando')
-RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, indexar_no_caco
 `
 
 type TravarImportacaoParams struct {
@@ -12237,14 +12506,15 @@ type TravarImportacaoParams struct {
 }
 
 type TravarImportacaoRow struct {
-	ID           pgtype.UUID
-	Fonte        string
-	WorkspaceID  string
-	TokenCifrado []byte
-	Cursor       []byte
-	Progresso    []byte
-	Relatorio    []byte
-	CriadaPor    pgtype.UUID
+	ID            pgtype.UUID
+	Fonte         string
+	WorkspaceID   string
+	TokenCifrado  []byte
+	Cursor        []byte
+	Progresso     []byte
+	Relatorio     []byte
+	CriadaPor     pgtype.UUID
+	IndexarNoCaco bool
 }
 
 // O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
@@ -12261,6 +12531,7 @@ func (q *Queries) TravarImportacao(ctx context.Context, arg TravarImportacaoPara
 		&i.Progresso,
 		&i.Relatorio,
 		&i.CriadaPor,
+		&i.IndexarNoCaco,
 	)
 	return i, err
 }
