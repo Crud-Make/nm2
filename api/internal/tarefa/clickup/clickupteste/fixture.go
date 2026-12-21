@@ -55,11 +55,11 @@ func fixture(caminho, pagina string) (nome, vazio string) {
 	return "", ""
 }
 
-// anexoGrande manda 26 MB sem Content-Length, para o cliente cortar pela leitura.
+// anexoGrande manda 101 MB sem Content-Length, para o cliente cortar pela leitura.
 func anexoGrande(w http.ResponseWriter, _ *http.Request) {
 	w.Header().Set("Content-Type", "video/mp4")
 	bloco := make([]byte, 1<<20)
-	for range 26 {
+	for range 101 {
 		if _, err := w.Write(bloco); err != nil {
 			return
 		}

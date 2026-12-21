@@ -13,8 +13,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Anexos da tarefa importada (spec 055-K): copiados para midias, até 25 MB cada; o maior e o de endereço recusado vão
+// Anexos da tarefa importada (spec 055-K): copiados para midias, até 100 MB cada (o limite de midias); o maior e o de endereço recusado vão
 // para o relatório. O que já está no mapa não é baixado de novo.
+
+// motivoAnexoGrande é o motivo da falha do anexo acima do limite; a tela abre a tarefa no ClickUp (spec 096, item 14).
+const motivoAnexoGrande = "anexo acima de 100 MB"
 
 // anexoBaixado é o anexo do ClickUp já lido, pronto para gravar.
 type anexoBaixado struct {
@@ -41,7 +44,7 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 		if _, ok := ja[a.ID]; ok {
 			continue
 		}
-		dados, err := e.baixarAnexo(ctx, a)
+		dados, err := e.baixarAnexo(ctx, t.ID, a)
 		if err != nil {
 			return nil, err
 		}
@@ -53,10 +56,10 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 }
 
 // baixarAnexo devolve os bytes; o anexo que não pode vir (grande, recusado, sumido) vai para o relatório e volta nil.
-func (e *execucao) baixarAnexo(ctx context.Context, a clickup.Anexo) ([]byte, error) {
-	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo}
+func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Anexo) ([]byte, error) {
+	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo, TarefaIDExterno: tarefa, Tamanho: max(a.Tamanho, 0)}
 	if a.Tamanho > clickup.MaxAnexo {
-		falha.Motivo = "anexo acima de 25 MB"
+		falha.Motivo = motivoAnexoGrande
 		e.relatorio.falhou(falha)
 		return nil, nil
 	}
@@ -64,7 +67,7 @@ func (e *execucao) baixarAnexo(ctx context.Context, a clickup.Anexo) ([]byte, er
 	_, recusa := errors.AsType[*clickup.ErrResposta](err)
 	switch {
 	case errors.Is(err, clickup.ErrGrande):
-		falha.Motivo = "anexo acima de 25 MB"
+		falha.Motivo = motivoAnexoGrande
 	case errors.Is(err, clickup.ErrAnexoRecusado):
 		falha.Motivo = "endereço do anexo recusado"
 	case recusa:
