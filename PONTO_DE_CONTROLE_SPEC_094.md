@@ -2330,3 +2330,55 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
 - Verificado: go build/vet; go test tarefa, clickup, cmd/nm, migrations, agente (exceto falhas já existentes na main: agente/tarefas ×3, agente/analise ×1; controladoria ×2 por collation C do banco de teste); pnpm tipos/build; vitest clicknm+controladoria 317/318 (anexos.test antigo); gitleaks limpo.
 - Pendências: página de Doc alterada não substitui a antiga; aba Tarefas sem nome da lista/contagens (rota não traz); formato markdown dos Docs a confirmar na API real.
 - Próximo passo: permissão do Thiago para enviar o branch e abrir PR; depois do merge e deploy, importação pela tela "Importar do ClickUp" com o token (conferir ~19 GB de disco).
+
+## 21/12/2026 — Pendências do Tiago (consolidado)
+
+### 1. Revisar e mesclar os PRs (nada entra sem autorização)
+
+| PR | O que é | Antes do merge |
+|---|---|---|
+| [Crud-Make/nm2#729](https://github.com/Crud-Make/nm2/pull/729) | Spec 094, consulta estruturada do CACO | revisar e rodar o CI de novo; depois do squash, tirar as 2 exceções do `.gitleaksignore` |
+| [Crud-Make/nm2#733](https://github.com/Crud-Make/nm2/pull/733) (rascunho) | Spec 096, ClickUp na pasta do cliente | renumerar a migration 0232, que repete a do #729, e rodar o teste de migrations |
+| [Crud-Make/nm2#732](https://github.com/Crud-Make/nm2/pull/732) (rascunho) | Spec 095, canal de conhecimento | renumerar a decisão 034, que repete a do #729, e conferir a numeração das migrations |
+
+### 2. CI e testes
+- **Job de segredos do CI:** falha sem rodar, sem runner e sem passos. Ver a configuração do GitHub Actions (cota de minutos ou runners).
+- **Replay das rodadas 2 e 3 (#729):** falha por 5 itens da régua do avaliador. Decidir se a régua muda ou se fica como limitação conhecida.
+- **Falhas que já existiam na `main`:**
+  - `agente/tarefas` ×3 e `agente/analise` ×1;
+  - `controladoria` ×2, por ordem alfabética do banco;
+  - 1 teste de anexos no front.
+- **Migrations da 094:** conferir que nenhum ambiente aplicou a numeração antiga (0231–0237), já que agora são 0232–0238.
+
+### 3. Bases do CACO no NM One
+1. Conferir que IF, IC, IO e IL (pasta "TREINAMENTO CACO") entraram como **material interno**, sem cliente, e estão prontas.
+2. **Limitar as "pastas permitidas" do Drive à "TREINAMENTO CACO".** Sem isso, o NM One lê o Drive inteiro, inclusive o material confidencial do ClickUp e o acompanhamento técnico.
+3. Confirmar que nenhuma base aparece para ligar a um agente de atendimento.
+4. Investigar as limitações das consultas mais abrangentes que apareceram nos testes do ChatGPT.
+
+### 4. Sigilo dos honorários (CACO-IC), antes do uso comercial
+- Validar que a tabela é acessível à equipe interna e inacessível ao atendimento externo.
+- Testar o risco aberto: um rascunho de mensagem para o cliente pedido ao CACO interno não pode trazer mínimo nem margem.
+  - Hoje só uma instrução ao modelo garante isso.
+  - Se o teste falhar, precisa de um bloqueio técnico, que é uma feature nova e depende de autorização.
+- Perguntas de prova: seção 34 do ponto de controle do repositório (valor de serviço, desconto abaixo do mínimo, delegacia acima de 100 km, rascunho de proposta).
+
+### 5. Migração do ClickUp (depois do deploy da 096)
+1. Conferir se há cerca de 19 GB livres no servidor.
+2. Colar o token pessoal do ClickUp em ClickNM → "Importar do ClickUp", com a opção "memória do Caco" **desmarcada**.
+3. Ler o relatório: tarefas sem cliente (com o motivo), Docs sem cliente e anexos acima de 100 MB (que ficam com o link para o ClickUp).
+4. Abrir algumas pastas de clientes e conferir se o histórico, os anexos e os Docs estão lá e se os Docs estão legíveis.
+5. Ligar as tarefas sem cliente pelo CACO ("ligue a tarefa X ao cliente Y"). Fica registrado e pode ser desfeito.
+
+### 6. Deploy da Fase 4 da 094 (com autorização)
+- Squash e merge, deploy com o recurso desligado e a variável `HISTORICO_HMAC_CHAVE` no ambiente.
+- Depois: carga, permissões, piloto e reversão.
+- O piloto vai **sem dado de cliente para o modelo**. Para clientes, a alternativa com pseudônimo exige spec própria.
+- O registro sanitizado (1 dos 573) é revisado por um admin na carga real, com motivo.
+
+### 7. Do Thiago, para lembrar
+- Confirmar a revogação da chave de teste da Anthropic e a remoção do arquivo temporário no Windows.
+- Apagar as cópias do relatório e do log da Fase 3 com dados pessoais e rodar `validar-573.ps1 -Limpar` no Windows.
+- Decidir se renomeia uma das duas specs 094: a do CACO ou a de cálculos.
+
+Detalhes: `PONTO_DE_CONTROLE_NM_ONE_CACO_21-12-2026.md` (nesta pasta) e `PONTO_DE_CONTROLE_SPEC_094.md` (PR #729).
