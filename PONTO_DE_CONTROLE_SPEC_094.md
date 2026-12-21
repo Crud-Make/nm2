@@ -1444,3 +1444,154 @@ a0117ee0 · 2d0887e1 · c33c8f0e · f933e7b8 · dbc87d28 · 3dfa5207 · 649161cc
   temporária foi revogada.
 - Aprovar ou ajustar a 036 e a revisão da 094.
 - Decidir os três testes da recusa histórica sem base e a 45#44.
+
+## 25. P2 implementado (etapas 1 a 6), desligado por padrão, com quatro auditorias independentes (21/12/2026)
+
+**Autorização do Thiago (21/12/2026):** aprovou a decisão 036 e a revisão da 094, com 10 condições: arquitetura,
+comunicação, recusas, base histórica, 45#44, migração, validação, extensibilidade, auditoria e controle.
+Não houve rodada paga, importação dos 573, Fase 3, merge nem mudança em produção. O PR #729 continua rascunho.
+
+### Decisões tomadas na implementação
+
+- **Arquitetura (condição 1):**
+  - o modelo escolhe as ferramentas e os filtros e termina pela ferramenta interna `responder`, com {ato, fontes,
+    campos, interpretacao};
+  - todo fato sai de `fatos.Formatar`, a partir de uma `fatos.Evidencia` montada pelo código (`evidenciaDe`);
+  - o texto do modelo nunca vira linha com [n].
+- **Intenção do modelo:** no responder e no fallback, ela só escolhe quais campos mostrar e se cabe o aviso do acervo.
+  Nunca cria lacuna, ausência, número ou nome.
+- **Campo pedido que não resolve:** sai a frase fixa `FraseCampoNaoResolvido`, que lista os campos disponíveis, não nega
+  que o dado exista e não repete o nome pedido.
+  - O nome pedido é normalizado (acento, plural, sinônimo) antes de ser declarado não resolvido.
+  - O pedido é cortado em 20 campos.
+  - Desde a 4ª auditoria, com qualquer campo não resolvido a interpretação sai inteira.
+- **Comunicação (condição 2):** os rótulos "Leitura:" e "Sugestão:" são do código.
+  - Cada linha de fato termina em [n]; o rodapé "Fontes:" nomeia "base atual" ou "base histórica".
+  - As frases de ausência e de campo vazio são idênticas às do caminho antigo (`fatos/frases.go`).
+  - Contagem ou lista sem filtro é rotulada "com a base inteira e nenhum filtro aplicado, o total geral".
+  - `semRecorte` foi retirado: escondia um total legítimo.
+- **Recusa por consulta (condição 3):** cada parte recusada vira a frase de permissão dela, e as partes válidas ficam
+  com as fontes delas.
+  - Valem só as partes independentes e autorizadas. A recusa por papel (rastreio, reconciliação) continua sendo a
+    resposta inteira.
+  - A base atual negada não deixa número da base atual em lugar nenhum.
+- **Valores conhecidos:** `valoresConhecidos` lê os responsáveis, status, prioridades, espaços, listas e pastas que a
+  pessoa pode ver, nas duas bases.
+  - A interpretação que cita um desses valores fora das evidências escolhidas é removida.
+  - Com a base atual restrita (`ErrBaseAtualRestrita`), lê só a histórica. Com qualquer outro erro, a interpretação sai
+    (`valores_indisponiveis`).
+  - O log não leva os valores.
+- **Base histórica (condição 4):** os três testes da recusa histórica passaram a exigir que a resposta de ausência
+  nomeie a base. É a única mudança de frase no caminho antigo.
+- **45#44 (condição 5):** no caminho antigo, a recusa conservadora fica como estava.
+- **Chave (condição 6):** `NM_CACO_FATOS` aceita "" ou `desligado`, `todos` e `tenants:<uuid>,...`.
+  - É lida a cada chamada e vem desligada por padrão.
+  - Um valor inválido ou um uuid ilegível na lista desliga tudo.
+  - Sem tenant, não liga.
+- **Rede de segurança:** um panic no caminho novo vira `errFatosInterno`, a auditoria registra
+  `fatos_abandonado:caminho_antigo` e o pedido cai no caminho antigo.
+- **Extensibilidade (condição 8):**
+  - o pacote `api/internal/agente/fatos` é neutro de domínio (`Evidencia`, `Fato`, `Vocabulario` com `NomesBase`,
+    `Origem`, `Prazos`, `Pessoas`);
+  - o ClickUp entra só pelo adaptador `registros/vocabulario_registros.go`;
+  - jurídico, comercial, financeiro, atendimento e gestão não foram implementados.
+- **Garantia factual sem regex (condição 7):**
+  - os fatos vêm da estrutura;
+  - a conferência da interpretação é por termos normalizados e listas, sem expressão regular, e é só a segunda rede.
+
+### Etapas da 036
+
+| Etapa | Situação |
+|---|---|
+| 1 a 6 | implementadas e testadas sem custo |
+| 7 (rodada paga 4) | **preparada e não executada**: `powershell -ExecutionPolicy Bypass -File scripts\windows\avaliar-caco.ps1 -Fatos` liga `NM_CACO_FATOS=todos` no container do eval; `docker compose config` confirmou a variável; o `.ps1` não foi rodado aqui, porque não há PowerShell |
+| 8 (retirar o caminho antigo) | **não feita** ("não remova prematuramente") |
+
+### Testes (todos gratuitos, banco ICU de teste e modelo falso)
+
+- `go build ./...`, `go vet` e golangci-lint v2.14 (`--new-from-rev=origin/main`): 0 issues. gitleaks: sem vazamento.
+- Suíte inteira do Go num banco novo: 86 pacotes ok. Três falhas:
+  - `TestEvalCaco_ReplayFatosRodada2/3`, conhecida (abaixo);
+  - `internal/bi TestFatosNoRelatorio_TenantEResolucao`, que depende do horário (falha depois de 00:00 BRT), é anterior
+    e fica num pacote não tocado;
+  - `internal/chat TestChat_AvisoSemTexto`, instável em paralelo, passa 3/3 sozinho, num pacote não tocado.
+- **Caminho antigo (chave desligada), sem mudança:**
+  - rodada 3 (b): 100/107, críticas 88/95;
+  - replay combinado das críticas: 56/56.
+- **Caminho novo:**
+  - rodada 2 (b): 62/66, críticas 56/56;
+  - rodada 3 (b): 97/107, críticas 90/95;
+  - ausência sem lacuna: 0; vazamento: 0.
+- **O que piora no replay do caminho novo:**
+  - 45#38, 21#13, R3#1 e R3#10: as gravações são de antes da ferramenta `responder` e não trazem `campos`, então o
+    fallback mostra a ficha inteira em vez de dizer que o campo não existe;
+  - 45#41: o modelo gravado escolheu o filtro errado; o total sai rotulado como "base inteira, nenhum filtro", e a
+    régua proíbe qualquer número.
+- **Adversariais novos e independentes**, todos passando (`adversario_fatos_*_test.go` e `fatos/*aud*_test.go`), cobrem:
+  - base ou filtro errado;
+  - consultas múltiplas com recusa parcial;
+  - ausência falsa;
+  - ambiguidade;
+  - responsáveis, datas e prazos;
+  - injeção por conteúdo recuperado (título que imita a frase neutra e o rodapé);
+  - isolamento entre tenants;
+  - recomendação que extrapola;
+  - [n] individual por linha.
+
+  Duas premissas de teste foram corrigidas, cada uma com justificativa no código.
+
+### Auditorias independentes
+
+| # | Commit | Veredito | Achados principais | Correção |
+|---|---|---|---|---|
+| 1 | antes de f4195e3a | REPROVADO | texto "campo X não existe" virava lacuna; status inventado aceito; 45#41 sem filtro; nome em minúscula; panic; tenant inválido | corrigido |
+| 2 | antes de 91bf2f2a | REPROVADO | esquema comparava nome cru; estado, prioridade e tempo; `semRecorte`; homóglifo; sobrenome | corrigido |
+| 3 | antes de 03174038 | REPROVADO | sinônimo virava "inexistente"; o nome pedido era ecoado como fato; verbos de estado conjugados; locuções de ausência; números em inglês e emoji; quantificadores; sem teto de campos | corrigido (03174038, 534bcdee) |
+| 4 | cc1c9ab6 | **APROVADO COM RESSALVAS** (nada crítico ou alto) | M1: a interpretação desfazia a frase neutra; M2 a M6: paráfrases de ausência, estado, prazo, quantidade e fato de pessoa, que passam como "Leitura:"/"Sugestão:" sem [n], número, data nem nome novo | M1 e "nunca/jamais/inexiste/não recebeu" corrigidos (9f59d9e8); M2 a M6 em aberto |
+
+Também confirmados pela 4ª auditoria:
+- nenhuma interpretação virou linha com [n];
+- sha só para o admin;
+- tenant B não vê a fotografia de A;
+- chave por tenant correta;
+- título injetado contido entre aspas.
+
+### Limitações e riscos
+
+1. **A conferência por listas da interpretação não se sustenta** (conclusão das auditorias 3 e 4). Na sonda da 4ª, cerca
+   de 40 de 80 paráfrases falsas passaram ("o prazo estourou", "Ana está de férias", "ligue para o cliente"). Elas saem
+   rotuladas e sem [n], mas podem afirmar estado, prazo ou ausência que a evidência não sustenta.
+   - Recomendação: trocar a interpretação livre por modelos fixos montados pelo código, em que o modelo escolhe o
+     modelo e os argumentos tirados das evidências, ou retirar a interpretação. É mudança estrutural e **aguarda
+     autorização**.
+2. Um valor que a pessoa não pode ver não entra na lista de conhecidos. Exemplo: o atendente com "vale passar para a
+   carla" (B1, risco aceito).
+3. Ordem e comparação ("a primeira da fila") não são conferidas.
+4. O fallback (o modelo não chamou `responder`) tem intenção limitada: mostra a ficha inteira (45#38, R3#1, R3#10,
+   holdout #12 e #13).
+5. Auditoria dupla no fallback; `ecoado` continua nas frases do caminho antigo.
+6. Testes instáveis `bi` e `chat`, anteriores ao P2.
+7. **Incidente do `git stash`:** o stash é comum a todos os worktrees e trocou as mudanças de dois agentes. Os dois
+   conferiram os seus branches, que estão limpos. Regra: nunca usar `git stash`.
+
+### Exceções do gitleaks (remoção obrigatória depois do squash)
+
+`.gitleaksignore` mantém só duas impressões, ambas de texto sintético já removido:
+- `727346c8...:eval_relatorio_credenciais_test.go:generic-api-key:37`;
+- `73152508523d5175a065c5dbf3070a0e22b3940c:PONTO_DE_CONTROLE_SPEC_094.md:generic-api-key:961`.
+
+Depois do squash do PR #729, as duas saem do `.gitleaksignore`.
+
+### Commits desta etapa (a partir de e3e63226)
+
+ef72598f · f80c045d · 545e6281 · 19f8cec1 · e46f666f · 866f9059 · 50a0fc66 · 0199aec3 · b277be62 · aadbc75b · f79dfe57 ·
+2970260b · 7c183ad6 · 10c0a4af · 67b1718b · ee9f70f9 · 51140a7b · f4195e3a · 96c7d113 · f2131de7 · 8a6dc7e7 · 9caf5012 ·
+19212be6 · 91bf2f2a · 03174038 · 534bcdee · 9f59d9e8, mais os merges de integração. São 86 arquivos e cerca de
+8.500 linhas desde e3e63226.
+
+### Pendências do Thiago
+
+- Decidir o desenho da interpretação: modelos fixos montados pelo código, ou retirá-la.
+- Autorizar, quando quiser, a rodada paga 4 com `-Fatos` (etapa 7).
+- Confirmar no Windows que `Test-Path "$env:USERPROFILE\nm-eval-caco\segredo\chave.txt"` dá `False` e que a chave
+  temporária foi revogada.
