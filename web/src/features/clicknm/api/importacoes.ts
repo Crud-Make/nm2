@@ -11,6 +11,8 @@ import { chaveNova, semCorpo } from "./comum";
 type Esquemas = components["schemas"];
 export type Importacao = Esquemas["Importacao"];
 export type Relatorio = Esquemas["RelatorioImportacao"];
+export type Vinculos = Esquemas["VinculosImportacao"];
+export type FalhaImportacao = Esquemas["FalhaImportacao"];
 export type Fase = Esquemas["ProgressoImportacao"]["fase"];
 export type Motivo = NonNullable<Importacao["motivo"]>;
 export type EstadoImportacao = Esquemas["EstadoImportacao"];
@@ -67,14 +69,19 @@ function useGuardar() {
   };
 }
 
+export interface PedidoDeImportacao {
+  workspaceId: string;
+  indexarNoCaco: boolean;
+}
+
 export function useCriarImportacao(token: string) {
   const guardar = useGuardar();
   return useMutation({
-    mutationFn: async (workspaceId: string) =>
+    mutationFn: async ({ workspaceId, indexarNoCaco }: PedidoDeImportacao) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes", {
           params: { header: chaveNova() },
-          body: { token, workspaceId },
+          body: { token, workspaceId, indexarNoCaco },
         }),
         "criar a importação",
       ),
@@ -82,15 +89,15 @@ export function useCriarImportacao(token: string) {
   });
 }
 
-// token vazio = usa o guardado
+// token vazio = usa o guardado; indexarNoCaco vai sempre: vale a escolha da tela
 export function useRetomarImportacao(id: string, token: string) {
   const guardar = useGuardar();
   return useMutation({
-    mutationFn: async () =>
+    mutationFn: async (indexarNoCaco: boolean) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes/{id}/retomar", {
           params: { path: { id } },
-          body: token === "" ? {} : { token },
+          body: token === "" ? { indexarNoCaco } : { token, indexarNoCaco },
         }),
         "retomar a importação",
       ),

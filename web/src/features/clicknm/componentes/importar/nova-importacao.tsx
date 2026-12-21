@@ -4,8 +4,13 @@ import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import { useConferirToken, useCriarImportacao } from "../../api/importacoes";
+import {
+  useConferirToken,
+  useCriarImportacao,
+  type PedidoDeImportacao,
+} from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
+import { CaixaDoCaco } from "./caixa-do-caco";
 import { erroDoToken } from "./textos";
 
 interface Props {
@@ -26,8 +31,8 @@ export function NovaImportacao({ aoCriar, aoVerAtiva }: Props) {
     criar.reset();
     conferir.mutate(undefined, { onSuccess: (itens) => setWorkspace(itens[0]?.id ?? "") });
   };
-  const importar = () =>
-    criar.mutate(workspace, {
+  const importar = (pedido: PedidoDeImportacao) =>
+    criar.mutate(pedido, {
       onSuccess: (i) => aoCriar(i.id),
       // depois do envio o token sai da tela; com erro, a pessoa cola de novo
       onSettled: () => (setToken(""), conferir.reset()),
@@ -97,10 +102,11 @@ interface EscolhaProps {
   valor: string;
   aoMudar: (id: string) => void;
   importando: boolean;
-  aoImportar: () => void;
+  aoImportar: (pedido: PedidoDeImportacao) => void;
 }
 
 function EscolhaDoWorkspace(p: EscolhaProps) {
+  const [indexarNoCaco, setIndexarNoCaco] = useState(false);
   if (p.itens.length === 0) {
     return <p className="text-[13px] text-muted-foreground">Esse token não vê nenhum workspace.</p>;
   }
@@ -120,10 +126,11 @@ function EscolhaDoWorkspace(p: EscolhaProps) {
           <span className="text-muted-foreground tabular-nums">{w.membros} membros</span>
         </label>
       ))}
+      <CaixaDoCaco id="caco-nova" marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
       <Button
         className="h-9 self-start"
         disabled={p.valor === "" || p.importando}
-        onClick={p.aoImportar}
+        onClick={() => p.aoImportar({ workspaceId: p.valor, indexarNoCaco })}
       >
         {p.importando ? "Importando…" : "Importar"}
       </Button>
