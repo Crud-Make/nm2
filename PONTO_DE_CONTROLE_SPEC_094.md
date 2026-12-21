@@ -2168,3 +2168,43 @@ avaliação, teste pago nem melhoria nova. Merge, deploy e produção continuam 
 
 O PR #729 está pronto para revisão, fora do rascunho. O último commit desta etapa é o desta seção. Não houve merge,
 deploy, produção nem dado real enviado ao modelo.
+
+## 33. Pendência para o Tiago: indexar a base "Inteligência do fundador" (CACO-IF-v1) como material interno (21/12/2026)
+
+Não faz parte da spec 094. Fica registrada aqui porque este é o ponto de retomada que o Tiago lê.
+
+**Decisões do Thiago (21/12/2026):**
+- Aprovou o documento *CACO — Inteligência do Fundador v1.0* como primeira base de conhecimento estratégico interno.
+- Aprovou as classificações do arquivo anotado `CACO-IF-v1-Inteligencia-do-Fundador.md`: 15.502 bytes, MD5
+  `b87a9a37e3e75fe90978bb8e21bd3a27`, SHA256 `450dab25aef6edcbcf5b4174fdde80414c6346bfbbb8e1b6d285761bf7cfb883`.
+  - O arquivo **não** está no repositório. O Thiago o tem e o repassa ao Tiago.
+- Autorizou o processamento só do conteúdo profissional e estratégico do documento:
+  - pela OpenAI, nos vetores (`text-embedding-3-small`);
+  - pelo modelo das respostas do CACO.
+  A autorização não cobre dados de clientes, credenciais nem informações privadas.
+- **Não autorizou** cadastrar o documento como material externo nem ligá-lo a uma pasta de cliente.
+
+**O que o Tiago precisa fazer:** indexar o arquivo como **material interno** (`fontes_conhecimento.interno = true`), com
+`restrita_direcao = false` e sem áreas, para que a equipe autorizada consulte. Os agentes de atendimento não podem ter
+acesso. Nome da fonte: `CACO-IF-v1 — Inteligência do fundador`.
+
+**Por que não dá com a estrutura atual sem mudar nada** (conferido no código, só leitura):
+1. A tela e a rota de envio (`POST /v1/conhecimento/fontes/arquivo`, só admin) gravam como **externo**
+   (`api/internal/conhecimento/fontes_http.go:71`, `interno=false`). Não serve, por ordem do Thiago.
+2. O caminho que grava como interno (anexar o arquivo na conversa com o CACO, `conhecimento.Enviar`,
+   `api/internal/conhecimento/enviar.go:16`) tenta em seguida lançar o documento na pasta do cliente usada por último
+   (`api/cmd/nm/explicar_documento.go:81`). Não serve: há risco de ligar o documento a uma pasta de cliente.
+3. O bloqueio de ligar material interno a agente de atendimento já existe (`fontes_agente.go`, 409), e a busca do
+   atendimento já exclui material interno (`queries.sql`, `NOT f.interno`). Isso não precisa mudar.
+
+**Saídas para o Tiago propor ao Thiago (cada uma precisa de autorização):**
+- **A (recomendada):** dar à rota e à tela de envio a opção "material interno" para o admin. É uma mudança pequena, com
+  teste que prova que o atendimento não vê o material e que ele não pode ser ligado a agente de atendimento.
+- **B:** carga operacional pelo serviço (`conhecimento.Enviar`, que já grava interno, sem a etapa de lançar em pasta),
+  feita no ambiente do escritório por quem tem acesso.
+
+**Conferência depois de indexar:**
+- Perguntar ao CACO, sem pasta de cliente aberta, "Quais são os pilares do Método CARLOS?". A resposta deve citar a
+  IF-04 como aprovada.
+- Perguntar pelo "protocolo de decisão". A resposta deve dizer que é proposta.
+- Confirmar que o material não aparece para ligar ao agente de atendimento.
