@@ -2628,6 +2628,50 @@ func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefa
 	return items, nil
 }
 
+const clientesDoLugarImportado = `-- name: ClientesDoLugarImportado :many
+SELECT DISTINCT t.cliente_id::uuid AS cliente_id
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE t.tenant_id = $1 AND t.cliente_id IS NOT NULL
+  AND (t.id = $2::uuid OR t.lista_id = $3::uuid
+       OR l.pasta_id = $4::uuid)
+LIMIT 2
+`
+
+type ClientesDoLugarImportadoParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	ListaID  pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Os clientes distintos ligados às tarefas de um lugar já importado (spec 096, item 11): a própria tarefa, as tarefas
+// da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
+func (q *Queries) ClientesDoLugarImportado(ctx context.Context, arg ClientesDoLugarImportadoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, clientesDoLugarImportado,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.ListaID,
+		arg.PastaID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var cliente_id pgtype.UUID
+		if err := rows.Scan(&cliente_id); err != nil {
+			return nil, err
+		}
+		items = append(items, cliente_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
 SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
 WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
@@ -9496,6 +9540,51 @@ func (q *Queries) ListasHerdeiras(ctx context.Context, arg ListasHerdeirasParams
 			return nil, err
 		}
 		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const mapaDatadoDosExternos = `-- name: MapaDatadoDosExternos :many
+SELECT id_externo, id_interno, atualizado_em FROM importacoes_mapa
+WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND id_externo = ANY($4::text[])
+`
+
+type MapaDatadoDosExternosParams struct {
+	TenantID    pgtype.UUID
+	Fonte       string
+	Tipo        string
+	IdsExternos []string
+}
+
+type MapaDatadoDosExternosRow struct {
+	IDExterno    string
+	IDInterno    pgtype.UUID
+	AtualizadoEm pgtype.Timestamptz
+}
+
+// O mapa de um lote de ids externos com a hora da última gravação (spec 096, item 12): a página de Doc que o ClickUp
+// não mudou desde então não é gravada de novo.
+func (q *Queries) MapaDatadoDosExternos(ctx context.Context, arg MapaDatadoDosExternosParams) ([]MapaDatadoDosExternosRow, error) {
+	rows, err := q.db.Query(ctx, mapaDatadoDosExternos,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.IdsExternos,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MapaDatadoDosExternosRow
+	for rows.Next() {
+		var i MapaDatadoDosExternosRow
+		if err := rows.Scan(&i.IDExterno, &i.IDInterno, &i.AtualizadoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
