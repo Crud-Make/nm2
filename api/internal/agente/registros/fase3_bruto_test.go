@@ -24,7 +24,7 @@ const (
 type f3Linha struct {
 	id                           string
 	espaco, pasta, lista, status *string
-	responsaveis                 []string // sem repetição
+	responsaveis                 []string // rótulos das pessoas, sem repetição
 	respNulo                     bool
 	prazoTexto                   *string
 	prazo                        *time.Time // nil: sem data lida
@@ -67,6 +67,7 @@ func f3LerBruto(dados []byte) f3Bruto {
 		b.ids[r.id]++
 		b.regs = append(b.regs, r)
 	}
+	f3IdentificarPessoas(b.regs) // responsável por pessoa, não por grafia (fase3_pessoas_test.go)
 	return b
 }
 

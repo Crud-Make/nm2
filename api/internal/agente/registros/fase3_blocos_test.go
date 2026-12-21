@@ -115,7 +115,7 @@ func (a *f3Ambiente) f3Rastreio(t *testing.T, br f3Bruto) *f3Bloco {
 	}
 	antes, err := a.f3Retrato(ctx)
 	if err != nil {
-		b.falha("retrato das tabelas: %v", err)
+		b.falha("retrato das tabelas: %s", f3Erro(err))
 		return b
 	}
 	for _, cat := range categorias {

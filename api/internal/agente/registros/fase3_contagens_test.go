@@ -22,7 +22,6 @@ func (a *f3Ambiente) f3Contagens(t *testing.T, br f3Bruto) *f3Bloco {
 	b.detalhe("total: %d (independente %d)", total, len(br.ids))
 	grupos := 0
 	for _, dim := range f3Dimensoes {
-		esperado := f3Agrupar(br.regs, dim)
 		s := a.chamar(ctx, a.admin, ContarRegistros.Nome, map[string]any{"entidade": f3Entidade, "base": "historico", "agruparPor": dim})
 		if s.erro {
 			b.falha("agrupar por %s: recusado", dim)
@@ -32,23 +31,12 @@ func (a *f3Ambiente) f3Contagens(t *testing.T, br f3Bruto) *f3Bloco {
 		for _, g := range s.Grupos {
 			obtido[f3ChaveDoGrupo(dim, g.Chave, g.Rotulo)] += g.Total
 		}
-		for _, k := range f3UniaoChaves(esperado, obtido) {
-			grupos++
-			rot := dim + " = " + f3RotuloLegivel(dim, k)
-			b.detalhe("%s: %d (independente %d)", rot, obtido[k], esperado[k])
-			if obtido[k] != esperado[k] {
-				b.falha("%s: contar_registros %d, contador independente %d", rot, obtido[k], esperado[k])
-			}
-		}
+		grupos += f3ConferirGrupos(b, dim, f3Agrupar(br.regs, dim), obtido)
 	}
 	combos := f3Combinacoes(br)
 	for _, c := range combos {
 		e := map[string]any{"entidade": f3Entidade, "base": "historico", "filtros": c.filtros}
-		obtido, esperado := f3Total(a.chamar(ctx, a.admin, ContarRegistros.Nome, e)), c.contar(br.regs)
-		b.detalhe("combinação %s: %d (independente %d)", c.rotulo, obtido, esperado)
-		if obtido != esperado {
-			b.falha("combinação %s: contar_registros %d, contador independente %d", c.rotulo, obtido, esperado)
-		}
+		f3ConferirCombinacao(b, c.rotulo, f3Total(a.chamar(ctx, a.admin, ContarRegistros.Nome, e)), c.contar(br.regs))
 	}
 	b.conta("grupos_conferidos", grupos)
 	b.conta("combinacoes", len(combos))
@@ -69,13 +57,6 @@ func f3ChaveDoGrupo(dim string, chave *string, rotulo string) string {
 	return "\x00" + rotulo
 }
 
-func f3RotuloLegivel(dim, k string) string {
-	if t, ok := strings.CutPrefix(k, "\x00"); ok {
-		return RotuloExibicao(dim, t)
-	}
-	return k
-}
-
 func f3UniaoChaves(a, b map[string]int) []string {
 	var ks []string
 	for k := range a {
@@ -90,7 +71,8 @@ func f3UniaoChaves(a, b map[string]int) []string {
 	return ks
 }
 
-// f3Combinacao é um filtro do contrato e a mesma regra aplicada ao arquivo bruto.
+// f3Combinacao é um filtro do contrato e a mesma regra aplicada ao arquivo bruto. O rótulo vai ao relatório: só tipo,
+// ordinal por tamanho e mês, nunca o texto de lista, status ou responsável.
 type f3Combinacao struct {
 	rotulo  string
 	filtros map[string]any
@@ -126,15 +108,15 @@ func f3Combinacoes(br f3Bruto) []f3Combinacao {
 	var cs []f3Combinacao
 	status := f3Maiores(br.regs, "status", 3)
 	if len(status) > 0 {
-		for _, l := range f3Maiores(br.regs, "lista", 3) {
-			cs = append(cs, f3Combinacao{fmt.Sprintf("lista %q e status %q", l, status[0]),
+		for i, l := range f3Maiores(br.regs, "lista", 3) {
+			cs = append(cs, f3Combinacao{fmt.Sprintf("lista nº %d × status nº 1 (por tamanho)", i+1),
 				map[string]any{"listas": []string{l}, "status": []string{status[0]}},
 				func(r f3Linha) bool { return f3Casa(r.lista, l) && f3Casa(r.status, status[0]) }})
 		}
 	}
 	if resp := f3Maiores(br.regs, "responsavel", 1); len(resp) == 1 {
-		for _, s := range status {
-			cs = append(cs, f3Combinacao{fmt.Sprintf("responsável %q e status %q", resp[0], s),
+		for i, s := range status {
+			cs = append(cs, f3Combinacao{fmt.Sprintf("responsável nº 1 × status nº %d (por tamanho)", i+1),
 				map[string]any{"responsaveis": []string{resp[0]}, "status": []string{s}},
 				func(r f3Linha) bool { return f3CasaAlgum(r.responsaveis, resp[0]) && f3Casa(r.status, s) }})
 		}

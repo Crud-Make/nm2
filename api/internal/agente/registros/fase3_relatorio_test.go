@@ -8,8 +8,10 @@ import (
 	"time"
 )
 
-// f3Bloco é o veredito de um bloco. As contagens têm nomes fixos (vão ao t.Log); falhas e detalhes podem trazer
-// rótulos das dimensões e só vão ao relatório local, nunca título, link, metadados nem ID de registro.
+// f3Bloco é o veredito de um bloco. As contagens têm nomes fixos (vão ao t.Log); falhas e detalhes vão ao
+// relatório e nunca trazem texto do arquivo: grupos e combinações só por dimensão e ordinal (fase3_rotulos_test.go),
+// erro só pelo tipo; nada de título, link, metadados, ID de registro nem rótulo de espaço, pasta, lista, status ou
+// responsável.
 type f3Bloco struct {
 	n         int
 	nome      string
@@ -45,7 +47,11 @@ func (b *f3Bloco) veredito() string {
 // f3Logar põe no t.Log só o veredito e as contagens.
 func f3Logar(t *testing.T, b *f3Bloco) {
 	t.Helper()
-	t.Logf("bloco %d: %s (%s; falhas=%d)", b.n, b.veredito(), strings.Join(b.contagens, " "), len(b.falhas))
+	t.Log(b.linhaDoLog())
+}
+
+func (b *f3Bloco) linhaDoLog() string {
+	return fmt.Sprintf("bloco %d: %s (%s; falhas=%d)", b.n, b.veredito(), strings.Join(b.contagens, " "), len(b.falhas))
 }
 
 // f3Relatorio escreve o Markdown local; sem caminho, não grava.
@@ -62,7 +68,7 @@ func f3Relatorio(caminho string, blocos []*f3Bloco) error {
 	var s strings.Builder
 	fmt.Fprintf(&s, "# Validação local da base histórica (spec 094, Fase 3)\n\n")
 	fmt.Fprintf(&s, "- Gerado em: %s\n- Resultado geral: **%s**\n", time.Now().In(f3Fuso).Format("02/01/2006 15:04"), geral)
-	fmt.Fprintf(&s, "- Sem modelo de IA; ambiente próprio, descartável; o relatório não traz título, link, metadados nem ID de registro.\n\n")
+	fmt.Fprintf(&s, "- Sem modelo de IA; ambiente próprio, descartável; o relatório não traz título, link, metadados, ID de registro nem nome de espaço, pasta, lista, status ou responsável (grupos só por número).\n\n")
 	fmt.Fprintf(&s, "| Bloco | Veredito | Falhas |\n|---|---|---|\n")
 	for _, b := range blocos {
 		fmt.Fprintf(&s, "| %d. %s | %s | %d |\n", b.n, b.nome, b.veredito(), len(b.falhas))
