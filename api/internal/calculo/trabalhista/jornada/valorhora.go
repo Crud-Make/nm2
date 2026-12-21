@@ -57,13 +57,13 @@ func divisorPadrao(categoria string, semanal int) (int64, string, bool) {
 	}
 	switch semanal {
 	case 44:
-		return 220, "CF art. 7º XIII; 44 h × 5", true
+		return 220, "praxe para 44 h (CF art. 7º XIII); a Súm. 431 trata só das 40 h", true
 	case 40:
-		return 200, "Súmula 431 TST", true
+		return 200, "Súmula 431 TST (IRR 260)", true
 	case 36:
-		return 180, "36 h × 5 (lógica da Súmula 431)", true
+		return 180, "praxe para 36 h (36 × 5)", true
 	case 30:
-		return 150, "30 h × 5 (lógica da Súmula 431)", true
+		return 150, "praxe para 30 h (30 × 5)", true
 	}
 	return 0, "", false
 }
@@ -87,7 +87,7 @@ func (p *pedido) validarDivisor() error {
 		return campo("jornadaSemanal", "use 44, 40, 36 ou 30 horas, ou informe o divisor")
 	}
 	p.divisor = d
-	p.criterio("jornada.divisor", "Divisor da hora", itoa64(d), fonte+naoConferido, true)
+	p.criterio("jornada.divisor", "Divisor da hora", itoa64(d), fonte, true)
 	return nil
 }
 

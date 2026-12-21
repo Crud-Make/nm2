@@ -9,9 +9,6 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/calculo/trabalhista/verba"
 )
 
-// fgtsDigital é a competência 03/2024, desde a qual o depósito vence no dia 20 (Lei 14.438/2022).
-var fgtsDigital = mes(2024*12 + 2)
-
 // multaFGTS é o percentual da multa por modalidade (Lei 8.036 art. 18 §§ 1º e 2º; CLT 484-A I "b").
 var multaFGTS = map[string]int64{"sem_justa_causa": 40, "rescisao_indireta": 40, "rescisao_antecipada_prazo_empregador": 40,
 	"acordo_484A": 20, "culpa_reciproca": 20}
@@ -27,11 +24,7 @@ func (p *pedido) vencimentoFGTS(x verba.Parcela) chaveFGTS {
 		return chaveFGTS{mesDe(p.c.Dispensa).String(), x.Vencimento}
 	}
 	m, _ := lerMes(strings.Replace(x.Competencia, "-13", "-12", 1))
-	d := 7
-	if m >= fgtsDigital {
-		d = 20
-	}
-	return chaveFGTS{m.String(), (m + 1).inicio().AddDate(0, 0, d-1)}
+	return chaveFGTS{m.String(), (m + 1).inicio().AddDate(0, 0, 19)} // dia 20 do mês seguinte (Lei 8.036 art. 15)
 }
 
 // fgts são os depósitos de 8% sobre as parcelas com FGTS (Súm. 63) e a multa sobre eles.
