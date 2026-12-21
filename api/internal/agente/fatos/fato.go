@@ -1,0 +1,55 @@
+package fatos
+
+// Fato é uma afirmação factual escrita pelo código, ligada a uma evidência: cada fato é rastreável ao [n] dela.
+type Fato struct {
+	Fonte int    // Evidencia.N
+	Tipo  string // contagem, grupos, lista, campo, responsavel, prazo, data, texto_nao_data, ausencia, recusa, ambiguidade, valores
+	Texto string
+}
+
+// Resposta é o que o modelo devolve pela ferramenta interna responder: decide o que mostrar, nunca escreve o fato.
+type Resposta struct {
+	Ato           string   // responder, esclarecer, recusar
+	Fontes        []int    // os [n] que entram, na ordem
+	Campos        []string // os campos pedidos dos itens
+	Candidatos    []string // só no ato esclarecer
+	Interpretacao *Interpretacao
+}
+
+// Interpretacao é a leitura ou a sugestão do modelo: sem dado, só referências aos fatos.
+type Interpretacao struct {
+	Tipo  string // leitura, sugestao
+	Texto string
+}
+
+// Atos e tipos de interpretação.
+const (
+	AtoResponder  = "responder"
+	AtoEsclarecer = "esclarecer"
+	AtoRecusar    = "recusar"
+
+	InterpretacaoLeitura  = "leitura"
+	InterpretacaoSugestao = "sugestao"
+)
+
+// Anotacao registra o que o código descartou ou decidiu na composição (auditoria, sem dado pessoal).
+type Anotacao struct {
+	Motivo  string // ex.: fonte_inexistente, candidato_inventado, interpretacao_removida, recusa_nao_escolhida
+	Detalhe string
+}
+
+// Vocabulario é o que um domínio pluga no núcleo: como nomear entidade, bases, dimensões e campos em pt-BR.
+type Vocabulario struct {
+	Dominio   string
+	Entidade  Nome              // ex.: tarefa / tarefas
+	Bases     map[string]string // chave da base → como se diz ("na fotografia histórica", "na base atual")
+	Dimensoes map[string]Nome   // chave do filtro → "lista"/"listas"
+	Campos    map[string]Nome   // chave do campo → "prazo"/"prazos"
+	Feminino  map[string]bool   // concordância de entidade, dimensão ou campo
+}
+
+// Nome é a forma singular e plural de um termo do vocabulário.
+type Nome struct {
+	Singular string
+	Plural   string
+}
