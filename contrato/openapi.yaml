@@ -2059,7 +2059,7 @@ components:
       type: object
       required: [fase, tipos]
       properties:
-        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, metas, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G; metas da 055-H)" }
+        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, metas, vinculos, docs, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G; metas da 055-H; vinculos e docs da 096)" }
         tipos:
           type: object
           description: "por tipo do mapa (espaco, pasta, lista, status, campo, tag, tarefa, checklist, comentario, anexo…)"
@@ -2071,7 +2071,39 @@ components:
         tipo: { type: string }
         idExterno: { type: string }
         nome: { type: string }
-        motivo: { type: string, description: "texto curto para a pessoa (ex.: anexo acima de 25 MB)" }
+        motivo: { type: string, description: "texto curto para a pessoa (ex.: anexo acima de 100 MB)" }
+        tarefaIdExterno: { type: string, description: "tarefa do ClickUp dona do anexo, para a tela abrir o link (spec 096, item 14)" }
+        tamanho: { type: integer, format: int64, minimum: 0, description: "bytes informados pelo ClickUp (spec 096, item 14)" }
+    VinculosImportacao:
+      type: object
+      description: "o que a fase vinculos ligou à pasta do cliente (spec 096)"
+      required: [porRegra, anexosNaPasta, docsNaPasta, docsSemCliente, semCliente, semClienteTotal]
+      properties:
+        porRegra:
+          type: object
+          required: [documento, nomeTarefa, nomeLista, tarefaPai, pastaCriada]
+          properties:
+            documento: { type: integer, minimum: 0 }
+            nomeTarefa: { type: integer, minimum: 0 }
+            nomeLista: { type: integer, minimum: 0 }
+            tarefaPai: { type: integer, minimum: 0 }
+            pastaCriada: { type: integer, minimum: 0 }
+        anexosNaPasta: { type: integer, minimum: 0 }
+        docsNaPasta: { type: integer, minimum: 0 }
+        docsSemCliente: { type: integer, minimum: 0 }
+        semCliente:
+          type: array
+          maxItems: 1000
+          description: "tarefas que ficaram sem cliente; sem o nome dos candidatos (spec 096, item 2)"
+          items:
+            type: object
+            required: [idExterno, nome, motivo, candidatos]
+            properties:
+              idExterno: { type: string }
+              nome: { type: string }
+              motivo: { type: string }
+              candidatos: { type: integer, minimum: 0 }
+        semClienteTotal: { type: integer, minimum: 0 }
     RelatorioImportacao:
       type: object
       required: [contagens, falhas, pessoasSemPar, camposSemPar, automacoes]
@@ -2098,6 +2130,7 @@ components:
           description: "campos do ClickUp de tipo sem par no NM (botão, IA…): não criados"
           items: { type: object, required: [nome, tipo], properties: { nome: { type: string }, tipo: { type: string } } }
         automacoes: { type: array, maxItems: 500, items: { type: string }, description: "nomes das automações para recriar (055-E)" }
+        vinculos: { $ref: "#/components/schemas/VinculosImportacao" }
     Importacao:
       type: object
       description: "importação do ClickUp; o token nunca volta, só temToken (spec 055-K)"
@@ -2110,6 +2143,7 @@ components:
         estado: { $ref: "#/components/schemas/EstadoImportacao" }
         motivo: { type: string, enum: [token_invalido, clickup_fora, falha], description: "só quando falhou" }
         temToken: { type: boolean, description: "false depois de apagar o token: não roda de novo sem um novo" }
+        indexarNoCaco: { type: boolean, description: "true = o histórico e os anexos vão também para a memória do Caco (spec 096, item 7); padrão false" }
         progresso: { $ref: "#/components/schemas/ProgressoImportacao" }
         relatorio: { $ref: "#/components/schemas/RelatorioImportacao" }
         criadaEm: { type: string, format: date-time }
@@ -20985,6 +21019,51 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/clicknm/tarefas/{id}/pasta:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: vincularTarefaAPasta
+      summary: "Liga a tarefa (e as subtarefas sem cliente) à pasta do cliente e leva os anexos para a pasta sem duplicar; tarefa já de outro cliente = 409; cliente sem processamento autorizado = 422 (spec 096, item 15)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 096)", evento: tarefa.vinculada_pasta.v1 }
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clienteId]
+              additionalProperties: false
+              properties:
+                clienteId: { type: string, format: uuid }
+      responses:
+        "200":
+          description: "Ligada; repetir para o mesmo cliente devolve o mesmo resultado"
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tarefaId, clienteId, subtarefas, anexosNaPasta]
+                properties:
+                  tarefaId: { type: string, format: uuid }
+                  clienteId: { type: string, format: uuid }
+                  subtarefas: { type: integer, minimum: 0, description: "subtarefas sem cliente que vieram junto" }
+                  anexosNaPasta: { type: integer, minimum: 0, description: "anexos novos na pasta (os de hash repetido não contam)" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/clicknm/tarefas/{id}:
     parameters:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
@@ -21905,6 +21984,7 @@ paths:
               properties:
                 token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_…; guardado cifrado, nunca volta" }
                 workspaceId: { type: string, minLength: 1, maxLength: 64 }
+                indexarNoCaco: { type: boolean, default: false, description: "manda histórico e anexos à memória do Caco; só com autorização do fundador (spec 096, item 7)" }
       responses:
         "202":
           description: Na fila (ou a já criada com esta chave)
@@ -21962,6 +22042,7 @@ paths:
               additionalProperties: false
               properties:
                 token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_… novo; ausente = usa o guardado" }
+                indexarNoCaco: { type: boolean, description: "ausente = mantém o da importação (spec 096, item 7)" }
       responses:
         "202":
           description: Na fila de novo (repetir com ela já na fila devolve a mesma)
