@@ -1928,3 +1928,138 @@ texto livre (título, link ou metadados). Qual campo é, o admin vê na tela de 
 
 A próxima etapa é a Fase 4, a implantação interna controlada. O plano está na resposta ao Thiago de 21/12/2026 e depende
 da autorização dele.
+
+## 30. Ponto de retomada e transferência técnica (21/12/2026)
+
+Ordem do Thiago (21/12/2026): salvar todo o progresso, concluir só as correções indispensáveis já autorizadas, deixar a
+transferência técnica para Tiago preparada e esperar a autorização. Não há teste novo, merge, deploy nem dado real
+enviado ao modelo.
+
+### Onde estamos
+
+| Item | Situação |
+|---|---|
+| Branch | `claude/compassionate-goldberg-yofdny` (PR #729, **rascunho**) |
+| Fases 0 a 2, P0, P1, P2, frases-modelo, correções da rodada 4 | Feitas (seções 1 a 27) |
+| Fase 3 | **Aprovada pelo Thiago (21/12/2026).** Os 573 conferem nos 6 blocos (seção 29). |
+| Fase 4 | **Planejada, não iniciada.** Espera a autorização do Thiago. |
+
+### Decisões tomadas, em ordem
+
+1. Arquitetura P2: a IA interpreta e escolhe ferramentas, e o código escreve os fatos a partir da evidência autorizada
+   (decisão 036). Fica desligada por padrão e é ligada por tenant com `NM_CACO_FATOS` (`""`, `todos` ou
+   `tenants:<uuid>`). O caminho antigo continua.
+2. A interpretação livre foi trocada por 5 frases-modelo do código. Sem evidência, a interpretação é omitida (seção 26).
+3. Quatro correções da rodada 4 (seção 27):
+   - a recusa não apaga a consulta válida;
+   - uma lista pode mostrar só a identificação do registro;
+   - o aviso sai na fonte mostrada;
+   - a base histórica é o padrão decidido pelo código, e quando há ambiguidade o CACO pergunta.
+4. A Fase 3 rodou local, sem IA e numa rede isolada, por um comando único no Windows (seção 28).
+
+### Correções autorizadas
+
+**Todas estão concluídas.** As últimas autorizações deram:
+- as quatro correções da rodada 4: `7d5b0fec`, `17e470a5`, `7c643ff5`, `83cc78c1`, `090ddfb0`;
+- a preparação da Fase 3: `cd397723`, `17003b6a`, `f1d69a09`;
+- os registros no ponto de controle: `b6458fcd`, `1ffa9e12`.
+
+A mensagem de 21/12/2026 (Fase 3 concluída) **não autorizou código**, só a conferência, o ponto de controle e o plano.
+Por isso a correção dos responsáveis (abaixo) ficou **sem implementar** e espera o "autorizo".
+
+### Pendências de segurança
+
+1. **O relatório e o log da Fase 3 têm dados pessoais e estão anexados à sessão de nuvem.**
+   - Entre esses dados estão nomes de clientes, números de processo, um telefone e nomes da equipe.
+   - Não foi possível apagar as cópias, porque a pasta de uploads é protegida.
+   - No Windows, rodar `validar-573.ps1 -Limpar`.
+   - Se o validador voltar a rodar, o bloco 4 passa a mostrar os rótulos por número.
+2. **O Thiago precisa confirmar** que a chave de teste da Anthropic foi revogada e que o arquivo temporário dela sumiu do Windows.
+3. **Depois do squash do PR #729**, tirar as duas exceções do `.gitleaksignore`. Elas são um valor inventado de teste e a citação dele na seção 22.
+4. **Na Fase 4, autorização explícita do Thiago para mandar dado real ao modelo.**
+   - No uso real, o CACO envia ao modelo os resultados que a pessoa pode ver, nomes de clientes inclusive.
+   - Até a Fase 3 isso estava proibido.
+5. **O registro sanitizado** (1 dos 573) fica restrito até o admin revisar e decidir, com motivo.
+
+### Antes do merge (conferido em 21/12/2026, sem alterar nada)
+
+A `main` (`51c6e02a`) avançou 33 commits.
+- **Conflito de migration:** a `main` já tem `0231_cria_calculos.sql`, e este branch usa de 0231 a 0237. É preciso
+  renumerar as 7 migrations deste branch para depois da última da `main` e rodar o teste de migrations.
+- **Conflito provável no contrato:** a `main` mudou o `contrato/openapi.yaml` (+382 linhas). É preciso juntar as duas
+  versões e regerar os clientes.
+- Nenhuma das duas correções foi feita. São mecânicas, mas precisam de autorização (a regra é "só o autorizado").
+
+### Plano da Fase 4: implantação interna controlada
+
+**Antes**
+1. Corrigir os responsáveis: a menção do ClickUp ("[@Nome](#número)") passa a valer "Nome" na carga e na consulta,
+   com teste sintético. *Espera autorização.*
+2. Atualizar com a `main`, renumerar as migrations e juntar o contrato. Depois, squash, tirar as 2 exceções do gitleaks
+   e tirar o PR #729 de rascunho. *Espera autorização; o merge é do Thiago.*
+
+**Implantação**
+3. Merge e deploy com a chave da consulta estruturada **desligada** e `NM_CACO_FATOS` vazio.
+4. Gerar `HISTORICO_HMAC_CHAVE` direto no ambiente, nunca no chat nem no repositório. A `CHAVE_CIFRA` não muda.
+5. O admin sobe o arquivo em Conexões > acervo e confere 573 · 573 · 0 · 15 · bytes · MD5 · SHA256.
+6. O admin valida as permissões. Os 573 começam restritos, e a liberação vai por escritório, espaço, área, cliente e
+   direção. O registro sanitizado é revisado.
+7. Ligar a chave e `NM_CACO_FATOS=tenants:<uuid do escritório>`, só para o escritório.
+8. Piloto com 2 ou 3 pessoas, por 1 ou 2 semanas, com perguntas reais. Só problema de segurança ou de precisão abre
+   correção.
+9. Reversão: desligar a chave e `NM_CACO_FATOS`, sem deploy. Nenhum Down apaga fotografia, permissão ou auditoria.
+
+**Responsabilidades do Thiago**
+- Autorizar: a correção dos responsáveis, a atualização com a `main`, o merge, o deploy e o envio de dados reais ao modelo.
+- Gerar a chave do histórico, subir o arquivo, decidir as permissões e escolher o piloto.
+- Confirmar a revogação da chave de teste.
+
+### Transferência técnica (para Tiago)
+
+**Para retomar**
+```bash
+git fetch origin claude/compassionate-goldberg-yofdny
+git worktree add ../nm2-094 claude/compassionate-goldberg-yofdny
+```
+
+**Mapa do código**
+- `api/internal/historico/`: carga, sanitização, original cifrado, HMAC, permissões, revisão e reconciliação. As rotas
+  ficam em `api/cmd/nm/rotas_historico.go`.
+- `api/internal/agente/registros/`: as ferramentas do CACO, o caminho P2 (`fatos_*.go`) e a avaliação.
+  - `fase3_*_test.go` é o validador da Fase 3.
+  - O pacote dos fatos e das frases-modelo é `fatos`.
+- Migrations de 0231 a 0237, que precisam ser renumeradas.
+- Decisões 034 (acervo) e 036 (fatos pelo código).
+- Spec `docs/specs/094-consulta-estruturada-do-caco.md`.
+
+**Scripts**
+- `scripts/windows/validar-573.ps1`, `scripts/windows/compose-fase3.yaml` e `scripts/fase3-validar.sh`: Fase 3.
+- `scripts/windows/avaliar-caco.ps1` (`-Fatos`) e `scripts/eval-caco-registros.sh`: avaliação paga. É local e usa só a chave de teste do Thiago.
+
+**Variáveis**
+- `NM_CACO_FATOS`: liga o P2.
+- `HISTORICO_HMAC_CHAVE`: segredo do ambiente.
+- `NM_FASE3_*`: só para o validador.
+
+**Conferência mínima antes do PR** (`.claude/rules/qualidade.md`)
+- Em `api/`: `go build ./...`.
+- Opcional: `scripts/testa-go.sh`, o golangci-lint com `--new-from-rev=origin/main` e o gitleaks.
+
+**Testes que falham, conhecidos**
+- `TestEvalCaco_ReplayFatosRodada2/3`, por 5 itens da régua (seção 27).
+- Os testes instáveis de fora do 094: bi `TestFatosNoRelatorio_TenantEResolucao` (hora do dia) e chat `TestChat_AvisoSemTexto`.
+
+**Limitações registradas**
+- Da seção 27: M2, M3 e o achado baixo, além do ruído de "total" e das datas relativas.
+- Da seção 29: status equivalentes, pastas ocultas e sem pasta.
+
+**Regras que valem**
+- Nunca o arquivo real nem dado de cliente no repositório.
+- Nunca `git stash`.
+- Push só para este branch.
+- Merge só pelo Thiago.
+
+### Situação
+
+Tudo está salvo e enviado. Nenhuma correção autorizada ficou pendente. O próximo passo **espera a autorização do
+Thiago**: os itens 1 e 2 da Fase 4 e o envio de dados reais ao modelo.
