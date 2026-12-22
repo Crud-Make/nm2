@@ -24,7 +24,8 @@ function tomDo(texto: string): Tom {
 }
 
 const CLASSE: Record<Tom, string> = {
-  certo: "border-emerald-600 text-emerald-700 dark:border-emerald-400 dark:text-emerald-400",
+  certo:
+    "border-emerald-600 text-emerald-700 [[data-tema=escuro]_&]:border-emerald-400 [[data-tema=escuro]_&]:text-emerald-400",
   atencao: "border-atencao text-atencao",
   erro: "border-destructive text-destructive",
   neutro: "border-border",
@@ -40,7 +41,10 @@ export function LinhaDeStatus({ item }: { item: ItemDoResumo }) {
   return (
     <p
       role="status"
-      className={cn("border-l-2 pl-3 text-sm font-medium tabular-nums", CLASSE[tomDo(texto)])}
+      className={cn(
+        "border-l-[3px] py-0.5 pl-3 text-[15px] font-semibold tabular-nums",
+        CLASSE[tomDo(texto)],
+      )}
     >
       <span className="sr-only">{item.rotulo}: </span>
       {texto}

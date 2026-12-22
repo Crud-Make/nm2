@@ -17,18 +17,17 @@ const FORMATOS: { formato: FormatoDoArquivo; rotulo: string }[] = [
 
 type Props = { calculo: Calculo; aoRefazer: () => void };
 
-// os arquivos saem do cálculo gravado, sem recalcular (spec 094, cenário 35)
+// os arquivos saem do cálculo gravado, sem recalcular (spec 094, cenário 35); ficam na faixa do topo
 export function AcoesDoCalculo({ calculo, aoRefazer }: Props) {
   const baixar = useBaixarArquivoDoCalculo();
-  const ligado = calculo.processoId !== null || calculo.clienteId !== null;
   return (
-    <div className="space-y-3 border-t pt-4">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-1.5 @3xl:max-w-[26rem] @3xl:text-right">
+      <div className="flex flex-wrap gap-2 @3xl:justify-end">
         {FORMATOS.map(({ formato, rotulo }) => (
           <Button
             key={formato}
             variante="contorno"
-            className="h-8"
+            className="h-8 px-3"
             disabled={baixar.isPending}
             onClick={() => baixar.mutate({ id: calculo.id, formato })}
           >
@@ -37,7 +36,7 @@ export function AcoesDoCalculo({ calculo, aoRefazer }: Props) {
               : `Baixar ${rotulo}`}
           </Button>
         ))}
-        <Button variante="fantasma" className="h-8" onClick={aoRefazer}>
+        <Button variante="fantasma" className="h-8 px-3" onClick={aoRefazer}>
           Refazer
         </Button>
       </div>
@@ -46,14 +45,18 @@ export function AcoesDoCalculo({ calculo, aoRefazer }: Props) {
           {baixar.error.message}
         </p>
       )}
-      {ligado ? (
-        <AnexarAoProcesso id={calculo.id} />
-      ) : (
-        <p className="text-[11px] text-muted-foreground">
-          Sem processo nem cliente: para anexar, refaça escolhendo o processo.
-        </p>
-      )}
     </div>
+  );
+}
+
+// no pé do resultado: anexar à pasta do cliente, ou por que não dá
+export function AnexoDoCalculo({ calculo }: { calculo: Calculo }) {
+  const ligado = calculo.processoId !== null || calculo.clienteId !== null;
+  if (ligado) return <AnexarAoProcesso id={calculo.id} />;
+  return (
+    <p className="text-xs text-muted-foreground">
+      Sem processo nem cliente: para anexar, refaça escolhendo o processo.
+    </p>
   );
 }
 
@@ -91,7 +94,10 @@ function AnexarAoProcesso({ id }: { id: string }) {
   );
 }
 
-type PropsDoFormato = { formato: FormatoDoArquivo; aoMudar: (f: FormatoDoArquivo) => void };
+type PropsDoFormato = {
+  formato: FormatoDoArquivo;
+  aoMudar: (f: FormatoDoArquivo) => void;
+};
 
 function SeletorDeFormato({ formato, aoMudar }: PropsDoFormato) {
   return (
