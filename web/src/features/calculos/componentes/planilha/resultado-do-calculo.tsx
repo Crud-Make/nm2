@@ -8,6 +8,7 @@ import { AcoesDoCalculo, AnexoDoCalculo } from "./acoes-do-calculo";
 import { IndicesUtilizados, Observacoes } from "./complementos-do-resultado";
 import { CriteriosAdotados } from "./criterios-adotados";
 import { useIdentificacao } from "./identificacao";
+import { avisosDoResultado } from "./status-do-resultado";
 import { ResumoDoCalculo } from "./resumo-do-calculo";
 import { TabelaDoCalculo } from "./tabela-do-calculo";
 
@@ -75,14 +76,9 @@ function Faixa({ calculo, aoRefazer }: Props) {
   );
 }
 
-const EM_CONFERENCIA =
-  "Em conferência: este tipo ainda não tem gabarito oficial. Confira antes de juntar.";
-
-// avisos uma vez só, num bloco âmbar com texto; o "em conferência" não repete se o motor já disse
+// avisos uma vez só, num bloco âmbar com texto
 function Avisos({ resultado: r }: { resultado: ResultadoCalculo }) {
-  const conferencia =
-    r.situacao === "em_conferencia" && !r.avisos.some((a) => /^em conferência/i.test(a));
-  const avisos = conferencia ? [EM_CONFERENCIA, ...r.avisos] : r.avisos;
+  const avisos = avisosDoResultado(r);
   if (avisos.length === 0) return null;
   return (
     <div className="rounded-md border-l-[3px] border-atencao bg-atencao-fundo px-4 py-3">
