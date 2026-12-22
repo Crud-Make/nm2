@@ -12,6 +12,7 @@ import { catalogoTrabalhista, trabalhista } from "./dados-de-teste-trabalhista";
 import { PlanilhaDeCalculo } from "./planilha-de-calculo";
 import { calculoTrabalhista } from "./resultado-de-teste-trabalhista";
 import { valoresIniciais } from "./valores";
+import { abrirMemoria, pdfDeTeste } from "./memoria-de-teste";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
@@ -25,6 +26,7 @@ function renderizar(no: ReactNode) {
   servidor.use(
     http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoTrabalhista)),
     http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+    pdfDeTeste,
     http.post("*/v1/calculos", async ({ request }) => {
       corpos.push(await request.json());
       return HttpResponse.json(calculoTrabalhista, { status: 201 });
@@ -124,7 +126,7 @@ describe("Planilha, formulário trabalhista", () => {
     digitarEm("Histórico salarial", /^Competência \(linha 1\)/, "05/2022");
     digitar(/^Salário \(R\$\) \(linha 1\)/, "300000");
     fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
-    expect(await screen.findByText("Rescisão e verbas — exemplo")).toBeTruthy();
+    expect(await screen.findByRole("region", { name: "Resumo do cálculo" })).toBeTruthy();
     expect(corpos[0]).toMatchObject({
       tipo: "trabalhista_rescisao_e_verbas",
       formulario: {
@@ -148,19 +150,20 @@ describe("Planilha, resultado trabalhista", () => {
     await screen.findByRole("heading", { name: "Pedidos" });
     preencherContrato();
     fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
-    await screen.findByText("Rescisão e verbas — exemplo");
-    const avisos = screen.getByRole("list", { name: "Avisos do cálculo" });
+    const memoria = await abrirMemoria();
+    expect(memoria.getByText("Rescisão e verbas — exemplo")).toBeTruthy();
+    const avisos = memoria.getByRole("list", { name: "Avisos do cálculo" });
     expect(within(avisos).getByText(/sem gabarito do PJe-Calc/)).toBeTruthy();
-    const total = screen.getByText("Total devido");
+    const total = memoria.getByText("Total devido");
     expect(avisos.compareDocumentPosition(total) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    const mensal = screen.getByRole("heading", { name: "Mensal" }).parentElement;
+    const mensal = memoria.getByRole("heading", { name: "Mensal" }).parentElement;
     const tabela = within(mensal ?? document.body).getByRole("table");
     expect(within(tabela).getAllByRole("columnheader")).toHaveLength(29);
     expect(tabela.parentElement?.className).toContain("overflow-auto");
     const competencia = within(tabela).getByText("jan/2025");
     expect(competencia.className).toContain("sticky");
     expect(within(tabela).getAllByText("R$ 204,60")[0]?.className).toContain("text-right");
-    expect(screen.getAllByText("R$ 14.588,00")).toHaveLength(2);
+    expect(memoria.getAllByText("R$ 14.588,00")).toHaveLength(2);
   });
 });
 

@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { catalogoDosTipos } from "./dados-de-teste-tipos";
 import { PlanilhaDeCalculo } from "./planilha-de-calculo";
 import { calculoDeAlimentos } from "./resultado-de-teste-alimentos";
+import { abrirMemoria, pdfDeTeste } from "./memoria-de-teste";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
@@ -20,6 +21,7 @@ function montar(resposta?: () => Response, tipoInicial: string | null = null) {
   servidor.use(
     http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
     http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+    pdfDeTeste,
     http.post("*/v1/calculos", async ({ request }) => {
       corpos.push(await request.json());
       return resposta?.() ?? HttpResponse.json(calculoDeAlimentos, { status: 201 });
@@ -185,8 +187,9 @@ describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
     preencherAlimentos();
     calcular();
     expect(await screen.findByText("R$ 4.321,09")).toBeTruthy();
-    const prisao = screen.getByRole("heading", { name: "Prestações — rito da prisão" });
-    const penhora = screen.getByRole("heading", { name: "Prestações — rito da penhora" });
+    const memoria = await abrirMemoria();
+    const prisao = memoria.getByRole("heading", { name: "Prestações — rito da prisão" });
+    const penhora = memoria.getByRole("heading", { name: "Prestações — rito da penhora" });
     const tabelaDaPrisao = within(prisao.closest("section") ?? document.body);
     expect(tabelaDaPrisao.getAllByRole("row")).toHaveLength(5);
     const celula = tabelaDaPrisao.getByText("R$ 1.509,35");
@@ -196,7 +199,7 @@ describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
     const tabelaDaPenhora = within(penhora.closest("section") ?? document.body);
     expect(tabelaDaPenhora.getByText("prescrita").closest("tr")?.dataset.marca).toBe("prescrita");
     expect(tabelaDaPenhora.getAllByText("1,25%").length).toBe(2);
-    expect(screen.getByText("33,33%")).toBeTruthy();
-    expect(screen.getByText("Uma prestação prescrita ficou fora do total.")).toBeTruthy();
+    expect(memoria.getByText("33,33%")).toBeTruthy();
+    expect(memoria.getByText("Uma prestação prescrita ficou fora do total.")).toBeTruthy();
   });
 });
