@@ -40,7 +40,7 @@ function renderizar(no: ReactNode) {
 const digitar = (rotulo: RegExp, valor: string) =>
   fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
 const marcar = (rotulo: RegExp) => fireEvent.click(screen.getByLabelText(rotulo));
-const calcular = () => fireEvent.click(screen.getByRole("button", { name: "Fazer o cálculo" }));
+const calcular = () => fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
 const adicionarEm = (lista: string) => {
   const titulo = screen.getByText(
     (_, el) => el?.tagName === "P" && el.textContent?.startsWith(lista) === true,
@@ -118,7 +118,7 @@ describe("Planilha, execução da pena", () => {
 describe("Planilha, prescrição", () => {
   it("duas penas lado a lado, marcos em lista e a linha de situação no resumo", async () => {
     renderizar(<PlanilhaDeCalculo tipoInicial="criminal_prescricao" />);
-    await screen.findByText("Crime e pena");
+    await screen.findByRole("heading", { name: "Crime e pena" });
     expect(screen.getByRole("group", { name: "Pena máxima cominada" })).toBeTruthy();
     expect(screen.getByRole("group", { name: "Pena aplicada" })).toBeTruthy();
     digitar(/^Data do fato/, "01022021");
@@ -179,12 +179,11 @@ describe("agruparCampos", () => {
   });
 });
 
-describe("TelaDeCalculos, aba Criminal", () => {
+describe("TelaDeCalculos, área Criminal", () => {
   it("cada conta abre a planilha no próprio tipo", async () => {
     renderizar(<TelaDeCalculos />);
-    fireEvent.click(screen.getByRole("tab", { name: "Criminal" }));
-    expect(screen.getByRole("button", { name: /: Execução da pena$/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /: Prescrição$/ }));
+    expect(await screen.findByRole("button", { name: /^Execução da pena/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Prescrição/ }));
     expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
       "criminal_prescricao",
     );

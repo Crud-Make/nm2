@@ -35,7 +35,7 @@ function montar(resposta?: () => Response, tipoInicial: string | null = null) {
 
 const digitar = (rotulo: RegExp, valor: string) =>
   fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
-const calcular = () => fireEvent.click(screen.getByRole("button", { name: "Fazer o cálculo" }));
+const calcular = () => fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
 
 function preencherAlimentos() {
   digitar(/^Ajuizamento do cumprimento/, "15122026");
@@ -53,10 +53,9 @@ describe("PlanilhaDeCalculo, seletor do tipo", () => {
     });
     expect(dosimetria.disabled).toBe(true);
     expect(within(seletor).getByRole("group", { name: "Família" })).toBeTruthy();
-    expect(
-      screen.getByRole("option", { name: /Atualização de débito judicial \(em/ }),
-    ).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Atualização de débito judicial" })).toBeTruthy();
     fireEvent.change(seletor, { target: { value: "civel_atualizacao" } });
+    expect(screen.getByText("em conferência")).toBeTruthy();
     expect(screen.getByLabelText(/^Início dos juros \(linha 1\)/)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(/^Descrição \(linha 1\)/).value).toBe(
       "Dano material",
@@ -74,7 +73,7 @@ describe("PlanilhaDeCalculo, seletor do tipo", () => {
 describe("PlanilhaDeCalculo, alimentos", () => {
   it("a modalidade troca os campos e só o que aparece vai ao servidor", async () => {
     montar();
-    await screen.findByText("Pensão fixada");
+    await screen.findByRole("heading", { name: "Pensão fixada" });
     expect(screen.queryByLabelText(/^Percentual/)).toBeNull();
     expect(screen.queryByText("Rendimentos mês a mês")).toBeNull();
     digitar(/^Valor da pensão/, "50000");
@@ -106,7 +105,7 @@ describe("PlanilhaDeCalculo, alimentos", () => {
 
   it("lista de pagamentos: a condição vale por linha", async () => {
     montar();
-    await screen.findByText("Pensão fixada");
+    await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
     const adicionar = screen.getByRole("button", { name: "Adicionar linha" });
@@ -138,13 +137,13 @@ describe("PlanilhaDeCalculo, alimentos", () => {
 describe("PlanilhaDeCalculo, cível", () => {
   it("campo vazio da linha é marcado ali e nada vai ao servidor", async () => {
     montar(undefined, "civel_atualizacao");
-    await screen.findByText("Parcelas e lançamentos");
+    await screen.findByRole("heading", { name: "Parcelas e lançamentos" });
     digitar(/^Data final do cálculo/, "31122026");
     calcular();
     const campo = screen.getByLabelText(/^Valor \(R\$\) \(linha 1\)/);
     const erro = document.getElementById(campo.getAttribute("aria-describedby") ?? "");
     expect(erro?.textContent).toBe("Preencha este campo.");
-    expect(screen.getByText("Confira os campos marcados acima.")).toBeTruthy();
+    expect(screen.getByText("Confira os campos marcados.")).toBeTruthy();
     expect(corpos).toHaveLength(0);
   });
 
@@ -156,7 +155,7 @@ describe("PlanilhaDeCalculo, cível", () => {
       motivo: "O início dos juros é anterior à data-base.",
     };
     montar(() => HttpResponse.json(problema, { status: 422 }), "civel_atualizacao");
-    await screen.findByText("Parcelas e lançamentos");
+    await screen.findByRole("heading", { name: "Parcelas e lançamentos" });
     digitar(/^Data final do cálculo/, "31122026");
     fireEvent.click(screen.getAllByRole("button", { name: "Adicionar linha" })[0] as HTMLElement);
     for (const n of [1, 2]) {
@@ -177,7 +176,7 @@ describe("PlanilhaDeCalculo, cível", () => {
 
   it("a intimação só aparece com a multa do art. 523 marcada", async () => {
     montar(undefined, "civel_atualizacao");
-    await screen.findByText("Critérios");
+    await screen.findByRole("heading", { name: "Critérios" });
     expect(screen.queryByLabelText(/^Intimação para pagar/)).toBeNull();
     fireEvent.click(screen.getByLabelText("Multa e honorários do art. 523"));
     expect(screen.getByLabelText(/^Intimação para pagar/)).toBeTruthy();
@@ -188,7 +187,7 @@ describe("PlanilhaDeCalculo, cível", () => {
 describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
   it("mostra uma tabela por rito, números à direita e em formato brasileiro", async () => {
     montar();
-    await screen.findByText("Pensão fixada");
+    await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
     calcular();

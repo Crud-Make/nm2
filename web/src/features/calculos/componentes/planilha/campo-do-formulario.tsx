@@ -81,10 +81,10 @@ export function ItemDoFormulario({ item, ...resto }: PropsDoItem) {
   if (item.tipo !== "bloco") return <PecaDoFormulario peca={item} {...resto} />;
   const ligado = item.dentro.length > 0;
   return (
-    <div className={cn("space-y-3", ligado && "sm:col-span-2")}>
+    <div className={cn("space-y-4", ligado && "sm:col-span-2")}>
       <PecaDoFormulario peca={{ tipo: "campo", campo: item.ligador }} {...resto} />
       {ligado && (
-        <div className="grid gap-3 border-l-2 border-canal-acento/40 pl-3 sm:ml-2 sm:grid-cols-2">
+        <div className="grid gap-4 border-l-2 border-(--calc-acento) pl-3 sm:ml-1 sm:grid-cols-2 sm:pl-4">
           {item.dentro.map((d) => (
             <ItemDoFormulario key={chaveDoItem(d)} item={d} {...resto} />
           ))}

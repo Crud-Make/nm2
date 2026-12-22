@@ -44,7 +44,7 @@ function grade(itens: CampoDoCalculo[]): CSSProperties {
 }
 
 const GRADE =
-  "grid min-w-0 flex-1 items-end grid-cols-(--colunas-celular) gap-2 sm:grid-cols-(--colunas) sm:items-start";
+  "grid min-w-0 flex-1 items-start grid-cols-(--colunas-celular) gap-2 sm:grid-cols-(--colunas)";
 const BOTAO = "w-9 shrink-0 sm:w-20";
 
 export function CabecalhoCompacto({ campo }: { campo: CampoDoCalculo }) {
@@ -56,7 +56,7 @@ export function CabecalhoCompacto({ campo }: { campo: CampoDoCalculo }) {
         {itens.map((i) => (
           <span key={i.chave} className="text-[11px] font-medium text-muted-foreground">
             {rotuloVisivel(i)}
-            {i.obrigatorio && <span className="font-normal"> *</span>}
+            {i.obrigatorio && <span className="font-normal">{"\u00a0*"}</span>}
           </span>
         ))}
       </div>

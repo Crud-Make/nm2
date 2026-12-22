@@ -43,7 +43,7 @@ function Obrigatorio({ curto }: { curto: boolean }) {
   if (!curto) return <span className="text-muted-foreground"> (obrigatório)</span>;
   return (
     <span className="text-muted-foreground">
-      <span aria-hidden> *</span>
+      <span aria-hidden>{"\u00a0*"}</span>
       <span className="sr-only"> (obrigatório)</span>
     </span>
   );
