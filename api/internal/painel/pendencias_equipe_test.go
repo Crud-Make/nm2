@@ -3,15 +3,16 @@ package painel
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Spec 096, critérios 1 a 5: documento faltando e pendência para advogado e estagiário da pasta, tarefa para cada
-// responsável, fatal primeiro, só a própria lista para quem não é admin, "Sem responsável" só para o admin e nada
-// arquivado, resolvido, recebido, concluído ou de outro escritório.
+// Spec 096, critérios 1 a 5, e 097, critérios 1 e 2: documento faltando (com cada documento em faltando) e pendência
+// para advogado e estagiário da pasta, tarefa para cada responsável, fatal primeiro, só a própria lista para todo papel
+// (admin inclusive, sem "Sem responsável") e nada arquivado, resolvido, recebido, concluído ou de outro escritório.
 
 func (m mesaLembretes) pasta(t *testing.T, tenant pgtype.UUID, nome string, adv, est any, arquivada bool) pgtype.UUID {
 	t.Helper()
@@ -49,15 +50,6 @@ func (m mesaLembretes) pendenciasDe(t *testing.T, quem string) []PessoaComPenden
 		t.Fatal(err)
 	}
 	return p.Pessoas
-}
-
-func linhaDe(ps []PessoaComPendencias, nome string) *PessoaComPendencias {
-	for i := range ps {
-		if ps[i].Nome == nome {
-			return &ps[i]
-		}
-	}
-	return nil
 }
 
 // montarEscritorio: Maria (Ana advogada, Beto estagiário) sem RG e com divergência; pasta sem ninguém; uma arquivada.
@@ -122,26 +114,24 @@ func TestPendenciasEquipe_DocumentoPendenciaETarefaParaCadaUm(t *testing.T) {
 	}
 }
 
-func TestPendenciasEquipe_AdminVeTodosESemResponsavel(t *testing.T) {
+func TestPendenciasEquipe_AdminVeSoAPropriaLinha(t *testing.T) {
 	m := novaMesaInformes(t)
-	m.montarEscritorio(t)
+	maria, _ := m.montarEscritorio(t)
+	a, rita := m.sessoes["admin"].TenantID, m.sessoes["admin"].UsuarioID
+	minha := m.tarefaAberta(t, a, "Revisar contrato", rita, maria, nil, "pendente")
 	ps := m.pendenciasDe(t, "admin")
-	var nomes []string
-	for _, p := range ps {
-		nomes = append(nomes, p.Nome)
+	if len(ps) != 1 || ps[0].Nome != "Rita Admin" || ps[0].UsuarioID == nil || *ps[0].UsuarioID != rita || ps[0].Total != 1 {
+		t.Fatalf("admin vê %+v", ps)
 	}
-	if got := fmtSlice(nomes); got != "[Beto Ana Rita Admin Sem responsável]" {
-		t.Fatalf("admin vê %s", got)
+	if it := ps[0].Itens[0]; it.ID != minha || it.Papel != papelResponsavel {
+		t.Fatalf("item do admin: %+v", it)
 	}
-	sem := ps[len(ps)-1]
-	if sem.UsuarioID != nil || sem.Total != 2 || sem.Itens[0].Titulo != "Sem dono" || sem.Itens[1].ClienteNome != "Joana" {
-		t.Fatalf("sem responsável: %+v", sem)
-	}
-	if rita := linhaDe(ps, "Rita Admin"); rita == nil || rita.Total != 0 || rita.Itens == nil {
-		t.Fatalf("admin sem nada: %+v", rita)
-	}
-	if linhaDe(ps, "Saiu") != nil {
-		t.Fatal("inativo entrou na lista")
+	for _, quem := range []string{"admin", "ana", "beto"} {
+		for _, it := range m.pendenciasDe(t, quem)[0].Itens {
+			if it.Titulo == "Sem dono" || it.ClienteNome == "Joana" || it.ClienteNome == "Arquivada" {
+				t.Fatalf("%s vê item sem responsável ou arquivado: %+v", quem, it)
+			}
+		}
 	}
 	outro := m.pendenciasDe(t, "outro")
 	if len(outro) != 1 || outro[0].Nome != "Outro" || outro[0].Total != 1 || outro[0].Itens[0].ClienteNome != "Do B" {
@@ -149,19 +139,40 @@ func TestPendenciasEquipe_AdminVeTodosESemResponsavel(t *testing.T) {
 	}
 }
 
-func TestPendenciasEquipe_EscritorioVazioDevolveLinhasZeradas(t *testing.T) {
+func TestPendenciasEquipe_DocumentoTrazFaltandoNaOrdemDoBarema(t *testing.T) {
 	m := novaMesaInformes(t)
-	ps := m.pendenciasDe(t, "admin")
-	if len(ps) != 3 {
-		t.Fatalf("admin sem pendências vê %+v", ps)
-	}
-	for _, p := range ps {
-		if p.Total != 0 || p.Fatais != 0 || len(p.Itens) != 0 || p.UsuarioID == nil {
-			t.Fatalf("linha não zerada: %+v", p)
+	a, ana := m.sessoes["admin"].TenantID, m.sessoes["ana"].UsuarioID
+	pasta := m.pasta(t, a, "Carla", ana, nil, false)
+	for i, rotulo := range []string{"RG", "CPF", "Comprovante", "Procuração", "Contrato", "CTPS", "Extrato"} {
+		status := "pendente"
+		if rotulo == "CPF" {
+			status = "recebido"
 		}
+		m.itemBarema(t, a, pasta, rotulo, i+1, status)
 	}
-	if ana := m.pendenciasDe(t, "ana"); len(ana) != 1 || ana[0].Nome != "Ana" || ana[0].Total != 0 {
-		t.Fatalf("Ana sem pendências vê %+v", ana)
+	ps := m.pendenciasDe(t, "ana")
+	if len(ps) != 1 || len(ps[0].Itens) != 1 {
+		t.Fatalf("Ana vê %+v", ps)
+	}
+	doc := ps[0].Itens[0]
+	if fmtSlice(doc.Faltando) != "[RG Comprovante Procuração Contrato CTPS Extrato]" ||
+		doc.Titulo != "Faltam RG, Comprovante, Procuração, Contrato, CTPS e mais 1" {
+		t.Fatalf("documento: faltando %v título %q", doc.Faltando, doc.Titulo)
+	}
+	rec := m.pedir(t, "ana", http.MethodGet, "/v1/painel/pendencias-equipe", "")
+	if !strings.Contains(rec.Body.String(), `"faltando":["RG","Comprovante"`) {
+		t.Fatalf("JSON sem faltando: %s", rec.Body)
+	}
+}
+
+func TestPendenciasEquipe_EscritorioVazioDevolveLinhaZerada(t *testing.T) {
+	m := novaMesaInformes(t)
+	for quem, nome := range map[string]string{"admin": "Rita Admin", "ana": "Ana"} {
+		ps := m.pendenciasDe(t, quem)
+		if len(ps) != 1 || ps[0].Nome != nome || ps[0].Total != 0 || ps[0].Fatais != 0 || ps[0].Itens == nil ||
+			len(ps[0].Itens) != 0 || ps[0].UsuarioID == nil {
+			t.Fatalf("%s sem pendências vê %+v", quem, ps)
+		}
 	}
 	if rec := m.pedir(t, "", http.MethodGet, "/v1/painel/pendencias-equipe", ""); rec.Code != http.StatusUnauthorized {
 		t.Fatalf("sem sessão = %d", rec.Code)

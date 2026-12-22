@@ -114,26 +114,19 @@ function responder(corpo: PainelJuridico, lembretes: Lembrete[] = []) {
   );
 }
 
-const pendencias = () => within(screen.getByRole("region", { name: "Pendências e prazos" }));
+const minhas = async () => within(await screen.findByRole("region", { name: "Minhas pendências" }));
 
 describe("Painel Jurídico", () => {
-  it("atendente vê prazos fatais, audiências e as próprias tarefas, cada uma com link", async () => {
+  it("atendente vê a saudação, os números do dia e as próprias pendências", async () => {
     responder(atendente);
     montar(false);
     expect(await screen.findByRole("heading", { name: "Bom dia, Ana" })).toBeTruthy();
-    const p = pendencias();
-    expect(p.getByText("2 prazos fatais · 1 audiência hoje · 3 tarefas pendentes")).toBeTruthy();
-    expect(p.getByText("Vencido")).toBeTruthy();
-    expect(p.getByRole("link", { name: /Contestação/ }).getAttribute("href")).toBe(
-      `/tarefas?aberto=${ID(3)}`,
-    );
-    expect(p.getByRole("link", { name: /Réplica/ }).textContent).toMatch(/vence/i);
-    expect(p.getByRole("link", { name: /Conciliação/ }).getAttribute("href")).toBe(
-      `/audiencias/${ID(2)}`,
-    );
-    expect(p.getByRole("link", { name: /Perícia/ }).textContent).toContain("Próxima, em 2 dias");
-    expect(await p.findByText("Minhas pendências")).toBeTruthy();
-    expect(p.queryByText("Recurso")).toBeNull();
+    expect(screen.getByRole("region", { name: "Números do dia" })).toBeTruthy();
+    expect(
+      (await (await minhas()).findByRole("link", { name: /Conciliação/ })).getAttribute("href"),
+    ).toBe(`/audiencias/${ID(2)}`);
+    expect(screen.getByRole("button", { name: "Audiências hoje: 1" })).toBeTruthy();
+    expect(screen.getByLabelText("Pódio da semana")).toBeTruthy();
     expect(screen.queryByText("Visão do administrador")).toBeNull();
     expect(screen.queryByRole("button", { name: "Novo lembrete" })).toBeNull();
     expect(await screen.findByText("Nenhum lembrete para você.")).toBeTruthy();
@@ -147,7 +140,7 @@ describe("Painel Jurídico", () => {
     expect(screen.queryByRole("button", { name: "Refazer" })).toBeNull();
     expect(screen.queryByRole("tab")).toBeNull();
     expect(screen.queryByLabelText("Resumo Inteligente do Dia")).toBeNull();
-    expect(document.querySelector("svg polyline, svg rect")).toBeNull();
+    expect(document.querySelector("svg polyline")).toBeNull();
   });
 
   it("Ver todas as tarefas abre a lista com filtro", async () => {
@@ -166,18 +159,17 @@ describe("Painel Jurídico", () => {
     expect(screen.queryByRole("region", { name: "Todas as tarefas" })).toBeNull();
   });
 
-  it("admin vê o selo e as pendências por pessoa (spec 096)", async () => {
+  it("admin vê o selo e só as próprias pendências (spec 097)", async () => {
     responder(atendente);
     montar(true);
-    expect(screen.getByText("Visão do administrador")).toBeTruthy();
-    await screen.findByRole("region", { name: "Pendências e prazos" });
-    expect(await pendencias().findByText("Pendências por pessoa")).toBeTruthy();
-    expect(pendencias().queryByText("Minhas pendências")).toBeNull();
+    expect(await screen.findByText("Visão do administrador")).toBeTruthy();
+    expect(await (await minhas()).findByRole("link", { name: /Conciliação/ })).toBeTruthy();
+    expect(screen.queryByText("Pendências por pessoa")).toBeNull();
   });
 });
 
 describe("Painel Jurídico: estados", () => {
-  it("vazio diz que não há prazo fatal, audiência nem tarefa", async () => {
+  it("vazio diz que está tudo em dia", async () => {
     responder({
       ...atendente,
       proximaAudiencia: undefined,
@@ -186,11 +178,9 @@ describe("Painel Jurídico: estados", () => {
       contadores: { finalizadas: 1, pendentes: 0, prazoFatal: 0 },
     });
     montar(false);
-    await screen.findByRole("region", { name: "Pendências e prazos" });
-    const p = pendencias();
-    expect(p.getByText("Nenhum prazo fatal vencido ou nas próximas 48 h.")).toBeTruthy();
-    expect(p.getByText("Nenhuma audiência marcada.")).toBeTruthy();
-    expect(await p.findByText("Nenhuma pendência para você agora.")).toBeTruthy();
+    expect(await (await minhas()).findByText("Tudo em dia. Nada pendente para você.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Prazos fatais: 0" })).toBeTruthy();
+    expect(screen.getByText("Nenhum nas próximas 48 h")).toBeTruthy();
   });
 
   it("carregando mostra o esqueleto", () => {

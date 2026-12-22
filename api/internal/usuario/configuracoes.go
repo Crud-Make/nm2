@@ -33,6 +33,7 @@ func (m *Modulo) RotasConfiguracoes(arq Arquivos) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: "/v1/eu/foto", Handler: p(a, 120, m.verFoto(arq, true))},
 		{Metodo: http.MethodPut, Caminho: "/v1/eu/foto", Handler: img(p(a, 10, m.trocarImagemHTTP(arq, fotoDoUsuario)))},
 		{Metodo: http.MethodDelete, Caminho: "/v1/eu/foto", Handler: p(a, 10, m.removerImagemHTTP(arq, fotoDoUsuario))},
+		{Metodo: http.MethodPut, Caminho: "/v1/eu/avatar", Handler: limitarCorpo(corpoMaxAvatar, p(a, 30, m.trocarAvatar))},
 		{Metodo: http.MethodPost, Caminho: "/v1/eu/senha", Handler: limitarCorpo(corpoMaxConfig, p(a, 5, m.trocarSenha))},
 		{Metodo: http.MethodGet, Caminho: "/v1/usuarios/{id}/foto", Handler: p(a, 120, m.verFoto(arq, false))},
 		{Metodo: http.MethodPatch, Caminho: "/v1/escritorio", Handler: limitarCorpo(corpoMaxConfig, p(adm, 30, m.trocarNomeEscritorio))},

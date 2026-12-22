@@ -24,6 +24,9 @@ const (
 // maxRotulos é quantos documentos o título nomeia antes do "e mais N" (spec 096, item 1).
 const maxRotulos = 5
 
+// maxFaltando é o maxItems do faltando[] no contrato (spec 097).
+const maxFaltando = 50
+
 // tipoLegivel é o nome que a aba Pendências da pasta mostra (aba-pendencias.tsx).
 var tipoLegivel = map[string]string{
 	"sem_processo": "Sem processo", "divergencia": "Divergência", "falta_documento": "Falta documento",
@@ -35,6 +38,7 @@ type ItemPendente struct {
 	Tipo        string       `json:"tipo"`
 	ID          pgtype.UUID  `json:"id"`
 	Titulo      string       `json:"titulo"`
+	Faltando    []string     `json:"faltando,omitempty"`
 	Detalhe     string       `json:"detalhe,omitempty"`
 	ClienteID   *pgtype.UUID `json:"clienteId,omitempty"`
 	ClienteNome string       `json:"clienteNome,omitempty"`
@@ -45,7 +49,7 @@ type ItemPendente struct {
 	criado      time.Time
 }
 
-// paraPessoa é um item já endereçado: zero em usuario é o grupo "Sem responsável".
+// paraPessoa é um item já endereçado a quem deve fazê-lo.
 type paraPessoa struct {
 	usuario pgtype.UUID
 	item    ItemPendente
@@ -59,7 +63,7 @@ func tituloDocumentos(rotulos []string) string {
 	return fmt.Sprintf("Faltam %s e mais %d", strings.Join(rotulos[:maxRotulos], ", "), len(rotulos)-maxRotulos)
 }
 
-// daPasta endereça o item ao advogado e ao estagiário da pasta; sem nenhum dos dois, vai para "Sem responsável".
+// daPasta endereça o item ao advogado e ao estagiário da pasta; sem nenhum dos dois, não é de ninguém (spec 097).
 func daPasta(it ItemPendente, advogado, estagiario pgtype.UUID) []paraPessoa {
 	var out []paraPessoa
 	if advogado.Valid {
@@ -70,10 +74,6 @@ func daPasta(it ItemPendente, advogado, estagiario pgtype.UUID) []paraPessoa {
 		it.Papel = papelEstagiario
 		out = append(out, paraPessoa{estagiario, it})
 	}
-	if len(out) == 0 {
-		it.Papel = papelAdvogado
-		out = append(out, paraPessoa{item: it})
-	}
 	return out
 }
 
@@ -82,6 +82,7 @@ func itensDeDocumentos(ds []controladoria.DocumentoFaltando) []paraPessoa {
 	for _, d := range ds {
 		id := d.ClienteID
 		it := ItemPendente{Tipo: itemDocumento, ID: d.ClienteID, Titulo: tituloDocumentos(d.Rotulos), Detalhe: d.Modelos,
+			Faltando:  d.Rotulos[:min(len(d.Rotulos), maxFaltando)],
 			ClienteID: &id, ClienteNome: d.ClienteNome, Destino: "/controladoria/" + d.ClienteID.String() + "?aba=barema",
 			criado: d.Desde}
 		out = append(out, daPasta(it, d.AdvogadoID, d.EstagiarioID)...)
@@ -108,7 +109,7 @@ func itensDePendencias(ps []controladoria.PendenciaDaPasta) []paraPessoa {
 	return out
 }
 
-// itensDeTarefas endereça a tarefa a cada responsável; sem nenhum, vai para "Sem responsável".
+// itensDeTarefas endereça a tarefa a cada responsável.
 func itensDeTarefas(ts []tarefa.Aberta) []paraPessoa {
 	var out []paraPessoa
 	for _, t := range ts {
@@ -117,9 +118,6 @@ func itensDeTarefas(ts []tarefa.Aberta) []paraPessoa {
 		if t.ClienteID.Valid {
 			id := t.ClienteID
 			it.ClienteID = &id
-		}
-		if len(t.Responsaveis) == 0 {
-			out = append(out, paraPessoa{item: it})
 		}
 		for _, u := range t.Responsaveis {
 			out = append(out, paraPessoa{u, it})

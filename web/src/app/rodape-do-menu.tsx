@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 
+import { AvatarDaPessoa, type IdDoAvatar } from "@/ui/avatar-da-pessoa";
+
 import { itensDeConfiguracao, type ItemPronto } from "./catalogo-do-menu";
 import { Icone } from "./icones";
 import { MenuSuspenso } from "./menu-suspenso";
@@ -16,6 +18,7 @@ function classeDoBloco(recolhido: boolean) {
 interface Props {
   nome: string;
   fotoUrl?: string;
+  avatar?: IdDoAvatar;
   escritorio: string;
   recolhido: boolean;
   tema: Tema;
@@ -25,16 +28,6 @@ interface Props {
   donoPlataforma: boolean;
   configAtiva: boolean;
   aoEscolher: () => void;
-}
-
-function iniciais(nome: string) {
-  return nome
-    .split(" ")
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((parte) => parte[0] ?? "")
-    .join("")
-    .toUpperCase();
 }
 
 function temaAplicadoEscuro(tema: Tema) {
@@ -49,9 +42,7 @@ function temaAplicadoEscuro(tema: Tema) {
 
 export function RodapeDoMenu(props: Props) {
   const escuro = temaAplicadoEscuro(props.tema);
-  const rotuloTema = escuro
-    ? "Mudar para o tema claro"
-    : "Mudar para o tema escuro";
+  const rotuloTema = escuro ? "Mudar para o tema claro" : "Mudar para o tema escuro";
   return (
     <div
       className={cn(
@@ -76,14 +67,7 @@ export function RodapeDoMenu(props: Props) {
   );
 }
 
-function Conta({
-  nome,
-  fotoUrl,
-  escritorio,
-  recolhido,
-  aoSair,
-  saindo,
-}: Props) {
+function Conta({ nome, fotoUrl, avatar, escritorio, recolhido, aoSair, saindo }: Props) {
   return (
     <MenuSuspenso
       rotulo={`Conta de ${nome}`}
@@ -91,51 +75,59 @@ function Conta({
       classeDoBloco={classeDoBloco(recolhido)}
       classe={BOTAO}
       icone={
-        fotoUrl ? (
-          <img
-            src={fotoUrl}
-            alt=""
-            className="h-6 w-6 rounded-full object-cover"
-          />
-        ) : (
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-[#2864FF]/20 text-[10px] font-medium text-[#2864FF]">
-            {iniciais(nome)}
-          </span>
-        )
+        <AvatarDaPessoa
+          nome={nome}
+          fotoUrl={fotoUrl}
+          avatar={avatar}
+          tamanho={24}
+          decorativo
+          classeDasIniciais="bg-[#2864FF]/20 font-medium text-[#2864FF]"
+        />
       }
     >
       {(fechar) => (
-        <>
-          <p className="truncate px-2 pt-2 text-sm font-medium">{nome}</p>
-          <p className="truncate px-2 pb-2 text-[11px] text-muted-foreground">
-            {escritorio}
-          </p>
-          <div role="separator" className="my-1 h-px bg-border" />
-          <button
-            type="button"
-            role="menuitem"
-            disabled={saindo}
-            className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-destructive hover:bg-pairar disabled:opacity-60"
-            onClick={() => {
-              fechar();
-              aoSair();
-            }}
-          >
-            <Icone nome="sair" classe="size-3.5 shrink-0" />
-            {saindo ? "Saindo…" : "Sair da conta"}
-          </button>
-        </>
+        <ConteudoDaConta
+          nome={nome}
+          escritorio={escritorio}
+          saindo={saindo}
+          aoSair={aoSair}
+          fechar={fechar}
+        />
       )}
     </MenuSuspenso>
   );
 }
 
-function Configuracoes({
-  donoPlataforma,
-  recolhido,
-  configAtiva,
-  aoEscolher,
-}: Props) {
+function ConteudoDaConta({
+  nome,
+  escritorio,
+  saindo,
+  aoSair,
+  fechar,
+}: Pick<Props, "nome" | "escritorio" | "saindo" | "aoSair"> & { fechar: () => void }) {
+  return (
+    <>
+      <p className="truncate px-2 pt-2 text-sm font-medium">{nome}</p>
+      <p className="truncate px-2 pb-2 text-[11px] text-muted-foreground">{escritorio}</p>
+      <div role="separator" className="my-1 h-px bg-border" />
+      <button
+        type="button"
+        role="menuitem"
+        disabled={saindo}
+        className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-destructive hover:bg-pairar disabled:opacity-60"
+        onClick={() => {
+          fechar();
+          aoSair();
+        }}
+      >
+        <Icone nome="sair" classe="size-3.5 shrink-0" />
+        {saindo ? "Saindo…" : "Sair da conta"}
+      </button>
+    </>
+  );
+}
+
+function Configuracoes({ donoPlataforma, recolhido, configAtiva, aoEscolher }: Props) {
   const itens = itensDeConfiguracao(donoPlataforma);
   // sem item (quem não é dono): sem botão, para não ter menu vazio
   if (itens.length === 0) return null;
@@ -150,12 +142,7 @@ function Configuracoes({
     >
       {(fechar) =>
         itens.map((item) => (
-          <LinkDaConfig
-            key={item.id}
-            item={item}
-            aoEscolher={aoEscolher}
-            aoFechar={fechar}
-          />
+          <LinkDaConfig key={item.id} item={item} aoEscolher={aoEscolher} aoFechar={fechar} />
         ))
       }
     </MenuSuspenso>

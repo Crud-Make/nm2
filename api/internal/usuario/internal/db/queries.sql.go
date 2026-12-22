@@ -57,7 +57,7 @@ func (q *Queries) BuscarConviteVivo(ctx context.Context, arg BuscarConviteVivoPa
 }
 
 const buscarUsuario = `-- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.avatar, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = $1 AND u.id = $2
@@ -75,6 +75,7 @@ type BuscarUsuarioRow struct {
 	Papel      string
 	Ativo      bool
 	FotoMidia  pgtype.UUID
+	Avatar     pgtype.Text
 	Areas      []string
 	TenantID   pgtype.UUID
 	TenantNome string
@@ -91,6 +92,7 @@ func (q *Queries) BuscarUsuario(ctx context.Context, arg BuscarUsuarioParams) (B
 		&i.Papel,
 		&i.Ativo,
 		&i.FotoMidia,
+		&i.Avatar,
 		&i.Areas,
 		&i.TenantID,
 		&i.TenantNome,
@@ -591,6 +593,25 @@ func (q *Queries) TrocarAreas(ctx context.Context, arg TrocarAreasParams) (Troca
 		&i.Areas,
 	)
 	return i, err
+}
+
+const trocarAvatar = `-- name: TrocarAvatar :execrows
+UPDATE usuarios SET avatar = $1 WHERE tenant_id = $2 AND id = $3
+`
+
+type TrocarAvatarParams struct {
+	Avatar   pgtype.Text
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Spec 097: o CHECK da coluna recusa o que não está na lista; nulo tira o avatar.
+func (q *Queries) TrocarAvatar(ctx context.Context, arg TrocarAvatarParams) (int64, error) {
+	result, err := q.db.Exec(ctx, trocarAvatar, arg.Avatar, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const trocarCerebroSenha = `-- name: TrocarCerebroSenha :execrows
