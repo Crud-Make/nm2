@@ -23,6 +23,14 @@ const TRACOS = {
     "M6.5 4a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z",
     "M17.5 15a2.5 2.5 0 1 1 0 5 2.5 2.5 0 0 1 0-5z",
   ],
+  // scale
+  balanca: [
+    "m16 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z",
+    "m2 16 3-8 3 8c-.87.65-1.92 1-3 1s-2.13-.35-3-1Z",
+    "M7 21h10",
+    "M12 3v18",
+    "M3 7h2c2 0 5-1 7-2 2 1 5 2 7 2h2",
+  ],
   // calculator
   calcular: [
     "M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z",
@@ -69,13 +77,18 @@ export function IconeParametro({ nome, classe = "size-4 shrink-0" }: Props) {
   );
 }
 
-// o ícone do bloco pela chave do grupo do catálogo (contrato: processo, lancamentos, parametros,
-// criterios); o que não se reconhece fica com o documento
+// o ícone do bloco pela chave do grupo do catálogo (api/internal/calculo/*/definicao.go); o que
+// não se reconhece fica com o documento
 const POR_GRUPO: Record<string, IconeDoParametro> = {
   processo: "documento",
+  contrato: "documento",
   lancamentos: "calendario",
   parametros: "pedidos",
+  pedidos: "pedidos",
   criterios: "percentual",
+  liquidacao: "percentual",
+  execucao: "balanca",
+  marcos: "balanca",
 };
 
 export function iconeDoGrupo(chave: string): IconeDoParametro {
