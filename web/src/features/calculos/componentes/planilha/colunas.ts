@@ -13,7 +13,8 @@ export type PropsDaColunaParametros = {
   // os tipos da área ativa, para o seletor quando há mais de um
   tiposDaArea: TipoDeCalculo[];
   aoTrocarTipo: (tipo: string) => void;
-  // só os grupos da coluna 2: sem "processo", "observacoes" e os campos das configurações
+  // só os grupos da coluna 2: sem "observacoes", sem os campos das configurações e sem a
+  // identificação do processo (número, vara, partes); o "processo" vem se sobrar campo
   grupos: GrupoDoCalculo[];
   valores: Valores;
   erros: Erros;
@@ -60,20 +61,32 @@ function ehConfiguracao(c: CampoDoCalculo): boolean {
   return c.chave === "dataFinal" && /data do cálculo/i.test(c.rotulo);
 }
 
+// número, vara e partes: o que identifica o processo fica na coluna 1
+const IDENTIFICACAO = new Set(["numeroProcesso", "vara", "autor", "reu", "documentoReu"]);
+
 export type GruposSeparados = {
   // coluna 1: identificação do processo e configurações do cálculo
   identificacao: GrupoDoCalculo | null;
   configuracoes: CampoDoCalculo[];
-  // coluna 2: o resto, na ordem do catálogo, sem grupo vazio
+  // coluna 2: o resto, na ordem do catálogo, sem grupo vazio (o "processo" entra com o que não é
+  // identificação, ex.: nascimento do alimentando e data do título)
   parametros: GrupoDoCalculo[];
 };
 
 export function separarGrupos(tipo: TipoDeCalculo): GruposSeparados {
-  const identificacao = tipo.grupos.find((g) => g.chave === "processo") ?? null;
-  const resto = tipo.grupos.filter((g) => g.chave !== "processo" && g.chave !== "observacoes");
+  const processo = tipo.grupos.find((g) => g.chave === "processo");
+  const ident = (processo?.campos ?? []).filter((c) => IDENTIFICACAO.has(c.chave));
+  const resto = tipo.grupos.filter((g) => g.chave !== "observacoes");
   const configuracoes = resto.flatMap((g) => g.campos.filter(ehConfiguracao));
   const parametros = resto
-    .map((g) => ({ ...g, campos: g.campos.filter((c) => !ehConfiguracao(c)) }))
+    .map((g) => ({
+      ...g,
+      campos: g.campos.filter(
+        (c) => !ehConfiguracao(c) && !(g.chave === "processo" && IDENTIFICACAO.has(c.chave)),
+      ),
+    }))
     .filter((g) => g.campos.length > 0);
+  const identificacao =
+    processo === undefined || ident.length === 0 ? null : { ...processo, campos: ident };
   return { identificacao, configuracoes, parametros };
 }
