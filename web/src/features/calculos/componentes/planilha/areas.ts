@@ -1,13 +1,16 @@
 import type { AreaDoCalculo } from "../../api/planilha";
 
-// as áreas na ordem do início de Cálculos (design.md §1)
+// as áreas na ordem da barra de Cálculos (design.md §6, como na referência)
 export const NOME_DA_AREA: Record<AreaDoCalculo, string> = {
+  trabalhista: "Trabalhista",
   previdenciario: "Previdenciário",
   civel: "Cível",
   familia: "Família",
-  trabalhista: "Trabalhista",
   criminal: "Criminal",
 };
+
+// selo da barra de áreas (design.md §6)
+export const AREA_NOVA: AreaDoCalculo = "trabalhista";
 
 export const AREAS = Object.keys(NOME_DA_AREA).filter((a): a is AreaDoCalculo => a in NOME_DA_AREA);
 

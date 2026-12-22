@@ -3,7 +3,6 @@ import { Esqueleto } from "@/ui/estado";
 import { useBaixarArquivoDoCalculo, type FormatoDoArquivo } from "../../api/arquivos-do-calculo";
 import { useCalculosRecentes, useTiposDeCalculo, type CalculoResumo } from "../../api/planilha";
 import { valorDoCalculo } from "../../formatacao";
-import { TITULO_DE_SECAO } from "./visual";
 
 type Props = { aoAbrir: (c: CalculoResumo) => void };
 
@@ -22,17 +21,20 @@ function vinculoDo(c: CalculoResumo): string {
   return "Sem processo";
 }
 
-const COLUNAS =
-  "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-0.5 lg:grid-cols-[minmax(0,1fr)_9rem_8.5rem_7.5rem_9.5rem]";
+// cada cálculo em duas linhas: título e total; tipo, vínculo, data e os arquivos
+const COLUNAS = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-1";
 
-// os 10 últimos cálculos do escritório; abrir mostra o resultado gravado
+// os 10 últimos cálculos do escritório (no painel do histórico); abrir mostra o resultado gravado
 export function CalculosRecentes({ aoAbrir }: Props) {
   const recentes = useCalculosRecentes();
   return (
-    <section aria-labelledby="calculos-recentes" className="space-y-2">
-      <h2 id="calculos-recentes" className={TITULO_DE_SECAO}>
-        Cálculos recentes
-      </h2>
+    <section aria-labelledby="calculos-recentes" className="space-y-3">
+      <div>
+        <h2 id="calculos-recentes" className="text-base font-semibold text-foreground">
+          Histórico de cálculos
+        </h2>
+        <p className="text-xs text-muted-foreground">Os 10 últimos cálculos do escritório.</p>
+      </div>
       {recentes.isPending && (
         <div role="status" aria-label="Carregando os cálculos recentes" className="space-y-2">
           {[0, 1, 2].map((i) => (
@@ -64,16 +66,6 @@ function Lista({ itens, aoAbrir }: { itens: CalculoResumo[]; aoAbrir: Props["aoA
   const nomeDo = (tipo: string) => catalogo.data?.itens.find((t) => t.tipo === tipo)?.nome ?? "";
   return (
     <>
-      <div
-        aria-hidden
-        className={`${COLUNAS} hidden px-2 text-[11px] font-medium text-muted-foreground lg:grid`}
-      >
-        <span>Cálculo</span>
-        <span>Processo</span>
-        <span className="text-right">Total</span>
-        <span>Data</span>
-        <span>Baixar</span>
-      </div>
       <ul className="divide-y border-y">
         {itens.map((c) => (
           <ItemRecente
@@ -107,7 +99,7 @@ type PropsDoItem = {
 
 function ItemRecente({ calculo: c, tipo, aoAbrir, baixar, gerando }: PropsDoItem) {
   return (
-    <li className={`${COLUNAS} px-2 py-2`}>
+    <li className={`${COLUNAS} px-1 py-2.5`}>
       <span className="min-w-0">
         <button
           type="button"
@@ -120,18 +112,11 @@ function ItemRecente({ calculo: c, tipo, aoAbrir, baixar, gerando }: PropsDoItem
           {[tipo, c.origem === "caco" ? "pelo Caco" : ""].filter(Boolean).join(" · ")}
         </span>
       </span>
-      <span className="order-last col-span-2 text-xs text-texto-2 lg:order-none lg:col-span-1">
-        {vinculoDo(c)}
-        <span className="text-muted-foreground tabular-nums lg:hidden">
-          {" "}
-          · {quando(c.criadoEm)}
-        </span>
-      </span>
-      <span className="text-right text-sm font-medium tabular-nums">
+      <span className="text-right text-sm font-semibold text-(--calc-total) tabular-nums">
         {c.destaque != null ? valorDoCalculo(c.destaque.valor, c.destaque.tipo) : "—"}
       </span>
-      <span className="hidden text-xs text-muted-foreground tabular-nums lg:inline">
-        {quando(c.criadoEm)}
+      <span className="text-[11px] text-texto-2 tabular-nums">
+        {vinculoDo(c)} · {quando(c.criadoEm)}
       </span>
       <Downloads titulo={c.titulo} baixar={baixar} gerando={gerando} />
     </li>
@@ -148,7 +133,7 @@ type PropsDosDownloads = Pick<PropsDoItem, "baixar" | "gerando"> & { titulo: str
 
 function Downloads({ titulo, baixar, gerando }: PropsDosDownloads) {
   return (
-    <span className="order-last col-span-2 flex gap-1 lg:order-none lg:col-span-1">
+    <span className="-mr-1.5 flex justify-end gap-0.5">
       {FORMATOS.map(({ formato, rotulo }) => (
         <button
           key={formato}

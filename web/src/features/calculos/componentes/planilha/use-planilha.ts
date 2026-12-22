@@ -5,6 +5,7 @@ import {
   useCalcular,
   useTiposDeCalculo,
   type Calculo,
+  type CalculoResumo,
   type PedidoDeCalculo,
   type TipoDeCalculo,
 } from "../../api/planilha";
@@ -41,6 +42,17 @@ function tipoEscolhido(itens: TipoDeCalculo[], escolhido: string | null) {
   );
 }
 
+type MudarJunto = (f: (j: Junto) => Junto) => void;
+
+function acoesDoJunto(setJunto: MudarJunto) {
+  return {
+    setVinculo: (vinculo: Vinculo | null) => setJunto((j) => ({ ...j, vinculo })),
+    setObservacoes: (t: string) =>
+      setJunto((j) => ({ ...j, observacoes: t.slice(0, LIMITE_DAS_OBSERVACOES) })),
+    limparJunto: () => setJunto(() => ({ observacoes: "", vinculo: null, refazId: null })),
+  };
+}
+
 // o que foi digitado, na forma da tela; trocar de tipo recomeça dos padrões do catálogo
 function useRascunho(itens: TipoDeCalculo[], tipoInicial: string | null) {
   const [escolhido, setEscolhido] = useState<string | null>(tipoInicial);
@@ -64,18 +76,52 @@ function useRascunho(itens: TipoDeCalculo[], tipoInicial: string | null) {
     tipo,
     valores,
     carregar,
-    setVinculo: (vinculo: Vinculo | null) => setJunto((j) => ({ ...j, vinculo })),
-    setObservacoes: (t: string) =>
-      setJunto((j) => ({ ...j, observacoes: t.slice(0, LIMITE_DAS_OBSERVACOES) })),
+    ...acoesDoJunto(setJunto),
     trocarTipo: (novo: string) => {
       setEscolhido(novo);
       setRascunho(null);
       setJunto((j) => ({ ...j, refazId: null }));
     },
+    // o rascunho do navegador volta de uma vez (mudar campo a campo perderia as chamadas seguidas)
+    restaurar: (v: Valores) => {
+      if (tipo !== undefined) setRascunho({ tipo: tipo.tipo, valores: v });
+    },
     mudar: (chave: string, v: Valor) => {
       if (tipo !== undefined) setRascunho({ tipo: tipo.tipo, valores: { ...valores, [chave]: v } });
     },
     envio: (): Envio | null => (tipo === undefined ? null : { ...junto, tipo, valores }),
+  };
+}
+
+// o envio ao motor: erros locais, a tentativa e o cálculo aberto na coluna 3
+function useEnvio(abertoInicial: string | null) {
+  const calculo = useCalcular();
+  const [errosLocais, setErrosLocais] = useState<Erros>({});
+  const [aberto, setAberto] = useState<string | null>(abertoInicial);
+  // cada "Calcular" conta uma tentativa: o foco vai ao primeiro campo com erro mesmo se o erro repetir
+  const [tentativa, setTentativa] = useState(0);
+  const campo = calculo.error?.campo;
+  return {
+    calculo,
+    aberto,
+    setAberto,
+    tentativa,
+    erros:
+      campo === undefined ? errosLocais : { ...errosLocais, [campo]: calculo.error?.message ?? "" },
+    enviar: (e: Envio | null) => {
+      if (e === null) return;
+      const { pedido, erros } = pedidoDe(e);
+      setErrosLocais(erros);
+      setTentativa((t) => t + 1);
+      if (pedido !== null) calculo.mutate(pedido, { onSuccess: (c) => setAberto(c.id) });
+    },
+    // o resumo volta ao estado de antes (ou mostra o cálculo dado) e os erros somem
+    recomecar: (id: string | null, zerarTentativa = false) => {
+      setErrosLocais({});
+      setAberto(id);
+      if (zerarTentativa) setTentativa(0);
+      calculo.reset();
+    },
   };
 }
 
@@ -88,37 +134,27 @@ export function usePlanilha(
   abertoInicial: string | null = null,
 ) {
   const catalogo = useTiposDeCalculo();
-  const calculo = useCalcular();
   const r = useRascunho(catalogo.data?.itens ?? [], tipoInicial);
-  const [errosLocais, setErrosLocais] = useState<Erros>({});
-  const [aberto, setAberto] = useState<string | null>(abertoInicial);
-  // cada "Calcular" conta uma tentativa: o foco vai ao primeiro campo com erro mesmo se o erro repetir
-  const [tentativa, setTentativa] = useState(0);
-
-  function enviar(e: Envio | null) {
-    if (e === null) return;
-    const { pedido, erros } = pedidoDe(e);
-    setErrosLocais(erros);
-    setTentativa((t) => t + 1);
-    if (pedido !== null) calculo.mutate(pedido, { onSuccess: (c) => setAberto(c.id) });
-  }
-
-  const campo = calculo.error?.campo;
-  const erros =
-    campo === undefined ? errosLocais : { ...errosLocais, [campo]: calculo.error?.message ?? "" };
+  const { enviar, recomecar, ...envio } = useEnvio(abertoInicial);
   return {
     ...r,
+    ...envio,
     catalogo,
-    calculo,
-    erros,
-    tentativa,
-    aberto,
-    setAberto,
     calculavel: r.tipo !== undefined && tipoCalculavel(r.tipo.tipo) !== null,
     trocarTipo: (novo: string) => {
       r.trocarTipo(novo);
-      setErrosLocais({});
-      calculo.reset();
+      recomecar(null);
+    },
+    // "Novo cálculo": o mesmo tipo, com os padrões do catálogo, sem processo e sem resultado
+    novo: () => {
+      if (r.tipo !== undefined) r.trocarTipo(r.tipo.tipo);
+      r.limparJunto();
+      recomecar(null, true);
+    },
+    // do histórico: o resumo mostra o gravado; o formulário só troca se o tipo for outro
+    abrir: (c: CalculoResumo) => {
+      if (c.tipo !== r.tipo?.tipo) r.trocarTipo(c.tipo);
+      recomecar(c.id);
     },
     // refazer: o formulário gravado volta para a tela e vai de novo ao motor, com as regras atuais
     refazer: (c: Calculo) => enviar(r.carregar(c)),
