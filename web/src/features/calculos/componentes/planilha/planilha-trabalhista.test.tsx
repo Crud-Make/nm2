@@ -67,12 +67,11 @@ function preencherContrato() {
   escolher(/^Jornada semanal/, "44");
 }
 
-describe("Aba Trabalhista", () => {
+describe("Início, área Trabalhista", () => {
   it("abre a rescisão e verbas na planilha de cálculo", async () => {
     renderizar(<TelaDeCalculos />);
-    fireEvent.click(screen.getByRole("tab", { name: "Trabalhista" }));
-    expect(screen.getByText(/verbas rescisórias por modalidade/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir na planilha de cálculo" }));
+    expect(await screen.findByText(/Verbas rescisórias, horas extras/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Rescisão e verbas/ }));
     expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
       "trabalhista_rescisao_e_verbas",
     );
@@ -82,7 +81,7 @@ describe("Aba Trabalhista", () => {
 describe("Planilha, formulário trabalhista", () => {
   it("o bloco do pedido só aparece ligado e a competência seguinte vem pronta", async () => {
     renderizar(<PlanilhaDeCalculo tipoInicial="trabalhista_rescisao_e_verbas" />);
-    await screen.findByText("Pedidos");
+    await screen.findByRole("heading", { name: "Pedidos" });
     expect(screen.queryByText(/^Horas extras por competência/)).toBeNull();
     marcar(/^Horas extras/);
     adicionarEm("Horas extras por competência");
@@ -101,7 +100,7 @@ describe("Planilha, formulário trabalhista", () => {
 
   it("a rubrica do TRCT ocupa a linha inteira no celular e as férias ficam em cartão", async () => {
     renderizar(<PlanilhaDeCalculo tipoInicial="trabalhista_rescisao_e_verbas" />);
-    await screen.findByText("Pedidos");
+    await screen.findByRole("heading", { name: "Pedidos" });
     adicionarEm("Verbas já pagas no TRCT");
     const rubrica = screen.getByLabelText(/^Rubrica \(linha 1\)/);
     expect(rubrica.closest(".col-span-2")).not.toBeNull();
@@ -112,7 +111,7 @@ describe("Planilha, formulário trabalhista", () => {
 
   it("envia o formulário no formato do contrato, sem o bloco desligado", async () => {
     renderizar(<PlanilhaDeCalculo tipoInicial="trabalhista_rescisao_e_verbas" />);
-    await screen.findByText("Pedidos");
+    await screen.findByRole("heading", { name: "Pedidos" });
     preencherContrato();
     marcar(/^Horas extras/);
     adicionarEm("Horas extras por competência");
@@ -121,7 +120,7 @@ describe("Planilha, formulário trabalhista", () => {
     adicionarEm("Histórico salarial");
     digitarEm("Histórico salarial", /^Competência \(linha 1\)/, "05/2022");
     digitar(/^Salário \(R\$\) \(linha 1\)/, "300000");
-    fireEvent.click(screen.getByRole("button", { name: "Fazer o cálculo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
     expect(await screen.findByText("Rescisão e verbas — exemplo")).toBeTruthy();
     expect(corpos[0]).toMatchObject({
       tipo: "trabalhista_rescisao_e_verbas",
@@ -143,9 +142,9 @@ describe("Planilha, formulário trabalhista", () => {
 describe("Planilha, resultado trabalhista", () => {
   it("avisos no topo e a Mensal rolando com a primeira coluna parada", async () => {
     renderizar(<PlanilhaDeCalculo tipoInicial="trabalhista_rescisao_e_verbas" />);
-    await screen.findByText("Pedidos");
+    await screen.findByRole("heading", { name: "Pedidos" });
     preencherContrato();
-    fireEvent.click(screen.getByRole("button", { name: "Fazer o cálculo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
     await screen.findByText("Rescisão e verbas — exemplo");
     const avisos = screen.getByRole("list", { name: "Avisos do cálculo" });
     expect(within(avisos).getByText(/sem gabarito do PJe-Calc/)).toBeTruthy();

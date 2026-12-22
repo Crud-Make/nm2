@@ -1,0 +1,23 @@
+/* Cálculos (spec 094, design.md). Paleta da plataforma (.claude/rules/telas.md):
+   Navy #00041c, Royal #001b7f, Electric #0045d5, Skyline #349dff, Ice #9dd5fa.
+   Compartilhado entre o formulário e o resultado: mesmo nome, mesmo valor. */
+.calculos {
+  --calc-titulo: #001b7f;
+  --calc-acento: #0045d5;
+  --calc-total: #001b7f;
+  --calc-gelo: rgb(157 213 250 / 0.15);
+  --calc-gelo-forte: rgb(157 213 250 / 0.25);
+  --calc-botao: #001b7f;
+  --calc-botao-pairar: #0045d5;
+  --calc-botao-texto: #ffffff;
+}
+[data-tema="escuro"] .calculos {
+  --calc-titulo: #9dd5fa;
+  --calc-acento: #349dff;
+  --calc-total: #349dff;
+  --calc-gelo: rgb(157 213 250 / 0.08);
+  --calc-gelo-forte: rgb(157 213 250 / 0.14);
+  --calc-botao: #349dff;
+  --calc-botao-pairar: #9dd5fa;
+  --calc-botao-texto: #00041c;
+}

@@ -5,6 +5,7 @@ import { setupServer } from "msw/node";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { calculoDeExemplo, catalogoDeExemplo } from "./dados-de-teste";
+import { TelaDeCalculos } from "../tela-de-calculos";
 import { PlanilhaDeCalculo } from "./planilha-de-calculo";
 
 const servidor = setupServer();
@@ -27,10 +28,21 @@ function montar(...extras: Parameters<typeof servidor.use>) {
   );
 }
 
+// os recentes ficam no início de Cálculos, abaixo do catálogo
+function montarInicio(...extras: Parameters<typeof servidor.use>) {
+  servidor.use(...extras, ...base);
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <TelaDeCalculos />
+    </QueryClientProvider>,
+  );
+}
+
 async function preencherECalcular() {
   fireEvent.change(await screen.findByLabelText(/^DIB/), { target: { value: "10012022" } });
   fireEvent.change(screen.getByLabelText(/^Data da conta/), { target: { value: "102026" } });
-  fireEvent.click(screen.getByRole("button", { name: "Fazer o cálculo" }));
+  fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
 }
 
 function calculaCom(resposta: () => Response, corpos: unknown[] = []) {
@@ -43,14 +55,14 @@ function calculaCom(resposta: () => Response, corpos: unknown[] = []) {
 describe("PlanilhaDeCalculo, formulário", () => {
   it("monta os campos do catálogo com os padrões e os avisos do tipo", async () => {
     montar();
-    expect(await screen.findByText("Dados do processo")).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Dados do processo" })).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(/^RMI/).value).toBe("1.412,00");
     expect(screen.getByLabelText<HTMLInputElement>("Incluir 13º").checked).toBe(true);
     expect(screen.getByText("Res. CJF 990/2026")).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(/^Valor \(R\$\) \(linha 2\)/).value).toBe(
       "100,00",
     );
-    expect(screen.getByText(/em conferência: ainda sem gabarito/)).toBeTruthy();
+    expect(screen.getByText(/ainda sem gabarito oficial/)).toBeTruthy();
     expect(screen.getByText(/o último mês importado é 10\/2026/)).toBeTruthy();
     expect(screen.getByLabelText("Observações")).toBeTruthy();
   });
@@ -58,7 +70,7 @@ describe("PlanilhaDeCalculo, formulário", () => {
   it("a condição esconde o campo e o valor dele não vai ao servidor", async () => {
     const corpos: unknown[] = [];
     montar(calculaCom(() => HttpResponse.json(calculoDeExemplo, { status: 201 }), corpos));
-    await screen.findByText("Dados do processo");
+    await screen.findByRole("heading", { name: "Dados do processo" });
     expect(screen.queryByLabelText(/^Juros do título/)).toBeNull();
     fireEvent.change(screen.getByLabelText(/^Índice de correção/), { target: { value: "titulo" } });
     expect(screen.getByLabelText<HTMLInputElement>(/^Juros do título/).value).toBe("1");
@@ -82,9 +94,12 @@ describe("PlanilhaDeCalculo, formulário", () => {
     montar(calculaCom(() => HttpResponse.json(problema, { status: 422 })));
     await preencherECalcular();
     const erro = await screen.findByText("Valor acima da RMI.");
-    expect(
-      screen.getByLabelText(/^Valor \(R\$\) \(linha 2\)/).getAttribute("aria-describedby"),
-    ).toBe(erro.id);
+    const campo = screen.getByLabelText(/^Valor \(R\$\) \(linha 2\)/);
+    expect(campo.getAttribute("aria-describedby")).toBe(erro.id);
+    // o foco vai ao campo e a seção dele fica marcada no painel
+    expect(document.activeElement).toBe(campo);
+    const secoes = screen.getByRole("navigation", { name: "Seções do formulário" });
+    expect(within(secoes).getByText("falta corrigir")).toBeTruthy();
   });
 
   it("422 com faltando diz o mês que falta e até quando dá para calcular", async () => {
@@ -168,7 +183,7 @@ describe("PlanilhaDeCalculo, cálculos recentes", () => {
   it("abre um cálculo recente e refaz com o formulário gravado e o refazId", async () => {
     const corpos: unknown[] = [];
     const resumo = { ...calculoDeExemplo, titulo: "Atrasados — exemplo gravado" };
-    montar(
+    montarInicio(
       http.get("*/v1/calculos", () => HttpResponse.json({ itens: [resumo] })),
       http.get(`*/v1/calculos/${calculoDeExemplo.id}`, () => HttpResponse.json(calculoDeExemplo)),
       calculaCom(
@@ -180,7 +195,7 @@ describe("PlanilhaDeCalculo, cálculos recentes", () => {
         corpos,
       ),
     );
-    fireEvent.click(await screen.findByRole("button", { name: /exemplo gravado/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Atrasados — exemplo gravado" }));
     fireEvent.click(await screen.findByRole("button", { name: "Refazer" }));
     await waitFor(() => expect(corpos).toHaveLength(1));
     expect(corpos[0]).toMatchObject({

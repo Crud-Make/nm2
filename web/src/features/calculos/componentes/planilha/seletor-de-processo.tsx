@@ -15,8 +15,8 @@ export function SeletorDeProcesso({ vinculo, aoEscolher }: Props) {
   const [busca, setBusca] = useState("");
   if (vinculo !== null) {
     return (
-      <div className="flex items-center justify-between gap-3 border-t pt-3 text-sm">
-        <p className="min-w-0 truncate">
+      <div className="flex items-center justify-between gap-3 text-sm">
+        <p className="min-w-0 truncate tabular-nums">
           <span className="text-xs text-muted-foreground">Processo: </span>
           {vinculo.rotulo}
         </p>
@@ -27,9 +27,9 @@ export function SeletorDeProcesso({ vinculo, aoEscolher }: Props) {
     );
   }
   return (
-    <div className="space-y-1.5 border-t pt-3">
+    <div className="max-w-xl space-y-1.5">
       <Label htmlFor="calculo-processo" className="text-xs">
-        Processo (opcional)
+        Buscar o processo (opcional)
       </Label>
       <Input
         id="calculo-processo"

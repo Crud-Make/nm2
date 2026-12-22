@@ -1,149 +1,101 @@
+import "../calculos.css";
+import "./resultado.css";
+
+import { cn } from "cn";
+
 import type { Calculo, ResultadoCalculo } from "../../api/planilha";
-import { dataBr, ehNumero, mesBr, numeroDaApi, valorDoCalculo } from "../../formatacao";
-import { AcoesDoCalculo } from "./acoes-do-calculo";
-import { LinhaDeStatus, ehLinhaDeStatus } from "./status-do-resultado";
+import { AcoesDoCalculo, AnexoDoCalculo } from "./acoes-do-calculo";
+import { IndicesUtilizados, Observacoes } from "./complementos-do-resultado";
+import { CriteriosAdotados } from "./criterios-adotados";
+import { useIdentificacao } from "./identificacao";
+import { ResumoDoCalculo } from "./resumo-do-calculo";
 import { TabelaDoCalculo } from "./tabela-do-calculo";
 
 type Props = { calculo: Calculo; aoRefazer: () => void };
 
-// o resultado como o motor devolveu; é o mesmo que vai para o PDF, o Word e o Excel
+/*
+ * O resultado como o motor devolveu; é o mesmo que vai para o PDF, o Word e o Excel, na mesma ordem
+ * de blocos e com os mesmos nomes (design.md §3 e §4). Única diferença: na tela os avisos vêm logo
+ * depois da identificação, para serem lidos antes do total; no documento ficam no fim.
+ */
 export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
   const r = calculo.resultado;
   return (
-    <div className="min-w-0 space-y-5 rounded-lg border bg-card p-4">
-      <div className="min-w-0">
-        <h2 className="text-lg leading-tight font-semibold">{r.titulo}</h2>
-        <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-          Conta em {dataBr(r.dataBase)} · regras de {dataBr(r.versaoRegras)} · feito em{" "}
-          {new Date(calculo.criadoEm).toLocaleDateString("pt-BR", {
-            timeZone: "America/Sao_Paulo",
-          })}
-        </p>
-        {r.situacao === "em_conferencia" && !r.avisos.some((a) => /^em conferência/i.test(a)) && (
-          <p className="mt-1 text-xs text-atencao">
-            Em conferência: este tipo ainda não tem gabarito oficial. Confira antes de juntar.
-          </p>
-        )}
+    <article className="calculos @container min-w-0 rounded-lg border bg-card">
+      <Faixa calculo={calculo} aoRefazer={aoRefazer} />
+      <div className="min-w-0 space-y-7 px-4 py-5 sm:px-5">
+        <Avisos resultado={r} />
+        <ResumoDoCalculo resultado={r} />
+        {r.tabelas.map((t) => (
+          <TabelaDoCalculo key={t.chave} tabela={t} />
+        ))}
+        <CriteriosAdotados resultado={r} />
+        <IndicesUtilizados resultado={r} />
+        <Observacoes calculo={calculo} />
       </div>
-      {r.avisos.length > 0 && (
-        <ul aria-label="Avisos do cálculo" className="space-y-1 border-l-2 border-atencao pl-3">
-          {r.avisos.map((a) => (
-            <li key={a} className="text-xs text-atencao">
-              {a}
-            </li>
-          ))}
-        </ul>
-      )}
-      <Resumo resultado={r} />
-      {r.tabelas.map((t) => (
-        <TabelaDoCalculo key={t.chave} tabela={t} />
-      ))}
-      <Criterios resultado={r} />
-      <Indices resultado={r} />
-      <AcoesDoCalculo calculo={calculo} aoRefazer={aoRefazer} />
-    </div>
+      <footer className="border-t px-4 py-3 sm:px-5">
+        <AnexoDoCalculo calculo={calculo} />
+      </footer>
+    </article>
   );
 }
 
-function Resumo({ resultado: r }: { resultado: ResultadoCalculo }) {
-  const destaque = r.resumo.find((x) => x.destaque === true && !ehLinhaDeStatus(x));
-  const status = r.resumo.filter(ehLinhaDeStatus);
-  const demais = r.resumo.filter((x) => x !== destaque && !ehLinhaDeStatus(x));
+// faixa do topo: o que é, de quem, quando, e os arquivos à direita
+function Faixa({ calculo, aoRefazer }: Props) {
+  const itens = useIdentificacao(calculo);
   return (
-    <div className="space-y-3">
-      {status.map((x) => (
-        <LinhaDeStatus key={x.chave} item={x} />
-      ))}
-      {destaque !== undefined && (
-        <div className="border-l-2 border-canal-acento pl-3">
-          <p className="text-xs text-muted-foreground">{destaque.rotulo}</p>
-          <p className="mt-1 text-3xl font-semibold tabular-nums">
-            {valorDoCalculo(destaque.valor, destaque.tipo)}
-          </p>
+    <header className="flex flex-col gap-4 border-b px-4 py-4 sm:px-5 @3xl:flex-row @3xl:items-start @3xl:justify-between">
+      <div className="min-w-0 space-y-3">
+        <div>
+          <p className="text-xs text-muted-foreground">Memória de cálculo</p>
+          <h2 className="mt-0.5 text-xl leading-tight font-semibold text-(--calc-titulo)">
+            {calculo.resultado.titulo}
+          </h2>
         </div>
-      )}
-      {demais.length > 0 && (
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-3">
-          {demais.map((x) => (
-            <div key={x.chave} className="min-w-0 border-b pb-1.5">
-              <dt className="text-[11px] text-muted-foreground">{x.rotulo}</dt>
+        <dl className="flex flex-wrap gap-x-8 gap-y-2">
+          {itens.map((i) => (
+            <div key={i.rotulo} className="max-w-[20rem] min-w-[7.5rem]">
+              <dt className="text-[11px] text-muted-foreground">{i.rotulo}</dt>
               <dd
-                className={`text-sm font-medium tabular-nums ${ehNumero(x.tipo) ? "text-right" : ""}`}
+                className={cn(
+                  "text-[13px] font-medium [overflow-wrap:anywhere] tabular-nums",
+                  i.rotulo === "Processo" && "whitespace-nowrap",
+                )}
               >
-                {valorDoCalculo(x.valor, x.tipo)}
+                {i.valor}
               </dd>
             </div>
           ))}
         </dl>
-      )}
-    </div>
+      </div>
+      <div className="shrink-0">
+        <AcoesDoCalculo calculo={calculo} aoRefazer={aoRefazer} />
+      </div>
+    </header>
   );
 }
 
-function Criterios({ resultado: r }: { resultado: ResultadoCalculo }) {
-  if (r.criterios.length === 0) return null;
+const EM_CONFERENCIA =
+  "Em conferência: este tipo ainda não tem gabarito oficial. Confira antes de juntar.";
+
+// avisos uma vez só, num bloco âmbar com texto; o "em conferência" não repete se o motor já disse
+function Avisos({ resultado: r }: { resultado: ResultadoCalculo }) {
+  const conferencia =
+    r.situacao === "em_conferencia" && !r.avisos.some((a) => /^em conferência/i.test(a));
+  const avisos = conferencia ? [EM_CONFERENCIA, ...r.avisos] : r.avisos;
+  if (avisos.length === 0) return null;
   return (
-    <section className="space-y-2">
-      <h3 className="text-sm font-semibold">Critérios adotados</h3>
-      <ul className="divide-y rounded-lg border">
-        {r.criterios.map((c) => (
-          <li key={c.chave} className="px-3 py-2">
-            <p className="text-sm">
-              <span className="text-muted-foreground">{c.rotulo}: </span>
-              {c.escolha}
-              {!c.padrao && (
-                <span className="ml-2 rounded-md bg-atencao-fundo px-1.5 py-0.5 text-[11px] text-atencao">
-                  {c.porForcaDoTitulo === true ? "fixado pelo título" : "não é o padrão"}
-                </span>
-              )}
-            </p>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">{c.fonte}</p>
+    <div className="rounded-md border-l-[3px] border-atencao bg-atencao-fundo px-4 py-3">
+      <p className="text-[13px] font-semibold text-atencao">
+        {avisos.length === 1 ? "Aviso" : "Avisos"}
+      </p>
+      <ul aria-label="Avisos do cálculo" className="mt-1 space-y-1">
+        {avisos.map((a) => (
+          <li key={a} className="text-[13px] text-foreground">
+            {a}
           </li>
         ))}
       </ul>
-      {r.fundamentos.length > 0 && (
-        <ul className="list-disc space-y-0.5 pl-5 text-[11px] text-muted-foreground">
-          {r.fundamentos.map((f) => (
-            <li key={f}>{f}</li>
-          ))}
-        </ul>
-      )}
-    </section>
-  );
-}
-
-function Indices({ resultado: r }: { resultado: ResultadoCalculo }) {
-  if (r.indices.length === 0) return null;
-  return (
-    <details className="rounded-lg bg-muted/50 p-3">
-      <summary className="cursor-pointer text-xs font-medium">
-        Índices usados ({r.indices.map((i) => i.nome).join(", ")})
-      </summary>
-      <div className="mt-3 grid gap-4 sm:grid-cols-2">
-        {r.indices.map((i) => (
-          <div key={i.serie} className="min-w-0">
-            <p className="text-xs font-medium">
-              {i.nome}
-              {i.codigo !== undefined && (
-                <span className="font-normal text-muted-foreground"> · SGS {i.codigo}</span>
-              )}
-            </p>
-            <p className="text-[11px] text-muted-foreground">{i.fonte}</p>
-            <div className="mt-1 max-h-60 overflow-auto">
-              <table className="mt-1 w-full text-[11px] tabular-nums">
-                <tbody className="divide-y">
-                  {i.valores.map((v) => (
-                    <tr key={v.mes}>
-                      <td className="py-0.5">{mesBr(v.mes)}</td>
-                      <td className="py-0.5 text-right">{numeroDaApi(v.valor)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        ))}
-      </div>
-    </details>
+    </div>
   );
 }
