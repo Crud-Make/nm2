@@ -19,18 +19,25 @@ const corpoMaxInforme = 4096
 // Textos de erro das rotas de informe (o front mostra o title).
 const (
 	msgInformeInvalido      = "O informe precisa ter de 1 a 500 caracteres"
+	msgPrioridadeInvalida   = "Prioridade inválida"
+	msgAlteracaoVazia       = "Mande o texto ou a prioridade"
 	msgInformeNaoEncontrado = "Informe não encontrado"
 )
 
-// RotasInformes entrega o informe da equipe (spec 088), com sessão, papel e limite do contrato.
+// RotasInformes entrega o quadro de informes (spec 088 e 095) e o ranking da semana (095), com sessão, papel e limite
+// do contrato.
 func RotasInformes(v sessao.Validador, b Banco) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/informes",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), listarInformesHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: "/v1/informes",
 			Handler: corpoAte(corpoMaxInforme, sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), criarInformeHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: "/v1/informes/{id}",
+			Handler: corpoAte(corpoMaxInforme, sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), alterarInformeHTTP(b)))},
 		{Metodo: http.MethodPost, Caminho: "/v1/informes/{id}/encerrar",
 			Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), encerrarInformeHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/painel/ranking-semana",
+			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), rankingHTTP(b))},
 	}
 }
 
@@ -54,21 +61,50 @@ func criarInformeHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		var corpo struct {
-			Texto string `json:"texto"`
+			Texto      string `json:"texto"`
+			Prioridade string `json:"prioridade"`
 		}
 		if !lerJSON(w, r, &corpo) {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		i, err := CriarInforme(r.Context(), b, quem, corpo.Texto, chave)
-		switch {
-		case errors.Is(err, ErrInformeInvalido):
-			sessao.Problema(w, http.StatusUnprocessableEntity, msgInformeInvalido)
-		case err != nil:
-			falharInforme(w, r, err)
-		default:
-			responderJSON(w, r, http.StatusCreated, i)
+		i, err := CriarInforme(r.Context(), b, quem, corpo.Texto, corpo.Prioridade, chave)
+		responderInforme(w, r, http.StatusCreated, i, err)
+	}
+}
+
+func alterarInformeHTTP(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var id pgtype.UUID
+		if id.Scan(r.PathValue("id")) != nil {
+			sessao.Problema(w, http.StatusNotFound, msgInformeNaoEncontrado)
+			return
 		}
+		var corpo AlteracaoDoInforme
+		if !lerJSON(w, r, &corpo) {
+			return
+		}
+		quem, _ := sessao.Ler(r.Context())
+		i, err := AlterarInforme(r.Context(), b, quem, id, corpo)
+		responderInforme(w, r, http.StatusOK, i, err)
+	}
+}
+
+// responderInforme traduz os erros de criar e alterar para o código do contrato.
+func responderInforme(w http.ResponseWriter, r *http.Request, codigo int, i Informe, err error) {
+	switch {
+	case errors.Is(err, ErrInformeInvalido):
+		sessao.Problema(w, http.StatusUnprocessableEntity, msgInformeInvalido)
+	case errors.Is(err, ErrPrioridadeInvalida):
+		sessao.Problema(w, http.StatusUnprocessableEntity, msgPrioridadeInvalida)
+	case errors.Is(err, ErrAlteracaoVazia):
+		sessao.Problema(w, http.StatusUnprocessableEntity, msgAlteracaoVazia)
+	case errors.Is(err, ErrInformeNaoEncontrado):
+		sessao.Problema(w, http.StatusNotFound, msgInformeNaoEncontrado)
+	case err != nil:
+		falharInforme(w, r, err)
+	default:
+		responderJSON(w, r, codigo, i)
 	}
 }
 
@@ -89,6 +125,20 @@ func encerrarInformeHTTP(b Banco) http.HandlerFunc {
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
+	}
+}
+
+// rankingHTTP é o GET /v1/painel/ranking-semana (spec 095).
+func rankingHTTP(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		quem, _ := sessao.Ler(r.Context())
+		rk, err := VerRanking(r.Context(), b, quem, time.Now())
+		if err != nil {
+			slog.ErrorContext(r.Context(), "painel: ranking da semana", "erro", err)
+			sessao.Problema(w, http.StatusServiceUnavailable, "Não foi possível carregar o ranking agora")
+			return
+		}
+		responderJSON(w, r, http.StatusOK, rk)
 	}
 }
 

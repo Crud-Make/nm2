@@ -3,6 +3,7 @@ package producao
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -21,6 +22,21 @@ func PeticoesPorAutor(ctx context.Context, b Banco, tenant, autor pgtype.UUID) (
 	linhas, err := db.New(b).PeticoesPorAutor(ctx, db.PeticoesPorAutorParams{TenantID: tenant, AutorID: autor})
 	if err != nil {
 		return nil, fmt.Errorf("petições por autor: %w", err)
+	}
+	out := make([]Peticoes, len(linhas))
+	for i, l := range linhas {
+		out[i] = Peticoes{AutorID: l.AutorID, Total: l.Total}
+	}
+	return out, nil
+}
+
+// PeticoesNoPeriodo conta, por autor, as petições finalizadas em [de, ate) (ranking da semana, spec 095).
+func PeticoesNoPeriodo(ctx context.Context, b Banco, tenant pgtype.UUID, de, ate time.Time) ([]Peticoes, error) {
+	linhas, err := db.New(b).PeticoesFinalizadasNoPeriodo(ctx, db.PeticoesFinalizadasNoPeriodoParams{
+		TenantID: tenant, De: pgtype.Timestamptz{Time: de, Valid: true}, Ate: pgtype.Timestamptz{Time: ate, Valid: true},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("petições no período: %w", err)
 	}
 	out := make([]Peticoes, len(linhas))
 	for i, l := range linhas {

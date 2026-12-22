@@ -1,25 +1,27 @@
 -- Spec 088 (informe da equipe). Todas filtram tenant_id.
 
 -- name: ListarInformesAtivos :many
--- Critérios 1 e 3: os ativos, mais recente primeiro, até 3; autor apagado vem com nome vazio.
-SELECT i.id, i.texto, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
+-- Spec 095: os ativos por prioridade (extremamente urgente primeiro) e depois o mais recente, até 12; autor apagado
+-- vem com nome vazio.
+SELECT i.id, i.texto, i.prioridade, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
 FROM informes i
 LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.autor_id
 WHERE i.tenant_id = @tenant_id AND i.encerrado_em IS NULL
-ORDER BY i.criado_em DESC
-LIMIT 3;
+ORDER BY array_position(ARRAY['extremamente_urgente', 'urgente', 'normal', 'pode_esperar']::text[], i.prioridade),
+         i.criado_em DESC, i.id DESC
+LIMIT 12;
 
 -- name: CriarInforme :one
 -- Critério 2: repetir a Idempotency-Key devolve o existente; o DO UPDATE sem mudança existe só para o RETURNING
 -- trazer a linha.
 WITH novo AS (
-    INSERT INTO informes (tenant_id, texto, autor_id, chave_idempotencia)
-    VALUES (@tenant_id, @texto, @autor_id, sqlc.narg(chave_idempotencia))
+    INSERT INTO informes (tenant_id, texto, prioridade, autor_id, chave_idempotencia)
+    VALUES (@tenant_id, @texto, @prioridade, @autor_id, sqlc.narg(chave_idempotencia))
     ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
         DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-    RETURNING id, texto, autor_id, criado_em
+    RETURNING id, texto, prioridade, autor_id, criado_em
 )
-SELECT n.id, n.texto, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
+SELECT n.id, n.texto, n.prioridade, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
 FROM novo n
 LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = n.autor_id;
 
@@ -27,6 +29,23 @@ LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = n.autor_id;
 -- Critério 3: update condicional; já encerrado, inexistente ou de outro tenant devolve 0 (404).
 UPDATE informes SET encerrado_em = now(), encerrado_por = @encerrado_por
 WHERE tenant_id = @tenant_id AND id = @id AND encerrado_em IS NULL;
+
+-- name: AlterarInforme :one
+-- Spec 095: update condicional do texto e/ou da prioridade (nulo mantém); encerrado, inexistente ou de outro tenant
+-- não traz linha (404).
+WITH alterado AS (
+    UPDATE informes i
+    SET texto = COALESCE(sqlc.narg(texto)::text, i.texto), prioridade = COALESCE(sqlc.narg(prioridade)::text, i.prioridade)
+    WHERE i.tenant_id = @tenant_id AND i.id = @id AND i.encerrado_em IS NULL
+    RETURNING i.id, i.texto, i.prioridade, i.autor_id, i.criado_em
+)
+SELECT a.id, a.texto, a.prioridade, COALESCE(u.nome, '')::text AS autor_nome, a.criado_em
+FROM alterado a
+LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = a.autor_id;
+
+-- name: UsuariosAtivosPorID :many
+-- Spec 095 (ranking da semana): nome de quem ainda entra no sistema, entre os ids que pontuaram.
+SELECT id, nome FROM usuarios WHERE tenant_id = @tenant_id AND ativo AND id = ANY(@ids::uuid[]);
 
 -- Spec 049-C. Todas filtram tenant_id.
 

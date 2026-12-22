@@ -987,6 +987,51 @@ func (q *Queries) NormasParaCarregar(ctx context.Context) ([]NormasParaCarregarR
 	return items, nil
 }
 
+const peticoesFinalizadasNoPeriodo = `-- name: PeticoesFinalizadasNoPeriodo :many
+
+SELECT autor_id::uuid AS autor_id, count(*) AS total
+FROM documentos_producao
+WHERE tenant_id = $1 AND tipo = 'peticao' AND status IN ('finalizado', 'protocolada')
+  AND autor_id IS NOT NULL
+  AND atualizado_em >= $2::timestamptz AND atualizado_em < $3::timestamptz
+GROUP BY autor_id
+ORDER BY total DESC, autor_id
+`
+
+type PeticoesFinalizadasNoPeriodoParams struct {
+	TenantID pgtype.UUID
+	De       pgtype.Timestamptz
+	Ate      pgtype.Timestamptz
+}
+
+type PeticoesFinalizadasNoPeriodoRow struct {
+	AutorID pgtype.UUID
+	Total   int64
+}
+
+// Spec 095, ranking da semana do Meu Painel: petições finalizadas no intervalo, por autor. A tabela não guarda a hora
+// da finalização; vale a última gravação (atualizado_em), que é quando a peça virou finalizada (ou protocolada, que
+// também já foi finalizada). Usa o índice (tenant_id, tipo, atualizado_em).
+func (q *Queries) PeticoesFinalizadasNoPeriodo(ctx context.Context, arg PeticoesFinalizadasNoPeriodoParams) ([]PeticoesFinalizadasNoPeriodoRow, error) {
+	rows, err := q.db.Query(ctx, peticoesFinalizadasNoPeriodo, arg.TenantID, arg.De, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PeticoesFinalizadasNoPeriodoRow
+	for rows.Next() {
+		var i PeticoesFinalizadasNoPeriodoRow
+		if err := rows.Scan(&i.AutorID, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const peticoesPorAutor = `-- name: PeticoesPorAutor :many
 
 SELECT autor_id::uuid AS autor_id, count(*) AS total
