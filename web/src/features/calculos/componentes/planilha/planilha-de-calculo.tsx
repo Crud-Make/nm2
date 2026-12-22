@@ -1,56 +1,56 @@
-import { useEffect, useRef } from "react";
+import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Esqueleto } from "@/ui/estado";
 
-import { useCalculo } from "../../api/planilha";
-import { FormularioDoCalculo } from "./formulario-do-calculo";
-import { ResultadoDoCalculo } from "./resultado-do-calculo";
+import {
+  tipoCalculavel,
+  useCalculo,
+  type AreaDoCalculo,
+  type CatalogoDeCalculos,
+  type TipoDeCalculo,
+} from "../../api/planilha";
+import { AREAS } from "./areas";
+import { BarraDeAreas } from "./barra-de-areas";
+import { CabecalhoDeCalculos, type Ferramenta } from "./cabecalho-de-calculos";
+import { ColunaContexto } from "./coluna-contexto";
+import { ColunaParametros } from "./coluna-parametros";
+import { ColunaResumo } from "./coluna-resumo";
+import { separarGrupos } from "./colunas";
+import { HistoricoLateral } from "./historico-lateral";
 import { usePlanilha, type Planilha } from "./use-planilha";
+import { CARTAO_DA_COLUNA } from "./visual";
 
 /*
- * Planilha de cálculo da spec 094: o formulário montado pelo catálogo do servidor, o mesmo para
- * todos os tipos. O cálculo aberto (recém-feito ou dos recentes) fica em cima, na largura toda,
- * e o formulário continua embaixo para ajustar e calcular de novo.
+ * Cálculos em três colunas (design.md §6): cabeçalho, barra de áreas e, na altura da janela,
+ * contexto do caso, parâmetros e resumo com a prévia do PDF. Cada coluna rola por dentro; no
+ * celular as colunas se empilham. A conta é do servidor; aqui só se monta e se mostra.
  */
-type Props = { tipoInicial?: string | null; abertoInicial?: string | null };
+type Props = {
+  tipoInicial?: string | null;
+  abertoInicial?: string | null;
+  aoAbrirFerramenta?: (f: Ferramenta) => void;
+};
 
-export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null }: Props) {
+export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null, ...resto }: Props) {
   const p = usePlanilha(tipoInicial, abertoInicial);
-  const topo = useRef<HTMLDivElement>(null);
-  // cálculo novo: a tela sobe até o resultado
-  useEffect(() => {
-    if (p.aberto !== null) topo.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
-  }, [p.aberto]);
+  const [historico, setHistorico] = useState(false);
   return (
-    // relative: o texto só para leitor de tela (sr-only) não estica a página inteira
-    <div className="relative space-y-6">
-      <div ref={topo} className="scroll-mt-4">
-        <CalculoAberto p={p} />
-      </div>
-      <Catalogo p={p} />
+    <div className="calculos flex min-w-0 flex-col gap-4 p-4 md:px-6 md:py-5 lg:h-full lg:min-h-0">
+      <CabecalhoDeCalculos
+        aoAbrirHistorico={() => setHistorico(true)}
+        aoNovo={p.novo}
+        aoAbrirFerramenta={(f) => resto.aoAbrirFerramenta?.(f)}
+      />
+      <Conteudo p={p} />
+      {historico && <HistoricoLateral aoFechar={() => setHistorico(false)} aoAbrir={p.abrir} />}
     </div>
   );
 }
 
-function Catalogo({ p }: { p: Planilha }) {
+function Conteudo({ p }: { p: Planilha }) {
   const { catalogo } = p;
-  if (catalogo.isPending) {
-    return (
-      <div
-        role="status"
-        aria-label="Carregando os tipos de cálculo"
-        className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]"
-      >
-        <div className="space-y-3">
-          {[0, 1, 2, 3].map((i) => (
-            <Esqueleto key={i} className="h-14 w-full" />
-          ))}
-        </div>
-        <Esqueleto className="h-48 w-full" />
-      </div>
-    );
-  }
+  if (catalogo.isPending) return <Carregando />;
   if (catalogo.isError) {
     return (
       <p role="alert" className="text-xs text-destructive">
@@ -66,35 +66,89 @@ function Catalogo({ p }: { p: Planilha }) {
       <p className="text-sm text-muted-foreground">Nenhum tipo de cálculo disponível ainda.</p>
     );
   }
-  return <FormularioDoCalculo p={p} catalogo={catalogo.data} tipo={p.tipo} />;
+  return <TresColunas p={p} catalogo={catalogo.data} tipo={p.tipo} />;
 }
 
-function CalculoAberto({ p }: { p: Planilha }) {
-  const calculo = useCalculo(p.aberto);
-  if (p.aberto === null) return null;
-  if (calculo.isPending) {
-    return (
-      <div
-        role="status"
-        aria-label="Abrindo o cálculo"
-        className="space-y-3 rounded-lg border bg-card p-4"
-      >
-        <Esqueleto className="h-5 w-2/3" />
-        <Esqueleto className="h-9 w-48" />
-        <Esqueleto className="h-40 w-full" />
+// a primeira conta que já calcula na área (as outras ficam no seletor da coluna 2)
+function primeiroDa(area: AreaDoCalculo, itens: TipoDeCalculo[]): TipoDeCalculo | undefined {
+  const daArea = itens.filter((t) => t.area === area);
+  return daArea.find((t) => tipoCalculavel(t.tipo) !== null) ?? daArea[0];
+}
+
+type PropsDasColunas = { p: Planilha; catalogo: CatalogoDeCalculos; tipo: TipoDeCalculo };
+
+function TresColunas({ p, catalogo, tipo }: PropsDasColunas) {
+  const itens = catalogo.itens;
+  const areas = AREAS.filter((a) => itens.some((t) => t.area === a));
+  const grupos = separarGrupos(tipo);
+  const escolherArea = (area: AreaDoCalculo) => {
+    const novo = primeiroDa(area, itens);
+    if (novo !== undefined && area !== tipo.area) p.trocarTipo(novo.tipo);
+  };
+  return (
+    <>
+      <BarraDeAreas areas={areas} ativa={tipo.area} aoEscolher={escolherArea} />
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]">
+        <div className={CARTAO_DA_COLUNA}>
+          <ColunaContexto p={p} catalogo={catalogo} grupos={grupos} />
+        </div>
+        <div className={CARTAO_DA_COLUNA}>
+          <ColunaParametros
+            tipo={tipo}
+            tiposDaArea={itens.filter((t) => t.area === tipo.area)}
+            aoTrocarTipo={p.trocarTipo}
+            grupos={grupos.parametros}
+            valores={p.valores}
+            erros={p.erros}
+            tentativa={p.tentativa}
+            aoMudar={p.mudar}
+            aoRestaurar={p.restaurar}
+            aoCalcular={p.calcular}
+            calculando={p.calculo.isPending}
+            calculavel={p.calculavel}
+            erroDoServidor={p.calculo.error}
+            refazendo={p.refazId !== null}
+          />
+        </div>
+        <div className={CARTAO_DA_COLUNA}>
+          <Resumo p={p} />
+        </div>
       </div>
-    );
-  }
-  if (calculo.isError) {
-    const texto = ehStatus(calculo.error, 404)
+    </>
+  );
+}
+
+function Resumo({ p }: { p: Planilha }) {
+  const aberto = useCalculo(p.aberto);
+  const abrindo = p.aberto !== null && aberto.isPending;
+  let erro: string | null = null;
+  if (p.aberto !== null && aberto.isError) {
+    erro = ehStatus(aberto.error, 404)
       ? "Este cálculo não foi encontrado; pode ser de outro escritório."
       : "Não foi possível abrir o cálculo. Tente de novo.";
-    return (
-      <p role="alert" className="text-xs text-destructive">
-        {texto}
-      </p>
-    );
   }
-  const aberto = calculo.data;
-  return <ResultadoDoCalculo calculo={aberto} aoRefazer={() => p.refazer(aberto)} />;
+  const calculo = p.aberto !== null && aberto.data !== undefined ? aberto.data : null;
+  return (
+    <ColunaResumo
+      calculo={calculo}
+      calculando={p.calculo.isPending || abrindo}
+      erro={erro}
+      aoRefazer={() => {
+        if (calculo !== null) p.refazer(calculo);
+      }}
+    />
+  );
+}
+
+function Carregando() {
+  return (
+    <div role="status" aria-label="Carregando os tipos de cálculo" className="contents">
+      <Esqueleto className="h-12 w-full shrink-0" />
+      <div className="grid min-h-0 flex-1 gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1fr)]">
+        {[0, 1, 2].map((i) => (
+          <Esqueleto key={i} className="h-64 w-full lg:h-full" />
+        ))}
+      </div>
+    </div>
+  );
 }
