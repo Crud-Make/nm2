@@ -1,27 +1,15 @@
 import { Label } from "@/ui/label";
 
-import {
-  tipoCalculavel,
-  type AreaDoCalculo,
-  type CatalogoDeCalculos,
-  type TipoDeCalculo,
-} from "../../api/planilha";
+import { tipoCalculavel, type CatalogoDeCalculos, type TipoDeCalculo } from "../../api/planilha";
 import { dataBr, mesNumerico } from "../../formatacao";
+import { AREAS, NOME_DA_AREA } from "./areas";
+import { CHIP_ATENCAO } from "./visual";
 
-const NOME_DA_AREA: Record<AreaDoCalculo, string> = {
-  previdenciario: "Previdenciário",
-  familia: "Família",
-  civel: "Cível",
-  trabalhista: "Trabalhista",
-  criminal: "Criminal",
-};
-
-const AREAS = Object.keys(NOME_DA_AREA).filter((a): a is AreaDoCalculo => a in NOME_DA_AREA);
-
-// o que o tipo ainda não faz vai escrito na própria opção, desabilitada
+// o que o tipo ainda não faz vai escrito na própria opção, desabilitada; o "em conferência"
+// vai na marca logo embaixo do seletor (no painel estreito, na opção ele cortava o nome)
 function rotuloDaOpcao(t: TipoDeCalculo): string {
   if (tipoCalculavel(t.tipo) === null) return `${t.nome} — ainda não calcula pela tela`;
-  return t.situacao === "em_conferencia" ? `${t.nome} (em conferência)` : t.nome;
+  return t.nome;
 }
 
 type Props = {
@@ -35,14 +23,14 @@ export function EscolhaDoTipo({ catalogo, tipo, aoTrocar }: Props) {
   const areas = AREAS.filter((a) => catalogo.itens.some((t) => t.area === a));
   return (
     <div className="space-y-2">
-      <Label htmlFor="calculo-tipo" className="text-xs">
+      <Label htmlFor="calculo-tipo" className="text-xs text-muted-foreground">
         Tipo de cálculo
       </Label>
       <select
         id="calculo-tipo"
         value={tipo.tipo}
         onChange={(e) => aoTrocar(e.target.value)}
-        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm"
+        className="h-9 w-full rounded-lg border border-input bg-card px-2 text-[13px] font-medium focus-visible:border-(--calc-acento) focus-visible:outline-none"
       >
         {areas.map((a) => (
           <optgroup key={a} label={NOME_DA_AREA[a]}>
@@ -58,13 +46,13 @@ export function EscolhaDoTipo({ catalogo, tipo, aoTrocar }: Props) {
       </select>
       <p className="text-[11px] text-muted-foreground tabular-nums">
         {NOME_DA_AREA[tipo.area]} · regras de {dataBr(tipo.versaoRegras)}
-        {tipo.situacao === "em_conferencia" && (
-          <span className="text-atencao">
-            {" "}
-            · em conferência: ainda sem gabarito oficial; confira o valor antes de juntar
-          </span>
-        )}
       </p>
+      {tipo.situacao === "em_conferencia" && (
+        <p className="text-[11px] text-muted-foreground">
+          <span className={CHIP_ATENCAO}>em conferência</span> ainda sem gabarito oficial; confira o
+          valor antes de juntar.
+        </p>
+      )}
       <IndicesDesatualizados catalogo={catalogo} />
     </div>
   );

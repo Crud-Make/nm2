@@ -13,13 +13,21 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
-function montar() {
+// a tela abre em Planilhas, que já busca o catálogo e os recentes
+const inicio = [
+  http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
+  http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+];
+
+function montar(aba?: string) {
+  servidor.use(...inicio);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDeCalculos />
     </QueryClientProvider>,
   );
+  if (aba !== undefined) fireEvent.click(screen.getByRole("tab", { name: aba }));
 }
 
 const prazo: ResultadoDePrazo = {
@@ -67,8 +75,7 @@ const indices = http.get("*/v1/calculos/indices", () =>
 
 function abrirAtrasados() {
   servidor.use(indices);
-  montar();
-  fireEvent.click(screen.getByRole("tab", { name: "Previdenciário" }));
+  montar("Previdenciário (anterior)");
   fireEvent.change(screen.getByLabelText("Início do benefício (DIB)"), {
     target: { value: "10032022" },
   });
@@ -79,24 +86,20 @@ function abrirAtrasados() {
 }
 
 describe("TelaDeCalculos", () => {
-  it("abre em Prazos e a aba Cível leva à planilha já no tipo do cível", async () => {
-    servidor.use(
-      http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
-      http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
-    );
+  it("abre no catálogo por área e a linha do cível leva à planilha já no tipo do cível", async () => {
     montar();
-    expect(screen.getByRole("tab", { name: "Prazos" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("tab", { name: "Família" }));
-    expect(screen.getByText(/Ainda não construído/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("tab", { name: "Cível" }));
-    expect(screen.queryByText(/Ainda não construído/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir na planilha de cálculo" }));
-    expect(
-      screen.getByRole("tab", { name: "Planilha de cálculo" }).getAttribute("aria-selected"),
-    ).toBe("true");
+    expect(screen.getByRole("tab", { name: "Planilhas" }).getAttribute("aria-selected")).toBe(
+      "true",
+    );
+    expect(await screen.findByRole("heading", { name: "Família" })).toBeTruthy();
+    expect(screen.getAllByText(/Ainda não construído/).length).toBeGreaterThan(0);
+    expect(await screen.findByText("Nenhum cálculo feito ainda.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Atualização de débito judicial/ }));
     expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
       "civel_atualizacao",
     );
+    fireEvent.click(screen.getByRole("button", { name: /Todos os tipos de cálculo/ }));
+    expect(await screen.findByRole("heading", { name: "Cível" })).toBeTruthy();
   });
 
   it("prazo: mostra o vencimento, o passo a passo e os dias pulados da API", async () => {
@@ -107,7 +110,7 @@ describe("TelaDeCalculos", () => {
         return HttpResponse.json(prazo);
       }),
     );
-    montar();
+    montar("Prazos");
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "02032026" } });
     fireEvent.click(screen.getByRole("button", { name: "Calcular prazo" }));
     expect(await screen.findByText("24/03/2026")).toBeTruthy();
@@ -126,7 +129,7 @@ describe("TelaDeCalculos", () => {
         ),
       ),
     );
-    montar();
+    montar("Prazos");
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "02032026" } });
     fireEvent.click(screen.getByRole("button", { name: "Calcular prazo" }));
     const erro = await screen.findByText("O prazo precisa ter pelo menos 1 dia.");

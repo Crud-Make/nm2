@@ -1,31 +1,34 @@
+import { useEffect, useRef } from "react";
+
 import { ehStatus } from "@/api/erro";
 import { Esqueleto } from "@/ui/estado";
 
 import { useCalculo } from "../../api/planilha";
-import { Cabecalho } from "../campos";
-import { CalculosRecentes } from "./calculos-recentes";
 import { FormularioDoCalculo } from "./formulario-do-calculo";
 import { ResultadoDoCalculo } from "./resultado-do-calculo";
 import { usePlanilha, type Planilha } from "./use-planilha";
 
 /*
- * Planilha de cálculo da spec 094: formulário genérico montado pelo catálogo do servidor, o mesmo
- * para o previdenciário, os alimentos e o cível.
- * O layout definitivo fica para a spec de design; aqui só o funcional, com os componentes de sempre.
+ * Planilha de cálculo da spec 094: o formulário montado pelo catálogo do servidor, o mesmo para
+ * todos os tipos. O cálculo aberto (recém-feito ou dos recentes) fica em cima, na largura toda,
+ * e o formulário continua embaixo para ajustar e calcular de novo.
  */
-export function PlanilhaDeCalculo({ tipoInicial = null }: { tipoInicial?: string | null }) {
-  const p = usePlanilha(tipoInicial);
+type Props = { tipoInicial?: string | null; abertoInicial?: string | null };
+
+export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null }: Props) {
+  const p = usePlanilha(tipoInicial, abertoInicial);
+  const topo = useRef<HTMLDivElement>(null);
+  // cálculo novo: a tela sobe até o resultado
+  useEffect(() => {
+    if (p.aberto !== null) topo.current?.scrollIntoView?.({ block: "start", behavior: "smooth" });
+  }, [p.aberto]);
   return (
-    <div className="space-y-4">
-      <div className="space-y-4 rounded-lg border bg-card p-4">
-        <Cabecalho
-          titulo="Planilha de cálculo"
-          subtitulo="Preencha o formulário do tipo; a conta, os critérios e os arquivos saem do servidor"
-        />
-        <Catalogo p={p} />
+    // relative: o texto só para leitor de tela (sr-only) não estica a página inteira
+    <div className="relative space-y-6">
+      <div ref={topo} className="scroll-mt-4">
+        <CalculoAberto p={p} />
       </div>
-      <CalculoAberto p={p} />
-      <CalculosRecentes aberto={p.aberto} aoAbrir={p.setAberto} />
+      <Catalogo p={p} />
     </div>
   );
 }
@@ -34,13 +37,17 @@ function Catalogo({ p }: { p: Planilha }) {
   const { catalogo } = p;
   if (catalogo.isPending) {
     return (
-      <div role="status" aria-label="Carregando os tipos de cálculo" className="space-y-3">
-        <Esqueleto className="h-9 w-full" />
-        <div className="grid gap-3 sm:grid-cols-2">
+      <div
+        role="status"
+        aria-label="Carregando os tipos de cálculo"
+        className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_19rem]"
+      >
+        <div className="space-y-3">
           {[0, 1, 2, 3].map((i) => (
             <Esqueleto key={i} className="h-14 w-full" />
           ))}
         </div>
+        <Esqueleto className="h-48 w-full" />
       </div>
     );
   }

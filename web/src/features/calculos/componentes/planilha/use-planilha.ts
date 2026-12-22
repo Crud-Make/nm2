@@ -83,17 +83,23 @@ function useRascunho(itens: TipoDeCalculo[], tipoInicial: string | null) {
  * Estado da planilha: o formulário, o processo e o cálculo aberto. A conta é do servidor; aqui
  * só se monta o formulário do contrato e se mostra a resposta.
  */
-export function usePlanilha(tipoInicial: string | null = null) {
+export function usePlanilha(
+  tipoInicial: string | null = null,
+  abertoInicial: string | null = null,
+) {
   const catalogo = useTiposDeCalculo();
   const calculo = useCalcular();
   const r = useRascunho(catalogo.data?.itens ?? [], tipoInicial);
   const [errosLocais, setErrosLocais] = useState<Erros>({});
-  const [aberto, setAberto] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<string | null>(abertoInicial);
+  // cada "Calcular" conta uma tentativa: o foco vai ao primeiro campo com erro mesmo se o erro repetir
+  const [tentativa, setTentativa] = useState(0);
 
   function enviar(e: Envio | null) {
     if (e === null) return;
     const { pedido, erros } = pedidoDe(e);
     setErrosLocais(erros);
+    setTentativa((t) => t + 1);
     if (pedido !== null) calculo.mutate(pedido, { onSuccess: (c) => setAberto(c.id) });
   }
 
@@ -105,6 +111,7 @@ export function usePlanilha(tipoInicial: string | null = null) {
     catalogo,
     calculo,
     erros,
+    tentativa,
     aberto,
     setAberto,
     calculavel: r.tipo !== undefined && tipoCalculavel(r.tipo.tipo) !== null,

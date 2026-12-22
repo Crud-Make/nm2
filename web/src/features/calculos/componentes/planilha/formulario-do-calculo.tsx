@@ -1,52 +1,107 @@
-import { Button } from "@/ui/button";
+import { useEffect, useRef, type ReactNode } from "react";
+
 import { Label } from "@/ui/label";
 
-import type { ErroDaPlanilha } from "../../api/erro-da-planilha";
 import type { CatalogoDeCalculos, TipoDeCalculo } from "../../api/planilha";
-import { textoDaFalta } from "../../formatacao";
 import { chaveDoItem, itensDoGrupo } from "./blocos";
 import { ItemDoFormulario } from "./campo-do-formulario";
-import { EscolhaDoTipo } from "./escolha-do-tipo";
+import { PainelDoCalculo } from "./painel-do-calculo";
+import { idDaSecao, idDoCampo, irPara, secoesDo, type Secao } from "./secoes";
 import { SeletorDeProcesso } from "./seletor-de-processo";
 import { LIMITE_DAS_OBSERVACOES, type Planilha } from "./use-planilha";
 import { camposDo, visivel } from "./valores";
+import { TITULO_DE_SECAO } from "./visual";
 
 type Props = { p: Planilha; catalogo: CatalogoDeCalculos; tipo: TipoDeCalculo };
 
-// o formulário sai do catálogo (spec 094, item 1): grupos na ordem, observações sempre por último
+/*
+ * O formulário sai do catálogo (spec 094, item 1; design.md §2): seções numeradas à esquerda,
+ * separadas por divisor, e o painel com o tipo, as seções e o "Calcular" à direita.
+ */
 export function FormularioDoCalculo({ p, catalogo, tipo }: Props) {
+  const secoes = secoesDo(tipo, p.valores, p.erros);
+  const erro = p.calculo.error;
+  const noCampo = erro?.campo !== undefined && campoNaTela(tipo, p, erro.campo);
+  useFocoNoErro(p, noCampo);
   return (
-    <div className="space-y-5">
-      <EscolhaDoTipo catalogo={catalogo} tipo={tipo} aoTrocar={p.trocarTipo} />
-      {tipo.grupos
-        .filter((g) => g.chave !== "observacoes")
-        .map((g) => (
-          <fieldset key={g.chave} className="space-y-3">
-            <legend className="mb-2 text-sm font-semibold">{g.titulo}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {itensDoGrupo(g.campos, p.valores).map((item) => (
-                <ItemDoFormulario
-                  key={chaveDoItem(item)}
-                  item={item}
-                  valores={p.valores}
-                  erros={p.erros}
-                  aoMudar={p.mudar}
-                />
-              ))}
-            </div>
-          </fieldset>
+    <div className="grid items-start gap-4 pb-32 lg:grid-cols-[minmax(0,1fr)_19rem] lg:pb-0">
+      <div className="min-w-0 rounded-lg border bg-card">
+        {secoes.map((s) => (
+          <SecaoDoFormulario key={s.chave} secao={s}>
+            <ConteudoDaSecao secao={s} p={p} />
+          </SecaoDoFormulario>
         ))}
-      <SeletorDeProcesso vinculo={p.vinculo} aoEscolher={p.setVinculo} />
-      <Observacoes p={p} />
-      <Envio p={p} />
+      </div>
+      <PainelDoCalculo
+        p={p}
+        catalogo={catalogo}
+        tipo={tipo}
+        secoes={secoes}
+        erroForaDoCampo={erro !== null && !noCampo}
+      />
     </div>
   );
+}
+
+function SecaoDoFormulario({ secao: s, children }: { secao: Secao; children: ReactNode }) {
+  const titulo = `${idDaSecao(s.chave)}-titulo`;
+  return (
+    <section
+      id={idDaSecao(s.chave)}
+      aria-labelledby={titulo}
+      className="scroll-mt-4 space-y-4 border-t px-4 py-5 first:border-t-0 sm:px-6"
+    >
+      <h2 id={titulo} className="flex items-baseline gap-2.5">
+        <span aria-hidden className="text-[13px] font-medium text-muted-foreground tabular-nums">
+          {s.numero}
+        </span>
+        <span className={TITULO_DE_SECAO}>{s.titulo}</span>
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+function ConteudoDaSecao({ secao, p }: { secao: Secao; p: Planilha }) {
+  if (secao.chave === "vinculo") {
+    return <SeletorDeProcesso vinculo={p.vinculo} aoEscolher={p.setVinculo} />;
+  }
+  if (secao.chave === "observacoes") return <Observacoes p={p} />;
+  return (
+    <div className="grid gap-x-4 gap-y-4 sm:grid-cols-2">
+      {itensDoGrupo(secao.campos, p.valores).map((item) => (
+        <ItemDoFormulario
+          key={chaveDoItem(item)}
+          item={item}
+          valores={p.valores}
+          erros={p.erros}
+          aoMudar={p.mudar}
+        />
+      ))}
+    </div>
+  );
+}
+
+// a cada "Calcular" com erro (local ou 422 do servidor), o foco vai ao primeiro campo marcado
+function useFocoNoErro(p: Planilha, noCampo: boolean) {
+  const erros = useRef(p.erros);
+  useEffect(() => {
+    erros.current = p.erros;
+  });
+  const campoDoServidor = noCampo ? p.calculo.error?.campo : undefined;
+  const { tentativa } = p;
+  const erroDoServidor = p.calculo.error;
+  useEffect(() => {
+    if (tentativa === 0 && erroDoServidor === null) return;
+    const chave = campoDoServidor ?? Object.keys(erros.current)[0];
+    if (chave !== undefined) irPara(idDoCampo(chave));
+  }, [tentativa, erroDoServidor, campoDoServidor]);
 }
 
 function Observacoes({ p }: { p: Planilha }) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="calculo-observacoes" className="text-xs">
+      <Label htmlFor="calculo-observacoes" className="sr-only">
         Observações
       </Label>
       <textarea
@@ -63,48 +118,6 @@ function Observacoes({ p }: { p: Planilha }) {
       </p>
     </div>
   );
-}
-
-function Envio({ p }: { p: Planilha }) {
-  const erro = p.calculo.error;
-  const noCampo =
-    erro?.campo !== undefined && p.tipo !== undefined && campoNaTela(p.tipo, p, erro.campo);
-  const temErroLocal = Object.keys(p.erros).length > 0 && erro === null;
-  return (
-    <div className="space-y-2">
-      {erro !== null && !noCampo && (
-        <div role="alert" className="space-y-1 text-xs text-destructive">
-          {erro.faltando.length === 0 ? <p>{erro.message}</p> : <Faltas erro={erro} />}
-        </div>
-      )}
-      {temErroLocal && (
-        <p role="alert" className="text-xs text-destructive">
-          Confira os campos marcados acima.
-        </p>
-      )}
-      {!p.calculavel && (
-        <p className="text-xs text-muted-foreground">
-          Este tipo ainda não calcula pela tela; escolha outro no tipo de cálculo.
-        </p>
-      )}
-      {p.refazId !== null && (
-        <p className="text-xs text-muted-foreground">
-          Refazendo um cálculo gravado, com as regras de hoje.
-        </p>
-      )}
-      <Button
-        onClick={p.calcular}
-        disabled={p.calculo.isPending || !p.calculavel}
-        className="w-full"
-      >
-        {p.calculo.isPending ? "Calculando..." : "Fazer o cálculo"}
-      </Button>
-    </div>
-  );
-}
-
-function Faltas({ erro }: { erro: ErroDaPlanilha }) {
-  return erro.faltando.map((f) => <p key={f.serie}>{textoDaFalta(f)}</p>);
 }
 
 // o erro só fica embaixo do campo se o campo está na tela; senão, vai para perto do botão
