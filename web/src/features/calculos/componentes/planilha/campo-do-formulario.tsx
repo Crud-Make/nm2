@@ -74,17 +74,25 @@ export function PecaDoFormulario({ peca, valores, erros, aoMudar }: PropsDaPeca)
   );
 }
 
-type PropsDoItem = Omit<PropsDaPeca, "peca"> & { item: ItemDoGrupo };
+// caixa: o grupo é de pedidos (algum liga um bloco); toda marca dele vira uma caixa na linha inteira
+type PropsDoItem = Omit<PropsDaPeca, "peca"> & { item: ItemDoGrupo; caixa?: boolean };
 
-// pedido ligado: o campo que liga e, recuados embaixo, os campos do bloco (só os que valem agora)
-export function ItemDoFormulario({ item, ...resto }: PropsDoItem) {
-  if (item.tipo !== "bloco") return <PecaDoFormulario peca={item} {...resto} />;
+const CAIXA = "rounded-md border bg-card px-3 py-2.5 sm:col-span-2";
+const CAIXA_LIGADA = "border-(--calc-acento)/40 bg-(--calc-gelo)";
+
+// pedido ligado: a caixa do pedido na linha inteira e, quando marcado, os campos dele logo abaixo
+export function ItemDoFormulario({ item, caixa = false, ...resto }: PropsDoItem) {
+  if (item.tipo !== "bloco") {
+    const marca = caixa && item.tipo === "campo" && item.campo.tipo === "booleano";
+    const peca = <PecaDoFormulario peca={item} {...resto} />;
+    return marca ? <div className={CAIXA}>{peca}</div> : peca;
+  }
   const ligado = item.dentro.length > 0;
   return (
-    <div className={cn("space-y-4", ligado && "sm:col-span-2")}>
+    <div className={cn(CAIXA, ligado && CAIXA_LIGADA)}>
       <PecaDoFormulario peca={{ tipo: "campo", campo: item.ligador }} {...resto} />
       {ligado && (
-        <div className="grid gap-4 border-l-2 border-(--calc-acento) pl-3 sm:ml-1 sm:grid-cols-2 sm:pl-4">
+        <div className="mt-3 grid gap-x-4 gap-y-3.5 border-t pt-3 sm:grid-cols-2">
           {item.dentro.map((d) => (
             <ItemDoFormulario key={chaveDoItem(d)} item={d} {...resto} />
           ))}
