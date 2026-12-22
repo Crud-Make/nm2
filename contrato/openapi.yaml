@@ -23562,6 +23562,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/RankingDaSemana" }
         "401": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/painel/cartao-clicado:
