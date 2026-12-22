@@ -72,6 +72,7 @@ function useAtualizarAoMudar() {
         if (ev.type === "updated" && ev.action.type === "success") {
           void qc.invalidateQueries({ queryKey: ["painel", "juridico"] });
           void qc.invalidateQueries({ queryKey: ["painel", "ranking-semana"] });
+          void qc.invalidateQueries({ queryKey: ["painel", "pendencias-equipe"] });
         }
       }),
     [qc],

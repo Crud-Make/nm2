@@ -9,7 +9,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
 
-// Quadro de informes e ranking da semana (spec 088 e 095, decisão 020); alterar ou encerrar o informe do B dá 404 sem
+// Quadro de informes, ranking da semana e pendências por pessoa (spec 088, 095 e 096, decisão 020); alterar ou encerrar o informe do B dá 404 sem
 // tocar nele.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {

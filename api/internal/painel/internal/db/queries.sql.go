@@ -1075,6 +1075,36 @@ func (q *Queries) SemanaTarefas(ctx context.Context, arg SemanaTarefasParams) ([
 	return items, nil
 }
 
+const usuariosAtivos = `-- name: UsuariosAtivos :many
+SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id LIMIT 200
+`
+
+type UsuariosAtivosRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 096 (pendências por pessoa): toda a equipe que ainda entra no sistema, para o admin ver cada linha.
+func (q *Queries) UsuariosAtivos(ctx context.Context, tenantID pgtype.UUID) ([]UsuariosAtivosRow, error) {
+	rows, err := q.db.Query(ctx, usuariosAtivos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsuariosAtivosRow
+	for rows.Next() {
+		var i UsuariosAtivosRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const usuariosAtivosPorID = `-- name: UsuariosAtivosPorID :many
 SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo AND id = ANY($2::uuid[])
 `

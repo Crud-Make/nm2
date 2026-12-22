@@ -22,3 +22,13 @@
   background: #349dff;
   color: #00041c;
 }
+
+/* spec 096: a inicial de cada pessoa na lista de pendências */
+.inicial-pessoa {
+  background: rgb(157 213 250 / 0.25);
+  color: #001b7f;
+}
+[data-tema="escuro"] .inicial-pessoa {
+  background: rgb(52 157 255 / 0.16);
+  color: #9dd5fa;
+}

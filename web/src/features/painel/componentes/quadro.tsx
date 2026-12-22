@@ -32,12 +32,12 @@ export function Quadro(p: {
   );
 }
 
-export function Grupo(p: { titulo: string; contagem: number; children: ReactNode }) {
+export function Grupo(p: { titulo: string; contagem?: number; children: ReactNode }) {
   return (
     <div className="space-y-1.5">
       <h3 className="flex items-center justify-between text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
         <span>{p.titulo}</span>
-        <span className="tabular-nums">{p.contagem}</span>
+        {p.contagem !== undefined && <span className="tabular-nums">{p.contagem}</span>}
       </h3>
       {p.children}
     </div>
