@@ -397,6 +397,7 @@ components:
         areas: { type: array, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "áreas de quem está logado" }
         donoPlataforma: { type: boolean, description: "e-mail em DONOS_PLATAFORMA (spec 025): vê a tela Chaves" }
         fotoUrl: { type: string, description: "GET /v1/eu/foto com versão; ausente sem foto" }
+        avatar: { $ref: "#/components/schemas/AvatarDaPessoa" }
         escritorio:
           type: object
           required: [id, nome]
@@ -4588,6 +4589,7 @@ components:
       required: [tipo, id, titulo, fatal, papel, destino]
       properties:
         tipo: { type: string, enum: [documento, pendencia, tarefa], description: "documento = itens do barema ainda pendentes na pasta (um item por pasta)" }
+        faltando: { type: array, maxItems: 50, items: { type: string }, description: "só no documento: os rótulos ainda pendentes, na ordem do barema (spec 097)" }
         id: { type: string, format: uuid, description: "tarefa ou pendência; no documento, a pasta" }
         titulo: { type: string, description: "ex.: 'Faltam RG, Comprovante de residência' ou a descrição da tarefa" }
         detalhe: { type: string, description: "tipo da pendência ou nome do modelo do barema" }
@@ -4597,12 +4599,16 @@ components:
         fatal: { type: boolean }
         papel: { type: string, enum: [advogado, estagiario, responsavel], description: "por que está na lista dessa pessoa" }
         destino: { type: string, description: "caminho da tela: /controladoria/{id}?aba=barema, /controladoria/{id}?aba=pendencias ou /tarefas?aberto={id}" }
+    AvatarDaPessoa:
+      type: string
+      description: "avatar ilustrado escolhido pela pessoa (spec 097); ausente = foto ou iniciais"
+      enum: [avatar-01, avatar-02, avatar-03, avatar-04, avatar-05, avatar-06, avatar-07, avatar-08, avatar-09, avatar-10, avatar-11, avatar-12]
     RankingDaSemana:
       type: object
       required: [inicio, fim, pessoas]
       properties:
-        inicio: { type: string, format: date, description: segunda da semana }
-        fim: { type: string, format: date, description: domingo da semana }
+        inicio: { type: string, format: date, description: "segunda da semana ou dia 1 do mês" }
+        fim: { type: string, format: date, description: "domingo da semana ou último dia do mês" }
         pessoas:
           type: array
           maxItems: 100
@@ -4612,6 +4618,8 @@ components:
             properties:
               usuarioId: { type: string, format: uuid }
               nome: { type: string }
+              fotoUrl: { type: string, description: "GET /v1/usuarios/{id}/foto com versão; ausente sem foto (spec 097)" }
+              avatar: { $ref: "#/components/schemas/AvatarDaPessoa" }
               tarefasConcluidas: { type: integer, minimum: 0 }
               pecasFinalizadas: { type: integer, minimum: 0 }
               total: { type: integer, minimum: 0 }
@@ -5763,6 +5771,37 @@ paths:
         "204": { description: Feito }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/eu/avatar:
+    put:
+      operationId: trocarAvatarEu
+      summary: Escolhe o avatar ilustrado de quem está logado; null tira (spec 097)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: escolha pessoal de aparência; não é tarefa do agente (spec 097)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [avatar]
+              additionalProperties: false
+              properties:
+                avatar: { oneOf: [{ $ref: "#/components/schemas/AvatarDaPessoa" }, { type: "null" }] }
+            example: { avatar: avatar-03 }
+      responses:
+        "204": { description: Gravado }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
   /v1/eu/senha:
     post:
       operationId: trocarSenha
@@ -23482,8 +23521,8 @@ paths:
   /v1/painel/pendencias-equipe:
     get:
       operationId: verPendenciasDaEquipe
-      summary: O que cada pessoa tem pendente — documentos faltando e pendências das pastas (advogado e estagiário) e tarefas abertas (spec 096)
-      description: "Admin vê todas as pessoas e o grupo 'Sem responsável' (usuarioId ausente); os demais papéis veem só a própria linha. Pasta arquivada, pendência resolvida, item recebido e tarefa concluída ficam de fora. Até 50 itens por pessoa; total traz a conta real."
+      summary: O que a pessoa logada tem pendente — documentos faltando e pendências das pastas em que é advogado ou estagiário e tarefas abertas dela (spec 096 e 097)
+      description: "Sempre uma linha só, a da pessoa logada, para todo papel (spec 097). Pasta arquivada, pendência resolvida, item recebido e tarefa concluída ficam de fora. Até 50 itens; total traz a conta real."
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -23504,8 +23543,10 @@ paths:
   /v1/painel/ranking-semana:
     get:
       operationId: verRankingDaSemana
-      summary: Ranking da semana (segunda a domingo, America/Sao_Paulo) por pessoa, para toda a equipe (spec 095)
-      description: "Tarefas concluídas e peças finalizadas na semana, por pessoa ativa do escritório, ordenado pelo total (desempate pelo nome). Quem não fez nada fica de fora."
+      summary: Ranking da semana (segunda a domingo) ou do mês, em America/Sao_Paulo, por pessoa, para toda a equipe (spec 095 e 097)
+      description: "Tarefas concluídas e peças finalizadas no período, por pessoa ativa do escritório, ordenado pelo total (desempate pelo nome). Quem não fez nada fica de fora."
+      parameters:
+        - { name: periodo, in: query, schema: { type: string, enum: [semana, mes], default: semana } }
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
