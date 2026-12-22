@@ -52,7 +52,7 @@ func TestRanking_SemanaFusoOrdemEQuemFicaFora(t *testing.T) {
 	}
 	for _, agora := range []string{"2026-12-21T00:00:00-03:00", "2026-12-23T12:00:00-03:00", "2026-12-27T23:59:00-03:00"} {
 		instante, _ := time.Parse(time.RFC3339, agora)
-		r, err := VerRanking(t.Context(), m.pool, m.sessoes["ana"], instante.UTC())
+		r, err := VerRanking(t.Context(), m.pool, m.sessoes["ana"], instante.UTC(), PeriodoSemana)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -65,7 +65,7 @@ func TestRanking_SemanaFusoOrdemEQuemFicaFora(t *testing.T) {
 			}
 		}
 	}
-	r, err := VerRanking(t.Context(), m.pool, m.sessoes["outro"], time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC))
+	r, err := VerRanking(t.Context(), m.pool, m.sessoes["outro"], time.Date(2026, 12, 23, 15, 0, 0, 0, time.UTC), "")
 	if err != nil || len(r.Pessoas) != 1 || r.Pessoas[0].Nome != "Outro" {
 		t.Fatalf("outro escritório: %+v %v", r, err)
 	}

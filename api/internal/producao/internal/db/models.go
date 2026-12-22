@@ -2555,6 +2555,7 @@ type Usuario struct {
 	CriadoEm  pgtype.Timestamptz
 	FotoMidia pgtype.UUID
 	Areas     []string
+	Avatar    pgtype.Text
 }
 
 type VersaoMinuta struct {

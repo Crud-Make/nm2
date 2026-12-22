@@ -1075,38 +1075,8 @@ func (q *Queries) SemanaTarefas(ctx context.Context, arg SemanaTarefasParams) ([
 	return items, nil
 }
 
-const usuariosAtivos = `-- name: UsuariosAtivos :many
-SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo ORDER BY nome, id LIMIT 200
-`
-
-type UsuariosAtivosRow struct {
-	ID   pgtype.UUID
-	Nome string
-}
-
-// Spec 096 (pendências por pessoa): toda a equipe que ainda entra no sistema, para o admin ver cada linha.
-func (q *Queries) UsuariosAtivos(ctx context.Context, tenantID pgtype.UUID) ([]UsuariosAtivosRow, error) {
-	rows, err := q.db.Query(ctx, usuariosAtivos, tenantID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []UsuariosAtivosRow
-	for rows.Next() {
-		var i UsuariosAtivosRow
-		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const usuariosAtivosPorID = `-- name: UsuariosAtivosPorID :many
-SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo AND id = ANY($2::uuid[])
+SELECT id, nome, foto_midia, avatar FROM usuarios WHERE tenant_id = $1 AND ativo AND id = ANY($2::uuid[])
 `
 
 type UsuariosAtivosPorIDParams struct {
@@ -1115,11 +1085,13 @@ type UsuariosAtivosPorIDParams struct {
 }
 
 type UsuariosAtivosPorIDRow struct {
-	ID   pgtype.UUID
-	Nome string
+	ID        pgtype.UUID
+	Nome      string
+	FotoMidia pgtype.UUID
+	Avatar    pgtype.Text
 }
 
-// Spec 095 (ranking da semana): nome de quem ainda entra no sistema, entre os ids que pontuaram.
+// Spec 095 e 097 (ranking): nome, foto e avatar de quem ainda entra no sistema, entre os ids que pontuaram.
 func (q *Queries) UsuariosAtivosPorID(ctx context.Context, arg UsuariosAtivosPorIDParams) ([]UsuariosAtivosPorIDRow, error) {
 	rows, err := q.db.Query(ctx, usuariosAtivosPorID, arg.TenantID, arg.Ids)
 	if err != nil {
@@ -1129,7 +1101,12 @@ func (q *Queries) UsuariosAtivosPorID(ctx context.Context, arg UsuariosAtivosPor
 	var items []UsuariosAtivosPorIDRow
 	for rows.Next() {
 		var i UsuariosAtivosPorIDRow
-		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+		if err := rows.Scan(
+			&i.ID,
+			&i.Nome,
+			&i.FotoMidia,
+			&i.Avatar,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
