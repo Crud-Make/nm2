@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { catalogoDosTipos } from "./dados-de-teste-tipos";
 import { PlanilhaDeCalculo } from "./planilha-de-calculo";
 import { calculoDeAlimentos } from "./resultado-de-teste-alimentos";
+import { abrirMemoria, pdfDeTeste } from "./memoria-de-teste";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
@@ -20,6 +21,7 @@ function montar(resposta?: () => Response, tipoInicial: string | null = null) {
   servidor.use(
     http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
     http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+    pdfDeTeste,
     http.post("*/v1/calculos", async ({ request }) => {
       corpos.push(await request.json());
       return resposta?.() ?? HttpResponse.json(calculoDeAlimentos, { status: 201 });
@@ -43,36 +45,29 @@ function preencherAlimentos() {
   digitar(/^Última prestação/, "122026");
 }
 
-describe("PlanilhaDeCalculo, seletor do tipo", () => {
-  it("agrupa por área, abre no primeiro que calcula e desabilita o que não calcula", async () => {
+describe("PlanilhaDeCalculo, tipo da área", () => {
+  // a área vem da barra de áreas; o seletor do tipo só aparece quando a área tem mais de um
+  it("abre no primeiro que calcula, com a área no título da coluna", async () => {
     montar();
-    const seletor = await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo");
-    expect(seletor.value).toBe("alimentos_atrasados");
-    const dosimetria = screen.getByRole<HTMLOptionElement>("option", {
-      name: "Dosimetria da pena — ainda não calcula pela tela",
-    });
-    expect(dosimetria.disabled).toBe(true);
-    expect(within(seletor).getByRole("group", { name: "Família" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Atualização de débito judicial" })).toBeTruthy();
-    fireEvent.change(seletor, { target: { value: "civel_atualizacao" } });
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Cível" });
+    expect(screen.queryByLabelText("Tipo de cálculo")).toBeNull();
+    expect(screen.getByText(/^Atualização de débito judicial · regras de/)).toBeTruthy();
+  });
+
+  it("abre no tipo pedido pela aba da área", async () => {
+    montar(undefined, "civel_atualizacao");
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Cível" });
     expect(screen.getByText("em conferência")).toBeTruthy();
     expect(screen.getByLabelText(/^Início dos juros \(linha 1\)/)).toBeTruthy();
     expect(screen.getByLabelText<HTMLInputElement>(/^Descrição \(linha 1\)/).value).toBe(
       "Dano material",
     );
   });
-
-  it("abre no tipo pedido pela aba da área", async () => {
-    montar(undefined, "civel_atualizacao");
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
-      "civel_atualizacao",
-    );
-  });
 });
 
 describe("PlanilhaDeCalculo, alimentos", () => {
   it("a modalidade troca os campos e só o que aparece vai ao servidor", async () => {
-    montar();
+    montar(undefined, "alimentos_atrasados");
     await screen.findByRole("heading", { name: "Pensão fixada" });
     expect(screen.queryByLabelText(/^Percentual/)).toBeNull();
     expect(screen.queryByText("Rendimentos mês a mês")).toBeNull();
@@ -104,7 +99,7 @@ describe("PlanilhaDeCalculo, alimentos", () => {
   });
 
   it("lista de pagamentos: a condição vale por linha", async () => {
-    montar();
+    montar(undefined, "alimentos_atrasados");
     await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
@@ -186,14 +181,15 @@ describe("PlanilhaDeCalculo, cível", () => {
 
 describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
   it("mostra uma tabela por rito, números à direita e em formato brasileiro", async () => {
-    montar();
+    montar(undefined, "alimentos_atrasados");
     await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
     calcular();
     expect(await screen.findByText("R$ 4.321,09")).toBeTruthy();
-    const prisao = screen.getByRole("heading", { name: "Prestações — rito da prisão" });
-    const penhora = screen.getByRole("heading", { name: "Prestações — rito da penhora" });
+    const memoria = await abrirMemoria();
+    const prisao = memoria.getByRole("heading", { name: "Prestações — rito da prisão" });
+    const penhora = memoria.getByRole("heading", { name: "Prestações — rito da penhora" });
     const tabelaDaPrisao = within(prisao.closest("section") ?? document.body);
     expect(tabelaDaPrisao.getAllByRole("row")).toHaveLength(5);
     const celula = tabelaDaPrisao.getByText("R$ 1.509,35");
@@ -203,7 +199,7 @@ describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
     const tabelaDaPenhora = within(penhora.closest("section") ?? document.body);
     expect(tabelaDaPenhora.getByText("prescrita").closest("tr")?.dataset.marca).toBe("prescrita");
     expect(tabelaDaPenhora.getAllByText("1,25%").length).toBe(2);
-    expect(screen.getByText("33,33%")).toBeTruthy();
-    expect(screen.getByText("Uma prestação prescrita ficou fora do total.")).toBeTruthy();
+    expect(memoria.getByText("33,33%")).toBeTruthy();
+    expect(memoria.getByText("Uma prestação prescrita ficou fora do total.")).toBeTruthy();
   });
 });

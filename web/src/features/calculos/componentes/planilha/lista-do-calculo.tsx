@@ -1,10 +1,8 @@
-import { cn } from "cn";
-
 import { Button } from "@/ui/button";
 
 import type { CampoDoCalculo } from "../../api/planilha";
 import { agruparCampos, chaveDaPeca } from "./agrupar";
-import { ItemDaLinha, ehLargo, ligacaoDa, type Ligacao } from "./item-da-linha";
+import { ItemDaLinha, ligacaoDa, type Ligacao } from "./item-da-linha";
 import { AjudaDosItens, CabecalhoCompacto, LinhaCompacta, ehCompacta } from "./lista-compacta";
 import { PenaEmLinha } from "./pena-do-formulario";
 import { novaLinha, visivel, type Erros, type Linha, type Valor } from "./valores";
@@ -46,7 +44,7 @@ export function CampoLista({ campo, valor, erros, aoMudar }: Props) {
       )}
       <Button
         variante="contorno"
-        className="h-8"
+        className="h-8 px-3 text-[13px]"
         disabled={cheia}
         onClick={() => aoMudar([...linhas, novaLinha(campo, linhas)])}
       >
@@ -96,22 +94,12 @@ function LinhaDaLista(p: PropsDaLinha) {
 function Entradas({ itens, lig }: { itens: CampoDoCalculo[]; lig: Ligacao }) {
   if (itens.length === 0) return null;
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(10rem,1fr))] items-end gap-3">
+    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3 sm:grid-cols-2">
       {agruparCampos(itens).map((p) =>
         p.tipo === "pena" ? (
-          <PenaEmLinha
-            key={chaveDaPeca(p)}
-            campos={p.campos}
-            className="col-span-full sm:col-span-2"
-            {...lig}
-          />
+          <PenaEmLinha key={chaveDaPeca(p)} campos={p.campos} className="sm:col-span-2" {...lig} />
         ) : (
-          <ItemDaLinha
-            key={p.campo.chave}
-            item={p.campo}
-            lig={lig}
-            className={cn(ehLargo(p.campo) && "col-span-full sm:col-span-2")}
-          />
+          <ItemDaLinha key={p.campo.chave} item={p.campo} lig={lig} />
         ),
       )}
     </div>

@@ -51,3 +51,13 @@ export function LinhaDeStatus({ item }: { item: ItemDoResumo }) {
     </p>
   );
 }
+
+const EM_CONFERENCIA =
+  "Em conferência: este tipo ainda não tem gabarito oficial. Confira antes de juntar.";
+
+// os avisos uma vez só: o "em conferência" entra na frente se o motor ainda não disse
+export function avisosDoResultado(r: ResultadoCalculo): string[] {
+  const conferencia =
+    r.situacao === "em_conferencia" && !r.avisos.some((a) => /^em conferência/i.test(a));
+  return conferencia ? [EM_CONFERENCIA, ...r.avisos] : r.avisos;
+}

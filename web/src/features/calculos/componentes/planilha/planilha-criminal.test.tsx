@@ -8,6 +8,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { TelaDeCalculos } from "../tela-de-calculos";
 import { agruparCampos } from "./agrupar";
 import { catalogoCriminal, prescricao } from "./dados-de-teste-criminal";
+import { abrirMemoria, pdfDeTeste } from "./memoria-de-teste";
 import { PlanilhaDeCalculo } from "./planilha-de-calculo";
 import { calculoDaExecucao, calculoDaPrescricao } from "./resultado-de-teste-criminal";
 import { LinhaDeStatus } from "./status-do-resultado";
@@ -24,6 +25,7 @@ function renderizar(no: ReactNode) {
   servidor.use(
     http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoCriminal)),
     http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+    pdfDeTeste,
     http.post("*/v1/calculos", async ({ request }) => {
       const corpo: unknown = await request.json();
       corpos.push(corpo);
@@ -77,7 +79,8 @@ describe("Planilha, execução da pena", () => {
     expect(pena.querySelectorAll("input")).toHaveLength(3);
     preencherExecucao();
     calcular();
-    expect(await screen.findByText("Execução da pena — exemplo")).toBeTruthy();
+    const memoria = await abrirMemoria();
+    expect(memoria.getByText("Execução da pena — exemplo")).toBeTruthy();
     expect(corpos[0]).toMatchObject({
       tipo: "criminal_execucao",
       formulario: {
@@ -107,11 +110,12 @@ describe("Planilha, execução da pena", () => {
     preencherExecucao();
     calcular();
     expect(await screen.findByText("3.405 dias")).toBeTruthy();
-    expect(screen.getAllByText("10/09/2035")).toHaveLength(2);
-    expect(screen.getByText("12/09/2028")).toBeTruthy();
-    expect(screen.getByText("1.106 dias")).toBeTruthy();
-    expect(screen.getByText(/requisitos subjetivos/i)).toBeTruthy();
-    expect(screen.getByText(/Em conferência/)).toBeTruthy();
+    const memoria = await abrirMemoria();
+    expect(memoria.getAllByText("10/09/2035")).toHaveLength(2);
+    expect(memoria.getByText("12/09/2028")).toBeTruthy();
+    expect(memoria.getByText("1.106 dias")).toBeTruthy();
+    expect(memoria.getByText(/requisitos subjetivos/i)).toBeTruthy();
+    expect(memoria.getByText(/Em conferência/)).toBeTruthy();
   });
 });
 
@@ -132,7 +136,8 @@ describe("Planilha, prescrição", () => {
     });
     digitar(/^Data \(linha 1\)/, "10032022");
     calcular();
-    const status = await screen.findByRole("status");
+    const resumo = await screen.findByRole("region", { name: "Resumo do cálculo" });
+    const status = within(resumo).getByRole("status");
     expect(status.textContent).toBe("Situação: Consumada em 09/03/2024");
     expect(status.className).toContain("text-emerald-700");
     expect(screen.getByText("730 dias")).toBeTruthy();
@@ -182,9 +187,11 @@ describe("agruparCampos", () => {
 describe("TelaDeCalculos, área Criminal", () => {
   it("cada conta abre a planilha no próprio tipo", async () => {
     renderizar(<TelaDeCalculos />);
-    expect(await screen.findByRole("button", { name: /^Execução da pena/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Prescrição/ }));
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
+    fireEvent.click(await screen.findByRole("tab", { name: "Criminal" }));
+    const tipo = await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo");
+    expect(tipo.value).toBe("criminal_execucao");
+    fireEvent.change(tipo, { target: { value: "criminal_prescricao" } });
+    expect(screen.getByLabelText<HTMLSelectElement>("Tipo de cálculo").value).toBe(
       "criminal_prescricao",
     );
   });

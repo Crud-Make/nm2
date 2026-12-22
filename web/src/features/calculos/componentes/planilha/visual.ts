@@ -14,3 +14,12 @@ export const CHIP_ERRO =
 // botão primário dos cálculos: Royal Deep Blue no claro, Skyline no escuro (texto Midnight Navy)
 export const BOTAO_PRIMARIO =
   "bg-(--calc-botao) text-(--calc-botao-texto) hover:bg-(--calc-botao-pairar)";
+
+// as três colunas (design.md §6): o cartão é da casca; cada coluna traz cabeçalho e miolo
+export const CARTAO_DA_COLUNA =
+  "flex h-full min-h-0 flex-col overflow-hidden rounded-lg border bg-card text-card-foreground";
+export const CABECALHO_DA_COLUNA =
+  "flex shrink-0 items-center justify-between gap-2 px-5 pt-4 pb-3";
+export const TITULO_DA_COLUNA = "text-base font-semibold text-foreground";
+// bloco dentro da coluna: borda fina, sem sombra
+export const BLOCO_DA_COLUNA = "rounded-md border bg-background/40";
