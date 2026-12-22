@@ -3,7 +3,7 @@ export function RankingEmPodio() {
   return (
     <div
       aria-label="Pódio da semana"
-      className="grid h-24 w-[280px] max-w-full place-items-center rounded-xl border border-dashed text-xs text-muted-foreground"
+      className="grid h-[120px] w-[280px] max-w-full place-items-center rounded-xl border border-dashed text-xs text-muted-foreground"
     >
       Pódio da semana
     </div>
