@@ -11,10 +11,32 @@ const (
 	larguraPaisagem = 14570
 )
 
-// estiloTexto é a aparência de um trecho do Word; tamanho em meios-pontos (0 = o padrão, 11 pt).
+// Cores do documento (paleta do NM 2.0, iguais às do Excel): Royal Deep Blue nos títulos e cabeçalhos, Ice Blue bem
+// clara na zebra e no total, cinza nas bordas finas e na linha prescrita.
+const (
+	corTitulo    = "001B7F"
+	corBranco    = "FFFFFF"
+	corZebra     = "F4FAFE"
+	corTotal     = "EAF5FE"
+	corBorda     = "BFBFBF"
+	corPrescrita = "808080"
+	corRotulo    = "595959"
+)
+
+// Tamanhos em meios-pontos: texto corrido 10,5 pt; tabelas 8,5 pt (7,5 pt nas largas); títulos.
+const (
+	tamanhoTexto       = 21
+	tamanhoTabela      = 17
+	tamanhoTabelaLarga = 15
+	tamanhoSecao       = 24
+	tamanhoSubtitulo   = 21
+)
+
+// estiloTexto é a aparência de um trecho do Word; tamanho em meios-pontos (0 = tamanhoTexto) e cor em hex (""= preto).
 type estiloTexto struct {
-	negrito, italico, cinza, direita, centro bool
-	tamanho                                  int
+	negrito, italico, direita, centro bool
+	tamanho                           int
+	cor                               string
 }
 
 // celulaDoc é uma célula de tabela do Word, já formatada.
@@ -23,94 +45,70 @@ type celulaDoc struct {
 	e     estiloTexto
 }
 
-// paragrafo escreve um parágrafo de um trecho só.
+// paragrafo escreve um parágrafo de um trecho só, com 4 pt depois.
 func paragrafo(b *strings.Builder, texto string, e estiloTexto) {
-	b.WriteString(`<w:p>`)
-	propriedadesParagrafo(b, e, false)
+	b.WriteString(`<w:p><w:pPr><w:spacing w:before="0" w:after="80"/>`)
+	alinhamento(b, e)
+	b.WriteString(`</w:pPr>`)
 	trecho(b, texto, e)
 	b.WriteString(`</w:p>`)
 }
 
-// titulo é um parágrafo em negrito, maior, com espaço antes, que não fica sozinho no pé da página.
-func titulo(b *strings.Builder, texto string, tamanho int) {
-	b.WriteString(`<w:p><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/></w:pPr>`)
-	trecho(b, texto, estiloTexto{negrito: true, tamanho: tamanho})
+// titulo é o título de seção: Royal Deep Blue, negrito, com fio embaixo, preso ao que vem depois.
+func titulo(b *strings.Builder, texto string) {
+	b.WriteString(`<w:p><w:pPr><w:keepNext/><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="2" w:color="` + corTitulo +
+		`"/></w:pBdr><w:spacing w:before="320" w:after="120"/></w:pPr>`)
+	trecho(b, texto, estiloTexto{negrito: true, tamanho: tamanhoSecao, cor: corTitulo})
 	b.WriteString(`</w:p>`)
 }
 
-// rotuloValor é "Rótulo: valor" com o rótulo em negrito.
-func rotuloValor(b *strings.Builder, rotulo, valor string) {
-	b.WriteString(`<w:p><w:pPr><w:spacing w:after="0"/></w:pPr>`)
-	trecho(b, rotulo+": ", estiloTexto{negrito: true})
-	trecho(b, valor, estiloTexto{})
+// subtitulo é o título de uma tabela dentro da seção.
+func subtitulo(b *strings.Builder, texto string) {
+	b.WriteString(`<w:p><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/></w:pPr>`)
+	trecho(b, texto, estiloTexto{negrito: true, tamanho: tamanhoSubtitulo, cor: corTitulo})
 	b.WriteString(`</w:p>`)
 }
 
-func propriedadesParagrafo(b *strings.Builder, e estiloTexto, celula bool) {
-	b.WriteString(`<w:pPr>`)
-	if celula {
-		b.WriteString(`<w:spacing w:before="0" w:after="0"/>`)
-	}
+// espaco é um parágrafo vazio pequeno, para separar uma tabela do que vem depois.
+func espaco(b *strings.Builder) {
+	b.WriteString(`<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="160" w:lineRule="exact"/><w:rPr><w:sz w:val="8"/></w:rPr></w:pPr></w:p>`)
+}
+
+func alinhamento(b *strings.Builder, e estiloTexto) {
 	switch {
 	case e.direita:
 		b.WriteString(`<w:jc w:val="right"/>`)
 	case e.centro:
 		b.WriteString(`<w:jc w:val="center"/>`)
 	}
-	b.WriteString(`</w:pPr>`)
+}
+
+// marcaDeParagrafo dá à marca de parágrafo o tamanho do texto: sem ela, a célula vazia cresce com a fonte padrão.
+func marcaDeParagrafo(b *strings.Builder, e estiloTexto) {
+	t := strconv.Itoa(cmp0(e.tamanho, tamanhoTexto))
+	b.WriteString(`<w:rPr><w:sz w:val="` + t + `"/><w:szCs w:val="` + t + `"/></w:rPr>`)
 }
 
 func trecho(b *strings.Builder, texto string, e estiloTexto) {
 	b.WriteString(`<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>`)
 	if e.negrito {
-		b.WriteString(`<w:b/>`)
+		b.WriteString(`<w:b/><w:bCs/>`)
 	}
 	if e.italico {
-		b.WriteString(`<w:i/>`)
+		b.WriteString(`<w:i/><w:iCs/>`)
 	}
-	if e.cinza {
-		b.WriteString(`<w:color w:val="808080"/>`)
+	if e.cor != "" {
+		b.WriteString(`<w:color w:val="` + e.cor + `"/>`)
 	}
-	if e.tamanho > 0 {
-		t := strconv.Itoa(e.tamanho)
-		b.WriteString(`<w:sz w:val="` + t + `"/><w:szCs w:val="` + t + `"/>`)
-	}
+	t := strconv.Itoa(cmp0(e.tamanho, tamanhoTexto))
+	b.WriteString(`<w:sz w:val="` + t + `"/><w:szCs w:val="` + t + `"/>`)
 	b.WriteString(`</w:rPr><w:t xml:space="preserve">` + esc(texto) + `</w:t></w:r>`)
 }
 
-// tabelaWord escreve uma tabela com bordas simples e o cabeçalho sombreado, repetido em cada página.
-func tabelaWord(b *strings.Builder, cab []celulaDoc, linhas [][]celulaDoc, largura int) {
-	n := max(len(cab), 1)
-	b.WriteString(`<w:tbl><w:tblPr><w:tblW w:w="5000" w:type="pct"/><w:tblBorders>`)
-	for _, lado := range []string{"top", "left", "bottom", "right", "insideH", "insideV"} {
-		b.WriteString(`<w:` + lado + ` w:val="single" w:sz="4" w:space="0" w:color="808080"/>`)
+// cmp0 devolve v, ou padrao quando v é zero.
+func cmp0(v, padrao int) int {
+	if v == 0 {
+		return padrao
 	}
-	b.WriteString(`</w:tblBorders><w:tblCellMar><w:left w:w="57" w:type="dxa"/><w:right w:w="57" w:type="dxa"/></w:tblCellMar></w:tblPr><w:tblGrid>`)
-	for range n {
-		b.WriteString(`<w:gridCol w:w="` + strconv.Itoa(largura/n) + `"/>`)
-	}
-	b.WriteString(`</w:tblGrid><w:tr><w:trPr><w:tblHeader/><w:cantSplit/></w:trPr>`)
-	for _, c := range cab {
-		celulaWord(b, c, true)
-	}
-	b.WriteString(`</w:tr>`)
-	for _, l := range linhas {
-		b.WriteString(`<w:tr><w:trPr><w:cantSplit/></w:trPr>`)
-		for _, c := range l {
-			celulaWord(b, c, false)
-		}
-		b.WriteString(`</w:tr>`)
-	}
-	b.WriteString(`</w:tbl><w:p/>`)
-}
-
-func celulaWord(b *strings.Builder, c celulaDoc, cabecalho bool) {
-	b.WriteString(`<w:tc><w:tcPr>`)
-	if cabecalho {
-		b.WriteString(`<w:shd w:val="clear" w:color="auto" w:fill="D9D9D9"/>`)
-	}
-	b.WriteString(`</w:tcPr><w:p>`)
-	propriedadesParagrafo(b, c.e, true)
-	trecho(b, c.texto, c.e)
-	b.WriteString(`</w:p></w:tc>`)
+	return v
 }

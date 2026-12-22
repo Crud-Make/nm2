@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -64,12 +65,12 @@ func (g *Gerador) Gerar(ctx context.Context, tenant pgtype.UUID, formato string,
 }
 
 func (g *Gerador) gerarDocx(ctx context.Context, tenant pgtype.UUID, c motor.Calculo) ([]byte, error) {
-	corpo, paisagem := corpoDocx(c)
-	b, err := g.timbrado.DocxComTimbrado(ctx, tenant, corpo, paisagem)
+	corpo := corpoDocx(c)
+	b, err := g.timbrado.DocxComTimbrado(ctx, tenant, corpo, false)
 	if err != nil {
 		return nil, fmt.Errorf("planilha: docx: %w", err)
 	}
-	return b, nil
+	return ligarCabecalhoDasSecoes(b)
 }
 
 func (g *Gerador) gerarPDF(ctx context.Context, tenant pgtype.UUID, c motor.Calculo) ([]byte, error) {
@@ -95,27 +96,56 @@ func avisos(tipo string) []string {
 	return []string{avisoFixo}
 }
 
-// camposDoProcesso são as chaves do grupo "processo" do formulário que vão para o cabeçalho do arquivo.
-var camposDoProcesso = []struct{ chave, rotulo string }{
-	{"numeroProcesso", "Processo"}, {"vara", "Vara"}, {"cliente", "Cliente"}, {"autor", "Autor"}, {"reu", "Réu"},
+// partesPorArea são os rótulos de vara, autor e réu do formulário de cada área (os mesmos das definicao.go dos
+// motores); o tipo que não casa com nenhum prefixo fica com Vara, Autor e Réu.
+var partesPorArea = []struct{ prefixo, vara, autor, reu string }{
+	{"previdenciario", "Vara", "Segurado", "Réu"},
+	{"trabalhista", "Vara do Trabalho", "Reclamante", "Reclamada"},
+	{"alimentos", "Vara", "Alimentando (exequente)", "Alimentante (executado)"},
+	{"civel", "Vara", "Exequente", "Executado"},
+	{"criminal_execucao", "Vara de execução", "Exequente", "Sentenciado"},
 }
 
-// cabecalho é o bloco de identificação do cálculo, igual no Excel e no Word.
+// camposDoProcesso são as chaves do grupo "processo" do formulário que vão para o cabeçalho do arquivo, na ordem.
+func camposDoProcesso(tipo string) []struct{ chave, rotulo string } {
+	vara, autor, reu := "Vara", "Autor", "Réu"
+	for _, p := range partesPorArea {
+		if strings.HasPrefix(tipo, p.prefixo) {
+			vara, autor, reu = p.vara, p.autor, p.reu
+		}
+	}
+	return []struct{ chave, rotulo string }{
+		{"numeroProcesso", "Processo"}, {"vara", vara}, {"autor", autor}, {"reu", reu}, {"cliente", "Cliente"},
+	}
+}
+
+// cabecalho é o bloco de identificação do cálculo, igual no Excel e no Word: as partes do processo que vieram
+// preenchidas e depois Data base, Calculado em e Versão das regras.
 func cabecalho(c motor.Calculo) []motor.Item {
 	r := c.Resultado
-	itens := []motor.Item{{Rotulo: "Data base", Valor: r.DataBase, Tipo: motor.ValorData}}
-	if !c.CriadoEm.IsZero() {
-		itens = append(itens, motor.Item{Rotulo: "Calculado em", Valor: c.CriadoEm.Format("2006-01-02"), Tipo: motor.ValorData})
-	}
-	itens = append(itens, motor.Item{Rotulo: "Versão das regras", Valor: r.VersaoRegras, Tipo: motor.ValorTexto})
+	var itens []motor.Item
 	var form map[string]any
 	_ = json.Unmarshal(c.Formulario, &form) // formulário que não é objeto só fica sem os dados do processo
-	for _, p := range camposDoProcesso {
+	for _, p := range camposDoProcesso(c.Tipo) {
 		if s, ok := form[p.chave].(string); ok && strings.TrimSpace(s) != "" {
 			itens = append(itens, motor.Item{Rotulo: p.rotulo, Valor: s, Tipo: motor.ValorTexto})
 		}
 	}
+	for _, it := range []motor.Item{{Rotulo: "Data base", Valor: r.DataBase, Tipo: motor.ValorData},
+		{Rotulo: "Calculado em", Valor: dataDe(c.CriadoEm), Tipo: motor.ValorData},
+		{Rotulo: "Versão das regras", Valor: r.VersaoRegras, Tipo: motor.ValorTexto}} {
+		if it.Valor != "" {
+			itens = append(itens, it)
+		}
+	}
 	return itens
+}
+
+func dataDe(t time.Time) string {
+	if t.IsZero() {
+		return ""
+	}
+	return t.Format(time.DateOnly)
 }
 
 // somaLinha diz se a linha entra no total: prescrita, subtotal e total ficam de fora.

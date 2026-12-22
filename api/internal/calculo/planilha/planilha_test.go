@@ -100,8 +100,8 @@ func TestDocx(t *testing.T) {
 		"Atrasados do INSS desde a DIB", "5001234-56.2024.4.04.7100", "30/11/2026", "Quadro-resumo", "R$ 2.633,90",
 		"R$ 1.234,56", "2,45%", "10/01/2024", "01/2024", "1,0512345", "-R$ 12,30", "Critérios adotados", "(por força do título)",
 		"Índices utilizados", "INPC (SGS 188)", "0,57", "Fundamentos", "EC 136/2025", "O juiz é rigoroso.",
-		"juros desde a citação em março", avisoFixo, "<w:tblHeader/>", `<w:jc w:val="right"/>`, `w:orient="landscape"`,
-		`<w:i/><w:color w:val="808080"/>`, "Total",
+		"juros desde a citação em março", avisoFixo, "<w:tblHeader/>", `<w:jc w:val="right"/>`,
+		`<w:i/><w:iCs/><w:color w:val="808080"/>`, "Memória de cálculo", "Avisos", "Total",
 	} {
 		if !strings.Contains(doc, xmlTexto(q)) {
 			t.Errorf("docx sem %q", q)
@@ -144,7 +144,7 @@ func TestPDFIndisponivel(t *testing.T) {
 func TestAvisoCriminal(t *testing.T) {
 	c := calculoDeExemplo()
 	c.Tipo = "criminal_execucao"
-	corpo, _ := corpoDocx(c)
+	corpo := corpoDocx(c)
 	if !strings.Contains(corpo, esc(avisoCriminal)) {
 		t.Error("criminal sem o aviso dos requisitos subjetivos")
 	}
