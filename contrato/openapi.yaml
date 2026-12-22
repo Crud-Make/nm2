@@ -4566,6 +4566,37 @@ components:
       type: string
       description: "etiqueta do informe no quadro (spec 095); padrão normal"
       enum: [extremamente_urgente, urgente, normal, pode_esperar]
+    PendenciasDaEquipe:
+      type: object
+      description: "lista do que fazer por pessoa (spec 096)"
+      required: [pessoas]
+      properties:
+        pessoas:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [nome, total, fatais, itens]
+            properties:
+              usuarioId: { type: string, format: uuid, description: "ausente no grupo 'Sem responsável' (só admin)" }
+              nome: { type: string }
+              total: { type: integer, minimum: 0 }
+              fatais: { type: integer, minimum: 0 }
+              itens: { type: array, maxItems: 50, items: { $ref: "#/components/schemas/ItemPendente" } }
+    ItemPendente:
+      type: object
+      required: [tipo, id, titulo, fatal, papel, destino]
+      properties:
+        tipo: { type: string, enum: [documento, pendencia, tarefa], description: "documento = itens do barema ainda pendentes na pasta (um item por pasta)" }
+        id: { type: string, format: uuid, description: "tarefa ou pendência; no documento, a pasta" }
+        titulo: { type: string, description: "ex.: 'Faltam RG, Comprovante de residência' ou a descrição da tarefa" }
+        detalhe: { type: string, description: "tipo da pendência ou nome do modelo do barema" }
+        clienteId: { type: string, format: uuid }
+        clienteNome: { type: string }
+        prazo: { type: string, format: date-time }
+        fatal: { type: boolean }
+        papel: { type: string, enum: [advogado, estagiario, responsavel], description: "por que está na lista dessa pessoa" }
+        destino: { type: string, description: "caminho da tela: /controladoria/{id}?aba=barema, /controladoria/{id}?aba=pendencias ou /tarefas?aberto={id}" }
     RankingDaSemana:
       type: object
       required: [inicio, fim, pessoas]
@@ -23446,6 +23477,28 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/pendencias-equipe:
+    get:
+      operationId: verPendenciasDaEquipe
+      summary: O que cada pessoa tem pendente — documentos faltando e pendências das pastas (advogado e estagiário) e tarefas abertas (spec 096)
+      description: "Admin vê todas as pessoas e o grupo 'Sem responsável' (usuarioId ausente); os demais papéis veem só a própria linha. Pasta arquivada, pendência resolvida, item recebido e tarefa concluída ficam de fora. Até 50 itens por pessoa; total traz a conta real."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "leitura para a tela; o Caco já lê pendências (registrar_pendencia, spec 078) e o painel por ver_painel_juridico (spec 096)"
+      responses:
+        "200":
+          description: Pendências por pessoa
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PendenciasDaEquipe" }
+        "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/painel/ranking-semana:
