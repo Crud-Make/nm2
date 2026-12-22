@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/button";
 
@@ -18,17 +18,27 @@ interface Props {
   pasta: Pasta;
   aoVoltar: () => void;
   daRota: Omit<DaRota, "conversa">;
+  // ?aba= da rota (spec 096): a pasta abre direto nessa aba, rolada até ela
+  abaInicial?: Aba | null;
 }
 
 const rolarAte = (id: string) =>
   document
     .getElementById(id)
-    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    ?.scrollIntoView?.({ behavior: "smooth", block: "start" });
+
+function useAbaInicial(inicial: Aba | null) {
+  const estado = useState<Aba | null>(inicial);
+  useEffect(() => {
+    if (inicial !== null) rolarAte("abas-da-pasta");
+  }, [inicial]);
+  return estado;
+}
 
 // a pasta como o detalhe de uma tarefa: título, próximo passo, propriedades, descrição, documentos
 // e o resto fechado em "Mais detalhes" (spec 074, cenários 1 a 6; Thiago, 14/12)
-export function DemandaDoCliente({ pasta, aoVoltar, daRota }: Props) {
-  const [aba, setAba] = useState<Aba | null>(null);
+export function DemandaDoCliente({ pasta, aoVoltar, daRota, abaInicial }: Props) {
+  const [aba, setAba] = useAbaInicial(abaInicial ?? null);
   const Escanear = daRota.escanear;
   const aoIr = (acao: Acao) => {
     if (acao === "documentos") return rolarAte("documentos-da-pasta");

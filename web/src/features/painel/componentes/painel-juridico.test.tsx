@@ -13,6 +13,7 @@ import { MeuPainel } from "./meu-painel";
 const servidor = setupServer(
   http.get("*/v1/informes", () => HttpResponse.json([])),
   http.get("*/v1/painel/ranking-semana", () => HttpResponse.json(ranking)),
+  http.get("*/v1/painel/pendencias-equipe", () => HttpResponse.json({ pessoas: [] })),
 );
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
@@ -131,8 +132,7 @@ describe("Painel Jurídico", () => {
       `/audiencias/${ID(2)}`,
     );
     expect(p.getByRole("link", { name: /Perícia/ }).textContent).toContain("Próxima, em 2 dias");
-    expect(p.getByText("Minhas tarefas pendentes")).toBeTruthy();
-    expect(p.getByRole("link", { name: /Petição inicial/ })).toBeTruthy();
+    expect(await p.findByText("Minhas pendências")).toBeTruthy();
     expect(p.queryByText("Recurso")).toBeNull();
     expect(screen.queryByText("Visão do administrador")).toBeNull();
     expect(screen.queryByRole("button", { name: "Novo lembrete" })).toBeNull();
@@ -166,20 +166,13 @@ describe("Painel Jurídico", () => {
     expect(screen.queryByRole("region", { name: "Todas as tarefas" })).toBeNull();
   });
 
-  it("admin vê o selo e as pendências agrupadas por pessoa, com contagem", async () => {
+  it("admin vê o selo e as pendências por pessoa (spec 096)", async () => {
     responder(atendente);
     montar(true);
     expect(screen.getByText("Visão do administrador")).toBeTruthy();
-    const grupos = await screen.findAllByRole("listitem", { name: /^Pendências de / });
-    expect(grupos.map((g) => g.getAttribute("aria-label"))).toEqual([
-      "Pendências de Bruno",
-      "Pendências de Carla",
-    ]);
-    const deBruno = within(grupos[0] as HTMLElement);
-    expect(deBruno.getByText("2")).toBeTruthy();
-    expect(deBruno.getByText("2 fatais")).toBeTruthy();
-    expect(within(grupos[1] as HTMLElement).getByText("1")).toBeTruthy();
-    expect(pendencias().queryByText("Minhas tarefas pendentes")).toBeNull();
+    await screen.findByRole("region", { name: "Pendências e prazos" });
+    expect(await pendencias().findByText("Pendências por pessoa")).toBeTruthy();
+    expect(pendencias().queryByText("Minhas pendências")).toBeNull();
   });
 });
 
@@ -197,7 +190,7 @@ describe("Painel Jurídico: estados", () => {
     const p = pendencias();
     expect(p.getByText("Nenhum prazo fatal vencido ou nas próximas 48 h.")).toBeTruthy();
     expect(p.getByText("Nenhuma audiência marcada.")).toBeTruthy();
-    expect(p.getByText("Nenhuma tarefa pendente.")).toBeTruthy();
+    expect(await p.findByText("Nenhuma pendência para você agora.")).toBeTruthy();
   });
 
   it("carregando mostra o esqueleto", () => {

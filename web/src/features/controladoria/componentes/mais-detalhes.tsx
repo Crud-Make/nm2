@@ -28,6 +28,17 @@ export const ABAS = [
 ] as const;
 export type Aba = (typeof ABAS)[number];
 
+// ?aba= da rota (spec 096): "barema", "pendencias", "producao-juridica"... sem acento, com hífen
+const slug = (aba: string) =>
+  aba
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replaceAll(" ", "-");
+export function abaDaBusca(busca: string | undefined): Aba | null {
+  return ABAS.find((a) => slug(a) === busca) ?? null;
+}
+
 type Props = Omit<DaRota, "conversa"> & {
   pasta: Pasta;
   aba: Aba | null;
