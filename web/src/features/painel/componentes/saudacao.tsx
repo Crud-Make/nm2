@@ -57,13 +57,32 @@ function useFrase(frases: readonly string[]): string | undefined {
   return frases[indice];
 }
 
+function LinhaDoDia(p: { hoje: string; selo?: ReactNode; frase?: string }) {
+  return (
+    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+      <span>{dataDaSaudacao(p.hoje)}</span>
+      {p.selo}
+      {p.frase !== undefined && (
+        <>
+          <span aria-hidden className="text-border">
+            ·
+          </span>
+          <span className="text-foreground/80">{p.frase}</span>
+        </>
+      )}
+    </p>
+  );
+}
+
 export function SaudacaoDoPainel({
   saudacao,
   hoje,
+  selo,
   children,
 }: {
   saudacao: { cumprimento: string; primeiroNome: string | null; frases: readonly string[] };
   hoje: string;
+  selo?: ReactNode;
   children?: ReactNode;
 }) {
   const frase = useFrase(saudacao.frases);
@@ -79,17 +98,7 @@ export function SaudacaoDoPainel({
             </>
           )}
         </h1>
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-          <span>{dataDaSaudacao(hoje)}</span>
-          {frase !== undefined && (
-            <>
-              <span aria-hidden className="text-border">
-                ·
-              </span>
-              <span className="text-foreground/80">{frase}</span>
-            </>
-          )}
-        </p>
+        <LinhaDoDia hoje={hoje} selo={selo} frase={frase} />
       </div>
       {children}
     </div>
