@@ -7,6 +7,9 @@
   --calc-total: #001b7f;
   --calc-gelo: rgb(157 213 250 / 0.15);
   --calc-gelo-forte: rgb(157 213 250 / 0.25);
+  --calc-botao: #001b7f;
+  --calc-botao-pairar: #0045d5;
+  --calc-botao-texto: #ffffff;
 }
 [data-tema="escuro"] .calculos {
   --calc-titulo: #9dd5fa;
@@ -14,4 +17,7 @@
   --calc-total: #349dff;
   --calc-gelo: rgb(157 213 250 / 0.08);
   --calc-gelo-forte: rgb(157 213 250 / 0.14);
+  --calc-botao: #349dff;
+  --calc-botao-pairar: #9dd5fa;
+  --calc-botao-texto: #00041c;
 }

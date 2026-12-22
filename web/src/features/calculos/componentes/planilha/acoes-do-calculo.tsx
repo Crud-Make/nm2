@@ -8,6 +8,7 @@ import {
   type FormatoDoArquivo,
 } from "../../api/arquivos-do-calculo";
 import type { Calculo } from "../../api/planilha";
+import { BOTAO_PRIMARIO } from "./visual";
 
 const FORMATOS: { formato: FormatoDoArquivo; rotulo: string }[] = [
   { formato: "pdf", rotulo: "PDF" },
@@ -76,7 +77,7 @@ function AnexarAoProcesso({ id }: { id: string }) {
     <div className="space-y-1.5">
       <div className="flex flex-wrap items-center gap-2">
         <SeletorDeFormato formato={formato} aoMudar={setFormato} />
-        <Button className="h-8" disabled={anexar.isPending} onClick={enviar}>
+        <Button className={`h-8 ${BOTAO_PRIMARIO}`} disabled={anexar.isPending} onClick={enviar}>
           {anexar.isPending ? "Anexando..." : "Anexar ao processo"}
         </Button>
       </div>
