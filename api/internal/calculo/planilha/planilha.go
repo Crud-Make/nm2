@@ -133,7 +133,7 @@ func cabecalho(c motor.Calculo) []motor.Item {
 	}
 	for _, it := range []motor.Item{{Rotulo: "Data base", Valor: r.DataBase, Tipo: motor.ValorData},
 		{Rotulo: "Calculado em", Valor: dataDe(c.CriadoEm), Tipo: motor.ValorData},
-		{Rotulo: "Versão das regras", Valor: r.VersaoRegras, Tipo: motor.ValorTexto}} {
+		{Rotulo: "Versão das regras", Valor: r.VersaoRegras, Tipo: motor.ValorData}} {
 		if it.Valor != "" {
 			itens = append(itens, it)
 		}
