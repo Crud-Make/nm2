@@ -69,10 +69,13 @@ function Bloco({ icone, titulo, children }: { icone: NomeDoIcone; titulo: string
 }
 
 // datas, valores e números curtos ficam dois por linha; opção, texto e lista ocupam a linha
+// as partes (autor e réu) também ficam lado a lado
 const CURTOS = new Set(["data", "mes", "moeda", "percentual", "inteiro", "decimal"]);
+const PARTES = new Set(["autor", "reu"]);
 
 function largura(item: ItemDoGrupo): string {
-  if (item.tipo === "campo" && CURTOS.has(item.campo.tipo)) return "col-span-1";
+  if (item.tipo !== "campo") return "col-span-2";
+  if (CURTOS.has(item.campo.tipo) || PARTES.has(item.campo.chave)) return "col-span-1";
   return "col-span-2";
 }
 

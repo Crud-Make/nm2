@@ -36,7 +36,7 @@ export function SeletorDeProcesso({ vinculo, aoEscolher, area }: Props) {
           id="calculo-processo"
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
-          placeholder="Buscar processo pelo número ou pela parte"
+          placeholder="Número ou nome da parte"
           className="h-9 pl-8"
         />
       </div>

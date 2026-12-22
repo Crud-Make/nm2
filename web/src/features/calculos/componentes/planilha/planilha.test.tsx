@@ -28,7 +28,7 @@ function montar(...extras: Parameters<typeof servidor.use>) {
   );
 }
 
-// os recentes ficam no início de Cálculos, abaixo do catálogo
+// os recentes ficam no painel "Histórico de cálculos", aberto pelo cabeçalho
 function montarInicio(...extras: Parameters<typeof servidor.use>) {
   servidor.use(...extras, ...base);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -195,7 +195,9 @@ describe("PlanilhaDeCalculo, cálculos recentes", () => {
         corpos,
       ),
     );
+    fireEvent.click(await screen.findByRole("button", { name: "Histórico de cálculos" }));
     fireEvent.click(await screen.findByRole("button", { name: "Atrasados — exemplo gravado" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
     fireEvent.click(await screen.findByRole("button", { name: "Refazer" }));
     await waitFor(() => expect(corpos).toHaveLength(1));
     expect(corpos[0]).toMatchObject({
