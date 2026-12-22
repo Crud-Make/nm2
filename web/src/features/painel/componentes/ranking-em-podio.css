@@ -1,0 +1,57 @@
+/* Pódio pequeno do topo do painel (spec 097, item 4): dois tons chapados por bloco (frente e face de cima), sem degradê.
+   Claro: cinza-azulado com número Royal Blue; escuro: grafite com número claro, como a referência do Thiago. */
+.podio-degrau {
+  background: #e4ebf5;
+  border-radius: 2px 2px 0 0;
+  transform-origin: bottom;
+  animation: podio-sobe 360ms var(--ease-saida) both;
+}
+.podio-topo {
+  background: #f3f6fb;
+  clip-path: polygon(6% 0, 94% 0, 100% 100%, 0 100%);
+}
+.podio-numero {
+  color: #001b7f;
+}
+.podio-pilula {
+  background: #eef2f6;
+  color: #334155;
+}
+[data-tema="escuro"] .podio-degrau {
+  background: #1c2330;
+}
+[data-tema="escuro"] .podio-topo {
+  background: #2b3446;
+}
+[data-tema="escuro"] .podio-numero {
+  color: #c2c9d3;
+}
+[data-tema="escuro"] .podio-pilula {
+  background: #232b38;
+  color: #c2c9d3;
+}
+
+.podio-lugar > span[aria-hidden] {
+  animation: podio-aparece 320ms var(--ease-saida) both;
+  animation-delay: inherit;
+}
+
+@keyframes podio-sobe {
+  from {
+    transform: scaleY(0.2);
+    opacity: 0;
+  }
+}
+@keyframes podio-aparece {
+  from {
+    transform: translateY(4px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .podio-degrau,
+  .podio-lugar > span[aria-hidden] {
+    animation: none;
+  }
+}
