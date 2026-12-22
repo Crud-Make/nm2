@@ -47,9 +47,9 @@ describe("PlanilhaDeCalculo, tipo da área", () => {
   // a área vem da barra de áreas; o seletor do tipo só aparece quando a área tem mais de um
   it("abre no primeiro que calcula, com a área no título da coluna", async () => {
     montar();
-    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Família" });
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Cível" });
     expect(screen.queryByLabelText("Tipo de cálculo")).toBeNull();
-    expect(screen.getByText(/^Atrasados de alimentos · regras de/)).toBeTruthy();
+    expect(screen.getByText(/^Atualização de débito judicial · regras de/)).toBeTruthy();
   });
 
   it("abre no tipo pedido pela aba da área", async () => {
@@ -65,7 +65,7 @@ describe("PlanilhaDeCalculo, tipo da área", () => {
 
 describe("PlanilhaDeCalculo, alimentos", () => {
   it("a modalidade troca os campos e só o que aparece vai ao servidor", async () => {
-    montar();
+    montar(undefined, "alimentos_atrasados");
     await screen.findByRole("heading", { name: "Pensão fixada" });
     expect(screen.queryByLabelText(/^Percentual/)).toBeNull();
     expect(screen.queryByText("Rendimentos mês a mês")).toBeNull();
@@ -97,7 +97,7 @@ describe("PlanilhaDeCalculo, alimentos", () => {
   });
 
   it("lista de pagamentos: a condição vale por linha", async () => {
-    montar();
+    montar(undefined, "alimentos_atrasados");
     await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
@@ -179,7 +179,7 @@ describe("PlanilhaDeCalculo, cível", () => {
 
 describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
   it("mostra uma tabela por rito, números à direita e em formato brasileiro", async () => {
-    montar();
+    montar(undefined, "alimentos_atrasados");
     await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
