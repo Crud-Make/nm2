@@ -9,6 +9,7 @@ import {
   type PedidoDeCalculo,
   type TipoDeCalculo,
 } from "../../api/planilha";
+import { AREAS } from "./areas";
 import { montarFormulario } from "./montar";
 import { valoresIniciais, type Erros, type Valor, type Valores } from "./valores";
 
@@ -33,12 +34,13 @@ function valoresAtuais(tipo: TipoDeCalculo | undefined, rascunho: Rascunho | nul
   return rascunho?.tipo === tipo.tipo ? rascunho.valores : valoresIniciais(tipo);
 }
 
-// sem escolha, abre no primeiro tipo que já calcula; os outros ficam desabilitados no seletor
+// sem escolha, abre no primeiro tipo que já calcula na ordem da barra de áreas (trabalhista antes)
 function tipoEscolhido(itens: TipoDeCalculo[], escolhido: string | null) {
+  const naOrdem = [...itens].sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area));
   return (
     itens.find((t) => t.tipo === escolhido) ??
-    itens.find((t) => tipoCalculavel(t.tipo) !== null) ??
-    itens[0]
+    naOrdem.find((t) => tipoCalculavel(t.tipo) !== null) ??
+    naOrdem[0]
   );
 }
 

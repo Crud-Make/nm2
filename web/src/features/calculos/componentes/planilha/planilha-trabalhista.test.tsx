@@ -68,13 +68,16 @@ function preencherContrato() {
 }
 
 describe("Início, área Trabalhista", () => {
-  it("abre a rescisão e verbas na planilha de cálculo", async () => {
+  it("a aba Trabalhista abre a rescisão e verbas na planilha de cálculo", async () => {
     renderizar(<TelaDeCalculos />);
-    expect(await screen.findByText(/Verbas rescisórias, horas extras/)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Rescisão e verbas/ }));
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
-      "trabalhista_rescisao_e_verbas",
+    fireEvent.click(await screen.findByRole("tab", { name: "Trabalhista" }));
+    expect(
+      await screen.findByRole("heading", { name: /Parâmetros do cálculo — Trabalhista/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Trabalhista" }).getAttribute("aria-selected")).toBe(
+      "true",
     );
+    expect(screen.getByText(/Rescisão e verbas/)).toBeTruthy();
   });
 });
 

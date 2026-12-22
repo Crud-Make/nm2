@@ -182,9 +182,11 @@ describe("agruparCampos", () => {
 describe("TelaDeCalculos, área Criminal", () => {
   it("cada conta abre a planilha no próprio tipo", async () => {
     renderizar(<TelaDeCalculos />);
-    expect(await screen.findByRole("button", { name: /^Execução da pena/ })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /^Prescrição/ }));
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
+    fireEvent.click(await screen.findByRole("tab", { name: "Criminal" }));
+    const tipo = await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo");
+    expect(tipo.value).toBe("criminal_execucao");
+    fireEvent.change(tipo, { target: { value: "criminal_prescricao" } });
+    expect(screen.getByLabelText<HTMLSelectElement>("Tipo de cálculo").value).toBe(
       "criminal_prescricao",
     );
   });
