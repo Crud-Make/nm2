@@ -38,19 +38,19 @@ function Tabela({ pessoas }: { pessoas: readonly PessoaDoRanking[] }) {
     <table className="w-full table-fixed border-collapse">
       <thead>
         <tr className="border-b text-[11px] font-semibold tracking-wide text-muted-foreground uppercase">
-          <th scope="col" className="w-11 py-2 pl-3 text-left font-semibold">
+          <th scope="col" className="w-9 py-2 pl-3 text-left font-semibold sm:w-11">
             Pos.
           </th>
           <th scope="col" className="px-2 py-2 text-left font-semibold">
             Pessoa
           </th>
-          <th scope="col" className="w-[4.5rem] px-2 py-2 text-right font-semibold">
+          <th scope="col" className="w-14 px-2 py-2 text-right font-semibold sm:w-[4.5rem]">
             Tarefas
           </th>
-          <th scope="col" className="w-[4.5rem] px-2 py-2 text-right font-semibold">
+          <th scope="col" className="w-14 px-2 py-2 text-right font-semibold sm:w-[4.5rem]">
             Peças
           </th>
-          <th scope="col" className="w-16 py-2 pr-3 pl-2 text-right font-semibold">
+          <th scope="col" className="w-14 py-2 pr-3 pl-2 text-right font-semibold sm:w-16">
             Total
           </th>
         </tr>

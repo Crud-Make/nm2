@@ -17,9 +17,9 @@ export function Quadro(p: {
     >
       <header className="flex min-h-[68px] items-center gap-3 border-b px-5 py-3">
         <div className="min-w-0 flex-1">
-          <h2 className="quadro-titulo text-base leading-tight font-semibold">{p.titulo}</h2>
+          <h2 className="coluna-titulo text-base leading-tight font-semibold">{p.titulo}</h2>
           {p.detalhe !== undefined && (
-            <p className="mt-1 truncate text-xs text-muted-foreground tabular-nums">{p.detalhe}</p>
+            <p className="mt-1 text-xs text-muted-foreground tabular-nums">{p.detalhe}</p>
           )}
         </div>
         {p.acao}

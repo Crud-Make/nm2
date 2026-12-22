@@ -1,9 +1,9 @@
 /* Meu Painel jurídico (spec 095): título de seção em Royal Deep Blue e os três primeiros do ranking.
    data-tema no <html> (use-tema.ts) troca o tom; o "dark:" do Tailwind segue só o aparelho. */
-.quadro-titulo {
+.coluna-titulo {
   color: #001b7f;
 }
-[data-tema="escuro"] .quadro-titulo {
+[data-tema="escuro"] .coluna-titulo {
   color: #9dd5fa;
 }
 

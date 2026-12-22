@@ -38,7 +38,7 @@ function LinhaDoFatal(p: { tarefa: Tarefa; vencido: boolean; admin: boolean; hoj
       <a href={linkDaTarefa(p.tarefa.tarefaId)} className={LINHA}>
         <span
           className={cn(
-            "w-24 shrink-0 rounded-md px-2 py-0.5 text-center text-[11px] font-semibold first-letter:uppercase",
+            "w-24 shrink-0 rounded-md px-1.5 py-0.5 text-center text-[11px] font-semibold whitespace-nowrap first-letter:uppercase",
             p.vencido ? "bg-destructive/10 text-destructive" : "bg-atencao-fundo text-atencao",
           )}
         >
@@ -46,11 +46,13 @@ function LinhaDoFatal(p: { tarefa: Tarefa; vencido: boolean; admin: boolean; hoj
         </span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium">{p.tarefa.titulo}</span>
-          {detalhe !== "" && (
-            <span className="block truncate text-xs text-muted-foreground">{detalhe}</span>
-          )}
+          <span className="block truncate text-xs text-muted-foreground">
+            <span className="tabular-nums sm:hidden">{diaEHora(prazo)}</span>
+            {detalhe !== "" && <span className="sm:hidden"> · </span>}
+            {detalhe}
+          </span>
         </span>
-        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+        <span className="hidden shrink-0 text-xs text-muted-foreground tabular-nums sm:inline">
           {diaEHora(prazo)}
         </span>
       </a>
@@ -90,13 +92,15 @@ function LinhaDaAudiencia(p: { id: string; quando: string; titulo?: string; rotu
   return (
     <li>
       <a href={`/audiencias/${p.id}`} className={LINHA}>
-        <span className="quadro-titulo w-24 shrink-0 text-sm font-semibold tabular-nums">
+        <span className="coluna-titulo w-24 shrink-0 text-sm font-semibold whitespace-nowrap tabular-nums">
           {p.quando}
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm">{p.titulo ?? "Audiência"}</span>
-        {p.rotulo !== undefined && (
-          <span className="shrink-0 text-xs text-muted-foreground">{p.rotulo}</span>
-        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm">{p.titulo ?? "Audiência"}</span>
+          {p.rotulo !== undefined && (
+            <span className="block truncate text-xs text-muted-foreground">{p.rotulo}</span>
+          )}
+        </span>
         <Icone nome="seta" className="size-3.5 shrink-0 text-muted-foreground" />
       </a>
     </li>
