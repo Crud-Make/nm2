@@ -13,8 +13,8 @@ import {
   textoDoVencimento,
 } from "../formatacao";
 import { Icone } from "./icones";
-import { linkDaTarefa, pendentes, prazosFatais, type Tarefa } from "./pendencias";
-import { TarefasPendentes } from "./pendencias-tarefas";
+import { linkDaTarefa, prazosFatais, type Tarefa } from "./pendencias";
+import { PendenciasPorPessoa } from "./pendencias-por-pessoa";
 import { Grupo, Quadro, VAZIO } from "./quadro";
 import { useSlots } from "./slots";
 
@@ -157,7 +157,6 @@ export function PendenciasEPrazos(p: {
   aoVerTodas: () => void;
 }) {
   const fatais = p.dados.tarefas.filter((t) => t.prazoFatal && t.status !== "concluida").length;
-  const abertas = pendentes(p.dados.tarefas).length;
   const resumo = [
     plural(fatais, "prazo fatal", "prazos fatais"),
     plural(p.dados.audienciasHoje.length, "audiência hoje", "audiências hoje"),
@@ -178,7 +177,7 @@ export function PendenciasEPrazos(p: {
       <div className="space-y-5">
         <PrazosFatais tarefas={p.dados.tarefas} admin={p.admin} hoje={p.hoje} />
         <Audiencias dados={p.dados} />
-        <TarefasPendentes tarefas={p.dados.tarefas} admin={p.admin} total={abertas} />
+        <PendenciasPorPessoa admin={p.admin} hoje={p.hoje} />
       </div>
     </Quadro>
   );

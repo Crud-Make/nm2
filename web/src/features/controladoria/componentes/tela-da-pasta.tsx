@@ -8,6 +8,7 @@ import { usePasta, type Pasta } from "../api/pasta";
 import type { DaRota } from "./da-rota";
 import { DemandaDoCliente } from "./demanda-do-cliente";
 import { Icone } from "./icones";
+import { abaDaBusca } from "./mais-detalhes";
 import { ProcessamentoDoCliente } from "./processamento-do-cliente";
 
 export type { DaRota, DoContato, Escaneador, Navegacao } from "./da-rota";
@@ -15,11 +16,13 @@ export type { DaRota, DoContato, Escaneador, Navegacao } from "./da-rota";
 interface Props extends DaRota {
   id: string;
   aoVoltar: () => void;
+  // ?aba=barema, ?aba=pendencias... (spec 096)
+  aba?: string;
 }
 
 // a pasta à esquerda e a conversa da equipe à direita, a peça principal, com 40% e a altura toda
 // (spec 074, cenários 8 e 11); abaixo de 1024px, botão flutuante "Conversa"
-export function TelaDaPasta({ id, aoVoltar, conversa, ...daRota }: Props) {
+export function TelaDaPasta({ id, aoVoltar, conversa, aba, ...daRota }: Props) {
   const pasta = usePasta(id);
   const [conversaAberta, setConversaAberta] = useState(false);
   return (
@@ -41,6 +44,7 @@ export function TelaDaPasta({ id, aoVoltar, conversa, ...daRota }: Props) {
             pasta={pasta.data}
             aoVoltar={aoVoltar}
             daRota={daRota}
+            aba={aba}
           />
         )}
       </main>
@@ -104,15 +108,22 @@ function ConteudoDaPasta({
   pasta,
   aoVoltar,
   daRota,
+  aba,
 }: {
   pasta: Pasta;
   aoVoltar: () => void;
   daRota: Omit<DaRota, "conversa">;
+  aba?: string;
 }) {
   return (
     <>
       <ProcessamentoDoCliente pasta={pasta} gestor={daRota.gestor} />
-      <DemandaDoCliente pasta={pasta} aoVoltar={aoVoltar} daRota={daRota} />
+      <DemandaDoCliente
+        pasta={pasta}
+        aoVoltar={aoVoltar}
+        daRota={daRota}
+        abaInicial={abaDaBusca(aba)}
+      />
     </>
   );
 }
