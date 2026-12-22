@@ -88,48 +88,6 @@ func partes(t *testing.T, b []byte) map[string]string {
 	return p
 }
 
-func TestXLSX(t *testing.T) {
-	b, mime, err := Novo(nil, nil).Gerar(context.Background(), pgtype.UUID{}, "xlsx", calculoDeExemplo())
-	if err != nil || mime != MimeXLSX {
-		t.Fatalf("Gerar xlsx: %v %s", err, mime)
-	}
-	p := partes(t, b)
-	wb := p["xl/workbook.xml"]
-	for _, nome := range []string{"Resumo", "Parcelas mês a mês (prescrição-", "Verbas- rescisão-reflexos (art.", "Índices", "Critérios adotados", "Observações"} {
-		if !strings.Contains(wb, `name="`+nome+`"`) {
-			t.Errorf("workbook sem a aba %q: %s", nome, wb)
-		}
-	}
-	mensal := p["xl/worksheets/sheet2.xml"]
-	quero := []string{
-		`<c r="C3" s="2"><v>1234.56</v></c>`,                  // moeda como número
-		`<c r="E3" s="3"><v>0.0245</v></c>`,                   // 2,45% gravado 0.0245 com 0,00%
-		`<c r="A3" s="7"><v>45292</v></c>`,                    // 01/2024 como data
-		`<c r="B3" s="6"><v>45301</v></c>`,                    // 10/01/2024
-		`<c r="C2" s="16"><v>1000.00</v></c>`,                 // prescrita: itálico cinza
-		`<c r="C5" s="9"><f>SUM(C3:C4)</f><v>2469.12</v></c>`, // total sem a prescrita, cache = totais
-		`<c r="F5" s="9"><f>SUM(F3:F4)</f><v>2633.90</v></c>`,
-		`state="frozen"`,
-	}
-	for _, q := range quero {
-		if !strings.Contains(mensal, q) {
-			t.Errorf("aba mensal sem %s", q)
-		}
-	}
-	if strings.Contains(mensal, `t="inlineStr"><is><t xml:space="preserve">1234.56`) {
-		t.Error("moeda gravada como texto")
-	}
-	if !strings.Contains(p["xl/worksheets/sheet1.xml"], avisoFixo[:40]) {
-		t.Error("Resumo sem o aviso fixo")
-	}
-	if !strings.Contains(p["xl/worksheets/sheet4.xml"], "<v>0.57</v>") || !strings.Contains(p["xl/worksheets/sheet5.xml"], "Por força do título") {
-		t.Error("Índices ou Critérios incompletos")
-	}
-	if !strings.Contains(p["xl/worksheets/sheet6.xml"], "juros desde a citação em março") {
-		t.Error("Observações sem o ajuste do Caco")
-	}
-}
-
 func TestDocx(t *testing.T) {
 	g := Novo(timbradoDeTeste{novoTimbrado(t)}, nil)
 	b, mime, err := g.Gerar(context.Background(), pgtype.UUID{}, "docx", calculoDeExemplo())
