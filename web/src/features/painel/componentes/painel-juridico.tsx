@@ -14,7 +14,7 @@ import { LembretesCard } from "./lembretes";
 import { MinhasPendencias } from "./minhas-pendencias";
 import { montarCartoes, numeros, type Filtro } from "./minhas-pendencias-modelo";
 import { NumerosDoDia } from "./numeros-do-dia";
-import { RankingEmPodio } from "./podio-provisorio";
+import { RankingEmPodio } from "./ranking-em-podio";
 import { SaudacaoDoPainel } from "./saudacao";
 
 // spec 097: a resposta traz sempre só a pessoa logada, admin também
