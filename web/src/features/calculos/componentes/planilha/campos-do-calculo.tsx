@@ -38,9 +38,8 @@ function NaLinha({ linha }: { linha: number | undefined }) {
   return linha === undefined ? null : <span className="sr-only"> (linha {linha})</span>;
 }
 
-// na linha de tabela (celular) o "(obrigatório)" vira um asterisco; o leitor de tela lê a palavra
-function Obrigatorio({ curto }: { curto: boolean }) {
-  if (!curto) return <span className="text-muted-foreground"> (obrigatório)</span>;
+// obrigatório vira um asterisco (a coluna é estreita e o rótulo não pode quebrar); o leitor de tela lê a palavra
+function Obrigatorio() {
   return (
     <span className="text-muted-foreground">
       <span aria-hidden>{"\u00a0*"}</span>
@@ -52,11 +51,11 @@ function Obrigatorio({ curto }: { curto: boolean }) {
 function Moldura(p: PropsDoCampo & { children: ReactNode; dica?: string | undefined }) {
   return (
     <div className="min-w-0 space-y-1.5">
-      <Label htmlFor={p.id} className={p.compacto === true ? "text-xs sm:sr-only" : "text-xs"}>
+      <Label htmlFor={p.id} className={cn("text-xs", p.compacto === true && "sm:sr-only")}>
         {p.contexto !== undefined && <span className="sr-only">{p.contexto}, </span>}
         {p.rotulo ?? p.campo.rotulo}
         <NaLinha linha={p.linha} />
-        {p.campo.obrigatorio && <Obrigatorio curto={p.compacto === true} />}
+        {p.campo.obrigatorio && <Obrigatorio />}
       </Label>
       {p.children}
       {p.compacto !== true && <Ajuda {...p} />}

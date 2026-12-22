@@ -26,7 +26,8 @@ export function ColunaParametros(p: PropsDaColunaParametros) {
   return (
     <>
       <CabecalhoDosParametros {...p} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+      {/* relative: o texto só para leitor de tela (sr-only) fica preso aqui, não estica a página */}
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-5 pb-4">
         {p.grupos.length === 0 ? (
           <p className="pt-2 text-sm text-muted-foreground">
             Este tipo não pede outros parâmetros; confira o contexto do caso e calcule.

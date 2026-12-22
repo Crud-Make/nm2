@@ -30,7 +30,7 @@ export function PenaEmLinha({ campos, idDe, valorDe, erroDe, aoMudar, linha, cla
       <p aria-hidden className="text-xs font-medium">
         {nome}
         {campos.some((c) => c.obrigatorio) && (
-          <span className="text-muted-foreground"> (obrigatório)</span>
+          <span className="text-muted-foreground">{"\u00a0*"}</span>
         )}
       </p>
       <div
