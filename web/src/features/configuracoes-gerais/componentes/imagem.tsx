@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
@@ -17,6 +17,8 @@ interface Mutacao<A> {
 interface Props {
   url?: string;
   textoVazio: string;
+  /** o que mostrar sem imagem, no lugar do texto (o perfil mostra o avatar) */
+  vazio?: ReactNode;
   rotulo: string;
   redonda?: boolean;
   enviar: Mutacao<File>;
@@ -25,78 +27,75 @@ interface Props {
   aoAvisar: (aviso: string | null) => void;
 }
 
-export function Imagem({
-  url,
-  textoVazio,
-  rotulo,
-  redonda,
-  enviar,
-  remover,
-  aviso,
-  aoAvisar,
-}: Props) {
+function Previa({ url, textoVazio, vazio, rotulo, redonda }: Props) {
+  const forma = redonda ? "rounded-full" : "rounded-lg";
+  if (url) return <img src={url} alt={rotulo} className={`size-16 object-cover ${forma} border`} />;
+  if (vazio) return vazio;
+  return (
+    <span
+      className={`grid size-16 place-items-center border bg-muted text-sm font-medium text-muted-foreground ${forma}`}
+    >
+      {textoVazio}
+    </span>
+  );
+}
+
+function problemaDoArquivo(arquivo: File): string | null {
+  if (!TIPOS.includes(arquivo.type)) return "Use uma imagem PNG, JPEG ou WebP.";
+  if (arquivo.size > MAXIMO) return "A imagem passa de 2 MB.";
+  return null;
+}
+
+function Botoes({ url, rotulo, enviar, remover, aoAvisar }: Props) {
   const entrada = useRef<HTMLInputElement>(null);
   const aoEscolher = (arquivo: File | undefined) => {
     if (entrada.current) entrada.current.value = "";
-    if (!arquivo) return;
-    if (!TIPOS.includes(arquivo.type))
-      return aoAvisar("Use uma imagem PNG, JPEG ou WebP.");
-    if (arquivo.size > MAXIMO) return aoAvisar("A imagem passa de 2 MB.");
-    aoAvisar(null);
-    enviar.mutate(arquivo);
+    const problema = arquivo && problemaDoArquivo(arquivo);
+    if (problema !== undefined) aoAvisar(problema);
+    if (arquivo && problema === null) enviar.mutate(arquivo);
   };
-  const erro = enviar.isError || remover.isError;
   const ocupado = enviar.isPending || remover.isPending;
-  const forma = redonda ? "rounded-full" : "rounded-lg";
+  return (
+    <div className="flex gap-2">
+      <input
+        ref={entrada}
+        type="file"
+        accept={TIPOS.join(",")}
+        className="hidden"
+        aria-label={rotulo}
+        onChange={(e) => aoEscolher(e.target.files?.[0])}
+      />
+      <Button
+        type="button"
+        variante="contorno"
+        disabled={ocupado}
+        onClick={() => entrada.current?.click()}
+      >
+        {enviar.isPending ? "Enviando…" : url ? "Trocar" : "Enviar"}
+      </Button>
+      {url && (
+        <Button
+          type="button"
+          variante="fantasma"
+          disabled={ocupado}
+          onClick={() => remover.mutate()}
+        >
+          Remover
+        </Button>
+      )}
+    </div>
+  );
+}
+
+export function Imagem(props: Props) {
+  const { enviar, remover, aviso } = props;
+  const erro = enviar.isError || remover.isError;
   return (
     <div className="flex items-center gap-4">
-      {url ? (
-        <img
-          src={url}
-          alt={rotulo}
-          className={`size-16 object-cover ${forma} border`}
-        />
-      ) : (
-        <span
-          className={`grid size-16 place-items-center border bg-muted text-sm font-medium text-muted-foreground ${forma}`}
-        >
-          {textoVazio}
-        </span>
-      )}
+      <Previa {...props} />
       <div className="space-y-1">
-        <div className="flex gap-2">
-          <input
-            ref={entrada}
-            type="file"
-            accept={TIPOS.join(",")}
-            className="hidden"
-            aria-label={rotulo}
-            onChange={(e) => aoEscolher(e.target.files?.[0])}
-          />
-          <Button
-            type="button"
-            variante="contorno"
-           
-            disabled={ocupado}
-            onClick={() => entrada.current?.click()}
-          >
-            {enviar.isPending ? "Enviando…" : url ? "Trocar" : "Enviar"}
-          </Button>
-          {url && (
-            <Button
-              type="button"
-              variante="fantasma"
-             
-              disabled={ocupado}
-              onClick={() => remover.mutate()}
-            >
-              Remover
-            </Button>
-          )}
-        </div>
-        <p className="text-xs text-muted-foreground">
-          PNG, JPEG ou WebP, até 2 MB.
-        </p>
+        <Botoes {...props} />
+        <p className="text-xs text-muted-foreground">PNG, JPEG ou WebP, até 2 MB.</p>
         {(aviso ?? erro) && (
           <p role="alert" className="text-xs text-destructive">
             {aviso ??

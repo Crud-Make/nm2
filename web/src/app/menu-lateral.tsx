@@ -2,6 +2,8 @@ import { useRouterState } from "@tanstack/react-router";
 import { cn } from "cn";
 import { useEffect, useRef, type RefObject } from "react";
 
+import type { IdDoAvatar } from "@/ui/avatar-da-pessoa";
+
 import { BlocoDoMenu } from "./bloco-do-menu";
 import { ambienteDaTela, blocosVisiveis, itensDeConfiguracao } from "./catalogo-do-menu";
 import { MarcaDoMenu } from "./marca-do-menu";
@@ -22,6 +24,7 @@ interface Props {
   admin: boolean;
   nome: string;
   fotoUrl?: string;
+  avatar?: IdDoAvatar;
   escritorio: string;
   tema: Tema;
   aoMudarTema: (tema: Tema) => void;
