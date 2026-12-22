@@ -43,29 +43,22 @@ function preencherAlimentos() {
   digitar(/^Última prestação/, "122026");
 }
 
-describe("PlanilhaDeCalculo, seletor do tipo", () => {
-  it("agrupa por área, abre no primeiro que calcula e desabilita o que não calcula", async () => {
+describe("PlanilhaDeCalculo, tipo da área", () => {
+  // a área vem da barra de áreas; o seletor do tipo só aparece quando a área tem mais de um
+  it("abre no primeiro que calcula, com a área no título da coluna", async () => {
     montar();
-    const seletor = await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo");
-    expect(seletor.value).toBe("alimentos_atrasados");
-    const dosimetria = screen.getByRole<HTMLOptionElement>("option", {
-      name: "Dosimetria da pena — ainda não calcula pela tela",
-    });
-    expect(dosimetria.disabled).toBe(true);
-    expect(within(seletor).getByRole("group", { name: "Família" })).toBeTruthy();
-    expect(screen.getByRole("option", { name: "Atualização de débito judicial" })).toBeTruthy();
-    fireEvent.change(seletor, { target: { value: "civel_atualizacao" } });
-    expect(screen.getByText("em conferência")).toBeTruthy();
-    expect(screen.getByLabelText(/^Início dos juros \(linha 1\)/)).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Descrição \(linha 1\)/).value).toBe(
-      "Dano material",
-    );
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Família" });
+    expect(screen.queryByLabelText("Tipo de cálculo")).toBeNull();
+    expect(screen.getByText(/^Atrasados de alimentos · regras de/)).toBeTruthy();
   });
 
   it("abre no tipo pedido pela aba da área", async () => {
     montar(undefined, "civel_atualizacao");
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
-      "civel_atualizacao",
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Cível" });
+    expect(screen.getByText("em conferência")).toBeTruthy();
+    expect(screen.getByLabelText(/^Início dos juros \(linha 1\)/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Descrição \(linha 1\)/).value).toBe(
+      "Dano material",
     );
   });
 });

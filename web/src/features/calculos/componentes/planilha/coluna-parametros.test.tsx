@@ -6,9 +6,14 @@ import { ErroDaPlanilha } from "../../api/erro-da-planilha";
 import { ColunaParametros } from "./coluna-parametros";
 import { separarGrupos } from "./colunas";
 import { execucao, prescricao } from "./dados-de-teste-criminal";
+import { catalogoDosTipos } from "./dados-de-teste-tipos";
 import { trabalhista } from "./dados-de-teste-trabalhista";
 import { horaDoRascunho, lerRascunho } from "./rascunho";
 import { valoresIniciais, type Valores } from "./valores";
+
+const [dosimetria = execucao] = catalogoDosTipos.itens.filter(
+  (t) => t.tipo === "criminal_dosimetria",
+);
 
 type Extra = { erro?: ErroDaPlanilha | null; tentativa?: number };
 
@@ -89,7 +94,7 @@ describe("coluna Parâmetros do cálculo", () => {
     render(
       <ColunaParametros
         tipo={execucao}
-        tiposDaArea={[execucao, prescricao]}
+        tiposDaArea={[execucao, prescricao, dosimetria]}
         aoTrocarTipo={() => {}}
         grupos={separarGrupos(execucao).parametros}
         valores={valoresIniciais(execucao)}
@@ -105,5 +110,9 @@ describe("coluna Parâmetros do cálculo", () => {
       />,
     );
     expect(screen.getByLabelText<HTMLSelectElement>("Tipo de cálculo").value).toBe(execucao.tipo);
+    const naoCalcula = screen.getByRole<HTMLOptionElement>("option", {
+      name: "Dosimetria da pena — ainda não calcula pela tela",
+    });
+    expect(naoCalcula.disabled).toBe(true);
   });
 });

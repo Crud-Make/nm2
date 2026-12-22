@@ -51,6 +51,8 @@ function CabecalhoDosParametros(p: PropsDaColunaParametros) {
       {p.tiposDaArea.length > 1 && <SeletorDoTipo {...p} />}
       <p className="text-[11px] text-muted-foreground tabular-nums">
         {p.tiposDaArea.length > 1 ? "" : `${tipo.nome} · `}regras de {dataBr(tipo.versaoRegras)}
+        {tipo.situacao === "em_conferencia" &&
+          " · ainda sem gabarito oficial; confira o valor antes de juntar"}
       </p>
     </div>
   );

@@ -96,10 +96,10 @@ describe("PlanilhaDeCalculo, formulário", () => {
     const erro = await screen.findByText("Valor acima da RMI.");
     const campo = screen.getByLabelText(/^Valor \(R\$\) \(linha 2\)/);
     expect(campo.getAttribute("aria-describedby")).toBe(erro.id);
-    // o foco vai ao campo e a seção dele fica marcada no painel
+    // o foco vai ao campo e o bloco dele fica marcado no cabeçalho
     expect(document.activeElement).toBe(campo);
-    const secoes = screen.getByRole("navigation", { name: "Seções do formulário" });
-    expect(within(secoes).getByText("falta corrigir")).toBeTruthy();
+    const bloco = screen.getByRole("region", { name: "Valores já recebidos" });
+    expect(within(bloco).getByText("falta corrigir")).toBeTruthy();
   });
 
   it("422 com faltando diz o mês que falta e até quando dá para calcular", async () => {
