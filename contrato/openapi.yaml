@@ -4555,12 +4555,35 @@ components:
     Informe:
       type: object
       description: recado do admin para toda a equipe, no topo do Meu Painel (spec 088)
-      required: [id, texto, autorNome, criadoEm]
+      required: [id, texto, prioridade, autorNome, criadoEm]
       properties:
         id: { type: string, format: uuid }
         texto: { type: string, maxLength: 500 }
+        prioridade: { $ref: "#/components/schemas/PrioridadeDoInforme" }
         autorNome: { type: string, description: "nome de quem escreveu; vazio se o usuário foi apagado" }
         criadoEm: { type: string, format: date-time }
+    PrioridadeDoInforme:
+      type: string
+      description: "etiqueta do informe no quadro (spec 095); padrão normal"
+      enum: [extremamente_urgente, urgente, normal, pode_esperar]
+    RankingDaSemana:
+      type: object
+      required: [inicio, fim, pessoas]
+      properties:
+        inicio: { type: string, format: date, description: segunda da semana }
+        fim: { type: string, format: date, description: domingo da semana }
+        pessoas:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            required: [usuarioId, nome, tarefasConcluidas, pecasFinalizadas, total]
+            properties:
+              usuarioId: { type: string, format: uuid }
+              nome: { type: string }
+              tarefasConcluidas: { type: integer, minimum: 0 }
+              pecasFinalizadas: { type: integer, minimum: 0 }
+              total: { type: integer, minimum: 0 }
     PainelDaSemana:
       type: object
       description: "os quatro quadros do Meu Painel, semana de segunda a domingo em America/Sao_Paulo (spec 088). Campos *Centavos só para admin."
@@ -23308,7 +23331,7 @@ paths:
   /v1/informes:
     get:
       operationId: listarInformes
-      summary: Informes ativos para a equipe, mais recente primeiro (até 3) (spec 088)
+      summary: Informes ativos para a equipe, por prioridade e depois o mais recente (até 12) (spec 088, 095)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -23322,7 +23345,7 @@ paths:
           description: Informes ativos
           content:
             application/json:
-              schema: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/Informe" } }
+              schema: { type: array, maxItems: 12, items: { $ref: "#/components/schemas/Informe" } }
         "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
@@ -23349,7 +23372,8 @@ paths:
               additionalProperties: false
               properties:
                 texto: { type: string, minLength: 1, maxLength: 500 }
-            example: { texto: "Equipe: fazer com prioridade o habeas corpus do Fernando" }
+                prioridade: { $ref: "#/components/schemas/PrioridadeDoInforme" }
+            example: { texto: "Equipe: fazer com prioridade o habeas corpus do Fernando", prioridade: urgente }
       responses:
         "201":
           description: Criado (ou o já criado com esta Idempotency-Key)
@@ -23361,6 +23385,46 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Texto vazio ou acima de 500 caracteres", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/informes/{id}:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    patch:
+      operationId: alterarInforme
+      summary: O admin altera o texto e/ou a prioridade de um informe ativo; encerrado ou de outro escritório, 404 (spec 095)
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 4096 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: recado do admin para a equipe; decisão humana (spec 088 e 095, Agente integrado)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                texto: { type: string, minLength: 1, maxLength: 500 }
+                prioridade: { $ref: "#/components/schemas/PrioridadeDoInforme" }
+            example: { prioridade: extremamente_urgente }
+      responses:
+        "200":
+          description: Informe alterado
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Informe" }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/informes/{id}/encerrar:
@@ -23382,6 +23446,28 @@ paths:
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "503": { $ref: "#/components/responses/Problema" }
+  /v1/painel/ranking-semana:
+    get:
+      operationId: verRankingDaSemana
+      summary: Ranking da semana (segunda a domingo, America/Sao_Paulo) por pessoa, para toda a equipe (spec 095)
+      description: "Tarefas concluídas e peças finalizadas na semana, por pessoa ativa do escritório, ordenado pelo total (desempate pelo nome). Quem não fez nada fica de fora."
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: atendente
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: leitura para a tela do painel; o agente já lê a produção por ver_painel_juridico (spec 095)
+      responses:
+        "200":
+          description: Ranking da semana
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RankingDaSemana" }
+        "401": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503": { $ref: "#/components/responses/Problema" }
   /v1/painel/cartao-clicado:
