@@ -8,8 +8,8 @@ export type PendenciasDaEquipe = components["schemas"]["PendenciasDaEquipe"];
 export type PessoaComPendencias = PendenciasDaEquipe["pessoas"][number];
 export type ItemPendente = components["schemas"]["ItemPendente"];
 
-// spec 096: o que cada pessoa tem para fazer, vindo da controladoria e das tarefas;
-// o admin recebe todas as pessoas e "Sem responsável", os demais só a própria linha
+// spec 096/097: o que a pessoa logada tem para fazer, vindo da controladoria e das tarefas;
+// sempre uma linha só, a dela, para todo papel (admin também)
 export function usePendenciasDaEquipe() {
   return useQuery({
     queryKey: ["painel", "pendencias-equipe"] as const,
