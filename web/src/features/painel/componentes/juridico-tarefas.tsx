@@ -1,14 +1,10 @@
 import { useState, type ReactNode } from "react";
 
 import type { components } from "@/api/esquema";
-import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import type { PainelJuridico } from "../api/juridico";
 import { diaEHora, diaEmSaoPaulo } from "../formatacao";
-import { Icone } from "./icones";
-import { VAZIO } from "./juridico-blocos";
-import { Bloco, LinkDoBloco } from "./pecas";
+import { VAZIO } from "./quadro";
 import { useSlots } from "./slots";
 
 type Tarefa = components["schemas"]["TarefaDoPainelJuridico"];
@@ -37,7 +33,7 @@ const PRIORIDADE: Record<string, string> = {
 };
 
 function Detalhe({ tarefa }: { tarefa: Tarefa }) {
-  const partes = [tarefa.numeroProcesso, tarefa.cliente?.nome].filter(
+  const partes = [tarefa.responsavel?.nome, tarefa.numeroProcesso, tarefa.cliente?.nome].filter(
     (x): x is string => x !== undefined && x !== "",
   );
   if (partes.length === 0) return null;
@@ -76,47 +72,6 @@ function LinhaDaTarefa({ tarefa, acoes }: { tarefa: Tarefa; acoes?: ReactNode })
       )}
       {acoes}
     </li>
-  );
-}
-
-export function MinhasTarefas({ dados }: { dados: PainelJuridico }) {
-  const slots = useSlots();
-  const [nova, setNova] = useState(false);
-  return (
-    <Bloco
-      icone="recibo"
-      titulo="Minhas Tarefas"
-      acao={
-        <div className="flex items-center gap-1">
-          {slots.novaTarefa !== undefined && (
-            <Button
-              variante="contorno"
-              className="size-8 p-0"
-              aria-label="Nova tarefa"
-              onClick={() => setNova(true)}
-            >
-              <Icone nome="mais" />
-            </Button>
-          )}
-          <LinkDoBloco href="/tarefas">Ver tarefas</LinkDoBloco>
-        </div>
-      }
-    >
-      {dados.minhasPendentes.length === 0 ? (
-        <p className={VAZIO}>Nenhuma tarefa pendente.</p>
-      ) : (
-        <ul className="divide-y">
-          {dados.minhasPendentes.map((t) => (
-            <LinhaDaTarefa
-              key={t.tarefaId}
-              tarefa={t}
-              acoes={slots.acoesDaTarefa?.({ id: t.tarefaId, status: t.status })}
-            />
-          ))}
-        </ul>
-      )}
-      {nova && slots.novaTarefa?.({ aoFechar: () => setNova(false) })}
-    </Bloco>
   );
 }
 
@@ -168,6 +123,64 @@ function Filtros(p: { filtro: FiltroDaLista; aoFiltrar: (f: FiltroDaLista) => vo
   );
 }
 
+function Busca(p: {
+  busca: string;
+  aoBuscar: (v: string) => void;
+  area: string;
+  aoEscolherArea: (v: string) => void;
+  areas: readonly string[];
+}) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Input
+        aria-label="Buscar tarefa"
+        placeholder="Buscar por tarefa, cliente ou processo"
+        className="min-w-0 flex-1"
+        value={p.busca}
+        onChange={(e) => p.aoBuscar(e.target.value)}
+      />
+      <select
+        aria-label="Área do direito"
+        value={p.area}
+        onChange={(e) => p.aoEscolherArea(e.target.value)}
+        className="h-9 rounded-md border bg-card px-3 text-sm"
+      >
+        <option value="">Todas as áreas</option>
+        {p.areas.map((a) => (
+          <option key={a} value={a}>
+            {a}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function Resultado({ lista }: { lista: readonly Tarefa[] }) {
+  const slots = useSlots();
+  if (lista.length === 0) {
+    return (
+      <p className={`py-12 text-center ${VAZIO}`}>Nenhuma tarefa encontrada para este filtro.</p>
+    );
+  }
+  return (
+    <ul className="divide-y border-t">
+      {lista.map((t) => (
+        <LinhaDaTarefa
+          key={t.tarefaId}
+          tarefa={t}
+          acoes={slots.acoesDaTarefa?.({ id: t.tarefaId, status: t.status })}
+        />
+      ))}
+    </ul>
+  );
+}
+
+function areasDe(tarefas: readonly Tarefa[]): string[] {
+  const areas = tarefas.map((t) => t.area).filter((a): a is string => a !== undefined && a !== "");
+  return [...new Set(areas)].sort();
+}
+
 export function ListaDeTarefas(p: {
   tarefas: readonly Tarefa[];
   filtro: FiltroDaLista;
@@ -177,11 +190,6 @@ export function ListaDeTarefas(p: {
   const [area, setArea] = useState("");
   const [hoje] = useState(() => diaEmSaoPaulo(new Date()));
   const q = busca.trim().toLowerCase();
-  const areas = [
-    ...new Set(
-      p.tarefas.map((t) => t.area).filter((a): a is string => a !== undefined && a !== ""),
-    ),
-  ].sort();
   const lista = p.tarefas.filter(
     (t) =>
       passa(t, p.filtro, hoje) &&
@@ -192,37 +200,14 @@ export function ListaDeTarefas(p: {
   return (
     <div className="space-y-4">
       <Filtros filtro={p.filtro} aoFiltrar={p.aoFiltrar} />
-      <div className="flex flex-wrap gap-2">
-        <Input
-          aria-label="Buscar tarefa"
-          placeholder="Buscar por tarefa, cliente ou processo"
-          className="min-w-0 flex-1"
-          value={busca}
-          onChange={(e) => setBusca(e.target.value)}
-        />
-        <select
-          aria-label="Área do direito"
-          value={area}
-          onChange={(e) => setArea(e.target.value)}
-          className="h-9 rounded-md border bg-card px-3 text-sm"
-        >
-          <option value="">Todas as áreas</option>
-          {areas.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
-      </div>
-      {lista.length === 0 ? (
-        <p className={`py-12 text-center ${VAZIO}`}>Nenhuma tarefa encontrada para este filtro.</p>
-      ) : (
-        <ul className="divide-y rounded-xl border bg-card px-4">
-          {lista.map((t) => (
-            <LinhaDaTarefa key={t.tarefaId} tarefa={t} />
-          ))}
-        </ul>
-      )}
+      <Busca
+        busca={busca}
+        aoBuscar={setBusca}
+        area={area}
+        aoEscolherArea={setArea}
+        areas={areasDe(p.tarefas)}
+      />
+      <Resultado lista={lista} />
     </div>
   );
 }
