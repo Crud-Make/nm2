@@ -18,15 +18,12 @@ import (
 // maxItensPorPessoa é o maxItems do contrato; total e fatais contam todos.
 const maxItensPorPessoa = 50
 
-// nomeSemResponsavel é o grupo das pastas sem advogado nem estagiário e das tarefas sem responsável (só admin).
-const nomeSemResponsavel = "Sem responsável"
-
-// PendenciasDaEquipe é o schema PendenciasDaEquipe do contrato (spec 096).
+// PendenciasDaEquipe é o schema PendenciasDaEquipe do contrato (spec 096); desde a 097, sempre uma linha só.
 type PendenciasDaEquipe struct {
 	Pessoas []PessoaComPendencias `json:"pessoas"`
 }
 
-// PessoaComPendencias é a lista do que fazer de uma pessoa; sem UsuarioID é o grupo "Sem responsável".
+// PessoaComPendencias é a lista do que fazer da pessoa logada.
 type PessoaComPendencias struct {
 	UsuarioID *pgtype.UUID   `json:"usuarioId,omitempty"`
 	Nome      string         `json:"nome"`
@@ -35,40 +32,27 @@ type PessoaComPendencias struct {
 	Itens     []ItemPendente `json:"itens"`
 }
 
-// VerPendenciasDaEquipe junta documentos faltando e pendências das pastas (advogado e estagiário) e tarefas abertas
-// (cada responsável). O admin vê toda a equipe ativa e o "Sem responsável"; os demais, só a própria linha.
+// VerPendenciasDaEquipe junta documentos faltando e pendências das pastas em que a pessoa logada é advogado ou
+// estagiário e as tarefas abertas dela; todo papel, admin inclusive, vê só a própria linha (spec 097, critério 1).
 func VerPendenciasDaEquipe(ctx context.Context, b Banco, quem sessao.Identidade, agora time.Time) (PendenciasDaEquipe, error) {
-	admin := quem.Papel.Alcanca(sessao.Admin)
-	filtro := quem.UsuarioID
-	if admin {
-		filtro = pgtype.UUID{}
-	}
-	itens, err := lerPendencias(ctx, b, quem.TenantID, filtro, agora)
+	itens, err := lerPendencias(ctx, b, quem.TenantID, quem.UsuarioID, agora)
 	if err != nil {
 		return PendenciasDaEquipe{}, err
 	}
-	pessoas, err := pessoasDaLista(ctx, b, quem, admin)
+	us, err := db.New(b).UsuariosAtivosPorID(ctx, db.UsuariosAtivosPorIDParams{TenantID: quem.TenantID, Ids: []pgtype.UUID{quem.UsuarioID}})
 	if err != nil {
-		return PendenciasDaEquipe{}, err
+		return PendenciasDaEquipe{}, fmt.Errorf("pendências: quem pergunta: %w", err)
 	}
-	porPessoa := map[pgtype.UUID][]ItemPendente{}
-	for _, p := range itens {
-		porPessoa[p.usuario] = append(porPessoa[p.usuario], p.item)
+	var nome string
+	if len(us) > 0 {
+		nome = us[0].Nome
 	}
-	out := PendenciasDaEquipe{Pessoas: make([]PessoaComPendencias, 0, len(pessoas)+1)}
-	for _, u := range pessoas {
-		id := u.ID
-		out.Pessoas = append(out.Pessoas, montarPessoa(&id, u.Nome, porPessoa[u.ID]))
-	}
-	ordenarPessoas(out.Pessoas)
-	if sem := porPessoa[pgtype.UUID{}]; admin && len(sem) > 0 {
-		out.Pessoas = append(out.Pessoas, montarPessoa(nil, nomeSemResponsavel, sem))
-	}
-	return out, nil
+	id := quem.UsuarioID
+	return PendenciasDaEquipe{Pessoas: []PessoaComPendencias{montarPessoa(&id, nome, itens)}}, nil
 }
 
-// lerPendencias lê dos módulos donos (controladoria e tarefa) e endereça cada item a quem deve fazê-lo.
-func lerPendencias(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, agora time.Time) ([]paraPessoa, error) {
+// lerPendencias lê dos módulos donos (controladoria e tarefa) e fica só com o que a pessoa deve fazer.
+func lerPendencias(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, agora time.Time) ([]ItemPendente, error) {
 	docs, err := controladoria.DocumentosFaltando(ctx, b, tenant, usuario)
 	if err != nil {
 		return nil, err
@@ -81,32 +65,14 @@ func lerPendencias(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, ag
 	if err != nil {
 		return nil, err
 	}
-	out := append(itensDeDocumentos(docs), itensDePendencias(pends)...)
-	out = append(out, itensDeTarefas(ts)...)
-	if usuario.Valid {
-		// a pasta ou tarefa veio pela pessoa, mas o colega dela não entra na lista de quem não é admin
-		out = slices.DeleteFunc(out, func(p paraPessoa) bool { return p.usuario != usuario })
-	}
-	return out, nil
-}
-
-// pessoasDaLista é a equipe ativa (admin, até 200 do contrato) ou só quem pergunta, mesmo sem nada pendente.
-func pessoasDaLista(ctx context.Context, b Banco, quem sessao.Identidade, admin bool) ([]db.UsuariosAtivosRow, error) {
-	q := db.New(b)
-	if admin {
-		us, err := q.UsuariosAtivos(ctx, quem.TenantID)
-		if err != nil {
-			return nil, fmt.Errorf("pendências da equipe: usuários ativos: %w", err)
+	todos := append(itensDeDocumentos(docs), itensDePendencias(pends)...)
+	todos = append(todos, itensDeTarefas(ts)...)
+	var out []ItemPendente
+	for _, p := range todos {
+		// a pasta ou tarefa veio pela pessoa, mas a linha do colega nela não entra
+		if p.usuario == usuario {
+			out = append(out, p.item)
 		}
-		return us, nil
-	}
-	us, err := q.UsuariosAtivosPorID(ctx, db.UsuariosAtivosPorIDParams{TenantID: quem.TenantID, Ids: []pgtype.UUID{quem.UsuarioID}})
-	if err != nil {
-		return nil, fmt.Errorf("pendências da equipe: quem pergunta: %w", err)
-	}
-	out := []db.UsuariosAtivosRow{{ID: quem.UsuarioID}}
-	if len(us) > 0 {
-		out[0].Nome = us[0].Nome
 	}
 	return out, nil
 }
@@ -157,11 +123,4 @@ func compararPrazo(a, b *time.Time) int {
 	default:
 		return a.Compare(*b)
 	}
-}
-
-// ordenarPessoas: mais fatais, mais itens, nome.
-func ordenarPessoas(ps []PessoaComPendencias) {
-	slices.SortFunc(ps, func(a, b PessoaComPendencias) int {
-		return cmp.Or(cmp.Compare(b.Fatais, a.Fatais), cmp.Compare(b.Total, a.Total), cmp.Compare(a.Nome, b.Nome))
-	})
 }

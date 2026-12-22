@@ -24,8 +24,8 @@ const (
 	msgInformeNaoEncontrado = "Informe não encontrado"
 )
 
-// RotasInformes entrega o quadro de informes (spec 088 e 095), o ranking da semana (095) e as pendências por pessoa
-// (096), com sessão, papel e limite do contrato.
+// RotasInformes entrega o quadro de informes (spec 088 e 095), o ranking da semana ou do mês (095 e 097) e as
+// pendências da pessoa logada (096 e 097), com sessão, papel e limite do contrato.
 func RotasInformes(v sessao.Validador, b Banco) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/informes",
@@ -130,11 +130,15 @@ func encerrarInformeHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-// rankingHTTP é o GET /v1/painel/ranking-semana (spec 095).
+// rankingHTTP é o GET /v1/painel/ranking-semana?periodo=semana|mes (spec 095 e 097).
 func rankingHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
-		rk, err := VerRanking(r.Context(), b, quem, time.Now())
+		rk, err := VerRanking(r.Context(), b, quem, time.Now(), r.URL.Query().Get("periodo"))
+		if errors.Is(err, ErrPeriodoInvalido) {
+			sessao.Problema(w, http.StatusUnprocessableEntity, "Período deve ser semana ou mes")
+			return
+		}
 		if err != nil {
 			slog.ErrorContext(r.Context(), "painel: ranking da semana", "erro", err)
 			sessao.Problema(w, http.StatusServiceUnavailable, "Não foi possível carregar o ranking agora")
@@ -144,7 +148,7 @@ func rankingHTTP(b Banco) http.HandlerFunc {
 	}
 }
 
-// pendenciasEquipeHTTP é o GET /v1/painel/pendencias-equipe (spec 096).
+// pendenciasEquipeHTTP é o GET /v1/painel/pendencias-equipe (spec 096 e 097: só a pessoa logada).
 func pendenciasEquipeHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
