@@ -1351,6 +1351,7 @@ type Informe struct {
 	CriadoEm          pgtype.Timestamptz
 	EncerradoEm       pgtype.Timestamptz
 	EncerradoPor      pgtype.UUID
+	Prioridade        string
 }
 
 type ItensBarema struct {

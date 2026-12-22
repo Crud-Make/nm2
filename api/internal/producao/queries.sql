@@ -235,6 +235,19 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND tipo = 'peticao' AND status = 'finaliz
 GROUP BY autor_id
 ORDER BY total DESC, autor_id;
 
+-- Spec 095, ranking da semana do Meu Painel: petições finalizadas no intervalo, por autor. A tabela não guarda a hora
+-- da finalização; vale a última gravação (atualizado_em), que é quando a peça virou finalizada (ou protocolada, que
+-- também já foi finalizada). Usa o índice (tenant_id, tipo, atualizado_em).
+
+-- name: PeticoesFinalizadasNoPeriodo :many
+SELECT autor_id::uuid AS autor_id, count(*) AS total
+FROM documentos_producao
+WHERE tenant_id = sqlc.arg(tenant_id) AND tipo = 'peticao' AND status IN ('finalizado', 'protocolada')
+  AND autor_id IS NOT NULL
+  AND atualizado_em >= sqlc.arg(de)::timestamptz AND atualizado_em < sqlc.arg(ate)::timestamptz
+GROUP BY autor_id
+ORDER BY total DESC, autor_id;
+
 -- Spec 042 cenário 8 / 034 cenário 25, "Em produção" do painel de processos: peça em rascunho começada de uma
 -- movimentação. Fica aqui, no dono da tabela; o painel do `processo` recebe a contagem por função (decisão 003).
 

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
@@ -7,66 +7,51 @@ import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { usePainelJuridico, type PainelJuridico as Dados } from "../api/juridico";
 import { diaEmSaoPaulo } from "../formatacao";
 import { InformeDaEquipe } from "./informe-da-equipe";
-import { ProximaAudienciaCard } from "./proxima-audiencia";
-import { BomDiaDoCaco } from "./bom-dia";
-import { ResumoDoDiaCartao } from "./resumo-do-dia";
-import { SaudacaoDoPainel } from "./saudacao";
-import { AbaGeral } from "./juridico-geral";
-import { AbaProdutividade } from "./juridico-produtividade";
 import { ListaDeTarefas, type FiltroDaLista } from "./juridico-tarefas";
-import { QuadrosDaSemana } from "./semana/quadros-da-semana";
+import { LembretesCard } from "./lembretes";
+import { PendenciasEPrazos } from "./pendencias-e-prazos";
+import { Quadro } from "./quadro";
+import { RankingDaSemana } from "./ranking-da-semana";
+import { SaudacaoDoPainel } from "./saudacao";
 
-type Aba = "visao-geral" | "lista" | "produtividade";
-const ABAS: [Aba, string][] = [
-  ["visao-geral", "Visão Geral"],
-  ["lista", "Lista"],
-  ["produtividade", "Produtividade"],
-];
-
-function Abas({ aba, aoMudar }: { aba: Aba; aoMudar: (aba: Aba) => void }) {
+// "Ver todas as tarefas": a lista com filtro, busca, área e as ações de concluir
+function TodasAsTarefas(p: { tarefas: Dados["tarefas"]; aoFechar: () => void }) {
+  const [filtro, setFiltro] = useState<FiltroDaLista>("pendentes");
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => ref.current?.scrollIntoView?.({ behavior: "smooth", block: "start" }), []);
   return (
-    <div role="tablist" className="inline-flex rounded-lg border bg-muted/40 p-0.5">
-      {ABAS.map(([valor, rotulo]) => (
-        <Button
-          key={valor}
-          role="tab"
-          variante={valor === aba ? "contorno" : "fantasma"}
-          className="h-7 px-3 text-xs"
-          aria-selected={valor === aba}
-          onClick={() => aoMudar(valor)}
-        >
-          {rotulo}
-        </Button>
-      ))}
+    <div ref={ref}>
+      <Quadro
+        titulo="Todas as tarefas"
+        detalhe={`${p.tarefas.length} no total`}
+        acao={
+          <Button variante="contorno" className="h-8 px-3 text-xs" onClick={p.aoFechar}>
+            Fechar lista
+          </Button>
+        }
+      >
+        <ListaDeTarefas tarefas={p.tarefas} filtro={filtro} aoFiltrar={setFiltro} />
+      </Quadro>
     </div>
   );
 }
 
-function Corpo({ dados, admin }: { dados: Dados; admin: boolean }) {
-  const [aba, setAba] = useState<Aba>("visao-geral");
-  const [filtro, setFiltro] = useState<FiltroDaLista>("todas");
+function Corpo({ dados, admin, hoje }: { dados: Dados; admin: boolean; hoje: string }) {
+  const [lista, setLista] = useState(false);
   return (
     <>
-      {admin && <BomDiaDoCaco />}
       <InformeDaEquipe admin={admin} />
-      <QuadrosDaSemana />
-      <ProximaAudienciaCard />
-      {!admin && <ResumoDoDiaCartao />}
-      <Abas aba={aba} aoMudar={setAba} />
-      {aba === "visao-geral" && (
-        <AbaGeral
+      <div className="grid items-stretch gap-4 lg:grid-cols-2">
+        <PendenciasEPrazos
           dados={dados}
           admin={admin}
-          irParaLista={(f) => {
-            setFiltro(f);
-            setAba("lista");
-          }}
+          hoje={hoje}
+          aoVerTodas={() => setLista(true)}
         />
-      )}
-      {aba === "lista" && (
-        <ListaDeTarefas tarefas={dados.tarefas} filtro={filtro} aoFiltrar={setFiltro} />
-      )}
-      {aba === "produtividade" && <AbaProdutividade dados={dados.produtividade} admin={admin} />}
+        <RankingDaSemana />
+      </div>
+      {lista && <TodasAsTarefas tarefas={dados.tarefas} aoFechar={() => setLista(false)} />}
+      <LembretesCard admin={admin} />
     </>
   );
 }
@@ -86,10 +71,24 @@ function useAtualizarAoMudar() {
       qc.getMutationCache().subscribe((ev) => {
         if (ev.type === "updated" && ev.action.type === "success") {
           void qc.invalidateQueries({ queryKey: ["painel", "juridico"] });
-          void qc.invalidateQueries({ queryKey: ["painel", "semana"] });
+          void qc.invalidateQueries({ queryKey: ["painel", "ranking-semana"] });
         }
       }),
     [qc],
+  );
+}
+
+function Esqueletos() {
+  return (
+    <Carregando rotulo="Carregando o painel">
+      <div className="space-y-4">
+        <Esqueleto className="h-40" />
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Esqueleto className="h-72" />
+          <Esqueleto className="h-72" />
+        </div>
+      </div>
+    </Carregando>
   );
 }
 
@@ -98,7 +97,7 @@ export function PainelJuridico({ admin }: { admin: boolean }) {
   const [hoje] = useState(() => diaEmSaoPaulo(new Date()));
   useAtualizarAoMudar();
   return (
-    <main className="h-full min-w-0 space-y-5 overflow-y-auto p-4">
+    <main className="h-full min-w-0 space-y-5 overflow-y-auto p-4 lg:p-6">
       <header className="flex flex-wrap items-center gap-3">
         {consulta.data !== undefined ? (
           <SaudacaoDoPainel
@@ -109,20 +108,12 @@ export function PainelJuridico({ admin }: { admin: boolean }) {
           <Esqueleto className="h-12 w-72" />
         ) : null}
         {admin && (
-          <span className="rounded-md border border-primary/40 px-2 py-0.5 text-xs text-primary">
+          <span className="ml-auto rounded-md border border-primary/40 px-2 py-0.5 text-xs text-primary">
             Visão do administrador
           </span>
         )}
       </header>
-      {consulta.isPending && (
-        <Carregando rotulo="Carregando o painel">
-          <div className="grid gap-4 sm:grid-cols-3">
-            <Esqueleto className="h-24" />
-            <Esqueleto className="h-24" />
-            <Esqueleto className="h-24" />
-          </div>
-        </Carregando>
-      )}
+      {consulta.isPending && <Esqueletos />}
       {consulta.isError && (
         <EstadoErro
           mensagem="Não deu para carregar o painel. Confira a conexão e tente de novo."
@@ -130,7 +121,7 @@ export function PainelJuridico({ admin }: { admin: boolean }) {
         />
       )}
       {consulta.data !== undefined && !consulta.isError && (
-        <Corpo dados={consulta.data} admin={admin} />
+        <Corpo dados={consulta.data} admin={admin} hoje={hoje} />
       )}
     </main>
   );

@@ -11,6 +11,53 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const alterarInforme = `-- name: AlterarInforme :one
+WITH alterado AS (
+    UPDATE informes i
+    SET texto = COALESCE($2::text, i.texto), prioridade = COALESCE($3::text, i.prioridade)
+    WHERE i.tenant_id = $1 AND i.id = $4 AND i.encerrado_em IS NULL
+    RETURNING i.id, i.texto, i.prioridade, i.autor_id, i.criado_em
+)
+SELECT a.id, a.texto, a.prioridade, COALESCE(u.nome, '')::text AS autor_nome, a.criado_em
+FROM alterado a
+LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = a.autor_id
+`
+
+type AlterarInformeParams struct {
+	TenantID   pgtype.UUID
+	Texto      pgtype.Text
+	Prioridade pgtype.Text
+	ID         pgtype.UUID
+}
+
+type AlterarInformeRow struct {
+	ID         pgtype.UUID
+	Texto      string
+	Prioridade string
+	AutorNome  string
+	CriadoEm   pgtype.Timestamptz
+}
+
+// Spec 095: update condicional do texto e/ou da prioridade (nulo mantém); encerrado, inexistente ou de outro tenant
+// não traz linha (404).
+func (q *Queries) AlterarInforme(ctx context.Context, arg AlterarInformeParams) (AlterarInformeRow, error) {
+	row := q.db.QueryRow(ctx, alterarInforme,
+		arg.TenantID,
+		arg.Texto,
+		arg.Prioridade,
+		arg.ID,
+	)
+	var i AlterarInformeRow
+	err := row.Scan(
+		&i.ID,
+		&i.Texto,
+		&i.Prioridade,
+		&i.AutorNome,
+		&i.CriadoEm,
+	)
+	return i, err
+}
+
 const alvoDaMeta = `-- name: AlvoDaMeta :one
 SELECT valor_alvo_centavos
 FROM metas_financeiras
@@ -138,13 +185,13 @@ func (q *Queries) ContarComprovantes(ctx context.Context, arg ContarComprovantes
 
 const criarInforme = `-- name: CriarInforme :one
 WITH novo AS (
-    INSERT INTO informes (tenant_id, texto, autor_id, chave_idempotencia)
-    VALUES ($1, $2, $3, $4)
+    INSERT INTO informes (tenant_id, texto, prioridade, autor_id, chave_idempotencia)
+    VALUES ($1, $2, $3, $4, $5)
     ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL
         DO UPDATE SET chave_idempotencia = EXCLUDED.chave_idempotencia
-    RETURNING id, texto, autor_id, criado_em
+    RETURNING id, texto, prioridade, autor_id, criado_em
 )
-SELECT n.id, n.texto, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
+SELECT n.id, n.texto, n.prioridade, COALESCE(u.nome, '')::text AS autor_nome, n.criado_em
 FROM novo n
 LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = n.autor_id
 `
@@ -152,15 +199,17 @@ LEFT JOIN usuarios u ON u.tenant_id = $1 AND u.id = n.autor_id
 type CriarInformeParams struct {
 	TenantID          pgtype.UUID
 	Texto             string
+	Prioridade        string
 	AutorID           pgtype.UUID
 	ChaveIdempotencia pgtype.UUID
 }
 
 type CriarInformeRow struct {
-	ID        pgtype.UUID
-	Texto     string
-	AutorNome string
-	CriadoEm  pgtype.Timestamptz
+	ID         pgtype.UUID
+	Texto      string
+	Prioridade string
+	AutorNome  string
+	CriadoEm   pgtype.Timestamptz
 }
 
 // Critério 2: repetir a Idempotency-Key devolve o existente; o DO UPDATE sem mudança existe só para o RETURNING
@@ -169,6 +218,7 @@ func (q *Queries) CriarInforme(ctx context.Context, arg CriarInformeParams) (Cri
 	row := q.db.QueryRow(ctx, criarInforme,
 		arg.TenantID,
 		arg.Texto,
+		arg.Prioridade,
 		arg.AutorID,
 		arg.ChaveIdempotencia,
 	)
@@ -176,6 +226,7 @@ func (q *Queries) CriarInforme(ctx context.Context, arg CriarInformeParams) (Cri
 	err := row.Scan(
 		&i.ID,
 		&i.Texto,
+		&i.Prioridade,
 		&i.AutorNome,
 		&i.CriadoEm,
 	)
@@ -333,23 +384,26 @@ func (q *Queries) LerBomDia(ctx context.Context, arg LerBomDiaParams) (BomDium, 
 
 const listarInformesAtivos = `-- name: ListarInformesAtivos :many
 
-SELECT i.id, i.texto, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
+SELECT i.id, i.texto, i.prioridade, COALESCE(u.nome, '')::text AS autor_nome, i.criado_em
 FROM informes i
 LEFT JOIN usuarios u ON u.tenant_id = i.tenant_id AND u.id = i.autor_id
 WHERE i.tenant_id = $1 AND i.encerrado_em IS NULL
-ORDER BY i.criado_em DESC
-LIMIT 3
+ORDER BY array_position(ARRAY['extremamente_urgente', 'urgente', 'normal', 'pode_esperar']::text[], i.prioridade),
+         i.criado_em DESC, i.id DESC
+LIMIT 12
 `
 
 type ListarInformesAtivosRow struct {
-	ID        pgtype.UUID
-	Texto     string
-	AutorNome string
-	CriadoEm  pgtype.Timestamptz
+	ID         pgtype.UUID
+	Texto      string
+	Prioridade string
+	AutorNome  string
+	CriadoEm   pgtype.Timestamptz
 }
 
 // Spec 088 (informe da equipe). Todas filtram tenant_id.
-// Critérios 1 e 3: os ativos, mais recente primeiro, até 3; autor apagado vem com nome vazio.
+// Spec 095: os ativos por prioridade (extremamente urgente primeiro) e depois o mais recente, até 12; autor apagado
+// vem com nome vazio.
 func (q *Queries) ListarInformesAtivos(ctx context.Context, tenantID pgtype.UUID) ([]ListarInformesAtivosRow, error) {
 	rows, err := q.db.Query(ctx, listarInformesAtivos, tenantID)
 	if err != nil {
@@ -362,6 +416,7 @@ func (q *Queries) ListarInformesAtivos(ctx context.Context, tenantID pgtype.UUID
 		if err := rows.Scan(
 			&i.ID,
 			&i.Texto,
+			&i.Prioridade,
 			&i.AutorNome,
 			&i.CriadoEm,
 		); err != nil {
@@ -1010,6 +1065,41 @@ func (q *Queries) SemanaTarefas(ctx context.Context, arg SemanaTarefasParams) ([
 			&i.Atrasada,
 			&i.ResponsavelNome,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const usuariosAtivosPorID = `-- name: UsuariosAtivosPorID :many
+SELECT id, nome FROM usuarios WHERE tenant_id = $1 AND ativo AND id = ANY($2::uuid[])
+`
+
+type UsuariosAtivosPorIDParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type UsuariosAtivosPorIDRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 095 (ranking da semana): nome de quem ainda entra no sistema, entre os ids que pontuaram.
+func (q *Queries) UsuariosAtivosPorID(ctx context.Context, arg UsuariosAtivosPorIDParams) ([]UsuariosAtivosPorIDRow, error) {
+	rows, err := q.db.Query(ctx, usuariosAtivosPorID, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []UsuariosAtivosPorIDRow
+	for rows.Next() {
+		var i UsuariosAtivosPorIDRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
