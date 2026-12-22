@@ -21,7 +21,8 @@ const CHIP =
 // opcional: o processo do cálculo, para depois anexar o arquivo na pasta do cliente
 export function SeletorDeProcesso({ vinculo, aoEscolher, area }: Props) {
   const [busca, setBusca] = useState("");
-  if (vinculo !== null) return <Escolhido vinculo={vinculo} area={area} aoTirar={() => aoEscolher(null)} />;
+  if (vinculo !== null)
+    return <Escolhido vinculo={vinculo} area={area} aoTirar={() => aoEscolher(null)} />;
   return (
     <div className="space-y-2">
       <Label htmlFor="calculo-processo" className="sr-only">

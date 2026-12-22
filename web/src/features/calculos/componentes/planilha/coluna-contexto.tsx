@@ -34,6 +34,7 @@ export function ColunaContexto({ p, catalogo, grupos }: Props) {
         </h2>
       </div>
       <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5">
+        <IndicesDesatualizados catalogo={catalogo} />
         <Bloco icone="familia" titulo="Vincular cliente / processo">
           <SeletorDeProcesso vinculo={p.vinculo} aoEscolher={p.setVinculo} area={area} />
         </Bloco>
@@ -44,7 +45,6 @@ export function ColunaContexto({ p, catalogo, grupos }: Props) {
         )}
         {grupos.configuracoes.length > 0 && (
           <Bloco icone="ajustes" titulo="Configurações do cálculo">
-            <IndicesDesatualizados catalogo={catalogo} />
             <Campos campos={grupos.configuracoes} p={p} />
           </Bloco>
         )}
@@ -56,7 +56,15 @@ export function ColunaContexto({ p, catalogo, grupos }: Props) {
   );
 }
 
-function Bloco({ icone, titulo, children }: { icone: NomeDoIcone; titulo: string; children: ReactNode }) {
+function Bloco({
+  icone,
+  titulo,
+  children,
+}: {
+  icone: NomeDoIcone;
+  titulo: string;
+  children: ReactNode;
+}) {
   return (
     <section aria-label={titulo} className={cn(BLOCO_DA_COLUNA, "space-y-3 p-4")}>
       <h3 className="flex items-center gap-2 text-sm font-semibold text-foreground">

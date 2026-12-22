@@ -31,7 +31,13 @@ export function TelaDeCalculos() {
   );
 }
 
-function OutraFerramenta({ ferramenta, aoVoltar }: { ferramenta: Ferramenta; aoVoltar: () => void }) {
+function OutraFerramenta({
+  ferramenta,
+  aoVoltar,
+}: {
+  ferramenta: Ferramenta;
+  aoVoltar: () => void;
+}) {
   return (
     <div className="calculos mx-auto max-w-6xl min-w-0 space-y-4 p-4 md:px-6 md:py-5">
       <button
