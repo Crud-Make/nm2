@@ -47,6 +47,10 @@ LEFT JOIN usuarios u ON u.tenant_id = @tenant_id AND u.id = a.autor_id;
 -- Spec 095 (ranking da semana): nome de quem ainda entra no sistema, entre os ids que pontuaram.
 SELECT id, nome FROM usuarios WHERE tenant_id = @tenant_id AND ativo AND id = ANY(@ids::uuid[]);
 
+-- name: UsuariosAtivos :many
+-- Spec 096 (pendências por pessoa): toda a equipe que ainda entra no sistema, para o admin ver cada linha.
+SELECT id, nome FROM usuarios WHERE tenant_id = @tenant_id AND ativo ORDER BY nome, id LIMIT 200;
+
 -- Spec 049-C. Todas filtram tenant_id.
 
 -- name: ListarLembretesPara :many

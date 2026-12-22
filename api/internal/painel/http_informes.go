@@ -24,8 +24,8 @@ const (
 	msgInformeNaoEncontrado = "Informe não encontrado"
 )
 
-// RotasInformes entrega o quadro de informes (spec 088 e 095) e o ranking da semana (095), com sessão, papel e limite
-// do contrato.
+// RotasInformes entrega o quadro de informes (spec 088 e 095), o ranking da semana (095) e as pendências por pessoa
+// (096), com sessão, papel e limite do contrato.
 func RotasInformes(v sessao.Validador, b Banco) []rota.Rota {
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/informes",
@@ -38,6 +38,8 @@ func RotasInformes(v sessao.Validador, b Banco) []rota.Rota {
 			Handler: sessao.Proteger(v, sessao.Admin, limite.Novo(30, time.Minute), encerrarInformeHTTP(b))},
 		{Metodo: http.MethodGet, Caminho: "/v1/painel/ranking-semana",
 			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), rankingHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/painel/pendencias-equipe",
+			Handler: sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), pendenciasEquipeHTTP(b))},
 	}
 }
 
@@ -139,6 +141,20 @@ func rankingHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		responderJSON(w, r, http.StatusOK, rk)
+	}
+}
+
+// pendenciasEquipeHTTP é o GET /v1/painel/pendencias-equipe (spec 096).
+func pendenciasEquipeHTTP(b Banco) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		quem, _ := sessao.Ler(r.Context())
+		p, err := VerPendenciasDaEquipe(r.Context(), b, quem, time.Now())
+		if err != nil {
+			slog.ErrorContext(r.Context(), "painel: pendências da equipe", "erro", err)
+			sessao.Problema(w, http.StatusServiceUnavailable, "Não foi possível carregar as pendências agora")
+			return
+		}
+		responderJSON(w, r, http.StatusOK, p)
 	}
 }
 
