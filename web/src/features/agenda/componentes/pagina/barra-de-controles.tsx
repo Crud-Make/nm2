@@ -47,7 +47,7 @@ export function BarraDeControles({ visao, data, filtros, aoMudarVisao, aoAndar, 
               type="button"
               aria-pressed={visao === v}
               onClick={() => aoMudarVisao(v)}
-              className={cn("rounded-md px-3 py-1 text-sm", visao === v ? "bg-muted font-medium" : "text-texto-2")}
+              className={cn("h-7 rounded-md px-2.5 text-[13px]", visao === v ? "bg-muted font-medium" : "text-texto-2")}
             >
               {rotulo}
             </button>

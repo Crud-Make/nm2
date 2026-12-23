@@ -14,7 +14,13 @@ import { VisaoSemana } from "./visao-semana";
 
 type Formulario = { evento?: Evento; inicioSugerido?: Date } | null;
 
-export function PaginaDaAgenda({ admin, euId }: { admin: boolean; euId: string }) {
+export function PaginaDaAgenda({
+  admin,
+  euId,
+}: {
+  admin: boolean;
+  euId: string;
+}) {
   const [visao, setVisao] = useState<Visao>("semana");
   const [data, setData] = useState(() => new Date());
   const [filtros, setFiltros] = useState<Filtros>({});
@@ -26,20 +32,24 @@ export function PaginaDaAgenda({ admin, euId }: { admin: boolean; euId: string }
   const criar = (inicioSugerido: Date) => setFormulario({ inicioSugerido });
 
   return (
-    <div className="flex h-full min-h-[34rem] min-w-0 flex-col gap-3">
-      <h1 className="text-xl font-semibold">Agenda</h1>
-      <BarraDeControles
-        visao={visao}
-        data={data}
-        filtros={filtros}
-        aoMudarVisao={setVisao}
-        aoAndar={(s) => setData((d) => andar(visao, d, s))}
-        aoHoje={() => setData(new Date())}
-        aoFiltrar={setFiltros}
-        aoNovo={() => criar(new Date())}
-        admin={admin}
-        euId={euId}
-      />
+    <div className="flex h-full min-h-[34rem] min-w-0 flex-col gap-2 px-4 pt-3 pb-4">
+      <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
+        <h1 className="text-xl leading-8 font-semibold">Agenda</h1>
+        <div className="min-w-0 flex-1">
+          <BarraDeControles
+            visao={visao}
+            data={data}
+            filtros={filtros}
+            aoMudarVisao={setVisao}
+            aoAndar={(s) => setData((d) => andar(visao, d, s))}
+            aoHoje={() => setData(new Date())}
+            aoFiltrar={setFiltros}
+            aoNovo={() => criar(new Date())}
+            admin={admin}
+            euId={euId}
+          />
+        </div>
+      </div>
       <FaixaDeNumeros />
       <div className="min-h-0 flex-1 overflow-y-auto">
         {eventos.isPending ? (
@@ -47,14 +57,33 @@ export function PaginaDaAgenda({ admin, euId }: { admin: boolean; euId: string }
             <Esqueleto className="h-full min-h-96" />
           </Carregando>
         ) : eventos.isError ? (
-          <EstadoErro mensagem="Não foi possível carregar a agenda" aoTentar={() => void eventos.refetch()} />
+          <EstadoErro
+            mensagem="Não foi possível carregar a agenda"
+            aoTentar={() => void eventos.refetch()}
+          />
         ) : visao === "semana" ? (
-          <VisaoSemana inicio={de} eventos={eventos.data} aoAbrir={abrirEvento} aoCriar={criar} />
+          <VisaoSemana
+            inicio={de}
+            eventos={eventos.data}
+            aoAbrir={abrirEvento}
+            aoCriar={criar}
+          />
         ) : visao === "mes" ? (
-          <VisaoMes data={data} eventos={eventos.data} aoAbrir={abrirEvento} aoCriar={criar} />
+          <VisaoMes
+            data={data}
+            eventos={eventos.data}
+            aoAbrir={abrirEvento}
+            aoCriar={criar}
+          />
         ) : eventos.data.length === 0 ? (
           <EstadoVazio titulo="Nada marcado neste período">
-            <Button variante="contorno" className="mt-2 h-8" onClick={() => criar(new Date())}>Novo evento</Button>
+            <Button
+              variante="contorno"
+              className="mt-2 h-8"
+              onClick={() => criar(new Date())}
+            >
+              Novo evento
+            </Button>
           </EstadoVazio>
         ) : (
           <VisaoLista eventos={eventos.data} aoAbrir={abrirEvento} />

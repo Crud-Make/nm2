@@ -4,7 +4,7 @@ import { diaDaSemana, mesmoDia, somarDias } from "./datas";
 
 const PRIMEIRA = 8;
 const HORAS = Array.from({ length: 13 }, (_, i) => i + PRIMEIRA); // 8h às 20h, como no NM ONE
-const ALTURA_DA_HORA = 60;
+const ALTURA_DA_HORA = 44; // spec 098: 8h às 20h cabem em 1366×768 sem rolar
 
 interface Props {
   inicio: Date;
@@ -16,7 +16,7 @@ interface Props {
 function posicao(evento: Evento) {
   const data = new Date(evento.inicio ?? "");
   const topo = (data.getHours() - PRIMEIRA + data.getMinutes() / 60) * ALTURA_DA_HORA;
-  const altura = Math.max(((evento.duracaoMin ?? 30) / 60) * ALTURA_DA_HORA, 24);
+  const altura = Math.max(((evento.duracaoMin ?? 30) / 60) * ALTURA_DA_HORA, 20);
   return { top: Math.max(topo, 0), height: altura };
 }
 
@@ -28,7 +28,7 @@ export function VisaoSemana({ inicio, eventos, aoAbrir, aoCriar }: Props) {
       <div className="sticky top-0 z-10 grid grid-cols-[3.5rem_repeat(7,1fr)] border-b bg-background">
         <span />
         {dias.map((dia) => (
-          <div key={dia.toISOString()} className="py-2 text-center text-xs">
+          <div key={dia.toISOString()} className="py-1.5 text-center text-xs">
             <span className="text-muted-foreground">{diaDaSemana.format(dia).replace(".", "")}</span>{" "}
             <span className={mesmoDia(dia, hoje) ? "font-semibold text-primary" : "font-medium"}>
               {dia.getDate()}
@@ -39,7 +39,7 @@ export function VisaoSemana({ inicio, eventos, aoAbrir, aoCriar }: Props) {
       <div className="grid grid-cols-[3.5rem_repeat(7,1fr)]">
         <div>
           {HORAS.map((h) => (
-            <div key={h} className="h-[60px] pt-1 pr-2 text-right text-xs text-muted-foreground tabular-nums">
+            <div key={h} className="h-[44px] pt-0.5 pr-2 text-right text-[11px] text-muted-foreground tabular-nums">
               {h}:00
             </div>
           ))}
@@ -55,7 +55,7 @@ export function VisaoSemana({ inicio, eventos, aoAbrir, aoCriar }: Props) {
                     type="button"
                     aria-label={`Novo evento ${slot.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`}
                     onClick={() => aoCriar(slot)}
-                    className={`block h-[30px] w-full hover:bg-pairar ${m === 30 ? "border-b" : ""}`}
+                    className={`block h-[22px] w-full hover:bg-pairar ${m === 30 ? "border-b" : ""}`}
                   />
                 );
               }),

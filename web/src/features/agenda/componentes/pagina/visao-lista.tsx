@@ -14,13 +14,13 @@ export function VisaoLista({ eventos, aoAbrir }: Props) {
     porDia.set(dia, [...(porDia.get(dia) ?? []), e]);
   }
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {[...porDia].map(([dia, doDia]) => (
         <section key={dia}>
           <h3 className="mb-1 text-sm font-medium first-letter:uppercase">{diaCompleto.format(dia)}</h3>
           <div className="space-y-1">
             {doDia.map((e) => (
-              <CartaoDoEvento key={e.id} evento={e} aoAbrir={aoAbrir} className="py-1.5 text-sm" />
+              <CartaoDoEvento key={e.id} evento={e} aoAbrir={aoAbrir} className="py-1 text-[13px]" />
             ))}
           </div>
         </section>

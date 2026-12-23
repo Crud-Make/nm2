@@ -27,14 +27,14 @@ export function VisaoMes({ data, eventos, aoAbrir, aoCriar }: Props) {
         return (
           <div
             key={dia.toISOString()}
-            className={cn("min-h-24 border-b border-l p-1", dia.getMonth() !== data.getMonth() && "bg-muted/40")}
+            className={cn("min-h-20 border-b border-l p-1", dia.getMonth() !== data.getMonth() && "bg-muted/40")}
           >
             <button
               type="button"
               aria-label={`Novo evento em ${dia.toLocaleDateString("pt-BR")}`}
               onClick={() => aoCriar(dia)}
               className={cn(
-                "mb-1 rounded px-1 text-xs tabular-nums hover:bg-pairar",
+                "mb-0.5 rounded px-1 text-xs tabular-nums hover:bg-pairar",
                 mesmoDia(dia, hoje) && "font-semibold text-primary",
               )}
             >
@@ -42,7 +42,12 @@ export function VisaoMes({ data, eventos, aoAbrir, aoCriar }: Props) {
             </button>
             <div className="space-y-0.5">
               {doDia.map((e) => (
-                <CartaoDoEvento key={e.id} evento={e} aoAbrir={aoAbrir} />
+                <CartaoDoEvento
+                  key={e.id}
+                  evento={e}
+                  aoAbrir={aoAbrir}
+                  className="truncate leading-[18px] whitespace-nowrap"
+                />
               ))}
             </div>
           </div>
