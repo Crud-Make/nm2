@@ -23,9 +23,12 @@ interface Props {
   aoMudar: (parte: Partial<Filtros>) => void;
 }
 
+// o seletor do formulário ocupa a linha toda; no filtro ele tem largura fixa
+const FILTRO = `${SELETOR.replace("w-full", "w-[190px]")} shrink-0`;
+
 export function FiltrosDeRecebimentos({ filtros, aoMudar }: Props) {
   return (
-    <div className="flex flex-wrap gap-3 print:hidden">
+    <div className="flex flex-wrap gap-2 print:hidden">
       <Busca valor={filtros.busca} aoMudar={(busca) => aoMudar({ busca })} />
       <SeletorDeTipo
         tipo={filtros.tipo}
@@ -37,6 +40,7 @@ export function FiltrosDeRecebimentos({ filtros, aoMudar }: Props) {
       />
       <Button
         variante={filtros.somenteAtrasados ? "padrao" : "contorno"}
+        className="h-8 text-[13px]"
         aria-pressed={filtros.somenteAtrasados}
         onClick={() => aoMudar({ somenteAtrasados: !filtros.somenteAtrasados })}
       >
@@ -48,13 +52,15 @@ export function FiltrosDeRecebimentos({ filtros, aoMudar }: Props) {
 
 function Busca(p: { valor: string; aoMudar: (valor: string) => void }) {
   return (
-    <Input
-      aria-label="Buscar por cliente, NB ou processo"
-      placeholder="Buscar por cliente, NB ou processo..."
-      className="min-w-[220px] flex-1"
-      value={p.valor}
-      onChange={(evento) => p.aoMudar(evento.target.value)}
-    />
+    <div className="min-w-[220px] flex-1">
+      <Input
+        aria-label="Buscar por cliente, NB ou processo"
+        placeholder="Buscar por cliente, NB ou processo..."
+        className="h-8 text-[13px]"
+        value={p.valor}
+        onChange={(evento) => p.aoMudar(evento.target.value)}
+      />
+    </div>
   );
 }
 
@@ -65,7 +71,7 @@ function SeletorDeTipo(p: {
   return (
     <select
       aria-label="Tipo"
-      className={`${SELETOR} w-[190px] shrink-0`}
+      className={FILTRO}
       value={p.tipo}
       onChange={(evento) => p.aoMudar(tipoDe(evento.target.value))}
     >
@@ -86,7 +92,7 @@ function SeletorDeColaborador(p: {
   return (
     <select
       aria-label="Colaborador"
-      className={`${SELETOR} w-[190px] shrink-0`}
+      className={FILTRO}
       value={p.id}
       onChange={(evento) => p.aoMudar(evento.target.value)}
     >

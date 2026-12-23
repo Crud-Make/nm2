@@ -6,12 +6,12 @@ export function ValorPorColaborador({
   itens: { nome: string; valor: number }[];
 }) {
   return (
-    <section className="space-y-2 border-t border-border pt-4">
-      <h2 className="text-sm font-medium">Valor por colaborador</h2>
+    <section className="min-w-0 space-y-2 rounded-md border p-3">
+      <h2 className="text-sm font-semibold">Valor por colaborador</h2>
       {itens.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum registro ainda.</p>
       ) : (
-        <ul className="space-y-1 text-sm">
+        <ul className="space-y-0.5 text-[13px]">
           {itens.map((item) => (
             <li
               key={item.nome}

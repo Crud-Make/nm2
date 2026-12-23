@@ -55,7 +55,7 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes, reunioes, conta
     return <Falha aoTentar={() => void quadro.refetch()} />;
   }
   return (
-    <main className="flex h-full min-w-0 flex-col gap-4 overflow-auto p-4">
+    <main className="flex h-full min-w-0 flex-col gap-3 overflow-auto px-4 py-3">
       <Topo
         busca={busca}
         aoBuscar={setBusca}
@@ -214,12 +214,12 @@ function Cabecalho(p: {
 }) {
   const { busca, aoBuscar } = p;
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <h1 className="text-lg font-semibold">Funil de Vendas</h1>
+    <div className="flex flex-wrap items-center gap-2">
+      <h1 className="mr-1 text-xl font-semibold">Funil de Vendas</h1>
       <div className="relative w-full sm:w-64">
         <Icone
           nome="busca"
-          className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
         />
         <Input
           name="busca"
@@ -228,13 +228,13 @@ function Cabecalho(p: {
           value={busca}
           autoComplete="off"
           onChange={(evento) => aoBuscar(evento.target.value.slice(0, 100))}
-          className="h-9 pl-9"
+          className="h-8 pl-8 text-[13px]"
         />
       </div>
-      <Button variante="contorno" onClick={p.aoEtapas}>
+      <Button variante="contorno" className="h-8 text-[13px]" onClick={p.aoEtapas}>
         Etapas
       </Button>
-      <Button variante="contorno" onClick={p.aoPlaybooks}>
+      <Button variante="contorno" className="h-8 text-[13px]" onClick={p.aoPlaybooks}>
         Playbooks
       </Button>
     </div>

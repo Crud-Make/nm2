@@ -7,8 +7,8 @@ export function FaixaDeDistribuicao({ colunas }: { colunas: ColunaFunil[] }) {
     colunas.reduce((soma, coluna) => soma + coluna.total, 0),
   );
   return (
-    <div className="space-y-2" aria-label="Distribuição do funil">
-      <div className="flex h-2 gap-px overflow-hidden rounded-full bg-muted">
+    <div className="space-y-1.5" aria-label="Distribuição do funil">
+      <div className="flex h-1.5 gap-px overflow-hidden rounded-full bg-muted">
         {colunas.map((coluna, indice) =>
           coluna.total === 0 ? null : (
             <div
@@ -29,7 +29,7 @@ export function FaixaDeDistribuicao({ colunas }: { colunas: ColunaFunil[] }) {
 
 function Legenda({ colunas }: { colunas: ColunaFunil[] }) {
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1.5">
+    <div className="flex flex-wrap gap-x-4 gap-y-1">
       {colunas.map((coluna, indice) => (
         <span
           key={coluna.etapa.id}

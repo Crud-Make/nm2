@@ -8,9 +8,9 @@ export function SerieDoPainel({ serie }: { serie: PontoDaSerie[] }) {
     return <p className="text-sm text-muted-foreground">Sem períodos anteriores para comparar.</p>;
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <GraficoDeDesempenho serie={serie} />
-      <table className="w-full text-sm">
+      <table className="w-full text-[13px]">
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted-foreground">
             <th className="py-1 font-normal">Período</th>
@@ -21,11 +21,11 @@ export function SerieDoPainel({ serie }: { serie: PontoDaSerie[] }) {
         <tbody>
           {serie.map((p) => (
             <tr key={p.inicio} className="border-b border-border last:border-b-0">
-              <td className="py-1.5 tabular-nums">
+              <td className="py-1 tabular-nums">
                 {dataBr(p.inicio)} a {dataBr(p.fim)}
               </td>
-              <td className="py-1.5 text-right tabular-nums">{dinheiro(p.entrouCentavos)}</td>
-              <td className="py-1.5 text-right text-muted-foreground tabular-nums">
+              <td className="py-1 text-right tabular-nums">{dinheiro(p.entrouCentavos)}</td>
+              <td className="py-1 text-right text-muted-foreground tabular-nums">
                 {dinheiro(p.previstoCentavos)}
               </td>
             </tr>

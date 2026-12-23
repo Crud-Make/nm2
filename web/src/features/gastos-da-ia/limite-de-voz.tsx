@@ -25,7 +25,7 @@ function Form({ gasto, limite }: { gasto: number; limite: number }) {
     if (valor.trim() !== "" && Number.isFinite(n) && n >= 0 && n <= 10000) definir.mutate(n);
   };
   return (
-    <section className="space-y-2">
+    <section className="space-y-1.5 border-t pt-3">
       <h2 className="text-sm font-semibold">Voz ao vivo</h2>
       <p className="text-sm tabular-nums">
         Hoje: {dolar(gasto)} de {limite > 0 ? dolar(limite) : "sem limite"}
@@ -33,9 +33,9 @@ function Form({ gasto, limite }: { gasto: number; limite: number }) {
       <form onSubmit={salvar} className="flex flex-wrap items-end gap-2">
         <div className="space-y-1">
           <Label htmlFor="limite-voz">Limite diário de voz (US$, 0 = sem limite)</Label>
-          <Input id="limite-voz" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="h-9 w-36" />
+          <Input id="limite-voz" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} className="h-8 w-36" />
         </div>
-        <Button type="submit" disabled={definir.isPending}>
+        <Button type="submit" className="h-8 text-[13px]" disabled={definir.isPending}>
           {definir.isPending ? "Salvando…" : "Salvar limite"}
         </Button>
         <span role="status" className="text-xs text-muted-foreground">

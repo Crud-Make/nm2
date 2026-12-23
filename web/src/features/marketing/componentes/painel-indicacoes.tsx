@@ -8,7 +8,7 @@ function Linha({ i, aoAbrir }: { i: Indicador; aoAbrir?: (contatoId: string) => 
   // indicador só com nome livre não abre nada (spec 037-C)
   const abre = aoAbrir !== undefined && id !== undefined && id !== null;
   return (
-    <li className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
+    <li className="flex flex-wrap items-center justify-between gap-2 px-3 py-1.5">
       <div className="min-w-0">
         {abre ? (
           <button
@@ -55,9 +55,9 @@ export function PainelIndicacoes(p: { aoAbrirContato?: (contatoId: string) => vo
   }
   return (
     <section className="space-y-2">
-      <h2 className="text-sm font-medium">Quem indica o escritório</h2>
+      <h2 className="text-sm font-semibold">Quem indica o escritório</h2>
       <p className="text-xs text-muted-foreground">Último ano</p>
-      <ol className="divide-y rounded-lg border">
+      <ol className="divide-y rounded-md border">
         {ranking.data.itens.map((i) => (
           <Linha
             key={`${i.indicadorContatoId ?? i.nome}-${i.tipoIndicador}`}

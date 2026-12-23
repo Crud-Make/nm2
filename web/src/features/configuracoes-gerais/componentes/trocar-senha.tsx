@@ -61,7 +61,7 @@ export function TrocarSenha() {
     </div>
   );
   return (
-    <form onSubmit={aoEnviar} className="space-y-3">
+    <form onSubmit={aoEnviar} className="space-y-2">
       {campo("senha-atual", "Senha atual", atual, setAtual, "current-password")}
       {campo("senha-nova", "Nova senha", nova, setNova, "new-password")}
       {campo(

@@ -25,7 +25,7 @@ function Abas(p: { ativa: Aba; aoEscolher: (aba: Aba) => void }) {
           role="tab"
           aria-selected={p.ativa === aba.id}
           onClick={() => p.aoEscolher(aba.id)}
-          className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-selected:border-canal-acento aria-selected:font-medium aria-selected:text-foreground"
+          className="-mb-px border-b-2 border-transparent px-3 py-1.5 text-[13px] text-muted-foreground hover:text-foreground aria-selected:border-canal-acento aria-selected:font-medium aria-selected:text-foreground"
         >
           {aba.rotulo}
         </button>
@@ -36,14 +36,14 @@ function Abas(p: { ativa: Aba; aoEscolher: (aba: Aba) => void }) {
 
 function AvisoDaEtica() {
   return (
-    <div className="rounded-lg border bg-card p-4">
+    <div className="rounded-md border bg-card p-3">
       <p className="text-sm font-medium">Por que não existe campo de preço aqui</p>
-      <p className="mt-1.5 text-xs text-muted-foreground">
+      <p className="mt-1 text-xs text-muted-foreground">
         A publicidade da advocacia segue o Código de Ética da OAB, que trata conteúdo informativo de
         forma diferente de oferta comercial. Este módulo foi feito só para o primeiro caso — por
         isso não tem campo de valor, promoção nem resultado prometido.
       </p>
-      <p className="mt-1.5 text-xs text-muted-foreground">
+      <p className="mt-1 text-xs text-muted-foreground">
         <span className="text-foreground">A régua é sua, não do sistema.</span> Cada publicação
         passa por uma conferência antes de constar como publicada, e fica gravado quem conferiu e
         quando.
@@ -61,15 +61,17 @@ export function TelaDeMarketing(p: { euId: string; admin: boolean; painel?: Pain
   const [contato, setContato] = useState<string | null>(null);
   const Painel = p.painel;
   return (
-    <main className="min-w-0 space-y-4 p-4">
+    <main className="min-w-0 space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">Marketing e Vendas</h1>
+        <h1 className="text-xl font-semibold">Marketing e Vendas</h1>
         {aba !== "conteudo" && (
-          <Button onClick={() => setRegistrando(true)}>Registrar indicação</Button>
+          <Button className="h-8 text-[13px]" onClick={() => setRegistrando(true)}>
+            Registrar indicação
+          </Button>
         )}
       </div>
       <Abas ativa={aba} aoEscolher={setAba} />
-      <div role="tabpanel" className="space-y-4">
+      <div role="tabpanel" className="space-y-3">
         {aba === "conteudo" ? (
           <>
             <PainelConteudo euId={p.euId} admin={p.admin} />

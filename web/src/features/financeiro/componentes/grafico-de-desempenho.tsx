@@ -86,11 +86,11 @@ export function GraficoDeDesempenho({ serie }: { serie: readonly PontoDaSerie[] 
   const base = ALTURA - MARGEM.base;
   const { entrou, previsto, area } = tracados(pts, base);
   return (
-    <figure className="flex flex-col gap-2">
+    <figure className="flex flex-col gap-1">
       <Legenda />
       <svg
         viewBox={`0 0 ${LARGURA} ${ALTURA}`}
-        className="h-48 w-full"
+        className="h-32 w-full"
         role="img"
         aria-label="Entrou e previsto por período"
       >

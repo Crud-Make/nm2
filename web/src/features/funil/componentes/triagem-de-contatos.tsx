@@ -40,7 +40,7 @@ export function TriagemDeContatos({ aoVerConversa, aoAvisar }: Props) {
   const ultima = Math.max(1, Math.ceil(total / POR_PAGINA));
   if (!fila.isPlaceholderData && pagina > ultima) setPagina(ultima);
   return (
-    <section aria-label="Triagem" className="flex flex-col gap-3 rounded-lg border bg-card p-3">
+    <section aria-label="Triagem" className="flex flex-col gap-2 rounded-md border bg-card px-3 py-2">
       <Resumo total={total} aberta={aberta} aoAlternar={() => setAberta((v) => !v)} />
       {aberta && total === 0 && (
         <p className="text-sm text-muted-foreground">Ninguém esperando triagem.</p>
@@ -74,7 +74,7 @@ function Lista(p: {
   aoVerConversa: (conversaId: string) => void;
 }) {
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col gap-1">
       {p.itens.map((contato) => (
         <LinhaDoContato
           key={contato.contatoId}
@@ -121,8 +121,8 @@ function LinhaDoContato(p: {
   const nome = c.nome !== "" ? c.nome : c.telefone;
   const palpite = palpiteEmPalavras(c.palpite);
   return (
-    <li className="flex min-w-0 flex-wrap items-center gap-3 rounded-lg bg-muted/50 px-3 py-2.5">
-      <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-canal-acento-suave text-xs font-medium text-canal-acento">
+    <li className="flex min-w-0 flex-wrap items-center gap-3 rounded-md bg-muted/50 px-3 py-1.5">
+      <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-canal-acento-suave text-xs font-medium text-canal-acento">
         {iniciais(nome)}
       </span>
       <div className="min-w-0 flex-1">

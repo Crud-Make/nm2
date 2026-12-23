@@ -8,8 +8,11 @@ import { ConectarOutlook } from "./conectar-outlook";
 import { Selo } from "./selo";
 import { TrocaDeToken } from "./troca-de-token";
 
+// botão de linha: 28 px, como nas listas densas
+export const COMPACTO = "h-7 px-2.5 text-xs";
+
 export const COLUNAS =
-  "grid gap-x-6 gap-y-1 md:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_9rem_minmax(0,11rem)_10rem] md:items-center";
+  "grid gap-x-4 gap-y-1 md:grid-cols-[minmax(0,9rem)_minmax(0,1fr)_8rem_minmax(0,9rem)_minmax(10rem,auto)] md:items-center";
 
 interface Props {
   conexao: Conexao;
@@ -27,9 +30,9 @@ export function Cartao({ conexao, admin, aberto, aoAlternar, conteudo }: Props) 
   const [painel, setPainel] = useState<Painel>();
   const nome = NOMES[tipo];
   return (
-    <section aria-label={nome} className="py-4">
+    <section aria-label={nome} className="py-2">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">{nome}</h2>
+        <h2 className="text-[13px] font-semibold">{nome}</h2>
         <p className="truncate text-sm text-muted-foreground tabular-nums">
           {conta ?? "Sem conta ligada"}
         </p>
@@ -49,12 +52,12 @@ export function Cartao({ conexao, admin, aberto, aoAlternar, conteudo }: Props) 
         </div>
       </div>
       {venceEm !== undefined && situacao === "vence_logo" && (
-        <p className="mt-2 text-sm text-atencao">
+        <p className="mt-1 text-xs text-atencao">
           O token vence em {dataEHora(venceEm)}. Troque antes para o Instagram não parar.
         </p>
       )}
       <PainelAberto conexao={conexao} painel={painel} aoFechar={() => setPainel(undefined)} />
-      {aberto && <div className="mt-4 border-t pt-4">{conteudo}</div>}
+      {aberto && <div className="mt-2 border-t pt-3">{conteudo}</div>}
     </section>
   );
 }
@@ -105,14 +108,14 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
   if ((tipo === "whatsapp" || tipo === "instagram") && admin) {
     if (painel !== undefined) return null;
     return (
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2">
         {tipo === "whatsapp" && <LinkDosTemplates />}
         {tipo === "whatsapp" && (
-          <Button variante="contorno" onClick={() => aoPainel("numero")}>
+          <Button variante="contorno" className={COMPACTO} onClick={() => aoPainel("numero")}>
             Conectar número
           </Button>
         )}
-        <Button variante="contorno" onClick={() => aoPainel("token")}>
+        <Button variante="contorno" className={COMPACTO} onClick={() => aoPainel("token")}>
           Trocar token
         </Button>
       </div>
@@ -121,7 +124,7 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
   if (tipo === "whatsapp") return <LinkDosTemplates />;
   if (tipo === "outlook" && admin && situacao !== "conectado" && painel !== "outlook") {
     return (
-      <Button variante="contorno" onClick={() => aoPainel("outlook")}>
+      <Button variante="contorno" className={COMPACTO} onClick={() => aoPainel("outlook")}>
         Conectar Outlook
       </Button>
     );
@@ -129,7 +132,7 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
   if (tipo === "outlook" || (tipo === "google_agenda" && admin)) {
     const rotulo = tipo === "outlook" ? "Ver movimentações" : "Abrir agenda";
     return (
-      <Button variante="contorno" aria-expanded={aberto} onClick={() => aoAlternar(!aberto)}>
+      <Button variante="contorno" className={COMPACTO} aria-expanded={aberto} onClick={() => aoAlternar(!aberto)}>
         {aberto ? "Fechar" : rotulo}
       </Button>
     );
@@ -139,7 +142,7 @@ function Acao({ conexao, admin, aberto, painel, aoPainel, aoAlternar }: PropsDaA
 
 function LinkDosTemplates() {
   return (
-    <a href="/templates" className="text-sm font-medium text-canal-acento hover:underline">
+    <a href="/templates" className="text-xs font-medium text-canal-acento hover:underline">
       Templates
     </a>
   );
