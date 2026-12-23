@@ -27,7 +27,7 @@ export function CartaoDoLead(p: Props) {
   const dias = diasNaEtapa(p.perda?.desde ?? p.cartao.etapaDesde);
   const nome = p.cartao.nome !== "" ? p.cartao.nome : p.cartao.telefone;
   return (
-    <article aria-label={nome} className="group relative min-w-0 rounded-lg border bg-card p-2">
+    <article aria-label={nome} className="group relative min-w-0 rounded-md border bg-card px-2 py-1.5">
       <button
         type="button"
         aria-label={`Abrir painel de ${nome}`}
@@ -50,7 +50,7 @@ export function CartaoDoLead(p: Props) {
 
 function Iniciais({ nome }: { nome: string }) {
   return (
-    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-canal-acento-suave text-[10px] font-medium text-canal-acento">
+    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-canal-acento-suave text-[10px] font-medium text-canal-acento">
       {iniciais(nome)}
     </span>
   );
@@ -67,10 +67,10 @@ interface PropsDoTexto {
 function Texto(p: PropsDoTexto) {
   return (
     <div className="min-w-0 flex-1">
-      <p className="truncate text-xs font-medium" title={p.nome}>
+      <p className="truncate text-xs leading-4 font-medium" title={p.nome}>
         {p.nome}
       </p>
-      <p className="mt-0.5 flex min-w-0 items-center gap-1">
+      <p className="flex min-w-0 items-center gap-1 leading-4">
         <span
           className={cn(
             "shrink-0 text-[10px] tabular-nums",

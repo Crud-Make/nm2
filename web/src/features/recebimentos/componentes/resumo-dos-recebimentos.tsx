@@ -9,9 +9,9 @@ export function ResumoDosRecebimentos({
   return (
     <section
       aria-label="Resumo do período"
-      className="space-y-1 border-t border-border pt-4 text-sm"
+      className="space-y-1 rounded-md border p-3 text-[13px]"
     >
-      <h2 className="font-medium">Resumo do período</h2>
+      <h2 className="text-sm font-semibold">Resumo do período</h2>
       <p>
         Existem{" "}
         <strong>

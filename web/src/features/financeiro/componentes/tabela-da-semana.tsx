@@ -21,20 +21,23 @@ function Situacao({ p }: { p: Recebivel }) {
 
 function Linha({ p }: { p: Recebivel }) {
   return (
-    <tr className="border-b border-border last:border-b-0">
-      <td className="py-2 pr-3 text-xs whitespace-nowrap tabular-nums">
+    <tr className="h-8 border-b border-border last:border-b-0">
+      <td className="pr-3 text-xs whitespace-nowrap tabular-nums">
         {diaEMes(p.vencimento)}
         <span className="text-muted-foreground"> {diaDaSemana(p.vencimento)}</span>
       </td>
-      <td className="min-w-0 py-2 pr-3">
-        <p className="truncate font-medium">{p.contato.nome}</p>
-        <p className="truncate text-xs text-muted-foreground">{p.descricao}</p>
+      <td className="min-w-0 truncate pr-3" title={`${p.contato.nome} · ${p.descricao}`}>
+        <span className="font-medium">{p.contato.nome}</span>
+        <span className="text-xs text-muted-foreground">
+          {" · "}
+          <span>{p.descricao}</span>
+        </span>
       </td>
-      <td className="py-2 pr-3 text-xs text-muted-foreground tabular-nums">{p.numero}ª</td>
-      <td className="py-2 pr-3 text-right font-semibold whitespace-nowrap tabular-nums">
+      <td className="pr-3 text-xs text-muted-foreground tabular-nums">{p.numero}ª</td>
+      <td className="pr-3 text-right font-semibold whitespace-nowrap tabular-nums">
         {dinheiro(p.valorCentavos)}
       </td>
-      <td className="py-2 text-xs">
+      <td className="text-xs">
         <Situacao p={p} />
       </td>
     </tr>
@@ -44,13 +47,13 @@ function Linha({ p }: { p: Recebivel }) {
 export function TabelaDaSemana({ itens }: { itens: readonly Recebivel[] }) {
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[480px] table-fixed text-sm">
+      <table className="w-full min-w-[440px] table-fixed text-[13px]">
         <colgroup>
-          <col className="w-[76px]" />
+          <col className="w-[72px]" />
           <col />
-          <col className="w-[64px]" />
-          <col className="w-[104px]" />
-          <col className="w-[88px]" />
+          <col className="w-[52px]" />
+          <col className="w-[100px]" />
+          <col className="w-[72px]" />
         </colgroup>
         <thead>
           <tr className="border-b border-border text-left text-xs text-muted-foreground">

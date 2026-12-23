@@ -16,17 +16,19 @@ interface Props {
 export function TelaDeContatos({ busca, aoBuscar, aoAbrirConversa }: Props) {
   const { texto, setTexto, limpar } = useBuscaAdiada(busca, aoBuscar);
   return (
-    <main className="max-w-6xl space-y-4 p-4 md:px-10 md:py-8">
-      <h1 className="text-lg font-semibold">Contatos</h1>
-      <Input
-        type="search"
-        aria-label="Buscar contato"
-        placeholder="Nome ou telefone"
-        className="max-w-sm"
-        maxLength={80}
-        value={texto}
-        onChange={(e) => setTexto(e.target.value)}
-      />
+    <main className="max-w-7xl space-y-3 px-4 py-3">
+      <header className="flex flex-wrap items-center gap-3">
+        <h1 className="text-xl font-semibold">Contatos</h1>
+        <Input
+          type="search"
+          aria-label="Buscar contato"
+          placeholder="Nome ou telefone"
+          className="h-8 max-w-xs text-[13px]"
+          maxLength={80}
+          value={texto}
+          onChange={(e) => setTexto(e.target.value)}
+        />
+      </header>
       <Resultado termo={termoUtil(busca)} aoLimpar={limpar} aoAbrir={aoAbrirConversa} />
     </main>
   );

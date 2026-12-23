@@ -80,14 +80,14 @@ export function EscolhaDeAvatar({ atual, temFoto }: Props) {
   return (
     <div className="space-y-2">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-sm font-medium">Ou escolha um avatar</p>
+        <p className="text-[13px] font-medium">Ou escolha um avatar</p>
         <SemAvatar
           marcado={marcado === undefined}
           ocupado={trocar.isPending}
           aoEscolher={() => escolher(null)}
         />
       </div>
-      <div className="grid w-max grid-cols-6 gap-2.5">
+      <div className="grid w-max grid-cols-6 gap-2">
         {AVATARES.map((d) => (
           <Opcao
             key={d.id}

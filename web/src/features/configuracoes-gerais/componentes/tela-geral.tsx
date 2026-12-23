@@ -30,10 +30,10 @@ function Secao({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-4 border-b pb-6 last:border-b-0">
+    <section className="min-w-0 space-y-3 rounded-md border bg-card p-3">
       <div>
-        <h2 className="text-base font-semibold">{titulo}</h2>
-        <p className="text-sm text-muted-foreground">{descricao}</p>
+        <h2 className="text-sm font-semibold">{titulo}</h2>
+        <p className="text-xs text-muted-foreground">{descricao}</p>
       </div>
       {children}
     </section>
@@ -48,7 +48,7 @@ function Perfil({ eu }: { eu: Eu }) {
   const { nome, fotoUrl, avatar } = eu;
   return (
     <Secao titulo="Seu perfil" descricao="Foto ou avatar e nome que aparecem para a equipe.">
-      <div className="flex flex-wrap items-start gap-x-8 gap-y-5">
+      <div className="flex flex-wrap items-start gap-x-6 gap-y-3">
         <Imagem
           url={fotoUrl}
           textoVazio={iniciais(nome)}
@@ -135,13 +135,18 @@ export function TelaGeral() {
     );
   }
   return (
-    <div className="mx-auto max-w-2xl space-y-6 p-6">
+    <div className="max-w-5xl space-y-3 px-4 py-3">
       <h1 className="text-xl font-semibold">Geral</h1>
-      <Perfil eu={eu.data} />
-      <Escritorio eu={eu.data} />
-      <Secao titulo="Senha" descricao="Troque a senha de acesso.">
-        <TrocarSenha />
-      </Secao>
+      {/* perfil à esquerda; escritório e senha empilhados à direita */}
+      <div className="grid items-start gap-3 lg:grid-cols-2">
+        <Perfil eu={eu.data} />
+        <div className="space-y-3">
+          <Escritorio eu={eu.data} />
+          <Secao titulo="Senha" descricao="Troque a senha de acesso.">
+            <TrocarSenha />
+          </Secao>
+        </div>
+      </div>
     </div>
   );
 }

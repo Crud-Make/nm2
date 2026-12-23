@@ -13,8 +13,8 @@ type Aba = (typeof ABAS)[number]["id"];
 export function TelaDeBI(p: Navegacao) {
   const [aba, setAba] = useState<Aba>("semana");
   return (
-    <main className="min-w-0 space-y-4 p-4">
-      <h1 className="text-lg font-semibold">Business Intelligence</h1>
+    <main className="min-w-0 space-y-3 px-4 py-3">
+      <h1 className="text-xl font-semibold">Business Intelligence</h1>
       <div role="tablist" className="flex flex-wrap gap-1 border-b">
         {ABAS.map((a) => (
           <button
