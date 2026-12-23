@@ -26,7 +26,7 @@ export function TelaDeListas({ admin }: { admin: boolean }) {
   const [tipo, setTipo] = useState<TipoDeLista>("area_direito");
   if (!admin)
     return (
-      <div className="mx-auto max-w-md p-6 text-center">
+      <div className="mx-auto max-w-md p-4 text-center">
         <p className="text-sm font-medium">Esta parte é só do administrador</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Quem administra a conta escolhe as opções das listas.
@@ -35,10 +35,10 @@ export function TelaDeListas({ admin }: { admin: boolean }) {
     );
   const explicacao = LISTAS.find((l) => l.tipo === tipo)?.explicacao ?? "";
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
+    <div className="mx-auto max-w-3xl space-y-3 px-4 pt-3 pb-4">
       <div>
         <h1 className="text-xl font-semibold">Listas da plataforma</h1>
-        <p className="text-sm text-muted-foreground">
+        <p className="mt-0.5 text-xs text-muted-foreground">
           Marque o que o escritório usa, mude o nome do que chama diferente e
           acrescente o que faltar. O que ficar desmarcado some das telas, sem
           apagar nada do que já existe.
@@ -53,7 +53,7 @@ export function TelaDeListas({ admin }: { admin: boolean }) {
             aria-selected={tipo === l.tipo}
             onClick={() => setTipo(l.tipo)}
             className={cn(
-              "-mb-px border-b-2 px-3 py-2 text-sm",
+              "-mb-px h-9 border-b-2 px-3 text-[13px]",
               tipo === l.tipo
                 ? "border-primary font-medium"
                 : "border-transparent text-muted-foreground",

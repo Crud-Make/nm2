@@ -79,7 +79,7 @@ function ItensDaLista({
   }
   return (
     <div className="h-full overflow-y-auto" onScroll={aoRolar}>
-      <ul className="space-y-px px-2 py-1">
+      <ul className="divide-y divide-border/60">
         {conversas.map((conversa) => (
           <li key={conversa.id}>
             <ItemDaConversa
@@ -107,10 +107,10 @@ function BotaoCarregarMais({
   aoPedir: () => void;
 }) {
   return (
-    <div className="p-3 text-center">
+    <div className="p-2 text-center">
       <Button
         variante="fantasma"
-        className="h-8"
+        className="h-7 text-xs"
         disabled={!podeCarregar}
         onClick={aoPedir}
       >
@@ -123,13 +123,12 @@ function BotaoCarregarMais({
 function ListaCarregando() {
   return (
     <Carregando rotulo="Carregando conversas">
-      {Array.from({ length: 7 }, (_, i) => (
-        <div key={i} className="flex gap-3 px-5 py-2.5">
-          <Esqueleto className="size-10 rounded-full" />
-          <div className="flex-1 space-y-2 py-1">
-            <Esqueleto className="h-3.5 w-2/5" />
-            <Esqueleto className="h-3 w-4/5" />
-          </div>
+      {Array.from({ length: 12 }, (_, i) => (
+        <div key={i} className="flex h-10 items-center gap-2 px-3">
+          <Esqueleto className="size-[26px] rounded-full" />
+          <Esqueleto className="h-3 w-1/3" />
+          <Esqueleto className="h-3 flex-1" />
+          <Esqueleto className="h-3 w-8" />
         </div>
       ))}
     </Carregando>

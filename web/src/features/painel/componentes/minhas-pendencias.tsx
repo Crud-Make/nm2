@@ -16,7 +16,7 @@ import { itensDoExemplo } from "./pendencias-exemplo";
 import "./painel-pessoal.css";
 
 const POR_VEZ = 9;
-const GRADE = "grid gap-3 md:grid-cols-2 xl:grid-cols-3 xl:gap-4";
+const GRADE = "grid gap-2 md:grid-cols-2 xl:grid-cols-3 min-[1600px]:grid-cols-4";
 
 function BarraDeFiltro(p: {
   cartoes: readonly Cartao[];
@@ -28,7 +28,7 @@ function BarraDeFiltro(p: {
     <div
       role="group"
       aria-label="Filtrar pendências"
-      className="flex gap-1 overflow-x-auto rounded-lg border bg-card p-1"
+      className="flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-md border bg-card p-0.5"
     >
       {FILTROS.map(([valor, rotulo]) => (
         <button
@@ -36,7 +36,7 @@ function BarraDeFiltro(p: {
           type="button"
           aria-pressed={p.filtro === valor}
           onClick={() => p.aoFiltrar(valor)}
-          className="filtro-pendencias flex shrink-0 items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-texto-2 hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="filtro-pendencias flex h-7 shrink-0 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-texto-2 hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {rotulo}
           <span className="text-xs tabular-nums opacity-70">{contas[valor]}</span>
@@ -58,7 +58,7 @@ function Grade(p: { cartoes: readonly Cartao[]; hoje: string; agora: Date }) {
       </ul>
       {!todos && p.cartoes.length > POR_VEZ && (
         <div className="flex justify-center">
-          <Button variante="contorno" className="h-9 px-4 text-sm" onClick={() => setTodos(true)}>
+          <Button variante="contorno" className="h-7 px-3 text-xs" onClick={() => setTodos(true)}>
             Ver todas ({p.cartoes.length})
           </Button>
         </div>
@@ -71,7 +71,7 @@ function Grade(p: { cartoes: readonly Cartao[]; hoje: string; agora: Date }) {
 function Exemplo({ hoje }: { hoje: string }) {
   const agora = new Date(`${hoje}T00:00:00-03:00`);
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
         <span className="rounded border border-dashed px-1.5 text-[10px] font-semibold tracking-wide uppercase">
           Exemplo
@@ -89,7 +89,7 @@ function Exemplo({ hoje }: { hoje: string }) {
 
 function Aviso({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-24 flex-wrap items-center justify-center gap-3 rounded-xl border border-dashed px-4 py-6 text-center text-sm text-muted-foreground">
+    <div className="flex min-h-14 flex-wrap items-center justify-center gap-3 rounded-lg border border-dashed px-4 py-3 text-center text-sm text-muted-foreground">
       {children}
     </div>
   );
@@ -100,7 +100,7 @@ function Esqueletos() {
     <Carregando rotulo="Carregando as pendências">
       <div className={GRADE}>
         {[0, 1, 2].map((i) => (
-          <Esqueleto key={i} className="h-44" />
+          <Esqueleto key={i} className="h-28" />
         ))}
       </div>
     </Carregando>
@@ -138,7 +138,7 @@ function Lista(p: {
   if (p.estado.erro) return <Falha aoTentar={p.estado.aoTentar} />;
   if (p.cartoes.length === 0) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         <Aviso>Tudo em dia. Nada pendente para você.</Aviso>
         <Exemplo hoje={p.hoje} />
       </div>
@@ -177,17 +177,17 @@ export function MinhasPendencias(p: {
       ? "Prazos, audiências, documentos e pendências das suas pastas"
       : `${p.cartoes.length} para você${fatais > 0 ? `, ${fatais} com prazo fatal` : ""}`;
   return (
-    <section aria-label="Minhas pendências" className="space-y-4">
-      <header className="flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 className="coluna-titulo text-lg leading-tight font-semibold">Minhas pendências</h2>
-          <p className="mt-1 text-sm text-muted-foreground tabular-nums">
+    <section aria-label="Minhas pendências" className="space-y-2">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+          <h2 className="coluna-titulo text-sm leading-tight font-semibold">Minhas pendências</h2>
+          <p className="text-xs text-muted-foreground tabular-nums">
             {p.estado.carregando ? "Carregando" : resumo}
           </p>
+          <BarraDeFiltro cartoes={p.cartoes} filtro={p.filtro} aoFiltrar={p.aoFiltrar} />
         </div>
-        <div className="flex flex-wrap items-center gap-2">{p.acoes}</div>
+        <div className="flex flex-wrap items-center gap-1.5">{p.acoes}</div>
       </header>
-      <BarraDeFiltro cartoes={p.cartoes} filtro={p.filtro} aoFiltrar={p.aoFiltrar} />
       <Lista {...p} />
     </section>
   );

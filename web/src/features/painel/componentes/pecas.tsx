@@ -30,7 +30,7 @@ export function Fio({ dados, cor = "text-primary" }: { dados: readonly number[];
     })
     .join(" ");
   return (
-    <svg viewBox="0 0 100 36" className={cn("mt-3 h-9 w-full", cor)} aria-hidden>
+    <svg viewBox="0 0 100 36" className={cn("mt-1.5 h-6 w-full", cor)} aria-hidden>
       <polyline
         fill="none"
         stroke="currentColor"
@@ -58,12 +58,12 @@ function Topo({
 }) {
   return (
     <div className="flex min-w-0 items-start gap-3">
-      <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tom)}>
-        <Icone nome={icone} className="size-[18px]" />
+      <span className={cn("grid size-8 shrink-0 place-items-center rounded-lg", tom)}>
+        <Icone nome={icone} className="size-4" />
       </span>
       <div className="min-w-0 flex-1">
         <p className="truncate text-xs text-muted-foreground">{rotulo}</p>
-        <p className="mt-2 truncate text-[28px] font-medium tabular-nums">{valor}</p>
+        <p className="mt-1 truncate text-2xl leading-tight font-medium tabular-nums">{valor}</p>
       </div>
       {variacao}
     </div>
@@ -98,12 +98,12 @@ export function Cartao({
       href={href}
       onClick={aoClicar}
       className={cn(
-        "block min-w-0 rounded-xl border bg-card p-4 text-left",
+        "block min-w-0 rounded-lg border bg-card p-3 text-left",
         destaque && "ring-1 ring-primary/25 ring-inset",
       )}
     >
       <Topo rotulo={rotulo} valor={valor} icone={icone} tom={tom} variacao={variacao} />
-      <p className="mt-2.5 text-[11px] text-muted-foreground">{rodape}</p>
+      <p className="mt-1.5 truncate text-[11px] text-muted-foreground">{rodape}</p>
       {fio}
     </a>
   );
@@ -127,10 +127,10 @@ export function Bloco({
   className?: string;
 }) {
   return (
-    <section className={cn("min-w-0 rounded-xl border bg-card p-4", className)}>
-      <div className="flex flex-wrap items-start gap-3">
-        <span className={cn("grid size-9 shrink-0 place-items-center rounded-lg", tom)}>
-          <Icone nome={icone} />
+    <section className={cn("min-w-0 rounded-lg border bg-card p-3", className)}>
+      <div className="flex flex-wrap items-center gap-2.5">
+        <span className={cn("grid size-7 shrink-0 place-items-center rounded-md", tom)}>
+          <Icone nome={icone} className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-sm leading-tight font-semibold">{titulo}</h2>
@@ -140,7 +140,7 @@ export function Bloco({
         </div>
         {acao}
       </div>
-      <div className="mt-4">{children}</div>
+      <div className="mt-3">{children}</div>
     </section>
   );
 }
@@ -149,7 +149,7 @@ export function LinkDoBloco({ href, children }: { href: string; children: string
   return (
     <a
       href={href}
-      className="inline-flex h-8 items-center text-sm text-texto-2 hover:text-foreground"
+      className="inline-flex h-7 items-center text-xs text-texto-2 hover:text-foreground"
     >
       {children}
       <Icone nome="seta" className="ml-1 size-3.5" />

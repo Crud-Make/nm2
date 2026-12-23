@@ -16,8 +16,8 @@ import { useSlots } from "./slots";
 function Esqueletos() {
   return (
     <Carregando rotulo="Carregando o painel">
-      <div className="space-y-5">
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="space-y-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Esqueleto className="h-28" />
           <Esqueleto className="h-28" />
           <Esqueleto className="h-28" />
@@ -35,17 +35,17 @@ function Corpo({ dados, admin }: { dados: PainelEmpresarial; admin: boolean }) {
     <>
       {admin && <BomDiaDoCaco />}
       <Cartoes dados={dados} />
-      <div className="grid gap-4 lg:grid-cols-3">
+      <div className="grid gap-3 lg:grid-cols-3">
         <div className="min-w-0 lg:col-span-2">
           <CurvaDaMeta dados={dados} />
         </div>
         {metaEEquipe !== undefined && (
-          <div className="min-w-0 rounded-xl border bg-card p-4">
+          <div className="min-w-0 rounded-lg border bg-card p-3">
             {metaEEquipe({ periodo: dados.periodo })}
           </div>
         )}
       </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-3 lg:grid-cols-2">
         <FunilDoPainel dados={dados} />
         <ComprovantesAConferir dados={dados} />
       </div>
@@ -59,7 +59,7 @@ export function PainelEmpresarial({ admin }: { admin: boolean }) {
   const [periodo, setPeriodo] = useState<Periodo>("semanal");
   const consulta = usePainelEmpresarial(periodo);
   return (
-    <main className="h-full min-w-0 space-y-5 overflow-y-auto p-4">
+    <main className="h-full min-w-0 space-y-3 overflow-y-auto px-4 pt-3 pb-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         {consulta.data !== undefined ? (
           <SaudacaoDoPainel saudacao={consulta.data.saudacao} hoje={consulta.data.hoje} />

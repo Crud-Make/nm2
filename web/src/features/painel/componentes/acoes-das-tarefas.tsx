@@ -14,8 +14,8 @@ export function NovaTarefa() {
   if (slots.novaTarefa === undefined) return null;
   return (
     <>
-      <Button variante="contorno" className="h-9 px-3 text-sm" onClick={() => setAberta(true)}>
-        <Icone nome="mais" className="size-4" />
+      <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={() => setAberta(true)}>
+        <Icone nome="mais" className="size-3.5" />
         Nova tarefa
       </Button>
       {aberta && slots.novaTarefa({ aoFechar: () => setAberta(false) })}
