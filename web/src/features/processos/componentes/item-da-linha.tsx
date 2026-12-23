@@ -11,7 +11,7 @@ export function ItemDaLinha({ movimentacao: m }: { movimentacao: Movimentacao })
   const [corrigindo, setCorrigindo] = useState(false);
   const data = m.dataMovimento ?? diaEmSaoPaulo(m.recebidoEm);
   return (
-    <li className="space-y-2 py-4">
+    <li className="space-y-1.5 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <p className="text-sm">
           <time dateTime={data} className="font-medium tabular-nums">
@@ -34,7 +34,7 @@ export function ItemDaLinha({ movimentacao: m }: { movimentacao: Movimentacao })
       <div className="flex flex-wrap items-start justify-between gap-2">
         <PrazoDaMovimentacao movimentacaoId={m.id} prazo={m.prazo} />
         {!corrigindo && (
-          <Button variante="fantasma" className="h-8" onClick={() => setCorrigindo(true)}>
+          <Button variante="fantasma" className="h-7 text-xs" onClick={() => setCorrigindo(true)}>
             Corrigir leitura
           </Button>
         )}

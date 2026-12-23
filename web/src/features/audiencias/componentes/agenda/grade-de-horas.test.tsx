@@ -49,8 +49,8 @@ describe("GradeDeHoras (spec 081, item 2)", () => {
   it("cartão de 10:00–11:00 ocupa só uma hora e 11:00 continua clicável", () => {
     const aoNovaEm = montar([dez]);
     const bloco = screen.getAllByTestId("bloco-da-agenda")[0];
-    expect(bloco?.style.top).toBe(`${3 * 64 + 1}px`);
-    expect(bloco?.style.height).toBe(`${64 - 2}px`);
+    expect(bloco?.style.top).toBe(`${3 * 52 + 1}px`);
+    expect(bloco?.style.height).toBe(`${52 - 2}px`);
     expect(screen.getByRole("button", { name: /10:00–11:00 Instrução das dez/ })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /17 de dez.* às 11:00/ }));
     expect(aoNovaEm).toHaveBeenCalledWith("2026-12-17T11:00");

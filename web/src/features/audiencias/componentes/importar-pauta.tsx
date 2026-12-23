@@ -101,9 +101,9 @@ export function ImportarPauta(p: { aoFechar: () => void; aoEnviar: () => void })
         aria-labelledby="titulo-importar-pauta"
         noValidate
         onSubmit={enviar}
-        className="w-full max-w-md space-y-4 rounded-lg border bg-card p-6 shadow-flutuante"
+        className="w-full max-w-md space-y-3 rounded-lg border bg-card p-4 shadow-flutuante"
       >
-        <h2 id="titulo-importar-pauta" className="text-lg font-semibold">
+        <h2 id="titulo-importar-pauta" className="text-base font-semibold">
           Importar Pauta de Audiência
         </h2>
         <p className="rounded-md border px-3 py-2 text-xs text-muted-foreground">

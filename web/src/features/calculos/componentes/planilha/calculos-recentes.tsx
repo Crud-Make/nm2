@@ -30,7 +30,7 @@ export function CalculosRecentes({ aoAbrir }: Props) {
   return (
     <section aria-labelledby="calculos-recentes" className="space-y-3">
       <div>
-        <h2 id="calculos-recentes" className="text-base font-semibold text-foreground">
+        <h2 id="calculos-recentes" className="text-sm font-semibold text-foreground">
           Histórico de cálculos
         </h2>
         <p className="text-xs text-muted-foreground">Os 10 últimos cálculos do escritório.</p>

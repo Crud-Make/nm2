@@ -29,7 +29,7 @@ function arcosDaPizza(fatias: Fatia[], total: number) {
 export function GraficoDeArea({ pontos }: { pontos: Ponto[] }) {
   if (pontos.length === 0) {
     return (
-      <p className="py-14 text-center text-xs text-muted-foreground">
+      <p className="py-10 text-center text-xs text-muted-foreground">
         Nenhuma movimentação no período
       </p>
     );
@@ -44,7 +44,7 @@ export function GraficoDeArea({ pontos }: { pontos: Ponto[] }) {
   return (
     <svg
       viewBox={`0 0 ${largura} ${altura}`}
-      className="h-56 w-full"
+      className="h-36 w-full"
       role="img"
       aria-label="Movimentações por dia"
     >
@@ -62,7 +62,7 @@ export function GraficoDePizza({ fatias, centro }: { fatias: Fatia[]; centro: nu
   const arcos = arcosDaPizza(fatias, total);
   return (
     <div>
-      <svg viewBox="0 0 42 42" className="mx-auto h-36 w-36" role="img" aria-label="Por tribunal">
+      <svg viewBox="0 0 42 42" className="mx-auto h-24 w-24" role="img" aria-label="Por tribunal">
         {arcos.map((arco) => (
           <circle
             key={arco.tribunal}
@@ -90,7 +90,7 @@ function Legenda({ fatias }: { fatias: Fatia[] }) {
   return (
     <ul className="mt-2 space-y-1">
       {fatias.map((f, i) => (
-        <li key={f.tribunal} className="flex items-center gap-2 text-[11px]">
+        <li key={f.tribunal} className="flex items-center gap-2 text-xs">
           <span className="h-2 w-2 rounded-full" style={{ background: cor(i) }} />
           <span className="flex-1 truncate">{f.tribunal}</span>
           <span className="text-muted-foreground tabular-nums">{f.total}</span>
@@ -111,10 +111,10 @@ export function Barras({
     return <p className="py-8 text-center text-xs text-muted-foreground">{vazio}</p>;
   const maior = Math.max(...itens.map((i) => i.total), 1);
   return (
-    <ul className="space-y-2">
+    <ul className="space-y-1.5">
       {itens.map((item, i) => (
         <li key={item.nome}>
-          <div className="mb-0.5 flex justify-between text-[11px]">
+          <div className="mb-0.5 flex justify-between text-xs">
             <span className="truncate">{item.nome}</span>
             <span className="text-muted-foreground tabular-nums">{item.total}</span>
           </div>

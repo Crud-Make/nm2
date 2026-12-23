@@ -30,7 +30,7 @@ export function TelaDoPainel({ gestor, aoPedirMinuta }: Props) {
   return (
     <section aria-labelledby="titulo-painel" className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="titulo-painel" className="text-base font-semibold">
+        <h2 id="titulo-painel" className="text-sm font-semibold">
           Uso em {rotuloDoMes(mes)}
         </h2>
         <div className="flex gap-2">
@@ -79,7 +79,7 @@ function FiltroDePessoa({ painel, valor, aoMudar }: PropsDoFiltro) {
       <Label htmlFor="pessoa-do-painel">Advogado</Label>
       <select
         id="pessoa-do-painel"
-        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm"
+        className="h-8 w-full rounded-md border border-input bg-card px-2.5 text-sm"
         value={valor}
         onChange={(e) => aoMudar(e.target.value)}
       >

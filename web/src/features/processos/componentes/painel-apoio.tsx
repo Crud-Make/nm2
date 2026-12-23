@@ -48,9 +48,9 @@ export function Atencao({
   const itens = avisos(painel);
   if (itens.length === 0) return null;
   return (
-    <section className="rounded-xl border border-l-2 border-l-destructive p-4">
-      <p className="mb-2 text-sm font-semibold">Precisa de atenção</p>
-      <div className="flex flex-wrap gap-x-7 gap-y-2">
+    <section className="min-w-0 flex-1 rounded-lg border border-l-2 border-l-destructive bg-card px-3 py-2.5">
+      <p className="mb-1 text-sm font-semibold">Precisa de atenção</p>
+      <div className="flex flex-wrap gap-x-5 gap-y-1">
         {itens.map((a) => (
           <button
             key={a.label}
@@ -58,7 +58,7 @@ export function Atencao({
             className="flex items-center gap-2"
             onClick={() => aoAbrir(a.ir)}
           >
-            <span className="text-xl font-semibold text-destructive tabular-nums">{a.n}</span>
+            <span className="text-lg font-semibold text-destructive tabular-nums">{a.n}</span>
             <span className="text-xs text-muted-foreground">{a.label}</span>
           </button>
         ))}
@@ -71,12 +71,14 @@ export function Medidor({ analisadas, pendentes }: { analisadas: number; pendent
   const total = analisadas + pendentes;
   const pct = total === 0 ? 100 : Math.round((analisadas / total) * 100);
   return (
-    <div className="rounded-xl border bg-card p-4">
-      <p className="text-sm font-semibold">{pct}% analisadas</p>
-      <p className="text-[11px] text-muted-foreground">
-        {analisadas} analisadas · {pendentes} pendentes
+    <div className="rounded-lg border bg-card px-3 py-2.5 lg:w-72 lg:shrink-0">
+      <p className="flex items-baseline justify-between gap-2">
+        <span className="text-sm font-semibold">{pct}% analisadas</span>
+        <span className="text-xs text-muted-foreground">
+          {analisadas} analisadas · {pendentes} pendentes
+        </span>
       </p>
-      <div className="mt-3 h-2 rounded-full bg-muted">
+      <div className="mt-2.5 h-2 rounded-full bg-muted">
         <div className="h-2 rounded-full bg-primary" style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -101,7 +103,7 @@ export function Recortes({ painel }: { painel: Painel }) {
   return (
     <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
       <Cartao titulo="Por advogado" legenda="de qual caixa de e-mail veio">
-        <p className="py-8 text-center text-xs text-muted-foreground">ainda não disponível</p>
+        <p className="py-6 text-center text-xs text-muted-foreground">ainda não disponível</p>
       </Cartao>
       <Cartao titulo="Por tipo de movimento" legenda="o que os tribunais mandaram">
         <Barras
@@ -130,8 +132,8 @@ function Andou({ painel }: { painel: Painel }) {
 function Mini({ rotulo, valor }: { rotulo: string; valor: string }) {
   const numero = Number(valor);
   return (
-    <div role="group" aria-label={rotulo} className="rounded-lg bg-muted/45 px-3 py-2">
-      <p className="text-[10px] text-muted-foreground">{rotulo}</p>
+    <div role="group" aria-label={rotulo} className="rounded-md bg-muted/45 px-2.5 py-1.5">
+      <p className="text-xs text-muted-foreground">{rotulo}</p>
       <p
         className={cn(
           "text-lg font-semibold tabular-nums",
@@ -160,9 +162,9 @@ function Cartao({
   children: ReactNode;
 }) {
   return (
-    <section className="rounded-xl border bg-card p-4">
+    <section className="rounded-lg border bg-card p-3">
       <p className="text-sm font-semibold">{titulo}</p>
-      <p className="mb-3 text-[11px] text-muted-foreground">{legenda}</p>
+      <p className="mb-2 text-xs text-muted-foreground">{legenda}</p>
       {children}
     </section>
   );

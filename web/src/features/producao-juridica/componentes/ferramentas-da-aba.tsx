@@ -66,7 +66,7 @@ function Modelos({
 }: Omit<Props, "categoria" | "modelosAbertos"> & { tipo: TipoProducao }) {
   const [busca, setBusca] = useState("");
   return (
-    <section aria-label="Modelos prontos" className="pj-superficie space-y-4 rounded-xl p-5">
+    <section aria-label="Modelos prontos" className="pj-superficie space-y-3 rounded-lg p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Input
           type="search"
@@ -74,9 +74,9 @@ function Modelos({
           placeholder="Buscar modelos..."
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
-          className="h-9 sm:w-72"
+          className="h-8 sm:w-72"
         />
-        <Button variante="contorno" className="h-9" onClick={() => aoNovo(tipo)}>
+        <Button variante="contorno" className="h-8" onClick={() => aoNovo(tipo)}>
           {tipo === "peticao" ? "Novo modelo de petição" : "Novo modelo de documento"}
         </Button>
       </div>

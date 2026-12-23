@@ -41,7 +41,7 @@ function Aba({ area, ativa, aoEscolher }: PropsDaAba) {
       aria-selected={ativa}
       onClick={() => aoEscolher(area)}
       className={cn(
-        "flex h-9 min-w-0 items-center justify-center gap-2 rounded-md px-2 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--calc-acento) md:h-10 md:text-sm",
+        "flex h-8 min-w-0 items-center justify-center gap-2 rounded-md px-2 text-[13px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-(--calc-acento) md:text-sm",
         ativa
           ? "bg-(--calc-botao) text-(--calc-botao-texto)"
           : "text-texto-2 hover:bg-card hover:text-foreground",

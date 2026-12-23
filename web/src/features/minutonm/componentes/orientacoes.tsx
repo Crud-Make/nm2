@@ -8,7 +8,7 @@ export function Orientacoes() {
   const consulta = useHabilidades();
   return (
     <section aria-labelledby="titulo-orientacoes" className="space-y-3">
-      <h2 id="titulo-orientacoes" className="text-base font-semibold">
+      <h2 id="titulo-orientacoes" className="text-sm font-semibold">
         Orientações
       </h2>
       <p className="text-sm text-muted-foreground">

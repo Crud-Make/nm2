@@ -33,7 +33,7 @@ export function FormularioDeResposta({ resposta, gestor, aoFechar }: Props) {
     <form
       onSubmit={enviar}
       aria-label={resposta === undefined ? "Nova resposta rápida" : `Editar ${resposta.titulo}`}
-      className="max-w-xl space-y-4 py-4"
+      className="max-w-xl space-y-3 py-3"
     >
       <Campo id={`${id}-titulo`} rotulo="Título" valor={campos.titulo} aoMudar={mudar("titulo")} />
       <Campo

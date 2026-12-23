@@ -42,7 +42,7 @@ export function InsightsIa({ processoId }: { processoId: string }) {
           aoTentar={analisar}
         />
       ) : analise.data === undefined ? (
-        <div className="rounded-md border px-4 py-4 text-sm">
+        <div className="rounded-md border px-3 py-3 text-sm">
           <p className="text-muted-foreground">
             A IA lê as movimentações registradas e diz o que a última exige, se há prazo aparente e
             se cabe pedido de celeridade. Você decide o que fazer com cada sugestão.
@@ -60,7 +60,7 @@ export function InsightsIa({ processoId }: { processoId: string }) {
 
 function Resultado({ r, aoAtualizar }: { r: InsightsDoProcesso; aoAtualizar: () => void }) {
   return (
-    <div className="space-y-3 rounded-md border px-4 py-3 text-sm">
+    <div className="space-y-2 rounded-md border px-3 py-2.5 text-sm">
       <div className="flex items-center justify-between gap-3">
         <span className="text-xs text-muted-foreground">
           Análise gerada por IA, para revisão do advogado

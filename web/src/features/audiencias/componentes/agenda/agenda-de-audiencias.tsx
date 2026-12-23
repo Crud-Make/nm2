@@ -29,7 +29,7 @@ function Abas(p: { vista: Vista; aoMudar: (v: Vista) => void }) {
           aria-selected={p.vista === v}
           onClick={() => p.aoMudar(v)}
           className={cn(
-            "h-8 rounded-md px-3 text-sm font-medium",
+            "h-7 rounded-md px-3 text-xs font-medium",
             p.vista === v
               ? "bg-(--agenda-destaque) text-(--agenda-destaque-texto)"
               : "text-(--agenda-suave) hover:text-(--agenda-cartao-texto)",
@@ -48,9 +48,9 @@ function Lista({ aoAbrir }: { aoAbrir: (id: string) => void }) {
   if (lista.isPending) {
     return (
       <Carregando rotulo="Carregando audiências">
-        <div className="space-y-2">
-          {[0, 1, 2].map((i) => (
-            <Esqueleto key={i} className="h-[74px] w-full" />
+        <div className="space-y-1">
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <Esqueleto key={i} className="h-[38px] w-full" />
           ))}
         </div>
       </Carregando>
@@ -90,9 +90,9 @@ export function AgendaDeAudiencias({ aoAbrirPagina, aoNovaEm }: Props) {
   const [vista, setVista] = useState<Vista>("semana");
   const [aberta, setAberta] = useState<AudienciaDaLista>();
   return (
-    <section aria-label="Agenda" className="space-y-3">
+    <section aria-label="Agenda" className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-(--agenda-titulo)">Agenda</h2>
+        <h2 className="text-sm font-semibold text-(--agenda-titulo)">Agenda</h2>
         <Abas vista={vista} aoMudar={setVista} />
       </div>
       {vista === "semana" && <AgendaDaSemana aoAbrir={setAberta} aoNovaEm={aoNovaEm} />}

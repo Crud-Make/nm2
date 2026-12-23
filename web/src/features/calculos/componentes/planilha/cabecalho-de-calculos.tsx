@@ -22,7 +22,7 @@ export function CabecalhoDeCalculos({ aoAbrirHistorico, aoNovo, aoAbrirFerrament
   return (
     <header className="flex shrink-0 flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div className="min-w-0 space-y-1">
-        <h1 className="text-xl font-semibold tracking-tight text-(--calc-titulo) md:text-2xl">
+        <h1 className="text-xl font-semibold tracking-tight text-(--calc-titulo)">
           Cálculos Jurídicos
         </h1>
         <p className="text-sm text-texto-2">

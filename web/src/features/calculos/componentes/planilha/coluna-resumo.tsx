@@ -35,7 +35,7 @@ export function ColunaResumo({ calculo, calculando, erro, aoRefazer }: PropsDaCo
       </header>
       <Miolo calculo={calculo} calculando={calculando} erro={erro} />
       {pronto && (
-        <footer className="shrink-0 border-t px-5 py-3">
+        <footer className="shrink-0 border-t px-4 py-3">
           <AcoesDaColuna calculo={calculo} aoVerMemoria={() => setMemoria(true)} />
         </footer>
       )}
@@ -81,7 +81,7 @@ function Miolo({ calculo, calculando, erro }: Omit<PropsDaColunaResumo, "aoRefaz
 
 function Corpo({ children }: { children: ReactNode }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 pb-4">{children}</div>
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-4 pb-4">{children}</div>
   );
 }
 
@@ -92,7 +92,7 @@ function Esqueletos() {
       <div
         role="status"
         aria-label="Calculando"
-        className="flex min-h-0 flex-1 flex-col gap-3 px-5 pb-4"
+        className="flex min-h-0 flex-1 flex-col gap-3 px-4 pb-4"
       >
         <div className={`${BLOCO_DA_COLUNA} space-y-3 px-4 py-3.5`}>
           <Esqueleto className="h-3 w-28" />
@@ -105,11 +105,11 @@ function Esqueletos() {
         </div>
         <PaginaCarregando />
       </div>
-      <div aria-hidden className="shrink-0 space-y-2 border-t px-5 py-3">
-        <Esqueleto className="h-9 w-full" />
+      <div aria-hidden className="shrink-0 space-y-2 border-t px-4 py-3">
+        <Esqueleto className="h-8 w-full" />
         <div className="grid grid-cols-2 gap-2">
           {[0, 1, 2, 3].map((i) => (
-            <Esqueleto key={i} className="h-9" />
+            <Esqueleto key={i} className="h-8" />
           ))}
         </div>
       </div>

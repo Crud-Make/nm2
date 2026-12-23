@@ -69,7 +69,7 @@ export function TelaDoRoteiro({ minutaId }: { minutaId: string }) {
 function Cabecalho() {
   return (
     <>
-      <h3 id="titulo-roteiro" className="text-base font-semibold">
+      <h3 id="titulo-roteiro" className="text-sm font-semibold">
         Roteiro da minuta
       </h3>
       <p className="text-sm text-muted-foreground">
