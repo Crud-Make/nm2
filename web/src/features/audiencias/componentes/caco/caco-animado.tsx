@@ -58,7 +58,7 @@ export function CacoPreparando({ modo }: { modo: ModoDoPreparo }) {
     <div
       role="status"
       aria-label="Caco preparando a audiência"
-      className="flex flex-col items-center gap-4 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-8 text-center"
+      className="flex flex-col items-center gap-3 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-6 text-center"
     >
       <LogoDoCaco animado largura={200} />
       <div className="space-y-1">

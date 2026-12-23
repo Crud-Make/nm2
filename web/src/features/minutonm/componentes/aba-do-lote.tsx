@@ -33,7 +33,7 @@ export function AbaDoLote({
   const [tipo, setTipo] = useState<TipoDeLote>("minuta");
   return (
     <section aria-labelledby="titulo-lote" className="space-y-4">
-      <h2 id="titulo-lote" className="text-base font-semibold">
+      <h2 id="titulo-lote" className="text-sm font-semibold">
         Gerar em lote
       </h2>
       <fieldset className="space-y-1">

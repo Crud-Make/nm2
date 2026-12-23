@@ -21,7 +21,7 @@ export function TelaDePrompts({ gestor }: { gestor: boolean }) {
         : "Editar prompt";
   return (
     <section aria-labelledby="titulo-prompts" className="space-y-3">
-      <h2 id="titulo-prompts" className="text-base font-semibold">
+      <h2 id="titulo-prompts" className="text-sm font-semibold">
         {titulo}
       </h2>
       {tela.tipo === "lista" ? (

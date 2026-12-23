@@ -15,7 +15,7 @@ export function ClienteDoProcesso({ ficha: f }: { ficha: FichaProcesso }) {
   const aoLigar = (contatoId: string) =>
     ligar.mutate(contatoId, { onSuccess: () => setTrocando(false) });
   return (
-    <section aria-label="Cliente do processo" className="space-y-3 border-y py-4">
+    <section aria-label="Cliente do processo" className="space-y-2 border-y py-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Atual ficha={f} />
         {!trocando && (

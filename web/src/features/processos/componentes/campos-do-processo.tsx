@@ -32,7 +32,7 @@ export function CamposDoProcesso({ campos }: { campos: ReturnType<typeof useCamp
   const id = useId();
   const { valores: v, mudar } = campos;
   return (
-    <div className="grid max-w-2xl gap-4 sm:grid-cols-2">
+    <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
       <div className="space-y-1">
         <Label htmlFor={`${id}-area`}>Área</Label>
         <Input

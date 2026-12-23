@@ -30,7 +30,7 @@ export function ItemDoRoteiroEditavel(p: Props) {
     <div className="grid flex-1 gap-2 md:grid-cols-[8rem_1fr]">
       <select
         aria-label={`Tipo do item ${n}`}
-        className="h-10 rounded-lg border border-input bg-card px-2 text-sm"
+        className="h-8 rounded-md border border-input bg-card px-2 text-sm"
         value={item.tipo}
         onChange={(e) => aoMudar({ ...item, tipo: tipoDe(e.target.value) })}
       >

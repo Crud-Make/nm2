@@ -16,7 +16,7 @@ import {
 import type { AudienciaDaLista } from "../rotulos";
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-const BOTAO = "h-8 rounded-md text-(--agenda-marinho-texto) hover:bg-white/10";
+const BOTAO = "h-7 rounded-md text-(--agenda-marinho-texto) hover:bg-white/10";
 
 interface Acoes {
   aoAbrir: (a: AudienciaDaLista) => void;
@@ -25,7 +25,7 @@ interface Acoes {
 
 function Navegacao(p: { mes: string; hoje: string; aoMudar: (mes: string) => void }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3 py-2">
+    <div className="flex items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3 py-1">
       <h2 className="text-sm font-semibold text-(--agenda-marinho-texto) first-letter:uppercase">
         {rotuloDoMes(p.mes)}
       </h2>
@@ -33,7 +33,7 @@ function Navegacao(p: { mes: string; hoje: string; aoMudar: (mes: string) => voi
         <button
           type="button"
           aria-label="Mês anterior"
-          className={cn(BOTAO, "w-8 text-lg")}
+          className={cn(BOTAO, "w-7 text-base")}
           onClick={() => p.aoMudar(proximoMes(p.mes, -1))}
         >
           ‹
@@ -48,7 +48,7 @@ function Navegacao(p: { mes: string; hoje: string; aoMudar: (mes: string) => voi
         <button
           type="button"
           aria-label="Próximo mês"
-          className={cn(BOTAO, "w-8 text-lg")}
+          className={cn(BOTAO, "w-7 text-base")}
           onClick={() => p.aoMudar(proximoMes(p.mes, 1))}
         >
           ›

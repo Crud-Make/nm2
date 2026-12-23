@@ -133,7 +133,7 @@ export function PedidoDoCaco({ a }: { a: AudienciaDaLista }) {
         />
       )}
       <Button
-        className="h-9 rounded-sm bg-(--caco-azul) text-(--caco-azul-texto) hover:bg-(--caco-azul-forte) focus-visible:ring-(--caco-azul) focus-visible:ring-offset-2"
+        className="h-8 rounded-sm bg-(--caco-azul) text-(--caco-azul-texto) hover:bg-(--caco-azul-forte) focus-visible:ring-(--caco-azul) focus-visible:ring-offset-2"
         disabled={preparo.isPending || p.comandoCurto}
         onClick={p.pedir}
       >

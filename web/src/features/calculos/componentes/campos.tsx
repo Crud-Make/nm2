@@ -22,7 +22,7 @@ export function Campo({ rotulo, dica, erro, id, name, ...props }: PropsDoCampo) 
         id={idDoCampo}
         name={name}
         aria-invalid={erro !== undefined}
-        className="h-9 tabular-nums"
+        className="h-8 tabular-nums"
         {...props}
       />
       {dica !== undefined && <p className="text-[11px] text-muted-foreground">{dica}</p>}
@@ -65,7 +65,7 @@ export function Interruptor({ titulo, detalhe, ligado, aoMudar }: PropsDoInterru
 export function Cabecalho({ titulo, subtitulo }: { titulo: string; subtitulo: string }) {
   return (
     <div className="min-w-0">
-      <h2 className="text-lg leading-none font-semibold">{titulo}</h2>
+      <h2 className="text-sm leading-none font-semibold">{titulo}</h2>
       <p className="mt-1 text-xs text-muted-foreground">{subtitulo}</p>
     </div>
   );
@@ -101,7 +101,7 @@ export function Seletor<T extends string>(props: {
             const v = chaves.find((k) => k === e.target.value);
             if (v !== undefined) props.aoMudar(v);
           }}
-          className="mt-1.5 h-9 w-full rounded-lg border border-input bg-card px-3 text-sm font-normal"
+          className="mt-1.5 h-8 w-full rounded-lg border border-input bg-card px-3 text-sm font-normal"
         >
           {chaves.map((k) => (
             <option key={k} value={k}>

@@ -14,7 +14,7 @@ export function TelaDaBiblioteca() {
   const [abertaId, setAbertaId] = useState<string | null>(null);
   return (
     <section aria-labelledby="titulo-biblioteca" className="space-y-3">
-      <h2 id="titulo-biblioteca" className="text-base font-semibold">
+      <h2 id="titulo-biblioteca" className="text-sm font-semibold">
         Biblioteca
       </h2>
       {consulta.isPending && (
@@ -48,7 +48,7 @@ interface PropsDasPastas {
 function Pastas({ pastas, abertaId, aoAbrir }: PropsDasPastas) {
   const aberta = pastas.find((p) => p.id === abertaId);
   return (
-    <div className="flex flex-col gap-6 md:flex-row">
+    <div className="flex flex-col gap-4 md:flex-row">
       <nav aria-label="Pastas" className="space-y-3 md:w-64 md:shrink-0">
         <NovaPasta rotulo="Nova pasta" aoCriar={aoAbrir} />
         {pastas.length === 0 ? (

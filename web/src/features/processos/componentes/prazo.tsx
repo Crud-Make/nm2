@@ -85,13 +85,13 @@ function FormularioDePrazo(p: { movimentacaoId: string; prazo?: Prazo; aoFechar:
   return (
     <form onSubmit={salvar} aria-label="Prazo" className="flex flex-wrap items-end gap-3 text-sm">
       <CampoDias id={id} valor={dias} aoMudar={setDias} />
-      <label className="flex h-10 items-center gap-2">
+      <label className="flex h-8 items-center gap-2">
         <input type="checkbox" checked={corrido} onChange={(e) => setCorrido(e.target.checked)} />
         Dias corridos (sem marcar, dias úteis)
       </label>
       <AcoesDoFormulario
         rotulo="Salvar prazo"
-        className="h-10"
+        className="h-8"
         salvando={definir.isPending}
         desabilitado={!valido}
         aoCancelar={p.aoFechar}

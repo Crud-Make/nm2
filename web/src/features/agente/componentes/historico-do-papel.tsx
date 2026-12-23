@@ -74,7 +74,7 @@ function LinhaDaVersao({ papel, versao, anterior, admin }: PropsDaLinha) {
   const [aberto, setAberto] = useState<Aberto>(undefined);
   const alternar = (qual: Aberto) => setAberto(aberto === qual ? undefined : qual);
   return (
-    <li className="space-y-2 py-3">
+    <li className="space-y-1.5 py-2">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
         <span className="font-medium tabular-nums">Versão {versao.numero}</span>
         <span className="text-xs text-muted-foreground">{STATUS_DA_VERSAO[versao.status]}</span>

@@ -114,7 +114,7 @@ export function LinhaCompacta(p: Props) {
       </div>
       <Button
         variante="fantasma"
-        className={cn("h-9 px-0 text-xs", BOTAO)}
+        className={cn("h-8 px-0 text-xs", BOTAO)}
         aria-label={`Remover linha ${p.indice + 1}`}
         onClick={p.aoRemover}
       >

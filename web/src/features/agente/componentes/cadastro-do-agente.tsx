@@ -55,7 +55,7 @@ export function CadastroDoAgente({ inicial = VAZIO, rotulo, salvando, erro, ...a
     if (falta === undefined) acoes.aoSalvar(aparado(cadastro));
   }
   return (
-    <form aria-label={rotulo} className="space-y-4" onSubmit={enviar}>
+    <form aria-label={rotulo} className="space-y-3" onSubmit={enviar}>
       <Campo
         rotulo="Nome"
         max={NOME_MAX}

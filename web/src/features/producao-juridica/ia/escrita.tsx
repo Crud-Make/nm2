@@ -23,9 +23,9 @@ export function Escrita({ c }: { c: Conversa }) {
           }}
           placeholder="Pergunte alguma coisa, ou anexe um documento…"
           rows={1}
-          className="max-h-32 min-h-9 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
+          className="max-h-32 min-h-8 flex-1 resize-none rounded-md border bg-background px-3 py-2 text-sm"
         />
-        <Button className="h-9 shrink-0" disabled={c.pensando} onClick={() => void c.enviar()}>
+        <Button className="h-8 shrink-0" disabled={c.pensando} onClick={() => void c.enviar()}>
           Enviar
         </Button>
       </div>
@@ -78,7 +78,7 @@ function BotaoDeAnexar({ lendo, aoEscolher }: { lendo: boolean; aoEscolher: (f: 
       />
       <Button
         variante="contorno"
-        className="h-9 shrink-0"
+        className="h-8 shrink-0"
         disabled={lendo}
         onClick={() => arquivo.current?.click()}
       >

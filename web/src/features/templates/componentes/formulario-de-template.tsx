@@ -52,7 +52,7 @@ function useRascunho(aoFechar: () => void) {
 export function FormularioDeTemplate({ aoFechar }: { aoFechar: () => void }) {
   const { campos, mudar, criar, completo, enviar } = useRascunho(aoFechar);
   return (
-    <form onSubmit={enviar} aria-label="Novo template" className="max-w-xl space-y-4 border-b pb-6">
+    <form onSubmit={enviar} aria-label="Novo template" className="max-w-xl space-y-3 border-b pb-4">
       <NomeDoTemplate nome={campos.nome} aoMudar={mudar.setNome} />
       <IdiomaECategoria
         idioma={campos.idioma}

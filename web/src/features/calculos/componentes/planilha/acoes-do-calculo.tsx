@@ -124,7 +124,7 @@ type PropsDaColuna = { calculo: Calculo; aoVerMemoria: () => void };
 
 // rótulo longo quebra em duas linhas na coluna estreita, sem cortar o texto
 const SECUNDARIO =
-  "h-auto min-h-9 w-full min-w-0 px-2 py-1.5 text-[13px] leading-tight whitespace-normal";
+  "h-auto min-h-8 w-full min-w-0 px-2 py-1.5 text-[13px] leading-tight whitespace-normal";
 
 /*
  * Rodapé da coluna "Resumo e prévia do PDF": "Baixar PDF" na largura toda e, em grade 2×2, Word,

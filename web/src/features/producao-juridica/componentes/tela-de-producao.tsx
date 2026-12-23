@@ -38,7 +38,7 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
   const aba = useAba();
   const categoria = categoriaDe(aba.categoria);
   return (
-    <main className="producao min-w-0 space-y-3 p-4 md:px-6 md:py-3">
+    <main className="producao min-w-0 space-y-3 px-4 pt-3 pb-4">
       <CabecalhoDaProducao meus={meus} aoMudarMeus={setMeus} />
       {daPeca.valida && <FaixaDaMovimentacao origem={daPeca.valida} />}
       <AbasDaProducao ativa={aba.categoria} aoEscolher={aba.escolher} />

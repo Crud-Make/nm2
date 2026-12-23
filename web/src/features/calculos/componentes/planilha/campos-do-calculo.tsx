@@ -98,7 +98,7 @@ function Entrada(p: PropsDoCampo & { mascara?: (v: string) => string; extra?: Ex
         aria-invalid={p.erro !== undefined}
         aria-describedby={p.erro !== undefined ? `${p.id}-erro` : undefined}
         {...p.extra}
-        className={cn("h-9 tabular-nums", p.compacto === true && "px-2", p.extra?.className)}
+        className={cn("h-8 tabular-nums", p.compacto === true && "px-2", p.extra?.className)}
       />
     </Moldura>
   );
@@ -207,7 +207,7 @@ export function CampoOpcao(p: PropsDoCampo) {
         aria-invalid={p.erro !== undefined}
         aria-describedby={p.erro !== undefined ? `${p.id}-erro` : undefined}
         className={cn(
-          "h-9 w-full min-w-0 truncate rounded-lg border border-input bg-card text-sm aria-invalid:border-destructive",
+          "h-8 w-full min-w-0 truncate rounded-lg border border-input bg-card text-sm aria-invalid:border-destructive",
           p.compacto === true ? "px-2" : "px-3",
         )}
       >

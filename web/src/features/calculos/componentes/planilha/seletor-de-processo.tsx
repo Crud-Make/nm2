@@ -38,7 +38,7 @@ export function SeletorDeProcesso({ vinculo, aoEscolher, area }: Props) {
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
           placeholder="Número ou nome da parte"
-          className="h-9 pl-8"
+          className="h-8 pl-8"
         />
       </div>
       <Resultados busca={busca} aoEscolher={aoEscolher} />
@@ -51,7 +51,7 @@ type PropsDoEscolhido = { vinculo: Vinculo; area: string | undefined; aoTirar: (
 function Escolhido({ vinculo, area, aoTirar }: PropsDoEscolhido) {
   return (
     <div className="space-y-2">
-      <div className="flex h-9 items-center gap-2 rounded-lg border border-input bg-background px-3 text-[13px]">
+      <div className="flex h-8 items-center gap-2 rounded-lg border border-input bg-background px-3 text-[13px]">
         <span className="min-w-0 flex-1 truncate tabular-nums" title={vinculo.rotulo}>
           {vinculo.rotulo}
         </span>

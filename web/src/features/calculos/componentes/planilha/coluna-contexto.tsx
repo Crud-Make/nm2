@@ -33,7 +33,7 @@ export function ColunaContexto({ p, catalogo, grupos }: Props) {
           Contexto do caso
         </h2>
       </div>
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-5 pb-5">
+      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-5">
         <IndicesDesatualizados catalogo={catalogo} />
         <Bloco icone="familia" titulo="Vincular cliente / processo">
           <SeletorDeProcesso vinculo={p.vinculo} aoEscolher={p.setVinculo} area={area} />
