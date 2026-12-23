@@ -54,22 +54,20 @@ function quatro(n: Numeros): Numero[] {
   ];
 }
 
-function Cabeca({ n }: { n: Numero }) {
+function Selo({ n }: { n: Numero }) {
   return (
-    <span className="flex items-center justify-between gap-2">
-      <span className="text-sm leading-tight font-medium text-texto-2">{n.rotulo}</span>
-      <span
-        className={cn(
-          "hidden size-8 shrink-0 place-items-center rounded-lg sm:grid",
-          n.alerta ? "bg-destructive/10 text-destructive" : "icone-azul",
-        )}
-      >
-        <Icone nome={n.icone} className="size-4" />
-      </span>
+    <span
+      className={cn(
+        "hidden size-8 shrink-0 place-items-center rounded-lg sm:grid",
+        n.alerta ? "bg-destructive/10 text-destructive" : "icone-azul",
+      )}
+    >
+      <Icone nome={n.icone} className="size-4" />
     </span>
   );
 }
 
+// ~72 px: ícone, rótulo com a legenda logo abaixo, e o número à direita
 function CartaoDeNumero(p: {
   n: Numero;
   ativo: boolean;
@@ -83,24 +81,29 @@ function CartaoDeNumero(p: {
       aria-pressed={p.ativo}
       aria-label={`${n.rotulo}: ${p.carregando ? "carregando" : n.valor}`}
       onClick={p.aoClicar}
-      className="numero-dia flex min-w-0 flex-col gap-3 rounded-xl p-4 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:p-5"
+      className="numero-dia flex min-h-[72px] min-w-0 items-center gap-3 rounded-lg px-3 py-2.5 text-left focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
-      <Cabeca n={n} />
+      <Selo n={n} />
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="truncate text-[13px] leading-tight font-medium text-texto-2">
+          {n.rotulo}
+        </span>
+        <span
+          className={cn(
+            "truncate text-xs leading-snug",
+            n.alerta ? "font-medium text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {p.carregando ? "Carregando" : n.legenda}
+        </span>
+      </span>
       <span
         className={cn(
-          "text-3xl leading-none font-semibold tabular-nums sm:text-4xl",
+          "shrink-0 text-[26px] leading-none font-semibold tabular-nums",
           n.alerta ? "text-destructive" : "numero-valor",
         )}
       >
         {p.carregando ? "–" : n.valor}
-      </span>
-      <span
-        className={cn(
-          "text-xs leading-snug",
-          n.alerta ? "font-medium text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {p.carregando ? "Carregando" : n.legenda}
       </span>
     </button>
   );
@@ -114,7 +117,7 @@ export function NumerosDoDia(p: {
   aoFiltrar: (f: Filtro) => void;
 }) {
   return (
-    <section aria-label="Números do dia" className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+    <section aria-label="Números do dia" className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
       {quatro(p.numeros).map((n) => (
         <CartaoDeNumero
           key={n.filtro}

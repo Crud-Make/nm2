@@ -59,7 +59,7 @@ function useFrase(frases: readonly string[]): string | undefined {
 
 function LinhaDoDia(p: { hoje: string; selo?: ReactNode; frase?: string }) {
   return (
-    <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+    <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
       <span>{dataDaSaudacao(p.hoje)}</span>
       {p.selo}
       {p.frase !== undefined && (
@@ -89,7 +89,7 @@ export function SaudacaoDoPainel({
   return (
     <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-3xl font-light tracking-tight text-foreground">
+        <h1 className="text-xl leading-tight font-light tracking-tight text-foreground">
           {saudacao.cumprimento}
           {saudacao.primeiroNome !== null && (
             <>

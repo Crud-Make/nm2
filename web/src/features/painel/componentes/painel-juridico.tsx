@@ -40,9 +40,9 @@ function Corpo({ dados, admin, hoje }: { dados: Dados; admin: boolean; hoje: str
   const acoes = (
     <>
       <NovaTarefa />
-      <Button variante="fantasma" className="h-9 px-3 text-sm" onClick={() => setLista(true)}>
+      <Button variante="fantasma" className="h-7 px-2.5 text-xs" onClick={() => setLista(true)}>
         Ver todas as tarefas ({dados.tarefas.length})
-        <Icone nome="seta" className="size-4" />
+        <Icone nome="seta" className="size-3.5" />
       </Button>
     </>
   );
@@ -95,14 +95,14 @@ function useAtualizarAoMudar() {
 function Esqueletos() {
   return (
     <Carregando rotulo="Carregando o painel">
-      <div className="space-y-5">
-        <Esqueleto className="h-40" />
-        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className="space-y-3">
+        <Esqueleto className="h-32" />
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           {[0, 1, 2, 3].map((i) => (
-            <Esqueleto key={i} className="h-28" />
+            <Esqueleto key={i} className="h-[72px]" />
           ))}
         </div>
-        <Esqueleto className="h-72" />
+        <Esqueleto className="h-56" />
       </div>
     </Carregando>
   );
@@ -126,7 +126,7 @@ function Topo({
   pendente: boolean;
 }) {
   return (
-    <header className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+    <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       {dados !== undefined ? (
         <SaudacaoDoPainel
           saudacao={partesDaSaudacao(dados.saudacao, dados.frases)}
@@ -148,7 +148,7 @@ export function PainelJuridico({ admin }: { admin: boolean }) {
   const [hoje] = useState(() => diaEmSaoPaulo(new Date()));
   useAtualizarAoMudar();
   return (
-    <main className="h-full min-w-0 space-y-6 overflow-y-auto p-4 lg:p-6">
+    <main className="h-full min-w-0 space-y-3 overflow-y-auto px-4 pt-3 pb-4">
       <Topo dados={consulta.data} admin={admin} hoje={hoje} pendente={consulta.isPending} />
       {consulta.isPending && <Esqueletos />}
       {consulta.isError && (

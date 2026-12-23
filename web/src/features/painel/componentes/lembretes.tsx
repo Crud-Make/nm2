@@ -12,7 +12,7 @@ function Linha({ lembrete }: { lembrete: Lembrete }) {
   const mudar = useMudarStatusDoLembrete();
   const concluido = lembrete.status === "concluido";
   return (
-    <li className="flex items-start gap-3 py-2.5">
+    <li className="flex items-start gap-3 py-1.5">
       <button
         type="button"
         role="checkbox"
