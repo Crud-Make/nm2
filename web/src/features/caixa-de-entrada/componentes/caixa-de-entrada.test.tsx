@@ -40,8 +40,8 @@ function montar(filtros: FiltrosDaCaixa) {
 const nomesNaLista = () =>
   within(screen.getByRole("tabpanel"))
     .getAllByRole("button")
-    .map((b) => b.querySelector("p")?.textContent)
-    // cada cartão tem também o botão do menu, sem nome
+    .map((b) => b.querySelector("span[title]")?.textContent)
+    // o nome é o primeiro texto com title da linha; o botão do menu não tem
     .filter((nome) => nome !== undefined);
 
 describe("abas (spec 012, itens 1 a 5)", () => {

@@ -30,7 +30,7 @@ const tipos: { valor: TipoDeContato | undefined; rotulo: string }[] = [
 
 function estiloDoChip(ativo: boolean): string {
   return cn(
-    "h-7 pressionar rounded-full px-3 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+    "h-6 pressionar rounded-full px-2 text-xs focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
     ativo
       ? "bg-canal-acento-suave font-semibold text-canal-acento-texto"
       : "font-medium text-muted-foreground ring-1 ring-border ring-inset hover:bg-pairar hover:text-foreground",
@@ -68,6 +68,7 @@ function CampoDeBusca({ filtros, aoMudar }: Props) {
       aria-label="Buscar conversas"
       placeholder="Buscar por nome, telefone ou mensagem"
       maxLength={80}
+      className="h-8 text-[13px]"
       value={texto}
       onChange={(e) => setTexto(e.target.value)}
     />
@@ -78,8 +79,8 @@ function CampoDeBusca({ filtros, aoMudar }: Props) {
 function FiltrosDeContato({ filtros, aoMudar }: Props) {
   const soParadas = filtros.parada === 1;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <div role="group" aria-label="Lead ou cliente" className="flex gap-1.5">
+    <div className="contents">
+      <div role="group" aria-label="Lead ou cliente" className="flex gap-1">
         {tipos.map(({ valor, rotulo }) => (
           <button
             key={rotulo}
@@ -92,7 +93,7 @@ function FiltrosDeContato({ filtros, aoMudar }: Props) {
           </button>
         ))}
       </div>
-      <div className="ml-auto flex gap-1.5">
+      <div className="flex gap-1">
         <FiltroDeConsulta filtros={filtros} aoMudar={aoMudar} />
         <button
           type="button"
@@ -128,7 +129,7 @@ function FiltroDeConsulta({ filtros, aoMudar }: Props) {
 
 function FiltroDeCanal({ filtros, aoMudar }: Props) {
   return (
-    <div role="group" aria-label="Canal" className="flex gap-1.5">
+    <div role="group" aria-label="Canal" className="flex gap-1">
       {canais.map(({ valor, rotulo }) => (
         <button
           key={rotulo}
@@ -152,10 +153,12 @@ export function Filtros({ filtros, aoMudar }: Props) {
     aoMudar({ ...SEM_FILTROS, conversa: undefined });
   }
   return (
-    <div className="space-y-2.5">
+    <div className="space-y-1.5">
       <CampoDeBusca key={limpezas} filtros={filtros} aoMudar={aoMudar} />
-      <LinhaDeFiltros filtros={filtros} aoMudar={aoMudar} aoLimpar={limpar} />
-      <FiltrosDeContato filtros={filtros} aoMudar={aoMudar} />
+      <div className="flex flex-wrap items-center gap-1">
+        <LinhaDeFiltros filtros={filtros} aoMudar={aoMudar} aoLimpar={limpar} />
+        <FiltrosDeContato filtros={filtros} aoMudar={aoMudar} />
+      </div>
     </div>
   );
 }
@@ -167,7 +170,7 @@ function LinhaDeFiltros({
 }: Props & { aoLimpar: () => void }) {
   const soNaoLidas = filtros.naoLidas === 1;
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
+    <div className="contents">
       <FiltroDeCanal filtros={filtros} aoMudar={aoMudar} />
       <button
         type="button"
@@ -200,7 +203,7 @@ function LinhaDeFiltros({
         aoMudar={aoMudar}
         classe={cn(
           estiloDoChip(filtros.numero !== undefined),
-          "max-w-44 bg-transparent",
+          "max-w-36 bg-transparent",
         )}
       />
       <FiltroDeEtiquetas
@@ -213,14 +216,14 @@ function LinhaDeFiltros({
         aoMudar={aoMudar}
         classe={cn(
           estiloDoChip(filtros.agente !== undefined),
-          "max-w-44 bg-transparent",
+          "max-w-36 bg-transparent",
         )}
       />
       {haFiltro(filtros) && (
         <button
           type="button"
           onClick={aoLimpar}
-          className="ml-auto h-7 rounded-md px-1.5 text-[13px] font-medium text-canal-acento-texto hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="h-6 rounded-md px-1.5 text-xs font-medium text-canal-acento-texto hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           Limpar filtros
         </button>

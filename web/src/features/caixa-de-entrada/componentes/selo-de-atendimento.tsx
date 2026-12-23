@@ -22,7 +22,7 @@ export function SeloDeAtendimento({
   return (
     <span
       className={cn(
-        "inline-block h-5 max-w-32 shrink-0 truncate rounded-md px-1.5 text-[11px] leading-5 font-medium",
+        "inline-block h-[18px] max-w-28 shrink-0 truncate rounded px-1 text-[11px] leading-[18px] font-medium",
         estilos[conversa.atendimento],
       )}
     >
