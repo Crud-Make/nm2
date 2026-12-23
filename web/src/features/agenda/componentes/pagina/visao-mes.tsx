@@ -4,6 +4,9 @@ import type { Evento } from "../../api/eventos";
 import { CartaoDoEvento } from "./cartao-do-evento";
 import { diaDaSemana, inicioDaSemana, mesmoDia, somarDias } from "./datas";
 
+// spec 098: no mês cada evento ocupa uma linha, cortado com "…" (o title tem o texto inteiro)
+const UMA_LINHA = "truncate leading-[18px] whitespace-nowrap";
+
 interface Props {
   data: Date;
   eventos: Evento[];
@@ -42,12 +45,7 @@ export function VisaoMes({ data, eventos, aoAbrir, aoCriar }: Props) {
             </button>
             <div className="space-y-0.5">
               {doDia.map((e) => (
-                <CartaoDoEvento
-                  key={e.id}
-                  evento={e}
-                  aoAbrir={aoAbrir}
-                  className="truncate leading-[18px] whitespace-nowrap"
-                />
+                <CartaoDoEvento key={e.id} evento={e} aoAbrir={aoAbrir} className={UMA_LINHA} />
               ))}
             </div>
           </div>

@@ -65,6 +65,15 @@ function Rodape({ cartao, hoje, agora }: { cartao: Cartao; hoje: string; agora: 
   );
 }
 
+// uma linha cortada com "…"; o texto inteiro fica no title (spec 098)
+function UmaLinha({ texto, classe }: { texto: string; classe: string }) {
+  return (
+    <span title={texto} className={cn("line-clamp-1", classe)}>
+      {texto}
+    </span>
+  );
+}
+
 function Miolo(p: { cartao: Cartao; hoje: string; agora: Date; link?: boolean }) {
   const { cartao, hoje, agora } = p;
   const tipo = DO_TIPO[cartao.tipo];
@@ -87,18 +96,14 @@ function Miolo(p: { cartao: Cartao; hoje: string; agora: Date; link?: boolean })
         )}
       </span>
       <span className="block flex-1 px-3 pt-1.5 pb-2.5">
-        <span title={cartao.titulo} className="line-clamp-1 text-[13px] leading-snug font-semibold">
-          {cartao.titulo}
-        </span>
+        <UmaLinha texto={cartao.titulo} classe="text-[13px] leading-snug font-semibold" />
         {cartao.cliente !== undefined && (
           <span className="mt-0.5 block truncate text-xs text-muted-foreground">
             Pasta de <span className="cliente-destaque font-semibold">{cartao.cliente}</span>
           </span>
         )}
         {cartao.texto !== undefined && (
-          <span title={cartao.texto} className="mt-1 line-clamp-1 block text-xs text-texto-2">
-            {cartao.texto}
-          </span>
+          <UmaLinha texto={cartao.texto} classe="mt-1 block text-xs text-texto-2" />
         )}
         {cartao.faltando.length > 0 && <Etiquetas itens={cartao.faltando} />}
       </span>

@@ -68,7 +68,7 @@ function CampoDeBusca({ filtros, aoMudar }: Props) {
       aria-label="Buscar conversas"
       placeholder="Buscar por nome, telefone ou mensagem"
       maxLength={80}
-      className="h-8 text-[13px]"
+      className="mb-0.5 h-8 basis-full text-[13px]"
       value={texto}
       onChange={(e) => setTexto(e.target.value)}
     />
@@ -153,12 +153,10 @@ export function Filtros({ filtros, aoMudar }: Props) {
     aoMudar({ ...SEM_FILTROS, conversa: undefined });
   }
   return (
-    <div className="space-y-1.5">
+    <div className="flex flex-wrap items-center gap-1">
       <CampoDeBusca key={limpezas} filtros={filtros} aoMudar={aoMudar} />
-      <div className="flex flex-wrap items-center gap-1">
-        <LinhaDeFiltros filtros={filtros} aoMudar={aoMudar} aoLimpar={limpar} />
-        <FiltrosDeContato filtros={filtros} aoMudar={aoMudar} />
-      </div>
+      <LinhaDeFiltros filtros={filtros} aoMudar={aoMudar} aoLimpar={limpar} />
+      <FiltrosDeContato filtros={filtros} aoMudar={aoMudar} />
     </div>
   );
 }
