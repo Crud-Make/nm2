@@ -203,7 +203,7 @@ function LinhaDeFiltros({
         aoMudar={aoMudar}
         classe={cn(
           estiloDoChip(filtros.numero !== undefined),
-          "max-w-36 bg-transparent",
+          "max-w-32 bg-transparent",
         )}
       />
       <FiltroDeEtiquetas
@@ -216,7 +216,7 @@ function LinhaDeFiltros({
         aoMudar={aoMudar}
         classe={cn(
           estiloDoChip(filtros.agente !== undefined),
-          "max-w-36 bg-transparent",
+          "max-w-32 bg-transparent",
         )}
       />
       {haFiltro(filtros) && (

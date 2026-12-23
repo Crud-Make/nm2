@@ -84,7 +84,7 @@ function Previa({ texto, forte }: { texto: string; forte: boolean }) {
 function Nome({ conversa, nome }: { conversa: ConversaResumo; nome: string }) {
   const temNaoLidas = conversa.naoLidas > 0 || conversa.naoLida;
   return (
-    <span className="flex w-[38%] max-w-56 min-w-0 shrink-0 items-center gap-1.5">
+    <span className="flex w-[32%] max-w-56 min-w-0 shrink-0 items-center gap-1.5">
       <span
         title={nome}
         className={cn(

@@ -3,7 +3,7 @@ import { useState, type KeyboardEvent, type PointerEvent } from "react";
 const CHAVE = "nm2:largura-da-lista";
 const MINIMA = 280;
 const MAXIMA = 560;
-const PADRAO = 420;
+const PADRAO = 340;
 const PASSO = 16;
 
 function limitar(largura: number): number {
