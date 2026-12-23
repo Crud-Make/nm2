@@ -114,7 +114,7 @@ function ConteudoDaConta({
         type="button"
         role="menuitem"
         disabled={saindo}
-        className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-destructive hover:bg-pairar disabled:opacity-60"
+        className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm text-destructive hover:bg-pairar disabled:opacity-60"
         onClick={() => {
           fechar();
           aoSair();
@@ -163,7 +163,7 @@ function LinkDaConfig({
       {...item.link}
       role="menuitem"
       activeOptions={{ includeSearch: false }}
-      className="flex h-9 items-center gap-2 rounded-lg px-2 text-sm hover:bg-pairar data-[status=active]:font-medium"
+      className="flex h-8 items-center gap-2 rounded-lg px-2 text-sm hover:bg-pairar data-[status=active]:font-medium"
       onClick={() => {
         aoFechar();
         aoEscolher();

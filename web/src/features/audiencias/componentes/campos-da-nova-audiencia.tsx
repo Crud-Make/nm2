@@ -6,7 +6,7 @@ import type { Campo as CampoDoEnvio } from "./envio-da-audiencia";
 
 // peças do formulário de Nova audiência (spec 080, item 5)
 export const SELETOR =
-  "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm aria-invalid:border-destructive";
+  "h-8 w-full rounded-md border border-input bg-card px-2.5 text-sm aria-invalid:border-destructive";
 
 export type ErroDe = (campo: CampoDoEnvio) => string | undefined;
 

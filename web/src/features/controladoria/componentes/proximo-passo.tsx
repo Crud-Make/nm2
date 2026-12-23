@@ -77,10 +77,10 @@ export function ProximoPasso({
   return (
     <section
       aria-label="Próximo passo"
-      className="flex items-center gap-2 rounded-lg bg-muted px-3 py-1.5"
+      className="flex h-9 items-center gap-2 rounded-md bg-muted px-2.5"
     >
       <Icone nome="proxima" classe="size-4 shrink-0 text-muted-foreground" />
-      <p className="min-w-0 flex-1 truncate text-sm" title={passo.frase}>
+      <p className="min-w-0 flex-1 truncate text-[13px]" title={passo.frase}>
         <span className="text-muted-foreground">Próximo passo: </span>
         {passo.frase}
       </p>

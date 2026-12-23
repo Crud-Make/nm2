@@ -87,9 +87,9 @@ function Instrucao({ pendente, aoPedir }: { pendente: boolean; aoPedir: (i: stri
         placeholder="Ex.: deixe mais formal e objetivo"
         value={instrucao}
         onChange={(e) => setInstrucao(e.target.value)}
-        className="h-9"
+        className="h-8"
       />
-      <Button type="submit" className="h-9" disabled={pendente}>
+      <Button type="submit" className="h-8" disabled={pendente}>
         {pendente ? "Reescrevendo…" : "Pedir ao Caco"}
       </Button>
     </form>

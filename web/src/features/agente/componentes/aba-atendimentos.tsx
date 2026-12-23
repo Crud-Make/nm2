@@ -21,7 +21,7 @@ export function AbaAtendimentos({ busca, aoMudar }: Props) {
       />
     );
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {busca.agente !== undefined && (
         <SoDoAgente id={busca.agente} aoVerTodos={() => aoMudar({ agente: undefined })} />
       )}

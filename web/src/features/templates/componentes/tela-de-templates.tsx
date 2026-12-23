@@ -12,9 +12,9 @@ export function TelaDeTemplates({ admin }: { admin: boolean }) {
   const consulta = useTemplates();
   const [criando, setCriando] = useState(false);
   return (
-    <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-lg font-semibold">Templates do WhatsApp</h1>
+    <main className="max-w-6xl space-y-3 px-4 pt-3 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-xl font-semibold">Templates do WhatsApp</h1>
         {admin && !criando && <Button onClick={() => setCriando(true)}>Novo template</Button>}
       </div>
       {criando && <FormularioDeTemplate aoFechar={() => setCriando(false)} />}
@@ -45,7 +45,7 @@ function Tabela({ templates, admin }: { templates: Template[]; admin: boolean })
     <div className="divide-y border-y">
       <div
         aria-hidden
-        className={`${COLUNAS} hidden py-2 text-xs font-medium text-muted-foreground md:grid`}
+        className={`${COLUNAS} hidden h-8 text-xs font-medium text-muted-foreground md:grid`}
       >
         <span>Nome</span>
         <span>Idioma</span>

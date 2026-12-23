@@ -18,24 +18,30 @@ export function CartaoDoColaborador({
   admin,
 }: Props) {
   return (
-    <li className="flex items-center gap-3 rounded-lg border bg-card p-4">
+    <li className="flex min-h-10 flex-wrap items-center gap-x-3 gap-y-1 px-3 py-1.5 hover:bg-pairar">
       <span
         aria-hidden
-        className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-primary/15 text-sm font-medium text-primary"
+        className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-primary/15 text-[11px] font-medium text-primary"
       >
         {iniciais(pessoa.nome)}
       </span>
+      <p
+        className="w-56 min-w-0 truncate text-[13px] font-medium"
+        title={pessoa.nome}
+      >
+        {nomeVisivel(pessoa.nome)}
+      </p>
+      <p className="w-28 shrink-0 truncate text-xs text-muted-foreground">
+        {rotuloDoPapel(pessoa.papel)}
+      </p>
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
-          {nomeVisivel(pessoa.nome)}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {rotuloDoPapel(pessoa.papel)}
-          {!admin &&
-            pessoa.areas.length > 0 &&
-            ` · ${pessoa.areas.map(rotuloDaArea).join(", ")}`}
-        </p>
-        {admin && <AreasDoColaborador pessoa={pessoa} />}
+        {admin ? (
+          <AreasDoColaborador pessoa={pessoa} />
+        ) : (
+          <p className="truncate text-xs text-muted-foreground">
+            {pessoa.areas.map(rotuloDaArea).join(", ")}
+          </p>
+        )}
       </div>
       <Contagem valor={concluidas} carregando={carregando} />
     </li>

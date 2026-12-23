@@ -56,7 +56,7 @@ function SubirDocumento({ contatoId }: { contatoId: string }) {
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="titulo-documentos" className="text-base font-semibold">
+        <h2 id="titulo-documentos" className="text-sm font-semibold">
           Documentos do processo
         </h2>
         <div className="flex flex-wrap gap-2">

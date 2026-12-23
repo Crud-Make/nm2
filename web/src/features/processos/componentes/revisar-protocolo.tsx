@@ -78,7 +78,7 @@ function useRascunho(lido: ProtocoloLido, aoGravar: Props["aoGravar"]) {
 export function RevisarProtocolo({ lido, aoGravar, aoOutro, aoCancelar }: Props) {
   const r = useRascunho(lido, aoGravar);
   return (
-    <form onSubmit={r.salvar} aria-label="Revisar protocolo" className="max-w-2xl space-y-4">
+    <form onSubmit={r.salvar} aria-label="Revisar protocolo" className="max-w-2xl space-y-3">
       <AvisoDaLeitura lido={lido} />
       <Campo id="protocolo-numero" rotulo="Número do processo">
         <Input
@@ -162,7 +162,7 @@ function CamposDaMovimentacao(p: {
 }) {
   return (
     <>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Campo id="protocolo-data" rotulo="Data do protocolo">
           <Input
             id="protocolo-data"

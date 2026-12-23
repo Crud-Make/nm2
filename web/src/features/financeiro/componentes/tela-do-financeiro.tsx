@@ -16,11 +16,11 @@ export function TelaDoFinanceiro({
   busca?: string;
 }) {
   return (
-    <main className="h-full min-w-0 space-y-4 overflow-y-auto p-4">
-      <header className="flex items-start justify-between gap-2">
-        <div>
-          <h1 className="text-lg font-semibold">Financeiro</h1>
-          <p className="text-sm text-muted-foreground">Honorários e parcelas</p>
+    <main className="h-full min-w-0 space-y-3 overflow-y-auto px-4 py-3">
+      <header className="flex items-center justify-between gap-2">
+        <div className="flex items-baseline gap-2">
+          <h1 className="text-xl font-semibold">Financeiro</h1>
+          <p className="text-xs text-muted-foreground">Honorários e parcelas</p>
         </div>
         <DadosDoPix admin={admin} />
       </header>

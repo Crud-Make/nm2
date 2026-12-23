@@ -6,7 +6,7 @@ import { useConexoes } from "../api/conexoes";
 import { Button } from "@/ui/button";
 
 import { type Conexao } from "../formatacao";
-import { Cartao, COLUNAS } from "./cartao";
+import { Cartao, COLUNAS, COMPACTO } from "./cartao";
 import { CartaoGoogle } from "./cartao-gmail";
 import { WhatsappQr } from "./whatsapp-qr";
 
@@ -36,9 +36,9 @@ interface Props {
 export function TelaDeConexoes(props: Props) {
   const consulta = useConexoes();
   return (
-    <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
+    <main className="max-w-6xl space-y-3 px-4 py-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-lg font-semibold">Conexões</h1>
+        <h1 className="text-xl font-semibold">Conexões</h1>
         {consulta.data !== undefined && <Resumo conexoes={consulta.data} />}
       </div>
       {consulta.isPending ? (
@@ -141,15 +141,16 @@ function LinhaPropria(props: {
   conteudo: ReactNode;
 }) {
   return (
-    <section aria-label={props.titulo} className="py-4">
+    <section aria-label={props.titulo} className="py-2">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">{props.titulo}</h2>
+        <h2 className="text-[13px] font-semibold">{props.titulo}</h2>
         <p className="text-sm text-muted-foreground md:col-span-3">
           {props.descricao}
         </p>
         <div className="mt-2 md:mt-0 md:justify-self-end">
           <Button
             variante="contorno"
+            className={COMPACTO}
             aria-expanded={props.aberto}
             onClick={() => props.aoAlternar(!props.aberto)}
           >
@@ -158,7 +159,7 @@ function LinhaPropria(props: {
         </div>
       </div>
       {props.aberto && (
-        <div className="mt-4 border-t pt-4">{props.conteudo}</div>
+        <div className="mt-2 border-t pt-3">{props.conteudo}</div>
       )}
     </section>
   );

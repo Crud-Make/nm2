@@ -116,7 +116,7 @@ export function RankingEmPodio() {
     <section
       ref={caixa}
       aria-label={periodo === "semana" ? "Pódio da semana" : "Pódio do mês"}
-      className="relative w-[280px] rounded-xl border bg-card px-3 pt-1.5"
+      className="relative w-[256px] rounded-lg border bg-card px-2.5 pt-1"
     >
       <div className="flex items-center justify-between">
         <p className="text-[11px] font-semibold tracking-wide text-[#001b7f] uppercase [[data-tema=escuro]_&]:text-[#9dd5fa]">

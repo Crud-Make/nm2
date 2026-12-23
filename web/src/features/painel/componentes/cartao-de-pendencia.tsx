@@ -18,16 +18,16 @@ const ETIQUETAS = 4;
 function Etiquetas({ itens }: { itens: readonly string[] }) {
   const resto = itens.slice(ETIQUETAS);
   return (
-    <ul aria-label="Documentos faltando" className="mt-3 flex flex-wrap gap-1.5">
+    <ul aria-label="Documentos faltando" className="mt-1.5 flex flex-wrap gap-1">
       {itens.slice(0, ETIQUETAS).map((d) => (
-        <li key={d} className="etiqueta-doc max-w-full truncate rounded-md px-2 py-0.5 text-xs">
+        <li key={d} title={d} className="etiqueta-doc max-w-full truncate rounded px-1.5 text-[11px] leading-[18px]">
           {d}
         </li>
       ))}
       {resto.length > 0 && (
         <li
           title={resto.join(", ")}
-          className="rounded-md bg-muted px-2 py-0.5 text-xs font-semibold text-texto-2 tabular-nums"
+          className="rounded bg-muted px-1.5 text-[11px] leading-[18px] font-semibold text-texto-2 tabular-nums"
         >
           +{resto.length}
         </li>
@@ -46,7 +46,7 @@ function Selo({ quando, hoje, agora }: { quando: string; hoje: string; agora: Da
 }
 
 const SELO =
-  "rounded px-1.5 py-0.5 text-[11px] font-semibold whitespace-nowrap first-letter:uppercase";
+  "rounded px-1.5 text-[11px] leading-[18px] font-semibold whitespace-nowrap first-letter:uppercase";
 
 function Rodape({ cartao, hoje, agora }: { cartao: Cartao; hoje: string; agora: Date }) {
   const { tipo, quando } = cartao;
@@ -65,40 +65,49 @@ function Rodape({ cartao, hoje, agora }: { cartao: Cartao; hoje: string; agora: 
   );
 }
 
+// uma linha cortada com "…"; o texto inteiro fica no title (spec 098)
+function UmaLinha({ texto, classe }: { texto: string; classe: string }) {
+  return (
+    <span title={texto} className={cn("line-clamp-1", classe)}>
+      {texto}
+    </span>
+  );
+}
+
 function Miolo(p: { cartao: Cartao; hoje: string; agora: Date; link?: boolean }) {
   const { cartao, hoje, agora } = p;
   const tipo = DO_TIPO[cartao.tipo];
   return (
     <>
-      <span className="flex items-center gap-2.5 px-4 pt-4">
+      <span className="flex items-center gap-2 px-3 pt-2.5">
         <span
           className={cn(
-            "grid size-8 shrink-0 place-items-center rounded-lg",
+            "grid size-6 shrink-0 place-items-center rounded-md",
             cartao.fatal ? "bg-destructive/10 text-destructive" : "icone-azul",
           )}
         >
-          <Icone nome={tipo.icone} className="size-4" />
+          <Icone nome={tipo.icone} className="size-3.5" />
         </span>
-        <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+        <span className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
           {tipo.rotulo}
         </span>
         {cartao.fatal && (
           <span className="ml-auto text-[11px] font-semibold text-destructive">Prazo fatal</span>
         )}
       </span>
-      <span className="block flex-1 px-4 pt-3 pb-4">
-        <span className="line-clamp-2 text-[15px] leading-snug font-semibold">{cartao.titulo}</span>
+      <span className="block flex-1 px-3 pt-1.5 pb-2.5">
+        <UmaLinha texto={cartao.titulo} classe="text-[13px] leading-snug font-semibold" />
         {cartao.cliente !== undefined && (
-          <span className="mt-1 block truncate text-sm text-muted-foreground">
+          <span className="mt-0.5 block truncate text-xs text-muted-foreground">
             Pasta de <span className="cliente-destaque font-semibold">{cartao.cliente}</span>
           </span>
         )}
         {cartao.texto !== undefined && (
-          <span className="mt-2 line-clamp-2 block text-sm text-texto-2">{cartao.texto}</span>
+          <UmaLinha texto={cartao.texto} classe="mt-1 block text-xs text-texto-2" />
         )}
         {cartao.faltando.length > 0 && <Etiquetas itens={cartao.faltando} />}
       </span>
-      <span className="flex min-h-11 items-center gap-2 border-t px-4 py-2 text-xs text-muted-foreground">
+      <span className="flex min-h-8 items-center gap-2 border-t px-3 py-1 text-xs text-muted-foreground">
         <Rodape cartao={cartao} hoje={hoje} agora={agora} />
         {p.link === true && <Abrir />}
       </span>
@@ -106,7 +115,7 @@ function Miolo(p: { cartao: Cartao; hoje: string; agora: Date; link?: boolean })
   );
 }
 
-const CAIXA = "cartao-pendencia flex h-full min-w-0 flex-col rounded-xl";
+const CAIXA = "cartao-pendencia flex h-full min-w-0 flex-col rounded-lg";
 
 function Abrir() {
   return (

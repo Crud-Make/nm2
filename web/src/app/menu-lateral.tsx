@@ -87,7 +87,7 @@ function Miolo({ ambiente, trocar, caminho, ...props }: MioloProps) {
         contadores={props.contadores ?? {}}
         aoEscolher={props.aoFecharGaveta}
       />
-      <div className={cn("p-3", props.recolhido && "md:px-2")}>
+      <div className={cn("px-3 pt-1.5 pb-2.5", props.recolhido && "md:px-2")}>
         <RodapeDoMenu {...props} configAtiva={configAtiva} aoEscolher={props.aoFecharGaveta} />
       </div>
     </>
@@ -104,7 +104,7 @@ function Topo({
   trocar: (ambiente: Ambiente) => void;
 }) {
   return (
-    <div className="flex flex-col items-center px-3 pt-3.5 pb-1">
+    <div className="flex flex-col items-center px-3 pt-3 pb-0.5">
       <MarcaDoMenu recolhido={recolhido} />
       <div className="mt-2 w-full">
         <SeletorDeAmbiente ambiente={ambiente} recolhido={recolhido} aoTrocar={trocar} />

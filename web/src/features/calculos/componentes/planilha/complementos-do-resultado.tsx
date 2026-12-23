@@ -22,7 +22,7 @@ export function IndicesUtilizados({ resultado: r }: { resultado: ResultadoCalcul
           Fechar
         </span>
       </summary>
-      <div className="mt-3 grid gap-6 @lg:grid-cols-2 @4xl:grid-cols-3">
+      <div className="mt-3 grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
         {r.indices.map((i) => (
           <SerieDoIndice key={i.serie} indice={i} />
         ))}

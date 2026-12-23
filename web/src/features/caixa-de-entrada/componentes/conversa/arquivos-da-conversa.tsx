@@ -29,7 +29,7 @@ export function ArquivosDaConversa({ conversaId }: { conversaId: string }) {
         type="button"
         aria-expanded={aberto}
         onClick={() => setAberto((a) => !a)}
-        className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="inline-flex h-8 items-center rounded-md border px-2.5 text-[13px] font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         Arquivos
       </button>

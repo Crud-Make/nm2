@@ -25,7 +25,7 @@ export function LinhaDaParcela({ parcela, bloqueada }: { parcela: Parcela; bloqu
   };
   return (
     <div className="flex min-w-0 flex-col gap-1">
-      <div className="flex min-w-0 items-center gap-3 rounded-lg bg-muted/40 px-3 py-2">
+      <div className="flex h-8 min-w-0 items-center gap-3 rounded-md bg-muted/40 px-3">
         <span className="w-6 shrink-0 text-xs text-muted-foreground tabular-nums">
           {parcela.numero}
         </span>
@@ -53,7 +53,7 @@ function Valor({ paga, centavos }: { paga: boolean; centavos: number }) {
   return (
     <span
       className={cn(
-        "shrink-0 text-sm font-medium tabular-nums",
+        "shrink-0 text-[13px] font-medium tabular-nums",
         paga && "text-muted-foreground line-through",
       )}
     >

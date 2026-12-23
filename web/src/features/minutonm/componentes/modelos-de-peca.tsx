@@ -20,7 +20,7 @@ export function ModelosDePeca() {
   const consulta = useModelos();
   return (
     <section aria-labelledby="titulo-modelos" className="space-y-3">
-      <h2 id="titulo-modelos" className="text-base font-semibold">
+      <h2 id="titulo-modelos" className="text-sm font-semibold">
         Modelos de peça
       </h2>
       <p className="text-sm text-muted-foreground">

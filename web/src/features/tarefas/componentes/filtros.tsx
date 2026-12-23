@@ -36,7 +36,7 @@ function Chip(p: { rotulo: string; ativo: boolean; aoMudar: () => void }) {
       aria-pressed={p.ativo}
       onClick={p.aoMudar}
       className={cn(
-        "rounded-lg border px-3 py-1.5 text-sm",
+        "h-7 rounded-md border px-2.5 text-[13px]",
         p.ativo
           ? "border-primary bg-primary text-primary-foreground"
           : "border-border bg-card text-muted-foreground hover:bg-pairar",
@@ -53,7 +53,7 @@ export function FiltrosDasTarefas(p: {
 }) {
   const { filtros, aoMudar } = p;
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap gap-1.5">
       <Chip
         rotulo="Minhas"
         ativo={filtros.minhas}

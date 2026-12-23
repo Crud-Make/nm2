@@ -38,7 +38,7 @@ export function ListaDeCriados({ criados, admin, aoAbrir }: Props) {
       </div>
       {criando && <NovoAgente aoFechar={() => setCriando(false)} aoCriar={aoAbrir} />}
       {ativos.length === 0 ? (
-        <p className="border-y py-4 text-sm text-muted-foreground">Nenhum agente criado ainda.</p>
+        <p className="border-y py-3 text-sm text-muted-foreground">Nenhum agente criado ainda.</p>
       ) : (
         <ul aria-label="Agentes criados" className="divide-y border-y">
           {ativos.map((agente) => (
@@ -76,7 +76,7 @@ interface PropsDoNovo {
 function NovoAgente({ aoFechar, aoCriar }: PropsDoNovo) {
   const criar = useCriarAgente();
   return (
-    <div className="border-t py-4">
+    <div className="border-t py-3">
       <CadastroDoAgente
         rotulo="Criar agente"
         salvando={criar.isPending}

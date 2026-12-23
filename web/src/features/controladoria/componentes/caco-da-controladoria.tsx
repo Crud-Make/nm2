@@ -14,7 +14,7 @@ export function BotaoDoCaco({ chat }: { chat: ReactNode }) {
         onClick={() => setAberto(true)}
         className="h-8 rounded-md border bg-white px-2 hover:shadow-sm"
       >
-        <img src="/caco.webp" alt="" className="h-5 w-auto" />
+        <img src="/caco.webp" alt="" className="h-4 w-auto" />
       </button>
       {aberto && (
         <div

@@ -6,7 +6,7 @@ import { ResultadosDoTexto } from "./resultados-do-texto";
 import { useBarra } from "./use-barra";
 
 const CAMPO =
-  "h-9 w-full rounded-lg border bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring";
+  "h-8 w-full rounded-lg border bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring";
 const LISTA =
   "absolute top-full left-0 z-50 mt-2 max-h-[70vh] w-[min(38rem,calc(100vw-2rem))] overflow-y-auto rounded-lg border bg-popover p-2 text-popover-foreground shadow-lg";
 

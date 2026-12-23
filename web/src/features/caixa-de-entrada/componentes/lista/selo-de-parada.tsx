@@ -4,7 +4,7 @@ import { useState } from "react";
 import { type ParadaDaConversa, textoDaParada } from "../../regras/parada";
 
 const SELO =
-  "shrink-0 rounded-md px-1.5 py-0.5 text-[11px] font-semibold tabular-nums";
+  "shrink-0 rounded px-1 text-[11px] leading-[18px] font-semibold whitespace-nowrap tabular-nums";
 
 // âmbar (em risco) e vermelho (crítica) usam os tokens de tema, que já trocam no escuro
 export function SeloDeParada({

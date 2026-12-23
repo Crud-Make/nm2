@@ -38,7 +38,7 @@ export function TelaDeProcessos(p: {
       novo: undefined,
     });
   return (
-    <main className="flex h-full flex-col gap-3 p-2 md:p-4">
+    <main className="flex h-full flex-col gap-3 px-2 pt-3 pb-4 md:px-4">
       <Trilho area={area} aoEscolher={escolher} />
       {area === "painel" && (
         <PainelDeMovimentacoes periodo={busca.periodo ?? "30"} aoNavegar={aoMudar} />
@@ -63,7 +63,7 @@ function AbaDeMovimentacoes({ busca, children }: { busca: BuscaDeProcessos; chil
         : "Todas as movimentações";
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      <p className="px-2 text-sm text-muted-foreground">{recorte}</p>
+      <p className="px-1 text-xs text-muted-foreground">{recorte}</p>
       {children}
     </div>
   );
@@ -71,8 +71,8 @@ function AbaDeMovimentacoes({ busca, children }: { busca: BuscaDeProcessos; chil
 
 function Cabecalho(p: { aoProtocolo: () => void; aoCadastrar: () => void }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 px-2">
-      <h1 className="text-lg font-semibold">Processos</h1>
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <h1 className="text-xl font-semibold">Processos</h1>
       <div className="flex gap-2">
         <Button variante="contorno" onClick={p.aoProtocolo}>
           Protocolo inteligente
@@ -96,9 +96,16 @@ function AreaDeProcessos({ busca, aoMudar }: Props) {
         aoProtocolo={() => setProtocolo(true)}
         aoCadastrar={() => mudar({ novo: 1, aberto: undefined, area: "processos" })}
       />
-      <FiltrosDeProcessos busca={busca} aoMudar={mudar} />
-      <div className="grid min-h-0 flex-1 overflow-hidden rounded-xl border bg-card md:grid-cols-[minmax(22rem,30rem)_1fr]">
-        <div className={cn("min-h-0 border-r", painelAberto && "hidden md:block")}>
+      <div
+        className={cn(
+          "grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)] overflow-hidden rounded-lg border bg-card",
+          painelAberto && "md:grid-cols-[minmax(22rem,30rem)_1fr]",
+        )}
+      >
+        <div className={cn("border-b px-3 py-1.5", painelAberto && "md:col-span-2")}>
+          <FiltrosDeProcessos busca={busca} aoMudar={mudar} />
+        </div>
+        <div className={cn("min-h-0", painelAberto && "hidden border-r md:block")}>
           <ListaDeProcessos
             filtros={{
               situacao: busca.situacao,
@@ -110,7 +117,7 @@ function AreaDeProcessos({ busca, aoMudar }: Props) {
             aoAbrir={(aberto) => mudar({ aberto, novo: undefined })}
           />
         </div>
-        <div className={cn("min-h-0", !painelAberto && "hidden md:block")}>
+        <div className={cn("min-h-0", !painelAberto && "hidden")}>
           <Painel
             busca={busca}
             aoMudar={mudar}

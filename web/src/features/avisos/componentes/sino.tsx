@@ -141,7 +141,7 @@ function BotaoDoSino(p: { numero: string | undefined; aberto: boolean | undefine
       onClick={p.aoClicar}
       aria-expanded={p.aberto}
       aria-label={numero === undefined ? "Avisos" : `Avisos: ${numero} abertos`}
-      className="relative grid size-9 pressionar place-items-center rounded-lg text-muted-foreground hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="relative grid size-8 pressionar place-items-center rounded-lg text-muted-foreground hover:bg-pairar hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
       <svg
         aria-hidden

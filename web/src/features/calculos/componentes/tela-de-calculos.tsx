@@ -39,7 +39,7 @@ function OutraFerramenta({
   aoVoltar: () => void;
 }) {
   return (
-    <div className="calculos mx-auto max-w-6xl min-w-0 space-y-4 p-4 md:px-6 md:py-5">
+    <div className="calculos mx-auto max-w-6xl min-w-0 space-y-4 p-4 md:px-6 md:py-4">
       <button
         type="button"
         onClick={aoVoltar}

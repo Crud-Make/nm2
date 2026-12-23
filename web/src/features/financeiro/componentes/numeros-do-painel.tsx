@@ -13,18 +13,22 @@ function Numero({
   alerta?: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1 border-l border-border pl-4 first:border-l-0 first:pl-0">
+    <div className="flex min-w-0 flex-col gap-0.5 px-3 py-2 sm:border-l sm:border-border sm:first:border-l-0">
       <dt className="text-xs text-muted-foreground">{rotulo}</dt>
       <dd
         className={
           alerta
-            ? "text-xl font-semibold text-destructive tabular-nums"
-            : "text-xl font-semibold tabular-nums"
+            ? "text-xl leading-7 font-semibold text-destructive tabular-nums"
+            : "text-xl leading-7 font-semibold tabular-nums"
         }
       >
         {dinheiro(valor)}
       </dd>
-      {detalhe !== undefined && <dd className="text-xs text-muted-foreground">{detalhe}</dd>}
+      {detalhe !== undefined && (
+        <dd className="truncate text-xs text-muted-foreground" title={detalhe}>
+          {detalhe}
+        </dd>
+      )}
     </div>
   );
 }
@@ -39,7 +43,9 @@ export function NumerosDoPainel({ painel }: { painel: PainelFinanceiro }) {
   const clientes = painel.atrasadoClientes;
   const meta = painel.meta;
   return (
-    <dl className={`grid grid-cols-2 gap-4 ${meta === null ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}>
+    <dl
+      className={`grid grid-cols-2 rounded-md border ${meta === null ? "sm:grid-cols-4" : "sm:grid-cols-5"}`}
+    >
       <Numero
         rotulo="Recebido"
         valor={painel.recebidoCentavos}

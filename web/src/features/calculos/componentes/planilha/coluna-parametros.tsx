@@ -27,7 +27,7 @@ export function ColunaParametros(p: PropsDaColunaParametros) {
     <>
       <CabecalhoDosParametros {...p} />
       {/* relative: o texto só para leitor de tela (sr-only) fica preso aqui, não estica a página */}
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-5 pb-4">
+      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">
         {p.grupos.length === 0 ? (
           <p className="pt-2 text-sm text-muted-foreground">
             Este tipo não pede outros parâmetros; confira o contexto do caso e calcule.
@@ -44,7 +44,7 @@ export function ColunaParametros(p: PropsDaColunaParametros) {
 function CabecalhoDosParametros(p: PropsDaColunaParametros) {
   const { tipo } = p;
   return (
-    <div className="shrink-0 space-y-2.5 px-5 pb-3">
+    <div className="shrink-0 space-y-2.5 px-4 pb-3">
       <div className={cn(CABECALHO_DA_COLUNA, "px-0 pb-0")}>
         <h2 className={TITULO_DA_COLUNA}>Parâmetros do cálculo — {NOME_DA_AREA[tipo.area]}</h2>
         {tipo.situacao === "em_conferencia" && <span className={CHIP_ATENCAO}>em conferência</span>}
@@ -75,7 +75,7 @@ function SeletorDoTipo({ tipo, tiposDaArea, aoTrocarTipo }: PropsDaColunaParamet
         id="calculo-tipo"
         value={tipo.tipo}
         onChange={(e) => aoTrocarTipo(e.target.value)}
-        className="h-9 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium focus-visible:border-(--calc-acento) focus-visible:outline-none"
+        className="h-8 w-full rounded-lg border border-input bg-card px-3 text-sm font-medium focus-visible:border-(--calc-acento) focus-visible:outline-none"
       >
         {tiposDaArea.map((t) => (
           <option key={t.tipo} value={t.tipo} disabled={tipoCalculavel(t.tipo) === null}>
@@ -90,7 +90,7 @@ function SeletorDoTipo({ tipo, tiposDaArea, aoTrocarTipo }: PropsDaColunaParamet
 function RodapeDosParametros(p: PropsDaColunaParametros) {
   const rascunho = useRascunhoDoNavegador(p.tipo.tipo, p.valores, p.aoRestaurar, p.refazendo);
   return (
-    <div className="shrink-0 space-y-2 border-t bg-card px-5 py-3">
+    <div className="shrink-0 space-y-2 border-t bg-card px-4 py-3">
       <Avisos {...p} />
       <div className="flex items-center gap-2">
         <p role="status" className="min-w-0 flex-1 truncate text-xs text-muted-foreground">

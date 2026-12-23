@@ -48,7 +48,7 @@ export function SeletorDeCliente(p: {
   const busca = useDeferredValue(texto.trim());
   if (p.escolhido !== undefined) {
     return (
-      <div className="flex h-10 items-center justify-between rounded-lg border border-input bg-card px-3 text-sm">
+      <div className="flex h-8 items-center justify-between rounded-md border border-input bg-card px-2.5 text-sm">
         <span className="truncate">{p.escolhido.nome}</span>
         <button
           type="button"

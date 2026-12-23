@@ -31,7 +31,7 @@ export function MemoriaCompleta({ calculo, aoRefazer, aoFechar }: Props) {
         aria-label="Memória completa do cálculo"
         className="flex max-h-full w-full max-w-6xl flex-col overflow-hidden rounded-lg border bg-background shadow-lg"
       >
-        <header className="flex shrink-0 items-center justify-between gap-3 border-b px-5 py-3">
+        <header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-3">
           <h2 className="text-base font-semibold">Memória completa</h2>
           <Button ref={fechar} variante="contorno" className="h-8 px-3" onClick={aoFechar}>
             Fechar

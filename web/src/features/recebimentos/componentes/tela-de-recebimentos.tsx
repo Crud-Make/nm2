@@ -27,7 +27,7 @@ export function TelaDeRecebimentos() {
   const aoFiltrar = (parte: Partial<Filtros>) =>
     setFiltros((atual) => ({ ...atual, ...parte }));
   return (
-    <main className="h-full min-w-0 space-y-4 overflow-y-auto p-4">
+    <main className="h-full min-w-0 space-y-3 overflow-y-auto px-4 py-3">
       <Cabecalho aoNovo={() => setNovo(true)} />
       {lista.isPending && <CarregandoRecebimentos />}
       {lista.isError && (
@@ -50,19 +50,25 @@ export function TelaDeRecebimentos() {
 
 function Cabecalho({ aoNovo }: { aoNovo: () => void }) {
   return (
-    <header className="flex flex-wrap items-start justify-between gap-3">
+    <header className="flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h1 className="text-lg font-semibold">Recebimentos Previdenciários</h1>
-        <p className="text-sm text-muted-foreground">
+        <h1 className="text-xl font-semibold">Recebimentos Previdenciários</h1>
+        <p className="text-xs text-muted-foreground">
           Créditos administrativos e judiciais já deferidos, aguardando
           liberação
         </p>
       </div>
       <div className="flex gap-2 print:hidden">
-        <Button variante="contorno" onClick={() => window.print()}>
+        <Button
+          variante="contorno"
+          className="h-8 text-[13px]"
+          onClick={() => window.print()}
+        >
           Imprimir relatório
         </Button>
-        <Button onClick={aoNovo}>Novo recebimento</Button>
+        <Button className="h-8 text-[13px]" onClick={aoNovo}>
+          Novo recebimento
+        </Button>
       </div>
     </header>
   );
@@ -90,9 +96,12 @@ function Conteudo(p: {
   return (
     <>
       <NumerosDosRecebimentos indicadores={indicadores} />
-      <ResumoDosRecebimentos indicadores={indicadores} />
-      <EvolucaoDosRecebimentos meses={evolucaoPorMes(p.itens)} />
-      <ValorPorColaborador itens={valorPorColaborador(ativos)} />
+      {/* resumo, evolução e valor por colaborador lado a lado em tela larga */}
+      <div className="grid gap-3 lg:grid-cols-3">
+        <ResumoDosRecebimentos indicadores={indicadores} />
+        <EvolucaoDosRecebimentos meses={evolucaoPorMes(p.itens)} />
+        <ValorPorColaborador itens={valorPorColaborador(ativos)} />
+      </div>
       <FiltrosDeRecebimentos filtros={p.filtros} aoMudar={p.aoFiltrar} />
       <TabelaDeRecebimentos itens={filtrar(ativos, p.filtros, agora)} />
     </>

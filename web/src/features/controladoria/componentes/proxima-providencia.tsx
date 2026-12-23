@@ -15,7 +15,7 @@ export function ProximaProvidencia({ pasta }: { pasta: PastaDaCarteira }) {
   const acao = providenciaDaLinha(pasta);
   if (acao === null) return null;
   return (
-    <span className="hidden shrink-0 text-[11px] font-medium text-primary xl:block">
+    <span className="hidden shrink-0 rounded bg-primary/10 px-1.5 text-[11px] leading-[18px] font-medium text-primary xl:inline">
       {acao}
     </span>
   );

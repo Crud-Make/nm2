@@ -17,14 +17,14 @@ import { EsqueletoDaSemana, Semana } from "./semana";
 
 function Navegacao(p: { segunda: string; aoIr: (segunda: string) => void; hoje: string }) {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3 py-2 text-(--agenda-marinho-texto)">
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3 py-1 text-(--agenda-marinho-texto)">
       <h2 className="text-sm font-semibold first-letter:uppercase">{rotuloDaSemana(p.segunda)}</h2>
       <div className="flex items-center gap-1">
         <button
           type="button"
           aria-label="Semana anterior"
           onClick={() => p.aoIr(somarDias(p.segunda, -7))}
-          className="h-8 w-8 rounded-md text-lg hover:bg-white/10"
+          className="h-7 w-7 rounded-md text-base hover:bg-white/10"
         >
           ‹
         </button>
@@ -39,7 +39,7 @@ function Navegacao(p: { segunda: string; aoIr: (segunda: string) => void; hoje: 
           type="button"
           aria-label="Próxima semana"
           onClick={() => p.aoIr(somarDias(p.segunda, 7))}
-          className="h-8 w-8 rounded-md text-lg hover:bg-white/10"
+          className="h-7 w-7 rounded-md text-base hover:bg-white/10"
         >
           ›
         </button>
@@ -53,7 +53,7 @@ function SemanaVazia({ aoIr }: { aoIr: (segunda: string) => void }) {
   const tituloDa = useTituloDa();
   const a = proxima.data;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-(--agenda-linha) bg-(--agenda-gelo) px-3 py-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-(--agenda-linha) bg-(--agenda-gelo) px-3 py-1.5 text-sm">
       <p className="font-medium text-(--agenda-cartao-texto)">Nenhuma audiência nesta semana.</p>
       {a !== undefined && (
         <>

@@ -1,5 +1,11 @@
 @import "tailwindcss";
 
+/* spec 098 (densidade): o texto de corpo e de lista da plataforma é 13 px; text-xs (12 px) fica como legenda */
+@theme {
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: calc(1.125 / 0.8125);
+}
+
 @theme inline {
   --font-sans:
     "Plus Jakarta Sans", "Segoe UI", ui-sans-serif, system-ui, sans-serif; /* Thiago, 18/12/2026: Plus Jakarta em toda a plataforma */
@@ -250,6 +256,23 @@
   --pairar: var(--canal-cabecalho-pairar);
 }
 
+/* spec 098: medidas comuns das telas (padding da página, título da página e de seção) */
+@utility pagina {
+  padding: 0.75rem 1rem 1rem;
+}
+
+@utility titulo-pagina {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+}
+
+@utility titulo-secao {
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+  font-weight: 600;
+}
+
 @utility bolha-recebida {
   background: var(--canal-bolha-recebida);
 }
@@ -266,7 +289,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground antialiased;
+    @apply bg-background text-sm text-foreground antialiased;
   }
   h1,
   h2,

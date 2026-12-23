@@ -26,11 +26,11 @@ function Totais({ itens }: { itens: Recebivel[] }) {
     { rotulo: "Em aberto", valor: t.emAberto },
   ];
   return (
-    <dl className="grid grid-cols-3 gap-2">
+    <dl className="grid grid-cols-3 divide-x divide-border rounded-md bg-muted/40">
       {blocos.map((b) => (
-        <div key={b.rotulo} className="rounded-md border px-3 py-2">
+        <div key={b.rotulo} className="min-w-0 px-2.5 py-1">
           <dt className="text-xs text-muted-foreground">{b.rotulo}</dt>
-          <dd className="truncate text-base font-semibold tabular-nums">{dinheiro(b.valor)}</dd>
+          <dd className="truncate text-sm font-semibold tabular-nums">{dinheiro(b.valor)}</dd>
         </div>
       ))}
     </dl>
@@ -64,7 +64,7 @@ function Conteudo({ segunda, domingo }: { segunda: string; domingo: string }) {
     );
   }
   return (
-    <div className="flex flex-col gap-3">
+    <div className="flex flex-col gap-2">
       <Totais itens={itens} />
       <TabelaDaSemana itens={itens} />
     </div>
@@ -84,7 +84,7 @@ function Navegacao({
     <div className="flex items-center gap-1">
       <Button
         variante="contorno"
-        className="h-8 w-8 px-0"
+        className="h-7 w-7 px-0"
         aria-label="Semana anterior"
         onClick={aoVoltar}
       >
@@ -92,7 +92,7 @@ function Navegacao({
       </Button>
       <Button
         variante="contorno"
-        className="h-8 w-8 px-0"
+        className="h-7 w-7 px-0"
         aria-label="Próxima semana"
         onClick={aoAvancar}
       >
@@ -110,10 +110,10 @@ export function RecebiveisDaSemana() {
   const pdf = useBaixarRecebiveisPdf();
 
   return (
-    <section aria-label="Recebíveis da semana" className="flex flex-col gap-3">
+    <section aria-label="Recebíveis da semana" className="flex flex-col gap-2">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-medium">Recebíveis da semana</h3>
+          <h3 className="text-sm font-semibold">Recebíveis da semana</h3>
           <p className="text-xs text-muted-foreground tabular-nums">
             {segunda === atual ? "Esta semana · " : ""}
             {diaDaSemana(segunda)} {diaEMes(segunda)} a {diaDaSemana(domingo)} {dataBr(domingo)}
@@ -125,7 +125,7 @@ export function RecebiveisDaSemana() {
         >
           <Button
             variante="contorno"
-            className="h-8"
+            className="h-7 px-2.5 text-xs"
             disabled={pdf.isPending}
             onClick={() =>
               pdf.mutate({ segunda, domingo }, { onSuccess: (a) => salvar(a, segunda) })

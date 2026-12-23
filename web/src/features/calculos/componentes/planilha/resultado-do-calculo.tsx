@@ -24,7 +24,7 @@ export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
   return (
     <article className="calculos @container min-w-0 rounded-lg border bg-card">
       <Faixa calculo={calculo} aoRefazer={aoRefazer} />
-      <div className="min-w-0 space-y-7 px-4 py-5 sm:px-5">
+      <div className="min-w-0 space-y-5 px-4 py-4 sm:px-4">
         <Avisos resultado={r} />
         <ResumoDoCalculo resultado={r} />
         {r.tabelas.map((t) => (
@@ -34,7 +34,7 @@ export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
         <IndicesUtilizados resultado={r} />
         <Observacoes calculo={calculo} />
       </div>
-      <footer className="border-t px-4 py-3 sm:px-5">
+      <footer className="border-t px-4 py-3 sm:px-4">
         <AnexoDoCalculo calculo={calculo} />
       </footer>
     </article>
@@ -45,11 +45,11 @@ export function ResultadoDoCalculo({ calculo, aoRefazer }: Props) {
 function Faixa({ calculo, aoRefazer }: Props) {
   const itens = useIdentificacao(calculo);
   return (
-    <header className="flex flex-col gap-4 border-b px-4 py-4 sm:px-5 @3xl:flex-row @3xl:items-start @3xl:justify-between">
+    <header className="flex flex-col gap-4 border-b px-4 py-4 sm:px-4 @3xl:flex-row @3xl:items-start @3xl:justify-between">
       <div className="min-w-0 space-y-3">
         <div>
           <p className="text-xs text-muted-foreground">Memória de cálculo</p>
-          <h2 className="mt-0.5 text-xl leading-tight font-semibold text-(--calc-titulo)">
+          <h2 className="mt-0.5 text-lg leading-tight font-semibold text-(--calc-titulo)">
             {calculo.resultado.titulo}
           </h2>
         </div>

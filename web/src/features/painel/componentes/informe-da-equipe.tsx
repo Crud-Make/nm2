@@ -15,15 +15,15 @@ function ativos(total: number): string {
 function Cabecalho(p: { total: number | null; acao?: ReactNode }) {
   return (
     <header className="quadro-cabecalho">
-      <div className="min-w-0">
+      <div className="flex min-w-0 items-baseline gap-2">
         <h2 id="quadro-informes-titulo" className="quadro-titulo">
           <span className="quadro-marca">Quadro de informes</span>
         </h2>
-        <p className="mt-1 text-sm text-muted-foreground">
+        <p className="hidden truncate text-xs text-muted-foreground sm:block">
           Recados do escritório para toda a equipe
         </p>
       </div>
-      <div className="flex shrink-0 items-center gap-3">
+      <div className="flex shrink-0 items-center gap-2">
         {p.total === null ? null : (
           <span className="quadro-contador tabular-nums">{ativos(p.total)}</span>
         )}
@@ -89,7 +89,7 @@ function Carregando() {
         Carregando os informes da equipe
       </p>
       <ul aria-hidden className="quadro-grade">
-        {[0, 1, 2].map((n) => (
+        {[0, 1, 2, 3].map((n) => (
           <li key={n} className="quadro-nota quadro-esqueleto" />
         ))}
       </ul>
@@ -102,7 +102,7 @@ function Erro({ tentar }: { tentar: () => void }) {
     <Quadro total={null}>
       <div role="alert" className="quadro-vazio flex flex-wrap items-center justify-center gap-3">
         Não foi possível carregar os informes. Confira a conexão e tente de novo.
-        <Button variante="contorno" className="h-8 px-3" onClick={tentar}>
+        <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={tentar}>
           Tentar de novo
         </Button>
       </div>
@@ -113,7 +113,7 @@ function Erro({ tentar }: { tentar: () => void }) {
 function QuadroDoAdmin({ informes }: { informes: Informe[] }) {
   const [escrevendo, setEscrevendo] = useState(false);
   const acao = escrevendo ? null : (
-    <Button className="h-9" onClick={() => setEscrevendo(true)}>
+    <Button className="h-7 px-2.5 text-xs" onClick={() => setEscrevendo(true)}>
       Novo informe
     </Button>
   );

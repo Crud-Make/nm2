@@ -77,13 +77,13 @@ export function CampoQueGrava({
         </Label>
         <textarea
           id={id}
-          rows={4}
+          rows={2}
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onBlur={gravar}
           placeholder="Adicione uma descrição"
           aria-invalid={aviso !== undefined}
-          className="block min-h-24 w-full resize-y rounded-md border border-transparent bg-transparent px-1 py-1 text-sm placeholder:text-muted-foreground hover:border-input focus-visible:border-input focus-visible:outline-none"
+          className="block min-h-14 w-full resize-y rounded-md border border-transparent bg-transparent px-1 py-1 text-sm placeholder:text-muted-foreground hover:border-input focus-visible:border-input focus-visible:outline-none"
         />
         {aviso !== undefined && (
           <p role="alert" className="text-xs text-destructive">
@@ -112,7 +112,7 @@ export function CampoQueGrava({
         placeholder={titulo ? pasta.nome : undefined}
         className={
           titulo
-            ? "h-12 border-transparent bg-transparent px-1 text-2xl font-semibold shadow-none hover:border-border focus-visible:border-border focus-visible:ring-0"
+            ? "h-9 border-transparent bg-transparent px-1 text-xl font-semibold shadow-none hover:border-border focus-visible:border-border focus-visible:ring-0"
             : "h-9"
         }
       />

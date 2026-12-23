@@ -22,7 +22,7 @@ function filtrar(itens: Comprovante[], busca: string) {
 function Cabecalho() {
   return (
     <div
-      className={`hidden border-b bg-muted/40 px-3 py-2 text-[11px] font-medium text-muted-foreground ${GRADE}`}
+      className={`hidden border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground ${GRADE}`}
     >
       <span>Cliente</span>
       <span>Data do pagamento</span>
@@ -45,7 +45,7 @@ function Rodape(p: {
         Leitura nítida com valor igual ao da parcela dá baixa sozinha; aqui ficam só os que precisam de você.
       </p>
       {p.mostrarBotao ? (
-        <Button variante="fantasma" className="ml-auto h-8 text-xs" onClick={p.alternar}>
+        <Button variante="fantasma" className="ml-auto h-7 text-xs" onClick={p.alternar}>
           {p.todos ? "Mostrar menos" : `Ver mais ${p.escondidos}`}
         </Button>
       ) : null}
@@ -70,7 +70,7 @@ function Lista({ itens, aoDecidir }: { itens: Comprovante[]; aoDecidir: (a: stri
           className="h-8 text-xs sm:w-56"
         />
       ) : null}
-      <div className="overflow-hidden rounded-xl border">
+      <div className="overflow-hidden rounded-md border">
         <Cabecalho />
         {visiveis.length === 0 ? (
           <p className="px-3 py-6 text-center text-xs text-muted-foreground">
@@ -146,7 +146,7 @@ export function ComprovantesAConfirmar() {
   return (
     <section
       aria-labelledby="titulo-comprovantes"
-      className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4"
+      className="flex min-w-0 flex-col gap-2 rounded-md border bg-card p-3"
     >
       <header>
         <h2 id="titulo-comprovantes" className="text-sm font-semibold">

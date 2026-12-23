@@ -22,18 +22,23 @@ export function LinhaDoRecebimento({
   const marcar = (status: StatusRecebimento) =>
     mudar.mutate({ id: recebimento.id, status, chave: crypto.randomUUID() });
   return (
-    <tr className="border-b border-border last:border-b-0">
-      <td className="px-3 py-2 font-medium">{recebimento.cliente.nome}</td>
-      <td className="px-3 py-2 font-mono text-xs">{referencia(recebimento)}</td>
-      <td className="px-3 py-2">{rotuloDoTipo(recebimento)}</td>
-      <td className="px-3 py-2 text-right tabular-nums">
+    <tr className="h-9 border-b border-border whitespace-nowrap last:border-b-0 hover:bg-pairar">
+      <td
+        className="max-w-56 truncate px-3 py-1 font-medium"
+        title={recebimento.cliente.nome}
+      >
+        {recebimento.cliente.nome}
+      </td>
+      <td className="px-3 py-1 font-mono text-xs">{referencia(recebimento)}</td>
+      <td className="px-3 py-1">{rotuloDoTipo(recebimento)}</td>
+      <td className="px-3 py-1 text-right tabular-nums">
         {dinheiro(recebimento.valorAguardandoCentavos)}
       </td>
       <CelulaDoPrazo atrasado={prazo.atrasado} rotulo={rotuloDoPrazo(prazo)} />
-      <td className="px-3 py-2 text-muted-foreground">
+      <td className="px-3 py-1 text-muted-foreground">
         {recebimento.responsavel?.nome ?? "—"}
       </td>
-      <td className="px-3 py-2 text-right print:hidden">
+      <td className="px-3 py-1 text-right print:hidden">
         <Acoes pendente={mudar.isPending} aoMarcar={marcar} />
         {mudar.isError && (
           <p role="alert" className="mt-1 text-xs text-destructive">
@@ -47,7 +52,7 @@ export function LinhaDoRecebimento({
 
 function CelulaDoPrazo(p: { atrasado: boolean; rotulo: string }) {
   const classe = p.atrasado ? "text-destructive" : "text-muted-foreground";
-  return <td className={`px-3 py-2 text-xs ${classe}`}>{p.rotulo}</td>;
+  return <td className={`px-3 py-1 text-xs ${classe}`}>{p.rotulo}</td>;
 }
 
 function Acoes(p: {

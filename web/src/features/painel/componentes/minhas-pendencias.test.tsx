@@ -102,7 +102,7 @@ function montar(corpo: PendenciasDaEquipe, admin: boolean, abertos: string[] = [
 
 const grade = async () => within(await screen.findByRole("list", { name: "Pendências" }));
 const titulos = (g: ReturnType<typeof within>) =>
-  g.getAllByRole("link").map((a: HTMLElement) => a.querySelector(".line-clamp-2")?.textContent);
+  g.getAllByRole("link").map((a: HTMLElement) => a.querySelector(".line-clamp-1")?.textContent);
 
 describe("Minhas pendências (spec 097)", () => {
   it.each([false, true])("só as próprias, fatal primeiro (admin=%s)", async (admin) => {

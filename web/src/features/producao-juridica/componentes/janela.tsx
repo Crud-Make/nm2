@@ -27,9 +27,9 @@ export function Janela({ titulo, aoFechar, children, larga = false }: Props) {
         role="dialog"
         aria-modal="true"
         aria-label={titulo}
-        className={`relative max-h-[90vh] w-full overflow-y-auto rounded-lg border bg-card p-6 shadow-flutuante print:max-h-none print:border-0 print:shadow-none ${larga ? "max-w-3xl" : "max-w-2xl"}`}
+        className={`relative max-h-[90vh] w-full overflow-y-auto rounded-lg border bg-card p-4 shadow-flutuante print:max-h-none print:border-0 print:shadow-none ${larga ? "max-w-3xl" : "max-w-2xl"}`}
       >
-        <h2 className="mb-4 text-base font-semibold print:hidden">{titulo}</h2>
+        <h2 className="mb-3 text-base font-semibold print:hidden">{titulo}</h2>
         {children}
       </div>
     </div>

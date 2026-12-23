@@ -36,7 +36,7 @@ export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null, ..
   const p = usePlanilha(tipoInicial, abertoInicial);
   const [historico, setHistorico] = useState(false);
   return (
-    <div className="calculos flex min-w-0 flex-col gap-4 p-4 md:px-6 md:py-5 lg:h-full lg:min-h-0">
+    <div className="calculos flex min-w-0 flex-col gap-4 p-4 md:px-6 md:py-4 lg:h-full lg:min-h-0">
       <CabecalhoDeCalculos
         aoAbrirHistorico={() => setHistorico(true)}
         aoNovo={p.novo}

@@ -60,7 +60,7 @@ function Aba({
       title={area.nome}
       onClick={() => aoTrocar(area.valor)}
       className={cn(
-        "inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs",
+        "inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 text-xs",
         ativa
           ? ACESO
           : "text-[hsl(210_25%_92%/0.65)] hover:bg-[hsl(210_25%_92%/0.07)] hover:text-[hsl(210_25%_92%)]",
@@ -120,7 +120,7 @@ function ListaDeAmbientes({
           type="button"
           role="menuitemradio"
           aria-checked={ambiente === area.valor}
-          className="flex h-9 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-pairar"
+          className="flex h-8 w-full items-center gap-2 rounded-lg px-2 text-left text-sm hover:bg-pairar"
           onClick={() => aoTrocar(area.valor)}
         >
           <Icone nome={area.icone} classe="size-3.5 shrink-0" />

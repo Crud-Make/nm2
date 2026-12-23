@@ -30,7 +30,7 @@ export function EscolhaDoTipo({ catalogo, tipo, aoTrocar }: Props) {
         id="calculo-tipo"
         value={tipo.tipo}
         onChange={(e) => aoTrocar(e.target.value)}
-        className="h-9 w-full rounded-lg border border-input bg-card px-2 text-[13px] font-medium focus-visible:border-(--calc-acento) focus-visible:outline-none"
+        className="h-8 w-full rounded-lg border border-input bg-card px-2 text-[13px] font-medium focus-visible:border-(--calc-acento) focus-visible:outline-none"
       >
         {areas.map((a) => (
           <optgroup key={a} label={NOME_DA_AREA[a]}>

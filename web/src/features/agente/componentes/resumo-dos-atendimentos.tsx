@@ -29,7 +29,7 @@ export function ResumoDosAtendimentos({ agente }: { agente?: string }) {
     );
   const resumo = consulta.data;
   return (
-    <section aria-labelledby="titulo-do-resumo" className="space-y-4">
+    <section aria-labelledby="titulo-do-resumo" className="space-y-3">
       <h2 id="titulo-do-resumo" className="text-sm font-medium">
         Últimos {formatarNumero(resumo.dias)} dias
       </h2>
@@ -46,7 +46,7 @@ export function ResumoDosAtendimentos({ agente }: { agente?: string }) {
 
 function Numeros({ resumo }: { resumo: ResumoAtendimentos }) {
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-5">
         <Numero rotulo="Atendimentos" valor={formatarNumero(resumo.total)} />
         {FILTROS_DE_RESULTADO.map((resultado) => (
@@ -59,7 +59,7 @@ function Numeros({ resumo }: { resumo: ResumoAtendimentos }) {
         ))}
         <Qualidade resumo={resumo} />
       </dl>
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Ranking
           titulo="Barrado com mais frequência"
           vazio="Nenhuma mensagem foi barrada."

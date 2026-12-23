@@ -49,10 +49,10 @@ function Rodape(p: { idContador: string; tamanho: number; bloqueado: boolean } &
         {p.tamanho}/{LIMITE}
       </span>
       <div className="flex gap-2">
-        <Button variante="contorno" className="h-8 px-3" onClick={p.aoCancelar}>
+        <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={p.aoCancelar}>
           Cancelar
         </Button>
-        <Button type="submit" className="h-8 px-3" disabled={p.bloqueado}>
+        <Button type="submit" className="h-7 px-2.5 text-xs" disabled={p.bloqueado}>
           {p.enviando ? p.rotuloEnviando : p.rotulo}
         </Button>
       </div>
@@ -70,7 +70,7 @@ export function EditorDeInforme(p: Props) {
   };
   const idContador = `${p.id}-contador`;
   return (
-    <form onSubmit={enviar} className="flex h-full flex-col gap-3">
+    <form onSubmit={enviar} className="flex h-full flex-col gap-2">
       <label htmlFor={`${p.id}-texto`} className="sr-only">
         Texto do informe
       </label>
