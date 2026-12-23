@@ -35,9 +35,33 @@ function useAbaInicial(inicial: Aba | null) {
   return estado;
 }
 
+// voltar à esquerda e as ações à direita, numa linha só (spec 098)
+function TopoDaDemanda({ pasta, aoVoltar, daRota }: Omit<Props, "abaInicial">) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <Button
+        variante="fantasma"
+        className="-ml-2 h-7 gap-1.5 px-2 text-xs"
+        onClick={aoVoltar}
+      >
+        <Icone nome="anterior" /> Voltar para a lista de clientes
+      </Button>
+      <span className="flex items-center gap-2">
+        {daRota.admin && <ImportarClickUp pastaId={pasta.id} />}
+        <BotaoDoCaco chat={daRota.caco(pasta.id)} />
+      </span>
+    </div>
+  );
+}
+
 // a pasta como o detalhe de uma tarefa: título, próximo passo, propriedades, descrição, documentos
 // e o resto fechado em "Mais detalhes" (spec 074, cenários 1 a 6; Thiago, 14/12)
-export function DemandaDoCliente({ pasta, aoVoltar, daRota, abaInicial }: Props) {
+export function DemandaDoCliente({
+  pasta,
+  aoVoltar,
+  daRota,
+  abaInicial,
+}: Props) {
   const [aba, setAba] = useAbaInicial(abaInicial ?? null);
   const Escanear = daRota.escanear;
   const aoIr = (acao: Acao) => {
@@ -46,21 +70,9 @@ export function DemandaDoCliente({ pasta, aoVoltar, daRota, abaInicial }: Props)
     rolarAte("abas-da-pasta");
   };
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <Button
-          variante="fantasma"
-          className="-ml-2 h-8 gap-1.5"
-          onClick={aoVoltar}
-        >
-          <Icone nome="anterior" /> Voltar para a lista de clientes
-        </Button>
-        <span className="flex items-start gap-2">
-          {daRota.admin && <ImportarClickUp pastaId={pasta.id} />}
-          <BotaoDoCaco chat={daRota.caco(pasta.id)} />
-        </span>
-      </div>
-      <CabecalhoDaDemanda key={pasta.id} pasta={pasta} />
+    <div className="mx-auto max-w-4xl space-y-3">
+      <TopoDaDemanda pasta={pasta} aoVoltar={aoVoltar} daRota={daRota} />
+      <CabecalhoDaDemanda key={pasta.id} pasta={pasta} gestor={daRota.gestor} />
       <ProximoPasso pasta={pasta} aoIr={aoIr} />
       <PropriedadesDaPasta
         pasta={pasta}

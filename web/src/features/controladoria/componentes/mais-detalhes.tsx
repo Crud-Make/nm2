@@ -45,37 +45,44 @@ type Props = Omit<DaRota, "conversa"> & {
   aoTrocar: (aba: Aba | null) => void;
 };
 
+// abas de 32 px sublinhadas (spec 098)
+function BarraDeAbas({ aba, aoTrocar }: Pick<Props, "aba" | "aoTrocar">) {
+  return (
+    <div role="tablist" className="flex flex-wrap border-b">
+      {ABAS.map((a) => (
+        <button
+          key={a}
+          type="button"
+          role="tab"
+          aria-selected={a === aba}
+          onClick={() => aoTrocar(a === aba ? null : a)}
+          className={cn(
+            "-mb-px h-8 border-b-2 px-2.5 text-xs whitespace-nowrap",
+            a === aba
+              ? "border-primary font-medium text-foreground"
+              : "border-transparent text-muted-foreground hover:text-foreground",
+          )}
+        >
+          {a}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function MaisDetalhes({ pasta, aba, aoTrocar, ...daRota }: Props) {
   return (
     <section
       aria-labelledby="titulo-mais-detalhes"
       id="abas-da-pasta"
-      className="scroll-mt-4 space-y-3 border-t pt-5"
+      className="scroll-mt-4 space-y-2 border-t pt-3"
     >
-      <h2 id="titulo-mais-detalhes" className="text-base font-semibold">
+      <h2 id="titulo-mais-detalhes" className="text-sm font-semibold">
         Mais detalhes
       </h2>
-      <div role="tablist" className="flex flex-wrap gap-1.5">
-        {ABAS.map((a) => (
-          <button
-            key={a}
-            type="button"
-            role="tab"
-            aria-selected={a === aba}
-            onClick={() => aoTrocar(a === aba ? null : a)}
-            className={cn(
-              "rounded-md border px-2.5 py-1 text-xs",
-              a === aba
-                ? "border-foreground bg-foreground font-medium text-background"
-                : "text-muted-foreground hover:bg-pairar hover:text-foreground",
-            )}
-          >
-            {a}
-          </button>
-        ))}
-      </div>
+      <BarraDeAbas aba={aba} aoTrocar={aoTrocar} />
       {aba !== null && (
-        <div role="tabpanel" aria-label={aba} className="pt-1">
+        <div role="tabpanel" aria-label={aba}>
           <Conteudo
             aba={aba}
             pasta={pasta}

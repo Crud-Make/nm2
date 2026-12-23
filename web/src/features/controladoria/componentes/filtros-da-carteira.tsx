@@ -16,7 +16,7 @@ export interface Filtros {
 }
 
 export const SELECAO =
-  "h-9 w-full rounded-lg border border-input bg-card px-2 text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
+  "h-8 w-full rounded-md border border-input bg-card px-2 text-xs focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
 
 export function contarFiltros(f: Filtros) {
   return [f.area, f.status, f.advogado, f.estagiario].filter(
@@ -32,10 +32,10 @@ export function CampoDeBusca({
   aoMudar: (b: string) => void;
 }) {
   return (
-    <div className="relative min-w-[220px] flex-1">
+    <div className="relative w-full sm:w-80">
       <Icone
         nome="busca"
-        classe="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+        classe="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
       />
       <Input
         type="search"
@@ -44,14 +44,14 @@ export function CampoDeBusca({
         placeholder="Pesquisar por nome, CPF, contrato ou telefone…"
         value={valor}
         onChange={(e) => aoMudar(e.target.value)}
-        className="h-9 rounded-xl pr-9 pl-10"
+        className="h-8 rounded-md pr-8 pl-8 text-[13px]"
       />
       {valor !== "" && (
         <button
           type="button"
           aria-label="Limpar busca"
           onClick={() => aoMudar("")}
-          className="absolute top-1/2 right-3 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+          className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
         >
           <Icone nome="fechar" classe="size-3.5" />
         </button>
@@ -86,11 +86,11 @@ export function BotaoDeFiltros({
         aria-expanded={aberto}
         onClick={() => setAberto((a) => !a)}
         className={cn(
-          "h-9 gap-2 rounded-xl px-3",
+          "h-8 gap-1.5 rounded-full px-3",
           ativos > 0 && "border-primary/50 text-primary",
         )}
       >
-        <Icone nome="filtros" />
+        <Icone nome="filtros" classe="size-3.5" />
         <span className="hidden text-xs font-medium sm:inline">Filtros</span>
         {ativos > 0 && (
           <span className="grid h-4 min-w-4 place-items-center rounded-full bg-primary px-1 text-[10px] font-bold text-primary-foreground tabular-nums">
@@ -119,7 +119,7 @@ function PainelDeFiltros({ filtros, aoMudar, contagem }: PropsDosFiltros) {
     aoMudar({ ...filtros, ...mudanca });
   const pessoas = equipe.map((p) => ({ valor: p.id, rotulo: p.nome }));
   return (
-    <div className="absolute right-0 z-20 mt-1 w-72 space-y-3 rounded-xl border bg-card p-3 shadow-lg">
+    <div className="absolute left-0 z-20 mt-1 w-72 space-y-2.5 rounded-lg border bg-card p-3 shadow-lg">
       <TopoDoPainel
         ativos={contarFiltros(filtros) > 0}
         aoLimpar={() => aoMudar({})}
@@ -200,7 +200,7 @@ function Selecao({ rotulo, todos, valor, opcoes, aoMudar }: PropsDaSelecao) {
 
 function Campo({ rotulo, children }: { rotulo: string; children: ReactNode }) {
   return (
-    <label className="block space-y-1.5">
+    <label className="block space-y-1">
       <span className="text-[11px] text-muted-foreground">{rotulo}</span>
       {children}
     </label>

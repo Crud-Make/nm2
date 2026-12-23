@@ -17,9 +17,9 @@ export function Propriedade({
   children: ReactNode;
 }) {
   return (
-    <div className="grid min-h-9 grid-cols-[7.5rem_minmax(0,1fr)] items-center gap-2 text-sm">
+    <div className="grid min-h-8 grid-cols-[6.75rem_minmax(0,1fr)] items-center gap-2 text-[13px]">
       <span className="flex items-center gap-2 truncate text-muted-foreground">
-        <Icone nome={icone} classe="size-4 shrink-0" />
+        <Icone nome={icone} classe="size-3.5 shrink-0" />
         {rotulo}
       </span>
       <div className="flex min-w-0 flex-wrap items-center gap-1">

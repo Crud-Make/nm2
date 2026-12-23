@@ -9,7 +9,6 @@ import type { DaRota } from "./da-rota";
 import { DemandaDoCliente } from "./demanda-do-cliente";
 import { Icone } from "./icones";
 import { abaDaBusca } from "./mais-detalhes";
-import { ProcessamentoDoCliente } from "./processamento-do-cliente";
 
 export type { DaRota, DoContato, Escaneador, Navegacao } from "./da-rota";
 
@@ -27,7 +26,7 @@ export function TelaDaPasta({ id, aoVoltar, conversa, aba, ...daRota }: Props) {
   const [conversaAberta, setConversaAberta] = useState(false);
   return (
     <div className="flex h-full min-h-0">
-      <main className="min-w-0 flex-1 overflow-y-auto p-3 md:p-6">
+      <main className="min-w-0 flex-1 overflow-y-auto px-3 py-3 md:px-4">
         {pasta.isPending ? (
           <Carregando rotulo="Carregando pasta">
             <Esqueleto className="h-12 w-2/3" />
@@ -117,7 +116,6 @@ function ConteudoDaPasta({
 }) {
   return (
     <>
-      <ProcessamentoDoCliente pasta={pasta} gestor={daRota.gestor} />
       <DemandaDoCliente
         pasta={pasta}
         aoVoltar={aoVoltar}
