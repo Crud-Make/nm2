@@ -21,10 +21,10 @@ interface Props {
 export function LinhaDoAviso({ aviso, aoAbrir, extra }: Props) {
   const mudar = useMudarStatusDoAviso();
   return (
-    <li className="flex flex-col gap-2 py-3 md:flex-row md:items-start md:gap-4">
-      <div className="min-w-0 flex-1 space-y-1">
+    <li className="flex flex-col gap-1.5 py-2 md:flex-row md:items-center md:gap-4">
+      <div className="min-w-0 flex-1 space-y-0.5">
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-          <span className={`rounded px-1.5 py-0.5 font-medium ${corDaGravidade[aviso.gravidade]}`}>
+          <span className={`rounded px-1.5 py-px font-medium ${corDaGravidade[aviso.gravidade]}`}>
             {nomeDaGravidade[aviso.gravidade]}
           </span>
           <span>{nomeDoTipo[aviso.tipo]}</span>
@@ -62,13 +62,13 @@ function Acoes({
         <span className="text-xs text-muted-foreground">{destino.rotulo}</span>
       )}
       {rota !== undefined && (
-        <Button variante="contorno" className="h-8" onClick={() => aoAbrir(rota)}>
+        <Button variante="contorno" tamanho="compacto" onClick={() => aoAbrir(rota)}>
           {destino.rotulo}
         </Button>
       )}
       <Button
         variante="contorno"
-        className="h-8"
+        tamanho="compacto"
         disabled={mudar.isPending}
         onClick={() => mudar.mutate({ id: aviso.id, status: aberto ? "resolvido" : "aberto" })}
       >

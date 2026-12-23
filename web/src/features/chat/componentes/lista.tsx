@@ -83,7 +83,7 @@ function Filtros(p: {
 function Marca({ conversa }: { conversa: ConversaChat }) {
   const urgente = conversa.prioridade === "urgente";
   return (
-    <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-muted text-sm font-medium">
+    <span className="relative grid size-9 shrink-0 place-items-center rounded-lg bg-muted text-xs font-medium">
       {conversa.tipo === "direta"
         ? iniciais(conversa.nome)
         : conversa.tipo === "grupo"
@@ -124,7 +124,7 @@ function Item(p: {
       aria-current={p.aberta ? "true" : undefined}
       onClick={p.aoAbrir}
       className={cn(
-        "flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left hover:bg-muted/60",
+        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left hover:bg-muted/60",
         p.aberta && "bg-muted",
       )}
     >
@@ -170,9 +170,9 @@ function Miolo(p: Props) {
     return (
       <Carregando rotulo="Carregando conversas">
         <div className="space-y-2 p-2">
-          <Esqueleto className="h-14" />
-          <Esqueleto className="h-14" />
-          <Esqueleto className="h-14" />
+          <Esqueleto className="h-12" />
+          <Esqueleto className="h-12" />
+          <Esqueleto className="h-12" />
         </div>
       </Carregando>
     );
@@ -210,7 +210,7 @@ export function Lista(p: Props) {
         p.aberta === undefined ? "flex" : "hidden",
       )}
     >
-      <div className="space-y-3 border-b p-3.5">
+      <div className="space-y-2 border-b p-3">
         <div className="flex items-center justify-between">
           <h1 className="flex items-center gap-2 text-base font-semibold">
             Chat

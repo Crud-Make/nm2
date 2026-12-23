@@ -7,15 +7,31 @@ const variantes = {
   contorno: "border border-input bg-card text-foreground hover:bg-pairar",
 };
 
-type Props = ComponentProps<"button"> & { variante?: keyof typeof variantes };
+// spec 098: 32 px no padrão, 28 px no compacto (barras de filtro, ações de linha)
+const tamanhos = {
+  padrao: "h-8 gap-2 px-3 text-sm",
+  compacto: "h-7 gap-1.5 px-2.5 text-xs",
+};
 
-export function Button({ className, variante = "padrao", type = "button", ...props }: Props) {
+type Props = ComponentProps<"button"> & {
+  variante?: keyof typeof variantes;
+  tamanho?: keyof typeof tamanhos;
+};
+
+export function Button({
+  className,
+  variante = "padrao",
+  tamanho = "padrao",
+  type = "button",
+  ...props
+}: Props) {
   return (
     <button
       data-slot="button"
       type={type}
       className={cn(
-        "inline-flex h-9 pressionar items-center justify-center gap-2 rounded-lg px-4 text-sm font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60",
+        "inline-flex pressionar items-center justify-center rounded-lg font-medium whitespace-nowrap focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:pointer-events-none disabled:opacity-60",
+        tamanhos[tamanho],
         variantes[variante],
         className,
       )}

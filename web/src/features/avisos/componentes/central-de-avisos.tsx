@@ -22,12 +22,13 @@ export function CentralDeAvisos({ aoAbrir, decisaoDaProposta }: Props) {
   const resolverTodos = useResolverTodosOsAvisos();
   const comItens = consulta.isSuccess && consulta.data.length > 0;
   return (
-    <main className="max-w-4xl space-y-4 p-4 md:px-10 md:py-8">
+    <main className="max-w-5xl space-y-3 pagina">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-lg font-semibold">Central de avisos</h1>
+        <h1 className="titulo-pagina">Central de avisos</h1>
         {status === "aberto" && comItens && (
           <Button
             variante="contorno"
+            tamanho="compacto"
             disabled={resolverTodos.isPending}
             onClick={() => resolverTodos.mutate()}
           >
@@ -67,7 +68,7 @@ function Abas({
           role="tab"
           aria-selected={atual === aba.status}
           onClick={() => aoMudar(aba.status)}
-          className="-mb-px border-b-2 border-transparent px-3 py-2 text-sm text-muted-foreground hover:text-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground"
+          className="-mb-px border-b-2 border-transparent px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground aria-selected:border-foreground aria-selected:font-medium aria-selected:text-foreground"
         >
           {aba.rotulo}
         </button>

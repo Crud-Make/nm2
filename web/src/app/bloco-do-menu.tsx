@@ -14,19 +14,19 @@ interface Props {
 
 export function BlocoDoMenu({ bloco, recolhido, primeiro, contadores, aoEscolher }: Props) {
   return (
-    <div className={cn(primeiro ? "pt-3" : "pt-1")}>
+    <div className={cn(primeiro ? "pt-2" : "pt-1.5")}>
       {recolhido && !primeiro && (
         <div className="mx-auto my-1.5 hidden h-px w-6 bg-[hsl(210_25%_92%/0.12)] md:block" aria-hidden />
       )}
       <p
         className={cn(
-          "px-2 pb-1 text-[11px] font-medium tracking-wider text-[hsl(210_25%_92%/0.45)] uppercase",
+          "px-2 pb-0.5 text-[10px] leading-4 font-semibold tracking-wider text-[hsl(210_25%_92%/0.5)] uppercase",
           recolhido && "md:hidden",
         )}
       >
         {bloco.nome}
       </p>
-      <ul className="flex flex-col gap-1">
+      <ul className="flex flex-col gap-px">
         {bloco.itens.map((item) => (
           <ItemDoBloco
             key={item.id}
@@ -55,7 +55,7 @@ function Selo({ quantas, recolhido }: { quantas: number; recolhido: boolean }) {
       <span
         aria-hidden
         className={cn(
-          "ml-auto grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-[var(--menu-primaria)] px-1.5 text-[10px] font-bold text-[var(--menu-fundo)] tabular-nums",
+          "ml-auto grid h-4.5 min-w-4.5 shrink-0 place-items-center rounded-full bg-[var(--menu-primaria)] px-1.5 text-[10px] font-bold text-[var(--menu-fundo)] tabular-nums",
           recolhido && "md:hidden",
         )}
       >
@@ -94,8 +94,8 @@ function ItemDoBloco({
         aria-label={rotuloComPendencia(rotulo, quantas)}
         onClick={aoEscolher}
         className={cn(
-          "relative flex h-8 items-center gap-2 overflow-hidden rounded-[10px] border border-transparent px-2 text-sm hover:bg-[var(--menu-acento)] focus-visible:ring-2 focus-visible:ring-[var(--menu-primaria)] focus-visible:outline-none",
-          recolhido && "md:mx-auto md:size-9 md:justify-center md:px-0",
+          "relative flex h-[30px] items-center gap-2 overflow-hidden rounded-lg border border-transparent px-2 text-sm hover:bg-[var(--menu-acento)] focus-visible:ring-2 focus-visible:ring-[var(--menu-primaria)] focus-visible:outline-none",
+          recolhido && "md:mx-auto md:size-8 md:justify-center md:px-0",
           caco && "caco-aurora", // unslop-ignore: brilho animado no Caco, pedido do Thiago (20/12/2026, opção Aurora)
         )}
       >
