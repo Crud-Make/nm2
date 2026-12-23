@@ -42,6 +42,7 @@ export function ItemDaConversa({
         <Avatar nome={nome} canal={conversa.canal} mini />
         <Nome conversa={conversa} nome={nome} />
         <span className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          {conversa.tipoContato === "cliente" && <SeloDeCliente />}
           {!modoPrecisa && <SeloDeAtendimento conversa={conversa} euId={euId} />}
           {conversa.parada && <SeloDeParada parada={conversa.parada} />}
           {conversa.agente && <SeloDoAgente agente={conversa.agente} />}
@@ -80,7 +81,7 @@ function Previa({ texto, forte }: { texto: string; forte: boolean }) {
   );
 }
 
-// nome em maiúsculas, cortado com "…" numa coluna fixa; o selo de cliente vai colado
+// nome em maiúsculas, cortado com "…" numa coluna fixa
 function Nome({ conversa, nome }: { conversa: ConversaResumo; nome: string }) {
   const temNaoLidas = conversa.naoLidas > 0 || conversa.naoLida;
   return (
@@ -94,7 +95,6 @@ function Nome({ conversa, nome }: { conversa: ConversaResumo; nome: string }) {
       >
         {nome}
       </span>
-      {conversa.tipoContato === "cliente" && <SeloDeCliente />}
     </span>
   );
 }
