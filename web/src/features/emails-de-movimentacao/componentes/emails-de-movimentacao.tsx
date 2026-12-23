@@ -20,7 +20,7 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
   const [editando, setEditando] = useState(false);
 
   return (
-    <li className="space-y-3 border-b px-4 py-3 last:border-b-0">
+    <li className="space-y-2 border-b px-3 py-2 last:border-b-0">
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -61,7 +61,7 @@ function LinhaDeCaixa(p: { caixa: Caixa; encaminharPara: string | null }) {
         <p role="alert" className="text-xs text-destructive">Não foi possível salvar. Tente de novo.</p>
       )}
       {confirmando && (
-        <div role="alertdialog" aria-label={`Remover ${caixa.nome}`} className="space-y-2 rounded-xl border p-3 text-sm">
+        <div role="alertdialog" aria-label={`Remover ${caixa.nome}`} className="space-y-2 rounded-lg border p-3 text-sm">
           <p>
             Remover “{caixa.nome}”? Os avisos que já chegaram continuam; os novos deste e-mail passam a
             ser ignorados.
@@ -85,8 +85,8 @@ export function EmailsDeMovimentacao() {
   const [novo, setNovo] = useState(false);
 
   return (
-    <section className="overflow-hidden rounded-xl border">
-      <header className="flex items-center justify-between gap-2 border-b px-4 py-3">
+    <section className="overflow-hidden rounded-lg border">
+      <header className="flex items-center justify-between gap-2 border-b px-3 py-2">
         <div className="min-w-0">
           <h2 className="text-sm font-semibold">E-mails que recebem movimentação</h2>
           <p className="text-xs text-muted-foreground">

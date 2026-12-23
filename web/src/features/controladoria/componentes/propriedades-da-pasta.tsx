@@ -39,8 +39,8 @@ export function PropriedadesDaPasta({
   return (
     // duas colunas só quando o espaço da pasta comporta o valor na linha do rótulo
     <section aria-label="Propriedades" className="@container">
-      <div className="grid gap-x-5 gap-y-0.5 @xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-      <div className="space-y-0.5">
+      <div className="grid gap-x-4 gap-y-0 @xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+      <div>
         <Propriedade icone="ampulheta" rotulo="Status">
           <StatusDaPasta pasta={pasta} />
         </Propriedade>
@@ -70,7 +70,7 @@ export function PropriedadesDaPasta({
           />
         </Propriedade>
       </div>
-      <div className="space-y-0.5">
+      <div>
         <Propriedade icone="pessoas" rotulo="Responsáveis">
           <Responsavel pasta={pasta} campo="advogadoId" rotulo="Advogado" />
           <Responsavel pasta={pasta} campo="estagiarioId" rotulo="Estagiário" />

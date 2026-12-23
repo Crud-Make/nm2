@@ -27,7 +27,7 @@ export function NovidadesDoCaco({
 }) {
   const { data, isPending, isError, refetch } = useNovidades();
   const limpoEm = useVistoEm(usuarioId, "limpo");
-  if (isPending) return <Esqueleto className="h-16" />;
+  if (isPending) return <Esqueleto className="h-8" />;
   if (isError)
     return (
       <EstadoErro
@@ -38,36 +38,65 @@ export function NovidadesDoCaco({
   const itens = data.filter((n) => n.criadaEm > limpoEm);
   if (itens.length === 0) return null;
   return (
-    <section aria-label="Novidades do Caco" className="rounded-md border p-3">
-      <div className="mb-2 flex items-center justify-between">
-        <h2 className="text-sm font-medium">Novidades do Caco</h2>
-        <button
-          type="button"
-          onClick={() => marcarNovidadesVistas(usuarioId, "limpo")}
-          className="text-xs text-muted-foreground hover:underline"
-        >
-          Limpar
-        </button>
-      </div>
-      <ul className="max-h-40 space-y-1 overflow-y-auto text-sm">
-        {itens.slice(0, 10).map((n) => (
-          <li key={n.id}>
-            <button
-              type="button"
-              onClick={() => aoAbrir(n.clienteId)}
-              className="flex w-full justify-between gap-3 rounded px-1 text-left hover:bg-muted"
-            >
-              <span>
-                {n.resumo} em <strong>{n.clienteNome}</strong>
-              </span>
-              <time dateTime={n.criadaEm} className="shrink-0 text-muted-foreground">
-                {hora(n.criadaEm)}
-              </time>
-            </button>
-          </li>
-        ))}
-      </ul>
+    <section
+      aria-label="Novidades do Caco"
+      className="flex h-8 items-center gap-2 rounded-md border bg-card pr-1 pl-2.5 text-xs"
+    >
+      <h2 className="shrink-0 font-semibold">
+        Novidades do Caco
+        <span className="ml-1 font-normal text-muted-foreground tabular-nums">
+          {itens.length}
+        </span>
+      </h2>
+      <ListaDeNovidades itens={itens.slice(0, 10)} aoAbrir={aoAbrir} />
+      <Limpar aoLimpar={() => marcarNovidadesVistas(usuarioId, "limpo")} />
     </section>
+  );
+}
+
+function Limpar({ aoLimpar }: { aoLimpar: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={aoLimpar}
+      className="h-6 shrink-0 rounded px-2 text-muted-foreground hover:bg-pairar hover:text-foreground"
+    >
+      Limpar
+    </button>
+  );
+}
+
+// numa linha só, uma ao lado da outra; as que não cabem ficam na rolagem lateral (spec 098)
+function ListaDeNovidades({
+  itens,
+  aoAbrir,
+}: {
+  itens: Novidade[];
+  aoAbrir: (id: string) => void;
+}) {
+  return (
+    <ul className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto [scrollbar-width:none]">
+      {itens.map((n) => (
+        <li key={n.id} className="shrink-0">
+          <button
+            type="button"
+            onClick={() => aoAbrir(n.clienteId)}
+            className="flex h-6 items-center gap-1.5 rounded border-l-2 border-primary/60 bg-muted/60 px-2 text-left hover:bg-pairar"
+          >
+            <span>
+              {n.resumo} em{" "}
+              <strong className="font-medium">{n.clienteNome}</strong>
+            </span>
+            <time
+              dateTime={n.criadaEm}
+              className="text-muted-foreground tabular-nums"
+            >
+              {hora(n.criadaEm)}
+            </time>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -79,7 +108,8 @@ export function AvisoDeNovidades() {
   useEffect(() => {
     const topo = data?.[0];
     if (topo === undefined) return;
-    if (ultima.current !== undefined && topo.criadaEm > ultima.current) setAviso(topo);
+    if (ultima.current !== undefined && topo.criadaEm > ultima.current)
+      setAviso(topo);
     ultima.current = topo.criadaEm;
   }, [data]);
   useEffect(() => {

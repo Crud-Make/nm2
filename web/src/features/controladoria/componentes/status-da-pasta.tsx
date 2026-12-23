@@ -33,7 +33,7 @@ export function StatusDaPasta({ pasta }: { pasta: Pasta }) {
     <span className="flex min-w-0 flex-wrap items-center gap-1">
       <span
         className={cn(
-          "flex h-7 shrink-0 items-center gap-1 rounded-full pr-2.5 text-xs font-medium whitespace-nowrap",
+          "flex h-7 shrink-0 items-center rounded-full pr-2.5 text-xs font-medium whitespace-nowrap",
           estilo.disco,
         )}
       >
