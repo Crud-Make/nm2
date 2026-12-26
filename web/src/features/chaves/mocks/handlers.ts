@@ -13,14 +13,14 @@ const problema = (status: number, title: string) =>
 // exemplo com cara de exemplo: só o modo mock e os testes usam
 export const CHAVES_DE_EXEMPLO: Chave[] = [
   {
-    provedor: "anthropic",
+    provedor: "openai",
     estado: "configurada",
     origem: "tela",
     final: "AB12",
     trocadaPor: "dono@exemplo.local",
     trocadaEm: "2026-10-28T17:05:00Z",
   },
-  { provedor: "openai", estado: "faltando", origem: "nenhuma" },
+  { provedor: "minutonm", estado: "faltando", origem: "nenhuma" },
 ];
 
 function chaveDe(corpo: unknown): string {
@@ -44,7 +44,7 @@ export function criarHandlersDasChaves({ chaves = CHAVES_DE_EXEMPLO, latencia = 
       const chave = chaveDe(await request.json());
       if (chave.startsWith("recusada")) return problema(422, "o provedor recusou a chave");
       if (chave.startsWith("fora")) return problema(503, "não deu para testar agora");
-      const provedor = params.provedor === "openai" ? "openai" : "anthropic";
+      const provedor = params.provedor === "minutonm" ? "minutonm" : "openai";
       return HttpResponse.json(
         trocar({
           provedor,
@@ -58,7 +58,7 @@ export function criarHandlersDasChaves({ chaves = CHAVES_DE_EXEMPLO, latencia = 
     }),
     http.delete("*/v1/plataforma/chaves/:provedor", async ({ params }) => {
       await delay(latencia);
-      const provedor = params.provedor === "openai" ? "openai" : "anthropic";
+      const provedor = params.provedor === "minutonm" ? "minutonm" : "openai";
       return HttpResponse.json(trocar({ provedor, estado: "faltando", origem: "nenhuma" }));
     }),
   ];

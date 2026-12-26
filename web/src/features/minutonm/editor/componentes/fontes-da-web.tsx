@@ -20,9 +20,9 @@ export function FontesDaWeb({ fontes }: { fontes: Fonte[] }) {
               rel="noopener noreferrer"
               className="inline-block max-w-full truncate rounded-md border border-quente/40 bg-quente-suave px-2 py-0.5 font-medium text-quente-texto hover:underline"
             >
-              {f.titulo}
+              {f.titulo || f.url}
             </a>
-            {f.trecho !== undefined && <p className="mt-0.5 text-muted-foreground">“{f.trecho}”</p>}
+            {f.trecho && <p className="mt-0.5 text-muted-foreground">“{f.trecho}”</p>}
           </li>
         ))}
       </ul>
