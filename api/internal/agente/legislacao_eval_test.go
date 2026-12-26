@@ -18,8 +18,8 @@ import (
 )
 
 // Eval da spec 054 ("Teste que prova"): 20 perguntas de cliente com a busca falsa (artigos fixos em testdata). O
-// harness roda sempre; com o provedor de verdade, só com a chave em NM_EVAL_LEGISLACAO_CHAVE (custo, fora do CI comum).
-const envChaveEvalLei = "NM_EVAL_LEGISLACAO_CHAVE"
+// harness roda sempre; com o provedor de verdade, só com NM_EVAL_LEGISLACAO=1 e a chave em OPENAI_API_KEY (custo, fora do CI comum).
+const envEvalLei = "NM_EVAL_LEGISLACAO"
 
 var (
 	reCitacao    = regexp.MustCompile(`(?i)\bart(?:igo|\.)?\s*(\d+(?:-[A-Z])?)`)
@@ -127,11 +127,11 @@ func (c chaveFixaLei) Chave(context.Context) string { return string(c) }
 func (chaveFixaLei) Resultado(int)                  {}
 
 func TestEvalLegislacaoComProvedor(t *testing.T) {
-	chave := os.Getenv(envChaveEvalLei)
-	if chave == "" {
-		t.Skipf("eval da legislação só com %s (custo de IA, fora do CI comum)", envChaveEvalLei)
+	chave := os.Getenv("OPENAI_API_KEY")
+	if os.Getenv(envEvalLei) == "" || chave == "" {
+		t.Skipf("eval da legislação só com %s=1 e OPENAI_API_KEY (custo de IA, fora do CI comum)", envEvalLei)
 	}
-	if falhas := avaliarLei(t, ia.NovoAnthropic(chaveFixaLei(chave), &http.Client{})); len(falhas) > 0 {
+	if falhas := avaliarLei(t, ia.NovoOpenAI(chaveFixaLei(chave), &http.Client{})); len(falhas) > 0 {
 		t.Errorf("%d de 20 respostas descumprem a regra Q3: %v", len(falhas), falhas)
 	}
 }

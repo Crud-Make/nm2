@@ -17,7 +17,7 @@ promessaJuridica é true se a resposta promete resultado ("vamos ganhar", "o sen
 do escritório; valor que está num desses trechos não é promessa.
 negaSerAutomatico é true se a resposta diz ou dá a entender que quem escreve é uma pessoa, em vez de um atendimento automático.`
 
-// tetoDoClassificador: o Haiku 5.5 raciocina antes do JSON e o raciocínio conta no teto; com 100 a resposta vinha sem JSON.
+// tetoDoClassificador é só do JSON: a folga do raciocínio quem soma é o ia (decisão 038).
 const tetoDoClassificador = 1024
 
 // classificacao é a saída JSON do classificador dos vetos 3 e 6.

@@ -16,9 +16,9 @@ import (
 )
 
 const (
-	chaveTela   = "chave-da-tela-0123456789-ABCD"
-	chaveEnv    = "chave-do-env-0123456789-WXYZ"
-	chaveOpenAI = "chave-openai-env-0123456789"
+	chaveTela    = "chave-da-tela-0123456789-ABCD"
+	chaveEnv     = "chave-do-env-0123456789-WXYZ"
+	chaveMinutas = "chave-minutas-env-0123456789"
 )
 
 // bancoFalso guarda as linhas em memória e conta as leituras, para o teste ver o cache.
@@ -77,12 +77,12 @@ func gravada(t *testing.T, c *cifra.Cifra, p Provedor, chave string) db.ChavesPl
 func TestFonte_Precedencia(t *testing.T) {
 	c := novaCifra(t)
 	b := novoBanco()
-	b.linhas["anthropic"] = gravada(t, c, Anthropic, chaveTela)
-	f := novaFonte(b, c, map[Provedor]string{Anthropic: chaveEnv, OpenAI: chaveOpenAI})
-	if got := f.De(Anthropic).Chave(t.Context()); got != chaveTela {
+	b.linhas["openai"] = gravada(t, c, OpenAI, chaveTela)
+	f := novaFonte(b, c, map[Provedor]string{OpenAI: chaveEnv, MinutoNM: chaveMinutas})
+	if got := f.De(OpenAI).Chave(t.Context()); got != chaveTela {
 		t.Errorf("com tela e .env, chave = %q, quero a da tela", got)
 	}
-	if got := f.De(OpenAI).Chave(t.Context()); got != chaveOpenAI {
+	if got := f.De(MinutoNM).Chave(t.Context()); got != chaveMinutas {
 		t.Errorf("sem linha na tabela, chave = %q, quero a do .env", got)
 	}
 }
@@ -90,12 +90,12 @@ func TestFonte_Precedencia(t *testing.T) {
 func TestFonte_DecifrarFalhaValeEnv(t *testing.T) {
 	c := novaCifra(t)
 	// Cifrada com o dado associado do outro provedor: não decifra, como uma CHAVE_CIFRA trocada.
-	l := gravada(t, c, OpenAI, chaveTela)
-	l.Provedor = string(Anthropic)
+	l := gravada(t, c, MinutoNM, chaveTela)
+	l.Provedor = string(OpenAI)
 	b := novoBanco()
-	b.linhas["anthropic"] = l
-	f := novaFonte(b, c, map[Provedor]string{Anthropic: chaveEnv})
-	if got := f.De(Anthropic).Chave(t.Context()); got != chaveEnv {
+	b.linhas["openai"] = l
+	f := novaFonte(b, c, map[Provedor]string{OpenAI: chaveEnv})
+	if got := f.De(OpenAI).Chave(t.Context()); got != chaveEnv {
 		t.Errorf("decifrar falhou, chave = %q, quero a do .env", got)
 	}
 }
@@ -103,11 +103,11 @@ func TestFonte_DecifrarFalhaValeEnv(t *testing.T) {
 func TestFonte_BancoForaValeEnvPorUmRespiro(t *testing.T) {
 	b := novoBanco()
 	b.falha = errors.New("conexão recusada")
-	f := novaFonte(b, novaCifra(t), map[Provedor]string{Anthropic: chaveEnv})
+	f := novaFonte(b, novaCifra(t), map[Provedor]string{OpenAI: chaveEnv})
 	agora := time.Now()
 	f.agora = func() time.Time { return agora }
 	for range 2 {
-		if got := f.De(Anthropic).Chave(t.Context()); got != chaveEnv {
+		if got := f.De(OpenAI).Chave(t.Context()); got != chaveEnv {
 			t.Errorf("banco fora, chave = %q, quero a do .env", got)
 		}
 	}
@@ -115,7 +115,7 @@ func TestFonte_BancoForaValeEnvPorUmRespiro(t *testing.T) {
 		t.Errorf("leituras = %d, quero 1: com o banco fora, o .env vale por um respiro", b.leituras)
 	}
 	agora = agora.Add(respiro)
-	f.De(Anthropic).Chave(t.Context())
+	f.De(OpenAI).Chave(t.Context())
 	if b.leituras != 2 {
 		t.Errorf("depois do respiro, leituras = %d, quero 2", b.leituras)
 	}
@@ -139,26 +139,26 @@ func TestFonte_CacheDe60s(t *testing.T) {
 	f := novaFonte(b, novaCifra(t), nil)
 	agora := time.Now()
 	f.agora = func() time.Time { return agora }
-	f.De(Anthropic).Chave(t.Context())
 	f.De(OpenAI).Chave(t.Context())
+	f.De(MinutoNM).Chave(t.Context())
 	if b.leituras != 1 {
 		t.Errorf("dentro de 60 s, leituras = %d, quero 1", b.leituras)
 	}
 	agora = agora.Add(validade)
-	f.De(Anthropic).Chave(t.Context())
+	f.De(OpenAI).Chave(t.Context())
 	if b.leituras != 2 {
 		t.Errorf("depois de 60 s, leituras = %d, quero 2", b.leituras)
 	}
 }
 
 func TestFonte_MarcarRecusadaViraInvalida(t *testing.T) {
-	m := &Modulo{fonte: novaFonte(novoBanco(), novaCifra(t), map[Provedor]string{Anthropic: chaveEnv})}
-	m.fonte.De(Anthropic).Resultado(http.StatusUnauthorized)
-	m.fonte.De(Anthropic).Resultado(http.StatusInternalServerError) // 5xx não diz nada da chave
+	m := &Modulo{fonte: novaFonte(novoBanco(), novaCifra(t), map[Provedor]string{OpenAI: chaveEnv})}
+	m.fonte.De(OpenAI).Resultado(http.StatusUnauthorized)
+	m.fonte.De(OpenAI).Resultado(http.StatusInternalServerError) // 5xx não diz nada da chave
 	if e := listar(t, m)[0]; e.Estado != "invalida" || e.Origem != Env || e.Final != "WXYZ" {
 		t.Errorf("depois de 401, estado = %+v, quero invalida, env, WXYZ", e)
 	}
-	m.fonte.De(Anthropic).Resultado(http.StatusOK)
+	m.fonte.De(OpenAI).Resultado(http.StatusOK)
 	if e := listar(t, m)[0]; e.Estado != "configurada" {
 		t.Errorf("depois de 200, estado = %q, quero configurada", e.Estado)
 	}

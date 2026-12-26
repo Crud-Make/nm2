@@ -70,6 +70,15 @@ func TestRodadaTetoPadraoPropoeESuspensoPara(t *testing.T) {
 	}
 }
 
+// Escritório sem nada pendente não gasta chamada nem a vez dos outros (spec 101, cenário 14).
+func TestRodadaPulaEscritorioVazio(t *testing.T) {
+	r, feitas, avisos := novaRodada(false, chamada("avisar"))
+	r.Contexto = func(context.Context, Alvo, time.Time) (string, error) { return "", nil }
+	if err := r.Rodar(context.Background(), Alvo{}, time.Now()); err != nil || len(*feitas)+len(*avisos) != 0 {
+		t.Fatalf("err=%v feitas=%v avisos=%v, quero nada", err, *feitas, *avisos)
+	}
+}
+
 func TestRodadaPulaComTetoEstourado(t *testing.T) {
 	r, feitas, _ := novaRodada(true, chamada("criar_tarefa"))
 	if err := r.Rodar(context.Background(), Alvo{}, time.Now()); err != nil || len(*feitas) != 0 {

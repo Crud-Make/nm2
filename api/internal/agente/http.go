@@ -40,7 +40,7 @@ type AcertoDoMaterial func(ctx context.Context, tenant, agente pgtype.UUID, desd
 type Montagem struct {
 	Pool           *pgxpool.Pool
 	Nicho          Nicho
-	TemChaveIA     TemChave // há chave da Anthropic em uso, da tela ou do .env (decisões 010 e 013)
+	TemChaveIA     TemChave // há chave da OpenAI em uso, da tela ou do .env (decisões 013 e 038)
 	Turno          *Turno   // a mesma instância registrada na fila; roda o teste da tela
 	CanalConectado CanalConectado
 	Nomes          NomesDeUsuarios

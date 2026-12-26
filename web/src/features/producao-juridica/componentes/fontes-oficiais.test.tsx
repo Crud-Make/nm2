@@ -8,7 +8,7 @@ describe("FontesOficiais", () => {
     render(
       <FontesOficiais
         fontes={[
-          { url: "https://www.planalto.gov.br/cf.htm", titulo: "Constituição Federal" },
+          { url: "https://www.planalto.gov.br/cf.htm", titulo: "Constituição Federal", trecho: "" },
           { url: "https://www.stj.jus.br/sumula", titulo: "Súmula 7 do STJ" },
         ]}
       />,
@@ -17,6 +17,8 @@ describe("FontesOficiais", () => {
     expect(link.getAttribute("href")).toBe("https://www.planalto.gov.br/cf.htm");
     expect(link.getAttribute("target")).toBe("_blank");
     expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+    // sem trecho (spec 101), a dica é o endereço, não um balão vazio
+    expect(link.title).toBe("https://www.planalto.gov.br/cf.htm");
     expect(screen.getAllByRole("link")).toHaveLength(2);
     expect(screen.getByText("Fontes oficiais consultadas")).toBeTruthy();
   });

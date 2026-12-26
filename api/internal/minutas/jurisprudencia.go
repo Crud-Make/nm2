@@ -77,7 +77,7 @@ func (m *Modulo) BuscarJurisprudencia(ctx context.Context, q Quem, b BuscaJuris,
 	if m.modelo == nil {
 		return nil, ErrIAFora{Motivo: "sem chave de ia"}
 	}
-	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
+	// Chamada externa fora de transação; o ia.OpenAI põe o prazo.
 	r, err := m.modelo.Conversar(ctx, ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: instrucoesJuris, MaxTokens: maxTokensJuris,
 		PesquisaWeb: true, DominiosWeb: tribunais,

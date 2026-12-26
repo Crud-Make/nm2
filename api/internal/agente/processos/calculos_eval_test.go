@@ -20,8 +20,8 @@ import (
 
 // Eval (a) da spec 094: 10 pedidos com observações; o mapeamento observação → campo bate com o gabarito em pelo
 // menos 9. O catálogo de testdata é um gabarito do eval (campos do anexo previdenciario.md §6), não o do motor.
-// Com o provedor de verdade, só com a chave em NM_EVAL_CALCULOS_CHAVE (custo de IA, fora do CI comum).
-const envChaveEvalCalculos = "NM_EVAL_CALCULOS_CHAVE"
+// Com o provedor de verdade, só com NM_EVAL_CALCULOS=1 e a chave em OPENAI_API_KEY (custo de IA, fora do CI comum).
+const envEvalCalculos = "NM_EVAL_CALCULOS"
 
 const formularioDoEval = `{"data_ajuizamento":"2020-05-02","data_citacao":"2020-06-15","dib":"2019-03-01","data_final":"2026-11","rmi":"1412.00"}`
 
@@ -136,11 +136,11 @@ func (c chaveFixaCalculos) Chave(context.Context) string { return string(c) }
 func (chaveFixaCalculos) Resultado(int)                  {}
 
 func TestEvalCalculosComProvedor(t *testing.T) {
-	chave := os.Getenv(envChaveEvalCalculos)
-	if chave == "" {
-		t.Skipf("eval dos cálculos só com %s (custo de IA, fora do CI comum)", envChaveEvalCalculos)
+	chave := os.Getenv("OPENAI_API_KEY")
+	if os.Getenv(envEvalCalculos) == "" || chave == "" {
+		t.Skipf("eval dos cálculos só com %s=1 e OPENAI_API_KEY (custo de IA, fora do CI comum)", envEvalCalculos)
 	}
-	m := ia.NovoAnthropic(chaveFixaCalculos(chave), &http.Client{})
+	m := ia.NovoOpenAI(chaveFixaCalculos(chave), &http.Client{})
 	if falhas := avaliarCalculos(t, func() ia.Modelo { return m }); len(falhas) > 1 {
 		t.Errorf("%d de 10 mapeamentos fora do gabarito (máximo 1): %v", len(falhas), falhas)
 	}

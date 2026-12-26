@@ -16,7 +16,7 @@ import (
 // Roteador (spec 029, cenários 9 a 14): um modelo rápido escolhe o agente criado da conversa.
 const (
 	confiancaMinima     = 0.6  // abaixo, o Atendimento geral responde e tenta de novo na próxima mensagem (cenário 11)
-	tetoDoRoteador      = 1024 // o Haiku 5.5 raciocina antes do JSON e o raciocínio conta no teto
+	tetoDoRoteador      = 1024 // só o JSON: a folga do raciocínio quem soma é o ia (decisão 038)
 	maxCaracteresRajada = 2000
 )
 

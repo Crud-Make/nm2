@@ -68,10 +68,10 @@ const (
 // regraBusca vai no sistema da etapa com pesquisa: o texto entra inteiro no documento.
 const regraBusca = "\n- Não narre as buscas; escreva só o documento."
 
-// respostaIncompleta: parada no teto de tokens ou no pause_turn que não terminou, ou texto vazio.
+// respostaIncompleta: parada no teto de tokens ou texto vazio.
 func respostaIncompleta(r ia.Resposta) (string, bool) {
 	switch {
-	case r.Parada == "max_tokens" || r.Parada == "pause_turn":
+	case r.Parada == "max_tokens":
 		return motivoCortada, true
 	case strings.TrimSpace(r.Texto) == "":
 		return motivoVazia, true

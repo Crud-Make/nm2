@@ -6,7 +6,7 @@ import { dataDaTroca, erroAoSalvar, estadoEmFrase, origemEmFrase } from "./forma
 
 describe("formatação das chaves", () => {
   it("estado e origem em frase de gente", () => {
-    const base = { provedor: "anthropic" as const };
+    const base = { provedor: "openai" as const };
     expect(estadoEmFrase({ ...base, estado: "configurada", origem: "tela" })).toBe("Configurada");
     expect(estadoEmFrase({ ...base, estado: "faltando", origem: "nenhuma" })).toBe("Faltando");
     expect(estadoEmFrase({ ...base, estado: "invalida", origem: "env" })).toBe(
