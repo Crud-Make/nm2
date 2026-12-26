@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -32,14 +33,14 @@ func novoAmbiente(t *testing.T, id sessao.Identidade) *ambiente {
 	a := &ambiente{banco: novoBanco(), status: http.StatusOK}
 	prov := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.chamadas++
-		if r.URL.Path != "/v1/models" || r.Header.Get("x-api-key") != chaveTela || r.Header.Get("anthropic-version") == "" {
-			t.Errorf("teste da chave chegou como %s %s, sem x-api-key ou anthropic-version", r.Method, r.URL.Path)
+		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer "+chaveTela {
+			t.Errorf("teste da chave chegou como %s %s, sem Authorization: Bearer", r.Method, r.URL.Path)
 		}
 		w.WriteHeader(a.status)
 	}))
 	t.Cleanup(prov.Close)
-	a.m = &Modulo{fonte: novaFonte(a.banco, novaCifra(t), map[Provedor]string{Anthropic: chaveEnv}),
-		testador: provedorHTTP{cliente: prov.Client(), base: map[Provedor]string{Anthropic: prov.URL, OpenAI: prov.URL, MinutoNM: prov.URL}}}
+	a.m = &Modulo{fonte: novaFonte(a.banco, novaCifra(t), map[Provedor]string{OpenAI: chaveEnv}),
+		testador: provedorHTTP{cliente: prov.Client(), base: prov.URL}}
 	a.mux = http.NewServeMux()
 	for _, r := range a.m.Rotas(validadorFalso{id: id}) {
 		a.mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
@@ -64,8 +65,8 @@ func TestRotas_NaoDonoRecebe404(t *testing.T) {
 		a := novoAmbiente(t, sessao.Identidade{Papel: papel, Email: "admin@escritorio.com"})
 		for _, p := range []struct{ metodo, caminho, corpo string }{
 			{http.MethodGet, "/v1/plataforma/chaves", ""},
-			{http.MethodPut, "/v1/plataforma/chaves/anthropic", `{"chave":"` + chaveTela + `"}`},
-			{http.MethodDelete, "/v1/plataforma/chaves/anthropic", ""},
+			{http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"` + chaveTela + `"}`},
+			{http.MethodDelete, "/v1/plataforma/chaves/openai", ""},
 		} {
 			if resp := a.pedir(t, p.metodo, p.caminho, p.corpo); resp.Code != http.StatusNotFound {
 				t.Errorf("%s %s como %s = %d, quero 404", p.metodo, p.caminho, papel, resp.Code)
@@ -87,13 +88,13 @@ func TestTrocar_RecusadaOuForaDoArNaoGrava(t *testing.T) {
 	for _, c := range casos {
 		a := novoAmbiente(t, dono)
 		a.status = c.provedor
-		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/anthropic", `{"chave":"`+chaveTela+`"}`); resp.Code != c.quero {
+		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"`+chaveTela+`"}`); resp.Code != c.quero {
 			t.Errorf("provedor %d: PUT = %d, quero %d", c.provedor, resp.Code, c.quero)
 		}
 		if a.banco.gravadas != 0 {
 			t.Errorf("provedor %d: gravou a chave", c.provedor)
 		}
-		if got := a.m.fonte.De(Anthropic).Chave(t.Context()); got != chaveEnv {
+		if got := a.m.fonte.De(OpenAI).Chave(t.Context()); got != chaveEnv {
 			t.Errorf("provedor %d: chave em uso = %q, quero a anterior", c.provedor, got)
 		}
 	}
@@ -106,14 +107,14 @@ func TestTrocar_ValeNaHoraEnuncaVaza(t *testing.T) {
 	t.Cleanup(func() { slog.SetDefault(anterior) })
 
 	a := novoAmbiente(t, dono)
-	if got := a.m.fonte.De(Anthropic).Chave(t.Context()); got != chaveEnv { // enche o cache com a do .env
+	if got := a.m.fonte.De(OpenAI).Chave(t.Context()); got != chaveEnv { // enche o cache com a do .env
 		t.Fatalf("antes do PUT, chave = %q, quero a do .env", got)
 	}
-	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/anthropic", `{"chave":"  `+chaveTela+` "}`)
+	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"  `+chaveTela+` "}`)
 	if resp.Code != http.StatusOK {
 		t.Fatalf("PUT = %d (%s), quero 200", resp.Code, resp.Body)
 	}
-	if got := a.m.fonte.De(Anthropic).Chave(t.Context()); got != chaveTela {
+	if got := a.m.fonte.De(OpenAI).Chave(t.Context()); got != chaveTela {
 		t.Errorf("depois do PUT, chave = %q, quero a nova sem esperar o cache", got)
 	}
 	corpo := resp.Body.String()
@@ -122,11 +123,11 @@ func TestTrocar_ValeNaHoraEnuncaVaza(t *testing.T) {
 			t.Errorf("resposta %s sem %s", corpo, quero)
 		}
 	}
-	if strings.Contains(string(a.banco.linhas["anthropic"].Cifrada), chaveTela) {
+	if strings.Contains(string(a.banco.linhas["openai"].Cifrada), chaveTela) {
 		t.Error("a chave foi gravada em claro")
 	}
 	lista := a.pedir(t, http.MethodGet, "/v1/plataforma/chaves", "").Body.String()
-	removida := a.pedir(t, http.MethodDelete, "/v1/plataforma/chaves/anthropic", "")
+	removida := a.pedir(t, http.MethodDelete, "/v1/plataforma/chaves/openai", "")
 	if !strings.Contains(removida.Body.String(), `"origem":"env"`) {
 		t.Errorf("DELETE = %s, quero voltar à do .env", removida.Body)
 	}
@@ -143,12 +144,9 @@ func TestTrocar_ValeNaHoraEnuncaVaza(t *testing.T) {
 func TestTrocar_CorpoInvalido(t *testing.T) {
 	a := novoAmbiente(t, dono)
 	for _, corpo := range []string{`{"chave":"curta"}`, `{"chave":"` + chaveTela + `","x":1}`, `nada`} {
-		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/anthropic", corpo); resp.Code != http.StatusBadRequest {
+		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", corpo); resp.Code != http.StatusBadRequest {
 			t.Errorf("corpo %s = %d, quero 400", corpo, resp.Code)
 		}
-	}
-	if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/meta", `{"chave":"`+chaveTela+`"}`); resp.Code != http.StatusBadRequest {
-		t.Errorf("provedor fora da lista = %d, quero 400", resp.Code)
 	}
 	if a.chamadas != 0 {
 		t.Error("corpo inválido chegou ao provedor")
@@ -157,7 +155,7 @@ func TestTrocar_CorpoInvalido(t *testing.T) {
 
 func TestTrocar_CorpoChunkedGrandeDa413(t *testing.T) {
 	a := novoAmbiente(t, dono)
-	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/plataforma/chaves/anthropic",
+	req := httptest.NewRequestWithContext(t.Context(), http.MethodPut, "/v1/plataforma/chaves/openai",
 		strings.NewReader(`{"chave":"`+strings.Repeat("a", corpoMaxTrocar)+`"}`))
 	req.ContentLength = -1 // sem Content-Length, como no chunked: só o MaxBytesReader barra
 	req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: "token", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
@@ -168,7 +166,7 @@ func TestTrocar_CorpoChunkedGrandeDa413(t *testing.T) {
 	}
 }
 
-// A chave do MinutoNM é da Anthropic, testada como ela, e não mexe na do agente (spec 019, item 19).
+// A chave do MinutoNM é testada na OpenAI como a do agente, e não mexe nela (spec 019, item 19).
 func TestTrocar_ChaveDoMinutoNMSeparada(t *testing.T) {
 	a := novoAmbiente(t, dono)
 	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/minutonm", `{"chave":"`+chaveTela+`"}`)
@@ -178,7 +176,41 @@ func TestTrocar_ChaveDoMinutoNMSeparada(t *testing.T) {
 	if got := a.m.fonte.De(MinutoNM).Chave(t.Context()); got != chaveTela {
 		t.Errorf("chave do MinutoNM = %q, quero a nova", got)
 	}
-	if got := a.m.fonte.De(Anthropic).Chave(t.Context()); got != chaveEnv {
+	if got := a.m.fonte.De(OpenAI).Chave(t.Context()); got != chaveEnv {
 		t.Errorf("chave do agente = %q, quero a do .env intacta", got)
+	}
+}
+
+// Spec 101, cenário 11: a tela traz as duas da OpenAI, testadas nela; a linha antiga da Anthropic não aparece nem muda.
+func TestChaves_SoAsDaOpenAI(t *testing.T) {
+	if base := novoProvedorHTTP(nil).base; base != "https://api.openai.com" {
+		t.Errorf("a chave é testada em %s, quero a OpenAI", base)
+	}
+	a := novoAmbiente(t, dono)
+	a.banco.linhas["anthropic"] = gravada(t, a.m.fonte.cifra, "anthropic", chaveTela)
+	for _, metodo := range []string{http.MethodPut, http.MethodDelete} {
+		for _, p := range []string{"anthropic", "meta"} {
+			if resp := a.pedir(t, metodo, "/v1/plataforma/chaves/"+p, `{"chave":"`+chaveTela+`"}`); resp.Code != http.StatusNotFound {
+				t.Errorf("%s %s = %d, quero 404", metodo, p, resp.Code)
+			}
+		}
+	}
+	if _, ficou := a.banco.linhas["anthropic"]; !ficou || a.chamadas != 0 || a.banco.gravadas != 0 {
+		t.Errorf("a linha antiga mudou (ficou=%v) ou o pedido passou da rota (%d testes, %d gravações)", ficou, a.chamadas, a.banco.gravadas)
+	}
+	for _, p := range []string{"openai", "minutonm"} {
+		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/"+p, `{"chave":"`+chaveTela+`"}`); resp.Code != http.StatusOK {
+			t.Errorf("PUT %s = %d (%s), quero 200", p, resp.Code, resp.Body)
+		}
+	}
+	if a.chamadas != 2 {
+		t.Errorf("chaves testadas no provedor = %d, quero as 2", a.chamadas)
+	}
+	var vistos []Provedor
+	for _, e := range listar(t, a.m) {
+		vistos = append(vistos, e.Provedor)
+	}
+	if quero := []Provedor{OpenAI, MinutoNM, GoogleClientID, GoogleClientSecret}; !slices.Equal(vistos, quero) {
+		t.Errorf("listagem = %v, quero %v", vistos, quero)
 	}
 }

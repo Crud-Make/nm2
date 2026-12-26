@@ -25,7 +25,7 @@ func novoAnalisadorVenda(cfg config.Config, pool *pgxpool.Pool, m modulos) *reun
 	teto := cfg.IATetoMensalDolares
 	return &reuniaovenda.Analisador{
 		Banco: pool, Modelo: m.modelo,
-		TemChave: m.chaves.Fonte().De(chaves.Anthropic).Tem,
+		TemChave: m.chaves.Fonte().De(chaves.OpenAI).Tem,
 		Teto: func(ctx context.Context, q sessao.Identidade) bool {
 			return agente.TetoEstourado(ctx, pool, q.TenantID, teto)
 		},

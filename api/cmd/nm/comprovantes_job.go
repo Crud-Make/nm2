@@ -18,7 +18,7 @@ import (
 func ligarComprovantes(cfg config.Config, workers *river.Workers, pool *pgxpool.Pool, e envio, m modulos) *river.PeriodicJob {
 	river.AddWorker(workers, financeiro.NewLeitorDeComprovantes(pool, financeiro.LeituraIA{
 		Modelo:   m.modelo,
-		TemChave: m.chaves.Fonte().De(chaves.Anthropic).Tem,
+		TemChave: m.chaves.Fonte().De(chaves.OpenAI).Tem,
 		Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
 			return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)
 		},

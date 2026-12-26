@@ -191,7 +191,7 @@ func TestRotasSegurancaECorpo(t *testing.T) {
 	}
 }
 
-// Decisão 010: sem ANTHROPIC_API_KEY nenhum papel liga; desligar continua permitido.
+// Decisão 038: sem chave da OpenAI nenhum papel liga; desligar continua permitido.
 func TestLigarSemChaveDaIA(t *testing.T) {
 	a := novoAmbienteComChave(t, false)
 	resp := a.chamar(t, http.MethodPut, "/v1/agentes/atendimento/ligado", "admin-a", `{"ligado":true}`)

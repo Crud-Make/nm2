@@ -24,18 +24,15 @@ type testador interface {
 	Testar(ctx context.Context, p Provedor, chave string) error
 }
 
-// provedorHTTP lista os modelos, a chamada mais barata que exige a chave:
-// Anthropic GET /v1/models (https://platform.claude.com/docs/en/api/models/list) e
-// OpenAI GET /v1/models (https://platform.openai.com/docs/api-reference/models/list), conferidas em 28/10/2026.
+// provedorHTTP lista os modelos da OpenAI, a chamada mais barata que exige a chave: GET /v1/models
+// (https://platform.openai.com/docs/api-reference/models/list), conferida em 28/10/2026.
 type provedorHTTP struct {
 	cliente *http.Client
-	base    map[Provedor]string
+	base    string
 }
 
 func novoProvedorHTTP(cliente *http.Client) provedorHTTP {
-	return provedorHTTP{cliente: cliente, base: map[Provedor]string{
-		Anthropic: "https://api.anthropic.com", OpenAI: "https://api.openai.com", MinutoNM: "https://api.anthropic.com",
-	}}
+	return provedorHTTP{cliente: cliente, base: "https://api.openai.com"}
 }
 
 // Testar nunca põe a chave no erro: só o status do provedor.
@@ -45,16 +42,11 @@ func (t provedorHTTP) Testar(ctx context.Context, p Provedor, chave string) erro
 	}
 	ctx, cancelar := context.WithTimeout(ctx, prazoTeste)
 	defer cancelar()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.base[p]+"/v1/models?limit=1", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.base+"/v1/models", nil)
 	if err != nil {
 		return fmt.Errorf("chaves: montar teste: %w", err)
 	}
-	if p == Anthropic || p == MinutoNM {
-		req.Header.Set("x-api-key", chave)
-		req.Header.Set("anthropic-version", "2023-06-01")
-	} else {
-		req.Header.Set("Authorization", "Bearer "+chave)
-	}
+	req.Header.Set("Authorization", "Bearer "+chave)
 	resp, err := t.cliente.Do(req)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrIndisponivel, err)

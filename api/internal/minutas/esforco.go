@@ -31,7 +31,7 @@ type perfil struct {
 	maxRedacao      int
 }
 
-// perfis segue o 056-A1: no Sonnet 5.5 e no Haiku 5.5 o raciocínio é adaptativo; a profundidade é o effort.
+// perfis segue o 056-A1: o modelo é um só (decisão 038) e a profundidade é o esforço do raciocínio.
 var perfis = map[string]perfil{
 	EsforcoRapido:      {modelo: ia.ModeloRapido, esforco: ia.EsforcoBaixo, maxRedacao: maxTokensMinuta},
 	EsforcoEquilibrado: {modelo: ia.ModeloConversa, esforco: ia.EsforcoMedio, maxRedacao: maxTokensMinuta},

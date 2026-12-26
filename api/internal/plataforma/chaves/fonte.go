@@ -1,5 +1,5 @@
-// Package chaves é a Central de chaves da plataforma (spec 025, decisão 013): a chave da Anthropic e a da OpenAI,
-// trocadas pela tela pelo dono da plataforma, gravadas cifradas e lidas com cache curto. A tela vence o .env.
+// Package chaves é a Central de chaves da plataforma (spec 025, decisões 013 e 038): as chaves da OpenAI, trocadas pela
+// tela pelo dono da plataforma, gravadas cifradas e lidas com cache curto. A tela vence o .env.
 package chaves
 
 import (
@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -17,17 +18,16 @@ import (
 // Provedor é de quem é a chave.
 type Provedor string
 
-// Os provedores da spec 025 ("as 2") e a chave própria do MinutoNM, também da Anthropic (spec 019, item 19).
+// A chave da OpenAI dos agentes, da voz e da base (decisão 038) e a própria do MinutoNM, também da OpenAI (spec 019, item 19).
 const (
-	Anthropic Provedor = "anthropic"
-	OpenAI    Provedor = "openai"
-	MinutoNM  Provedor = "minutonm"
+	OpenAI   Provedor = "openai"
+	MinutoNM Provedor = "minutonm"
 	// O app OAuth do Google (Gmail, Drive, Agenda), para quem não consegue pôr no .env da VPS.
 	GoogleClientID     Provedor = "google_client_id"
 	GoogleClientSecret Provedor = "google_client_secret"
 )
 
-var provedores = []Provedor{Anthropic, OpenAI, MinutoNM, GoogleClientID, GoogleClientSecret}
+var provedores = []Provedor{OpenAI, MinutoNM, GoogleClientID, GoogleClientSecret}
 
 // Origem é de onde vem a chave em uso.
 type Origem string
@@ -79,7 +79,7 @@ func novaFonte(banco armazem, c *cifra.Cifra, env map[Provedor]string) *Fonte {
 	return &Fonte{banco: banco, cifra: c, env: env, agora: time.Now, recusada: map[Provedor]bool{}}
 }
 
-// De entrega o chaveiro de um provedor no formato que ia.Anthropic e embedding.OpenAI pedem.
+// De entrega o chaveiro de um provedor no formato que ia.OpenAI e embedding.OpenAI pedem.
 func (f *Fonte) De(p Provedor) Chaveiro {
 	return Chaveiro{f: f, p: p}
 }
@@ -150,6 +150,9 @@ func (f *Fonte) ler(ctx context.Context) (map[Provedor]emUso, error) {
 	uso := f.doEnv()
 	for _, l := range linhas {
 		p := Provedor(l.Provedor)
+		if !slices.Contains(provedores, p) {
+			continue // a linha antiga da Anthropic fica no banco sem uso (decisão 038)
+		}
 		chave, err := f.cifra.Decifrar(l.Cifrada, associado(p))
 		if err != nil {
 			slog.ErrorContext(ctx, "chaves: decifrar a chave da tela; vale o .env", "provedor", p, "erro", err)
