@@ -10,6 +10,7 @@ import {
   useRevisarRelatorio,
   type PesquisaProfunda,
 } from "../api/pesquisas";
+import { FontesDaWeb } from "../editor/componentes/fontes-da-web";
 
 const AREA =
   "w-full rounded-lg border border-input bg-card px-3 py-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
@@ -176,6 +177,12 @@ function Relatorio({ pesquisa, anexada, aoAnexar }: PropsRelatorio) {
   return <Revisao pesquisa={pesquisa} anexada={anexada} aoAnexar={aoAnexar} />;
 }
 
+// o endereço no textarea é só texto; aqui a página abre, com o número que o relatório cita
+const paginasDaWeb = (fontes: PesquisaProfunda["fontes"]) =>
+  fontes.flatMap((f) =>
+    f.url ? [{ url: f.url, titulo: `[${f.numero}] ${f.titulo || f.url}`, trecho: f.trecho }] : [],
+  );
+
 // o relatório concluído: o advogado edita, salva e anexa (anexar pede a revisão salva)
 function Revisao({ pesquisa, anexada, aoAnexar }: PropsRelatorio) {
   const revisar = useRevisarRelatorio();
@@ -197,6 +204,7 @@ function Revisao({ pesquisa, anexada, aoAnexar }: PropsRelatorio) {
         value={texto}
         onChange={(e) => setTexto(e.target.value)}
       />
+      <FontesDaWeb fontes={paginasDaWeb(pesquisa.fontes)} />
       <div className="flex flex-wrap gap-2">
         <Button
           variante="contorno"
