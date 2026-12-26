@@ -4,7 +4,7 @@ import { POR_PAGINA } from "../api/clientes";
 import { Icone } from "./icones";
 
 const BOTAO =
-  "grid size-8 place-items-center rounded-lg border text-xs tabular-nums hover:bg-pairar disabled:pointer-events-none disabled:opacity-50";
+  "grid size-7 place-items-center rounded-md border text-xs tabular-nums hover:bg-pairar disabled:pointer-events-none disabled:opacity-50";
 
 // 1, a vizinhança da atual e a última; o resto vira reticências (NM ONE ControladoriaPage.tsx:560-575)
 export function paginasVisiveis(atual: number, total: number): number[] {
@@ -28,7 +28,7 @@ export function Paginacao({ pagina, total, aoIr }: Props) {
   const primeiro = (pagina - 1) * POR_PAGINA + 1;
   const ultimo = Math.min(pagina * POR_PAGINA, total);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-3 px-1 text-xs text-muted-foreground">
       <span className="tabular-nums">
         {primeiro}–{ultimo} de {total} {total === 1 ? "cliente" : "clientes"}
       </span>

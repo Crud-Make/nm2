@@ -34,7 +34,7 @@ function Lista({ itens }: { itens: PainelEmpresarial["aConferir"] }) {
       {visiveis.map((item) => (
         <div
           key={item.id}
-          className="flex min-w-0 items-center gap-3 rounded-lg bg-muted/70 px-3 py-2"
+          className="flex min-h-9 min-w-0 items-center gap-3 rounded-md bg-muted/70 px-2.5 py-1.5"
         >
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-medium">{item.cliente}</p>

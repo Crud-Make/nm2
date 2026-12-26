@@ -3432,3 +3432,19 @@ LIMIT 1000;
 -- name: ReagendarPrazo :exec
 -- Reagendar dependentes (055-A2): só o prazo; o histórico e o evento saem pelo registrarEscrita.
 UPDATE tarefas SET prazo = @prazo, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TarefasAbertasComResponsaveis :many
+-- Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
+-- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável.
+SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+  AND (sqlc.narg(usuario_id)::uuid IS NULL OR t.responsavel_id = sqlc.narg(usuario_id)::uuid
+       OR EXISTS (SELECT 1 FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
+                  AND r.usuario_id = sqlc.narg(usuario_id)::uuid))
+ORDER BY t.criada_em, t.id;

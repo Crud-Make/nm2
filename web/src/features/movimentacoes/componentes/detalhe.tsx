@@ -31,7 +31,7 @@ function Detalhe({ id, aoFazerPeca }: Props & { id: string }) {
   if (consulta.isPending) {
     return (
       <Carregando rotulo="Carregando movimentação">
-        <div className="space-y-3 p-6">
+        <div className="space-y-3 p-4">
           <Esqueleto className="h-5 w-2/5" />
           <Esqueleto className="h-4 w-3/5" />
           <Esqueleto className="h-32 w-full" />
@@ -49,7 +49,7 @@ function Detalhe({ id, aoFazerPeca }: Props & { id: string }) {
   }
   const m = consulta.data;
   return (
-    <article className="flex h-full flex-col gap-4 overflow-y-auto p-6">
+    <article className="flex h-full flex-col gap-3 overflow-y-auto p-4">
       <Cabecalho m={m} aoFazerPeca={aoFazerPeca} />
       <LigarACliente processoId={m.processoId} cliente={m.cliente} />
       <LeituraEPrazo leitura={m.leitura} prazo={m.prazo} />
@@ -89,7 +89,7 @@ function Cabecalho({ m, aoFazerPeca }: { m: Movimentacao; aoFazerPeca: Props["ao
   return (
     <header className="space-y-1">
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <h2 className="text-lg font-semibold tabular-nums">{formatarCnj(m.numeroCnj)}</h2>
+        <h2 className="text-base font-semibold tabular-nums">{formatarCnj(m.numeroCnj)}</h2>
         {aoFazerPeca && <FazerPeca m={m} aoFazerPeca={aoFazerPeca} />}
       </div>
       {m.assunto !== undefined && <p className="text-sm">{m.assunto}</p>}

@@ -1,115 +1,107 @@
-import { Button } from "@/ui/button";
-import { Label } from "@/ui/label";
+import { useEffect, useRef } from "react";
 
 import type { ErroDaPlanilha } from "../../api/erro-da-planilha";
-import type { CatalogoDeCalculos, TipoDeCalculo } from "../../api/planilha";
-import { textoDaFalta } from "../../formatacao";
-import { CampoDoFormulario } from "./campo-do-formulario";
-import { EscolhaDoTipo } from "./escolha-do-tipo";
-import { SeletorDeProcesso } from "./seletor-de-processo";
-import { LIMITE_DAS_OBSERVACOES, type Planilha } from "./use-planilha";
-import { camposDo, visivel } from "./valores";
+import type { GrupoDoCalculo, TipoDeCalculo } from "../../api/planilha";
+import { BlocoRecolhivel } from "./bloco-recolhivel";
+import { chaveDoItem, itensDoGrupo } from "./blocos";
+import { ItemDoFormulario } from "./campo-do-formulario";
+import { iconeDoGrupo } from "./icones-dos-parametros";
+import { idDaSecao, idDoCampo, irPara, secoesDo } from "./secoes";
+import type { Erros, Valor, Valores } from "./valores";
 
-type Props = { p: Planilha; catalogo: CatalogoDeCalculos; tipo: TipoDeCalculo };
+type Props = {
+  tipo: TipoDeCalculo;
+  grupos: GrupoDoCalculo[];
+  valores: Valores;
+  erros: Erros;
+  aoMudar: (chave: string, v: Valor) => void;
+  fechados: ReadonlySet<string>;
+  aoAlternar: (grupo: string) => void;
+};
 
-// o formulário sai do catálogo (spec 094, item 1): grupos na ordem, observações sempre por último
-export function FormularioDoCalculo({ p, catalogo, tipo }: Props) {
+/*
+ * Os grupos do catálogo que ficam na coluna "Parâmetros do cálculo" (design.md §6), cada um num
+ * bloco recolhível com os campos em duas colunas; o pedido marcado abre o bloco dele logo abaixo.
+ */
+export function FormularioDoCalculo({ tipo, grupos, valores, erros, ...resto }: Props) {
+  const secoes = secoesDo({ ...tipo, grupos }, valores, erros);
   return (
-    <div className="space-y-5">
-      <EscolhaDoTipo catalogo={catalogo} tipo={tipo} aoTrocar={p.trocarTipo} />
-      {tipo.grupos
-        .filter((g) => g.chave !== "observacoes")
-        .map((g) => (
-          <fieldset key={g.chave} className="space-y-3">
-            <legend className="mb-2 text-sm font-semibold">{g.titulo}</legend>
-            <div className="grid gap-3 sm:grid-cols-2">
-              {g.campos
-                .filter((c) => visivel(c, p.valores))
-                .map((c) => (
-                  <CampoDoFormulario
-                    key={c.chave}
-                    campo={c}
-                    valor={p.valores[c.chave] ?? ""}
-                    erros={p.erros}
-                    aoMudar={(v) => p.mudar(c.chave, v)}
-                  />
-                ))}
-            </div>
-          </fieldset>
-        ))}
-      <SeletorDeProcesso vinculo={p.vinculo} aoEscolher={p.setVinculo} />
-      <Observacoes p={p} />
-      <Envio p={p} />
+    <div className="space-y-3">
+      {grupos.map((g) => {
+        const s = secoes.find((x) => x.chave === g.chave);
+        return (
+          <BlocoRecolhivel
+            key={g.chave}
+            id={idDaSecao(g.chave)}
+            titulo={g.titulo}
+            icone={iconeDoGrupo(g.chave)}
+            aberto={!resto.fechados.has(g.chave)}
+            aoAlternar={() => resto.aoAlternar(g.chave)}
+            vazios={s?.vazios.length ?? 0}
+            comErro={s?.comErro.length ?? 0}
+          >
+            <CamposDoGrupo grupo={g} valores={valores} erros={erros} aoMudar={resto.aoMudar} />
+          </BlocoRecolhivel>
+        );
+      })}
     </div>
   );
 }
 
-function Observacoes({ p }: { p: Planilha }) {
+type PropsDoGrupo = Pick<Props, "valores" | "erros" | "aoMudar"> & { grupo: GrupoDoCalculo };
+
+// duas colunas iguais; num grupo de pedidos, cada marca vira uma caixa na linha inteira
+function CamposDoGrupo({ grupo, valores, erros, aoMudar }: PropsDoGrupo) {
+  const itens = itensDoGrupo(grupo.campos, valores);
+  const caixa = itens.some((i) => i.tipo === "bloco");
   return (
-    <div className="space-y-1.5">
-      <Label htmlFor="calculo-observacoes" className="text-xs">
-        Observações
-      </Label>
-      <textarea
-        id="calculo-observacoes"
-        value={p.observacoes}
-        onChange={(e) => p.setObservacoes(e.target.value)}
-        maxLength={LIMITE_DAS_OBSERVACOES}
-        rows={3}
-        placeholder="Ex.: o título fixou INPC e juros de 1% ao mês"
-        className="w-full rounded-lg border border-input bg-card px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:border-ring focus-visible:outline-none"
-      />
-      <p className="text-right text-[11px] text-muted-foreground tabular-nums">
-        {p.observacoes.length} de {LIMITE_DAS_OBSERVACOES}
-      </p>
+    <div className="grid grid-cols-1 items-start gap-x-4 gap-y-3.5 sm:grid-cols-2">
+      {itens.map((item) => (
+        <ItemDoFormulario
+          key={chaveDoItem(item)}
+          item={item}
+          caixa={caixa}
+          valores={valores}
+          erros={erros}
+          aoMudar={aoMudar}
+        />
+      ))}
     </div>
   );
 }
 
-function Envio({ p }: { p: Planilha }) {
-  const erro = p.calculo.error;
-  const noCampo =
-    erro?.campo !== undefined && p.tipo !== undefined && campoNaTela(p.tipo, p, erro.campo);
-  const temErroLocal = Object.keys(p.erros).length > 0 && erro === null;
-  return (
-    <div className="space-y-2">
-      {erro !== null && !noCampo && (
-        <div role="alert" className="space-y-1 text-xs text-destructive">
-          {erro.faltando.length === 0 ? <p>{erro.message}</p> : <Faltas erro={erro} />}
-        </div>
-      )}
-      {temErroLocal && (
-        <p role="alert" className="text-xs text-destructive">
-          Confira os campos marcados acima.
-        </p>
-      )}
-      {!p.calculavel && (
-        <p className="text-xs text-muted-foreground">
-          Este tipo ainda não calcula pela tela; escolha outro no tipo de cálculo.
-        </p>
-      )}
-      {p.refazId !== null && (
-        <p className="text-xs text-muted-foreground">
-          Refazendo um cálculo gravado, com as regras de hoje.
-        </p>
-      )}
-      <Button
-        onClick={p.calcular}
-        disabled={p.calculo.isPending || !p.calculavel}
-        className="w-full"
-      >
-        {p.calculo.isPending ? "Calculando..." : "Fazer o cálculo"}
-      </Button>
-    </div>
-  );
+const raiz = (chave: string) => chave.split(/[[.]/)[0] ?? chave;
+
+// o grupo da coluna dono da chave do erro ("recebidos[1].valor" é do grupo de "recebidos")
+export function grupoDoErro(grupos: GrupoDoCalculo[], chave: string): string | undefined {
+  return grupos.find((g) => g.campos.some((c) => c.chave === raiz(chave)))?.chave;
 }
 
-function Faltas({ erro }: { erro: ErroDaPlanilha }) {
-  return erro.faltando.map((f) => <p key={f.serie}>{textoDaFalta(f)}</p>);
-}
+type Foco = {
+  grupos: GrupoDoCalculo[];
+  erros: Erros;
+  tentativa: number;
+  erroDoServidor: ErroDaPlanilha | null;
+  abrir: (grupo: string) => void;
+};
 
-// o erro só fica embaixo do campo se o campo está na tela; senão, vai para perto do botão
-function campoNaTela(tipo: TipoDeCalculo, p: Planilha, campo: string): boolean {
-  const chave = campo.split(/[[.]/)[0];
-  return camposDo(tipo).some((c) => c.chave === chave && visivel(c, p.valores));
+// a cada "Calcular" com erro (local ou 422), o bloco do campo abre e o foco vai ao campo
+export function useFocoNoErro({ grupos, erros, tentativa, erroDoServidor, abrir }: Foco) {
+  const atual = useRef({ grupos, erros, abrir });
+  useEffect(() => {
+    atual.current = { grupos, erros, abrir };
+  });
+  useEffect(() => {
+    if (tentativa === 0 && erroDoServidor === null) return;
+    const { grupos: gs, erros: es, abrir: abra } = atual.current;
+    const doServidor = erroDoServidor?.campo;
+    const candidatas = doServidor === undefined ? Object.keys(es) : [doServidor];
+    const chave = candidatas.find((k) => grupoDoErro(gs, k) !== undefined);
+    if (chave === undefined) return;
+    const grupo = grupoDoErro(gs, chave);
+    if (grupo !== undefined) abra(grupo);
+    // depois de o bloco abrir e o campo estar na tela
+    const t = setTimeout(() => irPara(idDoCampo(chave), grupo), 0);
+    return () => clearTimeout(t);
+  }, [tentativa, erroDoServidor]);
 }

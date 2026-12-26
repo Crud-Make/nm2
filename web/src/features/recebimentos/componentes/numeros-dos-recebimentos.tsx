@@ -3,13 +3,13 @@ import type { Indicadores } from "../indicadores";
 
 function Numero(p: { rotulo: string; valor: string; alerta?: boolean }) {
   return (
-    <div className="flex flex-col gap-1 border-l border-border pl-4 first:border-l-0 first:pl-0">
-      <dt className="text-xs text-muted-foreground">{p.rotulo}</dt>
+    <div className="flex min-w-0 flex-col gap-0.5 border-border px-2.5 py-1.5 lg:border-l lg:first:border-l-0">
+      <dt className="text-xs leading-4 text-muted-foreground">{p.rotulo}</dt>
       <dd
         className={
           p.alerta
-            ? "text-xl font-semibold text-destructive tabular-nums"
-            : "text-xl font-semibold tabular-nums"
+            ? "mt-auto truncate text-base leading-6 font-semibold text-destructive tabular-nums"
+            : "mt-auto truncate text-base leading-6 font-semibold tabular-nums"
         }
       >
         {p.valor}
@@ -46,7 +46,7 @@ export function NumerosDosRecebimentos({
     ["em acompanhamento", String(indicadores.emAcompanhamento), false],
   ] as const;
   return (
-    <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <dl className="grid grid-cols-2 rounded-md border sm:grid-cols-4 lg:grid-cols-8">
       {itens.map(([rotulo, valor, alerta]) => (
         <Numero key={rotulo} rotulo={rotulo} valor={valor} alerta={alerta} />
       ))}

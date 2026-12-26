@@ -39,7 +39,7 @@ export function ProcessamentoDoCliente({
   const alterar = useAlterarProcessamento(pasta.id);
   const autorizado = pasta.processamentoAutorizado !== false;
   return (
-    <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+    <div className="flex flex-wrap items-center gap-2 text-xs">
       <span
         className={`rounded-full px-2 py-0.5 text-xs font-medium ${
           autorizado
@@ -57,7 +57,7 @@ export function ProcessamentoDoCliente({
       {gestor && (
         <Button
           variante="contorno"
-          className="h-7 px-2 text-xs"
+          className="h-6 px-2 text-xs"
           disabled={alterar.isPending}
           onClick={() => alterar.mutate(!autorizado)}
         >

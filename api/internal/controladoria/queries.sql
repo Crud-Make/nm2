@@ -504,3 +504,28 @@ RETURNING id, nome;
 -- name: ApagarGrupoCliente :execrows
 -- Os clientes da pasta ficam sem pasta pelo ON DELETE SET NULL (spec 092, critério 4).
 DELETE FROM grupos_clientes WHERE tenant_id = @tenant_id AND id = @id;
+
+-- Spec 096 (pendências por pessoa no Meu Painel). Só pastas não arquivadas; usuario nulo traz todas (admin), senão só
+-- as pastas em que a pessoa é advogado ou estagiário.
+
+-- name: DocumentosFaltandoPorPasta :many
+-- Uma linha por pasta com item do barema pendente: os rótulos na ordem do barema (modelo e item, como a aba mostra).
+SELECT c.id AS cliente_id, c.nome AS cliente_nome, c.advogado_id, c.estagiario_id,
+       string_agg(DISTINCT ib.modelo_nome, ', ' ORDER BY ib.modelo_nome)::text AS modelos,
+       array_agg(ib.rotulo ORDER BY ib.modelo_nome, ib.ordem, ib.id)::text[] AS rotulos,
+       min(ib.criado_em)::timestamptz AS desde
+FROM clientes c
+JOIN itens_barema ib ON ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id AND ib.status = 'pendente'
+WHERE c.tenant_id = @tenant_id AND c.arquivado_em IS NULL
+  AND (sqlc.narg(usuario_id)::uuid IS NULL OR sqlc.narg(usuario_id)::uuid IN (c.advogado_id, c.estagiario_id))
+GROUP BY c.id, c.nome, c.advogado_id, c.estagiario_id
+ORDER BY desde, c.id;
+
+-- name: PendenciasAbertasPorPasta :many
+-- As pendências não resolvidas, com quem cuida da pasta; a mais antiga primeiro.
+SELECT p.id, p.cliente_id, c.nome AS cliente_nome, c.advogado_id, c.estagiario_id, p.tipo, p.descricao, p.criado_em
+FROM pendencias_cliente p
+JOIN clientes c ON c.tenant_id = p.tenant_id AND c.id = p.cliente_id AND c.arquivado_em IS NULL
+WHERE p.tenant_id = @tenant_id AND p.resolvida_em IS NULL
+  AND (sqlc.narg(usuario_id)::uuid IS NULL OR sqlc.narg(usuario_id)::uuid IN (c.advogado_id, c.estagiario_id))
+ORDER BY p.criado_em, p.id;

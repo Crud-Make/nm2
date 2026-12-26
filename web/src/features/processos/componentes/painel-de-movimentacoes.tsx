@@ -47,11 +47,13 @@ function Corpo(p: {
       ...filtro,
     });
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Seletor periodo={p.periodo} aoEscolher={(periodo) => p.aoNavegar({ periodo })} />
       <Indicadores painel={p.painel} ir={ir} />
-      <Atencao painel={p.painel} aoAbrir={ir} />
-      <Medidor analisadas={p.painel.leitura.analisadas} pendentes={p.painel.leitura.naoLidas} />
+      <div className="flex flex-col gap-3 lg:flex-row">
+        <Atencao painel={p.painel} aoAbrir={ir} />
+        <Medidor analisadas={p.painel.leitura.analisadas} pendentes={p.painel.leitura.naoLidas} />
+      </div>
       <Graficos painel={p.painel} />
       <Recortes painel={p.painel} />
     </div>
@@ -94,7 +96,7 @@ function Indicadores(p: { painel: Painel; ir: (f: Partial<BuscaDeProcessos>) => 
 
 function Seletor({ periodo, aoEscolher }: { periodo: Periodo; aoEscolher: (p: Periodo) => void }) {
   return (
-    <div className="inline-flex items-center gap-1 rounded-xl border bg-muted/60 p-1">
+    <div className="inline-flex items-center gap-0.5 rounded-lg border bg-muted/60 p-0.5">
       {PERIODOS.map((item) => (
         <button
           key={item.chave}
@@ -102,7 +104,7 @@ function Seletor({ periodo, aoEscolher }: { periodo: Periodo; aoEscolher: (p: Pe
           aria-pressed={periodo === item.chave}
           onClick={() => aoEscolher(item.chave)}
           className={cn(
-            "h-8 rounded-lg px-3.5 text-xs font-medium",
+            "h-7 rounded-md px-3 text-xs font-medium",
             periodo === item.chave
               ? "bg-card shadow-sm ring-1 ring-border"
               : "text-muted-foreground",
@@ -124,21 +126,21 @@ function Indicador(p: {
 }) {
   const miolo = (
     <>
-      <span className="text-[11px] text-muted-foreground">{p.titulo}</span>
+      <span className="text-xs text-muted-foreground">{p.titulo}</span>
       <span
         className={cn(
-          "text-3xl font-semibold tabular-nums",
+          "text-2xl leading-8 font-semibold tabular-nums",
           p.valor > 0 ? p.tom : "text-muted-foreground/60",
         )}
       >
         {p.valor}
       </span>
       {p.detalhe !== undefined && (
-        <span className="text-[11px] text-muted-foreground">{p.detalhe}</span>
+        <span className="truncate text-xs text-muted-foreground">{p.detalhe}</span>
       )}
     </>
   );
-  const classe = "flex flex-col items-start gap-1 rounded-xl border bg-card p-4 text-left";
+  const classe = "flex min-w-0 flex-col items-start gap-0.5 rounded-lg border bg-card p-3 text-left";
   if (p.aoClicar === undefined) return <div className={classe}>{miolo}</div>;
   return (
     <button type="button" className={cn(classe, "hover:bg-muted/40")} onClick={p.aoClicar}>
@@ -151,7 +153,7 @@ function EsqueletoDoPainel() {
   return (
     <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-5" aria-busy="true">
       {Array.from({ length: 5 }, (_, i) => (
-        <Esqueleto key={i} className="h-24" />
+        <Esqueleto key={i} className="h-20" />
       ))}
     </div>
   );

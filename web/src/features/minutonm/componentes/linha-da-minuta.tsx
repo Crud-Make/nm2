@@ -22,7 +22,7 @@ const ABRIR: Record<Modo, string> = {
 };
 
 export const COLUNAS =
-  "grid gap-x-6 gap-y-1 md:grid-cols-[minmax(0,1fr)_minmax(0,12rem)_9rem_6rem_11rem] md:items-center";
+  "grid gap-x-4 gap-y-0.5 md:grid-cols-[minmax(0,1fr)_minmax(0,10rem)_8.5rem_5rem_11rem] md:items-center";
 
 interface Props {
   minuta: Minuta;
@@ -39,19 +39,19 @@ export function LinhaDaMinuta({
   aoAbrirLote,
 }: Props) {
   return (
-    <li className="py-3">
+    <li className="py-1.5">
       <div className={COLUNAS}>
         <div className="min-w-0">
           {minuta.estado === "pronta" ? (
             <button
               type="button"
-              className="truncate text-left font-medium hover:underline"
+              className="truncate text-left text-sm font-medium hover:underline"
               onClick={() => aoAbrir(minuta.id)}
             >
               {minuta.titulo}
             </button>
           ) : (
-            <p className="truncate font-medium">{minuta.titulo}</p>
+            <p className="truncate text-sm font-medium">{minuta.titulo}</p>
           )}
           <MarcaDoModo minuta={minuta} />
           {minuta.sigilosa === true && <MarcaSigilosa />}
@@ -59,7 +59,7 @@ export function LinhaDaMinuta({
             <VeioDe origemId={minuta.origemId} />
           )}
           {mostrarCliente && minuta.contatoNome !== undefined && (
-            <p className="truncate text-sm text-muted-foreground">
+            <p className="truncate text-xs text-muted-foreground">
               {minuta.contatoNome}
             </p>
           )}
@@ -97,7 +97,7 @@ function AcoesDaMinuta({
       {loteId !== undefined && aoAbrirLote !== undefined && (
         <Button
           variante="fantasma"
-          className="h-8"
+          className="h-7 px-2.5 text-xs"
           onClick={() => aoAbrirLote(loteId)}
         >
           Ver lote
@@ -107,7 +107,7 @@ function AcoesDaMinuta({
         minuta.estado === "aguardando_roteiro") && (
         <Button
           variante="contorno"
-          className="h-8"
+          className="h-7 px-2.5 text-xs"
           onClick={() => aoAbrir(minuta.id)}
         >
           {minuta.estado === "pronta" ? ABRIR[modoDe(minuta)] : "Ver roteiro"}
@@ -116,7 +116,7 @@ function AcoesDaMinuta({
       {minuta.estado === "falhou" && (
         <Button
           variante="contorno"
-          className="h-8"
+          className="h-7 px-2.5 text-xs"
           disabled={tentar.isPending}
           onClick={() => tentar.mutate(minuta.id)}
         >
@@ -145,7 +145,7 @@ function Descartar({ minutaId }: { minutaId: string }) {
       {confirmando ? (
         <Button
           variante="fantasma"
-          className="h-8 text-destructive"
+          className="h-7 px-2.5 text-xs text-destructive"
           disabled={descartar.isPending}
           onClick={() => descartar.mutate(minutaId)}
         >
@@ -154,7 +154,7 @@ function Descartar({ minutaId }: { minutaId: string }) {
       ) : (
         <Button
           variante="fantasma"
-          className="h-8"
+          className="h-7 px-2.5 text-xs"
           onClick={() => setConfirmando(true)}
         >
           Descartar

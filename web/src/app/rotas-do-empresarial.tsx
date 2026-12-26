@@ -1,4 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
+import { createRoute, useNavigate } from "@tanstack/react-router";
 
 import { TelaDeBI } from "@/features/bi";
 import { TemplateDaConversa } from "@/features/caixa-de-entrada";
@@ -67,7 +67,12 @@ const painel = createRoute({
     const { ambiente } = useAmbiente();
     const { usuario } = painel.useRouteContext();
     const admin = usuario.papel === "admin";
-    return <MeuPainel ambiente={ambiente} admin={admin} slots={slotsDoPainel(usuario.id, admin)} />;
+    const navegar = useNavigate();
+    // spec 096: o destino da pendência (/controladoria/<id>?aba=..., /tarefas?aberto=...) vai pelo router
+    const abrir = (destino: string) => void navegar({ href: destino });
+    return (
+      <MeuPainel ambiente={ambiente} admin={admin} slots={slotsDoPainel(usuario.id, admin, abrir)} />
+    );
   },
 });
 

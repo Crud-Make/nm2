@@ -12,7 +12,7 @@ export function Timbrado() {
   const consulta = useTimbrado();
   return (
     <section aria-labelledby="titulo-timbrado" className="space-y-3">
-      <h2 id="titulo-timbrado" className="text-base font-semibold">
+      <h2 id="titulo-timbrado" className="text-sm font-semibold">
         Timbrado
       </h2>
       <p className="text-sm text-muted-foreground">

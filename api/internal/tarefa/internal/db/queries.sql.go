@@ -11649,6 +11649,66 @@ func (q *Queries) TarefaDoAgentePorChave(ctx context.Context, arg TarefaDoAgente
 	return id, err
 }
 
+const tarefasAbertasComResponsaveis = `-- name: TarefasAbertasComResponsaveis :many
+SELECT t.id, t.descricao, t.prazo, t.criada_em, t.cliente_id, c.nome AS cliente_nome,
+       ARRAY(SELECT x.u FROM (SELECT t.responsavel_id AS u
+                              UNION SELECT r.usuario_id FROM tarefas_responsaveis r
+                                    WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id) x
+             WHERE x.u IS NOT NULL ORDER BY x.u)::uuid[] AS responsaveis
+FROM tarefas t
+LEFT JOIN clientes c ON c.tenant_id = t.tenant_id AND c.id = t.cliente_id
+WHERE t.tenant_id = $1 AND t.status <> 'concluida' AND t.arquivada_em IS NULL
+  AND ($2::uuid IS NULL OR t.responsavel_id = $2::uuid
+       OR EXISTS (SELECT 1 FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
+                  AND r.usuario_id = $2::uuid))
+ORDER BY t.criada_em, t.id
+`
+
+type TarefasAbertasComResponsaveisParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type TarefasAbertasComResponsaveisRow struct {
+	ID           pgtype.UUID
+	Descricao    string
+	Prazo        pgtype.Timestamptz
+	CriadaEm     pgtype.Timestamptz
+	ClienteID    pgtype.UUID
+	ClienteNome  pgtype.Text
+	Responsaveis []pgtype.UUID
+}
+
+// Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
+// e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável.
+func (q *Queries) TarefasAbertasComResponsaveis(ctx context.Context, arg TarefasAbertasComResponsaveisParams) ([]TarefasAbertasComResponsaveisRow, error) {
+	rows, err := q.db.Query(ctx, tarefasAbertasComResponsaveis, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasAbertasComResponsaveisRow
+	for rows.Next() {
+		var i TarefasAbertasComResponsaveisRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.Prazo,
+			&i.CriadaEm,
+			&i.ClienteID,
+			&i.ClienteNome,
+			&i.Responsaveis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasAbertasDaSprint = `-- name: TarefasAbertasDaSprint :many
 SELECT id, status_id, ordem
 FROM tarefas

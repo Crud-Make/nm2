@@ -9,11 +9,13 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
 
-// Informe da equipe (spec 088, decisão 020); encerrar o informe do B dá 404 sem tocar nele.
+// Quadro de informes, ranking da semana e pendências por pessoa (spec 088, 095 e 096, decisão 020); alterar ou encerrar o informe do B dá 404 sem
+// tocar nele.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
 		return painel.RotasInformes(b.usuarios.Validador(), b.pool)
 	})
+	fabricas["/v1/informes/{id}"] = informeDoB
 	fabricas["/v1/informes/{id}/encerrar"] = informeDoB
 }
 

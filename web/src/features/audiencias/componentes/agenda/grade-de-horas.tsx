@@ -8,7 +8,7 @@ import { dispor } from "./disposicao";
 // spec 080, item 2: 7h às 20h, uma linha por hora
 export const PRIMEIRA_HORA = 7;
 export const HORAS = Array.from({ length: 13 }, (_, i) => PRIMEIRA_HORA + i);
-const LINHA = 64;
+const LINHA = 52;
 
 function doisDigitos(n: number) {
   return String(n).padStart(2, "0");

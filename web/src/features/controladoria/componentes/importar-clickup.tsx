@@ -24,7 +24,7 @@ export function ImportarClickUp({ pastaId }: { pastaId: string }) {
       />
       <Button
         variante="contorno"
-        className="h-8"
+        className="h-8 px-3 text-[13px]"
         disabled={importar.isPending}
         onClick={() => campo.current?.click()}
       >

@@ -10,7 +10,7 @@ import { CartaoDoAnexo } from "./cartao-do-anexo";
 import { EnviarAnexo } from "./enviar-anexo";
 import { Icone } from "./icones";
 
-const GRADE = "grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4";
+const GRADE = "grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-6";
 
 // os documentos da pasta em quadrados com prévia, o último quadrado é o de anexar (Thiago, 14/12)
 export function ListaDeAnexos({
@@ -25,7 +25,7 @@ export function ListaDeAnexos({
   const [enviando, setEnviando] = useState(false);
   const [escaneando, setEscaneando] = useState(false);
   return (
-    <section aria-labelledby="titulo-anexos" className="space-y-3">
+    <section aria-labelledby="titulo-anexos" className="space-y-2">
       <Cabecalho
         total={anexos.data?.length ?? 0}
         aoEscanear={
@@ -53,7 +53,7 @@ function Cabecalho(p: {
 }) {
   return (
     <div className="flex items-center justify-between gap-2">
-      <h2 id="titulo-anexos" className="text-base font-semibold">
+      <h2 id="titulo-anexos" className="text-sm font-semibold">
         Documentos
         {p.total > 0 && (
           <span className="ml-2 text-sm font-normal text-muted-foreground tabular-nums">
@@ -63,11 +63,11 @@ function Cabecalho(p: {
       </h2>
       <span className="flex gap-2">
         {p.aoEscanear !== undefined && (
-          <Button variante="contorno" className="h-8" onClick={p.aoEscanear}>
+          <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={p.aoEscanear}>
             Escanear
           </Button>
         )}
-        <Button variante="contorno" className="h-8" onClick={p.aoAnexar}>
+        <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={p.aoAnexar}>
           <Icone nome="enviar" classe="size-3.5" /> Anexar
         </Button>
       </span>

@@ -17,6 +17,7 @@ export function CartaoDoEvento({ evento, aoAbrir, style, className }: Props) {
   return (
     <button
       type="button"
+      title={evento.descricao}
       style={style}
       onClick={(e) => {
         e.stopPropagation();

@@ -38,7 +38,7 @@ UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogada_em IS NULL;
 
 -- name: BuscarUsuario :one
-SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
+SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.avatar, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
 FROM usuarios u
 JOIN tenants t ON t.id = u.tenant_id
 WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(id);
@@ -97,6 +97,10 @@ SELECT foto_midia FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = s
 
 -- name: GravarFoto :exec
 UPDATE usuarios SET foto_midia = sqlc.narg(foto_midia) WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+
+-- name: TrocarAvatar :execrows
+-- Spec 097: o CHECK da coluna recusa o que não está na lista; nulo tira o avatar.
+UPDATE usuarios SET avatar = sqlc.narg(avatar) WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: VerFoto :one
 SELECT foto_midia FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);

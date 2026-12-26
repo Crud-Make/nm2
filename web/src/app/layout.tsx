@@ -45,6 +45,7 @@ export function Layout({ usuario, canal, children }: Props) {
         admin={usuario.papel === "admin"}
         nome={usuario.nome}
         fotoUrl={usuario.fotoUrl}
+        avatar={usuario.avatar}
         escritorio={usuario.escritorio.nome}
         tema={tema.tema}
         aoMudarTema={tema.mudar}

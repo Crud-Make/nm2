@@ -25,7 +25,7 @@ export function AgenteCriado({ agentes, id, admin, aoVoltar, travar }: Props) {
     (a) => a.id === id && a.arquivadoEm === undefined,
   );
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <Button variante="fantasma" className="-ml-2 h-8 px-2" onClick={aoVoltar}>
         Voltar para todos os agentes
       </Button>

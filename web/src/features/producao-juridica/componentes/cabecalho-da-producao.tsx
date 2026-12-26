@@ -21,7 +21,7 @@ export function CabecalhoDaProducao({ meus, aoMudarMeus }: CabecalhoProps) {
           </p>
         </div>
       </div>
-      <label className="pj-superficie relative flex h-9 items-center gap-2 rounded-lg px-3 text-[13px]">
+      <label className="pj-superficie relative flex h-8 items-center gap-2 rounded-lg px-3 text-[13px]">
         <Icone nome="pasta" classe="size-4 text-muted-foreground" />
         <span className="sr-only">Mostrar</span>
         <select
@@ -54,7 +54,7 @@ export function AbasDaProducao({ ativa, aoEscolher }: AbasProps) {
           role="tab"
           aria-selected={ativa === c.valor}
           onClick={() => aoEscolher(c.valor)}
-          className={`pj-aba flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-t-lg px-1 text-[13px] ${ativa === c.valor ? "pj-superficie font-medium" : "pj-superficie text-texto-2 hover:text-foreground"}`}
+          className={`pj-aba flex h-8 min-w-0 items-center justify-center gap-1.5 rounded-t-lg px-1 text-[13px] ${ativa === c.valor ? "pj-superficie font-medium" : "pj-superficie text-texto-2 hover:text-foreground"}`}
         >
           <Icone nome={c.icone} classe="size-4 shrink-0" />
           <span className="truncate">{c.aba}</span>

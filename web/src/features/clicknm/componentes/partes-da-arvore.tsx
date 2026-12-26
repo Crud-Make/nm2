@@ -27,7 +27,7 @@ export function Cabecalho(p: CabecalhoProps) {
   return (
     <div
       className={cn(
-        "group flex h-8 items-center gap-2 rounded-md px-2 font-medium hover:bg-pairar",
+        "group relative flex h-7 items-center gap-2 rounded-md px-2 font-medium hover:bg-pairar",
         p.aberto && "bg-muted",
         p.arquivado && "opacity-60",
       )}
@@ -54,7 +54,8 @@ export function Cabecalho(p: CabecalhoProps) {
 
 function AcoesDoCabecalho(p: CabecalhoProps) {
   return (
-    <span className="flex gap-1 text-xs font-normal text-muted-foreground">
+    // ações sobre o fim da linha, só no hover ou no foco: o nome do nó fica inteiro (spec 098)
+    <span className="absolute inset-y-0 right-1 flex items-center gap-1.5 rounded bg-card px-1.5 text-xs font-normal text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:opacity-100">
       <AcaoDoNo rotulo="Editar" nome={p.nome} aoClicar={p.aoEditar} />
       <AcaoDoNo rotulo="Status" nome={p.nome} aoClicar={p.aoStatus} />
       {p.aoTags !== undefined && <AcaoDoNo rotulo="Tags" nome={p.nome} aoClicar={p.aoTags} />}
@@ -142,13 +143,13 @@ interface LinhaProps {
 export function LinhaDaLista(p: LinhaProps) {
   const arquivada = Boolean(p.lista.arquivadoEm);
   return (
-    <li {...p.arraste} className="flex items-center gap-1">
+    <li {...p.arraste} className="group relative flex items-center gap-1">
       <button
         type="button"
         onClick={p.aoAbrir}
         aria-current={p.aberta ? "page" : undefined}
         className={cn(
-          "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
+          "flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md px-2 text-left text-texto-2 hover:bg-pairar",
           p.aberta && "bg-muted font-medium text-foreground",
           (p.lista.sprint?.estado === "fechada" || arquivada) && "opacity-60",
         )}
@@ -168,7 +169,11 @@ export function LinhaDaLista(p: LinhaProps) {
           {p.lista.abertas}
         </span>
       </button>
-      {p.menu !== undefined && <span className="text-xs text-muted-foreground">{p.menu}</span>}
+      {p.menu !== undefined && (
+        <span className="absolute inset-y-0 right-1 flex items-center rounded bg-card px-1 text-xs text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:static [@media(hover:none)]:opacity-100">
+          {p.menu}
+        </span>
+      )}
     </li>
   );
 }

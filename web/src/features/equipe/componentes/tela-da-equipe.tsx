@@ -18,12 +18,15 @@ export function TelaDaEquipe({ admin }: { admin: boolean }) {
   const concluidas = useConcluidas(ids);
   const filtrada = filtrarPorNome(equipe.data ?? [], busca);
   return (
-    <main className="min-w-0 space-y-6 p-2 md:p-4">
-      <h1 className="sr-only">Equipe</h1>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <main className="min-w-0 space-y-3 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="text-xl font-semibold">Equipe</h1>
         <Busca valor={busca} aoMudar={setBusca} />
         {admin && (
-          <Button onClick={() => setConvidando(true)}>
+          <Button
+            className="ml-auto h-8 text-[13px]"
+            onClick={() => setConvidando(true)}
+          >
             Adicionar colaborador
           </Button>
         )}
@@ -50,7 +53,7 @@ function Busca({
   aoMudar: (valor: string) => void;
 }) {
   return (
-    <div className="relative w-full sm:w-72">
+    <div className="relative w-full sm:w-64">
       <IconeBusca />
       <Input
         type="search"
@@ -58,7 +61,7 @@ function Busca({
         placeholder="Buscar colaborador..."
         value={valor}
         onChange={(evento) => aoMudar(evento.target.value)}
-        className="h-9 pl-9"
+        className="h-8 pl-8 text-[13px]"
       />
     </div>
   );
@@ -68,7 +71,7 @@ function IconeBusca() {
   return (
     <svg
       viewBox="0 0 24 24"
-      className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+      className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
@@ -118,7 +121,8 @@ function Corpo({
     );
   }
   return (
-    <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    // lista densa: uma linha por pessoa, áreas marcadas na própria linha
+    <ul className="divide-y overflow-hidden rounded-md border bg-card">
       {pessoas.map((pessoa) => (
         <CartaoDoColaborador
           key={pessoa.id}
@@ -135,9 +139,9 @@ function Corpo({
 function Esqueletos() {
   return (
     <Carregando rotulo="Carregando a equipe">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="space-y-1">
         {[0, 1, 2].map((indice) => (
-          <Esqueleto key={indice} className="h-[76px] w-full" />
+          <Esqueleto key={indice} className="h-10 w-full" />
         ))}
       </div>
     </Carregando>

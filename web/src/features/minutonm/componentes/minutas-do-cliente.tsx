@@ -16,7 +16,7 @@ interface Props {
 // /minutonm?contato=: as minutas do cliente, os documentos do processo e o pedido
 export function MinutasDoCliente({ contatoId, origemId, aoAbrir }: Props) {
   return (
-    <div className="space-y-8 p-4">
+    <div className="space-y-5 p-4">
       <section aria-label="Minutas do cliente" className="space-y-3">
         <AvisoDeTerceiros />
         <ListaDeMinutas contatoId={contatoId} aoAbrir={aoAbrir} />

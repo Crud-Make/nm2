@@ -41,7 +41,7 @@ function Motivo({ texto }: { texto: string | undefined }) {
       tabIndex={0}
       title={texto}
       aria-label={`Por que esta parcela: ${texto}`}
-      className="grid size-8 shrink-0 cursor-help place-items-center rounded-lg text-xs text-muted-foreground hover:bg-pairar"
+      className="grid size-7 shrink-0 cursor-help place-items-center rounded-lg text-xs text-muted-foreground hover:bg-pairar"
     >
       i
     </span>
@@ -63,7 +63,7 @@ function Parcela({ c, escolha, mudar, ocupado }: Escolha & { c: Comprovante }) {
         onFocus={() => setAberto(true)}
         onPointerDown={() => setAberto(true)}
         onChange={(e) => mudar(e.target.value)}
-        className="h-8 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-xs"
+        className="h-7 min-w-0 flex-1 rounded-md border border-input bg-card px-2 text-xs"
       >
         {s !== undefined ? <option value={s.parcelaId}>{rotulo(s)}</option> : null}
         {lista.map((p) => (
@@ -84,7 +84,7 @@ function Cliente({ c, data }: { c: Comprovante; data: string }) {
     <div className="flex min-w-0 items-center gap-3">
       <ImagemAmpliada id={c.id} temImagem={c.temImagem} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{c.contato.nome}</p>
+        <p className="truncate text-[13px] font-medium">{c.contato.nome}</p>
         <p className="truncate text-[11px] text-muted-foreground">
           <span className="tabular-nums lg:hidden">
             {data}
@@ -134,12 +134,12 @@ function Acoes({ c, escolha, aoDecidir, confirmar, descartar }: PropsAcoes) {
     descartar.mutate(c.id, { onSuccess: () => aoDecidir("Descartado. Não entra no financeiro.") });
   return (
     <div className="flex flex-wrap items-center gap-1 lg:justify-end">
-      <Button className="h-8 flex-1 lg:flex-none" disabled={ocupado} onClick={aoConfirmar}>
+      <Button className="h-7 flex-1 text-xs lg:flex-none" disabled={ocupado} onClick={aoConfirmar}>
         {confirmar.isPending ? "Confirmando…" : "Confirmar"}
       </Button>
       <Button
         variante="fantasma"
-        className="h-8 px-2 text-muted-foreground hover:text-destructive"
+        className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
         disabled={ocupado}
         title="Não é um pagamento — descartar"
         onClick={aoDescartar}
@@ -165,7 +165,7 @@ export function LinhaDoComprovante({
   const leitura = c.confianca === "alta" ? null : `leitura ${c.confianca}`;
   const data = c.pagoEm === undefined ? "—" : dataBr(c.pagoEm);
   return (
-    <li className={`flex flex-col gap-2.5 px-3 py-2.5 hover:bg-pairar ${GRADE}`}>
+    <li className={`flex flex-col gap-2 px-3 py-1 hover:bg-pairar ${GRADE}`}>
       <Cliente c={c} data={data} />
       <div className="min-w-0">
         <p className="hidden text-xs tabular-nums lg:block">{data}</p>

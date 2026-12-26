@@ -117,7 +117,7 @@ function Tracos({
 }) {
   const largura = 100 / Math.max(desenho.pontos.length, 1);
   return (
-    <svg viewBox="0 0 100 100" className="h-62 w-full" role="img" aria-label={rotulo}>
+    <svg viewBox="0 0 100 100" className="h-48 w-full" role="img" aria-label={rotulo}>
       <Linhas desenho={desenho} />
       {desenho.pontos.map((ponto, i) => (
         <rect
@@ -145,7 +145,7 @@ function Grafico({ dados }: { dados: PainelEmpresarial }) {
       : `Curva do período, meta ${dinheiro(dados.curva.alvoCentavos)}`;
   return (
     <div className="flex gap-2">
-      <div className="flex h-62 w-14 shrink-0 flex-col justify-between text-right text-[11px] text-muted-foreground tabular-nums">
+      <div className="flex h-48 w-14 shrink-0 flex-col justify-between text-right text-[11px] text-muted-foreground tabular-nums">
         <span>{dinheiro(desenho.max).replace("R$ ", "")}</span>
         <span>0,00</span>
       </div>
@@ -173,7 +173,7 @@ export function CurvaDaMeta({ dados }: { dados: PainelEmpresarial }) {
       subtitulo={subtitulo(dados)}
       acao={
         pct === null ? undefined : (
-          <span className="inline-flex h-8 items-center rounded-lg bg-primary/10 px-2.5 text-lg font-medium text-primary tabular-nums">
+          <span className="inline-flex h-7 items-center rounded-md bg-primary/10 px-2 text-base font-medium text-primary tabular-nums">
             {pct}%
           </span>
         )

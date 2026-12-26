@@ -13,9 +13,9 @@ export function TelaDeChaves({ embutida = false }: { embutida?: boolean }) {
     return <EstadoVazio titulo="Página não encontrada" />;
   }
   return (
-    <main className={embutida ? "space-y-6" : "max-w-3xl space-y-6 p-4 md:px-10 md:py-8"}>
+    <main className={embutida ? "space-y-3" : "max-w-4xl space-y-3 px-4 py-3"}>
       <div className={embutida ? "hidden" : "space-y-1"}>
-        <h1 className="text-lg font-semibold">Chaves</h1>
+        <h1 className="text-xl font-semibold">Chaves</h1>
         <p className="text-sm text-muted-foreground">
           Chaves dos provedores que os agentes e a base de conhecimento usam. A chave nova é testada
           no provedor antes de valer.

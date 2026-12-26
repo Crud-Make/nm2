@@ -25,8 +25,13 @@ function MetaEEquipe(p: { periodo: "mensal" | "semanal"; admin: boolean; euId: s
   return <MetaDoPeriodo painel={consulta.data} admin={p.admin} euId={p.euId} />;
 }
 
-export function slotsDoPainel(euId: string, admin: boolean): SlotsDoPainel {
+export function slotsDoPainel(
+  euId: string,
+  admin: boolean,
+  abrir?: (destino: string) => void,
+): SlotsDoPainel {
   return {
+    abrir,
     novaTarefa: ({ aoFechar }) => <NovaTarefa euId={euId} aoFechar={aoFechar} />,
     acoesDaTarefa: ({ id, status }) => <AcoesRapidasDaTarefa id={id} status={status} />,
     preparoDaAudiencia: ({ audienciaId }) => <PreparoIa audienciaId={audienciaId} />,

@@ -231,10 +231,11 @@ export function Conversa({ conversa, euId, aoVoltar }: Props) {
           detalhes ? "hidden md:flex" : "flex",
         )}
       >
-        <header className="flex items-center gap-2 border-b px-4 py-3">
+        <header className="flex items-center gap-2 border-b px-4 py-2">
           <Button
             variante="contorno"
-            className="h-7 text-xs md:hidden"
+            tamanho="compacto"
+            className="md:hidden"
             onClick={aoVoltar}
           >
             Voltar

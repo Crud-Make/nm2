@@ -137,9 +137,22 @@ export function numeroDaApi(valor: string): string {
   return valor.replace(".", ",");
 }
 
+// mm/aaaa enquanto digita; aceita colar AAAA-MM e "3/" vira "03/"
 export function mascaraDeMes(v: string): string {
-  const n = v.replace(/\D/g, "").slice(0, 6);
+  const iso = /^\s*(\d{4})-(\d{1,2})\s*$/.exec(v);
+  if (iso !== null) return `${(iso[2] ?? "").padStart(2, "0")}/${iso[1] ?? ""}`;
+  const comZero = /^\d\//.test(v) ? `0${v}` : v;
+  const n = comZero.replace(/\D/g, "").slice(0, 6);
+  if (n.length === 2 && comZero.includes("/")) return `${n}/`;
   return n.length <= 2 ? n : `${n.slice(0, 2)}/${n.slice(2)}`;
+}
+
+// mm/aaaa -> o mês seguinte em mm/aaaa; null se o texto não é um mês
+export function mesSeguinte(texto: string): string | null {
+  const iso = mesParaIso(texto);
+  if (iso === null) return null;
+  const [a = 0, m = 1] = iso.split("-").map(Number);
+  return m === 12 ? `01/${a + 1}` : `${String(m + 1).padStart(2, "0")}/${a}`;
 }
 
 // mm/aaaa -> AAAA-MM; null se o mês não existe

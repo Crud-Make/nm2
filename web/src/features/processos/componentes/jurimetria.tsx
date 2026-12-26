@@ -41,7 +41,7 @@ export function Jurimetria() {
   const ativos = (Object.entries(filtro) as [Chave, string][]).filter(([, v]) => v);
   return (
     <section className="min-h-0 space-y-3 overflow-y-auto">
-      <div className="flex flex-wrap items-center gap-4 rounded-xl border bg-card p-3 text-sm">
+      <div className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3 text-sm">
         <span>
           <b className="tabular-nums">{j.total}</b> processos
         </span>
@@ -65,7 +65,7 @@ export function Jurimetria() {
       {j.total === 0 ? (
         <EstadoVazio titulo="Nenhum processo neste recorte" />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
           {TABELAS.map((t) => (
             <Tabela
               key={t.campo}
@@ -91,7 +91,7 @@ export function Jurimetria() {
 function Tabela(p: { titulo: string; grupos: Grupo[]; aoEscolher?: (nome: string) => void }) {
   const maior = Math.max(...p.grupos.map((g) => g.total), 1);
   return (
-    <div className="rounded-xl border bg-card p-3">
+    <div className="rounded-lg border bg-card p-3">
       <h3 className="mb-2 text-xs font-semibold">{p.titulo}</h3>
       <table className="w-full text-xs">
         <thead className="text-muted-foreground">

@@ -30,7 +30,7 @@ export function EditorDoPapel({ agente }: { agente: Agente }) {
   const comPalavras = temPalavras(agente.papel);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <CampoDasInstrucoes
         valor={instrucoes}
         tamanho={tamanho}

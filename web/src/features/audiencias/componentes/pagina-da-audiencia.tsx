@@ -58,7 +58,7 @@ function Cabecalho({ a }: { a: AudienciaDetalhe }) {
       </div>
       <div className="shrink-0 text-right">
         <p className="text-[11px] tracking-wide text-muted-foreground uppercase">Preparação</p>
-        <p className={cn("text-3xl font-bold tabular-nums", corDoPreparo(a.preparo))}>
+        <p className={cn("text-2xl font-bold tabular-nums", corDoPreparo(a.preparo))}>
           {a.preparo}%
         </p>
       </div>
@@ -108,7 +108,7 @@ function Abas({ a }: { a: AudienciaDetalhe }) {
 
 function Moldura({ aoVoltar, children }: { aoVoltar: () => void; children: ReactNode }) {
   return (
-    <main className="min-w-0 space-y-6 p-2 md:p-4">
+    <main className="min-w-0 space-y-4 px-2 pt-3 pb-4 md:px-4">
       <Button variante="fantasma" className="-ml-2 h-8" onClick={aoVoltar}>
         <Icone nome="voltar" /> Voltar para Audiências
       </Button>

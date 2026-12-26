@@ -16,7 +16,7 @@ export function TelaDeTeses() {
     tela.tipo === "lista" ? "Teses" : tela.tese === undefined ? "Nova tese" : "Editar tese";
   return (
     <section aria-labelledby="titulo-teses" className="space-y-3">
-      <h2 id="titulo-teses" className="text-base font-semibold">
+      <h2 id="titulo-teses" className="text-sm font-semibold">
         {titulo}
       </h2>
       {tela.tipo === "lista" ? (

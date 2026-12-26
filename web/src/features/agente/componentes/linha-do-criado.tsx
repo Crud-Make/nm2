@@ -16,7 +16,7 @@ interface Props {
 export function LinhaDoCriado({ agente, admin, aoAbrir }: Props) {
   const [confirmando, setConfirmando] = useState(false);
   return (
-    <li className="space-y-2 py-4">
+    <li className="space-y-1.5 py-2.5">
       <div className="flex flex-wrap items-start gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1 basis-64">
           <p className="font-medium">{agente.nome}</p>
@@ -103,7 +103,7 @@ function ConfirmarArquivar({ agente, aoFechar }: PropsDaConfirmacao) {
 // arquivado não abre nem duplica: só fica registrado quando saiu
 export function LinhaDoArquivado({ agente }: { agente: Agente }) {
   return (
-    <li className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-3 text-sm">
+    <li className="flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2 text-sm">
       <span className="min-w-0 flex-1 text-muted-foreground">{agente.nome}</span>
       {agente.arquivadoEm !== undefined && (
         <span className="text-xs text-muted-foreground tabular-nums">
