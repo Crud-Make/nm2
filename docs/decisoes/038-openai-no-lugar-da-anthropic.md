@@ -17,6 +17,7 @@ conhecimento, a transcrição e a voz do Caco (decisões 012 e 018), com a chave
 | API | Responses (`POST /v1/responses`) por `net/http`, sem dependência nova | Chat Completions: só aceita ferramenta com o raciocínio desligado no Luna |
 | Guarda | `store: false`: a resposta não fica guardada na OpenAI; o raciocínio volta cifrado e é devolvido intacto entre as chamadas de ferramenta | `previous_response_id`: exige guardar a conversa lá por 30 dias |
 | Teto de saída | `max_output_tokens` = teto de quem chama + 25.000 de folga, porque o raciocínio conta no teto | Mandar o teto puro: resposta curta (300 tokens) voltaria vazia |
+| Esforço | Quem não pede esforço vai com `low`, o indicado para atendimento e assistente de chat; quem pede fica como está | Deixar vazio: o Luna usa `medium`, mais lento e mais caro, e estoura a rodada do Caco (1 minuto) |
 | Ferramentas | `strict: false`, o mesmo contrato de antes | Modo estrito: campo opcional passaria a vir nulo |
 | MinutoNM | Continua com chave própria (spec 019, item 19), agora da OpenAI (`MINUTAS_OPENAI_API_KEY` ou a Central) | — |
 | Dados | A OpenAI não treina modelo com dado da API, salvo adesão explícita; registros de abuso por até 30 dias | — |

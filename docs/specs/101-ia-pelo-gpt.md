@@ -30,6 +30,9 @@
     testadas na OpenAI; a da Anthropic não aparece nem pode ser gravada.
 12. **Dado** todas as ferramentas dos agentes, **então** cada esquema é aceito pela OpenAI: raiz objeto com `properties`,
     lista com `items`, nome com letras, números, `_` ou `-` até 64.
+13. **Dado** um pedido sem esforço definido, **então** vai `low`; com esforço definido, vai o que foi pedido.
+14. **Dado** um escritório sem prazo, tarefa, reunião, pendência, e-mail nem combinado, **quando** a rodada do Caco passa
+    por ele, **então** o modelo não é chamado: a rodada tem 1 minuto para todos, e os vazios tomavam a vez dos outros.
 
 ## Fora do escopo
 
