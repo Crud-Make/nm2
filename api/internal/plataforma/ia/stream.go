@@ -29,6 +29,8 @@ func parcialDe(ctx context.Context) func(string) {
 type eventoStream struct {
 	Type     string          `json:"type"`
 	Delta    string          `json:"delta"`
+	Indice   int             `json:"output_index"`
+	Item     json.RawMessage `json:"item"`
 	Response json.RawMessage `json:"response"`
 	Code     string          `json:"code"`
 	Message  string          `json:"message"`
@@ -39,6 +41,7 @@ type eventoStream struct {
 func lerStream(corpo io.Reader, parcial func(string)) ([]byte, error) {
 	var texto strings.Builder
 	var ultimo time.Time
+	prontos := map[int]json.RawMessage{}
 	sc := bufio.NewScanner(corpo)
 	sc.Buffer(make([]byte, 64<<10), respostaMax)
 	for sc.Scan() {
@@ -57,11 +60,13 @@ func lerStream(corpo io.Reader, parcial func(string)) ([]byte, error) {
 				ultimo = time.Now()
 				parcial(texto.String())
 			}
+		case "response.output_item.done":
+			prontos[e.Indice] = e.Item
 		case "response.completed", "response.incomplete", "response.failed":
 			if texto.Len() > 0 {
 				parcial(texto.String())
 			}
-			return e.Response, nil
+			return comItensProntos(e.Response, prontos)
 		case "error":
 			return nil, fmt.Errorf("%w: stream: %s: %s", ErrIndisponivel, e.Code, e.Message)
 		}
@@ -70,4 +75,28 @@ func lerStream(corpo io.Reader, parcial func(string)) ([]byte, error) {
 		return nil, fmt.Errorf("%w: ler stream: %w", ErrIndisponivel, err)
 	}
 	return nil, fmt.Errorf("%w: stream terminou sem o evento final", ErrIndisponivel)
+}
+
+// comItensProntos põe no output do evento final os itens de response.output_item.done: é deles que a referência manda
+// pegar o raciocínio cifrado (encrypted_content) que volta no próximo pedido. Item que não fechou fica como veio.
+func comItensProntos(resposta json.RawMessage, prontos map[int]json.RawMessage) ([]byte, error) {
+	var campos map[string]json.RawMessage
+	if err := json.Unmarshal(resposta, &campos); err != nil {
+		return nil, fmt.Errorf("ia: ler evento final do stream: %w", err)
+	}
+	var itens []json.RawMessage
+	if err := json.Unmarshal(campos["output"], &itens); err != nil {
+		return nil, fmt.Errorf("ia: ler output do stream: %w", err)
+	}
+	for i := range itens {
+		if pronto, ok := prontos[i]; ok {
+			itens[i] = pronto
+		}
+	}
+	saida, err := json.Marshal(itens)
+	if err != nil {
+		return nil, fmt.Errorf("ia: juntar output do stream: %w", err)
+	}
+	campos["output"] = saida
+	return json.Marshal(campos)
 }
