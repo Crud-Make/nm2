@@ -1,185 +1,253 @@
 package ia
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 )
 
-// Formato da Messages API (skill claude-api, curl/examples.md: tool use e cache_control no system).
+// folgaRaciocinio soma ao teto de quem chama: o raciocínio conta no max_output_tokens (guides/reasoning, "Allocating
+// space for reasoning"), e sem ela uma resposta curta voltaria vazia.
+const folgaRaciocinio = 25_000
+
+// corpoPedido é o pedido da Responses API (https://developers.openai.com/api/reference/resources/responses/methods/create).
 type corpoPedido struct {
-	Model     string          `json:"model"`
-	MaxTokens int             `json:"max_tokens"`
-	System    []blocoTexto    `json:"system,omitempty"`
-	Messages  []mensagemAPI   `json:"messages"`
-	Tools     []ferramentaAPI `json:"tools,omitempty"`
-	Output    *configSaida    `json:"output_config,omitempty"`
-	Stream    bool            `json:"stream,omitempty"`
+	Model           string          `json:"model"`
+	Input           []any           `json:"input"` // itemAPI, ou o item cru de uma resposta anterior
+	Tools           []ferramentaAPI `json:"tools,omitempty"`
+	Reasoning       raciocinioAPI   `json:"reasoning"`
+	MaxOutputTokens int             `json:"max_output_tokens"`
+	MaxToolCalls    int             `json:"max_tool_calls,omitempty"`
+	Store           bool            `json:"store"` // sempre false e sempre escrito: omitido, a OpenAI guarda a resposta
+	Stream          bool            `json:"stream,omitempty"`
 }
 
-// configSaida é o output_config da Messages API; nele vai o esforço (raciocínio adaptativo, sem budget_tokens).
-type configSaida struct {
+type raciocinioAPI struct {
 	Effort string `json:"effort"`
 }
 
-type blocoTexto struct {
-	Type         string        `json:"type"`
-	Text         string        `json:"text"`
-	CacheControl *cacheControl `json:"cache_control,omitempty"`
+// itemAPI é uma mensagem (message), uma chamada (function_call) ou o resultado dela (function_call_output).
+type itemAPI struct {
+	Type      string  `json:"type"`
+	Role      string  `json:"role,omitempty"`
+	Content   any     `json:"content,omitempty"` // []parteAPI, ou o texto puro do assistente
+	CallID    string  `json:"call_id,omitempty"`
+	Name      string  `json:"name,omitempty"`
+	Arguments string  `json:"arguments,omitempty"`
+	Output    *string `json:"output,omitempty"` // ponteiro: a API exige o campo mesmo com o resultado vazio
 }
 
-type cacheControl struct {
-	Type string `json:"type"`
+// parteAPI é um input_text, input_image ou input_file.
+type parteAPI struct {
+	Type       string      `json:"type"`
+	Text       string      `json:"text,omitempty"`
+	Breakpoint *pontoCache `json:"prompt_cache_breakpoint,omitempty"`
+	ImageURL   string      `json:"image_url,omitempty"`
+	Filename   string      `json:"filename,omitempty"`
+	FileData   string      `json:"file_data,omitempty"`
 }
 
-type mensagemAPI struct {
-	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"`
+type pontoCache struct {
+	Mode string `json:"mode"`
 }
 
-// ferramentaAPI é a ferramenta do cliente (name, description, input_schema) ou a de servidor (type, name, max_uses).
+// ferramentaAPI é a função do cliente (function) ou a pesquisa da OpenAI (web_search).
 type ferramentaAPI struct {
-	Type        string          `json:"type,omitempty"`
-	Name        string          `json:"name"`
+	Type        string          `json:"type"`
+	Name        string          `json:"name,omitempty"`
 	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"input_schema,omitempty"`
-	MaxUses     int             `json:"max_uses,omitempty"`
-	// AllowedDomains só na web_search (decisão 022, spec 066-A).
-	AllowedDomains []string `json:"allowed_domains,omitempty"`
-}
-
-type blocoAPI struct {
-	Type      string          `json:"type"`
-	Text      string          `json:"text,omitempty"`
-	ID        string          `json:"id,omitempty"`
-	Name      string          `json:"name,omitempty"`
-	Input     json.RawMessage `json:"input,omitempty"`
-	ToolUseID string          `json:"tool_use_id,omitempty"`
-	Content   string          `json:"content,omitempty"`
-	IsError   bool            `json:"is_error,omitempty"`
-	Source    *fonteImagem    `json:"source,omitempty"`
-}
-
-type corpoResposta struct {
-	Content    json.RawMessage `json:"content"`
-	StopReason string          `json:"stop_reason"`
-	Usage      struct {
-		Input       int `json:"input_tokens"`
-		Output      int `json:"output_tokens"`
-		CacheRead   int `json:"cache_read_input_tokens"`
-		CacheCreate int `json:"cache_creation_input_tokens"`
-		Servidor    struct {
-			BuscasWeb int `json:"web_search_requests"`
-		} `json:"server_tool_use"`
-	} `json:"usage"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+	Strict      *bool           `json:"strict,omitempty"` // só na function: omitido, a API tenta o modo estrito
+	Filters     *filtrosWeb     `json:"filters,omitempty"`
+	Location    *localWeb       `json:"user_location,omitempty"`
 }
 
 var errMensagemVazia = errors.New("ia: mensagem sem conteúdo")
 
 // montar traduz o Pedido; o ponto de cache fica no fim do Estavel, então ferramentas e instruções entram no cache.
 func montar(p Pedido) (corpoPedido, error) {
-	c := corpoPedido{Model: p.Modelo, MaxTokens: p.MaxTokens}
-	if p.Esforco != "" {
-		c.Output = &configSaida{Effort: p.Esforco}
+	c := corpoPedido{
+		Model: p.Modelo, MaxOutputTokens: p.MaxTokens + folgaRaciocinio,
+		Reasoning: raciocinioAPI{Effort: cmp.Or(p.Esforco, EsforcoBaixo)},
 	}
+	var sistema []parteAPI
 	if p.Estavel != "" {
-		c.System = append(c.System, blocoTexto{Type: "text", Text: p.Estavel, CacheControl: &cacheControl{Type: "ephemeral"}})
+		sistema = append(sistema, parteAPI{Type: "input_text", Text: p.Estavel, Breakpoint: &pontoCache{Mode: "explicit"}})
 	}
 	if p.Volatil != "" {
-		c.System = append(c.System, blocoTexto{Type: "text", Text: p.Volatil})
+		sistema = append(sistema, parteAPI{Type: "input_text", Text: p.Volatil})
+	}
+	if len(sistema) > 0 {
+		c.Input = append(c.Input, itemAPI{Type: "message", Role: "developer", Content: sistema})
 	}
 	for _, f := range p.Ferramentas {
-		c.Tools = append(c.Tools, ferramentaAPI{Name: f.Nome, Description: f.Descricao, InputSchema: f.Esquema})
+		c.Tools = append(c.Tools, ferramentaAPI{
+			Type: "function", Name: f.Nome, Description: f.Descricao, Parameters: f.Esquema, Strict: new(bool),
+		})
 	}
 	if p.PesquisaWeb {
-		busca := ferramentaPesquisaWeb
-		busca.AllowedDomains = p.DominiosWeb
-		c.Tools = append(c.Tools, busca)
+		c.Tools, c.MaxToolCalls = append(c.Tools, pesquisaWeb(p.DominiosWeb)), MaxBuscasWeb
 	}
 	for i, m := range p.Mensagens {
-		api, err := mensagem(m)
+		itens, err := m.itens()
 		if err != nil {
 			return corpoPedido{}, fmt.Errorf("mensagem %d: %w", i, err)
 		}
-		c.Messages = append(c.Messages, api)
+		c.Input = append(c.Input, itens...)
 	}
 	return c, nil
 }
 
-func mensagem(m Mensagem) (mensagemAPI, error) {
-	switch m.Papel {
-	case PapelAssistente:
-		if len(m.Bruto) > 0 {
-			return mensagemAPI{Role: "assistant", Content: m.Bruto}, nil
-		}
-		return conteudo("assistant", m.blocosAssistente())
-	case PapelUsuario:
-		return conteudo("user", m.blocosUsuario())
+func (m Mensagem) itens() ([]any, error) {
+	var itens []any
+	switch {
+	case m.Papel == PapelUsuario:
+		itens = m.itensUsuario()
+	case m.Papel != PapelAssistente:
+		return nil, fmt.Errorf("ia: papel desconhecido %q", m.Papel)
+	case len(m.Bruto) > 0:
+		return itensCrus(m.Bruto)
 	default:
-		return mensagemAPI{}, fmt.Errorf("ia: papel desconhecido %q", m.Papel)
+		itens = m.itensAssistente()
 	}
+	if len(itens) == 0 {
+		return nil, errMensagemVazia
+	}
+	return itens, nil
 }
 
-func (m Mensagem) blocosAssistente() []blocoAPI {
-	var b []blocoAPI
+// itensCrus devolve o output de uma resposta item por item: o raciocínio cifrado só vale intacto e na ordem.
+func itensCrus(bruto json.RawMessage) ([]any, error) {
+	var crus []json.RawMessage
+	if err := json.Unmarshal(bruto, &crus); err != nil {
+		return nil, fmt.Errorf("ia: ler resposta anterior: %w", err)
+	}
+	itens := make([]any, len(crus))
+	for i, c := range crus {
+		itens[i] = c
+	}
+	return itens, nil
+}
+
+func (m Mensagem) itensAssistente() []any {
+	var itens []any
 	if m.Texto != "" {
-		b = append(b, blocoAPI{Type: "text", Text: m.Texto})
+		itens = append(itens, itemAPI{Type: "message", Role: "assistant", Content: m.Texto})
 	}
 	for _, c := range m.Chamadas {
-		entrada := c.Entrada
-		if len(entrada) == 0 {
-			entrada = json.RawMessage(`{}`) // a API exige input mesmo sem argumento
-		}
-		b = append(b, blocoAPI{Type: "tool_use", ID: c.ID, Name: c.Nome, Input: entrada})
+		argumentos := cmp.Or(string(c.Entrada), "{}") // a API exige JSON mesmo sem argumento
+		itens = append(itens, itemAPI{Type: "function_call", CallID: c.ID, Name: c.Nome, Arguments: argumentos})
 	}
-	return b
+	return itens
 }
 
-// blocosUsuario põe os resultados, depois as imagens, antes do texto: a API exige tool_result no começo da mensagem.
-func (m Mensagem) blocosUsuario() []blocoAPI {
-	var b []blocoAPI
+// itensUsuario põe os resultados logo depois das chamadas, e na mensagem os anexos antes do texto.
+func (m Mensagem) itensUsuario() []any {
+	var itens []any
 	for _, r := range m.Resultados {
-		b = append(b, blocoAPI{Type: "tool_result", ToolUseID: r.ChamadaID, Content: r.Conteudo, IsError: r.Erro})
+		saida := r.Conteudo
+		if r.Erro {
+			saida = "ERRO: " + saida // a OpenAI não tem marca de erro no resultado
+		}
+		itens = append(itens, itemAPI{Type: "function_call_output", CallID: r.ChamadaID, Output: &saida})
 	}
+	var partes []parteAPI
 	for _, i := range m.Imagens {
-		b = append(b, blocoImagem(i))
+		partes = append(partes, parteAnexo(i))
 	}
 	if m.Texto != "" {
-		b = append(b, blocoAPI{Type: "text", Text: m.Texto})
+		partes = append(partes, parteAPI{Type: "input_text", Text: m.Texto})
 	}
-	return b
+	if len(partes) > 0 {
+		itens = append(itens, itemAPI{Type: "message", Role: "user", Content: partes})
+	}
+	return itens
 }
 
-func conteudo(papel string, blocos []blocoAPI) (mensagemAPI, error) {
-	if len(blocos) == 0 {
-		return mensagemAPI{}, errMensagemVazia
-	}
-	bruto, err := json.Marshal(blocos)
-	if err != nil {
-		return mensagemAPI{}, fmt.Errorf("codificar conteúdo: %w", err)
-	}
-	return mensagemAPI{Role: papel, Content: bruto}, nil
+type corpoResposta struct {
+	Status     string          `json:"status"`
+	Output     json.RawMessage `json:"output"`
+	Error      erroAPI         `json:"error"`
+	Incomplete struct {
+		Reason string `json:"reason"`
+	} `json:"incomplete_details"`
+	Usage struct {
+		Input   int `json:"input_tokens"`
+		Output  int `json:"output_tokens"`
+		Details struct {
+			Cached     int `json:"cached_tokens"`
+			CacheWrite int `json:"cache_write_tokens"`
+		} `json:"input_tokens_details"`
+	} `json:"usage"`
 }
 
-// ler extrai texto, chamadas e citações; blocos de raciocínio e de busca ficam só no Bruto, que volta intacto.
-func ler(modelo string, c corpoResposta) (Resposta, error) {
-	var blocos []blocoLido
-	if err := json.Unmarshal(c.Content, &blocos); err != nil {
+// itemLido é um item do output: message, function_call, web_search_call ou reasoning.
+type itemLido struct {
+	Type      string `json:"type"`
+	Status    string `json:"status"`
+	Phase     string `json:"phase"`
+	CallID    string `json:"call_id"`
+	Name      string `json:"name"`
+	Arguments string `json:"arguments"`
+	Action    struct {
+		Type string `json:"type"`
+	} `json:"action"`
+	Content []parteLida `json:"content"`
+}
+
+// parteLida é um output_text ou refusal.
+type parteLida struct {
+	Type        string     `json:"type"`
+	Text        string     `json:"text"`
+	Annotations []anotacao `json:"annotations"`
+}
+
+// ler traduz o objeto response; raciocínio e buscas ficam só no Bruto, que volta intacto.
+func ler(modelo string, lido []byte) (Resposta, error) {
+	var c corpoResposta
+	if err := json.Unmarshal(lido, &c); err != nil {
+		return Resposta{}, fmt.Errorf("ia: ler resposta: %w", err)
+	}
+	if c.Status == "failed" {
+		return Resposta{}, erroDaFalha(c.Error)
+	}
+	var itens []itemLido
+	if err := json.Unmarshal(c.Output, &itens); err != nil {
 		return Resposta{}, fmt.Errorf("ia: ler conteúdo: %w", err)
 	}
-	r := Resposta{Bruto: c.Content, Parada: c.StopReason, Uso: Uso{
-		Modelo: modelo, Entrada: c.Usage.Input, Saida: c.Usage.Output,
-		CacheLida: c.Usage.CacheRead, CacheEscrita: c.Usage.CacheCreate, BuscasWeb: c.Usage.Servidor.BuscasWeb,
+	cache := c.Usage.Details
+	r := Resposta{Bruto: c.Output, Parada: "end_turn", Uso: Uso{
+		Modelo: modelo, Entrada: c.Usage.Input - cache.Cached - cache.CacheWrite, // input_tokens já inclui o cache
+		Saida: c.Usage.Output, CacheLida: cache.Cached, CacheEscrita: cache.CacheWrite,
 	}}
-	for _, b := range blocos {
-		if b.Type == "tool_use" {
-			r.Chamadas = append(r.Chamadas, Chamada{ID: b.ID, Nome: b.Name, Entrada: b.Input})
-		}
+	recusou := c.Incomplete.Reason == "content_filter"
+	for _, i := range itens {
+		recusou = recusou || slices.ContainsFunc(i.Content, func(p parteLida) bool { return p.Type == "refusal" })
+		r.somar(i)
 	}
-	r.Texto, r.Citacoes, r.BuscaFalhou = textoDaResposta(blocos)
+	if c.Status == "incomplete" {
+		r.Parada = "max_tokens"
+	}
+	r.Texto, r.Citacoes = textoDaResposta(itens)
 	r.Uso.CustoCentavos, _ = custoCentavos(r.Uso)
-	if c.StopReason == "refusal" {
+	if recusou {
 		return r, ErrRecusado
 	}
 	return r, nil
+}
+
+// somar anota a chamada de ferramenta ou a busca do item; só a ação search é cobrada, abrir página não.
+func (r *Resposta) somar(i itemLido) {
+	switch i.Type {
+	case "function_call":
+		r.Chamadas = append(r.Chamadas, Chamada{ID: i.CallID, Nome: i.Name, Entrada: json.RawMessage(i.Arguments)})
+		r.Parada = "tool_use"
+	case "web_search_call":
+		if i.Action.Type == "search" {
+			r.Uso.BuscasWeb++
+		}
+		r.BuscaFalhou = r.BuscaFalhou || i.Status == "failed"
+	}
 }

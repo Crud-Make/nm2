@@ -62,14 +62,14 @@ func TestCarregar_URLPublicaSemBarra(t *testing.T) {
 	}
 }
 
-func TestCarregar_ChaveAnthropicOpcional(t *testing.T) {
+func TestCarregar_ChaveOpenAIOpcional(t *testing.T) {
 	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i"}
-	if c, err := Carregar(ambiente(base)); err != nil || c.AnthropicAPIKey != "" {
-		t.Errorf("Carregar sem ANTHROPIC_API_KEY = %q (%v), quero vazia e sem erro", c.AnthropicAPIKey, err)
+	if c, err := Carregar(ambiente(base)); err != nil || c.OpenAIAPIKey != "" {
+		t.Errorf("Carregar sem OPENAI_API_KEY = %q (%v), quero vazia e sem erro", c.OpenAIAPIKey, err)
 	}
-	base["ANTHROPIC_API_KEY"] = "k"
-	if c, err := Carregar(ambiente(base)); err != nil || c.AnthropicAPIKey != "k" {
-		t.Errorf("AnthropicAPIKey = %q (%v), quero %q", c.AnthropicAPIKey, err, "k")
+	base["OPENAI_API_KEY"] = "k"
+	if c, err := Carregar(ambiente(base)); err != nil || c.OpenAIAPIKey != "k" {
+		t.Errorf("OpenAIAPIKey = %q (%v), quero %q", c.OpenAIAPIKey, err, "k")
 	}
 }
 
@@ -92,13 +92,13 @@ func TestCarregar_TetoIA(t *testing.T) {
 // A chave do MinutoNM é outra: a do agente não vale para as minutas (spec 019, item 19).
 func TestCarregar_ChaveDasMinutasSeparada(t *testing.T) {
 	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v",
-		"INSTAGRAM_APP_SECRET": "i", "ANTHROPIC_API_KEY": "agente"}
+		"INSTAGRAM_APP_SECRET": "i", "OPENAI_API_KEY": "agente"}
 	if c, err := Carregar(ambiente(base)); err != nil || c.MinutasAPIKey != "" {
-		t.Errorf("MinutasAPIKey sem MINUTAS_ANTHROPIC_API_KEY = %q (%v), quero vazia", c.MinutasAPIKey, err)
+		t.Errorf("MinutasAPIKey sem MINUTAS_OPENAI_API_KEY = %q (%v), quero vazia", c.MinutasAPIKey, err)
 	}
-	base["MINUTAS_ANTHROPIC_API_KEY"] = "minutas"
-	if c, err := Carregar(ambiente(base)); err != nil || c.MinutasAPIKey != "minutas" || c.AnthropicAPIKey != "agente" {
-		t.Errorf("chaves = %q/%q (%v), quero agente/minutas", c.AnthropicAPIKey, c.MinutasAPIKey, err)
+	base["MINUTAS_OPENAI_API_KEY"] = "minutas"
+	if c, err := Carregar(ambiente(base)); err != nil || c.MinutasAPIKey != "minutas" || c.OpenAIAPIKey != "agente" {
+		t.Errorf("chaves = %q/%q (%v), quero agente/minutas", c.OpenAIAPIKey, c.MinutasAPIKey, err)
 	}
 }
 

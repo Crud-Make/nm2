@@ -32,6 +32,7 @@ var fusoSP = func() *time.Location {
 }()
 
 // Contexto monta o texto da rodada; uma fonte que falha vira aviso no log e a rodada segue com as outras.
+// Vazio é escritório sem nada pendente: a rodada pula sem chamar o modelo (spec 101, cenário 14).
 func (f Fontes) Contexto(ctx context.Context, a Alvo, agora time.Time) (string, error) {
 	hoje := agora.In(fusoSP)
 	ini := time.Date(hoje.Year(), hoje.Month(), hoje.Day(), 0, 0, 0, 0, fusoSP)
@@ -65,9 +66,6 @@ func (f Fontes) Contexto(ctx context.Context, a Alvo, agora time.Time) (string, 
 			linhas = linhas[:MaxPorSecao]
 		}
 		b.WriteString("## " + s.titulo + "\n- " + strings.Join(linhas, "\n- ") + "\n\n")
-	}
-	if b.Len() == 0 {
-		return "Nada pendente no escritório agora.", nil
 	}
 	return strings.TrimSpace(b.String()), nil
 }

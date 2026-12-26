@@ -17,7 +17,7 @@ import (
 
 const (
 	confiancaMinimaInterna = 0.6  // abaixo, o pedido fica fora do escopo
-	tetoDoClassificador    = 1024 // o Haiku 5.5 raciocina antes do JSON e o raciocínio conta no teto
+	tetoDoClassificador    = 1024 // só o JSON: a folga do raciocínio quem soma é o ia (decisão 038)
 )
 
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.

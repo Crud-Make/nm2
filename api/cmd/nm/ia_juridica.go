@@ -22,7 +22,7 @@ import (
 func montarIAJuridica(cfg config.Config, pool *pgxpool.Pool, nomes producao.Nomes, m modulos) *producao.IAJuridica {
 	return &producao.IAJuridica{
 		Modelo:   m.modelo,
-		TemChave: m.chaves.Fonte().De(chaves.Anthropic).Tem,
+		TemChave: m.chaves.Fonte().De(chaves.OpenAI).Tem,
 		Teto: producao.Teto{
 			Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
 				return agente.TetoEstourado(ctx, pool, tenant, cfg.IATetoMensalDolares)

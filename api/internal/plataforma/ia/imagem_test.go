@@ -1,10 +1,6 @@
 package ia
 
-import (
-	"encoding/json"
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestImagemAceita(t *testing.T) {
 	casos := []struct {
@@ -24,33 +20,13 @@ func TestImagemAceita(t *testing.T) {
 	}
 }
 
-func TestMontar_ImagemAntesDoTexto(t *testing.T) {
-	c, err := montar(Pedido{Modelo: ModeloRapido, MaxTokens: 10, Mensagens: []Mensagem{{
-		Papel: PapelUsuario, Texto: "leia", Imagens: []Imagem{{Tipo: "image/png", Dados: []byte("abc")}},
-	}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var blocos []map[string]any
-	if err := json.Unmarshal(c.Messages[0].Content, &blocos); err != nil {
-		t.Fatal(err)
-	}
-	bruto := string(c.Messages[0].Content)
-	if len(blocos) != 2 || blocos[0]["type"] != "image" || blocos[1]["type"] != "text" ||
-		!strings.Contains(bruto, `"source":{"type":"base64","media_type":"image/png","data":"YWJj"}`) {
-		t.Fatalf("conteúdo: %s", bruto)
-	}
-}
-
-func TestMontar_PDFViraDocumento(t *testing.T) {
-	c, err := montar(Pedido{Modelo: ModeloRapido, MaxTokens: 10, Mensagens: []Mensagem{{
-		Papel: PapelUsuario, Texto: "leia", Imagens: []Imagem{{Tipo: TipoPDF, Dados: []byte("abc")}},
-	}}})
-	if err != nil {
-		t.Fatal(err)
-	}
-	bruto := string(c.Messages[0].Content)
-	if !strings.Contains(bruto, `{"type":"document","source":{"type":"base64","media_type":"application/pdf","data":"YWJj"}}`) {
-		t.Errorf("bloco do PDF: %s", bruto)
-	}
+func TestConversar_AnexosAntesDoTexto(t *testing.T) {
+	p := pedidoSimples()
+	p.Mensagens = []Mensagem{{Papel: PapelUsuario, Texto: "leia", Imagens: []Imagem{
+		{Tipo: "image/png", Dados: []byte("abc")}, {Tipo: TipoPDF, Dados: []byte("abc")},
+	}}}
+	igualJSON(t, "input", enviado(t, p)["input"], `[{"type":"message","role":"user","content":[
+		{"type":"input_image","image_url":"data:image/png;base64,YWJj"},
+		{"type":"input_file","filename":"documento.pdf","file_data":"data:application/pdf;base64,YWJj"},
+		{"type":"input_text","text":"leia"}]}]`)
 }

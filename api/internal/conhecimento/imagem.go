@@ -9,7 +9,8 @@ import (
 	_ "image/png" // registra o decodificador
 )
 
-// ladoMaximo é o maior lado que a API de visão aceita sem recusar ou reduzir (docs da Anthropic: 1568 px).
+// ladoMaximo cabe na visão da OpenAI sem ela reduzir: 1568 px são 49x49 blocos de 32 px, abaixo dos 2.500 do detalhe
+// alto (guia Images and vision).
 const ladoMaximo = 1568
 
 // reduzirImagem devolve a imagem com o lado maior até ladoMaximo, em JPEG; a que já cabe passa igual. PNG, JPEG ou

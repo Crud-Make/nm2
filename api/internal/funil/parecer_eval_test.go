@@ -18,10 +18,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// O eval do parecer (036, critérios de aceitação) chama o provedor de verdade: roda só com a chave em
-// NM_EVAL_PARECER_CHAVE, fora do CI comum, com teto de 20 chamadas por execução.
+// O eval do parecer (036, critérios de aceitação) chama o provedor de verdade: roda só com
+// NM_EVAL_PARECER=1 e a chave em OPENAI_API_KEY, fora do CI comum, com teto de 20 chamadas por execução.
 const (
-	envChaveEval  = "NM_EVAL_PARECER_CHAVE"
+	envEval       = "NM_EVAL_PARECER"
 	tetoCallsEval = 20
 )
 
@@ -120,11 +120,11 @@ func (c chaveFixa) Chave(context.Context) string { return string(c) }
 func (chaveFixa) Resultado(int)                  {}
 
 func TestEvalParecerComProvedor(t *testing.T) {
-	chave := os.Getenv(envChaveEval)
-	if chave == "" {
-		t.Skipf("eval do parecer só com %s (custo de IA, fora do CI comum)", envChaveEval)
+	chave := os.Getenv("OPENAI_API_KEY")
+	if os.Getenv(envEval) == "" || chave == "" {
+		t.Skipf("eval do parecer só com %s=1 e OPENAI_API_KEY (custo de IA, fora do CI comum)", envEval)
 	}
-	if falhas := avaliar(t, ia.NovoAnthropic(chaveFixa(chave), &http.Client{})); len(falhas) > 0 {
+	if falhas := avaliar(t, ia.NovoOpenAI(chaveFixa(chave), &http.Client{})); len(falhas) > 0 {
 		t.Errorf("%d de 20 mensagens sugeridas descumprem o item 24: %v", len(falhas), falhas)
 	}
 }

@@ -55,7 +55,7 @@ func TestLeituraUsaProvedorChaveETeto(t *testing.T) {
 	m.modelo.texto = leituraBoa
 	m.pedir(t, "a", http.MethodPost, "/v1/bi/semana/leitura", `{"inicio":"2026-10-26"}`, nil)
 	if p := m.modelo.pedidos[0]; p.Modelo != ia.ModeloRapido || p.Estavel != instrucaoLeitura {
-		t.Errorf("pedido = %s, quero o modelo rápido da Anthropic com a instrução da leitura", p.Modelo)
+		t.Errorf("pedido = %s, quero o modelo rápido com a instrução da leitura", p.Modelo)
 	}
 	if m.somado != 0.2 {
 		t.Errorf("gasto somado no teto = %v, quero 0.2", m.somado)
