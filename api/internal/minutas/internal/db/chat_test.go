@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -148,7 +149,7 @@ func TestUmaRespostaPorVez(t *testing.T) {
 		t.Fatalf("segunda resposta respondendo barra no índice único: %q", cod)
 	}
 	p := db.ResponderMensagemParams{TenantID: a.tenant, ID: r.ID, Texto: "Quinze dias.", TokensEntrada: 10, TokensSaida: 5,
-		CustoCentavos: pgtype.Numeric{Int: big.NewInt(3), Exp: -2, Valid: true}, Modelo: "claude-haiku-5-5"}
+		CustoCentavos: pgtype.Numeric{Int: big.NewInt(3), Exp: -2, Valid: true}, Modelo: ia.ModeloConversa}
 	if n, err := q.ResponderMensagem(ctx, p); err != nil || n != 1 {
 		t.Fatalf("respondendo -> respondida: %d %v", n, err)
 	}

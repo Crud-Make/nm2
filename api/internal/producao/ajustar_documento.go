@@ -60,7 +60,7 @@ func (s *IAJuridica) AjustarDocumento(ctx context.Context, tenant, id pgtype.UUI
 	if err != nil {
 		return Ajuste{}, err
 	}
-	if c.Parada == "max_tokens" || c.Parada == "pause_turn" {
+	if c.Parada == "max_tokens" {
 		return Ajuste{}, &ErroIA{Motivo: motivoFalha, causa: errors.New("ajuste incompleto: " + c.Parada)}
 	}
 	resumo, conteudo := separarResumo(c.Texto)

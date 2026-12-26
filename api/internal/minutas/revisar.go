@@ -55,7 +55,7 @@ func (m *Modulo) Revisar(ctx context.Context, rev db.RevisoesPeca, arq db.Arquiv
 	if err != nil {
 		return fmt.Errorf("tarjar peça: %w", err)
 	}
-	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
+	// Chamada externa fora de transação; o ia.OpenAI põe o prazo.
 	r, err := m.modelo.Conversar(ctx, ia.Pedido{
 		Modelo: ia.ModeloConversa, Estavel: instrucoesRevisao, MaxTokens: maxTokensRevisao,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Peça:\n" + texto}},

@@ -12,7 +12,7 @@ import (
 )
 
 // Custos, listas, configurações gerais, caixas do Outlook, resumo do dia, Bom dia e reuniões de venda, como os
-// api/cmd/nm/rotas_*.go correspondentes. Sem modelo de IA: o gate não chega a chamar a Anthropic.
+// api/cmd/nm/rotas_*.go correspondentes. Sem modelo de IA: o gate não chega a chamar a OpenAI.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
 		v, pool := b.usuarios.Validador(), b.pool

@@ -28,7 +28,7 @@ func novoBomDia(cfg config.Config, pool *pgxpool.Pool, m modulos, nomes painel.N
 	teto := cfg.IATetoMensalDolares
 	return &painel.Caco{
 		Fontes: fontesBomDia{pool: pool}, Guarda: painel.GuardaNoBanco{Banco: pool}, Nomes: nomes, Modelo: m.modelo,
-		TemChave: m.chaves.Fonte().De(chaves.Anthropic).Tem,
+		TemChave: m.chaves.Fonte().De(chaves.OpenAI).Tem,
 		Teto: func(ctx context.Context, q sessao.Identidade) bool {
 			return agente.TetoEstourado(ctx, pool, q.TenantID, teto)
 		},

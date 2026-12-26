@@ -47,7 +47,7 @@ func montarAgentes(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*
 		ChaveCPF:          m.chaveCPF,
 	})
 	return turno, agente.New(agente.Montagem{
-		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: m.chaves.Fonte().De(chaves.Anthropic).Tem, Turno: turno,
+		Pool: pool, Nicho: nichoAdvocacia(), TemChaveIA: m.chaves.Fonte().De(chaves.OpenAI).Tem, Turno: turno,
 		CanalConectado: canalConectado(e.wa.Situacao, e.ig.Situacao), Nomes: usuario.New(pool).Nomes,
 		TetoPadraoDolares: cfg.IATetoMensalDolares, CopiarMaterial: conhecimento.CopiarFontesDoAgente,
 		AcertoDoMaterial: conhecimento.AcertoDasConsultas(pool),

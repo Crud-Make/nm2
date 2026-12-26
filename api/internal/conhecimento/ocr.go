@@ -15,7 +15,7 @@ import (
 )
 
 // PDF escaneado (sem camada de texto) vai ao modelo como bloco document (Thiago, 16/12/2026: o Caco lê os escaneados).
-// Limites da Messages API (skill claude-api, "Document & File Input": 32 MB por pedido, 600 páginas): o pedido sai
+// A OpenAI aceita até 50 MB de arquivos por pedido (guia File inputs, "File size limits"): o pedido sai
 // em partes de paginasPorParte para a transcrição caber na saída e no prazo de uma chamada (ia.PrazoChamada).
 const (
 	paginasPorParte = 20

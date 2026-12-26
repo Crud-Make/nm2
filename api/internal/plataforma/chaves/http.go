@@ -86,7 +86,7 @@ func (m *Modulo) listarHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *Modulo) trocarHTTP(w http.ResponseWriter, r *http.Request) {
 	p, ok := provedor(r)
 	if !ok {
-		sessao.Problema(w, http.StatusBadRequest, "provedor invalido")
+		sessao.Problema(w, http.StatusNotFound, "provedor nao encontrado")
 		return
 	}
 	var corpo struct {
@@ -126,7 +126,7 @@ func (m *Modulo) trocarHTTP(w http.ResponseWriter, r *http.Request) {
 func (m *Modulo) removerHTTP(w http.ResponseWriter, r *http.Request) {
 	p, ok := provedor(r)
 	if !ok {
-		sessao.Problema(w, http.StatusBadRequest, "provedor invalido")
+		sessao.Problema(w, http.StatusNotFound, "provedor nao encontrado")
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())

@@ -17,7 +17,7 @@ func init() {
 	registrar(func(d dependencias) []rota.Rota {
 		l := &calculo.Leitor{
 			Modelo:   d.m.modelo,
-			TemChave: d.m.chaves.Fonte().De(chaves.Anthropic).Tem,
+			TemChave: d.m.chaves.Fonte().De(chaves.OpenAI).Tem,
 			Teto: calculo.Teto{
 				Estourado: func(ctx context.Context, tenant pgtype.UUID) bool {
 					return agente.TetoEstourado(ctx, d.pool, tenant, d.cfg.IATetoMensalDolares)
