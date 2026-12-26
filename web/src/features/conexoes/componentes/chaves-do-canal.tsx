@@ -2,6 +2,7 @@ import { Button } from "@/ui/button";
 
 import { useChavesCanal, useRevogarChaveCanal, type ChaveCanal } from "../api/canal";
 import { dataEHora } from "../formatacao";
+import { COMPACTO } from "./cartao";
 
 const quando = (iso?: string | null) => (iso ? dataEHora(iso) : "—");
 
@@ -11,7 +12,7 @@ export function ChavesDoCanal() {
   const revogar = useRevogarChaveCanal();
   return (
     <div className="space-y-2 text-sm">
-      <h3 className="font-medium">Chaves</h3>
+      <h3 className="text-sm font-semibold">Chaves</h3>
       <Leitura carregando={q.isPending} erro={q.isError} aoTentar={() => void q.refetch()} />
       {q.data?.length === 0 && (
         <p className="text-muted-foreground">
@@ -79,7 +80,7 @@ function Linha(p: { c: ChaveCanal; revogando: boolean; aoRevogar: (c: ChaveCanal
         {!c.revogadaEm && (
           <Button
             variante="contorno"
-            className="h-8"
+            className={COMPACTO}
             disabled={p.revogando}
             onClick={() => p.aoRevogar(c)}
           >

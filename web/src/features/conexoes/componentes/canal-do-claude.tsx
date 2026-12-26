@@ -5,7 +5,7 @@ import { Input } from "@/ui/input";
 
 import { useCriarChaveCanal } from "../api/canal";
 import { BasesDoCanal } from "./bases-do-canal";
-import { COLUNAS } from "./cartao";
+import { COLUNAS, COMPACTO } from "./cartao";
 import { ChavesDoCanal } from "./chaves-do-canal";
 
 // spec 099: o Claude envia as bases aprovadas como material interno do Caco; só admin
@@ -13,16 +13,16 @@ export function CanalDoClaude() {
   const [gerando, setGerando] = useState(false);
   const [segredo, setSegredo] = useState<string>();
   return (
-    <section aria-label="Canal do Claude" className="py-4">
+    <section aria-label="Canal do Claude" className="py-2">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">Canal do Claude</h2>
+        <h2 className="text-[13px] font-semibold">Canal do Claude</h2>
         <p className="text-sm text-muted-foreground md:col-span-3">
           O Claude envia as bases aprovadas como material interno do Caco. O atendimento externo não
           vê.
         </p>
         <div className="mt-2 md:mt-0 md:justify-self-end">
           {!gerando && segredo === undefined && (
-            <Button variante="contorno" onClick={() => setGerando(true)}>
+            <Button variante="contorno" className={COMPACTO} onClick={() => setGerando(true)}>
               Gerar chave
             </Button>
           )}
@@ -40,7 +40,7 @@ export function CanalDoClaude() {
       {segredo !== undefined && (
         <SegredoDaChave valor={segredo} aoFechar={() => setSegredo(undefined)} />
       )}
-      <div className="mt-4 space-y-6 border-t pt-4">
+      <div className="mt-2 space-y-3 border-t pt-3">
         <ChavesDoCanal />
         <BasesDoCanal />
       </div>
@@ -58,7 +58,7 @@ function NovaChave(p: { aoCriar: (segredo: string) => void; aoCancelar: () => vo
     criar.mutate(limpo, { onSuccess: (c) => p.aoCriar(c.segredo) });
   }
   return (
-    <form onSubmit={enviar} className="mt-4 flex flex-wrap items-end gap-2">
+    <form onSubmit={enviar} className="mt-2 flex flex-wrap items-end gap-2">
       <label className="flex min-w-60 flex-1 flex-col gap-1 text-sm">
         Nome da chave
         <Input
@@ -98,7 +98,7 @@ function SegredoDaChave(p: { valor: string; aoFechar: () => void }) {
     }
   }
   return (
-    <div className="mt-4 space-y-1.5">
+    <div className="mt-2 space-y-1.5">
       <p role="status" className="text-sm text-atencao">
         Guarde agora; não aparece de novo.
       </p>
@@ -108,7 +108,7 @@ function SegredoDaChave(p: { valor: string; aoFechar: () => void }) {
           aria-label="Chave do canal"
           value={p.valor}
           onFocus={(e) => e.currentTarget.select()}
-          className="h-9 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 font-mono text-xs"
+          className="h-8 min-w-0 flex-1 rounded-lg border border-input bg-card px-2 font-mono text-xs"
         />
         <Button variante="contorno" onClick={() => void copiar()}>
           {copiado ? "Copiada" : "Copiar chave"}

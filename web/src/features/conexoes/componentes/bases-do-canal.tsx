@@ -21,7 +21,7 @@ export function BasesDoCanal() {
   const q = useBasesCanal();
   return (
     <div className="space-y-2 text-sm">
-      <h3 className="font-medium">Bases recebidas</h3>
+      <h3 className="text-sm font-semibold">Bases recebidas</h3>
       {q.isPending && (
         <p role="status" className="text-muted-foreground">
           Lendo as bases…
