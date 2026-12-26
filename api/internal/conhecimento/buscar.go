@@ -98,7 +98,7 @@ type busca struct {
 	limite                  int
 	direcao                 bool     // inclui fonte restrita à direção e de qualquer área (ComDirecao)
 	areas                   []string // inclui fonte dessas áreas (ComAreas)
-	soCanal                 bool     // só as fontes do canal do Claude (spec 095)
+	soCanal                 bool     // só as fontes do canal do Claude (spec 099)
 	porSentido, porPalavra  []Trecho
 	mencoes                 []Trecho // trechos que citam um dos ids, no caminho híbrido
 	// fonteDe: nome da fonte → id, para gravar a consulta. O nome é único entre as não arquivadas (0055), e não o

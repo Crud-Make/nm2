@@ -128,7 +128,7 @@ WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fon
 SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
 
 -- name: BuscarTrechos :many
--- so_canal: só as fontes que chegaram pelo canal do Claude (spec 095, consulta de conferência).
+-- so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 -- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 -- Sem corte por limiar: o código corta e guarda a melhor nota.
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
@@ -270,7 +270,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
 ORDER BY array_position(sqlc.arg(ids)::text[], t.tarefa_id), f.nome, t.posicao
 LIMIT sqlc.arg(k);
 
--- Canal do Claude (spec 095, decisão 034).
+-- Canal do Claude (spec 099, decisão 037).
 
 -- name: CriarTokenCanal :one
 INSERT INTO tokens_canal_conhecimento (tenant_id, nome, hash, criado_por)

@@ -9,8 +9,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// RotasCanal devolve as rotas do canal do Claude (spec 095): as do admin, por sessão, e as da máquina, pela chave do
-// canal (decisão 034), que dividem um limite de 30 chamadas por minuto por chave.
+// RotasCanal devolve as rotas do canal do Claude (spec 099): as do admin, por sessão, e as da máquina, pela chave do
+// canal (decisão 037), que dividem um limite de 30 chamadas por minuto por chave.
 func (s *Servico) RotasCanal(v sessao.Validador) []rota.Rota {
 	adm := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Admin, limite.Novo(porMinuto, time.Minute), h)

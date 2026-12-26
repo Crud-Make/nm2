@@ -4,7 +4,7 @@ import { cliente } from "@/api/cliente";
 import { ErroDaApi, exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
-// spec 095: canal por onde o Claude envia as bases aprovadas ao Caco
+// spec 099: canal por onde o Claude envia as bases aprovadas ao Caco
 export type ChaveCanal = components["schemas"]["ChaveCanal"];
 export type BaseCanal = components["schemas"]["BaseCanal"];
 

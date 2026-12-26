@@ -8,7 +8,7 @@ import { BasesDoCanal } from "./bases-do-canal";
 import { COLUNAS } from "./cartao";
 import { ChavesDoCanal } from "./chaves-do-canal";
 
-// spec 095: o Claude envia as bases aprovadas como material interno do Caco; só admin
+// spec 099: o Claude envia as bases aprovadas como material interno do Caco; só admin
 export function CanalDoClaude() {
   const [gerando, setGerando] = useState(false);
   const [segredo, setSegredo] = useState<string>();

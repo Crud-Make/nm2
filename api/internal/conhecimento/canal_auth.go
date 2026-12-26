@@ -24,7 +24,7 @@ func tokenCanalDe(ctx context.Context) pgtype.UUID {
 	return v
 }
 
-// protegerCanal é o x-auth chave-canal (decisão 034): Bearer nmcc_..., limite por chave antes do banco, chave não
+// protegerCanal é o x-auth chave-canal (decisão 037): Bearer nmcc_..., limite por chave antes do banco, chave não
 // revogada; o tenant e o autor vêm da linha da chave. A identidade é a mínima: atendente, sem direção e sem áreas.
 func (s *Servico) protegerCanal(lim *limite.Contador, h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -53,7 +53,7 @@ func (s *Servico) protegerCanal(lim *limite.Contador, h http.HandlerFunc) http.H
 	}
 }
 
-// logCanal registra a chamada da máquina: chave, base, hash e ação; nunca o texto (spec 095, item 9).
+// logCanal registra a chamada da máquina: chave, base, hash e ação; nunca o texto (spec 099, item 9).
 func logCanal(ctx context.Context, acao, chave, hash string) {
 	tenant, _ := sessao.TenantID(ctx)
 	slog.InfoContext(ctx, "conhecimento: canal", "acao", acao, "tenant_id", tenant.String(),

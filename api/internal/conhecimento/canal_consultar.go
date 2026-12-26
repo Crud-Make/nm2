@@ -18,7 +18,7 @@ type TrechoCanal struct {
 }
 
 // ConsultarCanal roda a busca híbrida do CACO como um membro da equipe sem direção e sem áreas (agente nulo, sem
-// cliente), só nas fontes do canal (spec 095, item 7). É conferência: não grava consulta nem emite evento.
+// cliente), só nas fontes do canal (spec 099, item 7). É conferência: não grava consulta nem emite evento.
 func (s *Servico) ConsultarCanal(ctx context.Context, tenant pgtype.UUID, pergunta string) ([]TrechoCanal, error) {
 	b := busca{tenant: tenant, areas: []string{}, pergunta: pergunta, limite: limitePadrao, soCanal: true, fonteDe: map[string]pgtype.UUID{}}
 	res, err := s.buscarHibrido(ctx, &b)

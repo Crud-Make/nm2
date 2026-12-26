@@ -184,7 +184,7 @@ type BuscarTrechosRow struct {
 	Nota      float32
 }
 
-// so_canal: só as fontes que chegaram pelo canal do Claude (spec 095, consulta de conferência).
+// so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 // Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 // Sem corte por limiar: o código corta e guarda a melhor nota.
 func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([]BuscarTrechosRow, error) {
@@ -668,7 +668,7 @@ type CriarTokenCanalRow struct {
 	RevogadoEm pgtype.Timestamptz
 }
 
-// Canal do Claude (spec 095, decisão 034).
+// Canal do Claude (spec 099, decisão 037).
 func (q *Queries) CriarTokenCanal(ctx context.Context, arg CriarTokenCanalParams) (CriarTokenCanalRow, error) {
 	row := q.db.QueryRow(ctx, criarTokenCanal,
 		arg.TenantID,

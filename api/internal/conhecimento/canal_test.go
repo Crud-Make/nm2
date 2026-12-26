@@ -81,7 +81,7 @@ func uuidDe(t *testing.T, s string) pgtype.UUID {
 	return id
 }
 
-// Spec 095, item 1: o segredo aparece uma vez e o banco guarda só o SHA-256.
+// Spec 099, item 1: o segredo aparece uma vez e o banco guarda só o SHA-256.
 func TestCanalChaveGuardaSoHash(t *testing.T) {
 	c := novoCanal(t)
 	if !strings.HasPrefix(c.segA, prefixoCanal) || len(c.segA) != len(prefixoCanal)+43 {

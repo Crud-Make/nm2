@@ -1,4 +1,4 @@
--- Spec 095 ("Dados"), decisão 034. Dono: conhecimento. A chave do canal do Claude guarda só o SHA-256 do segredo;
+-- Spec 099 ("Dados"), decisão 037. Dono: conhecimento. A chave do canal do Claude guarda só o SHA-256 do segredo;
 -- a base enviada pelo canal aponta para a fonte interna que o canal criou. Vínculos por FK composta (tenant_id, x).
 -- O hash é único no sistema todo: o middleware acha o tenant pela chave, antes de saber de quem ela é.
 

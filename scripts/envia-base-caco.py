@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Envia uma base aprovada ao CACO pelo canal de conhecimento (spec 095) e confere a indexação.
+"""Envia uma base aprovada ao CACO pelo canal de conhecimento (spec 099) e confere a indexação.
 
 Uso: scripts/envia-base-caco.py <chave-da-base> <arquivo.md> [--nome NOME] [--restrita-direcao]
      scripts/envia-base-caco.py --consulta "pergunta"
      scripts/envia-base-caco.py --lista
 
 NM_URL é o endereço da API (ex.: https://nm.exemplo.com.br). A chave do canal NÃO é lida aqui: no ambiente do Claude o
-proxy injeta o cabeçalho Authorization para esse host (segredo de rede, decisão 034). Fora dele, NM_CHAVE_CANAL.
+proxy injeta o cabeçalho Authorization para esse host (segredo de rede, decisão 037). Fora dele, NM_CHAVE_CANAL.
 """
 import argparse
 import hashlib

@@ -14,7 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// prefixoCanal marca a chave do canal do Claude (decisão 034); o resto são 32 bytes em base64url.
+// prefixoCanal marca a chave do canal do Claude (decisão 037); o resto são 32 bytes em base64url.
 const prefixoCanal = "nmcc_"
 
 // ChaveCanal é o schema ChaveCanal do contrato; o segredo só sai no ChaveCanalCriada.
@@ -27,7 +27,7 @@ type ChaveCanal struct {
 	Segredo    string     `json:"segredo,omitempty"`
 }
 
-// CriarChaveCanal gera a chave, grava só o SHA-256 e devolve o segredo, que não volta a aparecer (spec 095, item 1).
+// CriarChaveCanal gera a chave, grava só o SHA-256 e devolve o segredo, que não volta a aparecer (spec 099, item 1).
 func (s *Servico) CriarChaveCanal(ctx context.Context, quem sessao.Identidade, nome string) (ChaveCanal, error) {
 	bruto := make([]byte, 32)
 	_, _ = rand.Read(bruto) // crypto/rand.Read não falha (Go 1.24+)

@@ -1,7 +1,7 @@
-# 034 — Chave de serviço para o canal de conhecimento
+# 037 — Chave de serviço para o canal de conhecimento
 
 - **Data:** 21/12/2026
-- **Contexto:** spec 095. O Claude precisa enviar bases aprovadas ao CACO sem sessão de navegador. Até aqui toda rota
+- **Contexto:** spec 099. O Claude precisa enviar bases aprovadas ao CACO sem sessão de navegador. Até aqui toda rota
   era `sessao`, `assinatura-meta` ou `publico`.
 
 ## Decisão

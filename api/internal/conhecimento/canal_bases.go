@@ -52,7 +52,7 @@ func (s *Servico) lerBaseCanal(ctx context.Context, tenant pgtype.UUID, chave st
 	return BaseCanal{}, ErrNaoEncontrada
 }
 
-// ArquivarBaseCanal arquiva a fonte da base: sai da busca na hora (spec 095, item 8); repetir passa.
+// ArquivarBaseCanal arquiva a fonte da base: sai da busca na hora (spec 099, item 8); repetir passa.
 func (s *Servico) ArquivarBaseCanal(ctx context.Context, tenant pgtype.UUID, chave string) (string, error) {
 	b, err := db.New(s.pool).LerBaseCanal(ctx, db.LerBaseCanalParams{TenantID: tenant, Chave: chave})
 	if errors.Is(err, pgx.ErrNoRows) {

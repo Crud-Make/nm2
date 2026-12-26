@@ -14,7 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 )
 
-// Canal do Claude (spec 095, decisão 034): sem embedding no gate. As rotas da máquina (x-auth chave-canal) cobram
+// Canal do Claude (spec 099, decisão 037): sem embedding no gate. As rotas da máquina (x-auth chave-canal) cobram
 // chave errada e revogada (401) e a rajada por chave (429); a chave de outro tenant no admin dá 404.
 func init() {
 	registrar(func(t *testing.T, b baseDoGate) []rota.Rota {

@@ -12,7 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// errHashCanal: o SHA-256 enviado não é o do texto; nada é gravado (spec 095, item 4).
+// errHashCanal: o SHA-256 enviado não é o do texto; nada é gravado (spec 099, item 4).
 var errHashCanal = errors.New("conhecimento: sha256 não bate com o texto")
 
 // EnvioCanal é o corpo EnvioBaseCanal do contrato, já validado no handler.
@@ -22,7 +22,7 @@ type EnvioCanal struct {
 	Areas                      []string
 }
 
-// EnviarBaseCanal grava a base como material interno, sem cliente nem processo (spec 095, itens 2 e 3): nova, cria
+// EnviarBaseCanal grava a base como material interno, sem cliente nem processo (spec 099, itens 2 e 3): nova, cria
 // a fonte; com o mesmo hash, nada muda; com outro, vira nova versão da mesma fonte. O job entra na mesma transação,
 // e a trava por chave da base impede dois envios simultâneos de criarem duas fontes.
 func (s *Servico) EnviarBaseCanal(ctx context.Context, quem sessao.Identidade, token pgtype.UUID, e EnvioCanal) (BaseCanal, bool, error) {
