@@ -23,7 +23,7 @@ type EnvioCanal struct {
 }
 
 // EnviarBaseCanal grava a base como material interno, sem cliente nem processo (spec 099, itens 2 e 3): nova, cria
-// a fonte; com o mesmo hash, nada muda; com outro, vira nova versão da mesma fonte. O job entra na mesma transação,
+// a fonte; com o mesmo hash, só o acesso muda; com outro, vira nova versão da mesma fonte. O job entra na mesma transação,
 // e a trava por chave da base impede dois envios simultâneos de criarem duas fontes.
 func (s *Servico) EnviarBaseCanal(ctx context.Context, quem sessao.Identidade, token pgtype.UUID, e EnvioCanal) (BaseCanal, bool, error) {
 	if hashDe([]byte(e.Texto)) != e.Sha256 {
@@ -40,9 +40,9 @@ func (s *Servico) EnviarBaseCanal(ctx context.Context, quem sessao.Identidade, t
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("ler base do canal: %w", err)
 		}
-		if existe && atual.HashConteudo == e.Sha256 {
-			alterada = false
-			return nil
+		if existe && atual.HashConteudo == e.Sha256 { // mesmo texto: só o acesso pode mudar, e vale na hora
+			alterada, err = marcarAcessoCanal(ctx, q, quem.TenantID, atual.FonteID, e)
+			return err
 		}
 		fonte := atual.FonteID
 		if existe {
@@ -87,15 +87,24 @@ func (s *Servico) versaoCanal(ctx context.Context, tx pgx.Tx, tenant, fonte pgty
 	return s.enfileirar(ctx, tx, tenant, fonte)
 }
 
-// gravarBaseCanal marca o acesso pedido e grava a base num upsert (decisão 003).
-func gravarBaseCanal(ctx context.Context, q *db.Queries, tenant, fonte, token pgtype.UUID, e EnvioCanal) error {
+// marcarAcessoCanal aplica a restrição e as áreas do envio; false é acesso igual ao que já valia.
+func marcarAcessoCanal(ctx context.Context, q *db.Queries, tenant, fonte pgtype.UUID, e EnvioCanal) (bool, error) {
 	areas := e.Areas
 	if areas == nil {
 		areas = []string{}
 	}
-	if err := q.MarcarAcessoFonteCanal(ctx, db.MarcarAcessoFonteCanalParams{TenantID: tenant, ID: fonte,
-		Restrita: e.RestritaDirecao, Areas: areas}); err != nil {
-		return fmt.Errorf("marcar acesso da base do canal: %w", err)
+	n, err := q.MarcarAcessoFonteCanal(ctx, db.MarcarAcessoFonteCanalParams{TenantID: tenant, ID: fonte,
+		Restrita: e.RestritaDirecao, Areas: areas})
+	if err != nil {
+		return false, fmt.Errorf("marcar acesso da base do canal: %w", err)
+	}
+	return n > 0, nil
+}
+
+// gravarBaseCanal marca o acesso pedido e grava a base num upsert (decisão 003).
+func gravarBaseCanal(ctx context.Context, q *db.Queries, tenant, fonte, token pgtype.UUID, e EnvioCanal) error {
+	if _, err := marcarAcessoCanal(ctx, q, tenant, fonte, e); err != nil {
+		return err
 	}
 	if err := q.GravarBaseCanal(ctx, db.GravarBaseCanalParams{TenantID: tenant, Chave: e.Chave, FonteID: fonte,
 		HashConteudo: e.Sha256, TokenID: token}); err != nil {

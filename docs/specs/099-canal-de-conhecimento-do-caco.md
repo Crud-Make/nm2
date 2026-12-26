@@ -26,10 +26,11 @@ como externo (`conhecimento/fontes_http.go:71`), o anexo no chat pode lançar em
 2. **Dado** uma chave válida, **quando** o Claude envia uma base (`PUT /v1/conhecimento/canal/servico/bases/{chave}`), **então**
    nasce uma fonte com `interno = true`, sem cliente nem processo, com `restritaDirecao` e `areas` pedidos, e o job de
    indexação entra na mesma transação.
-3. **Dado** a mesma base com o mesmo SHA-256, **quando** chega de novo, **então** nada muda (200, `alterada: false`).
-   Com texto diferente, vira nova versão da mesma fonte e reindexa.
+3. **Dado** a mesma base com o mesmo SHA-256, **quando** chega de novo, **então** nada muda (200, `alterada: false`),
+   salvo a restrição à direção e as áreas: se vierem diferentes, valem na hora, sem reindexar (`alterada: true`).
+   Com texto diferente do que está na fonte (inclusive editado pela tela), vira nova versão da mesma fonte e reindexa.
 4. **Dado** um SHA-256 que não bate com o texto, **então** 400 e nada é gravado.
-5. **Dado** chave ausente, errada ou revogada, **então** 401; nenhum dado de outro tenant é lido.
+5. **Dado** chave ausente, errada, revogada ou criada por quem não é mais admin ativo, **então** 401; nenhum dado de outro tenant é lido.
 6. **Dado** uma fonte do canal, **quando** um agente de atendimento busca, **então** não a recebe (o filtro
    `NOT f.interno` já existe) e ligá-la a um agente de atendimento dá 409 (já existe).
 7. **Dado** a consulta do canal (`POST /v1/conhecimento/canal/servico/consulta`), **então** roda a mesma busca do CACO para um

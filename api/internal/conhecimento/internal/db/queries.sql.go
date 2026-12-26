@@ -845,7 +845,7 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 }
 
 const lerBaseCanal = `-- name: LerBaseCanal :one
-SELECT b.fonte_id, b.hash_conteudo, f.estado
+SELECT b.fonte_id, f.hash_conteudo, f.estado
 FROM bases_canal_conhecimento b
 JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 WHERE b.tenant_id = $1 AND b.chave = $2
@@ -862,6 +862,7 @@ type LerBaseCanalRow struct {
 	Estado       string
 }
 
+// O hash é o da fonte: texto editado pela tela também conta como diferente do enviado.
 func (q *Queries) LerBaseCanal(ctx context.Context, arg LerBaseCanalParams) (LerBaseCanalRow, error) {
 	row := q.db.QueryRow(ctx, lerBaseCanal, arg.TenantID, arg.Chave)
 	var i LerBaseCanalRow
@@ -999,7 +1000,7 @@ func (q *Queries) LimparFontesAgente(ctx context.Context, arg LimparFontesAgente
 }
 
 const listarBasesCanal = `-- name: ListarBasesCanal :many
-SELECT b.chave, f.nome, b.fonte_id, b.hash_conteudo, f.estado, coalesce(v.trechos, 0)::integer AS trechos, b.atualizado_em
+SELECT b.chave, f.nome, b.fonte_id, f.hash_conteudo, f.estado, coalesce(v.trechos, 0)::integer AS trechos, b.atualizado_em
 FROM bases_canal_conhecimento b
 JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
@@ -1230,9 +1231,10 @@ func (q *Queries) ListarTrechosComPalavraDeCredencial(ctx context.Context, tenan
 	return items, nil
 }
 
-const marcarAcessoFonteCanal = `-- name: MarcarAcessoFonteCanal :exec
+const marcarAcessoFonteCanal = `-- name: MarcarAcessoFonteCanal :execrows
 UPDATE fontes_conhecimento SET restrita_direcao = $1, areas = $2::text[], atualizada_em = now()
 WHERE tenant_id = $3 AND id = $4 AND estado <> 'arquivada'
+  AND (restrita_direcao <> $1 OR areas <> $2::text[])
 `
 
 type MarcarAcessoFonteCanalParams struct {
@@ -1242,15 +1244,18 @@ type MarcarAcessoFonteCanalParams struct {
 	ID       pgtype.UUID
 }
 
-// O canal manda restrição à direção e áreas a cada envio; não reindexa.
-func (q *Queries) MarcarAcessoFonteCanal(ctx context.Context, arg MarcarAcessoFonteCanalParams) error {
-	_, err := q.db.Exec(ctx, marcarAcessoFonteCanal,
+// O canal manda restrição à direção e áreas a cada envio; não reindexa. 0 linhas = acesso igual ao que já valia.
+func (q *Queries) MarcarAcessoFonteCanal(ctx context.Context, arg MarcarAcessoFonteCanalParams) (int64, error) {
+	result, err := q.db.Exec(ctx, marcarAcessoFonteCanal,
 		arg.Restrita,
 		arg.Areas,
 		arg.TenantID,
 		arg.ID,
 	)
-	return err
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const marcarAreas = `-- name: MarcarAreas :one
@@ -1430,9 +1435,10 @@ func (q *Queries) TravarBaseCanal(ctx context.Context, arg TravarBaseCanalParams
 }
 
 const usarTokenCanal = `-- name: UsarTokenCanal :one
-UPDATE tokens_canal_conhecimento SET usado_em = now()
-WHERE hash = $1 AND revogado_em IS NULL
-RETURNING tenant_id, id, criado_por
+UPDATE tokens_canal_conhecimento k SET usado_em = now()
+WHERE k.hash = $1 AND k.revogado_em IS NULL
+  AND EXISTS (SELECT 1 FROM usuarios u WHERE u.tenant_id = k.tenant_id AND u.id = k.criado_por AND u.ativo AND u.papel = 'admin')
+RETURNING k.tenant_id, k.id, k.criado_por
 `
 
 type UsarTokenCanalRow struct {
@@ -1442,6 +1448,7 @@ type UsarTokenCanalRow struct {
 }
 
 // Acha a chave não revogada pelo hash e marca o uso na mesma instrução; o tenant e o autor vêm da linha.
+// A chave vale enquanto quem a criou for admin ativo: desligar a pessoa desliga a chave dela.
 func (q *Queries) UsarTokenCanal(ctx context.Context, hash []byte) (UsarTokenCanalRow, error) {
 	row := q.db.QueryRow(ctx, usarTokenCanal, hash)
 	var i UsarTokenCanalRow

@@ -291,16 +291,19 @@ SELECT EXISTS (SELECT 1 FROM tokens_canal_conhecimento WHERE tenant_id = sqlc.ar
 
 -- name: UsarTokenCanal :one
 -- Acha a chave não revogada pelo hash e marca o uso na mesma instrução; o tenant e o autor vêm da linha.
-UPDATE tokens_canal_conhecimento SET usado_em = now()
-WHERE hash = sqlc.arg(hash) AND revogado_em IS NULL
-RETURNING tenant_id, id, criado_por;
+-- A chave vale enquanto quem a criou for admin ativo: desligar a pessoa desliga a chave dela.
+UPDATE tokens_canal_conhecimento k SET usado_em = now()
+WHERE k.hash = sqlc.arg(hash) AND k.revogado_em IS NULL
+  AND EXISTS (SELECT 1 FROM usuarios u WHERE u.tenant_id = k.tenant_id AND u.id = k.criado_por AND u.ativo AND u.papel = 'admin')
+RETURNING k.tenant_id, k.id, k.criado_por;
 
 -- name: TravarBaseCanal :exec
 -- Dois envios da mesma chave de base esperam um pelo outro: sem isso, os dois criariam fonte nova.
 SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text || '/' || sqlc.arg(chave)::text, 95));
 
 -- name: LerBaseCanal :one
-SELECT b.fonte_id, b.hash_conteudo, f.estado
+-- O hash é o da fonte: texto editado pela tela também conta como diferente do enviado.
+SELECT b.fonte_id, f.hash_conteudo, f.estado
 FROM bases_canal_conhecimento b
 JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 WHERE b.tenant_id = sqlc.arg(tenant_id) AND b.chave = sqlc.arg(chave);
@@ -311,14 +314,15 @@ VALUES (sqlc.arg(tenant_id), sqlc.arg(chave), sqlc.arg(fonte_id), sqlc.arg(hash_
 ON CONFLICT (tenant_id, chave) DO UPDATE
 SET fonte_id = excluded.fonte_id, hash_conteudo = excluded.hash_conteudo, token_id = excluded.token_id, atualizado_em = now();
 
--- name: MarcarAcessoFonteCanal :exec
--- O canal manda restrição à direção e áreas a cada envio; não reindexa.
+-- name: MarcarAcessoFonteCanal :execrows
+-- O canal manda restrição à direção e áreas a cada envio; não reindexa. 0 linhas = acesso igual ao que já valia.
 UPDATE fontes_conhecimento SET restrita_direcao = sqlc.arg(restrita), areas = sqlc.arg(areas)::text[], atualizada_em = now()
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada';
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
+  AND (restrita_direcao <> sqlc.arg(restrita) OR areas <> sqlc.arg(areas)::text[]);
 
 -- name: ListarBasesCanal :many
 -- Uma linha por base, com o estado da fonte e os trechos da versão ativa; a mais recente primeiro.
-SELECT b.chave, f.nome, b.fonte_id, b.hash_conteudo, f.estado, coalesce(v.trechos, 0)::integer AS trechos, b.atualizado_em
+SELECT b.chave, f.nome, b.fonte_id, f.hash_conteudo, f.estado, coalesce(v.trechos, 0)::integer AS trechos, b.atualizado_em
 FROM bases_canal_conhecimento b
 JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id

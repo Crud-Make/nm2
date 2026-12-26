@@ -164,6 +164,49 @@ func TestCanalEnviarIdempotenteEVersiona(t *testing.T) {
 	}
 }
 
+// Item 3: mesmo texto com outro acesso muda só o acesso, na hora; texto editado pela tela volta ao que o canal mandou.
+func TestCanalReenvioAplicaAcessoEDesfazEdicao(t *testing.T) {
+	c := novoCanal(t)
+	b := c.enviar(t, c.segA, "honorarios", envio("Honorários", textoHonorarios), http.StatusOK)
+	restrito := envio("Honorários", textoHonorarios)
+	restrito["restritaDirecao"] = true
+	r := c.enviar(t, c.segA, "honorarios", restrito, http.StatusOK)
+	var restrita bool
+	var texto string
+	ler := func() {
+		t.Helper()
+		if err := c.pool.QueryRow(t.Context(), `SELECT restrita_direcao, texto FROM fontes_conhecimento WHERE id = $1`,
+			uuidDe(t, b.FonteID)).Scan(&restrita, &texto); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ler(); !restrita || r.Alterada == nil || !*r.Alterada {
+		t.Fatalf("reenvio só para a direção: restrita=%v resposta=%+v", restrita, r)
+	}
+	if r = c.enviar(t, c.segA, "honorarios", restrito, http.StatusOK); *r.Alterada {
+		t.Fatalf("mesmo texto e mesmo acesso = %+v, quero alterada false", r)
+	}
+	if _, err := c.pool.Exec(t.Context(), `UPDATE fontes_conhecimento SET texto = 'editado', hash_conteudo = $2 WHERE id = $1`,
+		uuidDe(t, b.FonteID), hashDe([]byte("editado"))); err != nil {
+		t.Fatal(err)
+	}
+	r = c.enviar(t, c.segA, "honorarios", restrito, http.StatusOK)
+	if ler(); texto != textoHonorarios || !*r.Alterada {
+		t.Fatalf("texto editado pela tela ficou: %q %+v", texto, r)
+	}
+}
+
+// Item 5: a chave cai junto com quem a criou.
+func TestCanalChaveDeAdminDesativado(t *testing.T) {
+	c := novoCanal(t)
+	if _, err := c.pool.Exec(t.Context(), `UPDATE usuarios SET ativo = false WHERE tenant_id = $1 AND id = $2`, c.a.TenantID, c.a.UsuarioID); err != nil {
+		t.Fatal(err)
+	}
+	if w := c.pedir(t, c.segA, http.MethodGet, "/v1/conhecimento/canal/servico/bases", nil); w.Code != http.StatusUnauthorized {
+		t.Fatalf("chave de admin desativado = %d, quero 401", w.Code)
+	}
+}
+
 // Item 5 e isolamento: sem chave, errada ou revogada é 401; o B não lê nem sobrescreve a base do A.
 func TestCanalChaveEIsolamento(t *testing.T) {
 	c := novoCanal(t)
