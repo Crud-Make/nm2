@@ -33,7 +33,7 @@ func nichoAdvocacia() agente.Nicho {
 // turno cai em "A chave da IA foi recusada": aviso na Central e a conversa passa à equipe (spec 018, cenário 12).
 func montarModelo(f *chaves.Fonte) ia.Modelo {
 	// Sem Client.Timeout: o prazo de 120 s é por chamada, pelo contexto (ia.PrazoChamada).
-	return ia.NovoAnthropic(f.De(chaves.Anthropic), &http.Client{})
+	return ia.NovoOpenAI(f.De(chaves.OpenAI), &http.Client{})
 }
 
 // montarAgentes monta o turno e a tela Agente com a mesma instância do turno: o teste da tela roda o motor real.
