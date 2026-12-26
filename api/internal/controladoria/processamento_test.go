@@ -28,7 +28,7 @@ func TestProcessamento_TravadoNaoProcessaAutorizadoProcessa(t *testing.T) {
 	if n, err := VincularImportados(t.Context(), c.pool, a, id, Autor{Caco: true}); err != nil || n != 0 {
 		t.Fatalf("travado vinculou %d, %v", n, err)
 	}
-	if err := VincularFonte(t.Context(), c.pool, a, id, fonte, pgtype.UUID{}, Autor{Caco: true}); !errors.Is(err, ErrProcessamentoTravado) {
+	if err := VincularFonte(t.Context(), c.pool, sessao.Identidade{TenantID: a}, id, fonte, pgtype.UUID{}, Autor{Caco: true}); !errors.Is(err, ErrProcessamentoTravado) {
 		t.Fatalf("travado: VincularFonte = %v", err)
 	}
 	if err := AlterarProcessamento(t.Context(), c.pool, a, id, true, Autor{UsuarioID: u}); err != nil {

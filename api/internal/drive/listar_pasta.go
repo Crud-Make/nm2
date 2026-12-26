@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
 )
 
@@ -60,7 +61,8 @@ type estadoLista struct {
 }
 
 // ListarPasta devolve um bloco de ~200 itens da pasta e das subpastas, direto do Google (segue atalhos), com o
-// estado na base de cada arquivo. cursor vazio começa; o devolvido continua.
+// estado na base de cada arquivo; o arquivo de fonte que quem pede não vê fica fora (marcas conhecimento.ComDirecao/
+// ComAreas no ctx). cursor vazio começa; o devolvido continua.
 func (m *Modulo) ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, cursor string) (Listagem, error) {
 	ctx, cancel := context.WithTimeout(ctx, listaTempo)
 	defer cancel()
@@ -86,7 +88,7 @@ func (m *Modulo) ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, c
 			e.Fila, e.Conta = e.Fila[1:], 0
 		}
 	}
-	if err := m.marcarNaBase(ctx, tenant, l.Itens); err != nil {
+	if l.Itens, err = m.marcarNaBase(ctx, tenant, l.Itens); err != nil {
 		return Listagem{}, err
 	}
 	if len(e.Fila) > 0 {
@@ -109,8 +111,9 @@ func juntar(caminho, nome string) string {
 	return caminho + "/" + nome
 }
 
-// marcarNaBase preenche fonte e motivo do pulo pelo que o importador já gravou, numa consulta só.
-func (m *Modulo) marcarNaBase(ctx context.Context, tenant pgtype.UUID, itens []ItemPasta) error {
+// marcarNaBase preenche fonte e motivo do pulo pelo que o importador já gravou, numa consulta só, e tira o arquivo cuja
+// fonte quem pede não vê.
+func (m *Modulo) marcarNaBase(ctx context.Context, tenant pgtype.UUID, itens []ItemPasta) ([]ItemPasta, error) {
 	ids := make([]string, 0, len(itens))
 	for _, it := range itens {
 		if !it.Pasta {
@@ -118,36 +121,45 @@ func (m *Modulo) marcarNaBase(ctx context.Context, tenant pgtype.UUID, itens []I
 		}
 	}
 	if len(ids) == 0 {
-		return nil
+		return itens, nil
 	}
-	rows, err := m.pool.Query(ctx, `SELECT arquivo_id, coalesce(fonte_id::text, ''), coalesce(motivo, '')
-		FROM drive_arquivos WHERE tenant_id = $1 AND arquivo_id = ANY($2)`, tenant, ids)
+	rows, err := m.pool.Query(ctx, `SELECT a.arquivo_id, coalesce(a.fonte_id::text, ''), coalesce(a.motivo, ''), f.id IS NULL OR `+sqlVisivel+`
+		FROM drive_arquivos a LEFT JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+		WHERE a.tenant_id = $1 AND a.arquivo_id = ANY($2)`, tenant, ids, conhecimento.DaDirecao(ctx), conhecimento.AreasDe(ctx))
 	if err != nil {
-		return fmt.Errorf("arquivos do drive na base: %w", err)
+		return nil, fmt.Errorf("arquivos do drive na base: %w", err)
 	}
 	defer rows.Close()
-	type marca struct{ fonte, motivo string }
+	type marca struct {
+		fonte, motivo string
+		visivel       bool
+	}
 	marcas := map[string]marca{}
 	for rows.Next() {
 		var id string
 		var mc marca
-		if err := rows.Scan(&id, &mc.fonte, &mc.motivo); err != nil {
-			return fmt.Errorf("ler arquivo do drive na base: %w", err)
+		if err := rows.Scan(&id, &mc.fonte, &mc.motivo, &mc.visivel); err != nil {
+			return nil, fmt.Errorf("ler arquivo do drive na base: %w", err)
 		}
 		marcas[id] = mc
 	}
 	if err := rows.Err(); err != nil {
-		return fmt.Errorf("arquivos do drive na base: %w", err)
+		return nil, fmt.Errorf("arquivos do drive na base: %w", err)
 	}
-	for i := range itens {
-		if mc, ok := marcas[itens[i].ID]; ok {
-			itens[i].FonteID = mc.fonte
+	visiveis := make([]ItemPasta, 0, len(itens))
+	for _, it := range itens {
+		if mc, ok := marcas[it.ID]; ok {
+			if !mc.visivel {
+				continue
+			}
+			it.FonteID = mc.fonte
 			if mc.motivo != "" {
-				itens[i].Pulado = mc.motivo
+				it.Pulado = mc.motivo
 			}
 		}
+		visiveis = append(visiveis, it)
 	}
-	return nil
+	return visiveis, nil
 }
 
 // comecar lê o cursor ou, sem ele, abre a pasta pedida.

@@ -134,7 +134,7 @@ func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdriv
 		}
 	}
 	pastas := c.de(ctx, a)
-	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(pastas, a.Nome), a.Nome, dados)
+	f, err := m.base.EnviarVersao(ctx, quem, anterior, nomeDaFonte(pastas, a.Nome), a.Nome, dados)
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return pular("recusado pela base: " + motivo)
 	}

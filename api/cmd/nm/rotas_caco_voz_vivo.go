@@ -154,7 +154,7 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
-		ac := acervo.New(nil, nil).ComDrive(dr).ComLeitura(dr)
+		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(dr)}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})
 	}
 	return ls

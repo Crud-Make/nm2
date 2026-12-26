@@ -15,8 +15,8 @@ import (
 
 // versionar (restrita só aperta: a versão nova nunca solta a marca da direção) trata o nome já usado por uma fonte ativa: mesmo conteúdo reaproveita a fonte; conteúdo diferente num
 // documento da mesma pasta vira nova versão (o job abre a versão em versoes_conhecimento e troca a ativa); senão
-// (FAQ, texto colado ou documento de outra pasta) grava com " (2)", " (3)"...
-func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool) (Fonte, error) {
+// (FAQ, texto colado, documento de outra pasta ou com marcas de acesso diferentes das da fonte herdada) grava com " (2)", " (3)"...
+func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
 	hash := hashDe(dados)
 	var f Fonte
 	cabe := false
@@ -24,16 +24,23 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		var id pgtype.UUID
 		var atual string
-		err := tx.QueryRow(ctx, `SELECT id, hash_conteudo, nome_arquivo IS NOT NULL AND cliente_id IS NOT DISTINCT FROM $3
-			FROM fontes_conhecimento WHERE tenant_id = $1 AND lower(nome) = lower($2) AND estado <> 'arquivada' AND interno = $4 FOR UPDATE`,
-			quem.TenantID, nome, cliente, interno).Scan(&id, &atual, &cabe)
+		var mesmasMarcas bool // sem isto a versão nova entraria numa fonte homônima mais aberta que a anterior
+		err := tx.QueryRow(ctx, `SELECT f.id, f.hash_conteudo, f.nome_arquivo IS NOT NULL AND f.cliente_id IS NOT DISTINCT FROM $3,
+			NOT EXISTS (SELECT 1 FROM fontes_conhecimento a WHERE a.tenant_id = $1 AND a.id = $5
+				AND (a.restrita_direcao <> f.restrita_direcao OR a.areas <> f.areas))
+			FROM fontes_conhecimento f WHERE f.tenant_id = $1 AND lower(f.nome) = lower($2) AND f.estado <> 'arquivada' AND f.interno = $4 FOR UPDATE`,
+			quem.TenantID, nome, cliente, interno, herda).Scan(&id, &atual, &cabe, &mesmasMarcas)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return errNomeRepetido // arquivada no meio: o chamador tenta de novo pelo sufixo
 		}
 		if err != nil {
 			return fmt.Errorf("ler fonte de mesmo nome: %w", err)
 		}
-		if atual == hash {
+		if herda != nil && !herda.Valid {
+			herda = &id // o nome com sufixo não acharia a anterior pelo nome
+		}
+		cabe = cabe && mesmasMarcas
+		if atual == hash && mesmasMarcas {
 			lida, err := lerFonte(ctx, tx, quem.TenantID, id)
 			f, cabe = deLida(lida), true
 			return err
@@ -67,7 +74,7 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		return f, nil
 	}
 	for n := 2; n <= 50; n++ {
-		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita)
+		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita, herda)
 		if !errors.Is(err, errNomeRepetido) {
 			return f, err
 		}
