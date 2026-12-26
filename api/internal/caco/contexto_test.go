@@ -65,7 +65,7 @@ func TestContextoSemGmailNemNada(t *testing.T) {
 		Memorias:   func(context.Context, Alvo) ([]string, error) { return nil, nil },
 	}
 	txt, err := f.Contexto(t.Context(), Alvo{}, time.Now())
-	if err != nil || txt == "" {
-		t.Fatalf("txt=%q err=%v", txt, err)
+	if err != nil || txt != "" {
+		t.Fatalf("txt=%q err=%v, quero vazio", txt, err)
 	}
 }
