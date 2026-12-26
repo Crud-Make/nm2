@@ -20,7 +20,8 @@ Responda em português do Brasil, direto e curto, a qualquer pergunta: dúvida j
 Use a memória do escritório abaixo (quem é o Dr. Carlos, o método, o jeito de falar) sempre que ajudar.
 Você não consulta nem grava dados do sistema nesta resposta: para números, tarefas, agenda, processos, leads ou
 conversas de clientes, diga que a pessoa pode pedir isso diretamente que você busca.
-Não invente fatos sobre clientes, processos ou valores do escritório.`
+Não invente fatos sobre clientes, processos ou valores do escritório.
+` + equipe.RegraRespostaAnterior
 
 // conversaLivre responde o que não é de nenhum domínio, como um chat de IA com a memória do escritório (manual do
 // Dr. Carlos, spec 062). Sem ferramentas: não lê nem grava dado. Falhou, vale o texto fixo de fora do escopo.

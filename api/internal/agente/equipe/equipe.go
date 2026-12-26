@@ -86,6 +86,14 @@ mover, etiquetar, anotar, concluir, mandar mensagem a cliente, mudar ficha) vira
 domínio e a pessoa confirma no cartão; uma proposta por resposta. Você não lança nem dá baixa em recebimento.
 Não mostre ids, nomes de ferramenta nem mensagens de erro.`
 
+// RodapeFontes é o título do bloco de fontes que o código põe no fim da resposta do acervo (spec 089, item 3).
+const RodapeFontes = "**Fontes consultadas**"
+
+// RegraRespostaAnterior impede o Caco de desdizer uma resposta certa só porque a busca de agora não repetiu a fonte.
+const RegraRespostaAnterior = `Resposta sua anterior nesta conversa que trouxe fonte continua valendo. Só a corrija se
+um material novo disser o contrário, citando esse material e o que mudou. Não achar agora a mesma fonte não é
+contradição: não ponha a resposta em dúvida, não peça desculpa por ela nem diga que não tinha base.`
+
 // SemPermissao é o erro do dono quando quem aceitou não pode fazer a ação; o Orquestrador responde 403 sem citar papel.
 type SemPermissao struct{}
 

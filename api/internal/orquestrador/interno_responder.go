@@ -207,9 +207,7 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 	var out []ia.Mensagem
 	for _, f := range falas {
-		if r := []rune(f.Texto); len(r) > maxRunasFala {
-			f.Texto = string(r[:maxRunasFala]) + "…"
-		}
+		f.Texto = cortarFala(f)
 		if strings.TrimSpace(f.Texto) == "" { // anexo sem legenda: a IA recusa mensagem vazia
 			continue
 		}
@@ -226,6 +224,19 @@ func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 		}
 	}
 	return out
+}
+
+// cortarFala corta a fala longa, mas mantém o rodapé das fontes da resposta do agente: sem ele, o modelo via a própria
+// resposta sem fonte e a punha em dúvida.
+func cortarFala(f chat.Fala) string {
+	corpo, rodape := f.Texto, ""
+	if i := strings.LastIndex(corpo, equipe.RodapeFontes); f.DoAgente && i >= 0 {
+		corpo, rodape = corpo[:i], corpo[i:]
+	}
+	if r := []rune(corpo); len(r) > maxRunasFala {
+		corpo = string(r[:maxRunasFala]) + "…\n\n"
+	}
+	return strings.TrimRight(corpo+rodape, "\n")
 }
 
 // logFalha registra a falha sem o texto da conversa.

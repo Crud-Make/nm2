@@ -720,6 +720,73 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 	return result.RowsAffected(), nil
 }
 
+const lerDocumentosPequenos = `-- name: LerDocumentosPequenos :many
+SELECT t.conteudo, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> $1::text::vector))::real AS nota
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
+  AND f.id = ANY ($4::uuid[]) AND v.trechos <= $5 AND t.tarefa_id IS NULL
+  AND ($6::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $2 AND fa.agente_id = $6::uuid))
+  AND ($7::uuid IS NULL OR f.cliente_id = $7::uuid)
+  AND ($8::boolean OR NOT f.restrita_direcao)
+  AND ($8::boolean OR cardinality(f.areas) = 0 OR f.areas && $9::text[])
+ORDER BY f.id, t.posicao
+`
+
+type LerDocumentosPequenosParams struct {
+	Embedding       string
+	TenantID        pgtype.UUID
+	ModeloEmbedding string
+	FonteIds        []pgtype.UUID
+	MaxTrechos      int32
+	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
+	Direcao         bool
+	Areas           []string
+}
+
+type LerDocumentosPequenosRow struct {
+	Conteudo  string
+	FonteNome string
+	Nota      float32
+}
+
+// Todos os trechos, na ordem, dos documentos de fonte_ids com até max_trechos na versão ativa. Mesmo filtro da
+// BuscarTrechos; trecho de tarefa do ClickUp fica fora: o arquivo exportado junta tarefas de clientes diferentes.
+func (q *Queries) LerDocumentosPequenos(ctx context.Context, arg LerDocumentosPequenosParams) ([]LerDocumentosPequenosRow, error) {
+	rows, err := q.db.Query(ctx, lerDocumentosPequenos,
+		arg.Embedding,
+		arg.TenantID,
+		arg.ModeloEmbedding,
+		arg.FonteIds,
+		arg.MaxTrechos,
+		arg.AgenteID,
+		arg.ClienteID,
+		arg.Direcao,
+		arg.Areas,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LerDocumentosPequenosRow
+	for rows.Next() {
+		var i LerDocumentosPequenosRow
+		if err := rows.Scan(&i.Conteudo, &i.FonteNome, &i.Nota); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const lerFonte = `-- name: LerFonte :one
 SELECT f.id, f.tenant_id, f.nome, f.tipo, f.estado, f.motivo, f.texto, f.hash_conteudo, f.nome_arquivo, f.versao_ativa_id, f.criada_por, f.criada_em, f.atualizada_em, f.cliente_id, f.processo_id, f.interno, f.restrita_direcao, f.areas, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
