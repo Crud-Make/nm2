@@ -68,7 +68,7 @@ function Corpo(p: {
   const irLista = () =>
     p.aoNavegar({ area: "movimentacoes", leitura: undefined, prazo: undefined });
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Cartoes painel={p.painel} aoVerNovas={irLista} />
       <Lista
         itens={p.itens}
@@ -128,19 +128,21 @@ function Cartao(p: {
 }) {
   const miolo = (
     <>
-      <span className="text-[11px] text-muted-foreground">{p.titulo}</span>
+      <span className="text-xs text-muted-foreground">{p.titulo}</span>
       <p
         className={cn(
-          "text-3xl font-semibold tabular-nums",
+          "text-2xl leading-8 font-semibold tabular-nums",
           p.quantos > 0 ? p.tom : "text-muted-foreground/60",
         )}
       >
         {p.quantos}
       </p>
-      <p className="mt-1 text-[11px] text-muted-foreground">{p.descricao}</p>
+      <p className="truncate text-xs text-muted-foreground" title={p.descricao}>
+        {p.descricao}
+      </p>
     </>
   );
-  const classe = "rounded-xl border p-4 text-left";
+  const classe = "min-w-0 rounded-lg border bg-card p-3 text-left";
   if (p.aoClicar === undefined) return <div className={classe}>{miolo}</div>;
   return (
     <button type="button" className={cn(classe, "hover:bg-muted/40")} onClick={p.aoClicar}>
@@ -161,12 +163,12 @@ function Lista({
   aoManifestar: AoManifestar;
 }) {
   return (
-    <section className="overflow-hidden rounded-xl border">
-      <div className="flex items-center justify-between border-b px-4 py-3">
-        <div>
-          <p className="text-sm font-semibold">Prazos em aberto</p>
-          <p className="text-[11px] text-muted-foreground">Do mais apertado ao mais folgado</p>
-        </div>
+    <section className="overflow-hidden rounded-lg border bg-card">
+      <div className="flex h-10 items-center justify-between gap-2 border-b px-3">
+        <p className="flex items-baseline gap-2">
+          <span className="text-sm font-semibold">Prazos em aberto</span>
+          <span className="text-xs text-muted-foreground">Do mais apertado ao mais folgado</span>
+        </p>
         <span className="text-xs text-muted-foreground tabular-nums">{total}</span>
       </div>
       {itens.length === 0 ? (
@@ -195,28 +197,31 @@ function origemDoPrazo(prazo: Prazo): OrigemDaManifestacao {
   };
 }
 
+// linha densa (spec 098): as ações aparecem no lugar da data ao passar o mouse ou no foco
 function Linha(p: { prazo: Prazo; aoAbrir: () => void; aoManifestar: () => void }) {
   const { prazo } = p;
   const titulo = prazo.resumoEquipe || nomeDoTipo(prazo.tipo) || "Providência a definir";
+  const processo = `${formatarCnj(prazo.numeroCnj)}${prazo.parteContraria ? ` · ${prazo.parteContraria}` : ""}`;
   return (
-    <div className="flex items-center gap-3 border-b px-4 py-3 last:border-b-0">
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{titulo}</p>
-        <p className="truncate text-[11px] text-muted-foreground">
-          {formatarCnj(prazo.numeroCnj)}
-          {prazo.parteContraria ? ` · ${prazo.parteContraria}` : ""}
-        </p>
-      </div>
-      <p className="text-xs text-muted-foreground tabular-nums">
+    <div className="group flex h-10 items-center gap-3 border-b px-3 text-sm last:border-b-0 hover:bg-pairar focus-within:bg-pairar">
+      <p className="w-2/5 min-w-0 truncate font-medium" title={titulo}>
+        {titulo}
+      </p>
+      <p className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={processo}>
+        {processo}
+      </p>
+      <p className="shrink-0 text-xs text-muted-foreground tabular-nums group-focus-within:hidden group-hover:hidden">
         {dataBr(prazo.dataLimite)} · {prazo.dias}d {prazo.corrido ? "corridos" : "úteis"}
       </p>
-      <Cumprir id={prazo.id} />
-      <Button variante="contorno" className="h-8" onClick={p.aoManifestar}>
-        Começar a manifestação
-      </Button>
-      <Button variante="fantasma" className="h-8 px-2" onClick={p.aoAbrir}>
-        Abrir o processo
-      </Button>
+      <div className="hidden shrink-0 items-center gap-1 group-focus-within:flex group-hover:flex">
+        <Cumprir id={prazo.id} />
+        <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={p.aoManifestar}>
+          Começar a manifestação
+        </Button>
+        <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={p.aoAbrir}>
+          Abrir o processo
+        </Button>
+      </div>
     </div>
   );
 }
@@ -226,7 +231,7 @@ function Cumprir({ id }: { id: string }) {
   return (
     <Button
       variante="contorno"
-      className="h-8"
+      className="h-7 px-2.5 text-xs"
       disabled={cumprir.isPending}
       onClick={() => void cumprir.mutate()}
     >

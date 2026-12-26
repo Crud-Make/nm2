@@ -63,11 +63,11 @@ function PedirAjuste({ bloqueado, pendente, erro, aoPedir }: PedirProps) {
           value={instrucao}
           onChange={(e) => setInstrucao(e.target.value)}
           placeholder="Ex.: o valor da causa é R$ 15.000,00; tire o pedido de justiça gratuita"
-          className="[field-sizing:content] max-h-24 min-h-9 w-full resize-none rounded-lg border border-input bg-card px-3 py-2 text-sm"
+          className="[field-sizing:content] max-h-24 min-h-8 w-full resize-none rounded-lg border border-input bg-card px-3 py-2 text-sm"
         />
         <Button
           type="submit"
-          className="h-9 shrink-0"
+          className="h-8 shrink-0"
           disabled={bloqueado || pendente || limpa === ""}
         >
           Ajustar documento

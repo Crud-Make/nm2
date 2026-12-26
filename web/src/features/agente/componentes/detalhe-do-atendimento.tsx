@@ -17,7 +17,7 @@ import { VersaoDasInstrucoes } from "./versao-das-instrucoes";
 export function DetalheDoAtendimento({ id, aoVoltar }: { id: string; aoVoltar: () => void }) {
   const consulta = useAtendimento(id);
   return (
-    <section aria-label="Atendimento" className="space-y-5">
+    <section aria-label="Atendimento" className="space-y-4">
       <Button variante="fantasma" className="-ml-3" onClick={aoVoltar}>
         Voltar à lista
       </Button>
@@ -44,7 +44,7 @@ export function DetalheDoAtendimento({ id, aoVoltar }: { id: string; aoVoltar: (
 function Conteudo({ atendimento }: { atendimento: AtendimentoDetalhe }) {
   const { resultado, motivo } = atendimento;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <Cabecalho atendimento={atendimento} />
       {resultado === "passou" && motivo !== "" && (
         <p className="border-l-2 border-foreground pl-3 text-sm">
@@ -72,7 +72,7 @@ function Conteudo({ atendimento }: { atendimento: AtendimentoDetalhe }) {
       </div>
       <a
         href={`/caixa?conversa=${atendimento.conversaId}`}
-        className="inline-flex h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="inline-flex h-8 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         Abrir a conversa
       </a>

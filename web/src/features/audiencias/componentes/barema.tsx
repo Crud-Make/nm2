@@ -156,7 +156,7 @@ function Progresso({ a }: { a: AudienciaDetalhe }) {
   return (
     <section
       className={cn(
-        "rounded-lg border p-5",
+        "rounded-lg border p-3",
         completo ? "border-emerald-500/30 bg-emerald-500/5" : "border-primary/30 bg-primary/5",
       )}
     >
@@ -196,7 +196,7 @@ export function Barema({ a }: { a: AudienciaDetalhe }) {
       {ORDEM.map((categoria) => {
         const itens = a.barema.filter((i) => i.categoria === categoria);
         return itens.length === 0 ? null : (
-          <section key={categoria} className="rounded-lg border bg-card p-5">
+          <section key={categoria} className="rounded-lg border bg-card p-3">
             <h3 className="mb-3 text-sm font-semibold">{CATEGORIAS[categoria]}</h3>
             <ul className="space-y-0.5">
               {itens.map((item) => (

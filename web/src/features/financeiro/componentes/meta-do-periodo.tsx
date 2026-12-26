@@ -22,7 +22,7 @@ function Descricao({ t, minha }: { t: TarefaMeta; minha: boolean }) {
   return (
     <span className="min-w-0 flex-1">
       <span
-        className={`block truncate text-sm ${t.concluida ? "text-muted-foreground line-through" : ""}`}
+        className={`block truncate text-[13px] ${t.concluida ? "text-muted-foreground line-through" : ""}`}
       >
         {t.descricao}
       </span>
@@ -37,10 +37,10 @@ function Descricao({ t, minha }: { t: TarefaMeta; minha: boolean }) {
 
 function Tarefa({ t, podeMarcar, minha }: { t: TarefaMeta; podeMarcar: boolean; minha: boolean }) {
   const marcar = useMarcarTarefa();
-  const destaque = minha && !t.concluida ? "border-primary/50" : "";
+  const destaque = minha && !t.concluida ? "border-l-2 border-l-primary" : "";
   return (
-    <li className={`flex flex-col gap-1 rounded-lg border px-3 py-2 ${destaque}`}>
-      <label className="flex items-center gap-3">
+    <li className={`flex flex-col gap-0.5 py-1 pl-2 ${destaque}`}>
+      <label className="flex items-center gap-2">
         <input
           type="checkbox"
           className="size-4 shrink-0"
@@ -71,7 +71,7 @@ function ListaDasTarefas(p: { tarefas: readonly TarefaMeta[]; admin: boolean; eu
     );
   }
   return (
-    <ul className="flex flex-col gap-2">
+    <ul className="flex flex-col divide-y divide-border">
       {p.tarefas.map((t) => {
         const minha = t.responsavel?.id === p.euId;
         return <Tarefa key={t.id} t={t} minha={minha} podeMarcar={p.admin || minha} />;
@@ -157,7 +157,7 @@ function Progresso({ painel, meta }: { painel: PainelFinanceiro; meta: Meta }) {
     <div className="flex flex-col gap-2">
       <div className="flex items-end justify-between gap-3">
         <p
-          className={`text-3xl leading-none font-semibold tabular-nums ${batida ? "text-emerald-700" : ""}`}
+          className={`text-2xl leading-none font-semibold tabular-nums ${batida ? "text-emerald-700" : ""}`}
         >
           {pct}%
         </p>
@@ -179,16 +179,16 @@ export function MetaDoPeriodo(p: { painel: PainelFinanceiro; admin: boolean; euI
   const { painel } = p;
   const meta = painel.meta;
   return (
-    <section className="flex flex-col gap-3">
+    <section className="flex flex-col gap-2">
       <header className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-medium">Meta e equipe</h3>
+          <h3 className="text-sm font-semibold">Meta e equipe</h3>
           <p className="text-xs text-muted-foreground">
             {nomeDoPeriodo(painel.periodo, painel.inicio)}
           </p>
         </div>
         {p.admin && (
-          <Button variante="contorno" className="h-8" onClick={() => setEditando(true)}>
+          <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={() => setEditando(true)}>
             Definir meta
           </Button>
         )}

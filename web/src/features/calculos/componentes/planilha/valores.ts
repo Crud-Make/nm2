@@ -1,5 +1,5 @@
 import type { CampoDoCalculo, TipoDeCalculo } from "../../api/planilha";
-import { dataBr, mesNumerico, moedaDaApi, numeroDaApi } from "../../formatacao";
+import { dataBr, mesNumerico, mesSeguinte, moedaDaApi, numeroDaApi } from "../../formatacao";
 
 /*
  * O formulário guarda o que a pessoa vê (R$ 1.234,56, 31/01/2024, 01/2024) e só converte para o
@@ -65,4 +65,14 @@ export function visivel(campo: CampoDoCalculo, valores: Valores | Linha): boolea
   const atual = valores[campo.condicao.campo];
   if (atual === undefined || Array.isArray(atual)) return false;
   return campo.condicao.valores.includes(String(atual));
+}
+
+// "Adicionar linha" numa lista por competência já traz o mês seguinte ao da última linha
+export function novaLinha(campo: CampoDoCalculo, linhas: Linha[]): Linha {
+  const linha = linhaVazia(campo);
+  const mes = (campo.itens ?? []).find((i) => i.tipo === "mes");
+  const anterior = mes === undefined ? undefined : linhas.at(-1)?.[mes.chave];
+  if (mes === undefined || typeof anterior !== "string") return linha;
+  const seguinte = mesSeguinte(anterior);
+  return seguinte === null ? linha : { ...linha, [mes.chave]: seguinte };
 }

@@ -150,9 +150,9 @@ export function NovaAudiencia(p: Props) {
         aria-labelledby="titulo-nova-audiencia"
         noValidate
         onSubmit={enviar}
-        className="agenda-audiencias max-h-[90vh] w-full max-w-xl space-y-4 overflow-y-auto rounded-lg border bg-card p-6 shadow-flutuante"
+        className="agenda-audiencias max-h-[90vh] w-full max-w-xl space-y-3 overflow-y-auto rounded-lg border bg-card p-4 shadow-flutuante"
       >
-        <h2 id="titulo-nova-audiencia" className="text-lg font-semibold">
+        <h2 id="titulo-nova-audiencia" className="text-base font-semibold">
           Nova audiência
         </h2>
         <Audiencia erroDe={erroDe} dataHora={p.dataHoraInicial} />

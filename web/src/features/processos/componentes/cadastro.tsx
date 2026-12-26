@@ -41,7 +41,7 @@ export function CadastroDeProcesso({ aoCadastrar, aoCancelar }: Props) {
     <form
       onSubmit={salvar}
       aria-label="Cadastrar processo"
-      className="h-full space-y-4 overflow-y-auto p-6"
+      className="h-full space-y-3 overflow-y-auto p-4"
     >
       <h2 className="text-base font-semibold">Cadastrar processo</h2>
       <CampoNumero

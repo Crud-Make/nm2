@@ -7,8 +7,12 @@ import { useGrupos, type GrupoCliente } from "../api/grupos";
 import { ApagarPastaDeClientes, NomeDaPasta } from "./dialogo-da-pasta";
 import { Icone } from "./icones";
 
+// abas no topo da lista, como os segmentos da referência (spec 098): sublinhado na ativa
 const ETIQUETA =
-  "inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-xs font-medium transition-colors";
+  "-mb-px inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-3 text-[13px] transition-colors";
+const ATIVA = "border-primary font-medium text-foreground";
+const INATIVA =
+  "border-transparent text-muted-foreground hover:text-foreground";
 
 interface PropsDaBarra {
   grupo: string | undefined;
@@ -27,14 +31,27 @@ export function BarraDePastas({ grupo, aoEscolher, admin }: PropsDaBarra) {
   const [dialogo, setDialogo] = useState<Dialogo>();
   if (grupos.isPending) return <EsqueletoDaBarra />;
   return (
-    <nav aria-label="Pastas de clientes" className="flex flex-wrap items-center gap-2">
-      <Etiqueta ativa={grupo === undefined} aoClicar={() => aoEscolher(undefined)}>
-        Todos os clientes
+    <nav
+      aria-label="Pastas de clientes"
+      className="flex flex-wrap items-center border-b"
+    >
+      <Etiqueta
+        ativa={grupo === undefined}
+        aoClicar={() => aoEscolher(undefined)}
+      >
+        <Icone nome="pessoas" classe="size-4" /> Todos os clientes
       </Etiqueta>
       {grupos.isError ? (
-        <span role="alert" className="flex items-center gap-2 text-xs text-destructive">
+        <span
+          role="alert"
+          className="flex items-center gap-2 text-xs text-destructive"
+        >
           Não foi possível carregar as pastas.
-          <button type="button" className="underline" onClick={() => void grupos.refetch()}>
+          <button
+            type="button"
+            className="underline"
+            onClick={() => void grupos.refetch()}
+          >
             Tentar de novo
           </button>
         </span>
@@ -55,7 +72,7 @@ export function BarraDePastas({ grupo, aoEscolher, admin }: PropsDaBarra) {
         onClick={() => setDialogo({ tipo: "nova" })}
         className={cn(
           ETIQUETA,
-          "border-dashed text-muted-foreground hover:border-primary/50 hover:text-primary",
+          "border-transparent text-muted-foreground hover:text-primary",
         )}
       >
         <Icone nome="mais" classe="size-3.5" /> Nova pasta
@@ -109,12 +126,7 @@ function Etiqueta({
       type="button"
       aria-pressed={ativa}
       onClick={aoClicar}
-      className={cn(
-        ETIQUETA,
-        ativa
-          ? "border-primary/60 bg-primary/10 text-primary"
-          : "bg-card text-foreground hover:bg-pairar",
-      )}
+      className={cn(ETIQUETA, ativa ? ATIVA : INATIVA)}
     >
       {children}
     </button>
@@ -139,32 +151,38 @@ function PastaDaBarra({ grupo, ativa, admin, aoClicar, aoAcao }: PropsDaPasta) {
     <span
       className={cn(
         ETIQUETA,
-        "relative gap-0 px-0",
-        ativa ? "border-primary/60 bg-primary/10 text-primary" : "bg-card",
+        "group/aba relative gap-0 px-0",
+        ativa ? ATIVA : INATIVA,
       )}
     >
       <button
         type="button"
         aria-pressed={ativa}
         onClick={aoClicar}
-        className="flex h-full items-center gap-1.5 rounded-l-lg pr-1.5 pl-3 hover:bg-pairar"
+        className="flex h-full items-center gap-1.5 pr-1 pl-3"
       >
-        <Icone nome="pasta" classe="size-3.5" />
+        <Icone nome="pasta" classe="size-4" />
         {grupo.nome}
-        <span className="text-muted-foreground tabular-nums">{grupo.clientes ?? 0}</span>
+        <span className="rounded bg-muted px-1 text-[11px] leading-4 font-normal text-muted-foreground tabular-nums">
+          {grupo.clientes ?? 0}
+        </span>
       </button>
       <button
         type="button"
         aria-label={`Ações da pasta ${grupo.nome}`}
         aria-expanded={menu}
         onClick={() => setMenu((m) => !m)}
-        className="grid h-full w-7 place-items-center rounded-r-lg text-muted-foreground hover:bg-pairar hover:text-foreground"
+        className="mr-1 grid size-6 place-items-center rounded text-muted-foreground opacity-0 group-hover/aba:opacity-100 hover:bg-pairar hover:text-foreground focus-visible:opacity-100 aria-expanded:opacity-100"
       >
         <Icone nome="menu" classe="size-3.5" />
       </button>
       {menu && (
         <span className="absolute top-full left-0 z-20 mt-1 block w-40 rounded-lg border bg-card p-1 text-foreground shadow-lg">
-          <button type="button" onClick={escolher({ tipo: "renomear", grupo })} className={ITEM}>
+          <button
+            type="button"
+            onClick={escolher({ tipo: "renomear", grupo })}
+            className={ITEM}
+          >
             <Icone nome="caneta" classe="size-3.5" /> Renomear
           </button>
           {admin && (
@@ -189,7 +207,7 @@ function EsqueletoDaBarra() {
   return (
     <div role="status" aria-label="Carregando as pastas" className="flex gap-2">
       {["w-32", "w-40", "w-28"].map((w) => (
-        <Esqueleto key={w} className={`h-8 ${w} rounded-lg`} />
+        <Esqueleto key={w} className={`h-9 ${w} rounded-md`} />
       ))}
     </div>
   );

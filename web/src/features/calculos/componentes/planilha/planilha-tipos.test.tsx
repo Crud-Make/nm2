@@ -7,6 +7,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { catalogoDosTipos } from "./dados-de-teste-tipos";
 import { PlanilhaDeCalculo } from "./planilha-de-calculo";
 import { calculoDeAlimentos } from "./resultado-de-teste-alimentos";
+import { abrirMemoria, pdfDeTeste } from "./memoria-de-teste";
 
 const servidor = setupServer();
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
@@ -20,6 +21,7 @@ function montar(resposta?: () => Response, tipoInicial: string | null = null) {
   servidor.use(
     http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
     http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+    pdfDeTeste,
     http.post("*/v1/calculos", async ({ request }) => {
       corpos.push(await request.json());
       return resposta?.() ?? HttpResponse.json(calculoDeAlimentos, { status: 201 });
@@ -35,7 +37,7 @@ function montar(resposta?: () => Response, tipoInicial: string | null = null) {
 
 const digitar = (rotulo: RegExp, valor: string) =>
   fireEvent.change(screen.getByLabelText(rotulo), { target: { value: valor } });
-const calcular = () => fireEvent.click(screen.getByRole("button", { name: "Fazer o cálculo" }));
+const calcular = () => fireEvent.click(screen.getByRole("button", { name: "Calcular" }));
 
 function preencherAlimentos() {
   digitar(/^Ajuizamento do cumprimento/, "15122026");
@@ -43,38 +45,30 @@ function preencherAlimentos() {
   digitar(/^Última prestação/, "122026");
 }
 
-describe("PlanilhaDeCalculo, seletor do tipo", () => {
-  it("agrupa por área, abre no primeiro que calcula e desabilita o que não calcula", async () => {
+describe("PlanilhaDeCalculo, tipo da área", () => {
+  // a área vem da barra de áreas; o seletor do tipo só aparece quando a área tem mais de um
+  it("abre no primeiro que calcula, com a área no título da coluna", async () => {
     montar();
-    const seletor = await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo");
-    expect(seletor.value).toBe("alimentos_atrasados");
-    const trabalhista = screen.getByRole<HTMLOptionElement>("option", {
-      name: "Rescisão e verbas trabalhistas — ainda não calcula pela tela",
-    });
-    expect(trabalhista.disabled).toBe(true);
-    expect(within(seletor).getByRole("group", { name: "Família" })).toBeTruthy();
-    expect(
-      screen.getByRole("option", { name: /Atualização de débito judicial \(em/ }),
-    ).toBeTruthy();
-    fireEvent.change(seletor, { target: { value: "civel_atualizacao" } });
-    expect(screen.getByLabelText(/^Início dos juros \(linha 1\)/)).toBeTruthy();
-    expect(screen.getByLabelText<HTMLInputElement>(/^Descrição \(linha 1\)/).value).toBe(
-      "Dano material",
-    );
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Cível" });
+    expect(screen.queryByLabelText("Tipo de cálculo")).toBeNull();
+    expect(screen.getByText(/^Atualização de débito judicial · regras de/)).toBeTruthy();
   });
 
   it("abre no tipo pedido pela aba da área", async () => {
     montar(undefined, "civel_atualizacao");
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
-      "civel_atualizacao",
+    await screen.findByRole("heading", { name: "Parâmetros do cálculo — Cível" });
+    expect(screen.getByText("em conferência")).toBeTruthy();
+    expect(screen.getByLabelText(/^Início dos juros \(linha 1\)/)).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>(/^Descrição \(linha 1\)/).value).toBe(
+      "Dano material",
     );
   });
 });
 
 describe("PlanilhaDeCalculo, alimentos", () => {
   it("a modalidade troca os campos e só o que aparece vai ao servidor", async () => {
-    montar();
-    await screen.findByText("Pensão fixada");
+    montar(undefined, "alimentos_atrasados");
+    await screen.findByRole("heading", { name: "Pensão fixada" });
     expect(screen.queryByLabelText(/^Percentual/)).toBeNull();
     expect(screen.queryByText("Rendimentos mês a mês")).toBeNull();
     digitar(/^Valor da pensão/, "50000");
@@ -105,8 +99,8 @@ describe("PlanilhaDeCalculo, alimentos", () => {
   });
 
   it("lista de pagamentos: a condição vale por linha", async () => {
-    montar();
-    await screen.findByText("Pensão fixada");
+    montar(undefined, "alimentos_atrasados");
+    await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
     const adicionar = screen.getByRole("button", { name: "Adicionar linha" });
@@ -138,13 +132,13 @@ describe("PlanilhaDeCalculo, alimentos", () => {
 describe("PlanilhaDeCalculo, cível", () => {
   it("campo vazio da linha é marcado ali e nada vai ao servidor", async () => {
     montar(undefined, "civel_atualizacao");
-    await screen.findByText("Parcelas e lançamentos");
+    await screen.findByRole("heading", { name: "Parcelas e lançamentos" });
     digitar(/^Data final do cálculo/, "31122026");
     calcular();
     const campo = screen.getByLabelText(/^Valor \(R\$\) \(linha 1\)/);
     const erro = document.getElementById(campo.getAttribute("aria-describedby") ?? "");
     expect(erro?.textContent).toBe("Preencha este campo.");
-    expect(screen.getByText("Confira os campos marcados acima.")).toBeTruthy();
+    expect(screen.getByText("Confira os campos marcados.")).toBeTruthy();
     expect(corpos).toHaveLength(0);
   });
 
@@ -156,7 +150,7 @@ describe("PlanilhaDeCalculo, cível", () => {
       motivo: "O início dos juros é anterior à data-base.",
     };
     montar(() => HttpResponse.json(problema, { status: 422 }), "civel_atualizacao");
-    await screen.findByText("Parcelas e lançamentos");
+    await screen.findByRole("heading", { name: "Parcelas e lançamentos" });
     digitar(/^Data final do cálculo/, "31122026");
     fireEvent.click(screen.getAllByRole("button", { name: "Adicionar linha" })[0] as HTMLElement);
     for (const n of [1, 2]) {
@@ -177,7 +171,7 @@ describe("PlanilhaDeCalculo, cível", () => {
 
   it("a intimação só aparece com a multa do art. 523 marcada", async () => {
     montar(undefined, "civel_atualizacao");
-    await screen.findByText("Critérios");
+    await screen.findByRole("heading", { name: "Critérios" });
     expect(screen.queryByLabelText(/^Intimação para pagar/)).toBeNull();
     fireEvent.click(screen.getByLabelText("Multa e honorários do art. 523"));
     expect(screen.getByLabelText(/^Intimação para pagar/)).toBeTruthy();
@@ -187,14 +181,15 @@ describe("PlanilhaDeCalculo, cível", () => {
 
 describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
   it("mostra uma tabela por rito, números à direita e em formato brasileiro", async () => {
-    montar();
-    await screen.findByText("Pensão fixada");
+    montar(undefined, "alimentos_atrasados");
+    await screen.findByRole("heading", { name: "Pensão fixada" });
     digitar(/^Valor da pensão/, "50000");
     preencherAlimentos();
     calcular();
     expect(await screen.findByText("R$ 4.321,09")).toBeTruthy();
-    const prisao = screen.getByRole("heading", { name: "Prestações — rito da prisão" });
-    const penhora = screen.getByRole("heading", { name: "Prestações — rito da penhora" });
+    const memoria = await abrirMemoria();
+    const prisao = memoria.getByRole("heading", { name: "Prestações — rito da prisão" });
+    const penhora = memoria.getByRole("heading", { name: "Prestações — rito da penhora" });
     const tabelaDaPrisao = within(prisao.closest("section") ?? document.body);
     expect(tabelaDaPrisao.getAllByRole("row")).toHaveLength(5);
     const celula = tabelaDaPrisao.getByText("R$ 1.509,35");
@@ -204,7 +199,7 @@ describe("PlanilhaDeCalculo, resultado com várias tabelas", () => {
     const tabelaDaPenhora = within(penhora.closest("section") ?? document.body);
     expect(tabelaDaPenhora.getByText("prescrita").closest("tr")?.dataset.marca).toBe("prescrita");
     expect(tabelaDaPenhora.getAllByText("1,25%").length).toBe(2);
-    expect(screen.getByText("33,33%")).toBeTruthy();
-    expect(screen.getByText("Uma prestação prescrita ficou fora do total.")).toBeTruthy();
+    expect(memoria.getByText("33,33%")).toBeTruthy();
+    expect(memoria.getByText("Uma prestação prescrita ficou fora do total.")).toBeTruthy();
   });
 });

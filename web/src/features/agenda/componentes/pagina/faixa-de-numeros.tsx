@@ -17,7 +17,7 @@ export function FaixaDeNumeros() {
   if (!data) return null;
   const proxima = data.proximaReuniao;
   return (
-    <div aria-label="Números da agenda" className="flex flex-wrap gap-x-5 gap-y-1 text-sm">
+    <div aria-label="Números da agenda" className="col-span-2 flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
       <Numero rotulo="eventos hoje" valor={data.hoje} />
       <Numero rotulo="reuniões na semana" valor={data.reunioesSemana} />
       <Numero rotulo="tarefas atrasadas" valor={data.atrasadas} alerta={data.atrasadas > 0} />

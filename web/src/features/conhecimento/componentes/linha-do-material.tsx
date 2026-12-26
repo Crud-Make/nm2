@@ -32,13 +32,13 @@ export function LinhaDoMaterial({
   const [painel, setPainel] = useState<Painel>("nenhum");
   const fechar = () => setPainel("nenhum");
   return (
-    <li className="py-3">
+    <li className="py-1.5">
       <div className={COLUNAS}>
         <div className="min-w-0">
-          <p className="truncate font-medium">
+          <p className="truncate text-sm font-medium">
             {material.nome}
             {material.restritaDirecao && (
-              <span className="ml-2 rounded border px-1.5 py-0.5 text-xs font-normal text-muted-foreground">
+              <span className="ml-2 rounded border px-1.5 text-xs font-normal text-muted-foreground">
                 Direção
               </span>
             )}
@@ -46,7 +46,7 @@ export function LinhaDoMaterial({
               material.areas.map((area) => (
                 <span
                   key={area}
-                  className="ml-2 rounded border px-1.5 py-0.5 text-xs font-normal text-muted-foreground"
+                  className="ml-2 rounded border px-1.5 text-xs font-normal text-muted-foreground"
                 >
                   {rotuloDaArea(area)}
                 </span>

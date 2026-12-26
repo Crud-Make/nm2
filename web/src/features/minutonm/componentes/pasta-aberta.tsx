@@ -82,7 +82,7 @@ function Cabecalho({ pasta, aoApagar }: Pick<Props, "pasta" | "aoApagar">) {
 function Titulo({ pasta }: { pasta: PastaBiblioteca }) {
   return (
     <div>
-      <h3 className="text-base font-semibold">{pasta.nome}</h3>
+      <h3 className="text-sm font-semibold">{pasta.nome}</h3>
       <p className="text-sm text-muted-foreground">
         {PERMISSAO[pasta.permissao]}
       </p>

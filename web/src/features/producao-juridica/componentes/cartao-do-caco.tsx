@@ -59,7 +59,7 @@ function Titulo({ categoria: c }: { categoria: Categoria }) {
       {/* unslop-ignore: pedido do Thiago, spec 090 (ícone de brilho da imagem) */}
       <Icone nome="brilho" classe="size-8 shrink-0 text-[var(--pj-azul-vivo)]" />
       <div>
-        <h2 className="text-lg leading-tight font-semibold">{c.titulo}</h2>
+        <h2 className="text-base leading-tight font-semibold">{c.titulo}</h2>
         <p className="text-xs text-texto-2">{c.texto}</p>
       </div>
     </div>
@@ -114,7 +114,7 @@ function BotaoGerar({ categoria: c, estado }: { categoria: Categoria; estado: Es
       type="button"
       onClick={estado.gerar}
       disabled={estado.redigir.isPending}
-      className="pj-botao ml-auto flex h-9 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium disabled:opacity-70"
+      className="pj-botao ml-auto flex h-8 items-center justify-center gap-2 rounded-lg px-3 text-sm font-medium disabled:opacity-70"
     >
       <Icone nome="brilho" classe="size-4" />
       {estado.redigir.isPending ? "Redigindo…" : c.gerar}

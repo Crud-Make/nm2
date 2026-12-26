@@ -18,7 +18,7 @@ const TIPOS: Record<NonNullable<NonNullable<Movimentacao["leitura"]>["tipo"]>, s
 // só mostra; corrigir a leitura e o prazo é na ficha do processo
 export function LeituraEPrazo({ leitura, prazo }: Pick<Movimentacao, "leitura" | "prazo">) {
   return (
-    <section aria-label="Leitura da movimentação" className="space-y-1 border-y py-3 text-sm">
+    <section aria-label="Leitura da movimentação" className="space-y-1 border-y py-2 text-sm">
       {leitura === undefined ? (
         <p className="text-muted-foreground">Ainda não lida.</p>
       ) : (

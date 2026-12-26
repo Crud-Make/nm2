@@ -12,9 +12,9 @@ export function TelaDeRespostasRapidas({ gestor }: { gestor: boolean }) {
   const consulta = useRespostas();
   const [criando, setCriando] = useState(false);
   return (
-    <main className="max-w-4xl space-y-4 p-4 md:px-10 md:py-8">
+    <main className="max-w-6xl space-y-3 px-4 pt-3 pb-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <h1 className="text-lg font-semibold">Respostas rápidas</h1>
+        <h1 className="text-xl font-semibold">Respostas rápidas</h1>
         {!criando && <Button onClick={() => setCriando(true)}>Nova resposta</Button>}
       </div>
       {criando && <FormularioDeResposta gestor={gestor} aoFechar={() => setCriando(false)} />}

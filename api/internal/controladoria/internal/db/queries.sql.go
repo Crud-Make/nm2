@@ -566,6 +566,66 @@ func (q *Queries) DesligarContato(ctx context.Context, arg DesligarContatoParams
 	return result.RowsAffected(), nil
 }
 
+const documentosFaltandoPorPasta = `-- name: DocumentosFaltandoPorPasta :many
+
+SELECT c.id AS cliente_id, c.nome AS cliente_nome, c.advogado_id, c.estagiario_id,
+       string_agg(DISTINCT ib.modelo_nome, ', ' ORDER BY ib.modelo_nome)::text AS modelos,
+       array_agg(ib.rotulo ORDER BY ib.modelo_nome, ib.ordem, ib.id)::text[] AS rotulos,
+       min(ib.criado_em)::timestamptz AS desde
+FROM clientes c
+JOIN itens_barema ib ON ib.tenant_id = c.tenant_id AND ib.cliente_id = c.id AND ib.status = 'pendente'
+WHERE c.tenant_id = $1 AND c.arquivado_em IS NULL
+  AND ($2::uuid IS NULL OR $2::uuid IN (c.advogado_id, c.estagiario_id))
+GROUP BY c.id, c.nome, c.advogado_id, c.estagiario_id
+ORDER BY desde, c.id
+`
+
+type DocumentosFaltandoPorPastaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type DocumentosFaltandoPorPastaRow struct {
+	ClienteID    pgtype.UUID
+	ClienteNome  string
+	AdvogadoID   pgtype.UUID
+	EstagiarioID pgtype.UUID
+	Modelos      string
+	Rotulos      []string
+	Desde        pgtype.Timestamptz
+}
+
+// Spec 096 (pendências por pessoa no Meu Painel). Só pastas não arquivadas; usuario nulo traz todas (admin), senão só
+// as pastas em que a pessoa é advogado ou estagiário.
+// Uma linha por pasta com item do barema pendente: os rótulos na ordem do barema (modelo e item, como a aba mostra).
+func (q *Queries) DocumentosFaltandoPorPasta(ctx context.Context, arg DocumentosFaltandoPorPastaParams) ([]DocumentosFaltandoPorPastaRow, error) {
+	rows, err := q.db.Query(ctx, documentosFaltandoPorPasta, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DocumentosFaltandoPorPastaRow
+	for rows.Next() {
+		var i DocumentosFaltandoPorPastaRow
+		if err := rows.Scan(
+			&i.ClienteID,
+			&i.ClienteNome,
+			&i.AdvogadoID,
+			&i.EstagiarioID,
+			&i.Modelos,
+			&i.Rotulos,
+			&i.Desde,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const editarModeloBarema = `-- name: EditarModeloBarema :one
 UPDATE modelos_barema SET nome = $1, area = $2, tipo_demanda = $3
 WHERE tenant_id = $4 AND id = $5
@@ -1634,6 +1694,61 @@ func (q *Queries) PastaAtiva(ctx context.Context, arg PastaAtivaParams) (bool, e
 	var exists bool
 	err := row.Scan(&exists)
 	return exists, err
+}
+
+const pendenciasAbertasPorPasta = `-- name: PendenciasAbertasPorPasta :many
+SELECT p.id, p.cliente_id, c.nome AS cliente_nome, c.advogado_id, c.estagiario_id, p.tipo, p.descricao, p.criado_em
+FROM pendencias_cliente p
+JOIN clientes c ON c.tenant_id = p.tenant_id AND c.id = p.cliente_id AND c.arquivado_em IS NULL
+WHERE p.tenant_id = $1 AND p.resolvida_em IS NULL
+  AND ($2::uuid IS NULL OR $2::uuid IN (c.advogado_id, c.estagiario_id))
+ORDER BY p.criado_em, p.id
+`
+
+type PendenciasAbertasPorPastaParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+type PendenciasAbertasPorPastaRow struct {
+	ID           pgtype.UUID
+	ClienteID    pgtype.UUID
+	ClienteNome  string
+	AdvogadoID   pgtype.UUID
+	EstagiarioID pgtype.UUID
+	Tipo         string
+	Descricao    string
+	CriadoEm     pgtype.Timestamptz
+}
+
+// As pendências não resolvidas, com quem cuida da pasta; a mais antiga primeiro.
+func (q *Queries) PendenciasAbertasPorPasta(ctx context.Context, arg PendenciasAbertasPorPastaParams) ([]PendenciasAbertasPorPastaRow, error) {
+	rows, err := q.db.Query(ctx, pendenciasAbertasPorPasta, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PendenciasAbertasPorPastaRow
+	for rows.Next() {
+		var i PendenciasAbertasPorPastaRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ClienteID,
+			&i.ClienteNome,
+			&i.AdvogadoID,
+			&i.EstagiarioID,
+			&i.Tipo,
+			&i.Descricao,
+			&i.CriadoEm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const registrarEventoAnexo = `-- name: RegistrarEventoAnexo :exec

@@ -32,7 +32,7 @@ function LinhaDaOpcao({
   const mudou = nome.trim() !== "" && nome.trim() !== opcao.rotulo;
 
   return (
-    <li className="flex items-center gap-2 rounded-md border px-2 py-1.5">
+    <li className="flex h-10 items-center gap-2 px-2">
       <input
         type="checkbox"
         className="size-4 shrink-0"
@@ -47,7 +47,7 @@ function LinhaDaOpcao({
         value={nome}
         maxLength={80}
         onChange={(e) => setNome(e.target.value)}
-        className={opcao.ativa ? "h-8" : "h-8 text-muted-foreground"}
+        className={opcao.ativa ? "h-7 text-[13px]" : "h-7 text-[13px] text-muted-foreground"}
         aria-label={`Nome de ${opcao.rotulo}`}
       />
       {opcao.propria && (
@@ -58,7 +58,7 @@ function LinhaDaOpcao({
       {mudou && (
         <Button
           variante="contorno"
-          className="h-8 shrink-0"
+          className="h-7 shrink-0 px-2.5 text-xs"
           disabled={ajustar.isPending}
           onClick={() => ajustar.mutate({ id: opcao.id, rotulo: nome.trim() })}
         >
@@ -67,7 +67,7 @@ function LinhaDaOpcao({
       )}
       <Button
         variante="fantasma"
-        className="h-8 w-8 shrink-0 px-0"
+        className="h-7 w-7 shrink-0 px-0"
         disabled={primeira}
         onClick={() => aoMover(-1)}
         aria-label={`Subir ${opcao.rotulo}`}
@@ -76,7 +76,7 @@ function LinhaDaOpcao({
       </Button>
       <Button
         variante="fantasma"
-        className="h-8 w-8 shrink-0 px-0"
+        className="h-7 w-7 shrink-0 px-0"
         disabled={ultima}
         onClick={() => aoMover(1)}
         aria-label={`Descer ${opcao.rotulo}`}
@@ -107,9 +107,9 @@ export function UmaLista({
   if (consulta.isPending)
     return (
       <div className="space-y-2">
-        <Esqueleto className="h-10" />
-        <Esqueleto className="h-10" />
-        <Esqueleto className="h-10" />
+        <Esqueleto className="h-9" />
+        <Esqueleto className="h-9" />
+        <Esqueleto className="h-9" />
       </div>
     );
   if (consulta.isError)
@@ -138,11 +138,11 @@ export function UmaLista({
   }
 
   return (
-    <div className="space-y-3">
-      <p className="text-sm text-muted-foreground">
+    <div className="space-y-2">
+      <p className="text-xs text-muted-foreground">
         {explicacao} {ligadas} de {opcoes.length} em uso.
       </p>
-      <ul className="space-y-1.5">
+      <ul className="divide-y rounded-lg border bg-card">
         {opcoes.map((o, i) => (
           <LinhaDaOpcao
             key={o.id}
@@ -166,13 +166,13 @@ export function UmaLista({
           maxLength={80}
           onChange={(e) => setNova(e.target.value)}
           placeholder="Nova opção"
-          className="h-9"
+          className="h-8 text-[13px]"
           aria-label="Nova opção"
         />
         <Button
           type="submit"
           variante="contorno"
-          className="h-9 shrink-0"
+          className="h-8 shrink-0"
           disabled={!nova.trim() || criar.isPending}
         >
           Acrescentar

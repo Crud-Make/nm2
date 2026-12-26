@@ -117,7 +117,7 @@ function Formulario({ c, normas }: { c: Estado; normas: NormaLegislacao[] }) {
           aria-label="Norma"
           value={c.norma}
           onChange={(e) => c.setNorma(e.target.value)}
-          className="h-9 rounded-md border bg-background px-2 text-sm"
+          className="h-8 rounded-md border bg-background px-2 text-sm"
         >
           <option value={TODAS}>Todas as normas</option>
           {normas.map((n) => (
@@ -126,7 +126,7 @@ function Formulario({ c, normas }: { c: Estado; normas: NormaLegislacao[] }) {
             </option>
           ))}
         </select>
-        <Button className="h-9" disabled={c.perguntar.isPending} onClick={() => c.buscar()}>
+        <Button className="h-8" disabled={c.perguntar.isPending} onClick={() => c.buscar()}>
           {c.perguntar.isPending ? "Consultando…" : "Consultar"}
         </Button>
         <span className="ml-auto text-[11px] text-muted-foreground">Ctrl + Enter</span>

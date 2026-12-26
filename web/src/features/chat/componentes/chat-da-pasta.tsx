@@ -32,7 +32,7 @@ function Cabecalho(p: {
     total !== undefined && `${total} ${total === 1 ? "pessoa" : "pessoas"}`,
   ].filter(Boolean);
   return (
-    <header className="flex shrink-0 flex-col gap-2 border-b px-4 py-3">
+    <header className="flex shrink-0 flex-col gap-2 border-b px-4 py-2">
       <div className="flex items-center gap-2">
         <h2 className="min-w-0 flex-1 truncate text-sm leading-none font-semibold">
           {partes.join(" · ")}

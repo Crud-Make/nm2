@@ -35,14 +35,15 @@ func gerarXLSX(c motor.Calculo) ([]byte, error) {
 		"_rels/.rels":                cabXML + `<Relationships ` + nsPkg + `><Relationship Id="rId1" Type="` + tipoRel + `officeDocument" Target="xl/workbook.xml"/></Relationships>`,
 		"xl/workbook.xml":            workbookXML(abas),
 		"xl/_rels/workbook.xml.rels": relsWorkbook(len(abas)),
-		"xl/styles.xml":              estilosXML(),
 	}
 	ordem := []string{"[Content_Types].xml", "_rels/.rels", "xl/workbook.xml", "xl/_rels/workbook.xml.rels", "xl/styles.xml"}
+	e := novoEstilos()
 	for i, a := range abas {
 		nome := "xl/worksheets/sheet" + strconv.Itoa(i+1) + ".xml"
-		partes[nome] = folhaXML(a)
+		partes[nome] = folhaXML(a, e)
 		ordem = append(ordem, nome)
 	}
+	partes["xl/styles.xml"] = e.xml()
 	return zipar(ordem, partes)
 }
 
@@ -98,15 +99,29 @@ func tiposXLSX(n int) string {
 	return b.String() + `</Types>`
 }
 
-// workbookXML lista as folhas; fullCalcOnLoad faz o Excel refazer as somas ao abrir.
+// workbookXML lista as folhas e, nas de tabela, o filtro e as linhas de título e cabeçalho repetidas na impressão.
 func workbookXML(abas []aba) string {
-	var b strings.Builder
-	b.WriteString(cabXML + `<workbook ` + nsMain + ` ` + nsRelX + `><bookViews><workbookView/></bookViews><sheets>`)
+	var b, nomes strings.Builder
+	b.WriteString(cabXML + `<workbook ` + nsMain + ` ` + nsRelX + `><bookViews><workbookView activeTab="0"/></bookViews><sheets>`)
 	for i, a := range abas {
 		n := strconv.Itoa(i + 1)
 		b.WriteString(`<sheet name="` + esc(a.nome) + `" sheetId="` + n + `" r:id="rId` + n + `"/>`)
+		if !a.tabela {
+			continue
+		}
+		folha := "'" + strings.ReplaceAll(a.nome, "'", "''") + "'!"
+		local := `" localSheetId="` + strconv.Itoa(i) + `"`
+		if a.fimFiltro > 1 {
+			faixa := "$A$2:$" + letra(len(a.larguras)-1) + "$" + strconv.Itoa(a.fimFiltro)
+			nomes.WriteString(`<definedName name="_xlnm._FilterDatabase` + local + ` hidden="1">` + esc(folha+faixa) + `</definedName>`)
+		}
+		nomes.WriteString(`<definedName name="_xlnm.Print_Titles` + local + `>` + esc(folha+"$1:$2") + `</definedName>`)
 	}
-	b.WriteString(`</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>`)
+	b.WriteString(`</sheets>`)
+	if nomes.Len() > 0 {
+		b.WriteString(`<definedNames>` + nomes.String() + `</definedNames>`)
+	}
+	b.WriteString(`</workbook>`)
 	return b.String()
 }
 

@@ -1,0 +1,8 @@
+/* Meu Painel jurídico (spec 095): título de seção em Royal Deep Blue.
+   data-tema no <html> (use-tema.ts) troca o tom; o "dark:" do Tailwind segue só o aparelho. */
+.coluna-titulo {
+  color: #001b7f;
+}
+[data-tema="escuro"] .coluna-titulo {
+  color: #9dd5fa;
+}

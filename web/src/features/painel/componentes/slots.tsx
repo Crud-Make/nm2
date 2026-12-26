@@ -10,6 +10,8 @@ export interface SlotsDoPainel {
   acoesDaTarefa?: (p: { id: string; status: StatusDaTarefa }) => ReactNode;
   preparoDaAudiencia?: (p: { audienciaId: string }) => ReactNode;
   metaEEquipe?: (p: { periodo: Periodo }) => ReactNode;
+  // spec 096: leva ao destino de uma pendência pelo router (sem ele, o link recarrega a página)
+  abrir?: (destino: string) => void;
 }
 
 const Contexto = createContext<SlotsDoPainel>({});

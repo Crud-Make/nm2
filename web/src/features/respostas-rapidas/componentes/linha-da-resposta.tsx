@@ -25,15 +25,15 @@ export function LinhaDaResposta({
     );
   }
   return (
-    <li className="py-3">
-      <div className="flex items-start gap-4">
+    <li className="py-1">
+      <div className="flex min-h-[30px] items-center gap-3">
         <Resumo resposta={resposta} />
         {pode && modo === "ver" && (
           <div className="flex shrink-0 gap-1">
-            <Button variante="fantasma" onClick={() => setModo("editando")}>
+            <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={() => setModo("editando")}>
               Editar
             </Button>
-            <Button variante="fantasma" onClick={() => setModo("apagando")}>
+            <Button variante="fantasma" className="h-7 px-2 text-xs" onClick={() => setModo("apagando")}>
               Apagar
             </Button>
           </div>
@@ -55,7 +55,7 @@ function ConfirmarApagar({
 }) {
   const apagar = useApagarResposta(resposta.id);
   return (
-    <div className="mt-3 max-w-xl space-y-2 border-l-2 border-atencao pl-3">
+    <div className="my-2 max-w-xl space-y-2 border-l-2 border-atencao pl-3">
       <p className="text-sm">Apagar "{resposta.titulo}"? Não dá para desfazer.</p>
       {apagar.isError && (
         <p role="alert" className="text-sm text-destructive">
@@ -76,17 +76,19 @@ function ConfirmarApagar({
 
 function Resumo({ resposta }: { resposta: RespostaRapida }) {
   return (
-    <div className="min-w-0 flex-1">
-      <p className="flex flex-wrap items-baseline gap-x-2 text-sm">
-        <span className="font-medium">{resposta.titulo}</span>
+    <div className="flex min-w-0 flex-1 items-baseline gap-x-2 text-sm">
+      <p className="flex w-80 shrink-0 items-baseline gap-x-2">
+        <span className="truncate font-medium" title={resposta.titulo}>
+          {resposta.titulo}
+        </span>
         {resposta.atalho !== undefined && (
-          <span className="text-muted-foreground">/{resposta.atalho}</span>
+          <span className="shrink-0 text-muted-foreground">/{resposta.atalho}</span>
         )}
-        <span className="text-xs text-muted-foreground">
+        <span className="shrink-0 text-xs text-muted-foreground">
           {resposta.compartilhada ? "Do escritório" : "Pessoal"}
         </span>
       </p>
-      <p className="mt-0.5 line-clamp-2 text-sm whitespace-pre-line text-texto-2">
+      <p className="min-w-0 flex-1 truncate text-texto-2" title={resposta.texto}>
         {resposta.texto}
       </p>
     </div>

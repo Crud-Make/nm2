@@ -160,7 +160,7 @@ export function PedirMinuta({ contatoId, aoAbrir, origem }: Props) {
   const p = usePedido(contatoId, origem);
   return (
     <section aria-labelledby="titulo-gerar" className="max-w-2xl space-y-4">
-      <h2 id="titulo-gerar" className="text-base font-semibold">
+      <h2 id="titulo-gerar" className="text-sm font-semibold">
         Pedir minuta
       </h2>
       <Passos atual={p.passo} modo={p.campos.modo} />

@@ -51,7 +51,7 @@ function useFecharComEsc(aoFechar: () => void) {
 function Topo({ a, aoFechar }: { a: AudienciaDaLista; aoFechar: () => void }) {
   const tituloDa = useTituloDa();
   return (
-    <header className="flex items-start justify-between gap-3 bg-(--agenda-marinho) px-5 py-4 text-(--agenda-marinho-texto)">
+    <header className="flex items-start justify-between gap-3 bg-(--agenda-marinho) px-4 py-3 text-(--agenda-marinho-texto)">
       <div className="min-w-0">
         <h2 id="titulo-da-gaveta" className="truncate text-base font-semibold">
           {tituloDa(a)}
@@ -90,7 +90,7 @@ export function GavetaDaAudiencia({ a, aoFechar, aoAbrirPagina }: Props) {
         className="absolute inset-y-0 right-0 flex w-full max-w-[520px] flex-col border-l border-(--agenda-linha) bg-background"
       >
         <Topo a={a} aoFechar={aoFechar} />
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+        <div className="flex-1 space-y-4 overflow-y-auto px-4 py-3">
           <div className="flex flex-wrap items-center gap-2">
             <Sala a={a} grande />
             <Button variante="contorno" onClick={() => aoAbrirPagina(a.id)}>

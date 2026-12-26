@@ -36,7 +36,7 @@ export function IdentidadeDoEscritorio({ admin }: { admin: boolean }) {
   }
   const { publicada, versoes } = consulta.data;
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
         Este texto vale para todos os agentes do escritório: quem vocês são, como falam e o que
         nunca prometem.
@@ -147,7 +147,7 @@ function Historico({ versoes, publicada, admin }: PropsDoHistorico) {
       <h2 className="text-sm font-medium">Versões</h2>
       <ol aria-label="Versões da identidade" className="divide-y border-y text-sm">
         {versoes.map((versao) => (
-          <li key={versao.versao} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-3">
+          <li key={versao.versao} className="flex flex-wrap items-baseline gap-x-3 gap-y-1 py-2">
             <span className="font-medium tabular-nums">Versão {versao.versao}</span>
             {versao.versao === publicada && (
               <span className="text-xs text-muted-foreground">Atende agora</span>

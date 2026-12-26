@@ -33,7 +33,7 @@ export function FichaDoProcesso({ id, aviso, aoVoltar }: Props) {
   }
   const f = consulta.data;
   return (
-    <article className="h-full space-y-6 overflow-y-auto p-4 md:p-6">
+    <article className="h-full space-y-4 overflow-y-auto p-4">
       <Button variante="fantasma" className="-ml-2 h-8 md:hidden" onClick={aoVoltar}>
         Voltar para a lista
       </Button>
@@ -56,7 +56,7 @@ function Cabecalho({ ficha: f }: { ficha: FichaProcesso }) {
     f.situacao === "ativo" && f.diasParado !== undefined && f.diasParado > DIAS_PARA_PARADO;
   return (
     <header className="space-y-1">
-      <h2 className="text-lg font-semibold tabular-nums">{formatarCnj(f.numeroCnj)}</h2>
+      <h2 className="text-base font-semibold tabular-nums">{formatarCnj(f.numeroCnj)}</h2>
       <p className="text-sm text-texto-2">
         {f.tribunal ?? "Tribunal não identificado pelo número"} · {rotuloDaSituacao(f.situacao)}
         {f.segredoJustica && " · Segredo de justiça"}
@@ -80,7 +80,7 @@ function Cabecalho({ ficha: f }: { ficha: FichaProcesso }) {
 function CarregandoFicha() {
   return (
     <Carregando rotulo="Carregando processo">
-      <div className="space-y-3 p-6">
+      <div className="space-y-3 p-4">
         <Esqueleto className="h-5 w-2/5" />
         <Esqueleto className="h-4 w-3/5" />
         <Esqueleto className="h-16 w-full" />

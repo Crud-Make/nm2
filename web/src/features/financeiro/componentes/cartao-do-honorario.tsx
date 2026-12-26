@@ -20,12 +20,12 @@ export function CartaoDoHonorario({
   const [aberto, setAberto] = useState(() => honorario.parcelas.some((p) => p.id === destaque));
   const pago = recebido(honorario.parcelas);
   return (
-    <div className="overflow-hidden rounded-lg border bg-card">
+    <div className="bg-card">
       <button
         type="button"
         aria-expanded={aberto}
         onClick={() => setAberto((v) => !v)}
-        className="flex w-full min-w-0 items-center gap-3 p-3 text-left hover:bg-pairar"
+        className="flex h-10 w-full min-w-0 items-center gap-3 px-3 text-left hover:bg-pairar"
       >
         <Icone
           nome="chevron"
@@ -46,14 +46,23 @@ export function CartaoDoHonorario({
 function Identidade({ honorario }: { honorario: Honorario }) {
   const tel = honorario.contato.telefone;
   return (
-    <div className="min-w-0 flex-1">
-      <p className="truncate text-sm font-medium">{honorario.contato.nome}</p>
+    // uma linha só: nome, telefone e descrição; o resto corta com "…"
+    <p className="min-w-0 flex-1 truncate text-[13px]" title={honorario.descricao}>
+      <span className="font-medium">{honorario.contato.nome}</span>
       {tel !== undefined && tel !== "" && (
-        <p className="truncate text-xs text-muted-foreground tabular-nums">{tel}</p>
+        <>
+          <Ponto />
+          <span className="text-xs text-muted-foreground tabular-nums">{tel}</span>
+        </>
       )}
-      <p className="truncate text-xs text-muted-foreground">{honorario.descricao}</p>
-    </div>
+      <Ponto />
+      <span className="text-xs text-muted-foreground">{honorario.descricao}</span>
+    </p>
   );
+}
+
+function Ponto() {
+  return <span className="text-xs text-muted-foreground"> · </span>;
 }
 
 function Selos({ atrasos, situacao }: { atrasos: number; situacao: Honorario["situacao"] }) {
@@ -87,12 +96,12 @@ function SeloSituacao({ texto, certo = false }: { texto: string; certo?: boolean
 
 function Totais({ honorario, pago }: { honorario: Honorario; pago: number }) {
   return (
-    <div className="shrink-0 text-right">
-      <p className="text-sm leading-none font-semibold tabular-nums">
-        {dinheiro(honorario.valorTotalCentavos)}
-      </p>
-      <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+    <div className="flex shrink-0 items-baseline gap-2 text-right">
+      <p className="w-28 text-[11px] text-muted-foreground tabular-nums">
         {honorario.forma === "exito" ? "só no êxito" : `${dinheiro(pago)} recebido`}
+      </p>
+      <p className="w-24 text-[13px] font-semibold tabular-nums">
+        {dinheiro(honorario.valorTotalCentavos)}
       </p>
     </div>
   );
@@ -100,8 +109,8 @@ function Totais({ honorario, pago }: { honorario: Honorario; pago: number }) {
 
 function Barra({ pct }: { pct: number }) {
   return (
-    <div className="px-3 pb-2" aria-hidden>
-      <div className="h-1 overflow-hidden rounded-full bg-muted">
+    <div className="-mt-1 px-3 pb-1.5" aria-hidden>
+      <div className="h-0.5 overflow-hidden rounded-full bg-muted">
         <div className="h-full bg-emerald-700 dark:bg-emerald-400" style={{ width: `${pct}%` }} />
       </div>
     </div>
@@ -120,8 +129,8 @@ function Detalhe({
   const cancelavel = admin && honorario.situacao === "ativo";
   if (honorario.parcelas.length === 0) {
     return (
-      <div className="flex flex-col gap-1.5 px-3 pb-3">
-        <p className="mt-3 rounded-lg bg-muted/40 p-3 text-xs text-muted-foreground">
+      <div className="flex flex-col gap-1 px-3 pb-2">
+        <p className="mt-1 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
           Honorário por êxito — o valor entra quando o resultado sair.
         </p>
         {cancelavel && <CancelarHonorario id={honorario.id} />}
@@ -129,7 +138,7 @@ function Detalhe({
     );
   }
   return (
-    <div className="flex flex-col gap-1.5 px-3 pb-3">
+    <div className="flex flex-col gap-1 px-3 pb-2 pl-10">
       {honorario.parcelas.map((p) => (
         <Fragment key={p.id}>
           <div

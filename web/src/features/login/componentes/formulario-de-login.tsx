@@ -113,7 +113,7 @@ function BotaoEntrar({ entrando }: { entrando: boolean }) {
   return (
     <Button
       type="submit"
-      className="h-11 w-full px-8 shadow-[0_1px_2px_hsl(223_100%_58%/0.28),0_8px_18px_-10px_hsl(223_100%_58%/0.6)]"
+      className="h-10 w-full px-8 shadow-[0_1px_2px_hsl(223_100%_58%/0.28),0_8px_18px_-10px_hsl(223_100%_58%/0.6)]"
       disabled={entrando}
     >
       {entrando && <Girando />}
@@ -186,7 +186,7 @@ function Campo({
         minLength={minimo}
         autoFocus={focar}
         autoComplete={autoComplete}
-        className="bg-background"
+        className="h-10 bg-background"
         onChange={(evento) => aoMudar(evento.target.value)}
       />
     </div>

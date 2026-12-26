@@ -54,7 +54,7 @@ export function Abas({ ativa, filtros, aoMudar, idDoPainel }: Props) {
           tabIndex={ativa === valor ? 0 : -1}
           onClick={() => aoMudar(valor)}
           className={cn(
-            "-mb-px flex h-11 shrink-0 items-center gap-1.5 border-b-2 text-sm focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+            "-mb-px flex h-9 shrink-0 items-center gap-1.5 border-b-2 text-[13px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
             ativa === valor
               ? "border-canal-acento font-semibold text-foreground"
               : "border-transparent font-medium text-muted-foreground hover:text-foreground",

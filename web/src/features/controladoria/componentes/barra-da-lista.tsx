@@ -17,11 +17,11 @@ export function SeletorDeOrdem({
   aoMudar: (o: Ordem) => void;
 }) {
   return (
-    <label className="flex h-9 items-center gap-2 rounded-xl border border-input bg-card pl-3 text-xs text-muted-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
+    <label className="flex h-8 items-center gap-1.5 rounded-md border border-input bg-card pl-2.5 text-xs text-muted-foreground focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/30">
       Ordem
       <select
         aria-label="Ordem"
-        className="h-full rounded-r-xl bg-transparent pr-2 text-xs font-medium text-foreground outline-none"
+        className="h-full rounded-r-md bg-transparent pr-2 text-xs font-medium text-foreground outline-none"
         value={ordem}
         onChange={(e) => {
           const escolhida = ORDENS.find((o) => o.valor === e.target.value);
@@ -49,8 +49,8 @@ export function TituloDoRecorte({
   aoVerTodas: () => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-3">
-      <h2 className="text-sm font-semibold text-[#001b7f] dark:text-[#9dd5fa]">
+    <div className="flex items-center gap-3">
+      <h2 className="text-[13px] font-semibold text-[#001b7f] dark:text-[#9dd5fa]">
         {rotuloDoFoco(foco)}
         <span className="font-normal text-muted-foreground">
           {" · "}
@@ -58,7 +58,7 @@ export function TituloDoRecorte({
           {total === 1 ? "pasta" : "pastas"}
         </span>
       </h2>
-      <Button variante="contorno" className="h-8" onClick={aoVerTodas}>
+      <Button variante="contorno" className="h-7 px-2.5 text-xs" onClick={aoVerTodas}>
         Ver todas
       </Button>
     </div>

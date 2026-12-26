@@ -132,7 +132,7 @@ function ModeloDaMalaDireta({
       <Label htmlFor="modelo-da-mala-direta">Modelo de peça</Label>
       <select
         id="modelo-da-mala-direta"
-        className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+        className="h-8 w-full rounded-md border border-input bg-card px-2.5 text-sm"
         value={valor}
         disabled={!modelos.isSuccess || vazio}
         onChange={(e) => aoMudar(e.target.value)}

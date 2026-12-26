@@ -26,7 +26,7 @@ function useRascunho(processoId: string, aoFechar: () => void) {
 export function LancarMovimentacao(p: { processoId: string; aoFechar: () => void }) {
   const r = useRascunho(p.processoId, p.aoFechar);
   return (
-    <form onSubmit={r.salvar} aria-label="Lançar movimentação" className="space-y-3 border-y py-4">
+    <form onSubmit={r.salvar} aria-label="Lançar movimentação" className="space-y-2 border-y py-3">
       <CampoData valor={r.data} aoMudar={r.setData} />
       <div className="space-y-1">
         <Label htmlFor="lancar-texto">Texto</Label>

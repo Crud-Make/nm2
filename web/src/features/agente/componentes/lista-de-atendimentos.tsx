@@ -81,7 +81,7 @@ const ESQUELETO = (
   <Carregando rotulo="Lendo os atendimentos">
     <div className="divide-y border-y">
       {[0, 1, 2].map((i) => (
-        <Esqueleto key={i} className="my-3 h-12 w-full" />
+        <Esqueleto key={i} className="my-1.5 h-9 w-full" />
       ))}
     </div>
   </Carregando>
@@ -157,7 +157,7 @@ function LinhaDoAtendimento({
       <button
         type="button"
         onClick={() => aoAbrir(atendimento.id)}
-        className="grid w-full gap-0.5 px-1 py-3 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        className="grid w-full gap-0.5 px-1 py-1.5 text-left hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
       >
         <span className="flex items-baseline justify-between gap-3">
           <span className="truncate text-sm font-medium">{contato}</span>

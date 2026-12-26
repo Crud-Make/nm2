@@ -32,7 +32,7 @@ export function CabecalhoDaConversa({
   // as etiquetas ficam numa faixa logo abaixo da linha do contato, dentro do cabeçalho (spec 012, Tela)
   return (
     <header className="shrink-0 border-b bg-card">
-      <div className="flex h-16 items-center gap-3 px-3 md:px-5">
+      <div className="flex h-14 items-center gap-2 px-3 md:px-4">
         <button
           type="button"
           onClick={aoVoltar}
@@ -49,7 +49,7 @@ export function CabecalhoDaConversa({
         {/* minutas do cliente (spec 019): a "aba" da ficha enquanto não há ficha própria */}
         <a
           href={`/minutonm?contato=${conversa.contato.id}`}
-          className="hidden h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline-flex"
+          className="hidden h-8 items-center rounded-md border px-2.5 text-[13px] font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline-flex"
         >
           MinutoNM
         </a>
@@ -75,9 +75,11 @@ function Identificacao({
 }) {
   const identificador = identificadorDoContato(conversa);
   return (
-    <div className="min-w-0 flex-1">
+    <div className="min-w-32 flex-1">
       <div className="flex min-w-0 items-center gap-2">
-        <h2 className="truncate text-[15px] font-semibold">{nome}</h2>
+        <h2 title={nome} className="min-w-0 truncate text-sm font-semibold">
+          {nome}
+        </h2>
         {conversa.agente && <SeloDoAgente agente={conversa.agente} />}
       </div>
       <p className="truncate text-xs text-muted-foreground">
@@ -94,7 +96,7 @@ function LinkDosAtendimentos({ conversaId }: { conversaId: string }) {
     <a
       href={`/agente?aba=atendimentos&conversa=${conversaId}`}
       aria-label="Ver atendimentos desta conversa"
-      className="hidden h-9 items-center rounded-lg border px-3 text-sm font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline-flex"
+      className="hidden h-8 items-center rounded-md border px-2.5 text-[13px] font-medium hover:bg-pairar focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none md:inline-flex"
     >
       Atendimentos
     </a>

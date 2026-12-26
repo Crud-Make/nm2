@@ -28,6 +28,7 @@ type respostaEu struct {
 	Dono       bool       `json:"donoPlataforma"`
 	Areas      []string   `json:"areas"`
 	FotoURL    string     `json:"fotoUrl,omitempty"`
+	Avatar     string     `json:"avatar,omitempty"`
 	Escritorio escritorio `json:"escritorio"`
 }
 
@@ -47,9 +48,14 @@ func (m *Modulo) responderEu(ctx context.Context, w http.ResponseWriter, tenantI
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(respostaEu{ // cliente que já foi embora não é erro
 		ID: u.ID.String(), Nome: u.Nome, Email: u.Email, Papel: u.Papel, Areas: semNulo(u.Areas), Dono: m.validador.donos[strings.ToLower(u.Email)],
-		FotoURL:    urlVersionada("/v1/eu/foto", u.FotoMidia),
+		FotoURL: urlVersionada("/v1/eu/foto", u.FotoMidia), Avatar: u.Avatar.String,
 		Escritorio: escritorio{ID: tenantID.String(), Nome: u.TenantNome, LogoURL: urlVersionada("/v1/escritorio/logo", u.LogoMidia)},
 	})
+}
+
+// URLDaFoto é o GET /v1/usuarios/{id}/foto com versão, como o fotoUrl do Eu (spec 097: linha do ranking); sem foto, vazio.
+func URLDaFoto(usuario, midia pgtype.UUID) string {
+	return urlVersionada("/v1/usuarios/"+usuario.String()+"/foto", midia)
 }
 
 // urlVersionada põe o id da mídia na URL para o navegador não mostrar a imagem velha do cache; sem imagem, vazio.
