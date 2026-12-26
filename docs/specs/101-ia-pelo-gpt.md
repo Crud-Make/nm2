@@ -22,7 +22,8 @@
 6. **Dado** recusa do modelo ou filtro de conteúdo, **então** `ErrRecusado`, com o uso para gravar o custo.
 7. **Dado** foto ou PDF, **então** vai junto da mensagem, antes do texto.
 8. **Dado** pesquisa na web com sites permitidos, **então** só eles entram; as fontes voltam em `Citacoes`, sem a marca
-   de link no meio do texto; só a busca é cobrada (abrir página não); busca com erro liga `BuscaFalhou`.
+   de link no meio do texto; só a busca é cobrada (abrir página não); busca com erro liga `BuscaFalhou`. A busca
+   vai com o Brasil como localização, e a lista de fontes já aparece aberta na tela, como a OpenAI exige.
 9. **Dado** quem escuta o texto parcial, **então** ele chega durante a resposta; se o stream falhar, cai na chamada inteira.
 10. **Dado** o uso devolvido, **então** o custo separa entrada, cache lido (0,1x), cache gravado (1,25x) e saída, e dobra
     a entrada (1,5x a saída) acima de 272 mil tokens.
