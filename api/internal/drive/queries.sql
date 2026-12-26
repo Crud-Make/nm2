@@ -12,9 +12,6 @@ SELECT tenant_id, endereco, token_cifrado, cursor, erro FROM drive_contas WHERE 
 -- name: ListarContas :many
 SELECT tenant_id FROM drive_contas WHERE erro IS NULL;
 
--- name: AvancarCursor :exec
-UPDATE drive_contas SET cursor = sqlc.arg(cursor) WHERE tenant_id = sqlc.arg(tenant_id) AND cursor < sqlc.arg(cursor);
-
 -- name: MarcarErro :exec
 UPDATE drive_contas SET erro = sqlc.arg(erro) WHERE tenant_id = sqlc.arg(tenant_id);
 

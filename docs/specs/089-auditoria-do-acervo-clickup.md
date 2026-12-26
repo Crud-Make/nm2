@@ -42,7 +42,7 @@
    saem com o nome fixo delas. Sem trecho achado continua a frase fixa `SemAcervo`, sem rodapé.
 4. **Pastas permitidas (item 6).** Dado o admin com uma ou mais pastas permitidas (até 20), quando a sincronização
    periódica roda, então ela percorre só essas pastas (com subpastas) no lugar de ler o Drive inteiro; arquivo fora delas
-   não entra. Lista vazia mantém o comportamento de hoje. Na auditoria, `foraDasPermitidas` conta as fontes do Drive já
+   não entra. Lista vazia não importa nada (corrigido em 26/12/2026: lia o Drive inteiro). Na auditoria, `foraDasPermitidas` conta as fontes do Drive já
    na base cujo caminho não está em nenhuma pasta permitida (só informa, não arquiva).
    Com pastas permitidas, a importação pedida ao Caco (`importar_pasta_drive`) ou pelo comando `nm drive-importar-pasta`
    só aceita pasta permitida ou dentro de uma (subindo pelas pastas-mãe); fora delas, o Caco responde que a pasta não

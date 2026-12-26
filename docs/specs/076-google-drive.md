@@ -6,7 +6,8 @@
 ## Objetivo e escopo
 O admin conecta o Drive (OAuth do Google, escopo `drive.readonly`). A cada 5 min um job importa os arquivos novos ou
 alterados para a base de conhecimento, com o nome `Drive · <pasta/sub/arquivo>` (até 120 caracteres, cortado no começo).
-Mesmo padrão do Gmail (spec 067). Fora: escrever no Drive, Drives compartilhados, escolher pasta.
+Mesmo padrão do Gmail (spec 067). Fora: escrever no Drive, Drives compartilhados.
+**Desde 26/12/2026** só entram as pastas escolhidas (spec 089, item 4); sem pasta escolhida, nada é importado e a leitura por cursor saiu.
 
 ## Valor e medição
 Elimina subir arquivo por arquivo na base: o que o escritório guarda no Drive vira memória sozinho.

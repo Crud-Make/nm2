@@ -66,6 +66,24 @@ func TestGmail_MesmoEmailPeloOutlookEPeloGmailGravaUmaVez(t *testing.T) {
 		t.Errorf("historyId = %q, quero 7", conta.HistoryID)
 	}
 
+	// Reconectar a mesma conta segue de onde parou (os e-mails da queda entram); outra conta começa do ponto dela.
+	for _, x := range []struct{ endereco, quero string }{{"escritorio@gmail.com", "7"}, {"outro@gmail.com", "50"}, {"escritorio@gmail.com", "50"}} {
+		if _, err := c.pool.Exec(t.Context(), `UPDATE gmail_contas SET historico_em = now(), erro = 'reconectar'`); err != nil {
+			t.Fatal(err)
+		}
+		mesma := x.quero == "7"
+		if err := q.SalvarContaGmail(t.Context(), db.SalvarContaGmailParams{TenantID: c.tenant, Endereco: x.endereco, TokenCifrado: cifrado, HistoryID: "50"}); err != nil {
+			t.Fatal(err)
+		}
+		var lido bool
+		if err := c.pool.QueryRow(t.Context(), `SELECT historico_em IS NOT NULL FROM gmail_contas WHERE tenant_id = $1`, c.tenant).Scan(&lido); err != nil {
+			t.Fatal(err)
+		}
+		if conta, _ := q.LerContaGmail(t.Context(), c.tenant); conta.HistoryID != x.quero || conta.Erro.Valid || lido != mesma {
+			t.Errorf("reconectar %s: historyId %q, erro %v, histórico lido %v; quero %s sem erro e %v", x.endereco, conta.HistoryID, conta.Erro, lido, x.quero, mesma)
+		}
+	}
+
 	vencido.Store(true)
 	if err := c.m.LerEmails(t.Context()); err != nil {
 		t.Fatal(err)

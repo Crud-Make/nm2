@@ -12425,7 +12425,7 @@ paths:
   /v1/conexoes/drive/pastas:
     get:
       operationId: verPastasPermitidasDrive
-      summary: "Pastas do Drive que a sincronização lê; vazio = o Drive inteiro (spec 089)"
+      summary: "Pastas do Drive que a sincronização lê; vazio = não importa nada (spec 089)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -12445,7 +12445,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: definirPastasPermitidasDrive
-      summary: "Troca as pastas permitidas (até 20, link ou id); lista vazia volta a ler o Drive inteiro (spec 089)"
+      summary: "Troca as pastas permitidas (até 20, link ou id); lista vazia para a sincronização (spec 089)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
