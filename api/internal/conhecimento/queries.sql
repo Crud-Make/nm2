@@ -173,6 +173,24 @@ ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
 
+-- name: LerDocumentosPequenos :many
+-- Todos os trechos, na ordem, dos documentos de fonte_ids com até max_trechos na versão ativa. Mesmo filtro da
+-- BuscarTrechos; trecho de tarefa do ClickUp fica fora: o arquivo exportado junta tarefas de clientes diferentes.
+SELECT t.conteudo, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
+  AND f.id = ANY (sqlc.arg(fonte_ids)::uuid[]) AND v.trechos <= sqlc.arg(max_trechos) AND t.tarefa_id IS NULL
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+ORDER BY f.id, t.posicao;
+
 -- name: TemFontes :one
 -- Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).
 SELECT EXISTS (

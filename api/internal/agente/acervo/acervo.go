@@ -5,6 +5,7 @@ package acervo
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,6 +22,9 @@ ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardado
 (cada e-mail é um material "E-mail <data> · <assunto>").
 Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
 (no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
+Pergunta ampla (todos, cada um, a equipe inteira, quais são, liste): a resposta cobre o documento inteiro, item por
+item, não só os trechos mais parecidos. Documento pequeno já vem inteiro e na ordem; se o que veio parece só parte
+dele, chame ler_documento com o nome do arquivo e leia até a última parte antes de responder.
 Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4): chame ver_tarefa_clickup com o ID e responda pelo registro
 dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o linkClickUp ou o linkTarefa, se o trecho
 trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
@@ -40,7 +44,7 @@ chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame i
 Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
-` + equipe.Regras
+` + equipe.RegraRespostaAnterior + "\n" + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
 var ConsultarAcervo = ia.Ferramenta{
@@ -102,6 +106,19 @@ const maxTokens = 16000
 
 // SemAcervo é a resposta fixa quando nenhuma busca trouxe trecho: o modelo não responde com o que "sabe".
 const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do assunto no escritório."
+
+// anteriorVale completa o SemAcervo quando a conversa já tem resposta com fonte: a busca vazia não a desmente.
+const anteriorVale = " Isso não muda o que já respondi nesta conversa com fonte."
+
+// semAcervo é o SemAcervo desta conversa.
+func semAcervo(mensagens []ia.Mensagem) string {
+	for _, m := range mensagens {
+		if m.Papel == ia.PapelAssistente && strings.Contains(m.Texto, equipe.RodapeFontes) {
+			return SemAcervo + anteriorVale
+		}
+	}
+	return SemAcervo
+}
 
 // semCredencial troca o valor de toda credencial do trecho antes de chegar ao modelo (guardrail, não só prompt); a
 // indexação já grava mascarado, isto cobre o trecho antigo e o documento lido ao vivo.
@@ -208,10 +225,11 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	defer cancelar()
 	texto, uso, usadas, err := equipe.Laco(ctx, a.modelo, pedido, chamar, passos)
 	r := equipe.Resposta{Texto: texto, Ferramentas: usadas, Uso: uso}
-	if err == nil && !achou {
-		r.Texto = SemAcervo
-	}
-	if err == nil && r.Texto != SemAcervo {
+	switch {
+	case err != nil:
+	case !achou:
+		r.Texto = semAcervo(p.Mensagens)
+	case r.Texto != SemAcervo:
 		r.Texto = comFontes(r.Texto, voltaram)
 	}
 	return r, err
