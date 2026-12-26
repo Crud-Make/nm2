@@ -57,7 +57,7 @@ func TestEvalClassificadorComProvedor(t *testing.T) {
 	if chave == "" {
 		t.Skipf("eval do classificador só com %s (custo de IA, fora do CI comum)", envChaveEvalClassificador)
 	}
-	if erradas := errosDoClassificador(t, ia.NovoAnthropic(chaveFixaClassificador(chave), &http.Client{})); len(erradas) > 0 {
+	if erradas := errosDoClassificador(t, ia.NovoOpenAI(chaveFixaClassificador(chave), &http.Client{})); len(erradas) > 0 {
 		t.Errorf("%d frases fora do rótulo: %v", len(erradas), erradas)
 	}
 }

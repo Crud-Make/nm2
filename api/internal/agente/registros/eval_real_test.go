@@ -156,7 +156,7 @@ func TestEvalCacoRegistrosComProvedor(t *testing.T) {
 		t.Skipf("eval do Caco (registros) só com %s (custo de IA, fora do CI comum)", envChaveEvalCaco)
 	}
 	a := novoAmbiente(t)
-	m := ia.NovoAnthropic(chaveFixaCaco(chave), &http.Client{})
+	m := ia.NovoOpenAI(chaveFixaCaco(chave), &http.Client{})
 	rs := append(avaliarCaco(t, a, m), avaliarLista(t, a, m, perguntasHoldout, "21")...)
 	rs = append(rs, avaliarRodada3(t, a, m)...) // rodada 3: o bloco novo depois das 66, que não mudam
 	if quer := 66 + totalR3(); len(rs) != quer {

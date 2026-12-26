@@ -1,5 +1,5 @@
 ﻿# Avaliação do CACO com o modelo real (spec 094), no Windows, para quem não programa.
-# Precisa só do Docker Desktop aberto. Pede a chave de TESTE da Anthropic sem mostrá-la, grava num arquivo que só o seu
+# Precisa só do Docker Desktop aberto. Pede a chave de TESTE da OpenAI sem mostrá-la, grava num arquivo que só o seu
 # usuário lê, roda a avaliação com dados sintéticos num banco descartável e, no fim (deu certo ou não), apaga a chave,
 # os containers e o banco. O relatório fica em %USERPROFILE%\nm-eval-caco\saida.
 # Uso (PowerShell, dentro da pasta do projeto):
@@ -35,7 +35,7 @@ function Derrubar {
 function ApagarChave {
     if (Test-Path $chave) { Remove-Item $chave -Force -ErrorAction Continue }
     if (Test-Path $chave) {
-        Write-Host "ATENÇÃO: a chave NÃO foi apagada. Apague à mão: $chave e revogue a chave no console da Anthropic."
+        Write-Host "ATENÇÃO: a chave NÃO foi apagada. Apague à mão: $chave e revogue a chave no painel da OpenAI."
         return $false
     }
     return $true
@@ -59,7 +59,7 @@ New-Item -ItemType Directory -Force -Path $segredo, $saida | Out-Null
 # só o seu usuário lê a pasta do segredo
 icacls $segredo /inheritance:r /grant:r "$($env:USERNAME):(OI)(CI)F" | Out-Null
 
-$seguro = Read-Host 'Cole a chave de TESTE da Anthropic e aperte Enter (ela não aparece na tela)' -AsSecureString
+$seguro = Read-Host 'Cole a chave de TESTE da OpenAI e aperte Enter (ela não aparece na tela)' -AsSecureString
 $ponteiro = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($seguro)
 try {
     $texto = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ponteiro).Trim()
@@ -93,5 +93,5 @@ Write-Host "Relatório: $saida\relatorio-eval-caco.md"
 Write-Host "Registro completo: $saida\log-eval-caco.txt"
 if (-not $chaveApagada) { $resultado = 2 }
 if ($resultado -ne 0) { Write-Host 'Houve falhas na avaliação: estão listadas no relatório e no registro.' }
-Write-Host 'Lembre de revogar a chave no console da Anthropic quando terminar.'
+Write-Host 'Lembre de revogar a chave no painel da OpenAI quando terminar.'
 exit $resultado

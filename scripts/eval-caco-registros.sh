@@ -5,7 +5,7 @@
 # qualquer outro (produção, staging, IP remoto) é recusado. Nunca use chave de produção: só a chave de teste.
 # A chave vem só de um arquivo fora do repositório (NM_EVAL_CHAVE_ARQUIVO) e só entra no ambiente dos dois go test:
 # variável NM_EVAL_*_CHAVE já preenchida é recusada, para a chave não ficar no histórico do terminal.
-# A Anthropic não aceita segredo de rede da nuvem (o proxy não injeta chave em api.anthropic.com): rode na sua máquina,
+# A nuvem não guarda segredo de rede para o provedor de IA: rode na sua máquina,
 # no Windows pelo scripts/windows/avaliar-caco.ps1. NM_EVAL_RELATORIO (opcional, fora do repositório) recebe o relatório.
 set -euo pipefail
 
@@ -55,13 +55,13 @@ fi
 cd "$(dirname "$0")/../api"
 export TEST_DATABASE_URL
 unset CI
-# a chave só vive no ambiente destes dois processos; o -v mostra os nomes dos testes, nunca a chave (ia/anthropic.go:44)
+# a chave só vive no ambiente destes dois processos; o -v mostra os nomes dos testes, nunca a chave (ia/openai.go)
 # mascarar: o que sai para o registro (log-eval-caco.txt) passa sem a chave, mesmo que algum dia ela apareça
 mascarar() {
 	local linha
 	while IFS= read -r linha || [[ -n "$linha" ]]; do
 		linha="${linha//"$chave"/[chave mascarada]}"
-		printf '%s\n' "$linha" | sed -E 's/sk-ant-[A-Za-z0-9_-]+/[chave mascarada]/g; s/(x-api-key[=: ]+)[^ ]+/\1[chave mascarada]/Ig'
+		printf '%s\n' "$linha" | sed -E 's/sk-(ant|proj|svcacct)-[A-Za-z0-9_-]+/[chave mascarada]/g; s/(x-api-key[=: ]+|bearer +)[^ ]+/\1[chave mascarada]/Ig'
 	done
 }
 status=0
