@@ -2060,7 +2060,7 @@ components:
       type: object
       required: [fase, tipos]
       properties:
-        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, metas, vinculos, docs, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G; metas da 055-H; vinculos e docs da 096)" }
+        fase: { type: string, enum: [estrutura, campos, tarefas, ligacoes, comentarios, tempo, metas, vinculos, docs, fim], description: "fases na ordem do job (spec 055, item 62; tempo da 055-G; metas da 055-H; vinculos e docs da 100)" }
         tipos:
           type: object
           description: "por tipo do mapa (espaco, pasta, lista, status, campo, tag, tarefa, checklist, comentario, anexo…)"
@@ -2073,11 +2073,11 @@ components:
         idExterno: { type: string }
         nome: { type: string }
         motivo: { type: string, description: "texto curto para a pessoa (ex.: anexo acima de 100 MB)" }
-        tarefaIdExterno: { type: string, description: "tarefa do ClickUp dona do anexo, para a tela abrir o link (spec 096, item 14)" }
-        tamanho: { type: integer, format: int64, minimum: 0, description: "bytes informados pelo ClickUp (spec 096, item 14)" }
+        tarefaIdExterno: { type: string, description: "tarefa do ClickUp dona do anexo, para a tela abrir o link (spec 100, item 14)" }
+        tamanho: { type: integer, format: int64, minimum: 0, description: "bytes informados pelo ClickUp (spec 100, item 14)" }
     VinculosImportacao:
       type: object
-      description: "o que a fase vinculos ligou à pasta do cliente (spec 096)"
+      description: "o que a fase vinculos ligou à pasta do cliente (spec 100)"
       required: [porRegra, anexosNaPasta, docsNaPasta, docsSemCliente, semCliente, semClienteTotal]
       properties:
         porRegra:
@@ -2095,7 +2095,7 @@ components:
         semCliente:
           type: array
           maxItems: 1000
-          description: "tarefas que ficaram sem cliente; sem o nome dos candidatos (spec 096, item 2)"
+          description: "tarefas que ficaram sem cliente; sem o nome dos candidatos (spec 100, item 2)"
           items:
             type: object
             required: [idExterno, nome, motivo, candidatos]
@@ -2144,7 +2144,7 @@ components:
         estado: { $ref: "#/components/schemas/EstadoImportacao" }
         motivo: { type: string, enum: [token_invalido, clickup_fora, falha], description: "só quando falhou" }
         temToken: { type: boolean, description: "false depois de apagar o token: não roda de novo sem um novo" }
-        indexarNoCaco: { type: boolean, description: "true = o histórico e os anexos vão também para a memória do Caco (spec 096, item 7); padrão false" }
+        indexarNoCaco: { type: boolean, description: "true = o histórico e os anexos vão também para a memória do Caco (spec 100, item 7); padrão false" }
         progresso: { $ref: "#/components/schemas/ProgressoImportacao" }
         relatorio: { $ref: "#/components/schemas/RelatorioImportacao" }
         criadaEm: { type: string, format: date-time }
@@ -21117,14 +21117,14 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: vincularTarefaAPasta
-      summary: "Liga a tarefa (e as subtarefas sem cliente) à pasta do cliente e leva os anexos para a pasta sem duplicar; tarefa já de outro cliente = 409; cliente sem processamento autorizado = 422 (spec 096, item 15)"
+      summary: "Liga a tarefa (e as subtarefas sem cliente) à pasta do cliente e leva os anexos para a pasta sem duplicar; tarefa já de outro cliente = 409; cliente sem processamento autorizado = 422 (spec 100, item 15)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 096)", evento: tarefa.vinculada_pasta.v1 }
+      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
@@ -22077,7 +22077,7 @@ paths:
               properties:
                 token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_…; guardado cifrado, nunca volta" }
                 workspaceId: { type: string, minLength: 1, maxLength: 64 }
-                indexarNoCaco: { type: boolean, default: false, description: "manda histórico e anexos à memória do Caco; só com autorização do fundador (spec 096, item 7)" }
+                indexarNoCaco: { type: boolean, default: false, description: "manda histórico e anexos à memória do Caco; só com autorização do fundador (spec 100, item 7)" }
       responses:
         "202":
           description: Na fila (ou a já criada com esta chave)
@@ -22135,7 +22135,7 @@ paths:
               additionalProperties: false
               properties:
                 token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_… novo; ausente = usa o guardado" }
-                indexarNoCaco: { type: boolean, description: "ausente = mantém o da importação (spec 096, item 7)" }
+                indexarNoCaco: { type: boolean, description: "ausente = mantém o da importação (spec 100, item 7)" }
       responses:
         "202":
           description: Na fila de novo (repetir com ela já na fila devolve a mesma)

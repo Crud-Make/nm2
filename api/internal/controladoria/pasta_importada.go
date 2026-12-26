@@ -8,7 +8,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// CriarPastaImportada abre a pasta da tarefa do tipo Cliente do ClickUp com o nome original (spec 096, item 3).
+// CriarPastaImportada abre a pasta da tarefa do tipo Cliente do ClickUp com o nome original (spec 100, item 3).
 // Não cria com nome de menos de 2 palavras, com homônimo ou quando já há pasta do mesmo nome sem autorização;
 // nesses casos devolve cliente vazio e o motivo (sem o nome). Pasta já existente e autorizada volta como está.
 func CriarPastaImportada(ctx context.Context, b Transacional, tenant pgtype.UUID, a Autor, nome string) (pgtype.UUID, string, error) {

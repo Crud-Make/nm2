@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-// Docs do ClickUp pela API v3 (spec 096, itens 9 e 10). Endereços e formato pelas páginas oficiais:
+// Docs do ClickUp pela API v3 (spec 100, itens 9 e 10). Endereços e formato pelas páginas oficiais:
 // developer.clickup.com/reference/searchdocspublic (GET /api/v3/workspaces/{workspace_id}/docs, com docs, next_cursor
 // e parent {id, type}) e developer.clickup.com/reference/getdocpagespublic
 // (GET /api/v3/workspaces/{workspace_id}/docs/{doc_id}/pages, um array de páginas com subpáginas em pages; o conteúdo

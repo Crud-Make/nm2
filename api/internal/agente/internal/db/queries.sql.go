@@ -1440,7 +1440,7 @@ type InserirCacoAcaoFeitaParams struct {
 	ResponsavelAnterior pgtype.UUID
 }
 
-// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (096) e o responsável anterior para o Desfazer.
+// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (100) e o responsável anterior para o Desfazer.
 func (q *Queries) InserirCacoAcaoFeita(ctx context.Context, arg InserirCacoAcaoFeitaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, inserirCacoAcaoFeita,
 		arg.TenantID,

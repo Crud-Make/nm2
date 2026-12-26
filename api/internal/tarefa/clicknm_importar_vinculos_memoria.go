@@ -14,7 +14,7 @@ import (
 const maxNomeMemoria = 200
 
 // memorizarTarefa manda à memória do cliente o texto da tarefa (nome, lista, status, datas, descrição e comentários
-// com autor e data) e os anexos; só com indexar_no_caco e o cliente com processamento autorizado (spec 096, item 7).
+// com autor e data) e os anexos; só com indexar_no_caco e o cliente com processamento autorizado (spec 100, item 7).
 // Repetir gera nova versão da fonte, sem duplicar.
 func (e *execucao) memorizarTarefa(ctx context.Context, q *db.Queries, cliente pgtype.UUID, autor AutorPasta, t db.TarefasParaVincularRow, anexos []AnexoDaPasta) error {
 	ok, err := e.pasta.Autorizado(ctx, e.tenant, cliente)

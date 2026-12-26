@@ -1,4 +1,4 @@
-# 096 — Importação do ClickUp ligada à pasta do cliente
+# 100 — Importação do ClickUp ligada à pasta do cliente
 
 - **Status:** aprovada pelo Thiago (ordem de 02/12/2026); pedido de 21/12/2026
 - **Base:** spec 055-K (importador do ClickUp pela API, `importacoes` e `importacoes_mapa`), 077 (pasta do cliente

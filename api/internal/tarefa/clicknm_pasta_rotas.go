@@ -15,7 +15,7 @@ import (
 // corpoMaxPasta é o corpo-max de vincularTarefaAPasta no contrato.
 const corpoMaxPasta = 256
 
-// PastaHTTP serve vincularTarefaAPasta (spec 096, item 15).
+// PastaHTTP serve vincularTarefaAPasta (spec 100, item 15).
 type PastaHTTP struct {
 	Banco Transacional
 	Pasta PastaDoCliente

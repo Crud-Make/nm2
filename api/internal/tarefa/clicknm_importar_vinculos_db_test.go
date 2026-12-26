@@ -13,7 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
 )
 
-// Spec 096: a fase vinculos sobre as fixtures do clickupteste, com um falso da porta PastaDoCliente (a regra do CPF e
+// Spec 100: a fase vinculos sobre as fixtures do clickupteste, com um falso da porta PastaDoCliente (a regra do CPF e
 // do homônimo é da controladoria, testada lá; aqui se prova o que o tarefa faz com a resposta).
 
 type pastaFalsa struct {

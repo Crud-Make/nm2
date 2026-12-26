@@ -9,9 +9,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// Spec 096, itens 1 a 5 e 19, contra o Postgres.
+// Spec 100, itens 1 a 5 e 19, contra o Postgres.
 
-func pasta096(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome, cpf string, autorizado bool) pgtype.UUID {
+func pasta100(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome, cpf string, autorizado bool) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO clientes (tenant_id, nome, cpf_cnpj, processamento_autorizado)
@@ -21,7 +21,7 @@ func pasta096(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome, cpf st
 	return id
 }
 
-func midia096(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, hash string) pgtype.UUID {
+func midia100(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, hash string) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID
 	if err := pool.QueryRow(t.Context(), `INSERT INTO midias (tenant_id, mime, tamanho, sha256, estado, nome_arquivo)
@@ -31,7 +31,7 @@ func midia096(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, hash string)
 	return id
 }
 
-func identificar096(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, c CandidatoImportado) Identificacao {
+func identificar100(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, c CandidatoImportado) Identificacao {
 	t.Helper()
 	r, err := IdentificarCliente(t.Context(), pool, tenant, c)
 	if err != nil {
@@ -40,45 +40,45 @@ func identificar096(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, c Cand
 	return r
 }
 
-func TestImportados096_Identificar(t *testing.T) {
+func TestImportados100_Identificar(t *testing.T) {
 	pool := testebanco.Pool(t)
 	tenant, outro := novoTenant(t, pool), novoTenant(t, pool)
-	ana := pasta096(t, pool, tenant, "Ana Maria Souza", "529.982.247-25", true)
-	bia := pasta096(t, pool, tenant, "Beatriz Lima", "", true)
-	pasta096(t, pool, tenant, "José da Silva", "", true)
-	pasta096(t, pool, tenant, "Jose  da SILVA", "", true)
-	pasta096(t, pool, tenant, "Carla Nunes", "", false)
-	pasta096(t, pool, outro, "Davi Rocha", "", true)
+	ana := pasta100(t, pool, tenant, "Ana Maria Souza", "529.982.247-25", true)
+	bia := pasta100(t, pool, tenant, "Beatriz Lima", "", true)
+	pasta100(t, pool, tenant, "José da Silva", "", true)
+	pasta100(t, pool, tenant, "Jose  da SILVA", "", true)
+	pasta100(t, pool, tenant, "Carla Nunes", "", false)
+	pasta100(t, pool, outro, "Davi Rocha", "", true)
 
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "Revisão", Textos: []string{"CPF 52998224725 no contrato"}}); r.ClienteID != ana || r.Regra != "documento" {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "Revisão", Textos: []string{"CPF 52998224725 no contrato"}}); r.ClienteID != ana || r.Regra != "documento" {
 		t.Fatalf("CPF válido não ligou: %+v", r)
 	}
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "Revisão 529.982.247-26"}); r.ClienteID.Valid || r.Motivo != "nenhum cliente" {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "Revisão 529.982.247-26"}); r.ClienteID.Valid || r.Motivo != "nenhum cliente" {
 		t.Fatalf("CPF com dígito errado ligou: %+v", r)
 	}
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "josé da silva"}); r.ClienteID.Valid || r.Candidatos != 2 || r.Motivo != "2 clientes com o mesmo nome" {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "josé da silva"}); r.ClienteID.Valid || r.Candidatos != 2 || r.Motivo != "2 clientes com o mesmo nome" {
 		t.Fatalf("homônimo ligou: %+v", r)
 	}
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "Beatriz Lima", Textos: []string{"529.982.247-25"}}); r.ClienteID.Valid || r.Motivo != "documento e nome apontam clientes diferentes" {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "Beatriz Lima", Textos: []string{"529.982.247-25"}}); r.ClienteID.Valid || r.Motivo != "documento e nome apontam clientes diferentes" {
 		t.Fatalf("documento e nome divergentes ligaram: %+v", r)
 	}
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "Petição", NomeLista: "BEATRIZ  LIMA"}); r.ClienteID != bia || r.Regra != "nomeLista" {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "Petição", NomeLista: "BEATRIZ  LIMA"}); r.ClienteID != bia || r.Regra != "nomeLista" {
 		t.Fatalf("nome da lista não ligou: %+v", r)
 	}
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "Carla Nunes"}); r.ClienteID.Valid {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "Carla Nunes"}); r.ClienteID.Valid {
 		t.Fatalf("cliente sem processamento autorizado ligou: %+v", r)
 	}
-	if r := identificar096(t, pool, tenant, CandidatoImportado{NomeTarefa: "Davi Rocha"}); r.ClienteID.Valid {
+	if r := identificar100(t, pool, tenant, CandidatoImportado{NomeTarefa: "Davi Rocha"}); r.ClienteID.Valid {
 		t.Fatalf("ligou a pasta de outro escritório: %+v", r)
 	}
 }
 
-func TestImportados096_AnexarNaoDuplica(t *testing.T) {
+func TestImportados100_AnexarNaoDuplica(t *testing.T) {
 	pool := testebanco.Pool(t)
 	tenant := novoTenant(t, pool)
-	ana := pasta096(t, pool, tenant, "Ana Maria Souza", "", true)
-	travada := pasta096(t, pool, tenant, "Carla Nunes", "", false)
-	m1, m2, m3 := midia096(t, pool, tenant, "h1"), midia096(t, pool, tenant, "h1"), midia096(t, pool, tenant, "h2")
+	ana := pasta100(t, pool, tenant, "Ana Maria Souza", "", true)
+	travada := pasta100(t, pool, tenant, "Carla Nunes", "", false)
+	m1, m2, m3 := midia100(t, pool, tenant, "h1"), midia100(t, pool, tenant, "h1"), midia100(t, pool, tenant, "h2")
 	midias := []MidiaImportada{{m1, "Procuração.pdf"}, {m2, "Procuração cópia.pdf"}, {m3, ""}}
 
 	if n, err := AnexarImportados(t.Context(), pool, tenant, travada, Autor{}, midias); err != nil || n != 0 {
@@ -101,11 +101,11 @@ func TestImportados096_AnexarNaoDuplica(t *testing.T) {
 	}
 }
 
-func TestImportados096_PastaImportada(t *testing.T) {
+func TestImportados100_PastaImportada(t *testing.T) {
 	pool := testebanco.Pool(t)
 	tenant := novoTenant(t, pool)
-	pasta096(t, pool, tenant, "José da Silva", "", true)
-	pasta096(t, pool, tenant, "Jose da Silva", "", true)
+	pasta100(t, pool, tenant, "José da Silva", "", true)
+	pasta100(t, pool, tenant, "Jose da Silva", "", true)
 
 	if id, motivo, err := CriarPastaImportada(t.Context(), pool, tenant, Autor{}, "José  da Silva"); err != nil || id.Valid || motivo == "" {
 		t.Fatalf("homônimo criou pasta: %v %q %v", id, motivo, err)

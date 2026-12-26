@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// PastaDoCliente é a porta da spec 096 para a pasta do cliente: quem decide o cliente e grava na pasta é a
+// PastaDoCliente é a porta da spec 100 para a pasta do cliente: quem decide o cliente e grava na pasta é a
 // controladoria, ligada em cmd/nm. O tarefa só lê as próprias tabelas e grava tarefas.cliente_id.
 type PastaDoCliente interface {
 	// Identificar procura o cliente pelo documento, pelo nome da tarefa e pelo nome da lista; dúvida volta sem cliente,

@@ -13,11 +13,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-// VincularTarefaAPasta é o x-agente de vincularTarefaAPasta (spec 096, item D): só liga ao cliente que a pessoa disse.
+// VincularTarefaAPasta é o x-agente de vincularTarefaAPasta (spec 100, item D): só liga ao cliente que a pessoa disse.
 var VincularTarefaAPasta = ia.Ferramenta{
 	Nivel:     3,
 	Nome:      "vincular_tarefa_a_pasta",
-	Descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 096)",
+	Descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 100)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tarefaId","clienteId"],"properties":{
 		"tarefaId":{"type":"string","format":"uuid"},"clienteId":{"type":"string","format":"uuid"}}}`),
 }

@@ -19,7 +19,7 @@ import (
 type corpoImportacao struct {
 	Token       string `json:"token"`
 	WorkspaceID string `json:"workspaceId"`
-	// IndexarNoCaco manda histórico e anexos à memória do Caco (spec 096, item 7); padrão false.
+	// IndexarNoCaco manda histórico e anexos à memória do Caco (spec 100, item 7); padrão false.
 	IndexarNoCaco bool `json:"indexarNoCaco"`
 }
 

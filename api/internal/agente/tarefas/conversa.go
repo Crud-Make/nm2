@@ -42,7 +42,7 @@ func NovaConversa(pool *pgxpool.Pool, d tarefa.Donos, e Equipe, lig *ligacao.Ser
 	return &Conversa{pool: pool, donos: d, equipe: e, ligacoes: lig, modelo: m}
 }
 
-// ComPasta liga a porta da pasta do cliente (spec 096) para vincular_tarefa_a_pasta; sem ela, a ferramenta recusa.
+// ComPasta liga a porta da pasta do cliente (spec 100) para vincular_tarefa_a_pasta; sem ela, a ferramenta recusa.
 func (c *Conversa) ComPasta(p tarefa.PastaDoCliente) *Conversa {
 	c.pasta = p
 	return c

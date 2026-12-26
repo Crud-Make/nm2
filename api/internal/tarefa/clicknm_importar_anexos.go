@@ -16,7 +16,7 @@ import (
 // Anexos da tarefa importada (spec 055-K): copiados para midias, até 100 MB cada (o limite de midias); o maior e o de endereço recusado vão
 // para o relatório. O que já está no mapa não é baixado de novo.
 
-// motivoAnexoGrande é o motivo da falha do anexo acima do limite; a tela abre a tarefa no ClickUp (spec 096, item 14).
+// motivoAnexoGrande é o motivo da falha do anexo acima do limite; a tela abre a tarefa no ClickUp (spec 100, item 14).
 const motivoAnexoGrande = "anexo acima de 100 MB"
 
 // anexoBaixado é o anexo do ClickUp já lido, pronto para gravar.

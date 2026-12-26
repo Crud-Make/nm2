@@ -3452,7 +3452,7 @@ WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS
                   AND r.usuario_id = sqlc.narg(usuario_id)::uuid))
 ORDER BY t.criada_em, t.id;
 
--- Spec 096. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
+-- Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
 
 -- name: TarefasParaVincular :many
 -- As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
@@ -3479,12 +3479,12 @@ LIMIT @limite;
 SELECT cliente_id FROM tarefas WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: LigarTarefaAoCliente :execrows
--- Nunca sobrescreve: só a tarefa ainda sem cliente (spec 096, item 4).
+-- Nunca sobrescreve: só a tarefa ainda sem cliente (spec 100, item 4).
 UPDATE tarefas SET cliente_id = @cliente_id, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND cliente_id IS NULL;
 
 -- name: LigarSubtarefasAoCliente :many
--- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 096, itens 1.4 e 15).
+-- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15).
 WITH RECURSIVE sub AS (
     SELECT s.id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.tarefa_pai_id = @tarefa_id
     UNION
@@ -3514,7 +3514,7 @@ WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefa_ids::uuid[])
 ORDER BY criado_em, id;
 
 -- name: ComentariosParaMemoria :many
--- Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 096, item 7).
+-- Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 100, item 7).
 SELECT c.texto, c.criado_em, coalesce(u.nome, '')::text AS autor
 FROM tarefas_comentarios c
 LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.autor_id
@@ -3522,13 +3522,13 @@ WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
 ORDER BY c.criado_em, c.id
 LIMIT 500;
 -- name: MapaDatadoDosExternos :many
--- O mapa de um lote de ids externos com a hora da última gravação (spec 096, item 12): a página de Doc que o ClickUp
+-- O mapa de um lote de ids externos com a hora da última gravação (spec 100, item 12): a página de Doc que o ClickUp
 -- não mudou desde então não é gravada de novo.
 SELECT id_externo, id_interno, atualizado_em FROM importacoes_mapa
 WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
 
 -- name: ClientesDoLugarImportado :many
--- Os clientes distintos ligados às tarefas de um lugar já importado (spec 096, item 11): a própria tarefa, as tarefas
+-- Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa, as tarefas
 -- da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
 SELECT DISTINCT t.cliente_id::uuid AS cliente_id
 FROM tarefas t

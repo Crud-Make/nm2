@@ -66,7 +66,7 @@ func NovoImportadorClickUp(b Transacional, arq Arquivos, c *cifra.Cifra, cliente
 	}}
 }
 
-// ComPasta liga a porta da pasta do cliente (spec 096); sem ela a fase vinculos não liga nada.
+// ComPasta liga a porta da pasta do cliente (spec 100); sem ela a fase vinculos não liga nada.
 func (i *ImportadorClickUp) ComPasta(p PastaDoCliente) *ImportadorClickUp {
 	i.pasta = p
 	return i

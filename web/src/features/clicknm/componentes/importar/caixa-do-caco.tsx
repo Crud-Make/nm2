@@ -4,7 +4,7 @@ interface Props {
   aoMudar: (v: boolean) => void;
 }
 
-// desmarcada por padrão: dado de cliente só vai ao serviço externo com autorização (spec 096, item 7)
+// desmarcada por padrão: dado de cliente só vai ao serviço externo com autorização (spec 100, item 7)
 export function CaixaDoCaco(p: Props) {
   const ajuda = `${p.id}-ajuda`;
   return (

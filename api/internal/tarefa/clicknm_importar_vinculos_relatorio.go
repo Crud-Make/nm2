@@ -1,6 +1,6 @@
 package tarefa
 
-// Regras da fase vinculos (VinculosImportacao.porRegra do contrato, spec 096).
+// Regras da fase vinculos (VinculosImportacao.porRegra do contrato, spec 100).
 const (
 	regraDocumento   = "documento"
 	regraNomeTarefa  = "nomeTarefa"

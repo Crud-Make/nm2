@@ -14,7 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-// pastaDoCliente liga a porta tarefa.PastaDoCliente (spec 096) à controladoria, e a memória do Caco ao conhecimento.
+// pastaDoCliente liga a porta tarefa.PastaDoCliente (spec 100) à controladoria, e a memória do Caco ao conhecimento.
 type pastaDoCliente struct {
 	pool   *pgxpool.Pool
 	midias *midia.Modulo
@@ -72,7 +72,7 @@ func (p pastaDoCliente) Memorizar(ctx context.Context, tenant pgtype.UUID, a tar
 	return err
 }
 
-// importadorClickUp é o worker tarefa.importar_clickup com a porta da pasta do cliente ligada (spec 055-K e 096).
+// importadorClickUp é o worker tarefa.importar_clickup com a porta da pasta do cliente ligada (spec 055-K e 100).
 func importadorClickUp(pool *pgxpool.Pool, e envio, m modulos) *tarefa.ImportadorClickUp {
 	return tarefa.NovoImportadorClickUp(pool, e.midias, e.cifra, clienteClickUp).
 		ComPasta(pastaDoCliente{pool: pool, midias: e.midias, base: m.base})

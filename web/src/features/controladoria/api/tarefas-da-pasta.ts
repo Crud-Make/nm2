@@ -5,7 +5,7 @@ import { exigir } from "@/api/erro";
 
 import type { Tarefa } from "./abas";
 
-// todas as tarefas do cliente, com ou sem prazo, 50 por página até acabar (spec 096, "O que a pessoa vê")
+// todas as tarefas do cliente, com ou sem prazo, 50 por página até acabar (spec 100, "O que a pessoa vê")
 export function useTodasAsTarefasDaPasta(pastaId: string) {
   return useInfiniteQuery({
     queryKey: ["controladoria", "tarefas", pastaId, "todas"],

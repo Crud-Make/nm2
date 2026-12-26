@@ -17,7 +17,7 @@ const STATUS: Record<Tarefa["status"], string> = {
   concluida: "Concluída",
 };
 
-// aba Tarefas (spec 096): todas as tarefas do cliente, inclusive as importadas do ClickUp sem prazo
+// aba Tarefas (spec 100): todas as tarefas do cliente, inclusive as importadas do ClickUp sem prazo
 export function AbaTarefas({ pastaId }: { pastaId: string }) {
   const consulta = useTodasAsTarefasDaPasta(pastaId);
   if (consulta.isPending) {

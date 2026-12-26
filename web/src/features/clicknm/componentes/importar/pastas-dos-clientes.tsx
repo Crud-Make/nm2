@@ -2,7 +2,7 @@ import type { Vinculos } from "../../api/importacoes";
 
 const LINHA = "h-7 border-b last:border-b-0";
 
-// o que a fase vinculos ligou às pastas e o que ficou em dúvida (spec 096)
+// o que a fase vinculos ligou às pastas e o que ficou em dúvida (spec 100)
 export function PastasDosClientes({ vinculos: v }: { vinculos: Vinculos }) {
   const r = v.porRegra;
   const linhas: [string, number][] = [

@@ -14,7 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Fase "docs" (spec 096, parte B): cada passo lê as páginas de um Doc do ClickUp (API v3, em markdown), guarda cada
+// Fase "docs" (spec 100, parte B): cada passo lê as páginas de um Doc do ClickUp (API v3, em markdown), guarda cada
 // uma como .md em midias e no mapa (doc e pagina_doc) e, se o pai do Doc (tarefa, lista ou pasta) tem um cliente só,
 // põe as páginas na pasta dele; o resto conta como "doc sem cliente". O cursor guarda o cursor da busca de Docs e o
 // último Doc feito naquela página da busca. Chamadas ao ClickUp e à porta da pasta ficam fora da transação.

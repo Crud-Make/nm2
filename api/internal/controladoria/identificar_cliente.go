@@ -9,7 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// CandidatoImportado é a tarefa importada que procura a pasta (spec 096, item 1). Textos: descrição e campos de texto.
+// CandidatoImportado é a tarefa importada que procura a pasta (spec 100, item 1). Textos: descrição e campos de texto.
 type CandidatoImportado struct {
 	NomeTarefa, NomeLista string
 	Textos                []string
@@ -23,7 +23,7 @@ type Identificacao struct {
 	Candidatos int
 }
 
-// candidatosPasta: só pastas ativas e com processamento autorizado entram (spec 096, itens 1 e 19).
+// candidatosPasta: só pastas ativas e com processamento autorizado entram (spec 100, itens 1 e 19).
 const candidatosPasta = `SELECT id FROM clientes WHERE tenant_id = $1 AND arquivado_em IS NULL AND processamento_autorizado AND `
 
 var (

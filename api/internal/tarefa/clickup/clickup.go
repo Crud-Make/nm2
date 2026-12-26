@@ -17,7 +17,7 @@ const BaseOficial = "https://api.clickup.com/api/v2"
 const (
 	timeoutPedido = 30 * time.Second
 	maxJSON       = 32 << 20
-	// MaxAnexo é o maior anexo que BaixarAnexo aceita: o limite de midias, 100 MB (spec 096, item 13).
+	// MaxAnexo é o maior anexo que BaixarAnexo aceita: o limite de midias, 100 MB (spec 100, item 13).
 	MaxAnexo = midia.MaximoUpload
 )
 

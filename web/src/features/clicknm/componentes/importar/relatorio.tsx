@@ -117,7 +117,7 @@ function PessoasSemPar({ pessoas }: { pessoas: DadosDoRelatorio["pessoasSemPar"]
   );
 }
 
-// anexo grande não baixado: a pessoa abre a tarefa no ClickUp (spec 096, item 14)
+// anexo grande não baixado: a pessoa abre a tarefa no ClickUp (spec 100, item 14)
 function NoClickUp({ falha: f }: { falha: FalhaImportacao }) {
   return (
     <>

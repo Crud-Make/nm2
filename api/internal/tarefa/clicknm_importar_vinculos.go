@@ -10,7 +10,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Fase vinculos (spec 096, itens 1 a 8): liga as tarefas importadas do ClickUp à pasta do cliente. Quem acha o cliente
+// Fase vinculos (spec 100, itens 1 a 8): liga as tarefas importadas do ClickUp à pasta do cliente. Quem acha o cliente
 // e grava na pasta é a controladoria, pela porta PastaDoCliente; aqui só se grava tarefas.cliente_id, e nunca por cima
 // de um vínculo. Percorre o mapa do escritório inteiro (não só esta importação), 25 tarefas por passo, com o cursor.
 
@@ -130,7 +130,7 @@ func (e *execucao) semCandidato(ctx context.Context, q *db.Queries, t db.Tarefas
 	return cliente, regraPastaCriada, "", nil
 }
 
-// tipoCliente: o tipo de tarefa importado do ClickUp chamado Cliente ou Client (spec 096, item 3).
+// tipoCliente: o tipo de tarefa importado do ClickUp chamado Cliente ou Client (spec 100, item 3).
 func tipoCliente(nome string) bool {
 	n := strings.TrimSpace(nome)
 	return strings.EqualFold(n, "cliente") || strings.EqualFold(n, "client")

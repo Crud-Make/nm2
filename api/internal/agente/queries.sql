@@ -789,7 +789,7 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 SELECT id FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
 
 -- name: InserirCacoAcaoFeita :one
--- Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (096) e o responsável anterior para o Desfazer.
+-- Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (100) e o responsável anterior para o Desfazer.
 INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo, criado_id, cliente_id, responsavel_anterior)
 VALUES (sqlc.arg(tenant_id), uuidv7(), sqlc.arg(tipo), sqlc.arg(alvo), 'chat:' || uuidv7()::text, sqlc.arg(resumo),
         sqlc.narg(criado_id), sqlc.narg(cliente_id), sqlc.narg(responsavel_anterior))

@@ -10,7 +10,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// Spec 096, item D: o Desfazer de vincular_tarefa_a_pasta solta a tarefa e a subtarefa daquele cliente.
+// Spec 100, item D: o Desfazer de vincular_tarefa_a_pasta solta a tarefa e a subtarefa daquele cliente.
 func TestCacoDesfazer_VincularTarefaAPasta(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()

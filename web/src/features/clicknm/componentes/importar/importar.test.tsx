@@ -281,7 +281,7 @@ describe("acompanhar a importação do ClickUp", () => {
   });
 });
 
-describe("importação ligada às pastas dos clientes (spec 096)", () => {
+describe("importação ligada às pastas dos clientes (spec 100)", () => {
   it("marcar a memória do Caco manda indexarNoCaco true", async () => {
     const corpos: unknown[] = [];
     montar([

@@ -14,10 +14,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// EventoVinculadaPasta diz que a tarefa (e as subtarefas sem cliente) foi ligada à pasta do cliente (spec 096, item 15).
+// EventoVinculadaPasta diz que a tarefa (e as subtarefas sem cliente) foi ligada à pasta do cliente (spec 100, item 15).
 var EventoVinculadaPasta = eventos.Declarar("tarefa.vinculada_pasta.v1")
 
-// Recusas de vincularTarefaAPasta (spec 096, item 15).
+// Recusas de vincularTarefaAPasta (spec 100, item 15).
 var (
 	ErrTarefaDeOutroCliente  = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "A tarefa já é de outro cliente"}
 	ErrClienteSemAutorizacao = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity,

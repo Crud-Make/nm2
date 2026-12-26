@@ -50,7 +50,7 @@ function montar(paginas: Record<string, { itens: Tarefa[]; total: number }>) {
   return pedidas;
 }
 
-describe("aba Tarefas da pasta (spec 096)", () => {
+describe("aba Tarefas da pasta (spec 100)", () => {
   it("lista as tarefas sem prazo, com a subtarefa sob a pai", async () => {
     montar({
       "1": {

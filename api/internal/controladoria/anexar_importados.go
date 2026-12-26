@@ -27,7 +27,7 @@ JOIN midias m ON m.tenant_id = $1 AND m.id = e.midia_id AND m.estado = 'disponiv
 ORDER BY m.sha256, m.id
 ON CONFLICT DO NOTHING`
 
-// AnexarImportados põe na pasta os anexos importados (spec 096, item 5) e registra no histórico quantos entraram.
+// AnexarImportados põe na pasta os anexos importados (spec 100, item 5) e registra no histórico quantos entraram.
 // Pasta arquivada, alheia ou sem processamento autorizado não recebe nada (devolve 0).
 func AnexarImportados(ctx context.Context, b Transacional, tenant, cliente pgtype.UUID, a Autor, midias []MidiaImportada) (int, error) {
 	if len(midias) == 0 {
@@ -59,7 +59,7 @@ func AnexarImportados(ctx context.Context, b Transacional, tenant, cliente pgtyp
 	return novos, nil
 }
 
-// ClienteAutorizado diz se a pasta é do escritório, está ativa e tem processamento autorizado (spec 096, item 19).
+// ClienteAutorizado diz se a pasta é do escritório, está ativa e tem processamento autorizado (spec 100, item 19).
 func ClienteAutorizado(ctx context.Context, b Banco, tenant, cliente pgtype.UUID) (bool, error) {
 	var ok bool
 	err := b.QueryRow(ctx, `SELECT processamento_autorizado FROM clientes

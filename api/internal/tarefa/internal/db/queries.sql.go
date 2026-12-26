@@ -2701,7 +2701,7 @@ type ClientesDoLugarImportadoParams struct {
 	PastaID  pgtype.UUID
 }
 
-// Os clientes distintos ligados às tarefas de um lugar já importado (spec 096, item 11): a própria tarefa, as tarefas
+// Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa, as tarefas
 // da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
 func (q *Queries) ClientesDoLugarImportado(ctx context.Context, arg ClientesDoLugarImportadoParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, clientesDoLugarImportado,
@@ -2968,7 +2968,7 @@ type ComentariosParaMemoriaRow struct {
 	Autor    string
 }
 
-// Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 096, item 7).
+// Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 100, item 7).
 func (q *Queries) ComentariosParaMemoria(ctx context.Context, arg ComentariosParaMemoriaParams) ([]ComentariosParaMemoriaRow, error) {
 	rows, err := q.db.Query(ctx, comentariosParaMemoria, arg.TenantID, arg.TarefaID)
 	if err != nil {
@@ -8315,7 +8315,7 @@ type LigarSubtarefasAoClienteParams struct {
 	TarefaID  pgtype.UUID
 }
 
-// As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 096, itens 1.4 e 15).
+// As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15).
 func (q *Queries) LigarSubtarefasAoCliente(ctx context.Context, arg LigarSubtarefasAoClienteParams) ([]pgtype.UUID, error) {
 	rows, err := q.db.Query(ctx, ligarSubtarefasAoCliente, arg.ClienteID, arg.TenantID, arg.TarefaID)
 	if err != nil {
@@ -8347,7 +8347,7 @@ type LigarTarefaAoClienteParams struct {
 	ID        pgtype.UUID
 }
 
-// Nunca sobrescreve: só a tarefa ainda sem cliente (spec 096, item 4).
+// Nunca sobrescreve: só a tarefa ainda sem cliente (spec 100, item 4).
 func (q *Queries) LigarTarefaAoCliente(ctx context.Context, arg LigarTarefaAoClienteParams) (int64, error) {
 	result, err := q.db.Exec(ctx, ligarTarefaAoCliente, arg.ClienteID, arg.TenantID, arg.ID)
 	if err != nil {
@@ -9754,7 +9754,7 @@ type MapaDatadoDosExternosRow struct {
 	AtualizadoEm pgtype.Timestamptz
 }
 
-// O mapa de um lote de ids externos com a hora da última gravação (spec 096, item 12): a página de Doc que o ClickUp
+// O mapa de um lote de ids externos com a hora da última gravação (spec 100, item 12): a página de Doc que o ClickUp
 // não mudou desde então não é gravada de novo.
 func (q *Queries) MapaDatadoDosExternos(ctx context.Context, arg MapaDatadoDosExternosParams) ([]MapaDatadoDosExternosRow, error) {
 	rows, err := q.db.Query(ctx, mapaDatadoDosExternos,
@@ -12301,7 +12301,7 @@ type TarefasParaVincularRow struct {
 	Campos      []string
 }
 
-// Spec 096. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
+// Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
 // As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
 // o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
 func (q *Queries) TarefasParaVincular(ctx context.Context, arg TarefasParaVincularParams) ([]TarefasParaVincularRow, error) {

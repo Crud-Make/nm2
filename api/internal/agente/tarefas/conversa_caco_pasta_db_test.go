@@ -79,7 +79,7 @@ func autorizar(t *testing.T, pool *pgxpool.Pool, cliente pgtype.UUID, sim bool) 
 	}
 }
 
-// Spec 096, item D: cliente sem processamento autorizado volta como recusa ao Caco, sem ligar nem gravar ação.
+// Spec 100, item D: cliente sem processamento autorizado volta como recusa ao Caco, sem ligar nem gravar ação.
 func TestConversa_VincularTarefaAPasta_SemAutorizacao(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoCenarioPasta(t, pool)
@@ -90,7 +90,7 @@ func TestConversa_VincularTarefaAPasta_SemAutorizacao(t *testing.T) {
 	}
 }
 
-// Spec 096, item D: o Caco liga a tarefa (com a subtarefa) ao cliente dito e grava a ação com o cliente; repetir não
+// Spec 100, item D: o Caco liga a tarefa (com a subtarefa) ao cliente dito e grava a ação com o cliente; repetir não
 // grava outra; a tarefa já do cliente não troca para outro.
 func TestConversa_VincularTarefaAPasta(t *testing.T) {
 	pool := testebanco.Pool(t)

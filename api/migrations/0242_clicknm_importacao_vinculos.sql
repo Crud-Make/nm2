@@ -1,6 +1,6 @@
--- Spec 096 ("Dados"). Dono: tarefa. A importação do ClickUp liga as tarefas à pasta do cliente (fase vinculos) e traz
+-- Spec 100 ("Dados"). Dono: tarefa. A importação do ClickUp liga as tarefas à pasta do cliente (fase vinculos) e traz
 -- os Docs (fase docs). indexar_no_caco: a cópia do histórico e dos anexos para a memória do Caco, desligada por padrão
--- (sigilo, spec 096 item 7). importacoes_mapa: o CHECK de tipo ganha doc e pagina_doc, NOT VALID e validado em
+-- (sigilo, spec 100 item 7). importacoes_mapa: o CHECK de tipo ganha doc e pagina_doc, NOT VALID e validado em
 -- seguida, sem o lock exclusivo durante a varredura (sql-altertable.md:162 e :180), como na 0144. A fase vive no
 -- cursor (jsonb) sem CHECK, então não muda.
 
