@@ -2,9 +2,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse, type HttpHandler } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { Pasta } from "../api/pasta";
+import { abaDaBusca } from "./mais-detalhes";
 import { TelaDaPasta } from "./tela-da-pasta";
 
 const servidor = setupServer();
@@ -49,7 +50,7 @@ const abrirDetalhes = async () => {
   await screen.findByRole("tablist");
 };
 
-function montar(handlers: HttpHandler[]) {
+function montar(handlers: HttpHandler[], aba?: string) {
   servidor.use(...handlers, ...daVisao);
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -61,6 +62,7 @@ function montar(handlers: HttpHandler[]) {
         gestor={false}
         caco={() => null}
         id={ID}
+        aba={aba}
         ligacoes={() => null}
         minutas={({ contatoId }) => <p>minutas de {contatoId}</p>}
         escanear={() => null}
@@ -216,5 +218,20 @@ describe("gravação da pasta", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Concluído" }));
     await waitFor(() => expect(corpos).toEqual([{ status: "concluido" }]));
+  });
+});
+
+describe("pasta aberta pelo painel (spec 096)", () => {
+  it("?aba=barema abre a pasta já no barema e rola até as abas", async () => {
+    const rolar = vi.fn();
+    Element.prototype.scrollIntoView = rolar;
+    montar([verPasta(exemplo())], "barema");
+    const aba = await screen.findByRole("tab", { name: "Barema" });
+    expect(aba.getAttribute("aria-selected")).toBe("true");
+    expect(screen.getByRole("tabpanel", { name: "Barema" })).toBeTruthy();
+    expect(rolar).toHaveBeenCalled();
+    expect(abaDaBusca("pendencias")).toBe("Pendências");
+    expect(abaDaBusca("producao-juridica")).toBe("Produção Jurídica");
+    expect(abaDaBusca("qualquer")).toBeNull();
   });
 });

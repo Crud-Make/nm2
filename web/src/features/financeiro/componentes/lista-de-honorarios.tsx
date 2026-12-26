@@ -25,7 +25,7 @@ export function ListaDeHonorarios({
   const total = lista.data?.pages.at(-1)?.total;
   const [novo, setNovo] = useState(false);
   return (
-    <section className="flex flex-col gap-4 rounded-lg border bg-card p-4">
+    <section className="flex flex-col gap-2 rounded-md border bg-card p-3">
       <Cabecalho
         texto={texto}
         aoBuscar={setTexto}
@@ -67,18 +67,18 @@ function Cabecalho({
   aoNovo: () => void;
 }) {
   return (
-    <div className="flex flex-wrap items-start gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20 ring-inset">
+    <div className="flex flex-wrap items-center gap-2">
+      <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary ring-1 ring-primary/20 ring-inset">
         <Icone nome="contrato" />
       </span>
       <div className="min-w-0 flex-1">
         <h2 className="text-sm leading-tight font-semibold">Honorários</h2>
-        <p className="mt-0.5 text-xs text-muted-foreground">{sub}</p>
+        <p className="text-xs text-muted-foreground">{sub}</p>
       </div>
       <div className="relative w-full sm:w-64">
         <Icone
           nome="busca"
-          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+          className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
         />
         <Input
           type="search"
@@ -86,10 +86,10 @@ function Cabecalho({
           placeholder="Buscar cliente..."
           value={texto}
           onChange={(evento) => aoBuscar(evento.target.value)}
-          className="h-9 pl-9"
+          className="h-8 pl-8 text-[13px]"
         />
       </div>
-      <Button onClick={aoNovo} className="h-9">
+      <Button onClick={aoNovo} className="h-8 text-[13px]">
         Novo honorário
       </Button>
     </div>
@@ -134,11 +134,15 @@ function Corpo({
   if (itens.length === 0) return <SemResultado />;
   return (
     <div className="flex flex-col gap-2">
-      {itens.map((h) => (
-        <CartaoDoHonorario key={h.id} honorario={h} admin={admin} destaque={parcela} />
-      ))}
+      <ul className="divide-y overflow-hidden rounded-md border">
+        {itens.map((h) => (
+          <li key={h.id}>
+            <CartaoDoHonorario honorario={h} admin={admin} destaque={parcela} />
+          </li>
+        ))}
+      </ul>
       {temMais && (
-        <Button variante="contorno" onClick={aoMais} disabled={carregandoMais}>
+        <Button variante="contorno" className="h-8 text-[13px]" onClick={aoMais} disabled={carregandoMais}>
           {carregandoMais ? "Carregando..." : "Ver mais contratos"}
         </Button>
       )}
@@ -166,9 +170,9 @@ function Esqueletos() {
   return (
     <Carregando rotulo="Carregando honorários">
       <div className="flex flex-col gap-2">
-        <Esqueleto className="h-16" />
-        <Esqueleto className="h-16" />
-        <Esqueleto className="h-16" />
+        <Esqueleto className="h-10" />
+        <Esqueleto className="h-10" />
+        <Esqueleto className="h-10" />
       </div>
     </Carregando>
   );

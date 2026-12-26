@@ -57,7 +57,7 @@ function Botoes({ b, fim = false }: { b: Baixar; fim?: boolean }) {
 export function ResultadoDoPreparo({ a, p }: { a: AudienciaDaLista; p: PreparoDaAudiencia }) {
   const b = useBaixar(a, p);
   return (
-    <article className="caco space-y-4 rounded-md border border-(--caco-borda) bg-(--caco-fundo) px-4 py-4">
+    <article className="caco space-y-3 rounded-md border border-(--caco-borda) bg-(--caco-fundo) p-3">
       <header className="flex flex-wrap items-center justify-between gap-3 border-b border-(--caco-borda) pb-3">
         <div>
           <p className="text-sm font-semibold text-(--caco-titulo)">Resultado do Caco</p>

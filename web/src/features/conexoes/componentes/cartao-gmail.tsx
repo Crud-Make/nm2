@@ -10,7 +10,7 @@ import {
   type ServicoGoogle,
 } from "../api/gmail";
 import { AcervoDoDrive, HistoricoSemDrive } from "./acervo-drive";
-import { COLUNAS } from "./cartao";
+import { COLUNAS, COMPACTO } from "./cartao";
 
 const NOMES: Record<ServicoGoogle, string> = {
   gmail: "Gmail",
@@ -43,9 +43,9 @@ export function CartaoGoogle(p: {
             ? "Caiu: conecte de novo"
             : "Conectado";
   return (
-    <section aria-label={nome} className="py-4">
+    <section aria-label={nome} className="py-2">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">{nome}</h2>
+        <h2 className="text-[13px] font-semibold">{nome}</h2>
         <p className="text-sm">{d?.endereco ?? "—"}</p>
         <p
           className={`text-sm ${d?.erro !== undefined ? "text-atencao" : "text-muted-foreground"}`}
@@ -57,6 +57,7 @@ export function CartaoGoogle(p: {
           {p.admin && d?.configurada === true &&
             (!d.conectada || d.erro !== undefined) && (
               <Button
+                className={COMPACTO}
                 disabled={conectar.isPending}
                 onClick={() => conectar.mutate()}
               >
@@ -66,6 +67,7 @@ export function CartaoGoogle(p: {
           {p.admin && d?.conectada === true && (
             <Button
               variante="contorno"
+              className={COMPACTO}
               disabled={desconectar.isPending}
               onClick={() => desconectar.mutate()}
             >

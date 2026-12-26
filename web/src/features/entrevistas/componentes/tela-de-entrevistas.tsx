@@ -18,10 +18,10 @@ export function TelaDeEntrevistas({ admin }: { admin: boolean }) {
   const aoMudar = (parcial: Partial<Filtros>) =>
     setFiltros((atual) => ({ ...atual, ...parcial, pagina: parcial.pagina ?? 1 }));
   return (
-    <main className="mx-auto h-full max-w-3xl space-y-6 overflow-y-auto p-4 md:px-8 md:py-6">
+    <main className="h-full max-w-4xl space-y-3 overflow-y-auto px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Entrevistas</h1>
+          <h1 className="text-xl font-semibold">Entrevistas</h1>
           <p className="text-sm text-muted-foreground">Cadastro de candidatos e entrevistas</p>
         </div>
         <Button onClick={() => setCadastrando(true)}>Cadastrar candidato</Button>

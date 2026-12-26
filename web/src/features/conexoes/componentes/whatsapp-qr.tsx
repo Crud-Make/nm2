@@ -2,21 +2,21 @@ import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useConectarEvolution, useDesconectarEvolution, useEvolution } from "../api/conexoes";
-import { COLUNAS } from "./cartao";
+import { COLUNAS, COMPACTO } from "./cartao";
 
 const TITULO = "WhatsApp (QR code)";
 
 // linha do WhatsApp não oficial (Evolution), logo abaixo do WhatsApp oficial
 export function WhatsappQr() {
   return (
-    <section aria-label={TITULO} className="py-4">
+    <section aria-label={TITULO} className="py-2">
       <div className={COLUNAS}>
-        <h2 className="font-semibold">{TITULO}</h2>
-        <p className="text-sm text-atencao md:col-span-4">
+        <h2 className="text-[13px] font-semibold">{TITULO}</h2>
+        <p className="text-xs text-atencao md:col-span-3">
           Conexão não oficial: a Meta pode bloquear o número.
         </p>
       </div>
-      <div className="mt-3">
+      <div className="mt-1.5">
         <Conteudo />
       </div>
     </section>
@@ -56,7 +56,7 @@ function Conteudo() {
   }
   if (estado === "pareando" && qrcode !== undefined) return <Qr qrCode={qrcode} />;
   return (
-    <Button disabled={conectar.isPending} onClick={() => conectar.mutate()}>
+    <Button className={COMPACTO} disabled={conectar.isPending} onClick={() => conectar.mutate()}>
       {conectar.isPending ? "Gerando QR code…" : estado === "desconectado" ? "Reconectar" : "Conectar"}
     </Button>
   );

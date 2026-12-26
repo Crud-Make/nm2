@@ -49,7 +49,7 @@ function Edicao({ processo, aoFechar }: { processo: Processo; aoFechar: () => vo
     );
   }
   return (
-    <form onSubmit={salvar} aria-label="Editar dados do processo" className="space-y-4">
+    <form onSubmit={salvar} aria-label="Editar dados do processo" className="space-y-3">
       <h3 className="text-sm font-semibold">Dados</h3>
       <CamposDoProcesso campos={campos} />
       <ErroDoFormulario

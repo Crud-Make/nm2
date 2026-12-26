@@ -45,11 +45,11 @@ function Filtro(p: { atual?: Situacao; aoEscolher: (situacao?: Situacao) => void
 function Vazio({ filtrado }: { filtrado: boolean }) {
   if (filtrado) {
     return (
-      <p className="rounded-lg border border-dashed p-4 text-sm">Nenhum conteúdo nesta situação.</p>
+      <p className="rounded-md border border-dashed p-3 text-sm">Nenhum conteúdo nesta situação.</p>
     );
   }
   return (
-    <div className="space-y-2 rounded-lg border border-dashed p-4">
+    <div className="space-y-1 rounded-md border border-dashed p-3">
       <p className="text-sm">Nenhum conteúdo anotado ainda.</p>
       <p className="text-xs text-muted-foreground">
         Aqui ficam as publicações informativas do escritório — o vídeo explicando quem tem direito à
@@ -65,8 +65,8 @@ function EsqueletoDaLista() {
   return (
     <Carregando rotulo="Carregando conteúdos">
       <div className="space-y-2">
-        <Esqueleto className="h-16 w-full" />
-        <Esqueleto className="h-16 w-full" />
+        <Esqueleto className="h-10 w-full" />
+        <Esqueleto className="h-10 w-full" />
       </div>
     </Carregando>
   );
@@ -176,7 +176,7 @@ function Cartoes(p: {
   aoMover: (id: string, para: Situacao) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col divide-y rounded-md border">
       {p.itens.map((conteudo) => (
         <CartaoConteudo
           key={conteudo.id}
@@ -219,14 +219,14 @@ function Corpo(p: ReturnType<typeof usePainel>) {
 export function PainelConteudo(p: { euId: string; admin: boolean }) {
   const estado = usePainel();
   return (
-    <section className="space-y-3 rounded-lg border bg-card p-4">
+    <section className="space-y-2 rounded-md border bg-card p-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold">Conteúdo</h2>
         <span className="text-xs text-muted-foreground">
           o que o escritório publica para informar
         </span>
         <Button
-          className="ml-auto h-9 w-9 rounded-full px-0"
+          className="ml-auto h-7 w-7 rounded-full px-0"
           aria-label="Anotar conteúdo"
           onClick={() => estado.setJanela({ tipo: "anotar" })}
         >

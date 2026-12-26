@@ -73,7 +73,7 @@ export function DoGoogleDrive({
           </p>
           <a
             href="/v1/minutas/drive/conectar"
-            className="inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
+            className="inline-flex h-8 items-center rounded-md border px-3 text-sm font-medium hover:bg-muted"
           >
             Conectar Google Drive
           </a>

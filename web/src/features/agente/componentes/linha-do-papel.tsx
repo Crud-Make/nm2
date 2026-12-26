@@ -19,10 +19,10 @@ export function LinhaDoPapel({ agente, admin, semLeitor }: Props) {
   return (
     <div className="flex flex-wrap items-start gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 basis-64">
-        <p id={idDoNome} className="font-medium">
+        <p id={idDoNome} className="text-sm font-semibold">
           {nome}
         </p>
-        <p className="text-sm text-muted-foreground">{funcao}</p>
+        <p className="text-xs text-muted-foreground">{funcao}</p>
         {travado && (
           <p className="mt-1 text-sm">
             Ligue antes o Leitor de movimentações: o aviso manda ao cliente o que ele leu.
@@ -30,7 +30,7 @@ export function LinhaDoPapel({ agente, admin, semLeitor }: Props) {
         )}
         <SituacaoDasVersoes agente={agente} />
       </div>
-      <div className="flex flex-col items-end gap-3">
+      <div className="flex flex-col items-end gap-1.5">
         {admin ? (
           <Interruptor agente={agente} idDoNome={idDoNome} travado={travado} />
         ) : (

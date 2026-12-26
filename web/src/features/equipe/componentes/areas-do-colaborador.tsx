@@ -23,8 +23,8 @@ export function AreasDoColaborador({ pessoa }: { pessoa: Colaborador }) {
     );
   }
   return (
-    <fieldset className="mt-2 space-y-1">
-      <legend className="text-xs text-muted-foreground">Áreas</legend>
+    <fieldset>
+      <legend className="sr-only">Áreas</legend>
       <div className="flex flex-wrap gap-x-3 gap-y-1">
         {AREAS.map(([area, rotulo]) => (
           <label key={area} className="flex items-center gap-1.5 text-xs">

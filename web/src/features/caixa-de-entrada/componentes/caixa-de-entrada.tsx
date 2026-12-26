@@ -82,7 +82,7 @@ function ColunaDaLista({
         escondidaNoCelular ? "hidden" : "flex",
       )}
     >
-      <header className="flex h-12 items-end border-b px-4">
+      <header className="flex h-10 items-end border-b px-3">
         <Abas
           ativa={filtros.aba}
           filtros={filtros}
@@ -98,7 +98,7 @@ function ColunaDaLista({
           A aba do link não existe; abrimos a Fila.
         </p>
       )}
-      <div className="px-4 py-3">
+      <div className="border-b px-3 py-2">
         <Filtros filtros={filtros} aoMudar={aoMudar} />
       </div>
       <div id={ID_DA_LISTA} role="tabpanel" className="min-h-0 flex-1">

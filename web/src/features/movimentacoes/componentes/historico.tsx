@@ -14,7 +14,7 @@ export function HistoricoDeCiencia(p: {
     return (
       <Carregando rotulo="Carregando o histórico">
         {Array.from({ length: 5 }, (_, i) => (
-          <div key={i} className="space-y-2 px-4 py-2.5">
+          <div key={i} className="space-y-1.5 px-3 py-2">
             <Esqueleto className="h-3.5 w-3/5" />
             <Esqueleto className="h-3 w-2/5" />
           </div>
@@ -36,7 +36,7 @@ export function HistoricoDeCiencia(p: {
       </EstadoVazio>
     );
   return (
-    <div className="overflow-hidden rounded-xl border bg-card">
+    <div className="overflow-hidden rounded-lg border bg-card">
       {itens.map((m) => (
         <LinhaDeCiencia
           key={m.id}
@@ -49,7 +49,7 @@ export function HistoricoDeCiencia(p: {
         <div className="p-2 text-center">
           <Button
             variante="fantasma"
-            className="h-8"
+            className="h-7 text-xs"
             disabled={consulta.isFetchingNextPage}
             onClick={() => void consulta.fetchNextPage()}
           >

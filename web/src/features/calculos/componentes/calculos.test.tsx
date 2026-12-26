@@ -13,13 +13,21 @@ beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
-function montar() {
+// a tela abre em Planilhas, que já busca o catálogo e os recentes
+const inicio = [
+  http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
+  http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
+];
+
+function montar(ferramenta?: string) {
+  servidor.use(...inicio);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
       <TelaDeCalculos />
     </QueryClientProvider>,
   );
+  if (ferramenta !== undefined) fireEvent.click(screen.getByRole("button", { name: ferramenta }));
 }
 
 const prazo: ResultadoDePrazo = {
@@ -67,8 +75,7 @@ const indices = http.get("*/v1/calculos/indices", () =>
 
 function abrirAtrasados() {
   servidor.use(indices);
-  montar();
-  fireEvent.click(screen.getByRole("tab", { name: "Previdenciário" }));
+  montar("Atrasados do INSS (tela anterior)");
   fireEvent.change(screen.getByLabelText("Início do benefício (DIB)"), {
     target: { value: "10032022" },
   });
@@ -79,24 +86,28 @@ function abrirAtrasados() {
 }
 
 describe("TelaDeCalculos", () => {
-  it("abre em Prazos e a aba Cível leva à planilha já no tipo do cível", async () => {
-    servidor.use(
-      http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDosTipos)),
-      http.get("*/v1/calculos", () => HttpResponse.json({ itens: [] })),
-    );
+  it("abre na primeira área da barra, a aba do Cível troca o tipo e o histórico abre ao lado", async () => {
     montar();
-    expect(screen.getByRole("tab", { name: "Prazos" }).getAttribute("aria-selected")).toBe("true");
-    fireEvent.click(screen.getByRole("tab", { name: "Família" }));
-    expect(screen.getByText(/Ainda não construído/)).toBeTruthy();
+    const [primeira] = await screen.findAllByRole("tab");
+    expect(primeira?.getAttribute("aria-selected")).toBe("true");
     fireEvent.click(screen.getByRole("tab", { name: "Cível" }));
-    expect(screen.queryByText(/Ainda não construído/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Abrir na planilha de cálculo" }));
     expect(
-      screen.getByRole("tab", { name: "Planilha de cálculo" }).getAttribute("aria-selected"),
-    ).toBe("true");
-    expect((await screen.findByLabelText<HTMLSelectElement>("Tipo de cálculo")).value).toBe(
-      "civel_atualizacao",
-    );
+      await screen.findByRole("heading", { name: /Parâmetros do cálculo — Cível/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Cível" }).getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(screen.getByRole("button", { name: "Histórico de cálculos" }));
+    expect(await screen.findByText("Nenhum cálculo feito ainda.")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: "Fechar o histórico" })[0]!);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("os links do cabeçalho abrem o prazo e voltam aos cálculos sem perder a área", async () => {
+    montar();
+    fireEvent.click(await screen.findByRole("tab", { name: "Cível" }));
+    fireEvent.click(screen.getByRole("button", { name: "Calcular prazo processual" }));
+    expect(screen.getByRole("heading", { name: "Prazo processual" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voltar aos cálculos" }));
+    expect(screen.getByRole("tab", { name: "Cível" }).getAttribute("aria-selected")).toBe("true");
   });
 
   it("prazo: mostra o vencimento, o passo a passo e os dias pulados da API", async () => {
@@ -107,7 +118,7 @@ describe("TelaDeCalculos", () => {
         return HttpResponse.json(prazo);
       }),
     );
-    montar();
+    montar("Calcular prazo processual");
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "02032026" } });
     fireEvent.click(screen.getByRole("button", { name: "Calcular prazo" }));
     expect(await screen.findByText("24/03/2026")).toBeTruthy();
@@ -126,7 +137,7 @@ describe("TelaDeCalculos", () => {
         ),
       ),
     );
-    montar();
+    montar("Calcular prazo processual");
     fireEvent.change(screen.getByLabelText("Data"), { target: { value: "02032026" } });
     fireEvent.click(screen.getByRole("button", { name: "Calcular prazo" }));
     const erro = await screen.findByText("O prazo precisa ter pelo menos 1 dia.");

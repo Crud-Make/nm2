@@ -55,8 +55,8 @@ function Abas({ atual, aoMudar }: { atual: Aba; aoMudar: (aba: Aba) => void }) {
           aria-selected={atual === aba}
           className={
             atual === aba
-              ? "-mb-px border-b-2 border-foreground pb-2 text-sm font-medium"
-              : "pb-2 text-sm text-texto-2 hover:text-foreground"
+              ? "-mb-px border-b-2 border-foreground pb-1.5 text-sm font-medium"
+              : "pb-1.5 text-sm text-texto-2 hover:text-foreground"
           }
           onClick={() => aoMudar(aba)}
         >
@@ -72,15 +72,15 @@ export function TelaDoMinutoNM({ admin, gestor, aoAbrir }: Props) {
   const [aba, setAba] = useState<Aba>("minutas");
   if (loteId !== null) {
     return (
-      <main className="max-w-5xl p-4 md:px-10 md:py-8">
+      <main className="max-w-7xl px-4 pt-3 pb-4">
         <TelaDoLote loteId={loteId} aoAbrir={aoAbrir} aoVoltar={() => setLoteId(null)} />
       </main>
     );
   }
   return (
-    <main className="max-w-5xl space-y-6 p-4 md:px-10 md:py-8">
-      <section aria-labelledby="titulo-minutas" className="space-y-3">
-        <h1 id="titulo-minutas" className="text-lg font-semibold">
+    <main className="max-w-7xl space-y-3 px-4 pt-3 pb-4">
+      <section aria-labelledby="titulo-minutas" className="space-y-2">
+        <h1 id="titulo-minutas" className="text-xl font-semibold">
           MinutoNM
         </h1>
         <Abas atual={aba} aoMudar={setAba} />
@@ -103,15 +103,17 @@ function Minutas({
   aoAbrirLote,
 }: Omit<Props, "gestor"> & { aoAbrirLote: (id: string) => void }) {
   return (
-    <div className="space-y-10">
-      <section aria-label="Minutas do escritório" className="space-y-3">
+    <div className="grid items-start gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <section aria-label="Minutas do escritório" className="min-w-0 space-y-2">
         <AvisoDeTerceiros />
         <ListaDeMinutas aoAbrir={aoAbrir} aoAbrirLote={aoAbrirLote} />
       </section>
-      <MeuEstilo />
-      <Orientacoes />
-      <ModelosDePeca />
-      {admin && <Timbrado />}
+      <div className="min-w-0 space-y-5">
+        <MeuEstilo />
+        <Orientacoes />
+        <ModelosDePeca />
+        {admin && <Timbrado />}
+      </div>
     </div>
   );
 }

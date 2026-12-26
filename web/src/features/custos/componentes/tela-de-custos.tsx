@@ -25,7 +25,7 @@ export function TelaDeCustos({ admin }: { admin: boolean }) {
       </div>
     );
   return (
-    <div className="mx-auto max-w-3xl space-y-4 p-6">
+    <div className="max-w-4xl space-y-3 px-4 py-3">
       <div>
         <h1 className="text-xl font-semibold">Custos de funcionamento</h1>
         <p className="text-sm text-muted-foreground">

@@ -3,7 +3,11 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import { usePainelFinanceiro, type Periodo } from "../api/painel";
+import {
+  usePainelFinanceiro,
+  type PainelFinanceiro,
+  type Periodo,
+} from "../api/painel";
 import { dataBr } from "../formatacao";
 import { AgendaDoMes } from "./agenda-do-mes";
 import { MetaDoPeriodo } from "./meta-do-periodo";
@@ -29,7 +33,7 @@ function SeletorDePeriodo({
         <Button
           key={p.valor}
           variante={p.valor === periodo ? "padrao" : "contorno"}
-          className="h-8"
+          className="h-7 px-2.5 text-xs"
           aria-pressed={p.valor === periodo}
           onClick={() => aoTrocar(p.valor)}
         >
@@ -39,6 +43,8 @@ function SeletorDePeriodo({
     </div>
   );
 }
+
+const BLOCO = "flex min-w-0 flex-col gap-2 rounded-md border p-3";
 
 interface Quem {
   admin: boolean;
@@ -65,21 +71,34 @@ function Conteudo({ periodo, admin, euId }: Quem & { periodo: Periodo }) {
   }
   const dados = painel.data;
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-3">
       <p className="text-xs text-muted-foreground tabular-nums">
         {dataBr(dados.inicio)} a {dataBr(dados.fim)}
       </p>
       <NumerosDoPainel painel={dados} />
-      <MetaDoPeriodo painel={dados} admin={admin} euId={euId} />
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">Agenda de pagamentos do mês</h3>
+      <Blocos dados={dados} admin={admin} euId={euId} />
+    </div>
+  );
+}
+
+// duas colunas em tela larga: meta ao lado da agenda, série ao lado da semana
+function Blocos({ dados, admin, euId }: Quem & { dados: PainelFinanceiro }) {
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      <div className={BLOCO}>
+        <MetaDoPeriodo painel={dados} admin={admin} euId={euId} />
+      </div>
+      <section className={BLOCO}>
+        <h3 className="text-sm font-semibold">Agenda de pagamentos do mês</h3>
         <AgendaDoMes agenda={dados.agenda} />
       </section>
-      <section className="flex flex-col gap-2">
-        <h3 className="text-sm font-medium">Entrou e previsto</h3>
+      <section className={BLOCO}>
+        <h3 className="text-sm font-semibold">Entrou e previsto</h3>
         <SerieDoPainel serie={dados.serie} />
       </section>
-      <RecebiveisDaSemana />
+      <div className={BLOCO}>
+        <RecebiveisDaSemana />
+      </div>
     </div>
   );
 }
@@ -87,9 +106,9 @@ function Conteudo({ periodo, admin, euId }: Quem & { periodo: Periodo }) {
 export function PainelDoFinanceiro({ admin, euId }: Quem) {
   const [periodo, setPeriodo] = useState<Periodo>("mensal");
   return (
-    <section className="flex flex-col gap-4">
+    <section className="flex flex-col gap-2">
       <header className="flex items-center justify-between gap-2">
-        <h2 className="text-base font-semibold">Painel</h2>
+        <h2 className="text-sm font-semibold">Painel</h2>
         <SeletorDePeriodo periodo={periodo} aoTrocar={setPeriodo} />
       </header>
       <Conteudo periodo={periodo} admin={admin} euId={euId} />

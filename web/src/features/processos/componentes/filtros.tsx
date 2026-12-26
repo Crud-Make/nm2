@@ -13,11 +13,11 @@ interface Props {
 }
 
 const SELECAO =
-  "h-9 rounded-lg border border-input bg-card px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
+  "h-8 rounded-md border border-input bg-card px-2 text-sm focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30 focus-visible:outline-none";
 
 export function FiltrosDeProcessos({ busca, aoMudar }: Props) {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-2 text-sm">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
       <CampoDeBusca inicial={busca.busca ?? ""} aoBuscar={(b) => aoMudar({ busca: b })} />
       <select
         aria-label="Situação"
@@ -60,7 +60,7 @@ function CampoDeBusca({ inicial, aoBuscar }: { inicial: string; aoBuscar: (b?: s
       aria-label="Buscar processo"
       placeholder="Número ou parte contrária"
       maxLength={100}
-      className="h-9 w-full sm:w-72"
+      className="h-8 w-full sm:w-56"
       value={texto}
       onChange={(e) => setTexto(e.target.value)}
     />

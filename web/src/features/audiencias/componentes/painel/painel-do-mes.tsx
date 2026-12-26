@@ -6,11 +6,11 @@ import { CartoesDoMes } from "./cartoes-do-mes";
 import { PorDia, PorTipo } from "./graficos-do-mes";
 
 const SETA =
-  "h-8 w-8 rounded-md text-lg text-(--agenda-marinho-texto) hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none";
+  "h-7 w-7 rounded-md text-base text-(--agenda-marinho-texto) hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/60 focus-visible:outline-none";
 
 function Topo(p: { mes: string; aoMudar: (mes: string) => void }) {
   return (
-    <div className="flex items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3 py-2">
+    <div className="flex h-9 items-center justify-between gap-2 rounded-lg bg-(--agenda-marinho) px-3">
       <h2 className="text-sm font-semibold text-(--agenda-marinho-texto) first-letter:uppercase">
         {rotuloDoMes(p.mes)}
       </h2>
@@ -42,12 +42,12 @@ function EsqueletoDoPainel() {
       <div className="space-y-2">
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
-            <Esqueleto key={i} className="h-[78px]" />
+            <Esqueleto key={i} className="h-[56px]" />
           ))}
         </div>
         <div className="grid gap-2 md:grid-cols-2">
-          <Esqueleto className="h-[160px]" />
-          <Esqueleto className="h-[160px]" />
+          <Esqueleto className="h-[120px]" />
+          <Esqueleto className="h-[120px]" />
         </div>
       </div>
     </Carregando>

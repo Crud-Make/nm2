@@ -90,7 +90,7 @@ export function NovoMaterial({ aoFechar }: { aoFechar: () => void }) {
     <form
       onSubmit={r.salvar}
       aria-label="Novo material"
-      className="max-w-2xl space-y-4 border-b pb-6"
+      className="max-w-2xl space-y-3 border-b pb-4"
     >
       <SeletorDeModo modo={r.modo} aoMudar={r.setModo} />
       <CampoNome id="novo-nome" valor={r.nome} aoMudar={r.setNome} />

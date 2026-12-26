@@ -6,7 +6,7 @@ import { Label } from "@/ui/label";
 import { centavosDe, dinheiro } from "../formatacao";
 
 export const SELETOR =
-  "h-10 w-full rounded-lg border border-input bg-card px-3 text-sm aria-invalid:border-destructive";
+  "h-8 w-full rounded-md border border-input bg-card px-2.5 text-[13px] aria-invalid:border-destructive";
 
 export const TEXTO =
   "min-h-[70px] w-full rounded-lg border border-input bg-card px-3 py-2 text-sm placeholder:text-muted-foreground";

@@ -26,8 +26,8 @@ export function PaginaDaAgenda({ admin, euId }: { admin: boolean; euId: string }
   const criar = (inicioSugerido: Date) => setFormulario({ inicioSugerido });
 
   return (
-    <div className="flex h-full min-h-[34rem] min-w-0 flex-col gap-3">
-      <h1 className="text-xl font-semibold">Agenda</h1>
+    <div className="grid h-full min-h-[34rem] min-w-0 grid-cols-[auto_minmax(0,1fr)] grid-rows-[auto_auto_minmax(0,1fr)] gap-x-4 gap-y-2 px-4 pt-3 pb-4">
+      <h1 className="text-xl leading-8 font-semibold">Agenda</h1>
       <BarraDeControles
         visao={visao}
         data={data}
@@ -41,7 +41,7 @@ export function PaginaDaAgenda({ admin, euId }: { admin: boolean; euId: string }
         euId={euId}
       />
       <FaixaDeNumeros />
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="col-span-2 row-start-3 min-h-0 overflow-y-auto">
         {eventos.isPending ? (
           <Carregando rotulo="Carregando a agenda">
             <Esqueleto className="h-full min-h-96" />

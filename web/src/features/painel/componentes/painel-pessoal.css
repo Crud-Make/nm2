@@ -1,0 +1,85 @@
+/* Meu Painel pessoal (spec 097): números do dia e cartões de pendência, na paleta de telas.md.
+   data-tema no <html> (use-tema.ts) troca o tom; o "dark:" do Tailwind segue só o aparelho. */
+
+/* cartão de número: botão que filtra a lista; selecionado ganha a borda Electric Blue */
+.numero-dia {
+  border: 1px solid var(--border);
+  background: var(--card);
+  transition:
+    border-color 120ms,
+    background-color 120ms;
+}
+.numero-dia:hover {
+  background: var(--pairar);
+}
+.numero-dia[aria-pressed="true"] {
+  border-color: #0045d5;
+  box-shadow: inset 0 0 0 1px #0045d5;
+  background: rgb(157 213 250 / 0.12);
+}
+[data-tema="escuro"] .numero-dia[aria-pressed="true"] {
+  border-color: #349dff;
+  box-shadow: inset 0 0 0 1px #349dff;
+  background: rgb(52 157 255 / 0.08);
+}
+
+.icone-azul {
+  background: rgb(157 213 250 / 0.28);
+  color: #001b7f;
+}
+[data-tema="escuro"] .icone-azul {
+  background: rgb(52 157 255 / 0.16);
+  color: #9dd5fa;
+}
+
+.numero-valor {
+  color: #001b7f;
+}
+[data-tema="escuro"] .numero-valor {
+  color: #ffffff;
+}
+
+/* cartão de pendência: borda fina; fatal com a borda em vermelho */
+.cartao-pendencia {
+  border: 1px solid var(--border);
+  background: var(--card);
+  transition: border-color 120ms;
+}
+.cartao-pendencia[data-fatal="true"] {
+  border-color: color-mix(in srgb, var(--destructive) 45%, var(--border));
+}
+a.cartao-pendencia:hover {
+  border-color: #0045d5;
+}
+[data-tema="escuro"] a.cartao-pendencia:hover {
+  border-color: #349dff;
+}
+
+.cliente-destaque {
+  color: #001b7f;
+}
+[data-tema="escuro"] .cliente-destaque {
+  color: #9dd5fa;
+}
+
+/* cada documento faltando numa etiqueta */
+.etiqueta-doc {
+  border: 1px solid rgb(0 69 213 / 0.18);
+  background: rgb(157 213 250 / 0.16);
+  color: #00041c;
+}
+[data-tema="escuro"] .etiqueta-doc {
+  border-color: rgb(52 157 255 / 0.25);
+  background: rgb(52 157 255 / 0.1);
+  color: #e2f1fd;
+}
+
+/* barra de filtro: segmento selecionado em Royal Deep Blue */
+.filtro-pendencias[aria-pressed="true"] {
+  background: #001b7f;
+  color: #ffffff;
+}
+[data-tema="escuro"] .filtro-pendencias[aria-pressed="true"] {
+  background: #349dff;
+  color: #00041c;
+}

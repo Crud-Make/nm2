@@ -32,7 +32,7 @@ interface Props {
 type Arrastar = ReturnType<typeof useArrasto>;
 
 const ITEM_DO_ATALHO =
-  "flex h-8 w-full items-center rounded-md px-2 text-left text-texto-2 hover:bg-pairar";
+  "flex h-7 w-full items-center rounded-md px-2 text-left text-texto-2 hover:bg-pairar";
 
 export function BarraDaArvore(p: Props) {
   const arrastar = useArrasto(p.podeConfigurar);

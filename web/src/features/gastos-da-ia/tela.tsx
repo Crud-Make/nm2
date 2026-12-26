@@ -42,7 +42,7 @@ export function TelaDeGastosDaIA({ admin }: { admin: boolean }) {
   const consulta = useGastosDoMes();
   if (!admin) return <EstadoVazio titulo="Só o administrador vê os gastos da IA" />;
   return (
-    <div className="mx-auto max-w-3xl space-y-6 p-6">
+    <div className="max-w-6xl space-y-3 px-4 py-3">
       <h1 className="text-xl font-semibold">Gastos da IA</h1>
       {consulta.isPending && (
         <Carregando rotulo="Lendo os gastos do mês">
@@ -64,59 +64,68 @@ function Conteudo({ c }: { c: Consumo }) {
   const audio = c.porFuncao.reduce((s, f) => (AUDIO.has(f.funcao) ? s + f.centavos : s), 0);
   return (
     <>
-      <section className="space-y-2">
-        {pct >= 80 && (
-          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm">
-            {pct >= 100
-              ? "O teto do mês acabou: a IA para e as conversas passam à equipe."
-              : `O gasto já passou de 80% do teto (${texto}).`}
-          </p>
-        )}
-        <p id="gasto-do-mes" className="text-sm">
-          Gasto no mês: <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
-          {c.tetoCentavos > 0 ? ` de ${dolar(c.tetoCentavos)} (${texto})` : " · sem teto"}
-        </p>
-        <p className="text-sm text-muted-foreground">
-          Áudio (voz ao vivo, voz falada e transcrição):{" "}
-          <span className="font-semibold tabular-nums text-foreground">{dolar(audio)}</span>
-        </p>
-        {c.tetoCentavos > 0 && (
-          <div
-            role="meter"
-            aria-labelledby="gasto-do-mes"
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-valuenow={Math.min(pct, 100)}
-            aria-valuetext={texto}
-            className="h-2 overflow-hidden rounded-full bg-muted"
-          >
-            <div
-              className={pct >= 80 ? "h-full bg-destructive" : "h-full bg-primary"}
-              style={{ width: `${Math.min(pct, 100)}%` }}
-            />
-          </div>
-        )}
-      </section>
+      <Resumo c={c} pct={pct} texto={texto} audio={audio} />
       <FormDoTeto c={c} />
-      {c.totalCentavos === 0 ? (
-        <EstadoVazio titulo="Nenhum gasto de IA neste mês" />
-      ) : (
-        <>
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Por dia</h2>
-            <PorDia c={c} />
-          </section>
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold">Por área</h2>
-            <Barras
-              titulo="Gasto da IA por área"
-              formatar={dolar}
-              dados={c.porFuncao.map((f) => ({ rotulo: AREA[f.funcao] ?? f.funcao, valor: f.centavos }))}
-            />
-          </section>
-        </>
-      )}
+      {c.totalCentavos === 0 ? <EstadoVazio titulo="Nenhum gasto de IA neste mês" /> : <Graficos c={c} />}
     </>
+  );
+}
+
+function Resumo({ c, pct, texto, audio }: { c: Consumo; pct: number; texto: string; audio: number }) {
+  return (
+    <section className="space-y-1.5">
+      {pct >= 80 && (
+        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-[13px]">
+          {pct >= 100
+            ? "O teto do mês acabou: a IA para e as conversas passam à equipe."
+            : `O gasto já passou de 80% do teto (${texto}).`}
+        </p>
+      )}
+      <p id="gasto-do-mes" className="text-sm">
+        Gasto no mês: <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
+        {c.tetoCentavos > 0 ? ` de ${dolar(c.tetoCentavos)} (${texto})` : " · sem teto"}
+      </p>
+      <p className="text-sm text-muted-foreground">
+        Áudio (voz ao vivo, voz falada e transcrição):{" "}
+        <span className="font-semibold tabular-nums text-foreground">{dolar(audio)}</span>
+      </p>
+      {c.tetoCentavos > 0 && (
+        <div
+          role="meter"
+          aria-labelledby="gasto-do-mes"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.min(pct, 100)}
+          aria-valuetext={texto}
+          className="h-2 overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className={pct >= 80 ? "h-full bg-destructive" : "h-full bg-primary"}
+            style={{ width: `${Math.min(pct, 100)}%` }}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+// por dia ao lado de por área em tela larga
+function Graficos({ c }: { c: Consumo }) {
+  return (
+    <div className="grid gap-3 lg:grid-cols-2">
+      <section className="min-w-0 space-y-2 rounded-md border p-3">
+        <h2 className="text-sm font-semibold">Por dia</h2>
+        <PorDia c={c} />
+      </section>
+      <section className="min-w-0 space-y-2 rounded-md border p-3">
+        <h2 className="text-sm font-semibold">Por área</h2>
+        <Barras
+          titulo="Gasto da IA por área"
+          formatar={dolar}
+          dados={c.porFuncao.map((f) => ({ rotulo: AREA[f.funcao] ?? f.funcao, valor: f.centavos }))}
+        />
+      </section>
+    </div>
   );
 }
 
@@ -137,14 +146,14 @@ function FormDoTeto({ c }: { c: Consumo }) {
           inputMode="decimal"
           value={valor}
           onChange={(e) => setValor(e.target.value)}
-          className="h-9 w-36"
+          className="h-8 w-36"
         />
       </div>
-      <Button type="submit" disabled={definir.isPending}>
+      <Button type="submit" className="h-8 text-[13px]" disabled={definir.isPending}>
         {definir.isPending ? "Salvando…" : "Salvar teto"}
       </Button>
       {c.tetoProprio && (
-        <Button variante="fantasma" disabled={definir.isPending} onClick={() => definir.mutate(null)}>
+        <Button variante="fantasma" className="h-8 text-[13px]" disabled={definir.isPending} onClick={() => definir.mutate(null)}>
           Voltar ao padrão
         </Button>
       )}

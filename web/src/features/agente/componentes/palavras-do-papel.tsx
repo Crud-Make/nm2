@@ -111,7 +111,7 @@ function AcrescentarPalavra({ palavras, nicho, aoMudar }: Required<Props>) {
           aria-label="Nova palavra"
           aria-invalid={problema !== undefined}
           aria-describedby={problema !== undefined ? id : undefined}
-          className="h-9 max-w-xs"
+          className="h-8 max-w-xs"
           value={texto}
           onChange={(evento) => setTexto(evento.target.value)}
         />

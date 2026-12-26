@@ -78,7 +78,7 @@ function FiltroDaNorma({
       <Label htmlFor="norma-da-legislacao">Norma</Label>
       <select
         id="norma-da-legislacao"
-        className="h-10 w-full rounded-lg border border-input bg-card px-3 text-sm"
+        className="h-8 w-full rounded-md border border-input bg-card px-2.5 text-sm"
         value={valor}
         disabled={!normas.isSuccess}
         onChange={(e) => aoMudar(e.target.value)}

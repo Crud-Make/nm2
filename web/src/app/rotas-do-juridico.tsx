@@ -102,8 +102,13 @@ const controladoria = createRoute({
 const pastaDoCliente = createRoute({
   getParentRoute: () => autenticada,
   path: "/controladoria/$id",
+  // ?aba=barema|pendencias|... abre a pasta direto na aba (spec 096)
+  validateSearch: (b: Record<string, unknown>): { aba?: string } => ({
+    aba: typeof b.aba === "string" && b.aba !== "" ? b.aba : undefined,
+  }),
   component: function RotaPastaDoCliente() {
     const { id } = pastaDoCliente.useParams();
+    const { aba } = pastaDoCliente.useSearch();
     const { usuario } = pastaDoCliente.useRouteContext();
     const navegar = useNavigate();
     // as mudanças da pasta intercaladas na conversa (spec 074, cenário 8)
@@ -112,6 +117,7 @@ const pastaDoCliente = createRoute({
       <TelaDaPasta
         key={id}
         id={id}
+        aba={aba}
         ligacoes={LigacoesDoContato}
         minutas={MinutasDoContato}
         escanear={EscanearNaPasta}

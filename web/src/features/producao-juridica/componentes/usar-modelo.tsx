@@ -147,7 +147,7 @@ function Escolher(p: EscolherProps) {
           p.aoMudar("");
         }}
         placeholder="Buscar..."
-        className="h-9"
+        className="h-8"
       />
       <select
         id={p.id}

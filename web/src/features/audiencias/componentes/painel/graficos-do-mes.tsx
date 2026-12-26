@@ -3,12 +3,12 @@ import { useState, type ReactNode } from "react";
 import { useRotuloDoTipo } from "../../api/audiencias";
 import type { NumerosDoMes } from "../../api/numeros-do-mes";
 
-const ALTURA = 96;
+const ALTURA = 64;
 
 function Quadro(p: { titulo: string; children: ReactNode }) {
   return (
-    <figure className="rounded-lg border border-(--agenda-linha) bg-(--agenda-coluna) p-3">
-      <figcaption className="mb-2 text-xs font-semibold tracking-wide text-(--agenda-titulo) uppercase">
+    <figure className="rounded-lg border border-(--agenda-linha) bg-(--agenda-coluna) px-3 py-2">
+      <figcaption className="mb-1 text-xs font-semibold text-(--agenda-titulo)">
         {p.titulo}
       </figcaption>
       {p.children}
@@ -35,7 +35,7 @@ function Barras({ porDia, maximo, foco, aoFocar }: PropsDasBarras) {
       aria-label="Audiências por dia do mês"
       viewBox={`0 0 100 ${ALTURA}`}
       preserveAspectRatio="none"
-      className="h-24 w-full"
+      className="h-16 w-full"
       onMouseLeave={() => aoFocar(undefined)}
     >
       <line
@@ -73,13 +73,13 @@ export function PorDia({ porDia }: { porDia: NumerosDoMes["porDia"] }) {
   const escolhido = foco === undefined ? undefined : porDia[foco];
   return (
     <Quadro titulo="Audiências por dia">
-      <p className="h-4 text-[11px] text-(--agenda-suave) tabular-nums" aria-hidden>
+      <p className="h-4 text-xs text-(--agenda-suave) tabular-nums" aria-hidden>
         {escolhido === undefined
           ? `até ${audiencias(Math.max(0, ...porDia.map((d) => d.quantas)))} num dia`
           : `dia ${Number(escolhido.dia.slice(8))}: ${audiencias(escolhido.quantas)}`}
       </p>
       <Barras porDia={porDia} maximo={maximo} foco={foco} aoFocar={setFoco} />
-      <div className="mt-1 flex justify-between text-[10px] text-(--agenda-suave) tabular-nums">
+      <div className="mt-0.5 flex justify-between text-[11px] text-(--agenda-suave) tabular-nums">
         <span>1</span>
         <span>{porDia.length}</span>
       </div>
@@ -112,7 +112,7 @@ export function PorTipo({ porTipo }: { porTipo: NumerosDoMes["porTipo"] }) {
   return (
     <Quadro titulo="Por tipo">
       {porTipo.length === 0 ? (
-        <p className="py-6 text-center text-xs text-(--agenda-suave)">Nenhuma audiência no mês</p>
+        <p className="py-4 text-center text-xs text-(--agenda-suave)">Nenhuma audiência no mês</p>
       ) : (
         <ul className="space-y-1.5">
           {porTipo.map((t, i) => (

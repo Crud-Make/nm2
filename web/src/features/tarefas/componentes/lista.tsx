@@ -10,9 +10,9 @@ const POR_PAGINA = 50;
 function Esqueletos() {
   return (
     <Carregando rotulo="Carregando tarefas">
-      <div className="space-y-2">
-        {[0, 1, 2].map((i) => (
-          <Esqueleto key={i} className="h-[74px] w-full" />
+      <div className="space-y-1">
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <Esqueleto key={i} className="h-9 w-full" />
         ))}
       </div>
     </Carregando>
@@ -86,9 +86,11 @@ export function ListaDeTarefas(p: {
       <p className="text-xs text-muted-foreground tabular-nums">
         {total} {total === 1 ? "tarefa" : "tarefas"}
       </p>
-      {itens.map((tarefa) => (
-        <CartaoDaTarefa key={tarefa.id} tarefa={tarefa} aberto={p.aberto} />
-      ))}
+      <div className="divide-y overflow-hidden rounded-lg border bg-card">
+        {itens.map((tarefa) => (
+          <CartaoDaTarefa key={tarefa.id} tarefa={tarefa} aberto={p.aberto} />
+        ))}
+      </div>
       <Paginacao pagina={p.filtros.pagina} total={total} aoMudar={p.aoPagina} />
     </div>
   );

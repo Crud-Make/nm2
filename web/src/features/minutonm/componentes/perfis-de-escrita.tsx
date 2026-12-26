@@ -34,7 +34,7 @@ export function PerfisDeEscrita() {
   const comIA = () => setTela({ tipo: "ia" });
   return (
     <section aria-labelledby="titulo-perfis" className="space-y-3">
-      <h2 id="titulo-perfis" className="text-base font-semibold">
+      <h2 id="titulo-perfis" className="text-sm font-semibold">
         {tituloDa(tela)}
       </h2>
       {tela.tipo === "lista" && (

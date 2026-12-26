@@ -19,18 +19,18 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
   const consulta = useMateriais();
   const [criando, setCriando] = useState(false);
   return (
-    <main className="max-w-5xl space-y-6 p-4 md:px-10">
+    <main className="max-w-6xl space-y-3 px-4 pt-3 pb-4">
       {ensinar}
       {identidade && (
         <details className="rounded-lg border">
-          <summary className="cursor-pointer px-4 py-3 text-sm font-semibold">
+          <summary className="cursor-pointer px-3 py-2 text-sm font-semibold">
             Identidade do escritório
           </summary>
-          <div className="border-t p-4">{identidade}</div>
+          <div className="border-t p-3">{identidade}</div>
         </details>
       )}
       <Secao titulo="Materiais">
-        <div className="space-y-6">
+        <div className="space-y-3">
           {!admin && (
             <p className="text-sm text-muted-foreground">
               Só um admin inclui ou muda material.

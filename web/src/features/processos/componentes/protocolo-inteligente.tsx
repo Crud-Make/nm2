@@ -42,7 +42,7 @@ function useProtocolo() {
 export function ProtocoloInteligente({ aoGravar, aoCancelar }: Props) {
   const s = useProtocolo();
   return (
-    <section aria-label="Protocolo inteligente" className="h-full space-y-4 overflow-y-auto p-6">
+    <section aria-label="Protocolo inteligente" className="h-full space-y-3 overflow-y-auto p-4">
       <h2 className="text-base font-semibold">Protocolo inteligente</h2>
       {s.lido !== undefined ? (
         <RevisarProtocolo
@@ -89,12 +89,12 @@ function Erro({ s, aoCancelar }: { s: ReturnType<typeof useProtocolo>; aoCancela
 
 function Enviar(p: { aoEscolher: (f: File) => void; aoCancelar: () => void }) {
   return (
-    <div className="max-w-2xl space-y-4">
+    <div className="max-w-2xl space-y-3">
       <p className="text-sm text-muted-foreground">
         Protocole normalmente no sistema oficial e envie aqui o comprovante em PDF. A IA lê o
         documento e preenche os campos — você confere tudo antes de gravar.
       </p>
-      <label className="block cursor-pointer rounded-md border border-dashed px-6 py-8 text-center hover:bg-muted/40">
+      <label className="block cursor-pointer rounded-md border border-dashed px-4 py-6 text-center hover:bg-muted/40">
         <input
           type="file"
           accept="application/pdf"

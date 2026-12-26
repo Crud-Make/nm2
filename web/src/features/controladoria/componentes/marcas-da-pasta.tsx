@@ -37,7 +37,7 @@ export function ChipDocumentos({ pasta }: { pasta: PastaDaCarteira }) {
     return (
       <span
         title="Nenhum barema atribuído a esta pasta"
-        className="shrink-0 rounded-full border border-dashed px-2 py-0.5 text-[10px] text-muted-foreground"
+        className="shrink-0 rounded border border-dashed px-1.5 text-[11px] leading-[16px] text-muted-foreground"
       >
         sem barema
       </span>
@@ -47,7 +47,7 @@ export function ChipDocumentos({ pasta }: { pasta: PastaDaCarteira }) {
     return (
       <span
         title="Documentação completa"
-        className="shrink-0 rounded-full bg-emerald-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 dark:text-emerald-400"
+        className="shrink-0 rounded bg-emerald-600/10 px-1.5 text-[11px] leading-[18px] font-semibold text-emerald-700 dark:text-emerald-400"
       >
         ok
       </span>
@@ -56,7 +56,7 @@ export function ChipDocumentos({ pasta }: { pasta: PastaDaCarteira }) {
   return (
     <span
       title={`${faltam} de ${total} documentos faltando`}
-      className="shrink-0 rounded-full bg-destructive/10 px-1.5 py-0.5 text-[10px] font-semibold text-destructive tabular-nums"
+      className="shrink-0 rounded bg-destructive/10 px-1.5 text-[11px] leading-[18px] font-semibold text-destructive tabular-nums"
     >
       {faltam}/{total}
     </span>
@@ -65,10 +65,10 @@ export function ChipDocumentos({ pasta }: { pasta: PastaDaCarteira }) {
 
 // avisos que não podem esperar a leitura do nome (ControladoriaPage.tsx:473-490)
 export function SinaisDaPasta({ pasta }: { pasta: PastaDaCarteira }) {
-  if (pasta.audienciaMarcada !== true && pasta.prazoFatal !== true) return null;
   const sinal = "flex";
+  // coluna fixa, vazia ou não, para as etiquetas começarem alinhadas (spec 098)
   return (
-    <span className="flex shrink-0 items-center gap-1">
+    <span className="flex w-9 shrink-0 items-center gap-1">
       {pasta.audienciaMarcada === true && (
         <span title="Audiência marcada" className={sinal}>
           <Icone nome="agendaRelogio" classe="size-3.5 text-primary" />
@@ -91,7 +91,7 @@ export function QuandoMudou({ pasta }: { pasta: PastaDaCarteira }) {
     <time
       dateTime={pasta.atualizadoEm}
       title="Última alteração"
-      className="hidden w-24 shrink-0 text-right text-[11px] text-muted-foreground tabular-nums md:block"
+      className="block w-24 shrink-0 text-right text-xs text-muted-foreground tabular-nums"
     >
       {dataRelativa(pasta.atualizadoEm)}
     </time>

@@ -114,11 +114,22 @@ function Bolinha({
       onClick={aoClicar}
       className={cn(
         "grid place-items-center rounded-full disabled:opacity-60",
-        grande ? "size-10" : "size-7",
-        estilo.disco,
+        grande ? cn("size-10", estilo.disco) : "size-7 hover:bg-card",
       )}
     >
-      <Icone nome={estilo.icone} classe={grande ? "size-5" : "size-3.5"} />
+      {grande ? (
+        <Icone nome={estilo.icone} classe="size-5" />
+      ) : (
+        // na lista densa, disco de 18 px dentro da área de clique de 28 px (spec 098)
+        <span
+          className={cn(
+            "grid size-[18px] place-items-center rounded-full",
+            estilo.disco,
+          )}
+        >
+          <Icone nome={estilo.icone} classe="size-2.5" />
+        </span>
+      )}
     </button>
   );
 }

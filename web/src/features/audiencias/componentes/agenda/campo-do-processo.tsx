@@ -93,7 +93,7 @@ export function CampoDoProcesso({ texto, comando, aoMudarTexto, aoMudarComando }
           rotulo="Processo"
           valor={texto}
           maximo={MAXIMO_DO_TEXTO}
-          linhas={6}
+          linhas={4}
           exemplo="Cole aqui o texto do processo ou o trecho que importa"
           aoMudar={aoMudarTexto}
         />
@@ -105,7 +105,7 @@ export function CampoDoProcesso({ texto, comando, aoMudarTexto, aoMudarComando }
           rotulo="O que o Caco deve fazer"
           valor={comando}
           maximo={MAXIMO_DO_COMANDO}
-          linhas={3}
+          linhas={2}
           exemplo="Opcional. Ex.: liste as contradições entre a inicial e a contestação"
           aoMudar={aoMudarComando}
         />

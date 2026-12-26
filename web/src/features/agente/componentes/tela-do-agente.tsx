@@ -28,9 +28,9 @@ export function TelaDoAgente({
   travar = (c) => c,
 }: Props) {
   return (
-    <main className="max-w-3xl space-y-6 p-4 md:px-10 md:py-8">
+    <main className="max-w-6xl space-y-3 px-4 pt-3 pb-4">
       <div className="space-y-1">
-        <h1 className="text-lg font-semibold">Agente</h1>
+        <h1 className="text-xl font-semibold">Agente</h1>
         {busca.aba === undefined && <ComoMudar admin={admin} />}
       </div>
       <UsoDoMes />
@@ -111,11 +111,11 @@ interface PropsDaLista {
 function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
   const sistema = agentes.filter((a) => a.papel !== "criado");
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       {sistema.length === 0 ? (
         <EstadoVazio titulo="Nenhum papel criado neste escritório" />
       ) : (
-        <ul className="divide-y border-y">
+        <ul className="grid items-start gap-3 xl:grid-cols-2">
           {sistema.map((agente) => (
             <SecaoDoPapel
               key={agente.papel}
@@ -145,7 +145,7 @@ function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
 // só na Configuração: na aba Atendimentos ninguém edita nada (spec 024, cenário 10)
 function ComoMudar({ admin }: { admin: boolean }) {
   return (
-    <p className="text-sm text-muted-foreground">
+    <p className="max-w-4xl text-xs text-muted-foreground">
       As instruções mudam num rascunho; a versão publicada segue atendendo até
       você publicar. Ligar, desligar e publicar valem a partir da próxima
       mensagem do cliente.

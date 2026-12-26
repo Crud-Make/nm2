@@ -9,22 +9,39 @@ interface Props {
   aoAbrir: (conversaId: string) => void;
 }
 
-const COLUNAS = ["Nome", "Canal", "Telefone", "Etiquetas", "Etapa", "Última atividade"];
+// largura fixa por coluna: as linhas ficam alinhadas e o texto longo corta com "…"
+const COLUNAS = [
+  { nome: "Nome", largura: "w-[28%]" },
+  { nome: "Canal", largura: "w-[88px]" },
+  { nome: "Telefone", largura: "w-[168px]" },
+  { nome: "Etiquetas", largura: "" },
+  { nome: "Etapa", largura: "w-[17%]" },
+  { nome: "Última atividade", largura: "w-[120px]" },
+];
+
+function Cabecalho() {
+  return (
+    <thead>
+      <tr className="h-8 bg-muted/40 text-left text-xs text-muted-foreground">
+        {COLUNAS.map((c) => (
+          <th
+            key={c.nome}
+            className={`${c.largura} pr-3 font-medium first:pl-3 last:text-right`}
+          >
+            {c.nome}
+          </th>
+        ))}
+      </tr>
+    </thead>
+  );
+}
 
 export function TabelaDeContatos({ contatos, consulta, aoAbrir }: Props) {
   return (
-    <div className="space-y-3">
-      <div className="overflow-x-auto border-b">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="text-left text-xs text-muted-foreground">
-              {COLUNAS.map((c) => (
-                <th key={c} className="py-2 pr-4 font-medium first:pl-3 last:pr-3 last:text-right">
-                  {c}
-                </th>
-              ))}
-            </tr>
-          </thead>
+    <div className="space-y-2">
+      <div className="overflow-x-auto rounded-md border">
+        <table className="w-full min-w-[860px] table-fixed text-[13px]">
+          <Cabecalho />
           <tbody>
             {contatos.map((c) => (
               <LinhaDoContato key={c.id} contato={c} aoAbrir={aoAbrir} />
@@ -40,6 +57,7 @@ export function TabelaDeContatos({ contatos, consulta, aoAbrir }: Props) {
       {consulta.hasNextPage && (
         <Button
           variante="contorno"
+          className="h-8 text-[13px]"
           disabled={consulta.isFetchingNextPage}
           onClick={() => void consulta.fetchNextPage()}
         >

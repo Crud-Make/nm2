@@ -1,0 +1,12 @@
+/* Resultado do cálculo (spec 094, design.md §3). Fundos opacos para a 1ª coluna parada da tabela
+   cobrir o que rola por baixo: mesmo tom do Ice Blue de --calc-gelo, já misturado com o cartão. */
+.calculos {
+  --res-zebra: color-mix(in srgb, var(--card), var(--foreground) 2.5%);
+  --res-cabeca: color-mix(in srgb, var(--card), var(--foreground) 5%);
+  --res-total: color-mix(in srgb, var(--card), #9dd5fa 22%);
+}
+[data-tema="escuro"] .calculos {
+  --res-zebra: color-mix(in srgb, var(--card), #ffffff 2.5%);
+  --res-cabeca: color-mix(in srgb, var(--card), #ffffff 5%);
+  --res-total: color-mix(in srgb, var(--card), #9dd5fa 10%);
+}

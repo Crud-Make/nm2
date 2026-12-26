@@ -82,7 +82,7 @@ function ConteudoDoLote({
   return (
     <>
       <div>
-        <h1 id="titulo-do-lote" className="text-lg font-semibold">
+        <h1 id="titulo-do-lote" className="text-xl font-semibold">
           {NOME_DO_TIPO[lote.tipo]}: {lote.titulo}
         </h1>
         <p className="text-sm text-muted-foreground">{resumoDoLote(lote)}</p>
@@ -108,7 +108,7 @@ function LoteComMolde({
   const demais = lote.minutas.filter((m) => m.id !== lote.moldeMinutaId);
   return (
     <>
-      <h2 className="text-base font-semibold">Molde</h2>
+      <h2 className="text-sm font-semibold">Molde</h2>
       <ul className="divide-y border-y">
         {molde !== undefined && (
           <LinhaDaMinuta minuta={molde} mostrarCliente aoAbrir={aoAbrir} />
@@ -117,7 +117,7 @@ function LoteComMolde({
       {lote.estado === "aguardando_molde" && (
         <AprovarMolde lote={lote} prontoMolde={molde?.estado === "pronta"} />
       )}
-      <h2 className="text-base font-semibold">Demais clientes</h2>
+      <h2 className="text-sm font-semibold">Demais clientes</h2>
       {demais.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           As minutas dos demais clientes saem depois que o molde for aprovado.

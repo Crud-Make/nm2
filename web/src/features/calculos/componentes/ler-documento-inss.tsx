@@ -74,7 +74,7 @@ function AreaDeEnvio({ l }: { l: LeituraDoDocumento }) {
         onClick={() => entrada.current?.click()}
         {...arrasto}
         className={cn(
-          "w-full rounded-lg border border-dashed p-5 text-center transition-colors",
+          "w-full rounded-lg border border-dashed p-4 text-center transition-colors",
           arrastando
             ? "border-canal-acento bg-canal-acento-suave"
             : "border-border hover:bg-pairar",

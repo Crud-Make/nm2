@@ -1,7 +1,7 @@
 import { dinheiro } from "../formatacao";
 import type { Mes } from "../indicadores";
 
-const ALTURA = 160;
+const ALTURA = 112;
 
 function rotulo(mes: string): string {
   const [ano, m] = mes.split("-");
@@ -10,9 +10,9 @@ function rotulo(mes: string): string {
 
 export function EvolucaoDosRecebimentos({ meses }: { meses: readonly Mes[] }) {
   return (
-    <section className="space-y-2 border-t border-border pt-4">
+    <section className="min-w-0 space-y-2 rounded-md border p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-medium">
+        <h2 className="text-sm font-semibold">
           Evolução dos recebimentos previstos
         </h2>
         <div className="flex gap-3 text-xs text-muted-foreground">

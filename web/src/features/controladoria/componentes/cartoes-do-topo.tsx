@@ -60,7 +60,7 @@ export function CartoesDoTopo({
   if (resumo.isPending) return <EsqueletoDosCartoes />;
   const dados = resumo.isError ? undefined : resumo.data;
   return (
-    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
       {CARTOES.map((c) => (
         <CartaoDoTopo
           key={c.foco}
@@ -81,7 +81,7 @@ interface PropsDoCartao {
   aoClicar: () => void;
 }
 
-// cartão baixo (spec 092): ícone, rótulo e detalhe à esquerda, número à direita, tudo numa faixa só
+// faixa baixa de 48 px (spec 092 e 098): ícone, rótulo e detalhe à esquerda, número à direita, tudo numa faixa só
 function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
   const valor = dados === undefined ? undefined : cartao.valor(dados);
   const alerta = cartao.foco === "atencao" && (valor ?? 0) > 0;
@@ -91,7 +91,7 @@ function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
       aria-pressed={ativo}
       onClick={aoClicar}
       className={cn(
-        "group relative isolate flex h-[72px] items-center gap-2.5 overflow-hidden rounded-xl px-3.5 text-left text-white outline-none",
+        "group relative isolate flex h-12 items-center gap-2.5 overflow-hidden rounded-lg px-3 text-left text-white outline-none",
         "brightness-95 saturate-90 transition-[filter,box-shadow] duration-150 hover:brightness-110 hover:saturate-110",
         "focus-visible:ring-2 focus-visible:ring-[#349dff] focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         cartao.tom,
@@ -101,14 +101,14 @@ function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
       )}
     >
       <Vidro />
-      <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/15 ring-1 ring-white/20 backdrop-blur-sm ring-inset">
+      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-white/15 ring-1 ring-white/20 backdrop-blur-sm ring-inset">
         <Icone nome={cartao.icone} classe="size-4" />
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-        <span className="truncate text-sm font-medium text-white/95">
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate text-[13px] leading-4 font-medium text-white/95">
           {cartao.rotulo}
         </span>
-        <span className="flex min-w-0 items-center gap-1.5 text-xs text-white/75">
+        <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-white/75">
           {alerta && (
             <span
               aria-hidden
@@ -122,7 +122,7 @@ function CartaoDoTopo({ cartao, dados, ativo, aoClicar }: PropsDoCartao) {
           </span>
         </span>
       </span>
-      <span className="shrink-0 text-[28px] leading-none font-semibold tabular-nums">
+      <span className="shrink-0 text-2xl leading-none font-semibold tabular-nums">
         {valor ?? "—"}
       </span>
     </button>
@@ -150,10 +150,10 @@ function EsqueletoDosCartoes() {
     <div
       role="status"
       aria-label="Carregando os números"
-      className="grid grid-cols-1 gap-3 md:grid-cols-3"
+      className="grid grid-cols-1 gap-2 md:grid-cols-3"
     >
       {CARTOES.map((c) => (
-        <Esqueleto key={c.foco} className="h-[72px] rounded-xl" />
+        <Esqueleto key={c.foco} className="h-12 rounded-lg" />
       ))}
     </div>
   );
