@@ -90,3 +90,18 @@ func TestConversar_RecusaNoStreamNaoRepete(t *testing.T) {
 		t.Errorf("uso = %+v, erro = %v, chamadas = %d; quero ErrRecusado com o uso numa chamada só", r.Uso, err, chamadas)
 	}
 }
+
+// A referência manda reusar o raciocínio de response.output_item.done; o item que não fechou só existe no evento final.
+func TestConversar_RaciocinioDoStreamVemDoItemPronto(t *testing.T) {
+	corpo := `data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","encrypted_content":"inteiro"}}` + "\n\n" +
+		`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[` +
+		`{"type":"reasoning","id":"rs_1","encrypted_content":"pedaço"},{"type":"message","content":[{"type":"output_text","text":"cortado"}]}],"usage":{"output_tokens":7}}}` + "\n\n"
+	o := servidor(t, http.StatusOK, corpo, func(*http.Request, []byte) {})
+	r, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+	if err != nil || r.Texto != "cortado" || r.Parada != "max_tokens" || r.Uso.Saida != 7 {
+		t.Fatalf("resposta = %+v, erro = %v; quero o texto cortado do evento final", r, err)
+	}
+	if b := string(r.Bruto); !strings.Contains(b, "inteiro") || strings.Contains(b, "pedaço") {
+		t.Errorf("bruto = %s, quero o raciocínio do output_item.done", b)
+	}
+}
