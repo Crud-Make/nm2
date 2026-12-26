@@ -96,3 +96,22 @@ func TestSoAdminBuscaComDirecao(t *testing.T) {
 		}
 	}
 }
+
+// Busca vazia depois de uma resposta com fonte: o texto fixo não desmente a anterior.
+func TestSemAcervoNaoDesmenteRespostaComFonte(t *testing.T) {
+	buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) { return nil, nil }
+	m := respostaFalsa{}
+	r, err := New(buscar, m).ResponderEquipe(context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{
+		{Papel: ia.PapelUsuario, Texto: "quem cuida dos prazos?"},
+		{Papel: ia.PapelAssistente, Texto: comFontes("A Fulana.", []Trecho{{Fonte: "Equipe.md"}})},
+		{Papel: ia.PapelUsuario, Texto: "tem certeza?"}}})
+	if err != nil || r.Texto != SemAcervo+anteriorVale {
+		t.Fatalf("texto=%q err=%v", r.Texto, err)
+	}
+}
+
+type respostaFalsa struct{}
+
+func (respostaFalsa) Conversar(context.Context, ia.Pedido) (ia.Resposta, error) {
+	return ia.Resposta{Texto: "Eu estava errado."}, nil
+}

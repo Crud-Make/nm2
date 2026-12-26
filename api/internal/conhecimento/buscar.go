@@ -53,9 +53,15 @@ func AreasDe(ctx context.Context) []string {
 
 // BuscarDoCliente é o Buscar só nas fontes do cliente (spec 077, item 2); cliente zero, todas.
 func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
+	res, _, err := s.buscar(ctx, tenant, cliente, papel, pergunta, limite, ensaio)
+	return res, err
+}
+
+// buscar roda a consulta e devolve também a entrada dela, para a BuscarComDocumentos repetir o mesmo filtro.
+func (s *Servico) buscar(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, *busca, error) {
 	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
 	if err != nil {
-		return Resultado{}, err
+		return Resultado{}, nil, err
 	}
 	b := busca{tenant: tenant, agente: agenteID, cliente: cliente, direcao: DaDirecao(ctx), areas: AreasDe(ctx), pergunta: pergunta, ids: IDsDoClickUp(pergunta),
 		limite: max(1, min(limite, limiteMaximo)), fonteDe: map[string]pgtype.UUID{}}
@@ -67,12 +73,12 @@ func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 		res, err = s.buscarHibrido(ctx, &b)
 	}
 	if err != nil {
-		return Resultado{}, err
+		return Resultado{}, nil, err
 	}
 	if !ensaio {
 		s.registrar(ctx, tenant, agenteID, res, b.fonteDe)
 	}
-	return res, nil
+	return res, &b, nil
 }
 
 // buscarHibrido embeda a pergunta e junta a busca por significado (nota ≥ 0,40) e a por palavra pelo RRF; os trechos

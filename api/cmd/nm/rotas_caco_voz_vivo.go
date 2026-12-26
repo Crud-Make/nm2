@@ -17,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
@@ -74,7 +75,10 @@ func init() {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
 		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
-		acervo := buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil))
+		acervo := buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil),
+			func(ctx context.Context, t, cliente pgtype.UUID, pergunta string, limite int) (conhecimento.Resultado, error) {
+				return d.m.base.BuscarDoCliente(ctx, t, cliente, "", pergunta, limite, false)
+			})
 		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,

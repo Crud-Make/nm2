@@ -1,0 +1,66 @@
+package conhecimento
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
+)
+
+// maxTrechosDeDocumento é o teto de trechos (até 1500 caracteres cada) que os documentos inteiros somam numa busca, e
+// o maior documento que entra inteiro; acima disso o Caco lê com ler_documento.
+const maxTrechosDeDocumento = 24
+
+// BuscarComDocumentos é a busca do Caco da equipe em texto: a BuscarDoCliente em todas as fontes e, no lugar do acerto
+// solto, o documento pequeno inteiro e na ordem. Pergunta ampla ("cada um da equipe") tem a resposta espalhada por
+// seções que não cabem no limite da busca.
+func (s *Servico) BuscarComDocumentos(ctx context.Context, tenant, cliente pgtype.UUID, pergunta string, limite int) (Resultado, error) {
+	res, b, err := s.buscar(ctx, tenant, cliente, "", pergunta, limite, false)
+	if err != nil || b.vetor == "" || len(res.Itens) == 0 { // sem vetor: modo ID, que já traz a tarefa inteira
+		return res, err
+	}
+	ids := make([]pgtype.UUID, 0, len(res.Itens))
+	for _, t := range res.Itens {
+		ids = append(ids, b.fonteDe[t.Fonte])
+	}
+	docs, err := s.documentosInteiros(ctx, b, ids)
+	if err != nil { // os acertos da busca continuam valendo sozinhos
+		slog.WarnContext(ctx, "conhecimento: ampliar documentos", "tenant_id", tenant.String(), "erro", err)
+		return res, nil
+	}
+	res.Itens = comDocumentos(res.Itens, docs)
+	return res, nil
+}
+
+// documentosInteiros lê, com o mesmo filtro de acesso da busca, os trechos dos documentos pequenos, por nome da fonte.
+func (s *Servico) documentosInteiros(ctx context.Context, b *busca, fontes []pgtype.UUID) (map[string][]Trecho, error) {
+	linhas, err := db.New(s.pool).LerDocumentosPequenos(ctx, db.LerDocumentosPequenosParams{TenantID: b.tenant, FonteIds: fontes,
+		Embedding: b.vetor, ModeloEmbedding: embedding.Modelo, MaxTrechos: maxTrechosDeDocumento,
+		AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas})
+	if err != nil {
+		return nil, fmt.Errorf("ler documentos inteiros: %w", err)
+	}
+	docs := map[string][]Trecho{}
+	for _, l := range linhas {
+		docs[l.FonteNome] = append(docs[l.FonteNome], Trecho{Conteudo: l.Conteudo, Nota: float64(l.Nota), Fonte: l.FonteNome})
+	}
+	return docs, nil
+}
+
+// comDocumentos põe o documento inteiro na posição do primeiro acerto dele, enquanto couber no teto; o acerto de
+// documento que não coube fica como veio.
+func comDocumentos(itens []Trecho, docs map[string][]Trecho) []Trecho {
+	saida, resta := make([]Trecho, 0, len(itens)+maxTrechosDeDocumento), maxTrechosDeDocumento
+	for _, t := range itens {
+		if d := docs[t.Fonte]; !t.Mencao && len(d) <= resta {
+			saida, resta = append(saida, d...), resta-len(d)
+			delete(docs, t.Fonte)
+		}
+		saida = append(saida, t)
+	}
+	return semRepetir(saida)
+}
