@@ -109,7 +109,7 @@ function SituacaoDrive() {
     );
   const quando =
     s.ultimoSincronizado === undefined
-      ? "Primeira sincronização em andamento (roda a cada 5 min)"
+      ? "Nada sincronizado ainda: roda a cada 5 min, só nas pastas escolhidas"
       : `Último sincronizado em ${new Date(s.ultimoSincronizado).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}`;
   return (
     <div className="mt-2 text-sm" aria-live="polite">

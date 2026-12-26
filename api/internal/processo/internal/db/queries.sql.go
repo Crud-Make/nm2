@@ -2280,7 +2280,9 @@ const salvarContaGmail = `-- name: SalvarContaGmail :exec
 INSERT INTO gmail_contas (tenant_id, endereco, token_cifrado, history_id)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id) DO UPDATE SET endereco = EXCLUDED.endereco, token_cifrado = EXCLUDED.token_cifrado,
-    history_id = EXCLUDED.history_id, conectada_em = now(), erro = NULL
+    history_id = CASE WHEN gmail_contas.endereco = EXCLUDED.endereco THEN gmail_contas.history_id ELSE EXCLUDED.history_id END,
+    historico_em = CASE WHEN gmail_contas.endereco = EXCLUDED.endereco THEN gmail_contas.historico_em END,
+    conectada_em = now(), erro = NULL
 `
 
 type SalvarContaGmailParams struct {
@@ -2290,7 +2292,8 @@ type SalvarContaGmailParams struct {
 	HistoryID    string
 }
 
-// Reconectar troca o token e o ponto de partida, e limpa o erro.
+// Reconectar a mesma conta troca o token e limpa o erro, mas segue do ponto onde a leitura parou: os e-mails da queda
+// ainda entram. Outra conta começa do ponto atual dela e relê os 90 dias.
 func (q *Queries) SalvarContaGmail(ctx context.Context, arg SalvarContaGmailParams) error {
 	_, err := q.db.Exec(ctx, salvarContaGmail,
 		arg.TenantID,
