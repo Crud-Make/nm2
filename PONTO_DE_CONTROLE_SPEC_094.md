@@ -2338,7 +2338,7 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
 | PR | O que é | Antes do merge |
 |---|---|---|
 | [Crud-Make/nm2#729](https://github.com/Crud-Make/nm2/pull/729) | Spec 094, consulta estruturada do CACO | revisar e rodar o CI de novo; depois do squash, tirar as 2 exceções do `.gitleaksignore` |
-| [Crud-Make/nm2#733](https://github.com/Crud-Make/nm2/pull/733) (rascunho) | Spec 096, ClickUp na pasta do cliente | renumerar a migration 0232, que repete a do #729, e rodar o teste de migrations |
+| [Crud-Make/nm2#733](https://github.com/Crud-Make/nm2/pull/733) (rascunho) | Spec 096, ClickUp na pasta do cliente | renumerar a migration 0232, que repete a da `main`, para depois da 0240 (a última do #729), e rodar o teste de migrations |
 | [Crud-Make/nm2#732](https://github.com/Crud-Make/nm2/pull/732) (rascunho) | Spec 095, canal de conhecimento | renumerar a decisão 034, que repete a do #729, e conferir a numeração das migrations |
 
 ### 2. CI e testes
@@ -2348,7 +2348,7 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
   - `agente/tarefas` ×3 e `agente/analise` ×1;
   - `controladoria` ×2, por ordem alfabética do banco;
   - 1 teste de anexos no front.
-- **Migrations da 094:** conferir que nenhum ambiente aplicou a numeração antiga (0231–0237), já que agora são 0232–0238.
+- **Migrations da 094:** conferir que nenhum ambiente aplicou as numerações antigas (0231–0237 e 0232–0238), já que agora são 0234–0240.
 
 ### 3. Bases do CACO no NM One
 1. Conferir que IF, IC, IO e IL (pasta "TREINAMENTO CACO") entraram como **material interno**, sem cliente, e estão prontas.
@@ -2382,3 +2382,9 @@ One. A ordem dele é: não alterar código, não indexar e não rodar testes té
 - Decidir se renomeia uma das duas specs 094: a do CACO ou a de cálculos.
 
 Detalhes: `PONTO_DE_CONTROLE_NM_ONE_CACO_21-12-2026.md` (nesta pasta) e `PONTO_DE_CONTROLE_SPEC_094.md` (PR #729).
+
+## 26/12/2026 — Numeração vigente das migrations da 094: 0234–0240
+
+A `main` recebeu a `0232_informes_prioridade` e a `0233_usuarios_avatar` depois da seção 31. Ao juntar a `main` de novo,
+as 7 migrations da 094 passaram de 0232–0238 para **0234–0240**, na mesma ordem e com o mesmo SQL; as da `main` ficaram
+intactas. As seções acima citam o número da época.
