@@ -162,6 +162,19 @@ func TestFonte_MarcarRecusadaViraInvalida(t *testing.T) {
 	if e := listar(t, m)[0]; e.Estado != "configurada" {
 		t.Errorf("depois de 200, estado = %q, quero configurada", e.Estado)
 	}
+	m.fonte.De(OpenAI).Resultado(http.StatusPaymentRequired)
+	m.fonte.De(OpenAI).Resultado(http.StatusTooManyRequests) // 429 de ritmo não limpa nem muda
+	if e := listar(t, m)[0]; e.Estado != "sem_credito" || e.Final != "WXYZ" {
+		t.Errorf("depois de 402, estado = %+v, quero sem_credito, WXYZ", e)
+	}
+	m.fonte.De(OpenAI).Resultado(http.StatusOK)
+	if e := listar(t, m)[0]; e.Estado != "configurada" {
+		t.Errorf("200 depois de 402, estado = %q, quero configurada", e.Estado)
+	}
+	m.fonte.De(OpenAI).Resultado(http.StatusTooManyRequests)
+	if e := listar(t, m)[0]; e.Estado != "configurada" {
+		t.Errorf("429 de ritmo, estado = %q, quero configurada", e.Estado)
+	}
 	if e := listar(t, m)[1]; e.Estado != "faltando" || e.Origem != Nenhuma || e.Final != "" {
 		t.Errorf("sem chave, estado = %+v, quero faltando, nenhuma, sem final", e)
 	}

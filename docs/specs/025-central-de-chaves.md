@@ -33,6 +33,12 @@ Hoje a chave só entra pelo `.env` da VPS, por ssh, e a API precisa reiniciar. S
    `conhecimento_sem_chave`) leva o dono para "Chaves".
 9. **Dado** um usuário que não é dono da plataforma (inclusive admin de escritório), **então** a rota dá 404 e o menu não mostra "Chaves".
 10. **Dado** qualquer troca, **então** o log registra quem trocou, qual provedor e quando, nunca a chave.
+11. **Dado** a conta da OpenAI sem crédito ou no teto de gasto (correção do 503, 27/12/2026), **quando** uma chamada real volta com
+    esse código, **então** a tela mostra `sem_credito`, não "configurada"; a próxima chamada com 200 limpa.
+12. **Dado** a troca da chave `openai`, **quando** o servidor testa, **então** além de listar modelos gera um embedding mínimo: listar
+    modelos passa sem crédito. Sem crédito, 422 "a conta do provedor está sem crédito" e nada é gravado. A do MinutoNM segue só com a lista.
+13. **Dado** o Caco sem resposta porque a chave falta, foi recusada ou está sem crédito, **então** a conversa diz a causa e a quem
+    pedir, em vez de "tente de novo em instantes".
 
 ## Fora do escopo
 

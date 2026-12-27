@@ -28,7 +28,7 @@ type OpenAI struct {
 }
 
 // Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e recebe o
-// status de cada resposta do provedor: quem decide o que ele diz da chave é o chaveiro.
+// status de cada resposta do provedor (402 quando o corpo diz falta de crédito): quem decide o que ele diz da chave é o chaveiro.
 type Chaveiro interface {
 	Chave(ctx context.Context) string
 	Resultado(status int)
@@ -94,19 +94,29 @@ func (o *OpenAI) enviar(ctx context.Context, chave string, corpo []byte, parcial
 		return nil, fmt.Errorf("%w: %w", ErrIndisponivel, err)
 	}
 	defer func() { _ = resp.Body.Close() }() // só leitura: erro ao fechar não muda o resultado
-	o.chave.Resultado(resp.StatusCode)
+	return o.receber(resp, parcial)
+}
+
+// receber lê o corpo e só então avisa o chaveiro, uma vez: a falta de crédito chega como 429, ou 200 com status failed.
+func (o *OpenAI) receber(resp *http.Response, parcial func(string)) (lido []byte, err error) {
 	if parcial != nil && resp.StatusCode == http.StatusOK {
-		return lerStream(resp.Body, parcial)
+		lido, err = lerStream(resp.Body, parcial)
+	} else if lido, err = io.ReadAll(io.LimitReader(resp.Body, respostaMax)); err != nil {
+		err = fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
 	}
-	lido, err := io.ReadAll(io.LimitReader(resp.Body, respostaMax))
+	var e struct {
+		Error erroAPI `json:"error"`
+	}
+	_ = json.Unmarshal(lido, &e) // corpo fora do formato: o status basta
+	status := resp.StatusCode
+	if SemCredito(e.Error.Type, e.Error.Code) || errors.Is(err, ErrChaveRecusada) { // no stream, a falta de crédito vem no erro
+		status = http.StatusPaymentRequired
+	}
+	o.chave.Resultado(status)
 	if err != nil {
-		return nil, fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
+		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		var e struct {
-			Error erroAPI `json:"error"`
-		}
-		_ = json.Unmarshal(lido, &e) // corpo fora do formato: o status basta
 		return nil, erroDoStatus(resp.StatusCode, e.Error)
 	}
 	return lido, nil
@@ -125,10 +135,13 @@ var semCredito = map[string]bool{
 	"project_spend_limit_exceeded": true, "api_key_spend_limit_exceeded": true, "organization_usage_limit_exceeded": true,
 }
 
+// SemCredito diz se o type ou o code do erro da OpenAI é falta de crédito, e não limite de ritmo.
+func SemCredito(tipo, codigo string) bool { return semCredito[tipo] || semCredito[codigo] }
+
 // erroDoStatus segue a tabela de guides/error-codes. Falta de crédito chega como 429 e sai como 402, o status que os
 // módulos leem no texto do erro para dizer "sem crédito".
 func erroDoStatus(status int, e erroAPI) error {
-	if semCredito[e.Code] || semCredito[e.Type] {
+	if SemCredito(e.Type, e.Code) {
 		status = http.StatusPaymentRequired
 	}
 	detalhe := fmt.Sprintf("status %d %s %s", status, e.Type, e.Code)

@@ -148,13 +148,13 @@ LIMIT sqlc.arg(k);
 -- name: BuscarTrechosPorPalavra :many
 -- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), sem acento e sem caixa (índice 0222),
 -- no texto do trecho ou no nome da fonte (o arquivo do ClickUp traz o Espaço e a Lista), ordenado pelo ts_rank_cd; a
--- nota é o cosseno, para o mesmo corte e a mesma melhor nota.
+-- nota é o cosseno, para o mesmo corte e a mesma melhor nota; embedding nulo (provedor fora, cenário 20) dá nota 0.
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
-       (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
+       coalesce(1 - (t.embedding <=> sqlc.narg(embedding)::text::vector), 0)::real AS nota
 FROM trechos_conhecimento t
 CROSS JOIN consulta c
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id

@@ -4,6 +4,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -24,7 +25,8 @@ Não invente fatos sobre clientes, processos ou valores do escritório.
 ` + equipe.RegraRespostaAnterior
 
 // conversaLivre responde o que não é de nenhum domínio, como um chat de IA com a memória do escritório (manual do
-// Dr. Carlos, spec 062). Sem ferramentas: não lê nem grava dado. Falhou, vale o texto fixo de fora do escopo.
+// Dr. Carlos, spec 062). Sem ferramentas: não lê nem grava dado. Falhou, vale o texto fixo de
+// fora do escopo, menos na chave recusada, que diz a causa.
 func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, conversa []ia.Mensagem, custo float64) saida {
 	fora := saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: custo}
 	memoria, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
@@ -44,6 +46,9 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 	if err != nil || strings.TrimSpace(resp.Texto) == "" {
 		if err != nil {
 			logFalha(ctx, p, "conversa livre", err)
+		}
+		if errors.Is(err, ia.ErrChaveRecusada) {
+			fora.resultado, fora.texto = resultadoFalhou, textoDaFalha(err)
 		}
 		return fora
 	}

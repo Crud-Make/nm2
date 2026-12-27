@@ -107,3 +107,28 @@ describe("TelaDeChaves", () => {
     expect((await screen.findByRole("alert")).textContent).toContain("ler as chaves");
   });
 });
+
+describe("Conta do provedor sem crédito (spec 025, cenários 11 e 12)", () => {
+  it("conta sem crédito aparece na linha com o destaque de erro", async () => {
+    servidor.use(
+      ...criarHandlersDasChaves({
+        chaves: [{ provedor: "openai", estado: "sem_credito", origem: "tela", final: "AB12" }],
+      }),
+    );
+    montar();
+    expect((await screen.findByText("Sem crédito no provedor")).className).toContain(
+      "text-destructive",
+    );
+  });
+
+  it("422 de conta sem crédito não diz que a chave foi recusada", async () => {
+    servidor.use(...criarHandlersDasChaves());
+    montar();
+    await screen.findByText("Configurada");
+    fireEvent.change(campo(MINUTONM), { target: { value: "sem-credito-1234" } });
+    fireEvent.click(linhaDa(MINUTONM).getByRole("button", { name: "Testar e salvar" }));
+    expect((await linhaDa(MINUTONM).findByRole("alert")).textContent).toBe(
+      "A conta do provedor está sem crédito. A chave anterior segue valendo.",
+    );
+  });
+});

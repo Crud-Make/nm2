@@ -56,10 +56,11 @@ func comHandler(t *testing.T, h http.HandlerFunc) *OpenAI {
 type chaveFixa struct {
 	chave  string
 	status int
+	avisos int
 }
 
 func (c *chaveFixa) Chave(context.Context) string { return c.chave }
-func (c *chaveFixa) Resultado(status int)         { c.status = status }
+func (c *chaveFixa) Resultado(status int)         { c.status = status; c.avisos++ }
 
 func pedidoSimples() Pedido {
 	return Pedido{Modelo: ModeloConversa, MaxTokens: 1000, Mensagens: []Mensagem{{Papel: PapelUsuario, Texto: "oi"}}}
@@ -177,8 +178,12 @@ func TestConversar_ErrosDoStatus(t *testing.T) {
 		if semCredito := c.status == http.StatusTooManyRequests && c.quero == ErrChaveRecusada; semCredito != strings.Contains(err.Error(), "status 402") {
 			t.Errorf("status %d %s: texto do erro = %v, sem crédito = %v", c.status, c.codigo, err, semCredito)
 		}
-		if got := o.chave.(*chaveFixa).status; got != c.status {
-			t.Errorf("status entregue ao chaveiro = %d, quero %d", got, c.status)
+		avisado := c.status
+		if c.status == http.StatusTooManyRequests && errors.Is(c.quero, ErrChaveRecusada) {
+			avisado = http.StatusPaymentRequired // spec 025, cenário 11: a Central mostra sem_credito
+		}
+		if got := o.chave.(*chaveFixa); got.status != avisado || got.avisos != 1 {
+			t.Errorf("status %d %s: chaveiro recebeu %d em %d avisos, quero %d em um só", c.status, c.codigo, got.status, got.avisos, avisado)
 		}
 	}
 	if _, err := servidor(t, http.StatusBadGateway, "<html>", nil).Conversar(t.Context(), pedidoSimples()); !errors.Is(err, ErrIndisponivel) {
@@ -196,6 +201,13 @@ func TestConversar_StatusFailedCom200(t *testing.T) {
 		o := servidor(t, http.StatusOK, fmt.Sprintf(`{"status":"failed","error":{"code":%q,"message":"m"},"output":[],"usage":null}`, codigo), nil)
 		if _, err := o.Conversar(t.Context(), pedidoSimples()); !errors.Is(err, quero) {
 			t.Errorf("%s: erro = %v, quero %v", codigo, err, quero)
+		}
+		avisado := http.StatusOK
+		if quero == ErrChaveRecusada {
+			avisado = http.StatusPaymentRequired
+		}
+		if got := o.chave.(*chaveFixa).status; got != avisado {
+			t.Errorf("%s: chaveiro recebeu %d, quero %d", codigo, got, avisado)
 		}
 	}
 }

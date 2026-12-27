@@ -92,12 +92,30 @@ func TestEmbedar_ErrosPorStatus(t *testing.T) {
 	}
 }
 
-// Conta sem crédito não é falha passageira: vira sem chave, para o job esperar de hora em hora em vez de esgotar.
+// Conta sem crédito ou no teto de gasto não é falha passageira: vira sem chave, para o job esperar de hora em hora em vez
+// de esgotar, e a Central recebe 402 (spec 025, cenário 11). O 429 de ritmo segue passageiro.
 func TestEmbedar_SemCreditoViraSemChave(t *testing.T) {
-	corpo := `{"error":{"message":"You exceeded your current quota","type":"insufficient_quota","code":"credit_balance_exhausted"}}`
-	_, err := servidor(t, http.StatusTooManyRequests, corpo, nil).Embedar(context.Background(), []string{"a"})
-	if !errors.Is(err, ErrSemChave) {
-		t.Errorf("erro = %v, quero ErrSemChave", err)
+	casos := []struct {
+		tipo, codigo string
+		quero        error
+		avisado      int
+	}{
+		{"insufficient_quota", "credit_balance_exhausted", ErrSemChave, http.StatusPaymentRequired},
+		{"x", "insufficient_quota", ErrSemChave, http.StatusPaymentRequired},
+		{"x", "project_spend_limit_exceeded", ErrSemChave, http.StatusPaymentRequired},
+		{"x", "organization_usage_limit_exceeded", ErrSemChave, http.StatusPaymentRequired},
+		{"requests", "rate_limit_exceeded", ErrIndisponivel, http.StatusTooManyRequests},
+	}
+	for _, c := range casos {
+		corpo := fmt.Sprintf(`{"error":{"message":"conta de chave-teste","type":%q,"code":%q}}`, c.tipo, c.codigo)
+		o := servidor(t, http.StatusTooManyRequests, corpo, nil)
+		_, err := o.Embedar(context.Background(), []string{"a", "b"}) // dois textos: sem o pedido em dobro, um aviso só
+		if !errors.Is(err, c.quero) || strings.Contains(err.Error(), "chave-teste") {
+			t.Errorf("%s: erro = %v, quero %v sem a mensagem do provedor", c.codigo, err, c.quero)
+		}
+		if got := o.chave.(*chaveFixa); got.status != c.avisado || got.avisos != 1 {
+			t.Errorf("%s: chaveiro recebeu %d em %d avisos, quero %d em um só", c.codigo, got.status, got.avisos, c.avisado)
+		}
 	}
 }
 
@@ -118,10 +136,11 @@ func (r roundTripperFalha) RoundTrip(*http.Request) (*http.Response, error) {
 type chaveFixa struct {
 	chave  string
 	status int
+	avisos int
 }
 
 func (c *chaveFixa) Chave(context.Context) string { return c.chave }
-func (c *chaveFixa) Resultado(status int)         { c.status = status }
+func (c *chaveFixa) Resultado(status int)         { c.status = status; c.avisos++ }
 
 func TestEmbedar_PerguntaLentaPedeDeNovoEFicaComAPrimeira(t *testing.T) {
 	antes := PrazoSegundoPedido

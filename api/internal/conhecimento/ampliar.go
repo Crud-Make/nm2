@@ -20,7 +20,7 @@ const maxTrechosDeDocumento = 24
 // seções que não cabem no limite da busca.
 func (s *Servico) BuscarComDocumentos(ctx context.Context, tenant, cliente pgtype.UUID, pergunta string, limite int) (Resultado, error) {
 	res, b, err := s.buscar(ctx, tenant, cliente, "", pergunta, limite, false)
-	if err != nil || b.vetor == "" || len(res.Itens) == 0 { // sem vetor: modo ID, que já traz a tarefa inteira
+	if err != nil || b.vetor == "" || len(res.Itens) == 0 { // sem vetor: modo ID, que já traz a tarefa inteira, ou só por palavra
 		return res, err
 	}
 	ids := make([]pgtype.UUID, 0, len(res.Itens))

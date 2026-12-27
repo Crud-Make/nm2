@@ -105,3 +105,30 @@ func TestConversar_RaciocinioDoStreamVemDoItemPronto(t *testing.T) {
 		t.Errorf("bruto = %s, quero o raciocínio do output_item.done", b)
 	}
 }
+
+// Sem crédito no meio do stream, a Central recebe 402 nas duas chamadas (a do stream e a inteira), nunca o 200 cru.
+func TestConversar_SemCreditoNoStream(t *testing.T) {
+	falhas := map[string]string{
+		"evento error":    `data: {"type":"error","code":"insufficient_quota","message":"m","param":null}` + "\n\n",
+		"response.failed": `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"credit_balance_exhausted","message":"m"},"output":[]}}` + "\n\n",
+	}
+	for nome, corpo := range falhas {
+		chamadas := 0
+		var o *OpenAI
+		o = comHandler(t, func(w http.ResponseWriter, _ *http.Request) {
+			if chamadas++; chamadas == 1 {
+				_, _ = io.WriteString(w, corpo)
+				return
+			}
+			if got := o.chave.(*chaveFixa); got.status != http.StatusPaymentRequired || got.avisos != 1 {
+				t.Errorf("%s: depois do stream, chaveiro recebeu %d em %d avisos, quero 402 em um", nome, got.status, got.avisos)
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}`)
+		})
+		_, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+		if got := o.chave.(*chaveFixa); !errors.Is(err, ErrChaveRecusada) || chamadas != 2 || got.status != http.StatusPaymentRequired {
+			t.Errorf("%s: erro = %v, chamadas = %d, chaveiro = %d; quero ErrChaveRecusada, 2 e 402", nome, err, chamadas, got.status)
+		}
+	}
+}

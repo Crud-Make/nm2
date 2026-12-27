@@ -112,6 +112,54 @@ func TestInterno_FalhaDoProvedorAvisaENaoRepete(t *testing.T) {
 	}
 }
 
+// Spec 025, cenário 13: a chave do provedor diz a causa e a quem pedir, na classificação, no domínio e na conversa livre.
+func TestInterno_ChaveDoProvedorDizACausa(t *testing.T) {
+	semCredito := fmt.Errorf("%w: status 402 insufficient_quota", ia.ErrChaveRecusada)
+	recusada := fmt.Errorf("%w: status 401 invalid_api_key", ia.ErrChaveRecusada)
+	casos := []struct {
+		nome        string
+		roteiro     []iateste.Passo
+		erroDominio error
+		quero       string
+	}{
+		{"classificação sem crédito", []iateste.Passo{iateste.Falha(semCredito)}, nil, textoSemCredito},
+		{"classificação sem chave", []iateste.Passo{iateste.Falha(ia.ErrChaveRecusada)}, nil, textoSemChave},
+		{"domínio sem crédito", []iateste.Passo{classificou("tarefas", 0.9)}, fmt.Errorf("conversar com o modelo: %w", semCredito), textoSemCredito},
+		{"domínio recusada", []iateste.Passo{classificou("tarefas", 0.9)}, recusada, textoSemChave},
+		{"livre sem crédito", []iateste.Passo{classificou("nenhum", 0.9), iateste.Falha(semCredito)}, nil, textoSemCredito},
+		{"livre recusada", []iateste.Passo{classificou("nenhum", 0.9), iateste.Falha(recusada)}, nil, textoSemChave},
+	}
+	for _, c := range casos {
+		a := novoInterno(t, c.roteiro...)
+		a.tarefas.erro = c.erroDominio
+		e := a.equipe(t)
+		a.perguntar(t, e)
+		if got := a.respostas(t, e); !slices.Equal(got, []string{c.quero}) {
+			t.Errorf("%s: respostas = %q, quero %q", c.nome, got, c.quero)
+		}
+		if _, resultado := a.pedido(t, e); resultado.String != resultadoFalhou {
+			t.Errorf("%s: resultado = %v, quero falhou", c.nome, resultado)
+		}
+	}
+	a := novoInterno(t, classificou("nenhum", 0.9), iateste.Falha(ia.ErrIndisponivel)) // passageiro: o texto de antes
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoForaDoEscopo}) {
+		t.Errorf("livre indisponível: respostas = %q", got)
+	}
+}
+
+// Proposta montada antes de a chave falhar continua valendo.
+func TestInterno_PropostaValeComChaveRecusada(t *testing.T) {
+	a := novoInterno(t, classificou("tarefas", 0.9))
+	a.tarefas.erro = ia.ErrChaveRecusada
+	e := a.equipe(t)
+	a.proposta(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoPropos}) {
+		t.Errorf("respostas = %q, quero o texto da proposta", got)
+	}
+}
+
 // proposta faz o agente de Tarefas propor uma tarefa sem responsável e devolve o id do cartão.
 func (a ambienteInterno) proposta(t *testing.T, e equipeInterna) pgtype.UUID {
 	t.Helper()

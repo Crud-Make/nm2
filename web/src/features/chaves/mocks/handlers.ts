@@ -27,7 +27,7 @@ function chaveDe(corpo: unknown): string {
   return typeof corpo === "object" && corpo !== null && "chave" in corpo ? String(corpo.chave) : "";
 }
 
-// chave que começa com "recusada" simula o 422; com "fora", o 503
+// chave que começa com "recusada" ou "sem-credito" simula os dois 422; com "fora", o 503
 export function criarHandlersDasChaves({ chaves = CHAVES_DE_EXEMPLO, latencia = 0 }: Opcoes = {}) {
   let lista = chaves.map((c) => ({ ...c }));
   const trocar = (nova: Chave) => {
@@ -43,6 +43,9 @@ export function criarHandlersDasChaves({ chaves = CHAVES_DE_EXEMPLO, latencia = 
       await delay(latencia);
       const chave = chaveDe(await request.json());
       if (chave.startsWith("recusada")) return problema(422, "o provedor recusou a chave");
+      if (chave.startsWith("sem-credito")) {
+        return problema(422, "a conta do provedor está sem crédito");
+      }
       if (chave.startsWith("fora")) return problema(503, "não deu para testar agora");
       const provedor = params.provedor === "minutonm" ? "minutonm" : "openai";
       return HttpResponse.json(

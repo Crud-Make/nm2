@@ -10,6 +10,8 @@ import (
 	"io"
 	"net/http"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
 // Modelo e Dimensoes são gravados em cada versão da base; a busca só compara vetores do mesmo modelo (decisão 012).
@@ -34,7 +36,7 @@ const (
 )
 
 var (
-	// ErrSemChave é a chave ausente, recusada (401, 403) ou sem crédito (429 insufficient_quota): a fonte fica
+	// ErrSemChave é a chave ausente, recusada (401, 403) ou sem crédito (ia.SemCredito): a fonte fica
 	// sem_credencial e o job tenta de hora em hora, sem esgotar as tentativas até o crédito voltar.
 	ErrSemChave = errors.New("embedding: chave ausente ou recusada")
 	// ErrIndisponivel é o provedor fora do ar, sobrecarregado ou lento (429, 5xx, timeout): tentar de novo depois.
@@ -56,7 +58,7 @@ type OpenAI struct {
 }
 
 // Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e recebe o
-// status de cada resposta do provedor: quem decide o que ele diz da chave é o chaveiro.
+// status de cada resposta do provedor (402 quando o corpo diz falta de crédito): quem decide o que ele diz da chave é o chaveiro.
 type Chaveiro interface {
 	Chave(ctx context.Context) string
 	Resultado(status int)
@@ -151,11 +153,20 @@ func (o *OpenAI) enviar(ctx context.Context, chave string, corpo []byte) ([]byte
 	if err != nil {
 		return nil, fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
 	}
-	o.chave.Resultado(resp.StatusCode)
-	if err := erroDoStatus(resp.StatusCode, lido); err != nil {
-		return nil, err
+	if resp.StatusCode == http.StatusOK {
+		o.chave.Resultado(http.StatusOK)
+		return lido, nil
 	}
-	return lido, nil
+	var e struct {
+		Error erroAPI `json:"error"`
+	}
+	_ = json.Unmarshal(lido, &e) // corpo fora do formato: o status basta
+	status := resp.StatusCode
+	if ia.SemCredito(e.Error.Type, e.Error.Code) {
+		status = http.StatusPaymentRequired // chega como 429; 402 é o status que o chaveiro e o ia usam para falta de crédito
+	}
+	o.chave.Resultado(status)
+	return nil, erroDoStatus(status, e.Error)
 }
 
 // ler confere uma posição por texto e as 1536 dimensões; fora disso o vetor não serve à busca.
@@ -188,22 +199,17 @@ func ler(lido []byte, n int) (Resultado, error) {
 	return Resultado{Vetores: vetores, Tokens: r.Usage.TotalTokens}, nil
 }
 
+// erroAPI é o error do corpo, sem a Message: a do 401 repete pedaços da chave.
+type erroAPI struct {
+	Type string `json:"type"`
+	Code string `json:"code"`
+}
+
 // erroDoStatus separa a chave recusada (não adianta repetir) da falha temporária (o River repete).
-func erroDoStatus(status int, corpo []byte) error {
-	if status == http.StatusOK {
-		return nil
-	}
-	var e struct {
-		Error struct {
-			Type string `json:"type"`
-			Code string `json:"code"`
-		} `json:"error"`
-	}
-	_ = json.Unmarshal(corpo, &e) // corpo fora do formato: o status basta
-	detalhe := fmt.Errorf("status %d %s %s", status, e.Error.Type, e.Error.Code)
+func erroDoStatus(status int, e erroAPI) error {
+	detalhe := fmt.Errorf("status %d %s %s", status, e.Type, e.Code)
 	switch {
-	case status == http.StatusUnauthorized, status == http.StatusForbidden,
-		status == http.StatusTooManyRequests && (e.Error.Type == "insufficient_quota" || e.Error.Code == "insufficient_quota"):
+	case status == http.StatusUnauthorized, status == http.StatusPaymentRequired, status == http.StatusForbidden:
 		return fmt.Errorf("%w: %w", ErrSemChave, detalhe)
 	case status == http.StatusRequestTimeout, status == http.StatusTooManyRequests, status >= 500:
 		return fmt.Errorf("%w: %w", ErrIndisponivel, detalhe)
