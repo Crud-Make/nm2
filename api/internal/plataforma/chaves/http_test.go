@@ -3,6 +3,9 @@ package chaves
 import (
 	"bytes"
 	"context"
+	"encoding/json"
+	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -24,19 +28,35 @@ type ambiente struct {
 	banco    *bancoFalso
 	m        *Modulo
 	mux      *http.ServeMux
-	status   int // o que o provedor falso responde ao teste da chave
+	status   int // o que o provedor falso responde à listagem de modelos
 	chamadas int
+	// O que ele responde ao embedding mínimo (cenário 12).
+	statusEmbedding, embeddings int
+	corpoEmbedding              string
 }
 
 func novoAmbiente(t *testing.T, id sessao.Identidade) *ambiente {
 	t.Helper()
-	a := &ambiente{banco: novoBanco(), status: http.StatusOK}
+	a := &ambiente{banco: novoBanco(), status: http.StatusOK, statusEmbedding: http.StatusOK}
 	prov := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		a.chamadas++
-		if r.URL.Path != "/v1/models" || r.Header.Get("Authorization") != "Bearer "+chaveTela {
-			t.Errorf("teste da chave chegou como %s %s, sem Authorization: Bearer", r.Method, r.URL.Path)
+		if r.Header.Get("Authorization") != "Bearer "+chaveTela {
+			t.Errorf("%s %s sem Authorization: Bearer", r.Method, r.URL.Path)
 		}
-		w.WriteHeader(a.status)
+		switch r.Method + " " + r.URL.Path {
+		case "GET /v1/models":
+			a.chamadas++
+			w.WriteHeader(a.status)
+		case "POST /v1/embeddings":
+			a.embeddings++
+			var p struct{ Model, Input string }
+			if err := json.NewDecoder(r.Body).Decode(&p); err != nil || p.Model != embedding.Modelo || p.Input == "" {
+				t.Errorf("embedding do teste = %+v (%v)", p, err)
+			}
+			w.WriteHeader(a.statusEmbedding)
+			_, _ = io.WriteString(w, a.corpoEmbedding)
+		default:
+			t.Errorf("teste da chave chegou como %s %s", r.Method, r.URL.Path)
+		}
 	}))
 	t.Cleanup(prov.Close)
 	a.m = &Modulo{fonte: novaFonte(a.banco, novaCifra(t), map[Provedor]string{OpenAI: chaveEnv}),
@@ -100,12 +120,61 @@ func TestTrocar_RecusadaOuForaDoArNaoGrava(t *testing.T) {
 	}
 }
 
-func TestTrocar_ValeNaHoraEnuncaVaza(t *testing.T) {
+func capturarLog(t *testing.T) *bytes.Buffer {
+	t.Helper()
 	var log bytes.Buffer
 	anterior := slog.Default()
 	slog.SetDefault(slog.New(slog.NewJSONHandler(&log, nil)))
 	t.Cleanup(func() { slog.SetDefault(anterior) })
+	return &log
+}
 
+// Cenário 12: a listagem passa e o embedding diz a verdade; nada é gravado e a mensagem do provedor não sai.
+func TestTrocar_EmbeddingReprovaNaoGravaNemVaza(t *testing.T) {
+	casos := []struct {
+		status, quero int
+		codigo, texto string
+	}{
+		{http.StatusTooManyRequests, http.StatusUnprocessableEntity, "insufficient_quota", "a conta do provedor está sem crédito"},
+		{http.StatusTooManyRequests, http.StatusUnprocessableEntity, "project_spend_limit_exceeded", "a conta do provedor está sem crédito"},
+		{http.StatusUnauthorized, http.StatusUnprocessableEntity, "invalid_api_key", "o provedor recusou a chave"},
+		{http.StatusForbidden, http.StatusUnprocessableEntity, "model_not_found", "o provedor recusou a chave"},
+		{http.StatusTooManyRequests, http.StatusServiceUnavailable, "rate_limit_exceeded", "nao deu para testar agora"},
+		{http.StatusBadGateway, http.StatusServiceUnavailable, "", "nao deu para testar agora"},
+	}
+	for _, c := range casos {
+		log := capturarLog(t)
+		a := novoAmbiente(t, dono)
+		a.statusEmbedding = c.status
+		a.corpoEmbedding = fmt.Sprintf(`{"error":{"type":"x","code":%q,"message":"mensagem-do-provedor %s"}}`, c.codigo, chaveTela)
+		resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"`+chaveTela+`"}`)
+		var p struct{ Title string }
+		if err := json.Unmarshal(resp.Body.Bytes(), &p); err != nil || resp.Code != c.quero || p.Title != c.texto {
+			t.Errorf("%d %s: PUT = %d %q (%v), quero %d %q", c.status, c.codigo, resp.Code, p.Title, err, c.quero, c.texto)
+		}
+		if a.embeddings != 1 || a.banco.gravadas != 0 || a.m.fonte.De(OpenAI).Chave(t.Context()) != chaveEnv {
+			t.Errorf("%d %s: %d embeddings, %d gravações; quero 1, 0 e a chave anterior", c.status, c.codigo, a.embeddings, a.banco.gravadas)
+		}
+		if saiu := resp.Body.String() + log.String(); strings.Contains(saiu, chaveTela) || strings.Contains(saiu, "mensagem-do-provedor") {
+			t.Errorf("%d %s: vazou a chave ou a mensagem do provedor: %s", c.status, c.codigo, saiu)
+		}
+	}
+}
+
+func TestTrocar_LimpaSemCredito(t *testing.T) {
+	a := novoAmbiente(t, dono)
+	a.m.fonte.De(OpenAI).Resultado(http.StatusPaymentRequired)
+	if e := listar(t, a.m)[0]; e.Estado != "sem_credito" {
+		t.Fatalf("antes da troca, estado = %q, quero sem_credito", e.Estado)
+	}
+	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"`+chaveTela+`"}`)
+	if resp.Code != http.StatusOK || !strings.Contains(resp.Body.String(), `"estado":"configurada"`) {
+		t.Errorf("PUT = %d %s, quero 200 configurada", resp.Code, resp.Body)
+	}
+}
+
+func TestTrocar_ValeNaHoraEnuncaVaza(t *testing.T) {
+	log := capturarLog(t)
 	a := novoAmbiente(t, dono)
 	if got := a.m.fonte.De(OpenAI).Chave(t.Context()); got != chaveEnv { // enche o cache com a do .env
 		t.Fatalf("antes do PUT, chave = %q, quero a do .env", got)
@@ -170,8 +239,8 @@ func TestTrocar_CorpoChunkedGrandeDa413(t *testing.T) {
 func TestTrocar_ChaveDoMinutoNMSeparada(t *testing.T) {
 	a := novoAmbiente(t, dono)
 	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/minutonm", `{"chave":"`+chaveTela+`"}`)
-	if resp.Code != http.StatusOK || a.chamadas != 1 {
-		t.Fatalf("PUT minutonm = %d com %d testes no provedor, quero 200 e 1", resp.Code, a.chamadas)
+	if resp.Code != http.StatusOK || a.chamadas != 1 || a.embeddings != 0 {
+		t.Fatalf("PUT minutonm = %d com %d listagens e %d embeddings, quero 200, 1 e 0", resp.Code, a.chamadas, a.embeddings)
 	}
 	if got := a.m.fonte.De(MinutoNM).Chave(t.Context()); got != chaveTela {
 		t.Errorf("chave do MinutoNM = %q, quero a nova", got)

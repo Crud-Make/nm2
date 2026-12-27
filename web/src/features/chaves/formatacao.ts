@@ -1,4 +1,4 @@
-import { ehStatus } from "@/api/erro";
+import { ehStatus, ErroDaApi } from "@/api/erro";
 
 import type { Chave, Provedor } from "./api/chaves";
 
@@ -13,6 +13,7 @@ const ESTADOS: Record<Chave["estado"], string> = {
   configurada: "Configurada",
   faltando: "Faltando",
   invalida: "Recusada pelo provedor",
+  sem_credito: "Sem crédito no provedor",
 };
 
 const ORIGENS: Record<Chave["origem"], string | undefined> = {
@@ -43,7 +44,13 @@ export function dataDaTroca(iso: string): string {
   return formatoDaData.format(new Date(iso)).replace(",", "");
 }
 
+// a API usa 422 para os dois casos; só o title separa a chave recusada da conta sem crédito
+const semCredito = (erro: unknown) =>
+  erro instanceof ErroDaApi && erro.status === 422 && erro.titulo?.includes("sem crédito") === true;
+
 export function erroAoSalvar(erro: unknown): string {
+  if (semCredito(erro))
+    return "A conta do provedor está sem crédito. A chave anterior segue valendo.";
   if (ehStatus(erro, 422)) return "O provedor recusou a chave. A anterior segue valendo.";
   if (ehStatus(erro, 503)) return "Não deu para testar agora. Nada foi gravado; tente de novo.";
   return "Não foi possível salvar a chave. Tente de novo.";

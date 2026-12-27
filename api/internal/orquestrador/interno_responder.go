@@ -139,6 +139,7 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	falhou.custo = uso.CustoCentavos
 	if err != nil {
 		logFalha(ctx, p, "classificar", err)
+		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
 	if dominio == dominioNenhum && n.agentes.Leis != nil && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
@@ -198,9 +199,24 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 		}
 		return saida{resultado: resultadoPropos, texto: texto, proposta: resp.Proposta}
 	case semTexto:
-		return saida{resultado: resultadoFalhou, texto: textoFalhou}
+		return saida{resultado: resultadoFalhou, texto: textoDaFalha(err)}
 	}
 	return saida{resultado: resultadoRespondeu, texto: texto}
+}
+
+// semCreditoProvedor é como o ia escreve a falta de crédito no texto de ErrChaveRecusada.
+const semCreditoProvedor = "status 402"
+
+// textoDaFalha diz a causa quando ela é a chave do provedor; o resto é passageiro e pede para tentar de novo.
+func textoDaFalha(err error) string {
+	switch {
+	case !errors.Is(err, ia.ErrChaveRecusada):
+		return textoFalhou
+	case strings.Contains(err.Error(), semCreditoProvedor):
+		return textoSemCredito
+	default:
+		return textoSemChave
+	}
 }
 
 // mensagensDe passa as falas para o formato do modelo: começa pela pessoa e junta falas seguidas do mesmo lado.

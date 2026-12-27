@@ -39,7 +39,8 @@ const (
 	tipoDocumento = "documento"
 )
 
-// ErrSemChave é a OPENAI_API_KEY ausente ou recusada: a busca não roda (503 na rota; orientação no turno do agente).
+// ErrSemChave é a OPENAI_API_KEY ausente ou recusada: a busca roda só por palavra e, sem trecho, volta este erro (503 na
+// rota; orientação no turno do agente).
 var ErrSemChave = errors.New("conhecimento: sem chave de embedding")
 
 // Embedder é a fronteira com o provedor de embedding (decisão 012); o falso dos testes entra aqui.
@@ -55,6 +56,8 @@ type Resultado struct {
 	Itens      []Trecho
 	Limiar     float64
 	MelhorNota *float64
+	// SoPorPalavra: o provedor de embedding falhou e só a busca por palavra rodou; notas 0 e sem MelhorNota (cenário 20).
+	SoPorPalavra bool
 }
 
 // Servico é a porta pública do módulo: rotas, job de indexação e a busca do agente.

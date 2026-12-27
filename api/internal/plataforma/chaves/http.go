@@ -112,6 +112,8 @@ func (m *Modulo) trocarHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, ErrRecusada):
 		sessao.Problema(w, http.StatusUnprocessableEntity, "o provedor recusou a chave")
+	case errors.Is(err, ErrSemCredito):
+		sessao.Problema(w, http.StatusUnprocessableEntity, "a conta do provedor está sem crédito")
 	case errors.Is(err, ErrIndisponivel):
 		slog.WarnContext(r.Context(), "chaves: teste no provedor falhou", "provedor", p, "erro", err)
 		sessao.Problema(w, http.StatusServiceUnavailable, "nao deu para testar agora")

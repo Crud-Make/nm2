@@ -410,7 +410,7 @@ components:
       required: [provedor, estado, origem]
       properties:
         provedor: { type: string, enum: [openai, minutonm, google_client_id, google_client_secret] }
-        estado: { type: string, enum: [configurada, faltando, invalida] }
+        estado: { type: string, enum: [configurada, faltando, invalida, sem_credito], description: "sem_credito: a chave existe, mas a conta do provedor está sem crédito ou no teto de gasto" }
         origem: { type: string, enum: [tela, env, nenhuma] }
         final: { type: string, minLength: 4, maxLength: 4, description: "4 últimos caracteres; ausente sem chave" }
         trocadaPor: { type: string, description: "e-mail de quem trocou pela tela" }
@@ -17096,12 +17096,13 @@ paths:
                   itens: { type: array, items: { $ref: "#/components/schemas/TrechoEncontrado" } }
                   limiar: { type: number }
                   melhorNota: { type: number, description: melhor candidato mesmo abaixo do limiar; ausente sem candidato }
+                  soPorPalavra: { type: boolean, description: "true quando o provedor de embedding não respondeu e só a busca por palavra rodou; a nota dos itens vem 0 e melhorNota ausente" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503":
-          description: Sem chave de embedding ou provedor fora do ar
+          description: Sem chave de embedding, sem crédito ou provedor fora do ar, e nenhum trecho achado por palavra
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -17276,7 +17277,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: O provedor recusou a chave; a anterior segue valendo
+          description: O provedor recusou a chave ou a conta está sem crédito; a anterior segue valendo
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
