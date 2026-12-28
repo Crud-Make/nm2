@@ -80,7 +80,10 @@ Padrão proposto a partir do nm-connect, corrigindo o que lá falhava.
 
 **Cenários de falha (padrão proposto)**
 
-- Meta fora ou timeout no envio: retry (15); credencial do número caída: ação falha com o motivo e aviso de conexão (007).
+- Meta fora sem conectar, ou recusa passageira (limite, serviço fora): retry (15). Pedido enviado e sem confirmação
+  (prazo estourado, conexão caída, resposta sem id): a mensagem pode ter saído, então a ação falha com o motivo que manda
+  conferir a conversa, não tenta de novo e a vez das 24 h fica gasta (revisão de 28/12/2026). Credencial do número caída:
+  ação falha com o motivo e aviso de conexão (007).
 - Template apagado ou reprovado depois de salvo: ação falha com "template não aprovado"; a regra mostra o alerta.
 - Destino da 017 apagado: ação pulada com motivo.
 

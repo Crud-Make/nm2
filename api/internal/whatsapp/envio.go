@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -54,10 +55,13 @@ func (e *Envio) enviar(ctx context.Context, canal canalEnvio, envio conversa.Env
 		} `json:"messages"`
 	}
 	if err := e.postarJSON(ctx, canal, "/messages", corpo, &resp); err != nil {
+		if _, recusou := errors.AsType[*meta.ErroEnvio](err); !recusou {
+			err = fmt.Errorf("%w: %w", conversa.ErrSemConfirmacao, err)
+		}
 		return "", err
 	}
 	if len(resp.Messages) == 0 || resp.Messages[0].ID == "" {
-		return "", fmt.Errorf("whatsapp: resposta de envio sem id")
+		return "", fmt.Errorf("whatsapp: resposta de envio sem id: %w", conversa.ErrSemConfirmacao)
 	}
 	return resp.Messages[0].ID, nil
 }
@@ -70,7 +74,7 @@ func (e *Envio) anexar(ctx context.Context, c canalEnvio, a *conversa.Arquivo, c
 	}
 	id, err := e.subir(ctx, c, a)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", conversa.ErrNaoSaiu, err)
 	}
 	objeto := map[string]any{"id": id}
 	switch {

@@ -1,5 +1,7 @@
 package acao
 
+import "github.com/Crud-Make/nm2/api/internal/conversa"
+
 // Motivos estáveis de ação pulada ou que falhou; a Atividade mostra a frase de cada um.
 const (
 	MotivoSemConversa          = "sem_conversa"
@@ -14,6 +16,7 @@ const (
 	MotivoTextoLongo           = "texto_longo"
 	MotivoMetaRecusou          = "meta_recusou"
 	MotivoNumeroDesconectado   = "numero_desconectado"
+	MotivoSemConfirmacao       = "sem_confirmacao_da_meta"
 	MotivoJaComHumano          = "ja_com_humano"
 	MotivoEtiquetasDemais      = "etiquetas_demais"
 	MotivoDestinoApagado       = "destino_apagado"
@@ -44,6 +47,7 @@ var frases = map[string]string{
 	MotivoTextoLongo:           "O texto passou do limite do canal",
 	MotivoMetaRecusou:          "A Meta recusou a mensagem",
 	MotivoNumeroDesconectado:   "O número perdeu a conexão com a Meta; avise o administrador",
+	MotivoSemConfirmacao:       conversa.MotivoSemConfirmacao,
 	MotivoJaComHumano:          "A conversa já estava com a equipe",
 	MotivoEtiquetasDemais:      "A conversa passaria de 20 etiquetas",
 	MotivoDestinoApagado:       "O sistema escolhido para avisar foi apagado",
