@@ -31,6 +31,15 @@ const (
 // ErrIndisponivel é rede, timeout ou resposta inesperada no teste: 503, nada gravado (cenário 4).
 var ErrIndisponivel = errors.New("chaves: não deu para testar agora")
 
+// falhaTeste junta à causa o detalhe que a tela mostra, para achar o motivo sem o log do servidor (cenário 15).
+type falhaTeste struct {
+	causa   error
+	detalhe string // só texto nosso e códigos filtrados: vai sem escape no title
+}
+
+func (f falhaTeste) Error() string { return f.causa.Error() + f.detalhe }
+func (f falhaTeste) Unwrap() error { return f.causa }
+
 // testador confere a chave no provedor antes de gravar; o teste troca por um httptest.
 type testador interface {
 	Testar(ctx context.Context, p Provedor, chave string) error
@@ -47,16 +56,21 @@ func novoProvedorHTTP(cliente *http.Client) provedorHTTP {
 }
 
 // chamada é o pedido mínimo a uma função do provedor; funcao completa o texto de quem não tem permissão para ela.
-type chamada struct{ caminho, modelo, funcao, corpo string }
+type chamada struct{ caminho, etapa, modelo, funcao, corpo string }
+
+// falha descreve onde o teste parou: " [etapa Embeddings, modelo x, HTTP 401, código y]".
+func (c chamada) falha(causa error, resposta string) error {
+	return falhaTeste{causa, " [etapa " + c.etapa + ", modelo " + c.modelo + ", " + resposta + "]"}
+}
 
 var (
 	chamadaEmbeddings = chamada{
-		caminho: "/v1/embeddings", modelo: embedding.Modelo, funcao: "a base de conhecimento (Embeddings)",
+		caminho: "/v1/embeddings", etapa: "Embeddings", modelo: embedding.Modelo, funcao: "a base de conhecimento (Embeddings)",
 		corpo: `{"model":"` + embedding.Modelo + `","input":"ok"}`,
 	}
 	// 16 é o menor max_output_tokens que a API aceita.
 	chamadaResponses = chamada{
-		caminho: "/v1/responses", modelo: ia.ModeloConversa, funcao: "conversar (Responses)",
+		caminho: "/v1/responses", etapa: "Responses", modelo: ia.ModeloConversa, funcao: "conversar (Responses)",
 		corpo: `{"model":"` + ia.ModeloConversa + `","input":"ok","max_output_tokens":16,"store":false}`,
 	}
 )
@@ -86,7 +100,11 @@ func (t provedorHTTP) chamar(ctx context.Context, p Provedor, c chamada, chave s
 	req.Header.Set("Authorization", "Bearer "+chave)
 	resp, err := t.cliente.Do(req)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrIndisponivel, err)
+		resposta := "sem resposta HTTP"
+		if errors.Is(err, context.DeadlineExceeded) {
+			resposta += " no prazo"
+		}
+		return c.falha(fmt.Errorf("%w: %w", ErrIndisponivel, err), resposta)
 	}
 	defer func() { _ = resp.Body.Close() }()                // só o status e o código do erro importam
 	lido, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16)) // corpo cortado: o status basta
@@ -100,7 +118,7 @@ func (t provedorHTTP) chamar(ctx context.Context, p Provedor, c chamada, chave s
 		slog.WarnContext(ctx, "chaves: provedor recusou a chave nova",
 			"motivo", string(r), "provedor", p, "caminho", c.caminho, "status", resp.StatusCode, "codigo", e.codigoSeguro())
 	}
-	return err
+	return c.falha(err, fmt.Sprintf("HTTP %d, %s", resp.StatusCode, e.rotulo()))
 }
 
 func classificar(status int, e erroProvedor, c chamada) error {

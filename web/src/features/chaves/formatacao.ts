@@ -44,15 +44,17 @@ export function dataDaTroca(iso: string): string {
   return formatoDaData.format(new Date(iso)).replace(",", "");
 }
 
-// no 422 o title da API diz por que a chave não serve (recusada, sem crédito, sem permissão, sem o modelo)
-function motivoDaRecusa(erro: unknown): string {
+// o title da API diz por que o teste falhou, com etapa, modelo, HTTP e código do provedor entre colchetes
+function motivo(erro: unknown, padrao: string): string {
   const titulo = erro instanceof ErroDaApi ? erro.titulo?.trim() : undefined;
-  if (!titulo) return "O provedor recusou a chave";
+  if (!titulo) return padrao;
   return titulo.charAt(0).toUpperCase() + titulo.slice(1);
 }
 
 export function erroAoSalvar(erro: unknown): string {
-  if (ehStatus(erro, 422)) return `${motivoDaRecusa(erro)}. A chave anterior segue valendo.`;
-  if (ehStatus(erro, 503)) return "Não deu para testar agora. Nada foi gravado; tente de novo.";
+  if (ehStatus(erro, 422))
+    return `${motivo(erro, "O provedor recusou a chave")}. A chave anterior segue valendo.`;
+  if (ehStatus(erro, 503))
+    return `${motivo(erro, "Não deu para testar agora")}. Nada foi gravado; tente de novo.`;
   return "Não foi possível salvar a chave. Tente de novo.";
 }
