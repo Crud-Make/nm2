@@ -23,6 +23,8 @@ type PedidoCard struct {
 	FiltroGlobal *FiltrosVisualizacao `json:"filtroGlobal,omitempty"`
 	Card         CardPainel           `json:"card"`
 	Linhas       *LinhasDoCard        `json:"linhas,omitempty"`
+	// semPrivado conta só o que é aberto a todos, seja quem for que pediu (o resumo guardado do painel do escritório).
+	semPrivado bool
 }
 
 // LinhasDoCard faz o card contar o mesmo conjunto das linhas da visualização (rodapé da Tabela, 055-D2).
@@ -74,6 +76,9 @@ func ConsultarCardNaTx(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p
 		return DadosCard{}, erroConfig("card.tipo", tituloCardNaoConsulta)
 	}
 	m := novoMontador(quem)
+	if p.semPrivado {
+		m.semPrivado()
+	}
 	onde, err := m.ondeDoCard(n, cfg, p.Linhas != nil)
 	if err != nil {
 		return DadosCard{}, err

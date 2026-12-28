@@ -495,3 +495,40 @@ func (q *Queries) ResolverTodos(ctx context.Context, arg ResolverTodosParams) ([
 	}
 	return items, nil
 }
+
+const tarefasVisiveis = `-- name: TarefasVisiveis :many
+SELECT t.id FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+  AND (e.privado IS NOT TRUE OR EXISTS (SELECT 1 FROM espacos_membros m
+      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3))
+`
+
+type TarefasVisiveisParams struct {
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Espaço privado (055-A1): das tarefas dadas, as que existem e a pessoa vê (sem lista, de espaço aberto ou de que ela é
+// membro); gestor e admin nem perguntam (decidido no Go).
+func (q *Queries) TarefasVisiveis(ctx context.Context, arg TarefasVisiveisParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tarefasVisiveis, arg.TenantID, arg.Ids, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

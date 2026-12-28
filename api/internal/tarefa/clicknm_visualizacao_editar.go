@@ -75,10 +75,16 @@ func editarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identida
 	if err != nil {
 		return v, err
 	}
+	eraPrivada := v.Privada
 	if v, err = q.EditarVisualizacao(ctx, p); semLinha(err) {
 		return v, proibido()
 	} else if err != nil {
 		return v, fmt.Errorf("editar visualização: %w", err)
+	}
+	if eraPrivada && !v.Privada {
+		if err := q.ApagarResumoPainel(ctx, db.ApagarResumoPainelParams{TenantID: quem.TenantID, VisualizacaoID: v.ID}); err != nil {
+			return v, fmt.Errorf("apagar resumo do painel aberto: %w", err)
+		}
 	}
 	if e.Padrao != nil && *e.Padrao != v.Padrao {
 		return trocarPadrao(ctx, q, quem, v.ID, *e.Padrao)

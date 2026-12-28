@@ -39,12 +39,12 @@ func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id 
 	if _, err := tarefaVisivel(ctx, b, quem, id); err != nil {
 		return Ficha{}, err
 	}
-	t, err := Ver(ctx, b, quem.TenantID, id)
+	t, err := verComo(ctx, b, quem, id)
 	if err != nil {
 		return Ficha{}, err
 	}
 	f := Ficha{Tarefa: t}
-	if f.SubtarefasDiretas, err = subtarefasDiretas(ctx, b, quem.TenantID, id); err != nil {
+	if f.SubtarefasDiretas, err = subtarefasDiretas(ctx, b, quem, id); err != nil {
 		return f, err
 	}
 	if f.Checklists, err = checklistsDaTarefa(ctx, b, quem.TenantID, id); err != nil {
@@ -69,8 +69,9 @@ func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id 
 	return f, err
 }
 
-func subtarefasDiretas(ctx context.Context, b Banco, tenant, id pgtype.UUID) ([]ItemDaLista, error) {
-	ls, err := db.New(b).SubtarefasDiretas(ctx, db.SubtarefasDiretasParams{TenantID: tenant, TarefaPaiID: id})
+func subtarefasDiretas(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) ([]ItemDaLista, error) {
+	ls, err := db.New(b).SubtarefasDiretas(ctx, db.SubtarefasDiretasParams{TenantID: quem.TenantID, TarefaPaiID: id,
+		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("subtarefas diretas: %w", err)
 	}

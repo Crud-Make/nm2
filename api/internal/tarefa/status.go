@@ -32,7 +32,7 @@ func MudarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, id
 	if err != nil {
 		return Tarefa{}, err
 	}
-	t, err := Ver(ctx, b, quem.TenantID, id)
+	t, err := verComo(ctx, b, quem, id)
 	t.Avisos = avisos
 	return t, err
 }

@@ -62,21 +62,22 @@ func (p *paginaConsulta) completar(ctx context.Context, b Banco, quem sessao.Ide
 			t.Tags = append(t.Tags, TagTarefa{ID: g.ID.String(), Nome: g.Nome, Cor: g.Cor})
 		})
 	}
-	if err := p.contar(ctx, q, quem.TenantID); err != nil {
+	if err := p.contar(ctx, q, quem); err != nil {
 		return err
 	}
 	return p.completarCampos(ctx, b, quem, pedidos)
 }
 
-func (p *paginaConsulta) contar(ctx context.Context, q *db.Queries, tenant pgtype.UUID) error {
-	subs, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: tenant, TarefaIds: p.ids})
+func (p *paginaConsulta) contar(ctx context.Context, q *db.Queries, quem sessao.Identidade) error {
+	subs, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: quem.TenantID, TarefaIds: p.ids,
+		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("subtarefas da consulta: %w", err)
 	}
 	for _, s := range subs {
 		p.cada(s.TarefaPaiID, func(t *ItemDaConsulta) { t.Subtarefas = ContagemSubtarefas{s.Total, s.Fechadas} })
 	}
-	cks, err := q.ContarChecklist(ctx, db.ContarChecklistParams{TenantID: tenant, TarefaIds: p.ids})
+	cks, err := q.ContarChecklist(ctx, db.ContarChecklistParams{TenantID: quem.TenantID, TarefaIds: p.ids})
 	if err != nil {
 		return fmt.Errorf("checklist da consulta: %w", err)
 	}

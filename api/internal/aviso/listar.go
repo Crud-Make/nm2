@@ -31,7 +31,7 @@ func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool
 		if err != nil {
 			return nil, fmt.Errorf("listar resolvidos: %w", err)
 		}
-		return converter(linhas, quem), nil
+		return converter(ctx, q, linhas, quem)
 	}
 	var todas []db.Aviso
 	for _, g := range gravidades {
@@ -46,15 +46,26 @@ func Listar(ctx context.Context, d DBTX, quem sessao.Identidade, resolvidos bool
 		}
 		todas = append(todas, linhas...)
 	}
-	return converter(todas, quem), nil
+	return converter(ctx, q, todas, quem)
 }
 
-func converter(linhas []db.Aviso, quem sessao.Identidade) []Aviso {
+func converter(ctx context.Context, q *db.Queries, linhas []db.Aviso, quem sessao.Identidade) ([]Aviso, error) {
+	if err := mascarar(ctx, q, quem, linhas); err != nil {
+		return nil, err
+	}
 	itens := make([]Aviso, 0, len(linhas))
 	for _, l := range linhas {
 		itens = append(itens, paraAviso(l, quem))
 	}
-	return itens
+	return itens, nil
+}
+
+func umAviso(ctx context.Context, q *db.Queries, l db.Aviso, quem sessao.Identidade) (Aviso, error) {
+	itens, err := converter(ctx, q, []db.Aviso{l}, quem)
+	if err != nil {
+		return Aviso{}, err
+	}
+	return itens[0], nil
 }
 
 func paraAviso(l db.Aviso, quem sessao.Identidade) Aviso {

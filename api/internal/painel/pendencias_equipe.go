@@ -35,7 +35,7 @@ type PessoaComPendencias struct {
 // VerPendenciasDaEquipe junta documentos faltando e pendências das pastas em que a pessoa logada é advogado ou
 // estagiário e as tarefas abertas dela; todo papel, admin inclusive, vê só a própria linha (spec 097, critério 1).
 func VerPendenciasDaEquipe(ctx context.Context, b Banco, quem sessao.Identidade, agora time.Time) (PendenciasDaEquipe, error) {
-	itens, err := lerPendencias(ctx, b, quem.TenantID, quem.UsuarioID, agora)
+	itens, err := lerPendencias(ctx, b, quem, agora)
 	if err != nil {
 		return PendenciasDaEquipe{}, err
 	}
@@ -52,7 +52,8 @@ func VerPendenciasDaEquipe(ctx context.Context, b Banco, quem sessao.Identidade,
 }
 
 // lerPendencias lê dos módulos donos (controladoria e tarefa) e fica só com o que a pessoa deve fazer.
-func lerPendencias(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, agora time.Time) ([]ItemPendente, error) {
+func lerPendencias(ctx context.Context, b Banco, quem sessao.Identidade, agora time.Time) ([]ItemPendente, error) {
+	tenant, usuario := quem.TenantID, quem.UsuarioID
 	docs, err := controladoria.DocumentosFaltando(ctx, b, tenant, usuario)
 	if err != nil {
 		return nil, err
@@ -61,7 +62,7 @@ func lerPendencias(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, ag
 	if err != nil {
 		return nil, err
 	}
-	ts, err := tarefa.AbertasComResponsaveis(ctx, b, tenant, usuario, agora)
+	ts, err := tarefa.AbertasComResponsaveis(ctx, b, quem, usuario, agora)
 	if err != nil {
 		return nil, err
 	}

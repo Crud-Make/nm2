@@ -32,7 +32,7 @@ func (b *Busca) textoHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := sessao.Ler(r.Context())
-	rs, err := b.Texto(r.Context(), id.TenantID, q)
+	rs, err := b.Texto(r.Context(), id, q)
 	if err != nil {
 		falhar(w, r, err)
 		return
@@ -68,7 +68,7 @@ func (s *Investigador) investigarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, _ := sessao.Ler(r.Context())
-	inv, err := s.Investigar(r.Context(), id.TenantID, p.Pergunta, p.Historico)
+	inv, err := s.Investigar(r.Context(), id, p.Pergunta, p.Historico)
 	var eia *ErroIA
 	switch {
 	case errors.Is(err, ErrPerguntaCurta):

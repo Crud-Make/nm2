@@ -156,12 +156,13 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS 
   AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id));
 
 -- name: ListarCacoMemoriasContexto :many
--- As da pessoa e as do escritório; as do cliente citado primeiro, depois por recência.
+-- As da pessoa e as do escritório; as do cliente citado primeiro, depois por recência. Em páginas: o Go tira as que
+-- citam tarefa privada que quem lê não vê e segue até encher o limite.
 SELECT * FROM caco_memorias
 WHERE tenant_id = sqlc.arg(tenant_id) AND esquecida_em IS NULL
   AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id))
-ORDER BY (cliente_id IS NOT NULL AND cliente_id = sqlc.narg(cliente_id)) DESC, atualizada_em DESC
-LIMIT sqlc.arg(limite);
+ORDER BY (cliente_id IS NOT NULL AND cliente_id = sqlc.narg(cliente_id)) DESC, atualizada_em DESC, id DESC
+LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: ListarCacoMemoriasTela :many
 -- escopo: 'minhas' (da pessoa), 'escritorio' (usuario_id NULL) ou 'todas' (as duas).
@@ -173,11 +174,14 @@ WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
         WHEN 'minhas' THEN m.usuario_id = sqlc.arg(usuario_id)
         WHEN 'escritorio' THEN m.usuario_id IS NULL
         ELSE m.usuario_id IS NULL OR m.usuario_id = sqlc.arg(usuario_id) END
-ORDER BY m.atualizada_em DESC
-LIMIT 500;
+ORDER BY m.atualizada_em DESC, m.id DESC
+LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: VerCacoMemoria :one
-SELECT * FROM caco_memorias WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL;
+-- A própria ou a do escritório; a esquecida também vem: repetir o esquecer é 204, só a alheia ou inexistente é 404.
+SELECT * FROM caco_memorias
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
+  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id));
 
 -- name: BuscarCacoFerramentaFeita :one
 SELECT resultado FROM caco_ferramentas_feitas WHERE tenant_id = sqlc.arg(tenant_id) AND chave = sqlc.arg(chave);
@@ -191,7 +195,7 @@ ON CONFLICT (tenant_id, chave) DO NOTHING;
 
 -- name: MensagemDoCacoParaAvaliar :one
 -- Só a resposta do agente em conversa de que quem avalia participa; traz a pergunta anterior e se o pedido usou ferramenta.
-SELECT m.texto,
+SELECT m.texto, m.conversa_id,
        COALESCE((SELECT q.texto FROM chat_mensagens q
                  WHERE q.tenant_id = m.tenant_id AND q.conversa_id = m.conversa_id AND NOT q.do_agente
                    AND q.criada_em <= m.criada_em AND q.id <> m.id
@@ -233,8 +237,18 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
 ORDER BY c.criada_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 
--- name: ExisteCacoMemoria :one
--- Esquecida também conta: repetir o esquecer é 204, só a alheia ou inexistente é 404.
-SELECT EXISTS (SELECT 1 FROM caco_memorias
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id)));
+-- name: PedidosDaTroca :many
+-- As falas de gente nas últimas @limite mensagens da conversa do Caco até @ate (inclusive), com as ferramentas do pedido
+-- de cada uma. Sem pedido (a voz ao vivo) não dá para saber o que o Caco leu.
+WITH ultimas AS (
+    SELECT m.id, m.do_agente FROM chat_mensagens m
+    WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
+      AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                  WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
+    ORDER BY m.criada_em DESC, m.id DESC
+    LIMIT @limite
+)
+SELECT (p.id IS NOT NULL)::boolean AS tem_pedido, COALESCE(p.ferramentas, '{}')::text[] AS ferramentas
+FROM ultimas u
+LEFT JOIN pedidos_agente_interno p ON p.tenant_id = @tenant_id AND p.mensagem_id = u.id
+WHERE NOT u.do_agente;

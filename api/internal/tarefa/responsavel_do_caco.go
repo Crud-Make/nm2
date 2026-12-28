@@ -7,10 +7,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// TrocarResponsavelDoCaco põe novo como único responsável e devolve o principal anterior (spec 084, Desfazer).
-// novo zero deixa a tarefa sem responsável (é o Desfazer de quem não tinha).
+// TrocarResponsavelDoCaco põe novo como único responsável e devolve o principal anterior (spec 084, Desfazer). Não olha
+// quem pede: a ferramenta do chat chama ConferirVisivel antes; o Desfazer não tem pessoa. novo zero deixa a tarefa sem responsável (é o Desfazer de quem não tinha).
 func TrocarResponsavelDoCaco(ctx context.Context, b Transacional, tenant, id, novo pgtype.UUID) (pgtype.UUID, error) {
 	var anterior pgtype.UUID
 	err := b.QueryRow(ctx, `SELECT responsavel_id FROM tarefas WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&anterior)
@@ -37,7 +39,7 @@ func ApagarDoPrazo(ctx context.Context, b Banco, tenant, prazo pgtype.UUID) erro
 	if err != nil {
 		return fmt.Errorf("tarefa do prazo: %w", err)
 	}
-	if err := Apagar(ctx, b, tenant, id); err != nil && !errors.Is(err, ErrNaoEncontrada) {
+	if err := Apagar(ctx, b, sessao.Identidade{TenantID: tenant}, id); err != nil && !errors.Is(err, ErrNaoEncontrada) {
 		return err
 	}
 	return nil
