@@ -1,0 +1,57 @@
+package drive
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+
+	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/drive/internal/db"
+	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
+)
+
+// apagadosMaximo limita as conferências no Google por rodada; o que não coube entra nas seguintes.
+const apagadosMaximo = 200
+
+// tirarApagados arquiva a fonte do arquivo que a rodada completa não viu e que o Google diz estar na lixeira ou não
+// existir; o que só mudou de pasta fica (spec 076). Primeiro confere tudo e só depois arquiva: qualquer outro erro do
+// Google deixa a base como está. 404 também é a resposta de quem perdeu o acesso, daí a conferência das permitidas.
+func (m *Modulo) tirarApagados(ctx context.Context, tenant pgtype.UUID, p *gdrive.Pasta, pastas []PastaPermitida, vistos []string) error {
+	q := db.New(m.pool)
+	ids, err := q.ArquivosForaDaRodada(ctx, db.ArquivosForaDaRodadaParams{TenantID: tenant, Vistos: vistos, Maximo: apagadosMaximo})
+	if err != nil {
+		return fmt.Errorf("listar arquivos fora da rodada: %w", err)
+	}
+	var apagados []string
+	for _, id := range ids {
+		a, err := p.Arquivo(ctx, id)
+		if err != nil && !errors.Is(err, gdrive.ErrNaoEncontrado) {
+			return fmt.Errorf("conferir arquivo fora da rodada: %w", err)
+		}
+		if err != nil || a.Lixeira {
+			apagados = append(apagados, id)
+		}
+	}
+	if len(apagados) == 0 {
+		return nil
+	}
+	for _, pt := range pastas {
+		if _, err := p.NomeDaPasta(ctx, pt.ID); err != nil {
+			return fmt.Errorf("conferir pasta permitida antes de tirar os apagados: %w", err)
+		}
+	}
+	// A marca vem antes: se parar aqui, a fonte ainda ativa volta à conferência na rodada seguinte.
+	fontes, err := q.MarcarApagados(ctx, db.MarcarApagadosParams{TenantID: tenant, Apagados: apagados})
+	if err != nil {
+		return fmt.Errorf("marcar arquivos apagados do drive: %w", err)
+	}
+	for _, f := range fontes {
+		if err := m.base.Arquivar(ctx, tenant, f); err != nil {
+			return fmt.Errorf("arquivar fonte apagada do drive: %w", err)
+		}
+	}
+	slog.InfoContext(ctx, "drive: apagados do drive saíram da base", "tenant_id", tenant.String(), "conferidos", len(ids), "arquivados", len(fontes))
+	return nil
+}

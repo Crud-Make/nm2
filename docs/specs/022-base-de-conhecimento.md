@@ -42,7 +42,10 @@ Indexação (job River, na fila `indexacao`, 3 por vez, separada da fila das men
 9. **Dado** a chave de embedding ausente ou inválida, **então** a fonte fica `sem_credencial`, o job tenta de novo em 1 h
    e sai aviso na Central (spec 013) (`rag-indexer.ts:63,595-620`).
 10. **Dado** o provedor fora do ar ou timeout, **então** o River repete com backoff; a versão anterior segue valendo.
+    Na última tentativa a fonte fica `falhou`, mesmo com o prazo do job vencido, nunca `indexando` para sempre (28/12/2026).
 11. **Dado** uma fonte arquivada, **então** sai da busca na hora; nome único por escritório entre as ativas.
+    Desde 28/12/2026 o admin também arquiva pela tela a fonte do Drive (o texto dela continua sem edição); a do ClickUp e a
+    ligada à pasta de um cliente continuam recusadas (409). O Caco não abre fonte arquivada nem pelo link do arquivo.
 
 Busca no turno do agente
 12. **Dado** um agente com materiais escolhidos, **então** o turno recebe a ferramenta `consultar_conhecimento(pergunta)`;

@@ -28,8 +28,9 @@ func (m *Modulo) VerSituacao(ctx context.Context, tenant pgtype.UUID) (Situacao,
 	var erro pgtype.Text
 	var cursor pgtype.Timestamptz
 	err := m.pool.QueryRow(ctx, `SELECT c.endereco, c.erro, c.cursor,
-		(SELECT count(*) FROM drive_arquivos a WHERE a.tenant_id = c.tenant_id),
-		(SELECT count(*) FROM drive_arquivos a WHERE a.tenant_id = c.tenant_id AND a.fonte_id IS NOT NULL)
+		(SELECT count(*) FROM drive_arquivos a WHERE a.tenant_id = c.tenant_id AND a.motivo IS DISTINCT FROM 'apagado do Drive'),
+		(SELECT count(*) FROM drive_arquivos a JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+			WHERE a.tenant_id = c.tenant_id AND f.estado <> 'arquivada')
 		FROM drive_contas c WHERE c.tenant_id = $1`, tenant).Scan(&s.Endereco, &erro, &cursor, &s.Arquivos, &s.Indexados)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, nil
@@ -51,12 +52,12 @@ type ArquivoDrive struct {
 	Modificado time.Time `json:"modificadoEm"`
 }
 
-// ProcurarArquivos busca pelo nome (pasta ou arquivo) os arquivos do Drive do tenant que entraram na base; vazio lista
+// ProcurarArquivos busca pelo nome (pasta ou arquivo) os arquivos do Drive do tenant que estão na base; vazio lista
 // os mais recentes. Até 30, só dos que quem pede vê (marcas conhecimento.ComDirecao/ComAreas no ctx).
 func (m *Modulo) ProcurarArquivos(ctx context.Context, tenant pgtype.UUID, nome string) ([]ArquivoDrive, error) {
 	rows, err := m.pool.Query(ctx, `SELECT f.nome, f.estado, a.modificado_em
 		FROM drive_arquivos a JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
-		WHERE a.tenant_id = $1 AND ($2 = '' OR f.nome ILIKE '%' || $2 || '%') AND `+sqlVisivel+`
+		WHERE a.tenant_id = $1 AND f.estado <> 'arquivada' AND ($2 = '' OR f.nome ILIKE '%' || $2 || '%') AND `+sqlVisivel+`
 		ORDER BY a.modificado_em DESC LIMIT 30`, tenant, nome, conhecimento.DaDirecao(ctx), conhecimento.AreasDe(ctx))
 	if err != nil {
 		return nil, fmt.Errorf("procurar arquivos do drive: %w", err)

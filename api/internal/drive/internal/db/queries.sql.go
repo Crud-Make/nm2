@@ -32,6 +32,44 @@ func (q *Queries) ApagarConta(ctx context.Context, tenantID pgtype.UUID) error {
 	return err
 }
 
+const arquivosForaDaRodada = `-- name: ArquivosForaDaRodada :many
+SELECT a.arquivo_id FROM drive_arquivos a
+JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+WHERE a.tenant_id = $1 AND f.estado <> 'arquivada'
+  AND NOT EXISTS (SELECT 1 FROM drive_arquivos v WHERE v.tenant_id = a.tenant_id AND v.fonte_id = a.fonte_id
+    AND v.arquivo_id = ANY($2::text[]))
+ORDER BY random() LIMIT $3
+`
+
+type ArquivosForaDaRodadaParams struct {
+	TenantID pgtype.UUID
+	Vistos   []string
+	Maximo   int32
+}
+
+// Importados com a fonte ainda na base que a rodada completa não viu, para conferir um a um no Google. Fica de fora a
+// fonte que um arquivo visto também usa (apagou e subiu outro com o mesmo nome). Sorteados, para o limite não parar
+// sempre nos mesmos.
+func (q *Queries) ArquivosForaDaRodada(ctx context.Context, arg ArquivosForaDaRodadaParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, arquivosForaDaRodada, arg.TenantID, arg.Vistos, arg.Maximo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var arquivo_id string
+		if err := rows.Scan(&arquivo_id); err != nil {
+			return nil, err
+		}
+		items = append(items, arquivo_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const arquivosSemFonte = `-- name: ArquivosSemFonte :many
 SELECT arquivo_id FROM drive_arquivos WHERE tenant_id = $1 AND fonte_id IS NULL ORDER BY arquivo_id
 `
@@ -153,6 +191,41 @@ func (q *Queries) ListarContas(ctx context.Context) ([]pgtype.UUID, error) {
 			return nil, err
 		}
 		items = append(items, tenant_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const marcarApagados = `-- name: MarcarApagados :many
+UPDATE drive_arquivos a SET motivo = 'apagado do Drive', modificado_em = 'epoch'
+WHERE a.tenant_id = $1 AND a.arquivo_id = ANY($2::text[]) AND a.fonte_id IS NOT NULL
+  AND NOT EXISTS (SELECT 1 FROM drive_arquivos o WHERE o.tenant_id = a.tenant_id AND o.fonte_id = a.fonte_id
+    AND o.arquivo_id <> ALL($2::text[]))
+RETURNING a.fonte_id
+`
+
+type MarcarApagadosParams struct {
+	TenantID pgtype.UUID
+	Apagados []string
+}
+
+// Devolve as fontes a arquivar; a que um arquivo fora da lista também usa fica. A data 'epoch' faz o restaurado da lixeira
+// entrar de novo, e a linha segue ligada à fonte para a versão nova herdar as marcas de acesso.
+func (q *Queries) MarcarApagados(ctx context.Context, arg MarcarApagadosParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, marcarApagados, arg.TenantID, arg.Apagados)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var fonte_id pgtype.UUID
+		if err := rows.Scan(&fonte_id); err != nil {
+			return nil, err
+		}
+		items = append(items, fonte_id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
