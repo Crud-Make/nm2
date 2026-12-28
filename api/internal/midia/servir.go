@@ -63,7 +63,10 @@ func cabecalhos(h http.Header, md db.MidiaDaMensagemRow, anexo bool) {
 	h.Set("Content-Type", md.Mime)
 	h.Set("X-Content-Type-Options", "nosniff")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	h.Set("Cache-Control", "private, max-age=86400")
+	// quem serve conteúdo que muda no mesmo endereço define o próprio antes (a pasta do cliente)
+	if h.Get("Cache-Control") == "" {
+		h.Set("Cache-Control", "private, max-age=86400")
+	}
 	h.Set("ETag", `"`+md.Sha256.String+`"`)
 	disposicao := "inline"
 	if anexo || !exibivel(md.Mime) {

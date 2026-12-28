@@ -121,23 +121,25 @@ func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []
 	if err := e.memorizarPaginas(ctx, d, mudadas, cliente); err != nil {
 		return err
 	}
-	return e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
+	var velhas []pgtype.UUID
+	err = e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		var primeira pgtype.UUID
+		novas := map[pgtype.UUID]pgtype.UUID{}
 		for _, m := range mudadas {
-			nome := nomeDaPaginaDoc(d.Nome, m.pagina.Nome)
-			id, err := e.arquivos.GuardarAvulsa(ctx, tx, e.tenant, []byte(m.pagina.Conteudo), mimePaginaDoc, nome)
+			id, err := e.guardarPagina(ctx, tx, d, m)
 			if err != nil {
-				return fmt.Errorf("guardar página de Doc: %w", err)
-			}
-			if err := e.mapear(ctx, q, tipoMapaPaginaDoc, []string{string(m.pagina.ID)}, []pgtype.UUID{id}); err != nil {
 				return err
 			}
 			if !primeira.Valid {
 				primeira = id
 			}
-			e.somarTotal(tipoMapaPaginaDoc, 1)
-			e.contar(tipoMapaPaginaDoc, m.novo)
+			if m.velha.Valid {
+				novas[m.velha] = id
+			}
+		}
+		if velhas, err = e.trocarPaginas(ctx, tx, cliente, novas); err != nil {
+			return err
 		}
 		ja, err := e.doMapa(ctx, q, tipoMapaDoc, []string{string(d.ID)})
 		if err != nil {
@@ -148,12 +150,28 @@ func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []
 		// o Doc aponta para a mídia da primeira página gravada
 		return e.mapear(ctx, q, tipoMapaDoc, []string{string(d.ID)}, []pgtype.UUID{primeira})
 	})
+	if err != nil {
+		return err
+	}
+	removerArquivos(ctx, e.arquivos, e.tenant, velhas)
+	return nil
 }
 
-// paginaMudada é a página que ainda não está no mapa ou que o ClickUp atualizou depois da última gravação.
+func (e *execucao) guardarPagina(ctx context.Context, tx pgx.Tx, d clickup.Doc, m paginaMudada) (pgtype.UUID, error) {
+	id, err := e.arquivos.GuardarAvulsa(ctx, tx, e.tenant, []byte(m.pagina.Conteudo), mimePaginaDoc, nomeDaPaginaDoc(d.Nome, m.pagina.Nome))
+	if err != nil {
+		return pgtype.UUID{}, fmt.Errorf("guardar página de Doc: %w", err)
+	}
+	e.somarTotal(tipoMapaPaginaDoc, 1)
+	e.contar(tipoMapaPaginaDoc, !m.velha.Valid)
+	return id, e.mapear(ctx, db.New(tx), tipoMapaPaginaDoc, []string{string(m.pagina.ID)}, []pgtype.UUID{id})
+}
+
+// paginaMudada é a página que ainda não está no mapa ou que o ClickUp atualizou depois da última gravação; velha é a mídia
+// que o mapa aponta, inválida na página nova.
 type paginaMudada struct {
 	pagina clickup.PaginaDoc
-	novo   bool
+	velha  pgtype.UUID
 }
 
 func (e *execucao) paginasMudadas(ctx context.Context, paginas []clickup.PaginaDoc) ([]paginaMudada, error) {
@@ -167,17 +185,17 @@ func (e *execucao) paginasMudadas(ctx context.Context, paginas []clickup.PaginaD
 	if err != nil {
 		return nil, fmt.Errorf("mapa das páginas de Doc: %w", err)
 	}
-	gravadas := make(map[string]int64, len(linhas))
+	gravadas := make(map[string]db.MapaDatadoDosExternosRow, len(linhas))
 	for _, l := range linhas {
-		gravadas[l.IDExterno] = l.AtualizadoEm.Time.UnixMilli()
+		gravadas[l.IDExterno] = l
 	}
 	var mudadas []paginaMudada
 	for _, p := range paginas {
-		em, ja := gravadas[string(p.ID)]
-		if ja && int64(p.Atualizada) <= em {
+		gravada, ja := gravadas[string(p.ID)]
+		if ja && int64(p.Atualizada) <= gravada.AtualizadoEm.Time.UnixMilli() {
 			continue
 		}
-		mudadas = append(mudadas, paginaMudada{pagina: p, novo: !ja})
+		mudadas = append(mudadas, paginaMudada{pagina: p, velha: gravada.IDInterno})
 	}
 	return mudadas, nil
 }

@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/riverdriver/riverpgxv5"
 
@@ -16,14 +17,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
-// O arquivo do ClickUp que a importação põe na pasta não vai ao modelo pelo job que lê documentos (084) sem o
-// indexarNoCaco (spec 100, item 7), nem depois de apagada a tarefa. O que o Caco guardou e a mídia de conversa seguem.
-func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
-	pool, dir := testebanco.Pool(t), t.TempDir()
-	midias, err := midia.New(pool, midia.Config{Dir: dir, ChaveURL: make([]byte, 32), URLPublica: "http://localhost"})
-	if err != nil {
-		t.Fatal(err)
-	}
+func baseComFila(t *testing.T, pool *pgxpool.Pool, dir string) *conhecimento.Servico {
+	t.Helper()
 	base, err := conhecimento.New(pool, nil, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -33,6 +28,18 @@ func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
 		t.Fatal(err)
 	}
 	base.LigarFila(fila)
+	return base
+}
+
+// O arquivo do ClickUp que a importação põe na pasta não vai ao modelo pelo job que lê documentos (084) sem o
+// indexarNoCaco (spec 100, item 7), nem depois de apagada a tarefa. O que o Caco guardou e a mídia de conversa seguem.
+func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
+	pool, dir := testebanco.Pool(t), t.TempDir()
+	midias, err := midia.New(pool, midia.Config{Dir: dir, ChaveURL: make([]byte, 32), URLPublica: "http://localhost"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := baseComFila(t, pool, dir)
 	id := func(sql string, args ...any) (id pgtype.UUID) {
 		t.Helper()
 		if err := pool.QueryRow(t.Context(), sql, args...).Scan(&id); err != nil {
@@ -96,4 +103,11 @@ func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
 		t.Fatal(err)
 	}
 	conferir("indexarNoCaco ligado", "agente.txt", "conversa.txt", "importado.txt")
+	novo := guardar("versão nova.txt", pgtype.UUID{})
+	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		return pasta.TrocarNaPasta(t.Context(), tx, tenant, cliente, autor, map[pgtype.UUID]pgtype.UUID{importado.MidiaID: novo.MidiaID})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	conferir("arquivo trocado, com o texto novo fora da memória", "agente.txt", "conversa.txt")
 }

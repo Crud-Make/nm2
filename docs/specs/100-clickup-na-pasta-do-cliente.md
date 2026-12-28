@@ -115,6 +115,10 @@
       como material interno.
 12. Uma página que muda no ClickUp é atualizada na próxima rodada pelo mapa: o mesmo id externo sobrescreve, sem
     duplicar.
+    - Na pasta do cliente, o conteúdo novo entra no mesmo arquivo: as ligações dele (item do barema, cálculo) continuam, e
+      o histórico da pasta registra quantos foram atualizados. A versão velha sai de `midias`, se nada mais a usa.
+    - O nome acompanha o do ClickUp só enquanto ninguém o mudou no NM.
+    - Se o Doc passou a outro cliente, o arquivo da pasta antiga fica como está e a versão nova vai para a pasta do outro.
 
 ### C. Anexos grandes
 
