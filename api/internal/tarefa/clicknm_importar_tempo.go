@@ -18,7 +18,8 @@ import (
 // Fase "tempo" (spec 055-G, "Importação"): o tempo lançado do workspace em janelas de 30 dias, desde a criação da
 // tarefa mais antiga importada (cursor.Desde, anotado na fase de tarefas), com assignee = todos os membros. A pessoa
 // casa pelo e-mail (sem par vai para o relatório); cada janela grava numa transação, um savepoint por lançamento, e o
-// mapa (tipo tempo) faz a rodada repetida atualizar em vez de duplicar.
+// mapa (tipo tempo) faz a rodada repetida atualizar em vez de duplicar. Na
+// rodada incremental começa 30 dias antes do marco (spec 102, cenário 3).
 
 const tipoMapaTempo = "tempo"
 
@@ -58,6 +59,9 @@ func importarTempo(ctx context.Context, e *execucao) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	if len(e.espacoIDs) > 0 { // o tempo vem do workspace inteiro: o de fora dos espaços escolhidos não é falha
+		ls = slices.DeleteFunc(ls, func(l clickup.LancamentoTempo) bool { return !tarefas[l.Tarefa.ID].Valid })
+	}
 	e.somarTotal(tipoMapaTempo, len(ls))
 	err = e.gravar(ctx, cursorImportacao{Fase: faseTempo, Desde: ate.UnixMilli() + 1}, func(tx pgx.Tx) error {
 		for _, l := range ls {
@@ -75,6 +79,9 @@ func (e *execucao) inicioDoTempo(ctx context.Context) (time.Time, bool, error) {
 	if e.cursor.Desde > 0 {
 		return time.UnixMilli(e.cursor.Desde).UTC(), true, nil
 	}
+	if !e.marco.IsZero() {
+		return e.marco.Add(-clickup.JanelaTempo), true, nil
+	}
 	_, err := db.New(e.banco).ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: e.tenant, Fonte: FonteClickUp,
 		Tipo: "tarefa", ImportacaoID: e.id})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -88,22 +95,19 @@ func (e *execucao) inicioDoTempo(ctx context.Context) (time.Time, bool, error) {
 
 // lerTempo lê a janela com assignee = todos os membros do workspace (lidos uma vez por rodada).
 func (e *execucao) lerTempo(ctx context.Context, de, ate time.Time) ([]clickup.LancamentoTempo, error) {
-	if e.membros == nil {
-		ws, err := e.cliente.Workspaces(ctx)
-		if err != nil {
-			return nil, fmt.Errorf("membros do workspace: %w", err)
-		}
-		e.membros = []string{}
-		if i := slices.IndexFunc(ws, func(w clickup.Workspace) bool { return string(w.ID) == e.workspaceID }); i >= 0 {
-			for _, m := range ws[i].Membros {
-				e.membros = append(e.membros, string(m.Usuario.ID))
-			}
-		}
+	ms, err := e.membrosDoWorkspace(ctx)
+	if err != nil {
+		return nil, err
 	}
-	return e.cliente.TimeEntries(ctx, e.workspaceID, e.membros, de, ate)
+	ids := make([]string, 0, len(ms))
+	for _, m := range ms {
+		ids = append(ids, string(m.Usuario.ID))
+	}
+	return e.cliente.TimeEntries(ctx, e.workspaceID, ids, de, ate)
 }
 
-// tarefasDoTempo devolve a tarefa do NM de cada tarefa do ClickUp citada na janela.
+// tarefasDoTempo devolve a tarefa do NM de cada tarefa do ClickUp citada na janela; com espaços escolhidos, só as deles
+// (o mapa é do escritório inteiro e pode ter as de outra importação).
 func (e *execucao) tarefasDoTempo(ctx context.Context, ls []clickup.LancamentoTempo) (map[string]pgtype.UUID, error) {
 	var ids []string
 	for _, l := range ls {
@@ -114,7 +118,19 @@ func (e *execucao) tarefasDoTempo(ctx context.Context, ls []clickup.LancamentoTe
 	if len(ids) == 0 {
 		return map[string]pgtype.UUID{}, nil
 	}
-	return e.doMapa(ctx, db.New(e.banco), "tarefa", ids)
+	if len(e.espacoIDs) == 0 {
+		return e.doMapa(ctx, db.New(e.banco), "tarefa", ids)
+	}
+	linhas, err := db.New(e.banco).TarefasDoMapaNosEspacos(ctx, db.TarefasDoMapaNosEspacosParams{TenantID: e.tenant,
+		Fonte: FonteClickUp, EspacoIds: e.espacoIDs, IdsExternos: ids})
+	if err != nil {
+		return nil, fmt.Errorf("tarefas do tempo nos espaços escolhidos: %w", err)
+	}
+	m := make(map[string]pgtype.UUID, len(linhas))
+	for _, l := range linhas {
+		m[l.IDExterno] = l.IDInterno
+	}
+	return m, nil
 }
 
 // gravarTempo grava o lançamento parado de pessoa com par; o resto vai para o relatório.
@@ -182,6 +198,19 @@ func tagsImportadas(ts []clickup.TagTempo) []string {
 		}
 	}
 	return tags
+}
+
+// desdeDoTempo é o começo do tempo depois desta página: a tarefa mais antiga lida ou, no incremental, 30 dias antes do
+// marco. A mais antiga das que só mudaram não conta (seria enganosa); a da lista lida inteira conta.
+func (e *execucao) desdeDoTempo(p paginaImportacao) int64 {
+	desde := p.proximo.Desde
+	if !e.marco.IsZero() && desde == 0 {
+		desde = e.marco.Add(-clickup.JanelaTempo).UnixMilli()
+	}
+	if !e.mudadasDesde(p.lista).IsZero() {
+		return desde
+	}
+	return maisAntiga(desde, p.tarefas)
 }
 
 // maisAntiga é a menor data de criação (ms) entre desde e as tarefas da página; zero conta como sem data.

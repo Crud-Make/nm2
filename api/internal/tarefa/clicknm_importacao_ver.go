@@ -17,18 +17,22 @@ import (
 
 // Importacao é o schema Importacao do contrato; o token nunca volta, só TemToken.
 type Importacao struct {
-	ID            string              `json:"id"`
-	Fonte         string              `json:"fonte"`
-	WorkspaceID   string              `json:"workspaceId"`
-	WorkspaceNome string              `json:"workspaceNome"`
-	Estado        string              `json:"estado"`
-	Motivo        string              `json:"motivo,omitempty"`
-	TemToken      bool                `json:"temToken"`
-	Progresso     progressoImportacao `json:"progresso"`
-	Relatorio     json.RawMessage     `json:"relatorio,omitempty"`
-	CriadaEm      time.Time           `json:"criadaEm"`
-	IniciadaEm    *time.Time          `json:"iniciadaEm,omitempty"`
-	ConcluidaEm   *time.Time          `json:"concluidaEm,omitempty"`
+	ID            string `json:"id"`
+	Fonte         string `json:"fonte"`
+	WorkspaceID   string `json:"workspaceId"`
+	WorkspaceNome string `json:"workspaceNome"`
+	// EspacoIDs vazio = todos; nunca nulo.
+	EspacoIDs []string `json:"espacoIds"`
+	// SincronizadaAte é o marco do incremental (spec 102, cenário 3).
+	SincronizadaAte *time.Time          `json:"sincronizadaAte,omitempty"`
+	Estado          string              `json:"estado"`
+	Motivo          string              `json:"motivo,omitempty"`
+	TemToken        bool                `json:"temToken"`
+	Progresso       progressoImportacao `json:"progresso"`
+	Relatorio       json.RawMessage     `json:"relatorio,omitempty"`
+	CriadaEm        time.Time           `json:"criadaEm"`
+	IniciadaEm      *time.Time          `json:"iniciadaEm,omitempty"`
+	ConcluidaEm     *time.Time          `json:"concluidaEm,omitempty"`
 }
 
 // importacaoDe monta o schema; o progresso vazio (na fila, ainda sem rodar) começa na fase estrutura.
@@ -36,7 +40,10 @@ func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	im := Importacao{
 		ID: l.ID.String(), Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, Estado: l.Estado,
 		Motivo: l.Motivo.String, TemToken: l.TemToken, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
-		ConcluidaEm: instante(l.ConcluidaEm),
+		ConcluidaEm: instante(l.ConcluidaEm), EspacoIDs: l.EspacoIds, SincronizadaAte: instante(l.SincronizadaAte),
+	}
+	if im.EspacoIDs == nil {
+		im.EspacoIDs = []string{}
 	}
 	if len(relatorio) > 0 && string(relatorio) != "null" {
 		im.Relatorio = relatorio
@@ -63,7 +70,7 @@ func buscarImportacao(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID) (I
 	return importacaoDe(db.ListarImportacoesRow{
 		ID: l.ID, Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, TemToken: l.TemToken,
 		Estado: l.Estado, Motivo: l.Motivo, Progresso: l.Progresso, IniciadaEm: l.IniciadaEm, ConcluidaEm: l.ConcluidaEm,
-		CriadaEm: l.CriadaEm,
+		CriadaEm: l.CriadaEm, EspacoIds: l.EspacoIds, SincronizadaAte: l.SincronizadaAte,
 	}, l.Relatorio), nil
 }
 

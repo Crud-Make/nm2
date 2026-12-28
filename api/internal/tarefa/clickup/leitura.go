@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"strconv"
+	"time"
 )
 
 // TamanhoPaginaComentarios é quantos comentários o ClickUp devolve por página.
@@ -89,13 +90,18 @@ func (c *Cliente) Tags(ctx context.Context, espacoID string) ([]Tag, error) {
 }
 
 // Tarefas lê uma página (a partir de 0, até 100 tarefas) da lista, com subtarefas e fechadas; ultima é o last_page.
-func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int) (tarefas []Tarefa, ultima bool, err error) {
+// mudadasDesde diferente de zero traz só as atualizadas depois dela (date_updated_gt em ms,
+// developer.clickup.com/reference/gettasks).
+func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int, mudadasDesde time.Time) (tarefas []Tarefa, ultima bool, err error) {
 	consulta := url.Values{
 		"page":                         {strconv.Itoa(pagina)},
 		"subtasks":                     {"true"},
 		"include_closed":               {"true"},
 		"include_markdown_description": {"true"},
 		"archived":                     {"false"},
+	}
+	if !mudadasDesde.IsZero() {
+		consulta.Set("date_updated_gt", strconv.FormatInt(mudadasDesde.UnixMilli(), 10))
 	}
 	var r struct {
 		Tasks    []Tarefa `json:"tasks"`

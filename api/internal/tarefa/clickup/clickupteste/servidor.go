@@ -54,6 +54,10 @@ type Servidor struct {
 	doisEspacos bool
 	// assignees anota o parâmetro assignee de cada pedido a /time_entries
 	assignees []string
+	// trocas são as mudanças feitas nas fixtures depois de subir (Trocar)
+	trocas map[string][]troca
+	// mudadasDesde anota o date_updated_gt de cada pedido a /list/{id}/task
+	mudadasDesde []string
 }
 
 // Novo sobe o servidor falso com TLS (o cliente só baixa anexo por https) e o fecha no fim do teste.
@@ -185,6 +189,10 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"err":"Item not found","ECODE":"ITEM_015"}`))
 		return
 	}
+	corpo = s.trocar(nome, corpo)
+	if strings.HasPrefix(nome, "tasks_") {
+		corpo = s.soMudadas(corpo, r.URL.Query().Get("date_updated_gt"))
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write([]byte(strings.ReplaceAll(string(corpo), "{{BASE}}", s.URL))) //nolint:gosec // corpo vem das fixtures embutidas, servido como JSON só em teste
+	_, _ = w.Write([]byte(strings.ReplaceAll(string(corpo), "{{BASE}}", s.URL)))
 }

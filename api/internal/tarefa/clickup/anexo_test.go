@@ -3,6 +3,7 @@ package clickup_test
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
@@ -11,7 +12,7 @@ import (
 func TestBaixarAnexo(t *testing.T) {
 	srv := clickupteste.Novo(t)
 	c := srv.Cliente(clickupteste.Token)
-	tarefas, _, err := c.Tarefas(t.Context(), clickupteste.ListaID, 0)
+	tarefas, _, err := c.Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -18,8 +18,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 )
 
-// corpo-max do contrato nas rotas de importação.
-const corpoMaxImportacao = 1024
+// corpo-max do contrato nas rotas de importação; criar leva até 100 ids de espaço.
+const (
+	corpoMaxImportacao      = 1024
+	corpoMaxCriarImportacao = 8192
+)
 
 // Erros das rotas de importação; o detail leva o código que a tela usa (token_invalido, clickup_fora...).
 var (
@@ -28,6 +31,7 @@ var (
 	errOutraAtiva    = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "Já há uma importação na fila ou rodando"}
 	errSemToken      = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "A importação está sem token: cole um novo", Detalhe: "sem_token"}
 	errSemWorkspace  = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "O token não vê esse workspace", Detalhe: "workspace"}
+	errSemEspaco     = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "O token não vê um dos espaços escolhidos", Detalhe: "espaco"}
 )
 
 // tituloImportacaoNaoEncontrada é o 404 de importação inexistente ou de outro escritório.
@@ -49,8 +53,9 @@ func RotasClickNMImportacoes(v sessao.Validador, im Importacoes) []rota.Rota {
 	base := "/v1/clicknm/importacoes"
 	return []rota.Rota{
 		{Metodo: http.MethodPost, Caminho: base + "/workspaces", Handler: limitarCorpo(corpoMaxImportacao, gestor(10, im.workspacesHTTP))},
+		{Metodo: http.MethodPost, Caminho: base + "/espacos", Handler: limitarCorpo(corpoMaxImportacao, gestor(10, im.espacosHTTP))},
 		{Metodo: http.MethodGet, Caminho: base, Handler: gestor(60, im.listarHTTP)},
-		{Metodo: http.MethodPost, Caminho: base, Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.criarHTTP))},
+		{Metodo: http.MethodPost, Caminho: base, Handler: limitarCorpo(corpoMaxCriarImportacao, gestor(5, im.criarHTTP))},
 		{Metodo: http.MethodGet, Caminho: base + "/{id}", Handler: gestor(120, im.verHTTP)},
 		{Metodo: http.MethodPost, Caminho: base + "/{id}/retomar", Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.retomarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: base + "/{id}/token", Handler: gestor(30, im.apagarTokenHTTP)},

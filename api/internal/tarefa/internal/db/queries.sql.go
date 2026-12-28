@@ -1678,7 +1678,8 @@ func (q *Queries) BuscarFormulario(ctx context.Context, arg BuscarFormularioPara
 
 const buscarImportacao = `-- name: BuscarImportacao :one
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em
+       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, espaco_ids,
+       sincronizada_ate
 FROM importacoes WHERE tenant_id = $1 AND id = $2
 `
 
@@ -1688,20 +1689,22 @@ type BuscarImportacaoParams struct {
 }
 
 type BuscarImportacaoRow struct {
-	ID            pgtype.UUID
-	Fonte         string
-	WorkspaceID   string
-	WorkspaceNome string
-	TemToken      bool
-	Estado        string
-	Motivo        pgtype.Text
-	Progresso     []byte
-	Relatorio     []byte
-	CriadaPor     pgtype.UUID
-	IniciadaEm    pgtype.Timestamptz
-	ConcluidaEm   pgtype.Timestamptz
-	CriadaEm      pgtype.Timestamptz
-	AtualizadaEm  pgtype.Timestamptz
+	ID              pgtype.UUID
+	Fonte           string
+	WorkspaceID     string
+	WorkspaceNome   string
+	TemToken        bool
+	Estado          string
+	Motivo          pgtype.Text
+	Progresso       []byte
+	Relatorio       []byte
+	CriadaPor       pgtype.UUID
+	IniciadaEm      pgtype.Timestamptz
+	ConcluidaEm     pgtype.Timestamptz
+	CriadaEm        pgtype.Timestamptz
+	AtualizadaEm    pgtype.Timestamptz
+	EspacoIds       []string
+	SincronizadaAte pgtype.Timestamptz
 }
 
 // Para a tela: o token nunca sai, só tem_token.
@@ -1723,6 +1726,8 @@ func (q *Queries) BuscarImportacao(ctx context.Context, arg BuscarImportacaoPara
 		&i.ConcluidaEm,
 		&i.CriadaEm,
 		&i.AtualizadaEm,
+		&i.EspacoIds,
+		&i.SincronizadaAte,
 	)
 	return i, err
 }
@@ -3819,8 +3824,10 @@ func (q *Queries) CriarFormulario(ctx context.Context, arg CriarFormularioParams
 
 const criarImportacao = `-- name: CriarImportacao :one
 
-INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia,
+                         espaco_ids)
+VALUES ($1, $2, $3, $4, $5, $6, $7,
+        coalesce($8::text[], '{}'))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id
 `
@@ -3833,6 +3840,7 @@ type CriarImportacaoParams struct {
 	TokenCifrado  []byte
 	CriadaPor     pgtype.UUID
 	Chave         pgtype.UUID
+	EspacoIds     []string
 }
 
 // Spec 055-K. Importar do ClickUp. Uma importação ativa por tenant (uq_importacoes_ativa) e o job trava a linha a cada
@@ -3848,6 +3856,7 @@ func (q *Queries) CriarImportacao(ctx context.Context, arg CriarImportacaoParams
 		arg.TokenCifrado,
 		arg.CriadaPor,
 		arg.Chave,
+		arg.EspacoIds,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -7069,12 +7078,13 @@ WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'espaco' AND id_externo = $3::text
 ), atualizado AS (
-    UPDATE espacos SET nome = $4::text, cor = $5::text, privado = $6::boolean, atualizado_em = now()
+    UPDATE espacos SET nome = $4::text, cor = $5::text, privado = espacos.privado OR $6::boolean,
+        atualizado_em = now()
     WHERE tenant_id = $1::uuid AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), novo AS (
     INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por)
-    SELECT $1::uuid, $4::text, $5::text, $6::boolean, $7::text, $8::uuid
+    SELECT $1::uuid, $4::text, $5::text, true, $7::text, $8::uuid
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
@@ -7108,6 +7118,7 @@ type ImportarEspacoRow struct {
 // As Importar* abaixo são um upsert pelo mapa num comando só: o id externo já mapeado atualiza a linha; sem mapa (ou
 // com a linha apagada no NM) cria e grava o mapa. criado separa a nova da atualizada (contagens do relatório). A ordem
 // só entra na criação: a que a pessoa mudou no NM fica.
+// Nasce sempre privado e a importação nunca o abre: atualizar só fecha o que é privado no ClickUp (spec 102).
 func (q *Queries) ImportarEspaco(ctx context.Context, arg ImportarEspacoParams) (ImportarEspacoRow, error) {
 	row := q.db.QueryRow(ctx, importarEspaco,
 		arg.TenantID,
@@ -7582,14 +7593,15 @@ const importarTarefa = `-- name: ImportarTarefa :one
 WITH tarefa AS (
     INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
                          concluida_em, prioridade, responsavel_id, inicio, prazo, prazo_com_hora, estimativa_min,
-                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem)
+                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem, criada_em)
     VALUES ($1::uuid, $2::text, 'importacao', $3::text, $4::text,
             $5::uuid, $6::uuid, $7::uuid, $8::text,
             CASE WHEN $8::text = 'concluida' THEN coalesce($9::timestamptz, now()) END,
             $10::text, $11::uuid, $12::timestamptz,
             $13::timestamptz, coalesce($14::boolean, true),
             $15::int, $16::int, $17::uuid,
-            $18::uuid, $19::jsonb, $20::text)
+            $18::uuid, $19::jsonb, $20::text,
+            coalesce($21::timestamptz, now()))
     ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET
         descricao      = excluded.descricao,
         lista_id       = excluded.lista_id,
@@ -7609,11 +7621,12 @@ WITH tarefa AS (
         tipo_id        = excluded.tipo_id,
         tarefa_pai_id  = excluded.tarefa_pai_id,
         descricao_rica = excluded.descricao_rica,
+        criada_em      = coalesce($21::timestamptz, tarefas.criada_em),
         atualizada_em  = now()
     RETURNING id, (xmax = 0) AS criado
 ), gravado AS (
     INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
-    SELECT $1::uuid, $21::text, 'tarefa', $3::text, id, $22::uuid FROM tarefa
+    SELECT $1::uuid, $22::text, 'tarefa', $3::text, id, $23::uuid FROM tarefa
     ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
@@ -7641,6 +7654,7 @@ type ImportarTarefaParams struct {
 	TarefaPaiID   pgtype.UUID
 	DescricaoRica []byte
 	Ordem         string
+	CriadaEm      pgtype.Timestamptz
 	Fonte         string
 	ImportacaoID  pgtype.UUID
 }
@@ -7652,7 +7666,8 @@ type ImportarTarefaRow struct {
 
 // A tarefa importada tem origem importacao e chave_origem = id do ClickUp: o UNIQUE (tenant_id, origem, chave_origem)
 // da 0075 faz o upsert, e o mapa é gravado junto (as ligações e os comentários buscam por ele). @status é o valor da
-// 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação.
+// 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação. criada_em é a
+// do ClickUp; sem ela, agora na criação e a que já tinha ao atualizar (spec 102).
 func (q *Queries) ImportarTarefa(ctx context.Context, arg ImportarTarefaParams) (ImportarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, importarTarefa,
 		arg.TenantID,
@@ -7675,6 +7690,7 @@ func (q *Queries) ImportarTarefa(ctx context.Context, arg ImportarTarefaParams) 
 		arg.TarefaPaiID,
 		arg.DescricaoRica,
 		arg.Ordem,
+		arg.CriadaEm,
 		arg.Fonte,
 		arg.ImportacaoID,
 	)
@@ -8490,24 +8506,26 @@ func (q *Queries) ListarFormularios(ctx context.Context, arg ListarFormulariosPa
 
 const listarImportacoes = `-- name: ListarImportacoes :many
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, iniciada_em, concluida_em, criada_em
+       progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate
 FROM importacoes WHERE tenant_id = $1
 ORDER BY criada_em DESC, id DESC
 LIMIT 50
 `
 
 type ListarImportacoesRow struct {
-	ID            pgtype.UUID
-	Fonte         string
-	WorkspaceID   string
-	WorkspaceNome string
-	TemToken      bool
-	Estado        string
-	Motivo        pgtype.Text
-	Progresso     []byte
-	IniciadaEm    pgtype.Timestamptz
-	ConcluidaEm   pgtype.Timestamptz
-	CriadaEm      pgtype.Timestamptz
+	ID              pgtype.UUID
+	Fonte           string
+	WorkspaceID     string
+	WorkspaceNome   string
+	TemToken        bool
+	Estado          string
+	Motivo          pgtype.Text
+	Progresso       []byte
+	IniciadaEm      pgtype.Timestamptz
+	ConcluidaEm     pgtype.Timestamptz
+	CriadaEm        pgtype.Timestamptz
+	EspacoIds       []string
+	SincronizadaAte pgtype.Timestamptz
 }
 
 // As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
@@ -8532,6 +8550,8 @@ func (q *Queries) ListarImportacoes(ctx context.Context, tenantID pgtype.UUID) (
 			&i.IniciadaEm,
 			&i.ConcluidaEm,
 			&i.CriadaEm,
+			&i.EspacoIds,
+			&i.SincronizadaAte,
 		); err != nil {
 			return nil, err
 		}
@@ -9847,26 +9867,31 @@ func (q *Queries) MoverTarefasSemListaParaEntrada(ctx context.Context, arg Mover
 
 const mudarEstadoImportacao = `-- name: MudarEstadoImportacao :execrows
 UPDATE importacoes SET
-    estado        = $1,
-    motivo        = $2,
-    concluida_em  = CASE WHEN $1 = 'concluida' THEN now() END,
-    atualizada_em = now()
-WHERE tenant_id = $3 AND id = $4 AND estado = ANY($5::text[])
+    estado           = $1,
+    motivo           = $2,
+    concluida_em     = CASE WHEN $1 = 'concluida' THEN now() END,
+    sincronizada_ate = CASE WHEN $1 = 'concluida' AND $3::boolean THEN iniciada_em
+                            ELSE sincronizada_ate END,
+    atualizada_em    = now()
+WHERE tenant_id = $4 AND id = $5 AND estado = ANY($6::text[])
 `
 
 type MudarEstadoImportacaoParams struct {
-	Estado   string
-	Motivo   pgtype.Text
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
-	De       []string
+	Estado       string
+	Motivo       pgtype.Text
+	AvancarMarco bool
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	De           []string
 }
 
-// Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em.
+// Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em e,
+// com @avancar_marco (sem falha que impeça, spec 102), o marco do incremental vai para o começo desta rodada.
 func (q *Queries) MudarEstadoImportacao(ctx context.Context, arg MudarEstadoImportacaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, mudarEstadoImportacao,
 		arg.Estado,
 		arg.Motivo,
+		arg.AvancarMarco,
 		arg.TenantID,
 		arg.ID,
 		arg.De,
@@ -11013,29 +11038,40 @@ func (q *Queries) RestaurarPasta(ctx context.Context, arg RestaurarPastaParams) 
 
 const retomarImportacao = `-- name: RetomarImportacao :execrows
 UPDATE importacoes SET
-    estado        = 'na_fila',
-    motivo        = NULL,
-    token_cifrado = coalesce($1, token_cifrado),
-    cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
-    progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
-    relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
-    concluida_em  = NULL,
-    atualizada_em = now()
-WHERE tenant_id = $2 AND id = $3 AND estado IN ('concluida', 'falhou')
+    estado           = 'na_fila',
+    motivo           = NULL,
+    token_cifrado    = coalesce($1, token_cifrado),
+    cursor           = CASE WHEN estado <> 'concluida' THEN cursor
+                            WHEN NOT $2::boolean AND (cursor->>'impede')::boolean
+                            THEN jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
+    progresso        = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
+    relatorio        = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
+    iniciada_em      = CASE WHEN estado <> 'concluida' THEN iniciada_em END,
+    sincronizada_ate = CASE WHEN estado <> 'concluida' OR NOT $2::boolean THEN sincronizada_ate END,
+    concluida_em     = NULL,
+    atualizada_em    = now()
+WHERE tenant_id = $3 AND id = $4 AND estado IN ('concluida', 'falhou')
   AND coalesce($1, token_cifrado) IS NOT NULL
 `
 
 type RetomarImportacaoParams struct {
 	TokenCifrado []byte
+	Completa     bool
 	TenantID     pgtype.UUID
 	ID           pgtype.UUID
 }
 
 // Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
-// relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
-// 23505 em uq_importacoes_ativa (409).
+// relatório zerados, iniciada_em da nova rodada); a que falhou segue do cursor, na mesma rodada. @completa (só na
+// concluida) apaga o marco: relê tudo. O marco que não avançou leva adiante as listas a ler inteiras (spec 102).
+// 0 = não está parada ou ficaria sem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
 func (q *Queries) RetomarImportacao(ctx context.Context, arg RetomarImportacaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retomarImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, retomarImportacao,
+		arg.TokenCifrado,
+		arg.Completa,
+		arg.TenantID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -11049,6 +11085,53 @@ SELECT semear_modelos_status($1::uuid)
 // Os 4 templates de fábrica; repetir não faz nada.
 func (q *Queries) SemearModelosStatus(ctx context.Context, tenantID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, semearModelosStatus, tenantID)
+	return err
+}
+
+const sincronizarMembrosImportados = `-- name: SincronizarMembrosImportados :exec
+WITH saiu AS (
+    DELETE FROM importacoes_mapa
+    WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'espaco_membro'
+      AND starts_with(id_externo, $3::text || ':') AND id_interno <> ALL($5::uuid[])
+    RETURNING id_interno
+), fora AS (
+    DELETE FROM espacos_membros
+    WHERE tenant_id = $1::uuid AND espaco_id = $6::uuid
+      AND usuario_id IN (SELECT id_interno FROM saiu)
+), novo AS (
+    INSERT INTO espacos_membros (tenant_id, espaco_id, usuario_id)
+    SELECT $1::uuid, $6::uuid, u FROM unnest($5::uuid[]) AS u
+    ON CONFLICT DO NOTHING
+    RETURNING usuario_id
+)
+INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+SELECT $1::uuid, $2::text, 'espaco_membro', $3::text || ':' || usuario_id, usuario_id,
+       $4::uuid
+FROM novo
+ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+    SET importacao_id = excluded.importacao_id, atualizado_em = now()
+`
+
+type SincronizarMembrosImportadosParams struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	ImportacaoID pgtype.UUID
+	UsuarioIds   []pgtype.UUID
+	EspacoID     pgtype.UUID
+}
+
+// Os membros do espaço seguem o ClickUp sem mexer em quem foi posto à mão no NM (spec 102): o mapa espaco_membro
+// (<espaço do ClickUp>:<usuário do NM>) guarda quem o importador pôs, e só esses saem. Quem já era membro não entra no mapa.
+func (q *Queries) SincronizarMembrosImportados(ctx context.Context, arg SincronizarMembrosImportadosParams) error {
+	_, err := q.db.Exec(ctx, sincronizarMembrosImportados,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.ImportacaoID,
+		arg.UsuarioIds,
+		arg.EspacoID,
+	)
 	return err
 }
 
@@ -11885,6 +11968,55 @@ func (q *Queries) TarefasDaLista(ctx context.Context, arg TarefasDaListaParams) 
 	return items, nil
 }
 
+const tarefasDoMapaNosEspacos = `-- name: TarefasDoMapaNosEspacos :many
+SELECT m.id_externo, m.id_interno
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN importacoes_mapa e ON e.tenant_id = l.tenant_id AND e.fonte = m.fonte AND e.tipo = 'espaco'
+    AND e.id_interno = l.espaco_id AND e.id_externo = ANY($1::text[])
+WHERE m.tenant_id = $2 AND m.fonte = $3 AND m.tipo = 'tarefa' AND m.id_externo = ANY($4::text[])
+`
+
+type TarefasDoMapaNosEspacosParams struct {
+	EspacoIds   []string
+	TenantID    pgtype.UUID
+	Fonte       string
+	IdsExternos []string
+}
+
+type TarefasDoMapaNosEspacosRow struct {
+	IDExterno string
+	IDInterno pgtype.UUID
+}
+
+// Como a MapaDosExternos de tarefa, só com as que estão nos espaços do ClickUp escolhidos (spec 102): o mapa do
+// escritório tem as de outras importações.
+func (q *Queries) TarefasDoMapaNosEspacos(ctx context.Context, arg TarefasDoMapaNosEspacosParams) ([]TarefasDoMapaNosEspacosRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDoMapaNosEspacos,
+		arg.EspacoIds,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IdsExternos,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDoMapaNosEspacosRow
+	for rows.Next() {
+		var i TarefasDoMapaNosEspacosRow
+		if err := rows.Scan(&i.IDExterno, &i.IDInterno); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasDoPainel = `-- name: TarefasDoPainel :many
 
 SELECT id, descricao, prazo, status, responsavel_id, concluida_em
@@ -12288,7 +12420,7 @@ func (q *Queries) TravarChave(ctx context.Context, trava string) error {
 const travarImportacao = `-- name: TravarImportacao :one
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado IN ('na_fila', 'rodando')
-RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate
 `
 
 type TravarImportacaoParams struct {
@@ -12297,14 +12429,16 @@ type TravarImportacaoParams struct {
 }
 
 type TravarImportacaoRow struct {
-	ID           pgtype.UUID
-	Fonte        string
-	WorkspaceID  string
-	TokenCifrado []byte
-	Cursor       []byte
-	Progresso    []byte
-	Relatorio    []byte
-	CriadaPor    pgtype.UUID
+	ID              pgtype.UUID
+	Fonte           string
+	WorkspaceID     string
+	TokenCifrado    []byte
+	Cursor          []byte
+	Progresso       []byte
+	Relatorio       []byte
+	CriadaPor       pgtype.UUID
+	EspacoIds       []string
+	SincronizadaAte pgtype.Timestamptz
 }
 
 // O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
@@ -12321,6 +12455,8 @@ func (q *Queries) TravarImportacao(ctx context.Context, arg TravarImportacaoPara
 		&i.Progresso,
 		&i.Relatorio,
 		&i.CriadaPor,
+		&i.EspacoIds,
+		&i.SincronizadaAte,
 	)
 	return i, err
 }

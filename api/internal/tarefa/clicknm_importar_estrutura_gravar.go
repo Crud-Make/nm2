@@ -34,8 +34,9 @@ func (e *execucao) gravarEspaco(ctx context.Context, tx pgx.Tx, l espacoLido) er
 			}
 			id = r.ID
 			e.contar(tipoMapaEspaco, r.Criado)
-			if err := q.TrocarMembrosEspaco(ctx, db.TrocarMembrosEspacoParams{
-				TenantID: e.tenant, EspacoID: id, UsuarioIds: e.membrosDaEquipe(l.espaco.Membros),
+			if err := q.SincronizarMembrosImportados(ctx, db.SincronizarMembrosImportadosParams{
+				TenantID: e.tenant, Fonte: FonteClickUp, IDExterno: string(l.espaco.ID), EspacoID: id,
+				UsuarioIds: e.membrosDaEquipe(l.espaco.Membros), ImportacaoID: e.id,
 			}); err != nil {
 				return fmt.Errorf("membros do espaço: %w", err)
 			}
@@ -60,7 +61,9 @@ func (e *execucao) membrosDaEquipe(membros []clickup.Membro) []pgtype.UUID {
 	ids := []pgtype.UUID{}
 	for _, m := range membros {
 		if id, ok := e.equipe[strings.ToLower(strings.TrimSpace(m.Usuario.Email))]; ok {
-			ids = append(ids, id)
+			if !contem(ids, id) {
+				ids = append(ids, id)
+			}
 			continue
 		}
 		e.relatorio.semPar(pessoaSemPar{Nome: m.Usuario.Nome, Email: m.Usuario.Email})
@@ -112,6 +115,9 @@ func (e *execucao) gravarListas(ctx context.Context, tx pgx.Tx, espaco, pasta pg
 					return err
 				}
 				e.contar(tipoMapaLista, r.Criado)
+				if r.Criado && !e.marco.IsZero() {
+					e.inteiras = append(e.inteiras, string(l.ID))
+				}
 				if !l.SobrescreveStatus {
 					return nil
 				}

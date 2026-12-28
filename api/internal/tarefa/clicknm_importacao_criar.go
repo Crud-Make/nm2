@@ -15,10 +15,26 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// corpoImportacao é o corpo de workspaces (só token) e de criar (token e workspaceId).
+// corpoImportacao é o corpo de criar; EspacoIDs vazio importa todos os espaços.
 type corpoImportacao struct {
-	Token       string `json:"token"`
-	WorkspaceID string `json:"workspaceId"`
+	Token       string   `json:"token"`
+	WorkspaceID string   `json:"workspaceId"`
+	EspacoIDs   []string `json:"espacoIds"`
+}
+
+// valido confere os limites do contrato: ids de 1 a 64 bytes, até 100 espaços sem repetição.
+func (c corpoImportacao) valido() bool {
+	for _, id := range c.EspacoIDs {
+		if !idClickUpValido(id) {
+			return false
+		}
+	}
+	return tokenValido(c.Token) && idClickUpValido(c.WorkspaceID) && len(c.EspacoIDs) <= maxEspacosImportacao &&
+		len(unicosTexto(c.EspacoIDs)) == len(c.EspacoIDs)
+}
+
+func idClickUpValido(id string) bool {
+	return id != "" && len(id) <= 64 && !strings.ContainsFunc(id, unicode.IsControl)
 }
 
 // tokenValido confere o tamanho do contrato (1 a 200) e recusa caractere de controle.
@@ -51,12 +67,13 @@ func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c corpoImportacao
-	if err := lerCorpo(r, &c); err != nil || !tokenValido(c.Token) || c.WorkspaceID == "" || len(c.WorkspaceID) > 64 {
+	if err := lerCorpo(r, &c); err != nil || !c.valido() {
 		recusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	imp, err := im.criar(r.Context(), quem, chave, strings.TrimSpace(c.Token), c.WorkspaceID)
+	c.Token = strings.TrimSpace(c.Token)
+	imp, err := im.criar(r.Context(), quem, chave, c)
 	if err != nil {
 		falharImportacao(w, r, "criar importação", err)
 		return
@@ -64,7 +81,7 @@ func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusAccepted, imp)
 }
 
-func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave pgtype.UUID, token, workspaceID string) (Importacao, error) {
+func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave pgtype.UUID, c corpoImportacao) (Importacao, error) {
 	q := db.New(im.Banco)
 	if chave.Valid {
 		if id, err := q.ImportacaoPorChave(ctx, db.ImportacaoPorChaveParams{TenantID: quem.TenantID, Chave: chave}); err == nil {
@@ -74,11 +91,14 @@ func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave p
 	if _, err := q.ImportacaoAtiva(ctx, quem.TenantID); err == nil {
 		return Importacao{}, errOutraAtiva
 	}
-	ws, err := im.workspaceDoToken(ctx, token, workspaceID)
+	ws, err := im.workspaceDoToken(ctx, c.Token, c.WorkspaceID)
 	if err != nil {
 		return Importacao{}, err
 	}
-	cifrado, err := im.Cifra.Cifrar([]byte(token), quem.TenantID.Bytes[:])
+	if err := im.conferirEspacos(ctx, c); err != nil {
+		return Importacao{}, err
+	}
+	cifrado, err := im.Cifra.Cifrar([]byte(c.Token), quem.TenantID.Bytes[:])
 	if err != nil {
 		return Importacao{}, fmt.Errorf("cifrar token: %w", err)
 	}
@@ -86,8 +106,8 @@ func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave p
 	err = pgx.BeginFunc(ctx, im.Banco, func(tx pgx.Tx) error {
 		qt := db.New(tx)
 		id, err = qt.CriarImportacao(ctx, db.CriarImportacaoParams{
-			TenantID: quem.TenantID, Fonte: FonteClickUp, WorkspaceID: workspaceID, WorkspaceNome: ws.Nome,
-			TokenCifrado: cifrado, CriadaPor: quem.UsuarioID, Chave: chave,
+			TenantID: quem.TenantID, Fonte: FonteClickUp, WorkspaceID: c.WorkspaceID, WorkspaceNome: ws.Nome,
+			TokenCifrado: cifrado, CriadaPor: quem.UsuarioID, Chave: chave, EspacoIds: c.EspacoIDs,
 		})
 		if errors.Is(err, pgx.ErrNoRows) {
 			id, err = qt.ImportacaoPorChave(ctx, db.ImportacaoPorChaveParams{TenantID: quem.TenantID, Chave: chave})

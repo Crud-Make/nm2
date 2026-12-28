@@ -40,7 +40,11 @@ type metasDoClickUp struct {
 }
 
 // importarMetas é o rodar da fase: as pastas no primeiro passo, depois um goal por passo; acaba no último goal.
+// Com espaços escolhidos não há metas: elas são do workspace inteiro (spec 102, cenário 2).
 func importarMetas(ctx context.Context, e *execucao) (bool, error) {
+	if len(e.espacoIDs) > 0 {
+		return true, nil
+	}
 	if e.metas == nil {
 		recusou, err := e.lerMetas(ctx)
 		if recusou || err != nil {

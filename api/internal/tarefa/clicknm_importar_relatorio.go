@@ -18,7 +18,12 @@ type falhaImportacao struct {
 	IDExterno string `json:"idExterno"`
 	Nome      string `json:"nome,omitempty"`
 	Motivo    string `json:"motivo"`
+	// semPerda diz que a falha não deixou dado para a próxima rodada buscar (a lista foi apagada no ClickUp).
+	semPerda bool
 }
+
+// seguraMarco são os tipos de falha que não deixam o marco do incremental avançar (spec 102, cenário 5).
+var seguraMarco = map[string]bool{tipoMapaEspaco: true, tipoMapaPasta: true, tipoMapaLista: true, "tarefa": true, "ligacao": true}
 
 // pessoaSemPar é a pessoa do ClickUp sem e-mail igual na equipe.
 type pessoaSemPar struct {
@@ -40,6 +45,8 @@ type relatorioImportacao struct {
 	PessoasSemPar []pessoaSemPar                `json:"pessoasSemPar"`
 	CamposSemPar  []campoSemPar                 `json:"camposSemPar"`
 	Automacoes    []string                      `json:"automacoes"`
+	// impede fica no cursor, não no relatório: a lista de falhas é cortada e o contrato não tem este campo.
+	impede bool
 }
 
 func novoRelatorio() *relatorioImportacao {
@@ -65,6 +72,7 @@ func (r *relatorioImportacao) contar(tipo string, novo bool) {
 // falhou registra um item que não entrou; passa de 1000, só conta.
 func (r *relatorioImportacao) falhou(f falhaImportacao) {
 	r.FalhasTotal++
+	r.impede = r.impede || (seguraMarco[f.Tipo] && !f.semPerda)
 	if len(r.Falhas) < maxFalhasRelatorio {
 		r.Falhas = append(r.Falhas, f)
 	}

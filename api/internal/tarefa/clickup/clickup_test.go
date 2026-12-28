@@ -84,7 +84,7 @@ func todasAsTarefas(t *testing.T, c *clickup.Cliente, listaID string) []clickup.
 	t.Helper()
 	var todas []clickup.Tarefa
 	for pagina := 0; ; pagina++ {
-		tarefas, ultima, err := c.Tarefas(t.Context(), listaID, pagina)
+		tarefas, ultima, err := c.Tarefas(t.Context(), listaID, pagina, time.Time{})
 		if err != nil {
 			t.Fatalf("página %d: %v", pagina, err)
 		}

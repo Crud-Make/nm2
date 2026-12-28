@@ -15,22 +15,23 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// retomarHTTP põe de novo na fila a importação que falhou (do cursor) ou que concluiu (do início), com token novo
-// opcional; já na fila ou rodando devolve a mesma.
+// retomarHTTP põe de novo na fila a importação que falhou (do cursor) ou que concluiu (do início, só o que mudou no
+// ClickUp, ou tudo com completa), com token novo opcional; já na fila ou rodando devolve a mesma.
 func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := importacaoDoCaminho(w, r)
 	if !ok {
 		return
 	}
 	var c struct {
-		Token *string `json:"token"`
+		Token    *string `json:"token"`
+		Completa bool    `json:"completa"`
 	}
 	if err := lerCorpo(r, &c); (err != nil && !errors.Is(err, io.EOF)) || (c.Token != nil && !tokenValido(*c.Token)) {
 		recusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	imp, err := im.retomar(r.Context(), quem.TenantID, id, c.Token)
+	imp, err := im.retomar(r.Context(), quem.TenantID, id, c.Token, c.Completa)
 	if err != nil {
 		falharImportacao(w, r, "retomar importação", err)
 		return
@@ -38,7 +39,7 @@ func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusAccepted, imp)
 }
 
-func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token *string) (Importacao, error) {
+func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token *string, completa bool) (Importacao, error) {
 	atual, err := buscarImportacao(ctx, im.Banco, tenant, id)
 	if err != nil || atual.Estado == "na_fila" || atual.Estado == "rodando" {
 		return atual, err
@@ -54,7 +55,8 @@ func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token
 		}
 	}
 	err = pgx.BeginFunc(ctx, im.Banco, func(tx pgx.Tx) error {
-		n, err := db.New(tx).RetomarImportacao(ctx, db.RetomarImportacaoParams{TokenCifrado: cifrado, TenantID: tenant, ID: id})
+		n, err := db.New(tx).RetomarImportacao(ctx, db.RetomarImportacaoParams{TokenCifrado: cifrado, Completa: completa,
+			TenantID: tenant, ID: id})
 		if err != nil {
 			return err
 		}

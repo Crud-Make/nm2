@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -37,11 +38,12 @@ func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, e
 	}
 	p := paginaImportacao{lista: lista, listaNM: listaNM.interno,
 		proximo: cursorImportacao{Fase: e.cursor.Fase, Lista: lista, Pagina: pagina + 1, Desde: e.cursor.Desde}}
-	ts, ultima, err := e.cliente.Tarefas(ctx, lista, pagina)
+	ts, ultima, err := e.cliente.Tarefas(ctx, lista, pagina, e.mudadasDesde(lista))
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
 		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima e avisa uma vez, na fase de tarefas
 		if e.cursor.Fase == faseTarefas {
-			e.relatorio.falhou(falhaImportacao{Tipo: "lista", IDExterno: lista, Motivo: fmt.Sprintf("o ClickUp recusou a lista (%d)", r.Status)})
+			e.relatorio.falhou(falhaImportacao{Tipo: "lista", IDExterno: lista, Motivo: fmt.Sprintf("o ClickUp recusou a lista (%d)", r.Status),
+				semPerda: r.Status == http.StatusNotFound})
 		}
 		ts, ultima, err = nil, true, nil
 	}

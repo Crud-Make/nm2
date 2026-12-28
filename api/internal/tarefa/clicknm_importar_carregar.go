@@ -35,6 +35,10 @@ func (i *ImportadorClickUp) carregar(ctx context.Context, a ImportarClickUpArgs)
 		return e, errTokenApagado
 	}
 	e.workspaceID, e.criadaPor, e.cliente = linha.WorkspaceID, linha.CriadaPor, i.cliente(string(token))
+	e.espacoIDs = linha.EspacoIds
+	if linha.SincronizadaAte.Valid {
+		e.marco = linha.SincronizadaAte.Time.Add(-folgaDoMarco)
+	}
 	if err := lerEstado(linha, e); err != nil {
 		return e, err
 	}
@@ -55,6 +59,7 @@ func lerEstado(linha db.TravarImportacaoRow, e *execucao) error {
 			return fmt.Errorf("estado da importação: %w", err)
 		}
 	}
+	e.relatorio.impede, e.inteiras = e.cursor.Impede, e.cursor.Inteiras
 	return nil
 }
 

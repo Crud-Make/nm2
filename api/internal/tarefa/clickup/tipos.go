@@ -60,11 +60,15 @@ func (n Numero) Hora() time.Time {
 	return time.UnixMilli(int64(n)).UTC()
 }
 
-// Usuario é uma pessoa do ClickUp; o importador casa pelo e-mail.
+// PapelConvidado é o role de quem só vê o que foi compartilhado com ele (developer.clickup.com/docs/faq).
+const PapelConvidado = 4
+
+// Usuario é uma pessoa do ClickUp; o importador casa pelo e-mail. Papel só vem nos membros do workspace (0 = não veio).
 type Usuario struct {
 	ID    ID     `json:"id"`
 	Nome  string `json:"username"`
 	Email string `json:"email"`
+	Papel Numero `json:"role"`
 }
 
 // Membro embrulha o usuário nas listas de membros de workspace e espaço.

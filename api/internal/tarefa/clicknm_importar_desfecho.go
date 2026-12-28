@@ -50,11 +50,13 @@ func (i *ImportadorClickUp) desfecho(ctx context.Context, job *river.Job[Importa
 	return i.falhar(ctx, e, motivoFalha)
 }
 
-// concluir marca concluída e publica o evento na mesma transação; o relatório já foi gravado com o último cursor.
+// concluir marca concluída e publica o evento na mesma transação; o relatório já foi gravado com o último cursor. O marco
+// do incremental só avança sem falha que deixou dado para trás (spec 102, cenário 5).
 func (i *ImportadorClickUp) concluir(ctx context.Context, e *execucao) error {
 	return pgx.BeginFunc(ctx, i.banco, func(tx pgx.Tx) error {
 		n, err := db.New(tx).MudarEstadoImportacao(ctx, db.MudarEstadoImportacaoParams{
 			Estado: "concluida", TenantID: e.tenant, ID: e.id, De: []string{"rodando"},
+			AvancarMarco: !e.relatorio.impede,
 		})
 		if err != nil || n == 0 {
 			return err

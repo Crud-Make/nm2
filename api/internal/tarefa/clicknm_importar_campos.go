@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -38,6 +39,9 @@ func importarCampos(ctx context.Context, e *execucao) (bool, error) {
 		return false, fmt.Errorf("próxima lista dos campos: %w", err)
 	}
 	campos, err := e.cliente.Campos(ctx, lista.IDExterno)
+	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok && r.Status == http.StatusNotFound {
+		campos, err = nil, nil // a lista foi apagada no ClickUp: a fase de tarefas avisa
+	}
 	if err != nil {
 		return false, fmt.Errorf("ler campos: %w", err)
 	}

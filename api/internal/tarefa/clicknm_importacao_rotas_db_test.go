@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -104,6 +105,7 @@ func TestRotasImportacaoGestorTokenEAtiva(t *testing.T) {
 func conferirPapelETenant(t *testing.T, ri rotasImportacao, base, id string) {
 	t.Helper()
 	for _, p := range [][2]string{{http.MethodGet, base}, {http.MethodGet, base + "/" + id}, {http.MethodPost, base + "/workspaces"},
+		{http.MethodPost, base + "/espacos"}, {http.MethodPost, base},
 		{http.MethodPost, base + "/" + id + "/retomar"}, {http.MethodDelete, base + "/" + id + "/token"}} {
 		if st, _ := ri.pedir(t, "atendente", p[0], p[1], `{}`); st != http.StatusForbidden {
 			t.Errorf("atendente em %s %s = %d, quer 403", p[0], p[1], st)
@@ -139,5 +141,73 @@ func conferirTokenERetomar(t *testing.T, ri rotasImportacao, pool *pgxpool.Pool,
 	novo := `{"token": "` + clickupteste.Token + `"}`
 	if st, c := ri.pedir(t, "gestor", http.MethodPost, caminho+"/retomar", novo); st != http.StatusAccepted || campoDoCorpo(t, c, "estado") != "na_fila" || campoDoCorpo(t, c, "temToken") != true {
 		t.Fatalf("retomar com token novo = %d %s", st, c)
+	}
+}
+
+// Spec 102, cenário 1: listar os espaços, criar com os escolhidos e recusar o que o token não vê.
+func TestRotasImportacaoPorEspaco(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	ri := novasRotasImportacao(t, sessoesFalsas{"gestor": gestorDe(a), "atendente": atendenteNovo(t, pool, a), "gestorB": gestorDe(b)})
+	base := "/v1/clicknm/importacoes"
+	corpo := func(token, workspace, espacos string) string {
+		return `{"token": "` + token + `", "workspaceId": "` + workspace + `"` + espacos + `}`
+	}
+	muitos := make([]string, 101)
+	for i := range muitos {
+		muitos[i] = strconv.Itoa(i)
+	}
+	cheia, _ := json.Marshal(muitos)
+	for _, c := range []struct {
+		nome, quem, caminho, corpo string
+		status                     int
+		detalhe                    any
+	}{
+		{"listar sem sessão", "ninguem", "/espacos", corpo(clickupteste.Token, "9001", ""), http.StatusUnauthorized, nil},
+		{"listar como atendente", "atendente", "/espacos", corpo(clickupteste.Token, "9001", ""), http.StatusForbidden, nil},
+		{"listar sem workspace", "gestor", "/espacos", corpo(clickupteste.Token, "", ""), http.StatusBadRequest, nil},
+		{"listar com token recusado", "gestor", "/espacos", corpo("pk_errado", "9001", ""), http.StatusUnprocessableEntity, "token_invalido"},
+		{"listar outro workspace", "gestor", "/espacos", corpo(clickupteste.Token, "9999", ""), http.StatusUnprocessableEntity, "workspace"},
+		{"criar com espaço que o token não vê", "gestor", "", corpo(clickupteste.Token, "9001", `, "espacoIds": ["7001", "7999"]`), http.StatusUnprocessableEntity, "espaco"},
+		{"criar com espaço repetido", "gestor", "", corpo(clickupteste.Token, "9001", `, "espacoIds": ["7001", "7001"]`), http.StatusBadRequest, nil},
+		{"criar com id vazio", "gestor", "", corpo(clickupteste.Token, "9001", `, "espacoIds": [""]`), http.StatusBadRequest, nil},
+		{"criar com 101 espaços", "gestor", "", corpo(clickupteste.Token, "9001", `, "espacoIds": `+string(cheia)), http.StatusBadRequest, nil},
+	} {
+		st, resposta := ri.pedir(t, c.quem, http.MethodPost, base+c.caminho, c.corpo)
+		if st != c.status || (c.detalhe != nil && campoDoCorpo(t, resposta, "detail") != c.detalhe) {
+			t.Errorf("%s = %d %s, quer %d %v", c.nome, st, resposta, c.status, c.detalhe)
+		}
+	}
+	st, c := ri.pedir(t, "gestor", http.MethodPost, base+"/espacos", corpo(clickupteste.Token, "9001", ""))
+	if st != http.StatusOK || strings.TrimSpace(c) != `{"itens":[{"id":"7001","nome":"Jurídico","privado":true}]}` {
+		t.Fatalf("espaços = %d %s", st, c)
+	}
+	st, c = ri.pedir(t, "gestorB", http.MethodPost, base, corpo(clickupteste.Token, "9001", ""))
+	if st != http.StatusAccepted || !strings.Contains(c, `"espacoIds":[]`) {
+		t.Fatalf("criar sem escolher = %d %s, quer espacoIds vazio", st, c)
+	}
+	conferirCompleta(t, ri, pool, base, corpo(clickupteste.Token, "9001", `, "espacoIds": ["7001"]`))
+}
+
+// conferirCompleta cria com um espaço e roda de novo a concluída: o marco fica, e com completa sai; o B leva 404.
+func conferirCompleta(t *testing.T, ri rotasImportacao, pool *pgxpool.Pool, base, corpo string) {
+	t.Helper()
+	st, c := ri.pedir(t, "gestor", http.MethodPost, base, corpo)
+	if st != http.StatusAccepted || !strings.Contains(c, `"espacoIds":["7001"]`) || campoDoCorpo(t, c, "sincronizadaAte") != nil {
+		t.Fatalf("criar com um espaço = %d %s", st, c)
+	}
+	id := campoDoCorpo(t, c, "id").(string)
+	if st, _ := ri.pedir(t, "gestorB", http.MethodPost, base+"/"+id+"/retomar", `{"completa": true}`); st != http.StatusNotFound {
+		t.Fatalf("retomar do B = %d, quer 404", st)
+	}
+	for _, completa := range []bool{false, true} {
+		if _, err := pool.Exec(t.Context(), `UPDATE importacoes SET estado = 'concluida', concluida_em = now(), iniciada_em = now(),
+			sincronizada_ate = now() WHERE id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+		st, c := ri.pedir(t, "gestor", http.MethodPost, base+"/"+id+"/retomar", `{"completa": `+strconv.FormatBool(completa)+`}`)
+		if st != http.StatusAccepted || (campoDoCorpo(t, c, "sincronizadaAte") == nil) != completa || campoDoCorpo(t, c, "iniciadaEm") != nil {
+			t.Fatalf("retomar completa=%v = %d %s", completa, st, c)
+		}
 	}
 }

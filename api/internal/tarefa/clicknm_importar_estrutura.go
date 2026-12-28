@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -42,6 +43,7 @@ func importarEstrutura(ctx context.Context, e *execucao) (bool, error) {
 		return false, fmt.Errorf("ler espaços: %w", err)
 	}
 	i := e.cursor.Pagina
+	espacos = e.escolhidos(espacos)
 	if i == 0 {
 		e.somarTotal(tipoMapaEspaco, len(espacos))
 	}
@@ -56,9 +58,72 @@ func importarEstrutura(ctx context.Context, e *execucao) (bool, error) {
 	return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error { return e.gravarEspaco(ctx, tx, lido) })
 }
 
-// lerEspaco lê do ClickUp as pastas, as listas e as tags do espaço e soma os totais do progresso.
+// escolhidos filtra os espaços pela escolha (vazia = todos), na ordem do ClickUp; o escolhido que o ClickUp deixou de
+// devolver vai uma vez para o relatório.
+func (e *execucao) escolhidos(todos []clickup.Espaco) []clickup.Espaco {
+	if len(e.espacoIDs) == 0 {
+		return todos
+	}
+	var es []clickup.Espaco
+	vistos := map[string]bool{}
+	for _, esp := range todos {
+		if slices.Contains(e.espacoIDs, string(esp.ID)) {
+			es = append(es, esp)
+			vistos[string(esp.ID)] = true
+		}
+	}
+	for _, id := range e.espacoIDs {
+		if e.cursor.Pagina == 0 && !vistos[id] {
+			e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaEspaco, IDExterno: id, Motivo: "o ClickUp não devolve mais o espaço escolhido"})
+		}
+	}
+	return es
+}
+
+// comQuemVe acrescenta ao espaço público os membros do workspace, que o veem sem estar nele. Convidado (e quem vem sem
+// papel) só vê o que foi compartilhado com ele: entra só se o ClickUp o devolve no próprio espaço (spec 102, cenário 6).
+func (e *execucao) comQuemVe(ctx context.Context, esp clickup.Espaco) (clickup.Espaco, error) {
+	if esp.Privado {
+		return esp, nil
+	}
+	ms, err := e.membrosDoWorkspace(ctx)
+	if err != nil {
+		return esp, err
+	}
+	esp.Membros = slices.Clone(esp.Membros)
+	for _, m := range ms {
+		if m.Usuario.Papel > 0 && m.Usuario.Papel != clickup.PapelConvidado {
+			esp.Membros = append(esp.Membros, m)
+		}
+	}
+	return esp, nil
+}
+
+// membrosDoWorkspace lê as pessoas do workspace uma vez por rodada; chame fora de transação.
+func (e *execucao) membrosDoWorkspace(ctx context.Context) ([]clickup.Membro, error) {
+	if e.membros != nil {
+		return e.membros, nil
+	}
+	ws, err := e.cliente.Workspaces(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("membros do workspace: %w", err)
+	}
+	e.membros = []clickup.Membro{}
+	for _, w := range ws {
+		if string(w.ID) == e.workspaceID {
+			e.membros = append(e.membros, w.Membros...)
+		}
+	}
+	return e.membros, nil
+}
+
+// lerEspaco lê do ClickUp as pastas, as listas, as tags e quem vê o espaço e soma os totais do progresso.
 func lerEspaco(ctx context.Context, e *execucao, esp clickup.Espaco) (espacoLido, error) {
+	esp, err := e.comQuemVe(ctx, esp)
 	lido := espacoLido{espaco: esp}
+	if err != nil {
+		return lido, err
+	}
 	pastas, err := e.cliente.Pastas(ctx, string(esp.ID))
 	if err != nil {
 		return lido, fmt.Errorf("ler pastas: %w", err)

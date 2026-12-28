@@ -1308,6 +1308,8 @@ type Importaco struct {
 	ConcluidaEm       pgtype.Timestamptz
 	CriadaEm          pgtype.Timestamptz
 	AtualizadaEm      pgtype.Timestamptz
+	EspacoIds         []string
+	SincronizadaAte   pgtype.Timestamptz
 }
 
 type ImportacoesMapa struct {

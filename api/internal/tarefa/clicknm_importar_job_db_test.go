@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -36,6 +37,8 @@ type transporteContado struct {
 	caminhos []string
 	falharNo int
 	falharEm string
+	// statusEm é o status do falharEm; 0 = 403.
+	statusEm int
 }
 
 func (tc *transporteContado) RoundTrip(r *http.Request) (*http.Response, error) {
@@ -47,7 +50,7 @@ func (tc *transporteContado) RoundTrip(r *http.Request) (*http.Response, error) 
 		return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{}`)), Request: r}, nil
 	}
 	if tc.falharEm != "" && strings.HasSuffix(r.URL.Path, tc.falharEm) {
-		return &http.Response{StatusCode: http.StatusForbidden, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"err":"no access","ECODE":"GOAL_001"}`)), Request: r}, nil
+		return &http.Response{StatusCode: cmp.Or(tc.statusEm, http.StatusForbidden), Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"err":"no access","ECODE":"GOAL_001"}`)), Request: r}, nil
 	}
 	return tc.base.RoundTrip(r)
 }
@@ -153,7 +156,12 @@ func (it *importacaoTeste) estruturaNoBanco(t *testing.T) [9]int {
 
 func (it *importacaoTeste) retomar(t *testing.T) {
 	t.Helper()
-	if n, err := it.q.RetomarImportacao(t.Context(), db.RetomarImportacaoParams{TenantID: it.e.tenant, ID: it.id}); err != nil || n != 1 {
+	it.retomarImportacao(t, false)
+}
+
+func (it *importacaoTeste) retomarImportacao(t *testing.T, completa bool) {
+	t.Helper()
+	if n, err := it.q.RetomarImportacao(t.Context(), db.RetomarImportacaoParams{TenantID: it.e.tenant, ID: it.id, Completa: completa}); err != nil || n != 1 {
 		t.Fatalf("retomar = %d, %v", n, err)
 	}
 }

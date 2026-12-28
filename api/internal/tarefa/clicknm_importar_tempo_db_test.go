@@ -90,7 +90,7 @@ func TestImportarTempoPorJanelasSemDuplicar(t *testing.T) {
 			t.Fatalf("assignee = %q, quer todos os membros do workspace", a)
 		}
 	}
-	it.retomar(t)
+	it.retomarImportacao(t, true)
 	_, r = it.concluida(t)
 	conferirTempo(t, it, r, 0, 2)
 	if it.t.pedidos("/time_entries") != 2*janelas {
@@ -104,7 +104,7 @@ func TestImportarTempoSemDesdeLeDoPiso(t *testing.T) {
 	it := novaImportacaoTeste(t)
 	anaNaEquipe(t, it)
 	it.concluida(t)
-	it.retomar(t)
+	it.retomarImportacao(t, true)
 	piso := inicioDoClickUp
 	inicioDoClickUp = time.Date(2023, 11, 1, 0, 0, 0, 0, time.UTC) // 2017 daria 120 janelas e esperaria o limite de taxa
 	t.Cleanup(func() { inicioDoClickUp = piso })

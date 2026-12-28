@@ -1845,8 +1845,10 @@ GROUP BY tarefa_id, campo_id;
 -- name: CriarImportacao :one
 -- Sem linha: a Idempotency-Key já criou uma (ImportacaoPorChave a devolve). Já há uma ativa: 23505 em
 -- uq_importacoes_ativa (409).
-INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia)
-VALUES (@tenant_id, @fonte, @workspace_id, @workspace_nome, @token_cifrado, sqlc.narg(criada_por), sqlc.narg(chave))
+INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia,
+                         espaco_ids)
+VALUES (@tenant_id, @fonte, @workspace_id, @workspace_nome, @token_cifrado, sqlc.narg(criada_por), sqlc.narg(chave),
+        coalesce(sqlc.narg(espaco_ids)::text[], '{}'))
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id;
 
@@ -1860,13 +1862,14 @@ SELECT id FROM importacoes WHERE tenant_id = @tenant_id AND estado IN ('na_fila'
 -- name: BuscarImportacao :one
 -- Para a tela: o token nunca sai, só tem_token.
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em
+       progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, espaco_ids,
+       sincronizada_ate
 FROM importacoes WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ListarImportacoes :many
 -- As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, iniciada_em, concluida_em, criada_em
+       progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate
 FROM importacoes WHERE tenant_id = @tenant_id
 ORDER BY criada_em DESC, id DESC
 LIMIT 50;
@@ -1876,30 +1879,38 @@ LIMIT 50;
 -- linha: a importação não está ativa (concluída, falhou ou de outro tenant) e o job para.
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('na_fila', 'rodando')
-RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por;
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate;
 
 -- name: MudarEstadoImportacao :execrows
--- Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em.
+-- Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em e,
+-- com @avancar_marco (sem falha que impeça, spec 102), o marco do incremental vai para o começo desta rodada.
 UPDATE importacoes SET
-    estado        = @estado,
-    motivo        = sqlc.narg(motivo),
-    concluida_em  = CASE WHEN @estado = 'concluida' THEN now() END,
-    atualizada_em = now()
+    estado           = @estado,
+    motivo           = sqlc.narg(motivo),
+    concluida_em     = CASE WHEN @estado = 'concluida' THEN now() END,
+    sincronizada_ate = CASE WHEN @estado = 'concluida' AND @avancar_marco::boolean THEN iniciada_em
+                            ELSE sincronizada_ate END,
+    atualizada_em    = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado = ANY(@de::text[]);
 
 -- name: RetomarImportacao :execrows
 -- Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
--- relatório zerados); a que falhou segue do cursor. 0 = não está parada ou ficaria sem token. Outra ativa no tenant:
--- 23505 em uq_importacoes_ativa (409).
+-- relatório zerados, iniciada_em da nova rodada); a que falhou segue do cursor, na mesma rodada. @completa (só na
+-- concluida) apaga o marco: relê tudo. O marco que não avançou leva adiante as listas a ler inteiras (spec 102).
+-- 0 = não está parada ou ficaria sem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
 UPDATE importacoes SET
-    estado        = 'na_fila',
-    motivo        = NULL,
-    token_cifrado = coalesce(sqlc.narg(token_cifrado), token_cifrado),
-    cursor        = CASE WHEN estado = 'concluida' THEN NULL ELSE cursor END,
-    progresso     = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
-    relatorio     = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
-    concluida_em  = NULL,
-    atualizada_em = now()
+    estado           = 'na_fila',
+    motivo           = NULL,
+    token_cifrado    = coalesce(sqlc.narg(token_cifrado), token_cifrado),
+    cursor           = CASE WHEN estado <> 'concluida' THEN cursor
+                            WHEN NOT @completa::boolean AND (cursor->>'impede')::boolean
+                            THEN jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
+    progresso        = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
+    relatorio        = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
+    iniciada_em      = CASE WHEN estado <> 'concluida' THEN iniciada_em END,
+    sincronizada_ate = CASE WHEN estado <> 'concluida' OR NOT @completa::boolean THEN sincronizada_ate END,
+    concluida_em     = NULL,
+    atualizada_em    = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('concluida', 'falhou')
   AND coalesce(sqlc.narg(token_cifrado), token_cifrado) IS NOT NULL;
 
@@ -1931,6 +1942,17 @@ WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND importacao_
 ORDER BY id_externo
 LIMIT 1;
 
+-- name: TarefasDoMapaNosEspacos :many
+-- Como a MapaDosExternos de tarefa, só com as que estão nos espaços do ClickUp escolhidos (spec 102): o mapa do
+-- escritório tem as de outras importações.
+SELECT m.id_externo, m.id_interno
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN importacoes_mapa e ON e.tenant_id = l.tenant_id AND e.fonte = m.fonte AND e.tipo = 'espaco'
+    AND e.id_interno = l.espaco_id AND e.id_externo = ANY(@espaco_ids::text[])
+WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
+
 -- name: GravarMapa :exec
 -- Upsert em lote (ids_externos[i] → ids_internos[i]), para os tipos sem Importar* própria: status, opcao, anexo.
 INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
@@ -1944,16 +1966,18 @@ ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
 -- só entra na criação: a que a pessoa mudou no NM fica.
 
 -- name: ImportarEspaco :one
+-- Nasce sempre privado e a importação nunca o abre: atualizar só fecha o que é privado no ClickUp (spec 102).
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'espaco' AND id_externo = @id_externo::text
 ), atualizado AS (
-    UPDATE espacos SET nome = @nome::text, cor = @cor::text, privado = @privado::boolean, atualizado_em = now()
+    UPDATE espacos SET nome = @nome::text, cor = @cor::text, privado = espacos.privado OR @privado::boolean,
+        atualizado_em = now()
     WHERE tenant_id = @tenant_id::uuid AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), novo AS (
     INSERT INTO espacos (tenant_id, nome, cor, privado, ordem, criado_por)
-    SELECT @tenant_id::uuid, @nome::text, @cor::text, @privado::boolean, @ordem::text, sqlc.narg(criado_por)::uuid
+    SELECT @tenant_id::uuid, @nome::text, @cor::text, true, @ordem::text, sqlc.narg(criado_por)::uuid
     WHERE NOT EXISTS (SELECT 1 FROM atualizado)
     RETURNING id
 ), linha AS (
@@ -1965,6 +1989,31 @@ WITH mapa AS (
         SET id_interno = excluded.id_interno, importacao_id = excluded.importacao_id, atualizado_em = now()
 )
 SELECT id, criado::boolean AS criado FROM linha;
+
+-- name: SincronizarMembrosImportados :exec
+-- Os membros do espaço seguem o ClickUp sem mexer em quem foi posto à mão no NM (spec 102): o mapa espaco_membro
+-- (<espaço do ClickUp>:<usuário do NM>) guarda quem o importador pôs, e só esses saem. Quem já era membro não entra no mapa.
+WITH saiu AS (
+    DELETE FROM importacoes_mapa
+    WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'espaco_membro'
+      AND starts_with(id_externo, @id_externo::text || ':') AND id_interno <> ALL(@usuario_ids::uuid[])
+    RETURNING id_interno
+), fora AS (
+    DELETE FROM espacos_membros
+    WHERE tenant_id = @tenant_id::uuid AND espaco_id = @espaco_id::uuid
+      AND usuario_id IN (SELECT id_interno FROM saiu)
+), novo AS (
+    INSERT INTO espacos_membros (tenant_id, espaco_id, usuario_id)
+    SELECT @tenant_id::uuid, @espaco_id::uuid, u FROM unnest(@usuario_ids::uuid[]) AS u
+    ON CONFLICT DO NOTHING
+    RETURNING usuario_id
+)
+INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
+SELECT @tenant_id::uuid, @fonte::text, 'espaco_membro', @id_externo::text || ':' || usuario_id, usuario_id,
+       @importacao_id::uuid
+FROM novo
+ON CONFLICT (tenant_id, fonte, tipo, id_externo) DO UPDATE
+    SET importacao_id = excluded.importacao_id, atualizado_em = now();
 
 -- name: ImportarPasta :one
 -- Espaço de outro tenant falha na FK composta (23503).
@@ -2114,18 +2163,20 @@ SELECT id, criado::boolean AS criado FROM linha;
 -- name: ImportarTarefa :one
 -- A tarefa importada tem origem importacao e chave_origem = id do ClickUp: o UNIQUE (tenant_id, origem, chave_origem)
 -- da 0075 faz o upsert, e o mapa é gravado junto (as ligações e os comentários buscam por ele). @status é o valor da
--- 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação.
+-- 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação. criada_em é a
+-- do ClickUp; sem ela, agora na criação e a que já tinha ao atualizar (spec 102).
 WITH tarefa AS (
     INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
                          concluida_em, prioridade, responsavel_id, inicio, prazo, prazo_com_hora, estimativa_min,
-                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem)
+                         pontos, tipo_id, tarefa_pai_id, descricao_rica, ordem, criada_em)
     VALUES (@tenant_id::uuid, @descricao::text, 'importacao', @id_externo::text, @motivo::text,
             sqlc.narg(criada_por)::uuid, @lista_id::uuid, @status_id::uuid, @status::text,
             CASE WHEN @status::text = 'concluida' THEN coalesce(sqlc.narg(concluida_em)::timestamptz, now()) END,
             @prioridade::text, sqlc.narg(responsavel_id)::uuid, sqlc.narg(inicio)::timestamptz,
             sqlc.narg(prazo)::timestamptz, coalesce(sqlc.narg(prazo_com_hora)::boolean, true),
             sqlc.narg(estimativa_min)::int, sqlc.narg(pontos)::int, sqlc.narg(tipo_id)::uuid,
-            sqlc.narg(tarefa_pai_id)::uuid, sqlc.narg(descricao_rica)::jsonb, @ordem::text)
+            sqlc.narg(tarefa_pai_id)::uuid, sqlc.narg(descricao_rica)::jsonb, @ordem::text,
+            coalesce(sqlc.narg(criada_em)::timestamptz, now()))
     ON CONFLICT (tenant_id, origem, chave_origem) DO UPDATE SET
         descricao      = excluded.descricao,
         lista_id       = excluded.lista_id,
@@ -2145,6 +2196,7 @@ WITH tarefa AS (
         tipo_id        = excluded.tipo_id,
         tarefa_pai_id  = excluded.tarefa_pai_id,
         descricao_rica = excluded.descricao_rica,
+        criada_em      = coalesce(sqlc.narg(criada_em)::timestamptz, tarefas.criada_em),
         atualizada_em  = now()
     RETURNING id, (xmax = 0) AS criado
 ), gravado AS (

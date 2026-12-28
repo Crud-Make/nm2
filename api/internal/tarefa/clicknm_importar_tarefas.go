@@ -30,7 +30,7 @@ func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 		return false, err
 	}
 	e.somarTotal("tarefa", len(p.tarefas))
-	p.proximo.Desde = maisAntiga(p.proximo.Desde, p.tarefas)
+	p.proximo.Desde = e.desdeDoTempo(p)
 	return false, e.gravar(ctx, p.proximo, func(tx pgx.Tx) error {
 		if err := e.gravarTipos(ctx, tx, tipos); err != nil {
 			return err
@@ -187,7 +187,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		ConcluidaEm: horaDoClickUp(t.Fechada), Prioridade: prioridadeDoClickUp(t.Prioridade), ResponsavelID: primeiroDe(resp),
 		Inicio: inicio, Prazo: prazo, PrazoComHora: prazoComHoraDoClickUp(t), EstimativaMin: estimativaDoClickUp(t.EstimativaMs),
 		Pontos: pontosDoClickUp(t.Pontos), TipoID: l.tipos[tipoExterno(t)], TarefaPaiID: l.paiDe(t, antes), DescricaoRica: rica,
-		Ordem: ordem, Fonte: FonteClickUp, ImportacaoID: l.e.id}, nil
+		Ordem: ordem, CriadaEm: horaDoClickUp(&t.Criada), Fonte: FonteClickUp, ImportacaoID: l.e.id}, nil
 }
 
 // paiDe é a tarefa de cima já importada; a que vem depois na paginação a fase de ligações acerta, e até lá fica o pai
