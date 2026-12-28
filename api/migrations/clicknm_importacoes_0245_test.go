@@ -11,10 +11,10 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-// A 0234 com dados de dois escritórios: sobe sem perder nada, aceita os comandos da versão antiga da API, desce com as
-// tabelas novas cheias para um esquema igual ao da 0233 e sobe de novo.
+// A 0245 com dados de dois escritórios: sobe sem perder nada, aceita os comandos da versão antiga da API, desce com as
+// tabelas novas cheias para um esquema igual ao da 0244 e sobe de novo.
 
-type banco0234 struct {
+type banco0245 struct {
 	*testing.T
 	conn *pgx.Conn
 	p    *goose.Provider
@@ -23,19 +23,19 @@ type banco0234 struct {
 	imp                           map[string]string
 }
 
-func novoBanco0234(t *testing.T) banco0234 {
+func novoBanco0245(t *testing.T) banco0245 {
 	t.Helper()
 	url := esquemaIsolado(t)
-	b := banco0234{T: t, conn: conectar(t, url), p: provedorDeTeste(t, url), imp: map[string]string{}}
-	b.ate(233)
+	b := banco0245{T: t, conn: conectar(t, url), p: provedorDeTeste(t, url), imp: map[string]string{}}
+	b.ate(244)
 	b.tenant, b.tenantB = inserir(t, b.conn, sqlTenant), inserir(t, b.conn, sqlTenant)
 	b.usuario = inserir(t, b.conn, sqlUsuario, b.tenant)
 	const sqlImportacao = `INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, estado, motivo, cursor, progresso,
-		relatorio, token_cifrado, iniciada_em, concluida_em) VALUES ($1, 'clickup', '9001', 'Escritório', $2, $3, $4, '{"fase":"tarefas"}',
-		'{"falhas":[]}', $5, now(), CASE WHEN $2 = 'concluida' THEN now() END) RETURNING id`
+		relatorio, token_cifrado, iniciada_em, concluida_em, indexar_no_caco) VALUES ($1, 'clickup', '9001', 'Escritório', $2, $3, $4,
+		'{"fase":"tarefas"}', '{"falhas":[]}', $5, now(), CASE WHEN $2 = 'concluida' THEN now() END, $2 = 'concluida') RETURNING id`
 	b.imp["concluida"] = inserir(t, b.conn, sqlImportacao, b.tenant, "concluida", nil, `{"fase":"fim"}`, []byte("tk1"))
-	b.imp["falhou"] = inserir(t, b.conn, sqlImportacao, b.tenant, "falhou", "falha", `{"fase":"tarefas","desde":"9102"}`, nil)
-	b.imp["rodando"] = inserir(t, b.conn, sqlImportacao, b.tenant, "rodando", nil, `{"fase":"ligacoes"}`, []byte("tk2"))
+	b.imp["falhou"] = inserir(t, b.conn, sqlImportacao, b.tenant, "falhou", "falha", `{"fase":"docs","doc":"d1","arquivados":true}`, nil)
+	b.imp["rodando"] = inserir(t, b.conn, sqlImportacao, b.tenant, "rodando", nil, `{"fase":"vinculos","tarefa":"x1"}`, []byte("tk2"))
 	b.imp["na_fila"] = inserir(t, b.conn, sqlImportacao, b.tenantB, "na_fila", nil, nil, []byte("tk3"))
 	b.doB = b.imp["na_fila"]
 	for _, tenant := range []string{b.tenant, b.tenantB} {
@@ -48,13 +48,13 @@ func novoBanco0234(t *testing.T) banco0234 {
 		b.exec(`INSERT INTO importacoes_mapa (tenant_id, fonte, tipo, id_externo, id_interno, importacao_id)
 			SELECT $1, 'clickup', tipo, 'x1', CASE WHEN tipo = 'tarefa' THEN $2::uuid ELSE uuidv7() END, $3
 			FROM unnest('{espaco,pasta,lista,status,campo,opcao,tag,tarefa,checklist,item_checklist,comentario,anexo,tipo_tarefa,
-				tempo,meta_pasta,meta,meta_alvo}'::text[]) AS tipo`, tenant, tarefa, imp)
+				tempo,meta_pasta,meta,meta_alvo,doc,pagina_doc}'::text[]) AS tipo`, tenant, tarefa, imp)
 	}
 	return b
 }
 
 // ate sobe ou desce até a versão.
-func (b banco0234) ate(versao int64) {
+func (b banco0245) ate(versao int64) {
 	b.Helper()
 	atual, err := b.p.GetDBVersion(b.Context())
 	if err == nil && atual > versao {
@@ -67,7 +67,7 @@ func (b banco0234) ate(versao int64) {
 	}
 }
 
-func (b banco0234) exec(sql string, args ...any) int64 {
+func (b banco0245) exec(sql string, args ...any) int64 {
 	b.Helper()
 	tag, err := b.conn.Exec(b.Context(), sql, args...)
 	if err != nil {
@@ -77,7 +77,7 @@ func (b banco0234) exec(sql string, args ...any) int64 {
 }
 
 // recusa confere que o comando cai na restrição.
-func (b banco0234) recusa(restricao, sql string, args ...any) {
+func (b banco0245) recusa(restricao, sql string, args ...any) {
 	b.Helper()
 	_, err := b.conn.Exec(b.Context(), sql, args...)
 	pe, ok := errors.AsType[*pgconn.PgError](err)
@@ -86,7 +86,7 @@ func (b banco0234) recusa(restricao, sql string, args ...any) {
 	}
 }
 
-func (b banco0234) texto(sql string, args ...any) string {
+func (b banco0245) texto(sql string, args ...any) string {
 	b.Helper()
 	var s pgtype.Text
 	if err := b.conn.QueryRow(b.Context(), sql, args...).Scan(&s); err != nil {
@@ -96,7 +96,7 @@ func (b banco0234) texto(sql string, args ...any) string {
 }
 
 // esquema descreve colunas (na ordem, sem contar as apagadas), restrições, índices, gatilhos e permissões do teste.
-func (b banco0234) esquema() string {
+func (b banco0245) esquema() string {
 	b.Helper()
 	return b.texto(`SELECT string_agg(l, E'\n' ORDER BY l) FROM (
 		SELECT concat_ws(' ', 'coluna', table_name,
@@ -111,8 +111,8 @@ func (b banco0234) esquema() string {
 		WHERE relnamespace = current_schema()::regnamespace) AS x`)
 }
 
-// dados é o retrato das linhas da 0233; o impede que a 0234 anota no cursor sai da comparação.
-func (b banco0234) dados() string {
+// dados é o retrato das linhas da 0244; o impede que a 0245 anota no cursor sai da comparação.
+func (b banco0245) dados() string {
 	b.Helper()
 	return b.texto(`SELECT string_agg(l, E'\n' ORDER BY l) FROM (
 		SELECT jsonb_set_lax(to_jsonb(i) - ARRAY['espaco_ids', 'sincronizada_ate', 'previa', 'confirmada_em'], '{cursor}',
@@ -121,13 +121,13 @@ func (b banco0234) dados() string {
 		UNION ALL SELECT to_jsonb(t)::text FROM tarefas t) AS x`)
 }
 
-func TestImportacoes0234_SobeEDesceComDados(t *testing.T) {
-	b := novoBanco0234(t)
+func TestImportacoes0245_SobeEDesceComDados(t *testing.T) {
+	b := novoBanco0245(t)
 	esquema, dados := b.esquema(), b.dados()
-	b.ate(234)
+	b.ate(245)
 	depois := b.esquema()
 	if b.dados() != dados {
-		t.Fatal("o Up mudou dados da 0233")
+		t.Fatal("o Up mudou dados da 0244")
 	}
 	if n := b.texto(`SELECT count(*)::text FROM importacoes WHERE espaco_ids = '{}' AND sincronizada_ate IS NULL AND previa IS NULL
 		AND confirmada_em IS NULL`); n != "4" {
@@ -137,9 +137,9 @@ func TestImportacoes0234_SobeEDesceComDados(t *testing.T) {
 		t.Fatalf("impede em %q, queria só as não concluídas com cursor", e)
 	}
 	b.encherTabelasNovas()
-	b.ate(233)
+	b.ate(244)
 	if d := diferenca(esquema, b.esquema()); d != "" {
-		t.Fatalf("esquema depois do Down diferente do da 0233:\n%s", d)
+		t.Fatalf("esquema depois do Down diferente do da 0244:\n%s", d)
 	}
 	aguardava := b.texto(`DELETE FROM importacoes WHERE workspace_id = '9002' RETURNING estado || ' ' || motivo || ' ' || encode(token_cifrado, 'escape')`)
 	if aguardava != "falhou falha tk4" {
@@ -148,14 +148,14 @@ func TestImportacoes0234_SobeEDesceComDados(t *testing.T) {
 	if d := diferenca(dados, b.dados()); d != "" {
 		t.Fatalf("dados depois do Down:\n%s", d)
 	}
-	b.ate(234)
+	b.ate(245)
 	if d := diferenca(depois, b.esquema()); d != "" {
 		t.Fatalf("esquema do segundo Up diferente do primeiro:\n%s", d)
 	}
 }
 
-// encherTabelasNovas grava uma linha em cada tabela da 0234, um espaco_membro e uma importação aguardando.
-func (b banco0234) encherTabelasNovas() {
+// encherTabelasNovas grava uma linha em cada tabela da 0245, um espaco_membro e uma importação aguardando.
+func (b banco0245) encherTabelasNovas() {
 	b.Helper()
 	imp := inserir(b.T, b.conn, `INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, estado, previa, espaco_ids, token_cifrado)
 		VALUES ($1, 'clickup', '9002', 'W', 'aguardando', '{"itens":[]}', '{7001}', 'tk4') RETURNING id`, b.tenant)
@@ -167,6 +167,20 @@ func (b banco0234) encherTabelasNovas() {
 	b.exec(sqlConexao, b.tenant, "abcd", b.usuario)
 }
 
+// O git juntou sem conflito dois CHECKs do mapa que se substituem: o da 0244 (doc e pagina_doc, spec 100) e o da 0245
+// (espaco_membro). Com a 0245 aplicada valem os três; o Down só tira o dela.
+func TestImportacoes0245_MapaAceitaDocEEspacoMembro(t *testing.T) {
+	b := novoBanco0245(t)
+	b.ate(245)
+	for _, tipo := range []string{"doc", "pagina_doc", "espaco_membro"} {
+		b.exec(antigaGravarMapa, b.tenant, "clickup", tipo, b.imp["concluida"], []string{"novo"}, []string{b.usuario})
+	}
+	b.ate(244)
+	if tipos := b.texto(`SELECT string_agg(tipo, ',' ORDER BY tipo) FROM importacoes_mapa WHERE id_externo = 'novo'`); tipos != "doc,pagina_doc" {
+		t.Fatalf("no mapa depois do Down: %q, queria doc,pagina_doc", tipos)
+	}
+}
+
 const (
 	sqlBloqueio = `INSERT INTO importacoes_bloqueios (tenant_id, importacao_id, tipo, id_externo, motivo, espaco_externo)
 		VALUES ($1, $2, $3, $4, $5, '7001')`
@@ -176,9 +190,9 @@ const (
 	sqlConexao = `INSERT INTO clickup_conexoes (tenant_id, token_cifrado, token_final, cadastrada_por) VALUES ($1, '\x01', $2, $3)`
 )
 
-func TestImportacoes0234_Restricoes(t *testing.T) {
-	b := novoBanco0234(t)
-	b.ate(234)
+func TestImportacoes0245_Restricoes(t *testing.T) {
+	b := novoBanco0245(t)
+	b.ate(245)
 	falhou, concluida := b.imp["falhou"], b.imp["concluida"]
 	b.recusa("importacoes_estado_check", `UPDATE importacoes SET estado = 'pausada', motivo = NULL WHERE id = $1`, falhou)
 	b.exec(`UPDATE importacoes SET estado = 'aguardando', motivo = NULL WHERE id = $1`, falhou)
@@ -187,6 +201,7 @@ func TestImportacoes0234_Restricoes(t *testing.T) {
 	b.recusa("importacoes_mapa_tipo_check", `UPDATE importacoes_mapa SET tipo = 'outro' WHERE tipo = 'tag'`)
 
 	b.exec(sqlBloqueio, b.tenant, falhou, "tarefa", "t1", "privado")
+	b.exec(sqlBloqueio, b.tenant, falhou, "doc", "d1", "privado")
 	b.recusa("importacoes_bloqueios_pkey", sqlBloqueio, b.tenant, falhou, "tarefa", "t1", "nao_verificado")
 	b.recusa("importacoes_bloqueios_tipo_check", sqlBloqueio, b.tenant, falhou, "meta", "t2", "privado")
 	b.recusa("importacoes_bloqueios_motivo_check", sqlBloqueio, b.tenant, falhou, "tarefa", "t2", "outro")
@@ -211,7 +226,7 @@ func TestImportacoes0234_Restricoes(t *testing.T) {
 }
 
 // cascatas: apagar o usuário só esvazia quem fez; apagar a importação leva os bloqueios e conflitos dela, não as bases.
-func (b banco0234) cascatas(imp string) {
+func (b banco0245) cascatas(imp string) {
 	b.Helper()
 	b.exec(`DELETE FROM usuarios WHERE id = $1`, b.usuario)
 	if n := b.texto(`SELECT concat((SELECT count(*) FROM clickup_conexoes WHERE cadastrada_por IS NULL), ' ',
@@ -225,10 +240,10 @@ func (b banco0234) cascatas(imp string) {
 	}
 }
 
-// A versão antiga da API segue no ar com a 0234 aplicada (decisão 030): os comandos dela, um a um, com o ciclo inteiro.
-func TestImportacoes0234_ComandosDaVersaoAntiga(t *testing.T) {
-	b := novoBanco0234(t)
-	b.ate(234)
+// A versão antiga da API segue no ar com a 0245 aplicada (decisão 030): os comandos dela, um a um, com o ciclo inteiro.
+func TestImportacoes0245_ComandosDaVersaoAntiga(t *testing.T) {
+	b := novoBanco0245(t)
+	b.ate(245)
 	uma := func(nome string, n int64) {
 		t.Helper()
 		if n != 1 {
@@ -237,24 +252,26 @@ func TestImportacoes0234_ComandosDaVersaoAntiga(t *testing.T) {
 	}
 	uma("terminar", b.exec(antigaMudarEstadoImportacao, "concluida", nil, b.tenant, b.imp["rodando"], []string{"rodando"}))
 	chave := "0194d6a0-0000-7000-8000-000000000001"
-	id := inserir(t, b.conn, antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, chave)
-	b.recusa("uq_importacoes_ativa", antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, nil)
-	if n := b.exec(antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, chave); n != 0 {
+	id := inserir(t, b.conn, antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, chave, true)
+	b.recusa("uq_importacoes_ativa", antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, nil, false)
+	if n := b.exec(antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, chave, true); n != 0 {
 		t.Fatalf("a mesma chave criou %d", n)
 	}
 	uma("travar", b.exec(antigaTravarImportacao, b.tenant, id))
-	uma("gravar cursor", b.exec(antigaGravarCursorImportacao, `{"fase":"tarefas"}`, `{"fase":"tarefas"}`, b.tenant, id))
+	uma("gravar cursor", b.exec(antigaGravarCursorImportacao, `{"fase":"docs","doc":"d1"}`, `{"fase":"docs"}`, b.tenant, id))
 	uma("gravar relatório", b.exec(antigaGravarRelatorioImportacao, `{}`, b.tenant, id))
-	for range 2 {
-		uma("gravar mapa", b.exec(antigaGravarMapa, b.tenant, "clickup", "status", id, []string{"s1"}, []string{id}))
+	for _, tipo := range []string{"status", "status", "doc", "pagina_doc"} {
+		uma("gravar mapa "+tipo, b.exec(antigaGravarMapa, b.tenant, "clickup", tipo, id, []string{"s1"}, []string{id}))
 	}
-	uma("ler mapa", b.exec(antigaMapaDosExternos, b.tenant, "clickup", "status", []string{"s1"}))
+	uma("ler mapa", b.exec(antigaMapaDosExternos, b.tenant, "clickup", "doc", []string{"s1"}))
+	uma("ler mapa com a data", b.exec(antigaMapaDatadoDosExternos, b.tenant, "clickup", "pagina_doc", []string{"s1"}))
+	uma("tarefas da fase vinculos", b.exec(antigaTarefasParaVincular, b.tenant, "", 25))
 	uma("percorrer mapa", b.exec(antigaProximoDoMapa, b.tenant, "clickup", "status", id, ""))
 	uma("falhar", b.exec(antigaMudarEstadoImportacao, "falhou", "falha", b.tenant, id, []string{"rodando"}))
-	uma("retomar a que falhou", b.exec(antigaRetomarImportacao, nil, b.tenant, id))
+	uma("retomar a que falhou", b.exec(antigaRetomarImportacao, nil, nil, b.tenant, id))
 	uma("travar de novo", b.exec(antigaTravarImportacao, b.tenant, id))
 	uma("concluir", b.exec(antigaMudarEstadoImportacao, "concluida", nil, b.tenant, id, []string{"rodando"}))
-	uma("rodar de novo a concluída", b.exec(antigaRetomarImportacao, []byte("novo"), b.tenant, id))
+	uma("rodar de novo a concluída", b.exec(antigaRetomarImportacao, []byte("novo"), false, b.tenant, id))
 	uma("apagar token", b.exec(antigaApagarTokenImportacao, b.tenant, id))
 	uma("ver", b.exec(antigaBuscarImportacao, b.tenant, id))
 	if n := b.exec(antigaListarImportacoes, b.tenant); n != 4 {
@@ -264,13 +281,13 @@ func TestImportacoes0234_ComandosDaVersaoAntiga(t *testing.T) {
 }
 
 // aguardandoNaVersaoAntiga: a que espera confirmação fica parada, sem travar o job, sem retomar e sem ocupar a vaga.
-func (b banco0234) aguardandoNaVersaoAntiga(id string) {
+func (b banco0245) aguardandoNaVersaoAntiga(id string) {
 	b.Helper()
 	b.exec(`UPDATE importacoes SET estado = 'aguardando', token_cifrado = 'tk' WHERE id = $1`, id)
-	if n := b.exec(antigaTravarImportacao, b.tenant, id) + b.exec(antigaRetomarImportacao, []byte("tk"), b.tenant, id); n != 0 {
+	if n := b.exec(antigaTravarImportacao, b.tenant, id) + b.exec(antigaRetomarImportacao, []byte("tk"), nil, b.tenant, id); n != 0 {
 		b.Errorf("a versão antiga mexeu na que aguardava: %d", n)
 	}
-	inserir(b.T, b.conn, antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, nil)
+	inserir(b.T, b.conn, antigaCriarImportacao, b.tenant, "clickup", "9001", "Escritório", []byte("tk"), b.usuario, nil, false)
 }
 
 // diferenca lista as linhas que só estão num dos dois retratos.
