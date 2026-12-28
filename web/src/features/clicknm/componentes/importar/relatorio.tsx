@@ -99,7 +99,7 @@ function PessoasSemPar({ pessoas }: { pessoas: DadosDoRelatorio["pessoasSemPar"]
   return (
     <Bloco titulo="Pessoas sem par na equipe">
       <p className="text-[13px] text-muted-foreground">
-        Ficaram fora de responsáveis e observadores: convide para a equipe e rode de novo.
+        Ficaram fora de responsáveis e observadores: convide para a equipe e use Reler tudo.
       </p>
       <ul className={LISTA}>
         {pessoas.map((p) => (

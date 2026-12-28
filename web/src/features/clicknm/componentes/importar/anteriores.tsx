@@ -3,7 +3,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { Importacao } from "../../api/importacoes";
 import { formatarData } from "../../datas";
 import { ListaDoCadastro } from "../cadastros/partes-do-cadastro";
-import { ROTULO_DO_ESTADO } from "./textos";
+import { ROTULO_DO_ESTADO, rotuloDosEspacos } from "./textos";
 
 interface Props {
   consulta: UseQueryResult<Importacao[]>;
@@ -52,6 +52,7 @@ function LinhaDaImportacao({ importacao: i, aberta, aoAbrir }: LinhaProps) {
         className="flex h-10 w-full items-center gap-3 px-3 text-left text-[13px] hover:bg-pairar aria-[current]:bg-muted"
       >
         <span className="min-w-0 flex-1 truncate">{i.workspaceNome}</span>
+        <span className="text-muted-foreground tabular-nums">{rotuloDosEspacos(i.espacoIds)}</span>
         <span className="text-muted-foreground">{ROTULO_DO_ESTADO[i.estado]}</span>
         <span className="text-muted-foreground tabular-nums">{formatarData(i.criadaEm, true)}</span>
       </button>

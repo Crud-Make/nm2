@@ -4,55 +4,95 @@ import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
-import { useConferirToken, useCriarImportacao } from "../../api/importacoes";
+import { useConferirToken, useCriarImportacao, useEspacosDoClickUp } from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
-import { erroDoToken } from "./textos";
+import { EscolhaDosEspacos } from "./escolha-dos-espacos";
+import { erroDaEscolha, erroDoToken } from "./textos";
+
+const NAO_COMECOU = "Não foi possível começar a importação. Cole o token e tente de novo.";
 
 interface Props {
   aoCriar: (id: string) => void;
   aoVerAtiva: () => void;
 }
 
-// passo 1 confere o token; passo 2 escolhe o workspace e importa
+// confere o token, escolhe o workspace, marca os espaços e importa
 export function NovaImportacao({ aoCriar, aoVerAtiva }: Props) {
-  const [token, setToken] = useState("");
-  const [workspace, setWorkspace] = useState("");
-  const conferir = useConferirToken(token);
-  const criar = useCriarImportacao(token);
-  const workspaces = conferir.data;
-  const rodando = ehStatus(criar.error, 409);
-  const enviarToken = (e: FormEvent) => {
-    e.preventDefault();
-    criar.reset();
-    conferir.mutate(undefined, { onSuccess: (itens) => setWorkspace(itens[0]?.id ?? "") });
-  };
-  const importar = () =>
-    criar.mutate(workspace, {
-      onSuccess: (i) => aoCriar(i.id),
-      // depois do envio o token sai da tela; com erro, a pessoa cola de novo
-      onSettled: () => (setToken(""), conferir.reset()),
-    });
+  const n = useNovaImportacao(aoCriar);
   return (
     <div className="flex flex-col gap-4">
       <CampoDoToken
-        token={token}
-        aoMudar={setToken}
-        aoEnviar={enviarToken}
-        conferindo={conferir.isPending}
-        erro={erroDoToken(conferir.error ?? (rodando ? null : criar.error))}
+        token={n.token}
+        aoMudar={n.mudarToken}
+        aoEnviar={n.enviarToken}
+        conferindo={n.conferir.isPending}
+        erro={n.erro}
       />
-      {rodando && <JaRodando aoVer={aoVerAtiva} />}
-      {workspaces !== undefined && (
+      {n.rodando && <JaRodando aoVer={aoVerAtiva} />}
+      {n.conferir.data !== undefined && (
         <EscolhaDoWorkspace
-          itens={workspaces}
-          valor={workspace}
-          aoMudar={setWorkspace}
-          importando={criar.isPending}
-          aoImportar={importar}
+          itens={n.conferir.data}
+          valor={n.workspace}
+          aoMudar={n.abrirWorkspace}
+        />
+      )}
+      {n.conferir.data !== undefined && n.workspace !== "" && (
+        <EscolhaDosEspacos
+          consulta={n.espacos}
+          marcados={n.marcados}
+          aoMarcar={n.setMarcados}
+          aoTentar={() => n.abrirWorkspace(n.workspace)}
+          importando={n.criar.isPending}
+          aoImportar={n.importar}
         />
       )}
     </div>
   );
+}
+
+function useNovaImportacao(aoCriar: Props["aoCriar"]) {
+  const [token, setToken] = useState("");
+  const escolha = useEscolha(token);
+  const { workspace, marcados, espacos, abrirWorkspace } = escolha;
+  const conferir = useConferirToken(token);
+  const criar = useCriarImportacao(token);
+  // o que foi listado vale só para o token que listou
+  const mudarToken = (v: string) => {
+    setToken(v);
+    conferir.reset();
+    espacos.reset();
+  };
+  const enviarToken = (e: FormEvent) => {
+    e.preventDefault();
+    criar.reset();
+    conferir.mutate(undefined, { onSuccess: (itens) => abrirWorkspace(itens[0]?.id ?? "") });
+  };
+  const importar = () =>
+    criar.mutate(
+      { workspaceId: workspace, espacoIds: marcados },
+      {
+        onSuccess: (i) => aoCriar(i.id),
+        // depois do envio o token sai da tela; com erro, a pessoa cola de novo
+        onSettled: () => mudarToken(""),
+      },
+    );
+  const rodando = ehStatus(criar.error, 409);
+  const erro =
+    erroDoToken(conferir.error) ?? (rodando ? undefined : erroDaEscolha(criar.error, NAO_COMECOU));
+  return { ...escolha, token, conferir, criar, rodando, erro, mudarToken, enviarToken, importar };
+}
+
+// abrir um workspace carrega os espaços dele e limpa o que estava marcado
+function useEscolha(token: string) {
+  const [workspace, setWorkspace] = useState("");
+  const [marcados, setMarcados] = useState<string[]>([]);
+  const espacos = useEspacosDoClickUp(token);
+  const abrirWorkspace = (id: string) => {
+    setWorkspace(id);
+    setMarcados([]);
+    if (id !== "") espacos.mutate(id);
+  };
+  return { workspace, marcados, setMarcados, espacos, abrirWorkspace };
 }
 
 interface CampoProps {
@@ -96,8 +136,6 @@ interface EscolhaProps {
   itens: { id: string; nome: string; membros: number }[];
   valor: string;
   aoMudar: (id: string) => void;
-  importando: boolean;
-  aoImportar: () => void;
 }
 
 function EscolhaDoWorkspace(p: EscolhaProps) {
@@ -120,13 +158,6 @@ function EscolhaDoWorkspace(p: EscolhaProps) {
           <span className="text-muted-foreground tabular-nums">{w.membros} membros</span>
         </label>
       ))}
-      <Button
-        className="h-9 self-start"
-        disabled={p.valor === "" || p.importando}
-        onClick={p.aoImportar}
-      >
-        {p.importando ? "Importando…" : "Importar"}
-      </Button>
     </fieldset>
   );
 }

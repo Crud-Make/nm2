@@ -13,6 +13,7 @@ export type Importacao = Esquemas["Importacao"];
 export type Relatorio = Esquemas["RelatorioImportacao"];
 export type Fase = Esquemas["ProgressoImportacao"]["fase"];
 export type Motivo = NonNullable<Importacao["motivo"]>;
+export type EspacoClickUp = Esquemas["EspacoClickUp"];
 export type EstadoImportacao = Esquemas["EstadoImportacao"];
 
 // relê a cada 3 s enquanto roda (spec 055-K, front item 4)
@@ -59,6 +60,17 @@ export function useConferirToken(token: string) {
   });
 }
 
+// mutação, e não consulta: o token não pode virar chave de cache
+export function useEspacosDoClickUp(token: string) {
+  return useMutation({
+    mutationFn: async (workspaceId: string) =>
+      exigir(
+        await cliente.POST("/v1/clicknm/importacoes/espacos", { body: { token, workspaceId } }),
+        "listar os espaços do ClickUp",
+      ).itens,
+  });
+}
+
 function useGuardar() {
   const queryClient = useQueryClient();
   return (i: Importacao) => {
@@ -67,14 +79,19 @@ function useGuardar() {
   };
 }
 
+interface NovaImportacao {
+  workspaceId: string;
+  espacoIds: string[];
+}
+
 export function useCriarImportacao(token: string) {
   const guardar = useGuardar();
   return useMutation({
-    mutationFn: async (workspaceId: string) =>
+    mutationFn: async (nova: NovaImportacao) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes", {
           params: { header: chaveNova() },
-          body: { token, workspaceId },
+          body: { token, ...nova },
         }),
         "criar a importação",
       ),
@@ -82,15 +99,15 @@ export function useCriarImportacao(token: string) {
   });
 }
 
-// token vazio = usa o guardado
+// token vazio = usa o guardado; completa relê tudo, sem ela só o que mudou (spec 102)
 export function useRetomarImportacao(id: string, token: string) {
   const guardar = useGuardar();
   return useMutation({
-    mutationFn: async () =>
+    mutationFn: async (completa: boolean) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes/{id}/retomar", {
           params: { path: { id } },
-          body: token === "" ? {} : { token },
+          body: { ...(token !== "" && { token }), ...(completa && { completa }) },
         }),
         "retomar a importação",
       ),

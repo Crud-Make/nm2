@@ -56,6 +56,25 @@ export function rotuloDoItem(tipo: string): string {
   return ROTULO_DO_ITEM[tipo] ?? tipo;
 }
 
+export function contarEspacos(quantos: number): string {
+  return `${quantos} ${quantos === 1 ? "espaço" : "espaços"}`;
+}
+
+// sem escolha gravada, a importação é do workspace inteiro
+export function rotuloDosEspacos(ids: string[]): string {
+  return ids.length === 0 ? "todos os espaços" : contarEspacos(ids.length);
+}
+
+// o token já passou na conferência: a recusa pode ser dele ou do que foi escolhido
+export function erroDaEscolha(erro: Error | null, generico: string): string | undefined {
+  if (erro === null) return undefined;
+  if (ehStatus(erro, 422)) {
+    return "O ClickUp recusou o token ou não mostra mais o que foi escolhido. Confira o token e escolha de novo.";
+  }
+  if (ehStatus(erro, 502)) return "O ClickUp não respondeu. Tente de novo em alguns minutos.";
+  return generico;
+}
+
 // erro do token mostrado perto do campo
 export function erroDoToken(erro: Error | null): string | undefined {
   if (erro === null) return undefined;

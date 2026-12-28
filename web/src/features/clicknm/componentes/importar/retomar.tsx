@@ -8,15 +8,23 @@ import { useRetomarImportacao, type Importacao } from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
 import { erroDoToken } from "./textos";
 
-// falhou retoma do cursor; concluída roda de novo do início e atualiza pelo mapa
+const COM_MARCO =
+  "Trazer o que mudou busca só as tarefas alteradas no ClickUp desde a última sincronização. Reler tudo busca todas de novo e grava por cima do que foi editado no NM.";
+// sem marco, a API relê tudo nos dois botões (spec 102, cenário 5)
+const SEM_MARCO =
+  "Esta importação ainda não tem uma sincronização sem falhas: as duas opções releem tudo e gravam por cima do que foi editado no NM.";
+
+// falhou retoma do cursor; concluída traz só o que mudou no ClickUp ou, a pedido, relê tudo
 export function Retomar({ importacao: i }: { importacao: Importacao }) {
   const pedeToken = !i.temToken || i.motivo === "token_invalido";
   const [token, setToken] = useState("");
   const retomar = useRetomarImportacao(i.id, token);
-  const rotulo = i.estado === "falhou" ? "Retomar" : "Importar de novo";
+  const falhou = i.estado === "falhou";
+  const parado = retomar.isPending || (pedeToken && token.trim() === "");
+  const rodar = (completa: boolean) => retomar.mutate(completa, { onSettled: () => setToken("") });
   const enviar = (e: FormEvent) => {
     e.preventDefault();
-    retomar.mutate(undefined, { onSettled: () => setToken("") });
+    rodar(false);
   };
   const erro = ehStatus(retomar.error, 409)
     ? "Já há uma importação rodando neste escritório."
@@ -26,13 +34,21 @@ export function Retomar({ importacao: i }: { importacao: Importacao }) {
       {pedeToken && (
         <TokenNovo id={i.id} valor={token} invalido={erro !== undefined} aoMudar={setToken} />
       )}
-      <Button
-        type="submit"
-        className="h-9 self-start"
-        disabled={retomar.isPending || (pedeToken && token.trim() === "")}
-      >
-        {retomar.isPending ? "Enviando…" : rotulo}
-      </Button>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" className="h-9" disabled={parado}>
+          {retomar.isPending ? "Enviando…" : falhou ? "Retomar" : "Trazer o que mudou"}
+        </Button>
+        {!falhou && (
+          <Button variante="contorno" className="h-9" disabled={parado} onClick={() => rodar(true)}>
+            Reler tudo
+          </Button>
+        )}
+      </div>
+      {!falhou && (
+        <p className="text-[13px] text-muted-foreground">
+          {i.sincronizadaAte === undefined ? SEM_MARCO : COM_MARCO}
+        </p>
+      )}
       <ErroPerto texto={erro} />
     </form>
   );

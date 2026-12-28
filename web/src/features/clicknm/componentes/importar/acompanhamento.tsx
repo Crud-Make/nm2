@@ -13,7 +13,14 @@ import { formatarData } from "../../datas";
 import { ApagarToken } from "./apagar-token";
 import { Relatorio } from "./relatorio";
 import { Retomar } from "./retomar";
-import { FASES, ROTULO_DA_FASE, ROTULO_DO_ESTADO, TEXTO_DO_MOTIVO, rotuloDoItem } from "./textos";
+import {
+  FASES,
+  ROTULO_DA_FASE,
+  ROTULO_DO_ESTADO,
+  TEXTO_DO_MOTIVO,
+  rotuloDoItem,
+  rotuloDosEspacos,
+} from "./textos";
 
 export function Acompanhamento({ id }: { id: string }) {
   const consulta = useImportacao(id);
@@ -49,9 +56,14 @@ function Detalhe({ importacao: i }: { importacao: Importacao }) {
         <h2 className="text-[14px] font-semibold">{i.workspaceNome}</h2>
         <span className="text-[13px]">{ROTULO_DO_ESTADO[i.estado]}</span>
         <span className="text-xs text-muted-foreground tabular-nums">
-          criada em {formatarData(i.criadaEm, true)}
+          {rotuloDosEspacos(i.espacoIds)} · criada em {formatarData(i.criadaEm, true)}
           {i.concluidaEm !== undefined && ` · concluída em ${formatarData(i.concluidaEm, true)}`}
         </span>
+        {i.sincronizadaAte !== undefined && (
+          <span className="text-xs text-muted-foreground tabular-nums">
+            Sincronizada até {formatarData(i.sincronizadaAte, true)}
+          </span>
+        )}
       </header>
       {estaAtiva(i) && <Progresso importacao={i} />}
       {i.estado === "falhou" && (
