@@ -15,10 +15,10 @@ type Memoria struct {
 	Tipo, Texto string
 }
 
-// MemoriasContexto devolve as memórias do dono e do escritório que o leitor vê, mais recentes primeiro (spec 078). O
-// leitor é o próprio dono ou, na rodada, ninguém: o que ela faz a equipe toda lê.
-func MemoriasContexto(ctx context.Context, b db.DBTX, dono pgtype.UUID, leitor sessao.Identidade, limite int) ([]Memoria, error) {
-	ms, err := memoriasDoContexto(ctx, b, dono, leitor, pgtype.UUID{}, limite)
+// MemoriasContexto devolve as memórias do leitor e do escritório que ele vê, mais recentes primeiro (spec 078). Na
+// rodada o leitor é ninguém e só vêm as do escritório: o que ela faz a equipe toda lê.
+func MemoriasContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, limite int) ([]Memoria, error) {
+	ms, err := memoriasDoContexto(ctx, b, leitor, pgtype.UUID{}, limite)
 	if err != nil {
 		return nil, fmt.Errorf("listar memórias do caco: %w", err)
 	}

@@ -53,6 +53,22 @@ pergunta, permissão e nível continuam no código, nunca no prompt.
 padrão de atendimento) atravessa as fases 2, 5 e 8. Toda fonte precisa dizer se é oficial e vigente, histórica ou não
 validada, e a resposta repete isso quando não for a vigente.
 
+## Partes de cada fase (ordem confirmada pelo Thiago em 28/12/2026)
+
+A parte seguinte só vai ao ar depois da anterior validada; dá para preparar em paralelo, não para publicar fora de ordem.
+
+- **1 Segurança:** 1.1 cada pessoa só vê o que pode (chat, voz, Drive, memória); 1.2 nada vaza entre clientes ou escritórios;
+  1.3 ordem escondida em documento não vale.
+- **2 Base:** 2.1 consultar a base mesmo quando a área erra (spec 103); 2.2 intenção, sinônimos, reformulação e pergunta de
+  continuação; 2.3 tabelas e ordem dos resultados; 2.4 oficial e vigente separado do histórico ou não validado.
+- **3 Internet:** 3.1 pesquisar e ler sem mandar dado de cliente; 3.2 decidir entre base, internet ou as duas; 3.3 link, data e
+  separação entre interno, externo e conclusão.
+- **4 Jurídico:** 4.1 do problema real ao prazo, à medida e aos documentos; 4.2 vigência, fato, interpretação e incerteza.
+- **5 Memória:** 5.1 pessoal, do escritório e de cada cliente separadas; 5.2 decisões e preferências em conversa nova.
+- **6 Operação:** 6.1 cruzar clientes, tarefas, processos e responsáveis; 6.2 atrasos, pendências do dia e riscos, com prova.
+- **7 Agir com aceite:** 7.1 tarefas, minutas, distribuição, acompanhamentos e relatórios; 7.2 aceite e registro.
+- **8 Aprender:** 8.1 correção aprovada vira conhecimento, sem ensinar de novo.
+
 ## Onde a pergunta se perdeu (roteiro, nesta ordem)
 
 Pare no primeiro ponto que falhar: a correção é ali. Em produção, só leitura, sem abrir texto de cliente.

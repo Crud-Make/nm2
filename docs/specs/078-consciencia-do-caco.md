@@ -27,7 +27,7 @@ Agentic Workflow. Ferramentas novas do Caco: `lembrar` (grava memória), `esquec
 
 ### Agir sozinho
 - Job River `caco.rodada` a cada 30 min, das 7h às 20h (horário do escritório), por tenant.
-- Junta o contexto: prazos dos próximos 3 dias, e-mails não lidos novos desde a última rodada, pendências abertas das pastas (077), tarefas atrasadas, reuniões do dia, memórias do tipo `pendencia`/`combinado` com data.
+- Junta o contexto: prazos dos próximos 3 dias, e-mails não lidos novos desde a última rodada, pendências abertas das pastas (077), tarefas atrasadas, reuniões do dia, memórias do tipo `pendencia`/`combinado` com data. Só as do escritório: o resumo da ação aparece para a equipe, então memória pessoal não entra (28/12/2026).
 - O Caco decide (modelo com ferramentas) e executa o que estiver na lista permitida. Cada ação vira uma mensagem dele na conversa "Caco — avisos" do usuário responsável (ou do admin), com o que fez e um botão **Desfazer** quando a ação permitir.
 - Não repete: a mesma ação para a mesma coisa não volta antes de 24 h (chave de idempotência `tipo:alvo:dia`).
 - Liga/desliga e horário em Configurações → Caco (padrão: ligado).

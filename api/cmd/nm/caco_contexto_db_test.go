@@ -46,6 +46,7 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 	}
 	id(`INSERT INTO tarefas (tenant_id, descricao, origem, lista_id) SELECT $1, 'Partilha do sócio Otávio', 'pessoa', l.id
 		FROM listas l JOIN espacos e ON e.id = l.espaco_id WHERE e.tenant_id = $1 AND e.privado RETURNING id`, tenant)
+	id(`INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto) VALUES ($1, $2, 'combinado', 'Almoço às 13h') RETURNING id`, tenant, membro)
 	ag, err := agenda.New(pool, nil, nil, []byte("chave-do-state"))
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +74,9 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 		}
 		if strings.Contains(txt, "Partilha") != c.sigil || strings.Contains(txt, "wi-fi") != c.aberta {
 			t.Errorf("%s: memórias: quero comum=%v privada=%v, veio:\n%s", c.nome, c.aberta, c.sigil, txt)
+		}
+		if quer := c.nome == "membro"; strings.Contains(txt, "Almoço") != quer { // a pessoal, só para o dono
+			t.Errorf("%s: memória pessoal: quero %v, veio:\n%s", c.nome, quer, txt)
 		}
 	}
 }

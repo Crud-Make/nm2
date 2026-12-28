@@ -40,6 +40,9 @@ func (r *Rodada) Rodar(ctx context.Context, a Alvo, agora time.Time) error {
 		slog.InfoContext(ctx, "caco: rodada pulada, teto de IA estourado")
 		return nil
 	}
+	if r.suspenso(ctx, a.Tenant) { // suspenso depois de montada a lista de alvos
+		return nil
+	}
 	texto, err := r.Contexto(ctx, a, agora)
 	if err != nil {
 		return fmt.Errorf("contexto da rodada: %w", err)

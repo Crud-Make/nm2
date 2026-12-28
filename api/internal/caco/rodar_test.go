@@ -3,6 +3,7 @@ package caco
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -79,6 +80,28 @@ func TestRodadaTetoPadraoPropoeESuspensoPara(t *testing.T) {
 	if err := r.Rodar(context.Background(), Alvo{}, time.Now()); err != nil || len(*feitas)+len(*avisos) != 0 {
 		t.Fatalf("suspenso: err=%v feitas=%v avisos=%v", err, *feitas, *avisos)
 	}
+}
+
+// Suspenso, ou sem dar para saber, nem a rodada nem a leitura de documento chamam o modelo (spec 092).
+func TestSuspensoNaoChamaOModelo(t *testing.T) {
+	for nome, falha := range map[string]error{"suspenso": nil, "sem leitura": errors.New("fora")} {
+		r, _, _ := novaRodada(false)
+		r.Suspenso = func(context.Context, pgtype.UUID) (bool, error) { return falha == nil, falha }
+		r.Modelo = modeloProibido{t}
+		if err := r.Rodar(t.Context(), Alvo{}, time.Now()); err != nil {
+			t.Errorf("%s: rodada = %v", nome, err)
+		}
+		if err := (&Documentos{Modelo: r.Modelo, Portas: r.Portas}).Ler(t.Context(), Documento{Hash: "abcdef0123456789abcdef", Texto: "..."}); err != nil {
+			t.Errorf("%s: documento = %v", nome, err)
+		}
+	}
+}
+
+type modeloProibido struct{ t *testing.T }
+
+func (m modeloProibido) Conversar(context.Context, ia.Pedido) (ia.Resposta, error) {
+	m.t.Error("chamou o modelo")
+	return ia.Resposta{}, nil
 }
 
 // Escritório sem nada pendente não gasta chamada nem a vez dos outros (spec 101, cenário 14).

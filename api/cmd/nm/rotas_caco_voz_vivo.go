@@ -97,7 +97,7 @@ func init() {
 				return "uma pessoa da equipe"
 			},
 			Memorias: func(ctx context.Context, a cacoproativo.Alvo) ([]string, error) {
-				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Responsavel, a.Leitor(), 40)
+				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Leitor(), 40)
 				r := make([]string, len(ms))
 				for i, m := range ms {
 					r[i] = m.Tipo + ": " + m.Texto
