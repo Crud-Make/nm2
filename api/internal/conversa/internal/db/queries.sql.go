@@ -2570,18 +2570,22 @@ func (q *Queries) ResumosDoContato(ctx context.Context, arg ResumosDoContatoPara
 }
 
 const retomarFalhou = `-- name: RetomarFalhou :execrows
-UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL
-WHERE tenant_id = $1 AND id = $2 AND status = 'falhou'
+UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL, id_externo = NULL, criada_em = now(),
+                     conteudo = $1
+WHERE tenant_id = $2 AND id = $3 AND status = 'falhou'
 `
 
 type RetomarFalhouParams struct {
+	Conteudo []byte
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
 }
 
-// A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou.
+// A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou. Sai o id da tentativa
+// anterior, para o aviso atrasado dela não derrubar esta, e criada_em recomeça, para o FalharPresas contar desta. O
+// conteúdo é o que sai agora: na retomada, o turno do agente pode escrever outro texto.
 func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retomarFalhou, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, retomarFalhou, arg.Conteudo, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}

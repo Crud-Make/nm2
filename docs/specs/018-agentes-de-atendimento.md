@@ -62,6 +62,8 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
     aviso, nunca silêncio (`env.ts:50-58`).
     Chave da IA recusada pelo provedor (401/403): não repete; aviso crítico "A chave da IA foi recusada" na Central e a
     conversa passa ao humano. Limite do provedor (429) ou fora do ar (5xx, timeout de 120 s): repete como acima.
+   A mensagem que falhou e é reenviada com a mesma chave recomeça do zero: sai o id da tentativa anterior, e a hora é a
+   de agora; um aviso atrasado daquela tentativa não derruba a nova (28/12/2026).
 
 **B. Passagem ao humano**
 

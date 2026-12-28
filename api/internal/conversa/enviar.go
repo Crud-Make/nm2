@@ -74,7 +74,7 @@ func (m *Modulo) gravarEnviando(ctx context.Context, c Resumo, p Pedido) (id pgt
 		existente, err := q.MensagemPorChave(ctx, db.MensagemPorChaveParams{TenantID: p.TenantID, ChaveIdempotencia: p.Chave})
 		if err == nil {
 			id = existente.ID
-			enviar, err = retomar(ctx, q, p.TenantID, existente)
+			enviar, err = retomar(ctx, q, c.Canal, p, existente)
 			return err
 		}
 		if !errors.Is(err, pgx.ErrNoRows) {
@@ -88,11 +88,11 @@ func (m *Modulo) gravarEnviando(ctx context.Context, c Resumo, p Pedido) (id pgt
 }
 
 // retomar: a mesma chave em "falhou" tenta de novo; o update condicional faz dois cliques enviarem uma vez só.
-func retomar(ctx context.Context, q *db.Queries, tenantID pgtype.UUID, e db.MensagemPorChaveRow) (bool, error) {
+func retomar(ctx context.Context, q *db.Queries, canal string, p Pedido, e db.MensagemPorChaveRow) (bool, error) {
 	if e.Status != string(Falhou) {
 		return false, nil
 	}
-	n, err := q.RetomarFalhou(ctx, db.RetomarFalhouParams{TenantID: tenantID, ID: e.ID})
+	n, err := q.RetomarFalhou(ctx, db.RetomarFalhouParams{Conteudo: conteudoDe(canal, p), TenantID: p.TenantID, ID: e.ID})
 	if err != nil {
 		return false, fmt.Errorf("retomar falhou: %w", err)
 	}

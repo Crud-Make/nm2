@@ -403,8 +403,11 @@ FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND chave_idempotencia = sqlc.arg(chave_idempotencia)::uuid;
 
 -- name: RetomarFalhou :execrows
--- A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou.
-UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL
+-- A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou. Sai o id da tentativa
+-- anterior, para o aviso atrasado dela não derrubar esta, e criada_em recomeça, para o FalharPresas contar desta. O
+-- conteúdo é o que sai agora: na retomada, o turno do agente pode escrever outro texto.
+UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL, id_externo = NULL, criada_em = now(),
+                     conteudo = sqlc.arg(conteudo)
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND status = 'falhou';
 
 -- name: MarcarEnviada :execrows
