@@ -17,7 +17,8 @@ import {
 
 const montar = ligarServidor();
 const CACO = /Levar também para a memória do Caco/;
-const VAI_AO_CACO = /também vão para a memória do Caco, que usa um serviço externo/;
+const VAI_AO_CACO =
+  /dos espaços abertos no NM também vão para a memória do Caco, que usa um serviço/;
 const PREVIA: Previa = { feitaEm: "2026-11-06T13:20:00Z", gestoresSemAcesso: [], itens: [] };
 
 // abre a importação parada e guarda o que cada botão mandou

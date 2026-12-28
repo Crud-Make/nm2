@@ -78,8 +78,8 @@ export function ImportarAgora({ id, itens, indexarNoCaco }: ImportarProps) {
         {indexarNoCaco && (
           <strong className="font-semibold">
             {" "}
-            O histórico, os anexos e os Docs também vão para a memória do Caco, que usa um serviço
-            externo.
+            O histórico, os anexos e os Docs dos espaços abertos no NM também vão para a memória do
+            Caco, que usa um serviço externo.
           </strong>
         )}
       </Confirmacao>
