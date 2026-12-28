@@ -33,6 +33,8 @@ func (i *ImportadorClickUp) desfecho(ctx context.Context, job *river.Job[Importa
 		return river.JobSnooze(max(time.Until(limite.Reset), time.Second))
 	}
 	switch {
+	case err == nil && !e.confirmada:
+		return i.concluirPrevia(ctx, e)
 	case err == nil:
 		return i.concluir(ctx, e)
 	case errors.Is(err, errImportacaoParada):

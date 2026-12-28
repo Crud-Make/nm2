@@ -62,6 +62,8 @@ func RotasClickNMImportacoes(v sessao.Validador, im Importacoes) []rota.Rota {
 		{Metodo: http.MethodPost, Caminho: base, Handler: limitarCorpo(corpoMaxCriarImportacao, gestor(5, im.criarHTTP))},
 		{Metodo: http.MethodGet, Caminho: base + "/{id}", Handler: gestor(120, im.verHTTP)},
 		{Metodo: http.MethodPost, Caminho: base + "/{id}/retomar", Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.retomarHTTP))},
+		{Metodo: http.MethodPost, Caminho: base + "/{id}/confirmar", Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.confirmarHTTP))},
+		{Metodo: http.MethodGet, Caminho: base + "/{id}/bloqueios", Handler: gestor(60, im.bloqueiosHTTP)},
 		{Metodo: http.MethodDelete, Caminho: base + "/{id}/token", Handler: gestor(30, im.apagarTokenHTTP)},
 	}...)
 }

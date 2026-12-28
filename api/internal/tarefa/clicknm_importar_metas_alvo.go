@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -27,6 +28,8 @@ type ligadosDaMeta struct {
 	pasta   map[string]pgtype.UUID
 	tarefas map[string]pgtype.UUID
 	listas  map[string]pgtype.UUID
+	// bloqueadas são as tarefas e listas citadas que não podem entrar (spec 102, cenário 9).
+	bloqueadas map[string]bool
 }
 
 // ligadosDaMeta lê do mapa, antes da transação, a pasta da meta e as tarefas e listas dos alvos de tarefas.
@@ -47,14 +50,47 @@ func (e *execucao) ligadosDaMeta(ctx context.Context, m clickup.Meta) (ligadosDa
 	if l.tarefas, err = e.doMapa(ctx, q, "tarefa", tarefas); err != nil {
 		return l, err
 	}
-	l.listas, err = e.doMapa(ctx, q, "lista", listas)
-	return l, err
+	if l.listas, err = e.doMapa(ctx, q, "lista", listas); err != nil {
+		return l, err
+	}
+	return l, e.tirarBloqueadas(ctx, &l, tarefas, listas)
+}
+
+// tirarBloqueadas deixa na meta só as tarefas e listas que podem entrar.
+func (e *execucao) tirarBloqueadas(ctx context.Context, l *ligadosDaMeta, tarefas, listas []string) error {
+	l.bloqueadas = map[string]bool{}
+	for _, id := range tarefas {
+		motivo, err := e.motivoDaCitada(ctx, id)
+		if err != nil {
+			return err
+		}
+		if motivo != "" {
+			delete(l.tarefas, id)
+		}
+		l.bloqueadas[id] = motivo != "" && motivo != citadaFora
+	}
+	for _, id := range listas {
+		if !e.daRodada(id) {
+			delete(l.listas, id)
+			l.bloqueadas[id] = slices.Contains(e.aReler, id)
+		}
+	}
+	return nil
+}
+
+// citaBloqueada diz se o alvo cita tarefa ou lista bloqueada: sem o que ligar, ele fica de fora sem falha.
+func (l ligadosDaMeta) citaBloqueada(a clickup.AlvoDeMeta) bool {
+	return slices.ContainsFunc(a.Tarefas, func(id clickup.ID) bool { return l.bloqueadas[string(id)] }) ||
+		slices.ContainsFunc(a.ListasLigadas(), func(id string) bool { return l.bloqueadas[id] })
 }
 
 // gravarAlvo converte o key result e o grava num savepoint; tipo sem par ou tarefas não importadas vão ao relatório.
 func (e *execucao) gravarAlvo(ctx context.Context, tx pgx.Tx, meta pgtype.UUID, ordem int32, a clickup.AlvoDeMeta, l ligadosDaMeta) error {
 	f := falhaImportacao{Tipo: tipoMapaMetaAlvo, IDExterno: string(a.ID), Nome: a.Nome}
 	p, tarefas, invalido := paramsAlvo(a, l)
+	if invalido != "" && l.citaBloqueada(a) {
+		return nil
+	}
 	if invalido != "" {
 		f.Motivo = invalido
 		e.relatorio.falhou(f)

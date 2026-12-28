@@ -21,10 +21,8 @@ const motivoFormulaTexto = "a fórmula não cabe no NM: virou texto com o últim
 // lista em que aparece; visto numa lista de outro espaço (o campo do workspace no ClickUp), passa a ser do escritório.
 // Cada lista em que ele aparece o recebe em campos_listas, e no fim da fase sai o acréscimo que repete o herdado.
 func importarCampos(ctx context.Context, e *execucao) (bool, error) {
-	lista, err := db.New(e.banco).ProximoDoMapa(ctx, db.ProximoDoMapaParams{
-		TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipoMapaLista, ImportacaoID: e.id, Depois: e.cursor.Lista,
-	})
-	if errors.Is(err, pgx.ErrNoRows) {
+	lista, achou, err := e.proximaLista(ctx, e.cursor.Lista)
+	if err == nil && !achou {
 		return true, e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
 			_, err := db.New(tx).LimparAcrescimosHerdadosDaImportacao(ctx, db.LimparAcrescimosHerdadosDaImportacaoParams{
 				TenantID: e.tenant, Fonte: FonteClickUp,
@@ -36,9 +34,16 @@ func importarCampos(ctx context.Context, e *execucao) (bool, error) {
 		})
 	}
 	if err != nil {
-		return false, fmt.Errorf("próxima lista dos campos: %w", err)
+		return false, err
 	}
-	campos, err := e.cliente.Campos(ctx, lista.IDExterno)
+	proximo := cursorImportacao{Fase: faseCampos, Lista: lista.externo}
+	if livre, err := e.listaLivre(ctx, e.lugarDaLista(lista.externo)); err != nil || !livre {
+		if err == nil {
+			err = e.gravar(ctx, proximo, nil)
+		}
+		return false, err
+	}
+	campos, err := e.cliente.Campos(ctx, lista.externo)
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok && r.Status == http.StatusNotFound {
 		campos, err = nil, nil // a lista foi apagada no ClickUp: a fase de tarefas avisa
 	}
@@ -46,8 +51,7 @@ func importarCampos(ctx context.Context, e *execucao) (bool, error) {
 		return false, fmt.Errorf("ler campos: %w", err)
 	}
 	e.somarTotal(tipoMapaCampo, len(campos))
-	proximo := cursorImportacao{Fase: faseCampos, Lista: lista.IDExterno}
-	return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error { return e.gravarCampos(ctx, tx, lista.IDInterno, campos) })
+	return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error { return e.gravarCampos(ctx, tx, lista.interno, campos) })
 }
 
 // gravarCampos grava primeiro os campos comuns e depois as fórmulas, que citam os já gravados.

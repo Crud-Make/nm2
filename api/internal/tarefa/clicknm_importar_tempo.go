@@ -62,6 +62,9 @@ func importarTempo(ctx context.Context, e *execucao) (bool, error) {
 	if len(e.espacoIDs) > 0 { // o tempo vem do workspace inteiro: o de fora dos espaços escolhidos não é falha
 		ls = slices.DeleteFunc(ls, func(l clickup.LancamentoTempo) bool { return !tarefas[l.Tarefa.ID].Valid })
 	}
+	if ls, err = e.tempoLivre(ctx, ls, tarefas); err != nil {
+		return false, err
+	}
 	e.somarTotal(tipoMapaTempo, len(ls))
 	err = e.gravar(ctx, cursorImportacao{Fase: faseTempo, Desde: ate.UnixMilli() + 1}, func(tx pgx.Tx) error {
 		for _, l := range ls {
@@ -72,6 +75,29 @@ func importarTempo(ctx context.Context, e *execucao) (bool, error) {
 		return nil
 	})
 	return err == nil && ate.Equal(agora), err
+}
+
+// tempoLivre tira o tempo das tarefas bloqueadas, sem falha; a que está fora do alcance do token sai do mapa e o tempo dela
+// vai para o relatório como o de tarefa não importada.
+func (e *execucao) tempoLivre(ctx context.Context, ls []clickup.LancamentoTempo, tarefas map[string]pgtype.UUID) ([]clickup.LancamentoTempo, error) {
+	var livres []clickup.LancamentoTempo
+	for _, l := range ls {
+		motivo := ""
+		if l.Tarefa.ID != "" {
+			var err error
+			if motivo, err = e.motivoDaCitada(ctx, l.Tarefa.ID); err != nil {
+				return nil, err
+			}
+		}
+		if motivo == citadaFora {
+			delete(tarefas, l.Tarefa.ID)
+			motivo = ""
+		}
+		if motivo == "" {
+			livres = append(livres, l)
+		}
+	}
+	return livres, nil
 }
 
 // inicioDoTempo é o começo da próxima janela; sem tarefa importada nesta importação não há o que ler.

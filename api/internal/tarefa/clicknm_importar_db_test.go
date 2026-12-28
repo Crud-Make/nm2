@@ -29,10 +29,7 @@ func anaNaEquipe(t *testing.T, it *importacaoTeste) {
 
 func (it *importacaoTeste) concluida(t *testing.T) ([9]int, relatorioImportacao) {
 	t.Helper()
-	if err := it.rodar(t, 1); err != nil {
-		t.Fatal(err)
-	}
-	l, r := it.estado(t)
+	l, r := it.rodarAteOFim(t)
 	n := it.estruturaNoBanco(t)
 	if l.Estado != "concluida" || [6]int(n[:6]) != estruturaEsperada || n[6] == 0 || n[8] == 0 {
 		t.Fatalf("estado %s, no banco %v; quer concluida, estrutura %v, tarefas e comentários", l.Estado, n, estruturaEsperada)
@@ -108,7 +105,8 @@ func conferirEstrutura(t *testing.T, it *importacaoTeste) {
 
 func TestImportarRetomaDoCursorDepoisDaQueda(t *testing.T) {
 	it := novaImportacaoTeste(t)
-	it.t.falharNo = 6 // os 5 primeiros leem o espaço; o 6º é o segundo /team/space, já com a estrutura gravada
+	it.pularPrevia(t)
+	it.t.falharNo = 9 // os 8 primeiros leem e conferem o espaço; o 9º são os campos, já com a estrutura gravada
 	if err := it.rodar(t, 1); err == nil {
 		t.Fatal("queda no meio devia devolver erro para o River tentar de novo")
 	}
@@ -116,12 +114,12 @@ func TestImportarRetomaDoCursorDepoisDaQueda(t *testing.T) {
 	if l.Estado != "rodando" || it.estruturaNoBanco(t)[0] != 1 {
 		t.Fatalf("depois da queda: estado %s, estrutura %v", l.Estado, it.estruturaNoBanco(t))
 	}
-	antes := it.t.pedidos("/folder")
+	antes := it.t.pedidos("/tag") // só a fase de estrutura lê as tags
 	if err := it.rodar(t, 2); err != nil {
 		t.Fatal(err)
 	}
-	if it.t.pedidos("/folder") != antes {
-		t.Fatal("a segunda tentativa releu as pastas: não retomou do cursor")
+	if it.t.pedidos("/tag") != antes {
+		t.Fatal("a segunda tentativa releu o espaço: não retomou do cursor")
 	}
 	n := it.estruturaNoBanco(t)
 	if l, _ := it.estado(t); l.Estado != "concluida" || [6]int(n[:6]) != estruturaEsperada {

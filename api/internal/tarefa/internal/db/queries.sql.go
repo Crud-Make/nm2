@@ -1725,7 +1725,7 @@ func (q *Queries) BuscarFormulario(ctx context.Context, arg BuscarFormularioPara
 const buscarImportacao = `-- name: BuscarImportacao :one
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, espaco_ids,
-       sincronizada_ate
+       sincronizada_ate, previa, (confirmada_em IS NOT NULL)::boolean AS confirmada
 FROM importacoes WHERE tenant_id = $1 AND id = $2
 `
 
@@ -1751,6 +1751,8 @@ type BuscarImportacaoRow struct {
 	AtualizadaEm    pgtype.Timestamptz
 	EspacoIds       []string
 	SincronizadaAte pgtype.Timestamptz
+	Previa          []byte
+	Confirmada      bool
 }
 
 // Para a tela: o token nunca sai, só tem_token.
@@ -1774,6 +1776,8 @@ func (q *Queries) BuscarImportacao(ctx context.Context, arg BuscarImportacaoPara
 		&i.AtualizadaEm,
 		&i.EspacoIds,
 		&i.SincronizadaAte,
+		&i.Previa,
+		&i.Confirmada,
 	)
 	return i, err
 }
@@ -2946,6 +2950,57 @@ func (q *Queries) ConcluidasPorPessoa(ctx context.Context, arg ConcluidasPorPess
 		return nil, err
 	}
 	return items, nil
+}
+
+const concluirPrevia = `-- name: ConcluirPrevia :execrows
+UPDATE importacoes SET estado = 'aguardando', previa = $1, atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado = 'rodando' AND confirmada_em IS NULL
+`
+
+type ConcluirPreviaParams struct {
+	Previa   []byte
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Fim da prévia (spec 102, cenário 11): para em aguardando, sem gravar tarefa nem mexer no marco.
+func (q *Queries) ConcluirPrevia(ctx context.Context, arg ConcluirPreviaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, concluirPrevia, arg.Previa, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const confirmarImportacao = `-- name: ConfirmarImportacao :execrows
+UPDATE importacoes SET
+    estado        = 'na_fila',
+    confirmada_em = now(),
+    token_cifrado = coalesce(token_cifrado, $1),
+    cursor        = jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')),
+    progresso     = '{}',
+    relatorio     = NULL,
+    iniciada_em   = NULL,
+    atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND estado = 'aguardando'
+  AND coalesce(token_cifrado, $1) IS NOT NULL
+`
+
+type ConfirmarImportacaoParams struct {
+	TokenCifrado []byte
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// Só a prévia pronta começa a gravar, do início e com as listas a ler inteiras; iniciada_em (o próximo marco) passa a ser
+// o começo da gravação. token_cifrado (o cadastrado) só entra se a importação está sem. 0 = não está aguardando ou
+// ficaria sem token. Outra ativa no tenant: 23505 (409).
+func (q *Queries) ConfirmarImportacao(ctx context.Context, arg ConfirmarImportacaoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, confirmarImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const contarAbertasDaSprint = `-- name: ContarAbertasDaSprint :one
@@ -6074,6 +6129,40 @@ func (q *Queries) ExpurgarEnviosFormulario(ctx context.Context, arg ExpurgarEnvi
 	return err
 }
 
+const fecharEspacoImportado = `-- name: FecharEspacoImportado :many
+UPDATE espacos SET privado = true, atualizado_em = now()
+WHERE espacos.tenant_id = $1 AND espacos.id = (SELECT m.id_interno FROM importacoes_mapa m
+    WHERE m.tenant_id = $1 AND m.fonte = $2 AND m.tipo = 'espaco' AND m.id_externo = $3)
+RETURNING id
+`
+
+type FecharEspacoImportadoParams struct {
+	TenantID  pgtype.UUID
+	Fonte     string
+	IDExterno string
+}
+
+// O espaço já importado que ficou privado no ClickUp e está bloqueado: fecha no NM, sem atualizar mais nada (cenário 6).
+func (q *Queries) FecharEspacoImportado(ctx context.Context, arg FecharEspacoImportadoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, fecharEspacoImportado, arg.TenantID, arg.Fonte, arg.IDExterno)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const fecharSprintAtual = `-- name: FecharSprintAtual :one
 UPDATE listas SET sprint_estado = 'fechada', atualizado_em = now()
 WHERE tenant_id = $1 AND id = $2 AND sprint_estado = 'atual' AND sprint_fim < $3::date
@@ -6388,6 +6477,38 @@ func (q *Queries) FuncoesLigadasDosDonosEmLote(ctx context.Context, arg FuncoesL
 			&i.Chave,
 			&i.Ligada,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const gestoresAtivos = `-- name: GestoresAtivos :many
+SELECT id, nome FROM usuarios
+WHERE tenant_id = $1 AND ativo AND papel IN ('gestor', 'admin')
+ORDER BY nome, id
+`
+
+type GestoresAtivosRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Quem vê todo espaço do NM, membro ou não (podeVerPrivado).
+func (q *Queries) GestoresAtivos(ctx context.Context, tenantID pgtype.UUID) ([]GestoresAtivosRow, error) {
+	rows, err := q.db.Query(ctx, gestoresAtivos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GestoresAtivosRow
+	for rows.Next() {
+		var i GestoresAtivosRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -8236,6 +8357,21 @@ func (q *Queries) LimparAcrescimosHerdadosDaImportacao(ctx context.Context, arg 
 	return result.RowsAffected(), nil
 }
 
+const limparBloqueios = `-- name: LimparBloqueios :exec
+DELETE FROM importacoes_bloqueios WHERE tenant_id = $1 AND importacao_id = $2
+`
+
+type LimparBloqueiosParams struct {
+	TenantID     pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+// No começo da prévia e da gravação: cada uma confere tudo de novo.
+func (q *Queries) LimparBloqueios(ctx context.Context, arg LimparBloqueiosParams) error {
+	_, err := q.db.Exec(ctx, limparBloqueios, arg.TenantID, arg.ImportacaoID)
+	return err
+}
+
 const limparOpcoesRemovidas = `-- name: LimparOpcoesRemovidas :many
 WITH alvo AS (
     SELECT v.tarefa_id, v.valor AS antes,
@@ -8320,6 +8456,66 @@ func (q *Queries) ListaPorChave(ctx context.Context, arg ListaPorChaveParams) (L
 	var i ListaPorChaveRow
 	err := row.Scan(&i.ID, &i.EspacoID)
 	return i, err
+}
+
+const listarBloqueios = `-- name: ListarBloqueios :many
+SELECT b.tipo, b.id_externo, b.motivo, b.tarefas, i.workspace_id, count(*) OVER () AS total, b.espaco_externo,
+       (CASE WHEN b.tipo = 'espaco' THEN ''
+             ELSE coalesce(e.nome, i.cursor->'nomes'->>b.espaco_externo, '') END)::text AS espaco
+FROM importacoes_bloqueios b
+JOIN importacoes i ON i.tenant_id = b.tenant_id AND i.id = b.importacao_id
+LEFT JOIN importacoes_mapa m ON m.tenant_id = b.tenant_id AND m.fonte = i.fonte AND m.tipo = 'espaco'
+    AND m.id_externo = b.espaco_externo
+LEFT JOIN espacos e ON e.tenant_id = m.tenant_id AND e.id = m.id_interno
+WHERE b.tenant_id = $1 AND b.importacao_id = $2
+ORDER BY b.espaco_externo, b.lista_externa NULLS FIRST, b.tipo, b.id_externo
+LIMIT 500
+`
+
+type ListarBloqueiosParams struct {
+	TenantID     pgtype.UUID
+	ImportacaoID pgtype.UUID
+}
+
+type ListarBloqueiosRow struct {
+	Tipo          string
+	IDExterno     string
+	Motivo        string
+	Tarefas       int32
+	WorkspaceID   string
+	Total         int64
+	EspacoExterno string
+	Espaco        string
+}
+
+// O nome do espaço vem do NM ou, antes de ele entrar, do que a prévia guardou no cursor; o do espaço bloqueado não sai.
+func (q *Queries) ListarBloqueios(ctx context.Context, arg ListarBloqueiosParams) ([]ListarBloqueiosRow, error) {
+	rows, err := q.db.Query(ctx, listarBloqueios, arg.TenantID, arg.ImportacaoID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarBloqueiosRow
+	for rows.Next() {
+		var i ListarBloqueiosRow
+		if err := rows.Scan(
+			&i.Tipo,
+			&i.IDExterno,
+			&i.Motivo,
+			&i.Tarefas,
+			&i.WorkspaceID,
+			&i.Total,
+			&i.EspacoExterno,
+			&i.Espaco,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listarCampos = `-- name: ListarCampos :many
@@ -8577,7 +8773,8 @@ func (q *Queries) ListarFormularios(ctx context.Context, arg ListarFormulariosPa
 
 const listarImportacoes = `-- name: ListarImportacoes :many
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate
+       progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate,
+       (confirmada_em IS NOT NULL)::boolean AS confirmada
 FROM importacoes WHERE tenant_id = $1
 ORDER BY criada_em DESC, id DESC
 LIMIT 50
@@ -8597,6 +8794,7 @@ type ListarImportacoesRow struct {
 	CriadaEm        pgtype.Timestamptz
 	EspacoIds       []string
 	SincronizadaAte pgtype.Timestamptz
+	Confirmada      bool
 }
 
 // As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
@@ -8623,6 +8821,7 @@ func (q *Queries) ListarImportacoes(ctx context.Context, tenantID pgtype.UUID) (
 			&i.CriadaEm,
 			&i.EspacoIds,
 			&i.SincronizadaAte,
+			&i.Confirmada,
 		); err != nil {
 			return nil, err
 		}
@@ -10102,6 +10301,54 @@ func (q *Queries) NomesDosAvisosDeComentario(ctx context.Context, arg NomesDosAv
 	return items, nil
 }
 
+const nomesImportados = `-- name: NomesImportados :many
+SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome
+FROM importacoes_mapa m
+LEFT JOIN espacos e ON m.tipo = 'espaco' AND e.tenant_id = m.tenant_id AND e.id = m.id_interno
+LEFT JOIN pastas p ON m.tipo = 'pasta' AND p.tenant_id = m.tenant_id AND p.id = m.id_interno
+LEFT JOIN listas l ON m.tipo = 'lista' AND l.tenant_id = m.tenant_id AND l.id = m.id_interno
+WHERE m.tenant_id = $1 AND m.fonte = $2 AND m.tipo = $3 AND m.id_externo = ANY($4::text[])
+  AND coalesce(e.nome, p.nome, l.nome) IS NOT NULL
+`
+
+type NomesImportadosParams struct {
+	TenantID    pgtype.UUID
+	Fonte       string
+	Tipo        string
+	IdsExternos []string
+}
+
+type NomesImportadosRow struct {
+	IDExterno string
+	Nome      string
+}
+
+// O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta (a importação o recria).
+func (q *Queries) NomesImportados(ctx context.Context, arg NomesImportadosParams) ([]NomesImportadosRow, error) {
+	rows, err := q.db.Query(ctx, nomesImportados,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.IdsExternos,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesImportadosRow
+	for rows.Next() {
+		var i NomesImportadosRow
+		if err := rows.Scan(&i.IDExterno, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const numerosDaAgenda = `-- name: NumerosDaAgenda :one
 
 SELECT
@@ -10803,6 +11050,39 @@ func (q *Queries) ReagirComentario(ctx context.Context, arg ReagirComentarioPara
 	return result.RowsAffected(), nil
 }
 
+const registrarBloqueio = `-- name: RegistrarBloqueio :exec
+INSERT INTO importacoes_bloqueios (tenant_id, importacao_id, tipo, id_externo, motivo, espaco_externo, lista_externa, tarefas)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+ON CONFLICT (tenant_id, importacao_id, tipo, id_externo) DO UPDATE
+    SET motivo = excluded.motivo, tarefas = importacoes_bloqueios.tarefas + excluded.tarefas
+`
+
+type RegistrarBloqueioParams struct {
+	TenantID      pgtype.UUID
+	ImportacaoID  pgtype.UUID
+	Tipo          string
+	IDExterno     string
+	Motivo        string
+	EspacoExterno string
+	ListaExterna  pgtype.Text
+	Tarefas       int32
+}
+
+// tarefas soma: as subtarefas da tarefa bloqueada aparecem uma a uma, em páginas diferentes.
+func (q *Queries) RegistrarBloqueio(ctx context.Context, arg RegistrarBloqueioParams) error {
+	_, err := q.db.Exec(ctx, registrarBloqueio,
+		arg.TenantID,
+		arg.ImportacaoID,
+		arg.Tipo,
+		arg.IDExterno,
+		arg.Motivo,
+		arg.EspacoExterno,
+		arg.ListaExterna,
+		arg.Tarefas,
+	)
+	return err
+}
+
 const relacionadas = `-- name: Relacionadas :many
 SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
        r.nome AS responsavel_nome,
@@ -11112,16 +11392,17 @@ UPDATE importacoes SET
     estado           = 'na_fila',
     motivo           = NULL,
     token_cifrado    = coalesce($1, token_cifrado),
-    cursor           = CASE WHEN estado <> 'concluida' THEN cursor
-                            WHEN NOT $2::boolean AND (cursor->>'impede')::boolean
-                            THEN jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
-    progresso        = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
-    relatorio        = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
-    iniciada_em      = CASE WHEN estado <> 'concluida' THEN iniciada_em END,
-    sincronizada_ate = CASE WHEN estado <> 'concluida' OR NOT $2::boolean THEN sincronizada_ate END,
+    cursor           = CASE WHEN estado = 'falhou' THEN cursor
+                            ELSE jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
+    progresso        = CASE WHEN estado = 'falhou' THEN progresso ELSE '{}' END,
+    relatorio        = CASE WHEN estado = 'falhou' THEN relatorio END,
+    previa           = CASE WHEN estado = 'falhou' THEN previa END,
+    confirmada_em    = CASE WHEN estado = 'falhou' THEN confirmada_em END,
+    iniciada_em      = CASE WHEN estado = 'falhou' THEN iniciada_em END,
+    sincronizada_ate = CASE WHEN estado = 'falhou' OR NOT $2::boolean THEN sincronizada_ate END,
     concluida_em     = NULL,
     atualizada_em    = now()
-WHERE tenant_id = $3 AND id = $4 AND estado IN ('concluida', 'falhou')
+WHERE tenant_id = $3 AND id = $4 AND estado IN ('concluida', 'falhou', 'aguardando')
   AND coalesce($1, token_cifrado) IS NOT NULL
 `
 
@@ -11132,10 +11413,10 @@ type RetomarImportacaoParams struct {
 	ID           pgtype.UUID
 }
 
-// Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
-// relatório zerados, iniciada_em da nova rodada); a que falhou segue do cursor, na mesma rodada. @completa (só na
-// concluida) apaga o marco: relê tudo. O marco que não avançou leva adiante as listas a ler inteiras (spec 102).
-// 0 = não está parada ou ficaria sem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
+// Retomar (concluida, aguardando ou falhou → na_fila), com token novo opcional: a concluida e a que aguarda começam uma
+// prévia do início (cursor, progresso, relatório, prévia e confirmação zerados); a que falhou segue do cursor, na mesma
+// rodada. @completa (não vale para a que falhou) apaga o marco: relê tudo. As listas a ler inteiras seguem no cursor
+// (spec 102). 0 = não está parada ou ficaria sem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
 func (q *Queries) RetomarImportacao(ctx context.Context, arg RetomarImportacaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retomarImportacao,
 		arg.TokenCifrado,
@@ -12507,7 +12788,8 @@ func (q *Queries) TravarChave(ctx context.Context, trava string) error {
 const travarImportacao = `-- name: TravarImportacao :one
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado IN ('na_fila', 'rodando')
-RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate,
+          (confirmada_em IS NOT NULL)::boolean AS confirmada
 `
 
 type TravarImportacaoParams struct {
@@ -12526,6 +12808,7 @@ type TravarImportacaoRow struct {
 	CriadaPor       pgtype.UUID
 	EspacoIds       []string
 	SincronizadaAte pgtype.Timestamptz
+	Confirmada      bool
 }
 
 // O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
@@ -12544,6 +12827,7 @@ func (q *Queries) TravarImportacao(ctx context.Context, arg TravarImportacaoPara
 		&i.CriadaPor,
 		&i.EspacoIds,
 		&i.SincronizadaAte,
+		&i.Confirmada,
 	)
 	return i, err
 }

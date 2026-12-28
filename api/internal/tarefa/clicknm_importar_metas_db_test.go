@@ -149,6 +149,7 @@ func TestImportarMetasRetomaDoCursor(t *testing.T) {
 		WHERE tenant_id = $1 AND id = $2`, it.e.tenant, it.id); err != nil {
 		t.Fatal(err)
 	}
+	it.pularPrevia(t)
 	g1, g2 := it.t.pedidos("/goal/g1"), it.t.pedidos("/goal/g2")
 	it.concluida(t)
 	if it.t.pedidos("/goal/g1") != g1 || it.t.pedidos("/goal/g2") != g2+1 {

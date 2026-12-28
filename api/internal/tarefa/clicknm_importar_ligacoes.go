@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,14 +23,16 @@ func importarLigacoes(ctx context.Context, e *execucao) (bool, error) {
 	if err != nil || fim {
 		return fim, err
 	}
+	citadas, err := e.citadasLivres(ctx, p.tarefas)
+	if err != nil {
+		return false, err
+	}
 	return false, e.gravar(ctx, p.proximo, func(tx pgx.Tx) error {
 		l, err := e.carregarLote(ctx, tx, p)
 		if err != nil {
 			return err
 		}
-		if err := l.carregarCitadas(ctx, db.New(tx), p.tarefas); err != nil {
-			return err
-		}
+		maps.Copy(l.tarefas, citadas)
 		for _, t := range p.tarefas {
 			id, ok := l.tarefas[t.ID]
 			if !ok {
@@ -43,25 +47,45 @@ func importarLigacoes(ctx context.Context, e *execucao) (bool, error) {
 	})
 }
 
-// carregarCitadas acrescenta ao mapa da página as tarefas que as dependências, ligações e relações citam.
-func (l *loteTarefas) carregarCitadas(ctx context.Context, q *db.Queries, ts []clickup.Tarefa) error {
+// temLigacao diz se há o que ligar na tarefa: pai, dependência, tarefa ligada ou campo que cita tarefa.
+func temLigacao(t clickup.Tarefa) bool {
+	return t.Pai != "" || len(t.Dependencias) > 0 || len(t.Ligadas) > 0 ||
+		slices.ContainsFunc(t.Campos, func(c clickup.Campo) bool { return len(citadasNoValor(c)) > 0 })
+}
+
+// citadasLivres são as tarefas do NM que as dependências, ligações e relações citam. A bloqueada (ou a que não deu para
+// conferir) fica de fora: o vínculo com ela não é gravado, sem falha (spec 102, cenário 9). Chame fora de transação.
+func (e *execucao) citadasLivres(ctx context.Context, ts []clickup.Tarefa) (map[string]pgtype.UUID, error) {
 	var externos []string
 	for _, t := range ts {
 		for _, d := range t.Dependencias {
-			externos = append(externos, d.TarefaID, d.DependeDe)
+			if d.TarefaID == t.ID {
+				externos = append(externos, d.DependeDe)
+			}
 		}
 		for _, lg := range t.Ligadas {
-			externos = append(externos, lg.TarefaID, lg.LigadaA)
+			if lg.TarefaID == t.ID {
+				externos = append(externos, lg.LigadaA)
+			}
 		}
 		for _, c := range t.Campos {
 			externos = append(externos, citadasNoValor(c)...)
 		}
 	}
-	m, err := l.e.doMapa(ctx, q, "tarefa", externos)
-	for ext, id := range m {
-		l.tarefas[ext] = id
+	m, err := e.doMapa(ctx, db.New(e.banco), tipoMapaTarefa, externos)
+	if err != nil {
+		return nil, err
 	}
-	return err
+	for ext := range m {
+		motivo, err := e.motivoDaCitada(ctx, ext)
+		if err != nil {
+			return nil, err
+		}
+		if motivo != "" {
+			delete(m, ext)
+		}
+	}
+	return m, nil
 }
 
 // citadasNoValor são os ids de tarefa de um campo tasks ([{id}]); outro tipo não cita tarefa.

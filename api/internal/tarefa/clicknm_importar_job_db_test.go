@@ -110,7 +110,51 @@ func novaImportacaoTeste(t *testing.T) *importacaoTeste {
 		WorkspaceID: clickupteste.WorkspaceID, WorkspaceNome: "Escritório Teste", TokenCifrado: cifrado, CriadaPor: it.e.usuario}); err != nil {
 		t.Fatal(err)
 	}
+	donoNoEspacoPrivado(t, it)
 	return it
+}
+
+// donoNoEspacoPrivado põe o administrador do escritório entre os membros do espaço 7001, que é privado: sem isso ele fica
+// inteiro de fora (spec 102, cenário 9).
+func donoNoEspacoPrivado(t *testing.T, it *importacaoTeste) {
+	t.Helper()
+	var email string
+	if err := it.pool.QueryRow(t.Context(), `SELECT email FROM usuarios WHERE id = $1`, it.e.usuario).Scan(&email); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []string{"spaces_9001.json", "spaces_9001_dois_espacos.json"} {
+		it.s.Trocar(f, `"members":[`, `"members":[{"user":{"id":190,"username":"Dona","email":"`+email+`"}},`)
+	}
+}
+
+// confirmar aceita a prévia que está aguardando.
+func (it *importacaoTeste) confirmar(t *testing.T) {
+	t.Helper()
+	if n, err := it.q.ConfirmarImportacao(t.Context(), db.ConfirmarImportacaoParams{TenantID: it.e.tenant, ID: it.id}); err != nil || n != 1 {
+		t.Fatalf("confirmar = %d, %v", n, err)
+	}
+}
+
+// rodarPrevia roda o job até a prévia e exige aguardando.
+func (it *importacaoTeste) rodarPrevia(t *testing.T) previaImportacao {
+	t.Helper()
+	if err := it.rodar(t, 1); err != nil {
+		t.Fatal(err)
+	}
+	l, _ := it.estado(t)
+	var p previaImportacao
+	if l.Estado != "aguardando" || json.Unmarshal(l.Previa, &p) != nil {
+		t.Fatalf("estado = %s, prévia %s; quer aguardando", l.Estado, l.Previa)
+	}
+	return p
+}
+
+// pularPrevia confirma sem prévia, para o teste que só olha a gravação.
+func (it *importacaoTeste) pularPrevia(t *testing.T) {
+	t.Helper()
+	if _, err := it.pool.Exec(t.Context(), `UPDATE importacoes SET confirmada_em = now() WHERE tenant_id = $1 AND id = $2`, it.e.tenant, it.id); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (it *importacaoTeste) rodar(t *testing.T, tentativa int) error {

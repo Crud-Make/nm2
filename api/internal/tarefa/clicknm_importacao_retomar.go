@@ -13,8 +13,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// retomarHTTP põe de novo na fila a importação que falhou (do cursor) ou que concluiu (do início, só o que mudou no
-// ClickUp, ou tudo com completa), com token novo opcional (tokenParaRetomar); já na fila ou rodando devolve a mesma.
+// retomarHTTP põe de novo na fila a importação que falhou (do cursor), a que concluiu ou a que aguarda confirmação (as duas
+// com uma prévia nova: só o que mudou no ClickUp, ou tudo com completa), com token novo opcional (tokenParaRetomar); já na
+// fila ou rodando devolve a mesma.
 func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := importacaoDoCaminho(w, r)
 	if !ok {

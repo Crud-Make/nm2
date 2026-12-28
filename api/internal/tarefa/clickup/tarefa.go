@@ -54,9 +54,15 @@ type Anexo struct {
 	Data     Numero `json:"date"`
 }
 
-// RefLista é a lista dona da tarefa.
+// RefLista é a lista (ou o espaço) dona da tarefa.
 type RefLista struct {
 	ID ID `json:"id"`
+}
+
+// RefPasta é a pasta da tarefa; Oculta é a que o ClickUp inventa para a lista solta no espaço.
+type RefPasta struct {
+	ID     ID   `json:"id"`
+	Oculta bool `json:"hidden"`
 }
 
 // Tarefa é uma task do ClickUp (Get Tasks com subtasks, include_closed e include_markdown_description).
@@ -90,6 +96,8 @@ type Tarefa struct {
 	Anexos            []Anexo       `json:"attachments"`
 	Campos            []Campo       `json:"custom_fields"`
 	Lista             RefLista      `json:"list"`
+	Pasta             RefPasta      `json:"folder"`
+	Espaco            RefLista      `json:"space"`
 	URL               string        `json:"url"`
 }
 

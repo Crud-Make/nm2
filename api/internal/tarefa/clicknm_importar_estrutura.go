@@ -21,12 +21,23 @@ const (
 	tipoMapaTag    = "tag"
 )
 
-// espacoLido é o que a fase estrutura lê do ClickUp sobre um espaço, antes de abrir a transação.
+// espacoLido é o que a estrutura e a prévia leem do ClickUp sobre um espaço, antes de abrir a transação.
 type espacoLido struct {
 	espaco   clickup.Espaco
 	pastas   []pastaLida
 	semPasta []clickup.Lista
 	tags     []clickup.Tag
+	// bloqueado diz que o espaço inteiro fica de fora.
+	bloqueado bool
+}
+
+// listas são todas as que entram, as das pastas e as soltas.
+func (l espacoLido) listas() []clickup.Lista {
+	var ls []clickup.Lista
+	for _, p := range l.pastas {
+		ls = append(ls, p.listas...)
+	}
+	return append(ls, l.semPasta...)
 }
 
 // pastaLida é a pasta com as listas dela.
@@ -36,25 +47,35 @@ type pastaLida struct {
 }
 
 // importarEstrutura importa um espaço por chamada (com membros, status, tags, pastas e listas); o cursor guarda em
-// Pagina o índice do próximo espaço na ordem do ClickUp.
+// Pagina o índice do próximo espaço na ordem do ClickUp. O que é privado não chega à gravação.
 func importarEstrutura(ctx context.Context, e *execucao) (bool, error) {
-	espacos, err := e.cliente.Espacos(ctx, e.workspaceID)
+	espacos, err := e.todosEspacos(ctx)
 	if err != nil {
-		return false, fmt.Errorf("ler espaços: %w", err)
+		return false, err
 	}
 	i := e.cursor.Pagina
 	espacos = e.escolhidos(espacos)
 	if i == 0 {
 		e.somarTotal(tipoMapaEspaco, len(espacos))
+		e.lugares, e.limparBloqueios = []lugarClickUp{}, true
 	}
 	if i >= len(espacos) {
 		return true, nil
 	}
-	lido, err := lerEspaco(ctx, e, espacos[i])
+	proximo := cursorImportacao{Fase: faseEstrutura, Pagina: i + 1}
+	lido, err := e.lerEspaco(ctx, espacos[i])
 	if err != nil {
 		return false, err
 	}
-	proximo := cursorImportacao{Fase: faseEstrutura, Pagina: i + 1}
+	if lido.bloqueado {
+		return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error { return e.fecharEspaco(ctx, tx, lido.espaco) })
+	}
+	if lido.tags, err = e.cliente.Tags(ctx, string(lido.espaco.ID)); err != nil {
+		return false, fmt.Errorf("ler tags: %w", err)
+	}
+	e.somarTotal(tipoMapaPasta, len(lido.pastas))
+	e.somarTotal(tipoMapaLista, len(lido.listas()))
+	e.somarTotal(tipoMapaTag, len(lido.tags))
 	return false, e.gravar(ctx, proximo, func(tx pgx.Tx) error { return e.gravarEspaco(ctx, tx, lido) })
 }
 
@@ -115,36 +136,4 @@ func (e *execucao) membrosDoWorkspace(ctx context.Context) ([]clickup.Membro, er
 		}
 	}
 	return e.membros, nil
-}
-
-// lerEspaco lê do ClickUp as pastas, as listas, as tags e quem vê o espaço e soma os totais do progresso.
-func lerEspaco(ctx context.Context, e *execucao, esp clickup.Espaco) (espacoLido, error) {
-	esp, err := e.comQuemVe(ctx, esp)
-	lido := espacoLido{espaco: esp}
-	if err != nil {
-		return lido, err
-	}
-	pastas, err := e.cliente.Pastas(ctx, string(esp.ID))
-	if err != nil {
-		return lido, fmt.Errorf("ler pastas: %w", err)
-	}
-	listas := 0
-	for _, p := range pastas {
-		ls, err := e.cliente.Listas(ctx, string(p.ID))
-		if err != nil {
-			return lido, fmt.Errorf("ler listas da pasta: %w", err)
-		}
-		lido.pastas = append(lido.pastas, pastaLida{pasta: p, listas: ls})
-		listas += len(ls)
-	}
-	if lido.semPasta, err = e.cliente.ListasSemPasta(ctx, string(esp.ID)); err != nil {
-		return lido, fmt.Errorf("ler listas sem pasta: %w", err)
-	}
-	if lido.tags, err = e.cliente.Tags(ctx, string(esp.ID)); err != nil {
-		return lido, fmt.Errorf("ler tags: %w", err)
-	}
-	e.somarTotal(tipoMapaPasta, len(pastas))
-	e.somarTotal(tipoMapaLista, listas+len(lido.semPasta))
-	e.somarTotal(tipoMapaTag, len(lido.tags))
-	return lido, nil
 }

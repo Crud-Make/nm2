@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -26,7 +27,8 @@ type paginaImportacao struct {
 	proximo cursorImportacao
 }
 
-// proximaPagina lê a próxima página da fase fora de transação; fim = não há mais listas.
+// proximaPagina lê a próxima página da fase fora de transação, só com as tarefas que podem entrar; fim = não há mais
+// listas.
 func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, error) {
 	lista, pagina := e.cursor.Lista, e.cursor.Pagina
 	listaNM, achou, err := e.listaDoCursor(ctx, lista, pagina)
@@ -38,23 +40,39 @@ func (e *execucao) proximaPagina(ctx context.Context) (paginaImportacao, bool, e
 	}
 	p := paginaImportacao{lista: lista, listaNM: listaNM.interno,
 		proximo: cursorImportacao{Fase: e.cursor.Fase, Lista: lista, Pagina: pagina + 1, Desde: e.cursor.Desde}}
-	ts, ultima, err := e.cliente.Tarefas(ctx, lista, pagina, e.mudadasDesde(lista))
-	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
-		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima e avisa uma vez, na fase de tarefas
-		if e.cursor.Fase == faseTarefas {
-			e.relatorio.falhou(falhaImportacao{Tipo: "lista", IDExterno: lista, Motivo: fmt.Sprintf("o ClickUp recusou a lista (%d)", r.Status),
-				semPerda: r.Status == http.StatusNotFound})
-		}
-		ts, ultima, err = nil, true, nil
-	}
+	onde := e.lugarDaLista(lista)
+	livre, err := e.listaLivre(ctx, onde)
 	if err != nil {
-		return p, false, fmt.Errorf("tarefas da lista: %w", err)
+		return p, false, err
 	}
-	p.tarefas = ts
+	ultima := true
+	if livre {
+		if p.tarefas, ultima, err = e.lerPagina(ctx, onde, pagina, e.mudadasDesde(lista)); err != nil {
+			return p, false, err
+		}
+	}
 	if ultima {
 		p.proximo.Pagina = listaAcabou
 	}
 	return p, false, nil
+}
+
+// lerPagina lê uma página da lista e tira as tarefas que não podem entrar (spec 102, cenário 9).
+func (e *execucao) lerPagina(ctx context.Context, onde lugarClickUp, pagina int, desde time.Time) ([]clickup.Tarefa, bool, error) {
+	ts, ultima, err := e.cliente.Tarefas(ctx, onde.Lista, pagina, desde)
+	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
+		// a lista sumiu ou ficou sem acesso no ClickUp: segue para a próxima e avisa uma vez, na prévia e na fase de tarefas
+		if e.cursor.Fase == faseTarefas || e.cursor.Fase == fasePrevia {
+			e.relatorio.falhou(falhaImportacao{Tipo: "lista", IDExterno: onde.Lista, Motivo: fmt.Sprintf("o ClickUp recusou a lista (%d)", r.Status),
+				semPerda: r.Status == http.StatusNotFound})
+		}
+		return nil, true, nil
+	}
+	if err != nil {
+		return nil, false, fmt.Errorf("tarefas da lista: %w", err)
+	}
+	livres, err := e.tarefasLivres(ctx, onde, ts)
+	return livres, ultima, err
 }
 
 type parMapa struct {
@@ -74,14 +92,26 @@ func (e *execucao) listaDoCursor(ctx context.Context, lista string, pagina int) 
 			return parMapa{lista, id}, true, nil
 		}
 	}
-	r, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: "lista", ImportacaoID: e.id, Depois: lista})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return parMapa{}, false, nil
+	return e.proximaLista(ctx, lista)
+}
+
+// proximaLista é a lista seguinte do mapa que foi liberada nesta rodada.
+func (e *execucao) proximaLista(ctx context.Context, depois string) (parMapa, bool, error) {
+	q := db.New(e.banco)
+	for {
+		r, err := q.ProximoDoMapa(ctx, db.ProximoDoMapaParams{TenantID: e.tenant, Fonte: FonteClickUp, Tipo: tipoMapaLista,
+			ImportacaoID: e.id, Depois: depois})
+		if errors.Is(err, pgx.ErrNoRows) {
+			return parMapa{}, false, nil
+		}
+		if err != nil {
+			return parMapa{}, false, fmt.Errorf("próxima lista: %w", err)
+		}
+		if e.daRodada(r.IDExterno) {
+			return parMapa{r.IDExterno, r.IDInterno}, true, nil
+		}
+		depois = r.IDExterno
 	}
-	if err != nil {
-		return parMapa{}, false, fmt.Errorf("próxima lista: %w", err)
-	}
-	return parMapa{r.IDExterno, r.IDInterno}, true, nil
 }
 
 // porItem roda cada item num savepoint: a falha do item vai para o relatório e a página segue.

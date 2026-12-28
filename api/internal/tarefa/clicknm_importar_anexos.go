@@ -41,7 +41,7 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 		if _, ok := ja[a.ID]; ok {
 			continue
 		}
-		dados, err := e.baixarAnexo(ctx, a)
+		dados, err := e.baixarAnexo(ctx, t.ID, a)
 		if err != nil {
 			return nil, err
 		}
@@ -53,10 +53,11 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 }
 
 // baixarAnexo devolve os bytes; o anexo que não pode vir (grande, recusado, sumido) vai para o relatório e volta nil.
-func (e *execucao) baixarAnexo(ctx context.Context, a clickup.Anexo) ([]byte, error) {
+func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Anexo) ([]byte, error) {
 	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo}
 	if a.Tamanho > clickup.MaxAnexo {
 		falha.Motivo = "anexo acima de 25 MB"
+		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
 		e.relatorio.falhou(falha)
 		return nil, nil
 	}
@@ -64,6 +65,7 @@ func (e *execucao) baixarAnexo(ctx context.Context, a clickup.Anexo) ([]byte, er
 	_, recusa := errors.AsType[*clickup.ErrResposta](err)
 	switch {
 	case errors.Is(err, clickup.ErrGrande):
+		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
 		falha.Motivo = "anexo acima de 25 MB"
 	case errors.Is(err, clickup.ErrAnexoRecusado):
 		falha.Motivo = "endereço do anexo recusado"

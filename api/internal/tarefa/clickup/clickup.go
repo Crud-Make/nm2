@@ -1,4 +1,4 @@
-// Package clickup é o cliente da API pública v2 do ClickUp usado pela importação (spec 055-K).
+// Package clickup é o cliente da API pública do ClickUp (v2, e v3 para a privacidade) usado pela importação (spec 055-K).
 package clickup
 
 import (

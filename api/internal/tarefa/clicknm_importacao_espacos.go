@@ -5,12 +5,18 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // maxEspacosImportacao é o lista-max da rota de espaços e o teto de espacoIds (0234).
 const maxEspacosImportacao = 100
+
+// nomeEspacoPrivado esconde o nome de quem não tem acesso ao espaço no ClickUp.
+const nomeEspacoPrivado = "Espaço privado"
 
 // EspacoClickUp é o schema EspacoClickUp do contrato.
 type EspacoClickUp struct {
@@ -42,12 +48,29 @@ func (im Importacoes) espacosHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "espaços do ClickUp", err)
 		return
 	}
+	equipe, err := equipePorEmail(r.Context(), db.New(im.Banco), quem.TenantID)
+	if err != nil {
+		falharImportacao(w, r, "equipe da importação", err)
+		return
+	}
+	responder(w, http.StatusOK, map[string]any{"itens": espacosParaEscolher(es, equipe, quem.UsuarioID)})
+}
+
+// espacosParaEscolher troca o nome do espaço privado de que quem pede não é membro no ClickUp (spec 102, cenário 9).
+func espacosParaEscolher(es []clickup.Espaco, equipe map[string]pgtype.UUID, quem pgtype.UUID) []EspacoClickUp {
 	es = es[:min(len(es), maxEspacosImportacao)]
 	itens := make([]EspacoClickUp, 0, len(es))
 	for _, e := range es {
-		itens = append(itens, EspacoClickUp{ID: string(e.ID), Nome: e.Nome, Privado: e.Privado})
+		nome := e.Nome
+		if e.Privado && !slices.ContainsFunc(e.Membros, func(m clickup.Membro) bool {
+			id, ok := equipe[emailChave(m.Usuario.Email)]
+			return ok && id == quem
+		}) {
+			nome = nomeEspacoPrivado
+		}
+		itens = append(itens, EspacoClickUp{ID: string(e.ID), Nome: nome, Privado: e.Privado})
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": itens})
+	return itens
 }
 
 func (im Importacoes) espacosDoToken(ctx context.Context, token, workspaceID string) ([]clickup.Espaco, error) {

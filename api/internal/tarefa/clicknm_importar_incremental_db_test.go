@@ -18,9 +18,13 @@ import (
 
 // Spec 102: importar por espaço, só o que mudou, sem perder o que falhou e sem duplicar.
 
-// rodarAteOFim roda o job, exige concluida e devolve a linha e o relatório.
+// rodarAteOFim roda a prévia (se ainda não confirmada), a confirma e grava; exige concluida e devolve a linha e o relatório.
 func (it *importacaoTeste) rodarAteOFim(t *testing.T) (db.BuscarImportacaoRow, relatorioImportacao) {
 	t.Helper()
+	if antes, _ := it.estado(t); !antes.Confirmada {
+		it.rodarPrevia(t)
+		it.confirmar(t)
+	}
 	if err := it.rodar(t, 1); err != nil {
 		t.Fatal(err)
 	}
@@ -238,8 +242,8 @@ func TestFalhaDeTarefaSeguraOMarco(t *testing.T) {
 	for _, f := range it.s.MudadasDesde() {
 		filtros[f]++
 	}
-	// 3 fases: a 9103 inteira (1 página), a 9101 (2 páginas) e a 9102 desde o marco parado
-	if filtros[""] != 3 || filtros[msDoMarco(primeira.SincronizadaAte)] != 9 || len(filtros) != 2 {
+	// a prévia e 3 fases: a 9103 inteira (1 página), a 9101 (2 páginas) e a 9102 desde o marco parado
+	if filtros[""] != 4 || filtros[msDoMarco(primeira.SincronizadaAte)] != 12 || len(filtros) != 2 {
 		t.Fatalf("filtros da terceira rodada = %v, quer a lista nova inteira e o resto desde o marco parado", filtros)
 	}
 	if !terceira.SincronizadaAte.Time.After(primeira.SincronizadaAte.Time) {
@@ -278,6 +282,8 @@ func TestRetomarAQueFalhouMantemOComecoEOMarco(t *testing.T) {
 	it := novaImportacaoTeste(t)
 	it.rodarAteOFim(t)
 	it.retomar(t)
+	it.rodarPrevia(t)
+	it.confirmar(t)
 	it.s.Falhar(http.StatusServiceUnavailable, 1)
 	if err := it.rodar(t, tentativasImportacao); err != nil {
 		t.Fatal(err)

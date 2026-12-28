@@ -1863,13 +1863,14 @@ SELECT id FROM importacoes WHERE tenant_id = @tenant_id AND estado IN ('na_fila'
 -- Para a tela: o token nunca sai, só tem_token.
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, espaco_ids,
-       sincronizada_ate
+       sincronizada_ate, previa, (confirmada_em IS NOT NULL)::boolean AS confirmada
 FROM importacoes WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ListarImportacoes :many
 -- As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
-       progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate
+       progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate,
+       (confirmada_em IS NOT NULL)::boolean AS confirmada
 FROM importacoes WHERE tenant_id = @tenant_id
 ORDER BY criada_em DESC, id DESC
 LIMIT 50;
@@ -1879,7 +1880,8 @@ LIMIT 50;
 -- linha: a importação não está ativa (concluída, falhou ou de outro tenant) e o job para.
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('na_fila', 'rodando')
-RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate;
+RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate,
+          (confirmada_em IS NOT NULL)::boolean AS confirmada;
 
 -- name: MudarEstadoImportacao :execrows
 -- Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em e,
@@ -1894,24 +1896,25 @@ UPDATE importacoes SET
 WHERE tenant_id = @tenant_id AND id = @id AND estado = ANY(@de::text[]);
 
 -- name: RetomarImportacao :execrows
--- Retomar (concluida ou falhou → na_fila), com token novo opcional: a concluida começa do início (cursor, progresso e
--- relatório zerados, iniciada_em da nova rodada); a que falhou segue do cursor, na mesma rodada. @completa (só na
--- concluida) apaga o marco: relê tudo. O marco que não avançou leva adiante as listas a ler inteiras (spec 102).
--- 0 = não está parada ou ficaria sem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
+-- Retomar (concluida, aguardando ou falhou → na_fila), com token novo opcional: a concluida e a que aguarda começam uma
+-- prévia do início (cursor, progresso, relatório, prévia e confirmação zerados); a que falhou segue do cursor, na mesma
+-- rodada. @completa (não vale para a que falhou) apaga o marco: relê tudo. As listas a ler inteiras seguem no cursor
+-- (spec 102). 0 = não está parada ou ficaria sem token. Outra ativa no tenant: 23505 em uq_importacoes_ativa (409).
 UPDATE importacoes SET
     estado           = 'na_fila',
     motivo           = NULL,
     token_cifrado    = coalesce(sqlc.narg(token_cifrado), token_cifrado),
-    cursor           = CASE WHEN estado <> 'concluida' THEN cursor
-                            WHEN NOT @completa::boolean AND (cursor->>'impede')::boolean
-                            THEN jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
-    progresso        = CASE WHEN estado = 'concluida' THEN '{}' ELSE progresso END,
-    relatorio        = CASE WHEN estado = 'concluida' THEN NULL ELSE relatorio END,
-    iniciada_em      = CASE WHEN estado <> 'concluida' THEN iniciada_em END,
-    sincronizada_ate = CASE WHEN estado <> 'concluida' OR NOT @completa::boolean THEN sincronizada_ate END,
+    cursor           = CASE WHEN estado = 'falhou' THEN cursor
+                            ELSE jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
+    progresso        = CASE WHEN estado = 'falhou' THEN progresso ELSE '{}' END,
+    relatorio        = CASE WHEN estado = 'falhou' THEN relatorio END,
+    previa           = CASE WHEN estado = 'falhou' THEN previa END,
+    confirmada_em    = CASE WHEN estado = 'falhou' THEN confirmada_em END,
+    iniciada_em      = CASE WHEN estado = 'falhou' THEN iniciada_em END,
+    sincronizada_ate = CASE WHEN estado = 'falhou' OR NOT @completa::boolean THEN sincronizada_ate END,
     concluida_em     = NULL,
     atualizada_em    = now()
-WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('concluida', 'falhou')
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('concluida', 'falhou', 'aguardando')
   AND coalesce(sqlc.narg(token_cifrado), token_cifrado) IS NOT NULL;
 
 -- name: GravarCursorImportacao :execrows
@@ -1980,6 +1983,75 @@ JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 JOIN importacoes_mapa e ON e.tenant_id = l.tenant_id AND e.fonte = m.fonte AND e.tipo = 'espaco'
     AND e.id_interno = l.espaco_id AND e.id_externo = ANY(@espaco_ids::text[])
 WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
+
+-- name: ConcluirPrevia :execrows
+-- Fim da prévia (spec 102, cenário 11): para em aguardando, sem gravar tarefa nem mexer no marco.
+UPDATE importacoes SET estado = 'aguardando', previa = @previa, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'rodando' AND confirmada_em IS NULL;
+
+-- name: ConfirmarImportacao :execrows
+-- Só a prévia pronta começa a gravar, do início e com as listas a ler inteiras; iniciada_em (o próximo marco) passa a ser
+-- o começo da gravação. token_cifrado (o cadastrado) só entra se a importação está sem. 0 = não está aguardando ou
+-- ficaria sem token. Outra ativa no tenant: 23505 (409).
+UPDATE importacoes SET
+    estado        = 'na_fila',
+    confirmada_em = now(),
+    token_cifrado = coalesce(token_cifrado, sqlc.narg(token_cifrado)),
+    cursor        = jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')),
+    progresso     = '{}',
+    relatorio     = NULL,
+    iniciada_em   = NULL,
+    atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado = 'aguardando'
+  AND coalesce(token_cifrado, sqlc.narg(token_cifrado)) IS NOT NULL;
+
+-- name: LimparBloqueios :exec
+-- No começo da prévia e da gravação: cada uma confere tudo de novo.
+DELETE FROM importacoes_bloqueios WHERE tenant_id = @tenant_id AND importacao_id = @importacao_id;
+
+-- name: RegistrarBloqueio :exec
+-- tarefas soma: as subtarefas da tarefa bloqueada aparecem uma a uma, em páginas diferentes.
+INSERT INTO importacoes_bloqueios (tenant_id, importacao_id, tipo, id_externo, motivo, espaco_externo, lista_externa, tarefas)
+VALUES (@tenant_id, @importacao_id, @tipo, @id_externo, @motivo, @espaco_externo, sqlc.narg(lista_externa), @tarefas)
+ON CONFLICT (tenant_id, importacao_id, tipo, id_externo) DO UPDATE
+    SET motivo = excluded.motivo, tarefas = importacoes_bloqueios.tarefas + excluded.tarefas;
+
+-- name: ListarBloqueios :many
+-- O nome do espaço vem do NM ou, antes de ele entrar, do que a prévia guardou no cursor; o do espaço bloqueado não sai.
+SELECT b.tipo, b.id_externo, b.motivo, b.tarefas, i.workspace_id, count(*) OVER () AS total, b.espaco_externo,
+       (CASE WHEN b.tipo = 'espaco' THEN ''
+             ELSE coalesce(e.nome, i.cursor->'nomes'->>b.espaco_externo, '') END)::text AS espaco
+FROM importacoes_bloqueios b
+JOIN importacoes i ON i.tenant_id = b.tenant_id AND i.id = b.importacao_id
+LEFT JOIN importacoes_mapa m ON m.tenant_id = b.tenant_id AND m.fonte = i.fonte AND m.tipo = 'espaco'
+    AND m.id_externo = b.espaco_externo
+LEFT JOIN espacos e ON e.tenant_id = m.tenant_id AND e.id = m.id_interno
+WHERE b.tenant_id = @tenant_id AND b.importacao_id = @importacao_id
+ORDER BY b.espaco_externo, b.lista_externa NULLS FIRST, b.tipo, b.id_externo
+LIMIT 500;
+
+-- name: GestoresAtivos :many
+-- Quem vê todo espaço do NM, membro ou não (podeVerPrivado).
+SELECT id, nome FROM usuarios
+WHERE tenant_id = @tenant_id AND ativo AND papel IN ('gestor', 'admin')
+ORDER BY nome, id;
+
+-- name: NomesImportados :many
+-- O nome no NM dos espaços, pastas e listas já importados; o apagado no NM não volta (a importação o recria).
+SELECT m.id_externo, coalesce(e.nome, p.nome, l.nome)::text AS nome
+FROM importacoes_mapa m
+LEFT JOIN espacos e ON m.tipo = 'espaco' AND e.tenant_id = m.tenant_id AND e.id = m.id_interno
+LEFT JOIN pastas p ON m.tipo = 'pasta' AND p.tenant_id = m.tenant_id AND p.id = m.id_interno
+LEFT JOIN listas l ON m.tipo = 'lista' AND l.tenant_id = m.tenant_id AND l.id = m.id_interno
+WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = @tipo AND m.id_externo = ANY(@ids_externos::text[])
+  AND coalesce(e.nome, p.nome, l.nome) IS NOT NULL;
+
+-- name: FecharEspacoImportado :many
+-- O espaço já importado que ficou privado no ClickUp e está bloqueado: fecha no NM, sem atualizar mais nada (cenário 6).
+UPDATE espacos SET privado = true, atualizado_em = now()
+WHERE espacos.tenant_id = @tenant_id AND espacos.id = (SELECT m.id_interno FROM importacoes_mapa m
+    WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'espaco' AND m.id_externo = @id_externo)
+RETURNING id;
 
 -- name: GravarMapa :exec
 -- Upsert em lote (ids_externos[i] → ids_internos[i]), para os tipos sem Importar* própria: status, opcao, anexo.

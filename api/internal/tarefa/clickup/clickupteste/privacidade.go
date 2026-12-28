@@ -1,0 +1,119 @@
+package clickupteste
+
+import (
+	"encoding/json"
+	"io/fs"
+	"net/http"
+	"strings"
+)
+
+// acesso é a resposta forçada de /acls de um item: o corpo ou, com status, a recusa.
+type acesso struct {
+	corpo  string
+	status int
+}
+
+const corpoAberto = `{"data":{"private":false}}`
+
+func (s *Servidor) responderAcesso(tipo, id string, a acesso) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.acessos == nil {
+		s.acessos = map[string]acesso{}
+	}
+	s.acessos[tipo+"/"+id] = a
+}
+
+// Privar marca o item (clickup.TipoPasta, TipoLista ou TipoTarefa) como privado daqui para a frente.
+func (s *Servidor) Privar(tipo, id string) {
+	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{"private":true}}`})
+}
+
+// Abrir volta o item ao padrão, que é não ser privado.
+func (s *Servidor) Abrir(tipo, id string) { s.responderAcesso(tipo, id, acesso{corpo: corpoAberto}) }
+
+// SoODeCimaPrivado responde como o item aberto dentro de um privado.
+func (s *Servidor) SoODeCimaPrivado(tipo, id string) {
+	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{"private":false,"parent_private":true}}`})
+}
+
+// SemCampoPrivado responde sem o campo private, que é opcional na API.
+func (s *Servidor) SemCampoPrivado(tipo, id string) {
+	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{"parent_private":false}}`})
+}
+
+// RecusarAcesso responde com o status (403, 404, 503...) à pergunta de privacidade do item.
+func (s *Servidor) RecusarAcesso(tipo, id string, status int) {
+	s.responderAcesso(tipo, id, acesso{status: status})
+}
+
+// acls responde GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls.
+func (s *Servidor) acls(w http.ResponseWriter, r *http.Request) {
+	if s.recusou(w, r) {
+		return
+	}
+	s.mu.Lock()
+	a, ok := s.acessos[r.PathValue("tipo")+"/"+r.PathValue("id")]
+	s.mu.Unlock()
+	if !ok {
+		a.corpo = corpoAberto
+	}
+	if a.status != 0 {
+		escreverFalha(w, falha{status: a.status})
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	_, _ = w.Write([]byte(a.corpo))
+}
+
+// lugarDasListas é a pasta e o espaço das listas das fixtures, para a tarefa que não os traz.
+var lugarDasListas = map[string][2]string{ListaID: {PastaID, EspacoID}, ListaSemPasta: {"", EspacoID}, ListaDoEspacoDois: {"", EspacoDois}}
+
+// tarefa responde GET /api/v2/task/{id}: procura nas páginas de tarefas, com as mudanças de Trocar.
+func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
+	if s.recusou(w, r) {
+		return
+	}
+	for lista, lugar := range lugarDasListas {
+		for _, pagina := range []string{"0", "1"} {
+			nome := "tasks_" + lista + "_" + pagina + ".json"
+			corpo, err := fs.ReadFile(fixtures, "fixtures/"+nome)
+			if err != nil {
+				continue
+			}
+			var p struct {
+				Tasks []map[string]any `json:"tasks"`
+			}
+			if err := json.Unmarshal(s.trocar(nome, corpo), &p); err != nil {
+				panic(err)
+			}
+			for _, t := range p.Tasks {
+				if t["id"] != r.PathValue("id") {
+					continue
+				}
+				t["list"], t["space"] = map[string]any{"id": lista}, map[string]any{"id": lugar[1]}
+				t["folder"] = map[string]any{"id": "hidden-" + lista, "hidden": true}
+				if lugar[0] != "" {
+					t["folder"] = map[string]any{"id": lugar[0], "hidden": false}
+				}
+				w.Header().Set("Content-Type", "application/json")
+				saida, _ := json.Marshal(t)
+				_, _ = w.Write([]byte(strings.ReplaceAll(string(saida), "{{BASE}}", s.URL)))
+				return
+			}
+		}
+	}
+	escreverFalha(w, falha{status: http.StatusNotFound})
+}
+
+// recusou devolve a falha enfileirada ou a do token errado.
+func (s *Servidor) recusou(w http.ResponseWriter, r *http.Request) bool {
+	if s.proximaFalha(w) {
+		return true
+	}
+	if r.Header.Get("Authorization") != Token {
+		escreverFalha(w, falha{status: http.StatusUnauthorized})
+		return true
+	}
+	return false
+}

@@ -58,6 +58,8 @@ type Servidor struct {
 	trocas map[string][]troca
 	// mudadasDesde anota o date_updated_gt de cada pedido a /list/{id}/task
 	mudadasDesde []string
+	// acessos são as respostas de /acls por "tipo/id" (Privar, SemCampoPrivado...); sem uma, o item não é privado
+	acessos map[string]acesso
 }
 
 // Novo sobe o servidor falso com TLS (o cliente só baixa anexo por https) e o fecha no fim do teste.
@@ -66,6 +68,8 @@ func Novo(t testing.TB) *Servidor {
 	s := &Servidor{restantes: -1}
 	rotas := http.NewServeMux()
 	rotas.HandleFunc("GET /api/v2/", s.api)
+	rotas.HandleFunc("GET /api/v2/task/{id}", s.tarefa)
+	rotas.HandleFunc("GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls", s.acls)
 	rotas.HandleFunc("GET /anexos/procuracao.pdf", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/pdf")
 		_, _ = w.Write([]byte(ConteudoAnexo))
@@ -162,11 +166,7 @@ func escreverFalha(w http.ResponseWriter, f falha) {
 }
 
 func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
-	if s.proximaFalha(w) {
-		return
-	}
-	if r.Header.Get("Authorization") != Token {
-		escreverFalha(w, falha{status: http.StatusUnauthorized})
+	if s.recusou(w, r) {
 		return
 	}
 	if rotaTempo(strings.TrimPrefix(r.URL.Path, "/api/v2")) {

@@ -113,6 +113,13 @@ func (c *Cliente) Tarefas(ctx context.Context, listaID string, pagina int, mudad
 	return r.Tasks, r.LastPage, nil
 }
 
+// Tarefa lê uma tarefa pelo id, com o lugar e a tarefa de cima (developer.clickup.com/reference/gettask).
+func (c *Cliente) Tarefa(ctx context.Context, id string) (Tarefa, error) {
+	var t Tarefa
+	err := c.obter(ctx, "/task/"+url.PathEscape(id), nil, &t)
+	return t, err
+}
+
 // Comentarios lê todos os comentários da tarefa, do mais novo ao mais antigo, paginando por start e start_id.
 func (c *Cliente) Comentarios(ctx context.Context, tarefaID string) ([]Comentario, error) {
 	caminho := "/task/" + url.PathEscape(tarefaID) + "/comment"

@@ -71,7 +71,7 @@ func TestEspacoPublicoNasceFechadoENuncaAbre(t *testing.T) {
 	it.s.ComDoisEspacos()
 	eq := equipeDoClickUp(t, it)
 	_, r := it.rodarAteOFim(t)
-	conferirEspaco(t, it, clickupteste.EspacoID, true, eq.ana, eq.bruno)
+	conferirEspaco(t, it, clickupteste.EspacoID, true, it.e.usuario, eq.ana, eq.bruno)
 	espaco := conferirEspaco(t, it, clickupteste.EspacoDois, true, eq.ana, eq.bruno)
 	if !it.ve(t, eq.ana, espaco) || it.ve(t, eq.carla, espaco) {
 		t.Fatal("o espaço público do ClickUp devia aparecer para a Ana e não para a convidada")
@@ -104,7 +104,7 @@ func TestMembroPostoAMaoFicaEQuemSaiuDoClickUpSai(t *testing.T) {
 	it.s.Trocar("team.json", `"role":3`, `"role":4`) // o Bruno vira convidado: não vê mais o espaço público
 	it.deNovo(t)
 	conferirEspaco(t, it, clickupteste.EspacoDois, true, eq.ana, eq.carla)
-	conferirEspaco(t, it, clickupteste.EspacoID, true, eq.ana, eq.bruno)
+	conferirEspaco(t, it, clickupteste.EspacoID, true, it.e.usuario, eq.ana, eq.bruno)
 
 	// a Carla ganha e perde o acesso no ClickUp: como já era membro à mão, não é do importador e fica
 	const membros = `"name":"Administrativo","private":false,"color":"#808080","avatar":null,"admin_can_manage":true,"archived":false,"members":[`

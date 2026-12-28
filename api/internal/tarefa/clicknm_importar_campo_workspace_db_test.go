@@ -13,16 +13,12 @@ func TestImportarCampoDoWorkspaceViraDoEscritorio(t *testing.T) {
 	it := novaImportacaoTeste(t)
 	it.s.ComDoisEspacos()
 	anaNaEquipe(t, it)
-	if err := it.rodar(t, 1); err != nil {
-		t.Fatal(err)
-	}
+	it.rodarAteOFim(t)
 	conferirCampoDoWorkspace(t, it)
 	campos := it.contar(t, `SELECT count(*) FROM campos WHERE tenant_id = $1`)
 
 	it.retomar(t)
-	if err := it.rodar(t, 1); err != nil {
-		t.Fatal(err)
-	}
+	it.rodarAteOFim(t)
 	conferirCampoDoWorkspace(t, it)
 	if n := it.contar(t, `SELECT count(*) FROM campos WHERE tenant_id = $1`); n != campos {
 		t.Fatalf("segunda rodada: %d campos, antes %d", n, campos)

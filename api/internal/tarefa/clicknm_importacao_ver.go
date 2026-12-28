@@ -29,18 +29,22 @@ type Importacao struct {
 	Motivo          string              `json:"motivo,omitempty"`
 	TemToken        bool                `json:"temToken"`
 	Progresso       progressoImportacao `json:"progresso"`
+	Previa          json.RawMessage     `json:"previa,omitempty"`
 	Relatorio       json.RawMessage     `json:"relatorio,omitempty"`
 	CriadaEm        time.Time           `json:"criadaEm"`
 	IniciadaEm      *time.Time          `json:"iniciadaEm,omitempty"`
 	ConcluidaEm     *time.Time          `json:"concluidaEm,omitempty"`
+	// confirmada diz que a prévia já foi aceita: a rodada grava.
+	confirmada bool
 }
 
-// importacaoDe monta o schema; o progresso vazio (na fila, ainda sem rodar) começa na fase estrutura.
+// importacaoDe monta o schema; o progresso vazio (na fila, ainda sem rodar) começa na prévia ou, confirmada, na estrutura.
 func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	im := Importacao{
 		ID: l.ID.String(), Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, Estado: l.Estado,
 		Motivo: l.Motivo.String, TemToken: l.TemToken, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
 		ConcluidaEm: instante(l.ConcluidaEm), EspacoIDs: l.EspacoIds, SincronizadaAte: instante(l.SincronizadaAte),
+		confirmada: l.Confirmada,
 	}
 	if im.EspacoIDs == nil {
 		im.EspacoIDs = []string{}
@@ -50,7 +54,10 @@ func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	}
 	_ = json.Unmarshal(l.Progresso, &im.Progresso) // o jsonb é gravado só pelo job; inválido mostra vazio
 	if im.Progresso.Fase == "" {
-		im.Progresso.Fase = faseEstrutura
+		im.Progresso.Fase = fasePrevia
+		if im.confirmada {
+			im.Progresso.Fase = faseEstrutura
+		}
 	}
 	if im.Progresso.Tipos == nil {
 		im.Progresso.Tipos = map[string]*contagemImportacao{}
@@ -67,11 +74,14 @@ func buscarImportacao(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID) (I
 	if err != nil {
 		return Importacao{}, fmt.Errorf("buscar importação: %w", err)
 	}
-	return importacaoDe(db.ListarImportacoesRow{
+	im := importacaoDe(db.ListarImportacoesRow{
 		ID: l.ID, Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, TemToken: l.TemToken,
 		Estado: l.Estado, Motivo: l.Motivo, Progresso: l.Progresso, IniciadaEm: l.IniciadaEm, ConcluidaEm: l.ConcluidaEm,
 		CriadaEm: l.CriadaEm, EspacoIds: l.EspacoIds, SincronizadaAte: l.SincronizadaAte,
-	}, l.Relatorio), nil
+		Confirmada: l.Confirmada,
+	}, l.Relatorio)
+	im.Previa = l.Previa
+	return im, nil
 }
 
 func (im Importacoes) listarHTTP(w http.ResponseWriter, r *http.Request) {

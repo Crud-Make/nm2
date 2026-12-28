@@ -38,18 +38,25 @@ func (e *execucao) gravar(ctx context.Context, proximo cursorImportacao, passo f
 				return err
 			}
 		}
+		if err := e.gravarBloqueios(ctx, q); err != nil {
+			return err
+		}
 		return e.gravarEstado(ctx, q, proximo)
 	})
 	if err != nil {
 		return err
 	}
-	e.cursor = proximo
+	e.cursor, e.bloqueios, e.limparBloqueios = proximo, nil, false
 	return nil
 }
 
 func (e *execucao) gravarEstado(ctx context.Context, q *db.Queries, proximo cursorImportacao) error {
 	e.progresso.Fase = proximo.Fase
-	proximo.Impede, proximo.Inteiras = e.relatorio.impede, e.inteiras
+	proximo.Impede, proximo.Inteiras, proximo.Reler = e.relatorio.impede, e.inteiras, e.aReler
+	proximo.Lugares, proximo.Nomes, proximo.Previa = e.lugares, e.nomes, e.previa
+	if proximo.Fase == faseFim {
+		proximo.Inteiras = e.inteirasDaProxima()
+	}
 	cursor, err := json.Marshal(proximo)
 	if err != nil {
 		return fmt.Errorf("cursor da importação: %w", err)

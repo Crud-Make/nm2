@@ -112,6 +112,7 @@ func TestImportarTempoSemDesdeLeDoPiso(t *testing.T) {
 		it.e.tenant, it.id); err != nil {
 		t.Fatal(err)
 	}
+	it.pularPrevia(t)
 	_, r := it.concluida(t)
 	ts := it.temposImportados(t)
 	if len(ts) != 3 || ts[2].externo != "te7" {

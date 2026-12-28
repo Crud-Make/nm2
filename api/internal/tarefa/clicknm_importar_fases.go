@@ -8,10 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Fases do job tarefa.importar_clickup, na ordem (spec 055-K, "Execução"); o nome vai em cursor.fase e progresso.fase.
 const (
+	fasePrevia      = "previa"
 	faseEstrutura   = "estrutura"
 	faseCampos      = "campos"
 	faseTarefas     = "tarefas"
@@ -35,8 +37,10 @@ type faseImportacao struct {
 // cursorImportacao é onde o job retoma: a fase, a última lista do ClickUp concluída (ou a atual, com página) e a página.
 // Desde (ms) é a criação da tarefa mais antiga lida na fase de tarefas, levada adiante até a fase de tempo, onde vira o
 // começo da próxima janela. Na fase de metas, Pastas diz que as pastas de goals já entraram e Meta é o último goal
-// gravado (na ordem do id). Impede e Inteiras vão junto em toda fase (gravarEstado): se já houve falha que segura o marco
-// do incremental, e as listas novas no NM desde ele, lidas inteiras.
+// gravado (na ordem do id). Os do segundo bloco vão junto em toda fase (gravarEstado): Impede, se já houve falha que segura
+// o marco do incremental; Inteiras, as listas que esta rodada lê sem filtro; Reler, as que a próxima deve ler assim;
+// Lugares, as listas desta rodada que podem entrar (nulo = não se sabe, vazio = nenhuma); Nomes, os dos espaços que
+// entram; e Previa, o andamento da prévia.
 type cursorImportacao struct {
 	Fase   string `json:"fase"`
 	Lista  string `json:"lista,omitempty"`
@@ -45,8 +49,12 @@ type cursorImportacao struct {
 	Pastas bool   `json:"pastas,omitempty"`
 	Meta   string `json:"meta,omitempty"`
 
-	Impede   bool     `json:"impede,omitempty"`
-	Inteiras []string `json:"inteiras,omitempty"`
+	Impede   bool              `json:"impede,omitempty"`
+	Inteiras []string          `json:"inteiras,omitempty"`
+	Reler    []string          `json:"reler,omitempty"`
+	Lugares  []lugarClickUp    `json:"lugares"`
+	Nomes    map[string]string `json:"nomes,omitempty"`
+	Previa   *andamentoPrevia  `json:"previa,omitempty"`
 }
 
 // contagemImportacao é o ContagemImportacao do contrato.
@@ -87,6 +95,18 @@ type execucao struct {
 	// inteiras são as listas que entraram no NM depois do marco: a tarefa movida ou desarquivada nelas pode não ter
 	// mudado de data, então são lidas inteiras.
 	inteiras []string
+	// confirmada diz que a pessoa aceitou a prévia; sem isso o job só roda a prévia (spec 102, cenário 11).
+	confirmada bool
+	// lugares, nomes, aReler e previa seguem no cursor (cursorImportacao).
+	lugares []lugarClickUp
+	nomes   map[string]string
+	aReler  []string
+	previa  *andamentoPrevia
+	// bloqueios são os anotados desde o último passo; limparBloqueios apaga antes os da rodada anterior.
+	bloqueios       []db.RegistrarBloqueioParams
+	limparBloqueios bool
+	// conferido é o que o ClickUp já respondeu sobre privacidade nesta execução.
+	conferido conferenciaClickUp
 	// metas são os goals do workspace (soltos e das pastas), lidos uma vez por rodada na fase de metas.
 	metas *metasDoClickUp
 }
@@ -100,6 +120,31 @@ func (e *execucao) mudadasDesde(lista string) time.Time {
 		return time.Time{}
 	}
 	return e.marco
+}
+
+// daRodada diz se a lista do mapa foi vista e liberada nesta rodada; a que só está no mapa de antes não é percorrida.
+func (e *execucao) daRodada(lista string) bool {
+	return e.lugares == nil || slices.ContainsFunc(e.lugares, func(l lugarClickUp) bool { return l.Lista == lista })
+}
+
+// lugarDaLista é onde a lista está no ClickUp.
+func (e *execucao) lugarDaLista(lista string) lugarClickUp {
+	if i := slices.IndexFunc(e.lugares, func(l lugarClickUp) bool { return l.Lista == lista }); i >= 0 {
+		return e.lugares[i]
+	}
+	return lugarClickUp{Lista: lista}
+}
+
+// inteirasDaProxima são as listas que a próxima rodada lê sem filtro: as com item de fora e, com o marco parado, também
+// as desta.
+func (e *execucao) inteirasDaProxima() []string {
+	var ls []string
+	if e.relatorio.impede {
+		ls = slices.Clone(e.inteiras)
+	}
+	ls = append(ls, e.aReler...)
+	slices.Sort(ls)
+	return slices.Compact(ls)
 }
 
 // somarTotal soma ao total do tipo o que a fase acabou de descobrir no ClickUp.

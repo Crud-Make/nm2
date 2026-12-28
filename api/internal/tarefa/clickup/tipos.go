@@ -123,6 +123,7 @@ type Lista struct {
 	SobrescreveStatus bool     `json:"override_statuses"`
 	Status            []Status `json:"statuses"`
 	Arquivada         bool     `json:"archived"`
+	Tarefas           Numero   `json:"task_count"`
 }
 
 // Tag é uma tag de espaço.

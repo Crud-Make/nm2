@@ -179,7 +179,7 @@ func TestRotasImportacaoPorEspaco(t *testing.T) {
 		}
 	}
 	st, c := ri.pedir(t, "gestor", http.MethodPost, base+"/espacos", corpo(clickupteste.Token, "9001", ""))
-	if st != http.StatusOK || strings.TrimSpace(c) != `{"itens":[{"id":"7001","nome":"Jurídico","privado":true}]}` {
+	if st != http.StatusOK || strings.TrimSpace(c) != `{"itens":[{"id":"7001","nome":"Espaço privado","privado":true}]}` {
 		t.Fatalf("espaços = %d %s", st, c)
 	}
 	st, c = ri.pedir(t, "gestorB", http.MethodPost, base, corpo(clickupteste.Token, "9001", ""))

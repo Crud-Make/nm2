@@ -24,40 +24,49 @@ type corpoErro struct {
 	Ecode string `json:"ECODE"`
 }
 
-// obter faz um GET na API, respeitando o limitador, e decodifica o JSON em destino.
+// obter faz um GET na API v2 e decodifica o JSON em destino.
 func (c *Cliente) obter(ctx context.Context, caminho string, consulta url.Values, destino any) error {
-	if err := c.esperarVez(ctx); err != nil {
+	corpo, _, err := c.pedir(ctx, c.base, caminho, consulta)
+	if err != nil {
 		return err
-	}
-	ctx, cancelar := context.WithTimeout(ctx, timeoutPedido)
-	defer cancelar()
-	endereco := c.base + caminho
-	if len(consulta) > 0 {
-		endereco += "?" + consulta.Encode()
-	}
-	pedido, err := http.NewRequestWithContext(ctx, http.MethodGet, endereco, nil)
-	if err != nil {
-		return fmt.Errorf("clickup: montar pedido %s: %w", caminho, err)
-	}
-	pedido.Header.Set("Authorization", c.token)
-	pedido.Header.Set("Accept", "application/json")
-	resposta, err := c.http.Do(pedido)
-	if err != nil {
-		return fmt.Errorf("clickup: GET %s: %w", caminho, semURL(err))
-	}
-	defer func() { _ = resposta.Body.Close() }()
-	c.lerCabecalhosDeLimite(resposta.Header)
-	corpo, err := io.ReadAll(io.LimitReader(resposta.Body, maxJSON))
-	if err != nil {
-		return fmt.Errorf("clickup: ler %s: %w", caminho, errors.Join(ErrForaDoAr, err))
-	}
-	if err := c.classificar(resposta, corpo); err != nil {
-		return fmt.Errorf("clickup: GET %s: %w", caminho, err)
 	}
 	if err := json.Unmarshal(corpo, destino); err != nil {
 		return fmt.Errorf("clickup: decodificar %s: %w", caminho, err)
 	}
 	return nil
+}
+
+// pedir faz um GET em base+caminho, respeitando o limitador, e devolve o corpo e o status (0 = sem resposta).
+func (c *Cliente) pedir(ctx context.Context, base, caminho string, consulta url.Values) ([]byte, int, error) {
+	if err := c.esperarVez(ctx); err != nil {
+		return nil, 0, err
+	}
+	ctx, cancelar := context.WithTimeout(ctx, timeoutPedido)
+	defer cancelar()
+	endereco := base + caminho
+	if len(consulta) > 0 {
+		endereco += "?" + consulta.Encode()
+	}
+	pedido, err := http.NewRequestWithContext(ctx, http.MethodGet, endereco, nil)
+	if err != nil {
+		return nil, 0, fmt.Errorf("clickup: montar pedido %s: %w", caminho, err)
+	}
+	pedido.Header.Set("Authorization", c.token)
+	pedido.Header.Set("Accept", "application/json")
+	resposta, err := c.http.Do(pedido)
+	if err != nil {
+		return nil, 0, fmt.Errorf("clickup: GET %s: %w", caminho, semURL(err))
+	}
+	defer func() { _ = resposta.Body.Close() }()
+	c.lerCabecalhosDeLimite(resposta.Header)
+	corpo, err := io.ReadAll(io.LimitReader(resposta.Body, maxJSON))
+	if err != nil {
+		return nil, 0, fmt.Errorf("clickup: ler %s: %w", caminho, errors.Join(ErrForaDoAr, err))
+	}
+	if err := c.classificar(resposta, corpo); err != nil {
+		return nil, resposta.StatusCode, fmt.Errorf("clickup: GET %s: %w", caminho, err)
+	}
+	return corpo, resposta.StatusCode, nil
 }
 
 // semURL troca a falha de rede por ErrForaDoAr, mantendo o contexto cancelado visível.
