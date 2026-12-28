@@ -91,6 +91,7 @@
   incremental usa. Na dúvida, "Reler tudo". Conferir com o token real antes de confiar só no incremental.
 - Espaço importado antes da 0245 que nasceu aberto continua aberto: não dá para saber se foi o gestor que o abriu.
 - Membro que o gestor tirar à mão volta na próxima rodada se ainda tiver acesso no ClickUp.
+- Fechar no NM um espaço que já esteve aberto não tira da pasta do cliente o anexo e o Doc que já foram levados.
 
 ## Agente integrado
 
