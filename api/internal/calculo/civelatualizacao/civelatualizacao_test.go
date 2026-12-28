@@ -180,3 +180,28 @@ func TestTransicaoDaLei(t *testing.T) {
 		}
 	}
 }
+
+// CPC 523, §2º: só o pagamento feito no prazo (até 24/04/2025) reduz a base da multa e dos honorários.
+func TestPagamentoForaDoPrazoDo523(t *testing.T) {
+	inpc := leitorFalso{motor.SerieINPC: {"2025-04": "1", "2025-05": "1"}}
+	casos := []struct{ nome, data, valor, correcao, final, subtotal, multa string }{
+		{"no último dia do prazo", "2025-04-24", "90000", "nenhuma", "2025-04-25", "10000.00", "1000.00"},
+		// caso da revisão de 26/12/2026: multa e honorários saíam 1.000 + 1.000, R$ 18.000 a menos para o credor
+		{"um dia depois do prazo", "2025-04-25", "90000", "nenhuma", "2025-04-25", "10000.00", "10000.00"},
+		{"acima do débito", "2025-04-25", "150000", "nenhuma", "2025-04-25", "0.00", "10000.00"},
+		// 10.000 × 1,0201 em aberto + 90.000 × 1,0201 pagos fora do prazo
+		{"corrigido desde o pagamento", "2025-04-25", "90000", "inpc", "2025-06-01", "10201.00", "10201.00"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			r := calcular(t, inpc, formularioCom(map[string]any{"regime": "titulo", "correcaoTitulo": c.correcao,
+				"jurosTitulo": "mensal", "jurosMensal": "0", "natureza": "contratual_liquida", "dataFinal": c.final,
+				"multa523": true, "dataIntimacao": "2025-04-01", "pagamentos": []map[string]any{{"data": c.data, "valor": c.valor}},
+				"parcelas": []map[string]any{{"valor": "100000", "dataBase": "2025-04-24"}}}))
+			if s, m, h := resumo(t, r, "subtotal"), resumo(t, r, "multa523"), resumo(t, r, "honorarios523"); s != c.subtotal ||
+				m != c.multa || h != c.multa {
+				t.Errorf("subtotal %s, multa %s, honorários %s; quer %s, %s, %s", s, m, h, c.subtotal, c.multa, c.multa)
+			}
+		})
+	}
+}

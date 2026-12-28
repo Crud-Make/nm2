@@ -44,8 +44,9 @@ func fonteDoTermo(p pedido) string {
 	case continuado:
 		return fonte119 + "; " + fonte111 + ", I"
 	case contraMenor:
-		return fonte111 + ", V (Lei 14.344/2022, fatos desde 09/07/2022); \"proposta a ação\" lido como o oferecimento " +
-			"da denúncia ou queixa (escolha do advogado) ou, sem ele, o recebimento"
+		lei, desde := leiDosDezoito(p)
+		return fonte111 + ", V (" + lei + ", fatos desde " + dataBR(desde) + "); \"proposta a ação\" lido como o " +
+			"oferecimento da denúncia ou queixa (escolha do advogado) ou, sem ele, o recebimento"
 	}
 	return fonte111 + ", I"
 }

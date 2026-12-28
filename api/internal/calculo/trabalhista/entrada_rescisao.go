@@ -7,7 +7,8 @@ import (
 
 // lerRescisao valida o que já foi pago e as escolhas das verbas rescisórias (§1.1, §1.2 e §8, itens 4 a 7).
 func lerRescisao(f formulario, c verba.Contrato) (rescisao.Entrada, error) {
-	e := rescisao.Entrada{DiferencasFGTS: f.PedidoDiferencasFGTS, Multa467: f.PedidoMulta467}
+	e := rescisao.Entrada{DiferencasFGTS: f.PedidoDiferencasFGTS, Multa467: f.PedidoMulta467,
+		PrescricaoQuinquenal: verdade(f.PrescricaoQuinquenal, true)}
 	var err error
 	if e.Ferias, err = lerFerias(f, c); err != nil {
 		return e, err

@@ -106,7 +106,7 @@ func gastarConvite(ctx context.Context, q *db.Queries, hash []byte, senhaHash, i
 		return fmt.Errorf("criar usuário do convite: %w", err)
 	}
 	_, err = q.CriarSessao(ctx, db.CriarSessaoParams{
-		TenantID: conv.TenantID, UsuarioID: c.usuarioID, TokenHash: sessao.HashToken(c.token), Ip: ip,
+		TenantID: conv.TenantID, UsuarioID: c.usuarioID, SenhaHash: senhaHash, TokenHash: sessao.HashToken(c.token), Ip: ip,
 	})
 	if err != nil {
 		return fmt.Errorf("criar sessão do convite: %w", err)

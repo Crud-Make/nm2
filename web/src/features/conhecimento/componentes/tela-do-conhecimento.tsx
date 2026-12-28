@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMateriais, type Material } from "../api/conhecimento";
 import { COLUNAS, LinhaDoMaterial } from "./linha-do-material";
@@ -32,19 +32,16 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
       <Secao titulo="Materiais">
         <div className="space-y-3">
           {!admin && (
-            <p className="text-sm text-muted-foreground">
-              Só um admin inclui ou muda material.
-            </p>
+            <p className="text-sm text-muted-foreground">Só um admin inclui ou muda material.</p>
           )}
-          {admin && !criando && (
-            <Button onClick={() => setCriando(true)}>Novo material</Button>
-          )}
+          {admin && !criando && <Button onClick={() => setCriando(true)}>Novo material</Button>}
           {criando && <NovoMaterial aoFechar={() => setCriando(false)} />}
+          <AvisoDeFalha consulta={consulta} />
           {consulta.isPending ? (
             <Carregando rotulo="Lendo os materiais">
               <Esqueleto className="h-40 w-full" />
             </Carregando>
-          ) : consulta.isError ? (
+          ) : consulta.isLoadingError ? (
             <EstadoErro
               mensagem="Não foi possível ler os materiais do escritório."
               aoTentar={() => void consulta.refetch()}
@@ -74,21 +71,11 @@ function Secao({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-function Lista({
-  materiais,
-  admin,
-}: {
-  materiais: Material[];
-  admin: boolean;
-}) {
+function Lista({ materiais, admin }: { materiais: Material[]; admin: boolean }) {
   const [aberta, setAberta] = useState(false);
   return (
     <div className="space-y-3">
-      <Button
-        variante="contorno"
-        aria-expanded={aberta}
-        onClick={() => setAberta((a) => !a)}
-      >
+      <Button variante="contorno" aria-expanded={aberta} onClick={() => setAberta((a) => !a)}>
         {aberta ? "Esconder materiais" : `Ver materiais (${materiais.length})`}
       </Button>
       {aberta && (

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"math/big"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/calculo/trabalhista/verba"
 )
 
 const fonteFerias = "CLT arts. 130, 137, 146 e 147; CF art. 7º XVII"
@@ -17,21 +19,24 @@ type aquisitivo struct {
 
 // ferias lança as vencidas (simples ou em dobro), as proporcionais e o 1/3 (trabalhista.md §2.2 D).
 func (k *calculo) ferias() {
-	base, semInfo := new(big.Rat), 0
+	base, prescritas, semInfo := new(big.Rat), new(big.Rat), 0
+	var prescricao time.Time // do último período prescrito
 	for _, a := range k.aquisitivos() {
-		var v *big.Rat
 		if a.fim.After(k.projetada) {
-			v = k.proporcionais(a)
-		} else {
-			v = k.vencidas(a)
-			if !a.informado {
-				semInfo++
-			}
+			base.Add(base, k.proporcionais(a))
+			continue
 		}
-		base.Add(base, v)
+		if !a.informado {
+			semInfo++
+		}
+		soma := base
+		if k.c.QuinquenalVencida(k.prescricaoDe(a)) {
+			soma, prescricao = prescritas, k.prescricaoDe(a)
+		}
+		soma.Add(soma, k.vencidas(a))
 	}
-	k.rescisoria(RubricaTercoFerias, "1/3 constitucional sobre as férias", "1/3", vezes(base, fracao(1, 3)),
-		indenizatoria, "CF art. 7º XVII")
+	k.terco("1/3 constitucional sobre as férias", base, time.Time{})
+	k.terco("1/3 constitucional sobre as férias prescritas", prescritas, prescricao)
 	k.criterio("ferias", "Férias", "dias pelo art. 130; em dobro se o concessivo acabou antes da dispensa sem gozo; "+
 		"proporcionais: 1/12 por mês do aquisitivo ou fração acima de 14 dias, até a data projetada", fonteFerias,
 		true, false)
@@ -41,6 +46,25 @@ func (k *calculo) ferias() {
 			true, true)
 	}
 }
+
+// terco lança o 1/3 das férias; o das prescritas vai à parte e prescreve com elas.
+func (k *calculo) terco(descricao string, base *big.Rat, prescricao time.Time) {
+	k.parcela(verba.Parcela{Rubrica: RubricaTercoFerias, Descricao: descricao, Competencia: competencia(k.c.Dispensa),
+		Vencimento: k.vencimento, Prescricao: prescricao, Quantidade: "1/3", Valor: vezes(base, fracao(1, 3)),
+		Fundamento: "CF art. 7º XVII"}, indenizatoria)
+}
+
+// prescricaoDe é de quando conta a prescrição das férias do período: do fim do concessivo ou, se acabou antes, do
+// contrato (CLT art. 149).
+func (k *calculo) prescricaoDe(a aquisitivo) time.Time {
+	if c := a.concessivo(); c.Before(k.projetada) {
+		return c
+	}
+	return k.projetada
+}
+
+// concessivo é o último dia dos 12 meses seguintes ao aquisitivo (CLT art. 134).
+func (a aquisitivo) concessivo() time.Time { return maisMeses(a.inicio, 24).AddDate(0, 0, -1) }
 
 // aquisitivos lista os períodos do contrato até a data projetada.
 func (k *calculo) aquisitivos() []aquisitivo {
@@ -65,11 +89,12 @@ func (k *calculo) vencidas(a aquisitivo) *big.Rat {
 	}
 	dias := diasDeDireito(a.info.Faltas)
 	v, qtd := porDia(k.salario, dias), fmt.Sprintf("%d dias", dias)
-	concessivo := maisMeses(a.inicio, 24).AddDate(0, 0, -1)
-	if !a.info.Gozadas && concessivo.Before(dia(k.c.Dispensa)) {
+	if !a.info.Gozadas && a.concessivo().Before(dia(k.c.Dispensa)) {
 		v, qtd = vezes(v, rat(2)), qtd+" em dobro"
 	}
-	k.rescisoria(RubricaFeriasVencidas, "Férias vencidas "+periodo(a), qtd, v, indenizatoria, fonteFerias)
+	k.parcela(verba.Parcela{Rubrica: RubricaFeriasVencidas, Descricao: "Férias vencidas " + periodo(a),
+		Competencia: competencia(k.c.Dispensa), Vencimento: k.vencimento, Prescricao: k.prescricaoDe(a), Quantidade: qtd,
+		Valor: v, Fundamento: fonteFerias}, indenizatoria)
 	return v
 }
 

@@ -1,14 +1,16 @@
 package usuario
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
 	"time"
 	"unicode/utf8"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
@@ -121,14 +123,15 @@ func (m *Modulo) trocarNomeEscritorio(w http.ResponseWriter, r *http.Request) {
 // errSenhaAtual é a mesma resposta para senha atual errada, sem dizer mais nada.
 var errSenhaAtual = errors.New("senha atual incorreta")
 
-// trocarSenha confere a atual com o mesmo argon2 do login (e o mesmo custo quando erra) e grava o hash novo.
+// trocarSenha confere a atual com o mesmo argon2 do login (e o mesmo custo quando erra), grava o hash novo e encerra as
+// outras sessões da pessoa (spec 002, item 14).
 func (m *Modulo) trocarSenha(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
 	var p struct{ SenhaAtual, SenhaNova string }
 	if !lerJSON(w, r, &p) {
 		return
 	}
-	err := m.conferirSenhaAtual(r, quem.TenantID, quem.UsuarioID, p.SenhaAtual, p.SenhaNova)
+	err := m.gravarSenhaNova(r.Context(), quem, p.SenhaAtual, p.SenhaNova)
 	switch {
 	case errors.Is(err, errSenhaAtual):
 		sessao.Problema(w, http.StatusUnprocessableEntity, errSenhaAtual.Error())
@@ -141,15 +144,13 @@ func (m *Modulo) trocarSenha(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (m *Modulo) conferirSenhaAtual(r *http.Request, tenant, usuario pgtype.UUID, atual, nova string) error {
-	q := db.New(m.pool)
-	u, err := q.SenhaDoUsuario(r.Context(), db.SenhaDoUsuarioParams{TenantID: tenant, ID: usuario})
+// gravarSenhaNova grava a senha e encerra as outras sessões na mesma transação: ou valem as duas, ou nenhuma.
+func (m *Modulo) gravarSenhaNova(ctx context.Context, quem sessao.Identidade, atual, nova string) error {
+	u, err := db.New(m.pool).SenhaDoUsuario(ctx, db.SenhaDoUsuarioParams{TenantID: quem.TenantID, ID: quem.UsuarioID})
 	if err != nil {
-		return err
+		return fmt.Errorf("ler senha: %w", err)
 	}
-	m.argon <- struct{}{}
-	certa, err := m.conferir(u.SenhaHash, atual)
-	<-m.argon
+	certa, err := m.conferirLimitado(ctx, u.SenhaHash, atual)
 	if err != nil {
 		return err
 	}
@@ -159,8 +160,25 @@ func (m *Modulo) conferirSenhaAtual(r *http.Request, tenant, usuario pgtype.UUID
 	if senhaFraca(nova, normalizarEmail(u.Email)) {
 		return ErrSenhaFraca
 	}
-	_, err = q.TrocarSenha(r.Context(), db.TrocarSenhaParams{SenhaHash: gerarHash(nova), TenantID: tenant, ID: usuario})
-	return err
+	hash, err := m.gerarHashLimitado(ctx, nova)
+	if err != nil {
+		return err
+	}
+	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		n, err := q.TrocarSenha(ctx, db.TrocarSenhaParams{SenhaHash: hash, TenantID: quem.TenantID, ID: quem.UsuarioID, SenhaConferida: u.SenhaHash})
+		if err != nil {
+			return fmt.Errorf("gravar senha: %w", err)
+		}
+		if n == 0 {
+			return errSenhaAtual // outra troca gravou enquanto esta era conferida
+		}
+		err = q.RevogarOutrasSessoes(ctx, db.RevogarOutrasSessoesParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID, Atual: quem.SessaoID})
+		if err != nil {
+			return fmt.Errorf("encerrar as outras sessões: %w", err)
+		}
+		return nil
+	})
 }
 
 func falharConfig(w http.ResponseWriter, r *http.Request, onde string, err error) {

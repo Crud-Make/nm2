@@ -22,22 +22,24 @@ function useSujo(editor: Editor) {
 function useEnvio(
   minutaId: string,
   editor: Editor,
-  aoSalvar: (versao: number) => void,
+  aoSalvar: (versao: number, mudouDepois: boolean) => void,
 ) {
   const [salvoEm, setSalvoEm] = useState<Date | null>(null);
   const [conflito, setConflito] = useState(false);
   const salvar = useSalvarConteudo(minutaId);
-  const enviar = (versaoBase: number) =>
+  const enviar = (versaoBase: number) => {
+    const enviado = editor.state.doc;
     salvar.mutate(
       { conteudo: editor.getJSON(), versaoBase },
       {
         onSuccess: (nova) => {
           setSalvoEm(new Date());
-          aoSalvar(nova.versaoAtual);
+          aoSalvar(nova.versaoAtual, !editor.state.doc.eq(enviado));
         },
         onError: (erro) => setConflito(ehStatus(erro, 409)),
       },
     );
+  };
   const limpar = () => {
     setConflito(false);
     salvar.reset();
@@ -56,17 +58,19 @@ function useEnvio(
 export function useSalvar(minuta: Minuta, editor: Editor) {
   const [versaoBase, setVersaoBase] = useState(minuta.versaoAtual);
   const [sujo, setSujo] = useSujo(editor);
-  const envio = useEnvio(minuta.id, editor, (versao) => {
+  // o que foi escrito enquanto salvava ainda não está na versão nova
+  const envio = useEnvio(minuta.id, editor, (versao, mudouDepois) => {
     setVersaoBase(versao);
-    setSujo(false);
+    setSujo(mudouDepois);
   });
   const leitura = useMinuta(minuta.id);
 
   // com `trocarTexto`, a versão nova do servidor (alteração aceita, citações conferidas) vai para a tela;
   // sem, o texto local fica e só a base muda (409 ao salvar)
   async function rebasear(trocarTexto: boolean) {
-    const { data } = await leitura.refetch();
-    if (data === undefined) return;
+    const { data, isSuccess } = await leitura.refetch();
+    // na falha, `data` é a versão velha do cache
+    if (!isSuccess) return;
     if (trocarTexto) {
       editor.commands.setContent(data.conteudo ?? "", { emitUpdate: false });
       setSujo(false);

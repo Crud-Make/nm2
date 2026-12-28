@@ -181,23 +181,24 @@ func (q *Queries) BaixarParcela(ctx context.Context, arg BaixarParcelaParams) (p
 
 const baixarParcelaDoComprovante = `-- name: BaixarParcelaDoComprovante :one
 UPDATE parcelas_honorario
-SET situacao = 'paga', pago_em = COALESCE($1::date::timestamptz, now()), baixado_por = $2
+SET situacao = 'paga', baixado_por = $1,
+    pago_em = COALESCE($2::date::timestamp AT TIME ZONE 'America/Sao_Paulo', now())
 WHERE tenant_id = $3 AND id = $4 AND situacao = 'aberta'
 RETURNING pago_em
 `
 
 type BaixarParcelaDoComprovanteParams struct {
-	PagoEm     pgtype.Date
 	BaixadoPor pgtype.UUID
+	PagoEm     pgtype.Date
 	TenantID   pgtype.UUID
 	ID         pgtype.UUID
 }
 
-// Item 26: a baixa vale pela data do comprovante (ou agora, se ilegível); só a parcela aberta.
+// Item 26: a baixa vale pelo dia do comprovante em São Paulo (ou agora, se ilegível); só a parcela aberta.
 func (q *Queries) BaixarParcelaDoComprovante(ctx context.Context, arg BaixarParcelaDoComprovanteParams) (pgtype.Timestamptz, error) {
 	row := q.db.QueryRow(ctx, baixarParcelaDoComprovante,
-		arg.PagoEm,
 		arg.BaixadoPor,
+		arg.PagoEm,
 		arg.TenantID,
 		arg.ID,
 	)
@@ -736,9 +737,14 @@ SELECT c.id, c.contato_id, COALESCE(ct.nome, '')::text AS contato_nome, c.mensag
        c.decidido_em, c.recebido_em,
        s.id AS sugerida_id, s.honorario_id AS sugerida_honorario_id, COALESCE(s.descricao, '')::text AS sugerida_descricao,
        COALESCE(s.numero, 0)::integer AS sugerida_numero, COALESCE(s.valor_centavos, 0)::bigint AS sugerida_valor_centavos, s.vencimento AS sugerida_vencimento,
-       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual
+       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual,
+       r.id AS rep_id, r.decidido_em AS rep_decidido_em, COALESCE(r.cliente, '')::text AS rep_cliente,
+       COALESCE(r.mesma_imagem, false)::boolean AS rep_mesma_imagem, r.parcela_id AS rep_parcela_id,
+       r.honorario_id AS rep_honorario_id, COALESCE(r.descricao, '')::text AS rep_descricao, COALESCE(r.numero, 0)::integer AS rep_numero,
+       COALESCE(r.parcela_centavos, 0)::bigint AS rep_parcela_centavos, r.vencimento AS rep_vencimento
 FROM comprovantes c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN midias md ON md.tenant_id = c.tenant_id AND md.id = c.midia_id
 LEFT JOIN LATERAL (
     SELECT p.id, p.honorario_id, h.descricao, p.numero, p.valor_centavos, p.vencimento,
            p.valor_centavos = c.valor_centavos AS valor_igual
@@ -748,7 +754,25 @@ LEFT JOIN LATERAL (
     ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
     LIMIT 1
 ) s ON c.situacao = 'novo'
-WHERE c.tenant_id = $1 AND c.situacao = $2
+LEFT JOIN LATERAL (
+    SELECT o.id, o.decidido_em, oct.nome AS cliente, (omd.sha256 = md.sha256) IS TRUE AS mesma_imagem,
+           op.id AS parcela_id, op.honorario_id, oh.descricao, op.numero, op.valor_centavos AS parcela_centavos, op.vencimento
+    FROM comprovantes o
+    JOIN contatos oct ON oct.tenant_id = o.tenant_id AND oct.id = o.contato_id
+    LEFT JOIN midias omd ON omd.tenant_id = o.tenant_id AND omd.id = o.midia_id
+    LEFT JOIN parcelas_honorario op ON op.tenant_id = o.tenant_id AND op.id = o.parcela_id
+    LEFT JOIN honorarios oh ON oh.tenant_id = op.tenant_id AND oh.id = op.honorario_id
+    WHERE o.tenant_id = c.tenant_id AND o.situacao = 'confirmado'
+      AND (omd.sha256 = md.sha256
+           OR ((o.contato_id = c.contato_id OR lower(o.pagador) = lower(c.pagador))
+               AND (o.valor_centavos = c.valor_centavos) IS NOT FALSE
+               AND CASE WHEN o.pago_em IS NULL AND c.pago_em IS NOT NULL
+                        THEN c.pago_em <= (o.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date
+                        ELSE (o.pago_em = c.pago_em) IS NOT FALSE END))
+    ORDER BY mesma_imagem DESC, o.decidido_em DESC
+    LIMIT 1
+) r ON c.situacao = 'novo'
+WHERE c.tenant_id = $1 AND c.situacao = $2 AND ($3::uuid IS NULL OR c.id = $3)
 ORDER BY c.recebido_em DESC, c.id DESC
 LIMIT 100
 `
@@ -756,6 +780,7 @@ LIMIT 100
 type ListarComprovantesParams struct {
 	TenantID pgtype.UUID
 	Situacao string
+	ID       pgtype.UUID
 }
 
 type ListarComprovantesRow struct {
@@ -781,12 +806,26 @@ type ListarComprovantesRow struct {
 	SugeridaValorCentavos int64
 	SugeridaVencimento    pgtype.Date
 	SugeridaValorIgual    bool
+	RepID                 pgtype.UUID
+	RepDecididoEm         pgtype.Timestamptz
+	RepCliente            string
+	RepMesmaImagem        bool
+	RepParcelaID          pgtype.UUID
+	RepHonorarioID        pgtype.UUID
+	RepDescricao          string
+	RepNumero             int32
+	RepParcelaCentavos    int64
+	RepVencimento         pgtype.Date
 }
 
 // Item 25: a sugestão é recalculada na leitura (o comprovante costuma chegar antes do honorário): a parcela aberta do
 // mesmo contato com valor igual em centavos; senão a mais antiga em aberto. Até 100, do mais recente.
+// Item 26a: rep_* é o comprovante já confirmado que pode ser do mesmo pagamento: a mesma imagem, ou o mesmo contato ou
+// pagador com valor e data que não se contradizem (ilegível não contradiz; chegou antes do dia do pagamento, é outro).
+// O confirmar lê daqui pelo id: a tela e a baixa seguem a mesma conta.
+// shortcut: compara com todos os confirmados do escritório; passou de alguns milhares, índice por contato e por sha256.
 func (q *Queries) ListarComprovantes(ctx context.Context, arg ListarComprovantesParams) ([]ListarComprovantesRow, error) {
-	rows, err := q.db.Query(ctx, listarComprovantes, arg.TenantID, arg.Situacao)
+	rows, err := q.db.Query(ctx, listarComprovantes, arg.TenantID, arg.Situacao, arg.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -817,6 +856,16 @@ func (q *Queries) ListarComprovantes(ctx context.Context, arg ListarComprovantes
 			&i.SugeridaValorCentavos,
 			&i.SugeridaVencimento,
 			&i.SugeridaValorIgual,
+			&i.RepID,
+			&i.RepDecididoEm,
+			&i.RepCliente,
+			&i.RepMesmaImagem,
+			&i.RepParcelaID,
+			&i.RepHonorarioID,
+			&i.RepDescricao,
+			&i.RepNumero,
+			&i.RepParcelaCentavos,
+			&i.RepVencimento,
 		); err != nil {
 			return nil, err
 		}
@@ -1266,8 +1315,9 @@ FROM (
     UNION ALL
     SELECT c.contato_id, COALESCE(c.valor_centavos, 0)
     FROM comprovantes c
+    CROSS JOIN LATERAL (SELECT COALESCE(c.pago_em::timestamp AT TIME ZONE 'America/Sao_Paulo', c.decidido_em) AS quando) d
     WHERE c.tenant_id = $1 AND c.situacao = 'confirmado' AND c.parcela_id IS NULL
-      AND COALESCE(c.pago_em, c.decidido_em) >= $2 AND COALESCE(c.pago_em, c.decidido_em) < $3
+      AND d.quando >= $2 AND d.quando < $3
 ) pg
 JOIN contatos ct ON ct.tenant_id = $1 AND ct.id = pg.contato_id
 GROUP BY pg.contato_id, ct.nome
@@ -1312,22 +1362,6 @@ func (q *Queries) NotasDoMes(ctx context.Context, arg NotasDoMesParams) ([]Notas
 		return nil, err
 	}
 	return items, nil
-}
-
-const parcelaExiste = `-- name: ParcelaExiste :one
-SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = $1 AND id = $2)
-`
-
-type ParcelaExisteParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
-}
-
-func (q *Queries) ParcelaExiste(ctx context.Context, arg ParcelaExisteParams) (bool, error) {
-	row := q.db.QueryRow(ctx, parcelaExiste, arg.TenantID, arg.ID)
-	var exists bool
-	err := row.Scan(&exists)
-	return exists, err
 }
 
 const parcelaParaCobrar = `-- name: ParcelaParaCobrar :one
@@ -1748,29 +1782,6 @@ func (q *Queries) StatusDoRecebimento(ctx context.Context, arg StatusDoRecebimen
 	return status, err
 }
 
-const sugestaoDoComprovante = `-- name: SugestaoDoComprovante :one
-SELECT p.id
-FROM comprovantes c
-JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
-JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
-WHERE c.tenant_id = $1 AND c.id = $2
-ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
-LIMIT 1
-`
-
-type SugestaoDoComprovanteParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
-}
-
-// Item 26: sem parcela escolhida, confirmar usa a mesma sugestão da lista.
-func (q *Queries) SugestaoDoComprovante(ctx context.Context, arg SugestaoDoComprovanteParams) (pgtype.UUID, error) {
-	row := q.db.QueryRow(ctx, sugestaoDoComprovante, arg.TenantID, arg.ID)
-	var id pgtype.UUID
-	err := row.Scan(&id)
-	return id, err
-}
-
 const tarefaExiste = `-- name: TarefaExiste :one
 SELECT EXISTS (SELECT 1 FROM tarefas_meta WHERE tenant_id = $1 AND id = $2)
 `
@@ -1856,6 +1867,16 @@ func (q *Queries) TemHonorarios(ctx context.Context, tenantID pgtype.UUID) (bool
 	return tem, err
 }
 
+const travarComprovantes = `-- name: TravarComprovantes :exec
+SELECT pg_advisory_xact_lock(hashtextextended('comprovantes:' || $1::uuid::text, 0))
+`
+
+// Item 26a: uma confirmação por vez no escritório; a segunda do mesmo pagamento já enxerga a primeira.
+func (q *Queries) TravarComprovantes(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, travarComprovantes, tenantID)
+	return err
+}
+
 const travarHonorario = `-- name: TravarHonorario :one
 SELECT situacao FROM honorarios WHERE tenant_id = $1 AND id = $2 FOR UPDATE
 `
@@ -1914,6 +1935,22 @@ func (q *Queries) UsuariosDoTenant(ctx context.Context, arg UsuariosDoTenantPara
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const valorDaParcela = `-- name: ValorDaParcela :one
+SELECT valor_centavos FROM parcelas_honorario WHERE tenant_id = $1 AND id = $2
+`
+
+type ValorDaParcelaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ValorDaParcela(ctx context.Context, arg ValorDaParcelaParams) (int64, error) {
+	row := q.db.QueryRow(ctx, valorDaParcela, arg.TenantID, arg.ID)
+	var valor_centavos int64
+	err := row.Scan(&valor_centavos)
+	return valor_centavos, err
 }
 
 const verConfigFinanceiro = `-- name: VerConfigFinanceiro :one

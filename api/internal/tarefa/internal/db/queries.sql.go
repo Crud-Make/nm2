@@ -10002,6 +10002,7 @@ UPDATE tarefas t SET cobrada_em = $1::date
 WHERE t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours'
   AND (t.cobrada_em IS NULL OR t.cobrada_em < $1::date)
   AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND l.apagado_em IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
           COALESCE((SELECT string_agg(u.nome, ', ' ORDER BY u.id IS DISTINCT FROM t.responsavel_id, u.nome, u.id)
@@ -10034,7 +10035,7 @@ type MarcarCobrancaFatalRow struct {
 // Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
 // Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
 // atualizada_em fica: a cobrança não é "mexer" na tarefa. privada: de espaço privado, o aviso sai sem nome nenhum.
-// Spec 055-L1: arquivada e de status do grupo fechado não cobram (apagada não existe mais: o apagar é DELETE). Os
+// Spec 055-L1: arquivada, de lista na lixeira e de status do grupo fechado não cobram (tarefa apagada é DELETE). Os
 // responsáveis são o principal mais os da tarefas_responsaveis, o principal primeiro; o aviso da tarefa nomeia todos,
 // então a marca do dia por tarefa já dá uma cobrança por pessoa por dia.
 func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]MarcarCobrancaFatalRow, error) {
@@ -10070,6 +10071,7 @@ UPDATE tarefas t SET escalada_em = $1::date
 WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <= now() - interval '24 hours'
   AND (t.escalada_em IS NULL OR t.escalada_em < $1::date)
   AND t.arquivada_em IS NULL
+  AND NOT EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND l.apagado_em IS NOT NULL)
   AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
 RETURNING t.tenant_id, t.id, t.descricao,
           EXISTS (SELECT 1 FROM listas l
@@ -11190,18 +11192,24 @@ func (q *Queries) ReacoesDaTarefa(ctx context.Context, arg ReacoesDaTarefaParams
 }
 
 const reagendarPrazo = `-- name: ReagendarPrazo :exec
-UPDATE tarefas SET prazo = $1, atualizada_em = now() WHERE tenant_id = $2 AND id = $3
+UPDATE tarefas SET prazo = $1, inicio = $2, atualizada_em = now() WHERE tenant_id = $3 AND id = $4
 `
 
 type ReagendarPrazoParams struct {
 	Prazo    pgtype.Timestamptz
+	Inicio   pgtype.Timestamptz
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
 }
 
-// Reagendar dependentes (055-A2): só o prazo; o histórico e o evento saem pelo registrarEscrita.
+// Reagendar dependentes (055-A2): prazo e início juntos; o histórico e o evento saem pelo registrarEscrita.
 func (q *Queries) ReagendarPrazo(ctx context.Context, arg ReagendarPrazoParams) error {
-	_, err := q.db.Exec(ctx, reagendarPrazo, arg.Prazo, arg.TenantID, arg.ID)
+	_, err := q.db.Exec(ctx, reagendarPrazo,
+		arg.Prazo,
+		arg.Inicio,
+		arg.TenantID,
+		arg.ID,
+	)
 	return err
 }
 
@@ -12379,6 +12387,7 @@ const tarefasAtrasadas = `-- name: TarefasAtrasadas :many
 SELECT t.id, t.descricao, t.responsavel_id, coalesce(t.prazo, t.inicio)::timestamptz AS vencida
 FROM tarefas t
 WHERE t.tenant_id = $1 AND t.status <> 'concluida' AND t.arquivada_em IS NULL AND coalesce(t.prazo, t.inicio) < now()
+  AND NOT EXISTS (SELECT 1 FROM listas l WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND l.apagado_em IS NOT NULL)
   AND (t.lista_id IS NULL OR $2::boolean
        OR NOT EXISTS (SELECT 1 FROM listas l
                       JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id

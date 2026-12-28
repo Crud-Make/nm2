@@ -132,7 +132,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
 24. **Encargos:**
     - pagamentos parciais abatidos na data, juros primeiro;
     - honorários sobre o subtotal;
-    - multa e honorários do art. 523 só com a data da intimação e o prazo escoado (15 dias úteis).
+    - multa e honorários do art. 523 só com a data da intimação e o prazo escoado (15 dias úteis); só o pagamento feito no prazo reduz a base (§2º).
 
 ### Trabalhista (`trabalhista_rescisao_e_verbas`)
 
@@ -149,7 +149,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - do ajuizamento até 29/08/2024: só a SELIC;
     - a partir de 30/08/2024: IPCA + taxa legal.
     O índice da fase anterior ao ajuizamento depois de 30/08/2024 é escolha com três opções (trabalhista.md §5.2).
-27. **DSR sobre horas extras:** reflete nas demais verbas só para as horas a partir de 20/03/2023 (OJ 394, nova redação). Ajuizamento depois de 2 anos do fim do contrato (com o aviso projetado) gera alerta de prescrição bienal, sem bloquear. Parcelas anteriores a 5 anos do ajuizamento saem como prescritas.
+27. **DSR sobre horas extras:** reflete nas demais verbas só para as horas a partir de 20/03/2023 (OJ 394, nova redação). Ajuizamento depois de 2 anos do fim do contrato (com o aviso projetado) gera alerta de prescrição bienal, sem bloquear. Parcelas anteriores a 5 anos do ajuizamento saem como prescritas; as férias contam do fim do período concessivo ou, se acabou antes, do contrato (CLT art. 149).
 28. **INSS e IRRF:**
     - INSS do empregado mês a mês, pela tabela progressiva da competência;
     - IRRF pelo RRA (art. 12-A), sem juros na base (OJ 400);
@@ -163,7 +163,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - 2ª progressão: 12/06/2030;
     - livramento: 24/06/2029;
     - término: 10/09/2035;
-    - com falta grave em 01/03/2028, nova data: 16/01/2030.
+    - com falta grave em 01/03/2028, nova data: 16/01/2030; a remição posterior à falta adianta essa data dia a dia (LEP art. 128).
     O Modo A só vira padrão depois que o método do SEEU for conferido na fonte (regra geral 6). Até lá o padrão é o Modo B (calendário, CP arts. 10 e 11), e o Modo A sai como conferência.
 31. **Percentual de progressão:** por condenação, na tabela datada de criminal.md §2.2. O motor testa cada versão vigente entre a data do fato e hoje e aplica, **inteira**, a mais benéfica (Tema 1.354; sem combinar trechos de leis diferentes). Na execução unificada, soma `floor(pct × pena)` por condenação.
 32. **Lei 15.402/2026** (versão V4: caput de 1/6 e incisos I a III):
@@ -174,7 +174,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - livramento vedado quando a tabela vedar (hediondo com morte, feminicídio de primário, comando de organização criminosa ultraviolenta, crimes do art. 2º da Lei 15.358);
     - término limitado a 40 anos de cumprimento (30 para fatos anteriores a 23/01/2020);
     - os benefícios são calculados sobre a pena total (Súmula 715).
-34. **Prescrição:** o exemplo do furto de criminal.md §8 dá prescrição retroativa consumada em 09/03/2024. A redução à metade não vale para crime com violência sexual contra a mulher com fato a partir de 04/07/2025 (Lei 15.160/2025).
+34. **Prescrição:** o exemplo do furto de criminal.md §8 dá prescrição retroativa consumada em 09/03/2024. A redução à metade não vale para crime com violência sexual contra a mulher com fato a partir de 04/07/2025 (Lei 15.160/2025). Crime sexual contra criança ou adolescente com fato desde 18/05/2012 (Lei 12.650/2012), e outro crime com violência com fato desde 09/07/2022 (Lei 14.344/2022), contam dos 18 anos da vítima, salvo ação já proposta (CP art. 111, V).
 
 ### Arquivos (PDF, Word, Excel)
 

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { usePaginaPublica } from "../api/candidatos";
 import { mensagemDoLink } from "../mensagens";
@@ -19,7 +19,7 @@ export function PaginaPublica({ token }: { token: string }) {
         <Carregando rotulo="Abrindo o link">
           <Esqueleto className="h-64 w-full" />
         </Carregando>
-      ) : consulta.isError || consulta.data === undefined ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem={mensagemDoLink(consulta.error)}
           aoTentar={() => void consulta.refetch()}
@@ -32,7 +32,14 @@ export function PaginaPublica({ token }: { token: string }) {
           }}
         />
       ) : (
-        <FormularioPublico token={token} dados={consulta.data} aoEnviado={() => setEnviado(true)} />
+        <>
+          <AvisoDeFalha consulta={consulta} />
+          <FormularioPublico
+            token={token}
+            dados={consulta.data}
+            aoEnviado={() => setEnviado(true)}
+          />
+        </>
       )}
     </Moldura>
   );

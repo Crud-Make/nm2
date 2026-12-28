@@ -30,9 +30,9 @@ func contarCreditos(p pedido) (creditos, error) {
 	return c, nil
 }
 
-// ate é o crédito que vale numa data-base: detração e remição, menos as perdas das faltas até a data (zero: todas).
+// ate é o crédito que vale numa data-base: detração, remição e perdas por falta até a data (zero: todas).
 func (c creditos) ate(p pedido, d time.Time) int {
-	total := c.detracao + c.remicao
+	total := c.detracao + remidos(p, d)
 	for i, f := range p.faltas {
 		if d.IsZero() || !f.data.After(d) {
 			total -= c.perdas[i]

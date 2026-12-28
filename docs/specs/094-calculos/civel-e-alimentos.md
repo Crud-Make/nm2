@@ -120,7 +120,7 @@ Códigos 11, 188, 10764, 433, 1619, 4390 e 29543: conferidos na API em 20/12/202
 4. **Abatimento de pagamentos** (CC 354): na data de cada pagamento, atualizar o débito até ela; abater primeiro dos **juros vencidos**, depois do **principal**; o saldo segue atualizado.
 5. **Subtotal** = Σ (VC + JUROS) das parcelas + custas corrigidas.
 6. **Honorários sucumbenciais** = % × base atualizada (subtotal, ou valor da causa corrigido).
-7. **Art. 523 §1º** (se marcado): multa 10% e honorários 10% sobre (subtotal + honorários sucumbenciais) — base: **conferir entendimento do juízo** (há divergência se honorários sucumbenciais integram a base). Pagamento parcial no prazo → incidem só sobre o restante (§2º).
+7. **Art. 523 §1º** (se marcado): multa 10% e honorários 10% sobre (subtotal + honorários sucumbenciais) — base: **conferir entendimento do juízo** (há divergência se honorários sucumbenciais integram a base). Pagamento parcial no prazo → incidem só sobre o restante (§2º: "Efetuado o pagamento parcial no prazo previsto no caput, a multa e os honorários previstos no § 1º incidirão sobre o restante", relido em 28/12/2026). Pagamento depois do prazo abate a dívida, mas **não** reduz a base: a parte paga volta a ela só com a correção desde o pagamento, sem juros [DEC].
 8. **Total** = subtotal + honorários + multa + honorários 523.
 
 ## A.6 Colunas da planilha (saída)

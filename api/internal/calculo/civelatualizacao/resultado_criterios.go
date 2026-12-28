@@ -104,6 +104,9 @@ func criterios523(p pedido, e encargos) []motor.Criterio {
 	if p.base523 == comHonorarios {
 		base = "débito atualizado + custas + honorários sucumbenciais"
 	}
+	if e.foraDoPrazo.Sign() > 0 {
+		base += "; somados R$ " + moeda(e.foraDoPrazo) + " pagos depois do prazo, só corrigidos: apenas o pago no prazo reduz a base (§2º)"
+	}
 	return []motor.Criterio{
 		{Chave: "prazo523", Rotulo: "Multa e honorários do art. 523", Fonte: fonte523 + "; CPC arts. 219, 220 e 224",
 			Escolha: fmt.Sprintf("intimação em %s; 15 dias úteis vencem em %s (feriados nacionais e recesso do art. 220; "+

@@ -3,13 +3,9 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { lerNumeroDigitado } from "@/ui/numero";
 
-import {
-  useCartoes,
-  useSalvarServico,
-  type Custo,
-  type CustoEntrada,
-} from "../api/custos";
+import { useCartoes, useSalvarServico, type Custo, type CustoEntrada } from "../api/custos";
 import { CAMPO } from "./comum";
 
 export const MESES = [
@@ -27,29 +23,14 @@ export const MESES = [
   "dezembro",
 ];
 
-function numero(texto: string) {
-  const n = Number(texto.replace(",", "."));
-  return texto.trim() === "" || Number.isNaN(n) ? undefined : n;
-}
-
-export function FormDeCusto({
-  custo,
-  aoFechar,
-}: {
-  custo: Custo | null;
-  aoFechar: () => void;
-}) {
+export function FormDeCusto({ custo, aoFechar }: { custo: Custo | null; aoFechar: () => void }) {
   const salvar = useSalvarServico();
   const cartoes = useCartoes();
   const [servico, setServico] = useState(custo?.servico ?? "");
   const [ativo, setAtivo] = useState(custo?.ativo ?? true);
-  const [valor, setValor] = useState(custo?.valor?.toString() ?? "");
-  const [moeda, setMoeda] = useState<CustoEntrada["moeda"]>(
-    custo?.moeda ?? "BRL",
-  );
-  const [ciclo, setCiclo] = useState<CustoEntrada["ciclo"]>(
-    custo?.ciclo ?? "mensal",
-  );
+  const [valor, setValor] = useState(custo?.valor?.toLocaleString("pt-BR") ?? "");
+  const [moeda, setMoeda] = useState<CustoEntrada["moeda"]>(custo?.moeda ?? "BRL");
+  const [ciclo, setCiclo] = useState<CustoEntrada["ciclo"]>(custo?.ciclo ?? "mensal");
   const [dia, setDia] = useState(custo?.diaCobranca?.toString() ?? "");
   const [mes, setMes] = useState(custo?.mesCobranca?.toString() ?? "");
   const [cartaoId, setCartaoId] = useState(custo?.cartaoId ?? "");
@@ -58,7 +39,9 @@ export function FormDeCusto({
 
   function confirmar() {
     if (!servico.trim()) return setAviso("Informe o nome do serviço.");
-    const diaN = ciclo === "consumo" ? undefined : numero(dia);
+    if (valor.trim() !== "" && lerNumeroDigitado(valor) === undefined)
+      return setAviso("Quanto custa: digite um valor, como 1.500 ou 99,90.");
+    const diaN = ciclo === "consumo" ? undefined : lerNumeroDigitado(dia);
     if (diaN !== undefined && (diaN < 1 || diaN > 31))
       return setAviso("Dia da cobrança entre 1 e 31.");
     salvar.mutate(
@@ -67,11 +50,11 @@ export function FormDeCusto({
         corpo: {
           servico: servico.trim(),
           ativo,
-          valor: numero(valor),
+          valor: lerNumeroDigitado(valor),
           moeda,
           ciclo,
           diaCobranca: diaN,
-          mesCobranca: ciclo === "anual" ? numero(mes) : undefined,
+          mesCobranca: ciclo === "anual" ? lerNumeroDigitado(mes) : undefined,
           cartaoId: cartaoId || undefined,
           observacao: observacao.trim() || undefined,
         },
@@ -194,11 +177,7 @@ export function FormDeCusto({
         />
       </div>
       <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={ativo}
-          onChange={(e) => setAtivo(e.target.checked)}
-        />
+        <input type="checkbox" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />
         Estou usando este serviço (desmarcado, não entra na conta)
       </label>
       {aviso && (

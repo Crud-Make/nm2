@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { CardDaReuniao } from "@/features/agenda";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversa } from "../../api/conversas";
 import { nomeDoContato } from "../../formatacao";
@@ -31,14 +31,7 @@ interface Props {
   faixa?: ReactNode;
 }
 
-export function PainelDaConversa({
-  conversaId,
-  euId,
-  euNome,
-  admin,
-  aoVoltar,
-  faixa,
-}: Props) {
+export function PainelDaConversa({ conversaId, euId, euNome, admin, aoVoltar, faixa }: Props) {
   const consulta = useConversa(conversaId);
   if (consulta.isPending) {
     return (
@@ -50,7 +43,7 @@ export function PainelDaConversa({
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return ehStatus(consulta.error, 404) ? (
       <EstadoVazio titulo="Conversa não encontrada">
         Ela pode ter sido removida ou o link está errado.
@@ -69,7 +62,12 @@ export function PainelDaConversa({
       euNome={euNome}
       admin={admin}
       aoVoltar={aoVoltar}
-      faixa={faixa}
+      faixa={
+        <>
+          <AvisoDeFalha consulta={consulta} />
+          {faixa}
+        </>
+      }
     />
   );
 }
@@ -82,23 +80,14 @@ function ConversaAberta({
   aoVoltar,
   faixa,
 }: Omit<Props, "conversaId"> & { conversa: ConversaResumo }) {
-  const envio = useEnvioDaConversa(
-    conversa.id,
-    euNome,
-    conversa.clienteBloqueado === true,
-  );
+  const envio = useEnvioDaConversa(conversa.id, euNome, conversa.clienteBloqueado === true);
   const arquivo = useArquivoEscolhido(conversa.canal, envio.enviar);
   return (
     <section
       aria-label={`Conversa com ${nomeDoContato(conversa)}`}
       className="relative flex h-full min-h-0 flex-col"
     >
-      <CabecalhoDaConversa
-        conversa={conversa}
-        euId={euId}
-        admin={admin}
-        aoVoltar={aoVoltar}
-      />
+      <CabecalhoDaConversa conversa={conversa} euId={euId} admin={admin} aoVoltar={aoVoltar} />
       {faixa}
       <CardDaReuniao conversaId={conversa.id} />
       <ResumoDaConversa conversaId={conversa.id} />
@@ -113,12 +102,7 @@ function ConversaAberta({
           <HistoricoDaConversa conversa={conversa} euId={euId} envio={envio} />
         </div>
         <CampoDeNota conversaId={conversa.id} />
-        <RodapeDaConversa
-          conversa={conversa}
-          euId={euId}
-          envio={envio}
-          arquivo={arquivo}
-        />
+        <RodapeDaConversa conversa={conversa} euId={euId} envio={envio} arquivo={arquivo} />
       </ZonaDeSoltar>
       <PreviaAberta canal={conversa.canal} arquivo={arquivo} />
     </section>
@@ -133,13 +117,7 @@ function PreviaAberta({
   arquivo: ReturnType<typeof useArquivoEscolhido>;
 }) {
   if (arquivo.previa === null) return null;
-  return (
-    <PreviaDeMidia
-      canal={canal}
-      previa={arquivo.previa}
-      aoFechar={arquivo.fecharPrevia}
-    />
-  );
+  return <PreviaDeMidia canal={canal} previa={arquivo.previa} aoFechar={arquivo.fecharPrevia} />;
 }
 
 function HistoricoDaConversa({

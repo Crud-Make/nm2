@@ -140,7 +140,9 @@ func TestReagendarDependentesPorDiasUteis(t *testing.T) {
 	base := naEntrada(t, pool, c, db.CriarTarefaParams{Prazo: ts(quinta)})
 	dep := naEntrada(t, pool, c, db.CriarTarefaParams{Prazo: ts(quinta.Add(-24 * time.Hour))})
 	semPrazo := naEntrada(t, pool, c, db.CriarTarefaParams{})
-	for _, d := range []pgtype.UUID{dep, semPrazo} {
+	quarta9h := time.Date(2026, 11, 18, 9, 0, 0, 0, FusoSP)
+	comInicio := naEntrada(t, pool, c, db.CriarTarefaParams{Inicio: ts(quarta9h), Prazo: ts(quarta9h.Add(9 * time.Hour))})
+	for _, d := range []pgtype.UUID{dep, semPrazo, comInicio} {
 		if _, err := LigarDependencia(ctx, pool, c.quem(), d, Dependencia{Espera: d, EsperaPor: base, Campo: "esperaPorId"}); err != nil {
 			t.Fatal(err)
 		}
@@ -177,5 +179,14 @@ func TestReagendarDependentesPorDiasUteis(t *testing.T) {
 	if err := pool.QueryRow(ctx, `SELECT fonte FROM tarefas_historico WHERE tenant_id = $1 AND tarefa_id = $2 AND campo = 'prazo'
 		ORDER BY em DESC LIMIT 1`, c.tenant, dep).Scan(&fonte); err != nil || fonte != string(FonteSistema) {
 		t.Fatalf("histórico do prazo com fonte sistema: %q %v", fonte, err)
+	}
+	// a base volta 3 dias úteis (24/11 → 18/11; 20/11 é feriado): a que tem início anda inteira, de 19/11 para 16/11
+	mudarPrazo(time.Date(2026, 11, 18, 18, 0, 0, 0, FusoSP))
+	var inicio, prazo time.Time
+	if err := pool.QueryRow(ctx, `SELECT inicio, prazo FROM tarefas WHERE id = $1`, comInicio).Scan(&inicio, &prazo); err != nil {
+		t.Fatal(err)
+	}
+	if segunda9h := quarta9h.AddDate(0, 0, -2); !inicio.Equal(segunda9h) || !prazo.Equal(segunda9h.Add(9*time.Hour)) {
+		t.Fatalf("dependente com início = %v a %v, quer 16/11 das 9 h às 18 h", inicio.In(FusoSP), prazo.In(FusoSP))
 	}
 }

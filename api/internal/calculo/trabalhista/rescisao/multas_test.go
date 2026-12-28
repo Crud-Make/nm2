@@ -62,6 +62,31 @@ func TestPagoNoTRCT(t *testing.T) {
 	}
 }
 
+// TestPagoNoTRCTComFeriasPrescritas: admissão em 02/05/2018 e ação em 10/06/2025; o concessivo de 2018/19 acabou em
+// 01/05/2020. Prescritos 6.000 + 2.000 de 1/3; cobráveis 30.000 de vencidas. O pago abate primeiro as cobráveis.
+func TestPagoNoTRCTComFeriasPrescritas(t *testing.T) {
+	for _, c := range []struct{ pago, cobravel, prescrito string }{
+		{"30000", "0.00", "6000.00"}, {"33000", "0.00", "3000.00"}, {"1000", "29000.00", "6000.00"}, {"0", "30000.00", "6000.00"}} {
+		k, e := contrato(t, SemJustaCausa, AvisoIndenizado), exemplo(t)
+		k.Admissao, k.Salarios, e.Ferias = data(t, "02/05/2018"), map[string]*big.Rat{"2018-05": big.NewRat(3000, 1)}, nil
+		e.PagoTRCT = []PagoNoTRCT{{RubricaFeriasVencidas, reais(t, c.pago)}}
+		cobravel, prescrito := new(big.Rat), new(big.Rat)
+		for _, p := range calcular(t, k, e) {
+			switch {
+			case p.Rubrica != RubricaFeriasVencidas:
+			case k.QuinquenalVencida(p.Prescricao):
+				prescrito.Add(prescrito, p.Valor)
+			default:
+				cobravel.Add(cobravel, p.Valor)
+			}
+		}
+		if cobravel.FloatString(2) != c.cobravel || prescrito.FloatString(2) != c.prescrito {
+			t.Errorf("pago %s: cobrável %s e prescrito %s, quer %s e %s", c.pago, cobravel.FloatString(2),
+				prescrito.FloatString(2), c.cobravel, c.prescrito)
+		}
+	}
+}
+
 // TestAdiantamentoDoDecimo abate o 13º pago no ano da rescisão.
 func TestAdiantamentoDoDecimo(t *testing.T) {
 	e := exemplo(t)

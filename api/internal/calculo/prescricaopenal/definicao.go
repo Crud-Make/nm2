@@ -11,6 +11,12 @@ const (
 	contraMenor = "crianca_adolescente"
 )
 
+// Natureza do crime contra criança ou adolescente: cada uma ganhou o marco dos 18 anos numa lei (CP art. 111, V).
+const (
+	menorSexual    = "dignidade_sexual"
+	menorViolencia = "violencia"
+)
+
 // Tipos de campo do esquema CampoDoCalculo.
 const (
 	campoTexto    = "texto"
@@ -82,6 +88,13 @@ func camposDoFato() []motor.Campo {
 		{Chave: "acrescimoContinuidade", Rotulo: "Acréscimo da continuidade aplicado", Tipo: campoOpcao, Padrao: "1/6",
 			Fonte: "CP art. 71", Condicao: &motor.Condicao{Campo: "tipoFato", Valores: []string{continuado}},
 			Opcoes: fracoes("1/6", "1/5", "1/4", "1/3", "1/2", "2/3")},
+		{Chave: "naturezaContraMenor", Rotulo: "Natureza do crime contra a criança ou o adolescente", Tipo: campoOpcao,
+			Padrao: menorSexual, Condicao: soMenor, Fonte: fonte111 + ", V",
+			Ajuda: "define desde quando o prazo corre dos 18 anos da vítima; fato anterior corre da consumação",
+			Opcoes: []motor.Opcao{
+				{Valor: menorSexual, Rotulo: "Contra a dignidade sexual: fatos desde 18/05/2012", Fonte: "Lei 12.650/2012"},
+				{Valor: menorViolencia, Rotulo: "Outro crime com violência: fatos desde 09/07/2022", Fonte: "Lei 14.344/2022"},
+			}},
 		{Chave: "dataNascimentoVitima", Rotulo: "Nascimento da vítima", Tipo: campoData, Condicao: soMenor, Fonte: fonte111 + ", V"},
 		{Chave: "dataPropositura", Rotulo: "Oferecimento da denúncia ou queixa", Tipo: campoData, Condicao: soMenor,
 			Fonte: fonte111 + ", V", Ajuda: "se a ação foi proposta antes dos 18 anos da vítima, o prazo corre do fato"},

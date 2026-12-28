@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { usePasta, type Pasta } from "../api/pasta";
 import type { DaRota } from "./da-rota";
@@ -32,26 +32,22 @@ export function TelaDaPasta({ id, aoVoltar, conversa, aba, ...daRota }: Props) {
             <Esqueleto className="h-12 w-2/3" />
             <Esqueleto className="mt-4 h-40" />
           </Carregando>
-        ) : pasta.isError ? (
+        ) : pasta.isLoadingError ? (
           <FalhaDaPasta
             erro={pasta.error}
             aoVoltar={aoVoltar}
             aoTentar={() => void pasta.refetch()}
           />
         ) : (
-          <ConteudoDaPasta
-            pasta={pasta.data}
-            aoVoltar={aoVoltar}
-            daRota={daRota}
-            aba={aba}
-          />
+          <>
+            <AvisoDeFalha consulta={pasta} />
+            <ConteudoDaPasta pasta={pasta.data} aoVoltar={aoVoltar} daRota={daRota} aba={aba} />
+          </>
         )}
       </main>
-      {pasta.isSuccess && (
+      {pasta.data !== undefined && (
         <>
-          <aside className="hidden h-full w-2/5 shrink-0 border-l lg:block">
-            {conversa}
-          </aside>
+          <aside className="hidden h-full w-2/5 shrink-0 border-l lg:block">{conversa}</aside>
           <Button
             className="fixed right-4 bottom-4 z-30 shadow-lg lg:hidden"
             aria-expanded={conversaAberta}
@@ -81,11 +77,7 @@ function FalhaDaPasta({
 }) {
   return (
     <div className="space-y-4">
-      <Button
-        variante="fantasma"
-        className="-ml-2 h-8 gap-1.5"
-        onClick={aoVoltar}
-      >
+      <Button variante="fantasma" className="-ml-2 h-8 gap-1.5" onClick={aoVoltar}>
         <Icone nome="anterior" /> Voltar para a lista de clientes
       </Button>
       {ehStatus(erro, 404) ? (
@@ -126,18 +118,9 @@ function ConteudoDaPasta({
   );
 }
 
-function PainelDaConversa({
-  aoFechar,
-  children,
-}: {
-  aoFechar: () => void;
-  children: ReactNode;
-}) {
+function PainelDaConversa({ aoFechar, children }: { aoFechar: () => void; children: ReactNode }) {
   return (
-    <div
-      className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:hidden"
-      onClick={aoFechar}
-    >
+    <div className="fixed inset-0 z-40 flex justify-end bg-black/40 lg:hidden" onClick={aoFechar}>
       <div
         role="dialog"
         aria-modal="true"

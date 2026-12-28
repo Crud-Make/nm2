@@ -1,6 +1,6 @@
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useFicha } from "../api/processos";
 import { DIAS_PARA_PARADO, dataBr, formatarCnj, rotuloDaSituacao } from "../formatacao";
@@ -19,7 +19,7 @@ interface Props {
 export function FichaDoProcesso({ id, aviso, aoVoltar }: Props) {
   const consulta = useFicha(id);
   if (consulta.isPending) return <CarregandoFicha />;
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return ehStatus(consulta.error, 404) ? (
       <EstadoVazio titulo="Processo não encontrado">
         Ele pode ter sido de outro escritório ou o link está errado.
@@ -42,6 +42,7 @@ export function FichaDoProcesso({ id, aviso, aoVoltar }: Props) {
           {aviso}
         </p>
       )}
+      <AvisoDeFalha consulta={consulta} />
       <Cabecalho ficha={f} />
       <ClienteDoProcesso ficha={f} />
       <DadosDoProcesso processo={f} />

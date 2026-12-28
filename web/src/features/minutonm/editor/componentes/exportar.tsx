@@ -26,10 +26,7 @@ function erroDoPdf(erro: Error): string {
     return "A minuta não está pronta para virar PDF ou o modelo .docx dela não abre.";
   }
   if (ehStatus(erro, 429)) return "Muitos PDFs seguidos. Espere um minuto.";
-  if (
-    ehStatus(erro, 503) &&
-    detalheDoErro(erro)?.includes("andamento") === true
-  ) {
+  if (ehStatus(erro, 503) && detalheDoErro(erro)?.includes("andamento") === true) {
     return "Outro PDF do escritório está sendo gerado agora. Tente de novo em instantes.";
   }
   return "Não deu para gerar o PDF agora. Tente de novo; o .docx continua disponível ao lado.";
@@ -40,12 +37,13 @@ function BotaoDeBaixar(p: {
   nome: string;
   rotulo: string;
   gerando: string;
+  travado: boolean;
 }) {
   return (
     <Button
       variante="contorno"
       className="h-8"
-      disabled={p.baixar.isPending}
+      disabled={p.travado || p.baixar.isPending}
       onClick={() =>
         p.baixar.mutate(undefined, {
           onSuccess: (arquivo) => salvarArquivo(arquivo, p.nome),
@@ -57,12 +55,15 @@ function BotaoDeBaixar(p: {
   );
 }
 
+// o arquivo sai da versão gravada: com texto não salvo, salvar vem antes
 export function Exportar({
   minutaId,
   titulo,
+  travado,
 }: {
   minutaId: string;
   titulo: string;
+  travado: boolean;
 }) {
   const docx = useBaixarDocx(minutaId);
   const pdf = useBaixarPdf(minutaId);
@@ -74,12 +75,14 @@ export function Exportar({
           nome={nomeDoArquivo(titulo, "docx")}
           rotulo="Baixar .docx"
           gerando="Gerando .docx"
+          travado={travado}
         />
         <BotaoDeBaixar
           baixar={pdf}
           nome={nomeDoArquivo(titulo, "pdf")}
           rotulo="Baixar PDF"
           gerando="Gerando PDF"
+          travado={travado}
         />
       </div>
       {docx.isError && (
@@ -93,11 +96,7 @@ export function Exportar({
             {erroDoPdf(pdf.error)}
           </p>
           {/* reserva enquanto o servidor não converte (sem LibreOffice): a impressão do navegador da 011 */}
-          <Button
-            variante="fantasma"
-            className="h-7 text-xs"
-            onClick={() => window.print()}
-          >
+          <Button variante="fantasma" className="h-7 text-xs" onClick={() => window.print()}>
             Imprimir como PDF pelo navegador
           </Button>
         </div>

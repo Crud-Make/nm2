@@ -19,8 +19,8 @@ const (
 	tamanhoDoBuffer = 64 // cenário 22 da spec 003
 )
 
-// Aviso diz que algo mudou numa conversa; não carrega conteúdo nem dado pessoal.
-// UsuarioID só vem em chat.digitando e chat.presenca (decisão 016); ListaID e EspacoID só em clicknm.mudou.v1
+// Aviso diz que algo mudou numa conversa; só o chat.mensagem_parcial carrega conteúdo.
+// UsuarioID só vem nele e em chat.digitando e chat.presenca (decisão 016); ListaID e EspacoID só em clicknm.mudou.v1
 // (spec 055).
 type Aviso struct {
 	TenantID   pgtype.UUID `json:"tenantId"`
@@ -29,7 +29,8 @@ type Aviso struct {
 	UsuarioID  pgtype.UUID `json:"usuarioId,omitzero"`
 	ListaID    pgtype.UUID `json:"listaId,omitzero"`
 	EspacoID   pgtype.UUID `json:"espacoId,omitzero"`
-	// MensagemID (provisório: o id do pedido) e Texto acumulado só em chat.mensagem_parcial, o stream do Caco.
+	// MensagemID (provisório: o id do pedido) e Texto acumulado só em chat.mensagem_parcial, o stream do Caco; o aviso
+	// com Texto só é entregue às telas de UsuarioID.
 	MensagemID pgtype.UUID `json:"mensagemId,omitzero"`
 	Texto      string      `json:"texto,omitzero"`
 }
@@ -41,8 +42,8 @@ type Hub struct {
 	jaEscutou     bool // só a goroutine de Rodar lê e escreve
 
 	mu         sync.Mutex
-	assinantes map[pgtype.UUID]map[chan Aviso]struct{}
-	online     map[pgtype.UUID]map[pgtype.UUID]int // tenant → usuário → streams abertos (decisão 016)
+	assinantes map[pgtype.UUID]map[chan Aviso]pgtype.UUID // tenant → canal → usuário da tela
+	online     map[pgtype.UUID]map[pgtype.UUID]int        // tenant → usuário → streams abertos (decisão 016)
 }
 
 // New só prepara a configuração; a conexão nasce em Rodar, para a subida não depender do banco.
@@ -52,7 +53,7 @@ func New(databaseURL string) (*Hub, error) {
 		return nil, fmt.Errorf("configurar conexão do tempo real: %w", err)
 	}
 	config.RuntimeParams["application_name"] = nomeDaConexao
-	return &Hub{config: config, esperaInicial: time.Second, assinantes: map[pgtype.UUID]map[chan Aviso]struct{}{},
+	return &Hub{config: config, esperaInicial: time.Second, assinantes: map[pgtype.UUID]map[chan Aviso]pgtype.UUID{},
 		online: map[pgtype.UUID]map[pgtype.UUID]int{}}, nil
 }
 
@@ -63,9 +64,9 @@ func (h *Hub) Assinar(tenantID, usuarioID pgtype.UUID) (<-chan Aviso, func()) {
 	h.mu.Lock()
 	h.entrar(tenantID, usuarioID) // antes de assinar: a própria tela não recebe a própria entrada
 	if h.assinantes[tenantID] == nil {
-		h.assinantes[tenantID] = map[chan Aviso]struct{}{}
+		h.assinantes[tenantID] = map[chan Aviso]pgtype.UUID{}
 	}
-	h.assinantes[tenantID][avisos] = struct{}{}
+	h.assinantes[tenantID][avisos] = usuarioID
 	h.mu.Unlock()
 	var umaVez sync.Once
 	return avisos, func() { umaVez.Do(func() { h.remover(tenantID, usuarioID, avisos) }) }
@@ -100,7 +101,7 @@ func (h *Hub) soltarTodas() {
 			close(avisos)
 		}
 	}
-	h.assinantes = map[pgtype.UUID]map[chan Aviso]struct{}{}
+	h.assinantes = map[pgtype.UUID]map[chan Aviso]pgtype.UUID{}
 }
 
 func (h *Hub) distribuir(payload string) {
@@ -114,9 +115,13 @@ func (h *Hub) distribuir(payload string) {
 	h.entregar(a)
 }
 
-// entregar manda o aviso às assinaturas do tenant com o lock já tomado.
+// entregar manda o aviso às assinaturas do tenant com o lock já tomado; o que leva texto é conversa de uma pessoa com o
+// Caco e só vai às telas dela.
 func (h *Hub) entregar(a Aviso) {
-	for avisos := range h.assinantes[a.TenantID] {
+	for avisos, usuario := range h.assinantes[a.TenantID] {
+		if a.Texto != "" && (!a.UsuarioID.Valid || usuario != a.UsuarioID) {
+			continue
+		}
 		select {
 		case avisos <- a:
 		default: // cenário 22: tela lenta com o buffer cheio perde a conexão, reconecta e relê; as outras não esperam

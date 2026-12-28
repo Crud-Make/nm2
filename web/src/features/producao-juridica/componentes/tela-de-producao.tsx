@@ -31,6 +31,8 @@ interface Props {
   aoLimparOrigem?: () => void;
 }
 
+// a peça que o Caco termina com outra janela aberta espera em Produções recentes: trocar perderia
+// o texto que está sendo escrito
 export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
   const daPeca = useOrigem(origem, aoLimparOrigem);
   const [meus, setMeus] = useState(true);
@@ -50,7 +52,9 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
           clienteInicial={daPeca.valida?.cliente}
           processoInicial={daPeca.valida?.processo}
           campoRef={aba.campo}
-          aoRedigir={(doc) => setJanela({ tipo: "documento", id: doc.id, fontes: doc.fontes })}
+          aoRedigir={(doc) =>
+            setJanela((atual) => atual ?? { tipo: "documento", id: doc.id, fontes: doc.fontes })
+          }
         />
         <FerramentasDaAba
           key={categoria.valor}
