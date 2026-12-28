@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
-import { Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Esqueleto } from "@/ui/estado";
 
 import {
   tipoCalculavel,
@@ -51,7 +51,7 @@ export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null, ..
 function Conteudo({ p }: { p: Planilha }) {
   const { catalogo } = p;
   if (catalogo.isPending) return <Carregando />;
-  if (catalogo.isError) {
+  if (catalogo.isLoadingError) {
     return (
       <p role="alert" className="text-xs text-destructive">
         Não foi possível carregar os tipos de cálculo.{" "}
@@ -66,7 +66,12 @@ function Conteudo({ p }: { p: Planilha }) {
       <p className="text-sm text-muted-foreground">Nenhum tipo de cálculo disponível ainda.</p>
     );
   }
-  return <TresColunas p={p} catalogo={catalogo.data} tipo={p.tipo} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={catalogo} />
+      <TresColunas p={p} catalogo={catalogo.data} tipo={p.tipo} />
+    </>
+  );
 }
 
 // a primeira conta que já calcula na área (as outras ficam no seletor da coluna 2)
@@ -122,7 +127,7 @@ function Resumo({ p }: { p: Planilha }) {
   const aberto = useCalculo(p.aberto);
   const abrindo = p.aberto !== null && aberto.isPending;
   let erro: string | null = null;
-  if (p.aberto !== null && aberto.isError) {
+  if (p.aberto !== null && aberto.isLoadingError) {
     erro = ehStatus(aberto.error, 404)
       ? "Este cálculo não foi encontrado; pode ser de outro escritório."
       : "Não foi possível abrir o cálculo. Tente de novo.";
