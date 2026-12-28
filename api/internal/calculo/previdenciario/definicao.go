@@ -32,6 +32,7 @@ const (
 	campoMes        = "mes"
 	campoBooleano   = "booleano"
 	campoOpcao      = "opcao"
+	campoInteiro    = "inteiro"
 	campoLista      = "lista"
 )
 
@@ -44,8 +45,12 @@ func grupoProcesso() motor.Grupo {
 	}}
 }
 
+// soPrev mostra o campo só no benefício previdenciário: o assistencial vale 1 salário mínimo e não tem 13º.
+func soPrev() *motor.Condicao {
+	return &motor.Condicao{Campo: "natureza", Valores: []string{naturezaPrevidenciaria}}
+}
+
 func grupoParametros() motor.Grupo {
-	soPrev := &motor.Condicao{Campo: "natureza", Valores: []string{naturezaPrevidenciaria}}
 	return motor.Grupo{Chave: "parametros", Titulo: "Parâmetros", Campos: []motor.Campo{
 		{Chave: "natureza", Rotulo: "Natureza do benefício", Tipo: campoOpcao, Obrigatorio: true,
 			Padrao: naturezaPrevidenciaria, Fonte: "Manual CJF (Res. 990/2026), 4.3.1.1, Nota 3", Opcoes: []motor.Opcao{
@@ -55,7 +60,7 @@ func grupoParametros() motor.Grupo {
 			}},
 		{Chave: "dib", Rotulo: "DIB (data de início do benefício)", Tipo: campoData, Obrigatorio: true,
 			Minimo: "2006-09-01", Ajuda: "DIB anterior a set./2006 ainda não é calculada"},
-		{Chave: "rmi", Rotulo: "RMI (renda mensal inicial)", Tipo: campoMoeda, Obrigatorio: true, Condicao: soPrev},
+		{Chave: "rmi", Rotulo: "RMI (renda mensal inicial)", Tipo: campoMoeda, Obrigatorio: true, Condicao: soPrev()},
 		{Chave: "dataFinal", Rotulo: "Último dia devido (DIP − 1 ou cessação)", Tipo: campoData, Obrigatorio: true},
 		{Chave: "cessou", Rotulo: "O benefício cessou nessa data", Tipo: campoBooleano, Padrao: false,
 			Ajuda: "com cessação, o 13º do ano final sai proporcional (D13)"},
@@ -77,9 +82,15 @@ func grupoParametros() motor.Grupo {
 func grupoLancamentos() motor.Grupo {
 	return motor.Grupo{Chave: "lancamentos", Titulo: "Valores já recebidos", Campos: []motor.Campo{
 		{Chave: "recebidos", Rotulo: "Recebidos por competência", Tipo: campoLista, MaxItens: maxCompetencias,
-			Fonte: "Tema 1.207 STJ; Manual CJF 4.3.1.1, Nota 6", Ajuda: "descontados mês a mês, nunca abaixo de zero",
+			Fonte: "Tema 1.207 STJ; Manual CJF 4.3.1.1, Nota 6", Ajuda: "descontados mês a mês, nunca abaixo de zero; o 13º vai na lista seguinte",
 			Itens: []motor.Campo{
 				{Chave: "competencia", Rotulo: "Competência", Tipo: campoMes, Obrigatorio: true},
+				{Chave: "valor", Rotulo: "Valor recebido", Tipo: campoMoeda, Obrigatorio: true},
+			}},
+		{Chave: "decimosRecebidos", Rotulo: "13º já recebido", Tipo: campoLista, MaxItens: maxAnos, Condicao: soPrev(),
+			Fonte: "Tema 1.207 STJ; Lei 8.213/91, art. 40", Ajuda: "uma linha por ano, com as parcelas somadas; descontado do 13º " +
+				"do mesmo ano, nunca abaixo de zero", Itens: []motor.Campo{
+				{Chave: "ano", Rotulo: "Ano", Tipo: campoInteiro, Obrigatorio: true},
 				{Chave: "valor", Rotulo: "Valor recebido", Tipo: campoMoeda, Obrigatorio: true},
 			}},
 	}}

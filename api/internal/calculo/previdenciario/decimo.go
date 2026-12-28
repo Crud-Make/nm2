@@ -1,6 +1,10 @@
 package previdenciario
 
-import "math/big"
+import (
+	"math/big"
+	"strconv"
+	"strings"
+)
 
 // decimo é o abono anual de um ano (Lei 8.213/91, art. 40).
 type decimo struct {
@@ -10,36 +14,55 @@ type decimo struct {
 	devido *big.Rat
 }
 
-// calcularDecimos devolve o 13º de cada ano: renda de dezembro × meses/12, contando o mês com 15 dias ou mais
-// (Lei 4.090/62, art. 1º, §2º). No ano final sem dezembro, só se o benefício cessou e a D13 é proporcional,
-// com a renda do último mês. Benefício assistencial não tem 13º.
+// dezembroDe é a competência de dezembro do ano, a que manda no 13º.
+func dezembroDe(ano int) mes { return mes(ano*12 + 11) }
+
+// calcularDecimos devolve o 13º de cada ano: renda de dezembro (ou do último mês, no ano em que o benefício cessou)
+// × meses/12.
 func calcularDecimos(p pedido, rendas []rendaDoMes) []decimo {
-	if p.assistencial || len(rendas) == 0 {
-		return nil
-	}
 	porMes := map[mes]rendaDoMes{}
 	for _, r := range rendas {
 		porMes[r.m] = r
 	}
-	ini, fim := mesDe(p.dib), mesDe(p.fim)
+	fim := mesDe(p.fim)
 	var out []decimo
-	for ano := ini.ano(); ano <= fim.ano(); ano++ {
-		dezembro := mes(ano*12 + 11)
-		base, ok := porMes[dezembro]
-		if !ok && !(p.decimoProp && p.f.Cessou) {
-			continue
-		}
-		if !ok {
-			base = porMes[fim]
-		}
-		n := mesesComDireito(p, max(ini, mes(ano*12)), min(fim, dezembro))
+	for ano := p.dib.Year(); ano <= p.fim.Year(); ano++ {
+		n := mesesDoDecimo(p, ano)
 		if n == 0 {
 			continue
 		}
-		out = append(out, decimo{ano: ano, meses: n, base: base.mensal,
-			devido: centavos(vezes(base.mensal, big.NewRat(int64(n), 12)))})
+		base := porMes[min(fim, dezembroDe(ano))].mensal
+		out = append(out, decimo{ano: ano, meses: n, base: base,
+			devido: centavos(vezes(base, big.NewRat(int64(n), 12)))})
 	}
 	return out
+}
+
+// mesesDoDecimo são os avos do 13º do ano, contando o mês com 15 dias ou mais (Lei 4.090/62, art. 1º, §2º); zero é ano
+// sem 13º na conta. No ano final sem dezembro, só há 13º se o benefício cessou e a D13 é proporcional. Benefício
+// assistencial não tem 13º.
+func mesesDoDecimo(p pedido, ano int) int {
+	ini, fim, dezembro := mesDe(p.dib), mesDe(p.fim), dezembroDe(ano)
+	if p.assistencial || (dezembro > fim && (!p.decimoProp || !p.f.Cessou)) {
+		return 0
+	}
+	return mesesComDireito(p, max(ini, dezembro-11), min(fim, dezembro))
+}
+
+// avisoSemDesconto diz os anos em que o 13º entrou inteiro porque ninguém informou o que o INSS já pagou.
+func avisoSemDesconto(p pedido, decimos []decimo) []string {
+	var anos []string
+	for _, d := range decimos {
+		if p.decimosRecebidos[d.ano] == nil && !prescrita(p, dezembroDe(d.ano)) {
+			anos = append(anos, strconv.Itoa(d.ano))
+		}
+	}
+	if len(anos) == 0 {
+		return nil
+	}
+	// o que importa vem primeiro: o resumo da tela corta o aviso em uma linha
+	return []string{"13º não abatido em " + strings.Join(anos, ", ") + ": nenhum valor recebido foi informado. " +
+		"Se o INSS já pagou, preencha '13º já recebido'."}
 }
 
 // mesesComDireito conta os meses de de a ate com 15 dias ou mais de benefício, em dias do calendário.

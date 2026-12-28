@@ -113,6 +113,10 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm, art. 41-A:
   desse mês.
 - Não cabe 13º em benefício assistencial (BPC/LOAS): o art. 40 só lista os benefícios previdenciários.
 - Competência para correção: dezembro do ano, com o 13º lançado como linha própria.
+- **13º que o INSS já pagou** (corrigido em 28/12/2026; antes não havia onde informar e ele entrava inteiro): vai em
+  `decimosRecebidos`, uma linha por ano com as parcelas somadas, e é abatido só do 13º daquele ano, no limite dele
+  (§2.4). Volta como erro do campo: valor negativo, ano fora do período, ano repetido e ano que não tem 13º na conta.
+  Ano com 13º e sem recebido informado entra inteiro, e o resultado avisa quais são; "0" diz que nada foi pago.
 
 ### 2.3 Prescrição quinquenal
 - Lei 8.213, art. 103, par. único: prescrevem as prestações vencidas há mais de 5 anos, "salvo o direito dos menores,
@@ -127,7 +131,8 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm, art. 41-A:
 > A compensação de prestações recebidas administrativamente "deve ser feita **mês a mês**, no limite, para cada
 > competência, do valor correspondente ao título judicial, não devendo ser apurado valor mensal ou final negativo".
 
-Por competência: diferença = max(devido − recebido, 0). Só a diferença é corrigida e recebe juros.
+Por competência: diferença = max(devido − recebido, 0). Só a diferença é corrigida e recebe juros. O 13º segue a mesma
+regra na competência dele (§2.2): o que o INSS pagou a mais num mês ou num 13º não desce para outra linha.
 
 ### 2.5 Honorários (Súmula 111 STJ; Manual 4.3.3)
 - A base são as parcelas vencidas **até a sentença**: vencimento anterior à data da sentença (Nota 2).
