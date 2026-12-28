@@ -35,7 +35,7 @@ Material
 5. **Dado** `.docx` ou `.xlsx`, **então** recusa ensinando a salvar em PDF ou TXT.
 6. **Dado** um PDF que trava a extração, **então** o job para em 60 s e a fonte fica `falhou` (`extractors/pdf.ts:91-106`).
 
-Indexação (job River)
+Indexação (job River, na fila `indexacao`, 3 por vez, separada da fila das mensagens)
 7. **Dado** uma fonte salva, **quando** o job indexa, **então** cria versão nova e só a ativa se todos os trechos
    gravaram; se falhar, a versão anterior segue no ar; versão vazia nunca é ativada (`rag-indexer.ts:416-491`).
 8. **Dado** conteúdo com o mesmo hash e o mesmo modelo de embedding da versão ativa, **então** não reindexa nem gasta chave (`rag-indexer.ts:386-408`).

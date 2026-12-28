@@ -79,6 +79,7 @@ Google (o sistema só lê; restringir quem vê a pasta é no Google), arquivar a
 
 - **Tipo:** Agentic Feature. O Caco ganha `auditar_pasta_drive` (só leitura) e já tem `importar_pasta_drive` para
   reimportar o que falta. Não pode mudar as pastas permitidas nem apagar fonte.
+- A importação pedida ao Caco é um job (fila `demorada`): uma por pasta de cada vez, atravessa o reinício do servidor pulando o que já entrou e avisa o resultado uma vez na conversa.
 - **Teste que prova:** a ferramenta devolve a conta por subpasta e o rodapé das fontes vem das consultas gravadas.
 
 ## Valor e medição

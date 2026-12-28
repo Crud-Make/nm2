@@ -29,7 +29,7 @@ const papelDaEscrita = sessao.Atendente
 type Equipe struct {
 	pool     *pgxpool.Pool
 	modelo   ia.Modelo
-	redacao  *redacao  // nil: sem redigir_documento
+	redige   bool      // false: sem redigir_documento
 	calculos *calculos // nil: sem as ferramentas de cálculo (spec 094)
 }
 
@@ -58,7 +58,7 @@ func (e *Equipe) prompt() string {
 // ferramentas são as do Processos mais redigir_documento e os cálculos quando cada um está ligado.
 func (e *Equipe) ferramentas() []ia.Ferramenta {
 	fs := slices.Clone(FerramentasDaEquipe)
-	if e.redacao != nil {
+	if e.redige {
 		fs = append(fs, RedigirDocumento)
 	}
 	if e.calculos != nil {
@@ -91,7 +91,7 @@ func (v *vez) chamar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	case ProporConcluirPrazo.Nome:
 		return v.proporConcluir(ctx, ch)
 	case RedigirDocumento.Nome:
-		if v.e.redacao != nil {
+		if v.e.redige {
 			return v.redigir(ctx, ch)
 		}
 	}
