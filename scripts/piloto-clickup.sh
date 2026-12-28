@@ -44,7 +44,8 @@ for _ in $(seq 60); do docker exec "$container" pg_isready -q -h 127.0.0.1 -U nm
 # env -i: nada do ambiente de quem roda (DATABASE_URL, chaves de IA, Meta) chega ao piloto; só o proxy da rede
 # exec: troca o processo; por isso sempre chamada em subshell, e o pid guardado é o da API
 nm() {
-  local vars=(); mapfile -t vars < "$pasta/env"
+  local vars=() linha
+  while IFS= read -r linha; do vars+=("$linha"); done < "$pasta/env" # sem mapfile: o bash do macOS é o 3.2
   exec env -i PATH="$PATH" HOME="$HOME" ${HTTPS_PROXY:+HTTPS_PROXY="$HTTPS_PROXY"} ${SSL_CERT_FILE:+SSL_CERT_FILE="$SSL_CERT_FILE"} \
     "${vars[@]}" DATABASE_URL="$banco" MIDIA_DIR="$pasta/midia" ENDERECO=127.0.0.1:18080 \
     API_URL_PUBLICA=http://localhost:18080 IA_TETO_MENSAL_DOLARES=0.01 "$pasta/nm" "$@"

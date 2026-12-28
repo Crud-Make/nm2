@@ -1,52 +1,104 @@
-# Piloto: importar um espaço do ClickUp com o token real
+# Piloto do importador do ClickUp: roteiro do Thiago
 
-Num NM isolado, sem tocar na produção. A importação só faz leituras no ClickUp (pedidos GET).
+**Objetivo:** provar com o token real que a importação conta certo, não vaza item privado, não duplica e não sobrescreve.
+**Ambiente:** só na sua máquina. Banco, chaves e portas próprios; não lê o `.env` nem alcança a produção.
+**Regra:** não mescle o PR 749 durante o piloto. O merge na `main` publica sozinho e aplica a migration 0234.
 
-## 1. Subir
+## Antes de começar
 
-Numa máquina com Docker, Go, Node e pnpm, com acesso a `api.clickup.com`:
+- Docker aberto, Go 1.27, Node 22, pnpm 11 e internet para `api.clickup.com`.
+- No ClickUp, uma pessoa que possa criar espaços e um convidado (*guest*).
+- O importador só lê o ClickUp (pedidos GET). As mudanças no ClickUp deste roteiro são feitas por você, à mão, e só no espaço de teste.
+
+## 1. Montar o espaço de teste no ClickUp
+
+Crie um espaço público `Teste NM` com texto inventado. Apague a lista que o ClickUp cria sozinho, para a contagem bater:
+
+| Item | Para quê |
+|---|---|
+| Lista `Aberta` com 3 tarefas: uma com subtarefa, uma com comentário, uma com anexo | tem que entrar |
+| Lista `Fechada`, privada, com 1 tarefa | tem que ficar fora |
+| Tarefa `Sigilosa`, privada, dentro de `Aberta` | tem que ficar fora |
+
+## 2. Subir
+
+```bash
+git fetch origin claude/amazing-lovelace-ufmhjd
+```
+
+```bash
+git switch claude/amazing-lovelace-ufmhjd
+```
 
 ```bash
 scripts/piloto-clickup.sh
 ```
 
-Cria banco, chaves e pasta de anexos próprios, não lê o `.env` e pede o e-mail (o mesmo do ClickUp) e uma senha para o administrador do piloto.
-Abra o link que aparece no fim e use "Entrar com e-mail e senha".
+O script pede o seu e-mail (o mesmo do ClickUp) e uma senha só para o piloto. Abra o link do fim e use "Entrar com e-mail e senha".
 
-## 2. Preparar a equipe
+## 3. Criar as pessoas
 
-Em Equipe, crie com o **mesmo e-mail do ClickUp**: um gestor, um atendente membro do espaço e um atendente convidado no ClickUp que não
-tem acesso ao espaço. Serve para conferir quem vê o quê.
+Em **Equipe**, convide com o **mesmo e-mail do ClickUp** de cada uma. Abra cada link de convite você mesmo, numa janela anônima.
 
-## 3. Cadastrar o token
+| Pessoa | Papel no NM | No ClickUp |
+|---|---|---|
+| Gestor | gestor | membro |
+| Membro | atendente | membro |
+| Convidado | atendente | convidado, sem acesso ao espaço |
 
-1. No ClickUp, com quem é membro do espaço-piloto: foto do perfil → Settings → Apps → API Token.
-2. No piloto: Tarefas → Importar do ClickUp → cole o token → **Conferir e guardar**. Só o administrador vê esse campo.
+## 4. Cadastrar o token
 
-Não mande o token por chat, e-mail ou commit. Ele é gravado cifrado e a tela só mostra os 4 últimos caracteres.
+1. No ClickUp: foto do perfil → Settings → Apps → API Token.
+2. No piloto: **Importar do ClickUp** → cole o token → **Conferir e guardar**.
 
-## 4. Contar
+O token só vai nesse campo. Nunca em chat, e-mail, print, arquivo ou commit.
 
-Escolha o workspace e **um** espaço, e peça a contagem. Nada é gravado em tarefas até a confirmação. Confira:
+## 5. Testar com `Teste NM`
 
-- importáveis, bloqueados e pendentes por tipo contra o que se vê no ClickUp;
-- cada bloqueado abre no ClickUp e é mesmo privado;
-- os gestores listados podem ver o espaço.
+| # | Faça | Tem que dar | Ok? |
+|---|---|---|---|
+| 1 | Escolha só `Teste NM` → **Contar antes de importar** | novos: 1 espaço, 1 lista, 3 tarefas, 1 subtarefa, 1 comentário e 1 anexo; bloqueados: a lista e a tarefa privadas; nada em Tarefas ainda | |
+| 2 | **Importar agora** e confirme | total igual ao da contagem | |
+| 3 | Entre como gestor e como membro | os dois veem o espaço e as tarefas | |
+| 4 | Entre como convidado; procure o título de uma tarefa importada na busca do topo e abra o link direto dela | não vê o espaço, a busca não acha, o link não abre | |
+| 5 | Como convidado, pergunte ao Caco por essa tarefa | o Caco não mostra | |
+| 6 | **Trazer o que mudou** sem mexer em nada | 0 novos e 0 a atualizar | |
+| 7 | Mude o título de uma tarefa no ClickUp **e** no NM → **Trazer o que mudou** → **Importar agora** | aparece o conflito com os dois títulos; o do NM fica | |
+| 8 | Mude outra tarefa só no ClickUp e repita | ela atualiza no NM | |
 
-## 5. Importar e conferir
+O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não testado".
 
-1. Confirme. Compare os totais do relatório com a contagem.
-2. Entre com cada pessoa do passo 2: gestor vê; membro do espaço vê; convidado sem acesso não vê nem na busca.
-3. Rode "Trazer o que mudou" sem mexer em nada: 0 novos e 0 a atualizar.
-4. Mude o título de uma tarefa no ClickUp **e** no NM, rode de novo: aparece um conflito e o título do NM fica. (É a única mudança no ClickUp
-   do roteiro; use uma tarefa de teste, criada por você.)
+## 6. Contar o espaço real
 
-Reprovado se: tarefa privada no NM, alguém vê o que não via no ClickUp, item duplicado, edição do NM perdida, ou total diferente sem motivo na lista.
+1. **Nova importação** → escolha **um** espaço real → **Contar antes de importar**.
+2. Compare com o ClickUp. Abra pelo link cada bloqueado e pendente: o bloqueado tem que ser mesmo privado.
+3. Anote quanto tempo a contagem levou. A estimativa é de 22 minutos por mil tarefas.
+4. Pare aqui se algo não bater. Se bater, importe e repita os passos 3, 4 e 6 da tabela. **Não mude nada nesse espaço no ClickUp.**
 
-## 6. Apagar
+## 7. Reprovar na hora
+
+Qualquer um destes reprova: item privado no NM; alguém vê o que não via no ClickUp; item duplicado; edição do NM perdida; total diferente da
+contagem sem explicação na tela; token visível depois de guardado.
+
+## 8. Devolver o resultado
+
+Sem nome de cliente, título de tarefa, print com dado real nem token:
+
+```
+Commit testado (git rev-parse --short HEAD):
+Teste NM, passos 1 a 8 (ok / falhou / não testado):
+Espaço real: novos ___  bloqueados ___  pendentes ___  importados ___
+Tempo da contagem: ___ min para ___ tarefas
+Convidado sem acesso viu algo? (sim / não)
+Resultado: aprovado / reprovado, no passo ___
+```
+
+Se falhou, os logs estão em `.local/piloto-clickup/`. Confira se não há dado de cliente antes de mandar um trecho.
+
+## 9. Apagar
 
 ```bash
 scripts/piloto-clickup.sh --apagar
 ```
 
-Apaga o banco, o token cifrado, as chaves e os anexos. Se não for usar o token de novo, gere outro no ClickUp: o antigo deixa de valer.
+Apaga banco, token cifrado, chaves e anexos desta máquina. No ClickUp, gere outro token (o antigo deixa de valer) e apague o `Teste NM`.
