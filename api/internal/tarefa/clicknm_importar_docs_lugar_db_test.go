@@ -189,6 +189,18 @@ func TestDocGanhaClienteDepois(t *testing.T) {
 	}
 }
 
+// conferirDocsNaPasta exige as 4 páginas guardadas uma vez só, com as 3 da lista na pasta do cliente.
+func conferirDocsNaPasta(t *testing.T, it *importacaoTeste, p *pastaFalsaDocs, r relatorioImportacao) {
+	t.Helper()
+	if v := r.Vinculos; v.DocsNaPasta != 2 || v.DocsSemCliente != 1 || v.DocsRetidos != 0 {
+		t.Errorf("vínculos %+v, quer 2 Docs na pasta e 1 sem cliente", v)
+	}
+	naPasta := slices.DeleteFunc(slices.Clone(p.anexos[it.e.cliente]), func(a AnexoDaPasta) bool { return !strings.HasSuffix(a.Nome, ".md") })
+	if n := it.contar(t, `SELECT count(*) FROM midias WHERE tenant_id = $1 AND nome_arquivo LIKE '%.md'`); n != 4 || len(naPasta) != 3 {
+		t.Errorf("%d páginas guardadas e %+v na pasta; quer 4 e 3", n, naPasta)
+	}
+}
+
 // O job inteiro: o espaço nasce fechado no NM e os Docs só contam como retidos. Aberto pelo gestor, a rodada incremental
 // os leva à pasta, mesmo caindo no meio, e a seguinte não repete nada.
 func TestDocsRetidosVaoQuandoOEspacoAbre(t *testing.T) {
@@ -214,22 +226,29 @@ func TestDocsRetidosVaoQuandoOEspacoAbre(t *testing.T) {
 		AND jsonb_array_length(cursor->'lugares') = 2 AND cursor->'nomes' ? '7001'`) != 1 {
 		t.Fatal("o cursor devia parar na fase docs, com os lugares e os nomes desta rodada")
 	}
-	conferir := func(r relatorioImportacao, quando string) {
-		t.Helper()
-		if v := r.Vinculos; v.DocsNaPasta != 2 || v.DocsSemCliente != 1 || v.DocsRetidos != 0 {
-			t.Errorf("%s: vínculos %+v, quer 2 Docs na pasta e 1 sem cliente", quando, v)
-		}
-		// o quarto da pasta é o anexo da t1, que a fase vinculos leva
-		if n := it.contar(t, `SELECT count(*) FROM midias WHERE tenant_id = $1 AND nome_arquivo LIKE '%.md'`); n != 4 || len(p.anexos[it.e.cliente]) != 4 {
-			t.Errorf("%s: %d páginas guardadas e pasta %+v; quer 4 e 4", quando, n, p.anexos)
-		}
-	}
 	_, r = it.rodarAteOFim(t)
-	conferir(r, "aberto o espaço")
+	conferirDocsNaPasta(t, it, p, r)
 	if d, g := r.Contagens[tipoMapaDoc], r.Contagens[tipoMapaPaginaDoc]; d == nil || g == nil || d.Importados != 3 || g.Importados != 4 {
 		t.Errorf("contagens de Doc = %+v e de página = %+v, quer 3 e 4 importados", d, g)
 	}
 	it.deNovo(t)
 	_, r = it.estado(t)
-	conferir(r, "rodando de novo")
+	conferirDocsNaPasta(t, it, p, r)
+}
+
+// O Doc que pende de uma tarefa e o que pende de uma pasta também vão à pasta do cliente do lugar deles.
+func TestDocDeTarefaEDePastaVaoAoCliente(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	it.s.Trocar("spaces_9001.json", `"private":true`, `"private":false`)
+	docEm(it.s, clickup.PaiTarefa, "t2")
+	it.s.Trocar("docs_9001_c2.json", `{"id": "7001", "type": 4}`, `{"id": "8001", "type": 5}`)
+	p := &pastaFalsaDocs{anexos: map[pgtype.UUID][]AnexoDaPasta{}, autorizar: true}
+	it.w.ComPasta(p)
+	it.rodarAteOFim(t)
+	it.executar(t, `UPDATE espacos SET privado = false WHERE tenant_id = $1`)
+	it.executar(t, `UPDATE tarefas SET cliente_id = $2 WHERE tenant_id = $1 AND chave_origem = 't2'`, it.e.cliente)
+	it.deNovo(t)
+	if _, r := it.estado(t); r.Vinculos.DocsNaPasta != 3 || r.Vinculos.DocsSemCliente != 0 || len(it.docsBloqueados(t)) != 0 {
+		t.Fatalf("vínculos %+v, bloqueios %q e falhas %+v; quer os 3 Docs na pasta", r.Vinculos, it.docsBloqueados(t), r.Falhas)
+	}
 }
