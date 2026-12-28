@@ -121,20 +121,18 @@ function Regras({
   if (regras.length === 0) {
     return <EstadoVazio titulo={`Nenhuma regra de ${filtro} criada`} />;
   }
-  return (
-    <>
-      <AvisoDeFalha consulta={consulta} />
-      <Lista regras={regras} />
-    </>
-  );
+  return <Lista regras={regras} consulta={consulta} />;
 }
 
-function Lista({ regras }: { regras: Automacao[] }) {
+function Lista(p: { regras: Automacao[]; consulta: ReturnType<typeof useAutomacoes> }) {
   return (
-    <ul className="divide-y border-y">
-      {regras.map((r) => (
-        <LinhaDaRegra key={r.id} regra={r} />
-      ))}
-    </ul>
+    <>
+      <AvisoDeFalha consulta={p.consulta} />
+      <ul className="divide-y border-y">
+        {p.regras.map((r) => (
+          <LinhaDaRegra key={r.id} regra={r} />
+        ))}
+      </ul>
+    </>
   );
 }
