@@ -102,12 +102,12 @@ func TestPrivadoFicaDeForaSemVazarONome(t *testing.T) {
 		semLer   string
 	}{
 		{"pasta", func(s *clickupteste.Servidor) { s.Privar(clickup.TipoPasta, "8001") }, "pasta 8001 privado 4", []string{"t4"},
-			[]string{"Clientes", "Lista sigilosa", nomeT1, nomeT1a, nomeT2, nomeT3}, "/list/9101"},
+			[]string{"Clientes", "Lista sigilosa", nomeT1, nomeT1a, nomeT2, nomeT3}, "/api/v2/list/9101/"},
 		{"subpasta de pasta privada", func(s *clickupteste.Servidor) {
 			s.Trocar("folders_7001.json", `"id":"8001",`, `"id":"8001","parent_folder":"8000",`)
 			s.Privar(clickup.TipoPasta, "8000")
 			s.SoODeCimaPrivado(clickup.TipoPasta, "8001")
-		}, "pasta 8001 privado 4", []string{"t4"}, []string{"Clientes", "Lista sigilosa", nomeT1}, "/list/9101"},
+		}, "pasta 8001 privado 4", []string{"t4"}, []string{"Clientes", "Lista sigilosa", nomeT1}, "/api/v2/list/9101/"},
 		{"lista", func(s *clickupteste.Servidor) { s.Privar(clickup.TipoLista, "9101") }, "lista 9101 privado 4", []string{"t4"},
 			[]string{"Lista sigilosa", nomeT1, nomeT1a, nomeT2, nomeT3}, "/list/9101/task"},
 		{"tarefa com a subtarefa depois", func(s *clickupteste.Servidor) { s.Privar(clickup.TipoTarefa, "t1") }, "tarefa t1 privado 1",
