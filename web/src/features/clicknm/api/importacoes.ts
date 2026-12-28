@@ -13,8 +13,12 @@ export type Importacao = Esquemas["Importacao"];
 export type Relatorio = Esquemas["RelatorioImportacao"];
 export type Fase = Esquemas["ProgressoImportacao"]["fase"];
 export type Motivo = NonNullable<Importacao["motivo"]>;
+export type Workspace = Esquemas["WorkspaceClickUp"];
 export type EspacoClickUp = Esquemas["EspacoClickUp"];
 export type EstadoImportacao = Esquemas["EstadoImportacao"];
+export type Previa = Esquemas["PreviaImportacao"];
+export type Bloqueio = Esquemas["BloqueioImportacao"];
+export type Conflito = Esquemas["ConflitoImportacao"];
 
 // relê a cada 3 s enquanto roda (spec 055-K, front item 4)
 export const INTERVALO_DA_IMPORTACAO = 3_000;
@@ -23,6 +27,8 @@ const raiz = [...chaves.raiz, "importacoes"] as const;
 const chavesDaImportacao = {
   lista: raiz,
   uma: (id: string) => [...raiz, id] as const,
+  bloqueios: (id: string) => [...raiz, id, "bloqueios"] as const,
+  conflitos: [...raiz, "conflitos"] as const,
 };
 
 export function estaAtiva(i: Pick<Importacao, "estado"> | undefined): boolean {
@@ -49,23 +55,34 @@ export function useImportacao(id: string) {
   });
 }
 
-// o token entra pelo fecho, não pelas variáveis: o cache de mutações do TanStack é global
-export function useConferirToken(token: string) {
-  return useMutation({
-    mutationFn: async () =>
+// lista do ClickUp: cada leitura gasta o limite de lá, então só relê quando a pessoa pede
+const DO_CLICKUP = {
+  retry: false,
+  refetchOnWindowFocus: false,
+  refetchOnReconnect: false,
+} as const;
+
+// versao = quando o token foi cadastrado: trocar o token relê
+export function useWorkspacesDoClickUp(versao: string) {
+  return useQuery({
+    ...DO_CLICKUP,
+    queryKey: [...raiz, "workspaces", versao],
+    queryFn: async () =>
       exigir(
-        await cliente.POST("/v1/clicknm/importacoes/workspaces", { body: { token } }),
-        "conferir o token",
+        await cliente.POST("/v1/clicknm/importacoes/workspaces", { body: {} }),
+        "listar os workspaces do ClickUp",
       ).itens,
   });
 }
 
-// mutação, e não consulta: o token não pode virar chave de cache
-export function useEspacosDoClickUp(token: string) {
-  return useMutation({
-    mutationFn: async (workspaceId: string) =>
+export function useEspacosDoClickUp(versao: string, workspaceId: string) {
+  return useQuery({
+    ...DO_CLICKUP,
+    queryKey: [...raiz, "espacos", versao, workspaceId],
+    enabled: workspaceId !== "",
+    queryFn: async () =>
       exigir(
-        await cliente.POST("/v1/clicknm/importacoes/espacos", { body: { token, workspaceId } }),
+        await cliente.POST("/v1/clicknm/importacoes/espacos", { body: { workspaceId } }),
         "listar os espaços do ClickUp",
       ).itens,
   });
@@ -84,14 +101,14 @@ interface NovaImportacao {
   espacoIds: string[];
 }
 
-export function useCriarImportacao(token: string) {
+export function useCriarImportacao() {
   const guardar = useGuardar();
   return useMutation({
     mutationFn: async (nova: NovaImportacao) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes", {
           params: { header: chaveNova() },
-          body: { token, ...nova },
+          body: nova,
         }),
         "criar a importação",
       ),
@@ -99,15 +116,15 @@ export function useCriarImportacao(token: string) {
   });
 }
 
-// token vazio = usa o guardado; completa relê tudo, sem ela só o que mudou (spec 102)
-export function useRetomarImportacao(id: string, token: string) {
+// completa relê tudo, sem ela só o que mudou; as duas começam pela prévia (spec 102)
+export function useRetomarImportacao(id: string) {
   const guardar = useGuardar();
   return useMutation({
     mutationFn: async (completa: boolean) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes/{id}/retomar", {
           params: { path: { id } },
-          body: { ...(token !== "" && { token }), ...(completa && { completa }) },
+          body: completa ? { completa } : {},
         }),
         "retomar a importação",
       ),
@@ -115,15 +132,53 @@ export function useRetomarImportacao(id: string, token: string) {
   });
 }
 
-export function useApagarToken(id: string) {
+// a prévia foi aceita: só daqui em diante o NM grava
+export function useConfirmarImportacao(id: string) {
   const queryClient = useQueryClient();
+  const guardar = useGuardar();
   return useMutation({
     mutationFn: async () =>
-      semCorpo(
-        await cliente.DELETE("/v1/clicknm/importacoes/{id}/token", { params: { path: { id } } }),
-        "apagar o token",
+      exigir(
+        await cliente.POST("/v1/clicknm/importacoes/{id}/confirmar", { params: { path: { id } } }),
+        "confirmar a importação",
       ),
-    onSettled: () => queryClient.invalidateQueries({ queryKey: raiz }),
+    onSuccess: guardar,
+    // 409: ela mudou de estado noutra tela
+    onError: () =>
+      queryClient.invalidateQueries({ queryKey: chavesDaImportacao.uma(id), exact: true }),
+  });
+}
+
+export function useBloqueios(id: string) {
+  return useQuery({
+    queryKey: chavesDaImportacao.bloqueios(id),
+    queryFn: async () =>
+      exigir(
+        await cliente.GET("/v1/clicknm/importacoes/{id}/bloqueios", { params: { path: { id } } }),
+        "listar o que ficou de fora",
+      ),
+  });
+}
+
+export function useConflitos() {
+  return useQuery({
+    queryKey: chavesDaImportacao.conflitos,
+    queryFn: async () =>
+      exigir(await cliente.GET("/v1/clicknm/importacoes/conflitos"), "listar os conflitos"),
+  });
+}
+
+export function useResolverConflito() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) =>
+      semCorpo(
+        await cliente.POST("/v1/clicknm/importacoes/conflitos/{id}/resolver", {
+          params: { path: { id } },
+        }),
+        "resolver o conflito",
+      ),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: chavesDaImportacao.conflitos }),
   });
 }
 
@@ -136,7 +191,7 @@ export function useRelerArvore() {
   );
 }
 
-// terminou (concluída ou falhou): a lista das importações relê para não mostrar "rodando"
+// parou (prévia pronta, concluída ou falhou): a lista relê para não mostrar "rodando"
 export function useRelerImportacoes() {
   const queryClient = useQueryClient();
   return useCallback(

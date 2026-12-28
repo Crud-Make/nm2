@@ -1,24 +1,26 @@
-import type { UseMutationResult } from "@tanstack/react-query";
+import type { UseQueryResult } from "@tanstack/react-query";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import type { EspacoClickUp } from "../../api/importacoes";
-import { contarEspacos, erroDaEscolha } from "./textos";
+import { contarEspacos, erroDoCadastrado } from "./textos";
 
 interface Props {
-  consulta: Pick<UseMutationResult<EspacoClickUp[], Error, string>, "data" | "error">;
+  consulta: Pick<UseQueryResult<EspacoClickUp[]>, "data" | "error" | "isFetching">;
   marcados: string[];
   aoMarcar: (ids: string[]) => void;
   aoTentar: () => void;
-  importando: boolean;
-  aoImportar: () => void;
+  criando: boolean;
+  aoContar: () => void;
 }
 
 // começa sem nenhum marcado: só entra o que a pessoa escolheu (spec 102, cenário 1)
 export function EscolhaDosEspacos({ consulta, aoTentar, ...escolha }: Props) {
-  const erro = erroDaEscolha(consulta.error, "Não foi possível carregar os espaços do ClickUp.");
-  if (erro !== undefined) return <EstadoErro mensagem={erro} aoTentar={aoTentar} />;
+  const erro = erroDoCadastrado(consulta.error, "Não foi possível carregar os espaços do ClickUp.");
+  if (erro !== undefined && !consulta.isFetching) {
+    return <EstadoErro mensagem={erro} aoTentar={aoTentar} />;
+  }
   if (consulta.data === undefined) {
     return (
       <Carregando rotulo="Carregando os espaços">
@@ -29,7 +31,7 @@ export function EscolhaDosEspacos({ consulta, aoTentar, ...escolha }: Props) {
   if (consulta.data.length === 0) {
     return (
       <p className="text-[13px] text-muted-foreground">
-        Esse token não vê nenhum espaço neste workspace.
+        O token cadastrado não vê nenhum espaço neste workspace.
       </p>
     );
   }
@@ -38,22 +40,18 @@ export function EscolhaDosEspacos({ consulta, aoTentar, ...escolha }: Props) {
 
 type MarcacaoProps = Omit<Props, "consulta" | "aoTentar"> & { itens: EspacoClickUp[] };
 
-function Marcacao({ itens, marcados, aoMarcar, importando, aoImportar }: MarcacaoProps) {
+function Marcacao({ itens, marcados, aoMarcar, criando, aoContar }: MarcacaoProps) {
   const quantos = marcados.length;
   return (
     <div className="flex flex-col gap-3">
       <Caixas itens={itens} marcados={marcados} aoMarcar={aoMarcar} />
       <Aviso />
-      <Button
-        className="h-9 self-start"
-        disabled={quantos === 0 || importando}
-        onClick={aoImportar}
-      >
-        {importando
-          ? "Importando…"
+      <Button className="h-9 self-start" disabled={quantos === 0 || criando} onClick={aoContar}>
+        {criando
+          ? "Enviando…"
           : quantos === 0
-            ? "Importar"
-            : `Importar ${contarEspacos(quantos)}`}
+            ? "Contar antes de importar"
+            : `Contar antes de importar (${contarEspacos(quantos)})`}
       </Button>
     </div>
   );
@@ -103,8 +101,11 @@ function Aviso() {
         O espaço entra fechado: só gestores e quem já tinha acesso no ClickUp com o mesmo e-mail
         aqui. Convidados do ClickUp ficam de fora: adicione-os nos membros do espaço depois.
       </p>
-      <p>Lista ou tarefa privada dentro de um espaço público fica visível aos membros do espaço.</p>
+      <p>
+        Pasta, lista ou tarefa privada no ClickUp não entra: aparece na contagem como bloqueada.
+      </p>
       <p>Nada muda no ClickUp.</p>
+      <p>Primeiro o sistema só conta. No NM, nada é gravado até você confirmar.</p>
     </div>
   );
 }
