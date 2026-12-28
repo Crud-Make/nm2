@@ -3,7 +3,7 @@ import { useState } from "react";
 
 import { Button } from "@/ui/button";
 
-import { useEditarTarefa } from "../../api/ficha";
+import { descricaoGravada, useGravarDescricao } from "../../api/ficha";
 import type { Bloco, TarefaCompleta } from "../../api/tipos";
 import {
   ROTULO_DO_BLOCO,
@@ -31,20 +31,51 @@ function ehTipo(v: string): v is TipoDeBloco {
   return v in ROTULO_DO_BLOCO;
 }
 
-function iniciais(tarefa: TarefaCompleta): Bloco[] {
-  const blocos = tarefa.descricaoRica?.blocos ?? [];
-  return blocos.length > 0 ? blocos : [novoBloco()];
+// base: a descrição gravada quando a pessoa começou a escrever; mudou de lá para cá, foi outra pessoa
+export interface RascunhoDaDescricao {
+  base: string;
+  blocos: Bloco[];
 }
 
+type MudarRascunho = (r: RascunhoDaDescricao | undefined) => RascunhoDaDescricao | undefined;
+
+interface Props {
+  tarefa: TarefaCompleta;
+  rascunho: RascunhoDaDescricao | undefined;
+  aoMudar: (mudar: MudarRascunho) => void;
+}
+
+const emTexto = (blocos: readonly Bloco[]) => JSON.stringify(blocosParaGravar(blocos));
+
 // editor por blocos, sem biblioteca: cada bloco tem um tipo e um texto (spec 055-B)
-export function DescricaoEmBlocos({ tarefa }: { tarefa: TarefaCompleta }) {
-  const [blocos, setBlocos] = useState(() => iniciais(tarefa));
-  const editar = useEditarTarefa(tarefa.id);
+export function DescricaoEmBlocos({ tarefa, rascunho, aoMudar }: Props) {
+  const [vazia] = useState(() => [novoBloco()]);
+  const gravacao = useGravarDescricao(tarefa.id);
+  const atual = descricaoGravada(tarefa);
+  const editou = rascunho !== undefined && emTexto(rascunho.blocos) !== rascunho.base;
+  const salvos = tarefa.descricaoRica?.blocos ?? [];
+  const blocos =
+    rascunho !== undefined && (editou || rascunho.base === atual)
+      ? rascunho.blocos
+      : salvos.length > 0
+        ? salvos
+        : vazia;
   const paraGravar = blocosParaGravar(blocos);
   const problema = problemaDaDescricao(paraGravar);
-  const mudou = JSON.stringify(paraGravar) !== JSON.stringify(tarefa.descricaoRica?.blocos ?? []);
-  const gravar = () =>
-    editar.mutate({ descricaoRica: paraGravar.length === 0 ? null : { blocos: paraGravar } });
+  const enviado = JSON.stringify(paraGravar);
+  const mudou = enviado !== atual;
+  const deOutraPessoa = mudou && editou && rascunho.base !== atual;
+  const setBlocos = (mudar: (bs: Bloco[]) => Bloco[]) =>
+    aoMudar(() => ({ base: editou ? rascunho.base : atual, blocos: mudar(blocos) }));
+  // o que foi escrito enquanto gravava continua no rascunho
+  const gravar = (base?: string) =>
+    gravacao.mutateAsync({ blocos: paraGravar, base }).then(
+      (gravou) =>
+        gravou &&
+        aoMudar((r) => (r && emTexto(r.blocos) !== enviado ? { ...r, base: enviado } : undefined)),
+      () => undefined, // o erro aparece perto do botão
+    );
+  const travado = problema !== undefined || gravacao.isPending;
   return (
     <section aria-label="Descrição" className="flex flex-col gap-2">
       <h3 className="text-xs font-semibold text-texto-2">Descrição</h3>
@@ -60,15 +91,27 @@ export function DescricaoEmBlocos({ tarefa }: { tarefa: TarefaCompleta }) {
           />
         ))}
       </ol>
-      <ErroPerto texto={problema ?? mensagemDoErro(editar.error)} />
-      {mudou && (
-        <Button
-          className="h-8 self-start"
-          disabled={problema !== undefined || editar.isPending}
-          onClick={gravar}
-        >
-          Gravar descrição
-        </Button>
+      <ErroPerto texto={problema ?? mensagemDoErro(gravacao.error)} />
+      {deOutraPessoa ? (
+        <div role="alert" className="flex flex-wrap items-center gap-2 text-xs">
+          <p className="w-full">Outra pessoa mudou esta descrição enquanto você escrevia.</p>
+          <Button className="h-8" disabled={travado} onClick={() => void gravar()}>
+            Gravar a minha no lugar
+          </Button>
+          <Button variante="contorno" className="h-8" onClick={() => aoMudar(() => undefined)}>
+            Descartar a minha e ver a nova
+          </Button>
+        </div>
+      ) : (
+        mudou && (
+          <Button
+            className="h-8 self-start"
+            disabled={travado}
+            onClick={() => void gravar(rascunho?.base ?? atual)}
+          >
+            Gravar descrição
+          </Button>
+        )
       )}
     </section>
   );
