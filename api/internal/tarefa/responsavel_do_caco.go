@@ -9,8 +9,8 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// TrocarResponsavelDoCaco põe novo como único responsável e devolve o principal anterior (spec 084, Desfazer).
-// novo zero deixa a tarefa sem responsável (é o Desfazer de quem não tinha).
+// TrocarResponsavelDoCaco põe novo como único responsável e devolve o principal anterior (spec 084, Desfazer). Não olha
+// quem pede: a ferramenta do chat chama ConferirVisivel antes; o Desfazer não tem pessoa. novo zero deixa a tarefa sem responsável (é o Desfazer de quem não tinha).
 func TrocarResponsavelDoCaco(ctx context.Context, b Transacional, tenant, id, novo pgtype.UUID) (pgtype.UUID, error) {
 	var anterior pgtype.UUID
 	err := b.QueryRow(ctx, `SELECT responsavel_id FROM tarefas WHERE tenant_id = $1 AND id = $2`, tenant, id).Scan(&anterior)
