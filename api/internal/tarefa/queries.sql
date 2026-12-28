@@ -134,20 +134,22 @@ WHERE tenant_id = @tenant_id AND id = @id AND status <> @status
 RETURNING id, status;
 
 -- name: ApagarTarefa :execrows
--- As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe.
-WITH RECURSIVE abaixo (id) AS (
-    SELECT f.id FROM tarefas f WHERE f.tenant_id = @tenant_id AND f.tarefa_pai_id = @id
+-- As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+-- está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT @id::uuid, false
     UNION
-    SELECT f.id FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id WHERE f.tenant_id = @tenant_id
+    SELECT f.id, NOT @ve_privado::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = @tenant_id
 ), soltas AS (
     UPDATE tarefas s SET tarefa_pai_id = NULL
-    FROM abaixo a
-    JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = a.id
-    JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
-    WHERE s.tenant_id = @tenant_id AND s.id = a.id AND NOT @ve_privado::boolean
-      AND NOT EXISTS (SELECT 1 FROM espacos_membros m
-                      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id::uuid)
+    FROM abaixo a WHERE s.tenant_id = @tenant_id AND s.id = a.id AND a.fica
 )
 DELETE FROM tarefas WHERE tarefas.tenant_id = @tenant_id AND tarefas.id = @id;
 

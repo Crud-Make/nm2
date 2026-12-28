@@ -2,12 +2,14 @@ package tarefa
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -254,6 +256,41 @@ func (s cenarioPrivado) conferirCiclo(t *testing.T, mae, autor pgtype.UUID) {
 		}
 		if _, err := VerTarefaCompleta(t.Context(), s.pool, s.leitores[nome], copia); errors.Is(err, ErrNaoEncontrada) == ve {
 			t.Errorf("%s abre a cópia privada: %v", nome, err)
+		}
+	}
+}
+
+// Apagar a mãe por quem não vê o privado: só perde a mãe a privada cuja mãe some; o que está debaixo dela fica como está.
+func TestApagarMaeMantemArvorePrivada(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	// nome → mãe; a inicial diz a lista: S (sigilo) na privada, o resto na aberta
+	arvore := [][2]string{{"P", ""}, {"S1", "P"}, {"S2", "S1"}, {"S3", "P"}, {"C", "S3"}, {"S4", "C"}, {"E", "P"}, {"S5", "E"}, {"F", "E"}}
+	for nome, quero := range map[string]map[string]string{
+		"fora":   {"S1": "", "S2": "S1", "S3": "", "C": "S3", "S4": "C", "S5": ""},
+		"membro": {}, "gestor": {}, "admin": {},
+	} {
+		ids := map[string]pgtype.UUID{}
+		for _, x := range arvore {
+			lista := s.c.lista
+			if strings.HasPrefix(x[0], "S") {
+				lista = s.listaPriv
+			}
+			ids[x[0]] = s.nova(t, x[0], lista, db.CriarTarefaParams{TarefaPaiID: ids[x[1]]})
+		}
+		if err := Apagar(t.Context(), s.pool, s.leitores[nome], ids["P"]); err != nil {
+			t.Fatal(err)
+		}
+		linhas, err := s.pool.Query(t.Context(), `SELECT t.descricao, coalesce(m.descricao, '') FROM tarefas t
+			LEFT JOIN tarefas m ON m.tenant_id = t.tenant_id AND m.id = t.tarefa_pai_id WHERE t.id = ANY($1)`, slices.Collect(maps.Values(ids)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ficou, filha, mae := map[string]string{}, "", ""
+		if _, err := pgx.ForEachRow(linhas, []any{&filha, &mae}, func() error { ficou[filha] = mae; return nil }); err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(ficou, quero) {
+			t.Errorf("apagada por %s ficou %v, quero %v", nome, ficou, quero)
 		}
 	}
 }

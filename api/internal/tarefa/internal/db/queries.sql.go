@@ -856,19 +856,20 @@ func (q *Queries) ApagarTag(ctx context.Context, arg ApagarTagParams) (int64, er
 }
 
 const apagarTarefa = `-- name: ApagarTarefa :execrows
-WITH RECURSIVE abaixo (id) AS (
-    SELECT f.id FROM tarefas f WHERE f.tenant_id = $1 AND f.tarefa_pai_id = $2
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT $2::uuid, false
     UNION
-    SELECT f.id FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id WHERE f.tenant_id = $1
+    SELECT f.id, NOT $3::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = $1
 ), soltas AS (
     UPDATE tarefas s SET tarefa_pai_id = NULL
-    FROM abaixo a
-    JOIN tarefas t ON t.tenant_id = $1 AND t.id = a.id
-    JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
-    WHERE s.tenant_id = $1 AND s.id = a.id AND NOT $3::boolean
-      AND NOT EXISTS (SELECT 1 FROM espacos_membros m
-                      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid)
+    FROM abaixo a WHERE s.tenant_id = $1 AND s.id = a.id AND a.fica
 )
 DELETE FROM tarefas WHERE tarefas.tenant_id = $1 AND tarefas.id = $2
 `
@@ -880,7 +881,8 @@ type ApagarTarefaParams struct {
 	UsuarioID pgtype.UUID
 }
 
-// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe.
+// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+// está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
 func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarTarefa,
 		arg.TenantID,
