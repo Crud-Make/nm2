@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 const tetoDaConversaLivre = 2048
@@ -27,7 +28,7 @@ Não invente fatos sobre clientes, processos ou valores do escritório.
 // conversaLivre responde o que não é de nenhum domínio, como um chat de IA com a memória do escritório (manual do
 // Dr. Carlos, spec 062). Sem ferramentas: não lê nem grava dado. Falhou, vale o texto fixo de
 // fora do escopo, menos na chave recusada, que diz a causa.
-func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, conversa []ia.Mensagem, custo float64) saida {
+func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, quem sessao.Identidade, conversa []ia.Mensagem, custo float64) saida {
 	fora := saida{dominio: dominioNenhum, resultado: resultadoForaDoEscopo, texto: textoForaDoEscopo, custo: custo}
 	memoria, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
@@ -36,7 +37,7 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 	}
 	resp, err := n.modelo.Conversar(ctx, ia.Pedido{
 		Modelo:    ia.ModeloConversa,
-		Estavel:   equipe.ContextoInterno + instrucoesDaConversaLivre + "\n\n## Memória do escritório\n" + memoria + n.blocoDoContexto(ctx, p, pgtype.UUID{}),
+		Estavel:   equipe.ContextoInterno + instrucoesDaConversaLivre + "\n\n## Memória do escritório\n" + memoria + n.blocoDoContexto(ctx, p, quem, pgtype.UUID{}),
 		Volatil:   "Agora: " + time.Now().Format("02/01/2006 15:04"),
 		Mensagens: conversa,
 		MaxTokens: tetoDaConversaLivre,

@@ -62,7 +62,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
-		Acervo:        acervoDeQuem{acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP, m.base.BuscarComDocumentos), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool)))},
+		Acervo:        acervoDeQuem{acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP, semCorrecaoPrivada(pool, m.base.BuscarComDocumentos)), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool)))},
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool, midiasDoCaco(cfg, pool), m.base}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
@@ -249,7 +249,7 @@ func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.
 	if err != nil {
 		return a
 	}
-	return a.ComDrive(d).ComLeitura(d).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
+	return a.ComDrive(d).ComLeitura(leitorSemCorrecaoPrivada{d, pool}).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
 		return chat.AvisarComoCaco(ctx, pool, usuario.New(pool).Nomes, quem, texto, pgtype.UUID{})
 	})
 }

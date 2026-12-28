@@ -3528,3 +3528,14 @@ WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS
        OR EXISTS (SELECT 1 FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
                   AND r.usuario_id = sqlc.narg(usuario_id)::uuid))
 ORDER BY t.criada_em, t.id;
+
+-- name: TitulosDeEspacoPrivado :many
+-- Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem
+-- usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go).
+SELECT t.descricao
+FROM espacos e
+JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+WHERE e.tenant_id = @tenant_id AND e.privado
+  AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id);

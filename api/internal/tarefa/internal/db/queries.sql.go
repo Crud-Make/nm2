@@ -12379,6 +12379,43 @@ func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const titulosDeEspacoPrivado = `-- name: TitulosDeEspacoPrivado :many
+SELECT t.descricao
+FROM espacos e
+JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+WHERE e.tenant_id = $1 AND e.privado
+  AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $2)
+`
+
+type TitulosDeEspacoPrivadoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem
+// usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go).
+func (q *Queries) TitulosDeEspacoPrivado(ctx context.Context, arg TitulosDeEspacoPrivadoParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, titulosDeEspacoPrivado, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var descricao string
+		if err := rows.Scan(&descricao); err != nil {
+			return nil, err
+		}
+		items = append(items, descricao)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const totaisDeTempo = `-- name: TotaisDeTempo :one
 WITH RECURSIVE arvore AS (
     SELECT t.id, t.estimativa_min, 1 AS nivel FROM tarefas t WHERE t.tenant_id = $2 AND t.id = $1
