@@ -230,12 +230,13 @@ func (c *cenarioIsolado) conferirCorpos(t *testing.T, admin, autor *navegador, o
 	}
 }
 
-// A mãe aberta é de todos, mas a subtarefa dela em lista privada não: quem não a vê não a muda nem a apaga pela mãe.
+// A mãe aberta é de todos, mas a subtarefa dela em lista privada não: quem não a vê não a muda nem a apaga pela mãe
+// (apagada a mãe, a subtarefa fica solta na lista dela).
 func TestSubtarefaPrivadaResisteAEscritaNaMaeAberta(t *testing.T) {
 	c, abrir := abrirIsolamento(t)
 	mae, sub := c.ids["mae"][0], c.ids["subtarefa"][0]
 	linha := func() string {
-		return c.novo(t, `SELECT coalesce((SELECT md5(x::text) FROM tarefas x WHERE id = $1), 'apagada')`, sub)
+		return c.novo(t, `SELECT coalesce((SELECT md5((to_jsonb(x) - 'tarefa_pai_id')::text) FROM tarefas x WHERE id = $1), 'apagada')`, sub)
 	}
 	antes, n := linha(), abrir(t, c.pessoa("fora"))
 	for _, e := range []escritaIsolada{
