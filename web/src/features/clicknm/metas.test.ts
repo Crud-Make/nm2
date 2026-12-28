@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ErroDaApi } from "@/api/erro";
 
 import { ErroDaMeta } from "./api/metas";
-import { erroDosCampos, formatarDia, formatarValor, lerNumero, resumoDoAlvo } from "./metas";
+import { erroDosCampos, formatarDia, formatarValor, resumoDoAlvo } from "./metas";
 import { ALVOS } from "./teste/metas";
 
 describe("metas: formatos", () => {
@@ -23,13 +23,6 @@ describe("metas: formatos", () => {
       "Não feito",
       "3 de 4 tarefas concluídas",
     ]);
-  });
-
-  it("lê número com vírgula ou ponto; texto vira undefined", () => {
-    expect(lerNumero("1.234,5")).toBe(1234.5);
-    expect(lerNumero("12.5")).toBe(12.5);
-    expect(lerNumero("")).toBeUndefined();
-    expect(lerNumero("abc")).toBeUndefined();
   });
 });
 

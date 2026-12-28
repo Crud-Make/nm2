@@ -50,15 +50,6 @@ export function ehManual(tipo: TipoDoAlvo): boolean {
   return tipo !== "tarefas";
 }
 
-// lê "1.234,56" ou "1234.56"; vazio ou texto que não é número = undefined
-export function lerNumero(texto: string): number | undefined {
-  const limpo = texto.trim();
-  if (limpo === "") return undefined;
-  const normal = limpo.includes(",") ? limpo.replace(/\./g, "").replace(",", ".") : limpo;
-  const n = Number(normal);
-  return Number.isFinite(n) ? n : undefined;
-}
-
 export function paraTexto(n: number | undefined): string {
   return n === undefined ? "" : String(n).replace(".", ",");
 }
