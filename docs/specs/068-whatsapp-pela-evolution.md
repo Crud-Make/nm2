@@ -9,6 +9,8 @@
 2. **Receber:** webhook da Evolution (`MESSAGES_UPSERT`) → contato pelo telefone (o mesmo contato da Meta, se houver) → conversa `canal = 'evolution'` → mensagem na caixa → o agente de atendimento responde como nos outros canais. Ignora mensagens enviadas pelo próprio número, grupos e status. Idempotente pelo id da mensagem.
 3. **Enviar:** resposta do agente ou da pessoa na caixa vai por `sendText` (texto) e `sendMedia` (mídia) da Evolution.
 4. **Mídia recebida** (áudio, imagem, documento): baixa pela Evolution e guarda como a mídia dos outros canais; áudio passa pela transcrição que já existe.
+   O base64 é decodificado enquanto chega e vai direto para o disco; acima de 100 MB a mídia fica indisponível, e resposta cortada é
+   erro que o job tenta de novo (28/12/2026).
 5. **Estado da conexão** (`CONNECTION_UPDATE`): caiu → card mostra "Reconectar" e a caixa avisa.
 
 ## Cenários de falha

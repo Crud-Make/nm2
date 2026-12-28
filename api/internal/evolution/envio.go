@@ -1,7 +1,6 @@
 package evolution
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -64,17 +63,7 @@ func (m *Modulo) Baixar(ctx context.Context, tenantID pgtype.UUID, origem string
 		return nil, err
 	}
 	var chave json.RawMessage = []byte(origem)
-	var resp struct {
-		Base64 string `json:"base64"`
-	}
-	if err := m.chamar(ctx, http.MethodPost, "/chat/getBase64FromMediaMessage/"+nome, map[string]any{"message": map[string]any{"key": chave}}, &resp); err != nil {
-		return nil, err
-	}
-	dados, err := base64.StdEncoding.DecodeString(resp.Base64)
-	if err != nil {
-		return nil, fmt.Errorf("evolution: base64 da mídia: %w", err)
-	}
-	return io.NopCloser(bytes.NewReader(dados)), nil
+	return m.abrirBase64(ctx, "/chat/getBase64FromMediaMessage/"+nome, map[string]any{"message": map[string]any{"key": chave}})
 }
 
 func (m *Modulo) instancia(ctx context.Context, tenantID pgtype.UUID) (string, error) {
