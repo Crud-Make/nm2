@@ -29,6 +29,7 @@ func NovoEnvio(pool *pgxpool.Pool, c *cifra.Cifra, cliente *http.Client, base st
 }
 
 type canalEnvio struct {
+	id            pgtype.UUID
 	phoneNumberID string
 	token         string
 }
@@ -52,7 +53,7 @@ func (e *Envio) canalDoNumero(ctx context.Context, tenantID, numero pgtype.UUID)
 	if err != nil {
 		return canalEnvio{}, fmt.Errorf("token do whatsapp: %w", err)
 	}
-	return canalEnvio{phoneNumberID: c.PhoneNumberID, token: string(token)}, nil
+	return canalEnvio{id: c.ID, phoneNumberID: c.PhoneNumberID, token: string(token)}, nil
 }
 
 // Token é o access token do escritório, para baixar a mídia recebida (GET /{media-id}).

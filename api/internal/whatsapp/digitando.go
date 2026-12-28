@@ -8,18 +8,18 @@ import (
 )
 
 // Digitando marca a mensagem recebida como lida e mostra "digitando" ao cliente, que some na resposta ou em 25 s
-// (POST /{phone-number-id}/messages, typing-indicators); o erro 190 marca o canal como caído, como no envio.
+// (POST /{phone-number-id}/messages, typing-indicators); o erro 190 marca o número como caído, como no envio.
 func (e *Envio) Digitando(ctx context.Context, tenantID, canalWhatsappID pgtype.UUID, mensagemIDExterno string) error {
-	err := e.digitando(ctx, tenantID, canalWhatsappID, mensagemIDExterno)
-	e.anotarQueda(ctx, tenantID, err)
-	return err
-}
-
-func (e *Envio) digitando(ctx context.Context, tenantID, canalWhatsappID pgtype.UUID, mensagemIDExterno string) error {
 	canal, err := e.canalDoNumero(ctx, tenantID, canalWhatsappID)
 	if err != nil {
 		return err
 	}
+	err = e.digitando(ctx, canal, mensagemIDExterno)
+	e.anotarQueda(ctx, tenantID, canal.id, err)
+	return err
+}
+
+func (e *Envio) digitando(ctx context.Context, canal canalEnvio, mensagemIDExterno string) error {
 	corpo := map[string]any{
 		"messaging_product": "whatsapp", "status": "read", "message_id": mensagemIDExterno,
 		"typing_indicator": map[string]string{"type": "text"},
