@@ -13,6 +13,7 @@ import "@fontsource/plus-jakarta-sans/600.css";
 import "@fontsource/plus-jakarta-sans/700.css";
 import "@fontsource/plus-jakarta-sans/800.css";
 import "./estilos.css";
+import { esquecerSemAcesso } from "./perda-de-acesso";
 import { criarRouter } from "./router";
 import { iniciarTema } from "./use-tema";
 
@@ -24,7 +25,12 @@ function aoPerderSessao(erro: unknown) {
 }
 
 const queryClient: QueryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: aoPerderSessao }),
+  queryCache: new QueryCache({
+    onError: (erro, consulta) => {
+      aoPerderSessao(erro);
+      esquecerSemAcesso(erro, consulta);
+    },
+  }),
   mutationCache: new MutationCache({
     onError: (erro, _variaveis, _contexto, mutacao) => {
       if (mutacao.meta?.ignorar401 !== true) aoPerderSessao(erro);
