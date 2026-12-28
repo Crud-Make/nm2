@@ -2050,6 +2050,13 @@ components:
         id: { type: string, maxLength: 64, description: "id do team no ClickUp" }
         nome: { type: string }
         membros: { type: integer, minimum: 0 }
+    EspacoClickUp:
+      type: object
+      required: [id, nome, privado]
+      properties:
+        id: { type: string, maxLength: 64, description: "id do space no ClickUp" }
+        nome: { type: string }
+        privado: { type: boolean, description: "privado no ClickUp" }
     ContagemImportacao:
       type: object
       required: [feitos, total]
@@ -2102,12 +2109,14 @@ components:
     Importacao:
       type: object
       description: "importação do ClickUp; o token nunca volta, só temToken (spec 055-K)"
-      required: [id, fonte, workspaceId, workspaceNome, estado, temToken, progresso, criadaEm]
+      required: [id, fonte, workspaceId, workspaceNome, espacoIds, estado, temToken, progresso, criadaEm]
       properties:
         id: { type: string, format: uuid }
         fonte: { type: string, enum: [clickup] }
         workspaceId: { type: string }
         workspaceNome: { type: string }
+        espacoIds: { type: array, maxItems: 100, items: { type: string }, description: "espaços escolhidos; vazio = todos (spec 102)" }
+        sincronizadaAte: { type: string, format: date-time, description: "marco do incremental: a próxima rodada traz o que mudou no ClickUp desde aqui (spec 102, cenário 3)" }
         estado: { $ref: "#/components/schemas/EstadoImportacao" }
         motivo: { type: string, enum: [token_invalido, clickup_fora, falha], description: "só quando falhou" }
         temToken: { type: boolean, description: "false depois de apagar o token: não roda de novo sem um novo" }
@@ -21956,6 +21965,40 @@ paths:
         "422": { description: "token_invalido: o ClickUp recusou o token", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "502": { description: "clickup_fora: o ClickUp não respondeu", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+  /v1/clicknm/importacoes/espacos:
+    post:
+      operationId: listarEspacosClickUp
+      summary: "Lista os espaços do workspace para escolher o que importar; não guarda nada; token recusado = 422 token_invalido (spec 102, cenário 1)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: gestor
+      x-tenant: sessao
+      x-limites: { rate-limit: "10/min por sessao", corpo-max: 1024, lista-max: 100 }
+      x-externos: [clickup]
+      x-agente: nao
+      x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [token, workspaceId]
+              additionalProperties: false
+              properties:
+                token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_…; nunca volta em resposta" }
+                workspaceId: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        "200":
+          description: Espaços não arquivados que o token vê
+          content: { application/json: { schema: { type: object, required: [itens], properties: { itens: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/EspacoClickUp" } } } } } }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { description: "token_invalido ou workspace que o token não vê", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+        "502": { description: "clickup_fora: o ClickUp não respondeu", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   /v1/clicknm/importacoes:
     get:
       operationId: listarImportacoes
@@ -21982,7 +22025,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "5/min por sessao", corpo-max: 1024 }
+      x-limites: { rate-limit: "5/min por sessao", corpo-max: 8192 }
       x-externos: [clickup]
       x-agente: nao
       x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
@@ -21999,6 +22042,12 @@ paths:
               properties:
                 token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_…; guardado cifrado, nunca volta" }
                 workspaceId: { type: string, minLength: 1, maxLength: 64 }
+                espacoIds:
+                  type: array
+                  maxItems: 100
+                  uniqueItems: true
+                  items: { type: string, minLength: 1, maxLength: 64 }
+                  description: "importa só estes espaços; ausente ou vazio = todos (spec 102, cenário 1)"
       responses:
         "202":
           description: Na fila (ou a já criada com esta chave)
@@ -22008,7 +22057,7 @@ paths:
         "403": { $ref: "#/components/responses/Problema" }
         "409": { description: "Já há uma importação na fila ou rodando neste escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "413": { $ref: "#/components/responses/Problema" }
-        "422": { description: "token_invalido ou workspace que o token não vê", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "422": { description: "token_invalido, ou workspace ou espaço que o token não vê", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "502": { description: "clickup_fora: o ClickUp não respondeu ao conferir o token", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
   /v1/clicknm/importacoes/{id}:
@@ -22038,7 +22087,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: retomarImportacao
-      summary: "Falhou: retoma do cursor; concluída: roda de novo do início e atualiza pelo mapa; token novo opcional (sem token guardado é obrigatório); outra ativa = 409 (spec 055, itens 62 e 63)"
+      summary: "Falhou: retoma do cursor; concluída: roda de novo e traz só o que mudou no ClickUp (completa = relê tudo, spec 102); token novo opcional (sem token guardado é obrigatório); outra ativa = 409 (spec 055, itens 62 e 63)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: gestor
@@ -22056,6 +22105,7 @@ paths:
               additionalProperties: false
               properties:
                 token: { type: string, minLength: 1, maxLength: 200, description: "token pessoal pk_… novo; ausente = usa o guardado" }
+                completa: { type: boolean, default: false, description: "concluída: true relê tudo; false só o que mudou desde sincronizadaAte (spec 102, cenários 3 e 4)" }
       responses:
         "202":
           description: Na fila de novo (repetir com ela já na fila devolve a mesma)
