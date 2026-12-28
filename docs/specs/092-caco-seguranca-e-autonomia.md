@@ -53,6 +53,8 @@ Mudar o teto não é feito pelo Caco nem por rota da API nesta fase (só migrati
 **Interrupção de emergência (regra 5)**
 - Dado admin aciona **Suspender Caco**, então no tenant: o chat do Caco responde "Caco suspenso pela administração",
   nenhuma ferramenta roda, os jobs do Caco (rodada, leitura de documentos) pulam e os cartões pendentes não podem ser aceitos.
+- Suspenso, a memória da troca e o resumo da ligação por voz também não chamam a IA; se não der para saber se está
+  suspenso, o job repete em vez de chamar.
 - Retomar: só admin, com motivo escrito; quem retoma e o motivo ficam registrados. *(padrão proposto: um admin basta, porque há
   escritório com um admin só; o Carlos muda se quiser dois.)*
 

@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -21,13 +22,17 @@ const NomeAssinanteMemoria = "orquestrador.caco_memoria"
 const prazoMemorizar = 40 * time.Second
 
 // Memorizar é o assinante em job da resposta do Caco (spec 078): o modelo rápido lê a última troca e o que o Caco já
-// lembra e devolve até 5 operações (lembrar, atualizar a parecida, esquecer). Falha da IA não repete o job.
+// lembra e devolve até 5 operações (lembrar, atualizar a parecida, esquecer). Falha da IA não repete o job; com o Caco
+// suspenso (spec 092) não faz nada.
 func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
 	usuario, conversa := r.Dados.ID("usuarioId"), r.Dados.ID("conversaId")
 	var resposta pgtype.UUID
 	if resposta.Scan(r.Dados["respostaId"]) != nil || !usuario.Valid || !conversa.Valid ||
 		r.Dados["resultado"] == resultadoFalhou || n.teto.Estourado(ctx, r.TenantID) {
 		return nil
+	}
+	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, r.TenantID); err != nil || suspenso {
+		return err
 	}
 	falas, err := chat.Historico(ctx, n.pool, r.TenantID, conversa, resposta, falasDaMemoria)
 	if err != nil {
