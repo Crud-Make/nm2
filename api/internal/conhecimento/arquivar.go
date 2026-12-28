@@ -3,6 +3,7 @@ package conhecimento
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -22,13 +23,14 @@ func (s *Servico) Arquivar(ctx context.Context, tenant, id pgtype.UUID) error {
 	return nil
 }
 
-// arquivarPelaTela recusa a fonte importada; a troca de versão do Drive continua arquivando por Arquivar.
+// arquivarPelaTela recusa a fonte do ClickUp e a ligada à pasta de um cliente. A do Drive sai: a importação só a traz de
+// volta se o arquivo mudar lá (spec 076).
 func (s *Servico) arquivarPelaTela(ctx context.Context, tenant, id pgtype.UUID) error {
 	atual, err := lerFonte(ctx, s.pool, tenant, id)
 	if err != nil {
 		return err
 	}
-	if importada(atual.Nome, atual.ClienteID) {
+	if atual.ClienteID.Valid || strings.HasPrefix(atual.Nome, "ClickUp · ") {
 		return errImportada
 	}
 	return s.Arquivar(ctx, tenant, id)
