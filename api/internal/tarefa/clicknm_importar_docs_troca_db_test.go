@@ -108,20 +108,30 @@ func TestPaginaAlteradaAtualizaOArquivoDaPasta(t *testing.T) {
 	conferir("página com o mesmo texto de outra", acordo, "Petição inicial · Provas.md: "+provas, "Relato do cliente.md: "+provas)
 }
 
-// O Doc que passou a outro cliente leva a versão nova à pasta dele; o arquivo da pasta antiga fica como estava.
+// O arquivo da pasta antiga fica como estava: a versão nova do Doc vai só à pasta do cliente que ele tem agora, se tiver um.
 func TestDocQueMudouDeClienteNaoMexeNaPastaAntiga(t *testing.T) {
-	srv := clickupteste.Novo(t)
-	it, nova, _ := docsComPastaDeVerdade(t, srv)
-	rodarFase(t, nova(), faseDocs, importarDocs)
-	it.executar(t, `WITH c AS (INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Outro Cliente') RETURNING id)
-		UPDATE tarefas SET cliente_id = c.id FROM c WHERE tenant_id = $1 AND cliente_id IS NOT NULL`)
-	srv.Trocar("doc_pages_d1-100.json", `O cliente relata o atraso.`, `O outro cliente relata a multa.`)
-	srv.Trocar("doc_pages_d1-100.json", `"date_updated": 1762434000000`, `"date_updated": 4102444800000`)
-	rodarFase(t, nova(), faseDocs, importarDocs)
-	if n := it.contar(t, `SELECT count(*) FROM anexos_cliente a JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
-		WHERE a.tenant_id = $1 AND a.nome LIKE '%Fatos.md' AND a.versao = 1 AND (c.nome = 'Outro Cliente') = EXISTS (SELECT 1
-			FROM importacoes_mapa i WHERE i.tenant_id = a.tenant_id AND i.tipo = 'pagina_doc' AND i.id_interno = a.midia_id)`); n != 2 {
-		t.Fatalf("%d arquivos certos; quer o velho na pasta antiga e o novo na do outro cliente", n)
+	for caso, c := range map[string]struct {
+		mudar    string
+		arquivos int
+	}{
+		"passou a outro cliente": {`WITH c AS (INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Outro Cliente') RETURNING id)
+			UPDATE tarefas SET cliente_id = c.id FROM c WHERE tenant_id = $1 AND cliente_id IS NOT NULL`, 2},
+		"ficou sem cliente": {`UPDATE tarefas SET cliente_id = NULL WHERE tenant_id = $1`, 1},
+	} {
+		t.Run(caso, func(t *testing.T) {
+			srv := clickupteste.Novo(t)
+			it, nova, _ := docsComPastaDeVerdade(t, srv)
+			rodarFase(t, nova(), faseDocs, importarDocs)
+			it.executar(t, c.mudar)
+			srv.Trocar("doc_pages_d1-100.json", `O cliente relata o atraso.`, `O outro cliente relata a multa.`)
+			srv.Trocar("doc_pages_d1-100.json", `"date_updated": 1762434000000`, `"date_updated": 4102444800000`)
+			rodarFase(t, nova(), faseDocs, importarDocs)
+			if n := it.contar(t, `SELECT count(*) FROM anexos_cliente a JOIN clientes c ON c.tenant_id = a.tenant_id AND c.id = a.cliente_id
+				WHERE a.tenant_id = $1 AND a.nome LIKE '%Fatos.md' AND a.versao = 1 AND (c.nome = 'Outro Cliente') = EXISTS (SELECT 1
+					FROM importacoes_mapa i WHERE i.tenant_id = a.tenant_id AND i.tipo = 'pagina_doc' AND i.id_interno = a.midia_id)`); n != c.arquivos {
+				t.Fatalf("%d arquivos certos, quer %d: o velho na pasta antiga e o novo só na do outro cliente", n, c.arquivos)
+			}
+		})
 	}
 }
 

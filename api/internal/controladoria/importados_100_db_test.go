@@ -184,7 +184,7 @@ func TestImportados100_TrocarNaMesmaLinha(t *testing.T) {
 		"conteúdo igual ao de outro arquivo da pasta": {`WITH m AS (INSERT INTO midias (tenant_id, mime, tamanho, sha256, estado) VALUES ($1, 'text/plain', 1, 'h2', 'disponivel') RETURNING id)
 			INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, hash_arquivo)
 			SELECT a.tenant_id, a.cliente_id, 'igual.md', m.id, 'importacao', 'h2' FROM m, anexos_cliente a WHERE a.tenant_id = $1`, "Ana Souza", "Fatos novos.md 2"},
-		"Doc sem cliente":                 {"", "", "Fatos novos.md h2 2"},
+		"Doc que ficou sem cliente":       {"", "", "Fatos.md h1 1"},
 		"Doc que passou a outro cliente":  {"", "Bia Lima", "Fatos.md h1 1"},
 		"arquivo que não é da importação": {`UPDATE anexos_cliente SET origem = 'upload' WHERE tenant_id = $1`, "Ana Souza", "Fatos.md h1 1"},
 	} {
@@ -230,7 +230,7 @@ func TestImportados100_TrocarNaoTocaOutroEscritorio(t *testing.T) {
 	if n, err := AnexarImportados(t.Context(), pool, tenant, ana, Autor{}, []MidiaImportada{{velha, ""}}); err != nil || n != 1 {
 		t.Fatalf("anexou %d: %v", n, err)
 	}
-	trocar100(t, pool, outro, pgtype.UUID{}, velha, midia100(t, pool, tenant, "h2"))
+	trocar100(t, pool, outro, ana, velha, midia100(t, pool, tenant, "h2"))
 	trocar100(t, pool, tenant, ana, velha, midia100(t, pool, outro, "h3"))
 	var intactas int
 	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM anexos_cliente WHERE tenant_id = $1 AND midia_id = $2 AND versao = 1`, tenant, velha).Scan(&intactas); err != nil || intactas != 1 {

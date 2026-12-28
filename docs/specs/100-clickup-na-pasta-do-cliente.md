@@ -119,6 +119,9 @@
       o histórico da pasta registra quantos foram atualizados. A versão velha sai de `midias`, se nada mais a usa.
     - O nome acompanha o do ClickUp só enquanto ninguém o mudou no NM.
     - Se o Doc passou a outro cliente, o arquivo da pasta antiga fica como está e a versão nova vai para a pasta do outro.
+      Se ficou sem um cliente só (a lista ganhou um segundo), o arquivo também fica como está: na dúvida, o texto de um
+      cliente não entra na pasta do outro. Quando voltar a ter um só, a versão nova entra como outro arquivo.
+    - A página que alguém apagou da pasta volta quando muda no ClickUp.
 
 ### C. Anexos grandes
 

@@ -59,41 +59,34 @@ func AnexarImportados(ctx context.Context, b Transacional, tenant, cliente pgtyp
 	return novos, nil
 }
 
-// sqlTrocarImportado põe a mídia nova ($4) na linha da velha ($3) e devolve a pasta dela. O nome só acompanha se ainda é o
-// que a importação deu. Com o mesmo conteúdo já em outro arquivo da pasta a linha fica sem hash, que o índice da 0202 não
+// sqlTrocarImportado põe a mídia nova ($4) na linha da velha ($3), na pasta do cliente ($2). O nome só acompanha se ainda é
+// o que a importação deu. Com o mesmo conteúdo já em outro arquivo da pasta a linha fica sem hash, que o índice da 0202 não
 // repete. A versão muda porque a tela guarda a prévia por ela.
 const sqlTrocarImportado = `UPDATE anexos_cliente a SET midia_id = n.id, versao = a.versao + 1,
   nome = CASE WHEN a.nome = btrim(v.nome_arquivo) THEN btrim(n.nome_arquivo) ELSE a.nome END,
   hash_arquivo = CASE WHEN EXISTS (SELECT 1 FROM anexos_cliente o WHERE o.tenant_id = a.tenant_id
     AND o.cliente_id = a.cliente_id AND o.hash_arquivo = n.sha256 AND o.id <> a.id) THEN NULL ELSE n.sha256 END
 FROM midias v, midias n
-WHERE a.tenant_id = $1 AND ($2::uuid IS NULL OR a.cliente_id = $2) AND a.midia_id = $3 AND a.origem = 'importacao'
-  AND v.tenant_id = a.tenant_id AND v.id = a.midia_id AND n.tenant_id = a.tenant_id AND n.id = $4
-RETURNING a.cliente_id`
+WHERE a.tenant_id = $1 AND a.cliente_id = $2 AND a.midia_id = $3 AND a.origem = 'importacao'
+  AND v.tenant_id = a.tenant_id AND v.id = a.midia_id AND n.tenant_id = a.tenant_id AND n.id = $4`
 
 // TrocarImportados atualiza, na transação de quem guardou as mídias novas (velha → nova), os arquivos que a importação já
-// pôs na pasta (spec 100, item 12), e registra no histórico quantos. Sem cliente, troca na pasta em que o arquivo estiver;
-// com cliente, só na dele: o Doc que mudou de cliente não leva conteúdo novo à pasta do antigo.
+// pôs na pasta do cliente (spec 100, item 12), e registra no histórico quantos. Só na pasta dele: o Doc que mudou de cliente
+// ou ficou sem um cliente só não leva o texto de um à pasta do outro.
 func TrocarImportados(ctx context.Context, tx pgx.Tx, tenant, cliente pgtype.UUID, a Autor, novas map[pgtype.UUID]pgtype.UUID) error {
-	trocados := map[pgtype.UUID]int{}
+	var trocados int64
 	for velha, nova := range novas {
-		var pasta pgtype.UUID
-		err := tx.QueryRow(ctx, sqlTrocarImportado, tenant, cliente, velha, nova).Scan(&pasta)
-		if errors.Is(err, pgx.ErrNoRows) {
-			continue
-		}
+		r, err := tx.Exec(ctx, sqlTrocarImportado, tenant, cliente, velha, nova)
 		if err != nil {
 			return fmt.Errorf("trocar importado: %w", err)
 		}
-		trocados[pasta]++
+		trocados += r.RowsAffected()
 	}
-	for pasta, n := range trocados {
-		if err := registrarHistorico(ctx, tx, tenant, pasta, a, "importados_atualizados", nil,
-			map[string]string{"resumo": fmt.Sprintf("%d arquivos importados atualizados", n)}); err != nil {
-			return err
-		}
+	if trocados == 0 {
+		return nil
 	}
-	return nil
+	return registrarHistorico(ctx, tx, tenant, cliente, a, "importados_atualizados", nil,
+		map[string]string{"resumo": fmt.Sprintf("%d arquivos importados atualizados", trocados)})
 }
 
 // ClienteAutorizado diz se a pasta é do escritório, está ativa e tem processamento autorizado (spec 100, item 19).
