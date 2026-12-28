@@ -61,7 +61,7 @@ func VincularAPasta(ctx context.Context, b Transacional, p PastaDoCliente, quem 
 	if err != nil {
 		return VinculoPasta{}, err
 	}
-	anexos, _, err := anexosParaPasta(ctx, db.New(b), quem.TenantID, tarefa, v.subtarefaIDs)
+	anexos, err := anexosParaPasta(ctx, db.New(b), quem.TenantID, tarefa, v.subtarefaIDs)
 	if err != nil {
 		return v, err
 	}
@@ -74,21 +74,19 @@ func VincularAPasta(ctx context.Context, b Transacional, p PastaDoCliente, quem 
 }
 
 // anexosParaPasta lê os anexos da tarefa e das subtarefas que podem ir para a pasta do cliente, que toda a equipe abre:
-// os de tarefa de espaço privado (055-A1) ficam só na tarefa. retidos conta os da própria tarefa que ficaram.
-func anexosParaPasta(ctx context.Context, q *db.Queries, tenant, tarefa pgtype.UUID, subs []pgtype.UUID) (anexos []AnexoDaPasta, retidos int, err error) {
+// os de tarefa de espaço privado (055-A1) ficam só na tarefa.
+func anexosParaPasta(ctx context.Context, q *db.Queries, tenant, tarefa pgtype.UUID, subs []pgtype.UUID) ([]AnexoDaPasta, error) {
 	as, err := q.AnexosDasTarefas(ctx, db.AnexosDasTarefasParams{TenantID: tenant, TarefaIds: append([]pgtype.UUID{tarefa}, subs...)})
 	if err != nil {
-		return nil, 0, fmt.Errorf("anexos das tarefas: %w", err)
+		return nil, fmt.Errorf("anexos das tarefas: %w", err)
 	}
+	var anexos []AnexoDaPasta
 	for _, a := range as {
-		switch {
-		case !a.Privada:
+		if !a.Privada {
 			anexos = append(anexos, AnexoDaPasta{MidiaID: a.MidiaID, Nome: a.Nome})
-		case a.TarefaID == tarefa:
-			retidos++
 		}
 	}
-	return anexos, retidos, nil
+	return anexos, nil
 }
 
 // ligarNaTransacao trava a tarefa, confere o dono, grava o vínculo e as subtarefas e publica o evento.

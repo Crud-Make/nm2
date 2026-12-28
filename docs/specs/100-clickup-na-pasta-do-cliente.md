@@ -43,9 +43,17 @@
 
 ### A. Fase nova "vinculos" no job (depois de `metas`)
 
-1. A fase percorre todas as tarefas do mapa (`importacoes_mapa`, fonte `clickup`, tipo `tarefa`) do escritório, não só
-   as desta rodada. Para cada tarefa com `cliente_id` nulo, procura o cliente na ordem abaixo, entre os clientes não
-   arquivados e com `processamento_autorizado`:
+1. A fase percorre as tarefas do mapa (`importacoes_mapa`, fonte `clickup`, tipo `tarefa`) do escritório, também as que não
+   mudaram no ClickUp, e só mexe no que é da rodada (junção com a spec 102, 28/12/2026):
+   - Com espaços escolhidos, só as tarefas desses espaços; sem escolha, as de todos.
+   - Nunca a tarefa que a rodada deixou de fora: a que tem bloqueio em `importacoes_bloqueios` desta importação, por ela
+     mesma, pela tarefa de cima, pela lista, pela pasta ou pelo espaço. Ela não é ligada, não passa o cliente às subtarefas,
+     não cria pasta, não leva anexo e não vai à memória do Caco. Aberta de novo no ClickUp, é ligada na rodada seguinte.
+   - A tarefa em conflito pode ser ligada: o cliente não é campo comparado, e gravá-lo não conta como mudança no NM.
+   - Enquanto a prévia espera a confirmação (`aguardando`), a fase não roda: nada é ligado, criado, anexado nem memorizado.
+
+   Para cada tarefa com `cliente_id` nulo, procura o cliente na ordem abaixo, entre os clientes não arquivados e com
+   `processamento_autorizado`:
    1. **Documento:** um CPF (11 dígitos) ou CNPJ (14 dígitos), formatado ou não, no nome, na descrição ou num campo
       personalizado de texto da tarefa, igual ao `cpf_cnpj` de **exatamente um** cliente. CPF e CNPJ têm o dígito
       verificador conferido; número inválido é ignorado.
@@ -70,6 +78,8 @@
    - O mesmo hash na mesma pasta não duplica (índice único da 0202). O mesmo arquivo em duas tarefas do cliente fica
      uma vez só.
    - A tarefa e a pasta dividem o arquivo: apagar o anexo de um lado o deixa para o outro; apagado dos dois, ele sai.
+   - O anexo de tarefa em espaço fechado no NM fica só na tarefa (parte E). Como todo espaço importado nasce fechado, na
+     primeira rodada nenhum anexo vai à pasta.
 6. **Histórico na pasta.** Comentários e histórico já pertencem à tarefa, e a pasta os mostra pela própria tarefa
    (`tarefas.cliente_id`). Nada é copiado.
 7. **Memória do Caco, só com autorização.**
@@ -131,8 +141,11 @@ A pasta do cliente e a memória do Caco são de toda a equipe; a tarefa de espa�
 espaço. Por isso (padrão proposto em 28/12/2026):
 
 - A tarefa privada é ligada ao cliente, mas só aparece na aba Tarefas para quem a vê, inclusive no total e na paginação.
-- O anexo dela não vai para a pasta. O relatório traz a tarefa, quantos anexos ficaram e o motivo.
-- A tarefa privada do tipo Cliente não cria pasta, porque o nome dela ficaria à vista de todos.
+- O anexo dela não vai para a pasta. O relatório só soma quantos ficaram (`anexosRetidos`), cada anexo uma vez e também os
+  das subtarefas importadas; não é falha. O gestor abre o espaço no NM e a rodada seguinte leva cada anexo à pasta uma vez,
+  mesmo sem mudança no ClickUp, e a soma volta a zero.
+- A tarefa privada do tipo Cliente não cria pasta, porque o nome dela ficaria à vista de todos. Aberto o espaço, a rodada
+  seguinte cria.
 - O Doc de espaço fechado no NM não entra: nada é guardado, e ele só conta em `docsRetidos`, sem virar falha, porque todo
   espaço importado nasce fechado (spec 102, cenário 6). Aberto o espaço, a próxima rodada o traz.
 - O Doc de lugar que não está no NM não entra e vai para o relatório como falha, sem o nome.

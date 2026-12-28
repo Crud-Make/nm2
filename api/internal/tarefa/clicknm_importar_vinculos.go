@@ -12,7 +12,8 @@ import (
 
 // Fase vinculos (spec 100, itens 1 a 8): liga as tarefas importadas do ClickUp à pasta do cliente. Quem acha o cliente
 // e grava na pasta é a controladoria, pela porta PastaDoCliente; aqui só se grava tarefas.cliente_id, e nunca por cima
-// de um vínculo. Percorre o mapa do escritório inteiro (não só esta importação), 25 tarefas por passo, com o cursor.
+// de um vínculo. Percorre o mapa do escritório (não só esta importação), 25 tarefas por passo, com o cursor, menos o que
+// esta rodada deixou de fora.
 
 const loteVinculos = 25
 
@@ -22,15 +23,19 @@ func importarVinculos(ctx context.Context, e *execucao) (bool, error) {
 		return true, nil
 	}
 	q := db.New(e.banco)
+	fora, err := q.TarefasForaDaRodada(ctx, db.TarefasForaDaRodadaParams{TenantID: e.tenant, ImportacaoID: e.id, EspacoIds: e.espacoIDs})
+	if err != nil {
+		return false, fmt.Errorf("tarefas fora da rodada: %w", err)
+	}
 	ts, err := q.TarefasParaVincular(ctx, db.TarefasParaVincularParams{
-		TenantID: e.tenant, Depois: e.cursor.Tarefa, Limite: loteVinculos,
+		TenantID: e.tenant, Depois: e.cursor.Tarefa, Fora: fora, Limite: loteVinculos,
 	})
 	if err != nil {
 		return false, fmt.Errorf("tarefas para vincular: %w", err)
 	}
 	e.relatorio.vinculos()
 	for _, t := range ts {
-		if err := e.vincularTarefa(ctx, q, t); err != nil {
+		if err := e.vincularTarefa(ctx, q, t, fora); err != nil {
 			return false, err
 		}
 	}
@@ -38,15 +43,21 @@ func importarVinculos(ctx context.Context, e *execucao) (bool, error) {
 	if len(ts) > 0 {
 		proximo.Tarefa = ts[len(ts)-1].IDExterno
 	}
-	if err := e.gravar(ctx, proximo, nil); err != nil {
+	if err := e.gravar(ctx, proximo, nil); err != nil || len(ts) == loteVinculos {
 		return false, err
 	}
-	return len(ts) < loteVinculos, nil
+	// Depois do último passo: só é gravado com o cursor da fase seguinte, então repetir o passo não soma duas vezes.
+	retidos, err := q.ContarAnexosRetidos(ctx, db.ContarAnexosRetidosParams{TenantID: e.tenant, Fora: fora})
+	if err != nil {
+		return false, fmt.Errorf("contar anexos retidos: %w", err)
+	}
+	e.relatorio.somarAnexosRetidos(int(retidos))
+	return true, nil
 }
 
 // vincularTarefa liga a tarefa sem cliente (se a identificação for exata), leva as subtarefas sem cliente junto e
 // manda os anexos à pasta; a tarefa já ligada só leva os anexos.
-func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.TarefasParaVincularRow) error {
+func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.TarefasParaVincularRow, fora []pgtype.UUID) error {
 	cliente := t.ClienteID
 	if !cliente.Valid {
 		achado, regra, err := e.acharCliente(ctx, q, t)
@@ -67,7 +78,7 @@ func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.Taref
 		}
 	}
 	subs, err := q.LigarSubtarefasAoCliente(ctx, db.LigarSubtarefasAoClienteParams{
-		TenantID: e.tenant, TarefaID: t.ID, ClienteID: cliente, VePrivado: true,
+		TenantID: e.tenant, TarefaID: t.ID, ClienteID: cliente, Fora: fora, VePrivado: true,
 	})
 	if err != nil {
 		return fmt.Errorf("ligar subtarefas ao cliente: %w", err)
@@ -142,15 +153,11 @@ func tipoCliente(nome string) bool {
 
 // levarParaPasta manda à pasta os anexos da tarefa e das subtarefas que vieram junto (o mesmo hash não duplica) e,
 // com indexar_no_caco e o cliente autorizado, o histórico e os anexos à memória do Caco. O que é de tarefa de espaço
-// privado não vai para nenhum dos dois; os anexos que ficaram entram no relatório.
+// privado não vai para nenhum dos dois.
 func (e *execucao) levarParaPasta(ctx context.Context, q *db.Queries, cliente pgtype.UUID, t db.TarefasParaVincularRow, subs []pgtype.UUID) error {
-	anexos, retidos, err := anexosParaPasta(ctx, q, e.tenant, t.ID, subs)
+	anexos, err := anexosParaPasta(ctx, q, e.tenant, t.ID, subs)
 	if err != nil {
 		return err
-	}
-	if retidos > 0 {
-		e.relatorio.falhou(falhaImportacao{Tipo: "anexo", IDExterno: t.IDExterno, Nome: t.Nome, TarefaIDExterno: t.IDExterno,
-			Motivo: fmt.Sprintf("tarefa de espaço privado: %d anexo(s) ficaram só nela, fora da pasta do cliente", retidos)})
 	}
 	autor := AutorPasta{UsuarioID: e.criadaPor}
 	if len(anexos) > 0 {

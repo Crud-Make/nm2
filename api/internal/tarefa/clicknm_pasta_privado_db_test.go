@@ -2,7 +2,6 @@ package tarefa
 
 import (
 	"net/http"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -58,7 +57,7 @@ func mudarPrivacidade(t *testing.T, pool *pgxpool.Pool, espaco pgtype.UUID, priv
 	}
 }
 
-// Fase vinculos com o espaço privado: a tarefa é ligada, mas o anexo não vai à pasta (e o relatório diz por quê), a do
+// Fase vinculos com o espaço privado: a tarefa é ligada, mas o anexo não vai à pasta (o relatório só conta, sem falha), a do
 // tipo Cliente não vira pasta com o nome dela e nada vai à memória; aberto o espaço, tudo vai.
 func TestVinculosNaoLevamTarefaPrivadaParaAPasta(t *testing.T) {
 	pool := testebanco.Pool(t)
@@ -69,7 +68,7 @@ func TestVinculosNaoLevamTarefaPrivadaParaAPasta(t *testing.T) {
 		UPDATE tarefas SET tipo_id = tt.id FROM tt WHERE tarefas.id = $2`, c.tenant, t4.ID); err != nil {
 		t.Fatal(err)
 	}
-	p := novaPastaFalsa(t, c)
+	p := novaPastaFalsa(t, c.tenant)
 	for _, privado := range []bool{true, false} {
 		mudarPrivacidade(t, pool, c.espaco, privado)
 		e := c.execucao(pool)
@@ -81,14 +80,8 @@ func TestVinculosNaoLevamTarefaPrivadaParaAPasta(t *testing.T) {
 		if foi := !privado; (len(p.naPasta) > 0) != foi || (len(p.criar) > 0) != foi || (p.memorias > 0) != foi || (e.relatorio.Vinculos.AnexosNaPasta > 0) != foi {
 			t.Errorf("privado = %v: %d anexos na pasta, pastas pedidas %v, %d memórias", privado, len(p.naPasta), p.criar, p.memorias)
 		}
-		var motivos []string
-		for _, f := range e.relatorio.Falhas {
-			if f.Tipo == "anexo" && f.TarefaIDExterno == "t1" {
-				motivos = append(motivos, f.Motivo)
-			}
-		}
-		if (len(motivos) == 1 && strings.Contains(motivos[0], "espaço privado")) != privado {
-			t.Errorf("privado = %v: o relatório diz %q", privado, motivos)
+		if n := e.relatorio.Vinculos.AnexosRetidos; (n == 1) != privado || (n == 0) == privado || len(e.relatorio.Falhas) != 0 {
+			t.Errorf("privado = %v: %d anexos retidos e falhas %+v", privado, n, e.relatorio.Falhas)
 		}
 	}
 }
