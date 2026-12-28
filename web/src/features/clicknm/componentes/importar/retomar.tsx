@@ -6,6 +6,7 @@ import { useConexaoClickUp } from "../../api/conexao-clickup";
 import { useRetomarImportacao, type Importacao } from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
 import { CaixaDoCaco } from "./caixa-do-caco";
+import { ImportarAgora } from "./previa";
 import { erroDoCadastrado } from "./textos";
 
 const COM_MARCO =
@@ -16,11 +17,32 @@ const SEM_MARCO =
 const PELA_PREVIA =
   "As duas começam pela contagem e só gravam depois que você confirmar. O que a equipe editou no NM fica: se a tarefa mudou nos dois lados, vira conflito e nada dela é gravado.";
 
-// falhou retoma do cursor; aguardando conta de novo; concluída traz o que mudou ou, a pedido, relê tudo
+// a importação parada: uma caixa do Caco só, antes dos botões, e todos eles mandam o que está nela
 export function Retomar({ importacao: i }: { importacao: Importacao }) {
+  // sem mexer na caixa, vale o que a importação guardou
+  const [escolha, setEscolha] = useState<boolean>();
+  const indexarNoCaco = escolha ?? i.indexarNoCaco === true;
+  return (
+    <div className="flex flex-col gap-3">
+      <CaixaDoCaco id={`caco-${i.id}`} marcado={indexarNoCaco} aoMudar={setEscolha} />
+      <div className="flex flex-wrap items-start gap-2">
+        {i.estado === "aguardando" && i.previa !== undefined && (
+          <ImportarAgora id={i.id} itens={i.previa.itens} indexarNoCaco={indexarNoCaco} />
+        )}
+        <RodarDeNovo importacao={i} indexarNoCaco={indexarNoCaco} />
+      </div>
+    </div>
+  );
+}
+
+interface RodarProps {
+  importacao: Importacao;
+  indexarNoCaco: boolean;
+}
+
+// falhou retoma do cursor; aguardando conta de novo; concluída traz o que mudou ou, a pedido, relê tudo
+function RodarDeNovo({ importacao: i, indexarNoCaco }: RodarProps) {
   const semToken = useConexaoClickUp().data?.cadastrada !== true;
-  // parte do que a importação guardou; sem nada guardado, desmarcada
-  const [indexarNoCaco, setIndexarNoCaco] = useState(i.indexarNoCaco === true);
   const retomar = useRetomarImportacao(i.id);
   const parado = retomar.isPending || semToken;
   const concluida = i.estado === "concluida";
@@ -49,16 +71,19 @@ export function Retomar({ importacao: i }: { importacao: Importacao }) {
           </Button>
         )}
       </div>
-      {concluida && (
-        <div className="flex flex-col gap-1 text-[13px] text-muted-foreground">
-          <p>{i.sincronizadaAte === undefined ? SEM_MARCO : COM_MARCO}</p>
-          <p>{PELA_PREVIA}</p>
-        </div>
-      )}
-      <CaixaDoCaco id={`caco-${i.id}`} marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
+      {concluida && <Explicacao comMarco={i.sincronizadaAte !== undefined} />}
       <ErroPerto
         texto={erroDoCadastrado(retomar.error, "Não foi possível enviar. Tente de novo.")}
       />
+    </div>
+  );
+}
+
+function Explicacao({ comMarco }: { comMarco: boolean }) {
+  return (
+    <div className="flex flex-col gap-1 text-[13px] text-muted-foreground">
+      <p>{comMarco ? COM_MARCO : SEM_MARCO}</p>
+      <p>{PELA_PREVIA}</p>
     </div>
   );
 }

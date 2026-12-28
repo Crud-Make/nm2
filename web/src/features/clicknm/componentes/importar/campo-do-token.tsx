@@ -24,10 +24,7 @@ export function CampoDoToken({ aoGuardar, aoCancelar }: Props) {
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     // depois do envio o token sai da tela; com erro, a pessoa cola de novo
-    guardar.mutate(undefined, {
-      onSuccess: aoGuardar,
-      onSettled: () => setToken(""),
-    });
+    guardar.mutate(undefined, { onSuccess: aoGuardar, onSettled: () => setToken("") });
   };
   return (
     <form onSubmit={enviar} className="flex flex-col gap-2">

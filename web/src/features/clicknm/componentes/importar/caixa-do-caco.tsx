@@ -20,8 +20,8 @@ export function CaixaDoCaco(p: Props) {
         Levar também para a memória do Caco
       </label>
       <p id={ajuda} className="text-[13px] text-muted-foreground">
-        Manda o histórico e os anexos dos clientes para a memória do Caco, que usa um serviço
-        externo. Só marque com autorização do fundador.
+        Manda o histórico, os anexos e os Docs para a memória do Caco, que usa um serviço externo. O
+        que é de espaço fechado no NM não vai. Só marque com autorização do fundador.
       </p>
     </div>
   );

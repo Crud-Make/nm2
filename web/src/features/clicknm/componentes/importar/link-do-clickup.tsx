@@ -3,7 +3,7 @@ export function LinkDoClickUp({ url }: { url: string }) {
     <a
       href={url}
       target="_blank"
-      rel="noreferrer"
+      rel="noopener noreferrer"
       className="text-[13px] whitespace-nowrap text-primary underline underline-offset-2"
     >
       Abrir no ClickUp
