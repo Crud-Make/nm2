@@ -142,3 +142,30 @@ func TestErrosDeCampo(t *testing.T) {
 		})
 	}
 }
+
+// TestRemicaoDepoisDaFaltaGrave (LEP arts. 127 e 128): 8 anos (2.920 dias), 25%, falta em 10/01/2023 com 365 dias
+// cumpridos; remanescente 2.555, requisito 638 → 08/10/2024. A remição posterior conta inteira como pena cumprida.
+func TestRemicaoDepoisDaFaltaGrave(t *testing.T) {
+	casos := []struct{ nome, remicao, primeira, segunda string }{
+		// caso da revisão de 26/12/2026: 97 dias adiantam 97; saía 14/09/2024, 73 dias a mais de prisão
+		{"depois da falta", "2024-06-01", "2024-07-03", "2025-10-25"},
+		{"no dia da falta reduz o remanescente", "2023-01-10", "2024-09-14", "2025-12-19"},
+		{"no dia seguinte à falta", "2023-01-11", "2024-07-03", "2025-10-25"},
+		// lançada dentro dos 97 dias finais: o requisito se cumpre no dia dela
+		{"perto do requisito", "2024-10-01", "2024-10-01", "2025-12-31"},
+		{"depois da 1ª progressão vale só na 2ª", "2024-10-10", "2024-10-08", "2025-10-25"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			r := calcular(t, diasCorridos(map[string]any{"dataInicio": "2022-01-10",
+				"condenacoes":  []any{cond("2022-01-01", 8, map[string]any{"violencia": true})},
+				"faltasGraves": []any{map[string]any{"data": "2023-01-10", "perdaRemicao": "nenhuma"}},
+				"remicoes":     []any{map[string]any{"tipo": "dias_reconhecidos", "quantidade": 97, "data": c.remicao}}}))
+			conferir(t, c.nome, datas(t, tabela(t, r, "datas"), "1ª progressão", "2ª progressão", "Término"),
+				[]string{c.primeira, c.segunda, "2029-10-02"})
+			if avisou := strings.Contains(strings.Join(r.Avisos, "|"), "REsp 1.517.936"); avisou != (c.remicao > "2023-01-10") {
+				t.Errorf("aviso da data da remição = %v (remição em %s)", avisou, c.remicao)
+			}
+		})
+	}
+}

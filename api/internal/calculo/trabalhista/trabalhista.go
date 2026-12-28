@@ -17,7 +17,7 @@ import (
 // Identificação do tipo no catálogo (spec 094, cenário 2); sem gabarito do PJe-Calc, sai em conferência (cenário 29).
 const (
 	tipoCalculo    = "trabalhista_rescisao_e_verbas"
-	versaoRegras   = "2026-12-20"
+	versaoRegras   = "2026-12-28"
 	situacaoDoTipo = "em_conferencia"
 )
 

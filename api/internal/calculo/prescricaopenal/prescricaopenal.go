@@ -10,7 +10,7 @@ import (
 // Identificação do tipo no catálogo (spec 094, cenário 2).
 const (
 	tipoCalculo  = "criminal_prescricao"
-	versaoRegras = "2026-12-20"
+	versaoRegras = "2026-12-28"
 )
 
 type calculadora struct{}

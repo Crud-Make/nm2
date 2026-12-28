@@ -126,8 +126,42 @@ func TestContraCriancaOuAdolescente(t *testing.T) {
 	if ivs := intervalosDe(proposta, nomeAbstrata); *ivs[0].Valores["deData"] != "2023-01-10" {
 		t.Errorf("com ação proposta, começa em %s", *ivs[0].Valores["deData"])
 	}
-	antiga := calcular(t, form(base, map[string]any{"dataFato": "2022-07-08"}))
+	antiga := calcular(t, form(base, map[string]any{"dataFato": "2022-07-08", "naturezaContraMenor": "violencia"}))
 	if ivs := intervalosDe(antiga, nomeAbstrata); *ivs[0].Valores["deData"] != "2022-07-08" {
 		t.Errorf("fato antes da Lei 14.344/2022 começa em %s", *ivs[0].Valores["deData"])
+	}
+}
+
+// CP art. 111, V: crime sexual desde 18/05/2012 (Lei 12.650/2012); outro crime com violência desde 09/07/2022 (Lei
+// 14.344/2022). A lei mais grave não retroage, e a ação proposta antes dos 18 anos devolve o prazo ao fato.
+func TestMarcoDosDezoitoAnosPelaDataDoFato(t *testing.T) {
+	casos := []struct{ nome, fato, natureza, proposta, comeco, aviso string }{
+		{"sexual, véspera da Lei 12.650", "2012-05-17", "dignidade_sexual", "", "2012-05-17", ""},
+		{"sexual, dia da Lei 12.650", "2012-05-18", "dignidade_sexual", "", "2023-03-01", "Lei 12.650/2012"},
+		{"sexual, véspera da Lei 14.344", "2022-07-08", "dignidade_sexual", "", "2023-03-01", "Lei 12.650/2012"},
+		{"sexual, dia da Lei 14.344", "2022-07-09", "dignidade_sexual", "", "2023-03-01", ""},
+		{"natureza não informada", "2013-03-10", "", "", "2023-03-01", "Lei 12.650/2012"},
+		{"violência, véspera da Lei 14.344", "2022-07-08", "violencia", "", "2022-07-08", ""},
+		{"violência, dia da Lei 14.344", "2022-07-09", "violencia", "", "2023-03-01", ""},
+		{"ação na véspera dos 18 anos", "2013-03-10", "dignidade_sexual", "2023-02-28", "2013-03-10", "ação proposta antes"},
+		{"ação no dia dos 18 anos", "2013-03-10", "dignidade_sexual", "2023-03-01", "2023-03-01", "Lei 12.650/2012"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			r := calcular(t, form(map[string]any{"penaMaximaAnos": 4, "tipoFato": "crianca_adolescente", "dataFato": c.fato,
+				"naturezaContraMenor": c.natureza, "dataNascimentoVitima": "2005-03-01", "dataPropositura": c.proposta}))
+			if ivs := intervalosDe(r, nomeAbstrata); *ivs[0].Valores["deData"] != c.comeco {
+				t.Errorf("o prazo começa em %s, quer %s", *ivs[0].Valores["deData"], c.comeco)
+			}
+			if avisos := strings.Join(r.Avisos[2:], "|"); !strings.Contains(avisos, c.aviso) || (c.aviso == "" && avisos != "") {
+				t.Errorf("avisos = %q, quer %q", avisos, c.aviso)
+			}
+		})
+	}
+	// o caso da revisão de 26/12/2026: pena máxima de 4 anos (8 de prazo), fato de 2013, sem ação; saía consumada em 2021
+	r := calcular(t, form(map[string]any{"penaMaximaAnos": 4, "tipoFato": "crianca_adolescente", "dataFato": "2013-03-10",
+		"naturezaContraMenor": "dignidade_sexual", "dataNascimentoVitima": "2005-03-01"}))
+	if got := resumo(t, r, "abstrata"); got != "Não consumada; próxima data 2031-02-28" {
+		t.Errorf("abstrata = %q", got)
 	}
 }

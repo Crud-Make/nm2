@@ -19,8 +19,9 @@ func (c conta) criterios() []motor.Criterio {
 			Escolha: "Percentual médio, ponderado pela pena de cada condenação, sobre a pena remanescente (sem regra " +
 				"oficial do método; conferir)", Fonte: "LEP art. 112, §6º; Súmula 534 STJ"},
 		{Chave: "creditos", Rotulo: "Detração e remição", Padrao: true,
-			Escolha: "Abatidas desde a data-base inicial; o resto de horas e dias passa ao lançamento seguinte",
-			Fonte:   "CP art. 42; LEP arts. 126 e 128"},
+			Escolha: "Pena cumprida: até a data-base, reduzem a pena remanescente; a remição posterior a ela (à falta grave ou à " +
+				"progressão) conta inteira no requisito, na data lançada; o resto de horas e dias passa ao lançamento seguinte",
+			Fonte: "CP art. 42; LEP arts. 126 a 128"},
 		c.criterioDetracao(), c.criterioPerda(),
 		{Chave: "limite", Rotulo: "Limite de cumprimento", Padrao: true,
 			Escolha: itoa(c.anosLimite) + " anos (30 se todos os fatos são anteriores a 23/01/2020); progressões e " +

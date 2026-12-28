@@ -13,6 +13,7 @@ type pedido struct {
 	tipoFato                  string
 	fato                      time.Time
 	acrescimo                 *big.Rat // fração do art. 71 no continuado; nil nos demais
+	naturezaMenor             string
 	nascVitima, propositura   time.Time
 	nascReu                   time.Time
 	reincidente, violSexual   bool
@@ -116,6 +117,10 @@ func lerTipoFato(p *pedido, f formulario) error {
 		}
 		p.acrescimo, _ = new(big.Rat).SetString(fr)
 	case contraMenor:
+		if p.naturezaMenor, err = opcao("naturezaContraMenor", f.NaturezaContraMenor, menorSexual, menorSexual,
+			menorViolencia); err != nil {
+			return err
+		}
 		if p.nascVitima, err = obrigatoria("dataNascimentoVitima", f.DataNascimentoVitima); err != nil {
 			return err
 		}

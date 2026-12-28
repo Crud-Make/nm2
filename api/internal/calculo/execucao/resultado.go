@@ -99,6 +99,10 @@ func (c conta) avisos() []string {
 	if len(c.p.fugas) > 0 {
 		out = append(out, "A fuga é falta grave (LEP art. 50, II): lance-a também em faltas graves, se reconhecida.")
 	}
+	if n := len(c.p.remicoes); n > 0 && len(c.p.faltas) > 0 && c.p.remicoes[n-1].data.After(c.p.faltas[0].data) {
+		out = append(out, "A remição posterior à falta grave conta inteira como pena cumprida (LEP art. 128). Se o trabalho ou o "+
+			"estudo é anterior à falta, lance a data em que foi feito: ele entra na perda de até 1/3 (STJ, REsp 1.517.936).")
+	}
 	if c.limitado {
 		out = append(out, "O término foi limitado pelo art. 75 do CP; progressões e livramento seguem a pena total.")
 	}

@@ -3,6 +3,7 @@ package execucao
 import (
 	"fmt"
 	"math/big"
+	"strings"
 	"time"
 )
 
@@ -81,6 +82,22 @@ func (c conta) requisito(base time.Time, q quantidade, credito int) time.Time {
 	return esticar(c.p, base, x)
 }
 
+// comRemicao é o requisito com a remição posterior à base: ela é pena cumprida (LEP art. 128) e conta inteira, na data
+// dela, em vez de só reduzir a pena remanescente.
+func (c conta) comRemicao(base time.Time, q quantidade, credito int) time.Time {
+	x := c.requisito(base, q, credito)
+	for _, r := range c.p.remicoes { // em ordem de data
+		if !r.data.After(base) || !r.data.Before(x) {
+			continue
+		}
+		x = c.requisito(base, q, credito+remidos(c.p, r.data)-remidos(c.p, base))
+		if x.Before(r.data) {
+			x = r.data
+		}
+	}
+	return x
+}
+
 // progredir calcula cada progressão; devolve o dia da entrada no semiaberto (zero se não passa por ele).
 func (c *conta) progredir() time.Time {
 	seq := []string{regimeFechado, regimeSemiaberto, regimeAberto}
@@ -92,6 +109,9 @@ func (c *conta) progredir() time.Time {
 	base, primeira, prox := c.p.inicio, true, 0
 	for k := 0; k < progressoesDoRegime(c.p.regime); k++ {
 		x, req, motivo := c.umaProgressao(&base, &primeira, &prox)
+		if n := remidos(c.p, x) - remidos(c.p, base); n > 0 {
+			motivo = strings.TrimPrefix(motivo+"; remição posterior à data-base: "+itoa(n)+" dias", "; ")
+		}
 		c.eventos = append(c.eventos, c.eventoProgressao(k, seq[ini+k], seq[ini+k+1], x, req, motivo))
 		if seq[ini+k+1] == regimeSemiaberto {
 			semiaberto = x
@@ -112,10 +132,10 @@ func (c *conta) umaProgressao(base *time.Time, primeira *bool, prox *int) (time.
 		var req quantidade
 		if *primeira {
 			req = c.somaPorCondenacao(c.pcts())
-			x = c.requisito(*base, req, c.cred.ate(c.p, *base))
+			x = c.comRemicao(*base, req, c.cred.ate(c.p, *base))
 		} else {
 			req = fracao(c.modo, mediaPonderada(c.pcts(), c.penas), c.remanescente(*base))
-			x = c.requisito(*base, req, 0)
+			x = c.comRemicao(*base, req, 0)
 		}
 		for *prox < len(c.p.faltas) && c.p.faltas[*prox].data.Before(*base) {
 			*prox++
