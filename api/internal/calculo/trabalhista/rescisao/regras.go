@@ -46,7 +46,7 @@ var matriz = map[string]regras{
 	JustaCausa:         {false, rat(1), false, false, false, 0, "CLT art. 482; Lei 4.090 art. 3º; Súmula 171 TST"},
 	Acordo484A:         {true, fracao(1, 2), true, true, true, 20, "CLT art. 484-A I e §1º"},
 	TerminoPrazo:       {false, rat(1), false, true, true, 0, "CLT art. 479 a contrario"},
-	RescisaoAntecipada: {false, rat(1), false, true, true, 0, "CLT art. 479"},
+	RescisaoAntecipada: {false, rat(1), false, true, true, 40, "CLT art. 479; Decreto 99.684/1990 art. 14"},
 	CulpaReciproca:     {true, fracao(1, 2), false, true, true, 20, "CLT art. 484; Súmula 14 TST; Lei 8.036 art. 18 §2º"},
 }
 

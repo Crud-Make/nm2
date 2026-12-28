@@ -42,12 +42,13 @@ func TestModalidades(t *testing.T) {
 	}
 }
 
-// TestRescisaoAntecipada: metade dos 30 dias que faltavam para o termo (CLT art. 479).
+// TestRescisaoAntecipada: metade dos 30 dias que faltavam para o termo (CLT art. 479), sem prejuízo dos 40% do FGTS
+// (Decreto 99.684/1990, art. 14): 40% de 8.000 + 180.
 func TestRescisaoAntecipada(t *testing.T) {
 	e := exemplo(t)
 	e.FimDoPrazo = data(t, "14/04/2025")
 	conferir(t, calcular(t, contrato(t, RescisaoAntecipada, AvisoTrabalhado), e), map[string]string{
-		RubricaIndenizacao479: "1500.00", RubricaAvisoPrevio: "", RubricaMultaFGTS: "", RubricaFGTSRescisorio: "180.00"})
+		RubricaIndenizacao479: "1500.00", RubricaAvisoPrevio: "", RubricaMultaFGTS: "3272.00", RubricaFGTSRescisorio: "180.00"})
 }
 
 // TestFaltasReduzemFerias: 10 faltas dão 24 dias; 20 faltas, 18 dias (CLT art. 130).
