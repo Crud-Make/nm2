@@ -60,3 +60,24 @@ export function useSalvamentoAutomatico(d: DocumentoProducao) {
 }
 
 export type Salvamento = ReturnType<typeof useSalvamentoAutomatico>;
+
+// Esc e o clique fora: espera o salvamento em curso, grava o que falta e só então fecha;
+// não gravou, a janela fica aberta com o texto
+export function useFecharSalvando(e: Salvamento, aoFechar: () => void) {
+  const [saindo, setSaindo] = useState(false);
+  const [barrada, setBarrada] = useState(false);
+  const salvando = e.salvar.isPending;
+  useEffect(() => {
+    if (!saindo || salvando) return;
+    if (!e.pendente) {
+      aoFechar();
+      return;
+    }
+    void e.gravar().catch(() => {
+      setSaindo(false);
+      setBarrada(true);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saindo, salvando, e.pendente]);
+  return { fechar: () => setSaindo(true), barrada };
+}

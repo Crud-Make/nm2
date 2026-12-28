@@ -14,7 +14,11 @@ import { ComAjusteDoCaco } from "./pedir-ajuste";
 import { ReescreverTrecho, type Selecao } from "./reescrever-trecho";
 import { AvisoDeFaltando, Retorno } from "./retorno-do-editor";
 import { SeloDoStatus } from "./selo-do-status";
-import { useSalvamentoAutomatico, type Salvamento } from "./use-salvamento-automatico";
+import {
+  useFecharSalvando,
+  useSalvamentoAutomatico,
+  type Salvamento,
+} from "./use-salvamento-automatico";
 
 interface Props {
   id: string;
@@ -85,9 +89,10 @@ interface FormProps {
 
 function Formulario({ documento: d, faltando, fontes, aoRecarregar, aoFechar }: FormProps) {
   const e = useSalvamentoAutomatico(d);
+  const { fechar, barrada } = useFecharSalvando(e, aoFechar);
   const titulo = d.tipoDocumento ?? (d.tipo === "peticao" ? "Petição" : "Documento");
   return (
-    <Janela titulo={titulo} aoFechar={aoFechar} larga>
+    <Janela titulo={titulo} aoFechar={fechar} larga>
       <div className="space-y-3 print:hidden">
         <Vinculos documento={{ ...d, status: e.status }} />
         <AvisoDeFaltando faltando={faltando} />
@@ -103,7 +108,11 @@ function Formulario({ documento: d, faltando, fontes, aoRecarregar, aoFechar }: 
           <Texto id={d.id} salvamento={e} />
         </ComAjusteDoCaco>
       </div>
-      <Retorno salvamento={e} aoRecarregar={aoRecarregar} />
+      <Retorno
+        salvamento={e}
+        aoRecarregar={aoRecarregar}
+        aoFecharSemSalvar={barrada ? aoFechar : undefined}
+      />
       <Acoes documento={d} salvamento={e} aoFechar={aoFechar} />
     </Janela>
   );

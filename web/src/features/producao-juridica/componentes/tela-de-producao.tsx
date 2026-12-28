@@ -50,7 +50,10 @@ export function TelaDeProducao({ origem = {}, aoLimparOrigem }: Props) {
           clienteInicial={daPeca.valida?.cliente}
           processoInicial={daPeca.valida?.processo}
           campoRef={aba.campo}
-          aoRedigir={(doc) => setJanela({ tipo: "documento", id: doc.id, fontes: doc.fontes })}
+          // com outra janela aberta, a peça nova espera em Produções recentes: trocar perderia o texto
+          aoRedigir={(doc) =>
+            setJanela((atual) => atual ?? { tipo: "documento", id: doc.id, fontes: doc.fontes })
+          }
         />
         <FerramentasDaAba
           key={categoria.valor}
