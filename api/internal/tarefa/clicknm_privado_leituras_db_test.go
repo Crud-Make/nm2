@@ -294,3 +294,19 @@ func TestApagarMaeMantemArvorePrivada(t *testing.T) {
 		}
 	}
 }
+
+// Fechar a tarefa que espera por uma privada aberta: só quem vê o espaço recebe o aviso.
+func TestAvisoDeDependenciaNaoRevelaTarefaPrivada(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	for nome, ve := range vePrivado {
+		tarefa := s.nova(t, "Espera", s.c.lista, db.CriarTarefaParams{})
+		if _, err := s.pool.Exec(t.Context(), `INSERT INTO tarefas_dependencias (tenant_id, tarefa_id, espera_por_id) VALUES ($1, $2, $3)`,
+			s.c.tenant, tarefa, s.nova(t, "Sigilo", s.listaPriv, db.CriarTarefaParams{})); err != nil {
+			t.Fatal(err)
+		}
+		f, err := MudarStatus(t.Context(), s.pool, s.leitores[nome], tarefa, "concluida")
+		if err != nil || slices.Contains(f.Avisos, avisoDependenciaAberta) != ve {
+			t.Errorf("avisos para %s = %v (%v), quer dependencia_aberta: %v", nome, f.Avisos, err, ve)
+		}
+	}
+}

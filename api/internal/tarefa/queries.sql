@@ -1170,10 +1170,17 @@ WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
 ORDER BY t.prazo ASC NULLS LAST, t.id;
 
 -- name: EsperaPorAberta :one
--- Aviso "dependencia_aberta" ao fechar a tarefa.
+-- Aviso "dependencia_aberta" ao fechar a tarefa: só pelas que quem fecha vê (055-A1).
 SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
                JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
-               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida')::boolean;
+               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR @ve_privado::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = @usuario_id::uuid))))::boolean;
 
 -- name: DesbloqueadasAoFechar :many
 -- Ao fechar @tarefa_id: as que esperavam por ela e não esperam por mais nenhuma aberta (tarefa.desbloqueada.v1).

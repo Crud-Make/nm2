@@ -24,7 +24,8 @@ const avisoDependenciaAberta = "dependencia_aberta"
 func aoFecharTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgtype.UUID) ([]string, error) {
 	q := db.New(tx)
 	var avisos []string
-	aberta, err := q.EsperaPorAberta(ctx, db.EsperaPorAbertaParams{TenantID: quem.TenantID, TarefaID: tarefa})
+	aberta, err := q.EsperaPorAberta(ctx, db.EsperaPorAbertaParams{TenantID: quem.TenantID, TarefaID: tarefa,
+		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("espera por aberta: %w", err)
 	}
