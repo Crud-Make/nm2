@@ -109,7 +109,7 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 		if err != nil || !r.Nova {
 			return err
 		}
-		if err := pararSePediu(ctx, tx, recebida, r, m.Text.Body); err != nil {
+		if err := pararSePediu(ctx, tx, recebida, r, m.texto()); err != nil {
 			return err
 		}
 		if err := agente.PedirTurno(ctx, tx, fila, w.TenantID, r.ConversaID); err != nil {

@@ -46,6 +46,8 @@ func valorMensagem(numero string, m msg) map[string]any {
 	switch tipo {
 	case "text":
 		mensagem["text"] = map[string]any{"body": m.texto}
+	case "button":
+		mensagem["button"] = map[string]any{"payload": m.texto, "text": m.texto}
 	case "unsupported":
 		mensagem["unsupported"] = map[string]any{"type": "edit"}
 	}
