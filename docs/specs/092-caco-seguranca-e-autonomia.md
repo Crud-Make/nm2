@@ -34,6 +34,11 @@ Mudar o teto não é feito pelo Caco nem por rota da API nesta fase (só migrati
   então gera proposta para o responsável, não o registro.
 - Dado `propor_ajuste_do_manual`, então vira cartão; o manual só muda com aceite de admin.
 - Dado um cartão aceito, quando o conteúdo ou o destino mudar depois de proposto, então o aceite antigo não vale e pede novo.
+- Dado um cartão aceito de qualquer ferramenta, quando ela responder que falta dado ou recusar, então nada é dado como
+  feito: a pessoa lê o que falta ou o motivo (422 no cartão, a mesma frase no chat) e a proposta segue aberta. "Feito" só
+  quando a ferramenta fez; valor que já estava igual e troca que só abriu divergência são ditos assim.
+- Dado `criar_tarefa_pela_conversa` sem descrição, responsável ou prazo, então vira o cartão de completar da spec 057, não
+  um de só confirmar.
 - Dado qualquer ferramenta de nível > teto (inclusive pedida pelo admin), então o despacho recusa, grava `negada` com motivo
   `nivel_bloqueado` e o Caco responde dizendo que não pode, por quê, e oferece a alternativa (minuta, proposta).
 - Na voz ao vivo, o "sim" falado depois de o Caco ler o resumo vale como o aceite do cartão (Thiago, 20/12/2026: "mantém o sim falado na voz").

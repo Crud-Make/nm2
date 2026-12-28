@@ -75,6 +75,7 @@ func (n *Interno) comando(ctx context.Context, p db.PedidosAgenteInterno) (saida
 // permissão vira o motivo, erro inesperado vira falhou.
 func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool, texto string, err error) saida {
 	regra, ehRegra := errors.AsType[*tarefa.ErrRegraClickNM](err)
+	nf, naoFez := errors.AsType[*naoFeita](err)
 	switch {
 	case err == nil && aceitar && texto != "":
 		return saida{resultado: resultadoRespondeu, texto: texto}
@@ -92,6 +93,8 @@ func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool
 		return saida{resultado: resultadoRespondeu, texto: tituloSemPermissao}
 	case ehRegra:
 		return saida{resultado: resultadoRespondeu, texto: regra.Titulo}
+	case naoFez:
+		return saida{resultado: resultadoRespondeu, texto: nf.motivo}
 	}
 	logFalha(ctx, p, "decidir pela fala", err)
 	return saida{resultado: resultadoFalhou, texto: textoFalhou}

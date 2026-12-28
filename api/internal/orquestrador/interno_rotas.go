@@ -95,6 +95,10 @@ func responderInterna(w http.ResponseWriter, r *http.Request, corpo any, err err
 		tarefa.ProblemaRegra(w, regra)
 		return
 	}
+	if nf, ok := errors.AsType[*naoFeita](err); ok {
+		sessao.Problema(w, http.StatusUnprocessableEntity, nf.motivo)
+		return
+	}
 	switch {
 	case negada(err):
 		sessao.Problema(w, http.StatusForbidden, tituloSemPermissao)

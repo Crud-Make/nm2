@@ -40,8 +40,12 @@ var (
 const tarefaNaoEncontrada = "Tarefa não encontrada."
 
 // conferirAlvo recusa a proposta de trocar o responsável ou de ligar à pasta a tarefa que quem pede não vê, como a que
-// não existe.
+// não existe; a tarefa nova sem todos os dados vira o cartão de completar (spec 057), não o de só confirmar.
 func (v *vez) conferirAlvo(ctx context.Context, ch ia.Chamada) (ia.Resultado, bool) {
+	if ch.Nome == CriarTarefaPelaConversa.Nome {
+		_, res, completo := v.rascunho(ctx, ch)
+		return res, !completo
+	}
 	if ch.Nome != AtribuirResponsavel.Nome && ch.Nome != VincularTarefaAPasta.Nome {
 		return ia.Resultado{}, false
 	}

@@ -26,24 +26,9 @@ type entradaCriar struct {
 // agente_interno pelas mesmas regras da rota. Uma só por resposta.
 func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	t := v.p.Quem.TenantID
-	if v.proposta != nil || v.criada.Valid {
-		return equipe.Recusar(ctx, ch.Nome, t, "Já tratei uma tarefa nesta resposta; responda à pessoa.")
-	}
-	var e entradaCriar
-	var r equipe.Rascunho
-	if !ler(ch.Entrada, &e) || (e.ListaID != "" && r.ListaID.Scan(e.ListaID) != nil) ||
-		(e.Prioridade != "" && !prioridades[e.Prioridade]) {
-		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: confira prioridade e lista.")
-	}
-	r.Descricao, r.Prioridade = strings.TrimSpace(e.Descricao), e.Prioridade
-	r.Prazo, r.PrazoComHora = prazoDito(e.Prazo)
-	var err error
-	if r.ResponsavelID, err = v.responsavel(ctx, e.Responsavel); err != nil {
-		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a equipe agora.")
-	}
-	if falta := faltando(r); len(falta) > 0 {
-		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
-		return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, "")
+	r, res, completo := v.rascunho(ctx, ch)
+	if !completo {
+		return res
 	}
 	nova, err := equipe.UmaVez(ctx, ch, func() (tarefa.Tarefa, error) {
 		return tarefa.CriarPelaConversa(ctx, v.c.pool, v.c.donos, v.p.Quem, novaDoRascunho(r))
@@ -53,6 +38,31 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	_ = v.criada.Scan(nova.ID)
 	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"criada": true, "descricao": nova.Descricao, "prazo": nova.Prazo}, nil, "")
+}
+
+// rascunho lê a tarefa pedida; completo = false traz a resposta da ferramenta: a recusa ou, faltando dado, a proposta
+// para a pessoa completar no cartão.
+func (v *vez) rascunho(ctx context.Context, ch ia.Chamada) (r equipe.Rascunho, res ia.Resultado, completo bool) {
+	t := v.p.Quem.TenantID
+	if v.proposta != nil || v.criada.Valid {
+		return r, equipe.Recusar(ctx, ch.Nome, t, "Já tratei uma tarefa nesta resposta; responda à pessoa."), false
+	}
+	var e entradaCriar
+	if !ler(ch.Entrada, &e) || (e.ListaID != "" && r.ListaID.Scan(e.ListaID) != nil) ||
+		(e.Prioridade != "" && !prioridades[e.Prioridade]) {
+		return r, equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: confira prioridade e lista."), false
+	}
+	r.Descricao, r.Prioridade = strings.TrimSpace(e.Descricao), e.Prioridade
+	r.Prazo, r.PrazoComHora = prazoDito(e.Prazo)
+	var err error
+	if r.ResponsavelID, err = v.responsavel(ctx, e.Responsavel); err != nil {
+		return r, equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a equipe agora."), false
+	}
+	if falta := faltando(r); len(falta) > 0 {
+		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
+		return r, equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, ""), false
+	}
+	return r, ia.Resultado{}, true
 }
 
 var prioridades = map[string]bool{"baixa": true, "media": true, "alta": true, "urgente": true}
