@@ -239,6 +239,8 @@ dado pessoal, visível para o Thiago e a equipe.
 2. O Orquestrador assina esse evento (job do River): confere o teto de gasto (spec 023), lê as últimas 10 mensagens da
    conversa pelo `chat`, classifica o domínio com o modelo rápido (`financeiro`, `analise`, `tarefas` ou `nenhum`),
    grava a decisão em `pedidos_agente_interno` e publica `agente_interno.pergunta.v1` (ids + domínio).
+   A pergunta de agora vai inteira ao modelo até 40.000 caracteres (umas 15 páginas); acima disso vai o começo e a
+   resposta avisa que o resto não foi lido. As falas anteriores seguem cortadas em 1.500.
 3. O agente do domínio (`agente/financeiro`, `agente/analise`, `agente/tarefas`) roda o laço de IA **só com as
    ferramentas dele**, com a identidade da pessoa que perguntou (o que ela não vê na tela, o agente não vê).
 4. A resposta volta ao chat como mensagem `doAgente` (autor nulo), avisada pelo SSE de sempre (`chat.mensagem`).
