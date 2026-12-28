@@ -55,26 +55,19 @@ func (n *Interno) repetir(ctx context.Context, quem sessao.Identidade, tipo, res
 	if err := json.Unmarshal(dados, &r); err != nil || len(r.Chamadas) == 0 || r.Chamadas[len(r.Chamadas)-1].Nome != nome {
 		return "", fmt.Errorf("roteiro da proposta %s: %w", tipo, ErrPropostaMudou)
 	}
-	pt := equipe.Portao{Dominio: dominio, Teto: equipe.TetoPadrao, Liberada: nome, Anexo: r.Anexo,
-		Modelo: &equipe.Roteirizado{Chamadas: r.Chamadas, Texto: "Feito."}}
-	feita := false
-	ctx = equipe.ComRegistro(equipe.ComPortao(ctx, &pt), func(_ context.Context, reg equipe.Registro) {
-		if reg.Ferramenta == nome {
-			feita = reg.Resultado == equipe.ResultadoOk
-		}
-	})
-	texto := "Feito: " + resumo
+	modelo := &repetidor{Roteirizado: equipe.Roteirizado{Chamadas: r.Chamadas, Texto: "Feito."}}
+	pt := equipe.Portao{Dominio: dominio, Teto: equipe.TetoPadrao, Liberada: nome, Anexo: r.Anexo, Modelo: modelo}
 	pe := equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: resumo}}, Agora: time.Now()}
 	if r.Cliente != "" && pe.ClienteID.Scan(r.Cliente) != nil {
 		return "", fmt.Errorf("pasta da proposta %s: %w", tipo, ErrPropostaMudou)
 	}
 	pt.Cliente = r.Cliente
-	_, err := a.ResponderEquipe(ctx, pe)
-	if err != nil {
+	if _, err := a.ResponderEquipe(equipe.ComPortao(ctx, &pt), pe); err != nil {
 		return "", fmt.Errorf("repetir %s: %w", tipo, err)
 	}
-	if !feita {
-		return "", fmt.Errorf("%s: %w", tipo, errNaoExecutou)
+	texto, err := desfechoDoCartao(resumo, modelo.devolvido)
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", tipo, err)
 	}
 	return texto, nil
 }

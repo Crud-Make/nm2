@@ -14,10 +14,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/gmail"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/microsoft"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // SemGmail é a resposta fixa quando o escritório não tem Gmail conectado.
 const SemGmail = "O Gmail do escritório não está conectado. Conecte em Conexões → Gmail."
+
+// SemAcesso é a resposta fixa a quem não administra a conexão do Gmail.
+const SemAcesso = "Você não tem acesso à caixa de e-mail do escritório. Fale com quem administra o NM."
 
 const prompt = `Você é o agente de e-mail do escritório. Lê a caixa do Gmail conectado, ao vivo, só para consultar.
 Use listar_emails com a busca do Gmail (ex.: "is:unread", "from:fulano", "newer_than:2d", "subject:intimação") e
@@ -72,8 +76,13 @@ type Agente struct {
 // New recebe a porta que abre a caixa e o modelo da plataforma.
 func New(a Abrir, m ia.Modelo) *Agente { return &Agente{abrir: a, modelo: m} }
 
-// ResponderEquipe responde pela caixa do tenant de quem perguntou; sem Gmail, a resposta é SemGmail sem chamar o modelo.
+// ResponderEquipe responde pela caixa do tenant de quem perguntou, com o mesmo acesso da tela do Gmail em Conexões
+// (processo.RotasGmail: só admin); sem acesso ou sem Gmail, a resposta é fixa e o modelo não é chamado.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	if !p.Quem.Papel.Alcanca(sessao.Admin) {
+		equipe.Negar(ctx, ListarEmails.Nome, equipe.MotivoSemAcesso, nil)
+		return equipe.Resposta{Texto: SemAcesso}, nil
+	}
 	cx, err := a.abrir(ctx, p.Quem.TenantID)
 	if errors.Is(err, ErrDesconectado) {
 		return equipe.Resposta{Texto: SemGmail}, nil

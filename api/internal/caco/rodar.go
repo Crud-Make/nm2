@@ -80,17 +80,17 @@ func (r *Rodada) agir(ctx context.Context, a Alvo, rodada pgtype.UUID, c ia.Cham
 	if !executa && !propoe {
 		return nil
 	}
-	id, novo, err := r.Registrar(ctx, a, rodada, acao, acao.Chave(agora))
-	if err != nil || !novo {
-		return err
-	}
-	if propoe {
-		return r.propor(ctx, a, id, acao)
-	}
-	if err := r.Executar(ctx, a, id, acao); err != nil {
+	ids, err := r.Executar(ctx, a, rodada, []Lancamento{{Acao: acao, Chave: acao.Chave(agora), SoRegistrar: propoe}})
+	if err != nil {
 		return fmt.Errorf("executar %s: %w", c.Nome, err)
 	}
-	return r.Avisar(ctx, a, id, acao.Resumo)
+	if !ids[0].Valid {
+		return nil // já feita hoje
+	}
+	if propoe {
+		return r.propor(ctx, a, ids[0], acao)
+	}
+	return r.Avisar(ctx, a, ids[0], acao.Resumo)
 }
 
 func permitida(nome string) bool { return nivelDe(nome) > 0 }

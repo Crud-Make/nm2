@@ -23,3 +23,6 @@ Agentic Workflow: o Caco executa; a tela de ações do Caco supervisiona e desfa
   `atribuir_responsavel` (guarda `caco_acoes.responsavel_anterior`); ambas em Ações do Caco com Desfazer, que apaga
   prazo, tarefa do prazo e movimentação, ou volta o responsável anterior.
 - Documento sem texto: marca como lido e avisa o responsável no chat. Sem responsável algum: só log.
+- A marca de lido e os itens entram numa transação só: se um item não grava, nada fica e o documento é lido de novo na
+  rodada seguinte. Na 3ª falha ele é marcado como lido e o responsável recebe no chat o que foi achado, para lançar à mão.
+- Prazo só com data vence no fim do expediente daquele dia, 18 h de Brasília (`tarefa.FimDoDia`, o mesmo dos outros agentes).

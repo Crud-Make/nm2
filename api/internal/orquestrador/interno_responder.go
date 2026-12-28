@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -26,8 +27,12 @@ import (
 // falasDoHistorico é quanto da conversa o agente lê (spec 057, Fluxo item 2).
 const falasDoHistorico = 6
 
-// maxRunasFala corta fala longa (documento colado, resposta extensa) para o prompt não pesar.
+// maxRunasFala corta a fala longa do histórico (documento colado, resposta extensa) para o prompt não pesar.
 const maxRunasFala = 1500
+
+// maxRunasPergunta é o teto da pergunta de agora, que vai inteira: umas 15 páginas, cerca de 10 mil tokens. O chat aceita
+// 100 mil caracteres, mas a pergunta volta ao modelo a cada passo das ferramentas (até 6) dentro do prazoDoAgente.
+const maxRunasPergunta = 40000
 
 // prazoRetomar é quanto o job repetido espera antes de dar por perdida a tentativa anterior (passa o prazo do agente).
 const prazoRetomar = 2 * time.Minute
@@ -117,17 +122,25 @@ func (n *Interno) retomar(ctx context.Context, r eventos.Recebido, mensagem pgty
 	return n.processar(ctx, p, r)
 }
 
-// decidir lê a conversa, classifica e chama o agente do domínio, tudo dentro do prazoDoAgente; nenhum erro sobe: vira falhou.
+// decidir lê a conversa e a responde, tudo dentro do prazoDoAgente; pergunta acima do teto avisa que só o começo foi lido.
 func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, cliente pgtype.UUID) saida {
 	ctx, cancelar := context.WithTimeout(ctx, prazoDoAgente)
 	defer cancelar()
-	falhou := saida{resultado: resultadoFalhou, texto: textoFalhou}
 	falas, err := chat.Historico(ctx, n.pool, p.TenantID, p.ConversaID, p.MensagemID, falasDoHistorico)
 	if err != nil {
 		logFalha(ctx, p, "historico", err)
-		return falhou
+		return saida{resultado: resultadoFalhou, texto: textoFalhou}
 	}
-	conversa := mensagensDe(falas)
+	s := n.responderConversa(ctx, p, cliente, mensagensDe(falas))
+	if n := len(falas); n > 0 && s.resultado != resultadoFalhou && utf8.RuneCountInString(falas[n-1].Texto) > maxRunasPergunta {
+		s.texto = textoPerguntaCortada + "\n\n" + s.texto
+	}
+	return s
+}
+
+// responderConversa classifica e chama o agente do domínio; nenhum erro sobe: vira falhou.
+func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInterno, cliente pgtype.UUID, conversa []ia.Mensagem) saida {
+	falhou := saida{resultado: resultadoFalhou, texto: textoFalhou}
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID) // antes da prévia do acervo: o papel decide a fonte da direção
 	if err != nil {
 		logFalha(ctx, p, "identidade", err)
@@ -227,8 +240,12 @@ func textoDaFalha(err error) string {
 // mensagensDe passa as falas para o formato do modelo: começa pela pessoa e junta falas seguidas do mesmo lado.
 func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 	var out []ia.Mensagem
-	for _, f := range falas {
-		f.Texto = cortarFala(f)
+	for i, f := range falas {
+		teto := maxRunasFala
+		if i == len(falas)-1 && !f.DoAgente { // a pergunta de agora vai inteira
+			teto = maxRunasPergunta
+		}
+		f.Texto = cortarFala(f, teto)
 		if strings.TrimSpace(f.Texto) == "" { // anexo sem legenda: a IA recusa mensagem vazia
 			continue
 		}
@@ -247,15 +264,15 @@ func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 	return out
 }
 
-// cortarFala corta a fala longa, mas mantém o rodapé das fontes da resposta do agente: sem ele, o modelo via a própria
+// cortarFala corta a fala acima do teto, mas mantém o rodapé das fontes da resposta do agente: sem ele, o modelo via a própria
 // resposta sem fonte e a punha em dúvida.
-func cortarFala(f chat.Fala) string {
+func cortarFala(f chat.Fala, teto int) string {
 	corpo, rodape := f.Texto, ""
 	if i := strings.LastIndex(corpo, equipe.RodapeFontes); f.DoAgente && i >= 0 {
 		corpo, rodape = corpo[:i], corpo[i:]
 	}
-	if r := []rune(corpo); len(r) > maxRunasFala {
-		corpo = string(r[:maxRunasFala]) + "…\n\n"
+	if r := []rune(corpo); len(r) > teto {
+		corpo = string(r[:teto]) + "…\n\n"
 	}
 	return strings.TrimRight(corpo+rodape, "\n")
 }

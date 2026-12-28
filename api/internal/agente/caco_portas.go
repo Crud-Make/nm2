@@ -48,16 +48,20 @@ func CacoAlvos(pool *pgxpool.Pool) func(context.Context, time.Time) ([]caco.Alvo
 // CacoRegistrar grava a ação em caco_acoes; chave repetida no dia devolve novo=false.
 func CacoRegistrar(pool *pgxpool.Pool) func(context.Context, caco.Alvo, pgtype.UUID, caco.Acao, string) (pgtype.UUID, bool, error) {
 	return func(ctx context.Context, a caco.Alvo, rodada pgtype.UUID, acao caco.Acao, chave string) (pgtype.UUID, bool, error) {
-		r, err := db.New(pool).InserirCacoAcao(ctx, db.InserirCacoAcaoParams{TenantID: a.Tenant, RodadaID: rodada,
-			Tipo: acao.Tipo, Alvo: acao.Alvo, Chave: chave, Resumo: acao.Resumo})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return pgtype.UUID{}, false, nil
-		}
-		if err != nil {
-			return pgtype.UUID{}, false, fmt.Errorf("registrar ação do caco: %w", err)
-		}
-		return r.ID, true, nil
+		return registrarAcao(ctx, pool, a, rodada, acao, chave)
 	}
+}
+
+func registrarAcao(ctx context.Context, b db.DBTX, a caco.Alvo, rodada pgtype.UUID, acao caco.Acao, chave string) (pgtype.UUID, bool, error) {
+	r, err := db.New(b).InserirCacoAcao(ctx, db.InserirCacoAcaoParams{TenantID: a.Tenant, RodadaID: rodada,
+		Tipo: acao.Tipo, Alvo: acao.Alvo, Chave: chave, Resumo: acao.Resumo})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, false, nil
+	}
+	if err != nil {
+		return pgtype.UUID{}, false, fmt.Errorf("registrar ação do caco: %w", err)
+	}
+	return r.ID, true, nil
 }
 
 // RotasCaco são GET /v1/caco/acoes, POST /v1/caco/acoes/{id}/desfazer e GET/PUT /v1/caco/config (spec 078).

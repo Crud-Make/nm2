@@ -81,10 +81,13 @@ const (
 	textoForaDoEscopo = "Não sei ajudar com isso. Posso consultar recebimentos, mostrar os painéis empresarial e " +
 		"jurídico, listar as listas e tarefas do ClickNM e criar tarefas, ver uma ligação, cuidar da agenda de " +
 		"reuniões, consultar processos e prazos, ver e mover leads no funil e cuidar das conversas com clientes."
-	textoAcao      = "Montei o que você pediu. Confirme no cartão abaixo."
-	textoFalhou    = "Não consegui responder agora. Tente de novo em instantes."
-	textoCriou     = "Criei a tarefa. Ela está no cartão abaixo."
-	textoPropos    = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
+	textoAcao   = "Montei o que você pediu. Confirme no cartão abaixo."
+	textoFalhou = "Não consegui responder agora. Tente de novo em instantes."
+	textoCriou  = "Criei a tarefa. Ela está no cartão abaixo."
+	textoPropos = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
+	// textoPerguntaCortada vai antes da resposta quando a pergunta passou de maxRunasPergunta.
+	textoPerguntaCortada = "Atenção: sua mensagem passou de 40.000 caracteres e eu li só o começo. Mande o resto em " +
+		"outra mensagem."
 	textoSemLimite = "O limite de uso de IA do escritório neste mês acabou. Fale com quem administra o NM."
 	// Os dois da chave dizem a causa e a quem pedir: tentar de novo não resolve (spec 025, cenário 13).
 	textoSemCredito = "Não consegui responder: a conta do provedor de IA está sem crédito. Fale com quem administra o " +
@@ -160,7 +163,8 @@ func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno) con
 		return ctx
 	}
 	return ia.ComParcial(ctx, func(texto string) {
-		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, MensagemID: p.ID, Texto: texto})
+		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, UsuarioID: p.UsuarioID,
+			MensagemID: p.ID, Texto: texto})
 	})
 }
 
