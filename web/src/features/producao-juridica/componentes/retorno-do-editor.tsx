@@ -13,14 +13,20 @@ export function AvisoDeFaltando({ faltando }: { faltando?: number }) {
   );
 }
 
-export function Retorno({
-  salvamento: e,
-  aoRecarregar,
-}: {
+interface RetornoProps {
   salvamento: Salvamento;
   aoRecarregar: () => void;
-}) {
+  // só depois que a pessoa tentou fechar e o texto não foi gravado
+  aoFecharSemSalvar?: () => void;
+}
+
+export function Retorno({ salvamento: e, aoRecarregar, aoFecharSemSalvar }: RetornoProps) {
   const { salvar } = e;
+  const semSalvar = aoFecharSemSalvar && (
+    <Button variante="contorno" className="h-8" onClick={aoFecharSemSalvar}>
+      Fechar sem salvar
+    </Button>
+  );
   if (salvar.isError && ehStatus(salvar.error, 409)) {
     return (
       <div
@@ -32,14 +38,21 @@ export function Retorno({
         <Button variante="contorno" className="h-8" onClick={aoRecarregar}>
           Recarregar documento
         </Button>
+        {semSalvar}
       </div>
     );
   }
   if (salvar.isError) {
     return (
-      <p role="alert" className="mt-3 text-sm text-destructive print:hidden">
-        Não foi possível salvar. Ao editar de novo, o salvamento tenta outra vez.
-      </p>
+      <div
+        role="alert"
+        className="mt-3 flex flex-wrap items-center gap-3 text-sm text-destructive print:hidden"
+      >
+        {semSalvar
+          ? "Não foi possível salvar, por isso a peça continua aberta."
+          : "Não foi possível salvar. Ao editar de novo, o salvamento tenta outra vez."}
+        {semSalvar}
+      </div>
     );
   }
   return (

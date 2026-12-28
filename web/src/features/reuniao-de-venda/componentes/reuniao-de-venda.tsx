@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useAnalisar, useCriarReuniao, useReunioes, type Reuniao } from "../api/reunioes";
 import { Janela } from "./janela";
@@ -32,7 +32,7 @@ export function Reunioes({ contatoId }: { contatoId: string }) {
   const criar = useCriarReuniao(contatoId);
   const [escolhida, setEscolhida] = useState<string>();
   if (lista.isPending) return <Esqueleto className="h-32 w-full" />;
-  if (lista.isError)
+  if (lista.isLoadingError)
     return (
       <EstadoErro
         mensagem="Não foi possível carregar as reuniões."
@@ -42,6 +42,7 @@ export function Reunioes({ contatoId }: { contatoId: string }) {
   const atual = lista.data.find((r) => r.id === escolhida) ?? lista.data[0];
   return (
     <div className="space-y-4">
+      <AvisoDeFalha consulta={lista} />
       <div className="flex flex-wrap items-center gap-2">
         {lista.data.length > 1 && (
           <select

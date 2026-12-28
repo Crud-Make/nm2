@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useLigacoesDoContato } from "../api/ligacoes";
 import { EnviarAudioDialog } from "./enviar-audio-dialog";
@@ -32,11 +32,12 @@ export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
           Enviar áudio da ligação
         </Button>
       </div>
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Carregando as ligações">
           <Esqueleto className="h-12 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não consegui carregar as ligações."
           aoTentar={() => void consulta.refetch()}

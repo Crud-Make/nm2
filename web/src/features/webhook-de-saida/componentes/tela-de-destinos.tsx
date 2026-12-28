@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useDestinos, type DestinoWebhook } from "../api/destinos";
 import { dataEHora, EVENTOS } from "../rotulos";
@@ -24,11 +24,12 @@ export function TelaDeDestinos() {
         {!criando && <Button onClick={() => setCriando(true)}>Novo destino</Button>}
       </div>
       {criando && <FormularioDeDestino aoFechar={() => setCriando(false)} />}
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Lendo os destinos">
           <Esqueleto className="h-24 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler os destinos."
           aoTentar={() => void consulta.refetch()}

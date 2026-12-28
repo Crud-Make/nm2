@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 
@@ -64,7 +64,7 @@ function Editor(p: Props) {
       </Carregando>
     );
   }
-  if (catalogo.isError) {
+  if (catalogo.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler os gatilhos e as ações. Tente de novo."
@@ -72,7 +72,12 @@ function Editor(p: Props) {
       />
     );
   }
-  return <Formulario {...p} catalogo={catalogo.data} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={catalogo} />
+      <Formulario {...p} catalogo={catalogo.data} />
+    </>
+  );
 }
 
 // erro local (validação) vence o do servidor; salvar de novo limpa os dois

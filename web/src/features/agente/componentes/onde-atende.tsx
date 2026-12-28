@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useDefinirNumeros, useNumerosWhatsapp, type NumerosDoAgente } from "../api/cadastro";
 import { mensagemDoErro } from "../formatacao";
@@ -27,11 +27,12 @@ export function OndeAtende({ id, salvos = TODOS, admin }: Props) {
           A mensagem só chega a este agente pelos números escolhidos aqui.
         </p>
       </div>
+      <AvisoDeFalha consulta={numeros} />
       {numeros.isPending ? (
         <Carregando rotulo="Lendo os números">
           <Esqueleto className="h-20 w-full" />
         </Carregando>
-      ) : numeros.isError ? (
+      ) : numeros.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler os números do WhatsApp."
           aoTentar={() => void numeros.refetch()}

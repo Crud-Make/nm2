@@ -1,5 +1,5 @@
 import { ehStatus } from "@/api/erro";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useChaves } from "../api/chaves";
 import { ChaveDoGoogle } from "./chave-do-google";
@@ -9,7 +9,7 @@ import { LinhaDaChave } from "./linha-da-chave";
 // embutida: dentro de Conexões, sem o título e a margem da página
 export function TelaDeChaves({ embutida = false }: { embutida?: boolean }) {
   const consulta = useChaves();
-  if (consulta.isError && ehStatus(consulta.error, 404)) {
+  if (consulta.isLoadingError && ehStatus(consulta.error, 404)) {
     return <EstadoVazio titulo="Página não encontrada" />;
   }
   return (
@@ -21,11 +21,12 @@ export function TelaDeChaves({ embutida = false }: { embutida?: boolean }) {
           no provedor antes de valer.
         </p>
       </div>
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Lendo as chaves">
           <Esqueleto className="h-40 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler as chaves."
           aoTentar={() => void consulta.refetch()}

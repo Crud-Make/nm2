@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes, type Agente } from "../api/agentes";
 import type { BuscaDoAgente } from "../busca";
@@ -21,12 +21,7 @@ interface Props {
   travar?: (conteudo: ReactNode) => ReactNode;
 }
 
-export function TelaDoAgente({
-  admin,
-  busca,
-  aoMudar,
-  travar = (c) => c,
-}: Props) {
+export function TelaDoAgente({ admin, busca, aoMudar, travar = (c) => c }: Props) {
   return (
     <main className="max-w-6xl space-y-3 px-4 pt-3 pb-4">
       <div className="space-y-1">
@@ -35,9 +30,7 @@ export function TelaDoAgente({
       </div>
       <UsoDoMes />
       <AbasDoAgente aba={busca.aba} aoMudar={aoMudar} />
-      {busca.aba === "atendimentos" && (
-        <AbaAtendimentos busca={busca} aoMudar={aoMudar} />
-      )}
+      {busca.aba === "atendimentos" && <AbaAtendimentos busca={busca} aoMudar={aoMudar} />}
       {busca.aba === undefined && (
         <Configuracao
           admin={admin}
@@ -71,7 +64,7 @@ function Configuracao({ admin, aberto, aoAbrir, travar }: PropsDaConfiguracao) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler o agente deste escritório."
@@ -79,24 +72,21 @@ function Configuracao({ admin, aberto, aoAbrir, travar }: PropsDaConfiguracao) {
       />
     );
   }
-  if (aberto !== undefined) {
-    return (
-      <AgenteCriado
-        agentes={consulta.data}
-        id={aberto}
-        admin={admin}
-        aoVoltar={() => aoAbrir(undefined)}
-        travar={travar}
-      />
-    );
-  }
   return (
-    <ListaDeAgentes
-      agentes={consulta.data}
-      admin={admin}
-      aoAbrir={aoAbrir}
-      travar={travar}
-    />
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      {aberto === undefined ? (
+        <ListaDeAgentes agentes={consulta.data} admin={admin} aoAbrir={aoAbrir} travar={travar} />
+      ) : (
+        <AgenteCriado
+          agentes={consulta.data}
+          id={aberto}
+          admin={admin}
+          aoVoltar={() => aoAbrir(undefined)}
+          travar={travar}
+        />
+      )}
+    </>
   );
 }
 
@@ -126,13 +116,7 @@ function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
           ))}
         </ul>
       )}
-      {travar(
-        <MateriaisDoAgente
-          papel="atendimento"
-          nome="o Atendimento"
-          admin={admin}
-        />,
-      )}
+      {travar(<MateriaisDoAgente papel="atendimento" nome="o Atendimento" admin={admin} />)}
       <ListaDeCriados
         criados={agentes.filter((a) => a.papel === "criado")}
         admin={admin}
@@ -146,9 +130,8 @@ function ListaDeAgentes({ agentes, admin, aoAbrir, travar }: PropsDaLista) {
 function ComoMudar({ admin }: { admin: boolean }) {
   return (
     <p className="max-w-4xl text-xs text-muted-foreground">
-      As instruções mudam num rascunho; a versão publicada segue atendendo até
-      você publicar. Ligar, desligar e publicar valem a partir da próxima
-      mensagem do cliente.
+      As instruções mudam num rascunho; a versão publicada segue atendendo até você publicar. Ligar,
+      desligar e publicar valem a partir da próxima mensagem do cliente.
       {!admin && " Só um admin liga, desliga ou muda as instruções."}
     </p>
   );

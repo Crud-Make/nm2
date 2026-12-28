@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Carregando, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, Esqueleto } from "@/ui/estado";
 
 import { usePropostasEmAberto, type Proposta } from "../api/propostas";
 import { AlertaDeConflito, DecisaoDaProposta } from "./decisao-da-proposta";
@@ -13,15 +13,18 @@ export function PropostaNoAviso({ id }: { id: string }) {
   if (conflito) return <AlertaDeConflito />;
   if (decidida !== undefined) return <Resultado proposta={decidida} />;
   if (consulta.isPending) return <EsqueletoDaProposta />;
-  if (consulta.isError) return <ErroDaProposta aoTentar={() => void consulta.refetch()} />;
+  if (consulta.isLoadingError) return <ErroDaProposta aoTentar={() => void consulta.refetch()} />;
   const proposta = consulta.data.find((item) => item.id === id);
   if (proposta === undefined) return null;
   return (
-    <DecisaoDaProposta
-      proposta={proposta}
-      aoDecidir={setDecidida}
-      aoConflito={() => setConflito(true)}
-    />
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <DecisaoDaProposta
+        proposta={proposta}
+        aoDecidir={setDecidida}
+        aoConflito={() => setConflito(true)}
+      />
+    </>
   );
 }
 

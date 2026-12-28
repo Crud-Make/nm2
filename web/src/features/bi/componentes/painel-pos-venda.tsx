@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { type Janela, type PainelPosVenda as Painel, usePosVenda } from "../api/pos-venda";
 import { dataLonga, quandoEmPalavras } from "../pos-venda";
@@ -111,7 +111,7 @@ function Conteudo({ q }: { q: ReturnType<typeof usePosVenda> }) {
         <Esqueleto className="h-64 w-full" />
       </Carregando>
     );
-  if (q.isError)
+  if (q.isLoadingError)
     return (
       <EstadoErro
         mensagem="Não foi possível carregar a pós-venda."
@@ -134,7 +134,12 @@ function Conteudo({ q }: { q: ReturnType<typeof usePosVenda> }) {
         </a>
       </section>
     );
-  return <Ocasioes painel={q.data} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={q} />
+      <Ocasioes painel={q.data} />
+    </>
+  );
 }
 
 export function PainelPosVenda() {

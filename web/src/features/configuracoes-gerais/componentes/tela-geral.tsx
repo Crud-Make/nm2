@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import type { components } from "@/api/esquema";
 import { AvatarDaPessoa, iniciais } from "@/ui/avatar-da-pessoa";
 import { Button } from "@/ui/button";
+import { AvisoDeFalha } from "@/ui/estado";
 
 import {
   useEnviarFoto,
@@ -122,7 +123,7 @@ function Escritorio({ eu }: { eu: Eu }) {
 export function TelaGeral() {
   const eu = useEu();
   if (eu.isPending) return <p className="p-6 text-sm text-muted-foreground">Carregando…</p>;
-  if (eu.isError || !eu.data) {
+  if (eu.isLoadingError || !eu.data) {
     return (
       <div className="space-y-2 p-6">
         <p role="alert" className="text-sm text-destructive">
@@ -137,6 +138,7 @@ export function TelaGeral() {
   return (
     <div className="max-w-5xl space-y-3 px-4 py-3">
       <h1 className="text-xl font-semibold">Geral</h1>
+      <AvisoDeFalha consulta={eu} />
       {/* perfil à esquerda; escritório e senha empilhados à direita */}
       <div className="grid items-start gap-3 lg:grid-cols-2">
         <Perfil eu={eu.data} />

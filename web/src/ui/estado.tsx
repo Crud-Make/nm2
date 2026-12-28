@@ -34,6 +34,32 @@ export function EstadoErro({ mensagem, aoTentar, rotuloDaAcao = "Tentar de novo"
   );
 }
 
+interface AvisoProps {
+  consulta: { isRefetchError: boolean; isFetching: boolean; refetch: () => unknown };
+}
+
+// a tela já tem dado e a atualização falhou: nada sai do lugar, só avisa.
+// Antes dele, a tela troca pelo EstadoErro só com isLoadingError (primeira carga)
+export function AvisoDeFalha({ consulta }: AvisoProps) {
+  if (!consulta.isRefetchError) return null;
+  return (
+    <div
+      role="alert"
+      className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-atencao-fundo px-3 py-2 text-sm text-atencao"
+    >
+      Não foi possível atualizar. Nada do que está na tela se perdeu.
+      <Button
+        variante="contorno"
+        tamanho="compacto"
+        disabled={consulta.isFetching}
+        onClick={() => void consulta.refetch()}
+      >
+        Tentar de novo
+      </Button>
+    </div>
+  );
+}
+
 export function Esqueleto({ className }: { className?: string }) {
   return <div aria-hidden className={cn("animate-pulse rounded-md bg-muted", className)} />;
 }

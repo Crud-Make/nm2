@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useConexoes } from "../api/conexoes";
 import { Button } from "@/ui/button";
@@ -12,7 +12,14 @@ import { CartaoGoogle } from "./cartao-gmail";
 import { WhatsappQr } from "./whatsapp-qr";
 
 export type CartaoAberto =
-  "outlook" | "google_agenda" | "gmail" | "drive" | "leads" | "avisar" | "automacoes" | "chaves";
+  | "outlook"
+  | "google_agenda"
+  | "gmail"
+  | "drive"
+  | "leads"
+  | "avisar"
+  | "automacoes"
+  | "chaves";
 
 interface Props {
   admin: boolean;
@@ -44,11 +51,12 @@ export function TelaDeConexoes(props: Props) {
         <h1 className="text-xl font-semibold">Conexões</h1>
         {consulta.data !== undefined && <Resumo conexoes={consulta.data} />}
       </div>
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Lendo as conexões">
           <Esqueleto className="h-48 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler as conexões."
           aoTentar={() => void consulta.refetch()}
@@ -61,40 +69,24 @@ export function TelaDeConexoes(props: Props) {
 }
 
 function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
-  const {
-    admin,
-    aberto,
-    aoAbrir,
-    movimentacoes,
-    agenda,
-    leads,
-    avisar,
-    automacoes,
-  } = p;
+  const { admin, aberto, aoAbrir, movimentacoes, agenda, leads, avisar, automacoes } = p;
   return (
     <div className="divide-y border-y">
       <CabecalhoDaTabela />
       {conexoes.map((conexao) => (
         <Fragment key={conexao.tipo}>
-        <Cartao
-          conexao={conexao}
-          admin={admin}
-          aberto={aberto === conexao.tipo}
-          aoAlternar={(abrir) =>
-            aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)
-          }
-          conteudo={conexao.tipo === "outlook" ? movimentacoes : agenda}
-        />
-        {conexao.tipo === "whatsapp" && admin && <WhatsappQr />}
+          <Cartao
+            conexao={conexao}
+            admin={admin}
+            aberto={aberto === conexao.tipo}
+            aoAlternar={(abrir) => aoAbrir(abrir ? (conexao.tipo as CartaoAberto) : undefined)}
+            conteudo={conexao.tipo === "outlook" ? movimentacoes : agenda}
+          />
+          {conexao.tipo === "whatsapp" && admin && <WhatsappQr />}
         </Fragment>
       ))}
       <CartaoGoogle s="gmail" admin={admin} resultado={p.gmail} />
-      <CartaoGoogle
-        s="drive"
-        admin={admin}
-        resultado={p.drive}
-        historico={p.historico}
-      />
+      <CartaoGoogle s="drive" admin={admin} resultado={p.drive} historico={p.historico} />
       {admin && <CanalDoClaude />}
       <LinhasProprias
         admin={admin}
@@ -133,9 +125,7 @@ function Resumo({ conexoes }: { conexoes: { situacao: string }[] }) {
   return (
     <p className="text-sm text-muted-foreground tabular-nums">
       {ligadas} de {conexoes.length} conectadas
-      {problema > 0 && (
-        <span className="text-atencao">, {problema} precisa de atenção</span>
-      )}
+      {problema > 0 && <span className="text-atencao">, {problema} precisa de atenção</span>}
     </p>
   );
 }
@@ -153,9 +143,7 @@ function LinhaPropria(props: {
     <section aria-label={props.titulo} className="py-2">
       <div className={COLUNAS}>
         <h2 className="text-[13px] font-semibold">{props.titulo}</h2>
-        <p className="text-sm text-muted-foreground md:col-span-3">
-          {props.descricao}
-        </p>
+        <p className="text-sm text-muted-foreground md:col-span-3">{props.descricao}</p>
         <div className="mt-2 md:mt-0 md:justify-self-end">
           <Button
             variante="contorno"
@@ -167,9 +155,7 @@ function LinhaPropria(props: {
           </Button>
         </div>
       </div>
-      {props.aberto && (
-        <div className="mt-2 border-t pt-3">{props.conteudo}</div>
-      )}
+      {props.aberto && <div className="mt-2 border-t pt-3">{props.conteudo}</div>}
     </section>
   );
 }

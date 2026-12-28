@@ -2,7 +2,7 @@ import { useQuery, type UseQueryResult } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Esqueleto } from "@/ui/estado";
 import { textoSobre } from "@/ui/formulario";
 
 import {
@@ -57,7 +57,7 @@ function Conteudo({ token, formulario }: ConteudoProps) {
       </div>
     );
   }
-  if (formulario.isError) return <Indisponivel falha={falhaDe(formulario.error)} />;
+  if (formulario.isLoadingError) return <Indisponivel falha={falhaDe(formulario.error)} />;
   if (recebido !== undefined) {
     return (
       <Enviado
@@ -70,17 +70,20 @@ function Conteudo({ token, formulario }: ConteudoProps) {
     );
   }
   return (
-    <Preenchimento
-      key={rodada}
-      token={token}
-      formulario={formulario.data}
-      aoEnviar={(r) => {
-        if (r.redirecionarPara?.startsWith("https://")) {
-          window.location.assign(r.redirecionarPara);
-        }
-        setRecebido(r);
-      }}
-    />
+    <>
+      <AvisoDeFalha consulta={formulario} />
+      <Preenchimento
+        key={rodada}
+        token={token}
+        formulario={formulario.data}
+        aoEnviar={(r) => {
+          if (r.redirecionarPara?.startsWith("https://")) {
+            window.location.assign(r.redirecionarPara);
+          }
+          setRecebido(r);
+        }}
+      />
+    </>
   );
 }
 

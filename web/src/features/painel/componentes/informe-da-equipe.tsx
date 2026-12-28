@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
+import { AvisoDeFalha } from "@/ui/estado";
 
 import { useCriarInforme, useInformes, type Informe } from "../api/informes";
 import { EditorDeInforme } from "./quadro-de-informes/editor";
@@ -129,8 +130,15 @@ function QuadroDoAdmin({ informes }: { informes: Informe[] }) {
 export function InformeDaEquipe({ admin }: { admin: boolean }) {
   const informes = useInformes();
   if (informes.isPending) return <Carregando />;
-  if (informes.isError) return <Erro tentar={() => void informes.refetch()} />;
-  if (admin) return <QuadroDoAdmin informes={informes.data} />;
+  if (informes.isLoadingError) return <Erro tentar={() => void informes.refetch()} />;
+  if (admin) {
+    return (
+      <>
+        <AvisoDeFalha consulta={informes} />
+        <QuadroDoAdmin informes={informes.data} />
+      </>
+    );
+  }
   return (
     <Quadro total={informes.data.length}>
       <Notas informes={informes.data} admin={false} />

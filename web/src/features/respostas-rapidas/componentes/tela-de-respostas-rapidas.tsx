@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useRespostas } from "../api/respostas";
 import { FormularioDeResposta } from "./formulario-de-resposta";
@@ -18,11 +18,12 @@ export function TelaDeRespostasRapidas({ gestor }: { gestor: boolean }) {
         {!criando && <Button onClick={() => setCriando(true)}>Nova resposta</Button>}
       </div>
       {criando && <FormularioDeResposta gestor={gestor} aoFechar={() => setCriando(false)} />}
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Lendo as respostas rápidas">
           <Esqueleto className="h-40 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler as respostas rápidas."
           aoTentar={() => void consulta.refetch()}
