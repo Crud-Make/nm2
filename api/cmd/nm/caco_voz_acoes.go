@@ -83,7 +83,7 @@ func prepararTarefaVoz(d dependencias) cacoproativo.AcaoDeVoz {
 			Descricao: titulo, Prioridade: "media", ResponsavelID: quem.UsuarioID}
 		resumo := fmt.Sprintf("criar a tarefa \"%s\" para você", titulo)
 		if dt, err := time.Parse(time.DateOnly, argVoz(a, "prazo")); err == nil {
-			p.Prazo = pgtype.Timestamptz{Time: dt, Valid: true}
+			p.Prazo = tarefa.FimDoDia(dt)
 			resumo += " com prazo " + dt.Format("02/01/2006")
 		}
 		return "Vou " + resumo + ".", func(ctx context.Context) (string, error) {
