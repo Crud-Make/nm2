@@ -243,6 +243,7 @@ dado pessoal, visível para o Thiago e a equipe.
    ferramentas dele**, com a identidade da pessoa que perguntou (o que ela não vê na tela, o agente não vê).
 4. A resposta volta ao chat como mensagem `doAgente` (autor nulo), avisada pelo SSE de sempre (`chat.mensagem`).
    `nenhum` responde que não sabe ajudar com aquilo e diz o que sabe fazer; não chama modelo de conversa.
+   Enquanto o Caco escreve, o texto parcial (`chat.mensagem_parcial`) vai só às telas de quem perguntou.
 5. Falha (provedor fora, teto, timeout de 60 s): mensagem do agente dizendo que não conseguiu agora; o pedido fica
    `falhou`; o job não repete a resposta (idempotência por `mensagem_id`).
 

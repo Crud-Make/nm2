@@ -160,7 +160,8 @@ func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno) con
 		return ctx
 	}
 	return ia.ComParcial(ctx, func(texto string) {
-		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, MensagemID: p.ID, Texto: texto})
+		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, UsuarioID: p.UsuarioID,
+			MensagemID: p.ID, Texto: texto})
 	})
 }
 
