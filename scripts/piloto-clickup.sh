@@ -52,8 +52,9 @@ nm() {
 }
 (nm migrar) > "$pasta/migrar.log" 2>&1 || { echo "falhou: migrations; veja $pasta/migrar.log" >&2; exit 1; }
 if [ "$(docker exec "$container" psql -U nm -d nm -Atc 'SELECT count(*) FROM usuarios')" = 0 ]; then
-  read -rp "Seu e-mail (o mesmo do ClickUp): " email
-  read -rsp "Crie uma senha só para o piloto: " senha; echo
+  email="" senha=""
+  until [[ "$email" == *@* ]]; do read -rp "Seu e-mail (o mesmo do ClickUp): " email; done
+  until [ "${#senha}" -ge 8 ]; do read -rsp "Crie uma senha só para o piloto (8 caracteres ou mais): " senha; echo; done
   printf '%s\n' "$senha" | (nm criar-admin -email "$email" -nome "Admin do piloto" -escritorio "Piloto ClickUp") > "$pasta/admin.log" 2>&1 \
     || { echo "falhou: criar o admin; veja $pasta/admin.log" >&2; exit 1; }
 fi
