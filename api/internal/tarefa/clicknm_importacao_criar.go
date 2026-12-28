@@ -19,6 +19,8 @@ type corpoImportacao struct {
 	Token       *string  `json:"token"`
 	WorkspaceID string   `json:"workspaceId"`
 	EspacoIDs   []string `json:"espacoIds"`
+	// IndexarNoCaco manda histórico e anexos à memória do Caco (spec 100, item 7); padrão false.
+	IndexarNoCaco bool `json:"indexarNoCaco"`
 }
 
 // valido confere os limites do contrato: ids de 1 a 64 bytes, até 100 espaços sem repetição.
@@ -109,6 +111,7 @@ func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave p
 	id, err := im.gravarImportacao(ctx, token, db.CriarImportacaoParams{
 		TenantID: quem.TenantID, Fonte: FonteClickUp, WorkspaceID: c.WorkspaceID, WorkspaceNome: ws.Nome,
 		CriadaPor: quem.UsuarioID, Chave: chave, EspacoIds: c.EspacoIDs,
+		IndexarNoCaco: c.IndexarNoCaco,
 	})
 	if err != nil {
 		return Importacao{}, err

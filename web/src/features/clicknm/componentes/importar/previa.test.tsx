@@ -24,8 +24,22 @@ const PREVIA: Previa = {
   feitaEm: "2026-11-06T13:20:00Z",
   gestoresSemAcesso: ["Gestora de exemplo", "Gestor de exemplo"],
   itens: [
-    { tipo: "espaco", novos: 1, aAtualizar: 0, semMudanca: 0, bloqueados: 0, pendentes: 0 },
-    { tipo: "tarefa", novos: 1100, aAtualizar: 18, semMudanca: 7, bloqueados: 12, pendentes: 3 },
+    {
+      tipo: "espaco",
+      novos: 1,
+      aAtualizar: 0,
+      semMudanca: 0,
+      bloqueados: 0,
+      pendentes: 0,
+    },
+    {
+      tipo: "tarefa",
+      novos: 1100,
+      aAtualizar: 18,
+      semMudanca: 7,
+      bloqueados: 12,
+      pendentes: 3,
+    },
   ],
 };
 
@@ -56,7 +70,9 @@ const conflito = (extra?: Partial<Conflito>): Conflito => ({
 describe("prévia antes de gravar", () => {
   it("conta, para na prévia sem confirmar sozinha e só grava depois da confirmação", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
-    let agora: Importacao = importacao({ progresso: { fase: "previa", tipos: {} } });
+    let agora: Importacao = importacao({
+      progresso: { fase: "previa", tipos: {} },
+    });
     let confirmou = 0;
     montar([
       http.get(BASE, () => HttpResponse.json({ itens: [agora] })),
@@ -105,7 +121,14 @@ describe("prévia antes de gravar", () => {
     const vazia = aguardando({
       ...PREVIA,
       itens: [
-        { tipo: "tarefa", novos: 0, aAtualizar: 0, semMudanca: 9, bloqueados: 1, pendentes: 0 },
+        {
+          tipo: "tarefa",
+          novos: 0,
+          aAtualizar: 0,
+          semMudanca: 9,
+          bloqueados: 1,
+          pendentes: 0,
+        },
       ],
     });
     montar([
@@ -113,7 +136,9 @@ describe("prévia antes de gravar", () => {
       uma(vazia),
       http.post(`${BASE}/:id/retomar`, async ({ request }) => {
         corpos.push(await request.json());
-        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
+        return HttpResponse.json(importacao({ estado: "na_fila" }), {
+          status: 202,
+        });
       }),
     ]);
     await abrir();
@@ -148,7 +173,12 @@ describe("erro ao confirmar a prévia", () => {
 describe("bloqueados e pendentes", () => {
   it("agrupa por motivo, sem nome, com o espaço, as tarefas junto e o link", async () => {
     const muitos = Array.from({ length: 12 }, (_, n) =>
-      bloqueio({ idExterno: `t${n}`, tipo: "tarefa", motivo: "nao_verificado", tarefas: 0 }),
+      bloqueio({
+        idExterno: `t${n}`,
+        tipo: "tarefa",
+        motivo: "nao_verificado",
+        tarefas: 0,
+      }),
     );
     montar([
       lista([aguardando()]),
@@ -156,23 +186,34 @@ describe("bloqueados e pendentes", () => {
       bloqueios(
         [
           bloqueio({}),
-          bloqueio({ tipo: "espaco", idExterno: "e9", motivo: "gestor_sem_acesso", espaco: "" }),
+          bloqueio({
+            tipo: "espaco",
+            idExterno: "e9",
+            motivo: "gestor_sem_acesso",
+            espaco: "",
+          }),
           ...muitos,
         ],
         900,
       ),
     ]);
     await abrir();
-    const privados = await screen.findByRole("group", { name: /privados no ClickUp$/ });
+    const privados = await screen.findByRole("group", {
+      name: /privados no ClickUp$/,
+    });
     expect(within(privados).getByRole("listitem").textContent).toContain(
       "Lista no espaço Previdenciário de exemplo · 12 tarefas ficam de fora junto",
     );
-    const link = within(privados).getByRole("link", { name: "Abrir no ClickUp" });
+    const link = within(privados).getByRole("link", {
+      name: "Abrir no ClickUp",
+    });
     expect(link.getAttribute("href")).toBe("https://app.clickup.com/x/l1");
     screen.getByRole("group", { name: /gestor sem acesso/ });
     screen.getByText(/O nome não aparece porque nem todos aqui têm acesso/);
     screen.getByText("Mostrando 14 de 900.");
-    const pendentes = screen.getByRole("group", { name: /não disse se é privado/ });
+    const pendentes = screen.getByRole("group", {
+      name: /não disse se é privado/,
+    });
     expect(within(pendentes).getAllByRole("listitem")).toHaveLength(10);
     await clicar("Mostrar mais 2");
     expect(within(pendentes).getAllByRole("listitem")).toHaveLength(12);
@@ -224,9 +265,13 @@ describe("conflitos", () => {
     ]);
     await abrir();
     const secao = await screen.findByRole("region", { name: "Conflitos" });
-    within(secao).getByRole("heading", { name: "2 tarefas mudaram no NM e no ClickUp" });
+    within(secao).getByRole("heading", {
+      name: "2 tarefas mudaram no NM e no ClickUp",
+    });
     within(secao).getByText(/nada é gravado/);
-    const diferencas = within(secao).getByRole("table", { name: /Protocolar recurso/ });
+    const diferencas = within(secao).getByRole("table", {
+      name: /Protocolar recurso/,
+    });
     within(diferencas).getByRole("row", { name: "Prazo 10/11/2026 sem valor" });
     await clicar("Protocolar recurso de exemplo");
     expect(tela.aoIrParaTarefa).toHaveBeenCalledWith(conflito().tarefaId);

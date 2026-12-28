@@ -84,3 +84,61 @@ func TestAtribuirResponsavel_EspacoPrivado(t *testing.T) {
 		t.Errorf("outro escritório propôs %+v, %+v", pt.Proposta, res)
 	}
 }
+
+// Espaço privado (055-A1) na vincular_tarefa_a_pasta (spec 100): quem não vê a tarefa nem propõe nem liga, com a mesma
+// resposta da tarefa que não existe, e nada fica em Ações do Caco.
+func TestVincularTarefaAPasta_EspacoPrivado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	c, b := novoCenarioPasta(t, pool), novoEscritorio(t, pool)
+	var lista, fora pgtype.UUID
+	scan(t, pool, `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+		VALUES ($1, uuidv7()::text || '@teste.local', 'Bruno', 'atendente', 'x') RETURNING id`, &fora, c.tenant)
+	scan(t, pool, `WITH e AS (INSERT INTO espacos (tenant_id, nome, privado, ordem) VALUES ($1, 'Sócios', true, 'x8') RETURNING id),
+		m AS (INSERT INTO espacos_membros (tenant_id, espaco_id, usuario_id) SELECT $1, id, $2 FROM e)
+		INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT $1, id, 'Lista', 1 FROM e RETURNING id`, &lista, c.tenant, c.usuario)
+	scan(t, pool, `UPDATE tarefas SET lista_id = $2 WHERE id = $1 RETURNING lista_id`, &lista, c.tar, lista)
+	pessoa := func(id pgtype.UUID, p sessao.Papel) sessao.Identidade {
+		return sessao.Identidade{TenantID: c.tenant, UsuarioID: id, Papel: p}
+	}
+	inexistente, _ := pedirVinculo(t, pool, pessoa(fora, sessao.Atendente), c.outro, c.cliente, true)
+	for _, x := range []struct {
+		nome string
+		quem sessao.Identidade
+		ve   bool
+	}{
+		{"de fora", pessoa(fora, sessao.Atendente), false},
+		{"outro escritório", sessao.Identidade{TenantID: b.tenant, UsuarioID: b.usuario, Papel: sessao.Admin}, false},
+		{"membro", c.quem, true}, {"gestor", pessoa(fora, sessao.Gestor), true}, {"admin", pessoa(fora, sessao.Admin), true},
+	} {
+		if _, err := pool.Exec(t.Context(), `WITH d AS (DELETE FROM caco_acoes WHERE tenant_id = $1)
+			UPDATE tarefas SET cliente_id = NULL WHERE tenant_id = $1`, c.tenant); err != nil {
+			t.Fatal(err)
+		}
+		res, pt := pedirVinculo(t, pool, x.quem, c.tar, c.cliente, false)
+		if (pt.Proposta != nil) != x.ve || (!x.ve && res.Conteudo != inexistente.Conteudo) {
+			t.Errorf("%s propôs %+v, %+v", x.nome, pt.Proposta, res)
+		}
+		res, _ = pedirVinculo(t, pool, x.quem, c.tar, c.cliente, true)
+		if res.Erro == x.ve || c.clienteDe(c.tar).Valid != x.ve || (c.acoes() == 1) != x.ve || (!x.ve && res.Conteudo != inexistente.Conteudo) {
+			t.Errorf("%s ligou: %+v, cliente %v, ações %d", x.nome, res, c.clienteDe(c.tar), c.acoes())
+		}
+	}
+}
+
+// pedirVinculo pede vincular_tarefa_a_pasta: sem aceite, como quem propõe; com aceite, como o cartão confirmado.
+func pedirVinculo(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, id, cliente pgtype.UUID, aceite bool) (ia.Resultado, *equipe.Portao) {
+	t.Helper()
+	pt := &equipe.Portao{Dominio: "tarefas", Teto: equipe.TetoPadrao}
+	if aceite {
+		pt.Liberada = VincularTarefaAPasta.Nome
+	}
+	f := iateste.Novo(chamada(VincularTarefaAPasta.Nome, `{"tarefaId":"`+id.String()+`","clienteId":"`+cliente.String()+`"}`), iateste.Texto("pronto"))
+	u := usuario.New(pool)
+	c := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f).ComPasta(pastaFalsa{pool: pool})
+	if _, err := c.ResponderEquipe(equipe.ComPortao(t.Context(), pt),
+		equipe.Pedido{Quem: quem, Agora: time.Now(), Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "é da Maria"}}}); err != nil {
+		t.Fatal(err)
+	}
+	ms := f.Pedidos()[1].Mensagens
+	return ms[len(ms)-1].Resultados[0], pt
+}

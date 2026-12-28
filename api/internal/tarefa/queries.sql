@@ -134,20 +134,22 @@ WHERE tenant_id = @tenant_id AND id = @id AND status <> @status
 RETURNING id, status;
 
 -- name: ApagarTarefa :execrows
--- As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe.
-WITH RECURSIVE abaixo (id) AS (
-    SELECT f.id FROM tarefas f WHERE f.tenant_id = @tenant_id AND f.tarefa_pai_id = @id
+-- As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+-- está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT @id::uuid, false
     UNION
-    SELECT f.id FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id WHERE f.tenant_id = @tenant_id
+    SELECT f.id, NOT @ve_privado::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = @tenant_id
 ), soltas AS (
     UPDATE tarefas s SET tarefa_pai_id = NULL
-    FROM abaixo a
-    JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = a.id
-    JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
-    WHERE s.tenant_id = @tenant_id AND s.id = a.id AND NOT @ve_privado::boolean
-      AND NOT EXISTS (SELECT 1 FROM espacos_membros m
-                      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id::uuid)
+    FROM abaixo a WHERE s.tenant_id = @tenant_id AND s.id = a.id AND a.fica
 )
 DELETE FROM tarefas WHERE tarefas.tenant_id = @tenant_id AND tarefas.id = @id;
 
@@ -1004,9 +1006,16 @@ WITH RECURSIVE acima (id, pai) AS (
 SELECT EXISTS (SELECT 1 FROM acima WHERE id = sqlc.arg(ancestral_id)::uuid)::boolean;
 
 -- name: TemSubtarefaAberta :one
--- Aviso "subtarefas_abertas" ao fechar a pai.
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = @tenant_id AND tarefa_pai_id = @id AND status <> 'concluida')::boolean;
+-- Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = @id AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR @ve_privado::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = @usuario_id::uuid))))::boolean;
 
 -- Checklists (item 12). Item com pai é de um nível só: CriarItemChecklist e EditarItemChecklist só gravam com pai
 -- de primeiro nível (e, ao mudar o pai, só item sem filhos); sem linha = 422 (o 404 vem antes, pela BuscarItemChecklist).
@@ -1161,10 +1170,17 @@ WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
 ORDER BY t.prazo ASC NULLS LAST, t.id;
 
 -- name: EsperaPorAberta :one
--- Aviso "dependencia_aberta" ao fechar a tarefa.
+-- Aviso "dependencia_aberta" ao fechar a tarefa: só pelas que quem fecha vê (055-A1).
 SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
                JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
-               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida')::boolean;
+               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR @ve_privado::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = @usuario_id::uuid))))::boolean;
 
 -- name: DesbloqueadasAoFechar :many
 -- Ao fechar @tarefa_id: as que esperavam por ela e não esperam por mais nenhuma aberta (tarefa.desbloqueada.v1).
@@ -1941,9 +1957,9 @@ GROUP BY tarefa_id, campo_id;
 -- Sem linha: a Idempotency-Key já criou uma (ImportacaoPorChave a devolve). Já há uma ativa: 23505 em
 -- uq_importacoes_ativa (409).
 INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia,
-                         espaco_ids)
+                         espaco_ids, indexar_no_caco)
 VALUES (@tenant_id, @fonte, @workspace_id, @workspace_nome, @token_cifrado, sqlc.narg(criada_por), sqlc.narg(chave),
-        coalesce(sqlc.narg(espaco_ids)::text[], '{}'))
+        coalesce(sqlc.narg(espaco_ids)::text[], '{}'), @indexar_no_caco)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id;
 
@@ -1958,14 +1974,14 @@ SELECT id FROM importacoes WHERE tenant_id = @tenant_id AND estado IN ('na_fila'
 -- Para a tela: o token nunca sai, só tem_token.
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, espaco_ids,
-       sincronizada_ate, previa, (confirmada_em IS NOT NULL)::boolean AS confirmada
+       sincronizada_ate, previa, (confirmada_em IS NOT NULL)::boolean AS confirmada, indexar_no_caco
 FROM importacoes WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: ListarImportacoes :many
 -- As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate,
-       (confirmada_em IS NOT NULL)::boolean AS confirmada
+       (confirmada_em IS NOT NULL)::boolean AS confirmada, indexar_no_caco
 FROM importacoes WHERE tenant_id = @tenant_id
 ORDER BY criada_em DESC, id DESC
 LIMIT 50;
@@ -1976,7 +1992,7 @@ LIMIT 50;
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('na_fila', 'rodando')
 RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate,
-          (confirmada_em IS NOT NULL)::boolean AS confirmada;
+          (confirmada_em IS NOT NULL)::boolean AS confirmada, indexar_no_caco;
 
 -- name: MudarEstadoImportacao :execrows
 -- Update condicional: só sai de um dos estados em @de. motivo só com falhou (CHECK); concluida grava concluida_em e,
@@ -1999,6 +2015,7 @@ UPDATE importacoes SET
     estado           = 'na_fila',
     motivo           = NULL,
     token_cifrado    = coalesce(sqlc.narg(token_cifrado), token_cifrado),
+    indexar_no_caco  = coalesce(sqlc.narg(indexar_no_caco)::boolean, indexar_no_caco),
     cursor           = CASE WHEN estado = 'falhou' THEN cursor
                             ELSE jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
     progresso        = CASE WHEN estado = 'falhou' THEN progresso ELSE '{}' END,
@@ -2468,7 +2485,7 @@ LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
 
 -- name: LadosDasTarefas :many
--- A base gravada (nula = importada antes da 0234) e o que está no NM agora, campo a campo com os nomes do contrato; o Go
+-- A base gravada (nula = importada antes da 0245) e o que está no NM agora, campo a campo com os nomes do contrato; o Go
 -- resume cada valor. Datas em epoch, para não depender do fuso da conexão. editados = os campos que alguém mudou no NM
 -- depois da importação, só para a que não tem base. Valor de campo só dos importados.
 SELECT m.id_externo, m.id_interno, m.atualizado_em AS importada_em, b.origem, b.nm,
@@ -3810,6 +3827,93 @@ LIMIT 1000;
 -- Reagendar dependentes (055-A2): só o prazo; o histórico e o evento saem pelo registrarEscrita.
 UPDATE tarefas SET prazo = @prazo, atualizada_em = now() WHERE tenant_id = @tenant_id AND id = @id;
 
+-- Spec 094 (consulta estruturada do Caco): o que o módulo historico lê das tarefas importadas do ClickUp.
+
+-- name: TarefasDoMapaClickUp :many
+-- Cada ID do ClickUp com par no mapa e tarefa que ainda existe (apagar é DELETE) -> a tarefa, o espaço onde está hoje
+-- (pela lista; nulo sem lista) e o cliente (nulo sem cliente). ID sem par ou tarefa apagada não volta.
+SELECT m.id_externo, t.id AS tarefa_id, l.espaco_id, t.cliente_id
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids::text[]);
+
+-- name: EspacosVisiveisDoUsuario :many
+-- Os espaços que a pessoa vê agora: não privados, ou de que é membro; ve_privados (admin e gestor, decidido no Go)
+-- recebe todos. Só os da lixeira ficam de fora: o arquivado segue visível para o histórico.
+SELECT e.id
+FROM espacos e
+WHERE e.tenant_id = @tenant_id AND e.apagado_em IS NULL
+  AND (NOT e.privado OR @ve_privados::boolean
+       OR EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id))
+ORDER BY e.id;
+
+-- name: TarefasAtuaisDoClickUp :many
+-- As tarefas de hoje vindas do ClickUp (pelo mapa) que a pessoa vê: não arquivadas, fora da lixeira e de espaço,
+-- pasta e lista não arquivados; espaço privado só para membro ou ve_privados. Status pelo status_tarefa, senão o
+-- simples; pasta vazia quando a lista está direto no espaço. cliente_id vai para o historico tirar o cliente travado
+-- de quem não é admin (spec 094, Fase 2), com o mesmo escopo do hash do cursor.
+SELECT m.id_externo, t.descricao AS titulo, e.nome AS espaco, coalesce(p.nome, '')::text AS pasta, l.nome AS lista,
+       coalesce(s.nome, t.status)::text AS status, t.prioridade, t.prazo, t.atualizada_em, t.id AS tarefa_id,
+       e.id AS espaco_id, e.privado, t.cliente_id,
+       coalesce((SELECT array_agg(u.nome ORDER BY u.nome) FROM tarefas_responsaveis r
+                 JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+                 WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id), '{}')::text[] AS responsaveis
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa'
+  AND t.arquivada_em IS NULL
+  AND l.apagado_em IS NULL AND l.arquivado_em IS NULL AND e.apagado_em IS NULL AND e.arquivado_em IS NULL
+  AND (p.id IS NULL OR (p.apagado_em IS NULL AND p.arquivado_em IS NULL))
+  AND (NOT e.privado OR @ve_privados::boolean
+       OR EXISTS (SELECT 1 FROM espacos_membros em
+                  WHERE em.tenant_id = e.tenant_id AND em.espaco_id = e.id AND em.usuario_id = @usuario_id))
+ORDER BY m.id_externo;
+
+-- name: SituacaoNaImportacao :many
+-- Reconciliação (admin): para cada ID (ids nulo: todos os do mapa tipo tarefa e os que falharam no relatório), se está
+-- no mapa, se a tarefa existe, se está arquivada, o título, o status e a lista de hoje, e o motivo da falha desse ID
+-- (tipo tarefa) na importação mais recente que o registrou (importacoes.relatorio.falhas[].{tipo,idExterno,motivo},
+-- só as 1000 primeiras de cada importação; vazio se não houver).
+WITH falhas AS (
+    SELECT f ->> 'idExterno' AS id_externo, f ->> 'motivo' AS motivo, i.criada_em
+    FROM importacoes i
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.relatorio -> 'falhas') = 'array'
+                                                 THEN i.relatorio -> 'falhas' ELSE '[]'::jsonb END) AS f
+    WHERE i.tenant_id = @tenant_id AND i.fonte = 'clickup' AND f ->> 'tipo' = 'tarefa'
+), alvo AS (
+    SELECT unnest(sqlc.narg(ids)::text[]) AS id_externo WHERE sqlc.narg(ids)::text[] IS NOT NULL
+    UNION
+    SELECT mm.id_externo FROM importacoes_mapa mm
+    WHERE sqlc.narg(ids)::text[] IS NULL AND mm.tenant_id = @tenant_id AND mm.fonte = 'clickup' AND mm.tipo = 'tarefa'
+    UNION
+    SELECT fs.id_externo FROM falhas fs WHERE sqlc.narg(ids)::text[] IS NULL AND fs.id_externo IS NOT NULL
+)
+SELECT x.id_externo::text AS id_externo, (m.id_interno IS NOT NULL)::boolean AS no_mapa,
+       (t.id IS NOT NULL)::boolean AS tarefa_existe, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
+       coalesce(t.descricao, '')::text AS titulo, coalesce(s.nome, t.status, '')::text AS status,
+       coalesce(l.nome, '')::text AS lista, coalesce(fa.motivo, '')::text AS falha_registrada
+FROM alvo x
+LEFT JOIN importacoes_mapa m ON m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa'
+    AND m.id_externo = x.id_externo
+LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+LEFT JOIN LATERAL (
+    SELECT fs.motivo FROM falhas fs WHERE fs.id_externo = x.id_externo ORDER BY fs.criada_em DESC LIMIT 1
+) fa ON true
+ORDER BY x.id_externo;
+
+-- name: NomesDeEspacos :many
+-- Spec 094 (Fase 2 complementar): o nome de cada espaço pedido, só do tenant; o da lixeira não volta.
+SELECT id, nome FROM espacos
+WHERE tenant_id = @tenant_id AND id = ANY(@ids::uuid[]) AND apagado_em IS NULL;
+
 -- name: TarefasAbertasComResponsaveis :many
 -- Spec 096: as não concluídas e não arquivadas, com todos os responsáveis (o principal e os da tarefas_responsaveis)
 -- e a pasta do cliente. usuario nulo traz todas (admin); senão só as em que a pessoa é responsável.
@@ -3825,6 +3929,117 @@ WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS
        OR EXISTS (SELECT 1 FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id
                   AND r.usuario_id = sqlc.narg(usuario_id)::uuid))
 ORDER BY t.criada_em, t.id;
+
+-- Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
+
+-- name: TarefasParaVincular :many
+-- As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
+-- o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
+-- privada: de espaço privado (055-A1), não cria pasta com o nome dela nem vai à memória.
+SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
+       t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
+       coalesce(e.privado, false)::boolean AS privada,
+       coalesce((SELECT string_agg(b ->> 'texto', E'\n')
+                 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
+                                                THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')::text AS texto,
+       coalesce((SELECT array_agg(v.valor #>> '{}')
+                 FROM tarefas_campos_valores v
+                 JOIN campos c ON c.tenant_id = v.tenant_id AND c.id = v.campo_id
+                 WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id AND c.tipo IN ('texto', 'texto_longo')
+                   AND jsonb_typeof(v.valor) = 'string'), '{}')::text[] AS campos
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > @depois::text
+ORDER BY m.id_externo
+LIMIT @limite;
+
+-- name: ClienteDaTarefa :one
+SELECT cliente_id FROM tarefas WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: LigarTarefaAoCliente :execrows
+-- Nunca sobrescreve: só a tarefa ainda sem cliente (spec 100, item 4).
+UPDATE tarefas SET cliente_id = @cliente_id, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND cliente_id IS NULL;
+
+-- name: LigarSubtarefasAoCliente :many
+-- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15), menos
+-- a de espaço privado que quem liga não vê. A importação liga todas (ve_privado).
+WITH RECURSIVE sub AS (
+    SELECT s.id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.tarefa_pai_id = @tarefa_id
+    UNION
+    SELECT x.id FROM tarefas x JOIN sub ON x.tarefa_pai_id = sub.id WHERE x.tenant_id = @tenant_id
+)
+UPDATE tarefas AS t SET cliente_id = @cliente_id, atualizada_em = now()
+FROM sub
+WHERE t.tenant_id = @tenant_id AND t.id = sub.id AND t.cliente_id IS NULL
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+RETURNING t.id;
+
+-- name: DesligarTarefasDoCliente :execrows
+-- Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
+-- que ainda estão no cliente ligado e que quem desfaz vê (espaço privado, 055-A1).
+WITH RECURSIVE arvore AS (
+    SELECT r.id FROM tarefas r WHERE r.tenant_id = @tenant_id AND r.id = @tarefa_id
+    UNION
+    SELECT x.id FROM tarefas x JOIN arvore ON x.tarefa_pai_id = arvore.id WHERE x.tenant_id = @tenant_id
+)
+UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
+FROM arvore
+WHERE t.tenant_id = @tenant_id AND t.id = arvore.id AND t.cliente_id = @cliente_id
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)));
+
+-- name: AnexosDasTarefas :many
+-- Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente. privada: a tarefa
+-- é de espaço privado, e a pasta, que toda a equipe abre, não recebe o anexo.
+SELECT a.tarefa_id, a.midia_id, a.nome,
+       EXISTS (SELECT 1 FROM tarefas t
+               JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+               JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+               WHERE t.tenant_id = a.tenant_id AND t.id = a.tarefa_id AND e.privado)::boolean AS privada
+FROM tarefas_anexos a
+WHERE a.tenant_id = @tenant_id AND a.tarefa_id = ANY(@tarefa_ids::uuid[])
+ORDER BY a.criado_em, a.id;
+
+-- name: ComentariosParaMemoria :many
+-- Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 100, item 7).
+SELECT c.texto, c.criado_em, coalesce(u.nome, '')::text AS autor
+FROM tarefas_comentarios c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.autor_id
+WHERE c.tenant_id = @tenant_id AND c.tarefa_id = @tarefa_id
+ORDER BY c.criado_em, c.id
+LIMIT 500;
+
+-- name: MapaDatadoDosExternos :many
+-- O mapa de um lote de ids externos com a hora da última gravação (spec 100, item 12): a página de Doc que o ClickUp
+-- não mudou desde então não é gravada de novo.
+SELECT id_externo, id_interno, atualizado_em FROM importacoes_mapa
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = @tipo AND id_externo = ANY(@ids_externos::text[]);
+
+-- name: ClientesDoLugarImportado :many
+-- Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa, as tarefas
+-- da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
+SELECT DISTINCT t.cliente_id::uuid AS cliente_id
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE t.tenant_id = @tenant_id AND t.cliente_id IS NOT NULL
+  AND (t.id = sqlc.narg(tarefa_id)::uuid OR t.lista_id = sqlc.narg(lista_id)::uuid
+       OR l.pasta_id = sqlc.narg(pasta_id)::uuid)
+LIMIT 2;
 
 -- name: TitulosDeEspacoPrivado :many
 -- Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem

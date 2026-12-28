@@ -26,6 +26,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
+	"github.com/Crud-Make/nm2/api/internal/agente/registros"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/chat"
@@ -56,7 +57,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
 		}, m.modelo),
 		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo),
-		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo),
+		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo).ComPasta(pastaDoCliente{pool: pool, base: m.base}),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
 		Processos:     processosComRedigir(cfg, pool, usuarios, m),
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
@@ -72,8 +73,13 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	if a := jurisprudencia.New(jurisMCP, m.modelo); a != nil {
 		agentes.Jurisprudencia = a
 	}
+	if h, err := moduloHistorico(cfg, pool, m.base); err == nil { // spec 094: só responde com a chave ligada
+		agentes.Registros = registros.New(h, m.modelo)
+	}
+	chave := agente.NovaConsultaEstruturada(pool, nil)
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
-		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao)
+		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).
+		ComConsultaEstruturada(chave.Ligada)
 }
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão

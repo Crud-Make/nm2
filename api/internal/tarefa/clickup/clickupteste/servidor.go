@@ -52,6 +52,8 @@ type Servidor struct {
 	pedidos   int
 	// doisEspacos põe no workspace o espaço 7002, com a lista 9201 que usa o campo cf-texto do 7001
 	doisEspacos bool
+	// semDocs faz a API v3 de Docs responder 404 (plano sem a API)
+	semDocs bool
 	// assignees anota o parâmetro assignee de cada pedido a /time_entries
 	assignees []string
 	// trocas são as mudanças feitas nas fixtures depois de subir (Trocar)
@@ -68,6 +70,7 @@ func Novo(t testing.TB) *Servidor {
 	s := &Servidor{restantes: -1}
 	rotas := http.NewServeMux()
 	rotas.HandleFunc("GET /api/v2/", s.api)
+	rotas.HandleFunc("GET /api/v3/", s.docs)
 	rotas.HandleFunc("GET /api/v2/task/{id}", s.tarefa)
 	rotas.HandleFunc("GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls", s.acls)
 	rotas.HandleFunc("GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls/effective", s.acls)

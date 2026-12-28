@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"net/http"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/midia"
 )
 
 // BaseOficial é o endereço da API v2 do ClickUp.
@@ -16,8 +18,8 @@ const (
 	timeoutPedido = 30 * time.Second
 	timeoutAnexo  = 2 * time.Minute // até MaxAnexo, também em conexão lenta
 	maxJSON       = 32 << 20
-	// MaxAnexo é o maior anexo que BaixarAnexo aceita (25 MB).
-	MaxAnexo = 25 << 20
+	// MaxAnexo é o maior anexo que BaixarAnexo aceita: o limite de midias, 100 MB (spec 100, item 13).
+	MaxAnexo = midia.MaximoUpload
 )
 
 // ErrTokenInvalido diz que o ClickUp recusou o token (401 ou ECODE de token no corpo).
@@ -27,7 +29,7 @@ var ErrTokenInvalido = errors.New("clickup: token inválido")
 var ErrForaDoAr = errors.New("clickup: fora do ar")
 
 // ErrGrande diz que o anexo passa de MaxAnexo.
-var ErrGrande = errors.New("clickup: anexo maior que 25 MB")
+var ErrGrande = errors.New("clickup: anexo maior que 100 MB")
 
 // ErrAnexoRecusado diz que a URL do anexo não é https para um host do ClickUp ou S3, ou aponta para rede interna.
 var ErrAnexoRecusado = errors.New("clickup: url de anexo recusada")

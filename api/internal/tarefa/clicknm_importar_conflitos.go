@@ -102,7 +102,7 @@ func ladosDasTarefas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, ext
 	return lados, nil
 }
 
-// mudanca compara os dois lados com a base. Sem base (importada antes da 0234) não se sabe o que mudou no ClickUp: a
+// mudanca compara os dois lados com a base. Sem base (importada antes da 0245) não se sabe o que mudou no ClickUp: a
 // editada no NM depois da importação é conflito; a apagada, só se o ClickUp mexeu nela depois; o resto atualiza. Se
 // nada mudou, quem entrou na equipe depois da última gravação conta como mudança do ClickUp.
 func (l *ladoDaTarefa) mudanca(t clickup.Tarefa, equipe map[string]pgtype.UUID) mudancaDosLados {

@@ -39,9 +39,10 @@ var (
 
 const tarefaNaoEncontrada = "Tarefa não encontrada."
 
-// conferirAlvo recusa a proposta de trocar o responsável de tarefa que quem pede não vê, como a que não existe.
+// conferirAlvo recusa a proposta de trocar o responsável ou de ligar à pasta a tarefa que quem pede não vê, como a que
+// não existe.
 func (v *vez) conferirAlvo(ctx context.Context, ch ia.Chamada) (ia.Resultado, bool) {
-	if ch.Nome != AtribuirResponsavel.Nome {
+	if ch.Nome != AtribuirResponsavel.Nome && ch.Nome != VincularTarefaAPasta.Nome {
 		return ia.Resultado{}, false
 	}
 	t := v.p.Quem.TenantID
@@ -81,7 +82,7 @@ func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resulta
 			if err != nil {
 				return err
 			}
-			return registrarNoCaco(ctx, tx, t, ch.Nome, e.TarefaID, resumo, id, anterior)
+			return registrarNoCaco(ctx, tx, t, ch.Nome, e.TarefaID, resumo, id, pgtype.UUID{}, anterior)
 		})
 	})
 	if errors.Is(err, tarefa.ErrNaoEncontrada) {
@@ -112,7 +113,7 @@ func (v *vez) criarPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
 				if err != nil {
 					return err
 				}
-				return registrarNoCaco(ctx, tx, t, ch.Nome, e.CNJ, resumo, mov, pgtype.UUID{})
+				return registrarNoCaco(ctx, tx, t, ch.Nome, e.CNJ, resumo, mov, pgtype.UUID{}, pgtype.UUID{})
 			})
 		})
 	}
@@ -123,9 +124,9 @@ func (v *vez) criarPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
 }
 
 // registrarNoCaco grava a ação já feita em caco_acoes, na mesma transação, para a lista de ações e o Desfazer.
-func registrarNoCaco(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, tipo, alvo, resumo string, criado, anterior pgtype.UUID) error {
+func registrarNoCaco(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, tipo, alvo, resumo string, criado, cliente, anterior pgtype.UUID) error {
 	if _, err := db.New(tx).InserirCacoAcaoFeita(ctx, db.InserirCacoAcaoFeitaParams{TenantID: tenant, Tipo: tipo, Alvo: alvo,
-		Resumo: resumo, CriadoID: criado, ResponsavelAnterior: anterior}); err != nil {
+		Resumo: resumo, CriadoID: criado, ClienteID: cliente, ResponsavelAnterior: anterior}); err != nil {
 		return fmt.Errorf("registrar ação do caco: %w", err)
 	}
 	return nil

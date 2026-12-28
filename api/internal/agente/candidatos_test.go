@@ -38,7 +38,7 @@ func TestTurno_CadastraComOTelefoneDaConversa(t *testing.T) {
 		AND whatsapp_e164 = '+5511900000348' AND status = 'registrado'`, c.tenant); n != 1 {
 		t.Fatalf("candidatos do agente com o telefone da conversa = %d, quero 1", n)
 	}
-	if n := c.contar(t, `SELECT count(*) FROM candidatos WHERE whatsapp_e164 = '+5575998765432'`); n != 0 {
+	if n := c.contar(t, `SELECT count(*) FROM candidatos WHERE tenant_id = $1 AND whatsapp_e164 = '+5575998765432'`, c.tenant); n != 0 {
 		t.Fatalf("candidato com o número do modelo = %d, quero 0", n)
 	}
 	var link bool

@@ -11,6 +11,8 @@ import { chaveNova, semCorpo } from "./comum";
 type Esquemas = components["schemas"];
 export type Importacao = Esquemas["Importacao"];
 export type Relatorio = Esquemas["RelatorioImportacao"];
+export type Vinculos = Esquemas["VinculosImportacao"];
+export type FalhaImportacao = Esquemas["FalhaImportacao"];
 export type Fase = Esquemas["ProgressoImportacao"]["fase"];
 export type Motivo = NonNullable<Importacao["motivo"]>;
 export type Workspace = Esquemas["WorkspaceClickUp"];
@@ -49,7 +51,9 @@ export function useImportacao(id: string) {
     refetchInterval: (q) => (estaAtiva(q.state.data) ? INTERVALO_DA_IMPORTACAO : false),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/clicknm/importacoes/{id}", { params: { path: { id } } }),
+        await cliente.GET("/v1/clicknm/importacoes/{id}", {
+          params: { path: { id } },
+        }),
         "ver a importação",
       ),
   });
@@ -82,7 +86,9 @@ export function useEspacosDoClickUp(versao: string, workspaceId: string) {
     enabled: workspaceId !== "",
     queryFn: async () =>
       exigir(
-        await cliente.POST("/v1/clicknm/importacoes/espacos", { body: { workspaceId } }),
+        await cliente.POST("/v1/clicknm/importacoes/espacos", {
+          body: { workspaceId },
+        }),
         "listar os espaços do ClickUp",
       ).itens,
   });
@@ -92,13 +98,17 @@ function useGuardar() {
   const queryClient = useQueryClient();
   return (i: Importacao) => {
     queryClient.setQueryData(chavesDaImportacao.uma(i.id), i);
-    return queryClient.invalidateQueries({ queryKey: chavesDaImportacao.lista, exact: true });
+    return queryClient.invalidateQueries({
+      queryKey: chavesDaImportacao.lista,
+      exact: true,
+    });
   };
 }
 
 interface NovaImportacao {
   workspaceId: string;
   espacoIds: string[];
+  indexarNoCaco: boolean;
 }
 
 export function useCriarImportacao() {
@@ -116,15 +126,21 @@ export function useCriarImportacao() {
   });
 }
 
-// completa relê tudo, sem ela só o que mudou; as duas começam pela prévia (spec 102)
+interface Retomada {
+  completa: boolean;
+  indexarNoCaco: boolean;
+}
+
+// completa relê tudo, sem ela só o que mudou; as duas começam pela prévia (spec 102). indexarNoCaco vai sempre: vale a
+// escolha da tela (spec 100, item 7)
 export function useRetomarImportacao(id: string) {
   const guardar = useGuardar();
   return useMutation({
-    mutationFn: async (completa: boolean) =>
+    mutationFn: async ({ completa, indexarNoCaco }: Retomada) =>
       exigir(
         await cliente.POST("/v1/clicknm/importacoes/{id}/retomar", {
           params: { path: { id } },
-          body: completa ? { completa } : {},
+          body: completa ? { completa, indexarNoCaco } : { indexarNoCaco },
         }),
         "retomar a importação",
       ),
@@ -139,13 +155,18 @@ export function useConfirmarImportacao(id: string) {
   return useMutation({
     mutationFn: async () =>
       exigir(
-        await cliente.POST("/v1/clicknm/importacoes/{id}/confirmar", { params: { path: { id } } }),
+        await cliente.POST("/v1/clicknm/importacoes/{id}/confirmar", {
+          params: { path: { id } },
+        }),
         "confirmar a importação",
       ),
     onSuccess: guardar,
     // 409: ela mudou de estado noutra tela
     onError: () =>
-      queryClient.invalidateQueries({ queryKey: chavesDaImportacao.uma(id), exact: true }),
+      queryClient.invalidateQueries({
+        queryKey: chavesDaImportacao.uma(id),
+        exact: true,
+      }),
   });
 }
 
@@ -154,7 +175,9 @@ export function useBloqueios(id: string) {
     queryKey: chavesDaImportacao.bloqueios(id),
     queryFn: async () =>
       exigir(
-        await cliente.GET("/v1/clicknm/importacoes/{id}/bloqueios", { params: { path: { id } } }),
+        await cliente.GET("/v1/clicknm/importacoes/{id}/bloqueios", {
+          params: { path: { id } },
+        }),
         "listar o que ficou de fora",
       ),
   });
@@ -195,7 +218,11 @@ export function useRelerArvore() {
 export function useRelerImportacoes() {
   const queryClient = useQueryClient();
   return useCallback(
-    () => queryClient.invalidateQueries({ queryKey: chavesDaImportacao.lista, exact: true }),
+    () =>
+      queryClient.invalidateQueries({
+        queryKey: chavesDaImportacao.lista,
+        exact: true,
+      }),
     [queryClient],
   );
 }

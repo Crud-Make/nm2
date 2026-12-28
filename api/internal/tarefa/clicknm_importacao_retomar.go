@@ -22,15 +22,16 @@ func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var c struct {
-		Token    *string `json:"token"`
-		Completa bool    `json:"completa"`
+		Token         *string `json:"token"`
+		Completa      bool    `json:"completa"`
+		IndexarNoCaco *bool   `json:"indexarNoCaco"`
 	}
 	if err := lerCorpo(r, &c); (err != nil && !errors.Is(err, io.EOF)) || !tokenOpcionalValido(c.Token) {
 		recusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	imp, err := im.retomar(r.Context(), quem.TenantID, id, c.Token, c.Completa)
+	imp, err := im.retomar(r.Context(), quem.TenantID, id, c.Token, c.Completa, c.IndexarNoCaco)
 	if err != nil {
 		falharImportacao(w, r, "retomar importação", err)
 		return
@@ -38,7 +39,7 @@ func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 	responder(w, http.StatusAccepted, imp)
 }
 
-func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token *string, completa bool) (Importacao, error) {
+func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token *string, completa bool, indexar *bool) (Importacao, error) {
 	atual, err := buscarImportacao(ctx, im.Banco, tenant, id)
 	if err != nil || atual.Estado == "na_fila" || atual.Estado == "rodando" {
 		return atual, err
@@ -60,7 +61,7 @@ func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token
 			}
 		}
 		n, err := db.New(tx).RetomarImportacao(ctx, db.RetomarImportacaoParams{TokenCifrado: cifrado, Completa: completa,
-			TenantID: tenant, ID: id})
+			IndexarNoCaco: boolOpcional(indexar), TenantID: tenant, ID: id})
 		if err != nil {
 			return err
 		}
@@ -91,4 +92,12 @@ func (im Importacoes) apagarTokenHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// boolOpcional passa o *bool ausente como NULL (o coalesce da query mantém o valor gravado).
+func boolOpcional(b *bool) pgtype.Bool {
+	if b == nil {
+		return pgtype.Bool{}
+	}
+	return pgtype.Bool{Bool: *b, Valid: true}
 }

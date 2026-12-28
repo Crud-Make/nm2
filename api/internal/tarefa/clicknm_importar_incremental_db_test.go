@@ -329,7 +329,7 @@ func TestImportarGravaACriacaoOriginal(t *testing.T) {
 	conferir("t1", t1)
 	conferir("t4", t4)
 	it.executar(t, `UPDATE tarefas SET criada_em = now() WHERE tenant_id = $1 AND chave_origem = 't1'`)
-	it.executar(t, `DELETE FROM importacoes_bases WHERE tenant_id = $1`) // importada antes da 0234
+	it.executar(t, `DELETE FROM importacoes_bases WHERE tenant_id = $1`) // importada antes da 0245
 	it.s.Trocar("tasks_9102_0.json", `"date_created":"1730400000000"`, `"date_created":null`)
 	it.retomarImportacao(t, true)
 	it.rodarAteOFim(t)

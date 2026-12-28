@@ -2,7 +2,7 @@
 
 **Objetivo:** provar com o token real que a importação conta certo, não vaza item privado, não duplica e não sobrescreve.
 **Ambiente:** só na sua máquina. Banco, chaves e portas próprios; não lê o `.env` nem alcança a produção.
-**Regra:** não mescle o PR 749 durante o piloto. O merge na `main` publica sozinho e aplica a migration 0234.
+**Regra:** não mescle o PR 749 durante o piloto. O merge na `main` publica sozinho e aplica a migration 0245.
 
 ## Antes de começar
 

@@ -14,6 +14,7 @@ import {
 } from "../../api/voz-ao-vivo";
 import { Legendas, type Linha } from "./legendas-da-voz";
 import { MandacaruFalante } from "./mandacaru-falante";
+import { acompanharVez, chegouAVez, type Vez, vezZerada } from "./vez-de-responder";
 
 type Estado = "conectando" | "ouvindo" | "falando" | "erro";
 
@@ -88,6 +89,27 @@ function ateAPalavra(texto: string, n: number): string {
   return fim > 0 ? texto.slice(0, fim) : "";
 }
 
+// ferramenta que volta depois de desligar encontra o canal fechado, e send() lançaria
+function enviar(dc: RTCDataChannel, ev: { type: string; item?: object }) {
+  if (dc.readyState === "open") dc.send(JSON.stringify(ev));
+}
+
+async function usarFerramenta(dc: RTCDataChannel, vez: Vez, ev: Evento, nome: string) {
+  vez.rodando++;
+  let resultado: unknown;
+  try {
+    resultado = await rodarFerramenta(nome, JSON.parse(ev.arguments ?? "{}"));
+  } catch {
+    resultado = { erro: "a ferramenta falhou" };
+  }
+  vez.rodando--;
+  vez.pendente = true;
+  enviar(dc, {
+    type: "conversation.item.create",
+    item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(resultado) },
+  });
+  if (chegouAVez(vez)) enviar(dc, { type: "response.create" });
+}
 
 interface FalaDoCaco {
   item: string;
@@ -152,7 +174,9 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     return () => clearInterval(t);
   }, []);
 
-  async function aoEvento(dc: RTCDataChannel, ev: Evento) {
+  function aoEvento(dc: RTCDataChannel, vez: Vez, ev: Evento) {
+    acompanharVez(vez, ev);
+    if (chegouAVez(vez)) enviar(dc, { type: "response.create" });
     if (ev.type === "response.output_audio_transcript.delta") {
       let c = caco.current;
       if (!c || c.item !== ev.item_id) {
@@ -174,8 +198,8 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
       // (developers.openai.com/api/docs/guides/realtime-conversations, "Push-to-talk > WebRTC and SIP")
       const c = caco.current;
       if (c && dito(c) !== c.texto) {
-        dc.send(JSON.stringify({ type: "response.cancel" }));
-        dc.send(JSON.stringify({ type: "output_audio_buffer.clear" }));
+        if (vez.ativa) enviar(dc, { type: "response.cancel" });
+        enviar(dc, { type: "output_audio_buffer.clear" });
         fecharCaco(performance.now() - c.inicio);
       }
     } else if (ev.type === "conversation.item.truncated" && caco.current?.item === ev.item_id) {
@@ -190,19 +214,7 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     } else if (ev.type === "conversation.item.input_audio_transcription.failed") {
       setOuvindo(false);
     } else if (ev.type === "response.function_call_arguments.done" && ev.name) {
-      let resultado: unknown;
-      try {
-        resultado = await rodarFerramenta(ev.name, JSON.parse(ev.arguments ?? "{}"));
-      } catch {
-        resultado = { erro: "a ferramenta falhou" };
-      }
-      dc.send(
-        JSON.stringify({
-          type: "conversation.item.create",
-          item: { type: "function_call_output", call_id: ev.call_id, output: JSON.stringify(resultado) },
-        }),
-      );
-      dc.send(JSON.stringify({ type: "response.create" }));
+      void usarFerramenta(dc, vez, ev, ev.name);
     }
   }
 
@@ -244,7 +256,8 @@ function useLigacao(aoTerminar: (conversaId?: string) => void) {
     };
     mic.getAudioTracks().forEach((t) => pc.addTrack(t, mic));
     const dc = pc.createDataChannel("oai-events");
-    dc.onmessage = (m: MessageEvent<string>) => void aoEvento(dc, JSON.parse(m.data) as Evento);
+    const vez = vezZerada(); // uma por ligação: ferramenta de uma ligação antiga não mexe na nova
+    dc.onmessage = (m: MessageEvent<string>) => aoEvento(dc, vez, JSON.parse(m.data) as Evento);
     dc.onopen = () => setEstado("ouvindo");
     pc.onconnectionstatechange = () => {
       if (pc.connectionState === "failed") falhar(new Error("conexão caiu"));

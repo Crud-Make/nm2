@@ -18,6 +18,9 @@ type falhaImportacao struct {
 	IDExterno string `json:"idExterno"`
 	Nome      string `json:"nome,omitempty"`
 	Motivo    string `json:"motivo"`
+	// TarefaIDExterno e Tamanho vão nas falhas de anexo (spec 100, item 14).
+	TarefaIDExterno string `json:"tarefaIdExterno,omitempty"`
+	Tamanho         int64  `json:"tamanho,omitempty"`
 	// semPerda diz que a falha não deixou dado para a próxima rodada buscar (a lista foi apagada no ClickUp).
 	semPerda bool
 }
@@ -45,6 +48,7 @@ type relatorioImportacao struct {
 	PessoasSemPar []pessoaSemPar                `json:"pessoasSemPar"`
 	CamposSemPar  []campoSemPar                 `json:"camposSemPar"`
 	Automacoes    []string                      `json:"automacoes"`
+	Vinculos      *vinculosImportacao           `json:"vinculos,omitempty"`
 	// impede fica no cursor, não no relatório: a lista de falhas é cortada e o contrato não tem este campo.
 	impede bool
 }

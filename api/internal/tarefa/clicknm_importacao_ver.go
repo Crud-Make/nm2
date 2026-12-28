@@ -28,6 +28,7 @@ type Importacao struct {
 	Estado          string              `json:"estado"`
 	Motivo          string              `json:"motivo,omitempty"`
 	TemToken        bool                `json:"temToken"`
+	IndexarNoCaco   bool                `json:"indexarNoCaco"`
 	Progresso       progressoImportacao `json:"progresso"`
 	Previa          json.RawMessage     `json:"previa,omitempty"`
 	Relatorio       json.RawMessage     `json:"relatorio,omitempty"`
@@ -42,7 +43,7 @@ type Importacao struct {
 func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	im := Importacao{
 		ID: l.ID.String(), Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, Estado: l.Estado,
-		Motivo: l.Motivo.String, TemToken: l.TemToken, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
+		Motivo: l.Motivo.String, TemToken: l.TemToken, IndexarNoCaco: l.IndexarNoCaco, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
 		ConcluidaEm: instante(l.ConcluidaEm), EspacoIDs: l.EspacoIds, SincronizadaAte: instante(l.SincronizadaAte),
 		confirmada: l.Confirmada,
 	}
@@ -78,7 +79,7 @@ func buscarImportacao(ctx context.Context, b db.DBTX, tenant, id pgtype.UUID) (I
 		ID: l.ID, Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, TemToken: l.TemToken,
 		Estado: l.Estado, Motivo: l.Motivo, Progresso: l.Progresso, IniciadaEm: l.IniciadaEm, ConcluidaEm: l.ConcluidaEm,
 		CriadaEm: l.CriadaEm, EspacoIds: l.EspacoIds, SincronizadaAte: l.SincronizadaAte,
-		Confirmada: l.Confirmada,
+		Confirmada: l.Confirmada, IndexarNoCaco: l.IndexarNoCaco,
 	}, l.Relatorio)
 	im.Previa = l.Previa
 	return im, nil

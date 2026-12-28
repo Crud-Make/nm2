@@ -422,7 +422,8 @@ func (q *Queries) BuscarIdentidade(ctx context.Context, arg BuscarIdentidadePara
 
 const cacoAcaoVisivel = `-- name: CacoAcaoVisivel :one
 SELECT EXISTS (SELECT 1 FROM caco_acoes a WHERE a.tenant_id = $1 AND a.id = $2
-  AND ($3::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+  AND ($3::boolean OR CASE WHEN a.tipo IN ('atribuir_responsavel', 'vincular_tarefa_a_pasta') OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+        OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
         LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -1448,7 +1449,7 @@ func (q *Queries) InserirCacoAcao(ctx context.Context, arg InserirCacoAcaoParams
 const inserirCacoAcaoFeita = `-- name: InserirCacoAcaoFeita :one
 INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo, criado_id, cliente_id, responsavel_anterior)
 VALUES ($1, uuidv7(), $2, $3, 'chat:' || uuidv7()::text, $4,
-        $5, NULL, $6)
+        $5, $6, $7)
 RETURNING id
 `
 
@@ -1458,10 +1459,11 @@ type InserirCacoAcaoFeitaParams struct {
 	Alvo                string
 	Resumo              string
 	CriadoID            pgtype.UUID
+	ClienteID           pgtype.UUID
 	ResponsavelAnterior pgtype.UUID
 }
 
-// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado e o responsável anterior para o Desfazer.
+// Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (100) e o responsável anterior para o Desfazer.
 func (q *Queries) InserirCacoAcaoFeita(ctx context.Context, arg InserirCacoAcaoFeitaParams) (pgtype.UUID, error) {
 	row := q.db.QueryRow(ctx, inserirCacoAcaoFeita,
 		arg.TenantID,
@@ -1469,6 +1471,7 @@ func (q *Queries) InserirCacoAcaoFeita(ctx context.Context, arg InserirCacoAcaoF
 		arg.Alvo,
 		arg.Resumo,
 		arg.CriadoID,
+		arg.ClienteID,
 		arg.ResponsavelAnterior,
 	)
 	var id pgtype.UUID
@@ -1697,6 +1700,18 @@ func (q *Queries) LerCacoConfig(ctx context.Context, tenantID pgtype.UUID) (LerC
 		&i.TetoNivel,
 	)
 	return i, err
+}
+
+const lerConsultaEstruturada = `-- name: LerConsultaEstruturada :one
+SELECT coalesce((SELECT c.consulta_estruturada FROM caco_config c WHERE c.tenant_id = $1), false)::boolean
+`
+
+// Spec 094: a chave da consulta estruturada; sem linha de config, desligada.
+func (q *Queries) LerConsultaEstruturada(ctx context.Context, tenantID pgtype.UUID) (bool, error) {
+	row := q.db.QueryRow(ctx, lerConsultaEstruturada, tenantID)
+	var column_1 bool
+	err := row.Scan(&column_1)
+	return column_1, err
 }
 
 const lerCriadoParaTurno = `-- name: LerCriadoParaTurno :one
@@ -1974,7 +1989,8 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 const listarCacoAcoes = `-- name: ListarCacoAcoes :many
 SELECT a.tenant_id, a.id, a.rodada_id, a.tipo, a.alvo, a.chave, a.resumo, a.desfeita_em, a.criada_em, a.criado_id, a.cliente_id, a.responsavel_anterior FROM caco_acoes a
 WHERE a.tenant_id = $1
-  AND ($2::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+  AND ($2::boolean OR CASE WHEN a.tipo IN ('atribuir_responsavel', 'vincular_tarefa_a_pasta') OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+        OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
         LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -1999,7 +2015,9 @@ type ListarCacoAcoesParams struct {
 }
 
 // Espaço privado (055-A1): a ação sobre tarefa que a pessoa não vê não volta; a de tarefa que não existe mais, só com
-// ve_privado (gestor e admin). Nas ações que não são de tarefa, o alvo pode ser o id de uma. Mesma regra na CacoAcaoVisivel.
+// ve_privado (gestor e admin). Nas ações que não são de tarefa e na criar_tarefa que não criou (proposta ou falha), o alvo
+// pode ser o id de uma. Até o PR 750 a rodada lia tarefa privada e podia citá-la no resumo: a criar_tarefa sem criado_id
+// de antes de 29/12/2026 segue só com ve_privado, menos a lida de documento (alvo doc:). Mesma regra na CacoAcaoVisivel.
 func (q *Queries) ListarCacoAcoes(ctx context.Context, arg ListarCacoAcoesParams) ([]CacoAco, error) {
 	rows, err := q.db.Query(ctx, listarCacoAcoes,
 		arg.TenantID,
@@ -2975,6 +2993,25 @@ SELECT pg_advisory_xact_lock(hashtextextended('agentes_criados:' || $1::uuid::te
 func (q *Queries) TravarCriados(ctx context.Context, tenantID pgtype.UUID) error {
 	_, err := q.db.Exec(ctx, travarCriados, tenantID)
 	return err
+}
+
+const trocarConsultaEstruturada = `-- name: TrocarConsultaEstruturada :one
+INSERT INTO caco_config (tenant_id, consulta_estruturada) VALUES ($1, $2)
+ON CONFLICT (tenant_id) DO UPDATE SET consulta_estruturada = EXCLUDED.consulta_estruturada
+RETURNING consulta_estruturada
+`
+
+type TrocarConsultaEstruturadaParams struct {
+	TenantID pgtype.UUID
+	Ligada   bool
+}
+
+// Spec 094: liga ou desliga a chave (upsert, repetir é idempotente) e devolve o valor gravado.
+func (q *Queries) TrocarConsultaEstruturada(ctx context.Context, arg TrocarConsultaEstruturadaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, trocarConsultaEstruturada, arg.TenantID, arg.Ligada)
+	var consulta_estruturada bool
+	err := row.Scan(&consulta_estruturada)
+	return consulta_estruturada, err
 }
 
 const verConsulta = `-- name: VerConsulta :one

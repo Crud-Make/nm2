@@ -12,7 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// maxEspacosImportacao é o lista-max da rota de espaços e o teto de espacoIds (0234).
+// maxEspacosImportacao é o lista-max da rota de espaços e o teto de espacoIds (0245).
 const maxEspacosImportacao = 100
 
 // nomeEspacoPrivado esconde o nome de quem não tem acesso ao espaço no ClickUp.

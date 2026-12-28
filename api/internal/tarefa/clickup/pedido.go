@@ -26,7 +26,12 @@ type corpoErro struct {
 
 // obter faz um GET na API v2 e decodifica o JSON em destino.
 func (c *Cliente) obter(ctx context.Context, caminho string, consulta url.Values, destino any) error {
-	corpo, _, err := c.pedir(ctx, c.base, caminho, consulta)
+	return c.obterEm(ctx, c.base, caminho, consulta, destino)
+}
+
+// obterEm é o obter com a base escolhida (a v2 ou a v3, dos Docs).
+func (c *Cliente) obterEm(ctx context.Context, base, caminho string, consulta url.Values, destino any) error {
+	corpo, _, err := c.pedir(ctx, base, caminho, consulta)
 	if err != nil {
 		return err
 	}

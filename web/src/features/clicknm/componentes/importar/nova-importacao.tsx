@@ -11,6 +11,7 @@ import {
   type Workspace,
 } from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
+import { CaixaDoCaco } from "./caixa-do-caco";
 import { EscolhaDosEspacos } from "./escolha-dos-espacos";
 import { erroDoCadastrado } from "./textos";
 
@@ -41,11 +42,12 @@ export function NovaImportacao(p: Props) {
 function Escolha({ versao, workspaces, aoCriar, aoVerAtiva }: Props & { workspaces: Workspace[] }) {
   const [workspace, setWorkspace] = useState(workspaces[0]?.id ?? "");
   const [marcados, setMarcados] = useState<string[]>([]);
+  const [indexarNoCaco, setIndexarNoCaco] = useState(false);
   const espacos = useEspacosDoClickUp(versao, workspace);
   const criar = useCriarImportacao();
   const contar = () =>
     criar.mutate(
-      { workspaceId: workspace, espacoIds: marcados },
+      { workspaceId: workspace, espacoIds: marcados, indexarNoCaco },
       { onSuccess: (i) => aoCriar(i.id) },
     );
   const abrir = (id: string) => {
@@ -55,6 +57,9 @@ function Escolha({ versao, workspaces, aoCriar, aoVerAtiva }: Props & { workspac
   return (
     <div className="flex flex-col gap-4">
       <EscolhaDoWorkspace itens={workspaces} valor={workspace} aoMudar={abrir} />
+      {workspace !== "" && (
+        <CaixaDoCaco id="caco-nova" marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
+      )}
       {workspace !== "" && (
         <EscolhaDosEspacos
           consulta={espacos}

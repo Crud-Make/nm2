@@ -12,7 +12,8 @@ import (
 )
 
 // Apagar remove a tarefa e, em cascata, as observações e as subtarefas; de outro escritório é ErrNaoEncontrada. A
-// subtarefa de espaço privado que quem apaga não vê fica, sem mãe. Quem só com o tenant (o Desfazer) não vê nenhum.
+// subtarefa de espaço privado que quem apaga não vê fica, sem mãe e com a árvore dela. Quem só com o tenant (o
+// Desfazer) não vê nenhum.
 func Apagar(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	n, err := db.New(b).ApagarTarefa(ctx, db.ApagarTarefaParams{TenantID: quem.TenantID, ID: id,
 		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})

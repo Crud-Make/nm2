@@ -13,8 +13,11 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Anexos da tarefa importada (spec 055-K): copiados para midias, até 25 MB cada; o maior e o de endereço recusado vão
+// Anexos da tarefa importada (spec 055-K): copiados para midias, até 100 MB cada (o limite de midias); o maior e o de endereço recusado vão
 // para o relatório. O que já está no mapa não é baixado de novo.
+
+// falhaAnexoGrande é o motivo da falha do anexo acima do limite; a tela abre a tarefa no ClickUp (spec 100, item 14).
+const falhaAnexoGrande = "anexo acima de 100 MB"
 
 // anexoBaixado é o anexo do ClickUp já lido, pronto para gravar.
 type anexoBaixado struct {
@@ -71,9 +74,9 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 // baixarAnexo devolve os bytes; o anexo que não veio vai para o relatório e volta nil, sem parar a importação. O que o
 // ClickUp deixou de entregar (e não o grande, recusado ou vazio) faz a próxima rodada reler a lista e tentar de novo.
 func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Anexo) ([]byte, error) {
-	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo}
+	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo, TarefaIDExterno: tarefa, Tamanho: max(a.Tamanho, 0)}
 	if a.Tamanho > clickup.MaxAnexo {
-		falha.Motivo = "anexo acima de 25 MB"
+		falha.Motivo = falhaAnexoGrande
 		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
 		e.relatorio.falhou(falha)
 		return nil, nil
@@ -85,7 +88,7 @@ func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Ane
 		return nil, fmt.Errorf("baixar anexo: %w", err)
 	case errors.Is(err, clickup.ErrGrande):
 		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
-		falha.Motivo = "anexo acima de 25 MB"
+		falha.Motivo = falhaAnexoGrande
 	case errors.Is(err, clickup.ErrAnexoRecusado):
 		falha.Motivo = "endereço do anexo recusado"
 	case recusa, errors.Is(err, clickup.ErrForaDoAr):

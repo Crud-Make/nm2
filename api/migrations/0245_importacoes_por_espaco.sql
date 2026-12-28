@@ -10,7 +10,7 @@
 -- importacoes_bases: o resumo, campo a campo, do que veio do ClickUp e do que ficou no NM na última gravação da tarefa;
 -- a diferença nos dois lados é o conflito. importacoes_conflitos: um aberto por tarefa.
 -- clickup_conexoes: o token pessoal cadastrado pelo administrador, cifrado com plataforma/cifra (tenant como dado associado).
--- Só acrescenta: a versão antiga da API segue funcionando com ela aplicada (decisão 030). Como voltar: docs/operacao-migration-0234.md.
+-- Só acrescenta: a versão antiga da API segue funcionando com ela aplicada (decisão 030). Como voltar: docs/operacao-migration-0245.md.
 
 -- +goose Up
 ALTER TABLE importacoes
@@ -29,14 +29,14 @@ ALTER TABLE importacoes_mapa
     ADD CONSTRAINT importacoes_mapa_tipo_check
         CHECK (tipo IN ('espaco', 'pasta', 'lista', 'status', 'campo', 'opcao', 'tag', 'tarefa', 'checklist',
                         'item_checklist', 'comentario', 'anexo', 'tipo_tarefa', 'tempo', 'meta_pasta', 'meta',
-                        'meta_alvo', 'espaco_membro'))
+                        'meta_alvo', 'doc', 'pagina_doc', 'espaco_membro'))
         NOT VALID;
 ALTER TABLE importacoes_mapa VALIDATE CONSTRAINT importacoes_mapa_tipo_check;
 
 CREATE TABLE importacoes_bloqueios (
     tenant_id      uuid        NOT NULL REFERENCES tenants (id),
     importacao_id  uuid        NOT NULL,
-    tipo           text        NOT NULL CHECK (tipo IN ('espaco', 'pasta', 'lista', 'tarefa', 'anexo')),
+    tipo           text        NOT NULL CHECK (tipo IN ('espaco', 'pasta', 'lista', 'tarefa', 'anexo', 'doc')),
     id_externo     text        NOT NULL CHECK (id_externo <> ''),
     motivo         text        NOT NULL CHECK (motivo IN ('privado', 'gestor_sem_acesso', 'nao_verificado', 'ficou_privado', 'anexo_grande')),
     espaco_externo text        NOT NULL,
@@ -100,7 +100,7 @@ ALTER TABLE importacoes_mapa
     ADD CONSTRAINT importacoes_mapa_tipo_check
         CHECK (tipo IN ('espaco', 'pasta', 'lista', 'status', 'campo', 'opcao', 'tag', 'tarefa', 'checklist',
                         'item_checklist', 'comentario', 'anexo', 'tipo_tarefa', 'tempo', 'meta_pasta', 'meta',
-                        'meta_alvo'));
+                        'meta_alvo', 'doc', 'pagina_doc'));
 ALTER TABLE importacoes
     DROP CONSTRAINT importacoes_estado_check,
     ADD CONSTRAINT importacoes_estado_check CHECK (estado IN ('na_fila', 'rodando', 'concluida', 'falhou')),

@@ -266,6 +266,14 @@ sql:
         package: db
         out: internal/ligacao/internal/db
         sql_package: pgx/v5
+  - engine: postgresql
+    schema: migrations
+    queries: internal/historico/queries.sql
+    gen:
+      go:
+        package: db
+        out: internal/historico/internal/db
+        sql_package: pgx/v5
 overrides:
   go:
     # vector vai e volta como texto '[0.1,...]' com cast no SQL: sem dependência para o tipo.
@@ -290,3 +298,6 @@ overrides:
       decisoes_orquestrador: DecisaoOrquestrador
       tarefas_observaco: ObservacaoTarefa
       ligaco: Ligacao
+      fotografias_historica: FotografiaHistorica
+      permissoes_registros_historico: PermissaoRegistroHistorico
+      versoes_permissoes_historica: VersaoPermissoesHistoricas

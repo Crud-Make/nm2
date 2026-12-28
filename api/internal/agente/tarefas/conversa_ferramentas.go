@@ -51,4 +51,4 @@ var (
 
 // FerramentasDaConversa são só as do Tarefas na conversa; nenhuma está no Turno.
 var FerramentasDaConversa = []ia.Ferramenta{ListarListas, ListarTarefasDaLista, VerStatusDaLista, VerLigacao, CriarTarefaPelaConversa,
-	AtribuirResponsavel, CriarPrazo}
+	AtribuirResponsavel, CriarPrazo, VincularTarefaAPasta}

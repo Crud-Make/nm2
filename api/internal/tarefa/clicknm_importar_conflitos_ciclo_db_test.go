@@ -160,7 +160,7 @@ func TestEdicaoNoMeioDaImportacaoNaoSePerde(t *testing.T) {
 	}
 }
 
-// Importada antes da 0234: a editada por pessoa depois da importação é conflito, a outra atualiza e ganha a base.
+// Importada antes da 0245: a editada por pessoa depois da importação é conflito, a outra atualiza e ganha a base.
 func TestImportadaSemBase(t *testing.T) {
 	it := mudancaTeste{}.importar(t)
 	it.executar(t, `DELETE FROM importacoes_bases WHERE tenant_id = $1`)

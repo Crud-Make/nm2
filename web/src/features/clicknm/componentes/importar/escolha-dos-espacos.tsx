@@ -38,7 +38,9 @@ export function EscolhaDosEspacos({ consulta, aoTentar, ...escolha }: Props) {
   return <Marcacao itens={consulta.data} {...escolha} />;
 }
 
-type MarcacaoProps = Omit<Props, "consulta" | "aoTentar"> & { itens: EspacoClickUp[] };
+type MarcacaoProps = Omit<Props, "consulta" | "aoTentar"> & {
+  itens: EspacoClickUp[];
+};
 
 function Marcacao({ itens, marcados, aoMarcar, criando, aoContar }: MarcacaoProps) {
   const quantos = marcados.length;

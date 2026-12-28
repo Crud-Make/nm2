@@ -185,9 +185,9 @@ func TestInventarioBateComRouter(t *testing.T) {
 
 func TestInventarioCamposObrigatorios(t *testing.T) {
 	validos := map[string]map[string]bool{
-		"x-auth":   {"sessao": true, "assinatura-meta": true, "publico": true},
+		"x-auth":   {"sessao": true, "assinatura-meta": true, "publico": true, "chave-canal": true},
 		"x-papel":  {"atendente": true, "gestor": true, "admin": true, "nenhum": true, "dono_plataforma": true},
-		"x-tenant": {"sessao": true, "token-url": true, "corpo-assinado": true, "nenhum": true},
+		"x-tenant": {"sessao": true, "token-url": true, "corpo-assinado": true, "nenhum": true, "chave-canal": true},
 	}
 	for _, op := range lerContrato(t) {
 		nome := op.Metodo + " " + op.Caminho

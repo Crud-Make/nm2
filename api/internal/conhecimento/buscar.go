@@ -105,6 +105,7 @@ type busca struct {
 	limite                  int
 	direcao                 bool     // inclui fonte restrita à direção e de qualquer área (ComDirecao)
 	areas                   []string // inclui fonte dessas áreas (ComAreas)
+	soCanal                 bool     // só as fontes do canal do Claude (spec 099)
 	porSentido, porPalavra  []Trecho
 	mencoes                 []Trecho // trechos que citam um dos ids, no caminho híbrido
 	// fonteDe: nome da fonte → id, para gravar a consulta. O nome é único entre as não arquivadas (0055), e não o
@@ -121,7 +122,7 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 			return fmt.Errorf("ligar busca iterativa: %w", err)
 		}
 		linhas, err := q.BuscarTrechos(ctx, db.BuscarTrechosParams{TenantID: b.tenant, Embedding: b.vetor,
-			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, K: k})
+			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, K: k, SoCanal: b.soCanal})
 		if err != nil {
 			return fmt.Errorf("buscar trechos: %w", err)
 		}
@@ -138,7 +139,7 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 // buscarPalavras acha os trechos com algum termo da pergunta; sem vetor (provedor fora), a nota vem 0.
 func (b *busca) buscarPalavras(ctx context.Context, q *db.Queries, k int32) error {
 	ls, err := q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: b.tenant, Embedding: pgtype.Text{String: b.vetor, Valid: b.vetor != ""},
-		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas})
+		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, SoCanal: b.soCanal})
 	if err != nil {
 		return fmt.Errorf("buscar trechos por palavra: %w", err)
 	}

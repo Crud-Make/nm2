@@ -1,0 +1,8 @@
+{
+  "docs": [
+    {"id": "d1-100", "date_created": 1762430400000, "date_updated": 1762434000000, "name": "Petição inicial",
+     "type": 1, "parent": {"id": "9101", "type": 6}, "public": false, "workspace_id": 9001, "creator": 501,
+     "deleted": false, "archived": false}
+  ],
+  "next_cursor": "c2"
+}

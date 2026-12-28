@@ -9,13 +9,14 @@ import (
 )
 
 // sqlVincularImportados liga à pasta as fontes importadas (ClickUp, Drive) e as mídias (anexos do chat) que citam o
-// nome normalizado (2+ palavras) ou o CPF/CNPJ do cliente. Não sobrescreve vínculo, não duplica hash, não apaga nada.
+// nome normalizado (2+ palavras) ou o CPF/CNPJ do cliente. Não sobrescreve vínculo, não duplica hash, não apaga nada. O
+// anexo de tarefa de espaço privado (055-A1) não entra: a pasta é aberta a toda a equipe.
 var sqlVincularImportados = `WITH c AS (
   SELECT ` + fmt.Sprintf(nomeNormalizado, "nome") + ` AS n, regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') AS d
   FROM clientes WHERE tenant_id = $1 AND id = $2 AND processamento_autorizado),
 f AS (
   UPDATE fontes_conhecimento x SET cliente_id = $2 FROM c
-  WHERE x.tenant_id = $1 AND x.cliente_id IS NULL AND x.estado <> 'arquivada'
+  WHERE x.tenant_id = $1 AND x.cliente_id IS NULL AND x.estado <> 'arquivada' AND ` + sqlForaDoCanal + `
     AND ((c.n LIKE '% %' AND strpos(` + fmt.Sprintf(nomeNormalizado, "x.nome || ' ' || coalesce(x.nome_arquivo, '') || ' ' || x.texto") + `, c.n) > 0)
       OR (length(c.d) >= 11 AND strpos(regexp_replace(x.texto, '\D', '', 'g'), c.d) > 0))
   RETURNING 1),
@@ -28,6 +29,11 @@ m AS (
       OR (length(c.d) >= 11 AND strpos(regexp_replace(m.legenda, '\D', '', 'g'), c.d) > 0))
     AND NOT EXISTS (SELECT 1 FROM anexos_cliente a WHERE a.tenant_id = $1
       AND (a.midia_id = m.id OR (a.cliente_id = $2 AND a.hash_arquivo = m.sha256)))
+    AND NOT EXISTS (SELECT 1 FROM tarefas_anexos ta
+      JOIN tarefas t ON t.tenant_id = ta.tenant_id AND t.id = ta.tarefa_id
+      JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+      WHERE ta.tenant_id = $1 AND ta.midia_id = m.id AND e.privado)
   ON CONFLICT DO NOTHING
   RETURNING 1)
 SELECT (SELECT count(*) FROM f) + (SELECT count(*) FROM m)`

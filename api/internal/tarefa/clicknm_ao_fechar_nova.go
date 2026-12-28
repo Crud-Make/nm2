@@ -88,7 +88,10 @@ func copiarDaRegra(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de, p
 		}
 	}
 	if r.copia("subtarefas") {
-		return copiarSubtarefas(ctx, tx, quem, de, para, pgtype.UUID{})
+		// a cópia é do sistema: leva também a privada que quem fechou não vê (fica na lista dela); a autoria não muda
+		sistema := identidadeDoAgente(tenant)
+		sistema.UsuarioID = quem.UsuarioID
+		return copiarSubtarefas(ctx, tx, sistema, de, para, pgtype.UUID{})
 	}
 	return nil
 }

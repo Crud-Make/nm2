@@ -18,7 +18,7 @@ import (
 
 const tipoMapaTarefa = "tarefa"
 
-// Motivos de importacoes_bloqueios (0234).
+// Motivos de importacoes_bloqueios (0245).
 const (
 	motivoPrivado         = "privado"
 	motivoGestorSemAcesso = "gestor_sem_acesso"

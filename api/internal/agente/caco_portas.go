@@ -136,7 +136,7 @@ func cacoDesfazer(pool *pgxpool.Pool) http.HandlerFunc {
 			if err != nil {
 				return err
 			}
-			return cacoDesfazerCriado(r.Context(), tx, a)
+			return cacoDesfazerCriado(r.Context(), tx, quem, a)
 		})
 		if errors.Is(err, errAcaoNaoEncontrada) {
 			sessao.Problema(w, http.StatusNotFound, "acao nao encontrada")

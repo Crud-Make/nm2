@@ -79,7 +79,7 @@
 - Convidado do ClickUp com acesso só a uma lista ou tarefa não ganha o espaço: o gestor o adiciona nos membros, se for o caso.
 - A documentação não diz se mover a tarefa de lista, anexar ou responder um comentário muda a data de atualização que o
   incremental usa. Na dúvida, "Reler tudo". Conferir com o token real antes de confiar só no incremental.
-- Espaço importado antes da 0234 que nasceu aberto continua aberto: não dá para saber se foi o gestor que o abriu.
+- Espaço importado antes da 0245 que nasceu aberto continua aberto: não dá para saber se foi o gestor que o abriu.
 - Membro que o gestor tirar à mão volta na próxima rodada se ainda tiver acesso no ClickUp.
 
 ## Agente integrado
@@ -89,7 +89,7 @@ depois de importadas, as tarefas são as mesmas que ele já consulta.
 
 ## Dados
 
-Migration `0234_importacoes_por_espaco.sql` (dono `tarefa`); reversão em `docs/operacao-migration-0234.md`.
+Migration `0245_importacoes_por_espaco.sql` (dono `tarefa`); reversão em `docs/operacao-migration-0245.md`.
 - `importacoes`: `espaco_ids`, `sincronizada_ate`, `previa`, `confirmada_em` e o estado `aguardando`.
 - `importacoes_bloqueios` (o que ficou de fora), `importacoes_bases` (resumo dos dois lados), `importacoes_conflitos`, `clickup_conexoes`.
 

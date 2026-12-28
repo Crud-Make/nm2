@@ -10,6 +10,8 @@ export const FASES: readonly Fase[] = [
   "comentarios",
   "tempo",
   "metas",
+  "vinculos",
+  "docs",
 ];
 
 export const ROTULO_DA_FASE: Record<Fase, string> = {
@@ -21,6 +23,8 @@ export const ROTULO_DA_FASE: Record<Fase, string> = {
   comentarios: "Comentários e anexos",
   tempo: "Tempo lançado",
   metas: "Metas",
+  vinculos: "Ligar às pastas dos clientes",
+  docs: "Docs do ClickUp",
   fim: "Terminando",
 };
 
@@ -59,6 +63,8 @@ const ROTULO_DO_ITEM: Record<string, string> = {
   comentario: "Comentários",
   anexo: "Anexos",
   tipo_tarefa: "Tipos de tarefa",
+  doc: "Docs",
+  pagina_doc: "Páginas de Doc",
 };
 
 export function rotuloDoItem(tipo: string): string {
@@ -98,7 +104,7 @@ export const MOTIVOS_DO_BLOQUEIO: readonly {
   },
   {
     motivo: "anexo_grande",
-    titulo: "Bloqueados: anexos acima de 25 MB",
+    titulo: "Bloqueados: anexos acima de 100 MB",
     explica: "A tarefa entra sem o arquivo, que continua no ClickUp.",
   },
   {
@@ -119,6 +125,7 @@ export const NOME_DO_BLOQUEADO: Record<Bloqueio["tipo"], string> = {
   lista: "Lista",
   tarefa: "Tarefa",
   anexo: "Anexo",
+  doc: "Doc",
 };
 
 const CLICKUP_FORA =

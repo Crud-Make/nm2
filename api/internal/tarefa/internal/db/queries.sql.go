@@ -520,6 +520,56 @@ func (q *Queries) AnexosDaTarefaEntre(ctx context.Context, arg AnexosDaTarefaEnt
 	return items, nil
 }
 
+const anexosDasTarefas = `-- name: AnexosDasTarefas :many
+SELECT a.tarefa_id, a.midia_id, a.nome,
+       EXISTS (SELECT 1 FROM tarefas t
+               JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+               JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+               WHERE t.tenant_id = a.tenant_id AND t.id = a.tarefa_id AND e.privado)::boolean AS privada
+FROM tarefas_anexos a
+WHERE a.tenant_id = $1 AND a.tarefa_id = ANY($2::uuid[])
+ORDER BY a.criado_em, a.id
+`
+
+type AnexosDasTarefasParams struct {
+	TenantID  pgtype.UUID
+	TarefaIds []pgtype.UUID
+}
+
+type AnexosDasTarefasRow struct {
+	TarefaID pgtype.UUID
+	MidiaID  pgtype.UUID
+	Nome     string
+	Privada  bool
+}
+
+// Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente. privada: a tarefa
+// é de espaço privado, e a pasta, que toda a equipe abre, não recebe o anexo.
+func (q *Queries) AnexosDasTarefas(ctx context.Context, arg AnexosDasTarefasParams) ([]AnexosDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, anexosDasTarefas, arg.TenantID, arg.TarefaIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AnexosDasTarefasRow
+	for rows.Next() {
+		var i AnexosDasTarefasRow
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.MidiaID,
+			&i.Nome,
+			&i.Privada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const apagarAlvo = `-- name: ApagarAlvo :execrows
 DELETE FROM metas_alvos WHERE tenant_id = $1 AND id = $2
 `
@@ -900,19 +950,20 @@ func (q *Queries) ApagarTag(ctx context.Context, arg ApagarTagParams) (int64, er
 }
 
 const apagarTarefa = `-- name: ApagarTarefa :execrows
-WITH RECURSIVE abaixo (id) AS (
-    SELECT f.id FROM tarefas f WHERE f.tenant_id = $1 AND f.tarefa_pai_id = $2
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT $2::uuid, false
     UNION
-    SELECT f.id FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id WHERE f.tenant_id = $1
+    SELECT f.id, NOT $3::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = $1
 ), soltas AS (
     UPDATE tarefas s SET tarefa_pai_id = NULL
-    FROM abaixo a
-    JOIN tarefas t ON t.tenant_id = $1 AND t.id = a.id
-    JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
-    WHERE s.tenant_id = $1 AND s.id = a.id AND NOT $3::boolean
-      AND NOT EXISTS (SELECT 1 FROM espacos_membros m
-                      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid)
+    FROM abaixo a WHERE s.tenant_id = $1 AND s.id = a.id AND a.fica
 )
 DELETE FROM tarefas WHERE tarefas.tenant_id = $1 AND tarefas.id = $2
 `
@@ -924,7 +975,8 @@ type ApagarTarefaParams struct {
 	UsuarioID pgtype.UUID
 }
 
-// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe.
+// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+// está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
 func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarTarefa,
 		arg.TenantID,
@@ -1816,7 +1868,7 @@ func (q *Queries) BuscarFormulario(ctx context.Context, arg BuscarFormularioPara
 const buscarImportacao = `-- name: BuscarImportacao :one
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, relatorio, criada_por, iniciada_em, concluida_em, criada_em, atualizada_em, espaco_ids,
-       sincronizada_ate, previa, (confirmada_em IS NOT NULL)::boolean AS confirmada
+       sincronizada_ate, previa, (confirmada_em IS NOT NULL)::boolean AS confirmada, indexar_no_caco
 FROM importacoes WHERE tenant_id = $1 AND id = $2
 `
 
@@ -1844,6 +1896,7 @@ type BuscarImportacaoRow struct {
 	SincronizadaAte pgtype.Timestamptz
 	Previa          []byte
 	Confirmada      bool
+	IndexarNoCaco   bool
 }
 
 // Para a tela: o token nunca sai, só tem_token.
@@ -1869,6 +1922,7 @@ func (q *Queries) BuscarImportacao(ctx context.Context, arg BuscarImportacaoPara
 		&i.SincronizadaAte,
 		&i.Previa,
 		&i.Confirmada,
+		&i.IndexarNoCaco,
 	)
 	return i, err
 }
@@ -2774,6 +2828,66 @@ func (q *Queries) ChecklistsDaTarefa(ctx context.Context, arg ChecklistsDaTarefa
 	return items, nil
 }
 
+const clienteDaTarefa = `-- name: ClienteDaTarefa :one
+SELECT cliente_id FROM tarefas WHERE tenant_id = $1 AND id = $2
+`
+
+type ClienteDaTarefaParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+func (q *Queries) ClienteDaTarefa(ctx context.Context, arg ClienteDaTarefaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, clienteDaTarefa, arg.TenantID, arg.ID)
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
+}
+
+const clientesDoLugarImportado = `-- name: ClientesDoLugarImportado :many
+SELECT DISTINCT t.cliente_id::uuid AS cliente_id
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE t.tenant_id = $1 AND t.cliente_id IS NOT NULL
+  AND (t.id = $2::uuid OR t.lista_id = $3::uuid
+       OR l.pasta_id = $4::uuid)
+LIMIT 2
+`
+
+type ClientesDoLugarImportadoParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+	ListaID  pgtype.UUID
+	PastaID  pgtype.UUID
+}
+
+// Os clientes distintos ligados às tarefas de um lugar já importado (spec 100, item 11): a própria tarefa, as tarefas
+// da lista ou as das listas da pasta. Volta até 2: mais de um é dúvida e o Doc não vai para pasta nenhuma.
+func (q *Queries) ClientesDoLugarImportado(ctx context.Context, arg ClientesDoLugarImportadoParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, clientesDoLugarImportado,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.ListaID,
+		arg.PastaID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var cliente_id pgtype.UUID
+		if err := rows.Scan(&cliente_id); err != nil {
+			return nil, err
+		}
+		items = append(items, cliente_id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const comentarioPainelDoAutor = `-- name: ComentarioPainelDoAutor :one
 SELECT visualizacao_id, mencionados FROM visualizacoes_comentarios
 WHERE tenant_id = $1 AND id = $2 AND autor_id = $3
@@ -2984,6 +3098,47 @@ func (q *Queries) ComentariosDoPainel(ctx context.Context, arg ComentariosDoPain
 			&i.EditadoEm,
 			&i.CriadoEm,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const comentariosParaMemoria = `-- name: ComentariosParaMemoria :many
+SELECT c.texto, c.criado_em, coalesce(u.nome, '')::text AS autor
+FROM tarefas_comentarios c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.autor_id
+WHERE c.tenant_id = $1 AND c.tarefa_id = $2
+ORDER BY c.criado_em, c.id
+LIMIT 500
+`
+
+type ComentariosParaMemoriaParams struct {
+	TenantID pgtype.UUID
+	TarefaID pgtype.UUID
+}
+
+type ComentariosParaMemoriaRow struct {
+	Texto    string
+	CriadoEm pgtype.Timestamptz
+	Autor    string
+}
+
+// Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 100, item 7).
+func (q *Queries) ComentariosParaMemoria(ctx context.Context, arg ComentariosParaMemoriaParams) ([]ComentariosParaMemoriaRow, error) {
+	rows, err := q.db.Query(ctx, comentariosParaMemoria, arg.TenantID, arg.TarefaID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ComentariosParaMemoriaRow
+	for rows.Next() {
+		var i ComentariosParaMemoriaRow
+		if err := rows.Scan(&i.Texto, &i.CriadoEm, &i.Autor); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -4031,9 +4186,9 @@ func (q *Queries) CriarFormulario(ctx context.Context, arg CriarFormularioParams
 const criarImportacao = `-- name: CriarImportacao :one
 
 INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, token_cifrado, criada_por, chave_idempotencia,
-                         espaco_ids)
+                         espaco_ids, indexar_no_caco)
 VALUES ($1, $2, $3, $4, $5, $6, $7,
-        coalesce($8::text[], '{}'))
+        coalesce($8::text[], '{}'), $9)
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id
 `
@@ -4047,6 +4202,7 @@ type CriarImportacaoParams struct {
 	CriadaPor     pgtype.UUID
 	Chave         pgtype.UUID
 	EspacoIds     []string
+	IndexarNoCaco bool
 }
 
 // Spec 055-K. Importar do ClickUp. Uma importação ativa por tenant (uq_importacoes_ativa) e o job trava a linha a cada
@@ -4063,6 +4219,7 @@ func (q *Queries) CriarImportacao(ctx context.Context, arg CriarImportacaoParams
 		arg.CriadaPor,
 		arg.Chave,
 		arg.EspacoIds,
+		arg.IndexarNoCaco,
 	)
 	var id pgtype.UUID
 	err := row.Scan(&id)
@@ -5025,6 +5182,48 @@ func (q *Queries) DesbloqueadasAoFechar(ctx context.Context, arg DesbloqueadasAo
 		return nil, err
 	}
 	return items, nil
+}
+
+const desligarTarefasDoCliente = `-- name: DesligarTarefasDoCliente :execrows
+WITH RECURSIVE arvore AS (
+    SELECT r.id FROM tarefas r WHERE r.tenant_id = $1 AND r.id = $5
+    UNION
+    SELECT x.id FROM tarefas x JOIN arvore ON x.tarefa_pai_id = arvore.id WHERE x.tenant_id = $1
+)
+UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
+FROM arvore
+WHERE t.tenant_id = $1 AND t.id = arvore.id AND t.cliente_id = $2
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+`
+
+type DesligarTarefasDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+	TarefaID  pgtype.UUID
+}
+
+// Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
+// que ainda estão no cliente ligado e que quem desfaz vê (espaço privado, 055-A1).
+func (q *Queries) DesligarTarefasDoCliente(ctx context.Context, arg DesligarTarefasDoClienteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, desligarTarefasDoCliente,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.TarefaID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const despublicarFormulario = `-- name: DespublicarFormulario :one
@@ -6136,6 +6335,44 @@ func (q *Queries) EspacoPorChave(ctx context.Context, arg EspacoPorChaveParams) 
 	return id, err
 }
 
+const espacosVisiveisDoUsuario = `-- name: EspacosVisiveisDoUsuario :many
+SELECT e.id
+FROM espacos e
+WHERE e.tenant_id = $1 AND e.apagado_em IS NULL
+  AND (NOT e.privado OR $2::boolean
+       OR EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3))
+ORDER BY e.id
+`
+
+type EspacosVisiveisDoUsuarioParams struct {
+	TenantID   pgtype.UUID
+	VePrivados bool
+	UsuarioID  pgtype.UUID
+}
+
+// Os espaços que a pessoa vê agora: não privados, ou de que é membro; ve_privados (admin e gestor, decidido no Go)
+// recebe todos. Só os da lixeira ficam de fora: o arquivado segue visível para o histórico.
+func (q *Queries) EspacosVisiveisDoUsuario(ctx context.Context, arg EspacosVisiveisDoUsuarioParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, espacosVisiveisDoUsuario, arg.TenantID, arg.VePrivados, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const esperaPor = `-- name: EsperaPor :many
 SELECT t.id, t.descricao, t.status, t.status_id, t.lista_id, t.prazo, t.prioridade, t.responsavel_id,
        r.nome AS responsavel_nome,
@@ -6200,17 +6437,31 @@ func (q *Queries) EsperaPor(ctx context.Context, arg EsperaPorParams) ([]EsperaP
 const esperaPorAberta = `-- name: EsperaPorAberta :one
 SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
                JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
-               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida')::boolean
+               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type EsperaPorAbertaParams struct {
-	TenantID pgtype.UUID
-	TarefaID pgtype.UUID
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "dependencia_aberta" ao fechar a tarefa.
+// Aviso "dependencia_aberta" ao fechar a tarefa: só pelas que quem fecha vê (055-A1).
 func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, esperaPorAberta, arg.TenantID, arg.TarefaID)
+	row := q.db.QueryRow(ctx, esperaPorAberta,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -8423,7 +8674,7 @@ type LadosDasTarefasRow struct {
 	Atual       []byte
 }
 
-// A base gravada (nula = importada antes da 0234) e o que está no NM agora, campo a campo com os nomes do contrato; o Go
+// A base gravada (nula = importada antes da 0245) e o que está no NM agora, campo a campo com os nomes do contrato; o Go
 // resume cada valor. Datas em epoch, para não depender do fuso da conexão. editados = os campos que alguém mudou no NM
 // depois da importação, só para a que não tem base. Valor de campo só dos importados.
 func (q *Queries) LadosDasTarefas(ctx context.Context, arg LadosDasTarefasParams) ([]LadosDasTarefasRow, error) {
@@ -8588,6 +8839,81 @@ func (q *Queries) LigarAnexosAoComentario(ctx context.Context, arg LigarAnexosAo
 		arg.TarefaID,
 		arg.AnexoIds,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const ligarSubtarefasAoCliente = `-- name: LigarSubtarefasAoCliente :many
+WITH RECURSIVE sub AS (
+    SELECT s.id FROM tarefas s WHERE s.tenant_id = $2 AND s.tarefa_pai_id = $5
+    UNION
+    SELECT x.id FROM tarefas x JOIN sub ON x.tarefa_pai_id = sub.id WHERE x.tenant_id = $2
+)
+UPDATE tarefas AS t SET cliente_id = $1, atualizada_em = now()
+FROM sub
+WHERE t.tenant_id = $2 AND t.id = sub.id AND t.cliente_id IS NULL
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+RETURNING t.id
+`
+
+type LigarSubtarefasAoClienteParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+	TarefaID  pgtype.UUID
+}
+
+// As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15), menos
+// a de espaço privado que quem liga não vê. A importação liga todas (ve_privado).
+func (q *Queries) LigarSubtarefasAoCliente(ctx context.Context, arg LigarSubtarefasAoClienteParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, ligarSubtarefasAoCliente,
+		arg.ClienteID,
+		arg.TenantID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.TarefaID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ligarTarefaAoCliente = `-- name: LigarTarefaAoCliente :execrows
+UPDATE tarefas SET cliente_id = $1, atualizada_em = now()
+WHERE tenant_id = $2 AND id = $3 AND cliente_id IS NULL
+`
+
+type LigarTarefaAoClienteParams struct {
+	ClienteID pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// Nunca sobrescreve: só a tarefa ainda sem cliente (spec 100, item 4).
+func (q *Queries) LigarTarefaAoCliente(ctx context.Context, arg LigarTarefaAoClienteParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ligarTarefaAoCliente, arg.ClienteID, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
@@ -9093,7 +9419,7 @@ func (q *Queries) ListarFormularios(ctx context.Context, arg ListarFormulariosPa
 const listarImportacoes = `-- name: ListarImportacoes :many
 SELECT id, fonte, workspace_id, workspace_nome, (token_cifrado IS NOT NULL)::boolean AS tem_token, estado, motivo,
        progresso, iniciada_em, concluida_em, criada_em, espaco_ids, sincronizada_ate,
-       (confirmada_em IS NOT NULL)::boolean AS confirmada
+       (confirmada_em IS NOT NULL)::boolean AS confirmada, indexar_no_caco
 FROM importacoes WHERE tenant_id = $1
 ORDER BY criada_em DESC, id DESC
 LIMIT 50
@@ -9114,6 +9440,7 @@ type ListarImportacoesRow struct {
 	EspacoIds       []string
 	SincronizadaAte pgtype.Timestamptz
 	Confirmada      bool
+	IndexarNoCaco   bool
 }
 
 // As do tenant, mais nova primeiro; sem token nem relatório (o relatório vem na BuscarImportacao).
@@ -9141,6 +9468,7 @@ func (q *Queries) ListarImportacoes(ctx context.Context, tenantID pgtype.UUID) (
 			&i.EspacoIds,
 			&i.SincronizadaAte,
 			&i.Confirmada,
+			&i.IndexarNoCaco,
 		); err != nil {
 			return nil, err
 		}
@@ -10112,6 +10440,51 @@ func (q *Queries) ListasHerdeiras(ctx context.Context, arg ListasHerdeirasParams
 	return items, nil
 }
 
+const mapaDatadoDosExternos = `-- name: MapaDatadoDosExternos :many
+SELECT id_externo, id_interno, atualizado_em FROM importacoes_mapa
+WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND id_externo = ANY($4::text[])
+`
+
+type MapaDatadoDosExternosParams struct {
+	TenantID    pgtype.UUID
+	Fonte       string
+	Tipo        string
+	IdsExternos []string
+}
+
+type MapaDatadoDosExternosRow struct {
+	IDExterno    string
+	IDInterno    pgtype.UUID
+	AtualizadoEm pgtype.Timestamptz
+}
+
+// O mapa de um lote de ids externos com a hora da última gravação (spec 100, item 12): a página de Doc que o ClickUp
+// não mudou desde então não é gravada de novo.
+func (q *Queries) MapaDatadoDosExternos(ctx context.Context, arg MapaDatadoDosExternosParams) ([]MapaDatadoDosExternosRow, error) {
+	rows, err := q.db.Query(ctx, mapaDatadoDosExternos,
+		arg.TenantID,
+		arg.Fonte,
+		arg.Tipo,
+		arg.IdsExternos,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []MapaDatadoDosExternosRow
+	for rows.Next() {
+		var i MapaDatadoDosExternosRow
+		if err := rows.Scan(&i.IDExterno, &i.IDInterno, &i.AtualizadoEm); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const mapaDosExternos = `-- name: MapaDosExternos :many
 SELECT id_externo, id_interno FROM importacoes_mapa
 WHERE tenant_id = $1 AND fonte = $2 AND tipo = $3 AND id_externo = ANY($4::text[])
@@ -10611,6 +10984,42 @@ func (q *Queries) NoDoTenantExiste(ctx context.Context, arg NoDoTenantExistePara
 	var existe bool
 	err := row.Scan(&existe)
 	return existe, err
+}
+
+const nomesDeEspacos = `-- name: NomesDeEspacos :many
+SELECT id, nome FROM espacos
+WHERE tenant_id = $1 AND id = ANY($2::uuid[]) AND apagado_em IS NULL
+`
+
+type NomesDeEspacosParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesDeEspacosRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// Spec 094 (Fase 2 complementar): o nome de cada espaço pedido, só do tenant; o da lixeira não volta.
+func (q *Queries) NomesDeEspacos(ctx context.Context, arg NomesDeEspacosParams) ([]NomesDeEspacosRow, error) {
+	rows, err := q.db.Query(ctx, nomesDeEspacos, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesDeEspacosRow
+	for rows.Next() {
+		var i NomesDeEspacosRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const nomesDosAvisosDeComentario = `-- name: NomesDosAvisosDeComentario :many
@@ -11844,6 +12253,7 @@ UPDATE importacoes SET
     estado           = 'na_fila',
     motivo           = NULL,
     token_cifrado    = coalesce($1, token_cifrado),
+    indexar_no_caco  = coalesce($2::boolean, indexar_no_caco),
     cursor           = CASE WHEN estado = 'falhou' THEN cursor
                             ELSE jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')) END,
     progresso        = CASE WHEN estado = 'falhou' THEN progresso ELSE '{}' END,
@@ -11851,18 +12261,19 @@ UPDATE importacoes SET
     previa           = CASE WHEN estado = 'falhou' THEN previa END,
     confirmada_em    = CASE WHEN estado = 'falhou' THEN confirmada_em END,
     iniciada_em      = CASE WHEN estado = 'falhou' THEN iniciada_em END,
-    sincronizada_ate = CASE WHEN estado = 'falhou' OR NOT $2::boolean THEN sincronizada_ate END,
+    sincronizada_ate = CASE WHEN estado = 'falhou' OR NOT $3::boolean THEN sincronizada_ate END,
     concluida_em     = NULL,
     atualizada_em    = now()
-WHERE tenant_id = $3 AND id = $4 AND estado IN ('concluida', 'falhou', 'aguardando')
+WHERE tenant_id = $4 AND id = $5 AND estado IN ('concluida', 'falhou', 'aguardando')
   AND coalesce($1, token_cifrado) IS NOT NULL
 `
 
 type RetomarImportacaoParams struct {
-	TokenCifrado []byte
-	Completa     bool
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
+	TokenCifrado  []byte
+	IndexarNoCaco pgtype.Bool
+	Completa      bool
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
 }
 
 // Retomar (concluida, aguardando ou falhou → na_fila), com token novo opcional: a concluida e a que aguarda começam uma
@@ -11872,6 +12283,7 @@ type RetomarImportacaoParams struct {
 func (q *Queries) RetomarImportacao(ctx context.Context, arg RetomarImportacaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, retomarImportacao,
 		arg.TokenCifrado,
+		arg.IndexarNoCaco,
 		arg.Completa,
 		arg.TenantID,
 		arg.ID,
@@ -11937,6 +12349,86 @@ func (q *Queries) SincronizarMembrosImportados(ctx context.Context, arg Sincroni
 		arg.EspacoID,
 	)
 	return err
+}
+
+const situacaoNaImportacao = `-- name: SituacaoNaImportacao :many
+WITH falhas AS (
+    SELECT f ->> 'idExterno' AS id_externo, f ->> 'motivo' AS motivo, i.criada_em
+    FROM importacoes i
+    CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(i.relatorio -> 'falhas') = 'array'
+                                                 THEN i.relatorio -> 'falhas' ELSE '[]'::jsonb END) AS f
+    WHERE i.tenant_id = $1 AND i.fonte = 'clickup' AND f ->> 'tipo' = 'tarefa'
+), alvo AS (
+    SELECT unnest($2::text[]) AS id_externo WHERE $2::text[] IS NOT NULL
+    UNION
+    SELECT mm.id_externo FROM importacoes_mapa mm
+    WHERE $2::text[] IS NULL AND mm.tenant_id = $1 AND mm.fonte = 'clickup' AND mm.tipo = 'tarefa'
+    UNION
+    SELECT fs.id_externo FROM falhas fs WHERE $2::text[] IS NULL AND fs.id_externo IS NOT NULL
+)
+SELECT x.id_externo::text AS id_externo, (m.id_interno IS NOT NULL)::boolean AS no_mapa,
+       (t.id IS NOT NULL)::boolean AS tarefa_existe, (t.arquivada_em IS NOT NULL)::boolean AS arquivada,
+       coalesce(t.descricao, '')::text AS titulo, coalesce(s.nome, t.status, '')::text AS status,
+       coalesce(l.nome, '')::text AS lista, coalesce(fa.motivo, '')::text AS falha_registrada
+FROM alvo x
+LEFT JOIN importacoes_mapa m ON m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa'
+    AND m.id_externo = x.id_externo
+LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+LEFT JOIN LATERAL (
+    SELECT fs.motivo FROM falhas fs WHERE fs.id_externo = x.id_externo ORDER BY fs.criada_em DESC LIMIT 1
+) fa ON true
+ORDER BY x.id_externo
+`
+
+type SituacaoNaImportacaoParams struct {
+	TenantID pgtype.UUID
+	Ids      []string
+}
+
+type SituacaoNaImportacaoRow struct {
+	IDExterno       string
+	NoMapa          bool
+	TarefaExiste    bool
+	Arquivada       bool
+	Titulo          string
+	Status          string
+	Lista           string
+	FalhaRegistrada string
+}
+
+// Reconciliação (admin): para cada ID (ids nulo: todos os do mapa tipo tarefa e os que falharam no relatório), se está
+// no mapa, se a tarefa existe, se está arquivada, o título, o status e a lista de hoje, e o motivo da falha desse ID
+// (tipo tarefa) na importação mais recente que o registrou (importacoes.relatorio.falhas[].{tipo,idExterno,motivo},
+// só as 1000 primeiras de cada importação; vazio se não houver).
+func (q *Queries) SituacaoNaImportacao(ctx context.Context, arg SituacaoNaImportacaoParams) ([]SituacaoNaImportacaoRow, error) {
+	rows, err := q.db.Query(ctx, situacaoNaImportacao, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SituacaoNaImportacaoRow
+	for rows.Next() {
+		var i SituacaoNaImportacaoRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.NoMapa,
+			&i.TarefaExiste,
+			&i.Arquivada,
+			&i.Titulo,
+			&i.Status,
+			&i.Lista,
+			&i.FalhaRegistrada,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const sprintAtualDaPasta = `-- name: SprintAtualDaPasta :one
@@ -12711,6 +13203,91 @@ func (q *Queries) TarefasAtrasadas(ctx context.Context, arg TarefasAtrasadasPara
 	return items, nil
 }
 
+const tarefasAtuaisDoClickUp = `-- name: TarefasAtuaisDoClickUp :many
+SELECT m.id_externo, t.descricao AS titulo, e.nome AS espaco, coalesce(p.nome, '')::text AS pasta, l.nome AS lista,
+       coalesce(s.nome, t.status)::text AS status, t.prioridade, t.prazo, t.atualizada_em, t.id AS tarefa_id,
+       e.id AS espaco_id, e.privado, t.cliente_id,
+       coalesce((SELECT array_agg(u.nome ORDER BY u.nome) FROM tarefas_responsaveis r
+                 JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+                 WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id), '{}')::text[] AS responsaveis
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+LEFT JOIN pastas p ON p.tenant_id = l.tenant_id AND p.id = l.pasta_id
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa'
+  AND t.arquivada_em IS NULL
+  AND l.apagado_em IS NULL AND l.arquivado_em IS NULL AND e.apagado_em IS NULL AND e.arquivado_em IS NULL
+  AND (p.id IS NULL OR (p.apagado_em IS NULL AND p.arquivado_em IS NULL))
+  AND (NOT e.privado OR $2::boolean
+       OR EXISTS (SELECT 1 FROM espacos_membros em
+                  WHERE em.tenant_id = e.tenant_id AND em.espaco_id = e.id AND em.usuario_id = $3))
+ORDER BY m.id_externo
+`
+
+type TarefasAtuaisDoClickUpParams struct {
+	TenantID   pgtype.UUID
+	VePrivados bool
+	UsuarioID  pgtype.UUID
+}
+
+type TarefasAtuaisDoClickUpRow struct {
+	IDExterno    string
+	Titulo       string
+	Espaco       string
+	Pasta        string
+	Lista        string
+	Status       string
+	Prioridade   string
+	Prazo        pgtype.Timestamptz
+	AtualizadaEm pgtype.Timestamptz
+	TarefaID     pgtype.UUID
+	EspacoID     pgtype.UUID
+	Privado      bool
+	ClienteID    pgtype.UUID
+	Responsaveis []string
+}
+
+// As tarefas de hoje vindas do ClickUp (pelo mapa) que a pessoa vê: não arquivadas, fora da lixeira e de espaço,
+// pasta e lista não arquivados; espaço privado só para membro ou ve_privados. Status pelo status_tarefa, senão o
+// simples; pasta vazia quando a lista está direto no espaço. cliente_id vai para o historico tirar o cliente travado
+// de quem não é admin (spec 094, Fase 2), com o mesmo escopo do hash do cursor.
+func (q *Queries) TarefasAtuaisDoClickUp(ctx context.Context, arg TarefasAtuaisDoClickUpParams) ([]TarefasAtuaisDoClickUpRow, error) {
+	rows, err := q.db.Query(ctx, tarefasAtuaisDoClickUp, arg.TenantID, arg.VePrivados, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasAtuaisDoClickUpRow
+	for rows.Next() {
+		var i TarefasAtuaisDoClickUpRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.Titulo,
+			&i.Espaco,
+			&i.Pasta,
+			&i.Lista,
+			&i.Status,
+			&i.Prioridade,
+			&i.Prazo,
+			&i.AtualizadaEm,
+			&i.TarefaID,
+			&i.EspacoID,
+			&i.Privado,
+			&i.ClienteID,
+			&i.Responsaveis,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasDaLista = `-- name: TarefasDaLista :many
 SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
@@ -12837,6 +13414,55 @@ func (q *Queries) TarefasDaLista(ctx context.Context, arg TarefasDaListaParams) 
 			&i.ResponsavelNome,
 			&i.ConcluidaPorNome,
 			&i.Fatal,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tarefasDoMapaClickUp = `-- name: TarefasDoMapaClickUp :many
+
+SELECT m.id_externo, t.id AS tarefa_id, l.espaco_id, t.cliente_id
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo = ANY($2::text[])
+`
+
+type TarefasDoMapaClickUpParams struct {
+	TenantID pgtype.UUID
+	Ids      []string
+}
+
+type TarefasDoMapaClickUpRow struct {
+	IDExterno string
+	TarefaID  pgtype.UUID
+	EspacoID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+// Spec 094 (consulta estruturada do Caco): o que o módulo historico lê das tarefas importadas do ClickUp.
+// Cada ID do ClickUp com par no mapa e tarefa que ainda existe (apagar é DELETE) -> a tarefa, o espaço onde está hoje
+// (pela lista; nulo sem lista) e o cliente (nulo sem cliente). ID sem par ou tarefa apagada não volta.
+func (q *Queries) TarefasDoMapaClickUp(ctx context.Context, arg TarefasDoMapaClickUpParams) ([]TarefasDoMapaClickUpRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDoMapaClickUp, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDoMapaClickUpRow
+	for rows.Next() {
+		var i TarefasDoMapaClickUpRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.TarefaID,
+			&i.EspacoID,
+			&i.ClienteID,
 		); err != nil {
 			return nil, err
 		}
@@ -13066,6 +13692,91 @@ func (q *Queries) TarefasOcultas(ctx context.Context, arg TarefasOcultasParams) 
 	return items, nil
 }
 
+const tarefasParaVincular = `-- name: TarefasParaVincular :many
+
+SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
+       t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
+       coalesce(e.privado, false)::boolean AS privada,
+       coalesce((SELECT string_agg(b ->> 'texto', E'\n')
+                 FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
+                                                THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')::text AS texto,
+       coalesce((SELECT array_agg(v.valor #>> '{}')
+                 FROM tarefas_campos_valores v
+                 JOIN campos c ON c.tenant_id = v.tenant_id AND c.id = v.campo_id
+                 WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id AND c.tipo IN ('texto', 'texto_longo')
+                   AND jsonb_typeof(v.valor) = 'string'), '{}')::text[] AS campos
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
+WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > $2::text
+ORDER BY m.id_externo
+LIMIT $3
+`
+
+type TarefasParaVincularParams struct {
+	TenantID pgtype.UUID
+	Depois   string
+	Limite   int32
+}
+
+type TarefasParaVincularRow struct {
+	IDExterno   string
+	ID          pgtype.UUID
+	ClienteID   pgtype.UUID
+	TarefaPaiID pgtype.UUID
+	Nome        string
+	Status      string
+	Prazo       pgtype.Timestamptz
+	CriadaEm    pgtype.Timestamptz
+	ConcluidaEm pgtype.Timestamptz
+	Lista       string
+	TipoNome    string
+	Privada     bool
+	Texto       string
+	Campos      []string
+}
+
+// Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
+// As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
+// o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
+// privada: de espaço privado (055-A1), não cria pasta com o nome dela nem vai à memória.
+func (q *Queries) TarefasParaVincular(ctx context.Context, arg TarefasParaVincularParams) ([]TarefasParaVincularRow, error) {
+	rows, err := q.db.Query(ctx, tarefasParaVincular, arg.TenantID, arg.Depois, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasParaVincularRow
+	for rows.Next() {
+		var i TarefasParaVincularRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.ID,
+			&i.ClienteID,
+			&i.TarefaPaiID,
+			&i.Nome,
+			&i.Status,
+			&i.Prazo,
+			&i.CriadaEm,
+			&i.ConcluidaEm,
+			&i.Lista,
+			&i.TipoNome,
+			&i.Privada,
+			&i.Texto,
+			&i.Campos,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasRaizDaLista = `-- name: TarefasRaizDaLista :many
 SELECT id FROM tarefas
 WHERE tenant_id = $1 AND lista_id = $2 AND tarefa_pai_id IS NULL AND arquivada_em IS NULL
@@ -13100,18 +13811,32 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 }
 
 const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = $1 AND tarefa_pai_id = $2 AND status <> 'concluida')::boolean
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type TemSubtarefaAbertaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "subtarefas_abertas" ao fechar a pai.
+// Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
 func (q *Queries) TemSubtarefaAberta(ctx context.Context, arg TemSubtarefaAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temSubtarefaAberta, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, temSubtarefaAberta,
+		arg.TenantID,
+		arg.ID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -13502,7 +14227,7 @@ const travarImportacao = `-- name: TravarImportacao :one
 UPDATE importacoes SET estado = 'rodando', iniciada_em = coalesce(iniciada_em, now()), atualizada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND estado IN ('na_fila', 'rodando')
 RETURNING id, fonte, workspace_id, token_cifrado, cursor, progresso, relatorio, criada_por, espaco_ids, sincronizada_ate,
-          (confirmada_em IS NOT NULL)::boolean AS confirmada
+          (confirmada_em IS NOT NULL)::boolean AS confirmada, indexar_no_caco
 `
 
 type TravarImportacaoParams struct {
@@ -13522,6 +14247,7 @@ type TravarImportacaoRow struct {
 	EspacoIds       []string
 	SincronizadaAte pgtype.Timestamptz
 	Confirmada      bool
+	IndexarNoCaco   bool
 }
 
 // O job abre cada lote por aqui: trava a linha até o commit, passa para rodando e devolve o token e o cursor. Sem
@@ -13541,6 +14267,7 @@ func (q *Queries) TravarImportacao(ctx context.Context, arg TravarImportacaoPara
 		&i.EspacoIds,
 		&i.SincronizadaAte,
 		&i.Confirmada,
+		&i.IndexarNoCaco,
 	)
 	return i, err
 }

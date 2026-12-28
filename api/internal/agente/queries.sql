@@ -734,10 +734,13 @@ RETURNING *;
 
 -- name: ListarCacoAcoes :many
 -- Espaço privado (055-A1): a ação sobre tarefa que a pessoa não vê não volta; a de tarefa que não existe mais, só com
--- ve_privado (gestor e admin). Nas ações que não são de tarefa, o alvo pode ser o id de uma. Mesma regra na CacoAcaoVisivel.
+-- ve_privado (gestor e admin). Nas ações que não são de tarefa e na criar_tarefa que não criou (proposta ou falha), o alvo
+-- pode ser o id de uma. Até o PR 750 a rodada lia tarefa privada e podia citá-la no resumo: a criar_tarefa sem criado_id
+-- de antes de 29/12/2026 segue só com ve_privado, menos a lida de documento (alvo doc:). Mesma regra na CacoAcaoVisivel.
 SELECT a.* FROM caco_acoes a
 WHERE a.tenant_id = sqlc.arg(tenant_id)
-  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('atribuir_responsavel', 'vincular_tarefa_a_pasta') OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+        OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
         LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -761,7 +764,8 @@ RETURNING *;
 -- name: CacoAcaoVisivel :one
 -- A regra da ListarCacoAcoes para uma ação; inexistente, de outro tenant ou de tarefa que a pessoa não vê é falso.
 SELECT EXISTS (SELECT 1 FROM caco_acoes a WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id)
-  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('atribuir_responsavel', 'vincular_tarefa_a_pasta') OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+        OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
         LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -822,10 +826,10 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 SELECT id FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
 
 -- name: InserirCacoAcaoFeita :one
--- Spec 084: ação do Caco pedida no chat, já feita; guarda o criado e o responsável anterior para o Desfazer.
+-- Spec 084: ação do Caco pedida no chat, já feita; guarda o criado, o cliente (100) e o responsável anterior para o Desfazer.
 INSERT INTO caco_acoes (tenant_id, rodada_id, tipo, alvo, chave, resumo, criado_id, cliente_id, responsavel_anterior)
 VALUES (sqlc.arg(tenant_id), uuidv7(), sqlc.arg(tipo), sqlc.arg(alvo), 'chat:' || uuidv7()::text, sqlc.arg(resumo),
-        sqlc.narg(criado_id), NULL, sqlc.narg(responsavel_anterior))
+        sqlc.narg(criado_id), sqlc.narg(cliente_id), sqlc.narg(responsavel_anterior))
 RETURNING id;
 
 -- name: ItensDoAvisoDoCaco :many
@@ -866,3 +870,13 @@ FROM donos d
 WHERE COALESCE(d.advogado_id, (SELECT id FROM adm)) IS NOT NULL
 ORDER BY 1, d.data, d.ref_id
 LIMIT 2000;
+
+-- name: LerConsultaEstruturada :one
+-- Spec 094: a chave da consulta estruturada; sem linha de config, desligada.
+SELECT coalesce((SELECT c.consulta_estruturada FROM caco_config c WHERE c.tenant_id = sqlc.arg(tenant_id)), false)::boolean;
+
+-- name: TrocarConsultaEstruturada :one
+-- Spec 094: liga ou desliga a chave (upsert, repetir é idempotente) e devolve o valor gravado.
+INSERT INTO caco_config (tenant_id, consulta_estruturada) VALUES (sqlc.arg(tenant_id), sqlc.arg(ligada))
+ON CONFLICT (tenant_id) DO UPDATE SET consulta_estruturada = EXCLUDED.consulta_estruturada
+RETURNING consulta_estruturada;

@@ -1,9 +1,13 @@
 package controladoria
 
 import (
+	"errors"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/controladoria/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -14,7 +18,7 @@ func TestVincularImportados_PeloNomeSemAcentoEIsolado(t *testing.T) {
 	cli := criar(t, q, a, "Josefa Pereira Castro", "")
 	criar(t, q, b, "Josefa Pereira Castro", "")
 	var u any
-	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, 'x@x.com', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, uuidv7()::text || '@x.invalid', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
 		t.Fatal(err)
 	}
 	for _, nome := range []string{"ClickUp · JOSEFA PEREIRA CASTRO/rg.pdf", "Drive · outro.pdf"} {
@@ -37,7 +41,7 @@ func TestVincularImportados_TextoComESemAcentoECPF(t *testing.T) {
 	q := db.New(pool)
 	a := novoTenant(t, pool)
 	var u any
-	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, 'y@x.com', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
+	if err := pool.QueryRow(t.Context(), `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash) VALUES ($1, uuidv7()::text || '@x.invalid', 'X', 'admin', 'x') RETURNING id`, a).Scan(&u); err != nil {
 		t.Fatal(err)
 	}
 	fonte := func(nome, texto string) {
@@ -61,5 +65,31 @@ func TestVincularImportados_TextoComESemAcentoECPF(t *testing.T) {
 	}
 	if n, err := VincularImportados(t.Context(), pool, a, maria.ID, Autor{Caco: true}); err != nil || n != 1 {
 		t.Fatalf("maria pelo CPF: %d, %v", n, err)
+	}
+}
+
+// Spec 099: a base do canal do Claude que cita o cliente não vai para a pasta dele, nem sozinha nem pela tela ou pelo Caco.
+func TestAcervo_BaseDoCanalForaDaPasta(t *testing.T) {
+	c := novaCarteira(t)
+	a, u := c.tenant["a"], c.usuario(t, "a", "Autora")
+	cli := c.criar(t, "a", `{"nome":"Josefa Pereira Castro","area":"civel"}`)
+	fonte := c.inserir(t, `WITH f AS (INSERT INTO fontes_conhecimento (tenant_id, nome, tipo, hash_conteudo, criada_por, texto, interno)
+			VALUES ($1, 'Fundador', 'documento', 'h', $2, 'Josefa Pereira Castro fundou o escritório', true) RETURNING tenant_id, id),
+		k AS (INSERT INTO tokens_canal_conhecimento (tenant_id, nome, hash, criado_por) VALUES ($1, 'Claude', sha256('x'), $2) RETURNING id)
+		INSERT INTO bases_canal_conhecimento (tenant_id, chave, fonte_id, hash_conteudo, token_id)
+		SELECT f.tenant_id, 'fundador', f.id, repeat('0', 64), k.id FROM f, k RETURNING fonte_id`, a, u)
+	var id pgtype.UUID
+	if err := id.Scan(cli); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := VincularImportados(t.Context(), c.pool, a, id, Autor{Caco: true}); err != nil || n != 0 {
+		t.Errorf("vínculo automático levou %d (%v)", n, err)
+	}
+	adm := sessao.Identidade{TenantID: a, UsuarioID: u, Papel: sessao.Admin}
+	if fs, err := BuscarAcervo(t.Context(), c.pool, adm, id, "fundou"); err != nil || len(fs) != 0 {
+		t.Errorf("a pasta ofereceu %+v (%v)", fs, err)
+	}
+	if err := VincularFonte(t.Context(), c.pool, adm, id, fonte, pgtype.UUID{}, Autor{Caco: true}); !errors.Is(err, ErrFonteNaoEncontrada) {
+		t.Errorf("vínculo à mão = %v, quero ErrFonteNaoEncontrada", err)
 	}
 }

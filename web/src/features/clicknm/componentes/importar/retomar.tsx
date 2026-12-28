@@ -1,8 +1,11 @@
+import { useState } from "react";
+
 import { Button } from "@/ui/button";
 
 import { useConexaoClickUp } from "../../api/conexao-clickup";
 import { useRetomarImportacao, type Importacao } from "../../api/importacoes";
 import { ErroPerto } from "../erro-perto";
+import { CaixaDoCaco } from "./caixa-do-caco";
 import { erroDoCadastrado } from "./textos";
 
 const COM_MARCO =
@@ -16,6 +19,8 @@ const PELA_PREVIA =
 // falhou retoma do cursor; aguardando conta de novo; concluída traz o que mudou ou, a pedido, relê tudo
 export function Retomar({ importacao: i }: { importacao: Importacao }) {
   const semToken = useConexaoClickUp().data?.cadastrada !== true;
+  // parte do que a importação guardou; sem nada guardado, desmarcada
+  const [indexarNoCaco, setIndexarNoCaco] = useState(i.indexarNoCaco === true);
   const retomar = useRetomarImportacao(i.id);
   const parado = retomar.isPending || semToken;
   const concluida = i.estado === "concluida";
@@ -30,12 +35,16 @@ export function Retomar({ importacao: i }: { importacao: Importacao }) {
         <Button
           variante={i.estado === "aguardando" ? "contorno" : "padrao"}
           disabled={parado}
-          onClick={() => retomar.mutate(false)}
+          onClick={() => retomar.mutate({ completa: false, indexarNoCaco })}
         >
           {retomar.isPending ? "Enviando…" : rotulo}
         </Button>
         {concluida && (
-          <Button variante="contorno" disabled={parado} onClick={() => retomar.mutate(true)}>
+          <Button
+            variante="contorno"
+            disabled={parado}
+            onClick={() => retomar.mutate({ completa: true, indexarNoCaco })}
+          >
             Reler tudo
           </Button>
         )}
@@ -46,6 +55,7 @@ export function Retomar({ importacao: i }: { importacao: Importacao }) {
           <p>{PELA_PREVIA}</p>
         </div>
       )}
+      <CaixaDoCaco id={`caco-${i.id}`} marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
       <ErroPerto
         texto={erroDoCadastrado(retomar.error, "Não foi possível enviar. Tente de novo.")}
       />
