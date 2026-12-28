@@ -3,10 +3,8 @@ package tarefa
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -16,7 +14,7 @@ import (
 )
 
 // retomarHTTP põe de novo na fila a importação que falhou (do cursor) ou que concluiu (do início, só o que mudou no
-// ClickUp, ou tudo com completa), com token novo opcional; já na fila ou rodando devolve a mesma.
+// ClickUp, ou tudo com completa), com token novo opcional (tokenParaRetomar); já na fila ou rodando devolve a mesma.
 func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := importacaoDoCaminho(w, r)
 	if !ok {
@@ -26,7 +24,7 @@ func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 		Token    *string `json:"token"`
 		Completa bool    `json:"completa"`
 	}
-	if err := lerCorpo(r, &c); (err != nil && !errors.Is(err, io.EOF)) || (c.Token != nil && !tokenValido(*c.Token)) {
+	if err := lerCorpo(r, &c); (err != nil && !errors.Is(err, io.EOF)) || !tokenOpcionalValido(c.Token) {
 		recusarCorpo(w, err)
 		return
 	}
@@ -44,17 +42,22 @@ func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token
 	if err != nil || atual.Estado == "na_fila" || atual.Estado == "rodando" {
 		return atual, err
 	}
-	var cifrado []byte
-	if token != nil {
-		t := strings.TrimSpace(*token)
-		if _, err := im.workspaceDoToken(ctx, t, atual.WorkspaceID); err != nil {
+	novo, err := im.tokenParaRetomar(ctx, tenant, atual, token)
+	if err != nil {
+		return Importacao{}, err
+	}
+	if novo != nil {
+		if _, err := im.workspaceDoToken(ctx, novo.texto, atual.WorkspaceID); err != nil {
 			return Importacao{}, err
-		}
-		if cifrado, err = im.Cifra.Cifrar([]byte(t), tenant.Bytes[:]); err != nil {
-			return Importacao{}, fmt.Errorf("cifrar token: %w", err)
 		}
 	}
 	err = pgx.BeginFunc(ctx, im.Banco, func(tx pgx.Tx) error {
+		var cifrado []byte
+		if novo != nil {
+			if cifrado, err = im.cifradoParaGuardar(ctx, tx, tenant, *novo); err != nil {
+				return err
+			}
+		}
 		n, err := db.New(tx).RetomarImportacao(ctx, db.RetomarImportacaoParams{TokenCifrado: cifrado, Completa: completa,
 			TenantID: tenant, ID: id})
 		if err != nil {

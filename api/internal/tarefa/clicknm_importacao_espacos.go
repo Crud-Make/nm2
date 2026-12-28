@@ -4,8 +4,8 @@ import (
 	"context"
 	"net/http"
 	"slices"
-	"strings"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 )
 
@@ -22,18 +22,21 @@ type EspacoClickUp struct {
 // espacosHTTP confere o token e o workspace e lista os espaços para escolher (spec 102, cenário 1); não guarda nada.
 func (im Importacoes) espacosHTTP(w http.ResponseWriter, r *http.Request) {
 	var c struct {
-		Token       string `json:"token"`
-		WorkspaceID string `json:"workspaceId"`
+		Token       *string `json:"token"`
+		WorkspaceID string  `json:"workspaceId"`
 	}
-	if err := lerCorpo(r, &c); err != nil || !tokenValido(c.Token) || !idClickUpValido(c.WorkspaceID) {
+	if err := lerCorpo(r, &c); err != nil || !tokenOpcionalValido(c.Token) || !idClickUpValido(c.WorkspaceID) {
 		recusarCorpo(w, err)
 		return
 	}
-	token := strings.TrimSpace(c.Token)
-	_, err := im.workspaceDoToken(r.Context(), token, c.WorkspaceID)
+	quem, _ := sessao.Ler(r.Context())
+	token, err := im.escolherToken(r.Context(), quem.TenantID, c.Token)
+	if err == nil {
+		_, err = im.workspaceDoToken(r.Context(), token.texto, c.WorkspaceID)
+	}
 	var es []clickup.Espaco
 	if err == nil {
-		es, err = im.espacosDoToken(r.Context(), token, c.WorkspaceID)
+		es, err = im.espacosDoToken(r.Context(), token.texto, c.WorkspaceID)
 	}
 	if err != nil {
 		falharImportacao(w, r, "espaços do ClickUp", err)
@@ -56,11 +59,11 @@ func (im Importacoes) espacosDoToken(ctx context.Context, token, workspaceID str
 }
 
 // conferirEspacos recusa o espaço escolhido que o token não vê; sem escolha não chama o ClickUp.
-func (im Importacoes) conferirEspacos(ctx context.Context, c corpoImportacao) error {
+func (im Importacoes) conferirEspacos(ctx context.Context, token string, c corpoImportacao) error {
 	if len(c.EspacoIDs) == 0 {
 		return nil
 	}
-	es, err := im.espacosDoToken(ctx, c.Token, c.WorkspaceID)
+	es, err := im.espacosDoToken(ctx, token, c.WorkspaceID)
 	if err != nil {
 		return err
 	}

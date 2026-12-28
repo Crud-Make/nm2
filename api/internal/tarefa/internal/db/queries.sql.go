@@ -604,6 +604,18 @@ func (q *Queries) ApagarComentarioPainel(ctx context.Context, arg ApagarComentar
 	return result.RowsAffected(), nil
 }
 
+const apagarConexaoClickUp = `-- name: ApagarConexaoClickUp :execrows
+DELETE FROM clickup_conexoes WHERE tenant_id = $1
+`
+
+func (q *Queries) ApagarConexaoClickUp(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarConexaoClickUp, tenantID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const apagarDependencia = `-- name: ApagarDependencia :execrows
 DELETE FROM tarefas_dependencias WHERE tenant_id = $1 AND tarefa_id = $2 AND espera_por_id = $3
 `
@@ -912,6 +924,19 @@ type ApagarTokenImportacaoParams struct {
 
 func (q *Queries) ApagarTokenImportacao(ctx context.Context, arg ApagarTokenImportacaoParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarTokenImportacao, arg.TenantID, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const apagarTokensImportacoes = `-- name: ApagarTokensImportacoes :execrows
+UPDATE importacoes SET token_cifrado = NULL, atualizada_em = now()
+WHERE tenant_id = $1 AND token_cifrado IS NOT NULL
+`
+
+func (q *Queries) ApagarTokensImportacoes(ctx context.Context, tenantID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, apagarTokensImportacoes, tenantID)
 	if err != nil {
 		return 0, err
 	}
@@ -1554,6 +1579,27 @@ func (q *Queries) BuscarComentario(ctx context.Context, arg BuscarComentarioPara
 		&i.CriadoEm,
 		&i.TarefaID,
 	)
+	return i, err
+}
+
+const buscarConexaoClickUp = `-- name: BuscarConexaoClickUp :one
+SELECT c.token_final, c.cadastrada_em, u.nome AS cadastrada_por
+FROM clickup_conexoes c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.cadastrada_por
+WHERE c.tenant_id = $1
+`
+
+type BuscarConexaoClickUpRow struct {
+	TokenFinal    string
+	CadastradaEm  pgtype.Timestamptz
+	CadastradaPor pgtype.Text
+}
+
+// Spec 102, cenário 12. Para a tela: o token nunca sai, só os 4 últimos caracteres.
+func (q *Queries) BuscarConexaoClickUp(ctx context.Context, tenantID pgtype.UUID) (BuscarConexaoClickUpRow, error) {
+	row := q.db.QueryRow(ctx, buscarConexaoClickUp, tenantID)
+	var i BuscarConexaoClickUpRow
+	err := row.Scan(&i.TokenFinal, &i.CadastradaEm, &i.CadastradaPor)
 	return i, err
 }
 
@@ -6366,6 +6412,31 @@ type GravarChaveDaSprintParams struct {
 // Não troca a chave de outra (o número repetido devolve a sprint já criada). Mesma chave em outra sprint: 23505.
 func (q *Queries) GravarChaveDaSprint(ctx context.Context, arg GravarChaveDaSprintParams) error {
 	_, err := q.db.Exec(ctx, gravarChaveDaSprint, arg.SprintChave, arg.TenantID, arg.ID)
+	return err
+}
+
+const gravarConexaoClickUp = `-- name: GravarConexaoClickUp :exec
+INSERT INTO clickup_conexoes (tenant_id, token_cifrado, token_final, cadastrada_por)
+VALUES ($1, $2, $3, $4)
+ON CONFLICT (tenant_id) DO UPDATE
+    SET token_cifrado = excluded.token_cifrado, token_final = excluded.token_final,
+        cadastrada_por = excluded.cadastrada_por, cadastrada_em = now()
+`
+
+type GravarConexaoClickUpParams struct {
+	TenantID      pgtype.UUID
+	TokenCifrado  []byte
+	TokenFinal    string
+	CadastradaPor pgtype.UUID
+}
+
+func (q *Queries) GravarConexaoClickUp(ctx context.Context, arg GravarConexaoClickUpParams) error {
+	_, err := q.db.Exec(ctx, gravarConexaoClickUp,
+		arg.TenantID,
+		arg.TokenCifrado,
+		arg.TokenFinal,
+		arg.CadastradaPor,
+	)
 	return err
 }
 
@@ -12306,6 +12377,22 @@ func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64
 	return result.RowsAffected(), nil
 }
 
+const tokenDaConexaoClickUp = `-- name: TokenDaConexaoClickUp :one
+SELECT token_cifrado, cadastrada_em FROM clickup_conexoes WHERE tenant_id = $1
+`
+
+type TokenDaConexaoClickUpRow struct {
+	TokenCifrado []byte
+	CadastradaEm pgtype.Timestamptz
+}
+
+func (q *Queries) TokenDaConexaoClickUp(ctx context.Context, tenantID pgtype.UUID) (TokenDaConexaoClickUpRow, error) {
+	row := q.db.QueryRow(ctx, tokenDaConexaoClickUp, tenantID)
+	var i TokenDaConexaoClickUpRow
+	err := row.Scan(&i.TokenCifrado, &i.CadastradaEm)
+	return i, err
+}
+
 const totaisDeTempo = `-- name: TotaisDeTempo :one
 WITH RECURSIVE arvore AS (
     SELECT t.id, t.estimativa_min, 1 AS nivel FROM tarefas t WHERE t.tenant_id = $2 AND t.id = $1
@@ -12635,6 +12722,18 @@ func (q *Queries) TravarTarefa(ctx context.Context, arg TravarTarefaParams) (Tar
 		&i.ArquivadaEm,
 	)
 	return i, err
+}
+
+const travarTokenDaConexaoClickUp = `-- name: TravarTokenDaConexaoClickUp :one
+SELECT token_cifrado FROM clickup_conexoes WHERE tenant_id = $1 FOR SHARE
+`
+
+// Para copiar o token para a importação: segura a remoção até o commit, que então vê a importação ativa (409).
+func (q *Queries) TravarTokenDaConexaoClickUp(ctx context.Context, tenantID pgtype.UUID) ([]byte, error) {
+	row := q.db.QueryRow(ctx, travarTokenDaConexaoClickUp, tenantID)
+	var token_cifrado []byte
+	err := row.Scan(&token_cifrado)
+	return token_cifrado, err
 }
 
 const trocarDonosMeta = `-- name: TrocarDonosMeta :exec
