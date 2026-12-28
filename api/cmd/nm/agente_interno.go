@@ -59,7 +59,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo),
 		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo).ComPasta(pastaDoCliente{pool: pool, base: m.base}),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
-		Processos:     processosComRedigir(cfg, pool, usuarios, m),
+		Processos:     processosComRedigir(cfg, pool, m),
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
@@ -240,13 +240,10 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase,
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
 func novoDatajud(config.Config) agctl.Datajud { return nil }
 
-// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), com o aviso na
-// conversa, e as ferramentas de cálculo (spec 094).
-func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, usuarios *usuario.Modulo, m modulos) *processos.Equipe {
-	return processos.NovaEquipe(pool, m.modelo).ComRedigir(montarIAJuridica(cfg, pool, usuarios.Nomes, m),
-		func(ctx context.Context, quem sessao.Identidade, texto string) error {
-			return chat.AvisarComoCaco(ctx, pool, usuarios.Nomes, quem, texto, pgtype.UUID{})
-		}).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
+// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090) e as ferramentas de
+// cálculo (spec 094).
+func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, m modulos) *processos.Equipe {
+	return processos.NovaEquipe(pool, m.modelo).ComRedigir().ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
 }
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.
@@ -255,7 +252,5 @@ func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.
 	if err != nil {
 		return a
 	}
-	return a.ComDrive(d).ComLeitura(leitorSemCorrecaoPrivada{d, pool}).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
-		return chat.AvisarComoCaco(ctx, pool, usuario.New(pool).Nomes, quem, texto, pgtype.UUID{})
-	})
+	return a.ComDrive(d).ComLeitura(leitorSemCorrecaoPrivada{d, pool}).ComImportarPasta(pool)
 }
