@@ -65,4 +65,5 @@ oficio|outro; backfill pelo `tipo`), `tipo_documento text`, `area text`, `origem
 
 - **Tipo:** Embedded AI Agent (o Caco embutido na tela) + ferramenta `redigir_documento` para o Caco do chat.
 - Não pode protocolar, enviar ao cliente nem apagar documento.
+- Pedido no chat, o documento sai de um job (fila `demorada`): um por pessoa de cada vez, atravessa o reinício do servidor com um rascunho e um aviso só; falha da IA, teto do mês e pedido inválido avisam na hora e não repetem.
 - **Teste:** redigir grava rascunho com autor, categoria e origem `caco`; prompt leva os dados do cliente.

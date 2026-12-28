@@ -13,6 +13,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -45,6 +46,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	ligarMinutas(cfg, workers, pool, m)
 	refragmentar := ligarConhecimento(workers, m.base)
 	ligarRecrutamento(workers, pool, e, m)
+	ligarDemorada(cfg, workers, pool, m)
 	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
 	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers, m.base, e.midias)
 	if err != nil {
@@ -62,7 +64,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	periodicos = append(periodicos, ligarCaco(cfg, workers, pool, m))
 	periodicos = append(periodicos, ligarCacoDocumentos(cfg, workers, pool, m, e.midias), ligarCacoAvisos(workers, pool), ligarBomDia(cfg, workers, pool, m))
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
+		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}, equipe.FilaDemorada: {MaxWorkers: 3}},
 		Workers:      workers,
 		PeriodicJobs: periodicos,
 		// O padrão do River (1 min) é menor que uma chamada ao modelo e cortava revisão de peça, prazos e a rodada do Caco.

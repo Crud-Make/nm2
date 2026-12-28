@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -132,7 +133,7 @@ var semCredencial = conhecimento.MascararCredenciais
 
 // Agente busca no acervo e conversa pelo modelo.
 type Agente struct {
-	pasta       *importacao // nil: sem importar_pasta_drive
+	pasta       *pgxpool.Pool // nil: sem importar_pasta_drive
 	buscar      Buscar
 	modelo      ia.Modelo
 	drive       Drive           // nil: escritório sem o módulo do Drive
@@ -294,7 +295,7 @@ func (a *Agente) chamarDoDrive(ctx context.Context, c ia.Chamada, p equipe.Pedid
 	case a.leitor != nil && c.Nome == AuditarPastaDrive.Nome:
 		r, ok = a.chamarAuditoria(ctx, c, p)
 	case a.pasta != nil && c.Nome == ImportarPastaDrive.Nome:
-		r, ok = a.pasta.chamar(ctx, c, p), true
+		r, ok = a.chamarImportarPasta(ctx, c, p), true
 	default:
 		return a.chamarConferencia(ctx, c, p)
 	}
