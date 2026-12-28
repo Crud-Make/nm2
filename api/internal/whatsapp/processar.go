@@ -96,7 +96,7 @@ func registrarMensagem(ctx context.Context, pool *pgxpool.Pool, fila *river.Clie
 	}
 	return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
 		contatoID, err := contato.Garantir(ctx, tx, contato.Dados{
-			TenantID: w.TenantID, Canal: canal, IDExterno: m.From, Nome: nomeDe(contatos, m.From),
+			TenantID: w.TenantID, Canal: canal, IDExterno: m.From, Nome: nomeDe(contatos, m.From), DaMeta: true,
 		})
 		if err != nil {
 			return err

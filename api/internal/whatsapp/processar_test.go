@@ -177,3 +177,21 @@ func TestProcessar_DoisNumerosSaoDuasConversas(t *testing.T) {
 		t.Errorf("mensagens por número = %d e %d, quero 1 e 1", n1, n2)
 	}
 }
+
+// Spec 011, item 4a: o lead do formulário (com o 9) que escreve é o mesmo contato, agora com o número que a Meta informou.
+func TestProcessar_LeadDoFormularioEOMesmoContato(t *testing.T) {
+	c := novoCenario(t)
+	_, err := c.pool.Exec(t.Context(), `INSERT INTO contatos (tenant_id, canal, id_externo, nome)
+		SELECT tenant_id, 'whatsapp', '5571987654321', 'Ana' FROM canais_whatsapp WHERE phone_number_id = $1`, c.numero)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.processarCorpo(t, corpoMeta(t, valorMensagem(c.numero, msg{waID: "557187654321", wamid: "wamid.1", ts: 1000, texto: "Olá"})))
+	quero := estado{contatos: 1, conversas: 1, mensagens: 1, naoLidas: 1, previa: "Olá", ultima: 1000}
+	if obtido := c.estadoDe(t, "557187654321"); obtido != quero {
+		t.Errorf("estado = %+v, quero %+v", obtido, quero)
+	}
+	if obtido := c.estadoDe(t, "5571987654321"); obtido.contatos != 0 {
+		t.Errorf("sobrou o contato com o 9: %+v", obtido)
+	}
+}
