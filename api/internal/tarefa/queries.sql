@@ -3935,10 +3935,39 @@ ORDER BY t.criada_em, t.id;
 
 -- Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
 
+-- name: TarefasForaDaRodada :many
+-- As que a fase vinculos não toca (spec 100, item 1): a bloqueada nesta rodada (importacoes_bloqueios), por ela mesma, pela
+-- lista, pela pasta ou pelo espaço, com tudo que está abaixo dela; e a de espaço que não foi escolhido (vazio = todos).
+WITH RECURSIVE bloqueados AS (
+    SELECT m.id_interno AS id
+    FROM importacoes_bloqueios b
+    JOIN importacoes_mapa m ON m.tenant_id = b.tenant_id AND m.fonte = 'clickup' AND m.tipo = b.tipo
+        AND m.id_externo = b.id_externo
+    WHERE b.tenant_id = @tenant_id AND b.importacao_id = @importacao_id
+), fora AS (
+    SELECT t.id
+    FROM tarefas t
+    LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+    WHERE t.tenant_id = @tenant_id
+      AND (t.id IN (SELECT id FROM bloqueados) OR l.id IN (SELECT id FROM bloqueados)
+           OR l.pasta_id IN (SELECT id FROM bloqueados) OR l.espaco_id IN (SELECT id FROM bloqueados))
+    UNION
+    SELECT s.id FROM tarefas s JOIN fora ON s.tarefa_pai_id = fora.id WHERE s.tenant_id = @tenant_id
+)
+SELECT id FROM fora
+UNION
+SELECT t.id
+FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE t.tenant_id = @tenant_id AND cardinality(@espaco_ids::text[]) > 0
+  AND NOT EXISTS (SELECT 1 FROM importacoes_mapa m
+                  WHERE m.tenant_id = t.tenant_id AND m.fonte = 'clickup' AND m.tipo = 'espaco'
+                    AND m.id_interno = l.espaco_id AND m.id_externo = ANY(@espaco_ids::text[]));
+
 -- name: TarefasParaVincular :many
--- As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
--- o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
--- privada: de espaço privado (055-A1), não cria pasta com o nome dela nem vai à memória.
+-- As tarefas do mapa do escritório (todas as importações, não só esta), menos as de TarefasForaDaRodada, na ordem do id
+-- externo depois do cursor, com o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de
+-- texto preenchidos. privada: de espaço privado (055-A1), não cria pasta com o nome dela nem vai à memória.
 SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
        t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
        coalesce(e.privado, false)::boolean AS privada,
@@ -3956,8 +3985,20 @@ LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
 LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
 WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > @depois::text
+  AND (t.id = ANY(@fora::uuid[])) IS NOT TRUE
 ORDER BY m.id_externo
 LIMIT @limite;
+
+-- name: ContarAnexosRetidos :one
+-- Os anexos das tarefas da rodada já ligadas a um cliente que não foram à pasta dele porque o espaço da tarefa é fechado no
+-- NM (spec 100, parte E).
+SELECT count(*)
+FROM importacoes_mapa m
+JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno AND t.cliente_id IS NOT NULL
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+JOIN tarefas_anexos a ON a.tenant_id = t.tenant_id AND a.tarefa_id = t.id
+WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND (t.id = ANY(@fora::uuid[])) IS NOT TRUE;
 
 -- name: ClienteDaTarefa :one
 SELECT cliente_id FROM tarefas WHERE tenant_id = @tenant_id AND id = @id;
@@ -3969,7 +4010,7 @@ WHERE tenant_id = @tenant_id AND id = @id AND cliente_id IS NULL;
 
 -- name: LigarSubtarefasAoCliente :many
 -- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15), menos
--- a de espaço privado que quem liga não vê. A importação liga todas (ve_privado).
+-- a de espaço privado que quem liga não vê. A importação liga todas (ve_privado), menos as de TarefasForaDaRodada.
 WITH RECURSIVE sub AS (
     SELECT s.id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.tarefa_pai_id = @tarefa_id
     UNION
@@ -3978,6 +4019,7 @@ WITH RECURSIVE sub AS (
 UPDATE tarefas AS t SET cliente_id = @cliente_id, atualizada_em = now()
 FROM sub
 WHERE t.tenant_id = @tenant_id AND t.id = sub.id AND t.cliente_id IS NULL
+  AND (t.id = ANY(@fora::uuid[])) IS NOT TRUE
   AND (t.lista_id IS NULL OR @ve_privado::boolean
        OR NOT EXISTS (SELECT 1 FROM listas l
                       JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -4009,7 +4051,7 @@ WHERE t.tenant_id = @tenant_id AND t.id = arvore.id AND t.cliente_id = @cliente_
 -- name: AnexosDasTarefas :many
 -- Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente. privada: a tarefa
 -- é de espaço privado, e a pasta, que toda a equipe abre, não recebe o anexo.
-SELECT a.tarefa_id, a.midia_id, a.nome,
+SELECT a.midia_id, a.nome,
        EXISTS (SELECT 1 FROM tarefas t
                JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
                JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id

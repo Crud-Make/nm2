@@ -22,9 +22,11 @@ type pastaFalsa struct {
 	naPasta      map[pgtype.UUID]bool // midia → já anexada (o índice por hash na controladoria)
 	memorias     int
 	criar        []string // nomes das pastas pedidas
+	vistos       []string // todo nome de tarefa que chegou à porta
 }
 
 func (p *pastaFalsa) Identificar(_ context.Context, _ pgtype.UUID, c CandidatoPasta) (IdentificacaoPasta, error) {
+	p.vistos = append(p.vistos, c.NomeTarefa)
 	switch {
 	case strings.Contains(strings.Join(c.Textos, " "), "Silva"):
 		return IdentificacaoPasta{ClienteID: p.silva, Regra: regraDocumento}, nil
@@ -54,17 +56,18 @@ func (p *pastaFalsa) Autorizado(_ context.Context, _, c pgtype.UUID) (bool, erro
 	return p.autorizados[c], nil
 }
 
-func (p *pastaFalsa) Memorizar(context.Context, pgtype.UUID, AutorPasta, MemoriaDaPasta) error {
+func (p *pastaFalsa) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPasta, m MemoriaDaPasta) error {
 	p.memorias++
+	p.vistos = append(p.vistos, m.Nome)
 	return nil
 }
 
-func novaPastaFalsa(t *testing.T, c cenarioImportacao) *pastaFalsa {
+func novaPastaFalsa(t *testing.T, tenant pgtype.UUID) *pastaFalsa {
 	t.Helper()
 	p := &pastaFalsa{autorizados: map[pgtype.UUID]bool{}, naPasta: map[pgtype.UUID]bool{}}
 	pool := testebanco.Pool(t)
 	for _, alvo := range []*pgtype.UUID{&p.silva, &p.outro} {
-		if err := pool.QueryRow(t.Context(), `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente Teste') RETURNING id`, c.tenant).Scan(alvo); err != nil {
+		if err := pool.QueryRow(t.Context(), `INSERT INTO clientes (tenant_id, nome) VALUES ($1, 'Cliente Teste') RETURNING id`, tenant).Scan(alvo); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -76,7 +79,7 @@ func TestVinculosLigaHerdaENaoLigaHomonimo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoCenarioImportacao(t, pool, clickupteste.Novo(t))
 	importarTudo(t, c.execucao(pool))
-	p := novaPastaFalsa(t, c)
+	p := novaPastaFalsa(t, c.tenant)
 	e := c.execucao(pool)
 	e.pasta = p
 	rodarFase(t, e, faseVinculos, importarVinculos)
@@ -114,7 +117,7 @@ func TestVincularAPastaRecusaOutroClienteESemAutorizacao(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoCenarioImportacao(t, pool, clickupteste.Novo(t))
 	importarTudo(t, c.execucao(pool))
-	p := novaPastaFalsa(t, c)
+	p := novaPastaFalsa(t, c.tenant)
 	quem := sessao.Identidade{TenantID: c.tenant, UsuarioID: c.usuario, Papel: sessao.Atendente}
 	t3 := tarefaDoClickUp(t, pool, c.tenant, "t3").ID
 
