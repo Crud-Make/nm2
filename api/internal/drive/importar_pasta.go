@@ -37,6 +37,7 @@ type ResultadoPasta struct {
 	Encontrados, Importados, JaTinha, Pulados int
 	Subpastas                                 []string       // nomes das subpastas percorridas (atalhos incluídos)
 	PorTipo                                   map[string]int // arquivos por mimeType
+	Vistos                                    []string       // ids dos arquivos, o do alvo no atalho (apagados.go)
 }
 
 // ImportarPasta importa a pasta pastaID e as subpastas, ignorando o cursor: entra também o que é antigo ou só
@@ -114,6 +115,7 @@ func (m *Modulo) percorrer(ctx context.Context, quem sessao.Identidade, p *gdriv
 					continue
 				}
 				r.PorTipo[a.Mime]++
+				r.Vistos = append(r.Vistos, a.ID)
 				if r.Encontrados >= pastaMaximo {
 					break
 				}

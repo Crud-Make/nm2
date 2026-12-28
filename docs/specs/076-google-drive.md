@@ -8,6 +8,7 @@ O admin conecta o Drive (OAuth do Google, escopo `drive.readonly`). A cada 5 min
 alterados para a base de conhecimento, com o nome `Drive · <pasta/sub/arquivo>` (até 120 caracteres, cortado no começo).
 Mesmo padrão do Gmail (spec 067). Fora: escrever no Drive, Drives compartilhados.
 **Desde 26/12/2026** só entram as pastas escolhidas (spec 089, item 4); sem pasta escolhida, nada é importado e a leitura por cursor saiu.
+**Desde 28/12/2026** o que é apagado do Drive sai da base (regra abaixo).
 
 ## Valor e medição
 Elimina subir arquivo por arquivo na base: o que o escritório guarda no Drive vira memória sozinho.
@@ -30,12 +31,25 @@ Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (os do Gmail) e `GOOGLE_DRIVE_ME
 - Acima de 20 MB ou tipo que a base recusa (Word, Excel, zip...): registrado como pulado, não tenta de novo até mudar.
 - Mesma versão (id + modifiedTime) nunca duplica; versão nova arquiva a fonte anterior e envia de novo.
 - A fonte é assinada pelo admin mais antigo do escritório.
+- **Apagado do Drive (28/12/2026):** só ao fim de uma rodada completa (todas as pastas escolhidas até o fim, sem erro, sem
+  parar no tempo nem no limite), os importados que não apareceram são conferidos um a um no Google, até 200 por rodada,
+  sorteados. A fonte é arquivada (reversível) quando ele diz que o arquivo está na lixeira ou não existe. Nada sai se alguma
+  pasta escolhida não estiver visível para a conta, porque 404 também é falta de acesso, nem com qualquer outro erro do
+  Google: fica para a próxima. O que só mudou de pasta fica, e a fonte que outro arquivo também usa também.
+- A linha do apagado guarda o motivo `apagado do Drive`, a data `epoch` e a fonte arquivada: restaurado numa pasta escolhida, o
+  arquivo volta sozinho com as mesmas marcas de acesso.
+- A fonte que a pessoa arquiva pela tela (spec 022) só volta se o arquivo mudar no Drive.
 
 ## Critérios de aceitação
 1. Dado o Drive conectado, quando um PDF novo entra, então em até 5 min ele está na base como `Drive · pasta/arquivo.pdf`.
 2. Dado o arquivo já importado e sem mudança, quando o job roda, então nada novo entra (teste `TestPrecisaSoNovoOuAlterado`).
 3. Dado um arquivo de 25 MB ou um formulário do Google, então ele é pulado (teste `TestImportavel`).
 4. Dado o token revogado, então o card mostra `erro: reconectar` e a importação para.
+5. Dado um arquivo importado que foi para a lixeira ou foi apagado, quando a rodada termina, então ele sai da base
+   (teste `TestRodadaTiraDaBaseOApagadoDoDrive`); com pasta sem acesso, erro do Google ou rodada parada no meio, nada sai
+   (teste `TestRodadaNaDuvidaNaoTiraNada`).
+6. Dado o arquivo restaurado da lixeira, então ele volta (teste `TestRestauradoDaLixeiraVoltaComAsMarcas`); arquivado pela
+   pessoa, só volta se mudar (teste `TestArquivadoPelaPessoaSoVoltaSeMudarNoDrive`).
 
 ## Cenários de falha
 - Google fora do ar ou timeout: a rodada para no arquivo que falhou; o cursor só avança no que entrou.
