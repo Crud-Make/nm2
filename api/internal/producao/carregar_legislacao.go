@@ -27,7 +27,7 @@ const (
 	minTextoArtigo       = 40    // "Art. 1º" solto no índice da lei não é artigo
 	prazoDaFonte         = 60 * time.Second
 	maximoDaFonte        = int64(32 << 20)
-	userAgentDaCarga     = "NM2-Fundamentacao/1.0"
+	userAgentDaCarga     = "Mozilla/5.0 (compatible; NM2-Fundamentacao/1.0)" // sem o Mozilla/5.0 o Planalto derruba a conexão
 	hostDaFonte          = "www.planalto.gov.br"
 	maxRedirecionamentos = 10
 )

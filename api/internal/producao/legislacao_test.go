@@ -225,8 +225,12 @@ func TestPerguntar_NoMaximoOitoArtigos(t *testing.T) {
 
 type transporteContado struct{ pedidos int }
 
-func (c *transporteContado) RoundTrip(*http.Request) (*http.Response, error) {
+// RoundTrip recusa como o Planalto: derruba a conexão de quem não se apresenta com Mozilla/5.0.
+func (c *transporteContado) RoundTrip(r *http.Request) (*http.Response, error) {
 	c.pedidos++
+	if !strings.HasPrefix(r.UserAgent(), "Mozilla/5.0 (") {
+		return nil, errors.New("connection reset by peer")
+	}
 	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(paginaDaLei))}, nil
 }
 
