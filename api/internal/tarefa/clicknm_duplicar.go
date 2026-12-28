@@ -46,7 +46,7 @@ func DuplicarTarefa(ctx context.Context, b Transacional, quem sessao.Identidade,
 	if err != nil {
 		return Tarefa{}, err
 	}
-	return Ver(ctx, b, quem.TenantID, nova)
+	return verComo(ctx, b, quem, nova)
 }
 
 // nomeDaCopia acrescenta o sufixo sem passar dos 500 caracteres do nome.

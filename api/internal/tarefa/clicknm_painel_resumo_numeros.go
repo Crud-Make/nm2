@@ -52,6 +52,12 @@ func cardAtrasadas() CardPainel {
 		Ordenar: []OrdenacaoVisualizacao{{Campo: "prazo", Direcao: "asc"}}}
 }
 
+// lidoPorQuemNaoVe: o resumo é um por painel, e só o do escritório (sem nó) junta espaços que nem todo leitor vê. O de um
+// nó só tem tarefas do espaço dele, que o leitor já vê para abrir o painel, e o privado só o criador lê.
+func lidoPorQuemNaoVe(v db.Visualizaco) bool {
+	return !v.Privada && !v.EspacoID.Valid && !v.PastaID.Valid && !v.ListaID.Valid
+}
+
 // numerosDoPainel consulta os cards do modelo simples numa transação de leitura com statement_timeout de 5 s.
 func numerosDoPainel(ctx context.Context, b Transacional, quem sessao.Identidade, v db.Visualizaco) (numerosPainel, error) {
 	var cfg ConfigVisualizacao
@@ -65,7 +71,8 @@ func numerosDoPainel(ctx context.Context, b Transacional, quem sessao.Identidade
 			return err
 		}
 		consultar := func(c CardPainel) (DadosCard, error) {
-			return ConsultarCardNaTx(ctx, tx, quem, PedidoCard{No: donoDaLinha(v), FiltroGlobal: cfg.FiltroGlobal, Card: c})
+			return ConsultarCardNaTx(ctx, tx, quem, PedidoCard{No: donoDaLinha(v), FiltroGlobal: cfg.FiltroGlobal, Card: c,
+				semPrivado: lidoPorQuemNaoVe(v)})
 		}
 		for _, c := range ModeloSimplesPainel() {
 			if c.Tipo == cardResumoIA || (c.Tipo == cardLista && c.Filtro == nil) {

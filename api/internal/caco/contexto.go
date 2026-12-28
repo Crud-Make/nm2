@@ -7,6 +7,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // MaxPorSecao corta cada seção do contexto para o texto do modelo ficar curto (spec 078).
@@ -16,7 +18,7 @@ const MaxPorSecao = 15
 // Emails pode ser nil (Gmail desligado) e devolve nil, nil quando o tenant não conectou.
 type Fontes struct {
 	Prazos     func(ctx context.Context, tenant pgtype.UUID, ate time.Time) ([]string, error)
-	Atrasadas  func(ctx context.Context, tenant pgtype.UUID) ([]string, error)
+	Atrasadas  func(ctx context.Context, quem sessao.Identidade) ([]string, error)
 	Reunioes   func(ctx context.Context, tenant pgtype.UUID, de, ate time.Time) ([]string, error)
 	Pendencias func(ctx context.Context, tenant pgtype.UUID) ([]string, error)
 	Emails     func(ctx context.Context, tenant pgtype.UUID, desde time.Time) ([]string, error)
@@ -41,7 +43,7 @@ func (f Fontes) Contexto(ctx context.Context, a Alvo, agora time.Time) (string, 
 		ler    func() ([]string, error)
 	}{
 		{"Prazos dos próximos 3 dias", func() ([]string, error) { return f.Prazos(ctx, a.Tenant, ini.AddDate(0, 0, 4)) }},
-		{"Tarefas atrasadas", func() ([]string, error) { return f.Atrasadas(ctx, a.Tenant) }},
+		{"Tarefas atrasadas", func() ([]string, error) { return f.Atrasadas(ctx, a.Leitor()) }},
 		{"Reuniões de hoje", func() ([]string, error) { return f.Reunioes(ctx, a.Tenant, ini, ini.AddDate(0, 0, 1)) }},
 		{"Pendências abertas das pastas", func() ([]string, error) { return f.Pendencias(ctx, a.Tenant) }},
 		{"E-mails não lidos desde a última rodada", func() ([]string, error) {

@@ -13,6 +13,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Intervalo é de quanto em quanto a rodada roda (spec 078).
@@ -31,10 +32,20 @@ func RodadaPeriodica() *river.PeriodicJob {
 	}, nil)
 }
 
-// Alvo é um tenant com o Caco ligado e dentro do horário, e quem recebe os avisos (responsável ou admin).
+// Alvo é um tenant com o Caco ligado e dentro do horário, e quem recebe os avisos (responsável ou admin). Na voz, o
+// Responsavel é quem fala e Papel o dele; sem Papel é a rodada, que não lê em nome de ninguém.
 type Alvo struct {
 	Tenant      pgtype.UUID
 	Responsavel pgtype.UUID
+	Papel       sessao.Papel
+}
+
+// Leitor é com que acesso o Caco lê as tarefas: o de quem fala ou, na rodada, o de ninguém (sem espaço privado).
+func (a Alvo) Leitor() sessao.Identidade {
+	if a.Papel == "" {
+		return sessao.Identidade{TenantID: a.Tenant}
+	}
+	return sessao.Identidade{TenantID: a.Tenant, UsuarioID: a.Responsavel, Papel: a.Papel}
 }
 
 // Acao é o que o Caco decidiu fazer; Chave (tipo:alvo:dia) impede repetir no mesmo dia.

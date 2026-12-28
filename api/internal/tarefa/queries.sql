@@ -188,7 +188,7 @@ WHERE tenant_id = @tenant_id AND id = @id AND status = 'pendente'
 -- name: MarcarCobrancaFatal :many
 -- Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
 -- Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
--- atualizada_em fica: a cobrança não é "mexer" na tarefa.
+-- atualizada_em fica: a cobrança não é "mexer" na tarefa. privada: de espaço privado, o aviso sai sem nome nenhum.
 -- Spec 055-L1: arquivada e de status do grupo fechado não cobram (apagada não existe mais: o apagar é DELETE). Os
 -- responsáveis são o principal mais os da tarefas_responsaveis, o principal primeiro; o aviso da tarefa nomeia todos,
 -- então a marca do dia por tarefa já dá uma cobrança por pessoa por dia.
@@ -209,7 +209,10 @@ RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
            WHERE u.tenant_id = t.tenant_id
              AND (u.id = t.responsavel_id
                   OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
-                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis;
+                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis,
+          EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado)::boolean AS privada;
 
 -- name: MarcarEscalada :many
 -- Item 11: urgente que ninguém mexeu em 24 h avisa o admin, uma vez por dia.
@@ -218,7 +221,10 @@ WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <
   AND (t.escalada_em IS NULL OR t.escalada_em < @hoje::date)
   AND t.arquivada_em IS NULL
   AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
-RETURNING t.tenant_id, t.id, t.descricao;
+RETURNING t.tenant_id, t.id, t.descricao,
+          EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado)::boolean AS privada;
 
 -- Spec 049-B, item 12: concluídas no intervalo [de, ate) por quem concluiu.
 
@@ -242,7 +248,8 @@ WHERE tenant_id = sqlc.arg(tenant_id)
 ORDER BY criada_em DESC, id DESC;
 
 -- Spec 051-A, decisão 3: os números da agenda. As janelas [hoje_de, hoje_ate) e [semana_de, semana_ate) vêm do Go
--- no fuso de São Paulo. Atrasada: não concluída com prazo (ou, sem prazo, o início) já passado.
+-- no fuso de São Paulo. Atrasada: não concluída com prazo (ou, sem prazo, o início) já passado. Só conta o que a
+-- pessoa vê: a regra do espaço privado da ListarTarefas, aqui, na ProximaReuniao e na TarefasAtrasadas.
 
 -- name: NumerosDaAgenda :one
 SELECT
@@ -251,15 +258,45 @@ SELECT
     count(*) FILTER (WHERE tipo = 'reuniao' AND inicio >= sqlc.arg(semana_de)::timestamptz
                        AND inicio < sqlc.arg(semana_ate)::timestamptz) AS reunioes_semana,
     count(*) FILTER (WHERE status <> 'concluida' AND coalesce(prazo, inicio) < now()) AS atrasadas
-FROM tarefas
-WHERE tenant_id = sqlc.arg(tenant_id);
+FROM tarefas t
+WHERE t.tenant_id = sqlc.arg(tenant_id)
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)));
 
 -- name: ProximaReuniao :one
-SELECT id, descricao, inicio::timestamptz AS inicio
-FROM tarefas
-WHERE tenant_id = @tenant_id AND tipo = 'reuniao' AND status <> 'concluida' AND inicio >= now()
-ORDER BY inicio, id
+SELECT t.id, t.descricao, t.inicio::timestamptz AS inicio
+FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.tipo = 'reuniao' AND t.status <> 'concluida' AND t.inicio >= now()
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY t.inicio, t.id
 LIMIT 1;
+
+-- name: TarefasAtrasadas :many
+-- Situação do escritório do Caco (spec 078), a mais vencida primeiro; sem usuário e sem ve_privado (a rodada), só o
+-- que é aberto a todos.
+SELECT t.id, t.descricao, t.responsavel_id, coalesce(t.prazo, t.inicio)::timestamptz AS vencida
+FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.status <> 'concluida' AND t.arquivada_em IS NULL AND coalesce(t.prazo, t.inicio) < now()
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+ORDER BY coalesce(t.prazo, t.inicio)
+LIMIT @limite;
 
 -- Spec 055-A1 (ClickNM): espaços → pastas → listas, status por nó e templates. Todas filtram tenant_id.
 -- ordem é o índice fracionário (COLLATE "C"); a chave nova vem do Go, entre a anterior e a seguinte.
@@ -880,7 +917,8 @@ SELECT coalesce(max(ordem), '')::text AS ordem
 FROM tarefas
 WHERE tenant_id = @tenant_id AND lista_id = @lista_id AND status_id = @status_id;
 
--- Subtarefas (item 11): tarefa com tarefa_pai_id.
+-- Subtarefas (item 11): tarefa com tarefa_pai_id. A lista e a contagem só têm as filhas que a pessoa vê (regra do
+-- espaço privado da ListarTarefas).
 
 -- name: SubtarefasDiretas :many
 SELECT t.*, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
@@ -889,14 +927,28 @@ FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
 WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = @tarefa_pai_id
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
 ORDER BY t.ordem ASC NULLS LAST, t.criada_em, t.id;
 
 -- name: ContarSubtarefas :many
 -- Filhas diretas de cada pai: total e fechadas (status concluida).
-SELECT tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE status = 'concluida') AS fechadas
-FROM tarefas
-WHERE tenant_id = @tenant_id AND tarefa_pai_id = ANY(@tarefa_ids::uuid[])
-GROUP BY tarefa_pai_id;
+SELECT t.tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE t.status = 'concluida') AS fechadas
+FROM tarefas t
+WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = ANY(@tarefa_ids::uuid[])
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
+GROUP BY t.tarefa_pai_id;
 
 -- name: ProfundidadeTarefa :one
 -- Nível do nó: 1 = sem pai. O UNION descarta o nó repetido, então termina mesmo num laço.
@@ -1725,6 +1777,10 @@ ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
     SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
     WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
 RETURNING texto, gerado_em;
+
+-- name: ApagarResumoPainel :exec
+-- O painel privado foi aberto para a equipe: o resumo guardado podia citar tarefa de espaço privado.
+DELETE FROM paineis_resumos WHERE tenant_id = @tenant_id AND visualizacao_id = @visualizacao_id;
 
 -- Spec 055-I2 (discussão do painel): a conversa do card discussao, sem thread, reação nem anexo. Ler e comentar só em
 -- painel que a pessoa vê (como o resumo: privada de outra pessoa não volta); editar e apagar só pelo autor (autor_id no

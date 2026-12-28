@@ -108,7 +108,7 @@ func Editar(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade
 	if err != nil {
 		return Tarefa{}, err
 	}
-	return Ver(ctx, b, quem.TenantID, id)
+	return verComo(ctx, b, quem, id)
 }
 
 func editarHTTP(b Transacional, d Donos) http.HandlerFunc {

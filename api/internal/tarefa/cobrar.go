@@ -68,6 +68,9 @@ func Cobrar(ctx context.Context, pool *pgxpool.Pool, agora time.Time) error {
 	})
 }
 
+// corpoAvisoPrivada é neutro: a Central é do escritório inteiro e a tarefa é de espaço privado.
+const corpoAvisoPrivada = "Abra a tarefa para ver os detalhes."
+
 func avisosDaCobranca(fatais []db.MarcarCobrancaFatalRow, paradas []db.MarcarEscaladaRow) []aviso.Novo {
 	novos := make([]aviso.Novo, 0, len(fatais)+len(paradas))
 	for _, f := range fatais {
@@ -78,13 +81,21 @@ func avisosDaCobranca(fatais []db.MarcarCobrancaFatalRow, paradas []db.MarcarEsc
 		case f.ResponsavelNome != "":
 			quem = "Responsável: " + f.ResponsavelNome + "."
 		}
+		corpo := f.Descricao + " " + quem
+		if f.Privada {
+			corpo = corpoAvisoPrivada
+		}
 		novos = append(novos, aviso.Novo{TenantID: f.TenantID, Tipo: aviso.TarefaFatal, Gravidade: aviso.Critico,
 			RefTipo: "tarefa", RefID: f.ID, Titulo: "Tarefa com prazo em " + f.Prazo.Time.In(FusoSP).Format("02/01 às 15:04"),
-			Corpo: f.Descricao + " " + quem})
+			Corpo: corpo})
 	}
 	for _, p := range paradas {
+		corpo := p.Descricao
+		if p.Privada {
+			corpo = corpoAvisoPrivada
+		}
 		novos = append(novos, aviso.Novo{TenantID: p.TenantID, Tipo: aviso.TarefaParada, Gravidade: aviso.Critico,
-			RefTipo: "tarefa", RefID: p.ID, Titulo: "Tarefa urgente sem andamento há 24 horas", Corpo: p.Descricao})
+			RefTipo: "tarefa", RefID: p.ID, Titulo: "Tarefa urgente sem andamento há 24 horas", Corpo: corpo})
 	}
 	return novos
 }
