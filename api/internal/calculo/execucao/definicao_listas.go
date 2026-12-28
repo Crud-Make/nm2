@@ -69,7 +69,7 @@ func campoRemicoes() motor.Campo {
 				{Valor: remicaoLeitura, Rotulo: "Obras lidas (4 dias cada, até 12 por ano)", Fonte: "Res. CNJ 391/2021"},
 			}},
 			{Chave: "quantidade", Rotulo: "Quantidade", Tipo: campoInteiro, Obrigatorio: true, Minimo: "1"},
-			{Chave: "data", Rotulo: "Data do reconhecimento", Tipo: campoData,
-				Ajuda: "vazio: anterior a qualquer falta grave"},
+			{Chave: "data", Rotulo: "Data da remição", Tipo: campoData, Fonte: "LEP arts. 127 e 128",
+				Ajuda: "vazio: anterior a qualquer falta grave; com falta grave, use a data do trabalho ou estudo, não a da decisão"},
 		}}
 }

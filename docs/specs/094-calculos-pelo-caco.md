@@ -163,7 +163,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - 2ª progressão: 12/06/2030;
     - livramento: 24/06/2029;
     - término: 10/09/2035;
-    - com falta grave em 01/03/2028, nova data: 16/01/2030.
+    - com falta grave em 01/03/2028, nova data: 16/01/2030; a remição posterior à falta adianta essa data dia a dia (LEP art. 128).
     O Modo A só vira padrão depois que o método do SEEU for conferido na fonte (regra geral 6). Até lá o padrão é o Modo B (calendário, CP arts. 10 e 11), e o Modo A sai como conferência.
 31. **Percentual de progressão:** por condenação, na tabela datada de criminal.md §2.2. O motor testa cada versão vigente entre a data do fato e hoje e aplica, **inteira**, a mais benéfica (Tema 1.354; sem combinar trechos de leis diferentes). Na execução unificada, soma `floor(pct × pena)` por condenação.
 32. **Lei 15.402/2026** (versão V4: caput de 1/6 e incisos I a III):

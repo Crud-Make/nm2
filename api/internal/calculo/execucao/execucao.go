@@ -11,7 +11,7 @@ import (
 // Identificação do tipo no catálogo (spec 094, cenário 2).
 const (
 	tipoCalculo  = "criminal_execucao"
-	versaoRegras = "2026-12-20"
+	versaoRegras = "2026-12-28"
 )
 
 // situacaoDoTipo: o método de dias do SEEU não foi conferido na fonte (cenário 30), então o tipo sai em conferência.

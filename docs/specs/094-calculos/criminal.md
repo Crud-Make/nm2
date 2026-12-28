@@ -152,6 +152,7 @@ LEP 126 a 130 — conferido em 20/12/2026 (https://www.planalto.gov.br/ccivil_03
 | **Regime domiciliar** | não impede a remição (novo §9º) | LEP 126 §9º (Lei 15.402/2026) |
 | Falta grave | juiz pode revogar **até 1/3** do tempo remido; recontagem da data da infração | LEP 127 |
 | Efeito | tempo remido = pena cumprida para todos os efeitos | LEP 128 |
+| Remição posterior à falta grave | não se perde ("a perda dos dias remidos não pode alcançar os dias trabalhados após o cometimento da falta grave") e conta inteira como pena cumprida, na data do trabalho ou estudo, não na da decisão | LEP 127 e 128, relidos em 28/12/2026 (https://www.planalto.gov.br/ccivil_03/leis/l7210compilado.htm); STJ, REsp 1.517.936/RS, Informativo 571, lido em 28/12/2026 (https://scon.stj.jus.br/jurisprudencia/externo/informativo/?livre=@CNOT=015623) |
 
 Algoritmo: `rem_trab = floor(dias_trab/3)`; `rem_est = floor(horas/12)`; `rem_est += floor(rem_est_do_nivel/3)` se concluiu; `rem_leit = min(obras_12m,12)*4`; `rem_total = soma − perdas`. Frações sobram como crédito para o próximo cômputo [DEC: default carregar resto].
 
@@ -164,6 +165,7 @@ para cada condenação c: pct_c = menor percentual dentre versões aplicáveis (
 requisito_dias = Σ_c floor(pct_c × pena_base_c)          (Tema 1.354: soma por condenação)
 pena_base_c = pena total de c (1ª progressão) ou saldo remanescente de c (progressões seguintes)
 data_prevista = data_base + (requisito_dias − remição − detração_não_computada − 1) + dias_de_fuga
+remição até a data-base reduz a pena remanescente; a posterior a ela (falta grave ou progressão) abate o requisito, inteira, na data dela
 ```
 - **Data-base 1ª progressão**: data do início do cumprimento (prisão) — se houve prisão provisória, ela entra como detração.
 - **Progressões seguintes**: data-base = data em que o requisito anterior foi implementado (default) ou data da decisão [DEC]; percentual incide sobre a **pena remanescente** (total − cumprida). [FS — não conferido: é jurisprudência do STJ sem súmula nem tema localizado; a lei só fala em "pena remanescente" no caso de falta grave (LEP 112 §6º)]. Com várias condenações, não há regra legal de como repartir o remanescente (CP 76 só manda executar primeiro a mais grave) → [DEC].
