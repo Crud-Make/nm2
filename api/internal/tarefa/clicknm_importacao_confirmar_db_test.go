@@ -94,6 +94,36 @@ func TestRotaConfirmarImportacao(t *testing.T) {
 	confirmarComOCadastrado(t, ri, a, id)
 }
 
+// Specs 100 (item 7) e 102 (cenário 11): vale a caixa do Caco que a pessoa vê ao confirmar; sem corpo, a gravada.
+func TestRotaConfirmarImportacao_EscolhaDoCaco(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ri := novasRotasImportacao(t, sessoesFalsas{"gestor": gestorDe(novoEscritorio(t, pool))})
+	id := criarPelaRota(t, ri)
+	const marcada = `estado = 'aguardando', confirmada_em = NULL, previa = '{}', indexar_no_caco = true`
+	confirmar := func(corpo string, quero int) (indexa bool) {
+		t.Helper()
+		if st, c := ri.pedir(t, "gestor", http.MethodPost, baseImportacoes+"/"+id+"/confirmar", corpo); st != quero {
+			t.Fatalf("confirmar com %q = %d %s, quer %d", corpo, st, c, quero)
+		}
+		if err := pool.QueryRow(t.Context(), `SELECT indexar_no_caco FROM importacoes WHERE id = $1`, id).Scan(&indexa); err != nil {
+			t.Fatal(err)
+		}
+		return indexa
+	}
+	mudar(t, pool, id, marcada)
+	if !confirmar("", http.StatusAccepted) {
+		t.Fatal("sem corpo, mudou a escolha gravada")
+	}
+	mudar(t, pool, id, marcada)
+	confirmar(`{"outro": 1}`, http.StatusBadRequest)
+	if confirmar(`{"indexarNoCaco": false}`, http.StatusAccepted) {
+		t.Fatal("desmarcada ao confirmar, os dados ainda iriam para a memória do Caco")
+	}
+	if confirmar(`{"indexarNoCaco": true}`, http.StatusAccepted) {
+		t.Fatal("o clique repetido mudou a escolha da que já está gravando")
+	}
+}
+
 // confirmarComOCadastrado: sem o token guardado vale o cadastrado pelo administrador, que passa a ser o da importação.
 func confirmarComOCadastrado(t *testing.T, ri rotasImportacao, e escritorio, id string) {
 	t.Helper()

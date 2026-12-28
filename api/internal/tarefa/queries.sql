@@ -2109,6 +2109,7 @@ UPDATE importacoes SET
     estado        = 'na_fila',
     confirmada_em = now(),
     token_cifrado = coalesce(token_cifrado, sqlc.narg(token_cifrado)),
+    indexar_no_caco = coalesce(sqlc.narg(indexar_no_caco)::boolean, indexar_no_caco),
     cursor        = jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')),
     progresso     = '{}',
     relatorio     = NULL,
@@ -2129,9 +2130,11 @@ ON CONFLICT (tenant_id, importacao_id, tipo, id_externo) DO UPDATE
     SET motivo = excluded.motivo, tarefas = importacoes_bloqueios.tarefas + excluded.tarefas;
 
 -- name: ListarBloqueios :many
--- O nome do espaço vem do NM ou, antes de ele entrar, do que a prévia guardou no cursor; o do espaço bloqueado não sai.
+-- O nome do espaço vem do NM ou, antes de ele entrar, do que a prévia guardou no cursor; o do espaço bloqueado não sai,
+-- nem no item que está dentro dele (o Doc).
 SELECT b.tipo, b.id_externo, b.motivo, b.tarefas, i.workspace_id, count(*) OVER () AS total, b.espaco_externo,
-       (CASE WHEN b.tipo = 'espaco' THEN ''
+       (CASE WHEN EXISTS (SELECT 1 FROM importacoes_bloqueios x WHERE x.tenant_id = b.tenant_id AND x.importacao_id = b.importacao_id
+                                                                   AND x.tipo = 'espaco' AND x.id_externo = b.espaco_externo) THEN ''
              ELSE coalesce(e.nome, i.cursor->'nomes'->>b.espaco_externo, '') END)::text AS espaco
 FROM importacoes_bloqueios b
 JOIN importacoes i ON i.tenant_id = b.tenant_id AND i.id = b.importacao_id

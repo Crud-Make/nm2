@@ -75,8 +75,14 @@ func (r *relatorioImportacao) semCliente(t tarefaSemCliente) {
 // somarAnexosNaPasta soma os anexos novos que entraram numa pasta.
 func (r *relatorioImportacao) somarAnexosNaPasta(n int) { r.vinculos().AnexosNaPasta += n }
 
+// somarAnexosRetidos soma os anexos que ficaram só na tarefa, porque o espaço dela é fechado no NM.
+func (r *relatorioImportacao) somarAnexosRetidos(n int) { r.vinculos().AnexosRetidos += n }
+
 // somarDocNaPasta conta uma página de Doc que entrou na pasta de um cliente (fase docs).
 func (r *relatorioImportacao) somarDocNaPasta() { r.vinculos().DocsNaPasta++ }
 
 // somarDocSemCliente conta uma página de Doc guardada sem pasta (fase docs).
 func (r *relatorioImportacao) somarDocSemCliente() { r.vinculos().DocsSemCliente++ }
+
+// somarDocsRetidos soma os Docs que não foram guardados, porque o espaço deles é fechado no NM.
+func (r *relatorioImportacao) somarDocsRetidos(n int) { r.vinculos().DocsRetidos += n }

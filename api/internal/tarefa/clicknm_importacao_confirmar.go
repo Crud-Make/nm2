@@ -2,6 +2,8 @@ package tarefa
 
 import (
 	"context"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/jackc/pgx/v5"
@@ -13,14 +15,22 @@ import (
 
 var errNaoAguardando = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "A importação não está aguardando confirmação"}
 
-// confirmarHTTP aceita a prévia e põe a gravação na fila (202, spec 102, cenário 11).
+// confirmarHTTP aceita a prévia e põe a gravação na fila (202, spec 102, cenário 11). A escolha de levar à memória do Caco
+// é a da tela na hora de confirmar; sem corpo, a que estava gravada.
 func (im Importacoes) confirmarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := importacaoDoCaminho(w, r)
 	if !ok {
 		return
 	}
+	var c struct {
+		IndexarNoCaco *bool `json:"indexarNoCaco"`
+	}
+	if err := lerCorpo(r, &c); err != nil && !errors.Is(err, io.EOF) {
+		recusarCorpo(w, err)
+		return
+	}
 	quem, _ := sessao.Ler(r.Context())
-	imp, err := im.confirmar(r.Context(), quem.TenantID, id)
+	imp, err := im.confirmar(r.Context(), quem.TenantID, id, c.IndexarNoCaco)
 	if err != nil {
 		falharImportacao(w, r, "confirmar importação", err)
 		return
@@ -30,7 +40,7 @@ func (im Importacoes) confirmarHTTP(w http.ResponseWriter, r *http.Request) {
 
 // confirmar só sai de aguardando, com o token guardado ou, sem ele, o cadastrado; a já confirmada que ainda não acabou
 // volta como está (clique repetido).
-func (im Importacoes) confirmar(ctx context.Context, tenant, id pgtype.UUID) (Importacao, error) {
+func (im Importacoes) confirmar(ctx context.Context, tenant, id pgtype.UUID, indexar *bool) (Importacao, error) {
 	atual, err := buscarImportacao(ctx, im.Banco, tenant, id)
 	if err != nil || atual.gravando() {
 		return atual, err
@@ -49,7 +59,7 @@ func (im Importacoes) confirmar(ctx context.Context, tenant, id pgtype.UUID) (Im
 		}
 		cadastrado = &t
 	}
-	n, err := im.porParaGravar(ctx, tenant, id, cadastrado)
+	n, err := im.porParaGravar(ctx, tenant, id, cadastrado, indexar)
 	if err != nil {
 		return Importacao{}, err
 	}
@@ -69,9 +79,9 @@ func (i Importacao) gravando() bool {
 }
 
 // porParaGravar confirma e enfileira o job na mesma transação; 0 = mudou de estado ou perdeu o token no meio do caminho.
-func (im Importacoes) porParaGravar(ctx context.Context, tenant, id pgtype.UUID, cadastrado *tokenDoPedido) (n int64, err error) {
+func (im Importacoes) porParaGravar(ctx context.Context, tenant, id pgtype.UUID, cadastrado *tokenDoPedido, indexar *bool) (n int64, err error) {
 	err = pgx.BeginFunc(ctx, im.Banco, func(tx pgx.Tx) error {
-		p := db.ConfirmarImportacaoParams{TenantID: tenant, ID: id}
+		p := db.ConfirmarImportacaoParams{TenantID: tenant, ID: id, IndexarNoCaco: boolOpcional(indexar)}
 		if cadastrado != nil {
 			if p.TokenCifrado, err = im.cifradoParaGuardar(ctx, tx, tenant, *cadastrado); err != nil {
 				return err

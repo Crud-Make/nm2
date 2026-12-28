@@ -3223,26 +3223,33 @@ UPDATE importacoes SET
     estado        = 'na_fila',
     confirmada_em = now(),
     token_cifrado = coalesce(token_cifrado, $1),
+    indexar_no_caco = coalesce($2::boolean, indexar_no_caco),
     cursor        = jsonb_build_object('inteiras', coalesce(cursor->'inteiras', '[]')),
     progresso     = '{}',
     relatorio     = NULL,
     iniciada_em   = NULL,
     atualizada_em = now()
-WHERE tenant_id = $2 AND id = $3 AND estado = 'aguardando'
+WHERE tenant_id = $3 AND id = $4 AND estado = 'aguardando'
   AND coalesce(token_cifrado, $1) IS NOT NULL
 `
 
 type ConfirmarImportacaoParams struct {
-	TokenCifrado []byte
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
+	TokenCifrado  []byte
+	IndexarNoCaco pgtype.Bool
+	TenantID      pgtype.UUID
+	ID            pgtype.UUID
 }
 
 // Só a prévia pronta começa a gravar, do início e com as listas a ler inteiras; iniciada_em (o próximo marco) passa a ser
 // o começo da gravação. token_cifrado (o cadastrado) só entra se a importação está sem. 0 = não está aguardando ou
 // ficaria sem token. Outra ativa no tenant: 23505 (409).
 func (q *Queries) ConfirmarImportacao(ctx context.Context, arg ConfirmarImportacaoParams) (int64, error) {
-	result, err := q.db.Exec(ctx, confirmarImportacao, arg.TokenCifrado, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, confirmarImportacao,
+		arg.TokenCifrado,
+		arg.IndexarNoCaco,
+		arg.TenantID,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -9047,7 +9054,8 @@ func (q *Queries) ListaPorChave(ctx context.Context, arg ListaPorChaveParams) (L
 
 const listarBloqueios = `-- name: ListarBloqueios :many
 SELECT b.tipo, b.id_externo, b.motivo, b.tarefas, i.workspace_id, count(*) OVER () AS total, b.espaco_externo,
-       (CASE WHEN b.tipo = 'espaco' THEN ''
+       (CASE WHEN EXISTS (SELECT 1 FROM importacoes_bloqueios x WHERE x.tenant_id = b.tenant_id AND x.importacao_id = b.importacao_id
+                                                                   AND x.tipo = 'espaco' AND x.id_externo = b.espaco_externo) THEN ''
              ELSE coalesce(e.nome, i.cursor->'nomes'->>b.espaco_externo, '') END)::text AS espaco
 FROM importacoes_bloqueios b
 JOIN importacoes i ON i.tenant_id = b.tenant_id AND i.id = b.importacao_id
@@ -9075,7 +9083,8 @@ type ListarBloqueiosRow struct {
 	Espaco        string
 }
 
-// O nome do espaço vem do NM ou, antes de ele entrar, do que a prévia guardou no cursor; o do espaço bloqueado não sai.
+// O nome do espaço vem do NM ou, antes de ele entrar, do que a prévia guardou no cursor; o do espaço bloqueado não sai,
+// nem no item que está dentro dele (o Doc).
 func (q *Queries) ListarBloqueios(ctx context.Context, arg ListarBloqueiosParams) ([]ListarBloqueiosRow, error) {
 	rows, err := q.db.Query(ctx, listarBloqueios, arg.TenantID, arg.ImportacaoID)
 	if err != nil {
