@@ -2388,3 +2388,12 @@ Detalhes: `PONTO_DE_CONTROLE_NM_ONE_CACO_21-12-2026.md` (nesta pasta) e `PONTO_D
 A `main` recebeu a `0232_informes_prioridade` e a `0233_usuarios_avatar` depois da seção 31. Ao juntar a `main` de novo,
 as 7 migrations da 094 passaram de 0232–0238 para **0234–0240**, na mesma ordem e com o mesmo SQL; as da `main` ficaram
 intactas. As seções acima citam o número da época.
+
+## 28/12/2026 — Numeração vigente das migrations da 094: 0236–0242
+
+A `main` recebeu a `0235_resumo_painel_sem_privado`, e a 0234 ficou com o PR #749. Ao juntar a `main` de novo, as 7
+migrations da 094 passaram de 0234–0240 para **0236–0242**, na mesma ordem e com o mesmo SQL. As seções acima citam o
+número da época.
+
+No mesmo dia, o aviso de contagem com a chave desligada mudou de mecanismo (cenário 32 da spec): saiu o prefixo em toda
+resposta com "quantos" e ficou a frase no prompt do acervo. Desligada, o classificador não conhece `registros`.

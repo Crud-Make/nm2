@@ -3,6 +3,7 @@ package orquestrador
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 )
 
 // Eval do classificador da spec 094 (cenários 30 e 31), no padrão de legislacao_eval_test.go: as frases rotuladas
@@ -39,7 +41,7 @@ func errosDoClassificador(t *testing.T, m ia.Modelo) []string {
 	t.Helper()
 	var erradas []string
 	for _, f := range lerFrases(t) {
-		d, _, err := classificar(t.Context(), m, []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: f.Frase}})
+		d, _, err := classificar(t.Context(), m, []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: f.Frase}}, true)
 		if err != nil || d != f.Dominio {
 			erradas = append(erradas, f.Frase+" -> "+d)
 		}
@@ -88,39 +90,40 @@ func TestEvalClassificadorHarness(t *testing.T) {
 	}
 }
 
-// Spec 094, cenário 32: registros com a chave desligada (ou sem o agente) vai ao acervo, grava a recusa e a resposta
-// sai com o aviso fixo no início; ligada, segue para registros sem recusa.
-func TestEncaminhar_ChaveDesligadaVaiAoAcervoComAviso(t *testing.T) {
-	agenteQualquer := &agenteFixo{}
+// Spec 094, cenário 33: registros só existe com a chave ligada e o agente montado; chave ilegível vale desligada.
+func TestRegistrosLigado(t *testing.T) {
+	com := Agentes{Registros: &agenteFixo{}}
+	ilegivel := func(context.Context, pgtype.UUID) (bool, error) { return true, errors.New("banco fora") }
 	casos := []struct {
-		nome         string
-		n            *Interno
-		quer         string
-		indisponivel bool
+		nome string
+		n    *Interno
+		quer bool
 	}{
-		{"sem chave", &Interno{agentes: Agentes{Registros: agenteQualquer}}, dominioAcervo, true},
-		{"desligada", (&Interno{agentes: Agentes{Registros: agenteQualquer}}).ComConsultaEstruturada(ligadaFixa(false)), dominioAcervo, true},
-		{"sem agente", (&Interno{}).ComConsultaEstruturada(ligadaFixa(true)), dominioAcervo, true},
-		{"ligada", (&Interno{agentes: Agentes{Registros: agenteQualquer}}).ComConsultaEstruturada(ligadaFixa(true)), dominioRegistros, false},
+		{"sem chave", &Interno{agentes: com}, false},
+		{"desligada", (&Interno{agentes: com}).ComConsultaEstruturada(ligadaFixa(false)), false},
+		{"ilegível", (&Interno{agentes: com}).ComConsultaEstruturada(ilegivel), false},
+		{"sem agente", (&Interno{}).ComConsultaEstruturada(ligadaFixa(true)), false},
+		{"ligada", (&Interno{agentes: com}).ComConsultaEstruturada(ligadaFixa(true)), true},
 	}
 	for _, c := range casos {
-		var rs []equipe.Registro
-		ctx := equipe.ComRegistro(t.Context(), func(_ context.Context, r equipe.Registro) { rs = append(rs, r) })
-		d, ind := c.n.encaminhar(ctx, pgtype.UUID{}, dominioRegistros, "quantas tarefas?")
-		if d != c.quer || ind != c.indisponivel || (ind && (len(rs) != 1 || rs[0].Resultado != equipe.ResultadoRecusada ||
-			rs[0].Motivo != "consulta_estruturada_desligada")) || (!ind && len(rs) != 0) {
-			t.Errorf("%s: %s %v %+v", c.nome, d, ind, rs)
+		if l := c.n.registrosLigado(t.Context(), pgtype.UUID{}); l != c.quer {
+			t.Errorf("%s: %v", c.nome, l)
 		}
 	}
-	if d, ind := (&Interno{}).encaminhar(t.Context(), pgtype.UUID{}, dominioAcervo, "o que diz a tarefa c01?"); d != dominioAcervo || ind {
-		t.Fatal("outro domínio não muda")
-	}
-	s := comAvisoSe(true, dominioAcervo, saida{resultado: resultadoRespondeu, texto: "Nos trechos encontrados há 3 tarefas."})
-	if !strings.HasPrefix(s.texto, TextoContagemIndisponivel) || comAvisoSe(true, dominioAcervo, s).texto != s.texto {
-		t.Fatalf("aviso fixo no início, uma vez só: %q", s.texto)
-	}
-	if !strings.HasPrefix(TextoContagemIndisponivel, "A consulta estruturada está desativada: não posso dar contagem exata.") {
-		t.Fatal("texto fixo da spec mudou")
+}
+
+// Desligada, o classificador não conhece registros: nem no prompt, nem se o modelo responder assim mesmo.
+func TestClassificar_DesligadaNaoConheceRegistros(t *testing.T) {
+	conversa := []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "quantas tarefas do ClickUp por status?"}}
+	for _, ligada := range []bool{false, true} {
+		m := iateste.Novo(iateste.Texto(`{"dominio":"registros","confianca":0.9}`))
+		d, _, err := classificar(t.Context(), m, conversa, ligada)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if no := strings.Contains(m.Pedidos()[0].Estavel, dominioRegistros); no != ligada || (d == dominioRegistros) != ligada {
+			t.Errorf("ligada=%v: registros no prompt=%v, domínio %q", ligada, no, d)
+		}
 	}
 }
 

@@ -2,22 +2,19 @@ package acervo
 
 import "context"
 
-type chaveContagem struct{}
+type chaveConsulta struct{}
 
-// ComContagemIndisponivel marca o pedido de contagem que chegou ao acervo com a consulta estruturada desligada (spec
-// 094, cenário 32): o prompt ganha o lembrete; o aviso fixo no início da resposta é posto pelo Orquestrador.
-func ComContagemIndisponivel(ctx context.Context) context.Context {
-	return context.WithValue(ctx, chaveContagem{}, true)
+// ComConsultaEstruturada marca o pedido do escritório com a consulta estruturada ligada (spec 094, cenário 32): o
+// acervo passa a sugerir a ela a pergunta de contagem. Sem a marca, o prompt não cita a consulta.
+func ComConsultaEstruturada(ctx context.Context) context.Context {
+	return context.WithValue(ctx, chaveConsulta{}, true)
 }
 
-// notaContagem entra no fim do prompt do pedido marcado.
-const notaContagem = "\n\n## Contagem indisponível\nA pessoa pediu contagem ou lista e a consulta estruturada está " +
-	"desativada: não dê total; diga quantos apareceram \"nos trechos encontrados\" e que é uma amostra."
-
-// notaDaContagem é a nota do pedido marcado; vazio no resto.
-func notaDaContagem(ctx context.Context) string {
-	if marcado, _ := ctx.Value(chaveContagem{}).(bool); marcado {
-		return notaContagem
+// notaDaConsulta entra no fim do prompt do pedido marcado; vazio no resto.
+func notaDaConsulta(ctx context.Context) string {
+	if ligada, _ := ctx.Value(chaveConsulta{}).(bool); ligada {
+		return "\n\n## Consulta estruturada\nPara contar, listar ou agrupar tarefas existe a consulta estruturada: sugira a " +
+			"pessoa perguntar a contagem por ela."
 	}
 	return ""
 }
