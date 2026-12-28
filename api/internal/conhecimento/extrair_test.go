@@ -51,7 +51,12 @@ func arquivoGuardado(t *testing.T, s *Servico, dados []byte) db.LerFonteRow {
 	if err := f.ID.Scan("0199f000-0000-7000-8000-000000000002"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.arquivos.gravar(f.TenantID.String(), f.ID.String(), dados); err != nil {
+	p, err := s.arquivos.receber(f.TenantID.String(), bytes.NewReader(dados))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Fechar()
+	if err := s.arquivos.gravar(f.TenantID.String(), f.ID.String(), p); err != nil {
 		t.Fatal(err)
 	}
 	return f

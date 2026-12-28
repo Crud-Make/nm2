@@ -97,7 +97,7 @@ func TestTipoDoArquivo(t *testing.T) {
 		"vazio": {[]byte("  \n"), "", "vazio"},
 	}
 	for nome, c := range casos {
-		tipo, err := tipoDoArquivo(c.dados)
+		tipo, err := tipoDoArquivo(emMemoria(c.dados))
 		rec, _ := errors.AsType[*recusaArquivo](err)
 		if tipo != c.tipo || c.recusa != "" && (rec == nil || !strings.Contains(rec.detalhe, c.recusa)) {
 			t.Errorf("%s: tipo %q, erro %v", nome, tipo, err)

@@ -17,7 +17,7 @@ func TestExtrairTexto_PPTXNaOrdemDosSlides(t *testing.T) {
 		_, _ = w.Write([]byte(`<p:sld xmlns:p="p" xmlns:a="a"><a:p><a:r><a:t>` + s.texto + `</a:t></a:r></a:p></p:sld>`))
 	}
 	_ = z.Close()
-	texto, err := extrairTexto(context.Background(), buf.Bytes(), prazoPDF)
+	texto, err := extrairTexto(context.Background(), emMemoria(buf.Bytes()), prazoPDF)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestExtrairTexto_PPTXNaOrdemDosSlides(t *testing.T) {
 
 func TestExtrairTexto_VideoFicaSemTextoPedindoAudio(t *testing.T) {
 	mov := append([]byte("\x00\x00\x00\x14ftypqt  "), make([]byte, 64)...)
-	_, err := extrairTexto(context.Background(), mov, prazoPDF)
+	_, err := extrairTexto(context.Background(), emMemoria(mov), prazoPDF)
 	st, ok := errors.AsType[*semTextoPorque](err)
 	if !ok || st.detalhe != motivoVideo || !errors.Is(err, errSemTexto) {
 		t.Fatalf("err = %v", err)
@@ -59,7 +59,7 @@ func TestExtrairTexto_PPTXReal(t *testing.T) {
 	if tipo, _ := mimeDaMidia(buf.Bytes()); tipo != "" {
 		t.Fatalf("pptx virou mídia %q", tipo)
 	}
-	texto, err := extrairTexto(context.Background(), buf.Bytes(), prazoPDF)
+	texto, err := extrairTexto(context.Background(), emMemoria(buf.Bytes()), prazoPDF)
 	if err != nil {
 		t.Fatal(err)
 	}
