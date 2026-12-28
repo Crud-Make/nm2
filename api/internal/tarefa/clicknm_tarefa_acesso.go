@@ -24,3 +24,10 @@ func tarefaVisivel(ctx context.Context, b Banco, quem sessao.Identidade, tarefa 
 	}
 	return a, nil
 }
+
+// ConferirVisivel aplica a regra do espaço privado para quem lê ou mexe na tarefa fora deste módulo (o Caco no chat):
+// a que a pessoa não vê é ErrNaoEncontrada, igual à que não existe.
+func ConferirVisivel(ctx context.Context, b Banco, quem sessao.Identidade, tarefa pgtype.UUID) error {
+	_, err := tarefaVisivel(ctx, b, quem, tarefa)
+	return err
+}
