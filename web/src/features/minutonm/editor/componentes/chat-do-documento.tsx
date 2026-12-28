@@ -40,27 +40,18 @@ export function ChatDoDocumento(p: {
     );
   }
   const atuais = new Map((alteracoes.data ?? []).map((a) => [a.id, a]));
-  const pendentes = [...atuais.values()].filter(
-    (a) => a.estado === "pendente",
-  ).length;
+  const pendentes = [...atuais.values()].filter((a) => a.estado === "pendente").length;
   const podeAceitar = !p.salvamento.sujo;
   return (
     <div className="space-y-3">
-      <DecidirTodas
-        pendentes={pendentes}
-        decisoes={decisoes}
-        podeAceitar={podeAceitar}
-      />
+      <DecidirTodas pendentes={pendentes} decisoes={decisoes} podeAceitar={podeAceitar} />
       <Mensagens
         mensagens={conversa.data.mensagens}
         atuais={atuais}
         decisoes={decisoes}
         podeAceitar={podeAceitar}
       />
-      <CaixaDoChat
-        minutaId={p.minutaId}
-        respondendo={conversa.data.respondendo}
-      />
+      <CaixaDoChat minutaId={p.minutaId} respondendo={conversa.data.respondendo} />
     </div>
   );
 }
@@ -74,8 +65,7 @@ function Mensagens(p: {
   if (p.mensagens.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        Peça uma mudança no texto. Cada mudança aparece marcada e só vale com o
-        seu aceite.
+        Peça uma mudança no texto. Cada mudança aparece marcada e só vale com o seu aceite.
       </p>
     );
   }
@@ -151,13 +141,7 @@ function Corpo({ mensagem }: { mensagem: MensagemConversa }) {
 }
 
 // uma resposta por vez: enquanto escreve, a caixa espera
-function CaixaDoChat({
-  minutaId,
-  respondendo,
-}: {
-  minutaId: string;
-  respondendo: boolean;
-}) {
+function CaixaDoChat({ minutaId, respondendo }: { minutaId: string; respondendo: boolean }) {
   const envio = useMandarNoDocumento(minutaId);
   const [texto, setTexto] = useState("");
   const pode = texto.trim() !== "" && !respondendo && !envio.mandando;
@@ -188,9 +172,7 @@ function CaixaDoChat({
       )}
       <div className="flex items-center justify-end gap-3">
         {respondendo && (
-          <span className="text-xs text-muted-foreground">
-            Espere a resposta para pedir outra
-          </span>
+          <span className="text-xs text-muted-foreground">Espere a resposta para pedir outra</span>
         )}
         <Button type="submit" className="h-8" disabled={!pode}>
           {envio.mandando ? "Mandando…" : "Mandar pedido"}

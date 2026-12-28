@@ -5,8 +5,7 @@ import { useEnviarAoDrive } from "../../api/drive";
 import { detalheDoErro } from "../../api/problema";
 
 function avisoDoErro(erro: unknown): string {
-  if (ehStatus(erro, 503))
-    return "O Google Drive não está configurado neste servidor.";
+  if (ehStatus(erro, 503)) return "O Google Drive não está configurado neste servidor.";
   if (ehStatus(erro, 409)) {
     const d = detalheDoErro(erro) ?? "";
     if (d.includes("drive"))
@@ -17,13 +16,7 @@ function avisoDoErro(erro: unknown): string {
 }
 
 // spec 066-I: minuta sigilosa (segredo de justiça, 019 item 15) só sai com confirmação explícita
-export function EnviarAoDrive({
-  minutaId,
-  sigilosa,
-}: {
-  minutaId: string;
-  sigilosa: boolean;
-}) {
+export function EnviarAoDrive({ minutaId, sigilosa }: { minutaId: string; sigilosa: boolean }) {
   const enviar = useEnviarAoDrive(minutaId);
   const aoClicar = () => {
     if (
@@ -37,29 +30,16 @@ export function EnviarAoDrive({
   };
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button
-        variante="contorno"
-        className="h-8"
-        disabled={enviar.isPending}
-        onClick={aoClicar}
-      >
+      <Button variante="contorno" className="h-8" disabled={enviar.isPending} onClick={aoClicar}>
         {enviar.isPending ? "Enviando…" : "Enviar ao Drive"}
       </Button>
       {enviar.isSuccess && (
-        <a
-          href={enviar.data.link}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs underline"
-        >
+        <a href={enviar.data.link} target="_blank" rel="noreferrer" className="text-xs underline">
           Abrir no Drive
         </a>
       )}
       {enviar.isError && (
-        <p
-          role="alert"
-          className="max-w-[280px] text-right text-xs text-destructive"
-        >
+        <p role="alert" className="max-w-[280px] text-right text-xs text-destructive">
           {avisoDoErro(enviar.error)}
         </p>
       )}

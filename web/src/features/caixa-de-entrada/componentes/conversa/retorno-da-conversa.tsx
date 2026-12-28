@@ -30,14 +30,8 @@ export function RetornoDaConversa({ conversaId }: { conversaId: string }) {
   if (consulta.isError) {
     return (
       <div role="alert" className={`${FAIXA} border-b bg-card`}>
-        <span className="text-muted-foreground">
-          Não foi possível ler o retorno agendado.
-        </span>
-        <button
-          type="button"
-          onClick={() => void consulta.refetch()}
-          className={LINK}
-        >
+        <span className="text-muted-foreground">Não foi possível ler o retorno agendado.</span>
+        <button type="button" onClick={() => void consulta.refetch()} className={LINK}>
           Tentar de novo
         </button>
       </div>
@@ -48,24 +42,13 @@ export function RetornoDaConversa({ conversaId }: { conversaId: string }) {
 }
 
 function quemAgendou(agendadoPor: string): string {
-  return agendadoPor === "agente"
-    ? "agendado pelo agente"
-    : `agendado por ${agendadoPor}`;
+  return agendadoPor === "agente" ? "agendado pelo agente" : `agendado por ${agendadoPor}`;
 }
 
-function RetornoAgendado({
-  conversaId,
-  retorno,
-}: {
-  conversaId: string;
-  retorno: Retorno;
-}) {
+function RetornoAgendado({ conversaId, retorno }: { conversaId: string; retorno: Retorno }) {
   const [cancelando, setCancelando] = useState(false);
   return (
-    <section
-      aria-label="Retorno agendado"
-      className="shrink-0 border-b bg-card"
-    >
+    <section aria-label="Retorno agendado" className="shrink-0 border-b bg-card">
       <div className={FAIXA}>
         <p className="min-w-0 flex-1">
           <span className="font-medium tabular-nums">
@@ -77,20 +60,13 @@ function RetornoAgendado({
           </span>
         </p>
         {!cancelando && (
-          <Button
-            variante="contorno"
-            className="h-8"
-            onClick={() => setCancelando(true)}
-          >
+          <Button variante="contorno" className="h-8" onClick={() => setCancelando(true)}>
             Cancelar retorno
           </Button>
         )}
       </div>
       {cancelando && (
-        <CancelarRetorno
-          conversaId={conversaId}
-          aoDesistir={() => setCancelando(false)}
-        />
+        <CancelarRetorno conversaId={conversaId} aoDesistir={() => setCancelando(false)} />
       )}
     </section>
   );
@@ -117,10 +93,7 @@ function CancelarRetorno({
     if (limpo !== "") cancelar.mutate(limpo);
   };
   return (
-    <form
-      onSubmit={enviar}
-      className="flex flex-wrap items-end gap-2 px-3 pb-3 md:px-5"
-    >
+    <form onSubmit={enviar} className="flex flex-wrap items-end gap-2 px-3 pb-3 md:px-5">
       <CampoDoMotivo
         motivo={motivo}
         aoMudar={setMotivo}
@@ -129,11 +102,7 @@ function CancelarRetorno({
       <Button type="submit" disabled={limpo === "" || cancelar.isPending}>
         {cancelar.isPending ? "Cancelando…" : "Confirmar cancelamento"}
       </Button>
-      <Button
-        variante="fantasma"
-        disabled={cancelar.isPending}
-        onClick={aoDesistir}
-      >
+      <Button variante="fantasma" disabled={cancelar.isPending} onClick={aoDesistir}>
         Manter retorno
       </Button>
     </form>

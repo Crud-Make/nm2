@@ -20,8 +20,7 @@ interface Props {
 }
 
 function textoDoRodape(conversa: ConversaResumo, euId: string): string {
-  if (conversa.atendimento === "ia")
-    return "Atendimento automático cuidando desta conversa";
+  if (conversa.atendimento === "ia") return "Atendimento automático cuidando desta conversa";
   if (conversa.atendimento === "aguardando_humano") {
     return conversa.motivo === undefined
       ? "Precisa de você"
@@ -36,8 +35,7 @@ function textoDoRodape(conversa: ConversaResumo, euId: string): string {
 // quem não assumiu vê quem cuida e o Assumir; quem assumiu escreve, se a janela de 24 h estiver aberta
 export function RodapeDaConversa({ conversa, euId, envio, arquivo }: Props) {
   const situacao = situacaoDaCaixa(conversa, euId);
-  if (situacao === "sem-assumir")
-    return <RodapeSemAssumir conversa={conversa} euId={euId} />;
+  if (situacao === "sem-assumir") return <RodapeSemAssumir conversa={conversa} euId={euId} />;
   if (situacao === "janela-fechada") {
     return <RodapeDeJanelaFechada conversa={conversa} envio={envio} />;
   }
@@ -49,18 +47,12 @@ export function RodapeDaConversa({ conversa, euId, envio, arquivo }: Props) {
           className="flex items-center justify-between gap-2 px-2 pb-1.5 text-xs text-destructive"
         >
           {arquivo.recusa}
-          <button
-            type="button"
-            className="font-medium underline"
-            onClick={arquivo.esquecerRecusa}
-          >
+          <button type="button" className="font-medium underline" onClick={arquivo.esquecerRecusa}>
             Fechar
           </button>
         </p>
       )}
-      {conversa.clienteBloqueado === true && (
-        <AvisoDeBloqueio bloqueio={envio.bloqueio} />
-      )}
+      {conversa.clienteBloqueado === true && <AvisoDeBloqueio bloqueio={envio.bloqueio} />}
       {conversa.canal === "whatsapp" && (
         <RelogioDaJanela janelaAbertaAte={conversa.janelaAbertaAte} />
       )}
@@ -76,13 +68,7 @@ export function RodapeDaConversa({ conversa, euId, envio, arquivo }: Props) {
   );
 }
 
-function RodapeSemAssumir({
-  conversa,
-  euId,
-}: {
-  conversa: ConversaResumo;
-  euId: string;
-}) {
+function RodapeSemAssumir({ conversa, euId }: { conversa: ConversaResumo; euId: string }) {
   const pedindoAjuda = conversa.atendimento === "aguardando_humano";
   const podeAssumir = acaoDeAtendimento(conversa, euId).tipo === "assumir";
   return (

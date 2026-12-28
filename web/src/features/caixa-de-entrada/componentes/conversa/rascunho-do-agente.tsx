@@ -16,15 +16,10 @@ const FALHA = "Não foi possível concluir. Tente de novo.";
 
 // 409 traz no title o motivo (já decidido ou janela de 24h fechada)
 function mensagemDaFalha(erro: unknown): string {
-  if (
-    erro instanceof ErroDaApi &&
-    erro.status === 409 &&
-    erro.titulo !== undefined
-  ) {
+  if (erro instanceof ErroDaApi && erro.status === 409 && erro.titulo !== undefined) {
     return erro.titulo;
   }
-  if (erro instanceof ErroDaApi && erro.status === 404)
-    return "Este rascunho já foi decidido.";
+  if (erro instanceof ErroDaApi && erro.status === 404) return "Este rascunho já foi decidido.";
   return FALHA;
 }
 
@@ -41,13 +36,8 @@ export function RascunhoDaConversa({ conversaId }: { conversaId: string }) {
   }
   if (consulta.isError) {
     return (
-      <div
-        role="alert"
-        className="shrink-0 border-b bg-card px-3 py-2 text-sm md:px-5"
-      >
-        <span className="text-muted-foreground">
-          Não foi possível ler o rascunho do agente.{" "}
-        </span>
+      <div role="alert" className="shrink-0 border-b bg-card px-3 py-2 text-sm md:px-5">
+        <span className="text-muted-foreground">Não foi possível ler o rascunho do agente. </span>
         <button
           type="button"
           onClick={() => void consulta.refetch()}
@@ -60,11 +50,7 @@ export function RascunhoDaConversa({ conversaId }: { conversaId: string }) {
   }
   if (consulta.data === null) return null;
   return (
-    <CartaoDoRascunho
-      key={consulta.data.id}
-      conversaId={conversaId}
-      rascunho={consulta.data}
-    />
+    <CartaoDoRascunho key={consulta.data.id} conversaId={conversaId} rascunho={consulta.data} />
   );
 }
 
@@ -101,17 +87,14 @@ function CartaoDoRascunho({
       className="shrink-0 border-b bg-card px-3 py-3 md:px-5"
     >
       <p className="text-xs font-medium text-muted-foreground">
-        Rascunho do agente{rascunho.textoEditado !== undefined && " (editado)"}{" "}
-        — ainda não enviado
+        Rascunho do agente{rascunho.textoEditado !== undefined && " (editado)"} — ainda não enviado
       </p>
       {modo === "editar" ? (
         <EdicaoDoRascunho
           inicial={texto}
           salvando={decisoes.editar.isPending}
           aoCancelar={() => setModo("ver")}
-          aoSalvar={(novo) =>
-            decisoes.editar.mutate(novo, { onSuccess: () => setModo("ver") })
-          }
+          aoSalvar={(novo) => decisoes.editar.mutate(novo, { onSuccess: () => setModo("ver") })}
         />
       ) : (
         <>
@@ -148,11 +131,7 @@ function Acoes({ modo, decisoes, aoMudar }: PropsDasAcoes) {
         >
           {descartar.isPending ? "Descartando…" : "Confirmar descarte"}
         </Button>
-        <Button
-          variante="fantasma"
-          disabled={ocupado}
-          onClick={() => aoMudar("ver")}
-        >
+        <Button variante="fantasma" disabled={ocupado} onClick={() => aoMudar("ver")}>
           Manter
         </Button>
       </div>
@@ -163,18 +142,10 @@ function Acoes({ modo, decisoes, aoMudar }: PropsDasAcoes) {
       <Button disabled={ocupado} onClick={() => enviar.mutate()}>
         {enviar.isPending ? "Enviando…" : "Enviar"}
       </Button>
-      <Button
-        variante="contorno"
-        disabled={ocupado}
-        onClick={() => aoMudar("editar")}
-      >
+      <Button variante="contorno" disabled={ocupado} onClick={() => aoMudar("editar")}>
         Editar
       </Button>
-      <Button
-        variante="fantasma"
-        disabled={ocupado}
-        onClick={() => aoMudar("confirmar-descarte")}
-      >
+      <Button variante="fantasma" disabled={ocupado} onClick={() => aoMudar("confirmar-descarte")}>
         Descartar
       </Button>
     </div>
@@ -188,12 +159,7 @@ interface PropsDaEdicao {
   aoSalvar: (texto: string) => void;
 }
 
-function EdicaoDoRascunho({
-  inicial,
-  salvando,
-  aoCancelar,
-  aoSalvar,
-}: PropsDaEdicao) {
+function EdicaoDoRascunho({ inicial, salvando, aoCancelar, aoSalvar }: PropsDaEdicao) {
   const [texto, setTexto] = useState(inicial);
   const idDoCampo = useId();
   const limpo = texto.trim();

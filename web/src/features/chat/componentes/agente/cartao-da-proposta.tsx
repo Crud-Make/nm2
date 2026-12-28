@@ -34,18 +34,11 @@ function Linha(p: { rotulo: string; valor: string | undefined }) {
 function Rascunho({ r }: { r: PropostaAgente["rascunho"] }) {
   return (
     <dl className="space-y-1 text-xs">
-      <Linha
-        rotulo="Descrição"
-        valor={r.descricao === "" ? undefined : r.descricao}
-      />
+      <Linha rotulo="Descrição" valor={r.descricao === "" ? undefined : r.descricao} />
       <Linha rotulo="Responsável" valor={r.responsavel?.nome} />
       <Linha
         rotulo="Prazo"
-        valor={
-          r.prazo === undefined
-            ? undefined
-            : prazoLegivel(r.prazo, r.prazoComHora === true)
-        }
+        valor={r.prazo === undefined ? undefined : prazoLegivel(r.prazo, r.prazoComHora === true)}
       />
       <Linha rotulo="Prioridade" valor={rotuloDaPrioridade(r.prioridade)} />
     </dl>
@@ -55,10 +48,7 @@ function Rascunho({ r }: { r: PropostaAgente["rascunho"] }) {
 export function mensagemDoErro(erro: unknown): string {
   if (ehStatus(erro, 409)) return "Esta proposta já foi decidida ou expirou.";
   if (ehStatus(erro, 422)) {
-    return textoDoErro(
-      erro,
-      "A tarefa não foi aceita. Confira o responsável e o prazo.",
-    );
+    return textoDoErro(erro, "A tarefa não foi aceita. Confira o responsável e o prazo.");
   }
   return "Não foi possível concluir agora. Tente de novo.";
 }
@@ -69,10 +59,7 @@ function Decidida({ proposta }: { proposta: PropostaAgente }) {
       <p className="mt-2 flex items-center justify-between gap-2 border-t pt-2 text-xs">
         <span className="font-medium">Tarefa criada</span>
         {proposta.tarefaId !== undefined && (
-          <a
-            className="text-primary underline"
-            href={`/tarefas?aberto=${proposta.tarefaId}`}
-          >
+          <a className="text-primary underline" href={`/tarefas?aberto=${proposta.tarefaId}`}>
             Abrir tarefa
           </a>
         )}
@@ -80,16 +67,10 @@ function Decidida({ proposta }: { proposta: PropostaAgente }) {
     );
   }
   const texto = proposta.status === "recusada" ? "Descartada" : "Expirou";
-  return (
-    <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">{texto}</p>
-  );
+  return <p className="mt-2 border-t pt-2 text-xs text-muted-foreground">{texto}</p>;
 }
 
-function Aberta(p: {
-  proposta: PropostaAgente;
-  conversaId: string;
-  aoCorrigir: () => void;
-}) {
+function Aberta(p: { proposta: PropostaAgente; conversaId: string; aoCorrigir: () => void }) {
   const { proposta } = p;
   const [completado, setCompletado] = useState<Completado>({});
   const aceitar = useAceitarProposta(proposta.id, p.conversaId);
@@ -100,11 +81,7 @@ function Aberta(p: {
     setCompletado((c) => ({ ...c, [campo]: valor }));
   return (
     <>
-      <CamposDaProposta
-        faltando={proposta.faltando}
-        completado={completado}
-        aoMudar={mudar}
-      />
+      <CamposDaProposta faltando={proposta.faltando} completado={completado} aoMudar={mudar} />
       {erro !== null && (
         <p role="alert" className="mt-2 text-xs text-destructive">
           {mensagemDoErro(erro)}
@@ -114,9 +91,7 @@ function Aberta(p: {
         <Button
           className="h-8 text-xs"
           disabled={ocupado || faltaAlgo(proposta.faltando, completado)}
-          onClick={() =>
-            aceitar.mutate(corpoDoAceite(proposta.faltando, completado))
-          }
+          onClick={() => aceitar.mutate(corpoDoAceite(proposta.faltando, completado))}
         >
           {aceitar.isPending ? "Criando..." : "Criar"}
         </Button>
@@ -149,11 +124,7 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
     return (
       <p role="alert" className="text-xs text-destructive">
         {texto}{" "}
-        <button
-          type="button"
-          className="underline"
-          onClick={() => void q.refetch()}
-        >
+        <button type="button" className="underline" onClick={() => void q.refetch()}>
           Tentar de novo
         </button>
       </p>
@@ -167,38 +138,20 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
       </>
     );
   }
-  return (
-    <Tarefa
-      proposta={q.data}
-      conversaId={p.conversaId}
-      aoCorrigir={p.aoCorrigir}
-    />
-  );
+  return <Tarefa proposta={q.data} conversaId={p.conversaId} aoCorrigir={p.aoCorrigir} />;
 }
 
-function Tarefa(p: {
-  proposta: PropostaAgente;
-  conversaId: string;
-  aoCorrigir: () => void;
-}) {
+function Tarefa(p: { proposta: PropostaAgente; conversaId: string; aoCorrigir: () => void }) {
   return (
     <>
       <p className="mb-2 text-xs font-semibold">Nova tarefa</p>
       <Rascunho r={p.proposta.rascunho} />
-      {p.proposta.status === "aberta" ? (
-        <Aberta {...p} />
-      ) : (
-        <Decidida proposta={p.proposta} />
-      )}
+      {p.proposta.status === "aberta" ? <Aberta {...p} /> : <Decidida proposta={p.proposta} />}
     </>
   );
 }
 
-export function CartaoDaProposta(p: {
-  id: string;
-  conversaId: string;
-  aoCorrigir: () => void;
-}) {
+export function CartaoDaProposta(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
   return (
     <section
       aria-label="Proposta do agente"
