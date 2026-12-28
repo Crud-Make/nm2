@@ -76,6 +76,13 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	case p.Status == internaAceita && p.Tipo != tipoTarefa:
 		return aceito{p: p}, nil
 	case p.Status == internaAceita:
+		err := tarefa.ConferirVisivel(ctx, tx, quem, p.TarefaID) // pode ter ido para espaço privado ou sido apagada
+		if errors.Is(err, tarefa.ErrNaoEncontrada) {
+			return aceito{}, ErrNaoEncontrada
+		}
+		if err != nil {
+			return aceito{}, err
+		}
 		t, err := tarefa.Ver(ctx, tx, quem.TenantID, p.TarefaID)
 		return aceito{p: p, tarefa: &t}, err
 	case p.Status != internaAberta, time.Since(p.CriadaEm.Time) > validadeProposta: // vencida antes da varredura diária
