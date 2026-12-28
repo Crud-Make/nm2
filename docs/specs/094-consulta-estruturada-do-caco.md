@@ -222,7 +222,7 @@ bate **exatamente** com o layout `01/02/2006 03:04 PM` seguido do sufixo literal
 Módulo dono novo: `api/internal/historico/` (fotografias, registros, permissões). As colunas novas de
 `consultas_agente_interno` e `pedidos_agente_interno` ficam com o `orquestrador`; a chave em `caco_config`, com o `caco`
 (decisão 003:19: o módulo `historico` só toca nas suas tabelas). Números conferidos em 28/12/2026: a última migration da
-main é a 0235, a 0234 é do PR #749 e a 0243 e a 0244 são dos PRs #732 e #733; esta spec usa 0236–0242
+main é a 0235, a 0243 e a 0244 são dos PRs #732 e #733 e a 0245 é do PR #749; esta spec usa 0236–0242
 (`migrations.go:50-52` aceita fora de ordem).
 
 **Regra comum (decisão 034):** Up idempotente (`IF NOT EXISTS`; gatilho com `DROP TRIGGER IF EXISTS` + `CREATE`; CHECK

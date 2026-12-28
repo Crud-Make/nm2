@@ -38,6 +38,9 @@ git switch claude/amazing-lovelace-ufmhjd
 scripts/piloto-clickup.sh
 ```
 
+Já rodou o piloto antes de 28/12, 15h? Rode primeiro `scripts/piloto-clickup.sh --apagar`: a migration mudou de número e o banco antigo não
+serve. Ele apaga só os dados do piloto.
+
 O script pede o seu e-mail (o mesmo do ClickUp) e uma senha só para o piloto. Abra o link do fim e use "Entrar com e-mail e senha".
 
 ## 3. Criar as pessoas
