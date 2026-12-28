@@ -123,11 +123,14 @@ func (m *Modulo) inserirEnviando(ctx context.Context, tx pgx.Tx, c Resumo, p Ped
 	return nova.ID, avisarConversa(ctx, q, p.TenantID, c.ID, AvisoMensagemNova)
 }
 
-// motivoDaRecusa explica o insert que não passou: ou a conversa não é de quem envia, ou a janela fechou (a query confere os dois).
+// motivoDaRecusa explica o insert que não passou: ou a conversa não é de quem envia, ou a janela fechou, ou, no QR code,
+// que não tem janela, a equipe está no celular (a query confere os três).
 func motivoDaRecusa(c Resumo, p Pedido) error {
 	switch {
 	case p.DaIA && c.Atendimento != "ia":
 		return ErrNaoEstaComIA
+	case p.DaIA && c.Canal == "evolution":
+		return ErrEquipeNoCelular
 	case p.DaIA:
 		return ErrJanelaFechada
 	case c.Atendimento != "humano" || c.AssumidaPor != p.UsuarioID || p.Template != nil:

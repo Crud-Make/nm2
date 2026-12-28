@@ -40,6 +40,8 @@ func (t *Turno) conduzir(ctx context.Context, e *execucao) error {
 	switch {
 	case e.terminou():
 		return nil
+	case e.enviadas == 0 && e.recusadas > 0:
+		return t.passar(ctx, e, fimCanalRecusou)
 	case e.enviadas == 0:
 		// Nunca sem resposta: o modelo calou mesmo depois da correção.
 		return t.passar(ctx, e, fimMudo)
@@ -67,7 +69,7 @@ func (t *Turno) laco(ctx context.Context, e *execucao) error {
 	}
 	p := t.pedido(e, t.temMaterial(ctx, e), identidade)
 	corrigiu := false
-	for passo := 0; passo < maxPassos && !e.terminou() && e.enviadas < maxEnvios; passo++ {
+	for passo := 0; passo < maxPassos && !e.terminou() && e.envios() < maxEnvios; passo++ {
 		r, err := t.Modelo.Conversar(ctx, p)
 		e.somar(r.Uso)
 		if errors.Is(err, ia.ErrRecusado) {
@@ -79,7 +81,7 @@ func (t *Turno) laco(ctx context.Context, e *execucao) error {
 		// A mensagem bruta leva o raciocínio do modelo de volta intacto entre as chamadas de ferramenta.
 		p.Mensagens = append(p.Mensagens, r.Mensagem())
 		if len(r.Chamadas) == 0 {
-			if e.enviadas > 0 || corrigiu {
+			if e.envios() > 0 || corrigiu {
 				return nil
 			}
 			corrigiu = true

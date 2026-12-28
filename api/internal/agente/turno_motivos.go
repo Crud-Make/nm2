@@ -9,6 +9,7 @@ type motivo struct{ codigo, texto string }
 const (
 	motivoChaveRecusou = aviso.TituloChaveIARecusada
 	motivoFalhou       = "O atendimento automático falhou"
+	motivoCelular      = "A equipe falou com o cliente pelo celular nas últimas 24 horas"
 )
 
 // Motivos fixos do turno; o de passar_ao_humano vem do modelo e só o código dele vai ao log.
@@ -17,6 +18,8 @@ var (
 	fimCanal           = motivo{"canal_desconectado", "canal desconectado"}
 	fimForaDaIA        = motivo{"fora_da_ia", "A conversa não está com o atendimento automático"}
 	fimBloqueado       = motivo{"contato_bloqueado", "Contato bloqueado"}
+	fimCelular         = motivo{"equipe_no_celular", motivoCelular}
+	fimCanalRecusou    = motivo{"canal_recusou", "O canal recusou a resposta automática; o cliente não recebeu nada"}
 	fimJaRespondida    = motivo{"ja_respondida", "Mensagem já respondida"}
 	fimRespondeuAntes  = motivo{"resposta_antes_da_falha", "A resposta saiu antes da falha"}
 	fimClienteEscreveu = motivo{"cliente_escreveu_de_novo", "O cliente escreveu de novo antes da resposta"}

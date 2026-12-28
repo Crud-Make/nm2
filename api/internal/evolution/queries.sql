@@ -17,3 +17,9 @@ WHERE tenant_id = sqlc.arg(tenant_id);
 
 -- name: ApagarInstancia :exec
 DELETE FROM evolution_instancias WHERE tenant_id = $1;
+
+-- name: RegistrarUsoCelular :exec
+-- Uma linha por telefone, sem o 9º dígito; a hora só anda para a frente: aviso atrasado não apaga um uso mais novo.
+INSERT INTO evolution_uso_celular (tenant_id, telefone, usado_em)
+VALUES (sqlc.arg(tenant_id), regexp_replace(sqlc.arg(telefone)::text, '^(55\d\d)9(\d{8})$', '\1\2'), sqlc.arg(usado_em))
+ON CONFLICT (tenant_id, telefone) DO UPDATE SET usado_em = GREATEST(evolution_uso_celular.usado_em, EXCLUDED.usado_em);

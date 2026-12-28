@@ -1,6 +1,7 @@
 package conversa
 
 import (
+	"errors"
 	"testing"
 	"time"
 
@@ -37,5 +38,30 @@ func TestReenvio_TentativaAnteriorNaoDerrubaANova(t *testing.T) {
 	}
 	if texto != "segunda" || status != "enviada" {
 		t.Errorf("mensagem = %q %s, quero a segunda enviada", texto, status)
+	}
+}
+
+// Spec 068: a equipe no celular nas últimas 24 h barra o envio da IA na hora de gravar, sem olhar outro escritório.
+func TestEnviarDoAgente_EquipeNoCelularNaoSai(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a, b := novoEscritorio(t, pool), novoEscritorio(t, pool)
+	para := func(e escritorio) error {
+		conversa := e.comIA(t, "5511900000202")
+		if _, err := pool.Exec(t.Context(), `UPDATE conversas SET canal = 'evolution', janela_aberta_ate = NULL WHERE id = $1`, conversa); err != nil {
+			t.Fatal(err)
+		}
+		m := New(pool, nil)
+		m.RotasEnvio(nil, map[string]Enviador{"evolution": &metaFalsa{}})
+		_, err := m.EnviarDoAgente(t.Context(), PedidoDoAgente{Tenant: e.tenant, Conversa: conversa, Chave: novaChave(t, e), Texto: "oi"})
+		return err
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO evolution_uso_celular (tenant_id, telefone, usado_em) VALUES ($1, '551100000202', now())`, a.tenant); err != nil {
+		t.Fatal(err)
+	}
+	if err := para(a); !errors.Is(err, ErrEquipeNoCelular) {
+		t.Errorf("com a equipe no celular = %v, quero ErrEquipeNoCelular", err)
+	}
+	if err := para(b); err != nil {
+		t.Errorf("outro escritório foi barrado: %v", err)
 	}
 }

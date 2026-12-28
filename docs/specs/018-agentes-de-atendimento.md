@@ -41,9 +41,14 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 3. **Filtro antes de gastar.** O turno termina sem chamar o modelo, e registra o motivo, quando: agente desligado no
    tenant, canal desconectado (007), `atendimento ≠ ia`, contato bloqueado (008), ou a mensagem não é mais a última
    de entrada da conversa (`drain.ts:245-423`, `gate.ts:127`).
+   No WhatsApp por QR code (068), canal desconectado é a instância não conectada, e a equipe no celular com o cliente
+   nas últimas 24 h também para o turno.
 4. **Um turno por conversa.** Dois workers nunca rodam a mesma conversa ao mesmo tempo (`0050_agent_harness.sql:62`).
 5. **Uma resposta por mensagem.** **Dado** a última mensagem de entrada já respondida, **então** o turno não responde
    de novo (`turno-ja-respondido.ts:66`).
+   Respondida é a que teve depois dela uma mensagem de pessoa da equipe, ou a de um turno da IA aberto por ela ou por
+   uma mais nova; mensagem automática não conta. O turno responde tudo o que o cliente escreveu e ainda não teve
+   resposta, inclusive o que chegou entre dois envios do turno anterior (28/12/2026).
 6. **Resposta velha.** **Dado** que o cliente escreveu de novo enquanto o modelo pensava e nada saiu ainda, **então**
    o turno recomeça com a mensagem nova; depois de 120 s responde mesmo assim (`turno-ja-respondido.ts:100-163`).
 7. **Contexto.** O modelo recebe: instruções da plataforma, do nicho (`nicho/advocacia/`) e do escritório; as
@@ -57,13 +62,15 @@ Padrão proposto: as regras do nm-connect (`arquivo:linha` relativo ao `Crud-Mak
 10. **Até 3 mensagens por turno** (`inbound-turn.ts:619`). Com "digitando" oficial da Meta enquanto pensa.
 11. **Envio idempotente.** Cada envio usa `chave_idempotencia = <turno>:<n>` (migration 0034); retry depois de queda
     não duplica (`send-message.ts:14-26`).
+   A mensagem que falhou e é reenviada com a mesma chave recomeça do zero: sai o id da tentativa anterior, e a hora é a
+   de agora; um aviso atrasado daquela tentativa não derruba a nova (28/12/2026).
 12. **Falha.** Erro do modelo repete com espera crescente, até 5 tentativas; estourou, aviso crítico na Central (013)
     e a conversa passa ao humano com motivo "O atendimento automático falhou" (`queue.ts:307-345`). Sem credencial:
     aviso, nunca silêncio (`env.ts:50-58`).
     Chave da IA recusada pelo provedor (401/403): não repete; aviso crítico "A chave da IA foi recusada" na Central e a
     conversa passa ao humano. Limite do provedor (429) ou fora do ar (5xx, timeout de 120 s): repete como acima.
-   A mensagem que falhou e é reenviada com a mesma chave recomeça do zero: sai o id da tentativa anterior, e a hora é a
-   de agora; um aviso atrasado daquela tentativa não derruba a nova (28/12/2026).
+   Se o canal recusou todos os envios do turno, a conversa passa ao humano com o motivo na fila, sem tentar avisar o
+   cliente pelo canal que acabou de recusar; se ao menos um saiu, segue com a IA (Thiago, 28/12/2026).
 
 **B. Passagem ao humano**
 

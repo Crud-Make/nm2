@@ -631,11 +631,13 @@ SELECT conteudo FROM mensagens WHERE tenant_id = sqlc.arg(tenant_id) AND id = sq
 -- name: ContextoDoAgente :one
 -- O que o turno do agente lê da conversa (spec 018). Sem entrada ainda: os campos da última entrada vêm nulos.
 -- canal_caiu (cenário 3): o canal da conversa tem caiu_em, ou não foi achado. WhatsApp pelo número da conversa;
--- Instagram pela conta mais antiga do tenant, a mesma do CanalDeEnvio.
+-- Instagram pela conta mais antiga do tenant, a mesma do CanalDeEnvio; QR code (spec 068), a instância não conectada.
+-- celular_em: a última vez que a equipe escreveu a este cliente pelo celular do QR code; em uso por 24 h.
 SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.agente_id, c.contato_id, ct.nome AS contato_nome,
        ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
        c.resumo, c.compromissos, ue.id AS ultima_entrada_id, ue.id_externo AS ultima_entrada_id_externo,
-       ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu
+       ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu, uc.usado_em AS celular_em,
+       COALESCE(uc.usado_em > now() - interval '24 hours', false)::bool AS celular_em_uso
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN LATERAL (
@@ -645,7 +647,12 @@ LEFT JOIN LATERAL (
     (SELECT (i.caiu_em IS NOT NULL) FROM canais_instagram i
      WHERE c.canal = 'instagram' AND i.tenant_id = c.tenant_id
      ORDER BY i.criado_em, i.id
-     LIMIT 1)) ca ON true
+     LIMIT 1)
+    UNION ALL
+    SELECT (v.estado <> 'conectado') FROM evolution_instancias v
+    WHERE c.canal = 'evolution' AND v.tenant_id = c.tenant_id) ca ON true
+LEFT JOIN evolution_uso_celular uc ON c.canal = 'evolution' AND uc.tenant_id = c.tenant_id
+      AND uc.telefone = regexp_replace(ct.id_externo, '^(55\d\d)9(\d{8})$', '\1\2')
 LEFT JOIN LATERAL (
     SELECT m.id, m.id_externo, m.enviada_em FROM mensagens m
     WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.direcao = 'entrada'
@@ -654,18 +661,63 @@ LEFT JOIN LATERAL (
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(id);
 
 -- name: UltimasMensagens :many
--- Mais nova primeiro; o chamador inverte para a ordem da conversa.
-SELECT direcao, autor, tipo, conteudo, enviada_em
-FROM mensagens
-WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id)
-ORDER BY enviada_em DESC, id DESC
+-- Mais nova primeiro; o chamador inverte para a ordem da conversa. A que falhou fica de fora: o cliente não a recebeu.
+-- respondida (spec 018, cenário 5): a entrada já teve resposta de uma pessoa da equipe depois dela (autor humano, ou nulo:
+-- escrita fora do sistema; no QR code, também celular_em) ou de um turno já fechado, aberto por ela ou por uma mais nova,
+-- em que algo saiu. Mensagem automática não responde ninguém. Lê turnos_agente (dono: agente), como o JOIN em agentes.
+WITH equipe AS (
+    SELECT GREATEST(max(h.enviada_em), sqlc.narg(celular_em)::timestamptz) AS em FROM mensagens h
+    WHERE h.tenant_id = sqlc.arg(tenant_id) AND h.conversa_id = sqlc.arg(conversa_id) AND h.direcao = 'saida'
+      AND h.status <> 'falhou' AND h.autor IS DISTINCT FROM 'ia'
+), ia AS (
+    SELECT g.enviada_em AS em, g.id FROM turnos_agente t
+    JOIN mensagens g ON g.tenant_id = t.tenant_id AND g.id = t.mensagem_gatilho_id
+    WHERE t.tenant_id = sqlc.arg(tenant_id) AND t.conversa_id = sqlc.arg(conversa_id) AND t.terminado_em IS NOT NULL
+      AND (t.resultado = 'respondeu' OR EXISTS (
+           SELECT 1 FROM mensagens s
+           WHERE s.tenant_id = t.tenant_id AND s.conversa_id = t.conversa_id AND s.direcao = 'saida' AND s.autor = 'ia'
+             AND NOT s.da_automacao AND s.status <> 'falhou' AND s.enviada_em BETWEEN t.iniciado_em AND t.terminado_em))
+    ORDER BY g.enviada_em DESC, g.id DESC
+    LIMIT 1
+)
+SELECT m.direcao, m.autor, m.tipo, m.conteudo, m.enviada_em,
+       (m.direcao = 'entrada' AND COALESCE(m.enviada_em <= equipe.em OR (m.enviada_em, m.id) <= (ia.em, ia.id), false))::bool AS respondida
+FROM mensagens m
+CROSS JOIN equipe
+LEFT JOIN ia ON true
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.conversa_id = sqlc.arg(conversa_id) AND m.status <> 'falhou'
+ORDER BY m.enviada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite);
+
+-- name: ChavesEnviadas :many
+-- Das chaves pedidas, as que já viraram mensagem e não falharam: o turno retomado não repete o que já mandou.
+SELECT chave_idempotencia::uuid AS chave FROM mensagens
+WHERE tenant_id = sqlc.arg(tenant_id) AND chave_idempotencia = ANY (sqlc.arg(chaves)::uuid[]) AND status <> 'falhou';
+
+-- name: SaidaNossa :one
+-- O aviso de enviada do WhatsApp por QR code é de um envio do sistema? Pelo id; ou, enquanto ele não foi gravado (o envio
+-- corre, ou deu erro depois de sair), pelo telefone, sem o 9º dígito, e pelo texto (mídia: basta também ser mídia).
+SELECT (EXISTS (
+    SELECT 1 FROM mensagens m
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.canal = sqlc.arg(canal) AND m.id_externo = sqlc.arg(id_externo)::text
+) OR EXISTS (
+    SELECT 1 FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.canal = sqlc.arg(canal) AND m.id_externo IS NULL AND m.direcao = 'saida'
+      AND (m.status = 'enviando' OR m.criada_em > now() - interval '10 minutes')
+      AND (m.tipo = 'text') = (sqlc.arg(tipo)::text = 'text')
+      AND (m.tipo <> 'text' OR m.conteudo->>'text' = sqlc.arg(texto)::text)
+      AND regexp_replace(ct.id_externo, '^(55\d\d)9(\d{8})$', '\1\2')
+          = regexp_replace(sqlc.arg(telefone)::text, '^(55\d\d)9(\d{8})$', '\1\2')
+))::bool AS nossa;
 
 -- name: UltimasSaidas :many
 -- As 20 últimas saídas de texto, para o veto de repetição (spec 018, cenário 19).
 SELECT conteudo
 FROM mensagens
 WHERE tenant_id = sqlc.arg(tenant_id) AND conversa_id = sqlc.arg(conversa_id) AND direcao = 'saida' AND tipo = 'text'
+  AND status <> 'falhou'
 ORDER BY enviada_em DESC, id DESC
 LIMIT 20;
 
@@ -678,13 +730,20 @@ SELECT EXISTS (
 -- name: InserirEnviandoDaIA :one
 -- Só com a conversa na IA e a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
 -- conversa não deixa enviar (ContextoDoAgente diz por quê). O canal vem da conversa, que também prova o tenant.
+-- QR code (spec 068): sem janela, e nada sai com a equipe no celular com este cliente nas últimas 24 h.
 INSERT INTO mensagens (tenant_id, conversa_id, canal, direcao, tipo, conteudo, status, enviada_em, autor,
                        chave_idempotencia)
 SELECT c.tenant_id, c.id, c.canal, 'saida', sqlc.arg(tipo), sqlc.arg(conteudo), 'enviando', now(), 'ia',
        sqlc.arg(chave_idempotencia)::uuid
 FROM conversas c
 WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.id = sqlc.arg(conversa_id)
-  AND c.atendimento = 'ia' AND c.janela_aberta_ate > now()
+  AND c.atendimento = 'ia' AND (c.canal = 'evolution' OR c.janela_aberta_ate > now())
+  AND NOT EXISTS (
+      SELECT 1 FROM contatos ct
+      JOIN evolution_uso_celular uc ON uc.tenant_id = ct.tenant_id
+           AND uc.telefone = regexp_replace(ct.id_externo, '^(55\d\d)9(\d{8})$', '\1\2')
+      WHERE c.canal = 'evolution' AND ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+        AND uc.usado_em > now() - interval '24 hours')
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em;
 

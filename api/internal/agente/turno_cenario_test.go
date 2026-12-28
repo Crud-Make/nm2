@@ -28,11 +28,19 @@ import (
 type metaFalsa struct {
 	mu     sync.Mutex
 	textos []string
+	erros  []error // um por tentativa de envio, na ordem; nil ou sem mais nenhum, o envio sai
 }
 
 func (m *metaFalsa) Enviar(_ context.Context, _ pgtype.UUID, e conversa.Envio) (string, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if len(m.erros) > 0 {
+		err := m.erros[0]
+		m.erros = m.erros[1:]
+		if err != nil {
+			return "", err
+		}
+	}
 	m.textos = append(m.textos, e.Texto)
 	return fmt.Sprintf("wamid.agente.%d", len(m.textos)), nil
 }
@@ -81,7 +89,7 @@ func novoCenario(t *testing.T, roteiro ...iateste.Passo) *cenario {
 	c.emTx(t, func(tx pgx.Tx) error { return GarantirPapeis(t.Context(), tx, c.tenant, Nicho{}) })
 	c.exec(t, `UPDATE agentes SET ligado = true WHERE tenant_id = $1 AND papel = 'atendimento'`, c.tenant)
 	conversas := conversa.New(pool, nil)
-	conversas.RotasEnvio(nil, map[string]conversa.Enviador{"whatsapp": c.meta})
+	conversas.RotasEnvio(nil, map[string]conversa.Enviador{"whatsapp": c.meta, "evolution": c.meta})
 	c.turno = NewTurno(Dependencias{Pool: pool, Modelo: c.modelo, Conversas: conversas})
 	c.turno.vetos = NewVetos(classificador{semVeto})
 	return c

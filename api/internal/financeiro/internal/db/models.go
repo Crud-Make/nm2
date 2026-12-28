@@ -1151,6 +1151,12 @@ type EvolutionInstancia struct {
 	CriadaEm       pgtype.Timestamptz
 }
 
+type EvolutionUsoCelular struct {
+	TenantID pgtype.UUID
+	Telefone string
+	UsadoEm  pgtype.Timestamptz
+}
+
 type ExecucoesAutomacao struct {
 	ID           pgtype.UUID
 	TenantID     pgtype.UUID
