@@ -127,3 +127,41 @@ func TestAssistencialEhSalarioMinimo(t *testing.T) {
 		t.Errorf("BPC fora do salário mínimo")
 	}
 }
+
+// Auxílio-acidente é indenização (Lei 8.213/91, art. 86) e pode ser menor que o mínimo (Decreto 3.048/99, art. 42, par.
+// único). DIB 01/12/2019, RMI de R$ 800,00: jan./2020 = 800,00 × 1,0122 = 809,76; jan./2021 = 809,76 × 1,0545 = 853,89.
+// Sem a opção, o piso continua: R$ 998,00 em dez./2019.
+func TestBeneficioAbaixoDoMinimo(t *testing.T) {
+	mudar := map[string]any{"dib": "2019-12-01", "rmi": "800.00", "dataFinal": "2021-12-31",
+		"dataAjuizamento": "2022-01-10"}
+	comPiso, _ := rendasDe(t, novoLeitor(t), novoPedido(t, mudar))
+	if x := rendaEm(t, comPiso, "2019-12"); texto(x.mensal, 2, false) != "998.00" || x.ajuste != ajustePiso {
+		t.Errorf("sem a opção: renda %s %q, quero o piso de 998.00", texto(x.mensal, 2, false), x.ajuste)
+	}
+	mudar["podeSerMenorQueOMinimo"] = true
+	semPiso, _ := rendasDe(t, novoLeitor(t), novoPedido(t, mudar))
+	for m, quero := range map[string]string{"2019-12": "800.00", "2020-01": "809.76", "2021-01": "853.89", "2021-12": "853.89"} {
+		if x := rendaEm(t, semPiso, m); texto(x.mensal, 2, false) != quero || x.ajuste != "" {
+			t.Errorf("%s: renda %s %q, quero %s sem piso", m, texto(x.mensal, 2, false), x.ajuste, quero)
+		}
+	}
+}
+
+// A conta toda do auxílio-acidente: DIB 01/10/2025, RMI de R$ 800,00, até 31/12/2025. Três meses de 800,00 e 13º de
+// 3/12 (200,00) = 2.600,00; com o piso sairiam 3 × 1.518,00 + 379,50 = 4.933,50, quase o dobro.
+func TestAuxilioAcidenteNaConta(t *testing.T) {
+	mudar := map[string]any{"dib": "2025-10-01", "rmi": "800.00", "dataFinal": "2025-12-31"}
+	if got := *calcularComTudo(t, mudar).Tabelas[0].Totais["devido"]; got != "4933.50" {
+		t.Errorf("com o piso, devido %s, quero 4933.50", got)
+	}
+	mudar["podeSerMenorQueOMinimo"] = true
+	res := calcularComTudo(t, mudar)
+	if got := *res.Tabelas[0].Totais["devido"]; got != "2600.00" {
+		t.Errorf("sem o piso, devido %s, quero 2600.00", got)
+	}
+	for _, c := range res.Criterios {
+		if c.Chave == "podeSerMenorQueOMinimo" && (c.Padrao || c.Fonte != fonteSemPiso) {
+			t.Errorf("o quadro de critérios não mostra que o piso ficou de fora: %+v", c)
+		}
+	}
+}

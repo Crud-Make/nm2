@@ -20,6 +20,12 @@ const (
 	soDezembro             = "dezembro"
 )
 
+// Fontes do piso do salário mínimo e de quem não tem piso (planalto.gov.br, conferidas em 28/12/2026).
+const (
+	fontePiso    = "CF, art. 201, §2º; Lei 8.213/91, art. 33"
+	fonteSemPiso = "Lei 8.213/91, art. 86; Decreto 3.048/99, art. 42, par. único"
+)
+
 // reuPadrao é o réu das ações previdenciárias.
 const reuPadrao = "Instituto Nacional do Seguro Social — INSS"
 
@@ -61,6 +67,9 @@ func grupoParametros() motor.Grupo {
 		{Chave: "dib", Rotulo: "DIB (data de início do benefício)", Tipo: campoData, Obrigatorio: true,
 			Minimo: "2006-09-01", Ajuda: "DIB anterior a set./2006 ainda não é calculada"},
 		{Chave: "rmi", Rotulo: "RMI (renda mensal inicial)", Tipo: campoMoeda, Obrigatorio: true, Condicao: soPrev()},
+		{Chave: "podeSerMenorQueOMinimo", Rotulo: "Pode ser menor que o salário mínimo", Tipo: campoBooleano, Padrao: false,
+			Condicao: soPrev(), Fonte: fonteSemPiso, Ajuda: "marque no auxílio-acidente, que é indenização; nos benefícios " +
+				"que substituem o salário, deixe desmarcado"},
 		{Chave: "dataFinal", Rotulo: "Último dia devido (DIP − 1 ou cessação)", Tipo: campoData, Obrigatorio: true},
 		{Chave: "cessou", Rotulo: "O benefício cessou nessa data", Tipo: campoBooleano, Padrao: false,
 			Ajuda: "com cessação, o 13º do ano final sai proporcional (D13)"},

@@ -25,7 +25,7 @@ func TestTipoDoCatalogo(t *testing.T) {
 	if len(grupos) != 5 || grupos[4] != "observacoes" {
 		t.Fatalf("grupos %v: observações deve ser o último", grupos)
 	}
-	for _, k := range []string{"numeroProcesso", "vara", "autor", "reu", "natureza", "dib", "rmi", "dataFinal",
+	for _, k := range []string{"numeroProcesso", "vara", "autor", "reu", "natureza", "dib", "rmi", "podeSerMenorQueOMinimo", "dataFinal",
 		"dataConta", "dataAjuizamento", "dataCitacao", "dataSentenca", "der", "decisaoAdministrativa", "incapaz",
 		"recebidos", "decimosRecebidos", "posAgosto2025", "termoInicialJuros", "proRataPontas", "primeiroReajuste", "jurosAntesDaCitacao",
 		"honorariosPercentual", "honorariosMarco", "dataAcordao", "renunciaExcedente", "arredondamento",
