@@ -141,6 +141,9 @@ func TestVozAoVivo_PortaoDeNivelESuspensao(t *testing.T) {
 	if _, err := v.Executar(t.Context(), quem, "ler", nil); err != nil || rodou {
 		t.Fatalf("leitura rodou com o Caco suspenso: %v", err)
 	}
+	if _, err := v.AbrirSessao(t.Context(), quem); !errors.Is(err, ErrSemVozAoVivo) || instr != "" {
+		t.Fatalf("sessão de voz abriu com o Caco suspenso: %v", err)
+	}
 }
 
 // A situação do escritório por voz é lida com o acesso de quem fala; a rodada, sem Papel, com o de ninguém.

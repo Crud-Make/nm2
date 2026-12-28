@@ -89,13 +89,23 @@ type Portas struct {
 	TetoNivel func(ctx context.Context, tenant pgtype.UUID) (int16, error)
 }
 
+// suspenso diz se o Caco está parado no tenant; leitura que falhou conta como parado.
+func (p Portas) suspenso(ctx context.Context, tenant pgtype.UUID) bool {
+	if p.Suspenso == nil {
+		return false
+	}
+	s, err := p.Suspenso(ctx, tenant)
+	if err != nil {
+		slog.WarnContext(ctx, "caco: ler suspensão", "tenant_id", tenant.String(), "erro", err)
+	}
+	return s || err != nil
+}
+
 // decidir diz o que fazer com a ação no tenant: executar, só propor ao responsável (nível acima do teto) ou nada
 // (suspenso ou leitura falhou: o mais fechado).
 func (p Portas) decidir(ctx context.Context, tenant pgtype.UUID, tipo string) (executa, propoe bool) {
-	if p.Suspenso != nil {
-		if s, err := p.Suspenso(ctx, tenant); err != nil || s {
-			return false, false
-		}
+	if p.suspenso(ctx, tenant) {
+		return false, false
 	}
 	teto := int16(2)
 	if p.TetoNivel != nil {
