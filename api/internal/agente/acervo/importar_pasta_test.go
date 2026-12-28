@@ -39,3 +39,18 @@ func TestImportarPastaUmaVezEAvisaSemAcesso(t *testing.T) {
 		t.Fatalf("aviso: %q", a)
 	}
 }
+
+// Importação que não trouxe tudo não se diz concluída: diz o que falta e pede o link de novo.
+func TestTextoDaImportacaoDizOQueFalta(t *testing.T) {
+	r := drive.ResultadoPasta{Nome: "Casos", Encontrados: 2100, Importados: 2000, JaTinha: 100}
+	if txt := (&importacao{}).texto(t.Context(), pgtype.UUID{}, "x", r, nil); !strings.Contains(txt, "concluída") {
+		t.Fatalf("inteira: %q", txt)
+	}
+	r.NaoVieram = 2
+	txt := (&importacao{}).texto(t.Context(), pgtype.UUID{}, "x", r, nil)
+	for _, quer := range []string{"feita em parte", "não entregou 2 agora"} {
+		if !strings.Contains(txt, quer) {
+			t.Fatalf("falta %q em %q", quer, txt)
+		}
+	}
+}

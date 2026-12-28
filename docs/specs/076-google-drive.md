@@ -30,6 +30,9 @@ Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (os do Gmail) e `GOOGLE_DRIVE_ME
 - Acima de 20 MB ou tipo que a base recusa (Word, Excel, zip...): registrado como pulado, não tenta de novo até mudar.
 - Mesma versão (id + modifiedTime) nunca duplica; versão nova arquiva a fonte anterior e envia de novo.
 - A fonte é assinada pelo admin mais antigo do escritório.
+- **Desde 28/12/2026, arquivo que o Google recusa** (dono não deixa baixar, exportação acima de 10 MB, tipo que não
+  exporta, arquivo marcado como perigoso): pulado com o motivo em português, e a rodada segue. Só volta quando o arquivo
+  mudar ou pelo `nm drive-reprocessar`. A mensagem do Google não vai para o motivo nem para o log.
 
 ## Critérios de aceitação
 1. Dado o Drive conectado, quando um PDF novo entra, então em até 5 min ele está na base como `Drive · pasta/arquivo.pdf`.
@@ -38,7 +41,8 @@ Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (os do Gmail) e `GOOGLE_DRIVE_ME
 4. Dado o token revogado, então o card mostra `erro: reconectar` e a importação para.
 
 ## Cenários de falha
-- Google fora do ar ou timeout: a rodada para no arquivo que falhou; o cursor só avança no que entrou.
+- Google fora do ar ou timeout (28/12/2026): o arquivo não é gravado como tratado e os próximos seguem; na quinta falha
+  seguida a rodada para e tenta de novo na próxima. Limite de uso (429 ou 403 de limite): para na hora.
 - Credencial revogada (401 / invalid_grant): `erro = reconectar`.
 - Arquivo apagado entre a listagem e o download: ignorado.
 

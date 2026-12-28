@@ -102,7 +102,7 @@ func (p *Pasta) Pai(ctx context.Context, id string) (nome string, pais []string,
 	return r.Nome, r.Pais, nil
 }
 
-// Baixar traz o conteúdo: alt=media no binário, files.export no nativo
+// Baixar traz o conteúdo: alt=media no binário, files.export no nativo; Recusa quando o Google nega só este arquivo
 // (https://developers.google.com/workspace/drive/api/guides/manage-downloads).
 func (p *Pasta) Baixar(ctx context.Context, a Arquivo) ([]byte, error) {
 	caminho := "/files/" + url.PathEscape(a.ID) + "?alt=media&supportsAllDrives=true"
@@ -111,7 +111,7 @@ func (p *Pasta) Baixar(ctx context.Context, a Arquivo) ([]byte, error) {
 	}
 	resp, err := p.pedir(ctx, caminho)
 	if err != nil {
-		return nil, err
+		return nil, recusado(err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	b, err := io.ReadAll(io.LimitReader(resp.Body, TamanhoMaximo+1))
@@ -158,8 +158,7 @@ func (p *Pasta) pedir(ctx context.Context, caminho string) (*http.Response, erro
 	case http.StatusUnauthorized:
 		return nil, ErrRevogado
 	}
-	corpo, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
-	return nil, fmt.Errorf("drive respondeu %d: %s", resp.StatusCode, corpo)
+	return nil, erroDaResposta(resp.StatusCode, resp.Body)
 }
 
 // ErrNaoEPasta avisa que o id existe mas não é uma pasta.

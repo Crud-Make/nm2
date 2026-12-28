@@ -35,6 +35,7 @@ const (
 type ResultadoPasta struct {
 	Nome                                      string
 	Encontrados, Importados, JaTinha, Pulados int
+	NaoVieram                                 int            // o Google não entregou agora; entram no pedido seguinte
 	Subpastas                                 []string       // nomes das subpastas percorridas (atalhos incluídos)
 	PorTipo                                   map[string]int // arquivos por mimeType
 }
@@ -154,9 +155,15 @@ func (m *Modulo) tratarDaPasta(ctx context.Context, quem sessao.Identidade, a gd
 	}
 	if !precisa(achou, reg.ModificadoEm.Time, a) {
 		r.JaTinha++
+		c.falhas = 0 // só conta em sequência: arquivos ruins espalhados não podem barrar o que vem depois deles
 		return nil
 	}
-	if err := m.importarUm(ctx, quem, a, reg.FonteID, c); err != nil {
+	err = m.importarUm(ctx, quem, a, reg.FonteID, c)
+	if errors.Is(err, errNaoVeio) {
+		r.NaoVieram++
+		return nil
+	}
+	if err != nil {
 		return err
 	}
 	if depois, err := q.LerArquivo(ctx, chave); err == nil && depois.FonteID.Valid {
