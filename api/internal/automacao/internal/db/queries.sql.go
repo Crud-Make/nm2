@@ -517,7 +517,8 @@ func (q *Queries) ListarRegras(ctx context.Context, tenantID pgtype.UUID) ([]Lis
 
 const mudarAtivaRegra = `-- name: MudarAtivaRegra :execrows
 UPDATE regras_automacao
-SET ativa = $1, alterada_por = $2, alterada_em = now()
+SET ativa = $1, alterada_por = $2, alterada_em = now(),
+    ligada_em = CASE WHEN $1 THEN now() ELSE ligada_em END
 WHERE tenant_id = $3 AND id = $4 AND ativa <> $1
 `
 
@@ -528,7 +529,7 @@ type MudarAtivaRegraParams struct {
 	ID          pgtype.UUID
 }
 
-// Ligar e pausar; repetir o mesmo estado não mexe em quem alterou.
+// Ligar e pausar; repetir o mesmo estado não mexe em quem alterou nem em desde quando está ligada.
 func (q *Queries) MudarAtivaRegra(ctx context.Context, arg MudarAtivaRegraParams) (int64, error) {
 	result, err := q.db.Exec(ctx, mudarAtivaRegra,
 		arg.Ativa,
@@ -675,7 +676,7 @@ func (q *Queries) RegrasAtivasPorGatilho(ctx context.Context, arg RegrasAtivasPo
 }
 
 const regrasSemRespostaAtivas = `-- name: RegrasSemRespostaAtivas :many
-SELECT id, tenant_id, config_gatilho, condicoes
+SELECT id, tenant_id, config_gatilho, condicoes, ligada_em
 FROM regras_automacao
 WHERE gatilho = 'sem_resposta' AND ativa AND id > $1::uuid
 ORDER BY id
@@ -687,6 +688,7 @@ type RegrasSemRespostaAtivasRow struct {
 	TenantID      pgtype.UUID
 	ConfigGatilho []byte
 	Condicoes     []byte
+	LigadaEm      pgtype.Timestamptz
 }
 
 // Exceção ao filtro de tenant: lista do job da varredura, de todos os escritórios, por cursor (sem teto, item 5).
@@ -704,6 +706,7 @@ func (q *Queries) RegrasSemRespostaAtivas(ctx context.Context, depoisDe pgtype.U
 			&i.TenantID,
 			&i.ConfigGatilho,
 			&i.Condicoes,
+			&i.LigadaEm,
 		); err != nil {
 			return nil, err
 		}

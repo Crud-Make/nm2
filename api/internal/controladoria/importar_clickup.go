@@ -168,7 +168,7 @@ func importarClickUpHTTP(b Transacional, arq Arquivos, mem Memoria) http.Handler
 				recusarCorpo(w, err, "arquivo invalido")
 				return
 			}
-			dados, err := io.ReadAll(io.LimitReader(f, anexoMaximo+1))
+			dados, err := io.ReadAll(io.LimitReader(f, AnexoMaximo+1))
 			f.Close() //nolint:errcheck,gosec // só leitura
 			if err != nil {
 				recusarCorpo(w, err, "arquivo invalido")

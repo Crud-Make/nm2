@@ -44,7 +44,7 @@ export function PainelPorContato({ contatoId, template, ligacoes, reunioes, aoFe
       </Moldura>
     );
   }
-  if (quadro.isError) {
+  if (quadro.isLoadingError) {
     return (
       <Moldura aoFechar={aoFechar}>
         <EstadoErro

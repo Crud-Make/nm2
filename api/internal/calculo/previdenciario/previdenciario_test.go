@@ -10,7 +10,7 @@ import (
 
 func TestTipoDoCatalogo(t *testing.T) {
 	tipo := Novo().Tipo()
-	if tipo.Tipo != "previdenciario_atrasados" || tipo.Area != "previdenciario" || tipo.VersaoRegras != "2026-12-20" ||
+	if tipo.Tipo != "previdenciario_atrasados" || tipo.Area != "previdenciario" || tipo.VersaoRegras != "2026-12-28" ||
 		tipo.Situacao != "pronto" {
 		t.Fatalf("identificação: %+v", tipo)
 	}
@@ -25,9 +25,9 @@ func TestTipoDoCatalogo(t *testing.T) {
 	if len(grupos) != 5 || grupos[4] != "observacoes" {
 		t.Fatalf("grupos %v: observações deve ser o último", grupos)
 	}
-	for _, k := range []string{"numeroProcesso", "vara", "autor", "reu", "natureza", "dib", "rmi", "dataFinal",
+	for _, k := range []string{"numeroProcesso", "vara", "autor", "reu", "natureza", "dib", "rmi", "podeSerMenorQueOMinimo", "dataFinal",
 		"dataConta", "dataAjuizamento", "dataCitacao", "dataSentenca", "der", "decisaoAdministrativa", "incapaz",
-		"recebidos", "posAgosto2025", "termoInicialJuros", "proRataPontas", "primeiroReajuste", "jurosAntesDaCitacao",
+		"recebidos", "decimosRecebidos", "posAgosto2025", "termoInicialJuros", "proRataPontas", "primeiroReajuste", "jurosAntesDaCitacao",
 		"honorariosPercentual", "honorariosMarco", "dataAcordao", "renunciaExcedente", "arredondamento",
 		"decimoAnoFinal", "observacoes"} {
 		if _, ok := chaves[k]; !ok {

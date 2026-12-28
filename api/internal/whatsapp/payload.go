@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -43,6 +44,18 @@ type mensagemMeta struct {
 	Text      struct {
 		Body string `json:"body"`
 	} `json:"text"`
+	// Toque em botão de template (messages/button) e em botão ou lista de mensagem interativa (messages/interactive).
+	Button struct {
+		Text string `json:"text"`
+	} `json:"button"`
+	Interactive struct {
+		ButtonReply tituloMeta `json:"button_reply"`
+		ListReply   tituloMeta `json:"list_reply"`
+	} `json:"interactive"`
+}
+
+type tituloMeta struct {
+	Title string `json:"title"`
 }
 
 type statusMeta struct {
@@ -71,8 +84,16 @@ func (m mensagemMeta) tipo() string {
 	return "nao_suportada"
 }
 
+// texto é o que o cliente disse: o que escreveu, ou o rótulo do botão ou do item de lista que tocou.
+func (m mensagemMeta) texto() string {
+	return cmp.Or(m.Text.Body, m.Button.Text, m.Interactive.ButtonReply.Title, m.Interactive.ListReply.Title)
+}
+
 func (m mensagemMeta) previa() string {
-	return conversa.Previa(m.tipo(), m.Text.Body)
+	if texto := m.texto(); texto != "" {
+		return conversa.Previa("text", texto)
+	}
+	return conversa.Previa(m.tipo(), "")
 }
 
 func (m mensagemMeta) enviadaEm() (time.Time, error) {

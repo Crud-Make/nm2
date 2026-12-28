@@ -31,7 +31,9 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
    de quem é o token antes de gravar (cifrado, `plataforma/cifra`). Token de outra conta ou inválido: `422`, nada gravado.
 4. **Vence.** O Instagram mostra "vence em N dias" (token de 60 dias, contado da gravação); faltando 7 dias, o cartão
    fica em alerta.
-5. **Caiu.** Erro de credencial da Meta no envio (`190`) marca o cartão como "caiu: troque o token".
+5. **Caiu.** Erro de credencial da Meta no envio (`190`) marca o cartão como "caiu: troque o token". No WhatsApp com mais
+   de um número, cai só o número cujo token foi recusado (envio, "digitando" ou templates); os outros seguem. O cartão
+   mostra o que caiu, e o token novo vai para ele (revisão de 28/12/2026).
 
 **E-mail Outlook**
 

@@ -13,6 +13,17 @@ export function AvisoDeFaltando({ faltando }: { faltando?: number }) {
   );
 }
 
+// a marca vem do servidor, no ponto em que a IA parou; o aviso some quando a pessoa completa e apaga a marca
+export function AvisoDeIncompleto({ conteudo }: { conteudo: string }) {
+  if (!conteudo.includes("[TEXTO INCOMPLETO")) return null;
+  return (
+    <p role="alert" className="rounded-md bg-atencao-fundo px-3 py-2 text-xs">
+      A IA parou antes do fim deste documento. Complete a partir da marca [TEXTO INCOMPLETO] e apague
+      a marca antes de usar.
+    </p>
+  );
+}
+
 interface RetornoProps {
   salvamento: Salvamento;
   aoRecarregar: () => void;

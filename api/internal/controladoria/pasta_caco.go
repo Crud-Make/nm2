@@ -143,7 +143,7 @@ func CriarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, a Autor
 // GuardarDocumento guarda o arquivo na pasta, já ligado ao processo quando ele é do cliente (senão fica sem), e registra
 // no histórico. O mesmo arquivo (hash) na mesma pasta devolve o anexo que já existe (importação repetida não duplica).
 func GuardarDocumento(ctx context.Context, b Transacional, arq Arquivos, tenant, cliente, processo pgtype.UUID, a Autor, nome string, dados []byte, origem string) (pgtype.UUID, error) {
-	if int64(len(dados)) > anexoMaximo {
+	if int64(len(dados)) > AnexoMaximo {
 		return pgtype.UUID{}, ErrAnexoGrande
 	}
 	mime := midia.MimeDe(dados, nome)

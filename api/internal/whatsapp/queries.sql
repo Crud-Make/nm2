@@ -19,7 +19,7 @@ UPDATE webhooks_whatsapp SET quarentena = $2 WHERE id = $1;
 
 -- name: CanalDeEnvio :one
 -- Com canal_id, o número da conversa (só dentro do tenant); nulo, o padrão: o mais antigo com token.
-SELECT phone_number_id, token_cifrado
+SELECT id, phone_number_id, token_cifrado
 FROM canais_whatsapp
 WHERE tenant_id = sqlc.arg(tenant_id) AND (sqlc.narg(canal_id)::uuid IS NULL OR id = sqlc.narg(canal_id))
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
@@ -43,33 +43,36 @@ UPDATE canais_whatsapp SET numero_exibido = sqlc.arg(numero_exibido)
 WHERE tenant_id = sqlc.arg(tenant_id) AND phone_number_id = sqlc.arg(phone_number_id);
 
 -- name: SituacaoCanal :one
--- Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
-SELECT phone_number_id, numero_exibido, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+-- O cartão é um só: com mais de um número, vale o que caiu, que é o do token a trocar; senão, o mais antigo.
+SELECT id, phone_number_id, numero_exibido, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_whatsapp
 WHERE tenant_id = $1
-ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
+ORDER BY (token_cifrado IS NOT NULL) DESC, (caiu_em IS NOT NULL) DESC, criado_em, id
 LIMIT 1;
 
 -- name: MarcarCaiu :many
--- Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
+-- Só o número do token recusado, e só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
 UPDATE canais_whatsapp SET caiu_em = now()
-WHERE tenant_id = $1 AND caiu_em IS NULL
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND caiu_em IS NULL
 RETURNING id;
 
 -- name: CanalDeTemplates :one
 -- A conta (waba) e o token do escritório; com mais de um número, vale o mais antigo com token.
-SELECT waba_id, token_cifrado
+SELECT id, waba_id, token_cifrado
 FROM canais_whatsapp
 WHERE tenant_id = $1
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
 LIMIT 1;
 
 -- name: CanaisComToken :many
--- Uma conta (waba) por escritório com token, para o job de 30 min.
-SELECT DISTINCT ON (tenant_id) tenant_id, waba_id
-FROM canais_whatsapp
-WHERE token_cifrado IS NOT NULL AND caiu_em IS NULL
-ORDER BY tenant_id, criado_em, id;
+-- Uma conta (waba) por escritório com token, para o job de 30 min: a mesma do CanalDeTemplates, se o número não caiu.
+SELECT c.tenant_id, c.waba_id
+FROM (SELECT DISTINCT ON (tenant_id) tenant_id, waba_id, caiu_em
+      FROM canais_whatsapp
+      WHERE token_cifrado IS NOT NULL
+      ORDER BY tenant_id, criado_em, id) c
+WHERE c.caiu_em IS NULL
+ORDER BY c.tenant_id;
 
 -- name: GravarTemplate :one
 -- Espelha uma variante: a chave é (tenant, waba, nome, idioma); o que a Meta devolveu sobrescreve.

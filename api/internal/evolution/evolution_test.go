@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -61,10 +62,13 @@ func (c cenario) postar(t *testing.T, segredo string, corpo any) int {
 	return w.Code
 }
 
+// recebidaEm é a hora das mensagens de teste: recente, porque o uso do celular de quem não é contato só vale por 24 h.
+var recebidaEm = time.Now().Unix()
+
 func upsert(id, jid string, fromMe bool) map[string]any {
 	return map[string]any{"event": "messages.upsert", "data": map[string]any{
 		"key": map[string]any{"id": id, "remoteJid": jid, "fromMe": fromMe}, "pushName": "Cliente",
-		"message": map[string]any{"conversation": "oi"}, "messageTimestamp": 1700000000,
+		"message": map[string]any{"conversation": "oi"}, "messageTimestamp": recebidaEm,
 	}}
 }
 
@@ -94,6 +98,9 @@ func TestWebhook(t *testing.T) {
 	}
 	if n := c.mensagens(t); n != 0 {
 		t.Fatalf("gravou %d mensagens ignoradas ou com segredo errado", n)
+	}
+	if usos := c.usos(t); len(usos) != 1 || usos["551199990000"] != recebidaEm {
+		t.Fatalf("uso do celular = %v, quero só o da conversa individual", usos)
 	}
 	for range 2 {
 		if code := c.postar(t, c.segredo, upsert("B1", "5511999990000@s.whatsapp.net", false)); code != http.StatusOK {

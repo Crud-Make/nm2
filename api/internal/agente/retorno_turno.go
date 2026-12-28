@@ -106,7 +106,7 @@ func (t *Turno) abrirRetorno(ctx context.Context, tenant pgtype.UUID, r Retorno)
 	return e, t.lerConsulta(ctx, e) // a consulta aberta libera a promessa de verificar (spec 021)
 }
 
-// filtroDoDisparo: no retorno a última mensagem ser nossa é o normal; só canal, atendimento e bloqueio param.
+// filtroDoDisparo: no retorno não haver mensagem pendente é o normal; só canal, atendimento, bloqueio e celular param.
 func filtroDoDisparo(c conversa.Contexto) (motivo, bool) {
 	switch {
 	case c.CanalCaiu:
@@ -115,6 +115,8 @@ func filtroDoDisparo(c conversa.Contexto) (motivo, bool) {
 		return fimForaDaIA, true
 	case c.Bloqueado:
 		return fimBloqueado, true
+	case c.CelularEmUso:
+		return fimCelular, true
 	}
 	return motivo{}, false
 }

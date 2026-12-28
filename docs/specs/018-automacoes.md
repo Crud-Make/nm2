@@ -39,6 +39,9 @@ Padrão proposto a partir do nm-connect, corrigindo o que lá falhava.
 5. **Sem resposta há N horas/dias** (do cliente, da equipe ou de qualquer lado): rearma a cada mensagem nova; dispara uma
    vez por âncora (`regra:conversa:última mensagem`, nm-connect `gatilhos-de-tempo.ts:15-31`). Varredura por cursor,
    sem teto de 200 nem de 100 escritórios (bugs do nm-connect).
+   Só conta a conversa cuja última mensagem veio depois de a regra ser ligada: ligar não cobra as antigas, editar a regra
+   ligada não muda isso, pausar e ligar recomeça. Se a conversa teve mensagem nova enquanto a execução esperava a fila ou
+   o horário, ela fica "pulada" com o motivo (Thiago, 28/12/2026).
 
 **Condições**
 
@@ -80,7 +83,10 @@ Padrão proposto a partir do nm-connect, corrigindo o que lá falhava.
 
 **Cenários de falha (padrão proposto)**
 
-- Meta fora ou timeout no envio: retry (15); credencial do número caída: ação falha com o motivo e aviso de conexão (007).
+- Meta fora sem conectar, ou recusa passageira (limite, serviço fora): retry (15). Pedido enviado e sem confirmação
+  (prazo estourado, conexão caída, resposta sem id): a mensagem pode ter saído, então a ação falha com o motivo que manda
+  conferir a conversa, não tenta de novo e a vez das 24 h fica gasta (revisão de 28/12/2026). Credencial do número caída:
+  ação falha com o motivo e aviso de conexão (007).
 - Template apagado ou reprovado depois de salvo: ação falha com "template não aprovado"; a regra mostra o alerta.
 - Destino da 017 apagado: ação pulada com motivo.
 
@@ -98,7 +104,7 @@ Dono: módulo novo `automacao` (decisão 006 ganha o módulo).
 
 | Tabela | Chaves e índices |
 |---|---|
-| `regras_automacao` | `tenant_id`, nome, gatilho, config do gatilho (`jsonb`), condições (`jsonb`), ações (`jsonb`), `ativa`, criada/alterada por e em; índice `(tenant_id, gatilho) WHERE ativa` |
+| `regras_automacao` | `tenant_id`, nome, gatilho, config do gatilho (`jsonb`), condições (`jsonb`), ações (`jsonb`), `ativa`, `ligada_em` (0246), criada/alterada por e em; índice `(tenant_id, gatilho) WHERE ativa` |
 | `execucoes_automacao` | `tenant_id`, `regra_id`, `chave_evento`, resultado, ações (`jsonb` com status e motivo por ação), aguardar_ate, criada_em; `UNIQUE(regra_id, chave_evento)`; índice `(tenant_id, criada_em DESC)`; limpeza com 90 dias |
 | `disparos_tempo` | `tenant_id`, `regra_id`, `conversa_id`, âncora; `UNIQUE(regra_id, conversa_id, ancora)` (não repetir o "sem resposta") |
 

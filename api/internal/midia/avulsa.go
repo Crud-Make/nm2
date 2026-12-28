@@ -1,6 +1,7 @@
 package midia
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -29,7 +30,17 @@ func MimeDe(dados []byte, nome string) string { return detectar(dados, nome) }
 
 // GuardarAvulsa grava o arquivo e a linha em midias, sem mensagem, na transação de quem chama.
 func (m *Modulo) GuardarAvulsa(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, dados []byte, mime, nome string) (pgtype.UUID, error) {
-	return m.Guardar(ctx, tx, tenant, pgtype.UUID{}, Pronta{Dados: dados, Mime: mime, NomeArquivo: nome}, "", false)
+	p, err := m.GravarParcial(tenant, bytes.NewReader(dados), int64(len(dados)))
+	if err != nil {
+		return pgtype.UUID{}, err
+	}
+	defer p.Fechar()
+	return m.GuardarParcial(ctx, tx, tenant, p, mime, nome)
+}
+
+// GuardarParcial é o GuardarAvulsa do arquivo que já está no disco: só muda o nome, sem copiar.
+func (m *Modulo) GuardarParcial(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p *Parcial, mime, nome string) (pgtype.UUID, error) {
+	return m.Guardar(ctx, tx, tenant, pgtype.UUID{}, Pronta{Arquivo: p, Mime: mime, NomeArquivo: nome}, "", false)
 }
 
 // ApagarAvulsa tira a linha na transação de quem chama; o arquivo sai depois do commit, com RemoverArquivo. A mídia que

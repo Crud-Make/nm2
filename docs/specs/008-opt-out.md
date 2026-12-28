@@ -18,6 +18,10 @@
 1. **Pedido claro bloqueia.** A mensagem inteira é uma palavra de saída (stop, parar, pare, sair, cancelar, descadastrar,
    remover, unsubscribe, baja, salir) ou um verbo de parar com um objeto de comunicação ("parar de me mandar", "sair da
    lista", "me tira da lista", "não me liga mais"): o contato fica **bloqueado** com o motivo `pediu_para_parar`.
+   a. **Toque em botão conta como texto** (revisão de 28/12/2026): o rótulo do botão do template, do botão de resposta e
+      do item de lista passa pela mesma regra e aparece na prévia da caixa. A mensagem inteira "Parar promoções" e
+      variações (ofertas, publicidade, propaganda, marketing, mensagens promocionais, "stop promotions", "detener
+      promociones") bloqueia; frase sobre promoção de alguém, não.
 2. **Frase parecida não bloqueia.** "tem como parar a dor?", "posso sair antes das 15h?", "lista de espera", "parar de
    mandar o pedido", "o convênio não me recebe mais": não bloqueia (nm-connect: 0 falsos positivos em 79 frases).
 3. **Pedido provável só pausa.** "me deixa em paz", "chega": a IA para de responder e passa ao humano com o motivo

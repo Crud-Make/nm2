@@ -41,7 +41,8 @@ func (e *Executor) mandarMensagem(ctx context.Context, c Contexto, a Config) (Re
 	// Caso conhecido e aceito (revisão da 018): se a Meta aceitou e a gravação falhou, a nova tentativa acha a reserva
 	// de 24 h já feita e marca "pulada", embora a mensagem tenha saído. Não manda em dobro; só o status fica errado.
 	r, err := resultadoDoEnvio(e.conversas.EnviarDaAutomacao(ctx, envio))
-	if r.Status != Sucesso {
+	// Sem confirmação a mensagem pode ter saído: a vez fica gasta, senão outra regra mandaria em dobro.
+	if r.Status != Sucesso && r.Motivo != MotivoSemConfirmacao {
 		desfazer := db.DesfazerReservaEnvioParams{TenantID: c.TenantID, ContatoID: conv.ContatoID, EnviadoEm: reserva}
 		if _, errD := q.DesfazerReservaEnvio(context.WithoutCancel(ctx), desfazer); errD != nil {
 			return Resultado{}, errors.Join(err, fmt.Errorf("desfazer reserva: %w", errD))
@@ -92,7 +93,13 @@ func (e *Executor) montarEnvio(ctx context.Context, c Contexto, conv conversa.Re
 	return envio, "", nil
 }
 
-// resultadoDoEnvio: sucesso só com a Meta aceitando; recusa e credencial caída falham; o resto é infraestrutura.
+// passageiros são as recusas da Meta que passam sozinhas: a mensagem não saiu e vale tentar de novo (error-codes).
+var passageiros = map[int32]bool{
+	2: true, 4: true, 80007: true, 130429: true, 131000: true, 131016: true, 131056: true, 131057: true, 133004: true,
+}
+
+// resultadoDoEnvio: sucesso só com a Meta aceitando. Recusa, credencial caída e envio sem confirmação falham; só volta
+// como erro, para o motor tentar de novo, o que com certeza não saiu.
 func resultadoDoEnvio(item conversa.Item, err error) (Resultado, error) {
 	if _, ok := errors.AsType[*conversa.TextoLongoError](err); ok {
 		return Resultado{Status: Falhou, Motivo: MotivoTextoLongo}, nil
@@ -102,10 +109,14 @@ func resultadoDoEnvio(item conversa.Item, err error) (Resultado, error) {
 		return Resultado{}, fmt.Errorf("enviar mensagem da automação: %w", err)
 	case item.Status != "falhou":
 		return Resultado{Status: Sucesso}, nil
+	case item.ErroMotivo == conversa.MotivoSemConfirmacao:
+		return Resultado{Status: Falhou, Motivo: MotivoSemConfirmacao}, nil
+	case passageiros[item.ErroCodigo]:
+		return Resultado{}, fmt.Errorf("a Meta recusou com erro passageiro %d", item.ErroCodigo)
 	case item.ErroCodigo != 0:
 		return Resultado{Status: Falhou, Motivo: MotivoMetaRecusou}, nil
 	case item.ErroMotivo == conversa.MotivoCanalSemAcesso:
 		return Resultado{Status: Falhou, Motivo: MotivoNumeroDesconectado}, nil
 	}
-	return Resultado{}, fmt.Errorf("meta fora ou sem resposta: %s", item.ErroMotivo)
+	return Resultado{}, fmt.Errorf("a mensagem não saiu: %s", item.ErroMotivo)
 }

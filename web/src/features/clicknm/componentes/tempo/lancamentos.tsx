@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import {
   useApagarLancamento,
@@ -30,7 +30,7 @@ export function Lancamentos(p: Props) {
       </Carregando>
     );
   }
-  if (lista.isError) {
+  if (lista.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os lançamentos."
@@ -42,11 +42,14 @@ export function Lancamentos(p: Props) {
     return <p className="text-[13px] text-muted-foreground">Nenhum tempo lançado nesta tarefa.</p>;
   }
   return (
-    <ul aria-label="Lançamentos" className="flex flex-col divide-y">
-      {lista.data.map((l) => (
-        <Item key={l.id} l={l} pode={p.gestor || l.usuario.id === p.euId} />
-      ))}
-    </ul>
+    <>
+      <AvisoDeFalha consulta={lista} />
+      <ul aria-label="Lançamentos" className="flex flex-col divide-y">
+        {lista.data.map((l) => (
+          <Item key={l.id} l={l} pode={p.gestor || l.usuario.id === p.euId} />
+        ))}
+      </ul>
+    </>
   );
 }
 

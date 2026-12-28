@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ancoraSemResposta = `-- name: AncoraSemResposta :one
+SELECT m.enviada_em FROM mensagens m
+WHERE m.tenant_id = $1 AND m.conversa_id = $2
+  AND m.direcao IN ('entrada', 'saida')
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                 'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+  AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+  AND NOT m.da_automacao
+ORDER BY m.enviada_em DESC
+LIMIT 1
+`
+
+type AncoraSemRespostaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// A última mensagem real de agora, com o predicado da ConversasSemResposta. Sem linha: não há nenhuma.
+func (q *Queries) AncoraSemResposta(ctx context.Context, arg AncoraSemRespostaParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, ancoraSemResposta, arg.TenantID, arg.ConversaID)
+	var enviada_em pgtype.Timestamptz
+	err := row.Scan(&enviada_em)
+	return enviada_em, err
+}
+
 const apagarConteudo = `-- name: ApagarConteudo :execrows
 UPDATE mensagens SET tipo = 'apagada', conteudo = '{}'::jsonb
 WHERE tenant_id = $1 AND canal = $2 AND id_externo = $3::text
@@ -244,6 +269,37 @@ func (q *Queries) AvisarConversa(ctx context.Context, arg AvisarConversaParams) 
 	return err
 }
 
+const chavesEnviadas = `-- name: ChavesEnviadas :many
+SELECT chave_idempotencia::uuid AS chave FROM mensagens
+WHERE tenant_id = $1 AND chave_idempotencia = ANY ($2::uuid[]) AND status <> 'falhou'
+`
+
+type ChavesEnviadasParams struct {
+	TenantID pgtype.UUID
+	Chaves   []pgtype.UUID
+}
+
+// Das chaves pedidas, as que já viraram mensagem e não falharam: o turno retomado não repete o que já mandou.
+func (q *Queries) ChavesEnviadas(ctx context.Context, arg ChavesEnviadasParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, chavesEnviadas, arg.TenantID, arg.Chaves)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var chave pgtype.UUID
+		if err := rows.Scan(&chave); err != nil {
+			return nil, err
+		}
+		items = append(items, chave)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const confirmarCpf = `-- name: ConfirmarCpf :one
 UPDATE conversas c SET cpf_confirmado_ate = now() + interval '30 days', tentativas_cpf = 0, cpf_bloqueado_ate = NULL
 FROM contatos ct
@@ -433,7 +489,8 @@ const contextoDoAgente = `-- name: ContextoDoAgente :one
 SELECT c.atendimento, c.canal, c.canal_whatsapp_id, c.agente_id, c.contato_id, ct.nome AS contato_nome,
        ct.id_externo AS contato_id_externo, (ct.bloqueado_em IS NOT NULL)::bool AS bloqueado, c.janela_aberta_ate,
        c.resumo, c.compromissos, ue.id AS ultima_entrada_id, ue.id_externo AS ultima_entrada_id_externo,
-       ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu
+       ue.enviada_em AS ultima_entrada_em, COALESCE(ca.caiu, true)::bool AS canal_caiu, uc.usado_em AS celular_em,
+       COALESCE(uc.usado_em > now() - interval '24 hours', false)::bool AS celular_em_uso
 FROM conversas c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN LATERAL (
@@ -443,7 +500,12 @@ LEFT JOIN LATERAL (
     (SELECT (i.caiu_em IS NOT NULL) FROM canais_instagram i
      WHERE c.canal = 'instagram' AND i.tenant_id = c.tenant_id
      ORDER BY i.criado_em, i.id
-     LIMIT 1)) ca ON true
+     LIMIT 1)
+    UNION ALL
+    SELECT (v.estado <> 'conectado') FROM evolution_instancias v
+    WHERE c.canal = 'evolution' AND v.tenant_id = c.tenant_id) ca ON true
+LEFT JOIN evolution_uso_celular uc ON c.canal = 'evolution' AND uc.tenant_id = c.tenant_id
+      AND uc.telefone = regexp_replace(ct.id_externo, '^(55\d\d)9(\d{8})$', '\1\2')
 LEFT JOIN LATERAL (
     SELECT m.id, m.id_externo, m.enviada_em FROM mensagens m
     WHERE m.tenant_id = c.tenant_id AND m.conversa_id = c.id AND m.direcao = 'entrada'
@@ -473,11 +535,14 @@ type ContextoDoAgenteRow struct {
 	UltimaEntradaIDExterno pgtype.Text
 	UltimaEntradaEm        pgtype.Timestamptz
 	CanalCaiu              bool
+	CelularEm              pgtype.Timestamptz
+	CelularEmUso           bool
 }
 
 // O que o turno do agente lê da conversa (spec 018). Sem entrada ainda: os campos da última entrada vêm nulos.
 // canal_caiu (cenário 3): o canal da conversa tem caiu_em, ou não foi achado. WhatsApp pelo número da conversa;
-// Instagram pela conta mais antiga do tenant, a mesma do CanalDeEnvio.
+// Instagram pela conta mais antiga do tenant, a mesma do CanalDeEnvio; QR code (spec 068), a instância não conectada.
+// celular_em: a última vez que a equipe escreveu a este cliente pelo celular do QR code; em uso por 24 h.
 func (q *Queries) ContextoDoAgente(ctx context.Context, arg ContextoDoAgenteParams) (ContextoDoAgenteRow, error) {
 	row := q.db.QueryRow(ctx, contextoDoAgente, arg.TenantID, arg.ID)
 	var i ContextoDoAgenteRow
@@ -497,6 +562,8 @@ func (q *Queries) ContextoDoAgente(ctx context.Context, arg ContextoDoAgentePara
 		&i.UltimaEntradaIDExterno,
 		&i.UltimaEntradaEm,
 		&i.CanalCaiu,
+		&i.CelularEm,
+		&i.CelularEmUso,
 	)
 	return i, err
 }
@@ -533,10 +600,10 @@ JOIN LATERAL (
 WHERE c.tenant_id = $1
   AND c.ultima_mensagem_em <= $2::timestamptz
   AND (c.ultima_mensagem_em, c.id) > ($3::timestamptz, $4::uuid)
-  AND ur.enviada_em <= $2::timestamptz
-  AND ($5::text = 'qualquer'
-       OR ($5::text = 'do_cliente' AND ur.direcao = 'saida')
-       OR ($5::text = 'da_equipe' AND ur.direcao = 'entrada'))
+  AND ur.enviada_em <= $2::timestamptz AND ur.enviada_em > $5::timestamptz
+  AND ($6::text = 'qualquer'
+       OR ($6::text = 'do_cliente' AND ur.direcao = 'saida')
+       OR ($6::text = 'da_equipe' AND ur.direcao = 'entrada'))
 ORDER BY c.ultima_mensagem_em, c.id
 LIMIT 100
 `
@@ -546,6 +613,7 @@ type ConversasSemRespostaParams struct {
 	Limite   pgtype.Timestamptz
 	CursorEm pgtype.Timestamptz
 	CursorID pgtype.UUID
+	Desde    pgtype.Timestamptz
 	Direcao  string
 }
 
@@ -561,13 +629,15 @@ type ConversasSemRespostaRow struct {
 
 // Automações (spec 018, item 5): conversas cuja última mensagem real (mesmo predicado da 0048 e do VerConversa) é de
 // quem a direção pede e tem mais de N horas. A mensagem da própria automação não conta (item 13: senão a regra cobra
-// para sempre). ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
+// para sempre). desde: a última mensagem veio depois de a regra ser ligada, senão ligar cobraria as antigas de uma vez.
+// ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
 func (q *Queries) ConversasSemResposta(ctx context.Context, arg ConversasSemRespostaParams) ([]ConversasSemRespostaRow, error) {
 	rows, err := q.db.Query(ctx, conversasSemResposta,
 		arg.TenantID,
 		arg.Limite,
 		arg.CursorEm,
 		arg.CursorID,
+		arg.Desde,
 		arg.Direcao,
 	)
 	if err != nil {
@@ -1157,7 +1227,13 @@ SELECT c.tenant_id, c.id, c.canal, 'saida', $1, $2, 'enviando', now(), 'ia',
        $3::uuid
 FROM conversas c
 WHERE c.tenant_id = $4 AND c.id = $5
-  AND c.atendimento = 'ia' AND c.janela_aberta_ate > now()
+  AND c.atendimento = 'ia' AND (c.canal = 'evolution' OR c.janela_aberta_ate > now())
+  AND NOT EXISTS (
+      SELECT 1 FROM contatos ct
+      JOIN evolution_uso_celular uc ON uc.tenant_id = ct.tenant_id
+           AND uc.telefone = regexp_replace(ct.id_externo, '^(55\d\d)9(\d{8})$', '\1\2')
+      WHERE c.canal = 'evolution' AND ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+        AND uc.usado_em > now() - interval '24 hours')
 ON CONFLICT (tenant_id, chave_idempotencia) WHERE chave_idempotencia IS NOT NULL DO NOTHING
 RETURNING id, canal, enviada_em
 `
@@ -1178,6 +1254,7 @@ type InserirEnviandoDaIARow struct {
 
 // Só com a conversa na IA e a janela aberta: sem linha de volta, ou a chave já existia (MensagemPorChave) ou a
 // conversa não deixa enviar (ContextoDoAgente diz por quê). O canal vem da conversa, que também prova o tenant.
+// QR code (spec 068): sem janela, e nada sai com a equipe no celular com este cliente nas últimas 24 h.
 func (q *Queries) InserirEnviandoDaIA(ctx context.Context, arg InserirEnviandoDaIAParams) (InserirEnviandoDaIARow, error) {
 	row := q.db.QueryRow(ctx, inserirEnviandoDaIA,
 		arg.Tipo,
@@ -2570,22 +2647,68 @@ func (q *Queries) ResumosDoContato(ctx context.Context, arg ResumosDoContatoPara
 }
 
 const retomarFalhou = `-- name: RetomarFalhou :execrows
-UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL
-WHERE tenant_id = $1 AND id = $2 AND status = 'falhou'
+UPDATE mensagens SET status = 'enviando', erro_codigo = NULL, erro_motivo = NULL, id_externo = NULL, criada_em = now(),
+                     conteudo = $1
+WHERE tenant_id = $2 AND id = $3 AND status = 'falhou'
 `
 
 type RetomarFalhouParams struct {
+	Conteudo []byte
 	TenantID pgtype.UUID
 	ID       pgtype.UUID
 }
 
-// A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou.
+// A mesma chave depois de falhar tenta de novo; 0 linhas = outro pedido já retomou ou não falhou. Sai o id da tentativa
+// anterior, para o aviso atrasado dela não derrubar esta, e criada_em recomeça, para o FalharPresas contar desta. O
+// conteúdo é o que sai agora: na retomada, o turno do agente pode escrever outro texto.
 func (q *Queries) RetomarFalhou(ctx context.Context, arg RetomarFalhouParams) (int64, error) {
-	result, err := q.db.Exec(ctx, retomarFalhou, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, retomarFalhou, arg.Conteudo, arg.TenantID, arg.ID)
 	if err != nil {
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const saidaNossa = `-- name: SaidaNossa :one
+SELECT (EXISTS (
+    SELECT 1 FROM mensagens m
+    WHERE m.tenant_id = $1 AND m.canal = $2 AND m.id_externo = $3::text
+) OR EXISTS (
+    SELECT 1 FROM mensagens m
+    JOIN conversas c ON c.tenant_id = m.tenant_id AND c.id = m.conversa_id
+    JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+    WHERE m.tenant_id = $1 AND m.canal = $2 AND m.id_externo IS NULL AND m.direcao = 'saida'
+      AND (m.status = 'enviando' OR m.criada_em > now() - interval '10 minutes')
+      AND (m.tipo = 'text') = ($4::text = 'text')
+      AND (m.tipo <> 'text' OR m.conteudo->>'text' = $5::text)
+      AND regexp_replace(ct.id_externo, '^(55\d\d)9(\d{8})$', '\1\2')
+          = regexp_replace($6::text, '^(55\d\d)9(\d{8})$', '\1\2')
+))::bool AS nossa
+`
+
+type SaidaNossaParams struct {
+	TenantID  pgtype.UUID
+	Canal     string
+	IDExterno string
+	Tipo      string
+	Texto     string
+	Telefone  string
+}
+
+// O aviso de enviada do WhatsApp por QR code é de um envio do sistema? Pelo id; ou, enquanto ele não foi gravado (o envio
+// corre, ou deu erro depois de sair), pelo telefone, sem o 9º dígito, e pelo texto (mídia: basta também ser mídia).
+func (q *Queries) SaidaNossa(ctx context.Context, arg SaidaNossaParams) (bool, error) {
+	row := q.db.QueryRow(ctx, saidaNossa,
+		arg.TenantID,
+		arg.Canal,
+		arg.IDExterno,
+		arg.Tipo,
+		arg.Texto,
+		arg.Telefone,
+	)
+	var nossa bool
+	err := row.Scan(&nossa)
+	return nossa, err
 }
 
 const semRespostaNoPeriodo = `-- name: SemRespostaNoPeriodo :many
@@ -2786,10 +2909,28 @@ func (q *Queries) UltimaEntrada(ctx context.Context, arg UltimaEntradaParams) (p
 }
 
 const ultimasMensagens = `-- name: UltimasMensagens :many
-SELECT direcao, autor, tipo, conteudo, enviada_em
-FROM mensagens
-WHERE tenant_id = $1 AND conversa_id = $2
-ORDER BY enviada_em DESC, id DESC
+WITH equipe AS (
+    SELECT GREATEST(max(h.enviada_em), $4::timestamptz) AS em FROM mensagens h
+    WHERE h.tenant_id = $1 AND h.conversa_id = $2 AND h.direcao = 'saida'
+      AND h.status <> 'falhou' AND h.autor IS DISTINCT FROM 'ia'
+), ia AS (
+    SELECT g.enviada_em AS em, g.id FROM turnos_agente t
+    JOIN mensagens g ON g.tenant_id = t.tenant_id AND g.id = t.mensagem_gatilho_id
+    WHERE t.tenant_id = $1 AND t.conversa_id = $2 AND t.terminado_em IS NOT NULL
+      AND (t.resultado = 'respondeu' OR EXISTS (
+           SELECT 1 FROM mensagens s
+           WHERE s.tenant_id = t.tenant_id AND s.conversa_id = t.conversa_id AND s.direcao = 'saida' AND s.autor = 'ia'
+             AND NOT s.da_automacao AND s.status <> 'falhou' AND s.enviada_em BETWEEN t.iniciado_em AND t.terminado_em))
+    ORDER BY g.enviada_em DESC, g.id DESC
+    LIMIT 1
+)
+SELECT m.direcao, m.autor, m.tipo, m.conteudo, m.enviada_em,
+       (m.direcao = 'entrada' AND COALESCE(m.enviada_em <= equipe.em OR (m.enviada_em, m.id) <= (ia.em, ia.id), false))::bool AS respondida
+FROM mensagens m
+CROSS JOIN equipe
+LEFT JOIN ia ON true
+WHERE m.tenant_id = $1 AND m.conversa_id = $2 AND m.status <> 'falhou'
+ORDER BY m.enviada_em DESC, m.id DESC
 LIMIT $3
 `
 
@@ -2797,19 +2938,29 @@ type UltimasMensagensParams struct {
 	TenantID   pgtype.UUID
 	ConversaID pgtype.UUID
 	Limite     int32
+	CelularEm  pgtype.Timestamptz
 }
 
 type UltimasMensagensRow struct {
-	Direcao   string
-	Autor     pgtype.Text
-	Tipo      string
-	Conteudo  []byte
-	EnviadaEm pgtype.Timestamptz
+	Direcao    string
+	Autor      pgtype.Text
+	Tipo       string
+	Conteudo   []byte
+	EnviadaEm  pgtype.Timestamptz
+	Respondida bool
 }
 
-// Mais nova primeiro; o chamador inverte para a ordem da conversa.
+// Mais nova primeiro; o chamador inverte para a ordem da conversa. A que falhou fica de fora: o cliente não a recebeu.
+// respondida (spec 018, cenário 5): a entrada já teve resposta de uma pessoa da equipe depois dela (autor humano, ou nulo:
+// escrita fora do sistema; no QR code, também celular_em) ou de um turno já fechado, aberto por ela ou por uma mais nova,
+// em que algo saiu. Mensagem automática não responde ninguém. Lê turnos_agente (dono: agente), como o JOIN em agentes.
 func (q *Queries) UltimasMensagens(ctx context.Context, arg UltimasMensagensParams) ([]UltimasMensagensRow, error) {
-	rows, err := q.db.Query(ctx, ultimasMensagens, arg.TenantID, arg.ConversaID, arg.Limite)
+	rows, err := q.db.Query(ctx, ultimasMensagens,
+		arg.TenantID,
+		arg.ConversaID,
+		arg.Limite,
+		arg.CelularEm,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -2823,6 +2974,7 @@ func (q *Queries) UltimasMensagens(ctx context.Context, arg UltimasMensagensPara
 			&i.Tipo,
 			&i.Conteudo,
 			&i.EnviadaEm,
+			&i.Respondida,
 		); err != nil {
 			return nil, err
 		}
@@ -2838,6 +2990,7 @@ const ultimasSaidas = `-- name: UltimasSaidas :many
 SELECT conteudo
 FROM mensagens
 WHERE tenant_id = $1 AND conversa_id = $2 AND direcao = 'saida' AND tipo = 'text'
+  AND status <> 'falhou'
 ORDER BY enviada_em DESC, id DESC
 LIMIT 20
 `

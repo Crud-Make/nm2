@@ -242,6 +242,9 @@ Vai para `web/src/features/chat/` (decisão 005), depois do backend no Go. Rota 
 - **Aviso para o tenant todo:** o SSE vai a todas as telas do escritório. Mitigação: o aviso não leva texto nem nome.
 - **Presença em memória:** perde-se ao reiniciar o servidor; volta quando a tela reconecta.
 - **Disco:** anexos de 25 MB enchem o volume do `midia`; entram no backup (decisão 008).
+- **Memória (28/12/2026):** o limite do anexo é 200 MB (pedido de 16/12) e o arquivo vai aos pedaços para a pasta final, com nome
+  provisório; tipo e hash saem na gravação. Envio que falha, é cancelado ou tem a transação desfeita não deixa arquivo.
+  Transcrição lê do disco até 25 MB; acima disso, "Áudio vai até 10 minutos".
 - Volta atrás: rotas novas; tirar o Chat do menu desliga o módulo sem tocar no resto.
 
 ## Valor e medição

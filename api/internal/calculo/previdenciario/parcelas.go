@@ -32,7 +32,7 @@ func montarLinhas(p pedido, rendas []rendaDoMes, decimos []decimo) []linha {
 		ultimoDoAno := i == len(rendas)-1 || rendas[i+1].m.ano() != r.m.ano()
 		if d, ok := porAno[r.m.ano()]; ok && ultimoDoAno {
 			desc := fmt.Sprintf("13º (%d/12)", d.meses)
-			out = append(out, novaLinha(p, decimoDe(d.ano), desc, mes(d.ano*12+11), d.devido, nil))
+			out = append(out, novaLinha(p, decimoDe(d.ano), desc, dezembroDe(d.ano), d.devido, p.decimosRecebidos[d.ano]))
 		}
 	}
 	return out

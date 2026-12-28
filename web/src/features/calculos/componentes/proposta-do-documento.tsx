@@ -22,7 +22,7 @@ export function PropostaDoDocumento({ l, p }: { l: LeituraDoDocumento; p: Propos
         </Button>
       </div>
       <p className="text-[11px] text-muted-foreground">
-        A IA propõe, você confirma. Só entra o que estiver marcado, e tudo continua editável.
+        Confira com o documento. Só entra o que estiver marcado, e tudo continua editável.
       </p>
     </div>
   );

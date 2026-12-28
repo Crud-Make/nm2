@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -55,7 +56,7 @@ func (m *Modulo) varrer(ctx context.Context, agora time.Time) error {
 			return fmt.Errorf("regras sem resposta: %w", err)
 		}
 		for _, l := range linhas {
-			r := regraSemResposta{id: l.ID, tenantID: l.TenantID}
+			r := regraSemResposta{id: l.ID, tenantID: l.TenantID, ligadaEm: l.LigadaEm.Time}
 			if err := decodificar(l.ConfigGatilho, l.Condicoes, []byte("[]"), &r.cfg, &r.condicoes, new([]acao.Config)); err != nil {
 				return fmt.Errorf("regra %s: %w", l.ID, err)
 			}
@@ -72,14 +73,16 @@ func (m *Modulo) varrer(ctx context.Context, agora time.Time) error {
 
 type regraSemResposta struct {
 	id, tenantID pgtype.UUID
+	ligadaEm     time.Time
 	cfg          ConfigGatilho
 	condicoes    []ItemCondicao
 }
 
-// varrerRegra lê as conversas paradas da regra página a página, pelo módulo conversa (dono das tabelas).
+// varrerRegra lê as conversas paradas da regra página a página, pelo módulo conversa (dono das tabelas); só as que
+// pararam depois de a regra ser ligada.
 func (m *Modulo) varrerRegra(ctx context.Context, r regraSemResposta, agora time.Time) error {
 	f := conversa.FiltroSemResposta{
-		Limite: agora.Add(-time.Duration(r.cfg.Horas) * time.Hour), Direcao: r.cfg.Direcao, CursorEm: time.Unix(0, 0),
+		Limite: agora.Add(-time.Duration(r.cfg.Horas) * time.Hour), Desde: r.ligadaEm, Direcao: r.cfg.Direcao, CursorEm: r.ligadaEm,
 	}
 	for {
 		pagina, err := conversa.ConversasSemResposta(ctx, m.pool, r.tenantID, f)
@@ -120,7 +123,7 @@ func dispararPagina(ctx context.Context, tx pgx.Tx, r regraSemResposta, pagina [
 	for _, c := range pagina {
 		al := alvo{Canal: c.Canal, Origem: c.Origem, Etiquetas: c.Etiquetas}
 		if slices.Contains(novas, c.ID) && passa(r.cfg, r.condicoes, al) {
-			chaves = append(chaves, c.ID.String()+"|"+c.Ancora.UTC().Format(time.RFC3339Nano))
+			chaves = append(chaves, chaveDaAncora(c.ID, c.Ancora))
 			conversas = append(conversas, c.ID)
 		}
 	}
@@ -132,6 +135,21 @@ func dispararPagina(ctx context.Context, tx pgx.Tx, r regraSemResposta, pagina [
 		return fmt.Errorf("gravar execuções: %w", err)
 	}
 	return enfileirar(ctx, tx, jobsDe(r.tenantID, execucoes))
+}
+
+// chaveDaAncora é a chave_evento do "sem resposta": a conversa e a hora da última mensagem dela no disparo.
+func chaveDaAncora(conversaID pgtype.UUID, ancora time.Time) string {
+	return conversaID.String() + "|" + ancora.UTC().Format(time.RFC3339Nano)
+}
+
+// ancoraPassou diz se a execução é de "sem resposta" e a conversa andou desde o disparo: entre ele e o envio há a fila e
+// o horário (item 5). Os outros gatilhos não têm a conversa na chave.
+func (m *Modulo) ancoraPassou(ctx context.Context, tenantID pgtype.UUID, e db.ExecucaoRow) (bool, error) {
+	if !strings.HasPrefix(e.ChaveEvento, e.ConversaID.String()+"|") {
+		return false, nil
+	}
+	ancora, err := conversa.AncoraSemResposta(ctx, m.pool, tenantID, e.ConversaID)
+	return err == nil && e.ChaveEvento != chaveDaAncora(e.ConversaID, ancora), err
 }
 
 // semRetorno tira da página as conversas com retorno combinado vivo ou disparado há menos de 24 h: o agente já cobra

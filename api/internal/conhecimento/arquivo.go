@@ -2,17 +2,24 @@ package conhecimento
 
 import (
 	"archive/zip"
+	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
+
+	"github.com/Crud-Make/nm2/api/internal/midia"
 )
 
 // Limites do upload (contrato, x-limites de enviarFonteConhecimento; spec 022, cenários 3 a 6).
@@ -59,29 +66,65 @@ var errSemTexto = errors.New("pdf sem texto")
 // motivoSemTexto é o que a tela mostra na fonte sem_texto.
 const motivoSemTexto = "Arquivo guardado, mas sem texto para ler (PDF digitalizado ou formato que não dá para ler). Envie a versão em PDF com texto ou TXT para o acervo responder por ele."
 
+// emMemoria deixa o arquivo pequeno, já carregado, ser lido como o do disco.
+func emMemoria(dados []byte) *io.SectionReader {
+	return io.NewSectionReader(bytes.NewReader(dados), 0, int64(len(dados)))
+}
+
+// cabecaDe são os primeiros bytes, que bastam para reconhecer o tipo (http.DetectContentType olha até 512).
+func cabecaDe(c *io.SectionReader) []byte {
+	b := make([]byte, 512)
+	n, _ := c.ReadAt(b, 0) // arquivo menor volta inteiro, com io.EOF
+	return b[:n]
+}
+
+// todas diz se toda runa do arquivo passa em vale, lendo aos pedaços; byte que não é UTF-8 reprova.
+func todas(c *io.SectionReader, vale func(rune) bool) bool {
+	r := bufio.NewReader(io.NewSectionReader(c, 0, c.Size()))
+	for {
+		runa, n, err := r.ReadRune()
+		if err != nil {
+			return errors.Is(err, io.EOF)
+		}
+		if runa == utf8.RuneError && n == 1 || !vale(runa) {
+			return false
+		}
+	}
+}
+
+// conferirVazio recusa o arquivo sem nada além de espaço: o único que a base não guarda.
+func conferirVazio(c *io.SectionReader) error {
+	if todas(c, unicode.IsSpace) {
+		return &recusaArquivo{detalhe: "O arquivo está vazio."}
+	}
+	return nil
+}
+
 // tipoDoArquivo aceita PDF, texto (MD, TXT, CSV, HTML, RTF em UTF-8), docx, xlsx, pptx, odt, foto e áudio; o resto
 // entra como tipoOutro (guardado sem texto). Só o arquivo vazio é recusado.
-func tipoDoArquivo(dados []byte) (string, error) {
+func tipoDoArquivo(c *io.SectionReader) (string, error) {
+	if err := conferirVazio(c); err != nil {
+		return "", err
+	}
+	cabeca := cabecaDe(c)
 	switch {
-	case len(bytes.TrimSpace(dados)) == 0:
-		return "", &recusaArquivo{detalhe: "O arquivo está vazio."}
-	case bytes.HasPrefix(dados, []byte("%PDF-")):
+	case bytes.HasPrefix(cabeca, []byte("%PDF-")):
 		return tipoPDF, nil
-	case bytes.HasPrefix(dados, []byte("PK\x03\x04")) && partesOffice(dados) != nil:
+	case bytes.HasPrefix(cabeca, []byte("PK\x03\x04")) && partesOffice(c) != nil:
 		return tipoOffice, nil
-	case ehVideo(dados):
+	case ehVideo(cabeca):
 		return tipoVideo, nil
-	case mimeDaMidiaTipo(dados) != "":
-		return mimeDaMidiaTipo(dados), nil
-	case utf8.Valid(dados) && !bytes.ContainsRune(dados, 0):
+	case mimeDaMidiaTipo(cabeca) != "":
+		return mimeDaMidiaTipo(cabeca), nil
+	case todas(c, func(r rune) bool { return r != 0 }):
 		return tipoTexto, nil
 	}
 	return tipoOutro, nil
 }
 
 // partesOffice devolve as partes do zip que têm o texto do Word, do Excel ou do OpenDocument; nil se não é nenhum.
-func partesOffice(dados []byte) []*zip.File {
-	z, err := zip.NewReader(bytes.NewReader(dados), int64(len(dados)))
+func partesOffice(c *io.SectionReader) []*zip.File {
+	z, err := zip.NewReader(c, c.Size())
 	if err != nil {
 		return nil
 	}
@@ -109,9 +152,9 @@ func numeroSlide(nome string) int {
 }
 
 // lerOffice junta o texto de dentro das tags XML das partes, um parágrafo por elemento.
-func lerOffice(dados []byte) (string, error) {
+func lerOffice(c *io.SectionReader) (string, error) {
 	var b strings.Builder
-	for _, f := range partesOffice(dados) {
+	for _, f := range partesOffice(c) {
 		r, err := f.Open()
 		if err != nil {
 			return "", fmt.Errorf("abrir %s: %w", f.Name, err)
@@ -121,6 +164,10 @@ func lerOffice(dados []byte) (string, error) {
 			t, err := d.Token()
 			if err != nil {
 				break // fim da parte ou XML quebrado: fica o que já saiu
+			}
+			if b.Len() > textoMaximo {
+				_ = r.Close()
+				return "", errTextoGrande
 			}
 			switch v := t.(type) {
 			case xml.CharData:
@@ -137,21 +184,27 @@ func lerOffice(dados []byte) (string, error) {
 }
 
 // extrairTexto devolve o texto do arquivo guardado; o PDF passa pelo pdftotext com prazo de 60 s.
-func extrairTexto(ctx context.Context, dados []byte, prazo time.Duration) (string, error) {
-	tipo, err := tipoDoArquivo(dados)
+func extrairTexto(ctx context.Context, c *io.SectionReader, prazo time.Duration) (string, error) {
+	tipo, err := tipoDoArquivo(c)
 	if err != nil {
 		return "", err
 	}
-	texto := string(dados)
+	var texto string
 	switch tipo {
 	case tipoOutro:
 		return "", errSemTexto
 	case tipoVideo:
 		return "", &semTextoPorque{detalhe: motivoVideo}
 	case tipoPDF:
-		texto, err = lerPDF(ctx, dados, prazo)
+		texto, err = lerPDF(ctx, c, prazo)
 	case tipoOffice:
-		texto, err = lerOffice(dados)
+		texto, err = lerOffice(c)
+	default:
+		var dados []byte
+		if dados, err = lerAte(c, textoMaximo); errors.Is(err, midia.ErrArquivoGrande) {
+			err = errTextoGrande
+		}
+		texto = string(dados)
 	}
 	if err != nil {
 		return "", err
@@ -164,16 +217,53 @@ func extrairTexto(ctx context.Context, dados []byte, prazo time.Duration) (strin
 	return texto, nil
 }
 
-// lerPDF roda o pdftotext do poppler (já na imagem da API e no CI, como no MinutoNM) lendo da entrada padrão.
-func lerPDF(ctx context.Context, dados []byte, prazo time.Duration) (string, error) {
+// textoMaximo é o maior texto que a base tira de um arquivo: a indexação segura o texto e os vetores dele na memória.
+const textoMaximo = 20 << 20
+
+// errTextoGrande deixa a fonte sem_texto com o motivo, como o PDF digitalizado grande demais.
+var errTextoGrande = &semTextoPorque{detalhe: "Arquivo guardado, mas o texto dele passa de 20 MB. Divida o arquivo e envie as partes."}
+
+// saidaLimitada guarda o texto que o pdftotext escreve e para em textoMaximo.
+type saidaLimitada struct {
+	bytes.Buffer
+	estourou bool
+}
+
+func (s *saidaLimitada) Write(p []byte) (int, error) {
+	if s.Len()+len(p) > textoMaximo {
+		s.estourou = true
+		return 0, errTextoGrande
+	}
+	return s.Buffer.Write(p)
+}
+
+// noDisco devolve o caminho do conteúdo que vem de um arquivo, para o poppler ler de lá; vazio se está na memória.
+func noDisco(c *io.SectionReader) string {
+	origem, _, _ := c.Outer()
+	if f, ok := origem.(*os.File); ok {
+		return f.Name()
+	}
+	return ""
+}
+
+// lerPDF roda o pdftotext do poppler (já na imagem da API e no CI, como no MinutoNM); pela entrada padrão, o poppler
+// guardaria o arquivo inteiro na memória dele, então o que está no disco vai pelo caminho.
+func lerPDF(ctx context.Context, c *io.SectionReader, prazo time.Duration) (string, error) {
 	ctx, cancelar := context.WithTimeout(ctx, prazo)
 	defer cancelar()
-	var saida, saidaErro bytes.Buffer
-	cmd := exec.CommandContext(ctx, "pdftotext", "-enc", "UTF-8", "-", "-")
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = bytes.NewReader(dados), &saida, &saidaErro
+	var saida saidaLimitada
+	entrada := cmp.Or(noDisco(c), "-")
+	cmd := exec.CommandContext(ctx, "pdftotext", "-enc", "UTF-8", entrada, "-") //nolint:gosec // caminho do nosso disco
+	cmd.Stdout = &saida
+	if entrada == "-" {
+		cmd.Stdin = io.NewSectionReader(c, 0, c.Size())
+	}
 	err := cmd.Run()
 	if ctx.Err() != nil {
 		return "", fmt.Errorf("%w: pdftotext passou de %s", errPDFTravou, prazo)
+	}
+	if saida.estourou {
+		return "", errTextoGrande
 	}
 	if _, saiu := errors.AsType[*exec.ExitError](err); saiu {
 		return "", &recusaArquivo{detalhe: "PDF corrompido, protegido por senha ou ilegível."}
@@ -189,5 +279,10 @@ var errPDFTravou = errors.New("extração do pdf travou")
 
 // TextoDe é o texto que a base tira do arquivo (PDF, texto, Word, Excel, OpenDocument); erro quando não há texto.
 func TextoDe(ctx context.Context, dados []byte) (string, error) {
-	return extrairTexto(ctx, dados, prazoPDF)
+	return TextoDoConteudo(ctx, emMemoria(dados))
+}
+
+// TextoDoConteudo é o TextoDe do arquivo que está no disco, sem carregá-lo inteiro.
+func TextoDoConteudo(ctx context.Context, c *io.SectionReader) (string, error) {
+	return extrairTexto(ctx, c, prazoPDF)
 }

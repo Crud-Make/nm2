@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useTestemunhas } from "../api/testemunhas";
 import { CartaoDaTestemunha } from "./cartao-da-testemunha";
@@ -17,7 +17,7 @@ function Lista({ audienciaId }: { audienciaId: string }) {
       </Carregando>
     );
   }
-  if (testemunhas.isError) {
+  if (testemunhas.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar as testemunhas. Tente de novo."
@@ -35,11 +35,14 @@ function Lista({ audienciaId }: { audienciaId: string }) {
     );
   }
   return (
-    <ul className="space-y-2">
-      {testemunhas.data.map((t) => (
-        <CartaoDaTestemunha key={t.id} t={t} audienciaId={audienciaId} />
-      ))}
-    </ul>
+    <>
+      <AvisoDeFalha consulta={testemunhas} />
+      <ul className="space-y-2">
+        {testemunhas.data.map((t) => (
+          <CartaoDaTestemunha key={t.id} t={t} audienciaId={audienciaId} />
+        ))}
+      </ul>
+    </>
   );
 }
 

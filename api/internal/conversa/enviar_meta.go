@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
+	"net/http"
+	"net/url"
 	"time"
 	"unicode/utf8"
 
@@ -12,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 )
 
@@ -67,11 +71,17 @@ func (m *Modulo) chamarMeta(ctx context.Context, c Resumo, p Pedido, mensagemID 
 	envio := Envio{Para: c.ContatoIDExterno, Texto: p.Texto, CanalWhatsappID: c.CanalWhatsappID}
 	if p.Midia != nil {
 		envio.Arquivo = &Arquivo{
-			Dados: p.Midia.Dados, Mime: p.Midia.Mime, Tipo: p.Midia.Tipo, NomeArquivo: p.Midia.NomeArquivo,
+			Mime: p.Midia.Mime, Tipo: p.Midia.Tipo, NomeArquivo: p.Midia.NomeArquivo,
 			Legenda: p.Legenda, Voz: p.Voz,
 		}
 		if c.Canal == "instagram" { // Login do Instagram só aceita payload.url (messaging-api-enviar.md:290)
 			envio.Arquivo.URL = m.midias.URLPublica(p.TenantID, mensagemID)
+		} else {
+			dados, err := p.Midia.Arquivo.Ler(midia.MaximoUpload) // o tamanho já passou pelo limite do canal
+			if err != nil {
+				return "", fmt.Errorf("ler mídia do envio: %w", err)
+			}
+			envio.Arquivo.Dados = dados
 		}
 	}
 	if p.Template != nil {
@@ -124,8 +134,20 @@ func marcarEnviada(ctx context.Context, q *db.Queries, tenant, conversaID, id pg
 // MotivoCanalSemAcesso é o motivo gravado quando o número perdeu a credencial: não adianta tentar de novo.
 const MotivoCanalSemAcesso = "Canal sem credencial da Meta; avise o administrador"
 
+// MotivoSemConfirmacao é o motivo gravado quando o pedido pode ter chegado à Meta: mandar de novo pode duplicar.
+const MotivoSemConfirmacao = "A Meta não confirmou o envio e a mensagem pode ter saído; confira a conversa antes de mandar de novo"
+
+// ErrSemConfirmacao é o envio que a Meta recebeu sem dizer se aceitou (resposta sem id ou ilegível).
+var ErrSemConfirmacao = errors.New("a Meta não confirmou o envio")
+
+// ErrNaoSaiu é a falha de antes do envio (subir o arquivo): repetir não duplica.
+var ErrNaoSaiu = errors.New("a mensagem não chegou a ser enviada")
+
 // falha traduz o erro do envio no código da Meta (0 sem código) e no motivo em português da tela.
 func falha(err error) (int32, string) {
+	if semConfirmacao(err) {
+		return 0, MotivoSemConfirmacao
+	}
 	if recusa, ok := errors.AsType[*meta.ErroEnvio](err); ok {
 		return recusa.Codigo, meta.Motivo(recusa.Codigo)
 	}
@@ -134,9 +156,20 @@ func falha(err error) (int32, string) {
 		return 0, ""
 	case errors.Is(err, meta.ErrSemCredencial):
 		return 0, MotivoCanalSemAcesso
-	case errors.Is(err, context.DeadlineExceeded):
-		return 0, "A Meta não respondeu a tempo; tente de novo"
 	default:
 		return 0, "Não deu para falar com a Meta; tente de novo"
 	}
+}
+
+// semConfirmacao diz se a mensagem pode ter saído sem a Meta confirmar; é certo que não saiu quando a conexão nem abriu.
+// shortcut: conexão que não abre dentro do prazo também cai aqui; separar com net/http/httptrace se isso incomodar.
+func semConfirmacao(err error) bool {
+	if conexao, ok := errors.AsType[*net.OpError](err); ok && conexao.Op == "dial" || errors.Is(err, ErrNaoSaiu) {
+		return false
+	}
+	if recusa, ok := errors.AsType[*meta.ErroEnvio](err); ok {
+		return recusa.Codigo == 0 && recusa.Status >= http.StatusInternalServerError
+	}
+	_, chamada := errors.AsType[*url.Error](err)
+	return chamada || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrSemConfirmacao)
 }

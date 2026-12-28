@@ -322,6 +322,8 @@ func (m *Modulo) falharOuErro(ctx context.Context, tenant, id pgtype.UUID, err e
 }
 
 func (m *Modulo) falharPesquisa(ctx context.Context, tenant, id pgtype.UUID, motivo string, uso ia.Uso) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	_, err := db.New(m.pool).FalharPesquisaProfunda(ctx, db.FalharPesquisaProfundaParams{
 		MotivoFalha: motivo, TokensEntrada: int32(uso.Entrada), TokensSaida: int32(uso.Saida), //nolint:gosec // tokens cabem em int32
 		CustoCentavos: numerico(uso.CustoCentavos), TenantID: tenant, ID: id,

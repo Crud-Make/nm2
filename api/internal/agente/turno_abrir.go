@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -32,11 +34,12 @@ type execucao struct {
 	c                   conversa.Contexto
 	papel               db.LerPapelParaTurnoRow
 	agente              pgtype.UUID // o agente criado que responde (spec 029); zero = Atendimento geral
-	rajada              []string    // as entradas depois da última saída: o que o turno responde
+	rajada              []string    // as entradas que ainda não tiveram resposta: o que o turno responde
 	audio               bool        // a rajada tem áudio, que o modelo ainda não lê
 	saidas              []string    // as últimas saídas, a mais nova primeiro (veto de repetição e aviso)
 	inicio              time.Time
-	enviadas            int
+	enviadas            int // as que saíram
+	recusadas           int // as que o canal recusou
 	vetos               []string
 	contaVeto           map[string]int
 	ferramentas         []string
@@ -68,6 +71,9 @@ func (e *execucao) chave() string {
 func (e *execucao) encerrar(resultado string, m motivo) { e.resultado, e.motivo = resultado, m }
 
 func (e *execucao) terminou() bool { return e.resultado != "" }
+
+// envios são as mensagens que o turno tentou mandar: é o que o teto e a chave de cada uma contam.
+func (e *execucao) envios() int { return e.enviadas + e.recusadas }
 
 func (e *execucao) somar(u ia.Uso) {
 	if u.Modelo != "" {
@@ -109,7 +115,30 @@ func (t *Turno) abrir(ctx context.Context, tenant, conv pgtype.UUID, inicio time
 	e.somar(r.uso) // o gasto da escolha soma no turno e no consumo do mês (spec 023)
 	t.registrarEscolha(ctx, e, *r)
 	e.rajada, e.audio = rajada(c.Mensagens)
+	pendentesNoFim(e.c.Mensagens)
+	if err := t.retomar(ctx, e); err != nil || e.terminou() {
+		return e, err
+	}
 	return e, t.preparar(ctx, e)
+}
+
+// retomar confere o que este mesmo turno já mandou antes de uma falha, pela chave do envio: a resposta que saiu fecha o
+// turno; o aviso da passagem que saiu termina de passar a conversa, que o cliente já espera a equipe.
+func (t *Turno) retomar(ctx context.Context, e *execucao) error {
+	chaves := []pgtype.UUID{chaveDoTurno(e.turno, "aviso")}
+	for n := range maxEnvios {
+		chaves = append(chaves, chaveDoTurno(e.turno, strconv.Itoa(n)))
+	}
+	sairam, err := conversa.ChavesEnviadas(ctx, t.Pool, e.tenant, chaves)
+	switch {
+	case err != nil:
+		return err
+	case slices.Contains(sairam, chaves[0]):
+		return t.passar(ctx, e, fimFalhou)
+	case len(sairam) > 0:
+		e.encerrar(resultadoRespondeu, fimRespondeuAntes)
+	}
+	return nil
 }
 
 // semTurno: a escolha que não virou turno (gatilho já respondido, falha ao abrir) soma o gasto no mês mesmo assim (spec 023).
@@ -162,7 +191,6 @@ func (t *Turno) preparar(ctx context.Context, e *execucao) error {
 
 // filtro devolve o resultado e o motivo de um turno que termina sem modelo; vazio é seguir.
 func filtro(c conversa.Contexto) (string, motivo) {
-	ms := c.Mensagens
 	switch {
 	case c.CanalCaiu:
 		return resultadoFiltrado, fimCanal
@@ -170,26 +198,40 @@ func filtro(c conversa.Contexto) (string, motivo) {
 		return resultadoFiltrado, fimForaDaIA
 	case c.Bloqueado:
 		return resultadoFiltrado, fimBloqueado
-	case len(ms) > 0 && ms[len(ms)-1].Direcao != "entrada" && ms[len(ms)-1].Autor == "ia":
-		// Só um turno retomado chega aqui com a resposta da IA por último: ela saiu antes da falha.
-		return resultadoRespondeu, fimRespondeuAntes
-	case len(ms) > 0 && ms[len(ms)-1].Direcao != "entrada":
+	case c.CelularEmUso:
+		return resultadoFiltrado, fimCelular
+	case !slices.ContainsFunc(c.Mensagens, pendente):
 		return resultadoFiltrado, fimJaRespondida
 	}
 	return "", motivo{}
 }
 
-// rajada são os textos das entradas depois da última saída: o pedido de pessoa olha todos (cenário 14).
+// pendente é a entrada que ainda não teve resposta, nem da equipe nem de um turno da IA (cenário 5).
+func pendente(m conversa.MensagemDoContexto) bool { return m.Direcao == "entrada" && !m.Respondida }
+
+// rajada são os textos das entradas pendentes: o pedido de pessoa olha todos (cenário 14).
 // audio diz se alguma delas é áudio, que ainda não vira texto; reação, foto, botão e o resto vão ao modelo pelo nome.
 func rajada(ms []conversa.MensagemDoContexto) (textos []string, audio bool) {
-	i := len(ms)
-	for i > 0 && ms[i-1].Direcao == "entrada" {
-		i--
-	}
-	textos = make([]string, 0, len(ms)-i)
-	for _, m := range ms[i:] {
-		textos = append(textos, m.Texto)
-		audio = audio || m.Tipo == "audio"
+	textos = []string{}
+	for _, m := range ms {
+		if pendente(m) {
+			textos = append(textos, m.Texto)
+			audio = audio || m.Tipo == "audio"
+		}
 	}
 	return textos, audio
+}
+
+// pendentesNoFim põe o que falta responder depois do resto: com uma mensagem automática por último, o modelo acharia que
+// a conversa já foi respondida.
+func pendentesNoFim(ms []conversa.MensagemDoContexto) {
+	slices.SortStableFunc(ms, func(a, b conversa.MensagemDoContexto) int {
+		switch {
+		case pendente(a) == pendente(b):
+			return 0
+		case pendente(b):
+			return -1
+		}
+		return 1
+	})
 }

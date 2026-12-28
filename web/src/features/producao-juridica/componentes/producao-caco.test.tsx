@@ -109,6 +109,16 @@ describe("atalhos e salvamento automático (spec 090)", () => {
     expect(await screen.findByDisplayValue("Redigido pelo Caco")).toBeTruthy();
   });
 
+  it("documento que a IA não terminou avisa até a pessoa apagar a marca", async () => {
+    const doc = documentoDeExemplo({ conteudo: "DOS FATOS\n\n[TEXTO INCOMPLETO: a IA parou aqui.]" });
+    servidor.use(...criarHandlersDaProducao({ documentos: [doc] }));
+    montar(<EditorDoDocumento id={doc.id} aoFechar={() => undefined} />);
+    const texto = await screen.findByLabelText("Conteúdo do documento");
+    expect(screen.getByText(/A IA parou antes do fim deste documento/)).toBeTruthy();
+    fireEvent.change(texto, { target: { value: "DOS FATOS\n\nCompleto." } });
+    expect(screen.queryByText(/A IA parou antes do fim deste documento/)).toBeNull();
+  });
+
   it("o editor salva sozinho 2 s depois da última tecla, com a versão", async () => {
     const doc = documentoDeExemplo({ versao: 7 });
     const corpos: unknown[] = [];

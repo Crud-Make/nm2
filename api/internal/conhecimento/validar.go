@@ -165,14 +165,15 @@ func (s *Servico) originalDe(ctx context.Context, tenant pgtype.UUID, f fonteAVa
 	if !f.arquivo {
 		return mascararCredenciais(f.texto), false, nil
 	}
-	dados, err := s.arquivos.ler(tenant.String(), f.id.String())
+	arq, c, err := s.arquivos.abrir(tenant.String(), f.id.String())
 	if err != nil {
 		return "", false, err
 	}
-	if tipo, _ := mimeDaMidia(dados); tipo != "" {
+	defer arq.Close() //nolint:errcheck // só leitura
+	if mimeDaMidiaTipo(cabecaDe(c)) != "" {
 		return "", true, nil
 	}
-	texto, err = extrairTexto(ctx, dados, s.prazoPDF)
+	texto, err = extrairTexto(ctx, c, s.prazoPDF)
 	if errors.Is(err, errSemTexto) {
 		return "", true, nil
 	}

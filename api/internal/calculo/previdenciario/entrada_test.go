@@ -2,11 +2,21 @@ package previdenciario
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/calculo/motor"
 )
+
+// decimosRecebidos monta a lista a partir dos pares ano, valor.
+func decimosRecebidos(pares ...any) map[string]any {
+	var linhas []map[string]any
+	for par := range slices.Chunk(pares, 2) {
+		linhas = append(linhas, map[string]any{"ano": par[0], "valor": par[1]})
+	}
+	return map[string]any{"decimosRecebidos": linhas}
+}
 
 func TestValidarRecusaCampoInvalido(t *testing.T) {
 	recebidos := []map[string]any{{"competencia": "2025-04", "valor": "100.00"}, {"competencia": "2025-05", "valor": "x"}}
@@ -43,6 +53,15 @@ func TestValidarRecusaCampoInvalido(t *testing.T) {
 			{"competencia": "2024-01", "valor": "1"}}}, "recebidos[0].competencia"},
 		{"recebido repetido", map[string]any{"recebidos": []map[string]any{
 			{"competencia": "2025-04", "valor": "1"}, {"competencia": "2025-04", "valor": "2"}}}, "recebidos[1].competencia"},
+		{"13º recebido negativo", decimosRecebidos(2025, "-1"), "decimosRecebidos[0].valor"},
+		{"13º recebido sem valor", decimosRecebidos(2025, nil), "decimosRecebidos[0].valor"},
+		{"13º recebido com valor inválido", decimosRecebidos(2025, "x"), "decimosRecebidos[0].valor"},
+		{"13º recebido sem ano", decimosRecebidos(nil, "1"), "decimosRecebidos[0].ano"},
+		{"13º recebido com ano inválido", decimosRecebidos("25/26", "1"), "decimosRecebidos[0].ano"},
+		{"13º recebido de ano fora do período", decimosRecebidos(2024, "1"), "decimosRecebidos[0].ano"},
+		{"13º recebido de ano sem 13º na conta", decimosRecebidos(2026, "1"), "decimosRecebidos[0].ano"},
+		{"13º recebido repetido", decimosRecebidos(2025, "1", 2025, "2"), "decimosRecebidos[1].ano"},
+		{"13º recebido acima do limite", decimosRecebidos(make([]any, 104)...), "decimosRecebidos"},
 		{"critério fora da lista", map[string]any{"arredondamento": "banqueiro"}, "arredondamento"},
 		{"observações longas", map[string]any{"observacoes": strings.Repeat("a", 4001)}, "observacoes"},
 	}

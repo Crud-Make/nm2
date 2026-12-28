@@ -3,7 +3,7 @@ package conhecimento
 import (
 	"errors"
 	"io"
-	"mime/multipart"
+	"io/fs"
 	"net/http"
 	"path"
 	"strings"
@@ -11,6 +11,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -57,20 +58,25 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
-	nome, dados, nomeArquivo, restrita, areas, err := lerUpload(r)
-	if _, grande := errors.AsType[*http.MaxBytesError](err); grande || errors.Is(err, errArquivoGrande) {
+	id, _ := sessao.Ler(r.Context())
+	u, err := s.lerUpload(r, id.TenantID)
+	defer u.arquivo.Fechar() // o que virou fonte já tem nome definitivo; o resto some
+	if _, grande := errors.AsType[*http.MaxBytesError](err); grande || errors.Is(err, midia.ErrArquivoGrande) {
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "O arquivo passa de 200 MB")
 		return
 	}
-	if err != nil || !sessao.AreasValidas(areas) {
+	if _, disco := errors.AsType[*fs.PathError](err); disco {
+		falhar(w, r, "gravar arquivo", err)
+		return
+	}
+	if err != nil || !sessao.AreasValidas(u.areas) {
 		sessao.Problema(w, http.StatusBadRequest, "envie os campos arquivo e nome em multipart/form-data")
 		return
 	}
-	if nome, ok := nomeValido(w, nome); ok {
-		id, _ := sessao.Ler(r.Context())
-		f, err := s.enviar(r.Context(), id, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, false, restrita, nil) // tela de ensinar: externo
+	if nome, ok := nomeValido(w, u.nome); ok {
+		f, err := s.enviar(r.Context(), id, nome, u.nomeArquivo, u.arquivo, pgtype.UUID{}, pgtype.UUID{}, false, u.restrita, nil) // tela de ensinar: externo
 		if err == nil {
-			f, err = s.comAreas(r.Context(), id.TenantID, f, areas)
+			f, err = s.comAreas(r.Context(), id.TenantID, f, u.areas)
 		}
 		if err != nil {
 			falhar(w, r, "enviar", err)
@@ -174,13 +180,21 @@ func nomeValido(w http.ResponseWriter, nome string) (string, bool) {
 	return nome, true
 }
 
-var errArquivoGrande = errors.New("arquivo acima de 200 MB")
+// upload é o multipart da tela de ensinar; o arquivo já está no disco e quem chama o lerUpload fecha.
+type upload struct {
+	nome, nomeArquivo string
+	arquivo           *midia.Parcial
+	restrita          bool
+	areas             []string
+}
 
-// lerUpload lê o arquivo (até 200 MB, na memória), o nome, o restritaDirecao ("true") e as áreas (uma parte "areas" por área) do multipart.
-func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, restrita bool, areas []string, err error) {
+// lerUpload lê as partes na ordem em que chegam: o arquivo (até 200 MB) vai direto para o disco; o nome, o restritaDirecao
+// ("true") e as áreas (uma parte "areas" por área) são curtos. Com erro, o upload volta com o que já foi gravado.
+func (s *Servico) lerUpload(r *http.Request, tenant pgtype.UUID) (upload, error) {
+	var u upload
 	partes, err := r.MultipartReader()
 	if err != nil {
-		return "", nil, "", false, nil, err
+		return u, err
 	}
 	for {
 		p, err := partes.NextPart()
@@ -188,45 +202,34 @@ func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, 
 			break
 		}
 		if err != nil {
-			return "", nil, "", false, nil, err
+			return u, err
 		}
+		var v []byte
 		switch p.FormName() {
 		case "arquivo":
-			if dados != nil {
-				return "", nil, "", false, nil, errors.New("mais de um arquivo")
+			if u.arquivo != nil {
+				return u, errors.New("mais de um arquivo")
 			}
-			nomeArquivo = nomeArquivoSeguro(p.FileName())
-			dados, err = lerParte(p, arquivoMaximo)
+			u.nomeArquivo = nomeArquivoSeguro(p.FileName())
+			u.arquivo, err = s.arquivos.receber(tenant.String(), p)
 		case "nome":
-			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 1024)) // nome passa de 120 caracteres vira 422 adiante
-			nome = string(v)
+			u.nome = string(v)
 		case "restritaDirecao":
-			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 8))
-			restrita = string(v) == "true"
+			u.restrita = string(v) == "true"
 		case "areas":
-			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 32))
-			areas = append(areas, string(v))
+			u.areas = append(u.areas, string(v))
 		}
 		if err != nil {
-			return "", nil, "", false, nil, err
+			return u, err
 		}
 	}
-	if dados == nil {
-		return "", nil, "", false, nil, errors.New("campo arquivo ausente")
+	if u.arquivo == nil {
+		return u, errors.New("campo arquivo ausente")
 	}
-	return nome, dados, nomeArquivo, restrita, areas, nil
-}
-
-func lerParte(p *multipart.Part, maximo int64) ([]byte, error) {
-	defer p.Close() //nolint:errcheck // só leitura
-	v, err := io.ReadAll(io.LimitReader(p, maximo+1))
-	if err == nil && int64(len(v)) > maximo {
-		return nil, errArquivoGrande
-	}
-	return v, err
+	return u, nil
 }
 
 // nomeArquivoSeguro tira caminho e limita o tamanho; o nome só aparece na tela, o disco usa o id da fonte.

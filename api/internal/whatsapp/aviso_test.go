@@ -32,8 +32,8 @@ func TestCentral_QuedaAbreETokenNovoFecha(t *testing.T) {
 		t.Fatal(err)
 	}
 	vencido := &meta.ErroEnvio{Codigo: meta.CodigoAcessoVencido, Status: 401}
-	e.anotarQueda(t.Context(), a.tenant, vencido)
-	e.anotarQueda(t.Context(), a.tenant, vencido)
+	e.anotarQueda(t.Context(), a.tenant, canal, vencido)
+	e.anotarQueda(t.Context(), a.tenant, canal, vencido)
 	if n := avisosAbertos(t, pool, a.tenant, "conexao_caiu", canal); n != 1 {
 		t.Fatalf("queda repetida dá 1 aviso aberto, ficaram %d", n)
 	}

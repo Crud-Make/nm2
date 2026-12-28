@@ -1,5 +1,5 @@
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useStatusDoNo } from "../api/status";
 import type { ConjuntoStatus, DonoTipo, No, Status } from "../api/tipos";
@@ -33,7 +33,7 @@ export function EditorDeStatus({ no, aoFechar }: { no: No; aoFechar: () => void 
       </Carregando>
     );
   }
-  if (doNo.isError || doPai.isError) {
+  if (doNo.isLoadingError || doPai.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os status."
@@ -42,13 +42,16 @@ export function EditorDeStatus({ no, aoFechar }: { no: No; aoFechar: () => void 
     );
   }
   return (
-    <Formulario
-      no={no}
-      conjunto={doNo.data}
-      doPai={doPai.data?.itens ?? []}
-      temPai={pai !== undefined}
-      aoFechar={aoFechar}
-    />
+    <>
+      <AvisoDeFalha consulta={doNo.isRefetchError ? doNo : doPai} />
+      <Formulario
+        no={no}
+        conjunto={doNo.data}
+        doPai={doPai.data?.itens ?? []}
+        temPai={pai !== undefined}
+        aoFechar={aoFechar}
+      />
+    </>
   );
 }
 

@@ -57,16 +57,18 @@ func (s *Servico) Indexar(ctx context.Context, tenant, id pgtype.UUID) error {
 func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, string, string, error) {
 	texto := f.Texto
 	if f.NomeArquivo.Valid {
-		dados, err := s.arquivos.ler(f.TenantID.String(), f.ID.String())
+		arq, c, err := s.arquivos.abrir(f.TenantID.String(), f.ID.String())
 		if err != nil {
 			return nil, "", "", err
 		}
-		if tipo, mime := mimeDaMidia(dados); tipo != "" {
-			texto, err = s.textoDaMidia(ctx, f.TenantID, tipo, mime, f.NomeArquivo.String, dados)
+		defer arq.Close() //nolint:errcheck // só leitura
+		cabeca := cabecaDe(c)
+		if tipo, mime := mimeDaMidia(cabeca); tipo != "" {
+			texto, err = s.textoDaMidia(ctx, f.TenantID, tipo, mime, f.NomeArquivo.String, c)
 		} else {
-			texto, err = extrairTexto(ctx, dados, s.prazoPDF)
-			if errors.Is(err, errSemTexto) && bytes.HasPrefix(dados, []byte("%PDF-")) && s.midia != nil {
-				texto, err = s.lerPDFEscaneado(ctx, f.TenantID, dados)
+			texto, err = extrairTexto(ctx, c, s.prazoPDF)
+			if errors.Is(err, errSemTexto) && !errors.Is(err, errTextoGrande) && bytes.HasPrefix(cabeca, []byte("%PDF-")) && s.midia != nil {
+				texto, err = s.lerPDFEscaneado(ctx, f.TenantID, c)
 			}
 		}
 		if rec, ok := errors.AsType[*recusaArquivo](err); ok {
