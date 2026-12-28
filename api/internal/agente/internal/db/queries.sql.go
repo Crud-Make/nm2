@@ -420,17 +420,39 @@ func (q *Queries) BuscarIdentidade(ctx context.Context, arg BuscarIdentidadePara
 	return i, err
 }
 
-const cacoAcaoExiste = `-- name: CacoAcaoExiste :one
-SELECT EXISTS (SELECT 1 FROM caco_acoes WHERE tenant_id = $1 AND id = $2)::boolean
+const cacoAcaoVisivel = `-- name: CacoAcaoVisivel :one
+SELECT EXISTS (SELECT 1 FROM caco_acoes a WHERE a.tenant_id = $1 AND a.id = $2
+  AND ($3::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+    THEN EXISTS (SELECT 1 FROM tarefas t
+        LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND t.id = a.criado_id
+          AND (e.privado IS NOT TRUE OR EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4)))
+    ELSE NOT EXISTS (SELECT 1 FROM tarefas t
+        JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND e.privado
+          AND t.id = CASE WHEN a.alvo ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN a.alvo::uuid END
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4)) END))::boolean
 `
 
-type CacoAcaoExisteParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+type CacoAcaoVisivelParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-func (q *Queries) CacoAcaoExiste(ctx context.Context, arg CacoAcaoExisteParams) (bool, error) {
-	row := q.db.QueryRow(ctx, cacoAcaoExiste, arg.TenantID, arg.ID)
+// A regra da ListarCacoAcoes para uma ação; inexistente, de outro tenant ou de tarefa que a pessoa não vê é falso.
+func (q *Queries) CacoAcaoVisivel(ctx context.Context, arg CacoAcaoVisivelParams) (bool, error) {
+	row := q.db.QueryRow(ctx, cacoAcaoVisivel,
+		arg.TenantID,
+		arg.ID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -1950,16 +1972,41 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 }
 
 const listarCacoAcoes = `-- name: ListarCacoAcoes :many
-SELECT tenant_id, id, rodada_id, tipo, alvo, chave, resumo, desfeita_em, criada_em, criado_id, cliente_id, responsavel_anterior FROM caco_acoes WHERE tenant_id = $1 ORDER BY criada_em DESC LIMIT $2
+SELECT a.tenant_id, a.id, a.rodada_id, a.tipo, a.alvo, a.chave, a.resumo, a.desfeita_em, a.criada_em, a.criado_id, a.cliente_id, a.responsavel_anterior FROM caco_acoes a
+WHERE a.tenant_id = $1
+  AND ($2::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+    THEN EXISTS (SELECT 1 FROM tarefas t
+        LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND t.id = a.criado_id
+          AND (e.privado IS NOT TRUE OR EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3)))
+    ELSE NOT EXISTS (SELECT 1 FROM tarefas t
+        JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND e.privado
+          AND t.id = CASE WHEN a.alvo ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN a.alvo::uuid END
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3)) END)
+ORDER BY a.criada_em DESC LIMIT $4
 `
 
 type ListarCacoAcoesParams struct {
-	TenantID pgtype.UUID
-	Limite   int32
+	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+	Limite    int32
 }
 
+// Espaço privado (055-A1): a ação sobre tarefa que a pessoa não vê não volta; a de tarefa que não existe mais, só com
+// ve_privado (gestor e admin). Nas ações que não são de tarefa, o alvo pode ser o id de uma. Mesma regra na CacoAcaoVisivel.
 func (q *Queries) ListarCacoAcoes(ctx context.Context, arg ListarCacoAcoesParams) ([]CacoAco, error) {
-	rows, err := q.db.Query(ctx, listarCacoAcoes, arg.TenantID, arg.Limite)
+	rows, err := q.db.Query(ctx, listarCacoAcoes,
+		arg.TenantID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.Limite,
+	)
 	if err != nil {
 		return nil, err
 	}

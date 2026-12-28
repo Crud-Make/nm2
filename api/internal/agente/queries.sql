@@ -733,15 +733,48 @@ ON CONFLICT (tenant_id, chave) DO NOTHING
 RETURNING *;
 
 -- name: ListarCacoAcoes :many
-SELECT * FROM caco_acoes WHERE tenant_id = sqlc.arg(tenant_id) ORDER BY criada_em DESC LIMIT sqlc.arg(limite);
+-- Espaço privado (055-A1): a ação sobre tarefa que a pessoa não vê não volta; a de tarefa que não existe mais, só com
+-- ve_privado (gestor e admin). Nas ações que não são de tarefa, o alvo pode ser o id de uma. Mesma regra na CacoAcaoVisivel.
+SELECT a.* FROM caco_acoes a
+WHERE a.tenant_id = sqlc.arg(tenant_id)
+  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+    THEN EXISTS (SELECT 1 FROM tarefas t
+        LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND t.id = a.criado_id
+          AND (e.privado IS NOT TRUE OR EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = sqlc.arg(usuario_id))))
+    ELSE NOT EXISTS (SELECT 1 FROM tarefas t
+        JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND e.privado
+          AND t.id = CASE WHEN a.alvo ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN a.alvo::uuid END
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = sqlc.arg(usuario_id))) END)
+ORDER BY a.criada_em DESC LIMIT sqlc.arg(limite);
 
 -- name: DesfazerCacoAcao :one
 UPDATE caco_acoes SET desfeita_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND desfeita_em IS NULL
 RETURNING *;
 
--- name: CacoAcaoExiste :one
-SELECT EXISTS (SELECT 1 FROM caco_acoes WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id))::boolean;
+-- name: CacoAcaoVisivel :one
+-- A regra da ListarCacoAcoes para uma ação; inexistente, de outro tenant ou de tarefa que a pessoa não vê é falso.
+SELECT EXISTS (SELECT 1 FROM caco_acoes a WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id)
+  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+    THEN EXISTS (SELECT 1 FROM tarefas t
+        LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND t.id = a.criado_id
+          AND (e.privado IS NOT TRUE OR EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = sqlc.arg(usuario_id))))
+    ELSE NOT EXISTS (SELECT 1 FROM tarefas t
+        JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE t.tenant_id = a.tenant_id AND e.privado
+          AND t.id = CASE WHEN a.alvo ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN a.alvo::uuid END
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+              WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = sqlc.arg(usuario_id))) END))::boolean;
 
 -- name: LerCacoConfig :one
 -- Sem linha, os padrões da tabela (ligado, 7h às 20h).
