@@ -16,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -24,39 +25,41 @@ type validadorFalso struct{ id sessao.Identidade }
 
 func (v validadorFalso) Validar(context.Context, []byte) (sessao.Identidade, error) { return v.id, nil }
 
+type resposta struct {
+	status int
+	corpo  string
+}
+
+const (
+	rotaEmbeddings = "/v1/embeddings"
+	rotaResponses  = "/v1/responses"
+	recusaDeModels = `{"error":{"code":"missing_scope","message":"Missing scopes: api.model.read"}}`
+)
+
 type ambiente struct {
-	banco    *bancoFalso
-	m        *Modulo
-	mux      *http.ServeMux
-	status   int // o que o provedor falso responde à listagem de modelos
-	chamadas int
-	// O que ele responde ao embedding mínimo (cenário 12).
-	statusEmbedding, embeddings int
-	corpoEmbedding              string
+	banco     *bancoFalso
+	m         *Modulo
+	mux       *http.ServeMux
+	respostas map[string]resposta // por caminho do provedor falso; o que falta responde 200
+	chamadas  []string            // caminhos chamados no provedor, na ordem
 }
 
 func novoAmbiente(t *testing.T, id sessao.Identidade) *ambiente {
 	t.Helper()
-	a := &ambiente{banco: novoBanco(), status: http.StatusOK, statusEmbedding: http.StatusOK}
+	// A chave dos testes é restrita: sem a permissão "List models", que o sistema não usa.
+	a := &ambiente{banco: novoBanco(), respostas: map[string]resposta{"/v1/models": {http.StatusForbidden, recusaDeModels}}}
 	prov := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		a.chamadas = append(a.chamadas, r.URL.Path)
 		if r.Header.Get("Authorization") != "Bearer "+chaveTela {
 			t.Errorf("%s %s sem Authorization: Bearer", r.Method, r.URL.Path)
 		}
-		switch r.Method + " " + r.URL.Path {
-		case "GET /v1/models":
-			a.chamadas++
-			w.WriteHeader(a.status)
-		case "POST /v1/embeddings":
-			a.embeddings++
-			var p struct{ Model, Input string }
-			if err := json.NewDecoder(r.Body).Decode(&p); err != nil || p.Model != embedding.Modelo || p.Input == "" {
-				t.Errorf("embedding do teste = %+v (%v)", p, err)
-			}
-			w.WriteHeader(a.statusEmbedding)
-			_, _ = io.WriteString(w, a.corpoEmbedding)
-		default:
-			t.Errorf("teste da chave chegou como %s %s", r.Method, r.URL.Path)
+		conferirCorpo(t, r)
+		resp, ok := a.respostas[r.URL.Path]
+		if !ok {
+			resp.status = http.StatusOK
 		}
+		w.WriteHeader(resp.status)
+		_, _ = io.WriteString(w, resp.corpo)
 	}))
 	t.Cleanup(prov.Close)
 	a.m = &Modulo{fonte: novaFonte(a.banco, novaCifra(t), map[Provedor]string{OpenAI: chaveEnv}),
@@ -66,6 +69,30 @@ func novoAmbiente(t *testing.T, id sessao.Identidade) *ambiente {
 		a.mux.HandleFunc(r.Metodo+" "+r.Caminho, r.Handler)
 	}
 	return a
+}
+
+// conferirCorpo barra pedido que a OpenAI não aceitaria ou que guardaria a conversa do teste.
+func conferirCorpo(t *testing.T, r *http.Request) {
+	t.Helper()
+	lido, _ := io.ReadAll(r.Body)
+	quero := map[string]string{
+		"POST " + rotaEmbeddings: `{"model":"` + embedding.Modelo + `","input":"ok"}`,
+		"POST " + rotaResponses:  `{"model":"` + ia.ModeloConversa + `","input":"ok","max_output_tokens":16,"store":false}`,
+	}[r.Method+" "+r.URL.Path]
+	if string(lido) != quero || quero == "" {
+		t.Errorf("teste da chave chegou como %s %s %s, quero %s", r.Method, r.URL.Path, lido, quero)
+	}
+}
+
+// trocar faz o PUT com a chave da tela e devolve a resposta com o title do problema, vazio no 200.
+func (a *ambiente) trocar(t *testing.T, p Provedor) (*httptest.ResponseRecorder, string) {
+	t.Helper()
+	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/"+string(p), `{"chave":"`+chaveTela+`"}`)
+	var problema struct{ Title string }
+	if err := json.Unmarshal(resp.Body.Bytes(), &problema); err != nil {
+		t.Errorf("resposta fora do formato: %v", err)
+	}
+	return resp, problema.Title
 }
 
 func (a *ambiente) pedir(t *testing.T, metodo, caminho, corpo string) *httptest.ResponseRecorder {
@@ -92,8 +119,8 @@ func TestRotas_NaoDonoRecebe404(t *testing.T) {
 				t.Errorf("%s %s como %s = %d, quero 404", p.metodo, p.caminho, papel, resp.Code)
 			}
 		}
-		if a.chamadas != 0 || a.banco.gravadas != 0 {
-			t.Errorf("não-dono chegou ao provedor (%d) ou ao banco (%d)", a.chamadas, a.banco.gravadas)
+		if len(a.chamadas) != 0 || a.banco.gravadas != 0 {
+			t.Errorf("não-dono chegou ao provedor (%v) ou ao banco (%d)", a.chamadas, a.banco.gravadas)
 		}
 	}
 }
@@ -107,7 +134,7 @@ func TestTrocar_RecusadaOuForaDoArNaoGrava(t *testing.T) {
 	}
 	for _, c := range casos {
 		a := novoAmbiente(t, dono)
-		a.status = c.provedor
+		a.respostas[rotaEmbeddings] = resposta{status: c.provedor}
 		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"`+chaveTela+`"}`); resp.Code != c.quero {
 			t.Errorf("provedor %d: PUT = %d, quero %d", c.provedor, resp.Code, c.quero)
 		}
@@ -129,35 +156,83 @@ func capturarLog(t *testing.T) *bytes.Buffer {
 	return &log
 }
 
-// Cenário 12: a listagem passa e o embedding diz a verdade; nada é gravado e a mensagem do provedor não sai.
-func TestTrocar_EmbeddingReprovaNaoGravaNemVaza(t *testing.T) {
+// Cenário 2: a chave restrita ao que o sistema usa serve; pedir "List models" a recusava.
+func TestTrocar_ChaveSemListModelsServe(t *testing.T) {
+	a := novoAmbiente(t, dono)
+	a.respostas[rotaResponses] = resposta{http.StatusOK, `{"status":"incomplete","error":null}`}
+	if resp, title := a.trocar(t, OpenAI); resp.Code != http.StatusOK {
+		t.Fatalf("PUT = %d %q, quero 200", resp.Code, title)
+	}
+	if quero := []string{rotaEmbeddings, rotaResponses}; !slices.Equal(a.chamadas, quero) {
+		t.Errorf("chamadas = %v, quero %v", a.chamadas, quero)
+	}
+	if got := a.m.fonte.De(OpenAI).Chave(t.Context()); a.banco.gravadas != 1 || got != chaveTela {
+		t.Errorf("%d gravações e chave %q, quero 1 e a nova", a.banco.gravadas, got)
+	}
+}
+
+const (
+	semSaldo     = "a conta do provedor está sem crédito"
+	recusou      = "o provedor recusou a chave"
+	bloqueou     = "o provedor bloqueou o acesso deste servidor ou projeto"
+	semTeste     = "nao deu para testar agora"
+	semResponses = "a chave não tem permissão para conversar (Responses)"
+	semEmbedding = "a chave não tem permissão para a base de conhecimento (Embeddings)"
+	semModelo    = "o projeto da chave não tem acesso ao modelo "
+)
+
+// Cenários 12 e 14: cada recusa diz o motivo, nada é gravado, e nem a chave nem a mensagem do provedor saem.
+func TestTrocar_RecusaDizOMotivoSemGravarNemVazar(t *testing.T) {
+	const msg = `"message":"mensagem-do-provedor ` + chaveTela + `"`
+	const escopo = `You have INSUFFICIENT permissions for this operation. Missing Scopes: x. mensagem-do-provedor ` + chaveTela
 	casos := []struct {
-		status, quero int
-		codigo, texto string
+		nome, rota   string
+		status       int
+		corpo, title string
+		codigo       string // o que o log da recusa leva
 	}{
-		{http.StatusTooManyRequests, http.StatusUnprocessableEntity, "insufficient_quota", "a conta do provedor está sem crédito"},
-		{http.StatusTooManyRequests, http.StatusUnprocessableEntity, "project_spend_limit_exceeded", "a conta do provedor está sem crédito"},
-		{http.StatusUnauthorized, http.StatusUnprocessableEntity, "invalid_api_key", "o provedor recusou a chave"},
-		{http.StatusForbidden, http.StatusUnprocessableEntity, "model_not_found", "o provedor recusou a chave"},
-		{http.StatusTooManyRequests, http.StatusServiceUnavailable, "rate_limit_exceeded", "nao deu para testar agora"},
-		{http.StatusBadGateway, http.StatusServiceUnavailable, "", "nao deu para testar agora"},
+		{"cota", rotaEmbeddings, 429, `{"error":{"type":"insufficient_quota","code":null,` + msg + `}}`, semSaldo, ""},
+		{"teto de gasto", rotaResponses, 429, `{"error":{"code":"project_spend_limit_exceeded",` + msg + `}}`, semSaldo, "project_spend_limit_exceeded"},
+		{"200 failed sem crédito", rotaResponses, 200, `{"status":"failed","error":{"code":"insufficient_quota",` + msg + `}}`, semSaldo, "insufficient_quota"},
+		{"200 failed", rotaResponses, 200, `{"status":"failed","error":{"code":"server_error",` + msg + `}}`, semTeste, ""},
+		{"chave inválida", rotaEmbeddings, 401, `{"error":{"code":"invalid_api_key",` + msg + `}}`, recusou, "invalid_api_key"},
+		{"401 sem corpo", rotaResponses, 401, ``, recusou, ""},
+		{"escopo no code", rotaEmbeddings, 403, `{"error":{"code":"missing_scope",` + msg + `}}`, semEmbedding, "missing_scope"},
+		{"escopo no texto, code null", rotaResponses, 401, `{"error":{"code":null,"message":"` + escopo + `"}}`, semResponses, ""},
+		{"error como texto", rotaResponses, 403, `{"error":"` + escopo + `"}`, semResponses, ""},
+		{"modelo 403", rotaEmbeddings, 403, `{"error":{"code":"model_not_found",` + msg + `}}`, semModelo + embedding.Modelo, "model_not_found"},
+		{"modelo 404", rotaResponses, 404, `{"error":{"code":"model_not_found",` + msg + `}}`, semModelo + ia.ModeloConversa, "model_not_found"},
+		{"ip 401", rotaEmbeddings, 401, `{"error":{"code":"ip_not_authorized",` + msg + `}}`, bloqueou, "ip_not_authorized"},
+		{"região", rotaResponses, 403, `{"error":{"code":"unsupported_country_region_territory",` + msg + `}}`, bloqueou, "unsupported_country_region_territory"},
+		{"code com a chave", rotaResponses, 403, `{"error":{"code":"` + chaveTela + `",` + msg + `}}`, bloqueou, ""},
+		{"404 sem code", rotaResponses, 404, `{"error":{"code":null,` + msg + `}}`, semTeste, ""},
+		{"ritmo", rotaEmbeddings, 429, `{"error":{"code":"rate_limit_exceeded",` + msg + `}}`, semTeste, ""},
+		{"fora do ar", rotaResponses, 502, ``, semTeste, ""},
 	}
 	for _, c := range casos {
-		log := capturarLog(t)
-		a := novoAmbiente(t, dono)
-		a.statusEmbedding = c.status
-		a.corpoEmbedding = fmt.Sprintf(`{"error":{"type":"x","code":%q,"message":"mensagem-do-provedor %s"}}`, c.codigo, chaveTela)
-		resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/openai", `{"chave":"`+chaveTela+`"}`)
-		var p struct{ Title string }
-		if err := json.Unmarshal(resp.Body.Bytes(), &p); err != nil || resp.Code != c.quero || p.Title != c.texto {
-			t.Errorf("%d %s: PUT = %d %q (%v), quero %d %q", c.status, c.codigo, resp.Code, p.Title, err, c.quero, c.texto)
-		}
-		if a.embeddings != 1 || a.banco.gravadas != 0 || a.m.fonte.De(OpenAI).Chave(t.Context()) != chaveEnv {
-			t.Errorf("%d %s: %d embeddings, %d gravações; quero 1, 0 e a chave anterior", c.status, c.codigo, a.embeddings, a.banco.gravadas)
-		}
-		if saiu := resp.Body.String() + log.String(); strings.Contains(saiu, chaveTela) || strings.Contains(saiu, "mensagem-do-provedor") {
-			t.Errorf("%d %s: vazou a chave ou a mensagem do provedor: %s", c.status, c.codigo, saiu)
-		}
+		t.Run(c.nome, func(t *testing.T) {
+			log := capturarLog(t)
+			a := novoAmbiente(t, dono)
+			a.respostas[c.rota] = resposta{c.status, c.corpo}
+			quero := http.StatusUnprocessableEntity
+			if c.title == semTeste {
+				quero = http.StatusServiceUnavailable
+			}
+			resp, title := a.trocar(t, OpenAI)
+			if resp.Code != quero || title != c.title {
+				t.Errorf("PUT = %d %q, quero %d %q", resp.Code, title, quero, c.title)
+			}
+			if a.banco.gravadas != 0 || a.m.fonte.De(OpenAI).Chave(t.Context()) != chaveEnv {
+				t.Errorf("%d gravações; quero 0 e a chave anterior", a.banco.gravadas)
+			}
+			registro := fmt.Sprintf(`"provedor":"openai","caminho":%q,"status":%d,"codigo":%q}`, c.rota, c.status, c.codigo)
+			if recusa := quero == http.StatusUnprocessableEntity; strings.Contains(log.String(), registro) != recusa {
+				t.Errorf("log = %s, quero %s só na recusa (%v)", log, registro, recusa)
+			}
+			if saiu := resp.Body.String() + log.String(); strings.Contains(saiu, chaveTela) || strings.Contains(saiu, "mensagem-do-provedor") {
+				t.Errorf("vazou a chave ou a mensagem do provedor: %s", saiu)
+			}
+		})
 	}
 }
 
@@ -217,7 +292,7 @@ func TestTrocar_CorpoInvalido(t *testing.T) {
 			t.Errorf("corpo %s = %d, quero 400", corpo, resp.Code)
 		}
 	}
-	if a.chamadas != 0 {
+	if len(a.chamadas) != 0 {
 		t.Error("corpo inválido chegou ao provedor")
 	}
 }
@@ -239,8 +314,8 @@ func TestTrocar_CorpoChunkedGrandeDa413(t *testing.T) {
 func TestTrocar_ChaveDoMinutoNMSeparada(t *testing.T) {
 	a := novoAmbiente(t, dono)
 	resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/minutonm", `{"chave":"`+chaveTela+`"}`)
-	if resp.Code != http.StatusOK || a.chamadas != 1 || a.embeddings != 0 {
-		t.Fatalf("PUT minutonm = %d com %d listagens e %d embeddings, quero 200, 1 e 0", resp.Code, a.chamadas, a.embeddings)
+	if resp.Code != http.StatusOK || !slices.Equal(a.chamadas, []string{rotaResponses}) {
+		t.Fatalf("PUT minutonm = %d com %v, quero 200 e só %s", resp.Code, a.chamadas, rotaResponses)
 	}
 	if got := a.m.fonte.De(MinutoNM).Chave(t.Context()); got != chaveTela {
 		t.Errorf("chave do MinutoNM = %q, quero a nova", got)
@@ -264,16 +339,16 @@ func TestChaves_SoAsDaOpenAI(t *testing.T) {
 			}
 		}
 	}
-	if _, ficou := a.banco.linhas["anthropic"]; !ficou || a.chamadas != 0 || a.banco.gravadas != 0 {
-		t.Errorf("a linha antiga mudou (ficou=%v) ou o pedido passou da rota (%d testes, %d gravações)", ficou, a.chamadas, a.banco.gravadas)
+	if _, ficou := a.banco.linhas["anthropic"]; !ficou || len(a.chamadas) != 0 || a.banco.gravadas != 0 {
+		t.Errorf("a linha antiga mudou (ficou=%v) ou o pedido passou da rota (%d testes, %d gravações)", ficou, len(a.chamadas), a.banco.gravadas)
 	}
 	for _, p := range []string{"openai", "minutonm"} {
 		if resp := a.pedir(t, http.MethodPut, "/v1/plataforma/chaves/"+p, `{"chave":"`+chaveTela+`"}`); resp.Code != http.StatusOK {
 			t.Errorf("PUT %s = %d (%s), quero 200", p, resp.Code, resp.Body)
 		}
 	}
-	if a.chamadas != 2 {
-		t.Errorf("chaves testadas no provedor = %d, quero as 2", a.chamadas)
+	if quero := []string{rotaEmbeddings, rotaResponses, rotaResponses}; !slices.Equal(a.chamadas, quero) {
+		t.Errorf("chamadas ao provedor = %v, quero %v: as 2 chaves testadas", a.chamadas, quero)
 	}
 	var vistos []Provedor
 	for _, e := range listar(t, a.m) {

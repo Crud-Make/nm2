@@ -27,7 +27,14 @@ function chaveDe(corpo: unknown): string {
   return typeof corpo === "object" && corpo !== null && "chave" in corpo ? String(corpo.chave) : "";
 }
 
-// chave que começa com "recusada" ou "sem-credito" simula os dois 422; com "fora", o 503
+// a chave que começa com o prefixo simula a resposta de erro
+const RECUSAS: [prefixo: string, status: number, title: string][] = [
+  ["recusada", 422, "o provedor recusou a chave"],
+  ["sem-credito", 422, "a conta do provedor está sem crédito"],
+  ["sem-permissao", 422, "a chave não tem permissão para conversar (Responses)"],
+  ["fora", 503, "não deu para testar agora"],
+];
+
 export function criarHandlersDasChaves({ chaves = CHAVES_DE_EXEMPLO, latencia = 0 }: Opcoes = {}) {
   let lista = chaves.map((c) => ({ ...c }));
   const trocar = (nova: Chave) => {
@@ -42,11 +49,8 @@ export function criarHandlersDasChaves({ chaves = CHAVES_DE_EXEMPLO, latencia = 
     http.put("*/v1/plataforma/chaves/:provedor", async ({ params, request }) => {
       await delay(latencia);
       const chave = chaveDe(await request.json());
-      if (chave.startsWith("recusada")) return problema(422, "o provedor recusou a chave");
-      if (chave.startsWith("sem-credito")) {
-        return problema(422, "a conta do provedor está sem crédito");
-      }
-      if (chave.startsWith("fora")) return problema(503, "não deu para testar agora");
+      const recusa = RECUSAS.find(([prefixo]) => chave.startsWith(prefixo));
+      if (recusa) return problema(recusa[1], recusa[2]);
       const provedor = params.provedor === "minutonm" ? "minutonm" : "openai";
       return HttpResponse.json(
         trocar({
