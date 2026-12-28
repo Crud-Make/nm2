@@ -9,6 +9,7 @@ import (
 // Limites da spec 094 (cenário 42) e do v1 (previdenciario.md §1.1: sem tabela anterior a set./2006).
 const (
 	maxCompetencias = 600
+	maxAnos         = 51 // 600 competências tocam no máximo 51 anos
 	maxObservacoes  = 4000
 )
 
@@ -25,6 +26,7 @@ type pedido struct {
 	citacao, inicioJuros  string
 	der, decisao          time.Time
 	recebidos             map[mes]*big.Rat
+	decimosRecebidos      map[int]*big.Rat
 	posAgo                PosAgosto2025
 	proRata, reajusteProp bool
 	soAposCitacao         bool
@@ -37,7 +39,8 @@ type pedido struct {
 func validar(f formulario, hoje time.Time) (pedido, error) {
 	p := pedido{f: f}
 	passos := []func(*pedido, time.Time) error{validarPeriodo, validarConta, validarProcesso, validarSuspensao,
-		validarCriterios, validarJuros, validarHonorarios, validarRecebidos, validarObservacoes}
+		validarCriterios, validarJuros, validarHonorarios, validarRecebidos, validarDecimosRecebidos,
+		validarObservacoes}
 	for _, passo := range passos {
 		if err := passo(&p, hoje); err != nil {
 			return pedido{}, err

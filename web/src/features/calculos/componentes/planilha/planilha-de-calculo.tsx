@@ -12,7 +12,7 @@ import {
 } from "../../api/planilha";
 import { AREAS } from "./areas";
 import { BarraDeAreas } from "./barra-de-areas";
-import { CabecalhoDeCalculos, type Ferramenta } from "./cabecalho-de-calculos";
+import { CabecalhoDeCalculos } from "./cabecalho-de-calculos";
 import { ColunaContexto } from "./coluna-contexto";
 import { ColunaParametros } from "./coluna-parametros";
 import { ColunaResumo } from "./coluna-resumo";
@@ -29,7 +29,7 @@ import { CARTAO_DA_COLUNA } from "./visual";
 type Props = {
   tipoInicial?: string | null;
   abertoInicial?: string | null;
-  aoAbrirFerramenta?: (f: Ferramenta) => void;
+  aoAbrirPrazos?: () => void;
 };
 
 export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null, ...resto }: Props) {
@@ -40,7 +40,7 @@ export function PlanilhaDeCalculo({ tipoInicial = null, abertoInicial = null, ..
       <CabecalhoDeCalculos
         aoAbrirHistorico={() => setHistorico(true)}
         aoNovo={p.novo}
-        aoAbrirFerramenta={(f) => resto.aoAbrirFerramenta?.(f)}
+        aoAbrirPrazos={() => resto.aoAbrirPrazos?.()}
       />
       <Conteudo p={p} />
       {historico && <HistoricoLateral aoFechar={() => setHistorico(false)} aoAbrir={p.abrir} />}

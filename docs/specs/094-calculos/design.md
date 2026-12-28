@@ -17,7 +17,7 @@ conferir o resultado antes de protocolar e baixar um documento que o juiz e o co
   "em conferência" (âmbar, com texto). Clique na linha abre a planilha do tipo.
 - Abaixo, **Cálculos recentes**: processo, cliente, tipo, total (R$, à direita, `tabular-nums`), data, e as ações de baixar.
   Vazio: "Nenhum cálculo feito ainda".
-- A calculadora de prazos e as telas antigas continuam acessíveis (nada perde função).
+- A calculadora de prazos continua acessível. A tela anterior dos atrasados do INSS saiu em 28/12/2026 (spec 094, cenário 16).
 
 ## 2. Formulário (barema)
 
@@ -71,10 +71,10 @@ conferir o resultado antes de protocolar e baixar um documento que o juiz e o co
 A referência fica em `docs/specs/094-calculos/referencia-tres-colunas.jpg`. Substitui as seções 1 a 3 na tela.
 
 - **Cabeçalho:** "Cálculos Jurídicos", subtítulo de uma linha; à direita "Histórico de cálculos" (abre os recentes num painel lateral) e "Novo cálculo" (limpa o formulário).
-- **Barra de áreas:** uma faixa segmentada com todas as áreas que o catálogo tem (Trabalhista, Previdenciário, Cível, Família, Criminal...), cada uma com ícone e nome, divididas por igual na largura, **sem rolagem**; a ativa em Royal Deep Blue com texto branco; selo "Novo" no trabalhista. Área sem tipo no catálogo não aparece. Prazos e a tela antiga do INSS saem da barra e ficam como links discretos no cabeçalho.
+- **Barra de áreas:** uma faixa segmentada com todas as áreas que o catálogo tem (Trabalhista, Previdenciário, Cível, Família, Criminal...), cada uma com ícone e nome, divididas por igual na largura, **sem rolagem**; a ativa em Royal Deep Blue com texto branco; selo "Novo" no trabalhista. Área sem tipo no catálogo não aparece. O prazo processual sai da barra e fica como link discreto no cabeçalho.
 - **Três colunas, altura da janela (sem rolagem da página no computador; cada coluna rola por dentro):**
   1. **Contexto do caso:** vincular cliente/processo (busca + chip com número, cliente e área); campos de identificação do processo; "Configurações do cálculo" (os campos de índice, juros, data-base e ajuizamento do tipo); observações para o Caco.
-  2. **Parâmetros do cálculo — <área>:** seletor do tipo quando a área tem mais de um; as demais seções em blocos recolhíveis com cabeçalho e ícone; rodapé fixo com "Calcular" e "Salvar rascunho" (rascunho guardado no navegador, por tipo).
+  2. **Parâmetros do cálculo — <área>:** seletor do tipo quando a área tem mais de um; as demais seções em blocos recolhíveis com cabeçalho e ícone; rodapé fixo com "Calcular" e "Salvar rascunho" (rascunho guardado no navegador, por tipo). Nos atrasados do INSS, a coluna começa por "Preencher a partir do documento do INSS" (spec 035, C7 a C9), que veio da tela anterior.
   3. **Resumo e prévia do PDF:** total em destaque e até três parciais do resumo; prévia real do PDF gerado (miniatura clicável); "Baixar PDF" principal, "Baixar Word", "Baixar Excel", "Anexar à pasta do cliente" e "Ver memória completa" (abre o resultado inteiro, com tabelas e critérios). Antes de calcular, a coluna explica em uma frase o que aparece ali.
 - **Fora (sem função no sistema):** enviar por WhatsApp/e-mail, capa, assinatura digital, toggles de documento, área tributária. Entram quando houver back.
 - **Celular:** colunas empilhadas (contexto, parâmetros, resumo) e barra de áreas em grade de 3×2, sem rolagem lateral.

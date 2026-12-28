@@ -97,6 +97,11 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm, art. 41-A:
 - **Piso:** nenhum benefício substitutivo do salário de contribuição fica abaixo do salário mínimo (CF art. 201 §2º).
   Regra de cálculo: valor do mês = max(valor reajustado pelo INPC, salário mínimo **vigente no mês**). Assim pega a
   troca de fev./2020 e de maio/2023.
+- **Sem piso** (corrigido em 28/12/2026; antes o piso valia sempre): o piso é só do benefício que substitui o salário
+  (CF art. 201 §2º; Lei 8.213/91, art. 33). O auxílio-acidente é pago "como indenização" (art. 86) e pode ser menor que
+  o mínimo, como o abono de permanência em serviço, o auxílio-suplementar, o salário-família e a parcela do RGPS na
+  totalização por acordo internacional (Decreto 3.048/99, art. 42, par. único). O cálculo não pergunta a espécie; por
+  isso a opção `podeSerMenorQueOMinimo`, desligada por padrão (D15). Ligada, a renda é só a RMI com o INPC e o teto.
 - **Teto:** R$ 8.475,55 em 2026 (Portaria 13/2026, art. 2º).
 - **Mês da DIB e mês final incompletos:** o INSS paga pro rata (dias/30). *Prática administrativa, fonte secundária,
   conferir.* O Manual não trata disso. Vira opção (§6).
@@ -113,6 +118,10 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm, art. 41-A:
   desse mês.
 - Não cabe 13º em benefício assistencial (BPC/LOAS): o art. 40 só lista os benefícios previdenciários.
 - Competência para correção: dezembro do ano, com o 13º lançado como linha própria.
+- **13º que o INSS já pagou** (corrigido em 28/12/2026; antes não havia onde informar e ele entrava inteiro): vai em
+  `decimosRecebidos`, uma linha por ano com as parcelas somadas, e é abatido só do 13º daquele ano, no limite dele
+  (§2.4). Volta como erro do campo: valor negativo, ano fora do período, ano repetido e ano que não tem 13º na conta.
+  Ano com 13º e sem recebido informado entra inteiro, e o resultado avisa quais são; "0" diz que nada foi pago.
 
 ### 2.3 Prescrição quinquenal
 - Lei 8.213, art. 103, par. único: prescrevem as prestações vencidas há mais de 5 anos, "salvo o direito dos menores,
@@ -127,7 +136,8 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/l8213cons.htm, art. 41-A:
 > A compensação de prestações recebidas administrativamente "deve ser feita **mês a mês**, no limite, para cada
 > competência, do valor correspondente ao título judicial, não devendo ser apurado valor mensal ou final negativo".
 
-Por competência: diferença = max(devido − recebido, 0). Só a diferença é corrigida e recebe juros.
+Por competência: diferença = max(devido − recebido, 0). Só a diferença é corrigida e recebe juros. O 13º segue a mesma
+regra na competência dele (§2.2): o que o INSS pagou a mais num mês ou num 13º não desce para outra linha.
 
 ### 2.5 Honorários (Súmula 111 STJ; Manual 4.3.3)
 - A base são as parcelas vencidas **até a sentença**: vencimento anterior à data da sentença (Nota 2).
@@ -148,9 +158,9 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/leis_2001/l10259.htm
 
 ---
 
-## 3. O que a implementação atual (spec 035, A1–A18) faz de errado ou desatualizado
+## 3. O que a implementação anterior (spec 035, A1–A18) fazia de errado ou desatualizado
 
-Lidos: `docs/specs/035-nm-one-calculos.md` e `api/internal/calculo/{correcao,calcular_atrasados,competencia,series}.go`.
+Conta aposentada: a tela, a rota e o código dela saíram em 28/12/2026 (spec 094, cenário 16). A tabela fica como registro do que ela errava.
 
 | Regra | O que o código faz | O que a regra vigente manda | Gravidade |
 |---|---|---|---|
@@ -289,5 +299,6 @@ e 3,55% (fev.–maio/22). Também é bom caso de teste.
 | D12 | Deflação | considerar, com o nominal como piso (Manual) / ignorar | Manual |
 | D13 | 13º no ano final | proporcional se cessou / só dezembro | proporcional se houver data de cessação |
 | D14 | Observação livre ao Caco | texto para o rodapé de fundamentos | vazio |
+| D15 | Piso do salário mínimo | aplicado mês a mês; ou "pode ser menor que o mínimo" (auxílio-acidente e os do Decreto 3.048/99, art. 42, par. único) | aplicado |
 
 Índice que falta para algum mês: recusar a conta, nunca contar 0%. O código atual já faz isso (`ErroDeIndices`).

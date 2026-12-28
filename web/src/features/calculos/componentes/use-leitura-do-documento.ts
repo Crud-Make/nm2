@@ -3,10 +3,10 @@ import { useState } from "react";
 import { LIMITE_DO_ARQUIVO, useLerDocumentoInss, type PropostaDoDocumento } from "../api/leitura";
 import { dataBr } from "../formatacao";
 
-// o que a leitura pode preencher na planilha; o resto aparece só para conferência
+// o que a leitura pode preencher, com as chaves do catálogo; o resto aparece só para conferência
 export interface CamposLidos {
   dib?: string;
-  rmiCentavos?: string;
+  rmi?: string;
 }
 export type CampoLido = keyof CamposLidos;
 
@@ -34,7 +34,7 @@ export function itensDaProposta(p: PropostaDoDocumento): ItemDaProposta[] {
   }
   if (p.rmiCentavos !== null) {
     itens.push({
-      campo: "rmiCentavos",
+      campo: "rmi",
       rotulo: "Renda mensal inicial (RMI)",
       valor: emReais(p.rmiCentavos),
       trecho: p.trechos.rmi,

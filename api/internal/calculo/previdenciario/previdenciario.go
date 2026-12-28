@@ -10,7 +10,7 @@ import (
 // Identificação do tipo no catálogo (spec 094, cenário 2).
 const (
 	tipoCalculo  = "previdenciario_atrasados"
-	versaoRegras = "2026-12-20"
+	versaoRegras = "2026-12-28"
 )
 
 type calculadora struct{}
@@ -41,6 +41,7 @@ func (calculadora) Calcular(ctx context.Context, e motor.Entrada, l motor.Leitor
 	}
 	rendas, avisos := calcularRenda(p, s)
 	decimos := calcularDecimos(p, rendas)
+	avisos = append(avisos, avisoSemDesconto(p, decimos)...)
 	smConta := s.valor(motor.SerieSalarioMinimo, p.conta)
 	if err := s.erro(); err != nil {
 		return motor.Resultado{}, err

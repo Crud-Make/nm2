@@ -63,9 +63,22 @@ func criteriosFixos(p pedido) []motor.Criterio {
 		{Chave: "deflacao", Rotulo: "D12 · Deflação", Escolha: "Considerada, com o valor nominal como piso",
 			Fonte: "Manual CJF 4.1.2.2 (REsp 1.265.580)", Padrao: true},
 	}
+	if !p.assistencial {
+		out = append(out, criterioDoPiso(p))
+	}
 	if p.honorarios != nil {
 		out = append(out, motor.Criterio{Chave: "honorariosPercentual", Rotulo: "D9 · Honorários sucumbenciais",
 			Escolha: texto(p.honorarios, 2, false) + "% do título", Fonte: "Súmula 111 STJ; Manual CJF 4.3.3", Padrao: true})
 	}
 	return out
+}
+
+// criterioDoPiso diz se a renda foi segurada no salário mínimo do mês (D15).
+func criterioDoPiso(p pedido) motor.Criterio {
+	c := motor.Criterio{Chave: "podeSerMenorQueOMinimo", Rotulo: "D15 · Piso do salário mínimo",
+		Escolha: "Aplicado: a renda nunca fica abaixo do mínimo do mês", Fonte: fontePiso, Padrao: true}
+	if p.f.PodeSerMenorQueOMinimo {
+		c.Escolha, c.Fonte, c.Padrao = "Não aplicado: o benefício pode ser menor que o mínimo", fonteSemPiso, false
+	}
+	return c
 }

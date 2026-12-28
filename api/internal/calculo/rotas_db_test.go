@@ -3,7 +3,6 @@ package calculo
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -82,8 +81,8 @@ func sgsFalso(t *testing.T, falha string) *httptest.Server {
 			return
 		}
 		var pontos []pontoSGS
-		for m := cm("2023-01"); m <= cm("2024-06"); m++ {
-			pontos = append(pontos, pontoSGS{Data: m.primeiroDia().Format("02/01/2006"), Valor: valores[codigo]})
+		for m := time.Date(2023, 1, 1, 0, 0, 0, 0, time.UTC); m.Year() < 2024 || m.Month() <= 6; m = m.AddDate(0, 1, 0) {
+			pontos = append(pontos, pontoSGS{Data: m.Format("02/01/2006"), Valor: valores[codigo]})
 		}
 		_ = json.NewEncoder(w).Encode(pontos)
 	}))
@@ -100,13 +99,9 @@ func contarIndices(t *testing.T, pool *pgxpool.Pool) int {
 	return n
 }
 
-const corpoAtrasados = `{"dib":"2024-01-10","rmiCentavos":100000,"dataFinal":"%s","dataAjuizamento":"2024-07-01",` +
-	`"incluirDecimoTerceiro":false,"noSalarioMinimo":false,"jaRecebidoCentavos":0}`
-
 func TestRotas_401(t *testing.T) {
 	h := servidorDeTeste(testebanco.Pool(t))
-	for _, p := range [][2]string{{http.MethodPost, "/v1/calculos/prazo"}, {http.MethodPost, "/v1/calculos/atrasados-previdenciarios"},
-		{http.MethodGet, "/v1/calculos/indices"}} {
+	for _, p := range [][2]string{{http.MethodPost, "/v1/calculos/prazo"}, {http.MethodGet, "/v1/calculos/indices"}} {
 		corpo := `{}`
 		if p[0] == http.MethodGet {
 			corpo = ""
@@ -117,13 +112,10 @@ func TestRotas_401(t *testing.T) {
 	}
 }
 
-// Primeira execução: tabela vazia é 503; o job importa, repetir não duplica, e o cálculo usa o que está guardado.
-func TestImportarECalcular(t *testing.T) {
+// Primeira execução: o job importa, repetir não duplica, e a situação diz até que mês cada série foi.
+func TestImportarIndicesESituacao(t *testing.T) {
 	pool := poolVazio(t)
 	h := servidorDeTeste(pool)
-	if st, _ := pedir(t, h, "ana", http.MethodPost, "/v1/calculos/atrasados-previdenciarios", fmt.Sprintf(corpoAtrasados, "2024-03-31")); st != http.StatusServiceUnavailable {
-		t.Fatalf("tabela vazia = %d, quero 503", st)
-	}
 	b := Bacen{URL: sgsFalso(t, "").URL, Client: http.DefaultClient}
 	hoje := time.Date(2024, 6, 30, 0, 0, 0, 0, time.UTC)
 	for range 2 {
@@ -134,15 +126,7 @@ func TestImportarECalcular(t *testing.T) {
 	if n := contarIndices(t, pool); n != len(seriesImportadas)*18 {
 		t.Errorf("depois de importar duas vezes: %d linhas, quero %d", n, len(seriesImportadas)*18)
 	}
-	st, r := pedir(t, h, "ana", http.MethodPost, "/v1/calculos/atrasados-previdenciarios", fmt.Sprintf(corpoAtrasados, "2024-03-31"))
-	if st != http.StatusOK || r["totalBrutoCentavos"] != 300000.0 || r["tetoRpvCentavos"] != 8472000.0 || r["enquadramento"] != "rpv" {
-		t.Errorf("cálculo = %d %v", st, r)
-	}
-	st, r = pedir(t, h, "ana", http.MethodPost, "/v1/calculos/atrasados-previdenciarios", fmt.Sprintf(corpoAtrasados, "2024-08-31"))
-	if falta, _ := r["faltando"].([]any); st != http.StatusUnprocessableEntity || len(falta) == 0 {
-		t.Errorf("mês sem índice = %d %v, quero 422 com os faltantes", st, r)
-	}
-	st, r = pedir(t, h, "ana", http.MethodGet, "/v1/calculos/indices", "")
+	st, r := pedir(t, h, "ana", http.MethodGet, "/v1/calculos/indices", "")
 	if series, _ := r["series"].([]any); st != http.StatusOK || len(series) != len(seriesImportadas) || series[0].(map[string]any)["ultimoMes"] != "2024-06" {
 		t.Errorf("situação = %d %v", st, r)
 	}

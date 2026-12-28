@@ -95,16 +95,53 @@ func validarRecebidos(p *pedido, _ time.Time) error {
 		case p.recebidos[m] != nil:
 			return erro(campo("competencia"), "competência repetida")
 		}
-		v, ok := r.Valor.rat()
-		switch {
-		case !ok:
-			return erro(campo("valor"), "valor inválido")
-		case v == nil:
-			return erro(campo("valor"), "obrigatório")
-		case v.Sign() < 0:
-			return erro(campo("valor"), "não pode ser negativo")
+		v, err := valorRecebido(campo("valor"), r.Valor)
+		if err != nil {
+			return err
 		}
 		p.recebidos[m] = v
 	}
 	return nil
+}
+
+// validarDecimosRecebidos: uma linha por ano que tem 13º nesta conta; fora disso não haveria de onde abater.
+func validarDecimosRecebidos(p *pedido, _ time.Time) error {
+	if len(p.f.DecimosRecebidos) > maxAnos {
+		return erro("decimosRecebidos", "o limite é de 51 anos")
+	}
+	p.decimosRecebidos = map[int]*big.Rat{}
+	for i, r := range p.f.DecimosRecebidos {
+		campo := func(sub string) string { return "decimosRecebidos[" + strconv.Itoa(i) + "]." + sub }
+		ano, err := strconv.Atoi(string(r.Ano))
+		switch {
+		case r.Ano == "":
+			return erro(campo("ano"), "obrigatório")
+		case err != nil:
+			return erro(campo("ano"), "ano inválido (AAAA)")
+		case ano < p.dib.Year() || ano > p.fim.Year():
+			return erro(campo("ano"), "fora do período devido")
+		case mesesDoDecimo(*p, ano) == 0:
+			return erro(campo("ano"), "esta conta não tem 13º em "+strconv.Itoa(ano)+"; tire a linha")
+		case p.decimosRecebidos[ano] != nil:
+			return erro(campo("ano"), "ano repetido; some as parcelas do 13º numa linha só")
+		}
+		if p.decimosRecebidos[ano], err = valorRecebido(campo("valor"), r.Valor); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// valorRecebido lê o valor de uma linha dos já recebidos: obrigatório e nunca negativo.
+func valorRecebido(campo string, n numero) (*big.Rat, error) {
+	v, ok := n.rat()
+	switch {
+	case !ok:
+		return nil, erro(campo, "valor inválido")
+	case v == nil:
+		return nil, erro(campo, "obrigatório")
+	case v.Sign() < 0:
+		return nil, erro(campo, "não pode ser negativo")
+	}
+	return v, nil
 }

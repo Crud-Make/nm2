@@ -1,4 +1,4 @@
-import type { EntradaDePrazo, IndiceFaltando } from "./api/calculos";
+import type { EntradaDePrazo } from "./api/calculos";
 
 export type Forma = EntradaDePrazo["forma"];
 export type Beneficio = EntradaDePrazo["beneficio"];
@@ -36,7 +36,7 @@ export const PRAZOS_FREQUENTES = [
   { dias: 3, rotulo: "Agravo interno / prazo curto", fundamento: "CPC art. 218, §3º" },
 ];
 
-export const NOME_DO_INDICE: Record<IndiceFaltando["indice"], string> = {
+const NOME_DO_INDICE: Record<string, string> = {
   inpc: "INPC",
   selic: "SELIC",
   poupanca: "poupança",
@@ -78,30 +78,7 @@ export function mesBr(mes: string): string {
   return `${MESES[Number(m) - 1] ?? m}/${a}`;
 }
 
-export function hojeBr(): string {
-  return new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
-}
-
 const real = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-
-export function dinheiro(centavos: number): string {
-  return real.format(centavos / 100);
-}
-
-// "1.234,56" -> 123456; null se não for valor
-export function paraCentavos(texto: string): number | null {
-  const limpo = texto
-    .replace(/\./g, "")
-    .replace(",", ".")
-    .replace(/[^\d.]/g, "");
-  if (limpo === "") return null;
-  const n = Number(limpo);
-  return Number.isFinite(n) ? Math.round(n * 100) : null;
-}
-
-export function textoDoFaltando(f: IndiceFaltando): string {
-  return `Faltam os índices de ${NOME_DO_INDICE[f.indice]} de ${f.meses.map(mesBr).join(", ")}`;
-}
 
 // ---- planilha de cálculo (spec 094): o servidor manda e recebe texto exato, a tela mostra em português
 
@@ -194,8 +171,7 @@ export function ehNumero(tipo: string): boolean {
 }
 
 function nomeDaSerie(serie: string): string {
-  const conhecida = Object.entries(NOME_DO_INDICE).find(([chave]) => chave === serie);
-  return conhecida?.[1] ?? serie.toUpperCase();
+  return NOME_DO_INDICE[serie] ?? serie.toUpperCase();
 }
 
 // cenário 38: o mês que falta e até onde dá para fazer a conta
