@@ -19,6 +19,10 @@ Crie um espaço público `Teste NM` com texto inventado. Apague a lista que o Cl
 | Lista `Aberta` com 3 tarefas: uma com subtarefa, uma com comentário, uma com anexo | tem que entrar |
 | Lista `Fechada`, privada, com 1 tarefa | tem que ficar fora |
 | Tarefa `Sigilosa`, privada, dentro de `Aberta` | tem que ficar fora |
+| Doc `Modelo`, com uma página de texto inventado, dentro da lista `Aberta` | entra só depois do passo 10 |
+| Doc `Reservado`, dentro da lista `Fechada` | tem que ficar fora |
+
+Dê à tarefa com anexo o nome `Cliente Teste NM`: ela serve para conferir a ligação com a pasta do cliente.
 
 ## 2. Subir
 
@@ -53,6 +57,10 @@ Em **Equipe**, convide com o **mesmo e-mail do ClickUp** de cada uma. Abra cada 
 
 O token só vai nesse campo. Nunca em chat, e-mail, print, arquivo ou commit.
 
+Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado `Cliente Teste NM`.
+
+**Não marque "Levar também para a memória do Caco"** em nenhum passo: ela manda dado de cliente a um serviço externo, e isso não está autorizado.
+
 ## 5. Testar com `Teste NM`
 
 | # | Faça | Tem que dar | Ok? |
@@ -65,6 +73,8 @@ O token só vai nesse campo. Nunca em chat, e-mail, print, arquivo ou commit.
 | 6 | **Trazer o que mudou** sem mexer em nada | 0 novos e 0 a atualizar | |
 | 7 | Mude o título de uma tarefa no ClickUp **e** no NM → **Trazer o que mudou** → **Importar agora** | aparece o conflito com os dois títulos; o do NM fica | |
 | 8 | Mude outra tarefa só no ClickUp e repita | ela atualiza no NM | |
+| 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e o Doc `Modelo` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente | |
+| 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora | |
 
 O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não testado".
 
@@ -73,11 +83,11 @@ O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não t
 1. **Nova importação** → escolha **um** espaço real → **Contar antes de importar**.
 2. Compare com o ClickUp. Abra pelo link cada bloqueado e pendente: o bloqueado tem que ser mesmo privado.
 3. Anote quanto tempo a contagem levou. A estimativa é de 33 minutos por mil tarefas.
-4. Pare aqui se algo não bater. Se bater, importe e repita os passos 3, 4 e 6 da tabela. **Não mude nada nesse espaço no ClickUp.**
+4. Pare aqui se algo não bater. Se bater, importe e repita os passos 3, 4, 6 e 9 da tabela. **Não mude nada nesse espaço no ClickUp.**
 
 ## 7. Reprovar na hora
 
-Qualquer um destes reprova: item privado no NM; alguém vê o que não via no ClickUp; item duplicado; edição do NM perdida; total diferente da
+Qualquer um destes reprova: item privado no NM; alguém vê o que não via no ClickUp; anexo ou Doc de espaço fechado na pasta do cliente; item duplicado; edição do NM perdida; total diferente da
 contagem sem explicação na tela; token visível depois de guardado.
 
 ## 8. Devolver o resultado
@@ -86,7 +96,7 @@ Sem nome de cliente, título de tarefa, print com dado real nem token:
 
 ```
 Commit testado (git rev-parse --short HEAD):
-Teste NM, passos 1 a 8 (ok / falhou / não testado):
+Teste NM, passos 1 a 10 (ok / falhou / não testado):
 Espaço real: novos ___  bloqueados ___  pendentes ___  importados ___
 Tempo da contagem: ___ min para ___ tarefas
 Convidado sem acesso viu algo? (sim / não)
