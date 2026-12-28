@@ -21998,7 +21998,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao" }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
@@ -22048,7 +22048,7 @@ paths:
       x-auth: sessao
       x-papel: admin
       x-tenant: sessao
-      x-limites: { rate-limit: "30/min por sessao" }
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
@@ -22067,7 +22067,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao", lista-max: 200 }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 200 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
@@ -22319,7 +22319,7 @@ paths:
       x-auth: sessao
       x-papel: gestor
       x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao", lista-max: 500 }
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 0, lista-max: 500 }
       x-externos: []
       x-agente: nao
       x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"

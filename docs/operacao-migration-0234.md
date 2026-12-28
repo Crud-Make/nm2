@@ -66,7 +66,7 @@ mudou no banco e a versão anterior continua no ar. O servidor tenta de novo em 
 É o caminho normal: o banco fica com a 0234, sem uso.
 
 **A versão anterior não tem prévia, escolha de espaços nem bloqueio de itens privados.** Uma importação ativa continuaria nela
-gravando tudo, sem confirmação, e "Rodar de novo" traria o workspace inteiro. Por isso:
+gravando tudo, sem confirmação (o job mudou de nome para ela não pegar o que está na fila), e "Rodar de novo" traria o workspace inteiro. Por isso:
 
 1. Pare as importações e apague os tokens do ClickUp (sem token, nenhuma versão importa):
 

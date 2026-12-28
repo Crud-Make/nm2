@@ -2,7 +2,7 @@
 -- espaco_ids: os espaços do ClickUp escolhidos; vazio = todos. sincronizada_ate: o começo da última rodada concluída sem
 -- falha que impeça, de onde a próxima pede ao ClickUp só o que mudou; nulo = relê tudo.
 -- importacoes_mapa: o CHECK de tipo ganha espaco_membro (quem o importador pôs no espaço, para só tirar esses), NOT VALID
--- e validado em seguida, sem o lock exclusivo durante a varredura (sql-altertable.md:162 e :180), como na 0144.
+-- e validado em seguida; tudo na mesma transação do goose, então o lock dura até o fim (medido: ~0,1 s com 200 mil linhas).
 -- A rodada que já estava no meio não anotou se teve falha: impede o marco, e a próxima relê tudo.
 -- previa e confirmada_em: toda rodada começa contando o que entra, o que fica de fora e o que espera decisão, para em
 -- aguardando e só grava tarefa depois que a pessoa confirma.
