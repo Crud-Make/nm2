@@ -1927,6 +1927,34 @@ WHERE tenant_id = @tenant_id AND id = @id;
 UPDATE importacoes SET token_cifrado = NULL, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id;
 
+-- name: BuscarConexaoClickUp :one
+-- Spec 102, cenário 12. Para a tela: o token nunca sai, só os 4 últimos caracteres.
+SELECT c.token_final, c.cadastrada_em, u.nome AS cadastrada_por
+FROM clickup_conexoes c
+LEFT JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.cadastrada_por
+WHERE c.tenant_id = @tenant_id;
+
+-- name: TokenDaConexaoClickUp :one
+SELECT token_cifrado, cadastrada_em FROM clickup_conexoes WHERE tenant_id = @tenant_id;
+
+-- name: TravarTokenDaConexaoClickUp :one
+-- Para copiar o token para a importação: segura a remoção até o commit, que então vê a importação ativa (409).
+SELECT token_cifrado FROM clickup_conexoes WHERE tenant_id = @tenant_id FOR SHARE;
+
+-- name: GravarConexaoClickUp :exec
+INSERT INTO clickup_conexoes (tenant_id, token_cifrado, token_final, cadastrada_por)
+VALUES (@tenant_id, @token_cifrado, @token_final, @cadastrada_por)
+ON CONFLICT (tenant_id) DO UPDATE
+    SET token_cifrado = excluded.token_cifrado, token_final = excluded.token_final,
+        cadastrada_por = excluded.cadastrada_por, cadastrada_em = now();
+
+-- name: ApagarConexaoClickUp :execrows
+DELETE FROM clickup_conexoes WHERE tenant_id = @tenant_id;
+
+-- name: ApagarTokensImportacoes :execrows
+UPDATE importacoes SET token_cifrado = NULL, atualizada_em = now()
+WHERE tenant_id = @tenant_id AND token_cifrado IS NOT NULL;
+
 -- name: MapaDosExternos :many
 -- Os ids internos de uma lista de ids externos do mesmo tipo (um lote); o externo que não volta
 -- ainda não foi importado.

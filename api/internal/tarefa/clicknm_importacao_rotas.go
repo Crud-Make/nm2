@@ -30,8 +30,11 @@ var (
 	errClickUpFora   = &ErrRegraClickNM{Status: http.StatusBadGateway, Titulo: "O ClickUp não respondeu", Detalhe: motivoClickUpFora}
 	errOutraAtiva    = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "Já há uma importação na fila ou rodando"}
 	errSemToken      = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "A importação está sem token: cole um novo", Detalhe: "sem_token"}
-	errSemWorkspace  = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "O token não vê esse workspace", Detalhe: "workspace"}
-	errSemEspaco     = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "O token não vê um dos espaços escolhidos", Detalhe: "espaco"}
+	// errSemCadastro: o pedido veio sem token e o administrador não cadastrou nenhum (spec 102, cenário 12).
+	errSemCadastro     = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "Nenhum token do ClickUp cadastrado", Detalhe: "sem_token"}
+	errRemoverComAtiva = &ErrRegraClickNM{Status: http.StatusConflict, Titulo: "Há uma importação na fila ou rodando: espere acabar para remover o token"}
+	errSemWorkspace    = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "O token não vê esse workspace", Detalhe: "workspace"}
+	errSemEspaco       = &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: "O token não vê um dos espaços escolhidos", Detalhe: "espaco"}
 )
 
 // tituloImportacaoNaoEncontrada é o 404 de importação inexistente ou de outro escritório.
@@ -45,13 +48,14 @@ type Importacoes struct {
 	Cliente NovoClienteClickUp
 }
 
-// RotasClickNMImportacoes entrega as rotas de Importar do ClickUp (spec 055-K), todas de gestor.
+// RotasClickNMImportacoes entrega as rotas de Importar do ClickUp (spec 055-K), todas de gestor, menos cadastrar e
+// remover o token, que são do administrador.
 func RotasClickNMImportacoes(v sessao.Validador, im Importacoes) []rota.Rota {
 	gestor := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Gestor, limite.Novo(porMinuto, time.Minute), h)
 	}
 	base := "/v1/clicknm/importacoes"
-	return []rota.Rota{
+	return append(rotasConexaoClickUp(v, im, base+"/conexao"), []rota.Rota{
 		{Metodo: http.MethodPost, Caminho: base + "/workspaces", Handler: limitarCorpo(corpoMaxImportacao, gestor(10, im.workspacesHTTP))},
 		{Metodo: http.MethodPost, Caminho: base + "/espacos", Handler: limitarCorpo(corpoMaxImportacao, gestor(10, im.espacosHTTP))},
 		{Metodo: http.MethodGet, Caminho: base, Handler: gestor(60, im.listarHTTP)},
@@ -61,7 +65,7 @@ func RotasClickNMImportacoes(v sessao.Validador, im Importacoes) []rota.Rota {
 		{Metodo: http.MethodGet, Caminho: base + "/{id}", Handler: gestor(120, im.verHTTP)},
 		{Metodo: http.MethodPost, Caminho: base + "/{id}/retomar", Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.retomarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: base + "/{id}/token", Handler: gestor(30, im.apagarTokenHTTP)},
-	}
+	}...)
 }
 
 // workspaceDoToken confere o token no ClickUp (fora de transação) e devolve o workspace pedido, ou o erro da rota.

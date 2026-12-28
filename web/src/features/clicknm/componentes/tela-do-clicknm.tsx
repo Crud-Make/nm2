@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import { useState } from "react";
 
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
@@ -94,6 +95,12 @@ function atalhosDaBarra(p: Props, acao: Acao | undefined, fecharAcao: () => void
   };
 }
 
+// no celular a importação usa a largura toda; o Fechar volta para a árvore
+function classeDaArvore(p: Props, acao: Acao | undefined) {
+  const importando = p.podeConfigurar && p.importacao?.aberta === true && acao === undefined;
+  return cn("w-64 shrink-0 overflow-y-auto border-r pr-3", importando && "max-md:hidden");
+}
+
 export function TelaDoClickNM(p: Props) {
   const [arquivados, setArquivados] = useState(false);
   const arvore = useArvore(arquivados);
@@ -115,7 +122,7 @@ export function TelaDoClickNM(p: Props) {
     <div className="flex h-full min-h-0 flex-col">
       <FaixaDoCronometro aoAbrirTarefa={p.aoIrParaTarefa} />
       <div className="flex min-h-0 flex-1 gap-4 p-4">
-        <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
+        <aside className={classeDaArvore(p, acao)}>
           <BarraDaArvore
             {...p}
             espacos={arvore.data}
@@ -166,7 +173,7 @@ function Principal(
     );
   }
   if (p.podeConfigurar && p.importacao?.aberta === true) {
-    return <ImportarDoClickUp aoFechar={p.importacao.aoFechar} />;
+    return <ImportarDoClickUp aoFechar={p.importacao.aoFechar} aoAbrirTarefa={p.aoIrParaTarefa} />;
   }
   if (p.folha?.aberta === true) {
     return (

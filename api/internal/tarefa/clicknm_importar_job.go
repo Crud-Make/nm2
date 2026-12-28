@@ -29,7 +29,12 @@ type ImportarClickUpArgs struct {
 }
 
 // Kind identifica o job no River.
-func (ImportarClickUpArgs) Kind() string { return "tarefa.importar_clickup" }
+// O nome mudou na spec 102: a versão anterior, no ar por segundos no deploy ou depois de voltar o código, não conhece a
+// prévia e gravaria tudo sem confirmação; com nome novo ela não pega estes jobs.
+func (ImportarClickUpArgs) Kind() string { return "tarefa.importar_clickup_v2" }
+
+// KindAliases roda também o que a versão anterior deixou na fila (essa rodada começa pela prévia).
+func (ImportarClickUpArgs) KindAliases() []string { return []string{"tarefa.importar_clickup"} }
 
 // InsertOpts limita as tentativas do job.
 func (ImportarClickUpArgs) InsertOpts() river.InsertOpts {

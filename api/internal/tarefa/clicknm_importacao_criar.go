@@ -3,7 +3,6 @@ package tarefa
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 	"unicode"
@@ -15,9 +14,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// corpoImportacao é o corpo de criar; EspacoIDs vazio importa todos os espaços.
+// corpoImportacao é o corpo de criar; EspacoIDs vazio importa todos os espaços, Token ausente usa o cadastrado.
 type corpoImportacao struct {
-	Token       string   `json:"token"`
+	Token       *string  `json:"token"`
 	WorkspaceID string   `json:"workspaceId"`
 	EspacoIDs   []string `json:"espacoIds"`
 }
@@ -29,7 +28,7 @@ func (c corpoImportacao) valido() bool {
 			return false
 		}
 	}
-	return tokenValido(c.Token) && idClickUpValido(c.WorkspaceID) && len(c.EspacoIDs) <= maxEspacosImportacao &&
+	return tokenOpcionalValido(c.Token) && idClickUpValido(c.WorkspaceID) && len(c.EspacoIDs) <= maxEspacosImportacao &&
 		len(unicosTexto(c.EspacoIDs)) == len(c.EspacoIDs)
 }
 
@@ -46,13 +45,19 @@ func tokenValido(t string) bool {
 // workspacesHTTP confere o token e lista os workspaces; não guarda nada.
 func (im Importacoes) workspacesHTTP(w http.ResponseWriter, r *http.Request) {
 	var c struct {
-		Token string `json:"token"`
+		Token *string `json:"token"`
 	}
-	if err := lerCorpo(r, &c); err != nil || !tokenValido(c.Token) {
+	if err := lerCorpo(r, &c); err != nil || !tokenOpcionalValido(c.Token) {
 		recusarCorpo(w, err)
 		return
 	}
-	ws, err := im.Cliente(strings.TrimSpace(c.Token)).Workspaces(r.Context())
+	quem, _ := sessao.Ler(r.Context())
+	token, err := im.escolherToken(r.Context(), quem.TenantID, c.Token)
+	if err != nil {
+		falharImportacao(w, r, "token do ClickUp", err)
+		return
+	}
+	ws, err := im.Cliente(token.texto).Workspaces(r.Context())
 	if err != nil {
 		falharImportacao(w, r, "workspaces do ClickUp", erroDoClickUp(err))
 		return
@@ -72,7 +77,6 @@ func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	c.Token = strings.TrimSpace(c.Token)
 	imp, err := im.criar(r.Context(), quem, chave, c)
 	if err != nil {
 		falharImportacao(w, r, "criar importação", err)
@@ -91,35 +95,45 @@ func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave p
 	if _, err := q.ImportacaoAtiva(ctx, quem.TenantID); err == nil {
 		return Importacao{}, errOutraAtiva
 	}
-	ws, err := im.workspaceDoToken(ctx, c.Token, c.WorkspaceID)
+	token, err := im.escolherToken(ctx, quem.TenantID, c.Token)
 	if err != nil {
 		return Importacao{}, err
 	}
-	if err := im.conferirEspacos(ctx, c); err != nil {
+	ws, err := im.workspaceDoToken(ctx, token.texto, c.WorkspaceID)
+	if err != nil {
 		return Importacao{}, err
 	}
-	cifrado, err := im.Cifra.Cifrar([]byte(c.Token), quem.TenantID.Bytes[:])
-	if err != nil {
-		return Importacao{}, fmt.Errorf("cifrar token: %w", err)
+	if err := im.conferirEspacos(ctx, token.texto, c); err != nil {
+		return Importacao{}, err
 	}
-	var id pgtype.UUID
-	err = pgx.BeginFunc(ctx, im.Banco, func(tx pgx.Tx) error {
-		qt := db.New(tx)
-		id, err = qt.CriarImportacao(ctx, db.CriarImportacaoParams{
-			TenantID: quem.TenantID, Fonte: FonteClickUp, WorkspaceID: c.WorkspaceID, WorkspaceNome: ws.Nome,
-			TokenCifrado: cifrado, CriadaPor: quem.UsuarioID, Chave: chave, EspacoIds: c.EspacoIDs,
-		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			id, err = qt.ImportacaoPorChave(ctx, db.ImportacaoPorChaveParams{TenantID: quem.TenantID, Chave: chave})
-			return err
-		}
-		if err != nil {
-			return err
-		}
-		return im.enfileirar(ctx, tx, quem.TenantID.String(), id.String())
+	id, err := im.gravarImportacao(ctx, token, db.CriarImportacaoParams{
+		TenantID: quem.TenantID, Fonte: FonteClickUp, WorkspaceID: c.WorkspaceID, WorkspaceNome: ws.Nome,
+		CriadaPor: quem.UsuarioID, Chave: chave, EspacoIds: c.EspacoIDs,
 	})
 	if err != nil {
 		return Importacao{}, err
 	}
 	return buscarImportacao(ctx, im.Banco, quem.TenantID, id)
+}
+
+// gravarImportacao cria a linha com o token cifrado e o job na mesma transação; a chave repetida devolve a já criada.
+func (im Importacoes) gravarImportacao(ctx context.Context, token tokenDoPedido, p db.CriarImportacaoParams) (pgtype.UUID, error) {
+	var id pgtype.UUID
+	err := pgx.BeginFunc(ctx, im.Banco, func(tx pgx.Tx) error {
+		var err error
+		if p.TokenCifrado, err = im.cifradoParaGuardar(ctx, tx, p.TenantID, token); err != nil {
+			return err
+		}
+		qt := db.New(tx)
+		id, err = qt.CriarImportacao(ctx, p)
+		if errors.Is(err, pgx.ErrNoRows) {
+			id, err = qt.ImportacaoPorChave(ctx, db.ImportacaoPorChaveParams{TenantID: p.TenantID, Chave: p.Chave})
+			return err
+		}
+		if err != nil {
+			return err
+		}
+		return im.enfileirar(ctx, tx, p.TenantID.String(), id.String())
+	})
+	return id, err
 }
