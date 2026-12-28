@@ -1,3 +1,5 @@
+import { AvisoDeFalha } from "@/ui/estado";
+
 import {
   conflitoDaResposta,
   type Consulta,
@@ -30,7 +32,7 @@ export function ConsultaDaConversa({ conversaId }: { conversaId: string }) {
       </p>
     );
   }
-  if (consultas.isError) {
+  if (consultas.isLoadingError) {
     return (
       <div role="alert" className={`${FAIXA} border-b bg-card`}>
         <span className="text-muted-foreground">Não foi possível ler a consulta à equipe.</span>
@@ -40,7 +42,12 @@ export function ConsultaDaConversa({ conversaId }: { conversaId: string }) {
       </div>
     );
   }
-  return <FaixaDaConsulta conversaId={conversaId} consultas={consultas.data} />;
+  return (
+    <>
+      {consultas.data.length > 0 && <AvisoDeFalha consulta={consultas} />}
+      <FaixaDaConsulta conversaId={conversaId} consultas={consultas.data} />
+    </>
+  );
 }
 
 function FaixaDaConsulta({ conversaId, consultas }: { conversaId: string; consultas: Consulta[] }) {

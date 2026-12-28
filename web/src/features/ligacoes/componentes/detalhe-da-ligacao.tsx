@@ -1,4 +1,4 @@
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useLigacao } from "../api/ligacoes";
 import { ParecerDaLigacao } from "./parecer-da-ligacao";
@@ -13,7 +13,7 @@ export function DetalheDaLigacao({ id }: { id: string }) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não consegui abrir o parecer."
@@ -29,5 +29,10 @@ export function DetalheDaLigacao({ id }: { id: string }) {
       </p>
     );
   }
-  return <ParecerDaLigacao parecer={parecer} transcricao={transcricao} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <ParecerDaLigacao parecer={parecer} transcricao={transcricao} />
+    </>
+  );
 }

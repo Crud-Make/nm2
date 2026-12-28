@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useProcessosDaPasta } from "../api/abas-ligadas";
 import { useAnexos, type Anexo } from "../api/anexos";
@@ -83,7 +83,7 @@ function Conteudo({
       </Carregando>
     );
   }
-  if (anexos.isError) {
+  if (anexos.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os anexos. Tente de novo."
@@ -91,7 +91,12 @@ function Conteudo({
       />
     );
   }
-  return <Grade pastaId={pastaId} anexos={anexos.data} aoAnexar={aoAnexar} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={anexos} />
+      <Grade pastaId={pastaId} anexos={anexos.data} aoAnexar={aoAnexar} />
+    </>
+  );
 }
 
 // agrupados por processo, "Sem processo" por último com o quadrado de anexar (spec 077, item 1)

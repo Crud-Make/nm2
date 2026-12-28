@@ -1,6 +1,6 @@
 import type { components } from "@/api/esquema";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMovimentacao } from "../api/movimentacoes";
 import { formatarCnj, horario } from "../formatacao";
@@ -39,7 +39,7 @@ function Detalhe({ id, aoFazerPeca }: Props & { id: string }) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível abrir esta movimentação."
@@ -50,6 +50,7 @@ function Detalhe({ id, aoFazerPeca }: Props & { id: string }) {
   const m = consulta.data;
   return (
     <article className="flex h-full flex-col gap-3 overflow-y-auto p-4">
+      <AvisoDeFalha consulta={consulta} />
       <Cabecalho m={m} aoFazerPeca={aoFazerPeca} />
       <LigarACliente processoId={m.processoId} cliente={m.cliente} />
       <LeituraEPrazo leitura={m.leitura} prazo={m.prazo} />

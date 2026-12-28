@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useQueryClient } from "@tanstack/react-query";
 
@@ -74,7 +74,7 @@ function Corpo(p: {
       </Carregando>
     );
   }
-  if (p.q.isError) {
+  if (p.q.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar a conversa com o agente. Tente de novo."
@@ -95,12 +95,15 @@ function Corpo(p: {
     );
   }
   return (
-    <Historico
-      mensagens={p.mensagens}
-      respondendo={p.respondendo}
-      parcial={p.parcial}
-      aoCorrigir={p.aoCorrigir}
-    />
+    <>
+      <AvisoDeFalha consulta={p.q} />
+      <Historico
+        mensagens={p.mensagens}
+        respondendo={p.respondendo}
+        parcial={p.parcial}
+        aoCorrigir={p.aoCorrigir}
+      />
+    </>
   );
 }
 

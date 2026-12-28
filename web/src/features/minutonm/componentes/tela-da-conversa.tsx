@@ -1,7 +1,7 @@
 import { cn } from "cn";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversa, type MensagemConversa } from "../api/conversa";
 import type { Minuta } from "../api/minutas";
@@ -39,7 +39,7 @@ function Conversa({ minutaId, descartada }: { minutaId: string; descartada: bool
   const consulta = useConversa(minutaId);
   const envio = useMandarMensagem(minutaId);
   if (consulta.isPending) return <LendoConversa />;
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler a conversa."
@@ -51,6 +51,7 @@ function Conversa({ minutaId, descartada }: { minutaId: string; descartada: bool
   const podeRepetir = !descartada && !respondendo && !envio.mandando;
   return (
     <>
+      <AvisoDeFalha consulta={consulta} />
       <Mensagens
         mensagens={mensagens}
         aoMandarDeNovo={podeRepetir ? (texto) => envio.mandar(texto) : undefined}

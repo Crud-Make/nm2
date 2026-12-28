@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { MarcaSigilosa } from "../../componentes/marca-sigilosa";
 import { GerarMinutaComOrigem } from "../../componentes/modo-da-minuta";
@@ -182,31 +182,40 @@ export function EditorDaMinuta({ minutaId }: { minutaId: string }) {
       </Carregando>
     );
   }
-  if (minuta.isError) {
+  if (minuta.isLoadingError) {
     if (ehStatus(minuta.error, 404)) return <EstadoVazio titulo="Minuta não encontrada" />;
     return (
       <EstadoErro mensagem="Não deu para abrir a minuta." aoTentar={() => void minuta.refetch()} />
     );
   }
-  const nome = NOMES_DO_MODO[modoDe(minuta.data)].toLowerCase();
-  if (minuta.data.estado === "gerando") {
+  return (
+    <>
+      <AvisoDeFalha consulta={minuta} />
+      <MinutaAberta minuta={minuta.data} />
+    </>
+  );
+}
+
+function MinutaAberta({ minuta }: { minuta: Minuta }) {
+  const nome = NOMES_DO_MODO[modoDe(minuta)].toLowerCase();
+  if (minuta.estado === "gerando") {
     return (
       <EstadoVazio titulo={`A ${nome} está sendo gerada`}>
-        <EtapaDaGeracao minuta={minuta.data} />
+        <EtapaDaGeracao minuta={minuta} />
       </EstadoVazio>
     );
   }
-  if (minuta.data.estado === "aguardando_roteiro") return <RoteiroDaMinuta minutaId={minutaId} />;
-  if (minuta.data.estado === "falhou") {
+  if (minuta.estado === "aguardando_roteiro") return <RoteiroDaMinuta minutaId={minuta.id} />;
+  if (minuta.estado === "falhou") {
     return (
       <EstadoVazio titulo={`A geração desta ${nome} falhou`}>
-        {minuta.data.motivoFalha ?? "Peça de novo pela lista de minutas do cliente."}
+        {minuta.motivoFalha ?? "Peça de novo pela lista de minutas do cliente."}
       </EstadoVazio>
     );
   }
   // Chat não tem documento: abre a conversa, sem editor nem exportar
-  if (modoDe(minuta.data) === "chat") return <TelaDaConversa minuta={minuta.data} />;
-  return <MinutaPronta minuta={minuta.data} />;
+  if (modoDe(minuta) === "chat") return <TelaDaConversa minuta={minuta} />;
+  return <MinutaPronta minuta={minuta} />;
 }
 
 // geração Planejada: antes de escrever, a pessoa aprova o roteiro (spec 056, item 9)

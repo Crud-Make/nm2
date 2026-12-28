@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAutomacoes, type Automacao } from "../api/automacoes";
 import type { Alvo } from "../regra";
@@ -49,7 +49,9 @@ export function TelaDeAutomacoes({ alvo }: { alvo?: Alvo }) {
         <FiltroDoAlvo valor={filtro} aoMudar={setFiltro} />
         <Regras consulta={consulta} filtro={filtro} />
       </section>
-      {consulta.isSuccess && consulta.data.length > 0 && <Atividade regras={consulta.data} />}
+      {consulta.data !== undefined && consulta.data.length > 0 && (
+        <Atividade regras={consulta.data} />
+      )}
     </div>
   );
 }
@@ -97,7 +99,7 @@ function Regras({
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler as regras."
@@ -119,7 +121,12 @@ function Regras({
   if (regras.length === 0) {
     return <EstadoVazio titulo={`Nenhuma regra de ${filtro} criada`} />;
   }
-  return <Lista regras={regras} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <Lista regras={regras} />
+    </>
+  );
 }
 
 function Lista({ regras }: { regras: Automacao[] }) {

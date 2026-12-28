@@ -1,6 +1,6 @@
 import { cn } from "cn";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useCandidato } from "../api/candidatos";
 import { STATUS, classeDoStatus, type CandidatoDetalhe } from "../rotulos";
@@ -18,13 +18,16 @@ export function Detalhe(p: { id: string; admin: boolean; aoFechar: () => void })
         <Carregando rotulo="Abrindo o candidato">
           <Esqueleto className="h-40 w-full" />
         </Carregando>
-      ) : consulta.isError || consulta.data === undefined ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível abrir o candidato. Tente de novo."
           aoTentar={() => void consulta.refetch()}
         />
       ) : (
-        <Corpo candidato={consulta.data} admin={p.admin} />
+        <>
+          <AvisoDeFalha consulta={consulta} />
+          <Corpo candidato={consulta.data} admin={p.admin} />
+        </>
       )}
     </Painel>
   );

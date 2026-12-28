@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import type { MensagemConversa } from "../../api/conversa";
 import { formatarDataHora } from "../../formatacao";
@@ -31,7 +31,7 @@ export function ChatDoDocumento(p: {
       </Carregando>
     );
   }
-  if (conversa.isError) {
+  if (conversa.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler o chat."
@@ -44,6 +44,7 @@ export function ChatDoDocumento(p: {
   const podeAceitar = !p.salvamento.sujo;
   return (
     <div className="space-y-3">
+      <AvisoDeFalha consulta={conversa} />
       <DecidirTodas pendentes={pendentes} decisoes={decisoes} podeAceitar={podeAceitar} />
       <Mensagens
         mensagens={conversa.data.mensagens}

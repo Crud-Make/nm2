@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 
 import "./caco.css";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { chaveDaConversa, useConversaDoAgente, useNovaConversaDoAgente } from "../../api/agente";
 import { useConversas, type ConversaChat } from "../../api/chat";
@@ -105,7 +105,7 @@ export function AssistenteDoEscritorio({ clienteId }: { clienteId?: string }) {
       </Carregando>
     );
   }
-  if (principal.isError) {
+  if (principal.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível abrir o assistente."
@@ -115,7 +115,12 @@ export function AssistenteDoEscritorio({ clienteId }: { clienteId?: string }) {
   }
   return (
     <PastaDoCaco value={clienteId}>
-      <Assistente principal={principal.data} />
+      <div className="flex h-full min-h-0 flex-col">
+        <AvisoDeFalha consulta={principal} />
+        <div className="min-h-0 flex-1">
+          <Assistente principal={principal.data} />
+        </div>
+      </div>
     </PastaDoCaco>
   );
 }

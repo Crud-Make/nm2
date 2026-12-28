@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { components } from "@/api/esquema";
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
+import { AvisoDeFalha } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import { useCancelarRetorno, useRetorno } from "../../api/retorno";
@@ -27,7 +28,7 @@ export function RetornoDaConversa({ conversaId }: { conversaId: string }) {
       </p>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <div role="alert" className={`${FAIXA} border-b bg-card`}>
         <span className="text-muted-foreground">Não foi possível ler o retorno agendado.</span>
@@ -38,7 +39,12 @@ export function RetornoDaConversa({ conversaId }: { conversaId: string }) {
     );
   }
   if (consulta.data === null) return null;
-  return <RetornoAgendado conversaId={conversaId} retorno={consulta.data} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <RetornoAgendado conversaId={conversaId} retorno={consulta.data} />
+    </>
+  );
 }
 
 function quemAgendou(agendadoPor: string): string {

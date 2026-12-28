@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useRelatorio } from "../api/fotografias";
 import type { Relatorio } from "../api/tipos";
@@ -16,7 +16,7 @@ export function RelatorioDaFotografia({ id }: { id: string }) {
         <Esqueleto className="h-40 w-full" />
       </Carregando>
     );
-  if (relatorio.isError)
+  if (relatorio.isLoadingError)
     return (
       <EstadoErro mensagem={relatorio.error.message} aoTentar={() => void relatorio.refetch()} />
     );
@@ -24,6 +24,7 @@ export function RelatorioDaFotografia({ id }: { id: string }) {
   const f = r.fotografia;
   return (
     <div className="space-y-4">
+      <AvisoDeFalha consulta={relatorio} />
       <p className="text-sm">
         <span className="font-medium">{ESTADOS[f.estado]}</span>
         {f.referencia && " · referência das consultas"}

@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import {
@@ -62,7 +62,7 @@ function ListaDeModelos() {
       </Carregando>
     );
   }
-  if (modelos.isError) {
+  if (modelos.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os modelos de barema."
@@ -72,16 +72,19 @@ function ListaDeModelos() {
   }
   if (modelos.data.length === 0) return <EstadoVazio titulo="Nenhum barema ainda" />;
   return (
-    <ul className="space-y-2">
-      {modelos.data.map((m) => (
-        <Modelo
-          key={m.id}
-          modelo={m}
-          aberto={aberto === m.id}
-          aoAlternar={() => setAberto(aberto === m.id ? undefined : m.id)}
-        />
-      ))}
-    </ul>
+    <>
+      <AvisoDeFalha consulta={modelos} />
+      <ul className="space-y-2">
+        {modelos.data.map((m) => (
+          <Modelo
+            key={m.id}
+            modelo={m}
+            aberto={aberto === m.id}
+            aoAlternar={() => setAberto(aberto === m.id ? undefined : m.id)}
+          />
+        ))}
+      </ul>
+    </>
   );
 }
 

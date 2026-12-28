@@ -1,4 +1,4 @@
-import { Carregando, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, Esqueleto } from "@/ui/estado";
 
 import { useMinuta } from "../api/minutas";
 import { AvisoDeTerceiros } from "./aviso-de-terceiros";
@@ -41,7 +41,7 @@ function PedidoComOrigem({ contatoId, origemId, aoAbrir }: Required<Props>) {
       </Carregando>
     );
   }
-  if (origem.isError) {
+  if (origem.isLoadingError) {
     return (
       <div className="space-y-2">
         <p role="alert" className="text-sm text-destructive">
@@ -52,6 +52,9 @@ function PedidoComOrigem({ contatoId, origemId, aoAbrir }: Required<Props>) {
     );
   }
   return (
-    <PedirMinuta key={origemId} contatoId={contatoId} aoAbrir={aoAbrir} origem={origem.data} />
+    <>
+      <AvisoDeFalha consulta={origem} />
+      <PedirMinuta key={origemId} contatoId={contatoId} aoAbrir={aoAbrir} origem={origem.data} />
+    </>
   );
 }

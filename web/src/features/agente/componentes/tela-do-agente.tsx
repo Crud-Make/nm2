@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useAgentes, type Agente } from "../api/agentes";
 import type { BuscaDoAgente } from "../busca";
@@ -64,7 +64,7 @@ function Configuracao({ admin, aberto, aoAbrir, travar }: PropsDaConfiguracao) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler o agente deste escritório."
@@ -72,18 +72,22 @@ function Configuracao({ admin, aberto, aoAbrir, travar }: PropsDaConfiguracao) {
       />
     );
   }
-  if (aberto !== undefined) {
-    return (
-      <AgenteCriado
-        agentes={consulta.data}
-        id={aberto}
-        admin={admin}
-        aoVoltar={() => aoAbrir(undefined)}
-        travar={travar}
-      />
-    );
-  }
-  return <ListaDeAgentes agentes={consulta.data} admin={admin} aoAbrir={aoAbrir} travar={travar} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      {aberto === undefined ? (
+        <ListaDeAgentes agentes={consulta.data} admin={admin} aoAbrir={aoAbrir} travar={travar} />
+      ) : (
+        <AgenteCriado
+          agentes={consulta.data}
+          id={aberto}
+          admin={admin}
+          aoVoltar={() => aoAbrir(undefined)}
+          travar={travar}
+        />
+      )}
+    </>
+  );
 }
 
 interface PropsDaLista {

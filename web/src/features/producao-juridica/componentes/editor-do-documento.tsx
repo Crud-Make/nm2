@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import { useDocumento } from "../api/documentos";
@@ -33,7 +33,7 @@ export function EditorDoDocumento({ id, faltando, fontes, aoFechar }: Props) {
   const consulta = useDocumento(id);
   // recarregar (depois de um 409) recria o formulário com a versão nova
   const [recarga, setRecarga] = useState(0);
-  if (consulta.isPending || consulta.isError) {
+  if (consulta.isPending || consulta.isLoadingError) {
     return (
       <Janela titulo="Documento" aoFechar={aoFechar} larga>
         {consulta.isPending ? (
@@ -53,9 +53,13 @@ export function EditorDoDocumento({ id, faltando, fontes, aoFechar }: Props) {
     <Formulario
       key={recarga}
       documento={consulta.data}
+      aviso={<AvisoDeFalha consulta={consulta} />}
       faltando={faltando}
       fontes={fontes}
-      aoRecarregar={() => void consulta.refetch().then(() => setRecarga((r) => r + 1))}
+      // sem a versão nova na mão, recriar o formulário só jogaria fora o texto da tela
+      aoRecarregar={() =>
+        void consulta.refetch().then((r) => r.isSuccess && setRecarga((n) => n + 1))
+      }
       aoFechar={aoFechar}
     />
   );
@@ -81,19 +85,21 @@ function Vinculos({ documento: d }: { documento: DocumentoProducao }) {
 
 interface FormProps {
   documento: DocumentoProducao;
+  aviso: ReactNode;
   faltando?: number;
   fontes?: DocumentoProducao["fontes"];
   aoRecarregar: () => void;
   aoFechar: () => void;
 }
 
-function Formulario({ documento: d, faltando, fontes, aoRecarregar, aoFechar }: FormProps) {
+function Formulario({ documento: d, aviso, faltando, fontes, aoRecarregar, aoFechar }: FormProps) {
   const e = useSalvamentoAutomatico(d);
   const { fechar, barrada } = useFecharSalvando(e, aoFechar);
   const titulo = d.tipoDocumento ?? (d.tipo === "peticao" ? "Petição" : "Documento");
   return (
     <Janela titulo={titulo} aoFechar={fechar} larga>
       <div className="space-y-3 print:hidden">
+        {aviso}
         <Vinculos documento={{ ...d, status: e.status }} />
         <AvisoDeFaltando faltando={faltando} />
         <FontesOficiais fontes={fontes} />

@@ -2,6 +2,7 @@ import { useId, useState, type FormEvent } from "react";
 
 import { ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
+import { AvisoDeFalha } from "@/ui/estado";
 
 import {
   useDescartarRascunho,
@@ -34,7 +35,7 @@ export function RascunhoDaConversa({ conversaId }: { conversaId: string }) {
       </p>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <div role="alert" className="shrink-0 border-b bg-card px-3 py-2 text-sm md:px-5">
         <span className="text-muted-foreground">Não foi possível ler o rascunho do agente. </span>
@@ -50,7 +51,10 @@ export function RascunhoDaConversa({ conversaId }: { conversaId: string }) {
   }
   if (consulta.data === null) return null;
   return (
-    <CartaoDoRascunho key={consulta.data.id} conversaId={conversaId} rascunho={consulta.data} />
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <CartaoDoRascunho key={consulta.data.id} conversaId={conversaId} rascunho={consulta.data} />
+    </>
   );
 }
 

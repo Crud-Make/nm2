@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Carregando, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, Esqueleto } from "@/ui/estado";
 
 import { usePropostasDaConversa, type Proposta } from "../api/propostas";
 import { AlertaDeConflito, DecisaoDaProposta } from "./decisao-da-proposta";
@@ -11,18 +11,22 @@ export function FaixaDePropostas({ conversaId }: { conversaId: string }) {
   const [ocultas, setOcultas] = useState<string[]>([]);
   const [conflito, setConflito] = useState(false);
   if (consulta.isPending) return <CarregandoFaixa />;
-  if (consulta.isError) return <ErroDaFaixa aoTentar={() => void consulta.refetch()} />;
+  if (consulta.isLoadingError) return <ErroDaFaixa aoTentar={() => void consulta.refetch()} />;
+  const abertas = consulta.data.filter((p) => visivel(p, decididas, ocultas));
   return (
-    <Lista
-      abertas={consulta.data.filter((p) => visivel(p, decididas, ocultas))}
-      decididas={decididas}
-      conflito={conflito}
-      aoDecidir={(proposta) => setDecididas((lista) => [...lista, proposta])}
-      aoConflito={(id) => {
-        setOcultas((lista) => [...lista, id]);
-        setConflito(true);
-      }}
-    />
+    <>
+      {abertas.length > 0 && <AvisoDeFalha consulta={consulta} />}
+      <Lista
+        abertas={abertas}
+        decididas={decididas}
+        conflito={conflito}
+        aoDecidir={(proposta) => setDecididas((lista) => [...lista, proposta])}
+        aoConflito={(id) => {
+          setOcultas((lista) => [...lista, id]);
+          setConflito(true);
+        }}
+      />
+    </>
   );
 }
 

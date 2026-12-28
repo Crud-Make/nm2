@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useConexoes } from "../api/conexoes";
 import { Button } from "@/ui/button";
@@ -51,11 +51,12 @@ export function TelaDeConexoes(props: Props) {
         <h1 className="text-xl font-semibold">Conexões</h1>
         {consulta.data !== undefined && <Resumo conexoes={consulta.data} />}
       </div>
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Lendo as conexões">
           <Esqueleto className="h-48 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler as conexões."
           aoTentar={() => void consulta.refetch()}

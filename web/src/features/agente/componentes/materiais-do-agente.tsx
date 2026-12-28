@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ehStatus, ErroDaApi } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import {
   useDefinirMateriais,
@@ -37,7 +37,7 @@ export function MateriaisDoAgente({ papel, nome, admin }: Props) {
         <Carregando rotulo="Lendo os materiais do agente">
           <Esqueleto className="h-20 w-full" />
         </Carregando>
-      ) : materiais.isError || escolha.isError ? (
+      ) : materiais.isLoadingError || escolha.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível ler os materiais do agente."
           aoTentar={() => void Promise.all([materiais.refetch(), escolha.refetch()])}
@@ -45,13 +45,16 @@ export function MateriaisDoAgente({ papel, nome, admin }: Props) {
       ) : materiais.data.length === 0 ? (
         <p className="text-sm">Nenhum material na tela Conhecimento ainda.</p>
       ) : (
-        <Escolha
-          key={escolha.data.join()}
-          papel={papel}
-          materiais={materiais.data}
-          salvos={escolha.data}
-          admin={admin}
-        />
+        <>
+          <AvisoDeFalha consulta={materiais.isRefetchError ? materiais : escolha} />
+          <Escolha
+            key={escolha.data.join()}
+            papel={papel}
+            materiais={materiais.data}
+            salvos={escolha.data}
+            admin={admin}
+          />
+        </>
       )}
     </section>
   );

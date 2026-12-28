@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { type Caixa, useCaixas, useLigarCaixa, useRemoverCaixa } from "../api/caixas";
 import { ComoLigar } from "./como-ligar";
@@ -140,6 +140,7 @@ export function EmailsDeMovimentacao() {
         )}
       </header>
       {novo && <NovaCaixa aoFechar={() => setNovo(false)} />}
+      <AvisoDeFalha consulta={caixas} />
       {caixas.isPending ? (
         <Carregando rotulo="Carregando e-mails">
           <div className="space-y-2 p-4">
@@ -147,7 +148,7 @@ export function EmailsDeMovimentacao() {
             <Esqueleto className="h-12" />
           </div>
         </Carregando>
-      ) : caixas.isError ? (
+      ) : caixas.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível carregar os e-mails."
           aoTentar={() => void caixas.refetch()}

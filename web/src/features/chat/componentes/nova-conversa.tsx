@@ -1,5 +1,7 @@
 import { useState, type ReactNode } from "react";
 
+import { AvisoDeFalha } from "@/ui/estado";
+
 import { useEquipe, type ConversaChat } from "../api/chat";
 import { pessoasDaEquipe } from "../pessoas";
 import { AbaDireta } from "./direta";
@@ -54,7 +56,7 @@ function Corpo(p: {
   aoFechar: () => void;
 }) {
   const equipe = useEquipe();
-  if (equipe.isError) {
+  if (equipe.isLoadingError) {
     return (
       <p role="alert" className="text-sm text-destructive">
         Não foi possível carregar a equipe. Feche e abra de novo.
@@ -71,13 +73,16 @@ function Corpo(p: {
   const pessoas = pessoasDaEquipe(equipe.data, p.euId);
   if (p.aba === "direta") return <AbaDireta pessoas={pessoas} aoCriar={p.aoCriar} />;
   return (
-    <Formulario
-      key={p.aba}
-      tipo={p.aba}
-      pessoas={pessoas}
-      aoCriar={p.aoCriar}
-      aoFechar={p.aoFechar}
-    />
+    <>
+      <AvisoDeFalha consulta={equipe} />
+      <Formulario
+        key={p.aba}
+        tipo={p.aba}
+        pessoas={pessoas}
+        aoCriar={p.aoCriar}
+        aoFechar={p.aoFechar}
+      />
+    </>
   );
 }
 

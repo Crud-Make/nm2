@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, Esqueleto } from "@/ui/estado";
 
 import {
   useAceitarProposta,
@@ -117,7 +117,7 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
       </Carregando>
     );
   }
-  if (q.isError) {
+  if (q.isLoadingError) {
     const texto = ehStatus(q.error, 404)
       ? "Esta proposta não está mais disponível."
       : "Não foi possível carregar a proposta.";
@@ -138,7 +138,12 @@ function Corpo(p: { id: string; conversaId: string; aoCorrigir: () => void }) {
       </>
     );
   }
-  return <Tarefa proposta={q.data} conversaId={p.conversaId} aoCorrigir={p.aoCorrigir} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={q} />
+      <Tarefa proposta={q.data} conversaId={p.conversaId} aoCorrigir={p.aoCorrigir} />
+    </>
+  );
 }
 
 function Tarefa(p: { proposta: PropostaAgente; conversaId: string; aoCorrigir: () => void }) {

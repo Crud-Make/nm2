@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   useAprovarRoteiro,
@@ -38,7 +38,7 @@ export function TelaDoRoteiro({ minutaId }: { minutaId: string }) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     if (ehStatus(consulta.error, 404))
       return <EstadoVazio titulo="O roteiro ainda não ficou pronto" />;
     return (
@@ -51,6 +51,7 @@ export function TelaDoRoteiro({ minutaId }: { minutaId: string }) {
   return (
     <section aria-labelledby="titulo-roteiro" className="space-y-3">
       <Cabecalho />
+      <AvisoDeFalha consulta={consulta} />
       {aviso !== null && (
         <p role="alert" className="text-sm font-medium">
           {aviso}

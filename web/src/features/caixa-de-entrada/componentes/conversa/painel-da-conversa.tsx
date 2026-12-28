@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { CardDaReuniao } from "@/features/agenda";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useConversa } from "../../api/conversas";
 import { nomeDoContato } from "../../formatacao";
@@ -43,7 +43,7 @@ export function PainelDaConversa({ conversaId, euId, euNome, admin, aoVoltar, fa
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return ehStatus(consulta.error, 404) ? (
       <EstadoVazio titulo="Conversa não encontrada">
         Ela pode ter sido removida ou o link está errado.
@@ -62,7 +62,12 @@ export function PainelDaConversa({ conversaId, euId, euNome, admin, aoVoltar, fa
       euNome={euNome}
       admin={admin}
       aoVoltar={aoVoltar}
-      faixa={faixa}
+      faixa={
+        <>
+          <AvisoDeFalha consulta={consulta} />
+          {faixa}
+        </>
+      }
     />
   );
 }

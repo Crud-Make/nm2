@@ -1,5 +1,5 @@
 import { Button } from "@/ui/button";
-import { Carregando, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, Esqueleto } from "@/ui/estado";
 
 import { useConversaDoAgente } from "../../api/agente";
 import { ConversaDoAgente } from "./conversa-do-agente";
@@ -21,7 +21,7 @@ export function EnsinarOAgente({
       </Carregando>
     );
   }
-  if (q.isError) {
+  if (q.isLoadingError) {
     return (
       <div role="alert" className="flex items-center gap-2 text-sm">
         <span className="text-destructive">Não foi possível abrir a conversa.</span>
@@ -33,6 +33,7 @@ export function EnsinarOAgente({
   }
   return (
     <div className={`flex ${altura} flex-col rounded-lg border`}>
+      <AvisoDeFalha consulta={q} />
       {dica && (
         <p className="border-b px-4 py-2 text-sm text-muted-foreground">
           Diga como o agente deve atender ("não fala assim", "a consulta custa X"). Ele mostra o que

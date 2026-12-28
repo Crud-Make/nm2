@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { usePasta, type Pasta } from "../api/pasta";
 import type { DaRota } from "./da-rota";
@@ -32,17 +32,20 @@ export function TelaDaPasta({ id, aoVoltar, conversa, aba, ...daRota }: Props) {
             <Esqueleto className="h-12 w-2/3" />
             <Esqueleto className="mt-4 h-40" />
           </Carregando>
-        ) : pasta.isError ? (
+        ) : pasta.isLoadingError ? (
           <FalhaDaPasta
             erro={pasta.error}
             aoVoltar={aoVoltar}
             aoTentar={() => void pasta.refetch()}
           />
         ) : (
-          <ConteudoDaPasta pasta={pasta.data} aoVoltar={aoVoltar} daRota={daRota} aba={aba} />
+          <>
+            <AvisoDeFalha consulta={pasta} />
+            <ConteudoDaPasta pasta={pasta.data} aoVoltar={aoVoltar} daRota={daRota} aba={aba} />
+          </>
         )}
       </main>
-      {pasta.isSuccess && (
+      {pasta.data !== undefined && (
         <>
           <aside className="hidden h-full w-2/5 shrink-0 border-l lg:block">{conversa}</aside>
           <Button

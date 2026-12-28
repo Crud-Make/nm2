@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useMateriais, type Material } from "../api/conhecimento";
 import { COLUNAS, LinhaDoMaterial } from "./linha-do-material";
@@ -36,11 +36,12 @@ export function TelaDoConhecimento({ admin, ensinar, identidade }: Props) {
           )}
           {admin && !criando && <Button onClick={() => setCriando(true)}>Novo material</Button>}
           {criando && <NovoMaterial aoFechar={() => setCriando(false)} />}
+          <AvisoDeFalha consulta={consulta} />
           {consulta.isPending ? (
             <Carregando rotulo="Lendo os materiais">
               <Esqueleto className="h-40 w-full" />
             </Carregando>
-          ) : consulta.isError ? (
+          ) : consulta.isLoadingError ? (
             <EstadoErro
               mensagem="Não foi possível ler os materiais do escritório."
               aoTentar={() => void consulta.refetch()}

@@ -89,4 +89,20 @@ describe("sair com a minuta alterada", () => {
     expect(travados()).toEqual([true, true, true]);
     expect(screen.getByText("Alterações não salvas")).toBeTruthy();
   });
+
+  it("recarregar sem internet mantém o texto e o aviso de conflito", async () => {
+    await abrir();
+    servidor.use(
+      http.put("*/v1/minutas/:id/conteudo", () => new HttpResponse(null, { status: 409 })),
+      http.get("*/v1/minutas/:id", () => HttpResponse.error()),
+    );
+    digitar(" novo");
+    await waitFor(() => expect(travados()).toEqual([true, true, true]));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar minuta" }));
+    const recarregar = { name: "Recarregar e manter meu texto" };
+    fireEvent.click(await screen.findByRole("button", recarregar));
+    await screen.findByText(/Não foi possível atualizar/);
+    expect(screen.getByRole("button", recarregar)).toBeTruthy();
+    expect(document.querySelector(".ProseMirror")?.textContent).toContain("novo");
+  });
 });

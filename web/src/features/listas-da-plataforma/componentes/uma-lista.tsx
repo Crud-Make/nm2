@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, EstadoErro, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import {
@@ -102,7 +102,7 @@ export function UmaLista({ tipo, explicacao }: { tipo: TipoDeLista; explicacao: 
         <Esqueleto className="h-9" />
       </div>
     );
-  if (consulta.isError)
+  if (consulta.isLoadingError)
     return (
       <EstadoErro
         mensagem="Não foi possível ler a lista."
@@ -129,6 +129,7 @@ export function UmaLista({ tipo, explicacao }: { tipo: TipoDeLista; explicacao: 
 
   return (
     <div className="space-y-2">
+      <AvisoDeFalha consulta={consulta} />
       <p className="text-xs text-muted-foreground">
         {explicacao} {ligadas} de {opcoes.length} em uso.
       </p>

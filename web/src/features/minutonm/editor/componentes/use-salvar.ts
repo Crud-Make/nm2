@@ -68,8 +68,9 @@ export function useSalvar(minuta: Minuta, editor: Editor) {
   // com `trocarTexto`, a versão nova do servidor (alteração aceita, citações conferidas) vai para a tela;
   // sem, o texto local fica e só a base muda (409 ao salvar)
   async function rebasear(trocarTexto: boolean) {
-    const { data } = await leitura.refetch();
-    if (data === undefined) return;
+    const { data, isSuccess } = await leitura.refetch();
+    // na falha, `data` é a versão velha do cache
+    if (!isSuccess) return;
     if (trocarTexto) {
       editor.commands.setContent(data.conteudo ?? "", { emitUpdate: false });
       setSujo(false);

@@ -107,6 +107,21 @@ describe("fechar a peça", () => {
     expect(gravados.map((g) => g.conteudo)).toEqual(["Primeira parte", "Primeira parte e o resto"]);
   });
 
+  it("recarregar sem internet não joga fora o que foi escrito", async () => {
+    const { campo } = await abrir();
+    servidor.use(
+      http.put(URL, () => new HttpResponse(null, { status: 409 })),
+      http.get(URL, () => HttpResponse.error()),
+    );
+    escrever(campo, "Só existe nesta tela");
+    esc();
+    fireEvent.click(await screen.findByRole("button", { name: "Recarregar documento" }));
+    await screen.findByText(/Não foi possível atualizar/);
+    expect(screen.getByLabelText<HTMLTextAreaElement>("Conteúdo do documento").value).toBe(
+      "Só existe nesta tela",
+    );
+  });
+
   it("a peça que o Caco termina não toma o lugar da que está sendo escrita", async () => {
     const nova = documentoDeExemplo({ id: "doc-novo", nome: "Réplica", conteudo: "Do Caco" });
     let pronta = false;
