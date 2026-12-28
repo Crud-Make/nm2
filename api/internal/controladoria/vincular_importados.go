@@ -15,7 +15,7 @@ var sqlVincularImportados = `WITH c AS (
   FROM clientes WHERE tenant_id = $1 AND id = $2 AND processamento_autorizado),
 f AS (
   UPDATE fontes_conhecimento x SET cliente_id = $2 FROM c
-  WHERE x.tenant_id = $1 AND x.cliente_id IS NULL AND x.estado <> 'arquivada'
+  WHERE x.tenant_id = $1 AND x.cliente_id IS NULL AND x.estado <> 'arquivada' AND ` + sqlForaDoCanal + `
     AND ((c.n LIKE '% %' AND strpos(` + fmt.Sprintf(nomeNormalizado, "x.nome || ' ' || coalesce(x.nome_arquivo, '') || ' ' || x.texto") + `, c.n) > 0)
       OR (length(c.d) >= 11 AND strpos(regexp_replace(x.texto, '\D', '', 'g'), c.d) > 0))
   RETURNING 1),

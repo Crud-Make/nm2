@@ -6,6 +6,7 @@ import { useConexoes } from "../api/conexoes";
 import { Button } from "@/ui/button";
 
 import { type Conexao } from "../formatacao";
+import { CanalDoClaude } from "./canal-do-claude";
 import { Cartao, COLUNAS, COMPACTO } from "./cartao";
 import { CartaoGoogle } from "./cartao-gmail";
 import { WhatsappQr } from "./whatsapp-qr";
@@ -94,6 +95,7 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
         resultado={p.drive}
         historico={p.historico}
       />
+      {admin && <CanalDoClaude />}
       <LinhasProprias
         admin={admin}
         aberto={aberto}

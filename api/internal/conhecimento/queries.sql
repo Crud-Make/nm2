@@ -128,6 +128,7 @@ WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fon
 SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
 
 -- name: BuscarTrechos :many
+-- so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 -- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 -- Sem corte por limiar: o código corta e guarda a melhor nota.
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
@@ -142,6 +143,8 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+  AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
+      SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -169,6 +172,8 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
   AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+  AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
+      SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
@@ -308,3 +313,73 @@ JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AN
 WHERE t.tenant_id = @tenant_id AND t.tarefa_id IS NOT NULL
 GROUP BY t.tarefa_id
 ORDER BY t.tarefa_id;
+
+-- Canal do Claude (spec 099, decisão 037).
+
+-- name: CriarTokenCanal :one
+INSERT INTO tokens_canal_conhecimento (tenant_id, nome, hash, criado_por)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(nome), sqlc.arg(hash), sqlc.arg(criado_por))
+RETURNING id, nome, criado_em, usado_em, revogado_em;
+
+-- name: ListarTokensCanal :many
+SELECT id, nome, criado_em, usado_em, revogado_em FROM tokens_canal_conhecimento
+WHERE tenant_id = sqlc.arg(tenant_id) ORDER BY criado_em DESC;
+
+-- name: RevogarTokenCanal :execrows
+-- Revogar de novo não muda a data: afeta 0 linhas, e o caso de uso confere se a chave existe.
+UPDATE tokens_canal_conhecimento SET revogado_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogado_em IS NULL;
+
+-- name: ExisteTokenCanal :one
+SELECT EXISTS (SELECT 1 FROM tokens_canal_conhecimento WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id));
+
+-- name: UsarTokenCanal :one
+-- Acha a chave não revogada pelo hash e marca o uso na mesma instrução; o tenant e o autor vêm da linha.
+-- A chave vale enquanto quem a criou for admin ativo: desligar a pessoa desliga a chave dela.
+UPDATE tokens_canal_conhecimento k SET usado_em = now()
+WHERE k.hash = sqlc.arg(hash) AND k.revogado_em IS NULL
+  AND EXISTS (SELECT 1 FROM usuarios u WHERE u.tenant_id = k.tenant_id AND u.id = k.criado_por AND u.ativo AND u.papel = 'admin')
+RETURNING k.tenant_id, k.id, k.criado_por;
+
+-- name: TravarBaseCanal :exec
+-- Dois envios da mesma chave de base esperam um pelo outro: sem isso, os dois criariam fonte nova.
+SELECT pg_advisory_xact_lock(hashtextextended(sqlc.arg(tenant_id)::uuid::text || '/' || sqlc.arg(chave)::text, 95));
+
+-- name: LerBaseCanal :one
+-- O hash é o da fonte: texto editado pela tela também conta como diferente do enviado.
+SELECT b.fonte_id, f.hash_conteudo, f.estado
+FROM bases_canal_conhecimento b
+JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
+WHERE b.tenant_id = sqlc.arg(tenant_id) AND b.chave = sqlc.arg(chave);
+
+-- name: GravarBaseCanal :exec
+INSERT INTO bases_canal_conhecimento (tenant_id, chave, fonte_id, hash_conteudo, token_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(chave), sqlc.arg(fonte_id), sqlc.arg(hash_conteudo), sqlc.arg(token_id))
+ON CONFLICT (tenant_id, chave) DO UPDATE
+SET fonte_id = excluded.fonte_id, hash_conteudo = excluded.hash_conteudo, token_id = excluded.token_id, atualizado_em = now();
+
+-- name: MarcarAcessoFonteCanal :execrows
+-- O canal só aperta: põe a marca da direção e só troca as áreas por outras já dentro das atuais (sem área, a fonte é
+-- da equipe toda). Soltar é da direção, na tela. Não reindexa; 0 linhas = nada a apertar.
+UPDATE fontes_conhecimento SET restrita_direcao = restrita_direcao OR sqlc.arg(restrita)::boolean, atualizada_em = now(),
+    areas = CASE WHEN cardinality(areas) = 0 OR cardinality(sqlc.arg(areas)::text[]) > 0 AND sqlc.arg(areas)::text[] <@ areas
+        THEN sqlc.arg(areas)::text[] ELSE areas END
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
+  AND (sqlc.arg(restrita)::boolean AND NOT restrita_direcao
+       OR areas <> sqlc.arg(areas)::text[]
+          AND (cardinality(areas) = 0 OR cardinality(sqlc.arg(areas)::text[]) > 0 AND sqlc.arg(areas)::text[] <@ areas));
+
+-- name: ListarBasesCanal :many
+-- Uma linha por base, com o estado da fonte e os trechos da versão ativa; a mais recente primeiro.
+SELECT b.chave, f.nome, b.fonte_id, f.hash_conteudo, f.estado, coalesce(v.trechos, 0)::integer AS trechos, b.atualizado_em
+FROM bases_canal_conhecimento b
+JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
+LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+WHERE b.tenant_id = sqlc.arg(tenant_id)
+ORDER BY b.atualizado_em DESC;
+
+-- name: ChavesDasFontesCanal :many
+-- Nome da fonte → chave da base, para a consulta devolver a chave de cada trecho.
+SELECT b.chave, f.nome FROM bases_canal_conhecimento b
+JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
+WHERE b.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada';
