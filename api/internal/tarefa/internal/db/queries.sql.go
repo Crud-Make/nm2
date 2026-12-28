@@ -489,9 +489,14 @@ func (q *Queries) AnexosDaTarefaEntre(ctx context.Context, arg AnexosDaTarefaEnt
 }
 
 const anexosDasTarefas = `-- name: AnexosDasTarefas :many
-SELECT tarefa_id, midia_id, nome FROM tarefas_anexos
-WHERE tenant_id = $1 AND tarefa_id = ANY($2::uuid[])
-ORDER BY criado_em, id
+SELECT a.tarefa_id, a.midia_id, a.nome,
+       EXISTS (SELECT 1 FROM tarefas t
+               JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+               JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+               WHERE t.tenant_id = a.tenant_id AND t.id = a.tarefa_id AND e.privado)::boolean AS privada
+FROM tarefas_anexos a
+WHERE a.tenant_id = $1 AND a.tarefa_id = ANY($2::uuid[])
+ORDER BY a.criado_em, a.id
 `
 
 type AnexosDasTarefasParams struct {
@@ -503,9 +508,11 @@ type AnexosDasTarefasRow struct {
 	TarefaID pgtype.UUID
 	MidiaID  pgtype.UUID
 	Nome     string
+	Privada  bool
 }
 
-// Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente.
+// Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente. privada: a tarefa
+// é de espaço privado, e a pasta, que toda a equipe abre, não recebe o anexo.
 func (q *Queries) AnexosDasTarefas(ctx context.Context, arg AnexosDasTarefasParams) ([]AnexosDasTarefasRow, error) {
 	rows, err := q.db.Query(ctx, anexosDasTarefas, arg.TenantID, arg.TarefaIds)
 	if err != nil {
@@ -515,7 +522,12 @@ func (q *Queries) AnexosDasTarefas(ctx context.Context, arg AnexosDasTarefasPara
 	var items []AnexosDasTarefasRow
 	for rows.Next() {
 		var i AnexosDasTarefasRow
-		if err := rows.Scan(&i.TarefaID, &i.MidiaID, &i.Nome); err != nil {
+		if err := rows.Scan(
+			&i.TarefaID,
+			&i.MidiaID,
+			&i.Nome,
+			&i.Privada,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -5012,25 +5024,40 @@ func (q *Queries) DesbloqueadasAoFechar(ctx context.Context, arg DesbloqueadasAo
 
 const desligarTarefasDoCliente = `-- name: DesligarTarefasDoCliente :execrows
 WITH RECURSIVE arvore AS (
-    SELECT r.id FROM tarefas r WHERE r.tenant_id = $1 AND r.id = $3
+    SELECT r.id FROM tarefas r WHERE r.tenant_id = $1 AND r.id = $5
     UNION
     SELECT x.id FROM tarefas x JOIN arvore ON x.tarefa_pai_id = arvore.id WHERE x.tenant_id = $1
 )
 UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
 FROM arvore
 WHERE t.tenant_id = $1 AND t.id = arvore.id AND t.cliente_id = $2
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
 `
 
 type DesligarTarefasDoClienteParams struct {
 	TenantID  pgtype.UUID
 	ClienteID pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 	TarefaID  pgtype.UUID
 }
 
 // Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
-// que ainda estão no cliente ligado.
+// que ainda estão no cliente ligado e que quem desfaz vê (espaço privado, 055-A1).
 func (q *Queries) DesligarTarefasDoCliente(ctx context.Context, arg DesligarTarefasDoClienteParams) (int64, error) {
-	result, err := q.db.Exec(ctx, desligarTarefasDoCliente, arg.TenantID, arg.ClienteID, arg.TarefaID)
+	result, err := q.db.Exec(ctx, desligarTarefasDoCliente,
+		arg.TenantID,
+		arg.ClienteID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.TarefaID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -8390,25 +8417,41 @@ func (q *Queries) LigarAnexosAoComentario(ctx context.Context, arg LigarAnexosAo
 
 const ligarSubtarefasAoCliente = `-- name: LigarSubtarefasAoCliente :many
 WITH RECURSIVE sub AS (
-    SELECT s.id FROM tarefas s WHERE s.tenant_id = $2 AND s.tarefa_pai_id = $3
+    SELECT s.id FROM tarefas s WHERE s.tenant_id = $2 AND s.tarefa_pai_id = $5
     UNION
     SELECT x.id FROM tarefas x JOIN sub ON x.tarefa_pai_id = sub.id WHERE x.tenant_id = $2
 )
 UPDATE tarefas AS t SET cliente_id = $1, atualizada_em = now()
 FROM sub
 WHERE t.tenant_id = $2 AND t.id = sub.id AND t.cliente_id IS NULL
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
 RETURNING t.id
 `
 
 type LigarSubtarefasAoClienteParams struct {
 	ClienteID pgtype.UUID
 	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 	TarefaID  pgtype.UUID
 }
 
-// As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15).
+// As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15), menos
+// a de espaço privado que quem liga não vê. A importação liga todas (ve_privado).
 func (q *Queries) LigarSubtarefasAoCliente(ctx context.Context, arg LigarSubtarefasAoClienteParams) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, ligarSubtarefasAoCliente, arg.ClienteID, arg.TenantID, arg.TarefaID)
+	rows, err := q.db.Query(ctx, ligarSubtarefasAoCliente,
+		arg.ClienteID,
+		arg.TenantID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.TarefaID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -12505,6 +12548,7 @@ const tarefasParaVincular = `-- name: TarefasParaVincular :many
 
 SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
        t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
+       coalesce(e.privado, false)::boolean AS privada,
        coalesce((SELECT string_agg(b ->> 'texto', E'\n')
                  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
                                                 THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')::text AS texto,
@@ -12516,6 +12560,7 @@ SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t
 FROM importacoes_mapa m
 JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
 WHERE m.tenant_id = $1 AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > $2::text
 ORDER BY m.id_externo
@@ -12540,6 +12585,7 @@ type TarefasParaVincularRow struct {
 	ConcluidaEm pgtype.Timestamptz
 	Lista       string
 	TipoNome    string
+	Privada     bool
 	Texto       string
 	Campos      []string
 }
@@ -12547,6 +12593,7 @@ type TarefasParaVincularRow struct {
 // Spec 100. Fase vinculos: liga as tarefas importadas do ClickUp à pasta do cliente.
 // As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
 // o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
+// privada: de espaço privado (055-A1), não cria pasta com o nome dela nem vai à memória.
 func (q *Queries) TarefasParaVincular(ctx context.Context, arg TarefasParaVincularParams) ([]TarefasParaVincularRow, error) {
 	rows, err := q.db.Query(ctx, tarefasParaVincular, arg.TenantID, arg.Depois, arg.Limite)
 	if err != nil {
@@ -12568,6 +12615,7 @@ func (q *Queries) TarefasParaVincular(ctx context.Context, arg TarefasParaVincul
 			&i.ConcluidaEm,
 			&i.Lista,
 			&i.TipoNome,
+			&i.Privada,
 			&i.Texto,
 			&i.Campos,
 		); err != nil {

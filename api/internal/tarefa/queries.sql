@@ -3568,8 +3568,10 @@ ORDER BY t.criada_em, t.id;
 -- name: TarefasParaVincular :many
 -- As tarefas do mapa do escritório (todas as importações, não só esta), na ordem do id externo depois do cursor, com
 -- o que a porta usa para achar o cliente: nome, lista, tipo, descrição em texto e os campos de texto preenchidos.
+-- privada: de espaço privado (055-A1), não cria pasta com o nome dela nem vai à memória.
 SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t.status, t.prazo, t.criada_em,
        t.concluida_em, coalesce(l.nome, '')::text AS lista, coalesce(tt.nome, '')::text AS tipo_nome,
+       coalesce(e.privado, false)::boolean AS privada,
        coalesce((SELECT string_agg(b ->> 'texto', E'\n')
                  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(t.descricao_rica -> 'blocos') = 'array'
                                                 THEN t.descricao_rica -> 'blocos' ELSE '[]'::jsonb END) AS b), '')::text AS texto,
@@ -3581,6 +3583,7 @@ SELECT m.id_externo, t.id, t.cliente_id, t.tarefa_pai_id, t.descricao AS nome, t
 FROM importacoes_mapa m
 JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
 LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
 WHERE m.tenant_id = @tenant_id AND m.fonte = 'clickup' AND m.tipo = 'tarefa' AND m.id_externo > @depois::text
 ORDER BY m.id_externo
@@ -3595,7 +3598,8 @@ UPDATE tarefas SET cliente_id = @cliente_id, atualizada_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND cliente_id IS NULL;
 
 -- name: LigarSubtarefasAoCliente :many
--- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15).
+-- As subtarefas (em qualquer nível) ainda sem cliente herdam o cliente da tarefa pai (spec 100, itens 1.4 e 15), menos
+-- a de espaço privado que quem liga não vê. A importação liga todas (ve_privado).
 WITH RECURSIVE sub AS (
     SELECT s.id FROM tarefas s WHERE s.tenant_id = @tenant_id AND s.tarefa_pai_id = @tarefa_id
     UNION
@@ -3604,11 +3608,18 @@ WITH RECURSIVE sub AS (
 UPDATE tarefas AS t SET cliente_id = @cliente_id, atualizada_em = now()
 FROM sub
 WHERE t.tenant_id = @tenant_id AND t.id = sub.id AND t.cliente_id IS NULL
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)))
 RETURNING t.id;
 
 -- name: DesligarTarefasDoCliente :execrows
 -- Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas (em qualquer nível) voltam a nulo, só as
--- que ainda estão no cliente ligado.
+-- que ainda estão no cliente ligado e que quem desfaz vê (espaço privado, 055-A1).
 WITH RECURSIVE arvore AS (
     SELECT r.id FROM tarefas r WHERE r.tenant_id = @tenant_id AND r.id = @tarefa_id
     UNION
@@ -3616,13 +3627,26 @@ WITH RECURSIVE arvore AS (
 )
 UPDATE tarefas AS t SET cliente_id = NULL, atualizada_em = now()
 FROM arvore
-WHERE t.tenant_id = @tenant_id AND t.id = arvore.id AND t.cliente_id = @cliente_id;
+WHERE t.tenant_id = @tenant_id AND t.id = arvore.id AND t.cliente_id = @cliente_id
+  AND (t.lista_id IS NULL OR @ve_privado::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = @usuario_id::uuid)));
 
 -- name: AnexosDasTarefas :many
--- Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente.
-SELECT tarefa_id, midia_id, nome FROM tarefas_anexos
-WHERE tenant_id = @tenant_id AND tarefa_id = ANY(@tarefa_ids::uuid[])
-ORDER BY criado_em, id;
+-- Os anexos das tarefas (inclusive os de comentário), com o nome original, para a pasta do cliente. privada: a tarefa
+-- é de espaço privado, e a pasta, que toda a equipe abre, não recebe o anexo.
+SELECT a.tarefa_id, a.midia_id, a.nome,
+       EXISTS (SELECT 1 FROM tarefas t
+               JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+               JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+               WHERE t.tenant_id = a.tenant_id AND t.id = a.tarefa_id AND e.privado)::boolean AS privada
+FROM tarefas_anexos a
+WHERE a.tenant_id = @tenant_id AND a.tarefa_id = ANY(@tarefa_ids::uuid[])
+ORDER BY a.criado_em, a.id;
 
 -- name: ComentariosParaMemoria :many
 -- Os comentários da tarefa com autor e data, para o texto da memória do Caco (spec 100, item 7).

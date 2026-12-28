@@ -39,9 +39,10 @@ var (
 
 const tarefaNaoEncontrada = "Tarefa não encontrada."
 
-// conferirAlvo recusa a proposta de trocar o responsável de tarefa que quem pede não vê, como a que não existe.
+// conferirAlvo recusa a proposta de trocar o responsável ou de ligar à pasta a tarefa que quem pede não vê, como a que
+// não existe.
 func (v *vez) conferirAlvo(ctx context.Context, ch ia.Chamada) (ia.Resultado, bool) {
-	if ch.Nome != AtribuirResponsavel.Nome {
+	if ch.Nome != AtribuirResponsavel.Nome && ch.Nome != VincularTarefaAPasta.Nome {
 		return ia.Resultado{}, false
 	}
 	t := v.p.Quem.TenantID

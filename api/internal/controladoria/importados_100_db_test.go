@@ -125,3 +125,33 @@ func TestImportados100_PastaImportada(t *testing.T) {
 		t.Fatalf("pastas: %d, %v", n, err)
 	}
 }
+
+// Criar a pasta puxa os arquivos que citam o cliente, menos o anexo de tarefa de espaço privado (055-A1).
+func TestImportados100_PastaNovaNaoPuxaAnexoPrivado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant := novoTenant(t, pool)
+	anexo := func(ordem string, privado bool) pgtype.UUID {
+		id := midia100(t, pool, tenant, "hash-"+ordem)
+		if _, err := pool.Exec(t.Context(), `WITH n AS (UPDATE midias SET nome_arquivo = 'RG Maria Clara Dias.pdf' WHERE id = $2),
+			e AS (INSERT INTO espacos (tenant_id, nome, privado, ordem) VALUES ($1, 'E' || $3, $4, $3) RETURNING id),
+			l AS (INSERT INTO listas (tenant_id, espaco_id, nome, ordem) SELECT $1, id, 'L', 'a' FROM e RETURNING id),
+			t AS (INSERT INTO tarefas (tenant_id, descricao, origem, lista_id) SELECT $1, 'T', 'pessoa', id FROM l RETURNING id)
+			INSERT INTO tarefas_anexos (tenant_id, tarefa_id, midia_id, nome) SELECT $1, id, $2, 'RG.pdf' FROM t`, tenant, id, ordem, privado); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	aberto, sigilo := anexo("a", false), anexo("b", true)
+	id, motivo, err := CriarPastaImportada(t.Context(), pool, tenant, Autor{}, "Maria Clara Dias")
+	if err != nil || motivo != "" {
+		t.Fatal(motivo, err)
+	}
+	var temAberto, temSigilo bool
+	if err := pool.QueryRow(t.Context(), `SELECT coalesce(bool_or(midia_id = $2), false), coalesce(bool_or(midia_id = $3), false)
+		FROM anexos_cliente WHERE cliente_id = $1`, id, aberto, sigilo).Scan(&temAberto, &temSigilo); err != nil {
+		t.Fatal(err)
+	}
+	if !temAberto || temSigilo {
+		t.Errorf("pasta nova: anexo aberto = %v, privado = %v; quer só o aberto", temAberto, temSigilo)
+	}
+}

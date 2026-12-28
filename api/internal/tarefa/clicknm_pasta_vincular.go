@@ -39,10 +39,14 @@ type VinculoPasta struct {
 // Ligou diz se esta chamada gravou o vínculo da tarefa.
 func (v VinculoPasta) Ligou() bool { return v.ligou }
 
-// VincularAPasta liga a tarefa ao cliente, com as subtarefas sem cliente, e leva os anexos à pasta pela porta. Tarefa
-// de outro cliente é ErrTarefaDeOutroCliente; cliente sem processamento autorizado (ou alheio) é ErrClienteSemAutorizacao.
+// VincularAPasta liga a tarefa ao cliente, com as subtarefas sem cliente, e leva os anexos à pasta pela porta. Tarefa que
+// quem pede não vê (espaço privado, 055-A1) é ErrNaoEncontrada; de outro cliente, ErrTarefaDeOutroCliente; cliente sem
+// processamento autorizado (ou alheio), ErrClienteSemAutorizacao. O anexo de tarefa privada não vai para a pasta.
 // A porta abre a própria transação: chamada depois do commit, nunca com a tarefa travada.
 func VincularAPasta(ctx context.Context, b Transacional, p PastaDoCliente, quem sessao.Identidade, a AutorPasta, tarefa, cliente pgtype.UUID) (VinculoPasta, error) {
+	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+		return VinculoPasta{}, err
+	}
 	ok, err := p.Autorizado(ctx, quem.TenantID, cliente)
 	if err != nil {
 		return VinculoPasta{}, fmt.Errorf("cliente autorizado: %w", err)
@@ -57,13 +61,9 @@ func VincularAPasta(ctx context.Context, b Transacional, p PastaDoCliente, quem 
 	if err != nil {
 		return VinculoPasta{}, err
 	}
-	as, err := db.New(b).AnexosDasTarefas(ctx, db.AnexosDasTarefasParams{TenantID: quem.TenantID, TarefaIds: append([]pgtype.UUID{tarefa}, v.subtarefaIDs...)})
+	anexos, _, err := anexosParaPasta(ctx, db.New(b), quem.TenantID, tarefa, v.subtarefaIDs)
 	if err != nil {
-		return v, fmt.Errorf("anexos das tarefas: %w", err)
-	}
-	anexos := make([]AnexoDaPasta, 0, len(as))
-	for _, x := range as {
-		anexos = append(anexos, AnexoDaPasta{MidiaID: x.MidiaID, Nome: x.Nome})
+		return v, err
 	}
 	if len(anexos) > 0 {
 		if v.AnexosNaPasta, err = p.AnexarNaPasta(ctx, quem.TenantID, cliente, a, anexos); err != nil {
@@ -71,6 +71,24 @@ func VincularAPasta(ctx context.Context, b Transacional, p PastaDoCliente, quem 
 		}
 	}
 	return v, nil
+}
+
+// anexosParaPasta lê os anexos da tarefa e das subtarefas que podem ir para a pasta do cliente, que toda a equipe abre:
+// os de tarefa de espaço privado (055-A1) ficam só na tarefa. retidos conta os da própria tarefa que ficaram.
+func anexosParaPasta(ctx context.Context, q *db.Queries, tenant, tarefa pgtype.UUID, subs []pgtype.UUID) (anexos []AnexoDaPasta, retidos int, err error) {
+	as, err := q.AnexosDasTarefas(ctx, db.AnexosDasTarefasParams{TenantID: tenant, TarefaIds: append([]pgtype.UUID{tarefa}, subs...)})
+	if err != nil {
+		return nil, 0, fmt.Errorf("anexos das tarefas: %w", err)
+	}
+	for _, a := range as {
+		switch {
+		case !a.Privada:
+			anexos = append(anexos, AnexoDaPasta{MidiaID: a.MidiaID, Nome: a.Nome})
+		case a.TarefaID == tarefa:
+			retidos++
+		}
+	}
+	return anexos, retidos, nil
 }
 
 // ligarNaTransacao trava a tarefa, confere o dono, grava o vínculo e as subtarefas e publica o evento.
@@ -94,7 +112,7 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 		v.ligou = true
 	}
 	if v.subtarefaIDs, err = q.LigarSubtarefasAoCliente(ctx, db.LigarSubtarefasAoClienteParams{
-		TenantID: quem.TenantID, TarefaID: tarefa, ClienteID: cliente,
+		TenantID: quem.TenantID, TarefaID: tarefa, ClienteID: cliente, VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID,
 	}); err != nil {
 		return fmt.Errorf("ligar subtarefas ao cliente: %w", err)
 	}
@@ -107,9 +125,11 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 }
 
 // DesvincularDaPasta é o Desfazer da ferramenta vincular_tarefa_a_pasta: a tarefa e as subtarefas voltam a ficar sem
-// cliente, só as que ainda estão naquele cliente. Os anexos já levados ficam na pasta (a pessoa apaga se quiser).
-func DesvincularDaPasta(ctx context.Context, b Banco, tenant, cliente, tarefa pgtype.UUID) error {
-	if _, err := db.New(b).DesligarTarefasDoCliente(ctx, db.DesligarTarefasDoClienteParams{TenantID: tenant, TarefaID: tarefa, ClienteID: cliente}); err != nil {
+// cliente, só as que ainda estão naquele cliente e que quem desfaz vê. Os anexos já levados ficam na pasta (a pessoa
+// apaga se quiser).
+func DesvincularDaPasta(ctx context.Context, b Banco, quem sessao.Identidade, cliente, tarefa pgtype.UUID) error {
+	if _, err := db.New(b).DesligarTarefasDoCliente(ctx, db.DesligarTarefasDoClienteParams{TenantID: quem.TenantID, TarefaID: tarefa,
+		ClienteID: cliente, VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID}); err != nil {
 		return fmt.Errorf("desligar tarefas do cliente: %w", err)
 	}
 	return nil

@@ -120,6 +120,21 @@
     - A rota recusa tarefa já ligada a outro cliente (409) e cliente sem `processamento_autorizado` (422).
     - A ação fica em Ações do Caco, com Desfazer.
 
+### E. Espaço privado (055-A1)
+
+A pasta do cliente e a memória do Caco são de toda a equipe; a tarefa de espaço privado é só de admin, gestor e membro do
+espaço. Por isso (padrão proposto em 28/12/2026):
+
+- A tarefa privada é ligada ao cliente, mas só aparece na aba Tarefas para quem a vê, inclusive no total e na paginação.
+- O anexo dela não vai para a pasta. O relatório traz a tarefa, quantos anexos ficaram e o motivo.
+- A tarefa privada do tipo Cliente não cria pasta, porque o nome dela ficaria à vista de todos.
+- O Doc de espaço privado, ou de lugar que não foi importado, não entra: nada é guardado, e ele vai para o relatório com
+  o motivo. Aberto o espaço, a próxima rodada o traz.
+- Nada disso vai para a memória do Caco, mesmo com `indexarNoCaco = true`.
+- Na rota, na ferramenta `vincular_tarefa_a_pasta`, na proposta e no Desfazer, a tarefa que a pessoa não vê é o mesmo 404
+  da que não existe. A subtarefa que ela não vê não é ligada, solta nem contada.
+- Ao criar uma pasta, a busca de arquivos que citam o cliente também deixa de fora o anexo de tarefa privada.
+
 ### Cenários de falha (padrão proposto)
 
 16. **Primeira execução sem clientes cadastrados:** só as tarefas do tipo Cliente criam pasta. O resto fica sem cliente

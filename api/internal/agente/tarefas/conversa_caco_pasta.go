@@ -41,7 +41,7 @@ func (v *vez) vincularAPasta(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	var regra *tarefa.ErrRegraClickNM
 	switch {
 	case errors.Is(err, tarefa.ErrNaoEncontrada):
-		return equipe.Recusar(ctx, ch.Nome, t, "Tarefa não encontrada.")
+		return equipe.Recusar(ctx, ch.Nome, t, tarefaNaoEncontrada)
 	case errors.As(err, &regra):
 		return equipe.Recusar(ctx, ch.Nome, t, regra.Titulo+"; não liguei.")
 	}

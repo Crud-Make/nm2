@@ -16,7 +16,8 @@ import (
 
 // Fase "docs" (spec 100, parte B): cada passo lê as páginas de um Doc do ClickUp (API v3, em markdown), guarda cada
 // uma como .md em midias e no mapa (doc e pagina_doc) e, se o pai do Doc (tarefa, lista ou pasta) tem um cliente só,
-// põe as páginas na pasta dele; o resto conta como "doc sem cliente". O cursor guarda o cursor da busca de Docs e o
+// põe as páginas na pasta dele; o resto conta como "doc sem cliente". O Doc de espaço privado não entra: vai para o
+// relatório com o motivo. O cursor guarda o cursor da busca de Docs e o
 // último Doc feito naquela página da busca. Chamadas ao ClickUp e à porta da pasta ficam fora da transação.
 
 const (
@@ -82,8 +83,16 @@ func (e *execucao) lerDocs(ctx context.Context, cursor string, arquivados bool) 
 	return false, nil
 }
 
-// importarDoc lê as páginas, guarda as novas ou mudadas, liga à pasta do cliente e só então grava o mapa e o cursor.
+// importarDoc confere o lugar do Doc, lê as páginas, guarda as novas ou mudadas, liga à pasta do cliente e só então grava o mapa e o cursor.
 func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo cursorImportacao) error {
+	cliente, motivo, err := e.clienteDoDoc(ctx, d.Pai)
+	if err != nil {
+		return err
+	}
+	if motivo != "" {
+		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID), Nome: d.Nome, Motivo: motivo})
+		return e.gravar(ctx, proximo, nil)
+	}
 	paginas, err := e.cliente.PaginasDoDoc(ctx, e.workspaceID, string(d.ID))
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
 		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID), Nome: d.Nome,
@@ -96,10 +105,6 @@ func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo curso
 	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas
 	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool { return p.Apagada || (p.Arquivada && !d.Arquivado) })
 	e.somarTotal(tipoMapaPaginaDoc, len(paginas))
-	cliente, err := e.clienteDoDoc(ctx, d.Pai)
-	if err != nil {
-		return err
-	}
 	guardadas, err := e.guardarPaginas(ctx, d, paginas, cliente)
 	if err != nil {
 		return err
@@ -222,22 +227,39 @@ func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, cliente pgtyp
 }
 
 // clienteDoDoc devolve o cliente do pai do Doc quando ele é um só e autorizado; vazio quando não há porta, o pai é
-// espaço ou workspace, não foi importado, não tem cliente ou tem mais de um (dúvida não liga).
-func (e *execucao) clienteDoDoc(ctx context.Context, pai clickup.PaiDoDoc) (pgtype.UUID, error) {
-	tipos := map[clickup.TipoDoPai]string{clickup.PaiTarefa: "tarefa", clickup.PaiLista: "lista", clickup.PaiPasta: "pasta"}
+// espaço ou workspace, não tem cliente ou tem mais de um (dúvida não liga). Com motivo, o Doc não pode entrar: a pasta
+// do cliente e a memória do Caco são de toda a equipe, e o lugar dele é privado ou não se sabe qual é.
+func (e *execucao) clienteDoDoc(ctx context.Context, pai clickup.PaiDoDoc) (cliente pgtype.UUID, motivo string, err error) {
+	tipos := map[clickup.TipoDoPai]string{clickup.PaiTarefa: "tarefa", clickup.PaiLista: "lista", clickup.PaiPasta: "pasta",
+		clickup.PaiEspaco: "espaco"}
 	tipo, ok := tipos[pai.Tipo]
-	if e.pasta == nil || !ok {
-		return pgtype.UUID{}, nil
+	if !ok {
+		return pgtype.UUID{}, "", nil
 	}
 	q := db.New(e.banco)
 	ja, err := e.doMapa(ctx, q, tipo, []string{string(pai.ID)})
 	if err != nil {
-		return pgtype.UUID{}, err
+		return pgtype.UUID{}, "", err
 	}
-	interno, ok := ja[string(pai.ID)]
-	if !ok {
-		return pgtype.UUID{}, nil
+	refs, err := q.AcessoDasRefs(ctx, db.AcessoDasRefsParams{TenantID: e.tenant, Ids: []pgtype.UUID{ja[string(pai.ID)]}})
+	if err != nil {
+		return pgtype.UUID{}, "", fmt.Errorf("espaço do pai do Doc: %w", err)
 	}
+	if len(refs) == 0 {
+		return pgtype.UUID{}, "o lugar do Doc no ClickUp não foi importado", nil
+	}
+	if refs[0].EspacoPrivado {
+		return pgtype.UUID{}, "Doc de espaço privado: a pasta do cliente é aberta a toda a equipe", nil
+	}
+	if e.pasta == nil || tipo == "espaco" {
+		return pgtype.UUID{}, "", nil
+	}
+	cliente, err = e.clienteDoLugar(ctx, q, tipo, ja[string(pai.ID)])
+	return cliente, "", err
+}
+
+// clienteDoLugar é o cliente das tarefas do lugar, quando é um só e autorizado.
+func (e *execucao) clienteDoLugar(ctx context.Context, q *db.Queries, tipo string, interno pgtype.UUID) (pgtype.UUID, error) {
 	p := db.ClientesDoLugarImportadoParams{TenantID: e.tenant}
 	switch tipo {
 	case "tarefa":

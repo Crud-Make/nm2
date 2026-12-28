@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -30,7 +31,7 @@ func TestCacoDesfazer_ResponsavelEmEspacoPrivado(t *testing.T) {
 		t.Fatal(err)
 	}
 	err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
-		return cacoDesfazerCriado(t.Context(), tx, db.CacoAco{TenantID: tenant, Tipo: "atribuir_responsavel", CriadoID: tarefa, ResponsavelAnterior: antes})
+		return cacoDesfazerCriado(t.Context(), tx, sessao.Identidade{TenantID: tenant}, db.CacoAco{TenantID: tenant, Tipo: "atribuir_responsavel", CriadoID: tarefa, ResponsavelAnterior: antes})
 	})
 	if err != nil {
 		t.Fatal(err)

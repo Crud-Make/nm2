@@ -67,7 +67,7 @@ func (e *execucao) vincularTarefa(ctx context.Context, q *db.Queries, t db.Taref
 		}
 	}
 	subs, err := q.LigarSubtarefasAoCliente(ctx, db.LigarSubtarefasAoClienteParams{
-		TenantID: e.tenant, TarefaID: t.ID, ClienteID: cliente,
+		TenantID: e.tenant, TarefaID: t.ID, ClienteID: cliente, VePrivado: true,
 	})
 	if err != nil {
 		return fmt.Errorf("ligar subtarefas ao cliente: %w", err)
@@ -103,7 +103,8 @@ func (e *execucao) acharCliente(ctx context.Context, q *db.Queries, t db.Tarefas
 	return pgtype.UUID{}, "", nil
 }
 
-// semCandidato: a tarefa pai já ligada (a cliente autorizado) passa o cliente; a do tipo Cliente cria a pasta.
+// semCandidato: a tarefa pai já ligada (a cliente autorizado) passa o cliente; a do tipo Cliente cria a pasta, menos a
+// de espaço privado, porque a pasta mostraria o nome dela a toda a equipe.
 func (e *execucao) semCandidato(ctx context.Context, q *db.Queries, t db.TarefasParaVincularRow, motivo string) (pgtype.UUID, string, string, error) {
 	if t.TarefaPaiID.Valid {
 		pai, err := q.ClienteDaTarefa(ctx, db.ClienteDaTarefaParams{TenantID: e.tenant, ID: t.TarefaPaiID})
@@ -119,6 +120,9 @@ func (e *execucao) semCandidato(ctx context.Context, q *db.Queries, t db.Tarefas
 	}
 	if !tipoCliente(t.TipoNome) {
 		return pgtype.UUID{}, "", motivo, nil
+	}
+	if t.Privada {
+		return pgtype.UUID{}, "", "tarefa de espaço privado não cria pasta", nil
 	}
 	cliente, porque, err := e.pasta.CriarPastaImportada(ctx, e.tenant, AutorPasta{UsuarioID: e.criadaPor}, t.Nome)
 	if err != nil {
@@ -137,17 +141,18 @@ func tipoCliente(nome string) bool {
 }
 
 // levarParaPasta manda à pasta os anexos da tarefa e das subtarefas que vieram junto (o mesmo hash não duplica) e,
-// com indexar_no_caco e o cliente autorizado, o histórico e os anexos à memória do Caco.
+// com indexar_no_caco e o cliente autorizado, o histórico e os anexos à memória do Caco. O que é de tarefa de espaço
+// privado não vai para nenhum dos dois; os anexos que ficaram entram no relatório.
 func (e *execucao) levarParaPasta(ctx context.Context, q *db.Queries, cliente pgtype.UUID, t db.TarefasParaVincularRow, subs []pgtype.UUID) error {
-	as, err := q.AnexosDasTarefas(ctx, db.AnexosDasTarefasParams{TenantID: e.tenant, TarefaIds: append([]pgtype.UUID{t.ID}, subs...)})
+	anexos, retidos, err := anexosParaPasta(ctx, q, e.tenant, t.ID, subs)
 	if err != nil {
-		return fmt.Errorf("anexos das tarefas: %w", err)
+		return err
+	}
+	if retidos > 0 {
+		e.relatorio.falhou(falhaImportacao{Tipo: "anexo", IDExterno: t.IDExterno, Nome: t.Nome, TarefaIDExterno: t.IDExterno,
+			Motivo: fmt.Sprintf("tarefa de espaço privado: %d anexo(s) ficaram só nela, fora da pasta do cliente", retidos)})
 	}
 	autor := AutorPasta{UsuarioID: e.criadaPor}
-	anexos := make([]AnexoDaPasta, 0, len(as))
-	for _, a := range as {
-		anexos = append(anexos, AnexoDaPasta{MidiaID: a.MidiaID, Nome: a.Nome})
-	}
 	if len(anexos) > 0 {
 		n, err := e.pasta.AnexarNaPasta(ctx, e.tenant, cliente, autor, anexos)
 		if err != nil {
@@ -155,7 +160,7 @@ func (e *execucao) levarParaPasta(ctx context.Context, q *db.Queries, cliente pg
 		}
 		e.relatorio.somarAnexosNaPasta(n)
 	}
-	if !e.indexar {
+	if !e.indexar || t.Privada {
 		return nil
 	}
 	return e.memorizarTarefa(ctx, q, cliente, autor, t, anexos)

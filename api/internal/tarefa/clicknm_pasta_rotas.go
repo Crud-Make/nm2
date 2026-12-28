@@ -41,10 +41,6 @@ func (p PastaHTTP) vincularHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
-	if _, err := tarefaVisivel(r.Context(), p.Banco, quem, tarefa); err != nil {
-		falharPasta(w, r, err)
-		return
-	}
 	v, err := VincularAPasta(r.Context(), p.Banco, p.Pasta, quem, AutorPasta{UsuarioID: quem.UsuarioID}, tarefa, cliente)
 	if err != nil {
 		falharPasta(w, r, err)

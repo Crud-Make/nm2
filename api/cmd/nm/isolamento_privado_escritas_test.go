@@ -27,6 +27,7 @@ func (c *cenarioIsolado) corposDeEscrita() map[string]string {
 		"POST /v1/tarefas/{id}/duplicar":                  `{"subtarefas":false,"checklists":false}`,
 		"PUT /v1/tarefas/{id}/campos/{campoId}":           `{"valor":"intruso"}`,
 		"PUT /v1/clicknm/tarefas/{id}/lugar":              `{"statusId":"` + c.ids["statusAberto"][0] + `","listaId":"` + c.ids["listas"][0] + `"}`,
+		"POST /v1/clicknm/tarefas/{id}/pasta":             `{"clienteId":"` + c.ids["clientes"][0] + `"}`,
 		"PATCH /v1/clicknm/comentarios/{id}":              `{"texto":"Trocado"}`,
 		"PATCH /v1/clicknm/comentarios-painel/{id}":       `{"texto":"Trocado"}`,
 		"PATCH /v1/clicknm/checklists/{id}":               `{"nome":"Trocado"}`,

@@ -739,7 +739,7 @@ RETURNING *;
 -- de antes de 29/12/2026 segue só com ve_privado, menos a lida de documento (alvo doc:). Mesma regra na CacoAcaoVisivel.
 SELECT a.* FROM caco_acoes a
 WHERE a.tenant_id = sqlc.arg(tenant_id)
-  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo = 'atribuir_responsavel' OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('atribuir_responsavel', 'vincular_tarefa_a_pasta') OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
         OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
@@ -764,7 +764,7 @@ RETURNING *;
 -- name: CacoAcaoVisivel :one
 -- A regra da ListarCacoAcoes para uma ação; inexistente, de outro tenant ou de tarefa que a pessoa não vê é falso.
 SELECT EXISTS (SELECT 1 FROM caco_acoes a WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id)
-  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo = 'atribuir_responsavel' OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+  AND (sqlc.arg(ve_privado)::boolean OR CASE WHEN a.tipo IN ('atribuir_responsavel', 'vincular_tarefa_a_pasta') OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
         OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id

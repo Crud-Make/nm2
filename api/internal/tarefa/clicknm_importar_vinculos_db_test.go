@@ -21,6 +21,7 @@ type pastaFalsa struct {
 	autorizados  map[pgtype.UUID]bool
 	naPasta      map[pgtype.UUID]bool // midia → já anexada (o índice por hash na controladoria)
 	memorias     int
+	criar        []string // nomes das pastas pedidas
 }
 
 func (p *pastaFalsa) Identificar(_ context.Context, _ pgtype.UUID, c CandidatoPasta) (IdentificacaoPasta, error) {
@@ -33,7 +34,8 @@ func (p *pastaFalsa) Identificar(_ context.Context, _ pgtype.UUID, c CandidatoPa
 	return IdentificacaoPasta{Motivo: "nenhum cliente"}, nil
 }
 
-func (p *pastaFalsa) CriarPastaImportada(context.Context, pgtype.UUID, AutorPasta, string) (pgtype.UUID, string, error) {
+func (p *pastaFalsa) CriarPastaImportada(_ context.Context, _ pgtype.UUID, _ AutorPasta, nome string) (pgtype.UUID, string, error) {
+	p.criar = append(p.criar, nome)
 	return pgtype.UUID{}, "nome com menos de 2 palavras", nil
 }
 
@@ -133,7 +135,7 @@ func TestVincularAPastaRecusaOutroClienteESemAutorizacao(t *testing.T) {
 	if n := contarSQL(t, pool, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'tarefa.vinculada_pasta.v1'`, c.tenant); n != 1 {
 		t.Fatalf("eventos tarefa.vinculada_pasta.v1: %d, quer 1", n)
 	}
-	if err := DesvincularDaPasta(t.Context(), pool, c.tenant, p.silva, t3); err != nil || tarefaDoClickUp(t, pool, c.tenant, "t3").ClienteID.Valid {
+	if err := DesvincularDaPasta(t.Context(), pool, quem, p.silva, t3); err != nil || tarefaDoClickUp(t, pool, c.tenant, "t3").ClienteID.Valid {
 		t.Fatalf("o Desfazer devia soltar a tarefa: %v", err)
 	}
 }

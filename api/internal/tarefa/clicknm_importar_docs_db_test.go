@@ -52,6 +52,7 @@ func (p *pastaFalsaDocs) Memorizar(_ context.Context, _ pgtype.UUID, _ AutorPast
 func cenarioDocs(t *testing.T, pool *pgxpool.Pool, srv *clickupteste.Servidor) (cenarioImportacao, *execucao, *pastaFalsaDocs) {
 	t.Helper()
 	c := novoCenarioImportacao(t, pool, srv)
+	c.mapa(t, pool, tipoMapaEspaco, map[string]pgtype.UUID{"7001": c.espaco})
 	r := criar(t, db.New(pool), c.escritorio, db.CriarTarefaParams{ClienteID: c.cliente})
 	if _, err := pool.Exec(t.Context(), `UPDATE tarefas SET lista_id = $3 WHERE tenant_id = $1 AND id = $2`,
 		c.tenant, r.ID, c.lista); err != nil {

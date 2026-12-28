@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -56,6 +57,10 @@ func novasAcoesDoCaco(t *testing.T) acoesDoCaco {
 	acao("criou privada", "criar_tarefa", "prazo 1", a.privada)
 	acao("atribuiu privada", "atribuir_responsavel", a.privada.String(), a.privada)
 	acao("avisou da privada", "avisar", a.privada.String(), pgtype.UUID{})
+	// o alvo sem hífen, como o modelo pode mandar: quem decide é o criado_id
+	acao("ligou privada", "vincular_tarefa_a_pasta", strings.ReplaceAll(a.privada.String(), "-", ""), a.privada)
+	acao("ligou apagada", "vincular_tarefa_a_pasta", "prazo 6", a.id(t, `SELECT uuidv7()`))
+	acao("ligou aberta", "vincular_tarefa_a_pasta", aberta.String(), aberta)
 	acao("criou apagada", "criar_tarefa", "prazo 2", a.id(t, `SELECT uuidv7()`))
 	acao("propôs tarefa", "criar_tarefa", "prazo 3", pgtype.UUID{})
 	acao("propôs sobre a aberta", "criar_tarefa", aberta.String(), pgtype.UUID{})
@@ -85,10 +90,10 @@ func (a acoesDoCaco) pedir(t *testing.T, h http.HandlerFunc, quem sessao.Identid
 }
 
 var (
-	acoesParaTodos = []string{"atribuiu solta", "avisou de prazo", "corrigiu campo", "criou aberta", "propôs tarefa",
+	acoesParaTodos = []string{"atribuiu solta", "avisou de prazo", "corrigiu campo", "criou aberta", "ligou aberta", "propôs tarefa",
 		"propôs sobre a aberta", "propôs do documento, antiga"}
-	acoesDaPrivada  = []string{"atribuiu privada", "avisou da privada", "criou privada", "propôs sobre a privada"}
-	acoesDaApagadas = []string{"criou apagada", "atribuiu sem registro", "propôs antiga"}
+	acoesDaPrivada  = []string{"atribuiu privada", "avisou da privada", "criou privada", "ligou privada", "propôs sobre a privada"}
+	acoesDaApagadas = []string{"criou apagada", "ligou apagada", "atribuiu sem registro", "propôs antiga"}
 )
 
 func ordenadas(partes ...[]string) []string { r := slices.Concat(partes...); slices.Sort(r); return r }
@@ -138,8 +143,8 @@ func TestCacoDesfazer_EspacoPrivado(t *testing.T) {
 			}
 		}
 	}
-	negar(a.fora, "criou privada", "atribuiu privada", "avisou da privada", "criou apagada", "propôs sobre a privada", "propôs antiga")
-	negar(outro, "criou privada", "atribuiu privada", "criou aberta")
+	negar(a.fora, "criou privada", "atribuiu privada", "avisou da privada", "ligou privada", "ligou apagada", "criou apagada", "propôs sobre a privada", "propôs antiga")
+	negar(outro, "criou privada", "atribuiu privada", "ligou privada", "criou aberta")
 	var desfeitas, tarefas int
 	if err := a.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM caco_acoes WHERE tenant_id = $1 AND desfeita_em IS NOT NULL),
 		(SELECT count(*) FROM tarefas WHERE tenant_id = $1 AND responsavel_id IS NULL)`, a.tenant).Scan(&desfeitas, &tarefas); err != nil ||
