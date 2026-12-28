@@ -1,0 +1,214 @@
+package tarefa
+
+import (
+	"errors"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
+)
+
+// A tarefa de espaço privado nas leituras fora da lista (avisos, números da agenda, ficha): admin, gestor e membro
+// veem; o atendente de fora e o outro escritório não; a sem lista e a de espaço aberto continuam de todos.
+
+// cenarioPrivado é um escritório com espaço privado e quem lê: true = vê o privado.
+type cenarioPrivado struct {
+	c         clicknm
+	pool      *pgxpool.Pool
+	listaPriv pgtype.UUID
+	leitores  map[string]sessao.Identidade
+}
+
+var vePrivado = map[string]bool{"admin": true, "gestor": true, "membro": true, "fora": false}
+
+func novoCenarioPrivado(t *testing.T) cenarioPrivado {
+	t.Helper()
+	pool := testebanco.Pool(t)
+	c := novoClickNM(t, pool)
+	espaco, lista, _ := privado(t, pool, c)
+	s := cenarioPrivado{c: c, pool: pool, listaPriv: lista, leitores: map[string]sessao.Identidade{}}
+	for nome := range vePrivado {
+		s.leitores[nome] = atendenteNovo(t, pool, c.escritorio)
+	}
+	for nome, papel := range map[string]sessao.Papel{"admin": sessao.Admin, "gestor": sessao.Gestor} {
+		quem := s.leitores[nome]
+		quem.Papel = papel
+		s.leitores[nome] = quem
+	}
+	if _, err := pool.Exec(t.Context(), `INSERT INTO espacos_membros (tenant_id, espaco_id, usuario_id) VALUES ($1, $2, $3)`,
+		c.tenant, espaco, s.leitores["membro"].UsuarioID); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// nova grava a tarefa direto no banco, na lista dada (nula = sem lista).
+func (s cenarioPrivado) nova(t *testing.T, descricao string, lista pgtype.UUID, p db.CriarTarefaParams) pgtype.UUID {
+	t.Helper()
+	p.Descricao = descricao
+	q := db.New(s.pool)
+	id := criar(t, q, s.c.escritorio, p).ID
+	if lista.Valid {
+		paraLista(t, s.pool, s.c, id, lista, statusDaLista(t, q, s.c.tenant, lista)[0].ID)
+	}
+	return id
+}
+
+func TestAvisoDaCobrancaNaoLevaTarefaPrivada(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	lugares := map[string]pgtype.UUID{"Sigilo": s.listaPriv, "Aberta": s.c.lista, "Avulsa": {}}
+	ids := map[string]pgtype.UUID{}
+	for nome, lista := range lugares {
+		ids[nome] = s.nova(t, nome, lista, db.CriarTarefaParams{Prioridade: "urgente", Prazo: prazoEm(24 * time.Hour), ResponsavelID: s.leitores["membro"].UsuarioID})
+		if _, err := s.pool.Exec(t.Context(), `UPDATE tarefas SET atualizada_em = now() - interval '25 hours' WHERE id = $1`, ids[nome]); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := Cobrar(t.Context(), s.pool, hojeAs(9, 0)); err != nil {
+		t.Fatal(err)
+	}
+	for _, tipo := range []string{"tarefa_fatal", "tarefa_urgente_parada"} {
+		for nome, id := range ids {
+			av := avisoComCorpo(t, s.pool, s.c.tenant, tipo, id)
+			if len(av) != 1 {
+				t.Fatalf("%s de %s: %v, quero 1 aviso", tipo, nome, av)
+			}
+			if nome == "Sigilo" && (strings.Contains(av[0], "Sigilo") || strings.Contains(av[0], "Bia")) {
+				t.Errorf("%s vazou a tarefa privada: %s", tipo, av[0])
+			}
+			if nome != "Sigilo" && !strings.Contains(av[0], nome) {
+				t.Errorf("%s da tarefa aberta perdeu o nome: %s", tipo, av[0])
+			}
+		}
+	}
+}
+
+func TestNumerosDaAgendaRespeitamEspacoPrivado(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	reuniao := func(d time.Duration) db.CriarTarefaParams {
+		return db.CriarTarefaParams{Tipo: pgtype.Text{String: "reuniao", Valid: true}, Inicio: prazoEm(d), DuracaoMin: pgtype.Int4{Int32: 30, Valid: true}}
+	}
+	s.nova(t, "Sigilo começou", s.listaPriv, reuniao(0))
+	s.nova(t, "Sigilo próxima", s.listaPriv, reuniao(time.Minute))
+	s.nova(t, "Aberta próxima", s.c.lista, reuniao(2*time.Minute))
+	s.nova(t, "Aberta atrasada", s.c.lista, db.CriarTarefaParams{Prazo: prazoEm(-time.Hour)})
+	s.nova(t, "Avulsa atrasada", pgtype.UUID{}, db.CriarTarefaParams{Prazo: prazoEm(-time.Hour)})
+	sess := sessoesFalsas{"outro": gestorDe(novoEscritorio(t, s.pool))}
+	for nome, quem := range s.leitores {
+		sess[nome] = quem
+	}
+	m := mesa{pool: s.pool, h: servidor.New(s.pool, "teste", Rotas(sess, s.pool, Donos{})...)}
+	for nome, ve := range vePrivado {
+		st, d := m.pedir(t, nome, http.MethodGet, "/v1/agenda/numeros", "")
+		if st != http.StatusOK {
+			t.Fatalf("%s: %d %v", nome, st, d)
+		}
+		conferirNumeros(t, nome, d, ve)
+	}
+	if st, d := m.pedir(t, "outro", http.MethodGet, "/v1/agenda/numeros", ""); st != http.StatusOK || d["atrasadas"] != 0.0 || d["proximaReuniao"] != nil {
+		t.Errorf("outro escritório = %d %v, quero zerado", st, d)
+	}
+}
+
+func conferirNumeros(t *testing.T, nome string, d map[string]any, ve bool) {
+	t.Helper()
+	atrasadas, titulo := 2.0, "Aberta próxima"
+	if ve {
+		atrasadas, titulo = 3, "Sigilo próxima"
+	}
+	if prox, _ := d["proximaReuniao"].(map[string]any); d["atrasadas"] != atrasadas || prox["titulo"] != titulo {
+		t.Errorf("%s: %v, quero %v atrasadas e %q", nome, d, atrasadas, titulo)
+	}
+	// a aberta pode cair no dia ou na semana seguinte perto da meia-noite; a privada que começou, não
+	hoje, semana := d["hoje"].(float64), d["reunioesSemana"].(float64)
+	if ve && min(hoje, semana) < 1 || !ve && max(hoje, semana) > 1 {
+		t.Errorf("%s: hoje %v, reuniões da semana %v", nome, hoje, semana)
+	}
+}
+
+// maeComFilhas é uma tarefa da lista aberta com uma filha privada, uma da lista aberta e uma sem lista.
+func (s cenarioPrivado) maeComFilhas(t *testing.T) pgtype.UUID {
+	t.Helper()
+	mae := s.nova(t, "Mãe", s.c.lista, db.CriarTarefaParams{})
+	for nome, lista := range map[string]pgtype.UUID{"Sigilo": s.listaPriv, "Aberta": s.c.lista, "Avulsa": {}} {
+		s.nova(t, nome, lista, db.CriarTarefaParams{TarefaPaiID: mae})
+	}
+	return mae
+}
+
+func nomesDosItens(itens []ItemDaLista) []string {
+	var nomes []string
+	for _, i := range itens {
+		nomes = append(nomes, i.Descricao)
+	}
+	slices.Sort(nomes)
+	return nomes
+}
+
+func TestSubtarefaPrivadaNaoSaiNaFichaNemNaContagem(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	mae := s.maeComFilhas(t)
+	for nome, ve := range vePrivado {
+		quero := []string{"Aberta", "Avulsa"}
+		if ve {
+			quero = append(quero, "Sigilo")
+		}
+		f, err := VerTarefaCompleta(t.Context(), s.pool, s.leitores[nome], mae)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := nomesDosItens(f.SubtarefasDiretas); !slices.Equal(got, quero) || f.Subtarefas.Total != int64(len(quero)) {
+			t.Errorf("ficha para %s: %v e total %d, quero %v", nome, got, f.Subtarefas.Total, quero)
+		}
+		p, err := Listar(t.Context(), s.pool, s.leitores[nome], Filtros{}, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		i := slices.IndexFunc(p.Itens, func(x Tarefa) bool { return x.Descricao == "Mãe" })
+		if i < 0 || p.Itens[i].Subtarefas.Total != int64(len(quero)) {
+			t.Errorf("lista para %s: %+v, quero %d subtarefas na mãe", nome, p.Itens, len(quero))
+		}
+		c, err := ConsultarTarefasClickNM(t.Context(), s.pool, s.leitores[nome], PedidoConsulta{Dono: DonoVisualizacao(donoLista(s.c.lista))})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range c.Grupos {
+			for _, x := range g.Tarefas {
+				if x.Descricao == "Mãe" && x.Subtarefas.Total != int64(len(quero)) {
+					t.Errorf("consulta para %s: %d subtarefas na mãe, quero %d", nome, x.Subtarefas.Total, len(quero))
+				}
+			}
+		}
+	}
+	if _, err := VerTarefaCompleta(t.Context(), s.pool, gestorDe(novoEscritorio(t, s.pool)), mae); !errors.Is(err, ErrNaoEncontrada) {
+		t.Errorf("outro escritório abriu a ficha: %v", err)
+	}
+}
+
+// Duplicar com subtarefas copia só as que a pessoa vê: a cópia não pode revelar a privada.
+func TestDuplicarNaoCopiaSubtarefaPrivadaDeQuemNaoVe(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	mae := s.maeComFilhas(t)
+	for nome, quero := range map[string]int{"fora": 2, "membro": 3} {
+		copia, err := DuplicarTarefa(t.Context(), s.pool, s.leitores[nome], mae, true, false, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var n int
+		if err := s.pool.QueryRow(t.Context(), `SELECT count(*) FROM tarefas WHERE tarefa_pai_id = $1`, uuidDe(t, copia.ID)).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		if n != quero {
+			t.Errorf("%s duplicou %d subtarefas, quero %d", nome, n, quero)
+		}
+	}
+}

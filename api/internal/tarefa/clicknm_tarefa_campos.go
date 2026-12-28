@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -30,7 +31,7 @@ type ContagemChecklist struct {
 }
 
 // completar preenche responsáveis, observadores, tags e as contagens das tarefas, com uma consulta por parte.
-func completar(ctx context.Context, b Banco, tenant pgtype.UUID, ts []Tarefa) error {
+func completar(ctx context.Context, b Banco, quem sessao.Identidade, ts []Tarefa) error {
 	if len(ts) == 0 {
 		return nil
 	}
@@ -40,7 +41,7 @@ func completar(ctx context.Context, b Banco, tenant pgtype.UUID, ts []Tarefa) er
 		pos[ts[i].ID] = i
 		ts[i].Responsaveis, ts[i].Observadores, ts[i].Tags = []Responsavel{}, []Responsavel{}, []TagTarefa{}
 	}
-	q := db.New(b)
+	q, tenant := db.New(b), quem.TenantID
 	if err := completarPessoas(ctx, q, tenant, ids, pos, ts); err != nil {
 		return err
 	}
@@ -52,7 +53,7 @@ func completar(ctx context.Context, b Banco, tenant pgtype.UUID, ts []Tarefa) er
 		t := &ts[pos[g.TarefaID.String()]]
 		t.Tags = append(t.Tags, TagTarefa{ID: g.ID.String(), Nome: g.Nome, Cor: g.Cor})
 	}
-	return completarContagens(ctx, q, tenant, ids, pos, ts)
+	return completarContagens(ctx, q, quem, ids, pos, ts)
 }
 
 func completarPessoas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, ids []pgtype.UUID, pos map[string]int, ts []Tarefa) error {
@@ -75,15 +76,16 @@ func completarPessoas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, id
 	return nil
 }
 
-func completarContagens(ctx context.Context, q *db.Queries, tenant pgtype.UUID, ids []pgtype.UUID, pos map[string]int, ts []Tarefa) error {
-	subs, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: tenant, TarefaIds: ids})
+func completarContagens(ctx context.Context, q *db.Queries, quem sessao.Identidade, ids []pgtype.UUID, pos map[string]int, ts []Tarefa) error {
+	subs, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: quem.TenantID, TarefaIds: ids,
+		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("contar subtarefas: %w", err)
 	}
 	for _, s := range subs {
 		ts[pos[s.TarefaPaiID.String()]].Subtarefas = ContagemSubtarefas{s.Total, s.Fechadas}
 	}
-	cks, err := q.ContarChecklist(ctx, db.ContarChecklistParams{TenantID: tenant, TarefaIds: ids})
+	cks, err := q.ContarChecklist(ctx, db.ContarChecklistParams{TenantID: quem.TenantID, TarefaIds: ids})
 	if err != nil {
 		return fmt.Errorf("contar checklist: %w", err)
 	}

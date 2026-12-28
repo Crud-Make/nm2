@@ -61,7 +61,7 @@ func criarComOrigem(ctx context.Context, b Transacional, d Donos, quem sessao.Id
 	if err != nil {
 		return Tarefa{}, err
 	}
-	return Ver(ctx, b, quem.TenantID, id)
+	return verComo(ctx, b, quem, id)
 }
 
 type corpoCriar struct {

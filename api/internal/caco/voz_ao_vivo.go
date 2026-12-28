@@ -197,7 +197,7 @@ func (v VozAoVivo) nivel(nome string) int {
 }
 
 func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}
+	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel}
 	switch nome {
 	case "buscar_acervo":
 		p, _ := args["pergunta"].(string)

@@ -13,9 +13,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Ver devolve a tarefa do tenant; de outro escritório é ErrNaoEncontrada.
+// Ver devolve a tarefa do tenant como o sistema a lê; de outro escritório é ErrNaoEncontrada.
 func Ver(ctx context.Context, b Banco, tenant, id pgtype.UUID) (Tarefa, error) {
-	l, err := db.New(b).BuscarTarefa(ctx, db.BuscarTarefaParams{TenantID: tenant, ID: id})
+	return verComo(ctx, b, identidadeDoAgente(tenant), id)
+}
+
+// verComo é o Ver com a contagem de subtarefas só das que a pessoa vê; o acesso à própria tarefa é da tarefaVisivel.
+func verComo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Tarefa, error) {
+	l, err := db.New(b).BuscarTarefa(ctx, db.BuscarTarefaParams{TenantID: quem.TenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Tarefa{}, ErrNaoEncontrada
 	}
@@ -23,7 +28,7 @@ func Ver(ctx context.Context, b Banco, tenant, id pgtype.UUID) (Tarefa, error) {
 		return Tarefa{}, fmt.Errorf("ver tarefa: %w", err)
 	}
 	ts := []Tarefa{tarefaDe(l)}
-	if err := completar(ctx, b, tenant, ts); err != nil {
+	if err := completar(ctx, b, quem, ts); err != nil {
 		return Tarefa{}, err
 	}
 	return ts[0], nil
@@ -35,8 +40,8 @@ func verHTTP(b Banco) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		tenant, _ := sessao.TenantID(r.Context())
-		t, err := Ver(r.Context(), b, tenant, id)
+		quem, _ := sessao.Ler(r.Context())
+		t, err := verComo(r.Context(), b, quem, id)
 		if err != nil {
 			falhar(w, r, "ver tarefa", err)
 			return
