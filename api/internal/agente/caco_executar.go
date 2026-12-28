@@ -77,7 +77,7 @@ func fazerAcao(ctx context.Context, tx pgx.Tx, a caco.Alvo, id pgtype.UUID, acao
 		p := tarefa.Pedido{Origem: tarefa.OrigemOrquestrador, ChaveOrigem: "caco:" + acao.Alvo, Motivo: acao.Resumo,
 			Descricao: in.Titulo, Prioridade: "media", ResponsavelID: a.Responsavel}
 		if d, e := time.Parse(time.DateOnly, in.Prazo); e == nil {
-			p.Prazo = pgtype.Timestamptz{Time: d, Valid: true}
+			p.Prazo = tarefa.FimDoDia(d)
 		}
 		_ = p.ClienteID.Scan(in.ClienteID) // vínculos do documento (spec 084); vazio fica sem
 		_ = p.ProcessoID.Scan(in.ProcessoID)

@@ -14,7 +14,7 @@ import (
 )
 
 // Spec 084: se a gravação do que o documento trouxe falha, ele não fica marcado como lido e a leitura seguinte lança o
-// prazo, uma vez só.
+// prazo, uma vez só, com vencimento no próprio dia em Brasília.
 func TestDocumentoDoCaco_FalhaNaGravacaoNaoPerdeOPrazo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	id := func(sql string, args ...any) (id pgtype.UUID) {
@@ -61,5 +61,10 @@ func TestDocumentoDoCaco_FalhaNaGravacaoNaoPerdeOPrazo(t *testing.T) {
 			t.Fatal(err)
 		}
 		contar("depois que voltou", 3, 1) // a marca do documento, a tarefa e a pendência
+	}
+	var prazo string
+	if err := pool.QueryRow(t.Context(), `SELECT to_char(prazo AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD HH24:MI') FROM tarefas
+		WHERE tenant_id = $1`, tenant).Scan(&prazo); err != nil || prazo != "2027-01-20 18:00" {
+		t.Errorf("prazo da tarefa = %q, %v; quer o fim do expediente de 20/01/2027 em Brasília", prazo, err)
 	}
 }
