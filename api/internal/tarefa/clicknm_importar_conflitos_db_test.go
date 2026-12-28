@@ -243,6 +243,10 @@ func TestConflitoDeLista(t *testing.T) {
 	it.executar(t, `WITH l AS (INSERT INTO listas (tenant_id, espaco_id, nome, cor, ordem) SELECT tenant_id, espaco_id, 'Do NM', '#123456', 'z'
 		FROM listas WHERE id = (SELECT lista_id FROM tarefas`+daT1+`) RETURNING id) UPDATE tarefas SET lista_id = (SELECT id FROM l)`+daT1)
 	antes = it.noNM(t, "t1")
+	it.completa(t)
+	if !maps.Equal(antes, it.noNM(t, "t1")) || len(it.conflitos(t)) != 0 {
+		t.Fatalf("mudada só no NM: conflitos %+v, quer a lista do NM", it.conflitos(t))
+	}
 	moverT1(t, it)
 	it.completa(t)
 	c := it.conflitos(t)["t1"].campo(campoLista)

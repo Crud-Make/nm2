@@ -42,10 +42,11 @@ var camposDaTarefa = []string{campoTitulo, campoDescricao, campoStatus, campoPri
 	campoPersonaliz, campoConcluidaEm}
 
 // Extras da origem, que a comparação ignora: o que as fases seguintes ainda vão gravar, as ligações já feitas (a que
-// alguém desfez no NM não volta) e, só no conflito, o título do ClickUp.
+// alguém desfez no NM não volta), as pessoas que não estavam na equipe e, só no conflito, o título do ClickUp.
 const (
 	extraPendente = "_pendente"
 	extraLigadas  = "_ligadas"
+	extraSemPar   = "_semPar"
 	extraTitulo   = "_titulo"
 )
 
