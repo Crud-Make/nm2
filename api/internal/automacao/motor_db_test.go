@@ -134,6 +134,7 @@ func TestSemRespostaDisparaUmaVezPorAncoraERearma(t *testing.T) {
 	}
 	mensagem(parada, false)
 	regra := a.criar(t, semRespostaJSON)
+	a.ligadaHa(t, regra, "100 hours")
 	for range 2 {
 		if err := a.m.varrer(t.Context(), time.Now()); err != nil {
 			t.Fatal(err)

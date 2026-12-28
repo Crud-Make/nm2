@@ -11,6 +11,31 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const ancoraSemResposta = `-- name: AncoraSemResposta :one
+SELECT m.enviada_em FROM mensagens m
+WHERE m.tenant_id = $1 AND m.conversa_id = $2
+  AND m.direcao IN ('entrada', 'saida')
+  AND m.tipo IN ('text', 'image', 'audio', 'video', 'document', 'sticker', 'location', 'contacts', 'interactive',
+                 'button', 'story_mention', 'midia_temporaria', 'nao_suportada', 'apagada')
+  AND m.status IN ('recebida', 'na_fila', 'enviando', 'enviada', 'entregue', 'lida', 'tocada')
+  AND NOT m.da_automacao
+ORDER BY m.enviada_em DESC
+LIMIT 1
+`
+
+type AncoraSemRespostaParams struct {
+	TenantID   pgtype.UUID
+	ConversaID pgtype.UUID
+}
+
+// A última mensagem real de agora, com o predicado da ConversasSemResposta. Sem linha: não há nenhuma.
+func (q *Queries) AncoraSemResposta(ctx context.Context, arg AncoraSemRespostaParams) (pgtype.Timestamptz, error) {
+	row := q.db.QueryRow(ctx, ancoraSemResposta, arg.TenantID, arg.ConversaID)
+	var enviada_em pgtype.Timestamptz
+	err := row.Scan(&enviada_em)
+	return enviada_em, err
+}
+
 const apagarConteudo = `-- name: ApagarConteudo :execrows
 UPDATE mensagens SET tipo = 'apagada', conteudo = '{}'::jsonb
 WHERE tenant_id = $1 AND canal = $2 AND id_externo = $3::text
@@ -533,10 +558,10 @@ JOIN LATERAL (
 WHERE c.tenant_id = $1
   AND c.ultima_mensagem_em <= $2::timestamptz
   AND (c.ultima_mensagem_em, c.id) > ($3::timestamptz, $4::uuid)
-  AND ur.enviada_em <= $2::timestamptz
-  AND ($5::text = 'qualquer'
-       OR ($5::text = 'do_cliente' AND ur.direcao = 'saida')
-       OR ($5::text = 'da_equipe' AND ur.direcao = 'entrada'))
+  AND ur.enviada_em <= $2::timestamptz AND ur.enviada_em > $5::timestamptz
+  AND ($6::text = 'qualquer'
+       OR ($6::text = 'do_cliente' AND ur.direcao = 'saida')
+       OR ($6::text = 'da_equipe' AND ur.direcao = 'entrada'))
 ORDER BY c.ultima_mensagem_em, c.id
 LIMIT 100
 `
@@ -546,6 +571,7 @@ type ConversasSemRespostaParams struct {
 	Limite   pgtype.Timestamptz
 	CursorEm pgtype.Timestamptz
 	CursorID pgtype.UUID
+	Desde    pgtype.Timestamptz
 	Direcao  string
 }
 
@@ -561,13 +587,15 @@ type ConversasSemRespostaRow struct {
 
 // Automações (spec 018, item 5): conversas cuja última mensagem real (mesmo predicado da 0048 e do VerConversa) é de
 // quem a direção pede e tem mais de N horas. A mensagem da própria automação não conta (item 13: senão a regra cobra
-// para sempre). ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
+// para sempre). desde: a última mensagem veio depois de a regra ser ligada, senão ligar cobraria as antigas de uma vez.
+// ultima_mensagem_em é o pré-filtro pelo índice; página de 100 por cursor.
 func (q *Queries) ConversasSemResposta(ctx context.Context, arg ConversasSemRespostaParams) ([]ConversasSemRespostaRow, error) {
 	rows, err := q.db.Query(ctx, conversasSemResposta,
 		arg.TenantID,
 		arg.Limite,
 		arg.CursorEm,
 		arg.CursorID,
+		arg.Desde,
 		arg.Direcao,
 	)
 	if err != nil {

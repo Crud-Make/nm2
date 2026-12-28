@@ -108,6 +108,13 @@ func (m *Modulo) executar(ctx context.Context, tenantID, id pgtype.UUID, agora t
 	if !p.regra.Ativa {
 		return 0, m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, acao.Pulada, motivoRegraPausada), time.Time{})
 	}
+	passou, err := m.ancoraPassou(ctx, tenantID, p.exec)
+	if err != nil {
+		return 0, err
+	}
+	if passou {
+		return 0, m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, acao.Pulada, motivoConversaAndou), time.Time{})
+	}
 	if slices.ContainsFunc(p.regra.Acoes[len(p.feitas):], acao.MandaMensagem) && !m.dentroDoHorario(agora) {
 		ate := m.proximaAbertura(agora)
 		return ate.Sub(agora), m.salvar(ctx, tenantID, id, completar(p.feitas, p.regra.Acoes, statusAguardando, ""), ate)

@@ -2221,6 +2221,7 @@ type RegrasAutomacao struct {
 	CriadaEm      pgtype.Timestamptz
 	AlvoTipo      string
 	Escopo        []byte
+	LigadaEm      pgtype.Timestamptz
 }
 
 type RespostasPendente struct {
