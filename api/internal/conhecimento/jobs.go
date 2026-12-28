@@ -17,6 +17,7 @@ const (
 	tentativasIndexar = 8
 	esperaSemChave    = time.Hour
 	prazoIndexar      = 10 * time.Minute
+	prazoGravarFalha  = 5 * time.Second
 )
 
 // IndexarArgs é o job de indexação, único por fonte enquanto está na fila.
@@ -63,6 +64,9 @@ func (w *Indexador) Work(ctx context.Context, job *river.Job[IndexarArgs]) error
 		return river.JobSnooze(0)
 	}
 	if err != nil && job.Attempt >= job.MaxAttempts {
+		// Prazo próprio: com o do job já vencido, a fonte ficaria "indexando" para sempre.
+		ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+		defer cancelar()
 		return w.servico.marcar(ctx, tenant, fonte, estadoFalhou, "Não deu para indexar agora. Use Reindexar para tentar de novo.")
 	}
 	return err
