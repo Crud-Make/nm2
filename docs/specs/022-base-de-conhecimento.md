@@ -28,6 +28,9 @@ Material
 2. **Dado** um upload de PDF, MD ou TXT de até 20 MB, ou texto colado, **quando** salva, **então** o texto é extraído e
    dividido por parágrafo e depois por frase, em trechos de até 1500 caracteres com 200 de sobreposição (`lib/ai/rag/chunker.ts:23-79`).
 3. **Dado** um arquivo acima de 20 MB, **então** 413 com mensagem de gente (`app/api/v1/ai/knowledge/sources/upload/route.ts:45`).
+   Desde 16/12/2026 o limite do envio é 200 MB. O arquivo vai aos pedaços para o disco, nunca inteiro para a memória, e o que
+   falha não deixa sobra (28/12/2026). A leitura confere o tamanho antes de carregar: texto extraído acima de 20 MB, áudio acima de
+   25 MB e foto que não dá para reduzir acima de 20 MB ficam `sem_texto` com o motivo; o arquivo continua guardado.
 4. **Dado** um PDF só de imagem, **então** a fonte fica `sem_texto` com "envie a versão com texto selecionável"; sem OCR (`lib/ai/rag/ingest/documento.ts:46-60`).
 5. **Dado** `.docx` ou `.xlsx`, **então** recusa ensinando a salvar em PDF ou TXT.
 6. **Dado** um PDF que trava a extração, **então** o job para em 60 s e a fonte fica `falhou` (`extractors/pdf.ts:91-106`).

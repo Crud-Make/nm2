@@ -38,6 +38,8 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
    WhatsApp documento 100 MB (pdf, doc/x, xls/x, ppt/x, txt), imagem 5 MB (jpeg, png), vídeo 16 MB (mp4);
    Instagram só PDF como documento, imagem 8 MB, vídeo e arquivo 25 MB (`instagram/messaging-api-enviar.md:152`).
    No Instagram a opção Documento diz "só PDF".
+   O arquivo vai aos pedaços para o disco e só é carregado na hora do envio à Meta, já dentro do limite do canal; recusado,
+   cancelado ou com a transação desfeita, não deixa sobra (28/12/2026).
 
 **Áudio de voz**
 

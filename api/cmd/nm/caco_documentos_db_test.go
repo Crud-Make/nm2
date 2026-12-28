@@ -2,6 +2,7 @@ package main
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -50,8 +51,13 @@ func TestDocumentosPendentes_ImportadoSoComAutorizacao(t *testing.T) {
 	guardar := func(nome string, mensagem pgtype.UUID) tarefa.AnexoDaPasta {
 		t.Helper()
 		x := tarefa.AnexoDaPasta{Nome: nome}
+		arquivo, err := midias.GravarParcial(tenant, strings.NewReader("texto de "+nome), 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer arquivo.Fechar()
 		if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) (err error) {
-			x.MidiaID, err = midias.Guardar(t.Context(), tx, tenant, mensagem, midia.Pronta{Dados: []byte("texto de " + nome), Mime: "text/plain", NomeArquivo: nome}, "", false)
+			x.MidiaID, err = midias.Guardar(t.Context(), tx, tenant, mensagem, midia.Pronta{Arquivo: arquivo, Mime: "text/plain", NomeArquivo: nome}, "", false)
 			return err
 		}); err != nil {
 			t.Fatal(err)

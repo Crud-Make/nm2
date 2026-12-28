@@ -23,6 +23,9 @@ const centavosPorMinuto = 0.6
 // PrazoChamada é o teto de uma chamada; 25 MB de áudio sobem e transcrevem bem abaixo disso.
 const PrazoChamada = 5 * time.Minute
 
+// AudioMaximo é o maior arquivo que o provedor aceita (https://developers.openai.com/api/docs/guides/speech-to-text: 25 MB).
+const AudioMaximo = 25 << 20
+
 const (
 	urlOpenAI   = "https://api.openai.com"
 	respostaMax = 8 << 20

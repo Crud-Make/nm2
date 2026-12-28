@@ -1,6 +1,7 @@
 package midia
 
 import (
+	"bytes"
 	"context"
 	"net/http"
 	"net/http/httptest"
@@ -31,8 +32,13 @@ func novoModulo(t *testing.T, pool *pgxpool.Pool) *Modulo {
 // guardarPNG grava uma imagem enviada para a mensagem, pela mesma porta que o envio usa.
 func guardarPNG(t *testing.T, m *Modulo, tenant, mensagem pgtype.UUID, nome string) {
 	t.Helper()
-	p := Pronta{Dados: pngMinimo, Mime: "image/png", Tamanho: int64(len(pngMinimo)), Tipo: TipoImagem, NomeArquivo: nome}
-	err := pgx.BeginFunc(t.Context(), m.pool, func(tx pgx.Tx) error {
+	arquivo, err := m.GravarParcial(tenant, bytes.NewReader(pngMinimo), MaximoUpload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer arquivo.Fechar()
+	p := Pronta{Arquivo: arquivo, Mime: "image/png", Tipo: TipoImagem, NomeArquivo: nome}
+	err = pgx.BeginFunc(t.Context(), m.pool, func(tx pgx.Tx) error {
 		_, err := m.Guardar(t.Context(), tx, tenant, mensagem, p, "legenda", false)
 		return err
 	})

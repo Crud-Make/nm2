@@ -40,7 +40,7 @@ var errChaveSumiu = errors.New("anexo da idempotency-key sumiu")
 // A chave vale por cliente (Thiago, 04/11): a mesma chave na mesma pasta devolve o anexo já criado.
 // Se esse anexo some antes da releitura, tenta gravar de novo uma vez.
 func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, tenant, usuario, cliente pgtype.UUID, n NovoAnexo) (pgtype.UUID, error) {
-	if int64(len(n.Dados)) > anexoMaximo {
+	if int64(len(n.Dados)) > AnexoMaximo {
 		return pgtype.UUID{}, ErrAnexoGrande
 	}
 	if err := tipoDocumentoAtivo(ctx, b, tenant, n.Tipo); err != nil {
@@ -179,7 +179,7 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
 	}
 	defer f.Close() //nolint:errcheck // só leitura
-	dados, err := io.ReadAll(io.LimitReader(f, anexoMaximo+1))
+	dados, err := io.ReadAll(io.LimitReader(f, AnexoMaximo+1))
 	if err != nil {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
 	}

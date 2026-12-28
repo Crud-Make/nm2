@@ -10,14 +10,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // versionar (restrita só aperta: a versão nova nunca solta a marca da direção) trata o nome já usado por uma fonte ativa: mesmo conteúdo reaproveita a fonte; conteúdo diferente num
 // documento da mesma pasta vira nova versão (o job abre a versão em versoes_conhecimento e troca a ativa); senão
 // (FAQ, texto colado, documento de outra pasta ou com marcas de acesso diferentes das da fonte herdada) grava com " (2)", " (3)"...
-func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
-	hash := hashDe(dados)
+func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados *midia.Parcial, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
+	hash := dados.Soma
 	var f Fonte
 	cabe := false
 	gravou := false

@@ -2,10 +2,9 @@ package chat
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"path"
 	"strings"
@@ -25,10 +24,13 @@ import (
 
 // Arquivo e áudio na mensagem (spec 041, item 12): o arquivo fica no midia (decisão 008), os metadados em chat_anexos.
 
-// ArquivosDoAnexo é o que o anexo usa da mídia: guardar, servir e converter a gravação; o *midia.Modulo cumpre.
+// ArquivosDoAnexo é o que o anexo usa da mídia: gravar aos pedaços, guardar, servir e converter a gravação; o
+// *midia.Modulo cumpre.
 type ArquivosDoAnexo interface {
 	Arquivos
-	ConverterVoz(ctx context.Context, dados []byte) ([]byte, string, error)
+	GravarParcial(tenant pgtype.UUID, conteudo io.Reader, maximo int64) (*midia.Parcial, error)
+	GuardarParcial(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, p *midia.Parcial, mime, nome string) (pgtype.UUID, error)
+	ConverterVoz(ctx context.Context, tenant pgtype.UUID, gravacao *midia.Parcial) (*midia.Parcial, string, error)
 }
 
 // Limites do anexo (x-limites do contrato): 200 MB de arquivo, mais as partes do multipart; áudio até 10 minutos.
@@ -39,19 +41,17 @@ const (
 	nomeMaximo    = 200
 )
 
-// ErrAnexoGrande vira 413: o arquivo passou de 200 MB.
-var ErrAnexoGrande = errors.New("anexo acima de 200 MB")
-
 // NovoAnexo é o arquivo enviado com o texto opcional; Duracao presente diz que é áudio gravado no navegador.
+// O arquivo já está no disco; quem o recebeu fecha.
 type NovoAnexo struct {
 	NovaMensagem
-	Dados   []byte
+	Arquivo *midia.Parcial
 	Nome    string
 	Duracao *int32
 }
 
 type anexoPronto struct {
-	dados            []byte
+	arquivo          *midia.Parcial
 	mime, nome, tipo string
 	duracao          pgtype.Int4
 }
@@ -72,10 +72,11 @@ func RotasAnexo(v sessao.Validador, b Transacional, nomes Nomes, arq ArquivosDoA
 // Se a transação falhar, o arquivo sai do disco; repetir o idCliente devolve a mensagem já gravada, sem anexo novo.
 // Na conversa do agente o áudio é transcrito fora da transação e vira a pergunta (spec 063).
 func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnexo, ouvido Ouvido, quem sessao.Identidade, conversa pgtype.UUID, n NovoAnexo) (Mensagem, bool, error) {
-	pronto, err := prepararAnexo(ctx, arq, n)
+	pronto, err := prepararAnexo(ctx, arq, quem.TenantID, n)
 	if err != nil {
 		return Mensagem{}, false, err
 	}
+	defer pronto.arquivo.Fechar()
 	pr, err := paraGravar(ctx, b, nomes, quem, conversa, n.NovaMensagem, pronto.tipo)
 	if err != nil {
 		return Mensagem{}, false, err
@@ -116,26 +117,22 @@ func Anexar(ctx context.Context, b Transacional, nomes Nomes, arq ArquivosDoAnex
 }
 
 // guardarAnexo grava o arquivo no midia e a linha em chat_anexos, na transação da mensagem.
-func guardarAnexo(ctx context.Context, tx pgx.Tx, arq Arquivos, tenant, mensagem pgtype.UUID, a anexoPronto) (pgtype.UUID, error) {
-	id, err := arq.GuardarAvulsa(ctx, tx, tenant, a.dados, a.mime, a.nome)
+func guardarAnexo(ctx context.Context, tx pgx.Tx, arq ArquivosDoAnexo, tenant, mensagem pgtype.UUID, a anexoPronto) (pgtype.UUID, error) {
+	id, err := arq.GuardarParcial(ctx, tx, tenant, a.arquivo, a.mime, a.nome)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("guardar anexo: %w", err)
 	}
-	soma := sha256.Sum256(a.dados)
 	err = db.New(tx).GravarAnexo(ctx, db.GravarAnexoParams{TenantID: tenant, MensagemID: mensagem, Caminho: id.String(), NomeArquivo: a.nome,
-		Mime: a.mime, Tamanho: int64(len(a.dados)), DuracaoSegundos: a.duracao, Sha256: hex.EncodeToString(soma[:])})
+		Mime: a.mime, Tamanho: a.arquivo.Tamanho, DuracaoSegundos: a.duracao, Sha256: a.arquivo.Soma})
 	return id, embrulhar("gravar anexo", err)
 }
 
 // prepararAnexo detecta o tipo real e, no áudio, confere a duração e converte para m4a, fora de qualquer transação.
-func prepararAnexo(ctx context.Context, arq ArquivosDoAnexo, n NovoAnexo) (anexoPronto, error) {
-	if len(n.Dados) > anexoMaximo {
-		return anexoPronto{}, ErrAnexoGrande
-	}
-	if len(n.Dados) == 0 {
+func prepararAnexo(ctx context.Context, arq ArquivosDoAnexo, tenant pgtype.UUID, n NovoAnexo) (anexoPronto, error) {
+	if n.Arquivo.Tamanho == 0 {
 		return anexoPronto{}, &ErrRegra{"Envie o arquivo"}
 	}
-	a := anexoPronto{dados: n.Dados, mime: midia.MimeDe(n.Dados, n.Nome), nome: nomeDoArquivo(n.Nome), tipo: "arquivo"}
+	a := anexoPronto{arquivo: n.Arquivo, mime: n.Arquivo.Mime(n.Nome), nome: nomeDoArquivo(n.Nome), tipo: "arquivo"}
 	if n.Duracao == nil {
 		return a, nil
 	}
@@ -145,14 +142,14 @@ func prepararAnexo(ctx context.Context, arq ArquivosDoAnexo, n NovoAnexo) (anexo
 	if !midia.EhGravacao(a.mime) {
 		return anexoPronto{}, &ErrRegra{"O áudio precisa ser uma gravação"}
 	}
-	dados, mime, err := arq.ConverterVoz(ctx, n.Dados)
+	convertido, mime, err := arq.ConverterVoz(ctx, tenant, n.Arquivo)
 	if errors.Is(err, midia.ErrConversao) {
 		return anexoPronto{}, &ErrRegra{"Não deu para ler o áudio"}
 	}
 	if err != nil {
 		return anexoPronto{}, fmt.Errorf("converter áudio: %w", err)
 	}
-	return anexoPronto{dados: dados, mime: mime, nome: "audio.m4a", tipo: "audio", duracao: pgtype.Int4{Int32: *n.Duracao, Valid: true}}, nil
+	return anexoPronto{arquivo: convertido, mime: mime, nome: "audio.m4a", tipo: "audio", duracao: pgtype.Int4{Int32: *n.Duracao, Valid: true}}, nil
 }
 
 // nomeDoArquivo tira a pasta e os caracteres de controle e corta em 200 caracteres; vazio vira "arquivo".

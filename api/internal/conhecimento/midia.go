@@ -3,9 +3,14 @@ package conhecimento
 import (
 	"bytes"
 	"context"
+	"errors"
+	"io"
 	"net/http"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 )
 
 // Foto e áudio viram texto antes de indexar (Thiago, 13/12/2026: "faça aceitar foto e áudio no conhecimento").
@@ -53,17 +58,24 @@ func mimeDaMidia(dados []byte) (tipo, mime string) {
 
 func mimeDaMidiaTipo(dados []byte) string { t, _ := mimeDaMidia(dados); return t }
 
-// textoDaMidia pede ao leitor o texto da foto ou do áudio.
-func (s *Servico) textoDaMidia(ctx context.Context, tenant pgtype.UUID, tipo, mime, nome string, dados []byte) (string, error) {
+// textoDaMidia pede ao leitor o texto da foto ou do áudio; o áudio acima do limite da transcrição nem é carregado.
+func (s *Servico) textoDaMidia(ctx context.Context, tenant pgtype.UUID, tipo, mime, nome string, c *io.SectionReader) (string, error) {
 	if s.midia == nil {
 		return "", &recusaArquivo{detalhe: "Leitura de foto e áudio não está ligada neste servidor."}
 	}
 	if tipo == tipoImagem {
-		mime, dados, err := reduzirImagem(mime, dados)
+		mime, dados, err := reduzirImagem(mime, c)
 		if err != nil {
 			return "", err
 		}
 		return s.midia.LerImagem(ctx, tenant, mime, dados)
+	}
+	dados, err := lerAte(c, transcricao.AudioMaximo)
+	if errors.Is(err, midia.ErrArquivoGrande) {
+		return "", &semTextoPorque{detalhe: "Áudio acima de 25 MB: a transcrição não aceita. Divida o áudio e envie as partes."}
+	}
+	if err != nil {
+		return "", err
 	}
 	return s.midia.Transcrever(ctx, tenant, nome, dados)
 }

@@ -26,8 +26,8 @@ type Arquivos interface {
 
 // Limites do upload (x-limites do contrato): o documento da decisão 008 e os tipos que a pasta guarda.
 const (
-	anexoMaximo        = 100 << 20
-	corpoMaxAnexo      = anexoMaximo + 64<<10 // o arquivo mais as partes do multipart
+	AnexoMaximo        = 100 << 20
+	corpoMaxAnexo      = AnexoMaximo + 64<<10 // o arquivo mais as partes do multipart
 	corpoMaxRenomear   = 1024
 	tituloAnexoAusente = "anexo nao encontrado"
 )

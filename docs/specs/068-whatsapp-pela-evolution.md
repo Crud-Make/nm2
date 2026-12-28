@@ -10,6 +10,8 @@
    A mensagem que a equipe manda pelo celular do número não é gravada: fica só o telefone do cliente e a hora, uma linha por telefone, mesmo sem conversa. Com uso do celular nas últimas 24 h para aquele cliente, a IA fica calada nele. O que o próprio NM 2.0 mandou não conta (Thiago, 28/12/2026).
 3. **Enviar:** resposta do agente ou da pessoa na caixa vai por `sendText` (texto) e `sendMedia` (mídia) da Evolution.
 4. **Mídia recebida** (áudio, imagem, documento): baixa pela Evolution e guarda como a mídia dos outros canais; áudio passa pela transcrição que já existe.
+   O base64 é decodificado enquanto chega e vai direto para o disco; acima de 100 MB a mídia fica indisponível, e resposta cortada é
+   erro que o job tenta de novo (28/12/2026).
 5. **Estado da conexão** (`CONNECTION_UPDATE`): caiu → card mostra "Reconectar" e a caixa avisa.
 
 ## Cenários de falha

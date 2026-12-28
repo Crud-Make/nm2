@@ -8,6 +8,8 @@ import (
 	"path"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/midia"
 )
 
 // disco guarda o arquivo enviado em <MIDIA_DIR>/<tenant>/conhecimento/<fonte_id> (decisão 008); o job lê dali.
@@ -25,37 +27,46 @@ func abrirDisco(dir string) (*disco, error) {
 
 func caminhoArquivo(tenant, fonte string) string { return path.Join(tenant, "conhecimento", fonte) }
 
-// gravar escreve num nome provisório e renomeia, para o job nunca ler arquivo pela metade.
-func (d *disco) gravar(tenant, fonte string, dados []byte) error {
-	pasta := path.Join(tenant, "conhecimento")
-	if err := d.raiz.MkdirAll(pasta, 0o700); err != nil {
-		return fmt.Errorf("criar pasta do conhecimento: %w", err)
-	}
-	parcial := path.Join(pasta, ".parcial-"+fonte)
-	f, err := d.raiz.OpenFile(parcial, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
-	if err != nil {
-		return fmt.Errorf("criar arquivo: %w", err)
-	}
-	_, err = f.Write(dados)
-	if err = errors.Join(err, f.Sync(), f.Close()); err != nil {
-		_ = d.raiz.Remove(parcial) // falhou ao gravar; o resto não importa
-		return fmt.Errorf("gravar arquivo: %w", err)
-	}
-	if err := d.raiz.Rename(parcial, caminhoArquivo(tenant, fonte)); err != nil {
-		return fmt.Errorf("fixar arquivo: %w", err)
-	}
-	return nil
+// receber grava o que chega aos pedaços, com nome provisório, pela mesma função da mídia; quem chama fecha o Parcial.
+func (d *disco) receber(tenant string, conteudo io.Reader) (*midia.Parcial, error) {
+	return midia.GravarParcial(d.raiz, path.Join(tenant, "conhecimento"), conteudo, arquivoMaximo)
 }
 
-// ler devolve o arquivo inteiro; o upload já limitou a 200 MB.
-func (d *disco) ler(tenant, fonte string) ([]byte, error) {
+// gravar dá ao arquivo recebido o nome da fonte, sem copiar: o job nunca lê arquivo pela metade.
+func (d *disco) gravar(tenant, fonte string, dados *midia.Parcial) error {
+	return dados.Fixar(caminhoArquivo(tenant, fonte))
+}
+
+// abrir devolve o arquivo da fonte para ler aos pedaços; quem chama fecha o *os.File.
+func (d *disco) abrir(tenant, fonte string) (*os.File, *io.SectionReader, error) {
 	f, err := d.raiz.Open(caminhoArquivo(tenant, fonte))
 	if err != nil {
-		return nil, fmt.Errorf("abrir arquivo da fonte: %w", err)
+		return nil, nil, fmt.Errorf("abrir arquivo da fonte: %w", err)
+	}
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, errors.Join(fmt.Errorf("abrir arquivo da fonte: %w", err), f.Close())
+	}
+	return f, io.NewSectionReader(f, 0, info.Size()), nil
+}
+
+// ler devolve o arquivo inteiro, para quem só trabalha assim; o upload já limitou a 200 MB.
+func (d *disco) ler(tenant, fonte string) ([]byte, error) {
+	f, c, err := d.abrir(tenant, fonte)
+	if err != nil {
+		return nil, err
 	}
 	defer f.Close() //nolint:errcheck // só leitura
-	dados, err := io.ReadAll(io.LimitReader(f, arquivoMaximo+1))
-	if err != nil {
+	return lerAte(c, arquivoMaximo)
+}
+
+// lerAte traz o conteúdo inteiro, conferindo o tamanho antes; acima de maximo, midia.ErrArquivoGrande.
+func lerAte(c *io.SectionReader, maximo int64) ([]byte, error) {
+	if c.Size() > maximo {
+		return nil, fmt.Errorf("ler arquivo da fonte: %w (%d bytes)", midia.ErrArquivoGrande, maximo)
+	}
+	dados := make([]byte, c.Size())
+	if _, err := c.ReadAt(dados, 0); err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("ler arquivo da fonte: %w", err)
 	}
 	return dados, nil

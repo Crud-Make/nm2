@@ -32,6 +32,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -105,12 +106,12 @@ type ouvidoComMemoria struct {
 }
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
-func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) (string, chat.Cartao) {
+func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, arquivo *midia.Parcial) (string, chat.Cartao) {
 	titulo := nome
 	if r := []rune(titulo); len(r) > 120 {
 		titulo = string(r[:120])
 	}
-	fonte, err := o.base.Enviar(ctx, quem, titulo, nome, dados)
+	fonte, err := o.base.EnviarConteudo(ctx, quem, titulo, nome, arquivo.Conteudo())
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return fmt.Sprintf("Não guardei %q: %s", nome, motivo), nil
 	}
@@ -119,9 +120,9 @@ func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, p
 		return "Não consegui guardar o arquivo agora. Tente de novo em instantes.", nil
 	}
 	guardado := fmt.Sprintf("Guardei %q na memória do escritório; dá para perguntar sobre ele aqui.", nome)
-	explicacao := o.explicar(ctx, quem, nome, dados)
+	explicacao := o.explicar(ctx, quem, nome, arquivo)
 	resposta := strings.TrimSpace(explicacao + "\n\n" + guardado)
-	lancado, cartao := o.lancar(ctx, quem, pasta, &equipe.Anexo{FonteID: fonte.ID, Nome: nome}, dados, explicacao)
+	lancado, cartao := o.lancar(ctx, quem, pasta, &equipe.Anexo{FonteID: fonte.ID, Nome: nome}, arquivo, explicacao)
 	if lancado != "" {
 		resposta += "\n\n" + lancado
 	}
