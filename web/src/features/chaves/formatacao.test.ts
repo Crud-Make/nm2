@@ -36,6 +36,10 @@ describe("formatação das chaves", () => {
       "o projeto da chave não tem acesso ao modelo gpt-6-luna",
       "O projeto da chave não tem acesso ao modelo gpt-6-luna",
     ],
+    [
+      "o provedor recusou a chave [etapa Embeddings, modelo text-embedding-3-small, HTTP 401, código invalid_api_key]",
+      "O provedor recusou a chave [etapa Embeddings, modelo text-embedding-3-small, HTTP 401, código invalid_api_key]",
+    ],
     [undefined, "O provedor recusou a chave"],
     ["", "O provedor recusou a chave"],
   ])("422 com title %j diz o motivo e que a anterior segue valendo", (titulo, motivo) => {
@@ -46,6 +50,13 @@ describe("formatação das chaves", () => {
 
   it("503 e o resto não culpam a chave", () => {
     expect(erroAoSalvar(new ErroDaApi(503, undefined, "x"))).toContain("Não deu para testar agora");
+    expect(
+      erroAoSalvar(
+        new ErroDaApi(503, "não deu para testar agora [etapa Responses, HTTP 400]", "x"),
+      ),
+    ).toBe(
+      "Não deu para testar agora [etapa Responses, HTTP 400]. Nada foi gravado; tente de novo.",
+    );
     expect(erroAoSalvar(new ErroDaApi(500, "falha interna", "x"))).toBe(
       "Não foi possível salvar a chave. Tente de novo.",
     );

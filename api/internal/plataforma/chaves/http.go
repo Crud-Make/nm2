@@ -110,12 +110,14 @@ func (m *Modulo) trocarHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
 	e, err := m.Trocar(r.Context(), quem, p, chave)
 	var recusada recusa
+	var falha falhaTeste
+	_ = errors.As(err, &falha) // sem falha do teste, o detalhe fica vazio
 	switch {
 	case errors.As(err, &recusada):
-		sessao.Problema(w, http.StatusUnprocessableEntity, string(recusada))
+		sessao.Problema(w, http.StatusUnprocessableEntity, string(recusada)+falha.detalhe)
 	case errors.Is(err, ErrIndisponivel):
 		slog.WarnContext(r.Context(), "chaves: teste no provedor falhou", "provedor", p, "erro", err)
-		sessao.Problema(w, http.StatusServiceUnavailable, "nao deu para testar agora")
+		sessao.Problema(w, http.StatusServiceUnavailable, "não deu para testar agora"+falha.detalhe)
 	case err != nil:
 		slog.ErrorContext(r.Context(), "chaves: trocar", "provedor", p, "erro", err)
 		sessao.Problema(w, http.StatusInternalServerError, "erro interno")

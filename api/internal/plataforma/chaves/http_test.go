@@ -175,7 +175,7 @@ const (
 	semSaldo     = "a conta do provedor está sem crédito"
 	recusou      = "o provedor recusou a chave"
 	bloqueou     = "o provedor bloqueou o acesso deste servidor ou projeto"
-	semTeste     = "nao deu para testar agora"
+	semTeste     = "não deu para testar agora"
 	semResponses = "a chave não tem permissão para conversar (Responses)"
 	semEmbedding = "a chave não tem permissão para a base de conhecimento (Embeddings)"
 	semModelo    = "o projeto da chave não tem acesso ao modelo "
@@ -190,24 +190,25 @@ func TestTrocar_RecusaDizOMotivoSemGravarNemVazar(t *testing.T) {
 		status       int
 		corpo, title string
 		codigo       string // o que o log da recusa leva
+		rotulo       string // o fim do title (cenário 15)
 	}{
-		{"cota", rotaEmbeddings, 429, `{"error":{"type":"insufficient_quota","code":null,` + msg + `}}`, semSaldo, ""},
-		{"teto de gasto", rotaResponses, 429, `{"error":{"code":"project_spend_limit_exceeded",` + msg + `}}`, semSaldo, "project_spend_limit_exceeded"},
-		{"200 failed sem crédito", rotaResponses, 200, `{"status":"failed","error":{"code":"insufficient_quota",` + msg + `}}`, semSaldo, "insufficient_quota"},
-		{"200 failed", rotaResponses, 200, `{"status":"failed","error":{"code":"server_error",` + msg + `}}`, semTeste, ""},
-		{"chave inválida", rotaEmbeddings, 401, `{"error":{"code":"invalid_api_key",` + msg + `}}`, recusou, "invalid_api_key"},
-		{"401 sem corpo", rotaResponses, 401, ``, recusou, ""},
-		{"escopo no code", rotaEmbeddings, 403, `{"error":{"code":"missing_scope",` + msg + `}}`, semEmbedding, "missing_scope"},
-		{"escopo no texto, code null", rotaResponses, 401, `{"error":{"code":null,"message":"` + escopo + `"}}`, semResponses, ""},
-		{"error como texto", rotaResponses, 403, `{"error":"` + escopo + `"}`, semResponses, ""},
-		{"modelo 403", rotaEmbeddings, 403, `{"error":{"code":"model_not_found",` + msg + `}}`, semModelo + embedding.Modelo, "model_not_found"},
-		{"modelo 404", rotaResponses, 404, `{"error":{"code":"model_not_found",` + msg + `}}`, semModelo + ia.ModeloConversa, "model_not_found"},
-		{"ip 401", rotaEmbeddings, 401, `{"error":{"code":"ip_not_authorized",` + msg + `}}`, bloqueou, "ip_not_authorized"},
-		{"região", rotaResponses, 403, `{"error":{"code":"unsupported_country_region_territory",` + msg + `}}`, bloqueou, "unsupported_country_region_territory"},
-		{"code com a chave", rotaResponses, 403, `{"error":{"code":"` + chaveTela + `",` + msg + `}}`, bloqueou, ""},
-		{"404 sem code", rotaResponses, 404, `{"error":{"code":null,` + msg + `}}`, semTeste, ""},
-		{"ritmo", rotaEmbeddings, 429, `{"error":{"code":"rate_limit_exceeded",` + msg + `}}`, semTeste, ""},
-		{"fora do ar", rotaResponses, 502, ``, semTeste, ""},
+		{"cota", rotaEmbeddings, 429, `{"error":{"type":"insufficient_quota","code":null,` + msg + `}}`, semSaldo, "", "sem código, tipo insufficient_quota"},
+		{"teto de gasto", rotaResponses, 429, `{"error":{"code":"project_spend_limit_exceeded",` + msg + `}}`, semSaldo, "project_spend_limit_exceeded", "código project_spend_limit_exceeded"},
+		{"200 failed sem crédito", rotaResponses, 200, `{"status":"failed","error":{"code":"insufficient_quota",` + msg + `}}`, semSaldo, "insufficient_quota", "código insufficient_quota"},
+		{"200 failed", rotaResponses, 200, `{"status":"failed","error":{"code":"server_error",` + msg + `}}`, semTeste, "", "código server_error"},
+		{"chave inválida", rotaEmbeddings, 401, `{"error":{"code":"invalid_api_key",` + msg + `}}`, recusou, "invalid_api_key", "código invalid_api_key"},
+		{"401 sem corpo", rotaResponses, 401, ``, recusou, "", "sem código"},
+		{"escopo no code", rotaEmbeddings, 403, `{"error":{"code":"missing_scope",` + msg + `}}`, semEmbedding, "missing_scope", "código missing_scope"},
+		{"escopo no texto, code null", rotaResponses, 401, `{"error":{"code":null,"message":"` + escopo + `"}}`, semResponses, "", "sem código"},
+		{"error como texto", rotaResponses, 403, `{"error":"` + escopo + `"}`, semResponses, "", "sem código"},
+		{"modelo 403", rotaEmbeddings, 403, `{"error":{"code":"model_not_found",` + msg + `}}`, semModelo + embedding.Modelo, "model_not_found", "código model_not_found"},
+		{"modelo 404", rotaResponses, 404, `{"error":{"code":"model_not_found",` + msg + `}}`, semModelo + ia.ModeloConversa, "model_not_found", "código model_not_found"},
+		{"ip 401", rotaEmbeddings, 401, `{"error":{"code":"ip_not_authorized",` + msg + `}}`, bloqueou, "ip_not_authorized", "código ip_not_authorized"},
+		{"região", rotaResponses, 403, `{"error":{"code":"unsupported_country_region_territory",` + msg + `}}`, bloqueou, "unsupported_country_region_territory", "código unsupported_country_region_territory"},
+		{"code com a chave", rotaResponses, 403, `{"error":{"code":"` + chaveTela + `",` + msg + `}}`, bloqueou, "", "sem código"},
+		{"404 sem code", rotaResponses, 404, `{"error":{"code":null,` + msg + `}}`, semTeste, "", "sem código"},
+		{"ritmo", rotaEmbeddings, 429, `{"error":{"code":"rate_limit_exceeded",` + msg + `}}`, semTeste, "", "código rate_limit_exceeded"},
+		{"fora do ar", rotaResponses, 502, ``, semTeste, "", "sem código"},
 	}
 	for _, c := range casos {
 		t.Run(c.nome, func(t *testing.T) {
@@ -218,9 +219,14 @@ func TestTrocar_RecusaDizOMotivoSemGravarNemVazar(t *testing.T) {
 			if c.title == semTeste {
 				quero = http.StatusServiceUnavailable
 			}
+			etapa := "Embeddings, modelo " + embedding.Modelo
+			if c.rota == rotaResponses {
+				etapa = "Responses, modelo " + ia.ModeloConversa
+			}
+			queroTitle := fmt.Sprintf("%s [etapa %s, HTTP %d, %s]", c.title, etapa, c.status, c.rotulo)
 			resp, title := a.trocar(t, OpenAI)
-			if resp.Code != quero || title != c.title {
-				t.Errorf("PUT = %d %q, quero %d %q", resp.Code, title, quero, c.title)
+			if resp.Code != quero || title != queroTitle {
+				t.Errorf("PUT = %d %q, quero %d %q", resp.Code, title, quero, queroTitle)
 			}
 			if a.banco.gravadas != 0 || a.m.fonte.De(OpenAI).Chave(t.Context()) != chaveEnv {
 				t.Errorf("%d gravações; quero 0 e a chave anterior", a.banco.gravadas)
@@ -356,5 +362,17 @@ func TestChaves_SoAsDaOpenAI(t *testing.T) {
 	}
 	if quero := []Provedor{OpenAI, MinutoNM, GoogleClientID, GoogleClientSecret}; !slices.Equal(vistos, quero) {
 		t.Errorf("listagem = %v, quero %v", vistos, quero)
+	}
+}
+
+// Cenário 15: sem resposta do provedor, a tela diz a etapa e que não houve HTTP.
+func TestTrocar_SemRedeDizAEtapa(t *testing.T) {
+	a := novoAmbiente(t, dono)
+	fechado := httptest.NewServer(http.NotFoundHandler())
+	fechado.Close()
+	a.m.testador = provedorHTTP{cliente: fechado.Client(), base: fechado.URL}
+	quero := semTeste + " [etapa Embeddings, modelo " + embedding.Modelo + ", sem resposta HTTP]"
+	if resp, title := a.trocar(t, OpenAI); resp.Code != http.StatusServiceUnavailable || title != quero {
+		t.Errorf("PUT = %d %q, quero 503 %q", resp.Code, title, quero)
 	}
 }

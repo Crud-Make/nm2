@@ -43,6 +43,8 @@ Hoje a chave só entra pelo `.env` da VPS, por ssh, e a API precisa reiniciar. S
 14. **Dado** uma chave válida que o provedor não deixa usar (28/12/2026), **quando** o servidor testa, **então** o 422 diz o motivo em vez de
     "recusou a chave": falta permissão para conversar (Responses) ou para a base (Embeddings), projeto sem acesso ao modelo, ou acesso
     bloqueado (IP ou região). O log leva a rota, o status e o código do provedor; nunca a chave nem a mensagem dele.
+15. **Dado** o teste que falhou (28/12/2026), **então** o title do 422 e do 503 termina com etapa, modelo, HTTP e código do provedor (sem code,
+    o type), ex.: "[etapa Embeddings, modelo text-embedding-3-small, HTTP 401, código invalid_api_key]"; nunca a chave nem a resposta bruta.
 
 ## Fora do escopo
 

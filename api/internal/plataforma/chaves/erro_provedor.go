@@ -37,10 +37,22 @@ func (e erroProvedor) semPermissao() bool {
 
 var formatoCodigo = regexp.MustCompile(`^[a-z0-9_]{1,64}$`)
 
-// codigoSeguro é o code que pode ir ao log; fora do formato, vazio, porque pode trazer a chave ou a mensagem.
+// codigoSeguro é o code que pode ir ao log e à tela; fora do formato, vazio, porque pode trazer a chave ou a mensagem.
 func (e erroProvedor) codigoSeguro() string {
 	if !formatoCodigo.MatchString(e.Code) {
 		return ""
 	}
 	return e.Code
+}
+
+// rotulo é o code para a tela; sem ele, o type, que a OpenAI manda mesmo com code null.
+func (e erroProvedor) rotulo() string {
+	switch {
+	case e.codigoSeguro() != "":
+		return "código " + e.Code
+	case formatoCodigo.MatchString(e.Type):
+		return "sem código, tipo " + e.Type
+	default:
+		return "sem código"
+	}
 }
