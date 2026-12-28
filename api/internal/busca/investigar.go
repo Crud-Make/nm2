@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Limites da investigação (ia-busca/index.ts:43 e :146).
@@ -50,7 +51,7 @@ type Investigador struct {
 	TemChave func(ctx context.Context) bool
 	Teto     Teto
 	// procurar é a busca do banco; os testes trocam.
-	procurar func(ctx context.Context, tenant pgtype.UUID, termos []string, porTipo int) ([]Resultado, error)
+	procurar func(ctx context.Context, quem sessao.Identidade, termos []string, porTipo int) ([]Resultado, error)
 }
 
 // Anterior é uma pergunta já respondida da mesma investigação.
@@ -69,7 +70,8 @@ type Investigacao struct {
 }
 
 // Investigar segue ia-busca/index.ts:135-316, sem as mensagens em volta (fora de escopo na spec).
-func (s *Investigador) Investigar(ctx context.Context, tenant pgtype.UUID, pergunta string, h []Anterior) (Investigacao, error) {
+func (s *Investigador) Investigar(ctx context.Context, quem sessao.Identidade, pergunta string, h []Anterior) (Investigacao, error) {
+	tenant := quem.TenantID
 	texto := strings.TrimSpace(pergunta)
 	if len([]rune(texto)) < minQuery {
 		return Investigacao{}, ErrPerguntaCurta
@@ -89,7 +91,7 @@ func (s *Investigador) Investigar(ctx context.Context, tenant pgtype.UUID, pergu
 	if procurar == nil {
 		procurar = s.Busca.procurar
 	}
-	achados, err := procurar(ctx, tenant, termos, porTipoIA)
+	achados, err := procurar(ctx, quem, termos, porTipoIA)
 	if err != nil {
 		return Investigacao{}, err
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 func TestTermosDaBusca(t *testing.T) {
@@ -56,7 +57,7 @@ func novo(estourado bool, roteiro ...iateste.Passo) *cenario {
 			Estourado: func(context.Context, pgtype.UUID) bool { return estourado },
 			Somar:     func(_ context.Context, _ pgtype.UUID, v float64) { c.gasto += v },
 		},
-		procurar: func(_ context.Context, _ pgtype.UUID, termos []string, _ int) ([]Resultado, error) {
+		procurar: func(_ context.Context, _ sessao.Identidade, termos []string, _ int) ([]Resultado, error) {
 			c.termos = termos
 			return []Resultado{{Tipo: "contato", ID: "a"}, {Tipo: "mensagem", ID: "b"}}, nil
 		},
@@ -67,7 +68,7 @@ func novo(estourado bool, roteiro ...iateste.Passo) *cenario {
 func TestInvestigar_SemChaveNaoChamaIA(t *testing.T) {
 	c := novo(false)
 	c.inv.TemChave = func(context.Context) bool { return false }
-	_, err := c.inv.Investigar(t.Context(), pgtype.UUID{}, "quem reclamou", nil)
+	_, err := c.inv.Investigar(t.Context(), sessao.Identidade{}, "quem reclamou", nil)
 	var e *ErroIA
 	if !errors.As(err, &e) || e.Motivo != MotivoSemChave || len(c.modelo.Pedidos()) != 0 {
 		t.Errorf("erro %v, pedidos %d", err, len(c.modelo.Pedidos()))
@@ -75,7 +76,7 @@ func TestInvestigar_SemChaveNaoChamaIA(t *testing.T) {
 }
 
 func TestInvestigar_TetoEstourado(t *testing.T) {
-	_, err := novo(true).inv.Investigar(t.Context(), pgtype.UUID{}, "quem reclamou", nil)
+	_, err := novo(true).inv.Investigar(t.Context(), sessao.Identidade{}, "quem reclamou", nil)
 	var e *ErroIA
 	if !errors.As(err, &e) || e.Motivo != MotivoSemCredito {
 		t.Errorf("erro %v", err)
@@ -83,14 +84,14 @@ func TestInvestigar_TetoEstourado(t *testing.T) {
 }
 
 func TestInvestigar_PerguntaCurta(t *testing.T) {
-	if _, err := novo(false).inv.Investigar(t.Context(), pgtype.UUID{}, " a ", nil); !errors.Is(err, ErrPerguntaCurta) {
+	if _, err := novo(false).inv.Investigar(t.Context(), sessao.Identidade{}, " a ", nil); !errors.Is(err, ErrPerguntaCurta) {
 		t.Errorf("erro %v", err)
 	}
 }
 
 func TestInvestigar_IAFalhaUsaAsPalavras(t *testing.T) {
 	c := novo(false, iateste.Falha(ia.ErrIndisponivel), iateste.Falha(ia.ErrIndisponivel))
-	inv, err := c.inv.Investigar(t.Context(), pgtype.UUID{}, "pericia maria", nil)
+	inv, err := c.inv.Investigar(t.Context(), sessao.Identidade{}, "pericia maria", nil)
 	if err != nil || !slices.Contains(c.termos, "pericia") || len(inv.Resultados) != 2 || inv.Resposta == "" {
 		t.Errorf("inv %+v, termos %v, erro %v", inv, c.termos, err)
 	}
@@ -102,7 +103,7 @@ func TestInvestigar_AchadoSobeECitacaoInventadaSai(t *testing.T) {
 	passo := iateste.Texto(parecer)
 	passo.Resposta.Uso.CustoCentavos = 1
 	c := novo(false, iateste.Texto("```json\n{\"termos\":[\"pericia\"]}\n```"), passo)
-	inv, err := c.inv.Investigar(t.Context(), pgtype.UUID{}, "quem reclamou da pericia", []Anterior{{}, {}, {}, {}})
+	inv, err := c.inv.Investigar(t.Context(), sessao.Identidade{}, "quem reclamou da pericia", []Anterior{{}, {}, {}, {}})
 	if err != nil || inv.Resultados[0].ID != "b" || *inv.Resultados[0].Numero != 2 || len(inv.BuscarTambem) != 3 {
 		t.Fatalf("inv %+v, erro %v", inv, err)
 	}

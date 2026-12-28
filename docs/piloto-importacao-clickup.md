@@ -11,7 +11,7 @@ scripts/piloto-clickup.sh
 ```
 
 Cria banco, chaves e pasta de anexos próprios, não lê o `.env` e pede o e-mail (o mesmo do ClickUp) e uma senha para o administrador do piloto.
-Abra o link que aparece no fim.
+Abra o link que aparece no fim e use "Entrar com e-mail e senha".
 
 ## 2. Preparar a equipe
 
