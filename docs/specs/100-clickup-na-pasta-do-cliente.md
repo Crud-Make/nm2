@@ -69,6 +69,7 @@
      `midias.sha256`.
    - O mesmo hash na mesma pasta não duplica (índice único da 0202). O mesmo arquivo em duas tarefas do cliente fica
      uma vez só.
+   - A tarefa e a pasta dividem o arquivo: apagar o anexo de um lado o deixa para o outro; apagado dos dois, ele sai.
 6. **Histórico na pasta.** Comentários e histórico já pertencem à tarefa, e a pasta os mostra pela própria tarefa
    (`tarefas.cliente_id`). Nada é copiado.
 7. **Memória do Caco, só com autorização.**
@@ -79,6 +80,9 @@
        `ClickUp · <lista> / <tarefa>`, e repetir gera nova versão, sem duplicar.
    - Com `indexarNoCaco = false`, que é o padrão, nada vai para a memória. O Caco consulta a pasta pelas ferramentas
      que já leem tarefas e anexos do cliente.
+   - O job que lê sozinho o documento novo da pasta e manda o texto ao modelo (084) segue a mesma autorização: o anexo de
+     tarefa e o Doc só entram nele se já estão na memória do cliente. O que o Caco guardou e a mídia de conversa seguem
+     como antes.
 8. **Idempotente e retomável.**
    - Rodar de novo (`retomarImportacao` numa importação concluída) refaz a fase e liga o que antes estava em dúvida,
      se a pasta certa tiver sido criada ou corrigida nesse meio-tempo.
