@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"math"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -20,8 +22,16 @@ const maxTrechosDeDocumento = 24
 // seções que não cabem no limite da busca.
 func (s *Servico) BuscarComDocumentos(ctx context.Context, tenant, cliente pgtype.UUID, pergunta string, limite int) (Resultado, error) {
 	res, b, err := s.buscar(ctx, tenant, cliente, "", pergunta, limite, false)
-	if err != nil || b.vetor == "" || len(res.Itens) == 0 { // sem vetor: modo ID, que já traz a tarefa inteira, ou só por palavra
+	if err != nil {
 		return res, err
+	}
+	return s.ampliar(ctx, b, res, math.MaxInt), nil
+}
+
+// ampliar troca os acertos pelo documento pequeno inteiro enquanto a soma couber em teto caracteres.
+func (s *Servico) ampliar(ctx context.Context, b *busca, res Resultado, teto int) Resultado {
+	if b.vetor == "" || len(res.Itens) == 0 { // sem vetor: modo ID, que já traz a tarefa inteira, ou só por palavra
+		return res
 	}
 	ids := make([]pgtype.UUID, 0, len(res.Itens))
 	for _, t := range res.Itens {
@@ -29,11 +39,12 @@ func (s *Servico) BuscarComDocumentos(ctx context.Context, tenant, cliente pgtyp
 	}
 	docs, err := s.documentosInteiros(ctx, b, ids)
 	if err != nil { // os acertos da busca continuam valendo sozinhos
-		slog.WarnContext(ctx, "conhecimento: ampliar documentos", "tenant_id", tenant.String(), "erro", err)
-		return res, nil
+		slog.WarnContext(ctx, "conhecimento: ampliar documentos", "tenant_id", b.tenant.String(), "erro", err)
+		return res
 	}
+	soQueCabem(res.Itens, docs, teto)
 	res.Itens = comDocumentos(res.Itens, docs)
-	return res, nil
+	return res
 }
 
 // documentosInteiros lê, com o mesmo filtro de acesso da busca, os trechos dos documentos pequenos, por nome da fonte.
@@ -63,4 +74,31 @@ func comDocumentos(itens []Trecho, docs map[string][]Trecho) []Trecho {
 		saida = append(saida, t)
 	}
 	return semRepetir(saida)
+}
+
+// soQueCabem tira de docs, na ordem dos acertos, o documento inteiro que levaria a soma acima do teto: o acerto da busca
+// nunca sai para um documento entrar.
+func soQueCabem(itens []Trecho, docs map[string][]Trecho, teto int) {
+	dosAcertos, soma := map[string]int{}, 0
+	for _, t := range itens {
+		n := utf8.RuneCountInString(t.Conteudo)
+		dosAcertos[t.Fonte] += n
+		soma += n
+	}
+	vistas := map[string]bool{}
+	for _, t := range itens {
+		if vistas[t.Fonte] {
+			continue
+		}
+		vistas[t.Fonte] = true
+		extra := -dosAcertos[t.Fonte]
+		for _, d := range docs[t.Fonte] {
+			extra += utf8.RuneCountInString(d.Conteudo)
+		}
+		if soma+extra > teto {
+			delete(docs, t.Fonte)
+		} else if len(docs[t.Fonte]) > 0 {
+			soma += extra
+		}
+	}
 }

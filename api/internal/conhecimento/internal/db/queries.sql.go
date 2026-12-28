@@ -161,8 +161,9 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
   AND (NOT $8::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $2))
+  AND ($9::uuid[] IS NULL OR f.id = ANY ($9::uuid[]))
 ORDER BY t.embedding <=> $1::text::vector
-LIMIT $9
+LIMIT $10
 `
 
 type BuscarTrechosParams struct {
@@ -174,6 +175,7 @@ type BuscarTrechosParams struct {
 	Direcao         bool
 	Areas           []string
 	SoCanal         bool
+	Fontes          []pgtype.UUID
 	K               int32
 }
 
@@ -184,6 +186,7 @@ type BuscarTrechosRow struct {
 	Nota      float32
 }
 
+// fontes: só essas (spec 103); nulo, todas.
 // so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 // Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 // Sem corte por limiar: o código corta e guarda a melhor nota.
@@ -197,6 +200,7 @@ func (q *Queries) BuscarTrechos(ctx context.Context, arg BuscarTrechosParams) ([
 		arg.Direcao,
 		arg.Areas,
 		arg.SoCanal,
+		arg.Fontes,
 		arg.K,
 	)
 	if err != nil {
@@ -289,7 +293,7 @@ func (q *Queries) BuscarTrechosLiteral(ctx context.Context, arg BuscarTrechosLit
 
 const buscarTrechosPorPalavra = `-- name: BuscarTrechosPorPalavra :many
 WITH consulta AS (
-    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($10::text),
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($11::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
@@ -310,9 +314,10 @@ WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
   AND ($6::boolean OR cardinality(f.areas) = 0 OR f.areas && $7::text[])
   AND (NOT $8::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $2))
+  AND ($9::uuid[] IS NULL OR f.id = ANY ($9::uuid[]))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
-LIMIT $9
+LIMIT $10
 `
 
 type BuscarTrechosPorPalavraParams struct {
@@ -324,6 +329,7 @@ type BuscarTrechosPorPalavraParams struct {
 	Direcao         bool
 	Areas           []string
 	SoCanal         bool
+	Fontes          []pgtype.UUID
 	K               int32
 	Pergunta        string
 }
@@ -348,6 +354,7 @@ func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechos
 		arg.Direcao,
 		arg.Areas,
 		arg.SoCanal,
+		arg.Fontes,
 		arg.K,
 		arg.Pergunta,
 	)
@@ -799,6 +806,45 @@ func (q *Queries) FontesDasTarefas(ctx context.Context, arg FontesDasTarefasPara
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const fontesInstitucionais = `-- name: FontesInstitucionais :many
+SELECT f.id FROM fontes_conhecimento f
+WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
+  AND f.cliente_id IS NULL AND f.processo_id IS NULL
+  AND f.nome NOT ILIKE 'E-mail %' AND f.texto NOT LIKE 'E-mail recebido em %'
+  AND NOT coalesce(starts_with(lower(f.nome), lower(left(f.nome_arquivo, 80)) || ' · '), false)
+  AND f.nome NOT ILIKE '%clickup%' AND coalesce(f.nome_arquivo, '') NOT ILIKE '%clickup%'
+  AND NOT EXISTS (SELECT 1 FROM trechos_conhecimento t
+      WHERE t.tenant_id = f.tenant_id AND t.fonte_id = f.id AND t.tarefa_id IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM importacoes_mapa m JOIN midias mi ON mi.tenant_id = m.tenant_id AND mi.id = m.id_interno
+      WHERE m.tenant_id = f.tenant_id AND m.fonte = 'clickup' AND m.tipo IN ('doc', 'pagina_doc') AND mi.nome_arquivo = f.nome_arquivo)
+`
+
+// Spec 103, item 2: material do escritório, sem cliente nem processo, que não é e-mail nem exportação do ClickUp. Na
+// dúvida, fora: a pergunta que não pediu dado de cliente não o leva ao modelo. Quem vê o quê continua nas buscas.
+// E-mail (cmd/nm/memoria_do_email.go): o prefixo do nome ou o começo do texto, que fica se a fonte for renomeada; o
+// anexo dele se chama "<arquivo, até 80> · <id do e-mail>".
+// ClickUp: o nome ou o arquivo o cita, algum trecho é de tarefa ou é página de Doc importada, que entra sem marca
+// nenhuma (leitura cruzada de importacoes_mapa e midias).
+func (q *Queries) FontesInstitucionais(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, fontesInstitucionais, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

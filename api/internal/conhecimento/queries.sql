@@ -127,7 +127,26 @@ WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fon
 -- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k.
 SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
 
+-- name: FontesInstitucionais :many
+-- Spec 103, item 2: material do escritório, sem cliente nem processo, que não é e-mail nem exportação do ClickUp. Na
+-- dúvida, fora: a pergunta que não pediu dado de cliente não o leva ao modelo. Quem vê o quê continua nas buscas.
+-- E-mail (cmd/nm/memoria_do_email.go): o prefixo do nome ou o começo do texto, que fica se a fonte for renomeada; o
+-- anexo dele se chama "<arquivo, até 80> · <id do e-mail>".
+-- ClickUp: o nome ou o arquivo o cita, algum trecho é de tarefa ou é página de Doc importada, que entra sem marca
+-- nenhuma (leitura cruzada de importacoes_mapa e midias).
+SELECT f.id FROM fontes_conhecimento f
+WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
+  AND f.cliente_id IS NULL AND f.processo_id IS NULL
+  AND f.nome NOT ILIKE 'E-mail %' AND f.texto NOT LIKE 'E-mail recebido em %'
+  AND NOT coalesce(starts_with(lower(f.nome), lower(left(f.nome_arquivo, 80)) || ' · '), false)
+  AND f.nome NOT ILIKE '%clickup%' AND coalesce(f.nome_arquivo, '') NOT ILIKE '%clickup%'
+  AND NOT EXISTS (SELECT 1 FROM trechos_conhecimento t
+      WHERE t.tenant_id = f.tenant_id AND t.fonte_id = f.id AND t.tarefa_id IS NOT NULL)
+  AND NOT EXISTS (SELECT 1 FROM importacoes_mapa m JOIN midias mi ON mi.tenant_id = m.tenant_id AND mi.id = m.id_interno
+      WHERE m.tenant_id = f.tenant_id AND m.fonte = 'clickup' AND m.tipo IN ('doc', 'pagina_doc') AND mi.nome_arquivo = f.nome_arquivo);
+
 -- name: BuscarTrechos :many
+-- fontes: só essas (spec 103); nulo, todas.
 -- so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 -- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 -- Sem corte por limiar: o código corta e guarda a melhor nota.
@@ -145,6 +164,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
+  AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -174,6 +194,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
+  AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
