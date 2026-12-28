@@ -25,11 +25,29 @@ describe("formatação das chaves", () => {
     expect(dataDaTroca("2026-10-28T17:05:00Z")).toBe("28/10/2026 14:05");
   });
 
-  it("422 e 503 viram a frase da spec", () => {
-    expect(erroAoSalvar(new ErroDaApi(422, undefined, "x"))).toContain("recusou a chave");
-    const semCredito = new ErroDaApi(422, "a conta do provedor está sem crédito", "x");
-    expect(erroAoSalvar(semCredito)).toContain("sem crédito");
-    expect(erroAoSalvar(semCredito)).not.toContain("recusou");
+  it.each([
+    ["o provedor recusou a chave", "O provedor recusou a chave"],
+    ["a conta do provedor está sem crédito", "A conta do provedor está sem crédito"],
+    [
+      "a chave não tem permissão para a base de conhecimento (Embeddings)",
+      "A chave não tem permissão para a base de conhecimento (Embeddings)",
+    ],
+    [
+      "o projeto da chave não tem acesso ao modelo gpt-6-luna",
+      "O projeto da chave não tem acesso ao modelo gpt-6-luna",
+    ],
+    [undefined, "O provedor recusou a chave"],
+    ["", "O provedor recusou a chave"],
+  ])("422 com title %j diz o motivo e que a anterior segue valendo", (titulo, motivo) => {
+    expect(erroAoSalvar(new ErroDaApi(422, titulo, "x"))).toBe(
+      `${motivo}. A chave anterior segue valendo.`,
+    );
+  });
+
+  it("503 e o resto não culpam a chave", () => {
     expect(erroAoSalvar(new ErroDaApi(503, undefined, "x"))).toContain("Não deu para testar agora");
+    expect(erroAoSalvar(new ErroDaApi(500, "falha interna", "x"))).toBe(
+      "Não foi possível salvar a chave. Tente de novo.",
+    );
   });
 });

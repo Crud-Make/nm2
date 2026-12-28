@@ -17277,7 +17277,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: O provedor recusou a chave ou a conta está sem crédito; a anterior segue valendo
+          description: A chave não serve; o title diz o motivo (recusada, sem crédito, sem permissão, projeto sem o modelo ou acesso bloqueado) e a anterior segue valendo
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }

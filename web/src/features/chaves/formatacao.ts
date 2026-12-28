@@ -44,14 +44,15 @@ export function dataDaTroca(iso: string): string {
   return formatoDaData.format(new Date(iso)).replace(",", "");
 }
 
-// a API usa 422 para os dois casos; só o title separa a chave recusada da conta sem crédito
-const semCredito = (erro: unknown) =>
-  erro instanceof ErroDaApi && erro.status === 422 && erro.titulo?.includes("sem crédito") === true;
+// no 422 o title da API diz por que a chave não serve (recusada, sem crédito, sem permissão, sem o modelo)
+function motivoDaRecusa(erro: unknown): string {
+  const titulo = erro instanceof ErroDaApi ? erro.titulo?.trim() : undefined;
+  if (!titulo) return "O provedor recusou a chave";
+  return titulo.charAt(0).toUpperCase() + titulo.slice(1);
+}
 
 export function erroAoSalvar(erro: unknown): string {
-  if (semCredito(erro))
-    return "A conta do provedor está sem crédito. A chave anterior segue valendo.";
-  if (ehStatus(erro, 422)) return "O provedor recusou a chave. A anterior segue valendo.";
+  if (ehStatus(erro, 422)) return `${motivoDaRecusa(erro)}. A chave anterior segue valendo.`;
   if (ehStatus(erro, 503)) return "Não deu para testar agora. Nada foi gravado; tente de novo.";
   return "Não foi possível salvar a chave. Tente de novo.";
 }

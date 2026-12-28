@@ -108,7 +108,7 @@ describe("TelaDeChaves", () => {
   });
 });
 
-describe("Conta do provedor sem crédito (spec 025, cenários 11 e 12)", () => {
+describe("Conta sem crédito e chave sem permissão (spec 025, cenários 11 e 12)", () => {
   it("conta sem crédito aparece na linha com o destaque de erro", async () => {
     servidor.use(
       ...criarHandlersDasChaves({
@@ -129,6 +129,17 @@ describe("Conta do provedor sem crédito (spec 025, cenários 11 e 12)", () => {
     fireEvent.click(linhaDa(MINUTONM).getByRole("button", { name: "Testar e salvar" }));
     expect((await linhaDa(MINUTONM).findByRole("alert")).textContent).toBe(
       "A conta do provedor está sem crédito. A chave anterior segue valendo.",
+    );
+  });
+
+  it("422 de chave sem permissão diz qual permissão falta", async () => {
+    servidor.use(...criarHandlersDasChaves());
+    montar();
+    await screen.findByText("Configurada");
+    fireEvent.change(campo(MINUTONM), { target: { value: "sem-permissao-1234" } });
+    fireEvent.click(linhaDa(MINUTONM).getByRole("button", { name: "Testar e salvar" }));
+    expect((await linhaDa(MINUTONM).findByRole("alert")).textContent).toBe(
+      "A chave não tem permissão para conversar (Responses). A chave anterior segue valendo.",
     );
   });
 });
