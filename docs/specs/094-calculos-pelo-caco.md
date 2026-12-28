@@ -174,7 +174,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - livramento vedado quando a tabela vedar (hediondo com morte, feminicídio de primário, comando de organização criminosa ultraviolenta, crimes do art. 2º da Lei 15.358);
     - término limitado a 40 anos de cumprimento (30 para fatos anteriores a 23/01/2020);
     - os benefícios são calculados sobre a pena total (Súmula 715).
-34. **Prescrição:** o exemplo do furto de criminal.md §8 dá prescrição retroativa consumada em 09/03/2024. A redução à metade não vale para crime com violência sexual contra a mulher com fato a partir de 04/07/2025 (Lei 15.160/2025).
+34. **Prescrição:** o exemplo do furto de criminal.md §8 dá prescrição retroativa consumada em 09/03/2024. A redução à metade não vale para crime com violência sexual contra a mulher com fato a partir de 04/07/2025 (Lei 15.160/2025). Crime sexual contra criança ou adolescente com fato desde 18/05/2012 (Lei 12.650/2012), e outro crime com violência com fato desde 09/07/2022 (Lei 14.344/2022), contam dos 18 anos da vítima, salvo ação já proposta (CP art. 111, V).
 
 ### Arquivos (PDF, Word, Excel)
 

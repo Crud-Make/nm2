@@ -56,6 +56,7 @@ type formulario struct {
 	TipoFato                   string          `json:"tipoFato"`
 	DataFato                   string          `json:"dataFato"`
 	AcrescimoContinuidade      string          `json:"acrescimoContinuidade"`
+	NaturezaContraMenor        string          `json:"naturezaContraMenor"`
 	DataNascimentoVitima       string          `json:"dataNascimentoVitima"`
 	DataPropositura            string          `json:"dataPropositura"`
 	DataNascimentoReu          string          `json:"dataNascimentoReu"`
