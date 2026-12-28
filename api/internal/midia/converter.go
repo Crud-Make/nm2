@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
 // tempoConversao cobre 15 min de gravação (spec 005, cenário 8) com folga.
@@ -32,8 +34,9 @@ var entradasVoz = []string{"video/webm", "video/mp4", "audio/ogg", "audio/wave",
 // ErrConversao é o ffmpeg que falhou ou estourou o tempo; a gravação não virou nota de voz.
 var ErrConversao = errors.New("conversão do áudio falhou")
 
-// converterVoz passa pelo ffmpeg com arquivos temporários: o mp4 do Safari tem o índice no fim e não lê por pipe.
-func converterVoz(ctx context.Context, canal string, entrada []byte) ([]byte, string, error) {
+// converterVoz dá ao ffmpeg o arquivo do disco (o mp4 do Safari tem o índice no fim e não lê por pipe) e devolve outro,
+// também no disco, que quem chama fecha.
+func (m *Modulo) converterVoz(ctx context.Context, tenant pgtype.UUID, canal string, entrada *Parcial) (*Parcial, string, error) {
 	saida, ok := saidaVoz[canal]
 	if !ok {
 		return nil, "", &RecusadaError{Motivo: fmt.Sprintf("canal %q não aceita voz", canal)}
@@ -43,30 +46,32 @@ func converterVoz(ctx context.Context, canal string, entrada []byte) ([]byte, st
 		return nil, "", fmt.Errorf("pasta temporária: %w", err)
 	}
 	defer os.RemoveAll(dir) //nolint:errcheck // limpeza do temporário; falhar não muda o resultado
-	de, para := filepath.Join(dir, "entrada"), filepath.Join(dir, "saida"+saida.ext)
-	if err := os.WriteFile(de, entrada, 0o600); err != nil {
-		return nil, "", fmt.Errorf("gravar entrada: %w", err)
-	}
+	para := filepath.Join(dir, "saida"+saida.ext)
 	ctx, cancelar := context.WithTimeout(ctx, tempoConversao)
 	defer cancelar()
-	args := append([]string{"-nostdin", "-v", "error", "-i", de, "-vn", "-map_metadata", "-1"}, saida.args...)
-	cmd := exec.CommandContext(ctx, "ffmpeg", append(args, para)...) //nolint:gosec // argumentos fixos; os caminhos são do temporário
+	args := append([]string{"-nostdin", "-v", "error", "-i", entrada.caminho(), "-vn", "-map_metadata", "-1"}, saida.args...)
+	cmd := exec.CommandContext(ctx, "ffmpeg", append(args, para)...) //nolint:gosec // argumentos fixos; os caminhos são nossos
 	var erros bytes.Buffer
 	cmd.Stderr = &erros
 	if err := cmd.Run(); err != nil {
 		return nil, "", fmt.Errorf("%w: %w: %.300s", ErrConversao, err, erros.String())
 	}
-	convertido, err := os.ReadFile(para) //nolint:gosec // caminho do temporário criado aqui
+	f, err := os.Open(para) //nolint:gosec // caminho do temporário criado aqui
 	if err != nil {
 		return nil, "", fmt.Errorf("ler saída: %w", err)
 	}
-	return convertido, saida.mime, nil
+	defer f.Close() //nolint:errcheck // só leitura
+	convertido, err := m.GravarParcial(tenant, f, MaximoUpload)
+	if errors.Is(err, ErrArquivoGrande) {
+		return nil, "", fmt.Errorf("%w: %w", ErrConversao, err)
+	}
+	return convertido, saida.mime, err
 }
 
 // ConverterVoz passa a gravação do navegador para m4a/aac, que toca em todo navegador (spec 041, item 12).
 // Roda fora de transação: o ffmpeg leva segundos e tem o próprio prazo (tempoConversao).
-func (m *Modulo) ConverterVoz(ctx context.Context, dados []byte) ([]byte, string, error) {
-	return converterVoz(ctx, CanalInstagram, dados)
+func (m *Modulo) ConverterVoz(ctx context.Context, tenant pgtype.UUID, gravacao *Parcial) (*Parcial, string, error) {
+	return m.converterVoz(ctx, tenant, CanalInstagram, gravacao)
 }
 
 // EhGravacao diz se o tipo detectado é um contêiner que o navegador grava (webm, mp4, ogg, wav, mp3).

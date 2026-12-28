@@ -2,42 +2,50 @@ package midia
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// Preparar lê o arquivo, descobre o tipo pelos bytes, converte a voz e valida contra o canal (spec 005, cenários 5 e 7).
-func (m *Modulo) Preparar(ctx context.Context, canal string, arquivo io.Reader, nome string, voz bool) (Pronta, error) {
-	dados, err := io.ReadAll(io.LimitReader(arquivo, MaximoUpload+1))
+// Preparar grava o arquivo no disco aos pedaços, descobre o tipo pelos bytes, converte a voz e valida contra o canal
+// (spec 005, cenários 5 e 7). Recusou, não sobra arquivo; aceitou, quem chama fecha o Pronta.Arquivo.
+func (m *Modulo) Preparar(ctx context.Context, tenant pgtype.UUID, canal string, arquivo io.Reader, nome string, voz bool) (Pronta, error) {
+	recebido, err := m.GravarParcial(tenant, arquivo, MaximoUpload)
+	if errors.Is(err, ErrArquivoGrande) {
+		return Pronta{}, &RecusadaError{Motivo: fmt.Sprintf("arquivo acima de %d MB", MaximoUpload/mb)}
+	}
 	if err != nil {
 		return Pronta{}, fmt.Errorf("ler arquivo: %w", err)
 	}
-	if len(dados) > MaximoUpload {
-		return Pronta{}, &RecusadaError{Motivo: fmt.Sprintf("arquivo acima de %d MB", MaximoUpload/mb)}
-	}
-	if len(dados) == 0 {
-		return Pronta{}, &RecusadaError{Motivo: "arquivo vazio"}
-	}
-	mime := detectar(dados, nome)
-	tipo := tipoDe(mime)
-	if voz {
-		if !slices.Contains(entradasVoz, mime) {
-			return Pronta{}, &RecusadaError{Motivo: "gravação de voz em formato desconhecido"}
-		}
-		if dados, mime, err = converterVoz(ctx, canal, dados); err != nil {
+	p := Pronta{Arquivo: recebido, Mime: recebido.Mime(nome)}
+	p.Tipo = tipoDe(p.Mime)
+	if voz && slices.Contains(entradasVoz, p.Mime) {
+		p.Tipo = TipoAudio
+		p.Arquivo, p.Mime, err = m.converterVoz(ctx, tenant, canal, recebido)
+		recebido.Fechar()
+		if err != nil {
 			return Pronta{}, err
 		}
-		tipo = TipoAudio
+	} else if voz {
+		err = &RecusadaError{Motivo: "gravação de voz em formato desconhecido"}
 	}
-	if err := Validar(canal, tipo, mime, int64(len(dados))); err != nil {
+	if p.Arquivo.Tamanho == 0 {
+		err = &RecusadaError{Motivo: "arquivo vazio"}
+	}
+	if err == nil {
+		err = Validar(canal, p.Tipo, p.Mime, p.Arquivo.Tamanho)
+	}
+	if err != nil {
+		p.Arquivo.Fechar()
 		return Pronta{}, err
 	}
-	p := Pronta{Dados: dados, Mime: mime, Tamanho: int64(len(dados)), Tipo: tipo}
-	if tipo == TipoDocumento {
+	if p.Tipo == TipoDocumento {
 		p.NomeArquivo = nomeSeguro(nome)
 	}
 	return p, nil

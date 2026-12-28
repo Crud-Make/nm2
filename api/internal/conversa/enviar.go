@@ -84,6 +84,9 @@ func (m *Modulo) gravarEnviando(ctx context.Context, c Resumo, p Pedido) (id pgt
 		id, err = m.inserirEnviando(ctx, tx, c, p)
 		return err
 	})
+	if err != nil && p.Midia != nil {
+		p.Midia.Arquivo.Desfazer()
+	}
 	return id, enviar, err
 }
 

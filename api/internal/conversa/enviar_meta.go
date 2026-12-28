@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/conversa/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 )
 
@@ -67,11 +68,17 @@ func (m *Modulo) chamarMeta(ctx context.Context, c Resumo, p Pedido, mensagemID 
 	envio := Envio{Para: c.ContatoIDExterno, Texto: p.Texto, CanalWhatsappID: c.CanalWhatsappID}
 	if p.Midia != nil {
 		envio.Arquivo = &Arquivo{
-			Dados: p.Midia.Dados, Mime: p.Midia.Mime, Tipo: p.Midia.Tipo, NomeArquivo: p.Midia.NomeArquivo,
+			Mime: p.Midia.Mime, Tipo: p.Midia.Tipo, NomeArquivo: p.Midia.NomeArquivo,
 			Legenda: p.Legenda, Voz: p.Voz,
 		}
 		if c.Canal == "instagram" { // Login do Instagram só aceita payload.url (messaging-api-enviar.md:290)
 			envio.Arquivo.URL = m.midias.URLPublica(p.TenantID, mensagemID)
+		} else {
+			dados, err := p.Midia.Arquivo.Ler(midia.MaximoUpload) // o tamanho já passou pelo limite do canal
+			if err != nil {
+				return "", fmt.Errorf("ler mídia do envio: %w", err)
+			}
+			envio.Arquivo.Dados = dados
 		}
 	}
 	if p.Template != nil {

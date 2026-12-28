@@ -3,6 +3,7 @@ package servidor
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"testing"
 
@@ -11,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -31,8 +33,14 @@ func (capasDoGate) ServirAvulsa(w http.ResponseWriter, _ *http.Request, _, _ pgt
 	sessao.Problema(w, http.StatusNotFound, "midia nao encontrada")
 }
 
-func (capasDoGate) ConverterVoz(context.Context, []byte) ([]byte, string, error) {
+func (capasDoGate) ConverterVoz(context.Context, pgtype.UUID, *midia.Parcial) (*midia.Parcial, string, error) {
 	return nil, "", errCapaDoGate
+}
+func (capasDoGate) GravarParcial(pgtype.UUID, io.Reader, int64) (*midia.Parcial, error) {
+	return nil, errCapaDoGate
+}
+func (capasDoGate) GuardarParcial(context.Context, pgx.Tx, pgtype.UUID, *midia.Parcial, string, string) (pgtype.UUID, error) {
+	return pgtype.UUID{}, errCapaDoGate
 }
 
 // Capa do chat (spec 041-B, itens 8 e 9), como o api/cmd/nm/rotas_chat.go; o grupo do B dá 404 antes de ler o corpo.

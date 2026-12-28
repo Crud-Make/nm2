@@ -1,13 +1,12 @@
 package midia
 
 import (
-	"bufio"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
+	"path"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -75,21 +74,19 @@ func (b *Baixador) baixar(ctx context.Context, tenant, mensagem pgtype.UUID, can
 		return err
 	}
 	defer corpo.Close() //nolint:errcheck // só leitura
-	leitor := bufio.NewReaderSize(io.LimitReader(corpo, MaximoUpload+1), 512)
-	cabeca, _ := leitor.Peek(512) // arquivo menor que 512 bytes volta inteiro, com io.EOF
-	g, err := b.m.arquivos.Gravar(tenant.String(), leitor)
+	p, err := b.m.arquivos.Gravar(tenant.String(), corpo, MaximoUpload)
+	if errors.Is(err, ErrArquivoGrande) {
+		return fmt.Errorf("%w: acima de %d MB", errDefinitivo, MaximoUpload/mb)
+	}
 	if err != nil {
 		return err
 	}
-	if g.Tamanho > MaximoUpload {
-		b.m.arquivos.Descartar(tenant.String(), g)
-		return fmt.Errorf("%w: acima de %d MB", errDefinitivo, MaximoUpload/mb)
-	}
-	if err := b.m.arquivos.Fixar(tenant.String(), g, md.ID.String()); err != nil {
+	defer p.Fechar()
+	if err := p.Fixar(path.Join(tenant.String(), md.ID.String())); err != nil {
 		return err
 	}
 	_, err = q.MarcarDisponivel(ctx, db.MarcarDisponivelParams{
-		Mime: mimeRecebido(cabeca, md.NomeArquivo.String, md.Mime), Tamanho: g.Tamanho, Sha256: g.Soma, TenantID: tenant, ID: md.ID,
+		Mime: mimeRecebido(p.cabeca(), md.NomeArquivo.String, md.Mime), Tamanho: p.Tamanho, Sha256: p.Soma, TenantID: tenant, ID: md.ID,
 	})
 	if err != nil {
 		return fmt.Errorf("marcar disponível: %w", err)

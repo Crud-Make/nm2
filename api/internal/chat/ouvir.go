@@ -10,8 +10,10 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/chat/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 )
 
 // Ouvido transcreve o áudio gravado na conversa com o agente (spec 063); o orquestrador cumpre, com o teto do mês.
@@ -31,7 +33,7 @@ type Cartao func(ctx context.Context, tx pgx.Tx, conversa, mensagem pgtype.UUID)
 // Memoria guarda na base de conhecimento o documento anexado na conversa com o agente e devolve o que o agente
 // responde; é opcional: quem cumpre o Ouvido pode cumprir também (o main junta os dois).
 type Memoria interface {
-	Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) (string, Cartao)
+	Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, arquivo *midia.Parcial) (string, Cartao)
 }
 
 // motivoDocumento marca a Escuta do documento guardado: o agente responde o texto fixo e não há evento de áudio.
@@ -53,10 +55,17 @@ func ouvirSeNovo(ctx context.Context, b Banco, ouvido Ouvido, quem sessao.Identi
 		return Escuta{}, fmt.Errorf("mensagem do idCliente: %w", err)
 	}
 	if m, ok := ouvido.(Memoria); ok && a.tipo == "arquivo" {
-		r, c := m.Guardar(ctx, quem, pr.pasta, a.nome, a.dados)
+		r, c := m.Guardar(ctx, quem, pr.pasta, a.nome, a.arquivo)
 		return Escuta{Resposta: r, Motivo: motivoDocumento, Cartao: c}, nil
 	}
-	e := ouvido.Ouvir(ctx, pr.p.TenantID, a.dados)
+	audio, err := a.arquivo.Ler(transcricao.AudioMaximo) // 10 min convertidos dão uns 5 MB: acima disso a duração informada não é a real
+	if errors.Is(err, midia.ErrArquivoGrande) {
+		return Escuta{}, &ErrRegra{"Áudio vai até 10 minutos"}
+	}
+	if err != nil {
+		return Escuta{}, fmt.Errorf("ler áudio: %w", err)
+	}
+	e := ouvido.Ouvir(ctx, pr.p.TenantID, audio)
 	pr.p.Texto = e.Texto
 	if utf8.RuneCountInString(e.Texto) > maxTextoAgente { // shortcut: corta a fala acima de 100000 caracteres (CHECK da 0201)
 		pr.p.Texto = string([]rune(e.Texto)[:maxTextoAgente])
