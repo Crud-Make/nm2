@@ -6580,20 +6580,28 @@ func (q *Queries) GravarRelatorioImportacao(ctx context.Context, arg GravarRelat
 }
 
 const gravarResumoPainel = `-- name: GravarResumoPainel :one
-INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por)
-SELECT v.tenant_id, v.id, $1::text, $2::uuid
+INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por, gerado_em, sem_privado)
+SELECT v.tenant_id, v.id, $1::text, $2::uuid, coalesce($3::timestamptz, now()), $4::boolean
 FROM visualizacoes v
-WHERE v.tenant_id = $3 AND v.id = $4
+WHERE v.tenant_id = $5 AND v.id = $6
   AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $2::uuid)
 ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
-    SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
+    SET texto = excluded.texto, gerado_em = excluded.gerado_em, gerado_por = excluded.gerado_por,
+        sem_privado = excluded.sem_privado
     WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
+       OR (excluded.sem_privado
+           AND (NOT paineis_resumos.sem_privado
+                OR EXISTS (SELECT 1 FROM espacos e
+                           WHERE e.tenant_id = paineis_resumos.tenant_id AND e.privado
+                             AND e.criado_em <= paineis_resumos.gerado_em AND e.atualizado_em >= paineis_resumos.gerado_em)))
 RETURNING texto, gerado_em
 `
 
 type GravarResumoPainelParams struct {
 	Texto          string
 	UsuarioID      pgtype.UUID
+	LidoEm         pgtype.Timestamptz
+	SemPrivado     bool
 	TenantID       pgtype.UUID
 	VisualizacaoID pgtype.UUID
 }
@@ -6605,11 +6613,15 @@ type GravarResumoPainelRow struct {
 
 // Grava ou substitui o resumo, só se o anterior tiver 5 min ou mais. Rodar depois da chamada à IA, fora de
 // transação. Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404) ou o
-// resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429).
+// resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429). O gerado sem os espaços privados não
+// espera o que a LerResumoPainel esconde da equipe. lido_em: quando os números foram lidos, para o espaço que virou
+// privado durante a chamada à IA contar como depois.
 func (q *Queries) GravarResumoPainel(ctx context.Context, arg GravarResumoPainelParams) (GravarResumoPainelRow, error) {
 	row := q.db.QueryRow(ctx, gravarResumoPainel,
 		arg.Texto,
 		arg.UsuarioID,
+		arg.LidoEm,
+		arg.SemPrivado,
 		arg.TenantID,
 		arg.VisualizacaoID,
 	)
@@ -8095,12 +8107,17 @@ FROM paineis_resumos r
 JOIN visualizacoes v ON v.tenant_id = r.tenant_id AND v.id = r.visualizacao_id
 WHERE r.tenant_id = $1 AND r.visualizacao_id = $2
   AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $3)
+  AND (NOT $4::boolean
+       OR (r.sem_privado AND NOT EXISTS (SELECT 1 FROM espacos e
+                                         WHERE e.tenant_id = r.tenant_id AND e.privado
+                                           AND e.criado_em <= r.gerado_em AND e.atualizado_em >= r.gerado_em)))
 `
 
 type LerResumoPainelParams struct {
 	TenantID       pgtype.UUID
 	VisualizacaoID pgtype.UUID
 	UsuarioID      pgtype.UUID
+	SoSemPrivado   bool
 }
 
 type LerResumoPainelRow struct {
@@ -8116,8 +8133,15 @@ type LerResumoPainelRow struct {
 // adianta o 429 antes de chamar a IA e diz quando libera.
 // Sem linha: o painel não tem resumo (204), não existe, é de outro tenant ou é privado de outra pessoa (o back sabe
 // qual pela BuscarVisualizacao). liberado_em: a partir de quando dá para gerar de novo.
+// so_sem_privado (painel do escritório lido por quem não é gestor nem admin): só o gerado sem os espaços privados, e
+// nenhum espaço que já existia mudou para privado depois dele.
 func (q *Queries) LerResumoPainel(ctx context.Context, arg LerResumoPainelParams) (LerResumoPainelRow, error) {
-	row := q.db.QueryRow(ctx, lerResumoPainel, arg.TenantID, arg.VisualizacaoID, arg.UsuarioID)
+	row := q.db.QueryRow(ctx, lerResumoPainel,
+		arg.TenantID,
+		arg.VisualizacaoID,
+		arg.UsuarioID,
+		arg.SoSemPrivado,
+	)
 	var i LerResumoPainelRow
 	err := row.Scan(
 		&i.Texto,
@@ -12110,6 +12134,43 @@ func (q *Queries) TarefasDosAlvos(ctx context.Context, arg TarefasDosAlvosParams
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const tarefasOcultas = `-- name: TarefasOcultas :many
+SELECT t.id FROM tarefas t
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[]) AND e.privado
+  AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3)
+`
+
+type TarefasOcultasParams struct {
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Das tarefas dadas, as de espaço privado de que a pessoa não é membro (a regra da AcessoDaTarefa, em lote); gestor e
+// admin nem perguntam (decidido no Go).
+func (q *Queries) TarefasOcultas(ctx context.Context, arg TarefasOcultasParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tarefasOcultas, arg.TenantID, arg.Ids, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err

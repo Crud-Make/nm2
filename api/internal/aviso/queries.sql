@@ -77,3 +77,13 @@ UPDATE avisos a SET status = 'resolvido', resolvido_em = now()
 FROM (SELECT unnest(@tenant_ids::uuid[]) AS tenant_id, unnest(@ref_ids::uuid[]) AS ref_id, unnest(@titulos::text[]) AS titulo) n
 WHERE a.tenant_id = n.tenant_id AND a.ref_id = n.ref_id AND a.tipo = @tipo AND a.status = 'aberto' AND a.titulo <> n.titulo
 RETURNING a.tenant_id, a.id, a.resolvido_em;
+
+-- name: TarefasVisiveis :many
+-- Espaço privado (055-A1): das tarefas dadas, as que existem e a pessoa vê (sem lista, de espaço aberto ou de que ela é
+-- membro); gestor e admin nem perguntam (decidido no Go).
+SELECT t.id FROM tarefas t
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[])
+  AND (e.privado IS NOT TRUE OR EXISTS (SELECT 1 FROM espacos_membros m
+      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id));

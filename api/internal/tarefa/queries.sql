@@ -738,6 +738,16 @@ FROM (SELECT EXISTS (
 -- tarefa travada).
 SELECT * FROM tarefas WHERE tenant_id = @tenant_id AND id = @id FOR UPDATE;
 
+-- name: TarefasOcultas :many
+-- Das tarefas dadas, as de espaço privado de que a pessoa não é membro (a regra da AcessoDaTarefa, em lote); gestor e
+-- admin nem perguntam (decidido no Go).
+SELECT t.id FROM tarefas t
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[]) AND e.privado
+  AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id);
+
 -- name: AcessoDaTarefa :one
 -- Espaço privado (055-A1): 404 para quem não é membro, admin ou gestor (decidido no Go). Tarefa sem lista não tem
 -- espaço (espaco_privado falso).
@@ -1758,24 +1768,38 @@ SELECT * FROM visualizacoes WHERE tenant_id = @tenant_id AND criada_por = @usuar
 -- name: LerResumoPainel :one
 -- Sem linha: o painel não tem resumo (204), não existe, é de outro tenant ou é privado de outra pessoa (o back sabe
 -- qual pela BuscarVisualizacao). liberado_em: a partir de quando dá para gerar de novo.
+-- so_sem_privado (painel do escritório lido por quem não é gestor nem admin): só o gerado sem os espaços privados, e
+-- nenhum espaço que já existia mudou para privado depois dele.
 SELECT r.texto, r.gerado_em, r.gerado_por, (r.gerado_em + interval '5 minutes')::timestamptz AS liberado_em
 FROM paineis_resumos r
 JOIN visualizacoes v ON v.tenant_id = r.tenant_id AND v.id = r.visualizacao_id
 WHERE r.tenant_id = @tenant_id AND r.visualizacao_id = @visualizacao_id
-  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id);
+  AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id)
+  AND (NOT @so_sem_privado::boolean
+       OR (r.sem_privado AND NOT EXISTS (SELECT 1 FROM espacos e
+                                         WHERE e.tenant_id = r.tenant_id AND e.privado
+                                           AND e.criado_em <= r.gerado_em AND e.atualizado_em >= r.gerado_em)));
 
 -- name: GravarResumoPainel :one
 -- Grava ou substitui o resumo, só se o anterior tiver 5 min ou mais. Rodar depois da chamada à IA, fora de
 -- transação. Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404) ou o
--- resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429).
-INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por)
-SELECT v.tenant_id, v.id, @texto::text, @usuario_id::uuid
+-- resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429). O gerado sem os espaços privados não
+-- espera o que a LerResumoPainel esconde da equipe. lido_em: quando os números foram lidos, para o espaço que virou
+-- privado durante a chamada à IA contar como depois.
+INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por, gerado_em, sem_privado)
+SELECT v.tenant_id, v.id, @texto::text, @usuario_id::uuid, coalesce(sqlc.narg(lido_em)::timestamptz, now()), @sem_privado::boolean
 FROM visualizacoes v
 WHERE v.tenant_id = @tenant_id AND v.id = @visualizacao_id
   AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = @usuario_id::uuid)
 ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
-    SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
+    SET texto = excluded.texto, gerado_em = excluded.gerado_em, gerado_por = excluded.gerado_por,
+        sem_privado = excluded.sem_privado
     WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
+       OR (excluded.sem_privado
+           AND (NOT paineis_resumos.sem_privado
+                OR EXISTS (SELECT 1 FROM espacos e
+                           WHERE e.tenant_id = paineis_resumos.tenant_id AND e.privado
+                             AND e.criado_em <= paineis_resumos.gerado_em AND e.atualizado_em >= paineis_resumos.gerado_em)))
 RETURNING texto, gerado_em;
 
 -- name: ApagarResumoPainel :exec

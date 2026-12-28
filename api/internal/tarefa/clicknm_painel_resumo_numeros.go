@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
@@ -43,6 +44,7 @@ type numerosPainel struct {
 	CargasPessoas  map[string]cargaPessoas  `json:"cargasPessoas"`
 	Atrasadas      int64                    `json:"atrasadas"`
 	NomesAtrasadas []string                 `json:"nomesAtrasadas"`
+	lidoEm         pgtype.Timestamptz       // a hora do banco em que os números foram lidos
 }
 
 // cardAtrasadas é a lista das atrasadas mais antigas, só para os nomes e o total.
@@ -69,6 +71,9 @@ func numerosDoPainel(ctx context.Context, b Transacional, quem sessao.Identidade
 	err := pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		if err := prepararLeitura(ctx, tx); err != nil {
 			return err
+		}
+		if err := tx.QueryRow(ctx, "SELECT now()").Scan(&n.lidoEm); err != nil {
+			return fmt.Errorf("hora da leitura: %w", err)
 		}
 		consultar := func(c CardPainel) (DadosCard, error) {
 			return ConsultarCardNaTx(ctx, tx, quem, PedidoCard{No: donoDaLinha(v), FiltroGlobal: cfg.FiltroGlobal, Card: c,
