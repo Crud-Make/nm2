@@ -35,10 +35,11 @@
 4. **Rodar completa.** Dado `completa: true` ao rodar de novo, então relê tudo (serve quando entrou gente nova na equipe).
 5. **Falha não some.** Dada a rodada concluída com falha de espaço, pasta, lista, tarefa ou ligação, então o marco do
    incremental não avança: a próxima relê desde o marco anterior (ou tudo, se não havia).
-6. **Permissão nunca abre.** O espaço importado nasce **privado** no NM, com os membros que o ClickUp devolve para ele; espaço
-   público no ClickUp entra com os membros do workspace. Só quem tem o mesmo e-mail na equipe vira membro (gestor e
-   administrador veem todos, como na 055). Rodar de novo nunca torna público um espaço; espaço que ficou privado no ClickUp volta a
-   ser privado; espaço que o gestor abriu no NM e segue público no ClickUp continua aberto. Os membros seguem o ClickUp.
+6. **Permissão nunca abre.** O espaço importado nasce **privado** no NM, com os membros que o ClickUp devolve para ele; no
+   espaço público somam-se os membros do workspace, **menos os convidados** (papel 4: no ClickUp eles só veem o que foi compartilhado
+   com eles, developer.clickup.com/docs/faq). Só quem tem o mesmo e-mail na equipe vira membro (gestor e administrador veem todos, como
+   na 055). Rodar de novo nunca torna público um espaço; o que ficou privado no ClickUp volta a ser privado; o que o gestor abriu no NM e
+   segue público no ClickUp continua aberto. Quem o importador pôs e perdeu o acesso no ClickUp sai; quem o gestor pôs à mão fica.
 7. **Datas originais.** A tarefa importada tem `criada_em` do ClickUp; a importada antes disto é corrigida ao ser relida.
 8. **Repetir não duplica.** A mesma importação rodada duas vezes, ou outra importação do mesmo espaço, mantém as contagens.
 
@@ -49,6 +50,8 @@
 - O histórico de mudança de status não vem na API sem o recurso "Total time in Status" ligado no workspace.
 - Arquivados e apagados no ClickUp não entram; apagar no ClickUp não apaga no NM. Automações e painéis não entram.
 - Pessoa sem conta no NM fica de fora de responsáveis; o nome dela segue no comentário e no relatório.
+
+- Convidado do ClickUp com acesso só a uma lista ou tarefa não ganha o espaço: o gestor o adiciona nos membros, se for o caso.
 
 ## Agente integrado
 
