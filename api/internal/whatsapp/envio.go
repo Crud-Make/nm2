@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"mime/multipart"
@@ -22,19 +23,19 @@ const GraphURL = "https://graph.facebook.com/v26.0"
 // tiposDaMeta traduz o tipo da mídia para o type do envio (send-messages).
 var tiposDaMeta = map[string]string{"imagem": "image", "video": "video", "audio": "audio", "documento": "document"}
 
-// Enviar manda a mensagem; o erro 190 da Meta marca o canal como caído (spec 007).
+// Enviar manda a mensagem pelo número da conversa; o erro 190 da Meta marca esse número como caído (spec 007).
 func (e *Envio) Enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
-	id, err := e.enviar(ctx, tenantID, envio)
-	e.anotarQueda(ctx, tenantID, err)
-	return id, err
-}
-
-// enviar manda texto, mídia ou template ao wa_id pelo número da conversa (POST /{phone-number-id}/messages).
-func (e *Envio) enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa.Envio) (string, error) {
 	canal, err := e.canalDoNumero(ctx, tenantID, envio.CanalWhatsappID)
 	if err != nil {
 		return "", err
 	}
+	id, err := e.enviar(ctx, canal, envio)
+	e.anotarQueda(ctx, tenantID, canal.id, err)
+	return id, err
+}
+
+// enviar manda texto, mídia ou template ao wa_id (POST /{phone-number-id}/messages).
+func (e *Envio) enviar(ctx context.Context, canal canalEnvio, envio conversa.Envio) (string, error) {
 	corpo := map[string]any{"messaging_product": "whatsapp", "recipient_type": "individual", "to": envio.Para}
 	switch {
 	case envio.Template != nil:
@@ -54,10 +55,13 @@ func (e *Envio) enviar(ctx context.Context, tenantID pgtype.UUID, envio conversa
 		} `json:"messages"`
 	}
 	if err := e.postarJSON(ctx, canal, "/messages", corpo, &resp); err != nil {
+		if _, recusou := errors.AsType[*meta.ErroEnvio](err); !recusou {
+			err = fmt.Errorf("%w: %w", conversa.ErrSemConfirmacao, err)
+		}
 		return "", err
 	}
 	if len(resp.Messages) == 0 || resp.Messages[0].ID == "" {
-		return "", fmt.Errorf("whatsapp: resposta de envio sem id")
+		return "", fmt.Errorf("whatsapp: resposta de envio sem id: %w", conversa.ErrSemConfirmacao)
 	}
 	return resp.Messages[0].ID, nil
 }
@@ -70,7 +74,7 @@ func (e *Envio) anexar(ctx context.Context, c canalEnvio, a *conversa.Arquivo, c
 	}
 	id, err := e.subir(ctx, c, a)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", conversa.ErrNaoSaiu, err)
 	}
 	objeto := map[string]any{"id": id}
 	switch {

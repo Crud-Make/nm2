@@ -26,7 +26,7 @@ func (e *Envio) Situacao(ctx context.Context, tenantID pgtype.UUID) (meta.Situac
 	}
 	numero := c.NumeroExibido.String
 	if numero == "" && c.TemToken {
-		numero = e.preencherNumero(ctx, tenantID)
+		numero = e.preencherNumero(ctx, tenantID, c.ID)
 	}
 	if numero == "" {
 		numero = c.PhoneNumberID
@@ -38,10 +38,10 @@ func (e *Envio) Situacao(ctx context.Context, tenantID pgtype.UUID) (meta.Situac
 }
 
 // preencherNumero pergunta à Meta o número como a pessoa lê, uma vez, e guarda; falhar só deixa o id no cartão.
-func (e *Envio) preencherNumero(ctx context.Context, tenantID pgtype.UUID) string {
+func (e *Envio) preencherNumero(ctx context.Context, tenantID, canalID pgtype.UUID) string {
 	ctx, cancelar := context.WithTimeout(ctx, prazoDoNome)
 	defer cancelar()
-	c, err := e.canal(ctx, tenantID)
+	c, err := e.canalDoNumero(ctx, tenantID, canalID)
 	if err != nil {
 		return ""
 	}
@@ -78,14 +78,14 @@ func (e *Envio) TrocarToken(ctx context.Context, tenantID pgtype.UUID, token str
 	return e.GravarToken(ctx, tenantID, c.PhoneNumberID, token)
 }
 
-// anotarQueda grava caiu_em quando a Meta recusou o envio por token vencido (erro 190) e abre o aviso na Central.
-func (e *Envio) anotarQueda(ctx context.Context, tenantID pgtype.UUID, errEnvio error) {
+// anotarQueda grava caiu_em no número cujo token a Meta recusou por vencido (erro 190) e abre o aviso dele na Central.
+func (e *Envio) anotarQueda(ctx context.Context, tenantID, canalID pgtype.UUID, errEnvio error) {
 	if !meta.AcessoVencido(errEnvio) {
 		return
 	}
 	var n int
 	err := pgx.BeginFunc(ctx, e.pool, func(tx pgx.Tx) error {
-		ids, err := db.New(tx).MarcarCaiu(ctx, tenantID)
+		ids, err := db.New(tx).MarcarCaiu(ctx, db.MarcarCaiuParams{TenantID: tenantID, ID: canalID})
 		if err != nil {
 			return fmt.Errorf("marcar queda: %w", err)
 		}

@@ -24,8 +24,9 @@ const (
 )
 
 type contaWaba struct {
-	wabaID string
-	token  string
+	canalID pgtype.UUID // o número dono do token
+	wabaID  string
+	token   string
 }
 
 // conta lê a conta (waba) e o token do escritório; sem token, meta.ErrSemCredencial.
@@ -41,10 +42,10 @@ func (e *Envio) conta(ctx context.Context, tenantID pgtype.UUID) (contaWaba, err
 	if err != nil {
 		return contaWaba{}, fmt.Errorf("token do whatsapp: %w", err)
 	}
-	return contaWaba{wabaID: c.WabaID, token: string(token)}, nil
+	return contaWaba{canalID: c.ID, wabaID: c.WabaID, token: string(token)}, nil
 }
 
-// graph faz uma chamada à Graph API na conta; o erro 190 marca o canal como caído (spec 007).
+// graph faz uma chamada à Graph API na conta; o erro 190 marca como caído o número do token (spec 007).
 func (e *Envio) graph(ctx context.Context, tenantID pgtype.UUID, c contaWaba, metodo, caminho string, consulta url.Values, corpo, saida any) error {
 	var leitor *bytes.Reader
 	if corpo != nil {
@@ -73,7 +74,7 @@ func (e *Envio) graph(ctx context.Context, tenantID pgtype.UUID, c contaWaba, me
 	}
 	meta.Bearer(req, c.token)
 	err = meta.Chamar(e.http, req, saida)
-	e.anotarQueda(ctx, tenantID, err)
+	e.anotarQueda(ctx, tenantID, c.canalID, err)
 	if err != nil {
 		return fmt.Errorf("whatsapp templates %s: %w", metodo, err)
 	}

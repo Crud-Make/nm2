@@ -63,10 +63,13 @@ func (q *Queries) CadastrarCanal(ctx context.Context, arg CadastrarCanalParams) 
 }
 
 const canaisComToken = `-- name: CanaisComToken :many
-SELECT DISTINCT ON (tenant_id) tenant_id, waba_id
-FROM canais_whatsapp
-WHERE token_cifrado IS NOT NULL AND caiu_em IS NULL
-ORDER BY tenant_id, criado_em, id
+SELECT c.tenant_id, c.waba_id
+FROM (SELECT DISTINCT ON (tenant_id) tenant_id, waba_id, caiu_em
+      FROM canais_whatsapp
+      WHERE token_cifrado IS NOT NULL
+      ORDER BY tenant_id, criado_em, id) c
+WHERE c.caiu_em IS NULL
+ORDER BY c.tenant_id
 `
 
 type CanaisComTokenRow struct {
@@ -74,7 +77,7 @@ type CanaisComTokenRow struct {
 	WabaID   string
 }
 
-// Uma conta (waba) por escritório com token, para o job de 30 min.
+// Uma conta (waba) por escritório com token, para o job de 30 min: a mesma do CanalDeTemplates, se o número não caiu.
 func (q *Queries) CanaisComToken(ctx context.Context) ([]CanaisComTokenRow, error) {
 	rows, err := q.db.Query(ctx, canaisComToken)
 	if err != nil {
@@ -96,7 +99,7 @@ func (q *Queries) CanaisComToken(ctx context.Context) ([]CanaisComTokenRow, erro
 }
 
 const canalDeEnvio = `-- name: CanalDeEnvio :one
-SELECT phone_number_id, token_cifrado
+SELECT id, phone_number_id, token_cifrado
 FROM canais_whatsapp
 WHERE tenant_id = $1 AND ($2::uuid IS NULL OR id = $2)
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
@@ -109,6 +112,7 @@ type CanalDeEnvioParams struct {
 }
 
 type CanalDeEnvioRow struct {
+	ID            pgtype.UUID
 	PhoneNumberID string
 	TokenCifrado  []byte
 }
@@ -117,12 +121,12 @@ type CanalDeEnvioRow struct {
 func (q *Queries) CanalDeEnvio(ctx context.Context, arg CanalDeEnvioParams) (CanalDeEnvioRow, error) {
 	row := q.db.QueryRow(ctx, canalDeEnvio, arg.TenantID, arg.CanalID)
 	var i CanalDeEnvioRow
-	err := row.Scan(&i.PhoneNumberID, &i.TokenCifrado)
+	err := row.Scan(&i.ID, &i.PhoneNumberID, &i.TokenCifrado)
 	return i, err
 }
 
 const canalDeTemplates = `-- name: CanalDeTemplates :one
-SELECT waba_id, token_cifrado
+SELECT id, waba_id, token_cifrado
 FROM canais_whatsapp
 WHERE tenant_id = $1
 ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
@@ -130,6 +134,7 @@ LIMIT 1
 `
 
 type CanalDeTemplatesRow struct {
+	ID           pgtype.UUID
 	WabaID       string
 	TokenCifrado []byte
 }
@@ -138,7 +143,7 @@ type CanalDeTemplatesRow struct {
 func (q *Queries) CanalDeTemplates(ctx context.Context, tenantID pgtype.UUID) (CanalDeTemplatesRow, error) {
 	row := q.db.QueryRow(ctx, canalDeTemplates, tenantID)
 	var i CanalDeTemplatesRow
-	err := row.Scan(&i.WabaID, &i.TokenCifrado)
+	err := row.Scan(&i.ID, &i.WabaID, &i.TokenCifrado)
 	return i, err
 }
 
@@ -419,13 +424,18 @@ func (q *Queries) ListarTemplates(ctx context.Context, tenantID pgtype.UUID) ([]
 
 const marcarCaiu = `-- name: MarcarCaiu :many
 UPDATE canais_whatsapp SET caiu_em = now()
-WHERE tenant_id = $1 AND caiu_em IS NULL
+WHERE tenant_id = $1 AND id = $2 AND caiu_em IS NULL
 RETURNING id
 `
 
-// Só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
-func (q *Queries) MarcarCaiu(ctx context.Context, tenantID pgtype.UUID) ([]pgtype.UUID, error) {
-	rows, err := q.db.Query(ctx, marcarCaiu, tenantID)
+type MarcarCaiuParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+// Só o número do token recusado, e só a primeira queda conta: o erro 190 repete a cada envio até o token ser trocado.
+func (q *Queries) MarcarCaiu(ctx context.Context, arg MarcarCaiuParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, marcarCaiu, arg.TenantID, arg.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -459,14 +469,15 @@ func (q *Queries) PorEmQuarentena(ctx context.Context, arg PorEmQuarentenaParams
 }
 
 const situacaoCanal = `-- name: SituacaoCanal :one
-SELECT phone_number_id, numero_exibido, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
+SELECT id, phone_number_id, numero_exibido, (token_cifrado IS NOT NULL)::boolean AS tem_token, token_gravado_em, caiu_em
 FROM canais_whatsapp
 WHERE tenant_id = $1
-ORDER BY (token_cifrado IS NOT NULL) DESC, criado_em, id
+ORDER BY (token_cifrado IS NOT NULL) DESC, (caiu_em IS NOT NULL) DESC, criado_em, id
 LIMIT 1
 `
 
 type SituacaoCanalRow struct {
+	ID             pgtype.UUID
 	PhoneNumberID  string
 	NumeroExibido  pgtype.Text
 	TemToken       bool
@@ -474,11 +485,12 @@ type SituacaoCanalRow struct {
 	CaiuEm         pgtype.Timestamptz
 }
 
-// Hoje a conversa não diz a conta: com mais de uma no escritório, vale a mais antiga.
+// O cartão é um só: com mais de um número, vale o que caiu, que é o do token a trocar; senão, o mais antigo.
 func (q *Queries) SituacaoCanal(ctx context.Context, tenantID pgtype.UUID) (SituacaoCanalRow, error) {
 	row := q.db.QueryRow(ctx, situacaoCanal, tenantID)
 	var i SituacaoCanalRow
 	err := row.Scan(
+		&i.ID,
 		&i.PhoneNumberID,
 		&i.NumeroExibido,
 		&i.TemToken,

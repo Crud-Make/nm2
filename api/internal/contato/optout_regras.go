@@ -64,6 +64,10 @@ var regras = []regra{
 	{re: re(`\bcancelar?\s+(?:a\s+)?(?:inscricao|assinatura)\b`)},
 	{re: re(`\b(?:me\s+)?descadastr\w*\b`)},
 	{re: re(`\bdescadastro\b`)},
+	// o rótulo do botão de parar o marketing: só a mensagem inteira, para não pegar frase sobre a promoção de alguém
+	{re: re(`^par(?:ar|e|em)\s+(?:(?:com\s+)?as\s+)?(?:mensagens\s+(?:de\s+)?)?` +
+		`(?:promocao|promocoes|promocionais|ofertas|publicidade|propagandas?|marketing)[\s.!]*$`)},
+	{re: re(`^(?:stop\s+promotions|detener\s+(?:las\s+)?promociones)[\s.!]*$`)},
 	// espanhol
 	{re: re(`\bno\s+(?:quiero|deseo)\s+(?:mas\s+)?(?:` + verbosDeComunicacao + `)\b`), barra: casa(objetoDocumentoEs)},
 	{re: re(`\bno\s+quiero\s+recibir\s+mas\b`)},
