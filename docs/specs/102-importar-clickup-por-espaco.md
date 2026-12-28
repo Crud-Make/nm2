@@ -26,7 +26,8 @@
 1. **Escolher espaços.** Dado o token conferido e o workspace, quando a pessoa pede, então vê os espaços do ClickUp e escolhe
    um ou mais. Criar com `espacoIds` importa só esses; ausente ou vazio importa todos. Id que o token não vê: 422.
 2. **Só o escolhido.** Dada a importação com espaços escolhidos, então nenhum outro espaço, pasta, lista ou tarefa entra; a
-   fase de metas é pulada (as metas são do workspace) e o tempo lançado em tarefa de fora é ignorado, sem virar falha.
+   fase de metas é pulada (as metas são do workspace) e o tempo lançado em tarefa de fora é ignorado, sem virar falha. O Doc de
+   outro espaço, ou solto no workspace, também é ignorado: nem falha, nem bloqueio, nem contagem.
 3. **Incremental.** Dada a importação concluída que roda de novo, então as fases de tarefas, ligações e comentários pedem ao
    ClickUp só as tarefas atualizadas desde o começo da última rodada concluída (`date_updated_gt`, com 1 h de folga). A
    estrutura e os campos são sempre relidos. Tarefa que não mudou no ClickUp não é regravada: o que a equipe editou nela no NM fica.
@@ -53,6 +54,11 @@
    ClickUp não é atualizado e vira pendência ("ficou privado"). Lista com item bloqueado é lida inteira na próxima rodada.
    Espaço privado só entra se todo gestor e administrador ativo do NM é membro dele no ClickUp, porque gestor vê todos os espaços; senão,
    bloqueado. Nome de item bloqueado não aparece: só o tipo, onde está, o motivo e o link do ClickUp.
+   **Docs (spec 100, parte B)** seguem a mesma regra pelo lugar deles, conferido em toda rodada antes de ler as páginas: a tarefa, a lista, a
+   pasta e o espaço que estão acima. Lugar privado, sem resposta clara ou que ficou privado depois = bloqueio do tipo `doc`, e as páginas não são
+   lidas. Esse bloqueio não segura o marco, porque os Docs são relidos em toda rodada. Se o ClickUp não disser em que espaço o Doc está, o
+   bloqueio aparece mesmo com espaço escolhido, sem dizer o espaço. O Doc solto no workspace não tem lugar para conferir: não é lido nem
+   guardado, só conta em `docsSemCliente`.
 10. **Conflito não sobrescreve.** A cada gravação guarda-se o resumo de cada campo como veio do ClickUp e como ficou no NM. Ao reler:
     só o ClickUp mudou = atualiza; só o NM mudou = fica o NM; os dois mudaram = conflito: **nada** da tarefa é gravado, e o conflito mostra os
     campos com o valor de cada lado. Apagar a tarefa no NM conta como mudança no NM. Comentário novo entra sempre; o editado no NM não é
@@ -73,7 +79,11 @@
   100 por minuto do ClickUp, 500 tarefas levam uns 17 min.
 - Nome de espaço, pasta e lista mudado no NM volta ao do ClickUp na rodada seguinte.
 - O histórico de mudança de status não vem na API sem o recurso "Total time in Status" ligado no workspace.
-- Arquivados e apagados no ClickUp não entram; apagar no ClickUp não apaga no NM. Automações e painéis não entram.
+- Arquivados e apagados no ClickUp não entram, menos o Doc arquivado (spec 100); apagar no ClickUp não apaga no NM. Automações e painéis não entram.
+- **O Doc que é privado sozinho, dentro de um lugar aberto, entra.** A API pública não diz que ele é privado: a consulta de privacidade não
+  aceita Doc e o Doc só traz `public`, que é estar publicado na web (`UserAclObjectType` e `PublicDocsDocCoreDto` em
+  developer.clickup.com/openapi/ClickUp_PUBLIC_API_V3.yaml, lida em 28/12/2026). Só não vem o que a pessoa do token não abre. Antes de abrir o
+  espaço no NM, mova esse Doc para uma lista ou pasta privada no ClickUp; com o espaço fechado no NM, nenhum Doc é guardado.
 - Pessoa sem conta no NM fica de fora de responsáveis; o nome dela segue no comentário e no relatório.
 
 - Convidado do ClickUp com acesso só a uma lista ou tarefa não ganha o espaço: o gestor o adiciona nos membros, se for o caso.

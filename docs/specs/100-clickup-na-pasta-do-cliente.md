@@ -92,14 +92,15 @@
 
 9. Lê os Docs do workspace pela API v3 do ClickUp: `GET /api/v3/workspaces/{id}/docs` e as páginas de cada Doc, com o
    conteúdo em markdown. O endereço e a forma da resposta saem da documentação oficial em developer.clickup.com,
-   consultada antes de escrever.
+   consultada antes de escrever. Só são lidas as páginas do Doc cujo lugar no ClickUp pode entrar (spec 102, cenários 2 e 9).
 10. Cada página vira um arquivo `.md` (`text/plain`) com o nome original `<Doc> · <página>`, guardado em `midias` e no
-    mapa (tipos novos `doc` e `pagina_doc`, para não duplicar).
+    mapa (tipos novos `doc` e `pagina_doc`, para não duplicar). Página sem texto não vira arquivo.
 11. **Destino de cada página:**
     - Doc cujo pai (lista, pasta ou tarefa) pertence a um único cliente ligado: a página vai para `anexos_cliente`
       daquele cliente.
-    - Doc de espaço ou workspace, ou de lista sem cliente: fica guardado e entra no relatório como "doc sem cliente".
-      Não vai para pasta nenhuma.
+    - Doc de espaço, ou de lista sem cliente: fica guardado e entra no relatório como "doc sem cliente". Não vai para
+      pasta nenhuma, até o lugar dele ganhar um cliente só: aí a rodada seguinte o leva.
+    - Doc solto no workspace: não há como saber se é privado. Não é lido nem guardado, só conta como "doc sem cliente".
     - A memória do Caco só recebe a página com `indexarNoCaco = true`: com cliente, na memória do cliente; sem cliente,
       como material interno.
 12. Uma página que muda no ClickUp é atualizada na próxima rodada pelo mapa: o mesmo id externo sobrescreve, sem
@@ -132,8 +133,9 @@ espaço. Por isso (padrão proposto em 28/12/2026):
 - A tarefa privada é ligada ao cliente, mas só aparece na aba Tarefas para quem a vê, inclusive no total e na paginação.
 - O anexo dela não vai para a pasta. O relatório traz a tarefa, quantos anexos ficaram e o motivo.
 - A tarefa privada do tipo Cliente não cria pasta, porque o nome dela ficaria à vista de todos.
-- O Doc de espaço privado, ou de lugar que não foi importado, não entra: nada é guardado, e ele vai para o relatório com
-  o motivo. Aberto o espaço, a próxima rodada o traz.
+- O Doc de espaço fechado no NM não entra: nada é guardado, e ele só conta em `docsRetidos`, sem virar falha, porque todo
+  espaço importado nasce fechado (spec 102, cenário 6). Aberto o espaço, a próxima rodada o traz.
+- O Doc de lugar que não está no NM não entra e vai para o relatório como falha, sem o nome.
 - Nada disso vai para a memória do Caco, mesmo com `indexarNoCaco = true`.
 - Na rota, na ferramenta `vincular_tarefa_a_pasta`, na proposta e no Desfazer, a tarefa que a pessoa não vê é o mesmo 404
   da que não existe. A subtarefa que ela não vê não é ligada, solta nem contada.
@@ -184,7 +186,7 @@ espaço. Por isso (padrão proposto em 28/12/2026):
 - `FalhaImportacao`: ganha `tarefaIdExterno` e `tamanho`, ambos opcionais.
 - `RelatorioImportacao`: ganha `vinculos`, com:
   - `porRegra`: documento, nomeTarefa, nomeLista, tarefaPai e pastaCriada;
-  - `anexosNaPasta`, `docsNaPasta` e `docsSemCliente`;
+  - `anexosNaPasta`, `anexosRetidos`, `docsNaPasta`, `docsSemCliente` e `docsRetidos`;
   - `semCliente`, com até 1000 itens de idExterno, nome, motivo e candidatos;
   - `semClienteTotal`.
 - Nova rota `POST /v1/clicknm/tarefas/{id}/pasta`, com corpo `{ clienteId }`:
