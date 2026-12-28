@@ -34,10 +34,13 @@ type FonteAcervo struct {
 // quem pede em $4; conhecimento importa este módulo (pelo agente), então a regra não vem de lá.
 const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])`
 
+// sqlForaDoCanal tira da pasta do cliente a base do canal do Claude (spec 099: material interno, nunca de cliente).
+const sqlForaDoCanal = `id NOT IN (SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = $1)`
+
 // Busca por nome, nome do arquivo, caminho do Drive e texto; $6 são só os dígitos (CNJ, CPF) quando há 7 ou mais.
 const sqlBuscarAcervo = `SELECT id, nome, criada_em, cliente_id, processo_id, left(texto, 240)
 FROM fontes_conhecimento f
-WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + `
+WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + ` AND ` + sqlForaDoCanal + `
   AND ($2 = '' OR lower(nome || ' ' || coalesce(nome_arquivo, '') || ' ' || texto) LIKE '%' || $2 || '%'
        OR ($6 <> '' AND strpos(regexp_replace(texto, '\D', '', 'g'), $6) > 0))
 ORDER BY (cliente_id = $5) IS TRUE DESC, criada_em DESC LIMIT 50`
@@ -97,7 +100,7 @@ func origemDaFonte(nome string) (string, string) {
 
 // Só vincula fonte que quem pede vê, solta ou já desta pasta; o processo tem de ser do cliente (mesma regra de DefinirProcessoAnexo).
 const sqlVincularFonte = `UPDATE fontes_conhecimento f SET cliente_id = $2, processo_id = $6::uuid, atualizada_em = now()
-WHERE f.tenant_id = $1 AND f.id = $5 AND ` + sqlVisivel + ` AND f.estado <> 'arquivada' AND (f.cliente_id IS NULL OR f.cliente_id = $2)
+WHERE f.tenant_id = $1 AND f.id = $5 AND ` + sqlVisivel + ` AND ` + sqlForaDoCanal + ` AND f.estado <> 'arquivada' AND (f.cliente_id IS NULL OR f.cliente_id = $2)
   AND ($6::uuid IS NULL OR EXISTS (
       SELECT 1 FROM processos p WHERE p.tenant_id = $1 AND p.id = $6::uuid
         AND EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = $1 AND cc.cliente_id = $2 AND cc.contato_id = p.contato_id)))`

@@ -196,14 +196,16 @@ func TestCanalReenvioAplicaAcessoEDesfazEdicao(t *testing.T) {
 	}
 }
 
-// Item 5: a chave cai junto com quem a criou.
-func TestCanalChaveDeAdminDesativado(t *testing.T) {
-	c := novoCanal(t)
-	if _, err := c.pool.Exec(t.Context(), `UPDATE usuarios SET ativo = false WHERE tenant_id = $1 AND id = $2`, c.a.TenantID, c.a.UsuarioID); err != nil {
-		t.Fatal(err)
-	}
-	if w := c.pedir(t, c.segA, http.MethodGet, "/v1/conhecimento/canal/servico/bases", nil); w.Code != http.StatusUnauthorized {
-		t.Fatalf("chave de admin desativado = %d, quero 401", w.Code)
+// Item 5: a chave cai junto com quem a criou, desativado ou rebaixado de admin.
+func TestCanalChaveDeQuemDeixouDeSerAdmin(t *testing.T) {
+	for nome, muda := range map[string]string{"desativado": "ativo = false", "rebaixado": "papel = 'gestor'"} {
+		c := novoCanal(t)
+		if _, err := c.pool.Exec(t.Context(), `UPDATE usuarios SET `+muda+` WHERE tenant_id = $1 AND id = $2`, c.a.TenantID, c.a.UsuarioID); err != nil {
+			t.Fatal(err)
+		}
+		if w := c.pedir(t, c.segA, http.MethodGet, "/v1/conhecimento/canal/servico/bases", nil); w.Code != http.StatusUnauthorized {
+			t.Errorf("chave de admin %s = %d, quero 401", nome, w.Code)
+		}
 	}
 }
 

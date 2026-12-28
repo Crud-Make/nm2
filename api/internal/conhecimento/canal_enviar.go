@@ -48,7 +48,7 @@ func (s *Servico) EnviarBaseCanal(ctx context.Context, quem sessao.Identidade, t
 		if existe {
 			err = s.versaoCanal(ctx, tx, quem.TenantID, fonte, e)
 		} else {
-			fonte, err = s.fonteCanal(ctx, tx, quem, e)
+			fonte, err = s.fonteCanal(ctx, tx, quem, atual.FonteID, e)
 		}
 		if err != nil {
 			return err
@@ -62,13 +62,17 @@ func (s *Servico) EnviarBaseCanal(ctx context.Context, quem sessao.Identidade, t
 	return b, alterada, err
 }
 
-// fonteCanal cria a fonte interna (interno = true, sem cliente) e põe a indexação, como o criar.
-func (s *Servico) fonteCanal(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, e EnvioCanal) (pgtype.UUID, error) {
+// fonteCanal cria a fonte interna (interno = true, sem cliente) e põe a indexação, como o criar. A base que volta depois
+// de arquivada nasce com as marcas de acesso da anterior, como a versão nova do Drive (EnviarVersao).
+func (s *Servico) fonteCanal(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, anterior pgtype.UUID, e EnvioCanal) (pgtype.UUID, error) {
 	f, err := criarFonte(ctx, tx, db.CriarFonteParams{
 		TenantID: quem.TenantID, Nome: e.Nome, Tipo: tipoDocumento, Texto: e.Texto, HashConteudo: e.Sha256,
 		CriadaPor: quem.UsuarioID, Interno: true, RestritaDirecao: e.RestritaDirecao,
 	})
 	if err != nil {
+		return f.ID, err
+	}
+	if err := herdarMarcas(ctx, tx, &f, anterior); err != nil {
 		return f.ID, err
 	}
 	return f.ID, s.enfileirar(ctx, tx, quem.TenantID, f.ID)
@@ -87,7 +91,7 @@ func (s *Servico) versaoCanal(ctx context.Context, tx pgx.Tx, tenant, fonte pgty
 	return s.enfileirar(ctx, tx, tenant, fonte)
 }
 
-// marcarAcessoCanal aplica a restrição e as áreas do envio; false é acesso igual ao que já valia.
+// marcarAcessoCanal aperta o acesso com a restrição e as áreas do envio; false é nada a apertar.
 func marcarAcessoCanal(ctx context.Context, q *db.Queries, tenant, fonte pgtype.UUID, e EnvioCanal) (bool, error) {
 	areas := e.Areas
 	if areas == nil {

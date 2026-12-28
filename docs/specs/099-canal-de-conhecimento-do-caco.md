@@ -27,12 +27,15 @@ como externo (`conhecimento/fontes_http.go:71`), o anexo no chat pode lançar em
    nasce uma fonte com `interno = true`, sem cliente nem processo, com `restritaDirecao` e `areas` pedidos, e o job de
    indexação entra na mesma transação.
 3. **Dado** a mesma base com o mesmo SHA-256, **quando** chega de novo, **então** nada muda (200, `alterada: false`),
-   salvo a restrição à direção e as áreas: se vierem diferentes, valem na hora, sem reindexar (`alterada: true`).
+   salvo a restrição à direção e as áreas: se vierem mais fechadas, valem na hora, sem reindexar (`alterada: true`).
+   O canal só aperta o acesso: a marca "só direção" e as áreas postas na tela continuam no reenvio, na versão nova e na
+   base que volta depois de arquivada; quem solta é a direção, na tela.
    Com texto diferente do que está na fonte (inclusive editado pela tela), vira nova versão da mesma fonte e reindexa.
 4. **Dado** um SHA-256 que não bate com o texto, **então** 400 e nada é gravado.
 5. **Dado** chave ausente, errada, revogada ou criada por quem não é mais admin ativo, **então** 401; nenhum dado de outro tenant é lido.
 6. **Dado** uma fonte do canal, **quando** um agente de atendimento busca, **então** não a recebe (o filtro
-   `NOT f.interno` já existe) e ligá-la a um agente de atendimento dá 409 (já existe).
+   `NOT f.interno` já existe) e ligá-la a um agente de atendimento dá 409 (já existe). Ela também nunca vai para pasta de
+   cliente: a pasta não a oferece nem a vincula, nem quando o texto cita o nome do cliente.
 7. **Dado** a consulta do canal (`POST /v1/conhecimento/canal/servico/consulta`), **então** roda a mesma busca do CACO para um
    membro da equipe sem direção, restrita às fontes do canal, e devolve trechos, fonte e nota (conferência do Claude).
 8. **Dado** `DELETE /v1/conhecimento/canal/servico/bases/{chave}`, **então** a fonte é arquivada e sai da busca.

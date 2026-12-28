@@ -19,7 +19,10 @@ import urllib.request
 
 
 def chamar(metodo, caminho, corpo=None):
-    url = os.environ["NM_URL"].rstrip("/") + "/v1/conhecimento/canal/servico" + caminho
+    raiz = os.environ["NM_URL"].rstrip("/")
+    if not raiz.startswith(("https://", "http://localhost:", "http://127.0.0.1:")):
+        sys.exit("NM_URL precisa ser https: a chave do canal vai no cabeçalho")
+    url = raiz + "/v1/conhecimento/canal/servico" + caminho
     dados = json.dumps(corpo).encode() if corpo is not None else None
     req = urllib.request.Request(url, data=dados, method=metodo)
     req.add_header("Content-Type", "application/json")
@@ -31,6 +34,8 @@ def chamar(metodo, caminho, corpo=None):
             return r.status, json.loads(texto) if texto else None
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode()[:300]
+    except OSError as e:  # sem rede ou tempo esgotado
+        return 0, str(e)
 
 
 def enviar(chave, arquivo, nome, restrita):
@@ -43,7 +48,8 @@ def enviar(chave, arquivo, nome, restrita):
         sys.exit(1)
     for _ in range(40):  # até ~10 min pela indexação
         status, lista = chamar("GET", "/bases")
-        base = next((b for b in (lista or {}).get("itens", []) if b["chave"] == chave), None)
+        itens = lista["itens"] if status == 200 else []  # falha passageira: tenta na próxima volta
+        base = next((b for b in itens if b["chave"] == chave), None)
         if base and base["estado"] in ("pronta", "falha"):
             print(f"indexação: {base['estado']}, {base.get('trechos', 0)} trechos")
             sys.exit(0 if base["estado"] == "pronta" else 1)

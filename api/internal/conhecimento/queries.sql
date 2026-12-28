@@ -333,10 +333,15 @@ ON CONFLICT (tenant_id, chave) DO UPDATE
 SET fonte_id = excluded.fonte_id, hash_conteudo = excluded.hash_conteudo, token_id = excluded.token_id, atualizado_em = now();
 
 -- name: MarcarAcessoFonteCanal :execrows
--- O canal manda restrição à direção e áreas a cada envio; não reindexa. 0 linhas = acesso igual ao que já valia.
-UPDATE fontes_conhecimento SET restrita_direcao = sqlc.arg(restrita), areas = sqlc.arg(areas)::text[], atualizada_em = now()
+-- O canal só aperta: põe a marca da direção e só troca as áreas por outras já dentro das atuais (sem área, a fonte é
+-- da equipe toda). Soltar é da direção, na tela. Não reindexa; 0 linhas = nada a apertar.
+UPDATE fontes_conhecimento SET restrita_direcao = restrita_direcao OR sqlc.arg(restrita)::boolean, atualizada_em = now(),
+    areas = CASE WHEN cardinality(areas) = 0 OR cardinality(sqlc.arg(areas)::text[]) > 0 AND sqlc.arg(areas)::text[] <@ areas
+        THEN sqlc.arg(areas)::text[] ELSE areas END
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
-  AND (restrita_direcao <> sqlc.arg(restrita) OR areas <> sqlc.arg(areas)::text[]);
+  AND (sqlc.arg(restrita)::boolean AND NOT restrita_direcao
+       OR areas <> sqlc.arg(areas)::text[]
+          AND (cardinality(areas) = 0 OR cardinality(sqlc.arg(areas)::text[]) > 0 AND sqlc.arg(areas)::text[] <@ areas));
 
 -- name: ListarBasesCanal :many
 -- Uma linha por base, com o estado da fonte e os trechos da versão ativa; a mais recente primeiro.

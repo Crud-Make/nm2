@@ -13,7 +13,7 @@ Novo tipo de autenticação no inventário: `x-auth: chave-canal`, com `x-tenant
 - O tenant e o autor vêm da linha da chave; nada do corpo escolhe o tenant.
 - Escopo fixo: só as rotas `/v1/conhecimento/canal/servico/*`. Nenhuma outra rota
   aceita a chave.
-- Revogável a qualquer hora; revogada dá 401 na próxima chamada.
+- Revogável a qualquer hora; revogada, ou de quem deixou de ser admin ativo, dá 401 na próxima chamada.
 - Limite de 30 chamadas por minuto por chave, antes do banco.
 
 ## Alternativas descartadas

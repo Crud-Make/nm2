@@ -1299,9 +1299,13 @@ func (q *Queries) ListarTrechosComPalavraDeCredencial(ctx context.Context, tenan
 }
 
 const marcarAcessoFonteCanal = `-- name: MarcarAcessoFonteCanal :execrows
-UPDATE fontes_conhecimento SET restrita_direcao = $1, areas = $2::text[], atualizada_em = now()
+UPDATE fontes_conhecimento SET restrita_direcao = restrita_direcao OR $1::boolean, atualizada_em = now(),
+    areas = CASE WHEN cardinality(areas) = 0 OR cardinality($2::text[]) > 0 AND $2::text[] <@ areas
+        THEN $2::text[] ELSE areas END
 WHERE tenant_id = $3 AND id = $4 AND estado <> 'arquivada'
-  AND (restrita_direcao <> $1 OR areas <> $2::text[])
+  AND ($1::boolean AND NOT restrita_direcao
+       OR areas <> $2::text[]
+          AND (cardinality(areas) = 0 OR cardinality($2::text[]) > 0 AND $2::text[] <@ areas))
 `
 
 type MarcarAcessoFonteCanalParams struct {
@@ -1311,7 +1315,8 @@ type MarcarAcessoFonteCanalParams struct {
 	ID       pgtype.UUID
 }
 
-// O canal manda restrição à direção e áreas a cada envio; não reindexa. 0 linhas = acesso igual ao que já valia.
+// O canal só aperta: põe a marca da direção e só troca as áreas por outras já dentro das atuais (sem área, a fonte é
+// da equipe toda). Soltar é da direção, na tela. Não reindexa; 0 linhas = nada a apertar.
 func (q *Queries) MarcarAcessoFonteCanal(ctx context.Context, arg MarcarAcessoFonteCanalParams) (int64, error) {
 	result, err := q.db.Exec(ctx, marcarAcessoFonteCanal,
 		arg.Restrita,
