@@ -30,9 +30,10 @@
 3. **Incremental.** Dada a importação concluída que roda de novo, então as fases de tarefas, ligações e comentários pedem ao
    ClickUp só as tarefas atualizadas desde o começo da última rodada concluída (`date_updated_gt`, com 1 h de folga). A
    estrutura e os campos são sempre relidos. Tarefa que não mudou no ClickUp não é regravada: o que a equipe editou nela no NM fica.
-   Mudou nos dois lados: vale o ClickUp, e o histórico da tarefa guarda o valor anterior.
+   Mudou nos dois lados: conflito (cenário 10).
    O tempo lançado é relido desde 30 dias antes da última rodada.
 4. **Rodar completa.** Dado `completa: true` ao rodar de novo, então relê tudo (serve quando entrou gente nova na equipe).
+   A proteção do cenário 10 vale igual: reler tudo não regrava o que a equipe editou.
 5. **Falha não some.** Dada a rodada concluída com falha de espaço, pasta, lista, tarefa ou ligação, então o marco do
    incremental não avança: a próxima relê desde o marco anterior (ou tudo, se não havia).
 6. **Permissão nunca abre.** O espaço importado nasce **privado** no NM, com os membros que o ClickUp devolve para ele; no
@@ -43,10 +44,32 @@
 7. **Datas originais.** A tarefa importada tem `criada_em` do ClickUp; a importada antes disto é corrigida ao ser relida.
 8. **Repetir não duplica.** A mesma importação rodada duas vezes, ou outra importação do mesmo espaço, mantém as contagens.
 
+9. **Item privado fica de fora.** Antes de ler ou gravar uma pasta, lista ou tarefa, o importador pergunta ao ClickUp se ela é
+   privada (`GET /api/v3/workspaces/{ws}/{folder|list|task}/{id}/acls`, campo `private`, developer.clickup.com/reference/publicgetacl).
+   O NM só tem privacidade por espaço, então: privada = bloqueada, com tudo que está dentro (listas da pasta, tarefas da lista,
+   subtarefas da tarefa). Sem resposta clara (403, 404, sem o campo) = pendente e **não entra**. A lista privada não tem as tarefas lidas: só se
+   conta quantas são. Vínculo com tarefa bloqueada não é gravado nem vira falha. Item que já estava no NM e ficou privado no
+   ClickUp não é atualizado e vira pendência ("ficou privado"). Lista com item bloqueado é lida inteira na próxima rodada.
+   Espaço privado só entra se todo gestor e administrador ativo do NM é membro dele no ClickUp, porque gestor vê todos os espaços; senão,
+   bloqueado. Nome de item bloqueado não aparece: só o tipo, onde está, o motivo e o link do ClickUp.
+10. **Conflito não sobrescreve.** A cada gravação guarda-se o resumo de cada campo como veio do ClickUp e como ficou no NM. Ao reler:
+    só o ClickUp mudou = atualiza; só o NM mudou = fica o NM; os dois mudaram = conflito: **nada** da tarefa é gravado, e o conflito mostra os
+    campos com o valor de cada lado. Apagar a tarefa no NM conta como mudança no NM. Comentário novo entra sempre; o editado no NM não é
+    regravado. A pessoa ajusta no NM o que quiser e marca como resolvido; os dois lados viram a nova base. Conflito não segura o marco.
+11. **Prévia antes de gravar.** Toda rodada (primeira, incremental ou completa) começa pela prévia: lê o ClickUp sem gravar espaço, lista nem
+    tarefa, conta por tipo os **importáveis** (novos e a atualizar), **bloqueados** e **pendentes** (não verificado, ficou privado, conflito) e para em
+    `aguardando`. Só a confirmação da pessoa começa a gravar, e a gravação confere tudo de novo. Mostra também os gestores do NM que
+    passariam a ver o espaço sem ter acesso no ClickUp.
+12. **Token cadastrado uma vez.** O administrador cadastra o token na tela; ele é conferido no ClickUp, gravado só cifrado e nunca volta: a tela mostra
+    os 4 últimos caracteres, quem cadastrou e quando. Trocar ou remover também é só do administrador; remover apaga os tokens guardados nas
+    importações. Gestor usa sem ver.
+
 ## Limites conhecidos
 
-- A API v2 não diz se uma **lista, pasta ou tarefa** é privada dentro de um espaço público: ela entra visível aos membros do espaço.
-  A tela avisa antes de importar.
+- Tarefa que ficou privada no ClickUp sem mudar de data só é notada quando a lista é lida inteira ("Reler tudo"). Pasta e lista são
+  conferidas em toda rodada.
+- A conferência faz um pedido por pasta, lista e tarefa: com o limite de 100 por minuto do ClickUp, 500 tarefas levam uns 10 min na prévia.
+- Nome de espaço, pasta e lista mudado no NM volta ao do ClickUp na rodada seguinte.
 - O histórico de mudança de status não vem na API sem o recurso "Total time in Status" ligado no workspace.
 - Arquivados e apagados no ClickUp não entram; apagar no ClickUp não apaga no NM. Automações e painéis não entram.
 - Pessoa sem conta no NM fica de fora de responsáveis; o nome dela segue no comentário e no relatório.
@@ -54,7 +77,6 @@
 - Convidado do ClickUp com acesso só a uma lista ou tarefa não ganha o espaço: o gestor o adiciona nos membros, se for o caso.
 - A documentação não diz se mover a tarefa de lista, anexar ou responder um comentário muda a data de atualização que o
   incremental usa. Na dúvida, "Reler tudo". Conferir com o token real antes de confiar só no incremental.
-- "Reler tudo" e uma importação nova do mesmo espaço não duplicam, mas regravam por cima do que foi editado no NM.
 - Espaço importado antes da 0234 que nasceu aberto continua aberto: não dá para saber se foi o gestor que o abriu.
 - Membro que o gestor tirar à mão volta na próxima rodada se ainda tiver acesso no ClickUp.
 
@@ -65,14 +87,17 @@ depois de importadas, as tarefas são as mesmas que ele já consulta.
 
 ## Dados
 
-Migration `0234_importacoes_por_espaco.sql` (dono `tarefa`), em `importacoes`: `espaco_ids text[] NOT NULL DEFAULT '{}'` (vazio = todos; até
-100) e `sincronizada_ate timestamptz` (começo da última rodada concluída sem falha que impeça). Só colunas novas.
+Migration `0234_importacoes_por_espaco.sql` (dono `tarefa`); reversão em `docs/operacao-migration-0234.md`.
+- `importacoes`: `espaco_ids`, `sincronizada_ate`, `previa`, `confirmada_em` e o estado `aguardando`.
+- `importacoes_bloqueios` (o que ficou de fora), `importacoes_bases` (resumo dos dois lados), `importacoes_conflitos`, `clickup_conexoes`.
 
 ## Contrato
 
 - `POST /v1/clicknm/importacoes/espacos` `{ token, workspaceId }`: lista os espaços, não guarda nada.
 - `POST /v1/clicknm/importacoes` ganha `espacoIds`; `POST .../{id}/retomar` ganha `completa`.
-- `Importacao` ganha `espacoIds` e `sincronizadaAte`.
+- `Importacao` ganha `espacoIds`, `sincronizadaAte`, `previa` e o estado `aguardando`; `POST .../{id}/confirmar` começa a gravar.
+- `GET .../{id}/bloqueios`; `GET .../conflitos` e `POST .../conflitos/{id}/resolver`.
+- `GET|PUT|DELETE .../conexao` (token). Com token cadastrado, `token` é opcional nas outras rotas.
 
 ## Valor e medição
 

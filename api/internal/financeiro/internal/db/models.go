@@ -577,6 +577,14 @@ type CitacoesMinutum struct {
 	CriadaEm pgtype.Timestamptz
 }
 
+type ClickupConexo struct {
+	TenantID      pgtype.UUID
+	TokenCifrado  []byte
+	TokenFinal    string
+	CadastradaPor pgtype.UUID
+	CadastradaEm  pgtype.Timestamptz
+}
+
 type Cliente struct {
 	ID                      pgtype.UUID
 	TenantID                pgtype.UUID
@@ -1310,6 +1318,43 @@ type Importaco struct {
 	AtualizadaEm      pgtype.Timestamptz
 	EspacoIds         []string
 	SincronizadaAte   pgtype.Timestamptz
+	Previa            []byte
+	ConfirmadaEm      pgtype.Timestamptz
+}
+
+type ImportacoesBasis struct {
+	TenantID     pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	Origem       []byte
+	Nm           []byte
+	AtualizadaEm pgtype.Timestamptz
+}
+
+type ImportacoesBloqueio struct {
+	TenantID      pgtype.UUID
+	ImportacaoID  pgtype.UUID
+	Tipo          string
+	IDExterno     string
+	Motivo        string
+	EspacoExterno string
+	ListaExterna  pgtype.Text
+	Tarefas       int32
+	CriadoEm      pgtype.Timestamptz
+}
+
+type ImportacoesConflito struct {
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+	ImportacaoID pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	TarefaID     pgtype.UUID
+	Campos       []byte
+	Origem       []byte
+	DetectadoEm  pgtype.Timestamptz
+	ResolvidoEm  pgtype.Timestamptz
+	ResolvidoPor pgtype.UUID
 }
 
 type ImportacoesMapa struct {
