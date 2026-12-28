@@ -50,7 +50,7 @@ func (s *Servidor) docs(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"status":404,"message":"Not found","trace_id":null,"timestamp":0}`))
 		return
 	}
-	_, _ = w.Write(corpo)
+	_, _ = w.Write(s.trocar(nome, corpo))
 }
 
 func fixtureDeDocs(caminho, cursor string) string {

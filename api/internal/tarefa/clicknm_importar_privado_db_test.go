@@ -17,11 +17,11 @@ import (
 
 // Spec 102, cenário 9: o que é privado no ClickUp, ou não deu para conferir, fica de fora com tudo que tem dentro.
 
-// bloqueiosDe são os bloqueios da importação como "tipo id motivo tarefas", em ordem, sem os de anexo.
+// bloqueiosDe são os bloqueios da importação como "tipo id motivo tarefas", em ordem, sem os de anexo e de Doc.
 func (it *importacaoTeste) bloqueiosDe(t *testing.T) []string {
 	t.Helper()
 	linhas, err := it.pool.Query(t.Context(), `SELECT concat_ws(' ', tipo, id_externo, motivo, tarefas) FROM importacoes_bloqueios
-		WHERE tenant_id = $1 AND importacao_id = $2 AND tipo <> 'anexo' ORDER BY 1`, it.e.tenant, it.id)
+		WHERE tenant_id = $1 AND importacao_id = $2 AND tipo NOT IN ('anexo', 'doc') ORDER BY 1`, it.e.tenant, it.id)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -102,12 +102,12 @@ func TestPrivadoFicaDeForaSemVazarONome(t *testing.T) {
 		semLer   string
 	}{
 		{"pasta", func(s *clickupteste.Servidor) { s.Privar(clickup.TipoPasta, "8001") }, "pasta 8001 privado 4", []string{"t4"},
-			[]string{"Clientes", "Lista sigilosa", nomeT1, nomeT1a, nomeT2, nomeT3}, "/list/9101"},
+			[]string{"Clientes", "Lista sigilosa", nomeT1, nomeT1a, nomeT2, nomeT3}, "/api/v2/list/9101/"},
 		{"subpasta de pasta privada", func(s *clickupteste.Servidor) {
 			s.Trocar("folders_7001.json", `"id":"8001",`, `"id":"8001","parent_folder":"8000",`)
 			s.Privar(clickup.TipoPasta, "8000")
 			s.SoODeCimaPrivado(clickup.TipoPasta, "8001")
-		}, "pasta 8001 privado 4", []string{"t4"}, []string{"Clientes", "Lista sigilosa", nomeT1}, "/list/9101"},
+		}, "pasta 8001 privado 4", []string{"t4"}, []string{"Clientes", "Lista sigilosa", nomeT1}, "/api/v2/list/9101/"},
 		{"lista", func(s *clickupteste.Servidor) { s.Privar(clickup.TipoLista, "9101") }, "lista 9101 privado 4", []string{"t4"},
 			[]string{"Lista sigilosa", nomeT1, nomeT1a, nomeT2, nomeT3}, "/list/9101/task"},
 		{"tarefa com a subtarefa depois", func(s *clickupteste.Servidor) { s.Privar(clickup.TipoTarefa, "t1") }, "tarefa t1 privado 1",

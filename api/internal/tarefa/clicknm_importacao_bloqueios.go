@@ -56,6 +56,8 @@ func urlNoClickUp(workspace, tipo, id, espaco string) string {
 		return ws + "/v/f/" + id
 	case tipoMapaEspaco:
 		return ws + "/v/s/" + id
+	case tipoMapaDoc:
+		return ws + "/v/dc/" + id
 	}
 	return ws + "/v/s/" + url.PathEscape(espaco)
 }

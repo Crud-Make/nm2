@@ -72,6 +72,8 @@ func Novo(t testing.TB) *Servidor {
 	rotas.HandleFunc("GET /api/v2/", s.api)
 	rotas.HandleFunc("GET /api/v3/", s.docs)
 	rotas.HandleFunc("GET /api/v2/task/{id}", s.tarefa)
+	rotas.HandleFunc("GET /api/v2/list/{id}", s.lugar)
+	rotas.HandleFunc("GET /api/v2/folder/{id}", s.lugar)
 	rotas.HandleFunc("GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls", s.acls)
 	rotas.HandleFunc("GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls/effective", s.acls)
 	rotas.HandleFunc("GET /anexos/procuracao.pdf", func(w http.ResponseWriter, _ *http.Request) {

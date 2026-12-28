@@ -34,9 +34,11 @@ type lugarDaTarefa struct {
 
 // conferenciaClickUp guarda o que o ClickUp já respondeu nesta execução do job (5 min no máximo): a seguinte pergunta de novo.
 type conferenciaClickUp struct {
-	motivos  map[string]string
-	tarefas  map[string]lugarDaTarefa
-	pastas   map[string][]clickup.Pasta
+	motivos map[string]string
+	tarefas map[string]lugarDaTarefa
+	pastas  map[string][]clickup.Pasta
+	// pais é onde estão as listas e pastas que são pai de Doc (lugarDoPai).
+	pais     map[string]lugarClickUp
 	espacos  []clickup.Espaco
 	gestores []db.GestoresAtivosRow
 }
@@ -171,6 +173,9 @@ func (e *execucao) motivoDoLugar(ctx context.Context, l lugarClickUp) (string, e
 		if m, err := e.motivoDaPasta(ctx, l.Espaco, l.Pasta); err != nil || m != "" {
 			return m, err
 		}
+	}
+	if l.Lista == "" {
+		return "", nil
 	}
 	return e.motivoDoItem(ctx, clickup.TipoLista, l.Lista)
 }

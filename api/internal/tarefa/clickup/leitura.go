@@ -120,6 +120,19 @@ func (c *Cliente) Tarefa(ctx context.Context, id string) (Tarefa, error) {
 	return t, err
 }
 
+// Lugar é onde a lista ou a pasta está; Pasta oculta (ou vazia) = direto no espaço.
+type Lugar struct {
+	Pasta  Pasta  `json:"folder"`
+	Espaco Espaco `json:"space"`
+}
+
+// Lugar lê onde está a lista ou a pasta (TipoLista ou TipoPasta; developer.clickup.com/reference/getlist e getfolder).
+func (c *Cliente) Lugar(ctx context.Context, tipo, id string) (Lugar, error) {
+	var l Lugar
+	err := c.obter(ctx, "/"+tipo+"/"+url.PathEscape(id), nil, &l)
+	return l, err
+}
+
 // Comentarios lê todos os comentários da tarefa, do mais novo ao mais antigo, paginando por start e start_id.
 func (c *Cliente) Comentarios(ctx context.Context, tarefaID string) ([]Comentario, error) {
 	caminho := "/task/" + url.PathEscape(tarefaID) + "/comment"

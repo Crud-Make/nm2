@@ -2,6 +2,8 @@ package tarefa
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -20,6 +22,8 @@ type pastaFalsaDocs struct {
 	anexos    map[pgtype.UUID][]AnexoDaPasta
 	memorias  []MemoriaDaPasta
 	autorizar bool
+	// falhas é quantas vezes AnexarNaPasta ainda responde com erro a uma página de Doc.
+	falhas int
 }
 
 func (p *pastaFalsaDocs) Identificar(context.Context, pgtype.UUID, CandidatoPasta) (IdentificacaoPasta, error) {
@@ -33,8 +37,18 @@ func (p *pastaFalsaDocs) CriarPastaImportada(context.Context, pgtype.UUID, Autor
 func (p *pastaFalsaDocs) AnexarNaPasta(_ context.Context, _, cliente pgtype.UUID, _ AutorPasta, as []AnexoDaPasta) (int, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.anexos[cliente] = append(p.anexos[cliente], as...)
-	return len(as), nil
+	if p.falhas > 0 && len(as) > 0 && strings.HasSuffix(as[0].Nome, ".md") {
+		p.falhas--
+		return 0, errors.New("pasta fora do ar")
+	}
+	novos := 0
+	for _, a := range as {
+		if !slices.Contains(p.anexos[cliente], a) { // como na pasta de verdade, a mesma mídia não entra de novo
+			p.anexos[cliente] = append(p.anexos[cliente], a)
+			novos++
+		}
+	}
+	return novos, nil
 }
 
 func (p *pastaFalsaDocs) Autorizado(context.Context, pgtype.UUID, pgtype.UUID) (bool, error) {
