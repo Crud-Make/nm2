@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -32,6 +33,11 @@ func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 	e.somarTotal("tarefa", len(p.tarefas))
 	p.proximo.Desde = e.desdeDoTempo(p)
 	return false, e.gravar(ctx, p.proximo, func(tx pgx.Tx) error {
+		if slices.ContainsFunc(p.tarefas, func(t clickup.Tarefa) bool { return t.Pai != "" }) {
+			if err := travarArvore(ctx, db.New(tx), e.tenant); err != nil { // antes de qualquer linha
+				return err
+			}
+		}
 		if err := e.gravarTipos(ctx, tx, tipos); err != nil {
 			return err
 		}
@@ -44,6 +50,10 @@ func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 			if err := e.porItem(ctx, tx, f, func(tx pgx.Tx) error { return l.gravarTarefa(ctx, tx, t) }); err != nil {
 				return err
 			}
+		}
+		if err := db.New(tx).MarcarTarefasLidas(ctx, db.MarcarTarefasLidasParams{ImportacaoID: e.id, TenantID: e.tenant,
+			Fonte: FonteClickUp, IdsExternos: idsExternos(p.tarefas)}); err != nil {
+			return fmt.Errorf("marcar tarefas lidas: %w", err)
 		}
 		return nil
 	})
@@ -96,13 +106,29 @@ func (e *execucao) gravarTipos(ctx context.Context, tx pgx.Tx, tipos []clickup.T
 	return nil
 }
 
-// gravarTarefa grava a linha, as pessoas e tags, os valores e os checklists, e o histórico com fonte sistema.
+// gravarTarefa grava a linha, as pessoas e tags, os valores e os checklists, e o histórico com fonte sistema; a que já
+// está no mapa só é gravada se mudou no ClickUp e não no NM (spec 102, cenário 10).
 func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tarefa) error {
 	q := db.New(tx)
 	antes, err := l.antes(ctx, tx, t.ID)
 	if err != nil {
 		return err
 	}
+	lados, err := ladosDasTarefas(ctx, q, l.e.tenant, t.ID)
+	if err != nil {
+		return err
+	}
+	if lado, ok := lados[t.ID]; ok {
+		if segue, err := l.e.seguirGravando(ctx, tx, t, lado); err != nil || !segue {
+			return err
+		}
+	}
+	return l.escreverTarefa(ctx, tx, t, antes)
+}
+
+// escreverTarefa grava a tarefa decidida por gravarTarefa e a base dos dois lados.
+func (l *loteTarefas) escreverTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tarefa, antes db.Tarefa) error {
+	q := db.New(tx)
 	resp0, obs0, tags0, err := listasDaTarefa(ctx, q, l.e.tenant, antes.ID)
 	if err != nil {
 		return err
@@ -132,7 +158,7 @@ func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tar
 		return err
 	}
 	l.e.contar("tarefa", r.Criado)
-	return nil
+	return l.e.baseDaGravada(ctx, q, t, l.pendentes(t, p.TarefaPaiID))
 }
 
 // completar grava as pessoas e tags, os valores dos campos e os checklists da tarefa já gravada.
@@ -147,15 +173,16 @@ func (l *loteTarefas) completar(ctx context.Context, tx pgx.Tx, id pgtype.UUID, 
 	return l.gravarChecklists(ctx, tx, id, t.Checklists)
 }
 
-// antes é a linha travada da tarefa já importada (o "antes" do histórico); a nova começa vazia.
+// antes trava a tarefa já importada, para ninguém editar entre a comparação e a gravação (é o "antes" do histórico); a
+// nova e a apagada no NM voltam vazias.
 func (l *loteTarefas) antes(ctx context.Context, tx pgx.Tx, externo string) (db.Tarefa, error) {
-	id, ok := l.tarefas[externo]
+	id, ok := l.mapeadas[externo]
 	if !ok {
 		return db.Tarefa{}, nil
 	}
 	t, err := travarLinha(ctx, tx, l.e.tenant, id)
 	if errors.Is(err, ErrNaoEncontrada) {
-		return db.Tarefa{}, nil // apagada no NM: a importação recria
+		return db.Tarefa{}, nil
 	}
 	return t, err
 }
@@ -180,23 +207,18 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		}
 		rica, _ = d.valida()
 	}
+	pai, err := l.paiDe(ctx, q, t, antes)
+	if err != nil {
+		return db.ImportarTarefaParams{}, err
+	}
 	inicio, prazo := datasDoClickUp(t)
 	resp := l.pessoas(t.Responsaveis)
 	return db.ImportarTarefaParams{TenantID: l.e.tenant, Descricao: nomeDaTarefa(t.Nome), IDExterno: t.ID, Motivo: motivoImportada,
 		CriadaPor: l.e.equipe[emailChave(t.Criador.Email)], ListaID: l.lista, StatusID: status, Status: statusDoGrupo[l.grupos[status]],
 		ConcluidaEm: horaDoClickUp(t.Fechada), Prioridade: prioridadeDoClickUp(t.Prioridade), ResponsavelID: primeiroDe(resp),
 		Inicio: inicio, Prazo: prazo, PrazoComHora: prazoComHoraDoClickUp(t), EstimativaMin: estimativaDoClickUp(t.EstimativaMs),
-		Pontos: pontosDoClickUp(t.Pontos), TipoID: l.tipos[tipoExterno(t)], TarefaPaiID: l.paiDe(t, antes), DescricaoRica: rica,
+		Pontos: pontosDoClickUp(t.Pontos), TipoID: l.tipos[tipoExterno(t)], TarefaPaiID: pai, DescricaoRica: rica,
 		Ordem: ordem, CriadaEm: horaDoClickUp(&t.Criada), Fonte: FonteClickUp, ImportacaoID: l.e.id}, nil
-}
-
-// paiDe é a tarefa de cima já importada; a que vem depois na paginação a fase de ligações acerta, e até lá fica o pai
-// que a tarefa já tinha.
-func (l *loteTarefas) paiDe(t clickup.Tarefa, antes db.Tarefa) pgtype.UUID {
-	if pai, ok := l.tarefas[t.Pai]; ok || t.Pai == "" {
-		return pai
-	}
-	return antes.TarefaPaiID
 }
 
 // tagsDe casa as tags da tarefa pelo nome no espaço; a que não existe fica de fora.

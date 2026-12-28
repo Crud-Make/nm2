@@ -22,6 +22,16 @@ func init() {
 	for _, c := range []string{"/v1/clicknm/importacoes/{id}", "/v1/clicknm/importacoes/{id}/retomar", "/v1/clicknm/importacoes/{id}/token"} {
 		fabricas[c] = importacaoDoB
 	}
+	fabricas["/v1/clicknm/importacoes/conflitos/{id}/resolver"] = conflitoDoB
+}
+
+func conflitoDoB(t *testing.T, pool *pgxpool.Pool) string {
+	t.Helper()
+	return idDoB(t, pool, `WITH t AS (INSERT INTO tenants (nome) VALUES ('gate B') RETURNING id),
+	i AS (INSERT INTO importacoes (tenant_id, fonte, workspace_id, workspace_nome, estado, motivo)
+		SELECT id, 'clickup', '9001', 'Workspace B', 'falhou', 'falha' FROM t RETURNING tenant_id, id)
+	INSERT INTO importacoes_conflitos (tenant_id, importacao_id, fonte, id_externo, tarefa_id, campos, origem)
+	SELECT tenant_id, id, 'clickup', 't1', uuidv7(), '[]', '{}' FROM i RETURNING id`)
 }
 
 func importacaoDoB(t *testing.T, pool *pgxpool.Pool) string {

@@ -104,24 +104,37 @@ func (e *execucao) gravarAnexos(ctx context.Context, tx pgx.Tx, l *loteTarefas, 
 	return midias, e.gravarArquivosDosCampos(ctx, tx, l, tarefa, t)
 }
 
-// gravarArquivosDosCampos preenche os campos de arquivos com os anexos já importados da tarefa.
+// gravarArquivosDosCampos preenche os campos de arquivos que a fase de tarefas deixou pendentes com os anexos já
+// importados, se o NM não mexeu nos campos e não há conflito aberto; a tarefa está travada por quem chama.
 func (e *execucao) gravarArquivosDosCampos(ctx context.Context, tx pgx.Tx, l *loteTarefas, tarefa pgtype.UUID, t clickup.Tarefa) error {
+	q := db.New(tx)
+	lados, err := ladosDasTarefas(ctx, q, e.tenant, t.ID)
+	if err != nil {
+		return err
+	}
+	lado, ok := lados[t.ID]
+	if !ok || !lado.podeCompletar(pendenteArquivos, campoPersonaliz) {
+		return nil
+	}
 	externos := make([]string, 0, len(t.Anexos))
 	for _, a := range t.Anexos {
 		externos = append(externos, a.ID)
 	}
-	anexos, err := e.doMapa(ctx, db.New(tx), "anexo", externos)
+	anexos, err := e.doMapa(ctx, q, "anexo", externos)
 	if err != nil {
 		return err
 	}
-	ids := l.ids
+	ids, todos := l.ids, true
 	ids.anexos = anexos
 	for _, cf := range t.Campos {
-		if c, ok := l.campos[cf.ID]; ok && c.Tipo == tipoCampoArquivos {
-			if err := e.gravarValorImportado(ctx, tx, tarefa, t.ID, cf, c, ids); err != nil {
-				return err
-			}
+		c, ok := l.campos[cf.ID]
+		if !ok || c.Tipo != tipoCampoArquivos {
+			continue
 		}
+		if err := e.gravarValorImportado(ctx, tx, tarefa, t.ID, cf, c, ids); err != nil {
+			return err
+		}
+		todos = todos && todosNoMapa(citadosNoValor(cf.Valor), anexos)
 	}
-	return nil
+	return lado.completou(ctx, q, e, t.ID, pendenteArquivos, campoPersonaliz, todos)
 }
