@@ -22884,10 +22884,20 @@ paths:
       x-externos: [clickup]
       x-agente: nao
       x-agente-motivo: "o agente nunca importa (spec 055, Agente integrado)"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                indexarNoCaco: { type: boolean, description: "vale a escolha da tela na hora de confirmar; ausente = mantém o da importação (spec 100, item 7)" }
       responses:
         "202":
           description: "Na fila"
           content: { application/json: { schema: { $ref: "#/components/schemas/Importacao" } } }
+        "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
