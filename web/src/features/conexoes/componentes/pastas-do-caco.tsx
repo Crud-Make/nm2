@@ -33,7 +33,7 @@ export function PastasDoCaco() {
     <div className="space-y-3 text-sm">
       <p className="text-muted-foreground">
         {atuais.length === 0
-          ? "Nenhuma pasta escolhida: a sincronização lê o Drive inteiro da conta."
+          ? "Nenhuma pasta escolhida: nada é importado do Drive. Cole o link de uma pasta para começar."
           : "A sincronização lê só estas pastas e as subpastas delas."}
       </p>
       <Lista pastas={atuais} ocupado={definir.isPending} aoSalvar={salvar} />

@@ -17,6 +17,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/chat"
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/fala"
@@ -74,7 +75,10 @@ func init() {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
 		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
-		acervo := buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil))
+		acervo := buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil),
+			func(ctx context.Context, t, cliente pgtype.UUID, pergunta string, limite int) (conhecimento.Resultado, error) {
+				return d.m.base.BuscarDoCliente(ctx, t, cliente, "", pergunta, limite, false)
+			})
 		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
@@ -93,7 +97,7 @@ func init() {
 				return "uma pessoa da equipe"
 			},
 			Memorias: func(ctx context.Context, a cacoproativo.Alvo) ([]string, error) {
-				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Tenant, a.Responsavel, 40)
+				ms, err := orquestrador.MemoriasContexto(ctx, d.pool, a.Responsavel, a.Leitor(), 40)
 				r := make([]string, len(ms))
 				for i, m := range ms {
 					r[i] = m.Tipo + ": " + m.Texto
@@ -150,7 +154,7 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
-		ac := acervo.New(nil, nil).ComDrive(dr).ComLeitura(dr)
+		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(dr)}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})
 	}
 	return ls

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -68,6 +69,9 @@ func lerStream(corpo io.Reader, parcial func(string)) ([]byte, error) {
 			}
 			return comItensProntos(e.Response, prontos)
 		case "error":
+			if SemCredito("", e.Code) {
+				return nil, erroDoStatus(http.StatusTooManyRequests, erroAPI{Code: e.Code})
+			}
 			return nil, fmt.Errorf("%w: stream: %s: %s", ErrIndisponivel, e.Code, e.Message)
 		}
 	}

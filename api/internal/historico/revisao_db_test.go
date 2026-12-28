@@ -23,7 +23,7 @@ func (a *ambienteConsulta) idsDaEquipe(t *testing.T) []string {
 
 func (a *ambienteConsulta) revisor() sessao.Identidade {
 	adm := a.admin()
-	adm.UsuarioID = a.e2 // a 0238 não tem FK de usuário; basta um UUID
+	adm.UsuarioID = a.e2 // a 0240 não tem FK de usuário; basta um UUID
 	return adm
 }
 

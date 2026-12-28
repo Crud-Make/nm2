@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 )
 
 // maxFontes é quantas fontes distintas o rodapé mostra (spec 089, item 3).
@@ -51,7 +53,7 @@ func comFontes(texto string, trechos []Trecho) string {
 	if b.Len() == 0 {
 		return texto
 	}
-	return semBlocoDeFontes(texto) + "\n\n**Fontes consultadas**" + b.String()
+	return semBlocoDeFontes(texto) + "\n\n" + equipe.RodapeFontes + b.String()
 }
 
 // cabecalhoTarefa é a primeira linha do fragmento do Markdown do ClickUp: "[Tarefa <id>] <título>" (spec 091, item 3).

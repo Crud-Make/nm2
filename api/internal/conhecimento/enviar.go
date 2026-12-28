@@ -3,6 +3,7 @@ package conhecimento
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,13 +15,19 @@ import (
 // Enviar grava material interno (Drive, anexo do Caco, e-mail): o agente de atendimento nunca o recebe.
 // Confere o tipo pelos bytes, grava a fonte e o arquivo e põe o job; o texto é extraído no job (cenários 2 a 6).
 func (s *Servico) Enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte) (Fonte, error) {
-	return s.enviar(ctx, quem, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, true, false)
+	return s.enviar(ctx, quem, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, true, false, nil)
+}
+
+// EnviarVersao é o Enviar da versão nova de um documento já arquivado (Drive): nasce com a restrita_direcao e as áreas
+// da fonte anterior, na mesma transação. anterior nula: herda da última fonte com o mesmo nome, se houver.
+func (s *Servico) EnviarVersao(ctx context.Context, quem sessao.Identidade, anterior pgtype.UUID, nome, nomeArquivo string, dados []byte) (Fonte, error) {
+	return s.enviar(ctx, quem, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, true, false, &anterior)
 }
 
 // EnviarDoCliente guarda o documento como fonte ligada à pasta (e ao processo) do cliente (spec 077); o Caco filtra por ela.
 // Tipo de arquivo não legível ou nome já usado não é erro: o documento já está na pasta, só não entra na memória.
 func (s *Servico) EnviarDoCliente(ctx context.Context, quem sessao.Identidade, cliente, processo pgtype.UUID, nome string, dados []byte) error {
-	_, err := s.enviar(ctx, quem, nome, nome, dados, cliente, processo, true, false)
+	_, err := s.enviar(ctx, quem, nome, nome, dados, cliente, processo, true, false, nil)
 	if errors.Is(err, errNomeRepetido) || errors.As(err, new(*recusaArquivo)) {
 		return nil
 	}
@@ -28,18 +35,19 @@ func (s *Servico) EnviarDoCliente(ctx context.Context, quem sessao.Identidade, c
 }
 
 // enviar grava a fonte nova; nome repetido vira nova versão da fonte (ou nome com sufixo), nunca pedido de renomear.
-func (s *Servico) enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool) (Fonte, error) {
+// herda (nil: não herda) é a fonte anterior do EnviarVersao.
+func (s *Servico) enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
 	if _, err := tipoDoArquivo(dados); err != nil {
 		return Fonte{}, err
 	}
-	f, err := s.enviarNova(ctx, quem, nome, nomeArquivo, dados, cliente, processo, interno, restrita)
+	f, err := s.enviarNova(ctx, quem, nome, nomeArquivo, dados, cliente, processo, interno, restrita, herda)
 	if !errors.Is(err, errNomeRepetido) {
 		return f, err
 	}
-	return s.versionar(ctx, quem, nome, nomeArquivo, dados, cliente, processo, interno, restrita)
+	return s.versionar(ctx, quem, nome, nomeArquivo, dados, cliente, processo, interno, restrita, herda)
 }
 
-func (s *Servico) enviarNova(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool) (Fonte, error) {
+func (s *Servico) enviarNova(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
 	var f db.FontesConhecimento
 	gravou := false
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
@@ -50,6 +58,11 @@ func (s *Servico) enviarNova(ctx context.Context, quem sessao.Identidade, nome, 
 		})
 		if err != nil {
 			return err
+		}
+		if herda != nil {
+			if err := herdarMarcas(ctx, tx, &f, *herda); err != nil {
+				return err
+			}
 		}
 		// O arquivo é gravado antes do commit, para o job nunca achar a fonte sem ele.
 		if err := s.arquivos.gravar(quem.TenantID.String(), f.ID.String(), dados); err != nil {
@@ -65,4 +78,18 @@ func (s *Servico) enviarNova(ctx context.Context, quem sessao.Identidade, nome, 
 		return Fonte{}, err
 	}
 	return deFonte(f), nil
+}
+
+// herdarMarcas copia para a fonte recém-criada a restrita_direcao e as áreas da anterior (nula: a última de mesmo nome).
+func herdarMarcas(ctx context.Context, tx pgx.Tx, f *db.FontesConhecimento, anterior pgtype.UUID) error {
+	err := tx.QueryRow(ctx, `UPDATE fontes_conhecimento n SET restrita_direcao = a.restrita_direcao, areas = a.areas
+		FROM (SELECT restrita_direcao, areas FROM fontes_conhecimento
+			WHERE tenant_id = $1 AND id <> $2 AND (id = $3 OR $3::uuid IS NULL AND lower(nome) = lower($4))
+			ORDER BY atualizada_em DESC LIMIT 1) a
+		WHERE n.tenant_id = $1 AND n.id = $2 RETURNING n.restrita_direcao, n.areas`,
+		f.TenantID, f.ID, anterior, f.Nome).Scan(&f.RestritaDirecao, &f.Areas)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) { // sem linha: primeira versão, nada a herdar
+		return fmt.Errorf("herdar marcas da fonte anterior: %w", err)
+	}
+	return nil
 }

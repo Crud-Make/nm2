@@ -15,11 +15,12 @@ import (
 const avisoSubtarefasAbertas = "subtarefas_abertas"
 
 // aoFechar roda na transação que levou a tarefa para concluída (PUT status, PUT lugar e o agente): o aviso das
-// subtarefas abertas, mais o que o aoFecharTarefa devolve (dependência, recorrência e desbloqueio).
+// subtarefas abertas que quem fecha vê, mais o que o aoFecharTarefa devolve (dependência, recorrência e desbloqueio).
 func aoFechar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgtype.UUID) ([]string, error) {
 	avisos := []string{}
 	q := db.New(tx)
-	aberta, err := q.TemSubtarefaAberta(ctx, db.TemSubtarefaAbertaParams{TenantID: quem.TenantID, ID: tarefa})
+	aberta, err := q.TemSubtarefaAberta(ctx, db.TemSubtarefaAbertaParams{TenantID: quem.TenantID, ID: tarefa,
+		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("subtarefa aberta: %w", err)
 	}

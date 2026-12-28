@@ -71,12 +71,12 @@ type Fonte struct {
 	mu        sync.Mutex
 	cache     map[Provedor]emUso
 	validoAte time.Time
-	geracao   int // sobe a cada troca: leitura iniciada antes dela não grava o cache
-	recusada  map[Provedor]bool
+	geracao   int                 // sobe a cada troca: leitura iniciada antes dela não grava o cache
+	problema  map[Provedor]string // o estado que a última chamada real deixou; vazio, nada contra a chave
 }
 
 func novaFonte(banco armazem, c *cifra.Cifra, env map[Provedor]string) *Fonte {
-	return &Fonte{banco: banco, cifra: c, env: env, agora: time.Now, recusada: map[Provedor]bool{}}
+	return &Fonte{banco: banco, cifra: c, env: env, agora: time.Now, problema: map[Provedor]string{}}
 }
 
 // De entrega o chaveiro de um provedor no formato que ia.OpenAI e embedding.OpenAI pedem.
@@ -93,16 +93,18 @@ type Chaveiro struct {
 // Chave devolve a chave em uso, vazia quando falta.
 func (c Chaveiro) Chave(ctx context.Context) string { return c.f.atual(ctx)[c.p].chave }
 
-// Resultado recebe o status HTTP da última chamada real ao provedor: 401/403 deixam a chave "invalida", 200 a
-// limpa; o resto (429, 5xx) não diz nada da chave.
+// Resultado recebe o status HTTP da última chamada real ao provedor: 401/403 deixam a chave "invalida", 402
+// "sem_credito" (é como ia e embedding avisam a falta de crédito), 200 limpa; o resto (429, 5xx) não diz nada da chave.
 func (c Chaveiro) Resultado(status int) {
 	c.f.mu.Lock()
 	defer c.f.mu.Unlock()
 	switch status {
 	case http.StatusUnauthorized, http.StatusForbidden:
-		c.f.recusada[c.p] = true
+		c.f.problema[c.p] = estadoInvalida
+	case http.StatusPaymentRequired:
+		c.f.problema[c.p] = estadoSemCredito
 	case http.StatusOK:
-		c.f.recusada[c.p] = false
+		delete(c.f.problema, c.p)
 	}
 }
 
@@ -189,13 +191,13 @@ func (f *Fonte) invalidar(p Provedor) {
 	defer f.mu.Unlock()
 	f.geracao++
 	f.cache = nil
-	delete(f.recusada, p)
+	delete(f.problema, p)
 }
 
-func (f *Fonte) estaRecusada(p Provedor) bool {
+func (f *Fonte) problemaDe(p Provedor) string {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.recusada[p]
+	return f.problema[p]
 }
 
 // associado é o dado associado fixo da cifra (decisão 013): a chave de um provedor não decifra como a do outro.

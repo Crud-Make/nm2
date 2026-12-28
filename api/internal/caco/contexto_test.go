@@ -9,6 +9,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 func linhas(n int) []string {
@@ -23,7 +25,7 @@ func TestContextoCortaSecaoEPulaFonteComFalha(t *testing.T) {
 	var desdeEmail time.Time
 	f := Fontes{
 		Prazos:    func(context.Context, pgtype.UUID, time.Time) ([]string, error) { return linhas(20), nil },
-		Atrasadas: func(context.Context, pgtype.UUID) ([]string, error) { return nil, errors.New("fora") },
+		Atrasadas: func(context.Context, sessao.Identidade) ([]string, error) { return nil, errors.New("fora") },
 		Reunioes: func(context.Context, pgtype.UUID, time.Time, time.Time) ([]string, error) {
 			return []string{"10:00 com X"}, nil
 		},
@@ -59,7 +61,7 @@ func TestContextoSemGmailNemNada(t *testing.T) {
 	vazio := func(context.Context, pgtype.UUID) ([]string, error) { return nil, nil }
 	f := Fontes{
 		Prazos:     func(context.Context, pgtype.UUID, time.Time) ([]string, error) { return nil, nil },
-		Atrasadas:  vazio,
+		Atrasadas:  func(context.Context, sessao.Identidade) ([]string, error) { return nil, nil },
 		Reunioes:   func(context.Context, pgtype.UUID, time.Time, time.Time) ([]string, error) { return nil, nil },
 		Pendencias: vazio,
 		Memorias:   func(context.Context, Alvo) ([]string, error) { return nil, nil },

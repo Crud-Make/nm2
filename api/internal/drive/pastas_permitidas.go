@@ -45,7 +45,7 @@ func (m *Modulo) VerPastas(ctx context.Context, tenant pgtype.UUID) (PastasPermi
 }
 
 // DefinirPastas troca as pastas permitidas: cada link ou id é conferido no Drive (é pasta, a conta vê) e o nome vem
-// de lá. Lista vazia volta a sincronizar o Drive inteiro. As chamadas ao Google saem antes da gravação.
+// de lá. Lista vazia para a sincronização. As chamadas ao Google saem antes da gravação.
 func (m *Modulo) DefinirPastas(ctx context.Context, tenant pgtype.UUID, pastas []string) (PastasPermitidas, error) {
 	out := PastasPermitidas{Pastas: []PastaPermitida{}}
 	if len(pastas) > PastasMaximo {

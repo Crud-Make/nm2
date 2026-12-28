@@ -5,7 +5,7 @@ import { Miniatura } from "../miniatura";
 import type { MensagemChat } from "../../api/mensagens";
 import { horaDaMensagem } from "../../formatacao";
 import { CartaoDaProposta } from "./cartao-da-proposta";
-import { Markdown } from "./markdown";
+import { RespostaDoCaco } from "./resposta-do-caco";
 import { AvaliarResposta } from "./avaliar-resposta";
 import { BotaoOuvir } from "./ouvir-respostas";
 import { DesfazerDaMensagem } from "./painel-do-caco";
@@ -84,7 +84,7 @@ export function BolhaDoAgente(p: {
         </p>
         <div className="max-w-full rounded-2xl rounded-tl-md border border-l-[3px] border-(--cc-verde-borda) border-l-(--cc-verde) bg-(--cc-verde-suave) px-3.5 py-2.5 text-[15px] leading-relaxed">
           <Anexos m={m} />
-          {m.texto !== "" && <Markdown texto={m.texto} />}
+          {m.texto !== "" && <RespostaDoCaco texto={m.texto} />}
           {m.propostaId !== undefined && (
             <CartaoDaProposta
               id={m.propostaId}
@@ -123,7 +123,7 @@ export function Respondendo({ texto }: { texto?: string }) {
         </p>
         {texto ? (
           <div className="rounded-2xl rounded-tl-md border border-l-[3px] border-(--cc-verde-borda) border-l-(--cc-verde) bg-(--cc-verde-suave) px-3.5 py-2.5">
-            <Markdown texto={texto} />
+            <RespostaDoCaco texto={texto} />
           </div>
         ) : (
           <p className="animate-pulse text-sm text-muted-foreground">

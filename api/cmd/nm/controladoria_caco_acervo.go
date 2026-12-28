@@ -14,8 +14,8 @@ import (
 )
 
 // BuscarAcervo liga buscar_acervo_para_pasta à busca do acervo da controladoria (PR #635).
-func (p portaControladoria) BuscarAcervo(ctx context.Context, tenant, cliente pgtype.UUID, q string) ([]agctl.FonteAcervo, error) {
-	fs, err := controladoria.BuscarAcervo(ctx, p.pool, tenant, cliente, q)
+func (p portaControladoria) BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]agctl.FonteAcervo, error) {
+	fs, err := controladoria.BuscarAcervo(ctx, p.pool, quem, cliente, q)
 	r := make([]agctl.FonteAcervo, 0, len(fs))
 	for _, f := range fs {
 		r = append(r, agctl.FonteAcervo{ID: f.ID, Nome: f.Nome, Origem: f.Origem, Cliente: f.ClienteID, Processo: f.ProcessoID, Trecho: f.Trecho})
@@ -26,7 +26,7 @@ func (p portaControladoria) BuscarAcervo(ctx context.Context, tenant, cliente pg
 // VincularAcervo liga vincular_acervo_a_pasta, numa transação com o registro em caco_acoes.
 func (p portaControladoria) VincularAcervo(ctx context.Context, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, desvincular bool) error {
 	err := pgx.BeginFunc(ctx, p.pool, func(tx pgx.Tx) error {
-		return agente.CacoVincularAcervo(ctx, tx, quem.TenantID, cliente, fonte, processo, desvincular)
+		return agente.CacoVincularAcervo(ctx, tx, quem, cliente, fonte, processo, desvincular)
 	})
 	if errors.Is(err, controladoria.ErrProcessamentoTravado) {
 		return agctl.ErrProcessamentoTravado

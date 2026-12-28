@@ -18,7 +18,7 @@ const (
 		VALUES ($1, $2, 'abc') RETURNING id_externo`
 )
 
-// A 0234 e a 0235 (decisão 034): o registro histórico recusa UPDATE, DELETE e TRUNCATE; o Down não apaga nada e o
+// A 0236 e a 0237 (decisão 034): o registro histórico recusa UPDATE, DELETE e TRUNCATE; o Down não apaga nada e o
 // Up seguinte reaplica sem erro, com as linhas intactas.
 func TestHistorico_ImutavelEDownNaoApaga(t *testing.T) {
 	url := esquemaIsolado(t)
@@ -26,8 +26,8 @@ func TestHistorico_ImutavelEDownNaoApaga(t *testing.T) {
 	conn := conectar(t, url)
 	ctx := t.Context()
 
-	if _, err := provedor.UpTo(ctx, 235); err != nil {
-		t.Fatalf("aplicar 0235: %v", err)
+	if _, err := provedor.UpTo(ctx, 237); err != nil {
+		t.Fatalf("aplicar 0237: %v", err)
 	}
 	tenant := inserir(t, conn, sqlTenant)
 	foto := inserir(t, conn, sqlFotografia, tenant, strings.Repeat("1", 64))
@@ -44,11 +44,11 @@ func TestHistorico_ImutavelEDownNaoApaga(t *testing.T) {
 		}
 	}
 
-	if _, err := provedor.DownTo(ctx, 233); err != nil {
+	if _, err := provedor.DownTo(ctx, 235); err != nil {
 		t.Fatalf("desfazer até 0230: %v", err)
 	}
-	if _, err := provedor.UpTo(ctx, 235); err != nil {
-		t.Fatalf("reaplicar 0235: %v", err)
+	if _, err := provedor.UpTo(ctx, 237); err != nil {
+		t.Fatalf("reaplicar 0237: %v", err)
 	}
 	var registros, permissoes int
 	var resp []string
@@ -67,15 +67,15 @@ func TestHistorico_ImutavelEDownNaoApaga(t *testing.T) {
 	}
 }
 
-// Isolamento de tenant nas FKs compostas e nas chaves únicas da 0234/0235.
+// Isolamento de tenant nas FKs compostas e nas chaves únicas da 0236/0237.
 func TestHistorico_IsolamentoDeTenant(t *testing.T) {
 	url := esquemaIsolado(t)
 	provedor := provedorDeTeste(t, url)
 	conn := conectar(t, url)
 	ctx := t.Context()
 
-	if _, err := provedor.UpTo(ctx, 235); err != nil {
-		t.Fatalf("aplicar 0235: %v", err)
+	if _, err := provedor.UpTo(ctx, 237); err != nil {
+		t.Fatalf("aplicar 0237: %v", err)
 	}
 	a, b := inserir(t, conn, sqlTenant), inserir(t, conn, sqlTenant)
 	sha := strings.Repeat("2", 64)

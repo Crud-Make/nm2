@@ -43,7 +43,7 @@ func visiveis(t *testing.T, q *Queries, tenant, foto pgtype.UUID, admin bool, cl
 	return n
 }
 
-// novoUsuario grava um admin do escritório: o evento de permissão da 0240 exige o autor, e validada_por tem FK.
+// novoUsuario grava um admin do escritório: o evento de permissão da 0242 exige o autor, e validada_por tem FK.
 func novoUsuario(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID) pgtype.UUID {
 	t.Helper()
 	var id pgtype.UUID

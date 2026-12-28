@@ -57,10 +57,23 @@ func TestAcimaDoLimiar_CortaNoCodigoEGuardaAMelhor(t *testing.T) {
 	}
 }
 
-func TestBuscar_SemChaveNaoVaiAoBanco(t *testing.T) {
-	s := &Servico{embedder: &embedderFalso{err: embedding.ErrSemChave}}
-	if _, err := s.Buscar(context.Background(), pgtype.UUID{}, "", "honorários?", 5, false); !errors.Is(err, ErrSemChave) {
-		t.Fatalf("erro = %v, quero ErrSemChave", err)
+// Quem desistiu da busca, ou um erro que não é do provedor fora, não vai à busca por palavra: o pool nulo quebraria.
+func TestBuscar_CanceladaOuOutroErroNaoVaiAoBanco(t *testing.T) {
+	cancelado, cancelar := context.WithCancel(t.Context())
+	cancelar()
+	outro := errors.New("vetor com 3 dimensões")
+	casos := map[string]struct {
+		ctx       context.Context
+		err, quer error
+	}{
+		"cancelada":  {cancelado, embedding.ErrIndisponivel, errProvedorFora},
+		"outro erro": {t.Context(), outro, outro},
+	}
+	for nome, c := range casos {
+		s := &Servico{embedder: &embedderFalso{err: c.err}}
+		if r, err := s.Buscar(c.ctx, pgtype.UUID{}, "", "honorários?", 5, false); !errors.Is(err, c.quer) || r.SoPorPalavra {
+			t.Errorf("%s: %+v, erro = %v, quero %v", nome, r, err, c.quer)
+		}
 	}
 }
 

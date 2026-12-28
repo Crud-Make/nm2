@@ -54,7 +54,7 @@ func mudarLugar(ctx context.Context, b Transacional, quem sessao.Identidade, id,
 	if err != nil {
 		return ItemDaLista{}, err
 	}
-	t, err := Ver(ctx, b, quem.TenantID, id)
+	t, err := verComo(ctx, b, quem, id)
 	if err != nil {
 		return ItemDaLista{}, err
 	}

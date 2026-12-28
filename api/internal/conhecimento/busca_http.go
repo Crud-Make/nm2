@@ -40,6 +40,9 @@ func (s *Servico) buscarHTTP(w http.ResponseWriter, r *http.Request) {
 	if res.MelhorNota != nil {
 		resposta["melhorNota"] = *res.MelhorNota
 	}
+	if res.SoPorPalavra {
+		resposta["soPorPalavra"] = true
+	}
 	responder(w, http.StatusOK, resposta)
 }
 

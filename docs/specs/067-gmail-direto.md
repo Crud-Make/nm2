@@ -17,7 +17,7 @@ O caminho atual exige Outlook conectado e uma regra de encaminhamento no Gmail, 
 
 1. Em Conexões, o card **Gmail** tem "Conectar com o Google" (OAuth, escopo `https://www.googleapis.com/auth/gmail.readonly`, só leitura, `access_type=offline`, `prompt=consent`). Volta para Conexões com o endereço conectado.
 2. Token gravado cifrado (`plataforma/cifra`, tenant como dado associado), como o do Outlook.
-3. A leitura roda no mesmo job e ritmo do Outlook (a cada minuto), pela History API do Gmail (`users.history.list` desde o último `historyId`; na primeira vez guarda o `historyId` atual e não lê o passado).
+3. A leitura roda no mesmo job e ritmo do Outlook (a cada minuto), pela History API do Gmail (`users.history.list` desde o último `historyId`; na primeira vez guarda o `historyId` atual e não lê o passado; reconectar a mesma conta segue do `historyId` guardado, para entrar o que chegou na queda).
    Cada mensagem nova (`users.messages.get`, format `full`) vira o mesmo e-mail que o Outlook entrega ao processamento de movimentação (004): remetente, assunto, corpo em texto, id externo para idempotência.
 4. Os filtros de caixa/remetente que já existem para o Outlook valem para o Gmail.
 5. Outlook e Gmail podem estar conectados ao mesmo tempo; uma movimentação repetida (mesmo e-mail encaminhado) não grava duas vezes.

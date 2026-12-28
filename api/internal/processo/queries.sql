@@ -601,11 +601,14 @@ FROM processos p
 WHERE p.tenant_id = @tenant_id;
 
 -- name: SalvarContaGmail :exec
--- Reconectar troca o token e o ponto de partida, e limpa o erro.
+-- Reconectar a mesma conta troca o token e limpa o erro, mas segue do ponto onde a leitura parou: os e-mails da queda
+-- ainda entram. Outra conta começa do ponto atual dela e relê os 90 dias.
 INSERT INTO gmail_contas (tenant_id, endereco, token_cifrado, history_id)
 VALUES (sqlc.arg(tenant_id), sqlc.arg(endereco), sqlc.arg(token_cifrado), sqlc.arg(history_id))
 ON CONFLICT (tenant_id) DO UPDATE SET endereco = EXCLUDED.endereco, token_cifrado = EXCLUDED.token_cifrado,
-    history_id = EXCLUDED.history_id, conectada_em = now(), erro = NULL;
+    history_id = CASE WHEN gmail_contas.endereco = EXCLUDED.endereco THEN gmail_contas.history_id ELSE EXCLUDED.history_id END,
+    historico_em = CASE WHEN gmail_contas.endereco = EXCLUDED.endereco THEN gmail_contas.historico_em END,
+    conectada_em = now(), erro = NULL;
 
 -- name: LerContaGmail :one
 SELECT tenant_id, endereco, token_cifrado, history_id, conectada_em, erro FROM gmail_contas WHERE tenant_id = sqlc.arg(tenant_id);

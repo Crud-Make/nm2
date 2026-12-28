@@ -83,23 +83,6 @@ func (p *Pasta) Endereco(ctx context.Context) (string, error) {
 	return r.User.EmailAddress, nil
 }
 
-// Alterados lista até limite arquivos (não pastas, fora da lixeira) modificados depois de desde, do mais antigo ao mais novo.
-func (p *Pasta) Alterados(ctx context.Context, desde time.Time, limite int) ([]Arquivo, error) {
-	q := url.Values{
-		"q":        {fmt.Sprintf("trashed = false and mimeType != '%s' and modifiedTime > '%s'", tipoPasta, desde.UTC().Format(time.RFC3339Nano))},
-		"orderBy":  {"modifiedTime"},
-		"pageSize": {strconv.Itoa(limite)},
-		"fields":   {"files(id,name,mimeType,modifiedTime,size,parents)"},
-	}
-	var r struct {
-		Files []Arquivo `json:"files"`
-	}
-	if err := p.json(ctx, "/files?"+q.Encode(), &r); err != nil {
-		return nil, err
-	}
-	return r.Files, nil
-}
-
 // Arquivo lê um item pelo id (https://developers.google.com/workspace/drive/api/reference/rest/v3/files/get).
 func (p *Pasta) Arquivo(ctx context.Context, id string) (Arquivo, error) {
 	var a Arquivo

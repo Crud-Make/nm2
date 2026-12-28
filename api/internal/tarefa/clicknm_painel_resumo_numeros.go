@@ -6,6 +6,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
@@ -43,6 +44,7 @@ type numerosPainel struct {
 	CargasPessoas  map[string]cargaPessoas  `json:"cargasPessoas"`
 	Atrasadas      int64                    `json:"atrasadas"`
 	NomesAtrasadas []string                 `json:"nomesAtrasadas"`
+	lidoEm         pgtype.Timestamptz       // a hora do banco em que os números foram lidos
 }
 
 // cardAtrasadas é a lista das atrasadas mais antigas, só para os nomes e o total.
@@ -50,6 +52,12 @@ func cardAtrasadas() CardPainel {
 	return CardPainel{ID: idDeCard(), Tipo: cardLista, Titulo: "Atrasadas", Largura: 1, Limite: maxAtrasadasResumo,
 		Filtro:  filtroDoModelo("e", condicaoDoModelo("prazo", "atrasada")),
 		Ordenar: []OrdenacaoVisualizacao{{Campo: "prazo", Direcao: "asc"}}}
+}
+
+// lidoPorQuemNaoVe: o resumo é um por painel, e só o do escritório (sem nó) junta espaços que nem todo leitor vê. O de um
+// nó só tem tarefas do espaço dele, que o leitor já vê para abrir o painel, e o privado só o criador lê.
+func lidoPorQuemNaoVe(v db.Visualizaco) bool {
+	return !v.Privada && !v.EspacoID.Valid && !v.PastaID.Valid && !v.ListaID.Valid
 }
 
 // numerosDoPainel consulta os cards do modelo simples numa transação de leitura com statement_timeout de 5 s.
@@ -64,8 +72,12 @@ func numerosDoPainel(ctx context.Context, b Transacional, quem sessao.Identidade
 		if err := prepararLeitura(ctx, tx); err != nil {
 			return err
 		}
+		if err := tx.QueryRow(ctx, "SELECT now()").Scan(&n.lidoEm); err != nil {
+			return fmt.Errorf("hora da leitura: %w", err)
+		}
 		consultar := func(c CardPainel) (DadosCard, error) {
-			return ConsultarCardNaTx(ctx, tx, quem, PedidoCard{No: donoDaLinha(v), FiltroGlobal: cfg.FiltroGlobal, Card: c})
+			return ConsultarCardNaTx(ctx, tx, quem, PedidoCard{No: donoDaLinha(v), FiltroGlobal: cfg.FiltroGlobal, Card: c,
+				semPrivado: lidoPorQuemNaoVe(v)})
 		}
 		for _, c := range ModeloSimplesPainel() {
 			if c.Tipo == cardResumoIA || (c.Tipo == cardLista && c.Filtro == nil) {

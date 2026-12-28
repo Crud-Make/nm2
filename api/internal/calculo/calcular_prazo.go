@@ -7,7 +7,7 @@ import (
 
 const (
 	avisoCorridos = "Contagem em dias corridos. Confira se o prazo é mesmo de direito material — prazo processual conta " +
-		"em dias úteis (CPC art. 219)."
+		"em dias úteis (CPC art. 219). A suspensão de 20/12 a 20/01 (CPC art. 220) não se aplica a ele."
 	avisoCalendario = "O resultado depende do calendário do tribunal. Feriados locais e suspensões próprias da comarca " +
 		"precisam ser informados para o cálculo fechar."
 	avisoLitisconsortes = "O prazo em dobro do art. 229 não se aplica: o §2º afasta o benefício quando o processo é " +
@@ -19,11 +19,17 @@ func CalcularPrazo(e EntradaPrazo) (ResultadoPrazo, error) {
 	if err := validarPrazo(e); err != nil {
 		return ResultadoPrazo{}, err
 	}
+	if !e.EmDiasUteis {
+		e.Calendario.Suspensao = false // o art. 220 só suspende prazo processual
+	}
 	cal := e.Calendario
 	r := ResultadoPrazo{DiasPulados: []DiaPulado{}, Avisos: []string{}}
 	termo := termoInicial(e, &r)
-	primeiro := cal.ProximoUtil(termo.AddDate(0, 0, 1))
-	r.Passos = append(r.Passos, Passo{"Início da contagem", comSemana(primeiro), "CPC art. 224 — exclui o dia do começo"})
+	primeiro, fundamento := termo.AddDate(0, 0, 1), "CC art. 132 — exclui o dia do começo; o dia seguinte já conta, útil ou não"
+	if e.EmDiasUteis {
+		primeiro, fundamento = cal.ProximoUtil(primeiro), "CPC art. 224 — exclui o dia do começo"
+	}
+	r.Passos = append(r.Passos, Passo{"Início da contagem", comSemana(primeiro), fundamento})
 	r.DiasAplicados = diasComDobro(e, &r)
 	bruto := contar(e, primeiro, &r)
 	venc := cal.ProximoUtil(bruto)
@@ -49,7 +55,9 @@ func termoInicial(e EntradaPrazo, r *ResultadoPrazo) time.Time {
 			Fundamento: "a data informada é o termo inicial"})
 		return e.Data
 	}
-	pub := e.Calendario.ProximoUtil(e.Data.AddDate(0, 0, 1))
+	cal := e.Calendario
+	cal.Suspensao = false // o art. 220 suspende a contagem, não a publicação
+	pub := cal.ProximoUtil(e.Data.AddDate(0, 0, 1))
 	r.Passos = append(r.Passos, Passo{"Data da publicação", comSemana(pub),
 		"CPC art. 224, §2º — primeiro dia útil após a disponibilização"})
 	return pub

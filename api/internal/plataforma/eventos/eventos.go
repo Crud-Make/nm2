@@ -84,11 +84,12 @@ func validar(e Evento) error {
 	return nil
 }
 
-// padraoContagem aceita só um número de 0 a 999 (parcelas do honorário, spec 038; artigos achados, spec 054).
+// padraoContagem aceita só um número de 0 a 999 (parcelas do honorário, spec 038; artigos achados, spec 054; falas da
+// ligação por voz com o Caco).
 var padraoContagem = regexp.MustCompile(`^[0-9]{1,3}$`)
 
 func dadoPermitido(chave, valor string) bool {
-	if chave == "parcelas" || chave == "artigos" {
+	if chave == "parcelas" || chave == "artigos" || chave == "falas" {
 		return padraoContagem.MatchString(valor)
 	}
 	if enums[chave] {

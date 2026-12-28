@@ -9,6 +9,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // pedidoDe é a pergunta de alguém do escritório tenant.
@@ -23,8 +24,8 @@ func TestVerTarefa_PeloTenantDeQuemPerguntaEIDExato(t *testing.T) {
 	tenant := pgtype.UUID{Bytes: [16]byte{5}, Valid: true}
 	var lido pgtype.UUID
 	var idLido string
-	base := func(_ context.Context, t pgtype.UUID, id string) (any, error) {
-		lido, idLido = t, id
+	base := func(_ context.Context, quem sessao.Identidade, id string) (any, error) {
+		lido, idLido = quem.TenantID, id
 		return map[string]string{"titulo": "Pedir CNIS"}, nil
 	}
 	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":" #86adx58y4 "}`)}
@@ -36,7 +37,7 @@ func TestVerTarefa_PeloTenantDeQuemPerguntaEIDExato(t *testing.T) {
 
 // ID que não existe no NM nem no acervo volta dito assim e não conta como material achado (o guardrail SemAcervo vale).
 func TestVerTarefa_NaoEncontradaNuncaInventada(t *testing.T) {
-	base := func(context.Context, pgtype.UUID, string) (any, error) { return nil, ErrTarefaNaoEncontrada }
+	base := func(context.Context, sessao.Identidade, string) (any, error) { return nil, ErrTarefaNaoEncontrada }
 	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":"zz99zz99z"}`)}
 	r, ok := chamarVerTarefa(context.Background(), base, c, pedidoDe(pgtype.UUID{Valid: true}))
 	if ok || !strings.Contains(r.Conteudo, "tarefa zz99zz99z não encontrada no NM nem no acervo") {
@@ -46,7 +47,7 @@ func TestVerTarefa_NaoEncontradaNuncaInventada(t *testing.T) {
 
 // Spec 092, regra 1: tarefa só em fonte escondida pela área é "sem acesso", gravada como negada, nunca "não existe".
 func TestVerTarefa_EscondidaPelaAreaSemAcesso(t *testing.T) {
-	base := func(context.Context, pgtype.UUID, string) (any, error) { return nil, ErrTarefaSemAcesso }
+	base := func(context.Context, sessao.Identidade, string) (any, error) { return nil, ErrTarefaSemAcesso }
 	var regs []equipe.Registro
 	ctx := equipe.ComRegistro(context.Background(), func(_ context.Context, r equipe.Registro) { regs = append(regs, r) })
 	c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(`{"id":"zz99zz99z"}`)}
@@ -60,7 +61,7 @@ func TestVerTarefa_EscondidaPelaAreaSemAcesso(t *testing.T) {
 // Entrada que não é um ID do ClickUp é recusada sem consultar o banco.
 func TestVerTarefa_IDInvalidoNaoConsulta(t *testing.T) {
 	chamou := false
-	base := func(context.Context, pgtype.UUID, string) (any, error) { chamou = true; return nil, nil }
+	base := func(context.Context, sessao.Identidade, string) (any, error) { chamou = true; return nil, nil }
 	for _, entrada := range []string{`{"id":""}`, `{"id":"86adx 58y4"}`, `{"id":"https://app.clickup.com/t/86adx58y4"}`, `[]`} {
 		c := ia.Chamada{ID: "1", Nome: VerTarefaClickUp.Nome, Entrada: []byte(entrada)}
 		if r, ok := chamarVerTarefa(context.Background(), base, c, pedidoDe(pgtype.UUID{Valid: true})); ok || !r.Erro || chamou {

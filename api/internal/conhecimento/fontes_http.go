@@ -68,7 +68,7 @@ func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if nome, ok := nomeValido(w, nome); ok {
 		id, _ := sessao.Ler(r.Context())
-		f, err := s.enviar(r.Context(), id, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, false, restrita) // tela de ensinar: externo
+		f, err := s.enviar(r.Context(), id, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, false, restrita, nil) // tela de ensinar: externo
 		if err == nil {
 			f, err = s.comAreas(r.Context(), id.TenantID, f, areas)
 		}

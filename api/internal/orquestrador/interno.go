@@ -86,6 +86,11 @@ const (
 	textoCriou     = "Criei a tarefa. Ela está no cartão abaixo."
 	textoPropos    = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
 	textoSemLimite = "O limite de uso de IA do escritório neste mês acabou. Fale com quem administra o NM."
+	// Os dois da chave dizem a causa e a quem pedir: tentar de novo não resolve (spec 025, cenário 13).
+	textoSemCredito = "Não consegui responder: a conta do provedor de IA está sem crédito. Fale com quem administra o " +
+		"NM para pôr crédito nela ou trocar a chave em Conexões, Chaves de IA."
+	textoSemChave = "Não consegui responder: a chave do provedor de IA falta ou foi recusada. Fale com quem administra " +
+		"o NM para ajustar a chave em Conexões, Chaves de IA."
 )
 
 // AgenteDeDominio é o agente que responde a pergunta da equipe só com as ferramentas do domínio dele (decisão 017).

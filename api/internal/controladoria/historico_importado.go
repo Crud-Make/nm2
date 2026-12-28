@@ -17,8 +17,8 @@ type FonteImportada struct {
 	CriadaEm string `json:"criadaEm"`
 }
 
-const sqlHistoricoImportado = `SELECT id, nome, texto, criada_em FROM fontes_conhecimento
-WHERE tenant_id = $1 AND cliente_id = $2 AND estado <> 'arquivada' ORDER BY nome LIMIT 500`
+const sqlHistoricoImportado = `SELECT id, nome, texto, criada_em FROM fontes_conhecimento f
+WHERE tenant_id = $1 AND cliente_id = $2 AND estado <> 'arquivada' AND ` + sqlVisivel + ` ORDER BY nome LIMIT 500`
 
 func historicoImportadoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +31,7 @@ func historicoImportadoHTTP(b Transacional) http.HandlerFunc {
 			falharAnexo(w, r, err)
 			return
 		}
-		rows, err := b.Query(r.Context(), sqlHistoricoImportado, quem.TenantID, cliente)
+		rows, err := b.Query(r.Context(), sqlHistoricoImportado, quem.TenantID, cliente, quem.Papel == sessao.Admin, quem.Areas)
 		if err != nil {
 			falhar(w, r, "historico_importado", fmt.Errorf("listar importados: %w", err))
 			return
