@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 
 import { tamanhoLegivel } from "../../api/anexos";
 import type { FalhaImportacao, Relatorio as DadosDoRelatorio } from "../../api/importacoes";
+import { LinkDoClickUp } from "./link-do-clickup";
 import { PastasDosClientes } from "./pastas-dos-clientes";
 import { rotuloDoItem } from "./textos";
 
@@ -125,14 +126,7 @@ function NoClickUp({ falha: f }: { falha: FalhaImportacao }) {
         <span className="text-muted-foreground tabular-nums">{tamanhoLegivel(f.tamanho)}</span>
       )}
       {f.tarefaIdExterno !== undefined && (
-        <a
-          href={`https://app.clickup.com/t/${encodeURIComponent(f.tarefaIdExterno)}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="shrink-0 underline underline-offset-2"
-        >
-          Abrir no ClickUp
-        </a>
+        <LinkDoClickUp url={`https://app.clickup.com/t/${encodeURIComponent(f.tarefaIdExterno)}`} />
       )}
     </>
   );

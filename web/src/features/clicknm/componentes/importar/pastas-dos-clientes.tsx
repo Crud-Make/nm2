@@ -5,6 +5,9 @@ const LINHA = "h-7 border-b last:border-b-0";
 // o que a fase vinculos ligou às pastas e o que ficou em dúvida (spec 100)
 export function PastasDosClientes({ vinculos: v }: { vinculos: Vinculos }) {
   const r = v.porRegra;
+  // o relatório guardado antes destes dois campos vem sem eles
+  const anexosRetidos = v.anexosRetidos ?? 0;
+  const docsRetidos = v.docsRetidos ?? 0;
   const linhas: [string, number][] = [
     ["Ligadas pelo CPF ou CNPJ", r.documento],
     ["Ligadas pelo nome da tarefa", r.nomeTarefa],
@@ -12,8 +15,10 @@ export function PastasDosClientes({ vinculos: v }: { vinculos: Vinculos }) {
     ["Ligadas pela tarefa pai", r.tarefaPai],
     ["Pastas de cliente criadas", r.pastaCriada],
     ["Anexos nas pastas", v.anexosNaPasta],
+    ["Anexos retidos por espaço fechado", anexosRetidos],
     ["Docs nas pastas", v.docsNaPasta],
     ["Docs sem cliente", v.docsSemCliente],
+    ["Docs retidos por espaço fechado", docsRetidos],
   ];
   return (
     <div className="flex flex-col gap-2">
@@ -30,8 +35,19 @@ export function PastasDosClientes({ vinculos: v }: { vinculos: Vinculos }) {
           ))}
         </tbody>
       </table>
+      {anexosRetidos + docsRetidos > 0 && <ComoLevarOsRetidos />}
       <SemCliente vinculos={v} />
     </div>
+  );
+}
+
+// o espaço importado nasce fechado, e a pasta do cliente é da equipe toda (specs 100 e 102)
+function ComoLevarOsRetidos() {
+  return (
+    <p className="text-[13px] text-muted-foreground">
+      Para levar o que ficou retido, edite o espaço no NM, desmarque Privado e use Trazer o que
+      mudou. Toda a equipe passa a ver o espaço, e o que é privado no ClickUp volta a fechar.
+    </p>
   );
 }
 
@@ -47,7 +63,7 @@ function SemCliente({ vinculos: v }: { vinculos: Vinculos }) {
       </h4>
       <p className="text-[13px] text-muted-foreground">
         Na dúvida, a tarefa não foi ligada. Diga ao Caco a qual cliente ela pertence, ou corrija a
-        pasta e importe de novo.
+        pasta e use Trazer o que mudou.
       </p>
       <table className="w-full text-[13px]">
         <thead>
