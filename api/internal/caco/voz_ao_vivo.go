@@ -28,7 +28,7 @@ type VozAoVivo struct {
 	Nome      func(ctx context.Context, quem sessao.Identidade) string
 	Memorias  func(ctx context.Context, a Alvo) ([]string, error)
 	Situacao  func(ctx context.Context, a Alvo) (string, error)
-	Acervo    func(ctx context.Context, tenant pgtype.UUID, pergunta string) (string, error)
+	Acervo    func(ctx context.Context, quem sessao.Identidade, pergunta string) (string, error)
 	Lei       func(ctx context.Context, pergunta, norma, artigo string) (string, error)
 	Chave     func(ctx context.Context, instrucoes string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error)
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
@@ -37,6 +37,8 @@ type VozAoVivo struct {
 	Propostas *Propostas
 	// Portao é o teto de autonomia e a suspensão do Caco no tenant (spec 092); nil vale teto 2, não suspenso.
 	Portao func(ctx context.Context, tenant pgtype.UUID) *equipe.Portao
+	// Registrar grava cada ferramenta que rodou ou foi negada (spec 092, regra 4); nil não grava.
+	Registrar func(ctx context.Context, quem sessao.Identidade, r equipe.Registro)
 }
 
 // Leitura é um grupo de ferramentas de leitura de outro agente, liberado a partir de um papel.
@@ -49,6 +51,7 @@ type Leitura struct {
 const (
 	prazoFerramenta = 8 * time.Second
 	maxResultado    = 3000 // runas: a fala volta rápido
+	fechoConteudo   = "\n</conteudo>"
 	naoConsegui     = "Não consegui consultar agora. Diga isso, sem inventar."
 )
 
@@ -115,7 +118,7 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com alguém do escritório (não chame pelo nome da conta). Fale curto e natural, " +
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
 		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. " + v.regraDeEscrita() +
-		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n")
+		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n\n" + ia.InstrucaoConteudo + "\n")
 	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel})
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
@@ -148,12 +151,19 @@ func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome st
 		return naoConsegui, nil
 	}
 	if c := []rune(r); len(c) > maxResultado {
+		inteiro := r
 		r = string(c[:maxResultado]) + "…"
+		if strings.HasSuffix(inteiro, fechoConteudo) { // o corte não deixa o delimitador aberto
+			r += fechoConteudo
+		}
 	}
 	return r, err
 }
 
 func (v VozAoVivo) executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
+	if v.Registrar != nil {
+		ctx = equipe.ComRegistro(ctx, func(ctx context.Context, r equipe.Registro) { v.Registrar(ctx, quem, r) })
+	}
 	for _, f := range v.ferramentas(quem.Papel) {
 		if f.Nome != nome {
 			continue
@@ -204,7 +214,7 @@ func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade
 		if strings.TrimSpace(p) == "" {
 			return "Diga o que buscar.", nil
 		}
-		return v.Acervo(ctx, quem.TenantID, p)
+		return v.Acervo(ctx, quem, p)
 	case "buscar_lei":
 		p, _ := args["pergunta"].(string)
 		n, _ := args["norma"].(string)
