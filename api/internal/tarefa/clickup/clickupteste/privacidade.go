@@ -107,19 +107,41 @@ func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
 				if t["id"] != r.PathValue("id") {
 					continue
 				}
-				t["list"], t["space"] = map[string]any{"id": lista}, map[string]any{"id": lugar[1]}
-				t["folder"] = map[string]any{"id": "hidden-" + lista, "hidden": true}
-				if lugar[0] != "" {
-					t["folder"] = map[string]any{"id": lugar[0], "hidden": false}
-				}
-				w.Header().Set("Content-Type", "application/json")
-				saida, _ := json.Marshal(t)
-				_, _ = w.Write([]byte(strings.ReplaceAll(string(saida), "{{BASE}}", s.URL)))
+				t["list"] = map[string]any{"id": lista}
+				s.responderNoLugar(w, t, lista, lugar)
 				return
 			}
 		}
 	}
 	escreverFalha(w, falha{status: http.StatusNotFound})
+}
+
+// lugar responde GET /api/v2/list/{id} e /api/v2/folder/{id}; só a pasta PastaID existe.
+func (s *Servidor) lugar(w http.ResponseWriter, r *http.Request) {
+	if s.recusou(w, r) {
+		return
+	}
+	id := r.PathValue("id")
+	onde, ok := lugarDasListas[id]
+	if id == PastaID {
+		onde, ok = [2]string{"", EspacoID}, true
+	}
+	if !ok {
+		escreverFalha(w, falha{status: http.StatusNotFound})
+		return
+	}
+	s.responderNoLugar(w, map[string]any{"id": id}, id, onde)
+}
+
+// responderNoLugar escreve o item com a pasta (oculta, se está direto no espaço) e o espaço.
+func (s *Servidor) responderNoLugar(w http.ResponseWriter, item map[string]any, id string, onde [2]string) {
+	item["space"], item["folder"] = map[string]any{"id": onde[1]}, map[string]any{"id": "hidden-" + id, "hidden": true}
+	if onde[0] != "" {
+		item["folder"] = map[string]any{"id": onde[0], "hidden": false}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	saida, _ := json.Marshal(item)
+	_, _ = w.Write([]byte(strings.ReplaceAll(string(saida), "{{BASE}}", s.URL)))
 }
 
 // recusou devolve a falha enfileirada ou a do token errado.

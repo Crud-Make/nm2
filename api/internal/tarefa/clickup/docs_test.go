@@ -68,3 +68,12 @@ func TestDocsArquivadosNaSegundaBusca(t *testing.T) {
 	igual(t, "arquivado", docs[0].Arquivado, true)
 	igual(t, "fim", proximo, "")
 }
+
+func TestLugarDaListaEDaPasta(t *testing.T) {
+	c := clickupteste.Novo(t).Cliente(clickupteste.Token)
+	l := deve(c.Lugar(t.Context(), clickup.TipoLista, clickupteste.ListaID))(t)
+	igual(t, "pasta da lista", string(l.Pasta.ID), clickupteste.PastaID)
+	igual(t, "espaço da lista", string(l.Espaco.ID), clickupteste.EspacoID)
+	igual(t, "pasta oculta", deve(c.Lugar(t.Context(), clickup.TipoLista, clickupteste.ListaSemPasta))(t).Pasta.Oculta, true)
+	igual(t, "espaço da pasta", string(deve(c.Lugar(t.Context(), clickup.TipoPasta, clickupteste.PastaID))(t).Espaco.ID), clickupteste.EspacoID)
+}
