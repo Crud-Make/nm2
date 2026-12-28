@@ -128,6 +128,10 @@ Gerado por `scripts/gera-indice-referencia.py`; não editar à mão. Procure o t
 - Get Folders — `clickup/pastas.md:9`
 - OpenAPI definition — `clickup/pastas.md:14`
 
+## privacidade.md
+
+- Privacidade de pasta, lista e tarefa (API v3, só leitura) — `clickup/privacidade.md:1`
+
 ## respostas.md
 
 - Get Threaded Comments — `clickup/respostas.md:9`

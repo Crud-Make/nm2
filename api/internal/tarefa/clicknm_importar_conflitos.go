@@ -45,7 +45,7 @@ func (e *execucao) mudancasDasTarefas(ctx context.Context, q *db.Queries, ts []c
 	ms := make(map[string]mudancaDosLados, len(lados))
 	for _, t := range ts {
 		if l, ok := lados[t.ID]; ok {
-			ms[t.ID] = l.mudanca(t)
+			ms[t.ID] = l.mudanca(t, e.equipe)
 		}
 	}
 	return ms, nil
@@ -100,8 +100,9 @@ func ladosDasTarefas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, ext
 }
 
 // mudanca compara os dois lados com a base. Sem base (importada antes da 0234) não se sabe o que mudou no ClickUp: a
-// editada no NM depois da importação é conflito; a apagada, só se o ClickUp mexeu nela depois; o resto atualiza.
-func (l *ladoDaTarefa) mudanca(t clickup.Tarefa) mudancaDosLados {
+// editada no NM depois da importação é conflito; a apagada, só se o ClickUp mexeu nela depois; o resto atualiza. Se
+// nada mudou, quem entrou na equipe depois da última gravação conta como mudança do ClickUp.
+func (l *ladoDaTarefa) mudanca(t clickup.Tarefa, equipe map[string]pgtype.UUID) mudancaDosLados {
 	var m mudancaDosLados
 	if l.origem != nil {
 		m = mudancaDosLados{ClickUp: camposDiferentes(l.origem, resumoDoClickUp(t)), NM: camposDiferentes(l.nm, l.atual)}
@@ -116,6 +117,8 @@ func (l *ladoDaTarefa) mudanca(t clickup.Tarefa) mudancaDosLados {
 		m = mudancaDosLados{ClickUp: l.editados, NM: l.editados}
 	case l.origem == nil:
 		m.ClickUp = slices.Clone(camposDaTarefa)
+	case len(m.ClickUp)+len(m.NM) == 0:
+		m.ClickUp = l.ganhouPar(t, equipe)
 	}
 	return m
 }
@@ -123,7 +126,7 @@ func (l *ladoDaTarefa) mudanca(t clickup.Tarefa) mudancaDosLados {
 // seguirGravando decide o que fazer com a tarefa que já está no mapa, com a linha travada: só a mudada só no ClickUp
 // segue. O conflito aberto em que um dos lados voltou ao que era fecha sozinho.
 func (e *execucao) seguirGravando(ctx context.Context, tx pgx.Tx, t clickup.Tarefa, l *ladoDaTarefa) (bool, error) {
-	m := l.mudanca(t)
+	m := l.mudanca(t, e.equipe)
 	if m.conflito() {
 		e.contagem("tarefa").Feitos++
 		return false, e.registrarConflito(ctx, tx, t, append(m.NM, m.ClickUp...))
@@ -153,7 +156,7 @@ func (e *execucao) registrarConflito(ctx context.Context, tx pgx.Tx, t clickup.T
 		return err
 	}
 	origem := resumoDoClickUp(t)
-	origem[extraTitulo] = nomeDaTarefa(t.Nome)
+	origem[extraTitulo], origem[extraSemPar] = nomeDaTarefa(t.Nome), pessoasSemPar(t, e.equipe)
 	jsonCampos, err := json.Marshal(textos)
 	if err != nil {
 		return fmt.Errorf("campos do conflito: %w", err)
@@ -199,5 +202,6 @@ func (e *execucao) baseDaGravada(ctx context.Context, q *db.Queries, t clickup.T
 	}
 	origem := resumoDoClickUp(t)
 	origem[extraLigadas], origem[extraPendente] = l.origem[extraLigadas], strings.Join(pendente, " ")
+	origem[extraSemPar] = pessoasSemPar(t, e.equipe)
 	return e.gravarBase(ctx, q, t.ID, origem, l.atual)
 }

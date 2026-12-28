@@ -21,3 +21,4 @@ reference/gettaskcomments comentarios.md
 reference/getthreadedcomments respostas.md
 reference/getspacetags tags.md
 reference/getcustomitems tipos-de-tarefa.md
+reference/publicgetacl privacidade.md
