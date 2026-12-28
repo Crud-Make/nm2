@@ -124,6 +124,8 @@ func (v *vez) cliente(ctx context.Context, termo string) (pgtype.UUID, string, e
 func textoDaRedacao(p producao.PedidoRedigir, d producao.Documento, err error) (texto string, repete bool) {
 	var eia *producao.ErroIA
 	switch {
+	case err == nil && d.Incompleto():
+		return fmt.Sprintf("O rascunho %q ficou pela metade: a IA parou no limite de tamanho. Complete a partir da marca [TEXTO INCOMPLETO] antes de usar, em %s?documento=%s.", d.Nome, linkProducao, d.ID), false
 	case err == nil:
 		return fmt.Sprintf("Rascunho pronto: %q, em %s?documento=%s. Revise antes de usar: nada foi protocolado nem enviado ao cliente.", d.Nome, linkProducao, d.ID), false
 	case errors.Is(err, producao.ErrTetoIA):

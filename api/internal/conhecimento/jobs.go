@@ -28,9 +28,12 @@ type IndexarArgs struct {
 // Kind identifica o job no River; mudar o nome órfã os jobs já na fila.
 func (IndexarArgs) Kind() string { return "conhecimento.indexar" }
 
+// FilaIndexar é a fila da indexação: uma pasta inteira do Drive entrando não toma as vagas que atendem o WhatsApp.
+const FilaIndexar = "indexacao"
+
 // InsertOpts deixa um job por fonte na fila; o já concluído não barra a edição seguinte.
 func (IndexarArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{MaxAttempts: tentativasIndexar, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: unicoNaFila}}
+	return river.InsertOpts{Queue: FilaIndexar, MaxAttempts: tentativasIndexar, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: unicoNaFila}}
 }
 
 var unicoNaFila = []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
