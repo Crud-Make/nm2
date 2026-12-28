@@ -21,10 +21,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
+	"github.com/Crud-Make/nm2/api/internal/agente/fatos"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/jurisprudencia"
 	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
+	"github.com/Crud-Make/nm2/api/internal/agente/registros"
 	"github.com/Crud-Make/nm2/api/internal/agente/reunioes"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	"github.com/Crud-Make/nm2/api/internal/caco"
@@ -36,9 +38,10 @@ import (
 // asDoModelo são as ferramentas de todos os agentes que falam pelo pacote ia: atendimento, equipe (o Caco) e rodada.
 var asDoModelo = slices.Concat(agente.FerramentasConhecidas, caco.Ferramentas,
 	analise.Ferramentas, atendimento.Ferramentas, comercial.Ferramentas, financas.Ferramentas, reunioes.Ferramentas,
-	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa,
+	jurisprudencia.Ferramentas, leis.Ferramentas, tarefas.FerramentasDaConversa, registros.Ferramentas(sessao.Admin),
 	processos.FerramentasDaEquipe, processos.FerramentasDeCalculo,
 	[]ia.Ferramenta{processos.RedigirDocumento, ensino.ProporAjuste, email.ListarEmails, email.LerEmail,
+		fatos.FerramentaResponder,
 		acervo.ConsultarAcervo, acervo.EstadoDrive, acervo.BuscarArquivosDrive, acervo.ImportarPastaDrive,
 		acervo.ListarPastaDrive, acervo.LerDocumento, acervo.AuditarPastaDrive, acervo.AuditarAcervo,
 		acervo.ValidarFragmentos, acervo.VerTarefaClickUp,

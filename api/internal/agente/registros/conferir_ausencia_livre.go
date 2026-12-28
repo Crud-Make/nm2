@@ -30,7 +30,7 @@ var (
 		`\bnenhum\w* (?:registro|tarefa|resultado|item)s? (?:foi |foram )?(?:localizad|encontrad|achad)`)
 	reZero = regexp.MustCompile(`\b(?:nenhum|nenhuma|zero|0|nao ha|nao tem|nao existem?|nao constam?)(?:\s+\S+){0,2}?\s+` +
 		`(?:tarefas?|registros?|itens|item|resultados?)\b`)
-	// reEsquema: "o campo X não existe" fala do ClickUp, não dos dados; ausenciaContraditada já a confere.
+	// reEsquema pega "o campo X não existe", que fala do ClickUp, não dos dados; ausenciaContraditada já a confere.
 	reEsquema = regexp.MustCompile(`\bcampo\b[^.\n]{0,40}\bnao existe\b|\bnao (?:existe|ha) (?:esse|este|o) campo\b`)
 	// reIDCitado: cara de ID depois de "tarefa", "a", "o", ou no começo da linha antes de ":" ("- c07: ...").
 	reIDCitado = regexp.MustCompile(`(?:\b(?:tarefa|registro|id|a|o)\s+|^\s*[-*]?\s*)([a-z]+\d[a-z0-9]*)\b`)

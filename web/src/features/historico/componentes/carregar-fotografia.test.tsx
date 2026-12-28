@@ -52,11 +52,10 @@ describe("CarregarFotografia", () => {
   });
 
   it("422 mostra os problemas por linha, sem valor de campo", async () => {
-    const campos: string[] = [];
+    let corpo = ""; // multipart cru: o formData() do undici não lê o File do jsdom
     servidor.use(
       http.post("*/v1/historico/fotografias", async ({ request }) => {
-        const dados = await request.formData();
-        campos.push(...dados.keys());
+        corpo = await request.text();
         expect(request.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
         return HttpResponse.json(rejeitada, { status: 422 });
       }),
@@ -72,16 +71,15 @@ describe("CarregarFotografia", () => {
     expect(calculados.textContent).toContain(SHA);
     expect(document.body.textContent).not.toMatch(/00000000-0000|Rejeitada|Carregada|Validada/);
     expect(screen.queryByText(/Fotografia/)).toBeNull();
-    expect(campos).toEqual(
-      expect.arrayContaining([
-        "arquivo",
-        "fonte",
-        "entidade",
-        "tamanhoEsperado",
-        "md5Esperado",
-        "sha256Esperado",
-      ]),
-    );
+    for (const campo of [
+      "arquivo",
+      "fonte",
+      "entidade",
+      "tamanhoEsperado",
+      "md5Esperado",
+      "sha256Esperado",
+    ])
+      expect(corpo).toContain(`name="${campo}"`);
   });
 
   it("413 diz que o arquivo passa de 32 MB", async () => {
