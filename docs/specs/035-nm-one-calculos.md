@@ -1,6 +1,7 @@
 # 035 — NM ONE: Cálculos (`/calculos`)
 
 - **Status:** aprovada pelo Thiago em 30/10/2026 (aceitas as propostas padrão de todos os A DEFINIR). Juros (itens 8 e 9) seguidos por ordem do Thiago em 05/11/2026.
+- **Atrasados aposentados em 28/12/2026:** as regras A1–A18, a tela, a rota `POST /v1/calculos/atrasados-previdenciarios` e a memória gerada no navegador (item 13) saíram do código. Quem calcula os atrasados é o tipo `previdenciario_atrasados` da spec 094 (`094-calculos/previdenciario.md`, §3 diz o que esta conta errava). Continuam valendo aqui o prazo (B), a leitura do documento (C, agora na tela da 094) e a importação dos índices.
 
 Raspagem: `docs/produto/raspagem/calculos.md` (NM ONE `5fc32e5`, 29/10/2026). Todo `arquivo:linha` sem pasta é do
 clone do NM ONE. Regra, não código: nada do NM ONE é copiado.

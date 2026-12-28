@@ -2,15 +2,17 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 
 import type { PropostaDoDocumento } from "../api/leitura";
-import { AtrasadosPrevidenciarios } from "./atrasados-previdenciarios";
+import { catalogoDeExemplo } from "./planilha/dados-de-teste";
+import { PlanilhaDeCalculo } from "./planilha/planilha-de-calculo";
 
 const servidor = setupServer(
-  http.get("*/v1/calculos/indices", () => HttpResponse.json({ series: [] })),
+  http.get("*/v1/calculos/tipos", () => HttpResponse.json(catalogoDeExemplo)),
 );
 beforeAll(() => servidor.listen({ onUnhandledRequest: "error" }));
+beforeEach(() => localStorage.clear());
 afterEach(() => servidor.resetHandlers());
 afterAll(() => servidor.close());
 
@@ -25,29 +27,30 @@ const proposta: PropostaDoDocumento = {
   especie: "Aposentadoria por idade",
   der: "2022-03-10",
   dib: null,
-  rmiCentavos: 141200,
+  rmiCentavos: 150000,
   dataDaDecisao: null,
   resultado: "deferido",
   motivoDoIndeferimento: null,
   protocolo: null,
-  trechos: { der: "DER: 10/03/2022", rmi: "RMI R$ 1.412,00", especie: null },
+  trechos: { der: "DER: 10/03/2022", rmi: "RMI R$ 1.500,00", especie: null },
   observacao: null,
 };
 
-function montar() {
+async function montar() {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={queryClient}>
-      <AtrasadosPrevidenciarios />
+      <PlanilhaDeCalculo tipoInicial="previdenciario_atrasados" />
     </QueryClientProvider>,
   );
+  await screen.findByLabelText("Documento do INSS");
 }
 
 function enviar(arquivo = new File(["%PDF"], "carta.pdf", { type: "application/pdf" })) {
   fireEvent.change(screen.getByLabelText("Documento do INSS"), { target: { files: [arquivo] } });
 }
 
-const valor = (rotulo: string) => screen.getByLabelText<HTMLInputElement>(rotulo).value;
+const campo = (nome: RegExp) => screen.getByRole<HTMLInputElement>("textbox", { name: nome });
 
 describe("LerDocumentoDoInss", () => {
   it("mostra a proposta com o trecho e só preenche depois do aceite (C7, C8)", async () => {
@@ -58,29 +61,27 @@ describe("LerDocumentoDoInss", () => {
         return HttpResponse.json(proposta);
       }),
     );
-    montar();
+    await montar();
     enviar();
     expect(await screen.findByText("“DER: 10/03/2022”")).toBeTruthy();
     expect(tipo).toContain("multipart/form-data");
     expect(screen.getByText("DIB (a DER do documento)")).toBeTruthy();
-    expect(valor("Início do benefício (DIB)")).toBe("");
+    expect(campo(/^DIB/).value).toBe("");
     fireEvent.click(screen.getByRole("button", { name: "Preencher a planilha" }));
-    expect(valor("Início do benefício (DIB)")).toBe("10/03/2022");
-    expect(valor("Renda mensal inicial (RMI)")).toBe("1.412,00");
+    expect(campo(/^DIB/).value).toBe("10/03/2022");
+    expect(campo(/^RMI/).value).toBe("1.500,00");
     expect(screen.getByText(/2 campos preenchidos/)).toBeTruthy();
   });
 
   it("campo desmarcado não entra e o que a pessoa digitou fica (C9)", async () => {
     servidor.use(http.post(ROTA, () => HttpResponse.json(proposta)));
-    montar();
-    fireEvent.change(screen.getByLabelText("Renda mensal inicial (RMI)"), {
-      target: { value: "2.000,00" },
-    });
+    await montar();
+    fireEvent.change(campo(/^RMI/), { target: { value: "2.000,00" } });
     enviar();
     fireEvent.click(await screen.findByRole("checkbox", { name: /RMI/ }));
     fireEvent.click(screen.getByRole("button", { name: "Preencher a planilha" }));
-    expect(valor("Renda mensal inicial (RMI)")).toBe("2.000,00");
-    expect(valor("Início do benefício (DIB)")).toBe("10/03/2022");
+    expect(campo(/^RMI/).value).toBe("2.000,00");
+    expect(campo(/^DIB/).value).toBe("10/03/2022");
   });
 
   it("documento que não é do INSS não deixa preencher", async () => {
@@ -89,7 +90,7 @@ describe("LerDocumentoDoInss", () => {
         HttpResponse.json({ ...proposta, reconhecido: false, observacao: "É um boleto." }),
       ),
     );
-    montar();
+    await montar();
     enviar();
     expect(await screen.findByText("É um boleto.")).toBeTruthy();
     const botao = screen.getByRole("button", { name: "Preencher a planilha" });
@@ -102,13 +103,13 @@ describe("LerDocumentoDoInss", () => {
         HttpResponse.json({ status: 422, title: "x", motivo: "sem-chave" }, { status: 422 }),
       ),
     );
-    montar();
+    await montar();
     enviar();
     expect(await screen.findByText(/Cadastre a chave na Central de Chaves/)).toBeTruthy();
   });
 
-  it("arquivo de outro tipo é recusado sem ir ao servidor", () => {
-    montar();
+  it("arquivo de outro tipo é recusado sem ir ao servidor", async () => {
+    await montar();
     enviar(new File(["x"], "nota.txt", { type: "text/plain" }));
     expect(screen.getByText(/Envie um PDF ou uma foto/)).toBeTruthy();
   });

@@ -5,6 +5,7 @@ import { Button } from "@/ui/button";
 
 import { tipoCalculavel, type TipoDeCalculo } from "../../api/planilha";
 import { dataBr, textoDaFalta } from "../../formatacao";
+import { LerDocumentoDoInss } from "../ler-documento-inss";
 import { NOME_DA_AREA } from "./areas";
 import type { PropsDaColunaParametros } from "./colunas";
 import { FormularioDoCalculo, useFocoNoErro } from "./formulario-do-calculo";
@@ -27,7 +28,10 @@ export function ColunaParametros(p: PropsDaColunaParametros) {
     <>
       <CabecalhoDosParametros {...p} />
       {/* relative: o texto só para leitor de tela (sr-only) fica preso aqui, não estica a página */}
-      <div className="relative min-h-0 flex-1 overflow-y-auto px-4 pb-4">
+      <div className="relative min-h-0 flex-1 space-y-3 overflow-y-auto px-4 pb-4">
+        {p.tipo.tipo === "previdenciario_atrasados" && (
+          <LerDocumentoDoInss aoConfirmar={(lidos) => p.aoRestaurar({ ...p.valores, ...lidos })} />
+        )}
         {p.grupos.length === 0 ? (
           <p className="pt-2 text-sm text-muted-foreground">
             Este tipo não pede outros parâmetros; confira o contexto do caso e calcule.

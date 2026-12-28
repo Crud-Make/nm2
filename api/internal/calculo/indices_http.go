@@ -26,7 +26,7 @@ func indicesHTTP(pool *pgxpool.Pool) http.HandlerFunc {
 		}
 		series := make([]situacaoDaSerie, 0, len(linhas))
 		for _, l := range linhas {
-			series = append(series, situacaoDaSerie{Indice: l.Indice, UltimoMes: competenciaDe(l.UltimoMes.Time).String(),
+			series = append(series, situacaoDaSerie{Indice: l.Indice, UltimoMes: l.UltimoMes.Time.Format("2006-01"),
 				ImportadoEm: l.ImportadoEm.Time})
 		}
 		responderCom(w, http.StatusOK, "application/json", map[string]any{"series": series})

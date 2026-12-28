@@ -158,9 +158,9 @@ Fonte: https://www.planalto.gov.br/ccivil_03/leis/leis_2001/l10259.htm
 
 ---
 
-## 3. O que a implementação atual (spec 035, A1–A18) faz de errado ou desatualizado
+## 3. O que a implementação anterior (spec 035, A1–A18) fazia de errado ou desatualizado
 
-Lidos: `docs/specs/035-nm-one-calculos.md` e `api/internal/calculo/{correcao,calcular_atrasados,competencia,series}.go`.
+Conta aposentada: a tela, a rota e o código dela saíram em 28/12/2026 (spec 094, cenário 16). A tabela fica como registro do que ela errava.
 
 | Regra | O que o código faz | O que a regra vigente manda | Gravidade |
 |---|---|---|---|

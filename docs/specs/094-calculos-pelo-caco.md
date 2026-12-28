@@ -36,7 +36,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
 
 ## Regras gerais (valem para todo tipo)
 
-1. **Número só do motor.** Todo valor, data e percentual sai de um motor em Go com aritmética exata (`big.Rat`, como em `calculo/correcao.go`), com teste de tabela. O Caco nunca calcula, nunca arredonda e nunca escreve um número que o motor não devolveu.
+1. **Número só do motor.** Todo valor, data e percentual sai de um motor em Go com aritmética exata (`big.Rat`), com teste de tabela. O Caco nunca calcula, nunca arredonda e nunca escreve um número que o motor não devolveu.
    - O que o Caco faz: transforma as observações em opções do formulário (item 9), chama o motor e explica o resultado.
 2. **Regra datada.** Cada regra de índice, juros, percentual ou prazo é uma linha de tabela com vigência (de, até) e fonte (lei, artigo, URL).
    - O motor escolhe a linha pela data do fato, da competência ou do vencimento, conforme a área.
@@ -105,7 +105,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - base de honorários até a sentença ou o acórdão (Súmula 111);
     - total, comparado ao teto da RPV (60 SM do mês da conta);
     - opção de renúncia ao excedente.
-16. **Migração:** o endpoint de hoje (`calcularAtrasadosPrevidenciarios`) e a ferramenta `calcular_atrasados_previdenciarios` passam a usar o motor novo, com o mesmo formato de resposta e os campos novos opcionais. A diferença de resultado em relação ao motor antigo vai na nota do PR, com três casos de exemplo.
+16. **Migração (refeita em 28/12/2026):** a tela anterior dos atrasados, a rota `POST /v1/calculos/atrasados-previdenciarios` e a ferramenta `calcular_atrasados_previdenciarios` saíram: ainda faziam a conta aposentada por esta spec. Os atrasados saem só do tipo `previdenciario_atrasados` (na tela e no Caco, por `fazer_calculo`). O que só a tela anterior tinha, preencher a DIB e a RMI a partir do documento do INSS, passou para a tela nova. Cálculo já gravado abre como foi feito; "Refazer" usa as regras de hoje.
 
 ### Alimentos (`alimentos_atrasados`)
 
@@ -258,7 +258,7 @@ Todas com `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` e `x-extern
 | `exportarCalculo` | `GET /v1/calculos/{id}/arquivo?formato=pdf\|docx\|xlsx` | 20/min, 60 s | não (o Caco anexa ou entrega o link) |
 | `anexarCalculoAoProcesso` | `POST /v1/calculos/{id}/anexar` (`formato`), com `Idempotency-Key` | 20/min, 60 s | `anexar_calculo_ao_processo`, **com-aprovacao** (a pessoa confirma antes de ir para a pasta) |
 
-- `calcularAtrasadosPrevidenciarios` continua igual por fora, com o motor novo por dentro (cenário 16).
+- `calcularAtrasadosPrevidenciarios` saiu do contrato em 28/12/2026 (cenário 16).
 - Erros:
   - 422 com `campo` e `motivo` para formulário inválido;
   - 422 com `serie` e `mes` para índice que falta;
