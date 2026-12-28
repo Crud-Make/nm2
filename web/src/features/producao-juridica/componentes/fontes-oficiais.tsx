@@ -28,7 +28,7 @@ export function FontesOficiais({ fontes = [], indisponivel = false }: Props) {
               href={f.url}
               target="_blank"
               rel="noopener noreferrer"
-              title={f.trecho ?? f.url}
+              title={f.trecho || f.url}
               className="block max-w-80 truncate rounded-md border border-quente/40 bg-quente-suave px-2 py-0.5 text-xs text-quente-texto hover:underline"
             >
               {f.titulo}

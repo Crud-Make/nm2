@@ -40,7 +40,7 @@ func TestCacoEditar_DesfazerVoltaValorAntigo(t *testing.T) {
 	}); err != nil || tel() != "222" {
 		t.Fatalf("edicao: err=%v tel=%s", err, tel())
 	}
-	as, _ := db.New(pool).ListarCacoAcoes(ctx, db.ListarCacoAcoesParams{TenantID: tenant, Limite: 10})
+	as, _ := db.New(pool).ListarCacoAcoes(ctx, db.ListarCacoAcoesParams{TenantID: tenant, VePrivado: true, Limite: 10})
 	if len(as) != 2 || as[0].Tipo != "editar_campo" {
 		t.Fatalf("acoes: %+v", as)
 	}

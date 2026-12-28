@@ -72,7 +72,7 @@ func cacoDesfazerCriado(ctx context.Context, tx pgx.Tx, a db.CacoAco) error {
 	case !a.CriadoID.Valid:
 		return nil
 	case a.Tipo == "criar_tarefa":
-		if err := tarefa.Apagar(ctx, tx, a.TenantID, a.CriadoID); err != nil && !errors.Is(err, tarefa.ErrNaoEncontrada) {
+		if err := tarefa.Apagar(ctx, tx, sessao.Identidade{TenantID: a.TenantID}, a.CriadoID); err != nil && !errors.Is(err, tarefa.ErrNaoEncontrada) {
 			return fmt.Errorf("apagar tarefa do caco: %w", err)
 		}
 	case a.Tipo == "editar_campo":

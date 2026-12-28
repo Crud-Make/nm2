@@ -5,6 +5,7 @@ package acervo
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -21,6 +22,9 @@ ClickUp (Espaços, Listas, tarefas, comentários e Docs), os documentos guardado
 (cada e-mail é um material "E-mail <data> · <assunto>").
 Os trechos achados para a última pergunta já vêm no fim das instruções; responda por eles. Só chame consultar_acervo
 (no máximo uma vez, com "cliente" quando a pergunta é sobre um cliente: nome, CPF ou CNJ) se eles não bastarem.
+Pergunta ampla (todos, cada um, a equipe inteira, quais são, liste): a resposta cobre o documento inteiro, item por
+item, não só os trechos mais parecidos. Documento pequeno já vem inteiro e na ordem; se o que veio parece só parte
+dele, chame ler_documento com o nome do arquivo e leia até a última parte antes de responder.
 Pergunta com ID de tarefa do ClickUp (ex.: 86adx58y4): chame ver_tarefa_clickup com o ID e responda pelo registro
 dela, que é a tarefa inteira e exata (sem ela, consultar_acervo com o ID literal). Em toda resposta cite a fonte no corpo: o nome do arquivo de cada trecho usado (e o linkClickUp ou o linkTarefa, se o trecho
 trouxer). Não escreva lista de fontes no fim: o sistema acrescenta as fontes consultadas.
@@ -40,7 +44,7 @@ chame auditar_pasta_drive com o link; se vierem naoImportados ou falhas, chame i
 Nunca diga que não consegue listar tudo ou ler o documento inteiro. Pedido ou autorização de importar ou indexar no acervo: chame na hora, sem pedir confirmação a ninguém
 (a base é interna, o atendimento externo não a vê). Importar não cria nem altera cadastro, pasta de cliente, processo,
 tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alterar cadastro não impede importar. Fora isso não abre links nem o ClickUp ao vivo; nunca diga que abriu ou consultou outra coisa. Senha ou credencial nunca é informada: diga que o valor foi removido do acervo.
-` + equipe.Regras
+` + equipe.RegraRespostaAnterior + "\n" + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
 var ConsultarAcervo = ia.Ferramenta{
@@ -103,6 +107,22 @@ const maxTokens = 16000
 // SemAcervo é a resposta fixa quando nenhuma busca trouxe trecho: o modelo não responde com o que "sabe".
 const SemAcervo = "Não encontrei isso no acervo. Confirme com quem cuida do assunto no escritório."
 
+// SemBusca é a resposta fixa quando a busca falhou e nada veio: dizer que o acervo não tem seria falso.
+const SemBusca = "Não consegui consultar o acervo agora, então não sei dizer se a resposta está lá. Tente de novo em instantes; se continuar, avise quem administra o NM."
+
+// anteriorVale completa o SemAcervo quando a conversa já tem resposta com fonte: a busca vazia não a desmente.
+const anteriorVale = " Isso não muda o que já respondi nesta conversa com fonte."
+
+// semAcervo é o SemAcervo desta conversa.
+func semAcervo(mensagens []ia.Mensagem) string {
+	for _, m := range mensagens {
+		if m.Papel == ia.PapelAssistente && strings.Contains(m.Texto, equipe.RodapeFontes) {
+			return SemAcervo + anteriorVale
+		}
+	}
+	return SemAcervo
+}
+
 // semCredencial troca o valor de toda credencial do trecho antes de chegar ao modelo (guardrail, não só prompt); a
 // indexação já grava mascarado, isto cobre o trecho antigo e o documento lido ao vivo.
 var semCredencial = conhecimento.MascararCredenciais
@@ -132,8 +152,8 @@ const passosComPrevia = 2
 // Antecipar começa a busca da pergunta já, em paralelo com o classificador do orquestrador; a função devolvida
 // responde com esses trechos no prompt.
 func (a *Agente) Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
-	ch := make(chan []Trecho, 1)
-	go func() { ch <- a.previa(ctx, quem, pasta, pergunta) }()
+	ch := make(chan previa, 1)
+	go func() { ch <- a.buscarPrevia(ctx, quem, pasta, pergunta) }()
 	return func(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) { return a.responder(ctx, p, <-ch) }
 }
 
@@ -143,13 +163,19 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	if n := len(p.Mensagens); n > 0 {
 		pergunta = p.Mensagens[n-1].Texto
 	}
-	return a.responder(ctx, p, a.previa(ctx, p.Quem, p.ClienteID, pergunta))
+	return a.responder(ctx, p, a.buscarPrevia(ctx, p.Quem, p.ClienteID, pergunta))
 }
 
-// previa busca a pergunta inteira; falha ou pergunta vazia vira nenhum trecho (o modelo ainda pode buscar).
-func (a *Agente) previa(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) []Trecho {
+// previa é a busca da última fala, feita antes do modelo; falhou separa a busca que não rodou da que não achou nada.
+type previa struct {
+	trechos []Trecho
+	falhou  bool
+}
+
+// buscarPrevia busca a pergunta inteira; falha ou pergunta vazia vira nenhum trecho (o modelo ainda pode buscar).
+func (a *Agente) buscarPrevia(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) previa {
 	if pergunta == "" {
-		return nil
+		return previa{}
 	}
 	if r := []rune(pergunta); len(r) > 1000 {
 		pergunta = string(r[:1000])
@@ -157,9 +183,9 @@ func (a *Agente) previa(ctx context.Context, quem sessao.Identidade, pasta pgtyp
 	ts, err := a.buscar(daDirecao(ctx, quem), quem.TenantID, pasta, "", pergunta)
 	equipe.Registrar(ctx, ConsultarAcervo.Nome, ts, err) // a prévia é uma consulta de fato: entra no registro
 	if err != nil {
-		return nil
+		return previa{falhou: true}
 	}
-	return preparar(ts)
+	return previa{trechos: preparar(ts)}
 }
 
 // daDirecao libera a fonte restrita à direção e a de qualquer área só para o admin; o resto da equipe recebe só a
@@ -183,9 +209,9 @@ func preparar(ts []Trecho) []Trecho {
 }
 
 // responder roda o modelo com a prévia no prompt. Guardrail: sem nenhum trecho achado (prévia ou busca), o texto é
-// SemAcervo, seja o que for que o modelo escreveu; com trechos, o rodapé das fontes sai só do que voltou (spec 089).
-func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho) (equipe.Resposta, error) {
-	achou, voltaram := len(previa) > 0, append([]Trecho(nil), previa...)
+// SemAcervo (ou SemBusca, se a última busca falhou), seja o que for que o modelo escreveu; com trechos, o rodapé das fontes sai só do que voltou (spec 089).
+func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equipe.Resposta, error) {
+	achou, falhou, voltaram := len(pv.trechos) > 0, pv.falhou, append([]Trecho(nil), pv.trechos...)
 	ferramentas, passos := a.ferramentas()
 	pedido := equipe.Pedir(prompt, ferramentas, p)
 	if achou && a.drive == nil { // com trechos, uma rodada só e em stream: a segunda busca custava ~8 s antes da primeira palavra
@@ -193,14 +219,15 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	}
 	pedido.MaxTokens = maxTokens
 	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
-	b, _ := json.Marshal(previa)
+	b, _ := json.Marshal(pv.trechos)
 	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + string(b)
 	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if r, ok, tratada := a.chamarDoDrive(ctx, c, p); tratada {
 			achou = achou || ok
 			return r
 		}
-		r, ts := a.consultar(ctx, c, p)
+		r, ts, err := a.consultar(ctx, c, p)
+		falhou = err != nil
 		achou, voltaram = achou || len(ts) > 0, append(voltaram, ts...)
 		return r
 	}
@@ -208,31 +235,34 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, previa []Trecho
 	defer cancelar()
 	texto, uso, usadas, err := equipe.Laco(ctx, a.modelo, pedido, chamar, passos)
 	r := equipe.Resposta{Texto: texto, Ferramentas: usadas, Uso: uso}
-	if err == nil && !achou {
-		r.Texto = SemAcervo
-	}
-	if err == nil && r.Texto != SemAcervo {
+	switch {
+	case err != nil:
+	case !achou && falhou:
+		r.Texto = SemBusca
+	case !achou:
+		r.Texto = semAcervo(p.Mensagens)
+	case r.Texto != SemAcervo:
 		r.Texto = comFontes(r.Texto, voltaram)
 	}
 	return r, err
 }
 
-// consultar roda consultar_acervo; ts são os trechos que voltaram (nada em erro ou recusa).
-func (a *Agente) consultar(ctx context.Context, c ia.Chamada, p equipe.Pedido) (ia.Resultado, []Trecho) {
+// consultar roda consultar_acervo; ts são os trechos que voltaram (nada em erro ou recusa); o erro é só o da busca.
+func (a *Agente) consultar(ctx context.Context, c ia.Chamada, p equipe.Pedido) (ia.Resultado, []Trecho, error) {
 	if c.Nome != ConsultarAcervo.Nome {
-		return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida."), nil
+		return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida."), nil, nil
 	}
 	var e struct{ Pergunta, Cliente string }
 	if json.Unmarshal(c.Entrada, &e) != nil || e.Pergunta == "" || utf8.RuneCountInString(e.Pergunta) > 1000 {
-		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres."), nil
+		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Informe a pergunta, até 1000 caracteres."), nil, nil
 	}
 	ts, err := a.buscar(daDirecao(ctx, p.Quem), p.Quem.TenantID, p.ClienteID, e.Cliente, e.Pergunta)
 	ts = preparar(ts)
 	r := equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
 	if err != nil {
-		return r, nil
+		return r, nil, err
 	}
-	return r, ts
+	return r, ts, nil
 }
 
 // chamarDrive roda as ferramentas do Drive; ok diz se a resposta veio (conta como material achado).

@@ -128,7 +128,7 @@ export function BuscarNatJus({ contatoId, aoTerminar }: Props) {
               <a href={r.url} target="_blank" rel="noreferrer" className="text-sm font-medium underline">
                 {r.titulo || r.url}
               </a>
-              <p className="text-sm text-muted-foreground">{r.trecho}</p>
+              {r.trecho && <p className="text-sm text-muted-foreground">{r.trecho}</p>}
             </div>
             <Button
               variante="contorno"
@@ -137,7 +137,7 @@ export function BuscarNatJus({ contatoId, aoTerminar }: Props) {
                 usar.mutate(
                   {
                     titulo: (r.titulo || "Nota técnica NatJus").slice(0, 160),
-                    texto: `${r.titulo}\n${r.trecho}\n\nResumo da busca no e-NatJus:\n${resumo}\n\nFonte: ${r.url}`,
+                    texto: `${[r.titulo, r.trecho].filter(Boolean).join("\n")}\n\nResumo da busca no e-NatJus:\n${resumo}\n\nFonte: ${r.url}`,
                     chaveIdempotencia: crypto.randomUUID(),
                     origem: "natjus",
                     url: r.url,

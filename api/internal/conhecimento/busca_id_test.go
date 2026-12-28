@@ -1,7 +1,6 @@
 package conhecimento
 
 import (
-	"errors"
 	"strings"
 	"testing"
 
@@ -93,8 +92,11 @@ func TestBuscar_TermoSemTarefaChamaOEmbedder(t *testing.T) {
 	if r, err := b.s.Buscar(ctx, tenant, "", "86adx58y4", 5, true); err != nil || len(r.Itens) != 1 || b.falso.chamadas.Load() != antes {
 		t.Fatalf("ID com trecho: %+v (%v), chamadas %d -> %d", r.Itens, err, antes, b.falso.chamadas.Load())
 	}
-	if _, err := b.s.Buscar(ctx, tenant, "", "quem teve covid19?", 5, true); !errors.Is(err, ErrSemChave) || b.falso.chamadas.Load() != antes+1 {
-		t.Fatalf("covid19 não foi para a híbrida: %v, chamadas %d -> %d", err, antes, b.falso.chamadas.Load())
+	// Sem chave, a híbrida cai na busca por palavra: a menção segue no topo, sem nota medida (spec 022, cenário 20).
+	r, err := b.s.Buscar(ctx, tenant, "", "quem teve covid19?", 5, true)
+	if err != nil || b.falso.chamadas.Load() != antes+1 || !r.SoPorPalavra || len(r.Itens) != 1 || !r.Itens[0].Mencao ||
+		r.Itens[0].Nota != 0 || r.MelhorNota != nil {
+		t.Fatalf("covid19 não foi para a híbrida: %+v (%v), chamadas %d -> %d", r, err, antes, b.falso.chamadas.Load())
 	}
 }
 

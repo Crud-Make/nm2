@@ -46,7 +46,7 @@ func (n *Interno) vozEncerradaHTTP(w http.ResponseWriter, r *http.Request) {
 	err = eventos.EmTransacao(r.Context(), n.pool, func(tx pgx.Tx) error {
 		return eventos.Publicar(r.Context(), tx, quem.TenantID, eventos.Evento{Nome: EventoVozEncerrada,
 			Chave: conversa.ID + ":" + sess.String(), Dados: eventos.Dados{"usuarioId": quem.UsuarioID.String(),
-				"conversaId": conversa.ID, "falas": strconv.Itoa(c.Falas)}})
+				"conversaId": conversa.ID, "falas": strconv.Itoa(min(c.Falas, 999))}})
 	})
 	if err != nil {
 		falhar(w, r, "voz encerrada", err)

@@ -23,6 +23,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/minutas"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/producao"
@@ -64,6 +65,8 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
 		Workers:      workers,
 		PeriodicJobs: periodicos,
+		// O padrão do River (1 min) é menor que uma chamada ao modelo e cortava revisão de peça, prazos e a rodada do Caco.
+		JobTimeout: 2 * ia.PrazoChamada,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("criar fila: %w", err)

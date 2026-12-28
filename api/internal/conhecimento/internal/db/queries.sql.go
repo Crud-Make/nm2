@@ -288,7 +288,7 @@ WITH consulta AS (
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
-       (1 - (t.embedding <=> $1::text::vector))::real AS nota
+       coalesce(1 - (t.embedding <=> $1::text::vector), 0)::real AS nota
 FROM trechos_conhecimento t
 CROSS JOIN consulta c
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
@@ -309,7 +309,7 @@ LIMIT $8
 `
 
 type BuscarTrechosPorPalavraParams struct {
-	Embedding       string
+	Embedding       pgtype.Text
 	TenantID        pgtype.UUID
 	ModeloEmbedding string
 	AgenteID        pgtype.UUID
@@ -329,7 +329,7 @@ type BuscarTrechosPorPalavraRow struct {
 
 // Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), sem acento e sem caixa (índice 0222),
 // no texto do trecho ou no nome da fonte (o arquivo do ClickUp traz o Espaço e a Lista), ordenado pelo ts_rank_cd; a
-// nota é o cosseno, para o mesmo corte e a mesma melhor nota.
+// nota é o cosseno, para o mesmo corte e a mesma melhor nota; embedding nulo (provedor fora, cenário 20) dá nota 0.
 func (q *Queries) BuscarTrechosPorPalavra(ctx context.Context, arg BuscarTrechosPorPalavraParams) ([]BuscarTrechosPorPalavraRow, error) {
 	rows, err := q.db.Query(ctx, buscarTrechosPorPalavra,
 		arg.Embedding,
@@ -718,6 +718,73 @@ func (q *Queries) InserirTrechos(ctx context.Context, arg InserirTrechosParams) 
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const lerDocumentosPequenos = `-- name: LerDocumentosPequenos :many
+SELECT t.conteudo, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> $1::text::vector))::real AS nota
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = $2 AND f.estado <> 'arquivada' AND v.modelo_embedding = $3
+  AND f.id = ANY ($4::uuid[]) AND v.trechos <= $5 AND t.tarefa_id IS NULL
+  AND ($6::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = $2 AND fa.agente_id = $6::uuid))
+  AND ($7::uuid IS NULL OR f.cliente_id = $7::uuid)
+  AND ($8::boolean OR NOT f.restrita_direcao)
+  AND ($8::boolean OR cardinality(f.areas) = 0 OR f.areas && $9::text[])
+ORDER BY f.id, t.posicao
+`
+
+type LerDocumentosPequenosParams struct {
+	Embedding       string
+	TenantID        pgtype.UUID
+	ModeloEmbedding string
+	FonteIds        []pgtype.UUID
+	MaxTrechos      int32
+	AgenteID        pgtype.UUID
+	ClienteID       pgtype.UUID
+	Direcao         bool
+	Areas           []string
+}
+
+type LerDocumentosPequenosRow struct {
+	Conteudo  string
+	FonteNome string
+	Nota      float32
+}
+
+// Todos os trechos, na ordem, dos documentos de fonte_ids com até max_trechos na versão ativa. Mesmo filtro da
+// BuscarTrechos; trecho de tarefa do ClickUp fica fora: o arquivo exportado junta tarefas de clientes diferentes.
+func (q *Queries) LerDocumentosPequenos(ctx context.Context, arg LerDocumentosPequenosParams) ([]LerDocumentosPequenosRow, error) {
+	rows, err := q.db.Query(ctx, lerDocumentosPequenos,
+		arg.Embedding,
+		arg.TenantID,
+		arg.ModeloEmbedding,
+		arg.FonteIds,
+		arg.MaxTrechos,
+		arg.AgenteID,
+		arg.ClienteID,
+		arg.Direcao,
+		arg.Areas,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LerDocumentosPequenosRow
+	for rows.Next() {
+		var i LerDocumentosPequenosRow
+		if err := rows.Scan(&i.Conteudo, &i.FonteNome, &i.Nota); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const lerFonte = `-- name: LerFonte :one

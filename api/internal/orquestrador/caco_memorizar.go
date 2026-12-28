@@ -29,11 +29,15 @@ func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
 		r.Dados["resultado"] == resultadoFalhou || n.teto.Estourado(ctx, r.TenantID) {
 		return nil
 	}
-	falas, err := chat.Historico(ctx, n.pool, r.TenantID, conversa, resposta, 4)
+	falas, err := chat.Historico(ctx, n.pool, r.TenantID, conversa, resposta, falasDaMemoria)
 	if err != nil {
 		return fmt.Errorf("histórico para a memória: %w", err)
 	}
-	lembradas, err := n.memoriasDe(ctx, r.TenantID, usuario, pgtype.UUID{}, memoriasNoContexto)
+	quem, err := n.pessoas.Identidade(ctx, r.TenantID, usuario) // o papel decide que memórias a pessoa vê
+	if err != nil {
+		return fmt.Errorf("identidade para a memória: %w", err)
+	}
+	lembradas, err := n.memoriasDe(ctx, quem, pgtype.UUID{}, memoriasNoContexto)
 	if err != nil {
 		return err
 	}
@@ -43,14 +47,10 @@ func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
 		slog.WarnContext(ctx, "caco.memoria_falhou", "tenant_id", r.TenantID.String(), "erro", err)
 		return nil
 	}
-	validos := map[string]bool{}
-	for _, m := range lembradas {
-		validos[m.ID] = true
+	if ops, err = n.conferirOperacoes(ctx, r.TenantID, conversa, resposta, lembradas, ops); err != nil {
+		return err
 	}
 	for _, o := range ops {
-		if o.Acao != "lembrar" && !validos[o.ID] { // o modelo só mexe no que viu
-			continue
-		}
 		if err := n.aplicarMemoria(ctx, r.TenantID, usuario, resposta, o); err != nil {
 			return err
 		}
@@ -66,7 +66,11 @@ func extrairMemorias(ctx context.Context, modelo ia.Modelo, falas []chat.Fala, l
 	var b strings.Builder
 	b.WriteString("## Já lembrado\n")
 	for _, m := range lembradas {
-		fmt.Fprintf(&b, "- id=%s [%s] %s\n", m.ID, m.Tipo, m.Texto)
+		dono := "pessoa"
+		if m.DoEscritorio {
+			dono = "escritório"
+		}
+		fmt.Fprintf(&b, "- id=%s [%s, %s] %s\n", m.ID, m.Tipo, dono, m.Texto)
 	}
 	b.WriteString("\n## Última troca\n")
 	for _, f := range falas {

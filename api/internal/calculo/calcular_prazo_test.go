@@ -32,6 +32,10 @@ func TestCalcularPrazo(t *testing.T) {
 	local.Calendario.Locais = map[time.Time]string{diaISO("2026-03-19"): "São José"}
 	corridos := prazo("2026-03-05", "correio", 10)
 	corridos.EmDiasUteis = false
+	corridosNaSexta := prazo("2026-03-06", "correio", 30)
+	corridosNaSexta.EmDiasUteis = false
+	mandado := prazo("2026-08-28", "correio", 120)
+	mandado.EmDiasUteis = false
 	fazenda := prazo("2026-03-05", "correio", 5)
 	fazenda.Beneficio = "fazenda"
 	litisEletronico := prazo("2026-03-05", "correio", 5)
@@ -51,9 +55,13 @@ func TestCalcularPrazo(t *testing.T) {
 		{"B3 litisconsortes eletrônico simples", litisEletronico, "2026-03-05", "2026-03-06", "2026-03-12", 5},
 		{"B3 litisconsortes físico em dobro", litisFisico, "2026-03-05", "2026-03-06", "2026-03-19", 10},
 		{"B4/B5 corrido vence domingo e protrai", corridos, "2026-03-05", "2026-03-06", "2026-03-16", 10},
+		{"B4 corrido começa no sábado", corridosNaSexta, "2026-03-06", "2026-03-07", "2026-04-06", 30},
+		{"B4/B10 corrido não para no recesso", mandado, "2026-08-28", "2026-08-29", "2026-12-28", 120},
 		{"B7/B9 Carnaval e Cinzas pulados", prazo("2026-02-12", "correio", 3), "2026-02-12", "2026-02-13", "2026-02-20", 3},
 		{"B9 sem forenses a Cinzas conta", semForenses, "2026-02-12", "2026-02-13", "2026-02-19", 3},
 		{"B10 suspensão até 20/01", prazo("2026-12-18", "correio", 1), "2026-12-18", "2027-01-21", "2027-01-21", 1},
+		{"B1/B10 DJEN publica no recesso, conta de 21/01", prazo("2027-01-08", "djen_disponibilizacao", 5), "2027-01-11", "2027-01-21", "2027-01-27", 5},
+		{"B1/B10 DJEN de 18/12", prazo("2026-12-18", "djen_disponibilizacao", 15), "2026-12-21", "2027-01-21", "2027-02-15", 15},
 		{"B10 sem suspensão", semSuspensao, "2026-12-18", "2026-12-21", "2026-12-21", 1},
 		{"B11 feriado local", local, "2026-03-18", "2026-03-20", "2026-03-20", 1},
 	}

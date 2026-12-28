@@ -25,7 +25,7 @@ const (
 	prazoExplicar  = 90 * time.Second
 	tokensExplicar = 8000
 	textoMaximo    = 200_000
-	// pdfMaximoModelo cabe nos 32 MB do pedido à Anthropic depois do base64; maior vai como texto.
+	// pdfMaximoModelo cabe com folga nos 50 MB de arquivo por pedido da OpenAI (guia File inputs); maior vai como texto.
 	pdfMaximoModelo = 20 << 20
 )
 

@@ -88,20 +88,41 @@ func (w *Pesquisador) Work(ctx context.Context, job *river.Job[PesquisarArgs]) e
 // apuracao junta o que as buscas acharam, numerado para o relatório citar.
 type apuracao struct {
 	fontes []FontePesquisa
-	textos []string // o texto de cada fonte, na mesma ordem, que só a IA lê
+	textos []string // o texto de cada fonte, na mesma ordem, que só a IA lê; vazio nas da web
+	// respostas é o que cada busca na web respondeu, com os números das fontes dela: a API não traz o trecho da página
+	// (decisão 038).
+	respostas []string
 	// sigilosa não vai à web (decisão 019); webOff é a web que falhou ou está desligada na conta.
 	sigilosa, webOff bool
 }
 
-func (a *apuracao) somar(tipo, titulo, url, texto string) {
+// somar guarda a fonte e devolve o número dela; a repetida devolve o que já tinha.
+func (a *apuracao) somar(tipo, titulo, url, texto string) int {
 	for _, f := range a.fontes {
 		if f.Tipo == tipo && f.Titulo == titulo && f.URL == url {
-			return
+			return f.Numero
 		}
 	}
 	a.fontes = append(a.fontes, FontePesquisa{Numero: len(a.fontes) + 1, Tipo: tipo, Titulo: cortarRunas(titulo, maxTituloFonte), URL: url,
 		Trecho: cortarRunas(texto, maxTrechoFonte)})
 	a.textos = append(a.textos, cortarRunas(texto, 4000))
+	return len(a.fontes)
+}
+
+// somarWeb guarda as páginas citadas e a resposta da busca com os números delas; busca sem página citada não entra.
+func (a *apuracao) somarWeb(r ia.Resposta) {
+	numeros := ""
+	for _, c := range r.Citacoes {
+		if c.URL == "" || len(c.URL) > maxURLFonte {
+			continue
+		}
+		if n := fmt.Sprintf("[%d]", a.somar(FonteWebTipo, c.Titulo, c.URL, c.Trecho)); !strings.Contains(numeros, n) {
+			numeros += n
+		}
+	}
+	if numeros != "" {
+		a.respostas = append(a.respostas, numeros+" "+cortarRunas(r.Texto, 4000))
+	}
 }
 
 // Pesquisar faz o plano, roda as buscas de cada passo e escreve o relatório; pesquisa já terminada não faz nada.
@@ -230,11 +251,7 @@ func (m *Modulo) buscarPasso(ctx context.Context, tenant pgtype.UUID, passo stri
 		return err
 	}
 	a.webOff = r.BuscaFalhou && len(r.Citacoes) == 0 // a busca deste passo falhou inteira: os próximos seguem sem web
-	for _, c := range r.Citacoes {
-		if c.URL != "" && len(c.URL) <= maxURLFonte {
-			a.somar(FonteWebTipo, c.Titulo, c.URL, c.Trecho)
-		}
-	}
+	a.somarWeb(r)
 	return nil
 }
 
@@ -243,7 +260,14 @@ func (m *Modulo) escreverRelatorio(ctx context.Context, pergunta string, plano [
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Pergunta\n%s\n\n## Plano\n- %s\n\n## Fontes encontradas\n", pergunta, strings.Join(plano, "\n- "))
 	for i, f := range a.fontes {
-		fmt.Fprintf(&b, "[%d] %s (%s): %s\n\n", f.Numero, f.Titulo, f.Tipo, a.textos[i])
+		fmt.Fprintf(&b, "[%d] %s (%s)", f.Numero, f.Titulo, f.Tipo)
+		if a.textos[i] != "" {
+			b.WriteString(": " + a.textos[i])
+		}
+		b.WriteString("\n\n")
+	}
+	if len(a.respostas) > 0 {
+		b.WriteString("## O que as fontes da web dizem\n" + strings.Join(a.respostas, "\n\n") + "\n")
 	}
 	r, err := m.chamarPesquisa(ctx, uso, ia.Pedido{
 		Modelo: ia.ModeloConversa, MaxTokens: maxTokensRelatorio, Esforco: ia.EsforcoMedio,

@@ -25,7 +25,7 @@ func novoResumidor(cfg config.Config, pool *pgxpool.Pool, m modulos, nomes paine
 	teto := cfg.IATetoMensalDolares
 	return &painel.Resumidor{
 		Banco: pool, Nomes: nomes, Modelo: m.modelo,
-		TemChave: m.chaves.Fonte().De(chaves.Anthropic).Tem,
+		TemChave: m.chaves.Fonte().De(chaves.OpenAI).Tem,
 		Teto: func(ctx context.Context, q sessao.Identidade) bool {
 			return agente.TetoEstourado(ctx, pool, q.TenantID, teto)
 		},

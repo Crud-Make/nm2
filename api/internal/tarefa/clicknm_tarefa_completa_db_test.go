@@ -160,7 +160,7 @@ func TestSubtarefasNiveisEDescendente(t *testing.T) {
 			t.Errorf("EhDescendente = %v, esperado %v (%v)", d, c.esperado, err)
 		}
 	}
-	cont, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: e.tenant, TarefaIds: []pgtype.UUID{raiz}})
+	cont, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{VePrivado: true, TenantID: e.tenant, TarefaIds: []pgtype.UUID{raiz}})
 	if err != nil || len(cont) != 1 || cont[0].Total != 1 || cont[0].Fechadas != 0 {
 		t.Fatalf("contagem das filhas diretas: %+v %v", cont, err)
 	}

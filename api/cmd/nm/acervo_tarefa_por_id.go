@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Consulta estruturada de uma tarefa do ClickUp pelo ID (spec 091, 3ª rodada, item 3): filtro exato no PostgreSQL, sem
@@ -62,15 +65,16 @@ type tarefaNoNM struct {
 
 // verTarefaClickUp monta a ver_tarefa_clickup do Caco.
 func verTarefaClickUp(pool *pgxpool.Pool) acervo.TarefaPorIDBase {
-	return func(ctx context.Context, tenant pgtype.UUID, id string) (any, error) {
-		return lerTarefaPorID(ctx, pool, tenant, id)
+	return func(ctx context.Context, quem sessao.Identidade, id string) (any, error) {
+		return lerTarefaPorID(ctx, pool, quem, id)
 	}
 }
 
 // lerTarefaPorID junta a tarefa do NM e o texto do acervo; sem nenhum dos dois, acervo.ErrTarefaNaoEncontrada. O
 // registro lido do texto pelo LerClickUp só entra quando o NM não tem a tarefa: os dados estruturados vêm do NM.
-func lerTarefaPorID(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string) (tarefaPorID, error) {
-	nm, err := tarefasNoNM(ctx, pool, tenant, id)
+func lerTarefaPorID(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, id string) (tarefaPorID, error) {
+	tenant := quem.TenantID
+	nm, err := tarefasNoNM(ctx, pool, quem, id)
 	if err != nil {
 		return tarefaPorID{}, err
 	}
@@ -113,9 +117,10 @@ const sqlTarefasNoNM = `WITH alvo AS (
 	LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
 	ORDER BY a.caminho`
 
-// tarefasNoNM lê a tarefa (as duas, se entrou pelos dois caminhos) com comentários, anexos e histórico.
-func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id string) ([]tarefaNoNM, error) {
-	rows, err := pool.Query(ctx, sqlTarefasNoNM, tenant, id)
+// tarefasNoNM lê a tarefa (as duas, se entrou pelos dois caminhos) com comentários, anexos e histórico; a de espaço
+// privado que quem pede não vê fica de fora, como se não existisse.
+func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, id string) ([]tarefaNoNM, error) {
+	rows, err := pool.Query(ctx, sqlTarefasNoNM, quem.TenantID, id)
 	if err != nil {
 		return nil, fmt.Errorf("tarefa no NM: %w", err)
 	}
@@ -135,12 +140,21 @@ func tarefasNoNM(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, id
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("tarefa no NM: %w", err)
 	}
-	for i := range ts {
-		if err := completarTarefaNoNM(ctx, pool, tenant, &ts[i]); err != nil {
+	var visiveis []tarefaNoNM
+	for _, t := range ts {
+		err := tarefa.ConferirVisivel(ctx, pool, quem, t.id)
+		if errors.Is(err, tarefa.ErrNaoEncontrada) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("tarefa no NM: %w", err)
+		}
+		if err := completarTarefaNoNM(ctx, pool, quem.TenantID, &t); err != nil {
 			return nil, err
 		}
+		visiveis = append(visiveis, t)
 	}
-	return ts, nil
+	return visiveis, nil
 }
 
 // completarTarefaNoNM mascara o texto e põe o link, os comentários, os anexos e o histórico, nessa prioridade na cota.

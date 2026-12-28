@@ -79,7 +79,7 @@ func aplicarNoLote(ctx context.Context, b Transacional, d Donos, quem sessao.Ide
 		var nova pgtype.UUID
 		return nova, nova.Scan(t.ID)
 	case "apagar":
-		return pgtype.UUID{}, Apagar(ctx, b, quem.TenantID, id)
+		return pgtype.UUID{}, Apagar(ctx, b, quem, id)
 	case "tags":
 		e, err := tagsSomadas(ctx, b, quem.TenantID, id, p.TagIDs)
 		if err != nil {

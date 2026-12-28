@@ -61,13 +61,13 @@ Todas no navegador hoje; todas **sem teste** no NM ONE. Cada uma vira caso de te
 | B1 | DJEN pela disponibilização: publicação = próximo dia útil após ela (CPC 224 §2º). As outras 9 formas usam a data digitada como termo inicial, sem regra própria | `prazos.ts:145-154`, `:26-49` |
 | B2 | Exclui o dia do começo e protrai se cair sem expediente (CPC 224 e §1º) | `:157-164` |
 | B3 | Dobro para Fazenda, Defensoria, MP e litisconsortes; litisconsortes em processo eletrônico ficam simples, com aviso (CPC 229 §2º) | `:166-182` |
-| B4 | Dias úteis (CPC 219) ou corridos; corridos conta tudo e só protrai o vencimento | `:188-220` |
+| B4 | Dias úteis (CPC 219) ou corridos; corridos conta tudo desde o dia seguinte ao termo, útil ou não (CC 132), sem a suspensão do B10, e só protrai o vencimento (corrigido em 26/12/2026; lá o início também protraía) | `:188-220` |
 | B5 | Vencimento sem expediente vai ao próximo útil | `:222-231` |
 | B6 | Calendário de ano−1 a ano+2 da data digitada | `:128-134` |
 | B7 | Páscoa por Meeus/Jones/Butcher; Carnaval (−48, −47), Cinzas (−46), Sexta Santa (−2), Corpus Christi (+60) | `feriados.ts:22-38`, `:74-79` |
 | B8 | Nacionais fixos, inclusive Consciência Negra (Lei 14.759/2023) | `feriados.ts:62-72` |
 | B9 | Forenses da Lei 5.010/66, art. 62 (6/1, 11/8, 28/10, 1/11, 8/12, 24/12, 31/12), desligáveis | `feriados.ts:81-88`, `:138` |
-| B10 | Suspensão de 20/12 a 20/01 (CPC 220) tratada como dia sem expediente, desligável | `feriados.ts:102-117`, `:141` |
+| B10 | Suspensão de 20/12 a 20/01 (CPC 220) tratada como dia sem expediente na contagem em dias úteis, desligável; não adia a data da publicação no DJEN (B1) nem vale para dias corridos (corrigido em 26/12/2026) | `feriados.ts:102-117`, `:141` |
 | B11 | Feriado local informado sobrepõe o nacional | `feriados.ts:144` |
 | B12 | Prazos frequentes (8 atalhos com dias e artigo) | `prazos.ts:252-261` |
 

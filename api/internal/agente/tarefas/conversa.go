@@ -52,6 +52,9 @@ func (c *Conversa) ComPasta(p tarefa.PastaDoCliente) *Conversa {
 // junto do erro quando o modelo falha depois de a tarefa já estar gravada.
 func (c *Conversa) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	v := &vez{c: c, p: p}
+	if pt := equipe.DoPortao(ctx); pt != nil {
+		pt.Conferir = v.conferirAlvo
+	}
 	r, err := equipe.Rodar(ctx, c.modelo, equipe.Pedir(promptConversa, FerramentasDaConversa, p), v.chamar)
 	r.Proposta, r.TarefaCriada = v.proposta, v.criada
 	return r, err

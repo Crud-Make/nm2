@@ -78,13 +78,21 @@ func avisosDaCobranca(fatais []db.MarcarCobrancaFatalRow, paradas []db.MarcarEsc
 		case f.ResponsavelNome != "":
 			quem = "Responsável: " + f.ResponsavelNome + "."
 		}
+		corpo := f.Descricao + " " + quem
+		if f.Privada {
+			corpo = aviso.CorpoTarefaPrivada
+		}
 		novos = append(novos, aviso.Novo{TenantID: f.TenantID, Tipo: aviso.TarefaFatal, Gravidade: aviso.Critico,
 			RefTipo: "tarefa", RefID: f.ID, Titulo: "Tarefa com prazo em " + f.Prazo.Time.In(FusoSP).Format("02/01 às 15:04"),
-			Corpo: f.Descricao + " " + quem})
+			Corpo: corpo})
 	}
 	for _, p := range paradas {
+		corpo := p.Descricao
+		if p.Privada {
+			corpo = aviso.CorpoTarefaPrivada
+		}
 		novos = append(novos, aviso.Novo{TenantID: p.TenantID, Tipo: aviso.TarefaParada, Gravidade: aviso.Critico,
-			RefTipo: "tarefa", RefID: p.ID, Titulo: "Tarefa urgente sem andamento há 24 horas", Corpo: p.Descricao})
+			RefTipo: "tarefa", RefID: p.ID, Titulo: "Tarefa urgente sem andamento há 24 horas", Corpo: corpo})
 	}
 	return novos
 }

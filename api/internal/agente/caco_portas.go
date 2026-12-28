@@ -86,10 +86,16 @@ type cacoAcaoJSON struct {
 	CriadaEm     time.Time  `json:"criadaEm"`
 }
 
+var errAcaoNaoEncontrada = errors.New("ação do caco não encontrada")
+
+// vePrivado: gestor e admin veem a tarefa de todo espaço (tarefa.podeVerPrivado).
+func vePrivado(quem sessao.Identidade) bool { return quem.Papel.Alcanca(sessao.Gestor) }
+
 func cacoListar(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenant, _ := sessao.TenantID(r.Context())
-		as, err := db.New(pool).ListarCacoAcoes(r.Context(), db.ListarCacoAcoesParams{TenantID: tenant, Limite: 100})
+		quem, _ := sessao.Ler(r.Context())
+		as, err := db.New(pool).ListarCacoAcoes(r.Context(), db.ListarCacoAcoesParams{TenantID: quem.TenantID,
+			VePrivado: vePrivado(quem), UsuarioID: quem.UsuarioID, Limite: 100})
 		if err != nil {
 			falhar(w, r, "listar acoes do caco", err)
 			return
@@ -107,30 +113,36 @@ func cacoListar(pool *pgxpool.Pool) http.HandlerFunc {
 }
 
 // cacoDesfazer marca a ação desfeita e, na mesma transação, apaga a tarefa ou resolve a pendência que ela criou.
+// A ação sobre tarefa que a pessoa não vê é 404, igual à que não existe.
 func cacoDesfazer(pool *pgxpool.Pool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tenant, _ := sessao.TenantID(r.Context())
+		quem, _ := sessao.Ler(r.Context())
 		var id pgtype.UUID
 		if id.Scan(r.PathValue("id")) != nil {
 			sessao.Problema(w, http.StatusNotFound, "acao nao encontrada")
 			return
 		}
 		err := pgx.BeginFunc(r.Context(), pool, func(tx pgx.Tx) error {
-			a, err := db.New(tx).DesfazerCacoAcao(r.Context(), db.DesfazerCacoAcaoParams{TenantID: tenant, ID: id})
+			q := db.New(tx)
+			ve, err := q.CacoAcaoVisivel(r.Context(), db.CacoAcaoVisivelParams{TenantID: quem.TenantID, ID: id,
+				VePrivado: vePrivado(quem), UsuarioID: quem.UsuarioID})
+			if err != nil {
+				return err
+			}
+			if !ve {
+				return errAcaoNaoEncontrada
+			}
+			a, err := q.DesfazerCacoAcao(r.Context(), db.DesfazerCacoAcaoParams{TenantID: quem.TenantID, ID: id})
 			if err != nil {
 				return err
 			}
 			return cacoDesfazerCriado(r.Context(), tx, a)
 		})
-		if errors.Is(err, pgx.ErrNoRows) {
-			// inexistente ou de outro tenant é 404; 409 só para ação do tenant já desfeita
-			if existe, errE := db.New(pool).CacoAcaoExiste(r.Context(), db.CacoAcaoExisteParams{TenantID: tenant, ID: id}); errE != nil {
-				falhar(w, r, "desfazer acao do caco", errE)
-				return
-			} else if !existe {
-				sessao.Problema(w, http.StatusNotFound, "acao nao encontrada")
-				return
-			}
+		if errors.Is(err, errAcaoNaoEncontrada) {
+			sessao.Problema(w, http.StatusNotFound, "acao nao encontrada")
+			return
+		}
+		if errors.Is(err, pgx.ErrNoRows) { // a pessoa vê a ação, então ela já foi desfeita
 			sessao.Problema(w, http.StatusConflict, "acao nao pode ser desfeita")
 			return
 		}

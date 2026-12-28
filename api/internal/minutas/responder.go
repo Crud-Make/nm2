@@ -83,7 +83,7 @@ func (m *Modulo) Responder(ctx context.Context, tenant, minutaID, mensagemID pgt
 	if err != nil {
 		return err
 	}
-	resp, err := m.modelo.Conversar(ctx, p) // fora de transação; o ia.Anthropic põe o prazo de 120 s
+	resp, err := m.modelo.Conversar(ctx, p) // fora de transação; o ia.OpenAI põe o prazo de 120 s
 	m.gastarIA(ctx, mi.TenantID, resp.Uso)
 	return m.fecharResposta(ctx, mi, mensagemID, c, doc, resp, err)
 }

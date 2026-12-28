@@ -37,6 +37,29 @@ var (
 	}
 )
 
+const tarefaNaoEncontrada = "Tarefa não encontrada."
+
+// conferirAlvo recusa a proposta de trocar o responsável de tarefa que quem pede não vê, como a que não existe.
+func (v *vez) conferirAlvo(ctx context.Context, ch ia.Chamada) (ia.Resultado, bool) {
+	if ch.Nome != AtribuirResponsavel.Nome {
+		return ia.Resultado{}, false
+	}
+	t := v.p.Quem.TenantID
+	var e struct{ TarefaID string }
+	var id pgtype.UUID
+	if !ler(ch.Entrada, &e) || id.Scan(e.TarefaID) != nil {
+		return equipe.Recusar(ctx, ch.Nome, t, "Informe o id da tarefa."), true
+	}
+	err := tarefa.ConferirVisivel(ctx, v.c.pool, v.p.Quem, id)
+	if errors.Is(err, tarefa.ErrNaoEncontrada) {
+		return equipe.Recusar(ctx, ch.Nome, t, tarefaNaoEncontrada), true
+	}
+	if err != nil {
+		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a tarefa agora."), true
+	}
+	return ia.Resultado{}, false
+}
+
 func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	t := v.p.Quem.TenantID
 	var e struct{ TarefaID, Responsavel string }
@@ -51,6 +74,9 @@ func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resulta
 	resumo := "Pus " + e.Responsavel + " como responsável da tarefa."
 	_, err = equipe.UmaVez(ctx, ch, func() (bool, error) {
 		return true, pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
+			if err := tarefa.ConferirVisivel(ctx, tx, v.p.Quem, id); err != nil {
+				return err
+			}
 			anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo)
 			if err != nil {
 				return err
@@ -59,7 +85,7 @@ func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resulta
 		})
 	})
 	if errors.Is(err, tarefa.ErrNaoEncontrada) {
-		return equipe.Recusar(ctx, ch.Nome, t, "Tarefa não encontrada.")
+		return equipe.Recusar(ctx, ch.Nome, t, tarefaNaoEncontrada)
 	}
 	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"feito": true, "resumo": resumo}, err, "Não consegui trocar o responsável agora.")
 }

@@ -71,9 +71,12 @@ func auditarAcervo(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.Audita
 }
 
 // validarFragmentos monta a validar_fragmentos do Caco (spec 091): o mesmo relatório da GET /v1/conhecimento/validacao,
-// com duplicidades e títulos.
+// com duplicidades e títulos; como a rota, só da direção (marca ComDirecao no ctx), porque nomeia fontes de toda área.
 func validarFragmentos(pool *pgxpool.Pool, base *conhecimento.Servico) acervo.ValidarBase {
 	return func(ctx context.Context, tenant pgtype.UUID, arquivo string) (any, error) {
+		if !conhecimento.DaDirecao(ctx) {
+			return "Sem acesso: a validação do acervo inteiro é só da direção.", nil
+		}
 		return relatorioDeValidacao(ctx, pool, base, tenant, arquivo)
 	}
 }

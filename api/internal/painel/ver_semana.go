@@ -9,6 +9,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/painel/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // statusDasPastas são os 6 valores de StatusCliente, na ordem do contrato.
@@ -34,7 +35,7 @@ func VerSemana(ctx context.Context, b Banco, quem sessao.Identidade, agora time.
 	if s.Audiencias, err = lerAudienciasSemana(ctx, q, quem.TenantID, escopo, seg, agora, fim); err != nil {
 		return Semana{}, err
 	}
-	if s.Fazer, err = lerFazerHoje(ctx, q, quem, escopo, agora, hoje); err != nil {
+	if s.Fazer, err = lerFazerHoje(ctx, b, quem, escopo, agora, hoje); err != nil {
 		return Semana{}, err
 	}
 	if s.Pastas, err = lerPastasSemana(ctx, q, quem.TenantID, segunda); err != nil {
@@ -72,8 +73,9 @@ func lerAudienciasSemana(ctx context.Context, q *db.Queries, tenant, escopo pgty
 	return a, nil
 }
 
-func lerFazerHoje(ctx context.Context, q *db.Queries, quem sessao.Identidade, escopo pgtype.UUID,
+func lerFazerHoje(ctx context.Context, b Banco, quem sessao.Identidade, escopo pgtype.UUID,
 	agora, hoje time.Time) (FazerHoje, error) {
+	q := db.New(b)
 	amanha := hoje.AddDate(0, 0, 1)
 	n, err := q.SemanaFazer(ctx, db.SemanaFazerParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID,
 		ResponsavelID: escopo, HojeDe: instante(hoje), HojeAte: instante(amanha), Agora: instante(agora)})
@@ -91,7 +93,25 @@ func lerFazerHoje(ctx context.Context, q *db.Queries, quem sessao.Identidade, es
 		f.Tarefas[i] = TarefaDeHoje{ID: t.ID.String(), Titulo: t.Descricao, Prazo: t.Prazo.Time.Format(time.RFC3339),
 			Atrasada: t.Atrasada, ResponsavelNome: t.ResponsavelNome}
 	}
-	return f, nil
+	return f, ocultarTarefasDeHoje(ctx, b, quem, ts, f.Tarefas)
+}
+
+// ocultarTarefasDeHoje troca o título da tarefa de espaço privado que a responsável não vê; ts e out têm a mesma ordem.
+func ocultarTarefasDeHoje(ctx context.Context, b Banco, quem sessao.Identidade, ts []db.SemanaTarefasRow, out []TarefaDeHoje) error {
+	ids := make([]pgtype.UUID, len(ts))
+	for i, t := range ts {
+		ids[i] = t.ID
+	}
+	ocultas, err := tarefa.Ocultas(ctx, b, quem, ids)
+	if err != nil {
+		return err
+	}
+	for i, t := range ts {
+		if ocultas[t.ID] {
+			out[i].Titulo, out[i].ResponsavelNome = tarefa.TituloOculto, ""
+		}
+	}
+	return nil
 }
 
 func lerPastasSemana(ctx context.Context, q *db.Queries, tenant pgtype.UUID, segunda time.Time) (PastasSemana, error) {

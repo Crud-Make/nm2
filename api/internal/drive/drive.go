@@ -20,7 +20,7 @@ import (
 
 // Base é o pedaço da base de conhecimento que o Drive usa; o teste troca por um falso.
 type Base interface {
-	Enviar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte) (conhecimento.Fonte, error)
+	EnviarVersao(ctx context.Context, quem sessao.Identidade, anterior pgtype.UUID, nome, nomeArquivo string, dados []byte) (conhecimento.Fonte, error)
 	Arquivar(ctx context.Context, tenant, id pgtype.UUID) error
 }
 

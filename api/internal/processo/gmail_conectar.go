@@ -83,7 +83,7 @@ func (m *Modulo) conferirStateGmail(quem sessao.Identidade, state string) error 
 	return nil
 }
 
-// ConectarGmail troca o code, guarda o historyId atual (não lê o passado) e grava o token cifrado.
+// ConectarGmail troca o code, grava o token cifrado e, na conta nova, o historyId atual; a reconectada segue de onde parou.
 func (m *Modulo) ConectarGmail(ctx context.Context, tenantID pgtype.UUID, code string) error {
 	if m.gmail == nil {
 		return errGmailDesligado

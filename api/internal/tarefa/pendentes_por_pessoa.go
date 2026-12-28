@@ -7,6 +7,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -22,11 +23,19 @@ type Aberta struct {
 }
 
 // AbertasComResponsaveis lista as tarefas abertas do tenant, a mais antiga primeiro; usuario zero traz todas, senão
-// só as em que a pessoa é responsável.
-func AbertasComResponsaveis(ctx context.Context, b Banco, tenant, usuario pgtype.UUID, agora time.Time) ([]Aberta, error) {
-	linhas, err := db.New(b).TarefasAbertasComResponsaveis(ctx, db.TarefasAbertasComResponsaveisParams{TenantID: tenant, UsuarioID: usuario})
+// só as em que a pessoa é responsável. A de espaço privado que quem lê não vê sai com o TituloOculto e sem cliente.
+func AbertasComResponsaveis(ctx context.Context, b Banco, quem sessao.Identidade, usuario pgtype.UUID, agora time.Time) ([]Aberta, error) {
+	linhas, err := db.New(b).TarefasAbertasComResponsaveis(ctx, db.TarefasAbertasComResponsaveisParams{TenantID: quem.TenantID, UsuarioID: usuario})
 	if err != nil {
 		return nil, fmt.Errorf("tarefas abertas com responsáveis: %w", err)
+	}
+	ids := make([]pgtype.UUID, len(linhas))
+	for i, l := range linhas {
+		ids[i] = l.ID
+	}
+	ocultas, err := Ocultas(ctx, b, quem, ids)
+	if err != nil {
+		return nil, err
 	}
 	out := make([]Aberta, len(linhas))
 	for i, l := range linhas {
@@ -35,6 +44,9 @@ func AbertasComResponsaveis(ctx context.Context, b Banco, tenant, usuario pgtype
 		if l.Prazo.Valid {
 			p := l.Prazo.Time
 			a.Prazo, a.Fatal = &p, !p.After(agora.Add(janelaFatal))
+		}
+		if ocultas[l.ID] {
+			a.Descricao, a.ClienteNome, a.ClienteID = TituloOculto, "", pgtype.UUID{}
 		}
 		out[i] = a
 	}

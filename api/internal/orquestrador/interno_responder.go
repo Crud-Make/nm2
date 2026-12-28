@@ -139,20 +139,21 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 	falhou.custo = uso.CustoCentavos
 	if err != nil {
 		logFalha(ctx, p, "classificar", err)
+		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
 	if dominio == dominioNenhum && n.agentes.Leis != nil && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
 		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(n.comParcial(ctx, p), p, conversa, falhou.custo)
+		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, falhou.custo)
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
-	identidade += n.blocoDoContexto(ctx, p, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
+	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
 	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente}
 	responder := n.agente(dominio).ResponderEquipe
 	if dominio == dominioAcervo && acervoPronto != nil {
@@ -198,18 +199,31 @@ func saidaDoDominio(resp equipe.Resposta, err error) saida {
 		}
 		return saida{resultado: resultadoPropos, texto: texto, proposta: resp.Proposta}
 	case semTexto:
-		return saida{resultado: resultadoFalhou, texto: textoFalhou}
+		return saida{resultado: resultadoFalhou, texto: textoDaFalha(err)}
 	}
 	return saida{resultado: resultadoRespondeu, texto: texto}
+}
+
+// semCreditoProvedor é como o ia escreve a falta de crédito no texto de ErrChaveRecusada.
+const semCreditoProvedor = "status 402"
+
+// textoDaFalha diz a causa quando ela é a chave do provedor; o resto é passageiro e pede para tentar de novo.
+func textoDaFalha(err error) string {
+	switch {
+	case !errors.Is(err, ia.ErrChaveRecusada):
+		return textoFalhou
+	case strings.Contains(err.Error(), semCreditoProvedor):
+		return textoSemCredito
+	default:
+		return textoSemChave
+	}
 }
 
 // mensagensDe passa as falas para o formato do modelo: começa pela pessoa e junta falas seguidas do mesmo lado.
 func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 	var out []ia.Mensagem
 	for _, f := range falas {
-		if r := []rune(f.Texto); len(r) > maxRunasFala {
-			f.Texto = string(r[:maxRunasFala]) + "…"
-		}
+		f.Texto = cortarFala(f)
 		if strings.TrimSpace(f.Texto) == "" { // anexo sem legenda: a IA recusa mensagem vazia
 			continue
 		}
@@ -226,6 +240,19 @@ func mensagensDe(falas []chat.Fala) []ia.Mensagem {
 		}
 	}
 	return out
+}
+
+// cortarFala corta a fala longa, mas mantém o rodapé das fontes da resposta do agente: sem ele, o modelo via a própria
+// resposta sem fonte e a punha em dúvida.
+func cortarFala(f chat.Fala) string {
+	corpo, rodape := f.Texto, ""
+	if i := strings.LastIndex(corpo, equipe.RodapeFontes); f.DoAgente && i >= 0 {
+		corpo, rodape = corpo[:i], corpo[i:]
+	}
+	if r := []rune(corpo); len(r) > maxRunasFala {
+		corpo = string(r[:maxRunasFala]) + "…\n\n"
+	}
+	return strings.TrimRight(corpo+rodape, "\n")
 }
 
 // logFalha registra a falha sem o texto da conversa.

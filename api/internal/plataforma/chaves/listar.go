@@ -5,6 +5,12 @@ import (
 	"time"
 )
 
+// Estados da chave que vêm da última chamada real ao provedor.
+const (
+	estadoInvalida   = "invalida"
+	estadoSemCredito = "sem_credito"
+)
+
 // Estado é o schema ChavePlataforma do contrato; nunca leva a chave, só os 4 últimos caracteres.
 type Estado struct {
 	Provedor   Provedor   `json:"provedor"`
@@ -34,12 +40,12 @@ func (m *Modulo) estadoDe(ctx context.Context, p Provedor) Estado {
 
 func (m *Modulo) estado(p Provedor, u emUso) Estado {
 	e := Estado{Provedor: p, Estado: "configurada", Origem: u.origem}
-	switch {
-	case u.chave == "":
+	if u.chave == "" {
 		e.Estado = "faltando"
 		return e
-	case m.fonte.estaRecusada(p):
-		e.Estado = "invalida"
+	}
+	if problema := m.fonte.problemaDe(p); problema != "" {
+		e.Estado = problema
 	}
 	e.Final = final(u.chave)
 	if u.origem == Tela {

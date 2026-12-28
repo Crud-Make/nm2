@@ -1,44 +1,134 @@
 package ia
 
 import (
+	"errors"
+	"io"
+	"net/http"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-func TestLerStreamRemontaTextoEFerramenta(t *testing.T) {
-	sse := `event: message_start
-data: {"type":"message_start","message":{"content":[],"usage":{"input_tokens":10}}}
+// Eventos como na referência (responses/streaming-events).
+const (
+	eventoOla = "event: response.output_text.delta\n" +
+		`data: {"type":"response.output_text.delta","item_id":"msg_1","output_index":0,"content_index":0,"delta":"Olá, ","sequence_number":4}` + "\n\n"
+	eventoMundo = `data: {"type":"response.output_text.delta","item_id":"msg_1","delta":"mundo"}` + "\n\n"
+	respostaOla = `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Olá, mundo"}]},` +
+		`{"type":"function_call","call_id":"call_1","name":"x","arguments":"{\"a\":1}"}],"usage":{"input_tokens":10,"output_tokens":7}}`
+)
 
-data: {"type":"content_block_start","index":0,"content_block":{"type":"text","text":""}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"Olá, "}}
-data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"mundo"}}
-data: {"type":"content_block_stop","index":0}
-data: {"type":"content_block_start","index":1,"content_block":{"type":"tool_use","id":"t1","name":"x","input":{}}}
-data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"{\"a\":"}}
-data: {"type":"content_block_delta","index":1,"delta":{"type":"input_json_delta","partial_json":"1}"}}
-data: {"type":"content_block_stop","index":1}
-data: {"type":"message_delta","delta":{"stop_reason":"tool_use"},"usage":{"output_tokens":7}}
-data: {"type":"message_stop"}
-`
-	var ultimo string
-	c, err := lerStream(strings.NewReader(sse), func(s string) { ultimo = s })
+func TestConversar_TextoParcialChegaDuranteAResposta(t *testing.T) {
+	chegou := make(chan struct{})
+	o := comHandler(t, func(w http.ResponseWriter, r *http.Request) {
+		if lido, _ := io.ReadAll(r.Body); !strings.Contains(string(lido), `"stream":true`) {
+			t.Error("pediu sem stream")
+		}
+		_, _ = io.WriteString(w, `data: {"type":"response.created","response":{"status":"in_progress","output":[]}}`+"\n\n"+eventoOla)
+		w.(http.Flusher).Flush()
+		select {
+		case <-chegou:
+		case <-time.After(5 * time.Second):
+			t.Error("o parcial não chegou antes do fim da resposta")
+		}
+		_, _ = io.WriteString(w, eventoMundo+`data: {"type":"response.completed","response":`+respostaOla+"}\n\n")
+	})
+	var parciais []string
+	r, err := o.Conversar(ComParcial(t.Context(), func(s string) {
+		if parciais = append(parciais, s); len(parciais) == 1 {
+			close(chegou)
+		}
+	}), pedidoSimples())
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err := ler(ModeloConversa, c)
-	if err != nil {
-		t.Fatal(err)
+	if parciais[0] != "Olá, " || parciais[len(parciais)-1] != "Olá, mundo" {
+		t.Errorf("parciais = %q, quero o começo e, no fim, o texto inteiro", parciais)
 	}
-	if r.Texto != "Olá, mundo" || ultimo != "Olá, mundo" || len(r.Chamadas) != 1 || string(r.Chamadas[0].Entrada) != `{"a":1}` {
-		t.Fatalf("texto=%q parcial=%q chamadas=%+v", r.Texto, ultimo, r.Chamadas)
-	}
-	if c.StopReason != "tool_use" || c.Usage.Input != 10 || c.Usage.Output != 7 {
-		t.Fatalf("parada/uso: %+v", c)
+	if r.Texto != "Olá, mundo" || r.Parada != "tool_use" || len(r.Chamadas) != 1 || string(r.Chamadas[0].Entrada) != `{"a":1}` || r.Uso.Entrada != 10 || r.Uso.Saida != 7 {
+		t.Errorf("resposta = %+v, quero a do evento final", r)
 	}
 }
 
-func TestLerStreamSemFimFalha(t *testing.T) {
-	if _, err := lerStream(strings.NewReader(`data: {"type":"message_start","message":{"usage":{}}}`), nil); err == nil {
-		t.Fatal("esperava erro sem message_stop")
+func TestConversar_StreamFalhouCaiNaChamadaInteira(t *testing.T) {
+	falhas := map[string]struct {
+		status int
+		corpo  string
+	}{
+		"sem evento final": {http.StatusOK, eventoOla},
+		"evento error":     {http.StatusOK, eventoOla + `data: {"type":"error","code":"server_error","message":"m","param":null}` + "\n\n"},
+		"response.failed":  {http.StatusOK, `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"server_error","message":"m"},"output":[]}}` + "\n\n"},
+		"evento quebrado":  {http.StatusOK, "data: {\n\n"},
+		"stream recusado":  {http.StatusBadRequest, `{"error":{"type":"invalid_request_error","code":"unsupported_value","param":"stream","message":"m"}}`},
+	}
+	for nome, f := range falhas {
+		var comStream []bool
+		o := comHandler(t, func(w http.ResponseWriter, r *http.Request) {
+			lido, _ := io.ReadAll(r.Body)
+			comStream = append(comStream, strings.Contains(string(lido), `"stream":true`))
+			if len(comStream) == 1 {
+				w.WriteHeader(f.status)
+				_, _ = io.WriteString(w, f.corpo)
+				return
+			}
+			_, _ = io.WriteString(w, respostaOla)
+		})
+		r, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+		if err != nil || r.Texto != "Olá, mundo" || !slices.Equal(comStream, []bool{true, false}) {
+			t.Errorf("%s: texto = %q, erro = %v, chamadas com stream = %v; quero a resposta inteira na segunda", nome, r.Texto, err, comStream)
+		}
+	}
+}
+
+func TestConversar_RecusaNoStreamNaoRepete(t *testing.T) {
+	chamadas := 0
+	recusa := `data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"content_filter"},"output":[],"usage":{"input_tokens":10}}}` + "\n\n"
+	o := servidor(t, http.StatusOK, recusa, func(*http.Request, []byte) { chamadas++ })
+	r, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+	if !errors.Is(err, ErrRecusado) || r.Uso.Entrada != 10 || chamadas != 1 {
+		t.Errorf("uso = %+v, erro = %v, chamadas = %d; quero ErrRecusado com o uso numa chamada só", r.Uso, err, chamadas)
+	}
+}
+
+// A referência manda reusar o raciocínio de response.output_item.done; o item que não fechou só existe no evento final.
+func TestConversar_RaciocinioDoStreamVemDoItemPronto(t *testing.T) {
+	corpo := `data: {"type":"response.output_item.done","output_index":0,"item":{"type":"reasoning","id":"rs_1","encrypted_content":"inteiro"}}` + "\n\n" +
+		`data: {"type":"response.incomplete","response":{"status":"incomplete","incomplete_details":{"reason":"max_output_tokens"},"output":[` +
+		`{"type":"reasoning","id":"rs_1","encrypted_content":"pedaço"},{"type":"message","content":[{"type":"output_text","text":"cortado"}]}],"usage":{"output_tokens":7}}}` + "\n\n"
+	o := servidor(t, http.StatusOK, corpo, func(*http.Request, []byte) {})
+	r, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+	if err != nil || r.Texto != "cortado" || r.Parada != "max_tokens" || r.Uso.Saida != 7 {
+		t.Fatalf("resposta = %+v, erro = %v; quero o texto cortado do evento final", r, err)
+	}
+	if b := string(r.Bruto); !strings.Contains(b, "inteiro") || strings.Contains(b, "pedaço") {
+		t.Errorf("bruto = %s, quero o raciocínio do output_item.done", b)
+	}
+}
+
+// Sem crédito no meio do stream, a Central recebe 402 nas duas chamadas (a do stream e a inteira), nunca o 200 cru.
+func TestConversar_SemCreditoNoStream(t *testing.T) {
+	falhas := map[string]string{
+		"evento error":    `data: {"type":"error","code":"insufficient_quota","message":"m","param":null}` + "\n\n",
+		"response.failed": `data: {"type":"response.failed","response":{"status":"failed","error":{"code":"credit_balance_exhausted","message":"m"},"output":[]}}` + "\n\n",
+	}
+	for nome, corpo := range falhas {
+		chamadas := 0
+		var o *OpenAI
+		o = comHandler(t, func(w http.ResponseWriter, _ *http.Request) {
+			if chamadas++; chamadas == 1 {
+				_, _ = io.WriteString(w, corpo)
+				return
+			}
+			if got := o.chave.(*chaveFixa); got.status != http.StatusPaymentRequired || got.avisos != 1 {
+				t.Errorf("%s: depois do stream, chaveiro recebeu %d em %d avisos, quero 402 em um", nome, got.status, got.avisos)
+			}
+			w.WriteHeader(http.StatusTooManyRequests)
+			_, _ = io.WriteString(w, `{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}`)
+		})
+		_, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+		if got := o.chave.(*chaveFixa); !errors.Is(err, ErrChaveRecusada) || chamadas != 2 || got.status != http.StatusPaymentRequired {
+			t.Errorf("%s: erro = %v, chamadas = %d, chaveiro = %d; quero ErrChaveRecusada, 2 e 402", nome, err, chamadas, got.status)
+		}
 	}
 }

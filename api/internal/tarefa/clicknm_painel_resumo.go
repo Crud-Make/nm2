@@ -40,13 +40,21 @@ func painelVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, i
 	return v, err
 }
 
+// leituraDoResumo: no painel do escritório, quem não é gestor nem admin só lê o resumo gerado sem os espaços privados; o
+// resto é como não gerado, na leitura e no limite de 5 min.
+func leituraDoResumo(quem sessao.Identidade, v db.Visualizaco) db.LerResumoPainelParams {
+	return db.LerResumoPainelParams{TenantID: quem.TenantID, VisualizacaoID: v.ID, UsuarioID: quem.UsuarioID,
+		SoSemPrivado: lidoPorQuemNaoVe(v) && !podeVerPrivado(quem.Papel)}
+}
+
 // LerResumoPainel devolve o resumo guardado do painel; nil quando ainda não foi gerado (204).
 func LerResumoPainel(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, id pgtype.UUID) (*ResumoPainel, error) {
 	q := db.New(b)
-	if _, err := painelVisivel(ctx, q, quem, id); err != nil {
+	v, err := painelVisivel(ctx, q, quem, id)
+	if err != nil {
 		return nil, err
 	}
-	l, err := q.LerResumoPainel(ctx, db.LerResumoPainelParams{TenantID: quem.TenantID, VisualizacaoID: id, UsuarioID: quem.UsuarioID})
+	l, err := q.LerResumoPainel(ctx, leituraDoResumo(quem, v))
 	if semLinha(err) {
 		return nil, nil
 	}
@@ -73,7 +81,7 @@ func GerarResumoPainel(ctx context.Context, b Transacional, d Donos, r ResumoIA,
 	if err != nil {
 		return ResumoPainel{}, err
 	}
-	if err := esperaDoResumo(ctx, q, quem, id); err != nil {
+	if err := esperaDoResumo(ctx, q, quem, v); err != nil {
 		return ResumoPainel{}, err
 	}
 	n, err := numerosDoPainel(ctx, b, quem, v)
@@ -85,10 +93,10 @@ func GerarResumoPainel(ctx context.Context, b Transacional, d Donos, r ResumoIA,
 		return ResumoPainel{}, err
 	}
 	g, err := q.GravarResumoPainel(ctx, db.GravarResumoPainelParams{Texto: texto, UsuarioID: quem.UsuarioID,
-		TenantID: quem.TenantID, VisualizacaoID: id})
+		TenantID: quem.TenantID, VisualizacaoID: id, LidoEm: n.lidoEm, SemPrivado: lidoPorQuemNaoVe(v)})
 	if semLinha(err) {
 		// O painel foi lido acima: sem linha aqui é um resumo gerado por um pedido simultâneo.
-		if err := esperaDoResumo(ctx, q, quem, id); err != nil {
+		if err := esperaDoResumo(ctx, q, quem, v); err != nil {
 			return ResumoPainel{}, err
 		}
 		return ResumoPainel{}, &ErrResumoCedo{Espera: limiteResumo}
@@ -105,8 +113,8 @@ func GerarResumoPainel(ctx context.Context, b Transacional, d Donos, r ResumoIA,
 const limiteResumo = 5 * time.Minute
 
 // esperaDoResumo adianta o 429 antes de chamar a IA, pelo liberado_em do guardado.
-func esperaDoResumo(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) error {
-	l, err := q.LerResumoPainel(ctx, db.LerResumoPainelParams{TenantID: quem.TenantID, VisualizacaoID: id, UsuarioID: quem.UsuarioID})
+func esperaDoResumo(ctx context.Context, q *db.Queries, quem sessao.Identidade, v db.Visualizaco) error {
+	l, err := q.LerResumoPainel(ctx, leituraDoResumo(quem, v))
 	if semLinha(err) {
 		return nil
 	}

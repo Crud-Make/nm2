@@ -9,18 +9,20 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // CacoVincularAcervo liga (ou solta) a fonte do acervo na pasta pelo Caco e registra a ação em caco_acoes, na mesma
 // transação, para aparecer em Novidades. O Desfazer de "vincular_acervo" solta a fonte; o de desvincular não volta.
-func CacoVincularAcervo(ctx context.Context, tx pgx.Tx, tenant, cliente, fonte, processo pgtype.UUID, desvincular bool) error {
+func CacoVincularAcervo(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, desvincular bool) error {
+	tenant := quem.TenantID
 	tipo, resumo := "vincular_acervo", "Vinculou arquivo do acervo à pasta"
 	var err error
 	if desvincular {
 		tipo, resumo = "desvincular_acervo", "Desvinculou arquivo do acervo da pasta"
 		err = controladoria.DesvincularFonte(ctx, tx, tenant, cliente, fonte, controladoria.Autor{Caco: true})
 	} else {
-		err = controladoria.VincularFonte(ctx, tx, tenant, cliente, fonte, processo, controladoria.Autor{Caco: true})
+		err = controladoria.VincularFonte(ctx, tx, quem, cliente, fonte, processo, controladoria.Autor{Caco: true})
 	}
 	if err != nil {
 		return err

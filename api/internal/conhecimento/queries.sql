@@ -148,13 +148,13 @@ LIMIT sqlc.arg(k);
 -- name: BuscarTrechosPorPalavra :many
 -- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), sem acento e sem caixa (índice 0222),
 -- no texto do trecho ou no nome da fonte (o arquivo do ClickUp traz o Espaço e a Lista), ordenado pelo ts_rank_cd; a
--- nota é o cosseno, para o mesmo corte e a mesma melhor nota.
+-- nota é o cosseno, para o mesmo corte e a mesma melhor nota; embedding nulo (provedor fora, cenário 20) dá nota 0.
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
-       (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
+       coalesce(1 - (t.embedding <=> sqlc.narg(embedding)::text::vector), 0)::real AS nota
 FROM trechos_conhecimento t
 CROSS JOIN consulta c
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
@@ -172,6 +172,24 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);
+
+-- name: LerDocumentosPequenos :many
+-- Todos os trechos, na ordem, dos documentos de fonte_ids com até max_trechos na versão ativa. Mesmo filtro da
+-- BuscarTrechos; trecho de tarefa do ClickUp fica fora: o arquivo exportado junta tarefas de clientes diferentes.
+SELECT t.conteudo, f.nome AS fonte_nome,
+       (1 - (t.embedding <=> sqlc.arg(embedding)::text::vector))::real AS nota
+FROM trechos_conhecimento t
+JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
+JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
+WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
+  AND f.id = ANY (sqlc.arg(fonte_ids)::uuid[]) AND v.trechos <= sqlc.arg(max_trechos) AND t.tarefa_id IS NULL
+  AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
+      SELECT fa.fonte_id FROM fontes_agente fa
+      WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
+  AND (sqlc.narg(cliente_id)::uuid IS NULL OR f.cliente_id = sqlc.narg(cliente_id)::uuid)
+  AND (sqlc.arg(direcao)::boolean OR NOT f.restrita_direcao)
+  AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
+ORDER BY f.id, t.posicao;
 
 -- name: TemFontes :one
 -- Se o agente tem alguma fonte com versão ativa (agente nulo: o tenant).

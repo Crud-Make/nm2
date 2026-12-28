@@ -8,10 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // VerTarefaClickUp lê uma tarefa do ClickUp pelo ID, com filtro exato no banco e sem embedding (spec 091, 3ª rodada,
@@ -25,9 +24,9 @@ var VerTarefaClickUp = ia.Ferramenta{
 		"id":{"type":"string","minLength":1,"maxLength":40,"description":"ID da tarefa no ClickUp, ex. 86adx58y4"}}}`),
 }
 
-// TarefaPorIDBase lê a tarefa do tenant pelo ID do ClickUp (a importada no NM e o texto do acervo), já mascarada;
-// devolve ErrTarefaNaoEncontrada quando nenhum dos dois a tem.
-type TarefaPorIDBase func(ctx context.Context, tenant pgtype.UUID, id string) (any, error)
+// TarefaPorIDBase lê a tarefa pelo ID do ClickUp (a importada no NM, se quem pede a vê, e o texto do acervo), já
+// mascarada; devolve ErrTarefaNaoEncontrada quando nenhum dos dois a tem.
+type TarefaPorIDBase func(ctx context.Context, quem sessao.Identidade, id string) (any, error)
 
 // ErrTarefaNaoEncontrada é o ID que não está no NM nem no acervo do tenant.
 var ErrTarefaNaoEncontrada = errors.New("acervo: tarefa não encontrada no NM nem no acervo")
@@ -41,7 +40,7 @@ var idDeTarefa = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
 // limiteVerTarefa cabe no laço do chat (equipe.Timeout): são só leituras no banco.
 const limiteVerTarefa = 20 * time.Second
 
-// chamarVerTarefa roda ver_tarefa_clickup pelo tenant de quem pergunta; ok diz se a tarefa veio (conta como material
+// chamarVerTarefa roda ver_tarefa_clickup com a identidade de quem pergunta; ok diz se a tarefa veio (conta como material
 // achado). O ID que não existe volta dito assim, nunca inventado.
 func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p equipe.Pedido) (ia.Resultado, bool) {
 	t := p.Quem.TenantID
@@ -55,8 +54,8 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 	}
 	ctx, cancelar := context.WithTimeout(ctx, limiteVerTarefa)
 	defer cancelar()
-	r, err := base(daDirecao(ctx, p.Quem), t, id) // o texto do acervo só das fontes que quem pede vê (spec 092)
-	if errors.Is(err, ErrTarefaSemAcesso) {       // nada do conteúdo nem da fonte
+	r, err := base(daDirecao(ctx, p.Quem), p.Quem, id) // o texto do acervo só das fontes que quem pede vê (spec 092)
+	if errors.Is(err, ErrTarefaSemAcesso) {            // nada do conteúdo nem da fonte
 		equipe.Negar(ctx, c.Nome, equipe.MotivoSemAcesso, nil)
 		return ia.Resultado{Conteudo: "Sem acesso: a tarefa " + id + " está em material de uma área que você não tem.", Erro: true}, false
 	}

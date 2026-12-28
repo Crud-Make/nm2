@@ -44,6 +44,9 @@ func (r *Rodada) Rodar(ctx context.Context, a Alvo, agora time.Time) error {
 	if err != nil {
 		return fmt.Errorf("contexto da rodada: %w", err)
 	}
+	if texto == "" {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, ia.PrazoChamada)
 	defer cancel()
 	resp, err := r.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoes,
