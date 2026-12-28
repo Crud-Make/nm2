@@ -2,7 +2,7 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import type { ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 export function CabecalhoDoCadastro({
   titulo,
@@ -38,11 +38,16 @@ export function ListaDoCadastro<T>({ consulta, carregando, erro, vazio, children
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return <EstadoErro mensagem={erro} aoTentar={() => void consulta.refetch()} />;
   }
   if (consulta.data.length === 0) {
     return <p className="text-[13px] text-muted-foreground">{vazio}</p>;
   }
-  return <ul className="rounded-lg border">{children(consulta.data)}</ul>;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <ul className="rounded-lg border">{children(consulta.data)}</ul>
+    </>
+  );
 }

@@ -41,7 +41,7 @@ function ListaDeRespostas({ c, euId, nomeDe }: Props) {
         Carregando respostas…
       </p>
     );
-  if (q.isError) {
+  if (q.isLoadingError) {
     return (
       <p role="alert" className="text-xs text-destructive">
         Não foi possível carregar as respostas.{" "}

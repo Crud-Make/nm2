@@ -1,5 +1,5 @@
 import { ehStatus } from "@/api/erro";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import type { TarefaNaLista } from "../../api/tipos";
 import { useConsultaTarefas, type ConfigVisualizacao } from "../../api/visualizacoes";
@@ -22,7 +22,7 @@ export function TabelaDaVisualizacao(p: PropsDaTabela) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     const mensagem = ehStatus(consulta.error, 422)
       ? `A configuração não vale: ${mensagemDoErro(consulta.error) ?? "confira o filtro"}.`
       : "Não foi possível carregar as tarefas desta tabela.";
@@ -36,11 +36,14 @@ export function TabelaDaVisualizacao(p: PropsDaTabela) {
     );
   }
   return (
-    <Planilha
-      {...p}
-      tarefas={consulta.data.grupos.flatMap((g) => g.tarefas)}
-      total={consulta.data.total}
-    />
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <Planilha
+        {...p}
+        tarefas={consulta.data.grupos.flatMap((g) => g.tarefas)}
+        total={consulta.data.total}
+      />
+    </>
   );
 }
 

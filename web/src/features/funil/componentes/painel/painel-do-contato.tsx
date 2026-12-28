@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useParecer } from "../../api/parecer";
 import { ConteudoDoParecer } from "./conteudo-do-parecer";
@@ -130,7 +130,7 @@ function Corpo({
 }: Pick<Props, "aoMover" | "template"> & { contatoId: string }) {
   const consulta = useParecer(contatoId);
   if (consulta.isFetching && consulta.data?.estado !== "pronto") return <Lendo />;
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não consegui montar o parecer: a conexão falhou."
@@ -151,12 +151,15 @@ function Corpo({
     );
   }
   return (
-    <ConteudoDoParecer
-      parecer={dado.parecer}
-      conversaId={dado.conversaId}
-      template={template}
-      aoMover={aoMover}
-    />
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <ConteudoDoParecer
+        parecer={dado.parecer}
+        conversaId={dado.conversaId}
+        template={template}
+        aoMover={aoMover}
+      />
+    </>
   );
 }
 

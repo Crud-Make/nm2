@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import { useComprovantesAConfirmar, type Comprovante } from "../api/comprovantes";
@@ -42,7 +42,8 @@ function Rodape(p: {
   return (
     <div className="flex flex-wrap items-center gap-3">
       <p className="text-[11px] text-muted-foreground">
-        Leitura nítida com valor igual ao da parcela dá baixa sozinha; aqui ficam só os que precisam de você.
+        Leitura nítida com valor igual ao da parcela dá baixa sozinha; aqui ficam só os que precisam
+        de você.
       </p>
       {p.mostrarBotao ? (
         <Button variante="fantasma" className="ml-auto h-7 text-xs" onClick={p.alternar}>
@@ -103,7 +104,7 @@ function Conteudo({ aoDecidir }: { aoDecidir: (a: string) => void }) {
       </Carregando>
     );
   }
-  if (lista.isError) {
+  if (lista.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os comprovantes."
@@ -122,7 +123,12 @@ function Conteudo({ aoDecidir }: { aoDecidir: (a: string) => void }) {
       </div>
     );
   }
-  return <Lista itens={lista.data} aoDecidir={aoDecidir} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={lista} />
+      <Lista itens={lista.data} aoDecidir={aoDecidir} />
+    </>
+  );
 }
 
 function Subtitulo() {

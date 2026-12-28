@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import {
   useConfigFinanceiro,
@@ -118,7 +118,7 @@ function Formulario({
 function Conteudo({ admin, aoFechar }: { admin: boolean; aoFechar: () => void }) {
   const config = useConfigFinanceiro(true);
   if (config.isPending) return <Esqueleto className="h-64 w-full" />;
-  if (config.isError) {
+  if (config.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não deu para carregar os dados do PIX."
@@ -126,7 +126,12 @@ function Conteudo({ admin, aoFechar }: { admin: boolean; aoFechar: () => void })
       />
     );
   }
-  return <Formulario config={config.data} admin={admin} aoFechar={aoFechar} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={config} />
+      <Formulario config={config.data} admin={admin} aoFechar={aoFechar} />
+    </>
+  );
 }
 
 // PIX do escritório e o texto da cobrança que o cliente lê no WhatsApp (spec 038, item 22)

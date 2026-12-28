@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   useCriarProximaSprint,
@@ -27,11 +27,12 @@ export function ConfigDasSprints(p: Props) {
   return (
     <section aria-label={`Sprints de ${p.nome}`} className="flex max-w-2xl flex-col gap-4">
       <CabecalhoDoCadastro titulo={`Sprints de ${p.nome}`} aoFechar={p.aoFechar} />
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Carregando as sprints">
           <Esqueleto className="h-60 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não foi possível carregar a configuração das sprints."
           aoTentar={() => void consulta.refetch()}

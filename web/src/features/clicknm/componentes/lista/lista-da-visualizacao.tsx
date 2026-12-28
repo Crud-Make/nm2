@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useArvore } from "../../api/arvore";
 import {
@@ -37,7 +37,7 @@ export function ListaDaVisualizacao(p: Props) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     const mensagem = ehStatus(consulta.error, 422)
       ? `A configuração não vale: ${mensagemDoErro(consulta.error) ?? "confira o filtro"}.`
       : "Não foi possível carregar as tarefas desta visualização.";
@@ -51,7 +51,12 @@ export function ListaDaVisualizacao(p: Props) {
       </EstadoVazio>
     );
   }
-  return <Grupos {...p} resultado={consulta.data} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <Grupos {...p} resultado={consulta.data} />
+    </>
+  );
 }
 
 function alternar(ids: readonly string[], id: string) {

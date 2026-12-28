@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useEquipe } from "../../api/arvore";
 import { useEu } from "../../api/comentarios";
@@ -58,7 +58,7 @@ function Lista(p: { titulo: string; comentarios: ReturnType<typeof useComentario
       </Carregando>
     );
   }
-  if (comentarios.isError) {
+  if (comentarios.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar a discussão."
@@ -70,6 +70,7 @@ function Lista(p: { titulo: string; comentarios: ReturnType<typeof useComentario
   if (itens.length === 0) return <EstadoVazio titulo="Ninguém comentou neste painel ainda" />;
   return (
     <>
+      <AvisoDeFalha consulta={comentarios} />
       <ul aria-label="Comentários do painel" className="flex flex-col divide-y">
         {itens.map((c) => (
           <ComentarioNoPainel key={c.id} c={c} meu={c.autor?.id === eu.data?.id} />

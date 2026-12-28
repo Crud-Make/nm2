@@ -1,7 +1,7 @@
 import { useState, type Dispatch, type SetStateAction } from "react";
 
 import { ehStatus } from "@/api/erro";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useArvore } from "../../api/arvore";
 import { useFicha } from "../../api/ficha";
@@ -58,7 +58,7 @@ function Conteudo(p: ComRascunhos & { ficha: ReturnType<typeof useFicha> }) {
       </Carregando>
     );
   }
-  if (ficha.isError) {
+  if (ficha.isLoadingError) {
     if (ehStatus(ficha.error, 404)) {
       return <EstadoVazio titulo="Esta tarefa não existe mais ou você não tem acesso a ela" />;
     }
@@ -73,7 +73,12 @@ function Conteudo(p: ComRascunhos & { ficha: ReturnType<typeof useFicha> }) {
   if (listaId === undefined) {
     return <EstadoVazio titulo="Esta tarefa não está em nenhuma lista do ClickNM" />;
   }
-  return <Ficha {...p} tarefa={ficha.data} listaId={listaId} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={ficha} />
+      <Ficha {...p} tarefa={ficha.data} listaId={listaId} />
+    </>
+  );
 }
 
 interface FichaProps extends ComRascunhos {

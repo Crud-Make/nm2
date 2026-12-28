@@ -1,6 +1,6 @@
 import { useDeferredValue, useState, type ReactNode } from "react";
 
-import { EstadoErro } from "@/ui/estado";
+import { AvisoDeFalha, EstadoErro } from "@/ui/estado";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 
@@ -51,11 +51,12 @@ export function TelaDoFunil({ aoVerConversa, template, ligacoes, reunioes, conta
   const [etapas, setEtapas] = useState(false);
   const [playbooks, setPlaybooks] = useState(false);
   if (quadro.isPending) return <CarregandoFunil />;
-  if (quadro.isError || quadro.data === undefined) {
+  if (quadro.data === undefined) {
     return <Falha aoTentar={() => void quadro.refetch()} />;
   }
   return (
     <main className="flex h-full min-w-0 flex-col gap-3 overflow-auto px-4 py-3">
+      <AvisoDeFalha consulta={quadro} />
       <Topo
         busca={busca}
         aoBuscar={setBusca}

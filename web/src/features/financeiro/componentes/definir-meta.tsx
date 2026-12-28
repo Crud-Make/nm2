@@ -3,7 +3,7 @@ import { useState, type FormEvent } from "react";
 import { ErroDaApi, ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
-import { EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import {
   useEquipeDaMeta,
@@ -177,7 +177,7 @@ function Corpo({
   const metas = useMetas(periodo);
   const equipe = useEquipeDaMeta(true);
   if (metas.isPending || equipe.isPending) return <Esqueleto className="h-40 w-full" />;
-  if (metas.isError || equipe.isError) {
+  if (metas.isLoadingError || equipe.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não deu para carregar a meta e a equipe."
@@ -187,14 +187,17 @@ function Corpo({
   }
   const existente = metas.data.find((m) => m.inicio === inicio);
   return (
-    <Formulario
-      key={`${periodo}-${inicio}-${existente?.id ?? "nova"}`}
-      periodo={periodo}
-      inicio={inicio}
-      existente={existente}
-      equipe={equipe.data}
-      aoFechar={aoFechar}
-    />
+    <>
+      <AvisoDeFalha consulta={metas.isRefetchError ? metas : equipe} />
+      <Formulario
+        key={`${periodo}-${inicio}-${existente?.id ?? "nova"}`}
+        periodo={periodo}
+        inicio={inicio}
+        existente={existente}
+        equipe={equipe.data}
+        aoFechar={aoFechar}
+      />
+    </>
   );
 }
 

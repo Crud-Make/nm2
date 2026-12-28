@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useArvore } from "../api/arvore";
 import type { FiltroDaFolha } from "../api/tempo";
@@ -99,7 +99,7 @@ export function TelaDoClickNM(p: Props) {
   const arvore = useArvore(arquivados);
   const [acao, setAcao] = useState<Acao>();
   if (arvore.isPending) return <CarregandoArvore />;
-  if (arvore.isError) {
+  if (arvore.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os espaços e listas."
@@ -113,6 +113,7 @@ export function TelaDoClickNM(p: Props) {
   };
   return (
     <div className="flex h-full min-h-0 flex-col">
+      <AvisoDeFalha consulta={arvore} />
       <FaixaDoCronometro aoAbrirTarefa={p.aoIrParaTarefa} />
       <div className="flex min-h-0 flex-1 gap-4 p-4">
         <aside className="w-64 shrink-0 overflow-y-auto border-r pr-3">
