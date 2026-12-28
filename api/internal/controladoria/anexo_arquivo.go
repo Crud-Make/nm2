@@ -25,6 +25,9 @@ func arquivoAnexoHTTP(b Banco, arq Arquivos) http.HandlerFunc {
 		case err != nil:
 			falhar(w, r, "buscar anexo", err)
 		default:
+			// a importação troca o conteúdo sem mudar o endereço (spec 100, item 12): o navegador confere o ETag antes de usar
+			// a cópia dele
+			w.Header().Set("Cache-Control", "private, no-cache")
 			arq.ServirAvulsa(w, r, tenant, midiaID, r.URL.Query().Get("baixar") == "true")
 		}
 	}

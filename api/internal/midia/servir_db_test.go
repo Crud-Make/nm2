@@ -74,6 +74,34 @@ func TestBaixar_ServeComTipoGravadoERange(t *testing.T) {
 	}
 }
 
+// O chat e o avatar guardam a cópia por um dia; quem serve conteúdo que muda no mesmo endereço define o próprio cache antes.
+func TestServir_CacheDoNavegador(t *testing.T) {
+	pool := testebanco.Pool(t)
+	m := novoModulo(t, pool)
+	tenant, mensagem := mensagemRecebida(t, pool)
+	guardarPNG(t, m, tenant, mensagem, "")
+	if c := pedir(t, m, tenant, mensagem, "").Header().Get("Cache-Control"); c != "private, max-age=86400" {
+		t.Errorf("mídia do chat: Cache-Control = %q", c)
+	}
+	var avulsa pgtype.UUID
+	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) (err error) {
+		avulsa, err = m.GuardarAvulsa(t.Context(), tx, tenant, pngMinimo, "image/png", "avatar.png")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for definido, quer := range map[string]string{"": "private, max-age=86400", "private, no-cache": "private, no-cache"} {
+		w := httptest.NewRecorder()
+		if definido != "" {
+			w.Header().Set("Cache-Control", definido)
+		}
+		m.ServirAvulsa(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil), tenant, avulsa, false)
+		if c := w.Header().Get("Cache-Control"); w.Code != http.StatusOK || c != quer {
+			t.Errorf("avulsa com %q definido antes: %d, Cache-Control = %q, quer %q", definido, w.Code, c, quer)
+		}
+	}
+}
+
 func TestBaixar_ComBaixarVemComoAnexo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	m := novoModulo(t, pool)
