@@ -7,6 +7,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // TrocarResponsavelDoCaco põe novo como único responsável e devolve o principal anterior (spec 084, Desfazer). Não olha
@@ -37,7 +39,7 @@ func ApagarDoPrazo(ctx context.Context, b Banco, tenant, prazo pgtype.UUID) erro
 	if err != nil {
 		return fmt.Errorf("tarefa do prazo: %w", err)
 	}
-	if err := Apagar(ctx, b, tenant, id); err != nil && !errors.Is(err, ErrNaoEncontrada) {
+	if err := Apagar(ctx, b, sessao.Identidade{TenantID: tenant}, id); err != nil && !errors.Is(err, ErrNaoEncontrada) {
 		return err
 	}
 	return nil

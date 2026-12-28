@@ -1898,6 +1898,7 @@ type PaineisResumo struct {
 	Texto          string
 	GeradoEm       pgtype.Timestamptz
 	GeradoPor      pgtype.UUID
+	SemPrivado     bool
 }
 
 type ParcelasHonorario struct {

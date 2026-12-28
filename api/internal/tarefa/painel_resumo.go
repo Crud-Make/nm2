@@ -3,11 +3,13 @@ package tarefa
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -27,6 +29,7 @@ type DoPainel struct {
 	Status        string
 	Fatal         bool
 	ResponsavelID pgtype.UUID
+	Oculta        bool // de espaço privado que quem lê não vê: vem com o TituloOculto e sem os detalhes
 }
 
 // DiaDePrazo é um dos 14 dias a partir de hoje, com os prazos comuns e os fatais (PainelJuridico.tsx:97-115).
@@ -51,9 +54,9 @@ type ResumoDoPainel struct {
 }
 
 // ResumirParaPainel lê as tarefas do escopo uma vez e faz as contas do NM ONE no servidor. hoje é a meia-noite de
-// São Paulo; fuso é o de São Paulo; responsavel zero traz as de todos (admin).
-func ResumirParaPainel(ctx context.Context, b Banco, tenant, responsavel pgtype.UUID, agora, hoje time.Time) (ResumoDoPainel, error) {
-	linhas, err := db.New(b).TarefasDoPainel(ctx, db.TarefasDoPainelParams{TenantID: tenant, ResponsavelID: responsavel})
+// São Paulo; fuso é o de São Paulo; responsavel zero traz as de todos (admin). As contas incluem as ocultas para quem.
+func ResumirParaPainel(ctx context.Context, b Banco, quem sessao.Identidade, responsavel pgtype.UUID, agora, hoje time.Time) (ResumoDoPainel, error) {
+	linhas, err := db.New(b).TarefasDoPainel(ctx, db.TarefasDoPainelParams{TenantID: quem.TenantID, ResponsavelID: responsavel})
 	if err != nil {
 		return ResumoDoPainel{}, fmt.Errorf("tarefas do painel: %w", err)
 	}
@@ -85,7 +88,27 @@ func ResumirParaPainel(ctx context.Context, b Banco, tenant, responsavel pgtype.
 		a, b := r.Ranking[i], r.Ranking[j]
 		return a.Concluidas > b.Concluidas || (a.Concluidas == b.Concluidas && a.Total > b.Total)
 	})
-	return r, nil
+	return r, r.ocultar(ctx, b, quem)
+}
+
+// ocultar troca o título das tarefas de espaço privado que quem lê não vê.
+func (r *ResumoDoPainel) ocultar(ctx context.Context, b Banco, quem sessao.Identidade) error {
+	var ids []pgtype.UUID
+	for _, t := range slices.Concat(r.MinhasPendentes, r.Lista) {
+		ids = append(ids, t.ID)
+	}
+	ocultas, err := Ocultas(ctx, b, quem, ids)
+	if err != nil {
+		return err
+	}
+	for _, ts := range [][]DoPainel{r.MinhasPendentes, r.Lista} {
+		for i := range ts {
+			if ocultas[ts[i].ID] {
+				ts[i].Titulo, ts[i].Oculta = TituloOculto, true
+			}
+		}
+	}
+	return nil
 }
 
 const concluida = "concluida"

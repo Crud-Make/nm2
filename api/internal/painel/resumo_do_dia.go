@@ -9,9 +9,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/aviso"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 const (
@@ -52,12 +55,36 @@ type Resumidor struct {
 	cache sync.Map
 }
 
+// resumoGuardado leva as tarefas que foram à IA com o título: se a pessoa deixa de ver uma, o texto não vale mais.
+type resumoGuardado struct {
+	ResumoDoDia
+	citadas []pgtype.UUID
+}
+
+func citadas(p Juridico) []pgtype.UUID {
+	var ids []pgtype.UUID
+	for _, t := range p.MinhasPendentes {
+		var id pgtype.UUID
+		if t.Titulo != tarefa.TituloOculto && id.Scan(t.TarefaID) == nil {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // Ver devolve o resumo de hoje (São Paulo) de quem pede; refazer ignora o guardado.
 func (s *Resumidor) Ver(ctx context.Context, quem sessao.Identidade, refazer bool) (ResumoDoDia, error) {
 	agora := time.Now()
 	chave := quem.TenantID.String() + "/" + quem.UsuarioID.String() + "/" + agora.In(fusoSP).Format(time.DateOnly)
 	if v, ok := s.cache.Load(chave); ok && !refazer {
-		return v.(ResumoDoDia), nil
+		g := v.(resumoGuardado)
+		ocultas, err := tarefa.Ocultas(ctx, s.Banco, quem, g.citadas)
+		if err != nil {
+			return ResumoDoDia{}, err
+		}
+		if len(ocultas) == 0 {
+			return g.ResumoDoDia, nil
+		}
 	}
 	if s.Modelo == nil || !s.TemChave(ctx) || s.Teto(ctx, quem) {
 		return ResumoDoDia{}, ErrResumoIndisponivel
@@ -81,7 +108,7 @@ func (s *Resumidor) Ver(ctx context.Context, quem sessao.Identidade, refazer boo
 		return ResumoDoDia{}, fmt.Errorf("%w: %w", ErrResumoIndisponivel, err)
 	}
 	out := ResumoDoDia{Texto: strings.TrimSpace(r.Texto), GeradoEm: agora.UTC(), Itens: itens}
-	s.cache.Store(chave, out)
+	s.cache.Store(chave, resumoGuardado{ResumoDoDia: out, citadas: citadas(p)})
 	return out, nil
 }
 

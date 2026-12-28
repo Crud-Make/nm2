@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
@@ -139,7 +140,7 @@ func TestAlvoDaTarefaLeSemSessao(t *testing.T) {
 	if _, err := AlvoDaTarefa(ctx, pool, b.tenant, tarefa); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("tenant B lendo a tarefa de A: %v", err)
 	}
-	if err := Apagar(ctx, pool, c.tenant, tarefa); err != nil {
+	if err := Apagar(ctx, pool, sessao.Identidade{TenantID: c.tenant, Papel: sessao.Admin}, tarefa); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := AlvoDaTarefa(ctx, pool, c.tenant, tarefa); !errors.Is(err, ErrNaoEncontrada) {

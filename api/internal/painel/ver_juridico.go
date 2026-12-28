@@ -63,7 +63,7 @@ func lerBase(ctx context.Context, b Banco, quem sessao.Identidade, escopo pgtype
 	if err != nil {
 		return Juridico{}, vazio, err
 	}
-	resumo, err := tarefa.ResumirParaPainel(ctx, b, quem.TenantID, escopo, agora, hoje)
+	resumo, err := tarefa.ResumirParaPainel(ctx, b, quem, escopo, agora, hoje)
 	if err != nil {
 		return Juridico{}, vazio, err
 	}

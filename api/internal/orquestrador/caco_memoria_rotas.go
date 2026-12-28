@@ -73,6 +73,10 @@ func (n *Interno) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	quem, _ := sessao.Ler(r.Context())
 	m, err := n.EditarMemoria(r.Context(), quem, id, texto, tipo)
+	if errors.Is(err, errMemoriaPrivada) {
+		sessao.Problema(w, http.StatusBadRequest, tituloMemoriaPrivada)
+		return
+	}
 	responderInterna(w, r, m, err)
 }
 
