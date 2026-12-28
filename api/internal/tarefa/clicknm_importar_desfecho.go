@@ -94,7 +94,7 @@ func (i *ImportadorClickUp) falhar(ctx context.Context, e *execucao, motivo stri
 func corpoDoAviso(motivo string) string {
 	switch motivo {
 	case motivoTokenInvalido:
-		return "O ClickUp recusou a chave de acesso. Cole uma nova e retome a importação."
+		return "O ClickUp recusou o token. O administrador troca o token no topo da tela Importar do ClickUp; depois, retome a importação."
 	case motivoClickUpFora:
 		return "O ClickUp não respondeu depois de várias tentativas. Retome a importação mais tarde."
 	}
