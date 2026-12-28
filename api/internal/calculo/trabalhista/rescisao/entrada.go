@@ -51,6 +51,8 @@ type Entrada struct {
 	PagoTRCT []PagoNoTRCT
 	// DataPagamentoRescisorias é o dia em que as rescisórias foram pagas; zero = não pagas (multa 477 §8º devida).
 	DataPagamentoRescisorias time.Time
+	// PrescricaoQuinquenal é a opção da liquidação: as férias prescritas saem também da base da multa 467.
+	PrescricaoQuinquenal bool
 	// Multa467 marca que as rescisórias incontroversas não foram pagas na primeira audiência (CLT art. 467).
 	Multa467 bool
 	// Multa467Inclui40 põe a multa do FGTS na base da multa 467 (§8 #7); o padrão do formulário é true.

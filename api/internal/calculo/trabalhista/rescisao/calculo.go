@@ -2,6 +2,7 @@ package rescisao
 
 import (
 	"math/big"
+	"slices"
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/calculo/motor"
@@ -54,15 +55,18 @@ func (k *calculo) criterio(chave, rotulo, escolha, fonte string, padrao, conferi
 		Padrao: padrao})
 }
 
-// liquido é a soma das parcelas das rubricas, já com as linhas negativas do TRCT.
+// liquido é a soma das parcelas das rubricas, já com as linhas negativas do TRCT e sem as férias prescritas.
 func (k *calculo) liquido(rubricas ...string) *big.Rat {
 	t := new(big.Rat)
 	for _, p := range k.parcelas {
-		for _, r := range rubricas {
-			if p.Rubrica == r {
-				t.Add(t, p.Valor)
-			}
+		if slices.Contains(rubricas, p.Rubrica) && (!k.e.PrescricaoQuinquenal || !k.prescrita(p)) {
+			t.Add(t, p.Valor)
 		}
 	}
 	return t
+}
+
+// prescrita diz se a parcela tem prescrição própria (férias) e ela passou dos 5 anos.
+func (k *calculo) prescrita(p verba.Parcela) bool {
+	return !p.Prescricao.IsZero() && k.c.QuinquenalVencida(p.Prescricao)
 }

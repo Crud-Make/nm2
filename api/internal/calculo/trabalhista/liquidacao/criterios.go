@@ -89,14 +89,15 @@ func criteriosDaAtualizacao(o Opcoes) []motor.Criterio {
 func criteriosDaPrescricao(c verba.Contrato, o Opcoes) []motor.Criterio {
 	q := "não aplicada (opção do advogado)"
 	if o.PrescricaoQuinquenal {
-		q = "parcelas vencidas antes de " + c.Ajuizamento.AddDate(-5, 0, 0).Format("02/01/2006") + " (FGTS: Tema 608 STF)"
+		q = "parcelas vencidas antes de " + c.Ajuizamento.AddDate(-5, 0, 0).Format("02/01/2006") + " (FGTS: Tema 608 STF; " +
+			"férias: do fim do período concessivo ou do contrato, o que vier antes)"
 	}
 	b := "só alerta"
 	if o.PrescricaoBienal == BienalAplicar {
 		b = "aplicada: ação depois de 2 anos do fim do contrato prescreve tudo"
 	}
 	return []motor.Criterio{
-		criterio("prescricao_quinquenal", "Prescrição quinquenal", q, "CF art. 7º XXIX; Súm. 308 I TST; Súm. 362 TST", o.PrescricaoQuinquenal),
+		criterio("prescricao_quinquenal", "Prescrição quinquenal", q, "CF art. 7º XXIX; CLT art. 149; Súm. 308 I TST; Súm. 362 TST", o.PrescricaoQuinquenal),
 		criterio("prescricao_bienal", "Prescrição bienal", b, "CF art. 7º XXIX; CLT art. 11; OJ 83 SDI-1", o.PrescricaoBienal == BienalAlerta),
 	}
 }

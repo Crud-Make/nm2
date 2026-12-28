@@ -26,12 +26,19 @@ type Contrato struct {
 	SimplesNacional bool
 }
 
+// QuinquenalVencida diz se a pretensão nascida em inicio ficou fora dos 5 anos antes da ação (CF art. 7º XXIX); eles
+// contam do ajuizamento, não da extinção (Súm. 308 I TST).
+func (c Contrato) QuinquenalVencida(inicio time.Time) bool {
+	return inicio.Before(c.Ajuizamento.AddDate(-5, 0, 0))
+}
+
 // Parcela é um valor devido, com a época própria e onde ele incide.
 type Parcela struct {
 	Rubrica     string // ex.: saldo_salario, aviso_previo, decimo_terceiro, ferias_vencidas, horas_extras_50, dsr_horas_extras
 	Descricao   string
 	Competencia string    // "aaaa-mm" do mês a que se refere; "aaaa-13" para o 13º (INSS por competência)
 	Vencimento  time.Time // época própria (trabalhista.md §4): início da correção
+	Prescricao  time.Time // de quando conta a prescrição, se não é do vencimento (férias, CLT art. 149); zero = Vencimento
 	Quantidade  string    // ex.: "36 dias", "4/12", "12,5 h" (só para mostrar)
 	Valor       *big.Rat  // nominal, sem correção
 	Salarial    bool      // incide INSS (Lei 8.212 art. 28)

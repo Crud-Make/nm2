@@ -149,7 +149,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - do ajuizamento até 29/08/2024: só a SELIC;
     - a partir de 30/08/2024: IPCA + taxa legal.
     O índice da fase anterior ao ajuizamento depois de 30/08/2024 é escolha com três opções (trabalhista.md §5.2).
-27. **DSR sobre horas extras:** reflete nas demais verbas só para as horas a partir de 20/03/2023 (OJ 394, nova redação). Ajuizamento depois de 2 anos do fim do contrato (com o aviso projetado) gera alerta de prescrição bienal, sem bloquear. Parcelas anteriores a 5 anos do ajuizamento saem como prescritas.
+27. **DSR sobre horas extras:** reflete nas demais verbas só para as horas a partir de 20/03/2023 (OJ 394, nova redação). Ajuizamento depois de 2 anos do fim do contrato (com o aviso projetado) gera alerta de prescrição bienal, sem bloquear. Parcelas anteriores a 5 anos do ajuizamento saem como prescritas; as férias contam do fim do período concessivo ou, se acabou antes, do contrato (CLT art. 149).
 28. **INSS e IRRF:**
     - INSS do empregado mês a mês, pela tabela progressiva da competência;
     - IRRF pelo RRA (art. 12-A), sem juros na base (OJ 400);

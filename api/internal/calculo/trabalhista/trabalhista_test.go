@@ -110,3 +110,35 @@ func TestDanoMoral(t *testing.T) {
 		t.Errorf("dano moral na liquidação: %v", l)
 	}
 }
+
+// CLT art. 149: a prescrição das férias conta do fim do concessivo (ou do contrato), não da rescisão. Admissão em
+// 02/05/2012 e nenhuma gozada: cada período em dobro com 1/3 vale 8.000; o concessivo do 7º acaba em 01/05/2020.
+func TestPrescricaoDasFerias(t *testing.T) {
+	casos := []struct {
+		nome, ajuizamento string
+		quinquenal        bool
+		prescrito, m467   string
+	}{
+		// caso da revisão de 26/12/2026: nada prescrevia, R$ 56.000 a mais no pedido
+		{"sete períodos fora dos 5 anos", "2025-06-10", true, "56000.00", "24841.67"},
+		{"último dia do 7º período", "2025-05-01", true, "48000.00", "28841.67"},
+		{"dia seguinte", "2025-05-02", true, "56000.00", "24841.67"},
+		{"sem a quinquenal", "2025-06-10", false, "0.00", "52841.67"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			res := calcular(t, map[string]any{"dataAdmissao": "2012-05-02", "ferias": nil, "dataAjuizamento": c.ajuizamento,
+				"prescricaoQuinquenal": c.quinquenal, "pedidoMulta467": true})
+			for _, it := range res.Resumo {
+				if it.Chave == "prescrito" && it.Valor != c.prescrito {
+					t.Errorf("prescrito = %s, quer %s", it.Valor, c.prescrito)
+				}
+			}
+			for _, l := range tabela(t, res, "rescisorias").Linhas {
+				if v := l.Valores; strings.HasPrefix(*v["rubrica"], "Multa do art. 467") && *v["valor"] != c.m467 {
+					t.Errorf("multa do 467 = %s, quer %s", *v["valor"], c.m467)
+				}
+			}
+		})
+	}
+}

@@ -342,7 +342,8 @@ Tabelas necessárias (por vigência): INSS empregado (faixas/teto), IR mensal (f
 se data_ajuizamento > data_projetada_fim + 2 anos → alerta "prescrição bienal total" (não bloquear, advogado decide)
 marco_quinquenal = data_ajuizamento − 5 anos
 descartar parcelas com vencimento < marco_quinquenal (FGTS: regra própria)
-férias: o prazo de cada período conta do fim do período concessivo (CLT 149, conferido em 21/12/2026: "é contada do término do prazo mencionado no art. 134 ou, se for o caso, da cessação do contrato de trabalho")
+férias: o prazo de cada período conta do fim do período concessivo (CLT 149, conferido em 21/12/2026: "é contada do término do prazo mencionado no art. 134 ou, se for o caso, da cessação do contrato de trabalho"; relido em 28/12/2026)
+  o 1/3 prescreve com o período; férias prescritas saem da base da multa do art. 467; o pago no TRCT quita primeiro as férias que ainda podem ser cobradas [DEC]
 ```
 
 ---
