@@ -8,6 +8,7 @@ providências com data como tarefa do responsável, sem ninguém digitar ("lê a
 
 ## Comportamento
 - Job periódico `caco.prazos_do_documento` (5 min) pega os anexos do último dia com hash e sem a marca `doc:<hash>` em `caco_acoes`.
+  O que veio de tarefa ou Doc do ClickUp só entra com a autorização da spec 100, item 7.
 - Texto por `conhecimento.TextoDe`; o modelo é o mesmo do Caco, com teto de IA (023).
 - Item com data certa: tarefa (`criar_tarefa`) com prazo, ligada ao cliente e ao processo do anexo.
 - Data incerta: pendência na pasta (`registrar_pendencia`), nunca data inventada.

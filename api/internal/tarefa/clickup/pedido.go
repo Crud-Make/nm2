@@ -24,14 +24,19 @@ type corpoErro struct {
 	Ecode string `json:"ECODE"`
 }
 
-// obter faz um GET na API, respeitando o limitador, e decodifica o JSON em destino.
+// obter faz um GET na API v2, respeitando o limitador, e decodifica o JSON em destino.
 func (c *Cliente) obter(ctx context.Context, caminho string, consulta url.Values, destino any) error {
+	return c.obterEm(ctx, c.base, caminho, consulta, destino)
+}
+
+// obterEm é o obter com a base escolhida (a v2 ou a v3, dos Docs).
+func (c *Cliente) obterEm(ctx context.Context, base, caminho string, consulta url.Values, destino any) error {
 	if err := c.esperarVez(ctx); err != nil {
 		return err
 	}
 	ctx, cancelar := context.WithTimeout(ctx, timeoutPedido)
 	defer cancelar()
-	endereco := c.base + caminho
+	endereco := base + caminho
 	if len(consulta) > 0 {
 		endereco += "?" + consulta.Encode()
 	}

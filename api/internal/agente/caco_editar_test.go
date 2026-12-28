@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -49,7 +50,7 @@ func TestCacoEditar_DesfazerVoltaValorAntigo(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		return cacoDesfazerCriado(ctx, tx, a)
+		return cacoDesfazerCriado(ctx, tx, sessao.Identidade{TenantID: a.TenantID}, a)
 	}); err != nil || tel() != "111" {
 		t.Fatalf("desfazer: err=%v tel=%s", err, tel())
 	}

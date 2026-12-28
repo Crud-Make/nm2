@@ -15,7 +15,7 @@ import (
 // carregar põe a importação em rodando e monta a execução: cursor, progresso e relatório gravados, o token decifrado
 // e a equipe por e-mail. Mesmo com erro devolve a execução com tenant e id, para o desfecho marcar a falha.
 func (i *ImportadorClickUp) carregar(ctx context.Context, a ImportarClickUpArgs) (*execucao, error) {
-	e := &execucao{banco: i.banco, arquivos: i.arquivos, relatorio: novoRelatorio()}
+	e := &execucao{banco: i.banco, arquivos: i.arquivos, relatorio: novoRelatorio(), pasta: i.pasta}
 	if e.tenant.Scan(a.TenantID) != nil || e.id.Scan(a.ImportacaoID) != nil {
 		return e, errImportacaoParada
 	}
@@ -35,6 +35,7 @@ func (i *ImportadorClickUp) carregar(ctx context.Context, a ImportarClickUpArgs)
 		return e, errTokenApagado
 	}
 	e.workspaceID, e.criadaPor, e.cliente = linha.WorkspaceID, linha.CriadaPor, i.cliente(string(token))
+	e.indexar = linha.IndexarNoCaco
 	if err := lerEstado(linha, e); err != nil {
 		return e, err
 	}

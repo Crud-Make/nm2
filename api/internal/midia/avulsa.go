@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/midia/internal/db"
@@ -16,6 +17,9 @@ import (
 )
 
 // Mídia avulsa: o arquivo que não pertence a uma mensagem, como o anexo da pasta do cliente (spec 031-D).
+
+// prazoConferirLinha é o teto da consulta de RemoverArquivo, que roda depois do commit de quem chama.
+const prazoConferirLinha = 5 * time.Second
 
 // ErrMidiaNaoEncontrada diz que a mídia avulsa não existe neste tenant.
 var ErrMidiaNaoEncontrada = errors.New("mídia não encontrada")
@@ -28,9 +32,18 @@ func (m *Modulo) GuardarAvulsa(ctx context.Context, tx pgx.Tx, tenant pgtype.UUI
 	return m.Guardar(ctx, tx, tenant, pgtype.UUID{}, Pronta{Dados: dados, Mime: mime, NomeArquivo: nome}, "", false)
 }
 
-// ApagarAvulsa tira a linha na transação de quem chama; o arquivo sai depois do commit, com RemoverArquivo.
+// ApagarAvulsa tira a linha na transação de quem chama; o arquivo sai depois do commit, com RemoverArquivo. A mídia que
+// outro registro ainda usa fica com ele: a tarefa e a pasta do cliente dividem o anexo (spec 100).
 func (m *Modulo) ApagarAvulsa(ctx context.Context, tx pgx.Tx, tenant, id pgtype.UUID) error {
-	n, err := db.New(tx).ApagarMidiaAvulsa(ctx, db.ApagarMidiaAvulsaParams{TenantID: tenant, ID: id})
+	var n int64
+	// Savepoint: a recusa da chave estrangeira não derruba a transação de quem chama.
+	err := pgx.BeginFunc(ctx, tx, func(tx pgx.Tx) (err error) {
+		n, err = db.New(tx).ApagarMidiaAvulsa(ctx, db.ApagarMidiaAvulsaParams{TenantID: tenant, ID: id})
+		return err
+	})
+	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
+		return nil
+	}
 	if err != nil {
 		return fmt.Errorf("apagar mídia avulsa: %w", err)
 	}
@@ -40,8 +53,17 @@ func (m *Modulo) ApagarAvulsa(ctx context.Context, tx pgx.Tx, tenant, id pgtype.
 	return nil
 }
 
-// RemoverArquivo apaga o arquivo do disco; se falhar, sobra um arquivo sem linha, que ninguém alcança.
+// RemoverArquivo apaga o arquivo do disco; se falhar, sobra um arquivo sem linha, que ninguém alcança. Com a linha ainda
+// em midias (ApagarAvulsa a deixou para outro registro), o arquivo fica.
 func (m *Modulo) RemoverArquivo(tenant, id pgtype.UUID) error {
+	ctx, cancel := context.WithTimeout(context.Background(), prazoConferirLinha)
+	defer cancel()
+	switch _, err := db.New(m.pool).MidiaAvulsa(ctx, db.MidiaAvulsaParams{TenantID: tenant, ID: id}); {
+	case err == nil:
+		return nil
+	case !errors.Is(err, pgx.ErrNoRows):
+		return fmt.Errorf("conferir a mídia antes de remover o arquivo: %w", err)
+	}
 	return m.arquivos.Remover(tenant.String(), id.String())
 }
 
