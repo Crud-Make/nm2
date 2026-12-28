@@ -255,6 +255,12 @@ func TestRodadaNaDuvidaNaoTiraNada(t *testing.T) {
 			d.google.semListar = map[string]bool{pastaP: true}
 			return t.Context()
 		},
+		"ligado a outra conta do Google": func(t *testing.T, d *driveDeTeste) context.Context {
+			if _, err := d.pool.Exec(t.Context(), `UPDATE drive_contas SET endereco = 'outra@x.com' WHERE tenant_id = $1`, d.quem.TenantID); err != nil {
+				t.Fatal(err)
+			}
+			return t.Context()
+		},
 		"erro 500 ao conferir outro arquivo": func(t *testing.T, d *driveDeTeste) context.Context {
 			d.google.mudar(fica, paraFora)
 			d.google.falhas[fica] = http.StatusInternalServerError

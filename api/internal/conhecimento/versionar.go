@@ -75,7 +75,7 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		return f, nil
 	}
 	for n := 2; n <= 50; n++ {
-		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita, herda)
+		f, err := s.enviarNova(ctx, quem, ComSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita, herda)
 		if !errors.Is(err, errNomeRepetido) {
 			return f, err
 		}
@@ -83,8 +83,8 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 	return Fonte{}, errNomeRepetido
 }
 
-// comSufixo põe " (n)" cortando o nome para caber nos 120 caracteres da coluna.
-func comSufixo(nome string, n int) string {
+// ComSufixo põe " (n)" cortando o nome para caber nos 120 caracteres da coluna.
+func ComSufixo(nome string, n int) string {
 	suf := " (" + strconv.Itoa(n) + ")"
 	r := []rune(nome)
 	if max := 120 - len([]rune(suf)); len(r) > max {

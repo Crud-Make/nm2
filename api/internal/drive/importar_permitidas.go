@@ -34,7 +34,7 @@ func (m *Modulo) importarPermitidas(ctx context.Context, quem sessao.Identidade,
 			completa = false
 		case err != nil:
 			return fmt.Errorf("sincronizar pasta permitida: %w", err)
-		case r.Encontrados >= pastaMaximo:
+		case r.Resta:
 			completa = false // parou no limite: o que faltou listar não sumiu
 		}
 		vistos = append(vistos, r.Vistos...)

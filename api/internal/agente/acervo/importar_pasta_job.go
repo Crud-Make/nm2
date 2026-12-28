@@ -92,6 +92,13 @@ func (i *Importacao) texto(ctx context.Context, t pgtype.UUID, id string, r driv
 	case err != nil:
 		return "Não consegui terminar a importação da pasta " + id + ". Tente de novo mais tarde.", !errors.Is(err, context.DeadlineExceeded)
 	}
-	return fmt.Sprintf("Importação da pasta %s concluída: %d arquivos encontrados, %d importados, %d já estavam no acervo, %d pulados. Ficam na base interna; o Pedro acha e vincula pela Controladoria.",
-		r.Nome, r.Encontrados, r.Importados, r.JaTinha, r.Pulados), false
+	fim, falta := "concluída", ""
+	if r.NaoVieram > 0 {
+		fim, falta = "feita em parte", fmt.Sprintf(" O Google não entregou %d agora; me mande o link de novo mais tarde.", r.NaoVieram)
+	}
+	if r.Resta {
+		fim, falta = "feita em parte", falta+" Ainda há arquivos por importar: me mande o link de novo para continuar."
+	}
+	return fmt.Sprintf("Importação da pasta %s %s: %d arquivos encontrados, %d importados, %d já estavam no acervo, %d pulados.%s Ficam na base interna; o Pedro acha e vincula pela Controladoria.",
+		r.Nome, fim, r.Encontrados, r.Importados, r.JaTinha, r.Pulados, falta), false
 }

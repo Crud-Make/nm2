@@ -64,14 +64,14 @@ func (m *Modulo) reprocessar(ctx context.Context, tenantID pgtype.UUID, total *C
 	c := caminhos{pasta: p, nomes: map[string]pasta{}}
 	for _, id := range ids {
 		a, err := p.Arquivo(ctx, id)
-		if errors.Is(err, gdrive.ErrNaoEncontrado) || (err == nil && a.Lixeira) {
+		if errors.Is(err, gdrive.ErrNaoEncontrado) || a.Lixeira {
 			total.Sumiram++
 			continue
 		}
 		if err != nil {
 			return err
 		}
-		if err := m.importarUm(ctx, quem, a, pgtype.UUID{}, &c); err != nil {
+		if err := m.importarUm(ctx, quem, a, pgtype.UUID{}, &c); err != nil && !errors.Is(err, errNaoVeio) {
 			return err
 		}
 		reg, err := q.LerArquivo(ctx, db.LerArquivoParams{TenantID: tenantID, ArquivoID: id})

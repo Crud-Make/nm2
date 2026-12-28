@@ -1017,6 +1017,7 @@ type DriveArquivo struct {
 	Motivo       pgtype.Text
 	Mime         pgtype.Text
 	Caminho      pgtype.Text
+	Conta        pgtype.Text
 }
 
 type DriveConta struct {
