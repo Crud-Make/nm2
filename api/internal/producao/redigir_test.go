@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/minutas"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/servidor"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -123,6 +124,24 @@ func TestCaco_IsolaTenantERecusaSemSessao(t *testing.T) {
 	}
 	if st, _ := e.pedir(t, "a", http.MethodPost, "/v1/documentos-producao/redigir", `{"categoria":"peticao","tipoDocumento":" ","pedido":"x"}`); st != http.StatusBadRequest {
 		t.Errorf("tipo vazio = %d, quero 400", st)
+	}
+}
+
+// A IA que para no limite de tamanho deixa a marca no fim do documento; o trecho pela metade não volta para a tela.
+func TestCaco_TextoCortadoNaoPassaPorPronto(t *testing.T) {
+	cortado := iateste.Passo{Resposta: ia.Resposta{Texto: "DOS FATOS: o autor pela met", Parada: "max_tokens"}}
+	e, _ := novoCacoProducao(t, cortado, cortado)
+	st, d := e.pedir(t, "a", http.MethodPost, "/v1/documentos-producao/redigir", `{"categoria":"peticao","tipoDocumento":"Petição inicial","pedido":"x"}`)
+	conteudo, _ := d["conteudo"].(string)
+	if st != http.StatusCreated || !strings.HasPrefix(conteudo, "DOS FATOS: o autor pela met\n\n[TEXTO INCOMPLETO: ") {
+		t.Fatalf("redigir cortado = %d %q; quero o texto que veio e a marca no fim", st, conteudo)
+	}
+	if !(Documento{Conteudo: conteudo}).Incompleto() || (Documento{Conteudo: "DOS FATOS [CPF DO CLIENTE]"}).Incompleto() {
+		t.Error("Incompleto não segue a marca")
+	}
+	st, r := e.pedir(t, "a", http.MethodPost, "/v1/documentos-producao/"+d["id"].(string)+"/reescrever-trecho", `{"trecho":"velho","instrucao":"mais formal"}`)
+	if st != http.StatusServiceUnavailable || r["texto"] != nil {
+		t.Errorf("reescrever cortado = %d %v; quero 503 sem o trecho pela metade", st, r)
 	}
 }
 

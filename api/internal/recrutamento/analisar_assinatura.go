@@ -125,6 +125,8 @@ func (s *Servico) gravarAnalise(ctx context.Context, tenant, candidato, midia pg
 	if err != nil {
 		return fmt.Errorf("codificar análise: %w", err)
 	}
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		_, err := s.q.WithTx(tx).GravarAnalise(ctx, db.GravarAnaliseParams{
 			Analise: bruto, Situacao: situacao, TenantID: tenant, CandidatoID: candidato, MidiaID: midia,

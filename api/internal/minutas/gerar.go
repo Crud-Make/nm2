@@ -182,6 +182,8 @@ func gravarVersao(ctx context.Context, q *db.Queries, tenant, minutaID pgtype.UU
 
 // falhar põe a minuta em falhou com o motivo e abre o aviso na Central na mesma transação (spec 013).
 func (m *Modulo) falhar(ctx context.Context, tenant, minutaID pgtype.UUID, motivo motivoFalha, uso ia.Uso) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		loteID, err := travarLote(ctx, q, tenant, minutaID)

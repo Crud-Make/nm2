@@ -1,15 +1,18 @@
 package minutas
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/riverqueue/river"
 	"github.com/riverqueue/river/rivertype"
 
+	"github.com/Crud-Make/nm2/api/internal/minutas/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia/iateste"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -109,6 +112,24 @@ func TestRevisaoFalhaETentaDeNovo(t *testing.T) {
 	}
 	if c := e.status(t, http.MethodPost, caminho, "sessao-a", ""); c != http.StatusConflict {
 		t.Errorf("tentar de novo em revisando = %d, quero 409", c)
+	}
+}
+
+// O prazo do job venceu na última tentativa: a falha ainda é gravada, senão a revisão fica em revisando para sempre.
+func TestRevisaoForaDoPrazoNaoFicaPresa(t *testing.T) {
+	e := novoAmbiente(t)
+	_, r := e.enviarPeca(t, "sessao-a", "0192b6a0-7c1e-7e4f-9a55-3b9d1f2e8e04", docxDeTeste(t, documentoXML))
+	vencido, cancelar := context.WithCancel(t.Context())
+	cancelar()
+	var id pgtype.UUID
+	if err := id.Scan(r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := e.m.falharRevisao(vencido, db.RevisoesPeca{TenantID: e.a.tenant, ID: id}, motivoRevisaoInterno, ia.Uso{}); err != nil {
+		t.Fatalf("gravar a falha com o prazo vencido: %v", err)
+	}
+	if _, f := e.verRevisao(t, "sessao-a", r.ID); f.Estado != RevisaoFalhou || f.Motivo == "" {
+		t.Errorf("revisão = %+v; quero falhou com o motivo", f)
 	}
 }
 

@@ -81,6 +81,8 @@ func (e *Extrator) extrair(ctx context.Context, arq db.ArquivoMinuta) (extracao,
 
 // marcarArquivo grava o resultado da extração ou da transcrição; sem linha, outro job já marcou.
 func marcarArquivo(ctx context.Context, q *db.Queries, arq db.ArquivoMinuta, r extracao) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	// Marca antes de sair de extraindo: se a extração falhar no meio, o job repetido regrava a mesma marca.
 	if r.trechoEscondido != "" {
 		if _, err := q.MarcarTextoEscondido(ctx, db.MarcarTextoEscondidoParams{
