@@ -45,14 +45,21 @@ func reagendarDependentes(ctx context.Context, tx pgx.Tx, antes, depois db.Taref
 	return nil
 }
 
-// reagendar desloca o prazo da dependente em n dias úteis, mantendo a hora.
+// reagendar desloca o prazo e o início da dependente em n dias úteis, mantendo a hora; o início nunca passa do prazo.
 func reagendar(ctx context.Context, tx pgx.Tx, tenant, id pgtype.UUID, n int) error {
 	t, err := travarLinha(ctx, tx, tenant, id)
 	if err != nil || !t.Prazo.Valid {
 		return err
 	}
-	novo := pgtype.Timestamptz{Time: andarDiasUteis(t.Prazo.Time, n), Valid: true}
-	if err := db.New(tx).ReagendarPrazo(ctx, db.ReagendarPrazoParams{Prazo: novo, TenantID: tenant, ID: id}); err != nil {
+	prazo, inicio := t.Prazo, t.Inicio
+	prazo.Time = andarDiasUteis(prazo.Time, n)
+	if inicio.Valid {
+		inicio.Time = andarDiasUteis(inicio.Time, n)
+		if inicio.Time.After(prazo.Time) {
+			inicio.Time = prazo.Time
+		}
+	}
+	if err := db.New(tx).ReagendarPrazo(ctx, db.ReagendarPrazoParams{Prazo: prazo, Inicio: inicio, TenantID: tenant, ID: id}); err != nil {
 		return fmt.Errorf("reagendar prazo: %w", err)
 	}
 	if err := registrarEscrita(ComFonteSistema(ctx), tx, IdentidadeDoSistema(tenant), t); err != nil {

@@ -4,9 +4,11 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-// Teste que prova (spec 055-L1): a cobrança não cobra arquivada nem de status fechado, e o aviso da fatal nomeia
+// Teste que prova (spec 055-L1): a cobrança não cobra arquivada, de lista na lixeira nem de status fechado, e o aviso da fatal nomeia
 // cada responsável (principal e da lista) uma vez por dia.
 func TestCobrarClickNM(t *testing.T) {
 	m := novaMesa(t)
@@ -28,8 +30,22 @@ func TestCobrarClickNM(t *testing.T) {
 	if _, err := m.pool.Exec(t.Context(), `UPDATE tarefas SET status_id = $2 WHERE id = $1`, fechada, feito); err != nil {
 		t.Fatal(err)
 	}
+	lixeira := m.inserir(t, `INSERT INTO listas (tenant_id, espaco_id, nome, ordem, apagado_em)
+		VALUES ($1, $2, 'Lista apagada', 'a', now()) RETURNING id`, ten, espaco)
+	daLixeira := m.inserir(t, `INSERT INTO tarefas (tenant_id, descricao, origem, prazo, responsavel_id, lista_id, prioridade, atualizada_em)
+		VALUES ($1, 'De lista apagada', 'pessoa', now() - interval '1 hour', $2, $3, 'urgente', now() - interval '2 days') RETURNING id`,
+		ten, m.usuario["a"], lixeira)
 	for range 2 {
 		m.cobrar(t, 9, 0)
+	}
+	var cobrada bool
+	if err := m.pool.QueryRow(t.Context(), `SELECT cobrada_em IS NOT NULL OR escalada_em IS NOT NULL FROM tarefas WHERE id = $1`,
+		daLixeira).Scan(&cobrada); err != nil || cobrada {
+		t.Fatalf("tarefa de lista apagada cobrada ou escalada: %v %v", cobrada, err)
+	}
+	atrasadas, err := Atrasadas(t.Context(), m.pool, sessao.Identidade{TenantID: ten, Papel: sessao.Admin}, 10)
+	if err != nil || len(atrasadas) != 0 {
+		t.Fatalf("o Caco conta a tarefa de lista apagada como atrasada: %+v %v", atrasadas, err)
 	}
 	rows, err := m.pool.Query(t.Context(), `SELECT ref_id::text, corpo FROM avisos WHERE tenant_id = $1 AND tipo = 'tarefa_fatal'`, ten)
 	if err != nil {
@@ -43,7 +59,7 @@ func TestCobrarClickNM(t *testing.T) {
 			t.Fatal(err)
 		}
 		if ref != duas.String() {
-			t.Fatalf("cobrou a tarefa %s (arquivada ou fechada)", ref)
+			t.Fatalf("cobrou a tarefa %s (arquivada, da lixeira ou fechada)", ref)
 		}
 		avisos = append(avisos, corpo)
 	}
