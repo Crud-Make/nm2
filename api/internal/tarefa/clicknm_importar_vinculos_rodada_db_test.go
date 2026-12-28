@@ -114,7 +114,9 @@ func TestVinculosNaoTocamNoQueARodadaDeixouDeFora(t *testing.T) {
 			it.abrirNoNM(t)
 			p := it.comPasta(t)
 			c.fechar(t, it)
-			it.completa(t)
+			// sem nenhuma tarefa lida, a completa varre o tempo lançado desde o começo e para no limite de pedidos
+			it.retomarImportacao(t, c.ligadas != nil)
+			it.rodarAteOFim(t)
 			it.conferirLigadas(t, c.ligadas...)
 			if len(p.naPasta) != c.anexos {
 				t.Errorf("anexos na pasta = %d, quer %d", len(p.naPasta), c.anexos)
