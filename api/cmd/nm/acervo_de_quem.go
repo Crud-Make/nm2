@@ -18,6 +18,7 @@ import (
 type acervoDeQuem struct{ *acervo.Agente }
 
 func comVisao(ctx context.Context, quem sessao.Identidade) context.Context {
+	ctx = context.WithValue(ctx, chaveLeitor{}, quem)
 	if quem.Papel == sessao.Admin {
 		return conhecimento.ComDirecao(ctx)
 	}
@@ -31,7 +32,7 @@ func (a acervoDeQuem) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equ
 
 // Antecipar é o do acervo com a visão de quem pergunta também na resposta.
 func (a acervoDeQuem) Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
-	responder := a.Agente.Antecipar(ctx, quem, pasta, pergunta)
+	responder := a.Agente.Antecipar(comVisao(ctx, quem), quem, pasta, pergunta)
 	return func(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 		return responder(comVisao(ctx, p.Quem), p)
 	}

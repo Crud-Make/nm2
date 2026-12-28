@@ -35,10 +35,11 @@ func (n *Interno) ComCorrecoes(anotar func(ctx context.Context, quem sessao.Iden
 
 // AvaliarResposta grava o 👍/👎 da pessoa numa resposta do Caco e o aprendizado que entra no prompt dele:
 // 👎 com motivo ou resposta certa vira memória "correcao"; 👍 vira "acerto" só se a resposta usou ferramenta. Reavaliar troca a anterior.
-// Da direção (admin) com resposta certa, a correção é do escritório: memória sem dono e par na FAQ "Correções do Caco".
+// Da direção (admin) com resposta certa, a correção é do escritório: memória sem dono e par na FAQ "Correções do Caco";
+// menos a que veio de tarefa de espaço privado, que fica só com quem corrigiu.
 func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, mensagem pgtype.UUID, nota int16, motivo, certa string) (CacoAvaliacao, error) {
-	doEscritorio := certa != "" && quem.Papel.Alcanca(sessao.Admin)
 	var pergunta string
+	var doEscritorio bool
 	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		m, err := q.MensagemDoCacoParaAvaliar(ctx, db.MensagemDoCacoParaAvaliarParams{TenantID: quem.TenantID,
@@ -50,6 +51,9 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 			return fmt.Errorf("resposta do Caco para avaliar: %w", err)
 		}
 		pergunta = m.Pergunta
+		if doEscritorio, err = correcaoDeTodos(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
+			return err
+		}
 		if _, err := q.GravarCacoAvaliacao(ctx, db.GravarCacoAvaliacaoParams{TenantID: quem.TenantID, MensagemID: mensagem,
 			UsuarioID: quem.UsuarioID, Nota: nota, Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}}); err != nil {
 			return fmt.Errorf("gravar avaliação do Caco: %w", err)
@@ -73,6 +77,15 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "",
 		"do_escritorio", doEscritorio)
 	return CacoAvaliacao{MensagemID: mensagem.String(), Nota: nota, Motivo: motivo, RespostaCerta: certa}, nil
+}
+
+// correcaoDeTodos diz se a correção vai para o escritório: resposta certa da direção em que nada veio de tarefa privada.
+func correcaoDeTodos(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (bool, error) {
+	if certa == "" || !quem.Papel.Alcanca(sessao.Admin) {
+		return false, nil
+	}
+	privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)
+	return !privada && err == nil, err
 }
 
 // lembrarAvaliacao grava a memória da avaliação; a do escritório fica sem dono.

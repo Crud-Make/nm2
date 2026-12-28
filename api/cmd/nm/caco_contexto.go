@@ -77,7 +77,7 @@ func contextoDoCaco(cfg config.Config, pool *pgxpool.Pool, ag *agenda.Modulo) fu
 			return r, err
 		},
 		Memorias: func(ctx context.Context, a cacoproativo.Alvo) ([]string, error) {
-			ms, err := orquestrador.MemoriasContexto(ctx, pool, a.Tenant, a.Responsavel, 40)
+			ms, err := orquestrador.MemoriasContexto(ctx, pool, a.Responsavel, a.Leitor(), 40)
 			var r []string
 			for _, m := range ms {
 				if m.Tipo == "pendencia" || m.Tipo == "combinado" {

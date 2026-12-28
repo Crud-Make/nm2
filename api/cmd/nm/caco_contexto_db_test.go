@@ -41,6 +41,11 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 		lista := id(`INSERT INTO listas (tenant_id, espaco_id, nome, ordem) VALUES ($1, $2, 'Lista', 'a') RETURNING id`, tenant, espaco)
 		id(`INSERT INTO tarefas (tenant_id, descricao, origem, prazo, lista_id) VALUES ($1, $2, 'pessoa', now() - interval '1 day', $3) RETURNING id`, tenant, nome, lista)
 	}
+	for _, texto := range []string{"Resolver a Partilha do Sócio Otávio", "Trocar a senha do wi-fi"} {
+		id(`INSERT INTO caco_memorias (tenant_id, tipo, texto) VALUES ($1, 'pendencia', $2) RETURNING id`, tenant, texto)
+	}
+	id(`INSERT INTO tarefas (tenant_id, descricao, origem, lista_id) SELECT $1, 'Partilha do sócio Otávio', 'pessoa', l.id
+		FROM listas l JOIN espacos e ON e.id = l.espaco_id WHERE e.tenant_id = $1 AND e.privado RETURNING id`, tenant)
 	ag, err := agenda.New(pool, nil, nil, []byte("chave-do-state"))
 	if err != nil {
 		t.Fatal(err)
@@ -65,6 +70,9 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 		}
 		if strings.Contains(txt, "Sigilo") != c.sigil || strings.Contains(txt, "Aberta") != c.aberta || strings.Contains(txt, "Avulsa") != c.aberta {
 			t.Errorf("%s: quero abertas=%v privada=%v, veio:\n%s", c.nome, c.aberta, c.sigil, txt)
+		}
+		if strings.Contains(txt, "Partilha") != c.sigil || strings.Contains(txt, "wi-fi") != c.aberta {
+			t.Errorf("%s: memórias: quero comum=%v privada=%v, veio:\n%s", c.nome, c.aberta, c.sigil, txt)
 		}
 	}
 }

@@ -61,6 +61,18 @@ func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	}
 }
 
+// A sessão abre com as memórias que quem fala vê: sem o papel, o gestor leria como ninguém.
+func TestVozAoVivo_SessaoLeMemoriasComOPapel(t *testing.T) {
+	var instr string
+	var leu Alvo
+	v := vozFalsa(&instr)
+	v.Memorias = func(_ context.Context, a Alvo) ([]string, error) { leu = a; return nil, nil }
+	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Gestor}
+	if _, err := v.AbrirSessao(t.Context(), quem); err != nil || leu.Papel != quem.Papel || leu.Responsavel != quem.UsuarioID {
+		t.Fatalf("memórias lidas como %+v, %v", leu, err)
+	}
+}
+
 func TestVozAoVivo_SemSessao401(t *testing.T) {
 	var instr string
 	for _, rt := range vozFalsa(&instr).Rotas(semSessao{}) {

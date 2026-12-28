@@ -146,14 +146,14 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(n.comParcial(ctx, p), p, conversa, falhou.custo)
+		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, falhou.custo)
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
-	identidade += n.blocoDoContexto(ctx, p, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
+	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
 	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente}
 	responder := n.agente(dominio).ResponderEquipe
 	if dominio == dominioAcervo && acervoPronto != nil {
