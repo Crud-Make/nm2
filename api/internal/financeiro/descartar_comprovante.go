@@ -26,20 +26,25 @@ func decidir(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgty
 	pago, err := q.DecidirComprovante(ctx, db.DecidirComprovanteParams{
 		Situacao: situacao, ParcelaID: parcela, DecididoPor: quem.UsuarioID, TenantID: quem.TenantID, ID: id,
 	})
-	if !errors.Is(err, pgx.ErrNoRows) {
-		if err != nil {
-			return pago, fmt.Errorf("decidir comprovante: %w", err)
-		}
-		return pago, nil
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pago, motivoSemNovo(ctx, q, quem.TenantID, id)
 	}
-	existe, err := q.ComprovanteExiste(ctx, db.ComprovanteExisteParams{TenantID: quem.TenantID, ID: id})
 	if err != nil {
-		return pago, fmt.Errorf("conferir comprovante: %w", err)
+		return pago, fmt.Errorf("decidir comprovante: %w", err)
+	}
+	return pago, nil
+}
+
+// motivoSemNovo diz por que o comprovante não está entre os novos: 409 se já foi decidido, 404 se não existe.
+func motivoSemNovo(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID) error {
+	existe, err := q.ComprovanteExiste(ctx, db.ComprovanteExisteParams{TenantID: tenant, ID: id})
+	if err != nil {
+		return fmt.Errorf("conferir comprovante: %w", err)
 	}
 	if !existe {
-		return pago, ErrComprovanteNaoEncontrado
+		return ErrComprovanteNaoEncontrado
 	}
-	return pago, &ErrSituacao{"Este pagamento já foi decidido."}
+	return &ErrSituacao{"Este pagamento já foi decidido."}
 }
 
 func descartarComprovanteHTTP(b Banco) http.HandlerFunc {

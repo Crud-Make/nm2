@@ -3,13 +3,16 @@ import { useState } from "react";
 import { Button } from "@/ui/button";
 
 import {
+  ConfirmacaoEmDuvida,
   useConfirmarComprovante,
   useDescartarComprovante,
   useParcelasDoContato,
   type Comprovante,
+  type Duvida,
 } from "../api/comprovantes";
 import { mensagemDoErro } from "../api/honorarios";
 import { dataBr, dinheiro } from "../formatacao";
+import { DuvidaDoComprovante } from "./duvida-do-comprovante";
 import { ImagemAmpliada } from "./imagem-ampliada";
 
 // a mesma régua no cabeçalho e nas linhas; no celular cada comprovante vira um bloco empilhado
@@ -117,25 +120,20 @@ function Falha({ erro }: { erro: Error | null }) {
   );
 }
 
-type Mutacoes = {
-  confirmar: ReturnType<typeof useConfirmarComprovante>;
-  descartar: ReturnType<typeof useDescartarComprovante>;
+type PropsAcoes = {
+  confirmando: boolean;
+  descartando: boolean;
+  erro: Error | null;
+  aoConfirmar: () => void;
+  aoDescartar: () => void;
 };
-type PropsAcoes = Mutacoes & { c: Comprovante; escolha: string; aoDecidir: (a: string) => void };
 
-function Acoes({ c, escolha, aoDecidir, confirmar, descartar }: PropsAcoes) {
-  const ocupado = confirmar.isPending || descartar.isPending;
-  const aoConfirmar = () =>
-    confirmar.mutate(
-      { id: c.id, parcelaId: escolha === AVULSO ? undefined : escolha },
-      { onSuccess: (r) => aoDecidir(avisoDaConfirmacao(r.parcelaId)) },
-    );
-  const aoDescartar = () =>
-    descartar.mutate(c.id, { onSuccess: () => aoDecidir("Descartado. Não entra no financeiro.") });
+function Acoes({ confirmando, descartando, erro, aoConfirmar, aoDescartar }: PropsAcoes) {
+  const ocupado = confirmando || descartando;
   return (
     <div className="flex flex-wrap items-center gap-1 lg:justify-end">
       <Button className="h-7 flex-1 text-xs lg:flex-none" disabled={ocupado} onClick={aoConfirmar}>
-        {confirmar.isPending ? "Confirmando…" : "Confirmar"}
+        {confirmando ? "Confirmando…" : "Confirmar"}
       </Button>
       <Button
         variante="fantasma"
@@ -144,24 +142,52 @@ function Acoes({ c, escolha, aoDecidir, confirmar, descartar }: PropsAcoes) {
         title="Não é um pagamento — descartar"
         onClick={aoDescartar}
       >
-        {descartar.isPending ? "Descartando…" : "Descartar"}
+        {descartando ? "Descartando…" : "Descartar"}
       </Button>
-      <Falha erro={confirmar.error ?? descartar.error} />
+      <Falha erro={erro} />
     </div>
   );
 }
 
-export function LinhaDoComprovante({
-  c,
-  aoDecidir,
-}: {
-  c: Comprovante;
-  aoDecidir: (a: string) => void;
-}) {
-  const [escolha, setEscolha] = useState(c.sugestao?.parcelaId ?? AVULSO);
+function useDecisao(c: Comprovante, aoDecidir: (a: string) => void) {
+  // sem escolha da pessoa vale a sugestão de agora, que muda quando outra parcela é baixada
+  const [escolhida, setEscolhida] = useState<string>();
+  const escolha = escolhida ?? c.sugestao?.parcelaId ?? AVULSO;
   const confirmar = useConfirmarComprovante();
   const descartar = useDescartarComprovante();
-  const ocupado = confirmar.isPending || descartar.isPending;
+  const duvida =
+    confirmar.error instanceof ConfirmacaoEmDuvida ? confirmar.error.duvida : undefined;
+  return {
+    escolha,
+    duvida,
+    confirmando: confirmar.isPending,
+    descartando: descartar.isPending,
+    erro: duvida === undefined ? (confirmar.error ?? descartar.error) : descartar.error,
+    mudar: (v: string) => {
+      setEscolhida(v);
+      confirmar.reset();
+    },
+    aoConfirmar: (ciente?: Duvida["duvidas"]) =>
+      confirmar.mutate(
+        {
+          id: c.id,
+          ...(escolha === AVULSO ? { avulso: true } : { parcelaId: escolha }),
+          ...(ciente === undefined ? {} : { ciente }),
+        },
+        { onSuccess: (r) => aoDecidir(avisoDaConfirmacao(r.parcelaId)) },
+      ),
+    aoDescartar: () =>
+      descartar.mutate(c.id, {
+        onSuccess: () => aoDecidir("Descartado. Não entra no financeiro."),
+      }),
+  };
+}
+
+type PropsLinha = { c: Comprovante; aoDecidir: (a: string) => void };
+
+export function LinhaDoComprovante({ c, aoDecidir }: PropsLinha) {
+  const d = useDecisao(c, aoDecidir);
+  const ocupado = d.confirmando || d.descartando;
   const leitura = c.confianca === "alta" ? null : `leitura ${c.confianca}`;
   const data = c.pagoEm === undefined ? "—" : dataBr(c.pagoEm);
   return (
@@ -172,13 +198,20 @@ export function LinhaDoComprovante({
         {leitura !== null ? <p className="text-[11px] text-atencao">{leitura}</p> : null}
       </div>
       <p className="hidden text-right text-sm font-semibold tabular-nums lg:block">{valor(c)}</p>
-      <Parcela c={c} escolha={escolha} mudar={setEscolha} ocupado={ocupado} />
+      <Parcela c={c} escolha={d.escolha} mudar={d.mudar} ocupado={ocupado} />
       <Acoes
-        c={c}
-        escolha={escolha}
-        aoDecidir={aoDecidir}
-        confirmar={confirmar}
-        descartar={descartar}
+        confirmando={d.confirmando}
+        descartando={d.descartando}
+        erro={d.erro}
+        aoConfirmar={() => d.aoConfirmar()}
+        aoDescartar={d.aoDescartar}
+      />
+      <DuvidaDoComprovante
+        repetido={c.repetido}
+        duvida={d.duvida}
+        avulso={d.escolha === AVULSO}
+        ocupado={ocupado}
+        aoConfirmar={() => d.aoConfirmar(d.duvida?.duvidas)}
       />
     </li>
   );

@@ -21,25 +21,27 @@ var situacoesComprovante = map[string]bool{"novo": true, "confirmado": true, "de
 
 // Comprovante é o schema Comprovante do contrato.
 type Comprovante struct {
-	ID             string           `json:"id"`
-	Contato        Contato          `json:"contato"`
-	MensagemID     string           `json:"mensagemId"`
-	ValorCentavos  *int64           `json:"valorCentavos,omitempty"`
-	PagoEm         string           `json:"pagoEm,omitempty"`
-	Banco          *string          `json:"banco,omitempty"`
-	Pagador        *string          `json:"pagador,omitempty"`
-	TemImagem      bool             `json:"temImagem"`
-	Confianca      string           `json:"confianca"`
-	Situacao       string           `json:"situacao"`
-	Motivo         *string          `json:"motivo,omitempty"`
-	ParcelaID      string           `json:"parcelaId,omitempty"`
-	DecididoEm     *time.Time       `json:"decididoEm,omitempty"`
-	RecebidoEm     time.Time        `json:"recebidoEm"`
-	Sugestao       *SugestaoParcela `json:"sugestao,omitempty"`
-	MotivoSugestao string           `json:"motivoSugestao,omitempty"`
+	ID             string             `json:"id"`
+	Contato        Contato            `json:"contato"`
+	MensagemID     string             `json:"mensagemId"`
+	ValorCentavos  *int64             `json:"valorCentavos,omitempty"`
+	PagoEm         string             `json:"pagoEm,omitempty"`
+	Banco          *string            `json:"banco,omitempty"`
+	Pagador        *string            `json:"pagador,omitempty"`
+	TemImagem      bool               `json:"temImagem"`
+	Confianca      string             `json:"confianca"`
+	Situacao       string             `json:"situacao"`
+	Motivo         *string            `json:"motivo,omitempty"`
+	ParcelaID      string             `json:"parcelaId,omitempty"`
+	DecididoEm     *time.Time         `json:"decididoEm,omitempty"`
+	RecebidoEm     time.Time          `json:"recebidoEm"`
+	Sugestao       *SugestaoParcela   `json:"sugestao,omitempty"`
+	MotivoSugestao string             `json:"motivoSugestao,omitempty"`
+	Repetido       *PagamentoRepetido `json:"repetido,omitempty"`
 }
 
-// ListarComprovantes devolve até 100 comprovantes da situação pedida; os novos levam a sugestão viva (item 25).
+// ListarComprovantes devolve até 100 comprovantes da situação pedida; os novos levam a sugestão viva (item 25) e o
+// pagamento que podem estar repetindo (item 26a).
 func ListarComprovantes(ctx context.Context, b Banco, tenant pgtype.UUID, situacao string) ([]Comprovante, error) {
 	linhas, err := db.New(b).ListarComprovantes(ctx, db.ListarComprovantesParams{TenantID: tenant, Situacao: situacao})
 	if err != nil {
@@ -51,7 +53,7 @@ func ListarComprovantes(ctx context.Context, b Banco, tenant pgtype.UUID, situac
 			ID: l.ID.String(), Contato: Contato{ID: l.ContatoID.String(), Nome: l.ContatoNome}, MensagemID: l.MensagemID.String(),
 			ValorCentavos: centavos(l.ValorCentavos), PagoEm: dataISO(l.PagoEm), Banco: textoDe(l.Banco),
 			Pagador: textoDe(l.Pagador), TemImagem: l.TemImagem, Confianca: l.Confianca, Situacao: l.Situacao,
-			Motivo: textoDe(l.Motivo), DecididoEm: instante(l.DecididoEm), RecebidoEm: l.RecebidoEm.Time,
+			Motivo: textoDe(l.Motivo), DecididoEm: instante(l.DecididoEm), RecebidoEm: l.RecebidoEm.Time, Repetido: repetidoDe(l),
 		}
 		if l.ParcelaID.Valid {
 			c.ParcelaID = l.ParcelaID.String()

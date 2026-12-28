@@ -148,7 +148,11 @@ func (w *LeitorDeComprovantes) baixarSozinho(ctx context.Context, img db.Imagens
 		return
 	}
 	if err == nil {
-		_, err = ConfirmarComprovante(ctx, w.pool, sessao.Identidade{TenantID: img.TenantID}, b.ComprovanteID, b.ParcelaID)
+		_, err = ConfirmarComprovante(ctx, w.pool, sessao.Identidade{TenantID: img.TenantID}, b.ComprovanteID, Escolha{Parcela: b.ParcelaID})
+	}
+	if _, ok := errors.AsType[*ErrDuvida](err); ok {
+		slog.InfoContext(ctx, "financeiro: comprovante pode repetir um pagamento já confirmado; fica para confirmar")
+		return
 	}
 	if err != nil {
 		slog.WarnContext(ctx, "financeiro: baixa automática do comprovante falhou; fica para confirmar", "erro", err)

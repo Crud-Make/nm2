@@ -177,6 +177,22 @@ no Go (Decidido, A DEFINIR 3).
     foi decidido."; parcela escolhida ou a sugerida; baixa com `pago_em` do comprovante (ou agora) e quem decidiu;
     honorário sem parcela aberta vira `quitado`. Tudo numa transação. **(novo)** parcela que já não está aberta →
     `409`, em vez de confirmar sem baixar nada.
+    **Valor diferente não dá baixa sem escolha** (28/12/2026): comprovante com valor diferente do da parcela, ou
+    ilegível → `409` com `duvidas: [valor_diferente]` e os dois valores; nada muda. A pessoa repete com
+    `ciente: [valor_diferente]`, escolhe outra `parcelaId` ou manda `avulso: true` (que vale mesmo com parcela em
+    aberto; junto com `parcelaId` é `400`). Testes `TestComprovante_ValorDiferenteExigeEscolha` e
+    `TestComprovante_AvulsoComParcelaAberta`.
+    **O dia da baixa é o do comprovante em São Paulo** (decisão 3), na parcela e no recebimento avulso, inclusive na
+    virada do mês. Teste `TestComprovante_BaixaNoDiaDeSaoPaulo`.
+26a. **Um comprovante vale uma vez** (28/12/2026). **Dado** um comprovante já confirmado, **quando** chega outro que pode
+    ser do mesmo pagamento, **então** ele nunca baixa sozinho, e confirmar (sugerida, escolhida ou avulso) dá `409`
+    com `duvidas: [pagamento_repetido]` e qual parcela o outro baixou; a lista já traz isso em `repetido`. Pode ser o
+    mesmo pagamento: a **mesma imagem** (`midias.sha256`), de qualquer cliente; ou o **mesmo cliente ou pagador**, com
+    valor e data iguais. Campo ilegível não desfaz a dúvida, mas comprovante que chegou antes do dia do pagamento é de
+    outro. Dois pagamentos de verdade do mesmo valor e dia: a pessoa confirma com `ciente: [pagamento_repetido]`.
+    Confirmações do escritório entram uma por vez, então duas ao mesmo tempo baixam uma parcela só. Testes
+    `TestComprovante_PagamentoRepetidoAvisa`, `TestComprovante_CriterioDoRepetido`,
+    `TestComprovante_DuasConfirmacoesJuntas` e `TestLerComprovantes_RepetidoNaoBaixaSozinho`.
 27. **Descartar.** **Dado** comprovante `novo`, **quando** uma pessoa descarta ("não era daquilo, ou não era
     comprovante"), **então** vira `descartado`; já decidido → `409`.
 28. **Cobrar pelo WhatsApp.** **Dado** parcela aberta, **quando** a pessoa abre a cobrança, **então** o texto já vem montado e **editável**; "nada sai sem alguém apertar Enviar"
@@ -292,7 +308,7 @@ em `type: integer, format: int64` (centavos). **Toda rota declara `x-agente`** (
 | Comprovantes a confirmar | `GET /v1/comprovantes?situacao=novo` (com sugestão viva e motivo) | `sim`: leitura | `usePagamentosAConfirmar` | D |
 | Imagem do comprovante | `GET /v1/comprovantes/{id}/imagem` | `nao`: imagem com dado bancário só para pessoa na tela | — | D |
 | Registrar comprovante | o job `ler-comprovantes` (não é rota) | ferramenta interna do agente (decisão 007) | `ia-ler-comprovantes` | D |
-| Confirmar / descartar | `POST /v1/comprovantes/{id}/confirmar` (`parcelaId` opcional), `POST /v1/comprovantes/{id}/descartar` | `nao`: dinheiro só se move por pessoa | RPC `confirmar_pagamento`, `descartar_pagamento` | D |
+| Confirmar / descartar | `POST /v1/comprovantes/{id}/confirmar` (`parcelaId`, `avulso` e `ciente` opcionais), `POST /v1/comprovantes/{id}/descartar` | `nao`: dinheiro só se move por pessoa | RPC `confirmar_pagamento`, `descartar_pagamento` | D |
 | Prévia da cobrança | `GET /v1/parcelas/{id}/cobranca` (texto montado) | `sim`: leitura | `montarCobranca` | D |
 | Cobrar | `POST /v1/parcelas/{id}/cobrar` (`texto`) | `nao`: cobrança manual é da pessoa; a automática é o follow-up da 028 (cenário 29b) | `useEnviarCobranca` | D |
 | Recebimentos | `GET /v1/recebimentos?tipo&status` | `nao`: dado interno do escritório; entra com o agente interno (PR #277) | `useRecebimentos` | E |
