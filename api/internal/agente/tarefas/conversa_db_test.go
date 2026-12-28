@@ -1,6 +1,7 @@
 package tarefas
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"strings"
@@ -31,7 +32,7 @@ func perguntar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, passo i
 	f := iateste.Novo(passo, iateste.Texto("pronto"))
 	u := usuario.New(pool)
 	c := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f)
-	r, err := c.ResponderEquipe(t.Context(), equipe.Pedido{Quem: quem, Agora: time.Now(),
+	r, err := c.ResponderEquipe(comTetoExecutivo(t), equipe.Pedido{Quem: quem, Agora: time.Now(),
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "pergunta"}}})
 	if err != nil {
 		t.Fatal(err)
@@ -138,9 +139,16 @@ func TestConversa_CriadaSobreviveAoErro(t *testing.T) {
 	f := iateste.Novo(chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar","responsavel":"Ana","prazo":"2027-03-10"}`),
 		iateste.Falha(ia.ErrIndisponivel))
 	u := usuario.New(pool)
-	r, err := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f).ResponderEquipe(t.Context(),
+	r, err := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f).ResponderEquipe(comTetoExecutivo(t),
 		equipe.Pedido{Quem: quem, Agora: time.Now(), Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "pergunta"}}})
 	if !errors.Is(err, ia.ErrIndisponivel) || !r.TarefaCriada.Valid || r.Proposta != nil || contarOrigem(t, pool, a.tenant) != 1 {
 		t.Errorf("resposta = %+v, err = %v", r, err)
 	}
+}
+
+// comTetoExecutivo é o portão do escritório que liberou o nível 3: desde a spec 092 (a48ae48) criar_tarefa_pela_conversa
+// é nível 3 e, sem portão, vale o TetoPadrao (nível 2), que a nega. Estes testes são da criação, com o nível liberado.
+func comTetoExecutivo(t *testing.T) context.Context {
+	t.Helper()
+	return equipe.ComPortao(t.Context(), &equipe.Portao{Teto: equipe.NivelExecutivo})
 }

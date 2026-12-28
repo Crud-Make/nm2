@@ -237,6 +237,15 @@ WHERE c.tenant_id = sqlc.arg(tenant_id)
 ORDER BY c.criada_em DESC, c.id DESC
 LIMIT sqlc.arg(limite);
 
+-- name: GravarConsultaRastreada :exec
+-- Spec 094 ("Auditoria"): a consulta estruturada grava também a origem (caco ou http), a fotografia, os filtros
+-- normalizados (só ids e valores do arquivo), a base, o total e a assinatura. Nunca a pergunta.
+INSERT INTO consultas_agente_interno (tenant_id, usuario_id, ferramenta, resultado, itens, fontes, motivo,
+                                      origem, fotografia_id, parametros, base, total, assinatura)
+VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(ferramenta), sqlc.arg(resultado), sqlc.arg(itens),
+        sqlc.arg(fontes)::text[], sqlc.narg(motivo), sqlc.arg(origem), sqlc.narg(fotografia_id), sqlc.narg(parametros),
+        sqlc.narg(base), sqlc.narg(total), sqlc.narg(assinatura));
+
 -- name: PedidosDaTroca :many
 -- As falas de gente nas últimas @limite mensagens da conversa do Caco até @ate (inclusive), com as ferramentas do pedido
 -- de cada uma. Sem pedido (a voz ao vivo) não dá para saber o que o Caco leu.
