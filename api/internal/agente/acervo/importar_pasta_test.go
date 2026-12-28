@@ -140,3 +140,18 @@ func TestImportarPastaOcupadoNoPrimeiroPedidoAvisa(t *testing.T) {
 		t.Errorf("aviso: %q", txt)
 	}
 }
+
+// Importação que não trouxe tudo não se diz concluída: diz o que falta e pede o link de novo.
+func TestTextoDaImportacaoDizOQueFalta(t *testing.T) {
+	r := drive.ResultadoPasta{Nome: "Casos", Encontrados: 2100, Importados: 2000, JaTinha: 100}
+	if txt, _ := (&Importacao{}).texto(t.Context(), pgtype.UUID{}, "x", r, nil); !strings.Contains(txt, "concluída") {
+		t.Fatalf("inteira: %q", txt)
+	}
+	r.Resta, r.NaoVieram = true, 2
+	txt, _ := (&Importacao{}).texto(t.Context(), pgtype.UUID{}, "x", r, nil)
+	for _, quer := range []string{"feita em parte", "não entregou 2 agora", "Ainda há arquivos por importar"} {
+		if !strings.Contains(txt, quer) {
+			t.Fatalf("falta %q em %q", quer, txt)
+		}
+	}
+}

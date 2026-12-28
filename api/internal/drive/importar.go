@@ -21,7 +21,17 @@ import (
 const (
 	nomeMaximo     = 120
 	erroReconectar = "reconectar"
-	fundoDaPasta   = 8 // pastas acima disso não entram no caminho
+	fundoDaPasta   = 8  // pastas acima disso não entram no caminho
+	homonimos      = 50 // arquivos com o mesmo nome na mesma pasta que cabem na base
+	// falhasSeguidas arquivos em sequência que o Google não entregou param a rodada: com menos, o problema é do arquivo e
+	// os próximos seguem; em sequência é o Google fora do ar, e insistir só gasta a rodada (cada tentativa vai até 60 s).
+	falhasSeguidas = 5
+)
+
+var (
+	// errNaoVeio avisa que o Google não entregou o arquivo agora (5xx, rede): nada foi gravado e a rodada pode seguir.
+	errNaoVeio   = errors.New("drive: o google não entregou o arquivo")
+	errHomonimos = fmt.Errorf("mais de %d arquivos com este mesmo nome", homonimos)
 )
 
 // rodando é do pacote porque as rotas e o job montam módulos separados.
@@ -114,27 +124,26 @@ func (m *Modulo) tratar(ctx context.Context, quem sessao.Identidade, a gdrive.Ar
 }
 
 // importarUm baixa e envia o arquivo sem olhar a versão já tratada; anterior é a fonte a arquivar (pode ser nula).
+// errNaoVeio não impede de seguir para o próximo arquivo; qualquer outro erro para a rodada.
 func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdrive.Arquivo, anterior pgtype.UUID, c *caminhos) error {
 	pular := func(motivo string) error { return m.gravar(ctx, quem.TenantID, a, pgtype.UUID{}, motivo, "") }
-	if !a.Importavel() {
-		return pular(a.MotivoDoPulo())
-	}
-	dados, err := c.pasta.Baixar(ctx, a)
+	dados, motivo, err := c.baixar(ctx, a)
 	switch {
 	case errors.Is(err, gdrive.ErrNaoEncontrado):
 		return nil // apagado depois da listagem
-	case errors.Is(err, gdrive.ErrGrande):
-		return pular("acima de 25 MB")
+	case errors.Is(err, errNaoVeio):
+		slog.WarnContext(ctx, "drive: arquivo não veio; tenta de novo na próxima rodada", "tenant_id", quem.TenantID.String(), "erro", err)
+		return err
 	case err != nil:
 		return err
-	}
-	if anterior.Valid {
-		if err := m.base.Arquivar(ctx, quem.TenantID, anterior); err != nil {
-			slog.WarnContext(ctx, "drive: versão anterior não arquivada", "tenant_id", quem.TenantID.String(), "erro", err)
-		}
+	case motivo != "":
+		return pular(motivo)
 	}
 	pastas := c.de(ctx, a)
-	f, err := m.base.EnviarVersao(ctx, quem, anterior, nomeDaFonte(pastas, a.Nome), a.Nome, dados)
+	f, err := m.enviar(ctx, quem, a, anterior, nomeDaFonte(pastas, a.Nome), dados)
+	if errors.Is(err, errHomonimos) {
+		return pular(errHomonimos.Error())
+	}
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return pular("recusado pela base: " + motivo)
 	}
@@ -146,6 +155,56 @@ func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdriv
 		return fmt.Errorf("id da fonte: %w", err)
 	}
 	return m.gravar(ctx, quem.TenantID, a, fonte, "", strings.Join(append(pastas, a.Nome), "/"))
+}
+
+// enviar arquiva a versão anterior e manda a nova. O nome que já é da fonte de outro arquivo do Drive não é usado (viraria
+// versão dela): este entra com " (2)", " (3)"...
+func (m *Modulo) enviar(ctx context.Context, quem sessao.Identidade, a gdrive.Arquivo, anterior pgtype.UUID, nome string, dados []byte) (conhecimento.Fonte, error) {
+	nomes := []string{nome}
+	for n := 2; n <= homonimos; n++ {
+		nomes = append(nomes, conhecimento.ComSufixo(nome, n))
+	}
+	n, err := db.New(m.pool).NomeDaFonte(ctx, db.NomeDaFonteParams{TenantID: quem.TenantID, Nomes: nomes, Anterior: anterior, ArquivoID: a.ID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return conhecimento.Fonte{}, errHomonimos
+	}
+	if err != nil {
+		return conhecimento.Fonte{}, fmt.Errorf("escolher o nome da fonte: %w", err)
+	}
+	if anterior.Valid && !n.Dividida {
+		if err := m.base.Arquivar(ctx, quem.TenantID, anterior); err != nil {
+			slog.WarnContext(ctx, "drive: versão anterior não arquivada", "tenant_id", quem.TenantID.String(), "erro", err)
+		}
+	}
+	if !anterior.Valid {
+		anterior = n.Homonima
+	}
+	return m.base.EnviarVersao(ctx, quem, anterior, n.Nome, a.Nome, dados)
+}
+
+// baixar traz o conteúdo; motivo preenchido = o arquivo não vem nunca (até mudar) e é pulado.
+func (c *caminhos) baixar(ctx context.Context, a gdrive.Arquivo) (dados []byte, motivo string, err error) {
+	if !a.Importavel() {
+		return nil, a.MotivoDoPulo(), nil
+	}
+	dados, err = c.pasta.Baixar(ctx, a)
+	recusa, recusado := errors.AsType[gdrive.Recusa](err)
+	switch {
+	case err == nil, errors.Is(err, gdrive.ErrNaoEncontrado):
+	case recusado:
+		motivo, err = string(recusa), nil
+	case errors.Is(err, gdrive.ErrGrande):
+		motivo, err = "acima de 25 MB", nil
+	case ctx.Err() != nil, errors.Is(err, gdrive.ErrRevogado), errors.Is(err, gdrive.ErrLimite):
+		return nil, "", err
+	default:
+		if c.falhas++; c.falhas < falhasSeguidas {
+			err = fmt.Errorf("%w: %w", errNaoVeio, err)
+		}
+		return nil, "", err
+	}
+	c.falhas = 0
+	return dados, motivo, err
 }
 
 // precisa diz se o arquivo vai ser tratado: nunca visto ou com modifiedTime diferente do já tratado.
@@ -169,10 +228,11 @@ type pasta struct {
 	pai  string // vazio: raiz ("Meu Drive"), que não entra no caminho
 }
 
-// caminhos guarda o nome das pastas já lidas na rodada.
+// caminhos guarda o nome das pastas já lidas na rodada e quantos arquivos seguidos o Google não entregou.
 type caminhos struct {
-	pasta *gdrive.Pasta
-	nomes map[string]pasta
+	pasta  *gdrive.Pasta
+	nomes  map[string]pasta
+	falhas int
 }
 
 // de devolve as pastas do arquivo, da mais alta à mais baixa; falha ao ler uma pasta só encurta o caminho.
