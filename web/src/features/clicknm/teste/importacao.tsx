@@ -38,7 +38,9 @@ export function importacao(extra?: Partial<Importacao>): Importacao {
 
 export const RELATORIO: NonNullable<Importacao["relatorio"]> = {
   contagens: { tarefa: { importados: 118, atualizados: 2 } },
-  falhas: [{ tipo: "anexo", idExterno: "x1", nome: "contrato.pdf", motivo: "acima de 25 MB" }],
+  falhas: [
+    { tipo: "anexo", idExterno: "x1", nome: "contrato.pdf", motivo: "anexo acima de 100 MB" },
+  ],
   falhasTotal: 4,
   pessoasSemPar: [{ nome: "Pessoa de exemplo", email: "exemplo@exemplo.test" }],
   camposSemPar: [{ nome: "Botão de exemplo", tipo: "button" }],

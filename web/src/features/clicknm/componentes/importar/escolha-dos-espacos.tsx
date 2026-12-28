@@ -1,4 +1,5 @@
 import type { UseQueryResult } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 
 import { Button } from "@/ui/button";
 import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
@@ -13,6 +14,8 @@ interface Props {
   aoTentar: () => void;
   criando: boolean;
   aoContar: () => void;
+  // o que mais a pessoa decide antes de contar; só aparece quando há espaço para marcar
+  children: ReactNode;
 }
 
 // começa sem nenhum marcado: só entra o que a pessoa escolheu (spec 102, cenário 1)
@@ -38,15 +41,14 @@ export function EscolhaDosEspacos({ consulta, aoTentar, ...escolha }: Props) {
   return <Marcacao itens={consulta.data} {...escolha} />;
 }
 
-type MarcacaoProps = Omit<Props, "consulta" | "aoTentar"> & {
-  itens: EspacoClickUp[];
-};
+type MarcacaoProps = Omit<Props, "consulta" | "aoTentar"> & { itens: EspacoClickUp[] };
 
-function Marcacao({ itens, marcados, aoMarcar, criando, aoContar }: MarcacaoProps) {
+function Marcacao({ itens, marcados, aoMarcar, criando, aoContar, children }: MarcacaoProps) {
   const quantos = marcados.length;
   return (
     <div className="flex flex-col gap-3">
       <Caixas itens={itens} marcados={marcados} aoMarcar={aoMarcar} />
+      {children}
       <Aviso />
       <Button className="h-9 self-start" disabled={quantos === 0 || criando} onClick={aoContar}>
         {criando

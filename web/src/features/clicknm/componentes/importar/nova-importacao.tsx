@@ -58,9 +58,6 @@ function Escolha({ versao, workspaces, aoCriar, aoVerAtiva }: Props & { workspac
     <div className="flex flex-col gap-4">
       <EscolhaDoWorkspace itens={workspaces} valor={workspace} aoMudar={abrir} />
       {workspace !== "" && (
-        <CaixaDoCaco id="caco-nova" marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
-      )}
-      {workspace !== "" && (
         <EscolhaDosEspacos
           consulta={espacos}
           marcados={marcados}
@@ -68,7 +65,9 @@ function Escolha({ versao, workspaces, aoCriar, aoVerAtiva }: Props & { workspac
           aoTentar={() => void espacos.refetch()}
           criando={criar.isPending}
           aoContar={contar}
-        />
+        >
+          <CaixaDoCaco id="caco-nova" marcado={indexarNoCaco} aoMudar={setIndexarNoCaco} />
+        </EscolhaDosEspacos>
       )}
       <ErroAoCriar erro={criar.error} aoVerAtiva={aoVerAtiva} />
     </div>

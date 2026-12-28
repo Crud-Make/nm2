@@ -85,9 +85,7 @@ function Detalhe({ importacao: i, aoAbrirTarefa }: DetalheProps) {
         </p>
       )}
       {i.estado === "aguardando" && <Previa importacao={i} />}
-      {(i.estado === "falhou" || i.estado === "concluida") && (
-        <Retomar key={i.estado} importacao={i} />
-      )}
+      {!estaAtiva(i) && <Retomar key={i.estado} importacao={i} />}
       {i.relatorio !== undefined && i.estado === "concluida" && (
         <Relatorio relatorio={i.relatorio} />
       )}
@@ -113,7 +111,7 @@ function Progresso({ importacao: i }: { importacao: Importacao }) {
       </p>
       {contando && (
         <p className="text-[13px] text-muted-foreground">
-          Nada é gravado nesta etapa. O ClickUp limita os pedidos: 500 tarefas levam uns 10 minutos.
+          Nada é gravado nesta etapa. O ClickUp limita os pedidos: 500 tarefas levam uns 17 minutos.
           Pode sair desta tela, a contagem continua.
         </p>
       )}

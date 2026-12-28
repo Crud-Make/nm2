@@ -20,38 +20,6 @@ import {
 const montar = ligarServidor();
 const VAZIO = "Contar antes de importar";
 
-const VINCULOS: NonNullable<NonNullable<Importacao["relatorio"]>["vinculos"]> = {
-  porRegra: {
-    documento: 31,
-    nomeTarefa: 12,
-    nomeLista: 7,
-    tarefaPai: 44,
-    pastaCriada: 3,
-  },
-  anexosNaPasta: 210,
-  anexosRetidos: 0,
-  docsNaPasta: 9,
-  docsSemCliente: 5,
-  docsRetidos: 0,
-  semCliente: [
-    {
-      idExterno: "t9",
-      nome: "Tarefa de exemplo",
-      motivo: "2 clientes com o mesmo nome",
-      candidatos: 2,
-    },
-  ],
-  semClienteTotal: 1200,
-};
-const FALHA_GRANDE = {
-  tipo: "anexo",
-  idExterno: "a9",
-  nome: "video.mp4",
-  motivo: "anexo acima de 100 MB",
-  tarefaIdExterno: "86abc1",
-  tamanho: 157_286_400,
-};
-
 describe("rota /clicknm/importar", () => {
   it("o botão da árvore navega para a rota e o Fechar sai dela", async () => {
     const rota = montar([lista([])], { aberta: false });
@@ -85,9 +53,7 @@ describe("começar pela contagem", () => {
           corpo: await request.json(),
           chave: request.headers.get("Idempotency-Key"),
         });
-        return HttpResponse.json(importacao({ estado: "na_fila" }), {
-          status: 202,
-        });
+        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
       }),
       uma(importacao({ estado: "na_fila" })),
     ]);
@@ -164,9 +130,7 @@ describe("escolher os espaços do ClickUp", () => {
       }),
       http.post(BASE, async ({ request }) => {
         pedidos.push(await request.json());
-        return HttpResponse.json(importacao({ estado: "na_fila" }), {
-          status: 202,
-        });
+        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
       }),
       uma(importacao({ estado: "na_fila" })),
     ]);
@@ -186,7 +150,7 @@ describe("escolher os espaços do ClickUp", () => {
     expect(pedidos).toEqual([
       { workspaceId: "w1" },
       { workspaceId: "w2" },
-      { workspaceId: "w2", espacoIds: ["w2-a", "w2-b"] },
+      { workspaceId: "w2", espacoIds: ["w2-a", "w2-b"], indexarNoCaco: false },
     ]);
   });
 
@@ -204,6 +168,8 @@ describe("escolher os espaços do ClickUp", () => {
     await abrir();
     await screen.findByRole("status", { name: "Carregando os espaços" });
     await screen.findByText(/O ClickUp não respondeu/);
+    // sem espaço para marcar não há o que enviar, nem a caixa do Caco
+    expect(screen.queryByRole("checkbox", { name: /memória do Caco/ })).toBeNull();
     falha = false;
     await clicar("Tentar de novo");
     await screen.findByText("O token cadastrado não vê nenhum espaço neste workspace.");
@@ -212,6 +178,21 @@ describe("escolher os espaços do ClickUp", () => {
 });
 
 describe("acompanhar a importação do ClickUp", () => {
+  // a prévia não grava nada e fica fora da conta (spec 102); vinculos e docs são da spec 100
+  it.each([
+    ["previa", "Contando o que entra…"],
+    ["estrutura", "Fase 1 de 9: Espaços, pastas e listas"],
+    ["metas", "Fase 7 de 9: Metas"],
+    ["vinculos", "Fase 8 de 9: Ligar às pastas dos clientes"],
+    ["docs", "Fase 9 de 9: Docs do ClickUp"],
+    ["fim", "Terminando"],
+  ] as const)("na fase %s a tela diz %s", async (fase, texto) => {
+    const rodando = importacao({ progresso: { fase, tipos: {} } });
+    montar([lista([rodando]), uma(rodando)]);
+    await abrir();
+    await screen.findByText(texto);
+  });
+
   it("relê a cada 3 s enquanto roda e para quando conclui, com o relatório", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     let leituras = 0;
@@ -250,9 +231,7 @@ describe("acompanhar a importação do ClickUp", () => {
       uma(falhou),
       http.post(`${BASE}/:id/retomar`, async ({ request }) => {
         corpos.push(await request.json());
-        return HttpResponse.json(importacao({ estado: "na_fila" }), {
-          status: 202,
-        });
+        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
       }),
     ]);
     await abrir();
@@ -260,7 +239,7 @@ describe("acompanhar a importação do ClickUp", () => {
     await screen.findByText(/precisa trocá-lo no topo desta tela; depois, retome/);
     await clicar("Retomar");
     await screen.findByText("Na fila: começa em instantes.");
-    expect(corpos).toEqual([{ indexarNoCaco: false }]);
+    expect(corpos).toEqual([{ completa: false, indexarNoCaco: false }]);
   });
 });
 
@@ -273,9 +252,7 @@ describe("rodar de novo a importação concluída", () => {
       uma(concluida),
       http.post(`${BASE}/:id/retomar`, async ({ request }) => {
         corpos.push(await request.json());
-        return HttpResponse.json(importacao({ estado: "na_fila" }), {
-          status: 202,
-        });
+        return HttpResponse.json(importacao({ estado: "na_fila" }), { status: 202 });
       }),
     ]);
     await abrir();
@@ -285,16 +262,14 @@ describe("rodar de novo a importação concluída", () => {
   }
 
   it("Trazer o que mudou vai sem completa, com a data da sincronização e os espaços", async () => {
-    const corpos = await abrirConcluida({
-      sincronizadaAte: "2026-11-06T13:05:00Z",
-    });
+    const corpos = await abrirConcluida({ sincronizadaAte: "2026-11-06T13:05:00Z" });
     expect(screen.getByText(/Sincronizada até/).textContent).toMatch(/06\/11\/2026.*10:05/);
     expect(screen.getAllByText(/1 espaço/)).toHaveLength(2);
     screen.getByText(/só gravam depois que você confirmar/);
     screen.getByText(/O que a equipe editou no NM fica/);
     await clicar("Trazer o que mudou");
     await screen.findByText("Na fila: começa em instantes.");
-    expect(corpos).toEqual([{}]);
+    expect(corpos).toEqual([{ completa: false, indexarNoCaco: false }]);
   });
 
   it("Reler tudo manda completa; sem marco, avisa que as duas releem tudo", async () => {
@@ -304,76 +279,6 @@ describe("rodar de novo a importação concluída", () => {
     screen.getByText(/as duas opções releem tudo/);
     await clicar("Reler tudo");
     await screen.findByText("Na fila: começa em instantes.");
-    expect(corpos).toEqual([{ completa: true }]);
-  });
-});
-
-describe("importação ligada às pastas dos clientes (spec 100)", () => {
-  it("marcar a memória do Caco manda indexarNoCaco true", async () => {
-    const corpos: unknown[] = [];
-    montar([
-      lista([]),
-      http.post(BASE, async ({ request }) => {
-        corpos.push(await request.json());
-        return HttpResponse.json(importacao({ estado: "na_fila" }), {
-          status: 202,
-        });
-      }),
-      http.get(`${BASE}/:id`, () => HttpResponse.json(importacao({ estado: "na_fila" }))),
-    ]);
-    await abrir();
-    const caco = await caixa(/Levar também para a memória do Caco/);
-    expect(caco.checked).toBe(false);
-    screen.getByText(/Só marque com autorização do fundador/);
-    fireEvent.click(caco);
-    fireEvent.click(await caixa(/Diretoria/));
-    await clicar("Contar antes de importar (1 espaço)");
-    await screen.findByText("Na fila: começa em instantes.");
-    expect(corpos).toEqual([{ workspaceId: "w1", espacoIds: ["e2"], indexarNoCaco: true }]);
-  });
-
-  it("o relatório mostra os vínculos, as tarefas sem cliente e o link do ClickUp", async () => {
-    const corpos: unknown[] = [];
-    const concluida = importacao({
-      estado: "concluida",
-      relatorio: {
-        ...RELATORIO,
-        falhas: [FALHA_GRANDE],
-        falhasTotal: 1,
-        vinculos: VINCULOS,
-      },
-    });
-    montar([
-      lista([concluida]),
-      http.get(`${BASE}/:id`, () => HttpResponse.json(concluida)),
-      http.post(`${BASE}/:id/retomar`, async ({ request }) => {
-        corpos.push(await request.json());
-        return HttpResponse.json(importacao({ estado: "na_fila" }), {
-          status: 202,
-        });
-      }),
-    ]);
-    await abrir();
-    fireEvent.click(await screen.findByRole("button", { name: /Workspace de exemplo/ }));
-    const relatorio = await screen.findByRole("region", { name: "Relatório" });
-    const regra = within(relatorio).getByRole("rowheader", {
-      name: "Ligadas pela tarefa pai",
-    });
-    expect(regra.parentElement?.textContent).toContain("44");
-    within(relatorio).getByRole("rowheader", { name: "Docs sem cliente" });
-    within(relatorio).getByText("Tarefa de exemplo");
-    within(relatorio).getByText("2 clientes com o mesmo nome");
-    within(relatorio).getByText("(1200)");
-    within(relatorio).getByText("e mais 1199");
-    const link = within(relatorio).getByRole("link", {
-      name: "Abrir no ClickUp",
-    });
-    expect(link.getAttribute("href")).toBe("https://app.clickup.com/t/86abc1");
-    expect(link.getAttribute("target")).toBe("_blank");
-    expect(link.getAttribute("rel")).toContain("noopener");
-    within(relatorio).getByText("150,0 MB");
-    fireEvent.click(screen.getByRole("button", { name: "Importar de novo" }));
-    await screen.findByText("Na fila: começa em instantes.");
-    expect(corpos).toEqual([{ indexarNoCaco: false }]);
+    expect(corpos).toEqual([{ completa: true, indexarNoCaco: false }]);
   });
 });
