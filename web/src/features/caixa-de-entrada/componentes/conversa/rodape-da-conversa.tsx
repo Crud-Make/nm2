@@ -58,6 +58,9 @@ export function RodapeDaConversa({ conversa, euId, envio, arquivo }: Props) {
       )}
       <div className="flex items-end">
         <CaixaDeMensagem
+          key={conversa.id}
+          euId={euId}
+          conversaId={conversa.id}
           canal={conversa.canal}
           nome={nomeParaResposta(conversa.contato.nome)}
           enviar={envio.enviar}

@@ -15,8 +15,12 @@ import { MenuDoClipe } from "./menu-do-clipe";
 import { SeletorDeEmoji } from "./seletor-de-emoji";
 import { useGravador } from "./use-gravador";
 import { useMenuDeRespostas } from "./use-menu-de-respostas";
+import { useRascunho } from "./use-rascunho";
 
 interface Props {
+  // o rascunho é de uma pessoa numa conversa: fechar e reabrir traz o texto de volta
+  euId: string;
+  conversaId: string;
   canal: Canal;
   // nome que pode ir ao cliente; undefined quando o contato não tem nome (spec 059, regra 7)
   nome: string | undefined;
@@ -25,8 +29,8 @@ interface Props {
 }
 
 // o emoji entra onde estava o cursor, mesmo que o foco tenha ido para o seletor
-function useTexto() {
-  const [texto, setTexto] = useState("");
+function useTexto(euId: string, conversaId: string) {
+  const [texto, setTexto] = useRascunho(euId, conversaId);
   const [cursor, setCursor] = useState<{ posicao: number } | null>(null);
   const selecao = useRef<Selecao>({ inicio: 0, fim: 0 });
   function inserir(trecho: string) {
@@ -77,8 +81,8 @@ function SobreOCampo({ resposta }: { resposta: ReturnType<typeof useRespostaRapi
 }
 
 // a caixa de mensagem do WhatsApp: emoji, clipe, campo e microfone que vira enviar (spec 005)
-export function CaixaDeMensagem({ canal, nome, enviar, escolherArquivo }: Props) {
-  const { texto, setTexto, cursor, aoSelecionar, inserir, substituir } = useTexto();
+export function CaixaDeMensagem({ euId, conversaId, canal, nome, enviar, escolherArquivo }: Props) {
+  const { texto, setTexto, cursor, aoSelecionar, inserir, substituir } = useTexto(euId, conversaId);
   const resposta = useRespostaRapida(texto, nome, substituir);
   const gravador = useGravador((arquivo) => enviar({ tipo: "midia", arquivo, voz: true }));
   const sobra = sobraDoTexto(canal, texto);
