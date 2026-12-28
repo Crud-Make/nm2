@@ -4,6 +4,7 @@ import { Button } from "@/ui/button";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
 import { lerNumeroDigitado } from "@/ui/numero";
+import { AvisoDeFalha } from "@/ui/estado";
 
 import { useDefinirLimiteVoz, useLimiteVoz } from "./api";
 
@@ -12,15 +13,18 @@ const dolar = (centavos: number) =>
 
 export function LimiteDeVoz() {
   const consulta = useLimiteVoz();
-  if (consulta.isError)
+  if (consulta.isLoadingError)
     return <p className="text-sm text-destructive">Não deu para ler o limite de voz.</p>;
   if (!consulta.data) return null;
   return (
-    <Form
-      key={consulta.data.limiteCentavos}
-      gasto={consulta.data.gastoHojeCentavos}
-      limite={consulta.data.limiteCentavos}
-    />
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <Form
+        key={consulta.data.limiteCentavos}
+        gasto={consulta.data.gastoHojeCentavos}
+        limite={consulta.data.limiteCentavos}
+      />
+    </>
   );
 }
 

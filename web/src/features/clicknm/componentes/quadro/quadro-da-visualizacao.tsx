@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import { EstadoErro, EstadoVazio } from "@/ui/estado";
+import { AvisoDeFalha, EstadoErro, EstadoVazio } from "@/ui/estado";
 import { Quadro } from "@/ui/quadro/quadro";
 
 import { usePaginasDosGrupos } from "../../api/quadro";
@@ -28,7 +28,7 @@ export function QuadroDaVisualizacao(props: PropsDaVisualizacao) {
   const consulta = useConsultaTarefas(props.dono, props.config);
   const { nomes } = useDadosDoNo(props.dono);
   if (consulta.isPending) return <CarregandoQuadro />;
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar o quadro. Confira a conexão e tente de novo."
@@ -43,7 +43,12 @@ export function QuadroDaVisualizacao(props: PropsDaVisualizacao) {
       </EstadoVazio>
     );
   }
-  return <QuadroComTarefas {...props} grupos={consulta.data.grupos} nomes={nomes} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <QuadroComTarefas {...props} grupos={consulta.data.grupos} nomes={nomes} />
+    </>
+  );
 }
 
 interface Props extends PropsDaVisualizacao {

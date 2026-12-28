@@ -3,7 +3,7 @@ import { useState, type ReactNode } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useAudiencia } from "../api/audiencias";
 import { DATA_POR_EXTENSO } from "../datas";
@@ -126,7 +126,7 @@ function Conteudo({ id }: { id: string }) {
       </Carregando>
     );
   }
-  if (audiencia.isError) {
+  if (audiencia.isLoadingError) {
     return ehStatus(audiencia.error, 404) ? (
       <p className="text-muted-foreground">Audiência não encontrada.</p>
     ) : (
@@ -139,6 +139,7 @@ function Conteudo({ id }: { id: string }) {
   const a = audiencia.data;
   return (
     <>
+      <AvisoDeFalha consulta={audiencia} />
       <Cabecalho a={a} />
       <DadosDaAudiencia a={a} />
       <Abas a={a} />

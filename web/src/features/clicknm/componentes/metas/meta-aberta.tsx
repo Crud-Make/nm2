@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useApagarMeta, useEditarMeta, useMeta, type Meta } from "../../api/metas";
 import { erroDosCampos, formatarDia } from "../../metas";
@@ -28,7 +28,7 @@ export function MetaAberta(p: Props) {
       </Carregando>
     );
   }
-  if (meta.isError) {
+  if (meta.isLoadingError) {
     if (ehStatus(meta.error, 404)) return <EstadoVazio titulo="Meta não encontrada" />;
     return (
       <EstadoErro
@@ -43,6 +43,7 @@ export function MetaAberta(p: Props) {
   }
   return (
     <section aria-label={`Meta ${meta.data.numero}`} className="flex max-w-3xl flex-col gap-4">
+      <AvisoDeFalha consulta={meta} />
       <Cabecalho {...p} meta={meta.data} aoEditar={() => setEditando(true)} />
       <Alvos meta={meta.data} />
     </section>

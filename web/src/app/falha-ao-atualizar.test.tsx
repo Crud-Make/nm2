@@ -9,7 +9,12 @@ import { criarHandlersDaAgenda } from "@/features/agenda/mocks";
 import { IdentidadeDoEscritorio } from "@/features/agente/componentes/identidade-do-escritorio";
 import { CaixaDeEntrada } from "@/features/caixa-de-entrada";
 import { criarHandlersDaCaixa } from "@/features/caixa-de-entrada/mocks";
+import { PainelDaTarefa } from "@/features/clicknm/componentes/painel/painel-da-tarefa";
+import { STATUS, TAREFA, espaco, ficha } from "@/features/clicknm/teste/dados";
+import { semTempo } from "@/features/clicknm/teste/tempo";
+import { DadosDoPix } from "@/features/financeiro/componentes/dados-do-pix";
 import { PaginaDoFormulario } from "@/features/formulario-publico";
+import { LimiteDeVoz } from "@/features/gastos-da-ia/limite-de-voz";
 import { EditorDaMinuta } from "@/features/minutonm/editor";
 import { TelaDoRoteiro } from "@/features/minutonm/componentes/tela-do-roteiro";
 import { TelaDeProducao } from "@/features/producao-juridica";
@@ -102,6 +107,58 @@ const TELAS: Tela[] = [
     tela: <IdentidadeDoEscritorio admin />,
     api: [json("/identidade-escritorio", { versoes: [] })],
     campo: () => screen.findByLabelText("Identidade do escritório"),
+  },
+  {
+    nome: "tarefa do ClickNM",
+    tela: <PainelDaTarefa tarefaId={TAREFA} aoAbrirTarefa={() => {}} aoFechar={() => {}} />,
+    api: [
+      ...semTempo,
+      json("/eu", { ...eu, papel: "atendente" }),
+      json("/usuarios", { itens: [{ ...eu, papel: "atendente" }] }),
+      json("/clicknm/arvore", { espacos: [espaco()] }),
+      json("/clicknm/espacos/:id/tags", { itens: [] }),
+      json("/clicknm/tipos-tarefa", { itens: [] }),
+      json("/clicknm/listas/:id/campos", { itens: [] }),
+      json("/clicknm/listas/:id/status", {
+        herdado: true,
+        donoTipo: "espaco",
+        donoId: ID,
+        itens: STATUS,
+      }),
+      json("/clicknm/listas/:id/tarefas", {
+        status: { herdado: true, donoTipo: "espaco", donoId: ID, itens: STATUS },
+        tarefas: [],
+        temMais: false,
+      }),
+      json("/clicknm/tarefas/:id", ficha()),
+    ],
+    campo: () => screen.findByDisplayValue("Tarefa de exemplo"),
+  },
+  {
+    nome: "dados do PIX",
+    tela: <DadosDoPix admin />,
+    api: [
+      json("/financeiro/config", {
+        escritorioNome: "Exemplo",
+        pixTipo: null,
+        pixChave: null,
+        pixFavorecido: null,
+        pixBanco: null,
+        modeloCobranca: null,
+        modeloPadrao: "Olá {nome}",
+        atualizadoEm: null,
+      }),
+    ],
+    campo: async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Dados do PIX" }));
+      return screen.findByDisplayValue("Exemplo");
+    },
+  },
+  {
+    nome: "limite de voz do Caco",
+    tela: <LimiteDeVoz />,
+    api: [json("/caco/voz/limite", { limiteCentavos: 500, gastoHojeCentavos: 0 })],
+    campo: () => screen.findByLabelText(/Limite diário de voz/),
   },
 ];
 

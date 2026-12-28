@@ -40,7 +40,7 @@ function Conteudo({ tarefa, listaId }: Props) {
       </Carregando>
     );
   }
-  if (campos.isError) {
+  if (campos.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar os campos desta lista."

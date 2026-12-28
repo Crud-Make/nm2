@@ -55,7 +55,7 @@ function ListaDasPastas(p: Props & { pastas: ReturnType<typeof usePastasDeMetas>
       </Carregando>
     );
   }
-  if (pastas.isError) {
+  if (pastas.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar as pastas."
