@@ -76,6 +76,8 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 | 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e o Doc `Modelo` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente | |
 | 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora | |
 
+A contagem não inclui os Docs nem as ligações às pastas dos clientes: eles só aparecem no relatório, depois de importar.
+
 O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não testado".
 
 ## 6. Contar o espaço real
@@ -87,8 +89,8 @@ O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não t
 
 ## 7. Reprovar na hora
 
-Qualquer um destes reprova: item privado no NM; alguém vê o que não via no ClickUp; anexo ou Doc de espaço fechado na pasta do cliente; item duplicado; edição do NM perdida; total diferente da
-contagem sem explicação na tela; token visível depois de guardado.
+Qualquer um destes reprova: item privado no NM; alguém vê o que não via no ClickUp; anexo ou Doc de espaço fechado na pasta do cliente; item duplicado; edição do NM perdida;
+total diferente da contagem sem explicação na tela; token visível depois de guardado.
 
 ## 8. Devolver o resultado
 
