@@ -2289,6 +2289,30 @@ components:
         recebidoEm: { type: string, format: date-time }
         sugestao: { $ref: "#/components/schemas/SugestaoParcela" }
         motivoSugestao: { type: string, description: "por que esta parcela, ou que confirmar registra como recebimento avulso; só no novo" }
+        repetido: { $ref: "#/components/schemas/PagamentoRepetido" }
+    PagamentoRepetido:
+      type: object
+      description: O comprovante já confirmado que pode ser do mesmo pagamento (a mesma imagem, ou o mesmo cliente ou pagador com valor e data que batem); a pessoa decide (spec 038, item 26a)
+      required: [comprovanteId, confirmadoEm, mesmaImagem, cliente]
+      properties:
+        comprovanteId: { type: string, format: uuid }
+        confirmadoEm: { type: string, format: date-time }
+        mesmaImagem: { type: boolean, description: "o mesmo arquivo mandado de novo" }
+        cliente: { type: string, description: "de quem veio o outro comprovante" }
+        parcela:
+          description: a que ele baixou; ausente se ficou como recebimento avulso
+          allOf: [{ $ref: "#/components/schemas/SugestaoParcela" }]
+    DuvidaComprovante:
+      description: "409 do confirmar. Com duvidas, espera a pessoa: repetir com elas em ciente, escolher outra parcela ou mandar avulso; sem duvidas, o título diz o que barrou (spec 038, itens 26 e 26a)"
+      allOf:
+        - { $ref: "#/components/schemas/Problema" }
+        - type: object
+          properties:
+            duvidas: { type: array, items: { type: string, enum: [valor_diferente, pagamento_repetido] } }
+            parcelaId: { type: string, format: uuid, description: "a que seria baixada; ausente no avulso" }
+            valorComprovanteCentavos: { type: integer, format: int64, description: "ausente se ilegível" }
+            valorParcelaCentavos: { type: integer, format: int64, description: "ausente no avulso" }
+            repetido: { $ref: "#/components/schemas/PagamentoRepetido" }
     DecisaoComprovante:
       type: object
       required: [id, situacao]
@@ -23347,7 +23371,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: confirmarComprovante
-      summary: Confirma o comprovante novo e baixa a parcela escolhida ou a sugerida com a data do comprovante; sem parcela aberta, recebimento avulso. Uma transação (spec 038, item 26)
+      summary: Confirma o comprovante novo e baixa a parcela escolhida ou a sugerida no dia do comprovante; avulso ou sem parcela aberta, recebimento avulso. Valor diferente ou pagamento repetido espera a pessoa (409). Uma transação (spec 038, itens 26 e 26a)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -23365,6 +23389,8 @@ paths:
               additionalProperties: false
               properties:
                 parcelaId: { type: string, format: uuid, description: "outra parcela no lugar da sugerida" }
+                avulso: { type: boolean, description: "true = recebimento avulso, nenhuma parcela é baixada; não vai junto com parcelaId" }
+                ciente: { type: array, maxItems: 2, items: { type: string, enum: [valor_diferente, pagamento_repetido] }, description: "as dúvidas do 409 que a pessoa viu e confirma mesmo assim; a que faltar aqui volta em 409" }
             example: {}
       responses:
         "200":
@@ -23375,7 +23401,7 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
-        "409": { description: "Este pagamento já foi decidido, a parcela já não está em aberto ou o honorário foi cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "409": { description: "Valor diferente do da parcela ou pagamento repetido (com duvidas); ou este pagamento já foi decidido, a parcela já não está em aberto ou o honorário foi cancelado (o título diz qual)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/DuvidaComprovante" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Parcela escolhida fora do escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }

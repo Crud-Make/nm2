@@ -50,7 +50,10 @@ escritórios ou uma conta invadida é o pior incidente possível para o produto.
 13. **Logout.** **Quando** faz `DELETE /v1/sessao`, **então** a sessão é revogada, o cookie é apagado e a resposta é
     `204`. Repetir dá `401` (a sessão já não existe), sem erro interno.
 14. **Troca de senha.** **Dado** a senha atual certa, **quando** troca, **então** grava o hash novo e revoga todas as
-    outras sessões do usuário; a atual continua. Senha atual errada: `422` (não `401`, que a tela trata como sessão perdida) e conta para o limite do cenário 6.
+    outras sessões do usuário **na mesma transação**; a atual continua. Senha atual errada: `422` (não `401`, que a tela trata como sessão perdida) e conta para o limite do cenário 6.
+    O login ou a outra troca que ainda conferia a senha antiga nesse instante não vale (`401` e `422`). Redefinição pelo
+    administrador ou por link não existe hoje; quando entrar, encerra **todas** as sessões, sem exceção.
+    Testes `TestTrocarSenha_EncerraAsOutrasSessoes` e `TestSenhaTrocadaNoMeio_NaoAbreSessaoNemGrava`.
 15. **Regra da senha.** **Quando** a senha nova tem menos de 8 ou mais de 128 caracteres, ou é igual ao e-mail,
     **então** `422`. Sem regra de "maiúscula, número e símbolo" (NIST SP 800-63B).
 

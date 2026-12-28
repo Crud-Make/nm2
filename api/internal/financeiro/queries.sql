@@ -341,14 +341,23 @@ RETURNING cobrado_em;
 -- name: ListarComprovantes :many
 -- Item 25: a sugestão é recalculada na leitura (o comprovante costuma chegar antes do honorário): a parcela aberta do
 -- mesmo contato com valor igual em centavos; senão a mais antiga em aberto. Até 100, do mais recente.
+-- Item 26a: rep_* é o comprovante já confirmado que pode ser do mesmo pagamento: a mesma imagem, ou o mesmo contato ou
+-- pagador com valor e data que não se contradizem (ilegível não contradiz; chegou antes do dia do pagamento, é outro).
+-- O confirmar lê daqui pelo id: a tela e a baixa seguem a mesma conta.
+-- shortcut: compara com todos os confirmados do escritório; passou de alguns milhares, índice por contato e por sha256.
 SELECT c.id, c.contato_id, COALESCE(ct.nome, '')::text AS contato_nome, c.mensagem_id, c.valor_centavos, c.pago_em,
        c.banco, c.pagador, (c.midia_id IS NOT NULL)::boolean AS tem_imagem, c.parcela_id, c.motivo, c.confianca, c.situacao,
        c.decidido_em, c.recebido_em,
        s.id AS sugerida_id, s.honorario_id AS sugerida_honorario_id, COALESCE(s.descricao, '')::text AS sugerida_descricao,
        COALESCE(s.numero, 0)::integer AS sugerida_numero, COALESCE(s.valor_centavos, 0)::bigint AS sugerida_valor_centavos, s.vencimento AS sugerida_vencimento,
-       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual
+       COALESCE(s.valor_igual, false)::boolean AS sugerida_valor_igual,
+       r.id AS rep_id, r.decidido_em AS rep_decidido_em, COALESCE(r.cliente, '')::text AS rep_cliente,
+       COALESCE(r.mesma_imagem, false)::boolean AS rep_mesma_imagem, r.parcela_id AS rep_parcela_id,
+       r.honorario_id AS rep_honorario_id, COALESCE(r.descricao, '')::text AS rep_descricao, COALESCE(r.numero, 0)::integer AS rep_numero,
+       COALESCE(r.parcela_centavos, 0)::bigint AS rep_parcela_centavos, r.vencimento AS rep_vencimento
 FROM comprovantes c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
+LEFT JOIN midias md ON md.tenant_id = c.tenant_id AND md.id = c.midia_id
 LEFT JOIN LATERAL (
     SELECT p.id, p.honorario_id, h.descricao, p.numero, p.valor_centavos, p.vencimento,
            p.valor_centavos = c.valor_centavos AS valor_igual
@@ -358,19 +367,31 @@ LEFT JOIN LATERAL (
     ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
     LIMIT 1
 ) s ON c.situacao = 'novo'
-WHERE c.tenant_id = @tenant_id AND c.situacao = @situacao
+LEFT JOIN LATERAL (
+    SELECT o.id, o.decidido_em, oct.nome AS cliente, (omd.sha256 = md.sha256) IS TRUE AS mesma_imagem,
+           op.id AS parcela_id, op.honorario_id, oh.descricao, op.numero, op.valor_centavos AS parcela_centavos, op.vencimento
+    FROM comprovantes o
+    JOIN contatos oct ON oct.tenant_id = o.tenant_id AND oct.id = o.contato_id
+    LEFT JOIN midias omd ON omd.tenant_id = o.tenant_id AND omd.id = o.midia_id
+    LEFT JOIN parcelas_honorario op ON op.tenant_id = o.tenant_id AND op.id = o.parcela_id
+    LEFT JOIN honorarios oh ON oh.tenant_id = op.tenant_id AND oh.id = op.honorario_id
+    WHERE o.tenant_id = c.tenant_id AND o.situacao = 'confirmado'
+      AND (omd.sha256 = md.sha256
+           OR ((o.contato_id = c.contato_id OR lower(o.pagador) = lower(c.pagador))
+               AND (o.valor_centavos = c.valor_centavos) IS NOT FALSE
+               AND CASE WHEN o.pago_em IS NULL AND c.pago_em IS NOT NULL
+                        THEN c.pago_em <= (o.recebido_em AT TIME ZONE 'America/Sao_Paulo')::date
+                        ELSE (o.pago_em = c.pago_em) IS NOT FALSE END))
+    ORDER BY mesma_imagem DESC, o.decidido_em DESC
+    LIMIT 1
+) r ON c.situacao = 'novo'
+WHERE c.tenant_id = @tenant_id AND c.situacao = @situacao AND (sqlc.narg(id)::uuid IS NULL OR c.id = sqlc.narg(id))
 ORDER BY c.recebido_em DESC, c.id DESC
 LIMIT 100;
 
--- name: SugestaoDoComprovante :one
--- Item 26: sem parcela escolhida, confirmar usa a mesma sugestão da lista.
-SELECT p.id
-FROM comprovantes c
-JOIN honorarios h ON h.tenant_id = c.tenant_id AND h.contato_id = c.contato_id AND h.situacao <> 'cancelado'
-JOIN parcelas_honorario p ON p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta'
-WHERE c.tenant_id = @tenant_id AND c.id = @id
-ORDER BY (p.valor_centavos = c.valor_centavos) IS TRUE DESC, p.vencimento, p.numero
-LIMIT 1;
+-- name: TravarComprovantes :exec
+-- Item 26a: uma confirmação por vez no escritório; a segunda do mesmo pagamento já enxerga a primeira.
+SELECT pg_advisory_xact_lock(hashtextextended('comprovantes:' || sqlc.arg(tenant_id)::uuid::text, 0));
 
 -- name: BaixaAutomatica :one
 -- Thiago (13/12/2026): o comprovante lido com confiança alta e valor igual ao de uma parcela aberta do cliente
@@ -384,8 +405,8 @@ WHERE c.tenant_id = @tenant_id AND c.mensagem_id = @mensagem_id AND c.situacao =
 ORDER BY p.vencimento, p.numero
 LIMIT 1;
 
--- name: ParcelaExiste :one
-SELECT EXISTS (SELECT 1 FROM parcelas_honorario WHERE tenant_id = @tenant_id AND id = @id);
+-- name: ValorDaParcela :one
+SELECT valor_centavos FROM parcelas_honorario WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: DecidirComprovante :one
 -- Itens 26 e 27: só o novo; sem linha é 409 (já decidido) ou 404 (não existe), quem chama separa.
@@ -398,9 +419,10 @@ RETURNING pago_em;
 SELECT EXISTS (SELECT 1 FROM comprovantes WHERE tenant_id = @tenant_id AND id = @id);
 
 -- name: BaixarParcelaDoComprovante :one
--- Item 26: a baixa vale pela data do comprovante (ou agora, se ilegível); só a parcela aberta.
+-- Item 26: a baixa vale pelo dia do comprovante em São Paulo (ou agora, se ilegível); só a parcela aberta.
 UPDATE parcelas_honorario
-SET situacao = 'paga', pago_em = COALESCE(sqlc.narg(pago_em)::date::timestamptz, now()), baixado_por = @baixado_por
+SET situacao = 'paga', baixado_por = @baixado_por,
+    pago_em = COALESCE(sqlc.narg(pago_em)::date::timestamp AT TIME ZONE 'America/Sao_Paulo', now())
 WHERE tenant_id = @tenant_id AND id = @id AND situacao = 'aberta'
 RETURNING pago_em;
 
@@ -464,8 +486,9 @@ FROM (
     UNION ALL
     SELECT c.contato_id, COALESCE(c.valor_centavos, 0)
     FROM comprovantes c
+    CROSS JOIN LATERAL (SELECT COALESCE(c.pago_em::timestamp AT TIME ZONE 'America/Sao_Paulo', c.decidido_em) AS quando) d
     WHERE c.tenant_id = @tenant_id AND c.situacao = 'confirmado' AND c.parcela_id IS NULL
-      AND COALESCE(c.pago_em, c.decidido_em) >= @inicio AND COALESCE(c.pago_em, c.decidido_em) < @fim
+      AND d.quando >= @inicio AND d.quando < @fim
 ) pg
 JOIN contatos ct ON ct.tenant_id = @tenant_id AND ct.id = pg.contato_id
 GROUP BY pg.contato_id, ct.nome
