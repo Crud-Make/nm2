@@ -21,6 +21,7 @@ Crie um espaço público `Teste NM` com texto inventado. Apague a lista que o Cl
 | Tarefa `Sigilosa`, privada, dentro de `Aberta` | tem que ficar fora |
 | Doc `Modelo`, com uma página de texto inventado, dentro da lista `Aberta` | entra só depois do passo 10 |
 | Doc `Reservado`, dentro da lista `Fechada` | tem que ficar fora |
+| Doc `Só meu`, privado, dentro da lista `Aberta` | o ClickUp não informa que ele é privado: vai entrar junto com o `Modelo` |
 
 Dê à tarefa com anexo o nome `Cliente Teste NM`: ela serve para conferir a ligação com a pasta do cliente.
 
@@ -76,8 +77,9 @@ Em **Controladoria** → **Novo cliente**, cadastre um cliente inventado chamado
 | 6 | **Trazer o que mudou** sem mexer em nada | 0 novos e 0 a atualizar | |
 | 7 | Mude o título de uma tarefa no ClickUp **e** no NM → **Trazer o que mudou** → **Importar agora** | aparece o conflito com os dois títulos; o do NM fica | |
 | 8 | Mude outra tarefa só no ClickUp e repita | ela atualiza no NM | |
-| 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e o Doc `Modelo` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente | |
-| 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora | |
+| 9 | No relatório, veja **Pastas dos clientes** | a tarefa `Cliente Teste NM` ligada ao cliente; o anexo e os Docs `Modelo` e `Só meu` contados como retidos, porque o espaço nasce fechado; nada na pasta do cliente. Em **O que fica de fora**, o link do `Reservado` abre o Doc no ClickUp | |
+| 10 | Edite o espaço no ClickNM e desmarque **Privado** → **Trazer o que mudou** → **Importar agora** | o anexo e o Doc `Modelo` aparecem na pasta do cliente, uma vez só; `Reservado` continua fora. `Só meu` também aparece: é o limite conhecido, e serve para você decidir se aceita | |
+| 11 | Mude o texto do Doc `Modelo` no ClickUp → **Trazer o que mudou** → **Importar agora** | a pasta continua com um arquivo só, com o texto novo | |
 
 A contagem não inclui os Docs nem as ligações às pastas dos clientes: eles só aparecem no relatório, depois de importar.
 
@@ -101,7 +103,7 @@ Sem nome de cliente, título de tarefa, print com dado real nem token:
 
 ```
 Commit testado (git rev-parse --short HEAD):
-Teste NM, passos 1 a 10 (ok / falhou / não testado):
+Teste NM, passos 1 a 11 (ok / falhou / não testado):
 Espaço real: novos ___  bloqueados ___  pendentes ___  importados ___
 Tempo da contagem: ___ min para ___ tarefas
 Convidado sem acesso viu algo? (sim / não)

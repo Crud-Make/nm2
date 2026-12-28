@@ -107,7 +107,9 @@ Migration `0245_importacoes_por_espaco.sql` (dono `tarefa`); reversão em `docs/
 
 - `POST /v1/clicknm/importacoes/espacos` `{ token, workspaceId }`: lista os espaços, não guarda nada.
 - `POST /v1/clicknm/importacoes` ganha `espacoIds`; `POST .../{id}/retomar` ganha `completa`.
-- `Importacao` ganha `espacoIds`, `sincronizadaAte`, `previa` e o estado `aguardando`; `POST .../{id}/confirmar` começa a gravar.
+- `Importacao` ganha `espacoIds`, `sincronizadaAte`, `previa` e o estado `aguardando`; `POST .../{id}/confirmar` começa a gravar e
+  aceita `{ indexarNoCaco }`: vale a escolha da tela na hora de confirmar, e sem corpo fica a gravada (spec 100, item 7).
+- `VinculosImportacao` ganha `anexosRetidos` e `docsRetidos`; `BloqueioImportacao.tipo` ganha `doc`.
 - `GET .../{id}/bloqueios`; `GET .../conflitos` e `POST .../conflitos/{id}/resolver`.
 - `GET|PUT|DELETE .../conexao` (token). Com token cadastrado, `token` é opcional nas outras rotas.
 

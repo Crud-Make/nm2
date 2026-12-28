@@ -46,7 +46,8 @@ function ComoLevarOsRetidos() {
   return (
     <p className="text-[13px] text-muted-foreground">
       Para levar o que ficou retido, edite o espaço no NM, desmarque Privado e use Trazer o que
-      mudou. Toda a equipe passa a ver o espaço, e o que é privado no ClickUp volta a fechar.
+      mudou. Toda a equipe passa a ver o espaço, e o que é privado no ClickUp volta a fechar. O
+      ClickUp não informa quando só o Doc é privado: antes de abrir, confira os Docs do espaço.
     </p>
   );
 }
