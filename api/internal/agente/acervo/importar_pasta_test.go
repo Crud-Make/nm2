@@ -46,9 +46,9 @@ func TestTextoDaImportacaoDizOQueFalta(t *testing.T) {
 	if txt := (&importacao{}).texto(t.Context(), pgtype.UUID{}, "x", r, nil); !strings.Contains(txt, "concluída") {
 		t.Fatalf("inteira: %q", txt)
 	}
-	r.NaoVieram = 2
+	r.Resta, r.NaoVieram = true, 2
 	txt := (&importacao{}).texto(t.Context(), pgtype.UUID{}, "x", r, nil)
-	for _, quer := range []string{"feita em parte", "não entregou 2 agora"} {
+	for _, quer := range []string{"feita em parte", "não entregou 2 agora", "Ainda há arquivos por importar"} {
 		if !strings.Contains(txt, quer) {
 			t.Fatalf("falta %q em %q", quer, txt)
 		}

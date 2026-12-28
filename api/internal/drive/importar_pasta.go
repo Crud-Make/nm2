@@ -28,7 +28,7 @@ var (
 
 const (
 	pastaTempo  = 20 * time.Minute
-	pastaMaximo = 2000 // arquivos por pedido; o resto entra num pedido seguinte (os já importados contam como JaTinha)
+	pastaMaximo = 2000 // importados ou pulados por pedido; o já tratado (JaTinha) não conta, e o resto entra no pedido seguinte
 )
 
 // ResultadoPasta resume a importação de uma pasta.
@@ -36,6 +36,7 @@ type ResultadoPasta struct {
 	Nome                                      string
 	Encontrados, Importados, JaTinha, Pulados int
 	NaoVieram                                 int            // o Google não entregou agora; entram no pedido seguinte
+	Resta                                     bool           // parou em pastaMaximo com arquivo por importar
 	Subpastas                                 []string       // nomes das subpastas percorridas (atalhos incluídos)
 	PorTipo                                   map[string]int // arquivos por mimeType
 }
@@ -91,7 +92,7 @@ func (m *Modulo) ImportarPasta(ctx context.Context, tenantID pgtype.UUID, pastaI
 func (m *Modulo) percorrer(ctx context.Context, quem sessao.Identidade, p *gdrive.Pasta, pastaID string, r *ResultadoPasta) error {
 	c := caminhos{pasta: p, nomes: map[string]pasta{}}
 	fila, vistas := []string{pastaID}, map[string]bool{pastaID: true}
-	for len(fila) > 0 && r.Encontrados < pastaMaximo {
+	for len(fila) > 0 {
 		id := fila[0]
 		fila = fila[1:]
 		for pagina := ""; ; {
@@ -115,11 +116,8 @@ func (m *Modulo) percorrer(ctx context.Context, quem sessao.Identidade, p *gdriv
 					continue
 				}
 				r.PorTipo[a.Mime]++
-				if r.Encontrados >= pastaMaximo {
-					break
-				}
 				r.Encontrados++
-				if err := m.tratarDaPasta(ctx, quem, a, &c, r); err != nil {
+				if err := m.tratarDaPasta(ctx, quem, a, &c, r); err != nil || r.Resta {
 					return err
 				}
 			}
@@ -156,6 +154,10 @@ func (m *Modulo) tratarDaPasta(ctx context.Context, quem sessao.Identidade, a gd
 	if !precisa(achou, reg.ModificadoEm.Time, a) {
 		r.JaTinha++
 		c.falhas = 0 // só conta em sequência: arquivos ruins espalhados não podem barrar o que vem depois deles
+		return nil
+	}
+	if r.Importados+r.Pulados >= pastaMaximo {
+		r.Resta = true
 		return nil
 	}
 	err = m.importarUm(ctx, quem, a, reg.FonteID, c)

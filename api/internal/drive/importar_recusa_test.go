@@ -89,3 +89,19 @@ func TestFalhasEspalhadasNaoBarramOArquivoNovo(t *testing.T) {
 		t.Fatalf("err=%v pedidos=%v", err, i.pedidos)
 	}
 }
+
+// Pasta com mais arquivos que o limite entra em rodadas: os já tratados não contam de novo.
+func TestPastaGrandeEntraEmRodadas(t *testing.T) {
+	i := novaImportacao(t)
+	for n := range pastaMaximo + 1 { // formulário é pulado sem download
+		i.por(fmt.Sprintf("form%d", n), fmt.Sprintf("form%d", n), "", 1)
+		i.arquivos[n].Mime = "application/vnd.google-apps.form"
+	}
+	i.por("ultimo", "ultimo.pdf", "ultimo", 1)
+	if r, err := i.rodar(t); err != nil || r.Pulados != pastaMaximo || !r.Resta {
+		t.Fatalf("primeira rodada: %+v %v", r, err)
+	}
+	if r, err := i.rodar(t); err != nil || r.JaTinha != pastaMaximo || r.Pulados != 1 || r.Importados != 1 || r.Resta {
+		t.Fatalf("segunda rodada: %+v %v", r, err)
+	}
+}

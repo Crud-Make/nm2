@@ -33,6 +33,8 @@ Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (os do Gmail) e `GOOGLE_DRIVE_ME
 - **Desde 28/12/2026, arquivo que o Google recusa** (dono não deixa baixar, exportação acima de 10 MB, tipo que não
   exporta, arquivo marcado como perigoso): pulado com o motivo em português, e a rodada segue. Só volta quando o arquivo
   mudar ou pelo `nm drive-reprocessar`. A mensagem do Google não vai para o motivo nem para o log.
+- **Desde 28/12/2026, limite por rodada:** 2.000 arquivos importados ou pulados por pasta; o já tratado não conta, então
+  a pasta maior que isso entra em rodadas. Na importação pedida ao Caco, ele diz que ficou em parte e pede o link de novo.
 
 ## Critérios de aceitação
 1. Dado o Drive conectado, quando um PDF novo entra, então em até 5 min ele está na base como `Drive · pasta/arquivo.pdf`.
