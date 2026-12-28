@@ -147,6 +147,8 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		return falhou
 	}
 	acervoPronto := n.anteciparAcervo(ctx, quem, cliente, conversa)
+	base, cancelarBase := n.anteciparBase(ctx, quem, conversa)
+	defer cancelarBase()
 	registros := n.registrosLigado(ctx, p.TenantID)
 	if registros {
 		ctx = acervo.ComConsultaEstruturada(ctx)
@@ -164,7 +166,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		dominio = dominioLeis // conversa livre que cita lei responde pelo texto oficial (spec 080)
 	}
 	if dominio == dominioNenhum || n.agente(dominio) == nil { // fora dos domínios: chat livre com a memória do escritório
-		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, falhou.custo)
+		return n.conversaLivre(n.comParcial(ctx, p), p, quem, conversa, base(ctx, p, dominioNenhum), falhou.custo)
 	}
 	identidade, err := agente.IdentidadePublicada(ctx, n.pool, p.TenantID)
 	if err != nil {
@@ -172,7 +174,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		return falhou
 	}
 	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
-	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente}
+	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: base(ctx, p, dominio)}
 	responder := n.agente(dominio).ResponderEquipe
 	if dominio == dominioAcervo && acervoPronto != nil {
 		responder = acervoPronto
