@@ -31,6 +31,19 @@ const (
 	maxArtigosRedigir = 8
 )
 
+// paradaNoLimite é a parada da IA que bateu no MaxTokens: o texto veio pela metade.
+const paradaNoLimite = "max_tokens"
+
+// Marca do texto pela metade. Fica no próprio documento, entre colchetes como todo o que falta preencher: aparece na
+// tela, no Word e no PDF até alguém completar.
+const (
+	marcaIncompleto = "[TEXTO INCOMPLETO"
+	avisoIncompleto = "\n\n" + marcaIncompleto + ": a IA parou aqui, no limite de tamanho. Complete o documento antes de usar.]"
+)
+
+// Incompleto diz se o documento ainda traz a marca de texto que a IA não terminou.
+func (d Documento) Incompleto() bool { return strings.Contains(d.Conteudo, marcaIncompleto) }
+
 // Erros do pedido do redigir; a rota traduz cada um num status só.
 var (
 	ErrPedidoInvalido = errors.New("pedido de redação inválido")
@@ -82,7 +95,11 @@ func (s *IAJuridica) Redigir(ctx context.Context, tenant pgtype.UUID, p PedidoRe
 	if err != nil {
 		return Documento{}, err
 	}
-	d, err := s.gravarRedigido(ctx, tenant, p, valores, c.Texto)
+	texto := c.Texto
+	if c.Parada == paradaNoLimite {
+		texto += avisoIncompleto
+	}
+	d, err := s.gravarRedigido(ctx, tenant, p, valores, texto)
 	d.Fontes = c.Fontes // só na resposta da redação; não fica gravado (spec 093)
 	return d, err
 }

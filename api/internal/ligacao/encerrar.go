@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -34,8 +35,13 @@ var (
 	falhaInterna         = &falha{codigo: "interna", texto: "não ficou pronto"}
 )
 
+// prazoGravarFalha: a falha grava num contexto próprio, porque o do job pode já ter vencido e a ligação ficaria ouvindo.
+const prazoGravarFalha = 5 * time.Second
+
 // encerrar grava nao_gravada ou falhou só se ainda ouvindo; o job repetido não muda nada.
 func (s *Servico) encerrar(ctx context.Context, tenant, id pgtype.UUID, f *falha) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		qt := s.q.WithTx(tx)
 		motivo := pgtype.Text{String: f.texto, Valid: true}

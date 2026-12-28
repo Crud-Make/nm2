@@ -15,8 +15,13 @@ import (
 // intervaloAviso: no máximo um aviso de automação falhando por escritório a cada 15 min (item 15).
 const intervaloAviso = 15 * time.Minute
 
+// prazoDesistir: a desistência grava num contexto próprio, porque o do job pode já ter vencido.
+const prazoDesistir = 5 * time.Second
+
 // desistir fecha a execução depois da última tentativa: o que faltava vira falha, e a Central ganha o aviso crítico.
 func (m *Modulo) desistir(ctx context.Context, tenantID, id pgtype.UUID, causa error) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoDesistir)
+	defer cancelar()
 	slog.ErrorContext(ctx, "automacao.execucao_desistida", "tenant_id", tenantID.String(), "execucao_id", id.String(), "erro", causa)
 	p, ok, err := m.carregar(ctx, tenantID, id)
 	if err != nil || !ok {

@@ -121,6 +121,8 @@ func (m *Modulo) concluirRevisao(ctx context.Context, rev db.RevisoesPeca, aps [
 }
 
 func (m *Modulo) falharRevisao(ctx context.Context, rev db.RevisoesPeca, motivo motivoFalha, uso ia.Uso) error {
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	entrada, saida := tokensDe(uso)
 	_, err := db.New(m.pool).FalharRevisao(ctx, db.FalharRevisaoParams{
 		Motivo: string(motivo), TokensEntrada: entrada, TokensSaida: saida, CustoCentavos: numerico(uso.CustoCentavos),

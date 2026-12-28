@@ -12,7 +12,7 @@ import { FontesOficiais } from "./fontes-oficiais";
 import { Janela } from "./janela";
 import { ComAjusteDoCaco } from "./pedir-ajuste";
 import { ReescreverTrecho, type Selecao } from "./reescrever-trecho";
-import { AvisoDeFaltando, Retorno } from "./retorno-do-editor";
+import { AvisoDeFaltando, AvisoDeIncompleto, Retorno } from "./retorno-do-editor";
 import { SeloDoStatus } from "./selo-do-status";
 import {
   useFecharSalvando,
@@ -102,6 +102,7 @@ function Formulario({ documento: d, aviso, faltando, fontes, aoRecarregar, aoFec
         {aviso}
         <Vinculos documento={{ ...d, status: e.status }} />
         <AvisoDeFaltando faltando={faltando} />
+        <AvisoDeIncompleto conteudo={e.conteudo} />
         <FontesOficiais fontes={fontes} />
         <Input
           aria-label="Nome do documento"

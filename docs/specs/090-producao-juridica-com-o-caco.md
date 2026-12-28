@@ -44,6 +44,9 @@ continuam: cada aba mostra os modelos da categoria abaixo do pedido ao Caco.
 7. **Atalhos rápidos** abrem a aba certa com o tipo já escolhido.
 8. **Falhas:** sem chave do modelo 503; teto de gasto 402/429 conforme o padrão; cliente/processo de outro escritório
    404; geração passou de 120 s: 504 e nada é gravado.
+9. **Texto pela metade** (28/12/2026). Dado que a IA parou no limite de tamanho, o rascunho é gravado com o que veio e a
+   marca `[TEXTO INCOMPLETO: ...]` no ponto em que ela parou; a tela avisa enquanto a marca existir. Reescrever um trecho
+   que volta pela metade dá 503 e o texto da pessoa fica como estava.
 
 ## Dados
 

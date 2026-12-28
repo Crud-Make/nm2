@@ -17,6 +17,7 @@ import (
 const (
 	prazoConvite      = 30 * time.Second
 	tentativasConvite = 5
+	prazoGravarFalha  = 5 * time.Second // num contexto próprio: o do job pode já ter vencido
 	motivoMetaFora    = "A Meta não respondeu ou recusou o envio; tentamos de novo e não deu."
 )
 
@@ -58,6 +59,8 @@ func (w *Convidador) Work(ctx context.Context, job *river.Job[ConvidarArgs]) err
 	if r, ok := errors.AsType[*RecusaError](err); ok {
 		motivo = r.Motivo
 	}
+	ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+	defer cancelar()
 	_, err = w.s.q.MarcarConviteFalhou(ctx, db.MarcarConviteFalhouParams{
 		Motivo: pgtype.Text{String: motivo, Valid: true}, TenantID: tenant, EntrevistaID: entrevista,
 	})
