@@ -27,9 +27,10 @@ const (
 	motivoAnexoGrande     = "anexo_grande"
 )
 
-// bloquear anota o item para a próxima gravação. O não verificado segura o marco: a próxima rodada tenta de novo.
+// bloquear anota o item para a próxima gravação. O não verificado segura o marco, para a próxima rodada tentar de novo;
+// menos o Doc, que é relido em toda rodada.
 func (e *execucao) bloquear(tipo, id, motivo string, onde lugarClickUp, tarefas int) {
-	if motivo == motivoNaoVerificado {
+	if motivo == motivoNaoVerificado && tipo != tipoMapaDoc {
 		e.relatorio.impede = true
 	}
 	e.bloqueios = append(e.bloqueios, db.RegistrarBloqueioParams{

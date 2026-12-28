@@ -14,11 +14,10 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Fase "docs" (spec 100, parte B): cada passo lê as páginas de um Doc do ClickUp (API v3, em markdown), guarda cada
-// uma como .md em midias e no mapa (doc e pagina_doc) e, se o pai do Doc (tarefa, lista ou pasta) tem um cliente só,
-// põe as páginas na pasta dele; o resto conta como "doc sem cliente". O Doc de espaço privado não entra: vai para o
-// relatório com o motivo. O cursor guarda o cursor da busca de Docs e o
-// último Doc feito naquela página da busca. Chamadas ao ClickUp e à porta da pasta ficam fora da transação.
+// Fase "docs" (spec 100, parte B): cada passo é um Doc do ClickUp (API v3, em markdown). O que pode entrar (docEntra) tem
+// cada página guardada como .md em midias e no mapa (doc e pagina_doc) e, se o pai do Doc (tarefa, lista ou pasta) tem um
+// cliente só, vai para a pasta dele. O cursor guarda o cursor da busca de Docs e o último Doc feito naquela página da
+// busca. Chamadas ao ClickUp e à porta da pasta ficam fora da transação.
 
 const (
 	tipoMapaDoc       = "doc"
@@ -32,13 +31,6 @@ type docsDoClickUp struct {
 	cursor     string
 	docs       []clickup.Doc
 	proximo    string
-}
-
-// paginaGuardada é a página de Doc já guardada em midias, à espera do mapa.
-type paginaGuardada struct {
-	externo string
-	midia   pgtype.UUID
-	novo    bool
 }
 
 // importarDocs é o rodar da fase: um Doc por passo; acaba depois do último Doc da última página da busca.
@@ -78,95 +70,84 @@ func (e *execucao) lerDocs(ctx context.Context, cursor string, arquivados bool) 
 	if err != nil {
 		return false, fmt.Errorf("docs do ClickUp: %w", err)
 	}
-	e.somarTotal(tipoMapaDoc, len(docs))
 	e.docs = &docsDoClickUp{arquivados: arquivados, cursor: cursor, docs: docs, proximo: proximo}
 	return false, nil
 }
 
-// importarDoc confere o lugar do Doc, lê as páginas, guarda as novas ou mudadas, liga à pasta do cliente e só então grava o mapa e o cursor.
+// importarDoc guarda as páginas do Doc que entra, leva todas à pasta do cliente e só então avança o cursor: se o job cair
+// no meio, a próxima execução refaz o Doc sem guardar nada de novo.
 func (e *execucao) importarDoc(ctx context.Context, d clickup.Doc, proximo cursorImportacao) error {
-	cliente, motivo, err := e.clienteDoDoc(ctx, d.Pai)
+	cliente, entra, err := e.docEntra(ctx, d)
 	if err != nil {
 		return err
 	}
-	if motivo != "" {
-		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID), Nome: d.Nome, Motivo: motivo})
+	if !entra {
 		return e.gravar(ctx, proximo, nil)
 	}
 	paginas, err := e.cliente.PaginasDoDoc(ctx, e.workspaceID, string(d.ID))
 	if r, ok := errors.AsType[*clickup.ErrResposta](err); ok {
-		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID), Nome: d.Nome,
+		e.relatorio.falhou(falhaImportacao{Tipo: tipoMapaDoc, IDExterno: string(d.ID),
 			Motivo: fmt.Sprintf("o ClickUp não entregou as páginas do Doc (%d)", r.Status)})
 		return e.gravar(ctx, proximo, nil)
 	}
 	if err != nil {
 		return fmt.Errorf("páginas do Doc: %w", err)
 	}
-	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas
-	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool { return p.Apagada || (p.Arquivada && !d.Arquivado) })
-	e.somarTotal(tipoMapaPaginaDoc, len(paginas))
-	guardadas, err := e.guardarPaginas(ctx, d, paginas, cliente)
-	if err != nil {
-		return err
-	}
-	novo := true
-	err = e.gravar(ctx, proximo, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		ja, err := e.doMapa(ctx, q, tipoMapaDoc, []string{string(d.ID)})
-		if err != nil {
-			return err
-		}
-		_, existe := ja[string(d.ID)]
-		novo = !existe
-		// o Doc aponta para a mídia da primeira página gravada; sem página nova, fica o que já estava
-		if len(guardadas) > 0 {
-			if err := e.mapear(ctx, q, tipoMapaDoc, []string{string(d.ID)}, []pgtype.UUID{guardadas[0].midia}); err != nil {
-				return err
-			}
-		}
-		for _, g := range guardadas {
-			if err := e.mapear(ctx, q, tipoMapaPaginaDoc, []string{g.externo}, []pgtype.UUID{g.midia}); err != nil {
-				return err
-			}
-			e.contar(tipoMapaPaginaDoc, g.novo)
-		}
-		return nil
+	// do Doc arquivado vêm as páginas arquivadas junto; do ativo, só as ativas; a página sem texto não vira arquivo
+	paginas = slices.DeleteFunc(paginas, func(p clickup.PaginaDoc) bool {
+		return p.Apagada || (p.Arquivada && !d.Arquivado) || strings.TrimSpace(p.Conteudo) == ""
 	})
-	if err != nil {
+	if len(paginas) == 0 {
+		return e.gravar(ctx, proximo, nil)
+	}
+	if err := e.guardarPaginas(ctx, d, paginas, cliente); err != nil {
 		return err
 	}
-	e.contar(tipoMapaDoc, novo)
-	return nil
+	if err := e.levarAPasta(ctx, d, paginas, cliente); err != nil {
+		return err
+	}
+	e.somarTotal(tipoMapaDoc, 1)
+	e.contagem(tipoMapaDoc).Feitos++
+	return e.gravar(ctx, proximo, nil)
 }
 
-// guardarPaginas guarda em midias as páginas novas ou mudadas desde a última gravação no mapa, as põe na pasta do
-// cliente (se houver) e, com indexar_no_caco, na memória do Caco. Conta o Doc na pasta ou sem cliente.
-func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) ([]paginaGuardada, error) {
+// guardarPaginas guarda em midias e no mapa as páginas novas ou mudadas desde a última gravação. A memória vai antes: se o
+// job cair, a página ainda conta como mudada e volta a ser mandada.
+func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) error {
 	mudadas, err := e.paginasMudadas(ctx, paginas)
-	if err != nil {
-		return nil, err
+	if err != nil || len(mudadas) == 0 {
+		return err
 	}
-	var guardadas []paginaGuardada
-	var naPasta []AnexoDaPasta
-	err = e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
+	if err := e.memorizarPaginas(ctx, d, mudadas, cliente); err != nil {
+		return err
+	}
+	return e.gravar(ctx, e.cursor, func(tx pgx.Tx) error {
+		q := db.New(tx)
+		var primeira pgtype.UUID
 		for _, m := range mudadas {
 			nome := nomeDaPaginaDoc(d.Nome, m.pagina.Nome)
 			id, err := e.arquivos.GuardarAvulsa(ctx, tx, e.tenant, []byte(m.pagina.Conteudo), mimePaginaDoc, nome)
 			if err != nil {
 				return fmt.Errorf("guardar página de Doc: %w", err)
 			}
-			guardadas = append(guardadas, paginaGuardada{externo: string(m.pagina.ID), midia: id, novo: m.novo})
-			naPasta = append(naPasta, AnexoDaPasta{MidiaID: id, Nome: nome})
+			if err := e.mapear(ctx, q, tipoMapaPaginaDoc, []string{string(m.pagina.ID)}, []pgtype.UUID{id}); err != nil {
+				return err
+			}
+			if !primeira.Valid {
+				primeira = id
+			}
+			e.somarTotal(tipoMapaPaginaDoc, 1)
+			e.contar(tipoMapaPaginaDoc, m.novo)
 		}
-		return nil
+		ja, err := e.doMapa(ctx, q, tipoMapaDoc, []string{string(d.ID)})
+		if err != nil {
+			return err
+		}
+		_, existe := ja[string(d.ID)]
+		e.relatorio.contar(tipoMapaDoc, !existe)
+		// o Doc aponta para a mídia da primeira página gravada
+		return e.mapear(ctx, q, tipoMapaDoc, []string{string(d.ID)}, []pgtype.UUID{primeira})
 	})
-	if err != nil {
-		return nil, err
-	}
-	if err := e.levarAPasta(ctx, d, cliente, naPasta, mudadas); err != nil {
-		return nil, err
-	}
-	return guardadas, nil
 }
 
 // paginaMudada é a página que ainda não está no mapa ou que o ClickUp atualizou depois da última gravação.
@@ -201,86 +182,44 @@ func (e *execucao) paginasMudadas(ctx context.Context, paginas []clickup.PaginaD
 	return mudadas, nil
 }
 
-// levarAPasta põe as páginas na pasta do cliente e, com indexar_no_caco, na memória (do cliente ou interna).
-func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, cliente pgtype.UUID, anexos []AnexoDaPasta, mudadas []paginaMudada) error {
-	autor := AutorPasta{UsuarioID: e.criadaPor}
+// levarAPasta põe na pasta do cliente todas as páginas do Doc, não só as mudadas: a que já está lá não repete, e entram a
+// que uma queda deixou de fora e as do Doc que só agora ganhou cliente (spec 100, item 8).
+func (e *execucao) levarAPasta(ctx context.Context, d clickup.Doc, paginas []clickup.PaginaDoc, cliente pgtype.UUID) error {
 	if !cliente.Valid {
 		e.relatorio.somarDocSemCliente()
-	} else {
-		if len(anexos) > 0 {
-			if _, err := e.pasta.AnexarNaPasta(ctx, e.tenant, cliente, autor, anexos); err != nil {
-				return fmt.Errorf("pôr Doc na pasta do cliente: %w", err)
-			}
-		}
-		e.relatorio.somarDocNaPasta()
+		return nil
 	}
+	externos := make([]string, len(paginas))
+	for i, p := range paginas {
+		externos[i] = string(p.ID)
+	}
+	midias, err := e.doMapa(ctx, db.New(e.banco), tipoMapaPaginaDoc, externos)
+	if err != nil {
+		return err
+	}
+	anexos := make([]AnexoDaPasta, len(paginas))
+	for i, p := range paginas {
+		anexos[i] = AnexoDaPasta{MidiaID: midias[externos[i]], Nome: nomeDaPaginaDoc(d.Nome, p.Nome)}
+	}
+	if _, err := e.pasta.AnexarNaPasta(ctx, e.tenant, cliente, AutorPasta{UsuarioID: e.criadaPor}, anexos); err != nil {
+		return fmt.Errorf("pôr Doc na pasta do cliente: %w", err)
+	}
+	e.relatorio.somarDocNaPasta()
+	return nil
+}
+
+// memorizarPaginas manda as páginas à memória do Caco (do cliente ou interna), só com indexar_no_caco.
+func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, mudadas []paginaMudada, cliente pgtype.UUID) error {
 	if !e.indexar || e.pasta == nil {
 		return nil
 	}
-	for i, m := range mudadas {
-		mem := MemoriaDaPasta{ClienteID: cliente, Nome: anexos[i].Nome, Dados: []byte(m.pagina.Conteudo)}
-		if err := e.pasta.Memorizar(ctx, e.tenant, autor, mem); err != nil {
+	for _, m := range mudadas {
+		mem := MemoriaDaPasta{ClienteID: cliente, Nome: nomeDaPaginaDoc(d.Nome, m.pagina.Nome), Dados: []byte(m.pagina.Conteudo)}
+		if err := e.pasta.Memorizar(ctx, e.tenant, AutorPasta{UsuarioID: e.criadaPor}, mem); err != nil {
 			return fmt.Errorf("memorizar página de Doc: %w", err)
 		}
 	}
 	return nil
-}
-
-// clienteDoDoc devolve o cliente do pai do Doc quando ele é um só e autorizado; vazio quando não há porta, o pai é
-// espaço ou workspace, não tem cliente ou tem mais de um (dúvida não liga). Com motivo, o Doc não pode entrar: a pasta
-// do cliente e a memória do Caco são de toda a equipe, e o lugar dele é privado ou não se sabe qual é.
-func (e *execucao) clienteDoDoc(ctx context.Context, pai clickup.PaiDoDoc) (cliente pgtype.UUID, motivo string, err error) {
-	tipos := map[clickup.TipoDoPai]string{clickup.PaiTarefa: "tarefa", clickup.PaiLista: "lista", clickup.PaiPasta: "pasta",
-		clickup.PaiEspaco: "espaco"}
-	tipo, ok := tipos[pai.Tipo]
-	if !ok {
-		return pgtype.UUID{}, "", nil
-	}
-	q := db.New(e.banco)
-	ja, err := e.doMapa(ctx, q, tipo, []string{string(pai.ID)})
-	if err != nil {
-		return pgtype.UUID{}, "", err
-	}
-	refs, err := q.AcessoDasRefs(ctx, db.AcessoDasRefsParams{TenantID: e.tenant, Ids: []pgtype.UUID{ja[string(pai.ID)]}})
-	if err != nil {
-		return pgtype.UUID{}, "", fmt.Errorf("espaço do pai do Doc: %w", err)
-	}
-	if len(refs) == 0 {
-		return pgtype.UUID{}, "o lugar do Doc no ClickUp não foi importado", nil
-	}
-	if refs[0].EspacoPrivado {
-		return pgtype.UUID{}, "Doc de espaço privado: a pasta do cliente é aberta a toda a equipe", nil
-	}
-	if e.pasta == nil || tipo == "espaco" {
-		return pgtype.UUID{}, "", nil
-	}
-	cliente, err = e.clienteDoLugar(ctx, q, tipo, ja[string(pai.ID)])
-	return cliente, "", err
-}
-
-// clienteDoLugar é o cliente das tarefas do lugar, quando é um só e autorizado.
-func (e *execucao) clienteDoLugar(ctx context.Context, q *db.Queries, tipo string, interno pgtype.UUID) (pgtype.UUID, error) {
-	p := db.ClientesDoLugarImportadoParams{TenantID: e.tenant}
-	switch tipo {
-	case "tarefa":
-		p.TarefaID = interno
-	case "lista":
-		p.ListaID = interno
-	default:
-		p.PastaID = interno
-	}
-	clientes, err := q.ClientesDoLugarImportado(ctx, p)
-	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("cliente do pai do Doc: %w", err)
-	}
-	if len(clientes) != 1 {
-		return pgtype.UUID{}, nil
-	}
-	autorizado, err := e.pasta.Autorizado(ctx, e.tenant, clientes[0])
-	if err != nil || !autorizado {
-		return pgtype.UUID{}, err
-	}
-	return clientes[0], nil
 }
 
 // nomeDaPaginaDoc é o nome original "<Doc> · <página>.md", sem barra (que o nome de anexo cortaria).

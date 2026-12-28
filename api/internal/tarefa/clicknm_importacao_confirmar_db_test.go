@@ -167,11 +167,13 @@ func TestRotaBloqueiosImportacao(t *testing.T) {
 	inserir := `INSERT INTO importacoes_bloqueios (tenant_id, importacao_id, tipo, id_externo, motivo, espaco_externo, lista_externa, tarefas) `
 	if _, err := pool.Exec(t.Context(), inserir+`SELECT $1, $2, v.* FROM (VALUES ('espaco', '7009', 'gestor_sem_acesso', '7009', NULL, 7),
 		('pasta', '8001', 'privado', '7001', NULL, 4), ('lista', '9102', 'nao_verificado', '7001', '9102', 1),
-		('tarefa', 't1', 'ficou_privado', '7001', '9101', 1), ('anexo', 'a2', 'anexo_grande', '7001', '9101', 0)) v`, a.tenant, id); err != nil {
+		('tarefa', 't1', 'ficou_privado', '7001', '9101', 1), ('anexo', 'a2', 'anexo_grande', '7001', '9101', 0),
+		('doc', 'd1-100', 'gestor_sem_acesso', '7009', NULL, 0)) v`, a.tenant, id); err != nil {
 		t.Fatal(err)
 	}
 	c := ver()
-	for _, quero := range []string{`"total":5`,
+	for _, quero := range []string{`"total":6`,
+		`{"tipo":"doc","idExterno":"d1-100","motivo":"gestor_sem_acesso","espaco":"","tarefas":0,"url":"https://app.clickup.com/9001/v/dc/d1-100"}`,
 		`{"tipo":"espaco","idExterno":"7009","motivo":"gestor_sem_acesso","espaco":"","tarefas":7,"url":"https://app.clickup.com/9001/v/s/7009"}`,
 		`{"tipo":"pasta","idExterno":"8001","motivo":"privado","espaco":"Jurídico","tarefas":4,"url":"https://app.clickup.com/9001/v/f/8001"}`,
 		`"url":"https://app.clickup.com/9001/v/l/li/9102"`, `"url":"https://app.clickup.com/t/t1"`} {
@@ -182,7 +184,7 @@ func TestRotaBloqueiosImportacao(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), inserir+`SELECT $1, $2, 'tarefa', 'x' || n, 'privado', '7001', '9101', 0 FROM generate_series(1, 600) n`, a.tenant, id); err != nil {
 		t.Fatal(err)
 	}
-	if c := ver(); !strings.Contains(c, `"total":605`) || strings.Count(c, `"idExterno"`) != 500 {
-		t.Fatalf("com 605 bloqueios vieram %d", strings.Count(c, `"idExterno"`))
+	if c := ver(); !strings.Contains(c, `"total":606`) || strings.Count(c, `"idExterno"`) != 500 {
+		t.Fatalf("com 606 bloqueios vieram %d", strings.Count(c, `"idExterno"`))
 	}
 }

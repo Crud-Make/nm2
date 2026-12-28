@@ -93,8 +93,8 @@ func TestVinculosNaoLevamTarefaPrivadaParaAPasta(t *testing.T) {
 	}
 }
 
-// Fase docs com o espaço privado: nenhuma página é guardada, vai à pasta ou à memória, e cada Doc entra no relatório
-// com o motivo; aberto o espaço, a rodada seguinte traz todos.
+// Fase docs com o espaço fechado no NM: nenhuma página é guardada, vai à pasta ou à memória, e os Docs só contam como
+// retidos, sem falha; aberto o espaço, a rodada seguinte traz todos.
 func TestDocsDeEspacoPrivadoNaoEntram(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c, _, p := cenarioDocs(t, pool, clickupteste.Novo(t))
@@ -103,16 +103,16 @@ func TestDocsDeEspacoPrivadoNaoEntram(t *testing.T) {
 		e := c.execucao(pool)
 		e.pasta, e.indexar = p, true
 		rodarFase(t, e, faseDocs, importarDocs)
-		falhas, midias := 3, 0
+		retidos, midias := 3, 0
 		if !privado {
-			falhas, midias = 0, 4
+			retidos, midias = 0, 4
 		}
 		if n := contarSQL(t, pool, `SELECT count(*) FROM midias WHERE tenant_id = $1`, c.tenant); n != midias || len(p.memorias) != midias ||
 			(len(p.anexos) > 0) == privado || contarMapa(t, pool, c.tenant, tipoMapaPaginaDoc) != midias {
 			t.Errorf("privado = %v: %d mídias, %d memórias, pasta %v; quer %d", privado, n, len(p.memorias), p.anexos, midias)
 		}
-		if len(e.relatorio.Falhas) != falhas || (privado && !strings.Contains(e.relatorio.Falhas[0].Motivo, "espaço privado")) {
-			t.Errorf("privado = %v: falhas %+v, quer %d", privado, e.relatorio.Falhas, falhas)
+		if r := e.relatorio; r.Vinculos.DocsRetidos != retidos || len(r.Falhas) != 0 {
+			t.Errorf("privado = %v: %d retidos e falhas %+v, quer %d e nenhuma", privado, r.Vinculos.DocsRetidos, r.Falhas, retidos)
 		}
 	}
 }
@@ -126,7 +126,7 @@ func TestDocDeLugarNaoImportadoNaoEntra(t *testing.T) {
 	}
 	e.indexar = true
 	rodarFase(t, e, faseDocs, importarDocs)
-	if len(e.relatorio.Falhas) != 1 || e.relatorio.Falhas[0].Tipo != tipoMapaDoc || len(p.memorias) != 3 {
-		t.Fatalf("falhas %+v e %d memórias, quer 1 e as 3 páginas da lista", e.relatorio.Falhas, len(p.memorias))
+	if fs := e.relatorio.Falhas; len(fs) != 1 || fs[0].Tipo != tipoMapaDoc || fs[0].Nome != "" || len(p.memorias) != 3 {
+		t.Fatalf("falhas %+v e %d memórias, quer 1 sem o nome e as 3 páginas da lista", fs, len(p.memorias))
 	}
 }

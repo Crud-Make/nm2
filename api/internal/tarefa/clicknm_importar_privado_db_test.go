@@ -17,11 +17,11 @@ import (
 
 // Spec 102, cenário 9: o que é privado no ClickUp, ou não deu para conferir, fica de fora com tudo que tem dentro.
 
-// bloqueiosDe são os bloqueios da importação como "tipo id motivo tarefas", em ordem, sem os de anexo.
+// bloqueiosDe são os bloqueios da importação como "tipo id motivo tarefas", em ordem, sem os de anexo e de Doc.
 func (it *importacaoTeste) bloqueiosDe(t *testing.T) []string {
 	t.Helper()
 	linhas, err := it.pool.Query(t.Context(), `SELECT concat_ws(' ', tipo, id_externo, motivo, tarefas) FROM importacoes_bloqueios
-		WHERE tenant_id = $1 AND importacao_id = $2 AND tipo <> 'anexo' ORDER BY 1`, it.e.tenant, it.id)
+		WHERE tenant_id = $1 AND importacao_id = $2 AND tipo NOT IN ('anexo', 'doc') ORDER BY 1`, it.e.tenant, it.id)
 	if err != nil {
 		t.Fatal(err)
 	}
