@@ -134,20 +134,22 @@ WHERE tenant_id = @tenant_id AND id = @id AND status <> @status
 RETURNING id, status;
 
 -- name: ApagarTarefa :execrows
--- As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe.
-WITH RECURSIVE abaixo (id) AS (
-    SELECT f.id FROM tarefas f WHERE f.tenant_id = @tenant_id AND f.tarefa_pai_id = @id
+-- As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+-- está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT @id::uuid, false
     UNION
-    SELECT f.id FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id WHERE f.tenant_id = @tenant_id
+    SELECT f.id, NOT @ve_privado::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = @tenant_id
 ), soltas AS (
     UPDATE tarefas s SET tarefa_pai_id = NULL
-    FROM abaixo a
-    JOIN tarefas t ON t.tenant_id = @tenant_id AND t.id = a.id
-    JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
-    WHERE s.tenant_id = @tenant_id AND s.id = a.id AND NOT @ve_privado::boolean
-      AND NOT EXISTS (SELECT 1 FROM espacos_membros m
-                      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = @usuario_id::uuid)
+    FROM abaixo a WHERE s.tenant_id = @tenant_id AND s.id = a.id AND a.fica
 )
 DELETE FROM tarefas WHERE tarefas.tenant_id = @tenant_id AND tarefas.id = @id;
 
@@ -1004,9 +1006,16 @@ WITH RECURSIVE acima (id, pai) AS (
 SELECT EXISTS (SELECT 1 FROM acima WHERE id = sqlc.arg(ancestral_id)::uuid)::boolean;
 
 -- name: TemSubtarefaAberta :one
--- Aviso "subtarefas_abertas" ao fechar a pai.
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = @tenant_id AND tarefa_pai_id = @id AND status <> 'concluida')::boolean;
+-- Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = @id AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR @ve_privado::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = @usuario_id::uuid))))::boolean;
 
 -- Checklists (item 12). Item com pai é de um nível só: CriarItemChecklist e EditarItemChecklist só gravam com pai
 -- de primeiro nível (e, ao mudar o pai, só item sem filhos); sem linha = 422 (o 404 vem antes, pela BuscarItemChecklist).
@@ -1161,10 +1170,17 @@ WHERE d.tenant_id = @tenant_id AND d.espera_por_id = @tarefa_id
 ORDER BY t.prazo ASC NULLS LAST, t.id;
 
 -- name: EsperaPorAberta :one
--- Aviso "dependencia_aberta" ao fechar a tarefa.
+-- Aviso "dependencia_aberta" ao fechar a tarefa: só pelas que quem fecha vê (055-A1).
 SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
                JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
-               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida')::boolean;
+               WHERE d.tenant_id = @tenant_id AND d.tarefa_id = @tarefa_id AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR @ve_privado::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = @usuario_id::uuid))))::boolean;
 
 -- name: DesbloqueadasAoFechar :many
 -- Ao fechar @tarefa_id: as que esperavam por ela e não esperam por mais nenhuma aberta (tarefa.desbloqueada.v1).

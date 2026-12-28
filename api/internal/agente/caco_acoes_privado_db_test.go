@@ -57,11 +57,21 @@ func novasAcoesDoCaco(t *testing.T) acoesDoCaco {
 	acao("atribuiu privada", "atribuir_responsavel", a.privada.String(), a.privada)
 	acao("avisou da privada", "avisar", a.privada.String(), pgtype.UUID{})
 	acao("criou apagada", "criar_tarefa", "prazo 2", a.id(t, `SELECT uuidv7()`))
-	acao("criou sem registro", "criar_tarefa", "prazo 3", pgtype.UUID{})
+	acao("propôs tarefa", "criar_tarefa", "prazo 3", pgtype.UUID{})
+	acao("propôs sobre a aberta", "criar_tarefa", aberta.String(), pgtype.UUID{})
+	acao("propôs sobre a privada", "criar_tarefa", a.privada.String(), pgtype.UUID{})
+	acao("propôs do documento, antiga", "criar_tarefa", "doc:0123456789ab:0", pgtype.UUID{})
+	acao("propôs antiga", "criar_tarefa", "prazo 5", pgtype.UUID{})
+	acao("atribuiu sem registro", "atribuir_responsavel", solta.String(), pgtype.UUID{})
 	acao("criou aberta", "criar_tarefa", "prazo 4", aberta)
 	acao("atribuiu solta", "atribuir_responsavel", solta.String(), solta)
 	acao("avisou de prazo", "avisar", "01a2ba93-9f06-7391-94d6-a2026516a590", pgtype.UUID{})
 	acao("corrigiu campo", "editar_campo", "telefone", pgtype.UUID{})
+	// antes de 29/12/2026 a rodada do Caco ainda podia ter lido tarefa privada
+	if _, err := a.pool.Exec(t.Context(), `UPDATE caco_acoes SET criada_em = CASE WHEN resumo LIKE '%antiga' THEN timestamptz '2026-12-01'
+		ELSE greatest(criada_em, '2026-12-30') END WHERE tenant_id = $1`, a.tenant); err != nil {
+		t.Fatal(err)
+	}
 	return a
 }
 
@@ -75,15 +85,16 @@ func (a acoesDoCaco) pedir(t *testing.T, h http.HandlerFunc, quem sessao.Identid
 }
 
 var (
-	acoesParaTodos  = []string{"atribuiu solta", "avisou de prazo", "corrigiu campo", "criou aberta"}
-	acoesDaPrivada  = []string{"atribuiu privada", "avisou da privada", "criou privada"}
-	acoesDaApagadas = []string{"criou apagada", "criou sem registro"}
+	acoesParaTodos = []string{"atribuiu solta", "avisou de prazo", "corrigiu campo", "criou aberta", "propôs tarefa",
+		"propôs sobre a aberta", "propôs do documento, antiga"}
+	acoesDaPrivada  = []string{"atribuiu privada", "avisou da privada", "criou privada", "propôs sobre a privada"}
+	acoesDaApagadas = []string{"criou apagada", "atribuiu sem registro", "propôs antiga"}
 )
 
 func ordenadas(partes ...[]string) []string { r := slices.Concat(partes...); slices.Sort(r); return r }
 
-// Ação sobre tarefa de espaço privado (055-A1) só aparece a quem vê a tarefa; a de tarefa que não existe mais, só a
-// gestor e admin; as outras seguem para todos.
+// Ação sobre tarefa de espaço privado (055-A1) só aparece a quem vê a tarefa; a de tarefa que não existe mais e a
+// proposta antiga, de que não se sabe o que citou, só a gestor e admin; as outras seguem para todos.
 func TestCacoListar_EspacoPrivado(t *testing.T) {
 	a := novasAcoesDoCaco(t)
 	admin := sessao.Identidade{TenantID: a.tenant, Papel: sessao.Admin}
@@ -95,7 +106,7 @@ func TestCacoListar_EspacoPrivado(t *testing.T) {
 		quer []string
 	}{
 		{"admin", admin, todas}, {"gestor", a.gestor, todas}, {"membro", a.membro, ordenadas(acoesParaTodos, acoesDaPrivada)},
-		{"de fora", a.fora, acoesParaTodos}, {"outro escritório", outro, nil},
+		{"de fora", a.fora, ordenadas(acoesParaTodos)}, {"outro escritório", outro, nil},
 	} {
 		w := a.pedir(t, cacoListar(a.pool), c.quem, pgtype.UUID{})
 		var corpo struct{ Itens []cacoAcaoJSON }
@@ -127,7 +138,7 @@ func TestCacoDesfazer_EspacoPrivado(t *testing.T) {
 			}
 		}
 	}
-	negar(a.fora, "criou privada", "atribuiu privada", "avisou da privada", "criou apagada")
+	negar(a.fora, "criou privada", "atribuiu privada", "avisou da privada", "criou apagada", "propôs sobre a privada", "propôs antiga")
 	negar(outro, "criou privada", "atribuiu privada", "criou aberta")
 	var desfeitas, tarefas int
 	if err := a.pool.QueryRow(t.Context(), `SELECT (SELECT count(*) FROM caco_acoes WHERE tenant_id = $1 AND desfeita_em IS NOT NULL),
@@ -137,6 +148,9 @@ func TestCacoDesfazer_EspacoPrivado(t *testing.T) {
 	}
 	if w := a.pedir(t, desfazer, a.fora, a.acoes["atribuiu solta"]); w.Code != http.StatusNoContent {
 		t.Errorf("de fora, tarefa sem lista: %d %s", w.Code, w.Body)
+	}
+	if w := a.pedir(t, desfazer, a.fora, a.acoes["propôs tarefa"]); w.Code != http.StatusNoContent {
+		t.Errorf("de fora, proposta sem tarefa: %d %s", w.Code, w.Body)
 	}
 	if w := a.pedir(t, desfazer, a.membro, a.acoes["atribuiu privada"]); w.Code != http.StatusNoContent {
 		t.Errorf("membro: %d %s", w.Code, w.Body)

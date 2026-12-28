@@ -856,19 +856,20 @@ func (q *Queries) ApagarTag(ctx context.Context, arg ApagarTagParams) (int64, er
 }
 
 const apagarTarefa = `-- name: ApagarTarefa :execrows
-WITH RECURSIVE abaixo (id) AS (
-    SELECT f.id FROM tarefas f WHERE f.tenant_id = $1 AND f.tarefa_pai_id = $2
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT $2::uuid, false
     UNION
-    SELECT f.id FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id WHERE f.tenant_id = $1
+    SELECT f.id, NOT $3::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = $1
 ), soltas AS (
     UPDATE tarefas s SET tarefa_pai_id = NULL
-    FROM abaixo a
-    JOIN tarefas t ON t.tenant_id = $1 AND t.id = a.id
-    JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
-    JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
-    WHERE s.tenant_id = $1 AND s.id = a.id AND NOT $3::boolean
-      AND NOT EXISTS (SELECT 1 FROM espacos_membros m
-                      WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid)
+    FROM abaixo a WHERE s.tenant_id = $1 AND s.id = a.id AND a.fica
 )
 DELETE FROM tarefas WHERE tarefas.tenant_id = $1 AND tarefas.id = $2
 `
@@ -880,7 +881,8 @@ type ApagarTarefaParams struct {
 	UsuarioID pgtype.UUID
 }
 
-// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe.
+// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+// está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
 func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int64, error) {
 	result, err := q.db.Exec(ctx, apagarTarefa,
 		arg.TenantID,
@@ -6036,17 +6038,31 @@ func (q *Queries) EsperaPor(ctx context.Context, arg EsperaPorParams) ([]EsperaP
 const esperaPorAberta = `-- name: EsperaPorAberta :one
 SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
                JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
-               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida')::boolean
+               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type EsperaPorAbertaParams struct {
-	TenantID pgtype.UUID
-	TarefaID pgtype.UUID
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "dependencia_aberta" ao fechar a tarefa.
+// Aviso "dependencia_aberta" ao fechar a tarefa: só pelas que quem fecha vê (055-A1).
 func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, esperaPorAberta, arg.TenantID, arg.TarefaID)
+	row := q.db.QueryRow(ctx, esperaPorAberta,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -12234,18 +12250,32 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 }
 
 const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = $1 AND tarefa_pai_id = $2 AND status <> 'concluida')::boolean
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type TemSubtarefaAbertaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "subtarefas_abertas" ao fechar a pai.
+// Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
 func (q *Queries) TemSubtarefaAberta(ctx context.Context, arg TemSubtarefaAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temSubtarefaAberta, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, temSubtarefaAberta,
+		arg.TenantID,
+		arg.ID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err

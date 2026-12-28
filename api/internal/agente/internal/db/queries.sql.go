@@ -422,7 +422,8 @@ func (q *Queries) BuscarIdentidade(ctx context.Context, arg BuscarIdentidadePara
 
 const cacoAcaoVisivel = `-- name: CacoAcaoVisivel :one
 SELECT EXISTS (SELECT 1 FROM caco_acoes a WHERE a.tenant_id = $1 AND a.id = $2
-  AND ($3::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+  AND ($3::boolean OR CASE WHEN a.tipo = 'atribuir_responsavel' OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+        OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
         LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -1974,7 +1975,8 @@ func (q *Queries) ListarAtendimentos(ctx context.Context, arg ListarAtendimentos
 const listarCacoAcoes = `-- name: ListarCacoAcoes :many
 SELECT a.tenant_id, a.id, a.rodada_id, a.tipo, a.alvo, a.chave, a.resumo, a.desfeita_em, a.criada_em, a.criado_id, a.cliente_id, a.responsavel_anterior FROM caco_acoes a
 WHERE a.tenant_id = $1
-  AND ($2::boolean OR CASE WHEN a.tipo IN ('criar_tarefa', 'atribuir_responsavel')
+  AND ($2::boolean OR CASE WHEN a.tipo = 'atribuir_responsavel' OR a.tipo = 'criar_tarefa' AND (a.criado_id IS NOT NULL
+        OR a.criada_em < timestamptz '2026-12-29 00:00-03' AND a.alvo NOT LIKE 'doc:%')
     THEN EXISTS (SELECT 1 FROM tarefas t
         LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
         LEFT JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
@@ -1999,7 +2001,9 @@ type ListarCacoAcoesParams struct {
 }
 
 // Espaço privado (055-A1): a ação sobre tarefa que a pessoa não vê não volta; a de tarefa que não existe mais, só com
-// ve_privado (gestor e admin). Nas ações que não são de tarefa, o alvo pode ser o id de uma. Mesma regra na CacoAcaoVisivel.
+// ve_privado (gestor e admin). Nas ações que não são de tarefa e na criar_tarefa que não criou (proposta ou falha), o alvo
+// pode ser o id de uma. Até o PR 750 a rodada lia tarefa privada e podia citá-la no resumo: a criar_tarefa sem criado_id
+// de antes de 29/12/2026 segue só com ve_privado, menos a lida de documento (alvo doc:). Mesma regra na CacoAcaoVisivel.
 func (q *Queries) ListarCacoAcoes(ctx context.Context, arg ListarCacoAcoesParams) ([]CacoAco, error) {
 	rows, err := q.db.Query(ctx, listarCacoAcoes,
 		arg.TenantID,
