@@ -212,3 +212,48 @@ func TestDuplicarNaoCopiaSubtarefaPrivadaDeQuemNaoVe(t *testing.T) {
 		}
 	}
 }
+
+// Recorrência com "copiar subtarefas" fechada por quem não vê a privada: o ciclo seguinte nasce com ela, na mesma lista
+// privada, e nada do que volta a quem fechou a revela.
+func TestRecorrenciaLevaSubtarefaPrivadaSemRevelar(t *testing.T) {
+	s := novoCenarioPrivado(t)
+	fora, mae := s.leitores["fora"], s.maeComFilhas(t)
+	comRecorrencia(t, s.pool, s.c, mae, `{"tipo":"semanal","intervalo":1,"acao":"nova","copiar":["subtarefas"]}`, time.Now())
+	for ciclo := range 2 {
+		if _, err := s.pool.Exec(t.Context(), `UPDATE tarefas SET status = 'concluida', concluida_em = now() WHERE tarefa_pai_id = $1 AND descricao <> 'Sigilo'`, mae); err != nil {
+			t.Fatal(err)
+		}
+		f, err := MudarStatus(t.Context(), s.pool, fora, mae, "concluida")
+		if err != nil || slices.Contains(f.Avisos, avisoSubtarefasAbertas) || f.Subtarefas.Total != 2 {
+			t.Errorf("ciclo %d: fechar revela a privada aberta: %v, %d subtarefas, %v", ciclo, f.Avisos, f.Subtarefas.Total, err)
+		}
+		if err := s.pool.QueryRow(t.Context(), `SELECT id FROM tarefas WHERE tenant_id = $1 AND origem = 'recorrencia' AND chave_origem = $2::text`,
+			s.c.tenant, mae).Scan(&mae); err != nil {
+			t.Fatal(err)
+		}
+		s.conferirCiclo(t, mae, fora.UsuarioID)
+	}
+}
+
+// conferirCiclo: a mãe nova tem a cópia privada na lista privada, de autoria de quem fechou, que só quem vê o espaço abre.
+func (s cenarioPrivado) conferirCiclo(t *testing.T, mae, autor pgtype.UUID) {
+	t.Helper()
+	var copia, lista, criadaPor pgtype.UUID
+	if err := s.pool.QueryRow(t.Context(), `SELECT id, lista_id, criada_por FROM tarefas WHERE tarefa_pai_id = $1 AND descricao = 'Sigilo'`, mae).
+		Scan(&copia, &lista, &criadaPor); err != nil || lista != s.listaPriv || criadaPor != autor {
+		t.Fatalf("cópia da privada na lista %v, de %v: %v", lista, criadaPor, err)
+	}
+	for nome, ve := range vePrivado {
+		quero := []string{"Aberta", "Avulsa"}
+		if ve {
+			quero = append(quero, "Sigilo")
+		}
+		f, err := VerTarefaCompleta(t.Context(), s.pool, s.leitores[nome], mae)
+		if got := nomesDosItens(f.SubtarefasDiretas); err != nil || !slices.Equal(got, quero) || f.Subtarefas.Total != int64(len(quero)) {
+			t.Errorf("ciclo novo para %s: %v e total %d, quero %v (%v)", nome, got, f.Subtarefas.Total, quero, err)
+		}
+		if _, err := VerTarefaCompleta(t.Context(), s.pool, s.leitores[nome], copia); errors.Is(err, ErrNaoEncontrada) == ve {
+			t.Errorf("%s abre a cópia privada: %v", nome, err)
+		}
+	}
+}

@@ -1004,9 +1004,16 @@ WITH RECURSIVE acima (id, pai) AS (
 SELECT EXISTS (SELECT 1 FROM acima WHERE id = sqlc.arg(ancestral_id)::uuid)::boolean;
 
 -- name: TemSubtarefaAberta :one
--- Aviso "subtarefas_abertas" ao fechar a pai.
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = @tenant_id AND tarefa_pai_id = @id AND status <> 'concluida')::boolean;
+-- Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = @tenant_id AND t.tarefa_pai_id = @id AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR @ve_privado::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = @usuario_id::uuid))))::boolean;
 
 -- Checklists (item 12). Item com pai é de um nível só: CriarItemChecklist e EditarItemChecklist só gravam com pai
 -- de primeiro nível (e, ao mudar o pai, só item sem filhos); sem linha = 422 (o 404 vem antes, pela BuscarItemChecklist).

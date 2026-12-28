@@ -12234,18 +12234,32 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 }
 
 const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = $1 AND tarefa_pai_id = $2 AND status <> 'concluida')::boolean
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type TemSubtarefaAbertaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "subtarefas_abertas" ao fechar a pai.
+// Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
 func (q *Queries) TemSubtarefaAberta(ctx context.Context, arg TemSubtarefaAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temSubtarefaAberta, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, temSubtarefaAberta,
+		arg.TenantID,
+		arg.ID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
