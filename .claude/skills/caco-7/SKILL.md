@@ -11,6 +11,22 @@ e auxiliar na execução do que precisamos fazer."
 **Regra que manda em todas:** "Não quero soluções pontuais para perguntas isoladas." Corrige-se o **mecanismo** que
 falhou. É proibido resolver com resposta fixa, palavra da pergunta no código ou no prompt, ou FAQ escrita só para ela passar.
 
+## Agente, não chatbot (Thiago, 28/12/2026)
+
+"Ele não é simplesmente um chatbot, mas sim um sistema avançado e agêntico." Toda fatia aproxima o Caco deste ciclo:
+
+1. **Entende o objetivo**, não só a frase, com a conversa, a memória e quem pergunta.
+2. **Planeja:** decide de quais fontes e áreas precisa, uma ou várias.
+3. **Age em passos:** consulta, lê o que voltou e decide o próximo passo; busca fraca, tenta de outro jeito.
+4. **Confere** antes de responder: a evidência sustenta? As fontes se contradizem? O que faltou?
+5. **Entrega e propõe:** resposta com fonte e, quando couber, a ação pronta no cartão para aceite.
+6. **Acompanha e aprende:** volta ao que ficou pendente e guarda a correção aprovada.
+
+**Distância de hoje:** o classificador escolhe **uma** área e só o agente dela responde; pergunta que cruza áreas fica pela
+metade. O alvo é um Caco que coordena os agentes de área como ferramentas, no mesmo pedido. Essa troca pede decisão nova em
+`docs/decisoes/`, entra por partes a partir da fase 2 e é obrigatória antes da fase 6. Limite de passos, tempo e custo por
+pergunta, permissão e nível continuam no código, nunca no prompt.
+
 ## Como usar
 
 1. Diga em que fase o pedido cai (tabela abaixo). Fase nova só começa com a anterior no ar e a bateria dela passando.
