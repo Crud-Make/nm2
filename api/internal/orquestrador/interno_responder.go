@@ -14,6 +14,7 @@ import (
 	"github.com/riverqueue/river"
 
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
@@ -133,8 +134,12 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 		return falhou
 	}
 	acervoPronto := n.anteciparAcervo(ctx, quem, cliente, conversa)
+	registros := n.registrosLigado(ctx, p.TenantID)
+	if registros {
+		ctx = acervo.ComConsultaEstruturada(ctx)
+	}
 	inicio := time.Now()
-	dominio, uso, err := classificar(ctx, n.modelo, conversa)
+	dominio, uso, err := classificar(ctx, n.modelo, conversa, registros)
 	logDuracao(ctx, p, "classificar", inicio)
 	falhou.custo = uso.CustoCentavos
 	if err != nil {
@@ -255,12 +260,6 @@ func cortarFala(f chat.Fala) string {
 	return strings.TrimRight(corpo+rodape, "\n")
 }
 
-// logFalha registra a falha sem o texto da conversa.
-func logFalha(ctx context.Context, p db.PedidosAgenteInterno, onde string, err error) {
-	slog.WarnContext(ctx, "agente_interno.falhou", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
-		"etapa", onde, "erro", err)
-}
-
 // antecipador é o agente do acervo que começa a busca antes de saber o domínio.
 type antecipador interface {
 	Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error)
@@ -274,10 +273,4 @@ func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, c
 		return nil
 	}
 	return a.Antecipar(ctx, quem, cliente, conversa[len(conversa)-1].Texto)
-}
-
-// logDuracao mede cada etapa do Caco para achar o gargalo (sem texto da conversa).
-func logDuracao(ctx context.Context, p db.PedidosAgenteInterno, etapa string, inicio time.Time) {
-	slog.InfoContext(ctx, "agente_interno.etapa", "tenant_id", p.TenantID.String(), "pedido_id", p.ID.String(),
-		"etapa", etapa, "dur_ms", time.Since(inicio).Milliseconds())
 }

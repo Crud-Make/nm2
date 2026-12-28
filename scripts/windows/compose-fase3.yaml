@@ -1,0 +1,95 @@
+# Fase 3 da spec 094: validação local dos 573 registros históricos, sem modelo de IA e sem internet perto do arquivo.
+# Chamado pelo validar-573.ps1, em dois passos:
+#   1. compilar: tem internet só para baixar os módulos do Go e compilar o teste. NÃO monta o arquivo real.
+#   2. validar: roda o teste compilado contra o banco. Ele e o banco ficam na rede "isolada" (internal: true), sem
+#      saída para a internet; o arquivo entra só para leitura.
+# O banco vive só na memória (tmpfs) e some no "down -v". Nenhuma chave de modelo e nenhum NM_EVAL_* entram aqui.
+name: nm-fase3
+services:
+  compilar:
+    image: golang:1.27.3-bookworm
+    working_dir: /src
+    volumes:
+      - ../..:/src:ro
+      - cache-go:/go/pkg/mod
+      - cache-build:/root/.cache/go-build
+      - bin-fase3:/bin-fase3
+    environment:
+      GOTOOLCHAIN: local
+      GOFLAGS: -buildvcs=false
+      CGO_ENABLED: "0"
+    # O Git do Windows grava CRLF: copia api/ e scripts/ para /trabalho, troca CRLF por LF e roda dali (/src segue só leitura).
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -eu
+        mkdir -p /trabalho
+        cp -r /src/api /src/scripts /trabalho/
+        grep -rlI "$$(printf '\r')" /trabalho | xargs -r sed -i 's/\r$$//'
+        bash /trabalho/scripts/fase3-validar.sh compilar
+  banco:
+    image: pgvector/pgvector:0.8.1-pg18
+    environment:
+      POSTGRES_PASSWORD: teste
+      POSTGRES_DB: nm_f3
+    tmpfs:
+      - /var/lib/postgresql
+    networks:
+      - isolada
+    healthcheck:
+      test: ["CMD", "pg_isready", "-q", "-h", "127.0.0.1", "-U", "postgres", "-d", "nm_f3"]
+      interval: 2s
+      retries: 30
+  validar:
+    image: golang:1.27.3-bookworm
+    # a rede do banco, que não tem saída: o script só aceita banco em localhost e confere que a internet não responde
+    network_mode: "service:banco"
+    depends_on:
+      banco:
+        condition: service_healthy
+    working_dir: /tmp
+    volumes:
+      - type: bind
+        source: ../../scripts
+        target: /src/scripts
+        read_only: true
+      - type: bind
+        source: ${NM_FASE3_ARQUIVO_HOST:?informe o arquivo}
+        target: /entrada/base.jsonl
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${NM_FASE3_SAIDA:?informe a pasta de saida}
+        target: /saida
+        bind:
+          create_host_path: false
+      - type: volume
+        source: bin-fase3
+        target: /bin-fase3
+        read_only: true
+    environment:
+      TEST_DATABASE_URL: postgres://postgres:teste@127.0.0.1:5432/nm_f3?sslmode=disable
+      NM_FASE3_ARQUIVO: /entrada/base.jsonl
+      NM_FASE3_RELATORIO: /saida/relatorio-fase3.md
+      NM_FASE3_LOG: /saida/log-fase3.txt
+      # só para o teste com arquivo sintético (scripts/fase3-validar.sh); o validar-573.ps1 deixa vazio = referência dos 573
+      NM_FASE3_SHA256: ${NM_FASE3_SHA256:-}
+      NM_FASE3_MD5: ${NM_FASE3_MD5:-}
+      NM_FASE3_BYTES: ${NM_FASE3_BYTES:-}
+      NM_FASE3_REGISTROS: ${NM_FASE3_REGISTROS:-}
+    entrypoint: ["bash", "-c"]
+    command:
+      - |
+        set -eu
+        mkdir -p /trabalho/scripts
+        cp /src/scripts/fase3-validar.sh /trabalho/scripts/
+        sed -i 's/\r$$//' /trabalho/scripts/fase3-validar.sh
+        exec bash /trabalho/scripts/fase3-validar.sh validar
+networks:
+  isolada:
+    internal: true
+volumes:
+  cache-go:
+  cache-build:
+  bin-fase3:

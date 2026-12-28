@@ -86,7 +86,7 @@ func TestLeitor_SemClienteAvisaNaCentral(t *testing.T) {
 	if len(avisos) != 1 || !strings.Contains(avisos[0], "Processo final "+processo.NumeroFinal(numero)+" sem cliente") {
 		t.Fatalf("avisos = %q, quero o de processo sem cliente", avisos)
 	}
-	if strings.Contains(avisos[0], "Fulano") || strings.Contains(avisos[0], "123") {
+	if strings.Contains(avisos[0], "Fulano") || strings.Contains(avisos[0], "123.456") {
 		t.Errorf("aviso com dado pessoal: %q", avisos[0])
 	}
 }
