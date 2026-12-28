@@ -174,6 +174,51 @@ func (q *Queries) MarcarErro(ctx context.Context, arg MarcarErroParams) error {
 	return err
 }
 
+const nomeDaFonte = `-- name: NomeDaFonte :one
+SELECT c.nome::text AS nome,
+    (SELECT x.id FROM fontes_conhecimento x WHERE x.tenant_id = $1 AND x.estado <> 'arquivada'
+        AND lower(x.nome) = lower(($2::text[])[1])
+        AND NOT EXISTS (SELECT 1 FROM fontes_conhecimento u WHERE u.tenant_id = x.tenant_id AND lower(u.nome) = lower(c.nome))) AS homonima,
+    EXISTS (SELECT 1 FROM drive_arquivos d WHERE d.tenant_id = $1 AND d.fonte_id = $3
+        AND d.arquivo_id <> $4) AS dividida
+FROM unnest($2::text[]) WITH ORDINALITY AS c(nome, ordem)
+WHERE NOT EXISTS (SELECT 1 FROM fontes_conhecimento f JOIN drive_arquivos a ON a.tenant_id = f.tenant_id AND a.fonte_id = f.id
+    WHERE f.tenant_id = $1 AND f.estado <> 'arquivada' AND lower(f.nome) = lower(c.nome)
+        AND a.arquivo_id <> $4)
+ORDER BY EXISTS (SELECT 1 FROM fontes_conhecimento v WHERE v.tenant_id = $1 AND v.id = $3
+    AND lower(v.nome) = lower(c.nome)) DESC, c.ordem
+LIMIT 1
+`
+
+type NomeDaFonteParams struct {
+	TenantID  pgtype.UUID
+	Nomes     []string
+	Anterior  pgtype.UUID
+	ArquivoID string
+}
+
+type NomeDaFonteRow struct {
+	Nome     string
+	Homonima pgtype.UUID
+	Dividida bool
+}
+
+// O Drive aceita dois arquivos com o mesmo nome na pasta, e cada um tem a própria fonte. Escolhe, entre "x", "x (2)"...,
+// o nome da versão anterior ou o primeiro que não é fonte ativa de outro arquivo; fonte ativa de ninguém é reaproveitada.
+// homonima: a fonte de "x", de quem o nome com sufixo nunca usado herda as marcas de acesso. dividida: a fonte anterior
+// também é de outro arquivo (importado antes de 28/12/2026), então não pode ser arquivada.
+func (q *Queries) NomeDaFonte(ctx context.Context, arg NomeDaFonteParams) (NomeDaFonteRow, error) {
+	row := q.db.QueryRow(ctx, nomeDaFonte,
+		arg.TenantID,
+		arg.Nomes,
+		arg.Anterior,
+		arg.ArquivoID,
+	)
+	var i NomeDaFonteRow
+	err := row.Scan(&i.Nome, &i.Homonima, &i.Dividida)
+	return i, err
+}
+
 const salvarConta = `-- name: SalvarConta :exec
 
 INSERT INTO drive_contas (tenant_id, endereco, token_cifrado)

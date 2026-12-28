@@ -35,6 +35,9 @@ Env: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (os do Gmail) e `GOOGLE_DRIVE_ME
   mudar ou pelo `nm drive-reprocessar`. A mensagem do Google não vai para o motivo nem para o log.
 - **Desde 28/12/2026, limite por rodada:** 2.000 arquivos importados ou pulados por pasta; o já tratado não conta, então
   a pasta maior que isso entra em rodadas. Na importação pedida ao Caco, ele diz que ficou em parte e pede o link de novo.
+- **Desde 28/12/2026, cada arquivo do Drive tem a própria fonte** (a identidade é o id do Drive): o segundo com o mesmo
+  nome entra com " (2)" e mantém esse nome nas versões seguintes; a versão nova de um não toca na fonte do outro. O
+  homônimo novo nasce com as marcas de acesso do primeiro. Fonte que não é de outro arquivo do Drive é reaproveitada.
 
 ## Critérios de aceitação
 1. Dado o Drive conectado, quando um PDF novo entra, então em até 5 min ele está na base como `Drive · pasta/arquivo.pdf`.
