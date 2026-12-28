@@ -19,15 +19,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// googleFalso responde à Drive API no lugar da rede: a pasta "casos" com os arquivos dados, e por id o conteúdo ou a recusa.
-type googleFalso struct {
+// pastaDoGoogle responde à Drive API no lugar da rede: a pasta "casos" com os arquivos dados, e por id o conteúdo ou a recusa.
+type pastaDoGoogle struct {
 	arquivos []gdrive.Arquivo
 	conteudo map[string]string
 	recusa   map[string]string // id → "código reason"
 	pedidos  []string          // ids baixados
 }
 
-func (g *googleFalso) RoundTrip(r *http.Request) (*http.Response, error) {
+func (g *pastaDoGoogle) RoundTrip(r *http.Request) (*http.Response, error) {
 	status, corpo := http.StatusOK, ""
 	id := strings.TrimPrefix(r.URL.Path, "/drive/v3/files/")
 	switch {
@@ -48,7 +48,7 @@ func (g *googleFalso) RoundTrip(r *http.Request) (*http.Response, error) {
 }
 
 // por acrescenta (ou troca) um PDF da pasta, na versão dada.
-func (g *googleFalso) por(id, nome, conteudo string, versao int) {
+func (g *pastaDoGoogle) por(id, nome, conteudo string, versao int) {
 	a := gdrive.Arquivo{ID: id, Nome: nome, Mime: "application/pdf", Pais: []string{"casos"},
 		ModificadoEm: time.Date(2026, 12, 1, versao, 0, 0, 0, time.UTC)}
 	g.conteudo[id] = "%PDF-1.7 " + conteudo
@@ -63,7 +63,7 @@ func (g *googleFalso) por(id, nome, conteudo string, versao int) {
 
 // importacaoFalsa é o módulo com a base de verdade e o Google falso.
 type importacaoFalsa struct {
-	*googleFalso
+	*pastaDoGoogle
 	pool *pgxpool.Pool
 	base *conhecimento.Servico
 	quem sessao.Identidade
@@ -81,11 +81,11 @@ func novaImportacao(t *testing.T) importacaoFalsa {
 		t.Fatal(err)
 	}
 	base.LigarFila(fila)
-	g := &googleFalso{conteudo: map[string]string{}, recusa: map[string]string{}}
+	g := &pastaDoGoogle{conteudo: map[string]string{}, recusa: map[string]string{}}
 	transporte := http.DefaultTransport
 	http.DefaultTransport = g
 	t.Cleanup(func() { http.DefaultTransport = transporte })
-	i := importacaoFalsa{googleFalso: g, pool: pool, base: base}
+	i := importacaoFalsa{pastaDoGoogle: g, pool: pool, base: base}
 	i.quem.TenantID, i.quem.UsuarioID = novoEscritorioDrive(t, pool)
 	return i
 }
