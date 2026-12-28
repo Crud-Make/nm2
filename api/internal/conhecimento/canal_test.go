@@ -222,6 +222,9 @@ func TestCanalChaveEIsolamento(t *testing.T) {
 	if w.Code != http.StatusOK || strings.Contains(w.Body.String(), "operacao") {
 		t.Fatalf("B leu a base do A: %d %s", w.Code, w.Body)
 	}
+	if w := c.pedir(t, c.segB, http.MethodDelete, "/v1/conhecimento/canal/servico/bases/operacao", nil); w.Code != http.StatusNotFound {
+		t.Fatalf("B arquivando a base do A = %d, quero 404", w.Code)
+	}
 	b := c.enviar(t, c.segB, "operacao", envio("Operação", "texto do B"), http.StatusOK)
 	if b.FonteID == a.FonteID {
 		t.Fatal("B sobrescreveu a fonte do A")
