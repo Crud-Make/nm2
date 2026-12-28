@@ -30,11 +30,7 @@ func importarTarefas(ctx context.Context, e *execucao) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	mudancas, err := e.mudancasDasTarefas(ctx, db.New(e.banco), p.tarefas)
-	if err != nil {
-		return false, err
-	}
-	if err := e.conferirConflitos(ctx, p.tarefas, mudancas); err != nil {
+	if _, err := e.conferirConflitos(ctx, p.tarefas); err != nil {
 		return false, err
 	}
 	e.somarTotal("tarefa", len(p.tarefas))

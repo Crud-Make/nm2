@@ -51,18 +51,21 @@ func (e *execucao) mudancasDasTarefas(ctx context.Context, q *db.Queries, ts []c
 	return ms, nil
 }
 
-// conferirConflitos confere, fora da transação, as tarefas que as em conflito citam: o texto do conflito só pode dizer o
-// nome das liberadas (cenário 9).
-func (e *execucao) conferirConflitos(ctx context.Context, ts []clickup.Tarefa, ms map[string]mudancaDosLados) error {
+// conferirConflitos compara os lados, fora da transação, e confere as tarefas que as em conflito citam: o texto do
+// conflito só pode dizer o nome das liberadas (cenário 9).
+func (e *execucao) conferirConflitos(ctx context.Context, ts []clickup.Tarefa) (map[string]mudancaDosLados, error) {
+	ms, err := e.mudancasDasTarefas(ctx, db.New(e.banco), ts)
+	if err != nil {
+		return nil, err
+	}
 	var emConflito []clickup.Tarefa
 	for _, t := range ts {
 		if ms[t.ID].conflito() {
 			emConflito = append(emConflito, t)
 		}
 	}
-	var err error
 	e.citadas, err = e.citadasLivres(ctx, emConflito)
-	return err
+	return ms, err
 }
 
 func idsExternos(ts []clickup.Tarefa) []string {

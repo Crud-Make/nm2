@@ -66,16 +66,12 @@ func (e *execucao) previaDaPagina(ctx context.Context, onde lugarClickUp) error 
 
 // contarPagina conta as tarefas e o que vem com elas; da apagada no NM a gravação não traz comentário nem anexo.
 func (e *execucao) contarPagina(ctx context.Context, onde lugarClickUp, ts []clickup.Tarefa) ([]conflitoLido, error) {
-	q := db.New(e.banco)
-	noNM, err := e.doMapa(ctx, q, tipoMapaTarefa, idsExternos(ts))
+	noNM, err := e.doMapa(ctx, db.New(e.banco), tipoMapaTarefa, idsExternos(ts))
 	if err != nil {
 		return nil, err
 	}
-	mudancas, err := e.mudancasDasTarefas(ctx, q, ts)
+	mudancas, err := e.conferirConflitos(ctx, ts)
 	if err != nil {
-		return nil, fmt.Errorf("comparar tarefas: %w", err)
-	}
-	if err := e.conferirConflitos(ctx, ts, mudancas); err != nil {
 		return nil, err
 	}
 	var conflitos []conflitoLido

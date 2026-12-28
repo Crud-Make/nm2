@@ -237,3 +237,24 @@ func TestConflitoNaoDizONomeDaBloqueada(t *testing.T) {
 		t.Fatalf("conflito = %+v; quer a tarefa privada como fora do NM", c)
 	}
 }
+
+// Quem entrou na equipe depois da importação conta como a atualizar já na prévia, e a gravação faz o mesmo.
+func TestPreviaContaQuemEntrouNaEquipe(t *testing.T) {
+	it := novaImportacaoTeste(t)
+	it.executar(t, `UPDATE usuarios SET email = 'x' || uuidv7() || '@teste.br' WHERE email IN ('ana@escritorio.test', 'bruno@escritorio.test')
+		AND $1::uuid IS NOT NULL`)
+	it.rodarAteOFim(t)
+	comEquipe(t, it)
+	it.s.Trocar("spaces_9001.json", `"members":[`, `"members":[{"user":{"id":190,"username":"Dona","email":"ana@escritorio.test"}},`)
+	it.retomarImportacao(t, true)
+	mudam := 0
+	for _, i := range it.rodarPrevia(t).Itens {
+		if i.Tipo == tipoMapaTarefa || i.Tipo == tipoSubtarefa {
+			mudam += i.AAtualizar
+		}
+	}
+	_, r := it.rodarConfirmada(t)
+	if n := r.Contagens["tarefa"]; mudam == 0 || n == nil || n.Atualizados != mudam {
+		t.Fatalf("a prévia disse %d a atualizar e a gravação fez %+v", mudam, n)
+	}
+}
