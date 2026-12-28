@@ -16,7 +16,16 @@ function avisoDoErro(erro: unknown): string {
 }
 
 // spec 066-I: minuta sigilosa (segredo de justiça, 019 item 15) só sai com confirmação explícita
-export function EnviarAoDrive({ minutaId, sigilosa }: { minutaId: string; sigilosa: boolean }) {
+export function EnviarAoDrive({
+  minutaId,
+  sigilosa,
+  travado,
+}: {
+  minutaId: string;
+  sigilosa: boolean;
+  // texto não salvo: o Drive receberia a versão anterior
+  travado: boolean;
+}) {
   const enviar = useEnviarAoDrive(minutaId);
   const aoClicar = () => {
     if (
@@ -30,7 +39,12 @@ export function EnviarAoDrive({ minutaId, sigilosa }: { minutaId: string; sigilo
   };
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button variante="contorno" className="h-8" disabled={enviar.isPending} onClick={aoClicar}>
+      <Button
+        variante="contorno"
+        className="h-8"
+        disabled={travado || enviar.isPending}
+        onClick={aoClicar}
+      >
         {enviar.isPending ? "Enviando…" : "Enviar ao Drive"}
       </Button>
       {enviar.isSuccess && (

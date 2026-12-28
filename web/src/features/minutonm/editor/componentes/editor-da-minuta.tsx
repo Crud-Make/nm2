@@ -33,8 +33,10 @@ function Cabecalho({
   aoAlternar,
   autocompletar,
   aoAutocompletar,
+  sujo,
 }: {
   minuta: Minuta;
+  sujo: boolean;
   historico: boolean;
   aoAlternar: () => void;
   autocompletar: boolean;
@@ -65,8 +67,13 @@ function Cabecalho({
         <Button variante="fantasma" className="h-8" aria-pressed={historico} onClick={aoAlternar}>
           {historico ? "Fechar histórico" : "Ver histórico"}
         </Button>
-        <Exportar minutaId={minuta.id} titulo={minuta.titulo} />
-        <EnviarAoDrive minutaId={minuta.id} sigilosa={minuta.sigilosa === true} />
+        <Exportar minutaId={minuta.id} titulo={minuta.titulo} travado={sujo} />
+        <EnviarAoDrive minutaId={minuta.id} sigilosa={minuta.sigilosa === true} travado={sujo} />
+        {sujo && (
+          <p className="w-full text-right text-xs text-atencao">
+            Salve a minuta antes de baixar ou enviar ao Drive.
+          </p>
+        )}
       </div>
     </header>
   );
@@ -142,6 +149,7 @@ function MinutaPronta({ minuta }: { minuta: Minuta }) {
         }}
         autocompletar={autocompletar}
         aoAutocompletar={setAutocompletar}
+        sujo={salvamento.sujo}
       />
       <p className="border-l-2 border-atencao bg-atencao-fundo px-3 py-1.5 text-sm text-atencao">
         Confira nomes de terceiros antes de usar. Trechos marcados com [CONFERIR] precisam de

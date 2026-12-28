@@ -19,21 +19,27 @@ function useSujo(editor: Editor) {
 }
 
 // grava o texto da tela sobre a versão base; o 409 vira conflito, sem perder o texto
-function useEnvio(minutaId: string, editor: Editor, aoSalvar: (versao: number) => void) {
+function useEnvio(
+  minutaId: string,
+  editor: Editor,
+  aoSalvar: (versao: number, mudouDepois: boolean) => void,
+) {
   const [salvoEm, setSalvoEm] = useState<Date | null>(null);
   const [conflito, setConflito] = useState(false);
   const salvar = useSalvarConteudo(minutaId);
-  const enviar = (versaoBase: number) =>
+  const enviar = (versaoBase: number) => {
+    const enviado = editor.state.doc;
     salvar.mutate(
       { conteudo: editor.getJSON(), versaoBase },
       {
         onSuccess: (nova) => {
           setSalvoEm(new Date());
-          aoSalvar(nova.versaoAtual);
+          aoSalvar(nova.versaoAtual, !editor.state.doc.eq(enviado));
         },
         onError: (erro) => setConflito(ehStatus(erro, 409)),
       },
     );
+  };
   const limpar = () => {
     setConflito(false);
     salvar.reset();
@@ -52,9 +58,10 @@ function useEnvio(minutaId: string, editor: Editor, aoSalvar: (versao: number) =
 export function useSalvar(minuta: Minuta, editor: Editor) {
   const [versaoBase, setVersaoBase] = useState(minuta.versaoAtual);
   const [sujo, setSujo] = useSujo(editor);
-  const envio = useEnvio(minuta.id, editor, (versao) => {
+  // o que foi escrito enquanto salvava ainda não está na versão nova
+  const envio = useEnvio(minuta.id, editor, (versao, mudouDepois) => {
     setVersaoBase(versao);
-    setSujo(false);
+    setSujo(mudouDepois);
   });
   const leitura = useMinuta(minuta.id);
 
