@@ -44,6 +44,10 @@ interface ConteudoProps {
   formulario: UseQueryResult<FormularioPublico>;
 }
 
+function redirecionar(para: string | null | undefined) {
+  if (para?.startsWith("https://")) window.location.assign(para);
+}
+
 function Conteudo({ token, formulario }: ConteudoProps) {
   const [recebido, setRecebido] = useState<Recebido>();
   // cada envio novo remonta o preenchimento vazio
@@ -77,9 +81,7 @@ function Conteudo({ token, formulario }: ConteudoProps) {
         token={token}
         formulario={formulario.data}
         aoEnviar={(r) => {
-          if (r.redirecionarPara?.startsWith("https://")) {
-            window.location.assign(r.redirecionarPara);
-          }
+          redirecionar(r.redirecionarPara);
           setRecebido(r);
         }}
       />

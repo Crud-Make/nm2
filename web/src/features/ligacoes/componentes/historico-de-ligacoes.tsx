@@ -18,6 +18,25 @@ interface Props {
 }
 
 // o registro das ligações do contato, da mais nova para a mais velha (spec 050, item 10)
+interface ListaProps {
+  ligacoes: Parameters<typeof ItemDaLigacao>[0]["ligacao"][];
+  usuario: Props["usuario"];
+}
+
+function Lista({ ligacoes, usuario }: ListaProps) {
+  return (
+    <ul className="space-y-2">
+      {ligacoes.map((l) => (
+        <ItemDaLigacao
+          key={l.id}
+          ligacao={l}
+          podeApagar={usuario.admin || l.enviadoPorId === usuario.id}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
   const consulta = useLigacoesDoContato(contatoId);
   const [enviando, setEnviando] = useState(false);
@@ -45,15 +64,7 @@ export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
       ) : consulta.data.length === 0 ? (
         <p className="text-xs text-muted-foreground">Nenhuma ligação registrada</p>
       ) : (
-        <ul className="space-y-2">
-          {consulta.data.map((l) => (
-            <ItemDaLigacao
-              key={l.id}
-              ligacao={l}
-              podeApagar={usuario.admin || l.enviadoPorId === usuario.id}
-            />
-          ))}
-        </ul>
+        <Lista ligacoes={consulta.data} usuario={usuario} />
       )}
       {enviando && <EnviarAudioDialog contatoId={contatoId} aoFechar={() => setEnviando(false)} />}
     </section>

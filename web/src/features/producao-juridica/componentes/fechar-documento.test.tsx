@@ -106,7 +106,9 @@ describe("fechar a peça", () => {
     await fechou();
     expect(gravados.map((g) => g.conteudo)).toEqual(["Primeira parte", "Primeira parte e o resto"]);
   });
+});
 
+describe("o texto que só existe na tela", () => {
   it("recarregar sem internet não joga fora o que foi escrito", async () => {
     const { campo } = await abrir();
     servidor.use(

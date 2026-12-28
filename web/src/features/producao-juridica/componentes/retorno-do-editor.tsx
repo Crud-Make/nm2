@@ -21,13 +21,12 @@ interface RetornoProps {
 }
 
 export function Retorno({ salvamento: e, aoRecarregar, aoFecharSemSalvar }: RetornoProps) {
-  const { salvar } = e;
   const semSalvar = aoFecharSemSalvar && (
     <Button variante="contorno" className="h-8" onClick={aoFecharSemSalvar}>
       Fechar sem salvar
     </Button>
   );
-  if (salvar.isError && ehStatus(salvar.error, 409)) {
+  if (e.salvar.isError && ehStatus(e.salvar.error, 409)) {
     return (
       <div
         role="alert"
@@ -42,7 +41,7 @@ export function Retorno({ salvamento: e, aoRecarregar, aoFecharSemSalvar }: Reto
       </div>
     );
   }
-  if (salvar.isError) {
+  if (e.salvar.isError) {
     return (
       <div
         role="alert"
