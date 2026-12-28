@@ -1,15 +1,20 @@
 package controladoria
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
-// Spec 100, itens 1 a 5 e 19, contra o Postgres.
+// Spec 100, itens 1 a 5, 12 e 19, contra o Postgres.
 
 func pasta100(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, nome, cpf string, autorizado bool) pgtype.UUID {
 	t.Helper()
@@ -153,5 +158,130 @@ func TestImportados100_PastaNovaNaoPuxaAnexoPrivado(t *testing.T) {
 	}
 	if !temAberto || temSigilo {
 		t.Errorf("pasta nova: anexo aberto = %v, privado = %v; quer só o aberto", temAberto, temSigilo)
+	}
+}
+
+// trocar100 roda TrocarImportados numa transação própria.
+func trocar100(t *testing.T, pool *pgxpool.Pool, tenant, cliente, velha, nova pgtype.UUID) {
+	t.Helper()
+	if err := pgx.BeginFunc(t.Context(), pool, func(tx pgx.Tx) error {
+		return TrocarImportados(t.Context(), tx, tenant, cliente, Autor{}, map[pgtype.UUID]pgtype.UUID{velha: nova})
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// Item 12: a versão nova da página entra na linha que a pasta já tem, com o mesmo id.
+func TestImportados100_TrocarNaMesmaLinha(t *testing.T) {
+	pool := testebanco.Pool(t)
+	for caso, c := range map[string]struct {
+		preparar string // roda com o arquivo já na pasta de Ana; $1 é o escritório
+		doDoc    string // o cliente do Doc nesta rodada; vazio, o Doc está sem cliente
+		linha    string // nome, hash e versão depois da troca
+	}{
+		"conteúdo e nome":        {"", "Ana Souza", "Fatos novos.md h2 2"},
+		"nome mudado no NM fica": {`UPDATE anexos_cliente SET nome = 'Relato.md' WHERE tenant_id = $1`, "Ana Souza", "Relato.md h2 2"},
+		"conteúdo igual ao de outro arquivo da pasta": {`WITH m AS (INSERT INTO midias (tenant_id, mime, tamanho, sha256, estado) VALUES ($1, 'text/plain', 1, 'h2', 'disponivel') RETURNING id)
+			INSERT INTO anexos_cliente (tenant_id, cliente_id, nome, midia_id, origem, hash_arquivo)
+			SELECT a.tenant_id, a.cliente_id, 'igual.md', m.id, 'importacao', 'h2' FROM m, anexos_cliente a WHERE a.tenant_id = $1`, "Ana Souza", "Fatos novos.md 2"},
+		"Doc sem cliente":                 {"", "", "Fatos novos.md h2 2"},
+		"Doc que passou a outro cliente":  {"", "Bia Lima", "Fatos.md h1 1"},
+		"arquivo que não é da importação": {`UPDATE anexos_cliente SET origem = 'upload' WHERE tenant_id = $1`, "Ana Souza", "Fatos.md h1 1"},
+	} {
+		t.Run(caso, func(t *testing.T) {
+			tenant := novoTenant(t, pool)
+			clientes := map[string]pgtype.UUID{"Ana Souza": pasta100(t, pool, tenant, "Ana Souza", "", true), "Bia Lima": pasta100(t, pool, tenant, "Bia Lima", "", true)}
+			velha, nova := midia100(t, pool, tenant, "h1"), midia100(t, pool, tenant, "h2")
+			if _, err := pool.Exec(t.Context(), `UPDATE midias SET nome_arquivo = CASE id WHEN $2 THEN 'Fatos.md' ELSE 'Fatos novos.md' END WHERE tenant_id = $1`, tenant, velha); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := AnexarImportados(t.Context(), pool, tenant, clientes["Ana Souza"], Autor{}, []MidiaImportada{{velha, "Fatos.md"}}); err != nil || n != 1 {
+				t.Fatalf("anexou %d: %v", n, err)
+			}
+			var anexo pgtype.UUID
+			if err := pool.QueryRow(t.Context(), `SELECT id FROM anexos_cliente WHERE tenant_id = $1`, tenant).Scan(&anexo); err != nil {
+				t.Fatal(err)
+			}
+			if c.preparar != "" {
+				if _, err := pool.Exec(t.Context(), c.preparar, tenant); err != nil {
+					t.Fatal(err)
+				}
+			}
+			trocar100(t, pool, tenant, clientes[c.doDoc], velha, nova)
+
+			var linha string
+			var coerente bool
+			if err := pool.QueryRow(t.Context(), `SELECT concat_ws(' ', nome, hash_arquivo, versao), (midia_id = $3) = (versao = 2) AND (versao - 1) =
+				(SELECT count(*) FROM clientes_historico h WHERE h.tenant_id = $1 AND h.cliente_id = a.cliente_id AND h.acao = 'importados_atualizados')
+				FROM anexos_cliente a WHERE tenant_id = $1 AND id = $2`, tenant, anexo, nova).Scan(&linha, &coerente); err != nil {
+				t.Fatal(err)
+			}
+			if linha != c.linha || !coerente {
+				t.Errorf("linha = %q, quer %q; mídia e histórico de acordo com a versão = %v", linha, c.linha, coerente)
+			}
+		})
+	}
+}
+
+func TestImportados100_TrocarNaoTocaOutroEscritorio(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, outro := novoTenant(t, pool), novoTenant(t, pool)
+	ana, velha := pasta100(t, pool, tenant, "Ana Souza", "", true), midia100(t, pool, tenant, "h1")
+	if n, err := AnexarImportados(t.Context(), pool, tenant, ana, Autor{}, []MidiaImportada{{velha, ""}}); err != nil || n != 1 {
+		t.Fatalf("anexou %d: %v", n, err)
+	}
+	trocar100(t, pool, outro, pgtype.UUID{}, velha, midia100(t, pool, tenant, "h2"))
+	trocar100(t, pool, tenant, ana, velha, midia100(t, pool, outro, "h3"))
+	var intactas int
+	if err := pool.QueryRow(t.Context(), `SELECT count(*) FROM anexos_cliente WHERE tenant_id = $1 AND midia_id = $2 AND versao = 1`, tenant, velha).Scan(&intactas); err != nil || intactas != 1 {
+		t.Fatalf("a troca passou de um escritório para outro: %d linhas intactas, %v", intactas, err)
+	}
+}
+
+// Quem já abriu o arquivo recebe o conteúdo novo no mesmo endereço, e não a cópia que o navegador guardou.
+func TestImportados100_QuemJaAbriuVeOConteudoNovo(t *testing.T) {
+	p := novaPastaComAnexos(t)
+	midias, err := midia.New(p.pool, midia.Config{Dir: p.dir, ChaveURL: make([]byte, 32), URLPublica: "http://teste.local"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	tenant := p.tenant["a"]
+	ana := pasta100(t, p.pool, tenant, "Ana Souza", "", true)
+	guardar := func(texto string) (id pgtype.UUID) {
+		t.Helper()
+		if err := pgx.BeginFunc(t.Context(), p.pool, func(tx pgx.Tx) (err error) {
+			id, err = midias.GuardarAvulsa(t.Context(), tx, tenant, []byte(texto), "text/plain", "Fatos.md")
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	velha := guardar("texto velho")
+	if n, err := AnexarImportados(t.Context(), p.pool, tenant, ana, Autor{}, []MidiaImportada{{velha, "Fatos.md"}}); err != nil || n != 1 {
+		t.Fatalf("anexou %d: %v", n, err)
+	}
+	var anexo string
+	if err := p.pool.QueryRow(t.Context(), `SELECT id::text FROM anexos_cliente WHERE tenant_id = $1`, tenant).Scan(&anexo); err != nil {
+		t.Fatal(err)
+	}
+	abrir := func(etag string) *httptest.ResponseRecorder {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/v1/anexos-cliente/"+anexo+"/arquivo", nil)
+		r.Header.Set("Cookie", sessao.NomeCookie+"=a")
+		r.Header.Set("If-None-Match", etag)
+		w := httptest.NewRecorder()
+		p.h.ServeHTTP(w, r)
+		return w
+	}
+	antes := abrir("")
+	if cache := antes.Header().Get("Cache-Control"); antes.Body.String() != "texto velho" || cache != "private, no-cache" {
+		t.Fatalf("%q com Cache-Control %q; quer o texto velho, a conferir a cada vez", antes.Body.String(), cache)
+	}
+	if w := abrir(antes.Header().Get("ETag")); w.Code != http.StatusNotModified {
+		t.Errorf("sem mudança = %d, quer 304", w.Code)
+	}
+	trocar100(t, p.pool, tenant, ana, velha, guardar("texto novo"))
+	if w := abrir(antes.Header().Get("ETag")); w.Code != http.StatusOK || w.Body.String() != "texto novo" {
+		t.Errorf("depois da troca = %d %q, quer 200 com o texto novo", w.Code, w.Body.String())
 	}
 }

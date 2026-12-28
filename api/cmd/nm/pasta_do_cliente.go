@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -44,6 +45,10 @@ func (p pastaDoCliente) AnexarNaPasta(ctx context.Context, tenant, cliente pgtyp
 		ms = append(ms, controladoria.MidiaImportada{MidiaID: x.MidiaID, Nome: x.Nome})
 	}
 	return controladoria.AnexarImportados(ctx, p.pool, tenant, cliente, autorDaPasta(a), ms)
+}
+
+func (p pastaDoCliente) TrocarNaPasta(ctx context.Context, tx pgx.Tx, tenant, cliente pgtype.UUID, a tarefa.AutorPasta, novas map[pgtype.UUID]pgtype.UUID) error {
+	return controladoria.TrocarImportados(ctx, tx, tenant, cliente, autorDaPasta(a), novas)
 }
 
 func (p pastaDoCliente) Autorizado(ctx context.Context, tenant, cliente pgtype.UUID) (bool, error) {

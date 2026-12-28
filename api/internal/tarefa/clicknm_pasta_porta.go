@@ -3,6 +3,7 @@ package tarefa
 import (
 	"context"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -17,6 +18,9 @@ type PastaDoCliente interface {
 	CriarPastaImportada(ctx context.Context, tenant pgtype.UUID, a AutorPasta, nome string) (cliente pgtype.UUID, motivo string, err error)
 	// AnexarNaPasta liga as mídias à pasta sem copiar bytes; o mesmo hash não duplica. Devolve só as novas.
 	AnexarNaPasta(ctx context.Context, tenant, cliente pgtype.UUID, a AutorPasta, anexos []AnexoDaPasta) (novos int, err error)
+	// TrocarNaPasta põe, na transação de quem chama, a mídia nova no lugar da velha (velha → nova) no arquivo que a
+	// importação já pôs na pasta do cliente ou, sem cliente, na pasta em que ele estiver.
+	TrocarNaPasta(ctx context.Context, tx pgx.Tx, tenant, cliente pgtype.UUID, a AutorPasta, novas map[pgtype.UUID]pgtype.UUID) error
 	// Autorizado diz se o cliente está ativo e com processamento_autorizado.
 	Autorizado(ctx context.Context, tenant, cliente pgtype.UUID) (bool, error)
 	// Memorizar manda à memória do Caco: com ClienteID, na memória do cliente; sem, como material interno. Dados nil

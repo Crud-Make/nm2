@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -49,6 +50,11 @@ func (p *pastaFalsaDocs) AnexarNaPasta(_ context.Context, _, cliente pgtype.UUID
 		}
 	}
 	return novos, nil
+}
+
+// TrocarNaPasta de verdade é a da pastaDaControladoria.
+func (p *pastaFalsaDocs) TrocarNaPasta(context.Context, pgx.Tx, pgtype.UUID, pgtype.UUID, AutorPasta, map[pgtype.UUID]pgtype.UUID) error {
+	return nil
 }
 
 func (p *pastaFalsaDocs) Autorizado(context.Context, pgtype.UUID, pgtype.UUID) (bool, error) {

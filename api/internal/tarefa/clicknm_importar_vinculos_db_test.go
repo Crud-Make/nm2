@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -50,6 +51,10 @@ func (p *pastaFalsa) AnexarNaPasta(_ context.Context, _, _ pgtype.UUID, _ AutorP
 		}
 	}
 	return n, nil
+}
+
+func (p *pastaFalsa) TrocarNaPasta(context.Context, pgx.Tx, pgtype.UUID, pgtype.UUID, AutorPasta, map[pgtype.UUID]pgtype.UUID) error {
+	return nil
 }
 
 func (p *pastaFalsa) Autorizado(_ context.Context, _, c pgtype.UUID) (bool, error) {
