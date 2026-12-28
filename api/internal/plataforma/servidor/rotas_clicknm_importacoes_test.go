@@ -19,7 +19,8 @@ func init() {
 			Cliente: func(token string) *clickup.Cliente { return clickup.Novo("http://127.0.0.1:9/api/v2", token) },
 		})
 	})
-	for _, c := range []string{"/v1/clicknm/importacoes/{id}", "/v1/clicknm/importacoes/{id}/retomar", "/v1/clicknm/importacoes/{id}/token"} {
+	for _, c := range []string{"/v1/clicknm/importacoes/{id}", "/v1/clicknm/importacoes/{id}/retomar", "/v1/clicknm/importacoes/{id}/token",
+		"/v1/clicknm/importacoes/{id}/confirmar", "/v1/clicknm/importacoes/{id}/bloqueios"} {
 		fabricas[c] = importacaoDoB
 	}
 	fabricas["/v1/clicknm/importacoes/conflitos/{id}/resolver"] = conflitoDoB
