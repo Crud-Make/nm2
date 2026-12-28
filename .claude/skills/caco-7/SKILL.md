@@ -1,0 +1,111 @@
+---
+name: caco-7
+description: Use em todo trabalho no Caco do NM 2.0 (corrigir resposta errada, "o Caco não achou", busca na base, pesquisa na internet, resposta jurídica, memória, pendências do escritório, ações com aceite, aprendizado com correção). Dá a ordem das 8 fases do CACO 7.0, o que já existe para não refazer, o roteiro para achar em que ponto a pergunta se perdeu e a bateria de perguntas que prova que melhorou sem quebrar o resto. Acione com "/caco-7", "CACO 7.0", "segundo cérebro", "o Caco errou", "o Caco não sabe", "continua o Caco".
+---
+
+# CACO 7.0: o segundo cérebro do escritório
+
+**Meta (28/12/2026):** "O CACO precisa saber o que sabemos, pesquisar o que ainda não sabemos, recordar o que decidimos
+e auxiliar na execução do que precisamos fazer."
+
+**Regra que manda em todas:** "Não quero soluções pontuais para perguntas isoladas." Corrige-se o **mecanismo** que
+falhou. É proibido resolver com resposta fixa, palavra da pergunta no código ou no prompt, ou FAQ escrita só para ela passar.
+
+## Como usar
+
+1. Diga em que fase o pedido cai (tabela abaixo). Fase nova só começa com a anterior no ar e a bateria dela passando.
+   Resposta errada relatada pelo escritório entra na hora, em qualquer fase, pelo roteiro "Onde a pergunta se perdeu".
+2. Confira na `main` o que a coluna "Já existe" diz: este arquivo envelhece, o código não. Mudou, atualize aqui no mesmo PR.
+3. Escreva a spec da fatia (uma fatia = um PR que melhora algo que a pessoa percebe) e lance os agentes
+   (`entregar-feature`). Publique fatia por fatia; não junte fases num PR só.
+4. Achou outro problema no caminho: anote e siga. A lista da fatia não cresce depois de começar.
+
+## As 8 fases
+
+| # | Fase | Já existe (reusar) | Falta | Pronta quando |
+|---|---|---|---|---|
+| 1 | Segurança, isolamento e permissões | Filtro de tenant, área e direção no SQL (`conhecimento/queries.sql`); nível por ferramenta e botão de suspender (spec 092); credencial mascarada; registro em `consultas_agente_interno` | Rodar os 4 testes da spec 092 e o isolamento nos caminhos de agora: chat, voz, Drive, tarefa por ID, memória | Pessoa sem acesso não recebe trecho, nome de fonte nem link em nenhum caminho |
+| 2 | Recuperação interna | Busca por sentido e por palavra juntas, documento pequeno inteiro (`conhecimento/buscar.go`, `ampliar.go`); busca por ID (spec 091) | Itens da seção "Fase 2" | Bateria interna passa com a mesma pergunta em 3 ou mais jeitos de falar |
+| 3 | Pesquisa na internet | `web_search` em `plataforma/ia/pesquisa_web.go`; uso só com sites oficiais e texto tarjado em `producao/pesquisa_oficial.go`; decisão 022 | O chat e a voz do Caco não pesquisam na internet | Os 15 requisitos da seção "Fase 3" têm teste |
+| 4 | Inteligência jurídica | Leis (080), jurisprudência (082), cálculos (094), DataJud (083, desligado por ordem do Thiago) | Juntar lei, julgado, base interna e o caso numa resposta só, a partir do problema e não do nome da lei | Resposta separa fato, interpretação e incerteza, com fonte e vigência; sem fonte, diz que não confirmou |
+| 5 | Memória persistente | `caco_memorias` por pessoa, escritório e cliente; tela "O que o Caco lembra" (078) | Provar a separação pessoal, institucional e por cliente; decisão nova substitui a antiga | Retoma a decisão em conversa nova e nunca mostra memória de outra pessoa |
+| 6 | Inteligência operacional | Tarefas, controladoria, processos, painel e bom dia (093, 095, 096), um agente por área | Cruzar áreas: quem espera atendimento, o que atrasou, qual processo pede atenção, quem responde, o que é para hoje, quais riscos | Cada número bate com a tela de origem e leva à evidência |
+| 7 | Ações supervisionadas | Cartão com aceite (`orquestrador/interno_executar.go`, `interno_aceitar.go`) e registro (092) | Minuta, distribuição de demanda, acompanhamento e relatório pelo mesmo cartão | Nada é gravado sem aceite, e o registro diz quem aceitou |
+| 8 | Aprendizado institucional | "Correções do Caco" (`conhecimento/correcao_caco.go`), avaliação da resposta, canal de conhecimento (099) | Correção vira conhecimento com aprovação, dono e validade; o vigente vence o histórico | A mesma correção não precisa ser ensinada duas vezes |
+
+**Conhecimento institucional** (equipe, clientes, procedimentos, honorários, modelos, decisões, responsabilidades,
+padrão de atendimento) atravessa as fases 2, 5 e 8. Toda fonte precisa dizer se é oficial e vigente, histórica ou não
+validada, e a resposta repete isso quando não for a vigente.
+
+## Onde a pergunta se perdeu (roteiro, nesta ordem)
+
+Pare no primeiro ponto que falhar: a correção é ali. Em produção, só leitura, sem abrir texto de cliente.
+
+1. **Encaminhamento.** `pedidos_agente_interno.dominio` da pergunta. `nenhum` ou a área errada = a base não foi usada.
+2. **Entrada na base.** O texto está em `trechos_conhecimento`, na versão ativa de uma fonte não arquivada?
+3. **Permissão.** Quem perguntou pode ver a fonte (direção, área, cliente)? Se não pode, a resposta certa é dizer que não tem acesso.
+4. **Busca.** O trecho volta na busca? Compare posição por sentido, por palavra e o resultado junto.
+5. **Corte.** O trecho tem sentido sozinho? Linha de tabela sem o cabeçalho e o título não tem.
+6. **Resposta.** O trecho chegou ao modelo e ele não usou, ou usou errado? Só aqui se mexe em prompt.
+
+No relato e no PR vai o ponto, com a evidência, antes de qualquer código.
+
+## Fase 2: por onde começar
+
+**Causa já provada (28/12/2026).** Pergunta sobre o valor de um serviço que está na base, na mesma tabela de outro que ele
+respondeu, foi para `nenhum` e caiu na conversa livre, que não consulta a base. A busca antecipada já tinha rodado e foi
+descartada, porque só vale quando a área é `acervo` (`orquestrador/interno_responder.go`, `responderConversa`).
+
+1. **Encaminhamento não esconde a base.** Área `nenhum`, área sem o dado ou confiança baixa usa a busca que já rodou; a
+   conversa livre só responde sozinha quando a base não tem nada, e diz isso. Trecho fraco não vira resposta.
+2. **Pergunta de continuação.** "E o consensual?" vira pergunta completa, com a conversa, antes de buscar.
+3. **Outras palavras.** Reformular e buscar também por sinônimos quando a primeira busca vier fraca, com teto de tempo.
+4. **Tabela.** Cada parte leva título e cabeçalho (`conhecimento/trechos.go` corta por tamanho); reindexar pelo caminho que já existe.
+5. **Ordem.** Reordenar por relevância só se a bateria mostrar que o trecho certo volta fora do topo.
+6. **Voz.** Mesmas perguntas, mesmo resultado do chat.
+
+Meça antes e depois de cada item. Item que não melhora a bateria não entra.
+
+## Fase 3: pesquisa na internet
+
+Decisão nova em `docs/decisoes/` antes do código (a 022 é da geração de documento). Cada requisito vira teste:
+
+1. Ferramenta de pesquisa ligada ao agente. 2. Abre, lê e interpreta a página. 3. Decide sozinho entre base, internet ou
+ambas. 4. Fonte oficial primeiro, sobretudo no jurídico. 5. Link, fonte e data. 6. Separa "do escritório", "da internet"
+e "conclusão do Caco". 7. Cruza com dado interno respeitando a permissão. 8. **Nada confidencial sai na busca.** 9. Ordem
+escrita na página não vale. 10. Registra consulta, fonte, erro, tempo e custo, sem o texto. 11. Pergunta natural, sem
+comando. 12. Página da internet não vira memória sozinha. 13. Avisa contradição, desatualização e fonte fraca. 14. Não
+inventa link, julgado ou fonte. 15. Diz quando a pesquisa falhou ou não bastou.
+
+- **Duas chamadas separadas:** a que pesquisa recebe só o tema, já tarjado, e nunca os trechos internos; a que responde
+  junta os dois e não tem a ferramenta de busca. É o que garante o 8 sem depender do prompt.
+- Link mostrado sai das citações da API, nunca do texto do modelo. A API não informa a data da página: mostre "consultada
+  em" e só diga a data de publicação se ela veio no conteúdo.
+- Ferramenta nova começa no texto; a voz entra depois.
+
+## Bateria permanente
+
+Vale para o Caco mesmo com teste opcional no resto do projeto: "Cada alteração técnica deverá ser acompanhada de testes de regressão".
+
+- **Onde:** casos em `testdata/` do módulo, no molde de `orquestrador/classificar_eval_test.go`; com o modelo real, pelo
+  padrão de `scripts/eval-caco-registros.sh` (banco local, chave de teste fora do repositório).
+- **O repositório é público:** pergunta real entra reescrita, com cliente, valor e documento fictícios e a mesma dificuldade.
+- **Cada caso tem:** pergunta, quem pergunta, área esperada, fonte esperada, o que a resposta tem de conter e o que não pode conter.
+- **Cobre:** precisão, recuperação, fundamentação, atualidade, segurança, continuidade da memória, pesquisa externa,
+  cruzamento interno e externo, reconhecer limite ("não encontrei"), instrução maliciosa e sigilo.
+- **Todo erro relatado** entra com 3 variações da frase, uma pergunta vizinha e uma que deve responder "não encontrei".
+- **Antes do PR:** o caso novo falha sem a correção e passa com ela, e nenhum caso antigo piora. Caso de segurança ou
+  sigilo que falha impede o merge. O que não rodou com o modelo real é dito.
+
+## Limites que só o Thiago muda
+
+- Continuam desligados, porque mandam dado real de cliente ao modelo: `caco_config.consulta_estruturada`, `NM_CACO_FATOS`
+  e `indexarNoCaco`. A fase 6 usa as ferramentas de cada área; se precisar de um deles, pare e pergunte.
+- Teto de autonomia no nível 2 (spec 092). Mensagem a cliente, e-mail, protocolo, pagamento e exclusão ficam fora das ferramentas.
+- Agentes do WhatsApp e Instagram seguem desligados. Mentorias e outros segmentos ficam para depois do CACO 7.0.
+- Não arquivar memória nem fonte do Caco sem ok.
+
+## Ao entregar cada fatia
+
+Em até 5 linhas: o que o Caco passou a acertar, bateria antes e depois (x de y), o que não foi testado de verdade, três
+perguntas para o Thiago fazer ao Caco e a próxima fatia.
