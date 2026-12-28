@@ -109,7 +109,7 @@ func TestTarefasPaginadas(t *testing.T) {
 	igual(t, "item feito", t1.Checklists[0].Itens[0].Feito, true)
 	igual(t, "dependência", t1.Dependencias[0].Tipo, clickup.DependenciaEspera)
 	igual(t, "ligada", t1.Ligadas[0].LigadaA, "t3")
-	igual(t, "anexos", len(t1.Anexos), 2)
+	igual(t, "anexos (só em GET /task/{id})", len(t1.Anexos), 0)
 	igual(t, "valores de campo", len(t1.Campos), 9)
 	igual(t, "markdown", strings.HasPrefix(t1.DescricaoMarkdown, "## Petição"), true)
 	igual(t, "pai da subtarefa", todas[1].Pai, "t1")

@@ -76,6 +76,10 @@ func Novo(t testing.TB) *Servidor {
 		_, _ = w.Write([]byte(ConteudoAnexo))
 	})
 	rotas.HandleFunc("GET /anexos/grande.mp4", anexoGrande)
+	rotas.HandleFunc("GET /anexos/status/{status}", func(w http.ResponseWriter, r *http.Request) {
+		status, _ := strconv.Atoi(r.PathValue("status"))
+		w.WriteHeader(status)
+	})
 	s.Server = httptest.NewTLSServer(rotas)
 	t.Cleanup(s.Close)
 	return s
@@ -192,7 +196,7 @@ func (s *Servidor) api(w http.ResponseWriter, r *http.Request) {
 	}
 	corpo = s.trocar(nome, corpo)
 	if strings.HasPrefix(nome, "tasks_") {
-		corpo = s.soMudadas(corpo, r.URL.Query().Get("date_updated_gt"))
+		corpo = semAnexos(s.soMudadas(corpo, r.URL.Query().Get("date_updated_gt")))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write([]byte(strings.ReplaceAll(string(corpo), "{{BASE}}", s.URL)))

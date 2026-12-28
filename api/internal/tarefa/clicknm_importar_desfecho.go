@@ -71,8 +71,10 @@ func (i *ImportadorClickUp) concluir(ctx context.Context, e *execucao) error {
 }
 
 // falhar marca falhou com o motivo e abre o aviso importacao_falhou para o gestor; o relatório fica o do último passo
-// gravado (o da memória pode ter itens de uma transação desfeita).
+// gravado (o da memória pode ter itens de uma transação desfeita). Grava mesmo com o prazo do job vencido: senão a
+// importação ficaria rodando para sempre e impediria outra.
 func (i *ImportadorClickUp) falhar(ctx context.Context, e *execucao, motivo string) error {
+	ctx = context.WithoutCancel(ctx)
 	return pgx.BeginFunc(ctx, i.banco, func(tx pgx.Tx) error {
 		n, err := db.New(tx).MudarEstadoImportacao(ctx, db.MudarEstadoImportacaoParams{
 			Estado: "falhou", Motivo: pgtype.Text{String: motivo, Valid: true}, TenantID: e.tenant, ID: e.id,

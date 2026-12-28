@@ -3,7 +3,6 @@ package clickup_test
 import (
 	"errors"
 	"testing"
-	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup/clickupteste"
@@ -12,11 +11,11 @@ import (
 func TestBaixarAnexo(t *testing.T) {
 	srv := clickupteste.Novo(t)
 	c := srv.Cliente(clickupteste.Token)
-	tarefas, _, err := c.Tarefas(t.Context(), clickupteste.ListaID, 0, time.Time{})
-	if err != nil {
-		t.Fatal(err)
+	t1, err := c.Tarefa(t.Context(), "t1")
+	if err != nil || len(t1.Anexos) != 2 {
+		t.Fatalf("anexos de t1 = %+v, %v; quer 2", t1.Anexos, err)
 	}
-	anexos := tarefas[0].Anexos
+	anexos := t1.Anexos
 	dados, tipo, err := c.BaixarAnexo(t.Context(), anexos[0].URL)
 	if err != nil || string(dados) != clickupteste.ConteudoAnexo || tipo != "application/pdf" {
 		t.Fatalf("anexo = %q %q %v", dados, tipo, err)

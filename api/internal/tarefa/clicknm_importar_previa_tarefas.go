@@ -154,6 +154,10 @@ func (e *execucao) comentariosNoNM(ctx context.Context, cs []clickup.Comentario)
 
 // contarAnexos conta os anexos; o acima do limite fica bloqueado.
 func (e *execucao) contarAnexos(ctx context.Context, onde lugarClickUp, t clickup.Tarefa) error {
+	t, err := e.comAnexos(ctx, t)
+	if err != nil {
+		return err
+	}
 	ids := make([]string, 0, len(t.Anexos))
 	for _, a := range t.Anexos {
 		ids = append(ids, a.ID)

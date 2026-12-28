@@ -35,7 +35,8 @@
 4. **Rodar completa.** Dado `completa: true` ao rodar de novo, então relê tudo (serve quando entrou gente nova na equipe).
    A proteção do cenário 10 vale igual: reler tudo não regrava o que a equipe editou.
 5. **Falha não some.** Dada a rodada concluída com falha de espaço, pasta, lista, tarefa ou ligação, então o marco do
-   incremental não avança: a próxima relê desde o marco anterior (ou tudo, se não havia).
+   incremental não avança: a próxima relê desde o marco anterior (ou tudo, se não havia). Anexo que o ClickUp não entregou (fora do ar,
+   401, 403, 404, 429) vai para o relatório sem parar a importação, e a próxima rodada relê a lista dele inteira e tenta de novo.
 6. **Permissão nunca abre.** O espaço importado nasce **privado** no NM, com os membros que o ClickUp devolve para ele; no
    espaço público somam-se os membros do workspace, **menos os convidados** (papel 4: no ClickUp eles só veem o que foi compartilhado
    com eles, developer.clickup.com/docs/faq). Só quem tem o mesmo e-mail na equipe vira membro (gestor e administrador veem todos, como
@@ -68,7 +69,8 @@
 
 - Tarefa que ficou privada no ClickUp sem mudar de data só é notada quando a lista é lida inteira ("Reler tudo"). Pasta e lista são
   conferidas em toda rodada.
-- A conferência faz um pedido por pasta, lista e tarefa: com o limite de 100 por minuto do ClickUp, 500 tarefas levam uns 10 min na prévia.
+- A prévia faz três pedidos por tarefa (privacidade, comentários e anexos, que o ClickUp só devolve em `GET /task/{id}`): com o limite de
+  100 por minuto do ClickUp, 500 tarefas levam uns 17 min.
 - Nome de espaço, pasta e lista mudado no NM volta ao do ClickUp na rodada seguinte.
 - O histórico de mudança de status não vem na API sem o recurso "Total time in Status" ligado no workspace.
 - Arquivados e apagados no ClickUp não entram; apagar no ClickUp não apaga no NM. Automações e painéis não entram.

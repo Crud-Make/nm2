@@ -14,6 +14,7 @@ const BaseOficial = "https://api.clickup.com/api/v2"
 
 const (
 	timeoutPedido = 30 * time.Second
+	timeoutAnexo  = 2 * time.Minute // até MaxAnexo, também em conexão lenta
 	maxJSON       = 32 << 20
 	// MaxAnexo é o maior anexo que BaixarAnexo aceita (25 MB).
 	MaxAnexo = 25 << 20

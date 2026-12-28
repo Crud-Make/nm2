@@ -22,6 +22,22 @@ type anexoBaixado struct {
 	dados []byte
 }
 
+// comAnexos completa a tarefa da página com os anexos: o ClickUp só os devolve na tarefa pedida sozinha (GET /task/{id}),
+// nunca na listagem (docs/referencia/clickup/tarefas.md).
+func (e *execucao) comAnexos(ctx context.Context, t clickup.Tarefa) (clickup.Tarefa, error) {
+	inteira, err := e.cliente.Tarefa(ctx, t.ID)
+	if _, recusa := errors.AsType[*clickup.ErrResposta](err); recusa { // apagada ou sem acesso desde a listagem
+		e.relerInteira(e.conferido.tarefas[t.ID].onde.Lista)
+		e.relatorio.falhou(falhaImportacao{Tipo: "anexo", IDExterno: t.ID, Motivo: "o ClickUp não entregou os anexos da tarefa"})
+		return t, nil
+	}
+	if err != nil {
+		return t, fmt.Errorf("anexos da tarefa: %w", err)
+	}
+	t.Anexos = inteira.Anexos
+	return t, nil
+}
+
 // baixarAnexos baixa, fora da transação, os anexos da tarefa que ainda não estão no mapa.
 func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoBaixado, error) {
 	if len(t.Anexos) == 0 {
@@ -52,7 +68,8 @@ func (e *execucao) baixarAnexos(ctx context.Context, t clickup.Tarefa) ([]anexoB
 	return baixados, nil
 }
 
-// baixarAnexo devolve os bytes; o anexo que não pode vir (grande, recusado, sumido) vai para o relatório e volta nil.
+// baixarAnexo devolve os bytes; o anexo que não veio vai para o relatório e volta nil, sem parar a importação. O que o
+// ClickUp deixou de entregar (e não o grande, recusado ou vazio) faz a próxima rodada reler a lista e tentar de novo.
 func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Anexo) ([]byte, error) {
 	falha := falhaImportacao{Tipo: "anexo", IDExterno: a.ID, Nome: a.Titulo}
 	if a.Tamanho > clickup.MaxAnexo {
@@ -64,13 +81,16 @@ func (e *execucao) baixarAnexo(ctx context.Context, tarefa string, a clickup.Ane
 	dados, _, err := e.cliente.BaixarAnexo(ctx, a.URL)
 	_, recusa := errors.AsType[*clickup.ErrResposta](err)
 	switch {
+	case err != nil && ctx.Err() != nil: // acabou o prazo do job, não é falha do anexo
+		return nil, fmt.Errorf("baixar anexo: %w", err)
 	case errors.Is(err, clickup.ErrGrande):
 		e.bloquear("anexo", a.ID, motivoAnexoGrande, e.conferido.tarefas[tarefa].onde, 0)
 		falha.Motivo = "anexo acima de 25 MB"
 	case errors.Is(err, clickup.ErrAnexoRecusado):
 		falha.Motivo = "endereço do anexo recusado"
-	case recusa:
+	case recusa, errors.Is(err, clickup.ErrForaDoAr):
 		falha.Motivo = "o ClickUp não entregou o anexo"
+		e.relerInteira(e.conferido.tarefas[tarefa].onde.Lista)
 	case err != nil:
 		return nil, fmt.Errorf("baixar anexo: %w", err)
 	case len(dados) == 0:

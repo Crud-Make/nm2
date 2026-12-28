@@ -87,8 +87,10 @@ func (e *execucao) camposNosDoisLados(ctx context.Context, tx pgx.Tx, id pgtype.
 		return nil, err
 	}
 	var anexos []string
-	for _, a := range t.Anexos {
-		anexos = append(anexos, a.ID)
+	for _, cf := range t.Campos { // do valor do campo: a tarefa da listagem não traz os anexos
+		if cf.Tipo == "attachment" {
+			anexos = append(anexos, citadosNoValor(cf.Valor)...)
+		}
 	}
 	var err error
 	if l.ids.anexos, err = e.doMapa(ctx, q, "anexo", anexos); err != nil {

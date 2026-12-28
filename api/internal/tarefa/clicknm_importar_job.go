@@ -17,9 +17,9 @@ const (
 	tentativasImportacao = 10
 	// rodadaImportacao é quanto uma execução do job trabalha antes de se adiar e liberar o worker; retoma do cursor.
 	rodadaImportacao = 5 * time.Minute
-	// folgaDoPasso é o maior passo começado no fim da rodada: 100 tarefas pedem ao ClickUp a privacidade, a tarefa de cima e
-	// os comentários de cada uma, a 90 pedidos por minuto.
-	folgaDoPasso = 6 * time.Minute
+	// folgaDoPasso é o maior passo começado no fim da rodada: 100 tarefas pedem ao ClickUp a privacidade, a tarefa de cima,
+	// os comentários e os anexos de cada uma, a 90 pedidos por minuto (uns 5 min), mais o tempo de baixar os arquivos.
+	folgaDoPasso = 10 * time.Minute
 )
 
 // errRodadaAcabou diz que a execução usou a rodada inteira e se adia para continuar do cursor.

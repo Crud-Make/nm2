@@ -80,8 +80,10 @@ func (s *Servidor) acls(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write([]byte(corpo))
 }
 
-// lugarDasListas é a pasta e o espaço das listas das fixtures, para a tarefa que não os traz.
-var lugarDasListas = map[string][2]string{ListaID: {PastaID, EspacoID}, ListaSemPasta: {"", EspacoID}, ListaDoEspacoDois: {"", EspacoDois}}
+// lugarDasListas é a pasta e o espaço das listas das fixtures, para a tarefa que não os traz; a 9103 só tem o que o teste
+// põe com Trocar.
+var lugarDasListas = map[string][2]string{ListaID: {PastaID, EspacoID}, ListaSemPasta: {"", EspacoID},
+	ListaDoEspacoDois: {"", EspacoDois}, "9103": {"", EspacoID}}
 
 // tarefa responde GET /api/v2/task/{id}: procura nas páginas de tarefas, com as mudanças de Trocar.
 func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
@@ -90,10 +92,10 @@ func (s *Servidor) tarefa(w http.ResponseWriter, r *http.Request) {
 	}
 	for lista, lugar := range lugarDasListas {
 		for _, pagina := range []string{"0", "1"} {
-			nome := "tasks_" + lista + "_" + pagina + ".json"
+			nome, vazio := fixture("/list/"+lista+"/task", pagina)
 			corpo, err := fs.ReadFile(fixtures, "fixtures/"+nome)
 			if err != nil {
-				continue
+				corpo = []byte(vazio)
 			}
 			var p struct {
 				Tasks []map[string]any `json:"tasks"`

@@ -63,6 +63,22 @@ func (s *Servidor) soMudadas(corpo []byte, desde string) []byte {
 	return saida
 }
 
+// semAnexos tira os anexos da listagem: o ClickUp só os devolve em GET /task/{id} (docs/referencia/clickup/tarefas.md).
+func semAnexos(corpo []byte) []byte {
+	var pagina struct {
+		Tasks    []map[string]json.RawMessage `json:"tasks"`
+		LastPage bool                         `json:"last_page"`
+	}
+	if err := json.Unmarshal(corpo, &pagina); err != nil {
+		panic(err)
+	}
+	for _, t := range pagina.Tasks {
+		delete(t, "attachments")
+	}
+	saida, _ := json.Marshal(pagina)
+	return saida
+}
+
 // MudadasDesde devolve e esquece o date_updated_gt ("" = sem filtro) de cada pedido a /list/{id}/task, na ordem.
 func (s *Servidor) MudadasDesde() []string {
 	s.mu.Lock()

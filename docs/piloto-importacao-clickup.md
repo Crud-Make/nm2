@@ -72,7 +72,7 @@ O passo 5 precisa de chave de IA, que o piloto não traz. Sem ela, anote "não t
 
 1. **Nova importação** → escolha **um** espaço real → **Contar antes de importar**.
 2. Compare com o ClickUp. Abra pelo link cada bloqueado e pendente: o bloqueado tem que ser mesmo privado.
-3. Anote quanto tempo a contagem levou. A estimativa é de 22 minutos por mil tarefas.
+3. Anote quanto tempo a contagem levou. A estimativa é de 33 minutos por mil tarefas.
 4. Pare aqui se algo não bater. Se bater, importe e repita os passos 3, 4 e 6 da tabela. **Não mude nada nesse espaço no ClickUp.**
 
 ## 7. Reprovar na hora

@@ -31,7 +31,7 @@ func clienteAnexoSeguro(c *Cliente) *http.Client {
 		ForceAttemptHTTP2:   true,
 	}
 	return &http.Client{
-		Timeout:   timeoutPedido,
+		Timeout:   timeoutAnexo,
 		Transport: transporte,
 		CheckRedirect: func(pedido *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {
@@ -85,7 +85,7 @@ func (c *Cliente) BaixarAnexo(ctx context.Context, endereco string) ([]byte, str
 	if err := c.validarURLAnexo(u); err != nil {
 		return nil, "", err
 	}
-	ctx, cancelar := context.WithTimeout(ctx, timeoutPedido)
+	ctx, cancelar := context.WithTimeout(ctx, timeoutAnexo)
 	defer cancelar()
 	pedido, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
@@ -109,10 +109,9 @@ func erroDeAnexo(err error) error {
 	return fmt.Errorf("clickup: baixar anexo: %w", errors.Join(ErrForaDoAr, errors.Unwrap(err)))
 }
 
+// lerAnexo: o 401 do servidor de arquivos é recusa do anexo, não do token, que a API acabou de aceitar.
 func lerAnexo(resposta *http.Response) ([]byte, string, error) {
 	switch {
-	case resposta.StatusCode == http.StatusUnauthorized:
-		return nil, "", ErrTokenInvalido
 	case resposta.StatusCode >= http.StatusInternalServerError:
 		return nil, "", fmt.Errorf("clickup: anexo status %d: %w", resposta.StatusCode, ErrForaDoAr)
 	case resposta.StatusCode != http.StatusOK:

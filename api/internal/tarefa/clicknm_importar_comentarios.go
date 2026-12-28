@@ -58,6 +58,10 @@ func (e *execucao) importarConversa(ctx context.Context, l *loteTarefas, t click
 	if !ok {
 		return e.gravar(ctx, cursor, nil)
 	}
+	t, err := e.comAnexos(ctx, t)
+	if err != nil {
+		return err
+	}
 	c, err := e.lerConversa(ctx, t)
 	if err != nil {
 		return err
