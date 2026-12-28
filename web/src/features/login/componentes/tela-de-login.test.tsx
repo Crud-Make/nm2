@@ -26,9 +26,9 @@ function clienteDeTeste() {
   return new QueryClient({ defaultOptions: { queries: { retry: false } } });
 }
 
-function montar(aoEntrar: () => void = () => {}) {
+function montar(aoEntrar: () => void = () => {}, queryClient = clienteDeTeste()) {
   return render(
-    <QueryClientProvider client={clienteDeTeste()}>
+    <QueryClientProvider client={queryClient}>
       <TelaDeLogin aoEntrar={aoEntrar} />
     </QueryClientProvider>,
   );
@@ -143,6 +143,20 @@ describe("TelaDeLogin, erros e sessão", () => {
   it("sessão expirada vira ninguém logado, sem erro de tela", async () => {
     servidor.use(...criarHandlersDeSessao(false));
     await expect(clienteDeTeste().fetchQuery(opcoesSessao)).resolves.toBeNull();
+  });
+
+  it("quem entra depois da sessão expirada não vê o que a outra pessoa tinha aberto", async () => {
+    servidor.use(...criarHandlersDeSessao());
+    const queryClient = clienteDeTeste();
+    queryClient.setQueryData(["conversas"], ["de quem saiu"]);
+    queryClient.getMutationCache().build(queryClient, { mutationKey: ["envio"], gcTime: Infinity });
+    montar(undefined, queryClient);
+    preencher(credenciaisDeExemplo.email, credenciaisDeExemplo.senha);
+    await waitFor(() =>
+      expect(queryClient.getQueryData(opcoesSessao.queryKey)).toEqual(usuarioDeExemplo),
+    );
+    expect(queryClient.getQueryData(["conversas"])).toBeUndefined();
+    expect(queryClient.getMutationCache().findAll({ mutationKey: ["envio"] })).toHaveLength(0);
   });
 
   it("sair revoga a sessão e avisa", async () => {

@@ -11,7 +11,7 @@ import {
 
 import { useCanalDaTela } from "@/features/caixa-de-entrada";
 import { AceitarConvite } from "@/features/equipe";
-import { opcoesSessao, TelaDeLogin } from "@/features/login";
+import { opcoesSessao, TelaDeLogin, trocarDePessoa } from "@/features/login";
 
 import { Layout } from "./layout";
 
@@ -81,7 +81,7 @@ export const convite = createRoute({
       <AceitarConvite
         token={token}
         aoEntrar={(eu) => {
-          queryClient.setQueryData(opcoesSessao.queryKey, eu);
+          trocarDePessoa(queryClient, eu);
           void navegar({ to: "/caixa", search: { aba: "fila" } });
         }}
       />
