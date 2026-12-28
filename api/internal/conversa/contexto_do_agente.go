@@ -27,6 +27,7 @@ type Contexto struct {
 	ContatoWhatsapp string // o número do contato no WhatsApp; vazio no Instagram
 	Bloqueado       bool   // pediu para não receber mensagens (spec 008)
 	CanalCaiu       bool   // o canal da conversa está desconectado ou sumiu (spec 018, cenário 3)
+	CelularEmUso    bool   // a equipe escreveu a este cliente pelo celular do QR code nas últimas 24 h (spec 068)
 	JanelaAberta    bool
 	Resumo          string
 	Compromissos    []string // nunca nil
@@ -42,11 +43,12 @@ type Contexto struct {
 
 // MensagemDoContexto é uma mensagem já em texto: a mídia vira o nome dela entre colchetes ("[áudio]").
 type MensagemDoContexto struct {
-	Direcao   string // entrada ou saida
-	Tipo      string // o type da Meta: text, audio, image...
-	Autor     string // cliente, ia ou humano; vazio na enviada fora do sistema
-	Texto     string
-	EnviadaEm time.Time
+	Direcao    string // entrada ou saida
+	Tipo       string // o type da Meta: text, audio, image...
+	Autor      string // cliente, ia ou humano; vazio na enviada fora do sistema
+	Texto      string
+	EnviadaEm  time.Time
+	Respondida bool // entrada que a equipe ou um turno da IA já respondeu (spec 018, cenário 5)
 }
 
 // ContextoDoAgente lê a conversa, as últimas 20 mensagens (mais antiga primeiro) e as notas; de outro tenant dá ErrNaoEncontrada.
@@ -63,7 +65,7 @@ func ContextoDoAgente(ctx context.Context, b Banco, tenant, conversa pgtype.UUID
 	if err != nil {
 		return Contexto{}, err
 	}
-	if c.Mensagens, err = mensagensDoContexto(ctx, q, tenant, conversa); err != nil {
+	if c.Mensagens, err = mensagensDoContexto(ctx, q, tenant, conversa, l.CelularEm); err != nil {
 		return Contexto{}, err
 	}
 	notas, err := ListarNotas(ctx, b, tenant, conversa)
@@ -83,8 +85,9 @@ func contextoDe(l db.ContextoDoAgenteRow) (Contexto, error) {
 	}
 	return Contexto{
 		Atendimento: l.Atendimento, Canal: l.Canal, ContatoID: l.ContatoID, ContatoNome: l.ContatoNome,
-		ContatoWhatsapp: whatsappDoContato(l.Canal, l.ContatoIDExterno), Bloqueado: l.Bloqueado, CanalCaiu: l.CanalCaiu, JanelaAberta: l.JanelaAbertaAte.Valid && l.JanelaAbertaAte.Time.After(time.Now()),
-		Resumo: l.Resumo, Compromissos: compromissos,
+		ContatoWhatsapp: whatsappDoContato(l.Canal, l.ContatoIDExterno), Bloqueado: l.Bloqueado, CanalCaiu: l.CanalCaiu, CelularEmUso: l.CelularEmUso,
+		JanelaAberta: l.Canal == "evolution" || l.JanelaAbertaAte.Valid && l.JanelaAbertaAte.Time.After(time.Now()), // o QR code não tem janela (decisão 031)
+		Resumo:       l.Resumo, Compromissos: compromissos,
 		UltimaEntradaID: l.UltimaEntradaID, UltimaEntradaEm: l.UltimaEntradaEm.Time,
 		ultimaEntradaIDExterno: l.UltimaEntradaIDExterno.String, CanalWhatsappID: l.CanalWhatsappID, AgenteID: l.AgenteID,
 	}, nil
@@ -92,20 +95,20 @@ func contextoDe(l db.ContextoDoAgenteRow) (Contexto, error) {
 
 // whatsappDoContato: no WhatsApp o id externo do contato é o número dele; no Instagram não há número.
 func whatsappDoContato(canal, idExterno string) string {
-	if canal != "whatsapp" {
+	if canal == "instagram" {
 		return ""
 	}
 	return idExterno
 }
 
-func mensagensDoContexto(ctx context.Context, q *db.Queries, tenant, conversa pgtype.UUID) ([]MensagemDoContexto, error) {
-	linhas, err := q.UltimasMensagens(ctx, db.UltimasMensagensParams{TenantID: tenant, ConversaID: conversa, Limite: mensagensNoContexto})
+func mensagensDoContexto(ctx context.Context, q *db.Queries, tenant, conversa pgtype.UUID, celularEm pgtype.Timestamptz) ([]MensagemDoContexto, error) {
+	linhas, err := q.UltimasMensagens(ctx, db.UltimasMensagensParams{TenantID: tenant, ConversaID: conversa, CelularEm: celularEm, Limite: mensagensNoContexto})
 	if err != nil {
 		return nil, fmt.Errorf("últimas mensagens: %w", err)
 	}
 	ms := make([]MensagemDoContexto, 0, len(linhas))
 	for _, l := range linhas {
-		ms = append(ms, MensagemDoContexto{Direcao: l.Direcao, Tipo: l.Tipo, Autor: l.Autor.String, Texto: textoDoContexto(l.Tipo, l.Conteudo), EnviadaEm: l.EnviadaEm.Time})
+		ms = append(ms, MensagemDoContexto{Direcao: l.Direcao, Tipo: l.Tipo, Autor: l.Autor.String, Texto: textoDoContexto(l.Tipo, l.Conteudo), EnviadaEm: l.EnviadaEm.Time, Respondida: l.Respondida})
 	}
 	slices.Reverse(ms) // a query traz a mais nova primeiro; o modelo lê na ordem da conversa
 	return ms, nil

@@ -95,6 +95,9 @@ func TestWebhook(t *testing.T) {
 	if n := c.mensagens(t); n != 0 {
 		t.Fatalf("gravou %d mensagens ignoradas ou com segredo errado", n)
 	}
+	if usos := c.usos(t); len(usos) != 1 || usos["551199990000"] != 1700000000 {
+		t.Fatalf("uso do celular = %v, quero só o da conversa individual", usos)
+	}
 	for range 2 {
 		if code := c.postar(t, c.segredo, upsert("B1", "5511999990000@s.whatsapp.net", false)); code != http.StatusOK {
 			t.Fatalf("recebida: %d", code)

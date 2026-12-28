@@ -27,9 +27,10 @@ SET nome = sqlc.arg(nome), gatilho = sqlc.arg(gatilho), config_gatilho = sqlc.ar
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: MudarAtivaRegra :execrows
--- Ligar e pausar; repetir o mesmo estado não mexe em quem alterou.
+-- Ligar e pausar; repetir o mesmo estado não mexe em quem alterou nem em desde quando está ligada.
 UPDATE regras_automacao
-SET ativa = sqlc.arg(ativa), alterada_por = sqlc.arg(alterada_por), alterada_em = now()
+SET ativa = sqlc.arg(ativa), alterada_por = sqlc.arg(alterada_por), alterada_em = now(),
+    ligada_em = CASE WHEN sqlc.arg(ativa) THEN now() ELSE ligada_em END
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND ativa <> sqlc.arg(ativa);
 
 -- name: ApagarRegra :execrows
@@ -51,7 +52,7 @@ ORDER BY criada_em, id;
 
 -- name: RegrasSemRespostaAtivas :many
 -- Exceção ao filtro de tenant: lista do job da varredura, de todos os escritórios, por cursor (sem teto, item 5).
-SELECT id, tenant_id, config_gatilho, condicoes
+SELECT id, tenant_id, config_gatilho, condicoes, ligada_em
 FROM regras_automacao
 WHERE gatilho = 'sem_resposta' AND ativa AND id > sqlc.arg(depois_de)::uuid
 ORDER BY id

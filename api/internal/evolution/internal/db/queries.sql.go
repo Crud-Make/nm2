@@ -94,3 +94,21 @@ func (q *Queries) InstanciaDoSegredo(ctx context.Context, segredoWebhook string)
 	err := row.Scan(&i.TenantID, &i.NomeInstancia)
 	return i, err
 }
+
+const registrarUsoCelular = `-- name: RegistrarUsoCelular :exec
+INSERT INTO evolution_uso_celular (tenant_id, telefone, usado_em)
+VALUES ($1, regexp_replace($2::text, '^(55\d\d)9(\d{8})$', '\1\2'), $3)
+ON CONFLICT (tenant_id, telefone) DO UPDATE SET usado_em = GREATEST(evolution_uso_celular.usado_em, EXCLUDED.usado_em)
+`
+
+type RegistrarUsoCelularParams struct {
+	TenantID pgtype.UUID
+	Telefone string
+	UsadoEm  pgtype.Timestamptz
+}
+
+// Uma linha por telefone, sem o 9º dígito; a hora só anda para a frente: aviso atrasado não apaga um uso mais novo.
+func (q *Queries) RegistrarUsoCelular(ctx context.Context, arg RegistrarUsoCelularParams) error {
+	_, err := q.db.Exec(ctx, registrarUsoCelular, arg.TenantID, arg.Telefone, arg.UsadoEm)
+	return err
+}

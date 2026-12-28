@@ -91,8 +91,8 @@ func TestEnvio_FalhouRetomaEEnviada(t *testing.T) {
 		TenantID: ref.TenantID, ID: ref.ID}
 	mudou(t, "falhou", 1)(q.MarcarFalhou(t.Context(), falhou))
 	mudou(t, "falhou de novo", 0)(q.MarcarFalhou(t.Context(), falhou))
-	mudou(t, "retomar", 1)(q.RetomarFalhou(t.Context(), db.RetomarFalhouParams(ref)))
-	mudou(t, "retomar duas vezes", 0)(q.RetomarFalhou(t.Context(), db.RetomarFalhouParams(ref)))
+	mudou(t, "retomar", 1)(q.RetomarFalhou(t.Context(), db.RetomarFalhouParams{Conteudo: []byte(`{}`), TenantID: ref.TenantID, ID: ref.ID}))
+	mudou(t, "retomar duas vezes", 0)(q.RetomarFalhou(t.Context(), db.RetomarFalhouParams{Conteudo: []byte(`{}`), TenantID: ref.TenantID, ID: ref.ID}))
 	enviada := db.MarcarEnviadaParams{IDExterno: "wamid.1", TenantID: ref.TenantID, ID: ref.ID}
 	mudou(t, "enviada", 1)(q.MarcarEnviada(t.Context(), enviada))
 
@@ -123,7 +123,7 @@ func TestEnvio_OutroTenantNaoLeNemMuda(t *testing.T) {
 	}
 	mudou(t, "B marca falhou", 0)(q.MarcarFalhou(t.Context(), db.MarcarFalhouParams{ErroMotivo: "x", TenantID: b.tenant, ID: m.ID}))
 	mudou(t, "B marca enviada", 0)(q.MarcarEnviada(t.Context(), db.MarcarEnviadaParams{IDExterno: "w", TenantID: b.tenant, ID: m.ID}))
-	mudou(t, "B retoma", 0)(q.RetomarFalhou(t.Context(), db.RetomarFalhouParams{TenantID: b.tenant, ID: m.ID}))
+	mudou(t, "B retoma", 0)(q.RetomarFalhou(t.Context(), db.RetomarFalhouParams{Conteudo: []byte(`{}`), TenantID: b.tenant, ID: m.ID}))
 	if err := q.FecharJanela(t.Context(), db.FecharJanelaParams{TenantID: b.tenant, ID: conversa}); err != nil {
 		t.Fatal(err)
 	}

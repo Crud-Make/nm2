@@ -121,7 +121,8 @@ func (r *Retornador) marcar(ctx context.Context, ret db.Retorno) (db.Retorno, bo
 	return marcado, true, nil
 }
 
-// motivoParaCancelar: a conversa com a equipe, o contato que pediu para parar, o canal fora ou o agente desligado.
+// motivoParaCancelar: a conversa com a equipe (na caixa ou no celular), o contato que pediu para parar, o canal fora ou o
+// agente desligado.
 func (r *Retornador) motivoParaCancelar(ctx context.Context, tenant, conv pgtype.UUID, c conversa.Contexto) (motivo, bool, error) {
 	switch {
 	case c.Bloqueado:
@@ -130,6 +131,8 @@ func (r *Retornador) motivoParaCancelar(ctx context.Context, tenant, conv pgtype
 		return canceladoForaDaIA, true, nil
 	case c.CanalCaiu:
 		return canceladoCanal, true, nil
+	case c.CelularEmUso:
+		return fimCelular, true, nil
 	}
 	if _, perdido, err := perdaDa(ctx, r.t.Pool, tenant, conv); err != nil || perdido {
 		return canceladoPerdido, perdido, err
