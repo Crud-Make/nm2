@@ -22,7 +22,9 @@ type loteTarefas struct {
 	grupos   map[pgtype.UUID]string
 	primeiro map[string]pgtype.UUID
 	status   map[string]pgtype.UUID
+	// tarefas são as do mapa que estão no NM; mapeadas inclui as apagadas.
 	tarefas  map[string]pgtype.UUID
+	mapeadas map[string]pgtype.UUID
 	tipos    map[string]pgtype.UUID
 	tags     map[string]pgtype.UUID
 	campos   map[string]CampoPersonalizado
@@ -60,7 +62,7 @@ func contem(ids []pgtype.UUID, id pgtype.UUID) bool {
 func (e *execucao) carregarLote(ctx context.Context, b Banco, p paginaImportacao) (*loteTarefas, error) {
 	q := db.New(b)
 	l := &loteTarefas{e: e, lista: p.listaNM, grupos: map[pgtype.UUID]string{}, primeiro: map[string]pgtype.UUID{},
-		ids: idsImportados{equipe: e.equipe, opcoes: map[string]string{}}}
+		tarefas: map[string]pgtype.UUID{}, mapeadas: map[string]pgtype.UUID{}, ids: idsImportados{equipe: e.equipe, opcoes: map[string]string{}}}
 	if err := l.carregarStatus(ctx, q); err != nil {
 		return nil, err
 	}
@@ -75,7 +77,7 @@ func (e *execucao) carregarLote(ctx context.Context, b Banco, p paginaImportacao
 	if l.status, err = e.doMapa(ctx, q, "status", status); err != nil {
 		return nil, err
 	}
-	if l.tarefas, err = e.doMapa(ctx, q, "tarefa", tarefas); err != nil {
+	if err = l.carregarTarefas(ctx, q, tarefas); err != nil {
 		return nil, err
 	}
 	if l.tipos, err = e.doMapa(ctx, q, "tipo_tarefa", tipos); err != nil {
@@ -86,6 +88,21 @@ func (e *execucao) carregarLote(ctx context.Context, b Banco, p paginaImportacao
 		return nil, err
 	}
 	return l, l.carregarCampos(ctx, q, p.tarefas)
+}
+
+// carregarTarefas acrescenta ao lote as tarefas do mapa com os ids externos dados.
+func (l *loteTarefas) carregarTarefas(ctx context.Context, q *db.Queries, externos []string) error {
+	linhas, err := q.TarefasDoMapaVivas(ctx, db.TarefasDoMapaVivasParams{TenantID: l.e.tenant, Fonte: FonteClickUp, IdsExternos: externos})
+	if err != nil {
+		return fmt.Errorf("tarefas do mapa: %w", err)
+	}
+	for _, r := range linhas {
+		l.mapeadas[r.IDExterno] = r.IDInterno
+		if r.Viva {
+			l.tarefas[r.IDExterno] = r.IDInterno
+		}
+	}
+	return nil
 }
 
 // tipoExterno é o custom item da tarefa; 0 ou nada = a tarefa comum do ClickUp, sem tipo do escritório.

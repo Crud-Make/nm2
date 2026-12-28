@@ -153,8 +153,8 @@ func TestOutraImportacaoDoMesmoEspacoNaoDuplica(t *testing.T) {
 	}
 }
 
-// Cenários 3 e 4: a segunda rodada só pede o que mudou; a tarefa editada só no NM fica, a mudada no ClickUp atualiza e
-// traz o comentário novo, e a completa relê tudo.
+// Cenários 3 e 4: a segunda rodada só pede o que mudou; a tarefa editada só no NM fica, a mudada nos dois vira conflito
+// (cenário 10) e ainda assim traz o comentário novo, a mudada só no ClickUp atualiza, e a completa relê tudo sem regravar.
 func TestImportarSoOQueMudou(t *testing.T) {
 	it := novaImportacaoTeste(t)
 	anaNaEquipe(t, it)
@@ -186,21 +186,18 @@ func TestImportarSoOQueMudou(t *testing.T) {
 	it.retomar(t)
 	it.rodarAteOFim(t)
 	conferirFiltro(t, it, msDoMarco(segunda.SincronizadaAte))
-	if it.nomeDa(t, "t1") != "Petição revista" || it.nomeDa(t, "t4") != "Do NM 4" {
-		t.Fatalf("t1 = %q e t4 = %q, quer a do ClickUp e a do NM", it.nomeDa(t, "t1"), it.nomeDa(t, "t4"))
+	if it.nomeDa(t, "t1") != "Do NM 1" || it.nomeDa(t, "t4") != "Do NM 4" || len(it.conflitos(t)) != 1 {
+		t.Fatalf("t1 = %q e t4 = %q, quer as do NM e o conflito da t1", it.nomeDa(t, "t1"), it.nomeDa(t, "t4"))
 	}
 	if n := it.estruturaNoBanco(t)[8]; n != comentarios+1 {
 		t.Fatalf("comentários = %d, quer %d", n, comentarios+1)
 	}
-	if it.contar(t, `SELECT count(*) FROM tarefas_historico WHERE tenant_id = $1 AND antes::text LIKE '%Do NM 1%'`) == 0 {
-		t.Fatal("o histórico não guardou o valor que estava no NM")
-	}
-
+	it.s.Trocar("tasks_9101_1.json", `"name":"Contestação — Souza"`, `"name":"Contestação revista"`)
 	it.retomarImportacao(t, true)
 	it.rodarAteOFim(t)
 	conferirFiltro(t, it, "")
-	if it.nomeDa(t, "t4") != "Triagem de novo contato" {
-		t.Fatalf("t4 depois da completa = %q, quer a do ClickUp", it.nomeDa(t, "t4"))
+	if it.nomeDa(t, "t4") != "Do NM 4" || it.nomeDa(t, "t3") != "Contestação revista" || len(it.conflitos(t)) != 1 {
+		t.Fatalf("depois da completa t4 = %q e t3 = %q, quer a do NM e a do ClickUp", it.nomeDa(t, "t4"), it.nomeDa(t, "t3"))
 	}
 }
 
@@ -326,6 +323,7 @@ func TestImportarGravaACriacaoOriginal(t *testing.T) {
 	conferir("t1", t1)
 	conferir("t4", t4)
 	it.executar(t, `UPDATE tarefas SET criada_em = now() WHERE tenant_id = $1 AND chave_origem = 't1'`)
+	it.executar(t, `DELETE FROM importacoes_bases WHERE tenant_id = $1`) // importada antes da 0234
 	it.s.Trocar("tasks_9102_0.json", `"date_created":"1730400000000"`, `"date_created":null`)
 	it.retomarImportacao(t, true)
 	it.rodarAteOFim(t)

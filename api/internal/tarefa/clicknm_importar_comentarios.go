@@ -3,6 +3,7 @@ package tarefa
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -63,6 +64,11 @@ func (e *execucao) importarConversa(ctx context.Context, l *loteTarefas, t click
 	}
 	var midias []pgtype.UUID
 	err = e.gravar(ctx, cursor, func(tx pgx.Tx) error {
+		if _, err := travarLinha(ctx, tx, e.tenant, id); errors.Is(err, ErrNaoEncontrada) {
+			return nil // apagada no NM enquanto a conversa era lida
+		} else if err != nil {
+			return err
+		}
 		if err := e.gravarComentarios(ctx, tx, id, c); err != nil {
 			return err
 		}
@@ -121,6 +127,9 @@ func (e *execucao) gravarComentario(ctx context.Context, tx pgx.Tx, tarefa, pai 
 	r, err := db.New(tx).ImportarComentario(ctx, db.ImportarComentarioParams{TenantID: e.tenant, Fonte: FonteClickUp,
 		IDExterno: c.ID, Texto: textoDoComentario(c, comPar), TarefaID: tarefa, PaiID: pai, AutorID: autor,
 		CriadoEm: horaOuAgora(c.Data), ImportacaoID: e.id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return pgtype.UUID{}, nil // apagado no NM: não volta
+	}
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("importar comentário: %w", err)
 	}

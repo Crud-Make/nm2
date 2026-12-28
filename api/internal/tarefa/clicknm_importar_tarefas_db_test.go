@@ -25,14 +25,14 @@ func TestImportarTarefasDoClickUp(t *testing.T) {
 	conferirRelatorio(t, e.relatorio)
 	antes := contagens(t, pool, c.tenant)
 
-	// Rodar de novo atualiza pelo mapa e não duplica nada.
+	// Rodar de novo sem mudança no ClickUp não duplica nem regrava nada (spec 102, cenário 10).
 	e2 := c.execucao(pool)
 	importarTudo(t, e2)
 	if depois := contagens(t, pool, c.tenant); depois != antes {
 		t.Fatalf("a segunda importação duplicou: %+v → %+v", antes, depois)
 	}
-	if n := e2.relatorio.Contagens["tarefa"]; n == nil || n.Importados != 0 || n.Atualizados != 5 {
-		t.Fatalf("a segunda devia só atualizar as 5 tarefas: %+v", n)
+	if n := e2.relatorio.Contagens["tarefa"]; n != nil && n.Importados+n.Atualizados != 0 {
+		t.Fatalf("a segunda não devia gravar tarefa: %+v", n)
 	}
 }
 
