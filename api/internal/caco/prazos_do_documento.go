@@ -86,7 +86,7 @@ func (w *Documentos) Work(ctx context.Context, _ *river.Job[DocumentosArgs]) err
 // Ler pede ao modelo os itens do documento e os lança. A marca doc:<hash> entra na mesma transação que os itens: se um
 // não grava, o documento segue por ler e a próxima rodada tenta de novo.
 func (w *Documentos) Ler(ctx context.Context, d Documento) error {
-	if w.TetoEstourado(ctx, d.Tenant) {
+	if w.suspenso(ctx, d.Tenant) || w.TetoEstourado(ctx, d.Tenant) {
 		return nil
 	}
 	if strings.TrimSpace(d.Texto) == "" {

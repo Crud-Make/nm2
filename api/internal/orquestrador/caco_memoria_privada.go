@@ -131,11 +131,11 @@ func soVisiveis[M any](ctx context.Context, b db.DBTX, leitor sessao.Identidade,
 	}
 }
 
-// memoriasDoContexto são as memórias do dono e do escritório que o leitor vê, as do cliente citado primeiro.
-func memoriasDoContexto(ctx context.Context, b db.DBTX, dono pgtype.UUID, leitor sessao.Identidade, cliente pgtype.UUID, limite int) ([]db.CacoMemoria, error) {
+// memoriasDoContexto são as memórias do leitor e do escritório que ele vê, as do cliente citado primeiro.
+func memoriasDoContexto(ctx context.Context, b db.DBTX, leitor sessao.Identidade, cliente pgtype.UUID, limite int) ([]db.CacoMemoria, error) {
 	q := db.New(b)
 	return soVisiveis(ctx, b, leitor, limite, func(pagina, pular int32) ([]db.CacoMemoria, error) {
 		return q.ListarCacoMemoriasContexto(ctx, db.ListarCacoMemoriasContextoParams{TenantID: leitor.TenantID,
-			UsuarioID: dono, ClienteID: cliente, Limite: pagina, Pular: pular})
+			UsuarioID: leitor.UsuarioID, ClienteID: cliente, Limite: pagina, Pular: pular})
 	}, func(m db.CacoMemoria) string { return m.Texto })
 }

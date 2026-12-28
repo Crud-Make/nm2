@@ -47,7 +47,8 @@ func (f Fontes) Contexto(ctx context.Context, a Alvo, agora time.Time) (string, 
 		{"Reuniões de hoje", func() ([]string, error) { return f.Reunioes(ctx, a.Tenant, ini, ini.AddDate(0, 0, 1)) }},
 		{"Pendências abertas das pastas", func() ([]string, error) { return f.Pendencias(ctx, a.Tenant) }},
 		{"E-mails não lidos desde a última rodada", func() ([]string, error) {
-			if f.Emails == nil {
+			// a caixa do escritório é da administração, como em Conexões e no agente de E-mail; a rodada avisa um admin
+			if f.Emails == nil || a.Papel != "" && !a.Papel.Alcanca(sessao.Admin) {
 				return nil, nil
 			}
 			return f.Emails(ctx, a.Tenant, agora.Add(-Intervalo))

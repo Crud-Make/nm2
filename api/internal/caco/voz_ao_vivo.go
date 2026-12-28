@@ -73,7 +73,7 @@ func (v VozAoVivo) ferramentas(p sessao.Papel) []fala.FerramentaAoVivo {
 	return append(fs, v.ferramentasDeAcao(p)...)
 }
 
-// ErrSemVozAoVivo vira 503: teto do mês, chave ausente ou OpenAI fora do ar.
+// ErrSemVozAoVivo vira 503: Caco suspenso, teto do mês, chave ausente ou OpenAI fora do ar.
 var ErrSemVozAoVivo = errors.New("voz ao vivo indisponível")
 
 // ErrFerramentaDesconhecida vira 422.
@@ -105,6 +105,9 @@ type Sessao struct {
 func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Sessao, error) {
 	if v.Estourado(ctx, quem.TenantID) {
 		return Sessao{}, fmt.Errorf("%w: teto de IA do mês", ErrSemVozAoVivo)
+	}
+	if v.Portao != nil && v.Portao(ctx, quem.TenantID).Suspenso {
+		return Sessao{}, fmt.Errorf("%w: Caco suspenso", ErrSemVozAoVivo)
 	}
 	conversa, err := v.Conversa(ctx, quem)
 	if err != nil {

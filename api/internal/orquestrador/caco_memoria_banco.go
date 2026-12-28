@@ -42,7 +42,7 @@ func cacoMemoriaDe(m db.CacoMemoria, nome string) CacoMemoria {
 // memoriasDe lê as memórias da pessoa e do escritório que entram no contexto do Caco, mais novas primeiro.
 // As do cliente citado (pasta aberta na tela) vêm primeiro; a que cita tarefa privada que a pessoa não vê fica de fora.
 func (n *Interno) memoriasDe(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, limite int) ([]memoriaLida, error) {
-	ms, err := memoriasDoContexto(ctx, n.pool, quem.UsuarioID, quem, cliente, limite)
+	ms, err := memoriasDoContexto(ctx, n.pool, quem, cliente, limite)
 	if err != nil {
 		return nil, fmt.Errorf("memórias do Caco: %w", err)
 	}
