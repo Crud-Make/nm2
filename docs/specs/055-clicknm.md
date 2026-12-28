@@ -1643,7 +1643,8 @@ salvar como template) do espaço, pasta e lista. Entram também os três pontos 
     (`tarefas_dependencias.espera_por_id`) têm o prazo deslocado pelo mesmo tanto de dias úteis (pula fim de semana e
     feriado nacional, `plataforma/calendario`, igual ao `prazoDiasUteis` da L1), numa linha de histórico
     `campo = "prazo"`, `fonte = "sistema"`, e publica `tarefa.atualizada.v1` de cada uma. Tarefa sem prazo não desloca.
-    Desligada (o padrão), nada muda — é o comportamento de hoje; o início, se houver, anda junto e nunca passa do prazo;
+    O início,
+    se houver, anda junto e nunca passa do prazo. Desligada (o padrão), nada muda — é o comportamento de hoje.
 - **Rotas** (`x-papel: gestor`, `x-agente: nao`, mesmo motivo da A1): `GET` e `PUT /v1/clicknm/{espacos|pastas|listas}/{id}/funcoes`.
   `PUT` recebe `{ chave: bool }` parcial (só o que muda) e devolve o mapa resolvido inteiro
   `{ chave: { ligada, herdada: bool } }` + `ligouTambem[]`/`desligouTambem[]`.
