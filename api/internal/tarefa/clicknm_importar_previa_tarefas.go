@@ -64,9 +64,30 @@ func (e *execucao) previaDaPagina(ctx context.Context, onde lugarClickUp) error 
 	})
 }
 
-// contarPagina conta as tarefas e o que vem com elas.
+// contarPagina conta as tarefas e o que vem com elas; da apagada no NM a gravação não traz comentário nem anexo.
 func (e *execucao) contarPagina(ctx context.Context, onde lugarClickUp, ts []clickup.Tarefa) ([]conflitoLido, error) {
+	q := db.New(e.banco)
+	noNM, err := e.doMapa(ctx, q, tipoMapaTarefa, idsExternos(ts))
+	if err != nil {
+		return nil, err
+	}
+	mudancas, err := e.mudancasDasTarefas(ctx, q, ts)
+	if err != nil {
+		return nil, fmt.Errorf("comparar tarefas: %w", err)
+	}
+	if err := e.conferirConflitos(ctx, ts, mudancas); err != nil {
+		return nil, err
+	}
+	var conflitos []conflitoLido
 	for _, t := range ts {
+		m := mudancas[t.ID]
+		_, ja := noNM[t.ID]
+		if e.contarTarefa(t, ja, m); m.conflito() {
+			conflitos = append(conflitos, conflitoLido{t, append(m.NM, m.ClickUp...)})
+		}
+		if contemTexto(m.NM, apagadaNoNM) {
+			continue
+		}
 		if err := e.contarComentarios(ctx, t); err != nil {
 			return nil, err
 		}
@@ -74,49 +95,22 @@ func (e *execucao) contarPagina(ctx context.Context, onde lugarClickUp, ts []cli
 			return nil, err
 		}
 	}
-	return e.contarTarefas(ctx, ts)
+	return conflitos, nil
 }
 
-// contarTarefas separa as novas das que já estão no NM; a mudada nos dois lados é conflito e conta como pendente.
-func (e *execucao) contarTarefas(ctx context.Context, ts []clickup.Tarefa) ([]conflitoLido, error) {
-	ids := make([]string, 0, len(ts))
-	for _, t := range ts {
-		ids = append(ids, t.ID)
+// contarTarefa separa a nova da que já está no NM; a mudada nos dois lados é conflito e conta como pendente.
+func (e *execucao) contarTarefa(t clickup.Tarefa, jaNoNM bool, m mudancaDosLados) {
+	it := e.previa.item(tipoDaTarefa(t))
+	switch {
+	case !jaNoNM:
+		it.Novos++
+	case m.conflito():
+		it.Pendentes++
+	case len(m.ClickUp) > 0:
+		it.AAtualizar++
+	default:
+		it.SemMudanca++
 	}
-	q := db.New(e.banco)
-	noNM, err := e.doMapa(ctx, q, tipoMapaTarefa, ids)
-	if err != nil {
-		return nil, err
-	}
-	var antigas []clickup.Tarefa
-	for _, t := range ts {
-		if _, ja := noNM[t.ID]; ja {
-			antigas = append(antigas, t)
-			continue
-		}
-		e.previa.item(tipoDaTarefa(t)).Novos++
-	}
-	if len(antigas) == 0 {
-		return nil, nil
-	}
-	mudancas, err := e.mudancasDasTarefas(ctx, q, antigas)
-	if err != nil {
-		return nil, fmt.Errorf("comparar tarefas: %w", err)
-	}
-	var conflitos []conflitoLido
-	for _, t := range antigas {
-		m, it := mudancas[t.ID], e.previa.item(tipoDaTarefa(t))
-		switch {
-		case len(m.ClickUp) > 0 && len(m.NM) > 0:
-			it.Pendentes++
-			conflitos = append(conflitos, conflitoLido{t, unirTexto(m.ClickUp, m.NM)})
-		case len(m.ClickUp) > 0:
-			it.AAtualizar++
-		default:
-			it.SemMudanca++
-		}
-	}
-	return conflitos, nil
 }
 
 // contarComentarios conta os comentários e as respostas; as respostas só são lidas quando o comentário já está no NM, para
@@ -186,15 +180,4 @@ func (e *execucao) contarAnexos(ctx context.Context, onde lugarClickUp, t clicku
 		}
 	}
 	return nil
-}
-
-// unirTexto junta as duas listas sem repetir.
-func unirTexto(a, b []string) []string {
-	var us []string
-	for _, s := range append(append([]string{}, a...), b...) {
-		if !contemTexto(us, s) {
-			us = append(us, s)
-		}
-	}
-	return us
 }

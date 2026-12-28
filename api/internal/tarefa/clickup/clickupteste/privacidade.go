@@ -2,15 +2,17 @@ package clickupteste
 
 import (
 	"encoding/json"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"strings"
 )
 
-// acesso é a resposta forçada de /acls de um item: o corpo ou, com status, a recusa.
+// acesso é a resposta forçada de /acls de um item: o corpo ou, com status, a recusa. efetivo é o corpo de
+// /acls/effective.
 type acesso struct {
-	corpo  string
-	status int
+	corpo, efetivo string
+	status         int
 }
 
 const corpoAberto = `{"data":{"private":false}}`
@@ -37,9 +39,14 @@ func (s *Servidor) SoODeCimaPrivado(tipo, id string) {
 	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{"private":false,"parent_private":true}}`})
 }
 
-// SemCampoPrivado responde sem o campo private, que é opcional na API.
+// SemCampoPrivado responde sem o private, que é opcional na API, e sem o effective_private.
 func (s *Servidor) SemCampoPrivado(tipo, id string) {
-	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{"parent_private":false}}`})
+	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{"parent_private":false}}`, efetivo: `{"data":{}}`})
+}
+
+// SoEfetivo responde sem o private e com o effective_private dado em /acls/effective.
+func (s *Servidor) SoEfetivo(tipo, id string, privado bool) {
+	s.responderAcesso(tipo, id, acesso{corpo: `{"data":{}}`, efetivo: fmt.Sprintf(`{"data":{"effective_private":%t}}`, privado)})
 }
 
 // RecusarAcesso responde com o status (403, 404, 503...) à pergunta de privacidade do item.
@@ -47,7 +54,8 @@ func (s *Servidor) RecusarAcesso(tipo, id string, status int) {
 	s.responderAcesso(tipo, id, acesso{status: status})
 }
 
-// acls responde GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls.
+// acls responde GET /api/v3/workspaces/{ws}/{tipo}/{id}/acls e /acls/effective; a segunda só tem resposta quando a
+// primeira não diz o private.
 func (s *Servidor) acls(w http.ResponseWriter, r *http.Request) {
 	if s.recusou(w, r) {
 		return
@@ -62,8 +70,14 @@ func (s *Servidor) acls(w http.ResponseWriter, r *http.Request) {
 		escreverFalha(w, falha{status: a.status})
 		return
 	}
+	corpo := a.corpo
+	if strings.HasSuffix(r.URL.Path, "/effective") {
+		if corpo = a.efetivo; corpo == "" {
+			panic("clickupteste: /acls/effective pedido sem precisar: " + r.URL.Path)
+		}
+	}
 	w.Header().Set("Content-Type", "application/json")
-	_, _ = w.Write([]byte(a.corpo))
+	_, _ = w.Write([]byte(corpo))
 }
 
 // lugarDasListas é a pasta e o espaço das listas das fixtures, para a tarefa que não os traz.

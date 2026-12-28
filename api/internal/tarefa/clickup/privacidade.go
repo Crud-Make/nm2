@@ -26,29 +26,47 @@ const (
 	TipoTarefa = "task"
 )
 
-// Privacidade pergunta se a pasta, a lista ou a tarefa é privada ela mesma (o campo private; o parent_private não conta,
-// developer.clickup.com/reference/publicgetacl). Recusa, campo ausente ou corpo estranho é AcessoNaoVerificado, nunca
-// aberto; token recusado, limite e queda são erro.
+// Privacidade pergunta se a pasta, a lista ou a tarefa é privada ela mesma (developer.clickup.com/reference/publicgetacl).
+// O private é opcional em /acls: sem ele, só o effective_private = false (nem ela nem as de cima, publicgeteffectiveacl)
+// abre. Recusa, falta dos dois ou corpo estranho é AcessoNaoVerificado, nunca aberto; token recusado, limite e queda são
+// erro.
 func (c *Cliente) Privacidade(ctx context.Context, workspaceID, tipo, id string) (Acesso, error) {
 	caminho := "/workspaces/" + url.PathEscape(workspaceID) + "/" + tipo + "/" + url.PathEscape(id) + "/acls"
-	corpo, status, err := c.pedir(ctx, strings.TrimSuffix(c.base, "/v2")+"/v3", caminho, nil)
-	_, recusa := errors.AsType[*ErrResposta](err)
-	if recusa || status == http.StatusForbidden || status == http.StatusNotFound {
-		return AcessoNaoVerificado, nil
-	}
-	if err != nil {
+	r, ok, err := c.lerACL(ctx, caminho)
+	if err != nil || !ok {
 		return AcessoNaoVerificado, err
 	}
-	var r struct {
-		Data struct {
-			Privado *bool `json:"private"`
-		} `json:"data"`
+	if r.Privado != nil {
+		if *r.Privado {
+			return AcessoPrivado, nil
+		}
+		return AcessoAberto, nil
 	}
-	if json.Unmarshal(corpo, &r) != nil || r.Data.Privado == nil {
-		return AcessoNaoVerificado, nil
-	}
-	if *r.Data.Privado {
-		return AcessoPrivado, nil
+	if r, ok, err = c.lerACL(ctx, caminho+"/effective"); err != nil || !ok || r.Efetivo == nil || *r.Efetivo {
+		return AcessoNaoVerificado, err
 	}
 	return AcessoAberto, nil
+}
+
+type acl struct {
+	Privado *bool `json:"private"`
+	Efetivo *bool `json:"effective_private"`
+}
+
+// lerACL devolve ok = false quando o ClickUp recusa ou responde outra coisa.
+func (c *Cliente) lerACL(ctx context.Context, caminho string) (a acl, ok bool, err error) {
+	corpo, status, err := c.pedir(ctx, strings.TrimSuffix(c.base, "/v2")+"/v3", caminho, nil)
+	if _, recusa := errors.AsType[*ErrResposta](err); recusa || status == http.StatusForbidden || status == http.StatusNotFound {
+		return acl{}, false, nil
+	}
+	if err != nil {
+		return acl{}, false, err
+	}
+	var r struct {
+		Data acl `json:"data"`
+	}
+	if json.Unmarshal(corpo, &r) != nil {
+		return acl{}, false, nil
+	}
+	return r.Data, true, nil
 }

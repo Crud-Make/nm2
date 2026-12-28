@@ -18,6 +18,8 @@ func TestPrivacidade(t *testing.T) {
 	srv.RecusarAcesso(clickup.TipoTarefa, "t1", http.StatusForbidden)
 	srv.RecusarAcesso(clickup.TipoTarefa, "t2", http.StatusNotFound)
 	srv.SoODeCimaPrivado(clickup.TipoTarefa, "t1a")
+	srv.SoEfetivo(clickup.TipoTarefa, "t3", false)
+	srv.SoEfetivo(clickup.TipoTarefa, "t4", true)
 	c := srv.Cliente(clickupteste.Token)
 	for _, caso := range []struct {
 		tipo, id string
@@ -26,6 +28,7 @@ func TestPrivacidade(t *testing.T) {
 		{clickup.TipoPasta, "8001", clickup.AcessoPrivado}, {clickup.TipoLista, "9101", clickup.AcessoNaoVerificado},
 		{clickup.TipoTarefa, "t1", clickup.AcessoNaoVerificado}, {clickup.TipoTarefa, "t2", clickup.AcessoNaoVerificado},
 		{clickup.TipoTarefa, "t1a", clickup.AcessoAberto}, {clickup.TipoLista, "9102", clickup.AcessoAberto},
+		{clickup.TipoTarefa, "t3", clickup.AcessoAberto}, {clickup.TipoTarefa, "t4", clickup.AcessoNaoVerificado},
 	} {
 		igual(t, caso.tipo+" "+caso.id, deve(c.Privacidade(t.Context(), clickupteste.WorkspaceID, caso.tipo, caso.id))(t), caso.quero)
 	}

@@ -2263,7 +2263,7 @@ SELECT id, criado::boolean AS criado FROM linha;
 -- name: ImportarTarefa :one
 -- A tarefa importada tem origem importacao e chave_origem = id do ClickUp: o UNIQUE (tenant_id, origem, chave_origem)
 -- da 0075 faz o upsert, e o mapa é gravado junto (as ligações e os comentários buscam por ele). @status é o valor da
--- 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação. criada_em é a
+-- 045 do grupo do status_id; concluída sem data no ClickUp mantém o concluida_em que já tinha. A ordem só entra na criação. criada_em é a
 -- do ClickUp; sem ela, agora na criação e a que já tinha ao atualizar (spec 102).
 WITH tarefa AS (
     INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo, criada_por, lista_id, status_id, status,
@@ -2283,7 +2283,7 @@ WITH tarefa AS (
         status_id      = excluded.status_id,
         status         = excluded.status,
         concluida_em   = CASE WHEN excluded.status = 'concluida'
-                              THEN coalesce(tarefas.concluida_em, excluded.concluida_em) END,
+                              THEN coalesce(sqlc.narg(concluida_em)::timestamptz, tarefas.concluida_em, now()) END,
         concluida_por  = CASE WHEN excluded.status = 'concluida' THEN tarefas.concluida_por END,
         prioridade     = excluded.prioridade,
         responsavel_id = excluded.responsavel_id,
@@ -2361,22 +2361,152 @@ WITH mapa AS (
 )
 SELECT id, criado::boolean AS criado FROM linha;
 
+-- Conflito da importação (spec 102, cenário 10). A tarefa apagada no NM segue no mapa: viva = existe e a lista dela não
+-- está na lixeira.
+
+-- name: TarefasDoMapaVivas :many
+-- Como a MapaDosExternos de tarefa, dizendo quais ainda estão no NM.
+SELECT m.id_externo, m.id_interno, (t.id IS NOT NULL AND l.apagado_em IS NULL)::boolean AS viva
+FROM importacoes_mapa m
+LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
+
+-- name: LadosDasTarefas :many
+-- A base gravada (nula = importada antes da 0234) e o que está no NM agora, campo a campo com os nomes do contrato; o Go
+-- resume cada valor. Datas em epoch, para não depender do fuso da conexão. editados = os campos que alguém mudou no NM
+-- depois da importação, só para a que não tem base. Valor de campo só dos importados.
+SELECT m.id_externo, m.id_interno, m.atualizado_em AS importada_em, b.origem, b.nm,
+    (t.id IS NOT NULL AND l.apagado_em IS NULL)::boolean AS viva,
+    EXISTS (SELECT 1 FROM importacoes_conflitos c WHERE c.tenant_id = m.tenant_id AND c.fonte = m.fonte
+        AND c.id_externo = m.id_externo AND c.resolvido_em IS NULL)::boolean AS em_conflito,
+    ARRAY(SELECT DISTINCT h.campo FROM tarefas_historico h WHERE b.id_externo IS NULL AND h.tenant_id = m.tenant_id
+        AND h.tarefa_id = m.id_interno AND h.em > m.atualizado_em AND h.fonte <> 'sistema')::text[] AS editados,
+    jsonb_build_object(
+        'titulo', t.descricao, 'descricao', t.descricao_rica, 'status', t.status_id, 'prioridade', t.prioridade,
+        'responsaveis', (SELECT jsonb_agg(r.usuario_id ORDER BY r.usuario_id <> t.responsavel_id, r.usuario_id)
+            FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id),
+        'observadores', (SELECT jsonb_agg(o.usuario_id ORDER BY o.usuario_id)
+            FROM tarefas_observadores o WHERE o.tenant_id = t.tenant_id AND o.tarefa_id = t.id),
+        'prazo', CASE WHEN t.prazo IS NOT NULL
+            THEN jsonb_build_array(extract(epoch FROM t.prazo), t.prazo_com_hora) END,
+        'inicio', extract(epoch FROM t.inicio), 'estimativa', t.estimativa_min, 'pontos', t.pontos,
+        'tipo', jsonb_build_array(t.tipo, t.tipo_id), 'lista', t.lista_id, 'pai', t.tarefa_pai_id,
+        'tags', (SELECT jsonb_agg(g.tag_id ORDER BY g.tag_id)
+            FROM tarefas_tags g WHERE g.tenant_id = t.tenant_id AND g.tarefa_id = t.id),
+        'checklists', (SELECT jsonb_agg(jsonb_build_array(k.id, k.nome,
+                (SELECT jsonb_agg(jsonb_build_array(i.id, i.texto, i.feito_em IS NOT NULL, i.responsavel_id, i.pai_id)
+                    ORDER BY i.id)
+                 FROM checklist_itens i WHERE i.tenant_id = k.tenant_id AND i.checklist_id = k.id)) ORDER BY k.id)
+            FROM checklists k WHERE k.tenant_id = t.tenant_id AND k.tarefa_id = t.id),
+        'camposPersonalizados', (SELECT jsonb_agg(jsonb_build_array(v.campo_id, v.valor) ORDER BY v.campo_id)
+            FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id
+                AND EXISTS (SELECT 1 FROM importacoes_mapa mc WHERE mc.tenant_id = v.tenant_id AND mc.fonte = m.fonte
+                    AND mc.tipo = 'campo' AND mc.id_interno = v.campo_id)),
+        'concluidaEm', extract(epoch FROM t.concluida_em))::jsonb AS atual
+FROM importacoes_mapa m
+LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN importacoes_bases b ON b.tenant_id = m.tenant_id AND b.fonte = m.fonte AND b.id_externo = m.id_externo
+WHERE m.tenant_id = @tenant_id AND m.fonte = @fonte AND m.tipo = 'tarefa' AND m.id_externo = ANY(@ids_externos::text[]);
+
+-- name: MarcarTarefasLidas :exec
+-- As tarefas lidas por esta importação são dela (a fase do tempo procura por importacao_id), mesmo as que não mudaram;
+-- atualizado_em segue o da última gravação.
+UPDATE importacoes_mapa SET importacao_id = @importacao_id
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND tipo = 'tarefa' AND id_externo = ANY(@ids_externos::text[])
+  AND importacao_id IS DISTINCT FROM @importacao_id;
+
+-- name: GravarBaseImportacao :exec
+INSERT INTO importacoes_bases (tenant_id, fonte, id_externo, origem, nm)
+VALUES (@tenant_id, @fonte, @id_externo, @origem, @nm)
+ON CONFLICT (tenant_id, fonte, id_externo) DO UPDATE
+    SET origem = excluded.origem, nm = excluded.nm, atualizada_em = now();
+
+-- name: AbrirConflitoImportacao :exec
+-- Um aberto por tarefa: o que já está aberto ganha os valores de agora e mantém desde quando.
+INSERT INTO importacoes_conflitos (tenant_id, importacao_id, fonte, id_externo, tarefa_id, campos, origem)
+VALUES (@tenant_id, @importacao_id, @fonte, @id_externo, @tarefa_id, @campos, @origem)
+ON CONFLICT (tenant_id, fonte, id_externo) WHERE resolvido_em IS NULL DO UPDATE
+    SET importacao_id = excluded.importacao_id, tarefa_id = excluded.tarefa_id, campos = excluded.campos,
+        origem = excluded.origem;
+
+-- name: FecharConflitoImportacao :exec
+-- Fecha sem pessoa: um dos lados voltou ao que era.
+UPDATE importacoes_conflitos SET resolvido_em = now()
+WHERE tenant_id = @tenant_id AND fonte = @fonte AND id_externo = @id_externo AND resolvido_em IS NULL;
+
+-- name: BuscarConflitoImportacao :one
+SELECT id_externo, tarefa_id, resolvido_em FROM importacoes_conflitos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: ResolverConflitoImportacao :exec
+-- Fecha e grava os dois lados como a nova base; as ligações já feitas (_ligadas) ficam. Já resolvido não faz nada.
+WITH c AS (
+    UPDATE importacoes_conflitos x SET resolvido_em = now(), resolvido_por = sqlc.narg(resolvido_por)::uuid
+    WHERE x.tenant_id = @tenant_id AND x.id = @id AND x.resolvido_em IS NULL
+    RETURNING x.tenant_id, x.fonte, x.id_externo, x.origem
+)
+INSERT INTO importacoes_bases AS b (tenant_id, fonte, id_externo, origem, nm)
+SELECT c.tenant_id, c.fonte, c.id_externo, c.origem - '_titulo', @nm::jsonb FROM c
+ON CONFLICT (tenant_id, fonte, id_externo) DO UPDATE
+    SET origem = (b.origem - '_pendente') || excluded.origem, nm = excluded.nm, atualizada_em = now();
+
+-- name: ListarConflitosImportacao :many
+-- O título é o do NM; apagada, o do ClickUp guardado no conflito.
+SELECT c.id, c.id_externo, c.tarefa_id, c.campos, c.detectado_em, count(*) OVER () AS total,
+    (t.id IS NULL OR l.apagado_em IS NOT NULL)::boolean AS apagada,
+    coalesce(CASE WHEN l.apagado_em IS NULL THEN t.descricao END, c.origem->>'_titulo', '')::text AS titulo
+FROM importacoes_conflitos c
+LEFT JOIN tarefas t ON t.tenant_id = c.tenant_id AND t.id = c.tarefa_id
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE c.tenant_id = @tenant_id AND c.resolvido_em IS NULL
+ORDER BY c.detectado_em DESC, c.id DESC
+LIMIT @limite;
+
+-- name: TextosDaTarefaNoNM :one
+-- O lado do NM do conflito, com nomes no lugar dos ids.
+SELECT t.descricao, t.descricao_rica, t.prioridade, t.prazo, t.prazo_com_hora, t.inicio, t.estimativa_min, t.pontos,
+    t.concluida_em, coalesce(s.nome, '')::text AS status, coalesce(tt.nome, '')::text AS tipo,
+    coalesce(l.nome, '')::text AS lista, coalesce(p.descricao, '')::text AS pai,
+    ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis,
+    ARRAY(SELECT u.nome FROM tarefas_observadores o JOIN usuarios u ON u.tenant_id = o.tenant_id AND u.id = o.usuario_id
+        WHERE o.tenant_id = t.tenant_id AND o.tarefa_id = t.id ORDER BY u.nome)::text[] AS observadores,
+    ARRAY(SELECT g.nome FROM tarefas_tags x JOIN tags_tarefa g ON g.tenant_id = x.tenant_id AND g.id = x.tag_id
+        WHERE x.tenant_id = t.tenant_id AND x.tarefa_id = t.id ORDER BY lower(g.nome))::text[] AS tags
+FROM tarefas t
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN tarefas p ON p.tenant_id = t.tenant_id AND p.id = t.tarefa_pai_id
+WHERE t.tenant_id = @tenant_id AND t.id = @id;
+
+-- name: NomesNoNM :many
+-- O nome de cada id citado no conflito: pessoa, tarefa, lista, tipo ou anexo do escritório.
+SELECT u.id, u.nome FROM usuarios u WHERE u.tenant_id = @tenant_id AND u.id = ANY(@ids::uuid[])
+UNION ALL SELECT t.id, t.descricao FROM tarefas t WHERE t.tenant_id = @tenant_id AND t.id = ANY(@ids::uuid[])
+UNION ALL SELECT l.id, l.nome FROM listas l WHERE l.tenant_id = @tenant_id AND l.id = ANY(@ids::uuid[])
+UNION ALL SELECT p.id, p.nome FROM tipos_tarefa p WHERE p.tenant_id = @tenant_id AND p.id = ANY(@ids::uuid[])
+UNION ALL SELECT a.id, a.nome FROM tarefas_anexos a WHERE a.tenant_id = @tenant_id AND a.id = ANY(@ids::uuid[]);
+
 -- name: ImportarComentario :one
 -- criado_em vem do ClickUp (a atividade fica na ordem de lá). Autor sem par: autor_id nulo e o texto já leva
--- "(do ClickUp: Nome)". Pai de outra tarefa falha na FK (23503).
+-- "(do ClickUp: Nome)". Pai de outra tarefa falha na FK (23503). O editado no NM não é regravado e o apagado não volta
+-- (sem linha) (spec 102, cenário 10).
 WITH mapa AS (
     SELECT id_interno FROM importacoes_mapa
     WHERE tenant_id = @tenant_id::uuid AND fonte = @fonte::text AND tipo = 'comentario'
         AND id_externo = @id_externo::text
 ), atualizado AS (
-    UPDATE tarefas_comentarios SET texto = @texto::text WHERE tenant_id = @tenant_id::uuid
+    UPDATE tarefas_comentarios SET texto = CASE WHEN editado_em IS NULL THEN @texto::text ELSE texto END
+    WHERE tenant_id = @tenant_id::uuid
         AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), novo AS (
     INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, criado_em)
     SELECT @tenant_id::uuid, @tarefa_id::uuid, sqlc.narg(pai_id)::uuid, sqlc.narg(autor_id)::uuid, @texto::text,
         @criado_em::timestamptz
-    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    WHERE NOT EXISTS (SELECT 1 FROM mapa)
     RETURNING id
 ), linha AS (
     SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo

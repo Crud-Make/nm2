@@ -30,6 +30,38 @@ func (q *Queries) AbertaDoAgentePorPrefixo(ctx context.Context, arg AbertaDoAgen
 	return column_1, err
 }
 
+const abrirConflitoImportacao = `-- name: AbrirConflitoImportacao :exec
+INSERT INTO importacoes_conflitos (tenant_id, importacao_id, fonte, id_externo, tarefa_id, campos, origem)
+VALUES ($1, $2, $3, $4, $5, $6, $7)
+ON CONFLICT (tenant_id, fonte, id_externo) WHERE resolvido_em IS NULL DO UPDATE
+    SET importacao_id = excluded.importacao_id, tarefa_id = excluded.tarefa_id, campos = excluded.campos,
+        origem = excluded.origem
+`
+
+type AbrirConflitoImportacaoParams struct {
+	TenantID     pgtype.UUID
+	ImportacaoID pgtype.UUID
+	Fonte        string
+	IDExterno    string
+	TarefaID     pgtype.UUID
+	Campos       []byte
+	Origem       []byte
+}
+
+// Um aberto por tarefa: o que já está aberto ganha os valores de agora e mantém desde quando.
+func (q *Queries) AbrirConflitoImportacao(ctx context.Context, arg AbrirConflitoImportacaoParams) error {
+	_, err := q.db.Exec(ctx, abrirConflitoImportacao,
+		arg.TenantID,
+		arg.ImportacaoID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.TarefaID,
+		arg.Campos,
+		arg.Origem,
+	)
+	return err
+}
+
 const acertarStatusPeloGrupo = `-- name: AcertarStatusPeloGrupo :execrows
 UPDATE tarefas t SET
     status        = CASE s.grupo WHEN 'nao_iniciado' THEN 'pendente' WHEN 'ativo' THEN 'em_andamento' ELSE 'concluida' END,
@@ -1600,6 +1632,28 @@ func (q *Queries) BuscarConexaoClickUp(ctx context.Context, tenantID pgtype.UUID
 	row := q.db.QueryRow(ctx, buscarConexaoClickUp, tenantID)
 	var i BuscarConexaoClickUpRow
 	err := row.Scan(&i.TokenFinal, &i.CadastradaEm, &i.CadastradaPor)
+	return i, err
+}
+
+const buscarConflitoImportacao = `-- name: BuscarConflitoImportacao :one
+SELECT id_externo, tarefa_id, resolvido_em FROM importacoes_conflitos WHERE tenant_id = $1 AND id = $2
+`
+
+type BuscarConflitoImportacaoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type BuscarConflitoImportacaoRow struct {
+	IDExterno   string
+	TarefaID    pgtype.UUID
+	ResolvidoEm pgtype.Timestamptz
+}
+
+func (q *Queries) BuscarConflitoImportacao(ctx context.Context, arg BuscarConflitoImportacaoParams) (BuscarConflitoImportacaoRow, error) {
+	row := q.db.QueryRow(ctx, buscarConflitoImportacao, arg.TenantID, arg.ID)
+	var i BuscarConflitoImportacaoRow
+	err := row.Scan(&i.IDExterno, &i.TarefaID, &i.ResolvidoEm)
 	return i, err
 }
 
@@ -6129,6 +6183,23 @@ func (q *Queries) ExpurgarEnviosFormulario(ctx context.Context, arg ExpurgarEnvi
 	return err
 }
 
+const fecharConflitoImportacao = `-- name: FecharConflitoImportacao :exec
+UPDATE importacoes_conflitos SET resolvido_em = now()
+WHERE tenant_id = $1 AND fonte = $2 AND id_externo = $3 AND resolvido_em IS NULL
+`
+
+type FecharConflitoImportacaoParams struct {
+	TenantID  pgtype.UUID
+	Fonte     string
+	IDExterno string
+}
+
+// Fecha sem pessoa: um dos lados voltou ao que era.
+func (q *Queries) FecharConflitoImportacao(ctx context.Context, arg FecharConflitoImportacaoParams) error {
+	_, err := q.db.Exec(ctx, fecharConflitoImportacao, arg.TenantID, arg.Fonte, arg.IDExterno)
+	return err
+}
+
 const fecharEspacoImportado = `-- name: FecharEspacoImportado :many
 UPDATE espacos SET privado = true, atualizado_em = now()
 WHERE espacos.tenant_id = $1 AND espacos.id = (SELECT m.id_interno FROM importacoes_mapa m
@@ -6517,6 +6588,32 @@ func (q *Queries) GestoresAtivos(ctx context.Context, tenantID pgtype.UUID) ([]G
 		return nil, err
 	}
 	return items, nil
+}
+
+const gravarBaseImportacao = `-- name: GravarBaseImportacao :exec
+INSERT INTO importacoes_bases (tenant_id, fonte, id_externo, origem, nm)
+VALUES ($1, $2, $3, $4, $5)
+ON CONFLICT (tenant_id, fonte, id_externo) DO UPDATE
+    SET origem = excluded.origem, nm = excluded.nm, atualizada_em = now()
+`
+
+type GravarBaseImportacaoParams struct {
+	TenantID  pgtype.UUID
+	Fonte     string
+	IDExterno string
+	Origem    []byte
+	Nm        []byte
+}
+
+func (q *Queries) GravarBaseImportacao(ctx context.Context, arg GravarBaseImportacaoParams) error {
+	_, err := q.db.Exec(ctx, gravarBaseImportacao,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IDExterno,
+		arg.Origem,
+		arg.Nm,
+	)
+	return err
 }
 
 const gravarChaveDaSprint = `-- name: GravarChaveDaSprint :exec
@@ -7208,14 +7305,15 @@ WITH mapa AS (
     WHERE tenant_id = $1::uuid AND fonte = $2::text AND tipo = 'comentario'
         AND id_externo = $3::text
 ), atualizado AS (
-    UPDATE tarefas_comentarios SET texto = $4::text WHERE tenant_id = $1::uuid
+    UPDATE tarefas_comentarios SET texto = CASE WHEN editado_em IS NULL THEN $4::text ELSE texto END
+    WHERE tenant_id = $1::uuid
         AND id = (SELECT id_interno FROM mapa)
     RETURNING id
 ), novo AS (
     INSERT INTO tarefas_comentarios (tenant_id, tarefa_id, pai_id, autor_id, texto, criado_em)
     SELECT $1::uuid, $5::uuid, $6::uuid, $7::uuid, $4::text,
         $8::timestamptz
-    WHERE NOT EXISTS (SELECT 1 FROM atualizado)
+    WHERE NOT EXISTS (SELECT 1 FROM mapa)
     RETURNING id
 ), linha AS (
     SELECT id, false AS criado FROM atualizado UNION ALL SELECT id, true FROM novo
@@ -7246,7 +7344,8 @@ type ImportarComentarioRow struct {
 }
 
 // criado_em vem do ClickUp (a atividade fica na ordem de lá). Autor sem par: autor_id nulo e o texto já leva
-// "(do ClickUp: Nome)". Pai de outra tarefa falha na FK (23503).
+// "(do ClickUp: Nome)". Pai de outra tarefa falha na FK (23503). O editado no NM não é regravado e o apagado não volta
+// (sem linha) (spec 102, cenário 10).
 func (q *Queries) ImportarComentario(ctx context.Context, arg ImportarComentarioParams) (ImportarComentarioRow, error) {
 	row := q.db.QueryRow(ctx, importarComentario,
 		arg.TenantID,
@@ -7800,7 +7899,7 @@ WITH tarefa AS (
         status_id      = excluded.status_id,
         status         = excluded.status,
         concluida_em   = CASE WHEN excluded.status = 'concluida'
-                              THEN coalesce(tarefas.concluida_em, excluded.concluida_em) END,
+                              THEN coalesce($9::timestamptz, tarefas.concluida_em, now()) END,
         concluida_por  = CASE WHEN excluded.status = 'concluida' THEN tarefas.concluida_por END,
         prioridade     = excluded.prioridade,
         responsavel_id = excluded.responsavel_id,
@@ -7858,7 +7957,7 @@ type ImportarTarefaRow struct {
 
 // A tarefa importada tem origem importacao e chave_origem = id do ClickUp: o UNIQUE (tenant_id, origem, chave_origem)
 // da 0075 faz o upsert, e o mapa é gravado junto (as ligações e os comentários buscam por ele). @status é o valor da
-// 045 do grupo do status_id; concluída mantém o concluida_em que já tinha. A ordem só entra na criação. criada_em é a
+// 045 do grupo do status_id; concluída sem data no ClickUp mantém o concluida_em que já tinha. A ordem só entra na criação. criada_em é a
 // do ClickUp; sem ela, agora na criação e a que já tinha ao atualizar (spec 102).
 func (q *Queries) ImportarTarefa(ctx context.Context, arg ImportarTarefaParams) (ImportarTarefaRow, error) {
 	row := q.db.QueryRow(ctx, importarTarefa,
@@ -8197,6 +8296,93 @@ func (q *Queries) ItensParaPurgar(ctx context.Context, arg ItensParaPurgarParams
 	for rows.Next() {
 		var i ItensParaPurgarRow
 		if err := rows.Scan(&i.TenantID, &i.Tipo, &i.ID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const ladosDasTarefas = `-- name: LadosDasTarefas :many
+SELECT m.id_externo, m.id_interno, m.atualizado_em AS importada_em, b.origem, b.nm,
+    (t.id IS NOT NULL AND l.apagado_em IS NULL)::boolean AS viva,
+    EXISTS (SELECT 1 FROM importacoes_conflitos c WHERE c.tenant_id = m.tenant_id AND c.fonte = m.fonte
+        AND c.id_externo = m.id_externo AND c.resolvido_em IS NULL)::boolean AS em_conflito,
+    ARRAY(SELECT DISTINCT h.campo FROM tarefas_historico h WHERE b.id_externo IS NULL AND h.tenant_id = m.tenant_id
+        AND h.tarefa_id = m.id_interno AND h.em > m.atualizado_em AND h.fonte <> 'sistema')::text[] AS editados,
+    jsonb_build_object(
+        'titulo', t.descricao, 'descricao', t.descricao_rica, 'status', t.status_id, 'prioridade', t.prioridade,
+        'responsaveis', (SELECT jsonb_agg(r.usuario_id ORDER BY r.usuario_id <> t.responsavel_id, r.usuario_id)
+            FROM tarefas_responsaveis r WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id),
+        'observadores', (SELECT jsonb_agg(o.usuario_id ORDER BY o.usuario_id)
+            FROM tarefas_observadores o WHERE o.tenant_id = t.tenant_id AND o.tarefa_id = t.id),
+        'prazo', CASE WHEN t.prazo IS NOT NULL
+            THEN jsonb_build_array(extract(epoch FROM t.prazo), t.prazo_com_hora) END,
+        'inicio', extract(epoch FROM t.inicio), 'estimativa', t.estimativa_min, 'pontos', t.pontos,
+        'tipo', jsonb_build_array(t.tipo, t.tipo_id), 'lista', t.lista_id, 'pai', t.tarefa_pai_id,
+        'tags', (SELECT jsonb_agg(g.tag_id ORDER BY g.tag_id)
+            FROM tarefas_tags g WHERE g.tenant_id = t.tenant_id AND g.tarefa_id = t.id),
+        'checklists', (SELECT jsonb_agg(jsonb_build_array(k.id, k.nome,
+                (SELECT jsonb_agg(jsonb_build_array(i.id, i.texto, i.feito_em IS NOT NULL, i.responsavel_id, i.pai_id)
+                    ORDER BY i.id)
+                 FROM checklist_itens i WHERE i.tenant_id = k.tenant_id AND i.checklist_id = k.id)) ORDER BY k.id)
+            FROM checklists k WHERE k.tenant_id = t.tenant_id AND k.tarefa_id = t.id),
+        'camposPersonalizados', (SELECT jsonb_agg(jsonb_build_array(v.campo_id, v.valor) ORDER BY v.campo_id)
+            FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id
+                AND EXISTS (SELECT 1 FROM importacoes_mapa mc WHERE mc.tenant_id = v.tenant_id AND mc.fonte = m.fonte
+                    AND mc.tipo = 'campo' AND mc.id_interno = v.campo_id)),
+        'concluidaEm', extract(epoch FROM t.concluida_em))::jsonb AS atual
+FROM importacoes_mapa m
+LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN importacoes_bases b ON b.tenant_id = m.tenant_id AND b.fonte = m.fonte AND b.id_externo = m.id_externo
+WHERE m.tenant_id = $1 AND m.fonte = $2 AND m.tipo = 'tarefa' AND m.id_externo = ANY($3::text[])
+`
+
+type LadosDasTarefasParams struct {
+	TenantID    pgtype.UUID
+	Fonte       string
+	IdsExternos []string
+}
+
+type LadosDasTarefasRow struct {
+	IDExterno   string
+	IDInterno   pgtype.UUID
+	ImportadaEm pgtype.Timestamptz
+	Origem      []byte
+	Nm          []byte
+	Viva        bool
+	EmConflito  bool
+	Editados    []string
+	Atual       []byte
+}
+
+// A base gravada (nula = importada antes da 0234) e o que está no NM agora, campo a campo com os nomes do contrato; o Go
+// resume cada valor. Datas em epoch, para não depender do fuso da conexão. editados = os campos que alguém mudou no NM
+// depois da importação, só para a que não tem base. Valor de campo só dos importados.
+func (q *Queries) LadosDasTarefas(ctx context.Context, arg LadosDasTarefasParams) ([]LadosDasTarefasRow, error) {
+	rows, err := q.db.Query(ctx, ladosDasTarefas, arg.TenantID, arg.Fonte, arg.IdsExternos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []LadosDasTarefasRow
+	for rows.Next() {
+		var i LadosDasTarefasRow
+		if err := rows.Scan(
+			&i.IDExterno,
+			&i.IDInterno,
+			&i.ImportadaEm,
+			&i.Origem,
+			&i.Nm,
+			&i.Viva,
+			&i.EmConflito,
+			&i.Editados,
+			&i.Atual,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -8587,6 +8773,64 @@ func (q *Queries) ListarCampos(ctx context.Context, arg ListarCamposParams) ([]L
 			&i.AtualizadoEm,
 			&i.Listas,
 			&i.Valores,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listarConflitosImportacao = `-- name: ListarConflitosImportacao :many
+SELECT c.id, c.id_externo, c.tarefa_id, c.campos, c.detectado_em, count(*) OVER () AS total,
+    (t.id IS NULL OR l.apagado_em IS NOT NULL)::boolean AS apagada,
+    coalesce(CASE WHEN l.apagado_em IS NULL THEN t.descricao END, c.origem->>'_titulo', '')::text AS titulo
+FROM importacoes_conflitos c
+LEFT JOIN tarefas t ON t.tenant_id = c.tenant_id AND t.id = c.tarefa_id
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE c.tenant_id = $1 AND c.resolvido_em IS NULL
+ORDER BY c.detectado_em DESC, c.id DESC
+LIMIT $2
+`
+
+type ListarConflitosImportacaoParams struct {
+	TenantID pgtype.UUID
+	Limite   int32
+}
+
+type ListarConflitosImportacaoRow struct {
+	ID          pgtype.UUID
+	IDExterno   string
+	TarefaID    pgtype.UUID
+	Campos      []byte
+	DetectadoEm pgtype.Timestamptz
+	Total       int64
+	Apagada     bool
+	Titulo      string
+}
+
+// O título é o do NM; apagada, o do ClickUp guardado no conflito.
+func (q *Queries) ListarConflitosImportacao(ctx context.Context, arg ListarConflitosImportacaoParams) ([]ListarConflitosImportacaoRow, error) {
+	rows, err := q.db.Query(ctx, listarConflitosImportacao, arg.TenantID, arg.Limite)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListarConflitosImportacaoRow
+	for rows.Next() {
+		var i ListarConflitosImportacaoRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.IDExterno,
+			&i.TarefaID,
+			&i.Campos,
+			&i.DetectadoEm,
+			&i.Total,
+			&i.Apagada,
+			&i.Titulo,
 		); err != nil {
 			return nil, err
 		}
@@ -9936,6 +10180,31 @@ func (q *Queries) MarcarEscalada(ctx context.Context, hoje pgtype.Date) ([]Marca
 	return items, nil
 }
 
+const marcarTarefasLidas = `-- name: MarcarTarefasLidas :exec
+UPDATE importacoes_mapa SET importacao_id = $1
+WHERE tenant_id = $2 AND fonte = $3 AND tipo = 'tarefa' AND id_externo = ANY($4::text[])
+  AND importacao_id IS DISTINCT FROM $1
+`
+
+type MarcarTarefasLidasParams struct {
+	ImportacaoID pgtype.UUID
+	TenantID     pgtype.UUID
+	Fonte        string
+	IdsExternos  []string
+}
+
+// As tarefas lidas por esta importação são dela (a fase do tempo procura por importacao_id), mesmo as que não mudaram;
+// atualizado_em segue o da última gravação.
+func (q *Queries) MarcarTarefasLidas(ctx context.Context, arg MarcarTarefasLidasParams) error {
+	_, err := q.db.Exec(ctx, marcarTarefasLidas,
+		arg.ImportacaoID,
+		arg.TenantID,
+		arg.Fonte,
+		arg.IdsExternos,
+	)
+	return err
+}
+
 const metaPastaPorChave = `-- name: MetaPastaPorChave :one
 SELECT tenant_id, id, nome, ordem, chave_idempotencia, criado_em FROM metas_pastas WHERE tenant_id = $1 AND chave_idempotencia = $2
 `
@@ -10339,6 +10608,45 @@ func (q *Queries) NomesImportados(ctx context.Context, arg NomesImportadosParams
 	for rows.Next() {
 		var i NomesImportadosRow
 		if err := rows.Scan(&i.IDExterno, &i.Nome); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nomesNoNM = `-- name: NomesNoNM :many
+SELECT u.id, u.nome FROM usuarios u WHERE u.tenant_id = $1 AND u.id = ANY($2::uuid[])
+UNION ALL SELECT t.id, t.descricao FROM tarefas t WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[])
+UNION ALL SELECT l.id, l.nome FROM listas l WHERE l.tenant_id = $1 AND l.id = ANY($2::uuid[])
+UNION ALL SELECT p.id, p.nome FROM tipos_tarefa p WHERE p.tenant_id = $1 AND p.id = ANY($2::uuid[])
+UNION ALL SELECT a.id, a.nome FROM tarefas_anexos a WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])
+`
+
+type NomesNoNMParams struct {
+	TenantID pgtype.UUID
+	Ids      []pgtype.UUID
+}
+
+type NomesNoNMRow struct {
+	ID   pgtype.UUID
+	Nome string
+}
+
+// O nome de cada id citado no conflito: pessoa, tarefa, lista, tipo ou anexo do escritório.
+func (q *Queries) NomesNoNM(ctx context.Context, arg NomesNoNMParams) ([]NomesNoNMRow, error) {
+	rows, err := q.db.Query(ctx, nomesNoNM, arg.TenantID, arg.Ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []NomesNoNMRow
+	for rows.Next() {
+		var i NomesNoNMRow
+		if err := rows.Scan(&i.ID, &i.Nome); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -11170,6 +11478,36 @@ func (q *Queries) ResolverComentario(ctx context.Context, arg ResolverComentario
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const resolverConflitoImportacao = `-- name: ResolverConflitoImportacao :exec
+WITH c AS (
+    UPDATE importacoes_conflitos x SET resolvido_em = now(), resolvido_por = $2::uuid
+    WHERE x.tenant_id = $3 AND x.id = $4 AND x.resolvido_em IS NULL
+    RETURNING x.tenant_id, x.fonte, x.id_externo, x.origem
+)
+INSERT INTO importacoes_bases AS b (tenant_id, fonte, id_externo, origem, nm)
+SELECT c.tenant_id, c.fonte, c.id_externo, c.origem - '_titulo', $1::jsonb FROM c
+ON CONFLICT (tenant_id, fonte, id_externo) DO UPDATE
+    SET origem = (b.origem - '_pendente') || excluded.origem, nm = excluded.nm, atualizada_em = now()
+`
+
+type ResolverConflitoImportacaoParams struct {
+	Nm           []byte
+	ResolvidoPor pgtype.UUID
+	TenantID     pgtype.UUID
+	ID           pgtype.UUID
+}
+
+// Fecha e grava os dois lados como a nova base; as ligações já feitas (_ligadas) ficam. Já resolvido não faz nada.
+func (q *Queries) ResolverConflitoImportacao(ctx context.Context, arg ResolverConflitoImportacaoParams) error {
+	_, err := q.db.Exec(ctx, resolverConflitoImportacao,
+		arg.Nm,
+		arg.ResolvidoPor,
+		arg.TenantID,
+		arg.ID,
+	)
+	return err
 }
 
 const responsaveisDasTarefas = `-- name: ResponsaveisDasTarefas :many
@@ -12369,6 +12707,50 @@ func (q *Queries) TarefasDoMapaNosEspacos(ctx context.Context, arg TarefasDoMapa
 	return items, nil
 }
 
+const tarefasDoMapaVivas = `-- name: TarefasDoMapaVivas :many
+
+SELECT m.id_externo, m.id_interno, (t.id IS NOT NULL AND l.apagado_em IS NULL)::boolean AS viva
+FROM importacoes_mapa m
+LEFT JOIN tarefas t ON t.tenant_id = m.tenant_id AND t.id = m.id_interno
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+WHERE m.tenant_id = $1 AND m.fonte = $2 AND m.tipo = 'tarefa' AND m.id_externo = ANY($3::text[])
+`
+
+type TarefasDoMapaVivasParams struct {
+	TenantID    pgtype.UUID
+	Fonte       string
+	IdsExternos []string
+}
+
+type TarefasDoMapaVivasRow struct {
+	IDExterno string
+	IDInterno pgtype.UUID
+	Viva      bool
+}
+
+// Conflito da importação (spec 102, cenário 10). A tarefa apagada no NM segue no mapa: viva = existe e a lista dela não
+// está na lixeira.
+// Como a MapaDosExternos de tarefa, dizendo quais ainda estão no NM.
+func (q *Queries) TarefasDoMapaVivas(ctx context.Context, arg TarefasDoMapaVivasParams) ([]TarefasDoMapaVivasRow, error) {
+	rows, err := q.db.Query(ctx, tarefasDoMapaVivas, arg.TenantID, arg.Fonte, arg.IdsExternos)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasDoMapaVivasRow
+	for rows.Next() {
+		var i TarefasDoMapaVivasRow
+		if err := rows.Scan(&i.IDExterno, &i.IDInterno, &i.Viva); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasDoPainel = `-- name: TarefasDoPainel :many
 
 SELECT id, descricao, prazo, status, responsavel_id, concluida_em
@@ -12587,6 +12969,73 @@ func (q *Queries) TempoPorPessoa(ctx context.Context, arg TempoPorPessoaParams) 
 		return nil, err
 	}
 	return items, nil
+}
+
+const textosDaTarefaNoNM = `-- name: TextosDaTarefaNoNM :one
+SELECT t.descricao, t.descricao_rica, t.prioridade, t.prazo, t.prazo_com_hora, t.inicio, t.estimativa_min, t.pontos,
+    t.concluida_em, coalesce(s.nome, '')::text AS status, coalesce(tt.nome, '')::text AS tipo,
+    coalesce(l.nome, '')::text AS lista, coalesce(p.descricao, '')::text AS pai,
+    ARRAY(SELECT u.nome FROM tarefas_responsaveis r JOIN usuarios u ON u.tenant_id = r.tenant_id AND u.id = r.usuario_id
+        WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id ORDER BY u.nome)::text[] AS responsaveis,
+    ARRAY(SELECT u.nome FROM tarefas_observadores o JOIN usuarios u ON u.tenant_id = o.tenant_id AND u.id = o.usuario_id
+        WHERE o.tenant_id = t.tenant_id AND o.tarefa_id = t.id ORDER BY u.nome)::text[] AS observadores,
+    ARRAY(SELECT g.nome FROM tarefas_tags x JOIN tags_tarefa g ON g.tenant_id = x.tenant_id AND g.id = x.tag_id
+        WHERE x.tenant_id = t.tenant_id AND x.tarefa_id = t.id ORDER BY lower(g.nome))::text[] AS tags
+FROM tarefas t
+LEFT JOIN status_tarefa s ON s.tenant_id = t.tenant_id AND s.id = t.status_id
+LEFT JOIN tipos_tarefa tt ON tt.tenant_id = t.tenant_id AND tt.id = t.tipo_id
+LEFT JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+LEFT JOIN tarefas p ON p.tenant_id = t.tenant_id AND p.id = t.tarefa_pai_id
+WHERE t.tenant_id = $1 AND t.id = $2
+`
+
+type TextosDaTarefaNoNMParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
+}
+
+type TextosDaTarefaNoNMRow struct {
+	Descricao     string
+	DescricaoRica []byte
+	Prioridade    string
+	Prazo         pgtype.Timestamptz
+	PrazoComHora  bool
+	Inicio        pgtype.Timestamptz
+	EstimativaMin pgtype.Int4
+	Pontos        pgtype.Int4
+	ConcluidaEm   pgtype.Timestamptz
+	Status        string
+	Tipo          string
+	Lista         string
+	Pai           string
+	Responsaveis  []string
+	Observadores  []string
+	Tags          []string
+}
+
+// O lado do NM do conflito, com nomes no lugar dos ids.
+func (q *Queries) TextosDaTarefaNoNM(ctx context.Context, arg TextosDaTarefaNoNMParams) (TextosDaTarefaNoNMRow, error) {
+	row := q.db.QueryRow(ctx, textosDaTarefaNoNM, arg.TenantID, arg.ID)
+	var i TextosDaTarefaNoNMRow
+	err := row.Scan(
+		&i.Descricao,
+		&i.DescricaoRica,
+		&i.Prioridade,
+		&i.Prazo,
+		&i.PrazoComHora,
+		&i.Inicio,
+		&i.EstimativaMin,
+		&i.Pontos,
+		&i.ConcluidaEm,
+		&i.Status,
+		&i.Tipo,
+		&i.Lista,
+		&i.Pai,
+		&i.Responsaveis,
+		&i.Observadores,
+		&i.Tags,
+	)
+	return i, err
 }
 
 const tirarCampoDaLista = `-- name: TirarCampoDaLista :execrows

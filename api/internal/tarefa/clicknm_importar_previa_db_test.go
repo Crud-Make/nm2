@@ -1,6 +1,7 @@
 package tarefa
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/Crud-Make/nm2/api/internal/tarefa/clickup"
@@ -186,5 +187,53 @@ func TestContagemApareceComoPrevia(t *testing.T) {
 	im, err := buscarImportacao(t.Context(), it.pool, it.e.tenant, it.id)
 	if err != nil || im.Estado != "rodando" || im.Progresso.Fase != fasePrevia {
 		t.Fatalf("no meio da contagem = %s/%s, %v; quer rodando/previa", im.Estado, im.Progresso.Fase, err)
+	}
+}
+
+// Com a equipe editando no NM a prévia diz o que a gravação faz: a mudada nos dois lados é pendente e fica como está, a
+// mudada só no NM ou apagada nele não muda, e só a mudada só no ClickUp é atualizada.
+func TestPreviaBateComAGravacaoComMudancaNosDoisLados(t *testing.T) {
+	it := mudancaTeste{}.importar(t)
+	it.s.Trocar("tasks_9101_0.json", `"name":"Petição inicial — Silva"`, `"name":"Petição revista"`)
+	it.editarNoNM(t, "t1", "Do NM")
+	it.editarNoNM(t, "t2", "Só do NM")
+	it.s.Trocar("tasks_9101_0.json", `"name":"Calcular custas"`, `"name":"Custas pagas"`)
+	it.s.Trocar("tasks_9102_0.json", `"name":"Triagem de novo contato"`, `"name":"Triagem feita"`)
+	it.executar(t, `DELETE FROM tarefas WHERE tenant_id = $1 AND chave_origem IN ('t3', 't4')`)
+	it.s.Trocar("comments_t1.json", `{"comments":[`, comentarioNovo)
+	it.retomarImportacao(t, true)
+	antes, hist := it.estruturaNoBanco(t), it.historico(t)
+	p := it.rodarPrevia(t)
+	conferirItem(t, p, itemDaPrevia{Tipo: tipoMapaTarefa, SemMudanca: 2, Pendentes: 2})
+	conferirItem(t, p, itemDaPrevia{Tipo: tipoSubtarefa, AAtualizar: 1})
+	conferirItem(t, p, itemDaPrevia{Tipo: "comentario", Novos: 1, SemMudanca: 2})
+	if cs := it.conflitos(t); len(cs) != 2 || cs["t1"].campo(campoTitulo) == nil || cs["t4"].campo(campoTitulo) == nil {
+		t.Fatalf("conflitos da prévia = %+v, quer t1 e t4", cs)
+	}
+	if it.estruturaNoBanco(t) != antes || it.historico(t) != hist || it.nomeDa(t, "t1a") != "Calcular custas" {
+		t.Fatal("a prévia gravou em tarefa")
+	}
+	_, r := it.rodarConfirmada(t)
+	depois := antes
+	depois[8]++ // o comentário novo
+	if n := r.Contagens["tarefa"]; n == nil || n.Atualizados != 1 || n.Importados != 0 || it.estruturaNoBanco(t) != depois || len(it.conflitos(t)) != 2 {
+		t.Fatalf("gravação: tarefas %+v, estrutura %v (antes %v), conflitos %+v; quer uma atualizada", n, it.estruturaNoBanco(t), antes, it.conflitos(t))
+	}
+	if it.nomeDa(t, "t1") != "Do NM" || it.nomeDa(t, "t2") != "Só do NM" || it.nomeDa(t, "t1a") != "Custas pagas" {
+		t.Fatal("a gravação não fez o que a prévia disse")
+	}
+}
+
+// O conflito que cita tarefa privada não diz o nome dela nem a guarda como pendência.
+func TestConflitoNaoDizONomeDaBloqueada(t *testing.T) {
+	it := mudancaTeste{}.importar(t)
+	it.executar(t, `UPDATE tarefas_campos_valores SET valor = '"111"' WHERE tenant_id = $1 AND valor = '"0001234-56.2026.8.26.0100"'`)
+	it.executar(t, `DELETE FROM tarefas_campos_valores v USING campos c WHERE v.tenant_id = $1 AND c.tenant_id = v.tenant_id AND c.id = v.campo_id AND c.tipo = 'relacao'`)
+	it.s.Trocar("tasks_9101_0.json", `"value":"0001234-56.2026.8.26.0100"`, `"value":"999"`)
+	it.s.Privar(clickup.TipoTarefa, "t3")
+	it.completa(t)
+	c := it.conflitos(t)["t1"].campo(campoPersonaliz)
+	if c == nil || !strings.Contains(c.NoClickUp, "1 "+foraDoNM) || strings.Contains(c.NoClickUp+c.NoNM, nomeT3) {
+		t.Fatalf("conflito = %+v; quer a tarefa privada como fora do NM", c)
 	}
 }

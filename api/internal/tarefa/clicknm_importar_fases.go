@@ -107,6 +107,8 @@ type execucao struct {
 	limparBloqueios bool
 	// conferido é o que o ClickUp já respondeu sobre privacidade nesta execução.
 	conferido conferenciaClickUp
+	// citadas são as tarefas liberadas que as em conflito da página citam (conferirConflitos).
+	citadas []string
 	// metas são os goals do workspace (soltos e das pastas), lidos uma vez por rodada na fase de metas.
 	metas *metasDoClickUp
 }

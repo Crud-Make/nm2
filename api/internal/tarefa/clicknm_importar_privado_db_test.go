@@ -158,9 +158,10 @@ func (it *importacaoTeste) rodarConfirmada(t *testing.T) (l linhaImportacao, r r
 // Sem resposta clara não entra, fica pendente na prévia e segura o marco.
 func TestNaoVerificadoFicaDeFora(t *testing.T) {
 	for nome, negar := range map[string]func(s *clickupteste.Servidor, tipo, id string){
-		"403":       func(s *clickupteste.Servidor, tipo, id string) { s.RecusarAcesso(tipo, id, http.StatusForbidden) },
-		"404":       func(s *clickupteste.Servidor, tipo, id string) { s.RecusarAcesso(tipo, id, http.StatusNotFound) },
-		"sem campo": func(s *clickupteste.Servidor, tipo, id string) { s.SemCampoPrivado(tipo, id) },
+		"403":                   func(s *clickupteste.Servidor, tipo, id string) { s.RecusarAcesso(tipo, id, http.StatusForbidden) },
+		"404":                   func(s *clickupteste.Servidor, tipo, id string) { s.RecusarAcesso(tipo, id, http.StatusNotFound) },
+		"sem campo":             func(s *clickupteste.Servidor, tipo, id string) { s.SemCampoPrivado(tipo, id) },
+		"só o efetivo, privado": func(s *clickupteste.Servidor, tipo, id string) { s.SoEfetivo(tipo, id, true) },
 	} {
 		t.Run(nome, func(t *testing.T) {
 			it := novaImportacaoTeste(t)
@@ -296,6 +297,7 @@ func TestParentPrivateNaoBloqueia(t *testing.T) {
 	it.s.SoODeCimaPrivado(clickup.TipoPasta, clickupteste.PastaID)
 	it.s.SoODeCimaPrivado(clickup.TipoLista, clickupteste.ListaID)
 	it.s.SoODeCimaPrivado(clickup.TipoTarefa, "t1")
+	it.s.SoEfetivo(clickup.TipoTarefa, "t2", false) // sem o private, mas o efetivo diz que ninguém acima é
 	it.rodarAteOFim(t)
 	it.conferirBloqueios(t)
 	if n := len(it.tarefasNoNM(t)); n != 5 {
