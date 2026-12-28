@@ -3,10 +3,11 @@ import type { Minuta } from "../api/minuta";
 type Fonte = NonNullable<Minuta["fontes"]>[number];
 
 // páginas que a redação citou (decisão 022): título com link e o trecho usado
+// aberta de início: a OpenAI exige o link da fonte à vista (decisão 038)
 export function FontesDaWeb({ fontes }: { fontes: Fonte[] }) {
   if (fontes.length === 0) return null;
   return (
-    <details className="text-xs">
+    <details open className="text-xs">
       <summary className="cursor-pointer text-muted-foreground tabular-nums">
         Fontes da web ({fontes.length})
       </summary>
@@ -20,9 +21,9 @@ export function FontesDaWeb({ fontes }: { fontes: Fonte[] }) {
               rel="noopener noreferrer"
               className="inline-block max-w-full truncate rounded-md border border-quente/40 bg-quente-suave px-2 py-0.5 font-medium text-quente-texto hover:underline"
             >
-              {f.titulo}
+              {f.titulo || f.url}
             </a>
-            {f.trecho !== undefined && <p className="mt-0.5 text-muted-foreground">“{f.trecho}”</p>}
+            {f.trecho && <p className="mt-0.5 text-muted-foreground">“{f.trecho}”</p>}
           </li>
         ))}
       </ul>

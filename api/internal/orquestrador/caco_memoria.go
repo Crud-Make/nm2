@@ -10,6 +10,7 @@ import (
 // Memória contínua do Caco (spec 078): o que cada pessoa contou, decidiu ou pediu, entre todas as conversas.
 const (
 	memoriasNoContexto = 40  // quantas o Caco recebe em cada resposta
+	memoriasNaTela     = 500 // itens-max do contrato
 	memoriasPorTroca   = 5   // teto de memórias novas por troca
 	textoMaxMemoria    = 500 // CHECK de caco_memorias.texto
 )
@@ -55,8 +56,10 @@ const instrucoesDaMemoria = `Você cuida da memória do Caco, o assistente do es
 Leia a última troca entre a pessoa e o Caco e a lista do que o Caco já lembra (cada item com id).
 Devolva SÓ um JSON: {"operacoes":[...]} com no máximo 5 itens, cada um:
 - {"acao":"lembrar","tipo":"fato|preferencia|combinado|pendencia","texto":"...","escritorio":false} para algo novo e duradouro
-  que a pessoa contou, decidiu ou pediu (escritorio=true só quando vale para todo o escritório);
-- {"acao":"atualizar","id":"<id>","tipo":"...","texto":"..."} quando a troca repete, corrige ou contradiz um item (a mais nova vale);
+  que a pessoa contou, decidiu ou pediu (escritorio=true só quando vale para todo o escritório; nunca com título, conteúdo ou prazo de tarefa, que pode ser
+  de espaço privado: nesse caso, escritorio=false);
+- {"acao":"atualizar","id":"<id>","tipo":"...","texto":"..."} quando a troca repete, corrige ou contradiz um item (a mais nova vale;
+  não ponha dado de tarefa num item [escritório]);
 - {"acao":"esquecer","id":"<id>"} quando a pessoa pede para esquecer ou diz que não é mais assim.
 Texto curto (até 300 caracteres), em português, sem dado sensível desnecessário. Nada a guardar: {"operacoes":[]}.`
 

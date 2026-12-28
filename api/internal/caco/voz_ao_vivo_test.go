@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -57,6 +58,18 @@ func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	}
 	if _, err := vozFalsa(&instr).Executar(t.Context(), quem, "apagar_tudo", nil); !errors.Is(err, ErrFerramentaDesconhecida) {
 		t.Errorf("ferramenta de escrita aceita: %v", err)
+	}
+}
+
+// A sessão abre com as memórias que quem fala vê: sem o papel, o gestor leria como ninguém.
+func TestVozAoVivo_SessaoLeMemoriasComOPapel(t *testing.T) {
+	var instr string
+	var leu Alvo
+	v := vozFalsa(&instr)
+	v.Memorias = func(_ context.Context, a Alvo) ([]string, error) { leu = a; return nil, nil }
+	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Gestor}
+	if _, err := v.AbrirSessao(t.Context(), quem); err != nil || leu.Papel != quem.Papel || leu.Responsavel != quem.UsuarioID {
+		t.Fatalf("memórias lidas como %+v, %v", leu, err)
 	}
 }
 
@@ -127,5 +140,20 @@ func TestVozAoVivo_PortaoDeNivelESuspensao(t *testing.T) {
 	v.Portao = func(context.Context, pgtype.UUID) *equipe.Portao { return &equipe.Portao{Teto: 4, Suspenso: true} }
 	if _, err := v.Executar(t.Context(), quem, "ler", nil); err != nil || rodou {
 		t.Fatalf("leitura rodou com o Caco suspenso: %v", err)
+	}
+}
+
+// A situação do escritório por voz é lida com o acesso de quem fala; a rodada, sem Papel, com o de ninguém.
+func TestVozAoVivo_SituacaoLeComoQuemFala(t *testing.T) {
+	var instr string
+	var leu sessao.Identidade
+	v := vozFalsa(&instr)
+	v.Situacao = func(_ context.Context, a Alvo) (string, error) { leu = a.Leitor(); return "", nil }
+	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Atendente}
+	if _, err := v.Executar(t.Context(), quem, "situacao_do_escritorio", nil); err != nil || !reflect.DeepEqual(leu, quem) {
+		t.Fatalf("leu como %+v %v, quero %+v", leu, err, quem)
+	}
+	if r := (Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}).Leitor(); !reflect.DeepEqual(r, sessao.Identidade{TenantID: quem.TenantID}) {
+		t.Fatalf("a rodada lê como %+v, quero ninguém", r)
 	}
 }

@@ -24,7 +24,7 @@ import (
 
 const origemPrint = "print"
 
-// envioPrint: PNG ou JPEG até 5 MB (o teto da imagem na Messages API, ia.ImagemAceita).
+// envioPrint: PNG ou JPEG até 5 MB, dentro do que ia.ImagemAceita deixa passar.
 var envioPrint = envioArquivo{maximo: 5 << 20, aceitos: []string{mimePNG, mimeJPEG}, rotulo: "PNG ou JPEG"}
 
 const (

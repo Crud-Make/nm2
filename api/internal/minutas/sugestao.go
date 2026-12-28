@@ -81,7 +81,7 @@ func (m *Modulo) Sugerir(ctx context.Context, q Quem, id pgtype.UUID, trecho, ac
 		pedido.Modelo, pedido.MaxTokens = ia.ModeloRapido, maxTokensContinuar
 		pedido.Mensagens[0].Texto = "Minuta: " + titulo + "\n\n" + pedido.Mensagens[0].Texto
 	}
-	// Chamada externa fora de transação; o ia.Anthropic põe o prazo.
+	// Chamada externa fora de transação; o ia.OpenAI põe o prazo.
 	r, err := m.modelo.Conversar(ctx, pedido)
 	m.gastarIA(ctx, tenant, r.Uso)
 	for _, e := range motivosIA {

@@ -14,8 +14,8 @@ import (
 // rodadaPermitidas deixa folga no timeout de 15 min do job (jobs.go); o que não coube entra na rodada seguinte.
 const rodadaPermitidas = 10 * time.Minute
 
-// importarPermitidas percorre só as pastas permitidas, com subpastas, no lugar do Drive inteiro (spec 089, item 4).
-// A chave arquivo_id + modifiedTime pula o já tratado, então cada rodada só baixa o novo ou alterado; o cursor não anda.
+// importarPermitidas percorre só as pastas permitidas, com subpastas (spec 089, item 4).
+// A chave arquivo_id + modifiedTime pula o já tratado, então cada rodada só baixa o novo ou alterado.
 // Pasta que sumiu ou deixou de ser compartilhada é logada e pulada, sem parar as outras.
 func (m *Modulo) importarPermitidas(ctx context.Context, quem sessao.Identidade, p *gdrive.Pasta, pastas []PastaPermitida) error {
 	ctx, cancel := context.WithTimeout(ctx, rodadaPermitidas)

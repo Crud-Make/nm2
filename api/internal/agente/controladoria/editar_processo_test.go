@@ -14,7 +14,7 @@ func (f *portaFalsa) EditarCampo(context.Context, sessao.Identidade, pgtype.UUID
 	return "editado", nil
 }
 
-func (f *portaFalsa) BuscarAcervo(context.Context, pgtype.UUID, pgtype.UUID, string) ([]FonteAcervo, error) {
+func (f *portaFalsa) BuscarAcervo(context.Context, sessao.Identidade, pgtype.UUID, string) ([]FonteAcervo, error) {
 	return []FonteAcervo{{ID: "f"}}, nil
 }
 

@@ -12,7 +12,7 @@ import (
 )
 
 // detalharTarefas põe prioridade, cliente, CNJ do processo e área nas tarefas do painel (spec 072, cenários 5 e 6),
-// numa consulta só, filtrada pelo tenant.
+// numa consulta só, filtrada pelo tenant; a oculta para quem lê fica sem nada disso.
 func detalharTarefas(ctx context.Context, b Banco, tenant pgtype.UUID, p *Juridico, r tarefa.ResumoDoPainel) error {
 	ids := idsDasTarefas(r)
 	if len(ids) == 0 {
@@ -45,11 +45,10 @@ func aplicarDetalhes(t *TarefaDoPainel, d db.DetalhesDasTarefasRow) {
 
 func idsDasTarefas(r tarefa.ResumoDoPainel) []pgtype.UUID {
 	ids := make([]pgtype.UUID, 0, len(r.MinhasPendentes)+len(r.Lista))
-	for _, t := range r.MinhasPendentes {
-		ids = append(ids, t.ID)
-	}
-	for _, t := range r.Lista {
-		ids = append(ids, t.ID)
+	for _, t := range slices.Concat(r.MinhasPendentes, r.Lista) {
+		if !t.Oculta {
+			ids = append(ids, t.ID)
+		}
 	}
 	return ids
 }

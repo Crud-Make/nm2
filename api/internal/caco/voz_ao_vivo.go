@@ -116,7 +116,7 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
 		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. " + v.regraDeEscrita() +
 		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n")
-	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID})
+	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel})
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
 	}
@@ -197,7 +197,7 @@ func (v VozAoVivo) nivel(nome string) int {
 }
 
 func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {
-	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}
+	a := Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel}
 	switch nome {
 	case "buscar_acervo":
 		p, _ := args["pergunta"].(string)

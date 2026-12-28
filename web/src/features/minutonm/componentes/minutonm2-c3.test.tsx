@@ -307,6 +307,14 @@ describe("Veio de: legislação e fontes da web", () => {
     expect(screen.queryByText(/Pesquisa web indisponível/)).toBeNull();
   });
 
+  it("fonte sem trecho nem título continua um link, sem aspas vazias (spec 101)", () => {
+    const url = "https://www.exemplo.com.br/tj";
+    montar(<SobreAGeracao minuta={minuta({ fontes: [{ url, titulo: "", trecho: "" }] })} />);
+    const link = screen.getByRole("link", { name: url });
+    expect(link.getAttribute("href")).toBe(url);
+    expect(link.closest("li")?.textContent).toBe(url);
+  });
+
   it("avisa quando a pesquisa web não rodou, no editor e na lista", () => {
     const semWeb = minuta({ pesquisaWeb: true, pesquisaWebIndisponivel: true });
     montar(

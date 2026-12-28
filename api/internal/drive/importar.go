@@ -19,7 +19,6 @@ import (
 )
 
 const (
-	porRodada      = 200 // arquivos por escritório a cada 5 min; o cursor segue na próxima rodada
 	nomeMaximo     = 120
 	erroReconectar = "reconectar"
 	fundoDaPasta   = 8 // pastas acima disso não entram no caminho
@@ -55,9 +54,15 @@ func (m *Modulo) Importar(ctx context.Context) error {
 	return nil
 }
 
-// importar trata os arquivos em ordem de modificação e avança o cursor a cada um; erro de rede para a rodada no
-// arquivo que falhou, para a próxima recomeçar dele.
+// importar percorre as pastas permitidas; sem nenhuma, não importa nada: o Drive inteiro traria material restrito.
 func (m *Modulo) importar(ctx context.Context, tenantID pgtype.UUID) error {
+	permitidas, err := m.VerPastas(ctx, tenantID)
+	if err != nil {
+		return err
+	}
+	if len(permitidas.Pastas) == 0 {
+		return nil
+	}
 	q := db.New(m.pool)
 	conta, err := q.LerConta(ctx, tenantID)
 	if err != nil {
@@ -76,27 +81,7 @@ func (m *Modulo) importar(ctx context.Context, tenantID pgtype.UUID) error {
 		return err
 	}
 	quem := sessao.Identidade{TenantID: tenantID, UsuarioID: admin}
-	permitidas, err := m.VerPastas(ctx, tenantID)
-	if err != nil {
-		return err
-	}
-	if len(permitidas.Pastas) > 0 {
-		return m.importarPermitidas(ctx, quem, p, permitidas.Pastas)
-	}
-	arquivos, err := p.Alterados(ctx, conta.Cursor.Time, porRodada)
-	if err != nil {
-		return err
-	}
-	caminhos := caminhos{pasta: p, nomes: map[string]pasta{}}
-	for _, a := range arquivos {
-		if err := m.tratar(ctx, quem, a, &caminhos); err != nil {
-			return err
-		}
-		if err := q.AvancarCursor(ctx, db.AvancarCursorParams{TenantID: tenantID, Cursor: pgtype.Timestamptz{Time: a.ModificadoEm, Valid: true}}); err != nil {
-			return fmt.Errorf("avançar cursor do drive: %w", err)
-		}
-	}
-	return nil
+	return m.importarPermitidas(ctx, quem, p, permitidas.Pastas)
 }
 
 // tratar importa um arquivo: a mesma versão já tratada é pulada; a nova arquiva a fonte anterior e envia de novo.
@@ -149,7 +134,7 @@ func (m *Modulo) importarUm(ctx context.Context, quem sessao.Identidade, a gdriv
 		}
 	}
 	pastas := c.de(ctx, a)
-	f, err := m.base.Enviar(ctx, quem, nomeDaFonte(pastas, a.Nome), a.Nome, dados)
+	f, err := m.base.EnviarVersao(ctx, quem, anterior, nomeDaFonte(pastas, a.Nome), a.Nome, dados)
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return pular("recusado pela base: " + motivo)
 	}

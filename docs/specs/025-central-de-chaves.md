@@ -33,6 +33,18 @@ Hoje a chave só entra pelo `.env` da VPS, por ssh, e a API precisa reiniciar. S
    `conhecimento_sem_chave`) leva o dono para "Chaves".
 9. **Dado** um usuário que não é dono da plataforma (inclusive admin de escritório), **então** a rota dá 404 e o menu não mostra "Chaves".
 10. **Dado** qualquer troca, **então** o log registra quem trocou, qual provedor e quando, nunca a chave.
+11. **Dado** a conta da OpenAI sem crédito ou no teto de gasto (correção do 503, 27/12/2026), **quando** uma chamada real volta com
+    esse código, **então** a tela mostra `sem_credito`, não "configurada"; a próxima chamada com 200 limpa.
+12. **Dado** a troca da chave `openai`, **quando** o servidor testa, **então** gera um embedding mínimo e uma resposta mínima, as
+    funções que o sistema usa; a do MinutoNM, só a resposta mínima. Não lista modelos (muda o cenário 2): essa rota pede uma
+    permissão que o sistema não usa e recusava chave restrita válida. Sem crédito, 422 "a conta do provedor está sem crédito" e nada é gravado.
+13. **Dado** o Caco sem resposta porque a chave falta, foi recusada ou está sem crédito, **então** a conversa diz a causa e a quem
+    pedir, em vez de "tente de novo em instantes".
+14. **Dado** uma chave válida que o provedor não deixa usar (28/12/2026), **quando** o servidor testa, **então** o 422 diz o motivo em vez de
+    "recusou a chave": falta permissão para conversar (Responses) ou para a base (Embeddings), projeto sem acesso ao modelo, ou acesso
+    bloqueado (IP ou região). O log leva a rota, o status e o código do provedor; nunca a chave nem a mensagem dele.
+15. **Dado** o teste que falhou (28/12/2026), **então** o title do 422 e do 503 termina com etapa, modelo, HTTP e código do provedor (sem code,
+    o type), ex.: "[etapa Embeddings, modelo text-embedding-3-small, HTTP 401, código invalid_api_key]"; nunca a chave nem a resposta bruta.
 
 ## Fora do escopo
 

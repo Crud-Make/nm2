@@ -37,6 +37,8 @@ type Portao struct {
 	Suspenso bool
 	Liberada string
 	Proposta *Acao
+	// Conferir, se o dono der, recusa a chamada antes de ela virar proposta (o alvo que quem pede não vê).
+	Conferir func(context.Context, ia.Chamada) (r ia.Resultado, recusada bool)
 	Modelo   ia.Modelo    // o aceite troca o modelo pelo Roteirizado
 	Anexo    *Anexo       // o documento anexado no pedido, já guardado; vai no roteiro da proposta
 	Cliente  string       // a pasta aberta na tela (pgtype.UUID em texto); vai no roteiro
@@ -111,6 +113,11 @@ func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado
 	if p.Proposta != nil {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
 		return ia.Resultado{Conteudo: "Já deixei uma proposta nesta resposta; uma por vez. Diga o que falta à pessoa.", Erro: true}, true
+	}
+	if p.Conferir != nil {
+		if r, recusada := p.Conferir(ctx, c); recusada {
+			return r, true
+		}
 	}
 	dados, _ := json.Marshal(Roteiro{Chamadas: append(append([]ia.Chamada(nil), p.feitas...), c), Anexo: p.Anexo, Cliente: p.Cliente}) // chamadas: não falha
 	p.Proposta = &Acao{Tipo: p.Dominio + SepNivel + f.Nome, Resumo: resumoDe(f, c.Entrada), Dados: dados}

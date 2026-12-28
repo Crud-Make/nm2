@@ -30,16 +30,20 @@ type FonteAcervo struct {
 	Trecho     string  `json:"trecho"`
 }
 
-// Busca por nome, nome do arquivo, caminho do Drive e texto; $4 são só os dígitos (CNJ, CPF) quando há 7 ou mais.
-const sqlBuscarAcervo = `SELECT id, nome, criada_em, cliente_id, processo_id, left(texto, 240)
-FROM fontes_conhecimento
-WHERE tenant_id = $1 AND estado <> 'arquivada'
-  AND ($2 = '' OR lower(nome || ' ' || coalesce(nome_arquivo, '') || ' ' || texto) LIKE '%' || $2 || '%'
-       OR ($4 <> '' AND strpos(regexp_replace(texto, '\D', '', 'g'), $4) > 0))
-ORDER BY (cliente_id = $3) IS TRUE DESC, criada_em DESC LIMIT 50`
+// sqlVisivel é o filtro de conhecimento/queries.sql BuscarTrechos (spec 092, regra 1), com a direção em $3 e as áreas de
+// quem pede em $4; conhecimento importa este módulo (pelo agente), então a regra não vem de lá.
+const sqlVisivel = `($3::boolean OR NOT f.restrita_direcao) AND ($3::boolean OR cardinality(f.areas) = 0 OR f.areas && $4::text[])`
 
-// BuscarAcervo lista as fontes do acervo que casam com q; as já vinculadas à pasta vêm primeiro.
-func BuscarAcervo(ctx context.Context, b Transacional, tenant, cliente pgtype.UUID, q string) ([]FonteAcervo, error) {
+// Busca por nome, nome do arquivo, caminho do Drive e texto; $6 são só os dígitos (CNJ, CPF) quando há 7 ou mais.
+const sqlBuscarAcervo = `SELECT id, nome, criada_em, cliente_id, processo_id, left(texto, 240)
+FROM fontes_conhecimento f
+WHERE tenant_id = $1 AND estado <> 'arquivada' AND ` + sqlVisivel + `
+  AND ($2 = '' OR lower(nome || ' ' || coalesce(nome_arquivo, '') || ' ' || texto) LIKE '%' || $2 || '%'
+       OR ($6 <> '' AND strpos(regexp_replace(texto, '\D', '', 'g'), $6) > 0))
+ORDER BY (cliente_id = $5) IS TRUE DESC, criada_em DESC LIMIT 50`
+
+// BuscarAcervo lista as fontes do acervo que quem pede vê e que casam com q; as já vinculadas à pasta vêm primeiro.
+func BuscarAcervo(ctx context.Context, b Transacional, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, error) {
 	q = strings.ToLower(strings.TrimSpace(q))
 	digitos := strings.Map(func(r rune) rune {
 		if r >= '0' && r <= '9' {
@@ -50,7 +54,8 @@ func BuscarAcervo(ctx context.Context, b Transacional, tenant, cliente pgtype.UU
 	if len(digitos) < 7 {
 		digitos = ""
 	}
-	rows, err := b.Query(ctx, sqlBuscarAcervo, tenant, strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q), cliente, digitos)
+	rows, err := b.Query(ctx, sqlBuscarAcervo, quem.TenantID, strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(q),
+		quem.Papel == sessao.Admin, quem.Areas, cliente, digitos)
 	if err != nil {
 		return nil, fmt.Errorf("buscar acervo: %w", err)
 	}
@@ -90,25 +95,26 @@ func origemDaFonte(nome string) (string, string) {
 	return "base", nome
 }
 
-// Só vincula fonte solta ou já desta pasta; o processo tem de ser do cliente (mesma regra de DefinirProcessoAnexo).
-const sqlVincularFonte = `UPDATE fontes_conhecimento f SET cliente_id = $2, processo_id = $4::uuid, atualizada_em = now()
-WHERE f.tenant_id = $1 AND f.id = $3 AND f.estado <> 'arquivada' AND (f.cliente_id IS NULL OR f.cliente_id = $2)
-  AND ($4::uuid IS NULL OR EXISTS (
-      SELECT 1 FROM processos p WHERE p.tenant_id = $1 AND p.id = $4::uuid
+// Só vincula fonte que quem pede vê, solta ou já desta pasta; o processo tem de ser do cliente (mesma regra de DefinirProcessoAnexo).
+const sqlVincularFonte = `UPDATE fontes_conhecimento f SET cliente_id = $2, processo_id = $6::uuid, atualizada_em = now()
+WHERE f.tenant_id = $1 AND f.id = $5 AND ` + sqlVisivel + ` AND f.estado <> 'arquivada' AND (f.cliente_id IS NULL OR f.cliente_id = $2)
+  AND ($6::uuid IS NULL OR EXISTS (
+      SELECT 1 FROM processos p WHERE p.tenant_id = $1 AND p.id = $6::uuid
         AND EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = $1 AND cc.cliente_id = $2 AND cc.contato_id = p.contato_id)))`
 
 const sqlDesvincularFonte = `UPDATE fontes_conhecimento SET cliente_id = NULL, processo_id = NULL, atualizada_em = now()
 WHERE tenant_id = $1 AND id = $3 AND cliente_id = $2`
 
 // VincularFonte liga a fonte do acervo à pasta (e ao processo, se vier) e registra no histórico.
-func VincularFonte(ctx context.Context, b Transacional, tenant, cliente, fonte, processo pgtype.UUID, a Autor) error {
+func VincularFonte(ctx context.Context, b Transacional, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, a Autor) error {
+	tenant := quem.TenantID
 	if err := pastaDoTenant(ctx, b, tenant, cliente); err != nil {
 		return err
 	}
 	if err := exigirProcessamento(ctx, b, tenant, cliente); err != nil {
 		return err
 	}
-	tag, err := b.Exec(ctx, sqlVincularFonte, tenant, cliente, fonte, processo)
+	tag, err := b.Exec(ctx, sqlVincularFonte, tenant, cliente, quem.Papel == sessao.Admin, quem.Areas, fonte, processo)
 	if err != nil {
 		return fmt.Errorf("vincular fonte: %w", err)
 	}
@@ -162,7 +168,7 @@ func buscarAcervoHTTP(b Transacional) http.HandlerFunc {
 			sessao.Problema(w, http.StatusBadRequest, "busca longa demais")
 			return
 		}
-		itens, err := BuscarAcervo(r.Context(), b, quem.TenantID, cliente, q)
+		itens, err := BuscarAcervo(r.Context(), b, quem, cliente, q)
 		if err != nil {
 			falhar(w, r, "buscar acervo", err)
 			return
@@ -215,7 +221,7 @@ func vincularFonteHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		if err := VincularFonte(r.Context(), b, quem.TenantID, cliente, fonte, processo, Autor{UsuarioID: quem.UsuarioID}); err != nil {
+		if err := VincularFonte(r.Context(), b, quem, cliente, fonte, processo, Autor{UsuarioID: quem.UsuarioID}); err != nil {
 			falharFonte(w, r, "vincular fonte", err)
 			return
 		}

@@ -53,9 +53,15 @@ func AreasDe(ctx context.Context) []string {
 
 // BuscarDoCliente é o Buscar só nas fontes do cliente (spec 077, item 2); cliente zero, todas.
 func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
+	res, _, err := s.buscar(ctx, tenant, cliente, papel, pergunta, limite, ensaio)
+	return res, err
+}
+
+// buscar roda a consulta e devolve também a entrada dela, para a BuscarComDocumentos repetir o mesmo filtro.
+func (s *Servico) buscar(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, *busca, error) {
 	agenteID, err := s.agenteDoPapel(ctx, tenant, papel)
 	if err != nil {
-		return Resultado{}, err
+		return Resultado{}, nil, err
 	}
 	b := busca{tenant: tenant, agente: agenteID, cliente: cliente, direcao: DaDirecao(ctx), areas: AreasDe(ctx), pergunta: pergunta, ids: IDsDoClickUp(pergunta),
 		limite: max(1, min(limite, limiteMaximo)), fonteDe: map[string]pgtype.UUID{}}
@@ -67,20 +73,21 @@ func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UU
 		res, err = s.buscarHibrido(ctx, &b)
 	}
 	if err != nil {
-		return Resultado{}, err
+		return Resultado{}, nil, err
 	}
 	if !ensaio {
 		s.registrar(ctx, tenant, agenteID, res, b.fonteDe)
 	}
-	return res, nil
+	return res, &b, nil
 }
 
 // buscarHibrido embeda a pergunta e junta a busca por significado (nota ≥ 0,40) e a por palavra pelo RRF; os trechos
-// que citam o termo com formato de ID entram no topo, marcados como menção.
+// que citam o termo com formato de ID entram no topo, marcados como menção. Provedor sem chave ou fora do ar: só por
+// palavra (buscarSoPorPalavra).
 func (s *Servico) buscarHibrido(ctx context.Context, b *busca) (Resultado, error) {
 	r, err := s.embedder.Embedar(ctx, []string{b.pergunta})
 	if err != nil {
-		return Resultado{}, traduzir(err)
+		return s.buscarSoPorPalavra(ctx, b, traduzir(err))
 	}
 	s.gastarEmbedding(ctx, b.tenant, r.Tokens)
 	b.vetor = vetorTexto(r.Vetores[0])
@@ -109,10 +116,6 @@ type busca struct {
 // consultar roda as buscas numa transação só (o scan iterativo do HNSW vale para ela); as menções só com ids.
 func (s *Servico) consultar(ctx context.Context, b *busca) error {
 	k := int32(b.limite) //nolint:gosec // limite cortado em 10
-	guardar := func(conteudo, fonte string, nota float32, id pgtype.UUID) Trecho {
-		b.fonteDe[fonte] = id
-		return Trecho{Conteudo: conteudo, Nota: float64(nota), Fonte: fonte}
-	}
 	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		if err := q.LigarBuscaIterativa(ctx); err != nil {
@@ -124,18 +127,32 @@ func (s *Servico) consultar(ctx context.Context, b *busca) error {
 			return fmt.Errorf("buscar trechos: %w", err)
 		}
 		for _, l := range linhas {
-			b.porSentido = append(b.porSentido, guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
+			b.porSentido = append(b.porSentido, b.guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
 		}
-		palavras, err := q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: b.tenant, Embedding: b.vetor,
-			ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, SoCanal: b.soCanal})
-		if err != nil {
-			return fmt.Errorf("buscar trechos por palavra: %w", err)
-		}
-		for _, l := range palavras {
-			b.porPalavra = append(b.porPalavra, guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
+		if err := b.buscarPalavras(ctx, q, k); err != nil {
+			return err
 		}
 		return b.buscarMencoes(ctx, q, k)
 	})
+}
+
+// buscarPalavras acha os trechos com algum termo da pergunta; sem vetor (provedor fora), a nota vem 0.
+func (b *busca) buscarPalavras(ctx context.Context, q *db.Queries, k int32) error {
+	ls, err := q.BuscarTrechosPorPalavra(ctx, db.BuscarTrechosPorPalavraParams{TenantID: b.tenant, Embedding: pgtype.Text{String: b.vetor, Valid: b.vetor != ""},
+		ModeloEmbedding: embedding.Modelo, AgenteID: b.agente, K: k, Pergunta: b.pergunta, ClienteID: b.cliente, Direcao: b.direcao, Areas: b.areas, SoCanal: b.soCanal})
+	if err != nil {
+		return fmt.Errorf("buscar trechos por palavra: %w", err)
+	}
+	for _, l := range ls {
+		b.porPalavra = append(b.porPalavra, b.guardar(l.Conteudo, l.FonteNome, l.Nota, l.FonteID))
+	}
+	return nil
+}
+
+// guardar anota a fonte do trecho, para gravar a consulta, e o devolve com a nota do cosseno.
+func (b *busca) guardar(conteudo, fonte string, nota float32, id pgtype.UUID) Trecho {
+	b.fonteDe[fonte] = id
+	return Trecho{Conteudo: conteudo, Nota: float64(nota), Fonte: fonte}
 }
 
 // registrar grava a consulta e publica o evento na mesma transação, com a consulta gravada como chave; falha aqui

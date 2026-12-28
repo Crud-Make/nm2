@@ -136,7 +136,7 @@ func (m *Modulo) redigir(ctx context.Context, tenant, minutaID pgtype.UUID, c co
 	return m.etapaWeb(ctx, tenant, minutaID, uso, p, pl.web)
 }
 
-// etapa grava a etapa e chama o modelo fora de transação (o ia.Anthropic põe o prazo de 120 s); a falha da IA vira
+// etapa grava a etapa e chama o modelo fora de transação (o ia.OpenAI põe o prazo de 120 s); a falha da IA vira
 // motivoFalha com a etapa.
 func (m *Modulo) etapa(ctx context.Context, tenant, minutaID pgtype.UUID, etapa string, uso *ia.Uso, p ia.Pedido) (string, error) {
 	r, err := m.etapaResposta(ctx, tenant, minutaID, etapa, uso, p)

@@ -11,6 +11,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -97,7 +98,7 @@ func gravarTeste(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) {
 // lerPelaFerramenta lê como o Caco: pela base que a ver_tarefa_clickup chama.
 func lerPelaFerramenta(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, id string) (tarefaPorID, error) {
 	t.Helper()
-	v, err := verTarefaClickUp(pool)(t.Context(), tenant, id)
+	v, err := verTarefaClickUp(pool)(t.Context(), sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}, id)
 	if err != nil {
 		return tarefaPorID{}, err
 	}
@@ -205,13 +206,14 @@ func TestVerTarefa_EscondidaPelaArea(t *testing.T) {
 	if _, err := pool.Exec(t.Context(), `UPDATE fontes_conhecimento SET areas = '{financeiro}' WHERE tenant_id = $1`, tenant); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := lerTarefaPorID(conhecimento.ComAreas(t.Context(), []string{"comercial"}), pool, tenant, "86akgu78y"); !errors.Is(err, acervo.ErrTarefaSemAcesso) {
+	admin := sessao.Identidade{TenantID: tenant, UsuarioID: ana, Papel: sessao.Admin}
+	if _, err := lerTarefaPorID(conhecimento.ComAreas(t.Context(), []string{"comercial"}), pool, admin, "86akgu78y"); !errors.Is(err, acervo.ErrTarefaSemAcesso) {
 		t.Fatalf("sem a área: %v", err)
 	}
-	if _, err := lerTarefaPorID(t.Context(), pool, tenant, "zz99zz99z"); !errors.Is(err, acervo.ErrTarefaNaoEncontrada) {
+	if _, err := lerTarefaPorID(t.Context(), pool, admin, "zz99zz99z"); !errors.Is(err, acervo.ErrTarefaNaoEncontrada) {
 		t.Fatalf("inexistente: %v", err)
 	}
-	if r, err := lerTarefaPorID(conhecimento.ComAreas(t.Context(), []string{"financeiro"}), pool, tenant, "86akgu78y"); err != nil || len(r.NoAcervo) != 1 {
+	if r, err := lerTarefaPorID(conhecimento.ComAreas(t.Context(), []string{"financeiro"}), pool, admin, "86akgu78y"); err != nil || len(r.NoAcervo) != 1 {
 		t.Fatalf("com a área: %v %+v", err, r)
 	}
 }

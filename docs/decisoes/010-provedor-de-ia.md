@@ -1,6 +1,6 @@
 # 010 — Provedor de IA dos agentes
 
-- **Status:** aprovada pelo Thiago em 25/10/2026 ("Anthropic (Claude)", na pergunta da spec 018; "SIM" à spec)
+- **Status:** provedor e modelos substituídos pela [038](038-openai-no-lugar-da-anthropic.md); o resto vale. Aprovada pelo Thiago em 25/10/2026 ("Anthropic (Claude)", na pergunta da spec 018; "SIM" à spec)
 - **Contexto:** a spec 018 cria o primeiro agente que chama modelo (papéis Atendimento e Operador). Provedor de IA é
   peça nova (AGENTS.md, princípio 7). O nm-connect tinha 5 provedores com chave por organização
   (`edge/llm/run-model-call.ts:701`, `providers.ts:1-60`) e o Vercel AI Gateway, que o NM 2.0 descarta.

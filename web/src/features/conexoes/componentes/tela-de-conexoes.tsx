@@ -186,7 +186,7 @@ function LinhasProprias({
       {chaves !== undefined && (
         <LinhaPropria
           titulo="Chaves de IA"
-          descricao="Anthropic, OpenAI e MinutoNM: as chaves que os agentes usam"
+          descricao="As chaves da OpenAI que os agentes e o MinutoNM usam"
           rotulo="Ver chaves"
           aberto={aberto === "chaves"}
           aoAlternar={(abrir) => aoAbrir(abrir ? "chaves" : undefined)}

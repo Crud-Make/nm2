@@ -6,8 +6,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Limites do NM ONE (useGlobalSearch.ts:122 e ia-busca/index.ts:42-43).
@@ -80,12 +81,12 @@ func limitar(termos []string) []string {
 }
 
 // Texto é a busca comum, enquanto a pessoa digita.
-func (b *Busca) Texto(ctx context.Context, tenant pgtype.UUID, q string) ([]Resultado, error) {
+func (b *Busca) Texto(ctx context.Context, quem sessao.Identidade, q string) ([]Resultado, error) {
 	termos := termosDaBusca(q)
 	if len(termos) == 0 {
 		return []Resultado{}, nil
 	}
-	return b.procurar(ctx, tenant, termos, porTipoTexto)
+	return b.procurar(ctx, quem, termos, porTipoTexto)
 }
 
 // recortar devolve até maxTrecho caracteres em volta do primeiro termo achado.

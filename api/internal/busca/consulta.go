@@ -6,12 +6,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // sqlBusca lê, só para leitura e sempre pelo tenant, contatos, processos, mensagens e tarefas (spec 056, Dados).
 // Exceção de leitura às tabelas de outros módulos (spec 056, Riscos): fora do sqlc porque o api/sqlc.yaml é do núcleo
 // (decisão 020); renomear coluna dessas tabelas só quebra aqui no teste de banco.
+// Tarefa de espaço privado só para gestor, administrador ($4) ou membro do espaço ($5), a regra do ClickNM (spec 055-A1).
 const sqlBusca = `
 (SELECT 'contato' AS tipo, c.id::text, c.nome AS titulo, c.nome || ' ' || c.id_externo AS texto,
         NULL::text AS ref_id, c.criado_em AS quando
@@ -39,15 +40,21 @@ UNION ALL
 (SELECT 'tarefa', t.id::text, t.descricao, t.descricao, NULL::text, t.criada_em
    FROM tarefas t
   WHERE t.tenant_id = $1 AND t.descricao ILIKE ANY ($2::text[])
+    AND ($4::boolean OR NOT EXISTS (SELECT 1 FROM listas l
+         JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+        WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros em
+                           WHERE em.tenant_id = e.tenant_id AND em.espaco_id = e.id AND em.usuario_id = $5::uuid)))
   ORDER BY t.criada_em DESC LIMIT $3)`
 
 // procurar roda a consulta com os termos como padrões ILIKE escapados.
-func (b *Busca) procurar(ctx context.Context, tenant pgtype.UUID, termos []string, porTipo int) ([]Resultado, error) {
+func (b *Busca) procurar(ctx context.Context, quem sessao.Identidade, termos []string, porTipo int) ([]Resultado, error) {
 	padroes := make([]string, len(termos))
 	for i, t := range termos {
 		padroes[i] = "%" + escapar(t) + "%"
 	}
-	linhas, err := b.Pool.Query(ctx, sqlBusca, tenant, padroes, porTipo)
+	linhas, err := b.Pool.Query(ctx, sqlBusca, quem.TenantID, padroes, porTipo,
+		quem.Papel == sessao.Gestor || quem.Papel == sessao.Admin, quem.UsuarioID)
 	if err != nil {
 		return nil, fmt.Errorf("busca: consultar: %w", err)
 	}

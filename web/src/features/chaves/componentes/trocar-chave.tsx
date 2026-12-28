@@ -9,6 +9,7 @@ import { erroAoSalvar, PROVEDORES } from "../formatacao";
 
 export function TrocarChave({ provedor }: { provedor: Provedor }) {
   const id = useId();
+  const { nome, uso } = PROVEDORES[provedor];
   const [chave, setChave] = useState("");
   const trocar = useTrocarChave(provedor);
   const aoEnviar = (evento: FormEvent) => {
@@ -17,7 +18,10 @@ export function TrocarChave({ provedor }: { provedor: Provedor }) {
   };
   return (
     <form onSubmit={aoEnviar} className="space-y-1.5">
-      <Label htmlFor={id}>Nova chave da {PROVEDORES[provedor].nome}</Label>
+      {/* o uso entra no rótulo: há duas chaves da OpenAI */}
+      <Label htmlFor={id}>
+        Nova chave da {nome} — {uso}
+      </Label>
       <div className="flex flex-wrap gap-2">
         <Input
           id={id}

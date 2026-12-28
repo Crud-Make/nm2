@@ -218,7 +218,7 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 			})
 			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"resultado": r, "link": "/controladoria/" + id.String()}, err, "Não consegui corrigir: campo ou processo inválido para esta pasta.")
 		case BuscarAcervoParaPasta.Nome:
-			fs, err := a.porta.BuscarAcervo(ctx, t, id, e.Q)
+			fs, err := a.porta.BuscarAcervo(ctx, p.Quem, id, e.Q)
 			return equipe.Devolver(ctx, c.Nome, t, fs, err, "Não consegui buscar no acervo agora.")
 		case VincularAcervoAPasta.Nome:
 			var fonte, proc pgtype.UUID

@@ -154,7 +154,38 @@ describe("Testar a busca", () => {
     ).toBeTruthy();
   });
 
-  it("busca com 503 diz que falta a chave", async () => {
+  it("só por palavra avisa que a busca por significado parou e esconde a nota", async () => {
+    const itens = [{ conteudo: "RG e CPF", nota: 0, fonte: "FAQ" }];
+    servidor.use(
+      http.post("*/v1/conhecimento/busca", () =>
+        HttpResponse.json({ itens, limiar: 0.4, soPorPalavra: true }),
+      ),
+      ...criarHandlersDoConhecimento(),
+    );
+    montar(false);
+    fireEvent.change(await screen.findByLabelText("Pergunta do cliente"), {
+      target: { value: "Documentos?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
+    expect(await screen.findByText("RG e CPF")).toBeTruthy();
+    expect(
+      screen.getByText(/busca por significado está parada.*chave da OpenAI/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/^nota /)).toBeNull();
+  });
+
+  it("busca com resultado normal mostra a nota, sem aviso", async () => {
+    servidor.use(...criarHandlersDoConhecimento());
+    montar(false);
+    fireEvent.change(await screen.findByLabelText("Pergunta do cliente"), {
+      target: { value: "Documentos?" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
+    expect(await screen.findByText("nota 0,82")).toBeTruthy();
+    expect(screen.queryByText(/busca por significado/)).toBeNull();
+  });
+
+  it("busca com 503 diz que falta a chave ou o crédito", async () => {
     servidor.use(
       http.post(
         "*/v1/conhecimento/busca",
@@ -167,8 +198,8 @@ describe("Testar a busca", () => {
       target: { value: "Prazo?" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Buscar trechos" }));
-    expect((await screen.findByRole("alert")).textContent).toContain(
-      "falta a chave",
+    expect((await screen.findByRole("alert")).textContent).toMatch(
+      /falta a chave.*sem crédito/,
     );
   });
 });

@@ -49,7 +49,7 @@ como externo (`conhecimento/fontes_http.go:71`), o anexo no chat pode lançar em
 - `tokens_canal_conhecimento`: `tenant_id`, `id`, `nome`, `hash` (sha256, `UNIQUE`), `criado_por`, `criado_em`,
   `revogado_em`, `usado_em`. Índice começando por `tenant_id`.
 - `bases_canal_conhecimento`: PK (`tenant_id`, `chave`), `fonte_id`, `hash_conteudo`, `atualizado_em`, `token_id`.
-- Dono: módulo `conhecimento`. Migration `0241` (a 0234–0240 ficam com o PR #729).
+- Dono: módulo `conhecimento`. Migration `0243` (0236–0242 ficam com o PR #729; 0244, com o #733).
 
 ## Contrato
 

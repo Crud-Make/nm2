@@ -27,7 +27,10 @@ func buscasPesquisa(cfg config.Config, pool *pgxpool.Pool, base *conhecimento.Se
 		},
 		Base: func(ctx context.Context, tenant pgtype.UUID, q string) ([]minutas.TrechoBase, error) {
 			// Papel vazio busca em todas as fontes; ensaio não grava a consulta como se fosse do agente.
-			r, err := base.Buscar(ctx, tenant, "", q, 3, true)
+			// Sem pessoa: a correção do Caco que cita tarefa de espaço privado fica de fora.
+			r, err := semCorrecaoPrivada(pool, func(ctx context.Context, tenant, _ pgtype.UUID, q string, limite int) (conhecimento.Resultado, error) {
+				return base.Buscar(ctx, tenant, "", q, limite, true)
+			})(ctx, tenant, pgtype.UUID{}, q, 3)
 			out := make([]minutas.TrechoBase, 0, len(r.Itens))
 			for _, t := range r.Itens {
 				out = append(out, minutas.TrechoBase{Fonte: t.Fonte, Conteudo: t.Conteudo})

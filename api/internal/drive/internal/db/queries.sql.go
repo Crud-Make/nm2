@@ -57,20 +57,6 @@ func (q *Queries) ArquivosSemFonte(ctx context.Context, tenantID pgtype.UUID) ([
 	return items, nil
 }
 
-const avancarCursor = `-- name: AvancarCursor :exec
-UPDATE drive_contas SET cursor = $1 WHERE tenant_id = $2 AND cursor < $1
-`
-
-type AvancarCursorParams struct {
-	Cursor   pgtype.Timestamptz
-	TenantID pgtype.UUID
-}
-
-func (q *Queries) AvancarCursor(ctx context.Context, arg AvancarCursorParams) error {
-	_, err := q.db.Exec(ctx, avancarCursor, arg.Cursor, arg.TenantID)
-	return err
-}
-
 const gravarArquivo = `-- name: GravarArquivo :exec
 INSERT INTO drive_arquivos (tenant_id, arquivo_id, modificado_em, fonte_id, nome, motivo, mime, caminho)
 VALUES ($1, $2, $3, $4, $5, $6,

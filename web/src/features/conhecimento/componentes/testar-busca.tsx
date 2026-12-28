@@ -48,7 +48,7 @@ export function TestarBusca() {
       {buscar.isError && (
         <p role="alert" className="text-sm text-destructive">
           {ehStatus(buscar.error, 503)
-            ? "A busca está parada: falta a chave do provedor ou ele não respondeu. Tente de novo mais tarde."
+            ? "A busca está parada: falta a chave do provedor, a conta está sem crédito ou ele não respondeu. Tente de novo mais tarde."
             : "Não foi possível buscar. Tente de novo."}
         </p>
       )}
@@ -69,17 +69,29 @@ function Resultado({ resultado }: { resultado: ResultadoDaBusca }) {
       </p>
     );
   }
+  const soPorPalavra = resultado.soPorPalavra === true;
   return (
-    <ol className="divide-y border-y">
-      {resultado.itens.map((t, i) => (
-        <li key={i} className="space-y-1 py-3">
-          <p className="flex justify-between gap-4 text-xs text-muted-foreground">
-            <span className="truncate">{t.fonte}</span>
-            <span className="tabular-nums">nota {nota(t.nota)}</span>
-          </p>
-          <p className="text-sm whitespace-pre-wrap">{t.conteudo}</p>
-        </li>
-      ))}
-    </ol>
+    <div className="space-y-3">
+      {soPorPalavra && (
+        <p role="status" className="text-sm text-muted-foreground">
+          A busca por significado está parada; estes trechos vieram só por
+          palavra. Quem administra a plataforma deve conferir a chave da OpenAI
+          em Conexões, Chaves de IA.
+        </p>
+      )}
+      <ol className="divide-y border-y">
+        {resultado.itens.map((t, i) => (
+          <li key={i} className="space-y-1 py-3">
+            <p className="flex justify-between gap-4 text-xs text-muted-foreground">
+              <span className="truncate">{t.fonte}</span>
+              {!soPorPalavra && (
+                <span className="tabular-nums">nota {nota(t.nota)}</span>
+              )}
+            </p>
+            <p className="text-sm whitespace-pre-wrap">{t.conteudo}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
   );
 }

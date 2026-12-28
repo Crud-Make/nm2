@@ -2,6 +2,7 @@ package acervo
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -93,6 +94,48 @@ func TestSoAdminBuscaComDirecao(t *testing.T) {
 			Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "manual"}}})
 		if marcada != quer {
 			t.Errorf("papel %s: marcada=%v, quer %v", papel, marcada, quer)
+		}
+	}
+}
+
+// Busca vazia depois de uma resposta com fonte: o texto fixo não desmente a anterior.
+func TestSemAcervoNaoDesmenteRespostaComFonte(t *testing.T) {
+	buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) { return nil, nil }
+	m := respostaFalsa{}
+	r, err := New(buscar, m).ResponderEquipe(context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{
+		{Papel: ia.PapelUsuario, Texto: "quem cuida dos prazos?"},
+		{Papel: ia.PapelAssistente, Texto: comFontes("A Fulana.", []Trecho{{Fonte: "Equipe.md"}})},
+		{Papel: ia.PapelUsuario, Texto: "tem certeza?"}}})
+	if err != nil || r.Texto != SemAcervo+anteriorVale {
+		t.Fatalf("texto=%q err=%v", r.Texto, err)
+	}
+}
+
+type respostaFalsa struct{}
+
+func (respostaFalsa) Conversar(context.Context, ia.Pedido) (ia.Resposta, error) {
+	return ia.Resposta{Texto: "Eu estava errado."}, nil
+}
+
+// Correção do 503 (27/12/2026): busca que falhou não é acervo sem a resposta; a segunda busca que dá certo vale.
+func TestBuscaQueFalhouNaoViraSemAcervo(t *testing.T) {
+	fora := errors.New("provedor fora")
+	for nome, c := range map[string]struct {
+		erros []error
+		quero string
+	}{
+		"as duas falham":                 {[]error{fora, fora}, SemBusca},
+		"a segunda roda e não acha nada": {[]error{fora, nil}, SemAcervo},
+		"a segunda falha":                {[]error{nil, fora}, SemBusca},
+	} {
+		n := 0
+		buscar := func(context.Context, pgtype.UUID, pgtype.UUID, string, string) ([]Trecho, error) {
+			n++
+			return nil, c.erros[n-1]
+		}
+		r, err := New(buscar, &modeloFalso{}).ResponderEquipe(context.Background(), equipe.Pedido{Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "x"}}})
+		if err != nil || n != 2 || r.Texto != c.quero {
+			t.Errorf("%s: buscas=%d texto=%q err=%v, quero %q", nome, n, r.Texto, err, c.quero)
 		}
 	}
 }

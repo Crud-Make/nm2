@@ -31,11 +31,11 @@ const (
 	motivoTetoConsenso  = "O teto mensal de gasto da IA do escritório foi atingido."
 )
 
-// opinioesConsenso: só há o provedor da decisão 010 e a API recusa temperature, então a variedade vem do modelo e do esforço.
+// opinioesConsenso: há um provedor e um modelo só (decisão 038), então a variedade vem do esforço.
 var opinioesConsenso = []struct{ nome, modelo, esforco string }{
-	{"Sonnet (profundo)", ia.ModeloConversa, ia.EsforcoAlto},
-	{"Sonnet (direto)", ia.ModeloConversa, ia.EsforcoBaixo},
-	{"Haiku", ia.ModeloRapido, ia.EsforcoMedio},
+	{"Profundo", ia.ModeloConversa, ia.EsforcoAlto},
+	{"Direto", ia.ModeloConversa, ia.EsforcoBaixo},
+	{"Rápido", ia.ModeloRapido, ia.EsforcoMedio},
 }
 
 const instrucoesOpiniao = `Você é um advogado brasileiro experiente. Responda à pergunta do colega sobre a minuta abaixo.

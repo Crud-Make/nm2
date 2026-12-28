@@ -2,6 +2,7 @@ package minutas
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -14,10 +15,12 @@ type modeloPesquisa struct {
 	r        ia.Resposta
 	comWeb   int
 	chamadas int
+	ultimo   ia.Pedido
 }
 
 func (f *modeloPesquisa) Conversar(_ context.Context, p ia.Pedido) (ia.Resposta, error) {
 	f.chamadas++
+	f.ultimo = p
 	if p.PesquisaWeb {
 		f.comWeb++
 	}
@@ -61,5 +64,29 @@ func TestBuscarPasso_SigilosaNaoVaiAWeb(t *testing.T) {
 	}
 	if f.comWeb != 1 || len(pub.fontes) != 3 || pub.fontes[2].Numero != 3 || pub.fontes[2].Tipo != FonteWebTipo {
 		t.Fatalf("pública: web=%d fontes=%+v", f.comWeb, pub.fontes)
+	}
+}
+
+// Decisão 038: a fonte da web vem sem o trecho da página; ela fica, e o relatório recebe o que a busca respondeu.
+func TestRelatorio_FonteWebSemTrechoLevaAResposta(t *testing.T) {
+	f := &modeloPesquisa{r: ia.Resposta{Texto: "O STJ fixou cinco anos.", Citacoes: []ia.Citacao{
+		{URL: "https://stj.jus.br/x", Titulo: "STJ"}, {URL: "https://tjsp.jus.br/y", Titulo: "TJSP"}, {URL: "https://stj.jus.br/x", Titulo: "STJ"}}}}
+	m := &Modulo{modelo: f}
+	var uso ia.Uso
+	var a apuracao
+	for range 2 { // o segundo passo cita as mesmas páginas: a resposta dele também vai, com os mesmos números
+		if err := m.buscarPasso(t.Context(), pgtype.UUID{}, "Qual o prazo?", &a, &uso); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(a.fontes) != 2 || a.fontes[0].Trecho != "" {
+		t.Fatalf("fontes = %+v, quero as 2 páginas, sem trecho inventado", a.fontes)
+	}
+	if _, err := m.escreverRelatorio(t.Context(), "pergunta", []string{"Qual o prazo?"}, a, &uso); err != nil {
+		t.Fatal(err)
+	}
+	pedido := f.ultimo.Mensagens[0].Texto
+	if strings.Count(pedido, "[1][2] O STJ fixou cinco anos.") != 2 || !strings.Contains(pedido, "[2] TJSP (web)\n") {
+		t.Errorf("o relatório não recebeu o que a web disse:\n%s", pedido)
 	}
 }

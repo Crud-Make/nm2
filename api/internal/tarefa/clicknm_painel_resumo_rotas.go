@@ -2,6 +2,7 @@ package tarefa
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
 	"time"
@@ -48,7 +49,8 @@ func lerResumoPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 
 // gerarResumoPainelHTTP: 1 tentativa a cada 5 min por painel (x-limites), contada depois de conferir que quem pede vê
 // o painel (quem não vê leva 404 sem gastar a tentativa do dono) e antes do resto do banco e da IA, inclusive a que
-// deu 503, para a falha da IA não virar rajada; a GravarResumoPainel garante o limite entre instâncias.
+// deu 503, para a falha da IA não virar rajada; a GravarResumoPainel garante o limite entre instâncias. O painel privado
+// aberto para a equipe conta à parte: ela não vê o resumo que o criador gerou antes.
 func gerarResumoPainelHTTP(b Transacional, d Donos, ria ResumoIA) http.HandlerFunc {
 	porPainel := limite.Novo(1, limiteResumo)
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +59,12 @@ func gerarResumoPainelHTTP(b Transacional, d Donos, ria ResumoIA) http.HandlerFu
 		if !ok {
 			return
 		}
-		if _, err := painelVisivel(r.Context(), db.New(b), quem, id); err != nil {
+		v, err := painelVisivel(r.Context(), db.New(b), quem, id)
+		if err != nil {
 			responderOuFalhar(w, r, "gerar resumo do painel", http.StatusOK, nil, err)
 			return
 		}
-		if esgotado, espera := porPainel.Tentar(quem.TenantID.String() + ":" + id.String()); esgotado {
+		if esgotado, espera := porPainel.Tentar(fmt.Sprintf("%s:%s:%t", quem.TenantID, id, lidoPorQuemNaoVe(v))); esgotado {
 			sessao.Recusar(w, espera)
 			return
 		}

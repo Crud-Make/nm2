@@ -803,6 +803,21 @@ func (q *Queries) ApagarRelacao(ctx context.Context, arg ApagarRelacaoParams) (i
 	return result.RowsAffected(), nil
 }
 
+const apagarResumoPainel = `-- name: ApagarResumoPainel :exec
+DELETE FROM paineis_resumos WHERE tenant_id = $1 AND visualizacao_id = $2
+`
+
+type ApagarResumoPainelParams struct {
+	TenantID       pgtype.UUID
+	VisualizacaoID pgtype.UUID
+}
+
+// O painel privado foi aberto para a equipe: o resumo guardado podia citar tarefa de espaço privado.
+func (q *Queries) ApagarResumoPainel(ctx context.Context, arg ApagarResumoPainelParams) error {
+	_, err := q.db.Exec(ctx, apagarResumoPainel, arg.TenantID, arg.VisualizacaoID)
+	return err
+}
+
 const apagarStatusDoDono = `-- name: ApagarStatusDoDono :execrows
 DELETE FROM status_tarefa
 WHERE tenant_id = $1 AND dono = $2 AND id <> ALL($3::uuid[])
@@ -841,16 +856,40 @@ func (q *Queries) ApagarTag(ctx context.Context, arg ApagarTagParams) (int64, er
 }
 
 const apagarTarefa = `-- name: ApagarTarefa :execrows
-DELETE FROM tarefas WHERE tenant_id = $1 AND id = $2
+WITH RECURSIVE abaixo (id, fica) AS (
+    SELECT $2::uuid, false
+    UNION
+    SELECT f.id, NOT $3::boolean AND EXISTS (
+        SELECT 1 FROM listas l
+        JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id AND e.privado
+        WHERE l.tenant_id = f.tenant_id AND l.id = f.lista_id
+          AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                          WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $4::uuid))
+    FROM tarefas f JOIN abaixo a ON f.tarefa_pai_id = a.id AND NOT a.fica
+    WHERE f.tenant_id = $1
+), soltas AS (
+    UPDATE tarefas s SET tarefa_pai_id = NULL
+    FROM abaixo a WHERE s.tenant_id = $1 AND s.id = a.id AND a.fica
+)
+DELETE FROM tarefas WHERE tarefas.tenant_id = $1 AND tarefas.id = $2
 `
 
 type ApagarTarefaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
+// As subtarefas vão junto (cascade), menos a de espaço privado que quem apaga não vê: essa só perde a mãe e segura o que
+// está debaixo dela. A descida para nela, como o cascade: abaixo dela ninguém perde a mãe.
 func (q *Queries) ApagarTarefa(ctx context.Context, arg ApagarTarefaParams) (int64, error) {
-	result, err := q.db.Exec(ctx, apagarTarefa, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, apagarTarefa,
+		arg.TenantID,
+		arg.ID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -3021,15 +3060,24 @@ func (q *Queries) ContarEnviosRecentes(ctx context.Context, arg ContarEnviosRece
 }
 
 const contarSubtarefas = `-- name: ContarSubtarefas :many
-SELECT tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE status = 'concluida') AS fechadas
-FROM tarefas
-WHERE tenant_id = $1 AND tarefa_pai_id = ANY($2::uuid[])
-GROUP BY tarefa_pai_id
+SELECT t.tarefa_pai_id::uuid AS tarefa_pai_id, count(*) AS total, count(*) FILTER (WHERE t.status = 'concluida') AS fechadas
+FROM tarefas t
+WHERE t.tenant_id = $1 AND t.tarefa_pai_id = ANY($2::uuid[])
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
+GROUP BY t.tarefa_pai_id
 `
 
 type ContarSubtarefasParams struct {
 	TenantID  pgtype.UUID
 	TarefaIds []pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
 type ContarSubtarefasRow struct {
@@ -3040,7 +3088,12 @@ type ContarSubtarefasRow struct {
 
 // Filhas diretas de cada pai: total e fechadas (status concluida).
 func (q *Queries) ContarSubtarefas(ctx context.Context, arg ContarSubtarefasParams) ([]ContarSubtarefasRow, error) {
-	rows, err := q.db.Query(ctx, contarSubtarefas, arg.TenantID, arg.TarefaIds)
+	rows, err := q.db.Query(ctx, contarSubtarefas,
+		arg.TenantID,
+		arg.TarefaIds,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -5985,17 +6038,31 @@ func (q *Queries) EsperaPor(ctx context.Context, arg EsperaPorParams) ([]EsperaP
 const esperaPorAberta = `-- name: EsperaPorAberta :one
 SELECT EXISTS (SELECT 1 FROM tarefas_dependencias d
                JOIN tarefas t ON t.tenant_id = d.tenant_id AND t.id = d.espera_por_id
-               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida')::boolean
+               WHERE d.tenant_id = $1 AND d.tarefa_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type EsperaPorAbertaParams struct {
-	TenantID pgtype.UUID
-	TarefaID pgtype.UUID
+	TenantID  pgtype.UUID
+	TarefaID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "dependencia_aberta" ao fechar a tarefa.
+// Aviso "dependencia_aberta" ao fechar a tarefa: só pelas que quem fecha vê (055-A1).
 func (q *Queries) EsperaPorAberta(ctx context.Context, arg EsperaPorAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, esperaPorAberta, arg.TenantID, arg.TarefaID)
+	row := q.db.QueryRow(ctx, esperaPorAberta,
+		arg.TenantID,
+		arg.TarefaID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -6551,20 +6618,28 @@ func (q *Queries) GravarRelatorioImportacao(ctx context.Context, arg GravarRelat
 }
 
 const gravarResumoPainel = `-- name: GravarResumoPainel :one
-INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por)
-SELECT v.tenant_id, v.id, $1::text, $2::uuid
+INSERT INTO paineis_resumos (tenant_id, visualizacao_id, texto, gerado_por, gerado_em, sem_privado)
+SELECT v.tenant_id, v.id, $1::text, $2::uuid, coalesce($3::timestamptz, now()), $4::boolean
 FROM visualizacoes v
-WHERE v.tenant_id = $3 AND v.id = $4
+WHERE v.tenant_id = $5 AND v.id = $6
   AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $2::uuid)
 ON CONFLICT (tenant_id, visualizacao_id) DO UPDATE
-    SET texto = excluded.texto, gerado_em = now(), gerado_por = excluded.gerado_por
+    SET texto = excluded.texto, gerado_em = excluded.gerado_em, gerado_por = excluded.gerado_por,
+        sem_privado = excluded.sem_privado
     WHERE paineis_resumos.gerado_em <= now() - interval '5 minutes'
+       OR (excluded.sem_privado
+           AND (NOT paineis_resumos.sem_privado
+                OR EXISTS (SELECT 1 FROM espacos e
+                           WHERE e.tenant_id = paineis_resumos.tenant_id AND e.privado
+                             AND e.criado_em <= paineis_resumos.gerado_em AND e.atualizado_em >= paineis_resumos.gerado_em)))
 RETURNING texto, gerado_em
 `
 
 type GravarResumoPainelParams struct {
 	Texto          string
 	UsuarioID      pgtype.UUID
+	LidoEm         pgtype.Timestamptz
+	SemPrivado     bool
 	TenantID       pgtype.UUID
 	VisualizacaoID pgtype.UUID
 }
@@ -6576,11 +6651,15 @@ type GravarResumoPainelRow struct {
 
 // Grava ou substitui o resumo, só se o anterior tiver 5 min ou mais. Rodar depois da chamada à IA, fora de
 // transação. Sem linha: o painel não existe, não é painel, é de outro tenant ou privado de outra pessoa (404) ou o
-// resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429).
+// resumo foi gerado há menos de 5 min, inclusive por um pedido simultâneo (429). O gerado sem os espaços privados não
+// espera o que a LerResumoPainel esconde da equipe. lido_em: quando os números foram lidos, para o espaço que virou
+// privado durante a chamada à IA contar como depois.
 func (q *Queries) GravarResumoPainel(ctx context.Context, arg GravarResumoPainelParams) (GravarResumoPainelRow, error) {
 	row := q.db.QueryRow(ctx, gravarResumoPainel,
 		arg.Texto,
 		arg.UsuarioID,
+		arg.LidoEm,
+		arg.SemPrivado,
 		arg.TenantID,
 		arg.VisualizacaoID,
 	)
@@ -8066,12 +8145,17 @@ FROM paineis_resumos r
 JOIN visualizacoes v ON v.tenant_id = r.tenant_id AND v.id = r.visualizacao_id
 WHERE r.tenant_id = $1 AND r.visualizacao_id = $2
   AND v.tipo = 'painel' AND (NOT v.privada OR v.criada_por = $3)
+  AND (NOT $4::boolean
+       OR (r.sem_privado AND NOT EXISTS (SELECT 1 FROM espacos e
+                                         WHERE e.tenant_id = r.tenant_id AND e.privado
+                                           AND e.criado_em <= r.gerado_em AND e.atualizado_em >= r.gerado_em)))
 `
 
 type LerResumoPainelParams struct {
 	TenantID       pgtype.UUID
 	VisualizacaoID pgtype.UUID
 	UsuarioID      pgtype.UUID
+	SoSemPrivado   bool
 }
 
 type LerResumoPainelRow struct {
@@ -8087,8 +8171,15 @@ type LerResumoPainelRow struct {
 // adianta o 429 antes de chamar a IA e diz quando libera.
 // Sem linha: o painel não tem resumo (204), não existe, é de outro tenant ou é privado de outra pessoa (o back sabe
 // qual pela BuscarVisualizacao). liberado_em: a partir de quando dá para gerar de novo.
+// so_sem_privado (painel do escritório lido por quem não é gestor nem admin): só o gerado sem os espaços privados, e
+// nenhum espaço que já existia mudou para privado depois dele.
 func (q *Queries) LerResumoPainel(ctx context.Context, arg LerResumoPainelParams) (LerResumoPainelRow, error) {
-	row := q.db.QueryRow(ctx, lerResumoPainel, arg.TenantID, arg.VisualizacaoID, arg.UsuarioID)
+	row := q.db.QueryRow(ctx, lerResumoPainel,
+		arg.TenantID,
+		arg.VisualizacaoID,
+		arg.UsuarioID,
+		arg.SoSemPrivado,
+	)
 	var i LerResumoPainelRow
 	err := row.Scan(
 		&i.Texto,
@@ -9565,7 +9656,10 @@ RETURNING t.tenant_id, t.id, t.descricao, t.prazo,
            WHERE u.tenant_id = t.tenant_id
              AND (u.id = t.responsavel_id
                   OR u.id IN (SELECT r.usuario_id FROM tarefas_responsaveis r
-                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis
+                              WHERE r.tenant_id = t.tenant_id AND r.tarefa_id = t.id))) AS responsaveis,
+          EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado)::boolean AS privada
 `
 
 type MarcarCobrancaFatalRow struct {
@@ -9575,11 +9669,12 @@ type MarcarCobrancaFatalRow struct {
 	Prazo           pgtype.Timestamptz
 	ResponsavelNome string
 	Responsaveis    int64
+	Privada         bool
 }
 
 // Item 11, job diário entre escritórios (exceção declarada: só ids, descrição e nome do responsável, para o aviso).
 // Marca e devolve numa vez só as fatais não cobradas hoje; rodar na transação que abre os avisos (retry seguro).
-// atualizada_em fica: a cobrança não é "mexer" na tarefa.
+// atualizada_em fica: a cobrança não é "mexer" na tarefa. privada: de espaço privado, o aviso sai sem nome nenhum.
 // Spec 055-L1: arquivada e de status do grupo fechado não cobram (apagada não existe mais: o apagar é DELETE). Os
 // responsáveis são o principal mais os da tarefas_responsaveis, o principal primeiro; o aviso da tarefa nomeia todos,
 // então a marca do dia por tarefa já dá uma cobrança por pessoa por dia.
@@ -9599,6 +9694,7 @@ func (q *Queries) MarcarCobrancaFatal(ctx context.Context, hoje pgtype.Date) ([]
 			&i.Prazo,
 			&i.ResponsavelNome,
 			&i.Responsaveis,
+			&i.Privada,
 		); err != nil {
 			return nil, err
 		}
@@ -9616,13 +9712,17 @@ WHERE t.status <> 'concluida' AND t.prioridade = 'urgente' AND t.atualizada_em <
   AND (t.escalada_em IS NULL OR t.escalada_em < $1::date)
   AND t.arquivada_em IS NULL
   AND NOT EXISTS (SELECT 1 FROM status_tarefa s WHERE s.tenant_id = t.tenant_id AND s.id = t.status_id AND s.grupo = 'fechado')
-RETURNING t.tenant_id, t.id, t.descricao
+RETURNING t.tenant_id, t.id, t.descricao,
+          EXISTS (SELECT 1 FROM listas l
+                  JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                  WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado)::boolean AS privada
 `
 
 type MarcarEscaladaRow struct {
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
 	Descricao string
+	Privada   bool
 }
 
 // Item 11: urgente que ninguém mexeu em 24 h avisa o admin, uma vez por dia.
@@ -9635,7 +9735,12 @@ func (q *Queries) MarcarEscalada(ctx context.Context, hoje pgtype.Date) ([]Marca
 	var items []MarcarEscaladaRow
 	for rows.Next() {
 		var i MarcarEscaladaRow
-		if err := rows.Scan(&i.TenantID, &i.ID, &i.Descricao); err != nil {
+		if err := rows.Scan(
+			&i.TenantID,
+			&i.ID,
+			&i.Descricao,
+			&i.Privada,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -10014,8 +10119,15 @@ SELECT
     count(*) FILTER (WHERE tipo = 'reuniao' AND inicio >= $3::timestamptz
                        AND inicio < $4::timestamptz) AS reunioes_semana,
     count(*) FILTER (WHERE status <> 'concluida' AND coalesce(prazo, inicio) < now()) AS atrasadas
-FROM tarefas
-WHERE tenant_id = $5
+FROM tarefas t
+WHERE t.tenant_id = $5
+  AND (t.lista_id IS NULL OR $6::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $7::uuid)))
 `
 
 type NumerosDaAgendaParams struct {
@@ -10024,6 +10136,8 @@ type NumerosDaAgendaParams struct {
 	SemanaDe  pgtype.Timestamptz
 	SemanaAte pgtype.Timestamptz
 	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
 type NumerosDaAgendaRow struct {
@@ -10033,7 +10147,8 @@ type NumerosDaAgendaRow struct {
 }
 
 // Spec 051-A, decisão 3: os números da agenda. As janelas [hoje_de, hoje_ate) e [semana_de, semana_ate) vêm do Go
-// no fuso de São Paulo. Atrasada: não concluída com prazo (ou, sem prazo, o início) já passado.
+// no fuso de São Paulo. Atrasada: não concluída com prazo (ou, sem prazo, o início) já passado. Só conta o que a
+// pessoa vê: a regra do espaço privado da ListarTarefas, aqui, na ProximaReuniao e na TarefasAtrasadas.
 func (q *Queries) NumerosDaAgenda(ctx context.Context, arg NumerosDaAgendaParams) (NumerosDaAgendaRow, error) {
 	row := q.db.QueryRow(ctx, numerosDaAgenda,
 		arg.HojeDe,
@@ -10041,6 +10156,8 @@ func (q *Queries) NumerosDaAgenda(ctx context.Context, arg NumerosDaAgendaParams
 		arg.SemanaDe,
 		arg.SemanaAte,
 		arg.TenantID,
+		arg.VePrivado,
+		arg.UsuarioID,
 	)
 	var i NumerosDaAgendaRow
 	err := row.Scan(&i.Hoje, &i.ReunioesSemana, &i.Atrasadas)
@@ -10386,12 +10503,25 @@ func (q *Queries) ProximaOrdemMetaPasta(ctx context.Context, tenantID pgtype.UUI
 }
 
 const proximaReuniao = `-- name: ProximaReuniao :one
-SELECT id, descricao, inicio::timestamptz AS inicio
-FROM tarefas
-WHERE tenant_id = $1 AND tipo = 'reuniao' AND status <> 'concluida' AND inicio >= now()
-ORDER BY inicio, id
+SELECT t.id, t.descricao, t.inicio::timestamptz AS inicio
+FROM tarefas t
+WHERE t.tenant_id = $1 AND t.tipo = 'reuniao' AND t.status <> 'concluida' AND t.inicio >= now()
+  AND (t.lista_id IS NULL OR $2::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $3::uuid)))
+ORDER BY t.inicio, t.id
 LIMIT 1
 `
+
+type ProximaReuniaoParams struct {
+	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+}
 
 type ProximaReuniaoRow struct {
 	ID        pgtype.UUID
@@ -10399,8 +10529,8 @@ type ProximaReuniaoRow struct {
 	Inicio    pgtype.Timestamptz
 }
 
-func (q *Queries) ProximaReuniao(ctx context.Context, tenantID pgtype.UUID) (ProximaReuniaoRow, error) {
-	row := q.db.QueryRow(ctx, proximaReuniao, tenantID)
+func (q *Queries) ProximaReuniao(ctx context.Context, arg ProximaReuniaoParams) (ProximaReuniaoRow, error) {
+	row := q.db.QueryRow(ctx, proximaReuniao, arg.TenantID, arg.VePrivado, arg.UsuarioID)
 	var i ProximaReuniaoRow
 	err := row.Scan(&i.ID, &i.Descricao, &i.Inicio)
 	return i, err
@@ -11430,12 +11560,21 @@ FROM tarefas t
 LEFT JOIN usuarios r ON r.tenant_id = t.tenant_id AND r.id = t.responsavel_id
 LEFT JOIN usuarios c ON c.tenant_id = t.tenant_id AND c.id = t.concluida_por
 WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2
+  AND (t.lista_id IS NULL OR $3::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $4::uuid)))
 ORDER BY t.ordem ASC NULLS LAST, t.criada_em, t.id
 `
 
 type SubtarefasDiretasParams struct {
 	TenantID    pgtype.UUID
 	TarefaPaiID pgtype.UUID
+	VePrivado   bool
+	UsuarioID   pgtype.UUID
 }
 
 type SubtarefasDiretasRow struct {
@@ -11483,9 +11622,15 @@ type SubtarefasDiretasRow struct {
 	Fatal            bool
 }
 
-// Subtarefas (item 11): tarefa com tarefa_pai_id.
+// Subtarefas (item 11): tarefa com tarefa_pai_id. A lista e a contagem só têm as filhas que a pessoa vê (regra do
+// espaço privado da ListarTarefas).
 func (q *Queries) SubtarefasDiretas(ctx context.Context, arg SubtarefasDiretasParams) ([]SubtarefasDiretasRow, error) {
-	rows, err := q.db.Query(ctx, subtarefasDiretas, arg.TenantID, arg.TarefaPaiID)
+	rows, err := q.db.Query(ctx, subtarefasDiretas,
+		arg.TenantID,
+		arg.TarefaPaiID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	if err != nil {
 		return nil, err
 	}
@@ -11748,6 +11893,67 @@ func (q *Queries) TarefasAbertasDaSprint(ctx context.Context, arg TarefasAbertas
 	return items, nil
 }
 
+const tarefasAtrasadas = `-- name: TarefasAtrasadas :many
+SELECT t.id, t.descricao, t.responsavel_id, coalesce(t.prazo, t.inicio)::timestamptz AS vencida
+FROM tarefas t
+WHERE t.tenant_id = $1 AND t.status <> 'concluida' AND t.arquivada_em IS NULL AND coalesce(t.prazo, t.inicio) < now()
+  AND (t.lista_id IS NULL OR $2::boolean
+       OR NOT EXISTS (SELECT 1 FROM listas l
+                      JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                      WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                        AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                        WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                          AND m.usuario_id = $3::uuid)))
+ORDER BY coalesce(t.prazo, t.inicio)
+LIMIT $4
+`
+
+type TarefasAtrasadasParams struct {
+	TenantID  pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
+	Limite    int32
+}
+
+type TarefasAtrasadasRow struct {
+	ID            pgtype.UUID
+	Descricao     string
+	ResponsavelID pgtype.UUID
+	Vencida       pgtype.Timestamptz
+}
+
+// Situação do escritório do Caco (spec 078), a mais vencida primeiro; sem usuário e sem ve_privado (a rodada), só o
+// que é aberto a todos.
+func (q *Queries) TarefasAtrasadas(ctx context.Context, arg TarefasAtrasadasParams) ([]TarefasAtrasadasRow, error) {
+	rows, err := q.db.Query(ctx, tarefasAtrasadas,
+		arg.TenantID,
+		arg.VePrivado,
+		arg.UsuarioID,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TarefasAtrasadasRow
+	for rows.Next() {
+		var i TarefasAtrasadasRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Descricao,
+			&i.ResponsavelID,
+			&i.Vencida,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasDaLista = `-- name: TarefasDaLista :many
 SELECT t.tenant_id, t.id, t.descricao, t.responsavel_id, t.prioridade, t.prazo, t.status, t.precisa_ajuda, t.cliente_id, t.processo_id, t.audiencia_id, t.movimentacao_id, t.origem, t.motivo, t.chave_origem, t.criada_por, t.concluida_por, t.concluida_em, t.criada_em, t.atualizada_em, t.cobrada_em, t.escalada_em, t.tipo, t.inicio, t.duracao_min, t.contato_id, t.link_reuniao, t.testemunha_id, t.lista_id, t.status_id, t.tarefa_pai_id, t.tipo_id, t.descricao_rica, t.prazo_com_hora, t.estimativa_min, t.pontos, t.ordem, t.recorrencia, t.arquivada_em, r.nome AS responsavel_nome, c.nome AS concluida_por_nome,
        (t.status <> 'concluida' AND t.prazo IS NOT NULL AND t.prazo <= now() + interval '48 hours')::boolean AS fatal
@@ -11973,6 +12179,43 @@ func (q *Queries) TarefasDosAlvos(ctx context.Context, arg TarefasDosAlvosParams
 	return items, nil
 }
 
+const tarefasOcultas = `-- name: TarefasOcultas :many
+SELECT t.id FROM tarefas t
+JOIN listas l ON l.tenant_id = t.tenant_id AND l.id = t.lista_id
+JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+WHERE t.tenant_id = $1 AND t.id = ANY($2::uuid[]) AND e.privado
+  AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $3)
+`
+
+type TarefasOcultasParams struct {
+	TenantID  pgtype.UUID
+	Ids       []pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Das tarefas dadas, as de espaço privado de que a pessoa não é membro (a regra da AcessoDaTarefa, em lote); gestor e
+// admin nem perguntam (decidido no Go).
+func (q *Queries) TarefasOcultas(ctx context.Context, arg TarefasOcultasParams) ([]pgtype.UUID, error) {
+	rows, err := q.db.Query(ctx, tarefasOcultas, arg.TenantID, arg.Ids, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []pgtype.UUID
+	for rows.Next() {
+		var id pgtype.UUID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const tarefasRaizDaLista = `-- name: TarefasRaizDaLista :many
 SELECT id FROM tarefas
 WHERE tenant_id = $1 AND lista_id = $2 AND tarefa_pai_id IS NULL AND arquivada_em IS NULL
@@ -12007,18 +12250,32 @@ func (q *Queries) TarefasRaizDaLista(ctx context.Context, arg TarefasRaizDaLista
 }
 
 const temSubtarefaAberta = `-- name: TemSubtarefaAberta :one
-SELECT EXISTS (SELECT 1 FROM tarefas
-               WHERE tenant_id = $1 AND tarefa_pai_id = $2 AND status <> 'concluida')::boolean
+SELECT EXISTS (SELECT 1 FROM tarefas t
+               WHERE t.tenant_id = $1 AND t.tarefa_pai_id = $2 AND t.status <> 'concluida'
+                 AND (t.lista_id IS NULL OR $3::boolean
+                      OR NOT EXISTS (SELECT 1 FROM listas l
+                                     JOIN espacos e ON e.tenant_id = l.tenant_id AND e.id = l.espaco_id
+                                     WHERE l.tenant_id = t.tenant_id AND l.id = t.lista_id AND e.privado
+                                       AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                                                       WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id
+                                                         AND m.usuario_id = $4::uuid))))::boolean
 `
 
 type TemSubtarefaAbertaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	VePrivado bool
+	UsuarioID pgtype.UUID
 }
 
-// Aviso "subtarefas_abertas" ao fechar a pai.
+// Aviso "subtarefas_abertas" ao fechar a pai: só pelas que quem fecha vê (055-A1).
 func (q *Queries) TemSubtarefaAberta(ctx context.Context, arg TemSubtarefaAbertaParams) (bool, error) {
-	row := q.db.QueryRow(ctx, temSubtarefaAberta, arg.TenantID, arg.ID)
+	row := q.db.QueryRow(ctx, temSubtarefaAberta,
+		arg.TenantID,
+		arg.ID,
+		arg.VePrivado,
+		arg.UsuarioID,
+	)
 	var column_1 bool
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -12172,6 +12429,43 @@ func (q *Queries) TirarReacao(ctx context.Context, arg TirarReacaoParams) (int64
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const titulosDeEspacoPrivado = `-- name: TitulosDeEspacoPrivado :many
+SELECT t.descricao
+FROM espacos e
+JOIN listas l ON l.tenant_id = e.tenant_id AND l.espaco_id = e.id
+JOIN tarefas t ON t.tenant_id = l.tenant_id AND t.lista_id = l.id
+WHERE e.tenant_id = $1 AND e.privado
+  AND NOT EXISTS (SELECT 1 FROM espacos_membros m
+                  WHERE m.tenant_id = e.tenant_id AND m.espaco_id = e.id AND m.usuario_id = $2)
+`
+
+type TitulosDeEspacoPrivadoParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Memória do Caco (078): o título de toda tarefa, aberta ou não, em espaço privado de que a pessoa não é membro. Sem
+// usuário, os de todos os espaços privados. Admin e gestor veem tudo e não chamam (decidido no Go).
+func (q *Queries) TitulosDeEspacoPrivado(ctx context.Context, arg TitulosDeEspacoPrivadoParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, titulosDeEspacoPrivado, arg.TenantID, arg.UsuarioID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var descricao string
+		if err := rows.Scan(&descricao); err != nil {
+			return nil, err
+		}
+		items = append(items, descricao)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const totaisDeTempo = `-- name: TotaisDeTempo :one

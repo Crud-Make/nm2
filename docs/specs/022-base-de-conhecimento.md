@@ -54,6 +54,10 @@ Busca no turno do agente
 17. **Dado** cada consulta, **então** grava acertos, melhor nota, limiar, fontes e agente, sem o texto da pergunta (migration 0086).
 18. **Dado** a aba Testar do agente (spec 018), **então** a busca roda igual ao atendimento real.
 19. **Dado** um escritório, **então** nunca lê trecho de outro (teste de isolamento de tenant).
+20. **Dado** o provedor de embedding sem chave, sem crédito ou fora do ar (correção do 503, 27/12/2026), **quando** alguém busca,
+    **então** roda só a busca por palavra, com os mesmos filtros de escritório, agente, cliente, direção e área; os itens vêm com
+    nota 0, sem `melhorNota` e com `soPorPalavra: true`. Sem trecho por palavra, volta o erro do provedor (503), nunca uma lista
+    vazia: a base não foi consultada por inteiro, e "não encontrei" seria falso.
 
 ## Fora do escopo
 

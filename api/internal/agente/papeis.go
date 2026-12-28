@@ -37,7 +37,7 @@ const (
 var (
 	// ErrPapelInvalido é o papel fora dos quatro prontos.
 	ErrPapelInvalido = errors.New("papel inválido")
-	// ErrSemChaveIA é ligar um papel sem ANTHROPIC_API_KEY configurada (decisão 010): vira 409.
+	// ErrSemChaveIA é ligar um papel sem chave da OpenAI na tela nem no .env (decisão 038): vira 409.
 	ErrSemChaveIA = errors.New("a chave da IA não está configurada")
 )
 

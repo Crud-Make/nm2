@@ -1,4 +1,4 @@
-// Package ia é o único lugar que chama o provedor de IA (decisão 010); os módulos dependem só de Modelo.
+// Package ia é o único lugar que chama o provedor de IA (decisão 038); os módulos dependem só de Modelo.
 package ia
 
 import (
@@ -7,15 +7,13 @@ import (
 	"errors"
 )
 
-// Modelos usados pelos agentes (decisão 010).
+// Modelos usados pelos agentes (decisão 038): o mesmo em tudo, "pra não gastar muito" (Thiago, 13/12/2026).
 const (
-	// Thiago (13/12/2026): Haiku em tudo "pra não gastar muito".
-	ModeloConversa = "claude-haiku-5-5"
-	ModeloRapido   = "claude-haiku-5-5"
+	ModeloConversa = "gpt-6-luna"
+	ModeloRapido   = "gpt-6-luna"
 )
 
-// Esforços do Pedido (output_config.effort). No Sonnet 5.5 e no Haiku 5.5 o raciocínio é adaptativo: o esforço é o
-// único botão de profundidade (budget_tokens e temperature dão 400).
+// Esforços de raciocínio do Pedido (reasoning.effort da Responses API).
 const (
 	EsforcoBaixo = "low"
 	EsforcoMedio = "medium"
@@ -29,9 +27,10 @@ const (
 )
 
 var (
-	// ErrChaveRecusada é a chave ausente, recusada ou sem crédito (401, 402, 403): o agente não liga.
+	// ErrChaveRecusada é a chave ausente, recusada (401, 403) ou sem crédito (429 de crédito ou teto de gasto, que sai
+	// no texto como "status 402"): o agente não liga.
 	ErrChaveRecusada = errors.New("ia: chave recusada pelo provedor")
-	// ErrIndisponivel é o provedor fora do ar, sobrecarregado ou lento (429, 5xx, timeout): tentar de novo depois.
+	// ErrIndisponivel é o provedor fora do ar, sobrecarregado ou lento (429 de ritmo, 5xx, timeout): tentar de novo depois.
 	ErrIndisponivel = errors.New("ia: provedor indisponível")
 	// ErrRecusado é o modelo recusando o pedido por política; a Resposta volta com o Uso para gravar o custo.
 	ErrRecusado = errors.New("ia: o modelo recusou o pedido")
@@ -53,9 +52,9 @@ type Pedido struct {
 	Volatil     string // contexto do turno (hora, ficha, resumo); fica depois do cache
 	Mensagens   []Mensagem
 	Ferramentas []Ferramenta
-	MaxTokens   int
-	Esforco     string // output_config.effort (EsforcoBaixo, EsforcoMedio, EsforcoAlto); vazio = padrão do modelo
-	PesquisaWeb bool   // liga a ferramenta de servidor web_search (decisão 022)
+	MaxTokens   int    // teto do texto; a folga do raciocínio é somada no envio
+	Esforco     string // reasoning.effort (EsforcoBaixo, EsforcoMedio, EsforcoAlto); vazio = EsforcoBaixo
+	PesquisaWeb bool   // liga a web_search da OpenAI (decisão 022)
 	// DominiosWeb restringe a web_search a esses sites (allowed_domains; subdomínios entram); vazio = sem restrição.
 	DominiosWeb []string
 }
@@ -100,10 +99,10 @@ type Resposta struct {
 	Chamadas []Chamada
 	Uso      Uso
 	Bruto    json.RawMessage // o raciocínio do modelo precisa voltar intacto entre as chamadas de ferramenta
-	Citacoes []Citacao       // web_search_result_location, na ordem do texto
-	// Parada é o stop_reason da última volta (end_turn, max_tokens, pause_turn...): quem chama decide se o texto basta.
+	Citacoes []Citacao       // url_citation, na ordem do texto
+	// Parada é end_turn, tool_use (pediu ferramenta) ou max_tokens (texto cortado): quem chama decide se o texto basta.
 	Parada string
-	// BuscaFalhou é algum web_search_tool_result_error (200 da API): a resposta segue sem aquela busca.
+	// BuscaFalhou é alguma web_search_call com status failed: a resposta segue sem aquela busca.
 	BuscaFalhou bool
 }
 
@@ -115,10 +114,10 @@ func (r Resposta) Mensagem() Mensagem {
 // Uso são os tokens da chamada e o custo em centavos de dólar.
 type Uso struct {
 	Modelo        string
-	Entrada       int
+	Entrada       int // sem o cache, que vem em CacheLida e CacheEscrita
 	Saida         int
 	CacheLida     int
 	CacheEscrita  int
-	BuscasWeb     int // usage.server_tool_use.web_search_requests
+	BuscasWeb     int // web_search_call com ação search; abrir página não conta
 	CustoCentavos float64
 }

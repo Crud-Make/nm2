@@ -47,6 +47,9 @@ func novoMontador(quem sessao.Identidade) *montador {
 	return &montador{args: []any{quem.TenantID, podeVerPrivado(quem.Papel), quem.UsuarioID}, eu: quem.UsuarioID.String()}
 }
 
+// semPrivado tira da base fixa todo espaço privado; o "eu" dos filtros continua sendo quem pediu.
+func (m *montador) semPrivado() { m.args[1], m.args[2] = false, pgtype.UUID{} }
+
 // param guarda o valor e devolve o $n dele.
 func (m *montador) param(v any) string {
 	m.args = append(m.args, v)

@@ -62,7 +62,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
 		Ensino:        ensino.New(m.agentes, m.modelo),
-		Acervo:        acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool))),
+		Acervo:        acervoDeQuem{acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP, semCorrecaoPrivada(pool, m.base.BuscarComDocumentos)), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool)))},
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool, midiasDoCaco(cfg, pool), m.base}, m.modelo).ComDatajud(novoDatajud(cfg)),
 	}
@@ -165,7 +165,7 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 
 // buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp e a
 // jurisprudência do mcp-brasil quando a pergunta pede precedente (spec 082).
-func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente) acervo.Buscar {
+func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente, naBase buscarNaBase) acervo.Buscar {
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
 		doBase, porNome := pergunta, false // pasta achada pelo nome: o histórico do ClickUp não é da pasta, então sem trecho busca em tudo
 		if cliente != "" {
@@ -192,9 +192,9 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 			}
 			juris <- tj
 		}()
-		base, err := trechosDaBase(ctx, pool, m, t, pasta, doBase)
+		base, err := trechosDaBase(ctx, pool, naBase, t, pasta, doBase)
 		if err == nil && len(base) == 0 && porNome {
-			base, err = trechosDaBase(ctx, pool, m, t, pgtype.UUID{}, doBase)
+			base, err = trechosDaBase(ctx, pool, naBase, t, pgtype.UUID{}, doBase)
 		}
 		inicio := time.Now()
 		tls, tjs := <-lei, <-juris
@@ -210,10 +210,13 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 	}
 }
 
+// buscarNaBase é a busca na base do escritório: o chat usa a BuscarComDocumentos; a voz, que só lê 6 trechos, a simples.
+type buscarNaBase func(ctx context.Context, tenant, cliente pgtype.UUID, pergunta string, limite int) (conhecimento.Resultado, error)
+
 // trechosDaBase busca na base do escritório e põe o caminho e o link nos trechos do Drive (spec 089, item 3).
-func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, m modulos, t, pasta pgtype.UUID, pergunta string) ([]acervo.Trecho, error) {
+func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase, t, pasta pgtype.UUID, pergunta string) ([]acervo.Trecho, error) {
 	inicio := time.Now()
-	r, err := m.base.BuscarDoCliente(ctx, t, pasta, "", pergunta, 8, false)
+	r, err := naBase(ctx, t, pasta, pergunta, 8)
 	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
 	ts := make([]acervo.Trecho, 0, len(r.Itens))
 	for _, i := range r.Itens {
@@ -246,7 +249,7 @@ func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.
 	if err != nil {
 		return a
 	}
-	return a.ComDrive(d).ComLeitura(d).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
+	return a.ComDrive(d).ComLeitura(leitorSemCorrecaoPrivada{d, pool}).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
 		return chat.AvisarComoCaco(ctx, pool, usuario.New(pool).Nomes, quem, texto, pgtype.UUID{})
 	})
 }

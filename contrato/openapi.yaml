@@ -410,8 +410,8 @@ components:
       type: object
       required: [provedor, estado, origem]
       properties:
-        provedor: { type: string, enum: [anthropic, openai, minutonm, google_client_id, google_client_secret] }
-        estado: { type: string, enum: [configurada, faltando, invalida] }
+        provedor: { type: string, enum: [openai, minutonm, google_client_id, google_client_secret] }
+        estado: { type: string, enum: [configurada, faltando, invalida, sem_credito], description: "sem_credito: a chave existe, mas a conta do provedor está sem crédito ou no teto de gasto" }
         origem: { type: string, enum: [tela, env, nenhuma] }
         final: { type: string, minLength: 4, maxLength: 4, description: "4 últimos caracteres; ausente sem chave" }
         trocadaPor: { type: string, description: "e-mail de quem trocou pela tela" }
@@ -2473,7 +2473,7 @@ components:
       type: string
       enum: [rapido, equilibrado, profundo]
       default: equilibrado
-      description: "spec 056, item 7: rapido = claude-haiku-5-5 effort low; equilibrado = claude-sonnet-5-5 effort medium; profundo = claude-sonnet-5-5 effort high (pensa mais)"
+      description: "spec 056, item 7, e spec 101: gpt-6-luna com esforço low (rapido), medium (equilibrado) ou high (profundo, pensa mais)"
     TamanhoMinuta:
       type: string
       enum: [curto, longo]
@@ -6899,7 +6899,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 1024 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: é o próprio Caco resumindo a ligação com ele
       requestBody:
@@ -8628,7 +8628,7 @@ paths:
         content:
           application/json:
             schema: { $ref: "#/components/schemas/CustoPlataformaEntrada" }
-            example: { servico: "Anthropic", ativo: true, moeda: USD, ciclo: consumo }
+            example: { servico: "OpenAI", ativo: true, moeda: USD, ciclo: consumo }
       responses:
         "200":
           description: Custo atualizado
@@ -8994,7 +8994,7 @@ paths:
       x-papel: admin
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 8192 }
-      x-externos: [anthropic, google-calendar]
+      x-externos: [openai, google-calendar]
       x-agente: nao
       x-agente-motivo: o agente não se reconfigura
       requestBody:
@@ -9244,7 +9244,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 26279936 }
-      x-externos: [openai-whisper, anthropic]
+      x-externos: [openai-whisper, openai]
       x-agente: nao
       x-agente-motivo: o áudio vem da pessoa que ligou pelo celular
       parameters:
@@ -9368,7 +9368,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
-      x-externos: [openai-whisper, anthropic]
+      x-externos: [openai-whisper, openai]
       x-agente: nao
       x-agente-motivo: o botão Gerar de novo é da pessoa
       responses:
@@ -10558,7 +10558,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 10551296, arquivo-max: 10485760, tipos: "pdf, jpeg, png, webp, gif", teto: "gasto de IA do mês (spec 023)" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: { ferramenta: ler_documento_inss, autonomia: sugerir, descricao: "Lê um documento do INSS e propõe DER, DIB, RMI e espécie com o trecho de onde tirou; nenhum campo é gravado sem uma pessoa", evento: nenhum }
       requestBody:
         required: true
@@ -12500,7 +12500,7 @@ paths:
   /v1/conexoes/drive/pastas:
     get:
       operationId: verPastasPermitidasDrive
-      summary: "Pastas do Drive que a sincronização lê; vazio = o Drive inteiro (spec 089)"
+      summary: "Pastas do Drive que a sincronização lê; vazio = não importa nada (spec 089)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -12520,7 +12520,7 @@ paths:
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     put:
       operationId: definirPastasPermitidasDrive
-      summary: "Troca as pastas permitidas (até 20, link ou id); lista vazia volta a ler o Drive inteiro (spec 089)"
+      summary: "Troca as pastas permitidas (até 20, link ou id); lista vazia para a sincronização (spec 089)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -12811,7 +12811,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao e por tenant; teto de gasto da spec 023", corpo-max: 256 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "cada leitura custa IA e só acontece sob clique do dono"
       requestBody:
@@ -14373,7 +14373,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 5242880, tipos: "PNG ou JPEG, pelo conteúdo" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "o advogado sobe o print; a leitura já é a IA (visão) e o resultado é lido pelo agente de minutas como qualquer documento"
       requestBody:
@@ -14434,7 +14434,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 0, timeout: "2 min" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: { ferramenta: buscar_natjus, autonomia: executar, descricao: "Busca notas técnicas do e-NatJus (CNJ) sobre medicamento, procedimento ou tecnologia em saúde; só leitura, nada é gravado", evento: nenhum }
       parameters:
         - { name: q, in: query, required: true, schema: { type: string, minLength: 1, maxLength: 200 } }
@@ -14528,7 +14528,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 16384 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "quem aciona a minuta é o advogado (spec 019, item 11)"
       requestBody:
@@ -14891,7 +14891,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: refazer depois da falha é decisão do advogado
       responses:
@@ -14939,7 +14939,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 16384 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "quem conversa é o advogado, na tela (Thiago, 05/11/2026; spec 056, Agente integrado)"
       requestBody:
@@ -15373,7 +15373,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "5/min por sessao", corpo-max: 4096 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "o perfil é de cada advogado e o MinutoNM não é usado por agentes (Thiago, 05/11/2026)"
       requestBody:
@@ -16223,7 +16223,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "a IA já pesquisa e extrai os julgados; escolher o que entra como fonte é do advogado (spec 066-A)"
       requestBody:
@@ -16269,7 +16269,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 32768 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: a sugestão e o autocompletar são do editor, para o advogado aceitar ou recusar
       requestBody:
@@ -16320,7 +16320,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384, timeout: "2 min por modelo" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: o consenso é o advogado comparando respostas no editor; o agente de minutas não tem ferramentas (spec 019, item 11)
       requestBody:
@@ -16379,7 +16379,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: o lote depende do advogado aprovar o molde
       requestBody:
@@ -16592,7 +16592,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: aprovar o molde é decisão do advogado
       responses:
@@ -16641,7 +16641,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "5/min por sessao", corpo-max: 16384 }
-      x-externos: [anthropic, embedding]
+      x-externos: [openai, embedding]
       x-agente: nao
       x-agente-motivo: "o MinutoNM não é usado por agentes, só pelas pessoas para criar documentos com IA (Thiago, 05/11/2026; spec 019, item 11)"
       requestBody:
@@ -16794,7 +16794,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "5/min por sessao", corpo-max: 20971520, tipos: "docx e pdf, pelo conteúdo" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: o advogado escolhe a peça a revisar
       requestBody:
@@ -16856,7 +16856,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: refazer depois da falha é decisão do advogado
       responses:
@@ -17171,12 +17171,13 @@ paths:
                   itens: { type: array, items: { $ref: "#/components/schemas/TrechoEncontrado" } }
                   limiar: { type: number }
                   melhorNota: { type: number, description: melhor candidato mesmo abaixo do limiar; ausente sem candidato }
+                  soPorPalavra: { type: boolean, description: "true quando o provedor de embedding não respondeu e só a busca por palavra rodou; a nota dos itens vem 0 e melhorNota ausente" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
         "503":
-          description: Sem chave de embedding ou provedor fora do ar
+          description: Sem chave de embedding, sem crédito ou provedor fora do ar, e nenhum trecho achado por palavra
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -17487,7 +17488,7 @@ paths:
       x-agente-motivo: segredo da plataforma não passa por agente
       responses:
         "200":
-          description: Uma linha por provedor (anthropic, openai, minutonm)
+          description: Uma linha por provedor (openai, minutonm e o par do Google)
           content:
             application/json:
               schema: { type: object, required: [itens], properties: { itens: { type: array, items: { $ref: "#/components/schemas/ChavePlataforma" } } } }
@@ -17501,7 +17502,7 @@ paths:
               schema: { $ref: "#/components/schemas/Problema" }
   /v1/plataforma/chaves/{provedor}:
     parameters:
-      - { name: provedor, in: path, required: true, schema: { type: string, enum: [anthropic, openai, minutonm, google_client_id, google_client_secret] } }
+      - { name: provedor, in: path, required: true, schema: { type: string, enum: [openai, minutonm, google_client_id, google_client_secret] } }
     put:
       operationId: trocarChavePlataforma
       summary: Testa a chave no provedor e, aceita, grava cifrada; vale em até 60 s sem reiniciar
@@ -17510,7 +17511,7 @@ paths:
       x-papel: dono_plataforma
       x-tenant: nenhum
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 4096 }
-      x-externos: [anthropic, openai]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: segredo da plataforma não passa por agente
       requestBody:
@@ -17534,7 +17535,7 @@ paths:
         "404": { $ref: "#/components/responses/Problema" }
         "413": { $ref: "#/components/responses/Problema" }
         "422":
-          description: O provedor recusou a chave; a anterior segue valendo
+          description: A chave não serve; o title diz o motivo (recusada, sem crédito, sem permissão, projeto sem o modelo ou acesso bloqueado) com etapa, modelo, HTTP e código do provedor, e a anterior segue valendo
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problema" }
@@ -19646,7 +19647,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 307200, timeout: "120s" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: { ferramenta: redigir_documento, autonomia: executar, descricao: "Redige petição, contrato, procuração, ofício, parecer ou outro documento jurídico pelo pedido, com os dados do cliente e do processo, e grava em rascunho na Produção Jurídica", evento: documento_producao.gerado.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, description: "a mesma chave devolve o mesmo documento", schema: { type: string, format: uuid } }
@@ -19701,7 +19702,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 65536, timeout: "60s" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "é o ajuste da pessoa no editor; o agente redige o documento inteiro por redigir_documento"
       requestBody:
@@ -19740,7 +19741,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 8192, timeout: "120s" }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "é o pedido de correção da pessoa no editor; o agente redige o documento inteiro por redigir_documento"
       requestBody:
@@ -19956,7 +19957,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 8192 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "A DEFINIR 3 da spec 034: nesta migração só a equipe consulta a legislação"
       requestBody:
@@ -20012,7 +20013,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/min por sessao", corpo-max: 524288}
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "conversa da pessoa com a IA na tela; o agente do atendimento fala com cliente (Thiago, 03/11)"
       requestBody:
@@ -20086,7 +20087,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "análise que a pessoa pede no clique da ficha (Embedded AI Agent, spec 055); só sugere, quem decide é o advogado"
       parameters:
@@ -20111,7 +20112,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 100000 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "leitura que a pessoa pede ao enviar o comprovante (Embedded AI Agent, spec 055-B); a IA propõe e a pessoa confirma antes de gravar"
       requestBody:
@@ -20146,7 +20147,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 131072 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "preparo que a pessoa pede no clique da aba ou da agenda da audiência (Embedded AI Agent, specs 055 e 079); rascunho, a palavra final é do advogado"
       parameters:
@@ -20213,7 +20214,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 16384 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "a própria rota é o agente embutido da tela (Embedded AI Agent); o agente do atendimento não pode ler conversas de outros clientes (spec 056)"
       requestBody:
@@ -23325,7 +23326,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "o agente já lê a conversa no próprio turno; o parecer é para a equipe decidir (spec 036, quadro de rotas)"
       responses:
@@ -23493,7 +23494,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: { ferramenta: ler_resumo_do_dia, autonomia: executar, descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
@@ -23513,7 +23514,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "o agente lê pelo GET (ler_resumo_do_dia); refazer é pedido da pessoa"
       responses:
@@ -23534,7 +23535,7 @@ paths:
       x-papel: admin
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: { ferramenta: ler_bom_dia, autonomia: executar, descricao: "Lê o Bom dia do Caco (situações que pedem atenção hoje, com os números, e as prioridades sugeridas); só leitura, nível 1", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
@@ -23554,7 +23555,7 @@ paths:
       x-papel: admin
       x-tenant: sessao
       x-limites: { rate-limit: "6/min por sessao", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "o agente lê pelo GET (ler_bom_dia); refazer é pedido do gestor"
       responses:
@@ -24623,7 +24624,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/h por tenant", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: { ferramenta: analisar_reuniao_venda, autonomia: executar, descricao: "Analisa a transcrição de uma reunião de venda do contato e grava resumo, pontos fortes, objeções, próximos passos e tarefas sugeridas", evento: reuniao_venda.analisada.v1 }
       responses:
         "200":
@@ -24727,7 +24728,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "20/h por tenant", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "dado interno do escritório; o agente do atendimento fala com cliente (Thiago, 03/11); volta quando houver agente interno da equipe"
       responses:
@@ -25010,7 +25011,7 @@ paths:
       x-papel: atendente
       x-tenant: sessao
       x-limites: { rate-limit: "10/min por sessao; 1 a cada 5 min por painel (contado depois de conferir o acesso); teto de gasto da spec 023; timeout de 30 s", corpo-max: 0 }
-      x-externos: [anthropic]
+      x-externos: [openai]
       x-agente: nao
       x-agente-motivo: "dado interno da equipe; esperar o agente da equipe (Thiago, 05/11/2026)"
       responses:
