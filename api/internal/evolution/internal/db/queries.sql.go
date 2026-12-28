@@ -20,6 +20,20 @@ func (q *Queries) ApagarInstancia(ctx context.Context, tenantID pgtype.UUID) err
 	return err
 }
 
+const esquecerUsoCelular = `-- name: EsquecerUsoCelular :exec
+DELETE FROM evolution_uso_celular v
+WHERE v.tenant_id = $1 AND v.usado_em < now() - interval '24 hours'
+  AND NOT EXISTS (SELECT 1 FROM contatos ct WHERE ct.tenant_id = v.tenant_id AND ct.canal = 'whatsapp'
+      AND ct.id_externo IN (v.telefone, regexp_replace(v.telefone, '^(55\d\d)(\d{8})$', '\19\2')))
+`
+
+// Telefone que não é de contato sai depois das 24 h: passado o silêncio da IA, guardá-lo não serve para nada. O de contato
+// fica: é ele que diz que a mensagem antiga já foi respondida pelo celular. Lê contatos (dono: contato).
+func (q *Queries) EsquecerUsoCelular(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, esquecerUsoCelular, tenantID)
+	return err
+}
+
 const garantirInstancia = `-- name: GarantirInstancia :one
 INSERT INTO evolution_instancias (tenant_id, nome_instancia, segredo_webhook)
 VALUES ($1, $2, $3)

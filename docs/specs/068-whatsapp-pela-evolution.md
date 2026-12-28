@@ -24,7 +24,7 @@
 ## Dados
 
 Tabela `evolution_instancias` (tenant_id, nome_instancia, numero, estado, segredo_webhook, criada_em) — uma por escritório.
-Tabela `evolution_uso_celular` (tenant_id, telefone sem o 9º dígito, usado_em; 0249) — uma linha por telefone.
+Tabela `evolution_uso_celular` (tenant_id, telefone sem o 9º dígito, usado_em; 0249) — uma linha por telefone; a de quem não é contato é apagada depois das 24 h.
 `conversas.canal` aceita `'evolution'`.
 
 ## API

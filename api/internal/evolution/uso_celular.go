@@ -22,11 +22,15 @@ func (m *Modulo) usoDoCelular(ctx context.Context, tenantID pgtype.UUID, msg men
 	if err != nil || nossa {
 		return err
 	}
-	err = db.New(m.pool).RegistrarUsoCelular(ctx, db.RegistrarUsoCelularParams{
+	q := db.New(m.pool)
+	err = q.RegistrarUsoCelular(ctx, db.RegistrarUsoCelularParams{
 		TenantID: tenantID, Telefone: fone, UsadoEm: pgtype.Timestamptz{Time: time.Unix(msg.MessageTimestamp, 0), Valid: true},
 	})
 	if err != nil {
 		return fmt.Errorf("registrar uso do celular: %w", err)
+	}
+	if err := q.EsquecerUsoCelular(ctx, tenantID); err != nil {
+		return fmt.Errorf("esquecer uso antigo do celular: %w", err)
 	}
 	return nil
 }
