@@ -22,7 +22,7 @@ Tela `/audiencias` (de cima para baixo), toda em tons de azul (marinho, azul, az
    com link, só local, sem local nem link, cliente ciente × não ciente, testemunhas pendentes, preparo médio e completos;
    um gráfico de barras por dia do mês e um por tipo. Setas trocam o mês do painel.
 2. **Agenda logo abaixo:** alternância "Semana" e "Mês". Na semana, a grade tem horários (7h às 20h, linhas de 1 h);
-   na vista de mês, dias com as audiências do dia.
+   na vista de mês, dias com as audiências do dia. Semana, mês e lista mostram todas as audiências do período.
 3. **Clicar num horário vazio** (semana) ou num dia (mês) abre "Nova audiência" com a data e a hora já preenchidas
    (no mês, 09:00). Clicar numa audiência abre a gaveta da spec 079.
 4. **Cartão e gaveta mostram o título** da audiência; sem título, "<Tipo> · <Cliente>". O cliente nunca é o título.

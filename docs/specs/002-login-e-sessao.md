@@ -40,7 +40,8 @@ escritórios ou uma conta invadida é o pior incidente possível para o produto.
 9. **Expiração deslizante.** **Dado** uma sessão usada há menos de 12 horas, **quando** chega uma requisição,
    **então** passa e o prazo volta a 12 horas. O prazo é regravado no máximo uma vez por minuto.
 10. **Expirada.** **Quando** a sessão está parada há mais de 12 horas, ou passou de 30 dias desde o login
-    (teto absoluto), **então** `401` e o cookie é apagado.
+    (teto absoluto), **então** `401` e o cookie é apagado. Quem entrar depois no mesmo navegador começa sem nada do que a
+    pessoa anterior tinha aberto.
 11. **Revogada.** **Quando** a sessão foi encerrada (logout, troca de senha, usuário desativado), **então** `401`.
 12. **Cookie adulterado ou desconhecido.** **Então** `401`, sem consulta além da busca pelo hash.
 

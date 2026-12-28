@@ -595,6 +595,8 @@ equipe"):
   tags, datas, estimativa, pontos, tipo e recorrência; depois a descrição em blocos, as subtarefas (criar e abrir), os
   checklists, as dependências e relações, os anexos e a aba Atividade (comentários com resposta, menção, atribuir,
   resolver e reação, mais o histórico, com filtro).
+- A descrição não gravada continua lá ao trocar de aba ou abrir uma subtarefa e voltar. Se outra pessoa mudou a descrição
+  enquanto se escrevia, nada é gravado por cima: a tela avisa e a pessoa escolhe a dela ou a nova.
 - A lista ganha a seleção múltipla com a barra de ações em lote.
 - A tela do gestor ganha os cadastros de tags (no espaço) e de tipos.
 
@@ -1558,7 +1560,8 @@ Ficam para a spec do agente interno:
 Todas as rotas seguem `x-agente: nao` pela decisão de 05/11.
 
 **Cobrança (item 66).** O job diário da 045 (`tarefa.cobrar`, 8 h) passa a valer direito para as tarefas do ClickNM:
-- não cobra tarefa apagada (lixeira), arquivada, nem de status do grupo `fechado`;
+- não cobra tarefa apagada nem de lista na lixeira, arquivada, nem de status do grupo `fechado`; a escalada ao admin e as
+  atrasadas que o Caco lê seguem a mesma regra;
 - avisa **todos os responsáveis** da tarefa (`tarefas_responsaveis`), não só o principal, com uma cobrança por pessoa
   por tarefa por dia;
 - a escalada ao admin em 24 h segue igual;
@@ -1640,7 +1643,7 @@ salvar como template) do espaço, pasta e lista. Entram também os três pontos 
     (`tarefas_dependencias.espera_por_id`) têm o prazo deslocado pelo mesmo tanto de dias úteis (pula fim de semana e
     feriado nacional, `plataforma/calendario`, igual ao `prazoDiasUteis` da L1), numa linha de histórico
     `campo = "prazo"`, `fonte = "sistema"`, e publica `tarefa.atualizada.v1` de cada uma. Tarefa sem prazo não desloca.
-    Desligada (o padrão), nada muda — é o comportamento de hoje.
+    Desligada (o padrão), nada muda — é o comportamento de hoje; o início, se houver, anda junto e nunca passa do prazo;
 - **Rotas** (`x-papel: gestor`, `x-agente: nao`, mesmo motivo da A1): `GET` e `PUT /v1/clicknm/{espacos|pastas|listas}/{id}/funcoes`.
   `PUT` recebe `{ chave: bool }` parcial (só o que muda) e devolve o mapa resolvido inteiro
   `{ chave: { ligada, herdada: bool } }` + `ligouTambem[]`/`desligouTambem[]`.
