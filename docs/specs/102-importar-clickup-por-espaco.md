@@ -52,6 +52,11 @@
 - Pessoa sem conta no NM fica de fora de responsáveis; o nome dela segue no comentário e no relatório.
 
 - Convidado do ClickUp com acesso só a uma lista ou tarefa não ganha o espaço: o gestor o adiciona nos membros, se for o caso.
+- A documentação não diz se mover a tarefa de lista, anexar ou responder um comentário muda a data de atualização que o
+  incremental usa. Na dúvida, "Reler tudo". Conferir com o token real antes de confiar só no incremental.
+- "Reler tudo" e uma importação nova do mesmo espaço não duplicam, mas regravam por cima do que foi editado no NM.
+- Espaço importado antes da 0234 que nasceu aberto continua aberto: não dá para saber se foi o gestor que o abriu.
+- Membro que o gestor tirar à mão volta na próxima rodada se ainda tiver acesso no ClickUp.
 
 ## Agente integrado
 
