@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -19,6 +20,14 @@ var ErrSemResposta = errors.New("equipe: o modelo não respondeu dentro dos pass
 // Laco roda o modelo com as ferramentas dadas até a resposta final ou maxPassos; devolve texto, uso somado e nomes das
 // ferramentas usadas.
 func Laco(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado, maxPassos int) (string, ia.Uso, []string, error) {
+	texto, _, uso, usadas, err := LacoAte(ctx, m, p, chamar, maxPassos, "")
+	return texto, uso, usadas, err
+}
+
+// LacoAte é o Laco que também termina quando o modelo chama a ferramenta fim (decisão 036, o responder), sem uma volta
+// a mais: devolve a entrada da primeira chamada dela (nil se o modelo terminou em texto). As outras chamadas do mesmo
+// passo rodam antes de terminar, para o resultado delas existir; fim vazio é o Laco de sempre.
+func LacoAte(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Context, ia.Chamada) ia.Resultado, maxPassos int, fim string) (string, []byte, ia.Uso, []string, error) {
 	var uso ia.Uso
 	var usadas []string
 	if pt := DoPortao(ctx); pt != nil && pt.Modelo != nil {
@@ -28,28 +37,44 @@ func Laco(ctx context.Context, m ia.Modelo, p ia.Pedido, chamar func(context.Con
 		r, err := m.Conversar(ctx, p)
 		somar(&uso, r.Uso)
 		if err != nil {
-			return "", uso, usadas, fmt.Errorf("conversar com o modelo: %w", err)
+			return "", nil, uso, usadas, fmt.Errorf("conversar com o modelo: %w", err)
 		}
 		if len(r.Chamadas) == 0 {
-			return r.Texto, uso, usadas, nil
+			return r.Texto, nil, uso, usadas, nil
 		}
 		// A mensagem bruta leva o raciocínio do modelo de volta intacto entre as chamadas de ferramenta.
 		p.Mensagens = append(p.Mensagens, r.Mensagem())
-		resultados := make([]ia.Resultado, len(r.Chamadas))
-		for i, c := range r.Chamadas {
-			if nome := nomeDada(p.Ferramentas, c.Nome); !slices.Contains(usadas, nome) {
-				usadas = append(usadas, nome)
-			}
-			r, barrada := barrar(ctx, p.Ferramentas, c) // nível e suspensão no código, antes do dono (spec 092)
-			if !barrada {
-				r = chamar(ctx, c)
-			}
-			resultados[i] = r
-			resultados[i].ChamadaID = c.ID
+		resultados, entradaFim := passo(ctx, p.Ferramentas, r.Chamadas, chamar, fim, &usadas)
+		if entradaFim != nil {
+			return r.Texto, entradaFim, uso, usadas, nil
 		}
 		p.Mensagens = append(p.Mensagens, ia.Mensagem{Papel: ia.PapelUsuario, Resultados: resultados})
 	}
-	return "", uso, usadas, ErrSemResposta
+	return "", nil, uso, usadas, ErrSemResposta
+}
+
+// passo roda as chamadas de uma volta e devolve a entrada da primeira chamada fim que passou pelo portão; a segunda
+// fim do mesmo passo é ignorada e vai para o log (vale a primeira, decisão 036).
+func passo(ctx context.Context, fs []ia.Ferramenta, cs []ia.Chamada, chamar func(context.Context, ia.Chamada) ia.Resultado, fim string, usadas *[]string) ([]ia.Resultado, []byte) {
+	resultados := make([]ia.Resultado, len(cs))
+	var entradaFim []byte
+	for i, c := range cs {
+		if nome := nomeDada(fs, c.Nome); !slices.Contains(*usadas, nome) {
+			*usadas = append(*usadas, nome)
+		}
+		r, barrada := barrar(ctx, fs, c) // nível e suspensão no código, antes do dono (spec 092)
+		switch {
+		case !barrada && fim != "" && c.Nome == fim && entradaFim != nil:
+			slog.InfoContext(ctx, "agente_interno.laco", "ferramenta", fim, "resultado", "fim_repetido_ignorado")
+		case !barrada && fim != "" && c.Nome == fim:
+			entradaFim = append([]byte{}, c.Entrada...) // nunca nil: entrada vazia também encerra
+		case !barrada:
+			r = chamar(ctx, c)
+		}
+		resultados[i] = r
+		resultados[i].ChamadaID = c.ID
+	}
+	return resultados, entradaFim
 }
 
 func somar(total *ia.Uso, u ia.Uso) {

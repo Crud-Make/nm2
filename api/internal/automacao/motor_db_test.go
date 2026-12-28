@@ -61,7 +61,7 @@ func TestMotorCondicaoQueNaoCasaEAntiLaco(t *testing.T) {
 	if jobs != "1" { // só o m1: o evento causado por regra não vira job
 		t.Errorf("jobs de disparo = %s, quero 1", jobs)
 	}
-	texto := a.campo(t, `SELECT count(*)::text FROM river_job WHERE kind = 'automacao.disparar' AND args::text LIKE '%bom dia%'`)
+	texto := a.campo(t, `SELECT count(*)::text FROM river_job WHERE kind = 'automacao.disparar' AND args->>'tenantId' = $1 AND args::text LIKE '%bom dia%'`, a.tenantA.String())
 	if texto != "0" {
 		t.Error("o texto do cliente foi parar nos args do job")
 	}

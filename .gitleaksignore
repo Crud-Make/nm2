@@ -1,0 +1,7 @@
+# Valor inventado num teste (eval_relatorio_credenciais_test.go, commit 727346c8): "valor-do-ambiente-" seguido de
+# 5 dígitos, posto em ANTHROPIC_API_KEY só para provar que o relatório mascara a chave. Não é credencial de ninguém;
+# o código atual o monta em pedaços. Só esta impressão, deste commit, fica fora do gitleaks.
+727346c80deffc035855af956bd20cd6d5ca86eb:api/internal/agente/registros/eval_relatorio_credenciais_test.go:generic-api-key:37
+# O mesmo valor inventado, citado literalmente na seção 22 do ponto de controle (commit 73152508); a linha atual está
+# mascarada. Sai junto com a impressão acima, após o squash.
+73152508523d5175a065c5dbf3070a0e22b3940c:PONTO_DE_CONTROLE_SPEC_094.md:generic-api-key:961

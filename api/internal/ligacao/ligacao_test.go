@@ -188,7 +188,8 @@ func (c cenario) estado(t *testing.T, id pgtype.UUID) (estado, motivo string, tr
 func (c cenario) jobs(t *testing.T) int {
 	t.Helper()
 	var n int
-	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'ligacao.ouvir'`).Scan(&n); err != nil {
+	if err := c.pool.QueryRow(t.Context(), `SELECT count(*) FROM river_job WHERE kind = 'ligacao.ouvir'
+		AND args->>'ligacao_id' IN (SELECT id::text FROM ligacoes WHERE contato_id = $1)`, c.contato).Scan(&n); err != nil {
 		t.Fatal(err)
 	}
 	return n

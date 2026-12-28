@@ -65,7 +65,7 @@ func TestCobrarEscolheConversaMaisRecente(t *testing.T) {
 	m := novaMesa(t)
 	p := m.parcelaComConversa(t, "a")
 	canal := m.inserir(t, `INSERT INTO canais_whatsapp (tenant_id, waba_id, phone_number_id, token_hash, verify_token_hash)
-		VALUES ($1, 'waba-2', 'pn-2', sha256('a'::bytea), sha256('b'::bytea)) RETURNING id`, m.tenant["a"])
+		VALUES ($1, 'waba-2', 'pn-2-' || uuidv7(), sha256(uuidv7()::text::bytea), sha256(uuidv7()::text::bytea)) RETURNING id`, m.tenant["a"])
 	nova := m.inserir(t, `INSERT INTO conversas (tenant_id, contato_id, canal, canal_whatsapp_id, ultima_mensagem_em)
 		VALUES ($1, $2, 'whatsapp', $3, now() + interval '1 hour') RETURNING id`, m.tenant["a"], m.contato["a"], canal)
 	if st, d := m.pedir(t, "a", http.MethodPost, "/v1/parcelas/"+p+"/cobrar", corpoCobrar); st != http.StatusOK {

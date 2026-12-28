@@ -21,6 +21,7 @@ import { PaginaDaAgenda, TelaDaAgenda } from "@/features/agenda";
 import { TelaDaEquipe } from "@/features/equipe";
 import { TelaDoFinanceiro } from "@/features/financeiro";
 import { TelaDeConexoes } from "@/features/conexoes";
+import { TelaDoHistorico } from "@/features/historico";
 import { TelaDeFontes } from "@/features/captacao";
 import { TelaDeDestinos } from "@/features/webhook-de-saida";
 import { TelaDeAutomacoes } from "@/features/automacoes";
@@ -141,6 +142,7 @@ const conexoes = createRoute({
         avisar={<TelaDeDestinos />}
         automacoes={<TelaDeAutomacoes />}
         chaves={usuario.donoPlataforma === true ? <TelaDeChaves embutida /> : undefined}
+        historico={admin ? <TelaDoHistorico /> : undefined}
       />
     );
   },

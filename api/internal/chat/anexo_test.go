@@ -83,7 +83,8 @@ func TestChat_Anexo(t *testing.T) {
 		t.Errorf("repetir = %d %v", st, deNovo)
 	}
 	var linhas int
-	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM chat_anexos`).Scan(&linhas); err != nil || linhas != 1 {
+	if err := m.pool.QueryRow(t.Context(), `SELECT count(*) FROM chat_anexos WHERE tenant_id = (SELECT tenant_id FROM usuarios WHERE id = $1)`,
+		m.usuario["ana"]).Scan(&linhas); err != nil || linhas != 1 {
 		t.Errorf("anexos gravados = %d (%v), quero 1", linhas, err)
 	}
 	conferirLeitura(t, m, conversa, a["id"].(string))

@@ -31,6 +31,8 @@ interface Props {
   automacoes: ReactNode;
   // chaves dos provedores de IA (feature chaves), só o dono da plataforma: ausente, a linha some
   chaves?: ReactNode;
+  // histórico do ClickUp (feature historico, spec 094), só admin
+  historico?: ReactNode;
 }
 
 export function TelaDeConexoes(props: Props) {
@@ -86,7 +88,12 @@ function Tabela({ conexoes, ...p }: Props & { conexoes: Conexao[] }) {
         </Fragment>
       ))}
       <CartaoGoogle s="gmail" admin={admin} resultado={p.gmail} />
-      <CartaoGoogle s="drive" admin={admin} resultado={p.drive} />
+      <CartaoGoogle
+        s="drive"
+        admin={admin}
+        resultado={p.drive}
+        historico={p.historico}
+      />
       <LinhasProprias
         admin={admin}
         aberto={aberto}

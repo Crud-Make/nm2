@@ -1,6 +1,9 @@
 package config
 
 import (
+	"bytes"
+	"encoding/base64"
+	"maps"
 	"strings"
 	"testing"
 )
@@ -148,6 +151,36 @@ func TestCarregar_LoginSoUsuario(t *testing.T) {
 		base["LOGIN_SO_USUARIO"] = ruim
 		if _, err := Carregar(ambiente(base)); err == nil || !strings.Contains(err.Error(), "LOGIN_SO_USUARIO") {
 			t.Errorf("LOGIN_SO_USUARIO=%q: erro = %v, quero erro citando a variável", ruim, err)
+		}
+	}
+}
+
+func TestCarregar_HistoricoHMACChave(t *testing.T) {
+	base := map[string]string{"DATABASE_URL": "postgres://x", "META_APP_SECRET": "s", "INSTAGRAM_VERIFY_TOKEN": "v", "INSTAGRAM_APP_SECRET": "i"}
+	b64 := func(n int, b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, n)) }
+	cifra := b64(32, 7)
+	casos := []struct {
+		nome, valor, erro string
+	}{
+		{"ausente sobe", "", ""},
+		{"própria sobe", b64(32, 9), ""},
+		{"igual à CHAVE_CIFRA", cifra, "igual à CHAVE_CIFRA"},
+		{"mesmos bytes da CHAVE_CIFRA", " " + cifra + " ", "igual à CHAVE_CIFRA"},
+		{"curta", b64(31, 9), "curta"},
+		{"fora de base64", "nao-e-base64!", "inválida"},
+	}
+	for _, c := range casos {
+		amb := maps.Clone(base)
+		amb["CHAVE_CIFRA"], amb["HISTORICO_HMAC_CHAVE"] = cifra, c.valor
+		cfg, err := Carregar(ambiente(amb))
+		if c.erro == "" {
+			if err != nil || (c.valor != "" && len(cfg.HistoricoHMACChave) != 32) || (c.valor == "" && cfg.HistoricoHMACChave != nil) {
+				t.Errorf("%s: err %v, chave %d bytes", c.nome, err, len(cfg.HistoricoHMACChave))
+			}
+			continue
+		}
+		if err == nil || !strings.Contains(err.Error(), c.erro) || strings.Contains(err.Error(), strings.TrimSpace(c.valor)) {
+			t.Errorf("%s: erro %v (quero %q, sem o valor)", c.nome, err, c.erro)
 		}
 	}
 }
