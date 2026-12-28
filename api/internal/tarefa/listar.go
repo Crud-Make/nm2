@@ -55,7 +55,7 @@ func Listar(ctx context.Context, b Banco, quem sessao.Identidade, fl Filtros, pa
 	for _, l := range linhas {
 		p.Itens = append(p.Itens, tarefaDe(db.BuscarTarefaRow(l)))
 	}
-	if err := completar(ctx, b, tenant, p.Itens); err != nil {
+	if err := completar(ctx, b, quem, p.Itens); err != nil {
 		return Pagina{}, err
 	}
 	return p, nil

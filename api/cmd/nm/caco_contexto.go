@@ -15,6 +15,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
@@ -34,8 +35,8 @@ func contextoDoCaco(cfg config.Config, pool *pgxpool.Pool, ag *agenda.Modulo) fu
 			}
 			return r, err
 		},
-		Atrasadas: func(ctx context.Context, t pgtype.UUID) ([]string, error) {
-			ts, err := tarefa.Atrasadas(ctx, pool, t, cacoproativo.MaxPorSecao)
+		Atrasadas: func(ctx context.Context, quem sessao.Identidade) ([]string, error) {
+			ts, err := tarefa.Atrasadas(ctx, pool, quem, cacoproativo.MaxPorSecao)
 			r := make([]string, len(ts))
 			for i, x := range ts {
 				r[i] = fmt.Sprintf("venceu %s: %s (tarefa %s, responsável %s)", x.Vencida.Format(time.DateOnly), x.Descricao, x.ID, x.ResponsavelID)
