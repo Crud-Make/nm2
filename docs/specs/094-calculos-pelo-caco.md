@@ -132,7 +132,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
 24. **Encargos:**
     - pagamentos parciais abatidos na data, juros primeiro;
     - honorários sobre o subtotal;
-    - multa e honorários do art. 523 só com a data da intimação e o prazo escoado (15 dias úteis).
+    - multa e honorários do art. 523 só com a data da intimação e o prazo escoado (15 dias úteis); só o pagamento feito no prazo reduz a base (§2º).
 
 ### Trabalhista (`trabalhista_rescisao_e_verbas`)
 

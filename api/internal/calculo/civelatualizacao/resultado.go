@@ -79,6 +79,10 @@ func (pl planilha) avisos() []string {
 		out = append(out, "Multa e honorários do art. 523 não incluídos: o prazo de 15 dias úteis vence em "+
 			dataBR(pl.e.vencimento)+", e a data do cálculo não passou dele.")
 	}
+	if pl.e.foraDoPrazo.Sign() > 0 {
+		out = append(out, "Pagamento depois do prazo do art. 523 ("+dataBR(pl.e.vencimento)+") não reduziu a base da multa e dos "+
+			"honorários (CPC art. 523, §2º); a parte paga fora do prazo entra na base só com correção, sem juros.")
+	}
 	if pl.c.excedente.Sign() > 0 {
 		out = append(out, "Os pagamentos passam do débito em R$ "+moeda(pl.c.excedente)+"; o excesso não foi abatido.")
 	}
