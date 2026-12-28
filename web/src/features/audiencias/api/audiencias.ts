@@ -18,22 +18,33 @@ export type EdicaoDaAudiencia =
 export const chaves = {
   raiz: ["audiencias"] as const,
   lista: (filtros: FiltrosDaApi) => ["audiencias", "lista", filtros] as const,
+  proxima: ["audiencias", "proxima"] as const,
   numeros: (mes: string) => ["audiencias", "numeros", mes] as const,
   detalhe: (id: string) => ["audiencias", "detalhe", id] as const,
   equipe: ["audiencias", "equipe"] as const,
   clientes: (busca: string) => ["audiencias", "clientes", busca] as const,
 };
 
+// a API devolve no máximo 50 por página; a agenda precisa de todas para nenhuma audiência ficar de fora
+async function listarTodas(filtros: FiltrosDaApi, signal: AbortSignal) {
+  const porId = new Map<string, AudienciaDaLista>();
+  for (let pagina = 1; ; pagina++) {
+    const lida = exigir(
+      await cliente.GET("/v1/audiencias", {
+        params: { query: { ...filtros, pagina, porPagina: 50 } },
+        signal,
+      }),
+      "listar audiências",
+    );
+    for (const a of lida.itens) porId.set(a.id, a);
+    if (pagina * lida.porPagina >= lida.total) return { itens: [...porId.values()] };
+  }
+}
+
 export function useAudiencias(filtros: FiltrosDaApi) {
   return useQuery({
     queryKey: chaves.lista(filtros),
-    queryFn: async () =>
-      exigir(
-        await cliente.GET("/v1/audiencias", {
-          params: { query: { ...filtros, porPagina: 50 } },
-        }),
-        "listar audiências",
-      ),
+    queryFn: ({ signal }) => listarTodas(filtros, signal),
     placeholderData: keepPreviousData,
   });
 }
@@ -41,11 +52,11 @@ export function useAudiencias(filtros: FiltrosDaApi) {
 // a próxima agendada, para a semana vazia apontar para ela
 export function useProximaAudiencia() {
   return useQuery({
-    queryKey: chaves.lista({ proximas: true }),
+    queryKey: chaves.proxima,
     queryFn: async () =>
       exigir(
         await cliente.GET("/v1/audiencias", {
-          params: { query: { proximas: true } },
+          params: { query: { proximas: true, porPagina: 1 } },
         }),
         "listar audiências",
       ),
