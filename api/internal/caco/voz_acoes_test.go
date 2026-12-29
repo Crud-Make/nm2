@@ -144,14 +144,15 @@ func TestVozAcoes_EsperaATranscricaoDoSim(t *testing.T) {
 
 func TestEhAceite(t *testing.T) {
 	for _, s := range []string{"sim", "Sim!", "pode", "Pode sim.", "confirmo", "Isso", "isso mesmo", "É isso aí.", "certo", "OK", "tá bom", "Está bom.", "claro",
-		"Claro que sim", "manda ver", "Pode ser", "Sim, pode criar a tarefa, por favor.", "Então pode lançar", "com certeza", "Sim. Sim."} {
+		"Claro que sim", "manda ver", "Pode ser", "Sim, pode criar a tarefa, por favor.", "Então pode lançar", "com certeza", "Sim. Sim.",
+		"Aham", "bora", "Fechado!", "quero sim", "Pode salvar", "sim, valeu"} {
 		if !ehAceite(s) {
 			t.Errorf("%q não foi aceite", s)
 		}
 	}
 	for _, s := range []string{"", "...", "não", "Não, pode deixar.", "pode deixar", "Sim, mas para sexta", "sim, dia 20", "sim, 20", "espera", "peraí", "Pera aí, isso não",
 		"cancela", "muda pra amanhã", "na verdade, sim", "Pode, só que com outro prazo", "claro que não", "pode criar uma tarefa", "Pode criar uma tarefa para ligar para o cliente",
-		"Isso?", "sim ou não", "tá", "obrigado", "pode parar", "certo, e a audiência"} {
+		"Isso?", "sim ou não", "tá", "obrigado", "valeu", "quero mudar", "bora ver outro", "pode parar", "certo, e a audiência"} {
 		if ehAceite(s) {
 			t.Errorf("%q virou aceite", s)
 		}

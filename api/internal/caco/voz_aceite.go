@@ -87,9 +87,9 @@ func leuOResumo(lido, resumo string) bool {
 // não grava.
 var aceite = func() *regexp.Regexp {
 	const (
-		sim = `sim|pode|confirmo|confirma|confirmado|isso|certo|certinho|ok|okay|claro|perfeito|exato|exatamente|correto|beleza|positivo|aceito|autorizo|` +
+		sim = `sim|pode|confirmo|confirma|confirmado|isso|certo|certinho|ok|okay|claro|perfeito|exato|exatamente|correto|beleza|joia|massa|fechado|combinado|bora|aham|uhum|quero|positivo|aceito|autorizo|` +
 			`(?:es)?ta (?:bom|certo|otimo|ok)|tudo (?:bem|certo)|manda (?:ver|bala)|vai em frente|com certeza|de acordo`
-		apoio = `eu|e|ta|entao|mesmo|ai|que|ser|caco|por favor|obrigad[oa]|faz|fazer|criar|lancar|registrar|gravar|pedir|mandar|seguir|` +
+		apoio = `eu|e|ta|entao|mesmo|ai|que|ser|caco|por favor|obrigad[oa]|valeu|faz|fazer|criar|lancar|registrar|gravar|salvar|marcar|anotar|confirmar|pedir|mandar|seguir|` +
 			`[ao] (?:tarefa|prazo|pendencia|minuta)`
 	)
 	return regexp.MustCompile(`^(?:(?:` + apoio + `) )*(?:` + sim + `)(?: (?:` + sim + `|` + apoio + `))*$`)
