@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 )
@@ -70,6 +71,15 @@ func (v *vez) prazos(ctx context.Context) ia.Resultado {
 		ls[i] = linha{p, "/processos?aberto=" + p.ProcessoID.String()}
 	}
 	return equipe.Devolver(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, map[string]any{"prazos": ls}, err, falhaDeLeitura)
+}
+
+// calcularPrazo conta o prazo com o calendário forense do sistema; o erro diz ao modelo o campo que falta.
+func (v *vez) calcularPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
+	r, err := calculo.PrazoDoJSON(ch.Entrada)
+	if err != nil {
+		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, "Não calculei: "+err.Error()+".")
+	}
+	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, r, nil, "")
 }
 
 func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
