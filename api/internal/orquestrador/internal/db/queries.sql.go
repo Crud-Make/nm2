@@ -265,6 +265,36 @@ func (q *Queries) BuscarPropostaInterna(ctx context.Context, arg BuscarPropostaI
 	return i, err
 }
 
+const concluirPesquisaWebCaco = `-- name: ConcluirPesquisaWebCaco :exec
+UPDATE pesquisas_web_caco
+SET resultado = $1, buscas = $2::bigint, enderecos = $3::text[], dur_ms = $4::bigint,
+    custo_centavos = $5::float8
+WHERE tenant_id = $6 AND pedido_id = $7 AND resultado = 'iniciada'
+`
+
+type ConcluirPesquisaWebCacoParams struct {
+	Resultado     string
+	Buscas        int64
+	Enderecos     []string
+	DurMs         int64
+	CustoCentavos float64
+	TenantID      pgtype.UUID
+	PedidoID      pgtype.UUID
+}
+
+func (q *Queries) ConcluirPesquisaWebCaco(ctx context.Context, arg ConcluirPesquisaWebCacoParams) error {
+	_, err := q.db.Exec(ctx, concluirPesquisaWebCaco,
+		arg.Resultado,
+		arg.Buscas,
+		arg.Enderecos,
+		arg.DurMs,
+		arg.CustoCentavos,
+		arg.TenantID,
+		arg.PedidoID,
+	)
+	return err
+}
+
 const concluirProposta = `-- name: ConcluirProposta :one
 UPDATE propostas SET status = $1, decidida_em = now(), motivo_recusa = $2
 WHERE tenant_id = $3 AND id = $4 AND status = 'executando' AND decidida_por = $5
@@ -1194,6 +1224,36 @@ func (q *Queries) RegistrarDecisao(ctx context.Context, arg RegistrarDecisaoPara
 	return err
 }
 
+const reservarPesquisaWebCaco = `-- name: ReservarPesquisaWebCaco :execrows
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id)
+SELECT $1::uuid, $2::uuid, $3::uuid
+WHERE (SELECT count(*) FROM pesquisas_web_caco p
+       WHERE p.tenant_id = $1
+         AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < $4::bigint
+ON CONFLICT (tenant_id, pedido_id) DO NOTHING
+`
+
+type ReservarPesquisaWebCacoParams struct {
+	TenantID  pgtype.UUID
+	PedidoID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Maximo    int64
+}
+
+// 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou.
+func (q *Queries) ReservarPesquisaWebCaco(ctx context.Context, arg ReservarPesquisaWebCacoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reservarPesquisaWebCaco,
+		arg.TenantID,
+		arg.PedidoID,
+		arg.UsuarioID,
+		arg.Maximo,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const reservarProposta = `-- name: ReservarProposta :one
 UPDATE propostas SET status = 'executando', decidida_por = $1, decidida_em = now()
 WHERE tenant_id = $2 AND id = $3
@@ -1229,6 +1289,17 @@ func (q *Queries) ReservarProposta(ctx context.Context, arg ReservarPropostaPara
 		&i.CriadaEm,
 	)
 	return i, err
+}
+
+const travarPesquisasWebCaco = `-- name: TravarPesquisasWebCaco :exec
+SELECT pg_advisory_xact_lock(hashtextextended('pesquisas_web_caco:' || $1::uuid::text, 0))
+`
+
+// Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o
+// outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
+func (q *Queries) TravarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, travarPesquisasWebCaco, tenantID)
+	return err
 }
 
 const travarPropostaInterna = `-- name: TravarPropostaInterna :one

@@ -542,3 +542,8 @@ JOIN clientes c ON c.tenant_id = p.tenant_id AND c.id = p.cliente_id AND c.arqui
 WHERE p.tenant_id = @tenant_id AND p.resolvida_em IS NULL
   AND (sqlc.narg(usuario_id)::uuid IS NULL OR sqlc.narg(usuario_id)::uuid IN (c.advogado_id, c.estagiario_id))
 ORDER BY p.criado_em, p.id;
+
+-- name: NomesDeClientesComPalavra :many
+-- Spec 107, item 2: os nomes de cliente, também os arquivados, que dividem alguma palavra com o tema da pesquisa.
+SELECT DISTINCT nome FROM clientes
+WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && @palavras::text[];

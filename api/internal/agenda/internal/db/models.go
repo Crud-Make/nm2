@@ -2050,6 +2050,18 @@ type PesquisasProfunda struct {
 	AtualizadoEm      pgtype.Timestamptz
 }
 
+type PesquisasWebCaco struct {
+	TenantID      pgtype.UUID
+	PedidoID      pgtype.UUID
+	UsuarioID     pgtype.UUID
+	Resultado     string
+	Buscas        int32
+	Enderecos     []string
+	DurMs         int32
+	CustoCentavos pgtype.Numeric
+	CriadaEm      pgtype.Timestamptz
+}
+
 type PlaybooksEtapa struct {
 	TenantID         pgtype.UUID
 	EtapaID          pgtype.UUID
