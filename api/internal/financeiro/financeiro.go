@@ -72,6 +72,7 @@ type Honorario struct {
 	ID                 string    `json:"id"`
 	Contato            Contato   `json:"contato"`
 	ClienteID          string    `json:"clienteId,omitempty"`
+	ClienteNome        string    `json:"-"` // o nome da pasta, só para o Caco: a tela mostra o do contato
 	Descricao          string    `json:"descricao"`
 	ValorTotalCentavos int64     `json:"valorTotalCentavos"`
 	Forma              string    `json:"forma"`
@@ -85,7 +86,7 @@ type Honorario struct {
 func honorarioDe(l db.ListarHonorariosRow) Honorario {
 	h := Honorario{
 		ID: l.ID.String(), Contato: Contato{ID: l.ContatoID.String(), Nome: l.ContatoNome}, ClienteID: idOuVazio(l.ClienteID),
-		Descricao: l.Descricao, ValorTotalCentavos: l.ValorTotalCentavos, Forma: l.Forma, Situacao: l.Situacao,
+		ClienteNome: l.ClienteNome.String, Descricao: l.Descricao, ValorTotalCentavos: l.ValorTotalCentavos, Forma: l.Forma, Situacao: l.Situacao,
 		Observacao: l.Observacao.String, CriadoPor: pessoa(l.CriadoPorID, l.CriadoPorNome), CriadoEm: l.CriadoEm.Time,
 		Parcelas: []Parcela{},
 	}

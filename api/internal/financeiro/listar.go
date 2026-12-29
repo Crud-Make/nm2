@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/financeiro/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
@@ -21,6 +22,7 @@ const porPagina = 50
 type Filtro struct {
 	Busca                string
 	ClienteID, ContatoID pgtype.UUID
+	SoAtrasados          bool // parcela aberta vencida antes de hoje em São Paulo, honorário não cancelado
 	Pagina               int
 }
 
@@ -33,15 +35,17 @@ type Pagina struct {
 // Listar devolve os honorários do escritório, mais novos primeiro, com as parcelas em ordem (item 5).
 func Listar(ctx context.Context, b Banco, tenant pgtype.UUID, f Filtro, agora time.Time) (Pagina, error) {
 	q := db.New(b)
-	busca := pgtype.Text{String: f.Busca, Valid: f.Busca != ""}
+	busca, palavras, hoje := pgtype.Text{String: f.Busca, Valid: f.Busca != ""}, contato.PalavrasDoNome(f.Busca), dia(hojeSP(agora))
 	linhas, err := q.ListarHonorarios(ctx, db.ListarHonorariosParams{
-		TenantID: tenant, ContatoID: f.ContatoID, ClienteID: f.ClienteID, Busca: busca,
+		TenantID: tenant, ContatoID: f.ContatoID, ClienteID: f.ClienteID, Busca: busca, Palavras: palavras,
+		SoAtrasados: f.SoAtrasados, Hoje: hoje,
 		Limite: porPagina, Deslocamento: int32((max(f.Pagina, 1) - 1) * porPagina), //nolint:gosec // página limitada no handler
 	})
 	if err != nil {
 		return Pagina{}, fmt.Errorf("listar honorários: %w", err)
 	}
-	total, err := q.ContarHonorarios(ctx, db.ContarHonorariosParams{TenantID: tenant, ContatoID: f.ContatoID, ClienteID: f.ClienteID, Busca: busca})
+	total, err := q.ContarHonorarios(ctx, db.ContarHonorariosParams{TenantID: tenant, ContatoID: f.ContatoID, ClienteID: f.ClienteID,
+		Busca: busca, Palavras: palavras, SoAtrasados: f.SoAtrasados, Hoje: hoje})
 	if err != nil {
 		return Pagina{}, fmt.Errorf("contar honorários: %w", err)
 	}

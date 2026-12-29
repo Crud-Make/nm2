@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -14,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
@@ -41,13 +41,6 @@ type PaginaProcessos struct {
 // escaparLike tira o sentido de %, _ e \ no ILIKE: a pessoa procura o texto, não um padrão.
 var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// ligacoes não contam na busca pelo nome: "Maria da Silva" também é a "Maria Silva".
-var ligacoes = []string{"de", "da", "do", "das", "dos", "e"}
-
-func palavrasDoNome(busca string) []string {
-	return slices.DeleteFunc(strings.Fields(busca), func(p string) bool { return slices.Contains(ligacoes, strings.ToLower(p)) })
-}
-
 // ListarProcessos pagina do cadastro mais novo ao mais velho; a busca casa parte do número, da parte contrária ou do
 // nome do cliente (o do contato ou o da pasta).
 func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaProcessos, error) {
@@ -65,7 +58,7 @@ func listarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: limite + 1, // a sobra diz se há próxima
 		Situacao: pgtype.Text{String: f.Situacao, Valid: f.Situacao != ""},
 		Busca:    pgtype.Text{String: escaparLike.Replace(f.Busca), Valid: f.Busca != ""},
-		Palavras: palavrasDoNome(escaparLike.Replace(f.Busca)),
+		Palavras: contato.PalavrasDoNome(f.Busca),
 	}
 	if d := strings.Map(soDigito, f.Busca); d != "" {
 		p.Digitos = pgtype.Text{String: d, Valid: true}

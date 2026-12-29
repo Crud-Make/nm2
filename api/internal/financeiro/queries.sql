@@ -16,20 +16,27 @@ INSERT INTO parcelas_honorario (tenant_id, honorario_id, numero, valor_centavos,
 SELECT @tenant_id, @honorario_id, unnest(@numeros::int[]), unnest(@valores::bigint[]), unnest(@vencimentos::date[]);
 
 -- name: ListarHonorarios :many
--- Item 5: mais novos primeiro; busca na descrição ou no nome do contato; cliente pela pasta (clientes_contatos).
+-- Item 5: mais novos primeiro; cliente pela pasta (clientes_contatos). palavras: as da busca; cada uma começa alguma
+-- palavra do nome do cliente (o do contato ou o da pasta), sem acento. so_atrasados: com parcela aberta vencida.
 SELECT h.id, h.contato_id, h.descricao, h.valor_total_centavos, h.forma, h.situacao, h.observacao, h.criado_em,
        c.nome AS contato_nome, c.canal AS contato_canal, c.id_externo AS contato_id_externo,
-       cc.cliente_id AS cliente_id, u.id AS criado_por_id, u.nome AS criado_por_nome
+       cc.cliente_id AS cliente_id, cl.nome AS cliente_nome, u.id AS criado_por_id, u.nome AS criado_por_nome
 FROM honorarios h
 JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = h.tenant_id AND cc.contato_id = h.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
 LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.criado_por
 WHERE h.tenant_id = @tenant_id
   AND (sqlc.narg(id)::uuid IS NULL OR h.id = sqlc.narg(id))
   AND (sqlc.narg(contato_id)::uuid IS NULL OR h.contato_id = sqlc.narg(contato_id))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR cc.cliente_id = sqlc.narg(cliente_id))
   AND (sqlc.narg(busca)::text IS NULL OR h.descricao ILIKE '%' || sqlc.narg(busca) || '%'
-       OR c.nome ILIKE '%' || sqlc.narg(busca) || '%')
+       OR (cardinality(sqlc.narg(palavras)::text[]) > 0
+           AND ' ' || nome_normalizado(concat_ws(' ', c.nome, cl.nome)) LIKE ALL (
+               SELECT '% ' || nome_normalizado(w) || '%' FROM unnest(sqlc.narg(palavras)::text[]) w)))
+  AND (NOT @so_atrasados::bool OR (h.situacao <> 'cancelado' AND EXISTS (
+       SELECT 1 FROM parcelas_honorario p
+       WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta' AND p.vencimento < @hoje::date)))
 ORDER BY h.criado_em DESC, h.id DESC
 LIMIT @limite OFFSET @deslocamento;
 
@@ -39,11 +46,17 @@ SELECT count(*)
 FROM honorarios h
 JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = h.tenant_id AND cc.contato_id = h.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
 WHERE h.tenant_id = @tenant_id
   AND (sqlc.narg(contato_id)::uuid IS NULL OR h.contato_id = sqlc.narg(contato_id))
   AND (sqlc.narg(cliente_id)::uuid IS NULL OR cc.cliente_id = sqlc.narg(cliente_id))
   AND (sqlc.narg(busca)::text IS NULL OR h.descricao ILIKE '%' || sqlc.narg(busca) || '%'
-       OR c.nome ILIKE '%' || sqlc.narg(busca) || '%');
+       OR (cardinality(sqlc.narg(palavras)::text[]) > 0
+           AND ' ' || nome_normalizado(concat_ws(' ', c.nome, cl.nome)) LIKE ALL (
+               SELECT '% ' || nome_normalizado(w) || '%' FROM unnest(sqlc.narg(palavras)::text[]) w)))
+  AND (NOT @so_atrasados::bool OR (h.situacao <> 'cancelado' AND EXISTS (
+       SELECT 1 FROM parcelas_honorario p
+       WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta' AND p.vencimento < @hoje::date)));
 
 -- name: ListarParcelas :many
 -- As parcelas dos honorários da página, numa consulta só (sem query dentro de for).
