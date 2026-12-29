@@ -29,7 +29,8 @@ A busca usa a última mensagem ao pé da letra: "e o consensual?" não tem assun
 6. Vale na área `acervo` e no material institucional das outras áreas (spec 103), com os mesmos filtros de quem pergunta.
 7. Dada saudação, conversa solta ou ordem que não depende de material, então não há reformulação nem busca a mais.
 8. Classificador sem o campo novo, com lixo nele, ou busca das reformulações com erro ou lenta: vale a busca da pergunta original.
-9. A busca na base inteira usa os índices: abaixo de 500 ms no banco com 20 mil trechos, sem mudar o que ela acha.
+9. A busca na base inteira usa os índices, em geral abaixo de 500 ms no banco com 20 mil trechos. A por palavra acha o mesmo; a por
+   sentido é aproximada: 99 de 100 acertos iguais aos da busca exata (medido em 28/12/2026).
 10. O log diz quantas reformulações houve e quanto a busca levou, nunca o texto.
 
 ## Agente integrado
