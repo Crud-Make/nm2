@@ -269,18 +269,27 @@ SELECT count(*)
 FROM honorarios h
 JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = h.tenant_id AND cc.contato_id = h.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
 WHERE h.tenant_id = $1
   AND ($2::uuid IS NULL OR h.contato_id = $2)
   AND ($3::uuid IS NULL OR cc.cliente_id = $3)
   AND ($4::text IS NULL OR h.descricao ILIKE '%' || $4 || '%'
-       OR c.nome ILIKE '%' || $4 || '%')
+       OR (cardinality($5::text[]) > 0
+           AND ' ' || nome_normalizado(concat_ws(' ', c.nome, cl.nome)) LIKE ALL (
+               SELECT '% ' || nome_normalizado(w) || '%' FROM unnest($5::text[]) w)))
+  AND (NOT $6::bool OR (h.situacao <> 'cancelado' AND EXISTS (
+       SELECT 1 FROM parcelas_honorario p
+       WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta' AND p.vencimento < $7::date)))
 `
 
 type ContarHonorariosParams struct {
-	TenantID  pgtype.UUID
-	ContatoID pgtype.UUID
-	ClienteID pgtype.UUID
-	Busca     pgtype.Text
+	TenantID    pgtype.UUID
+	ContatoID   pgtype.UUID
+	ClienteID   pgtype.UUID
+	Busca       pgtype.Text
+	Palavras    []string
+	SoAtrasados bool
+	Hoje        pgtype.Date
 }
 
 // Os mesmos filtros da ListarHonorarios: página além do fim não zera o total.
@@ -290,6 +299,9 @@ func (q *Queries) ContarHonorarios(ctx context.Context, arg ContarHonorariosPara
 		arg.ContatoID,
 		arg.ClienteID,
 		arg.Busca,
+		arg.Palavras,
+		arg.SoAtrasados,
+		arg.Hoje,
 	)
 	var count int64
 	err := row.Scan(&count)
@@ -880,19 +892,25 @@ func (q *Queries) ListarComprovantes(ctx context.Context, arg ListarComprovantes
 const listarHonorarios = `-- name: ListarHonorarios :many
 SELECT h.id, h.contato_id, h.descricao, h.valor_total_centavos, h.forma, h.situacao, h.observacao, h.criado_em,
        c.nome AS contato_nome, c.canal AS contato_canal, c.id_externo AS contato_id_externo,
-       cc.cliente_id AS cliente_id, u.id AS criado_por_id, u.nome AS criado_por_nome
+       cc.cliente_id AS cliente_id, cl.nome AS cliente_nome, u.id AS criado_por_id, u.nome AS criado_por_nome
 FROM honorarios h
 JOIN contatos c ON c.tenant_id = h.tenant_id AND c.id = h.contato_id
 LEFT JOIN clientes_contatos cc ON cc.tenant_id = h.tenant_id AND cc.contato_id = h.contato_id
+LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
 LEFT JOIN usuarios u ON u.tenant_id = h.tenant_id AND u.id = h.criado_por
 WHERE h.tenant_id = $1
   AND ($2::uuid IS NULL OR h.id = $2)
   AND ($3::uuid IS NULL OR h.contato_id = $3)
   AND ($4::uuid IS NULL OR cc.cliente_id = $4)
   AND ($5::text IS NULL OR h.descricao ILIKE '%' || $5 || '%'
-       OR c.nome ILIKE '%' || $5 || '%')
+       OR (cardinality($6::text[]) > 0
+           AND ' ' || nome_normalizado(concat_ws(' ', c.nome, cl.nome)) LIKE ALL (
+               SELECT '% ' || nome_normalizado(w) || '%' FROM unnest($6::text[]) w)))
+  AND (NOT $7::bool OR (h.situacao <> 'cancelado' AND EXISTS (
+       SELECT 1 FROM parcelas_honorario p
+       WHERE p.tenant_id = h.tenant_id AND p.honorario_id = h.id AND p.situacao = 'aberta' AND p.vencimento < $8::date)))
 ORDER BY h.criado_em DESC, h.id DESC
-LIMIT $7 OFFSET $6
+LIMIT $10 OFFSET $9
 `
 
 type ListarHonorariosParams struct {
@@ -901,6 +919,9 @@ type ListarHonorariosParams struct {
 	ContatoID    pgtype.UUID
 	ClienteID    pgtype.UUID
 	Busca        pgtype.Text
+	Palavras     []string
+	SoAtrasados  bool
+	Hoje         pgtype.Date
 	Deslocamento int32
 	Limite       int32
 }
@@ -918,11 +939,13 @@ type ListarHonorariosRow struct {
 	ContatoCanal       string
 	ContatoIDExterno   string
 	ClienteID          pgtype.UUID
+	ClienteNome        pgtype.Text
 	CriadoPorID        pgtype.UUID
 	CriadoPorNome      pgtype.Text
 }
 
-// Item 5: mais novos primeiro; busca na descrição ou no nome do contato; cliente pela pasta (clientes_contatos).
+// Item 5: mais novos primeiro; cliente pela pasta (clientes_contatos). palavras: as da busca; cada uma começa alguma
+// palavra do nome do cliente (o do contato ou o da pasta), sem acento. so_atrasados: com parcela aberta vencida.
 func (q *Queries) ListarHonorarios(ctx context.Context, arg ListarHonorariosParams) ([]ListarHonorariosRow, error) {
 	rows, err := q.db.Query(ctx, listarHonorarios,
 		arg.TenantID,
@@ -930,6 +953,9 @@ func (q *Queries) ListarHonorarios(ctx context.Context, arg ListarHonorariosPara
 		arg.ContatoID,
 		arg.ClienteID,
 		arg.Busca,
+		arg.Palavras,
+		arg.SoAtrasados,
+		arg.Hoje,
 		arg.Deslocamento,
 		arg.Limite,
 	)
@@ -953,6 +979,7 @@ func (q *Queries) ListarHonorarios(ctx context.Context, arg ListarHonorariosPara
 			&i.ContatoCanal,
 			&i.ContatoIDExterno,
 			&i.ClienteID,
+			&i.ClienteNome,
 			&i.CriadoPorID,
 			&i.CriadoPorNome,
 		); err != nil {

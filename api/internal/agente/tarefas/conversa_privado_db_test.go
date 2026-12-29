@@ -100,7 +100,7 @@ func TestVincularTarefaAPasta_EspacoPrivado(t *testing.T) {
 	pessoa := func(id pgtype.UUID, p sessao.Papel) sessao.Identidade {
 		return sessao.Identidade{TenantID: c.tenant, UsuarioID: id, Papel: p}
 	}
-	inexistente, _ := pedirVinculo(t, pool, pessoa(fora, sessao.Atendente), c.outro, c.cliente, true)
+	inexistente, _ := pedirVinculo(t, pool, pessoa(fora, sessao.Atendente), c.outro, "Maria Souza", true)
 	for _, x := range []struct {
 		nome string
 		quem sessao.Identidade
@@ -114,25 +114,25 @@ func TestVincularTarefaAPasta_EspacoPrivado(t *testing.T) {
 			UPDATE tarefas SET cliente_id = NULL WHERE tenant_id = $1`, c.tenant); err != nil {
 			t.Fatal(err)
 		}
-		res, pt := pedirVinculo(t, pool, x.quem, c.tar, c.cliente, false)
+		res, pt := pedirVinculo(t, pool, x.quem, c.tar, "Maria Souza", false)
 		if (pt.Proposta != nil) != x.ve || (!x.ve && res.Conteudo != inexistente.Conteudo) {
 			t.Errorf("%s propôs %+v, %+v", x.nome, pt.Proposta, res)
 		}
-		res, _ = pedirVinculo(t, pool, x.quem, c.tar, c.cliente, true)
+		res, _ = pedirVinculo(t, pool, x.quem, c.tar, "Maria Souza", true)
 		if res.Erro == x.ve || c.clienteDe(c.tar).Valid != x.ve || (c.acoes() == 1) != x.ve || (!x.ve && res.Conteudo != inexistente.Conteudo) {
 			t.Errorf("%s ligou: %+v, cliente %v, ações %d", x.nome, res, c.clienteDe(c.tar), c.acoes())
 		}
 	}
 }
 
-// pedirVinculo pede vincular_tarefa_a_pasta: sem aceite, como quem propõe; com aceite, como o cartão confirmado.
-func pedirVinculo(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, id, cliente pgtype.UUID, aceite bool) (ia.Resultado, *equipe.Portao) {
+// pedirVinculo pede vincular_tarefa_a_pasta: sem liberada, vira cartão; com liberada, liga direto, como no teto nível 3.
+func pedirVinculo(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, id pgtype.UUID, cliente string, liberada bool) (ia.Resultado, *equipe.Portao) {
 	t.Helper()
 	pt := &equipe.Portao{Dominio: "tarefas", Teto: equipe.TetoPadrao}
-	if aceite {
+	if liberada {
 		pt.Liberada = VincularTarefaAPasta.Nome
 	}
-	f := iateste.Novo(chamada(VincularTarefaAPasta.Nome, `{"tarefaId":"`+id.String()+`","clienteId":"`+cliente.String()+`"}`), iateste.Texto("pronto"))
+	f := iateste.Novo(chamada(VincularTarefaAPasta.Nome, `{"tarefaId":"`+id.String()+`","cliente":"`+cliente+`"}`), iateste.Texto("pronto"))
 	u := usuario.New(pool)
 	c := NovaConversa(pool, tarefa.Donos{Nomes: u.Nomes}, u.Equipe, nil, f).ComPasta(pastaFalsa{pool: pool})
 	if _, err := c.ResponderEquipe(equipe.ComPortao(t.Context(), pt),

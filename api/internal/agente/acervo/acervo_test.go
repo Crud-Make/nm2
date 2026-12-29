@@ -57,10 +57,28 @@ func TestSemPreviaUmaBuscaExtraESemAcervo(t *testing.T) {
 type driveFalso struct{}
 
 func (driveFalso) VerSituacao(context.Context, pgtype.UUID) (drive.Situacao, error) {
-	return drive.Situacao{Conectada: true, Arquivos: 449, Indexados: 305}, nil
+	return drive.Situacao{Conectada: true, Arquivos: 449, Indexados: 440, Prontos: 305}, nil
 }
-func (driveFalso) ProcurarArquivos(context.Context, pgtype.UUID, string) ([]drive.ArquivoDrive, error) {
-	return nil, nil
+func (driveFalso) ProcurarArquivos(_ context.Context, _ pgtype.UUID, nome string) ([]drive.ArquivoDrive, error) {
+	if nome != "" {
+		return []drive.ArquivoDrive{}, nil
+	}
+	return make([]drive.ArquivoDrive, drive.MaxArquivos), nil
+}
+
+// O modelo só ouve "indexado" do que a busca já acha, e a lista diz se cortou e onde procurou.
+func TestDrive_DizOQueFaltaEOndeProcurou(t *testing.T) {
+	a := New(nil, nil).ComDrive(driveFalso{})
+	for _, c := range []struct{ nome, entrada, quer string }{
+		{EstadoDrive.Nome, `{}`, `"faltamOuFalharam":144,"indexadosNaBase":305`},
+		{BuscarArquivosDrive.Nome, `{}`, `"temMais":true`},
+		{BuscarArquivosDrive.Nome, `{"nome":"x"}`, `"arquivos":[],"onde":"só arquivos já importados`},
+		{BuscarArquivosDrive.Nome, `{"nome":"x"}`, `"temMais":false`},
+	} {
+		if r, ok := a.chamarDrive(t.Context(), ia.Chamada{Nome: c.nome, Entrada: []byte(c.entrada)}, equipe.Pedido{}); !ok || !strings.Contains(r.Conteudo, c.quer) {
+			t.Errorf("%s %s = %s, quer %s", c.nome, c.entrada, r.Conteudo, c.quer)
+		}
+	}
 }
 
 type modeloDrive struct{}

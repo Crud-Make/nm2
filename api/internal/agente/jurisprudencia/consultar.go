@@ -18,10 +18,17 @@ import (
 // ErrTemaRecusado é a consulta que não saiu: o texto não ficou só com o tema.
 var ErrTemaRecusado = errors.New("jurisprudencia: tema recusado")
 
+// ErrVoltouVazia é a busca sem nada. Não prova que o julgado não existe: o mcp-brasil diz "Nenhum ... encontrado"
+// (data/jurisprudencia/tools.py) também quando o site do tribunal recusa a consulta.
+var ErrVoltouVazia = errors.New("jurisprudencia: a busca voltou vazia")
+
 const (
 	naoConsultou = "Não consegui consultar a jurisprudência agora; diga isso à pessoa."
 	soOTema      = "Não consultei: só o tema jurídico pode sair, em até 200 caracteres, sem nome, documento, número de processo nem " +
 		"dado do caso. Pergunte de novo só com o tema; se não der, diga à pessoa que não consultou a jurisprudência."
+	naoProva = "A busca voltou sem nada, e isso não prova que não existe: o site do tribunal pode ter recusado a consulta. Não adianta " +
+		"repetir com outras palavras. Responda pelo que a pesquisa na internet trouxe, com o link; sem ela, diga à pessoa que não " +
+		"conseguiu consultar o tribunal, e nunca que não há súmula ou julgado."
 	maiorNumero = 9999 // o do tema tem até 4 dígitos: documento não passa por ele
 )
 
@@ -55,7 +62,11 @@ func (c *Consulta) chamar(ctx context.Context, tenant pgtype.UUID, ferramenta st
 		}
 		args["query"] = tema
 	}
-	return c.cli.Chamar(ctx, ferramenta, args)
+	texto, err := c.cli.Chamar(ctx, ferramenta, args)
+	if err == nil && strings.HasPrefix(texto, "Nenhum") {
+		return "", ErrVoltouVazia
+	}
+	return texto, err
 }
 
 // executar atende a ferramenta do modelo; campo fora do esquema não sai.
@@ -75,8 +86,11 @@ func (c *Consulta) executar(ctx context.Context, p equipe.Pedido, ch ia.Chamada)
 	}
 	texto, err := c.chamar(ctx, p.Quem.TenantID, nome, args, conversa.String())
 	frase := naoConsultou
-	if errors.Is(err, ErrTemaRecusado) {
+	switch {
+	case errors.Is(err, ErrTemaRecusado):
 		frase = soOTema
+	case errors.Is(err, ErrVoltouVazia):
+		frase = naoProva
 	}
 	return equipe.Devolver(ctx, ch.Nome, p.Quem.TenantID, texto, err, frase)
 }

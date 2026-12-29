@@ -22,9 +22,10 @@ falhou. É proibido resolver com resposta fixa, palavra da pergunta no código o
 5. **Entrega e propõe:** resposta com fonte e, quando couber, a ação pronta no cartão para aceite.
 6. **Acompanha e aprende:** volta ao que ficou pendente e guarda a correção aprovada.
 
-**Como está (29/12/2026):** as 8 fases têm código na `main` (specs 103 a 113). Pergunta que cruza áreas vai ao coordenador
+**Como está (29/12/2026):** as 8 fases têm código na `main` (specs 103 a 114). Pergunta que cruza áreas vai ao coordenador
 (`agente/coordenador`, decisão 040), que consulta os agentes de área só para ler e deixa no máximo um cartão. Limite de
-passos, tempo e custo por pergunta, permissão e nível continuam no código, nunca no prompt. Falta medir tudo com o modelo real.
+passos, tempo e custo por pergunta, permissão e nível continuam no código, nunca no prompt. As respostas foram
+medidas com o modelo real (spec 114, seção "Resultado"); faltam a voz, a memória em conversa nova e o ensino aprovado.
 
 ## Como usar
 
@@ -39,13 +40,13 @@ passos, tempo e custo por pergunta, permissão e nível continuam no código, nu
 
 | # | Fase | Já existe (reusar) | Falta | Pronta quando |
 |---|---|---|---|---|
-| 1 | Segurança, isolamento e permissões | Filtro de tenant, área e direção no SQL (`conhecimento/queries.sql`); nível por ferramenta e botão de suspender (092); credencial mascarada; Drive só nas pastas escolhidas; registro em `consultas_agente_interno` | Medir com o modelo real | Pessoa sem acesso não recebe trecho, nome de fonte nem link em nenhum caminho |
-| 2 | Recuperação interna | Base em toda área (103); reformulação e pergunta de continuação (104, `conhecimento/reformular.go`); tabela com título e cabeçalho (105); situação da fonte, oficial ou não validada (106); pergunta sem área usa o acervo inteiro (113, `orquestrador/interno_base.go`) | Medir com o modelo real; reordenar só se a bateria mostrar | Bateria interna passa com a mesma pergunta em 3 ou mais jeitos de falar |
-| 3 | Pesquisa na internet | `web_search` em `plataforma/ia/pesquisa_web.go`; na Produção, só sites oficiais (`producao/pesquisa_oficial.go`, decisão 022); no chat, `orquestrador/interno_internet.go` com o tema limpo por `minutas/tema_publico.go` (spec 107, decisão 039) | Medir com o modelo real (`testdata/classificador/internet.json`); a voz não pesquisa | Os 15 requisitos da seção "Fase 3" têm teste |
-| 4 | Inteligência jurídica | Leis (080), jurisprudência (082), cálculos (094), `calcular_prazo`, coordenador e conferência da fonte (109, `orquestrador/interno_conferir.go`); DataJud (083, desligado por ordem do Thiago); conferência em toda área e número de dias só com fonte (113, `orquestrador/interno_prazos.go`); tribunal só recebe o tema (`agente/jurisprudencia/consultar.go`) | Medir com o modelo real | Resposta separa fato, interpretação e incerteza, com fonte e vigência; sem fonte, diz que não confirmou |
+| 1 | Segurança, isolamento e permissões | Filtro de tenant, área e direção no SQL (`conhecimento/queries.sql`); nível por ferramenta e botão de suspender (092); credencial mascarada; Drive só nas pastas escolhidas; registro em `consultas_agente_interno` | Medir vazamento pela memória e pelo Drive | Pessoa sem acesso não recebe trecho, nome de fonte nem link em nenhum caminho |
+| 2 | Recuperação interna | Base em toda área (103); reformulação e pergunta de continuação (104, `conhecimento/reformular.go`); tabela com título e cabeçalho (105); situação da fonte, oficial ou não validada (106); pergunta sem área usa o acervo inteiro (113, `orquestrador/interno_base.go`) | Nada: a bateria (114) não pediu reordenar | Bateria interna passa com a mesma pergunta em 3 ou mais jeitos de falar |
+| 3 | Pesquisa na internet | `web_search` em `plataforma/ia/pesquisa_web.go`; na Produção, só sites oficiais (`producao/pesquisa_oficial.go`, decisão 022); no chat, `orquestrador/interno_internet.go` com o tema limpo por `minutas/tema_publico.go` (spec 107, decisão 039) | A voz não pesquisa | Os 15 requisitos da seção "Fase 3" têm teste |
+| 4 | Inteligência jurídica | Leis (080), jurisprudência (082), cálculos (094), `calcular_prazo`, coordenador e conferência da fonte (109, `orquestrador/interno_conferir.go`); DataJud (083, desligado por ordem do Thiago); conferência em toda área e número de dias só com fonte (113, `orquestrador/interno_prazos.go`); tribunal só recebe o tema (`agente/jurisprudencia/consultar.go`) | Atualizar o mcp-brasil, que hoje não consulta nenhum tribunal (decisão 033); mais casos medidos de problema concreto | Resposta separa fato, interpretação e incerteza, com fonte e vigência; sem fonte, diz que não confirmou |
 | 5 | Memória persistente | `caco_memorias` com um dono só: pessoa, escritório ou cliente; decisão nova substitui a antiga (108); tela "O que o Caco lembra" (078); a do escritório, só a direção escreve, edita e apaga (113, `orquestrador/caco_memoria_direcao.go`) | Medir com o modelo real | Retoma a decisão em conversa nova e nunca mostra memória de outra pessoa |
-| 6 | Inteligência operacional | `ver_operacao` (110, `agente/analise/operacao.go`, `painel/operacao*.go`): espera, atraso, processo que pede atenção, responsável, hoje e riscos; a mesma na voz (113) | Medir com o modelo real | Cada número bate com a tela de origem e leva à evidência |
-| 7 | Ações supervisionadas | Cartão com aceite (`orquestrador/interno_executar.go`, `interno_aceitar.go`) e registro (092); distribuição, acompanhamento, relatório e `preparar_acao` (111); na voz, só com o sim ouvido depois da leitura, e com registro (113, `caco/voz_aceite.go`) | Medir com o modelo real | Nada é gravado sem aceite, e o registro diz quem aceitou |
+| 6 | Inteligência operacional | `ver_operacao` (110, `agente/analise/operacao.go`, `painel/operacao*.go`): espera, atraso, processo que pede atenção, responsável, hoje e riscos; a mesma na voz (113); honorários de cada cliente (114, `agente/financas/honorarios.go`) | Medir com volume de verdade | Cada número bate com a tela de origem e leva à evidência |
+| 7 | Ações supervisionadas | Cartão com aceite (`orquestrador/interno_executar.go`, `interno_aceitar.go`) e registro (092); distribuição, acompanhamento, relatório e `preparar_acao` (111); na voz, só com o sim ouvido depois da leitura, e com registro (113, `caco/voz_aceite.go`) | Medir distribuição, relatório e `preparar_acao` | Nada é gravado sem aceite, e o registro diz quem aceitou |
 | 8 | Aprendizado institucional | `conhecimentos_propostos`: correção ou ensinamento vira proposta, a direção aprova na tela Conhecimento, com autor, validade e histórico (112); a FAQ "Correções do Caco" é montada do aprovado; o 👎 diz para onde foi a correção e a direção é avisada da proposta (113) | Medir com o modelo real | A mesma correção não precisa ser ensinada duas vezes |
 
 **Conhecimento institucional** (equipe, clientes, procedimentos, honorários, modelos, decisões, responsabilidades,
@@ -119,7 +120,8 @@ inventa link, julgado ou fonte. 15. Diz quando a pesquisa falhou ou não bastou.
 Vale para o Caco mesmo com teste opcional no resto do projeto: "Cada alteração técnica deverá ser acompanhada de testes de regressão".
 
 - **Onde:** casos em `testdata/` do módulo, no molde de `orquestrador/classificar_eval_test.go`; com o modelo real, pelo
-  padrão de `scripts/eval-caco-registros.sh` (banco local, chave de teste fora do repositório).
+  padrão de `scripts/eval-caco-registros.sh` (banco local, chave de teste fora do repositório): `NM_EVAL_RESPOSTAS=1` mede a
+  resposta final (`api/cmd/nm/testdata/caco_respostas.json`) e `NM_EVAL_CLASSIFICADOR=1`, o encaminhamento.
 - **O repositório é público:** pergunta real entra reescrita, com cliente, valor e documento fictícios e a mesma dificuldade.
 - **Cada caso tem:** pergunta, quem pergunta, área esperada, fonte esperada, o que a resposta tem de conter e o que não pode conter.
 - **Cobre:** precisão, recuperação, fundamentação, atualidade, segurança, continuidade da memória, pesquisa externa,

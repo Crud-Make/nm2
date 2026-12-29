@@ -47,7 +47,7 @@ func nomesDoEscritorio(pool *pgxpool.Pool) orquestrador.NomesComPalavra {
 const (
 	avisoSemTema = "Não consultei a jurisprudência dos tribunais: só o tema jurídico pode sair do escritório, em até 200 caracteres e sem " +
 		"dado de cliente ou de caso. Pergunte só pelo tema que eu busco."
-	avisoSemJurisprudencia = "Não consegui consultar a jurisprudência dos tribunais agora; a resposta vai sem julgado."
+	avisoSemJurisprudencia = "Não consegui consultar a jurisprudência direto nos tribunais agora."
 )
 
 // trechosDeJurisprudencia são os julgados para a pergunta; não consultou, vai no lugar deles o aviso que diz isso (spec 113, item 1).

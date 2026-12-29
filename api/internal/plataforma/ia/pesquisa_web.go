@@ -3,6 +3,7 @@ package ia
 import (
 	"cmp"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 )
@@ -43,7 +44,7 @@ const (
 )
 
 // Fontes são as citações que podem virar link: sem repetir endereço, na ordem do texto, até o máximo, com título (o
-// endereço, na falta dele). Só http e https com site e sem credencial.
+// endereço, na falta dele ou se vier marcação HTML). Só http e https com site e sem credencial.
 func Fontes(cs []Citacao, maximo int) []Citacao {
 	fontes := make([]Citacao, 0, min(len(cs), maximo))
 	for _, c := range cs {
@@ -59,7 +60,9 @@ func Fontes(cs []Citacao, maximo int) []Citacao {
 		if r := []rune(c.Titulo); len(r) > maxTituloFonte {
 			c.Titulo = string(r[:maxTituloFonte])
 		}
-		c.Titulo = cmp.Or(strings.TrimSpace(c.Titulo), c.URL)
+		if c.Titulo = strings.TrimSpace(c.Titulo); c.Titulo == "" || strings.HasPrefix(c.Titulo, "<") {
+			c.Titulo = c.URL
+		}
 		fontes = append(fontes, c)
 	}
 	return fontes
@@ -87,7 +90,7 @@ func textoDaResposta(itens []itemLido) (string, []Citacao) {
 		var texto strings.Builder
 		for _, p := range i.Content {
 			limpo, fontes := semMarcas(p.Text, p.Annotations)
-			texto.WriteString(limpo)
+			texto.WriteString(semMarcaInterna(limpo))
 			citacoes = append(citacoes, fontes...)
 		}
 		if texto.Len() > 0 {
@@ -116,6 +119,38 @@ func semMarcas(texto string, marcas []anotacao) (string, []Citacao) {
 	}
 	limpo.WriteString(string(runas[pos:]))
 	return limpo.String(), fontes
+}
+
+// marcaInterna é a citação que o modelo escreve no próprio texto (developers.openai.com, "Citation Formatting"). Sem o
+// fecho, só a do fim do texto: é a que ainda está sendo escrita.
+const marcaInterna = `\x{E200}[^\x{E200}\x{E201}\n]*(?:\x{E201}|$)`
+
+var (
+	reMarcaInterna = regexp.MustCompile(` *(?:\(` + marcaInterna + `\)|` + marcaInterna + `|[\x{E200}-\x{E202}])`)
+	// reReferenciaInterna é a que não diz nada à pessoa: turn0search0, as linhas (L8-L13) e o id da fonte.
+	reReferenciaInterna = regexp.MustCompile(`^(?:turn\d+[a-z_]+\d+|L\d+(?:-L\d+)?|[0-9a-f-]{36})$`)
+)
+
+// semMarcaInterna tira a marca e deixa entre parênteses a referência legível, como o nome do arquivo. Vem depois de
+// semMarcas: os índices das anotações contam o texto com a marca.
+func semMarcaInterna(texto string) string {
+	return reMarcaInterna.ReplaceAllStringFunc(texto, func(m string) string {
+		_, dentro, _ := strings.Cut(m, "\ue200")
+		dentro, _, fechada := strings.Cut(dentro, "\ue201")
+		if !fechada {
+			return ""
+		}
+		var legiveis []string
+		for _, r := range strings.Split(dentro, "\ue202")[1:] { // o primeiro campo é a família (cite)
+			if r = strings.TrimSpace(r); r != "" && !reReferenciaInterna.MatchString(r) {
+				legiveis = append(legiveis, r)
+			}
+		}
+		if len(legiveis) == 0 {
+			return ""
+		}
+		return " (" + strings.Join(legiveis, ", ") + ")"
+	})
 }
 
 // semUTM tira o utm_source que a OpenAI acrescenta ao endereço citado; o resto do endereço fica como veio.

@@ -86,7 +86,7 @@ func TestAcervo_BaseDoCanalForaDaPasta(t *testing.T) {
 		t.Errorf("vínculo automático levou %d (%v)", n, err)
 	}
 	adm := sessao.Identidade{TenantID: a, UsuarioID: u, Papel: sessao.Admin}
-	if fs, err := BuscarAcervo(t.Context(), c.pool, adm, id, "fundou"); err != nil || len(fs) != 0 {
+	if fs, _, err := BuscarAcervo(t.Context(), c.pool, adm, id, "fundou"); err != nil || len(fs) != 0 {
 		t.Errorf("a pasta ofereceu %+v (%v)", fs, err)
 	}
 	if err := VincularFonte(t.Context(), c.pool, adm, id, fonte, pgtype.UUID{}, Autor{Caco: true}); !errors.Is(err, ErrFonteNaoEncontrada) {

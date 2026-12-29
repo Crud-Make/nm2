@@ -37,7 +37,7 @@ func (v *vez) proporConcluir(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	var e struct{ Processo, PrazoID string }
 	if !ler(ch.Entrada, &e) {
-		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: processo é o número ou a parte contrária.")
+		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: processo é o número, o nome do cliente ou a parte contrária.")
 	}
 	f, recusa, err := v.resolver(ctx, e.Processo)
 	if err != nil {

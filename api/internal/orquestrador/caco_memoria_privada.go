@@ -33,7 +33,7 @@ const tituloMemoriaPrivada = "Este texto não pode ficar na memória do escritó
 // ferramentasSemTarefa são as que com certeza não leem tarefa do ClickNM. A que não está aqui conta como se lesse: a
 // ferramenta nova nasce do lado seguro.
 var ferramentasSemTarefa = map[string]bool{
-	"consultar_recebimentos": true, "ler_consumo_da_ia": true, "listar_notas_do_mes": true,
+	"consultar_recebimentos": true, "consultar_honorarios": true, "ler_consumo_da_ia": true, "listar_notas_do_mes": true,
 	"buscar_lei": true, "ler_artigo": true, "buscar_no_texto_da_lei": true,
 	"buscar_jurisprudencia": true, "buscar_sumulas": true, "buscar_repercussao_geral": true, "buscar_informativos": true,
 	"listar_etapas_funil": true, "listar_leads_da_etapa": true, "ver_lead": true, "propor_mover_etapa": true,

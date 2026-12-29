@@ -22,13 +22,16 @@ import (
 type donoDoCartao struct {
 	modelo ia.Modelo
 	volta  func(context.Context, equipe.Pedido) ia.Resultado
+	aviso  string
 }
 
 var doCartao = ia.Ferramenta{Nivel: 3, Nome: "criar_pasta", Descricao: "Cria a pasta do cliente", Esquema: json.RawMessage(`{"type":"object"}`)}
 
 func (d donoDoCartao) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
-	return equipe.Rodar(ctx, d.modelo, ia.Pedido{Mensagens: p.Mensagens, Ferramentas: []ia.Ferramenta{doCartao}},
+	r, err := equipe.Rodar(ctx, d.modelo, ia.Pedido{Mensagens: p.Mensagens, Ferramentas: []ia.Ferramenta{doCartao}},
 		func(ctx context.Context, _ ia.Chamada) ia.Resultado { return d.volta(ctx, p) })
+	r.Aviso = d.aviso
+	return r, err
 }
 
 // aceitarPorHTTP clica em Confirmar no cartão e devolve o status e o corpo.
@@ -90,6 +93,23 @@ func TestInterno_CartaoSoDizFeitoQuandoAFerramentaFez(t *testing.T) {
 				t.Errorf("proposta = %q, quer %q", got, quer)
 			}
 		})
+	}
+}
+
+// Spec 114, item 11: a pasta foi criada, mas o documento anexado não é deste cartão; o aceite diz os dois.
+func TestInterno_CartaoAceitoDizQueODocumentoFicouDeFora(t *testing.T) {
+	const aviso = "O documento ainda não está na pasta do cliente."
+	a := novoInterno(t, classificou("controladoria", 0.9))
+	e := a.equipe(t)
+	a.n.agentes.Controladoria = donoDoCartao{aviso: aviso, modelo: iateste.Novo(
+		iateste.Chamadas(ia.Chamada{ID: "c1", Nome: doCartao.Nome, Entrada: json.RawMessage(`{}`)}), iateste.Texto("Deixei no cartão.")),
+		volta: func(ctx context.Context, p equipe.Pedido) ia.Resultado {
+			return equipe.Devolver(ctx, doCartao.Nome, p.Quem.TenantID, map[string]string{"pastaId": "1"}, nil, "")
+		}}
+	a.perguntar(t, e)
+	codigo, corpo := a.aceitarPorHTTP(t, e, a.propostaDaConversa(t, e).String())
+	if codigo != http.StatusOK || !strings.Contains(corpo, "Feito: Cria a pasta do cliente") || !strings.Contains(corpo, aviso) {
+		t.Errorf("aceite = %d %s", codigo, corpo)
 	}
 }
 

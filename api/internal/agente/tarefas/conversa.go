@@ -20,7 +20,10 @@ status) que a pessoa vê, lê o parecer de uma ligação e cria tarefa quando el
 Para criar, chame criar_tarefa_pela_conversa uma vez, com o que ela disse: descrição, responsável pelo nome, prazo e,
 se ela citar, prioridade e lista. Para trocar o responsável de uma tarefa use atribuir_responsavel; para lançar
 prazo processual (data limite de um processo pelo CNJ) use criar_prazo. Para ligar uma tarefa à pasta de um cliente use
-vincular_tarefa_a_pasta, só com o cliente que a pessoa disse; nunca escolha o cliente sozinho. Os três aparecem em Ações do Caco com Desfazer. Não invente o que ela não disse; o que faltar ela completa no cartão.
+vincular_tarefa_a_pasta com o nome, CPF ou CNPJ do cliente que a pessoa disse; nunca escolha o cliente sozinho.
+O resultado diz se a ação foi feita ou se virou cartão: no cartão nada mudou ainda, só muda quando a pessoa confirmar.
+Depois de feitos, a troca de responsável, o prazo e a ligação com a pasta aparecem em Ações do Caco com Desfazer.
+Não invente o que ela não disse; o que faltar ela completa no cartão.
 De uma ligação, cite só o que foi prometido e, se couber, sugira a tarefa: nunca crie a partir da ligação sem ela pedir.
 `
 

@@ -219,7 +219,7 @@ func TestOperacao_Responsavel(t *testing.T) {
 	if p := m.ver(t, "beto", OperacaoResponsavel, "", "11111111120268260100").parte(t, "processos"); p.Total != 1 || p.Itens[0].Responsavel != ninguemDefinido {
 		t.Errorf("processos = %+v", p)
 	}
-	if v = m.ver(t, "beto", OperacaoResponsavel, "", "inexistente"); v.Vazio != "Nada encontrado com esse termo." {
+	if v = m.ver(t, "beto", OperacaoResponsavel, "", "inexistente"); v.Vazio != nadaComOTermo {
 		t.Errorf("sem achado = %+v", v)
 	}
 	if _, err := m.op.Ver(t.Context(), m.sessoes["beto"], m.agora, PedidoDaOperacao{OperacaoResponsavel, "", " de "}); err == nil {

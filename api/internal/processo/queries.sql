@@ -146,6 +146,7 @@ WHERE c.tenant_id = $1 AND c.provedor = $2;
 -- name: ListarProcessos :many
 -- Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
 -- cliente_id: os processos dos contatos ligados à pasta (spec 031, cenário 36), sempre no mesmo tenant.
+-- palavras: as da busca; cada uma começa alguma palavra do nome do cliente (o do contato ou o da pasta), sem acento.
 SELECT p.id, p.numero_cnj, p.contato_id, p.ligado_por, p.area, p.parte_contraria, p.situacao, p.segredo_justica,
        p.criado_em, u.ultima AS ultima_movimentacao, pr.proximo AS proximo_prazo,
        (sqlc.arg(hoje)::date - COALESCE(u.ultima, (p.criado_em AT TIME ZONE 'America/Sao_Paulo')::date))::int AS dias_parado
@@ -167,7 +168,14 @@ WHERE p.tenant_id = sqlc.arg(tenant_id)
        SELECT 1 FROM clientes_contatos cc
        WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = sqlc.narg(cliente_id)::uuid AND cc.contato_id = p.contato_id))
   AND (sqlc.narg(busca)::text IS NULL OR p.parte_contraria ILIKE '%' || sqlc.narg(busca)::text || '%'
-       OR (sqlc.narg(digitos)::text IS NOT NULL AND p.numero_cnj LIKE '%' || sqlc.narg(digitos)::text || '%'))
+       OR (sqlc.narg(digitos)::text IS NOT NULL AND p.numero_cnj LIKE '%' || sqlc.narg(digitos)::text || '%')
+       OR (cardinality(sqlc.narg(palavras)::text[]) > 0 AND EXISTS (
+           SELECT 1 FROM contatos ct
+           LEFT JOIN clientes_contatos cc ON cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id
+           LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+           WHERE ct.tenant_id = p.tenant_id AND ct.id = p.contato_id
+             AND ' ' || nome_normalizado(concat_ws(' ', ct.nome, cl.nome)) LIKE ALL (
+                 SELECT '% ' || nome_normalizado(w) || '%' FROM unnest(sqlc.narg(palavras)::text[]) w))))
   AND (p.criado_em, p.id) < (sqlc.arg(cursor_em)::timestamptz, sqlc.arg(cursor_id)::uuid)
 ORDER BY p.criado_em DESC, p.id DESC
 LIMIT sqlc.arg(limite);
@@ -673,10 +681,12 @@ SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = @tenant_id) AS tem;
 -- name: PrazosEmAbertoAte :many
 -- Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
 -- SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
-SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
 FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 WHERE pz.tenant_id = sqlc.arg(tenant_id) AND pz.cumprido_em IS NULL AND pz.data_limite <= sqlc.arg(ate)::date
 ORDER BY pz.data_limite, pz.id;
 

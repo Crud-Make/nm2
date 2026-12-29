@@ -27,7 +27,8 @@ const avisoTravado = "O processamento deste cliente aguarda autorização do Dr.
 
 // Acervo é o que o agente usa para ligar arquivos do acervo à pasta (PR #635); o main liga à camada controladoria.
 type Acervo interface {
-	BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, error)
+	// BuscarAcervo devolve true quando há mais arquivos do que os devolvidos.
+	BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, bool, error)
 	// VincularAcervo liga (desvincular=false) ou solta a fonte da pasta e registra a ação do Caco.
 	VincularAcervo(ctx context.Context, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, desvincular bool) error
 }
@@ -35,11 +36,11 @@ type Acervo interface {
 var (
 	// BuscarAcervoParaPasta e VincularAcervoAPasta são as ferramentas x-agente da busca e do vínculo do acervo.
 	BuscarAcervoParaPasta = novaFerramenta(1, "buscar_acervo_para_pasta",
-		"Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto",
+		"Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto, até 50; temMais quando há outros",
 		`{"type":"object","additionalProperties":false,"required":["pastaId"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},"q":{"type":"string","maxLength":200}}}`)
 	VincularAcervoAPasta = novaFerramenta(3, "vincular_acervo_a_pasta",
-		"Vincula (ou desvincula) um arquivo do acervo importado à pasta do cliente e, se vier, ao processo; só quando pedido",
+		"Vincula (ou desvincula) um arquivo do acervo importado à pasta do cliente e, se vier, ao processo; só quando pedido, e só depois do aceite no cartão",
 		`{"type":"object","additionalProperties":false,"required":["pastaId","fonteId"],"properties":{
 		"pastaId":{"type":"string","format":"uuid"},"fonteId":{"type":"string","format":"uuid"},
 		"processoId":{"type":"string","format":"uuid"},"desvincular":{"type":"boolean"}}}`)

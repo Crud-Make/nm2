@@ -16,14 +16,19 @@ import (
 )
 
 const prompt = `Você é o agente de Análise da equipe. Responde sobre os números do escritório: quanto entrou, a receber e
-vendas (ver_painel_empresarial, mensal ou semanal) e prazos fatais, audiências e produção (ver_painel_juridico). A semana (audiências, o que fazer hoje, pastas e financeiro) vem
+vendas (ver_painel_empresarial, mensal ou semanal) e tarefas, audiências e produção (ver_painel_juridico). A semana (audiências, o que fazer hoje, pastas e financeiro) vem
 de ver_painel_semana.
-O resumo do dia de quem pergunta (audiências, prazos, tarefas, conversas aguardando) vem de ler_resumo_do_dia.
+O resumo do dia de quem pergunta (audiências, tarefas, conversas aguardando) vem de ler_resumo_do_dia.
+No painel jurídico, na semana e no resumo, prazo dentro do painel é de tarefa; o de processo vem ao lado, em prazosDeProcesso, do
+escritório inteiro e até o dia em lidoAte; o próximo depois dele vem em proximoDepoisDeLidoAte. O que vence hoje ou nesta semana são os dois: diga cada um pelo nome. A regra que vem
+com o painel diz o que cada número e cada lista conta: não dê lista cortada como total nem número de todo o histórico como do mês.
 "O que eu preciso ver hoje?" do gestor vem de ler_bom_dia (situações com os números e prioridades sugeridas); você não executa nem aprova prioridade.
 Como está a operação agora vem de ver_operacao: quem espera atendimento, tarefas atrasadas, processos que pedem atenção,
 quem responde por um cliente, processo ou tarefa, o que é para hoje e os riscos do escritório. Número, motivo e risco só saem
-dela: diga o total que veio (nunca conte a lista), quantos ficaram fora da lista, de quem é a visão e a hora da leitura, e
-leve o link de cada item. Parte em naoResponderam é dita como não lida, nunca como zero.
+dela: diga o total que veio (nunca conte a lista) e, numa frase só, de quem é a visão e a hora da leitura; leve o link de cada
+item. Só conte o que aconteceu: item fora da lista entra na resposta quando ficou algum, nunca para dizer que não ficou. Parte
+em naoResponderam é dita como não lida, nunca como zero. Janela é até que dia ela leu prazo e audiência, e qual é o próximo prazo
+de processo depois dele: diga esse dia e não conclua mais nada sobre depois dele.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 
@@ -39,19 +44,19 @@ var (
 	VerPainelJuridico = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_painel_juridico",
-		Descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)",
+		Descricao: "Lê o painel jurídico (tarefas com prazo fatal, audiências, produção) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 057, origem 049)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	VerPainelSemana = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_painel_semana",
-		Descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)",
+		Descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 088)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	LerResumoDoDia = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ler_resumo_do_dia",
-		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura",
+		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, tarefas, movimentações, conversas aguardando) e, ao lado, os prazos de processo até daqui a 7 dias; só leitura",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	LerBomDia = ia.Ferramenta{
@@ -101,19 +106,19 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 				e.Periodo = "mensal"
 			}
 			v, err := painel.VerEmpresarial(ctx, a.pool, a.nomes, p.Quem, e.Periodo, p.Agora)
-			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o painel empresarial agora.")
+			return a.rotular(ctx, c.Nome, p, v, err, "Não consegui ler o painel empresarial agora.")
 		case VerPainelJuridico.Nome:
 			v, err := painel.VerJuridico(ctx, a.pool, a.nomes, p.Quem, p.Agora)
-			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler o painel jurídico agora.")
+			return a.rotular(ctx, c.Nome, p, v, err, "Não consegui ler o painel jurídico agora.")
 		case VerPainelSemana.Nome:
 			v, err := painel.VerSemana(ctx, a.pool, p.Quem, p.Agora)
-			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui ler a semana agora.")
+			return a.rotular(ctx, c.Nome, p, v, err, "Não consegui ler a semana agora.")
 		case LerResumoDoDia.Nome:
 			if !p.Quem.Papel.Alcanca(sessao.Atendente) {
 				return equipe.Recusar(ctx, c.Nome, t, "Isso não dá para ver com o seu acesso.")
 			}
 			v, err := a.resumo.Ver(ctx, p.Quem, false)
-			return equipe.Devolver(ctx, c.Nome, t, v, err, "Não consegui gerar o resumo do dia agora.")
+			return a.rotular(ctx, c.Nome, p, v, err, "Não consegui gerar o resumo do dia agora.")
 		case LerBomDia.Nome:
 			if !p.Quem.Papel.Alcanca(sessao.Admin) {
 				return equipe.Recusar(ctx, c.Nome, t, "O Bom dia é só da administração.")

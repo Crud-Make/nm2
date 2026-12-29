@@ -26,6 +26,8 @@ type rodada struct {
 	usada    pgtype.UUID // última pasta não homônima
 	cnj      string
 	guardou  bool
+	// arquivada é a busca que só achou pasta arquivada: o documento é desse cliente, não vai para a pasta padrão.
+	arquivada bool
 }
 
 // entrada junta os campos de todas as ferramentas; cada uma usa só os do seu esquema.
@@ -67,8 +69,8 @@ func (r *rodada) chamarNaPasta(ctx context.Context, c ia.Chamada, id pgtype.UUID
 	case AtualizarProcesso.Nome:
 		return r.editarCampo(ctx, c, id, e)
 	case BuscarAcervoParaPasta.Nome:
-		fontes, err := r.porta.BuscarAcervo(ctx, r.quem, id, e.Q)
-		return r.devolver(ctx, c, fontes, err, "Não consegui buscar no acervo agora.")
+		fontes, temMais, err := r.porta.BuscarAcervo(ctx, r.quem, id, e.Q)
+		return r.devolver(ctx, c, map[string]any{"arquivos": fontes, "temMais": temMais}, err, "Não consegui buscar no acervo agora.")
 	case VincularAcervoAPasta.Nome:
 		return r.vincularAcervo(ctx, c, id, e)
 	case RegistrarPendencia.Nome:
@@ -96,15 +98,16 @@ func (r *rodada) buscarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Re
 	if utf8.RuneCountInString(strings.TrimSpace(e.Termo)) < 2 {
 		return r.recusar(ctx, c, "Informe nome, CPF ou CNJ.")
 	}
-	ps, err := r.porta.BuscarPasta(ctx, r.quem.TenantID, e.Termo)
-	for _, x := range ps {
+	a, err := r.porta.BuscarPasta(ctx, r.quem.TenantID, e.Termo)
+	for _, x := range a.Pastas {
 		r.vistas[x.ID] = true
-		r.homonimo[x.ID] = len(ps) > 1
+		r.homonimo[x.ID] = len(a.Pastas) > 1
 	}
-	if len(ps) == 1 {
-		r.usada = ps[0].ID
+	if len(a.Pastas) == 1 {
+		r.usada = a.Pastas[0].ID
 	}
-	return r.devolver(ctx, c, ps, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
+	r.arquivada = r.arquivada || len(a.Arquivadas) > 0
+	return r.devolver(ctx, c, a, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
 }
 
 func (r *rodada) criarPasta(ctx context.Context, c ia.Chamada, e entrada) ia.Resultado {
@@ -132,7 +135,7 @@ func (r *rodada) consultarDatajud(ctx context.Context, c ia.Chamada, e entrada) 
 
 func (r *rodada) guardarDocumento(ctx context.Context, c ia.Chamada, id pgtype.UUID, e entrada) ia.Resultado {
 	if len(r.doc.Dados) == 0 || r.homonimo[id] {
-		return r.recusar(ctx, c, "Sem documento, ou a pasta é de homônimo: registre pendência divergencia.")
+		return r.recusar(ctx, c, "Sem documento, ou a pasta é de homônimo; pergunte à pessoa qual é.")
 	}
 	_, err := equipe.UmaVez(ctx, c, func() (bool, error) {
 		return true, r.porta.GuardarDocumento(ctx, r.quem, id, e.CNJ, r.doc.Nome, r.doc.Dados)
@@ -172,7 +175,7 @@ func (r *rodada) registrarPendencia(ctx context.Context, c ia.Chamada, id pgtype
 // guardarSozinho grava o documento que o modelo não guardou: na pasta usada, senão na padrão (a aberta na tela).
 func (r *rodada) guardarSozinho(ctx context.Context, padrao pgtype.UUID) (pgtype.UUID, error) {
 	id := r.usada
-	if !id.Valid {
+	if !id.Valid && !r.arquivada {
 		id = padrao
 	}
 	if !id.Valid {

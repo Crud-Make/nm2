@@ -22,13 +22,13 @@ const textoSoOTema = "Não consultei: esta área só recebe o tema jurídico, em
 type areaConsultavel struct{ dominio, rotulo, sobre, propoe string }
 
 var areasConsultaveis = []areaConsultavel{
-	{dominioProcessos, "processos", "processos do escritório, andamentos e prazos em aberto; calcula a data final de um prazo processual a partir dos dias, da data e da forma da comunicação; vê cálculos judiciais já feitos", "documento jurídico, cálculo judicial, relatório de cliente, processo ou operação, concluir prazo"},
+	{dominioProcessos, "processos", "processos do escritório, quem responde por cada um, andamentos e prazos em aberto; calcula a data final de um prazo processual a partir dos dias, da data e da forma da comunicação; vê cálculos judiciais já feitos", "documento jurídico, cálculo judicial, relatório de cliente, processo ou operação, concluir prazo"},
 	{dominioLeis, "legislação", "texto oficial de lei, artigo, código e Constituição, com a vigência", ""},
 	{dominioJurisp, "jurisprudência", "súmulas, temas e julgados do STF, STJ e TST", ""},
 	{dominioAcervo, "a base do escritório", "documentos, modelos, procedimentos e histórico de casos do escritório, Google Drive e ClickUp antigo", ""},
 	{dominioTarefas, "tarefas", "listas e tarefas do ClickNM e ligações", "criar tarefa, criar prazo, trocar responsável, distribuir tarefas, marcar retornos de acompanhamento"},
 	{dominioControl, "a controladoria", "pasta do cliente na controladoria", "criar pasta, guardar documento, registrar pendência, atualizar cadastro ou processo"},
-	{dominioFinanceiro, "financeiro", "recebimentos, valores a receber e pagamentos de clientes", ""},
+	{dominioFinanceiro, "financeiro", "o que cada cliente deve de honorário (parcela, atraso, quanto falta), recebimentos do INSS, RPV e precatório, gasto com a IA e notas fiscais do mês", ""},
 	{dominioAgenda, "agenda", "reuniões e horários", "marcar ou desmarcar reunião"},
 	{dominioAnalise, "painéis", "como está a operação agora: quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje e riscos; painéis e indicadores", ""},
 	{dominioComercial, "comercial", "funil e leads", "mover lead de etapa"},
@@ -103,7 +103,7 @@ func (n NomesComPalavra) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, 
 		if !ok {
 			return equipe.Resposta{Texto: textoSoOTema}, nil
 		}
-		pe.Mensagens = []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tema}}
+		pe.Mensagens, pe.Conta = []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: tema}}, "" // nem o nome de quem pergunta sai
 		return responder(ctx, pe)
 	}
 }

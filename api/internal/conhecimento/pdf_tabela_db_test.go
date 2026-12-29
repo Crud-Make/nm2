@@ -74,13 +74,16 @@ func (b base) reindexada(t *testing.T, id pgtype.UUID) (motivo, texto string, fr
 }
 
 // Spec 105, item 5: a refeita automática não manda ao modelo a página de documento que não é institucional; a do material
-// institucional vai, e a outra espera o pedido da pessoa.
+// institucional vai, e a outra espera o pedido da pessoa. O histórico chega ao Caco (spec 106, item 4), mas também espera.
 func TestRefazer_SoOInstitucionalVaiAoModelo(t *testing.T) {
-	for nome, vai := range map[string]bool{"Contrato do cliente.pdf": false, "CACO-Preços": true} {
+	for nome, vai := range map[string]bool{"Contrato do cliente.pdf": false, "CACO-Preços": true, "CACO-Histórico": false} {
 		t.Run(nome, func(t *testing.T) {
 			b := novaBase(t)
 			ctx, tenant := t.Context(), b.a.TenantID
 			id := b.indexada(t, b.a, nome, tipoDocumento, "R$ 111\nR$ 1.222\nR$ 211\nR$ 2.222")
+			if nome == "CACO-Histórico" {
+				b.marcar(t, id, situacaoHistorica, "")
+			}
 			p, err := b.s.arquivos.receber(tenant.String(), bytes.NewReader(nomesEmImagem()))
 			if err != nil {
 				t.Fatal(err)

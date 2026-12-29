@@ -16,11 +16,11 @@ var VerOperacao = ia.Ferramenta{
 	Nome:  "ver_operacao",
 	Descricao: "Lê a operação do escritório agora, com total exato, motivo, desde quando, responsável e link: aguardando (clientes esperando " +
 		"atendimento), atrasadas (tarefas), processos (que pedem atenção), responsavel (quem responde pelo termo), hoje (o que resolver hoje) " +
-		"e riscos; só leitura (spec 110)",
+		"e riscos; prazo de processo no máximo até amanhã e audiência até 7 dias; janela diz até que dia leu e qual é o próximo prazo depois disso; só leitura (spec 110)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
 		"assunto":{"type":"string","enum":["aguardando","atrasadas","processos","responsavel","hoje","riscos"]},
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto"},
-		"termo":{"type":"string","maxLength":200,"description":"só no assunto responsavel: nome do cliente, número do processo ou assunto da tarefa"}}}`),
+		"termo":{"type":"string","maxLength":200,"description":"só no assunto responsavel: o nome do cliente, o número do processo ou o assunto da tarefa, sem outra palavra"}}}`),
 }
 
 // verOperacao lê a operação; ajustar, se vier, corta a resposta antes de ela ir ao modelo (a voz tem limite).

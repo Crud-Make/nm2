@@ -36,7 +36,7 @@ var (
 	ListarEmails = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "listar_emails",
-		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; só leitura",
+		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; temMais quando a busca tem outros; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"consulta":{"type":"string","maxLength":500},"maximo":{"type":"integer","minimum":1,"maximum":20}}}`),
 	}
@@ -55,7 +55,7 @@ var ErrDesconectado = errors.New("gmail não conectado")
 
 // Caixa é o que o agente usa da caixa do Gmail (*gmail.Caixa).
 type Caixa interface {
-	Buscar(ctx context.Context, consulta string, max int) ([]gmail.Resumo, error)
+	Buscar(ctx context.Context, consulta string, max int) (rs []gmail.Resumo, temMais bool, err error)
 	Mensagem(ctx context.Context, id string) (microsoft.Email, error)
 }
 
@@ -110,8 +110,9 @@ func chamar(ctx context.Context, cx Caixa, tenant pgtype.UUID, c ia.Chamada) ia.
 		if e.Maximo < 1 || e.Maximo > 20 {
 			e.Maximo = 20
 		}
-		rs, err := cx.Buscar(ctx, e.Consulta, e.Maximo)
-		return equipe.Devolver(ctx, c.Nome, tenant, rs, err, "Não consegui ler o Gmail agora; diga isso à pessoa.")
+		rs, temMais, err := cx.Buscar(ctx, e.Consulta, e.Maximo)
+		return equipe.Devolver(ctx, c.Nome, tenant, map[string]any{"emails": rs, "temMais": temMais}, err,
+			"Não consegui ler o Gmail agora; diga isso à pessoa.")
 	case LerEmail.Nome:
 		var e struct{ ID string }
 		if json.Unmarshal(c.Entrada, &e) != nil || e.ID == "" || len(e.ID) > 200 {

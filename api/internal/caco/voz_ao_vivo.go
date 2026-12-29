@@ -24,6 +24,7 @@ import (
 // efêmera e chama as ferramentas por aqui. Escrita só por propor_acao e, depois do sim falado, confirmar_acao.
 type VozAoVivo struct {
 	Persona   string // equipe.ContextoInterno
+	Nomes     func(ctx context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error)
 	Conversa  func(ctx context.Context, quem sessao.Identidade) (string, error)
 	Falas     func(ctx context.Context, quem sessao.Identidade, conversa string, desde time.Time) ([]fala.FalaDaSessao, error) // em ordem
 	Memorias  func(ctx context.Context, a Alvo, assunto string) ([]string, error)
@@ -50,7 +51,6 @@ type Leitura struct {
 const (
 	prazoFerramenta = 8 * time.Second
 	maxResultado    = 3000 // runas: a fala volta rápido
-	fechoConteudo   = "\n</conteudo>"
 	naoConsegui     = "Não consegui consultar agora. Diga isso, sem inventar."
 )
 
@@ -87,7 +87,7 @@ const maxMemoriasVoz = 40
 var FerramentasAoVivo = []fala.FerramentaAoVivo{
 	{Tipo: "function", Nome: "buscar_acervo", Descricao: "Busca no acervo e na base de conhecimento do escritório (e na legislação, se ligada). Use para pergunta jurídica ou sobre documento.",
 		Parametros: map[string]any{"type": "object", "properties": map[string]any{"pergunta": map[string]any{"type": "string"}}, "required": []string{"pergunta"}}},
-	{Tipo: "function", Nome: "buscar_lei", Descricao: "Busca artigos de lei na base de legislação do escritório (CF, CC, CPC, CLT etc.). Chame antes de afirmar qualquer coisa de lei. Passe a pergunta; norma (ex.: CLT, Lei 8.245/91) e artigo (ex.: 477) quando souber.",
+	{Tipo: "function", Nome: "buscar_lei", Descricao: "Busca artigos de lei na base de legislação do escritório (CF, CC, CPC, CLT etc.). Chame antes de afirmar qualquer coisa de lei. Em pergunta, passe só as palavras-chave do assunto, como a lei as escreve, nunca a frase inteira da pessoa. Passe norma (ex.: CLT, Lei 8.245/91) e artigo (ex.: 477) sempre que souber.",
 		Parametros: map[string]any{"type": "object", "properties": map[string]any{"pergunta": map[string]any{"type": "string"}, "norma": map[string]any{"type": "string"}, "artigo": map[string]any{"type": "string"}}, "required": []string{"pergunta"}}},
 	{Tipo: "function", Nome: "memorias", Descricao: "O que você lembra desta pessoa, do escritório e de um cliente (pendências, combinados, preferências, decisões), com a data. Use para 'o que decidimos sobre...'. Passe em assunto o que procura e, se for sobre um cliente, o nome completo dele.",
 		Parametros: map[string]any{"type": "object", "properties": map[string]any{"assunto": map[string]any{"type": "string"}}}},
@@ -117,8 +117,8 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 	b.WriteString(v.Persona)
 	b.WriteString("## Conversa por voz\nVocê está conversando por voz, ao vivo, com alguém do escritório (não chame pelo nome da conta). Fale curto e natural, " +
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
-		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. " + regraDaOperacao + v.regraDeEscrita() +
-		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n\n" + equipe.RegraSituacao + "\n\n" + ia.InstrucaoConteudo + "\n")
+		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. " + regraDaOperacao + regraSoNoChat + v.regraDeEscrita() +
+		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n\n" + equipe.RegraSituacao + "\n\n" + equipe.RegraDoParcial + "\n\n" + ia.InstrucaoConteudo + "\n" + v.agoraEQuem(ctx, quem))
 	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel}, "")
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
@@ -153,14 +153,7 @@ func (v VozAoVivo) Executar(ctx context.Context, quem sessao.Identidade, nome st
 	if err == nil && ctx.Err() != nil {
 		return naoConsegui, nil
 	}
-	if c := []rune(r); len(c) > maxResultado {
-		inteiro := r
-		r = string(c[:maxResultado]) + "…"
-		if strings.HasSuffix(inteiro, fechoConteudo) { // o corte não deixa o delimitador aberto
-			r += fechoConteudo
-		}
-	}
-	return r, err
+	return Cortar(r, maxResultado), err
 }
 
 func (v VozAoVivo) executar(ctx context.Context, quem sessao.Identidade, nome string, args map[string]any) (string, error) {

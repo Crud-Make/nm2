@@ -1,5 +1,5 @@
-// Package financas é o agente Financeiro da equipe (spec 057): responde sobre recebimentos pela ferramenta
-// consultar_recebimentos, só leitura, com o tenant de quem pergunta.
+// Package financas é o agente Financeiro da equipe (spec 057): responde sobre honorários e recebimentos, só leitura, com o
+// tenant de quem pergunta.
 package financas
 
 import (
@@ -17,16 +17,17 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
-const prompt = `Você é o agente Financeiro da equipe. Responde sobre os recebimentos do escritório: quanto um cliente
-deve, o que está aguardando, pago ou cancelado, RPV pendente. Use consultar_recebimentos e some só o que ela trouxe. O gasto da IA do escritório no mês vem de
-ler_consumo_da_ia (só admin). Quem precisa de nota fiscal no mês (todo cliente que pagou) vem de listar_notas_do_mes.
+const prompt = `Você é o agente Financeiro da equipe. Duas coisas não se misturam. O que o cliente deve ao escritório
+é honorário (dívida, parcela, atraso): use consultar_honorarios e diga o que venceu e o que falta pagar com as somas que
+ela trouxe (faltaPagar e somaDeTodos), sem fazer conta. O que o cliente vai receber do INSS ou da Justiça (benefício, RPV, precatório) é recebimento: use
+consultar_recebimentos e some só o que ela trouxe. O gasto da IA do escritório no mês vem de ler_consumo_da_ia (só admin). Quem precisa de nota fiscal no mês (todo cliente que pagou) vem de listar_notas_do_mes.
 ` + equipe.Regras
 
 // ConsultarRecebimentos é a ferramenta do GET /v1/recebimentos (decisão 007: nome e descrição do contrato).
 var ConsultarRecebimentos = ia.Ferramenta{
 	Nivel:     1,
 	Nome:      "consultar_recebimentos",
-	Descricao: "Lista os recebimentos do escritório de quem pergunta, por tipo e status (quanto o cliente deve, RPV pendente); só leitura, nunca lança nem dá baixa (spec 057, origem 038)",
+	Descricao: "Lista os recebimentos do escritório de quem pergunta (benefício do INSS, RPV e precatório), por tipo e status; o que o cliente deve de honorário não está aqui; só leitura, nunca lança nem dá baixa (spec 057, origem 038)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 		"tipo":{"type":"string","enum":["administrativo","judicial"]},
 		"status":{"type":"string","enum":["aguardando","pago","cancelado"]}}}`),
@@ -51,7 +52,7 @@ var ListarNotasDoMes = ia.Ferramenta{
 }
 
 // Ferramentas são só as do Financeiro.
-var Ferramentas = []ia.Ferramenta{ConsultarRecebimentos, LerConsumoDaIA, ListarNotasDoMes}
+var Ferramentas = []ia.Ferramenta{ConsultarHonorarios, ConsultarRecebimentos, LerConsumoDaIA, ListarNotasDoMes}
 
 var fusoSP = func() *time.Location {
 	if f, err := time.LoadLocation("America/Sao_Paulo"); err == nil {
@@ -64,7 +65,7 @@ var fusoSP = func() *time.Location {
 // não virar ciclo.
 type Consumo func(ctx context.Context, tenant pgtype.UUID, mes time.Time) (any, error)
 
-// Agente lê os recebimentos pelo pool e conversa pelo modelo.
+// Agente lê os honorários e os recebimentos pelo pool e conversa pelo modelo.
 type Agente struct {
 	pool    *pgxpool.Pool
 	consumo Consumo
@@ -76,7 +77,7 @@ func New(pool *pgxpool.Pool, c Consumo, m ia.Modelo) *Agente {
 	return &Agente{pool: pool, consumo: c, modelo: m}
 }
 
-// ResponderEquipe responde à pergunta com os recebimentos do tenant de quem perguntou.
+// ResponderEquipe responde à pergunta com os honorários e os recebimentos do tenant de quem perguntou.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
 	return equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, Ferramentas, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if c.Nome == LerConsumoDaIA.Nome {
@@ -84,6 +85,9 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 		}
 		if c.Nome == ListarNotasDoMes.Nome {
 			return a.listarNotas(ctx, c, p)
+		}
+		if c.Nome == ConsultarHonorarios.Nome {
+			return a.consultarHonorarios(ctx, c, p)
 		}
 		if c.Nome != ConsultarRecebimentos.Nome {
 			return equipe.Recusar(ctx, equipe.Desconhecida, p.Quem.TenantID, "Ferramenta desconhecida.")

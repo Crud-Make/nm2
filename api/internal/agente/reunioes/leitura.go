@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -39,7 +40,9 @@ func (v *vez) listar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	for i, r := range rs {
 		vistas[i] = reuniaoVista{Cliente: r.Cliente, Inicio: quando(r.Inicio), Fim: quando(r.Fim), Link: link(r)}
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"reunioes": vistas}, err, "Não consegui ler a agenda agora.")
+	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"reunioes": vistas, "temMais": len(rs) == agenda.MaxReunioesDoPeriodo,
+		"onde": "só reuniões marcadas na conversa do cliente; atendimento marcado pelo link e audiência não entram"}, err,
+		"Não consegui ler a agenda agora.")
 }
 
 // livres lê até 3 horários livres no Google, com as mesmas regras da rota.
@@ -57,7 +60,10 @@ func (v *vez) livres(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	for i, h := range hs {
 		vistas[i] = quando(h.Inicio)
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"horarios": vistas}, err, fraseDe(err))
+	de, ate, _ := agenda.Intervalo(v.p.Agora, e.De, e.Ate) // o inválido já veio em err
+	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"horarios": vistas, "temMais": len(hs) == agenda.MaxHorarios,
+		"onde": fmt.Sprintf("até %d exemplos, um por dia primeiro, no horário de atendimento de %s até %s", agenda.MaxHorarios, quando(de), quando(ate))},
+		err, fraseDe(err))
 }
 
 // fraseDe é o que o modelo ouve quando a agenda falha; o erro cru fica no log.

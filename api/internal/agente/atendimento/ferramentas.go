@@ -12,14 +12,14 @@ var (
 	BuscarContato = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "buscar_contato",
-		Descricao: "Busca contatos do escritório pelo nome ou telefone, sem diferenciar acento; só leitura (spec 063, origem buscarContatos)",
+		Descricao: "Busca contatos do escritório pelo nome ou telefone, sem diferenciar acento, até 10; temMais quando pode haver outros; só leitura (spec 063, origem buscarContatos)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["termo"],"properties":{
 			"termo":{"type":"string","maxLength":100}}}`),
 	}
 	ListarConversas = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "listar_conversas",
-		Descricao: "Lista as conversas do escritório: fila (passadas para humano, esperando), minhas, automatico (com a IA) ou todas, com busca por nome ou telefone; só leitura (spec 063, origem listarConversas)",
+		Descricao: "Lista até 20 conversas não arquivadas do escritório: fila (passadas para humano, esperando), minhas, automatico (com a IA) ou todas, com busca por nome ou telefone; temMais quando há outras; só leitura (spec 063, origem listarConversas)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"aba":{"type":"string","enum":["fila","minhas","automatico","todas"]},
 			"busca":{"type":"string","maxLength":100},"soNaoLidas":{"type":"boolean"}}}`),
@@ -27,7 +27,7 @@ var (
 	VerConversa = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_conversa",
-		Descricao: "Lê uma conversa: quem atende, etiquetas, se a janela de 24 h está aberta, o resumo e as últimas mensagens; só leitura (spec 063, origem listarMensagens)",
+		Descricao: "Lê uma conversa: quem atende, etiquetas, se a janela de 24 h está aberta, o resumo e as 10 últimas mensagens; temMais quando há mais antigas que não vieram; só leitura (spec 063, origem listarMensagens)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["conversaId"],"properties":{
 			"conversaId":{"type":"string","format":"uuid"}}}`),
 	}

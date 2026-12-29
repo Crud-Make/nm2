@@ -1398,10 +1398,17 @@ WHERE p.tenant_id = $2
        SELECT 1 FROM clientes_contatos cc
        WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = $7::uuid AND cc.contato_id = p.contato_id))
   AND ($8::text IS NULL OR p.parte_contraria ILIKE '%' || $8::text || '%'
-       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%'))
-  AND (p.criado_em, p.id) < ($10::timestamptz, $11::uuid)
+       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%')
+       OR (cardinality($10::text[]) > 0 AND EXISTS (
+           SELECT 1 FROM contatos ct
+           LEFT JOIN clientes_contatos cc ON cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id
+           LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+           WHERE ct.tenant_id = p.tenant_id AND ct.id = p.contato_id
+             AND ' ' || nome_normalizado(concat_ws(' ', ct.nome, cl.nome)) LIKE ALL (
+                 SELECT '% ' || nome_normalizado(w) || '%' FROM unnest($10::text[]) w))))
+  AND (p.criado_em, p.id) < ($11::timestamptz, $12::uuid)
 ORDER BY p.criado_em DESC, p.id DESC
-LIMIT $12
+LIMIT $13
 `
 
 type ListarProcessosParams struct {
@@ -1414,6 +1421,7 @@ type ListarProcessosParams struct {
 	ClienteID    pgtype.UUID
 	Busca        pgtype.Text
 	Digitos      pgtype.Text
+	Palavras     []string
 	CursorEm     pgtype.Timestamptz
 	CursorID     pgtype.UUID
 	Limite       int32
@@ -1438,6 +1446,7 @@ type ListarProcessosRow struct {
 // movimentação real (a maior data_movimento) ou, sem nenhuma, do cadastro (cenário 4).
 // Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
 // cliente_id: os processos dos contatos ligados à pasta (spec 031, cenário 36), sempre no mesmo tenant.
+// palavras: as da busca; cada uma começa alguma palavra do nome do cliente (o do contato ou o da pasta), sem acento.
 func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams) ([]ListarProcessosRow, error) {
 	rows, err := q.db.Query(ctx, listarProcessos,
 		arg.Hoje,
@@ -1449,6 +1458,7 @@ func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams
 		arg.ClienteID,
 		arg.Busca,
 		arg.Digitos,
+		arg.Palavras,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1970,10 +1980,12 @@ func (q *Queries) PrazoParaTarefa(ctx context.Context, arg PrazoParaTarefaParams
 }
 
 const prazosEmAbertoAte = `-- name: PrazosEmAbertoAte :many
-SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
 FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL AND pz.data_limite <= $2::date
 ORDER BY pz.data_limite, pz.id
 `
@@ -1989,6 +2001,10 @@ type PrazosEmAbertoAteRow struct {
 	NumeroCnj      string
 	ParteContraria string
 	DataLimite     pgtype.Date
+	Dias           int32
+	Corrido        bool
+	Tipo           string
+	ResumoEquipe   string
 }
 
 // Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
@@ -2008,6 +2024,10 @@ func (q *Queries) PrazosEmAbertoAte(ctx context.Context, arg PrazosEmAbertoAtePa
 			&i.NumeroCnj,
 			&i.ParteContraria,
 			&i.DataLimite,
+			&i.Dias,
+			&i.Corrido,
+			&i.Tipo,
+			&i.ResumoEquipe,
 		); err != nil {
 			return nil, err
 		}

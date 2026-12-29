@@ -11,27 +11,33 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente/email"
+	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
-	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
+
+// linhasDePrazo são os prazos da rodada até o dia dado. A seção corta em MaxPorSecao: por isso o total vem na frente, e os que
+// ainda vão vencer, antes dos vencidos.
+func linhasDePrazo(ctx context.Context, pool *pgxpool.Pool, t pgtype.UUID, ate time.Time) ([]string, error) {
+	ps, err := processos.LerPrazos(ctx, pool, t, time.Now(), ate)
+	if err != nil || ps.Total == 0 {
+		return nil, err
+	}
+	r := []string{fmt.Sprintf("são %d até %s, %d já vencidos; os que ainda vão vencer vêm primeiro", ps.Total, ps.LidoAte, ps.Vencidos)}
+	for _, p := range ps.Prazos {
+		r = append(r, fmt.Sprintf("%s (%s) processo %s (id %s): %s %s", p.DataLimite, p.Vencimento, p.Numero, p.ProcessoID, p.Tipo, p.Resumo))
+	}
+	return r, nil
+}
 
 // contextoDoCaco liga cacoproativo.Fontes aos módulos donos; o retorno vai em caco.Rodada.Contexto (spec 078).
 func contextoDoCaco(abrir email.Abrir, pool *pgxpool.Pool, ag *agenda.Modulo) func(context.Context, cacoproativo.Alvo, time.Time) (string, error) {
 	return cacoproativo.Fontes{
 		Prazos: func(ctx context.Context, t pgtype.UUID, ate time.Time) ([]string, error) {
-			// shortcut: parte das 12 mais apertadas; com mais de 12 vencendo em 3 dias o resto fica para a próxima rodada.
-			ps, err := processo.ListarPrazosEmAberto(ctx, pool, t)
-			var r []string
-			for _, p := range ps {
-				if p.DataLimite < ate.Format(time.DateOnly) {
-					r = append(r, fmt.Sprintf("%s processo %s (id %s): %s %s", p.DataLimite, p.NumeroCNJ, p.ProcessoID, p.Tipo, p.ResumoEquipe))
-				}
-			}
-			return r, err
+			return linhasDePrazo(ctx, pool, t, ate.AddDate(0, 0, -1))
 		},
 		Atrasadas: func(ctx context.Context, quem sessao.Identidade) ([]string, error) {
 			ts, err := tarefa.Atrasadas(ctx, pool, quem, cacoproativo.MaxPorSecao)
@@ -67,7 +73,7 @@ func contextoDoCaco(abrir email.Abrir, pool *pgxpool.Pool, ag *agenda.Modulo) fu
 			if err != nil {
 				return nil, err
 			}
-			es, err := cx.Buscar(ctx, fmt.Sprintf("is:unread in:inbox after:%d", desde.Unix()), cacoproativo.MaxPorSecao)
+			es, _, err := cx.Buscar(ctx, fmt.Sprintf("is:unread in:inbox after:%d", desde.Unix()), cacoproativo.MaxPorSecao)
 			r := make([]string, len(es))
 			for i, e := range es {
 				r[i] = fmt.Sprintf("de %s: %s (e-mail %s)", e.Remetente, e.Assunto, e.ID)

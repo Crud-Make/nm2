@@ -671,8 +671,8 @@ FROM (
       AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = f.tenant_id AND cc.contato_id = f.contato_id)
       AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = f.tenant_id AND p.contato_id = f.contato_id)
       AND ($2::text = ''
-           OR ct0.nome ILIKE '%' || $2::text || '%'
-           OR ct0.id_externo LIKE '%' || $2::text || '%')
+           OR strpos(nome_normalizado(ct0.nome), nome_normalizado($2::text)) > 0
+           OR strpos(ct0.id_externo, $2::text) > 0)
 ) c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN LATERAL (
@@ -702,7 +702,7 @@ type ListarCartoesRow struct {
 }
 
 // Até 200 por etapa, entrada na etapa mais recente primeiro (itens 4 e 5). Cliente (pasta ou processo) não entra.
-// A busca filtra nome ou telefone; os totais vêm de ContarPorEtapa, sem a busca (item 8).
+// A busca filtra nome (sem acento) ou telefone; os totais vêm de ContarPorEtapa, sem a busca (item 8).
 func (q *Queries) ListarCartoes(ctx context.Context, arg ListarCartoesParams) ([]ListarCartoesRow, error) {
 	rows, err := q.db.Query(ctx, listarCartoes, arg.TenantID, arg.Busca)
 	if err != nil {
@@ -796,8 +796,8 @@ WHERE f.tenant_id = $1 AND f.perdido_em >= now() - interval '30 days'
   AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = f.tenant_id AND cc.contato_id = f.contato_id)
   AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = f.tenant_id AND p.contato_id = f.contato_id)
   AND ($2::text = ''
-       OR ct.nome ILIKE '%' || $2::text || '%'
-       OR ct.id_externo LIKE '%' || $2::text || '%')
+       OR strpos(nome_normalizado(ct.nome), nome_normalizado($2::text)) > 0
+       OR strpos(ct.id_externo, $2::text) > 0)
 ORDER BY f.perdido_em DESC, f.id
 LIMIT 200
 `

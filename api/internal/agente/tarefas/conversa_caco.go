@@ -23,14 +23,14 @@ var (
 	AtribuirResponsavel = ia.Ferramenta{
 		Nivel:     3,
 		Nome:      "atribuir_responsavel",
-		Descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)",
+		Descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tarefaId","responsavel"],"properties":{
 			"tarefaId":{"type":"string","format":"uuid"},"responsavel":{"type":"string","minLength":2,"maxLength":200}}}`),
 	}
 	CriarPrazo = ia.Ferramenta{
 		Nivel:     3,
 		Nome:      "criar_prazo",
-		Descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)",
+		Descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cnj","data","texto"],"properties":{
 			"cnj":{"type":"string","maxLength":30},"data":{"type":"string","description":"AAAA-MM-DD, a data limite"},
 			"texto":{"type":"string","minLength":3,"maxLength":1000}}}`),
@@ -40,7 +40,8 @@ var (
 const tarefaNaoEncontrada = "Tarefa não encontrada."
 
 // conferirAlvo recusa a proposta de trocar o responsável ou de ligar à pasta a tarefa que quem pede não vê, como a que
-// não existe; a tarefa nova sem todos os dados vira o cartão de completar (spec 057), não o de só confirmar.
+// não existe. Troca o cartão de só confirmar pelo próprio em dois casos: a tarefa nova sem todos os dados (o de completar,
+// spec 057) e a ligação à pasta (o que mostra o nome do cliente achado).
 func (v *vez) conferirAlvo(ctx context.Context, ch ia.Chamada) (ia.Resultado, bool) {
 	if v.temCartao(ctx) {
 		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, umaPorResposta), true
@@ -65,6 +66,9 @@ func (v *vez) conferirAlvo(ctx context.Context, ch ia.Chamada) (ia.Resultado, bo
 	if err != nil {
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a tarefa agora."), true
 	}
+	if ch.Nome == VincularTarefaAPasta.Nome {
+		return v.proporVinculo(ctx, ch), true
+	}
 	return ia.Resultado{}, false
 }
 
@@ -76,16 +80,16 @@ func (v *vez) atribuirResponsavel(ctx context.Context, ch ia.Chamada) ia.Resulta
 		return equipe.Recusar(ctx, ch.Nome, t, "Informe o id da tarefa.")
 	}
 	novo, err := v.responsavel(ctx, e.Responsavel)
-	if err != nil || !novo.Valid {
+	if err != nil || !novo.ID.Valid {
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não achei uma só pessoa da equipe com esse nome; pergunte qual.")
 	}
-	resumo := "Pus " + e.Responsavel + " como responsável da tarefa."
+	resumo := "Pus " + novo.Nome + " como responsável da tarefa."
 	_, err = equipe.UmaVez(ctx, ch, func() (bool, error) {
 		return true, pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
 			if err := tarefa.ConferirVisivel(ctx, tx, v.p.Quem, id); err != nil {
 				return err
 			}
-			anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo)
+			anterior, err := tarefa.TrocarResponsavelDoCaco(ctx, tx, t, id, novo.ID)
 			if err != nil {
 				return err
 			}

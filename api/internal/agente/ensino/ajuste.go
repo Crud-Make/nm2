@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jackc/pgx/v5/pgtype"
-
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -32,13 +30,25 @@ type entrada struct {
 	Acrescentar string `json:"acrescentar"`
 }
 
+// conferirAjuste recusa antes do cartão o que o aceite recusaria: quem não administra o escritório e o trecho que não
+// está no manual.
+func (a *Agente) conferirAjuste(ctx context.Context, quem sessao.Identidade, c ia.Chamada) (ia.Resultado, bool) {
+	if _, frase := a.propor(ctx, quem, c.Entrada); frase != "" {
+		return equipe.Recusar(ctx, c.Nome, quem.TenantID, frase), true
+	}
+	return ia.Resultado{}, false
+}
+
 // propor aplica as trocas no manual publicado; trecho que não aparece uma vez só é recusado (spec 064, item 5).
-func (a *Agente) propor(ctx context.Context, tenant pgtype.UUID, bruto json.RawMessage) (*equipe.Acao, string) {
+func (a *Agente) propor(ctx context.Context, quem sessao.Identidade, bruto json.RawMessage) (*equipe.Acao, string) {
+	if !quem.Papel.Alcanca(sessao.Admin) {
+		return nil, "Só quem administra o escritório ensina o atendimento; diga isso, sem citar papel."
+	}
 	var e entrada
 	if json.Unmarshal(bruto, &e) != nil || strings.TrimSpace(e.Resumo) == "" {
 		return nil, "Entrada inválida: diga o resumo e as trocas ou o texto a acrescentar."
 	}
-	id, err := a.manual.VerIdentidade(ctx, tenant)
+	id, err := a.manual.VerIdentidade(ctx, quem.TenantID)
 	if err != nil {
 		return nil, "Não consegui ler o manual agora."
 	}

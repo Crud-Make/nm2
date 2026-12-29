@@ -35,6 +35,8 @@ func (c *Conversa) ExecutarAcao(ctx context.Context, quem sessao.Identidade, ac 
 		var d dadosAcompanhar
 		err = json.Unmarshal(ac.Dados, &d)
 		fazer = func(ctx context.Context, tx pgx.Tx, a aceite) (string, error) { return d.aplicar(ctx, tx, a) }
+	case AcaoVincular: // a porta da pasta abre a própria transação: fora da de baixo
+		return c.vincularAceito(ctx, quem, ac.Dados)
 	default:
 		return "", fmt.Errorf("tarefas: ação desconhecida %q", ac.Tipo)
 	}

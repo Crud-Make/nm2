@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"regexp"
 	"slices"
 	"strings"
@@ -51,7 +52,7 @@ func lerClassificacao(texto string) (classificacao, error) {
 	if ini < 0 {
 		return c, errSemJSON
 	}
-	err := errSemJSON
+	err := io.ErrUnexpectedEOF // o JSON veio cortado
 	if fim > ini {
 		err = json.Unmarshal([]byte(texto[ini:fim+1]), &c)
 	}
@@ -66,7 +67,7 @@ func lerClassificacao(texto string) (classificacao, error) {
 			}
 		}
 	}
-	return classificacao{}, fmt.Errorf("classificador: ler resposta: %w", err)
+	return classificacao{}, fmt.Errorf("%w: %w", errSemJSON, err)
 }
 
 // escolha põe as reformulações válidas, ainda sem domínio aceito.

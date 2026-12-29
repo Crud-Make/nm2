@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
@@ -52,11 +53,9 @@ type cacoComBase struct {
 	embedder *embedderPorNome
 }
 
-// conversar grava as falas (a pessoa começa e termina, alternando com o Caco), responde a última com o JSON do
-// classificador e devolve o que o modelo da área recebeu e quantos embeddings a pergunta custou.
-func (c cacoComBase) conversar(t *testing.T, quem sessao.Identidade, classificacao string, falas ...string) (pedido string, embeddings int32) {
+// perguntaGravada grava as falas numa conversa nova (a pessoa começa e termina, alternando com o Caco) e devolve o evento da última.
+func perguntaGravada(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, falas ...string) eventos.Recebido {
 	t.Helper()
-	pool := c.d.pool
 	var conversa, mensagem pgtype.UUID
 	if err := pool.QueryRow(t.Context(), `WITH c AS (INSERT INTO chat_conversas (tenant_id, tipo, nome, criado_por) VALUES ($1, 'agente', 'Caco', $2) RETURNING id)
 		INSERT INTO chat_participantes (tenant_id, conversa_id, usuario_id) SELECT $1, id, $2 FROM c RETURNING conversa_id`,
@@ -73,6 +72,15 @@ func (c cacoComBase) conversar(t *testing.T, quem sessao.Identidade, classificac
 			t.Fatal(err)
 		}
 	}
+	return eventos.Recebido{TenantID: quem.TenantID, ID: mensagem, Nome: chat.EventoPerguntaAoAgente,
+		Dados: eventos.Dados{"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String()}}
+}
+
+// conversar grava as falas, responde a última com o JSON do classificador e devolve o que o modelo da área recebeu e
+// quantos embeddings a pergunta custou.
+func (c cacoComBase) conversar(t *testing.T, quem sessao.Identidade, classificacao string, falas ...string) (pedido string, embeddings int32) {
+	t.Helper()
+	pool := c.d.pool
 	modelo := iateste.Novo(iateste.Texto(classificacao), iateste.Texto("ok"), iateste.Texto("ok"))
 	naBase := semCorrecaoPrivada(pool, c.d.m.base.BuscarComDocumentos)
 	n := orquestrador.NovoInterno(pool, modelo, orquestrador.Teto{Estourado: func(context.Context, pgtype.UUID) bool { return false }},
@@ -80,8 +88,7 @@ func (c cacoComBase) conversar(t *testing.T, quem sessao.Identidade, classificac
 		orquestrador.Pessoas{Identidade: func(context.Context, pgtype.UUID, pgtype.UUID) (sessao.Identidade, error) { return quem, nil }}).
 		ComBase(baseInstitucional(pool, c.d.m.base))
 	antes := c.embedder.chamadas.Load()
-	if err := n.Responder(t.Context(), eventos.Recebido{TenantID: quem.TenantID, ID: mensagem, Nome: chat.EventoPerguntaAoAgente,
-		Dados: eventos.Dados{"conversaId": conversa.String(), "mensagemId": mensagem.String(), "usuarioId": quem.UsuarioID.String()}}); err != nil {
+	if err := n.Responder(t.Context(), perguntaGravada(t, pool, quem, falas...)); err != nil {
 		t.Fatal(err)
 	}
 	ps := modelo.Pedidos()

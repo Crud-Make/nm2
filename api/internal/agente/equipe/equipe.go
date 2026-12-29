@@ -31,6 +31,8 @@ type Pedido struct {
 	ClienteID pgtype.UUID
 	// Base é o bloco do material do escritório achado para a pergunta (spec 103); vazio, a base não foi usada.
 	Base string
+	// Conta é o nome da conta que pergunta, só para o modelo saber quem é "eu": não dá acesso; vazio, o pedido não o diz.
+	Conta string
 }
 
 // Rascunho é a tarefa que o modelo entendeu da conversa.
@@ -87,7 +89,13 @@ Só responda com dado que uma ferramenta trouxe nesta conversa; nunca invente n�
 trouxe, diga que não achou. Não opine sobre o mérito de processo. Você nunca grava na hora: o que grava (marcar,
 mover, etiquetar, anotar, concluir, mandar mensagem a cliente, mudar ficha) vira proposta pela ferramenta do seu
 domínio e a pessoa confirma no cartão; uma proposta por resposta. Você não lança nem dá baixa em recebimento.
-Não mostre ids, nomes de ferramenta nem mensagens de erro.`
+Pergunta sobre como você mesmo age se responde por estas regras; o procedimento do escritório vem depois.
+Não mostre ids, nomes de ferramenta nem mensagens de erro.
+` + RegraDoParcial
+
+// RegraDoParcial diz ao Caco, no chat e na voz, o que uma lista cortada ou vazia não prova.
+const RegraDoParcial = `Lista com temMais true veio cortada: diga que há mais, não a conte como se fosse o total (total só do campo total) e não
+conclua que algo não existe por não estar nela. Resultado vazio só vale para onde a ferramenta procurou: diga onde foi.`
 
 // RodapeFontes é o título do bloco de fontes que o código põe no fim da resposta do acervo (spec 089, item 3).
 const RodapeFontes = "**Fontes consultadas**"

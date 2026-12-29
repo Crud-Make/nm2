@@ -36,6 +36,7 @@ func (a ambienteInterno) comAcervo(m *iateste.Falso, geral ...acervo.Trecho) {
 func TestSemArea_RespondePeloAcervo(t *testing.T) {
 	trecho := acervo.Trecho{Fonte: "Rotina.md", Situacao: situacao, Conteudo: "A diligência custa R$ 80."}
 	oficial := acervo.Trecho{Fonte: "Tabela.md", Conteudo: respostaDaBase}
+	historico := acervo.Trecho{Fonte: "Tabela antiga.md", Situacao: conhecimento.FraseHistorica + ", valeu até 31/12/2025", Conteudo: "Serviço Alfa: R$ 99,00"}
 	const daRotina = "Custa R$ 80, segundo material não validado."
 	for nome, c := range map[string]struct {
 		classificou string
@@ -47,6 +48,10 @@ func TestSemArea_RespondePeloAcervo(t *testing.T) {
 		noAcervo    int // chamadas ao modelo do acervo
 	}{
 		"só em fonte não validada":    {comBusca, nil, []acervo.Trecho{trecho}, daRotina, daRotina, dominioAcervo, 1},
+		"só o histórico na base":      {comBusca, []acervo.Trecho{historico}, []acervo.Trecho{trecho}, daRotina, daRotina, dominioAcervo, 1},
+		"histórico e oficial":         {comBusca, []acervo.Trecho{oficial, historico}, []acervo.Trecho{trecho}, daRotina, "livre", dominioNenhum, 0},
+		"classificador sem formato":   {"Custa caro.", nil, []acervo.Trecho{trecho}, daRotina, daRotina, dominioAcervo, 1},
+		"classificador cortado":       {`{"dominio": "nen`, nil, nil, daRotina, "livre", dominioNenhum, 0},
 		"a base oficial respondeu":    {comBusca, []acervo.Trecho{oficial}, []acervo.Trecho{trecho}, daRotina, "livre", dominioNenhum, 0},
 		"só conversa":                 {semBusca, nil, []acervo.Trecho{trecho}, daRotina, "livre", dominioNenhum, 0},
 		"sem acervo e sem tribunal":   {comBusca, nil, []acervo.Trecho{{Conteudo: "Não consultei.", Aviso: true}}, daRotina, "Não consultei.\n\nlivre", dominioNenhum, 0},

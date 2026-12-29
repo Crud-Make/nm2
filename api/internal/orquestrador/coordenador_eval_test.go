@@ -16,6 +16,7 @@ import (
 
 // Eval da spec 109, no molde do intencao_eval_test.go: com o modelo falso só prova o encanamento; se a pergunta certa vai ao
 // coordenador só se mede com o modelo real (NM_EVAL_CLASSIFICADOR_CHAVE). As baterias antigas rodam com ele ligado.
+// Só a de registros roda com a consulta estruturada ligada: as outras seguem o padrão da produção, que é desligada.
 type casoDeCoordenacao struct {
 	Conversa  []string
 	Dominios  []string
@@ -35,7 +36,7 @@ func errosDeCoordenacao(t *testing.T, modelo func(casoDeCoordenacao) ia.Modelo) 
 	}
 	var erradas []string
 	for _, c := range casos {
-		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), true, true)
+		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), false, true)
 		if err != nil || !slices.Contains(c.Dominios, e.dominio) || e.acao != c.Acao || e.dominio == dominioCoord && !slices.Contains(c.Principal, e.principal) {
 			erradas = append(erradas, fmt.Sprintf("%s: %s (%s, ação %v) %v", c.Conversa[len(c.Conversa)-1], e.dominio, e.principal, e.acao, err))
 		}

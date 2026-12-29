@@ -120,18 +120,18 @@ func (s *Servico) completarPaginas(ctx context.Context, f db.LerFonteRow, c *io.
 }
 
 // podeLerPorIA diz se as páginas do arquivo podem ir ao modelo. A refeita automática alcança tudo o que está guardado, também
-// documento de cliente, então só manda o material institucional (spec 103); o resto espera alguém pedir. Arquivo novo segue
-// a leitura de sempre.
+// documento de cliente, então só manda o oficial e vigente do escritório (spec 103); o resto espera alguém pedir.
+// Arquivo novo segue a leitura de sempre.
 func (s *Servico) podeLerPorIA(ctx context.Context, f db.LerFonteRow) (bool, error) {
 	ativo := max(f.FragmentadorAtivo, -f.FragmentadorAtivo)
 	if !jaIndexada(f) || ativo >= fragmentadorAtual {
 		return true, nil
 	}
-	ids, err := db.New(s.pool).FontesInstitucionais(ctx, f.TenantID)
+	fontes, err := db.New(s.pool).FontesInstitucionais(ctx, f.TenantID)
 	if err != nil {
 		return false, fmt.Errorf("listar material institucional: %w", err)
 	}
-	return slices.Contains(ids, f.ID), nil
+	return slices.Contains(fontes, db.FontesInstitucionaisRow{ID: f.ID, Situacao: situacaoOficial}), nil
 }
 
 // lerPaginaDeTabela lê uma página pela IA e só a aceita com os nomes e com todos os valores que o arquivo tem em texto;

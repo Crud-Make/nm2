@@ -48,7 +48,14 @@ test.each([
   await waitFor(() => expect(history.location.href).toBe(caminho));
 });
 
-test.each(["//site", "/\\site", "javascript:alert(1)", "data:text/html,x", "tarefas?aberto=1"])(
+test("espaço em volta do endereço não quebra o link", () => {
+  render(<Markdown texto="[site]( https://x.com )" />);
+  expect(screen.getByRole("link", { name: "site" }).getAttribute("href")).toBe(
+    "https://x.com",
+  );
+});
+
+test.each(["//site", " //site", "/\\site", "javascript:alert(1)", "data:text/html,x", "tarefas?aberto=1"])(
   "outro endereço continua texto: %s",
   (endereco) => {
     const { container } = render(<Markdown texto={`[x](${endereco})`} />);

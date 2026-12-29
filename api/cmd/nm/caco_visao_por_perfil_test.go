@@ -164,7 +164,8 @@ func TestCaco_ConteudoDelimitadoERegistrado(t *testing.T) {
 	voz := cacoproativo.VozAoVivo{Acervo: acervoDaVoz(d, nil).BuscarPorVoz, Leituras: leiturasDaVoz(d), Registrar: orquestrador.GravarRegistro(d.pool)}
 	for nome, args := range map[string]map[string]any{"buscar_acervo": {"pergunta": "honorários"}, "ler_documento": {"documento": "Drive · nome-geral"}} {
 		r, err := voz.Executar(t.Context(), quem, nome, args)
-		if err != nil || !strings.HasPrefix(r, "<conteudo origem=") || !strings.HasSuffix(r, "\n</conteudo>") || strings.Count(r, "</conteudo>") != 1 {
+		_, aviso, _ := strings.Cut(r, "\n</conteudo>")
+		if err != nil || !strings.HasPrefix(r, "<conteudo origem=") || strings.Count(r, "</conteudo>") != 1 || !strings.Contains(aviso, "foi cortado") {
 			t.Errorf("%s fora do delimitador: %v %.80q", nome, err, r)
 		}
 	}

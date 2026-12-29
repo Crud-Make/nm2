@@ -27,13 +27,21 @@ type portaControladoria struct {
 
 var caco = controladoria.Autor{Caco: true}
 
-func (p portaControladoria) BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) ([]agctl.Pasta, error) {
+// BuscarPasta procura nas ativas; sem nenhuma, nas arquivadas, que vão sem o id.
+func (p portaControladoria) BuscarPasta(ctx context.Context, tenant pgtype.UUID, termo string) (agctl.Achado, error) {
+	a := agctl.Achado{Pastas: []agctl.Pasta{}}
 	ps, err := controladoria.BuscarPasta(ctx, p.pool, tenant, termo)
-	r := make([]agctl.Pasta, 0, len(ps))
-	for _, x := range ps {
-		r = append(r, agctl.Pasta{ID: x.ID, Nome: x.Nome, CPF: x.CPF})
+	for _, x := range ps[:min(len(ps), controladoria.MaxPastas)] {
+		a.Pastas = append(a.Pastas, agctl.Pasta{ID: x.ID, Nome: x.Nome, CPF: x.CPF})
 	}
-	return r, err
+	if err == nil && len(ps) == 0 {
+		ps, err = controladoria.BuscarPastaArquivada(ctx, p.pool, tenant, termo)
+		for _, x := range ps[:min(len(ps), controladoria.MaxPastas)] {
+			a.Arquivadas = append(a.Arquivadas, agctl.Pasta{Nome: x.Nome, CPF: x.CPF})
+		}
+	}
+	a.TemMais = len(ps) > controladoria.MaxPastas
+	return a, err
 }
 
 func (p portaControladoria) CriarPasta(ctx context.Context, quem sessao.Identidade, nome, cpf string) (pgtype.UUID, error) {
