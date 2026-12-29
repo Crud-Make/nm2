@@ -31,6 +31,8 @@ type Pedido struct {
 	ClienteID pgtype.UUID
 	// Base é o bloco do material do escritório achado para a pergunta (spec 103); vazio, a base não foi usada.
 	Base string
+	// Conta é o nome da conta que pergunta, só para o modelo saber quem é "eu": não dá acesso; vazio, o pedido não o diz.
+	Conta string
 }
 
 // Rascunho é a tarefa que o modelo entendeu da conversa.

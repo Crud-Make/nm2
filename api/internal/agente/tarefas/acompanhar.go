@@ -77,7 +77,7 @@ func (v *vez) proporAcompanhamento(ctx context.Context, ch ia.Chamada) ia.Result
 // responsavelDoRetorno é a pessoa dita ou, sem nome, quem está pedindo.
 func (v *vez) responsavelDoRetorno(ps []usuario.Pessoa, nome string) (usuario.Pessoa, bool) {
 	if strings.TrimSpace(nome) != "" {
-		return pessoaDaEquipe(ps, nome)
+		return pessoaDaEquipe(ps, v.p.Quem.UsuarioID, nome)
 	}
 	eu, ok := aceite{equipe: ps}.nome(v.p.Quem.UsuarioID)
 	return usuario.Pessoa{ID: v.p.Quem.UsuarioID, Nome: eu}, ok

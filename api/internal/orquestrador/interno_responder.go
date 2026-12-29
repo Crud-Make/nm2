@@ -141,17 +141,17 @@ func (n *Interno) decidir(ctx context.Context, p db.PedidosAgenteInterno, client
 // pergunta é o estado de uma pergunta da equipe enquanto o Caco a responde.
 type pergunta struct {
 	*Interno
-	pedido    db.PedidosAgenteInterno
-	quem      sessao.Identidade
-	cliente   pgtype.UUID // a pasta aberta na tela
-	conversa  []ia.Mensagem
-	leitura   *equipe.Leitura // o que esta pergunta leu, para conferir as citações da resposta (spec 109, item 8)
-	registros bool            // o domínio registros existe para o escritório
-	escolha   escolha
-	dominio   string // a área que responde, já trocada pelo areaDe
-	material  string // o que a base do escritório trouxe
-	internet  pesquisa
-	custo     float64 // do classificador e da internet
+	pedido         db.PedidosAgenteInterno
+	quem           sessao.Identidade
+	cliente        pgtype.UUID // a pasta aberta na tela
+	conversa       []ia.Mensagem
+	leitura        *equipe.Leitura // o que esta pergunta leu, para conferir as citações da resposta (spec 109, item 8)
+	registros      bool            // o domínio registros existe para o escritório
+	escolha        escolha
+	conta, dominio string // o nome de quem pergunta, só para o modelo, e a área que responde, já trocada pelo areaDe
+	material       string // o que a base do escritório trouxe
+	internet       pesquisa
+	custo          float64 // do classificador e da internet
 }
 
 // responderConversa escolhe a área, junta o material e responde; nenhum erro sobe: vira falhou.
@@ -164,7 +164,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	acervoPronto, reformularAcervo := n.anteciparAcervo(ctx, quem, cliente, conversa)
 	base, cancelarBase := n.anteciparBase(ctx, quem, conversa)
 	defer cancelarBase()
-	a := pergunta{Interno: n, pedido: p, quem: quem, cliente: cliente, conversa: conversa, leitura: &equipe.Leitura{}}
+	a := pergunta{Interno: n, pedido: p, quem: quem, conta: n.pessoas.nomeDaConta(ctx, p), cliente: cliente, conversa: conversa, leitura: &equipe.Leitura{}}
 	ctx = equipe.ComLeitura(ctx, a.leitura)
 	if a.registros = n.registrosLigado(ctx, p.TenantID); a.registros {
 		ctx = acervo.ComConsultaEstruturada(ctx)
@@ -212,7 +212,7 @@ func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context
 
 // responderLivre é a pergunta fora dos domínios: chat livre com a memória do escritório.
 func (a *pergunta) responderLivre(ctx context.Context) saida {
-	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, a.material+a.internet.bloco, a.custo, !a.internet.saiu)
+	s := a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+a.material+a.internet.bloco, a.custo, !a.internet.saiu)
 	return a.internet.aplicar(s.conferida(a.conversa, a.leitura), time.Now())
 }
 
@@ -224,13 +224,13 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
 	identidade += blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
-	pe := equipe.Pedido{Quem: a.quem, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco}
+	pe := equipe.Pedido{Quem: a.quem, Conta: a.conta, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco}
 	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
 	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
 	if vazio := acervoVazio(s, a.dominio); vazio != "" && len(a.internet.fontes) > 0 { // o acervo não responde sem trecho seu
-		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, vazio+a.internet.bloco, s.custo, false)
+		s = a.conversaLivre(a.comParcial(ctx, a.pedido, a.internet.parcial), a.pedido, a.quem, a.conversa, equipe.QuemPergunta(a.conta)+vazio+a.internet.bloco, s.custo, false)
 		s.dominio, s.ferramentas, s.texto = a.dominio, resp.Ferramentas, comAviso(resp.Aviso, s.texto)
 	}
 	s.aviso = resp.Aviso

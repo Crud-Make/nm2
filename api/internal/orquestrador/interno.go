@@ -168,6 +168,18 @@ type Pessoas struct {
 	Donos      tarefa.Donos
 }
 
+// nomeDaConta é o nome de quem perguntou, para o modelo saber quem é "eu"; falha de leitura não derruba a resposta.
+func (ps Pessoas) nomeDaConta(ctx context.Context, p db.PedidosAgenteInterno) string {
+	if ps.Donos.Nomes == nil {
+		return ""
+	}
+	nomes, err := ps.Donos.Nomes(ctx, p.TenantID, []pgtype.UUID{p.UsuarioID})
+	if err != nil {
+		logFalha(ctx, p, "nome da conta", err)
+	}
+	return nomes[p.UsuarioID]
+}
+
 // Interno é o Orquestrador do agente da equipe (spec 057): recebe a pergunta, escolhe o domínio e guarda a proposta.
 type Interno struct {
 	pool    *pgxpool.Pool

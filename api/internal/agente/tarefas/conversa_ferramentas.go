@@ -42,7 +42,7 @@ var (
 		Descricao: "Cria a tarefa que a pessoa da equipe pediu pela conversa (responsável, prazo, descrição); faltando dado vira proposta que a pessoa confirma no cartão, completa cria direto com origem agente_interno (spec 057, origem 055 item 67)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"descricao":{"type":"string","maxLength":500},
-			"responsavel":{"type":"string","description":"nome da pessoa da equipe, como foi dito"},
+			"responsavel":{"type":"string","description":"nome da pessoa da equipe, como foi dito; se é para quem está pedindo, o nome da conta dela"},
 			"prazo":{"type":"string","description":"AAAA-MM-DD, ou AAAA-MM-DDTHH:MM com hora, no horário de Brasília"},
 			"prioridade":{"type":"string","enum":["baixa","media","alta","urgente"]},
 			"listaId":{"type":"string","format":"uuid"}}}`),

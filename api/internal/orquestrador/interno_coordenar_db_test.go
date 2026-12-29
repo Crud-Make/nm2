@@ -247,7 +247,7 @@ func TestCoordenador_SoOTemaSaiParaALei(t *testing.T) {
 	}).ComCoordenador()
 	e := a.equipe(t)
 	a.perguntar(t, e)
-	if daLei.chamadas() != 1 || daLei.pedidos[0].Mensagens[0].Texto != "aposentadoria rural" {
+	if daLei.chamadas() != 1 || daLei.pedidos[0].Mensagens[0].Texto != "aposentadoria rural" || daLei.pedidos[0].Conta != "" {
 		t.Errorf("saiu para a lei: %+v", daLei.pedidos)
 	}
 }

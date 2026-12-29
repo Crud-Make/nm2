@@ -24,6 +24,7 @@ type ItemDaLista struct {
 	Prazo       *time.Time   `json:"prazo,omitempty"`
 	Fatal       bool         `json:"fatal"`
 	Avisos      []string     `json:"avisos,omitempty"`
+	ClienteID   pgtype.UUID  `json:"-"` // só a leitura da lista preenche, para o Caco dizer o cliente
 }
 
 // MudarLugar põe a tarefa num status (e numa lista, se dada): o status tem que valer na lista de destino (422).

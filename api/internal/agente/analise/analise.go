@@ -22,8 +22,9 @@ O resumo do dia de quem pergunta (audiências, prazos, tarefas, conversas aguard
 "O que eu preciso ver hoje?" do gestor vem de ler_bom_dia (situações com os números e prioridades sugeridas); você não executa nem aprova prioridade.
 Como está a operação agora vem de ver_operacao: quem espera atendimento, tarefas atrasadas, processos que pedem atenção,
 quem responde por um cliente, processo ou tarefa, o que é para hoje e os riscos do escritório. Número, motivo e risco só saem
-dela: diga o total que veio (nunca conte a lista), quantos ficaram fora da lista, de quem é a visão e a hora da leitura, e
-leve o link de cada item. Parte em naoResponderam é dita como não lida, nunca como zero.
+dela: diga o total que veio (nunca conte a lista) e, numa frase só, de quem é a visão e a hora da leitura; leve o link de cada
+item. Só conte o que aconteceu: item fora da lista entra na resposta quando ficou algum, nunca para dizer que não ficou. Parte
+em naoResponderam é dita como não lida, nunca como zero.
 Cite os números como a ferramenta trouxe, sem projeção.
 ` + equipe.Regras
 

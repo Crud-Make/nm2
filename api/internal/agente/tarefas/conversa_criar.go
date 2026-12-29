@@ -11,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 type entradaCriar struct {
@@ -53,10 +54,11 @@ func (v *vez) rascunho(ctx context.Context, ch ia.Chamada) (r equipe.Rascunho, r
 	}
 	r.Descricao, r.Prioridade = strings.TrimSpace(e.Descricao), e.Prioridade
 	r.Prazo, r.PrazoComHora = prazoDito(e.Prazo)
-	var err error
-	if r.ResponsavelID, err = v.responsavel(ctx, e.Responsavel); err != nil {
+	p, err := v.responsavel(ctx, e.Responsavel)
+	if err != nil {
 		return r, equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a equipe agora."), false
 	}
+	r.ResponsavelID = p.ID
 	if falta := faltando(r); len(falta) > 0 {
 		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
 		return r, equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, ""), false
@@ -104,16 +106,16 @@ func prazoDito(s string) (*time.Time, bool) {
 }
 
 // responsavel acha a pessoa ativa do tenant pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falta.
-func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error) {
+func (v *vez) responsavel(ctx context.Context, nome string) (usuario.Pessoa, error) {
 	if strings.TrimSpace(nome) == "" {
-		return pgtype.UUID{}, nil
+		return usuario.Pessoa{}, nil
 	}
 	ps, err := v.c.equipe(ctx, v.p.Quem.TenantID)
 	if err != nil {
-		return pgtype.UUID{}, err
+		return usuario.Pessoa{}, err
 	}
-	p, _ := pessoaDaEquipe(ps, nome)
-	return p.ID, nil
+	p, _ := pessoaDaEquipe(ps, v.p.Quem.UsuarioID, nome)
+	return p, nil
 }
 
 func tituloDe(err error) string {
