@@ -669,3 +669,8 @@ LIMIT 100;
 -- name: TemProcessos :one
 -- Bom dia (093): sem nenhum processo, a revisão prioritária é fonte sem dados.
 SELECT EXISTS (SELECT 1 FROM processos WHERE tenant_id = @tenant_id) AS tem;
+
+-- name: PartesComPalavra :many
+-- Spec 107, item 2: as partes contrárias que dividem alguma palavra com o tema da pesquisa.
+SELECT DISTINCT parte_contraria::text FROM processos
+WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(parte_contraria), '[^[:alnum:]]+') && @palavras::text[];
