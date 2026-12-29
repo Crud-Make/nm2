@@ -67,7 +67,7 @@ var campoDoHistorico = map[string]string{"descricao": campoTitulo, "descricaoRic
 func camposDoHistorico(nomes []string) []string {
 	var campos []string
 	for _, n := range nomes {
-		if strings.HasPrefix(n, prefixoCampo) {
+		if strings.HasPrefix(n, PrefixoCampo) {
 			campos = append(campos, campoPersonaliz)
 		} else if c, ok := campoDoHistorico[n]; ok {
 			campos = append(campos, c)

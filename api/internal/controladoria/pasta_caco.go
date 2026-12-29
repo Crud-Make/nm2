@@ -49,25 +49,41 @@ func registrarHistorico(ctx context.Context, q db.DBTX, tenant, cliente pgtype.U
 	return nil
 }
 
-// BuscarPasta acha as pastas ativas por nome (parte), CPF/CNPJ (só dígitos) ou CNJ de processo citado no nome do anexo.
+// escaparLike faz %, _ e \ do termo valerem como texto no LIKE.
+var escaparLike = strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`)
+
+// MaxPastas é quantas pastas a busca mostra; as funções de busca devolvem uma a mais quando há outras.
+const MaxPastas = 20
+
+// O CNJ leva à pasta pelo contato do cliente (o mesmo elo de ProcessoDoCliente) ou pelo anexo já ligado ao processo.
+const sqlBuscarPasta = `SELECT id, nome, coalesce(cpf_cnpj, '') FROM clientes
+	WHERE tenant_id = $1 AND (arquivado_em IS NOT NULL) = $4
+	  AND (nome_normalizado(nome) LIKE '%' || nome_normalizado($2) || '%'
+	       OR ($3 <> '' AND regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') = $3)
+	       OR ($3 <> '' AND id IN (
+	            SELECT a.cliente_id FROM anexos_cliente a JOIN processos p ON p.tenant_id = a.tenant_id AND p.id = a.processo_id
+	            WHERE a.tenant_id = $1 AND p.numero_cnj = $3
+	            UNION ALL
+	            SELECT cc.cliente_id FROM clientes_contatos cc JOIN processos p ON p.tenant_id = cc.tenant_id AND p.contato_id = cc.contato_id
+	            WHERE cc.tenant_id = $1 AND p.numero_cnj = $3)))
+	ORDER BY nome LIMIT $5`
+
+// BuscarPasta acha as pastas ativas por nome (parte, sem acento), CPF/CNPJ (só dígitos) ou CNJ de processo do cliente.
 func BuscarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string) ([]PastaAchada, error) {
+	return buscarPastas(ctx, b, tenant, termo, false)
+}
+
+// BuscarPastaArquivada é a mesma busca nas arquivadas: diz que a pasta já existe, para ninguém criar outra igual.
+func BuscarPastaArquivada(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string) ([]PastaAchada, error) {
+	return buscarPastas(ctx, b, tenant, termo, true)
+}
+
+func buscarPastas(ctx context.Context, b Transacional, tenant pgtype.UUID, termo string, arquivadas bool) ([]PastaAchada, error) {
 	termo = strings.TrimSpace(termo)
 	if termo == "" {
 		return nil, nil
 	}
-	digitos := strings.Map(func(r rune) rune {
-		if r >= '0' && r <= '9' {
-			return r
-		}
-		return -1
-	}, termo)
-	rows, err := b.Query(ctx, `SELECT id, nome, coalesce(cpf_cnpj, '') FROM clientes
-		WHERE tenant_id = $1 AND arquivado_em IS NULL
-		  AND (nome ILIKE '%' || $2 || '%'
-		       OR ($3 <> '' AND regexp_replace(coalesce(cpf_cnpj, ''), '\D', '', 'g') = $3)
-		       OR ($3 <> '' AND id IN (SELECT a.cliente_id FROM anexos_cliente a JOIN processos p
-		            ON p.tenant_id = a.tenant_id AND p.id = a.processo_id WHERE a.tenant_id = $1 AND p.numero_cnj = $3)))
-		ORDER BY nome LIMIT 20`, tenant, termo, digitos)
+	rows, err := b.Query(ctx, sqlBuscarPasta, tenant, escaparLike.Replace(termo), soDigitos(termo), arquivadas, MaxPastas+1)
 	if err != nil {
 		return nil, fmt.Errorf("buscar pasta: %w", err)
 	}
@@ -143,7 +159,7 @@ func CriarPasta(ctx context.Context, b Transacional, tenant pgtype.UUID, a Autor
 // GuardarDocumento guarda o arquivo na pasta, já ligado ao processo quando ele é do cliente (senão fica sem), e registra
 // no histórico. O mesmo arquivo (hash) na mesma pasta devolve o anexo que já existe (importação repetida não duplica).
 func GuardarDocumento(ctx context.Context, b Transacional, arq Arquivos, tenant, cliente, processo pgtype.UUID, a Autor, nome string, dados []byte, origem string) (pgtype.UUID, error) {
-	if int64(len(dados)) > anexoMaximo {
+	if int64(len(dados)) > AnexoMaximo {
 		return pgtype.UUID{}, ErrAnexoGrande
 	}
 	mime := midia.MimeDe(dados, nome)

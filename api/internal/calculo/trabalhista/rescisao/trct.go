@@ -15,13 +15,37 @@ func (k *calculo) trct(rubricas ...string) error {
 		if !slices.Contains(rubricas, pago.Rubrica) || pago.Valor.Sign() == 0 {
 			continue
 		}
-		j := slices.IndexFunc(k.parcelas, func(p verba.Parcela) bool { return p.Rubrica == pago.Rubrica })
-		if j < 0 {
-			return erro(fmt.Sprintf("pagoTrct[%d].rubrica", i), "rubrica sem valor devido neste cálculo: "+pago.Rubrica)
+		var cobraveis, prescritas []verba.Parcela
+		aberto := new(big.Rat)
+		for _, p := range k.parcelas {
+			switch {
+			case p.Rubrica != pago.Rubrica:
+			case k.prescrita(p):
+				prescritas = append(prescritas, p)
+			default:
+				cobraveis = append(cobraveis, p)
+				aberto.Add(aberto, p.Valor)
+			}
 		}
-		p := k.parcelas[j]
-		p.Descricao, p.Quantidade, p.Valor = "Pago no TRCT: "+p.Descricao, "", new(big.Rat).Neg(pago.Valor)
-		k.parcela(p, natureza{p.Salarial, p.Tributavel, p.IncideFGTS})
+		switch {
+		case len(cobraveis)+len(prescritas) == 0:
+			return erro(fmt.Sprintf("pagoTrct[%d].rubrica", i), "rubrica sem valor devido neste cálculo: "+pago.Rubrica)
+		case len(prescritas) == 0:
+			k.pagoNoTRCT(cobraveis[0], pago.Valor)
+		case len(cobraveis) == 0:
+			k.pagoNoTRCT(prescritas[0], pago.Valor)
+		case pago.Valor.Cmp(aberto) <= 0:
+			k.pagoNoTRCT(cobraveis[0], pago.Valor)
+		default: // quita primeiro as férias que ainda podem ser cobradas; o que passar delas é das prescritas
+			k.pagoNoTRCT(cobraveis[0], aberto)
+			k.pagoNoTRCT(prescritas[0], new(big.Rat).Sub(pago.Valor, aberto))
+		}
 	}
 	return nil
+}
+
+// pagoNoTRCT lança a linha negativa do valor pago, com a prescrição e a natureza da parcela que ele quita.
+func (k *calculo) pagoNoTRCT(p verba.Parcela, valor *big.Rat) {
+	p.Descricao, p.Quantidade, p.Valor = "Pago no TRCT: "+p.Descricao, "", new(big.Rat).Neg(valor)
+	k.parcela(p, natureza{p.Salarial, p.Tributavel, p.IncideFGTS})
 }

@@ -20,6 +20,20 @@ func (q *Queries) ApagarInstancia(ctx context.Context, tenantID pgtype.UUID) err
 	return err
 }
 
+const esquecerUsoCelular = `-- name: EsquecerUsoCelular :exec
+DELETE FROM evolution_uso_celular v
+WHERE v.tenant_id = $1 AND v.usado_em < now() - interval '24 hours'
+  AND NOT EXISTS (SELECT 1 FROM contatos ct WHERE ct.tenant_id = v.tenant_id AND ct.canal = 'whatsapp'
+      AND ct.id_externo IN (v.telefone, regexp_replace(v.telefone, '^(55\d\d)(\d{8})$', '\19\2')))
+`
+
+// Telefone que não é de contato sai depois das 24 h: passado o silêncio da IA, guardá-lo não serve para nada. O de contato
+// fica: é ele que diz que a mensagem antiga já foi respondida pelo celular. Lê contatos (dono: contato).
+func (q *Queries) EsquecerUsoCelular(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, esquecerUsoCelular, tenantID)
+	return err
+}
+
 const garantirInstancia = `-- name: GarantirInstancia :one
 INSERT INTO evolution_instancias (tenant_id, nome_instancia, segredo_webhook)
 VALUES ($1, $2, $3)
@@ -93,4 +107,22 @@ func (q *Queries) InstanciaDoSegredo(ctx context.Context, segredoWebhook string)
 	var i InstanciaDoSegredoRow
 	err := row.Scan(&i.TenantID, &i.NomeInstancia)
 	return i, err
+}
+
+const registrarUsoCelular = `-- name: RegistrarUsoCelular :exec
+INSERT INTO evolution_uso_celular (tenant_id, telefone, usado_em)
+VALUES ($1, regexp_replace($2::text, '^(55\d\d)9(\d{8})$', '\1\2'), $3)
+ON CONFLICT (tenant_id, telefone) DO UPDATE SET usado_em = GREATEST(evolution_uso_celular.usado_em, EXCLUDED.usado_em)
+`
+
+type RegistrarUsoCelularParams struct {
+	TenantID pgtype.UUID
+	Telefone string
+	UsadoEm  pgtype.Timestamptz
+}
+
+// Uma linha por telefone, sem o 9º dígito; a hora só anda para a frente: aviso atrasado não apaga um uso mais novo.
+func (q *Queries) RegistrarUsoCelular(ctx context.Context, arg RegistrarUsoCelularParams) error {
+	_, err := q.db.Exec(ctx, registrarUsoCelular, arg.TenantID, arg.Telefone, arg.UsadoEm)
+	return err
 }

@@ -54,6 +54,43 @@ func TestConversar_PesquisaWeb(t *testing.T) {
 	}
 }
 
+// A marca interna sai depois da url_citation: antes, os índices da anotação cairiam em outro trecho.
+func TestConversar_MarcaInternaNaoTiraAAnotacaoDoLugar(t *testing.T) {
+	const (
+		link  = "([stj.jus.br](https://stj.jus.br/a))"
+		texto = "Está no contrato.\ue200cite\ue202Contrato.pdf\ue201 O prazo é de cinco anos \ue200cite\ue202turn0search0\ue201 " + link + ", salvo exceção."
+	)
+	corpo := `{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":` + fmt.Sprintf("%q", texto) +
+		`,"annotations":[` + marca(t, texto, link, "https://stj.jus.br/a", "STJ") + `]}]}]}`
+	r, err := servidor(t, http.StatusOK, corpo, nil).Conversar(t.Context(), pedidoSimples())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quero := "Está no contrato. (Contrato.pdf) O prazo é de cinco anos, salvo exceção."; r.Texto != quero || len(r.Citacoes) != 1 {
+		t.Errorf("texto = %q com %d citações, quero %q com 1", r.Texto, len(r.Citacoes), quero)
+	}
+}
+
+func TestSemMarcaInterna(t *testing.T) {
+	casos := map[string][2]string{
+		"sem marca":              {"Dois  espaços (e parênteses) ficam.\n- item", "Dois  espaços (e parênteses) ficam.\n- item"},
+		"nome de arquivo":        {"Vence em maio \ue200cite\ue202Contrato (1).pdf\ue201.", "Vence em maio (Contrato (1).pdf)."},
+		"referência interna":     {"Vence em maio \ue200cite\ue202turn0search0\ue201 mesmo.", "Vence em maio mesmo."},
+		"interna em parênteses":  {"Vence em maio (\ue200cite\ue202turn0file1\ue202L8-L13\ue201).", "Vence em maio."},
+		"legível com interna":    {"Vence\ue200cite\ue202turn0file1\ue202Ata da reunião\ue202RG.pdf\ue201", "Vence (Ata da reunião, RG.pdf)"},
+		"id da fonte":            {"Vence\ue200cite\ue202019b2c7e-1111-7222-8333-444455556666\ue201.", "Vence."},
+		"duas seguidas":          {"Vence\ue200cite\ue202a.pdf\ue201\ue200cite\ue202turn1search2\ue201.", "Vence (a.pdf)."},
+		"aberta no fim":          {"Vence em maio \ue200cite\ue202Contra", "Vence em maio"},
+		"aberta no meio":         {"Vence \ue200cite\ue202a.pdf\nOutra linha", "Vencecitea.pdf\nOutra linha"},
+		"caractere solto no fim": {"Vence.\ue201", "Vence."},
+	}
+	for nome, c := range casos {
+		if got := semMarcaInterna(c[0]); got != c[1] {
+			t.Errorf("%s: %q, quero %q", nome, got, c[1])
+		}
+	}
+}
+
 func TestConversar_PedidoComPesquisaWeb(t *testing.T) {
 	p := pedidoSimples()
 	p.PesquisaWeb, p.DominiosWeb = true, []string{"stj.jus.br", "planalto.gov.br"}
@@ -127,5 +164,19 @@ func TestConversar_PesquisaWebDesligadaNaConta(t *testing.T) {
 		if _, err := o.Conversar(t.Context(), p); !errors.Is(err, quero) {
 			t.Errorf("%s: erro = %v, quero %v", mensagem, err, quero)
 		}
+	}
+}
+
+// Spec 107, item 6: só vira link a página http(s), sem credencial no endereço e sem repetir.
+func TestFontes(t *testing.T) {
+	cs := []Citacao{{URL: "https://a.gov.br/1", Titulo: " Um "}, {URL: "https://a.gov.br/1", Titulo: "repetida"}, {URL: "javascript:alert(1)"},
+		{URL: "ftp://a.gov.br/x"}, {URL: "https://fulano@a.gov.br/"}, {URL: "https:///sem-site"}, {URL: "/tarefas"},
+		{URL: "http://b.org"}, {URL: "https://c.org", Titulo: "a mais"}}
+	got := Fontes(cs, 2)
+	if len(got) != 2 || got[0].Titulo != "Um" || got[1] != (Citacao{URL: "http://b.org", Titulo: "http://b.org"}) {
+		t.Errorf("Fontes = %+v", got)
+	}
+	if got = Fontes([]Citacao{{URL: "https://a.gov.br/1", Titulo: ` <table id="e1">`}}, 1); got[0].Titulo != "https://a.gov.br/1" {
+		t.Errorf("título com marcação HTML = %q, quero o endereço", got[0].Titulo)
 	}
 }

@@ -2,7 +2,7 @@ import { cn } from "cn";
 import { useId, useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   IDENTIDADE_MAX,
@@ -26,7 +26,7 @@ export function IdentidadeDoEscritorio({ admin }: { admin: boolean }) {
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível ler a identidade do escritório."
@@ -37,6 +37,7 @@ export function IdentidadeDoEscritorio({ admin }: { admin: boolean }) {
   const { publicada, versoes } = consulta.data;
   return (
     <div className="space-y-4">
+      <AvisoDeFalha consulta={consulta} />
       <p className="text-sm text-muted-foreground">
         Este texto vale para todos os agentes do escritório: quem vocês são, como falam e o que
         nunca prometem.

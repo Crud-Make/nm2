@@ -20,8 +20,8 @@ const (
 // Limites da descrição rica (contrato DescricaoRica).
 const (
 	maxBlocos     = 500
-	maxTextoBloco = 10000
-	maxTextoTotal = 100000
+	MaxTextoBloco = 10000
+	MaxTextoTotal = 100000
 	maxIDBloco    = 40
 )
 
@@ -76,8 +76,8 @@ func (r *Recorrencia) UnmarshalJSON(b []byte) error {
 	return estrito(b, (*bruto)(r))
 }
 
-// valida confere tamanho, tipo e texto dos blocos (422); devolve o JSON a gravar.
-func (d DescricaoRica) valida() ([]byte, string) {
+// Valida confere tamanho, tipo e texto dos blocos (422); devolve o JSON a gravar.
+func (d DescricaoRica) Valida() ([]byte, string) {
 	if d.Blocos == nil || len(d.Blocos) > maxBlocos {
 		return nil, tituloDescricaoRica
 	}
@@ -86,8 +86,8 @@ func (d DescricaoRica) valida() ([]byte, string) {
 		n := utf8.RuneCountInString(bl.Texto)
 		total += n
 		ok := bl.ID != "" && utf8.RuneCountInString(bl.ID) <= maxIDBloco && slices.Contains(tiposDeBloco, bl.Tipo) &&
-			n <= maxTextoBloco && !temNUL(bl.Texto) && !temNUL(bl.ID)
-		if !ok || total > maxTextoTotal {
+			n <= MaxTextoBloco && !TemNUL(bl.Texto) && !TemNUL(bl.ID)
+		if !ok || total > MaxTextoTotal {
 			return nil, tituloDescricaoRica
 		}
 	}

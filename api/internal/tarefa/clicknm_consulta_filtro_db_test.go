@@ -14,9 +14,9 @@ import (
 
 // Spec 055-D, decisão 025: cada operador de cada campo (fixo e personalizado) contra o Postgres, e o E e o OU.
 
-var tiposDoCenario = []string{tipoCampoTexto, tipoCampoTextoLongo, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL,
-	tipoCampoNumero, tipoCampoMoeda, tipoCampoAvaliacao, tipoCampoProgresso, tipoCampoData, tipoCampoListaSuspensa,
-	tipoCampoEtiquetas, tipoCampoPessoas, tipoCampoRelacao, tipoCampoCaixa, tipoCampoArquivos, tipoCampoLocal}
+var tiposDoCenario = []string{TipoCampoTexto, TipoCampoTextoLongo, TipoCampoEmail, TipoCampoTelefone, TipoCampoURL,
+	TipoCampoNumero, TipoCampoMoeda, TipoCampoAvaliacao, TipoCampoProgresso, TipoCampoData, TipoCampoListaSuspensa,
+	TipoCampoEtiquetas, TipoCampoPessoas, TipoCampoRelacao, TipoCampoCaixa, TipoCampoArquivos, TipoCampoLocal}
 
 func (s *cenarioConsulta) semearCampos(t *testing.T) {
 	t.Helper()
@@ -25,11 +25,11 @@ func (s *cenarioConsulta) semearCampos(t *testing.T) {
 	for _, tipo := range tiposDoCenario {
 		cfg := `{}`
 		switch tipo {
-		case tipoCampoListaSuspensa, tipoCampoEtiquetas:
+		case TipoCampoListaSuspensa, TipoCampoEtiquetas:
 			cfg = opcoes
-		case tipoCampoPessoas:
+		case TipoCampoPessoas:
 			cfg = `{"varias":true}`
-		case tipoCampoProgresso:
+		case TipoCampoProgresso:
 			cfg = `{"modo":"manual"}`
 		}
 		s.campos[tipo] = novoCampo(t, db.New(s.pool), s.c.escritorio, "Campo "+tipo, db.CriarCampoParams{Tipo: tipo,
@@ -44,16 +44,16 @@ func (s *cenarioConsulta) semearValores(t *testing.T) {
 		return fmt.Sprintf(`{"data":%q,"comHora":false}`, diaSP(d).UTC().Format(time.RFC3339))
 	}
 	valores := map[string]map[string]string{
-		"Alfa": {tipoCampoTexto: `"Contrato 'X'; --"`, tipoCampoTextoLongo: `"longo"`, tipoCampoEmail: `"a@b.com"`,
-			tipoCampoTelefone: `"+5511999999999"`, tipoCampoURL: `"https://x.com"`, tipoCampoNumero: `10`,
-			tipoCampoMoeda: `1500`, tipoCampoAvaliacao: `4`, tipoCampoProgresso: `50`, tipoCampoData: dia(0),
-			tipoCampoListaSuspensa: `"` + s.op1 + `"`, tipoCampoEtiquetas: `["` + s.op1 + `","` + s.op2 + `"]`,
-			tipoCampoPessoas: `["` + s.outra.UsuarioID.String() + `"]`, tipoCampoCaixa: `true`,
-			tipoCampoRelacao: `["` + s.tarefas["Privada"].String() + `"]`, tipoCampoLocal: `{"endereco":"Rua A"}`,
-			tipoCampoArquivos: `["0198a0f0-0000-7000-8000-0000000000aa"]`},
-		"Bravo": {tipoCampoTexto: `"Outro"`, tipoCampoNumero: `5`, tipoCampoData: dia(-2),
-			tipoCampoListaSuspensa: `"` + s.op2 + `"`, tipoCampoEtiquetas: `["` + s.op2 + `"]`, tipoCampoCaixa: `false`},
-		"Delta": {tipoCampoNumero: `20`},
+		"Alfa": {TipoCampoTexto: `"Contrato 'X'; --"`, TipoCampoTextoLongo: `"longo"`, TipoCampoEmail: `"a@b.com"`,
+			TipoCampoTelefone: `"+5511999999999"`, TipoCampoURL: `"https://x.com"`, TipoCampoNumero: `10`,
+			TipoCampoMoeda: `1500`, TipoCampoAvaliacao: `4`, TipoCampoProgresso: `50`, TipoCampoData: dia(0),
+			TipoCampoListaSuspensa: `"` + s.op1 + `"`, TipoCampoEtiquetas: `["` + s.op1 + `","` + s.op2 + `"]`,
+			TipoCampoPessoas: `["` + s.outra.UsuarioID.String() + `"]`, TipoCampoCaixa: `true`,
+			TipoCampoRelacao: `["` + s.tarefas["Privada"].String() + `"]`, TipoCampoLocal: `{"endereco":"Rua A"}`,
+			TipoCampoArquivos: `["0198a0f0-0000-7000-8000-0000000000aa"]`},
+		"Bravo": {TipoCampoTexto: `"Outro"`, TipoCampoNumero: `5`, TipoCampoData: dia(-2),
+			TipoCampoListaSuspensa: `"` + s.op2 + `"`, TipoCampoEtiquetas: `["` + s.op2 + `"]`, TipoCampoCaixa: `false`},
+		"Delta": {TipoCampoNumero: `20`},
 	}
 	for nome, vs := range valores {
 		for tipo, v := range vs {
@@ -141,36 +141,36 @@ func TestConsultaFiltrosDeCampo(t *testing.T) {
 		return slices.DeleteFunc([]string{"Alfa", "Bravo", "Delta", "Privada"}, func(n string) bool { return slices.Contains(nomes, n) })
 	}
 	casos := []casoFiltro{
-		{filtroDe("campo", c(tipoCampoTexto), "contem", q("'x'; --")), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoTexto), "nao_contem", q("contrato")), sem("Alfa")},
-		{filtroDe("campo", c(tipoCampoTexto), "vazio"), []string{"Delta", "Privada"}},
-		{filtroDe("campo", c(tipoCampoTexto), "nao_vazio"), []string{"Alfa", "Bravo"}},
-		{filtroDe("campo", c(tipoCampoNumero), "e", "10", "20"), []string{"Alfa", "Delta"}},
-		{filtroDe("campo", c(tipoCampoNumero), "nao_e", "10"), sem("Alfa")},
-		{filtroDe("campo", c(tipoCampoNumero), "maior", "5"), []string{"Alfa", "Delta"}},
-		{filtroDe("campo", c(tipoCampoNumero), "menor", "10"), []string{"Bravo"}},
-		{filtroDe("campo", c(tipoCampoNumero), "entre", "20", "6"), []string{"Alfa", "Delta"}},
-		{filtroDe("campo", c(tipoCampoNumero), "vazio"), []string{"Privada"}},
-		{filtroDe("campo", c(tipoCampoData), "hoje"), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoData), "atrasada"), []string{"Bravo"}},
-		{filtroDe("campo", c(tipoCampoData), "antes", diaRFC(-1)), []string{"Bravo"}},
-		{filtroDe("campo", c(tipoCampoData), "depois", diaRFC(-1)), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoData), "entre", diaRFC(-3), diaRFC(-1)), []string{"Bravo"}},
-		{filtroDe("campo", c(tipoCampoListaSuspensa), "e", q(s.op1)), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoListaSuspensa), "nao_e", q(s.op1)), sem("Alfa")},
-		{filtroDe("campo", c(tipoCampoEtiquetas), "e", q(s.op2)), []string{"Alfa", "Bravo"}},
-		{filtroDe("campo", c(tipoCampoEtiquetas), "nao_e", q(s.op1)), sem("Alfa")},
-		{filtroDe("campo", c(tipoCampoPessoas), "e", q(s.outra.UsuarioID.String())), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoRelacao), "nao_vazio"), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoCaixa), "e", "true"), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoCaixa), "e", "false"), sem("Alfa")},
-		{filtroDe("campo", c(tipoCampoArquivos), "nao_vazio"), []string{"Alfa"}},
-		{filtroDe("campo", c(tipoCampoLocal), "vazio"), sem("Alfa")},
+		{filtroDe("campo", c(TipoCampoTexto), "contem", q("'x'; --")), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoTexto), "nao_contem", q("contrato")), sem("Alfa")},
+		{filtroDe("campo", c(TipoCampoTexto), "vazio"), []string{"Delta", "Privada"}},
+		{filtroDe("campo", c(TipoCampoTexto), "nao_vazio"), []string{"Alfa", "Bravo"}},
+		{filtroDe("campo", c(TipoCampoNumero), "e", "10", "20"), []string{"Alfa", "Delta"}},
+		{filtroDe("campo", c(TipoCampoNumero), "nao_e", "10"), sem("Alfa")},
+		{filtroDe("campo", c(TipoCampoNumero), "maior", "5"), []string{"Alfa", "Delta"}},
+		{filtroDe("campo", c(TipoCampoNumero), "menor", "10"), []string{"Bravo"}},
+		{filtroDe("campo", c(TipoCampoNumero), "entre", "20", "6"), []string{"Alfa", "Delta"}},
+		{filtroDe("campo", c(TipoCampoNumero), "vazio"), []string{"Privada"}},
+		{filtroDe("campo", c(TipoCampoData), "hoje"), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoData), "atrasada"), []string{"Bravo"}},
+		{filtroDe("campo", c(TipoCampoData), "antes", diaRFC(-1)), []string{"Bravo"}},
+		{filtroDe("campo", c(TipoCampoData), "depois", diaRFC(-1)), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoData), "entre", diaRFC(-3), diaRFC(-1)), []string{"Bravo"}},
+		{filtroDe("campo", c(TipoCampoListaSuspensa), "e", q(s.op1)), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoListaSuspensa), "nao_e", q(s.op1)), sem("Alfa")},
+		{filtroDe("campo", c(TipoCampoEtiquetas), "e", q(s.op2)), []string{"Alfa", "Bravo"}},
+		{filtroDe("campo", c(TipoCampoEtiquetas), "nao_e", q(s.op1)), sem("Alfa")},
+		{filtroDe("campo", c(TipoCampoPessoas), "e", q(s.outra.UsuarioID.String())), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoRelacao), "nao_vazio"), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoCaixa), "e", "true"), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoCaixa), "e", "false"), sem("Alfa")},
+		{filtroDe("campo", c(TipoCampoArquivos), "nao_vazio"), []string{"Alfa"}},
+		{filtroDe("campo", c(TipoCampoLocal), "vazio"), sem("Alfa")},
 	}
-	for _, tipo := range []string{tipoCampoTextoLongo, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL} {
+	for _, tipo := range []string{TipoCampoTextoLongo, TipoCampoEmail, TipoCampoTelefone, TipoCampoURL} {
 		casos = append(casos, casoFiltro{filtroDe("campo", c(tipo), "nao_vazio"), []string{"Alfa"}})
 	}
-	for _, tipo := range []string{tipoCampoMoeda, tipoCampoAvaliacao, tipoCampoProgresso} {
+	for _, tipo := range []string{TipoCampoMoeda, TipoCampoAvaliacao, TipoCampoProgresso} {
 		casos = append(casos, casoFiltro{filtroDe("campo", c(tipo), "maior", "1"), []string{"Alfa"}})
 	}
 	conferirFiltros(t, s, casos)

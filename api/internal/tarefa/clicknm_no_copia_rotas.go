@@ -10,7 +10,7 @@ import (
 
 func duplicarNoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -19,23 +19,23 @@ func duplicarNoHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var p PedidoDuplicarNo
-		if err := lerCorpo(r, &p); err != nil || p.ComTarefas == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &p); err != nil || p.ComTarefas == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		n, err := DuplicarNo(r.Context(), b, quem, tipo, id, p, chave)
 		if err != nil {
-			falharClickNM(w, r, "duplicar nó", err)
+			FalharClickNM(w, r, "duplicar nó", err)
 			return
 		}
-		responder(w, http.StatusCreated, n)
+		Responder(w, http.StatusCreated, n)
 	}
 }
 
 func salvarTemplateHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -46,22 +46,22 @@ func salvarTemplateHTTP(b Transacional) http.HandlerFunc {
 		var c struct {
 			Nome *string `json:"nome"`
 		}
-		if err := lerCorpo(r, &c); err != nil || c.Nome == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Nome == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		m, err := SalvarComoTemplate(r.Context(), b, quem, tipo, id, *c.Nome, chave)
 		if err != nil {
-			falharClickNM(w, r, "salvar template de estrutura", err)
+			FalharClickNM(w, r, "salvar template de estrutura", err)
 			return
 		}
-		responder(w, http.StatusCreated, m)
+		Responder(w, http.StatusCreated, m)
 	}
 }
 
 func listarModelosEstruturaHTTP(b Transacional) http.HandlerFunc {
-	tipos := map[string]bool{"": true, noEspaco: true, noPasta: true, noLista: true}
+	tipos := map[string]bool{"": true, NoEspaco: true, NoPasta: true, NoLista: true}
 	return func(w http.ResponseWriter, r *http.Request) {
 		tipo := r.URL.Query().Get("tipo")
 		if !tipos[tipo] {
@@ -71,9 +71,9 @@ func listarModelosEstruturaHTTP(b Transacional) http.HandlerFunc {
 		tenant, _ := sessao.TenantID(r.Context())
 		m, err := ListarModelosEstrutura(r.Context(), b, tenant, tipo)
 		if err != nil {
-			falharClickNM(w, r, "listar templates de estrutura", err)
+			FalharClickNM(w, r, "listar templates de estrutura", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"itens": m})
+		Responder(w, http.StatusOK, map[string]any{"itens": m})
 	}
 }

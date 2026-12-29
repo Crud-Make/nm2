@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +36,22 @@ func (m *Modulo) Equipe(ctx context.Context, tenantID pgtype.UUID) ([]Pessoa, er
 	return ps, nil
 }
 
+// PorNome acha na equipe as pessoas ditas pelo nome inteiro ou por um dos nomes; quem chama trata nenhuma e mais de uma.
+func PorNome(equipe []Pessoa, nome string) []Pessoa {
+	nome = strings.ToLower(strings.TrimSpace(nome))
+	if nome == "" {
+		return nil
+	}
+	var achadas []Pessoa
+	for _, p := range equipe {
+		completo := strings.ToLower(strings.TrimSpace(p.Nome))
+		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
+			achadas = append(achadas, p)
+		}
+	}
+	return achadas
+}
+
 // Identidade monta a identidade de um usuário do tenant, com o papel de hoje, para quem age por ele fora de uma
 // requisição (o agente da equipe, spec 057); sem sessão: SessaoID fica vazio. Usuário desativado depois de mandar a
 // mensagem conta como fora da equipe: o agente não responde por ele.
@@ -46,6 +63,6 @@ func (m *Modulo) Identidade(ctx context.Context, tenantID, usuarioID pgtype.UUID
 	if err != nil {
 		return sessao.Identidade{}, fmt.Errorf("buscar usuário: %w", err)
 	}
-	return sessao.Identidade{TenantID: tenantID, UsuarioID: u.ID, Papel: sessao.Papel(u.Papel), Email: u.Email,
+	return sessao.Identidade{TenantID: tenantID, UsuarioID: u.ID, Papel: sessao.Papel(u.Papel), Email: u.Email, Areas: u.Areas,
 		DonoPlataforma: m.validador.donos[strings.ToLower(u.Email)]}, nil
 }

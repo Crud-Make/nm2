@@ -13,7 +13,7 @@ import (
 
 // valorConferido devolve o JSON a gravar (nil = limpar) ou o 422 com o campoId; os ids o banco confere.
 func valorConferido(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, c CampoPersonalizado, bruto []byte) ([]byte, error) {
-	if calculado(c) {
+	if Calculado(c) {
 		return nil, regraCampo(c.ID, tituloCampoCalculado)
 	}
 	if ehNulo(bruto) {
@@ -53,13 +53,13 @@ func erroOu(err, recusa error) error {
 // idsDoBanco: todo id dado tem que voltar da conferência do tipo.
 func idsDoBanco(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, c CampoPersonalizado, ids []pgtype.UUID) (bool, error) {
 	switch c.Tipo {
-	case tipoCampoPessoas:
+	case TipoCampoPessoas:
 		nomes, err := d.Nomes(ctx, quem.TenantID, ids)
 		if err != nil {
 			return false, fmt.Errorf("pessoas do campo: %w", err)
 		}
 		return todosEm(ids, func(id pgtype.UUID) bool { _, ok := nomes[id]; return ok }), nil
-	case tipoCampoArquivos:
+	case TipoCampoArquivos:
 		achados, err := db.New(b).AnexosDaTarefaEntre(ctx, db.AnexosDaTarefaEntreParams{TenantID: quem.TenantID, TarefaID: tarefa, Ids: ids})
 		if err != nil {
 			return false, fmt.Errorf("anexos do campo: %w", err)
@@ -79,7 +79,7 @@ func relacaoValida(ctx context.Context, b Banco, quem sessao.Identidade, listaID
 		return false, nil
 	}
 	for _, l := range ls {
-		if !visivel(quem, l.EspacoPrivado, l.Membro) || (listaID != nil && idOuVazio(l.ListaID) != *listaID) {
+		if !visivel(quem, l.EspacoPrivado, l.Membro) || (listaID != nil && IDOuVazio(l.ListaID) != *listaID) {
 			return false, nil
 		}
 	}

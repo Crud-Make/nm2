@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -38,7 +39,7 @@ func perguntar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, passo i
 		t.Fatal(err)
 	}
 	ps := f.Pedidos()
-	if len(ps) != 2 || len(ps[0].Ferramentas) != len(FerramentasDaConversa) {
+	if len(ps) != 2 || len(ps[0].Ferramentas) != len(FerramentasDaConversa)+len(FerramentasDeProposta) {
 		t.Fatalf("pedidos = %d, ferramentas = %d", len(ps), len(ps[0].Ferramentas))
 	}
 	ms := ps[1].Mensagens
@@ -105,6 +106,52 @@ func TestConversa_CriarTarefaFaltando(t *testing.T) {
 	r, _ = perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar","responsavel":"Bruno","prazo":"2027-03-10"}`))
 	if r.Proposta == nil || strings.Join(r.Proposta.Faltando, ",") != equipe.FaltaResponsavel || contar(t, pool, a.tenant) != antes {
 		t.Fatalf("responsável de fora: %+v", r)
+	}
+}
+
+// O nome inteiro de quem pede, ou "eu", é quem pede, mesmo com homônimo; o nome que serve a duas outras pessoas segue faltando.
+func TestConversa_ResponsavelEQuemPede(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := novoEscritorio(t, pool)
+	var rui pgtype.UUID
+	pessoa := `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+		VALUES ($1, uuidv7()::text || '@teste.local', $2, 'atendente', 'x') RETURNING id`
+	scan(t, pool, pessoa, &rui, a.tenant, "Rui")
+	for _, nome := range []string{"Rui", "Rui Campos", "Dra. Ana"} {
+		scan(t, pool, pessoa, new(pgtype.UUID), a.tenant, nome)
+	}
+	quem := sessao.Identidade{TenantID: a.tenant, UsuarioID: rui, Papel: sessao.Atendente}
+	for nome, quer := range map[string]pgtype.UUID{"Rui": rui, " rui ": rui, "eu": rui, "Dra. Ana": {}} {
+		r, _ := perguntar(t, pool, quem, chamada(CriarTarefaPelaConversa.Nome, `{"descricao":"Ligar","responsavel":"`+nome+`"}`))
+		if r.Proposta == nil || r.Proposta.Rascunho.ResponsavelID != quer || slices.Contains(r.Proposta.Faltando, equipe.FaltaResponsavel) == quer.Valid {
+			t.Errorf("%q: proposta = %+v", nome, r.Proposta)
+		}
+	}
+}
+
+// A lista diz o cliente da tarefa que tem um; quem não vê o espaço privado não recebe nem a tarefa nem o cliente.
+func TestConversa_ListaTrazOCliente(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := novoEscritorio(t, pool)
+	quem := sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}
+	lista := entrada(t, pool, quem)
+	for _, cliente := range []pgtype.UUID{a.cliente, {}} {
+		n := tarefa.Nova{Descricao: "Ligar", ResponsavelID: a.usuario}
+		n.ListaID, n.ClienteID = lista, cliente
+		if _, err := tarefa.CriarPelaConversa(t.Context(), pool, tarefa.Donos{Nomes: usuario.New(pool).Nomes}, quem, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	listar := chamada(ListarTarefasDaLista.Nome, `{"listaId":"`+lista.String()+`"}`)
+	_, res := perguntar(t, pool, quem, listar)
+	if res.Erro || strings.Count(res.Conteudo, `"descricao":"Ligar"`) != 2 || strings.Count(res.Conteudo, `"cliente":"Maria Souza"`) != 1 {
+		t.Errorf("lista = %+v", res)
+	}
+	if _, err := pool.Exec(t.Context(), `UPDATE espacos SET privado = true WHERE tenant_id = $1`, a.tenant); err != nil {
+		t.Fatal(err)
+	}
+	if _, res = perguntar(t, pool, quem, listar); !res.Erro || res.Conteudo != naoAchou {
+		t.Errorf("quem não vê o espaço recebeu %+v", res)
 	}
 }
 

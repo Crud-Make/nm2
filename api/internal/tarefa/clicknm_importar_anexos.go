@@ -111,7 +111,7 @@ func (e *execucao) gravarAnexos(ctx context.Context, tx pgx.Tx, l *loteTarefas, 
 	var midias []pgtype.UUID
 	q := db.New(tx)
 	for _, b := range as {
-		nome := nomeDoAnexo(b.anexo.Titulo)
+		nome := NomeDoAnexo(b.anexo.Titulo)
 		m, err := e.arquivos.GuardarAvulsa(ctx, tx, e.tenant, b.dados, midia.MimeDe(b.dados, nome), nome)
 		if err != nil {
 			return midias, fmt.Errorf("guardar anexo importado: %w", err)
@@ -153,7 +153,7 @@ func (e *execucao) gravarArquivosDosCampos(ctx context.Context, tx pgx.Tx, l *lo
 	ids.anexos = anexos
 	for _, cf := range t.Campos {
 		c, ok := l.campos[cf.ID]
-		if !ok || c.Tipo != tipoCampoArquivos {
+		if !ok || c.Tipo != TipoCampoArquivos {
 			continue
 		}
 		if err := e.gravarValorImportado(ctx, tx, tarefa, t.ID, cf, c, ids); err != nil {

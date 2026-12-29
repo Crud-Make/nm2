@@ -25,13 +25,13 @@ func TestVozEncerradaViraResumoNaConversa(t *testing.T) {
 	r := httptest.NewRequestWithContext(sessao.ComIdentidade(t.Context(), eu), http.MethodPost,
 		"/v1/caco/voz/encerrada", strings.NewReader(`{"sessao":"019a0000-0000-7000-8000-000000000001","falas":1500}`))
 	w := httptest.NewRecorder()
-	a.n.vozEncerradaHTTP(w, r)
+	a.memoria().vozEncerradaHTTP(w, r)
 	if w.Code != http.StatusAccepted {
 		t.Fatalf("encerrar a voz = %d %s, quer 202", w.Code, w.Body)
 	}
 	var dados eventos.Dados
 	a.scan(t, `SELECT dados FROM eventos WHERE tenant_id = $1 AND nome = $2`, &dados, e.tenant, EventoVozEncerrada)
-	if err := a.n.ResumirVoz(t.Context(), eventos.Recebido{TenantID: e.tenant, Nome: EventoVozEncerrada, Dados: dados}); err != nil {
+	if err := a.memoria().ResumirVoz(t.Context(), eventos.Recebido{TenantID: e.tenant, Nome: EventoVozEncerrada, Dados: dados}); err != nil {
 		t.Fatal(err)
 	}
 	e.conversa = dados.ID("conversaId")

@@ -125,6 +125,37 @@ func TestPropostaInterna_TenantPessoaEDecisao(t *testing.T) {
 	}
 }
 
+// Só quem pediu, no próprio tenant, começa e libera a ação do cartão.
+func TestPropostaInterna_ComecarELiberarSoDeQuemPediu(t *testing.T) {
+	b := novoBancoInterno(t)
+	ctx := t.Context()
+	p := b.proposta(t, "aberta", pgtype.UUID{})
+	comecar := func(tenant, usuario pgtype.UUID) error {
+		_, err := b.q.ComecarAcaoInterna(ctx, db.ComecarAcaoInternaParams{TenantID: tenant, ID: p.ID, UsuarioID: usuario})
+		return err
+	}
+	liberar := func(tenant, usuario pgtype.UUID) {
+		if err := b.q.LiberarAcaoInterna(ctx, db.LiberarAcaoInternaParams{TenantID: tenant, ID: p.ID, UsuarioID: usuario}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b1, b2 := comecar(b.tenantB, b.ana), comecar(b.tenantA, b.beto); !errors.Is(b1, pgx.ErrNoRows) || !errors.Is(b2, pgx.ErrNoRows) {
+		t.Fatalf("começaram a ação de outro: %v, %v", b1, b2)
+	}
+	if err := comecar(b.tenantA, b.ana); err != nil {
+		t.Fatal(err)
+	}
+	liberar(b.tenantB, b.ana)
+	liberar(b.tenantA, b.beto)
+	if err := comecar(b.tenantA, b.ana); !errors.Is(err, pgx.ErrNoRows) {
+		t.Fatalf("outro liberou a ação: %v", err)
+	}
+	liberar(b.tenantA, b.ana)
+	if err := comecar(b.tenantA, b.ana); err != nil {
+		t.Fatalf("começar depois de liberada = %v", err)
+	}
+}
+
 func TestPropostaInterna_ExpiraAAbertaDe7Dias(t *testing.T) {
 	b := novoBancoInterno(t)
 	ctx := t.Context()

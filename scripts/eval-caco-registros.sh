@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Roda os evals da spec 094 com o modelo real: o do Caco (registros) e o do classificador.
+# Roda os evals do Caco com o modelo real. Sem pedir nada, só o de registros (spec 094). NM_EVAL_RESPOSTAS=1 roda a bateria
+# das respostas (api/cmd/nm/testdata/caco_respostas.json) e NM_EVAL_CLASSIFICADOR=1 as quatro do classificador; pedindo um
+# deles ou os dois, o de registros não roda. LEIS_MCP_URL e MCP_BRASIL_URL do ambiente seguem para o teste.
 # Uso: TEST_DATABASE_URL=postgres://...@127.0.0.1:PORTA/nm_eval NM_EVAL_CHAVE_ARQUIVO=/caminho/fora/do/repo scripts/eval-caco-registros.sh
 # Regra do banco: o host tem de ser 127.0.0.1, localhost ou ::1, e o nome do banco tem de conter "test", "eval" ou "f2";
 # qualquer outro (produção, staging, IP remoto) é recusado. Nunca use chave de produção: só a chave de teste.
-# A chave vem só de um arquivo fora do repositório (NM_EVAL_CHAVE_ARQUIVO) e só entra no ambiente dos dois go test:
+# A chave vem só de um arquivo fora do repositório (NM_EVAL_CHAVE_ARQUIVO) e só entra no ambiente de cada go test:
 # variável NM_EVAL_*_CHAVE já preenchida é recusada, para a chave não ficar no histórico do terminal.
 # A nuvem não guarda segredo de rede para o provedor de IA: rode na sua máquina,
 # no Windows pelo scripts/windows/avaliar-caco.ps1. NM_EVAL_RELATORIO (opcional, fora do repositório) recebe o relatório.
@@ -35,7 +37,7 @@ unset PGHOST PGHOSTADDR PGDATABASE PGSERVICE PGSERVICEFILE
 if ! grep -Eqi 'test|eval|f2' <<<"$banco"; then
   echo "recusado: o nome do banco ($banco) não é de teste (precisa conter test, eval ou f2)" >&2; exit 2
 fi
-for v in NM_EVAL_CACO_CHAVE NM_EVAL_CLASSIFICADOR_CHAVE; do
+for v in NM_EVAL_CACO_CHAVE NM_EVAL_CLASSIFICADOR_CHAVE NM_EVAL_RESPOSTAS_CHAVE; do
   if [[ -n "${!v:-}" ]]; then
     echo "recusado: $v não vai em variável; grave a chave num arquivo fora do repositório e use NM_EVAL_CHAVE_ARQUIVO" >&2; exit 2
   fi
@@ -55,7 +57,7 @@ fi
 cd "$(dirname "$0")/../api"
 export TEST_DATABASE_URL
 unset CI
-# a chave só vive no ambiente destes dois processos; o -v mostra os nomes dos testes, nunca a chave (ia/openai.go)
+# a chave só vive no ambiente de cada go test; o -v mostra os nomes dos testes, nunca a chave (ia/openai.go)
 # mascarar: o que sai para o registro (log-eval-caco.txt) passa sem a chave, mesmo que algum dia ela apareça
 mascarar() {
 	local linha
@@ -65,15 +67,24 @@ mascarar() {
 	done
 }
 status=0
-set +e # o código de saída que conta é o do go test, não o do filtro
-NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalCacoRegistrosComProvedor' -count=1 -timeout 40m -v 2>&1 | mascarar
-st=("${PIPESTATUS[@]}")
-set -e
-[[ "${st[0]}" -eq 0 ]] || status=1
-# o classificador (26 casos pagos) só roda quando pedido: NM_EVAL_CLASSIFICADOR=1
+if [[ "${NM_EVAL_RESPOSTAS:-}" != "1" && "${NM_EVAL_CLASSIFICADOR:-}" != "1" ]]; then
+	set +e # o código de saída que conta é o do go test, não o do filtro
+	NM_EVAL_CACO_CHAVE="$chave" go test ./internal/agente/registros/ -run 'TestEvalCacoRegistrosComProvedor' -count=1 -timeout 40m -v 2>&1 | mascarar
+	st=("${PIPESTATUS[@]}")
+	set -e
+	[[ "${st[0]}" -eq 0 ]] || status=1
+fi
+if [[ "${NM_EVAL_RESPOSTAS:-}" = "1" ]]; then
+	set +e
+	NM_EVAL_RESPOSTAS_CHAVE="$chave" go test ./cmd/nm/ -run 'TestEvalCacoRespostasComProvedor' -count=1 -parallel 4 -timeout 18m -v 2>&1 | mascarar
+	st=("${PIPESTATUS[@]}")
+	set -e
+	[[ "${st[0]}" -eq 0 ]] || status=1
+fi
+# classificador, intenção, internet e coordenador: 112 casos pagos, um depois do outro
 if [ "${NM_EVAL_CLASSIFICADOR:-}" = "1" ]; then
 	set +e
-	NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEvalClassificadorComProvedor' -count=1 -v 2>&1 | mascarar
+	NM_EVAL_CLASSIFICADOR_CHAVE="$chave" go test ./internal/orquestrador/ -run 'TestEval(Classificador|Intencao|Internet|Coordenador)ComProvedor' -count=1 -timeout 20m -v 2>&1 | mascarar
 	st=("${PIPESTATUS[@]}")
 	set -e
 	[[ "${st[0]}" -eq 0 ]] || status=1

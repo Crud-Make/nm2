@@ -16,7 +16,7 @@ const TituloOculto = "Tarefa de espaço privado: peça acesso ao gestor"
 
 // Ocultas devolve, das tarefas dadas, as que a pessoa não vê por serem de espaço privado (055-A1).
 func Ocultas(ctx context.Context, b Banco, quem sessao.Identidade, ids []pgtype.UUID) (map[pgtype.UUID]bool, error) {
-	if len(ids) == 0 || podeVerPrivado(quem.Papel) {
+	if len(ids) == 0 || PodeVerPrivado(quem.Papel) {
 		return nil, nil
 	}
 	ocultas, err := db.New(b).TarefasOcultas(ctx, db.TarefasOcultasParams{TenantID: quem.TenantID, Ids: ids, UsuarioID: quem.UsuarioID})

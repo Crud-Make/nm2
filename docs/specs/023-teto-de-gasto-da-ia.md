@@ -60,8 +60,8 @@ Padrão proposto a partir do nm-connect (só a regra; caminhos relativos ao `Cru
 
 ## Fora do escopo
 
-- MinutoNM (spec 019) e embedding da base (spec 022): também gastam, mas são pedidos do advogado e indexação; entram
-  depois, se o Thiago quiser que contem no mesmo teto.
+- ~~MinutoNM (spec 019) e embedding da base (spec 022)~~: estavam fora; hoje os dois somam no mesmo teto (066: "toda
+  chamada de IA soma no gasto e respeita o teto"; o embedding soma em `api/cmd/nm/conhecimento.go`).
 - Modo "só avisar" e carência de 72 h antes de bloquear (`orcamento.ts:41,131`): existiam porque lá o escritório definia
   o teto; aqui quem define é a plataforma.
 - Tela da plataforma para ver o gasto de todos os escritórios: o Thiago consulta pelo comando ou pelo banco por enquanto.

@@ -71,7 +71,7 @@ func aplicarListas(ctx context.Context, tx pgx.Tx, tenant, id pgtype.UUID, l Lis
 		return fmt.Errorf("conferir tags: %w", err)
 	}
 	if len(fora) > 0 {
-		return regra422(tituloTags)
+		return Regra422(tituloTags)
 	}
 	if err := q.TrocarTagsTarefa(ctx, db.TrocarTagsTarefaParams{TenantID: tenant, TarefaID: id, TagIds: l.TagIDs}); err != nil {
 		return fmt.Errorf("trocar tags: %w", err)

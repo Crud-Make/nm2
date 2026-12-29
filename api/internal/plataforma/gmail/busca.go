@@ -21,19 +21,19 @@ type Resumo struct {
 
 // Buscar lista até max e-mails pela consulta do Gmail (q, a mesma sintaxe da caixa de busca)
 // (https://developers.google.com/gmail/api/reference/rest/v1/users.messages/list) e lê o cabeçalho de cada um no
-// formato metadata (https://developers.google.com/gmail/api/reference/rest/v1/users.messages/get).
-func (c *Caixa) Buscar(ctx context.Context, consulta string, max int) ([]Resumo, error) {
+// formato metadata (https://developers.google.com/gmail/api/reference/rest/v1/users.messages/get). O bool diz se a busca
+// tem mais e-mails além desses.
+func (c *Caixa) Buscar(ctx context.Context, consulta string, max int) ([]Resumo, bool, error) {
 	q := url.Values{"maxResults": {strconv.Itoa(max)}}
 	if consulta != "" {
 		q.Set("q", consulta)
 	}
 	var l struct {
-		Messages []struct {
-			ID string `json:"id"`
-		} `json:"messages"`
+		Messages      []struct{ ID string } `json:"messages"`
+		NextPageToken string                `json:"nextPageToken"`
 	}
 	if err := c.get(ctx, "/messages?"+q.Encode(), &l); err != nil {
-		return nil, fmt.Errorf("listar e-mails: %w", err)
+		return nil, false, fmt.Errorf("listar e-mails: %w", err)
 	}
 	out := make([]Resumo, 0, len(l.Messages))
 	for _, m := range l.Messages {
@@ -48,7 +48,7 @@ func (c *Caixa) Buscar(ctx context.Context, consulta string, max int) ([]Resumo,
 			continue // apagado entre a lista e a leitura
 		}
 		if err != nil {
-			return nil, fmt.Errorf("ler cabeçalho do e-mail: %w", err)
+			return nil, false, fmt.Errorf("ler cabeçalho do e-mail: %w", err)
 		}
 		r := Resumo{ID: m.ID, Trecho: g.Snippet}
 		if ms, err := strconv.ParseInt(g.InternalDate, 10, 64); err == nil {
@@ -64,5 +64,5 @@ func (c *Caixa) Buscar(ctx context.Context, consulta string, max int) ([]Resumo,
 		}
 		out = append(out, r)
 	}
-	return out, nil
+	return out, l.NextPageToken != "", nil
 }

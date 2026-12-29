@@ -18,7 +18,7 @@ var (
 	formasGrafico  = conjunto("barras", "linhas", "pizza", "bateria")
 	operacoesCalc  = conjunto("soma", "media", "minimo", "maximo")
 	camposCalculo  = conjunto("estimativa", "pontos", "tempoLancado", "campo")
-	calculaveis    = conjunto(tipoCampoNumero, tipoCampoMoeda)
+	calculaveis    = conjunto(TipoCampoNumero, TipoCampoMoeda)
 	medidasGrafico = conjunto("criadas", "concluidas")
 	periodosGraf   = conjunto("dia", "semana")
 	porTempo       = conjunto("pessoa", "dia")
@@ -27,12 +27,12 @@ var (
 
 const tituloCardInvalido = "Card do painel inválido"
 
-func erroCard(caminho string) error { return erroConfig(caminho, tituloCardInvalido) }
+func erroCard(caminho string) error { return ErroConfig(caminho, tituloCardInvalido) }
 
 // cards confere a lista de cards da config.
 func (c *conferencia) cards(cs []CardPainel) error {
 	if len(cs) > maxCardsPainel {
-		return erroConfig("cards", fmt.Sprintf("Até %d cards", maxCardsPainel))
+		return ErroConfig("cards", fmt.Sprintf("Até %d cards", maxCardsPainel))
 	}
 	ids, discussao := map[string]bool{}, false
 	for i := range cs {
@@ -41,11 +41,11 @@ func (c *conferencia) cards(cs []CardPainel) error {
 			return err
 		}
 		if ids[cs[i].ID] {
-			return erroConfig(caminho+".id", "Card repetido no painel")
+			return ErroConfig(caminho+".id", "Card repetido no painel")
 		}
 		ids[cs[i].ID] = true
 		if cs[i].Tipo == cardDiscussao && discussao {
-			return erroConfig(caminho, "Só uma discussão por painel")
+			return ErroConfig(caminho, "Só uma discussão por painel")
 		}
 		discussao = discussao || cs[i].Tipo == cardDiscussao
 	}
@@ -88,7 +88,7 @@ func (c *conferencia) card(caminho string, k *CardPainel) error {
 
 // textoCurto: de 1 a maximo caracteres, sem só espaço e sem NUL.
 func textoCurto(s string, maximo int) bool {
-	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maximo && !temNUL(s)
+	return strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= maximo && !TemNUL(s)
 }
 
 func (c *conferencia) configDoCard(caminho string, k *CardPainel) error {
@@ -110,7 +110,7 @@ func (c *conferencia) configDoCard(caminho string, k *CardPainel) error {
 		}
 		return exigir(periodosTempo[k.Periodo], caminho+".periodo")
 	case cardTexto:
-		return exigir(utf8.RuneCountInString(k.Texto) <= 2000 && !temNUL(k.Texto), caminho+".texto")
+		return exigir(utf8.RuneCountInString(k.Texto) <= 2000 && !TemNUL(k.Texto), caminho+".texto")
 	case cardLink:
 		if err := exigir(textoCurto(k.Rotulo, 80), caminho+".rotulo"); err != nil {
 			return err
@@ -134,7 +134,7 @@ func exigir(ok bool, caminho string) error {
 // urlHTTPS: só https, com host, até 2000 caracteres.
 func urlHTTPS(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && len(s) <= 2000 && strings.HasPrefix(s, "https://") && u.Host != "" && !temNUL(s) &&
+	return err == nil && len(s) <= 2000 && strings.HasPrefix(s, "https://") && u.Host != "" && !TemNUL(s) &&
 		!strings.ContainsAny(s, " \t\r\n")
 }
 
@@ -147,14 +147,14 @@ func (c *conferencia) calculo(caminho string, k *CardPainel) error {
 		return err
 	}
 	if k.Campo == "campo" && k.CampoID == "" {
-		return erroConfig(caminho+".campoId", "Campo não encontrado")
+		return ErroConfig(caminho+".campoId", "Campo não encontrado")
 	}
 	tipo, err := c.campo(caminho, k.Campo, &k.CampoID)
 	if err != nil {
 		return err
 	}
 	if k.Campo == "campo" && !calculaveis[tipo] {
-		return erroConfig(caminho+".campoId", "Cálculo só com campo número ou moeda")
+		return ErroConfig(caminho+".campoId", "Cálculo só com campo número ou moeda")
 	}
 	k.TipoCampo, k.moeda = tipo, c.campos[k.CampoID].cfg.Moeda
 	return nil

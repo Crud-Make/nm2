@@ -11,6 +11,15 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
 )
 
+// AlgumaSoDaDirecao diz se alguma das fontes, pelo nome que a busca devolve, é só da direção.
+func AlgumaSoDaDirecao(ctx context.Context, b db.DBTX, tenant pgtype.UUID, nomes []string) (bool, error) {
+	so, err := db.New(b).TemFonteSoDaDirecao(ctx, db.TemFonteSoDaDirecaoParams{TenantID: tenant, Nomes: nomes})
+	if err != nil {
+		return false, fmt.Errorf("conferir fontes da direção: %w", err)
+	}
+	return so, nil
+}
+
 // MarcarRestrita marca ou desmarca a fonte como só da direção; vale também para a importada e não reindexa.
 func (s *Servico) MarcarRestrita(ctx context.Context, tenant, id pgtype.UUID, restrita bool) (Fonte, error) {
 	f, err := db.New(s.pool).MarcarRestritaDirecao(ctx, db.MarcarRestritaDirecaoParams{TenantID: tenant, ID: id, Restrita: restrita})

@@ -32,6 +32,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/chaves"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/cifra"
@@ -48,6 +49,19 @@ import (
 // montarInterno liga o agente da equipe (spec 057): os agentes de domínio (três da 057 e quatro da 063) com o modelo da plataforma (025) e o
 // teto do mês (023).
 func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrador.Interno {
+	chave := agente.NovaConsultaEstruturada(pool, nil)
+	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentesDoCaco(cfg, pool, m), pessoasDoCaco(pool)).
+		ComTempoReal(m.hub.Publicar).ComEnsino(m.base).ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
+		ComInternet(nomesDoEscritorio(pool)).ComCoordenador()
+}
+
+func pessoasDoCaco(pool *pgxpool.Pool) orquestrador.Pessoas {
+	usuarios := usuario.New(pool)
+	return orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: tarefa.Donos{Nomes: usuarios.Nomes}}
+}
+
+// agentesDoCaco monta os agentes de cada área; os de leis e de jurisprudência só entram com o servidor deles ligado.
+func agentesDoCaco(cfg config.Config, pool *pgxpool.Pool, m modulos) orquestrador.Agentes {
 	usuarios := usuario.New(pool)
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
 	leisMCP := mcpleis.Novo(cfg.LeisMCPURL, nil)
@@ -56,13 +70,13 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 		Financeiro: financas.New(pool, func(ctx context.Context, t pgtype.UUID, mes time.Time) (any, error) {
 			return agente.LerConsumoDaIA(ctx, pool, t, mes)
 		}, m.modelo),
-		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo),
+		Analise:       analise.New(pool, usuarios.Nomes, novoResumidor(cfg, pool, m, usuarios.Nomes), novoBomDia(cfg, pool, m, usuarios.Nomes), m.modelo).ComOperacao(novoOperador(pool, usuarios, m.agenda)),
 		Tarefas:       tarefas.NovaConversa(pool, donos, usuarios.Equipe, m.ligacoes, m.modelo).ComPasta(pastaDoCliente{pool: pool, base: m.base}),
 		Agenda:        reunioes.New(m.agenda, m.modelo),
-		Processos:     processosComRedigir(cfg, pool, usuarios, m),
+		Processos:     processosComRedigir(cfg, pool, m),
 		Comercial:     comercial.New(pool, novoAnalisadorVenda(cfg, pool, m), m.modelo),
 		Atendimento:   atendimento.New(pool, m.conversas, m.automacao, m.modelo),
-		Ensino:        ensino.New(m.agentes, m.modelo),
+		Ensino:        ensino.New(m.agentes, m.modelo).ComBase(m.base),
 		Acervo:        acervoDeQuem{acervoComDrive(cfg, pool, m, acervo.New(buscaHibrida(pool, m, leisMCP, jurisMCP, semCorrecaoPrivada(pool, m.base.BuscarComDocumentos)), m.modelo).ComAuditoria(auditarAcervo(pool, m.base)).ComValidacao(validarFragmentos(pool, m.base)).ComTarefaPorID(verTarefaClickUp(pool)))},
 		Email:         email.New(abrirGmail(cfg, pool), m.modelo),
 		Controladoria: agctl.New(portaControladoria{pool, midiasDoCaco(cfg, pool), m.base}, m.modelo).ComDatajud(novoDatajud(cfg)),
@@ -70,16 +84,13 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	if a := leis.New(leisMCP, m.modelo); a != nil {
 		agentes.Leis = a
 	}
-	if a := jurisprudencia.New(jurisMCP, m.modelo); a != nil {
+	if a := jurisprudencia.New(jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo), m.modelo); a != nil {
 		agentes.Jurisprudencia = a
 	}
 	if h, err := moduloHistorico(cfg, pool, m.base); err == nil { // spec 094: só responde com a chave ligada
 		agentes.Registros = registros.New(h, m.modelo)
 	}
-	chave := agente.NovaConsultaEstruturada(pool, nil)
-	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
-		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).
-		ComConsultaEstruturada(chave.Ligada)
+	return agentes
 }
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
@@ -105,12 +116,12 @@ type ouvidoComMemoria struct {
 }
 
 // Guardar envia o arquivo à base com o nome dele (até 120 caracteres) e devolve o que o agente diz na conversa.
-func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, dados []byte) (string, chat.Cartao) {
+func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, nome string, arquivo *midia.Parcial) (string, chat.Cartao) {
 	titulo := nome
 	if r := []rune(titulo); len(r) > 120 {
 		titulo = string(r[:120])
 	}
-	fonte, err := o.base.Enviar(ctx, quem, titulo, nome, dados)
+	fonte, err := o.base.EnviarConteudo(ctx, quem, titulo, nome, arquivo.Conteudo())
 	if motivo, recusado := conhecimento.MotivoDaRecusa(err); recusado {
 		return fmt.Sprintf("Não guardei %q: %s", nome, motivo), nil
 	}
@@ -119,9 +130,9 @@ func (o ouvidoComMemoria) Guardar(ctx context.Context, quem sessao.Identidade, p
 		return "Não consegui guardar o arquivo agora. Tente de novo em instantes.", nil
 	}
 	guardado := fmt.Sprintf("Guardei %q na memória do escritório; dá para perguntar sobre ele aqui.", nome)
-	explicacao := o.explicar(ctx, quem, nome, dados)
+	explicacao := o.explicar(ctx, quem, nome, arquivo)
 	resposta := strings.TrimSpace(explicacao + "\n\n" + guardado)
-	lancado, cartao := o.lancar(ctx, quem, pasta, &equipe.Anexo{FonteID: fonte.ID, Nome: nome}, dados, explicacao)
+	lancado, cartao := o.lancar(ctx, quem, pasta, &equipe.Anexo{FonteID: fonte.ID, Nome: nome}, arquivo, explicacao)
 	if lancado != "" {
 		resposta += "\n\n" + lancado
 	}
@@ -172,6 +183,7 @@ func abrirGmail(cfg config.Config, pool *pgxpool.Pool) email.Abrir {
 // buscaHibrida é o RAG do acervo (spec 080): a base do escritório e, em paralelo, a lei oficial do leis-mcp e a
 // jurisprudência do mcp-brasil quando a pergunta pede precedente (spec 082).
 func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Cliente, naBase buscarNaBase) acervo.Buscar {
+	consulta := jurisprudencia.NovaConsulta(jurisMCP, nomesDoEscritorio(pool).TemaLimpo)
 	return func(ctx context.Context, t, pasta pgtype.UUID, cliente, pergunta string) ([]acervo.Trecho, error) {
 		doBase, porNome := pergunta, false // pasta achada pelo nome: o histórico do ClickUp não é da pasta, então sem trecho busca em tudo
 		if cliente != "" {
@@ -184,19 +196,16 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		}
 		lei := make(chan []string, 1) // RAG híbrido (spec 080): a lei oficial em paralelo com o acervo
 		go func() {
-			tl, err := leis.Trechos(ctx, leisMCP, pergunta)
+			tl, err := leis.Trechos(ctx, leisMCP, conhecimento.PerguntaCompleta(ctx, pergunta))
 			if err != nil {
 				slog.WarnContext(ctx, "acervo: legislacao", "erro", err)
 			}
 			lei <- tl
 		}()
-		juris := make(chan []string, 1)
+		juris := make(chan []acervo.Trecho, 1)
 		go func() {
-			tj, err := jurisprudencia.Trechos(ctx, jurisMCP, pergunta)
-			if err != nil {
-				slog.WarnContext(ctx, "acervo: jurisprudencia", "erro", err)
-			}
-			juris <- tj
+			completa := conhecimento.PerguntaCompleta(ctx, pergunta)
+			juris <- trechosDeJurisprudencia(ctx, consulta, t, completa, pergunta+"\n"+completa+"\ncliente "+cliente)
 		}()
 		base, err := trechosDaBase(ctx, pool, naBase, t, pasta, doBase)
 		if err == nil && len(base) == 0 && porNome {
@@ -209,10 +218,7 @@ func buscaHibrida(pool *pgxpool.Pool, m modulos, leisMCP, jurisMCP *mcpleis.Clie
 		for _, tl := range tls {
 			ts = append(ts, acervo.Trecho{Conteudo: tl, Nota: 1, Fonte: leis.Fonte})
 		}
-		for _, tj := range tjs {
-			ts = append(ts, acervo.Trecho{Conteudo: tj, Nota: 1, Fonte: jurisprudencia.Fonte})
-		}
-		return append(ts, base...), err
+		return append(append(ts, tjs...), base...), err
 	}
 }
 
@@ -223,10 +229,11 @@ type buscarNaBase func(ctx context.Context, tenant, cliente pgtype.UUID, pergunt
 func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase, t, pasta pgtype.UUID, pergunta string) ([]acervo.Trecho, error) {
 	inicio := time.Now()
 	r, err := naBase(ctx, t, pasta, pergunta, 8)
-	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", time.Since(inicio).Milliseconds())
+	quantas, espera := conhecimento.MedidaDaReformulacao(ctx) // sem a espera do classificador, que não é da busca
+	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", (time.Since(inicio) - espera).Milliseconds(), "reformulacoes", quantas)
 	ts := make([]acervo.Trecho, 0, len(r.Itens))
 	for _, i := range r.Itens {
-		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Mencao: i.Mencao})
+		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Situacao: i.Situacao, Mencao: i.Mencao})
 	}
 	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
 		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome
@@ -240,13 +247,10 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase,
 // novoDatajud fica desligado: a base do escritório é a do ClickUp, não o DataJud (Thiago, 16/12/2026).
 func novoDatajud(config.Config) agctl.Datajud { return nil }
 
-// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), com o aviso na
-// conversa, e as ferramentas de cálculo (spec 094).
-func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, usuarios *usuario.Modulo, m modulos) *processos.Equipe {
-	return processos.NovaEquipe(pool, m.modelo).ComRedigir(montarIAJuridica(cfg, pool, usuarios.Nomes, m),
-		func(ctx context.Context, quem sessao.Identidade, texto string) error {
-			return chat.AvisarComoCaco(ctx, pool, usuarios.Nomes, quem, texto, pgtype.UUID{})
-		}).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
+// processosComRedigir dá ao Processos da equipe o redigir_documento do Caco da Produção (spec 090), o relatório
+// (spec 111) e as ferramentas de cálculo (spec 094).
+func processosComRedigir(cfg config.Config, pool *pgxpool.Pool, m modulos) *processos.Equipe {
+	return processos.NovaEquipe(pool, m.modelo).ComRedigir().ComRelatorio(usuario.New(pool).Nomes).ComCalculos(servicoDeCalculosParaCaco(cfg, pool, m))
 }
 
 // acervoComDrive liga ao acervo a leitura do Google Drive conectado; sem a chave de cifra fica sem as ferramentas.
@@ -255,7 +259,5 @@ func acervoComDrive(cfg config.Config, pool *pgxpool.Pool, m modulos, a *acervo.
 	if err != nil {
 		return a
 	}
-	return a.ComDrive(d).ComLeitura(leitorSemCorrecaoPrivada{d, pool}).ComImportarPasta(d, func(ctx context.Context, quem sessao.Identidade, texto string) error {
-		return chat.AvisarComoCaco(ctx, pool, usuario.New(pool).Nomes, quem, texto, pgtype.UUID{})
-	})
+	return a.ComDrive(d).ComLeitura(leitorSemCorrecaoPrivada{d, pool}).ComImportarPasta(pool)
 }

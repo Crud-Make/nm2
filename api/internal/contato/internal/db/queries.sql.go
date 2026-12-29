@@ -296,6 +296,39 @@ func (q *Queries) Garantir(ctx context.Context, arg GarantirParams) (pgtype.UUID
 	return id, err
 }
 
+const garantirPelaOutraForma = `-- name: GarantirPelaOutraForma :one
+UPDATE contatos c
+SET id_externo = CASE WHEN $1::bool THEN $2::text ELSE c.id_externo END,
+    nome = CASE WHEN $3::text <> '' THEN $3::text ELSE c.nome END
+WHERE c.tenant_id = $4 AND c.canal = 'whatsapp' AND c.id_externo = $5::text
+  AND NOT EXISTS (SELECT 1 FROM contatos e
+                  WHERE e.tenant_id = c.tenant_id AND e.canal = c.canal AND e.id_externo = $2::text)
+RETURNING c.id
+`
+
+type GarantirPelaOutraFormaParams struct {
+	DaMeta     bool
+	IDExterno  string
+	Nome       string
+	TenantID   pgtype.UUID
+	OutraForma string
+}
+
+// Spec 011, item 4a: o contato guardado com a outra forma do celular. Sem linha: não há, ou a forma exata também existe
+// e vale ela.
+func (q *Queries) GarantirPelaOutraForma(ctx context.Context, arg GarantirPelaOutraFormaParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, garantirPelaOutraForma,
+		arg.DaMeta,
+		arg.IDExterno,
+		arg.Nome,
+		arg.TenantID,
+		arg.OutraForma,
+	)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const listarContatos = `-- name: ListarContatos :many
 WITH lista AS (
     SELECT c.id, c.nome, c.canal, c.id_externo, (c.bloqueado_em IS NOT NULL)::bool AS bloqueado,
@@ -380,6 +413,39 @@ func (q *Queries) ListarContatos(ctx context.Context, arg ListarContatosParams) 
 			return nil, err
 		}
 		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const nomesComPalavra = `-- name: NomesComPalavra :many
+SELECT DISTINCT nome FROM contatos
+WHERE tenant_id = $1 AND nome <> ''
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && $2::text[]
+`
+
+type NomesComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: os nomes (contato e lead) que dividem alguma palavra, sem acento e em minúscula, com o tema que
+// quer sair para a internet.
+func (q *Queries) NomesComPalavra(ctx context.Context, arg NomesComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nomesComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nome string
+		if err := rows.Scan(&nome); err != nil {
+			return nil, err
+		}
+		items = append(items, nome)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
@@ -495,5 +561,20 @@ func (q *Queries) RegistrarBloqueio(ctx context.Context, arg RegistrarBloqueioPa
 		arg.MensagemID,
 		arg.UsuarioID,
 	)
+	return err
+}
+
+const travarNumero = `-- name: TravarNumero :exec
+SELECT pg_advisory_xact_lock(hashtextextended('contato:' || $1::uuid::text || ':' || $2::text, 0))
+`
+
+type TravarNumeroParams struct {
+	TenantID pgtype.UUID
+	Numero   string
+}
+
+// Um por vez no mesmo celular, até o fim da transação: o UNIQUE não vê que com e sem o 9 é a mesma pessoa.
+func (q *Queries) TravarNumero(ctx context.Context, arg TravarNumeroParams) error {
+	_, err := q.db.Exec(ctx, travarNumero, arg.TenantID, arg.Numero)
 	return err
 }

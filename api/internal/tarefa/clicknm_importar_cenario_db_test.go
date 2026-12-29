@@ -90,11 +90,11 @@ func (c cenarioImportacao) criarCampos(t *testing.T, pool *pgxpool.Pool) {
 		ext, tipo string
 		cfg       ConfigCampo
 	}{
-		{"cf-texto", tipoCampoTexto, ConfigCampo{}}, {"cf-moeda", tipoCampoMoeda, ConfigCampo{Moeda: "BRL"}},
-		{"cf-dropdown", tipoCampoListaSuspensa, ConfigCampo{Opcoes: []OpcaoCampo{op1, op2}}},
-		{"cf-labels", tipoCampoEtiquetas, ConfigCampo{Opcoes: []OpcaoCampo{lb1, lb2}}}, {"cf-caixa", tipoCampoCaixa, ConfigCampo{}},
-		{"cf-data", tipoCampoData, ConfigCampo{}}, {"cf-pessoas", tipoCampoPessoas, ConfigCampo{Varias: &verdade}},
-		{"cf-progresso", tipoCampoProgresso, ConfigCampo{Modo: "manual"}}, {"cf-relacao", tipoCampoRelacao, ConfigCampo{}},
+		{"cf-texto", TipoCampoTexto, ConfigCampo{}}, {"cf-moeda", TipoCampoMoeda, ConfigCampo{Moeda: "BRL"}},
+		{"cf-dropdown", TipoCampoListaSuspensa, ConfigCampo{Opcoes: []OpcaoCampo{op1, op2}}},
+		{"cf-labels", TipoCampoEtiquetas, ConfigCampo{Opcoes: []OpcaoCampo{lb1, lb2}}}, {"cf-caixa", TipoCampoCaixa, ConfigCampo{}},
+		{"cf-data", TipoCampoData, ConfigCampo{}}, {"cf-pessoas", TipoCampoPessoas, ConfigCampo{Varias: &verdade}},
+		{"cf-progresso", TipoCampoProgresso, ConfigCampo{Modo: "manual"}}, {"cf-relacao", TipoCampoRelacao, ConfigCampo{}},
 	}
 	q := db.New(pool)
 	for i, cp := range campos {

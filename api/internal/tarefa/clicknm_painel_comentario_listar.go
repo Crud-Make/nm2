@@ -32,7 +32,7 @@ func ListarComentariosPainel(ctx context.Context, b Banco, quem sessao.Identidad
 
 func listarComentariosPainelHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -47,6 +47,6 @@ func listarComentariosPainelHTTP(b Banco) http.HandlerFunc {
 			falharConversa(w, r, "listar comentários do painel", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]ComentarioPainel{"itens": cs})
+		Responder(w, http.StatusOK, map[string][]ComentarioPainel{"itens": cs})
 	}
 }

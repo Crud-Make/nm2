@@ -37,8 +37,8 @@ type ModeloEstrutura struct {
 // novo (spec 055-A2, item 9). Nome repetido no escritório é 422; a mesma chave devolve o já salvo.
 func SalvarComoTemplate(ctx context.Context, b Transacional, quem sessao.Identidade, tipo string, id pgtype.UUID, nome string, chave pgtype.UUID) (ModeloEstrutura, error) {
 	nome = strings.TrimSpace(nome)
-	if n := utf8.RuneCountInString(nome); n < 1 || n > 60 || temNUL(nome) {
-		return ModeloEstrutura{}, regra422(tituloNomeModeloEstrutura)
+	if n := utf8.RuneCountInString(nome); n < 1 || n > 60 || TemNUL(nome) {
+		return ModeloEstrutura{}, Regra422(tituloNomeModeloEstrutura)
 	}
 	var m db.CriarModeloEstruturaRow
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -64,20 +64,20 @@ func SalvarComoTemplate(ctx context.Context, b Transacional, quem sessao.Identid
 
 // modeloGravado trata a chave repetida (devolve o já salvo) e o nome repetido (422).
 func modeloGravado(ctx context.Context, q *db.Queries, tenant, chave pgtype.UUID, m *db.CriarModeloEstruturaRow, err error) error {
-	if semLinha(err) && chave.Valid {
+	if SemLinha(err) && chave.Valid {
 		r, err := q.ModeloEstruturaPorChave(ctx, db.ModeloEstruturaPorChaveParams{TenantID: tenant, Chave: chave})
 		*m = db.CriarModeloEstruturaRow(r)
 		return embrulhar("template por chave", err)
 	}
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
-		return regra422(tituloModeloEstruturaRepete)
+		return Regra422(tituloModeloEstruturaRepete)
 	}
 	return embrulhar("criar template", err)
 }
 
 // ListarModelosEstrutura devolve os templates do escritório (tipo vazio = todos).
 func ListarModelosEstrutura(ctx context.Context, b Banco, tenant pgtype.UUID, tipo string) ([]ModeloEstrutura, error) {
-	rows, err := db.New(b).ListarModelosEstrutura(ctx, db.ListarModelosEstruturaParams{TenantID: tenant, Tipo: textoOuNulo(tipo)})
+	rows, err := db.New(b).ListarModelosEstrutura(ctx, db.ListarModelosEstruturaParams{TenantID: tenant, Tipo: TextoOuNulo(tipo)})
 	if err != nil {
 		return nil, fmt.Errorf("listar templates de estrutura: %w", err)
 	}
@@ -93,11 +93,11 @@ func estruturaDoModelo(ctx context.Context, q *db.Queries, tenant pgtype.UUID, i
 	var id pgtype.UUID
 	var e estruturaNo
 	if id.Scan(idCorpo) != nil {
-		return e, regra422(tituloModeloEstruturaFalta)
+		return e, Regra422(tituloModeloEstruturaFalta)
 	}
 	m, err := q.BuscarModeloEstrutura(ctx, db.BuscarModeloEstruturaParams{TenantID: tenant, ID: id})
-	if semLinha(err) || (err == nil && m.Tipo != tipo) {
-		return e, regra422(tituloModeloEstruturaFalta)
+	if SemLinha(err) || (err == nil && m.Tipo != tipo) {
+		return e, Regra422(tituloModeloEstruturaFalta)
 	}
 	if err != nil {
 		return e, fmt.Errorf("buscar template: %w", err)

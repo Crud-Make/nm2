@@ -37,7 +37,8 @@ const (
 	OrigemAgenteInterno   = "agente_interno"
 )
 
-const tituloNaoEncontrada = "Tarefa não encontrada"
+// TituloNaoEncontrada é o título do 404 da tarefa.
+const TituloNaoEncontrada = "Tarefa não encontrada"
 
 // ErrNaoEncontrada vira 404: inexistente ou de outro escritório.
 var ErrNaoEncontrada = errors.New("tarefa não encontrada")
@@ -104,17 +105,17 @@ type Tarefa struct {
 func tarefaDe(l db.BuscarTarefaRow) Tarefa {
 	return Tarefa{
 		ID: l.ID.String(), Descricao: l.Descricao, Responsavel: responsavel(l.ResponsavelID, l.ResponsavelNome),
-		Prioridade: l.Prioridade, Prazo: instante(l.Prazo), Status: l.Status, PrecisaAjuda: l.PrecisaAjuda, Fatal: l.Fatal,
-		ClienteID: idOuVazio(l.ClienteID), ProcessoID: idOuVazio(l.ProcessoID), AudienciaID: idOuVazio(l.AudienciaID),
-		MovimentacaoID: idOuVazio(l.MovimentacaoID), Origem: l.Origem, Motivo: l.Motivo.String,
-		ConcluidaPor: responsavel(l.ConcluidaPor, l.ConcluidaPorNome), ConcluidaEm: instante(l.ConcluidaEm),
+		Prioridade: l.Prioridade, Prazo: Instante(l.Prazo), Status: l.Status, PrecisaAjuda: l.PrecisaAjuda, Fatal: l.Fatal,
+		ClienteID: IDOuVazio(l.ClienteID), ProcessoID: IDOuVazio(l.ProcessoID), AudienciaID: IDOuVazio(l.AudienciaID),
+		MovimentacaoID: IDOuVazio(l.MovimentacaoID), Origem: l.Origem, Motivo: l.Motivo.String,
+		ConcluidaPor: responsavel(l.ConcluidaPor, l.ConcluidaPorNome), ConcluidaEm: Instante(l.ConcluidaEm),
 		CriadaEm: l.CriadaEm.Time, AtualizadaEm: l.AtualizadaEm.Time,
-		Tipo: l.Tipo, Inicio: instante(l.Inicio), DuracaoMin: minutos(l.DuracaoMin), ContatoID: idOuVazio(l.ContatoID),
-		LinkReuniao: l.LinkReuniao.String, TestemunhaID: idOuVazio(l.TestemunhaID),
-		ListaID: idOuVazio(l.ListaID), StatusID: idOuVazio(l.StatusID), TarefaPaiID: idOuVazio(l.TarefaPaiID),
-		TipoID: idOuVazio(l.TipoID), DescricaoRica: l.DescricaoRica, PrazoComHora: l.PrazoComHora,
-		EstimativaMin: minutos(l.EstimativaMin), Pontos: minutos(l.Pontos), Recorrencia: l.Recorrencia,
-		ArquivadaEm:  instante(l.ArquivadaEm),
+		Tipo: l.Tipo, Inicio: Instante(l.Inicio), DuracaoMin: Minutos(l.DuracaoMin), ContatoID: IDOuVazio(l.ContatoID),
+		LinkReuniao: l.LinkReuniao.String, TestemunhaID: IDOuVazio(l.TestemunhaID),
+		ListaID: IDOuVazio(l.ListaID), StatusID: IDOuVazio(l.StatusID), TarefaPaiID: IDOuVazio(l.TarefaPaiID),
+		TipoID: IDOuVazio(l.TipoID), DescricaoRica: l.DescricaoRica, PrazoComHora: l.PrazoComHora,
+		EstimativaMin: Minutos(l.EstimativaMin), Pontos: Minutos(l.Pontos), Recorrencia: l.Recorrencia,
+		ArquivadaEm:  Instante(l.ArquivadaEm),
 		Responsaveis: []Responsavel{}, Observadores: []Responsavel{}, Tags: []TagTarefa{},
 	}
 }
@@ -126,25 +127,28 @@ func responsavel(id pgtype.UUID, nome pgtype.Text) *Responsavel {
 	return &Responsavel{id.String(), nome.String}
 }
 
-func instante(t pgtype.Timestamptz) *time.Time {
+// Instante é a data do banco para o JSON; nula é nil.
+func Instante(t pgtype.Timestamptz) *time.Time {
 	if !t.Valid {
 		return nil
 	}
 	return &t.Time
 }
 
-func minutos(n pgtype.Int4) *int32 {
+// Minutos é o inteiro do banco para o JSON; nulo é nil.
+func Minutos(n pgtype.Int4) *int32 {
 	if !n.Valid {
 		return nil
 	}
 	return &n.Int32
 }
 
-func idOuVazio(id pgtype.UUID) string {
+// IDOuVazio é o id em texto; nulo é vazio.
+func IDOuVazio(id pgtype.UUID) string {
 	if !id.Valid {
 		return ""
 	}
 	return id.String()
 }
 
-func textoOuNulo(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }
+func TextoOuNulo(s string) pgtype.Text { return pgtype.Text{String: s, Valid: s != ""} }

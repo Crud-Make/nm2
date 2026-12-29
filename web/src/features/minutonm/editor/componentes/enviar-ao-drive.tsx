@@ -5,8 +5,7 @@ import { useEnviarAoDrive } from "../../api/drive";
 import { detalheDoErro } from "../../api/problema";
 
 function avisoDoErro(erro: unknown): string {
-  if (ehStatus(erro, 503))
-    return "O Google Drive não está configurado neste servidor.";
+  if (ehStatus(erro, 503)) return "O Google Drive não está configurado neste servidor.";
   if (ehStatus(erro, 409)) {
     const d = detalheDoErro(erro) ?? "";
     if (d.includes("drive"))
@@ -20,9 +19,12 @@ function avisoDoErro(erro: unknown): string {
 export function EnviarAoDrive({
   minutaId,
   sigilosa,
+  travado,
 }: {
   minutaId: string;
   sigilosa: boolean;
+  // texto não salvo: o Drive receberia a versão anterior
+  travado: boolean;
 }) {
   const enviar = useEnviarAoDrive(minutaId);
   const aoClicar = () => {
@@ -40,26 +42,18 @@ export function EnviarAoDrive({
       <Button
         variante="contorno"
         className="h-8"
-        disabled={enviar.isPending}
+        disabled={travado || enviar.isPending}
         onClick={aoClicar}
       >
         {enviar.isPending ? "Enviando…" : "Enviar ao Drive"}
       </Button>
       {enviar.isSuccess && (
-        <a
-          href={enviar.data.link}
-          target="_blank"
-          rel="noreferrer"
-          className="text-xs underline"
-        >
+        <a href={enviar.data.link} target="_blank" rel="noreferrer" className="text-xs underline">
           Abrir no Drive
         </a>
       )}
       {enviar.isError && (
-        <p
-          role="alert"
-          className="max-w-[280px] text-right text-xs text-destructive"
-        >
+        <p role="alert" className="max-w-[280px] text-right text-xs text-destructive">
           {avisoDoErro(enviar.error)}
         </p>
       )}

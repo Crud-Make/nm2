@@ -40,7 +40,7 @@ func (im Importacoes) bloqueiosHTTP(w http.ResponseWriter, r *http.Request) {
 		itens = append(itens, BloqueioImportacao{Tipo: l.Tipo, IDExterno: l.IDExterno, Motivo: l.Motivo, Espaco: l.Espaco,
 			Tarefas: l.Tarefas, URL: urlNoClickUp(l.WorkspaceID, l.Tipo, l.IDExterno, l.EspacoExterno)})
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": itens, "total": total})
+	Responder(w, http.StatusOK, map[string]any{"itens": itens, "total": total})
 }
 
 // urlNoClickUp abre o item no ClickUp, que confere o acesso de quem clica; o anexo não tem página e abre o espaço.

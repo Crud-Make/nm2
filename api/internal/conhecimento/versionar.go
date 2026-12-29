@@ -10,14 +10,15 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // versionar (restrita só aperta: a versão nova nunca solta a marca da direção) trata o nome já usado por uma fonte ativa: mesmo conteúdo reaproveita a fonte; conteúdo diferente num
 // documento da mesma pasta vira nova versão (o job abre a versão em versoes_conhecimento e troca a ativa); senão
 // (FAQ, texto colado, documento de outra pasta ou com marcas de acesso diferentes das da fonte herdada) grava com " (2)", " (3)"...
-func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados []byte, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
-	hash := hashDe(dados)
+func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, nomeArquivo string, dados *midia.Parcial, cliente, processo pgtype.UUID, interno, restrita bool, herda *pgtype.UUID) (Fonte, error) {
+	hash := dados.Soma
 	var f Fonte
 	cabe := false
 	gravou := false
@@ -27,7 +28,8 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		var mesmasMarcas bool // sem isto a versão nova entraria numa fonte homônima mais aberta que a anterior
 		err := tx.QueryRow(ctx, `SELECT f.id, f.hash_conteudo, f.nome_arquivo IS NOT NULL AND f.cliente_id IS NOT DISTINCT FROM $3,
 			NOT EXISTS (SELECT 1 FROM fontes_conhecimento a WHERE a.tenant_id = $1 AND a.id = $5
-				AND (a.restrita_direcao <> f.restrita_direcao OR a.areas <> f.areas))
+				AND (a.restrita_direcao <> f.restrita_direcao OR a.areas <> f.areas
+					OR a.situacao IS DISTINCT FROM f.situacao OR a.vale_ate IS DISTINCT FROM f.vale_ate))
 			FROM fontes_conhecimento f WHERE f.tenant_id = $1 AND lower(f.nome) = lower($2) AND f.estado <> 'arquivada' AND f.interno = $4 FOR UPDATE`,
 			quem.TenantID, nome, cliente, interno, herda).Scan(&id, &atual, &cabe, &mesmasMarcas)
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -74,7 +76,7 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 		return f, nil
 	}
 	for n := 2; n <= 50; n++ {
-		f, err := s.enviarNova(ctx, quem, comSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita, herda)
+		f, err := s.enviarNova(ctx, quem, ComSufixo(nome, n), nomeArquivo, dados, cliente, processo, interno, restrita, herda)
 		if !errors.Is(err, errNomeRepetido) {
 			return f, err
 		}
@@ -82,8 +84,8 @@ func (s *Servico) versionar(ctx context.Context, quem sessao.Identidade, nome, n
 	return Fonte{}, errNomeRepetido
 }
 
-// comSufixo põe " (n)" cortando o nome para caber nos 120 caracteres da coluna.
-func comSufixo(nome string, n int) string {
+// ComSufixo põe " (n)" cortando o nome para caber nos 120 caracteres da coluna.
+func ComSufixo(nome string, n int) string {
 	suf := " (" + strconv.Itoa(n) + ")"
 	r := []rune(nome)
 	if max := 120 - len([]rune(suf)); len(r) > max {

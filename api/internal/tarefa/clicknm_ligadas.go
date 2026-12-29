@@ -75,17 +75,17 @@ func itensVisiveis(ctx context.Context, b Banco, quem sessao.Identidade, ls []db
 		if !vistos[l.ID] {
 			continue
 		}
-		itens = append(itens, ItemDaLista{ID: l.ID.String(), Descricao: l.Descricao, StatusID: idOuVazio(l.StatusID),
-			Responsavel: responsavel(l.ResponsavelID, l.ResponsavelNome), Prioridade: l.Prioridade, Prazo: instante(l.Prazo), Fatal: l.Fatal})
+		itens = append(itens, ItemDaLista{ID: l.ID.String(), Descricao: l.Descricao, StatusID: IDOuVazio(l.StatusID),
+			Responsavel: responsavel(l.ResponsavelID, l.ResponsavelNome), Prioridade: l.Prioridade, Prazo: Instante(l.Prazo), Fatal: l.Fatal})
 	}
 	return itens, nil
 }
 
 // outraVisivel lê a outra ponta da ligação: a que a pessoa não vê (ou de outro tenant) é 422 no campo do corpo.
 func outraVisivel(ctx context.Context, b Banco, quem sessao.Identidade, outra pgtype.UUID, campo string) (refTarefa, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, outra); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, outra); err != nil {
 		if errors.Is(err, ErrNaoEncontrada) {
-			return refTarefa{}, recusaDoCampo("Tarefa não encontrada", campo)
+			return refTarefa{}, RecusaDoCampo("Tarefa não encontrada", campo)
 		}
 		return refTarefa{}, err
 	}

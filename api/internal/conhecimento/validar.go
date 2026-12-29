@@ -160,24 +160,28 @@ func (s *Servico) trechosAtivos(ctx context.Context, tenant, fonte pgtype.UUID) 
 }
 
 // originalDe é o texto que a indexação fragmenta (extraído e mascarado), sem chamar modelo; pular diz que o original
-// só sai pelo modelo (áudio, foto, PDF digitalizado).
+// só sai pelo modelo (áudio, foto, PDF digitalizado ou com tabela em imagem).
 func (s *Servico) originalDe(ctx context.Context, tenant pgtype.UUID, f fonteAValidar) (texto string, pular bool, err error) {
 	if !f.arquivo {
 		return mascararCredenciais(f.texto), false, nil
 	}
-	dados, err := s.arquivos.ler(tenant.String(), f.id.String())
+	arq, c, err := s.arquivos.abrir(tenant.String(), f.id.String())
 	if err != nil {
 		return "", false, err
 	}
-	if tipo, _ := mimeDaMidia(dados); tipo != "" {
+	defer arq.Close() //nolint:errcheck // só leitura
+	if mimeDaMidiaTipo(cabecaDe(c)) != "" {
 		return "", true, nil
 	}
-	texto, err = extrairTexto(ctx, dados, s.prazoPDF)
+	texto, err = extrairTexto(ctx, c, s.prazoPDF)
 	if errors.Is(err, errSemTexto) {
 		return "", true, nil
 	}
 	if err != nil {
 		return "", false, err
+	}
+	if ehPDF(c) && len(paginasSemNome(ctx, c, texto, s.prazoPDF)) > 0 {
+		return "", true, nil // parte do texto indexado veio do modelo
 	}
 	return mascararCredenciais(texto), false, nil
 }

@@ -29,41 +29,71 @@ type cacoEntrada struct {
 	ProcessoID string `json:"processo_id"`
 }
 
-// CacoExecutar faz a ação da rodada (spec 078) e guarda em caco_acoes o que criou, para o Desfazer real.
-func CacoExecutar(pool *pgxpool.Pool) func(context.Context, caco.Alvo, pgtype.UUID, caco.Acao) error {
-	return func(ctx context.Context, a caco.Alvo, id pgtype.UUID, acao caco.Acao) error {
-		var in cacoEntrada
-		_ = json.Unmarshal(acao.Dados, &in) // o caco já validou o JSON
-		if in.Titulo == "" {
-			in.Titulo = acao.Resumo
-		}
-		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-			var criado, cliente pgtype.UUID
-			var err error
-			switch acao.Tipo {
-			case "criar_tarefa":
-				p := tarefa.Pedido{Origem: tarefa.OrigemOrquestrador, ChaveOrigem: "caco:" + acao.Alvo, Motivo: acao.Resumo,
-					Descricao: in.Titulo, Prioridade: "media", ResponsavelID: a.Responsavel}
-				if d, e := time.Parse(time.DateOnly, in.Prazo); e == nil {
-					p.Prazo = pgtype.Timestamptz{Time: d, Valid: true}
+// CacoExecutar registra as ações da rodada ou do documento em caco_acoes e as faz, tudo numa transação (caco.Portas): a
+// que falha não deixa registro de feita nem chave que impeça a próxima tentativa.
+func CacoExecutar(pool *pgxpool.Pool) func(context.Context, caco.Alvo, pgtype.UUID, []caco.Lancamento) ([]pgtype.UUID, error) {
+	return func(ctx context.Context, a caco.Alvo, rodada pgtype.UUID, ls []caco.Lancamento) ([]pgtype.UUID, error) {
+		ids := make([]pgtype.UUID, len(ls))
+		err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+			for i, l := range ls {
+				id, novo, err := registrarAcao(ctx, tx, a, rodada, l.Acao, l.Chave)
+				if err != nil {
+					return err
 				}
-				_ = p.ClienteID.Scan(in.ClienteID) // vínculos do documento (spec 084); vazio fica sem
-				_ = p.ProcessoID.Scan(in.ProcessoID)
-				criado, _, err = tarefa.CriarPeloAgente(ctx, tx, a.Tenant, p)
-			case "registrar_pendencia":
-				if cliente.Scan(in.ClienteID) != nil {
-					return errCacoSemCliente
+				if !novo && i == 0 {
+					return nil // já feita, ou outra leitura pegou o mesmo documento
 				}
-				criado, err = controladoria.RegistrarPendencia(ctx, tx, a.Tenant, cliente, controladoria.Autor{Caco: true}, "outro", in.Titulo)
-			default:
-				return nil // avisar: só a mensagem
+				if !novo {
+					continue
+				}
+				ids[i] = id
+				if l.SoRegistrar {
+					continue
+				}
+				if err := fazerAcao(ctx, tx, a, id, l.Acao); err != nil {
+					return err
+				}
 			}
-			if err != nil {
-				return fmt.Errorf("caco %s: %w", acao.Tipo, err)
-			}
-			return db.New(tx).GravarCacoCriado(ctx, db.GravarCacoCriadoParams{TenantID: a.Tenant, ID: id, CriadoID: criado, ClienteID: cliente})
+			return nil
 		})
+		if err != nil {
+			return nil, err
+		}
+		return ids, nil
 	}
+}
+
+// fazerAcao faz a ação (spec 078) e guarda em caco_acoes o que criou, para o Desfazer real.
+func fazerAcao(ctx context.Context, tx pgx.Tx, a caco.Alvo, id pgtype.UUID, acao caco.Acao) error {
+	var in cacoEntrada
+	_ = json.Unmarshal(acao.Dados, &in) // o caco já validou o JSON
+	if in.Titulo == "" {
+		in.Titulo = acao.Resumo
+	}
+	var criado, cliente pgtype.UUID
+	var err error
+	switch acao.Tipo {
+	case "criar_tarefa":
+		p := tarefa.Pedido{Origem: tarefa.OrigemOrquestrador, ChaveOrigem: "caco:" + acao.Alvo, Motivo: acao.Resumo,
+			Descricao: in.Titulo, Prioridade: "media", ResponsavelID: a.Responsavel}
+		if d, e := time.Parse(time.DateOnly, in.Prazo); e == nil {
+			p.Prazo = tarefa.FimDoDia(d)
+		}
+		_ = p.ClienteID.Scan(in.ClienteID) // vínculos do documento (spec 084); vazio fica sem
+		_ = p.ProcessoID.Scan(in.ProcessoID)
+		criado, _, err = tarefa.CriarPeloAgente(ctx, tx, a.Tenant, p)
+	case "registrar_pendencia":
+		if cliente.Scan(in.ClienteID) != nil {
+			return errCacoSemCliente
+		}
+		criado, err = controladoria.RegistrarPendencia(ctx, tx, a.Tenant, cliente, controladoria.Autor{Caco: true}, "outro", in.Titulo)
+	default:
+		return nil // avisar: só a mensagem
+	}
+	if err != nil {
+		return fmt.Errorf("caco %s: %w", acao.Tipo, err)
+	}
+	return db.New(tx).GravarCacoCriado(ctx, db.GravarCacoCriadoParams{TenantID: a.Tenant, ID: id, CriadoID: criado, ClienteID: cliente})
 }
 
 // cacoDesfazerCriado desfaz de verdade o que a ação criou: apaga a tarefa ou resolve a pendência. quem é quem desfaz.

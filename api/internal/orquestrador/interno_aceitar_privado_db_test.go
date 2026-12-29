@@ -16,7 +16,7 @@ func TestInterno_RepetirAceiteEspacoPrivado(t *testing.T) {
 	e := a.equipe(t)
 	id := a.proposta(t, e)
 	eu, resp := quem(e.tenant, e.usuario), e.outro.String()
-	if _, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{ResponsavelID: &resp}); err != nil {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), eu, id, Complemento{ResponsavelID: &resp}); err != nil {
 		t.Fatal(err)
 	}
 	var espaco pgtype.UUID
@@ -26,7 +26,7 @@ func TestInterno_RepetirAceiteEspacoPrivado(t *testing.T) {
 	repetir := func(p sessao.Papel, tenant pgtype.UUID) error {
 		q := quem(tenant, e.usuario)
 		q.Papel = p
-		_, err := a.n.AceitarProposta(t.Context(), q, id, Complemento{})
+		_, err := a.cartoes().AceitarProposta(t.Context(), q, id, Complemento{})
 		return err
 	}
 	if err := repetir(sessao.Atendente, e.tenant); !errors.Is(err, ErrNaoEncontrada) {

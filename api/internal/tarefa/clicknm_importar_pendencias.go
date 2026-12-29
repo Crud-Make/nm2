@@ -20,7 +20,7 @@ func (l *loteTarefas) pendentes(t clickup.Tarefa, pai pgtype.UUID) []string {
 	if t.Pai != "" && (!pai.Valid || pai != l.tarefas[t.Pai]) {
 		ps = append(ps, pendentePai)
 	}
-	for _, p := range []struct{ tipo, nome string }{{tipoCampoRelacao, pendenteRelacoes}, {tipoCampoArquivos, pendenteArquivos}} {
+	for _, p := range []struct{ tipo, nome string }{{TipoCampoRelacao, pendenteRelacoes}, {TipoCampoArquivos, pendenteArquivos}} {
 		if slices.ContainsFunc(t.Campos, func(c clickup.Campo) bool { return l.campos[c.ID].Tipo == p.tipo && !ehNulo(c.Valor) }) {
 			ps = append(ps, p.nome)
 		}

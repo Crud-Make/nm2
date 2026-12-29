@@ -52,15 +52,15 @@ var filtrosFixos = map[string]regraFiltro{
 // filtrosPorTipo são os tipos de campo personalizado que filtram; os calculados (fórmula, votação, progresso
 // automático) não estão no banco e ficam de fora.
 var filtrosPorTipo = map[string]regraFiltro{
-	tipoCampoTexto: {opsTexto, valorTexto}, tipoCampoTextoLongo: {opsTexto, valorTexto},
-	tipoCampoEmail: {opsTexto, valorTexto}, tipoCampoTelefone: {opsTexto, valorTexto}, tipoCampoURL: {opsTexto, valorTexto},
-	tipoCampoNumero: {opsNumero, valorNumero}, tipoCampoMoeda: {opsNumero, valorNumero},
-	tipoCampoAvaliacao: {opsNumero, valorNumero}, tipoCampoProgresso: {opsNumero, valorNumero},
-	tipoCampoData:          {opsData, valorInstante},
-	tipoCampoListaSuspensa: {opsIgualVazio, valorOpcao}, tipoCampoEtiquetas: {opsIgualVazio, valorOpcao},
-	tipoCampoPessoas: {opsIgualVazio, valorID}, tipoCampoRelacao: {opsIgualVazio, valorID},
-	tipoCampoCaixa:    {conjunto("e"), valorBool},
-	tipoCampoArquivos: {opsPreenchido, nil}, tipoCampoLocal: {opsPreenchido, nil},
+	TipoCampoTexto: {opsTexto, valorTexto}, TipoCampoTextoLongo: {opsTexto, valorTexto},
+	TipoCampoEmail: {opsTexto, valorTexto}, TipoCampoTelefone: {opsTexto, valorTexto}, TipoCampoURL: {opsTexto, valorTexto},
+	TipoCampoNumero: {opsNumero, valorNumero}, TipoCampoMoeda: {opsNumero, valorNumero},
+	TipoCampoAvaliacao: {opsNumero, valorNumero}, TipoCampoProgresso: {opsNumero, valorNumero},
+	TipoCampoData:          {opsData, valorInstante},
+	TipoCampoListaSuspensa: {opsIgualVazio, valorOpcao}, TipoCampoEtiquetas: {opsIgualVazio, valorOpcao},
+	TipoCampoPessoas: {opsIgualVazio, valorID}, TipoCampoRelacao: {opsIgualVazio, valorID},
+	TipoCampoCaixa:    {conjunto("e"), valorBool},
+	TipoCampoArquivos: {opsPreenchido, nil}, TipoCampoLocal: {opsPreenchido, nil},
 }
 
 // quantosValores: sem valor, um, dois (entre) ou de 1 a 50 (e, nao_e).
@@ -84,10 +84,10 @@ func (c *conferencia) filtrarEm(caminho string, f *FiltrosVisualizacao) error {
 		return nil
 	}
 	if !ligacoes[f.Ligacao] {
-		return erroConfig(caminho+".ligacao", tituloConfigInvalida)
+		return ErroConfig(caminho+".ligacao", tituloConfigInvalida)
 	}
 	if len(f.Condicoes) > 20 {
-		return erroConfig(caminho+".condicoes", "Até 20 condições")
+		return ErroConfig(caminho+".condicoes", "Até 20 condições")
 	}
 	for i := range f.Condicoes {
 		if err := c.condicao(fmt.Sprintf("%s.condicoes[%d]", caminho, i), &f.Condicoes[i]); err != nil {
@@ -103,10 +103,10 @@ func (c *conferencia) condicao(caminho string, k *CondicaoFiltro) error {
 		return err
 	}
 	if !regra.ops[k.Operador] {
-		return erroConfig(caminho+".operador", tituloOperador)
+		return ErroConfig(caminho+".operador", tituloOperador)
 	}
 	minimo, maximo := quantosValores(k.Operador)
-	if k.TipoCampo == tipoCampoCaixa {
+	if k.TipoCampo == TipoCampoCaixa {
 		maximo = 1
 	}
 	return contarValores(caminho, k.Valores, minimo, maximo, regra, cfg)
@@ -114,15 +114,15 @@ func (c *conferencia) condicao(caminho string, k *CondicaoFiltro) error {
 
 // regraDaCondicao acha a regra do campo fixo ou do tipo do campo personalizado.
 func (c *conferencia) regraDaCondicao(caminho string, k *CondicaoFiltro) (regraFiltro, ConfigCampo, error) {
-	if k.Campo == "lista" && c.dono.Tipo == noLista {
-		return regraFiltro{}, ConfigCampo{}, erroConfig(caminho+".campo", "Filtro por lista só fora da lista")
+	if k.Campo == "lista" && c.dono.Tipo == NoLista {
+		return regraFiltro{}, ConfigCampo{}, ErroConfig(caminho+".campo", "Filtro por lista só fora da lista")
 	}
 	if regra, ok := filtrosFixos[k.Campo]; ok {
 		_, err := c.campo(caminho, k.Campo, &k.CampoID)
 		return regra, ConfigCampo{}, err
 	}
 	if k.Campo != "campo" {
-		return regraFiltro{}, ConfigCampo{}, erroConfig(caminho+".campo", tituloConfigInvalida)
+		return regraFiltro{}, ConfigCampo{}, ErroConfig(caminho+".campo", tituloConfigInvalida)
 	}
 	tipo, err := c.campo(caminho, k.Campo, &k.CampoID)
 	if err != nil {
@@ -130,7 +130,7 @@ func (c *conferencia) regraDaCondicao(caminho string, k *CondicaoFiltro) (regraF
 	}
 	regra, ok := filtrosPorTipo[tipo]
 	if !ok || !c.armazenado(k.CampoID) {
-		return regraFiltro{}, ConfigCampo{}, erroConfig(caminho+".campoId", "Este campo não filtra")
+		return regraFiltro{}, ConfigCampo{}, ErroConfig(caminho+".campoId", "Este campo não filtra")
 	}
 	k.TipoCampo = tipo
 	return regra, c.campos[k.CampoID].cfg, nil
@@ -138,11 +138,11 @@ func (c *conferencia) regraDaCondicao(caminho string, k *CondicaoFiltro) (regraF
 
 func contarValores(caminho string, vs []json.RawMessage, minimo, maximo int, regra regraFiltro, cfg ConfigCampo) error {
 	if len(vs) < minimo || len(vs) > maximo {
-		return erroConfig(caminho+".valores", "Quantidade de valores não serve para o operador")
+		return ErroConfig(caminho+".valores", "Quantidade de valores não serve para o operador")
 	}
 	for i, v := range vs {
 		if !regra.valor(cfg, v) {
-			return erroConfig(fmt.Sprintf("%s.valores[%d]", caminho, i), "Valor inválido para o campo")
+			return ErroConfig(fmt.Sprintf("%s.valores[%d]", caminho, i), "Valor inválido para o campo")
 		}
 	}
 	return nil
@@ -180,7 +180,7 @@ func valorInstante(_ ConfigCampo, bruto json.RawMessage) bool {
 
 func valorTexto(_ ConfigCampo, bruto json.RawMessage) bool {
 	s, ok := texto(bruto)
-	return ok && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 200 && !temNUL(s)
+	return ok && strings.TrimSpace(s) != "" && utf8.RuneCountInString(s) <= 200 && !TemNUL(s)
 }
 
 func valorNumero(cfg ConfigCampo, bruto json.RawMessage) bool {

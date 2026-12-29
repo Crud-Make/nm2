@@ -6,6 +6,7 @@ import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 import { Barras } from "@/ui/grafico";
 import { Input } from "@/ui/input";
 import { Label } from "@/ui/label";
+import { lerNumeroDigitado } from "@/ui/numero";
 
 import { useDefinirTeto, useGastosDoMes } from "./api";
 import { LimiteDeVoz } from "./limite-de-voz";
@@ -50,7 +51,10 @@ export function TelaDeGastosDaIA({ admin }: { admin: boolean }) {
         </Carregando>
       )}
       {consulta.isError && (
-        <EstadoErro mensagem="Não deu para ler os gastos da IA." aoTentar={() => void consulta.refetch()} />
+        <EstadoErro
+          mensagem="Não deu para ler os gastos da IA."
+          aoTentar={() => void consulta.refetch()}
+        />
       )}
       {consulta.data && <Conteudo c={consulta.data} />}
       {consulta.data && <LimiteDeVoz />}
@@ -66,28 +70,46 @@ function Conteudo({ c }: { c: Consumo }) {
     <>
       <Resumo c={c} pct={pct} texto={texto} audio={audio} />
       <FormDoTeto c={c} />
-      {c.totalCentavos === 0 ? <EstadoVazio titulo="Nenhum gasto de IA neste mês" /> : <Graficos c={c} />}
+      {c.totalCentavos === 0 ? (
+        <EstadoVazio titulo="Nenhum gasto de IA neste mês" />
+      ) : (
+        <Graficos c={c} />
+      )}
     </>
   );
 }
 
-function Resumo({ c, pct, texto, audio }: { c: Consumo; pct: number; texto: string; audio: number }) {
+function Resumo({
+  c,
+  pct,
+  texto,
+  audio,
+}: {
+  c: Consumo;
+  pct: number;
+  texto: string;
+  audio: number;
+}) {
   return (
     <section className="space-y-1.5">
       {pct >= 80 && (
-        <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-[13px]">
+        <p
+          role="alert"
+          className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-1.5 text-[13px]"
+        >
           {pct >= 100
             ? "O teto do mês acabou: a IA para e as conversas passam à equipe."
             : `O gasto já passou de 80% do teto (${texto}).`}
         </p>
       )}
       <p id="gasto-do-mes" className="text-sm">
-        Gasto no mês: <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
+        Gasto no mês:{" "}
+        <span className="text-lg font-semibold tabular-nums">{dolar(c.totalCentavos)}</span>
         {c.tetoCentavos > 0 ? ` de ${dolar(c.tetoCentavos)} (${texto})` : " · sem teto"}
       </p>
       <p className="text-sm text-muted-foreground">
         Áudio (voz ao vivo, voz falada e transcrição):{" "}
-        <span className="font-semibold tabular-nums text-foreground">{dolar(audio)}</span>
+        <span className="font-semibold text-foreground tabular-nums">{dolar(audio)}</span>
       </p>
       {c.tetoCentavos > 0 && (
         <div
@@ -122,7 +144,10 @@ function Graficos({ c }: { c: Consumo }) {
         <Barras
           titulo="Gasto da IA por área"
           formatar={dolar}
-          dados={c.porFuncao.map((f) => ({ rotulo: AREA[f.funcao] ?? f.funcao, valor: f.centavos }))}
+          dados={c.porFuncao.map((f) => ({
+            rotulo: AREA[f.funcao] ?? f.funcao,
+            valor: f.centavos,
+          }))}
         />
       </section>
     </div>
@@ -131,11 +156,12 @@ function Graficos({ c }: { c: Consumo }) {
 
 function FormDoTeto({ c }: { c: Consumo }) {
   const definir = useDefinirTeto();
-  const [valor, setValor] = useState(String(c.tetoCentavos / 100));
+  const [valor, setValor] = useState((c.tetoCentavos / 100).toLocaleString("pt-BR"));
+  const n = lerNumeroDigitado(valor);
+  const valido = n !== undefined && n >= 0;
   const salvar = (e: FormEvent) => {
     e.preventDefault();
-    const n = Number(valor.replace(",", "."));
-    if (valor.trim() !== "" && Number.isFinite(n) && n >= 0) definir.mutate(n);
+    if (valido) definir.mutate(n);
   };
   return (
     <form onSubmit={salvar} className="flex flex-wrap items-end gap-2">
@@ -149,16 +175,27 @@ function FormDoTeto({ c }: { c: Consumo }) {
           className="h-8 w-36"
         />
       </div>
-      <Button type="submit" className="h-8 text-[13px]" disabled={definir.isPending}>
+      <Button type="submit" className="h-8 text-[13px]" disabled={definir.isPending || !valido}>
         {definir.isPending ? "Salvando…" : "Salvar teto"}
       </Button>
       {c.tetoProprio && (
-        <Button variante="fantasma" className="h-8 text-[13px]" disabled={definir.isPending} onClick={() => definir.mutate(null)}>
+        <Button
+          variante="fantasma"
+          className="h-8 text-[13px]"
+          disabled={definir.isPending}
+          onClick={() => definir.mutate(null)}
+        >
           Voltar ao padrão
         </Button>
       )}
       <span role="status" className="text-xs text-muted-foreground">
-        {definir.isError ? "Não deu para gravar o teto." : definir.isSuccess ? "Teto gravado." : ""}
+        {!valido
+          ? "Digite um valor, como 1.500 ou 99,90."
+          : definir.isError
+            ? "Não deu para gravar o teto."
+            : definir.isSuccess
+              ? "Teto gravado."
+              : ""}
       </span>
     </form>
   );
@@ -176,7 +213,12 @@ function PorDia({ c }: { c: Consumo }) {
   const L = 12;
   const A = 100;
   return (
-    <svg role="img" aria-label="Gasto da IA por dia" viewBox={`0 0 ${dias * L} ${A + 12}`} className="w-full text-[7px]">
+    <svg
+      role="img"
+      aria-label="Gasto da IA por dia"
+      viewBox={`0 0 ${dias * L} ${A + 12}`}
+      className="w-full text-[7px]"
+    >
       {soma.map((v, i) => {
         const h = (v / max) * A;
         return (
@@ -185,7 +227,12 @@ function PorDia({ c }: { c: Consumo }) {
               <title>{`Dia ${i + 1}: ${dolar(v)}`}</title>
             </rect>
             {(i + 1) % 5 === 1 && (
-              <text x={i * L + L / 2} y={A + 9} textAnchor="middle" className="fill-muted-foreground">
+              <text
+                x={i * L + L / 2}
+                y={A + 9}
+                textAnchor="middle"
+                className="fill-muted-foreground"
+              >
                 {i + 1}
               </text>
             )}

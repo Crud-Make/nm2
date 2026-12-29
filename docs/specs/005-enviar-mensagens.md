@@ -38,6 +38,8 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
    WhatsApp documento 100 MB (pdf, doc/x, xls/x, ppt/x, txt), imagem 5 MB (jpeg, png), vídeo 16 MB (mp4);
    Instagram só PDF como documento, imagem 8 MB, vídeo e arquivo 25 MB (`instagram/messaging-api-enviar.md:152`).
    No Instagram a opção Documento diz "só PDF".
+   O arquivo vai aos pedaços para o disco e só é carregado na hora do envio à Meta, já dentro do limite do canal; recusado,
+   cancelado ou com a transação desfeita, não deixa sobra (28/12/2026).
 
 **Áudio de voz**
 
@@ -57,6 +59,9 @@ Respostas do Thiago, com as palavras dele (23/10/2026). O que ele não definiu s
 12. **Repetição.** A tela manda uma `chaveIdempotencia` por envio; o mesmo pedido duas vezes grava e envia uma vez só.
 13. **Falhou.** Erro da Meta ou timeout: a mensagem fica "não enviada, tentar de novo"; não reenvia sozinho, para não
     mandar duas vezes ao cliente (padrão proposto).
+    a. **Sem confirmação** (revisão de 28/12/2026): se o pedido chegou a sair e a Meta não confirmou (prazo estourado,
+       conexão caída, resposta sem id), o motivo diz que a mensagem pode ter saído e pede para conferir a conversa antes
+       de mandar de novo. "Tente de novo" fica só para o que com certeza não saiu, como o arquivo que não subiu.
 14. **Número.** Envia para o `wa_id` como a Meta mandou (sem o 9º dígito); nunca reformata o número.
 
 **Janela**

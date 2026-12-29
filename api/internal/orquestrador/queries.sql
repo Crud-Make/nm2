@@ -1,68 +1,3 @@
--- name: CriarProposta :one
--- Mesmo fato já aberto, aprovado ou recusado para a regra (uq_propostas_fato): nenhuma linha (pgx.ErrNoRows), cenários 6 e 11.
-INSERT INTO propostas (tenant_id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo)
-VALUES (@tenant_id, @regra, @fato_id, @cliente_id, sqlc.narg(conversa_id), @ferramenta, @motivo)
-ON CONFLICT DO NOTHING
-RETURNING *;
-
--- name: ListarPropostas :many
--- decidida_por_nome alimenta o Responsavel do contrato; vazio quando ninguém decidiu ou o usuário foi apagado.
-SELECT sqlc.embed(p), coalesce(u.nome, '')::text AS decidida_por_nome
-FROM propostas p
-LEFT JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.decidida_por
-WHERE p.tenant_id = @tenant_id AND p.status = @status
-  AND (sqlc.narg(conversa_id)::uuid IS NULL OR p.conversa_id = sqlc.narg(conversa_id))
-ORDER BY p.criada_em DESC, p.id DESC
-LIMIT 50;
-
--- name: BuscarProposta :one
-SELECT sqlc.embed(p), coalesce(u.nome, '')::text AS decidida_por_nome
-FROM propostas p
-LEFT JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.decidida_por
-WHERE p.tenant_id = @tenant_id AND p.id = @id;
-
--- name: DecidirProposta :one
--- Só a aberta muda (cenário 12): quem chega depois recebe pgx.ErrNoRows. decidida_por é sempre quem clicou, também no
--- nao_se_aplica vindo de uma aprovação (cenário 13); repetir: a mesma pessoa recebe 200, outra 409 (no Go).
-UPDATE propostas SET
-    status        = @status,
-    decidida_por  = sqlc.narg(decidida_por),
-    decidida_em   = now(),
-    motivo_recusa = sqlc.narg(motivo_recusa)
-WHERE tenant_id = @tenant_id AND id = @id AND status = 'aberta'
-RETURNING *;
-
--- name: ReservarProposta :one
--- Aprovar com chamada externa reserva antes de chamar: aberta vira executando, e quem perde recebe pgx.ErrNoRows (409).
--- A executando de quem reservou (servidor caiu no meio) pode ser reservada de novo por ela: a chave do envio impede o
--- segundo envio.
-UPDATE propostas SET status = 'executando', decidida_por = @decidida_por, decidida_em = now()
-WHERE tenant_id = @tenant_id AND id = @id
-  AND (status = 'aberta' OR (status = 'executando' AND decidida_por = @decidida_por))
-RETURNING *;
-
--- name: ConcluirProposta :one
--- Fecha a executando de quem reservou como aprovada ou nao_se_aplica; outra pessoa não conclui.
-UPDATE propostas SET status = @status, decidida_em = now(), motivo_recusa = sqlc.narg(motivo_recusa)
-WHERE tenant_id = @tenant_id AND id = @id AND status = 'executando' AND decidida_por = @decidida_por
-RETURNING *;
-
--- name: RegistrarDecisao :exec
--- O retry do job não duplica a auditoria (UNIQUE (tenant_id, evento_id, regra)).
-INSERT INTO decisoes_orquestrador (tenant_id, evento_id, regra, resultado, proposta_id)
-VALUES (@tenant_id, @evento_id, @regra, @resultado, sqlc.narg(proposta_id))
-ON CONFLICT (tenant_id, evento_id, regra) DO NOTHING;
-
--- name: ApagarDecisoesAntigas :execrows
--- Exceção ao filtro de tenant: limpeza diária para todos os tenants; não devolve dado. Em lotes de @limite.
-DELETE FROM decisoes_orquestrador
-WHERE (tenant_id, id) IN (
-    SELECT d.tenant_id, d.id FROM decisoes_orquestrador d
-    WHERE d.proposta_id IS NULL AND d.criada_em < now() - interval '30 days'
-    ORDER BY d.criada_em
-    LIMIT @limite
-);
-
 -- name: CriarPedidoInterno :one
 -- Spec 057-A: um pedido por mensagem (UNIQUE (tenant_id, mensagem_id)); o job repetido recebe pgx.ErrNoRows.
 INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id)
@@ -106,15 +41,27 @@ SET status = 'aceita', tarefa_id = @tarefa_id, rascunho = @rascunho, faltando = 
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
 RETURNING *;
 
+-- name: ComecarAcaoInterna :one
+-- Spec 063: marca o começo antes de a ação rodar; pgx.ErrNoRows = já começou, não executa de novo.
+UPDATE propostas_agente_interno SET executando_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta' AND executando_em IS NULL
+RETURNING *;
+
+-- name: LiberarAcaoInterna :exec
+-- A ação deu erro: o cartão volta a poder ser aceito ou recusado.
+UPDATE propostas_agente_interno SET executando_em = NULL
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta';
+
 -- name: AceitarAcaoInterna :one
--- Spec 063: a ação executada na mesma transação; rascunho e tarefa ficam como estão.
+-- Spec 063: a ação já executada; rascunho e tarefa ficam como estão.
 UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
 RETURNING *;
 
 -- name: RecusarPropostaInterna :one
+-- Com executando_em a ação pode já ter acontecido: não dá mais para recusar.
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
-WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta' AND executando_em IS NULL
 RETURNING *;
 
 -- name: ExpirarPropostasInternas :execrows
@@ -138,50 +85,101 @@ LIMIT 1;
 -- Spec 078: memória contínua do Caco (usuario_id NULL = do escritório).
 
 -- name: InserirCacoMemoria :one
+-- Um dono só (spec 108): usuario_id = a pessoa, cliente_id = o cliente, nenhum dos dois = o escritório.
 INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)
 VALUES (sqlc.arg(tenant_id), sqlc.narg(usuario_id), sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(cliente_id),
         sqlc.narg(origem_mensagem_id))
 RETURNING *;
 
 -- name: AtualizarCacoMemoria :one
--- Só a própria ou a do escritório; sem linha (pgx.ErrNoRows) = não existe, esquecida ou de outra pessoa.
+-- A própria, a do escritório ou a do cliente dado; sem linha (pgx.ErrNoRows) = não existe, esquecida ou de outro dono.
 UPDATE caco_memorias SET texto = sqlc.arg(texto), tipo = sqlc.arg(tipo), atualizada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL
-  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id))
+  AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL AND (cliente_id IS NULL OR cliente_id = sqlc.narg(cliente_id)))
 RETURNING *;
+
+-- name: SubstituirCacoMemoria :execrows
+-- A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela. Mesma regra de
+-- dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
+WITH nova AS (SELECT uuidv7() AS id), antiga AS (
+    UPDATE caco_memorias m SET esquecida_em = now(), substituida_por = nova.id FROM nova
+    WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id) AND m.esquecida_em IS NULL
+      AND (m.usuario_id = sqlc.arg(usuario_id)
+           OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR m.cliente_id = sqlc.narg(cliente_id)))
+    RETURNING m.tenant_id, m.substituida_por, m.usuario_id, m.cliente_id
+)
+INSERT INTO caco_memorias (tenant_id, id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id)
+SELECT a.tenant_id, a.substituida_por, a.usuario_id, a.cliente_id, sqlc.arg(tipo), sqlc.arg(texto), sqlc.narg(origem_mensagem_id)
+FROM antiga a;
 
 -- name: EsquecerCacoMemoria :execrows
 UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND esquecida_em IS NULL
-  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id));
+  AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL AND (cliente_id IS NULL OR cliente_id = sqlc.narg(cliente_id)));
 
 -- name: ListarCacoMemoriasContexto :many
--- As da pessoa e as do escritório; as do cliente citado primeiro, depois por recência. Em páginas: o Go tira as que
--- citam tarefa privada que quem lê não vê e segue até encher o limite.
-SELECT * FROM caco_memorias
-WHERE tenant_id = sqlc.arg(tenant_id) AND esquecida_em IS NULL
-  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id))
-ORDER BY (cliente_id IS NOT NULL AND cliente_id = sqlc.narg(cliente_id)) DESC, atualizada_em DESC, id DESC
+-- As da pessoa, as do escritório e as do cliente da conversa (nulo = nenhuma de cliente), as do cliente primeiro, depois
+-- por recência. Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
+SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
+FROM caco_memorias m
+LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
+  AND (m.usuario_id = sqlc.arg(usuario_id)
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id)))
+ORDER BY m.cliente_id IS NOT NULL DESC, m.atualizada_em DESC, m.id DESC
+LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
+
+-- name: BuscarCacoMemorias :many
+-- Mesmos donos da ListarCacoMemoriasContexto, sem limite de idade: qualquer palavra da pergunta (OU), sem acento e sem
+-- caixa (índice 0253), a que casa mais primeiro. q nulo (pergunta só de stopword) não acha nenhuma.
+WITH consulta AS (
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
+        'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
+)
+SELECT sqlc.embed(m), COALESCE(c.nome, '')::text AS cliente_nome
+FROM caco_memorias m
+CROSS JOIN consulta k
+LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
+  AND (m.usuario_id = sqlc.arg(usuario_id)
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = sqlc.narg(cliente_id)))
+  AND to_tsvector('portuguese', translate(lower(m.texto), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ k.q
+ORDER BY ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
+    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), k.q) DESC, m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: ListarCacoMemoriasTela :many
--- escopo: 'minhas' (da pessoa), 'escritorio' (usuario_id NULL) ou 'todas' (as duas).
-SELECT m.*, u.nome AS usuario_nome
+-- escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado não
+-- aparece em nenhuma leitura, nem a memória dele.
+SELECT sqlc.embed(m), COALESCE(u.nome, '')::text AS usuario_nome, COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.usuario_id
+LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.esquecida_em IS NULL
   AND CASE sqlc.arg(escopo)::text
         WHEN 'minhas' THEN m.usuario_id = sqlc.arg(usuario_id)
-        WHEN 'escritorio' THEN m.usuario_id IS NULL
-        ELSE m.usuario_id IS NULL OR m.usuario_id = sqlc.arg(usuario_id) END
+        WHEN 'escritorio' THEN m.usuario_id IS NULL AND m.cliente_id IS NULL
+        ELSE m.usuario_id = sqlc.arg(usuario_id) OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id IS NOT NULL) END
 ORDER BY m.atualizada_em DESC, m.id DESC
 LIMIT sqlc.arg(limite) OFFSET sqlc.arg(pular);
 
 -- name: VerCacoMemoria :one
--- A própria ou a do escritório; a esquecida também vem: repetir o esquecer é 204, só a alheia ou inexistente é 404.
-SELECT * FROM caco_memorias
-WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
-  AND (usuario_id IS NULL OR usuario_id = sqlc.arg(usuario_id));
+-- A própria, a do escritório ou a de cliente ativo (a equipe toda vê os clientes); a esquecida também vem: repetir o
+-- esquecer é 204, só a alheia ou inexistente é 404.
+SELECT m.* FROM caco_memorias m
+WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id)
+  AND (m.usuario_id = sqlc.arg(usuario_id) OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR EXISTS (
+      SELECT 1 FROM clientes c WHERE c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL)));
+
+-- name: AnotarClienteDoPedido :one
+-- De que cliente a pergunta fala; de outro escritório ou arquivado fica nulo (a pasta vem da tela).
+UPDATE pedidos_agente_interno p
+SET cliente_id = (SELECT c.id FROM clientes c WHERE c.tenant_id = @tenant_id AND c.id = sqlc.narg(cliente_id) AND c.arquivado_em IS NULL)
+WHERE p.tenant_id = @tenant_id AND p.id = @id
+RETURNING p.cliente_id;
+
+-- name: ClienteDoPedido :one
+SELECT cliente_id FROM pedidos_agente_interno WHERE tenant_id = @tenant_id AND id = @id;
 
 -- name: BuscarCacoFerramentaFeita :one
 SELECT resultado FROM caco_ferramentas_feitas WHERE tenant_id = sqlc.arg(tenant_id) AND chave = sqlc.arg(chave);
@@ -202,7 +200,13 @@ SELECT m.texto, m.conversa_id,
                  ORDER BY q.criada_em DESC LIMIT 1), '')::text AS pergunta,
        COALESCE((SELECT cardinality(pa.ferramentas) > 0 FROM pedidos_agente_interno pa
                  WHERE pa.tenant_id = m.tenant_id AND pa.conversa_id = m.conversa_id AND pa.criada_em <= m.criada_em
-                 ORDER BY pa.criada_em DESC LIMIT 1), false)::boolean AS usou_ferramenta
+                 ORDER BY pa.criada_em DESC LIMIT 1), false)::boolean AS usou_ferramenta,
+       (SELECT pa.cliente_id FROM pedidos_agente_interno pa
+        WHERE pa.tenant_id = m.tenant_id AND pa.mensagem_id = (
+            SELECT q.id FROM chat_mensagens q
+            WHERE q.tenant_id = m.tenant_id AND q.conversa_id = m.conversa_id AND NOT q.do_agente
+              AND q.criada_em <= m.criada_em AND q.id <> m.id
+            ORDER BY q.criada_em DESC LIMIT 1)) AS cliente_id
 FROM chat_mensagens m
 JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = sqlc.arg(usuario_id)
 WHERE m.tenant_id = sqlc.arg(tenant_id) AND m.id = sqlc.arg(id) AND m.do_agente;
@@ -215,9 +219,10 @@ DO UPDATE SET nota = EXCLUDED.nota, motivo = EXCLUDED.motivo, atualizada_em = no
 RETURNING *;
 
 -- name: EsquecerMemoriasDaAvaliacao :exec
--- Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta e pessoa.
+-- Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta, da pessoa, do escritório ou do cliente
+-- (na conversa com o Caco só há uma pessoa).
 UPDATE caco_memorias SET esquecida_em = now()
-WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id)
+WHERE tenant_id = sqlc.arg(tenant_id) AND (usuario_id = sqlc.arg(usuario_id) OR usuario_id IS NULL)
   AND origem_mensagem_id = sqlc.arg(mensagem_id) AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL;
 
 -- Registro das ferramentas que o agente interno executou (spec 089, item 7): nunca a pergunta.
@@ -261,3 +266,37 @@ SELECT (p.id IS NOT NULL)::boolean AS tem_pedido, COALESCE(p.ferramentas, '{}'):
 FROM ultimas u
 LEFT JOIN pedidos_agente_interno p ON p.tenant_id = @tenant_id AND p.mensagem_id = u.id
 WHERE NOT u.do_agente;
+
+-- name: FontesLidasNaTroca :many
+-- As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
+-- guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+SELECT DISTINCT unnest(c.fontes)::text AS fonte
+FROM consultas_agente_interno c
+WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >= (
+    SELECT min(u.criada_em) FROM (
+        SELECT m.criada_em FROM chat_mensagens m
+        WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
+          AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                      WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
+        ORDER BY m.criada_em DESC, m.id DESC
+        LIMIT @limite) u);
+
+-- name: TravarPesquisasWebCaco :exec
+-- Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o
+-- outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
+SELECT pg_advisory_xact_lock(hashtextextended('pesquisas_web_caco:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- name: ReservarPesquisaWebCaco :execrows
+-- 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou.
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id)
+SELECT @tenant_id::uuid, @pedido_id::uuid, @usuario_id::uuid
+WHERE (SELECT count(*) FROM pesquisas_web_caco p
+       WHERE p.tenant_id = @tenant_id
+         AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < @maximo::bigint
+ON CONFLICT (tenant_id, pedido_id) DO NOTHING;
+
+-- name: ConcluirPesquisaWebCaco :exec
+UPDATE pesquisas_web_caco
+SET resultado = @resultado, buscas = @buscas::bigint, enderecos = @enderecos::text[], dur_ms = @dur_ms::bigint,
+    custo_centavos = @custo_centavos::float8
+WHERE tenant_id = @tenant_id AND pedido_id = @pedido_id AND resultado = 'iniciada';

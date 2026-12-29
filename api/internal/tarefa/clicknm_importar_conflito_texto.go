@@ -68,7 +68,7 @@ func (e *execucao) textosDoConflito(ctx context.Context, tx pgx.Tx, id pgtype.UU
 // textoDoConflito limpa e corta no limite do contrato.
 func textoDoConflito(s string) string {
 	s = strings.TrimSpace(strings.ReplaceAll(s, "\x00", ""))
-	if c, cortou := cortarRunas(s, maxTextoConflito-1); cortou {
+	if c, cortou := CortarRunas(s, maxTextoConflito-1); cortou {
 		return c + "…"
 	}
 	return s
@@ -230,7 +230,7 @@ func dataParaLer(d pgtype.Timestamptz, comHora bool) string {
 	if comHora {
 		formato += " 15:04"
 	}
-	return d.Time.In(fusoDaFolha).Format(formato)
+	return d.Time.In(FusoSP).Format(formato)
 }
 
 func comUnidade(n pgtype.Int4, unidade string) string {

@@ -11,6 +11,24 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const advogadoAtivoDoCliente = `-- name: AdvogadoAtivoDoCliente :one
+SELECT u.id FROM clientes c JOIN usuarios u ON u.tenant_id = c.tenant_id AND u.id = c.advogado_id
+    AND u.ativo WHERE c.tenant_id = $1 AND c.id = $2
+`
+
+type AdvogadoAtivoDoClienteParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+}
+
+// Quem recebe o aviso da movimentação que veio do e-mail; sem advogado ativo, sem linha.
+func (q *Queries) AdvogadoAtivoDoCliente(ctx context.Context, arg AdvogadoAtivoDoClienteParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, advogadoAtivoDoCliente, arg.TenantID, arg.ClienteID)
+	var id pgtype.UUID
+	err := row.Scan(&id)
+	return id, err
+}
+
 const apagarContaGmail = `-- name: ApagarContaGmail :exec
 DELETE FROM gmail_contas WHERE tenant_id = $1
 `
@@ -1380,10 +1398,17 @@ WHERE p.tenant_id = $2
        SELECT 1 FROM clientes_contatos cc
        WHERE cc.tenant_id = p.tenant_id AND cc.cliente_id = $7::uuid AND cc.contato_id = p.contato_id))
   AND ($8::text IS NULL OR p.parte_contraria ILIKE '%' || $8::text || '%'
-       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%'))
-  AND (p.criado_em, p.id) < ($10::timestamptz, $11::uuid)
+       OR ($9::text IS NOT NULL AND p.numero_cnj LIKE '%' || $9::text || '%')
+       OR (cardinality($10::text[]) > 0 AND EXISTS (
+           SELECT 1 FROM contatos ct
+           LEFT JOIN clientes_contatos cc ON cc.tenant_id = ct.tenant_id AND cc.contato_id = ct.id
+           LEFT JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id
+           WHERE ct.tenant_id = p.tenant_id AND ct.id = p.contato_id
+             AND ' ' || nome_normalizado(concat_ws(' ', ct.nome, cl.nome)) LIKE ALL (
+                 SELECT '% ' || nome_normalizado(w) || '%' FROM unnest($10::text[]) w))))
+  AND (p.criado_em, p.id) < ($11::timestamptz, $12::uuid)
 ORDER BY p.criado_em DESC, p.id DESC
-LIMIT $12
+LIMIT $13
 `
 
 type ListarProcessosParams struct {
@@ -1396,6 +1421,7 @@ type ListarProcessosParams struct {
 	ClienteID    pgtype.UUID
 	Busca        pgtype.Text
 	Digitos      pgtype.Text
+	Palavras     []string
 	CursorEm     pgtype.Timestamptz
 	CursorID     pgtype.UUID
 	Limite       int32
@@ -1420,6 +1446,7 @@ type ListarProcessosRow struct {
 // movimentação real (a maior data_movimento) ou, sem nenhuma, do cadastro (cenário 4).
 // Sem cursor, a tela manda ('infinity', uuid máximo). digitos: a busca só com os dígitos, para o número.
 // cliente_id: os processos dos contatos ligados à pasta (spec 031, cenário 36), sempre no mesmo tenant.
+// palavras: as da busca; cada uma começa alguma palavra do nome do cliente (o do contato ou o da pasta), sem acento.
 func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams) ([]ListarProcessosRow, error) {
 	rows, err := q.db.Query(ctx, listarProcessos,
 		arg.Hoje,
@@ -1431,6 +1458,7 @@ func (q *Queries) ListarProcessos(ctx context.Context, arg ListarProcessosParams
 		arg.ClienteID,
 		arg.Busca,
 		arg.Digitos,
+		arg.Palavras,
 		arg.CursorEm,
 		arg.CursorID,
 		arg.Limite,
@@ -1879,6 +1907,37 @@ func (q *Queries) ParadosDoPainel(ctx context.Context, arg ParadosDoPainelParams
 	return items, nil
 }
 
+const partesComPalavra = `-- name: PartesComPalavra :many
+SELECT DISTINCT parte_contraria::text FROM processos
+WHERE tenant_id = $1 AND regexp_split_to_array(nome_normalizado(parte_contraria), '[^[:alnum:]]+') && $2::text[]
+`
+
+type PartesComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: as partes contrárias que dividem alguma palavra com o tema da pesquisa.
+func (q *Queries) PartesComPalavra(ctx context.Context, arg PartesComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, partesComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var parte_contraria string
+		if err := rows.Scan(&parte_contraria); err != nil {
+			return nil, err
+		}
+		items = append(items, parte_contraria)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const prazoParaTarefa = `-- name: PrazoParaTarefa :one
 SELECT pz.id, pz.data_limite, pz.cumprido_em, m.id AS movimentacao_id, m.processo_id, p.numero_cnj,
        COALESCE(pz.criado_por, m.criado_por)::uuid AS responsavel_id
@@ -1918,6 +1977,66 @@ func (q *Queries) PrazoParaTarefa(ctx context.Context, arg PrazoParaTarefaParams
 		&i.ResponsavelID,
 	)
 	return i, err
+}
+
+const prazosEmAbertoAte = `-- name: PrazosEmAbertoAte :many
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
+FROM prazos pz
+JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
+JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
+WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL AND pz.data_limite <= $2::date
+ORDER BY pz.data_limite, pz.id
+`
+
+type PrazosEmAbertoAteParams struct {
+	TenantID pgtype.UUID
+	Ate      pgtype.Date
+}
+
+type PrazosEmAbertoAteRow struct {
+	ID             pgtype.UUID
+	ProcessoID     pgtype.UUID
+	NumeroCnj      string
+	ParteContraria string
+	DataLimite     pgtype.Date
+	Dias           int32
+	Corrido        bool
+	Tipo           string
+	ResumoEquipe   string
+}
+
+// Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
+// SomarPrazosDoPainel), sem o corte de 12 da ListarPrazosEmAberto.
+func (q *Queries) PrazosEmAbertoAte(ctx context.Context, arg PrazosEmAbertoAteParams) ([]PrazosEmAbertoAteRow, error) {
+	rows, err := q.db.Query(ctx, prazosEmAbertoAte, arg.TenantID, arg.Ate)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PrazosEmAbertoAteRow
+	for rows.Next() {
+		var i PrazosEmAbertoAteRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.ProcessoID,
+			&i.NumeroCnj,
+			&i.ParteContraria,
+			&i.DataLimite,
+			&i.Dias,
+			&i.Corrido,
+			&i.Tipo,
+			&i.ResumoEquipe,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const prazosEmAbertoDoCliente = `-- name: PrazosEmAbertoDoCliente :many
@@ -2209,6 +2328,52 @@ func (q *Queries) RenovarToken(ctx context.Context, arg RenovarTokenParams) (int
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const responsaveisDosProcessos = `-- name: ResponsaveisDosProcessos :many
+SELECT x.processo_id, array_agg(DISTINCT x.usuario_id)::uuid[] AS responsaveis
+FROM (
+    SELECT p.id AS processo_id, unnest(ARRAY[cl.advogado_id, cl.estagiario_id]) AS usuario_id
+    FROM processos p
+    JOIN clientes_contatos cc ON cc.tenant_id = p.tenant_id AND cc.contato_id = p.contato_id
+    JOIN clientes cl ON cl.tenant_id = cc.tenant_id AND cl.id = cc.cliente_id AND cl.arquivado_em IS NULL
+    WHERE p.tenant_id = $1
+    UNION ALL
+    (SELECT DISTINCT ON (m.processo_id) m.processo_id, cx.responsavel_id
+     FROM movimentacoes m
+     JOIN caixas_movimentacao cx ON cx.tenant_id = m.tenant_id AND cx.id = m.caixa_id AND cx.responsavel_id IS NOT NULL
+     WHERE m.tenant_id = $1
+     ORDER BY m.processo_id, m.data_movimento DESC, m.id DESC)
+) x
+JOIN usuarios u ON u.tenant_id = $1 AND u.id = x.usuario_id AND u.ativo
+GROUP BY x.processo_id
+`
+
+type ResponsaveisDosProcessosRow struct {
+	ProcessoID   pgtype.UUID
+	Responsaveis []pgtype.UUID
+}
+
+// Spec 110: quem responde por cada processo, só gente ativa: o responsável da caixa da movimentação mais nova que tem um
+// (spec 073) e o advogado e o estagiário das pastas não arquivadas do cliente. Processo sem ninguém não volta.
+func (q *Queries) ResponsaveisDosProcessos(ctx context.Context, tenantID pgtype.UUID) ([]ResponsaveisDosProcessosRow, error) {
+	rows, err := q.db.Query(ctx, responsaveisDosProcessos, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ResponsaveisDosProcessosRow
+	for rows.Next() {
+		var i ResponsaveisDosProcessosRow
+		if err := rows.Scan(&i.ProcessoID, &i.Responsaveis); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const responsavelDoEscritorio = `-- name: ResponsavelDoEscritorio :one

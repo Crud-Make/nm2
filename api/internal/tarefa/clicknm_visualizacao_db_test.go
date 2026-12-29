@@ -27,7 +27,7 @@ func pessoa(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, papel sessao.P
 }
 
 func donoLista(id pgtype.UUID) DonoVisualizacao {
-	return DonoVisualizacao{Tipo: noLista, ID: id.String()}
+	return DonoVisualizacao{Tipo: NoLista, ID: id.String()}
 }
 
 func listar(t *testing.T, pool *pgxpool.Pool, quem sessao.Identidade, d DonoVisualizacao) []Visualizacao {
@@ -84,7 +84,7 @@ func TestVisualizacoesPrimeiraLeituraIdempotente(t *testing.T) {
 func TestVisualizacoesPrimeiraLeituraEscritorio(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
-	esc := DonoVisualizacao{Tipo: donoEscritorio}
+	esc := DonoVisualizacao{Tipo: DonoEscritorio}
 	listar(t, pool, c.quem(), esc)
 	doEsc := listar(t, pool, c.quem(), esc)
 	minhas, todas := soMinhas(doEsc)
@@ -119,7 +119,7 @@ func TestVisualizacoesPrimeiraLeituraEspacoEPasta(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, d := range []DonoVisualizacao{{Tipo: noEspaco, ID: c.espaco.String()}, {Tipo: noPasta, ID: pasta.String()}} {
+	for _, d := range []DonoVisualizacao{{Tipo: NoEspaco, ID: c.espaco.String()}, {Tipo: NoPasta, ID: pasta.String()}} {
 		var wg sync.WaitGroup
 		for range 3 { // primeira leitura concorrente: a trava e a chave seguram uma só
 			wg.Go(func() { listar(t, pool, c.quem(), d) })
@@ -286,7 +286,7 @@ func TestVisualizacaoConfigInvalida(t *testing.T) {
 		Filtros: cond(CondicaoFiltro{Campo: "responsavel", Operador: "e", Valores: valores(`"eu"`)},
 			CondicaoFiltro{Campo: "campo", CampoID: texto, Operador: "contem", Valores: valores(`"urgente"`)})}
 	cfg, err := validarConfig(t.Context(), dbDe(pool), c.quem(), dono, boa)
-	if err != nil || cfg.Subtarefas != "recolhidas" || cfg.AgruparPor.TipoCampo != tipoCampoEtiquetas || cfg.Filtros.Condicoes[1].TipoCampo != tipoCampoTexto {
+	if err != nil || cfg.Subtarefas != "recolhidas" || cfg.AgruparPor.TipoCampo != TipoCampoEtiquetas || cfg.Filtros.Condicoes[1].TipoCampo != TipoCampoTexto {
 		t.Fatalf("config boa tem que passar com os padrões e o tipo dos campos: %+v %v", cfg, err)
 	}
 }

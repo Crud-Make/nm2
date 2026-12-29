@@ -114,7 +114,7 @@ func fecharPasta(ctx context.Context, pool *pgxpool.Pool, v db.SprintsVencidasRo
 // fim dela, e fechou falso quando a atual já não estava vencida (outro job chegou antes).
 func fecharUma(ctx context.Context, tx pgx.Tx, tenant, pasta, atual pgtype.UUID, hoje pgtype.Date, cfg db.TravarSprintsConfigRow) (pgtype.UUID, pgtype.Date, bool, error) {
 	fechada, err := db.New(tx).FecharSprintAtual(ctx, db.FecharSprintAtualParams{TenantID: tenant, ListaID: atual, Hoje: hoje})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return pgtype.UUID{}, pgtype.Date{}, false, nil
 	}
 	if err != nil {
@@ -136,7 +136,7 @@ func promoverFutura(ctx context.Context, tx pgx.Tx, tenant, pasta pgtype.UUID, p
 	q := db.New(tx)
 	p := db.PromoverProximaSprintParams{TenantID: tenant, PastaID: pasta}
 	nova, err := q.PromoverProximaSprint(ctx, p)
-	if semLinha(err) {
+	if SemLinha(err) {
 		if err := novaSprint(ctx, tx, tenant, pasta, painel); err != nil {
 			return nova, err
 		}
@@ -162,7 +162,7 @@ func painelDaSprint(ctx context.Context, tx pgx.Tx, tenant, lista pgtype.UUID, p
 	if !painel {
 		return nil
 	}
-	n := NovaVisualizacao{Tipo: tipoPainel, Nome: nomePainelDaSprint, Dono: &DonoVisualizacao{Tipo: noLista, ID: lista.String()}}
+	n := NovaVisualizacao{Tipo: tipoPainel, Nome: nomePainelDaSprint, Dono: &DonoVisualizacao{Tipo: NoLista, ID: lista.String()}}
 	if _, err := criarVisualizacao(ctx, db.New(tx), IdentidadeDoSistema(tenant), n, pgtype.UUID{}); err != nil {
 		return fmt.Errorf("painel da sprint: %w", err)
 	}

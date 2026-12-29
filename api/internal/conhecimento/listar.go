@@ -20,7 +20,7 @@ func (s *Servico) Listar(ctx context.Context, tenant pgtype.UUID, arquivadas, di
 		f := deFonte(db.FontesConhecimento{ID: l.ID, Nome: l.Nome, Tipo: l.Tipo, Estado: l.Estado, Motivo: l.Motivo,
 			NomeArquivo: l.NomeArquivo, CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm, RestritaDirecao: l.RestritaDirecao, Areas: l.Areas})
 		f.Trechos, f.IndexadaEm = l.Trechos, momento(l.IndexadaEm)
-		fontes = append(fontes, f)
+		fontes = append(fontes, f.comMarca(l.SituacaoAtual, l.Situacao, l.ValeAte))
 	}
 	return fontes, nil
 }

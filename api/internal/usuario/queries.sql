@@ -13,9 +13,13 @@ RETURNING id;
 SELECT id, tenant_id, nome, papel, senha_hash, ativo FROM usuarios WHERE email = sqlc.arg(email);
 
 -- name: CriarSessao :one
+-- Só nasce se a senha conferida ainda é a atual: o login no meio de uma troca de senha fica sem linha de volta. O FOR
+-- SHARE espera a troca em andamento, e a troca que vier depois já acha esta sessão para encerrar (spec 002, item 14).
 INSERT INTO sessoes (tenant_id, usuario_id, token_hash, expira_em, expira_absoluta_em, ip)
-VALUES (sqlc.arg(tenant_id), sqlc.arg(usuario_id), sqlc.arg(token_hash),
-        now() + interval '12 hours', now() + interval '30 days', sqlc.arg(ip))
+SELECT u.tenant_id, u.id, sqlc.arg(token_hash), now() + interval '12 hours', now() + interval '30 days', sqlc.arg(ip)
+FROM usuarios u
+WHERE u.tenant_id = sqlc.arg(tenant_id) AND u.id = sqlc.arg(usuario_id) AND u.senha_hash = sqlc.arg(senha_hash)
+FOR SHARE
 RETURNING id, expira_em, expira_absoluta_em;
 
 -- name: ValidarSessao :one
@@ -36,6 +40,11 @@ WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND ultimo_uso_em < 
 -- name: RevogarSessao :execrows
 UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND revogada_em IS NULL;
+
+-- name: RevogarOutrasSessoes :exec
+-- Spec 002, item 14: trocar a senha encerra as outras sessões da pessoa; a atual continua.
+UPDATE sessoes SET revogada_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND usuario_id = sqlc.arg(usuario_id) AND id <> sqlc.arg(atual) AND revogada_em IS NULL;
 
 -- name: BuscarUsuario :one
 SELECT u.id, u.nome, u.email, u.papel, u.ativo, u.foto_midia, u.avatar, u.areas, t.id AS tenant_id, t.nome AS tenant_nome, t.logo_midia
@@ -89,7 +98,9 @@ UPDATE usuarios SET nome = sqlc.arg(nome) WHERE tenant_id = sqlc.arg(tenant_id) 
 SELECT email, senha_hash FROM usuarios WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
 
 -- name: TrocarSenha :execrows
-UPDATE usuarios SET senha_hash = sqlc.arg(senha_hash) WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id);
+-- Só sobre a senha que foi conferida: de duas trocas ao mesmo tempo, a segunda não grava.
+UPDATE usuarios SET senha_hash = sqlc.arg(senha_hash)
+WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND senha_hash = sqlc.arg(senha_conferida);
 
 -- name: FotoDoUsuario :one
 -- FOR UPDATE: quem troca a foto segura a linha até gravar a nova.
@@ -154,3 +165,9 @@ SELECT EXISTS (
 UPDATE usuarios SET areas = sqlc.arg(areas)::text[]
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id)
 RETURNING id, nome, papel, email, areas;
+
+-- name: NomesDeUsuariosComPalavra :many
+-- Spec 107, item 2: os nomes da equipe, também de quem saiu, que dividem alguma palavra com o tema da pesquisa.
+SELECT DISTINCT nome FROM usuarios
+WHERE tenant_id = sqlc.arg(tenant_id)
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && sqlc.arg(palavras)::text[];

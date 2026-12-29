@@ -20,7 +20,7 @@ const sufixoCopia = " (cópia)"
 func DuplicarTarefa(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, subtarefas, checklists bool, chave string) (Tarefa, error) {
 	var nova pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		if _, err := tarefaVisivel(ctx, tx, quem, id); err != nil {
+		if _, err := TarefaVisivel(ctx, tx, quem, id); err != nil {
 			return err
 		}
 		t, err := travarLinha(ctx, tx, quem.TenantID, id)
@@ -60,7 +60,7 @@ func nomeDaCopia(nome string) string {
 
 func duplicarHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -72,16 +72,16 @@ func duplicarHTTP(b Transacional) http.HandlerFunc {
 			Subtarefas bool `json:"subtarefas"`
 			Checklists bool `json:"checklists"`
 		}{Checklists: true}
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		t, err := DuplicarTarefa(r.Context(), b, quem, id, c.Subtarefas, c.Checklists, idOuVazio(chave))
+		t, err := DuplicarTarefa(r.Context(), b, quem, id, c.Subtarefas, c.Checklists, IDOuVazio(chave))
 		if err != nil {
 			falhar(w, r, "duplicar tarefa", err)
 			return
 		}
-		responder(w, http.StatusCreated, t)
+		Responder(w, http.StatusCreated, t)
 	}
 }

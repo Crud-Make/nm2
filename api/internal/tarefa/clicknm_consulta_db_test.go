@@ -174,7 +174,7 @@ func (s *cenarioConsulta) semearB(t *testing.T) {
 	b := novoClickNM(t, s.pool)
 	s.listaB = b.lista
 	s.semear(t, b.tenant, semente{nome: "Bê", lista: b.lista, status: statusDaLista(t, db.New(s.pool), b.tenant, b.lista)[0].ID})
-	s.campoB = novoCampo(t, db.New(s.pool), b.escritorio, "Texto B", db.CriarCampoParams{Tipo: tipoCampoTexto, EspacoID: b.espaco}).ID
+	s.campoB = novoCampo(t, db.New(s.pool), b.escritorio, "Texto B", db.CriarCampoParams{Tipo: TipoCampoTexto, EspacoID: b.espaco}).ID
 }
 
 // consultar roda o caso de uso com a config em JSON.
@@ -208,7 +208,7 @@ func nomesDe(r ResultadoConsulta) []string {
 	return slices.Compact(ns)
 }
 
-var escritorioDono = DonoVisualizacao{Tipo: donoEscritorio}
+var escritorioDono = DonoVisualizacao{Tipo: DonoEscritorio}
 
 func TestConsultaDonoEEscritorio(t *testing.T) {
 	s := novoCenarioConsulta(t)
@@ -225,21 +225,21 @@ func TestConsultaDonoEEscritorio(t *testing.T) {
 		{"escritório do admin vê o privado", s.c.quem(), escritorioDono, `{}`, []string{"Alfa", "Bravo", "Delta", "Privada"}},
 		{"escritório da atendente não vê o privado", s.atendente, escritorioDono, `{}`, []string{"Alfa", "Bravo", "Delta"}},
 		{"com fechadas", s.atendente, escritorioDono, `{"incluirFechadas":true}`, []string{"Alfa", "Bravo", "Charlie", "Delta"}},
-		{"lista", s.atendente, no(noLista, s.c.lista), `{}`, []string{"Alfa", "Bravo"}},
-		{"pasta junta as listas dela", s.atendente, no(noPasta, s.pasta), `{}`, []string{"Delta"}},
-		{"espaço junta as listas e as das pastas", s.atendente, no(noEspaco, s.c.espaco), `{}`, []string{"Alfa", "Bravo", "Delta"}},
+		{"lista", s.atendente, no(NoLista, s.c.lista), `{}`, []string{"Alfa", "Bravo"}},
+		{"pasta junta as listas dela", s.atendente, no(NoPasta, s.pasta), `{}`, []string{"Delta"}},
+		{"espaço junta as listas e as das pastas", s.atendente, no(NoEspaco, s.c.espaco), `{}`, []string{"Alfa", "Bravo", "Delta"}},
 	}
 	for _, k := range casos {
 		if got := s.nomes(t, k.quem, k.dono, k.cfg); !slices.Equal(got, k.quer) {
 			t.Errorf("%s: %v, quero %v", k.nome, got, k.quer)
 		}
 	}
-	for _, d := range []DonoVisualizacao{no(noLista, s.listaB), no(noLista, s.listaPriv), no(noEspaco, s.privEspaco)} {
+	for _, d := range []DonoVisualizacao{no(NoLista, s.listaB), no(NoLista, s.listaPriv), no(NoEspaco, s.privEspaco)} {
 		if _, err := s.consultar(t, s.atendente, d, `{}`, nil, 1); !errors.Is(err, ErrNoNaoEncontrado) {
 			t.Errorf("dono %v: %v, quero 404", d, err)
 		}
 	}
-	if _, err := s.consultar(t, s.atendente, DonoVisualizacao{Tipo: noLista}, `{}`, nil, 1); !ehRegra(err, 422) {
+	if _, err := s.consultar(t, s.atendente, DonoVisualizacao{Tipo: NoLista}, `{}`, nil, 1); !ehRegra(err, 422) {
 		t.Errorf("lista sem id: %v, quero 422", err)
 	}
 }

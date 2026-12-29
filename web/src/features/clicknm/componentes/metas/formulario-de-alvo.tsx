@@ -1,14 +1,10 @@
 import { useState, type FormEvent } from "react";
 
+import { lerNumeroDigitado } from "@/ui/numero";
+
 import { useCriarAlvo, useEditarAlvo } from "../../api/alvos-de-metas";
 import type { AlvoDaMeta, TipoDoAlvo } from "../../api/metas";
-import {
-  ROTULO_DO_TIPO_DO_ALVO,
-  TIPOS_DO_ALVO,
-  erroDosCampos,
-  lerNumero,
-  paraTexto,
-} from "../../metas";
+import { ROTULO_DO_TIPO_DO_ALVO, TIPOS_DO_ALVO, erroDosCampos, paraTexto } from "../../metas";
 import { ErroPerto } from "../erro-perto";
 import {
   CamposDeTarefas,
@@ -45,8 +41,8 @@ function camposDoTipo(tipo: TipoDoAlvo, v: ValoresDoAlvo) {
   if (tipo === "tarefas") {
     return v.modo === "lista" ? { listaId: v.listaId } : { tarefaIds: v.tarefaIds };
   }
-  const inicio = lerNumero(v.inicio);
-  const alvo = lerNumero(v.alvo);
+  const inicio = lerNumeroDigitado(v.inicio);
+  const alvo = lerNumeroDigitado(v.alvo);
   return {
     ...(inicio === undefined ? {} : { inicio }),
     ...(alvo === undefined ? {} : { alvo }),
@@ -57,7 +53,7 @@ function camposDoTipo(tipo: TipoDoAlvo, v: ValoresDoAlvo) {
 function prontoParaGravar(tipo: TipoDoAlvo, v: ValoresDoAlvo) {
   if (v.nome.trim() === "") return false;
   if (tipo === "tarefas") return v.modo === "lista" ? v.listaId !== "" : v.tarefaIds.length > 0;
-  if (tipo === "numero" || tipo === "moeda") return lerNumero(v.alvo) !== undefined;
+  if (tipo === "numero" || tipo === "moeda") return lerNumeroDigitado(v.alvo) !== undefined;
   return true;
 }
 

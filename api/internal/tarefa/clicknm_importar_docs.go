@@ -153,7 +153,7 @@ func (e *execucao) guardarPaginas(ctx context.Context, d clickup.Doc, paginas []
 	if err != nil {
 		return err
 	}
-	removerArquivos(ctx, e.arquivos, e.tenant, velhas)
+	RemoverArquivos(ctx, e.arquivos, e.tenant, velhas)
 	return nil
 }
 
@@ -243,5 +243,5 @@ func (e *execucao) memorizarPaginas(ctx context.Context, d clickup.Doc, mudadas 
 // nomeDaPaginaDoc é o nome original "<Doc> · <página>.md", sem barra (que o nome de anexo cortaria).
 func nomeDaPaginaDoc(doc, pagina string) string {
 	nome := strings.ReplaceAll(strings.TrimSpace(doc)+" · "+strings.TrimSpace(pagina), "/", "-")
-	return nomeDoAnexo(strings.TrimSuffix(nome, ".md") + ".md")
+	return NomeDoAnexo(strings.TrimSuffix(nome, ".md") + ".md")
 }

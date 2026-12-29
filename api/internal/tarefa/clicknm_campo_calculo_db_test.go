@@ -34,11 +34,11 @@ func TestFichaCalculaFormulaProgressoEVotacao(t *testing.T) {
 	d, ctx := equipeDoPool(pool), t.Context()
 	q := db.New(pool)
 	tarefa := tarefaNaEntrada(t, pool, c, Nova{})
-	horas := campoDoEspaco(t, pool, c, "Horas", tipoCampoNumero, `{}`, false)
-	pessoas := campoDoEspaco(t, pool, c, "Pessoas", tipoCampoAvaliacao, `{}`, false)
-	media := campoDoEspaco(t, pool, c, "Média", tipoCampoFormula, `{"expressao":"{`+horas.String()+`} / {`+pessoas.String()+`}"}`, false)
-	progresso := campoDoEspaco(t, pool, c, "Andamento", tipoCampoProgresso, `{"modo":"checklist"}`, false)
-	votacao := campoDoEspaco(t, pool, c, "Prioridade do time", tipoCampoVotacao, `{}`, false)
+	horas := campoDoEspaco(t, pool, c, "Horas", TipoCampoNumero, `{}`, false)
+	pessoas := campoDoEspaco(t, pool, c, "Pessoas", TipoCampoAvaliacao, `{}`, false)
+	media := campoDoEspaco(t, pool, c, "Média", TipoCampoFormula, `{"expressao":"{`+horas.String()+`} / {`+pessoas.String()+`}"}`, false)
+	progresso := campoDoEspaco(t, pool, c, "Andamento", TipoCampoProgresso, `{"modo":"checklist"}`, false)
+	votacao := campoDoEspaco(t, pool, c, "Prioridade do time", TipoCampoVotacao, `{}`, false)
 	arv := novaArvoreCampos(t, q, c.escritorio)
 	foraDeVigor := novoCampo(t, q, c.escritorio, "De outra lista", db.CriarCampoParams{ListaID: arv.lista1}).ID
 	gravarValor(t, q, c.escritorio, tarefa, foraDeVigor, `"guardado"`)
@@ -125,10 +125,10 @@ func TestCriarTarefaComCampoObrigatorio(t *testing.T) {
 	c := novoClickNM(t, pool)
 	d, ctx := equipeDoPool(pool), t.Context()
 	q := db.New(pool)
-	obrigatorio := campoDoEspaco(t, pool, c, "Processo", tipoCampoTexto, `{}`, true)
-	opcional := campoDoEspaco(t, pool, c, "Valor", tipoCampoNumero, `{}`, false)
-	campoDe := func(id pgtype.UUID, valor string) valorNovo { return valorNovo{CampoID: id, Valor: []byte(valor)} }
-	nova := func(vs ...valorNovo) Nova {
+	obrigatorio := campoDoEspaco(t, pool, c, "Processo", TipoCampoTexto, `{}`, true)
+	opcional := campoDoEspaco(t, pool, c, "Valor", TipoCampoNumero, `{}`, false)
+	campoDe := func(id pgtype.UUID, valor string) ValorNovo { return ValorNovo{CampoID: id, Valor: []byte(valor)} }
+	nova := func(vs ...ValorNovo) Nova {
 		return Nova{Descricao: "Protocolar", Prioridade: "media", NovaClickNM: NovaClickNM{ListaID: c.lista, Campos: vs}}
 	}
 	faltam := func(err error) []string {
@@ -174,13 +174,13 @@ func TestObrigatorioSoNoClickNMSemArquivosESubtarefaComCampos(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
 	d, ctx := equipeDoPool(pool), t.Context()
-	obrigatorio := campoDoEspaco(t, pool, c, "Processo", tipoCampoTexto, `{}`, true)
-	campoDoEspaco(t, pool, c, "Peças", tipoCampoArquivos, `{}`, true)
+	obrigatorio := campoDoEspaco(t, pool, c, "Processo", TipoCampoTexto, `{}`, true)
+	campoDoEspaco(t, pool, c, "Peças", TipoCampoArquivos, `{}`, true)
 	pela045, err := Criar(ctx, pool, d, c.quem(), Nova{Descricao: "Ligar", Prioridade: "media"})
 	if err != nil || pela045.ListaID != c.lista.String() {
 		t.Fatalf("tarefa sem lista explícita foi cobrada ou fora da Entrada: %+v %v", pela045.ListaID, err)
 	}
-	pai := tarefaNaEntrada(t, pool, c, Nova{NovaClickNM: NovaClickNM{Campos: []valorNovo{{CampoID: obrigatorio, Valor: []byte(`"0001"`)}}}})
+	pai := tarefaNaEntrada(t, pool, c, Nova{NovaClickNM: NovaClickNM{Campos: []ValorNovo{{CampoID: obrigatorio, Valor: []byte(`"0001"`)}}}})
 	sem, st, titulo := corpoSubtarefa{Descricao: "Subpasso"}.nova(pai.String())
 	if titulo != "" {
 		t.Fatalf("corpo da subtarefa: %d %s", st, titulo)

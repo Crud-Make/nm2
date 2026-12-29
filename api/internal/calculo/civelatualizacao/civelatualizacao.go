@@ -13,7 +13,7 @@ import (
 // Identificação do tipo no catálogo (spec 094, cenário 2).
 const (
 	tipoCalculo  = "civel_atualizacao"
-	versaoRegras = "2026-12-20"
+	versaoRegras = "2026-12-28"
 )
 
 type calculadora struct{}
@@ -52,7 +52,7 @@ func (calculadora) Calcular(ctx context.Context, e motor.Entrada, l motor.Leitor
 	if err != nil {
 		return motor.Resultado{}, fmt.Errorf("atualizar parcelas: %w", err)
 	}
-	enc, err := calcularEncargos(p, tab, subtotal)
+	enc, err := calcularEncargos(p, tab, subtotal, c.abatidos)
 	if err != nil {
 		return motor.Resultado{}, err
 	}

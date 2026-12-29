@@ -1,7 +1,7 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useAtividade, type Filtro, type ItemAtividade } from "../../api/atividade";
 import { useEu } from "../../api/comentarios";
@@ -104,8 +104,8 @@ function Lista({
   const eu = useEu();
   const nomes = useNomes(listaId);
   if (q.isPending || eu.isPending) return <Esqueletos />;
-  if (q.isError || eu.isError) {
-    const tentar = () => void (q.isError ? q.refetch() : eu.refetch());
+  if (q.isLoadingError || eu.isLoadingError) {
+    const tentar = () => void (q.isLoadingError ? q.refetch() : eu.refetch());
     return (
       <EstadoErro mensagem="Não foi possível carregar a atividade da tarefa." aoTentar={tentar} />
     );
@@ -115,6 +115,7 @@ function Lista({
     return <p className="py-3 text-sm text-muted-foreground">{VAZIO[filtro]}</p>;
   return (
     <div className="flex flex-col">
+      <AvisoDeFalha consulta={q} />
       <ul aria-label="Atividade" className="flex flex-col divide-y">
         {itens.map((item) => (
           <li key={item.comentario?.id ?? item.historico?.id ?? item.em}>

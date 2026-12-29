@@ -12,9 +12,9 @@ import (
 
 // Tipos de nó dono de status (o donoTipo do ConjuntoStatus).
 const (
-	noEspaco = "espaco"
-	noPasta  = "pasta"
-	noLista  = "lista"
+	NoEspaco = "espaco"
+	NoPasta  = "pasta"
+	NoLista  = "lista"
 )
 
 // noStatus é o espaço, pasta ou lista e de quem são os status que valem nele.
@@ -29,40 +29,40 @@ type noStatus struct {
 	herdeiras db.ListasHerdeirasParams
 }
 
-// carregarNo lê o nó com a regra do espaço privado (espacoVisivel, pastaVisivel, listaVisivel) e diz de quem são os
+// CarregarNo lê o nó com a regra do espaço privado (espacoVisivel, pastaVisivel, listaVisivel) e diz de quem são os
 // status dele; o que a pessoa não vê é ErrNoNaoEncontrado.
-func carregarNo(ctx context.Context, q *db.Queries, quem sessao.Identidade, tipo string, id pgtype.UUID) (noStatus, error) {
+func CarregarNo(ctx context.Context, q *db.Queries, quem sessao.Identidade, tipo string, id pgtype.UUID) (noStatus, error) {
 	t := quem.TenantID
 	switch tipo {
-	case noEspaco:
+	case NoEspaco:
 		e, err := espacoVisivel(ctx, q, quem, id)
-		return noStatus{tipo: tipo, id: e.ID, espacoID: e.ID, proprios: true, donoTipo: noEspaco, donoID: e.ID,
+		return noStatus{tipo: tipo, id: e.ID, espacoID: e.ID, proprios: true, donoTipo: NoEspaco, donoID: e.ID,
 			herdeiras: db.ListasHerdeirasParams{TenantID: t, EspacoID: e.ID}}, err
-	case noPasta:
+	case NoPasta:
 		p, err := pastaVisivel(ctx, q, quem, id)
-		n := noStatus{tipo: tipo, id: p.ID, espacoID: p.EspacoID, proprios: p.StatusProprios, donoTipo: noEspaco,
+		n := noStatus{tipo: tipo, id: p.ID, espacoID: p.EspacoID, proprios: p.StatusProprios, donoTipo: NoEspaco,
 			donoID: p.EspacoID, paiID: p.EspacoID, herdeiras: db.ListasHerdeirasParams{TenantID: t, PastaID: p.ID}}
 		if p.StatusProprios {
-			n.donoTipo, n.donoID = noPasta, p.ID
+			n.donoTipo, n.donoID = NoPasta, p.ID
 		}
 		return n, err
 	default:
-		l, err := listaVisivel(ctx, q, quem, id)
+		l, err := ListaVisivel(ctx, q, quem, id)
 		return noDaLista(t, l), err
 	}
 }
 
 func noDaLista(tenant pgtype.UUID, l db.BuscarListaRow) noStatus {
-	n := noStatus{tipo: noLista, id: l.ID, espacoID: l.EspacoID, proprios: l.StatusProprios, donoTipo: noEspaco,
+	n := noStatus{tipo: NoLista, id: l.ID, espacoID: l.EspacoID, proprios: l.StatusProprios, donoTipo: NoEspaco,
 		donoID: l.EspacoID, paiID: l.EspacoID, herdeiras: db.ListasHerdeirasParams{TenantID: tenant, ListaID: l.ID}}
 	if l.PastaPropria {
 		n.paiID = l.PastaID
 	}
 	switch {
 	case l.StatusProprios:
-		n.donoTipo, n.donoID = noLista, l.ID
+		n.donoTipo, n.donoID = NoLista, l.ID
 	case l.PastaPropria:
-		n.donoTipo, n.donoID = noPasta, l.PastaID
+		n.donoTipo, n.donoID = NoPasta, l.PastaID
 	}
 	return n
 }
@@ -106,7 +106,7 @@ func statusDe(rows []db.StatusDoDonoRow) []StatusLista {
 // VerStatus devolve os status em vigor no nó e de quem são.
 func VerStatus(ctx context.Context, b Banco, quem sessao.Identidade, tipo string, id pgtype.UUID) (ConjuntoStatus, error) {
 	q := db.New(b)
-	n, err := carregarNo(ctx, q, quem, tipo, id)
+	n, err := CarregarNo(ctx, q, quem, tipo, id)
 	if err != nil {
 		return ConjuntoStatus{}, err
 	}

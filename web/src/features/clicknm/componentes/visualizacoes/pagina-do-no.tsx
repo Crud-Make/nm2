@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import {
   useVisualizacoes,
@@ -83,7 +83,7 @@ function Conteudo(p: Props & { consulta: ReturnType<typeof useVisualizacoes> }) 
       </Carregando>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não foi possível carregar as visualizações."
@@ -96,6 +96,7 @@ function Conteudo(p: Props & { consulta: ReturnType<typeof useVisualizacoes> }) 
   const deMinhas = p.recorte === "minhas";
   return (
     <>
+      <AvisoDeFalha consulta={consulta} />
       <BarraDeVisualizacoes
         dono={p.dono}
         itens={itens}

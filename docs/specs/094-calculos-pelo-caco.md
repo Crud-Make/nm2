@@ -36,7 +36,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
 
 ## Regras gerais (valem para todo tipo)
 
-1. **Número só do motor.** Todo valor, data e percentual sai de um motor em Go com aritmética exata (`big.Rat`, como em `calculo/correcao.go`), com teste de tabela. O Caco nunca calcula, nunca arredonda e nunca escreve um número que o motor não devolveu.
+1. **Número só do motor.** Todo valor, data e percentual sai de um motor em Go com aritmética exata (`big.Rat`), com teste de tabela. O Caco nunca calcula, nunca arredonda e nunca escreve um número que o motor não devolveu.
    - O que o Caco faz: transforma as observações em opções do formulário (item 9), chama o motor e explica o resultado.
 2. **Regra datada.** Cada regra de índice, juros, percentual ou prazo é uma linha de tabela com vigência (de, até) e fonte (lei, artigo, URL).
    - O motor escolhe a linha pela data do fato, da competência ou do vencimento, conforme a área.
@@ -97,15 +97,15 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - de set./2025 em diante, INPC sobre o saldo e taxa legal-INPC somada sobre o principal corrigido.
     São as regras R1–R9 de [previdenciario.md §1.3](094-calculos/previdenciario.md).
 11. **Dado** o exemplo oficial do Manual 2026 (item 4.2.1, Nota 6, exemplo 1), **quando** o motor roda com as séries das condenações gerais (IPCA-E/IPCA-15 e taxa legal-IPCA-15), **então** o total é R$ 5.218,28, com diferença de no máximo R$ 0,01 pelo truncamento. Com a conta em jun./2022, o total é R$ 3.484,95. São os dois testes de regressão obrigatórios.
-12. **Dado** um benefício com DIB no meio do ano, **quando** chega o primeiro janeiro, **então** o reajuste é o proporcional da tabela da Portaria Interministerial daquele ano. O piso é o salário mínimo **do mês** (pega fev./2020 e maio/2023) e o teto é o da portaria.
-13. **Dado** valores já recebidos, **quando** lançados por competência, **então** a diferença é `max(devido − recebido, 0)` mês a mês (Tema 1.207 do STJ). Só a diferença é corrigida.
+12. **Dado** um benefício com DIB no meio do ano, **quando** chega o primeiro janeiro, **então** o reajuste é o proporcional da tabela da Portaria Interministerial daquele ano. O piso é o salário mínimo **do mês** (pega fev./2020 e maio/2023) e o teto é o da portaria. Com a opção "pode ser menor que o salário mínimo" (auxílio-acidente), o piso não entra (28/12/2026).
+13. **Dado** valores já recebidos, **quando** lançados por competência, **então** a diferença é `max(devido − recebido, 0)` mês a mês (Tema 1.207 do STJ). Só a diferença é corrigida. O 13º já pago é lançado por ano e sai do 13º daquele ano; sem lançar nada, o resultado avisa que ele não foi abatido (28/12/2026).
 14. **Dado** BPC/LOAS (`natureza = assistencial`), **quando** calculado, **então** não há 13º e a série passa a ser a das condenações gerais: IPCA-E, SELIC e IPCA-15 + taxa legal.
 15. **Saídas:**
     - prescritas à parte (Súmula 85);
     - base de honorários até a sentença ou o acórdão (Súmula 111);
     - total, comparado ao teto da RPV (60 SM do mês da conta);
     - opção de renúncia ao excedente.
-16. **Migração:** o endpoint de hoje (`calcularAtrasadosPrevidenciarios`) e a ferramenta `calcular_atrasados_previdenciarios` passam a usar o motor novo, com o mesmo formato de resposta e os campos novos opcionais. A diferença de resultado em relação ao motor antigo vai na nota do PR, com três casos de exemplo.
+16. **Migração (refeita em 28/12/2026):** a tela anterior dos atrasados, a rota `POST /v1/calculos/atrasados-previdenciarios` e a ferramenta `calcular_atrasados_previdenciarios` saíram: ainda faziam a conta aposentada por esta spec. Os atrasados saem só do tipo `previdenciario_atrasados` (na tela e no Caco, por `fazer_calculo`). O que só a tela anterior tinha, preencher a DIB e a RMI a partir do documento do INSS, passou para a tela nova. Cálculo já gravado abre como foi feito; "Refazer" usa as regras de hoje.
 
 ### Alimentos (`alimentos_atrasados`)
 
@@ -132,7 +132,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
 24. **Encargos:**
     - pagamentos parciais abatidos na data, juros primeiro;
     - honorários sobre o subtotal;
-    - multa e honorários do art. 523 só com a data da intimação e o prazo escoado (15 dias úteis).
+    - multa e honorários do art. 523 só com a data da intimação e o prazo escoado (15 dias úteis); só o pagamento feito no prazo reduz a base (§2º).
 
 ### Trabalhista (`trabalhista_rescisao_e_verbas`)
 
@@ -149,7 +149,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - do ajuizamento até 29/08/2024: só a SELIC;
     - a partir de 30/08/2024: IPCA + taxa legal.
     O índice da fase anterior ao ajuizamento depois de 30/08/2024 é escolha com três opções (trabalhista.md §5.2).
-27. **DSR sobre horas extras:** reflete nas demais verbas só para as horas a partir de 20/03/2023 (OJ 394, nova redação). Ajuizamento depois de 2 anos do fim do contrato (com o aviso projetado) gera alerta de prescrição bienal, sem bloquear. Parcelas anteriores a 5 anos do ajuizamento saem como prescritas.
+27. **DSR sobre horas extras:** reflete nas demais verbas só para as horas a partir de 20/03/2023 (OJ 394, nova redação). Ajuizamento depois de 2 anos do fim do contrato (com o aviso projetado) gera alerta de prescrição bienal, sem bloquear. Parcelas anteriores a 5 anos do ajuizamento saem como prescritas; as férias contam do fim do período concessivo ou, se acabou antes, do contrato (CLT art. 149).
 28. **INSS e IRRF:**
     - INSS do empregado mês a mês, pela tabela progressiva da competência;
     - IRRF pelo RRA (art. 12-A), sem juros na base (OJ 400);
@@ -163,7 +163,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - 2ª progressão: 12/06/2030;
     - livramento: 24/06/2029;
     - término: 10/09/2035;
-    - com falta grave em 01/03/2028, nova data: 16/01/2030.
+    - com falta grave em 01/03/2028, nova data: 16/01/2030; a remição posterior à falta adianta essa data dia a dia (LEP art. 128).
     O Modo A só vira padrão depois que o método do SEEU for conferido na fonte (regra geral 6). Até lá o padrão é o Modo B (calendário, CP arts. 10 e 11), e o Modo A sai como conferência.
 31. **Percentual de progressão:** por condenação, na tabela datada de criminal.md §2.2. O motor testa cada versão vigente entre a data do fato e hoje e aplica, **inteira**, a mais benéfica (Tema 1.354; sem combinar trechos de leis diferentes). Na execução unificada, soma `floor(pct × pena)` por condenação.
 32. **Lei 15.402/2026** (versão V4: caput de 1/6 e incisos I a III):
@@ -174,7 +174,7 @@ A conta errada vira valor errado no processo. O advogado assina a planilha e o j
     - livramento vedado quando a tabela vedar (hediondo com morte, feminicídio de primário, comando de organização criminosa ultraviolenta, crimes do art. 2º da Lei 15.358);
     - término limitado a 40 anos de cumprimento (30 para fatos anteriores a 23/01/2020);
     - os benefícios são calculados sobre a pena total (Súmula 715).
-34. **Prescrição:** o exemplo do furto de criminal.md §8 dá prescrição retroativa consumada em 09/03/2024. A redução à metade não vale para crime com violência sexual contra a mulher com fato a partir de 04/07/2025 (Lei 15.160/2025).
+34. **Prescrição:** o exemplo do furto de criminal.md §8 dá prescrição retroativa consumada em 09/03/2024. A redução à metade não vale para crime com violência sexual contra a mulher com fato a partir de 04/07/2025 (Lei 15.160/2025). Crime sexual contra criança ou adolescente com fato desde 18/05/2012 (Lei 12.650/2012), e outro crime com violência com fato desde 09/07/2022 (Lei 14.344/2022), contam dos 18 anos da vítima, salvo ação já proposta (CP art. 111, V).
 
 ### Arquivos (PDF, Word, Excel)
 
@@ -258,7 +258,7 @@ Todas com `x-auth: sessao`, `x-tenant: sessao`, `x-papel: atendente` e `x-extern
 | `exportarCalculo` | `GET /v1/calculos/{id}/arquivo?formato=pdf\|docx\|xlsx` | 20/min, 60 s | não (o Caco anexa ou entrega o link) |
 | `anexarCalculoAoProcesso` | `POST /v1/calculos/{id}/anexar` (`formato`), com `Idempotency-Key` | 20/min, 60 s | `anexar_calculo_ao_processo`, **com-aprovacao** (a pessoa confirma antes de ir para a pasta) |
 
-- `calcularAtrasadosPrevidenciarios` continua igual por fora, com o motor novo por dentro (cenário 16).
+- `calcularAtrasadosPrevidenciarios` saiu do contrato em 28/12/2026 (cenário 16).
 - Erros:
   - 422 com `campo` e `motivo` para formulário inválido;
   - 422 com `serie` e `mes` para índice que falta;

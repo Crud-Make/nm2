@@ -130,6 +130,44 @@ describe("partes da ficha", () => {
     });
   });
 
+  it("a descrição escrita continua lá depois de ir a Atividade e voltar", async () => {
+    montar(ficha(), [
+      http.get("*/v1/clicknm/tarefas/:id/comentarios", () =>
+        HttpResponse.json({ itens: [], temMais: false }),
+      ),
+      http.get("*/v1/clicknm/tarefas/:id/historico", () =>
+        HttpResponse.json({ itens: [], temMais: false }),
+      ),
+    ]);
+    fireEvent.change(await screen.findByRole("textbox", { name: /Texto do bloco/ }), {
+      target: { value: "Pedido de liminar" },
+    });
+    fireEvent.click(screen.getByRole("tab", { name: "Atividade" }));
+    fireEvent.click(screen.getByRole("tab", { name: "Detalhes" }));
+    expect(await screen.findByDisplayValue("Pedido de liminar")).toBeTruthy();
+  });
+
+  it("a descrição que outra pessoa mudou não é apagada: pergunta antes de gravar por cima", async () => {
+    const { corpos, handler } = gravando("patch", "*/v1/tarefas/:id");
+    const dados = ficha();
+    montar(dados, [handler]);
+    fireEvent.change(await screen.findByRole("textbox", { name: /Texto do bloco/ }), {
+      target: { value: "O meu texto" },
+    });
+    const doColega = {
+      id: crypto.randomUUID(),
+      tipo: "paragrafo" as const,
+      texto: "Texto do colega",
+    };
+    dados.descricaoRica = { blocos: [doColega] };
+    fireEvent.click(screen.getByRole("button", { name: "Gravar descrição" }));
+    expect(await screen.findByText(/Outra pessoa mudou esta descrição/)).toBeTruthy();
+    expect(corpos).toHaveLength(0);
+    expect(screen.getByDisplayValue("O meu texto")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Descartar a minha e ver a nova" }));
+    expect(await screen.findByDisplayValue("Texto do colega")).toBeTruthy();
+  });
+
   it("cria subtarefa e abre a que já existe", async () => {
     const { corpos, handler } = gravando("post", "*/v1/tarefas");
     const { aoAbrirTarefa } = montar(

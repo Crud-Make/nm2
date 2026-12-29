@@ -122,7 +122,7 @@ func TestCardMetasTiraAPrivadaSemErroNaOrdemPedida(t *testing.T) {
 func TestPainelUmaDiscussaoEAltura(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
-	dono := DonoVisualizacao{Tipo: noLista, ID: c.lista.String()}
+	dono := DonoVisualizacao{Tipo: NoLista, ID: c.lista.String()}
 	salvar := func(cards string) (Visualizacao, error) {
 		var cfg ConfigVisualizacao
 		if err := json.Unmarshal([]byte(`{"cards":[`+cards+`]}`), &cfg); err != nil {

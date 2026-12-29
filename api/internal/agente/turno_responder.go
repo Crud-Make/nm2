@@ -16,7 +16,7 @@ import (
 
 // responder passa o texto pelos vetos e envia com a chave <turno>:<n> (cenários 10, 11 e 19).
 func (t *Turno) responder(ctx context.Context, e *execucao, texto string) (ia.Resultado, error) {
-	if e.enviadas >= maxEnvios {
+	if e.envios() >= maxEnvios {
 		return recusa("Já foram 3 mensagens neste turno; espere o cliente responder."), nil
 	}
 	if e.enviadas == 0 && !e.ensaio {
@@ -70,10 +70,13 @@ func (t *Turno) conferirVelha(ctx context.Context, e *execucao) error {
 
 func (t *Turno) enviar(ctx context.Context, e *execucao, texto string) (ia.Resultado, error) {
 	item, err := t.Conversas.EnviarDoAgente(ctx, conversa.PedidoDoAgente{
-		Tenant: e.tenant, Conversa: e.conv, Chave: chaveDoTurno(e.turno, strconv.Itoa(e.enviadas)), Texto: texto,
+		Tenant: e.tenant, Conversa: e.conv, Chave: chaveDoTurno(e.turno, strconv.Itoa(e.envios())), Texto: texto,
 	})
 	var longo *conversa.TextoLongoError
 	switch {
+	case errors.Is(err, conversa.ErrEquipeNoCelular):
+		e.encerrar(resultadoFiltrado, fimCelular)
+		return recusa("A equipe está falando com o cliente pelo celular."), nil
 	case errors.Is(err, conversa.ErrNaoEstaComIA) || errors.Is(err, contato.ErrBloqueado):
 		e.encerrar(resultadoFiltrado, fimForaDaIA)
 		return recusa("A conversa não está mais com você."), nil
@@ -84,10 +87,11 @@ func (t *Turno) enviar(ctx context.Context, e *execucao, texto string) (ia.Resul
 	case err != nil:
 		return ia.Resultado{}, fmt.Errorf("enviar do agente: %w", err)
 	}
-	e.registrarSaida(texto)
 	if item.Status == "falhou" {
+		e.recusadas++
 		return recusa("O canal recusou a mensagem."), nil
 	}
+	e.registrarSaida(texto)
 	return ok("Mensagem enviada."), nil
 }
 

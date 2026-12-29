@@ -21,7 +21,7 @@ var camposComRef = map[string]bool{campoEsperaPor: true, campoBloqueia: true, ca
 
 // mascararRefs troca a tarefa ou lista invisível no histórico da página (também no campo de relação), numa query só.
 func mascararRefs(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.AtividadeDaTarefaRow) error {
-	if podeVerPrivado(quem.Papel) {
+	if PodeVerPrivado(quem.Papel) {
 		return nil
 	}
 	relacoes, err := camposDeRelacao(ctx, b, quem.TenantID, ls)
@@ -52,7 +52,7 @@ func camposDeRelacao(ctx context.Context, b Banco, tenant pgtype.UUID, ls []db.A
 	var ids []pgtype.UUID
 	for _, l := range ls {
 		var id pgtype.UUID
-		if s, ok := strings.CutPrefix(l.Campo.String, prefixoCampo); ok && id.Scan(s) == nil {
+		if s, ok := strings.CutPrefix(l.Campo.String, PrefixoCampo); ok && id.Scan(s) == nil {
 			ids = append(ids, id)
 		}
 	}
@@ -65,7 +65,7 @@ func camposDeRelacao(ctx context.Context, b Banco, tenant pgtype.UUID, ls []db.A
 		return nil, fmt.Errorf("campos de relação: %w", err)
 	}
 	for _, id := range rs {
-		relacoes[prefixoCampo+id.String()] = true
+		relacoes[PrefixoCampo+id.String()] = true
 	}
 	return relacoes, nil
 }

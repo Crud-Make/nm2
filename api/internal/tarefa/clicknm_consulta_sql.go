@@ -44,7 +44,7 @@ type montador struct {
 }
 
 func novoMontador(quem sessao.Identidade) *montador {
-	return &montador{args: []any{quem.TenantID, podeVerPrivado(quem.Papel), quem.UsuarioID}, eu: quem.UsuarioID.String()}
+	return &montador{args: []any{quem.TenantID, PodeVerPrivado(quem.Papel), quem.UsuarioID}, eu: quem.UsuarioID.String()}
 }
 
 // semPrivado tira da base fixa todo espaço privado; o "eu" dos filtros continua sendo quem pediu.
@@ -68,11 +68,11 @@ func (m *montador) base(a string, fechadas bool) string {
 // doDono restringe às listas do nó: a lista, as listas da pasta ou as do espaço (com as das pastas dele).
 func (m *montador) doDono(n noConsulta) string {
 	switch n.tipo {
-	case noLista:
+	case NoLista:
 		return " AND t.lista_id = " + m.param(n.id)
-	case noPasta:
+	case NoPasta:
 		return " AND t.lista_id IN (SELECT dl.id FROM listas dl WHERE dl.tenant_id = $1 AND dl.pasta_id = " + m.param(n.id) + ")"
-	case noEspaco:
+	case NoEspaco:
 		return " AND t.lista_id IN (SELECT dl.id FROM listas dl WHERE dl.tenant_id = $1 AND dl.espaco_id = " + m.param(n.id) + ")"
 	}
 	return ""
@@ -134,7 +134,7 @@ func (m *montador) ordenacao(os []OrdenacaoVisualizacao) (string, error) {
 		}
 		dir, ok := direcoesSQL[o.Direcao]
 		if !ok {
-			return "", erroConfig(fmt.Sprintf("ordenarPor[%d].direcao", i), tituloConfigInvalida)
+			return "", ErroConfig(fmt.Sprintf("ordenarPor[%d].direcao", i), tituloConfigInvalida)
 		}
 		partes = append(partes, expr+" "+dir+" NULLS LAST")
 	}
@@ -157,9 +157,9 @@ func (m *montador) chaveDeOrdem(o OrdenacaoVisualizacao, caminho string) (string
 	}
 	expr, ok := exprDoValor(o.TipoCampo)
 	if o.Campo != "campo" || !ok {
-		return "", erroConfig(caminho+".campo", tituloConfigInvalida)
+		return "", ErroConfig(caminho+".campo", tituloConfigInvalida)
 	}
-	if o.TipoCampo == tipoCampoCaixa {
+	if o.TipoCampo == TipoCampoCaixa {
 		expr = "(v.valor = 'true'::jsonb)"
 	}
 	return "(SELECT " + expr + " FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id AND v.tarefa_id = t.id" +

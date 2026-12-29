@@ -2,7 +2,7 @@
 191-252-221-161.sslip.io {
 	encode zstd gzip
 
-	@api path /v1/* /version /healthz /readyz /webhooks/*
+	@api path /v1/* /version /healthz /readyz /webhooks/* /entrada/*
 	handle @api {
 		# duas cores (decisão 030): manda para a que responde o /readyz; na troca segura o pedido até 10 s
 		reverse_proxy 127.0.0.1:8080 127.0.0.1:8082 {

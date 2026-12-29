@@ -32,6 +32,7 @@ type conta struct {
 	abertos   map[int][]aberto
 	linhas    map[int][]trecho
 	excedente *big.Rat
+	abatidos  []lancamento // o que cada pagamento quitou do débito
 }
 
 func novaConta(p pedido, tab *civel.Tabela) *conta {
@@ -52,13 +53,14 @@ func (c *conta) pagar(pg lancamento) error {
 	resto := new(big.Rat).Set(pg.valor)
 	for _, x := range c.ordem {
 		if resto.Sign() == 0 {
-			return nil
+			break
 		}
 		if err := c.pagarParcela(x, pg.data, resto); err != nil {
 			return fmt.Errorf("pagamento de %s: %w", dataBR(pg.data), err)
 		}
 	}
 	c.excedente.Add(c.excedente, resto)
+	c.abatidos = append(c.abatidos, lancamento{data: pg.data, valor: menos(pg.valor, resto)})
 	return nil
 }
 

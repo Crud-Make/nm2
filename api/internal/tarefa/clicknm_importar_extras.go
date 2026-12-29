@@ -22,7 +22,7 @@ import (
 func (l *loteTarefas) gravarValores(ctx context.Context, tx pgx.Tx, tarefa pgtype.UUID, t clickup.Tarefa) error {
 	for _, cf := range t.Campos {
 		c, ok := l.campos[cf.ID]
-		if !ok || c.Tipo == tipoCampoRelacao || c.Tipo == tipoCampoArquivos {
+		if !ok || c.Tipo == TipoCampoRelacao || c.Tipo == TipoCampoArquivos {
 			continue
 		}
 		if err := l.e.gravarValorImportado(ctx, tx, tarefa, t.ID, cf, c, l.ids); err != nil {
@@ -34,7 +34,7 @@ func (l *loteTarefas) gravarValores(ctx context.Context, tx pgx.Tx, tarefa pgtyp
 
 // gravarValorImportado converte, confere e grava o valor com a linha de histórico "campo:<id>" (fonte sistema).
 func (e *execucao) gravarValorImportado(ctx context.Context, tx pgx.Tx, tarefa pgtype.UUID, externo string, cf clickup.Campo, c CampoPersonalizado, ids idsImportados) error {
-	if calculado(c) {
+	if Calculado(c) {
 		return nil
 	}
 	falha := falhaImportacao{Tipo: "valor", IDExterno: externo + "/" + cf.ID, Nome: c.Nome, Motivo: tituloValorCampo}
@@ -62,8 +62,8 @@ func (e *execucao) gravarValorImportado(ctx context.Context, tx pgx.Tx, tarefa p
 	if _, err := q.GravarValorCampo(ctx, db.GravarValorCampoParams{TenantID: e.tenant, TarefaID: tarefa, CampoID: campo, Valor: novo}); err != nil {
 		return fmt.Errorf("gravar valor importado: %w", err)
 	}
-	m := Mudanca{Campo: prefixoCampo + c.ID, Antes: bruto(atual), Depois: bruto(novo)}
-	return gravarHistorico(ctx, tx, e.tenant, tarefa, pgtype.UUID{}, FonteSistema, m)
+	m := Mudanca{Campo: PrefixoCampo + c.ID, Antes: bruto(atual), Depois: bruto(novo)}
+	return GravarHistorico(ctx, tx, e.tenant, tarefa, pgtype.UUID{}, FonteSistema, m)
 }
 
 // gravarChecklists importa os checklists na ordem do ClickUp, até 50 por tarefa.
@@ -158,6 +158,6 @@ func textoCabido(s string, maximo int, padrao string) string {
 	if s == "" {
 		return padrao
 	}
-	s, _ = cortarRunas(s, maximo)
+	s, _ = CortarRunas(s, maximo)
 	return s
 }

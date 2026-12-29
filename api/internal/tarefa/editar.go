@@ -15,25 +15,25 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// opcional separa campo ausente (fica como está) de null (limpa) no PATCH.
-type opcional struct {
-	presente bool
-	valor    *string
+// Opcional separa campo ausente (fica como está) de null (limpa) no PATCH.
+type Opcional struct {
+	Presente bool
+	Valor    *string
 }
 
-func (o *opcional) UnmarshalJSON(b []byte) error {
-	o.presente = true
+func (o *Opcional) UnmarshalJSON(b []byte) error {
+	o.Presente = true
 	if bytes.Equal(b, []byte("null")) {
 		return nil
 	}
-	return json.Unmarshal(b, &o.valor)
+	return json.Unmarshal(b, &o.Valor)
 }
 
 type corpoEditar struct {
 	Descricao     *string  `json:"descricao"`
-	ResponsavelID opcional `json:"responsavelId"`
+	ResponsavelID Opcional `json:"responsavelId"`
 	Prioridade    *string  `json:"prioridade"`
-	Prazo         opcional `json:"prazo"`
+	Prazo         Opcional `json:"prazo"`
 	PrecisaAjuda  *bool    `json:"precisaAjuda"`
 	corpoEditarEvento
 	corpoEditarClickNM
@@ -48,9 +48,9 @@ type Edicao struct {
 // mudanca monta a edição ou devolve o status e o título do erro (400 formato, 422 regra).
 func (c corpoEditar) mudanca(e *Edicao) (int, string) {
 	p := &e.Campos
-	vazio := c.Descricao == nil && !c.ResponsavelID.presente && c.Prioridade == nil && !c.Prazo.presente && c.PrecisaAjuda == nil &&
+	vazio := c.Descricao == nil && !c.ResponsavelID.Presente && c.Prioridade == nil && !c.Prazo.Presente && c.PrecisaAjuda == nil &&
 		c.corpoEditarEvento.vazio() && c.corpoEditarClickNM.vazio()
-	if vazio || !uuidOpcional(c.ResponsavelID.valor, &p.ResponsavelID) || (c.ResponsavelID.presente && c.ResponsavelIDs != nil) {
+	if vazio || !UUIDOpcional(c.ResponsavelID.Valor, &p.ResponsavelID) || (c.ResponsavelID.Presente && c.ResponsavelIDs != nil) {
 		return http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	if st, titulo := c.basico(p); titulo != "" {
@@ -72,7 +72,7 @@ func (c corpoEditar) mudanca(e *Edicao) (int, string) {
 
 // basico são os campos da 045: descrição, prioridade, prazo, responsável e "precisa de ajuda".
 func (c corpoEditar) basico(p *db.EditarTarefaParams) (int, string) {
-	p.MudarResponsavel, p.MudarPrazo = c.ResponsavelID.presente, c.Prazo.presente
+	p.MudarResponsavel, p.MudarPrazo = c.ResponsavelID.Presente, c.Prazo.Presente
 	if c.PrecisaAjuda != nil {
 		p.PrecisaAjuda = pgtype.Bool{Bool: *c.PrecisaAjuda, Valid: true}
 	}
@@ -89,7 +89,7 @@ func (c corpoEditar) basico(p *db.EditarTarefaParams) (int, string) {
 		}
 		p.Prioridade = pgtype.Text{String: *c.Prioridade, Valid: true}
 	}
-	if c.Prazo.valor != nil && !prazoDe(*c.Prazo.valor, &p.Prazo) {
+	if c.Prazo.Valor != nil && !prazoDe(*c.Prazo.Valor, &p.Prazo) {
 		return http.StatusUnprocessableEntity, tituloPrazo
 	}
 	return 0, ""
@@ -118,8 +118,8 @@ func editarHTTP(b Transacional, d Donos) http.HandlerFunc {
 			return
 		}
 		var c corpoEditar
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		var e Edicao
@@ -133,6 +133,6 @@ func editarHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falhar(w, r, "editar tarefa", err)
 			return
 		}
-		responder(w, http.StatusOK, t)
+		Responder(w, http.StatusOK, t)
 	}
 }

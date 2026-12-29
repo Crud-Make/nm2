@@ -45,7 +45,7 @@ func ApagarComentario(ctx context.Context, b Transacional, arq Arquivos, quem se
 		if err := avisarComentario(ctx, tx, quem.TenantID, c.TarefaID, m); err != nil {
 			return err
 		}
-		acesso, err := tarefaVisivel(ctx, tx, quem, c.TarefaID)
+		acesso, err := TarefaVisivel(ctx, tx, quem, c.TarefaID)
 		if err != nil {
 			return err
 		}
@@ -54,7 +54,7 @@ func ApagarComentario(ctx context.Context, b Transacional, arq Arquivos, quem se
 	if err != nil {
 		return err
 	}
-	removerArquivos(ctx, arq, quem.TenantID, midias)
+	RemoverArquivos(ctx, arq, quem.TenantID, midias)
 	return nil
 }
 
@@ -81,8 +81,8 @@ func midiasDoComentario(ctx context.Context, q *db.Queries, tenant, tarefa, id p
 	return midias, nil
 }
 
-// removerArquivos tira os arquivos do disco; o que falhar fica sem linha, que ninguém alcança, e vai para o log.
-func removerArquivos(ctx context.Context, arq Arquivos, tenant pgtype.UUID, midias []pgtype.UUID) {
+// RemoverArquivos tira os arquivos do disco; o que falhar fica sem linha, que ninguém alcança, e vai para o log.
+func RemoverArquivos(ctx context.Context, arq Arquivos, tenant pgtype.UUID, midias []pgtype.UUID) {
 	for _, m := range midias {
 		if err := arq.RemoverArquivo(tenant, m); err != nil {
 			slog.ErrorContext(ctx, "tarefa: anexo_arquivo_orfao", "tenant_id", tenant.String(), "midia_id", m.String(), "erro", err)

@@ -2,6 +2,7 @@ package producao
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -31,5 +32,9 @@ func (s *IAJuridica) ReescreverTrecho(ctx context.Context, tenant, id pgtype.UUI
 	tarja := s.Tarja()
 	c, err := s.escrever(ctx, tenant, "reescrever trecho", prazoReescrever, tarja,
 		pedidoReescrever(d.Nome, trecho, strings.TrimSpace(instrucao), tarja))
+	if err == nil && c.Parada == paradaNoLimite {
+		// trocar o trecho pela metade apagaria o resto dele
+		return "", &ErroIA{Motivo: motivoFalha, causa: errors.New("trecho incompleto: " + c.Parada)}
+	}
 	return c.Texto, err
 }

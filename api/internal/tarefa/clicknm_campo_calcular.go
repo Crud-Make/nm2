@@ -14,7 +14,7 @@ import (
 // camposDaFicha monta um valor por campo em vigor, com os calculados prontos; o gravado fora de vigor não aparece.
 func camposDaFicha(ctx context.Context, b Banco, quem sessao.Identidade, t Tarefa) ([]ValorCampo, error) {
 	q := db.New(b)
-	cs, err := camposEmVigor(ctx, q, quem, mustUUID(t.ListaID))
+	cs, err := CamposEmVigor(ctx, q, quem, mustUUID(t.ListaID))
 	if err != nil || len(cs) == 0 {
 		return []ValorCampo{}, err
 	}
@@ -36,18 +36,18 @@ func camposDaFicha(ctx context.Context, b Banco, quem sessao.Identidade, t Taref
 	relacoes := map[string]bool{}
 	for _, c := range cs {
 		out = append(out, valorNaFicha(c.CampoPersonalizado, gravados, votos, numeros, t))
-		relacoes[c.ID] = c.Tipo == tipoCampoRelacao
+		relacoes[c.ID] = c.Tipo == TipoCampoRelacao
 	}
 	return out, mascararRelacoes(ctx, b, quem, out, relacoes)
 }
 
 func valorNaFicha(c CampoPersonalizado, gravados map[string][]byte, votos map[string][]pgtype.UUID, numeros map[pgtype.UUID]*float64, t Tarefa) ValorCampo {
 	switch {
-	case c.Tipo == tipoCampoVotacao:
+	case c.Tipo == TipoCampoVotacao:
 		return valorDosVotos(c.ID, votos)
-	case c.Tipo == tipoCampoFormula:
+	case c.Tipo == TipoCampoFormula:
 		return ValorCampo{CampoID: c.ID, Valor: numeroJSON(resultadoDaFormula(c.Config.Expressao, numeros)), Calculado: true}
-	case calculado(c):
+	case Calculado(c):
 		return ValorCampo{CampoID: c.ID, Valor: numeroJSON(progressoAutomatico(c.Config.Modo, t)), Calculado: true}
 	}
 	return ValorCampo{CampoID: c.ID, Valor: gravados[c.ID]}
@@ -58,11 +58,11 @@ func numerosDosCampos(cs []CampoEmVigor, gravados map[string][]byte, t Tarefa) m
 	ns := map[pgtype.UUID]*float64{}
 	for _, c := range cs {
 		switch c.Tipo {
-		case tipoCampoNumero, tipoCampoMoeda, tipoCampoAvaliacao, tipoCampoProgresso:
+		case TipoCampoNumero, TipoCampoMoeda, TipoCampoAvaliacao, TipoCampoProgresso:
 		default:
 			continue
 		}
-		if calculado(c.CampoPersonalizado) {
+		if Calculado(c.CampoPersonalizado) {
 			ns[mustUUID(c.ID)] = progressoAutomatico(c.Config.Modo, t)
 			continue
 		}

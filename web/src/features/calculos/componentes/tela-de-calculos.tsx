@@ -1,43 +1,27 @@
 import { useState } from "react";
 
-import { AtrasadosPrevidenciarios } from "./atrasados-previdenciarios";
 import { CalculadoraDePrazos } from "./calculadora-de-prazos";
 import "./calculos.css";
-import type { Ferramenta } from "./planilha/cabecalho-de-calculos";
 import { Icone } from "./planilha/icones";
 import { PlanilhaDeCalculo } from "./planilha/planilha-de-calculo";
 
 /*
- * O setor de Cálculos (design.md §6): a tela em três colunas. A calculadora de prazos e a tela
- * anterior dos atrasados do INSS abrem pelos links do cabeçalho; a planilha fica montada por
- * baixo, e voltar não perde o que foi digitado.
+ * O setor de Cálculos (design.md §6): a tela em três colunas. A calculadora de prazos abre pelo
+ * link do cabeçalho; a planilha fica montada por baixo, e voltar não perde o que foi digitado.
  */
-const TITULO: Record<Ferramenta, string> = {
-  prazos: "Prazo processual",
-  anterior: "Atrasados do INSS (tela anterior)",
-};
-
 export function TelaDeCalculos() {
-  const [ferramenta, setFerramenta] = useState<Ferramenta | null>(null);
+  const [prazos, setPrazos] = useState(false);
   return (
     <div className="h-full min-w-0">
-      <div hidden={ferramenta !== null} className="lg:h-full">
-        <PlanilhaDeCalculo aoAbrirFerramenta={setFerramenta} />
+      <div hidden={prazos} className="lg:h-full">
+        <PlanilhaDeCalculo aoAbrirPrazos={() => setPrazos(true)} />
       </div>
-      {ferramenta !== null && (
-        <OutraFerramenta ferramenta={ferramenta} aoVoltar={() => setFerramenta(null)} />
-      )}
+      {prazos && <PrazoProcessual aoVoltar={() => setPrazos(false)} />}
     </div>
   );
 }
 
-function OutraFerramenta({
-  ferramenta,
-  aoVoltar,
-}: {
-  ferramenta: Ferramenta;
-  aoVoltar: () => void;
-}) {
+function PrazoProcessual({ aoVoltar }: { aoVoltar: () => void }) {
   return (
     <div className="calculos mx-auto max-w-6xl min-w-0 space-y-4 p-4 md:px-6 md:py-4">
       <button
@@ -49,9 +33,9 @@ function OutraFerramenta({
         Voltar aos cálculos
       </button>
       <h1 className="text-xl font-semibold tracking-tight text-(--calc-titulo)">
-        {TITULO[ferramenta]}
+        Prazo processual
       </h1>
-      {ferramenta === "prazos" ? <CalculadoraDePrazos /> : <AtrasadosPrevidenciarios />}
+      <CalculadoraDePrazos />
     </div>
   );
 }

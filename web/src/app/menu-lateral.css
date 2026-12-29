@@ -161,7 +161,7 @@
 
 .menu-nm-one ul a.caco-aurora .caco-aurora-icone {
   filter: drop-shadow(0 0 4px rgb(63 154 42 / 0.8));
-  animation: caco-respira 2.4s ease-in-out infinite;
+  animation: caco-do-menu-respira 2.4s ease-in-out infinite;
 }
 
 @keyframes caco-giro {
@@ -180,13 +180,13 @@
   }
 }
 
-@keyframes caco-respira {
+@keyframes caco-do-menu-respira {
   0%,
   100% {
-    transform: scale(1);
+    transform: translateY(0) scale(1);
   }
   50% {
-    transform: scale(1.12);
+    transform: translateY(-4px) scale(1.025);
   }
 }
 

@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
 import { useLigacoesDoContato } from "../api/ligacoes";
 import { EnviarAudioDialog } from "./enviar-audio-dialog";
@@ -18,6 +18,25 @@ interface Props {
 }
 
 // o registro das ligações do contato, da mais nova para a mais velha (spec 050, item 10)
+interface ListaProps {
+  ligacoes: Parameters<typeof ItemDaLigacao>[0]["ligacao"][];
+  usuario: Props["usuario"];
+}
+
+function Lista({ ligacoes, usuario }: ListaProps) {
+  return (
+    <ul className="space-y-2">
+      {ligacoes.map((l) => (
+        <ItemDaLigacao
+          key={l.id}
+          ligacao={l}
+          podeApagar={usuario.admin || l.enviadoPorId === usuario.id}
+        />
+      ))}
+    </ul>
+  );
+}
+
 export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
   const consulta = useLigacoesDoContato(contatoId);
   const [enviando, setEnviando] = useState(false);
@@ -32,11 +51,12 @@ export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
           Enviar áudio da ligação
         </Button>
       </div>
+      <AvisoDeFalha consulta={consulta} />
       {consulta.isPending ? (
         <Carregando rotulo="Carregando as ligações">
           <Esqueleto className="h-12 w-full" />
         </Carregando>
-      ) : consulta.isError ? (
+      ) : consulta.isLoadingError ? (
         <EstadoErro
           mensagem="Não consegui carregar as ligações."
           aoTentar={() => void consulta.refetch()}
@@ -44,15 +64,7 @@ export function HistoricoDeLigacoes({ contatoId, usuario }: Props) {
       ) : consulta.data.length === 0 ? (
         <p className="text-xs text-muted-foreground">Nenhuma ligação registrada</p>
       ) : (
-        <ul className="space-y-2">
-          {consulta.data.map((l) => (
-            <ItemDaLigacao
-              key={l.id}
-              ligacao={l}
-              podeApagar={usuario.admin || l.enviadoPorId === usuario.id}
-            />
-          ))}
-        </ul>
+        <Lista ligacoes={consulta.data} usuario={usuario} />
       )}
       {enviando && <EnviarAudioDialog contatoId={contatoId} aoFechar={() => setEnviando(false)} />}
     </section>

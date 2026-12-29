@@ -43,11 +43,11 @@ type corpoEspaco struct {
 func conferirNomeCor(nome, cor *string) string {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
-		if n := utf8.RuneCountInString(*nome); n < 1 || n > 100 || temNUL(*nome) {
+		if n := utf8.RuneCountInString(*nome); n < 1 || n > 100 || TemNUL(*nome) {
 			return tituloNomeNo
 		}
 	}
-	if cor != nil && !padraoCor.MatchString(*cor) {
+	if cor != nil && !PadraoCor.MatchString(*cor) {
 		return tituloCorNo
 	}
 	return ""
@@ -57,7 +57,7 @@ func (c corpoEspaco) conferir() string {
 	if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
 		return t
 	}
-	if c.Icone != nil && (utf8.RuneCountInString(*c.Icone) > 40 || temNUL(*c.Icone)) {
+	if c.Icone != nil && (utf8.RuneCountInString(*c.Icone) > 40 || TemNUL(*c.Icone)) {
 		return tituloIcone
 	}
 	if len(c.Membros) > 200 {
@@ -75,7 +75,7 @@ func membrosDe(ids []string, criador pgtype.UUID) ([]pgtype.UUID, error) {
 	for _, s := range ids {
 		var id pgtype.UUID
 		if id.Scan(s) != nil {
-			return nil, regra422(tituloMembros)
+			return nil, Regra422(tituloMembros)
 		}
 		saida = append(saida, id)
 	}
@@ -86,7 +86,7 @@ func membrosDe(ids []string, criador pgtype.UUID) ([]pgtype.UUID, error) {
 // template de estrutura; a mesma chave devolve o já criado sem copiar status nem avisar de novo.
 func CriarEspaco(ctx context.Context, b Transacional, quem sessao.Identidade, c corpoEspaco) (EspacoClickNM, error) {
 	if c.ModeloEstruturaID != nil {
-		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noEspaco, modelo: *c.ModeloEstruturaID, nome: *c.Nome,
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: NoEspaco, modelo: *c.ModeloEstruturaID, nome: *c.Nome,
 			cor: c.Cor, icone: c.Icone, privado: *c.Privado, membros: c.Membros, chave: c.Chave})
 		if err != nil {
 			return EspacoClickNM{}, err
@@ -95,7 +95,7 @@ func CriarEspaco(ctx context.Context, b Transacional, quem sessao.Identidade, c 
 	}
 	var modelo pgtype.UUID
 	if c.ModeloStatusID != nil && modelo.Scan(*c.ModeloStatusID) != nil {
-		return EspacoClickNM{}, regra422("Template de status não encontrado")
+		return EspacoClickNM{}, Regra422("Template de status não encontrado")
 	}
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -118,7 +118,7 @@ func gravarEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, c 
 		return pgtype.UUID{}, err
 	}
 	id, err := q.CriarEspaco(ctx, db.CriarEspacoParams{
-		TenantID: quem.TenantID, Nome: *c.Nome, Cor: textoDe(c.Cor), Icone: textoDe(c.Icone),
+		TenantID: quem.TenantID, Nome: *c.Nome, Cor: TextoDe(c.Cor), Icone: TextoDe(c.Icone),
 		Privado: *c.Privado, Ordem: ordem, CriadoPor: quem.UsuarioID, Chave: c.Chave,
 	})
 	if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
@@ -150,15 +150,16 @@ func trocarMembros(ctx context.Context, q *db.Queries, tenant, espaco pgtype.UUI
 	return nil
 }
 
-func textoDe(s *string) pgtype.Text {
+// TextoDe é o texto do corpo como text; nil é nulo.
+func TextoDe(s *string) pgtype.Text {
 	if s == nil {
 		return pgtype.Text{}
 	}
 	return pgtype.Text{String: *s, Valid: true}
 }
 
-// chaveValidaOuRecusa lê a Idempotency-Key (ausente = nula) e recusa com 400 a fora do formato do contrato.
-func chaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+// ChaveValidaOuRecusa lê a Idempotency-Key (ausente = nula) e recusa com 400 a fora do formato do contrato.
+func ChaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	var chave pgtype.UUID
 	if h := r.Header.Get("Idempotency-Key"); h != "" && chave.Scan(h) != nil {
 		sessao.Problema(w, http.StatusBadRequest, tituloChave)
@@ -169,13 +170,13 @@ func chaveValidaOuRecusa(w http.ResponseWriter, r *http.Request) (pgtype.UUID, b
 
 func criarEspacoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoEspaco
-		if err := lerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil || c.Privado == nil || c.Posicao != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil || c.Privado == nil || c.Posicao != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := c.conferir(); t != "" {
@@ -186,9 +187,9 @@ func criarEspacoHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		e, err := CriarEspaco(r.Context(), b, quem, c)
 		if err != nil {
-			falharClickNM(w, r, "criar espaço", err)
+			FalharClickNM(w, r, "criar espaço", err)
 			return
 		}
-		responder(w, http.StatusCreated, e)
+		Responder(w, http.StatusCreated, e)
 	}
 }

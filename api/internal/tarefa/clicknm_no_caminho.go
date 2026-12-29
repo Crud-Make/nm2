@@ -11,13 +11,13 @@ import (
 
 // noVisivel acha o nó do {id} antes do corpo: o de outro tenant ou o privado sem acesso é 404, nunca 400 do corpo.
 func noVisivel(w http.ResponseWriter, r *http.Request, b db.DBTX, tipo string) (pgtype.UUID, bool) {
-	id, ok := noDoCaminho(w, r)
+	id, ok := NoDoCaminho(w, r)
 	if !ok {
 		return id, false
 	}
 	quem, _ := sessao.Ler(r.Context())
-	if _, err := carregarNo(r.Context(), db.New(b), quem, tipo, id); err != nil {
-		falharClickNM(w, r, "achar "+tipo, err)
+	if _, err := CarregarNo(r.Context(), db.New(b), quem, tipo, id); err != nil {
+		FalharClickNM(w, r, "achar "+tipo, err)
 		return id, false
 	}
 	return id, true

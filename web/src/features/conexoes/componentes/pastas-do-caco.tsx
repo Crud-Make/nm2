@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 
 import { Button } from "@/ui/button";
+import { AvisoDeFalha } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import { useDefinirPastas, usePastasPermitidas } from "../api/drive-acervo";
@@ -20,7 +21,7 @@ export function PastasDoCaco() {
         Lendo as pastas…
       </p>
     );
-  if (q.isError)
+  if (q.isLoadingError)
     return (
       <p role="alert" className="text-sm text-atencao">
         Não foi possível ler as pastas.{" "}
@@ -31,6 +32,7 @@ export function PastasDoCaco() {
     );
   return (
     <div className="space-y-3 text-sm">
+      <AvisoDeFalha consulta={q} />
       <p className="text-muted-foreground">
         {atuais.length === 0
           ? "Nenhuma pasta escolhida: nada é importado do Drive. Cole o link de uma pasta para começar."

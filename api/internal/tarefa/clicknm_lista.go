@@ -53,7 +53,7 @@ func pastaDoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, e
 		return err
 	}
 	if p.EspacoID != espaco {
-		return regra422(tituloPastaOutroEspaco)
+		return Regra422(tituloPastaOutroEspaco)
 	}
 	return nil
 }
@@ -62,7 +62,7 @@ func pastaDoEspaco(ctx context.Context, q *db.Queries, quem sessao.Identidade, e
 // avisar de novo.
 func CriarLista(ctx context.Context, b Transacional, quem sessao.Identidade, espaco, pasta pgtype.UUID, c corpoLista) (ListaClickNM, error) {
 	if c.ModeloEstruturaID != nil {
-		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noLista, espaco: espaco, pasta: pasta,
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: NoLista, espaco: espaco, pasta: pasta,
 			modelo: *c.ModeloEstruturaID, nome: *c.Nome, cor: c.Cor, chave: c.Chave})
 		if err != nil {
 			return ListaClickNM{}, err
@@ -83,7 +83,7 @@ func CriarLista(ctx context.Context, b Transacional, quem sessao.Identidade, esp
 			return err
 		}
 		id, err = q.CriarLista(ctx, db.CriarListaParams{
-			TenantID: quem.TenantID, EspacoID: espaco, PastaID: pasta, Nome: *c.Nome, Cor: textoDe(c.Cor), Ordem: ordem,
+			TenantID: quem.TenantID, EspacoID: espaco, PastaID: pasta, Nome: *c.Nome, Cor: TextoDe(c.Cor), Ordem: ordem,
 			Chave: c.Chave,
 		})
 		if errors.Is(err, pgx.ErrNoRows) && c.Chave.Valid {
@@ -113,17 +113,17 @@ func listaUnica(ctx context.Context, q *db.Queries, quem sessao.Identidade, espa
 
 func criarListaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoLista
 		var espaco pgtype.UUID
-		err := lerCorpo(r, &c)
+		err := LerCorpo(r, &c)
 		mudar, pasta, okPasta := c.pasta()
 		if err != nil || c.EspacoID == nil || espaco.Scan(*c.EspacoID) != nil || c.Nome == nil || c.Posicao != nil ||
 			!okPasta || (mudar && !pasta.Valid) {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
@@ -134,9 +134,9 @@ func criarListaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		l, err := CriarLista(r.Context(), b, quem, espaco, pasta, c)
 		if err != nil {
-			falharClickNM(w, r, "criar lista", err)
+			FalharClickNM(w, r, "criar lista", err)
 			return
 		}
-		responder(w, http.StatusCreated, l)
+		Responder(w, http.StatusCreated, l)
 	}
 }

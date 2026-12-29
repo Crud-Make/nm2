@@ -23,7 +23,7 @@ func EditarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, id
 			return err
 		}
 		espaco = p.EspacoID
-		e := db.EditarPastaParams{TenantID: quem.TenantID, ID: id, Nome: textoDe(c.Nome), Cor: textoDe(c.Cor)}
+		e := db.EditarPastaParams{TenantID: quem.TenantID, ID: id, Nome: TextoDe(c.Nome), Cor: TextoDe(c.Cor)}
 		if c.Posicao != nil {
 			ordem, err := ordemPasta(ctx, q, quem.TenantID, espaco, id, *c.Posicao)
 			if err != nil {
@@ -44,7 +44,7 @@ func EditarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, id
 
 func editarPastaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noVisivel(w, r, b, noPasta)
+		id, ok := noVisivel(w, r, b, NoPasta)
 		if !ok {
 			return
 		}
@@ -55,9 +55,9 @@ func editarPastaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		p, err := EditarPasta(r.Context(), b, quem, id, c)
 		if err != nil {
-			falharClickNM(w, r, "editar pasta", err)
+			FalharClickNM(w, r, "editar pasta", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

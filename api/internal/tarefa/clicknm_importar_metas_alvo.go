@@ -102,7 +102,7 @@ func (e *execucao) gravarAlvo(ctx context.Context, tx pgx.Tx, meta pgtype.UUID, 
 		if err != nil {
 			return fmt.Errorf("importar alvo da meta: %w", err)
 		}
-		if p.Tipo == alvoTarefas && !p.ListaID.Valid {
+		if p.Tipo == AlvoTarefas && !p.ListaID.Valid {
 			if err := q.TrocarTarefasDoAlvo(ctx, db.TrocarTarefasDoAlvoParams{TenantID: e.tenant, AlvoID: r.ID,
 				TarefaIds: tarefas}); err != nil {
 				return fmt.Errorf("tarefas do alvo: %w", err)
@@ -120,15 +120,15 @@ func paramsAlvo(a clickup.AlvoDeMeta, l ligadosDaMeta) (p db.ImportarMetaAlvoPar
 	p.Nome = textoCabido(a.Nome, maxNomeAlvo, "(sem nome)")
 	switch a.Tipo {
 	case "number", "percentage":
-		p.Tipo = alvoNumero
-		unidade, _ := cortarRunas(strings.TrimSpace(a.Unidade), maxUnidadeAlvo)
+		p.Tipo = AlvoNumero
+		unidade, _ := CortarRunas(strings.TrimSpace(a.Unidade), maxUnidadeAlvo)
 		if unidade == "" && a.Tipo == "percentage" {
 			unidade = "%"
 		}
 		p.Unidade = pgtype.Text{String: unidade, Valid: unidade != ""}
 		p.Inicio, p.Alvo, p.Atual = numerico(float64(a.Inicio)), numerico(float64(a.Fim)), numerico(a.ValorAtual())
 	case "currency":
-		p.Tipo = alvoMoeda
+		p.Tipo = AlvoMoeda
 		unidade := strings.ToUpper(strings.TrimSpace(a.Unidade))
 		if !padraoMoedaISO.MatchString(unidade) {
 			unidade = moedaPadrao
@@ -136,9 +136,9 @@ func paramsAlvo(a clickup.AlvoDeMeta, l ligadosDaMeta) (p db.ImportarMetaAlvoPar
 		p.Unidade = pgtype.Text{String: unidade, Valid: true}
 		p.Inicio, p.Alvo, p.Atual = numerico(float64(a.Inicio)), numerico(float64(a.Fim)), numerico(a.ValorAtual())
 	case "boolean":
-		p.Tipo, p.Feito = alvoSimNao, pgtype.Bool{Bool: a.Concluido, Valid: true}
+		p.Tipo, p.Feito = AlvoSimNao, pgtype.Bool{Bool: a.Concluido, Valid: true}
 	case "automatic", "list":
-		p.Tipo = alvoTarefas
+		p.Tipo = AlvoTarefas
 		return alvoDeTarefas(p, a, l)
 	default:
 		return p, nil, "tipo de alvo sem par no NM (" + a.Tipo + ")"

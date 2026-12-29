@@ -1,9 +1,11 @@
 package orquestrador
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -48,6 +50,46 @@ func TestInterno_ClassificaEChamaODominioCerto(t *testing.T) {
 	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'agente_interno.pergunta.v1'`, e.tenant); n != 1 {
 		t.Fatalf("eventos pergunta = %d", n)
 	}
+}
+
+// O modelo sabe de quem é a conta que pergunta na área, na conversa livre, no coordenador e na área que ele consulta.
+func TestInterno_DizDeQuemEAConta(t *testing.T) {
+	const conta = `usa a conta de "Bia"`
+	t.Run("área", func(t *testing.T) {
+		a := novoInterno(t, classificou("financeiro", 0.9))
+		a.financeiro.resposta = equipe.Resposta{Texto: "ok"}
+		a.perguntar(t, a.equipe(t))
+		if p := equipe.Pedir("PROMPT", nil, a.financeiro.pedidos[0]); !strings.Contains(p.Volatil, conta) || strings.Contains(p.Estavel, "Bia") {
+			t.Errorf("volátil = %q", p.Volatil)
+		}
+	})
+	t.Run("conversa livre", func(t *testing.T) {
+		a := novoInterno(t, classificou("nenhum", 0.9), iateste.Texto("ok"))
+		a.perguntar(t, a.equipe(t))
+		if ps := a.modelo.Pedidos(); len(ps) != 2 || !strings.Contains(ps[1].Volatil, conta) {
+			t.Errorf("pedidos = %+v", ps)
+		}
+	})
+	t.Run("coordenador e a área dele", func(t *testing.T) {
+		a := novoInterno(t, aoCoordenador("financeiro"), iateste.Chamadas(consulta(dominioFinanceiro, "f?")), iateste.Texto("ok"))
+		a.financeiro.resposta = equipe.Resposta{Texto: "R$ 100"}
+		a.n.ComCoordenador()
+		a.perguntar(t, a.equipe(t))
+		if ps := a.modelo.Pedidos(); len(ps) != 3 || !strings.Contains(ps[1].Volatil, conta) || a.financeiro.chamadas() != 1 || a.financeiro.pedidos[0].Conta != "Bia" {
+			t.Errorf("pedidos = %d, áreas = %+v", len(ps), a.financeiro.pedidos)
+		}
+	})
+	t.Run("sem ler o nome, responde do mesmo jeito", func(t *testing.T) {
+		a := novoInterno(t, classificou("nenhum", 0.9), iateste.Texto("ok"))
+		a.n.pessoas.Donos.Nomes = func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) {
+			return nil, errors.New("fora do ar")
+		}
+		e := a.equipe(t)
+		a.perguntar(t, e)
+		if got := a.respostas(t, e); !slices.Equal(got, []string{"ok"}) || strings.Contains(a.modelo.Pedidos()[1].Volatil, "Quem pergunta") {
+			t.Errorf("respostas = %q", got)
+		}
+	})
 }
 
 // Spec 064: confiança baixa vira "nenhum" e vai ao chat livre (sem ferramenta nem agente de domínio); o falso sem
@@ -160,6 +202,9 @@ func TestInterno_PropostaValeComChaveRecusada(t *testing.T) {
 	}
 }
 
+// cartoes monta na hora: os testes trocam a.n.agentes depois de criar o Interno.
+func (a ambienteInterno) cartoes() Cartoes { return NovosCartoes(a.n.pool, a.n.agentes, a.n.pessoas) }
+
 // proposta faz o agente de Tarefas propor uma tarefa sem responsável e devolve o id do cartão.
 func (a ambienteInterno) proposta(t *testing.T, e equipeInterna) pgtype.UUID {
 	t.Helper()
@@ -178,18 +223,18 @@ func TestInterno_PropostaSoParaQuemPediu(t *testing.T) {
 	a := novoInterno(t, classificou("tarefas", 0.9))
 	e := a.equipe(t)
 	id := a.proposta(t, e)
-	p, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
+	p, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.usuario), id)
 	if err != nil || p.Status != internaAberta || !slices.Equal(p.Faltando, []string{"responsavel"}) || p.Rascunho.Descricao != "Ligar para o perito" {
 		t.Fatalf("ver = %+v, %v", p, err)
 	}
-	if _, err := a.n.VerProposta(t.Context(), quem(e.tenant, e.outro), id); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := a.cartoes().VerProposta(t.Context(), quem(e.tenant, e.outro), id); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("outro usuário = %v", err)
 	}
 	b := a.equipe(t)
-	if _, err := a.n.VerProposta(t.Context(), quem(b.tenant, b.usuario), id); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := a.cartoes().VerProposta(t.Context(), quem(b.tenant, b.usuario), id); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("outro escritório = %v", err)
 	}
-	if _, err := a.n.AceitarProposta(t.Context(), quem(e.tenant, e.outro), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), quem(e.tenant, e.outro), id, Complemento{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("outro aceitando = %v", err)
 	}
 	if dominio, resultado := a.pedido(t, e); dominio.String != dominioTarefas || resultado.String != resultadoPropos {
@@ -202,22 +247,22 @@ func TestInterno_AceitarFaltandoDadoNaoCriaEDuasVezesDevolveAMesma(t *testing.T)
 	e := a.equipe(t)
 	id := a.proposta(t, e)
 	eu := quem(e.tenant, e.usuario)
-	if _, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{}); !errors.Is(err, ErrFaltaDado) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), eu, id, Complemento{}); !errors.Is(err, ErrFaltaDado) {
 		t.Fatalf("sem responsável = %v, quer ErrFaltaDado", err)
 	}
 	if n := a.contar(t, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, e.tenant); n != 0 {
 		t.Fatalf("criou %d tarefas sem o clique completo", n)
 	}
 	resp := e.outro.String()
-	um, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{ResponsavelID: &resp})
+	um, err := a.cartoes().AceitarProposta(t.Context(), eu, id, Complemento{ResponsavelID: &resp})
 	if err != nil || um.Proposta.Status != internaAceita || um.Tarefa.Origem != "agente_interno" || um.Proposta.TarefaID != um.Tarefa.ID {
 		t.Fatalf("aceitar = %+v, %v", um, err)
 	}
-	dois, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{})
+	dois, err := a.cartoes().AceitarProposta(t.Context(), eu, id, Complemento{})
 	if err != nil || dois.Tarefa.ID != um.Tarefa.ID {
 		t.Fatalf("repetir = %+v, %v", dois, err)
 	}
-	if _, err := a.n.RecusarProposta(t.Context(), eu, id); !errors.Is(err, ErrPropostaFechada) {
+	if _, err := a.cartoes().RecusarProposta(t.Context(), eu, id); !errors.Is(err, ErrPropostaFechada) {
 		t.Fatalf("recusar aceita = %v, quer 409", err)
 	}
 	if n := a.contar(t, `SELECT count(*) FROM tarefas WHERE tenant_id = $1`, e.tenant); n != 1 {
@@ -233,14 +278,14 @@ func TestInterno_RecusarEExpirar(t *testing.T) {
 	e := a.equipe(t)
 	id := a.proposta(t, e)
 	eu := quem(e.tenant, e.usuario)
-	um, err := a.n.RecusarProposta(t.Context(), eu, id)
+	um, err := a.cartoes().RecusarProposta(t.Context(), eu, id)
 	if err != nil || um.Status != internaRecusada || um.DecididaEm == nil {
 		t.Fatalf("recusar = %+v, %v", um, err)
 	}
-	if dois, err := a.n.RecusarProposta(t.Context(), eu, id); err != nil || dois.Status != internaRecusada {
+	if dois, err := a.cartoes().RecusarProposta(t.Context(), eu, id); err != nil || dois.Status != internaRecusada {
 		t.Fatalf("repetir = %+v, %v", dois, err)
 	}
-	if _, err := a.n.AceitarProposta(t.Context(), eu, id, Complemento{}); !errors.Is(err, ErrPropostaFechada) {
+	if _, err := a.cartoes().AceitarProposta(t.Context(), eu, id, Complemento{}); !errors.Is(err, ErrPropostaFechada) {
 		t.Fatalf("aceitar recusada = %v, quer 409", err)
 	}
 	if n := a.contar(t, `SELECT count(*) FROM eventos WHERE tenant_id = $1 AND nome = 'agente_interno.proposta_rejeitada.v1'`, e.tenant); n != 1 {
@@ -256,7 +301,7 @@ func TestInterno_RecusarEExpirar(t *testing.T) {
 	if err := NewLimpador(velha.pool).Work(t.Context(), nil); err != nil {
 		t.Fatal(err)
 	}
-	if p, err := velha.n.VerProposta(t.Context(), quem(ev.tenant, ev.usuario), idVelha); err != nil || p.Status != "expirada" {
+	if p, err := velha.cartoes().VerProposta(t.Context(), quem(ev.tenant, ev.usuario), idVelha); err != nil || p.Status != "expirada" {
 		t.Fatalf("depois da limpeza = %+v, %v", p, err)
 	}
 }

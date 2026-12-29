@@ -2,6 +2,7 @@ package conhecimento
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -11,15 +12,16 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
 )
 
-// Reindexação das fontes do Drive divididas por um fragmentador anterior (spec 091, item 9): roda sozinha ao subir e a
-// cada 10 minutos, 20 fontes por vez (VPS de 2 GB; o embedding é o mesmo job conhecimento.indexar). Fonte já no
+// Reindexação das fontes divididas por um fragmentador anterior (spec 091, item 9; spec 105, item 5): roda sozinha ao
+// subir e a cada 10 minutos, 20 fontes por vez (VPS de 2 GB; o embedding é o mesmo job conhecimento.indexar, que não
+// embeda de novo a fonte cujo corte não mudou). Fonte já no
 // fragmentador atual, arquivada ou que falhou não entra: quando todas passam, a rodada não acha nada.
 const (
 	refragmentarIntervalo = 10 * time.Minute
 	refragmentarLote      = 20
 )
 
-// RefragmentarArgs é o job que põe na fila as fontes do Drive no fragmentador antigo.
+// RefragmentarArgs é o job que põe na fila as fontes no fragmentador antigo.
 type RefragmentarArgs struct{}
 
 // Kind identifica o job no River.
@@ -47,10 +49,10 @@ func (w *Refragmentador) Work(ctx context.Context, _ *river.Job[RefragmentarArgs
 	if n > 0 {
 		slog.InfoContext(ctx, "conhecimento.refragmentar", "fontes", n)
 	}
-	return err
+	return errors.Join(err, w.servico.VencerEnsinamentos(ctx)) // de carona: o vencido sai em até 10 minutos (spec 112, item 6)
 }
 
-// Refragmentar põe na fila até limite fontes do Drive prontas com fragmentador anterior; devolve quantas.
+// Refragmentar põe na fila até limite fontes prontas com fragmentador anterior; devolve quantas.
 func (s *Servico) Refragmentar(ctx context.Context, limite int) (int, error) {
 	fontes, err := db.New(s.pool).ListarParaRefragmentar(ctx, db.ListarParaRefragmentarParams{
 		Fragmentador: fragmentadorAtual, Limite: int32(limite)}) //nolint:gosec // lote pequeno e fixo

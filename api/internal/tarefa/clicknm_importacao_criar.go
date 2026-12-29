@@ -49,8 +49,8 @@ func (im Importacoes) workspacesHTTP(w http.ResponseWriter, r *http.Request) {
 	var c struct {
 		Token *string `json:"token"`
 	}
-	if err := lerCorpo(r, &c); err != nil || !tokenOpcionalValido(c.Token) {
-		recusarCorpo(w, err)
+	if err := LerCorpo(r, &c); err != nil || !tokenOpcionalValido(c.Token) {
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -64,18 +64,18 @@ func (im Importacoes) workspacesHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "workspaces do ClickUp", erroDoClickUp(err))
 		return
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": limitarListaWorkspaces(ws)})
+	Responder(w, http.StatusOK, map[string]any{"itens": limitarListaWorkspaces(ws)})
 }
 
 // criarHTTP cria a importação com o token cifrado e enfileira o job (202); a mesma Idempotency-Key devolve a criada.
 func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
-	chave, ok := chaveValidaOuRecusa(w, r)
+	chave, ok := ChaveValidaOuRecusa(w, r)
 	if !ok {
 		return
 	}
 	var c corpoImportacao
-	if err := lerCorpo(r, &c); err != nil || !c.valido() {
-		recusarCorpo(w, err)
+	if err := LerCorpo(r, &c); err != nil || !c.valido() {
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -84,7 +84,7 @@ func (im Importacoes) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "criar importação", err)
 		return
 	}
-	responder(w, http.StatusAccepted, imp)
+	Responder(w, http.StatusAccepted, imp)
 }
 
 func (im Importacoes) criar(ctx context.Context, quem sessao.Identidade, chave pgtype.UUID, c corpoImportacao) (Importacao, error) {

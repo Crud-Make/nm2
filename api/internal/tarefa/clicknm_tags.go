@@ -56,11 +56,11 @@ func conferirTag(nome, cor *string) error {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
 		if textoInvalido(*nome, 40) {
-			return regra422(tituloNomeTag)
+			return Regra422(tituloNomeTag)
 		}
 	}
 	if cor != nil && !corDaTag.MatchString(*cor) {
-		return regra422(tituloCorTag)
+		return Regra422(tituloCorTag)
 	}
 	return nil
 }
@@ -81,8 +81,8 @@ func CriarTag(ctx context.Context, b Transacional, quem sessao.Identidade, espac
 			return err
 		}
 		var err error
-		id, err = q.CriarTag(ctx, db.CriarTagParams{TenantID: quem.TenantID, EspacoID: espaco, Nome: nome, Cor: textoOuNulo(cor), Limite: maxTagsPorEspaco})
-		if semLinha(err) {
+		id, err = q.CriarTag(ctx, db.CriarTagParams{TenantID: quem.TenantID, EspacoID: espaco, Nome: nome, Cor: TextoOuNulo(cor), Limite: maxTagsPorEspaco})
+		if SemLinha(err) {
 			return tetoOuRepetida(ctx, q, quem.TenantID, espaco)
 		}
 		if err != nil {
@@ -99,7 +99,7 @@ func tetoOuRepetida(ctx context.Context, q *db.Queries, tenant, espaco pgtype.UU
 		return fmt.Errorf("contar tags: %w", err)
 	}
 	if n >= maxTagsPorEspaco {
-		return regra422(tituloTetoTags)
+		return Regra422(tituloTetoTags)
 	}
 	return &errConflito{tituloTagRepete}
 }
@@ -107,7 +107,7 @@ func tetoOuRepetida(ctx context.Context, q *db.Queries, tenant, espaco pgtype.UU
 // tagVisivel carrega a tag com a regra do espaço dela.
 func tagVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (db.BuscarTagRow, error) {
 	t, err := q.BuscarTag(ctx, db.BuscarTagParams{TenantID: quem.TenantID, ID: id})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return t, ErrNoNaoEncontrado
 	}
 	if err != nil {
@@ -159,8 +159,8 @@ func repetido(err error) bool {
 	return ok && pe.Code == "23505"
 }
 
-// responderOuFalhar responde o corpo (ou 204 sem corpo) ou o erro do caso de uso do ClickNM.
-func responderOuFalhar(w http.ResponseWriter, r *http.Request, onde string, status int, corpo any, err error) {
+// ResponderOuFalhar responde o corpo (ou 204 sem corpo) ou o erro do caso de uso do ClickNM.
+func ResponderOuFalhar(w http.ResponseWriter, r *http.Request, onde string, status int, corpo any, err error) {
 	if c, ok := errors.AsType[*errConflito](err); ok {
 		sessao.Problema(w, http.StatusConflict, c.titulo)
 		return
@@ -174,12 +174,12 @@ func responderOuFalhar(w http.ResponseWriter, r *http.Request, onde string, stat
 		return
 	}
 	if err != nil {
-		falharClickNM(w, r, onde, err)
+		FalharClickNM(w, r, onde, err)
 		return
 	}
 	if status == http.StatusNoContent {
 		w.WriteHeader(status)
 		return
 	}
-	responder(w, status, corpo)
+	Responder(w, status, corpo)
 }

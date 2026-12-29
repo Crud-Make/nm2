@@ -49,7 +49,16 @@ func Proteger(v Validador, minimo Papel, lim *limite.Contador, h http.HandlerFun
 			Problema(w, http.StatusForbidden, "papel insuficiente")
 			return
 		}
-		h(w, r.WithContext(ComIdentidade(r.Context(), id)))
+		r = r.WithContext(ComIdentidade(r.Context(), id))
+		// O net/http só apaga os temporários do request original; o formulário lido aqui fica na cópia.
+		defer func() {
+			if r.MultipartForm != nil {
+				if err := r.MultipartForm.RemoveAll(); err != nil {
+					slog.ErrorContext(r.Context(), "sessao: apagar temporarios do envio", "erro", err)
+				}
+			}
+		}()
+		h(w, r)
 	}
 }
 

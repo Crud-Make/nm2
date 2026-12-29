@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
 	"github.com/Crud-Make/nm2/api/internal/drive/internal/db"
 	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -34,6 +35,7 @@ var (
 type Documento struct {
 	FonteID    string   `json:"fonteId,omitempty"`
 	Nome       string   `json:"nome,omitempty"`
+	Situacao   string   `json:"situacao,omitempty"` // da fonte, em frase (spec 106)
 	Estado     string   `json:"estado,omitempty"`
 	Motivo     string   `json:"motivo,omitempty"`
 	Parte      int      `json:"parte,omitempty"`
@@ -106,11 +108,13 @@ func idDeArquivo(ref string) (string, bool) {
 }
 
 // fonteDoArquivo acha a fonte do arquivo do Drive; sem ela, importa o arquivo agora e espera a indexação.
+// Fora das pastas permitidas não importa: ErrForaDasPermitidas (spec 089, item 4).
 func (m *Modulo) fonteDoArquivo(ctx context.Context, tenant pgtype.UUID, id string) (pgtype.UUID, error) {
 	q := db.New(m.pool)
 	chave := db.LerArquivoParams{TenantID: tenant, ArquivoID: id}
 	reg, err := q.LerArquivo(ctx, chave)
-	if err == nil && reg.FonteID.Valid {
+	apagado := reg.ModificadoEm.Time.Unix() == 0 // MarcarApagados: pode ter sido restaurado, o Google diz
+	if err == nil && reg.FonteID.Valid && !apagado {
 		return reg.FonteID, nil
 	}
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
@@ -121,18 +125,21 @@ func (m *Modulo) fonteDoArquivo(ctx context.Context, tenant pgtype.UUID, id stri
 		return pgtype.UUID{}, err
 	}
 	a, err := p.Arquivo(ctx, id)
-	if errors.Is(err, gdrive.ErrNaoEncontrado) || a.EPasta() {
+	if errors.Is(err, gdrive.ErrNaoEncontrado) || a.EPasta() || a.Lixeira {
 		return pgtype.UUID{}, ErrDocumentoNaoAchado
 	}
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("ler arquivo do drive: %w", err)
 	}
+	c := caminhos{pasta: p, nomes: map[string]pasta{}}
+	if err := m.conferirPermitida(ctx, tenant, c.pai, a.Pais...); err != nil {
+		return pgtype.UUID{}, err
+	}
 	admin, err := q.AdminMaisAntigo(ctx, tenant)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("drive: sem admin para assinar a fonte: %w", err)
 	}
-	c := caminhos{pasta: p, nomes: map[string]pasta{}}
-	if err := m.importarUm(ctx, sessao.Identidade{TenantID: tenant, UsuarioID: admin}, a, pgtype.UUID{}, &c); err != nil {
+	if err := m.importarUm(ctx, sessao.Identidade{TenantID: tenant, UsuarioID: admin}, a, reg.FonteID, &c); err != nil {
 		return pgtype.UUID{}, err
 	}
 	var fonte pgtype.UUID
@@ -202,14 +209,18 @@ func (m *Modulo) fontePeloNome(ctx context.Context, tenant pgtype.UUID, v visao,
 	return pgtype.UUID{}, cands, nil
 }
 
-// lerParte junta, em ordem, os trechos da versão ativa da parte pedida, tirando a sobreposição entre eles.
+// lerParte junta, em ordem, os trechos da versão ativa da parte pedida, tirando a sobreposição entre eles. A fonte
+// arquivada (tirada pela pessoa ou apagada do Drive) não é lida nem importada de novo pelo link.
 func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fonte pgtype.UUID, parte int) (Documento, error) {
 	d := Documento{FonteID: fonte.String(), Parte: parte}
 	var total int
 	var visivel bool
-	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0), `+sqlVisivel+`
-		FROM fontes_conhecimento f LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-		WHERE f.tenant_id = $1 AND f.id = $2`, tenant, fonte, vis.direcao, vis.areas).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel)
+	var situacao string
+	var valeAte pgtype.Date
+	err := m.pool.QueryRow(ctx, `SELECT f.nome, f.estado, f.motivo, coalesce(v.trechos, 0), `+sqlVisivel+`, s.situacao, s.vale_ate
+		FROM fontes_conhecimento f JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
+		LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
+		WHERE f.tenant_id = $1 AND f.id = $2 AND f.estado <> 'arquivada'`, tenant, fonte, vis.direcao, vis.areas).Scan(&d.Nome, &d.Estado, &d.Motivo, &total, &visivel, &situacao, &valeAte)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Documento{}, ErrDocumentoNaoAchado
 	}
@@ -219,6 +230,7 @@ func (m *Modulo) lerParte(ctx context.Context, tenant pgtype.UUID, vis visao, fo
 	if !visivel {
 		return Documento{}, ErrDocumentoSemAcesso
 	}
+	d.Situacao = conhecimento.FraseDaSituacao(situacao, valeAte)
 	d.Partes = (total + trechosPorParte - 1) / trechosPorParte
 	if parte > d.Partes {
 		return d, nil

@@ -35,7 +35,7 @@ var (
 		"observacoes":{"type":"string","maxLength":4000,"description":"as observações da pessoa, como ela escreveu"},
 		"ajustesDoCaco":{"type":"array","maxItems":50,"description":"cada campo que você mudou por causa das observações","items":{"type":"object","additionalProperties":false,"required":["campo","para","trecho"],"properties":{
 			"campo":{"type":"string","minLength":1,"maxLength":100},"de":{},"para":{},"trecho":{"type":"string","minLength":1,"maxLength":500}}}},
-		"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número ou parte contrária do processo"},
+		"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número do processo, nome do cliente ou parte contrária"},
 		"cliente":{"type":"string","minLength":2,"maxLength":100,"description":"nome ou CPF/CNPJ do cliente"},
 		"refazId":{"type":"string","format":"uuid","description":"o cálculo que este refaz"}}}`)}
 	VerCalculo = ia.Ferramenta{Nivel: 1, Nome: "ver_calculo",
@@ -45,7 +45,7 @@ var (
 	ListarCalculos = ia.Ferramenta{Nivel: 1, Nome: "listar_calculos",
 		Descricao: "Lista os cálculos já feitos, de um processo ou de um cliente",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
-		"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número ou parte contrária do processo"},
+		"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número do processo, nome do cliente ou parte contrária"},
 		"cliente":{"type":"string","minLength":2,"maxLength":100,"description":"nome ou CPF/CNPJ do cliente"},
 		"limite":{"type":"integer","minimum":1,"maximum":100}}}`)}
 	AnexarCalculoAoProcesso = ia.Ferramenta{Nivel: 2, Nome: "anexar_calculo_ao_processo",

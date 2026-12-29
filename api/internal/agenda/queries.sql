@@ -158,13 +158,14 @@ ORDER BY criado_em, id
 LIMIT 1;
 
 -- name: ListarReunioesDoPeriodo :many
--- Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe).
-SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente
+-- Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe); cliente vazio: todas.
+SELECT r.id, r.conversa_id, r.inicio, r.fim, r.link, ct.nome AS cliente, c.assumida_por
 FROM reunioes r
 JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE r.tenant_id = sqlc.arg(tenant_id) AND r.status = 'marcada'
   AND r.inicio >= sqlc.arg(de) AND r.inicio < sqlc.arg(ate)
+  AND strpos(nome_normalizado(ct.nome), nome_normalizado(sqlc.arg(cliente)::text)) > 0
 ORDER BY r.inicio
 LIMIT 50;
 
@@ -173,7 +174,7 @@ LIMIT 50;
 SELECT DISTINCT ON (ct.id) ct.id AS contato_id, ct.nome, c.id AS conversa_id
 FROM contatos ct
 JOIN conversas c ON c.tenant_id = ct.tenant_id AND c.contato_id = ct.id
-WHERE ct.tenant_id = sqlc.arg(tenant_id) AND strpos(lower(ct.nome), lower(sqlc.arg(nome)::text)) > 0
+WHERE ct.tenant_id = sqlc.arg(tenant_id) AND strpos(nome_normalizado(ct.nome), nome_normalizado(sqlc.arg(nome)::text)) > 0
 ORDER BY ct.id, c.ultima_mensagem_em DESC
 LIMIT 5;
 

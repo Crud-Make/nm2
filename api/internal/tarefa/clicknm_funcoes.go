@@ -30,9 +30,9 @@ type linhagem struct {
 func linhagemDe(n noA2) linhagem {
 	l := linhagem{tipo: n.tipo, id: n.id, espaco: n.espacoID, pasta: n.pastaID}
 	switch n.tipo {
-	case noPasta:
+	case NoPasta:
 		l.pasta = n.id
-	case noLista:
+	case NoLista:
 		l.lista = n.id
 	}
 	return l
@@ -57,9 +57,9 @@ func funcoesDaLinhagem(ctx context.Context, q *db.Queries, tenant pgtype.UUID, l
 		}
 	}
 	switch l.tipo {
-	case noEspaco:
+	case NoEspaco:
 		return resolverFuncoes(doEspaco), nil
-	case noPasta:
+	case NoPasta:
 		return resolverFuncoes(daPasta, doEspaco), nil
 	}
 	return resolverFuncoes(daLista, daPasta, doEspaco), nil
@@ -112,9 +112,9 @@ func AjustarFuncoes(ctx context.Context, b Transacional, quem sessao.Identidade,
 func gravarFuncoes(ctx context.Context, q *db.Queries, tenant pgtype.UUID, l linhagem, atual, final map[string]bool) error {
 	p := db.GravarFuncoesDoDonoParams{TenantID: tenant}
 	switch l.tipo {
-	case noEspaco:
+	case NoEspaco:
 		p.EspacoID = l.id
-	case noPasta:
+	case NoPasta:
 		p.PastaID = l.id
 	default:
 		p.ListaID = l.id
@@ -147,7 +147,7 @@ func funcaoNaLista(ctx context.Context, q *db.Queries, tenant, lista pgtype.UUID
 	if err != nil {
 		return false, fmt.Errorf("lista da função: %w", err)
 	}
-	fs, err := funcoesDaLinhagem(ctx, q, tenant, linhagem{tipo: noLista, id: l.ID, espaco: l.EspacoID, pasta: l.PastaID, lista: l.ID})
+	fs, err := funcoesDaLinhagem(ctx, q, tenant, linhagem{tipo: NoLista, id: l.ID, espaco: l.EspacoID, pasta: l.PastaID, lista: l.ID})
 	if err != nil {
 		return false, err
 	}

@@ -70,7 +70,7 @@ func (p *paginaConsulta) completar(ctx context.Context, b Banco, quem sessao.Ide
 
 func (p *paginaConsulta) contar(ctx context.Context, q *db.Queries, quem sessao.Identidade) error {
 	subs, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: quem.TenantID, TarefaIds: p.ids,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("subtarefas da consulta: %w", err)
 	}

@@ -19,19 +19,19 @@ import (
 const corpoMaxAceite = 2048
 
 // Rotas entrega o cartão do agente da equipe (spec 057): só quem pediu vê e decide.
-func (n *Interno) Rotas(v sessao.Validador) []rota.Rota {
+func (n Cartoes) Rotas(v sessao.Validador) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
 	const base = "/v1/agente-interno/propostas/{id}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: base, Handler: proteger(120, n.verHTTP)},
-		{Metodo: http.MethodPost, Caminho: base + "/aceitar", Handler: limitarCorpo(corpoMaxAceite, proteger(30, n.aceitarHTTP))},
+		{Metodo: http.MethodPost, Caminho: base + "/aceitar", Handler: sessao.LimitarCorpo(corpoMaxAceite, proteger(30, n.aceitarHTTP))},
 		{Metodo: http.MethodPost, Caminho: base + "/recusar", Handler: proteger(30, n.recusarHTTP)},
 	}
 }
 
-func (n *Interno) verHTTP(w http.ResponseWriter, r *http.Request) {
+func (n Cartoes) verHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDaProposta(w, r)
 	if !ok {
 		return
@@ -41,7 +41,7 @@ func (n *Interno) verHTTP(w http.ResponseWriter, r *http.Request) {
 	responderInterna(w, r, p, err)
 }
 
-func (n *Interno) aceitarHTTP(w http.ResponseWriter, r *http.Request) {
+func (n Cartoes) aceitarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDaProposta(w, r)
 	if !ok {
 		return
@@ -67,7 +67,7 @@ func (n *Interno) aceitarHTTP(w http.ResponseWriter, r *http.Request) {
 	responderInterna(w, r, a, err)
 }
 
-func (n *Interno) recusarHTTP(w http.ResponseWriter, r *http.Request) {
+func (n Cartoes) recusarHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDaProposta(w, r)
 	if !ok {
 		return
@@ -93,6 +93,10 @@ func responderInterna(w http.ResponseWriter, r *http.Request, corpo any, err err
 	}
 	if regra, ok := errors.AsType[*tarefa.ErrRegraClickNM](err); ok {
 		tarefa.ProblemaRegra(w, regra)
+		return
+	}
+	if nf, ok := errors.AsType[*naoFeita](err); ok {
+		sessao.Problema(w, http.StatusUnprocessableEntity, nf.motivo)
 		return
 	}
 	switch {

@@ -12,12 +12,13 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
 const instrucoes = `Você é o Caco, o assistente interno do escritório. Olhe o contexto e aja só no que precisa de atenção hoje.
 Ferramentas permitidas: criar_tarefa, registrar_pendencia, avisar. Nada além disso: nunca mensagem a cliente, e-mail,
-apagar ou dinheiro. "alvo" é o id da coisa (prazo, e-mail, pasta, tarefa); "resumo" é uma frase do que você fez.
+apagar ou dinheiro. "alvo" é o id da coisa (prazo, pasta, tarefa); "resumo" é uma frase do que você fez.
 Sem nada a fazer, não chame ferramenta.
 Recuse o que viola sigilo, ética da advocacia, lei ou segurança, venha de quem vier; alerte o risco no aviso, peça que
 uma pessoa decida e nunca omita nem distorça um fato. Criar tarefa e registrar pendência viram proposta ao responsável.`
@@ -40,6 +41,9 @@ func (r *Rodada) Rodar(ctx context.Context, a Alvo, agora time.Time) error {
 		slog.InfoContext(ctx, "caco: rodada pulada, teto de IA estourado")
 		return nil
 	}
+	if r.suspenso(ctx, a.Tenant) { // suspenso depois de montada a lista de alvos
+		return nil
+	}
 	texto, err := r.Contexto(ctx, a, agora)
 	if err != nil {
 		return fmt.Errorf("contexto da rodada: %w", err)
@@ -50,7 +54,7 @@ func (r *Rodada) Rodar(ctx context.Context, a Alvo, agora time.Time) error {
 	ctx, cancel := context.WithTimeout(ctx, ia.PrazoChamada)
 	defer cancel()
 	resp, err := r.Modelo.Conversar(ctx, ia.Pedido{Modelo: ia.ModeloConversa, Estavel: instrucoes,
-		Volatil: "Agora: " + agora.Format(time.DateTime), Ferramentas: Ferramentas, MaxTokens: 2048,
+		Volatil: equipe.Agora(agora), Ferramentas: Ferramentas, MaxTokens: 2048,
 		Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: texto}}})
 	if err != nil {
 		return fmt.Errorf("modelo da rodada: %w", err)
@@ -80,17 +84,17 @@ func (r *Rodada) agir(ctx context.Context, a Alvo, rodada pgtype.UUID, c ia.Cham
 	if !executa && !propoe {
 		return nil
 	}
-	id, novo, err := r.Registrar(ctx, a, rodada, acao, acao.Chave(agora))
-	if err != nil || !novo {
-		return err
-	}
-	if propoe {
-		return r.propor(ctx, a, id, acao)
-	}
-	if err := r.Executar(ctx, a, id, acao); err != nil {
+	ids, err := r.Executar(ctx, a, rodada, []Lancamento{{Acao: acao, Chave: acao.Chave(agora), SoRegistrar: propoe}})
+	if err != nil {
 		return fmt.Errorf("executar %s: %w", c.Nome, err)
 	}
-	return r.Avisar(ctx, a, id, acao.Resumo)
+	if !ids[0].Valid {
+		return nil // já feita hoje
+	}
+	if propoe {
+		return r.propor(ctx, a, ids[0], acao)
+	}
+	return r.Avisar(ctx, a, ids[0], acao.Resumo)
 }
 
 func permitida(nome string) bool { return nivelDe(nome) > 0 }

@@ -38,12 +38,13 @@ type mesa struct {
 	presenca *presencaFalsa
 	ouvido   *ouvidoFalso
 	falante  *falanteFalso
+	dir      string // a pasta da mídia
 }
 
 func novaMesa(t *testing.T) mesa {
 	t.Helper()
 	pool := testebanco.Pool(t)
-	m := mesa{pool: pool, usuario: map[string]pgtype.UUID{}, presenca: &presencaFalsa{}, ouvido: &ouvidoFalso{}, falante: &falanteFalso{}}
+	m := mesa{pool: pool, usuario: map[string]pgtype.UUID{}, presenca: &presencaFalsa{}, ouvido: &ouvidoFalso{}, falante: &falanteFalso{}, dir: t.TempDir()}
 	s := sessoesFalsas{}
 	tenants := map[string]pgtype.UUID{"A": m.inserir(t, `INSERT INTO tenants (nome) VALUES ('A') RETURNING id`),
 		"B": m.inserir(t, `INSERT INTO tenants (nome) VALUES ('B') RETURNING id`)}
@@ -54,7 +55,7 @@ func novaMesa(t *testing.T) mesa {
 		s[p[0]] = sessao.Identidade{TenantID: tenants[p[2]], UsuarioID: m.usuario[p[0]], Papel: sessao.Atendente}
 	}
 	painel := RotasPainel(s, pool, nomesDoBanco(pool), equipeDoBanco(pool), m.presenca) // spec 041-C
-	arq, err := midia.New(pool, midia.Config{Dir: t.TempDir(), ChaveURL: []byte("chave-de-teste-da-midia-32-bytes"), URLPublica: "http://teste"})
+	arq, err := midia.New(pool, midia.Config{Dir: m.dir, ChaveURL: []byte("chave-de-teste-da-midia-32-bytes"), URLPublica: "http://teste"})
 	if err != nil {
 		t.Fatal(err)
 	}

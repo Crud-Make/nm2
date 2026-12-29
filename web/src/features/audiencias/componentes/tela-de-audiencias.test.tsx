@@ -68,6 +68,25 @@ function cartao(rotulo: string) {
 }
 
 describe("TelaDeAudiencias", () => {
+  it("a lista traz todas as páginas, não só as 50 primeiras", async () => {
+    const todas = Array.from({ length: 51 }, (_, i) => ({
+      ...audienciaDeExemplo,
+      id: `0192b6a0-0000-7000-8000-${String(i).padStart(12, "0")}`,
+      cliente: { ...audienciaDeExemplo.cliente, nome: `Cliente ${i + 1}` },
+    }));
+    servir();
+    servidor.use(
+      http.get("*/v1/audiencias", ({ request }) => {
+        const pagina = Number(new URL(request.url).searchParams.get("pagina") ?? 1);
+        const itens = todas.slice((pagina - 1) * 50, pagina * 50);
+        return HttpResponse.json({ itens, total: 51, pagina, porPagina: 50 });
+      }),
+    );
+    montar();
+    fireEvent.click(await screen.findByRole("tab", { name: "Lista" }));
+    expect(await screen.findByText("Cliente 51")).toBeTruthy();
+  });
+
   it("o painel mostra os números do mês com a frase de contexto", async () => {
     servir();
     montar();

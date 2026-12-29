@@ -70,8 +70,11 @@ func (m *Modulo) aplicar(ctx context.Context, fila *river.Client[pgx.Tx], tenant
 		}
 	case "messages.upsert":
 		var msg mensagemEvo
-		if json.Unmarshal(n.Data, &msg) != nil || !msg.deCliente() {
+		if json.Unmarshal(n.Data, &msg) != nil || !msg.individual() {
 			return nil
+		}
+		if msg.Key.FromMe {
+			return m.usoDoCelular(ctx, tenantID, msg)
 		}
 		return pgx.BeginFunc(ctx, m.pool, func(tx pgx.Tx) error { return registrar(ctx, tx, fila, tenantID, msg) })
 	}

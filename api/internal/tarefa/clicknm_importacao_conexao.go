@@ -37,7 +37,7 @@ func rotasConexaoClickUp(v sessao.Validador, im Importacoes, caminho string) []r
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: caminho, Handler: proteger(sessao.Gestor, 60, im.verConexaoHTTP)},
-		{Metodo: http.MethodPut, Caminho: caminho, Handler: limitarCorpo(corpoMaxImportacao, proteger(sessao.Admin, 5, im.cadastrarConexaoHTTP))},
+		{Metodo: http.MethodPut, Caminho: caminho, Handler: LimitarCorpo(corpoMaxImportacao, proteger(sessao.Admin, 5, im.cadastrarConexaoHTTP))},
 		{Metodo: http.MethodDelete, Caminho: caminho, Handler: proteger(sessao.Admin, 30, im.removerConexaoHTTP)},
 	}
 }
@@ -49,7 +49,7 @@ func (im Importacoes) verConexaoHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "ver conexão do ClickUp", err)
 		return
 	}
-	responder(w, http.StatusOK, c)
+	Responder(w, http.StatusOK, c)
 }
 
 func (im Importacoes) verConexao(ctx context.Context, tenant pgtype.UUID) (ConexaoClickUp, error) {
@@ -61,17 +61,17 @@ func (im Importacoes) verConexao(ctx context.Context, tenant pgtype.UUID) (Conex
 		return ConexaoClickUp{}, fmt.Errorf("buscar conexão do ClickUp: %w", err)
 	}
 	return ConexaoClickUp{Cadastrada: true, TokenFinal: l.TokenFinal, CadastradaPor: l.CadastradaPor.String,
-		CadastradaEm: instante(l.CadastradaEm)}, nil
+		CadastradaEm: Instante(l.CadastradaEm)}, nil
 }
 
 func (im Importacoes) cadastrarConexaoHTTP(w http.ResponseWriter, r *http.Request) {
 	var c struct {
 		Token string `json:"token"`
 	}
-	err := lerCorpo(r, &c)
+	err := LerCorpo(r, &c)
 	token := strings.TrimSpace(c.Token)
 	if err != nil || !tokenValido(token) || utf8.RuneCountInString(token) < tokenMinimoConexao {
-		recusarCorpo(w, err)
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -80,7 +80,7 @@ func (im Importacoes) cadastrarConexaoHTTP(w http.ResponseWriter, r *http.Reques
 		falharImportacao(w, r, "cadastrar conexão do ClickUp", err)
 		return
 	}
-	responder(w, http.StatusOK, conexao)
+	Responder(w, http.StatusOK, conexao)
 }
 
 // cadastrarConexao só troca o token depois que o ClickUp aceita o novo; recusado ou fora do ar, o anterior continua.

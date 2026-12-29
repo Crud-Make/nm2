@@ -1,13 +1,9 @@
 import { useState } from "react";
 
 import { Button } from "@/ui/button";
-import { Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, Esqueleto } from "@/ui/estado";
 
-import {
-  usePainelFinanceiro,
-  type PainelFinanceiro,
-  type Periodo,
-} from "../api/painel";
+import { usePainelFinanceiro, type PainelFinanceiro, type Periodo } from "../api/painel";
 import { dataBr } from "../formatacao";
 import { AgendaDoMes } from "./agenda-do-mes";
 import { MetaDoPeriodo } from "./meta-do-periodo";
@@ -61,7 +57,7 @@ function Conteudo({ periodo, admin, euId }: Quem & { periodo: Periodo }) {
       </Carregando>
     );
   }
-  if (painel.isError) {
+  if (painel.isLoadingError) {
     return (
       <EstadoErro
         mensagem="Não deu para carregar o painel financeiro. Confira a conexão e tente de novo."
@@ -72,6 +68,7 @@ function Conteudo({ periodo, admin, euId }: Quem & { periodo: Periodo }) {
   const dados = painel.data;
   return (
     <div className="flex flex-col gap-3">
+      <AvisoDeFalha consulta={painel} />
       <p className="text-xs text-muted-foreground tabular-nums">
         {dataBr(dados.inicio)} a {dataBr(dados.fim)}
       </p>

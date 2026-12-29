@@ -226,6 +226,13 @@ INSERT INTO chat_mensagens (tenant_id, conversa_id, do_agente, texto, proposta_i
 VALUES (@tenant_id, @conversa_id, true, @texto, sqlc.narg(proposta_id))
 RETURNING id;
 
+-- name: FalasDoAgenteDesde :many
+-- Spec 113, item 5: o que a pessoa e o agente disseram na conversa deles depois de @desde, na ordem em que foi gravado.
+SELECT do_agente, texto FROM chat_mensagens
+WHERE tenant_id = @tenant_id AND conversa_id = @conversa_id AND criada_em > @desde
+  AND (do_agente OR autor_id = @usuario_id)
+ORDER BY criada_em, id;
+
 -- name: HistoricoDoAgente :many
 -- Spec 057-A: as últimas @limite mensagens da conversa até @ate (inclusive), da mais nova para a mais antiga; o Go
 -- inverte. Só texto e quem escreveu: o agente nunca recebe id de autor. @ate de outra conversa devolve lista vazia.
@@ -272,3 +279,11 @@ WHERE tenant_id = @tenant_id AND id = @id AND voz_midia_id IS NULL;
 -- name: LigarMensagemAoCaco :exec
 -- Spec 078: a mensagem do aviso aponta a ação do Caco (botão Desfazer).
 UPDATE chat_mensagens SET caco_acao_id = @caco_acao_id WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: AnexosParaReprocessar :many
+-- Exceção ao filtro de tenant: comando de manutenção que refaz os anexos de todos os escritórios no período; cada linha
+-- leva o tenant dela e não sai segredo.
+SELECT a.tenant_id, a.caminho::uuid AS midia_id, a.nome_arquivo, me.conversa_id, me.autor_id, u.papel
+FROM chat_anexos a JOIN chat_mensagens me ON me.tenant_id = a.tenant_id AND me.id = a.mensagem_id
+JOIN usuarios u ON u.tenant_id = a.tenant_id AND u.id = me.autor_id
+WHERE a.criado_em BETWEEN (@de::text)::timestamptz AND (@ate::text)::timestamptz AND me.tipo = 'arquivo' ORDER BY a.criado_em;

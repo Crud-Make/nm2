@@ -22,6 +22,9 @@ func especieAbstrata(p pedido) especie {
 		fim = marco{"Trânsito para ambas as partes", p.transitoAmb}
 	}
 	e.intervalos = correr(p, e.prazo.meses, inicio, marcosDoProcesso(p), fim)
+	if inicio.nome == termoAcaoAntes {
+		e.condicao = condicaoAcaoAntes
+	}
 	return e
 }
 

@@ -31,8 +31,8 @@ func (im Importacoes) espacosHTTP(w http.ResponseWriter, r *http.Request) {
 		Token       *string `json:"token"`
 		WorkspaceID string  `json:"workspaceId"`
 	}
-	if err := lerCorpo(r, &c); err != nil || !tokenOpcionalValido(c.Token) || !idClickUpValido(c.WorkspaceID) {
-		recusarCorpo(w, err)
+	if err := LerCorpo(r, &c); err != nil || !tokenOpcionalValido(c.Token) || !idClickUpValido(c.WorkspaceID) {
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -53,7 +53,7 @@ func (im Importacoes) espacosHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "equipe da importação", err)
 		return
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": espacosParaEscolher(es, equipe, quem.UsuarioID)})
+	Responder(w, http.StatusOK, map[string]any{"itens": espacosParaEscolher(es, equipe, quem.UsuarioID)})
 }
 
 // espacosParaEscolher troca o nome do espaço privado de que quem pede não é membro no ClickUp (spec 102, cenário 9).

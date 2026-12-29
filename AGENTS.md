@@ -18,7 +18,8 @@ O CI valida o resultado integrado. **Nenhum agente declara sucesso só porque ge
    **Feature nova pedida pelo Thiago também não espera o "aprovado"** (Thiago, 02/12/2026: "corte esse negócio aí de aprova";
    "tudo tem que ser rápido"): a orquestradora escreve a spec, os A DEFINIR seguem a proposta padrão, o status sai
    `aprovada pelo Thiago (ordem de 02/12/2026)` e os agentes são lançados na hora. Ele lê quando quiser; o que mudar vira correção.
-3. Consultar a regra e a referência antes de escrever, nunca de memória (tabela abaixo).
+3. Consultar o MCP da camada, a regra e a referência antes de escrever, nunca de memória (tabela abaixo). O lugar e o tamanho do
+   código seguem a skill `arquitetura` (Go e banco) ou `arquitetura-front` (web), e o PR diz o que foi consultado.
 4. Solução simples, consistente, testável e segura; cada linha se justifica, nada "para o futuro".
 5. Não mexer fora do escopo da tarefa sem dizer por quê.
 6. Não declarar comando, teste ou verificação que não rodou; o que não rodou é dito.

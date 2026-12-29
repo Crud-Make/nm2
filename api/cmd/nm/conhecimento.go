@@ -16,6 +16,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/embedding"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/transcricao"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 // montarConhecimento liga a base de conhecimento ao provedor de embedding (decisão 012), com a chave da Central
@@ -37,6 +38,7 @@ func montarConhecimento(cfg config.Config, pool *pgxpool.Pool, f *chaves.Fonte, 
 	s.LigarGasto(func(ctx context.Context, t pgtype.UUID, c float64) {
 		agente.SomarGastoIA(ctx, pool, t, cfg.IATetoMensalDolares, "embedding", c)
 	})
+	s.LigarNomes(usuario.New(pool).Nomes)
 	return s, nil
 }
 
@@ -53,6 +55,9 @@ const instrucaoFoto = "Transcreva todo o texto visível desta imagem, fiel, e de
 	"Responda só com isso, em português, sem comentários."
 
 const instrucaoPDF = "Transcreva o texto deste documento digitalizado, fiel, sem resumir, na ordem das páginas. " +
+	"Tabela: uma linha de texto por linha da tabela, com o nome do item e todos os valores dele juntos, células separadas por \" | \"; " +
+	"a primeira linha é o cabeçalho das colunas. Copie cada número exatamente como está. Não adivinhe nem complete: " +
+	"palavra, número ou célula que não dá para ler sai como [ilegível]. " +
 	"Responda só com o texto transcrito, sem comentários."
 
 func (l leitorDeMidia) LerImagem(ctx context.Context, tenant pgtype.UUID, mime string, dados []byte) (string, error) {

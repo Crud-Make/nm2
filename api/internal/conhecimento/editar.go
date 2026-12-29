@@ -81,7 +81,7 @@ func lerFonte(ctx context.Context, d db.DBTX, tenant, id pgtype.UUID) (db.LerFon
 	return f, nil
 }
 
-// importada: veio do Drive, do ClickUp ou foi ligada a uma pasta; o texto original não muda nem some pela tela.
+// importada: veio do Drive, do ClickUp ou foi ligada a uma pasta; o texto original não muda pela tela.
 func importada(nome string, cliente pgtype.UUID) bool {
 	return cliente.Valid || strings.HasPrefix(nome, "Drive · ") || strings.HasPrefix(nome, "ClickUp · ")
 }

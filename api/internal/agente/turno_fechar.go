@@ -18,17 +18,25 @@ import (
 )
 
 // passar avisa o cliente e só depois passa a conversa ao humano (ordem obrigatória, cenários 13 e 16).
-// Janela fechada ou contato bloqueado não deixam avisar: a conversa passa mesmo assim.
+// Janela fechada ou contato bloqueado não deixam avisar: a conversa passa mesmo assim. Se o canal recusou tudo o que o
+// turno mandou, nem tenta avisar por ele, e é esse o motivo que a fila mostra.
 func (t *Turno) passar(ctx context.Context, e *execucao, m motivo) error {
 	if e.ensaio {
 		e.encerrar(resultadoPassou, m)
 		return nil
 	}
-	texto := AvisoDaPassagem(m.texto, primeira(e.saidas))
-	_, err := t.Conversas.EnviarDoAgente(ctx, conversa.PedidoDoAgente{
-		Tenant: e.tenant, Conversa: e.conv, Chave: chaveDoTurno(e.turno, "aviso"), Texto: texto,
-	})
+	var err error
+	if e.enviadas == 0 && e.recusadas > 0 {
+		m = fimCanalRecusou
+	} else {
+		_, err = t.Conversas.EnviarDoAgente(ctx, conversa.PedidoDoAgente{
+			Tenant: e.tenant, Conversa: e.conv, Chave: chaveDoTurno(e.turno, "aviso"), Texto: AvisoDaPassagem(m.texto, primeira(e.saidas)),
+		})
+	}
 	switch {
+	case errors.Is(err, conversa.ErrEquipeNoCelular):
+		e.encerrar(resultadoFiltrado, fimCelular)
+		return nil
 	case errors.Is(err, conversa.ErrNaoEstaComIA):
 		e.encerrar(resultadoFiltrado, fimForaDaIA)
 		return nil

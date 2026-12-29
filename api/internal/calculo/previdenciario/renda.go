@@ -24,7 +24,8 @@ type rendaDoMes struct {
 }
 
 // calcularRenda monta a renda mês a mês da DIB à data final: RMI, reajuste de janeiro pelo INPC (art. 41-A),
-// teto do ano no reajuste (§1º), piso do salário mínimo do mês (CF art. 201 §2º); BPC é sempre 1 SM.
+// teto do ano no reajuste (§1º), piso do salário mínimo do mês (CF art. 201 §2º) no benefício que substitui o salário;
+// BPC é sempre 1 SM.
 func calcularRenda(p pedido, s *series) ([]rendaDoMes, []string) {
 	ini, fim := mesDe(p.dib), mesDe(p.fim)
 	var avisos []string
@@ -46,7 +47,7 @@ func calcularRenda(p pedido, s *series) ([]rendaDoMes, []string) {
 				}
 			}
 			r.mensal = cadeia
-			if sm.Cmp(cadeia) > 0 {
+			if !p.f.PodeSerMenorQueOMinimo && sm.Cmp(cadeia) > 0 {
 				r.mensal, r.ajuste = sm, ajustePiso
 			}
 		}

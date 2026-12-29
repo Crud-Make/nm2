@@ -33,6 +33,8 @@ type Cliente struct {
 	mu     sync.Mutex
 	pronto bool
 	sessao atomic.Pointer[string]
+	// ultimo é o id do último pedido; repetido na mesma sessão, o servidor troca as respostas de duas consultas juntas.
+	ultimo atomic.Int64
 }
 
 // Novo devolve nil (desligado, com WARN) quando a URL está vazia.
@@ -106,7 +108,7 @@ func (c *Cliente) rpc(ctx context.Context, metodo string, params any, saida any)
 			Message string `json:"message"`
 		} `json:"error"`
 	}
-	if err := c.enviar(ctx, map[string]any{"jsonrpc": "2.0", "id": 1, "method": metodo, "params": params}, &r); err != nil {
+	if err := c.enviar(ctx, map[string]any{"jsonrpc": "2.0", "id": c.ultimo.Add(1), "method": metodo, "params": params}, &r); err != nil {
 		return err
 	}
 	if r.Error != nil {

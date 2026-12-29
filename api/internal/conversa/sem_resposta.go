@@ -25,9 +25,10 @@ type SemResposta struct {
 }
 
 // FiltroSemResposta pede as conversas cuja última mensagem real é de quem Direcao diz (do_cliente, da_equipe,
-// qualquer) e é anterior a Limite; o cursor é a última conversa da página anterior (zero na primeira).
+// qualquer), é anterior a Limite e veio depois de Desde; o cursor é a última conversa da página anterior (zero na primeira).
 type FiltroSemResposta struct {
 	Limite   time.Time
+	Desde    time.Time
 	Direcao  string
 	CursorEm time.Time
 	CursorID pgtype.UUID
@@ -37,6 +38,7 @@ type FiltroSemResposta struct {
 func ConversasSemResposta(ctx context.Context, b Banco, tenantID pgtype.UUID, f FiltroSemResposta) ([]SemResposta, error) {
 	linhas, err := db.New(b).ConversasSemResposta(ctx, db.ConversasSemRespostaParams{
 		TenantID: tenantID, Limite: pgtype.Timestamptz{Time: f.Limite, Valid: true}, Direcao: f.Direcao,
+		Desde:    pgtype.Timestamptz{Time: f.Desde, Valid: true},
 		CursorEm: pgtype.Timestamptz{Time: f.CursorEm, Valid: true}, CursorID: pgtype.UUID{Bytes: f.CursorID.Bytes, Valid: true},
 	})
 	if err != nil {
@@ -50,6 +52,15 @@ func ConversasSemResposta(ctx context.Context, b Banco, tenantID pgtype.UUID, f 
 		}
 	}
 	return saida, nil
+}
+
+// AncoraSemResposta é a hora da última mensagem real da conversa agora; zero se não há nenhuma.
+func AncoraSemResposta(ctx context.Context, b Banco, tenantID, conversaID pgtype.UUID) (time.Time, error) {
+	em, err := db.New(b).AncoraSemResposta(ctx, db.AncoraSemRespostaParams{TenantID: tenantID, ConversaID: conversaID})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return time.Time{}, fmt.Errorf("âncora do sem resposta: %w", err)
+	}
+	return em.Time, nil
 }
 
 // TextoDaMensagem lê o texto da mensagem na hora (as automações não guardam texto do cliente no job); sem texto é "".

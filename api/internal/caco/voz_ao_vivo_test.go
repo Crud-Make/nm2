@@ -28,14 +28,13 @@ func (semSessao) Validar(context.Context, []byte) (sessao.Identidade, error) {
 func vozFalsa(instr *string) VozAoVivo {
 	return VozAoVivo{
 		Persona:  "PERSONA\n",
+		Nomes:    func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) { return nil, nil },
 		Conversa: func(context.Context, sessao.Identidade) (string, error) { return "c1", nil },
-		Nome:     func(context.Context, sessao.Identidade) string { return "Dr. Carlos" },
-		Memorias: func(_ context.Context, a Alvo) ([]string, error) {
+		Memorias: func(_ context.Context, a Alvo, _ string) ([]string, error) {
 			return []string{"combinado: ligar " + a.Tenant.String()}, nil
 		},
-		Situacao: func(context.Context, Alvo) (string, error) { return "nada", nil },
-		Acervo:   func(context.Context, pgtype.UUID, string) (string, error) { return "trecho", nil },
-		Lei:      func(_ context.Context, p, n, a string) (string, error) { return n + "|" + a + "|" + p, nil },
+		Acervo: func(context.Context, sessao.Identidade, string) (string, error) { return "trecho", nil },
+		Lei:    func(_ context.Context, p, n, a string) (string, error) { return n + "|" + a + "|" + p, nil },
 		Chave: func(_ context.Context, i string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error) {
 			*instr = i
 			return fala.ChaveAoVivo{Valor: "ek_x", Expira: time.Unix(1, 0)}, nil
@@ -61,12 +60,44 @@ func TestVozAoVivo_SessaoLevaPersonaEMemoriasDoTenant(t *testing.T) {
 	}
 }
 
+// Como no chat, a sessão sabe a hora e de quem é a conta; o que só o chat faz ela não promete. Sem o nome, abre igual.
+func TestVozAoVivo_SessaoSabeAHoraAContaEOQueNaoFaz(t *testing.T) {
+	var instr string
+	v := vozFalsa(&instr)
+	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}}
+	v.Nomes = func(_ context.Context, tenant pgtype.UUID, ids []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		if tenant != quem.TenantID {
+			return nil, errors.New("outro escritório")
+		}
+		return map[pgtype.UUID]string{ids[0]: "Ana Souza"}, nil
+	}
+	if _, err := v.AbrirSessao(t.Context(), quem); err != nil {
+		t.Fatal(err)
+	}
+	for _, quer := range []string{`a conta de "Ana Souza"`, "calcular prazo", "cálculo judicial", "pesquisar na internet", "pesquisar jurisprudência", "prazo de cabeça", "no chat você faz"} {
+		if !strings.Contains(instr, quer) {
+			t.Errorf("instruções sem %q", quer)
+		}
+	}
+	_, resto, _ := strings.Cut(instr, "Agora: ")
+	hora, _, _ := strings.Cut(resto, " (horário de Brasília)")
+	if lida, err := time.ParseInLocation("02/01/2006 15:04", hora, fusoSP); err != nil || time.Since(lida).Abs() > 2*time.Minute {
+		t.Errorf("hora da sessão = %q, %v", hora, err)
+	}
+	v.Nomes = func(context.Context, pgtype.UUID, []pgtype.UUID) (map[pgtype.UUID]string, error) {
+		return nil, errors.New("banco fora")
+	}
+	if s, err := v.AbrirSessao(t.Context(), quem); err != nil || s.ClientSecret != "ek_x" || !strings.Contains(instr, "Agora: ") || strings.Contains(instr, "Quem pergunta") {
+		t.Errorf("sem o nome: sessão = %+v, %v", s, err)
+	}
+}
+
 // A sessão abre com as memórias que quem fala vê: sem o papel, o gestor leria como ninguém.
 func TestVozAoVivo_SessaoLeMemoriasComOPapel(t *testing.T) {
 	var instr string
 	var leu Alvo
 	v := vozFalsa(&instr)
-	v.Memorias = func(_ context.Context, a Alvo) ([]string, error) { leu = a; return nil, nil }
+	v.Memorias = func(_ context.Context, a Alvo, _ string) ([]string, error) { leu = a; return nil, nil }
 	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Gestor}
 	if _, err := v.AbrirSessao(t.Context(), quem); err != nil || leu.Papel != quem.Papel || leu.Responsavel != quem.UsuarioID {
 		t.Fatalf("memórias lidas como %+v, %v", leu, err)
@@ -94,6 +125,11 @@ func TestVozAoVivo_BuscarLei(t *testing.T) {
 	if err != nil || got != "CLT|477|multa" {
 		t.Errorf("buscar_lei = %q, %v", got, err)
 	}
+	for _, f := range FerramentasAoVivo {
+		if f.Nome == "buscar_lei" && !strings.Contains(f.Descricao, "palavras-chave") {
+			t.Errorf("buscar_lei não pede as palavras-chave: %s", f.Descricao)
+		}
+	}
 }
 
 func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
@@ -113,11 +149,11 @@ func TestVozAoVivo_LeiturasRespeitamPapelPrazoECorte(t *testing.T) {
 		}
 	}
 	r, err := v.Executar(t.Context(), sessao.Identidade{Papel: sessao.Gestor}, "estado_drive", nil)
-	if err != nil || len([]rune(r)) != maxResultado+1 {
-		t.Errorf("gestor: %d runas, %v", len([]rune(r)), err)
+	if err != nil || r != strings.Repeat("x", maxResultado)+"…"+avisoCorte {
+		t.Errorf("gestor: %d runas, %v: %.200q", len([]rune(r)), err, strings.TrimLeft(r, "x"))
 	}
-	v.Situacao = func(ctx context.Context, _ Alvo) (string, error) { <-ctx.Done(); return "", nil }
-	if r, _ := v.Executar(t.Context(), atendente, "situacao_do_escritorio", nil); r != naoConsegui {
+	v.Lei = func(ctx context.Context, _, _, _ string) (string, error) { <-ctx.Done(); return "", nil }
+	if r, _ := v.Executar(t.Context(), atendente, "buscar_lei", map[string]any{"pergunta": "multa"}); r != naoConsegui {
 		t.Errorf("sem prazo: %q", r)
 	}
 }
@@ -141,16 +177,26 @@ func TestVozAoVivo_PortaoDeNivelESuspensao(t *testing.T) {
 	if _, err := v.Executar(t.Context(), quem, "ler", nil); err != nil || rodou {
 		t.Fatalf("leitura rodou com o Caco suspenso: %v", err)
 	}
+	if _, err := v.AbrirSessao(t.Context(), quem); !errors.Is(err, ErrSemVozAoVivo) || instr != "" {
+		t.Fatalf("sessão de voz abriu com o Caco suspenso: %v", err)
+	}
 }
 
-// A situação do escritório por voz é lida com o acesso de quem fala; a rodada, sem Papel, com o de ninguém.
-func TestVozAoVivo_SituacaoLeComoQuemFala(t *testing.T) {
+// A operação do escritório por voz é lida com o acesso de quem fala; a rodada, sem Papel, com o de ninguém.
+func TestVozAoVivo_OperacaoLeComoQuemFala(t *testing.T) {
 	var instr string
 	var leu sessao.Identidade
 	v := vozFalsa(&instr)
-	v.Situacao = func(_ context.Context, a Alvo) (string, error) { leu = a.Leitor(); return "", nil }
+	v.Leituras = []Leitura{{Papel: sessao.Atendente, Ferramentas: []ia.Ferramenta{{Nome: "ver_operacao", Nivel: 1}},
+		Executar: func(_ context.Context, quem sessao.Identidade, _ string, _ json.RawMessage) (ia.Resultado, bool) {
+			leu = quem
+			return ia.Resultado{}, true
+		}}}
 	quem := sessao.Identidade{TenantID: pgtype.UUID{Bytes: [16]byte{1}, Valid: true}, UsuarioID: pgtype.UUID{Bytes: [16]byte{2}, Valid: true}, Papel: sessao.Atendente}
-	if _, err := v.Executar(t.Context(), quem, "situacao_do_escritorio", nil); err != nil || !reflect.DeepEqual(leu, quem) {
+	if _, err := v.Executar(t.Context(), quem, "situacao_do_escritorio", nil); !errors.Is(err, ErrFerramentaDesconhecida) {
+		t.Errorf("a voz ainda aceita situacao_do_escritorio: %v", err)
+	}
+	if _, err := v.Executar(t.Context(), quem, "ver_operacao", nil); err != nil || !reflect.DeepEqual(leu, quem) {
 		t.Fatalf("leu como %+v %v, quero %+v", leu, err, quem)
 	}
 	if r := (Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID}).Leitor(); !reflect.DeepEqual(r, sessao.Identidade{TenantID: quem.TenantID}) {

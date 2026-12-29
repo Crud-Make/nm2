@@ -31,7 +31,7 @@ func privado(t *testing.T, pool *pgxpool.Pool, c clicknm) (espaco, lista pgtype.
 		t.Fatal(err)
 	}
 	lista = uuidDe(t, l.ID)
-	return espaco, lista, statusPorNome(t, pool, c, noLista, lista)
+	return espaco, lista, statusPorNome(t, pool, c, NoLista, lista)
 }
 
 // avisoDoTenant espera o próximo clicknm.mudou.v1 do tenant e devolve os campos dele.
@@ -92,7 +92,7 @@ func TestMudarLugarDaListaPrivadaE404ParaNaoMembro(t *testing.T) {
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
 	_, lista, st := privado(t, pool, c)
-	entrada := statusPorNome(t, pool, c, noLista, c.lista)
+	entrada := statusPorNome(t, pool, c, NoLista, c.lista)
 	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	if _, err := MudarLugar(ctx, pool, c.quem(), tarefa, uuidDe(t, st["A fazer"]), lista); err != nil {
 		t.Fatal(err)

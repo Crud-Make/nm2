@@ -37,8 +37,10 @@ func prescrita(c verba.Contrato, p verba.Parcela, o Opcoes) (bool, string) {
 	if strings.HasPrefix(p.Rubrica, prefixoRubricaFGT) {
 		return fgtsPrescrito(c.Ajuizamento, p.Vencimento), "quinquenal"
 	}
-	// Súm. 308 I: os 5 anos contam do ajuizamento, não da extinção
-	return p.Vencimento.Before(c.Ajuizamento.AddDate(-5, 0, 0)), "quinquenal"
+	if !p.Prescricao.IsZero() {
+		return c.QuinquenalVencida(p.Prescricao), "quinquenal"
+	}
+	return c.QuinquenalVencida(p.Vencimento), "quinquenal"
 }
 
 // fgtsPrescrito: depósito vencido antes de 13/11/2014 prescreve no que vier primeiro entre 30 anos do vencimento e

@@ -81,24 +81,24 @@ const (
 // exprDoValor é a expressão e o tipo de valor do campo personalizado, por tipo (jsonb).
 func exprDoValor(tipo string) (string, bool) {
 	switch tipo {
-	case tipoCampoTexto, tipoCampoTextoLongo, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL:
+	case TipoCampoTexto, TipoCampoTextoLongo, TipoCampoEmail, TipoCampoTelefone, TipoCampoURL:
 		return "lower(" + textoDoValor + ")", true
-	case tipoCampoNumero, tipoCampoMoeda, tipoCampoAvaliacao, tipoCampoProgresso:
+	case TipoCampoNumero, TipoCampoMoeda, TipoCampoAvaliacao, TipoCampoProgresso:
 		return numeroDoValor, true
-	case tipoCampoData:
+	case TipoCampoData:
 		return dataDoValor, true
-	case tipoCampoCaixa, tipoCampoListaSuspensa, tipoCampoEtiquetas, tipoCampoPessoas, tipoCampoRelacao,
-		tipoCampoArquivos, tipoCampoLocal:
+	case TipoCampoCaixa, TipoCampoListaSuspensa, TipoCampoEtiquetas, TipoCampoPessoas, TipoCampoRelacao,
+		TipoCampoArquivos, TipoCampoLocal:
 		return "v.valor", true
 	}
 	return "", false
 }
 
 var valorPorTipo = map[string]string{
-	tipoCampoTexto: sqlTexto, tipoCampoTextoLongo: sqlTexto, tipoCampoEmail: sqlTexto,
-	tipoCampoTelefone: sqlTexto, tipoCampoURL: sqlTexto, tipoCampoNumero: sqlNumero, tipoCampoMoeda: sqlNumero,
-	tipoCampoAvaliacao: sqlNumero, tipoCampoProgresso: sqlNumero, tipoCampoData: sqlData,
-	tipoCampoCaixa: sqlCaixa,
+	TipoCampoTexto: sqlTexto, TipoCampoTextoLongo: sqlTexto, TipoCampoEmail: sqlTexto,
+	TipoCampoTelefone: sqlTexto, TipoCampoURL: sqlTexto, TipoCampoNumero: sqlNumero, TipoCampoMoeda: sqlNumero,
+	TipoCampoAvaliacao: sqlNumero, TipoCampoProgresso: sqlNumero, TipoCampoData: sqlData,
+	TipoCampoCaixa: sqlCaixa,
 }
 
 // alvoCampo é o campo personalizado: o EXISTS no valor dele, do mesmo tenant e da mesma tarefa (decisão 025).
@@ -133,7 +133,7 @@ func (m *montador) condicao(k CondicaoFiltro, a, caminho string) (string, error)
 		al, ok = alvoFixo(k.Campo, a)
 	}
 	if !ok {
-		return "", erroConfig(caminho+".campo", tituloConfigInvalida)
+		return "", ErroConfig(caminho+".campo", tituloConfigInvalida)
 	}
 	vs := m.textos(k)
 	switch k.Operador {

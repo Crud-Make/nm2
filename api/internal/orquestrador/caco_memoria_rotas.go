@@ -15,19 +15,19 @@ import (
 )
 
 // RotasMemoria entrega a tela "O que o Caco lembra" (spec 078): cada pessoa vê as suas e as do escritório.
-func (n *Interno) RotasMemoria(v sessao.Validador) []rota.Rota {
+func (n *Memorias) RotasMemoria(v sessao.Validador) []rota.Rota {
 	proteger := func(porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(porMinuto, time.Minute), h)
 	}
 	const base = "/v1/caco/memorias"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: base, Handler: proteger(120, n.listarMemoriasHTTP)},
-		{Metodo: http.MethodPatch, Caminho: base + "/{id}", Handler: limitarCorpo(2048, proteger(60, n.editarMemoriaHTTP))},
+		{Metodo: http.MethodPatch, Caminho: base + "/{id}", Handler: sessao.LimitarCorpo(2048, proteger(60, n.editarMemoriaHTTP))},
 		{Metodo: http.MethodDelete, Caminho: base + "/{id}", Handler: proteger(60, n.esquecerMemoriaHTTP)},
 	}
 }
 
-func (n *Interno) listarMemoriasHTTP(w http.ResponseWriter, r *http.Request) {
+func (n *Memorias) listarMemoriasHTTP(w http.ResponseWriter, r *http.Request) {
 	escopo := r.URL.Query().Get("escopo")
 	switch escopo {
 	case "":
@@ -42,7 +42,7 @@ func (n *Interno) listarMemoriasHTTP(w http.ResponseWriter, r *http.Request) {
 	responderInterna(w, r, map[string]any{"itens": itens}, err)
 }
 
-func (n *Interno) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
+func (n *Memorias) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	id, ok := idDaProposta(w, r)
 	if !ok {
 		return
@@ -77,10 +77,14 @@ func (n *Interno) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, tituloMemoriaPrivada)
 		return
 	}
+	if errors.Is(err, errSoADirecao) {
+		sessao.Problema(w, http.StatusForbidden, tituloSoADirecao)
+		return
+	}
 	responderInterna(w, r, m, err)
 }
 
-func (n *Interno) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
+func (n *Memorias) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	var id pgtype.UUID
 	if id.Scan(r.PathValue("id")) != nil {
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
@@ -90,6 +94,10 @@ func (n *Interno) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	err := n.EsquecerMemoria(r.Context(), quem, id)
 	if errors.Is(err, ErrNaoEncontrada) {
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		return
+	}
+	if errors.Is(err, errSoADirecao) {
+		sessao.Problema(w, http.StatusForbidden, tituloSoADirecao)
 		return
 	}
 	if err != nil {

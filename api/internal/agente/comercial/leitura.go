@@ -43,7 +43,8 @@ func (v *vez) listarLeads(ctx context.Context, etapa string) ia.Resultado {
 		return equipe.Recusar(ctx, ListarLeadsDaEtapa.Nome, t, "Não achei uma etapa só com esse nome; pergunte qual.")
 	}
 	c := achadas[0]
-	return equipe.Devolver(ctx, ListarLeadsDaEtapa.Nome, t, map[string]any{"total": c.Total, "leads": leads(cs, c.Cartoes)}, nil, "")
+	return equipe.Devolver(ctx, ListarLeadsDaEtapa.Nome, t, map[string]any{"total": c.Total, "leads": leads(cs, c.Cartoes),
+		"temMais": c.Total > int64(len(c.Cartoes)), "ordem": "quem entrou na etapa por último vem primeiro"}, nil, "")
 }
 
 func (v *vez) verLead(ctx context.Context, nome string) ia.Resultado {
@@ -56,7 +57,8 @@ func (v *vez) verLead(ctx context.Context, nome string) ia.Resultado {
 	for _, c := range cs {
 		achados = append(achados, c.Cartoes...)
 	}
-	return equipe.Devolver(ctx, VerLead.Nome, t, leads(cs, achados), nil, "")
+	return equipe.Devolver(ctx, VerLead.Nome, t, map[string]any{"leads": leads(cs, achados),
+		"onde": "só leads em aberto nas etapas ligadas do funil; quem já é cliente, foi perdido ou não é lead não entra"}, nil, "")
 }
 
 // buscar lê o quadro filtrado pela busca da rota; busca vazia ou acima do limite não traz cartão.

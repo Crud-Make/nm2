@@ -61,7 +61,7 @@ Não faça merge, push na `main`, nem mexa em `contrato/`, `.claude/`, travas do
 
 ## 5. Depois do PR
 
-O Claude Code revisa (skill `revisar-grok`): CI, regras, contrato e a tela rodando contra a API e o Postgres de
+O Claude Code revisa: CI, regras, contrato e a tela rodando contra a API e o Postgres de
 verdade. Corrige o que estiver errado, leva ao Thiago o que é decisão dele e faz o merge com o ok.
 
 ## 6. Erros que já aconteceram (não repita)

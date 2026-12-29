@@ -7,13 +7,14 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/tempo"
 )
 
 // Controle de tempo do ClickNM (spec 055-G), como o api/cmd/nm/rotas_clicknm_tempo.go; a tarefa e o lançamento do B
 // dão 404.
 func init() {
 	registrar(func(_ *testing.T, b baseDoGate) []rota.Rota {
-		return tarefa.RotasClickNMTempo(b.usuarios.Validador(), b.pool, tarefa.Donos{Nomes: b.usuarios.Nomes})
+		return tempo.RotasClickNMTempo(b.usuarios.Validador(), b.pool, tarefa.Donos{Nomes: b.usuarios.Nomes})
 	})
 	for _, c := range []string{"cronometro", "tempo", "estimativas"} {
 		fabricas["/v1/tarefas/{id}/"+c] = tarefaDoB

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/automacao/acao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/formulario"
 )
 
 // De ponta a ponta (spec 055-L1): o envio do formulário cria a tarefa com fonte formulario, o tarefa.criada vira o job
@@ -21,8 +22,8 @@ func TestTarefaDoFormularioTriadaPelaRegra(t *testing.T) {
 	gestor := a.pessoa(t, a.tenantA)
 	regra := a.criar(t, `{"nome":"Triar","gatilho":"tarefa.criada","condicoes":[],"acoes":[{"tipo":"triar",
 		"candidatos":["`+gestor.UsuarioID.String()+`"],"criterio":"menos_carga","prioridade":"alta","prazoDiasUteis":2}]}`)
-	f, err := tarefa.CriarFormulario(t.Context(), a.pool, gestor, arv.lista, tarefa.EntradaFormulario{Nome: new("Contato"),
-		Perguntas: &[]tarefa.PerguntaFormulario{{ID: "nome", Tipo: "texto_curto", Titulo: "Nome", Obrigatoria: true, Destino: "nome"}}},
+	f, err := formulario.CriarFormulario(t.Context(), a.pool, gestor, arv.lista, formulario.EntradaFormulario{Nome: new("Contato"),
+		Perguntas: &[]formulario.PerguntaFormulario{{ID: "nome", Tipo: "texto_curto", Titulo: "Nome", Obrigatoria: true, Destino: "nome"}}},
 		pgtype.UUID{})
 	if err != nil {
 		t.Fatal(err)
@@ -31,16 +32,16 @@ func TestTarefaDoFormularioTriadaPelaRegra(t *testing.T) {
 	if err := id.Scan(f.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tarefa.PublicarFormulario(t.Context(), a.pool, gestor, id); err != nil {
+	if _, err := formulario.PublicarFormulario(t.Context(), a.pool, gestor, id); err != nil {
 		t.Fatal(err)
 	}
-	k, err := tarefa.NovaChaveIP("segredo-de-teste")
+	k, err := formulario.NovaChaveIP("segredo-de-teste")
 	if err != nil {
 		t.Fatal(err)
 	}
-	envio := tarefa.EnvioFormulario{Respostas: []tarefa.RespostaEnviada{{PerguntaID: "nome", Valor: json.RawMessage(`"Maria"`)}}}
-	if _, err := tarefa.EnviarFormulario(t.Context(), a.pool, tarefa.PortasFormulario{Chave: k}, f.Token,
-		tarefa.EnvioPublico{Envio: envio, IP: "203.0.113.7"}); err != nil {
+	envio := formulario.EnvioFormulario{Respostas: []formulario.RespostaEnviada{{PerguntaID: "nome", Valor: json.RawMessage(`"Maria"`)}}}
+	if _, err := formulario.EnviarFormulario(t.Context(), a.pool, formulario.PortasFormulario{Chave: k}, f.Token,
+		formulario.EnvioPublico{Envio: envio, IP: "203.0.113.7"}); err != nil {
 		t.Fatal(err)
 	}
 	feitos := map[int64]bool{}

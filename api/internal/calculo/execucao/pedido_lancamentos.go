@@ -67,6 +67,7 @@ func (p *pedido) lerRemicoes() error {
 		}
 		p.remicoes = append(p.remicoes, remicao{tipo: tipo, qtd: qtd, data: d})
 	}
+	slices.SortStableFunc(p.remicoes, func(a, b remicao) int { return a.data.Compare(b.data) })
 	return nil
 }
 

@@ -15,23 +15,23 @@ import (
 func (c *conferencia) lerCampo(caminho string, id *string) (campoDaConfig, error) {
 	var uid pgtype.UUID
 	if uid.Scan(*id) != nil {
-		return campoDaConfig{}, erroConfig(caminho, "Campo não encontrado")
+		return campoDaConfig{}, ErroConfig(caminho, "Campo não encontrado")
 	}
 	*id = uid.String()
 	if cc, ok := c.campos[*id]; ok {
 		return cc, nil
 	}
-	linha, err := buscarCampo(c.ctx, c.q, c.quem.TenantID, uid, false)
+	linha, err := BuscarCampo(c.ctx, c.q, c.quem.TenantID, uid, false)
 	if err == nil {
 		err = c.donoDoCampoVisivel(linha)
 	}
 	if errors.Is(err, ErrNoNaoEncontrado) {
-		return campoDaConfig{}, erroConfig(caminho, "Campo não encontrado")
+		return campoDaConfig{}, ErroConfig(caminho, "Campo não encontrado")
 	}
 	if err != nil {
 		return campoDaConfig{}, err
 	}
-	p, err := campoDe(linha)
+	p, err := CampoDe(linha)
 	if err != nil {
 		return campoDaConfig{}, err
 	}

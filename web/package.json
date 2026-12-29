@@ -11,6 +11,7 @@
     "lint": "oxlint --deny-warnings && oxfmt --check",
     "formatar": "oxfmt",
     "tipos": "tsc --noEmit",
+    "arquitetura": "node scripts/arquitetura.mjs",
     "fronteira": "depcruise src --config .dependency-cruiser.cjs --ignore-known .dependency-cruiser-known.json",
     "test": "node scripts/gera-ferramentas-do-turno.mjs && vitest run"
   },
@@ -30,7 +31,6 @@
     "pdfjs-dist": "6.4.299",
     "react": "19.3.0",
     "react-dom": "19.3.0",
-    "xlsx": "0.18.5",
     "zod": "4.6.5"
   },
   "devDependencies": {

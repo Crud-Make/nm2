@@ -38,8 +38,23 @@ var LerDocumento = ia.Ferramenta{
 type LeitorDrive interface {
 	ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, cursor string) (drive.Listagem, error)
 	LerDocumento(ctx context.Context, quem sessao.Identidade, ref string, parte int) (drive.Documento, error)
-	Auditar(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
+	AuditarPermitida(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
 }
+
+// situacaoLida é o que o modelo lê de estado_drive: indexado é só o que a busca já acha, e o que falta vem contado.
+func situacaoLida(s drive.Situacao) map[string]any {
+	return map[string]any{"conectada": s.Conectada, "endereco": s.Endereco, "arquivos": s.Arquivos, "indexadosNaBase": s.Prontos,
+		"faltamOuFalharam": s.Arquivos - s.Prontos, "ultimoSincronizado": s.UltimoTratado, "erro": s.Erro}
+}
+
+// arquivosLidos é o que o modelo lê de buscar_arquivos_drive: não achar aqui não prova que o arquivo não está no Drive.
+func arquivosLidos(fs []drive.ArquivoDrive) map[string]any {
+	return map[string]any{"arquivos": fs, "temMais": len(fs) == drive.MaxArquivos,
+		"onde": "só arquivos já importados para a base que quem perguntou pode ver"}
+}
+
+// foraDasPastas completa a frase da recusa de arquivo ou pasta fora das pastas permitidas (spec 089, item 4).
+const foraDasPastas = " está fora das pastas do Drive liberadas para o Caco; a administração pode liberar a pasta em Conexões."
 
 // ComLeitura liga listar_pasta_drive e ler_documento.
 func (a *Agente) ComLeitura(l LeitorDrive) *Agente { a.leitor = l; return a }
@@ -96,6 +111,10 @@ func erroDrive(ctx context.Context, ferramenta string, t pgtype.UUID, err error)
 		frase = "O Google Drive não está conectado."
 	case errors.Is(err, drive.ErrSemAcesso):
 		frase = "A conta do Drive conectada não vê essa pasta: ela precisa ser compartilhada com a conta (veja estado_drive)."
+	case errors.Is(err, drive.ErrForaDasPermitidas) && ferramenta == LerDocumento.Nome:
+		frase = "Esse arquivo" + foraDasPastas
+	case errors.Is(err, drive.ErrForaDasPermitidas):
+		frase = "Essa pasta" + foraDasPastas
 	case errors.Is(err, drive.ErrCursor):
 		frase = "Cursor inválido: recomece a listagem sem cursor."
 	case errors.Is(err, drive.ErrDocumentoSemAcesso): // spec 092, regra 1: nada do conteúdo, nem o nome

@@ -109,7 +109,7 @@ func (e *execucao) camposNosDoisLados(ctx context.Context, tx pgx.Tx, id pgtype.
 	var pares []campoNosDoisLados
 	for _, cf := range t.Campos {
 		c, ok := l.campos[cf.ID]
-		if !ok || calculado(c) {
+		if !ok || Calculado(c) {
 			continue
 		}
 		v, lido := valorDoClickUp(cf, l.ids)
@@ -150,24 +150,24 @@ func valorParaLer(c CampoPersonalizado, valor []byte, nomes map[string]string) s
 		return ""
 	}
 	switch c.Tipo {
-	case tipoCampoData:
+	case TipoCampoData:
 		return dataDoCampo(valor)
-	case tipoCampoLocal:
+	case TipoCampoLocal:
 		var l valorLocal
 		if json.Unmarshal(valor, &l) != nil || l.Endereco == nil {
 			return ""
 		}
 		return *l.Endereco
-	case tipoCampoMoeda:
+	case TipoCampoMoeda:
 		if f, ok := numeroDe(valor); ok {
 			return strings.TrimSpace(c.Config.Moeda + " " + strings.Replace(strconv.FormatFloat(f/100, 'f', 2, 64), ".", ",", 1))
 		}
-	case tipoCampoCaixa:
+	case TipoCampoCaixa:
 		if string(valor) == "true" {
 			return "Sim"
 		}
 		return "Não"
-	case tipoCampoProgresso:
+	case TipoCampoProgresso:
 		return string(valor) + "%"
 	}
 	return textoOuNomes(c, valor, nomes)

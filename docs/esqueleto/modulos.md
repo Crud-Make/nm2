@@ -76,20 +76,22 @@ Contatos, funil, captação de leads e marketing. Consultor: `consultor-comercia
 
 ## Agentes de IA
 
-Os agentes de atendimento, o orquestrador, a base de conhecimento e as automações. Consultor: `consultor-agentes`.
+Os agentes de atendimento, o Caco (`orquestrador`), as propostas ao cliente (`proposta`), a base de conhecimento e as automações. Consultor: `consultor-agentes`.
 
 | Módulo | Arquivos Go | Tabelas que escreve | Só lê | Jobs |
 |---|---|---|---|---|
 | `agente` | 115 | `agentes`, `agentes_numeros`, `consultas`, `consumo_ia`, `escolhas_de_agente`, `eventos_consulta`, `identidades_escritorio`, `respostas_pendentes`, `retornos`, `tetos_ia`, `travas_turno`, `turnos_agente`, `versoes_agente` | `canais_whatsapp`, `usuarios` | `agente.avisar_rascunhos`, `agente.cobrar_consultas`, `agente.consulta_respondida`, `agente.fechamento`, `agente.retorno`, `agente.turno` |
-| `orquestrador` | 20 | `decisoes_orquestrador`, `pedidos_agente_interno`, `propostas`, `propostas_agente_interno` | `usuarios` | `orquestrador.limpar` |
+| `orquestrador` | 38 | `caco_avaliacoes`, `caco_ferramentas_feitas`, `caco_memorias`, `consultas_agente_interno`, `pedidos_agente_interno`, `pesquisas_web_caco`, `propostas_agente_interno` | `chat_mensagens`, `chat_participantes`, `clientes`, `usuarios` | `orquestrador.limpar` |
+| `proposta` | 9 | `decisoes_orquestrador`, `propostas` | `usuarios` | `proposta.limpar` |
 | `conhecimento` | 26 | `consultas_conhecimento`, `fontes_agente`, `fontes_conhecimento`, `trechos_conhecimento`, `versoes_conhecimento` | — | `conhecimento.indexar` |
 | `automacao` | 48 | `disparos_tempo`, `execucoes_automacao`, `regras_automacao`, `ultimo_envio_automacao` | — | `automacao.disparar`, `automacao.executar`, `automacao.limpar_execucoes`, `automacao.retomar_aguardando`, `automacao.varrer_sem_resposta` |
 
 | Módulo | Eventos |
 |---|---|
 | `agente` | `agente.desligado.v1`, `agente.identidade_publicada.v1`, `agente.ligado.v1`, `consulta.aberta.v1`, `consulta.atualizada.v1`, `consulta.fechada.v1`, `consulta.respondida.v1`, `retorno.agendado.v1`, `retorno.cancelado.v1`, `retorno.disparado.v1` |
-| `orquestrador` | `agente_interno.pergunta.v1`, `agente_interno.proposta_aceita.v1`, `agente_interno.proposta_rejeitada.v1`, `proposta.aprovada.v1`, `proposta.criada.v1`, `proposta.recusada.v1` |
-| `conhecimento` | `conhecimento.consultado.v1`, `conhecimento.indexado.v1` |
+| `orquestrador` | `agente_interno.pergunta.v1`, `agente_interno.proposta_aceita.v1`, `agente_interno.proposta_rejeitada.v1`, `agente_interno.voz_encerrada.v1` |
+| `proposta` | `proposta.aprovada.v1`, `proposta.criada.v1`, `proposta.recusada.v1` |
+| `conhecimento` | `conhecimento.consultado.v1`, `conhecimento.indexado.v1`, `conhecimento.situacao_mudada.v1` |
 | `automacao` | `automacao.alterada.v1` |
 
 | Tela (`web/src/features/`) | Chama em `/v1/` |

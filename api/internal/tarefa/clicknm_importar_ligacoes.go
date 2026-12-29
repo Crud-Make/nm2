@@ -156,7 +156,7 @@ func (l *loteTarefas) ligarPai(ctx context.Context, tx pgx.Tx, antes db.Tarefa, 
 			return fmt.Errorf("ligar pai importado: %w", err)
 		}
 		m := Mudanca{Campo: "tarefaPaiId", Antes: antes.TarefaPaiID, Depois: pai}
-		if err := gravarHistorico(ctx, tx, l.e.tenant, antes.ID, pgtype.UUID{}, FonteSistema, m); err != nil {
+		if err := GravarHistorico(ctx, tx, l.e.tenant, antes.ID, pgtype.UUID{}, FonteSistema, m); err != nil {
 			return err
 		}
 	}
@@ -168,7 +168,7 @@ func (l *loteTarefas) gravarRelacoes(ctx context.Context, tx pgx.Tx, id pgtype.U
 	todas := true
 	for _, cf := range t.Campos {
 		c, ok := l.campos[cf.ID]
-		if !ok || c.Tipo != tipoCampoRelacao {
+		if !ok || c.Tipo != TipoCampoRelacao {
 			continue
 		}
 		if err := l.e.gravarValorImportado(ctx, tx, id, t.ID, cf, c, l.ids); err != nil {
@@ -277,8 +277,8 @@ func (l *loteTarefas) historicoDasPontas(ctx context.Context, tx pgx.Tx, a, b pg
 	if err != nil {
 		return err
 	}
-	if err := gravarHistorico(ctx, tx, l.e.tenant, a, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoA, refB, true)); err != nil {
+	if err := GravarHistorico(ctx, tx, l.e.tenant, a, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoA, refB, true)); err != nil {
 		return err
 	}
-	return gravarHistorico(ctx, tx, l.e.tenant, b, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoB, refA, true))
+	return GravarHistorico(ctx, tx, l.e.tenant, b, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoB, refA, true))
 }

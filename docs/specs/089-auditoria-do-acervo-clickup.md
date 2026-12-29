@@ -48,6 +48,13 @@
    só aceita pasta permitida ou dentro de uma (subindo pelas pastas-mãe); fora delas, o Caco responde que a pasta não
    está entre as que ele lê e que o administrador acrescenta em Conexões (Thiago, 18/12/2026: "corrige a importação
    para respeitar as pastas").
+   **Desde 28/12/2026** vale também para o que o Caco lê direto do Drive, em qualquer papel, admin incluso: `ler_documento`
+   por link ou id só importa arquivo que está numa pasta permitida ou dentro de uma, e `listar_pasta_drive` e
+   `auditar_pasta_drive` só abrem essas pastas. Fora delas nada é importado, e a resposta diz que está fora das pastas
+   liberadas para o Caco e que a administração pode liberar em Conexões. A conferência sobe pelas pastas-mãe no Google
+   (até 30 lidas); item sem pasta-mãe visível para a conta conta como fora. Arquivo já na base segue só o filtro de visão
+   de quem pede. Sem pasta escolhida, a sincronização não importa nada e o pedido por link segue aceitando qualquer
+   pasta. A auditoria da tela (admin) segue aberta, para avaliar a pasta antes de liberar.
 5. **Registro das consultas (item 7).** Toda ferramenta que o agente interno executa grava uma linha em
    `consultas_agente_interno`: quem perguntou, ferramenta, resultado (`ok|erro|recusada`), quantos itens voltaram e as
    fontes devolvidas (nomes), sem o texto da pergunta (spec 022). O admin vê as últimas 100 no cartão do Drive.
@@ -79,6 +86,7 @@ Google (o sistema só lê; restringir quem vê a pasta é no Google), arquivar a
 
 - **Tipo:** Agentic Feature. O Caco ganha `auditar_pasta_drive` (só leitura) e já tem `importar_pasta_drive` para
   reimportar o que falta. Não pode mudar as pastas permitidas nem apagar fonte.
+- A importação pedida ao Caco é um job (fila `demorada`): uma por pasta de cada vez, atravessa o reinício do servidor pulando o que já entrou e avisa o resultado uma vez na conversa.
 - **Teste que prova:** a ferramenta devolve a conta por subpasta e o rodapé das fontes vem das consultas gravadas.
 
 ## Valor e medição

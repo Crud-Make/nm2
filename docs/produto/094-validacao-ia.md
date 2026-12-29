@@ -114,9 +114,9 @@ Em todos os casos pegos o erro vai para o lado de recusar (sai a resposta montad
 
 - Onde: só em máquina de desenvolvimento ou ambiente de teste autorizado pelo Thiago, com Postgres local de teste.
   Nunca contra produção, nunca com chave de produção.
-- Chave: uma chave de teste da IA, em `NM_EVAL_CACO_CHAVE` (Caco) e `NM_EVAL_CLASSIFICADOR_CHAVE` (classificador),
-  só na variável do shell, nunca em arquivo.
-- Como: `TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5434/nm_eval?sslmode=disable NM_EVAL_CACO_CHAVE=... NM_EVAL_CLASSIFICADOR_CHAVE=... scripts/eval-caco-registros.sh`
+- Chave: uma chave de teste da IA, num arquivo fora do repositório apontado por `NM_EVAL_CHAVE_ARQUIVO`; o script recusa a
+  chave em variável, para não ficar no histórico do terminal.
+- Como: `TEST_DATABASE_URL=postgres://postgres@127.0.0.1:5434/nm_eval?sslmode=disable NM_EVAL_CHAVE_ARQUIVO=/caminho/fora/do/repo/chave.txt scripts/eval-caco-registros.sh`; com `NM_EVAL_RESPOSTAS=1` (respostas do Caco) ou `NM_EVAL_CLASSIFICADOR=1` (classificador, intenção, internet e coordenador) roda só o pedido
 - O script recusa banco que não seja local (127.0.0.1, localhost, ::1) ou cujo nome não contenha `test`, `eval` ou `f2`.
 - O eval (`registros/eval_real_test.go`) roda o mesmo roteiro (contagem, agrupamentos, filtros combinados, permissão
   do atendente, ambígua, mista, reconciliação negada) e confere que o total e a assinatura citados são os do módulo,

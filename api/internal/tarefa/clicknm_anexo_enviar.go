@@ -34,7 +34,7 @@ var errChaveRepetidaAnexo = errors.New("idempotency-key repetida")
 // EnviarAnexo guarda o arquivo (tipo detectado pelos bytes) e liga à tarefa ou ao comentário dela; a mesma chave
 // devolve o anexo já gravado. Se a transação falhar, o arquivo sai do disco.
 func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.Identidade, tarefa pgtype.UUID, n NovoAnexo) (AnexoTarefa, error) {
-	acesso, err := tarefaVisivel(ctx, b, quem, tarefa)
+	acesso, err := TarefaVisivel(ctx, b, quem, tarefa)
 	if err != nil {
 		return AnexoTarefa{}, err
 	}
@@ -64,7 +64,7 @@ func gravarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.
 			return errChaveRepetidaAnexo
 		}
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-			return recusaDoCampo("Comentário não é desta tarefa", "comentarioId")
+			return RecusaDoCampo("Comentário não é desta tarefa", "comentarioId")
 		}
 		if err != nil {
 			return fmt.Errorf("criar anexo: %w", err)
@@ -73,7 +73,7 @@ func gravarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.
 		return avisarListaDaTarefa(ctx, tx, quem.TenantID, acesso)
 	})
 	if err != nil && midiaID.Valid {
-		removerArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{midiaID})
+		RemoverArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{midiaID})
 	}
 	if err == nil {
 		slog.InfoContext(ctx, "tarefa: anexo_guardado", "tenant_id", quem.TenantID.String(), "anexo_id", id.String())
@@ -112,7 +112,7 @@ func anexoMontado(ctx context.Context, b Banco, tenant, tarefa, id pgtype.UUID) 
 func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	f, cab, err := r.FormFile("arquivo")
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		return NovoAnexo{}, errCorpoGrande
+		return NovoAnexo{}, ErrCorpoGrande
 	}
 	if err != nil {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
@@ -123,9 +123,9 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
 	}
 	if len(dados) > anexoMaximo {
-		return NovoAnexo{}, errCorpoGrande
+		return NovoAnexo{}, ErrCorpoGrande
 	}
-	n := NovoAnexo{Nome: nomeDoAnexo(cab.Filename), Dados: dados}
+	n := NovoAnexo{Nome: NomeDoAnexo(cab.Filename), Dados: dados}
 	if len(dados) == 0 {
 		return NovoAnexo{}, errors.New("arquivo vazio")
 	}
@@ -135,8 +135,8 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	return n, nil
 }
 
-// nomeDoAnexo tira a pasta e os caracteres de controle e corta no limite; vazio vira "arquivo".
-func nomeDoAnexo(nome string) string {
+// NomeDoAnexo tira a pasta e os caracteres de controle e corta no limite; vazio vira "arquivo".
+func NomeDoAnexo(nome string) string {
 	nome = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return -1
@@ -154,17 +154,17 @@ func nomeDoAnexo(nome string) string {
 
 func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		n, err := lerAnexo(r)
 		if err != nil {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		n.Chave = chave
@@ -174,6 +174,6 @@ func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 			falharConversa(w, r, "enviar anexo", err)
 			return
 		}
-		responder(w, http.StatusCreated, a)
+		Responder(w, http.StatusCreated, a)
 	}
 }

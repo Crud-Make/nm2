@@ -3,6 +3,7 @@ import { useId, useState, type FormEvent } from "react";
 import type { components } from "@/api/esquema";
 import { ehStatus } from "@/api/erro";
 import { Button } from "@/ui/button";
+import { AvisoDeFalha } from "@/ui/estado";
 import { Input } from "@/ui/input";
 
 import { useCancelarRetorno, useRetorno } from "../../api/retorno";
@@ -27,45 +28,33 @@ export function RetornoDaConversa({ conversaId }: { conversaId: string }) {
       </p>
     );
   }
-  if (consulta.isError) {
+  if (consulta.isLoadingError) {
     return (
       <div role="alert" className={`${FAIXA} border-b bg-card`}>
-        <span className="text-muted-foreground">
-          Não foi possível ler o retorno agendado.
-        </span>
-        <button
-          type="button"
-          onClick={() => void consulta.refetch()}
-          className={LINK}
-        >
+        <span className="text-muted-foreground">Não foi possível ler o retorno agendado.</span>
+        <button type="button" onClick={() => void consulta.refetch()} className={LINK}>
           Tentar de novo
         </button>
       </div>
     );
   }
   if (consulta.data === null) return null;
-  return <RetornoAgendado conversaId={conversaId} retorno={consulta.data} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={consulta} />
+      <RetornoAgendado conversaId={conversaId} retorno={consulta.data} />
+    </>
+  );
 }
 
 function quemAgendou(agendadoPor: string): string {
-  return agendadoPor === "agente"
-    ? "agendado pelo agente"
-    : `agendado por ${agendadoPor}`;
+  return agendadoPor === "agente" ? "agendado pelo agente" : `agendado por ${agendadoPor}`;
 }
 
-function RetornoAgendado({
-  conversaId,
-  retorno,
-}: {
-  conversaId: string;
-  retorno: Retorno;
-}) {
+function RetornoAgendado({ conversaId, retorno }: { conversaId: string; retorno: Retorno }) {
   const [cancelando, setCancelando] = useState(false);
   return (
-    <section
-      aria-label="Retorno agendado"
-      className="shrink-0 border-b bg-card"
-    >
+    <section aria-label="Retorno agendado" className="shrink-0 border-b bg-card">
       <div className={FAIXA}>
         <p className="min-w-0 flex-1">
           <span className="font-medium tabular-nums">
@@ -77,20 +66,13 @@ function RetornoAgendado({
           </span>
         </p>
         {!cancelando && (
-          <Button
-            variante="contorno"
-            className="h-8"
-            onClick={() => setCancelando(true)}
-          >
+          <Button variante="contorno" className="h-8" onClick={() => setCancelando(true)}>
             Cancelar retorno
           </Button>
         )}
       </div>
       {cancelando && (
-        <CancelarRetorno
-          conversaId={conversaId}
-          aoDesistir={() => setCancelando(false)}
-        />
+        <CancelarRetorno conversaId={conversaId} aoDesistir={() => setCancelando(false)} />
       )}
     </section>
   );
@@ -117,10 +99,7 @@ function CancelarRetorno({
     if (limpo !== "") cancelar.mutate(limpo);
   };
   return (
-    <form
-      onSubmit={enviar}
-      className="flex flex-wrap items-end gap-2 px-3 pb-3 md:px-5"
-    >
+    <form onSubmit={enviar} className="flex flex-wrap items-end gap-2 px-3 pb-3 md:px-5">
       <CampoDoMotivo
         motivo={motivo}
         aoMudar={setMotivo}
@@ -129,11 +108,7 @@ function CancelarRetorno({
       <Button type="submit" disabled={limpo === "" || cancelar.isPending}>
         {cancelar.isPending ? "Cancelando…" : "Confirmar cancelamento"}
       </Button>
-      <Button
-        variante="fantasma"
-        disabled={cancelar.isPending}
-        onClick={aoDesistir}
-      >
+      <Button variante="fantasma" disabled={cancelar.isPending} onClick={aoDesistir}>
         Manter retorno
       </Button>
     </form>

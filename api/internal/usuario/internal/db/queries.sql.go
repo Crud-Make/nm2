@@ -255,16 +255,19 @@ func (q *Queries) CriarConvite(ctx context.Context, arg CriarConviteParams) (Cri
 
 const criarSessao = `-- name: CriarSessao :one
 INSERT INTO sessoes (tenant_id, usuario_id, token_hash, expira_em, expira_absoluta_em, ip)
-VALUES ($1, $2, $3,
-        now() + interval '12 hours', now() + interval '30 days', $4)
+SELECT u.tenant_id, u.id, $1, now() + interval '12 hours', now() + interval '30 days', $2
+FROM usuarios u
+WHERE u.tenant_id = $3 AND u.id = $4 AND u.senha_hash = $5
+FOR SHARE
 RETURNING id, expira_em, expira_absoluta_em
 `
 
 type CriarSessaoParams struct {
-	TenantID  pgtype.UUID
-	UsuarioID pgtype.UUID
 	TokenHash []byte
 	Ip        string
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	SenhaHash string
 }
 
 type CriarSessaoRow struct {
@@ -273,12 +276,15 @@ type CriarSessaoRow struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 }
 
+// Só nasce se a senha conferida ainda é a atual: o login no meio de uma troca de senha fica sem linha de volta. O FOR
+// SHARE espera a troca em andamento, e a troca que vier depois já acha esta sessão para encerrar (spec 002, item 14).
 func (q *Queries) CriarSessao(ctx context.Context, arg CriarSessaoParams) (CriarSessaoRow, error) {
 	row := q.db.QueryRow(ctx, criarSessao,
-		arg.TenantID,
-		arg.UsuarioID,
 		arg.TokenHash,
 		arg.Ip,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.SenhaHash,
 	)
 	var i CriarSessaoRow
 	err := row.Scan(&i.ID, &i.ExpiraEm, &i.ExpiraAbsolutaEm)
@@ -503,6 +509,55 @@ func (q *Queries) NomesDeUsuarios(ctx context.Context, arg NomesDeUsuariosParams
 	return items, nil
 }
 
+const nomesDeUsuariosComPalavra = `-- name: NomesDeUsuariosComPalavra :many
+SELECT DISTINCT nome FROM usuarios
+WHERE tenant_id = $1
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && $2::text[]
+`
+
+type NomesDeUsuariosComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: os nomes da equipe, também de quem saiu, que dividem alguma palavra com o tema da pesquisa.
+func (q *Queries) NomesDeUsuariosComPalavra(ctx context.Context, arg NomesDeUsuariosComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nomesDeUsuariosComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nome string
+		if err := rows.Scan(&nome); err != nil {
+			return nil, err
+		}
+		items = append(items, nome)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const revogarOutrasSessoes = `-- name: RevogarOutrasSessoes :exec
+UPDATE sessoes SET revogada_em = now()
+WHERE tenant_id = $1 AND usuario_id = $2 AND id <> $3 AND revogada_em IS NULL
+`
+
+type RevogarOutrasSessoesParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Atual     pgtype.UUID
+}
+
+// Spec 002, item 14: trocar a senha encerra as outras sessões da pessoa; a atual continua.
+func (q *Queries) RevogarOutrasSessoes(ctx context.Context, arg RevogarOutrasSessoesParams) error {
+	_, err := q.db.Exec(ctx, revogarOutrasSessoes, arg.TenantID, arg.UsuarioID, arg.Atual)
+	return err
+}
+
 const revogarSessao = `-- name: RevogarSessao :execrows
 UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = $1 AND id = $2 AND revogada_em IS NULL
@@ -665,17 +720,25 @@ func (q *Queries) TrocarNomeEscritorio(ctx context.Context, arg TrocarNomeEscrit
 }
 
 const trocarSenha = `-- name: TrocarSenha :execrows
-UPDATE usuarios SET senha_hash = $1 WHERE tenant_id = $2 AND id = $3
+UPDATE usuarios SET senha_hash = $1
+WHERE tenant_id = $2 AND id = $3 AND senha_hash = $4
 `
 
 type TrocarSenhaParams struct {
-	SenhaHash string
-	TenantID  pgtype.UUID
-	ID        pgtype.UUID
+	SenhaHash      string
+	TenantID       pgtype.UUID
+	ID             pgtype.UUID
+	SenhaConferida string
 }
 
+// Só sobre a senha que foi conferida: de duas trocas ao mesmo tempo, a segunda não grava.
 func (q *Queries) TrocarSenha(ctx context.Context, arg TrocarSenhaParams) (int64, error) {
-	result, err := q.db.Exec(ctx, trocarSenha, arg.SenhaHash, arg.TenantID, arg.ID)
+	result, err := q.db.Exec(ctx, trocarSenha,
+		arg.SenhaHash,
+		arg.TenantID,
+		arg.ID,
+		arg.SenhaConferida,
+	)
 	if err != nil {
 		return 0, err
 	}

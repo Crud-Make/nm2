@@ -36,6 +36,11 @@ Respostas do Thiago, com as palavras dele (23/10/2026).
 
 4. **Campos:** nome, telefone, e-mail, mensagem, consentimento, e qualquer outro campo (vai para a ficha). Telefone BR
    normalizado e guardado com o 9º dígito (nm-connect `lib/channels/phone-variants.ts`).
+   a. **Com e sem o 9 é o mesmo contato** (revisão de 28/12/2026): no canal WhatsApp, o celular brasileiro que chega numa
+      forma acha o contato guardado na outra, venha do formulário, do link rastreado, da Meta ou do QR code, mesmo ao
+      mesmo tempo. Quando a Meta informa o número, é o dela que fica guardado: é para ele que se envia (spec 005, item 14).
+      Se já existirem dois contatos, vale o da forma exata e nenhum é juntado nem apagado. Fixo e número de fora do Brasil
+      ficam como vieram.
 5. **Sem telefone válido:** vira contato e conversa sem WhatsApp, a IA não chama, o histórico marca "sem telefone".
 6. **Repetido:** o mesmo `idExterno` (ou o mesmo telefone na mesma fonte em 10 min) não cria outro lead; responde `200`
    com o mesmo id.

@@ -38,7 +38,7 @@ type NovoComentario struct {
 // CriarComentario grava o comentário (a resposta à resposta vira resposta ao pai), liga os anexos soltos, publica
 // tarefa.comentada.v1 e avisa na Central quem foi mencionado ou atribuído, tudo na mesma transação.
 func CriarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, n NovoComentario) (ComentarioTarefa, error) {
-	acesso, err := tarefaVisivel(ctx, b, quem, tarefa)
+	acesso, err := TarefaVisivel(ctx, b, quem, tarefa)
 	if err != nil {
 		return ComentarioTarefa{}, err
 	}
@@ -81,7 +81,7 @@ func gravarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 		return pgtype.UUID{}, errChaveRepetidaComentario
 	}
 	if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-		return pgtype.UUID{}, recusaDoCampo("Comentário pai não é desta tarefa", "paiId")
+		return pgtype.UUID{}, RecusaDoCampo("Comentário pai não é desta tarefa", "paiId")
 	}
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("criar comentário: %w", err)
@@ -95,14 +95,14 @@ func gravarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 		return pgtype.UUID{}, fmt.Errorf("ligar anexos: %w", err)
 	}
 	if ligados != int64(len(n.AnexoIDs)) {
-		return pgtype.UUID{}, recusaDoCampo("Anexo não é desta tarefa ou já está em outro comentário", "anexoIds")
+		return pgtype.UUID{}, RecusaDoCampo("Anexo não é desta tarefa ou já está em outro comentário", "anexoIds")
 	}
 	return c.ID, nil
 }
 
 // publicarComentario publica tarefa.comentada.v1, abre os avisos e manda o clicknm.mudou.v1 da lista.
 func publicarComentario(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, acesso db.AcessoDaTarefaRow, tarefa, comentario pgtype.UUID, m avisosAMexer) error {
-	dados := dadosDoFato(tarefa, fonteDe(ctx, quem)).ComID("comentarioId", comentario)
+	dados := DadosDoFato(tarefa, FonteDe(ctx, quem)).ComID("comentarioId", comentario)
 	ev := eventos.Evento{Nome: EventoComentada, Chave: comentario.String(), Dados: dados}
 	if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 		return fmt.Errorf("publicar tarefa comentada: %w", err)
@@ -137,17 +137,17 @@ func comentarioDaChave(ctx context.Context, b Banco, tenant, tarefa, chave pgtyp
 
 // conferirEquipe confere que mencionados e atribuído são da equipe (422).
 func conferirEquipe(ctx context.Context, d Donos, tenant pgtype.UUID, mencionados []pgtype.UUID, atribuido pgtype.UUID) error {
-	nomes, err := d.Nomes(ctx, tenant, validos(append(append([]pgtype.UUID{}, mencionados...), atribuido)))
+	nomes, err := d.Nomes(ctx, tenant, Validos(append(append([]pgtype.UUID{}, mencionados...), atribuido)))
 	if err != nil {
 		return fmt.Errorf("conferir equipe: %w", err)
 	}
 	for _, m := range mencionados {
 		if _, ok := nomes[m]; !ok {
-			return recusaDoCampo("Mencionado não é da equipe", "mencionados")
+			return RecusaDoCampo("Mencionado não é da equipe", "mencionados")
 		}
 	}
 	if _, ok := nomes[atribuido]; atribuido.Valid && !ok {
-		return recusaDoCampo("Atribuído não é da equipe", "atribuidoA")
+		return RecusaDoCampo("Atribuído não é da equipe", "atribuidoA")
 	}
 	return nil
 }
@@ -159,14 +159,14 @@ func semNulo(ids []pgtype.UUID) []pgtype.UUID {
 	return ids
 }
 
-// recusaDoCampo é o 422 com o campo do corpo no detail.
-func recusaDoCampo(titulo, campo string) error {
+// RecusaDoCampo é o 422 com o campo do corpo no detail.
+func RecusaDoCampo(titulo, campo string) error {
 	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: titulo, Detalhe: campo}
 }
 
 func textoComentarioValido(s string) bool {
 	n := utf8.RuneCountInString(s)
-	return strings.TrimSpace(s) != "" && n >= 1 && n <= textoComentarioMax && !temNUL(s)
+	return strings.TrimSpace(s) != "" && n >= 1 && n <= textoComentarioMax && !TemNUL(s)
 }
 
 type corpoComentario struct {
@@ -183,7 +183,7 @@ func (c corpoComentario) novo() (NovoComentario, int) {
 	var ok1, ok2 bool
 	n.Mencionados, ok1 = uuidsUnicos(c.Mencionados, mencionadosMax)
 	n.AnexoIDs, ok2 = uuidsUnicos(c.AnexoIDs, anexosPorComentario)
-	if c.Texto == nil || !ok1 || !ok2 || !uuidOpcional(c.PaiID, &n.PaiID) || !uuidOpcional(c.AtribuidoA, &n.AtribuidoA) {
+	if c.Texto == nil || !ok1 || !ok2 || !UUIDOpcional(c.PaiID, &n.PaiID) || !UUIDOpcional(c.AtribuidoA, &n.AtribuidoA) {
 		return n, http.StatusBadRequest
 	}
 	if n.Texto = *c.Texto; !textoComentarioValido(n.Texto) {
@@ -212,17 +212,17 @@ func uuidsUnicos(ss []string, maximo int) ([]pgtype.UUID, bool) {
 
 func criarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoComentario
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		n, status := c.novo()
@@ -237,6 +237,6 @@ func criarComentarioHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "criar comentário", err)
 			return
 		}
-		responder(w, http.StatusCreated, com)
+		Responder(w, http.StatusCreated, com)
 	}
 }

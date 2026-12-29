@@ -1,9 +1,6 @@
 package prescricaopenal
 
-import (
-	"fmt"
-	"time"
-)
+import "fmt"
 
 // conferirSuspensoes: as do CP art. 116, I a IV, só antes do trânsito final; a do preso por outro motivo, só depois
 // do trânsito da condenação (CP art. 116, caput e par. ún.).
@@ -38,6 +35,3 @@ func limitar366(p *pedido) {
 		}
 	}
 }
-
-// vigencia14344 é o início da redação atual do CP art. 111, V (Lei 14.344/2022, DOU 25/05/2022, 45 dias).
-var vigencia14344 = time.Date(2022, 7, 9, 0, 0, 0, 0, time.UTC)

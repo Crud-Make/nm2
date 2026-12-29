@@ -232,6 +232,11 @@ const fala = (item: string) => ({
   item_id: item,
   delta: "Uma resposta comprida que ainda está tocando.",
 });
+const transcrita = (transcript: string, item_id?: string) => ({
+  type: "conversation.item.input_audio_transcription.completed",
+  item_id,
+  transcript,
+});
 const RESULTADO = "conversation.item.create";
 const PEDIDO = "response.create";
 
@@ -265,8 +270,8 @@ function fingirNavegador(c: Canal) {
   });
 }
 
-// cada ferramenta só responde quando o teste chama volta[nome]()
-function fingirServidor(volta: Record<string, () => void>) {
+// cada ferramenta só responde quando o teste chama volta[nome](); chegadas guarda a ordem em que o servidor recebeu
+function fingirServidor(volta: Record<string, () => void>, chegadas: string[]) {
   servidor.use(
     http.post("*/v1/caco/voz/sessao", () =>
       HttpResponse.json(
@@ -285,13 +290,18 @@ function fingirServidor(volta: Record<string, () => void>) {
     ),
     http.post("*/v1/caco/voz/ferramenta", async ({ request }) => {
       const { nome } = (await request.json()) as { nome: string };
+      chegadas.push(nome);
       await new Promise<void>((ok) => (volta[nome] = ok));
       return HttpResponse.json({ resultado: nome });
     }),
-    http.post(
-      "*/v1/caco/voz/falas",
-      () => new HttpResponse(null, { status: 204 }),
-    ),
+    http.post("*/v1/caco/voz/falas", async ({ request }) => {
+      const { falas } = (await request.json()) as {
+        falas: { papel: string; texto: string }[];
+      };
+      await new Promise((ok) => setTimeout(ok, 30)); // guardar demora: só conta quando termina
+      chegadas.push(...falas.map((f) => `${f.papel}: ${f.texto}`));
+      return new HttpResponse(null, { status: 204 });
+    }),
     http.post(
       "*/v1/erros-front",
       () => new HttpResponse(null, { status: 204 }),
@@ -299,21 +309,27 @@ function fingirServidor(volta: Record<string, () => void>) {
   );
 }
 
+async function ligarVoz() {
+  const canal = new Canal();
+  const volta: Record<string, () => void> = {};
+  const chegadas: string[] = [];
+  fingirNavegador(canal);
+  fingirServidor(volta, chegadas);
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <ConversaPorVoz id={ID} aoFechar={() => undefined} />
+    </QueryClientProvider>,
+  );
+  await waitFor(() => expect(canal.onmessage).toBeTruthy());
+  return { canal, volta, chegadas };
+}
+
 describe("conversa por voz ao vivo", () => {
   let canal: Canal;
   let volta: Record<string, () => void>;
 
   beforeEach(async () => {
-    canal = new Canal();
-    volta = {};
-    fingirNavegador(canal);
-    fingirServidor(volta);
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ConversaPorVoz id={ID} aoFechar={() => undefined} />
-      </QueryClientProvider>,
-    );
-    await waitFor(() => expect(canal.onmessage).toBeTruthy());
+    ({ canal, volta } = await ligarVoz());
   });
   afterEach(() => servidor.resetHandlers());
 
@@ -382,5 +398,43 @@ describe("conversa por voz ao vivo", () => {
     process.off("unhandledRejection", solto);
     expect(solto).not.toHaveBeenCalled();
     expect(canal.enviados).toEqual([]);
+  });
+});
+
+describe("a ação por voz espera a fala da pessoa", () => {
+  let canal: Canal;
+  let chegadas: string[];
+
+  beforeEach(async () => {
+    ({ canal, chegadas } = await ligarVoz());
+  });
+  afterEach(() => servidor.resetHandlers());
+
+  it.each(["propor_acao", "confirmar_acao"])("%s só sai depois de a fala pendente ser guardada", async (nome) => {
+    canal.chega({ ...FALOU, item_id: "p1" }, CRIADA, chama(nome), chama("outra"));
+    await waitFor(() => expect(chegadas).toEqual(["outra"]));
+    await new Promise((ok) => setTimeout(ok, 150));
+    // o texto de uma fala anterior não libera a que ainda falta
+    canal.chega(transcrita("cria a tarefa", "p0"));
+    await new Promise((ok) => setTimeout(ok, 150));
+    expect(chegadas).toEqual(["outra", "usuario: cria a tarefa"]);
+    canal.chega(transcrita("sim", "p1"));
+    await waitFor(() => expect(chegadas).toHaveLength(4));
+    expect(chegadas.slice(2)).toEqual(["usuario: sim", nome]);
+  });
+
+  it("sem o texto da fala em 3 s, a confirmação sai assim mesmo", async () => {
+    const inicio = performance.now();
+    canal.chega({ ...FALOU, item_id: "p1" }, CRIADA, chama("confirmar_acao"));
+    await waitFor(() => expect(chegadas).toEqual(["confirmar_acao"]), { timeout: 6000 });
+    expect(performance.now() - inicio).toBeGreaterThanOrEqual(3000);
+  }, 10_000);
+
+  it("quem responde no fim da fala do Caco: a dele é guardada antes", async () => {
+    canal.chega(CRIADA, { ...fala("1"), delta: "Confirma?" }, FIM);
+    await new Promise((ok) => setTimeout(ok, 700)); // a legenda alcança o fim; o "stopped" não chegou
+    canal.chega({ ...FALOU, item_id: "p1" }, transcrita("sim", "p1"), CRIADA, chama("confirmar_acao"));
+    await waitFor(() => expect(chegadas).toHaveLength(3));
+    expect(chegadas).toEqual(["caco: Confirma?", "usuario: sim", "confirmar_acao"]);
   });
 });

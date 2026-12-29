@@ -10,7 +10,7 @@ import {
 } from "./use-leitura-do-documento";
 
 /*
- * Anexar o documento do INSS e deixar a IA propor a DIB e a RMI. A leitura é do servidor
+ * Anexar o documento do INSS e receber a DIB e a RMI propostas. A leitura é do servidor
  * (spec 035, itens 14 a 17); aqui a pessoa confere campo a campo antes de preencher.
  */
 export function LerDocumentoDoInss({ aoConfirmar }: { aoConfirmar: (c: CamposLidos) => void }) {

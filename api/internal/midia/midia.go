@@ -28,12 +28,11 @@ const (
 	estadoIndisponivel = "indisponivel"
 )
 
-// Pronta é o arquivo já validado (e convertido, se voz) para enviar à Meta e guardar.
+// Pronta é o arquivo já validado (e convertido, se voz) para enviar à Meta e guardar; quem pediu fecha o Arquivo.
 type Pronta struct {
-	Dados       []byte
+	Arquivo     *Parcial
 	Mime        string
 	NomeArquivo string
-	Tamanho     int64
 	Tipo        string
 }
 

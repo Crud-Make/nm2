@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
 	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/controladoria"
@@ -18,6 +19,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 type fazerVoz = func(context.Context) (string, error)
@@ -43,6 +45,15 @@ func acoesDaVoz(d dependencias) map[string]cacoproativo.AcaoDeVoz {
 	}
 }
 
+// registrarVoz põe a ação em Ações do Caco, na transação dela, com o nome de quem pediu e aceitou (spec 113, item 6).
+func registrarVoz(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tipo, alvo, resumo string, criado, cliente pgtype.UUID) error {
+	nomes, err := usuario.NomesDeUsuarios(ctx, tx, quem.TenantID, []pgtype.UUID{quem.UsuarioID})
+	if err != nil {
+		return err
+	}
+	return tarefas.RegistrarPorVoz(ctx, tx, quem.TenantID, tipo, alvo, resumo, nomes[quem.UsuarioID], criado, cliente)
+}
+
 func prepararPrazoVoz(d dependencias) cacoproativo.AcaoDeVoz {
 	pool := d.pool
 	return cacoproativo.AcaoDeVoz{Papel: sessao.Atendente, Preparar: func(ctx context.Context, quem sessao.Identidade, a map[string]any) (string, fazerVoz, error) {
@@ -61,8 +72,11 @@ func prepararPrazoVoz(d dependencias) cacoproativo.AcaoDeVoz {
 		resumo := fmt.Sprintf("lançar o prazo de %s no processo %s: %s", limite.Format("02/01/2006"), cnj, texto)
 		return "Vou " + resumo + ".", func(ctx context.Context) (string, error) {
 			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				_, err := processo.CriarPrazoDoCaco(ctx, tx, quem.TenantID, proc, texto, limite)
-				return err
+				mov, err := processo.CriarPrazoDoCaco(ctx, tx, quem.TenantID, proc, quem.UsuarioID, texto, limite)
+				if err != nil {
+					return err
+				}
+				return registrarVoz(ctx, tx, quem, "criar_prazo", cnj, "Lancei"+strings.TrimPrefix(resumo, "lançar"), mov, pgtype.UUID{})
 			})
 			if errors.Is(err, processo.ErrPrazoForaDoAlcance) {
 				return "Não lancei: a data tem que ser futura e no máximo 180 dias à frente.", nil
@@ -81,15 +95,19 @@ func prepararTarefaVoz(d dependencias) cacoproativo.AcaoDeVoz {
 		}
 		p := tarefa.Pedido{Origem: tarefa.OrigemOrquestrador, ChaveOrigem: "voz:" + uuidNovo().String(), Motivo: "Pedido por voz ao Caco",
 			Descricao: titulo, Prioridade: "media", ResponsavelID: quem.UsuarioID}
-		resumo := fmt.Sprintf("criar a tarefa \"%s\" para você", titulo)
+		prazo := ""
 		if dt, err := time.Parse(time.DateOnly, argVoz(a, "prazo")); err == nil {
-			p.Prazo = pgtype.Timestamptz{Time: dt, Valid: true}
-			resumo += " com prazo " + dt.Format("02/01/2006")
+			p.Prazo = tarefa.FimDoDia(dt)
+			prazo = " com prazo " + dt.Format("02/01/2006")
 		}
+		resumo := fmt.Sprintf("criar a tarefa \"%s\" para você%s", titulo, prazo)
 		return "Vou " + resumo + ".", func(ctx context.Context) (string, error) {
 			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				_, _, err := tarefa.CriarPeloAgente(ctx, tx, quem.TenantID, p)
-				return err
+				id, _, err := tarefa.CriarPeloAgente(ctx, tx, quem.TenantID, p)
+				if err != nil {
+					return err
+				}
+				return registrarVoz(ctx, tx, quem, "criar_tarefa", id.String(), fmt.Sprintf("Criei a tarefa \"%s\"%s", titulo, prazo), id, pgtype.UUID{})
 			})
 			return "Feito: " + resumo + ".", err
 		}, nil
@@ -113,8 +131,11 @@ func prepararPendenciaVoz(d dependencias) cacoproativo.AcaoDeVoz {
 		resumo := fmt.Sprintf("registrar na pasta de %s a pendência: %s", ps[0].Nome, texto)
 		return "Vou " + resumo + ".", func(ctx context.Context) (string, error) {
 			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
-				_, err := controladoria.RegistrarPendencia(ctx, tx, quem.TenantID, ps[0].ID, controladoria.Autor{UsuarioID: quem.UsuarioID}, "outro", texto)
-				return err
+				id, err := controladoria.RegistrarPendencia(ctx, tx, quem.TenantID, ps[0].ID, controladoria.Autor{UsuarioID: quem.UsuarioID}, "outro", texto)
+				if err != nil {
+					return err
+				}
+				return registrarVoz(ctx, tx, quem, "registrar_pendencia", ps[0].ID.String(), "Registrei"+strings.TrimPrefix(resumo, "registrar"), id, ps[0].ID)
 			})
 			return "Feito: " + resumo + ".", err
 		}, nil
@@ -136,14 +157,19 @@ func prepararMinutaVoz(d dependencias) cacoproativo.AcaoDeVoz {
 		if len(cs) != 1 {
 			return fmt.Sprintf("Achei %d contatos com isso; peça o nome completo.", len(cs)), nil, nil
 		}
-		pedido := minutas.Pedido{TenantID: quem.TenantID, ContatoID: cs[0].ID, Titulo: titulo, Instrucao: instrucao,
+		pedido := minutas.Pedido{TenantID: quem.TenantID, ContatoID: cs[0].ID, Titulo: titulo, Instrucao: instrucao, DocumentoIDs: []pgtype.UUID{},
 			Chave: uuidNovo(), CriadaPor: quem.UsuarioID, Admin: quem.Papel == sessao.Admin}
 		resumo := fmt.Sprintf("pedir o rascunho da minuta \"%s\" de %s", titulo, cs[0].Nome)
 		return "Vou " + resumo + ".", func(ctx context.Context) (string, error) {
-			if _, err := d.m.minutas.Pedir(ctx, pedido); err != nil {
-				return "", err
-			}
-			return "Feito: " + resumo + "; o rascunho aparece em Minutas quando ficar pronto.", nil
+			// Pedir abre a transação dele: o registro vem antes e só fica se o pedido entrou. "avisar" é o tipo sem Desfazer.
+			err := pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
+				if err := registrarVoz(ctx, tx, quem, "avisar", "minuta", fmt.Sprintf("Pedi o rascunho da minuta \"%s\"", titulo), pgtype.UUID{}, pgtype.UUID{}); err != nil {
+					return err
+				}
+				_, err := d.m.minutas.Pedir(ctx, pedido)
+				return err
+			})
+			return "Feito: " + resumo + "; o rascunho aparece em Minutas quando ficar pronto.", err
 		}, nil
 	}}
 }

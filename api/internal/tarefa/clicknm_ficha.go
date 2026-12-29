@@ -36,7 +36,7 @@ type TempoEmStatus struct {
 // VerTarefaCompleta monta a ficha; tarefa de espaço privado sem acesso é ErrNaoEncontrada. As ligadas que a pessoa não
 // vê ficam de fora (dependenciasDaTarefa e relacionadasDaTarefa).
 func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Ficha, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, id); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, id); err != nil {
 		return Ficha{}, err
 	}
 	t, err := verComo(ctx, b, quem, id)
@@ -65,20 +65,20 @@ func VerTarefaCompleta(ctx context.Context, b Banco, quem sessao.Identidade, id 
 	if f.Campos, err = camposDaFicha(ctx, b, quem, t); err != nil {
 		return f, err
 	}
-	f.Tempo, err = tempoDaTarefa(ctx, b, quem.TenantID, id, t.Responsaveis)
+	f.Tempo, err = SomarTempo(ctx, b, quem.TenantID, id, t.Responsaveis)
 	return f, err
 }
 
 func subtarefasDiretas(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) ([]ItemDaLista, error) {
 	ls, err := db.New(b).SubtarefasDiretas(ctx, db.SubtarefasDiretasParams{TenantID: quem.TenantID, TarefaPaiID: id,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("subtarefas diretas: %w", err)
 	}
 	out := make([]ItemDaLista, 0, len(ls))
 	for _, l := range ls {
-		out = append(out, ItemDaLista{ID: l.ID.String(), Descricao: l.Descricao, StatusID: idOuVazio(l.StatusID),
-			Responsavel: responsavel(l.ResponsavelID, l.ResponsavelNome), Prioridade: l.Prioridade, Prazo: instante(l.Prazo), Fatal: l.Fatal})
+		out = append(out, ItemDaLista{ID: l.ID.String(), Descricao: l.Descricao, StatusID: IDOuVazio(l.StatusID),
+			Responsavel: responsavel(l.ResponsavelID, l.ResponsavelNome), Prioridade: l.Prioridade, Prazo: Instante(l.Prazo), Fatal: l.Fatal})
 	}
 	return out, nil
 }
@@ -141,7 +141,7 @@ func mustUUID(s string) pgtype.UUID {
 
 func verTarefaCompletaHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := IDDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -151,6 +151,6 @@ func verTarefaCompletaHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "ver tarefa completa", err)
 			return
 		}
-		responder(w, http.StatusOK, f)
+		Responder(w, http.StatusOK, f)
 	}
 }

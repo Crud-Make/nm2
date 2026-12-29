@@ -81,21 +81,21 @@ func ordenarItens(itens []db.ItensDaTarefaRow) []db.ItensDaTarefaRow {
 }
 
 func itemDe(i db.ItensDaTarefaRow) ItemChecklist {
-	return ItemChecklist{ID: i.ID.String(), ChecklistID: i.ChecklistID.String(), PaiID: idOuVazio(i.PaiID), Texto: i.Texto,
-		Responsavel: responsavel(i.ResponsavelID, i.ResponsavelNome), Feito: i.FeitoEm.Valid, FeitoEm: instante(i.FeitoEm),
+	return ItemChecklist{ID: i.ID.String(), ChecklistID: i.ChecklistID.String(), PaiID: IDOuVazio(i.PaiID), Texto: i.Texto,
+		Responsavel: responsavel(i.ResponsavelID, i.ResponsavelNome), Feito: i.FeitoEm.Valid, FeitoEm: Instante(i.FeitoEm),
 		FeitoPor: responsavel(i.FeitoPor, i.FeitoPorNome), Ordem: i.Ordem}
 }
 
 // checklistVisivel carrega o checklist com a regra da tarefa dona (espaço privado = 404).
 func checklistVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (db.BuscarChecklistRow, error) {
 	c, err := db.New(b).BuscarChecklist(ctx, db.BuscarChecklistParams{TenantID: quem.TenantID, ID: id})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return c, ErrChecklistNaoEncontrado
 	}
 	if err != nil {
 		return c, fmt.Errorf("buscar checklist: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, c.TarefaID); errors.Is(err, ErrNaoEncontrada) {
+	if _, err := TarefaVisivel(ctx, b, quem, c.TarefaID); errors.Is(err, ErrNaoEncontrada) {
 		return c, ErrChecklistNaoEncontrado
 	} else if err != nil {
 		return c, err
@@ -106,13 +106,13 @@ func checklistVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id p
 // itemVisivel carrega o item com a mesma regra.
 func itemVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (db.BuscarItemChecklistRow, error) {
 	i, err := db.New(b).BuscarItemChecklist(ctx, db.BuscarItemChecklistParams{TenantID: quem.TenantID, ID: id})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return i, ErrChecklistNaoEncontrado
 	}
 	if err != nil {
 		return i, fmt.Errorf("buscar item: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, i.TarefaID); errors.Is(err, ErrNaoEncontrada) {
+	if _, err := TarefaVisivel(ctx, b, quem, i.TarefaID); errors.Is(err, ErrNaoEncontrada) {
 		return i, ErrChecklistNaoEncontrado
 	} else if err != nil {
 		return i, err

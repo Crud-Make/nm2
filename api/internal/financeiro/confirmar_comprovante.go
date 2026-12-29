@@ -22,27 +22,42 @@ type Decisao struct {
 	ParcelaID string `json:"parcelaId,omitempty"`
 }
 
-// ConfirmarComprovante confirma o comprovante novo e dá baixa na parcela escolhida ou na sugerida, com a data do
-// comprovante e quem decidiu; sem parcela aberta fica como recebimento avulso. Tudo numa transação (itens 26 e 42).
-func ConfirmarComprovante(ctx context.Context, b Transacional, quem sessao.Identidade, id, escolhida pgtype.UUID) (Decisao, error) {
+// Escolha é o corpo do confirmar: a parcela (sem ela, a sugerida) ou avulso, e as dúvidas que a pessoa viu e aceitou.
+type Escolha struct {
+	Parcela pgtype.UUID
+	Avulso  bool
+	Ciente  []string
+}
+
+// ConfirmarComprovante confirma o comprovante novo e dá baixa na parcela escolhida ou na sugerida, com o dia do
+// comprovante e quem decidiu; avulso ou sem parcela aberta fica como recebimento avulso. Valor diferente e pagamento
+// repetido esperam a pessoa (ErrDuvida). Tudo numa transação, uma por vez no escritório (itens 26, 26a e 42).
+func ConfirmarComprovante(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, e Escolha) (Decisao, error) {
 	var parcela pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		existe, err := q.ComprovanteExiste(ctx, db.ComprovanteExisteParams{TenantID: quem.TenantID, ID: id})
+		if err := q.TravarComprovantes(ctx, quem.TenantID); err != nil {
+			return fmt.Errorf("travar comprovantes: %w", err)
+		}
+		novos, err := q.ListarComprovantes(ctx, db.ListarComprovantesParams{TenantID: quem.TenantID, Situacao: "novo", ID: id})
 		if err != nil {
-			return fmt.Errorf("conferir comprovante: %w", err)
+			return fmt.Errorf("ler comprovante: %w", err)
 		}
-		if !existe {
-			return ErrComprovanteNaoEncontrado
+		if len(novos) == 0 {
+			return motivoSemNovo(ctx, q, quem.TenantID, id)
 		}
-		if parcela, err = parcelaDaConfirmacao(ctx, q, quem.TenantID, id, escolhida); err != nil {
+		var valor int64
+		if parcela, valor, err = parcelaDaConfirmacao(ctx, q, quem.TenantID, novos[0], e); err != nil {
+			return err
+		}
+		if err := conferirDuvidas(novos[0], parcela, valor, e.Ciente); err != nil {
 			return err
 		}
 		pago, err := decidir(ctx, q, quem, id, "confirmado", parcela)
 		if err != nil || !parcela.Valid {
 			return err
 		}
-		return baixarPeloComprovante(ctx, tx, q, quem, parcela, pago)
+		return baixarPeloComprovante(ctx, tx, q, quem, id, parcela, pago)
 	})
 	if err != nil {
 		return Decisao{}, err
@@ -54,30 +69,27 @@ func ConfirmarComprovante(ctx context.Context, b Transacional, quem sessao.Ident
 	return d, nil
 }
 
-// parcelaDaConfirmacao é a escolhida (do escritório, senão 422) ou a sugestão da lista; sem nenhuma, inválida.
-func parcelaDaConfirmacao(ctx context.Context, q *db.Queries, tenant, id, escolhida pgtype.UUID) (pgtype.UUID, error) {
-	if escolhida.Valid {
-		existe, err := q.ParcelaExiste(ctx, db.ParcelaExisteParams{TenantID: tenant, ID: escolhida})
-		if err != nil {
-			return pgtype.UUID{}, fmt.Errorf("conferir parcela: %w", err)
-		}
-		if !existe {
-			return pgtype.UUID{}, &ErrReferencia{"Parcela não encontrada"}
-		}
-		return escolhida, nil
+// parcelaDaConfirmacao é a escolhida (do escritório, senão 422) ou a sugestão da lista, com o valor dela; avulso ou sem
+// parcela aberta, inválida.
+func parcelaDaConfirmacao(ctx context.Context, q *db.Queries, tenant pgtype.UUID, c db.ListarComprovantesRow, e Escolha) (pgtype.UUID, int64, error) {
+	if e.Avulso {
+		return pgtype.UUID{}, 0, nil
 	}
-	sugerida, err := q.SugestaoDoComprovante(ctx, db.SugestaoDoComprovanteParams{TenantID: tenant, ID: id})
+	if !e.Parcela.Valid {
+		return c.SugeridaID, c.SugeridaValorCentavos, nil
+	}
+	valor, err := q.ValorDaParcela(ctx, db.ValorDaParcelaParams{TenantID: tenant, ID: e.Parcela})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return pgtype.UUID{}, nil
+		return pgtype.UUID{}, 0, &ErrReferencia{"Parcela não encontrada"}
 	}
 	if err != nil {
-		return pgtype.UUID{}, fmt.Errorf("sugestão do comprovante: %w", err)
+		return pgtype.UUID{}, 0, fmt.Errorf("conferir parcela: %w", err)
 	}
-	return sugerida, nil
+	return e.Parcela, valor, nil
 }
 
 // baixarPeloComprovante baixa a parcela que ainda está aberta; a que já não está dá 409 em vez de confirmar sem baixa.
-func baixarPeloComprovante(ctx context.Context, tx pgx.Tx, q *db.Queries, quem sessao.Identidade, parcela pgtype.UUID, pago pgtype.Date) error {
+func baixarPeloComprovante(ctx context.Context, tx pgx.Tx, q *db.Queries, quem sessao.Identidade, comprovante, parcela pgtype.UUID, pago pgtype.Date) error {
 	h, err := q.TravarHonorarioDaParcela(ctx, db.TravarHonorarioDaParcelaParams{TenantID: quem.TenantID, ParcelaID: parcela})
 	if err != nil {
 		return fmt.Errorf("travar honorário: %w", err)
@@ -85,7 +97,7 @@ func baixarPeloComprovante(ctx context.Context, tx pgx.Tx, q *db.Queries, quem s
 	if h.Situacao == "cancelado" {
 		return &ErrSituacao{"O honorário desta parcela foi cancelado"}
 	}
-	baixada, err := q.BaixarParcelaDoComprovante(ctx, db.BaixarParcelaDoComprovanteParams{
+	_, err = q.BaixarParcelaDoComprovante(ctx, db.BaixarParcelaDoComprovanteParams{
 		PagoEm: pago, BaixadoPor: quem.UsuarioID, TenantID: quem.TenantID, ID: parcela,
 	})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -97,7 +109,8 @@ func baixarPeloComprovante(ctx context.Context, tx pgx.Tx, q *db.Queries, quem s
 	if err := q.RecalcularSituacao(ctx, db.RecalcularSituacaoParams{TenantID: quem.TenantID, ID: h.ID}); err != nil {
 		return fmt.Errorf("recalcular situação: %w", err)
 	}
-	chave := parcela.String() + "|" + baixada.Time.UTC().Format("2006-01-02T15:04:05.000000Z")
+	// desfazer e baixar de novo é outra baixa: a data do comprovante se repete, o comprovante não
+	chave := parcela.String() + "|" + comprovante.String()
 	dados := eventos.Dados{"parcelaId": parcela.String(), "origem": "comprovante"}.ComID("baixadoPorId", quem.UsuarioID)
 	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoParcelaBaixada, Chave: chave, Dados: dados})
 }
@@ -109,19 +122,25 @@ func confirmarComprovanteHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var corpo struct {
-			ParcelaID *string `json:"parcelaId"`
+			ParcelaID *string  `json:"parcelaId"`
+			Avulso    bool     `json:"avulso"`
+			Ciente    []string `json:"ciente"`
 		}
 		if err := lerCorpo(r, &corpo); err != nil && !errors.Is(err, io.EOF) {
 			recusarCorpo(w, err)
 			return
 		}
-		var escolhida pgtype.UUID
-		if corpo.ParcelaID != nil && escolhida.Scan(*corpo.ParcelaID) != nil {
+		e := Escolha{Avulso: corpo.Avulso, Ciente: corpo.Ciente}
+		if corpo.ParcelaID != nil && (e.Avulso || e.Parcela.Scan(*corpo.ParcelaID) != nil) {
 			sessao.Problema(w, http.StatusBadRequest, "Parcela inválida")
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		d, err := ConfirmarComprovante(r.Context(), b, quem, id, escolhida)
+		d, err := ConfirmarComprovante(r.Context(), b, quem, id, e)
+		if duvida, ok := errors.AsType[*ErrDuvida](err); ok {
+			responderDuvida(w, duvida)
+			return
+		}
 		if err != nil {
 			falhar(w, r, "confirmar comprovante", err)
 			return

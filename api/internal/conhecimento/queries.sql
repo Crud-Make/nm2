@@ -8,8 +8,10 @@ RETURNING *;
 -- name: ListarFontes :many
 -- indexada_em: quando a versão ativa foi ativada; trechos: os da versão ativa.
 SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao, f.areas,
-       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
+       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
+       f.situacao, f.vale_ate, s.situacao AS situacao_atual
 FROM fontes_conhecimento f
+JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND (@incluir_arquivadas::boolean OR f.estado <> 'arquivada')
   AND (@direcao::boolean OR NOT f.restrita_direcao)
@@ -19,8 +21,9 @@ ORDER BY f.criada_em DESC;
 -- name: LerFonte :one
 SELECT f.*, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
-       coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo
+       coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo, s.situacao AS situacao_atual
 FROM fontes_conhecimento f
+JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND f.id = @id;
 
@@ -45,6 +48,21 @@ RETURNING *;
 UPDATE fontes_conhecimento SET areas = sqlc.arg(areas)::text[], atualizada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
 RETURNING *;
+
+-- name: MarcarSituacao :one
+-- Só a direção (rota admin); situacao nula volta à regra automática. Devolve o que valia antes, para o registro.
+WITH antes AS (
+    SELECT a.id, a.situacao, a.vale_ate FROM fontes_conhecimento a
+    WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.estado <> 'arquivada' FOR UPDATE
+)
+UPDATE fontes_conhecimento f
+SET situacao = sqlc.narg(situacao), vale_ate = sqlc.narg(vale_ate), situacao_por = sqlc.arg(por), situacao_em = now(), atualizada_em = now()
+FROM antes WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = antes.id
+RETURNING antes.situacao, antes.vale_ate, uuidv7()::uuid AS mudanca_id;
+
+-- name: SituacoesDasFontes :many
+-- Só as fontes dos trechos já escolhidos pela busca.
+SELECT fonte_id, situacao, vale_ate FROM situacoes_fontes WHERE tenant_id = @tenant_id AND fonte_id = ANY (@fonte_ids::uuid[]);
 
 -- name: ArquivarFonte :execrows
 -- Idempotente: arquivar de novo afeta 0 linhas sem erro.
@@ -73,12 +91,14 @@ SELECT @tenant_id, @versao_id, @fonte_id, unnest(@posicoes::integer[]), unnest(@
        unnest(@embeddings::text[])::vector, NULLIF(unnest(@tarefa_ids::text[]), '');
 
 -- name: ListarParaRefragmentar :many
--- Job de sistema (todos os escritórios, spec 091 item 9): fontes do Drive prontas cuja versão ativa veio de um
--- fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada.
+-- Job de sistema (todos os escritórios, spec 091 item 9 e spec 105 item 5): fontes prontas, de qualquer origem, cuja
+-- versão ativa veio de um fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada; a lida em
+-- parte (número negativo) só volta quando o fragmentador sobe. A pasta TREINAMENTO CACO e as bases CACO-* vão primeiro.
 SELECT f.tenant_id, f.id FROM fontes_conhecimento f
 JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
-WHERE f.estado = 'pronta' AND f.nome LIKE 'Drive · %' AND v.fragmentador < @fragmentador
-ORDER BY f.tenant_id, f.id
+WHERE f.estado = 'pronta' AND abs(v.fragmentador) < @fragmentador::smallint
+ORDER BY NOT (f.nome LIKE 'CACO-%' OR EXISTS (SELECT 1 FROM drive_arquivos d
+             WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%')), f.tenant_id, f.id
 LIMIT @limite;
 
 -- name: ContarFontesPorEstado :many
@@ -111,7 +131,7 @@ WHERE fa.tenant_id = @tenant_id AND f.interno;
 -- desta versão. 0 linhas: outra ativação venceu, a fonte foi arquivada ou editada no meio (o job seguinte indexa).
 WITH fonte AS (
     UPDATE fontes_conhecimento f
-    SET versao_ativa_id = sqlc.arg(versao_id), estado = 'pronta', motivo = '', atualizada_em = now()
+    SET versao_ativa_id = sqlc.arg(versao_id), estado = 'pronta', motivo = sqlc.arg(motivo), atualizada_em = now()
     FROM versoes_conhecimento nova
     WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = sqlc.arg(fonte_id) AND f.estado <> 'arquivada'
       AND f.versao_ativa_id IS NOT DISTINCT FROM sqlc.narg(anterior_id)::uuid
@@ -123,11 +143,42 @@ UPDATE versoes_conhecimento v
 SET trechos = sqlc.arg(trechos), tokens = sqlc.arg(tokens), ativada_em = now()
 WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fonte_id IN (SELECT id FROM fonte);
 
+-- name: ConfirmarVersao :execrows
+-- O corte novo deu os mesmos trechos: a versão ativa segue no ar e só passa a contar como do fragmentador atual.
+-- 0 linhas: a fonte mudou no meio (o job relê).
+WITH fonte AS (
+    UPDATE fontes_conhecimento f SET estado = 'pronta', motivo = sqlc.arg(motivo), atualizada_em = now()
+    WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = sqlc.arg(fonte_id) AND f.estado <> 'arquivada'
+      AND f.versao_ativa_id = sqlc.arg(versao_id)::uuid AND f.hash_conteudo = sqlc.arg(hash_conteudo)
+    RETURNING f.id
+)
+UPDATE versoes_conhecimento v SET fragmentador = sqlc.arg(fragmentador)
+WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id)::uuid AND v.fonte_id IN (SELECT id FROM fonte);
+
 -- name: LigarBuscaIterativa :exec
--- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k.
-SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
+-- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100:
+-- medido em produção (10 perguntas), acha 99% dos 10 mais próximos em 3 a 362 ms; os 40 do padrão acham 96%, e 200 acha
+-- os mesmos 99% em 8 a 742 ms, por ler mais disco. O plano é refeito a cada busca: o genérico, guardado na conexão,
+-- ignoraria os filtros e a escolha da EscolherPlanoDaBusca.
+SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', '100', true),
+       set_config('plan_cache_mode', 'force_custom_plan', true);
+
+-- name: EscolherPlanoDaBusca :exec
+-- Vale até o fim da transação, só para a BuscarTrechos. pelo_indice: sem sort, sobra o HNSW, que o planejador evita por
+-- não contar o custo de ler o vetor fora da linha. Senão, o exato (sem index scan, docs/referencia/postgres/pgvector.md:772).
+SELECT set_config('enable_sort', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN 'off' ELSE 'on' END, true),
+       set_config('enable_indexscan', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN 'on' ELSE 'off' END, true);
+
+-- name: FontesInstitucionais :many
+-- Spec 103, item 2, e 106, item 4: o que vai em toda área é o oficial e vigente e, depois dele, o histórico; nunca o não
+-- validado nem o de cliente, processo ou tarefa do ClickUp, mesmo marcado. Quem vê o quê continua nas buscas.
+SELECT f.id, s.situacao FROM fontes_conhecimento f
+JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
+WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
+  AND s.situacao IN ('oficial', 'historica') AND s.geral;
 
 -- name: BuscarTrechos :many
+-- fontes: só essas (spec 103); nulo, todas.
 -- so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 -- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 -- Sem corte por limiar: o código corta e guarda a melhor nota.
@@ -145,6 +196,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
+  AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -152,20 +204,28 @@ LIMIT sqlc.arg(k);
 -- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), sem acento e sem caixa (índice 0222),
 -- no texto do trecho ou no nome da fonte (o arquivo do ClickUp traz o Espaço e a Lista), ordenado pelo ts_rank_cd; a
 -- nota é o cosseno, para o mesmo corte e a mesma melhor nota; embedding nulo (provedor fora, cenário 20) dá nota 0.
+-- Os candidatos vêm por UNION, e não por OR, para cada lado usar o seu índice; q nulo (só stopword) não acha nenhum.
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
+), candidatos AS (
+    SELECT t.id FROM trechos_conhecimento t CROSS JOIN consulta c
+    WHERE t.tenant_id = sqlc.arg(tenant_id)
+      AND to_tsvector('portuguese', translate(lower(t.conteudo), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
+    UNION
+    SELECT t.id FROM fontes_conhecimento f CROSS JOIN consulta c
+    JOIN trechos_conhecimento t ON t.tenant_id = f.tenant_id AND t.versao_id = f.versao_ativa_id
+    WHERE f.tenant_id = sqlc.arg(tenant_id)
+      AND to_tsvector('portuguese', translate(lower(f.nome), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
        coalesce(1 - (t.embedding <=> sqlc.narg(embedding)::text::vector), 0)::real AS nota
-FROM trechos_conhecimento t
+FROM candidatos
+JOIN trechos_conhecimento t ON t.id = candidatos.id
 CROSS JOIN consulta c
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
-  AND c.q IS NOT NULL
-  AND (to_tsvector('portuguese', translate(lower(t.conteudo), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
-       OR to_tsvector('portuguese', translate(lower(f.nome), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q)
   AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
@@ -174,8 +234,9 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
+  AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
-    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
+    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC, t.id
 LIMIT sqlc.arg(k);
 
 -- name: LerDocumentosPequenos :many
@@ -383,3 +444,126 @@ ORDER BY b.atualizado_em DESC;
 SELECT b.chave, f.nome FROM bases_canal_conhecimento b
 JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 WHERE b.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada';
+
+-- name: SugerirConhecimento :one
+-- A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+INSERT INTO conhecimentos_propostos AS p (tenant_id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, autor_id, mensagem_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(pergunta), sqlc.arg(pergunta_chave), sqlc.arg(resposta_dada), sqlc.arg(resposta_sugerida),
+        sqlc.arg(resposta_chave), sqlc.arg(autor_id), sqlc.narg(mensagem_id))
+ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
+SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
+        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+RETURNING id, (xmax = 0)::boolean AS nova;
+
+-- name: RetirarSugestao :exec
+-- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica, e a que veio
+-- igual de novo (@manter é a chave dela) também, para a direção não receber o mesmo recado.
+DELETE FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}'
+  AND resposta_chave <> @manter;
+
+-- name: EnsinouPelaMensagem :one
+-- Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.
+SELECT EXISTS (SELECT 1 FROM conhecimentos_propostos
+    WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND mensagem_id = @mensagem_id
+      AND autor_id = @quem AND decidido_por = @quem AND outros_autores = '{}');
+
+-- name: RetirarEnsinamento :many
+-- Reavaliar tira do ar o que a própria pessoa ensinou e aprovou por esta resposta do Caco; o que outra também ensinou fica.
+UPDATE conhecimentos_propostos SET estado = 'substituida', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND mensagem_id = @mensagem_id
+  AND autor_id = @quem AND decidido_por = @quem AND outros_autores = '{}'
+RETURNING pergunta;
+
+-- name: ListarPropostas :many
+-- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.
+SELECT * FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND (estado IN ('proposta', 'vencida')) <> @historico::boolean
+ORDER BY atualizado_em DESC, id DESC LIMIT 200;
+
+-- name: LerProposta :one
+SELECT * FROM conhecimentos_propostos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TravarCorrecoes :exec
+-- Uma mudança por vez na FAQ das correções de cada escritório.
+SELECT pg_advisory_xact_lock(hashtextextended('correcoes-caco:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- name: FonteDasCorrecoes :one
+SELECT id, texto FROM fontes_conhecimento
+WHERE tenant_id = @tenant_id AND nome = @nome AND tipo = 'faq' AND estado <> 'arquivada' FOR UPDATE;
+
+-- name: EnsinamentosVigentes :many
+SELECT pergunta, pergunta_chave, resposta FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND estado = 'aprovada' ORDER BY id;
+
+-- name: AdotarPares :exec
+-- Os pares da FAQ que a tabela não conhece: os de antes da spec 112 e os que a direção mudou na tela.
+INSERT INTO conhecimentos_propostos (tenant_id, pergunta, pergunta_chave, resposta_sugerida, resposta_chave, resposta, estado)
+SELECT @tenant_id, unnest(@perguntas::text[]), unnest(@chaves::text[]), unnest(@respostas::text[]), unnest(@respostas_chaves::text[]),
+       unnest(@respostas::text[]), 'aprovada';
+
+-- name: SubstituirEnsinamentos :many
+UPDATE conhecimentos_propostos SET estado = 'substituida', substituido_por = sqlc.narg(por), atualizado_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND estado IN ('aprovada', 'vencida') AND pergunta_chave = ANY (sqlc.arg(chaves)::text[])
+  AND id IS DISTINCT FROM sqlc.narg(por)
+RETURNING id, pergunta, pergunta_chave;
+
+-- name: AprovarProposta :execrows
+UPDATE conhecimentos_propostos
+SET estado = 'aprovada', pergunta = @pergunta, pergunta_chave = @pergunta_chave, resposta = @resposta, vale_ate = sqlc.narg(vale_ate),
+    decidido_por = @por, decidido_em = now(), motivo = '', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('proposta', 'vencida');
+
+-- name: RecusarProposta :execrows
+UPDATE conhecimentos_propostos
+SET estado = 'recusada', motivo = @motivo, decidido_por = @por, decidido_em = now(), atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('proposta', 'vencida');
+
+-- name: TenantsComVencidos :many
+-- Cruza escritórios de propósito: é a lista do job, só ids.
+SELECT DISTINCT tenant_id FROM conhecimentos_propostos
+WHERE estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date;
+
+-- name: VencerEnsinamentos :many
+UPDATE conhecimentos_propostos SET estado = 'vencida', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date
+RETURNING id, pergunta;
+
+-- name: TirarDaVersaoNoAr :exec
+-- O substituído e o vencido param de responder na hora, sem esperar a indexação, que pode falhar. O hash vazio faz o
+-- mesmo texto ser indexado de novo se voltar.
+WITH f AS (
+    SELECT x.id AS fonte, x.versao_ativa_id AS versao FROM fontes_conhecimento x
+    WHERE x.tenant_id = @tenant_id AND x.id = @fonte_id AND x.versao_ativa_id IS NOT NULL
+), tirados AS (
+    DELETE FROM trechos_conhecimento t USING f
+    WHERE t.tenant_id = @tenant_id AND t.fonte_id = f.fonte AND t.versao_id = f.versao
+      AND EXISTS (SELECT 1 FROM unnest(@perguntas::text[]) p WHERE starts_with(t.conteudo, 'Pergunta: ' || p || E'\nResposta: '))
+)
+UPDATE versoes_conhecimento v SET hash_conteudo = '' FROM f WHERE v.tenant_id = @tenant_id AND v.id = f.versao;
+
+-- name: ListarSemLeitura :many
+-- Cruza escritórios de propósito: é a lista do reler-sem-texto, só ids.
+SELECT tenant_id, id FROM fontes_conhecimento
+WHERE estado IN ('sem_texto', 'falhou', 'sem_credencial') ORDER BY criada_em;
+
+-- name: OrigensNoDrive :many
+SELECT f.nome, a.arquivo_id, coalesce(a.caminho, '')::text AS caminho
+FROM drive_arquivos a
+JOIN fontes_conhecimento f ON f.tenant_id = a.tenant_id AND f.id = a.fonte_id
+WHERE a.tenant_id = @tenant_id AND f.nome = ANY(@nomes::text[]) AND f.estado <> 'arquivada';
+
+-- name: AdminMaisAntigo :one
+SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em LIMIT 1;
+
+-- name: AdminsAtivos :many
+SELECT id FROM usuarios WHERE tenant_id = @tenant_id AND papel = 'admin' AND ativo ORDER BY criado_em;
+
+-- name: TemFonteSoDaDirecao :one
+SELECT EXISTS (SELECT 1 FROM fontes_conhecimento WHERE tenant_id = @tenant_id AND nome = ANY(@nomes::text[]) AND restrita_direcao);
+
+-- name: PastaDoRemetente :one
+SELECT id FROM clientes WHERE tenant_id = @tenant_id AND arquivado_em IS NULL AND lower(email) = @email::text LIMIT 1;
+
+-- name: LigarFonteAoCliente :exec
+UPDATE fontes_conhecimento SET cliente_id = @cliente_id WHERE tenant_id = @tenant_id AND id = @id;

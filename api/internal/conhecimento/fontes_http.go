@@ -1,16 +1,20 @@
 package conhecimento
 
 import (
+	"context"
 	"errors"
 	"io"
-	"mime/multipart"
+	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
@@ -53,30 +57,35 @@ func (s *Servico) criarHTTP(w http.ResponseWriter, r *http.Request) {
 		falhar(w, r, "criar", err)
 		return
 	}
-	responder(w, http.StatusCreated, f)
+	s.devolver(w, r, http.StatusCreated, f.ID)
 }
 
 func (s *Servico) enviarHTTP(w http.ResponseWriter, r *http.Request) {
-	nome, dados, nomeArquivo, restrita, areas, err := lerUpload(r)
-	if _, grande := errors.AsType[*http.MaxBytesError](err); grande || errors.Is(err, errArquivoGrande) {
+	id, _ := sessao.Ler(r.Context())
+	u, err := s.lerUpload(r, id.TenantID)
+	defer u.arquivo.Fechar() // o que virou fonte já tem nome definitivo; o resto some
+	if _, grande := errors.AsType[*http.MaxBytesError](err); grande || errors.Is(err, midia.ErrArquivoGrande) {
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "O arquivo passa de 200 MB")
 		return
 	}
-	if err != nil || !sessao.AreasValidas(areas) {
+	if _, disco := errors.AsType[*fs.PathError](err); disco {
+		falhar(w, r, "gravar arquivo", err)
+		return
+	}
+	if err != nil || !sessao.AreasValidas(u.areas) {
 		sessao.Problema(w, http.StatusBadRequest, "envie os campos arquivo e nome em multipart/form-data")
 		return
 	}
-	if nome, ok := nomeValido(w, nome); ok {
-		id, _ := sessao.Ler(r.Context())
-		f, err := s.enviar(r.Context(), id, nome, nomeArquivo, dados, pgtype.UUID{}, pgtype.UUID{}, false, restrita, nil) // tela de ensinar: externo
+	if nome, ok := nomeValido(w, u.nome); ok {
+		f, err := s.enviar(r.Context(), id, nome, u.nomeArquivo, u.arquivo, pgtype.UUID{}, pgtype.UUID{}, false, u.restrita, nil) // tela de ensinar: externo
 		if err == nil {
-			f, err = s.comAreas(r.Context(), id.TenantID, f, areas)
+			f, err = s.comAreas(r.Context(), id.TenantID, f, u.areas)
 		}
 		if err != nil {
 			falhar(w, r, "enviar", err)
 			return
 		}
-		responder(w, http.StatusCreated, f)
+		s.devolver(w, r, http.StatusCreated, f.ID)
 	}
 }
 
@@ -86,8 +95,8 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	tenant, _ := sessao.TenantID(r.Context())
-	if _, err := lerFonte(r.Context(), s.pool, tenant, id); err != nil {
+	quem, _ := sessao.Ler(r.Context())
+	if _, err := lerFonte(r.Context(), s.pool, quem.TenantID, id); err != nil {
 		falhar(w, r, "editar", err)
 		return
 	}
@@ -106,22 +115,59 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		corpo.Nome = &nome
 	}
-	var f Fonte
-	var err error
-	if corpo.RestritaDirecao != nil {
-		f, err = s.MarcarRestrita(r.Context(), tenant, id, *corpo.RestritaDirecao)
+	var valeAte pgtype.Date
+	if corpo.Situacao != nil {
+		var motivo string
+		if valeAte, motivo = lerSituacao(*corpo.Situacao, corpo.ValeAte, time.Now()); motivo != "" {
+			sessao.Problema(w, http.StatusUnprocessableEntity, motivo) // a tela mostra o title
+			return
+		}
 	}
-	if err == nil && corpo.Areas != nil {
-		f, err = s.MarcarAreas(r.Context(), tenant, id, *corpo.Areas)
-	}
-	if err == nil && (corpo.Nome != nil || corpo.Texto != nil) {
-		f, err = s.Editar(r.Context(), tenant, id, corpo.Nome, corpo.Texto)
-	}
-	if err != nil {
+	if err := s.aplicar(r.Context(), quem, id, corpo, valeAte); err != nil {
 		falhar(w, r, "editar", err)
 		return
 	}
-	responder(w, http.StatusOK, f)
+	s.devolver(w, r, http.StatusOK, id.String())
+}
+
+// aplicar faz as mudanças pedidas, cada uma no próprio caso de uso.
+func (s *Servico) aplicar(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, e edicao, valeAte pgtype.Date) error {
+	if e.RestritaDirecao != nil {
+		if _, err := s.MarcarRestrita(ctx, quem.TenantID, id, *e.RestritaDirecao); err != nil {
+			return err
+		}
+	}
+	if e.Areas != nil {
+		if _, err := s.MarcarAreas(ctx, quem.TenantID, id, *e.Areas); err != nil {
+			return err
+		}
+	}
+	if e.Situacao != nil {
+		if err := s.MarcarSituacao(ctx, quem, id, *e.Situacao, valeAte); err != nil {
+			return err
+		}
+	}
+	if e.Nome == nil && e.Texto == nil {
+		return nil
+	}
+	_, err := s.Editar(ctx, quem.TenantID, id, e.Nome, e.Texto)
+	return err
+}
+
+// devolver responde com a fonte relida: a situação automática só o banco sabe.
+func (s *Servico) devolver(w http.ResponseWriter, r *http.Request, status int, fonteID string) {
+	tenant, _ := sessao.TenantID(r.Context())
+	var id pgtype.UUID
+	err := id.Scan(fonteID)
+	var f db.LerFonteRow
+	if err == nil {
+		f, err = lerFonte(r.Context(), s.pool, tenant, id)
+	}
+	if err != nil {
+		falhar(w, r, "reler", err)
+		return
+	}
+	responder(w, status, deLida(f))
 }
 
 // edicao é o corpo do PATCH; a rota é admin (direção): restrita e áreas não reindexam.
@@ -130,11 +176,20 @@ type edicao struct {
 	Texto           *string   `json:"texto"`
 	RestritaDirecao *bool     `json:"restritaDirecao"`
 	Areas           *[]string `json:"areas"`
+	Situacao        *string   `json:"situacao"`
+	ValeAte         *string   `json:"valeAte"` // só junto da situação, que troca a data inteira
 }
 
 func (c edicao) valida() bool {
-	vazio := c.Nome == nil && c.Texto == nil && c.RestritaDirecao == nil && c.Areas == nil
-	return !vazio && (c.Areas == nil || sessao.AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
+	vazio := c.Nome == nil && c.Texto == nil && c.RestritaDirecao == nil && c.Areas == nil && c.Situacao == nil
+	return !vazio && c.situacaoValida() && (c.Areas == nil || sessao.AreasValidas(*c.Areas)) && (c.Texto == nil || strings.TrimSpace(*c.Texto) != "")
+}
+
+func (c edicao) situacaoValida() bool {
+	if c.Situacao == nil {
+		return c.ValeAte == nil
+	}
+	return *c.Situacao == situacaoAutomatica || frasesDaSituacao[*c.Situacao] != ""
 }
 
 func (s *Servico) arquivarHTTP(w http.ResponseWriter, r *http.Request) {
@@ -174,13 +229,21 @@ func nomeValido(w http.ResponseWriter, nome string) (string, bool) {
 	return nome, true
 }
 
-var errArquivoGrande = errors.New("arquivo acima de 200 MB")
+// upload é o multipart da tela de ensinar; o arquivo já está no disco e quem chama o lerUpload fecha.
+type upload struct {
+	nome, nomeArquivo string
+	arquivo           *midia.Parcial
+	restrita          bool
+	areas             []string
+}
 
-// lerUpload lê o arquivo (até 200 MB, na memória), o nome, o restritaDirecao ("true") e as áreas (uma parte "areas" por área) do multipart.
-func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, restrita bool, areas []string, err error) {
+// lerUpload lê as partes na ordem em que chegam: o arquivo (até 200 MB) vai direto para o disco; o nome, o restritaDirecao
+// ("true") e as áreas (uma parte "areas" por área) são curtos. Com erro, o upload volta com o que já foi gravado.
+func (s *Servico) lerUpload(r *http.Request, tenant pgtype.UUID) (upload, error) {
+	var u upload
 	partes, err := r.MultipartReader()
 	if err != nil {
-		return "", nil, "", false, nil, err
+		return u, err
 	}
 	for {
 		p, err := partes.NextPart()
@@ -188,45 +251,34 @@ func lerUpload(r *http.Request) (nome string, dados []byte, nomeArquivo string, 
 			break
 		}
 		if err != nil {
-			return "", nil, "", false, nil, err
+			return u, err
 		}
+		var v []byte
 		switch p.FormName() {
 		case "arquivo":
-			if dados != nil {
-				return "", nil, "", false, nil, errors.New("mais de um arquivo")
+			if u.arquivo != nil {
+				return u, errors.New("mais de um arquivo")
 			}
-			nomeArquivo = nomeArquivoSeguro(p.FileName())
-			dados, err = lerParte(p, arquivoMaximo)
+			u.nomeArquivo = nomeArquivoSeguro(p.FileName())
+			u.arquivo, err = s.arquivos.receber(tenant.String(), p)
 		case "nome":
-			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 1024)) // nome passa de 120 caracteres vira 422 adiante
-			nome = string(v)
+			u.nome = string(v)
 		case "restritaDirecao":
-			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 8))
-			restrita = string(v) == "true"
+			u.restrita = string(v) == "true"
 		case "areas":
-			var v []byte
 			v, err = io.ReadAll(io.LimitReader(p, 32))
-			areas = append(areas, string(v))
+			u.areas = append(u.areas, string(v))
 		}
 		if err != nil {
-			return "", nil, "", false, nil, err
+			return u, err
 		}
 	}
-	if dados == nil {
-		return "", nil, "", false, nil, errors.New("campo arquivo ausente")
+	if u.arquivo == nil {
+		return u, errors.New("campo arquivo ausente")
 	}
-	return nome, dados, nomeArquivo, restrita, areas, nil
-}
-
-func lerParte(p *multipart.Part, maximo int64) ([]byte, error) {
-	defer p.Close() //nolint:errcheck // só leitura
-	v, err := io.ReadAll(io.LimitReader(p, maximo+1))
-	if err == nil && int64(len(v)) > maximo {
-		return nil, errArquivoGrande
-	}
-	return v, err
+	return u, nil
 }
 
 // nomeArquivoSeguro tira caminho e limita o tamanho; o nome só aparece na tela, o disco usa o id da fonte.

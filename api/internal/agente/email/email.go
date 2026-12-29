@@ -14,10 +14,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/gmail"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/microsoft"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // SemGmail é a resposta fixa quando o escritório não tem Gmail conectado.
 const SemGmail = "O Gmail do escritório não está conectado. Conecte em Conexões → Gmail."
+
+// SemAcesso é a resposta fixa a quem não administra a conexão do Gmail.
+const SemAcesso = "Você não tem acesso à caixa de e-mail do escritório. Fale com quem administra o NM."
 
 const prompt = `Você é o agente de e-mail do escritório. Lê a caixa do Gmail conectado, ao vivo, só para consultar.
 Use listar_emails com a busca do Gmail (ex.: "is:unread", "from:fulano", "newer_than:2d", "subject:intimação") e
@@ -32,7 +36,7 @@ var (
 	ListarEmails = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "listar_emails",
-		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; só leitura",
+		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; temMais quando a busca tem outros; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"consulta":{"type":"string","maxLength":500},"maximo":{"type":"integer","minimum":1,"maximum":20}}}`),
 	}
@@ -51,7 +55,7 @@ var ErrDesconectado = errors.New("gmail não conectado")
 
 // Caixa é o que o agente usa da caixa do Gmail (*gmail.Caixa).
 type Caixa interface {
-	Buscar(ctx context.Context, consulta string, max int) ([]gmail.Resumo, error)
+	Buscar(ctx context.Context, consulta string, max int) (rs []gmail.Resumo, temMais bool, err error)
 	Mensagem(ctx context.Context, id string) (microsoft.Email, error)
 }
 
@@ -72,8 +76,13 @@ type Agente struct {
 // New recebe a porta que abre a caixa e o modelo da plataforma.
 func New(a Abrir, m ia.Modelo) *Agente { return &Agente{abrir: a, modelo: m} }
 
-// ResponderEquipe responde pela caixa do tenant de quem perguntou; sem Gmail, a resposta é SemGmail sem chamar o modelo.
+// ResponderEquipe responde pela caixa do tenant de quem perguntou, com o mesmo acesso da tela do Gmail em Conexões
+// (processo.RotasGmail: só admin); sem acesso ou sem Gmail, a resposta é fixa e o modelo não é chamado.
 func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	if !p.Quem.Papel.Alcanca(sessao.Admin) {
+		equipe.Negar(ctx, ListarEmails.Nome, equipe.MotivoSemAcesso, nil)
+		return equipe.Resposta{Texto: SemAcesso}, nil
+	}
 	cx, err := a.abrir(ctx, p.Quem.TenantID)
 	if errors.Is(err, ErrDesconectado) {
 		return equipe.Resposta{Texto: SemGmail}, nil
@@ -101,8 +110,9 @@ func chamar(ctx context.Context, cx Caixa, tenant pgtype.UUID, c ia.Chamada) ia.
 		if e.Maximo < 1 || e.Maximo > 20 {
 			e.Maximo = 20
 		}
-		rs, err := cx.Buscar(ctx, e.Consulta, e.Maximo)
-		return equipe.Devolver(ctx, c.Nome, tenant, rs, err, "Não consegui ler o Gmail agora; diga isso à pessoa.")
+		rs, temMais, err := cx.Buscar(ctx, e.Consulta, e.Maximo)
+		return equipe.Devolver(ctx, c.Nome, tenant, map[string]any{"emails": rs, "temMais": temMais}, err,
+			"Não consegui ler o Gmail agora; diga isso à pessoa.")
 	case LerEmail.Nome:
 		var e struct{ ID string }
 		if json.Unmarshal(c.Entrada, &e) != nil || e.ID == "" || len(e.ID) > 200 {

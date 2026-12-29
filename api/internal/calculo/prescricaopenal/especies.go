@@ -79,15 +79,7 @@ func termoInicial(p pedido) marco {
 	case continuado:
 		return marco{"Fato (crime isolado)", p.fato}
 	case contraMenor:
-		if p.fato.Before(vigencia14344) {
-			return marco{"Consumação (fato anterior à redação atual do CP art. 111, V)", p.fato}
-		}
-		dezoito := p.nascVitima.AddDate(18, 0, 0)
-		proposta := ultimoNaoZero(p.recebimento, p.propositura) // o oferecimento, se informado
-		if (!proposta.IsZero() && proposta.Before(dezoito)) || !dezoito.After(p.fato) {
-			return marco{"Fato (ação proposta antes dos 18 anos da vítima)", p.fato}
-		}
-		return marco{"18 anos da vítima", dezoito}
+		return termoContraMenor(p)
 	}
 	return marco{"Consumação", p.fato}
 }

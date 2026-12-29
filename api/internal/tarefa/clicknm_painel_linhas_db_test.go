@@ -10,7 +10,7 @@ import (
 
 func TestCardComLinhasBateComAGrade(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	lista := DonoVisualizacao{Tipo: noLista, ID: s.c.lista.String()}
+	lista := DonoVisualizacao{Tipo: NoLista, ID: s.c.lista.String()}
 	fechado := filtroDe("grupo", "", "e", q(GrupoFechado))
 	baixa := filtroDe("prioridade", "", "e", q("baixa"))
 	casos := []struct {

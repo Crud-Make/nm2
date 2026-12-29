@@ -6,7 +6,7 @@ package tarefa
 // hojeSP é a data de hoje no fuso de São Paulo.
 const hojeSP = "(now() AT TIME ZONE '" + fusoClickNM + "')::date"
 
-func erroOperador(caminho string) error { return erroConfig(caminho+".operador", tituloOperador) }
+func erroOperador(caminho string) error { return ErroConfig(caminho+".operador", tituloOperador) }
 
 func (m *montador) positiva(al alvo, op string, vs []string, caminho string) (string, error) {
 	switch {
@@ -25,7 +25,7 @@ func (m *montador) positiva(al alvo, op string, vs []string, caminho string) (st
 // igual é o "e": a tarefa tem algum dos valores (nas chaves jsonb, algum dos ids da lista ou a opção).
 func (m *montador) igual(al alvo, vs []string, caminho string) (string, error) {
 	if len(vs) == 0 {
-		return "", erroConfig(caminho+".valores", tituloConfigInvalida)
+		return "", ErroConfig(caminho+".valores", tituloConfigInvalida)
 	}
 	switch al.valor {
 	case sqlUUID:

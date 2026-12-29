@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/controladoria"
 	"github.com/Crud-Make/nm2/api/internal/midia"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
@@ -37,17 +38,22 @@ lembre da revisão do advogado responsável quando opinar.`
 
 // explicar manda o documento ao modelo (PDF e imagem inteiros; texto como texto) e devolve a explicação; vazio quando
 // o tipo não dá para ler, o teto do mês estourou ou o modelo falhou: a pessoa ainda vê que o arquivo foi guardado.
-func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, nome string, dados []byte) string {
+func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, nome string, arquivo *midia.Parcial) string {
 	if o.modelo == nil || o.teto.Estourado(ctx, quem.TenantID) {
 		return ""
 	}
 	msg := ia.Mensagem{Papel: ia.PapelUsuario, Texto: "Arquivo: " + nome}
-	tipo := midia.MimeDe(dados, nome)
-	if tipo == ia.TipoPDF && len(dados) <= pdfMaximoModelo || ia.ImagemAceita(tipo, len(dados)) {
+	tipo := arquivo.Mime(nome)
+	if tipo == ia.TipoPDF && arquivo.Tamanho <= pdfMaximoModelo || ia.ImagemAceita(tipo, int(arquivo.Tamanho)) {
+		dados, err := arquivo.Ler(pdfMaximoModelo)
+		if err != nil {
+			slog.WarnContext(ctx, "agente_interno.explicar_documento", "tenant_id", quem.TenantID.String(), "erro", err)
+			return ""
+		}
 		msg.Imagens = []ia.Imagem{{Tipo: tipo, Dados: dados}}
 	} else {
 		// PDF acima do limite da API, Word, Excel e texto: vai só o começo do texto extraído.
-		texto, err := conhecimento.TextoDe(ctx, dados)
+		texto, err := conhecimento.TextoDoConteudo(ctx, arquivo.Conteudo())
 		if err != nil {
 			return ""
 		}
@@ -69,10 +75,11 @@ func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, 
 }
 
 // lancar passa o documento ao agente da controladoria (spec 077, item 4): ele acha ou cria a pasta e registra pendência;
-// o documento vai para a pasta em código mesmo que o modelo não chame a ferramenta. Sem pasta na tela, usa a última
-// pasta usada pelo Caco com essa pessoa. Volta o que o agente diz, ou vazio.
-// Acima do teto do Caco (spec 092) o que gravaria vira cartão, com a referência do anexo já guardado na base.
-func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, anexo *equipe.Anexo, dados []byte, explicacao string) (string, chat.Cartao) {
+// dentro do teto do Caco, o documento vai para a pasta em código mesmo que o modelo não chame a ferramenta. Sem pasta na
+// tela, usa a última pasta usada pelo Caco com essa pessoa. Volta o que o agente diz, ou vazio.
+// Acima do teto (spec 092) o que gravaria vira cartão, com a referência do anexo já guardado na base, e o agente avisa
+// quando o documento ainda não está na pasta.
+func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, anexo *equipe.Anexo, arquivo *midia.Parcial, explicacao string) (string, chat.Cartao) {
 	if o.pasta == nil {
 		return "", nil
 	}
@@ -86,6 +93,11 @@ func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pa
 	pt := o.portaoDoAnexo(ctx, quem, pasta, anexo)
 	if pt.Suspenso {
 		return agente.TextoCacoSuspenso, nil
+	}
+	dados, err := arquivo.Ler(controladoria.AnexoMaximo) // acima do limite da pasta, fica só na memória do escritório
+	if err != nil {
+		slog.WarnContext(ctx, "agente_interno.lancar_controladoria", "tenant_id", quem.TenantID.String(), "erro", err)
+		return "", nil
 	}
 	ctx = equipe.ComPortao(ctx, pt)
 	if o.modelo == nil || o.teto.Estourado(ctx, quem.TenantID) {

@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -34,5 +35,27 @@ func TestTextoDaLei(t *testing.T) {
 	}
 	if got, _ = textoDaLei(ctx, leisFalsas{err: errors.New("timeout"), pediu: &pediu}, "x", "", ""); !strings.Contains(got, "não respondeu") {
 		t.Errorf("fora do ar = %q", got)
+	}
+}
+
+// recusaAPrimeira é o leis-mcp que não entende a primeira norma e responde comprido à segunda.
+type recusaAPrimeira struct{ normas []any }
+
+func (r *recusaAPrimeira) Chamar(_ context.Context, _ string, args map[string]any) (string, error) {
+	if r.normas = append(r.normas, args["norma"]); len(r.normas) == 1 {
+		return "", fmt.Errorf("%w: Não entendi a referência", mcpleis.ErrFerramenta)
+	}
+	return strings.Repeat("a", 1600), nil
+}
+
+// Como no chat, a norma que o servidor não entendeu vai mais uma vez; o texto cortado diz que há mais.
+func TestTextoDaLei_NormaRecusadaECorte(t *testing.T) {
+	l := &recusaAPrimeira{}
+	got, err := textoDaLei(t.Context(), l, "prazo", "CPC (Lei nº 13.105/2015)", "1015")
+	if err != nil || len(l.normas) != 2 || l.normas[1] != "Lei nº 13.105/2015" {
+		t.Fatalf("normas pedidas = %q, %v", l.normas, err)
+	}
+	if texto, aviso, _ := strings.Cut(got, "…"); texto != strings.Repeat("a", 1500) || !strings.Contains(aviso, "cortado") || !strings.Contains(aviso, "Cite a norma") {
+		t.Errorf("corte sem aviso: %d letras e %q", len(texto), aviso)
 	}
 }

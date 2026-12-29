@@ -64,9 +64,9 @@ func (n *Interno) comando(ctx context.Context, p db.PedidosAgenteInterno) (saida
 	var a Aceite
 	quem, err := n.pessoas.Identidade(ctx, p.TenantID, p.UsuarioID)
 	if err == nil && aceitar {
-		a, err = n.AceitarProposta(ctx, quem, prop.ID, Complemento{})
+		a, err = NovosCartoes(n.pool, n.agentes, n.pessoas).AceitarProposta(ctx, quem, prop.ID, Complemento{})
 	} else if err == nil {
-		_, err = n.RecusarProposta(ctx, quem, prop.ID)
+		_, err = NovosCartoes(n.pool, n.agentes, n.pessoas).RecusarProposta(ctx, quem, prop.ID)
 	}
 	return saidaDoComando(ctx, p, aceitar, a.Texto, err), true
 }
@@ -75,6 +75,7 @@ func (n *Interno) comando(ctx context.Context, p db.PedidosAgenteInterno) (saida
 // permissão vira o motivo, erro inesperado vira falhou.
 func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool, texto string, err error) saida {
 	regra, ehRegra := errors.AsType[*tarefa.ErrRegraClickNM](err)
+	nf, naoFez := errors.AsType[*naoFeita](err)
 	switch {
 	case err == nil && aceitar && texto != "":
 		return saida{resultado: resultadoRespondeu, texto: texto}
@@ -92,6 +93,8 @@ func saidaDoComando(ctx context.Context, p db.PedidosAgenteInterno, aceitar bool
 		return saida{resultado: resultadoRespondeu, texto: tituloSemPermissao}
 	case ehRegra:
 		return saida{resultado: resultadoRespondeu, texto: regra.Titulo}
+	case naoFez:
+		return saida{resultado: resultadoRespondeu, texto: nf.motivo}
 	}
 	logFalha(ctx, p, "decidir pela fala", err)
 	return saida{resultado: resultadoFalhou, texto: textoFalhou}

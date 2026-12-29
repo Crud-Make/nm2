@@ -49,7 +49,8 @@ Regras do nm-connect como padrão proposto (relatório do `consultor-nm-connect`
 13. Conversa vai para `aguardando_humano` → "Conversa aguardando atendente", atenção, destino a conversa (spec 003/010).
 14. Mensagem presa vira `falhou` (job da 010) → um aviso por tenant por rodada, não um por mensagem
     (`docs/business-rules/00-business-rules-catalog.md:257`), atenção, destino a Caixa.
-15. Conexão WhatsApp, Instagram ou Outlook cai / token vencido (spec 007) → crítico, destino Conexões.
+15. Conexão WhatsApp, Instagram ou Outlook cai / token vencido (spec 007) → crítico, destino Conexões. No WhatsApp, um
+    aviso por número: só o do token recusado.
 16. Agenda Google desconectada (`invalid_grant`, spec 006) → crítico, destino Agenda.
 17. Template reprovado pela Meta (spec 009) → atenção, destino Templates.
 18. O aviso nasce na mesma transação do fato (decisão 001).

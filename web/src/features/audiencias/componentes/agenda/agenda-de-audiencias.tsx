@@ -64,20 +64,11 @@ function Lista({ aoAbrir }: { aoAbrir: (id: string) => void }) {
       />
     );
   }
-  const { itens, total } = lista.data;
+  const { itens } = lista.data;
   if (itens.length === 0) {
     return <EstadoVazio titulo="Nenhuma audiência marcada daqui para frente" />;
   }
-  return (
-    <>
-      <ListaPorDia itens={itens} aoAbrir={aoAbrir} />
-      {total > itens.length && (
-        <p className="text-xs text-muted-foreground">
-          Mostrando as {itens.length} mais próximas de {total}.
-        </p>
-      )}
-    </>
-  );
+  return <ListaPorDia itens={itens} aoAbrir={aoAbrir} />;
 }
 
 interface Props {

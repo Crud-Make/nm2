@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from "react";
 
+import { lerNumeroDigitado } from "@/ui/numero";
+
 import { useAtualizarAlvo } from "../../api/alvos-de-metas";
 import type { AlvoDaMeta } from "../../api/metas";
-import { erroDosCampos, lerNumero, paraTexto } from "../../metas";
+import { erroDosCampos, paraTexto } from "../../metas";
 import { ErroPerto } from "../erro-perto";
 import { BotoesDoFormulario, CAMPO, Campo } from "./partes";
 
@@ -15,7 +17,7 @@ export function AtualizarAlvo({ alvo, aoFechar }: { alvo: AlvoDaMeta; aoFechar: 
   const erros = erroDosCampos(atualizar.error, ["atual", "nota"]);
   const doCampo = (campo: string) => (erros.campo === campo ? erros.texto : undefined);
   const simNao = alvo.tipo === "sim_nao";
-  const valor = lerNumero(atual);
+  const valor = lerNumeroDigitado(atual);
   const enviar = (e: FormEvent) => {
     e.preventDefault();
     if (!simNao && valor === undefined) return;

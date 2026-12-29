@@ -14,13 +14,13 @@ import (
 )
 
 // BuscarAcervo liga buscar_acervo_para_pasta à busca do acervo da controladoria (PR #635).
-func (p portaControladoria) BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]agctl.FonteAcervo, error) {
-	fs, err := controladoria.BuscarAcervo(ctx, p.pool, quem, cliente, q)
+func (p portaControladoria) BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]agctl.FonteAcervo, bool, error) {
+	fs, temMais, err := controladoria.BuscarAcervo(ctx, p.pool, quem, cliente, q)
 	r := make([]agctl.FonteAcervo, 0, len(fs))
 	for _, f := range fs {
 		r = append(r, agctl.FonteAcervo{ID: f.ID, Nome: f.Nome, Origem: f.Origem, Cliente: f.ClienteID, Processo: f.ProcessoID, Trecho: f.Trecho})
 	}
-	return r, err
+	return r, temMais, err
 }
 
 // VincularAcervo liga vincular_acervo_a_pasta, numa transação com o registro em caco_acoes.

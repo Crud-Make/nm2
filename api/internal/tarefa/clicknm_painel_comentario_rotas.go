@@ -18,8 +18,8 @@ func RotasClickNMPaineisComentarios(v sessao.Validador, b Transacional, d Donos)
 	painel, comentario := "/v1/clicknm/visualizacoes/{id}/comentarios", "/v1/clicknm/comentarios-painel/{id}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: painel, Handler: p(120, listarComentariosPainelHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: painel, Handler: limitarCorpo(corpoMaxComentario, p(30, criarComentarioPainelHTTP(b, d)))},
-		{Metodo: http.MethodPatch, Caminho: comentario, Handler: limitarCorpo(corpoMaxComentario, p(30, editarComentarioPainelHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: painel, Handler: LimitarCorpo(corpoMaxComentario, p(30, criarComentarioPainelHTTP(b, d)))},
+		{Metodo: http.MethodPatch, Caminho: comentario, Handler: LimitarCorpo(corpoMaxComentario, p(30, editarComentarioPainelHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: comentario, Handler: p(30, apagarComentarioPainelHTTP(b, d))},
 	}
 }

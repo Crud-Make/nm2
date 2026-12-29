@@ -26,11 +26,11 @@ type ValorCampo struct {
 
 // campoDaTarefa confere a tarefa (espaço privado, 055-A1) e devolve o campo em vigor na lista dela; senão, 404.
 func campoDaTarefa(ctx context.Context, b Banco, quem sessao.Identidade, tarefa, campo pgtype.UUID) (CampoPersonalizado, error) {
-	a, err := tarefaVisivel(ctx, b, quem, tarefa)
+	a, err := TarefaVisivel(ctx, b, quem, tarefa)
 	if err != nil {
 		return CampoPersonalizado{}, err
 	}
-	cs, err := camposEmVigor(ctx, db.New(b), quem, a.ListaID)
+	cs, err := CamposEmVigor(ctx, db.New(b), quem, a.ListaID)
 	if err != nil {
 		return CampoPersonalizado{}, err
 	}
@@ -42,8 +42,8 @@ func campoDaTarefa(ctx context.Context, b Banco, quem sessao.Identidade, tarefa,
 	return CampoPersonalizado{}, &ErrVinculo{tituloCampoNaoEncontrado}
 }
 
-// prefixoCampo é o começo do nome da linha de histórico de valor de campo ("campo:<id>").
-const prefixoCampo = "campo:"
+// PrefixoCampo é o começo do nome da linha de histórico de valor de campo ("campo:<id>").
+const PrefixoCampo = "campo:"
 
 // PreencherCampo grava o valor (nulo limpa) com histórico "campo:<id>" e tarefa.atualizada.v1; o mesmo valor não grava.
 func PreencherCampo(ctx context.Context, b Transacional, d Donos, quem sessao.Identidade, tarefa, campo pgtype.UUID, bruto []byte) (ValorCampo, error) {
@@ -61,7 +61,7 @@ func PreencherCampo(ctx context.Context, b Transacional, d Donos, quem sessao.Id
 		return ValorCampo{}, err
 	}
 	vs := []ValorCampo{v}
-	err = mascararRelacoes(ctx, b, quem, vs, map[string]bool{c.ID: c.Tipo == tipoCampoRelacao})
+	err = mascararRelacoes(ctx, b, quem, vs, map[string]bool{c.ID: c.Tipo == TipoCampoRelacao})
 	return vs[0], err
 }
 
@@ -74,7 +74,7 @@ func conferirEGravar(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identi
 	if err != nil {
 		return ValorCampo{}, fmt.Errorf("travar campo: %w", err)
 	}
-	c, err := campoDe(linha)
+	c, err := CampoDe(linha)
 	if err != nil {
 		return ValorCampo{}, err
 	}
@@ -94,7 +94,7 @@ func gravarValorNaTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade,
 	}
 	q, campo := db.New(tx), mustUUID(c.ID)
 	atual, err := valorGravado(ctx, q, quem.TenantID, tarefa, campo)
-	if err == nil && c.Tipo == tipoCampoRelacao {
+	if err == nil && c.Tipo == TipoCampoRelacao {
 		novo, err = comOcultas(ctx, tx, quem, c.ID, atual, novo)
 	}
 	if err != nil || mesmoJSON(atual, novo) {
@@ -109,7 +109,7 @@ func gravarValorNaTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade,
 	if err != nil {
 		return nil, fmt.Errorf("gravar valor do campo: %w", err)
 	}
-	return novo, registrarEscrita(ctx, tx, quem, antes, Mudanca{Campo: prefixoCampo + c.ID, Antes: bruto(atual), Depois: bruto(novo)})
+	return novo, registrarEscrita(ctx, tx, quem, antes, Mudanca{Campo: PrefixoCampo + c.ID, Antes: bruto(atual), Depois: bruto(novo)})
 }
 
 // valorGravado é o valor atual do campo na tarefa; nil = sem valor.

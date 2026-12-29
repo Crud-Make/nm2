@@ -3,8 +3,10 @@
 package leis
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"regexp"
 	"strings"
 
@@ -71,7 +73,8 @@ func (a *Agente) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.R
 	return r, err
 }
 
-// Executar repassa a chamada ao leis-mcp com os mesmos argumentos (os nomes são os do servidor).
+// Executar repassa a chamada ao leis-mcp com os mesmos argumentos (os nomes são os do servidor); norma que ele não
+// entendeu é tentada mais uma vez, e o motivo da recusa chega ao modelo para ele se corrigir.
 func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chamada) ia.Resultado {
 	nome, ok := noServidor[c.Nome]
 	if !ok {
@@ -82,14 +85,44 @@ func Executar(ctx context.Context, cli *mcp.Cliente, p equipe.Pedido, c ia.Chama
 		return equipe.Recusar(ctx, c.Nome, p.Quem.TenantID, "Entrada inválida.")
 	}
 	texto, err := cli.Chamar(ctx, nome, args)
-	return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, texto, err, "Não consegui consultar a legislação agora; diga isso à pessoa.")
+	if CorrigirNorma(args, err) {
+		texto, err = cli.Chamar(ctx, nome, args)
+	}
+	frase := "Não consegui consultar a legislação agora; diga isso à pessoa."
+	if errors.Is(err, mcp.ErrFerramenta) {
+		frase = "A base de legislação respondeu, mas recusou o pedido: " + strings.TrimPrefix(err.Error(), mcp.ErrFerramenta.Error()+": ") +
+			" Corrija a chamada por esse motivo; se não der, diga à pessoa o que não foi achado."
+	}
+	return equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, texto, err, frase)
 }
+
+// CorrigirNorma troca, em args, a norma que o servidor não entendeu ("CPC (Lei nº 13.105/2015)") pela que está dentro
+// dela. O número com ano vem antes do nome, que pode ser só o começo de outro: "Código Civil de 1916 (Lei 3.071/1916)".
+func CorrigirNorma(args map[string]any, err error) bool {
+	if !errors.Is(err, mcp.ErrFerramenta) || !reNormaRecusada.MatchString(err.Error()) {
+		return false
+	}
+	for _, campo := range []string{"referencia", "norma"} {
+		enviada, _ := args[campo].(string)
+		if norma := cmp.Or(reNormaComAno.FindString(enviada), reNorma.FindString(enviada)); norma != "" && norma != strings.TrimSpace(enviada) {
+			args[campo] = norma
+			return true
+		}
+	}
+	return false
+}
+
+const normaNumerada = `(?:lei complementar|lei|lc|decreto(?:[- ]lei)?|dl)\s*(?:n[º°.]*\s*)?[\d.]+`
 
 var (
 	// CitaLei diz se a pergunta fala de lei, artigo, código ou súmula (gatilho do RAG híbrido).
 	CitaLei = regexp.MustCompile(`(?i)\b(art\.|artigo|lei\b|leis\b|clt|cpc|cpp|cdc|ctn|eca|c[oó]digo|s[uú]mula|constitui[cç][aã]o|decreto|cf/88|inciso|par[aá]grafo)`)
-	reNorma = regexp.MustCompile(`(?i)\b(clt|cpc|cpp|cdc|ctn|eca|c[oó]digo civil|c[oó]digo penal|c[oó]digo de processo civil|constitui[cç][aã]o|(?:lei complementar|lei|lc|decreto(?:-lei)?|dl)\s*(?:n[º°.]*\s*)?[\d.]+(?:/\d{2,4})?)`)
+	reNorma = regexp.MustCompile(`(?i)\b(?:(?:clt|cpc|cpp|cdc|ctn|eca|cc)\b|c[oó]digo (?:de processo )?(?:civil|penal(?: militar)?)|constitui[cç][aã]o|` + normaNumerada + `(?:/\d{2,4})?)`)
 	reArt   = regexp.MustCompile(`(?i)\bart(?:igo|\.)?\s*(\d+(?:-[a-z])?)`)
+
+	reNormaComAno = regexp.MustCompile(`(?i)\b` + normaNumerada + `/\d{2,4}`)
+	// reNormaRecusada são as recusas do leis-mcp à norma em si (messages.py: UNKNOWN_REFERENCE e NORM_NOT_FOUND).
+	reNormaRecusada = regexp.MustCompile(`Não entendi a referência|Nenhuma norma encontrada para`)
 )
 
 // Trechos busca no leis-mcp o que a pergunta cita: o artigo da norma, ou a norma; nada se não reconhece a norma.

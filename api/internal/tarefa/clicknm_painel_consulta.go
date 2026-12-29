@@ -58,8 +58,8 @@ func ConsultarCardNaTx(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p
 		return DadosCard{}, err
 	}
 	q := db.New(tx)
-	if n.tipo != donoEscritorio {
-		if _, err := carregarNo(ctx, q, quem, n.tipo, n.id); err != nil {
+	if n.tipo != DonoEscritorio {
+		if _, err := CarregarNo(ctx, q, quem, n.tipo, n.id); err != nil {
 			return DadosCard{}, err
 		}
 	}
@@ -73,7 +73,7 @@ func ConsultarCardNaTx(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p
 	}
 	card := cfg.Cards[0]
 	if !card.consulta() {
-		return DadosCard{}, erroConfig("card.tipo", tituloCardNaoConsulta)
+		return DadosCard{}, ErroConfig("card.tipo", tituloCardNaoConsulta)
 	}
 	m := novoMontador(quem)
 	if p.semPrivado {

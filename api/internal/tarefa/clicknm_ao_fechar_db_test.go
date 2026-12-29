@@ -68,7 +68,7 @@ func TestAoFecharDependenciaEDesbloqueio(t *testing.T) {
 func TestRecorrenciaNovaUmaPorCiclo(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noLista, c.lista)
+	st := statusPorNome(t, pool, c, NoLista, c.lista)
 	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{ResponsavelID: c.usuario})
 	if err := db.New(pool).TrocarResponsaveis(t.Context(), db.TrocarResponsaveisParams{TenantID: c.tenant, TarefaID: tarefa, UsuarioIds: []pgtype.UUID{c.usuario}}); err != nil {
 		t.Fatal(err)

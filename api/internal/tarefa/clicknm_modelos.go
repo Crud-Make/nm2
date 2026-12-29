@@ -65,7 +65,7 @@ func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, n
 	m := ModeloStatus{Nome: nome}
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		q := db.New(tx)
-		n, err := carregarNo(ctx, q, quem, tipo, donoID)
+		n, err := CarregarNo(ctx, q, quem, tipo, donoID)
 		if err != nil {
 			return err
 		}
@@ -90,11 +90,11 @@ func SalvarModelo(ctx context.Context, b Transacional, quem sessao.Identidade, n
 // modeloRepetido devolve em m o template que a chave já salvou; sem ele, o conflito foi o nome (422).
 func modeloRepetido(ctx context.Context, q *db.Queries, tenant, chave pgtype.UUID, m *ModeloStatus) error {
 	if !chave.Valid {
-		return regra422(tituloModeloRepetido)
+		return Regra422(tituloModeloRepetido)
 	}
 	r, err := q.ModeloPorChave(ctx, db.ModeloPorChaveParams{TenantID: tenant, Chave: chave})
 	if errors.Is(err, pgx.ErrNoRows) {
-		return regra422(tituloModeloRepetido)
+		return Regra422(tituloModeloRepetido)
 	}
 	if err != nil {
 		return fmt.Errorf("modelo por chave: %w", err)

@@ -1,6 +1,4 @@
-import { createRoute } from "@tanstack/react-router";
-
-import { TelaDeContatos } from "@/features/contatos";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 
 import { autenticada } from "./rota-autenticada";
 
@@ -11,19 +9,5 @@ export const contatos = createRoute({
   validateSearch: (busca: Record<string, unknown>): { busca?: string } => ({
     busca: typeof busca.busca === "string" && busca.busca !== "" ? busca.busca : undefined,
   }),
-  component: function RotaContatos() {
-    const { busca } = contatos.useSearch();
-    const navegar = contatos.useNavigate();
-    return (
-      <TelaDeContatos
-        busca={busca ?? ""}
-        aoBuscar={(termo) =>
-          void navegar({ search: { busca: termo === "" ? undefined : termo }, replace: true })
-        }
-        aoAbrirConversa={(conversa) =>
-          void navegar({ to: "/caixa", search: { aba: "todas", conversa } })
-        }
-      />
-    );
-  },
+  component: lazyRouteComponent(() => import("./telas/contatos"), "RotaContatos"),
 });

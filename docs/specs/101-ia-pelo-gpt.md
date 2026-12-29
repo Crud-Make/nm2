@@ -32,7 +32,7 @@
 12. **Dado** todas as ferramentas dos agentes, **então** cada esquema é aceito pela OpenAI: raiz objeto com `properties`,
     lista com `items`, nome com letras, números, `_` ou `-` até 64.
 13. **Dado** um pedido sem esforço definido, **então** vai `low`; com esforço definido, vai o que foi pedido.
-14. **Dado** um escritório sem prazo, tarefa, reunião, pendência, e-mail nem combinado, **quando** a rodada do Caco passa
+14. **Dado** um escritório sem prazo, tarefa, reunião, pendência nem combinado, **quando** a rodada do Caco passa
     por ele, **então** o modelo não é chamado: a rodada tem um prazo só para todos, e os vazios tomavam a vez dos outros.
 15. **Dado** um job sem prazo próprio, **então** ele tem 4 minutos: o padrão da fila (1 minuto) cortava quem esperava o
     modelo, que pode levar 2.

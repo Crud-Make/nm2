@@ -1,0 +1,61 @@
+package importada
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa/importada/importadateste"
+)
+
+// Espaço privado (055-A1) na ver_tarefa_clickup: admin, gestor e membro leem a tarefa do NM; o atendente de fora e o
+// admin de outro escritório recebem o mesmo erro do ID que não existe. O texto do acervo segue o controle dele.
+func TestVerTarefa_EspacoPrivado(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, ana := importadateste.EscritorioDoClickUp(t, pool)
+	importadateste.TarefaImportada(t, pool, tenant, ana, "86adx58y4")
+	membro, fora := importadateste.Atendente(t, pool, tenant), importadateste.Atendente(t, pool, tenant)
+	outro, _ := importadateste.EscritorioDoClickUp(t, pool)
+	if v, err := Ler(t.Context(), pool, fora, "86adx58y4"); err != nil || len(v.NoNM) != 1 {
+		t.Fatalf("espaço aberto: %+v, %v", v, err)
+	}
+	importadateste.Gravar(t, pool, `UPDATE espacos SET privado = true WHERE tenant_id = $1`, tenant)
+	importadateste.Gravar(t, pool, `INSERT INTO espacos_membros (tenant_id, espaco_id, usuario_id) SELECT $1, id, $2 FROM espacos WHERE tenant_id = $1 AND privado`,
+		tenant, membro.UsuarioID)
+	casos := []struct {
+		nome string
+		quem sessao.Identidade
+		ve   bool
+	}{
+		{"admin", sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}, true},
+		{"gestor", sessao.Identidade{TenantID: tenant, Papel: sessao.Gestor}, true},
+		{"membro", membro, true},
+		{"atendente de fora", fora, false},
+		{"outro escritório", sessao.Identidade{TenantID: outro, Papel: sessao.Admin}, false},
+	}
+	for _, c := range casos {
+		v, err := Ler(t.Context(), pool, c.quem, "86adx58y4")
+		if c.ve && (err != nil || len(v.NoNM) != 1) || !c.ve && !errors.Is(err, acervo.ErrTarefaNaoEncontrada) {
+			t.Errorf("%s: %+v, %v", c.nome, v, err)
+		}
+	}
+	importadateste.FonteComTrechos(t, pool, tenant, ana, "Drive · 006.md", "", "86adx58y4", "[Tarefa 86adx58y4] CNIS\n#### CNIS\nPedir.")
+	v, err := Ler(t.Context(), pool, fora, "86adx58y4")
+	if err != nil || len(v.NoNM) != 0 || len(v.NoAcervo) != 1 || v.NoAcervo[0].Registro == nil || len(v.Avisos) != 1 {
+		t.Errorf("com texto no acervo, o de fora leu %+v, %v; quer só o acervo", v, err)
+	}
+}
+
+// A tarefa sem lista (importada pelo Markdown, sem mapa) não tem espaço e continua à vista de todo o escritório.
+func TestVerTarefa_SemListaSegueVisivel(t *testing.T) {
+	pool := testebanco.Pool(t)
+	tenant, _ := importadateste.EscritorioDoClickUp(t, pool)
+	importadateste.Gravar(t, pool, `INSERT INTO tarefas (tenant_id, descricao, origem, chave_origem, motivo)
+		VALUES ($1, 'Sem lista', 'importacao', 'clickup:86semlista', 'Importada')`, tenant)
+	v, err := Ler(t.Context(), pool, importadateste.Atendente(t, pool, tenant), "86semlista")
+	if err != nil || len(v.NoNM) != 1 || v.NoNM[0].Titulo != "Sem lista" {
+		t.Fatalf("sem lista: %+v, %v", v, err)
+	}
+}

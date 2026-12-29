@@ -44,7 +44,7 @@ func (v VinculoPasta) Ligou() bool { return v.ligou }
 // processamento autorizado (ou alheio), ErrClienteSemAutorizacao. O anexo de tarefa privada não vai para a pasta.
 // A porta abre a própria transação: chamada depois do commit, nunca com a tarefa travada.
 func VincularAPasta(ctx context.Context, b Transacional, p PastaDoCliente, quem sessao.Identidade, a AutorPasta, tarefa, cliente pgtype.UUID) (VinculoPasta, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return VinculoPasta{}, err
 	}
 	ok, err := p.Autorizado(ctx, quem.TenantID, cliente)
@@ -110,7 +110,7 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 		v.ligou = true
 	}
 	if v.subtarefaIDs, err = q.LigarSubtarefasAoCliente(ctx, db.LigarSubtarefasAoClienteParams{
-		TenantID: quem.TenantID, TarefaID: tarefa, ClienteID: cliente, VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID,
+		TenantID: quem.TenantID, TarefaID: tarefa, ClienteID: cliente, VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID,
 	}); err != nil {
 		return fmt.Errorf("ligar subtarefas ao cliente: %w", err)
 	}
@@ -118,7 +118,7 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 	if !v.ligou && v.Subtarefas == 0 {
 		return nil
 	}
-	dados := dadosDoFato(tarefa, fonteDe(ctx, quem)).ComID("clienteId", cliente)
+	dados := DadosDoFato(tarefa, FonteDe(ctx, quem)).ComID("clienteId", cliente)
 	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoVinculadaPasta, Chave: tarefa.String() + "|" + cliente.String(), Dados: dados})
 }
 
@@ -127,7 +127,7 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 // apaga se quiser).
 func DesvincularDaPasta(ctx context.Context, b Banco, quem sessao.Identidade, cliente, tarefa pgtype.UUID) error {
 	if _, err := db.New(b).DesligarTarefasDoCliente(ctx, db.DesligarTarefasDoClienteParams{TenantID: quem.TenantID, TarefaID: tarefa,
-		ClienteID: cliente, VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID}); err != nil {
+		ClienteID: cliente, VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID}); err != nil {
 		return fmt.Errorf("desligar tarefas do cliente: %w", err)
 	}
 	return nil

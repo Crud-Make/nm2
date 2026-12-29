@@ -41,9 +41,9 @@ func errosDoClassificador(t *testing.T, m ia.Modelo) []string {
 	t.Helper()
 	var erradas []string
 	for _, f := range lerFrases(t) {
-		d, _, err := classificar(t.Context(), m, []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: f.Frase}}, true)
-		if err != nil || d != f.Dominio {
-			erradas = append(erradas, f.Frase+" -> "+d)
+		e, _, err := classificar(t.Context(), m, []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: f.Frase}}, true, true)
+		if err != nil || e.dominio != f.Dominio {
+			erradas = append(erradas, f.Frase+" -> "+e.dominio)
 		}
 	}
 	return erradas
@@ -117,12 +117,12 @@ func TestClassificar_DesligadaNaoConheceRegistros(t *testing.T) {
 	conversa := []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "quantas tarefas do ClickUp por status?"}}
 	for _, ligada := range []bool{false, true} {
 		m := iateste.Novo(iateste.Texto(`{"dominio":"registros","confianca":0.9}`))
-		d, _, err := classificar(t.Context(), m, conversa, ligada)
+		e, _, err := classificar(t.Context(), m, conversa, ligada, false)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if no := strings.Contains(m.Pedidos()[0].Estavel, dominioRegistros); no != ligada || (d == dominioRegistros) != ligada {
-			t.Errorf("ligada=%v: registros no prompt=%v, domínio %q", ligada, no, d)
+		if no := strings.Contains(m.Pedidos()[0].Estavel, dominioRegistros); no != ligada || (e.dominio == dominioRegistros) != ligada {
+			t.Errorf("ligada=%v: registros no prompt=%v, domínio %q", ligada, no, e.dominio)
 		}
 	}
 }

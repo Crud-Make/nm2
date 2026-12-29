@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -97,7 +98,7 @@ func TestTipoDoArquivo(t *testing.T) {
 		"vazio": {[]byte("  \n"), "", "vazio"},
 	}
 	for nome, c := range casos {
-		tipo, err := tipoDoArquivo(c.dados)
+		tipo, err := tipoDoArquivo(emMemoria(c.dados))
 		rec, _ := errors.AsType[*recusaArquivo](err)
 		if tipo != c.tipo || c.recusa != "" && (rec == nil || !strings.Contains(rec.detalhe, c.recusa)) {
 			t.Errorf("%s: tipo %q, erro %v", nome, tipo, err)
@@ -105,16 +106,18 @@ func TestTipoDoArquivo(t *testing.T) {
 	}
 }
 
-func zipCom(t *testing.T, parte, conteudo string) []byte {
+func zipCom(t *testing.T, nomeEConteudo ...string) []byte {
 	t.Helper()
 	var b bytes.Buffer
 	z := zip.NewWriter(&b)
-	w, err := z.Create(parte)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := w.Write([]byte(conteudo)); err != nil {
-		t.Fatal(err)
+	for par := range slices.Chunk(nomeEConteudo, 2) {
+		w, err := z.Create(par[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte(par[1])); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if err := z.Close(); err != nil {
 		t.Fatal(err)

@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { cliente } from "@/api/cliente";
 import { ehStatus, exigir } from "@/api/erro";
@@ -17,6 +17,14 @@ async function buscarEu(): Promise<Eu | null> {
 
 export const opcoesSessao = queryOptions({ queryKey: ["sessao"], queryFn: buscarEu });
 
+// quem entra (ou sai) não deixa nada para o próximo: o que a página leu e os envios parados vão embora.
+// Vale também quando a sessão expirou sozinha, porque a limpeza é feita ao entrar
+export function trocarDePessoa(queryClient: QueryClient, eu: Eu | null) {
+  queryClient.setQueryData(opcoesSessao.queryKey, eu);
+  queryClient.removeQueries({ predicate: (consulta) => consulta.queryKey[0] !== "sessao" });
+  queryClient.getMutationCache().clear();
+}
+
 // spec 058 parte B: só o usuário (sem senha) ou o login antigo, com e-mail e senha
 export type Credenciais = { usuario: string } | { email: string; senha: string };
 
@@ -34,7 +42,7 @@ export function useEntrar() {
     mutationFn: entrar,
     // 401 do login é credencial errada, não sessão perdida
     meta: { ignorar401: true },
-    onSuccess: (usuario) => queryClient.setQueryData(opcoesSessao.queryKey, usuario),
+    onSuccess: (usuario) => trocarDePessoa(queryClient, usuario),
   });
 }
 
@@ -52,8 +60,7 @@ export function useSair() {
     mutationFn: sair,
     onSuccess: () => {
       mostrarAviso({ titulo: "Até logo!", descricao: "Você saiu do sistema." });
-      queryClient.setQueryData(opcoesSessao.queryKey, null);
-      queryClient.removeQueries({ predicate: (consulta) => consulta.queryKey[0] !== "sessao" });
+      trocarDePessoa(queryClient, null);
     },
     onError: () => {
       mostrarAviso({

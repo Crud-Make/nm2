@@ -23,7 +23,7 @@ const (
 func PrimeiraExecucao(ctx context.Context, b Transacional, tenant pgtype.UUID) error {
 	if _, err := db.New(b).BuscarEntrada(ctx, tenant); err == nil {
 		return nil
-	} else if !semLinha(err) {
+	} else if !SemLinha(err) {
 		return fmt.Errorf("buscar entrada: %w", err)
 	}
 	return eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error { return semear(ctx, db.New(tx), tenant) })
@@ -41,7 +41,7 @@ func semear(ctx context.Context, q *db.Queries, tenant pgtype.UUID) error {
 		return err
 	}
 	espaco, err := q.CriarEspacoPadrao(ctx, db.CriarEspacoPadraoParams{TenantID: tenant, Nome: nomeEspacoPadrao, Ordem: ordem})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return nil // outra leitura terminou antes, dentro da trava
 	}
 	if err != nil {
@@ -80,7 +80,7 @@ func copiarModelo(ctx context.Context, q *db.Queries, tenant, espaco, modelo pgt
 		}
 	}
 	if len(p.Ids) == 0 {
-		return regra422("Template de status não encontrado")
+		return Regra422("Template de status não encontrado")
 	}
 	if _, err := q.GravarStatusDoDono(ctx, p); err != nil {
 		return fmt.Errorf("gravar status do espaço: %w", err)
@@ -97,7 +97,7 @@ func entrarNaEntrada(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype.UUID)
 		return err
 	}
 	e, err := q.BuscarEntrada(ctx, tenant)
-	if semLinha(err) {
+	if SemLinha(err) {
 		return nil
 	}
 	if err != nil {

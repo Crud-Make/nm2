@@ -14,29 +14,29 @@ import (
 
 // Tipos de campo (TipoCampo do contrato); o CHECK da 0136 bate com eles.
 const (
-	tipoCampoTexto         = "texto"
-	tipoCampoTextoLongo    = "texto_longo"
-	tipoCampoNumero        = "numero"
-	tipoCampoMoeda         = "moeda"
-	tipoCampoData          = "data"
-	tipoCampoListaSuspensa = "lista_suspensa"
-	tipoCampoEtiquetas     = "etiquetas"
-	tipoCampoCaixa         = "caixa"
-	tipoCampoEmail         = "email"
-	tipoCampoTelefone      = "telefone"
-	tipoCampoURL           = "url"
-	tipoCampoPessoas       = "pessoas"
-	tipoCampoArquivos      = "arquivos"
-	tipoCampoAvaliacao     = "avaliacao"
-	tipoCampoProgresso     = "progresso"
-	tipoCampoLocal         = "local"
-	tipoCampoFormula       = "formula"
-	tipoCampoRelacao       = "relacao"
-	tipoCampoVotacao       = "votacao"
+	TipoCampoTexto         = "texto"
+	TipoCampoTextoLongo    = "texto_longo"
+	TipoCampoNumero        = "numero"
+	TipoCampoMoeda         = "moeda"
+	TipoCampoData          = "data"
+	TipoCampoListaSuspensa = "lista_suspensa"
+	TipoCampoEtiquetas     = "etiquetas"
+	TipoCampoCaixa         = "caixa"
+	TipoCampoEmail         = "email"
+	TipoCampoTelefone      = "telefone"
+	TipoCampoURL           = "url"
+	TipoCampoPessoas       = "pessoas"
+	TipoCampoArquivos      = "arquivos"
+	TipoCampoAvaliacao     = "avaliacao"
+	TipoCampoProgresso     = "progresso"
+	TipoCampoLocal         = "local"
+	TipoCampoFormula       = "formula"
+	TipoCampoRelacao       = "relacao"
+	TipoCampoVotacao       = "votacao"
 )
 
 // Donos do campo (DonoCampo.tipo do contrato).
-const donoEscritorio = "escritorio"
+const DonoEscritorio = "escritorio"
 
 // OpcaoCampo é uma opção de lista suspensa ou etiquetas.
 type OpcaoCampo struct {
@@ -88,15 +88,15 @@ type CampoEmVigor struct {
 	Origem string `json:"origem"`
 }
 
-// campoDe converte a linha do banco; a config gravada já passou pela conferência do tipo.
-func campoDe(c db.Campo) (CampoPersonalizado, error) {
+// CampoDe converte a linha do banco; a config gravada já passou pela conferência do tipo.
+func CampoDe(c db.Campo) (CampoPersonalizado, error) {
 	var cfg ConfigCampo
 	if err := json.Unmarshal(c.Config, &cfg); err != nil {
 		return CampoPersonalizado{}, fmt.Errorf("ler config do campo: %w", err)
 	}
 	saida := CampoPersonalizado{
 		ID: c.ID.String(), Nome: c.Nome, Tipo: c.Tipo, Config: cfg, Obrigatorio: c.Obrigatorio,
-		Dono: donoDe(c.EspacoID, c.PastaID, c.ListaID), ApagadoEm: instante(c.ApagadoEm),
+		Dono: donoDe(c.EspacoID, c.PastaID, c.ListaID), ApagadoEm: Instante(c.ApagadoEm),
 	}
 	if c.Descricao.Valid {
 		saida.Descricao = &c.Descricao.String
@@ -107,11 +107,11 @@ func campoDe(c db.Campo) (CampoPersonalizado, error) {
 func donoDe(espaco, pasta, lista pgtype.UUID) DonoCampo {
 	switch {
 	case espaco.Valid:
-		return DonoCampo{Tipo: noEspaco, ID: espaco.String()}
+		return DonoCampo{Tipo: NoEspaco, ID: espaco.String()}
 	case pasta.Valid:
-		return DonoCampo{Tipo: noPasta, ID: pasta.String()}
+		return DonoCampo{Tipo: NoPasta, ID: pasta.String()}
 	case lista.Valid:
-		return DonoCampo{Tipo: noLista, ID: lista.String()}
+		return DonoCampo{Tipo: NoLista, ID: lista.String()}
 	}
-	return DonoCampo{Tipo: donoEscritorio}
+	return DonoCampo{Tipo: DonoEscritorio}
 }

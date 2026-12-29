@@ -55,6 +55,8 @@ var alvos = map[Tipo]alvo{
 	PainelMencao: {"/clicknm/paineis", "Abrir painel", sessao.Atendente},
 	// O resumo do Caco está na conversa da pessoa com ele, no chat.
 	AvisoCaco: {"/chat", "Abrir Avisos do Caco", sessao.Atendente},
+	// Spec 112: a direção renova ou troca o que venceu na fila da tela Conhecimento.
+	ConhecimentoVencido: {"/conhecimento", "Abrir Conhecimento", sessao.Admin},
 }
 
 // naConversa são os tipos cuja referência é a conversa: o botão abre a conversa na caixa.

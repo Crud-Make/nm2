@@ -15,7 +15,7 @@ const (
 
 var fundamentos = []string{
 	"CP arts. 10, 109 a 119 (Decreto-Lei 2.848/1940, parte geral da Lei 7.209/1984)",
-	"Lei 12.234/2010 (art. 109, VI, e art. 110, §1º); Lei 14.344/2022 (art. 111, V); Lei 15.160/2025 (art. 115)",
+	"Lei 12.234/2010 (art. 109, VI, e art. 110, §1º); Leis 12.650/2012 e 14.344/2022 (art. 111, V); Lei 15.160/2025 (art. 115)",
 	"Súmula 497 STF; Súmulas 220, 415 e 438 STJ",
 	"STF: Tema 788 (ARE 848.107), Tema 438 (RE 600.851), HC 176.473",
 	"CPP art. 366 (suspensão com a citação por edital)",
@@ -90,6 +90,9 @@ func (pl planilha) resumo() []motor.Item {
 
 func (pl planilha) avisos() []string {
 	out := []string{avisoFixo, avisoCriminal}
+	if a, ok := avisoNatureza(pl.p); ok {
+		out = append(out, a)
+	}
 	for _, e := range pl.especies {
 		if a := e.nome + ": " + e.condicao; e.condicao != "" {
 			out = append(out, a)

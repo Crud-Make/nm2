@@ -13,7 +13,7 @@ import (
 
 func criarChecklistHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		id, ok := tarefaDoCaminho(w, r, b)
@@ -24,13 +24,13 @@ func criarChecklistHTTP(b Transacional) http.HandlerFunc {
 			Nome  string   `json:"nome"`
 			Itens []string `json:"itens"`
 		}
-		if err := lerCorpo(r, &c); err != nil || len(c.Itens) > 100 {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || len(c.Itens) > 100 {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		ck, err := CriarChecklist(r.Context(), b, quem, id, c.Nome, c.Itens)
-		responderOuFalhar(w, r, "criar checklist", http.StatusCreated, ck, err)
+		ResponderOuFalhar(w, r, "criar checklist", http.StatusCreated, ck, err)
 	}
 }
 
@@ -42,19 +42,19 @@ func editarChecklistHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := checklistVisivel(r.Context(), b, quem, id); err != nil {
-			responderOuFalhar(w, r, "ver checklist", 0, nil, err)
+			ResponderOuFalhar(w, r, "ver checklist", 0, nil, err)
 			return
 		}
 		var c struct {
 			Nome    *string  `json:"nome"`
 			Posicao *Posicao `json:"posicao"`
 		}
-		if err := lerCorpo(r, &c); err != nil || (c.Nome == nil && c.Posicao == nil) {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || (c.Nome == nil && c.Posicao == nil) {
+			RecusarCorpo(w, err)
 			return
 		}
 		ck, err := EditarChecklist(r.Context(), b, quem, id, c.Nome, c.Posicao)
-		responderOuFalhar(w, r, "editar checklist", http.StatusOK, ck, err)
+		ResponderOuFalhar(w, r, "editar checklist", http.StatusOK, ck, err)
 	}
 }
 
@@ -65,13 +65,13 @@ func apagarChecklistHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		responderOuFalhar(w, r, "apagar checklist", http.StatusNoContent, nil, ApagarChecklist(r.Context(), b, quem, id))
+		ResponderOuFalhar(w, r, "apagar checklist", http.StatusNoContent, nil, ApagarChecklist(r.Context(), b, quem, id))
 	}
 }
 
 func criarItemHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		id, ok := idDoChecklist(w, r)
@@ -80,7 +80,7 @@ func criarItemHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := checklistVisivel(r.Context(), b, quem, id); err != nil {
-			responderOuFalhar(w, r, "ver checklist", 0, nil, err)
+			ResponderOuFalhar(w, r, "ver checklist", 0, nil, err)
 			return
 		}
 		var c struct {
@@ -89,12 +89,12 @@ func criarItemHTTP(b Transacional) http.HandlerFunc {
 			ResponsavelID pgtype.UUID `json:"responsavelId"`
 			Posicao       *Posicao    `json:"posicao"`
 		}
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		it, err := CriarItem(r.Context(), b, quem, id, NovoItem{c.Texto, c.PaiID, c.ResponsavelID, c.Posicao})
-		responderOuFalhar(w, r, "criar item", http.StatusCreated, it, err)
+		ResponderOuFalhar(w, r, "criar item", http.StatusCreated, it, err)
 	}
 }
 
@@ -106,25 +106,25 @@ func editarItemHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := itemVisivel(r.Context(), b, quem, id); err != nil {
-			responderOuFalhar(w, r, "ver item", 0, nil, err)
+			ResponderOuFalhar(w, r, "ver item", 0, nil, err)
 			return
 		}
 		var c struct {
 			Texto         *string  `json:"texto"`
-			ResponsavelID opcional `json:"responsavelId"`
+			ResponsavelID Opcional `json:"responsavelId"`
 			Feito         *bool    `json:"feito"`
-			PaiID         opcional `json:"paiId"`
+			PaiID         Opcional `json:"paiId"`
 			Posicao       *Posicao `json:"posicao"`
 		}
-		err := lerCorpo(r, &c)
-		e := EdicaoItem{Texto: c.Texto, MudarResponsavel: c.ResponsavelID.presente, MudarPai: c.PaiID.presente, Feito: c.Feito, Posicao: c.Posicao}
+		err := LerCorpo(r, &c)
+		e := EdicaoItem{Texto: c.Texto, MudarResponsavel: c.ResponsavelID.Presente, MudarPai: c.PaiID.Presente, Feito: c.Feito, Posicao: c.Posicao}
 		vazio := c.Texto == nil && !e.MudarResponsavel && c.Feito == nil && !e.MudarPai && c.Posicao == nil
-		if err != nil || vazio || !uuidOpcional(c.ResponsavelID.valor, &e.ResponsavelID) || !uuidOpcional(c.PaiID.valor, &e.PaiID) {
-			recusarCorpo(w, err)
+		if err != nil || vazio || !UUIDOpcional(c.ResponsavelID.Valor, &e.ResponsavelID) || !UUIDOpcional(c.PaiID.Valor, &e.PaiID) {
+			RecusarCorpo(w, err)
 			return
 		}
 		it, err := EditarItem(r.Context(), b, quem, id, e)
-		responderOuFalhar(w, r, "editar item", http.StatusOK, it, err)
+		ResponderOuFalhar(w, r, "editar item", http.StatusOK, it, err)
 	}
 }
 
@@ -135,7 +135,7 @@ func apagarItemHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		responderOuFalhar(w, r, "apagar item", http.StatusNoContent, nil, ApagarItem(r.Context(), b, quem, id))
+		ResponderOuFalhar(w, r, "apagar item", http.StatusNoContent, nil, ApagarItem(r.Context(), b, quem, id))
 	}
 }
 

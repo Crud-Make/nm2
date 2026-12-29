@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, type Dispatch, type SetStateAction } from "react";
 
 import { ehStatus } from "@/api/erro";
-import { Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
+import { AvisoDeFalha, Carregando, EstadoErro, EstadoVazio, Esqueleto } from "@/ui/estado";
 
 import { useArvore } from "../../api/arvore";
 import { useFicha } from "../../api/ficha";
@@ -13,7 +13,7 @@ import { SecaoTempo } from "../tempo/secao-tempo";
 import { CabecalhoDaTarefa } from "./cabecalho-da-tarefa";
 import { CamposDaTarefa } from "./campos-da-tarefa";
 import { ChecklistsDaTarefa } from "./checklists-da-tarefa";
-import { DescricaoEmBlocos } from "./descricao-em-blocos";
+import { DescricaoEmBlocos, type RascunhoDaDescricao } from "./descricao-em-blocos";
 import { LigacoesDaTarefa } from "./ligacoes-da-tarefa";
 import { SubtarefasDaTarefa } from "./subtarefas-da-tarefa";
 
@@ -24,20 +24,28 @@ interface Props {
 }
 
 type Aba = "detalhes" | "atividade";
+type Rascunhos = Record<string, RascunhoDaDescricao | undefined>;
+
+interface ComRascunhos extends Props {
+  rascunhos: Rascunhos;
+  aoRascunhar: Dispatch<SetStateAction<Rascunhos>>;
+}
 
 export function PainelDaTarefa(p: Props) {
   const ficha = useFicha(p.tarefaId);
+  // por tarefa: trocar de aba ou abrir uma subtarefa e voltar não perde o que foi escrito
+  const [rascunhos, setRascunhos] = useState<Rascunhos>({});
   return (
     <aside
       aria-label="Tarefa aberta"
       className="flex w-[480px] max-w-full shrink-0 flex-col overflow-y-auto border-l bg-card"
     >
-      <Conteudo {...p} ficha={ficha} />
+      <Conteudo {...p} ficha={ficha} rascunhos={rascunhos} aoRascunhar={setRascunhos} />
     </aside>
   );
 }
 
-function Conteudo(p: Props & { ficha: ReturnType<typeof useFicha> }) {
+function Conteudo(p: ComRascunhos & { ficha: ReturnType<typeof useFicha> }) {
   const { ficha } = p;
   if (ficha.isPending) {
     return (
@@ -50,7 +58,7 @@ function Conteudo(p: Props & { ficha: ReturnType<typeof useFicha> }) {
       </Carregando>
     );
   }
-  if (ficha.isError) {
+  if (ficha.isLoadingError) {
     if (ehStatus(ficha.error, 404)) {
       return <EstadoVazio titulo="Esta tarefa não existe mais ou você não tem acesso a ela" />;
     }
@@ -65,10 +73,15 @@ function Conteudo(p: Props & { ficha: ReturnType<typeof useFicha> }) {
   if (listaId === undefined) {
     return <EstadoVazio titulo="Esta tarefa não está em nenhuma lista do ClickNM" />;
   }
-  return <Ficha {...p} tarefa={ficha.data} listaId={listaId} />;
+  return (
+    <>
+      <AvisoDeFalha consulta={ficha} />
+      <Ficha {...p} tarefa={ficha.data} listaId={listaId} />
+    </>
+  );
 }
 
-interface FichaProps extends Props {
+interface FichaProps extends ComRascunhos {
   tarefa: TarefaCompleta;
   listaId: string;
 }
@@ -110,7 +123,14 @@ function Detalhes(p: FichaProps) {
     <>
       <CamposDaTarefa key={tarefa.atualizadaEm} tarefa={tarefa} espacoId={espacoId} />
       <SecaoCampos tarefa={tarefa} listaId={p.listaId} />
-      <DescricaoEmBlocos key={`descricao:${tarefa.id}`} tarefa={tarefa} />
+      <DescricaoEmBlocos
+        key={`descricao:${tarefa.id}`}
+        tarefa={tarefa}
+        rascunho={p.rascunhos[tarefa.id]}
+        aoMudar={(mudar) =>
+          p.aoRascunhar((todos) => ({ ...todos, [tarefa.id]: mudar(todos[tarefa.id]) }))
+        }
+      />
       <SubtarefasDaTarefa tarefa={tarefa} listaId={p.listaId} aoAbrirTarefa={p.aoAbrirTarefa} />
       <ChecklistsDaTarefa tarefa={tarefa} />
       <SecaoTempo tarefa={tarefa} />

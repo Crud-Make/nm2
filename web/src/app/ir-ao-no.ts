@@ -17,6 +17,19 @@ export function lerBusca(busca: Record<string, unknown>): Busca {
   return lida;
 }
 
+// a Folha de horas (055-G): ?semana= (qualquer dia da semana) e ?usuarioId= (só o gestor escolhe)
+export interface BuscaDaFolha {
+  semana?: string;
+  usuarioId?: string;
+}
+
+export function lerBuscaDaFolha(busca: Record<string, unknown>): BuscaDaFolha {
+  const lida: BuscaDaFolha = {};
+  if (typeof busca.semana === "string") lida.semana = busca.semana;
+  if (typeof busca.usuarioId === "string") lida.usuarioId = busca.usuarioId;
+  return lida;
+}
+
 // replace: o link do aviso (/clicknm/paineis/<id>) troca a entrada no histórico, como o da tarefa
 export function useIrPara() {
   const navegar = useNavigate();
@@ -39,5 +52,14 @@ export function useIrPara() {
       });
     },
     [navegar],
+  );
+}
+
+// abre o painel no nó dele, com ?vis=; replace troca a entrada no histórico
+export function useIrParaOPainel(replace: boolean) {
+  const irPara = useIrPara();
+  return useCallback(
+    (aberto: Aberto, vis: string) => irPara(aberto, { vis }, replace),
+    [irPara, replace],
   );
 }

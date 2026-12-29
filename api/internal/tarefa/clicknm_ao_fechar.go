@@ -25,7 +25,7 @@ func aoFecharTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tare
 	q := db.New(tx)
 	var avisos []string
 	aberta, err := q.EsperaPorAberta(ctx, db.EsperaPorAbertaParams{TenantID: quem.TenantID, TarefaID: tarefa,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("espera por aberta: %w", err)
 	}
@@ -37,7 +37,7 @@ func aoFecharTarefa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tare
 	if aberta {
 		avisos = append(avisos, avisoDependenciaAberta)
 	}
-	if err := publicarDesbloqueadas(ctx, tx, quem.TenantID, tarefa, fonteDe(ctx, quem)); err != nil {
+	if err := publicarDesbloqueadas(ctx, tx, quem.TenantID, tarefa, FonteDe(ctx, quem)); err != nil {
 		return nil, err
 	}
 	return avisos, repetir(ctx, tx, quem, tarefa)
@@ -52,7 +52,7 @@ func publicarDesbloqueadas(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype
 	instante := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, id := range ids {
 		ev := eventos.Evento{Nome: EventoDesbloqueada, Chave: id.String() + "|" + tarefa.String() + "|" + instante,
-			Dados: dadosDoFato(id, fonte)}
+			Dados: DadosDoFato(id, fonte)}
 		if err := eventos.Publicar(ctx, tx, tenant, ev); err != nil {
 			return fmt.Errorf("publicar desbloqueada: %w", err)
 		}
@@ -114,9 +114,9 @@ func reabrir(ctx context.Context, tx pgx.Tx, t db.Tarefa, c cicloNovo) error {
 	if _, err := q.ReabrirRecorrencia(ctx, p); err != nil {
 		return fmt.Errorf("reabrir recorrência: %w", err)
 	}
-	err := gravarHistorico(ctx, tx, t.TenantID, t.ID, pgtype.UUID{}, FonteAutomacao,
-		Mudanca{Campo: "statusId", Antes: idOuVazio(t.StatusID), Depois: idOuVazio(c.statusID)},
-		Mudanca{Campo: "prazo", Antes: instante(t.Prazo), Depois: instante(c.prazo)})
+	err := GravarHistorico(ctx, tx, t.TenantID, t.ID, pgtype.UUID{}, FonteAutomacao,
+		Mudanca{Campo: "statusId", Antes: IDOuVazio(t.StatusID), Depois: IDOuVazio(c.statusID)},
+		Mudanca{Campo: "prazo", Antes: Instante(t.Prazo), Depois: Instante(c.prazo)})
 	if err != nil {
 		return err
 	}
@@ -125,7 +125,7 @@ func reabrir(ctx context.Context, tx pgx.Tx, t db.Tarefa, c cicloNovo) error {
 
 // avisarTelaDaTarefa manda o clicknm.mudou.v1 da lista da tarefa, lida sem a regra do privado (a escrita é do sistema).
 func avisarTelaDaTarefa(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype.UUID) error {
-	acesso, err := tarefaVisivel(ctx, tx, identidadeDoAgente(tenant), tarefa)
+	acesso, err := TarefaVisivel(ctx, tx, IdentidadeDoAgente(tenant), tarefa)
 	if err != nil {
 		return err
 	}

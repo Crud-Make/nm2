@@ -20,14 +20,14 @@ type NovaClickNM struct {
 	PrazoComHora                           pgtype.Bool
 	EstimativaMin, Pontos                  pgtype.Int4
 	Listas
-	Campos []valorNovo
-	// semObrigatorios não cobra os campos obrigatórios da lista: o envio do formulário (quem responde não os vê).
-	semObrigatorios bool
-	// prioridadeEscolhida: quem criou mandou a prioridade (o corpo ou a pergunta do formulário); a média escolhida
+	Campos []ValorNovo
+	// SemObrigatorios não cobra os campos obrigatórios da lista: o envio do formulário (quem responde não os vê).
+	SemObrigatorios bool
+	// PrioridadeEscolhida: quem criou mandou a prioridade (o corpo ou a pergunta do formulário); a média escolhida
 	// fica no histórico para o triar não a trocar (spec 055-L1).
-	prioridadeEscolhida bool
-	// valoresDe, quando há, monta os valores a partir dos campos em vigor da lista, lidos uma vez só na gravação.
-	valoresDe func(campos map[string]CampoPersonalizado) ([]valorNovo, error)
+	PrioridadeEscolhida bool
+	// ValoresDe, quando há, monta os valores a partir dos campos em vigor da lista, lidos uma vez só na gravação.
+	ValoresDe func(campos map[string]CampoPersonalizado) ([]ValorNovo, error)
 }
 
 type corpoCriarClickNM struct {
@@ -54,8 +54,8 @@ func (c corpoCriarClickNM) clicknm() (NovaClickNM, int, string) {
 	n.ObservadorIDs, ok[1] = idsDoCorpo(c.ObservadorIDs, 50)
 	n.TagIDs, ok[2] = idsDoCorpo(c.TagIDs, 50)
 	n.Campos, ok[3] = valoresDoCorpo(c.Campos)
-	if !ok[0] || !ok[1] || !ok[2] || !ok[3] || !uuidOpcional(c.ListaID, &n.ListaID) || !uuidOpcional(c.StatusID, &n.StatusID) ||
-		!uuidOpcional(c.TarefaPaiID, &n.TarefaPaiID) || !uuidOpcional(c.TipoID, &n.TipoID) {
+	if !ok[0] || !ok[1] || !ok[2] || !ok[3] || !UUIDOpcional(c.ListaID, &n.ListaID) || !UUIDOpcional(c.StatusID, &n.StatusID) ||
+		!UUIDOpcional(c.TarefaPaiID, &n.TarefaPaiID) || !UUIDOpcional(c.TipoID, &n.TipoID) {
 		return n, http.StatusBadRequest, "Dados da tarefa inválidos"
 	}
 	if t := numeroInvalido(c.EstimativaMin, c.Pontos); t != "" {
@@ -67,7 +67,7 @@ func (c corpoCriarClickNM) clicknm() (NovaClickNM, int, string) {
 	}
 	var t string
 	if c.DescricaoRica != nil {
-		if n.DescricaoRica, t = c.DescricaoRica.valida(); t != "" {
+		if n.DescricaoRica, t = c.DescricaoRica.Valida(); t != "" {
 			return n, http.StatusUnprocessableEntity, t
 		}
 	}
@@ -97,9 +97,9 @@ func conferirDatasETipo(inicio, prazo pgtype.Timestamptz, tipo pgtype.Text, tipo
 	return ""
 }
 
-// criarNova grava a tarefa com os campos do ClickNM na transação: o lugar (lista, status e ordem), a tarefa, as
+// CriarNova grava a tarefa com os campos do ClickNM na transação: o lugar (lista, status e ordem), a tarefa, as
 // listas e os campos personalizados (055-C); a chave repetida devolve a já criada sem mexer em nada (cenário 6).
-func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, p db.CriarTarefaParams, c NovaClickNM) (pgtype.UUID, error) {
+func CriarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, p db.CriarTarefaParams, c NovaClickNM) (pgtype.UUID, error) {
 	l, err := lugarDaNova(ctx, tx, quem, c.TarefaPaiID, c.ListaID, c.StatusID)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -113,13 +113,13 @@ func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, 
 	if err := aplicarListas(ctx, tx, quem.TenantID, id, c.Listas); err != nil {
 		return id, err
 	}
-	if c.prioridadeEscolhida && p.Prioridade == prioridadeVazia {
+	if c.PrioridadeEscolhida && p.Prioridade == prioridadeVazia {
 		m := Mudanca{Campo: "prioridade", Depois: p.Prioridade}
-		if err := gravarHistorico(ctx, tx, quem.TenantID, id, quem.UsuarioID, fonteDe(ctx, quem), m); err != nil {
+		if err := GravarHistorico(ctx, tx, quem.TenantID, id, quem.UsuarioID, FonteDe(ctx, quem), m); err != nil {
 			return id, err
 		}
 	}
-	cobrar := (c.ListaID.Valid || c.TarefaPaiID.Valid) && !c.semObrigatorios
+	cobrar := (c.ListaID.Valid || c.TarefaPaiID.Valid) && !c.SemObrigatorios
 	if err := gravarCamposDaNova(ctx, tx, d, quem, id, l.ListaID, c, cobrar); err != nil {
 		return id, err
 	}

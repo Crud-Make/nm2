@@ -25,8 +25,8 @@ func (im Importacoes) confirmarHTTP(w http.ResponseWriter, r *http.Request) {
 	var c struct {
 		IndexarNoCaco *bool `json:"indexarNoCaco"`
 	}
-	if err := lerCorpo(r, &c); err != nil && !errors.Is(err, io.EOF) {
-		recusarCorpo(w, err)
+	if err := LerCorpo(r, &c); err != nil && !errors.Is(err, io.EOF) {
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -35,7 +35,7 @@ func (im Importacoes) confirmarHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "confirmar importação", err)
 		return
 	}
-	responder(w, http.StatusAccepted, imp)
+	Responder(w, http.StatusAccepted, imp)
 }
 
 // confirmar só sai de aguardando, com o token guardado ou, sem ele, o cadastrado; a já confirmada que ainda não acabou

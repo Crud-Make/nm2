@@ -37,7 +37,7 @@ func TestContextoCortaSecaoEPulaFonteComFalha(t *testing.T) {
 		Memorias: func(context.Context, Alvo) ([]string, error) { return []string{"combinou ligar"}, nil },
 	}
 	agora := time.Date(2026, 12, 16, 15, 0, 0, 0, time.UTC)
-	txt, err := f.Contexto(t.Context(), Alvo{}, agora)
+	txt, err := f.Contexto(t.Context(), Alvo{Papel: sessao.Admin}, agora)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,5 +69,23 @@ func TestContextoSemGmailNemNada(t *testing.T) {
 	txt, err := f.Contexto(t.Context(), Alvo{}, time.Now())
 	if err != nil || txt != "" {
 		t.Fatalf("txt=%q err=%v, quero vazio", txt, err)
+	}
+}
+
+// Os e-mails do escritório só entram na situação lida por quem administra; na rodada, cujo resumo a equipe toda lê, nunca.
+func TestContextoEmailsSoDaAdministracao(t *testing.T) {
+	nada := func(context.Context, pgtype.UUID) ([]string, error) { return nil, nil }
+	f := Fontes{
+		Prazos:     func(context.Context, pgtype.UUID, time.Time) ([]string, error) { return nil, nil },
+		Atrasadas:  func(context.Context, sessao.Identidade) ([]string, error) { return nil, nil },
+		Reunioes:   func(context.Context, pgtype.UUID, time.Time, time.Time) ([]string, error) { return nil, nil },
+		Pendencias: nada,
+		Emails:     func(context.Context, pgtype.UUID, time.Time) ([]string, error) { return []string{"de a: b"}, nil },
+		Memorias:   func(context.Context, Alvo) ([]string, error) { return nil, nil },
+	}
+	for papel, quer := range map[sessao.Papel]bool{"": false, sessao.Admin: true, sessao.Gestor: false, sessao.Atendente: false} {
+		if txt, err := f.Contexto(t.Context(), Alvo{Papel: papel}, time.Now()); err != nil || strings.Contains(txt, "de a: b") != quer {
+			t.Errorf("papel %q: %q, %v; quero e-mail = %v", papel, txt, err, quer)
+		}
 	}
 }

@@ -25,7 +25,7 @@ SELECT count(*) FROM etapas_funil WHERE tenant_id = $1;
 
 -- name: ListarCartoes :many
 -- Até 200 por etapa, entrada na etapa mais recente primeiro (itens 4 e 5). Cliente (pasta ou processo) não entra.
--- A busca filtra nome ou telefone; os totais vêm de ContarPorEtapa, sem a busca (item 8).
+-- A busca filtra nome (sem acento) ou telefone; os totais vêm de ContarPorEtapa, sem a busca (item 8).
 SELECT c.etapa_id, c.etapa_desde, ct.id AS contato_id, ct.nome, ct.id_externo,
        cv.id AS conversa_id, cv.assumida_por, u.nome AS responsavel_nome
 FROM (
@@ -36,8 +36,8 @@ FROM (
       AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = f.tenant_id AND cc.contato_id = f.contato_id)
       AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = f.tenant_id AND p.contato_id = f.contato_id)
       AND (sqlc.arg(busca)::text = ''
-           OR ct0.nome ILIKE '%' || sqlc.arg(busca)::text || '%'
-           OR ct0.id_externo LIKE '%' || sqlc.arg(busca)::text || '%')
+           OR strpos(nome_normalizado(ct0.nome), nome_normalizado(sqlc.arg(busca)::text)) > 0
+           OR strpos(ct0.id_externo, sqlc.arg(busca)::text) > 0)
 ) c
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 LEFT JOIN LATERAL (
@@ -114,8 +114,8 @@ WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.perdido_em >= now() - interval '30
   AND NOT EXISTS (SELECT 1 FROM clientes_contatos cc WHERE cc.tenant_id = f.tenant_id AND cc.contato_id = f.contato_id)
   AND NOT EXISTS (SELECT 1 FROM processos p WHERE p.tenant_id = f.tenant_id AND p.contato_id = f.contato_id)
   AND (sqlc.arg(busca)::text = ''
-       OR ct.nome ILIKE '%' || sqlc.arg(busca)::text || '%'
-       OR ct.id_externo LIKE '%' || sqlc.arg(busca)::text || '%')
+       OR strpos(nome_normalizado(ct.nome), nome_normalizado(sqlc.arg(busca)::text)) > 0
+       OR strpos(ct.id_externo, sqlc.arg(busca)::text) > 0)
 ORDER BY f.perdido_em DESC, f.id
 LIMIT 200;
 

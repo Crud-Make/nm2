@@ -29,7 +29,7 @@ func EditarItem(ctx context.Context, b Transacional, quem sessao.Identidade, id 
 	if e.Texto != nil {
 		t := strings.TrimSpace(*e.Texto)
 		if textoInvalido(t, 500) {
-			return ItemChecklist{}, regra422(tituloTextoItem)
+			return ItemChecklist{}, Regra422(tituloTextoItem)
 		}
 		p.Texto = pgtype.Text{String: t, Valid: true}
 	}
@@ -72,7 +72,7 @@ func editarItemNaTransacao(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, i
 		return itemDaFK("editar item", err)
 	}
 	if n == 0 {
-		return regra422(tituloNivelItem)
+		return Regra422(tituloNivelItem)
 	}
 	return nil
 }

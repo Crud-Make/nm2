@@ -60,7 +60,12 @@ func (m *Modulo) autenticarPorNome(ctx context.Context, nome, ip string) (string
 // abrirSessao grava a sessão do usuário já autenticado e devolve o token cru, que só vai para o cookie.
 func abrirSessao(ctx context.Context, q *db.Queries, u db.BuscarUsuarioPorEmailRow, ip string) (string, error) {
 	token := novoToken()
-	_, err := q.CriarSessao(ctx, db.CriarSessaoParams{TenantID: u.TenantID, UsuarioID: u.ID, TokenHash: sessao.HashToken(token), Ip: ip})
+	_, err := q.CriarSessao(ctx, db.CriarSessaoParams{
+		TenantID: u.TenantID, UsuarioID: u.ID, SenhaHash: u.SenhaHash, TokenHash: sessao.HashToken(token), Ip: ip,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", errCredenciais // a senha foi trocada enquanto esta era conferida
+	}
 	if err != nil {
 		return "", fmt.Errorf("criar sessão: %w", err)
 	}

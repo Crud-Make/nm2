@@ -1,9 +1,11 @@
 import type { ReactNode } from "react";
 
-// markdown mínimo das respostas do Caco, só elementos React (sem HTML cru): **negrito**, *itálico*, [link](http...),
+import { LinkDoCaco } from "./link-do-caco";
+
+// markdown mínimo das respostas do Caco, só elementos React (sem HTML cru): **negrito**, *itálico*, [link](http... ou /caminho do sistema),
 // títulos #, listas - e 1., parágrafos. shortcut: sem tabela, código nem lista aninhada; trocar por biblioteca se precisar
 const INLINE =
-  /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g;
+  /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(\s*(https?:\/\/[^\s)]+|\/(?![/\\])[^\s)]*)\s*\)/g;
 
 export function inline(texto: string): ReactNode[] {
   const out: ReactNode[] = [];
@@ -17,15 +19,9 @@ export function inline(texto: string): ReactNode[] {
       out.push(<em key={k}>{m[2] ?? m[3]}</em>);
     else
       out.push(
-        <a
-          key={k}
-          href={m[5]}
-          target="_blank"
-          rel="noreferrer"
-          className="underline"
-        >
+        <LinkDoCaco key={k} href={m[5]} className="underline">
           {m[4]}
-        </a>,
+        </LinkDoCaco>,
       );
     ultimo = i + m[0].length;
   }

@@ -19,17 +19,20 @@ components:
         nota: { type: integer, enum: [1, -1] }
         motivo: { type: string, maxLength: 300 }
         respostaCerta: { type: string, maxLength: 2000, description: "só no 👎; da direção (admin) vira par na FAQ 'Correções do Caco' e memória do escritório" }
+        destino: { type: string, enum: [escritorio, proposta, cliente, pessoa], description: "só com respostaCerta: vale para todos, a direção decide, memória do cliente ou só de quem corrigiu (spec 113)" }
     CacoMemoria:
       type: object
-      description: "o que o Caco lembra (spec 078); usuarioId ausente = do escritório"
-      required: [id, tipo, texto, criadaEm, atualizadaEm]
+      description: "o que o Caco lembra (specs 078 e 108); com usuarioId é da pessoa, com clienteId é do cliente, sem nenhum é do escritório"
+      required: [id, tipo, texto, podeEditar, criadaEm, atualizadaEm]
       properties:
         id: { type: string, format: uuid }
         usuarioId: { type: string, format: uuid }
         usuarioNome: { type: string }
+        podeEditar: { type: boolean, description: "falso na do escritório para quem não é da direção (spec 113)" }
         tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
         texto: { type: string, maxLength: 500 }
         clienteId: { type: string, format: uuid }
+        clienteNome: { type: string }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
     CacoAcao:
@@ -2358,6 +2361,30 @@ components:
         recebidoEm: { type: string, format: date-time }
         sugestao: { $ref: "#/components/schemas/SugestaoParcela" }
         motivoSugestao: { type: string, description: "por que esta parcela, ou que confirmar registra como recebimento avulso; só no novo" }
+        repetido: { $ref: "#/components/schemas/PagamentoRepetido" }
+    PagamentoRepetido:
+      type: object
+      description: O comprovante já confirmado que pode ser do mesmo pagamento (a mesma imagem, ou o mesmo cliente ou pagador com valor e data que batem); a pessoa decide (spec 038, item 26a)
+      required: [comprovanteId, confirmadoEm, mesmaImagem, cliente]
+      properties:
+        comprovanteId: { type: string, format: uuid }
+        confirmadoEm: { type: string, format: date-time }
+        mesmaImagem: { type: boolean, description: "o mesmo arquivo mandado de novo" }
+        cliente: { type: string, description: "de quem veio o outro comprovante" }
+        parcela:
+          description: a que ele baixou; ausente se ficou como recebimento avulso
+          allOf: [{ $ref: "#/components/schemas/SugestaoParcela" }]
+    DuvidaComprovante:
+      description: "409 do confirmar. Com duvidas, espera a pessoa: repetir com elas em ciente, escolher outra parcela ou mandar avulso; sem duvidas, o título diz o que barrou (spec 038, itens 26 e 26a)"
+      allOf:
+        - { $ref: "#/components/schemas/Problema" }
+        - type: object
+          properties:
+            duvidas: { type: array, items: { type: string, enum: [valor_diferente, pagamento_repetido] } }
+            parcelaId: { type: string, format: uuid, description: "a que seria baixada; ausente no avulso" }
+            valorComprovanteCentavos: { type: integer, format: int64, description: "ausente se ilegível" }
+            valorParcelaCentavos: { type: integer, format: int64, description: "ausente no avulso" }
+            repetido: { $ref: "#/components/schemas/PagamentoRepetido" }
     DecisaoComprovante:
       type: object
       required: [id, situacao]
@@ -2414,7 +2441,7 @@ components:
       required: [id, tipo, gravidade, titulo, status, criadoEm, destino]
       properties:
         id: { type: string, format: uuid }
-        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou, tarefa_mencao, tarefa_comentario_atribuido, painel_mencao, aviso_caco] }
+        tipo: { type: string, enum: [conversa_aguardando, mensagem_presa, conexao_caiu, agenda_desconectada, template_reprovado, agente_falhou, agente_limite, webhook_pausado, minuta_falhou, automacao_falhando, ocr_indisponivel, conhecimento_sem_chave, prazo_vencendo, processo_parado, movimentacao_a_conferir, falar_com_cliente, ligar_processo, aviso_sem_template, consulta_equipe, proposta_do_agente, tarefa_fatal, tarefa_urgente_parada, minuta_pronta, roteiro_pronto, importacao_falhou, sprint_fechou, tarefa_mencao, tarefa_comentario_atribuido, painel_mencao, aviso_caco, conhecimento_vencido] }
         gravidade: { type: string, enum: [informacao, atencao, critico] }
         titulo: { type: string }
         corpo: { type: string }
@@ -2920,7 +2947,7 @@ components:
     FonteConhecimento:
       type: object
       description: Material da base de conhecimento (spec 022); o texto e os trechos não saem na API
-      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao, areas]
+      required: [id, nome, tipo, estado, criadaEm, atualizadaEm, restritaDirecao, areas, situacao]
       properties:
         id: { type: string, format: uuid }
         nome: { type: string, minLength: 1, maxLength: 120 }
@@ -2934,6 +2961,35 @@ components:
         atualizadaEm: { type: string, format: date-time }
         restritaDirecao: { type: boolean, description: "só a direção (admin) vê a fonte e o Caco só usa o trecho para ela; o atendimento e as demais buscas nunca" }
         areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "vazio: toda a equipe; com áreas: o Caco só usa o trecho e a lista só mostra para quem é dessas áreas e para a direção; o atendimento e as demais buscas nunca" }
+        situacao: { type: string, enum: [oficial, historica, nao_validada], description: "a que vale hoje (spec 106): a marca da direção ou, sem ela, a regra automática; oficial com a data passada é historica" }
+        situacaoMarcada: { type: string, enum: [oficial, historica, nao_validada], description: "a marca da direção; ausente: automática" }
+        valeAte: { type: string, format: date, description: "último dia em que a fonte vale (America/Sao_Paulo); só com marca oficial ou historica" }
+    PropostaConhecimento:
+      type: object
+      description: o que alguém ensinou ao Caco e a decisão da direção (spec 112)
+      required: [id, pergunta, respostaSugerida, autores, estado, criadaEm]
+      properties:
+        id: { type: string, format: uuid }
+        pergunta: { type: string }
+        respostaDada: { type: string, description: o que o Caco tinha respondido; ausente quando a pessoa ensinou sem corrigir }
+        respostaSugerida: { type: string }
+        resposta: { type: string, description: a que a direção aprovou }
+        autores: { type: array, items: { type: string }, description: "nomes de quem sugeriu; vazio no que já estava na base" }
+        estado: { type: string, enum: [proposta, aprovada, recusada, substituida, vencida] }
+        decididaPor: { type: string }
+        decididaEm: { type: string, format: date-time }
+        motivo: { type: string, description: da recusa }
+        valeAte: { type: string, format: date, description: "último dia em que vale (America/Sao_Paulo)" }
+        criadaEm: { type: string, format: date-time }
+    ConhecimentoParecido:
+      type: object
+      description: trecho da base sobre o mesmo assunto da proposta (spec 112)
+      required: [fonte, conteudo]
+      properties:
+        fonte: { type: string }
+        conteudo: { type: string }
+        situacao: { type: string, enum: [oficial, historica, nao_validada] }
+        pergunta: { type: string, description: só no que foi ensinado ao Caco; vai em substitui para trocar }
     RaioXTarefa:
       type: object
       description: o que o PostgreSQL guarda de uma tarefa do ClickUp (spec 091); texto sempre mascarado
@@ -5750,7 +5806,7 @@ paths:
   /v1/caco/memorias:
     get:
       operationId: listarCacoMemorias
-      summary: O que o Caco lembra, da pessoa e do escritório, mais novas primeiro (spec 078)
+      summary: O que o Caco lembra, da pessoa, do escritório e dos clientes, mais novas primeiro (specs 078 e 108)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
@@ -5778,7 +5834,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarCacoMemoria
-      summary: "Corrige o texto ou o tipo de uma memória: a própria ou a do escritório (spec 078)"
+      summary: "Corrige o texto ou o tipo de uma memória: a própria, a do escritório ou a de um cliente (specs 078 e 108)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
@@ -5805,6 +5861,7 @@ paths:
               schema: { $ref: "#/components/schemas/CacoMemoria" }
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
     delete:
@@ -5821,6 +5878,7 @@ paths:
       responses:
         "204": { description: Esquecida }
         "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/erros-front:
@@ -7202,7 +7260,7 @@ paths:
   /v1/caco/voz/ferramenta:
     post:
       operationId: ferramentaVozAoVivoCaco
-      summary: Executa uma ferramenta de leitura pedida pela sessão ao vivo (buscar_acervo, situacao_do_escritorio, memorias), só no tenant da sessão; nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
+      summary: Executa uma ferramenta pedida pela sessão ao vivo (buscar_acervo, ver_operacao, memorias), só no tenant da sessão; confirmar_acao só grava se a pessoa disse sim depois da proposta (spec 113); nome desconhecido 422; falha da fonte vira resultado "Não consegui consultar agora." (spec 081)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -10790,87 +10848,6 @@ paths:
         "413": { $ref: "#/components/responses/Problema" }
         "422": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
-  /v1/calculos/atrasados-previdenciarios:
-    post:
-      operationId: calcularAtrasadosPrevidenciarios
-      summary: Planilha de atrasados do INSS mês a mês (spec 035, A1-A18); valores em centavos, índices do Bacen guardados
-      security: [{ sessao: [] }]
-      x-auth: sessao
-      x-papel: atendente
-      x-tenant: sessao
-      x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
-      x-externos: []
-      x-agente: { ferramenta: calcular_atrasados_previdenciarios, autonomia: executar, descricao: "Calcula os atrasados de um benefício do INSS com correção, juros, prescrição e enquadramento em RPV ou precatório", evento: nenhum }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [dib, rmiCentavos, dataFinal, dataAjuizamento, incluirDecimoTerceiro, noSalarioMinimo, jaRecebidoCentavos]
-              additionalProperties: false
-              properties:
-                dib: { type: string, format: date }
-                rmiCentavos: { type: integer, minimum: 1 }
-                dataFinal: { type: string, format: date, description: "não antes da DIB" }
-                dataAjuizamento: { type: string, format: date }
-                dataCitacao: { type: [string, "null"], format: date, description: "nulo na planilha da inicial: sem juros (Súmula 204 do STJ)" }
-                incluirDecimoTerceiro: { type: boolean }
-                noSalarioMinimo: { type: boolean, description: "reajuste pela série salario_minimo em vez do INPC" }
-                jaRecebidoCentavos: { type: integer, minimum: 0 }
-                salarioMinimoCentavos: { type: integer, minimum: 1, description: "teto da RPV; ausente = último valor da série salario_minimo" }
-            example: { dib: "2022-03-10", rmiCentavos: 141200, dataFinal: "2024-06-30", dataAjuizamento: "2024-07-01", incluirDecimoTerceiro: true, noSalarioMinimo: false, jaRecebidoCentavos: 0 }
-      responses:
-        "200":
-          description: Parcelas, somas e enquadramento; cada valor da linha arredondado ao centavo (meio para cima) e os totais somam as linhas
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [parcelas, somaOriginalCentavos, somaCorrecaoCentavos, somaJurosCentavos, totalBrutoCentavos, jaRecebidoCentavos, totalDevidoCentavos, quantasPrescritas, valorPrescritoCentavos, tetoRpvCentavos, enquadramento, avisos, fundamentos, indicesAte]
-                properties:
-                  parcelas:
-                    type: array
-                    items:
-                      type: object
-                      required: [competencia, descricao, valorOriginalCentavos, correcaoCentavos, jurosCentavos, valorAtualizadoCentavos, prescrita]
-                      properties:
-                        competencia: { type: string, description: "AAAA-MM; o 13º é AAAA-13" }
-                        descricao: { type: string }
-                        valorOriginalCentavos: { type: integer }
-                        correcaoCentavos: { type: integer }
-                        jurosCentavos: { type: integer }
-                        valorAtualizadoCentavos: { type: integer }
-                        prescrita: { type: boolean }
-                  somaOriginalCentavos: { type: integer }
-                  somaCorrecaoCentavos: { type: integer }
-                  somaJurosCentavos: { type: integer }
-                  totalBrutoCentavos: { type: integer }
-                  jaRecebidoCentavos: { type: integer }
-                  totalDevidoCentavos: { type: integer }
-                  quantasPrescritas: { type: integer }
-                  valorPrescritoCentavos: { type: integer }
-                  tetoRpvCentavos: { type: integer }
-                  enquadramento: { type: string, enum: [rpv, precatorio] }
-                  avisos: { type: array, items: { type: string } }
-                  fundamentos: { type: array, items: { type: string } }
-                  indicesAte: { type: string, description: "AAAA-MM, último mês de índice usado" }
-        "400": { $ref: "#/components/responses/Problema" }
-        "401": { $ref: "#/components/responses/Problema" }
-        "413": { $ref: "#/components/responses/Problema" }
-        "422":
-          description: "Dado inválido (campo diz qual) ou mês sem índice (faltando diz quais); nada é contado como 0%"
-          content:
-            application/problem+json:
-              schema:
-                allOf:
-                  - { $ref: "#/components/schemas/Problema" }
-                  - type: object
-                    properties:
-                      campo: { type: string }
-                      faltando: { type: array, items: { type: object, required: [indice, meses], properties: { indice: { type: string, enum: [inpc, selic, poupanca, salario_minimo] }, meses: { type: array, items: { type: string, description: "AAAA-MM" } } } } }
-        "429": { $ref: "#/components/responses/MuitasTentativas" }
-        "503": { $ref: "#/components/responses/Problema" }
   /v1/calculos/indices:
     get:
       operationId: verIndices
@@ -10981,7 +10958,7 @@ paths:
         - { name: contato, in: query, schema: { type: string, format: uuid } }
         - { name: cliente, in: query, description: "id da pasta (spec 031): os processos dos contatos ligados a ela", schema: { type: string, format: uuid } }
         - { name: semCliente, in: query, schema: { type: boolean } }
-        - { name: busca, in: query, description: "parte do número ou da parte contrária", schema: { type: string, maxLength: 100 } }
+        - { name: busca, in: query, description: "parte do número, da parte contrária ou do nome do cliente (contato ou pasta)", schema: { type: string, maxLength: 100 } }
         - { name: depois, in: query, schema: { type: string, maxLength: 200 } }
       responses:
         "200":
@@ -11096,7 +11073,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos em aberto do escritório, do mais apertado ao mais folgado", evento: nenhum }
+      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo", evento: nenhum }
       responses:
         "200":
           description: Até 12 prazos em aberto
@@ -11251,7 +11228,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)", evento: prazo.criado.v1 }
+      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)", evento: prazo.criado.v1 }
       requestBody:
         required: true
         content:
@@ -13304,7 +13281,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: { ferramenta: criar_tarefa_pela_conversa, autonomia: com-aprovacao, descricao: "Cria a tarefa que a pessoa da equipe pediu pela conversa (responsável, prazo, descrição); faltando dado vira proposta que a pessoa confirma no cartão, completa cria direto com origem agente_interno (spec 057, origem 055 item 67)", evento: agente_interno.proposta_aceita.v1 }
+      x-agente: { ferramenta: criar_tarefa_pela_conversa, autonomia: com-aprovacao, descricao: "Cria a tarefa que a pessoa da equipe pediu pela conversa (responsável, prazo, descrição); a pessoa confirma no cartão e ali completa o que faltar (spec 057, origem 055 item 67)", evento: agente_interno.proposta_aceita.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
@@ -13407,7 +13384,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)", evento: tarefa.atribuida.v1 }
+      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)", evento: tarefa.atribuida.v1 }
       requestBody:
         required: true
         content:
@@ -17394,7 +17371,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarFonteConhecimento
-      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar); areas troca as áreas que podem ver a fonte
+      summary: Troca nome ou texto (FAQ e texto colado); texto novo reindexa, igual não gasta chave; restritaDirecao marca ou desmarca a fonte só da direção (qualquer fonte, sem reindexar); areas troca as áreas que podem ver a fonte; situacao marca se a fonte é oficial, histórica ou não validada (spec 106)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: admin
@@ -17416,6 +17393,8 @@ paths:
                 texto: { type: string, minLength: 1, maxLength: 1000000 }
                 restritaDirecao: { type: boolean }
                 areas: { type: array, uniqueItems: true, items: { $ref: "#/components/schemas/AreaEscritorio" }, description: "troca as áreas da fonte (vazio: toda a equipe), sem reindexar" }
+                situacao: { type: string, enum: [automatica, oficial, historica, nao_validada], description: "marca da direção (qualquer fonte, sem reindexar); automatica tira a marca; troca também a data" }
+                valeAte: { type: string, format: date, description: "só junto de situacao oficial ou historica; ausente: sem data; histórica não aceita data futura (422)" }
       responses:
         "200":
           description: Fonte atualizada
@@ -17572,6 +17551,134 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas:
+    get:
+      operationId: listarPropostasConhecimento
+      summary: "O que ensinaram ao Caco e espera a direção, com o que venceu; com historico, o que já foi decidido (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "quem aprova é a direção, na tela; o Caco só monta a proposta (propor_conhecimento)"
+      parameters:
+        - { name: historico, in: query, required: false, schema: { type: boolean, default: false } }
+      responses:
+        "200":
+          description: Até 200, da mais recente para a mais antiga
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/PropostaConhecimento" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas/{id}/parecidos:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    get:
+      operationId: verParecidosDaProposta
+      summary: "O que a base já diz sobre o assunto da proposta, para a direção decidir se troca (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "30/min por sessao", corpo-max: 0 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: "é a conferência da direção antes de aprovar; o Caco já busca na base"
+      responses:
+        "200":
+          description: Até 5 trechos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [itens]
+                properties:
+                  itens: { type: array, items: { $ref: "#/components/schemas/ConhecimentoParecido" } }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "502": { $ref: "#/components/responses/Problema" }
+        "503": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas/{id}/aprovar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: aprovarPropostaConhecimento
+      summary: "Põe o ensinamento na base como oficial, no lugar do que valia para a mesma pergunta; renova o vencido (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
+      x-externos: [openai]
+      x-agente: nao
+      x-agente-motivo: "quem aprova é a direção, na tela; o Caco só monta a proposta (propor_conhecimento)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                pergunta: { type: string, maxLength: 1000, description: "ausente: a da proposta" }
+                resposta: { type: string, maxLength: 8000, description: "ausente: a sugerida" }
+                valeAte: { type: string, format: date, description: "último dia em que vale; ausente: sem data; passada dá 422" }
+                substitui: { type: string, description: "a pergunta já ensinada que trata do mesmo assunto e deixa de valer" }
+            example: { resposta: "RG, CPF e comprovante de residência.", valeAte: "2099-12-31" }
+      responses:
+        "204": { description: Aprovada }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
+        "422": { $ref: "#/components/responses/Problema" }
+        "429": { $ref: "#/components/responses/MuitasTentativas" }
+  /v1/conhecimento/propostas/{id}/recusar:
+    parameters:
+      - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    post:
+      operationId: recusarPropostaConhecimento
+      summary: "Recusa com o motivo, que o Caco conta a quem sugeriu; no vencido, diz que não renova (spec 112)"
+      security: [{ sessao: [] }]
+      x-auth: sessao
+      x-papel: admin
+      x-tenant: sessao
+      x-limites: { rate-limit: "60/min por sessao", corpo-max: 65536 }
+      x-externos: []
+      x-agente: nao
+      x-agente-motivo: "quem aprova é a direção, na tela; o Caco só monta a proposta (propor_conhecimento)"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              additionalProperties: false
+              properties:
+                motivo: { type: string, minLength: 1, maxLength: 500 }
+            example: { motivo: "Já existe um material mais completo." }
+      responses:
+        "204": { description: Recusada }
+        "400": { $ref: "#/components/responses/Problema" }
+        "401": { $ref: "#/components/responses/Problema" }
+        "403": { $ref: "#/components/responses/Problema" }
+        "404": { $ref: "#/components/responses/Problema" }
+        "409": { $ref: "#/components/responses/Problema" }
+        "413": { $ref: "#/components/responses/Problema" }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
   /v1/conhecimento/canal/chaves:
     get:
@@ -19556,7 +19663,7 @@ paths:
       x-externos: []
       x-papel: atendente
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, itens-max: 50 }
-      x-agente: { ferramenta: buscar_acervo_para_pasta, autonomia: executar, descricao: "Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto", evento: nenhum }
+      x-agente: { ferramenta: buscar_acervo_para_pasta, autonomia: executar, descricao: "Procura no acervo importado (Drive, ClickUp) os arquivos de um cliente por nome, pasta, CNJ ou texto, até 50; temMais quando há outros", evento: nenhum }
       parameters:
         - { name: q, in: query, required: false, schema: { type: string, maxLength: 200 } }
       responses:
@@ -19599,7 +19706,7 @@ paths:
       x-externos: []
       x-papel: atendente
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 1024 }
-      x-agente: { ferramenta: vincular_acervo_a_pasta, autonomia: executar, descricao: "Vincula um arquivo do acervo importado à pasta do cliente (e ao processo), quando pedido", evento: nenhum }
+      x-agente: { ferramenta: vincular_acervo_a_pasta, autonomia: executar, descricao: "Vincula (ou desvincula) um arquivo do acervo importado à pasta do cliente e, se vier, ao processo; só quando pedido, e só depois do aceite no cartão", evento: nenhum }
       requestBody:
         required: true
         content:
@@ -21695,7 +21802,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
+      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Liga a tarefa à pasta do cliente que a pessoa disse (nome, CPF ou CNPJ), com os anexos; nunca escolhe o cliente sozinho: com mais de um, pergunta qual; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
@@ -23371,7 +23478,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 1000 }
       x-externos: []
-      x-agente: { ferramenta: consultar_recebimentos, autonomia: executar, descricao: "Lista os recebimentos do escritório de quem pergunta, por tipo e status (quanto o cliente deve, RPV pendente); só leitura, nunca lança nem dá baixa (spec 057, origem 038)", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: consultar_recebimentos, autonomia: executar, descricao: "Lista os recebimentos do escritório de quem pergunta (benefício do INSS, RPV e precatório), por tipo e status; o que o cliente deve de honorário não está aqui; só leitura, nunca lança nem dá baixa (spec 057, origem 038)", evento: agente_interno.pergunta.v1 }
       parameters:
         - { name: tipo, in: query, schema: { type: string, enum: [administrativo, judicial] } }
         - { name: status, in: query, schema: { type: string, enum: [aguardando, pago, cancelado] } }
@@ -23483,7 +23590,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
       x-externos: []
-      x-agente: { ferramenta: consultar_honorarios, autonomia: executar, descricao: "Lê os honorários e as parcelas em aberto do contato da conversa para responder ao cliente", evento: nenhum }
+      x-agente: { ferramenta: consultar_honorarios, autonomia: executar, descricao: "Lê os honorários que os clientes devem ao escritório, com o que venceu, o que ainda vai vencer e o que já foi pago, de um cliente ou de todos os atrasados; só leitura, nunca cobra nem dá baixa", evento: nenhum }
       parameters:
         - { name: busca, in: query, description: "parte da descrição ou do nome do contato", schema: { type: string, maxLength: 200 } }
         - { name: cliente, in: query, description: "id da pasta do cliente (031)", schema: { type: string, format: uuid } }
@@ -23621,7 +23728,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     post:
       operationId: confirmarComprovante
-      summary: Confirma o comprovante novo e baixa a parcela escolhida ou a sugerida com a data do comprovante; sem parcela aberta, recebimento avulso. Uma transação (spec 038, item 26)
+      summary: Confirma o comprovante novo e baixa a parcela escolhida ou a sugerida no dia do comprovante; avulso ou sem parcela aberta, recebimento avulso. Valor diferente ou pagamento repetido espera a pessoa (409). Uma transação (spec 038, itens 26 e 26a)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-papel: atendente
@@ -23639,6 +23746,8 @@ paths:
               additionalProperties: false
               properties:
                 parcelaId: { type: string, format: uuid, description: "outra parcela no lugar da sugerida" }
+                avulso: { type: boolean, description: "true = recebimento avulso, nenhuma parcela é baixada; não vai junto com parcelaId" }
+                ciente: { type: array, maxItems: 2, items: { type: string, enum: [valor_diferente, pagamento_repetido] }, description: "as dúvidas do 409 que a pessoa viu e confirma mesmo assim; a que faltar aqui volta em 409" }
             example: {}
       responses:
         "200":
@@ -23649,7 +23758,7 @@ paths:
         "400": { $ref: "#/components/responses/Problema" }
         "401": { $ref: "#/components/responses/Problema" }
         "404": { $ref: "#/components/responses/Problema" }
-        "409": { description: "Este pagamento já foi decidido, a parcela já não está em aberto ou o honorário foi cancelado; o título diz qual", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
+        "409": { description: "Valor diferente do da parcela ou pagamento repetido (com duvidas); ou este pagamento já foi decidido, a parcela já não está em aberto ou o honorário foi cancelado (o título diz qual)", content: { application/problem+json: { schema: { $ref: "#/components/schemas/DuvidaComprovante" } } } }
         "413": { $ref: "#/components/responses/Problema" }
         "422": { description: "Parcela escolhida fora do escritório", content: { application/problem+json: { schema: { $ref: "#/components/schemas/Problema" } } } }
         "429": { $ref: "#/components/responses/MuitasTentativas" }
@@ -23973,7 +24082,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_painel_juridico, autonomia: executar, descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: ver_painel_juridico, autonomia: executar, descricao: "Lê o painel jurídico (tarefas com prazo fatal, audiências, produção) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 057, origem 049)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Painel Jurídico de hoje
@@ -24094,7 +24203,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: [openai]
-      x-agente: { ferramenta: ler_resumo_do_dia, autonomia: executar, descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: ler_resumo_do_dia, autonomia: executar, descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, tarefas, movimentações, conversas aguardando) e, ao lado, os prazos de processo até daqui a 7 dias; só leitura", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Resumo do dia
@@ -24246,7 +24355,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_painel_semana, autonomia: executar, descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: ver_painel_semana, autonomia: executar, descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 088)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: A semana

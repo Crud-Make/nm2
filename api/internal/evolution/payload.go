@@ -45,10 +45,10 @@ type conteudoEvo struct {
 	DocumentMessage *midiaEvo `json:"documentMessage"`
 }
 
-// deCliente: só conversa individual; grupo (@g.us), status@broadcast e canais ficam de fora.
+// individual: só conversa com uma pessoa; grupo (@g.us), status@broadcast e canais ficam de fora.
 // shortcut: contato com JID @lid (número oculto) também fica de fora; tratar quando aparecer no escritório.
-func (m mensagemEvo) deCliente() bool {
-	return !m.Key.FromMe && m.Key.ID != "" && strings.HasSuffix(m.Key.RemoteJid, "@s.whatsapp.net")
+func (m mensagemEvo) individual() bool {
+	return m.Key.ID != "" && strings.HasSuffix(m.Key.RemoteJid, "@s.whatsapp.net")
 }
 
 // tipo usa os nomes da coluna tipo das mensagens (os da Meta), para a caixa mostrar igual.

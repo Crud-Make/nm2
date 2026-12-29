@@ -13,6 +13,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/calculo"
 	"github.com/Crud-Make/nm2/api/internal/captacao/webhook"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -30,6 +31,14 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/whatsapp"
 )
 
+// filas são as que este processo trabalha; job posto numa fila de fora daqui não roda nunca.
+var filas = map[string]river.QueueConfig{
+	river.QueueDefault:       {MaxWorkers: 10},
+	webhook.Fila:             {MaxWorkers: 5},
+	equipe.FilaDemorada:      {MaxWorkers: 3},
+	conhecimento.FilaIndexar: {MaxWorkers: 3},
+}
+
 // montarFila registra os workers e os jobs periódicos e liga a fila aos módulos que enfileiram.
 func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*river.Client[pgx.Tx], error) {
 	workers := river.NewWorkers()
@@ -45,6 +54,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	ligarMinutas(cfg, workers, pool, m)
 	refragmentar := ligarConhecimento(workers, m.base)
 	ligarRecrutamento(workers, pool, e, m)
+	ligarDemorada(cfg, workers, pool, m)
 	river.AddWorker(workers, ligacao.NovoOuvinte(m.ligacoes))
 	email, periodicos, err := ligarLeituraEmail(cfg, pool, workers, m.base, e.midias)
 	if err != nil {
@@ -62,7 +72,7 @@ func montarFila(cfg config.Config, pool *pgxpool.Pool, e envio, m modulos) (*riv
 	periodicos = append(periodicos, ligarCaco(cfg, workers, pool, m))
 	periodicos = append(periodicos, ligarCacoDocumentos(cfg, workers, pool, m, e.midias), ligarCacoAvisos(workers, pool), ligarBomDia(cfg, workers, pool, m))
 	fila, err := river.NewClient(riverpgxv5.New(pool), &river.Config{
-		Queues:       map[string]river.QueueConfig{river.QueueDefault: {MaxWorkers: 10}, webhook.Fila: {MaxWorkers: 5}},
+		Queues:       filas,
 		Workers:      workers,
 		PeriodicJobs: periodicos,
 		// O padrão do River (1 min) é menor que uma chamada ao modelo e cortava revisão de peça, prazos e a rodada do Caco.
@@ -116,7 +126,7 @@ func ligarNaFila(cfg config.Config, fila *river.Client[pgx.Tx], m modulos) {
 	m.ligacoes.LigarFila(fila)
 }
 
-// ligarConhecimento liga a indexação e a reindexação das fontes do Drive no fragmentador antigo (spec 091, item 9).
+// ligarConhecimento liga a indexação e a reindexação das fontes no fragmentador antigo (spec 091, item 9; spec 105).
 func ligarConhecimento(workers *river.Workers, base *conhecimento.Servico) *river.PeriodicJob {
 	river.AddWorker(workers, conhecimento.NewIndexador(base))
 	river.AddWorker(workers, conhecimento.NewRefragmentador(base))

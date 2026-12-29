@@ -39,9 +39,9 @@ type aceito struct {
 	texto  string
 }
 
-// AceitarProposta cria a tarefa ou executa a ação com a identidade de quem clicou (permissão conferida de novo) e
-// marca a proposta aceita na mesma transação; repetir devolve o mesmo sem executar de novo.
-func (n *Interno) AceitarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, c Complemento) (Aceite, error) {
+// AceitarProposta cria a tarefa, na transação do aceite, ou executa a ação, fora dela e com o começo já gravado, com a
+// identidade de quem clicou (permissão conferida de novo); repetir devolve o mesmo sem executar de novo.
+func (n Cartoes) AceitarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, c Complemento) (Aceite, error) {
 	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, quem.TenantID); err != nil {
 		return Aceite{}, err
 	} else if suspenso {
@@ -53,6 +53,9 @@ func (n *Interno) AceitarProposta(ctx context.Context, quem sessao.Identidade, i
 		a, err = n.aceitarNa(ctx, tx, quem, id, c)
 		return err
 	})
+	if err == nil && a.p.Status == internaAberta { // ação com o começo gravado
+		a, err = n.executarComecada(ctx, quem, a.p)
+	}
 	if err != nil {
 		return Aceite{}, err
 	}
@@ -63,7 +66,7 @@ func (n *Interno) AceitarProposta(ctx context.Context, quem sessao.Identidade, i
 	return Aceite{Proposta: out, Tarefa: a.tarefa, Texto: a.texto}, nil
 }
 
-func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype.UUID, c Complemento) (aceito, error) {
+func (n Cartoes) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, id pgtype.UUID, c Complemento) (aceito, error) {
 	q := db.New(tx)
 	p, err := q.TravarPropostaInterna(ctx, db.TravarPropostaInternaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -88,12 +91,12 @@ func (n *Interno) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	case p.Status != internaAberta, time.Since(p.CriadaEm.Time) > validadeProposta: // vencida antes da varredura diária
 		return aceito{}, ErrPropostaFechada
 	case p.Tipo != tipoTarefa:
-		return n.executarNa(ctx, tx, quem, p)
+		return comecarNa(ctx, tx, p)
 	}
 	return n.criarTarefaNa(ctx, tx, quem, p, c)
 }
 
-func (n *Interno) criarTarefaNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno, c Complemento) (aceito, error) {
+func (n Cartoes) criarTarefaNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno, c Complemento) (aceito, error) {
 	t, bruto, err := n.criarDaProposta(ctx, tx, quem, p, c)
 	if err != nil {
 		return aceito{}, err
@@ -111,7 +114,7 @@ func (n *Interno) criarTarefaNa(ctx context.Context, tx pgx.Tx, quem sessao.Iden
 }
 
 // criarDaProposta completa o rascunho com o corpo, confere o que falta e cria a tarefa; devolve o rascunho final.
-func (n *Interno) criarDaProposta(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno, c Complemento) (tarefa.Tarefa, []byte, error) {
+func (n Cartoes) criarDaProposta(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno, c Complemento) (tarefa.Tarefa, []byte, error) {
 	var r rascunho
 	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
 		return tarefa.Tarefa{}, nil, fmt.Errorf("ler rascunho: %w", err)

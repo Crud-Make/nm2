@@ -25,7 +25,7 @@ func init() {
 	registrar(func(t *testing.T, b baseDoGate) []rota.Rota {
 		v := b.usuarios.Validador()
 		pessoas := orquestrador.Pessoas{Identidade: b.usuarios.Identidade, Donos: tarefa.Donos{Nomes: b.usuarios.Nomes}}
-		n := orquestrador.NovoInterno(b.pool, nil, orquestrador.Teto{}, orquestrador.Agentes{}, pessoas)
+		memorias := orquestrador.NovasMemorias(b.pool, nil, orquestrador.Teto{}, pessoas)
 		arquivos, err := minutas.NovoArquivos(b.pool, t.TempDir())
 		if err != nil {
 			t.Fatal(err)
@@ -33,9 +33,9 @@ func init() {
 		mi := minutas.New(b.pool, nil, arquivos)
 		chave := []byte("chave-do-gate")
 		var todas []rota.Rota
-		todas = append(todas, n.RotasMemoria(v)...)
-		todas = append(todas, n.RotasAvaliacao(v)...)
-		todas = append(todas, n.RotaVozEncerrada(v)...)
+		todas = append(todas, memorias.RotasMemoria(v)...)
+		todas = append(todas, orquestrador.NovaAvaliacao(b.pool, nil).RotasAvaliacao(v)...)
+		todas = append(todas, memorias.RotaVozEncerrada(v)...)
 		todas = append(todas, caco.VozAoVivo{Estourado: tetoEstourado}.Rotas(v)...)
 		todas = append(todas, chat.RotasFalasAoVivo(v, b.pool, b.usuarios.Nomes, nil)...)
 		todas = append(todas, chat.RotasVozCaco(v, b.pool, b.midias, nil)...)

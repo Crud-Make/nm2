@@ -15,12 +15,12 @@ import (
 
 // tipoDoCampoClickUp é a tabela de tipos da spec 055-K; o tipo fora dela vai para camposSemPar.
 var tipoDoCampoClickUp = map[string]string{
-	"short_text": tipoCampoTexto, "text": tipoCampoTextoLongo, "number": tipoCampoNumero, "currency": tipoCampoMoeda,
-	"date": tipoCampoData, "drop_down": tipoCampoListaSuspensa, "labels": tipoCampoEtiquetas, "checkbox": tipoCampoCaixa,
-	"email": tipoCampoEmail, "phone": tipoCampoTelefone, "url": tipoCampoURL, "users": tipoCampoPessoas,
-	"attachment": tipoCampoArquivos, "emoji": tipoCampoAvaliacao, "manual_progress": tipoCampoProgresso,
-	"automatic_progress": tipoCampoProgresso, "location": tipoCampoLocal, "formula": tipoCampoFormula,
-	"tasks": tipoCampoRelacao, "votes": tipoCampoVotacao,
+	"short_text": TipoCampoTexto, "text": TipoCampoTextoLongo, "number": TipoCampoNumero, "currency": TipoCampoMoeda,
+	"date": TipoCampoData, "drop_down": TipoCampoListaSuspensa, "labels": TipoCampoEtiquetas, "checkbox": TipoCampoCaixa,
+	"email": TipoCampoEmail, "phone": TipoCampoTelefone, "url": TipoCampoURL, "users": TipoCampoPessoas,
+	"attachment": TipoCampoArquivos, "emoji": TipoCampoAvaliacao, "manual_progress": TipoCampoProgresso,
+	"automatic_progress": TipoCampoProgresso, "location": TipoCampoLocal, "formula": TipoCampoFormula,
+	"tasks": TipoCampoRelacao, "votes": TipoCampoVotacao,
 }
 
 // configClickUp é o pedaço do type_config que o NM aproveita.
@@ -49,23 +49,23 @@ func configDoCampo(tipo string, c clickup.Campo, idOpcao map[string]pgtype.UUID)
 	}
 	var cfg ConfigCampo
 	switch tipo {
-	case tipoCampoNumero:
+	case TipoCampoNumero:
 		if bruto.Precisao != nil {
 			cfg.Casas = new(min(max(*bruto.Precisao, 0), 8))
 		}
-	case tipoCampoMoeda:
-		if padraoMoeda.MatchString(bruto.Moeda) {
+	case TipoCampoMoeda:
+		if PadraoMoeda.MatchString(bruto.Moeda) {
 			cfg.Moeda = bruto.Moeda
 		}
-	case tipoCampoListaSuspensa, tipoCampoEtiquetas:
+	case TipoCampoListaSuspensa, TipoCampoEtiquetas:
 		cfg.Opcoes = opcoesDoCampo(c.Config.Opcoes, idOpcao)
-	case tipoCampoPessoas:
+	case TipoCampoPessoas:
 		cfg.Varias = new(!bruto.UmSo)
-	case tipoCampoAvaliacao:
+	case TipoCampoAvaliacao:
 		if bruto.Quantidade != nil {
 			cfg.Maximo = new(min(max(*bruto.Quantidade, 1), 5))
 		}
-	case tipoCampoProgresso:
+	case TipoCampoProgresso:
 		cfg.Modo = modoDoProgresso(c.Tipo, bruto)
 	}
 	return cfg, conferirSimples(tipo, &cfg)

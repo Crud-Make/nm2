@@ -7,128 +7,17 @@ import { Input } from "@/ui/input";
 
 import {
   useAcoesDoCaco,
-  useApagarMemoria,
   useConfigDoCaco,
   useDesfazerAcao,
-  useEditarMemoria,
-  useMemoriasDoCaco,
   useRetomarCaco,
   useSalvarConfig,
   useSuspenderCaco,
   type CacoAcao,
   type CacoConfig,
-  type CacoMemoria,
 } from "../../api/caco";
 import { useSouAdmin } from "../../api/conectores";
 import { horaDaMensagem } from "../../formatacao";
-
-const TIPO: Record<CacoMemoria["tipo"], string> = {
-  fato: "Fato",
-  preferencia: "Preferência",
-  combinado: "Combinado",
-  pendencia: "Pendência",
-  correcao: "Correção",
-  acerto: "Acerto",
-};
-
-function Memoria({ m }: { m: CacoMemoria }) {
-  const editar = useEditarMemoria();
-  const apagar = useApagarMemoria();
-  const [texto, setTexto] = useState<string>();
-  if (texto !== undefined) {
-    return (
-      <li className="space-y-2 py-2">
-        <Input
-          aria-label="Texto da memória"
-          value={texto}
-          maxLength={500}
-          onChange={(e) => setTexto(e.target.value)}
-        />
-        {editar.isError && (
-          <p role="alert" className="text-xs text-destructive">
-            Não foi possível salvar. Tente de novo.
-          </p>
-        )}
-        <div className="flex gap-2">
-          <Button
-            className="h-7 text-xs"
-            disabled={texto.trim() === "" || editar.isPending}
-            onClick={() =>
-              editar.mutate({ id: m.id, texto: texto.trim() }, { onSuccess: () => setTexto(undefined) })
-            }
-          >
-            Salvar
-          </Button>
-          <Button variante="contorno" className="h-7 text-xs" onClick={() => setTexto(undefined)}>
-            Cancelar
-          </Button>
-        </div>
-      </li>
-    );
-  }
-  return (
-    <li className="flex items-start gap-2 py-2 text-sm">
-      <div className="min-w-0 flex-1">
-        <p className="break-words">{m.texto}</p>
-        <p className="text-xs text-muted-foreground">{TIPO[m.tipo]}</p>
-      </div>
-      <Button variante="contorno" className="h-7 text-xs" onClick={() => setTexto(m.texto)}>
-        Editar
-      </Button>
-      <Button
-        variante="contorno"
-        className="h-7 text-xs"
-        disabled={apagar.isPending}
-        onClick={() => {
-          if (window.confirm("O Caco vai esquecer isto. Apagar?")) apagar.mutate(m.id);
-        }}
-      >
-        Apagar
-      </Button>
-    </li>
-  );
-}
-
-function Grupo({ titulo, itens }: { titulo: string; itens: CacoMemoria[] }) {
-  if (itens.length === 0) return null;
-  return (
-    <div>
-      <h4 className="pt-2 text-xs font-medium text-muted-foreground">{titulo}</h4>
-      <ul className="divide-y">
-        {itens.map((m) => (
-          <Memoria key={m.id} m={m} />
-        ))}
-      </ul>
-    </div>
-  );
-}
-
-function OQueLembra() {
-  const q = useMemoriasDoCaco();
-  if (q.isPending)
-    return (
-      <Carregando rotulo="Carregando memórias">
-        <Esqueleto className="h-24 w-full" />
-      </Carregando>
-    );
-  if (q.isError)
-    return <EstadoErro mensagem="Não foi possível ler as memórias." aoTentar={() => void q.refetch()} />;
-  if (q.data.length === 0)
-    return <EstadoVazio titulo="O Caco ainda não guardou nada. Ele aprende pelas conversas." />;
-  // agrupa por pessoa; sem usuarioId é do escritório
-  const porPessoa = new Map<string, CacoMemoria[]>();
-  for (const m of q.data) {
-    const nome = m.usuarioId === undefined ? "Escritório" : (m.usuarioNome ?? "Pessoa");
-    porPessoa.set(nome, [...(porPessoa.get(nome) ?? []), m]);
-  }
-  return (
-    <>
-      {[...porPessoa].map(([nome, itens]) => (
-        <Grupo key={nome} titulo={nome} itens={itens} />
-      ))}
-    </>
-  );
-}
+import { OQueLembra } from "./memorias-do-caco";
 
 export function DesfazerAcao({ acao }: { acao: CacoAcao }) {
   const desfazer = useDesfazerAcao();

@@ -3,6 +3,7 @@ package audiencia
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -50,6 +51,13 @@ func Listar(ctx context.Context, b Banco, tenantID pgtype.UUID, f db.ListarAudie
 		}.audiencia(agora))
 	}
 	return p, nil
+}
+
+// AgendadasEntre devolve todas as agendadas de [de, ate) sem paginar, pela mesma consulta da tela (spec 110).
+func AgendadasEntre(ctx context.Context, b Banco, tenantID pgtype.UUID, de, ate time.Time) ([]Audiencia, error) {
+	p, err := Listar(ctx, b, tenantID, db.ListarAudienciasParams{Status: textoOuNulo("agendada"), De: emTS(de), Ate: emTS(ate),
+		Limite: math.MaxInt32}, 1)
+	return p.Itens, err
 }
 
 // filtrosDaURL lê a query string; valor fora do contrato devolve false (400).

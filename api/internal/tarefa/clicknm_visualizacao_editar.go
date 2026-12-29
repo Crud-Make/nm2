@@ -76,7 +76,7 @@ func editarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identida
 		return v, err
 	}
 	eraPrivada := v.Privada
-	if v, err = q.EditarVisualizacao(ctx, p); semLinha(err) {
+	if v, err = q.EditarVisualizacao(ctx, p); SemLinha(err) {
 		return v, proibido()
 	} else if err != nil {
 		return v, fmt.Errorf("editar visualização: %w", err)
@@ -97,18 +97,18 @@ func conferirEdicaoVisualizacao(v db.Visualizaco, quem sessao.Identidade, e Edic
 		return proibido()
 	}
 	if valorOu(e.Privada, v.Privada) && valorOu(e.Padrao, v.Padrao) {
-		return regra422(tituloPrivadaPadrao)
+		return Regra422(tituloPrivadaPadrao)
 	}
 	if v.Padrao && e.Padrao != nil && !*e.Padrao {
-		return regra422(tituloPadraoSemOutra)
+		return Regra422(tituloPadraoSemOutra)
 	}
 	return nil
 }
 
 func paramsDaEdicao(ctx context.Context, q *db.Queries, quem sessao.Identidade, v db.Visualizaco, e EdicaoVisualizacao) (db.EditarVisualizacaoParams, error) {
 	p := db.EditarVisualizacaoParams{TenantID: quem.TenantID, ID: v.ID, UsuarioID: quem.UsuarioID,
-		VeTodos: podeVerPrivado(quem.Papel), Privada: boolDe(e.Privada), Protegida: boolDe(e.Protegida),
-		Fixada: boolDe(e.Fixada), SalvarSozinho: boolDe(e.SalvarSozinho)}
+		VeTodos: PodeVerPrivado(quem.Papel), Privada: BoolDe(e.Privada), Protegida: BoolDe(e.Protegida),
+		Fixada: BoolDe(e.Fixada), SalvarSozinho: BoolDe(e.SalvarSozinho)}
 	if e.Nome != nil {
 		nome, ok := nomeVisualizacao(*e.Nome)
 		if !ok {
@@ -126,7 +126,8 @@ func paramsDaEdicao(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 	return p, nil
 }
 
-func boolDe(b *bool) pgtype.Bool {
+// BoolDe é o bool do corpo como boolean; nil é nulo.
+func BoolDe(b *bool) pgtype.Bool {
 	if b == nil {
 		return pgtype.Bool{}
 	}

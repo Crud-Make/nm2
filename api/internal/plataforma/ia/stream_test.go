@@ -1,6 +1,7 @@
 package ia
 
 import (
+	"context"
 	"errors"
 	"io"
 	"net/http"
@@ -51,6 +52,23 @@ func TestConversar_TextoParcialChegaDuranteAResposta(t *testing.T) {
 	}
 }
 
+// A marca chega partida em dois pedaços do stream: aberta não aparece na tela, fechada vira o nome do arquivo.
+func TestConversar_MarcaInternaPartidaNoStream(t *testing.T) {
+	corpo := `data: {"type":"response.output_text.delta","delta":"Vence em maio \ue200cite\ue202Contr"}` + "\n\n" +
+		`data: {"type":"response.output_text.delta","delta":"ato.pdf\ue201."}` + "\n\n" +
+		`data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text",` +
+		`"text":"Vence em maio \ue200cite\ue202Contrato.pdf\ue201."}]}]}}` + "\n\n"
+	var parciais []string
+	r, err := servidor(t, http.StatusOK, corpo, nil).Conversar(ComParcial(t.Context(), func(s string) { parciais = append(parciais, s) }), pedidoSimples())
+	if err != nil {
+		t.Fatal(err)
+	}
+	const quero = "Vence em maio (Contrato.pdf)."
+	if r.Texto != quero || parciais[0] != "Vence em maio" || parciais[len(parciais)-1] != quero {
+		t.Errorf("texto = %q, parciais = %q; quero o começo sem a marca aberta e %q no fim", r.Texto, parciais, quero)
+	}
+}
+
 func TestConversar_StreamFalhouCaiNaChamadaInteira(t *testing.T) {
 	falhas := map[string]struct {
 		status int
@@ -78,6 +96,44 @@ func TestConversar_StreamFalhouCaiNaChamadaInteira(t *testing.T) {
 		if err != nil || r.Texto != "Olá, mundo" || !slices.Equal(comStream, []bool{true, false}) {
 			t.Errorf("%s: texto = %q, erro = %v, chamadas com stream = %v; quero a resposta inteira na segunda", nome, r.Texto, err, comStream)
 		}
+	}
+}
+
+func TestConversar_StreamMudoCaiNaChamadaInteira(t *testing.T) {
+	casos := map[string]http.HandlerFunc{
+		"antes do cabeçalho": mudo,
+		"depois do evento": func(w http.ResponseWriter, r *http.Request) {
+			_, _ = io.WriteString(w, eventoOla)
+			w.(http.Flusher).Flush()
+			mudo(w, r)
+		},
+	}
+	for nome, h := range casos {
+		ctx, cancelar := context.WithTimeout(t.Context(), 3*time.Second)
+		defer cancelar()
+		o, chamadas := emOrdem(t, h, responde(http.StatusOK, respostaOla))
+		o.silencio = 50 * time.Millisecond
+		r, err := o.Conversar(ComParcial(ctx, func(string) {}), pedidoSimples())
+		if err != nil || r.Texto != "Olá, mundo" || r.Uso.Entrada != 10 || chamadas.Load() != 2 {
+			t.Errorf("%s: resposta = %+v, erro = %v, chamadas = %d; quero a da chamada inteira", nome, r, err, chamadas.Load())
+		}
+	}
+}
+
+// O silêncio conta do último evento: o stream dura mais que ele e não é cortado, nem quando só chega keepalive.
+func TestConversar_StreamLentoMasVivoNaoECortado(t *testing.T) {
+	o, chamadas := emOrdem(t, func(w http.ResponseWriter, _ *http.Request) {
+		for range 5 {
+			_, _ = io.WriteString(w, `data: {"type":"keepalive","sequence_number":3}`+"\n\n")
+			w.(http.Flusher).Flush()
+			time.Sleep(80 * time.Millisecond)
+		}
+		_, _ = io.WriteString(w, `data: {"type":"response.completed","response":`+respostaOla+"}\n\n")
+	})
+	o.silencio = 250 * time.Millisecond
+	r, err := o.Conversar(ComParcial(t.Context(), func(string) {}), pedidoSimples())
+	if err != nil || r.Texto != "Olá, mundo" || chamadas.Load() != 1 {
+		t.Errorf("texto = %q, erro = %v, chamadas = %d; quero a resposta do próprio stream", r.Texto, err, chamadas.Load())
 	}
 }
 

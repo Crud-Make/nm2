@@ -41,8 +41,8 @@ func editarComentarioPainelHTTP(b Banco) http.HandlerFunc {
 		var c struct {
 			Texto *string `json:"texto"`
 		}
-		if err := lerCorpo(r, &c); err != nil || c.Texto == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Texto == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		if !textoComentarioValido(*c.Texto) {
@@ -54,6 +54,6 @@ func editarComentarioPainelHTTP(b Banco) http.HandlerFunc {
 			falharConversa(w, r, "editar comentário do painel", err)
 			return
 		}
-		responder(w, http.StatusOK, com)
+		Responder(w, http.StatusOK, com)
 	}
 }

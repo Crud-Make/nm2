@@ -32,7 +32,7 @@ func ArquivarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tip
 			return err
 		}
 		if arquivar && n.padrao {
-			return regra422(tituloEspacoPadraoArquivar)
+			return Regra422(tituloEspacoPadraoArquivar)
 		}
 		mudou, err := gravarArquivo(ctx, q, quem.TenantID, n, arquivar)
 		if err != nil {
@@ -56,9 +56,9 @@ func gravarArquivo(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA
 	var mudou int64
 	var err error
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		mudou, err = q.ArquivarEspaco(ctx, db.ArquivarEspacoParams{Arquivar: arquivar, TenantID: tenant, ID: n.id})
-	case noPasta:
+	case NoPasta:
 		mudou, err = q.ArquivarPasta(ctx, db.ArquivarPastaParams{Arquivar: arquivar, TenantID: tenant, ID: n.id})
 	default:
 		mudou, err = q.ArquivarLista(ctx, db.ArquivarListaParams{Arquivar: arquivar, TenantID: tenant, ID: n.id})

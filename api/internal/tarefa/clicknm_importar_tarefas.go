@@ -94,7 +94,7 @@ func (e *execucao) tiposNovos(ctx context.Context, ts []clickup.Tarefa) ([]click
 func (e *execucao) gravarTipos(ctx context.Context, tx pgx.Tx, tipos []clickup.TipoDeTarefa) error {
 	q := db.New(tx)
 	for _, t := range tipos {
-		nome, _ := cortarRunas(strings.TrimSpace(t.Nome), 40)
+		nome, _ := CortarRunas(strings.TrimSpace(t.Nome), 40)
 		r, err := q.ImportarTipoTarefa(ctx, db.ImportarTipoTarefaParams{TenantID: e.tenant, Nome: nome, Limite: maxTipos,
 			Fonte: FonteClickUp, IDExterno: string(t.ID), ImportacaoID: e.id})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -157,7 +157,7 @@ func (l *loteTarefas) escreverTarefa(ctx context.Context, tx pgx.Tx, t clickup.T
 		return err
 	}
 	ms := append(mudancasDaLinha(antes, depois), Mudanca{"responsaveis", resp0, resp}, Mudanca{"observadores", obs0, obs}, Mudanca{"tags", tags0, tags})
-	if err := gravarHistorico(ctx, tx, l.e.tenant, r.ID, pgtype.UUID{}, FonteSistema, ms...); err != nil {
+	if err := GravarHistorico(ctx, tx, l.e.tenant, r.ID, pgtype.UUID{}, FonteSistema, ms...); err != nil {
 		return err
 	}
 	l.e.contar("tarefa", r.Criado)
@@ -197,7 +197,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		status = l.primeiro[grupoDoTipoClickUp[t.Status.Tipo]]
 	}
 	if !status.Valid {
-		return db.ImportarTarefaParams{}, regra422("Status do ClickUp sem par na lista")
+		return db.ImportarTarefaParams{}, Regra422("Status do ClickUp sem par na lista")
 	}
 	ordem, err := noFim(q.UltimaOrdemTarefa(ctx, db.UltimaOrdemTarefaParams{TenantID: l.e.tenant, ListaID: l.lista, StatusID: status}))
 	if err != nil {
@@ -208,7 +208,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		if cortada {
 			l.e.relatorio.falhou(falhaImportacao{Tipo: "descricao", IDExterno: t.ID, Nome: t.Nome, Motivo: "descrição cortada no limite da descrição em blocos"})
 		}
-		rica, _ = d.valida()
+		rica, _ = d.Valida()
 	}
 	pai, err := l.paiDe(ctx, q, t, antes)
 	if err != nil {

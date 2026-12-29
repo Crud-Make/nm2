@@ -111,7 +111,7 @@ func TestFontesOficiais_AteVinte(t *testing.T) {
 		cs[i] = ia.Citacao{URL: fmt.Sprintf("https://stf.jus.br/%d", i), Titulo: strings.Repeat("t", 600)}
 	}
 	f := fontesOficiais(cs)
-	if len(f) != maxFontes || len([]rune(f[0].Titulo)) != maxTituloFonte {
+	if len(f) != maxFontes || len([]rune(f[0].Titulo)) != 500 {
 		t.Fatalf("%d fontes, título %d", len(f), len(f[0].Titulo))
 	}
 }

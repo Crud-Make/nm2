@@ -24,7 +24,7 @@ type PaginaDaLista struct {
 // TarefasDaListaClickNM devolve as tarefas na ordem dos status em vigor, 200 por página; fechadas só se pedidas.
 func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, fechadas bool, pagina int) (PaginaDaLista, error) {
 	q := db.New(b)
-	l, err := listaVisivel(ctx, q, quem, id)
+	l, err := ListaVisivel(ctx, q, quem, id)
 	if err != nil {
 		return PaginaDaLista{}, err
 	}
@@ -58,7 +58,7 @@ func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade,
 		saida.Tarefas = append(saida.Tarefas, ItemDaLista{
 			ID: t.ID.String(), Descricao: t.Descricao, StatusID: t.StatusID.String(),
 			Responsavel: responsavel(t.ResponsavelID, t.ResponsavelNome), Prioridade: t.Prioridade,
-			Prazo: instante(t.Prazo), Fatal: t.Fatal,
+			Prazo: Instante(t.Prazo), Fatal: t.Fatal, ClienteID: t.ClienteID,
 		})
 	}
 	saida.TemMais = soma > int64(pagina)*porPaginaLista
@@ -68,7 +68,7 @@ func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade,
 // conjuntoDe diz de quem são os status em vigor: lista própria → pasta própria → espaço.
 func conjuntoDe(tenant pgtype.UUID, l db.BuscarListaRow, sts []db.StatusEmVigorDaListaRow) ConjuntoStatus {
 	n := noDaLista(tenant, l)
-	c := ConjuntoStatus{Herdado: n.donoTipo != noLista, DonoTipo: n.donoTipo, DonoID: n.donoID.String(), Itens: []StatusLista{}}
+	c := ConjuntoStatus{Herdado: n.donoTipo != NoLista, DonoTipo: n.donoTipo, DonoID: n.donoID.String(), Itens: []StatusLista{}}
 	for _, s := range sts {
 		c.Itens = append(c.Itens, StatusLista{ID: s.ID.String(), Nome: s.Nome, Cor: s.Cor, Grupo: s.Grupo, Ordem: s.Ordem,
 			LimiteAndamento: limiteDe(s.LimiteAndamento)})
@@ -78,7 +78,7 @@ func conjuntoDe(tenant pgtype.UUID, l db.BuscarListaRow, sts []db.StatusEmVigorD
 
 func tarefasDaListaHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -94,9 +94,9 @@ func tarefasDaListaHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		p, err := TarefasDaListaClickNM(r.Context(), b, quem, id, fechadas, pagina)
 		if err != nil {
-			falharClickNM(w, r, "tarefas da lista", err)
+			FalharClickNM(w, r, "tarefas da lista", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

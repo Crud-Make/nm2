@@ -28,7 +28,7 @@ func EditarLista(ctx context.Context, b Transacional, quem sessao.Identidade, id
 		if err := travarArvore(ctx, q, quem.TenantID); err != nil {
 			return err
 		}
-		l, err := listaVisivel(ctx, q, quem, id)
+		l, err := ListaVisivel(ctx, q, quem, id)
 		if err != nil {
 			return err
 		}
@@ -49,7 +49,7 @@ func EditarLista(ctx context.Context, b Transacional, quem sessao.Identidade, id
 }
 
 func edicaoLista(ctx context.Context, q *db.Queries, quem sessao.Identidade, l db.BuscarListaRow, c corpoLista) (db.EditarListaParams, error) {
-	p := db.EditarListaParams{TenantID: quem.TenantID, ID: l.ID, Nome: textoDe(c.Nome), Cor: textoDe(c.Cor), EspacoID: l.EspacoID, PastaID: l.PastaID}
+	p := db.EditarListaParams{TenantID: quem.TenantID, ID: l.ID, Nome: TextoDe(c.Nome), Cor: TextoDe(c.Cor), EspacoID: l.EspacoID, PastaID: l.PastaID}
 	mudar, pasta, _ := c.pasta()
 	if mudar && pasta != l.PastaID {
 		if err := trocaDePasta(ctx, q, quem, l, pasta); err != nil {
@@ -105,15 +105,15 @@ func trocaDePasta(ctx context.Context, q *db.Queries, quem sessao.Identidade, l 
 
 func editarListaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noVisivel(w, r, b, noLista)
+		id, ok := noVisivel(w, r, b, NoLista)
 		if !ok {
 			return
 		}
 		var c corpoLista
-		err := lerCorpo(r, &c)
+		err := LerCorpo(r, &c)
 		_, _, pastaOk := c.pasta()
 		if err != nil || c.EspacoID != nil || c.ModeloEstruturaID != nil || !pastaOk || (c.Nome == nil && c.Cor == nil && c.PastaID == nil && c.Posicao == nil) {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		if t := conferirNomeCor(c.Nome, c.Cor); t != "" {
@@ -123,9 +123,9 @@ func editarListaHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		l, err := EditarLista(r.Context(), b, quem, id, c)
 		if err != nil {
-			falharClickNM(w, r, "editar lista", err)
+			FalharClickNM(w, r, "editar lista", err)
 			return
 		}
-		responder(w, http.StatusOK, l)
+		Responder(w, http.StatusOK, l)
 	}
 }

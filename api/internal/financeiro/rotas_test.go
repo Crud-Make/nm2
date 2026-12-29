@@ -102,6 +102,7 @@ func TestListarHonorarios_FiltrosETenant(t *testing.T) {
 	for caminho, quero := range map[string]float64{
 		"/v1/honorarios?busca=div%C3%B3rcio":                1,
 		"/v1/honorarios?busca=maria":                        2,
+		"/v1/honorarios?busca=souza+m%C3%A1ria":             2,
 		"/v1/honorarios?cliente=" + m.cliente["a"].String(): 2,
 		"/v1/honorarios?cliente=" + m.cliente["b"].String(): 0,
 		"/v1/honorarios?contato=" + m.contato["b"].String(): 0,

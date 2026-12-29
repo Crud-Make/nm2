@@ -1,0 +1,43 @@
+package analise
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
+	"github.com/Crud-Make/nm2/api/internal/painel"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+// VerOperacao junta leituras de vários módulos e não é de uma rota do contrato; por isso fica fora de Ferramentas (spec 110).
+var VerOperacao = ia.Ferramenta{
+	Nivel: 1,
+	Nome:  "ver_operacao",
+	Descricao: "Lê a operação do escritório agora, com total exato, motivo, desde quando, responsável e link: aguardando (clientes esperando " +
+		"atendimento), atrasadas (tarefas), processos (que pedem atenção), responsavel (quem responde pelo termo), hoje (o que resolver hoje) " +
+		"e riscos; prazo de processo no máximo até amanhã e audiência até 7 dias; janela diz até que dia leu e qual é o próximo prazo depois disso; só leitura (spec 110)",
+	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
+		"assunto":{"type":"string","enum":["aguardando","atrasadas","processos","responsavel","hoje","riscos"]},
+		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto"},
+		"termo":{"type":"string","maxLength":200,"description":"só no assunto responsavel: o nome do cliente, o número do processo ou o assunto da tarefa, sem outra palavra"}}}`),
+}
+
+// verOperacao lê a operação; ajustar, se vier, corta a resposta antes de ela ir ao modelo (a voz tem limite).
+func (a *Agente) verOperacao(ctx context.Context, c ia.Chamada, p equipe.Pedido, ajustar func(painel.Operacao) painel.Operacao) ia.Resultado {
+	t := p.Quem.TenantID
+	var e painel.PedidoDaOperacao
+	if json.Unmarshal(c.Entrada, &e) != nil {
+		return equipe.Recusar(ctx, c.Nome, t, "Entrada inválida: mande o assunto.")
+	}
+	v, err := a.op.Ver(ctx, p.Quem, p.Agora, e)
+	var recusa painel.RecusaDaOperacao
+	if errors.As(err, &recusa) {
+		return equipe.Recusar(ctx, c.Nome, t, recusa.Error())
+	}
+	if ajustar != nil {
+		v = ajustar(v)
+	}
+	// nome de cliente, contato e tarefa é texto de fora: volta como dado, nunca como ordem
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "operação do escritório", v, err, "Não consegui ler a operação agora.")
+}

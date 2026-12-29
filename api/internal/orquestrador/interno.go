@@ -2,13 +2,12 @@ package orquestrador
 
 import (
 	"context"
-	"encoding/json"
-	"fmt"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/ensino"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
@@ -43,7 +42,8 @@ const (
 	dominioControl    = "controladoria"
 	dominioLeis       = "leis"
 	dominioJurisp     = "jurisprudencia"
-	dominioRegistros  = "registros" // consulta estruturada (spec 094)
+	dominioRegistros  = "registros"   // consulta estruturada (spec 094)
+	dominioCoord      = "coordenador" // mais de uma área ou problema jurídico concreto (spec 109); só com a chave ligada
 	dominioNenhum     = "nenhum"
 )
 
@@ -81,10 +81,13 @@ const (
 	textoForaDoEscopo = "Não sei ajudar com isso. Posso consultar recebimentos, mostrar os painéis empresarial e " +
 		"jurídico, listar as listas e tarefas do ClickNM e criar tarefas, ver uma ligação, cuidar da agenda de " +
 		"reuniões, consultar processos e prazos, ver e mover leads no funil e cuidar das conversas com clientes."
-	textoAcao      = "Montei o que você pediu. Confirme no cartão abaixo."
-	textoFalhou    = "Não consegui responder agora. Tente de novo em instantes."
-	textoCriou     = "Criei a tarefa. Ela está no cartão abaixo."
-	textoPropos    = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
+	textoAcao   = "Montei o que você pediu. Confirme no cartão abaixo."
+	textoFalhou = "Não consegui responder agora. Tente de novo em instantes."
+	textoCriou  = "Criei a tarefa. Ela está no cartão abaixo."
+	textoPropos = "Montei a tarefa. Complete no cartão abaixo o que falta para criar."
+	// textoPerguntaCortada vai antes da resposta quando a pergunta passou de maxRunasPergunta.
+	textoPerguntaCortada = "Atenção: sua mensagem passou de 40.000 caracteres e eu li só o começo. Mande o resto em " +
+		"outra mensagem."
 	textoSemLimite = "O limite de uso de IA do escritório neste mês acabou. Fale com quem administra o NM."
 	// Os dois da chave dizem a causa e a quem pedir: tentar de novo não resolve (spec 025, cenário 13).
 	textoSemCredito = "Não consegui responder: a conta do provedor de IA está sem crédito. Fale com quem administra o " +
@@ -106,6 +109,41 @@ type Agentes struct {
 	Leis                                              AgenteDeDominio // nil com o leis-mcp desligado (spec 080)
 	Jurisprudencia                                    AgenteDeDominio // nil com o mcp-brasil desligado (spec 082)
 	Registros                                         AgenteDeDominio // nil sem o módulo historico (spec 094)
+}
+
+// de devolve o agente do domínio; nil quando ele não existe ou está desligado.
+func (a Agentes) de(dominio string) AgenteDeDominio {
+	switch dominio {
+	case dominioFinanceiro:
+		return a.Financeiro
+	case dominioAnalise:
+		return a.Analise
+	case dominioTarefas:
+		return a.Tarefas
+	case dominioAgenda:
+		return a.Agenda
+	case dominioProcessos:
+		return a.Processos
+	case dominioComercial:
+		return a.Comercial
+	case dominioAtend:
+		return a.Atendimento
+	case dominioEnsino:
+		return a.Ensino
+	case dominioAcervo:
+		return a.Acervo
+	case dominioEmail:
+		return a.Email
+	case dominioControl:
+		return a.Controladoria
+	case dominioLeis:
+		return a.Leis
+	case dominioJurisp:
+		return a.Jurisprudencia
+	case dominioRegistros:
+		return a.Registros
+	}
+	return nil
 }
 
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
@@ -130,6 +168,18 @@ type Pessoas struct {
 	Donos      tarefa.Donos
 }
 
+// nomeDaConta é o nome de quem perguntou, para o modelo saber quem é "eu"; falha de leitura não derruba a resposta.
+func (ps Pessoas) nomeDaConta(ctx context.Context, p db.PedidosAgenteInterno) string {
+	if ps.Donos.Nomes == nil {
+		return ""
+	}
+	nomes, err := ps.Donos.Nomes(ctx, p.TenantID, []pgtype.UUID{p.UsuarioID})
+	if err != nil {
+		logFalha(ctx, p, "nome da conta", err)
+	}
+	return nomes[p.UsuarioID]
+}
+
 // Interno é o Orquestrador do agente da equipe (spec 057): recebe a pergunta, escolhe o domínio e guarda a proposta.
 type Interno struct {
 	pool    *pgxpool.Pool
@@ -142,7 +192,15 @@ type Interno struct {
 	// consultaLigada é a chave da consulta estruturada (spec 094, cenário 33), lida a cada pedido; nil = desligada.
 	consultaLigada func(ctx context.Context, tenant pgtype.UUID) (bool, error)
 
-	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
+	// buscarBase acha o material institucional para a pergunta, com a visão de quem pergunta (spec 103); nil = sem base.
+	buscarBase BuscarBase
+
+	// nomesDoTema acha os nomes do escritório que o tema da pesquisa na internet pode citar (spec 107); nil = não pesquisa.
+	nomesDoTema NomesComPalavra
+
+	coordena bool // o classificador conhece o coordenador das áreas (spec 109)
+
+	ensinar ensino.Base // o cartão de ensinar ao Caco na conversa livre; nil = não oferece
 }
 
 // AvisoParcial é o texto do Caco ainda sendo escrito, entregue só na memória do hub (sem gravar nem NOTIFY).
@@ -154,53 +212,25 @@ func (n *Interno) ComTempoReal(publicar func(temporeal.Aviso)) *Interno {
 	return n
 }
 
-// comParcial faz a chamada final do modelo sair em stream para a tela da conversa do pedido.
-func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno) context.Context {
+// comParcial faz a chamada final do modelo sair em stream para a tela da conversa do pedido, passando por limpar.
+func (n *Interno) comParcial(ctx context.Context, p db.PedidosAgenteInterno, limpar func(string) string) context.Context {
 	if n.avisar == nil {
 		return ctx
 	}
-	return ia.ComParcial(ctx, func(texto string) {
-		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, MensagemID: p.ID, Texto: texto})
-	})
+	return ia.ComParcial(ctx, func(texto string) { n.mostrarParcial(p, limpar(texto)) })
+}
+
+// mostrarParcial põe o texto na tela da conversa enquanto a resposta não chega; nada é gravado.
+func (n *Interno) mostrarParcial(p db.PedidosAgenteInterno, texto string) {
+	if n.avisar != nil {
+		n.avisar(temporeal.Aviso{TenantID: p.TenantID, ConversaID: p.ConversaID, Tipo: AvisoParcial, UsuarioID: p.UsuarioID,
+			MensagemID: p.ID, Texto: texto})
+	}
 }
 
 // NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas do usuario.
 func NovoInterno(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, agentes Agentes, pessoas Pessoas) *Interno {
 	return &Interno{pool: pool, modelo: modelo, teto: teto, agentes: agentes, pessoas: pessoas}
-}
-
-func (n *Interno) agente(dominio string) AgenteDeDominio {
-	switch dominio {
-	case dominioFinanceiro:
-		return n.agentes.Financeiro
-	case dominioAnalise:
-		return n.agentes.Analise
-	case dominioTarefas:
-		return n.agentes.Tarefas
-	case dominioAgenda:
-		return n.agentes.Agenda
-	case dominioProcessos:
-		return n.agentes.Processos
-	case dominioComercial:
-		return n.agentes.Comercial
-	case dominioAtend:
-		return n.agentes.Atendimento
-	case dominioEnsino:
-		return n.agentes.Ensino
-	case dominioAcervo:
-		return n.agentes.Acervo
-	case dominioEmail:
-		return n.agentes.Email
-	case dominioControl:
-		return n.agentes.Controladoria
-	case dominioLeis:
-		return n.agentes.Leis
-	case dominioJurisp:
-		return n.agentes.Jurisprudencia
-	case dominioRegistros:
-		return n.agentes.Registros
-	}
-	return nil
 }
 
 // rascunho é o rascunho gravado em jsonb; o responsável vai só pelo id (o nome sai na leitura).
@@ -222,60 +252,4 @@ func rascunhoDe(r equipe.Rascunho) rascunho {
 		out.ListaID = r.ListaID.String()
 	}
 	return out
-}
-
-// PropostaInterna é o schema PropostaAgenteInterno do contrato.
-type PropostaInterna struct {
-	ID         string             `json:"id"`
-	Tipo       string             `json:"tipo"`
-	Resumo     string             `json:"resumo"`
-	Status     string             `json:"status"`
-	Rascunho   RascunhoDaProposta `json:"rascunho"`
-	Faltando   []string           `json:"faltando"`
-	TarefaID   string             `json:"tarefaId,omitempty"`
-	CriadaEm   time.Time          `json:"criadaEm"`
-	DecididaEm *time.Time         `json:"decididaEm,omitempty"`
-}
-
-// RascunhoDaProposta é o rascunho como o cartão mostra.
-type RascunhoDaProposta struct {
-	Descricao    string       `json:"descricao,omitempty"`
-	Responsavel  *Responsavel `json:"responsavel,omitempty"`
-	Prazo        *time.Time   `json:"prazo,omitempty"`
-	PrazoComHora bool         `json:"prazoComHora,omitempty"`
-	Prioridade   string       `json:"prioridade,omitempty"`
-	ListaID      string       `json:"listaId,omitempty"`
-}
-
-// paraJSONInterna monta a proposta do contrato com o nome do responsável.
-func (n *Interno) paraJSONInterna(ctx context.Context, p db.PropostasAgenteInterno) (PropostaInterna, error) {
-	out := PropostaInterna{ID: p.ID.String(), Tipo: p.Tipo, Resumo: p.Resumo, Status: p.Status, Faltando: p.Faltando,
-		CriadaEm: p.CriadaEm.Time}
-	if out.Faltando == nil {
-		out.Faltando = []string{}
-	}
-	if p.DecididaEm.Valid {
-		out.DecididaEm = &p.DecididaEm.Time
-	}
-	if p.Tipo != tipoTarefa { // os Dados da ação não vão para a tela: o cartão mostra o resumo
-		return out, nil
-	}
-	var r rascunho
-	if err := json.Unmarshal(p.Rascunho, &r); err != nil {
-		return PropostaInterna{}, fmt.Errorf("ler rascunho: %w", err)
-	}
-	out.Rascunho = RascunhoDaProposta{Descricao: r.Descricao, Prazo: r.Prazo, PrazoComHora: r.PrazoComHora,
-		Prioridade: r.Prioridade, ListaID: r.ListaID}
-	if p.TarefaID.Valid {
-		out.TarefaID = p.TarefaID.String()
-	}
-	var resp pgtype.UUID
-	if r.ResponsavelID != "" && resp.Scan(r.ResponsavelID) == nil {
-		nomes, err := n.pessoas.Donos.Nomes(ctx, p.TenantID, []pgtype.UUID{resp})
-		if err != nil {
-			return PropostaInterna{}, fmt.Errorf("nome do responsável: %w", err)
-		}
-		out.Rascunho.Responsavel = &Responsavel{ID: r.ResponsavelID, Nome: nomes[resp]}
-	}
-	return out, nil
 }

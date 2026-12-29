@@ -14,7 +14,7 @@ import (
 const aceitarAcaoInterna = `-- name: AceitarAcaoInterna :one
 UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type AceitarAcaoInternaParams struct {
@@ -23,7 +23,7 @@ type AceitarAcaoInternaParams struct {
 	UsuarioID pgtype.UUID
 }
 
-// Spec 063: a ação executada na mesma transação; rascunho e tarefa ficam como estão.
+// Spec 063: a ação já executada; rascunho e tarefa ficam como estão.
 func (q *Queries) AceitarAcaoInterna(ctx context.Context, arg AceitarAcaoInternaParams) (PropostasAgenteInterno, error) {
 	row := q.db.QueryRow(ctx, aceitarAcaoInterna, arg.TenantID, arg.ID, arg.UsuarioID)
 	var i PropostasAgenteInterno
@@ -42,6 +42,7 @@ func (q *Queries) AceitarAcaoInterna(ctx context.Context, arg AceitarAcaoInterna
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -50,7 +51,7 @@ const aceitarPropostaInterna = `-- name: AceitarPropostaInterna :one
 UPDATE propostas_agente_interno
 SET status = 'aceita', tarefa_id = $1, rascunho = $2, faltando = '{}', decidida_em = now()
 WHERE tenant_id = $3 AND id = $4 AND usuario_id = $5 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type AceitarPropostaInternaParams struct {
@@ -86,34 +87,37 @@ func (q *Queries) AceitarPropostaInterna(ctx context.Context, arg AceitarPropost
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
 
-const apagarDecisoesAntigas = `-- name: ApagarDecisoesAntigas :execrows
-DELETE FROM decisoes_orquestrador
-WHERE (tenant_id, id) IN (
-    SELECT d.tenant_id, d.id FROM decisoes_orquestrador d
-    WHERE d.proposta_id IS NULL AND d.criada_em < now() - interval '30 days'
-    ORDER BY d.criada_em
-    LIMIT $1
-)
+const anotarClienteDoPedido = `-- name: AnotarClienteDoPedido :one
+UPDATE pedidos_agente_interno p
+SET cliente_id = (SELECT c.id FROM clientes c WHERE c.tenant_id = $1 AND c.id = $2 AND c.arquivado_em IS NULL)
+WHERE p.tenant_id = $1 AND p.id = $3
+RETURNING p.cliente_id
 `
 
-// Exceção ao filtro de tenant: limpeza diária para todos os tenants; não devolve dado. Em lotes de @limite.
-func (q *Queries) ApagarDecisoesAntigas(ctx context.Context, limite int32) (int64, error) {
-	result, err := q.db.Exec(ctx, apagarDecisoesAntigas, limite)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+type AnotarClienteDoPedidoParams struct {
+	TenantID  pgtype.UUID
+	ClienteID pgtype.UUID
+	ID        pgtype.UUID
+}
+
+// De que cliente a pergunta fala; de outro escritório ou arquivado fica nulo (a pasta vem da tela).
+func (q *Queries) AnotarClienteDoPedido(ctx context.Context, arg AnotarClienteDoPedidoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, anotarClienteDoPedido, arg.TenantID, arg.ClienteID, arg.ID)
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
 }
 
 const atualizarCacoMemoria = `-- name: AtualizarCacoMemoria :one
 UPDATE caco_memorias SET texto = $1, tipo = $2, atualizada_em = now()
 WHERE tenant_id = $3 AND id = $4 AND esquecida_em IS NULL
-  AND (usuario_id IS NULL OR usuario_id = $5)
-RETURNING tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em
+  AND (usuario_id = $5 OR usuario_id IS NULL AND (cliente_id IS NULL OR cliente_id = $6))
+RETURNING tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em, substituida_por
 `
 
 type AtualizarCacoMemoriaParams struct {
@@ -122,9 +126,10 @@ type AtualizarCacoMemoriaParams struct {
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
 	UsuarioID pgtype.UUID
+	ClienteID pgtype.UUID
 }
 
-// Só a própria ou a do escritório; sem linha (pgx.ErrNoRows) = não existe, esquecida ou de outra pessoa.
+// A própria, a do escritório ou a do cliente dado; sem linha (pgx.ErrNoRows) = não existe, esquecida ou de outro dono.
 func (q *Queries) AtualizarCacoMemoria(ctx context.Context, arg AtualizarCacoMemoriaParams) (CacoMemoria, error) {
 	row := q.db.QueryRow(ctx, atualizarCacoMemoria,
 		arg.Texto,
@@ -132,6 +137,7 @@ func (q *Queries) AtualizarCacoMemoria(ctx context.Context, arg AtualizarCacoMem
 		arg.TenantID,
 		arg.ID,
 		arg.UsuarioID,
+		arg.ClienteID,
 	)
 	var i CacoMemoria
 	err := row.Scan(
@@ -145,6 +151,7 @@ func (q *Queries) AtualizarCacoMemoria(ctx context.Context, arg AtualizarCacoMem
 		&i.CriadaEm,
 		&i.AtualizadaEm,
 		&i.EsquecidaEm,
+		&i.SubstituidaPor,
 	)
 	return i, err
 }
@@ -165,8 +172,82 @@ func (q *Queries) BuscarCacoFerramentaFeita(ctx context.Context, arg BuscarCacoF
 	return resultado, err
 }
 
+const buscarCacoMemorias = `-- name: BuscarCacoMemorias :many
+WITH consulta AS (
+    SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower($6::text),
+        'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
+)
+SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por, COALESCE(c.nome, '')::text AS cliente_nome
+FROM caco_memorias m
+CROSS JOIN consulta k
+LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
+  AND (m.usuario_id = $2
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = $3))
+  AND to_tsvector('portuguese', translate(lower(m.texto), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ k.q
+ORDER BY ts_rank(to_tsvector('portuguese', translate(lower(m.texto),
+    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), k.q) DESC, m.atualizada_em DESC, m.id DESC
+LIMIT $5 OFFSET $4
+`
+
+type BuscarCacoMemoriasParams struct {
+	TenantID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	ClienteID pgtype.UUID
+	Pular     int32
+	Limite    int32
+	Pergunta  string
+}
+
+type BuscarCacoMemoriasRow struct {
+	CacoMemoria CacoMemoria
+	ClienteNome string
+}
+
+// Mesmos donos da ListarCacoMemoriasContexto, sem limite de idade: qualquer palavra da pergunta (OU), sem acento e sem
+// caixa (índice 0253), a que casa mais primeiro. q nulo (pergunta só de stopword) não acha nenhuma.
+func (q *Queries) BuscarCacoMemorias(ctx context.Context, arg BuscarCacoMemoriasParams) ([]BuscarCacoMemoriasRow, error) {
+	rows, err := q.db.Query(ctx, buscarCacoMemorias,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.ClienteID,
+		arg.Pular,
+		arg.Limite,
+		arg.Pergunta,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []BuscarCacoMemoriasRow
+	for rows.Next() {
+		var i BuscarCacoMemoriasRow
+		if err := rows.Scan(
+			&i.CacoMemoria.TenantID,
+			&i.CacoMemoria.ID,
+			&i.CacoMemoria.UsuarioID,
+			&i.CacoMemoria.Tipo,
+			&i.CacoMemoria.Texto,
+			&i.CacoMemoria.ClienteID,
+			&i.CacoMemoria.OrigemMensagemID,
+			&i.CacoMemoria.CriadaEm,
+			&i.CacoMemoria.AtualizadaEm,
+			&i.CacoMemoria.EsquecidaEm,
+			&i.CacoMemoria.SubstituidaPor,
+			&i.ClienteNome,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const buscarPedidoInterno = `-- name: BuscarPedidoInterno :one
-SELECT tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em FROM pedidos_agente_interno WHERE tenant_id = $1 AND mensagem_id = $2
+SELECT tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em, cliente_id FROM pedidos_agente_interno WHERE tenant_id = $1 AND mensagem_id = $2
 `
 
 type BuscarPedidoInternoParams struct {
@@ -189,51 +270,13 @@ func (q *Queries) BuscarPedidoInterno(ctx context.Context, arg BuscarPedidoInter
 		&i.Ferramentas,
 		&i.CustoCentavos,
 		&i.CriadaEm,
-	)
-	return i, err
-}
-
-const buscarProposta = `-- name: BuscarProposta :one
-SELECT p.tenant_id, p.id, p.regra, p.fato_id, p.cliente_id, p.conversa_id, p.ferramenta, p.motivo, p.status, p.decidida_por, p.decidida_em, p.motivo_recusa, p.criada_em, coalesce(u.nome, '')::text AS decidida_por_nome
-FROM propostas p
-LEFT JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.decidida_por
-WHERE p.tenant_id = $1 AND p.id = $2
-`
-
-type BuscarPropostaParams struct {
-	TenantID pgtype.UUID
-	ID       pgtype.UUID
-}
-
-type BuscarPropostaRow struct {
-	Proposta        Proposta
-	DecididaPorNome string
-}
-
-func (q *Queries) BuscarProposta(ctx context.Context, arg BuscarPropostaParams) (BuscarPropostaRow, error) {
-	row := q.db.QueryRow(ctx, buscarProposta, arg.TenantID, arg.ID)
-	var i BuscarPropostaRow
-	err := row.Scan(
-		&i.Proposta.TenantID,
-		&i.Proposta.ID,
-		&i.Proposta.Regra,
-		&i.Proposta.FatoID,
-		&i.Proposta.ClienteID,
-		&i.Proposta.ConversaID,
-		&i.Proposta.Ferramenta,
-		&i.Proposta.Motivo,
-		&i.Proposta.Status,
-		&i.Proposta.DecididaPor,
-		&i.Proposta.DecididaEm,
-		&i.Proposta.MotivoRecusa,
-		&i.Proposta.CriadaEm,
-		&i.DecididaPorNome,
+		&i.ClienteID,
 	)
 	return i, err
 }
 
 const buscarPropostaInterna = `-- name: BuscarPropostaInterna :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
 `
 
 type BuscarPropostaInternaParams struct {
@@ -261,57 +304,98 @@ func (q *Queries) BuscarPropostaInterna(ctx context.Context, arg BuscarPropostaI
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
 
-const concluirProposta = `-- name: ConcluirProposta :one
-UPDATE propostas SET status = $1, decidida_em = now(), motivo_recusa = $2
-WHERE tenant_id = $3 AND id = $4 AND status = 'executando' AND decidida_por = $5
-RETURNING tenant_id, id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo, status, decidida_por, decidida_em, motivo_recusa, criada_em
+const clienteDoPedido = `-- name: ClienteDoPedido :one
+SELECT cliente_id FROM pedidos_agente_interno WHERE tenant_id = $1 AND id = $2
 `
 
-type ConcluirPropostaParams struct {
-	Status       string
-	MotivoRecusa pgtype.Text
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-	DecididaPor  pgtype.UUID
+type ClienteDoPedidoParams struct {
+	TenantID pgtype.UUID
+	ID       pgtype.UUID
 }
 
-// Fecha a executando de quem reservou como aprovada ou nao_se_aplica; outra pessoa não conclui.
-func (q *Queries) ConcluirProposta(ctx context.Context, arg ConcluirPropostaParams) (Proposta, error) {
-	row := q.db.QueryRow(ctx, concluirProposta,
-		arg.Status,
-		arg.MotivoRecusa,
-		arg.TenantID,
-		arg.ID,
-		arg.DecididaPor,
-	)
-	var i Proposta
+func (q *Queries) ClienteDoPedido(ctx context.Context, arg ClienteDoPedidoParams) (pgtype.UUID, error) {
+	row := q.db.QueryRow(ctx, clienteDoPedido, arg.TenantID, arg.ID)
+	var cliente_id pgtype.UUID
+	err := row.Scan(&cliente_id)
+	return cliente_id, err
+}
+
+const comecarAcaoInterna = `-- name: ComecarAcaoInterna :one
+UPDATE propostas_agente_interno SET executando_em = now()
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta' AND executando_em IS NULL
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
+`
+
+type ComecarAcaoInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Spec 063: marca o começo antes de a ação rodar; pgx.ErrNoRows = já começou, não executa de novo.
+func (q *Queries) ComecarAcaoInterna(ctx context.Context, arg ComecarAcaoInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, comecarAcaoInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i PropostasAgenteInterno
 	err := row.Scan(
 		&i.TenantID,
 		&i.ID,
-		&i.Regra,
-		&i.FatoID,
-		&i.ClienteID,
+		&i.PedidoID,
+		&i.UsuarioID,
 		&i.ConversaID,
-		&i.Ferramenta,
-		&i.Motivo,
 		&i.Status,
-		&i.DecididaPor,
-		&i.DecididaEm,
-		&i.MotivoRecusa,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
 		&i.CriadaEm,
+		&i.DecididaEm,
+		&i.Tipo,
+		&i.Resumo,
+		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
+}
+
+const concluirPesquisaWebCaco = `-- name: ConcluirPesquisaWebCaco :exec
+UPDATE pesquisas_web_caco
+SET resultado = $1, buscas = $2::bigint, enderecos = $3::text[], dur_ms = $4::bigint,
+    custo_centavos = $5::float8
+WHERE tenant_id = $6 AND pedido_id = $7 AND resultado = 'iniciada'
+`
+
+type ConcluirPesquisaWebCacoParams struct {
+	Resultado     string
+	Buscas        int64
+	Enderecos     []string
+	DurMs         int64
+	CustoCentavos float64
+	TenantID      pgtype.UUID
+	PedidoID      pgtype.UUID
+}
+
+func (q *Queries) ConcluirPesquisaWebCaco(ctx context.Context, arg ConcluirPesquisaWebCacoParams) error {
+	_, err := q.db.Exec(ctx, concluirPesquisaWebCaco,
+		arg.Resultado,
+		arg.Buscas,
+		arg.Enderecos,
+		arg.DurMs,
+		arg.CustoCentavos,
+		arg.TenantID,
+		arg.PedidoID,
+	)
+	return err
 }
 
 const criarPedidoInterno = `-- name: CriarPedidoInterno :one
 INSERT INTO pedidos_agente_interno (tenant_id, usuario_id, conversa_id, mensagem_id)
 VALUES ($1, $2, $3, $4)
 ON CONFLICT (tenant_id, mensagem_id) DO NOTHING
-RETURNING tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em
+RETURNING tenant_id, id, usuario_id, conversa_id, mensagem_id, dominio, resultado, ferramentas, custo_centavos, criada_em, cliente_id
 `
 
 type CriarPedidoInternoParams struct {
@@ -341,53 +425,7 @@ func (q *Queries) CriarPedidoInterno(ctx context.Context, arg CriarPedidoInterno
 		&i.Ferramentas,
 		&i.CustoCentavos,
 		&i.CriadaEm,
-	)
-	return i, err
-}
-
-const criarProposta = `-- name: CriarProposta :one
-INSERT INTO propostas (tenant_id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
-ON CONFLICT DO NOTHING
-RETURNING tenant_id, id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo, status, decidida_por, decidida_em, motivo_recusa, criada_em
-`
-
-type CriarPropostaParams struct {
-	TenantID   pgtype.UUID
-	Regra      string
-	FatoID     pgtype.UUID
-	ClienteID  pgtype.UUID
-	ConversaID pgtype.UUID
-	Ferramenta string
-	Motivo     string
-}
-
-// Mesmo fato já aberto, aprovado ou recusado para a regra (uq_propostas_fato): nenhuma linha (pgx.ErrNoRows), cenários 6 e 11.
-func (q *Queries) CriarProposta(ctx context.Context, arg CriarPropostaParams) (Proposta, error) {
-	row := q.db.QueryRow(ctx, criarProposta,
-		arg.TenantID,
-		arg.Regra,
-		arg.FatoID,
-		arg.ClienteID,
-		arg.ConversaID,
-		arg.Ferramenta,
-		arg.Motivo,
-	)
-	var i Proposta
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Regra,
-		&i.FatoID,
 		&i.ClienteID,
-		&i.ConversaID,
-		&i.Ferramenta,
-		&i.Motivo,
-		&i.Status,
-		&i.DecididaPor,
-		&i.DecididaEm,
-		&i.MotivoRecusa,
-		&i.CriadaEm,
 	)
 	return i, err
 }
@@ -398,7 +436,7 @@ INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa
 VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
         $8, $9, $10, CASE WHEN $5::text = 'aberta' THEN NULL ELSE now() END,
         $11)
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type CriarPropostaInternaParams struct {
@@ -446,53 +484,7 @@ func (q *Queries) CriarPropostaInterna(ctx context.Context, arg CriarPropostaInt
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
-	)
-	return i, err
-}
-
-const decidirProposta = `-- name: DecidirProposta :one
-UPDATE propostas SET
-    status        = $1,
-    decidida_por  = $2,
-    decidida_em   = now(),
-    motivo_recusa = $3
-WHERE tenant_id = $4 AND id = $5 AND status = 'aberta'
-RETURNING tenant_id, id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo, status, decidida_por, decidida_em, motivo_recusa, criada_em
-`
-
-type DecidirPropostaParams struct {
-	Status       string
-	DecididaPor  pgtype.UUID
-	MotivoRecusa pgtype.Text
-	TenantID     pgtype.UUID
-	ID           pgtype.UUID
-}
-
-// Só a aberta muda (cenário 12): quem chega depois recebe pgx.ErrNoRows. decidida_por é sempre quem clicou, também no
-// nao_se_aplica vindo de uma aprovação (cenário 13); repetir: a mesma pessoa recebe 200, outra 409 (no Go).
-func (q *Queries) DecidirProposta(ctx context.Context, arg DecidirPropostaParams) (Proposta, error) {
-	row := q.db.QueryRow(ctx, decidirProposta,
-		arg.Status,
-		arg.DecididaPor,
-		arg.MotivoRecusa,
-		arg.TenantID,
-		arg.ID,
-	)
-	var i Proposta
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Regra,
-		&i.FatoID,
-		&i.ClienteID,
-		&i.ConversaID,
-		&i.Ferramenta,
-		&i.Motivo,
-		&i.Status,
-		&i.DecididaPor,
-		&i.DecididaEm,
-		&i.MotivoRecusa,
-		&i.CriadaEm,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -500,17 +492,23 @@ func (q *Queries) DecidirProposta(ctx context.Context, arg DecidirPropostaParams
 const esquecerCacoMemoria = `-- name: EsquecerCacoMemoria :execrows
 UPDATE caco_memorias SET esquecida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND esquecida_em IS NULL
-  AND (usuario_id IS NULL OR usuario_id = $3)
+  AND (usuario_id = $3 OR usuario_id IS NULL AND (cliente_id IS NULL OR cliente_id = $4))
 `
 
 type EsquecerCacoMemoriaParams struct {
 	TenantID  pgtype.UUID
 	ID        pgtype.UUID
 	UsuarioID pgtype.UUID
+	ClienteID pgtype.UUID
 }
 
 func (q *Queries) EsquecerCacoMemoria(ctx context.Context, arg EsquecerCacoMemoriaParams) (int64, error) {
-	result, err := q.db.Exec(ctx, esquecerCacoMemoria, arg.TenantID, arg.ID, arg.UsuarioID)
+	result, err := q.db.Exec(ctx, esquecerCacoMemoria,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.ClienteID,
+	)
 	if err != nil {
 		return 0, err
 	}
@@ -519,7 +517,7 @@ func (q *Queries) EsquecerCacoMemoria(ctx context.Context, arg EsquecerCacoMemor
 
 const esquecerMemoriasDaAvaliacao = `-- name: EsquecerMemoriasDaAvaliacao :exec
 UPDATE caco_memorias SET esquecida_em = now()
-WHERE tenant_id = $1 AND usuario_id = $2
+WHERE tenant_id = $1 AND (usuario_id = $2 OR usuario_id IS NULL)
   AND origem_mensagem_id = $3 AND tipo IN ('correcao', 'acerto') AND esquecida_em IS NULL
 `
 
@@ -529,7 +527,8 @@ type EsquecerMemoriasDaAvaliacaoParams struct {
 	MensagemID pgtype.UUID
 }
 
-// Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta e pessoa.
+// Reavaliar troca o aprendizado: some a correção/acerto anterior da mesma resposta, da pessoa, do escritório ou do cliente
+// (na conversa com o Caco só há uma pessoa).
 func (q *Queries) EsquecerMemoriasDaAvaliacao(ctx context.Context, arg EsquecerMemoriasDaAvaliacaoParams) error {
 	_, err := q.db.Exec(ctx, esquecerMemoriasDaAvaliacao, arg.TenantID, arg.UsuarioID, arg.MensagemID)
 	return err
@@ -584,6 +583,55 @@ func (q *Queries) FecharPedidoInterno(ctx context.Context, arg FecharPedidoInter
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const fontesLidasNaTroca = `-- name: FontesLidasNaTroca :many
+SELECT DISTINCT unnest(c.fontes)::text AS fonte
+FROM consultas_agente_interno c
+WHERE c.tenant_id = $1 AND c.usuario_id = $2 AND c.criada_em >= (
+    SELECT min(u.criada_em) FROM (
+        SELECT m.criada_em FROM chat_mensagens m
+        WHERE m.tenant_id = $1 AND m.conversa_id = $3
+          AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                      WHERE a.tenant_id = $1 AND a.conversa_id = $3 AND a.id = $4)
+        ORDER BY m.criada_em DESC, m.id DESC
+        LIMIT $5) u)
+`
+
+type FontesLidasNaTrocaParams struct {
+	TenantID   pgtype.UUID
+	UsuarioID  pgtype.UUID
+	ConversaID pgtype.UUID
+	Ate        pgtype.UUID
+	Limite     int32
+}
+
+// As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
+// guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+func (q *Queries) FontesLidasNaTroca(ctx context.Context, arg FontesLidasNaTrocaParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, fontesLidasNaTroca,
+		arg.TenantID,
+		arg.UsuarioID,
+		arg.ConversaID,
+		arg.Ate,
+		arg.Limite,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var fonte string
+		if err := rows.Scan(&fonte); err != nil {
+			return nil, err
+		}
+		items = append(items, fonte)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const gravarCacoAvaliacao = `-- name: GravarCacoAvaliacao :one
@@ -722,7 +770,7 @@ const inserirCacoMemoria = `-- name: InserirCacoMemoria :one
 INSERT INTO caco_memorias (tenant_id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id)
 VALUES ($1, $2, $3, $4, $5,
         $6)
-RETURNING tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em
+RETURNING tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em, substituida_por
 `
 
 type InserirCacoMemoriaParams struct {
@@ -735,6 +783,7 @@ type InserirCacoMemoriaParams struct {
 }
 
 // Spec 078: memória contínua do Caco (usuario_id NULL = do escritório).
+// Um dono só (spec 108): usuario_id = a pessoa, cliente_id = o cliente, nenhum dos dois = o escritório.
 func (q *Queries) InserirCacoMemoria(ctx context.Context, arg InserirCacoMemoriaParams) (CacoMemoria, error) {
 	row := q.db.QueryRow(ctx, inserirCacoMemoria,
 		arg.TenantID,
@@ -756,15 +805,36 @@ func (q *Queries) InserirCacoMemoria(ctx context.Context, arg InserirCacoMemoria
 		&i.CriadaEm,
 		&i.AtualizadaEm,
 		&i.EsquecidaEm,
+		&i.SubstituidaPor,
 	)
 	return i, err
 }
 
+const liberarAcaoInterna = `-- name: LiberarAcaoInterna :exec
+UPDATE propostas_agente_interno SET executando_em = NULL
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
+`
+
+type LiberarAcaoInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// A ação deu erro: o cartão volta a poder ser aceito ou recusado.
+func (q *Queries) LiberarAcaoInterna(ctx context.Context, arg LiberarAcaoInternaParams) error {
+	_, err := q.db.Exec(ctx, liberarAcaoInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	return err
+}
+
 const listarCacoMemoriasContexto = `-- name: ListarCacoMemoriasContexto :many
-SELECT tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em FROM caco_memorias
-WHERE tenant_id = $1 AND esquecida_em IS NULL
-  AND (usuario_id IS NULL OR usuario_id = $2)
-ORDER BY (cliente_id IS NOT NULL AND cliente_id = $3) DESC, atualizada_em DESC, id DESC
+SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por, COALESCE(c.nome, '')::text AS cliente_nome
+FROM caco_memorias m
+LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
+WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
+  AND (m.usuario_id = $2
+       OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id = $3))
+ORDER BY m.cliente_id IS NOT NULL DESC, m.atualizada_em DESC, m.id DESC
 LIMIT $5 OFFSET $4
 `
 
@@ -776,9 +846,14 @@ type ListarCacoMemoriasContextoParams struct {
 	Limite    int32
 }
 
-// As da pessoa e as do escritório; as do cliente citado primeiro, depois por recência. Em páginas: o Go tira as que
-// citam tarefa privada que quem lê não vê e segue até encher o limite.
-func (q *Queries) ListarCacoMemoriasContexto(ctx context.Context, arg ListarCacoMemoriasContextoParams) ([]CacoMemoria, error) {
+type ListarCacoMemoriasContextoRow struct {
+	CacoMemoria CacoMemoria
+	ClienteNome string
+}
+
+// As da pessoa, as do escritório e as do cliente da conversa (nulo = nenhuma de cliente), as do cliente primeiro, depois
+// por recência. Em páginas: o Go tira as que citam tarefa privada que quem lê não vê e segue até encher o limite.
+func (q *Queries) ListarCacoMemoriasContexto(ctx context.Context, arg ListarCacoMemoriasContextoParams) ([]ListarCacoMemoriasContextoRow, error) {
 	rows, err := q.db.Query(ctx, listarCacoMemoriasContexto,
 		arg.TenantID,
 		arg.UsuarioID,
@@ -790,20 +865,22 @@ func (q *Queries) ListarCacoMemoriasContexto(ctx context.Context, arg ListarCaco
 		return nil, err
 	}
 	defer rows.Close()
-	var items []CacoMemoria
+	var items []ListarCacoMemoriasContextoRow
 	for rows.Next() {
-		var i CacoMemoria
+		var i ListarCacoMemoriasContextoRow
 		if err := rows.Scan(
-			&i.TenantID,
-			&i.ID,
-			&i.UsuarioID,
-			&i.Tipo,
-			&i.Texto,
-			&i.ClienteID,
-			&i.OrigemMensagemID,
-			&i.CriadaEm,
-			&i.AtualizadaEm,
-			&i.EsquecidaEm,
+			&i.CacoMemoria.TenantID,
+			&i.CacoMemoria.ID,
+			&i.CacoMemoria.UsuarioID,
+			&i.CacoMemoria.Tipo,
+			&i.CacoMemoria.Texto,
+			&i.CacoMemoria.ClienteID,
+			&i.CacoMemoria.OrigemMensagemID,
+			&i.CacoMemoria.CriadaEm,
+			&i.CacoMemoria.AtualizadaEm,
+			&i.CacoMemoria.EsquecidaEm,
+			&i.CacoMemoria.SubstituidaPor,
+			&i.ClienteNome,
 		); err != nil {
 			return nil, err
 		}
@@ -816,14 +893,15 @@ func (q *Queries) ListarCacoMemoriasContexto(ctx context.Context, arg ListarCaco
 }
 
 const listarCacoMemoriasTela = `-- name: ListarCacoMemoriasTela :many
-SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, u.nome AS usuario_nome
+SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por, COALESCE(u.nome, '')::text AS usuario_nome, COALESCE(c.nome, '')::text AS cliente_nome
 FROM caco_memorias m
 LEFT JOIN usuarios u ON u.tenant_id = m.tenant_id AND u.id = m.usuario_id
+LEFT JOIN clientes c ON c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL
 WHERE m.tenant_id = $1 AND m.esquecida_em IS NULL
   AND CASE $2::text
         WHEN 'minhas' THEN m.usuario_id = $3
-        WHEN 'escritorio' THEN m.usuario_id IS NULL
-        ELSE m.usuario_id IS NULL OR m.usuario_id = $3 END
+        WHEN 'escritorio' THEN m.usuario_id IS NULL AND m.cliente_id IS NULL
+        ELSE m.usuario_id = $3 OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR c.id IS NOT NULL) END
 ORDER BY m.atualizada_em DESC, m.id DESC
 LIMIT $5 OFFSET $4
 `
@@ -837,20 +915,13 @@ type ListarCacoMemoriasTelaParams struct {
 }
 
 type ListarCacoMemoriasTelaRow struct {
-	TenantID         pgtype.UUID
-	ID               pgtype.UUID
-	UsuarioID        pgtype.UUID
-	Tipo             string
-	Texto            string
-	ClienteID        pgtype.UUID
-	OrigemMensagemID pgtype.UUID
-	CriadaEm         pgtype.Timestamptz
-	AtualizadaEm     pgtype.Timestamptz
-	EsquecidaEm      pgtype.Timestamptz
-	UsuarioNome      pgtype.Text
+	CacoMemoria CacoMemoria
+	UsuarioNome string
+	ClienteNome string
 }
 
-// escopo: 'minhas' (da pessoa), 'escritorio' (usuario_id NULL) ou 'todas' (as duas).
+// escopo: 'minhas' (da pessoa), 'escritorio' (sem dono) ou 'todas' (as duas e as dos clientes). Cliente arquivado não
+// aparece em nenhuma leitura, nem a memória dele.
 func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemoriasTelaParams) ([]ListarCacoMemoriasTelaRow, error) {
 	rows, err := q.db.Query(ctx, listarCacoMemoriasTela,
 		arg.TenantID,
@@ -867,17 +938,19 @@ func (q *Queries) ListarCacoMemoriasTela(ctx context.Context, arg ListarCacoMemo
 	for rows.Next() {
 		var i ListarCacoMemoriasTelaRow
 		if err := rows.Scan(
-			&i.TenantID,
-			&i.ID,
-			&i.UsuarioID,
-			&i.Tipo,
-			&i.Texto,
-			&i.ClienteID,
-			&i.OrigemMensagemID,
-			&i.CriadaEm,
-			&i.AtualizadaEm,
-			&i.EsquecidaEm,
+			&i.CacoMemoria.TenantID,
+			&i.CacoMemoria.ID,
+			&i.CacoMemoria.UsuarioID,
+			&i.CacoMemoria.Tipo,
+			&i.CacoMemoria.Texto,
+			&i.CacoMemoria.ClienteID,
+			&i.CacoMemoria.OrigemMensagemID,
+			&i.CacoMemoria.CriadaEm,
+			&i.CacoMemoria.AtualizadaEm,
+			&i.CacoMemoria.EsquecidaEm,
+			&i.CacoMemoria.SubstituidaPor,
 			&i.UsuarioNome,
+			&i.ClienteNome,
 		); err != nil {
 			return nil, err
 		}
@@ -944,63 +1017,6 @@ func (q *Queries) ListarConsultasAgenteInterno(ctx context.Context, arg ListarCo
 	return items, nil
 }
 
-const listarPropostas = `-- name: ListarPropostas :many
-SELECT p.tenant_id, p.id, p.regra, p.fato_id, p.cliente_id, p.conversa_id, p.ferramenta, p.motivo, p.status, p.decidida_por, p.decidida_em, p.motivo_recusa, p.criada_em, coalesce(u.nome, '')::text AS decidida_por_nome
-FROM propostas p
-LEFT JOIN usuarios u ON u.tenant_id = p.tenant_id AND u.id = p.decidida_por
-WHERE p.tenant_id = $1 AND p.status = $2
-  AND ($3::uuid IS NULL OR p.conversa_id = $3)
-ORDER BY p.criada_em DESC, p.id DESC
-LIMIT 50
-`
-
-type ListarPropostasParams struct {
-	TenantID   pgtype.UUID
-	Status     string
-	ConversaID pgtype.UUID
-}
-
-type ListarPropostasRow struct {
-	Proposta        Proposta
-	DecididaPorNome string
-}
-
-// decidida_por_nome alimenta o Responsavel do contrato; vazio quando ninguém decidiu ou o usuário foi apagado.
-func (q *Queries) ListarPropostas(ctx context.Context, arg ListarPropostasParams) ([]ListarPropostasRow, error) {
-	rows, err := q.db.Query(ctx, listarPropostas, arg.TenantID, arg.Status, arg.ConversaID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []ListarPropostasRow
-	for rows.Next() {
-		var i ListarPropostasRow
-		if err := rows.Scan(
-			&i.Proposta.TenantID,
-			&i.Proposta.ID,
-			&i.Proposta.Regra,
-			&i.Proposta.FatoID,
-			&i.Proposta.ClienteID,
-			&i.Proposta.ConversaID,
-			&i.Proposta.Ferramenta,
-			&i.Proposta.Motivo,
-			&i.Proposta.Status,
-			&i.Proposta.DecididaPor,
-			&i.Proposta.DecididaEm,
-			&i.Proposta.MotivoRecusa,
-			&i.Proposta.CriadaEm,
-			&i.DecididaPorNome,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const mensagemDoCacoParaAvaliar = `-- name: MensagemDoCacoParaAvaliar :one
 
 SELECT m.texto, m.conversa_id,
@@ -1010,7 +1026,13 @@ SELECT m.texto, m.conversa_id,
                  ORDER BY q.criada_em DESC LIMIT 1), '')::text AS pergunta,
        COALESCE((SELECT cardinality(pa.ferramentas) > 0 FROM pedidos_agente_interno pa
                  WHERE pa.tenant_id = m.tenant_id AND pa.conversa_id = m.conversa_id AND pa.criada_em <= m.criada_em
-                 ORDER BY pa.criada_em DESC LIMIT 1), false)::boolean AS usou_ferramenta
+                 ORDER BY pa.criada_em DESC LIMIT 1), false)::boolean AS usou_ferramenta,
+       (SELECT pa.cliente_id FROM pedidos_agente_interno pa
+        WHERE pa.tenant_id = m.tenant_id AND pa.mensagem_id = (
+            SELECT q.id FROM chat_mensagens q
+            WHERE q.tenant_id = m.tenant_id AND q.conversa_id = m.conversa_id AND NOT q.do_agente
+              AND q.criada_em <= m.criada_em AND q.id <> m.id
+            ORDER BY q.criada_em DESC LIMIT 1)) AS cliente_id
 FROM chat_mensagens m
 JOIN chat_participantes p ON p.tenant_id = m.tenant_id AND p.conversa_id = m.conversa_id AND p.usuario_id = $1
 WHERE m.tenant_id = $2 AND m.id = $3 AND m.do_agente
@@ -1027,6 +1049,7 @@ type MensagemDoCacoParaAvaliarRow struct {
 	ConversaID     pgtype.UUID
 	Pergunta       string
 	UsouFerramenta bool
+	ClienteID      pgtype.UUID
 }
 
 // Avaliação das respostas do Caco (👍/👎).
@@ -1039,6 +1062,7 @@ func (q *Queries) MensagemDoCacoParaAvaliar(ctx context.Context, arg MensagemDoC
 		&i.ConversaID,
 		&i.Pergunta,
 		&i.UsouFerramenta,
+		&i.ClienteID,
 	)
 	return i, err
 }
@@ -1098,7 +1122,7 @@ func (q *Queries) PedidosDaTroca(ctx context.Context, arg PedidosDaTrocaParams) 
 }
 
 const propostaAbertaDaConversa = `-- name: PropostaAbertaDaConversa :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em FROM propostas_agente_interno
 WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3 AND status = 'aberta'
   AND criada_em > now() - interval '7 days'
 ORDER BY criada_em DESC
@@ -1130,14 +1154,15 @@ func (q *Queries) PropostaAbertaDaConversa(ctx context.Context, arg PropostaAber
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
 
 const recusarPropostaInterna = `-- name: RecusarPropostaInterna :one
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
-WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta' AND executando_em IS NULL
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type RecusarPropostaInternaParams struct {
@@ -1146,6 +1171,7 @@ type RecusarPropostaInternaParams struct {
 	UsuarioID pgtype.UUID
 }
 
+// Com executando_em a ação pode já ter acontecido: não dá mais para recusar.
 func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropostaInternaParams) (PropostasAgenteInterno, error) {
 	row := q.db.QueryRow(ctx, recusarPropostaInterna, arg.TenantID, arg.ID, arg.UsuarioID)
 	var i PropostasAgenteInterno
@@ -1164,75 +1190,95 @@ func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropost
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
 
-const registrarDecisao = `-- name: RegistrarDecisao :exec
-INSERT INTO decisoes_orquestrador (tenant_id, evento_id, regra, resultado, proposta_id)
-VALUES ($1, $2, $3, $4, $5)
-ON CONFLICT (tenant_id, evento_id, regra) DO NOTHING
+const reservarPesquisaWebCaco = `-- name: ReservarPesquisaWebCaco :execrows
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id)
+SELECT $1::uuid, $2::uuid, $3::uuid
+WHERE (SELECT count(*) FROM pesquisas_web_caco p
+       WHERE p.tenant_id = $1
+         AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < $4::bigint
+ON CONFLICT (tenant_id, pedido_id) DO NOTHING
 `
 
-type RegistrarDecisaoParams struct {
-	TenantID   pgtype.UUID
-	EventoID   pgtype.UUID
-	Regra      string
-	Resultado  string
-	PropostaID pgtype.UUID
+type ReservarPesquisaWebCacoParams struct {
+	TenantID  pgtype.UUID
+	PedidoID  pgtype.UUID
+	UsuarioID pgtype.UUID
+	Maximo    int64
 }
 
-// O retry do job não duplica a auditoria (UNIQUE (tenant_id, evento_id, regra)).
-func (q *Queries) RegistrarDecisao(ctx context.Context, arg RegistrarDecisaoParams) error {
-	_, err := q.db.Exec(ctx, registrarDecisao,
+// 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou.
+func (q *Queries) ReservarPesquisaWebCaco(ctx context.Context, arg ReservarPesquisaWebCacoParams) (int64, error) {
+	result, err := q.db.Exec(ctx, reservarPesquisaWebCaco,
 		arg.TenantID,
-		arg.EventoID,
-		arg.Regra,
-		arg.Resultado,
-		arg.PropostaID,
+		arg.PedidoID,
+		arg.UsuarioID,
+		arg.Maximo,
 	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const substituirCacoMemoria = `-- name: SubstituirCacoMemoria :execrows
+WITH nova AS (SELECT uuidv7() AS id), antiga AS (
+    UPDATE caco_memorias m SET esquecida_em = now(), substituida_por = nova.id FROM nova
+    WHERE m.tenant_id = $4 AND m.id = $5 AND m.esquecida_em IS NULL
+      AND (m.usuario_id = $6
+           OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR m.cliente_id = $7))
+    RETURNING m.tenant_id, m.substituida_por, m.usuario_id, m.cliente_id
+)
+INSERT INTO caco_memorias (tenant_id, id, usuario_id, cliente_id, tipo, texto, origem_mensagem_id)
+SELECT a.tenant_id, a.substituida_por, a.usuario_id, a.cliente_id, $1, $2, $3
+FROM antiga a
+`
+
+type SubstituirCacoMemoriaParams struct {
+	Tipo             string
+	Texto            string
+	OrigemMensagemID pgtype.UUID
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+	UsuarioID        pgtype.UUID
+	ClienteID        pgtype.UUID
+}
+
+// A decisão nova (spec 108, item 7): nasce com o mesmo dono e a antiga sai das respostas, ligada a ela. Mesma regra de
+// dono da AtualizarCacoMemoria; 0 linhas = nada mudou.
+func (q *Queries) SubstituirCacoMemoria(ctx context.Context, arg SubstituirCacoMemoriaParams) (int64, error) {
+	result, err := q.db.Exec(ctx, substituirCacoMemoria,
+		arg.Tipo,
+		arg.Texto,
+		arg.OrigemMensagemID,
+		arg.TenantID,
+		arg.ID,
+		arg.UsuarioID,
+		arg.ClienteID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const travarPesquisasWebCaco = `-- name: TravarPesquisasWebCaco :exec
+SELECT pg_advisory_xact_lock(hashtextextended('pesquisas_web_caco:' || $1::uuid::text, 0))
+`
+
+// Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o
+// outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
+func (q *Queries) TravarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UUID) error {
+	_, err := q.db.Exec(ctx, travarPesquisasWebCaco, tenantID)
 	return err
 }
 
-const reservarProposta = `-- name: ReservarProposta :one
-UPDATE propostas SET status = 'executando', decidida_por = $1, decidida_em = now()
-WHERE tenant_id = $2 AND id = $3
-  AND (status = 'aberta' OR (status = 'executando' AND decidida_por = $1))
-RETURNING tenant_id, id, regra, fato_id, cliente_id, conversa_id, ferramenta, motivo, status, decidida_por, decidida_em, motivo_recusa, criada_em
-`
-
-type ReservarPropostaParams struct {
-	DecididaPor pgtype.UUID
-	TenantID    pgtype.UUID
-	ID          pgtype.UUID
-}
-
-// Aprovar com chamada externa reserva antes de chamar: aberta vira executando, e quem perde recebe pgx.ErrNoRows (409).
-// A executando de quem reservou (servidor caiu no meio) pode ser reservada de novo por ela: a chave do envio impede o
-// segundo envio.
-func (q *Queries) ReservarProposta(ctx context.Context, arg ReservarPropostaParams) (Proposta, error) {
-	row := q.db.QueryRow(ctx, reservarProposta, arg.DecididaPor, arg.TenantID, arg.ID)
-	var i Proposta
-	err := row.Scan(
-		&i.TenantID,
-		&i.ID,
-		&i.Regra,
-		&i.FatoID,
-		&i.ClienteID,
-		&i.ConversaID,
-		&i.Ferramenta,
-		&i.Motivo,
-		&i.Status,
-		&i.DecididaPor,
-		&i.DecididaEm,
-		&i.MotivoRecusa,
-		&i.CriadaEm,
-	)
-	return i, err
-}
-
 const travarPropostaInterna = `-- name: TravarPropostaInterna :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
 FOR UPDATE
 `
 
@@ -1261,14 +1307,16 @@ func (q *Queries) TravarPropostaInterna(ctx context.Context, arg TravarPropostaI
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
 
 const verCacoMemoria = `-- name: VerCacoMemoria :one
-SELECT tenant_id, id, usuario_id, tipo, texto, cliente_id, origem_mensagem_id, criada_em, atualizada_em, esquecida_em FROM caco_memorias
-WHERE tenant_id = $1 AND id = $2
-  AND (usuario_id IS NULL OR usuario_id = $3)
+SELECT m.tenant_id, m.id, m.usuario_id, m.tipo, m.texto, m.cliente_id, m.origem_mensagem_id, m.criada_em, m.atualizada_em, m.esquecida_em, m.substituida_por FROM caco_memorias m
+WHERE m.tenant_id = $1 AND m.id = $2
+  AND (m.usuario_id = $3 OR m.usuario_id IS NULL AND (m.cliente_id IS NULL OR EXISTS (
+      SELECT 1 FROM clientes c WHERE c.tenant_id = m.tenant_id AND c.id = m.cliente_id AND c.arquivado_em IS NULL)))
 `
 
 type VerCacoMemoriaParams struct {
@@ -1277,7 +1325,8 @@ type VerCacoMemoriaParams struct {
 	UsuarioID pgtype.UUID
 }
 
-// A própria ou a do escritório; a esquecida também vem: repetir o esquecer é 204, só a alheia ou inexistente é 404.
+// A própria, a do escritório ou a de cliente ativo (a equipe toda vê os clientes); a esquecida também vem: repetir o
+// esquecer é 204, só a alheia ou inexistente é 404.
 func (q *Queries) VerCacoMemoria(ctx context.Context, arg VerCacoMemoriaParams) (CacoMemoria, error) {
 	row := q.db.QueryRow(ctx, verCacoMemoria, arg.TenantID, arg.ID, arg.UsuarioID)
 	var i CacoMemoria
@@ -1292,6 +1341,7 @@ func (q *Queries) VerCacoMemoria(ctx context.Context, arg VerCacoMemoriaParams) 
 		&i.CriadaEm,
 		&i.AtualizadaEm,
 		&i.EsquecidaEm,
+		&i.SubstituidaPor,
 	)
 	return i, err
 }

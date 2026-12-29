@@ -13,6 +13,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/contato"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/processo/internal/db"
 )
@@ -40,8 +41,13 @@ type PaginaProcessos struct {
 // escaparLike tira o sentido de %, _ e \ no ILIKE: a pessoa procura o texto, não um padrão.
 var escaparLike = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
 
-// ListarProcessos pagina do cadastro mais novo ao mais velho; a busca casa parte do número ou da parte contrária.
+// ListarProcessos pagina do cadastro mais novo ao mais velho; a busca casa parte do número, da parte contrária ou do
+// nome do cliente (o do contato ou o da pasta).
 func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro) (PaginaProcessos, error) {
+	return listarProcessos(ctx, b, tenantID, f, porPagina)
+}
+
+func listarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtro, limite int32) (PaginaProcessos, error) {
 	em, id, err := posicao(f.Depois)
 	if err != nil {
 		return PaginaProcessos{}, err
@@ -49,9 +55,10 @@ func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	p := db.ListarProcessosParams{
 		Hoje: diaPG(HojeSP(time.Now())), TenantID: tenantID, SoParados: f.SoParados, ContatoID: f.ContatoID,
 		ClienteID:    f.ClienteID,
-		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: porPagina + 1, // a sobra diz se há próxima
+		SoSemCliente: f.SoSemCliente, CursorEm: em, CursorID: id, Limite: limite + 1, // a sobra diz se há próxima
 		Situacao: pgtype.Text{String: f.Situacao, Valid: f.Situacao != ""},
 		Busca:    pgtype.Text{String: escaparLike.Replace(f.Busca), Valid: f.Busca != ""},
+		Palavras: contato.PalavrasDoNome(f.Busca),
 	}
 	if d := strings.Map(soDigito, f.Busca); d != "" {
 		p.Digitos = pgtype.Text{String: d, Valid: true}
@@ -62,7 +69,7 @@ func ListarProcessos(ctx context.Context, b Banco, tenantID pgtype.UUID, f Filtr
 	}
 	var pg PaginaProcessos
 	for i, l := range linhas {
-		if i == porPagina {
+		if i == int(limite) {
 			anterior := linhas[i-1]
 			pg.Proximo = novoCursor(anterior.CriadoEm.Time, anterior.ID)
 			break

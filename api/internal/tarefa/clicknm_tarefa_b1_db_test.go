@@ -63,7 +63,7 @@ func TestTarefaNovaComCamposDoClickNM(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st := statusPorNome(t, pool, c, noLista, c.lista)
+	st := statusPorNome(t, pool, c, NoLista, c.lista)
 	n := Nova{Descricao: "Petição", NovaClickNM: NovaClickNM{ListaID: c.lista, StatusID: uuidDe(t, st["Em andamento"]),
 		EstimativaMin: pgtype.Int4{Int32: 90, Valid: true}, Pontos: pgtype.Int4{Int32: 3, Valid: true},
 		DescricaoRica: []byte(`{"blocos":[{"id":"b1","tipo":"paragrafo","texto":"oi"}]}`),
@@ -173,7 +173,7 @@ func TestEditarGravaHistoricoPorCampoEListas(t *testing.T) {
 func TestSubtarefaNiveisCicloEAvisoAoFechar(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noLista, c.lista)
+	st := statusPorNome(t, pool, c, NoLista, c.lista)
 	pai := novaB1(t, pool, c, Nova{Descricao: "Nível 1", NovaClickNM: NovaClickNM{ListaID: c.lista, StatusID: uuidDe(t, st["Em andamento"])}})
 	ids := []pgtype.UUID{uuidDe(t, pai.ID)}
 	for i := 2; i <= maxNiveis; i++ {

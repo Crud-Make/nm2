@@ -44,6 +44,9 @@ continuam: cada aba mostra os modelos da categoria abaixo do pedido ao Caco.
 7. **Atalhos rápidos** abrem a aba certa com o tipo já escolhido.
 8. **Falhas:** sem chave do modelo 503; teto de gasto 402/429 conforme o padrão; cliente/processo de outro escritório
    404; geração passou de 120 s: 504 e nada é gravado.
+9. **Texto pela metade** (28/12/2026). Dado que a IA parou no limite de tamanho, o rascunho é gravado com o que veio e a
+   marca `[TEXTO INCOMPLETO: ...]` no ponto em que ela parou; a tela avisa enquanto a marca existir. Reescrever um trecho
+   que volta pela metade dá 503 e o texto da pessoa fica como estava.
 
 ## Dados
 
@@ -62,4 +65,5 @@ oficio|outro; backfill pelo `tipo`), `tipo_documento text`, `area text`, `origem
 
 - **Tipo:** Embedded AI Agent (o Caco embutido na tela) + ferramenta `redigir_documento` para o Caco do chat.
 - Não pode protocolar, enviar ao cliente nem apagar documento.
+- Pedido no chat, o documento sai de um job (fila `demorada`): um por pessoa de cada vez, atravessa o reinício do servidor com um rascunho e um aviso só; falha da IA, teto do mês e pedido inválido avisam na hora e não repetem.
 - **Teste:** redigir grava rascunho com autor, categoria e origem `caco`; prompt leva os dados do cliente.

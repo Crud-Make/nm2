@@ -3,6 +3,8 @@ package acao
 import (
 	"context"
 	"errors"
+	"net"
+	"net/url"
 	"sync"
 	"testing"
 
@@ -117,4 +119,5 @@ func esperar(t *testing.T, r Resultado, status, motivo string) {
 	}
 }
 
-var errMetaFora = errors.New("conexão recusada")
+// errMetaFora é o erro do net/http quando a conexão nem abre.
+var errMetaFora = &url.Error{Op: "Post", Err: &net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connection refused")}}

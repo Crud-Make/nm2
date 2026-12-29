@@ -1,8 +1,14 @@
 package acao
 
 import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"testing"
 
+	"github.com/Crud-Make/nm2/api/internal/conversa"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/meta"
 )
 
@@ -119,5 +125,60 @@ func TestMandarMensagem_IsolamentoDeTenant(t *testing.T) {
 	}
 	if a.meta.quantos()+b.meta.quantos() != 0 {
 		t.Error("mensagem saiu para conversa de outro escritório")
+	}
+}
+
+// Item 15a: sem a confirmação da Meta a mensagem pode ter saído. A ação falha com o motivo, a conversa diz para
+// conferir, e a vez das 24 h fica gasta: nem o motor nem outra regra manda de novo.
+func TestMandarMensagem_SemConfirmacaoNaoRepete(t *testing.T) {
+	casos := map[string]error{
+		"prazo estourado":     &url.Error{Op: "Post", Err: context.DeadlineExceeded},
+		"conexão caiu depois": &url.Error{Op: "Post", Err: &net.OpError{Op: "read", Err: errors.New("connection reset by peer")}},
+		"5xx sem código":      &meta.ErroEnvio{Status: 502},
+		"resposta sem id":     fmt.Errorf("enviar: %w", conversa.ErrSemConfirmacao),
+	}
+	for nome, erro := range casos {
+		t.Run(nome, func(t *testing.T) {
+			a := novoAmbiente(t)
+			a.meta.erro = erro
+			c := a.contexto(t)
+			r, err := a.ex.Executar(t.Context(), c, Config{Tipo: MandarMensagem, Texto: "Oi"})
+			if err != nil {
+				t.Fatalf("erro = %v: o motor mandaria de novo", err)
+			}
+			esperar(t, r, Falhou, MotivoSemConfirmacao)
+			var gravado string
+			if err := a.ex.pool.QueryRow(t.Context(), `SELECT erro_motivo FROM mensagens WHERE tenant_id = $1 AND conversa_id = $2`,
+				a.tenant, a.conversa).Scan(&gravado); err != nil || gravado != conversa.MotivoSemConfirmacao {
+				t.Errorf("motivo na conversa = %q (%v)", gravado, err)
+			}
+			a.meta.erro = nil
+			esperar(t, a.executar(t, Config{Tipo: MandarMensagem, Texto: "Oi"}), Pulada, MotivoLimite24h)
+		})
+	}
+}
+
+// Item 15: é certo que não saiu (não conectou, ou recusa passageira da Meta): o motor tenta de novo e a mensagem sai.
+func TestMandarMensagem_CertoQueNaoSaiuTentaDeNovo(t *testing.T) {
+	casos := map[string]error{
+		"não conectou":      errMetaFora,
+		"limite por minuto": &meta.ErroEnvio{Codigo: 130429, Status: 429},
+		"serviço fora":      &meta.ErroEnvio{Codigo: 131016, Status: 503},
+	}
+	for nome, erro := range casos {
+		t.Run(nome, func(t *testing.T) {
+			a := novoAmbiente(t)
+			a.meta.erro = erro
+			c := a.contexto(t)
+			if r, err := a.ex.Executar(t.Context(), c, Config{Tipo: MandarMensagem, Texto: "Oi"}); err == nil {
+				t.Fatalf("resultado = %+v, quero erro para o motor tentar de novo", r)
+			}
+			a.meta.erro = nil
+			r, err := a.ex.Executar(t.Context(), c, Config{Tipo: MandarMensagem, Texto: "Oi"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			esperar(t, r, Sucesso, "")
+		})
 	}
 }

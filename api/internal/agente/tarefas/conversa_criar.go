@@ -3,7 +3,6 @@ package tarefas
 import (
 	"context"
 	"errors"
-	"slices"
 	"strings"
 	"time"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
+	"github.com/Crud-Make/nm2/api/internal/usuario"
 )
 
 type entradaCriar struct {
@@ -26,24 +26,9 @@ type entradaCriar struct {
 // agente_interno pelas mesmas regras da rota. Uma só por resposta.
 func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	t := v.p.Quem.TenantID
-	if v.proposta != nil || v.criada.Valid {
-		return equipe.Recusar(ctx, ch.Nome, t, "Já tratei uma tarefa nesta resposta; responda à pessoa.")
-	}
-	var e entradaCriar
-	var r equipe.Rascunho
-	if !ler(ch.Entrada, &e) || (e.ListaID != "" && r.ListaID.Scan(e.ListaID) != nil) ||
-		(e.Prioridade != "" && !prioridades[e.Prioridade]) {
-		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: confira prioridade e lista.")
-	}
-	r.Descricao, r.Prioridade = strings.TrimSpace(e.Descricao), e.Prioridade
-	r.Prazo, r.PrazoComHora = prazoDito(e.Prazo)
-	var err error
-	if r.ResponsavelID, err = v.responsavel(ctx, e.Responsavel); err != nil {
-		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a equipe agora.")
-	}
-	if falta := faltando(r); len(falta) > 0 {
-		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
-		return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, "")
+	r, res, completo := v.rascunho(ctx, ch)
+	if !completo {
+		return res
 	}
 	nova, err := equipe.UmaVez(ctx, ch, func() (tarefa.Tarefa, error) {
 		return tarefa.CriarPelaConversa(ctx, v.c.pool, v.c.donos, v.p.Quem, novaDoRascunho(r))
@@ -53,6 +38,32 @@ func (v *vez) criarTarefa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	_ = v.criada.Scan(nova.ID)
 	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"criada": true, "descricao": nova.Descricao, "prazo": nova.Prazo}, nil, "")
+}
+
+// rascunho lê a tarefa pedida; completo = false traz a resposta da ferramenta: a recusa ou, faltando dado, a proposta
+// para a pessoa completar no cartão.
+func (v *vez) rascunho(ctx context.Context, ch ia.Chamada) (r equipe.Rascunho, res ia.Resultado, completo bool) {
+	t := v.p.Quem.TenantID
+	if v.temCartao(ctx) {
+		return r, equipe.Recusar(ctx, ch.Nome, t, "Já tratei uma tarefa nesta resposta; responda à pessoa."), false
+	}
+	var e entradaCriar
+	if !ler(ch.Entrada, &e) || (e.ListaID != "" && r.ListaID.Scan(e.ListaID) != nil) ||
+		(e.Prioridade != "" && !prioridades[e.Prioridade]) {
+		return r, equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: confira prioridade e lista."), false
+	}
+	r.Descricao, r.Prioridade = strings.TrimSpace(e.Descricao), e.Prioridade
+	r.Prazo, r.PrazoComHora = prazoDito(e.Prazo)
+	p, err := v.responsavel(ctx, e.Responsavel)
+	if err != nil {
+		return r, equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a equipe agora."), false
+	}
+	r.ResponsavelID = p.ID
+	if falta := faltando(r); len(falta) > 0 {
+		v.proposta = &equipe.PropostaNova{Rascunho: r, Faltando: falta}
+		return r, equipe.Devolver(ctx, ch.Nome, t, map[string]any{"proposta": true, "faltando": falta}, nil, ""), false
+	}
+	return r, ia.Resultado{}, true
 }
 
 var prioridades = map[string]bool{"baixa": true, "media": true, "alta": true, "urgente": true}
@@ -95,27 +106,16 @@ func prazoDito(s string) (*time.Time, bool) {
 }
 
 // responsavel acha a pessoa ativa do tenant pelo nome inteiro ou por um dos nomes; nenhuma ou mais de uma = falta.
-func (v *vez) responsavel(ctx context.Context, nome string) (pgtype.UUID, error) {
-	nome = strings.ToLower(strings.TrimSpace(nome))
-	if nome == "" {
-		return pgtype.UUID{}, nil
+func (v *vez) responsavel(ctx context.Context, nome string) (usuario.Pessoa, error) {
+	if strings.TrimSpace(nome) == "" {
+		return usuario.Pessoa{}, nil
 	}
 	ps, err := v.c.equipe(ctx, v.p.Quem.TenantID)
 	if err != nil {
-		return pgtype.UUID{}, err
+		return usuario.Pessoa{}, err
 	}
-	var achado pgtype.UUID
-	achados := 0
-	for _, p := range ps {
-		completo := strings.ToLower(strings.TrimSpace(p.Nome))
-		if completo == nome || slices.Contains(strings.Fields(completo), nome) {
-			achado, achados = p.ID, achados+1
-		}
-	}
-	if achados != 1 {
-		return pgtype.UUID{}, nil
-	}
-	return achado, nil
+	p, _ := pessoaDaEquipe(ps, v.p.Quem.UsuarioID, nome)
+	return p, nil
 }
 
 func tituloDe(err error) string {

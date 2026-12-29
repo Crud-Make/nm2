@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agenda"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
@@ -60,7 +61,7 @@ func (v *vez) proporMarcar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		for i, c := range cs {
 			nomes[i] = c.Nome
 		}
-		return equipe.Recusar(ctx, ch.Nome, t, umSo(nomes, "cliente com esse nome"))
+		return equipe.Recusar(ctx, ch.Nome, t, umSo(nomes, "cliente com esse nome entre os contatos com conversa", agenda.MaxConversasDoCliente))
 	}
 	chave, err := novaChave()
 	d := dadosMarcar{ConversaID: cs[0].ConversaID, Cliente: cs[0].Nome, Inicio: inicio, Chave: chave}
@@ -74,29 +75,22 @@ func (v *vez) proporDesmarcar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return equipe.Recusar(ctx, ch.Nome, t, "Já propus uma ação nesta resposta; responda à pessoa.")
 	}
 	var e struct{ Cliente string }
-	nome := ""
-	if json.Unmarshal(ch.Entrada, &e) == nil {
-		nome = strings.ToLower(strings.TrimSpace(e.Cliente))
-	}
-	if nome == "" {
+	if json.Unmarshal(ch.Entrada, &e) != nil || strings.TrimSpace(e.Cliente) == "" {
 		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: cliente.")
 	}
-	rs, err := v.a.agenda.ReunioesDoPeriodo(ctx, t, v.p.Agora, v.p.Agora.Add(horizonteDesmarcar))
+	rs, err := v.a.agenda.ReunioesDoCliente(ctx, t, strings.TrimSpace(e.Cliente), v.p.Agora, v.p.Agora.Add(horizonteDesmarcar))
 	if err != nil {
 		return equipe.Devolver(ctx, ch.Nome, t, nil, err, "Não consegui ler a agenda agora.")
 	}
-	var achadas []dadosDesmarcar
-	var opcoes []string
-	for _, r := range rs {
-		if strings.Contains(strings.ToLower(r.Cliente), nome) {
-			achadas = append(achadas, dadosDesmarcar{ReuniaoID: r.ID, Cliente: r.Cliente, Inicio: r.Inicio})
-			opcoes = append(opcoes, r.Cliente+" em "+quando(r.Inicio))
+	if len(rs) != 1 {
+		opcoes := make([]string, len(rs))
+		for i, r := range rs {
+			opcoes[i] = r.Cliente + " em " + quando(r.Inicio)
 		}
+		return equipe.Recusar(ctx, ch.Nome, t, umSo(opcoes,
+			"reunião com esse cliente nos próximos 12 meses, fora atendimento marcado pelo link", agenda.MaxReunioesDoPeriodo))
 	}
-	if len(achadas) != 1 {
-		return equipe.Recusar(ctx, ch.Nome, t, umSo(opcoes, "reunião marcada com esse cliente"))
-	}
-	d := achadas[0]
+	d := dadosDesmarcar{ReuniaoID: rs[0].ID, Cliente: rs[0].Cliente, Inicio: rs[0].Inicio}
 	return v.guardar(ctx, ch.Nome, TipoDesmarcar, fmt.Sprintf("Desmarcar a reunião com %s de %s.", d.Cliente, quando(d.Inicio)), d, nil)
 }
 
@@ -114,12 +108,17 @@ func (v *vez) guardar(ctx context.Context, ferramenta, tipo, resumo string, dado
 	return equipe.Devolver(ctx, ferramenta, t, map[string]any{"proposta": true, "resumo": resumo}, nil, "")
 }
 
-// umSo diz ao modelo que não achou ou que há mais de um, para ele perguntar qual; nunca escolhe.
-func umSo(opcoes []string, oque string) string {
+// umSo diz ao modelo que não achou ou que há mais de um, para ele perguntar qual; nunca escolhe. Lista do tamanho do corte
+// pode ter deixado outros de fora.
+func umSo(opcoes []string, oque string, corte int) string {
 	if len(opcoes) == 0 {
 		return "Não achei " + oque + "."
 	}
-	return "Há mais de um(a) " + oque + ": " + strings.Join(opcoes, "; ") + ". Pergunte qual."
+	outros := ""
+	if len(opcoes) == corte {
+		outros = " Pode haver outros além desses."
+	}
+	return "Há mais de um(a) " + oque + ": " + strings.Join(opcoes, "; ") + "." + outros + " Pergunte qual."
 }
 
 // novaChave é a chave de idempotência da marcação (uuid v4).

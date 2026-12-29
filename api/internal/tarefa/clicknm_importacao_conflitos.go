@@ -52,7 +52,7 @@ func (im Importacoes) conflitosHTTP(w http.ResponseWriter, r *http.Request) {
 			Titulo: l.Titulo, ApagadaNoNM: l.Apagada, Campos: l.Campos, URL: urlTarefaClickUp + url.PathEscape(l.IDExterno),
 			DetectadoEm: l.DetectadoEm.Time})
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": itens, "total": total})
+	Responder(w, http.StatusOK, map[string]any{"itens": itens, "total": total})
 }
 
 // resolverConflitoHTTP fecha o conflito sem tocar na tarefa (204, repetir também).

@@ -81,7 +81,7 @@ func (e *execucao) importarConversa(ctx context.Context, l *loteTarefas, t click
 		return err
 	})
 	if err != nil {
-		removerArquivos(ctx, e.arquivos, e.tenant, midias)
+		RemoverArquivos(ctx, e.arquivos, e.tenant, midias)
 	}
 	return err
 }

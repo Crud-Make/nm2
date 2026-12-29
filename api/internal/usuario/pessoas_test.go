@@ -2,6 +2,7 @@ package usuario
 
 import (
 	"errors"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -15,15 +16,15 @@ func TestIdentidade_PapelETenant(t *testing.T) {
 	pool := testebanco.Pool(t)
 	var tenant, outro, id pgtype.UUID
 	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('A'), ('B') RETURNING id),
-		u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
-			SELECT min(id::text)::uuid, uuidv7()::text || '@teste.local', 'Ana', 'gestor', 'x' FROM t RETURNING id, tenant_id)
+		u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash, areas)
+			SELECT min(id::text)::uuid, uuidv7()::text || '@teste.local', 'Ana', 'gestor', 'x', '{juridico}' FROM t RETURNING id, tenant_id)
 		SELECT u.tenant_id, (SELECT max(id::text)::uuid FROM t), u.id FROM u`).Scan(&tenant, &outro, &id)
 	if err != nil {
 		t.Fatal(err)
 	}
 	m := New(pool)
 	q, err := m.Identidade(t.Context(), tenant, id)
-	if err != nil || q.Papel != sessao.Gestor || q.UsuarioID != id || q.TenantID != tenant {
+	if err != nil || q.Papel != sessao.Gestor || q.UsuarioID != id || q.TenantID != tenant || !slices.Equal(q.Areas, []string{"juridico"}) {
 		t.Errorf("identidade = %+v, %v", q, err)
 	}
 	if _, err := m.Identidade(t.Context(), outro, id); !errors.Is(err, ErrForaDaEquipe) {

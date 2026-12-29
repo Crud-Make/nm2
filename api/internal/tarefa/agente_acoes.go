@@ -62,7 +62,7 @@ func SubirPrioridade(ctx context.Context, tx pgx.Tx, tenant, id pgtype.UUID, pri
 	if n == 0 {
 		return false, nil
 	}
-	return true, registrarEscrita(ctx, tx, identidadeDoAgente(tenant), antes)
+	return true, registrarEscrita(ctx, tx, IdentidadeDoAgente(tenant), antes)
 }
 
 // AbertaDoAgente diz se há tarefa de agente ainda aberta cuja chave começa pelo prefixo (item 13).

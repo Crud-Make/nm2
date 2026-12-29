@@ -26,8 +26,8 @@ func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 		Completa      bool    `json:"completa"`
 		IndexarNoCaco *bool   `json:"indexarNoCaco"`
 	}
-	if err := lerCorpo(r, &c); (err != nil && !errors.Is(err, io.EOF)) || !tokenOpcionalValido(c.Token) {
-		recusarCorpo(w, err)
+	if err := LerCorpo(r, &c); (err != nil && !errors.Is(err, io.EOF)) || !tokenOpcionalValido(c.Token) {
+		RecusarCorpo(w, err)
 		return
 	}
 	quem, _ := sessao.Ler(r.Context())
@@ -36,7 +36,7 @@ func (im Importacoes) retomarHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "retomar importação", err)
 		return
 	}
-	responder(w, http.StatusAccepted, imp)
+	Responder(w, http.StatusAccepted, imp)
 }
 
 func (im Importacoes) retomar(ctx context.Context, tenant, id pgtype.UUID, token *string, completa bool, indexar *bool) (Importacao, error) {

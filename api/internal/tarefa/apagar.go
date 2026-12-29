@@ -16,7 +16,7 @@ import (
 // Desfazer) não vê nenhum.
 func Apagar(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	n, err := db.New(b).ApagarTarefa(ctx, db.ApagarTarefaParams{TenantID: quem.TenantID, ID: id,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("apagar tarefa: %w", err)
 	}

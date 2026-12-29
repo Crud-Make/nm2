@@ -11,7 +11,7 @@ function tipoDoArquivo(arquivo: File, voz: boolean): string {
 }
 
 // o title do Problem Details diz o que houve (409, 422); sem resposta da API, o balão só diz "Não enviada"
-function motivo(erro: Error | null): string | undefined {
+export function motivo(erro: Error | null): string | undefined {
   return erro instanceof ErroDaApi ? erro.titulo : undefined;
 }
 
@@ -61,8 +61,7 @@ export function enviosReenviaveis(envios: EnvioNaTela[]): Map<string, Envio> {
   const mapa = new Map<string, Envio>();
   for (const item of envios) {
     if (item.status === "error") mapa.set(item.envio.chave, item.envio);
-    if (item.resposta?.status === "falhou")
-      mapa.set(item.resposta.id, item.envio);
+    if (item.resposta?.status === "falhou") mapa.set(item.resposta.id, item.envio);
   }
   return mapa;
 }

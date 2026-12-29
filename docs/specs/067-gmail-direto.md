@@ -6,6 +6,8 @@
 ## Definição do dono
 
 - **Quem usa:** o admin do escritório, em Conexões; o resto é automático.
+- **Caco:** lista e abre os e-mails da caixa só para quem administra, o mesmo acesso da tela; aos outros responde que não
+  têm acesso, sem abrir a caixa nem chamar o modelo.
 - **Por quê:** hoje o Gmail só entra encaminhando para o Outlook; o escritório quer ligar a conta Google direto.
 - **A ideia:** o mesmo fluxo da spec 004 (Outlook): e-mail novo de tribunal → a IA acha o número do processo → grava a movimentação → follow-up.
 

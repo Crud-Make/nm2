@@ -32,12 +32,12 @@ func (v *vez) proporConcluir(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	if !v.p.Quem.Papel.Alcanca(papelDaEscrita) {
 		return equipe.Recusar(ctx, ch.Nome, t, semPermissao)
 	}
-	if v.acao != nil {
+	if v.acao != nil || equipe.JaPropos(ctx) {
 		return equipe.Recusar(ctx, ch.Nome, t, "Já há uma proposta nesta resposta; a próxima vem depois da confirmação.")
 	}
 	var e struct{ Processo, PrazoID string }
 	if !ler(ch.Entrada, &e) {
-		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: processo é o número ou a parte contrária.")
+		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: processo é o número, o nome do cliente ou a parte contrária.")
 	}
 	f, recusa, err := v.resolver(ctx, e.Processo)
 	if err != nil {
@@ -56,6 +56,7 @@ func (v *vez) proporConcluir(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	v.acao = &equipe.Acao{Tipo: AcaoConcluirPrazo, Dados: dados,
 		Resumo: fmt.Sprintf("Marcar como cumprido o prazo de %s do processo %s.", data(p.DataLimite), processo.FormatarCNJ(f.NumeroCNJ))}
+	equipe.Propor(ctx, v.acao)
 	return equipe.Devolver(ctx, ch.Nome, t, map[string]string{"proposta": v.acao.Resumo + " A pessoa confirma no cartão."}, nil, "")
 }
 
@@ -83,6 +84,8 @@ func (e *Equipe) ExecutarAcao(ctx context.Context, quem sessao.Identidade, ac eq
 		return e.executarConcluir(ctx, quem, ac)
 	case AcaoAnexarCalculo:
 		return e.executarAnexar(ctx, quem, ac)
+	case AcaoRelatorio:
+		return e.executarRelatorio(ctx, quem, ac)
 	}
 	return "", fmt.Errorf("processos: ação desconhecida %q", ac.Tipo)
 }

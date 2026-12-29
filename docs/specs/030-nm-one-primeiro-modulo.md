@@ -2,7 +2,7 @@
 
 - **Status:** aprovada pelo Thiago em 29/10/2026 (aceitas as propostas padrão das perguntas abaixo).
 - **Base:** decisão 015 (aprovada em 29/10/2026), decisão 005 (front), decisão 001 (comunicação), decisão 003 (dados).
-- **Raspagem:** `docs/produto/raspagem/INDICE.md` (PR #145) e o inventário de `/whatsapp` e `/settings` gerado por `scripts/raspa-nm-one.py` sobre o NM ONE `5fc32e5`.
+- **Raspagem:** `docs/produto/raspagem/INDICE.md` (PR #145) e o inventário de `/whatsapp` e `/settings` gerado sobre o NM ONE `5fc32e5`.
 
 ## Definição do dono
 

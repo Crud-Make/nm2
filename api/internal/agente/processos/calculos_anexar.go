@@ -34,11 +34,11 @@ type dadosAnexar struct {
 // anexado antes de a pessoa confirmar.
 func (v *vez) proporAnexar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	t := v.p.Quem.TenantID
-	if v.acao != nil {
+	if v.acao != nil || equipe.JaPropos(ctx) {
 		return equipe.Recusar(ctx, ch.Nome, t, "Já há uma proposta nesta resposta; a próxima vem depois da confirmação.")
 	}
 	var e struct{ CalculoID, Formato string }
-	d := dadosAnexar{Chave: novaChave()}
+	d := dadosAnexar{Chave: NovaChave()}
 	if !ler(ch.Entrada, &e) || d.CalculoID.Scan(e.CalculoID) != nil || nomesDeFormato[e.Formato] == "" {
 		return equipe.Recusar(ctx, ch.Nome, t, "Entrada inválida: calculoId do cálculo e formato pdf, docx ou xlsx.")
 	}
@@ -56,6 +56,7 @@ func (v *vez) proporAnexar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	v.acao = &equipe.Acao{Tipo: AcaoAnexarCalculo, Dados: dados,
 		Resumo: fmt.Sprintf("Anexar o cálculo %q em %s à pasta do cliente, no processo do cálculo.", c.Resultado.Titulo, nomesDeFormato[d.Formato])}
+	equipe.Propor(ctx, v.acao)
 	return equipe.Devolver(ctx, ch.Nome, t, map[string]string{"proposta": v.acao.Resumo + " A pessoa confirma no cartão."}, nil, "")
 }
 
@@ -78,8 +79,8 @@ func (e *Equipe) executarAnexar(ctx context.Context, quem sessao.Identidade, ac 
 	return fmt.Sprintf("Anexei %q à pasta do cliente.", a.Nome), nil
 }
 
-// novaChave é um UUID v4: crypto/rand.Read não falha (Go 1.24+).
-func novaChave() pgtype.UUID {
+// NovaChave é um UUID v4: crypto/rand.Read não falha (Go 1.24+).
+func NovaChave() pgtype.UUID {
 	u := pgtype.UUID{Valid: true}
 	_, _ = rand.Read(u.Bytes[:])
 	u.Bytes[6] = u.Bytes[6]&0x0f | 0x40

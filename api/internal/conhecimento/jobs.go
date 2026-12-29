@@ -17,6 +17,7 @@ const (
 	tentativasIndexar = 8
 	esperaSemChave    = time.Hour
 	prazoIndexar      = 10 * time.Minute
+	prazoGravarFalha  = 5 * time.Second
 )
 
 // IndexarArgs é o job de indexação, único por fonte enquanto está na fila.
@@ -28,9 +29,12 @@ type IndexarArgs struct {
 // Kind identifica o job no River; mudar o nome órfã os jobs já na fila.
 func (IndexarArgs) Kind() string { return "conhecimento.indexar" }
 
+// FilaIndexar é a fila da indexação: uma pasta inteira do Drive entrando não toma as vagas que atendem o WhatsApp.
+const FilaIndexar = "indexacao"
+
 // InsertOpts deixa um job por fonte na fila; o já concluído não barra a edição seguinte.
 func (IndexarArgs) InsertOpts() river.InsertOpts {
-	return river.InsertOpts{MaxAttempts: tentativasIndexar, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: unicoNaFila}}
+	return river.InsertOpts{Queue: FilaIndexar, MaxAttempts: tentativasIndexar, UniqueOpts: river.UniqueOpts{ByArgs: true, ByState: unicoNaFila}}
 }
 
 var unicoNaFila = []rivertype.JobState{rivertype.JobStateAvailable, rivertype.JobStatePending,
@@ -63,6 +67,9 @@ func (w *Indexador) Work(ctx context.Context, job *river.Job[IndexarArgs]) error
 		return river.JobSnooze(0)
 	}
 	if err != nil && job.Attempt >= job.MaxAttempts {
+		// Prazo próprio: com o do job já vencido, a fonte ficaria "indexando" para sempre.
+		ctx, cancelar := context.WithTimeout(context.WithoutCancel(ctx), prazoGravarFalha)
+		defer cancelar()
 		return w.servico.marcar(ctx, tenant, fonte, estadoFalhou, "Não deu para indexar agora. Use Reindexar para tentar de novo.")
 	}
 	return err

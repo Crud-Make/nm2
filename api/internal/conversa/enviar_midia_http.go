@@ -29,6 +29,7 @@ func (m *Modulo) enviarMidia(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	defer pronta.Arquivo.Fechar() // o que virou mídia já tem nome definitivo; o resto some
 	p.Midia = &pronta
 	m.responderEnvio(w, r, p)
 }
@@ -52,7 +53,7 @@ func (m *Modulo) lerArquivo(w http.ResponseWriter, r *http.Request, canal string
 	defer arquivo.Close() //nolint:errcheck // só leitura
 	p.Legenda, p.Voz = r.FormValue("legenda"), r.FormValue("voz") == "true"
 	p.ConfirmarBloqueado = r.FormValue("confirmarBloqueado") == "true"
-	pronta, err := m.midias.Preparar(r.Context(), canal, arquivo, cab.Filename, p.Voz)
+	pronta, err := m.midias.Preparar(r.Context(), p.TenantID, canal, arquivo, cab.Filename, p.Voz)
 	if recusa, ok := errors.AsType[*midia.RecusadaError](err); ok {
 		recusar(w, "Arquivo não aceito", recusa.Motivo)
 		return midia.Pronta{}, false

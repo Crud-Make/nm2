@@ -5,6 +5,21 @@ ON CONFLICT (tenant_id, canal, id_externo)
     DO UPDATE SET nome = CASE WHEN EXCLUDED.nome <> '' THEN EXCLUDED.nome ELSE contatos.nome END
 RETURNING id;
 
+-- name: TravarNumero :exec
+-- Um por vez no mesmo celular, até o fim da transação: o UNIQUE não vê que com e sem o 9 é a mesma pessoa.
+SELECT pg_advisory_xact_lock(hashtextextended('contato:' || sqlc.arg(tenant_id)::uuid::text || ':' || sqlc.arg(numero)::text, 0));
+
+-- name: GarantirPelaOutraForma :one
+-- Spec 011, item 4a: o contato guardado com a outra forma do celular. Sem linha: não há, ou a forma exata também existe
+-- e vale ela.
+UPDATE contatos c
+SET id_externo = CASE WHEN sqlc.arg(da_meta)::bool THEN sqlc.arg(id_externo)::text ELSE c.id_externo END,
+    nome = CASE WHEN sqlc.arg(nome)::text <> '' THEN sqlc.arg(nome)::text ELSE c.nome END
+WHERE c.tenant_id = sqlc.arg(tenant_id) AND c.canal = 'whatsapp' AND c.id_externo = sqlc.arg(outra_forma)::text
+  AND NOT EXISTS (SELECT 1 FROM contatos e
+                  WHERE e.tenant_id = c.tenant_id AND e.canal = c.canal AND e.id_externo = sqlc.arg(id_externo)::text)
+RETURNING c.id;
+
 -- name: BuscarContatos :many
 -- Spec 060: nome sem acento e sem caixa (nome_normalizado, 0060) contém o texto, com % e _ já escapados pelo chamador,
 -- ou o número de um contato WhatsApp contém uma das variantes de dígitos (nula: só pelo nome).
@@ -126,3 +141,10 @@ LIMIT 2;
 -- Spec 039-A, item 3: contatos criados no período [inicio, fim), WhatsApp e Instagram.
 SELECT count(*)::bigint FROM contatos
 WHERE tenant_id = sqlc.arg(tenant_id) AND criado_em >= sqlc.arg(inicio)::timestamptz AND criado_em < sqlc.arg(fim)::timestamptz;
+
+-- name: NomesComPalavra :many
+-- Spec 107, item 2: os nomes (contato e lead) que dividem alguma palavra, sem acento e em minúscula, com o tema que
+-- quer sair para a internet.
+SELECT DISTINCT nome FROM contatos
+WHERE tenant_id = sqlc.arg(tenant_id) AND nome <> ''
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && sqlc.arg(palavras)::text[];
