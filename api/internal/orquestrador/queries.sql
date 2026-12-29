@@ -41,15 +41,27 @@ SET status = 'aceita', tarefa_id = @tarefa_id, rascunho = @rascunho, faltando = 
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
 RETURNING *;
 
+-- name: ComecarAcaoInterna :one
+-- Spec 063: marca o começo antes de a ação rodar; pgx.ErrNoRows = já começou, não executa de novo.
+UPDATE propostas_agente_interno SET executando_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta' AND executando_em IS NULL
+RETURNING *;
+
+-- name: LiberarAcaoInterna :exec
+-- A ação deu erro: o cartão volta a poder ser aceito ou recusado.
+UPDATE propostas_agente_interno SET executando_em = NULL
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta';
+
 -- name: AceitarAcaoInterna :one
--- Spec 063: a ação executada na mesma transação; rascunho e tarefa ficam como estão.
+-- Spec 063: a ação já executada; rascunho e tarefa ficam como estão.
 UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
 WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
 RETURNING *;
 
 -- name: RecusarPropostaInterna :one
+-- Com executando_em a ação pode já ter acontecido: não dá mais para recusar.
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
-WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta'
+WHERE tenant_id = @tenant_id AND id = @id AND usuario_id = @usuario_id AND status = 'aberta' AND executando_em IS NULL
 RETURNING *;
 
 -- name: ExpirarPropostasInternas :execrows

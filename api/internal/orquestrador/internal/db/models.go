@@ -62,4 +62,5 @@ type PropostasAgenteInterno struct {
 	Tipo         string
 	Resumo       string
 	HashConteudo pgtype.Text
+	ExecutandoEm pgtype.Timestamptz
 }

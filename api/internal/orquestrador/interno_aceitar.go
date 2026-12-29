@@ -39,8 +39,8 @@ type aceito struct {
 	texto  string
 }
 
-// AceitarProposta cria a tarefa ou executa a ação com a identidade de quem clicou (permissão conferida de novo) e
-// marca a proposta aceita na mesma transação; repetir devolve o mesmo sem executar de novo.
+// AceitarProposta cria a tarefa, na transação do aceite, ou executa a ação, fora dela e com o começo já gravado, com a
+// identidade de quem clicou (permissão conferida de novo); repetir devolve o mesmo sem executar de novo.
 func (n Cartoes) AceitarProposta(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, c Complemento) (Aceite, error) {
 	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, quem.TenantID); err != nil {
 		return Aceite{}, err
@@ -53,6 +53,9 @@ func (n Cartoes) AceitarProposta(ctx context.Context, quem sessao.Identidade, id
 		a, err = n.aceitarNa(ctx, tx, quem, id, c)
 		return err
 	})
+	if err == nil && a.p.Status == internaAberta { // ação com o começo gravado
+		a, err = n.executarComecada(ctx, quem, a.p)
+	}
 	if err != nil {
 		return Aceite{}, err
 	}
@@ -88,7 +91,7 @@ func (n Cartoes) aceitarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidad
 	case p.Status != internaAberta, time.Since(p.CriadaEm.Time) > validadeProposta: // vencida antes da varredura diária
 		return aceito{}, ErrPropostaFechada
 	case p.Tipo != tipoTarefa:
-		return n.executarNa(ctx, tx, quem, p)
+		return comecarNa(ctx, tx, p)
 	}
 	return n.criarTarefaNa(ctx, tx, quem, p, c)
 }
