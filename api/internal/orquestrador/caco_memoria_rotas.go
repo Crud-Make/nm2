@@ -77,6 +77,10 @@ func (n *Memorias) editarMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 		sessao.Problema(w, http.StatusBadRequest, tituloMemoriaPrivada)
 		return
 	}
+	if errors.Is(err, errSoADirecao) {
+		sessao.Problema(w, http.StatusForbidden, tituloSoADirecao)
+		return
+	}
 	responderInterna(w, r, m, err)
 }
 
@@ -90,6 +94,10 @@ func (n *Memorias) esquecerMemoriaHTTP(w http.ResponseWriter, r *http.Request) {
 	err := n.EsquecerMemoria(r.Context(), quem, id)
 	if errors.Is(err, ErrNaoEncontrada) {
 		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		return
+	}
+	if errors.Is(err, errSoADirecao) {
+		sessao.Problema(w, http.StatusForbidden, tituloSoADirecao)
 		return
 	}
 	if err != nil {

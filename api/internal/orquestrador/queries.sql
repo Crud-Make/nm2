@@ -267,6 +267,20 @@ FROM ultimas u
 LEFT JOIN pedidos_agente_interno p ON p.tenant_id = @tenant_id AND p.mensagem_id = u.id
 WHERE NOT u.do_agente;
 
+-- name: FontesLidasNaTroca :many
+-- As fontes da base que a pessoa recebeu desde a primeira das últimas @limite mensagens da conversa até @ate. A consulta não
+-- guarda o pedido: outra conversa dela no mesmo intervalo também conta, para o lado seguro.
+SELECT DISTINCT unnest(c.fontes)::text AS fonte
+FROM consultas_agente_interno c
+WHERE c.tenant_id = @tenant_id AND c.usuario_id = @usuario_id AND c.criada_em >= (
+    SELECT min(u.criada_em) FROM (
+        SELECT m.criada_em FROM chat_mensagens m
+        WHERE m.tenant_id = @tenant_id AND m.conversa_id = @conversa_id
+          AND (m.criada_em, m.id) <= (SELECT a.criada_em, a.id FROM chat_mensagens a
+                                      WHERE a.tenant_id = @tenant_id AND a.conversa_id = @conversa_id AND a.id = @ate)
+        ORDER BY m.criada_em DESC, m.id DESC
+        LIMIT @limite) u);
+
 -- name: TravarPesquisasWebCaco :exec
 -- Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o
 -- outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
