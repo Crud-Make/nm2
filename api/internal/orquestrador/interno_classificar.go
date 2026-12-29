@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/agente/leis"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
@@ -96,6 +97,18 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, regis
 		}
 	}
 	return e, resp.Uso, nil
+}
+
+// areaDe troca o domínio do classificador pelo que vai responder: a conversa livre que cita lei responde pelo texto oficial
+// (spec 080), e o domínio sem agente ligado cai na conversa livre.
+func (n *Interno) areaDe(dominio string, conversa []ia.Mensagem) string {
+	if dominio == dominioNenhum && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
+		dominio = dominioLeis
+	}
+	if dominio != dominioCoord && n.agente(dominio) == nil {
+		return dominioNenhum
+	}
+	return dominio
 }
 
 // ComConsultaEstruturada liga a chave da consulta estruturada (spec 094, cenário 33); sem ela, desligada.

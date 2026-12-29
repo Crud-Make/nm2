@@ -13,6 +13,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 )
 
 // Recuperação do job e casos de borda da spec 057-A (revisão).
@@ -162,6 +163,40 @@ func TestInterno_PropostaComErroDoModeloViraCartao(t *testing.T) {
 	a.perguntar(t, e)
 	if got := a.respostas(t, e); !slices.Equal(got, []string{textoPropos}) || !a.propostaDaConversa(t, e).Valid {
 		t.Fatalf("respostas = %q", got)
+	}
+}
+
+// acervoAntecipado começa a busca antes do classificador, como o agente do acervo de verdade.
+type acervoAntecipado struct{ agenteFalso }
+
+func (f *acervoAntecipado) Antecipar(context.Context, sessao.Identidade, pgtype.UUID, string) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	return func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+		return equipe.Resposta{Texto: "da busca antecipada"}, nil
+	}
+}
+
+func TestInterno_AcervoRespondeComABuscaAntecipada(t *testing.T) {
+	for dominio, quer := range map[string]string{dominioAcervo: "da busca antecipada", dominioTarefas: "da área"} {
+		a := novoInterno(t, classificou(dominio, 0.9))
+		e := a.equipe(t)
+		acervo := &acervoAntecipado{}
+		a.n.agentes.Acervo, a.tarefas.resposta = acervo, equipe.Resposta{Texto: "da área"}
+		a.perguntar(t, e)
+		if got := a.respostas(t, e); !slices.Equal(got, []string{quer}) || acervo.chamadas() != 0 {
+			t.Errorf("%s: respostas = %q, buscas repetidas = %d", dominio, got, acervo.chamadas())
+		}
+	}
+}
+
+func TestInterno_SemIdentidadeFalhaSemChamarOModelo(t *testing.T) {
+	a := novoInterno(t, classificou("tarefas", 0.9))
+	e := a.equipe(t)
+	a.n.pessoas.Identidade = func(context.Context, pgtype.UUID, pgtype.UUID) (sessao.Identidade, error) {
+		return sessao.Identidade{}, errors.New("fora")
+	}
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); !slices.Equal(got, []string{textoFalhou}) || len(a.modelo.Pedidos()) != 0 {
+		t.Fatalf("respostas = %q, chamadas ao modelo = %d", got, len(a.modelo.Pedidos()))
 	}
 }
 

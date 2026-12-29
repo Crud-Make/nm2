@@ -8,6 +8,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
@@ -122,4 +124,34 @@ func blocoDaBase(ctx context.Context, ts []acervo.Trecho) string {
 	}
 	equipe.Registrar(ctx, acervo.ConsultarAcervo.Nome, usados, nil)
 	return b.String()
+}
+
+// acervoVazio é o bloco que diz a quem responde pela internet o que houve com a base: consultada sem achar nada ou fora
+// do ar; vazio quando o acervo respondeu.
+func acervoVazio(s saida, dominio string) string {
+	switch {
+	case dominio != dominioAcervo || s.resultado != resultadoRespondeu:
+		return ""
+	case strings.HasPrefix(s.texto, acervo.SemAcervo):
+		return tituloDaBase + "A base do escritório foi consultada e não trouxe nada para a pergunta; diga isso."
+	case s.texto == acervo.SemBusca:
+		return blocoBaseFalhou
+	}
+	return ""
+}
+
+// antecipador é o agente do acervo que começa a busca antes de saber o domínio.
+type antecipador interface {
+	Antecipar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, pergunta string) func(context.Context, equipe.Pedido) (equipe.Resposta, error)
+}
+
+// anteciparAcervo roda a busca do acervo em paralelo com o classificador (a busca é barata, o modelo não);
+// nil quando o acervo não antecipa ou a conversa está vazia. A busca espera reformular, que se chama uma vez (spec 104).
+func (n *Interno) anteciparAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, conversa []ia.Mensagem) (responder func(context.Context, equipe.Pedido) (equipe.Resposta, error), reformular func(completa string, buscas []string)) {
+	ctx, r := conhecimento.ComReformulacao(ctx, len(conversa) > 1)
+	a, ok := n.agentes.Acervo.(antecipador)
+	if !ok || len(conversa) == 0 {
+		return nil, r.Entregar
+	}
+	return a.Antecipar(ctx, quem, cliente, conversa[len(conversa)-1].Texto), r.Entregar
 }
