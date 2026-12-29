@@ -13,7 +13,7 @@ import (
 
 const (
 	confiancaMinimaInterna = 0.6  // abaixo, o pedido fica fora do escopo
-	tetoDoClassificador    = 1024 // só o JSON (as buscas somam uns 150): a folga do raciocínio quem soma é o ia (decisão 038)
+	tetoDoClassificador    = 1024 // só o JSON (as buscas e o tema somam uns 200): a folga do raciocínio quem soma é o ia (decisão 038)
 )
 
 // linhasDoAcervo é a parte do prompt que muda com a consulta estruturada (spec 094).
@@ -42,7 +42,13 @@ Em "buscas" ponha até 2 textos curtos, de até 200 caracteres cada, para procur
 - Os outros dizem a mesma pergunta com os termos que um documento do escritório usaria: sinônimo, termo técnico no lugar do popular ou o contrário, sigla por extenso.
 - Não acrescente nome, número, valor nem fato que não esteja na conversa. Nome próprio, número de processo e ID vão como a pessoa escreveu.
 - Saudação, conversa solta ou ordem que não depende de material: "buscas" vazio.
-Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>, "continua": <true|false>, "buscas": ["<texto>"]}.`
+Em "internet" ponha o tema para pesquisar na internet, ou "" quando não precisa:
+- Precisa quando a pessoa pede para pesquisar, ou quando a resposta depende de informação pública que muda ou que o escritório não teria: lei, súmula ou julgado recente, valor oficial do ano, notícia, tabela, regra ou canal de órgão público.
+- Não precisa quando o assunto é só do escritório (cliente, tarefa, prazo, agenda, valor cobrado, procedimento, pessoa da equipe), em conversa solta, em ordem para fazer algo no sistema ou em explicação geral que não muda.
+- Pergunta com as duas partes: só a parte pública, escrita por inteiro, com o assunto que veio antes na conversa.
+- O tema tem até 200 caracteres e nunca leva nome de cliente, contato, parte ou pessoa da equipe, documento, número de processo, telefone, e-mail, endereço, ID, link nem valor de um caso. Sem isso não sobra assunto público: "".
+"juridico" é true quando o tema é lei, súmula, julgado, entendimento de tribunal ou prazo legal; no resto, false.
+Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>, "continua": <true|false>, "buscas": ["<texto>"], "juridico": <true|false>, "internet": "<tema ou vazio>"}.`
 
 // instrucoesComRegistros é o prompt com a consulta estruturada ligada: o acervo fica com o conteúdo e registros conta.
 var instrucoesComRegistros = strings.NewReplacer(linhasDoAcervo, `- acervo: conteúdo e significado do que está no ClickUp (o sistema antigo, diferente do ClickNM): o que diz uma tarefa, Espaço, lista ou comentário, o que foi feito num caso; uma tarefa específica pelo ID; histórico de um caso ou cliente pelo nome (o que foi feito, quem fez); quem cuida de quê, rotinas e procedimentos internos, Docs e documentos do escritório; e-mails antigos já guardados na memória; e o Google Drive do escritório (link de pasta do Drive, pedido para importar ou inventariar uma pasta do Drive, "o drive conectado", arquivos e pastas do Drive).

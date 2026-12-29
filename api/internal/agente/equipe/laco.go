@@ -70,6 +70,9 @@ func passo(ctx context.Context, fs []ia.Ferramenta, cs []ia.Chamada, chamar func
 			entradaFim = append([]byte{}, c.Entrada...) // nunca nil: entrada vazia também encerra
 		case !barrada:
 			r = chamar(ctx, c)
+			if pt := DoPortao(ctx); pt != nil && !r.Erro {
+				pt.Lidos = append(pt.Lidos, r.Conteudo)
+			}
 		}
 		resultados[i] = r
 		resultados[i].ChamadaID = c.ID

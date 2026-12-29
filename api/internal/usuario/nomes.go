@@ -29,3 +29,12 @@ func NomesDeUsuarios(ctx context.Context, b db.DBTX, tenantID pgtype.UUID, ids [
 	}
 	return nomes, nil
 }
+
+// NomesDeUsuariosComPalavra devolve os nomes da equipe do tenant que têm alguma das palavras (sem acento, em minúscula).
+func NomesDeUsuariosComPalavra(ctx context.Context, b db.DBTX, tenantID pgtype.UUID, palavras []string) ([]string, error) {
+	nomes, err := db.New(b).NomesDeUsuariosComPalavra(ctx, db.NomesDeUsuariosComPalavraParams{TenantID: tenantID, Palavras: palavras})
+	if err != nil {
+		return nil, fmt.Errorf("nomes de usuários pela palavra: %w", err)
+	}
+	return nomes, nil
+}

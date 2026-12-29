@@ -34,9 +34,9 @@ func (n *Interno) Memorizar(ctx context.Context, r eventos.Recebido) error {
 	if suspenso, err := agente.CacoSuspenso(ctx, n.pool, r.TenantID); err != nil || suspenso {
 		return err
 	}
-	falas, err := chat.Historico(ctx, n.pool, r.TenantID, conversa, resposta, falasDaMemoria)
+	falas, err := falasParaMemoria(ctx, n.pool, r.TenantID, conversa, resposta)
 	if err != nil {
-		return fmt.Errorf("histórico para a memória: %w", err)
+		return err
 	}
 	quem, err := n.pessoas.Identidade(ctx, r.TenantID, usuario) // o papel decide que memórias a pessoa vê
 	if err != nil {

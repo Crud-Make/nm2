@@ -420,6 +420,39 @@ func (q *Queries) ListarContatos(ctx context.Context, arg ListarContatosParams) 
 	return items, nil
 }
 
+const nomesComPalavra = `-- name: NomesComPalavra :many
+SELECT DISTINCT nome FROM contatos
+WHERE tenant_id = $1 AND nome <> ''
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && $2::text[]
+`
+
+type NomesComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: os nomes (contato e lead) que dividem alguma palavra, sem acento e em minúscula, com o tema que
+// quer sair para a internet.
+func (q *Queries) NomesComPalavra(ctx context.Context, arg NomesComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nomesComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nome string
+		if err := rows.Scan(&nome); err != nil {
+			return nil, err
+		}
+		items = append(items, nome)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const nomesPorIds = `-- name: NomesPorIds :many
 SELECT id, nome FROM contatos WHERE tenant_id = $1 AND id = ANY($2::uuid[])
 `

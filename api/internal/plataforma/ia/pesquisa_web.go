@@ -36,6 +36,35 @@ type Citacao struct {
 	Trecho string
 }
 
+// Limites da fonte mostrada, os do schema FonteWeb do contrato.
+const (
+	maxURLFonte    = 2048
+	maxTituloFonte = 500
+)
+
+// Fontes são as citações que podem virar link: sem repetir endereço, na ordem do texto, até o máximo, com título (o
+// endereço, na falta dele). Só http e https com site e sem credencial.
+func Fontes(cs []Citacao, maximo int) []Citacao {
+	fontes := make([]Citacao, 0, min(len(cs), maximo))
+	for _, c := range cs {
+		c.URL = strings.TrimSpace(c.URL)
+		u, err := url.Parse(c.URL)
+		if err != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || u.User != nil || len(c.URL) > maxURLFonte ||
+			slices.ContainsFunc(fontes, func(f Citacao) bool { return f.URL == c.URL }) {
+			continue
+		}
+		if len(fontes) == maximo {
+			break
+		}
+		if r := []rune(c.Titulo); len(r) > maxTituloFonte {
+			c.Titulo = string(r[:maxTituloFonte])
+		}
+		c.Titulo = cmp.Or(strings.TrimSpace(c.Titulo), c.URL)
+		fontes = append(fontes, c)
+	}
+	return fontes
+}
+
 // anotacao é a url_citation: start_index e end_index contam code points do texto da parte, com o fim exclusivo.
 type anotacao struct {
 	Type  string `json:"type"`

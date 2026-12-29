@@ -509,6 +509,38 @@ func (q *Queries) NomesDeUsuarios(ctx context.Context, arg NomesDeUsuariosParams
 	return items, nil
 }
 
+const nomesDeUsuariosComPalavra = `-- name: NomesDeUsuariosComPalavra :many
+SELECT DISTINCT nome FROM usuarios
+WHERE tenant_id = $1
+  AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && $2::text[]
+`
+
+type NomesDeUsuariosComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: os nomes da equipe, também de quem saiu, que dividem alguma palavra com o tema da pesquisa.
+func (q *Queries) NomesDeUsuariosComPalavra(ctx context.Context, arg NomesDeUsuariosComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nomesDeUsuariosComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nome string
+		if err := rows.Scan(&nome); err != nil {
+			return nil, err
+		}
+		items = append(items, nome)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const revogarOutrasSessoes = `-- name: RevogarOutrasSessoes :exec
 UPDATE sessoes SET revogada_em = now()
 WHERE tenant_id = $1 AND usuario_id = $2 AND id <> $3 AND revogada_em IS NULL
