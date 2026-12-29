@@ -58,34 +58,39 @@ type Parecido struct {
 
 // Sugerir põe a correção na fila da direção e troca a que a pessoa já tinha feito da mesma mensagem; sem resposta certa, só
 // retira a anterior. Devolve false quando não há o que propor ou o texto cita um caso (spec 112, item 7).
-func (s *Servico) Sugerir(ctx context.Context, quem sessao.Identidade, g Sugestao) (bool, error) {
-	pergunta, resposta := limparPergunta(g.Pergunta), limparResposta(g.Resposta)
-	propor := pergunta != "" && resposta != ""
-	if propor {
-		cita, err := s.CitaCaso(ctx, quem.TenantID, g.Pergunta, g.RespostaDada, g.Resposta)
-		if err != nil {
-			return false, err
-		}
-		propor = !cita
-	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if g.Mensagem.Valid {
-			if err := db.New(tx).RetirarSugestao(ctx, db.RetirarSugestaoParams{TenantID: quem.TenantID, AutorID: quem.UsuarioID,
-				MensagemID: g.Mensagem}); err != nil {
-				return fmt.Errorf("retirar sugestão anterior: %w", err)
-			}
-		}
-		if !propor {
-			return nil
-		}
-		g.Pergunta, g.Resposta = pergunta, resposta
-		_, err := sugerirNa(ctx, tx, quem, g)
+func (s *Servico) Sugerir(ctx context.Context, quem sessao.Identidade, g Sugestao) (foi bool, err error) {
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		foi, err = proporNa(ctx, tx, quem, g)
 		return err
 	})
-	if err == nil && propor {
-		slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String())
+	return foi && err == nil, err
+}
+
+func proporNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (bool, error) {
+	if err := retirarSugestao(ctx, tx, quem, g.Mensagem); err != nil {
+		return false, err
 	}
-	return propor && err == nil, err
+	pergunta, resposta := limparPergunta(g.Pergunta), limparResposta(g.Resposta)
+	if pergunta == "" || resposta == "" {
+		return false, nil
+	}
+	if cita, err := citaCaso(ctx, tx, quem.TenantID, g.Pergunta, g.RespostaDada, g.Resposta); cita || err != nil {
+		return false, err
+	}
+	g.Pergunta, g.Resposta = pergunta, resposta
+	if _, err := sugerirNa(ctx, tx, quem, g); err != nil {
+		return false, err
+	}
+	slog.InfoContext(ctx, "conhecimento.proposto", "tenant_id", quem.TenantID.String())
+	return true, nil
+}
+
+func retirarSugestao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID) error {
+	if err := db.New(tx).RetirarSugestao(ctx, db.RetirarSugestaoParams{TenantID: quem.TenantID, AutorID: quem.UsuarioID,
+		MensagemID: mensagem}); err != nil {
+		return fmt.Errorf("retirar sugestão anterior: %w", err)
+	}
+	return nil
 }
 
 func sugerirNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (pgtype.UUID, error) {

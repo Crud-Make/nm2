@@ -1,7 +1,6 @@
 package orquestrador
 
 import (
-	"context"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -32,12 +31,11 @@ func TestAvaliacao_CorrecaoDeQuemNaoEDaDirecaoViraProposta(t *testing.T) {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)
 			var veio []conhecimento.Sugestao
-			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error {
-				t.Error("entrou na base sem a direção")
-				return nil
-			}, func(_ context.Context, _ sessao.Identidade, g conhecimento.Sugestao) (bool, error) {
+			av := s.avaliacao(func(quem sessao.Identidade, g conhecimento.Sugestao) {
+				if quem.Papel.Alcanca(sessao.Admin) {
+					t.Error("entrou na base sem a direção")
+				}
 				veio = append(veio, g)
-				return true, nil
 			})
 			msg := s.respostaDoCaco(t, s.e, c.ferramentas)
 			var cliente pgtype.UUID

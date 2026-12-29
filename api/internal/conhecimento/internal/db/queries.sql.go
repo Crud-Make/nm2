@@ -901,6 +901,26 @@ func (q *Queries) EnsinamentosVigentes(ctx context.Context, tenantID pgtype.UUID
 	return items, nil
 }
 
+const ensinouPelaMensagem = `-- name: EnsinouPelaMensagem :one
+SELECT EXISTS (SELECT 1 FROM conhecimentos_propostos
+    WHERE tenant_id = $1 AND estado = 'aprovada' AND mensagem_id = $2
+      AND autor_id = $3 AND decidido_por = $3 AND outros_autores = '{}')
+`
+
+type EnsinouPelaMensagemParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	Quem       pgtype.UUID
+}
+
+// Antes da trava das correções: a avaliação comum, sem nada no ar para retirar, não mexe na FAQ.
+func (q *Queries) EnsinouPelaMensagem(ctx context.Context, arg EnsinouPelaMensagemParams) (bool, error) {
+	row := q.db.QueryRow(ctx, ensinouPelaMensagem, arg.TenantID, arg.MensagemID, arg.Quem)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const escolherPlanoDaBusca = `-- name: EscolherPlanoDaBusca :exec
 SELECT set_config('enable_sort', CASE WHEN $1::boolean THEN 'off' ELSE 'on' END, true),
        set_config('enable_indexscan', CASE WHEN $1::boolean THEN 'on' ELSE 'off' END, true)
@@ -1998,6 +2018,40 @@ func (q *Queries) RecusarProposta(ctx context.Context, arg RecusarPropostaParams
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+const retirarEnsinamento = `-- name: RetirarEnsinamento :many
+UPDATE conhecimentos_propostos SET estado = 'substituida', atualizado_em = now()
+WHERE tenant_id = $1 AND estado = 'aprovada' AND mensagem_id = $2
+  AND autor_id = $3 AND decidido_por = $3 AND outros_autores = '{}'
+RETURNING pergunta
+`
+
+type RetirarEnsinamentoParams struct {
+	TenantID   pgtype.UUID
+	MensagemID pgtype.UUID
+	Quem       pgtype.UUID
+}
+
+// Reavaliar tira do ar o que a própria pessoa ensinou e aprovou por esta resposta do Caco; o que outra também ensinou fica.
+func (q *Queries) RetirarEnsinamento(ctx context.Context, arg RetirarEnsinamentoParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, retirarEnsinamento, arg.TenantID, arg.MensagemID, arg.Quem)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var pergunta string
+		if err := rows.Scan(&pergunta); err != nil {
+			return nil, err
+		}
+		items = append(items, pergunta)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const retirarSugestao = `-- name: RetirarSugestao :exec

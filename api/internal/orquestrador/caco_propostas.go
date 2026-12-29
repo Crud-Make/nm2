@@ -61,15 +61,22 @@ func (n *Interno) semCartaoDeCaso(ctx context.Context, p db.PedidosAgenteInterno
 	return s
 }
 
-// sugestaoDe monta a correção que serve ao escritório; sem resposta certa, ou vinda de tarefa privada, vai sem resposta e
-// só retira a que a pessoa já tinha feito desta mensagem. A de quem não é da direção também não pode ter lido um caso.
-func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (conhecimento.Sugestao, error) {
+// sugestaoDe monta a correção que serve ao escritório; sem resposta certa, de um cliente ou vinda de tarefa privada, vai sem
+// resposta e só retira o que a pessoa já tinha ensinado por esta mensagem. A de quem não é da direção também não pode ter
+// lido um caso.
+func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, dono donoDaAvaliacao, motivo, certa string) (conhecimento.Sugestao, error) {
 	g := conhecimento.Sugestao{Pergunta: m.Pergunta, RespostaDada: m.Texto, Mensagem: mensagem}
-	if certa == "" {
+	if certa == "" || dono.cliente.Valid {
+		return g, nil
+	}
+	if quem.Papel.Alcanca(sessao.Admin) {
+		if !dono.usuario.Valid { // do escritório: donoDaCorrecao já conferiu cliente e tarefa privada
+			g.Resposta = certa
+		}
 		return g, nil
 	}
 	deCaso, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)
-	if err == nil && !deCaso && !quem.Papel.Alcanca(sessao.Admin) {
+	if err == nil && !deCaso {
 		deCaso, err = trocaLeuCaso(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem)
 	}
 	if err == nil && !deCaso {

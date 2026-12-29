@@ -8,6 +8,6 @@ import (
 // Avaliação (👍/👎) das respostas do Caco no chat; o 👎 com motivo vira correção na memória dele.
 func init() {
 	registrar(func(d dependencias) []rota.Rota {
-		return orquestrador.NovaAvaliacao(d.pool, d.m.base.AnotarCorrecao, d.m.base.Sugerir).RotasAvaliacao(d.usuarios.Validador())
+		return orquestrador.NovaAvaliacao(d.pool, d.m.base.EnsinarNa).RotasAvaliacao(d.usuarios.Validador())
 	})
 }

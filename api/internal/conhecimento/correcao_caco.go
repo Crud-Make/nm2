@@ -22,48 +22,94 @@ const FonteCorrecoes = "Correções do Caco"
 // AnotarCorrecao grava a resposta certa da direção, que vale na hora: fica com autor, data e histórico, e troca o que já
 // foi ensinado para a mesma pergunta.
 func (s *Servico) AnotarCorrecao(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error {
-	pergunta, resposta = limparPergunta(pergunta), limparResposta(resposta)
-	if pergunta == "" || resposta == "" { // recado do Caco corrigido sem pergunta antes: não há par, fica só a memória dele
-		return nil
-	}
-	var anotada db.ConhecimentosProposto
-	err := s.mudarCorrecoes(ctx, quem.TenantID, quem.UsuarioID, func(tx pgx.Tx) ([]string, error) {
-		id, err := sugerirNa(ctx, tx, quem, Sugestao{Pergunta: pergunta, Resposta: resposta})
-		if err != nil {
-			return nil, err
-		}
-		if anotada, err = lerProposta(ctx, tx, quem.TenantID, id); err != nil {
-			return nil, err
-		}
-		return aprovarNa(ctx, tx, quem, id, Decisao{Pergunta: pergunta, Resposta: resposta})
+	var contar func()
+	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) (err error) {
+		contar, err = s.EnsinarNa(ctx, tx, quem, Sugestao{Pergunta: pergunta, Resposta: resposta})
+		return err
 	})
-	if err == nil { // só há a quem contar quando a mesma correção já esperava na fila
-		s.contarAQuemSugeriu(ctx, quem, anotada, fraseDeAprovada(pergunta))
+	if err == nil && contar != nil {
+		contar()
 	}
 	return err
 }
 
-// mudarCorrecoes roda a mudança com a trava do escritório e remonta a FAQ na mesma transação: duas mudanças ao mesmo tempo
-// não apagam uma à outra nem criam duas FAQs. mudar devolve as perguntas que deixam de responder já.
-func (s *Servico) mudarCorrecoes(ctx context.Context, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
-	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		q := db.New(tx)
-		if err := q.TravarCorrecoes(ctx, tenant); err != nil {
-			return fmt.Errorf("trava das correções: %w", err)
-		}
-		faq, err := q.FonteDasCorrecoes(ctx, db.FonteDasCorrecoesParams{TenantID: tenant, Nome: FonteCorrecoes})
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("ler correções: %w", err)
-		}
-		if err := conferirFAQ(ctx, q, tenant, faq.Texto); err != nil {
-			return err
-		}
-		tiradas, err := mudar(tx)
+// EnsinarNa leva à base, na transação de quem chama, a resposta certa que a pessoa deu: a da direção vale na hora, a dos
+// outros espera a decisão dela. Sem resposta certa, só retira o que a pessoa tinha ensinado pela mesma mensagem. contar dá
+// o recado a quem já tinha sugerido o mesmo e só pode rodar depois do commit; nil = ninguém a avisar.
+func (s *Servico) EnsinarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (contar func(), err error) {
+	if !quem.Papel.Alcanca(sessao.Admin) {
+		_, err = proporNa(ctx, tx, quem, g)
+		return nil, err
+	}
+	g.Pergunta, g.Resposta = limparPergunta(g.Pergunta), limparResposta(g.Resposta)
+	var anotada db.ConhecimentosProposto
+	mudar := func(tx pgx.Tx) (tiradas []string, err error) {
+		anotada, tiradas, err = anotarNa(ctx, tx, quem, g)
+		return tiradas, err
+	}
+	if g.Pergunta == "" || g.Resposta == "" { // recado do Caco corrigido sem pergunta antes também não forma par
+		ha, err := db.New(tx).EnsinouPelaMensagem(ctx, db.EnsinouPelaMensagemParams{TenantID: quem.TenantID, MensagemID: g.Mensagem, Quem: quem.UsuarioID})
 		if err != nil {
-			return err
+			return nil, fmt.Errorf("ler o que a mensagem ensinou: %w", err)
 		}
-		return s.remontarFAQ(ctx, tx, tenant, quem, faq, tiradas)
-	})
+		if !ha {
+			return nil, retirarSugestao(ctx, tx, quem, g.Mensagem)
+		}
+		mudar = func(tx pgx.Tx) ([]string, error) {
+			tiradas, err := db.New(tx).RetirarEnsinamento(ctx, db.RetirarEnsinamentoParams{TenantID: quem.TenantID, MensagemID: g.Mensagem, Quem: quem.UsuarioID})
+			if err != nil {
+				return nil, fmt.Errorf("retirar ensinamento: %w", err)
+			}
+			return tiradas, nil
+		}
+	}
+	if err = mudarCorrecoesNa(ctx, tx, s.enfileirar, quem.TenantID, quem.UsuarioID, mudar); err != nil {
+		return nil, err
+	}
+	return func() { s.contarAQuemSugeriu(ctx, quem, anotada, fraseDeAprovada(g.Pergunta)) }, retirarSugestao(ctx, tx, quem, g.Mensagem)
+}
+
+// anotarNa grava e já aprova a correção da direção; devolve a linha de antes da aprovação, que diz quem mais tinha sugerido
+// o mesmo, e as perguntas que saem do ar.
+func anotarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, g Sugestao) (anotada db.ConhecimentosProposto, tiradas []string, err error) {
+	g.RespostaDada = "" // o que o Caco disse pode citar cliente, e a correção da direção não passa pelo CitaCaso
+	id, err := sugerirNa(ctx, tx, quem, g)
+	if err != nil {
+		return anotada, nil, err
+	}
+	if anotada, err = lerProposta(ctx, tx, quem.TenantID, id); err != nil {
+		return anotada, nil, err
+	}
+	tiradas, err = aprovarNa(ctx, tx, quem, id, Decisao{Pergunta: g.Pergunta, Resposta: g.Resposta})
+	return anotada, tiradas, err
+}
+
+func (s *Servico) mudarCorrecoes(ctx context.Context, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
+	return pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error { return mudarCorrecoesNa(ctx, tx, s.enfileirar, tenant, quem, mudar) })
+}
+
+// enfileirador põe na transação o job de indexar a fonte.
+type enfileirador func(ctx context.Context, tx pgx.Tx, tenant, fonte pgtype.UUID) error
+
+// mudarCorrecoesNa roda a mudança com a trava do escritório e remonta a FAQ na mesma transação: duas mudanças ao mesmo tempo
+// não apagam uma à outra nem criam duas FAQs. mudar devolve as perguntas que deixam de responder já.
+func mudarCorrecoesNa(ctx context.Context, tx pgx.Tx, enfileirar enfileirador, tenant, quem pgtype.UUID, mudar func(tx pgx.Tx) ([]string, error)) error {
+	q := db.New(tx)
+	if err := q.TravarCorrecoes(ctx, tenant); err != nil {
+		return fmt.Errorf("trava das correções: %w", err)
+	}
+	faq, err := q.FonteDasCorrecoes(ctx, db.FonteDasCorrecoesParams{TenantID: tenant, Nome: FonteCorrecoes})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("ler correções: %w", err)
+	}
+	if err := conferirFAQ(ctx, q, tenant, faq.Texto); err != nil {
+		return err
+	}
+	tiradas, err := mudar(tx)
+	if err != nil {
+		return err
+	}
+	return remontarFAQ(ctx, tx, enfileirar, tenant, quem, faq, tiradas)
 }
 
 // conferirFAQ traz para a tabela o que a direção mudou na FAQ pela tela e os pares de antes da spec 112: a FAQ é o que
@@ -118,7 +164,7 @@ func paresPorChave(texto string) (pares map[string]parDaFAQ, ordem []string) {
 }
 
 // remontarFAQ regrava a FAQ com o que vale e põe o job de indexar; sem nada valendo, arquiva.
-func (s *Servico) remontarFAQ(ctx context.Context, tx pgx.Tx, tenant, quem pgtype.UUID, faq db.FonteDasCorrecoesRow, tiradas []string) error {
+func remontarFAQ(ctx context.Context, tx pgx.Tx, enfileirar enfileirador, tenant, quem pgtype.UUID, faq db.FonteDasCorrecoesRow, tiradas []string) error {
 	q := db.New(tx)
 	vigentes, err := q.EnsinamentosVigentes(ctx, tenant)
 	if err != nil {
@@ -148,13 +194,13 @@ func (s *Servico) remontarFAQ(ctx context.Context, tx pgx.Tx, tenant, quem pgtyp
 		if err != nil {
 			return err
 		}
-		return s.enfileirar(ctx, tx, tenant, f.ID)
+		return enfileirar(ctx, tx, tenant, f.ID)
 	}
 	if _, err := q.EditarFonte(ctx, db.EditarFonteParams{TenantID: tenant, ID: faq.ID,
 		Texto: opcional(&texto), HashConteudo: pgtype.Text{String: hashDe([]byte(texto)), Valid: true}}); err != nil {
 		return fmt.Errorf("editar correções: %w", err)
 	}
-	return s.enfileirar(ctx, tx, tenant, faq.ID)
+	return enfileirar(ctx, tx, tenant, faq.ID)
 }
 
 // neutralizar tira o "##" de linha que pareça marcador da FAQ, para o texto da pessoa não injetar pares falsos.
