@@ -5,7 +5,7 @@ import { LinkDoCaco } from "./link-do-caco";
 // markdown mínimo das respostas do Caco, só elementos React (sem HTML cru): **negrito**, *itálico*, [link](http... ou /caminho do sistema),
 // títulos #, listas - e 1., parágrafos. shortcut: sem tabela, código nem lista aninhada; trocar por biblioteca se precisar
 const INLINE =
-  /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\((https?:\/\/[^\s)]+|\/(?![/\\])[^\s)]*)\)/g;
+  /\*\*(.+?)\*\*|\*(.+?)\*|_(.+?)_|\[([^\]]+)\]\(\s*(https?:\/\/[^\s)]+|\/(?![/\\])[^\s)]*)\s*\)/g;
 
 export function inline(texto: string): ReactNode[] {
   const out: ReactNode[] = [];

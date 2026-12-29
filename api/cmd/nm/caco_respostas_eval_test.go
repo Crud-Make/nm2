@@ -132,7 +132,7 @@ func semearProcesso(t *testing.T, pool *pgxpool.Pool, responsavel sessao.Identid
 			SELECT $1, id, 15, true, `+hojeSQL+` + 5, $3 FROM m RETURNING id`, responsavel.TenantID, cliente, responsavel.UsuarioID)
 }
 
-// semearTarefas grava uma tarefa vencida há 3 dias, uma de hoje e uma para daqui a 10 dias na lista de entrada do ClickNM.
+// semearTarefas grava uma tarefa vencida de cada pessoa, uma de hoje e uma para daqui a 10 dias na lista de entrada do ClickNM.
 func semearTarefas(t *testing.T, pool *pgxpool.Pool, rui, lia sessao.Identidade, marta, osvaldo pgtype.UUID) {
 	t.Helper()
 	lista := novoID(t, pool, `WITH e AS (INSERT INTO espacos (tenant_id, nome, ordem, padrao) VALUES ($1, 'Equipe', 'a', true) RETURNING id),
@@ -143,7 +143,7 @@ func semearTarefas(t *testing.T, pool *pgxpool.Pool, rui, lia sessao.Identidade,
 		descricao     string
 		dono, cliente pgtype.UUID
 		dias          int
-	}{{"Juntar laudo da Marta", rui.UsuarioID, marta, -3}, {"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10}} {
+	}{{"Juntar laudo da Marta", rui.UsuarioID, marta, -3}, {"Cobrar recibo do Osvaldo", lia.UsuarioID, osvaldo, -2}, {"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10}} {
 		novoID(t, pool, `WITH ta AS (INSERT INTO tarefas (tenant_id, descricao, origem, lista_id, status_id, responsavel_id, criada_por, cliente_id, prazo)
 				SELECT $1, $2, 'pessoa', l.id, s.id, $4, $4, $5, (`+hojeSQL+` + $6::int + time '23:59') AT TIME ZONE 'America/Sao_Paulo'
 				FROM listas l JOIN status_tarefa s ON s.espaco_id = l.espaco_id AND s.ordem = 0 WHERE l.id = $3 RETURNING id)
