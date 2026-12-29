@@ -1,6 +1,17 @@
 [
   {
     "type": "dependency",
+    "from": "src/features/caixa-de-entrada/componentes/conversa/cabecalho-da-conversa.tsx",
+    "to": "src/features/reuniao-de-venda/index.ts",
+    "unresolvedTo": "@/features/reuniao-de-venda",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-nao-importa-outra-feature"
+    }
+  },
+  {
+    "type": "dependency",
     "from": "src/features/caixa-de-entrada/componentes/conversa/painel-da-conversa.tsx",
     "to": "src/features/agenda/index.ts",
     "unresolvedTo": "@/features/agenda",
@@ -9,5 +20,177 @@
       "severity": "error",
       "name": "feature-nao-importa-outra-feature"
     }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/agente/componentes/identidade-do-escritorio.tsx",
+    "unresolvedTo": "@/features/agente/componentes/identidade-do-escritorio",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/clicknm/componentes/painel/painel-da-tarefa.tsx",
+    "unresolvedTo": "@/features/clicknm/componentes/painel/painel-da-tarefa",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/clicknm/teste/dados.ts",
+    "unresolvedTo": "@/features/clicknm/teste/dados",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/clicknm/teste/tempo.ts",
+    "unresolvedTo": "@/features/clicknm/teste/tempo",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/financeiro/componentes/dados-do-pix.tsx",
+    "unresolvedTo": "@/features/financeiro/componentes/dados-do-pix",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/gastos-da-ia/limite-de-voz.tsx",
+    "unresolvedTo": "@/features/gastos-da-ia/limite-de-voz",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/minutonm/componentes/tela-do-roteiro.tsx",
+    "unresolvedTo": "@/features/minutonm/componentes/tela-do-roteiro",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "dependency",
+    "from": "src/app/falha-ao-atualizar.test.tsx",
+    "to": "src/features/producao-juridica/mocks/handlers.ts",
+    "unresolvedTo": "@/features/producao-juridica/mocks/handlers",
+    "dependencyTypes": ["aliased", "aliased-tsconfig", "aliased-tsconfig-paths", "local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "feature-so-pela-porta"
+    }
+  },
+  {
+    "type": "cycle",
+    "from": "src/features/audiencias/componentes/agenda/documento-pdf.ts",
+    "to": "src/features/audiencias/componentes/agenda/documento.ts",
+    "unresolvedTo": "./documento",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sem-dependencia-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/features/audiencias/componentes/agenda/documento.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/features/audiencias/componentes/agenda/documento-pdf.ts",
+        "dependencyTypes": ["local", "dynamic-import"]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/features/audiencias/componentes/agenda/documento-word.ts",
+    "to": "src/features/audiencias/componentes/agenda/documento.ts",
+    "unresolvedTo": "./documento",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sem-dependencia-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/features/audiencias/componentes/agenda/documento.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/features/audiencias/componentes/agenda/documento-word.ts",
+        "dependencyTypes": ["local", "dynamic-import"]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/features/funil/api/funil.ts",
+    "to": "src/features/funil/regras.ts",
+    "unresolvedTo": "../regras",
+    "dependencyTypes": ["local", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sem-dependencia-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/features/funil/regras.ts",
+        "dependencyTypes": ["local", "import"]
+      },
+      {
+        "name": "src/features/funil/api/funil.ts",
+        "dependencyTypes": ["local", "type-only", "import"]
+      }
+    ]
+  },
+  {
+    "type": "cycle",
+    "from": "src/features/funil/componentes/painel/abas-da-ficha.tsx",
+    "to": "src/features/funil/componentes/painel/painel-do-contato.tsx",
+    "unresolvedTo": "./painel-do-contato",
+    "dependencyTypes": ["local", "type-only", "import"],
+    "rule": {
+      "severity": "error",
+      "name": "sem-dependencia-circular"
+    },
+    "cycle": [
+      {
+        "name": "src/features/funil/componentes/painel/painel-do-contato.tsx",
+        "dependencyTypes": ["local", "type-only", "import"]
+      },
+      {
+        "name": "src/features/funil/componentes/painel/abas-da-ficha.tsx",
+        "dependencyTypes": ["local", "import"]
+      }
+    ]
   }
 ]
