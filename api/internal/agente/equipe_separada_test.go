@@ -3,11 +3,13 @@ package agente
 import (
 	"os"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.yaml.in/yaml/v3"
 
 	"github.com/Crud-Make/nm2/api/internal/agente/analise"
+	"github.com/Crud-Make/nm2/api/internal/agente/equipe"
 	"github.com/Crud-Make/nm2/api/internal/agente/financas"
 	"github.com/Crud-Make/nm2/api/internal/agente/processos"
 	"github.com/Crud-Make/nm2/api/internal/agente/tarefas"
@@ -73,6 +75,9 @@ func TestFerramentasDaEquipe_BatemComOContrato(t *testing.T) {
 			}
 			if !ok || x.Descricao != f.Descricao || x.Autonomia != autonomia {
 				t.Errorf("%s/%s: contrato = %+v, agente = %q (%s)", dominio, f.Nome, x, f.Descricao, autonomia)
+			}
+			if f.Nivel > equipe.TetoPadrao && !strings.Contains(f.Descricao, "cartão") {
+				t.Errorf("%s/%s só grava depois do aceite (spec 092), e a descrição não diz: %q", dominio, f.Nome, f.Descricao)
 			}
 		}
 	}

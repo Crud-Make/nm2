@@ -17,7 +17,7 @@ import (
 var VincularTarefaAPasta = ia.Ferramenta{
 	Nivel:     3,
 	Nome:      "vincular_tarefa_a_pasta",
-	Descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 100)",
+	Descricao: "Liga a tarefa, com os anexos, à pasta do cliente que a pessoa disse; nunca escolhe o cliente sozinho; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 100)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tarefaId","clienteId"],"properties":{
 		"tarefaId":{"type":"string","format":"uuid"},"clienteId":{"type":"string","format":"uuid"}}}`),
 }

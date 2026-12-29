@@ -11159,7 +11159,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)", evento: prazo.criado.v1 }
+      x-agente: { ferramenta: criar_prazo, autonomia: executar, descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)", evento: prazo.criado.v1 }
       requestBody:
         required: true
         content:
@@ -13212,7 +13212,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: { ferramenta: criar_tarefa_pela_conversa, autonomia: com-aprovacao, descricao: "Cria a tarefa que a pessoa da equipe pediu pela conversa (responsável, prazo, descrição); faltando dado vira proposta que a pessoa confirma no cartão, completa cria direto com origem agente_interno (spec 057, origem 055 item 67)", evento: agente_interno.proposta_aceita.v1 }
+      x-agente: { ferramenta: criar_tarefa_pela_conversa, autonomia: com-aprovacao, descricao: "Cria a tarefa que a pessoa da equipe pediu pela conversa (responsável, prazo, descrição); a pessoa confirma no cartão e ali completa o que faltar (spec 057, origem 055 item 67)", evento: agente_interno.proposta_aceita.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:
@@ -13315,7 +13315,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 262144 }
       x-externos: []
-      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)", evento: tarefa.atribuida.v1 }
+      x-agente: { ferramenta: atribuir_responsavel, autonomia: executar, descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)", evento: tarefa.atribuida.v1 }
       requestBody:
         required: true
         content:
@@ -21733,7 +21733,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "30/min por sessao", corpo-max: 256 }
       x-externos: []
-      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Só quando a pessoa disser de qual cliente é a tarefa: liga a tarefa à pasta desse cliente, com os anexos; nunca escolhe o cliente sozinho; fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
+      x-agente: { ferramenta: vincular_tarefa_a_pasta, autonomia: executar, descricao: "Liga a tarefa, com os anexos, à pasta do cliente que a pessoa disse; nunca escolhe o cliente sozinho; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 100)", evento: tarefa.vinculada_pasta.v1 }
       parameters:
         - { name: Idempotency-Key, in: header, schema: { type: string, format: uuid } }
       requestBody:

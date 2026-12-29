@@ -16,7 +16,7 @@ import (
 var ImportarPastaDrive = ia.Ferramenta{
 	Nivel:     3,
 	Nome:      "importar_pasta_drive",
-	Descricao: "Importa e inventaria para o acervo os arquivos de uma pasta do Google Drive pelo link ou id da pasta; roda em segundo plano e o resultado chega depois nesta conversa",
+	Descricao: "Importa e inventaria para o acervo os arquivos de uma pasta do Google Drive pelo link ou id da pasta; depois do aceite no cartão, roda em segundo plano e o resultado chega depois nesta conversa",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["pasta"],"properties":{
 		"pasta":{"type":"string","minLength":1,"maxLength":500,"description":"link ou id da pasta do Google Drive"}}}`),
 }

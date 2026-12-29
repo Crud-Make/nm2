@@ -23,14 +23,14 @@ var (
 	AtribuirResponsavel = ia.Ferramenta{
 		Nivel:     3,
 		Nome:      "atribuir_responsavel",
-		Descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; fica em Ações do Caco com Desfazer (spec 084)",
+		Descricao: "Põe a pessoa da equipe (pelo nome) como responsável da tarefa; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["tarefaId","responsavel"],"properties":{
 			"tarefaId":{"type":"string","format":"uuid"},"responsavel":{"type":"string","minLength":2,"maxLength":200}}}`),
 	}
 	CriarPrazo = ia.Ferramenta{
 		Nivel:     3,
 		Nome:      "criar_prazo",
-		Descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; fica em Ações do Caco com Desfazer (spec 084)",
+		Descricao: "Lança no processo (pelo CNJ) a movimentação e o prazo até a data limite; depois do aceite no cartão, fica em Ações do Caco com Desfazer (spec 084)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["cnj","data","texto"],"properties":{
 			"cnj":{"type":"string","maxLength":30},"data":{"type":"string","description":"AAAA-MM-DD, a data limite"},
 			"texto":{"type":"string","minLength":3,"maxLength":1000}}}`),

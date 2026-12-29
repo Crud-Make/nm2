@@ -116,6 +116,7 @@ func escritorioFicticio(t *testing.T, pool *pgxpool.Pool) map[string]sessao.Iden
 	marta, osvaldo := cliente("Marta Quixabeira Teles"), cliente("Osvaldo Pires Lacerda")
 	semearProcesso(t, pool, lia, marta)
 	semearTarefas(t, pool, rui, lia, marta, osvaldo)
+	semearHonorarios(t, pool, tenant, osvaldo)
 	return map[string]sessao.Identidade{quemDirecao: helena, quemAtendente: rui}
 }
 
@@ -150,6 +151,16 @@ func semearTarefas(t *testing.T, pool *pgxpool.Pool, rui, lia sessao.Identidade,
 			INSERT INTO tarefas_responsaveis (tenant_id, tarefa_id, usuario_id) SELECT $1, id, $4 FROM ta RETURNING tarefa_id`,
 			rui.TenantID, x.descricao, lista, x.dono, x.cliente, x.dias)
 	}
+}
+
+// semearHonorarios grava o parcelamento do cliente: a primeira parcela paga, a segunda vencida há uma semana e a terceira por vencer.
+func semearHonorarios(t *testing.T, pool *pgxpool.Pool, tenant, cliente pgtype.UUID) {
+	t.Helper()
+	novoID(t, pool, `WITH h AS (INSERT INTO honorarios (tenant_id, contato_id, descricao, valor_total_centavos, forma)
+			SELECT $1, contato_id, 'Honorários da ação de cobrança', 522000, 'parcelado' FROM clientes_contatos WHERE cliente_id = $2 RETURNING id)
+		INSERT INTO parcelas_honorario (tenant_id, honorario_id, numero, valor_centavos, vencimento, situacao, pago_em)
+			SELECT $1, h.id, v.numero, 174000, `+hojeSQL+` + v.dias, v.situacao, CASE v.situacao WHEN 'paga' THEN now() END
+			FROM h, (VALUES (1, -37, 'paga'), (2, -7, 'aberta'), (3, 23, 'aberta')) v (numero, dias, situacao) RETURNING honorario_id`, tenant, cliente)
 }
 
 // indexarMaterial para tudo se a fonte não ficou pronta: medir sem base não vale.

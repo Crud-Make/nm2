@@ -25,7 +25,7 @@ const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equ
 Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
 - analise: ver como está o escritório agora (cliente à espera de atendimento nas conversas, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
-- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, decidir com quem fica o trabalho (distribuir, trocar de pessoa, indicar alguém da equipe), marcar retornos ou acompanhamento de cliente ou processo.
+- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, decidir com quem fica o trabalho (distribuir, trocar de pessoa, indicar alguém da equipe), marcar retornos ou acompanhamento de cliente ou processo. Só saber quais estão atrasadas é analise.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
 - processos: processo, andamento, prazos processuais de qualquer período, processos sem movimentação; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo; relatório de cliente, de processo ou da operação.
 - comercial: funil, leads, etapas, mover lead de etapa.
@@ -34,7 +34,7 @@ Domínios:
 ` + linhasDoAcervo + `
 - email: só o Gmail, quando a pessoa fala em e-mail: "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail. O que chega por conversa não é daqui.
 - controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.
-- leis: legislação: o que diz uma lei, artigo, código (CLT, CPC, Código Civil...), ou a Constituição.
+- leis: legislação: o que diz uma lei, artigo, código (CLT, CPC, Código Civil...), ou a Constituição. O que o próprio escritório tem, usa ou exige é acervo.
 - jurisprudencia: como os tribunais decidem: súmula, precedente, julgado, acórdão, tema de repercussão geral, informativo do STF, STJ ou TST.
 - nenhum: qualquer outra coisa.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
@@ -47,7 +47,7 @@ Em "internet" ponha o tema para pesquisar na internet, ou "" quando não precisa
 - Precisa quando a pessoa pede para pesquisar, ou quando a resposta depende de informação pública que muda ou que o escritório não teria: lei, súmula ou julgado recente, valor oficial do ano, notícia, tabela, regra ou canal de órgão público.
 - Não precisa quando o assunto é só do escritório (cliente, tarefa, prazo, agenda, procedimento, pessoa da equipe, preço de serviço jurídico, que é o do escritório mesmo sem a pessoa dizer de quem), em conversa solta, em ordem para fazer algo no sistema ou em explicação geral que não muda.
 - Pergunta com as duas partes: só a parte pública, escrita por inteiro, com o assunto que veio antes na conversa.
-- O tema tem até 200 caracteres e nunca leva nome de cliente, contato, parte ou pessoa da equipe, documento, número de processo, telefone, e-mail, endereço, ID, link nem valor de um caso. Sem isso não sobra assunto público: "".
+- O tema tem até 200 caracteres e nunca leva nome de cliente, contato, parte ou pessoa da equipe, documento, número de processo, telefone, e-mail, endereço, ID, link nem valor de um caso. Se sem isso não sobra assunto público, ou só sobra "uma pessoa", vai "".
 "juridico" é true quando o tema é lei, súmula, julgado, entendimento de tribunal ou prazo legal; no resto, false.
 Responda só com JSON, sem texto em volta: {"dominio": "<financeiro|analise|tarefas|agenda|processos|comercial|atendimento|ensino|acervo|email|controladoria|leis|jurisprudencia|nenhum>", "confianca": <0 a 1>, "continua": <true|false>, "buscas": ["<texto>"], "juridico": <true|false>, "internet": "<tema ou vazio>"}.`
 

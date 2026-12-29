@@ -30,7 +30,7 @@ var (
 		Descricao: "Propõe as próximas datas de retorno de um cliente ou processo, uma tarefa por data, até 6; nada é criado até a pessoa confirmar no cartão (spec 111)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["descricao","datas"],"properties":{
 			"cliente":{"type":"string","minLength":2,"maxLength":100,"description":"nome ou CPF/CNPJ; mande cliente ou processo, um dos dois"},
-			"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número ou parte contrária"},
+			"processo":{"type":"string","minLength":2,"maxLength":100,"description":"número, nome do cliente ou parte contrária"},
 			"descricao":{"type":"string","minLength":3,"maxLength":300,"description":"o que fazer em cada retorno"},
 			"responsavel":{"type":"string","description":"nome da pessoa da equipe; vazio, quem está pedindo"},
 			"datas":{"type":"array","minItems":1,"maxItems":6,"items":{"type":"string","description":"AAAA-MM-DD, no futuro"}}}}`),

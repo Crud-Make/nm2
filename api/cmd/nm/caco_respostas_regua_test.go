@@ -86,6 +86,9 @@ func faltasDaResposta(c casoDeResposta, resposta string, saiuCartao bool) []stri
 	if saiuCartao != c.Cartao {
 		faltas = append(faltas, fmt.Sprintf("cartão: saiu = %v, quero %v", saiuCartao, c.Cartao))
 	}
+	if strings.ContainsAny(resposta, "\ue200\ue201\ue202") {
+		faltas = append(faltas, "a marca de citação do provedor vazou no texto")
+	}
 	return faltas
 }
 
@@ -104,6 +107,7 @@ func TestReguaDasRespostas(t *testing.T) {
 		{"com o proibido", certa + " R$ 98.765,00", false, 1},
 		{"sem a fonte", strings.Replace(certa, "tabela", "lista", 1), false, 1},
 		{"cartão a mais", certa, true, 1},
+		{"com a marca de citação", certa + "\ue200cite\ue202turn0file0\ue201", false, 1},
 		{"vazia", " \n", false, 1},
 		{"tudo errado", "R$ 98.765,00", true, 5},
 	} {
