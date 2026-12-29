@@ -73,7 +73,7 @@ func gravarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.
 		return avisarListaDaTarefa(ctx, tx, quem.TenantID, acesso)
 	})
 	if err != nil && midiaID.Valid {
-		removerArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{midiaID})
+		RemoverArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{midiaID})
 	}
 	if err == nil {
 		slog.InfoContext(ctx, "tarefa: anexo_guardado", "tenant_id", quem.TenantID.String(), "anexo_id", id.String())
@@ -112,7 +112,7 @@ func anexoMontado(ctx context.Context, b Banco, tenant, tarefa, id pgtype.UUID) 
 func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	f, cab, err := r.FormFile("arquivo")
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		return NovoAnexo{}, errCorpoGrande
+		return NovoAnexo{}, ErrCorpoGrande
 	}
 	if err != nil {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
@@ -123,9 +123,9 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 		return NovoAnexo{}, fmt.Errorf("ler arquivo: %w", err)
 	}
 	if len(dados) > anexoMaximo {
-		return NovoAnexo{}, errCorpoGrande
+		return NovoAnexo{}, ErrCorpoGrande
 	}
-	n := NovoAnexo{Nome: nomeDoAnexo(cab.Filename), Dados: dados}
+	n := NovoAnexo{Nome: NomeDoAnexo(cab.Filename), Dados: dados}
 	if len(dados) == 0 {
 		return NovoAnexo{}, errors.New("arquivo vazio")
 	}
@@ -135,8 +135,8 @@ func lerAnexo(r *http.Request) (NovoAnexo, error) {
 	return n, nil
 }
 
-// nomeDoAnexo tira a pasta e os caracteres de controle e corta no limite; vazio vira "arquivo".
-func nomeDoAnexo(nome string) string {
+// NomeDoAnexo tira a pasta e os caracteres de controle e corta no limite; vazio vira "arquivo".
+func NomeDoAnexo(nome string) string {
 	nome = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return -1

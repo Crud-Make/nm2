@@ -32,17 +32,17 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 	}
 	switch {
 	case !textoEntre(c.TextoBotao, 1, 40):
-		return c, ids, erroConfig("config.textoBotao", tituloConfigFormulario)
+		return c, ids, ErroConfig("config.textoBotao", tituloConfigFormulario)
 	case !textoEntre(c.MensagemFinal, 1, 500):
-		return c, ids, erroConfig("config.mensagemFinal", tituloConfigFormulario)
+		return c, ids, ErroConfig("config.mensagemFinal", tituloConfigFormulario)
 	case c.RedirecionarPara != "" && !httpsValido(c.RedirecionarPara):
-		return c, ids, erroConfig("config.redirecionarPara", tituloConfigFormulario)
+		return c, ids, ErroConfig("config.redirecionarPara", tituloConfigFormulario)
 	case len(c.ResponsavelIDs) > 20:
-		return c, ids, erroConfig("config.responsavelIds", tituloConfigFormulario)
+		return c, ids, ErroConfig("config.responsavelIds", tituloConfigFormulario)
 	case c.TipoID != "" && ids.tipoID.Scan(c.TipoID) != nil:
-		return c, ids, erroConfig("config.tipoId", tituloConfigFormulario)
+		return c, ids, ErroConfig("config.tipoId", tituloConfigFormulario)
 	case c.StatusID != "" && ids.statusID.Scan(c.StatusID) != nil:
-		return c, ids, erroConfig("config.statusId", tituloConfigFormulario)
+		return c, ids, ErroConfig("config.statusId", tituloConfigFormulario)
 	}
 	if c.ResponsavelIDs == nil {
 		c.ResponsavelIDs = []string{}
@@ -51,7 +51,7 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 	for i, s := range c.ResponsavelIDs {
 		var id pgtype.UUID
 		if id.Scan(s) != nil || vistos[id] {
-			return c, ids, erroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
+			return c, ids, ErroConfig(fmt.Sprintf("config.responsavelIds[%d]", i), tituloConfigFormulario)
 		}
 		vistos[id], c.ResponsavelIDs[i] = true, id.String()
 		ids.responsaveis = append(ids.responsaveis, id)
@@ -67,12 +67,12 @@ func conferirAparencia(c *ConfigFormulario) error {
 	if c.Capa != nil {
 		capa := CapaFormulario{Titulo: strings.TrimSpace(c.Capa.Titulo), Subtitulo: strings.TrimSpace(c.Capa.Subtitulo)}
 		if !textoEntre(capa.Titulo, 0, 120) || !textoEntre(capa.Subtitulo, 0, 200) {
-			return erroConfig("config.capa", tituloConfigFormulario)
+			return ErroConfig("config.capa", tituloConfigFormulario)
 		}
 		c.Capa = &capa
 	}
 	if t := c.Tema; t != nil && ((t.CorPrimaria != "" && !corHex.MatchString(t.CorPrimaria)) || (t.CorFundo != "" && !corHex.MatchString(t.CorFundo))) {
-		return erroConfig("config.tema", tituloConfigFormulario)
+		return ErroConfig("config.tema", tituloConfigFormulario)
 	}
 	return nil
 }
@@ -87,13 +87,13 @@ func textosDoFormulario(nome, descricao *string) error {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
 		if !textoEntre(*nome, 1, 120) {
-			return erroConfig("nome", tituloNomeFormulario)
+			return ErroConfig("nome", tituloNomeFormulario)
 		}
 	}
 	if descricao != nil {
 		*descricao = strings.TrimSpace(*descricao)
 		if !textoEntre(*descricao, 0, 2000) {
-			return erroConfig("descricao", tituloDescFormulario)
+			return ErroConfig("descricao", tituloDescFormulario)
 		}
 	}
 	return nil

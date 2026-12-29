@@ -37,17 +37,17 @@ func esperarEventos(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, espera
 func listaPropria(t *testing.T, pool *pgxpool.Pool, c clicknm, ordem string, status []EntradaStatus) (pgtype.UUID, map[string]string) {
 	t.Helper()
 	lista := novaLista(t, pool, c, pgtype.UUID{}, ordem)
-	if _, err := AjustarStatus(t.Context(), pool, c.quem(), noLista, lista, proprios(status)); err != nil {
+	if _, err := AjustarStatus(t.Context(), pool, c.quem(), NoLista, lista, proprios(status)); err != nil {
 		t.Fatal(err)
 	}
-	return lista, statusPorNome(t, pool, c, noLista, lista)
+	return lista, statusPorNome(t, pool, c, NoLista, lista)
 }
 
 func TestMudarLugarGravaPeloGrupoEPublicaUmaVez(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noEspaco, c.espaco)
+	st := statusPorNome(t, pool, c, NoEspaco, c.espaco)
 	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	_, outra := listaPropria(t, pool, c, "a1", []EntradaStatus{{Nome: "Aberta", Cor: "#aabbcc", Grupo: GrupoNaoIniciado},
 		{Nome: "Ganha", Cor: "#112233", Grupo: GrupoFechado}})
@@ -103,7 +103,7 @@ func TestMudarLugarPeloAgenteSoNaTarefaDoAgente(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noEspaco, c.espaco)
+	st := statusPorNome(t, pool, c, NoEspaco, c.espaco)
 	andamento := uuidDe(t, st["Em andamento"])
 	dePessoa := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	if _, err := MudarLugarPeloAgente(ctx, pool, c.tenant, dePessoa, andamento, pgtype.UUID{}); !errors.Is(err, ErrNaoDoAgente) {
@@ -127,16 +127,16 @@ func TestStatusELugarTenantANaoVeNemMexeEmB(t *testing.T) {
 	pool := testebanco.Pool(t)
 	ctx := t.Context()
 	a, b := novoClickNM(t, pool), novoClickNM(t, pool)
-	stB := statusPorNome(t, pool, b, noEspaco, b.espaco)
+	stB := statusPorNome(t, pool, b, NoEspaco, b.espaco)
 	tarefaB := naEntrada(t, pool, b, db.CriarTarefaParams{})
-	if _, err := VerStatus(ctx, pool, a.quem(), noLista, b.lista); !errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := VerStatus(ctx, pool, a.quem(), NoLista, b.lista); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A leu os status da lista de B: %v", err)
 	}
-	if _, err := VerStatus(ctx, pool, a.quem(), noEspaco, b.espaco); !errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := VerStatus(ctx, pool, a.quem(), NoEspaco, b.espaco); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A leu os status do espaço de B: %v", err)
 	}
 	novos := []EntradaStatus{{Nome: "X", Cor: "#aabbcc", Grupo: GrupoNaoIniciado}, {Nome: "Y", Cor: "#112233", Grupo: GrupoFechado}}
-	if _, err := AjustarStatus(ctx, pool, a.quem(), noEspaco, b.espaco, proprios(novos)); !errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := AjustarStatus(ctx, pool, a.quem(), NoEspaco, b.espaco, proprios(novos)); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A ajustou os status de B: %v", err)
 	}
 	if _, err := MudarLugar(ctx, pool, a.quem(), tarefaB, uuidDe(t, stB["Concluído"]), pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
@@ -145,14 +145,14 @@ func TestStatusELugarTenantANaoVeNemMexeEmB(t *testing.T) {
 	if _, err := MudarLugarPeloAgente(ctx, pool, a.tenant, tarefaB, uuidDe(t, stB["Concluído"]), pgtype.UUID{}); !errors.Is(err, ErrNaoEncontrada) {
 		t.Fatalf("o agente de A mudou a tarefa de B: %v", err)
 	}
-	if _, err := SalvarModelo(ctx, pool, a.quem(), "Copiado", noEspaco, b.espaco, pgtype.UUID{}); !errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := SalvarModelo(ctx, pool, a.quem(), "Copiado", NoEspaco, b.espaco, pgtype.UUID{}); !errors.Is(err, ErrNoNaoEncontrado) {
 		t.Fatalf("A copiou os status de B para um template: %v", err)
 	}
-	stA := statusPorNome(t, pool, a, noEspaco, a.espaco)
+	stA := statusPorNome(t, pool, a, NoEspaco, a.espaco)
 	if _, err := MudarLugar(ctx, pool, b.quem(), tarefaB, uuidDe(t, stA["Concluído"]), pgtype.UUID{}); err == nil {
 		t.Fatal("B pôs a própria tarefa num status de A")
 	}
-	if got := statusPorNome(t, pool, b, noEspaco, b.espaco); len(got) != 3 || got["Concluído"] != stB["Concluído"] {
+	if got := statusPorNome(t, pool, b, NoEspaco, b.espaco); len(got) != 3 || got["Concluído"] != stB["Concluído"] {
 		t.Fatalf("os status de B mudaram: %v", got)
 	}
 	if l := lugarDe(t, pool, b, tarefaB); l.ListaID != b.lista || l.StatusID.String() != stB["A fazer"] {

@@ -61,7 +61,7 @@ func salvarTemplateHTTP(b Transacional) http.HandlerFunc {
 }
 
 func listarModelosEstruturaHTTP(b Transacional) http.HandlerFunc {
-	tipos := map[string]bool{"": true, noEspaco: true, noPasta: true, noLista: true}
+	tipos := map[string]bool{"": true, NoEspaco: true, NoPasta: true, NoLista: true}
 	return func(w http.ResponseWriter, r *http.Request) {
 		tipo := r.URL.Query().Get("tipo")
 		if !tipos[tipo] {

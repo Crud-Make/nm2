@@ -24,7 +24,7 @@ func buscarFormulario(ctx context.Context, q *db.Queries, quem sessao.Identidade
 	if err != nil {
 		return f, fmt.Errorf("buscar formulário: %w", err)
 	}
-	if _, err := listaVisivel(ctx, q, quem, f.ListaID); errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := ListaVisivel(ctx, q, quem, f.ListaID); errors.Is(err, ErrNoNaoEncontrado) {
 		return f, ErrFormularioNaoEncontrado
 	} else if err != nil {
 		return f, err
@@ -73,7 +73,7 @@ func VerFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgty
 // ListarFormularios devolve os formulários não apagados da lista, até 200.
 func ListarFormularios(ctx context.Context, b Banco, quem sessao.Identidade, lista pgtype.UUID) ([]Formulario, error) {
 	q := db.New(b)
-	if _, err := listaVisivel(ctx, q, quem, lista); err != nil {
+	if _, err := ListaVisivel(ctx, q, quem, lista); err != nil {
 		return nil, err
 	}
 	linhas, err := q.ListarFormularios(ctx, db.ListarFormulariosParams{TenantID: quem.TenantID, ListaID: lista})

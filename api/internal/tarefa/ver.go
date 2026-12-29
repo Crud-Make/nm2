@@ -15,7 +15,7 @@ import (
 
 // Ver devolve a tarefa do tenant como o sistema a lê; de outro escritório é ErrNaoEncontrada.
 func Ver(ctx context.Context, b Banco, tenant, id pgtype.UUID) (Tarefa, error) {
-	return verComo(ctx, b, identidadeDoAgente(tenant), id)
+	return verComo(ctx, b, IdentidadeDoAgente(tenant), id)
 }
 
 // verComo é o Ver com a contagem de subtarefas só das que a pessoa vê; o acesso à própria tarefa é da TarefaVisivel.

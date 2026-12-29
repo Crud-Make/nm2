@@ -20,8 +20,8 @@ const (
 // Limites da descrição rica (contrato DescricaoRica).
 const (
 	maxBlocos     = 500
-	maxTextoBloco = 10000
-	maxTextoTotal = 100000
+	MaxTextoBloco = 10000
+	MaxTextoTotal = 100000
 	maxIDBloco    = 40
 )
 
@@ -86,8 +86,8 @@ func (d DescricaoRica) valida() ([]byte, string) {
 		n := utf8.RuneCountInString(bl.Texto)
 		total += n
 		ok := bl.ID != "" && utf8.RuneCountInString(bl.ID) <= maxIDBloco && slices.Contains(tiposDeBloco, bl.Tipo) &&
-			n <= maxTextoBloco && !TemNUL(bl.Texto) && !TemNUL(bl.ID)
-		if !ok || total > maxTextoTotal {
+			n <= MaxTextoBloco && !TemNUL(bl.Texto) && !TemNUL(bl.ID)
+		if !ok || total > MaxTextoTotal {
 			return nil, tituloDescricaoRica
 		}
 	}

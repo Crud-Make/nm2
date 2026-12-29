@@ -33,14 +33,14 @@ const (
 
 // MudarStatusPelaAutomacao põe a tarefa no status, na lista dela, no fim da coluna.
 func MudarStatusPelaAutomacao(ctx context.Context, b Transacional, tenant, id, statusID pgtype.UUID) error {
-	_, err := mudarLugar(ctx, b, identidadeDoAgente(tenant), id, statusID, pgtype.UUID{}, nil)
+	_, err := mudarLugar(ctx, b, IdentidadeDoAgente(tenant), id, statusID, pgtype.UUID{}, nil)
 	return erroDaAutomacao(err)
 }
 
 // MoverListaPelaAutomacao muda a lista principal. O status fica o mesmo se vale no destino; senão vai o primeiro do
 // mesmo grupo, ou o primeiro do destino. Lista apagada é ErrNoNaoEncontrado. O status é decidido com a linha travada.
 func MoverListaPelaAutomacao(ctx context.Context, b Transacional, tenant, id, listaID pgtype.UUID) error {
-	quem := identidadeDoAgente(tenant)
+	quem := IdentidadeDoAgente(tenant)
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		return moverParaLista(ctx, tx, quem, id, listaID)
 	})
@@ -171,7 +171,7 @@ func editarPelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtype.
 			return err
 		}
 		e.Campos.TenantID, e.Campos.ID, e.Campos.DuracaoPadrao = tenant, id, duracaoPadrao
-		return editarNaTransacao(ctx, tx, identidadeDoAgente(tenant), e)
+		return editarNaTransacao(ctx, tx, IdentidadeDoAgente(tenant), e)
 	})
 	return erroDaAutomacao(err)
 }
@@ -197,7 +197,7 @@ var ErrSemSprintAtual = errors.New("tarefa: a pasta não tem sprint atual")
 
 // MandarParaSprintAtualPelaAutomacao põe a tarefa como lista principal na sprint atual da pasta (spec 055-J).
 func MandarParaSprintAtualPelaAutomacao(ctx context.Context, b Transacional, tenant, id, pastaID pgtype.UUID) error {
-	quem := identidadeDoAgente(tenant)
+	quem := IdentidadeDoAgente(tenant)
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		atual, err := db.New(tx).SprintAtualDaPasta(ctx, db.SprintAtualDaPastaParams{TenantID: tenant, PastaID: pastaID})
 		if errors.Is(err, pgx.ErrNoRows) {

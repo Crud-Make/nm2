@@ -48,7 +48,7 @@ func lerConfigSprints(w http.ResponseWriter, r *http.Request, opcional bool) (En
 
 func ativarSprintsHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		espaco, ok := noVisivel(w, r, b, noEspaco)
+		espaco, ok := noVisivel(w, r, b, NoEspaco)
 		if !ok {
 			return
 		}
@@ -72,7 +72,7 @@ func ativarSprintsHTTP(b Transacional) http.HandlerFunc {
 
 func verSprintsHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		pasta, ok := noDoCaminho(w, r)
+		pasta, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -88,7 +88,7 @@ func verSprintsHTTP(b Transacional) http.HandlerFunc {
 
 func editarSprintsHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		pasta, ok := noVisivel(w, r, b, noPasta)
+		pasta, ok := noVisivel(w, r, b, NoPasta)
 		if !ok {
 			return
 		}
@@ -108,7 +108,7 @@ func editarSprintsHTTP(b Transacional) http.HandlerFunc {
 
 func proximaSprintHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		pasta, ok := noDoCaminho(w, r)
+		pasta, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -128,7 +128,7 @@ func proximaSprintHTTP(b Transacional) http.HandlerFunc {
 
 func travarPrevisaoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		lista, ok := noDoCaminho(w, r)
+		lista, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -144,7 +144,7 @@ func travarPrevisaoHTTP(b Transacional) http.HandlerFunc {
 
 func moverAbertasHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		lista, ok := noVisivel(w, r, b, noLista)
+		lista, ok := noVisivel(w, r, b, NoLista)
 		if !ok {
 			return
 		}

@@ -59,7 +59,7 @@ func preencherCampoHTTP(b Transacional, d Donos) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		v, err := PreencherCampo(r.Context(), b, d, quem, tarefa, campo, c.Valor)
-		responderOuFalhar(w, r, "preencher campo", http.StatusOK, v, err)
+		ResponderOuFalhar(w, r, "preencher campo", http.StatusOK, v, err)
 	}
 }
 
@@ -71,7 +71,7 @@ func limparCampoHTTP(b Transacional, d Donos) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		_, err := PreencherCampo(r.Context(), b, d, quem, tarefa, campo, nil)
-		responderOuFalhar(w, r, "limpar campo", http.StatusNoContent, nil, err)
+		ResponderOuFalhar(w, r, "limpar campo", http.StatusNoContent, nil, err)
 	}
 }
 
@@ -87,6 +87,6 @@ func votarCampoHTTP(b Transacional, votar bool) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		v, err := VotarCampo(r.Context(), b, quem, tarefa, campo, votar)
-		responderOuFalhar(w, r, "votar no campo", http.StatusOK, v, err)
+		ResponderOuFalhar(w, r, "votar no campo", http.StatusOK, v, err)
 	}
 }

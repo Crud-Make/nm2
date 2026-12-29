@@ -45,10 +45,10 @@ func textoEntre(s string, minimo, maximo int) bool {
 // conferirPerguntas normaliza (apara textos, tira opções e destino de quem não usa) e confere as regras sem banco.
 func conferirPerguntas(ps []PerguntaFormulario) ([]PerguntaFormulario, error) {
 	if len(ps) > maxPerguntas {
-		return nil, erroConfig("perguntas", tituloPerguntaInvalida)
+		return nil, ErroConfig("perguntas", tituloPerguntaInvalida)
 	}
 	if contarArquivos(ps) > maxArquivosEnvio {
-		return nil, erroConfig("perguntas", tituloArquivoDemais)
+		return nil, ErroConfig("perguntas", tituloArquivoDemais)
 	}
 	saida := make([]PerguntaFormulario, len(ps))
 	vistos, destinos := map[string]int{}, map[string]bool{}
@@ -58,7 +58,7 @@ func conferirPerguntas(ps []PerguntaFormulario) ([]PerguntaFormulario, error) {
 			return nil, err
 		}
 		if _, repetida := vistos[p.ID]; repetida {
-			return nil, erroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
+			return nil, ErroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
 		}
 		if err := conferirDestinoFixo(i, p, destinos); err != nil {
 			return nil, err
@@ -75,26 +75,26 @@ func normalizarPergunta(i int, p PerguntaFormulario) (PerguntaFormulario, error)
 	p.Titulo, p.Ajuda = strings.TrimSpace(p.Titulo), strings.TrimSpace(p.Ajuda)
 	switch {
 	case !idPergunta.MatchString(p.ID):
-		return p, erroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
+		return p, ErroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
 	case !slices.Contains(tiposPergunta, p.Tipo):
-		return p, erroConfig(caminhoPergunta(i, "tipo"), tituloPerguntaInvalida)
+		return p, ErroConfig(caminhoPergunta(i, "tipo"), tituloPerguntaInvalida)
 	case !textoEntre(p.Titulo, 1, 200):
-		return p, erroConfig(caminhoPergunta(i, "titulo"), tituloPerguntaInvalida)
+		return p, ErroConfig(caminhoPergunta(i, "titulo"), tituloPerguntaInvalida)
 	case !textoEntre(p.Ajuda, 0, 500):
-		return p, erroConfig(caminhoPergunta(i, "ajuda"), tituloPerguntaInvalida)
+		return p, ErroConfig(caminhoPergunta(i, "ajuda"), tituloPerguntaInvalida)
 	case p.Pagina < 0 || p.Pagina > maxPagina:
-		return p, erroConfig(caminhoPergunta(i, "pagina"), tituloPerguntaInvalida)
+		return p, ErroConfig(caminhoPergunta(i, "pagina"), tituloPerguntaInvalida)
 	}
 	p.Varias = p.Varias && p.Tipo == perguntaPessoas
 	if !deEscolha(p.Tipo) {
 		p.Opcoes = nil
 	} else if !opcoesValidas(p.Opcoes) {
-		return p, erroConfig(caminhoPergunta(i, "opcoes"), tituloOpcoes)
+		return p, ErroConfig(caminhoPergunta(i, "opcoes"), tituloOpcoes)
 	}
 	if p.Tipo == perguntaInformacao {
 		p.Obrigatoria = false
 		if p.Destino != "" {
-			return p, erroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
+			return p, ErroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
 		}
 	}
 	return p, nil
@@ -127,17 +127,17 @@ func conferirDestinoFixo(i int, p PerguntaFormulario, destinos map[string]bool) 
 	tipos, fixo := destinosFixos[p.Destino]
 	switch {
 	case !fixo && !destinoCampo.MatchString(p.Destino):
-		return erroConfig(caminho, tituloDestinoInvalido)
+		return ErroConfig(caminho, tituloDestinoInvalido)
 	case fixo && !slices.Contains(tipos, p.Tipo):
-		return erroConfig(caminho, tituloDestinoInvalido)
+		return ErroConfig(caminho, tituloDestinoInvalido)
 	case p.Destino == destinoPrioridade && !opcoesDePrioridade(p.Opcoes):
-		return erroConfig(caminho, tituloDestinoInvalido)
+		return ErroConfig(caminho, tituloDestinoInvalido)
 	case destinos[p.Destino] && (unicoNoDestino[p.Destino] || !fixo):
-		return erroConfig(caminho, tituloDestinoRepetido)
+		return ErroConfig(caminho, tituloDestinoRepetido)
 	case p.Destino == destinoNome && !p.Obrigatoria:
-		return erroConfig(caminhoPergunta(i, "obrigatoria"), tituloNomeObrigatorio)
+		return ErroConfig(caminhoPergunta(i, "obrigatoria"), tituloNomeObrigatorio)
 	case p.Destino == destinoNome && p.MostrarSe != nil:
-		return erroConfig(caminhoPergunta(i, "mostrarSe"), tituloNomeObrigatorio)
+		return ErroConfig(caminhoPergunta(i, "mostrarSe"), tituloNomeObrigatorio)
 	}
 	destinos[p.Destino] = true
 	return nil
@@ -159,7 +159,7 @@ func conferirMostrarSe(i int, p PerguntaFormulario, anteriores []PerguntaFormula
 	}
 	j, ok := vistos[p.MostrarSe.PerguntaID]
 	if !ok || !deEscolha(anteriores[j].Tipo) || !slices.Contains(anteriores[j].Opcoes, p.MostrarSe.Igual) {
-		return erroConfig(caminhoPergunta(i, "mostrarSe"), tituloMostrarSe)
+		return ErroConfig(caminhoPergunta(i, "mostrarSe"), tituloMostrarSe)
 	}
 	return nil
 }

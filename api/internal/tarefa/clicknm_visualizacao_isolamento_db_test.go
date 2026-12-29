@@ -43,7 +43,7 @@ func TestVisualizacaoIsolamentoDeTenant(t *testing.T) {
 	dono := donoLista(a.lista)
 	_, err = CriarVisualizacao(ctx, pool, equipeDoPool(pool), b.quem(), NovaVisualizacao{Tipo: "lista", Nome: "X", Dono: &dono}, pgtype.UUID{})
 	naoEncontrado(t, err)
-	for _, v := range listar(t, pool, b.quem(), DonoVisualizacao{Tipo: donoEscritorio}) {
+	for _, v := range listar(t, pool, b.quem(), DonoVisualizacao{Tipo: DonoEscritorio}) {
 		if v.ID == vs[0].ID || v.ID == vs[1].ID {
 			t.Fatal("o escritório do B não pode ver a visualização do A")
 		}
@@ -78,14 +78,14 @@ func TestLimiteDeAndamento(t *testing.T) {
 	novos := []EntradaStatus{{Nome: "A fazer", Cor: "#aabbcc", Grupo: GrupoNaoIniciado},
 		{Nome: "Fazendo", Cor: "#aabbcc", Grupo: GrupoAtivo, LimiteAndamento: &cinco},
 		{Nome: "Feito", Cor: "#112233", Grupo: GrupoFechado}}
-	if _, err := AjustarStatus(ctx, pool, c.quem(), noLista, c.lista, proprios(novos)); err != nil {
+	if _, err := AjustarStatus(ctx, pool, c.quem(), NoLista, c.lista, proprios(novos)); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := VerStatus(ctx, pool, c.quem(), noLista, c.lista)
+	cs, err := VerStatus(ctx, pool, c.quem(), NoLista, c.lista)
 	if err != nil || cs.Itens[0].LimiteAndamento != nil || cs.Itens[1].LimiteAndamento == nil || *cs.Itens[1].LimiteAndamento != 5 {
 		t.Fatalf("o limite vai e volta no status, nulo = sem limite: %+v %v", cs, err)
 	}
 	novos[1].LimiteAndamento = &zero
-	_, err = AjustarStatus(ctx, pool, c.quem(), noLista, c.lista, proprios(novos))
+	_, err = AjustarStatus(ctx, pool, c.quem(), NoLista, c.lista, proprios(novos))
 	regra(t, err, tituloLimiteAndamento)
 }

@@ -34,7 +34,7 @@ func (c *conferencia) sprintDoCard(caminho string, k *CardPainel) error {
 	}
 	if _, err := pastaDeSprints(c.ctx, c.q, c.quem, id); err != nil {
 		if errors.Is(err, ErrNoNaoEncontrado) {
-			return erroConfig(caminho+".pastaId", "Pasta de sprints não encontrada")
+			return ErroConfig(caminho+".pastaId", "Pasta de sprints não encontrada")
 		}
 		return err
 	}

@@ -120,7 +120,7 @@ func ligarNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ta
 	if !v.ligou && v.Subtarefas == 0 {
 		return nil
 	}
-	dados := dadosDoFato(tarefa, FonteDe(ctx, quem)).ComID("clienteId", cliente)
+	dados := DadosDoFato(tarefa, FonteDe(ctx, quem)).ComID("clienteId", cliente)
 	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoVinculadaPasta, Chave: tarefa.String() + "|" + cliente.String(), Dados: dados})
 }
 

@@ -75,7 +75,7 @@ func membrosDe(ids []string, criador pgtype.UUID) ([]pgtype.UUID, error) {
 	for _, s := range ids {
 		var id pgtype.UUID
 		if id.Scan(s) != nil {
-			return nil, regra422(tituloMembros)
+			return nil, Regra422(tituloMembros)
 		}
 		saida = append(saida, id)
 	}
@@ -86,7 +86,7 @@ func membrosDe(ids []string, criador pgtype.UUID) ([]pgtype.UUID, error) {
 // template de estrutura; a mesma chave devolve o já criado sem copiar status nem avisar de novo.
 func CriarEspaco(ctx context.Context, b Transacional, quem sessao.Identidade, c corpoEspaco) (EspacoClickNM, error) {
 	if c.ModeloEstruturaID != nil {
-		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noEspaco, modelo: *c.ModeloEstruturaID, nome: *c.Nome,
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: NoEspaco, modelo: *c.ModeloEstruturaID, nome: *c.Nome,
 			cor: c.Cor, icone: c.Icone, privado: *c.Privado, membros: c.Membros, chave: c.Chave})
 		if err != nil {
 			return EspacoClickNM{}, err
@@ -95,7 +95,7 @@ func CriarEspaco(ctx context.Context, b Transacional, quem sessao.Identidade, c 
 	}
 	var modelo pgtype.UUID
 	if c.ModeloStatusID != nil && modelo.Scan(*c.ModeloStatusID) != nil {
-		return EspacoClickNM{}, regra422("Template de status não encontrado")
+		return EspacoClickNM{}, Regra422("Template de status não encontrado")
 	}
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {

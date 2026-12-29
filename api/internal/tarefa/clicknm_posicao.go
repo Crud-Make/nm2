@@ -20,7 +20,7 @@ type Posicao struct {
 func (p Posicao) referencia() (pgtype.UUID, error) {
 	var id pgtype.UUID
 	if p.DepoisDeID != nil && id.Scan(*p.DepoisDeID) != nil {
-		return id, regra422(tituloPosicao)
+		return id, Regra422(tituloPosicao)
 	}
 	return id, nil
 }
@@ -28,7 +28,7 @@ func (p Posicao) referencia() (pgtype.UUID, error) {
 // chaveVizinhos devolve a chave entre os vizinhos; achou falso é o depoisDeId de outro nó (422).
 func chaveVizinhos(anterior, seguinte string, achou bool) (string, error) {
 	if !achou {
-		return "", regra422(tituloPosicao)
+		return "", Regra422(tituloPosicao)
 	}
 	c, err := ChaveEntre(anterior, seguinte)
 	if err != nil {

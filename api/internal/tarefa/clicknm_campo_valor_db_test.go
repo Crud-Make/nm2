@@ -57,7 +57,7 @@ func TestPreencherCampoComHistoricoEvento(t *testing.T) {
 	c := novoClickNM(t, pool)
 	d := equipeDoPool(pool)
 	tarefa := tarefaNaEntrada(t, pool, c, Nova{})
-	campo := campoDoEspaco(t, pool, c, "Valor da causa", tipoCampoMoeda, `{}`, false)
+	campo := campoDoEspaco(t, pool, c, "Valor da causa", TipoCampoMoeda, `{}`, false)
 	eventosAntes := contarEventos(t, pool, c.tenant, EventoAtualizada)
 
 	v, err := PreencherCampo(t.Context(), pool, d, c.quem(), tarefa, campo, []byte(`150000`))
@@ -99,7 +99,7 @@ func TestCampoForaDaListaTenantEPrivadoSao404(t *testing.T) {
 	tarefa := tarefaNaEntrada(t, pool, c, Nova{})
 	arv := novaArvoreCampos(t, q, c.escritorio)
 	deOutraLista := novoCampo(t, q, c.escritorio, "Fase", db.CriarCampoParams{ListaID: arv.lista1}).ID
-	doB := campoDoEspaco(t, pool, b, "Fase", tipoCampoTexto, `{}`, false)
+	doB := campoDoEspaco(t, pool, b, "Fase", TipoCampoTexto, `{}`, false)
 	tarefaB := tarefaNaEntrada(t, pool, b, Nova{})
 	for nome, err := range map[string]error{
 		"campo de outra lista": erroDe(PreencherCampo(t.Context(), pool, d, c.quem(), tarefa, deOutraLista, []byte(`"x"`))),
@@ -116,7 +116,7 @@ func TestCampoForaDaListaTenantEPrivadoSao404(t *testing.T) {
 	// Espaço privado: a atendente que não é membro recebe 404 em tudo.
 	_, lista, _ := privado(t, pool, c)
 	noPrivado := tarefaNaEntrada(t, pool, clicknm{escritorio: c.escritorio, espaco: c.espaco, lista: lista}, Nova{})
-	sigilo := novoCampo(t, q, c.escritorio, "Sigilo", db.CriarCampoParams{Tipo: tipoCampoVotacao, ListaID: lista}).ID
+	sigilo := novoCampo(t, q, c.escritorio, "Sigilo", db.CriarCampoParams{Tipo: TipoCampoVotacao, ListaID: lista}).ID
 	at := atendenteNovo(t, pool, c.escritorio)
 	if _, err := PreencherCampo(t.Context(), pool, d, at, noPrivado, sigilo, nil); !errors.Is(err, ErrNaoEncontrada) {
 		t.Errorf("privado, preencher: quero 404, veio %v", err)
@@ -140,10 +140,10 @@ func TestValorConferidoNoBanco(t *testing.T) {
 	_, listaPrivada, _ := privado(t, pool, c)
 	escondida := tarefaNaEntrada(t, pool, clicknm{escritorio: c.escritorio, espaco: c.espaco, lista: listaPrivada}, Nova{})
 	at := atendenteNovo(t, pool, c.escritorio)
-	pessoas := campoDoEspaco(t, pool, c, "Sócios", tipoCampoPessoas, `{"varias":true}`, false)
-	arquivos := campoDoEspaco(t, pool, c, "Peças", tipoCampoArquivos, `{}`, false)
-	relacao := campoDoEspaco(t, pool, c, "Ligadas", tipoCampoRelacao, `{}`, false)
-	restrita := campoDoEspaco(t, pool, c, "Da lista privada", tipoCampoRelacao, `{"listaId":"`+listaPrivada.String()+`"}`, false)
+	pessoas := campoDoEspaco(t, pool, c, "Sócios", TipoCampoPessoas, `{"varias":true}`, false)
+	arquivos := campoDoEspaco(t, pool, c, "Peças", TipoCampoArquivos, `{}`, false)
+	relacao := campoDoEspaco(t, pool, c, "Ligadas", TipoCampoRelacao, `{}`, false)
+	restrita := campoDoEspaco(t, pool, c, "Da lista privada", TipoCampoRelacao, `{"listaId":"`+listaPrivada.String()+`"}`, false)
 	casos := []struct {
 		nome         string
 		quem         sessao.Identidade

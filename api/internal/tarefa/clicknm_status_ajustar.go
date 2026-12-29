@@ -38,7 +38,7 @@ func AjustarStatus(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		return a.aplicar(ctx)
 	})
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23505" {
-		return ConjuntoStatus{}, regra422(tituloNomeStatus)
+		return ConjuntoStatus{}, Regra422(tituloNomeStatus)
 	}
 	// o RESTRICT barrou apagar um status que ganhou tarefa depois da conferência: corrida, não pedido inválido
 	if pe, ok := errors.AsType[*pgconn.PgError](err); ok && pe.Code == "23503" && pe.ConstraintName == "tarefas_status_fk" {
@@ -55,16 +55,16 @@ func carregarAjuste(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
 		return ajuste{}, err
 	}
-	n, err := carregarNo(ctx, q, quem, tipo, id)
+	n, err := CarregarNo(ctx, q, quem, tipo, id)
 	if err != nil {
 		return ajuste{}, err
 	}
 	a := ajuste{q: q, quem: quem, no: n, proprios: *p.Proprios, pedido: p}
-	if !a.proprios && n.tipo == noEspaco {
-		return ajuste{}, regra422(tituloEspacoHerda)
+	if !a.proprios && n.tipo == NoEspaco {
+		return ajuste{}, Regra422(tituloEspacoHerda)
 	}
 	if t := validarConjunto(p.Status); a.proprios && t != "" {
-		return ajuste{}, regra422(t)
+		return ajuste{}, Regra422(t)
 	}
 	if a.antigos, err = statusDoDono(ctx, q, quem.TenantID, n.donoID); err != nil {
 		return ajuste{}, err
@@ -128,7 +128,7 @@ func (a ajuste) ficam() (map[string]bool, error) {
 	}
 	for _, s := range a.pedido.Status {
 		if s.ID != "" && !meus[s.ID] {
-			return nil, regra422(tituloStatusAlheio)
+			return nil, Regra422(tituloStatusAlheio)
 		}
 		ficam[s.ID] = s.ID != ""
 	}
@@ -163,7 +163,7 @@ func statusDoDono(ctx context.Context, q *db.Queries, tenant, dono pgtype.UUID) 
 }
 
 func listaDoNo(n noStatus) pgtype.UUID {
-	if n.tipo == noLista {
+	if n.tipo == NoLista {
 		return n.id
 	}
 	return pgtype.UUID{}

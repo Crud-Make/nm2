@@ -40,7 +40,7 @@ func agruparPor(tipo, campoID string) string {
 
 func TestConsultaAgrupar(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	lista := DonoVisualizacao{Tipo: noLista, ID: s.c.lista.String()}
+	lista := DonoVisualizacao{Tipo: NoLista, ID: s.c.lista.String()}
 	m, chaves, r := s.grupos(t, lista, agruparPor("status", ""))
 	if !slices.Equal(chaves, []string{s.aberto.String(), s.ativo.String()}) || !slices.Equal(m[s.aberto.String()], []string{"Alfa"}) {
 		t.Errorf("status: %v %v, quero os status abertos em vigor com Alfa no primeiro", chaves, m)
@@ -63,10 +63,10 @@ func TestConsultaAgrupar(t *testing.T) {
 		{agruparPor("tag", ""), []string{s.tag2.String(), s.tag1.String(), chaveVazio}, s.tag1.String(), []string{"Alfa"}},
 		{agruparPor("nenhum", ""), []string{chaveTodas}, chaveTodas, []string{"Alfa", "Bravo", "Delta", "Privada"}},
 		{`{}`, []string{chaveTodas}, chaveTodas, []string{"Alfa", "Bravo", "Delta", "Privada"}},
-		{agruparPor("campo", s.campos[tipoCampoListaSuspensa].String()), []string{s.op1, s.op2, chaveVazio}, s.op2, []string{"Bravo"}},
-		{agruparPor("campo", s.campos[tipoCampoEtiquetas].String()), []string{s.op1, s.op2, chaveVazio}, s.op2, []string{"Alfa", "Bravo"}},
-		{agruparPor("campo", s.campos[tipoCampoPessoas].String()), []string{s.outra.UsuarioID.String(), chaveVazio}, chaveVazio, []string{"Bravo", "Delta", "Privada"}},
-		{agruparPor("campo", s.campos[tipoCampoCaixa].String()), []string{"true", "false"}, "false", []string{"Bravo", "Delta", "Privada"}},
+		{agruparPor("campo", s.campos[TipoCampoListaSuspensa].String()), []string{s.op1, s.op2, chaveVazio}, s.op2, []string{"Bravo"}},
+		{agruparPor("campo", s.campos[TipoCampoEtiquetas].String()), []string{s.op1, s.op2, chaveVazio}, s.op2, []string{"Alfa", "Bravo"}},
+		{agruparPor("campo", s.campos[TipoCampoPessoas].String()), []string{s.outra.UsuarioID.String(), chaveVazio}, chaveVazio, []string{"Bravo", "Delta", "Privada"}},
+		{agruparPor("campo", s.campos[TipoCampoCaixa].String()), []string{"true", "false"}, "false", []string{"Bravo", "Delta", "Privada"}},
 	}
 	for _, k := range casos {
 		m, chaves, _ := s.grupos(t, escritorioDono, k.cfg)
@@ -80,11 +80,11 @@ func TestConsultaAgrupar(t *testing.T) {
 
 func TestConsultaRotulosDoCampo(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	_, _, r := s.grupos(t, escritorioDono, agruparPor("campo", s.campos[tipoCampoListaSuspensa].String()))
+	_, _, r := s.grupos(t, escritorioDono, agruparPor("campo", s.campos[TipoCampoListaSuspensa].String()))
 	if r.Grupos[0].Rotulo != "Um" || r.Grupos[0].Cor != "#ff0000" {
 		t.Errorf("grupo da opção: %+v, quero o nome e a cor da opção", r.Grupos[0])
 	}
-	_, _, r = s.grupos(t, escritorioDono, agruparPor("campo", s.campos[tipoCampoPessoas].String()))
+	_, _, r = s.grupos(t, escritorioDono, agruparPor("campo", s.campos[TipoCampoPessoas].String()))
 	if r.Grupos[0].Rotulo != "Caio" {
 		t.Errorf("grupo de pessoa: %+v, quero o nome", r.Grupos[0])
 	}
@@ -96,7 +96,7 @@ func TestConsultaOrdenar(t *testing.T) {
 		m, _, _ := s.grupos(t, escritorioDono, cfg)
 		return m[chaveTodas]
 	}
-	numero := s.campos[tipoCampoNumero].String()
+	numero := s.campos[TipoCampoNumero].String()
 	casos := []struct {
 		cfg  string
 		quer []string
@@ -106,7 +106,7 @@ func TestConsultaOrdenar(t *testing.T) {
 		{`{"ordenarPor":[{"campo":"prazo","direcao":"asc"}]}`, []string{"Alfa", "Bravo", "Delta", "Privada"}},
 		{`{"ordenarPor":[{"campo":"prazo","direcao":"desc"}]}`, []string{"Delta", "Bravo", "Alfa", "Privada"}},
 		{`{"ordenarPor":[{"campo":"campo","campoId":"` + numero + `","direcao":"desc"}]}`, []string{"Delta", "Alfa", "Bravo", "Privada"}},
-		{`{"ordenarPor":[{"campo":"campo","campoId":"` + s.campos[tipoCampoTexto].String() + `","direcao":"asc"}]}`, []string{"Alfa", "Bravo"}},
+		{`{"ordenarPor":[{"campo":"campo","campoId":"` + s.campos[TipoCampoTexto].String() + `","direcao":"asc"}]}`, []string{"Alfa", "Bravo"}},
 	}
 	for _, k := range casos {
 		if got := ordem(k.cfg); !slices.Equal(got[:len(k.quer)], k.quer) {
@@ -121,7 +121,7 @@ func TestConsultaPaginaPorGrupo(t *testing.T) {
 	for i := range 205 {
 		s.semear(t, s.c.tenant, semente{nome: fmt.Sprintf("T%03d", i), lista: lista, status: s.aberto, ordem: fmt.Sprintf("a%03d", i)})
 	}
-	dono := DonoVisualizacao{Tipo: noLista, ID: lista.String()}
+	dono := DonoVisualizacao{Tipo: NoLista, ID: lista.String()}
 	r, err := s.consultar(t, s.c.quem(), dono, `{}`, nil, 1)
 	if err != nil || r.Total != 205 || len(r.Grupos) != 1 || r.Grupos[0].Total != 205 || len(r.Grupos[0].Tarefas) != porGrupoConsulta {
 		t.Fatalf("sem grupo: %v total %d, quero 1 grupo com 50 de 205", err, r.Total)
@@ -142,7 +142,7 @@ func TestConsultaPaginaPorGrupo(t *testing.T) {
 
 func TestConsultaSubtarefas(t *testing.T) {
 	s := novoCenarioConsulta(t)
-	lista := DonoVisualizacao{Tipo: noLista, ID: s.c.lista.String()}
+	lista := DonoVisualizacao{Tipo: NoLista, ID: s.c.lista.String()}
 	m, _, r := s.grupos(t, lista, `{"subtarefas":"recolhidas"}`)
 	if !slices.Equal(m[chaveTodas], []string{"Alfa", "Bravo"}) || r.Grupos[0].Tarefas[0].Subtarefas.Total != 1 {
 		t.Errorf("recolhidas: %v, quero só as pais com a contagem", m)

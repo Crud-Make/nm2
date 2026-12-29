@@ -40,7 +40,7 @@ func CriarVisualizacao(ctx context.Context, b Transacional, d Donos, quem sessao
 		return Visualizacao{}, ErrPedidoInvalido
 	}
 	if n.Privada && n.Padrao {
-		return Visualizacao{}, regra422(tituloPrivadaPadrao)
+		return Visualizacao{}, Regra422(tituloPrivadaPadrao)
 	}
 	n.Nome = nome
 	var v db.Visualizaco
@@ -73,7 +73,7 @@ func criarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identidad
 	}
 	p.Chave = chave
 	v, err := q.CriarVisualizacao(ctx, p)
-	if semLinha(err) {
+	if SemLinha(err) {
 		return jaCriada(ctx, q, quem, chave)
 	}
 	if err != nil {

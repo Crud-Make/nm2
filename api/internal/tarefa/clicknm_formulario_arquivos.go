@@ -72,7 +72,7 @@ func lerEnvioMultipart(r *http.Request) (EnvioFormulario, []ArquivoEnviado, erro
 	var e EnvioFormulario
 	err := r.ParseMultipartForm(corpoMaxEnvio)
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		return e, nil, errCorpoGrande
+		return e, nil, ErrCorpoGrande
 	}
 	if err != nil {
 		return e, nil, fmt.Errorf("ler multipart do envio: %w", err)
@@ -108,7 +108,7 @@ func lerArquivosEnviados(cabs []*multipart.FileHeader) ([]ArquivoEnviado, error)
 		if len(dados) == 0 {
 			return nil, errors.New("arquivo vazio no envio")
 		}
-		nome := nomeDoAnexo(c.Filename)
+		nome := NomeDoAnexo(c.Filename)
 		arqs = append(arqs, ArquivoEnviado{nome: nome, mime: midia.MimeDe(dados, nome), dados: dados})
 	}
 	return arqs, nil
@@ -145,7 +145,7 @@ func anexarDoEnvio(ctx context.Context, tx pgx.Tx, arq Arquivos, f formularioPub
 	}
 	porCampo := map[string][]pgtype.UUID{}
 	for i, m := range midias {
-		if id, ehCampo := strings.CutPrefix(destinos[i], prefixoCampo); ehCampo {
+		if id, ehCampo := strings.CutPrefix(destinos[i], PrefixoCampo); ehCampo {
 			porCampo[id] = append(porCampo[id], anexoPorMidia[m])
 		}
 	}
@@ -158,7 +158,7 @@ func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPubl
 	if len(porCampo) == 0 {
 		return nil
 	}
-	campos, err := camposDaListaPorID(ctx, q, identidadeDoAgente(f.tenant), f.lista)
+	campos, err := camposDaListaPorID(ctx, q, IdentidadeDoAgente(f.tenant), f.lista)
 	if err != nil {
 		return err
 	}
@@ -166,7 +166,7 @@ func gravarCamposDeArquivos(ctx context.Context, q *db.Queries, f formularioPubl
 	var valores [][]byte
 	for id, anexos := range porCampo {
 		c, ok := campos[id]
-		if !ok || c.Tipo != tipoCampoArquivos {
+		if !ok || c.Tipo != TipoCampoArquivos {
 			continue
 		}
 		var campoID pgtype.UUID

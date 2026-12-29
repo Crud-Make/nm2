@@ -28,9 +28,9 @@ func ApagarVisualizacao(ctx context.Context, b Transacional, quem sessao.Identid
 		case !podeEditar(v, quem):
 			return proibido()
 		case v.Minhas:
-			return regra422(tituloMinhasFica)
+			return Regra422(tituloMinhasFica)
 		case v.Padrao:
-			return regra422(tituloPadraoFica)
+			return Regra422(tituloPadraoFica)
 		}
 		n, err := q.ApagarVisualizacao(ctx, db.ApagarVisualizacaoParams{TenantID: quem.TenantID, ID: id,
 			UsuarioID: quem.UsuarioID, VeTodos: PodeVerPrivado(quem.Papel)})

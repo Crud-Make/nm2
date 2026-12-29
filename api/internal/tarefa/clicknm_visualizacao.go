@@ -58,27 +58,27 @@ type donoVis struct {
 
 // resolverDono confere o dono do pedido e que a pessoa vê o nó (o do espaço privado sem acesso é 404).
 func resolverDono(ctx context.Context, q *db.Queries, quem sessao.Identidade, d DonoVisualizacao) (donoVis, error) {
-	if d.Tipo == donoEscritorio {
+	if d.Tipo == DonoEscritorio {
 		if d.ID != "" {
-			return donoVis{}, regra422(tituloDonoSemID)
+			return donoVis{}, Regra422(tituloDonoSemID)
 		}
 		return donoVis{DonoVisualizacao: d}, nil
 	}
 	var id pgtype.UUID
-	if d.Tipo != noEspaco && d.Tipo != noPasta && d.Tipo != noLista {
+	if d.Tipo != NoEspaco && d.Tipo != NoPasta && d.Tipo != NoLista {
 		return donoVis{}, ErrPedidoInvalido
 	}
 	if id.Scan(d.ID) != nil {
-		return donoVis{}, regra422(tituloDonoSemID)
+		return donoVis{}, Regra422(tituloDonoSemID)
 	}
-	if _, err := carregarNo(ctx, q, quem, d.Tipo, id); err != nil {
+	if _, err := CarregarNo(ctx, q, quem, d.Tipo, id); err != nil {
 		return donoVis{}, err
 	}
 	r := donoVis{DonoVisualizacao: DonoVisualizacao{Tipo: d.Tipo, ID: id.String()}}
 	switch d.Tipo {
-	case noEspaco:
+	case NoEspaco:
 		r.espaco = id
-	case noPasta:
+	case NoPasta:
 		r.pasta = id
 	default:
 		r.lista = id
@@ -95,7 +95,7 @@ func donoDaLinha(v db.Visualizaco) DonoVisualizacao {
 // presa a nó de espaço privado sem acesso é ErrNoNaoEncontrado.
 func buscarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (db.Visualizaco, error) {
 	v, err := q.BuscarVisualizacao(ctx, db.BuscarVisualizacaoParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return v, ErrNoNaoEncontrado
 	}
 	if err != nil {
@@ -106,16 +106,16 @@ func buscarVisualizacao(ctx context.Context, q *db.Queries, quem sessao.Identida
 
 // donoVisivelDasColunas confere o nó das colunas de dono (no máximo uma preenchida; nenhuma = escritório).
 func donoVisivelDasColunas(ctx context.Context, q *db.Queries, quem sessao.Identidade, espaco, pasta, lista pgtype.UUID) error {
-	tipo, id := noEspaco, espaco
+	tipo, id := NoEspaco, espaco
 	switch {
 	case pasta.Valid:
-		tipo, id = noPasta, pasta
+		tipo, id = NoPasta, pasta
 	case lista.Valid:
-		tipo, id = noLista, lista
+		tipo, id = NoLista, lista
 	case !espaco.Valid:
 		return nil
 	}
-	_, err := carregarNo(ctx, q, quem, tipo, id)
+	_, err := CarregarNo(ctx, q, quem, tipo, id)
 	return err
 }
 
@@ -164,7 +164,7 @@ func configGravavel(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 func trocarPadrao(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID, padrao bool) (db.Visualizaco, error) {
 	v, err := q.TrocarPadraoVisualizacao(ctx, db.TrocarPadraoVisualizacaoParams{Padrao: padrao, TenantID: quem.TenantID,
 		ID: id, UsuarioID: quem.UsuarioID, VeTodos: PodeVerPrivado(quem.Papel)})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return v, proibido() // a linha foi lida e conferida antes, na mesma transação
 	}
 	if err != nil {

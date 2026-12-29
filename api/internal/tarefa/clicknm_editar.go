@@ -102,7 +102,7 @@ func conferirEdicao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, ante
 		tipoID = p.TipoID
 	}
 	if t := conferirDatasETipo(inicio, prazo, tipo, tipoID); t != "" {
-		return regra422(t)
+		return Regra422(t)
 	}
 	return nil
 }
@@ -124,7 +124,7 @@ func gravarEdicao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.E
 	}
 	// a chave leva o anterior e o novo: devolver a quem já teve a tarefa é outra atribuição
 	chave := r.ID.String() + "|" + IDOuVazio(r.ResponsavelAnterior) + "|" + r.ResponsavelID.String()
-	dados := dadosDoFato(r.ID, FonteDe(ctx, quem)).ComID("responsavelId", r.ResponsavelID)
+	dados := DadosDoFato(r.ID, FonteDe(ctx, quem)).ComID("responsavelId", r.ResponsavelID)
 	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAtribuida, Chave: chave, Dados: dados})
 }
 

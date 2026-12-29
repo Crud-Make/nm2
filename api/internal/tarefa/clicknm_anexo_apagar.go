@@ -46,7 +46,7 @@ func ApagarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.
 	if err != nil {
 		return err
 	}
-	removerArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{a.MidiaID})
+	RemoverArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{a.MidiaID})
 	return nil
 }
 

@@ -12,7 +12,7 @@ import (
 // ComentarPelaAutomacao grava o comentário da regra sem autor (a automação não é usuário); o texto começa por
 // "(Automação: <regra>)", como o comentário importado sem par diz de quem veio, e o evento sai com fonte automacao.
 func ComentarPelaAutomacao(ctx context.Context, b Transacional, tenant, id pgtype.UUID, regra, texto string) error {
-	quem := identidadeDoAgente(tenant)
+	quem := IdentidadeDoAgente(tenant)
 	n := NovoComentario{Texto: "(Automação: " + regra + ") " + texto}
 	return eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		// a linha travada antes de conferir: a tarefa apagada no meio é ErrNaoEncontrada (sem_tarefa), não erro de FK

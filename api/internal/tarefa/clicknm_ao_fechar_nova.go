@@ -17,7 +17,7 @@ import (
 // UNIQUE) no fim do status inicial, copiando o que a regra marca, e publica tarefa.criada.v1.
 func gerarProxima(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, t db.Tarefa, r Regra, c cicloNovo) error {
 	q := db.New(tx)
-	p := db.CriarRecorrenciaParams{TenantID: t.TenantID, AnteriorID: t.ID, Motivo: textoOuNulo(r.motivo()), StatusID: c.statusID,
+	p := db.CriarRecorrenciaParams{TenantID: t.TenantID, AnteriorID: t.ID, Motivo: TextoOuNulo(r.motivo()), StatusID: c.statusID,
 		Prazo: c.prazo, Inicio: c.inicio, CriadaPor: quem.UsuarioID}
 	if r.copia("descricaoRica") {
 		p.DescricaoRica = t.DescricaoRica
@@ -30,7 +30,7 @@ func gerarProxima(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, t db.T
 		if err != nil {
 			return err
 		}
-		p.Ordem = textoOuNulo(ordem)
+		p.Ordem = TextoOuNulo(ordem)
 	}
 	nova, err := q.CriarRecorrencia(ctx, p)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -42,7 +42,7 @@ func gerarProxima(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, t db.T
 	if err := copiarDaRegra(ctx, tx, quem, t.ID, nova, r); err != nil {
 		return err
 	}
-	dados := dadosDoFato(nova, FonteRecorrencia, "origem", "recorrencia").ComID("responsavelId", p.ResponsavelID)
+	dados := DadosDoFato(nova, FonteRecorrencia, "origem", "recorrencia").ComID("responsavelId", p.ResponsavelID)
 	if err := eventos.Publicar(ctx, tx, t.TenantID, eventos.Evento{Nome: EventoCriada, Chave: nova.String(), Dados: dados}); err != nil {
 		return fmt.Errorf("publicar tarefa criada: %w", err)
 	}
@@ -89,7 +89,7 @@ func copiarDaRegra(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de, p
 	}
 	if r.copia("subtarefas") {
 		// a cópia é do sistema: leva também a privada que quem fechou não vê (fica na lista dela); a autoria não muda
-		sistema := identidadeDoAgente(tenant)
+		sistema := IdentidadeDoAgente(tenant)
 		sistema.UsuarioID = quem.UsuarioID
 		return copiarSubtarefas(ctx, tx, sistema, de, para, pgtype.UUID{})
 	}

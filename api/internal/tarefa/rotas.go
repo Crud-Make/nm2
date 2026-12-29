@@ -22,8 +22,8 @@ const (
 	corpoMaxStatus  = 1024
 )
 
-// errCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
-var errCorpoGrande = errors.New("corpo grande demais")
+// ErrCorpoGrande vira 413: corpo sem Content-Length que passou do limite na leitura.
+var ErrCorpoGrande = errors.New("corpo grande demais")
 
 // Rotas entrega as tarefas e as observações (spec 045-A), com sessão, papel e o limite por sessão do contrato.
 func Rotas(v sessao.Validador, b Transacional, d Donos) []rota.Rota {
@@ -61,14 +61,14 @@ func LerCorpo(r *http.Request, destino any) error {
 	dec.DisallowUnknownFields()
 	err := dec.Decode(destino)
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		return errCorpoGrande
+		return ErrCorpoGrande
 	}
 	return err
 }
 
 // RecusarCorpo responde 413 ao corpo que passou do limite e 400 ao resto.
 func RecusarCorpo(w http.ResponseWriter, err error) {
-	if errors.Is(err, errCorpoGrande) {
+	if errors.Is(err, ErrCorpoGrande) {
 		sessao.Problema(w, http.StatusRequestEntityTooLarge, "corpo grande demais")
 		return
 	}

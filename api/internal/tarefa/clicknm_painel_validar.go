@@ -18,7 +18,7 @@ var (
 	formasGrafico  = conjunto("barras", "linhas", "pizza", "bateria")
 	operacoesCalc  = conjunto("soma", "media", "minimo", "maximo")
 	camposCalculo  = conjunto("estimativa", "pontos", "tempoLancado", "campo")
-	calculaveis    = conjunto(tipoCampoNumero, tipoCampoMoeda)
+	calculaveis    = conjunto(TipoCampoNumero, TipoCampoMoeda)
 	medidasGrafico = conjunto("criadas", "concluidas")
 	periodosGraf   = conjunto("dia", "semana")
 	porTempo       = conjunto("pessoa", "dia")
@@ -27,12 +27,12 @@ var (
 
 const tituloCardInvalido = "Card do painel inválido"
 
-func erroCard(caminho string) error { return erroConfig(caminho, tituloCardInvalido) }
+func erroCard(caminho string) error { return ErroConfig(caminho, tituloCardInvalido) }
 
 // cards confere a lista de cards da config.
 func (c *conferencia) cards(cs []CardPainel) error {
 	if len(cs) > maxCardsPainel {
-		return erroConfig("cards", fmt.Sprintf("Até %d cards", maxCardsPainel))
+		return ErroConfig("cards", fmt.Sprintf("Até %d cards", maxCardsPainel))
 	}
 	ids, discussao := map[string]bool{}, false
 	for i := range cs {
@@ -41,11 +41,11 @@ func (c *conferencia) cards(cs []CardPainel) error {
 			return err
 		}
 		if ids[cs[i].ID] {
-			return erroConfig(caminho+".id", "Card repetido no painel")
+			return ErroConfig(caminho+".id", "Card repetido no painel")
 		}
 		ids[cs[i].ID] = true
 		if cs[i].Tipo == cardDiscussao && discussao {
-			return erroConfig(caminho, "Só uma discussão por painel")
+			return ErroConfig(caminho, "Só uma discussão por painel")
 		}
 		discussao = discussao || cs[i].Tipo == cardDiscussao
 	}
@@ -147,14 +147,14 @@ func (c *conferencia) calculo(caminho string, k *CardPainel) error {
 		return err
 	}
 	if k.Campo == "campo" && k.CampoID == "" {
-		return erroConfig(caminho+".campoId", "Campo não encontrado")
+		return ErroConfig(caminho+".campoId", "Campo não encontrado")
 	}
 	tipo, err := c.campo(caminho, k.Campo, &k.CampoID)
 	if err != nil {
 		return err
 	}
 	if k.Campo == "campo" && !calculaveis[tipo] {
-		return erroConfig(caminho+".campoId", "Cálculo só com campo número ou moeda")
+		return ErroConfig(caminho+".campoId", "Cálculo só com campo número ou moeda")
 	}
 	k.TipoCampo, k.moeda = tipo, c.campos[k.CampoID].cfg.Moeda
 	return nil

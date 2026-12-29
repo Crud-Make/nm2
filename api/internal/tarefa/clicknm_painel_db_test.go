@@ -114,7 +114,7 @@ func TestCardCalculo(t *testing.T) {
 	s.exec(t, `UPDATE tarefas SET estimativa_min = 90 WHERE id = $1`, s.tarefas["Bravo"])
 	s.exec(t, `INSERT INTO tempo_lancamentos (tenant_id, tarefa_id, usuario_id, inicio, fim, duracao_seg)
 		VALUES ($1, $2, $3, now() - interval '3 minutes', now() - interval '1 minute', 120)`, s.c.tenant, s.tarefas["Alfa"], s.c.usuario)
-	num, moeda := s.campos[tipoCampoNumero].String(), s.campos[tipoCampoMoeda].String()
+	num, moeda := s.campos[TipoCampoNumero].String(), s.campos[TipoCampoMoeda].String()
 	casos := []struct {
 		resto, unidade string
 		valor          float64
@@ -192,7 +192,7 @@ func TestCardQueNaoConsultaETenant(t *testing.T) {
 			t.Errorf("%s: %v, quero 422", tipo, err)
 		}
 	}
-	for _, d := range []DonoVisualizacao{{Tipo: noLista, ID: s.listaB.String()}, {Tipo: noLista, ID: s.listaPriv.String()}} {
+	for _, d := range []DonoVisualizacao{{Tipo: NoLista, ID: s.listaB.String()}, {Tipo: NoLista, ID: s.listaPriv.String()}} {
 		if _, err := s.card(t, s.atendente, d, cardContador, "", ""); !errors.Is(err, ErrNoNaoEncontrado) {
 			t.Errorf("nó %v: %v, quero 404", d, err)
 		}

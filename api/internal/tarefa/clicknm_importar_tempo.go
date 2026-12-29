@@ -165,7 +165,7 @@ func paramsTempo(l clickup.LancamentoTempo) (p db.ImportarTempoParams, invalido 
 	if l.Fim <= l.Inicio {
 		fim = inicio.Add(time.Duration(seg) * time.Second)
 	}
-	notas, _ := cortarRunas(strings.TrimSpace(l.Descricao), maxNotasTempo)
+	notas, _ := CortarRunas(strings.TrimSpace(l.Descricao), maxNotasTempo)
 	p = db.ImportarTempoParams{IDExterno: string(l.ID), Inicio: pgtype.Timestamptz{Time: inicio, Valid: true},
 		Fim: pgtype.Timestamptz{Time: fim, Valid: true}, DuracaoSeg: int32(seg), Faturavel: l.Faturavel,
 		Notas: pgtype.Text{String: notas, Valid: notas != ""}, Tags: tagsImportadas(l.Tags)}
@@ -176,7 +176,7 @@ func paramsTempo(l clickup.LancamentoTempo) (p db.ImportarTempoParams, invalido 
 func tagsImportadas(ts []clickup.TagTempo) []string {
 	tags := []string{}
 	for _, t := range ts {
-		nome, _ := cortarRunas(strings.TrimSpace(t.Nome), maxTagTempo)
+		nome, _ := CortarRunas(strings.TrimSpace(t.Nome), maxTagTempo)
 		if nome != "" && !slices.Contains(tags, nome) && len(tags) < maxTagsTempo {
 			tags = append(tags, nome)
 		}

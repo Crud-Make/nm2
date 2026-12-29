@@ -17,7 +17,7 @@ import (
 
 // opcoesDoAgrupamento são as opções do campo de lista suspensa ou etiquetas do agrupar por, na ordem da config.
 func opcoesDoAgrupamento(ctx context.Context, tx pgx.Tx, tenant pgtype.UUID, a *AgrupamentoVisualizacao) ([]OpcaoCampo, error) {
-	if a == nil || a.Tipo != "campo" || (a.TipoCampo != tipoCampoListaSuspensa && a.TipoCampo != tipoCampoEtiquetas) {
+	if a == nil || a.Tipo != "campo" || (a.TipoCampo != TipoCampoListaSuspensa && a.TipoCampo != TipoCampoEtiquetas) {
 		return nil, nil
 	}
 	cs, err := db.New(tx).CamposPorIds(ctx, db.CamposPorIdsParams{TenantID: tenant, Ids: []pgtype.UUID{mustUUID(a.CampoID)}})
@@ -52,9 +52,9 @@ func gruposEsperados(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, n n
 		return gruposDeChaves(ordemPrioridades), nil
 	case a.Tipo == "prazo":
 		return gruposDeChaves(ordemPrazos), nil
-	case a.Tipo == "status" && n.tipo == noLista:
+	case a.Tipo == "status" && n.tipo == NoLista:
 		return statusEsperados(ctx, tx, quem.TenantID, n.id, cfg.IncluirFechadas)
-	case a.TipoCampo == tipoCampoCaixa:
+	case a.TipoCampo == TipoCampoCaixa:
 		return gruposDeChaves([]string{"true", "false"}), nil
 	}
 	gs := make([]GrupoConsulta, 0, len(opcoes))

@@ -29,7 +29,7 @@ type corpoPasta struct {
 // novo.
 func CriarPasta(ctx context.Context, b Transacional, quem sessao.Identidade, espaco pgtype.UUID, c corpoPasta) (PastaClickNM, error) {
 	if c.ModeloEstruturaID != nil {
-		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: noPasta, espaco: espaco, modelo: *c.ModeloEstruturaID,
+		_, id, err := criarDoModelo(ctx, b, quem, novoDoModelo{tipo: NoPasta, espaco: espaco, modelo: *c.ModeloEstruturaID,
 			nome: *c.Nome, cor: c.Cor, chave: c.Chave})
 		if err != nil {
 			return PastaClickNM{}, err
@@ -96,7 +96,7 @@ func lerCorpoPasta(w http.ResponseWriter, r *http.Request, criar bool) (corpoPas
 
 func criarPastaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		espaco, ok := noVisivel(w, r, b, noEspaco)
+		espaco, ok := noVisivel(w, r, b, NoEspaco)
 		if !ok {
 			return
 		}

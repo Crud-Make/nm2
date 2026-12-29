@@ -17,7 +17,7 @@ func ListarCampos(ctx context.Context, b Banco, quem sessao.Identidade, apagados
 	}
 	saida := make([]CampoPersonalizado, 0, len(linhas))
 	for _, l := range linhas {
-		c, err := campoDe(db.Campo{
+		c, err := CampoDe(db.Campo{
 			ID: l.ID, Nome: l.Nome, Tipo: l.Tipo, Config: l.Config, Descricao: l.Descricao, Obrigatorio: l.Obrigatorio,
 			EspacoID: l.EspacoID, PastaID: l.PastaID, ListaID: l.ListaID, ApagadoEm: l.ApagadoEm,
 		})

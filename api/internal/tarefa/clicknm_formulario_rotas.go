@@ -53,7 +53,7 @@ func responderFormulario(w http.ResponseWriter, r *http.Request, onde string, st
 	case errors.Is(err, ErrMuitosEnvios):
 		sessao.Recusar(w, janelaEnviosPor)
 	default:
-		responderOuFalhar(w, r, onde, status, corpo, err)
+		ResponderOuFalhar(w, r, onde, status, corpo, err)
 	}
 }
 
@@ -69,7 +69,7 @@ func formularioDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, b
 
 func listarFormulariosHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -86,12 +86,12 @@ func criarFormularioHTTP(b Transacional) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		lista, ok := noDoCaminho(w, r)
+		lista, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		if _, err := listaVisivel(r.Context(), db.New(b), quem, lista); err != nil {
+		if _, err := ListaVisivel(r.Context(), db.New(b), quem, lista); err != nil {
 			FalharClickNM(w, r, "achar lista do formulário", err)
 			return
 		}

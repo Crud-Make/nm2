@@ -2,17 +2,19 @@ package tarefa
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// camposEmVigor devolve os campos da lista com a origem, na ordem; quem chama já conferiu a visibilidade da lista.
-func camposEmVigor(ctx context.Context, q *db.Queries, quem sessao.Identidade, listaID pgtype.UUID) ([]CampoEmVigor, error) {
+// CamposEmVigor devolve os campos da lista com a origem, na ordem; quem chama já conferiu a visibilidade da lista.
+func CamposEmVigor(ctx context.Context, q *db.Queries, quem sessao.Identidade, listaID pgtype.UUID) ([]CampoEmVigor, error) {
 	saida := []CampoEmVigor{}
 	if !listaID.Valid {
 		return saida, nil
@@ -22,7 +24,7 @@ func camposEmVigor(ctx context.Context, q *db.Queries, quem sessao.Identidade, l
 		return nil, fmt.Errorf("campos em vigor: %w", err)
 	}
 	for _, l := range linhas {
-		c, err := campoDe(db.Campo{
+		c, err := CampoDe(db.Campo{
 			ID: l.ID, Nome: l.Nome, Tipo: l.Tipo, Config: l.Config, Descricao: l.Descricao, Obrigatorio: l.Obrigatorio,
 			EspacoID: l.EspacoID, PastaID: l.PastaID, ListaID: l.ListaID,
 		})
@@ -37,10 +39,10 @@ func camposEmVigor(ctx context.Context, q *db.Queries, quem sessao.Identidade, l
 // ListarCamposDaLista devolve os campos em vigor na lista que a pessoa vê (a de espaço privado sem acesso é 404).
 func ListarCamposDaLista(ctx context.Context, b Banco, quem sessao.Identidade, listaID pgtype.UUID) ([]CampoEmVigor, error) {
 	q := db.New(b)
-	if _, err := listaVisivel(ctx, q, quem, listaID); err != nil {
+	if _, err := ListaVisivel(ctx, q, quem, listaID); err != nil {
 		return nil, err
 	}
-	cs, err := camposEmVigor(ctx, q, quem, listaID)
+	cs, err := CamposEmVigor(ctx, q, quem, listaID)
 	if err != nil {
 		return nil, err
 	}
@@ -70,9 +72,9 @@ func semDonoInvisivel(ctx context.Context, b Banco, quem sessao.Identidade, cs [
 	return nil
 }
 
-func listarCamposDaListaHTTP(b Banco) http.HandlerFunc {
+func ListarCamposDaListaHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -84,4 +86,16 @@ func listarCamposDaListaHTTP(b Banco) http.HandlerFunc {
 		}
 		Responder(w, http.StatusOK, map[string]any{"itens": cs})
 	}
+}
+
+// BuscarCampo carrega o campo do tenant (o de outro é 404); naLixeira diz se o da lixeira também vale.
+func BuscarCampo(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID, naLixeira bool) (db.Campo, error) {
+	c, err := q.BuscarCampo(ctx, db.BuscarCampoParams{TenantID: tenant, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) || (err == nil && c.ApagadoEm.Valid && !naLixeira) {
+		return c, ErrNoNaoEncontrado
+	}
+	if err != nil {
+		return c, fmt.Errorf("buscar campo: %w", err)
+	}
+	return c, nil
 }

@@ -36,11 +36,11 @@ func textoInvalido(s string, maximo int) bool {
 func CriarChecklist(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa pgtype.UUID, nome string, itens []string) (Checklist, error) {
 	nome = strings.TrimSpace(nome)
 	if textoInvalido(nome, 200) {
-		return Checklist{}, regra422(tituloNomeChecklist)
+		return Checklist{}, Regra422(tituloNomeChecklist)
 	}
 	for _, t := range itens {
 		if textoInvalido(strings.TrimSpace(t), 500) {
-			return Checklist{}, regra422(tituloTextoItem)
+			return Checklist{}, Regra422(tituloTextoItem)
 		}
 	}
 	var id pgtype.UUID
@@ -68,7 +68,7 @@ func criarChecklistNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Ident
 		return pgtype.UUID{}, fmt.Errorf("checklists da tarefa: %w", err)
 	}
 	if len(cks) >= maxChecklists {
-		return pgtype.UUID{}, regra422(tituloMuitos)
+		return pgtype.UUID{}, Regra422(tituloMuitos)
 	}
 	ordem, err := noFim(q.UltimaOrdemChecklist(ctx, db.UltimaOrdemChecklistParams{TenantID: quem.TenantID, TarefaID: tarefa}))
 	if err != nil {
@@ -111,7 +111,7 @@ func EditarChecklist(ctx context.Context, b Transacional, quem sessao.Identidade
 	if nome != nil {
 		n := strings.TrimSpace(*nome)
 		if textoInvalido(n, 200) {
-			return Checklist{}, regra422(tituloNomeChecklist)
+			return Checklist{}, Regra422(tituloNomeChecklist)
 		}
 		p.Nome = pgtype.Text{String: n, Valid: true}
 	}

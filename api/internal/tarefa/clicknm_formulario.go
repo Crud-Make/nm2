@@ -7,12 +7,6 @@ import (
 
 // Formulários do ClickNM (spec 055-F, corte F1): a pergunta, a config e o formulário como o contrato devolve.
 
-// OrigemFormulario é a origem da tarefa criada pelo envio da página pública; a fonte do evento é a mesma palavra.
-const OrigemFormulario = "formulario"
-
-// FonteFormulario é a fonte do tarefa.criada.v1 do envio, para a automação filtrar (spec 055-E1).
-const FonteFormulario Fonte = "formulario"
-
 // Tipos de pergunta (TipoPerguntaFormulario do contrato).
 const (
 	perguntaTextoCurto     = "texto_curto"

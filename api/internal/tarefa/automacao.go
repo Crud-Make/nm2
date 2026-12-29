@@ -13,6 +13,12 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
+// OrigemFormulario é a origem da tarefa criada pelo envio da página pública; a fonte do evento é a mesma palavra.
+const OrigemFormulario = "formulario"
+
+// FonteFormulario é a fonte do tarefa.criada.v1 do envio, para a automação filtrar (spec 055-E1).
+const FonteFormulario Fonte = "formulario"
+
 // Os oito eventos de tarefa disparam regra de automação (spec 055-E1); o gatilho é folha, sem ciclo de import.
 func init() {
 	ligacoes := []struct {
@@ -35,8 +41,8 @@ const (
 	FonteRecorrencia Fonte = "recorrencia"
 )
 
-// dadosDoFato são os dados de todo evento de tarefa: o id e quem causou o fato (spec 055-E1), mais pares de enum.
-func dadosDoFato(tarefa pgtype.UUID, fonte Fonte, enums ...string) eventos.Dados {
+// DadosDoFato são os dados de todo evento de tarefa: o id e quem causou o fato (spec 055-E1), mais pares de enum.
+func DadosDoFato(tarefa pgtype.UUID, fonte Fonte, enums ...string) eventos.Dados {
 	d := eventos.Dados{"tarefaId": tarefa.String(), "fonte": string(fonte)}
 	for i := 0; i+1 < len(enums); i += 2 {
 		d[enums[i]] = enums[i+1]

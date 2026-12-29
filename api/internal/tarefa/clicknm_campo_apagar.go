@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 
-	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
@@ -19,22 +18,10 @@ type ErrCampoComValores struct{ Valores int64 }
 
 func (e *ErrCampoComValores) Error() string { return "campo com valores" }
 
-// buscarCampo carrega o campo do tenant (o de outro é 404); naLixeira diz se o da lixeira também vale.
-func buscarCampo(ctx context.Context, q *db.Queries, tenant, id pgtype.UUID, naLixeira bool) (db.Campo, error) {
-	c, err := q.BuscarCampo(ctx, db.BuscarCampoParams{TenantID: tenant, ID: id})
-	if errors.Is(err, pgx.ErrNoRows) || (err == nil && c.ApagadoEm.Valid && !naLixeira) {
-		return c, ErrNoNaoEncontrado
-	}
-	if err != nil {
-		return c, fmt.Errorf("buscar campo: %w", err)
-	}
-	return c, nil
-}
-
 // ApagarCampo põe o campo na lixeira com os valores; com valores e sem confirmar, ErrCampoComValores; na lixeira, nada.
 func ApagarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, confirmar bool) error {
 	q := db.New(b)
-	c, err := buscarCampo(ctx, q, quem.TenantID, id, true)
+	c, err := BuscarCampo(ctx, q, quem.TenantID, id, true)
 	if err != nil || c.ApagadoEm.Valid {
 		return err
 	}
@@ -58,25 +45,25 @@ func ApagarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype
 // RestaurarCampo tira o campo da lixeira, com os valores; o que não está na lixeira volta como está.
 func RestaurarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (CampoPersonalizado, error) {
 	q := db.New(b)
-	c, err := buscarCampo(ctx, q, quem.TenantID, id, true)
+	c, err := BuscarCampo(ctx, q, quem.TenantID, id, true)
 	if err != nil {
 		return CampoPersonalizado{}, err
 	}
 	if c.ApagadoEm.Valid {
 		c, err = q.RestaurarCampo(ctx, db.RestaurarCampoParams{TenantID: quem.TenantID, ID: id})
-		if semLinha(err) {
-			c, err = buscarCampo(ctx, q, quem.TenantID, id, true)
+		if SemLinha(err) {
+			c, err = BuscarCampo(ctx, q, quem.TenantID, id, true)
 		}
 		if err != nil {
 			return CampoPersonalizado{}, erroDoNome(err, "restaurar campo")
 		}
 	}
-	return campoDe(c)
+	return CampoDe(c)
 }
 
 func apagarCampoHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -115,7 +102,7 @@ func restaurarCampoHTTP(b Banco) http.HandlerFunc {
 		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
-		id, ok := noDoCaminho(w, r)
+		id, ok := NoDoCaminho(w, r)
 		if !ok {
 			return
 		}

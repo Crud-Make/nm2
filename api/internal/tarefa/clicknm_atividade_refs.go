@@ -52,7 +52,7 @@ func camposDeRelacao(ctx context.Context, b Banco, tenant pgtype.UUID, ls []db.A
 	var ids []pgtype.UUID
 	for _, l := range ls {
 		var id pgtype.UUID
-		if s, ok := strings.CutPrefix(l.Campo.String, prefixoCampo); ok && id.Scan(s) == nil {
+		if s, ok := strings.CutPrefix(l.Campo.String, PrefixoCampo); ok && id.Scan(s) == nil {
 			ids = append(ids, id)
 		}
 	}
@@ -65,7 +65,7 @@ func camposDeRelacao(ctx context.Context, b Banco, tenant pgtype.UUID, ls []db.A
 		return nil, fmt.Errorf("campos de relação: %w", err)
 	}
 	for _, id := range rs {
-		relacoes[prefixoCampo+id.String()] = true
+		relacoes[PrefixoCampo+id.String()] = true
 	}
 	return relacoes, nil
 }

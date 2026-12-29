@@ -85,7 +85,7 @@ func paramsAlvo(a clickup.AlvoDeMeta, l ligadosDaMeta) (p db.ImportarMetaAlvoPar
 	switch a.Tipo {
 	case "number", "percentage":
 		p.Tipo = AlvoNumero
-		unidade, _ := cortarRunas(strings.TrimSpace(a.Unidade), maxUnidadeAlvo)
+		unidade, _ := CortarRunas(strings.TrimSpace(a.Unidade), maxUnidadeAlvo)
 		if unidade == "" && a.Tipo == "percentage" {
 			unidade = "%"
 		}

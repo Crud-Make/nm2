@@ -129,7 +129,7 @@ func (m *montador) exprDoCalculo(card CardPainel) (expr, unidade, moeda string, 
 	}
 	expr = "(SELECT " + numeroDoValor + " FROM tarefas_campos_valores v WHERE v.tenant_id = t.tenant_id" +
 		" AND v.tarefa_id = t.id AND v.campo_id = " + m.param(card.CampoID) + "::uuid)"
-	if card.TipoCampo == tipoCampoMoeda {
+	if card.TipoCampo == TipoCampoMoeda {
 		return expr, "moeda", cmp.Or(card.moeda, "BRL"), nil // o campo gravado sem moeda é BRL (padrão do tipo)
 	}
 	return expr, "numero", "", nil

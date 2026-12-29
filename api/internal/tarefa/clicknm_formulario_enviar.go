@@ -105,7 +105,7 @@ func gravarEnvio(ctx context.Context, b Transacional, arq Arquivos, f formulario
 		return nil
 	})
 	if err != nil {
-		removerArquivos(ctx, arq, f.tenant, midias)
+		RemoverArquivos(ctx, arq, f.tenant, midias)
 	}
 	return err
 }
@@ -131,7 +131,7 @@ func conferirLimite(ctx context.Context, q *db.Queries, f formularioPublicado, i
 // criarDoFormulario é o criarNova sem cobrar os campos obrigatórios da lista (quem responde não os vê), com o status,
 // o tipo e os responsáveis da config; os valores dos campos saem das respostas com os campos em vigor da lista.
 func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs map[string]resposta, equipe map[string]string) (pgtype.UUID, error) {
-	quem := identidadeDoAgente(f.tenant)
+	quem := IdentidadeDoAgente(f.tenant)
 	ls, err := responsaveisDaConfig(ctx, db.New(tx), f)
 	if err != nil {
 		return pgtype.UUID{}, err
@@ -141,13 +141,13 @@ func criarDoFormulario(ctx context.Context, tx pgx.Tx, f formularioPublicado, rs
 		p.ResponsavelID = ls.ResponsavelIDs[0]
 	}
 	c := NovaClickNM{ListaID: f.lista, DescricaoRica: p.DescricaoRica, PrazoComHora: p.PrazoComHora, Listas: ls,
-		semObrigatorios: true, prioridadeEscolhida: respondeuPrioridade(f, rs), valoresDe: func(campos map[string]CampoPersonalizado) ([]valorNovo, error) {
+		SemObrigatorios: true, PrioridadeEscolhida: respondeuPrioridade(f, rs), ValoresDe: func(campos map[string]CampoPersonalizado) ([]ValorNovo, error) {
 			return valoresDoEnvio(f, rs, campos)
 		}}
 	_ = c.StatusID.Scan(f.config.StatusID) // conferidos ao salvar; vazio fica inválido
 	_ = c.TipoID.Scan(f.config.TipoID)
 	// o campo tipo pessoas confere contra a equipe ativa lida no envio (pergunta pessoas)
-	return criarNova(ctx, tx, Donos{Nomes: nomesDaEquipe(equipe)}, quem, p, c)
+	return CriarNova(ctx, tx, Donos{Nomes: nomesDaEquipe(equipe)}, quem, p, c)
 }
 
 // respondeuPrioridade: a pergunta de destino prioridade foi respondida (a média dela é escolha, spec 055-L1).
@@ -197,7 +197,7 @@ func recusaDoEnvio(f formularioPublicado, err error) error {
 		return r // já vem com o id da pergunta (valoresDoEnvio)
 	}
 	for _, p := range f.perguntas {
-		if r.CampoID != "" && p.Destino == prefixoCampo+r.CampoID {
+		if r.CampoID != "" && p.Destino == PrefixoCampo+r.CampoID {
 			return recusaResposta(p.ID, tituloRespostaInvalida)
 		}
 	}

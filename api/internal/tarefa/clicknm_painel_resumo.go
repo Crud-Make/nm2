@@ -55,7 +55,7 @@ func LerResumoPainel(ctx context.Context, b Banco, d Donos, quem sessao.Identida
 		return nil, err
 	}
 	l, err := q.LerResumoPainel(ctx, leituraDoResumo(quem, v))
-	if semLinha(err) {
+	if SemLinha(err) {
 		return nil, nil
 	}
 	if err != nil {
@@ -94,7 +94,7 @@ func GerarResumoPainel(ctx context.Context, b Transacional, d Donos, r ResumoIA,
 	}
 	g, err := q.GravarResumoPainel(ctx, db.GravarResumoPainelParams{Texto: texto, UsuarioID: quem.UsuarioID,
 		TenantID: quem.TenantID, VisualizacaoID: id, LidoEm: n.lidoEm, SemPrivado: lidoPorQuemNaoVe(v)})
-	if semLinha(err) {
+	if SemLinha(err) {
 		// O painel foi lido acima: sem linha aqui é um resumo gerado por um pedido simultâneo.
 		if err := esperaDoResumo(ctx, q, quem, v); err != nil {
 			return ResumoPainel{}, err
@@ -115,7 +115,7 @@ const limiteResumo = 5 * time.Minute
 // esperaDoResumo adianta o 429 antes de chamar a IA, pelo liberado_em do guardado.
 func esperaDoResumo(ctx context.Context, q *db.Queries, quem sessao.Identidade, v db.Visualizaco) error {
 	l, err := q.LerResumoPainel(ctx, leituraDoResumo(quem, v))
-	if semLinha(err) {
+	if SemLinha(err) {
 		return nil
 	}
 	if err != nil {

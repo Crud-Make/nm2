@@ -89,7 +89,7 @@ func itemDe(i db.ItensDaTarefaRow) ItemChecklist {
 // checklistVisivel carrega o checklist com a regra da tarefa dona (espaço privado = 404).
 func checklistVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (db.BuscarChecklistRow, error) {
 	c, err := db.New(b).BuscarChecklist(ctx, db.BuscarChecklistParams{TenantID: quem.TenantID, ID: id})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return c, ErrChecklistNaoEncontrado
 	}
 	if err != nil {
@@ -106,7 +106,7 @@ func checklistVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id p
 // itemVisivel carrega o item com a mesma regra.
 func itemVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (db.BuscarItemChecklistRow, error) {
 	i, err := db.New(b).BuscarItemChecklist(ctx, db.BuscarItemChecklistParams{TenantID: quem.TenantID, ID: id})
-	if semLinha(err) {
+	if SemLinha(err) {
 		return i, ErrChecklistNaoEncontrado
 	}
 	if err != nil {

@@ -73,7 +73,7 @@ func TestClickNMIdempotencia(t *testing.T) {
 			n := 0
 			return func(t *testing.T, g sessao.Identidade, k pgtype.UUID) string {
 				n++
-				m, err := SalvarModelo(t.Context(), pool, g, "Fluxo "+strconv.Itoa(n), noEspaco, c.espaco, k)
+				m, err := SalvarModelo(t.Context(), pool, g, "Fluxo "+strconv.Itoa(n), NoEspaco, c.espaco, k)
 				if err != nil {
 					t.Fatal(err)
 				}

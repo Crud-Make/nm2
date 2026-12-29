@@ -16,7 +16,7 @@ import (
 func TestEscritasDoClickNMEsperamAArvoreTravada(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noEspaco, c.espaco)
+	st := statusPorNome(t, pool, c, NoEspaco, c.espaco)
 	tarefa := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	outra := naEntrada(t, pool, c, db.CriarTarefaParams{})
 	casos := map[string]func() error{

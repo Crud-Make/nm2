@@ -18,7 +18,7 @@ func TestRelacaoComTarefaPrivadaNaoVazaParaQuemNaoEMembro(t *testing.T) {
 	d := equipeDoPool(pool)
 	x, publica := tarefaNaEntrada(t, pool, c, Nova{}), tarefaNaEntrada(t, pool, c, Nova{})
 	y, _ := tarefaPrivada(t, pool, c)
-	relacao := campoDoEspaco(t, pool, c, "Ligadas", tipoCampoRelacao, `{}`, false)
+	relacao := campoDoEspaco(t, pool, c, "Ligadas", TipoCampoRelacao, `{}`, false)
 	if _, err := PreencherCampo(t.Context(), pool, d, c.quem(), x, relacao, []byte(ids(publica, y))); err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestCamposDaListaSemIdDoDonoPrivado(t *testing.T) {
 		return DonoCampo{}
 	}
 	cs, err := ListarCamposDaLista(t.Context(), pool, atendenteNovo(t, pool, c.escritorio), c.lista)
-	if err != nil || dono(cs) != (DonoCampo{Tipo: noEspaco}) {
+	if err != nil || dono(cs) != (DonoCampo{Tipo: NoEspaco}) {
 		t.Fatalf("o dono privado saiu com id para quem não é membro: %+v %v", cs, err)
 	}
 	cs, err = ListarCamposDaLista(t.Context(), pool, c.quem(), c.lista)
@@ -82,7 +82,7 @@ func TestVotoGravaHistoricoEPublicaEvento(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
 	tarefa := tarefaNaEntrada(t, pool, c, Nova{})
-	votacao := campoDoEspaco(t, pool, c, "Prioridade do sócio", tipoCampoVotacao, `{}`, false)
+	votacao := campoDoEspaco(t, pool, c, "Prioridade do sócio", TipoCampoVotacao, `{}`, false)
 	antes := contarEventos(t, pool, c.tenant, EventoAtualizada)
 	for _, votar := range []bool{true, true, false, false} {
 		if _, err := VotarCampo(t.Context(), pool, c.quem(), tarefa, votacao, votar); err != nil {
@@ -107,7 +107,7 @@ func TestOpcaoRemovidaAoMesmoTempoNaoEntraNoValor(t *testing.T) {
 	d := equipeDoPool(pool)
 	tarefa := tarefaNaEntrada(t, pool, c, Nova{})
 	sai, fica := "a0000000-0000-4000-8000-0000000000a1", "a0000000-0000-4000-8000-0000000000a2"
-	fase := campoDoEspaco(t, pool, c, "Fase", tipoCampoListaSuspensa, `{"opcoes":[{"id":"`+sai+`","nome":"Inicial","cor":"#112233"},
+	fase := campoDoEspaco(t, pool, c, "Fase", TipoCampoListaSuspensa, `{"opcoes":[{"id":"`+sai+`","nome":"Inicial","cor":"#112233"},
 		{"id":"`+fica+`","nome":"Recurso","cor":"#112233"}]}`, false)
 	tx, err := pool.Begin(t.Context())
 	if err != nil {

@@ -71,7 +71,7 @@ func resolverMapa(saem []string, mapa map[string]string, destinos []StatusLista)
 		}
 		var d, p pgtype.UUID
 		if !porID[alvo] || d.Scan(id) != nil || p.Scan(alvo) != nil {
-			return nil, nil, regra422(tituloDestinoMapa)
+			return nil, nil, Regra422(tituloDestinoMapa)
 		}
 		de, para = append(de, d), append(para, p)
 	}

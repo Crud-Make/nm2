@@ -52,7 +52,7 @@ func publicarDesbloqueadas(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype
 	instante := time.Now().UTC().Format(time.RFC3339Nano)
 	for _, id := range ids {
 		ev := eventos.Evento{Nome: EventoDesbloqueada, Chave: id.String() + "|" + tarefa.String() + "|" + instante,
-			Dados: dadosDoFato(id, fonte)}
+			Dados: DadosDoFato(id, fonte)}
 		if err := eventos.Publicar(ctx, tx, tenant, ev); err != nil {
 			return fmt.Errorf("publicar desbloqueada: %w", err)
 		}
@@ -125,7 +125,7 @@ func reabrir(ctx context.Context, tx pgx.Tx, t db.Tarefa, c cicloNovo) error {
 
 // avisarTelaDaTarefa manda o clicknm.mudou.v1 da lista da tarefa, lida sem a regra do privado (a escrita é do sistema).
 func avisarTelaDaTarefa(ctx context.Context, tx pgx.Tx, tenant, tarefa pgtype.UUID) error {
-	acesso, err := TarefaVisivel(ctx, tx, identidadeDoAgente(tenant), tarefa)
+	acesso, err := TarefaVisivel(ctx, tx, IdentidadeDoAgente(tenant), tarefa)
 	if err != nil {
 		return err
 	}

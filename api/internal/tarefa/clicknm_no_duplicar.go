@@ -25,7 +25,7 @@ type PedidoDuplicarNo struct {
 func DuplicarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tipo string, id pgtype.UUID, p PedidoDuplicarNo, chave pgtype.UUID) (any, error) {
 	if p.Nome != nil {
 		if t := conferirNomeCor(p.Nome, nil); t != "" {
-			return nil, regra422(t)
+			return nil, Regra422(t)
 		}
 	}
 	var n noA2
@@ -47,7 +47,7 @@ func DuplicarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tip
 			return err
 		}
 		espaco := n.espacoID
-		if tipo == noEspaco {
+		if tipo == NoEspaco {
 			espaco = nova
 		}
 		return avisarClickNM(ctx, q, quem.TenantID, espaco, pgtype.UUID{})
@@ -61,9 +61,9 @@ func DuplicarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tip
 // noCriado relê o nó criado no formato da árvore.
 func noCriado(ctx context.Context, q *db.Queries, quem sessao.Identidade, tipo string, espaco, id pgtype.UUID) (any, error) {
 	switch tipo {
-	case noEspaco:
+	case NoEspaco:
 		return espacoUnico(ctx, q, quem, id)
-	case noPasta:
+	case NoPasta:
 		return pastaUnica(ctx, q, quem, espaco, id)
 	}
 	return listaUnica(ctx, q, quem, espaco, id)

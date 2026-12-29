@@ -58,8 +58,8 @@ func TestTelefoneE164(t *testing.T) {
 
 func TestTelefoneSemE164ParaCampoTelefoneE422NaPergunta(t *testing.T) {
 	campo := "019a0000-0000-7000-8000-0000000000f1"
-	f := formularioPublicado{perguntas: []PerguntaFormulario{{ID: "tel", Tipo: perguntaTelefone, Destino: prefixoCampo + campo}}}
-	campos := map[string]CampoPersonalizado{campo: {ID: campo, Tipo: tipoCampoTelefone}}
+	f := formularioPublicado{perguntas: []PerguntaFormulario{{ID: "tel", Tipo: perguntaTelefone, Destino: PrefixoCampo + campo}}}
+	campos := map[string]CampoPersonalizado{campo: {ID: campo, Tipo: TipoCampoTelefone}}
 	vs, err := valoresDoEnvio(f, map[string]resposta{"tel": {texto: "(11) 99999-0000"}}, campos)
 	if err != nil || len(vs) != 1 || string(vs[0].Valor) != `"+5511999990000"` {
 		t.Fatalf("telefone normalizado = %v %v", vs, err)
@@ -69,21 +69,21 @@ func TestTelefoneSemE164ParaCampoTelefoneE422NaPergunta(t *testing.T) {
 		t.Fatalf("telefone sem DDD devia ser 422 na pergunta: %v", err)
 	}
 	// No campo Texto, o telefone vai como a pessoa escreveu.
-	campos[campo] = CampoPersonalizado{ID: campo, Tipo: tipoCampoTexto}
+	campos[campo] = CampoPersonalizado{ID: campo, Tipo: TipoCampoTexto}
 	if vs, err := valoresDoEnvio(f, map[string]resposta{"tel": {texto: "9999-00000"}}, campos); err != nil || string(vs[0].Valor) != `"9999-00000"` {
 		t.Fatalf("telefone no campo Texto = %v %v", vs, err)
 	}
 }
 
 func TestTextoCurtoNaoVaiParaEmailNemURL(t *testing.T) {
-	for _, tipo := range []string{tipoCampoEmail, tipoCampoURL} {
+	for _, tipo := range []string{TipoCampoEmail, TipoCampoURL} {
 		for _, c := range camposCompativeis[perguntaTextoCurto] {
 			if c == tipo {
 				t.Errorf("texto_curto ainda aceita o campo %s", tipo)
 			}
 		}
 	}
-	if !strings.Contains(strings.Join(camposCompativeis[perguntaEmail], ","), tipoCampoEmail) {
+	if !strings.Contains(strings.Join(camposCompativeis[perguntaEmail], ","), TipoCampoEmail) {
 		t.Error("a pergunta email devia continuar indo para o campo E-mail")
 	}
 }
@@ -108,7 +108,7 @@ func TestDescricaoDoEnvioRespeitaOTeto(t *testing.T) {
 	for _, b := range d.Blocos {
 		total += utf8.RuneCountInString(b.Texto)
 	}
-	if ultimo := d.Blocos[len(d.Blocos)-1].Texto; !strings.HasSuffix(ultimo, avisoCortada) || total > maxTextoTotal {
+	if ultimo := d.Blocos[len(d.Blocos)-1].Texto; !strings.HasSuffix(ultimo, avisoCortada) || total > MaxTextoTotal {
 		t.Fatalf("total %d, último bloco termina em %q", total, ultimo[max(len(ultimo)-30, 0):])
 	}
 }

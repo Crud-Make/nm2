@@ -25,11 +25,11 @@ const (
 
 // tiposCampo são os 19 tipos do contrato (TipoCampo).
 var tiposCampo = map[string]bool{
-	tipoCampoTexto: true, tipoCampoTextoLongo: true, tipoCampoNumero: true, tipoCampoMoeda: true, tipoCampoData: true,
-	tipoCampoListaSuspensa: true, tipoCampoEtiquetas: true, tipoCampoCaixa: true, tipoCampoEmail: true,
-	tipoCampoTelefone: true, tipoCampoURL: true, tipoCampoPessoas: true, tipoCampoArquivos: true,
-	tipoCampoAvaliacao: true, tipoCampoProgresso: true, tipoCampoLocal: true, tipoCampoFormula: true,
-	tipoCampoRelacao: true, tipoCampoVotacao: true,
+	TipoCampoTexto: true, TipoCampoTextoLongo: true, TipoCampoNumero: true, TipoCampoMoeda: true, TipoCampoData: true,
+	TipoCampoListaSuspensa: true, TipoCampoEtiquetas: true, TipoCampoCaixa: true, TipoCampoEmail: true,
+	TipoCampoTelefone: true, TipoCampoURL: true, TipoCampoPessoas: true, TipoCampoArquivos: true,
+	TipoCampoAvaliacao: true, TipoCampoProgresso: true, TipoCampoLocal: true, TipoCampoFormula: true,
+	TipoCampoRelacao: true, TipoCampoVotacao: true,
 }
 
 // corpoCriarCampo é o corpo do POST /v1/clicknm/campos.
@@ -67,7 +67,7 @@ func CriarCampo(ctx context.Context, b Banco, quem sessao.Identidade, c corpoCri
 	if c.Config != nil {
 		cfg = *c.Config
 	}
-	if cfg, err = conferirConfig(ctx, q, quem, c.Tipo, cfg, nil); err != nil {
+	if cfg, err = ConferirConfig(ctx, q, quem, c.Tipo, cfg, nil); err != nil {
 		return CampoPersonalizado{}, err
 	}
 	bruta, err := json.Marshal(cfg)
@@ -77,28 +77,28 @@ func CriarCampo(ctx context.Context, b Banco, quem sessao.Identidade, c corpoCri
 	p.Nome, p.Tipo, p.Config, p.Descricao, p.Obrigatorio = *c.Nome, c.Tipo, bruta, TextoDe(c.Descricao), c.Obrigatorio
 	p.CriadoPor, p.Chave = quem.UsuarioID, chave
 	linha, err := q.CriarCampo(ctx, p)
-	if semLinha(err) && chave.Valid {
+	if SemLinha(err) && chave.Valid {
 		linha, err = q.CampoPorChave(ctx, db.CampoPorChaveParams{TenantID: quem.TenantID, Chave: chave})
 	}
 	if err != nil {
 		return CampoPersonalizado{}, erroDoNome(err, "criar campo")
 	}
-	return campoDe(linha)
+	return CampoDe(linha)
 }
 
 // paramsDoDonoCampo confere o dono (o nó do B ou o privado sem acesso é 404) e preenche a coluna dele.
 func paramsDoDonoCampo(ctx context.Context, q *db.Queries, quem sessao.Identidade, d DonoCampo) (db.CriarCampoParams, error) {
 	p := db.CriarCampoParams{TenantID: quem.TenantID}
-	if d.Tipo == donoEscritorio {
+	if d.Tipo == DonoEscritorio {
 		return p, nil
 	}
 	var id pgtype.UUID
 	_ = id.Scan(d.ID) // donoValido já conferiu o formato
-	_, err := carregarNo(ctx, q, quem, d.Tipo, id)
+	_, err := CarregarNo(ctx, q, quem, d.Tipo, id)
 	switch d.Tipo {
-	case noEspaco:
+	case NoEspaco:
 		p.EspacoID = id
-	case noPasta:
+	case NoPasta:
 		p.PastaID = id
 	default:
 		p.ListaID = id
@@ -122,11 +122,11 @@ func donoValido(d *DonoCampo) bool {
 	if d == nil {
 		return false
 	}
-	if d.Tipo == donoEscritorio {
+	if d.Tipo == DonoEscritorio {
 		return d.ID == ""
 	}
 	var id pgtype.UUID
-	return (d.Tipo == noEspaco || d.Tipo == noPasta || d.Tipo == noLista) && id.Scan(d.ID) == nil
+	return (d.Tipo == NoEspaco || d.Tipo == NoPasta || d.Tipo == NoLista) && id.Scan(d.ID) == nil
 }
 
 func criarCampoHTTP(b Banco) http.HandlerFunc {

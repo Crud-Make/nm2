@@ -81,7 +81,7 @@ func (e *execucao) tiposNovos(ctx context.Context, ts []clickup.Tarefa) ([]click
 func (e *execucao) gravarTipos(ctx context.Context, tx pgx.Tx, tipos []clickup.TipoDeTarefa) error {
 	q := db.New(tx)
 	for _, t := range tipos {
-		nome, _ := cortarRunas(strings.TrimSpace(t.Nome), 40)
+		nome, _ := CortarRunas(strings.TrimSpace(t.Nome), 40)
 		r, err := q.ImportarTipoTarefa(ctx, db.ImportarTipoTarefaParams{TenantID: e.tenant, Nome: nome, Limite: maxTipos,
 			Fonte: FonteClickUp, IDExterno: string(t.ID), ImportacaoID: e.id})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -167,7 +167,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		status = l.primeiro[grupoDoTipoClickUp[t.Status.Tipo]]
 	}
 	if !status.Valid {
-		return db.ImportarTarefaParams{}, regra422("Status do ClickUp sem par na lista")
+		return db.ImportarTarefaParams{}, Regra422("Status do ClickUp sem par na lista")
 	}
 	ordem, err := noFim(q.UltimaOrdemTarefa(ctx, db.UltimaOrdemTarefaParams{TenantID: l.e.tenant, ListaID: l.lista, StatusID: status}))
 	if err != nil {

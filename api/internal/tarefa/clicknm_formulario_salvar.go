@@ -67,7 +67,7 @@ func novoToken() string {
 // CriarFormulario cria o formulário na lista, despublicado; a mesma Idempotency-Key devolve o já criado.
 func CriarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, lista pgtype.UUID, e EntradaFormulario, chave pgtype.UUID) (Formulario, error) {
 	q := db.New(b)
-	if _, err := listaVisivel(ctx, q, quem, lista); err != nil {
+	if _, err := ListaVisivel(ctx, q, quem, lista); err != nil {
 		return Formulario{}, err
 	}
 	if e.Nome == nil {

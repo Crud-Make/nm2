@@ -58,7 +58,7 @@ func TestFormularioNovoTokenDerrubaOAntigo(t *testing.T) {
 func TestFormularioConfereAoSalvar(t *testing.T) {
 	c := novaCenaFormulario(t)
 	lista := "/v1/clicknm/listas/" + c.a.lista.String() + "/formularios"
-	statusB := statusPorNome(t, c.pool, c.b, noEspaco, c.b.espaco)
+	statusB := statusPorNome(t, c.pool, c.b, NoEspaco, c.b.espaco)
 	casos := []struct{ perguntas, config, detail string }{
 		{`[{"id": "a", "tipo": "texto_longo", "titulo": "A", "obrigatoria": true, "destino": "nome"}]`, "", "perguntas[0].destino"},
 		{`[{"id": "a", "tipo": "texto_curto", "titulo": "A", "obrigatoria": false, "destino": "nome"}]`, "", "perguntas[0].obrigatoria"},

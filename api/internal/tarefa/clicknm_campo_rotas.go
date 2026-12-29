@@ -25,7 +25,7 @@ func RotasClickNMCampos(v sessao.Validador, b Transacional) []rota.Rota {
 		{Metodo: http.MethodPatch, Caminho: campo, Handler: LimitarCorpo(corpoMaxCampo, gerir(editarCampoHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: campo, Handler: gerir(apagarCampoHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: campo + "/restaurar", Handler: gerir(restaurarCampoHTTP(b))},
-		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/listas/{id}/campos", Handler: proteger(sessao.Atendente, 120, listarCamposDaListaHTTP(b))},
+		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/listas/{id}/campos", Handler: proteger(sessao.Atendente, 120, ListarCamposDaListaHTTP(b))},
 		{Metodo: http.MethodPut, Caminho: daLista, Handler: gerir(acrescentarCampoHTTP(b))},
 		{Metodo: http.MethodDelete, Caminho: daLista, Handler: gerir(tirarCampoHTTP(b))},
 	}

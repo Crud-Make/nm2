@@ -42,17 +42,17 @@ func ApagarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tipo 
 		}
 		switch {
 		case n.padrao:
-			return regra422(tituloEspacoPadraoApagar)
+			return Regra422(tituloEspacoPadraoApagar)
 		case n.entrada:
-			return regra422(tituloEntradaApagar)
+			return Regra422(tituloEntradaApagar)
 		}
-		if n.tipo == noPasta {
+		if n.tipo == NoPasta {
 			tem, err := q.PastaTemEntrada(ctx, db.PastaTemEntradaParams{TenantID: quem.TenantID, PastaID: n.id})
 			if err != nil {
 				return fmt.Errorf("pasta tem entrada: %w", err)
 			}
 			if tem {
-				return regra422(tituloPastaComEntrada)
+				return Regra422(tituloPastaComEntrada)
 			}
 		}
 		apagou, err := gravarApagado(ctx, q, quem.TenantID, n, confirmar)
@@ -70,14 +70,14 @@ func ApagarNo(ctx context.Context, b Transacional, quem sessao.Identidade, tipo 
 func gravarApagado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA2, confirmar bool) (bool, error) {
 	var err error
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		_, err = q.ApagarEspaco(ctx, db.ApagarEspacoParams{TenantID: tenant, ID: n.id, Confirmar: confirmar})
-	case noPasta:
+	case NoPasta:
 		_, err = q.ApagarPasta(ctx, db.ApagarPastaParams{TenantID: tenant, ID: n.id, Confirmar: confirmar})
 	default:
 		_, err = q.ApagarLista(ctx, db.ApagarListaParams{TenantID: tenant, ID: n.id, Confirmar: confirmar})
 	}
-	if semLinha(err) {
+	if SemLinha(err) {
 		return false, nil
 	}
 	if err != nil {
@@ -90,9 +90,9 @@ func gravarApagado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA
 func conteudoDoNo(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA2) error {
 	p := db.ContarConteudoDoNoParams{TenantID: tenant}
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		p.EspacoID = n.id
-	case noPasta:
+	case NoPasta:
 		p.PastaID = n.id
 	default:
 		p.ListaID = n.id

@@ -21,7 +21,7 @@ import (
 // ErrNoNaoEncontrado vira 404: o nó não existe, é de outro tenant ou é de espaço privado de que a pessoa não é membro.
 var ErrNoNaoEncontrado = errors.New("item do ClickNM não encontrado")
 
-const tituloNoNaoEncontrado = "Item não encontrado"
+const TituloNoNaoEncontrado = "Item não encontrado"
 
 // ErrRegraClickNM é a recusa de regra com o status (422 ou 409), o título, o detail (opcional), os itens que faltam
 // (status sem destino no ajuste, campos obrigatórios na criação) e o campo personalizado recusado (055-C).
@@ -35,12 +35,12 @@ type ErrRegraClickNM struct {
 
 func (e *ErrRegraClickNM) Error() string { return e.Titulo }
 
-func regra422(titulo string) error {
+func Regra422(titulo string) error {
 	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: titulo}
 }
 
-// identidadeDoAgente é como o agente lê o ClickNM: sem usuário e vendo todo espaço do tenant.
-func identidadeDoAgente(tenant pgtype.UUID) sessao.Identidade {
+// IdentidadeDoAgente é como o agente lê o ClickNM: sem usuário e vendo todo espaço do tenant.
+func IdentidadeDoAgente(tenant pgtype.UUID) sessao.Identidade {
 	return sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}
 }
 
@@ -75,8 +75,8 @@ func pastaVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, id
 	return p, nil
 }
 
-// listaVisivel carrega a lista com a regra do espaço dono.
-func listaVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (db.BuscarListaRow, error) {
+// ListaVisivel carrega a lista com a regra do espaço dono.
+func ListaVisivel(ctx context.Context, q *db.Queries, quem sessao.Identidade, id pgtype.UUID) (db.BuscarListaRow, error) {
 	l, err := q.BuscarLista(ctx, db.BuscarListaParams{UsuarioID: quem.UsuarioID, TenantID: quem.TenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !visivel(quem, l.EspacoPrivado, l.Membro)) {
 		return l, ErrNoNaoEncontrado
@@ -105,11 +105,11 @@ func avisarClickNM(ctx context.Context, q *db.Queries, tenant, espacoID, listaID
 	return nil
 }
 
-// noDoCaminho lê o {id}; inválido é 404, como o inexistente.
-func noDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+// NoDoCaminho lê o {id}; inválido é 404, como o inexistente.
+func NoDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	var id pgtype.UUID
 	if id.Scan(r.PathValue("id")) != nil {
-		sessao.Problema(w, http.StatusNotFound, tituloNoNaoEncontrado)
+		sessao.Problema(w, http.StatusNotFound, TituloNoNaoEncontrado)
 		return id, false
 	}
 	return id, true
@@ -123,7 +123,7 @@ func FalharClickNM(w http.ResponseWriter, r *http.Request, onde string, err erro
 		return
 	}
 	if errors.Is(err, ErrNoNaoEncontrado) {
-		sessao.Problema(w, http.StatusNotFound, tituloNoNaoEncontrado)
+		sessao.Problema(w, http.StatusNotFound, TituloNoNaoEncontrado)
 		return
 	}
 	if errors.Is(err, ErrPedidoInvalido) {
@@ -184,5 +184,5 @@ func acharLista(e EspacoClickNM, id string) (ListaClickNM, error) {
 	return ListaClickNM{}, ErrNoNaoEncontrado
 }
 
-// semLinha trata o INSERT ... DO NOTHING sem linha de volta como "já existia".
-func semLinha(err error) bool { return errors.Is(err, pgx.ErrNoRows) }
+// SemLinha trata o INSERT ... DO NOTHING sem linha de volta como "já existia".
+func SemLinha(err error) bool { return errors.Is(err, pgx.ErrNoRows) }

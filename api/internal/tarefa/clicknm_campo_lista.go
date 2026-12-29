@@ -16,10 +16,10 @@ const origemAdicionado = "adicionado"
 
 // emVigorNaLista confere a lista (404 sem acesso) e devolve o campo em vigor nela, se estiver.
 func emVigorNaLista(ctx context.Context, q *db.Queries, quem sessao.Identidade, lista, campo pgtype.UUID) (*CampoEmVigor, error) {
-	if _, err := listaVisivel(ctx, q, quem, lista); err != nil {
+	if _, err := ListaVisivel(ctx, q, quem, lista); err != nil {
 		return nil, err
 	}
-	cs, err := camposEmVigor(ctx, q, quem, lista)
+	cs, err := CamposEmVigor(ctx, q, quem, lista)
 	if err != nil {
 		return nil, err
 	}
@@ -34,7 +34,7 @@ func emVigorNaLista(ctx context.Context, q *db.Queries, quem sessao.Identidade, 
 // AcrescentarCampoNaLista põe o campo (fora da lixeira) na lista; o que já vale nela volta como está.
 func AcrescentarCampoNaLista(ctx context.Context, b Banco, quem sessao.Identidade, lista, campo pgtype.UUID) (CampoEmVigor, error) {
 	q := db.New(b)
-	if _, err := buscarCampo(ctx, q, quem.TenantID, campo, false); err != nil {
+	if _, err := BuscarCampo(ctx, q, quem.TenantID, campo, false); err != nil {
 		return CampoEmVigor{}, err
 	}
 	c, err := emVigorNaLista(ctx, q, quem, lista, campo)
@@ -62,7 +62,7 @@ func emVigorOuVazio(c *CampoEmVigor) CampoEmVigor {
 // TirarCampoDaLista tira o campo acrescentado (o herdado é 422); os valores ficam guardados.
 func TirarCampoDaLista(ctx context.Context, b Banco, quem sessao.Identidade, lista, campo pgtype.UUID) error {
 	q := db.New(b)
-	if _, err := buscarCampo(ctx, q, quem.TenantID, campo, true); err != nil {
+	if _, err := BuscarCampo(ctx, q, quem.TenantID, campo, true); err != nil {
 		return err
 	}
 	c, err := emVigorNaLista(ctx, q, quem, lista, campo)
@@ -70,7 +70,7 @@ func TirarCampoDaLista(ctx context.Context, b Banco, quem sessao.Identidade, lis
 		return err
 	}
 	if c != nil && c.Origem != origemAdicionado {
-		return regra422("O campo é herdado e não sai desta lista")
+		return Regra422("O campo é herdado e não sai desta lista")
 	}
 	_, err = q.TirarCampoDaLista(ctx, db.TirarCampoDaListaParams{TenantID: quem.TenantID, CampoID: campo, ListaID: lista})
 	if err != nil {
@@ -81,10 +81,10 @@ func TirarCampoDaLista(ctx context.Context, b Banco, quem sessao.Identidade, lis
 
 // listaECampoDoCaminho lê o {id} da lista e o {campoId}; inválido é 404, como o inexistente.
 func listaECampoDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, pgtype.UUID, bool) {
-	lista, ok := noDoCaminho(w, r)
+	lista, ok := NoDoCaminho(w, r)
 	var campo pgtype.UUID
 	if ok && campo.Scan(r.PathValue("campoId")) != nil {
-		sessao.Problema(w, http.StatusNotFound, tituloNoNaoEncontrado)
+		sessao.Problema(w, http.StatusNotFound, TituloNoNaoEncontrado)
 		return lista, campo, false
 	}
 	return lista, campo, ok

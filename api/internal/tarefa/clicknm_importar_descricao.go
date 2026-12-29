@@ -87,7 +87,7 @@ func (m *montadorBlocos) por(tipo, texto string) {
 		m.cortada = true
 		return
 	}
-	texto, cortouBloco := cortarRunas(texto, min(maxTextoBloco, maxTextoTotal-m.total))
+	texto, cortouBloco := CortarRunas(texto, min(MaxTextoBloco, MaxTextoTotal-m.total))
 	m.cortada = m.cortada || cortouBloco
 	if texto == "" {
 		return
@@ -96,8 +96,8 @@ func (m *montadorBlocos) por(tipo, texto string) {
 	m.blocos = append(m.blocos, BlocoDescricao{ID: "b" + strconv.Itoa(len(m.blocos)+1), Tipo: tipo, Texto: texto})
 }
 
-// cortarRunas corta o texto em maximo caracteres; diz se cortou.
-func cortarRunas(s string, maximo int) (string, bool) {
+// CortarRunas corta o texto em maximo caracteres; diz se cortou.
+func CortarRunas(s string, maximo int) (string, bool) {
 	if utf8.RuneCountInString(s) <= maximo {
 		return s, false
 	}

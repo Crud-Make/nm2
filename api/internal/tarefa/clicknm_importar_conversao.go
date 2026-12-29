@@ -81,7 +81,7 @@ func textoDoComentario(c clickup.Comentario, comPar bool) string {
 	if texto == "" {
 		texto = "(comentário vazio no ClickUp)"
 	}
-	texto, _ = cortarRunas(texto, textoComentarioMax)
+	texto, _ = CortarRunas(texto, textoComentarioMax)
 	return texto
 }
 

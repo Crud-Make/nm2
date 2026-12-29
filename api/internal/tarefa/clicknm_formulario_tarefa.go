@@ -26,10 +26,10 @@ type formularioPublicado struct {
 
 // paramsDoEnvio monta a linha da tarefa: origem formulario, sem quem criou, com chave e motivo (CHECK da 0075).
 func paramsDoEnvio(f formularioPublicado, rs map[string]resposta) db.CriarTarefaParams {
-	nome, _ := cortarRunas(f.nome+" — envio", 500)
+	nome, _ := CortarRunas(f.nome+" — envio", 500)
 	p := db.CriarTarefaParams{TenantID: f.tenant, Prioridade: "media", Origem: OrigemFormulario,
-		ChaveOrigem: textoOuNulo(rand.Text()), PrazoComHora: pgtype.Bool{Valid: true}}
-	p.Motivo = textoOuNulo(cortado("Formulário "+f.nome, 500))
+		ChaveOrigem: TextoOuNulo(rand.Text()), PrazoComHora: pgtype.Bool{Valid: true}}
+	p.Motivo = TextoOuNulo(cortado("Formulário "+f.nome, 500))
 	for _, pg := range f.perguntas {
 		r, ok := rs[pg.ID]
 		if !ok {
@@ -50,7 +50,7 @@ func paramsDoEnvio(f formularioPublicado, rs map[string]resposta) db.CriarTarefa
 }
 
 func cortado(s string, maximo int) string {
-	c, _ := cortarRunas(s, maximo)
+	c, _ := CortarRunas(s, maximo)
 	return c
 }
 
@@ -79,7 +79,7 @@ const avisoCortada = "(resposta cortada)"
 func descricaoDoEnvio(f formularioPublicado, rs map[string]resposta) []byte {
 	var blocos []BlocoDescricao
 	bloco := func(tipo, texto string) {
-		blocos = append(blocos, BlocoDescricao{ID: fmt.Sprintf("f%d", len(blocos)+1), Tipo: tipo, Texto: cortado(texto, maxTextoBloco)})
+		blocos = append(blocos, BlocoDescricao{ID: fmt.Sprintf("f%d", len(blocos)+1), Tipo: tipo, Texto: cortado(texto, MaxTextoBloco)})
 	}
 	for _, p := range f.perguntas {
 		if r, ok := rs[p.ID]; ok && p.Destino == destinoDescricao {
@@ -108,10 +108,10 @@ func cortarNoTeto(blocos []BlocoDescricao) []BlocoDescricao {
 	for _, b := range blocos {
 		total += utf8.RuneCountInString(b.Texto)
 	}
-	if total <= maxTextoTotal {
+	if total <= MaxTextoTotal {
 		return blocos
 	}
-	cabe := maxTextoTotal - utf8.RuneCountInString(avisoCortada) - 1 // o espaço antes do aviso
+	cabe := MaxTextoTotal - utf8.RuneCountInString(avisoCortada) - 1 // o espaço antes do aviso
 	for i, b := range blocos {
 		n := utf8.RuneCountInString(b.Texto)
 		if n <= cabe {
@@ -127,16 +127,16 @@ func cortarNoTeto(blocos []BlocoDescricao) []BlocoDescricao {
 // valoresDoEnvio converte as respostas de destino campo:<id> no valor do campo; campo que saiu da lista ou mudou de
 // tipo desde que o formulário foi salvo fica de fora (a resposta continua na descrição, se ela vai para lá). Telefone
 // que não vira E.164 para o campo Telefone é 422 na pergunta.
-func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[string]CampoPersonalizado) ([]valorNovo, error) {
-	var vs []valorNovo
+func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[string]CampoPersonalizado) ([]ValorNovo, error) {
+	var vs []ValorNovo
 	for _, p := range f.perguntas {
-		id, ehCampo := strings.CutPrefix(p.Destino, prefixoCampo)
+		id, ehCampo := strings.CutPrefix(p.Destino, PrefixoCampo)
 		r, respondida := rs[p.ID]
 		c, existe := campos[id]
 		if !ehCampo || !respondida || !existe {
 			continue
 		}
-		if c.Tipo == tipoCampoTelefone {
+		if c.Tipo == TipoCampoTelefone {
 			tel, ok := telefoneE164(r.texto)
 			if !ok {
 				return nil, recusaResposta(p.ID, tituloTelefoneInvalido)
@@ -146,7 +146,7 @@ func valoresDoEnvio(f formularioPublicado, rs map[string]resposta, campos map[st
 		if v := valorDoCampo(p, r, c); v != nil {
 			var campoID pgtype.UUID
 			_ = campoID.Scan(id) // o id veio do mapa de campos lido do banco
-			vs = append(vs, valorNovo{CampoID: campoID, Valor: v})
+			vs = append(vs, ValorNovo{CampoID: campoID, Valor: v})
 		}
 	}
 	return vs, nil
@@ -170,7 +170,7 @@ func telefoneE164(s string) (string, bool) {
 	default:
 		return "", false
 	}
-	if !telefoneValido.MatchString(d) {
+	if !TelefoneValido.MatchString(d) {
 		return "", false
 	}
 	return d, true
@@ -179,11 +179,11 @@ func telefoneE164(s string) (string, bool) {
 func valorDoCampo(p PerguntaFormulario, r resposta, c CampoPersonalizado) json.RawMessage {
 	var v any
 	switch c.Tipo {
-	case tipoCampoListaSuspensa:
+	case TipoCampoListaSuspensa:
 		if v = opcaoPorNome(c.Config, r.texto); v == "" {
 			return nil // a opção saiu do campo depois de salvo o formulário
 		}
-	case tipoCampoEtiquetas:
+	case TipoCampoEtiquetas:
 		ids := make([]string, 0, len(r.opcoes))
 		for _, o := range r.opcoes {
 			if id := opcaoPorNome(c.Config, o); id != "" {
@@ -191,17 +191,17 @@ func valorDoCampo(p PerguntaFormulario, r resposta, c CampoPersonalizado) json.R
 			}
 		}
 		v = ids
-	case tipoCampoData:
+	case TipoCampoData:
 		v = map[string]any{"data": r.data.Format(time.RFC3339), "comHora": false}
-	case tipoCampoNumero:
+	case TipoCampoNumero:
 		v = r.numero
-	case tipoCampoPessoas:
+	case TipoCampoPessoas:
 		ids := make([]string, len(r.pessoas))
 		for i, p := range r.pessoas {
 			ids[i] = p.ID
 		}
 		v = ids
-	case tipoCampoTexto, tipoCampoTextoLongo, tipoCampoEmail, tipoCampoTelefone, tipoCampoURL:
+	case TipoCampoTexto, TipoCampoTextoLongo, TipoCampoEmail, TipoCampoTelefone, TipoCampoURL:
 		v = textoDaResposta(p, r)
 	default:
 		return nil

@@ -48,14 +48,14 @@ func criarComOrigem(ctx context.Context, b Transacional, d Donos, quem sessao.Id
 	p := db.CriarTarefaParams{
 		TenantID: quem.TenantID, Descricao: n.Descricao, ResponsavelID: n.ResponsavelID, Prioridade: n.Prioridade,
 		Prazo: n.Prazo, ClienteID: n.ClienteID, ProcessoID: n.ProcessoID, AudienciaID: n.AudienciaID,
-		MovimentacaoID: n.MovimentacaoID, TestemunhaID: n.TestemunhaID, Origem: origem, ChaveOrigem: textoOuNulo(n.Chave), CriadaPor: quem.UsuarioID,
+		MovimentacaoID: n.MovimentacaoID, TestemunhaID: n.TestemunhaID, Origem: origem, ChaveOrigem: TextoOuNulo(n.Chave), CriadaPor: quem.UsuarioID,
 	}
-	p.Motivo = textoOuNulo(motivo)
+	p.Motivo = TextoOuNulo(motivo)
 	comEvento(&p, n.Evento)
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		var err error
-		id, err = criarNova(ctx, tx, d, quem, p, n.NovaClickNM)
+		id, err = CriarNova(ctx, tx, d, quem, p, n.NovaClickNM)
 		return err
 	})
 	if err != nil {
@@ -104,7 +104,7 @@ func (c corpoCriar) nova() (Nova, int, string) {
 		return n, st, titulo
 	}
 	n, st, titulo = n.comClickNM(c.corpoCriarClickNM, c.ResponsavelID != nil)
-	n.prioridadeEscolhida = c.Prioridade != nil
+	n.PrioridadeEscolhida = c.Prioridade != nil
 	return n, st, titulo
 }
 

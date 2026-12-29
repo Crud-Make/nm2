@@ -42,14 +42,14 @@ func RestaurarNo(ctx context.Context, b Transacional, quem sessao.Identidade, ti
 func gravarRestaurado(ctx context.Context, q *db.Queries, tenant pgtype.UUID, n noA2) error {
 	var err error
 	switch n.tipo {
-	case noEspaco:
+	case NoEspaco:
 		_, err = q.RestaurarEspaco(ctx, db.RestaurarEspacoParams{TenantID: tenant, ID: n.id})
-	case noPasta:
+	case NoPasta:
 		_, err = q.RestaurarPasta(ctx, db.RestaurarPastaParams{TenantID: tenant, ID: n.id})
 	default:
 		_, err = q.RestaurarLista(ctx, db.RestaurarListaParams{TenantID: tenant, ID: n.id})
 	}
-	if semLinha(err) { // outro restaurar chegou antes
+	if SemLinha(err) { // outro restaurar chegou antes
 		return nil
 	}
 	if err != nil {

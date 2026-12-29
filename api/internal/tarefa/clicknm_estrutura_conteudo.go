@@ -46,7 +46,7 @@ func (a aplicacao) conteudo(ctx context.Context, tipo string, id, espaco pgtype.
 // lista com status próprios; sem próprios, ela herda do pai novo.
 func (a aplicacao) status(ctx context.Context, tipo string, id, espaco pgtype.UUID, e estruturaNo) error {
 	t := a.quem.TenantID
-	if tipo == noEspaco && len(e.Status) == 0 {
+	if tipo == NoEspaco && len(e.Status) == 0 {
 		return copiarModelo(ctx, a.q, t, espaco, pgtype.UUID{})
 	}
 	if !e.StatusProprios || len(e.Status) == 0 {
@@ -64,9 +64,9 @@ func (a aplicacao) status(ctx context.Context, tipo string, id, espaco pgtype.UU
 	sim := pgtype.Bool{Bool: true, Valid: true}
 	var err error
 	switch tipo {
-	case noPasta:
+	case NoPasta:
 		_, err = a.q.EditarPasta(ctx, db.EditarPastaParams{StatusProprios: sim, TenantID: t, ID: id})
-	case noLista:
+	case NoLista:
 		_, err = a.q.EditarLista(ctx, db.EditarListaParams{StatusProprios: sim, TenantID: t, ID: id})
 	}
 	return embrulhar("marcar status próprios", err)
@@ -75,9 +75,9 @@ func (a aplicacao) status(ctx context.Context, tipo string, id, espaco pgtype.UU
 // colunaDoDono põe o id na coluna do tipo (as outras ficam nulas).
 func colunaDoDono(tipo string, id pgtype.UUID, espaco, pasta, lista *pgtype.UUID) {
 	switch tipo {
-	case noEspaco:
+	case NoEspaco:
 		*espaco = id
-	case noPasta:
+	case NoPasta:
 		*pasta = id
 	default:
 		*lista = id

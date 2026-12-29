@@ -51,10 +51,10 @@ func SubirCapaFormulario(ctx context.Context, b Transacional, arq Arquivos, quem
 		return apagarMidiaDaCapa(ctx, tx, arq, quem.TenantID, velha)
 	})
 	if err != nil {
-		removerArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{nova})
+		RemoverArquivos(ctx, arq, quem.TenantID, []pgtype.UUID{nova})
 		return Formulario{}, err
 	}
-	removerArquivos(ctx, arq, quem.TenantID, idsValidos(velha))
+	RemoverArquivos(ctx, arq, quem.TenantID, idsValidos(velha))
 	return VerFormulario(ctx, b, quem, id)
 }
 
@@ -75,7 +75,7 @@ func ApagarCapaFormulario(ctx context.Context, b Transacional, arq Arquivos, que
 	if err != nil {
 		return Formulario{}, err
 	}
-	removerArquivos(ctx, arq, quem.TenantID, idsValidos(velha))
+	RemoverArquivos(ctx, arq, quem.TenantID, idsValidos(velha))
 	return VerFormulario(ctx, b, quem, id)
 }
 
@@ -129,7 +129,7 @@ func subirCapaFormularioHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 func lerCapaFormulario(r *http.Request) ([]byte, error) {
 	f, _, err := r.FormFile("arquivo")
 	if _, grande := errors.AsType[*http.MaxBytesError](err); grande {
-		return nil, errCorpoGrande
+		return nil, ErrCorpoGrande
 	}
 	if err != nil {
 		return nil, fmt.Errorf("ler capa do formulário: %w", err)

@@ -63,7 +63,7 @@ func conferirFichaDoChecklist(t *testing.T, pool *pgxpool.Pool, c clicknm, id pg
 func TestDuplicarCopiaChecklistsESubtarefas(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoClickNM(t, pool)
-	st := statusPorNome(t, pool, c, noLista, c.lista)
+	st := statusPorNome(t, pool, c, NoLista, c.lista)
 	orig := novaB1(t, pool, c, Nova{Descricao: "Recurso", ResponsavelID: c.usuario,
 		NovaClickNM: NovaClickNM{ListaID: c.lista, StatusID: uuidDe(t, st["Em andamento"])}})
 	id := uuidDe(t, orig.ID)

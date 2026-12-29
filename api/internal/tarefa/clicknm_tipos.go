@@ -47,11 +47,11 @@ func conferirTipo(nome, icone *string) error {
 	if nome != nil {
 		*nome = strings.TrimSpace(*nome)
 		if textoInvalido(*nome, 40) {
-			return regra422(tituloNomeTipo)
+			return Regra422(tituloNomeTipo)
 		}
 	}
 	if icone != nil && (len([]rune(*icone)) > 40 || TemNUL(*icone)) {
-		return regra422(tituloIconeTipo)
+		return Regra422(tituloIconeTipo)
 	}
 	return nil
 }
@@ -63,7 +63,7 @@ func CriarTipo(ctx context.Context, b Transacional, quem sessao.Identidade, nome
 	}
 	ic := pgtype.Text{}
 	if icone != nil {
-		ic = textoOuNulo(*icone)
+		ic = TextoOuNulo(*icone)
 	}
 	var id pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
@@ -74,7 +74,7 @@ func CriarTipo(ctx context.Context, b Transacional, quem sessao.Identidade, nome
 		}
 		var err error
 		id, err = q.CriarTipoTarefa(ctx, db.CriarTipoTarefaParams{TenantID: quem.TenantID, Nome: nome, Icone: ic, Limite: maxTipos})
-		if !semLinha(err) {
+		if !SemLinha(err) {
 			return wrapSe("criar tipo", err)
 		}
 		n, err := q.ContarTiposTarefa(ctx, quem.TenantID)
@@ -82,7 +82,7 @@ func CriarTipo(ctx context.Context, b Transacional, quem sessao.Identidade, nome
 			return fmt.Errorf("contar tipos: %w", err)
 		}
 		if n >= maxTipos {
-			return regra422(tituloTetoTipos)
+			return Regra422(tituloTetoTipos)
 		}
 		return &errConflito{tituloTipoRepete}
 	})
@@ -106,7 +106,7 @@ func EditarTipo(ctx context.Context, b Banco, tenant, id pgtype.UUID, nome *stri
 		p.Nome = pgtype.Text{String: *nome, Valid: true}
 	}
 	if icone != nil {
-		p.Icone = textoOuNulo(*icone)
+		p.Icone = TextoOuNulo(*icone)
 	}
 	n, err := db.New(b).EditarTipoTarefa(ctx, p)
 	if repetido(err) {
