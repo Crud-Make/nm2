@@ -61,17 +61,7 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 		Ferramentas: ferramentas,
 		MaxTokens:   tetoDaConversaLivre,
 		Esforco:     ia.EsforcoBaixo,
-	}, func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		switch {
-		case !aprende || c.Nome != ensino.ProporConhecimento.Nome:
-			return equipe.Recusar(ctx, equipe.Desconhecida, p.TenantID, "Ferramenta desconhecida.")
-		case cartao != nil:
-			return equipe.Recusar(ctx, c.Nome, p.TenantID, "Já montei um cartão nesta resposta; um por vez.")
-		}
-		var r ia.Resultado
-		cartao, r = ensino.ProporAprendizado(ctx, n.ensinar, quem, c)
-		return r
-	}, equipe.MaxPassos)
+	}, n.montarCartao(p, quem, aprende, &cartao), equipe.MaxPassos)
 	fora.custo += uso.CustoCentavos
 	if cartao != nil {
 		s := n.semCartaoDeCaso(ctx, p, saidaDoDominio(equipe.Resposta{Texto: texto, Acao: cartao}, err))
@@ -88,4 +78,18 @@ func (n *Interno) conversaLivre(ctx context.Context, p db.PedidosAgenteInterno, 
 		return fora
 	}
 	return saida{dominio: dominioNenhum, resultado: resultadoRespondeu, texto: texto, ferramentas: usadas, custo: fora.custo}
+}
+
+// montarCartao atende a conversa livre: só propor_conhecimento, quando foi oferecida, e um cartão por resposta.
+func (n *Interno) montarCartao(p db.PedidosAgenteInterno, quem sessao.Identidade, aprende bool, cartao **equipe.Acao) func(context.Context, ia.Chamada) ia.Resultado {
+	return func(ctx context.Context, c ia.Chamada) (r ia.Resultado) {
+		switch {
+		case !aprende || c.Nome != ensino.ProporConhecimento.Nome:
+			return equipe.Recusar(ctx, equipe.Desconhecida, p.TenantID, "Ferramenta desconhecida.")
+		case *cartao != nil:
+			return equipe.Recusar(ctx, c.Nome, p.TenantID, "Já montei um cartão nesta resposta; um por vez.")
+		}
+		*cartao, r = ensino.ProporAprendizado(ctx, n.ensinar, quem, c)
+		return r
+	}
 }
