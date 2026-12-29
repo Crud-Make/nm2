@@ -171,6 +171,8 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		falhou.texto = textoDaFalha(err)
 		return falhou
 	}
+	// de que cliente é a memória que entra (spec 108)
+	p.ClienteID = n.anotarCliente(ctx, p, cliente, conversa, e.completa)
 	esperarInternet := n.pesquisarInternet(ctx, p, dominio, e, conversa) // corre junto com a busca na base
 	material := base(ctx, p, dominio, e.buscas)
 	internet := esperarInternet().comLinksDe(append(textosDe(conversa), material)...)
@@ -189,7 +191,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 		logFalha(ctx, p, "identidade do escritorio", err)
 		return falhou
 	}
-	identidade += n.blocoDoContexto(ctx, p, quem, cliente) // o que o Caco lembra da pessoa e do escritório (spec 078)
+	identidade += n.blocoDoContexto(ctx, p, quem, conversa) // o que o Caco lembra para a pergunta (spec 078)
 	pe := equipe.Pedido{Quem: quem, Mensagens: conversa, Agora: time.Now(), Identidade: identidade, ClienteID: cliente, Base: material + internet.bloco}
 	var responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)
 	principal := n.principalDe(e.principal, registros)

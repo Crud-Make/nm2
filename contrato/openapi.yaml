@@ -21,7 +21,7 @@ components:
         respostaCerta: { type: string, maxLength: 2000, description: "só no 👎; da direção (admin) vira par na FAQ 'Correções do Caco' e memória do escritório" }
     CacoMemoria:
       type: object
-      description: "o que o Caco lembra (spec 078); usuarioId ausente = do escritório"
+      description: "o que o Caco lembra (specs 078 e 108); com usuarioId é da pessoa, com clienteId é do cliente, sem nenhum é do escritório"
       required: [id, tipo, texto, criadaEm, atualizadaEm]
       properties:
         id: { type: string, format: uuid }
@@ -30,6 +30,7 @@ components:
         tipo: { type: string, enum: [fato, preferencia, combinado, pendencia, correcao, acerto] }
         texto: { type: string, maxLength: 500 }
         clienteId: { type: string, format: uuid }
+        clienteNome: { type: string }
         criadaEm: { type: string, format: date-time }
         atualizadaEm: { type: string, format: date-time }
     CacoAcao:
@@ -5708,7 +5709,7 @@ paths:
   /v1/caco/memorias:
     get:
       operationId: listarCacoMemorias
-      summary: O que o Caco lembra, da pessoa e do escritório, mais novas primeiro (spec 078)
+      summary: O que o Caco lembra, da pessoa, do escritório e dos clientes, mais novas primeiro (specs 078 e 108)
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao
@@ -5736,7 +5737,7 @@ paths:
       - { name: id, in: path, required: true, schema: { type: string, format: uuid } }
     patch:
       operationId: editarCacoMemoria
-      summary: "Corrige o texto ou o tipo de uma memória: a própria ou a do escritório (spec 078)"
+      summary: "Corrige o texto ou o tipo de uma memória: a própria, a do escritório ou a de um cliente (specs 078 e 108)"
       security: [{ sessao: [] }]
       x-auth: sessao
       x-tenant: sessao

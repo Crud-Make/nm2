@@ -190,8 +190,9 @@ func TestMemoriaPrivada_AtualizarNaoInjetaNaDoEscritorio(t *testing.T) {
 		id := s.guardar(t, pgtype.UUID{}, "Reunião às segundas")
 		s.n.modelo = iateste.Novo(iateste.Texto(fmt.Sprintf(`{"operacoes":[{"acao":"atualizar","id":%q,"tipo":"fato","texto":%q}]}`, id.String(), c.texto)))
 		s.memorizar(t, c.ferramentas)
-		if got := s.texto(t, id); (got == c.texto) != c.troca {
-			t.Errorf("%q: do escritório ficou %q", c.texto, got)
+		if n := s.contar(t, `SELECT count(*) FROM caco_memorias a JOIN caco_memorias n ON n.id = a.substituida_por WHERE a.id = $1
+			AND a.esquecida_em IS NOT NULL AND n.esquecida_em IS NULL AND n.usuario_id IS NULL AND n.texto = $2`, id, c.texto); (n == 1) != c.troca {
+			t.Errorf("%q: substituídas no escritório = %d", c.texto, n)
 		}
 		if n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND usuario_id = $2 AND texto = $3`, s.e.tenant, s.e.usuario, c.texto); (n == 0) != c.troca {
 			t.Errorf("%q: pessoais = %d", c.texto, n)

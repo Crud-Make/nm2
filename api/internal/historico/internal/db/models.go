@@ -321,6 +321,7 @@ type CacoMemoria struct {
 	CriadaEm         pgtype.Timestamptz
 	AtualizadaEm     pgtype.Timestamptz
 	EsquecidaEm      pgtype.Timestamptz
+	SubstituidaPor   pgtype.UUID
 }
 
 type CaixasMovimentacao struct {
@@ -1984,6 +1985,7 @@ type PedidosAgenteInterno struct {
 	Ferramentas   []string
 	CustoCentavos int32
 	CriadaEm      pgtype.Timestamptz
+	ClienteID     pgtype.UUID
 }
 
 type PendenciasCliente struct {

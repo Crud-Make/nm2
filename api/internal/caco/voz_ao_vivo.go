@@ -26,7 +26,7 @@ type VozAoVivo struct {
 	Persona   string // equipe.ContextoInterno
 	Conversa  func(ctx context.Context, quem sessao.Identidade) (string, error)
 	Nome      func(ctx context.Context, quem sessao.Identidade) string
-	Memorias  func(ctx context.Context, a Alvo) ([]string, error)
+	Memorias  func(ctx context.Context, a Alvo, assunto string) ([]string, error)
 	Situacao  func(ctx context.Context, a Alvo) (string, error)
 	Acervo    func(ctx context.Context, quem sessao.Identidade, pergunta string) (string, error)
 	Lei       func(ctx context.Context, pergunta, norma, artigo string) (string, error)
@@ -93,7 +93,8 @@ var FerramentasAoVivo = []fala.FerramentaAoVivo{
 	{Tipo: "function", Nome: "buscar_lei", Descricao: "Busca artigos de lei na base de legislação do escritório (CF, CC, CPC, CLT etc.). Chame antes de afirmar qualquer coisa de lei. Passe a pergunta; norma (ex.: CLT, Lei 8.245/91) e artigo (ex.: 477) quando souber.",
 		Parametros: map[string]any{"type": "object", "properties": map[string]any{"pergunta": map[string]any{"type": "string"}, "norma": map[string]any{"type": "string"}, "artigo": map[string]any{"type": "string"}}, "required": []string{"pergunta"}}},
 	{Tipo: "function", Nome: "situacao_do_escritorio", Descricao: "Prazos dos próximos dias, tarefas atrasadas, reuniões de hoje e pendências abertas.", Parametros: semArgs},
-	{Tipo: "function", Nome: "memorias", Descricao: "O que você lembra desta pessoa e do escritório (pendências, combinados, preferências).", Parametros: semArgs},
+	{Tipo: "function", Nome: "memorias", Descricao: "O que você lembra desta pessoa, do escritório e de um cliente (pendências, combinados, preferências, decisões), com a data. Use para 'o que decidimos sobre...'. Passe em assunto o que procura e, se for sobre um cliente, o nome completo dele.",
+		Parametros: map[string]any{"type": "object", "properties": map[string]any{"assunto": map[string]any{"type": "string"}}}},
 }
 
 // Sessao é o que a tela recebe para abrir a conversa ao vivo.
@@ -122,12 +123,12 @@ func (v VozAoVivo) AbrirSessao(ctx context.Context, quem sessao.Identidade) (Ses
 		"como numa conversa; sem listas nem markdown. Pode ser interrompido: pare e escute. Para dado do escritório, use as " +
 		"ferramentas; nunca invente prazo, número ou lei. Antes de afirmar qualquer coisa de lei, chame buscar_lei e responda só com o que ela trouxer, citando a norma e o artigo; se ela não achar, diga que não achou na base e não chute artigo, número nem prazo. " + v.regraDeEscrita() +
 		"Antes de chamar qualquer ferramenta, diga uma frase curta como \"deixa eu ver aqui…\" e só então chame. Se a ferramenta não achar, diga que não achou.\n\n" + equipe.RegraSituacao + "\n\n" + ia.InstrucaoConteudo + "\n")
-	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel})
+	ms, err := v.Memorias(ctx, Alvo{Tenant: quem.TenantID, Responsavel: quem.UsuarioID, Papel: quem.Papel}, "")
 	if err != nil {
 		slog.WarnContext(ctx, "caco.voz_ao_vivo.memorias", "tenant_id", quem.TenantID.String(), "erro", err)
 	}
 	if len(ms) > 0 {
-		b.WriteString("\n## O que você lembra\n- " + strings.Join(ms, "\n- ") + "\n")
+		b.WriteString("\n## O que você lembra (documento oficial vale mais que a memória: na contradição, use o documento e avise)\n- " + strings.Join(ms, "\n- ") + "\n")
 	}
 	k, err := v.Chave(ctx, b.String(), v.ferramentas(quem.Papel))
 	if err != nil {
@@ -234,7 +235,8 @@ func (v VozAoVivo) executarPermitida(ctx context.Context, quem sessao.Identidade
 		id, _ := args["id"].(string)
 		return v.Propostas.confirmar(ctx, quem, id, time.Now()), nil
 	case "memorias":
-		ms, err := v.Memorias(ctx, a)
+		assunto, _ := args["assunto"].(string)
+		ms, err := v.Memorias(ctx, a, assunto)
 		if len(ms) == 0 {
 			return "Nada guardado.", err
 		}

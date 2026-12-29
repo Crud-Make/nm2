@@ -34,7 +34,7 @@ describe("AvaliarResposta", () => {
   it("admin vê que vale para o escritório e envia a resposta certa", async () => {
     papel = "admin";
     montar();
-    await screen.findByText("Vale para todo o escritório e entra em Correções do Caco.");
+    await screen.findByText(/^Vale para todo o escritório e entra em Correções do Caco\./);
     fireEvent.change(screen.getByLabelText("O que errou?"), { target: { value: "prazo" } });
     fireEvent.change(screen.getByLabelText("Qual é a resposta certa?"), {
       target: { value: " São 15 dias úteis. " },
@@ -48,6 +48,6 @@ describe("AvaliarResposta", () => {
   it("quem não é admin vê que vale só para si", async () => {
     papel = "membro";
     montar();
-    await screen.findByText("Vale só para você.");
+    await screen.findByText(/^Vale só para você\./);
   });
 });

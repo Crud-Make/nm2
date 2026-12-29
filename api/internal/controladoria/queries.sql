@@ -470,7 +470,8 @@ FROM clientes c WHERE c.tenant_id = @tenant_id AND c.id = @id FOR UPDATE OF c;
 DELETE FROM caco_acoes WHERE tenant_id = @tenant_id AND (cliente_id = @id OR alvo = @id::text);
 
 -- name: ApagarDependentesDoCliente :exec
--- Filhos sem cascade; históricos, eventos e pendências saem por cascade; tarefas, chat, fontes e memórias ficam com NULL.
+-- Filhos sem cascade; históricos, eventos, pendências e memórias do Caco saem por cascade; tarefas, chat e fontes
+-- ficam com NULL.
 WITH ib AS (DELETE FROM itens_barema WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
      au AS (DELETE FROM audiencias WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
      pr AS (DELETE FROM propostas WHERE tenant_id = $1::uuid AND cliente_id = $2::uuid),
