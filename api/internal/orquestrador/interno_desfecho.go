@@ -9,8 +9,8 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 )
 
-// naoFeita é a ferramenta do cartão que respondeu sem fazer: falta dado ou o dono recusou. A proposta segue aberta e a
-// pessoa lê o motivo no cartão ou na conversa.
+// naoFeita é o aceite que não fez a ação agora: falta dado, o dono recusou ou ela já tinha começado. A proposta segue
+// aberta e a pessoa lê o motivo no cartão ou na conversa.
 type naoFeita struct{ motivo string }
 
 func (*naoFeita) Error() string { return "a ação do cartão não foi feita" }

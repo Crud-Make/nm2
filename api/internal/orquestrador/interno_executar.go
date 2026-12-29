@@ -23,22 +23,47 @@ type AcaoNegada interface {
 
 var errSemExecutor = errors.New("agente do domínio da ação não executa ações")
 
-// executarNa roda a ação aceita pelo agente dono (prefixo do tipo) com a proposta travada e a marca aceita na mesma
-// transação; erro desfaz o aceite e a proposta segue aberta.
-func (n Cartoes) executarNa(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.PropostasAgenteInterno) (aceito, error) {
+// textoJaComecou não diz feito nem não feito: o servidor pode ter caído antes ou depois de a ação acontecer.
+const textoJaComecou = "Já comecei esta ação e não sei se terminou. Confira antes de pedir de novo ao Caco."
+
+// comecarNa confere o conteúdo e grava o começo com a proposta travada; quem chega depois não executa de novo.
+func comecarNa(ctx context.Context, tx pgx.Tx, p db.PropostasAgenteInterno) (aceito, error) {
 	if p.HashConteudo.Valid && p.HashConteudo.String != hashConteudo(p.Tipo, p.Resumo, p.Rascunho) {
 		return aceito{}, ErrPropostaMudou
 	}
-	texto, err := n.executar(ctx, quem, p)
-	if err != nil {
-		return aceito{}, fmt.Errorf("executar %s: %w", p.Tipo, err)
+	p, err := db.New(tx).ComecarAcaoInterna(ctx, db.ComecarAcaoInternaParams{TenantID: p.TenantID, ID: p.ID, UsuarioID: p.UsuarioID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return aceito{}, &naoFeita{motivo: textoJaComecou}
 	}
-	p, err = db.New(tx).AceitarAcaoInterna(ctx, db.AceitarAcaoInternaParams{TenantID: quem.TenantID, ID: p.ID,
-		UsuarioID: quem.UsuarioID})
 	if err != nil {
-		return aceito{}, fmt.Errorf("aceitar ação do agente interno: %w", err)
+		return aceito{}, fmt.Errorf("começar ação do agente interno: %w", err)
 	}
-	return aceito{p: p, texto: texto}, publicarDecisaoInterna(ctx, tx, EventoPropostaAceita, p)
+	return aceito{p: p}, nil
+}
+
+// executarComecada roda a ação pelo agente dono (prefixo do tipo), sem transação aberta, e grava o desfecho: feita, a
+// proposta vira aceita; com erro, volta a poder ser aceita.
+func (n Cartoes) executarComecada(ctx context.Context, quem sessao.Identidade, p db.PropostasAgenteInterno) (aceito, error) {
+	ctx = context.WithoutCancel(ctx) // quem fecha a página não corta a ação no meio nem apaga o que já aconteceu
+	texto, erroDaAcao := n.executar(ctx, quem, p)
+	ctx, cancelar := context.WithTimeout(ctx, prazoFechar)
+	defer cancelar()
+	if erroDaAcao != nil {
+		if err := db.New(n.pool).LiberarAcaoInterna(ctx, db.LiberarAcaoInternaParams{TenantID: p.TenantID, ID: p.ID,
+			UsuarioID: p.UsuarioID}); err != nil {
+			slog.ErrorContext(ctx, "agente_interno.liberar_acao", "tenant_id", p.TenantID.String(), "proposta_id", p.ID.String(), "erro", err)
+		}
+		return aceito{}, fmt.Errorf("executar %s: %w", p.Tipo, erroDaAcao)
+	}
+	err := pgx.BeginFunc(ctx, n.pool, func(tx pgx.Tx) error {
+		var err error
+		p, err = db.New(tx).AceitarAcaoInterna(ctx, db.AceitarAcaoInternaParams{TenantID: p.TenantID, ID: p.ID, UsuarioID: p.UsuarioID})
+		if err != nil {
+			return fmt.Errorf("aceitar ação do agente interno: %w", err)
+		}
+		return publicarDecisaoInterna(ctx, tx, EventoPropostaAceita, p)
+	})
+	return aceito{p: p, texto: texto}, err
 }
 
 // negada diz se o dono recusou a ação por falta de permissão de quem aceitou.

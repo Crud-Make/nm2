@@ -14,7 +14,7 @@ import (
 const aceitarAcaoInterna = `-- name: AceitarAcaoInterna :one
 UPDATE propostas_agente_interno SET status = 'aceita', decidida_em = now()
 WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type AceitarAcaoInternaParams struct {
@@ -23,7 +23,7 @@ type AceitarAcaoInternaParams struct {
 	UsuarioID pgtype.UUID
 }
 
-// Spec 063: a ação executada na mesma transação; rascunho e tarefa ficam como estão.
+// Spec 063: a ação já executada; rascunho e tarefa ficam como estão.
 func (q *Queries) AceitarAcaoInterna(ctx context.Context, arg AceitarAcaoInternaParams) (PropostasAgenteInterno, error) {
 	row := q.db.QueryRow(ctx, aceitarAcaoInterna, arg.TenantID, arg.ID, arg.UsuarioID)
 	var i PropostasAgenteInterno
@@ -42,6 +42,7 @@ func (q *Queries) AceitarAcaoInterna(ctx context.Context, arg AceitarAcaoInterna
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -50,7 +51,7 @@ const aceitarPropostaInterna = `-- name: AceitarPropostaInterna :one
 UPDATE propostas_agente_interno
 SET status = 'aceita', tarefa_id = $1, rascunho = $2, faltando = '{}', decidida_em = now()
 WHERE tenant_id = $3 AND id = $4 AND usuario_id = $5 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type AceitarPropostaInternaParams struct {
@@ -86,6 +87,7 @@ func (q *Queries) AceitarPropostaInterna(ctx context.Context, arg AceitarPropost
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -274,7 +276,7 @@ func (q *Queries) BuscarPedidoInterno(ctx context.Context, arg BuscarPedidoInter
 }
 
 const buscarPropostaInterna = `-- name: BuscarPropostaInterna :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
 `
 
 type BuscarPropostaInternaParams struct {
@@ -302,6 +304,7 @@ func (q *Queries) BuscarPropostaInterna(ctx context.Context, arg BuscarPropostaI
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -320,6 +323,42 @@ func (q *Queries) ClienteDoPedido(ctx context.Context, arg ClienteDoPedidoParams
 	var cliente_id pgtype.UUID
 	err := row.Scan(&cliente_id)
 	return cliente_id, err
+}
+
+const comecarAcaoInterna = `-- name: ComecarAcaoInterna :one
+UPDATE propostas_agente_interno SET executando_em = now()
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta' AND executando_em IS NULL
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
+`
+
+type ComecarAcaoInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// Spec 063: marca o começo antes de a ação rodar; pgx.ErrNoRows = já começou, não executa de novo.
+func (q *Queries) ComecarAcaoInterna(ctx context.Context, arg ComecarAcaoInternaParams) (PropostasAgenteInterno, error) {
+	row := q.db.QueryRow(ctx, comecarAcaoInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	var i PropostasAgenteInterno
+	err := row.Scan(
+		&i.TenantID,
+		&i.ID,
+		&i.PedidoID,
+		&i.UsuarioID,
+		&i.ConversaID,
+		&i.Status,
+		&i.Rascunho,
+		&i.Faltando,
+		&i.TarefaID,
+		&i.CriadaEm,
+		&i.DecididaEm,
+		&i.Tipo,
+		&i.Resumo,
+		&i.HashConteudo,
+		&i.ExecutandoEm,
+	)
+	return i, err
 }
 
 const concluirPesquisaWebCaco = `-- name: ConcluirPesquisaWebCaco :exec
@@ -397,7 +436,7 @@ INSERT INTO propostas_agente_interno (tenant_id, pedido_id, usuario_id, conversa
 VALUES ($1, $2, $3, $4, $5, $6, $7::text[],
         $8, $9, $10, CASE WHEN $5::text = 'aberta' THEN NULL ELSE now() END,
         $11)
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type CriarPropostaInternaParams struct {
@@ -445,6 +484,7 @@ func (q *Queries) CriarPropostaInterna(ctx context.Context, arg CriarPropostaInt
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -719,6 +759,23 @@ func (q *Queries) InserirCacoMemoria(ctx context.Context, arg InserirCacoMemoria
 		&i.SubstituidaPor,
 	)
 	return i, err
+}
+
+const liberarAcaoInterna = `-- name: LiberarAcaoInterna :exec
+UPDATE propostas_agente_interno SET executando_em = NULL
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
+`
+
+type LiberarAcaoInternaParams struct {
+	TenantID  pgtype.UUID
+	ID        pgtype.UUID
+	UsuarioID pgtype.UUID
+}
+
+// A ação deu erro: o cartão volta a poder ser aceito ou recusado.
+func (q *Queries) LiberarAcaoInterna(ctx context.Context, arg LiberarAcaoInternaParams) error {
+	_, err := q.db.Exec(ctx, liberarAcaoInterna, arg.TenantID, arg.ID, arg.UsuarioID)
+	return err
 }
 
 const listarCacoMemoriasContexto = `-- name: ListarCacoMemoriasContexto :many
@@ -1016,7 +1073,7 @@ func (q *Queries) PedidosDaTroca(ctx context.Context, arg PedidosDaTrocaParams) 
 }
 
 const propostaAbertaDaConversa = `-- name: PropostaAbertaDaConversa :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em FROM propostas_agente_interno
 WHERE tenant_id = $1 AND conversa_id = $2 AND usuario_id = $3 AND status = 'aberta'
   AND criada_em > now() - interval '7 days'
 ORDER BY criada_em DESC
@@ -1048,14 +1105,15 @@ func (q *Queries) PropostaAbertaDaConversa(ctx context.Context, arg PropostaAber
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
 
 const recusarPropostaInterna = `-- name: RecusarPropostaInterna :one
 UPDATE propostas_agente_interno SET status = 'recusada', decidida_em = now()
-WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta'
-RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo
+WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3 AND status = 'aberta' AND executando_em IS NULL
+RETURNING tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em
 `
 
 type RecusarPropostaInternaParams struct {
@@ -1064,6 +1122,7 @@ type RecusarPropostaInternaParams struct {
 	UsuarioID pgtype.UUID
 }
 
+// Com executando_em a ação pode já ter acontecido: não dá mais para recusar.
 func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropostaInternaParams) (PropostasAgenteInterno, error) {
 	row := q.db.QueryRow(ctx, recusarPropostaInterna, arg.TenantID, arg.ID, arg.UsuarioID)
 	var i PropostasAgenteInterno
@@ -1082,6 +1141,7 @@ func (q *Queries) RecusarPropostaInterna(ctx context.Context, arg RecusarPropost
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
@@ -1169,7 +1229,7 @@ func (q *Queries) TravarPesquisasWebCaco(ctx context.Context, tenantID pgtype.UU
 }
 
 const travarPropostaInterna = `-- name: TravarPropostaInterna :one
-SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
+SELECT tenant_id, id, pedido_id, usuario_id, conversa_id, status, rascunho, faltando, tarefa_id, criada_em, decidida_em, tipo, resumo, hash_conteudo, executando_em FROM propostas_agente_interno WHERE tenant_id = $1 AND id = $2 AND usuario_id = $3
 FOR UPDATE
 `
 
@@ -1198,6 +1258,7 @@ func (q *Queries) TravarPropostaInterna(ctx context.Context, arg TravarPropostaI
 		&i.Tipo,
 		&i.Resumo,
 		&i.HashConteudo,
+		&i.ExecutandoEm,
 	)
 	return i, err
 }
