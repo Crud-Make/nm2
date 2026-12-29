@@ -1,4 +1,4 @@
-package tarefa
+package campo
 
 import (
 	"errors"
@@ -9,12 +9,13 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // Spec 055-C, parte C1, pelos casos de uso: herança e adicionado, nome repetido, lixeira, opção removida e fórmula.
 
-func campoEm(t *testing.T, b Transacional, quem sessao.Identidade, nome, tipo string, dono DonoCampo, cfg *ConfigCampo) CampoPersonalizado {
+func campoEm(t *testing.T, b tarefa.Transacional, quem sessao.Identidade, nome, tipo string, dono tarefa.DonoCampo, cfg *tarefa.ConfigCampo) tarefa.CampoPersonalizado {
 	t.Helper()
 	c, err := CriarCampo(t.Context(), b, quem, corpoCriarCampo{Nome: &nome, Tipo: tipo, Dono: &dono, Config: cfg}, pgtype.UUID{})
 	if err != nil {
@@ -23,9 +24,9 @@ func campoEm(t *testing.T, b Transacional, quem sessao.Identidade, nome, tipo st
 	return c
 }
 
-func origensDaLista(t *testing.T, b Banco, quem sessao.Identidade, lista pgtype.UUID) map[string]string {
+func origensDaLista(t *testing.T, b tarefa.Banco, quem sessao.Identidade, lista pgtype.UUID) map[string]string {
 	t.Helper()
-	cs, err := ListarCamposDaLista(t.Context(), b, quem, lista)
+	cs, err := tarefa.ListarCamposDaLista(t.Context(), b, quem, lista)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -41,10 +42,10 @@ func TestCamposHerancaEAdicionado(t *testing.T) {
 	e := novoEscritorio(t, pool)
 	g := gestorDe(e)
 	arv := novaArvoreCampos(t, db.New(pool), e)
-	campoEm(t, pool, g, "Do espaço", TipoCampoTexto, DonoCampo{Tipo: NoEspaco, ID: arv.espaco.String()}, nil)
-	campoEm(t, pool, g, "Da pasta", TipoCampoTexto, DonoCampo{Tipo: NoPasta, ID: arv.pasta.String()}, nil)
-	campoEm(t, pool, g, "Da lista", TipoCampoTexto, DonoCampo{Tipo: NoLista, ID: arv.lista1.String()}, nil)
-	esc := campoEm(t, pool, g, "Do escritório", TipoCampoCaixa, DonoCampo{Tipo: DonoEscritorio}, nil)
+	campoEm(t, pool, g, "Do espaço", tarefa.TipoCampoTexto, tarefa.DonoCampo{Tipo: tarefa.NoEspaco, ID: arv.espaco.String()}, nil)
+	campoEm(t, pool, g, "Da pasta", tarefa.TipoCampoTexto, tarefa.DonoCampo{Tipo: tarefa.NoPasta, ID: arv.pasta.String()}, nil)
+	campoEm(t, pool, g, "Da lista", tarefa.TipoCampoTexto, tarefa.DonoCampo{Tipo: tarefa.NoLista, ID: arv.lista1.String()}, nil)
+	esc := campoEm(t, pool, g, "Do escritório", tarefa.TipoCampoCaixa, tarefa.DonoCampo{Tipo: tarefa.DonoEscritorio}, nil)
 	if got := origensDaLista(t, pool, g, arv.lista1); len(got) != 3 || got["Do espaço"] != "espaco" || got["Da pasta"] != "pasta" || got["Da lista"] != "lista" {
 		t.Fatalf("lista1 = %v", got)
 	}
@@ -54,7 +55,7 @@ func TestCamposHerancaEAdicionado(t *testing.T) {
 	escID := uuidDe(t, esc.ID)
 	for range 2 { // o PUT repetido devolve o mesmo
 		c, err := AcrescentarCampoNaLista(t.Context(), pool, g, arv.lista1, escID)
-		if err != nil || c.Origem != origemAdicionado || c.Dono.Tipo != DonoEscritorio {
+		if err != nil || c.Origem != origemAdicionado || c.Dono.Tipo != tarefa.DonoEscritorio {
 			t.Fatalf("acrescentar = %+v %v", c, err)
 		}
 	}
@@ -73,9 +74,9 @@ func TestCamposHerancaEAdicionado(t *testing.T) {
 	}
 }
 
-func origemID(t *testing.T, b Banco, quem sessao.Identidade, lista pgtype.UUID, nome string) string {
+func origemID(t *testing.T, b tarefa.Banco, quem sessao.Identidade, lista pgtype.UUID, nome string) string {
 	t.Helper()
-	cs, err := ListarCamposDaLista(t.Context(), b, quem, lista)
+	cs, err := tarefa.ListarCamposDaLista(t.Context(), b, quem, lista)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,15 +94,15 @@ func TestCampoNomeRepetidoNoMesmoDono(t *testing.T) {
 	e := novoEscritorio(t, pool)
 	g := gestorDe(e)
 	arv := novaArvoreCampos(t, db.New(pool), e)
-	espaco := DonoCampo{Tipo: NoEspaco, ID: arv.espaco.String()}
-	campoEm(t, pool, g, "Fase", TipoCampoTexto, espaco, nil)
+	espaco := tarefa.DonoCampo{Tipo: tarefa.NoEspaco, ID: arv.espaco.String()}
+	campoEm(t, pool, g, "Fase", tarefa.TipoCampoTexto, espaco, nil)
 	nome := "fase"
-	_, err := CriarCampo(t.Context(), pool, g, corpoCriarCampo{Nome: &nome, Tipo: TipoCampoNumero, Dono: &espaco}, pgtype.UUID{})
+	_, err := CriarCampo(t.Context(), pool, g, corpoCriarCampo{Nome: &nome, Tipo: tarefa.TipoCampoNumero, Dono: &espaco}, pgtype.UUID{})
 	if !ehRegra(err, http.StatusConflict) {
 		t.Fatalf("nome repetido no espaço = %v, quer 409", err)
 	}
-	campoEm(t, pool, g, "Fase", TipoCampoTexto, DonoCampo{Tipo: NoLista, ID: arv.lista1.String()}, nil)
-	outro := campoEm(t, pool, g, "Outro", TipoCampoTexto, espaco, nil)
+	campoEm(t, pool, g, "Fase", tarefa.TipoCampoTexto, tarefa.DonoCampo{Tipo: tarefa.NoLista, ID: arv.lista1.String()}, nil)
+	outro := campoEm(t, pool, g, "Outro", tarefa.TipoCampoTexto, espaco, nil)
 	novo := "FASE"
 	_, err = EditarCampo(t.Context(), pool, g, uuidDe(t, outro.ID), corpoEditarCampo{Nome: &novo})
 	if !ehRegra(err, http.StatusConflict) {
@@ -115,10 +116,10 @@ func TestApagarComValoresPedeConfirmarERestaurarDevolve(t *testing.T) {
 	e := novoEscritorio(t, pool)
 	g := gestorDe(e)
 	arv := novaArvoreCampos(t, q, e)
-	c := campoEm(t, pool, g, "Valor", TipoCampoNumero, DonoCampo{Tipo: NoLista, ID: arv.lista1.String()}, nil)
+	c := campoEm(t, pool, g, "Valor", tarefa.TipoCampoNumero, tarefa.DonoCampo{Tipo: tarefa.NoLista, ID: arv.lista1.String()}, nil)
 	id := uuidDe(t, c.ID)
-	tarefa := criar(t, q, e, db.CriarTarefaParams{}).ID
-	gravarValor(t, q, e, tarefa, id, `10`)
+	tarefaID := criar(t, q, e, db.CriarTarefaParams{}).ID
+	gravarValor(t, q, e, tarefaID, id, `10`)
 	err := ApagarCampo(t.Context(), pool, g, id, false)
 	if v, ok := errors.AsType[*ErrCampoComValores](err); !ok || v.Valores != 1 {
 		t.Fatalf("apagar sem confirmar = %v, quer 409 com 1", err)
@@ -135,14 +136,14 @@ func TestApagarComValoresPedeConfirmarERestaurarDevolve(t *testing.T) {
 	if err != nil || len(lixeira) != 1 || lixeira[0].ApagadoEm == nil || lixeira[0].Usos.Valores != 1 {
 		t.Fatalf("lixeira = %+v %v", lixeira, err)
 	}
-	if _, err := EditarCampo(t.Context(), pool, g, id, corpoEditarCampo{Nome: ptr("x")}); !errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := EditarCampo(t.Context(), pool, g, id, corpoEditarCampo{Nome: ptr("x")}); !errors.Is(err, tarefa.ErrNoNaoEncontrado) {
 		t.Fatalf("editar na lixeira = %v, quer 404", err)
 	}
 	r, err := RestaurarCampo(t.Context(), pool, g, id)
 	if err != nil || r.ApagadoEm != nil {
 		t.Fatalf("restaurar = %+v %v", r, err)
 	}
-	if v := valorDe(t, pool, e, tarefa, id); v != "10" {
+	if v := valorDe(t, pool, e, tarefaID, id); v != "10" {
 		t.Fatalf("valor depois de restaurar = %q", v)
 	}
 	if got := origensDaLista(t, pool, g, arv.lista1); got["Valor"] != "lista" {
@@ -155,8 +156,8 @@ func TestOpcaoRemovidaLimpaOsValores(t *testing.T) {
 	q := db.New(pool)
 	e := novoEscritorio(t, pool)
 	g := gestorDe(e)
-	cfg := &ConfigCampo{Opcoes: []OpcaoCampo{{Nome: "Urgente", Cor: "#ff0000"}, {Nome: "Cliente", Cor: "#00ff00"}}}
-	c := campoEm(t, pool, g, "Marcas", TipoCampoEtiquetas, DonoCampo{Tipo: DonoEscritorio}, cfg)
+	cfg := &tarefa.ConfigCampo{Opcoes: []tarefa.OpcaoCampo{{Nome: "Urgente", Cor: "#ff0000"}, {Nome: "Cliente", Cor: "#00ff00"}}}
+	c := campoEm(t, pool, g, "Marcas", tarefa.TipoCampoEtiquetas, tarefa.DonoCampo{Tipo: tarefa.DonoEscritorio}, cfg)
 	if len(c.Config.Opcoes) != 2 || c.Config.Opcoes[0].ID == "" || c.Config.Opcoes[0].ID == c.Config.Opcoes[1].ID {
 		t.Fatalf("opções sem id gerado: %+v", c.Config.Opcoes)
 	}
@@ -165,14 +166,14 @@ func TestOpcaoRemovidaLimpaOsValores(t *testing.T) {
 	t1, t2 := criar(t, q, e, db.CriarTarefaParams{}).ID, criar(t, q, e, db.CriarTarefaParams{}).ID
 	gravarValor(t, q, e, t1, id, `["`+o1.ID+`", "`+o2.ID+`"]`)
 	gravarValor(t, q, e, t2, id, `["`+o1.ID+`"]`)
-	desconhecida := OpcaoCampo{ID: novoID(), Nome: "X", Cor: "#000000"}
-	_, err := EditarCampo(t.Context(), pool, g, id, corpoEditarCampo{Config: &ConfigCampo{Opcoes: []OpcaoCampo{o1, desconhecida}}})
+	desconhecida := tarefa.OpcaoCampo{ID: novoID(), Nome: "X", Cor: "#000000"}
+	_, err := EditarCampo(t.Context(), pool, g, id, corpoEditarCampo{Config: &tarefa.ConfigCampo{Opcoes: []tarefa.OpcaoCampo{o1, desconhecida}}})
 	if !ehRegra(err, http.StatusUnprocessableEntity) {
 		t.Fatalf("opção com id desconhecido = %v, quer 422", err)
 	}
 	o2.Nome = "Cliente VIP"
-	nova := OpcaoCampo{Nome: "Novo", Cor: "#0000ff"}
-	ed, err := EditarCampo(t.Context(), pool, g, id, corpoEditarCampo{Config: &ConfigCampo{Opcoes: []OpcaoCampo{o2, nova}}})
+	nova := tarefa.OpcaoCampo{Nome: "Novo", Cor: "#0000ff"}
+	ed, err := EditarCampo(t.Context(), pool, g, id, corpoEditarCampo{Config: &tarefa.ConfigCampo{Opcoes: []tarefa.OpcaoCampo{o2, nova}}})
 	if err != nil || len(ed.Config.Opcoes) != 2 || ed.Config.Opcoes[0].ID != o2.ID || ed.Config.Opcoes[1].ID == "" {
 		t.Fatalf("editar opções = %+v %v", ed.Config.Opcoes, err)
 	}
@@ -184,7 +185,7 @@ func TestOpcaoRemovidaLimpaOsValores(t *testing.T) {
 		e.tenant, id).Scan(&historico); err != nil || historico != 2 {
 		t.Fatalf("histórico da limpeza: %v %d", err, historico)
 	}
-	if publicados = contarEventos(t, pool, e.tenant, EventoAtualizada); publicados != 2 {
+	if publicados = contarEventos(t, pool, e.tenant, tarefa.EventoAtualizada); publicados != 2 {
 		t.Fatalf("tarefa.atualizada.v1 = %d, quer 2", publicados)
 	}
 }
@@ -193,32 +194,32 @@ func TestConfigEFormulaInvalidas(t *testing.T) {
 	pool := testebanco.Pool(t)
 	e := novoEscritorio(t, pool)
 	g := gestorDe(e)
-	esc := DonoCampo{Tipo: DonoEscritorio}
-	num := campoEm(t, pool, g, "Horas", TipoCampoNumero, esc, &ConfigCampo{Casas: ptr(2)})
-	texto := campoEm(t, pool, g, "Nota", TipoCampoTexto, esc, nil)
-	ok := campoEm(t, pool, g, "Dobro", TipoCampoFormula, esc, &ConfigCampo{Expressao: "{" + num.ID + "} * 2"})
+	esc := tarefa.DonoCampo{Tipo: tarefa.DonoEscritorio}
+	num := campoEm(t, pool, g, "Horas", tarefa.TipoCampoNumero, esc, &tarefa.ConfigCampo{Casas: ptr(2)})
+	texto := campoEm(t, pool, g, "Nota", tarefa.TipoCampoTexto, esc, nil)
+	ok := campoEm(t, pool, g, "Dobro", tarefa.TipoCampoFormula, esc, &tarefa.ConfigCampo{Expressao: "{" + num.ID + "} * 2"})
 	if ok.Config.Expressao == "" {
 		t.Fatal("fórmula válida sem expressão")
 	}
-	moeda := campoEm(t, pool, g, "Honorário", TipoCampoMoeda, esc, nil)
+	moeda := campoEm(t, pool, g, "Honorário", tarefa.TipoCampoMoeda, esc, nil)
 	if moeda.Config.Moeda != "BRL" {
 		t.Fatalf("moeda sem padrão: %+v", moeda.Config)
 	}
 	invalidas := map[string]corpoCriarCampo{
-		"sintaxe":            {Tipo: TipoCampoFormula, Config: &ConfigCampo{Expressao: "{" + num.ID + "} *"}},
-		"cita fórmula":       {Tipo: TipoCampoFormula, Config: &ConfigCampo{Expressao: "{" + ok.ID + "} + 1"}},
-		"cita texto":         {Tipo: TipoCampoFormula, Config: &ConfigCampo{Expressao: "{" + texto.ID + "} + 1"}},
-		"cita inexistente":   {Tipo: TipoCampoFormula, Config: &ConfigCampo{Expressao: "{" + novoID() + "} + 1"}},
-		"sem expressão":      {Tipo: TipoCampoFormula},
-		"config fora":        {Tipo: TipoCampoTexto, Config: &ConfigCampo{Casas: ptr(1)}},
-		"casas demais":       {Tipo: TipoCampoNumero, Config: &ConfigCampo{Casas: ptr(9)}},
-		"máximo demais":      {Tipo: TipoCampoAvaliacao, Config: &ConfigCampo{Maximo: ptr(6)}},
-		"modo inválido":      {Tipo: TipoCampoProgresso, Config: &ConfigCampo{Modo: "auto"}},
-		"lista inexistente":  {Tipo: TipoCampoRelacao, Config: &ConfigCampo{ListaID: ptr(novoID())}},
-		"cor da opção":       {Tipo: TipoCampoListaSuspensa, Config: &ConfigCampo{Opcoes: []OpcaoCampo{{Nome: "a", Cor: "red"}}}},
-		"opção sem nome":     {Tipo: TipoCampoListaSuspensa, Config: &ConfigCampo{Opcoes: []OpcaoCampo{{Nome: " ", Cor: "#000000"}}}},
-		"moeda fora do ISO":  {Tipo: TipoCampoMoeda, Config: &ConfigCampo{Moeda: "real"}},
-		"opção em etiquetas": {Tipo: TipoCampoEtiquetas, Config: &ConfigCampo{Opcoes: []OpcaoCampo{{ID: novoID(), Nome: "a", Cor: "#000000"}}}},
+		"sintaxe":            {Tipo: tarefa.TipoCampoFormula, Config: &tarefa.ConfigCampo{Expressao: "{" + num.ID + "} *"}},
+		"cita fórmula":       {Tipo: tarefa.TipoCampoFormula, Config: &tarefa.ConfigCampo{Expressao: "{" + ok.ID + "} + 1"}},
+		"cita texto":         {Tipo: tarefa.TipoCampoFormula, Config: &tarefa.ConfigCampo{Expressao: "{" + texto.ID + "} + 1"}},
+		"cita inexistente":   {Tipo: tarefa.TipoCampoFormula, Config: &tarefa.ConfigCampo{Expressao: "{" + novoID() + "} + 1"}},
+		"sem expressão":      {Tipo: tarefa.TipoCampoFormula},
+		"config fora":        {Tipo: tarefa.TipoCampoTexto, Config: &tarefa.ConfigCampo{Casas: ptr(1)}},
+		"casas demais":       {Tipo: tarefa.TipoCampoNumero, Config: &tarefa.ConfigCampo{Casas: ptr(9)}},
+		"máximo demais":      {Tipo: tarefa.TipoCampoAvaliacao, Config: &tarefa.ConfigCampo{Maximo: ptr(6)}},
+		"modo inválido":      {Tipo: tarefa.TipoCampoProgresso, Config: &tarefa.ConfigCampo{Modo: "auto"}},
+		"lista inexistente":  {Tipo: tarefa.TipoCampoRelacao, Config: &tarefa.ConfigCampo{ListaID: ptr(novoID())}},
+		"cor da opção":       {Tipo: tarefa.TipoCampoListaSuspensa, Config: &tarefa.ConfigCampo{Opcoes: []tarefa.OpcaoCampo{{Nome: "a", Cor: "red"}}}},
+		"opção sem nome":     {Tipo: tarefa.TipoCampoListaSuspensa, Config: &tarefa.ConfigCampo{Opcoes: []tarefa.OpcaoCampo{{Nome: " ", Cor: "#000000"}}}},
+		"moeda fora do ISO":  {Tipo: tarefa.TipoCampoMoeda, Config: &tarefa.ConfigCampo{Moeda: "real"}},
+		"opção em etiquetas": {Tipo: tarefa.TipoCampoEtiquetas, Config: &tarefa.ConfigCampo{Opcoes: []tarefa.OpcaoCampo{{ID: novoID(), Nome: "a", Cor: "#000000"}}}},
 	}
 	for nome, c := range invalidas {
 		c.Nome, c.Dono = ptr("Campo "+nome), &esc
@@ -226,7 +227,7 @@ func TestConfigEFormulaInvalidas(t *testing.T) {
 			t.Errorf("%s = %v, quer 422", nome, err)
 		}
 	}
-	_, err := EditarCampo(t.Context(), pool, g, uuidDe(t, ok.ID), corpoEditarCampo{Config: &ConfigCampo{Expressao: "{" + texto.ID + "}"}})
+	_, err := EditarCampo(t.Context(), pool, g, uuidDe(t, ok.ID), corpoEditarCampo{Config: &tarefa.ConfigCampo{Expressao: "{" + texto.ID + "}"}})
 	if !ehRegra(err, http.StatusUnprocessableEntity) {
 		t.Fatalf("editar fórmula citando texto = %v, quer 422", err)
 	}
@@ -237,7 +238,7 @@ func TestCriarCampoMesmaChaveDevolveOMesmo(t *testing.T) {
 	e := novoEscritorio(t, pool)
 	g := gestorDe(e)
 	chave := uuidDe(t, novoID())
-	c := corpoCriarCampo{Nome: ptr("Fase"), Tipo: TipoCampoTexto, Dono: &DonoCampo{Tipo: DonoEscritorio}}
+	c := corpoCriarCampo{Nome: ptr("Fase"), Tipo: tarefa.TipoCampoTexto, Dono: &tarefa.DonoCampo{Tipo: tarefa.DonoEscritorio}}
 	a, err := CriarCampo(t.Context(), pool, g, c, chave)
 	if err != nil {
 		t.Fatal(err)
