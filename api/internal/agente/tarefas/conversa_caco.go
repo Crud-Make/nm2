@@ -116,7 +116,7 @@ func (v *vez) criarPrazo(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	if err == nil {
 		_, err = equipe.UmaVez(ctx, ch, func() (bool, error) {
 			return true, pgx.BeginFunc(ctx, v.c.pool, func(tx pgx.Tx) error {
-				mov, err := processo.CriarPrazoDoCaco(ctx, tx, t, proc, e.Texto, limite)
+				mov, err := processo.CriarPrazoDoCaco(ctx, tx, t, proc, v.p.Quem.UsuarioID, e.Texto, limite)
 				if err != nil {
 					return err
 				}
