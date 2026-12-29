@@ -46,6 +46,6 @@ func (m *Modulo) Identidade(ctx context.Context, tenantID, usuarioID pgtype.UUID
 	if err != nil {
 		return sessao.Identidade{}, fmt.Errorf("buscar usuário: %w", err)
 	}
-	return sessao.Identidade{TenantID: tenantID, UsuarioID: u.ID, Papel: sessao.Papel(u.Papel), Email: u.Email,
+	return sessao.Identidade{TenantID: tenantID, UsuarioID: u.ID, Papel: sessao.Papel(u.Papel), Email: u.Email, Areas: u.Areas,
 		DonoPlataforma: m.validador.donos[strings.ToLower(u.Email)]}, nil
 }

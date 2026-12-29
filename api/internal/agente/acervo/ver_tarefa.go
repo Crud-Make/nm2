@@ -63,7 +63,7 @@ func chamarVerTarefa(ctx context.Context, base TarefaPorIDBase, c ia.Chamada, p 
 		naoAchada := map[string]string{"id": id, "resultado": "tarefa " + id + " não encontrada no NM nem no acervo"}
 		return equipe.Devolver(ctx, c.Nome, t, naoAchada, nil, ""), false
 	}
-	return equipe.Devolver(ctx, c.Nome, t, r, err, "Não consegui ler a tarefa agora; diga isso à pessoa."), err == nil
+	return equipe.DevolverConteudo(ctx, c.Nome, t, "tarefa "+id, r, err, "Não consegui ler a tarefa agora; diga isso à pessoa."), err == nil
 }
 
 // ComTarefaPorID liga ver_tarefa_clickup.

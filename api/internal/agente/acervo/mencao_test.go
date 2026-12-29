@@ -35,6 +35,7 @@ func TestMencaoChegaAoModeloComAviso(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, js, ok := strings.Cut(m.volatil, "## Trechos já achados no acervo para a última pergunta\n")
+	js = strings.TrimSuffix(strings.TrimPrefix(js, "<conteudo origem=\"acervo\">\n"), "\n</conteudo>")
 	var previa []struct{ Conteudo, Tarefa string }
 	if !ok || json.Unmarshal([]byte(js), &previa) != nil || len(previa) != 2 {
 		t.Fatalf("prévia no prompt: %q", m.volatil)
