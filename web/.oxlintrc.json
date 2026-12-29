@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "react"],
+  "plugins": ["eslint", "typescript", "react", "import"],
   "categories": {
     "correctness": "error",
     "suspicious": "error"
@@ -11,16 +11,22 @@
       "error",
       {
         "max": 40,
-        "skipBlankLines": true
+        "skipBlankLines": true,
+        "skipComments": true
       }
     ],
     "max-lines": [
       "error",
       {
         "max": 250,
-        "skipBlankLines": true
+        "skipBlankLines": true,
+        "skipComments": true
       }
     ],
+    "complexity": ["error", { "max": 15 }],
+    "import/max-dependencies": ["error", { "max": 15 }],
+    "import/no-unassigned-import": "off",
+    "import/no-named-as-default": "off",
     "react/rules-of-hooks": "error",
     "react/exhaustive-deps": "error",
     "typescript/no-explicit-any": "error",
@@ -29,20 +35,39 @@
   },
   "overrides": [
     {
+      "files": ["src/app/router.tsx"],
+      "rules": { "import/max-dependencies": "off" }
+    },
+    {
+      "files": ["**/*.tsx"],
+      "rules": {
+        "max-lines-per-function": [
+          "error",
+          {
+            "max": 60,
+            "skipBlankLines": true,
+            "skipComments": true
+          }
+        ]
+      }
+    },
+    {
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": {
         "max-lines-per-function": [
           "error",
           {
             "max": 80,
-            "skipBlankLines": true
+            "skipBlankLines": true,
+            "skipComments": true
           }
         ],
         "max-lines": [
           "error",
           {
             "max": 400,
-            "skipBlankLines": true
+            "skipBlankLines": true,
+            "skipComments": true
           }
         ]
       }
