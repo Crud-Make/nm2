@@ -48,7 +48,7 @@ func comHandler(t *testing.T, h http.HandlerFunc) *OpenAI {
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
 	o := NovoOpenAI(&chaveFixa{chave: "chave-teste"}, srv.Client())
-	o.url = srv.URL
+	o.url, o.espera = srv.URL, time.Millisecond
 	return o
 }
 
@@ -182,8 +182,12 @@ func TestConversar_ErrosDoStatus(t *testing.T) {
 		if c.status == http.StatusTooManyRequests && errors.Is(c.quero, ErrChaveRecusada) {
 			avisado = http.StatusPaymentRequired // spec 025, cenário 11: a Central mostra sem_credito
 		}
-		if got := o.chave.(*chaveFixa); got.status != avisado || got.avisos != 1 {
-			t.Errorf("status %d %s: chaveiro recebeu %d em %d avisos, quero %d em um só", c.status, c.codigo, got.status, got.avisos, avisado)
+		avisos := 1
+		if c.status >= 500 {
+			avisos = 2 // a falha passageira é repetida uma vez, e cada resposta é um aviso
+		}
+		if got := o.chave.(*chaveFixa); got.status != avisado || got.avisos != avisos {
+			t.Errorf("status %d %s: chaveiro recebeu %d em %d avisos, quero %d em %d", c.status, c.codigo, got.status, got.avisos, avisado, avisos)
 		}
 	}
 	if _, err := servidor(t, http.StatusBadGateway, "<html>", nil).Conversar(t.Context(), pedidoSimples()); !errors.Is(err, ErrIndisponivel) {

@@ -14,6 +14,22 @@ import (
 // IntervaloParcial é de quanto em quanto o texto parcial sai para quem escuta.
 const IntervaloParcial = 300 * time.Millisecond
 
+// silencioStream é quanto o stream pode ficar sem mandar nada antes de ser abandonado: acima dos 20 s da resposta mais
+// lenta medida em 29/12/2026, e sobra prazo para a chamada inteira nos 100 s do Caco.
+const silencioStream = 25 * time.Second
+
+// corpoVivo avisa a cada leitura que o stream ainda manda alguma coisa, keepalive incluído.
+type corpoVivo struct {
+	io.ReadCloser
+	vivo func()
+}
+
+func (c corpoVivo) Read(p []byte) (int, error) {
+	n, err := c.ReadCloser.Read(p)
+	c.vivo()
+	return n, err
+}
+
 type chaveParcial struct{}
 
 // ComParcial pede stream nas chamadas feitas com este ctx: fn recebe o texto acumulado da chamada, no máximo a cada

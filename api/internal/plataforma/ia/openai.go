@@ -22,9 +22,11 @@ const (
 
 // OpenAI chama a Responses API da OpenAI por net/http (decisão 038).
 type OpenAI struct {
-	chave   Chaveiro
-	cliente *http.Client
-	url     string
+	chave    Chaveiro
+	cliente  *http.Client
+	url      string
+	silencio time.Duration
+	espera   time.Duration
 }
 
 // Chaveiro entrega a chave em uso a cada chamada, para a troca pela tela valer sem reiniciar (spec 025), e recebe o
@@ -36,7 +38,7 @@ type Chaveiro interface {
 
 // NovoOpenAI pede a chave ao chaveiro a cada chamada; vazia, a chamada devolve ErrChaveRecusada sem ir à rede.
 func NovoOpenAI(chave Chaveiro, cliente *http.Client) *OpenAI {
-	return &OpenAI{chave: chave, cliente: cliente, url: urlOpenAI}
+	return &OpenAI{chave: chave, cliente: cliente, url: urlOpenAI, silencio: silencioStream, espera: esperaRepetir}
 }
 
 // Conversar faz uma chamada ao modelo; a chave nunca entra no erro nem no log.
@@ -64,7 +66,7 @@ func (o *OpenAI) Conversar(ctx context.Context, p Pedido) (Resposta, error) {
 		slog.WarnContext(ctx, "ia: stream falhou, caindo na chamada inteira", "erro", err)
 		corpo.Stream = false
 	}
-	return o.chamar(ctx, chave, corpo, nil)
+	return o.chamarInteira(ctx, chave, corpo)
 }
 
 func (o *OpenAI) chamar(ctx context.Context, chave string, c corpoPedido, parcial func(string)) (Resposta, error) {
@@ -89,11 +91,19 @@ func (o *OpenAI) enviar(ctx context.Context, chave string, corpo []byte, parcial
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+chave)
+	vivo := func() {}
+	if parcial != nil { // sem stream nada chega até o fim: silêncio ali não diz que travou
+		relogio := time.AfterFunc(o.silencio, cancelar)
+		defer relogio.Stop()
+		vivo = func() { relogio.Reset(o.silencio) }
+	}
 	resp, err := o.cliente.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrIndisponivel, err)
+		return nil, falhaPassageira{error: fmt.Errorf("%w: %w", ErrIndisponivel, err)}
 	}
 	defer func() { _ = resp.Body.Close() }() // só leitura: erro ao fechar não muda o resultado
+	vivo()
+	resp.Body = corpoVivo{resp.Body, vivo}
 	return o.receber(resp, parcial)
 }
 
@@ -102,7 +112,7 @@ func (o *OpenAI) receber(resp *http.Response, parcial func(string)) (lido []byte
 	if parcial != nil && resp.StatusCode == http.StatusOK {
 		lido, err = lerStream(resp.Body, parcial)
 	} else if lido, err = io.ReadAll(io.LimitReader(resp.Body, respostaMax)); err != nil {
-		err = fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)
+		err = falhaPassageira{error: fmt.Errorf("%w: ler resposta: %w", ErrIndisponivel, err)}
 	}
 	var e struct {
 		Error erroAPI `json:"error"`
@@ -117,7 +127,7 @@ func (o *OpenAI) receber(resp *http.Response, parcial func(string)) (lido []byte
 		return nil, err
 	}
 	if resp.StatusCode != http.StatusOK {
-		return nil, erroDoStatus(resp.StatusCode, e.Error)
+		return nil, passageira(status, resp.Header, erroDoStatus(resp.StatusCode, e.Error))
 	}
 	return lido, nil
 }
@@ -161,7 +171,7 @@ func erroDoStatus(status int, e erroAPI) error {
 func erroDaFalha(e erroAPI) error {
 	switch e.Code {
 	case "server_error":
-		return erroDoStatus(http.StatusInternalServerError, e)
+		return falhaPassageira{error: erroDoStatus(http.StatusInternalServerError, e)}
 	case "rate_limit_exceeded":
 		return erroDoStatus(http.StatusTooManyRequests, e)
 	default:
