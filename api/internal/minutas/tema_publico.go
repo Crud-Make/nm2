@@ -57,6 +57,7 @@ type palavra struct {
 	texto, base string
 	ini, fim    int
 	comeca      bool // abre a frase
+	junto       bool // só espaço, hífen ou apóstrofo a separa da anterior
 	sai         bool
 }
 
@@ -65,7 +66,8 @@ func palavrasDe(texto string) []palavra {
 	ultimo := 0
 	for _, l := range palavraDoTema.FindAllStringIndex(texto, -1) {
 		ps = append(ps, palavra{texto: texto[l[0]:l[1]], base: semAcento(texto[l[0]:l[1]]), ini: l[0], fim: l[1],
-			comeca: len(ps) == 0 || strings.ContainsAny(texto[ultimo:l[0]], ".!?:\n"), sai: texto[l[0]:l[1]] == tirado})
+			comeca: len(ps) == 0 || strings.ContainsAny(texto[ultimo:l[0]], ".!?:\n"),
+			junto:  len(ps) > 0 && strings.Trim(texto[ultimo:l[0]], " -'’") == "", sai: texto[l[0]:l[1]] == tirado})
 		ultimo = l[1]
 	}
 	return ps
@@ -107,8 +109,8 @@ func TemaPublico(tema, conversa string, nomes []string) (limpo string, ok bool) 
 	for _, re := range foraDoTema {
 		marcado = re.ReplaceAllString(marcado, " "+tirado+" ")
 	}
-	marcado = semNumeroPrivado(marcado)
 	conversa = norm.NFC.String(conversa)
+	marcado = semNumeroPrivado(semCodigoInterno(marcado, conversa))
 	for _, m := range papelPrivado.FindAllStringSubmatch(conversa, -1) {
 		nomes = append(nomes, m[1])
 	}
@@ -116,6 +118,7 @@ func TemaPublico(tema, conversa string, nomes []string) (limpo string, ok bool) 
 	for _, n := range nomes {
 		tirarNome(ps, ditas, nomeDe(n))
 	}
+	tirarSemCadastro(ps, ditas)
 	minimo := 1
 	if slices.ContainsFunc(ps, func(p palavra) bool { return p.sai }) {
 		minimo = 2 // do que saiu sobrou uma palavra só: não dá para saber se ainda é o assunto

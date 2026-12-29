@@ -60,6 +60,54 @@ func TestTemaPublico(t *testing.T) {
 	}
 }
 
+// Spec 107, item 2, sem cadastro nenhum: nome próprio, código interno e endereço que só a forma ou a conversa denunciam.
+func TestTemaPublico_SemCadastro(t *testing.T) {
+	casos := []struct{ nome, tema, conversa, quer string }{
+		{"primeiro nome e sobrenome", "aposentadoria rural de Maria Quintela", "", "aposentadoria rural"},
+		{"com ligação no meio", "auxílio doença do João da Silva Prado por acidente", "", "auxílio doença por acidente"},
+		{"nome raro antes", "pensão por morte de Adeilton Carlos Souza", "", "pensão por morte"},
+		{"tudo em maiúscula", "aposentadoria rural MARIA QUINTELA", "", "aposentadoria rural"},
+		{"sigla antes do nome", "revisão BPC Maria Quintela", "", "revisão BPC"},
+		{"norma e pessoa", "Lei Maria da Penha e João Prado medida protetiva", "", "Lei Maria da Penha medida protetiva"},
+		{"código não protege nome longe", "guarda de menor Código Civil Maria Quintela", "", "guarda de menor"},
+		{"sobrenome solto da conversa", "pensão por morte da Quintela", "a Maria Quintela quer pensão", "pensão por morte"},
+		{"sobrenome em minúscula", "pensão por morte quintela", "Pesquise para Maria da Quintela", "pensão por morte"},
+		{"nome inteiro em minúscula", "pensão por morte de beltrana ana quintela", "Beltrana Ana Quintela ligou", "pensão por morte"},
+
+		{"código da conversa", "prazo de recurso administrativo ABC-123", "o caso ABC-123 tem recurso?", "prazo de recurso administrativo"},
+		{"código sem hífen", "prazo de recurso administrativo abc 123", "o caso ABC-123 tem recurso?", "prazo de recurso administrativo"},
+		{"código em partes", "prazo de recurso administrativo NM-2026-77", "caso NM-2026-77", "prazo de recurso administrativo"},
+
+		{"rua sem número", "usucapião extrajudicial na Rua das Flores", "", "usucapião extrajudicial"},
+		{"avenida com nome de gente", "ruído de obra na Avenida Beltrano Quintela regras", "", "ruído de obra regras"},
+		{"av. abreviada", "usucapião extrajudicial Av. Sete Portas", "", "usucapião extrajudicial"},
+		{"rua que a conversa escreve", "usucapião extrajudicial rua das flores", "imóvel na Rua das Flores", "usucapião extrajudicial"},
+
+		{"Lei Maria da Penha", "Lei Maria da Penha medida protetiva", "o que diz a Lei Maria da Penha?", "Lei Maria da Penha medida protetiva"},
+		{"Lei Maria da Penha com Maria na conversa", "Lei Maria da Penha medida protetiva", "a Maria Quintela pergunta da Lei Maria da Penha",
+			"Lei Maria da Penha medida protetiva"},
+		{"tema do STJ", "Tema 1.234 do STJ", "", "Tema 1.234 do STJ"},
+		{"súmula", "Súmula 111 do STJ honorários", "", "Súmula 111 do STJ honorários"},
+		{"código", "Código de Defesa do Consumidor arrependimento", "", "Código de Defesa do Consumidor arrependimento"},
+		{"São Paulo", "ITCMD em São Paulo", "qual o ITCMD em São Paulo?", "ITCMD em São Paulo"},
+		{"São Paulo com Paulo na conversa", "ITCMD em São Paulo", "o Paulo Quintela mora em São Paulo", "ITCMD em São Paulo"},
+		{"João Pessoa", "feriado em João Pessoa", "", "feriado em João Pessoa"},
+		{"Outubro Rosa", "campanha Outubro Rosa 2026", "", "campanha Outubro Rosa 2026"},
+		{"Reforma Tributária", "Reforma Tributária transição", "", "Reforma Tributária transição"},
+		{"órgão ao lado do nome", "teto do INSS 2026", "a Maria do INSS perguntou o teto", "teto do INSS 2026"},
+		{"sigla de norma da conversa", "LC-123 e EC-45 alterações", "o que mudou na LC-123 e na EC-45?", "LC-123 e EC-45 alterações"},
+		{"tribunal e classificação da conversa", "REsp-1234 CID-10 NBR-9050", "REsp-1234, CID-10 e NBR-9050", "REsp-1234 CID-10 NBR-9050"},
+		{"rua sem nome próprio", "direitos de moradores de rua em Salvador", "", "direitos de moradores de rua em Salvador"},
+	}
+	for _, c := range casos {
+		t.Run(c.nome, func(t *testing.T) {
+			if got, ok := TemaPublico(c.tema, c.conversa, nil); got != c.quer || !ok {
+				t.Errorf("TemaPublico(%q) = %q, %v; quer %q", c.tema, got, ok, c.quer)
+			}
+		})
+	}
+}
+
 // Na dúvida, não pesquisa.
 func TestTemaPublico_NaDuvidaNaoSai(t *testing.T) {
 	for _, tema := range []string{"", "   ", "Ana Costa Meireles", "processo do João Bahia", "situação do cliente João", "aposentadoria da Rosa Lima",
