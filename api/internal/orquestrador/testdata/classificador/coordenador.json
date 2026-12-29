@@ -40,5 +40,10 @@
   {"conversa": ["organize o acompanhamento do processo da Maria Souza"], "dominios": ["tarefas"]},
   {"conversa": ["faça um relatório do processo da Maria Souza"], "dominios": ["processos"]},
   {"conversa": ["monte um relatório da cliente Maria Souza"], "dominios": ["processos"]},
-  {"conversa": ["faça um relatório da operação de hoje"], "dominios": ["processos"]}
+  {"conversa": ["faça um relatório da operação de hoje"], "dominios": ["processos"]},
+  {"conversa": ["veja os prazos do processo da Maria Teste e quem está com ele, e crie uma tarefa para o recurso"], "dominios": ["coordenador"], "principal": ["processos", "tarefas", "analise"], "acao": true},
+  {"conversa": ["confere se o João Fictício está devendo e como anda a ação dele, e marca uma reunião com ele na sexta às 10h"], "dominios": ["coordenador"], "principal": ["financeiro", "processos", "agenda"], "acao": true},
+  {"conversa": ["o cliente Pedro Exemplo foi intimado ontem da sentença. vê na lei o prazo para recorrer e cria o prazo para a Bia"], "dominios": ["coordenador"], "principal": ["leis", "processos", "tarefas"], "acao": true},
+  {"conversa": ["olha o que a nossa base diz sobre pasta de cliente novo, vê se a Ana Modelo já tem processo e abre a pasta dela"], "dominios": ["coordenador"], "principal": ["acervo", "processos", "controladoria"], "acao": true},
+  {"conversa": ["crie uma tarefa para a Bia revisar o recurso do processo da Maria Teste, com prazo na quinta às 14h e prioridade alta"], "dominios": ["tarefas"]}
 ]

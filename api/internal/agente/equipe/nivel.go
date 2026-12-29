@@ -134,7 +134,7 @@ func barrar(ctx context.Context, fs []ia.Ferramenta, c ia.Chamada) (ia.Resultado
 	if p != nil && p.SoLeitura {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)
 		return ia.Resultado{Conteudo: "Esta consulta é só para ler: nada foi feito nem proposto. Responda com o que leu e " +
-			"diga que a ação precisa ser pedida numa mensagem própria.", Erro: true}, true
+			"diga que a ação não foi feita.", Erro: true}, true
 	}
 	if p == nil || p.Dominio == "" || !viraCartao(p, f.Nivel) {
 		Negar(ctx, f.Nome, MotivoNivelBloqueado, nil)

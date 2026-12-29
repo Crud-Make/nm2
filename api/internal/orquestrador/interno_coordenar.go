@@ -19,23 +19,23 @@ import (
 const textoSoOTema = "Não consultei: esta área só recebe o tema jurídico, em até 200 caracteres, sem nome, documento, número de " +
 	"processo nem dado do caso. Se ainda precisar, pergunte de novo só com o tema."
 
-// areaConsultavel é o que o coordenador sabe de cada área. Ensino fica de fora: só propõe ajuste, não tem o que ler.
-type areaConsultavel struct{ dominio, rotulo, sobre string }
+// areaConsultavel é o que o coordenador sabe de cada área e o que ela pode deixar num cartão (spec 111). Ensino fica de fora: só propõe ajuste, não tem o que ler.
+type areaConsultavel struct{ dominio, rotulo, sobre, propoe string }
 
 var areasConsultaveis = []areaConsultavel{
-	{dominioProcessos, "processos", "processos do escritório, andamentos e prazos em aberto; calcula a data final de um prazo processual a partir dos dias, da data e da forma da comunicação; vê cálculos judiciais já feitos"},
-	{dominioLeis, "legislação", "texto oficial de lei, artigo, código e Constituição, com a vigência"},
-	{dominioJurisp, "jurisprudência", "súmulas, temas e julgados do STF, STJ e TST"},
-	{dominioAcervo, "a base do escritório", "documentos, modelos, procedimentos e histórico de casos do escritório, Google Drive e ClickUp antigo"},
-	{dominioTarefas, "tarefas", "listas e tarefas do ClickNM e ligações"},
-	{dominioControl, "a controladoria", "pasta do cliente na controladoria"},
-	{dominioFinanceiro, "financeiro", "recebimentos, valores a receber e pagamentos de clientes"},
-	{dominioAgenda, "agenda", "reuniões e horários"},
-	{dominioAnalise, "painéis", "como está a operação agora: quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje e riscos; painéis e indicadores"},
-	{dominioComercial, "comercial", "funil e leads"},
-	{dominioAtend, "atendimento", "conversas com clientes, contatos e etiquetas"},
-	{dominioEmail, "e-mail", "caixa de entrada do Gmail"},
-	{dominioRegistros, "registros do ClickUp", "contagem e lista das tarefas do ClickUp antigo"},
+	{dominioProcessos, "processos", "processos do escritório, andamentos e prazos em aberto; calcula a data final de um prazo processual a partir dos dias, da data e da forma da comunicação; vê cálculos judiciais já feitos", "documento jurídico, cálculo judicial, relatório de cliente, processo ou operação, concluir prazo"},
+	{dominioLeis, "legislação", "texto oficial de lei, artigo, código e Constituição, com a vigência", ""},
+	{dominioJurisp, "jurisprudência", "súmulas, temas e julgados do STF, STJ e TST", ""},
+	{dominioAcervo, "a base do escritório", "documentos, modelos, procedimentos e histórico de casos do escritório, Google Drive e ClickUp antigo", ""},
+	{dominioTarefas, "tarefas", "listas e tarefas do ClickNM e ligações", "criar tarefa, criar prazo, trocar responsável, distribuir tarefas, marcar retornos de acompanhamento"},
+	{dominioControl, "a controladoria", "pasta do cliente na controladoria", "criar pasta, guardar documento, registrar pendência, atualizar cadastro ou processo"},
+	{dominioFinanceiro, "financeiro", "recebimentos, valores a receber e pagamentos de clientes", ""},
+	{dominioAgenda, "agenda", "reuniões e horários", "marcar ou desmarcar reunião"},
+	{dominioAnalise, "painéis", "como está a operação agora: quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje e riscos; painéis e indicadores", ""},
+	{dominioComercial, "comercial", "funil e leads", "mover lead de etapa"},
+	{dominioAtend, "atendimento", "conversas com clientes, contatos e etiquetas", "etiqueta ou nota no atendimento"},
+	{dominioEmail, "e-mail", "caixa de entrada do Gmail", ""},
+	{dominioRegistros, "registros do ClickUp", "contagem e lista das tarefas do ClickUp antigo", ""},
 }
 
 // ComCoordenador liga o coordenador das áreas (spec 109); sem ele, cada pergunta segue para uma área só.
@@ -59,7 +59,7 @@ func (n *Interno) principalDe(dominio string, registros bool) string {
 
 // coordenar responde pelo coordenador; se ele falha antes de responder, responde a área principal, como se o
 // classificador a tivesse escolhido.
-func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registros bool) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registros, acao bool) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
 	return func(ctx context.Context, pe equipe.Pedido) (equipe.Resposta, error) {
 		var areas []coordenador.Area
 		for _, a := range areasConsultaveis {
@@ -70,7 +70,10 @@ func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registr
 			if a.dominio == dominioLeis || a.dominio == dominioJurisp {
 				responder = n.soComOTema(p.TenantID, pe.Mensagens, responder)
 			}
-			areas = append(areas, coordenador.Area{Nome: a.dominio, Rotulo: a.rotulo, Sobre: a.sobre, Responder: responder})
+			if !acao { // só a pessoa, na última mensagem, liga a preparar_acao
+				a.propoe = ""
+			}
+			areas = append(areas, coordenador.Area{Nome: a.dominio, Rotulo: a.rotulo, Sobre: a.sobre, Propoe: a.propoe, Responder: responder})
 		}
 		resp, err := coordenador.New(n.modelo, areas, func(t string) { n.mostrarParcial(p, t) }).ResponderEquipe(ctx, pe)
 		if err == nil && strings.TrimSpace(resp.Texto) != "" || ctx.Err() != nil || !n.consultavel(principal, registros) {
