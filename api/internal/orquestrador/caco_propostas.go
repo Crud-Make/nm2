@@ -27,15 +27,15 @@ func (n *Interno) ComPropostas(sugerir func(ctx context.Context, quem sessao.Ide
 	return n
 }
 
-// sugestaoDe monta o que vai para a fila; sem resposta certa, ou vinda de caso ou de tarefa privada, vai vazia e só
-// retira a que a pessoa já tinha feito desta mensagem.
+// sugestaoDe monta a correção que serve ao escritório; sem resposta certa, ou vinda de tarefa privada, vai sem resposta e
+// só retira a que a pessoa já tinha feito desta mensagem. A de quem não é da direção também não pode ter lido um caso.
 func sugestaoDe(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (conhecimento.Sugestao, error) {
 	g := conhecimento.Sugestao{Pergunta: m.Pergunta, RespostaDada: m.Texto, Mensagem: mensagem}
 	if certa == "" {
 		return g, nil
 	}
 	deCaso, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)
-	if err == nil && !deCaso {
+	if err == nil && !deCaso && !quem.Papel.Alcanca(sessao.Admin) {
 		deCaso, err = trocaLeuCaso(ctx, db.New(tx), quem.TenantID, m.ConversaID, mensagem)
 	}
 	if err == nil && !deCaso {

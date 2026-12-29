@@ -1,6 +1,7 @@
 package conhecimento
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func (s *Servico) aprovarPropostaHTTP(w http.ResponseWriter, r *http.Request) {
 	quem, _ := sessao.Ler(r.Context())
 	err := s.AprovarProposta(r.Context(), quem, id, Decisao{Pergunta: corpo.Pergunta, Resposta: corpo.Resposta, Substitui: corpo.Substitui, ValeAte: valeAte})
 	if err != nil {
-		falhar(w, r, "aprovar proposta", err)
+		falharDecisao(w, r, "aprovar proposta", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -106,10 +107,23 @@ func (s *Servico) recusarPropostaHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	quem, _ := sessao.Ler(r.Context())
 	if err := s.RecusarProposta(r.Context(), quem, id, corpo.Motivo); err != nil {
-		falhar(w, r, "recusar proposta", err)
+		falharDecisao(w, r, "recusar proposta", err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func falharDecisao(w http.ResponseWriter, r *http.Request, onde string, err error) {
+	switch {
+	case errors.Is(err, errJaDecidida):
+		sessao.Problema(w, http.StatusConflict, "Esta proposta já foi decidida")
+	case errors.Is(err, errSubstituidoFoi):
+		sessao.Problema(w, http.StatusConflict, "O que seria substituído já não vale; abra a proposta de novo")
+	case errors.Is(err, errCitaCaso):
+		recusar(w, "O texto cita cliente, processo ou tarefa restrita. Tire isso para valer para todo o escritório.")
+	default:
+		falhar(w, r, onde, err)
+	}
 }
 
 // lerDecisao confere a proposta antes de ler o corpo: a de outro escritório dá 404 sem olhar o que veio.

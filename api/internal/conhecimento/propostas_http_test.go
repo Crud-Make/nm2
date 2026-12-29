@@ -37,7 +37,7 @@ func TestPropostasHTTP_SoADirecaoDoEscritorio(t *testing.T) {
 		{"admin", http.MethodPost, base + "/" + id + "/aprovar", `{}`, 409},
 	} {
 		req := httptest.NewRequestWithContext(t.Context(), c.metodo, c.caminho, strings.NewReader(c.corpo))
-		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: c.quem})
+		req.AddCookie(&http.Cookie{Name: sessao.NomeCookie, Value: c.quem, Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 		resp := httptest.NewRecorder()
 		h.ServeHTTP(resp, req)
 		if resp.Code != c.quer {

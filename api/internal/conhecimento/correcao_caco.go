@@ -73,16 +73,7 @@ func conferirFAQ(ctx context.Context, q *db.Queries, tenant pgtype.UUID, texto s
 	if err != nil {
 		return fmt.Errorf("ler ensinamentos: %w", err)
 	}
-	pares, ordem := map[string]parDaFAQ{}, []string{}
-	for _, p := range paresDaFAQ(texto) {
-		chave := chaveDoTexto(p.pergunta)
-		if antes, ha := pares[chave]; ha { // a mesma pergunta duas vezes: as duas respostas continuam no ar
-			p.resposta = antes.resposta + "\n\n" + p.resposta
-		} else {
-			ordem = append(ordem, chave)
-		}
-		pares[chave] = p
-	}
+	pares, ordem := paresPorChave(texto)
 	var sairam []string
 	for _, v := range vigentes {
 		if pares[v.PerguntaChave] == (parDaFAQ{v.Pergunta, v.Resposta}) {
@@ -109,6 +100,21 @@ func conferirFAQ(ctx context.Context, q *db.Queries, tenant pgtype.UUID, texto s
 		}
 	}
 	return nil
+}
+
+// paresPorChave junta os pares da mesma pergunta e devolve as chaves na ordem do texto.
+func paresPorChave(texto string) (pares map[string]parDaFAQ, ordem []string) {
+	pares = map[string]parDaFAQ{}
+	for _, p := range paresDaFAQ(texto) {
+		chave := chaveDoTexto(p.pergunta)
+		if antes, ha := pares[chave]; ha { // a mesma pergunta duas vezes: as duas respostas continuam no ar
+			p.resposta = antes.resposta + "\n\n" + p.resposta
+		} else {
+			ordem = append(ordem, chave)
+		}
+		pares[chave] = p
+	}
+	return pares, ordem
 }
 
 // remontarFAQ regrava a FAQ com o que vale e põe o job de indexar; sem nada valendo, arquiva.

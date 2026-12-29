@@ -39,7 +39,6 @@ func (n *Interno) ComCorrecoes(anotar func(ctx context.Context, quem sessao.Iden
 // Da direção (admin) com resposta certa, a correção é do escritório: memória sem dono e par na FAQ "Correções do Caco";
 // menos a que veio de tarefa de espaço privado, que fica só com quem corrigiu. A de quem não é da direção vira proposta.
 func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, mensagem pgtype.UUID, nota int16, motivo, certa string) (CacoAvaliacao, error) {
-	var pergunta string
 	var doEscritorio bool
 	var sugestao conhecimento.Sugestao
 	daDirecao := quem.Papel.Alcanca(sessao.Admin)
@@ -53,15 +52,10 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 		if err != nil {
 			return fmt.Errorf("resposta do Caco para avaliar: %w", err)
 		}
-		pergunta = m.Pergunta
-		if daDirecao {
-			doEscritorio, err = correcaoDeTodos(ctx, tx, quem, mensagem, m, motivo, certa)
-		} else {
-			sugestao, err = sugestaoDe(ctx, tx, quem, mensagem, m, motivo, certa)
-		}
-		if err != nil {
+		if sugestao, err = sugestaoDe(ctx, tx, quem, mensagem, m, motivo, certa); err != nil {
 			return err
 		}
+		doEscritorio = daDirecao && sugestao.Resposta != ""
 		if _, err := q.GravarCacoAvaliacao(ctx, db.GravarCacoAvaliacaoParams{TenantID: quem.TenantID, MensagemID: mensagem,
 			UsuarioID: quem.UsuarioID, Nota: nota, Motivo: pgtype.Text{String: motivo, Valid: motivo != ""}}); err != nil {
 			return fmt.Errorf("gravar avaliação do Caco: %w", err)
@@ -78,7 +72,7 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 	}
 	// Fora da transação: a base tem a transação dela e põe o job de indexar.
 	if doEscritorio && n.anotarCorrecao != nil {
-		if err := n.anotarCorrecao(ctx, quem, pergunta, certa); err != nil {
+		if err := n.anotarCorrecao(ctx, quem, sugestao.Pergunta, certa); err != nil {
 			return CacoAvaliacao{}, fmt.Errorf("anotar correção na base: %w", err)
 		}
 	}
@@ -90,15 +84,6 @@ func (n *Interno) AvaliarResposta(ctx context.Context, quem sessao.Identidade, m
 	slog.InfoContext(ctx, "caco.avaliado", "tenant_id", quem.TenantID.String(), "nota", nota, "com_motivo", motivo != "",
 		"do_escritorio", doEscritorio)
 	return CacoAvaliacao{MensagemID: mensagem.String(), Nota: nota, Motivo: motivo, RespostaCerta: certa}, nil
-}
-
-// correcaoDeTodos diz se a correção vai para o escritório: resposta certa da direção em que nada veio de tarefa privada.
-func correcaoDeTodos(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, mensagem pgtype.UUID, m db.MensagemDoCacoParaAvaliarRow, motivo, certa string) (bool, error) {
-	if certa == "" {
-		return false, nil
-	}
-	privada, err := origemPrivada(ctx, tx, quem.TenantID, m.ConversaID, mensagem, m.Pergunta, m.Texto, motivo, certa)
-	return !privada && err == nil, err
 }
 
 // lembrarAvaliacao grava a memória da avaliação; a do escritório fica sem dono.

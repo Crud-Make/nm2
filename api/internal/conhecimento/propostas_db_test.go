@@ -204,7 +204,7 @@ func TestProposta_NaoCitaCaso(t *testing.T) {
 		"Veja o processo 0001234-55.2026.8.05.0001.":      false,
 		"Veja o processo 00012345520268050001.":           false,
 		"Beltrana Alheia não é cliente deste escritório.": true,
-		"Pagar no dia 5.": true,
+		"Pagar no dia 5.":                                 true,
 	} {
 		foi, err := b.s.Sugerir(t.Context(), membro, Sugestao{Pergunta: "Quando pagar?", Resposta: texto})
 		if err != nil || foi != vale {
