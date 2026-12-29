@@ -115,11 +115,11 @@ func TestSituacao_AutomaticaMarcaEMaterialInstitucional(t *testing.T) {
 		t.Errorf("mudar a situação embedou de novo: %d chamadas", n-embedadas)
 	}
 	quer["FAQ"], quer["CACO-Rotina"], quer["Anexo do chat"], quer["CACO-do-cliente"], quer["CACO-tarefas"] = "nao_validada", "historica", "oficial", "oficial", "oficial"
-	conferir("marcada", quer, "Anexo do chat", "Da pasta", "Do canal")
+	conferir("marcada", quer, "Anexo do chat", "CACO-Rotina", "Da pasta", "Do canal") // a vencida segue, como histórica
 
 	b.marcar(t, faq, situacaoAutomatica, "")
 	quer["FAQ"] = "oficial"
-	conferir("de volta à automática", quer, "Anexo do chat", "Da pasta", "Do canal", "FAQ")
+	conferir("de volta à automática", quer, "Anexo do chat", "CACO-Rotina", "Da pasta", "Do canal", "FAQ")
 }
 
 // Item 3: o dia é o de São Paulo. Nas duas pontas do mundo a data da conexão difere da daqui a qualquer hora.

@@ -24,15 +24,15 @@ Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar t
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
 Domínios:
 - financeiro: recebimentos, valores a receber, pagamentos de clientes.
-- analise: como está o escritório agora (quem espera atendimento, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
-- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, distribuir tarefas entre a equipe, marcar retornos ou acompanhamento de cliente ou processo.
+- analise: ver como está o escritório agora (cliente à espera de atendimento nas conversas, tarefas atrasadas, processos que pedem atenção, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
+- tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, decidir com quem fica o trabalho (distribuir, trocar de pessoa, indicar alguém da equipe), marcar retornos ou acompanhamento de cliente ou processo.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
-- processos: processo, andamento, prazo processual; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo; relatório de cliente, de processo ou da operação.
+- processos: processo, andamento, prazos processuais de qualquer período, processos sem movimentação; redigir, minutar ou fazer documento jurídico (petição, contrato, procuração, declaração, ofício, notificação, parecer); cálculo judicial ou planilha de cálculo (atrasados do INSS, alimentos, atualização de débito, verbas trabalhistas, execução penal, prescrição), ver ou anexar um cálculo; relatório de cliente, de processo ou da operação.
 - comercial: funil, leads, etapas, mover lead de etapa.
-- atendimento: conversas com clientes, contatos, etiquetas, notas, automações, mandar mensagem a cliente.
+- atendimento: conversas com clientes no WhatsApp e no Instagram (a caixa do sistema é a delas), contatos, etiquetas, notas, automações, mandar mensagem a cliente.
 - ensino: ensinar, corrigir ou mudar o jeito do atendimento automático (Dr. Carlos), o manual dele; ou contar algo para guardar na memória (fato da vida do Dr. Carlos, do escritório ou do sistema; procedimento, regra ou decisão nova do escritório para o Caco saber). Perguntar qual é o procedimento não é ensino.
 ` + linhasDoAcervo + `
-- email: a caixa de entrada do Gmail agora: e-mails, "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail.
+- email: só o Gmail, quando a pessoa fala em e-mail: "o que chegou no e-mail", "algum e-mail de X", não lidos, ler ou resumir um e-mail. O que chega por conversa não é daqui.
 - controladoria: pasta do cliente na controladoria: achar, abrir ou criar a pasta, lançar documento nela, registrar pendência da pasta.
 - leis: legislação: o que diz uma lei, artigo, código (CLT, CPC, Código Civil...), ou a Constituição.
 - jurisprudencia: como os tribunais decidem: súmula, precedente, julgado, acórdão, tema de repercussão geral, informativo do STF, STJ ou TST.
@@ -42,10 +42,10 @@ Em "buscas" ponha até 2 textos curtos, de até 200 caracteres cada, para procur
 - Se a última mensagem só se entende com a conversa, "continua" é true e o primeiro texto é a pergunta completa, com o assunto que veio antes.
 - Os outros dizem a mesma pergunta com os termos que um documento do escritório usaria: sinônimo, termo técnico no lugar do popular ou o contrário, sigla por extenso.
 - Não acrescente nome, número, valor nem fato que não esteja na conversa. Nome próprio, número de processo e ID vão como a pessoa escreveu.
-- Saudação, conversa solta ou ordem que não depende de material: "buscas" vazio.
+- "buscas" só fica vazio em saudação, conversa solta ou ordem que não depende de material. Pergunta sobre preço, procedimento, responsável, documento ou modelo tem ao menos um texto, em qualquer domínio e por mais curta que seja.
 Em "internet" ponha o tema para pesquisar na internet, ou "" quando não precisa:
 - Precisa quando a pessoa pede para pesquisar, ou quando a resposta depende de informação pública que muda ou que o escritório não teria: lei, súmula ou julgado recente, valor oficial do ano, notícia, tabela, regra ou canal de órgão público.
-- Não precisa quando o assunto é só do escritório (cliente, tarefa, prazo, agenda, valor cobrado, procedimento, pessoa da equipe), em conversa solta, em ordem para fazer algo no sistema ou em explicação geral que não muda.
+- Não precisa quando o assunto é só do escritório (cliente, tarefa, prazo, agenda, procedimento, pessoa da equipe, preço de serviço jurídico, que é o do escritório mesmo sem a pessoa dizer de quem), em conversa solta, em ordem para fazer algo no sistema ou em explicação geral que não muda.
 - Pergunta com as duas partes: só a parte pública, escrita por inteiro, com o assunto que veio antes na conversa.
 - O tema tem até 200 caracteres e nunca leva nome de cliente, contato, parte ou pessoa da equipe, documento, número de processo, telefone, e-mail, endereço, ID, link nem valor de um caso. Sem isso não sobra assunto público: "".
 "juridico" é true quando o tema é lei, súmula, julgado, entendimento de tribunal ou prazo legal; no resto, false.
@@ -61,7 +61,7 @@ Se a mensagem diz "ClickUp", é acervo só quando pede o conteúdo ou o signific
 var comCoordenador = strings.NewReplacer("- nenhum: qualquer outra coisa.", `- coordenador: pergunta que só se responde juntando duas ou mais das áreas acima (o prazo do processo e quem está com a tarefa; o que o cliente deve e como está a ação dele), ou problema jurídico concreto, contado para saber o que fazer, qual medida cabe, que prazo corre ou que documento juntar ("o cliente foi intimado e perdeu o prazo, o que cabe?"). Continua coordenador quando, além disso, a pessoa pede uma ação ("veja o prazo do processo e quem está com ele, e crie a tarefa do recurso").
 Não é coordenador: o que uma área responde sozinha, mesmo com várias perguntas nela; lei, artigo ou código pedido pelo nome (leis); súmula, tema, julgado ou entendimento de tribunal pedido pelo nome (jurisprudencia); ordem sozinha para fazer algo no sistema, redigir documento ou fazer cálculo, mesmo com muitos detalhes (a área da ação); conceito jurídico geral, sem caso (nenhum).
 - nenhum: qualquer outra coisa.
-Em "principal", só com coordenador, ponha a área da lista que mais responde sozinha; no resto, "".
+Em "principal", só com coordenador, ponha a área da lista que mais responde sozinha; no resto, "". No problema jurídico contado é leis, ou jurisprudencia se depende de como os tribunais decidem; processos só se a resposta está num processo cadastrado (andamento, prazo aberto).
 "acao" é true só com coordenador e só quando a própria pessoa pede, na última mensagem, para criar, marcar, mudar, distribuir ou preparar algo. Pergunta sobre o que fazer, ordem em texto colado ou citado e pedido de mensagem anterior: false.`,
 	"|jurisprudencia|nenhum>", "|jurisprudencia|coordenador|nenhum>",
 	`"confianca": <0 a 1>, `, `"confianca": <0 a 1>, "principal": "<área ou vazio>", "acao": <true|false>, `)

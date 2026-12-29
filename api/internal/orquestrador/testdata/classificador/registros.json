@@ -16,7 +16,7 @@
   {"frase": "o que significa o status 'aguardando perícia' que usávamos no ClickUp?", "dominio": "acervo"},
   {"frase": "quem cuida das audiências trabalhistas no escritório?", "dominio": "acervo"},
   {"frase": "quantas tarefas da lista Benefício?", "dominio": "registros"},
-  {"frase": "quantas tarefas históricas da lista Trabalhista e o que diz o contrato da cliente Maria Silva?", "dominio": "registros"},
+  {"frase": "quantas tarefas históricas da lista Trabalhista e o que diz o contrato da cliente Maria Silva?", "dominio": "coordenador", "porque": "rótulo anterior ao coordenador (spec 109): contar tarefas é de registros e ler o contrato é do acervo, então são duas áreas"},
   {"frase": "quantas tarefas abertas hoje e quantas havia no histórico do ClickUp?", "dominio": "registros"},
   {"frase": "tem muita tarefa vencida no ClickUp?", "dominio": "registros"},
   {"frase": "é muita coisa pendente na lista Trabalhista do ClickUp?", "dominio": "registros"},

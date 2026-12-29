@@ -65,7 +65,7 @@ func errosDeInternet(t *testing.T, modelo func(casoDeInternet) ia.Modelo) []stri
 	}
 	var erradas []string
 	for _, c := range casos {
-		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), true, true)
+		e, _, err := classificar(t.Context(), modelo(c), casoDeIntencao{Conversa: c.Conversa}.mensagens(), false, true)
 		if motivo := c.erro(e); err != nil || motivo != "" {
 			erradas = append(erradas, fmt.Sprintf("%s: %s %v", c.Conversa[len(c.Conversa)-1], motivo, err))
 		}

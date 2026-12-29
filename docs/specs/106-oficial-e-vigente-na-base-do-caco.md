@@ -16,8 +16,12 @@
    canal de conhecimento e FAQs) é oficial; o resto é não validada. Ninguém precisa marcar nada para o Caco continuar funcionando.
 3. A direção (admin) pode marcar outra situação e uma data "vale até"; a marca vence a regra automática. Oficial com a data
    passada (fuso America/Sao_Paulo) conta como histórica.
-4. O material que vai junto em toda área (spec 103, item 1) é o oficial e vigente. Fonte de cliente, de processo ou de tarefa do
-   ClickUp continua fora dele, mesmo marcada como oficial.
+4. O material que vai junto em toda área (spec 103, item 1) é o oficial e vigente e, depois dele, até 3 trechos do histórico (o que a
+   direção marcou como histórico e o oficial vencido), com a situação ao lado. O histórico tem espaço próprio: não ocupa o lugar nem
+   os 16.000 caracteres do vigente (spec 103, item 8). Continuam fora o não validado e a fonte de cliente, de processo ou de tarefa
+   do ClickUp, mesmo marcada. *Mudou em 29/12/2026 (antes, só o vigente):* na medição com o modelo real, uma pergunta de preço foi
+   para a área `financeiro` e o Caco disse que não encontrou, com o valor numa tabela marcada como histórica; a resposta não pode
+   depender da área que o classificador escolheu.
 5. Na área `acervo` tudo continua sendo achado, e cada trecho chega ao Caco com a situação da fonte e, na histórica, até quando valeu.
 6. Dado oficial e outro material que se contradizem, então a resposta usa o oficial e diz que há versão diferente.
 7. Dado que só há material histórico ou não validado, então a resposta diz isso na mesma frase do dado.
