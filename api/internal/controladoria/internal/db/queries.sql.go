@@ -110,7 +110,8 @@ type ApagarDependentesDoClienteParams struct {
 	Column2 pgtype.UUID
 }
 
-// Filhos sem cascade; históricos, eventos e pendências saem por cascade; tarefas, chat, fontes e memórias ficam com NULL.
+// Filhos sem cascade; históricos, eventos, pendências e memórias do Caco saem por cascade; tarefas, chat e fontes
+// ficam com NULL.
 func (q *Queries) ApagarDependentesDoCliente(ctx context.Context, arg ApagarDependentesDoClienteParams) error {
 	_, err := q.db.Exec(ctx, apagarDependentesDoCliente, arg.Column1, arg.Column2)
 	return err
