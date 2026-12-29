@@ -14,19 +14,19 @@ var (
 		Nome:      "buscar_processos",
 		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária, até 30; temMais diz que há outros; só leitura (spec 063, origem GET /v1/processos)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["busca"],"properties":{
-			"busca":{"type":"string","minLength":2,"maxLength":100}}}`),
+			"busca":{"type":"string","minLength":2,"maxLength":100,"description":"só o número, o nome do cliente ou a parte contrária, sem o assunto"}}}`),
 	}
 	VerProcessoDaEquipe = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_processo",
 		Descricao: "Mostra um processo pelo número, nome do cliente ou parte contrária: dados, quem responde por ele, os 5 andamentos mais novos e quantos existem, e os prazos em aberto, com o que gerou cada um; só leitura (spec 063, origem GET /v1/processos/{id})",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["processo"],"properties":{
-			"processo":{"type":"string","minLength":2,"maxLength":100}}}`),
+			"processo":{"type":"string","minLength":2,"maxLength":100,"description":"só o número, o nome do cliente ou a parte contrária, sem o assunto"}}}`),
 	}
 	LerPrazosEmAberto = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ler_prazos_em_aberto",
-		Descricao: "Lista os prazos de processo em aberto do escritório: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo",
+		Descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	ListarParados = ia.Ferramenta{

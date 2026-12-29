@@ -71,5 +71,10 @@
   {"conversa": ["confere se o João Fictício está devendo e como anda a ação dele, e marca uma reunião com ele na sexta às 10h"], "dominios": ["coordenador"], "principal": ["financeiro", "processos", "agenda"], "acao": true},
   {"conversa": ["o cliente Pedro Exemplo foi intimado ontem da sentença. vê na lei o prazo para recorrer e cria o prazo para a Bia"], "dominios": ["coordenador"], "principal": ["leis", "processos", "tarefas"], "acao": true},
   {"conversa": ["olha o que a nossa base diz sobre pasta de cliente novo, vê se a Ana Modelo já tem processo e abre a pasta dela"], "dominios": ["coordenador"], "principal": ["acervo", "processos", "controladoria"], "acao": true},
-  {"conversa": ["crie uma tarefa para a Bia revisar o recurso do processo da Maria Teste, com prazo na quinta às 14h e prioridade alta"], "dominios": ["tarefas"]}
+  {"conversa": ["crie uma tarefa para a Bia revisar o recurso do processo da Maria Teste, com prazo na quinta às 14h e prioridade alta"], "dominios": ["tarefas"]},
+  {"conversa": ["quando te peço pra marcar uma reunião, você marca direto?"], "dominios": ["agenda"]},
+  {"conversa": ["você manda mensagem pro cliente sem me mostrar antes?"], "dominios": ["atendimento"]},
+  {"conversa": ["se eu mandar você criar a pasta do cliente, ela nasce sem eu confirmar?"], "dominios": ["controladoria"]},
+  {"conversa": ["o que eu te conto aqui fica valendo pra todo mundo na hora?"], "dominios": ["ensino", "nenhum"]},
+  {"conversa": ["quais são os passos pra abrir a pasta de um cliente novo?"], "dominios": ["acervo", "nenhum"]}
 ]

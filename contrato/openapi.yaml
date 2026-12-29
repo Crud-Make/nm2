@@ -11004,7 +11004,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos de processo em aberto do escritório: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo", evento: nenhum }
+      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos de processo em aberto do escritório, com quem responde por cada processo: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo", evento: nenhum }
       responses:
         "200":
           description: Até 12 prazos em aberto

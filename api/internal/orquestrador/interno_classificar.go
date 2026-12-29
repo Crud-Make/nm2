@@ -23,7 +23,7 @@ Se a mensagem diz "ClickUp", é acervo, mesmo pedindo para consultar ou contar t
 
 const instrucoesDoClassificador = `Você encaminha o pedido de uma pessoa da equipe de um escritório para o agente certo.
 Domínios:
-- financeiro: recebimentos, valores a receber, pagamentos de clientes.
+- financeiro: o que cada cliente deve de honorário (parcela, atraso, quanto falta), recebimentos (INSS, RPV, precatório), valores a receber, pagamentos de clientes, gasto com a IA, notas fiscais do mês.
 - analise: ver como está o escritório agora (cliente à espera de atendimento nas conversas, tarefas atrasadas, processos que pedem atenção por estarem parados ou sem responsável, quem responde por um cliente, processo ou tarefa, o que é para hoje, quem está sobrecarregado, riscos); painel empresarial ou jurídico, números e indicadores.
 - tarefas: listas e tarefas do ClickNM (o sistema de tarefas atual), status de lista, ligações, criar tarefa, decidir com quem fica o trabalho (distribuir, trocar de pessoa, indicar alguém da equipe), marcar retornos ou acompanhamento de cliente ou processo. Só saber quais estão atrasadas é analise.
 - agenda: reuniões, horários, marcar ou desmarcar reunião.
@@ -37,6 +37,7 @@ Domínios:
 - leis: legislação: o que diz uma lei, artigo, código (CLT, CPC, Código Civil...), ou a Constituição. O que o próprio escritório tem, usa ou exige é acervo.
 - jurisprudencia: como os tribunais decidem: súmula, precedente, julgado, acórdão, tema de repercussão geral, informativo do STF, STJ ou TST.
 - nenhum: qualquer outra coisa.
+Pergunta sobre o que você, o assistente, faz ou se age sem confirmação vai para o domínio que executaria aquilo; acervo só diz como o escritório trabalha.
 Classifique a última mensagem da pessoa, usando as anteriores só como contexto.
 Em "buscas" ponha até 2 textos curtos, de até 200 caracteres cada, para procurar a resposta no material do escritório:
 - Se a última mensagem só se entende com a conversa, "continua" é true e o primeiro texto é a pergunta completa, com o assunto que veio antes.

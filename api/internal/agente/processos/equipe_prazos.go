@@ -3,6 +3,7 @@ package processos
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"time"
 
@@ -29,16 +30,17 @@ type PrazosLidos struct {
 
 // PrazoLido é um prazo em aberto; FaltamDias negativo já venceu, e Concedido é o tamanho do prazo.
 type PrazoLido struct {
-	ID             string `json:"id"`
-	ProcessoID     string `json:"-"`
-	Numero         string `json:"numero"`
-	ParteContraria string `json:"parteContraria,omitempty"`
-	DataLimite     string `json:"dataLimite"`
-	FaltamDias     int    `json:"faltamDias"`
-	Vencimento     string `json:"vencimento"`
-	Concedido      string `json:"prazoConcedido"`
+	ID             string      `json:"id"`
+	ProcessoID     pgtype.UUID `json:"-"`
+	Numero         string      `json:"numero"`
+	ParteContraria string      `json:"parteContraria,omitempty"`
+	DataLimite     string      `json:"dataLimite"`
+	FaltamDias     int         `json:"faltamDias"`
+	Vencimento     string      `json:"vencimento"`
+	Concedido      string      `json:"prazoConcedido"`
 	oQueE
-	Link string `json:"link"`
+	Responsaveis []string `json:"responsaveis,omitzero"` // quem responde pelo processo; vazio é ninguém, ausente é não lido
+	Link         string   `json:"link"`
 }
 
 // LerPrazos lê os prazos em aberto até o dia dado, os que ainda vão vencer primeiro; ate zero lê todos.
@@ -65,7 +67,7 @@ func LerPrazos(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, agor
 
 func novoPrazoLido(p processo.PrazoAte, hoje time.Time) PrazoLido {
 	faltam := int(p.DataLimite.Sub(hoje).Hours() / 24)
-	l := PrazoLido{ID: p.ID.String(), ProcessoID: p.ProcessoID.String(), Numero: p.Numero, ParteContraria: p.ParteContraria,
+	l := PrazoLido{ID: p.ID.String(), ProcessoID: p.ProcessoID, Numero: p.Numero, ParteContraria: p.ParteContraria,
 		DataLimite: data(p.DataLimite), FaltamDias: faltam, Vencimento: vencimento(faltam),
 		Concedido: fmt.Sprintf("%d dias úteis", p.Dias), oQueE: oQueE{p.Tipo, p.Resumo}, Link: "/processos?aberto=" + p.ProcessoID.String()}
 	if p.Corrido {
@@ -88,5 +90,27 @@ func vencimento(faltam int) string {
 
 func (v *vez) prazos(ctx context.Context) ia.Resultado {
 	ps, err := LerPrazos(ctx, v.e.pool, v.p.Quem.TenantID, v.p.Agora, time.Time{})
+	if err == nil {
+		err = v.porResponsaveis(ctx, ps.Prazos)
+	}
 	return equipe.Devolver(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, ps, err, falhaDeLeitura)
+}
+
+// porResponsaveis põe em cada prazo quem responde pelo processo, com uma leitura só para todos.
+func (v *vez) porResponsaveis(ctx context.Context, ps []PrazoLido) error {
+	if v.e.nomes == nil || len(ps) == 0 {
+		return nil
+	}
+	donos, err := processo.Responsaveis(ctx, v.e.pool, v.p.Quem.TenantID)
+	if err != nil {
+		return err
+	}
+	nomes, err := v.e.nomes(ctx, v.p.Quem.TenantID, slices.Concat(slices.Collect(maps.Values(donos))...))
+	for i, p := range ps {
+		ps[i].Responsaveis = []string{}
+		for _, id := range donos[p.ProcessoID] {
+			ps[i].Responsaveis = append(ps[i].Responsaveis, nomes[id])
+		}
+	}
+	return err
 }

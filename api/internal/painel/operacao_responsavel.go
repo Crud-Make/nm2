@@ -13,13 +13,16 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
+// nadaComOTermo diz como procurar de novo: "processo da Maria" não acha a Maria, porque "processo" não está no nome.
+const nadaComOTermo = "Nada encontrado: toda palavra do termo precisa estar no nome. Se foi outra junto, procure de novo só com o nome ou o número."
+
 // verResponsavel procura o termo na pasta, no processo e na tarefa aberta e diz quem responde por cada um.
 func (l *leituraDaOperacao) verResponsavel(ctx context.Context, termo string) error {
 	ps := palavrasDoTermo(termo)
 	if len(ps) == 0 {
 		return RecusaDaOperacao("Diga o nome do cliente, o número do processo ou o assunto da tarefa.")
 	}
-	l.out.Vazio = "Nada encontrado com esse termo."
+	l.out.Vazio = nadaComOTermo
 	procurar := func(nome, regra string, ler func(context.Context, []string) ([]ItemOperacao, error)) {
 		l.tentar(ctx, nome, func(ctx context.Context) error {
 			itens, err := ler(ctx, ps)

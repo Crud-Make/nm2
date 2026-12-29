@@ -137,15 +137,18 @@ func TestVincularTarefaAPasta_CartaoComONome(t *testing.T) {
 	}
 }
 
-// Dois clientes que casam: a pessoa é perguntada, sem cartão e sem escolha.
+// Dois clientes que casam: a pessoa é perguntada, sem cartão e sem escolha; o nome inteiro de um deles escolhe.
 func TestVincularTarefaAPasta_HomonimoPergunta(t *testing.T) {
 	pool := testebanco.Pool(t)
 	c := novoCenarioPasta(t, pool)
 	var irma pgtype.UUID
-	scan(t, pool, `INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Maria Sousa Lima', true) RETURNING id`, &irma, c.tenant)
+	scan(t, pool, `INSERT INTO clientes (tenant_id, nome, processamento_autorizado) VALUES ($1, 'Maria Souza Lima', true) RETURNING id`, &irma, c.tenant)
 	res, pt := pedirVinculo(t, pool, c.quem, c.tar, "maria", false)
 	if !res.Erro || pt.Proposta != nil || c.clienteDe(c.tar).Valid {
 		t.Fatalf("homônimo: %+v, %+v", res, pt.Proposta)
 	}
-	contem(t, res.Conteudo, "pergunte qual", "Maria Souza", "Maria Sousa Lima")
+	contem(t, res.Conteudo, "pergunte qual", "Maria Souza, ", "Maria Souza Lima")
+	if _, pt = pedirVinculo(t, pool, c.quem, c.tar, "maria souza", false); pt.Proposta == nil || strings.Contains(pt.Proposta.Resumo, "Lima") {
+		t.Errorf("o nome inteiro não escolheu: %+v", pt.Proposta)
+	}
 }

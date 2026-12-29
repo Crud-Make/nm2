@@ -86,7 +86,7 @@ func TestEquipe_NomesParecidosPedemParaEscolher(t *testing.T) {
 	}
 }
 
-// O prazo diz do que é, mesmo fora dos andamentos recentes, e o processo diz quem responde por ele.
+// O prazo diz do que é, mesmo fora dos andamentos recentes, e o processo e a lista de prazos dizem quem responde.
 func TestEquipe_VerProcessoDizDoQueEOPrazoEQuemResponde(t *testing.T) {
 	pool := testebanco.Pool(t)
 	a := novoEscritorio(t, pool, true)
@@ -99,7 +99,8 @@ func TestEquipe_VerProcessoDizDoQueEOPrazoEQuemResponde(t *testing.T) {
 		scan(t, pool, `INSERT INTO movimentacoes (tenant_id, processo_id, origem, recebido_em, data_movimento, texto, criado_por)
 			VALUES ($1, $2, 'manual', now(), '2027-04-01', 'Juntada', $3) RETURNING id`, []any{a.tenant, a.processo, a.usuario}, &id)
 	}
-	f := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "c1", Nome: VerProcessoDaEquipe.Nome, Entrada: json.RawMessage(`{"processo":"Marta Teles"}`)}), iateste.Texto("pronto"))
+	f := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "c1", Nome: VerProcessoDaEquipe.Nome, Entrada: json.RawMessage(`{"processo":"Marta Teles"}`)},
+		ia.Chamada{ID: "c2", Nome: LerPrazosEmAberto.Nome, Entrada: json.RawMessage(`{}`)}), iateste.Texto("pronto"))
 	_, err := NovaEquipe(pool, f).ComRelatorio(usuario.New(pool).Nomes).ResponderEquipe(t.Context(), equipe.Pedido{Agora: time.Now(),
 		Quem: sessao.Identidade{TenantID: a.tenant, UsuarioID: a.usuario, Papel: sessao.Atendente}, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "pergunta"}}})
 	if err != nil {
@@ -117,6 +118,9 @@ func TestEquipe_VerProcessoDizDoQueEOPrazoEQuemResponde(t *testing.T) {
 	}
 	if len(visto.PrazosEmAberto) != 1 || visto.PrazosEmAberto[0].Resumo != "Réplica à contestação" || len(visto.Responsaveis) != 1 || visto.Responsaveis[0] != "Dra. Ana" {
 		t.Errorf("ver = %+v", visto)
+	}
+	if lista := ms[len(ms)-1].Resultados[1].Conteudo; !strings.Contains(lista, `"responsaveis":["Dra. Ana"]`) {
+		t.Errorf("a lista de prazos não diz quem responde: %s", lista)
 	}
 	if visto.TotalDeAndamentos != andamentos+1 || len(visto.Andamentos) != andamentos {
 		t.Errorf("andamentos = %d de %d, quero %d de %d", len(visto.Andamentos), visto.TotalDeAndamentos, andamentos, andamentos+1)

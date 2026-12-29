@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -117,6 +118,10 @@ func AcharCliente(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, t
 	case len(ps) == 0:
 		return controladoria.PastaAchada{}, "Não achei cliente com esse nome ou CPF/CNPJ.", nil
 	case len(ps) > 1:
+		// O nome inteiro escolhe: sem isto, "Maria Souza" nunca sairia da dúvida com a "Maria Souza Lima".
+		if iguais := slices.DeleteFunc(slices.Clone(ps), func(p controladoria.PastaAchada) bool { return !strings.EqualFold(p.Nome, termo) }); len(iguais) == 1 {
+			return iguais[0], "", nil
+		}
 		ns := make([]string, 0, 5)
 		for _, p := range ps[:min(len(ps), 5)] {
 			ns = append(ns, p.Nome)

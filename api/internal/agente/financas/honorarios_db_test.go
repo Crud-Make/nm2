@@ -73,16 +73,21 @@ func TestConsultarHonorarios_SomasProntas(t *testing.T) {
 	honorario(t, pool, quem.TenantID, "Osvaldo", "Osvaldo de Souza Lacerda", "parcelado", "ativo",
 		parcela{50000, "2026-10-10", "paga"}, parcela{60000, "2026-11-10", "aberta"}, parcela{10000, "2026-12-28", "aberta"},
 		parcela{54000, "2026-12-29", "aberta"}, parcela{5000, "2027-02-10", "cancelada"})
-	quero := `{"honorarios":[{"cliente":"Osvaldo de Souza Lacerda","descricao":"Ação previdenciária","forma":"parcelado","situacao":"ativo",` +
-		`"valorTotal":"R$ 1.790,00","vencidoEmAberto":"R$ 700,00","aVencer":"R$ 540,00","pago":"R$ 500,00","parcelas":[` +
+	quero := `{"onde":"honorários lançados no Financeiro, pelo nome do contato, pelo da pasta do cliente ou pela descrição",` +
+		`"total":1,"temMais":false,"honorarios":[{"cliente":"Osvaldo de Souza Lacerda","descricao":"Ação previdenciária","forma":"parcelado","situacao":"ativo",` +
+		`"valorTotal":"R$ 1.790,00","vencidoEmAberto":"R$ 700,00","aVencer":"R$ 540,00","faltaPagar":"R$ 1.240,00","pago":"R$ 500,00","parcelas":[` +
 		`{"parcela":"1 de 5","valor":"R$ 500,00","vencimento":"10/10/2026","situacao":"paga em 10/10/2026"},` +
 		`{"parcela":"2 de 5","valor":"R$ 600,00","vencimento":"10/11/2026","situacao":"venceu em 10/11 e segue em aberto"},` +
 		`{"parcela":"3 de 5","valor":"R$ 100,00","vencimento":"28/12/2026","situacao":"venceu em 28/12 e segue em aberto"},` +
 		`{"parcela":"4 de 5","valor":"R$ 540,00","vencimento":"29/12/2026","situacao":"vence hoje"},` +
-		`{"parcela":"5 de 5","valor":"R$ 50,00","vencimento":"10/02/2027","situacao":"cancelada"}]}],` +
-		`"onde":"honorários lançados no Financeiro, pelo nome do contato, pelo da pasta do cliente ou pela descrição","temMais":false,"total":1}`
+		`{"parcela":"5 de 5","valor":"R$ 50,00","vencimento":"10/02/2027","situacao":"cancelada"}]}]}`
 	if veio := consultar(t, pool, quem, `{"cliente":"Osvaldo Lacerda"}`); veio != quero {
 		t.Errorf("veio  %s\nquero %s", veio, quero)
+	}
+	honorario(t, pool, quem.TenantID, "Osvaldo", "Osvaldo de Souza Lacerda", "avista", "ativo", parcela{100000, "2027-01-10", "aberta"})
+	soma := `"somaDeTodos":{"vencidoEmAberto":"R$ 700,00","aVencer":"R$ 1.540,00","faltaPagar":"R$ 2.240,00","pago":"R$ 500,00"}`
+	if veio := consultar(t, pool, quem, `{"cliente":"Osvaldo Lacerda"}`); !strings.Contains(veio, soma) {
+		t.Errorf("dois honorários = %s, quero %s", veio, soma)
 	}
 }
 
@@ -138,7 +143,7 @@ func TestConsultarHonorarios_DizQuandoCortou(t *testing.T) {
 		SELECT tenant_id, contato_id, descricao, 1, forma FROM honorarios, generate_series(1, 50) WHERE tenant_id = $1`, quem.TenantID); err != nil {
 		t.Fatal(err)
 	}
-	if veio := consultar(t, pool, quem, `{}`); !strings.HasSuffix(veio, `"temMais":true,"total":51}`) || strings.Count(veio, `"cliente"`) != 50 {
+	if veio := consultar(t, pool, quem, `{}`); !strings.Contains(veio, `"total":51,"temMais":true,"honorarios":[`) || strings.Count(veio, `"cliente"`) != 50 {
 		t.Errorf("cortada = %.200s", veio)
 	}
 }

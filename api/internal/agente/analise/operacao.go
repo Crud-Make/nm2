@@ -20,7 +20,7 @@ var VerOperacao = ia.Ferramenta{
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
 		"assunto":{"type":"string","enum":["aguardando","atrasadas","processos","responsavel","hoje","riscos"]},
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto"},
-		"termo":{"type":"string","maxLength":200,"description":"só no assunto responsavel: nome do cliente, número do processo ou assunto da tarefa"}}}`),
+		"termo":{"type":"string","maxLength":200,"description":"só no assunto responsavel: o nome do cliente, o número do processo ou o assunto da tarefa, sem outra palavra"}}}`),
 }
 
 // verOperacao lê a operação; ajustar, se vier, corta a resposta antes de ela ir ao modelo (a voz tem limite).

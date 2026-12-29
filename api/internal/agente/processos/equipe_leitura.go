@@ -18,8 +18,8 @@ import (
 )
 
 const (
-	naoAchou = "A busca não achou processo com esse número, nome de cliente ou parte contrária. Isso não prova que ele não " +
-		"existe: pode estar sem cliente ligado ou com o nome escrito de outro jeito. Diga que não achou e peça o número ou " +
+	naoAchou = "A busca não achou processo com esse número, nome de cliente ou parte contrária. Toda palavra dela precisa estar " +
+		"no nome: se foi outra junto (o assunto, a peça), procure de novo só com o nome. Isso não prova que ele não existe: pode estar sem cliente ligado ou com o nome escrito de outro jeito. Diga que não achou e peça o número ou " +
 		"outro nome; não afirme que não há processo."
 	maisDeUm       = "Mais de um processo casa com isso; mostre estes e pergunte qual: "
 	falhaDeLeitura = "Não consegui ler os processos agora."

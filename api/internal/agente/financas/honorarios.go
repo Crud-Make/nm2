@@ -30,11 +30,13 @@ func (a *Agente) consultarHonorarios(ctx context.Context, c ia.Chamada, p equipe
 	if json.Unmarshal(c.Entrada, &e) != nil {
 		return equipe.Recusar(ctx, c.Nome, t, "Entrada inválida: cliente é o nome ou parte dele; soAtrasados é true ou false.")
 	}
-	hs, total, err := financeiro.HonorariosDaEquipe(ctx, a.pool, t, strings.TrimSpace(e.Cliente), e.SoAtrasados, p.Agora)
+	lidos, err := financeiro.LerHonorariosDaEquipe(ctx, a.pool, t, strings.TrimSpace(e.Cliente), e.SoAtrasados, p.Agora)
 	onde := "honorários lançados no Financeiro, pelo nome do contato, pelo da pasta do cliente ou pela descrição"
 	if e.SoAtrasados {
 		onde += "; só os que têm parcela vencida em aberto"
 	}
-	return equipe.Devolver(ctx, c.Nome, t, map[string]any{"honorarios": hs, "total": total, "temMais": total > int64(len(hs)), "onde": onde},
-		err, "Não consegui ler os honorários agora.")
+	return equipe.Devolver(ctx, c.Nome, t, struct {
+		Onde string `json:"onde"`
+		financeiro.HonorariosDaEquipe
+	}{onde, lidos}, err, "Não consegui ler os honorários agora.")
 }
