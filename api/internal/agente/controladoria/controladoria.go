@@ -8,8 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -126,9 +124,23 @@ func (a *Agente) Lancar(ctx context.Context, p equipe.Pedido, doc Documento) (eq
 // guardar_documento_na_pasta, guarda na última pasta (não homônima) que a rodada achou ou criou, senão na pasta padrão.
 // Devolve a pasta onde o documento ficou (inválida se nenhuma).
 func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Documento) (equipe.Resposta, pgtype.UUID, error) {
-	var usada pgtype.UUID
-	var cnj string
-	guardou := false
+	r := &rodada{Agente: a, quem: p.Quem, doc: doc, vistas: map[pgtype.UUID]bool{}, homonimo: map[pgtype.UUID]bool{}}
+	if p.ClienteID.Valid {
+		r.vistas[p.ClienteID] = true
+		p.Mensagens = append([]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Pasta aberta na tela (cliente padrão): " + p.ClienteID.String()}}, p.Mensagens...)
+	}
+	resp, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, a.ferramentas(doc), p), r.chamar)
+	if len(doc.Dados) == 0 || r.guardou {
+		return resp, r.usada, err
+	}
+	pasta, errG := r.guardarSozinho(ctx, p.ClienteID)
+	if errG != nil {
+		return resp, pasta, errors.Join(err, errG)
+	}
+	return resp, pasta, err
+}
+
+func (a *Agente) ferramentas(doc Documento) []ia.Ferramenta {
 	fs := []ia.Ferramenta{BuscarPasta, CriarPasta, RegistrarPendencia, AtualizarCadastroCliente, AtualizarProcesso,
 		BuscarAcervoParaPasta, VincularAcervoAPasta}
 	if a.datajud != nil {
@@ -137,125 +149,5 @@ func (a *Agente) LancarDocumento(ctx context.Context, p equipe.Pedido, doc Docum
 	if len(doc.Dados) > 0 {
 		fs = append(fs, GuardarDocumentoNaPasta)
 	}
-	vistas := map[pgtype.UUID]bool{}
-	homonimo := map[pgtype.UUID]bool{}
-	if p.ClienteID.Valid {
-		vistas[p.ClienteID] = true
-		p.Mensagens = append([]ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "Pasta aberta na tela (cliente padrão): " + p.ClienteID.String()}}, p.Mensagens...)
-	}
-	t := p.Quem.TenantID
-	r, err := equipe.Rodar(ctx, a.modelo, equipe.Pedir(prompt, fs, p), func(ctx context.Context, c ia.Chamada) ia.Resultado {
-		var e struct {
-			Termo, Nome, CPF, PastaID, Tipo, Texto, CNJ, NumeroCnj, Campo, Valor, Q, FonteID, ProcessoID string
-			FonteCerta, Desvincular                                                                      bool
-		}
-		if json.Unmarshal(c.Entrada, &e) != nil {
-			return equipe.Recusar(ctx, c.Nome, t, "Entrada fora do esquema.")
-		}
-		switch c.Nome {
-		case BuscarPasta.Nome:
-			if utf8.RuneCountInString(strings.TrimSpace(e.Termo)) < 2 {
-				return equipe.Recusar(ctx, c.Nome, t, "Informe nome, CPF ou CNJ.")
-			}
-			ps, err := a.porta.BuscarPasta(ctx, t, e.Termo)
-			for _, x := range ps {
-				vistas[x.ID] = true
-				homonimo[x.ID] = len(ps) > 1
-			}
-			if len(ps) == 1 {
-				usada = ps[0].ID
-			}
-			return equipe.Devolver(ctx, c.Nome, t, ps, err, "Não consegui buscar a pasta agora; diga isso à pessoa.")
-		case CriarPasta.Nome:
-			if utf8.RuneCountInString(strings.TrimSpace(e.Nome)) < 2 {
-				return equipe.Recusar(ctx, c.Nome, t, "Informe o nome do cliente.")
-			}
-			id, err := equipe.UmaVez(ctx, c, func() (pgtype.UUID, error) { return a.porta.CriarPasta(ctx, p.Quem, e.Nome, e.CPF) })
-			vistas[id] = err == nil
-			if err == nil {
-				usada = id
-			}
-			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"pastaId": id.String()}, err, "Não consegui criar a pasta agora.")
-		case ConsultarProcessoDatajud.Nome:
-			if a.datajud == nil {
-				break
-			}
-			proc, err := a.datajud.Consultar(ctx, e.NumeroCnj, 10)
-			switch {
-			case errors.Is(err, datajud.ErrNumeroInvalido), errors.Is(err, datajud.ErrSemTribunal):
-				return equipe.Recusar(ctx, c.Nome, t, "Número CNJ inválido ou de tribunal fora do DataJud.")
-			case errors.Is(err, datajud.ErrNaoEncontrado):
-				return equipe.Recusar(ctx, c.Nome, t, "Processo não encontrado no DataJud (pode ser sigiloso ou ainda não indexado).")
-			}
-			return equipe.Devolver(ctx, c.Nome, t, proc, err, "O DataJud não respondeu agora; diga isso à pessoa.")
-		}
-		var id pgtype.UUID
-		if id.Scan(e.PastaID) != nil || !vistas[id] {
-			return equipe.Recusar(ctx, c.Nome, t, "Use o id de uma pasta que buscar_pasta ou criar_pasta devolveu.")
-		}
-		if !homonimo[id] {
-			usada = id
-		}
-		if e.CNJ != "" {
-			cnj = e.CNJ
-		}
-		switch c.Nome {
-		case GuardarDocumentoNaPasta.Nome:
-			if len(doc.Dados) == 0 || homonimo[id] {
-				return equipe.Recusar(ctx, c.Nome, t, "Sem documento, ou a pasta é de homônimo: registre pendência divergencia.")
-			}
-			_, err := equipe.UmaVez(ctx, c, func() (bool, error) {
-				return true, a.porta.GuardarDocumento(ctx, p.Quem, id, e.CNJ, doc.Nome, doc.Dados)
-			})
-			guardou = guardou || err == nil
-			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui guardar o documento.")
-		case AtualizarCadastroCliente.Nome, AtualizarProcesso.Nome:
-			if c.Nome == AtualizarCadastroCliente.Nome {
-				e.CNJ = ""
-			}
-			r, err := equipe.UmaVez(ctx, c, func() (string, error) {
-				return a.porta.EditarCampo(ctx, p.Quem, id, e.CNJ, e.Campo, e.Valor, e.FonteCerta && !homonimo[id])
-			})
-			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"resultado": r, "link": "/controladoria/" + id.String()}, err, "Não consegui corrigir: campo ou processo inválido para esta pasta.")
-		case BuscarAcervoParaPasta.Nome:
-			fs, err := a.porta.BuscarAcervo(ctx, p.Quem, id, e.Q)
-			return equipe.Devolver(ctx, c.Nome, t, fs, err, "Não consegui buscar no acervo agora.")
-		case VincularAcervoAPasta.Nome:
-			var fonte, proc pgtype.UUID
-			if fonte.Scan(e.FonteID) != nil || (e.ProcessoID != "" && proc.Scan(e.ProcessoID) != nil) {
-				return equipe.Recusar(ctx, c.Nome, t, "Use o id de um arquivo que buscar_acervo_para_pasta devolveu.")
-			}
-			_, err := equipe.UmaVez(ctx, c, func() (bool, error) {
-				return true, a.porta.VincularAcervo(ctx, p.Quem, id, fonte, proc, e.Desvincular)
-			})
-			if errors.Is(err, ErrProcessamentoTravado) {
-				return equipe.Recusar(ctx, c.Nome, t, avisoTravado)
-			}
-			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui vincular: arquivo de outra pasta ou processo de outro cliente.")
-		case RegistrarPendencia.Nome:
-			_, err := equipe.UmaVez(ctx, c, func() (bool, error) { return true, a.porta.RegistrarPendencia(ctx, p.Quem, id, e.Tipo, e.Texto) })
-			return equipe.Devolver(ctx, c.Nome, t, map[string]string{"link": "/controladoria/" + id.String()}, err, "Não consegui registrar a pendência.")
-		}
-		return equipe.Recusar(ctx, equipe.Desconhecida, t, "Ferramenta desconhecida.")
-	})
-	if len(doc.Dados) == 0 || guardou {
-		return r, usada, err
-	}
-	if !usada.Valid {
-		usada = p.ClienteID
-	}
-	if !usada.Valid {
-		return r, usada, err
-	}
-	if !equipe.Permite(ctx, "guardar_documento_automatico", equipe.NivelExecutivo) { // spec 092: acima do teto não grava
-		equipe.Negar(ctx, "guardar_documento_automatico", equipe.MotivoNivelBloqueado, nil)
-		return r, pgtype.UUID{}, err
-	}
-	auto := ia.Chamada{Nome: "guardar_documento_automatico", Entrada: json.RawMessage(fmt.Sprintf("[%q,%q,%q]", usada.String(), cnj, doc.Nome))}
-	if _, errG := equipe.UmaVez(ctx, auto, func() (bool, error) {
-		return true, a.porta.GuardarDocumento(ctx, p.Quem, usada, cnj, doc.Nome, doc.Dados)
-	}); errG != nil {
-		return r, pgtype.UUID{}, errors.Join(err, fmt.Errorf("guardar documento na pasta: %w", errG))
-	}
-	return r, usada, err
+	return fs
 }
