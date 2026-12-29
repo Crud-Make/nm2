@@ -9,7 +9,7 @@
 |---|---|---|
 | Quem junta | Um agente coordenador, escolhido pelo classificador quando a pergunta precisa de mais de uma área | Um agente com todas as ferramentas: prompt enorme, escolha pior e permissão espalhada |
 | Como consulta | A ferramenta `consultar_area` roda o agente da área, com as ferramentas, a permissão e o registro dele | O coordenador ler o banco direto |
-| O que a área pode ali | Só leitura (nível 1). Ação sai pelo cartão do coordenador, com aceite | Área gravando sem a pessoa ver |
+| O que a área pode ali | Só leitura (nível 1). Na spec 109 a ação é pedida numa mensagem própria; o cartão a partir da resposta cruzada vem com a spec 111 | Área gravando sem a pessoa ver |
 | Pergunta de uma área só | Segue como hoje, direto, sem passar pelo coordenador | Coordenador em tudo: mais lento e mais caro |
 | Limites | Até 5 consultas por pergunta, 3 ao mesmo tempo, dentro do prazo de hoje; área não chama coordenador | Agentes sem teto |
 
