@@ -25,6 +25,7 @@ const (
 	situacaoOficial       = "oficial"
 	situacaoHistorica     = "historica"
 	situacaoNaoValidada   = "nao_validada"
+	FraseHistorica        = "histórica" // o começo da FraseDaSituacao do que já não vale
 	formatoData           = "2006-01-02"
 	formatoDataBrasileiro = "02/01/2006"
 )
@@ -37,7 +38,7 @@ var fusoSP = func() *time.Location {
 	return l
 }()
 
-var frasesDaSituacao = map[string]string{situacaoOficial: "oficial", situacaoHistorica: "histórica", situacaoNaoValidada: "não validada"}
+var frasesDaSituacao = map[string]string{situacaoOficial: "oficial", situacaoHistorica: FraseHistorica, situacaoNaoValidada: "não validada"}
 
 // FraseDaSituacao é a situação como o Caco a lê junto do trecho: "histórica, valeu até 10/03/2026".
 func FraseDaSituacao(situacao string, valeAte pgtype.Date) string {

@@ -169,7 +169,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	if a.registros = n.registrosLigado(ctx, p.TenantID); a.registros {
 		ctx = acervo.ComConsultaEstruturada(ctx)
 	}
-	if err := a.escolherArea(ctx, reformularAcervo); err != nil {
+	if err := a.escolherArea(ctx, reformularAcervo); err != nil && !errors.Is(err, errSemJSON) {
 		return saida{resultado: resultadoFalhou, texto: textoDaFalha(err), custo: a.custo}
 	}
 	a.juntarMaterial(ctx, base)

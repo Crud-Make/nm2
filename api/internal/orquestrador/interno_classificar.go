@@ -82,8 +82,8 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, regis
 		return escolha{}, resp.Uso, fmt.Errorf("classificar: %w", err)
 	}
 	saida, err := lerClassificacao(resp.Texto)
-	if err != nil {
-		return escolha{}, resp.Uso, err
+	if err != nil { // fora do formato, a pergunta segue sem área e ainda procura no material
+		return escolha{dominio: dominioNenhum, procura: true}, resp.Uso, err
 	}
 	e := saida.escolha(conversa)
 	if saida.Dominio == dominioRegistros && !registros || saida.Dominio == dominioCoord && !coordena {
