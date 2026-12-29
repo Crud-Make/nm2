@@ -119,7 +119,7 @@ func (s *Servico) editarHTTP(w http.ResponseWriter, r *http.Request) {
 	if corpo.Situacao != nil {
 		var motivo string
 		if valeAte, motivo = lerSituacao(*corpo.Situacao, corpo.ValeAte, time.Now()); motivo != "" {
-			recusar(w, motivo)
+			sessao.Problema(w, http.StatusUnprocessableEntity, motivo) // a tela mostra o title
 			return
 		}
 	}
