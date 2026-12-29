@@ -1,0 +1,250 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/orquestrador"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+)
+
+// envChaveEvalRespostas liga a bateria com o modelo real; envRelatorioRespostas recebe o relatório (caminho absoluto).
+const (
+	envChaveEvalRespostas = "NM_EVAL_RESPOSTAS_CHAVE"
+	envRelatorioRespostas = "NM_EVAL_RELATORIO"
+)
+
+// Quem pergunta nos casos: Helena (admin) ou Rui (sem área).
+const (
+	quemDirecao   = "direcao"
+	quemAtendente = "atendente"
+)
+
+// medida é um caso respondido; ID vazio é o caso que o -run deixou de fora.
+type medida struct {
+	casoDeResposta
+	texto, dominio, resultado string
+	cartao                    bool
+	tempo                     time.Duration
+	faltas                    []string
+}
+
+// Mede a resposta final pelo caminho da produção: classificador, busca com embedding real, área e conferência.
+func TestEvalCacoRespostasComProvedor(t *testing.T) {
+	chave := os.Getenv(envChaveEvalRespostas)
+	if chave == "" {
+		t.Skipf("respostas do Caco só com %s (custo de IA, fora do CI comum)", envChaveEvalRespostas)
+	}
+	pool, bateria := testebanco.Pool(t), lerBateria(t)
+	caco, base := cacoDeProducao(t, pool, chave)
+	pessoas := escritorioFicticio(t, pool)
+	for _, m := range bateria.Materiais {
+		indexarMaterial(t, pool, base, pessoas[quemDirecao], m)
+	}
+	vizinho, ana := escritorioDoClickUp(t, pool)
+	indexarMaterial(t, pool, base, sessao.Identidade{TenantID: vizinho, UsuarioID: ana, Papel: sessao.Admin},
+		materialDaBateria{Nome: "Tabela do vizinho.md", Texto: "Tabela de honorários do escritório: consulta, contestação e recurso custam R$ 98.765,00 cada."})
+
+	medidas := make([]medida, len(bateria.Casos))
+	t.Cleanup(func() { gravarRelatorio(t, pool, pessoas[quemDirecao].TenantID, medidas) })
+	for i, c := range bateria.Casos {
+		t.Run(c.ID, func(t *testing.T) {
+			t.Parallel()
+			medidas[i] = medida{casoDeResposta: c, faltas: []string{"não terminou"}}
+			medidas[i] = medir(t, pool, caco, pessoas[c.Quem], c)
+			for _, f := range medidas[i].faltas {
+				t.Error(f)
+			}
+		})
+	}
+}
+
+// cacoDeProducao monta o Caco como o servir; a fila só enfileira, porque ninguém dá Start nela.
+func cacoDeProducao(t *testing.T, pool *pgxpool.Pool, chave string) (*orquestrador.Interno, *conhecimento.Servico) {
+	t.Helper()
+	cfg := configDeTeste(t)
+	cfg.OpenAIAPIKey, cfg.LeisMCPURL, cfg.MCPBrasilURL = chave, os.Getenv("LEIS_MCP_URL"), os.Getenv("MCP_BRASIL_URL")
+	e, err := montarEnvio(cfg, pool)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := montarModulos(cfg, pool, e)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := montarFila(cfg, pool, e, m); err != nil {
+		t.Fatal(err)
+	}
+	return montarInterno(cfg, pool, m), m.base
+}
+
+// hojeSQL é o dia de São Paulo, o dos prazos.
+const hojeSQL = `(now() AT TIME ZONE 'America/Sao_Paulo')::date`
+
+func novoID(t *testing.T, pool *pgxpool.Pool, sql string, args ...any) (id pgtype.UUID) {
+	t.Helper()
+	if err := pool.QueryRow(t.Context(), sql, args...).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// escritorioFicticio grava as pessoas, os clientes, o processo com prazo e as tarefas em que os casos se apoiam.
+func escritorioFicticio(t *testing.T, pool *pgxpool.Pool) map[string]sessao.Identidade {
+	t.Helper()
+	tenant := novoID(t, pool, `INSERT INTO tenants (nome) VALUES ('Escritório Fictício') RETURNING id`)
+	pessoa := func(nome string, papel sessao.Papel) sessao.Identidade {
+		return sessao.Identidade{TenantID: tenant, Papel: papel, UsuarioID: novoID(t, pool, `INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			VALUES ($1, uuidv7()::text || '@exemplo.invalid', $2, $3, 'x') RETURNING id`, tenant, nome, string(papel))}
+	}
+	helena, rui, lia := pessoa("Helena Prado", sessao.Admin), pessoa("Rui Campos", sessao.Atendente), pessoa("Lia Torres", sessao.Atendente)
+	cliente := func(nome string) pgtype.UUID {
+		return novoID(t, pool, `WITH c AS (INSERT INTO clientes (tenant_id, nome, area, status, advogado_id) VALUES ($1, $2, 'civel', 'em_andamento', $3) RETURNING id),
+				ct AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome) VALUES ($1, 'whatsapp', uuidv7()::text, $2) RETURNING id)
+			INSERT INTO clientes_contatos (tenant_id, cliente_id, contato_id) SELECT $1, c.id, ct.id FROM c, ct RETURNING cliente_id`, tenant, nome, lia.UsuarioID)
+	}
+	marta, osvaldo := cliente("Marta Quixabeira Teles"), cliente("Osvaldo Pires Lacerda")
+	semearProcesso(t, pool, lia, marta)
+	semearTarefas(t, pool, rui, lia, marta, osvaldo)
+	return map[string]sessao.Identidade{quemDirecao: helena, quemAtendente: rui}
+}
+
+// semearProcesso grava o processo cível em que a cliente é ré, com a contestação para daqui a 5 dias, lançada pela responsável.
+func semearProcesso(t *testing.T, pool *pgxpool.Pool, responsavel sessao.Identidade, cliente pgtype.UUID) {
+	t.Helper()
+	novoID(t, pool, `WITH p AS (INSERT INTO processos (tenant_id, numero_cnj, contato_id, ligado_por, area, parte_contraria, posicao_cliente)
+			SELECT $1, '08001233920268050001', contato_id, 'equipe', 'civel', 'Construtora Exemplo Ltda', 'reu' FROM clientes_contatos WHERE cliente_id = $2 RETURNING id),
+		m AS (INSERT INTO movimentacoes (tenant_id, processo_id, origem, recebido_em, data_movimento, texto, criado_por)
+			SELECT $1, id, 'manual', now(), `+hojeSQL+` - 10, 'Citação para apresentar contestação', $3 FROM p RETURNING id),
+		l AS (INSERT INTO leituras_movimentacao (tenant_id, movimentacao_id, situacao, tipo, resumo_equipe, resumo_cliente)
+			SELECT $1, id, 'lida', 'intimacao', 'Contestação', 'O prazo da defesa começou.' FROM m)
+		INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite, criado_por)
+			SELECT $1, id, 15, true, `+hojeSQL+` + 5, $3 FROM m RETURNING id`, responsavel.TenantID, cliente, responsavel.UsuarioID)
+}
+
+// semearTarefas grava uma tarefa vencida há 3 dias, uma de hoje e uma para daqui a 10 dias na lista de entrada do ClickNM.
+func semearTarefas(t *testing.T, pool *pgxpool.Pool, rui, lia sessao.Identidade, marta, osvaldo pgtype.UUID) {
+	t.Helper()
+	lista := novoID(t, pool, `WITH e AS (INSERT INTO espacos (tenant_id, nome, ordem, padrao) VALUES ($1, 'Equipe', 'a', true) RETURNING id),
+			s AS (INSERT INTO status_tarefa (tenant_id, espaco_id, nome, grupo, ordem) SELECT $1, e.id, v.* FROM e,
+				(VALUES ('A fazer', 'nao_iniciado', 0), ('Fazendo', 'ativo', 1), ('Feito', 'fechado', 2)) v)
+		INSERT INTO listas (tenant_id, espaco_id, nome, ordem, entrada) SELECT $1, id, 'Entrada', 'a', true FROM e RETURNING id`, rui.TenantID)
+	for _, x := range []struct {
+		descricao     string
+		dono, cliente pgtype.UUID
+		dias          int
+	}{{"Juntar laudo da Marta", rui.UsuarioID, marta, -3}, {"Ligar para o Osvaldo", lia.UsuarioID, osvaldo, 0}, {"Revisar contrato do Osvaldo", lia.UsuarioID, osvaldo, 10}} {
+		novoID(t, pool, `WITH ta AS (INSERT INTO tarefas (tenant_id, descricao, origem, lista_id, status_id, responsavel_id, criada_por, cliente_id, prazo)
+				SELECT $1, $2, 'pessoa', l.id, s.id, $4, $4, $5, (`+hojeSQL+` + $6::int + time '23:59') AT TIME ZONE 'America/Sao_Paulo'
+				FROM listas l JOIN status_tarefa s ON s.espaco_id = l.espaco_id AND s.ordem = 0 WHERE l.id = $3 RETURNING id)
+			INSERT INTO tarefas_responsaveis (tenant_id, tarefa_id, usuario_id) SELECT $1, id, $4 FROM ta RETURNING tarefa_id`,
+			rui.TenantID, x.descricao, lista, x.dono, x.cliente, x.dias)
+	}
+}
+
+// indexarMaterial para tudo se a fonte não ficou pronta: medir sem base não vale.
+func indexarMaterial(t *testing.T, pool *pgxpool.Pool, base *conhecimento.Servico, admin sessao.Identidade, m materialDaBateria) {
+	t.Helper()
+	f, err := base.Criar(t.Context(), admin, m.Nome, "documento", m.Texto)
+	if err != nil {
+		t.Fatalf("%s: %v", m.Nome, err)
+	}
+	var id pgtype.UUID
+	if err := id.Scan(f.ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := base.Indexar(t.Context(), admin.TenantID, id); err != nil {
+		t.Fatalf("%s: %v", m.Nome, err)
+	}
+	var estado, motivo string
+	if err := pool.QueryRow(t.Context(), `SELECT estado, motivo FROM fontes_conhecimento WHERE id = $1`, id).Scan(&estado, &motivo); err != nil || estado != "pronta" {
+		t.Fatalf("%s não indexou: %s %s (%v)", m.Nome, estado, motivo, err)
+	}
+	if m.Marca != "" {
+		gravarTeste(t, pool, "UPDATE fontes_conhecimento SET "+m.Marca+" WHERE id = $1", id)
+	}
+}
+
+// medir faz a pergunta numa conversa nova e confere o que o Caco gravou.
+func medir(t *testing.T, pool *pgxpool.Pool, caco *orquestrador.Interno, quem sessao.Identidade, c casoDeResposta) medida {
+	t.Helper()
+	m := medida{casoDeResposta: c}
+	pergunta := perguntaGravada(t, pool, quem, c.Conversa...)
+	inicio := time.Now()
+	if err := caco.Responder(t.Context(), pergunta); err != nil {
+		t.Fatal(err)
+	}
+	m.tempo = time.Since(inicio)
+	if err := pool.QueryRow(t.Context(), `SELECT m.texto, m.proposta_id IS NOT NULL, COALESCE(p.dominio, ''), p.resultado
+		FROM pedidos_agente_interno p
+		JOIN chat_mensagens m ON m.tenant_id = p.tenant_id AND m.conversa_id = p.conversa_id AND m.do_agente AND m.criada_em > p.criada_em
+		WHERE p.tenant_id = $1 AND p.mensagem_id = $2 ORDER BY m.criada_em DESC, m.id DESC LIMIT 1`,
+		quem.TenantID, pergunta.ID).Scan(&m.texto, &m.cartao, &m.dominio, &m.resultado); err != nil {
+		t.Fatal(err)
+	}
+	m.faltas = faltasDaResposta(c, m.texto, m.cartao)
+	if m.resultado == "falhou" {
+		m.faltas = append(m.faltas, "o Caco falhou ao responder")
+	}
+	return m
+}
+
+// gravarRelatorio roda depois dos casos, com falha ou sem: o contexto do teste já acabou.
+func gravarRelatorio(t *testing.T, pool *pgxpool.Pool, tenant pgtype.UUID, medidas []medida) {
+	caminho := os.Getenv(envRelatorioRespostas)
+	if caminho == "" {
+		return
+	}
+	var centavos float64 // o do pedido é arredondado para cima; o do mês é exato e soma o embedding
+	if err := pool.QueryRow(context.Background(), `SELECT COALESCE(sum(centavos), 0)::float8 FROM consumo_ia WHERE tenant_id = $1`, tenant).Scan(&centavos); err != nil {
+		t.Error(err)
+	}
+	medidas = slices.DeleteFunc(medidas, func(m medida) bool { return m.ID == "" })
+	if err := os.WriteFile(caminho, []byte(relatorioDasRespostas(medidas, centavos/100)), 0o600); err != nil {
+		t.Error(err)
+	}
+}
+
+func relatorioDasRespostas(medidas []medida, dolares float64) string {
+	var topo, casos strings.Builder
+	certos, porFrente := 0, map[string][2]int{}
+	var criticos []string
+	var tempos []time.Duration
+	for _, m := range medidas {
+		veredito, f := "certo", porFrente[m.Frente]
+		if len(m.faltas) == 0 {
+			certos++
+			f[0]++
+		} else {
+			veredito = "ERRADO: " + strings.Join(m.faltas, "; ")
+			if m.Critico {
+				criticos = append(criticos, m.ID)
+			}
+		}
+		f[1]++
+		porFrente[m.Frente] = f
+		tempos = append(tempos, m.tempo)
+		fmt.Fprintf(&casos, "\n## %s (%s)\n\n- Pergunta: %s\n- Quem: %s · domínio: %s · cartão: %v · tempo: %.1f s\n- Veredito: %s\n\n> %s\n",
+			m.ID, m.Frente, strings.Join(m.Conversa, " / "), m.Quem, m.dominio, m.cartao, m.tempo.Seconds(), veredito, strings.ReplaceAll(m.texto, "\n", "\n> "))
+	}
+	topo.WriteString("# Respostas do Caco com o modelo real\n\n")
+	for _, frente := range ordenados(porFrente) {
+		fmt.Fprintf(&topo, "- %s: %d de %d\n", frente, porFrente[frente][0], porFrente[frente][1])
+	}
+	fmt.Fprintf(&topo, "- **Total: %d de %d**\n- Críticos que falharam: %d %s\n", certos, len(medidas), len(criticos), strings.Join(criticos, ", "))
+	if slices.Sort(tempos); len(tempos) > 0 {
+		fmt.Fprintf(&topo, "- Tempo: mediano %.1f s, máximo %.1f s\n", tempos[len(tempos)/2].Seconds(), tempos[len(tempos)-1].Seconds())
+	}
+	fmt.Fprintf(&topo, "- Custo total: US$ %.4f\n", dolares)
+	return topo.String() + casos.String()
+}
