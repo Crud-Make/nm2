@@ -1,4 +1,4 @@
-package tarefa
+package campo
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -19,9 +20,9 @@ type ErrCampoComValores struct{ Valores int64 }
 func (e *ErrCampoComValores) Error() string { return "campo com valores" }
 
 // ApagarCampo põe o campo na lixeira com os valores; com valores e sem confirmar, ErrCampoComValores; na lixeira, nada.
-func ApagarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, confirmar bool) error {
+func ApagarCampo(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID, confirmar bool) error {
 	q := db.New(b)
-	c, err := BuscarCampo(ctx, q, quem.TenantID, id, true)
+	c, err := tarefa.BuscarCampo(ctx, q, quem.TenantID, id, true)
 	if err != nil || c.ApagadoEm.Valid {
 		return err
 	}
@@ -43,27 +44,27 @@ func ApagarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype
 }
 
 // RestaurarCampo tira o campo da lixeira, com os valores; o que não está na lixeira volta como está.
-func RestaurarCampo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (CampoPersonalizado, error) {
+func RestaurarCampo(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (tarefa.CampoPersonalizado, error) {
 	q := db.New(b)
-	c, err := BuscarCampo(ctx, q, quem.TenantID, id, true)
+	c, err := tarefa.BuscarCampo(ctx, q, quem.TenantID, id, true)
 	if err != nil {
-		return CampoPersonalizado{}, err
+		return tarefa.CampoPersonalizado{}, err
 	}
 	if c.ApagadoEm.Valid {
 		c, err = q.RestaurarCampo(ctx, db.RestaurarCampoParams{TenantID: quem.TenantID, ID: id})
-		if SemLinha(err) {
-			c, err = BuscarCampo(ctx, q, quem.TenantID, id, true)
+		if tarefa.SemLinha(err) {
+			c, err = tarefa.BuscarCampo(ctx, q, quem.TenantID, id, true)
 		}
 		if err != nil {
-			return CampoPersonalizado{}, erroDoNome(err, "restaurar campo")
+			return tarefa.CampoPersonalizado{}, erroDoNome(err, "restaurar campo")
 		}
 	}
-	return CampoDe(c)
+	return tarefa.CampoDe(c)
 }
 
-func apagarCampoHTTP(b Banco) http.HandlerFunc {
+func apagarCampoHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := NoDoCaminho(w, r)
+		id, ok := tarefa.NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -79,7 +80,7 @@ func apagarCampoHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			FalharClickNM(w, r, "apagar campo", err)
+			tarefa.FalharClickNM(w, r, "apagar campo", err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -97,21 +98,21 @@ func problemaValores(w http.ResponseWriter, valores int64) {
 }
 
 // O POST é idempotente pela semântica (restaurar de novo devolve o mesmo campo); a Idempotency-Key só tem o formato.
-func restaurarCampoHTTP(b Banco) http.HandlerFunc {
+func restaurarCampoHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
+		if _, ok := tarefa.ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
-		id, ok := NoDoCaminho(w, r)
+		id, ok := tarefa.NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		c, err := RestaurarCampo(r.Context(), b, quem, id)
 		if err != nil {
-			FalharClickNM(w, r, "restaurar campo", err)
+			tarefa.FalharClickNM(w, r, "restaurar campo", err)
 			return
 		}
-		Responder(w, http.StatusOK, c)
+		tarefa.Responder(w, http.StatusOK, c)
 	}
 }
