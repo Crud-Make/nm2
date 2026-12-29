@@ -34,7 +34,7 @@ func init() {
 		chave := []byte("chave-do-gate")
 		var todas []rota.Rota
 		todas = append(todas, n.RotasMemoria(v)...)
-		todas = append(todas, n.RotasAvaliacao(v)...)
+		todas = append(todas, orquestrador.NovaAvaliacao(b.pool, nil, nil).RotasAvaliacao(v)...)
 		todas = append(todas, n.RotaVozEncerrada(v)...)
 		todas = append(todas, caco.VozAoVivo{Estourado: tetoEstourado}.Rotas(v)...)
 		todas = append(todas, chat.RotasFalasAoVivo(v, b.pool, b.usuarios.Nomes, nil)...)

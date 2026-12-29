@@ -311,13 +311,13 @@ func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			s.cliente(t, s.e.tenant, "Otávio Prado")
 			anotadas := 0
-			s.n.ComCorrecoes(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil })
+			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error { anotadas++; return nil }, nil)
 			msg := s.respostaDoCaco(t, s.e, []string{"consultar_recebimentos"})
 			if c.naPasta {
 				s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, new(pgtype.UUID), s.e.mensagem, maria)
 			}
 			admin := sessao.Identidade{TenantID: s.e.tenant, UsuarioID: s.e.usuario, Papel: sessao.Admin}
-			if _, err := s.n.AvaliarResposta(t.Context(), admin, msg, -1, "", c.certa); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), admin, msg, -1, "", c.certa); err != nil {
 				t.Fatal(err)
 			}
 			var texto string
@@ -325,7 +325,7 @@ func TestMemoriaSeparada_AvaliacaoSobreCliente(t *testing.T) {
 			if got := s.dono(t, texto, map[pgtype.UUID]string{maria: "maria"}); got != c.quero || (anotadas == 1) != (c.quero == "escritório") {
 				t.Errorf("dono = %s, FAQ = %d", got, anotadas)
 			}
-			if _, err := s.n.AvaliarResposta(t.Context(), admin, msg, 1, "", ""); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), admin, msg, 1, "", ""); err != nil {
 				t.Fatal(err)
 			}
 			if n := s.contar(t, `SELECT count(*) FROM caco_memorias WHERE tenant_id = $1 AND tipo = 'correcao' AND esquecida_em IS NULL`, s.e.tenant); n != 0 {

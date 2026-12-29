@@ -68,7 +68,7 @@ func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registr
 			}
 			responder := n.agentes.de(a.dominio).ResponderEquipe
 			if a.dominio == dominioLeis || a.dominio == dominioJurisp {
-				responder = n.soComOTema(p.TenantID, pe.Mensagens, responder)
+				responder = n.nomesDoTema.soComOTema(p.TenantID, pe.Mensagens, responder)
 			}
 			if !acao { // só a pessoa, na última mensagem, liga a preparar_acao
 				a.propoe = ""
@@ -92,13 +92,13 @@ func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registr
 
 // soComOTema limpa a pergunta que sai para o servidor de leis ou para os tribunais, como o tema da internet (spec 107,
 // item 2): o coordenador leu dado do escritório e pode tê-lo escrito nela.
-func (n *Interno) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
-	if n.nomesDoTema == nil {
+func (n NomesComPalavra) soComOTema(tenant pgtype.UUID, conversa []ia.Mensagem, responder func(context.Context, equipe.Pedido) (equipe.Resposta, error)) func(context.Context, equipe.Pedido) (equipe.Resposta, error) {
+	if n == nil {
 		return responder
 	}
 	return func(ctx context.Context, pe equipe.Pedido) (equipe.Resposta, error) {
 		pergunta := pe.Mensagens[0].Texto
-		nomes, err := n.nomesDoTema(ctx, tenant, minutas.PalavrasDoTema(pergunta))
+		nomes, err := n(ctx, tenant, minutas.PalavrasDoTema(pergunta))
 		if err != nil {
 			return equipe.Resposta{}, err
 		}
