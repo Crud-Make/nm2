@@ -37,15 +37,16 @@ func ProcessoPorCNJ(ctx context.Context, b Banco, tenant pgtype.UUID, cnj string
 }
 
 // CriarPrazoDoCaco lança a movimentação manual de hoje (sem o Leitor: o Caco já leu) e o prazo corrido até limite,
-// na transação de quem chama; o prazo.criado.v1 sai junto. Devolve a movimentação (o Desfazer parte dela).
-func CriarPrazoDoCaco(ctx context.Context, tx pgx.Tx, tenant, processoID pgtype.UUID, texto string, limite time.Time) (pgtype.UUID, error) {
+// na transação de quem chama; o prazo.criado.v1 sai junto. autor é quem pediu ao Caco: a movimentação manual exige um.
+// Devolve a movimentação (o Desfazer parte dela).
+func CriarPrazoDoCaco(ctx context.Context, tx pgx.Tx, tenant, processoID, autor pgtype.UUID, texto string, limite time.Time) (pgtype.UUID, error) {
 	hoje := data(time.Now())
 	dias := int32(data(limite).Sub(hoje).Hours() / 24)
 	if dias < 1 || dias > 180 {
 		return pgtype.UUID{}, ErrPrazoForaDoAlcance
 	}
 	l, err := db.New(tx).LancarMovimentacao(ctx, db.LancarMovimentacaoParams{DataMovimento: diaPG(hoje), Texto: texto,
-		TenantID: tenant, ProcessoID: processoID})
+		TenantID: tenant, ProcessoID: processoID, CriadoPor: autor})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return pgtype.UUID{}, ErrNaoEncontrada
 	}

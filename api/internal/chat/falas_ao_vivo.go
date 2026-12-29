@@ -71,6 +71,24 @@ func GravarFalas(ctx context.Context, b Transacional, nomes Nomes, quem sessao.I
 	})
 }
 
+// FalasDesde devolve o que a pessoa e o Caco disseram na conversa do agente depois de desde, em ordem (spec 113, item 5).
+func FalasDesde(ctx context.Context, b Banco, quem sessao.Identidade, conversa string, desde time.Time) ([]fala.FalaDaSessao, error) {
+	var id pgtype.UUID
+	if err := id.Scan(conversa); err != nil {
+		return nil, embrulhar("id da conversa do agente", err)
+	}
+	linhas, err := db.New(b).FalasDoAgenteDesde(ctx, db.FalasDoAgenteDesdeParams{TenantID: quem.TenantID, ConversaID: id,
+		Desde: pgtype.Timestamptz{Time: desde, Valid: true}, UsuarioID: quem.UsuarioID})
+	if err != nil {
+		return nil, embrulhar("falas desde a proposta", err)
+	}
+	falas := make([]fala.FalaDaSessao, len(linhas))
+	for i, l := range linhas {
+		falas[i] = fala.FalaDaSessao{DoModelo: l.DoAgente, Texto: l.Texto}
+	}
+	return falas, nil
+}
+
 // RotasFalasAoVivo entrega POST /v1/caco/voz/falas com sessão, papel e 60 por minuto; gastou recebe as falas gravadas
 // e o usage da Realtime API (nil se não veio) para somar o custo da sessão no gasto de IA do mês.
 func RotasFalasAoVivo(v sessao.Validador, b Transacional, nomes Nomes, gastou func(context.Context, sessao.Identidade, []FalaAoVivo, *fala.UsoAoVivo)) []rota.Rota {

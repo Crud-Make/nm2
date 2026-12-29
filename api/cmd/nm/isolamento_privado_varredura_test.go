@@ -179,7 +179,10 @@ func (c *cenarioIsolado) leiturasPorPost() []leituraPorPost {
 			igual("/v1/clicknm/consulta-card", `{"no":`+d+`,"card":{"id":"`+id+`","tipo":"carga","titulo":"C","largura":2,"por":"tag"}}`),
 			igual("/v1/clicknm/consulta-card", `{"no":`+d+`,"card":{"id":"`+id+`","tipo":"carga","titulo":"C","largura":2,"por":"status"}}`))
 	}
-	for _, f := range []string{"situacao_do_escritorio", "memorias", "ler_prazos_em_aberto"} {
+	for _, assunto := range []string{"atrasadas", "hoje", "riscos"} {
+		ls = append(ls, igual("/v1/caco/voz/ferramenta", `{"nome":"ver_operacao","argumentos":{"assunto":"`+assunto+`"}}`))
+	}
+	for _, f := range []string{"memorias", "ler_prazos_em_aberto"} {
 		ls = append(ls, igual("/v1/caco/voz/ferramenta", `{"nome":"`+f+`","argumentos":{}}`))
 	}
 	for _, v := range c.ids["visualizacoes"] {
