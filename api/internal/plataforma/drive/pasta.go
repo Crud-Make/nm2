@@ -96,7 +96,7 @@ func (p *Pasta) Pai(ctx context.Context, id string) (nome string, pais []string,
 		Nome string   `json:"name"`
 		Pais []string `json:"parents"`
 	}
-	if err := p.json(ctx, "/files/"+url.PathEscape(id)+"?fields=name,parents", &r); err != nil {
+	if err := p.json(ctx, "/files/"+url.PathEscape(id)+"?supportsAllDrives=true&fields=name,parents", &r); err != nil {
 		return "", nil, err
 	}
 	return r.Nome, r.Pais, nil

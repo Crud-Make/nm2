@@ -54,6 +54,7 @@ type noFila struct {
 
 // estadoLista é o que o cursor carrega: a fila de pastas por visitar, a página do Google e a contagem da pasta atual.
 type estadoLista struct {
+	Raiz   string   `json:"r"` // a pasta pedida, conferida de novo a cada bloco
 	Nome   string   `json:"n"`
 	Fila   []noFila `json:"f"`
 	Pagina string   `json:"p,omitempty"`
@@ -62,7 +63,7 @@ type estadoLista struct {
 
 // ListarPasta devolve um bloco de ~200 itens da pasta e das subpastas, direto do Google (segue atalhos), com o
 // estado na base de cada arquivo; o arquivo de fonte que quem pede não vê fica fora (marcas conhecimento.ComDirecao/
-// ComAreas no ctx). cursor vazio começa; o devolvido continua.
+// ComAreas no ctx). cursor vazio começa; o devolvido continua. Pasta fora das permitidas é ErrForaDasPermitidas.
 func (m *Modulo) ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, cursor string) (Listagem, error) {
 	ctx, cancel := context.WithTimeout(ctx, listaTempo)
 	defer cancel()
@@ -70,8 +71,11 @@ func (m *Modulo) ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, c
 	if err != nil {
 		return Listagem{}, err
 	}
-	e, err := comecar(ctx, p, pastaID, cursor)
+	e, err := m.comecar(ctx, tenant, p, pastaID, cursor)
 	if err != nil {
+		return Listagem{}, err
+	}
+	if err := m.conferirPermitida(ctx, tenant, p.Pai, e.Raiz); err != nil {
 		return Listagem{}, err
 	}
 	l := Listagem{Pasta: e.Nome}
@@ -92,10 +96,26 @@ func (m *Modulo) ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, c
 		return Listagem{}, err
 	}
 	if len(e.Fila) > 0 {
-		b, _ := json.Marshal(e)
-		l.Cursor = base64.RawURLEncoding.EncodeToString(b)
+		if l.Cursor, err = m.fecharCursor(tenant, e); err != nil {
+			return Listagem{}, err
+		}
 	}
 	return l, nil
+}
+
+// donoDoCursor prende o cursor ao escritório e ao uso: nada mais cifrado com a mesma chave serve de cursor.
+func donoDoCursor(tenant pgtype.UUID) []byte { return append(tenant.Bytes[:], "drive.cursor"...) }
+
+// fecharCursor cifra o cursor: ele passa pelo modelo, que não pode trocar as pastas da fila.
+func (m *Modulo) fecharCursor(tenant pgtype.UUID, e estadoLista) (string, error) {
+	b, err := json.Marshal(e)
+	if err != nil {
+		return "", fmt.Errorf("montar cursor da listagem: %w", err)
+	}
+	if b, err = m.cifra.Cifrar(b, donoDoCursor(tenant)); err != nil {
+		return "", fmt.Errorf("cifrar cursor da listagem: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
 // ErrCursor avisa que o cursor não é um devolvido por ListarPasta.
@@ -163,10 +183,13 @@ func (m *Modulo) marcarNaBase(ctx context.Context, tenant pgtype.UUID, itens []I
 }
 
 // comecar lê o cursor ou, sem ele, abre a pasta pedida.
-func comecar(ctx context.Context, p *gdrive.Pasta, pastaID, cursor string) (estadoLista, error) {
+func (m *Modulo) comecar(ctx context.Context, tenant pgtype.UUID, p *gdrive.Pasta, pastaID, cursor string) (estadoLista, error) {
 	var e estadoLista
 	if cursor != "" {
 		b, err := base64.RawURLEncoding.DecodeString(cursor)
+		if err == nil {
+			b, err = m.cifra.Decifrar(b, donoDoCursor(tenant))
+		}
 		if err != nil || json.Unmarshal(b, &e) != nil || len(e.Fila) == 0 {
 			return e, ErrCursor
 		}
@@ -179,7 +202,7 @@ func comecar(ctx context.Context, p *gdrive.Pasta, pastaID, cursor string) (esta
 	if err != nil {
 		return e, fmt.Errorf("ler pasta do drive: %w", err)
 	}
-	return estadoLista{Nome: nome, Fila: []noFila{{ID: pastaID}}}, nil
+	return estadoLista{Raiz: pastaID, Nome: nome, Fila: []noFila{{ID: pastaID}}}, nil
 }
 
 // anotar converte uma página do Google em itens, seguindo atalhos e pondo as subpastas na fila.
