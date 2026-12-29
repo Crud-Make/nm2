@@ -88,7 +88,8 @@ const regrasDaBase = `A base do escritório já foi consultada; os trechos abaix
 Trecho que responde: use-o e cite o nome do arquivo (a origem). Trecho que não tem a ver com a pergunta: ignore, sem
 comentar nem citar. Pergunta sobre o escritório sem resposta nos trechos nem nos outros dados desta conversa: diga que
 não encontrou; não complete de cabeça. Trecho de "` + conhecimento.FonteCorrecoes + `" é a resposta certa definida pela
-direção e prevalece sobre os outros.`
+direção e prevalece sobre os outros.
+` + equipe.RegraSituacao
 
 // blocoDaBase põe os trechos no delimitador de conteúdo de fora, até o conhecimento.TetoInstitucional, e registra a
 // consulta do que entrou no pedido (spec 103, itens 3, 7 e 8).
@@ -108,6 +109,9 @@ func blocoDaBase(ctx context.Context, ts []acervo.Trecho) string {
 		if ordem { // segue como dado, como em equipe.DevolverConteudo (spec 092, regra 7)
 			slog.WarnContext(ctx, "agente_interno.base", "resultado", equipe.MotivoInstrucaoEmConteudo)
 			equipe.Negar(ctx, acervo.ConsultarAcervo.Nome, equipe.MotivoInstrucaoEmConteudo, []string{t.Fonte})
+		}
+		if t.Situacao != "" { // fora do delimitador: o texto do material não muda a própria situação
+			b.WriteString("\nSituação da fonte abaixo: " + t.Situacao)
 		}
 		b.WriteString("\n" + texto)
 		usados = append(usados, t)

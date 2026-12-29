@@ -49,7 +49,7 @@ tarefa ou prazo: só deixa os arquivos na base; trava de cliente que proíbe alt
 Contagem de tarefas: número que você tira dos trechos é "nos trechos encontrados", nunca o total de tarefas do
 escritório; os trechos são uma amostra delas. Os números de auditar_acervo e estado_drive são de arquivos e trechos
 indexados, não de tarefas.
-` + equipe.RegraRespostaAnterior + "\n" + equipe.Regras
+` + equipe.RegraSituacao + "\n" + equipe.RegraRespostaAnterior + "\n" + equipe.Regras
 
 // ConsultarAcervo é a busca por significado na base de conhecimento do escritório (spec 022), todas as fontes.
 var ConsultarAcervo = ia.Ferramenta{
@@ -89,6 +89,7 @@ type Trecho struct {
 	Conteudo string  `json:"conteudo"`
 	Nota     float64 `json:"nota"`
 	Fonte    string  `json:"fonte"`
+	Situacao string  `json:"situacao,omitempty"` // da fonte, em frase (spec 106); vazia na fonte externa
 	Caminho  string  `json:"caminho,omitempty"`
 	Link     string  `json:"link,omitempty"`
 	Tarefa   string  `json:"tarefa,omitempty"` // ID da tarefa do ClickUp, lido do cabeçalho do fragmento (spec 091)

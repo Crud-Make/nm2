@@ -98,10 +98,11 @@ func (s *Servico) enviarNova(ctx context.Context, quem sessao.Identidade, nome, 
 	return deFonte(f), nil
 }
 
-// herdarMarcas copia para a fonte recém-criada a restrita_direcao e as áreas da anterior (nula: a última de mesmo nome).
+// herdarMarcas copia para a fonte recém-criada a restrita_direcao, as áreas e a situação da anterior (nula: a última de mesmo nome).
 func herdarMarcas(ctx context.Context, tx pgx.Tx, f *db.FontesConhecimento, anterior pgtype.UUID) error {
-	err := tx.QueryRow(ctx, `UPDATE fontes_conhecimento n SET restrita_direcao = a.restrita_direcao, areas = a.areas
-		FROM (SELECT restrita_direcao, areas FROM fontes_conhecimento
+	err := tx.QueryRow(ctx, `UPDATE fontes_conhecimento n SET restrita_direcao = a.restrita_direcao, areas = a.areas,
+			situacao = a.situacao, vale_ate = a.vale_ate, situacao_por = a.situacao_por, situacao_em = a.situacao_em
+		FROM (SELECT restrita_direcao, areas, situacao, vale_ate, situacao_por, situacao_em FROM fontes_conhecimento
 			WHERE tenant_id = $1 AND id <> $2 AND (id = $3 OR $3::uuid IS NULL AND lower(nome) = lower($4))
 			ORDER BY atualizada_em DESC LIMIT 1) a
 		WHERE n.tenant_id = $1 AND n.id = $2 RETURNING n.restrita_direcao, n.areas`,
