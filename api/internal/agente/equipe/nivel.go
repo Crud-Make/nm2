@@ -162,7 +162,7 @@ func resumoDe(f ia.Ferramenta, entrada json.RawMessage) string {
 		if i == 0 {
 			parte = ": " + n + ": " + string(campos[n])
 		}
-		if utf8.RuneCountInString(b.String())+utf8.RuneCountInString(parte) > maxResumo-1 {
+		if utf8.RuneCountInString(b.String())+utf8.RuneCountInString(parte) > MaxResumo-1 {
 			b.WriteString("…")
 			break
 		}
@@ -171,8 +171,8 @@ func resumoDe(f ia.Ferramenta, entrada json.RawMessage) string {
 	return b.String()
 }
 
-// maxResumo é o CHECK da coluna resumo (0153).
-const maxResumo = 2000
+// MaxResumo é o CHECK da coluna resumo (0153).
+const MaxResumo = 2000
 
 func dada(fs []ia.Ferramenta, nome string) (ia.Ferramenta, bool) {
 	for _, f := range fs {

@@ -67,7 +67,7 @@ func TestPortao_LiberadaPassa(t *testing.T) {
 func TestResumoCortaPorCampo(t *testing.T) {
 	longo := strings.Repeat("a", 1990)
 	r := resumoDe(ia.Ferramenta{Descricao: "Cria"}, json.RawMessage(`{"nome":"João","texto":"`+longo+`"}`))
-	if utf8.RuneCountInString(r) > maxResumo || !strings.HasPrefix(r, `Cria: nome: "João"`) || strings.Contains(r, "aaa") {
+	if utf8.RuneCountInString(r) > MaxResumo || !strings.HasPrefix(r, `Cria: nome: "João"`) || strings.Contains(r, "aaa") {
 		t.Fatalf("resumo = %.80q (%d)", r, utf8.RuneCountInString(r))
 	}
 }

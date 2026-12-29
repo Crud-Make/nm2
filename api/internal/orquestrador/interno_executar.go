@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
@@ -56,5 +57,12 @@ func (n *Interno) executar(ctx context.Context, quem sessao.Identidade, p db.Pro
 	if !ok {
 		return "", fmt.Errorf("%s: %w", p.Tipo, errSemExecutor)
 	}
-	return ex.ExecutarAcao(ctx, quem, equipe.Acao{Tipo: p.Tipo, Resumo: p.Resumo, Dados: p.Rascunho})
+	texto, err := ex.ExecutarAcao(ctx, quem, equipe.Acao{Tipo: p.Tipo, Resumo: p.Resumo, Dados: p.Rascunho})
+	if nf, ok := errors.AsType[*equipe.NaoFeita](err); ok {
+		if nf.Causa != nil {
+			slog.WarnContext(ctx, "agente_interno.acao_nao_feita", "tenant_id", quem.TenantID.String(), "tipo", p.Tipo, "erro", nf.Causa)
+		}
+		return "", &naoFeita{motivo: nf.Motivo}
+	}
+	return texto, err
 }
