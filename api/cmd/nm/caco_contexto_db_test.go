@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"strings"
 	"testing"
 	"time"
@@ -8,11 +9,19 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/agenda"
+	"github.com/Crud-Make/nm2/api/internal/agente/email"
 	cacoproativo "github.com/Crud-Make/nm2/api/internal/caco"
-	"github.com/Crud-Make/nm2/api/internal/plataforma/config"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/gmail"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
+
+// caixaFalsa é o Gmail do escritório com um e-mail não lido.
+type caixaFalsa struct{ email.Caixa }
+
+func (caixaFalsa) Buscar(context.Context, string, int) ([]gmail.Resumo, error) {
+	return []gmail.Resumo{{ID: "m1", Remetente: "Banco", Assunto: "Fatura do escritório"}}, nil
+}
 
 // A situação do escritório (voz e rodada do Caco) só cita a atrasada de espaço privado para quem a vê; a rodada, que
 // não tem pessoa e cujas ações a equipe toda lê, nunca.
@@ -51,7 +60,7 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contexto := contextoDoCaco(config.Config{}, pool, ag)
+	contexto := contextoDoCaco(func(context.Context, pgtype.UUID) (email.Caixa, error) { return caixaFalsa{}, nil }, pool, ag)
 	casos := []struct {
 		nome          string
 		alvo          cacoproativo.Alvo
@@ -74,6 +83,9 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 		}
 		if strings.Contains(txt, "Partilha") != c.sigil || strings.Contains(txt, "wi-fi") != c.aberta {
 			t.Errorf("%s: memórias: quero comum=%v privada=%v, veio:\n%s", c.nome, c.aberta, c.sigil, txt)
+		}
+		if quer := c.alvo.Papel == sessao.Admin; strings.Contains(txt, "Fatura do escritório") != quer { // a rodada não lê a caixa
+			t.Errorf("%s: e-mails: quero %v, veio:\n%s", c.nome, quer, txt)
 		}
 		if quer := c.nome == "membro"; strings.Contains(txt, "Almoço") != quer { // a pessoal, só para o dono
 			t.Errorf("%s: memória pessoal: quero %v, veio:\n%s", c.nome, quer, txt)

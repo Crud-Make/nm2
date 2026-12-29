@@ -1,0 +1,102 @@
+package orquestrador
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"unicode/utf8"
+
+	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
+)
+
+const (
+	maxBuscas     = 2
+	maxRunasBusca = 200
+)
+
+var errSemJSON = errors.New("classificador: resposta sem objeto JSON")
+
+// escolha é o que o classificador diz da última mensagem: a área e os outros jeitos de buscá-la (spec 104).
+type escolha struct {
+	dominio  string
+	completa string // a pergunta por inteiro, quando ela depende da conversa
+	buscas   []string
+}
+
+// classificacao é o JSON do modelo; continua e buscas vêm crus: lixo neles não pode derrubar o domínio.
+type classificacao struct {
+	Dominio   string          `json:"dominio"`
+	Confianca float64         `json:"confianca"`
+	Continua  json.RawMessage `json:"continua"`
+	Buscas    json.RawMessage `json:"buscas"`
+}
+
+// lerClassificacao lê o JSON da resposta. Com buscas, o último campo, quebrado (aspas soltas, texto cortado), vale o que
+// veio antes dele.
+func lerClassificacao(texto string) (classificacao, error) {
+	var c classificacao
+	ini, fim := strings.Index(texto, "{"), strings.LastIndex(texto, "}")
+	if ini < 0 {
+		return c, errSemJSON
+	}
+	err := errSemJSON
+	if fim > ini {
+		err = json.Unmarshal([]byte(texto[ini:fim+1]), &c)
+	}
+	if err == nil {
+		return c, nil
+	}
+	if antes, _, tem := strings.Cut(texto[ini:], `"buscas"`); tem {
+		c = classificacao{}
+		if json.Unmarshal([]byte(strings.TrimRight(antes, ", \t\r\n")+"}"), &c) == nil {
+			return c, nil
+		}
+	}
+	return classificacao{}, fmt.Errorf("classificador: ler resposta: %w", err)
+}
+
+// escolha põe as reformulações válidas, ainda sem domínio aceito.
+func (c classificacao) escolha(conversa []ia.Mensagem) escolha {
+	e := escolha{dominio: dominioNenhum, buscas: buscasValidas(c.Buscas, conversa)}
+	if len(e.buscas) > 0 && len(conversa) > 1 && string(c.Continua) == "true" {
+		e.completa = e.buscas[0]
+	}
+	return e
+}
+
+// comNumero acha número, valor e ID: o que a reformulação não pode inventar (spec 104, item 4).
+var comNumero = regexp.MustCompile(`[0-9a-z]*[0-9][0-9a-z]*`)
+
+// buscasValidas lê as reformulações; tipo errado, texto vazio, longo demais, repetido, igual ao da pessoa ou com número
+// que não está na conversa fica de fora, sem erro.
+func buscasValidas(cru json.RawMessage, conversa []ia.Mensagem) []string {
+	var itens []json.RawMessage
+	if len(conversa) == 0 || json.Unmarshal(cru, &itens) != nil {
+		return nil
+	}
+	var ditos []string
+	for _, m := range conversa {
+		ditos = append(ditos, comNumero.FindAllString(strings.ToLower(m.Texto), -1)...)
+	}
+	inventado := func(n string) bool { return !slices.Contains(ditos, n) }
+	original, buscas := strings.TrimSpace(conversa[len(conversa)-1].Texto), []string(nil)
+	for _, item := range itens {
+		var t string
+		if json.Unmarshal(item, &t) != nil {
+			continue
+		}
+		t = strings.TrimSpace(t)
+		igual := func(v string) bool { return strings.EqualFold(v, t) }
+		if t == "" || utf8.RuneCountInString(t) > maxRunasBusca || igual(original) || slices.ContainsFunc(buscas, igual) ||
+			slices.ContainsFunc(comNumero.FindAllString(strings.ToLower(t), -1), inventado) {
+			continue
+		}
+		if buscas = append(buscas, t); len(buscas) == maxBuscas {
+			break
+		}
+	}
+	return buscas
+}

@@ -106,6 +106,7 @@ func idDeArquivo(ref string) (string, bool) {
 }
 
 // fonteDoArquivo acha a fonte do arquivo do Drive; sem ela, importa o arquivo agora e espera a indexação.
+// Fora das pastas permitidas não importa: ErrForaDasPermitidas (spec 089, item 4).
 func (m *Modulo) fonteDoArquivo(ctx context.Context, tenant pgtype.UUID, id string) (pgtype.UUID, error) {
 	q := db.New(m.pool)
 	chave := db.LerArquivoParams{TenantID: tenant, ArquivoID: id}
@@ -128,11 +129,14 @@ func (m *Modulo) fonteDoArquivo(ctx context.Context, tenant pgtype.UUID, id stri
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("ler arquivo do drive: %w", err)
 	}
+	c := caminhos{pasta: p, nomes: map[string]pasta{}}
+	if err := m.conferirPermitida(ctx, tenant, c.pai, a.Pais...); err != nil {
+		return pgtype.UUID{}, err
+	}
 	admin, err := q.AdminMaisAntigo(ctx, tenant)
 	if err != nil {
 		return pgtype.UUID{}, fmt.Errorf("drive: sem admin para assinar a fonte: %w", err)
 	}
-	c := caminhos{pasta: p, nomes: map[string]pasta{}}
 	if err := m.importarUm(ctx, sessao.Identidade{TenantID: tenant, UsuarioID: admin}, a, reg.FonteID, &c); err != nil {
 		return pgtype.UUID{}, err
 	}

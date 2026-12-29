@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+
+	gdrive "github.com/Crud-Make/nm2/api/internal/plataforma/drive"
 )
 
 // PastasMaximo é o teto de pastas permitidas por escritório (spec 089, item 4).
@@ -93,23 +96,25 @@ func (m *Modulo) gravarPastas(ctx context.Context, tenant pgtype.UUID, pastas []
 	return nil
 }
 
-// ErrForaDasPermitidas avisa que a pasta pedida não é permitida nem fica dentro de uma permitida (spec 089, item 4).
-var ErrForaDasPermitidas = errors.New("drive: pasta fora das pastas permitidas")
+// ErrForaDasPermitidas avisa que a pasta ou o arquivo pedido não fica dentro de uma pasta permitida (spec 089, item 4).
+var ErrForaDasPermitidas = errors.New("drive: fora das pastas permitidas")
 
-// fundoPermitida limita a subida pelas pastas-mãe ao conferir se a pasta está dentro de uma permitida.
+// fundoPermitida limita quantas pastas-mãe são lidas ao conferir se o item está dentro de uma permitida.
 const fundoPermitida = 30
 
-// conferirPermitida deixa importar só pasta permitida ou dentro de uma; sem pastas permitidas, qualquer uma.
-func (m *Modulo) conferirPermitida(ctx context.Context, tenant pgtype.UUID, pai func(context.Context, string) (string, []string, error), pastaID string) error {
+// conferirPermitida deixa passar só pasta permitida ou dentro de uma; sem pastas permitidas, qualquer uma. Para arquivo,
+// ids são as pastas-mãe dele.
+func (m *Modulo) conferirPermitida(ctx context.Context, tenant pgtype.UUID, pai func(context.Context, string) (string, []string, error), ids ...string) error {
 	ps, err := m.VerPastas(ctx, tenant)
 	if err != nil {
 		return err
 	}
-	return dentroDasPermitidas(ctx, ps.Pastas, pai, pastaID)
+	return dentroDasPermitidas(ctx, ps.Pastas, pai, ids...)
 }
 
-// dentroDasPermitidas sobe da pasta até a raiz pelas pastas-mãe procurando uma permitida.
-func dentroDasPermitidas(ctx context.Context, permitidas []PastaPermitida, pai func(context.Context, string) (string, []string, error), pastaID string) error {
+// dentroDasPermitidas sobe das pastas dadas até a raiz pelas pastas-mãe procurando uma permitida; mãe que a conta não vê
+// não prova nada e conta como fora.
+func dentroDasPermitidas(ctx context.Context, permitidas []PastaPermitida, pai func(context.Context, string) (string, []string, error), ids ...string) error {
 	if len(permitidas) == 0 {
 		return nil
 	}
@@ -117,19 +122,16 @@ func dentroDasPermitidas(ctx context.Context, permitidas []PastaPermitida, pai f
 	for _, p := range permitidas {
 		ok[p.ID] = true
 	}
-	id := pastaID
-	for range fundoPermitida {
-		if ok[id] {
+	fila := slices.Clone(ids)
+	for n := 0; n < len(fila) && n < fundoPermitida; n++ {
+		if ok[fila[n]] {
 			return nil
 		}
-		_, pais, err := pai(ctx, id)
-		if err != nil {
+		_, pais, err := pai(ctx, fila[n])
+		if err != nil && !errors.Is(err, gdrive.ErrNaoEncontrado) {
 			return fmt.Errorf("conferir pasta permitida: %w", err)
 		}
-		if len(pais) == 0 {
-			break
-		}
-		id = pais[0]
+		fila = append(fila, pais...)
 	}
 	return ErrForaDasPermitidas
 }

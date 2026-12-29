@@ -38,8 +38,11 @@ var LerDocumento = ia.Ferramenta{
 type LeitorDrive interface {
 	ListarPasta(ctx context.Context, tenant pgtype.UUID, pastaID, cursor string) (drive.Listagem, error)
 	LerDocumento(ctx context.Context, quem sessao.Identidade, ref string, parte int) (drive.Documento, error)
-	Auditar(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
+	AuditarPermitida(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
 }
+
+// foraDasPastas completa a frase da recusa de arquivo ou pasta fora das pastas permitidas (spec 089, item 4).
+const foraDasPastas = " está fora das pastas do Drive liberadas para o Caco; a administração pode liberar a pasta em Conexões."
 
 // ComLeitura liga listar_pasta_drive e ler_documento.
 func (a *Agente) ComLeitura(l LeitorDrive) *Agente { a.leitor = l; return a }
@@ -96,6 +99,10 @@ func erroDrive(ctx context.Context, ferramenta string, t pgtype.UUID, err error)
 		frase = "O Google Drive não está conectado."
 	case errors.Is(err, drive.ErrSemAcesso):
 		frase = "A conta do Drive conectada não vê essa pasta: ela precisa ser compartilhada com a conta (veja estado_drive)."
+	case errors.Is(err, drive.ErrForaDasPermitidas) && ferramenta == LerDocumento.Nome:
+		frase = "Esse arquivo" + foraDasPastas
+	case errors.Is(err, drive.ErrForaDasPermitidas):
+		frase = "Essa pasta" + foraDasPastas
 	case errors.Is(err, drive.ErrCursor):
 		frase = "Cursor inválido: recomece a listagem sem cursor."
 	case errors.Is(err, drive.ErrDocumentoSemAcesso): // spec 092, regra 1: nada do conteúdo, nem o nome

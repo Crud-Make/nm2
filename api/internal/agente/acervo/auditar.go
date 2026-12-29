@@ -38,11 +38,13 @@ func (a *Agente) chamarAuditoria(ctx context.Context, c ia.Chamada, p equipe.Ped
 	}
 	ctx, cancelar := context.WithTimeout(ctx, limiteAuditoria)
 	defer cancelar()
-	r, err := a.leitor.Auditar(ctx, t, e.Pasta)
+	r, err := a.leitor.AuditarPermitida(ctx, t, e.Pasta)
 	frase := "Não consegui auditar a pasta agora; diga isso à pessoa."
 	switch {
 	case errors.Is(err, drive.ErrPastaInvalida):
 		return equipe.Recusar(ctx, c.Nome, t, "Isso não é um link de pasta do Google Drive; peça o link da pasta."), false
+	case errors.Is(err, drive.ErrForaDasPermitidas):
+		return equipe.Recusar(ctx, c.Nome, t, "Essa pasta"+foraDasPastas), false
 	case errors.Is(err, drive.ErrSemAcesso):
 		frase = "A conta do Drive conectada não vê essa pasta: ela precisa ser compartilhada com a conta conectada."
 	case errors.Is(err, drive.ErrDesconectado):

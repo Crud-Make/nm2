@@ -40,7 +40,7 @@ func movimentacoesDoEmail(pool *pgxpool.Pool, modulo *processo.Modulo) func(cont
 			}
 		}
 		for _, m := range criadas {
-			resumo := fmt.Sprintf("O e-mail \"%s\" virou movimentação do processo %s.", cortar(e.Assunto, 80), m.CNJ)
+			resumo := fmt.Sprintf("Um e-mail recebido virou movimentação do processo %s.", m.CNJ) // sem o assunto: a equipe toda lê
 			if err := registrar(ctx, alvo, m.ID, "email:"+e.ID+":"+m.Processo.String(), resumo); err != nil {
 				slog.WarnContext(ctx, "movimentação do e-mail: ação do caco", "tenant_id", tenant.String(), "erro", err)
 			}

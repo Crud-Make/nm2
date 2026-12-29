@@ -71,7 +71,7 @@ type Lancamento struct {
 type Portas struct {
 	// Alvos devolve os tenants ligados e dentro do horário agora.
 	Alvos func(ctx context.Context, agora time.Time) ([]Alvo, error)
-	// Contexto junta prazos, e-mails, pendências, tarefas, reuniões e memórias em texto para o modelo.
+	// Contexto junta prazos, pendências, tarefas, reuniões e memórias em texto para o modelo.
 	Contexto func(ctx context.Context, a Alvo, agora time.Time) (string, error)
 	// Registrar grava só o aviso em caco_acoes; novo=false quando a chave já existia.
 	Registrar func(ctx context.Context, a Alvo, rodada pgtype.UUID, acao Acao, chave string) (id pgtype.UUID, novo bool, err error)
