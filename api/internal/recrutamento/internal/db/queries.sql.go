@@ -968,6 +968,37 @@ func (q *Queries) MudarStatusCandidatoDe(ctx context.Context, arg MudarStatusCan
 	return i, err
 }
 
+const nomesDeCandidatosComPalavra = `-- name: NomesDeCandidatosComPalavra :many
+SELECT DISTINCT nome FROM candidatos
+WHERE tenant_id = $1 AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && $2::text[]
+`
+
+type NomesDeCandidatosComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: os nomes de candidato que dividem alguma palavra com o tema da pesquisa.
+func (q *Queries) NomesDeCandidatosComPalavra(ctx context.Context, arg NomesDeCandidatosComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nomesDeCandidatosComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nome string
+		if err := rows.Scan(&nome); err != nil {
+			return nil, err
+		}
+		items = append(items, nome)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const notasCandidatos = `-- name: NotasCandidatos :many
 SELECT DISTINCT ON (candidato_id) candidato_id, nota_geral::numeric AS nota_geral FROM entrevistas
 WHERE tenant_id = $1 AND candidato_id = ANY($2::uuid[]) AND situacao_avaliacao = 'pronta'

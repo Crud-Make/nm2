@@ -24,8 +24,28 @@ export function estadoEmFrase(material: Material): {
   return { frase: ESTADOS[material.estado], motivo: material.motivo };
 }
 
+const SITUACOES: Record<Material["situacao"], string> = {
+  oficial: "Oficial",
+  historica: "Histórica",
+  nao_validada: "Não validada",
+};
+
+// a data vem "aaaa-mm-dd", sem hora: trocar a ordem evita o fuso do navegador
+export function situacaoEmFrase({ situacao, valeAte }: Material): string {
+  if (valeAte === undefined) return SITUACOES[situacao];
+  const dia = valeAte.split("-").reverse().join("/");
+  return situacao === "historica"
+    ? `Histórica, valeu até ${dia}`
+    : `${SITUACOES[situacao]}, vale até ${dia}`;
+}
+
+// pronta com motivo é a lida em parte
 export function podeIndexarDeNovo(material: Material): boolean {
-  return material.estado === "falhou" || material.estado === "sem_credencial";
+  return (
+    material.estado === "falhou" ||
+    material.estado === "sem_credencial" ||
+    (material.estado === "pronta" && Boolean(material.motivo))
+  );
 }
 
 // documento enviado como arquivo não troca o texto pela tela (409 da API)
@@ -43,9 +63,7 @@ const data = new Intl.DateTimeFormat("pt-BR", {
 });
 
 export function dataNoAr(material: Material): string {
-  return material.indexadaEm === undefined
-    ? "—"
-    : data.format(new Date(material.indexadaEm));
+  return material.indexadaEm === undefined ? "—" : data.format(new Date(material.indexadaEm));
 }
 
 export function nota(valor: number): string {
@@ -58,11 +76,7 @@ export function nota(valor: number): string {
 // 409, 413 e 422 trazem a frase da API; o resto vira uma frase genérica
 export function mensagemDoErro(erro: Error, padrao: string): string {
   if (ehStatus(erro, 403)) return "Só um admin muda os materiais.";
-  if (
-    erro instanceof ErroDaApi &&
-    [409, 413, 422].includes(erro.status) &&
-    erro.titulo
-  ) {
+  if (erro instanceof ErroDaApi && [409, 413, 422].includes(erro.status) && erro.titulo) {
     return erro.titulo;
   }
   if (ehStatus(erro, 413)) return "O arquivo é grande demais para o servidor.";

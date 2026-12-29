@@ -25,8 +25,9 @@ var padraoEnum = regexp.MustCompile(`^[a-z_]{1,40}$`)
 // enums são as únicas chaves que não são id; o resto tem de terminar em Id e trazer um UUID. resultado é o código do
 // fim de uma consulta (processo.consultado.v1), sempre de uma lista fechada; origem é quem criou a tarefa (spec 045);
 // area, periodo e cartao medem o Meu Painel (spec 049); grupo é o do status da tarefa (spec 055); fonte é quem causou
-// o fato de tarefa que a automação lê (spec 055-E0); entrada é voz ou texto na pergunta ao agente da equipe (spec 063).
-var enums = map[string]bool{"canal": true, "tipo": true, "resultado": true, "origem": true, "motivo": true, "area": true, "periodo": true, "cartao": true, "grupo": true, "formato": true, "fonte": true, "entrada": true}
+// o fato de tarefa que a automação lê (spec 055-E0); entrada é voz ou texto na pergunta ao agente da equipe (spec 063); de e para são a situação da fonte
+// da base antes e depois da mudança (spec 106).
+var enums = map[string]bool{"canal": true, "tipo": true, "resultado": true, "origem": true, "motivo": true, "area": true, "periodo": true, "cartao": true, "grupo": true, "formato": true, "fonte": true, "entrada": true, "de": true, "para": true}
 
 // Dados é só id ou enum para o evento guardado nunca ter dado pessoal (cenário 2); mapa para cada módulo publicar
 // os ids que tem sem mexer neste pacote.
@@ -88,7 +89,13 @@ func validar(e Evento) error {
 // ligação por voz com o Caco).
 var padraoContagem = regexp.MustCompile(`^[0-9]{1,3}$`)
 
+// padraoData aceita só o dia (até quando vale uma fonte da base, spec 106).
+var padraoData = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+
 func dadoPermitido(chave, valor string) bool {
+	if chave == "valeAte" || chave == "valiaAte" {
+		return padraoData.MatchString(valor)
+	}
 	if chave == "parcelas" || chave == "artigos" || chave == "falas" {
 		return padraoContagem.MatchString(valor)
 	}

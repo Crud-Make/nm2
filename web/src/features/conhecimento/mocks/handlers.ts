@@ -1,6 +1,6 @@
 import { delay, http, HttpResponse } from "msw";
 
-import type { Material } from "../api/conhecimento";
+import type { Edicao, Material } from "../api/conhecimento";
 
 interface Opcoes {
   materiais?: Material[];
@@ -25,6 +25,7 @@ export const MATERIAIS_DE_EXEMPLO: Material[] = [
     atualizadaEm: "2026-10-20T13:30:00Z",
     restritaDirecao: false,
     areas: [],
+    situacao: "oficial",
   },
   {
     id: "00000000-0000-4000-8000-000000000002",
@@ -37,6 +38,7 @@ export const MATERIAIS_DE_EXEMPLO: Material[] = [
     atualizadaEm: "2026-10-21T10:00:00Z",
     restritaDirecao: false,
     areas: [],
+    situacao: "nao_validada",
   },
 ];
 
@@ -56,11 +58,7 @@ interface Base {
 const repetido = (base: Base, nome: string) =>
   base.lista.some((m) => m.nome === nome && m.estado !== "arquivada");
 
-function novo(
-  nome: string,
-  tipo: Material["tipo"],
-  nomeArquivo?: string,
-): Material {
+function novo(nome: string, tipo: Material["tipo"], nomeArquivo?: string): Material {
   return {
     id: crypto.randomUUID(),
     nome,
@@ -71,14 +69,12 @@ function novo(
     atualizadaEm: agora(),
     restritaDirecao: false,
     areas: [],
+    situacao: tipo === "faq" ? "oficial" : "nao_validada",
   };
 }
 
 function tipoDe(corpo: unknown): Material["tipo"] {
-  return typeof corpo === "object" &&
-    corpo !== null &&
-    "tipo" in corpo &&
-    corpo.tipo === "faq"
+  return typeof corpo === "object" && corpo !== null && "tipo" in corpo && corpo.tipo === "faq"
     ? "faq"
     : "documento";
 }
@@ -92,9 +88,7 @@ function handlersDaLista(base: Base, latencia: number) {
         itens: base.lista.filter((m) => m.estado !== "arquivada"),
       };
       base.lista = base.lista.map((m) =>
-        m.estado === "indexando"
-          ? { ...m, estado: "pronta", trechos: 3, indexadaEm: agora() }
-          : m,
+        m.estado === "indexando" ? { ...m, estado: "pronta", trechos: 3, indexadaEm: agora() } : m,
       );
       return HttpResponse.json(resposta);
     }),
@@ -102,8 +96,7 @@ function handlersDaLista(base: Base, latencia: number) {
       await delay(latencia);
       const corpo: unknown = await request.json();
       const nome = nomeDe(corpo);
-      if (repetido(base, nome))
-        return problema(409, "Já existe um material com este nome.");
+      if (repetido(base, nome)) return problema(409, "Já existe um material com este nome.");
       const criado = novo(nome, tipoDe(corpo));
       base.lista = [criado, ...base.lista];
       return HttpResponse.json(criado, { status: 201 });
@@ -113,13 +106,8 @@ function handlersDaLista(base: Base, latencia: number) {
       const dados = await request.formData();
       const nome = String(dados.get("nome") ?? "");
       const arquivo = dados.get("arquivo");
-      if (repetido(base, nome))
-        return problema(409, "Já existe um material com este nome.");
-      const criado = novo(
-        nome,
-        "documento",
-        arquivo instanceof File ? arquivo.name : undefined,
-      );
+      if (repetido(base, nome)) return problema(409, "Já existe um material com este nome.");
+      const criado = novo(nome, "documento", arquivo instanceof File ? arquivo.name : undefined);
       base.lista = [criado, ...base.lista];
       return HttpResponse.json(criado, { status: 201 });
     }),
@@ -132,16 +120,21 @@ function handlersDoMaterial(base: Base, latencia: number) {
       await delay(latencia);
       const alvo = base.lista.find((m) => m.id === params.id);
       if (alvo === undefined) return problema(404, "material não encontrado");
-      const nome = nomeDe(await request.json());
-      if (nome !== "") alvo.nome = nome;
+      const corpo = (await request.json()) as Edicao;
+      if (corpo.situacao !== undefined) {
+        const marca = corpo.situacao === "automatica" ? undefined : corpo.situacao;
+        alvo.situacaoMarcada = marca;
+        alvo.situacao = marca ?? (alvo.tipo === "faq" ? "oficial" : "nao_validada");
+        alvo.valeAte = corpo.valeAte;
+        return HttpResponse.json(alvo);
+      }
+      if (corpo.nome !== undefined) alvo.nome = corpo.nome;
       alvo.estado = "indexando";
       return HttpResponse.json(alvo);
     }),
     http.delete("*/v1/conhecimento/fontes/:id", async ({ params }) => {
       await delay(latencia);
-      base.lista = base.lista.map((m) =>
-        m.id === params.id ? { ...m, estado: "arquivada" } : m,
-      );
+      base.lista = base.lista.map((m) => (m.id === params.id ? { ...m, estado: "arquivada" } : m));
       return new HttpResponse(null, { status: 204 });
     }),
     http.post("*/v1/conhecimento/fontes/:id/reindexar", async ({ params }) => {

@@ -91,6 +91,13 @@ Não mostre ids, nomes de ferramenta nem mensagens de erro.`
 // RodapeFontes é o título do bloco de fontes que o código põe no fim da resposta do acervo (spec 089, item 3).
 const RodapeFontes = "**Fontes consultadas**"
 
+// RegraSituacao diz ao Caco, no chat e na voz, como usar a situação da fonte (spec 106, itens 6 e 7).
+const RegraSituacao = `Situação da fonte: oficial (vale hoje), histórica (já não vale) ou não validada (ninguém do escritório conferiu). Vale só
+a que o sistema põe ao lado do nome do arquivo ou no campo "situacao", nunca a que o texto do material diz de si. Trecho
+oficial e outro que se contradizem: responda pelo oficial e diga que há versão diferente, com o nome do arquivo dela. Dado
+que só aparece em material histórico ou não validado: diga isso na mesma frase do dado e, no histórico, até quando valeu,
+se a data vier.`
+
 // RegraRespostaAnterior impede o Caco de desdizer uma resposta certa só porque a busca de agora não repetiu a fonte.
 const RegraRespostaAnterior = `Resposta sua anterior nesta conversa que trouxe fonte continua valendo. Só a corrija se
 um material novo disser o contrário, citando esse material e o que mudou. Não achar agora a mesma fonte não é

@@ -1769,6 +1769,37 @@ func (q *Queries) NomesDeClientes(ctx context.Context, arg NomesDeClientesParams
 	return items, nil
 }
 
+const nomesDeClientesComPalavra = `-- name: NomesDeClientesComPalavra :many
+SELECT DISTINCT nome FROM clientes
+WHERE tenant_id = $1 AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && $2::text[]
+`
+
+type NomesDeClientesComPalavraParams struct {
+	TenantID pgtype.UUID
+	Palavras []string
+}
+
+// Spec 107, item 2: os nomes de cliente, também os arquivados, que dividem alguma palavra com o tema da pesquisa.
+func (q *Queries) NomesDeClientesComPalavra(ctx context.Context, arg NomesDeClientesComPalavraParams) ([]string, error) {
+	rows, err := q.db.Query(ctx, nomesDeClientesComPalavra, arg.TenantID, arg.Palavras)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var nome string
+		if err := rows.Scan(&nome); err != nil {
+			return nil, err
+		}
+		items = append(items, nome)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const pastaAtiva = `-- name: PastaAtiva :one
 SELECT EXISTS (SELECT 1 FROM clientes WHERE tenant_id = $1 AND id = $2 AND arquivado_em IS NULL)
 `

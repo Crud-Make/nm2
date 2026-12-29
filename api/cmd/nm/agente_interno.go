@@ -80,7 +80,8 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	chave := agente.NovaConsultaEstruturada(pool, nil)
 	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
 		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).
-		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base))
+		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
+		ComInternet(nomesDoEscritorio(pool))
 }
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
@@ -228,7 +229,7 @@ func trechosDaBase(ctx context.Context, pool *pgxpool.Pool, naBase buscarNaBase,
 	slog.InfoContext(ctx, "agente_interno.etapa", "etapa", "busca_base", "dur_ms", (time.Since(inicio) - espera).Milliseconds(), "reformulacoes", quantas)
 	ts := make([]acervo.Trecho, 0, len(r.Itens))
 	for _, i := range r.Itens {
-		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Mencao: i.Mencao})
+		ts = append(ts, acervo.Trecho{Conteudo: i.Conteudo, Nota: i.Nota, Fonte: i.Fonte, Situacao: i.Situacao, Mencao: i.Mencao})
 	}
 	if e := comLinksDoDrive(ctx, pool, t, ts); e != nil {
 		slog.WarnContext(ctx, "acervo: links do drive", "erro", e) // sem link o rodapé sai só com o nome

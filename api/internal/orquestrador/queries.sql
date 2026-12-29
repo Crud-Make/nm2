@@ -319,3 +319,23 @@ SELECT (p.id IS NOT NULL)::boolean AS tem_pedido, COALESCE(p.ferramentas, '{}'):
 FROM ultimas u
 LEFT JOIN pedidos_agente_interno p ON p.tenant_id = @tenant_id AND p.mensagem_id = u.id
 WHERE NOT u.do_agente;
+
+-- name: TravarPesquisasWebCaco :exec
+-- Spec 107, item 13. Primeiro comando da transação que reserva: um por vez no tenant, para a conta do dia ver o que o
+-- outro acabou de gravar (Read Committed tira foto nova a cada comando). Solta no fim da transação.
+SELECT pg_advisory_xact_lock(hashtextextended('pesquisas_web_caco:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- name: ReservarPesquisaWebCaco :execrows
+-- 0 linhas: o tenant já fez o máximo do dia (São Paulo) ou o pedido já pesquisou.
+INSERT INTO pesquisas_web_caco (tenant_id, pedido_id, usuario_id)
+SELECT @tenant_id::uuid, @pedido_id::uuid, @usuario_id::uuid
+WHERE (SELECT count(*) FROM pesquisas_web_caco p
+       WHERE p.tenant_id = @tenant_id
+         AND p.criada_em >= date_trunc('day', now(), 'America/Sao_Paulo')) < @maximo::bigint
+ON CONFLICT (tenant_id, pedido_id) DO NOTHING;
+
+-- name: ConcluirPesquisaWebCaco :exec
+UPDATE pesquisas_web_caco
+SET resultado = @resultado, buscas = @buscas::bigint, enderecos = @enderecos::text[], dur_ms = @dur_ms::bigint,
+    custo_centavos = @custo_centavos::float8
+WHERE tenant_id = @tenant_id AND pedido_id = @pedido_id AND resultado = 'iniciada';

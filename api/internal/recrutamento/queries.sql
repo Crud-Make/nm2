@@ -162,3 +162,8 @@ WHERE ce.tenant_id = @tenant_id AND e.candidato_id = @candidato_id;
 UPDATE convites_entrevista SET situacao = 'na_fila', motivo = NULL, template = @template
 WHERE tenant_id = @tenant_id AND entrevista_id = @entrevista_id AND situacao = 'falhou'
 RETURNING *;
+
+-- Spec 107, item 2: os nomes de candidato que dividem alguma palavra com o tema da pesquisa.
+-- name: NomesDeCandidatosComPalavra :many
+SELECT DISTINCT nome FROM candidatos
+WHERE tenant_id = @tenant_id AND regexp_split_to_array(nome_normalizado(nome), '[^[:alnum:]]+') && @palavras::text[];

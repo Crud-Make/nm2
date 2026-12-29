@@ -43,7 +43,11 @@ func (a *Agente) BuscarPorVoz(ctx context.Context, quem sessao.Identidade, pergu
 	}
 	var b strings.Builder
 	for _, t := range ts {
-		fmt.Fprintf(&b, "[%s] %s\n", t.Fonte, t.Conteudo)
+		rotulo := t.Fonte
+		if t.Situacao != "" {
+			rotulo += " · " + t.Situacao
+		}
+		fmt.Fprintf(&b, "[%s] %s\n", rotulo, t.Conteudo)
 	}
 	return delimitar(ctx, ts, b.String()), nil
 }
