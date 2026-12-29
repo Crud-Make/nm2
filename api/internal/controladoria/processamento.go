@@ -38,7 +38,7 @@ func exigirProcessamento(ctx context.Context, b Banco, tenant, cliente pgtype.UU
 }
 
 // AlterarProcessamento trava ou autoriza e registra no histórico quem e quando. Ao autorizar, vincula os importados que
-// ficaram aguardando; os documentos da pasta voltam à leitura do Caco pela data da autorização (caco_documentos).
+// ficaram aguardando; os documentos da pasta voltam à leitura do Caco pela data da autorização (caco.DocumentosPendentes).
 func AlterarProcessamento(ctx context.Context, b Transacional, tenant, cliente pgtype.UUID, autorizado bool, a Autor) error {
 	return pgx.BeginFunc(ctx, b, func(tx pgx.Tx) error {
 		var antes bool
