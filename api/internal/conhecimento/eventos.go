@@ -9,7 +9,12 @@ const (
 	EventoIndexado = "conhecimento.indexado.v1"
 	// EventoConsultado sai a cada busca, sem o texto da pergunta (cenário 17).
 	EventoConsultado = "conhecimento.consultado.v1"
+	// EventoSituacao sai quando a direção muda a situação de uma fonte (spec 106, item 8).
+	EventoSituacao = "conhecimento.situacao_mudada.v1"
 )
 
 // eventoConsultado vai também ao barramento (spec 043-B), na transação que grava a consulta.
 var eventoConsultado = eventos.Declarar(EventoConsultado)
+
+// eventoSituacao vai ao barramento na transação da mudança: é o registro de quem mudou, quando, de que e para quê.
+var eventoSituacao = eventos.Declarar(EventoSituacao)

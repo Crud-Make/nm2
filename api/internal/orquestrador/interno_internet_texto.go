@@ -48,7 +48,7 @@ func blocoDaInternet(ctx context.Context, texto string, fontes []ia.Citacao, ago
 	return tituloDaInternet + "Consultada em " + agora.In(fusoSP).Format("02/01/2006") + ".\n" + regrasDaInternet + "\n" + conteudo
 }
 
-// aplicar fecha a resposta de quem pesquisou: tira o link que não veio das citações, põe os que vieram no rodapé de
+// aplicar fecha a resposta de quem pesquisou: tira o link que não veio das citações nem do escritório, põe os que vieram no rodapé de
 // fontes que a tela já conhece e o aviso do que não deu certo.
 func (pq pesquisa) aplicar(s saida, agora time.Time) saida {
 	if pq.saiu {
@@ -75,7 +75,7 @@ func (pq pesquisa) comRodape(texto, dominio string, agora time.Time) string {
 			rodape = strings.TrimRight(texto[i:], "\n")
 		}
 	}
-	corpo = strings.TrimSpace(semLinks(corpo, pq.fontes))
+	corpo = strings.TrimSpace(semLinks(corpo, pq.permitidos()))
 	for _, f := range pq.fontes {
 		if rodape == "" {
 			rodape = equipe.RodapeFontes
@@ -88,25 +88,65 @@ func (pq pesquisa) comRodape(texto, dominio string, agora time.Time) string {
 	return corpo + "\n\n" + rodape
 }
 
-// parcial é o texto que a tela mostra enquanto a resposta é escrita: já sem o link que não veio das citações.
+// parcial é o texto que a tela mostra enquanto a resposta é escrita: já sem o link que vai sair no fim.
 func (pq pesquisa) parcial(texto string) string {
 	if !pq.pediu {
 		return texto
 	}
-	return semLinks(texto, pq.fontes)
+	return semLinks(texto, pq.permitidos())
 }
 
 var (
 	enderecoNoMarkdown = strings.NewReplacer("(", "%28", ")", "%29", " ", "%20", "<", "%3C", ">", "%3E")
 	linkMarkdown       = regexp.MustCompile(`!?\[([^\]]*)\]\(([^)]*)\)`)
-	linkSolto          = regexp.MustCompile(`(?i)<?\b(?:https?://|www\.)[^\s<>]+>?`)
+	linkSolto          = regexp.MustCompile(`(?i)<?\b(?:https?://|www\.)[^\s<>"\\]+>?`)
 )
 
-// semLinks tira do texto todo endereço que não está nas citações; do link com rótulo fica o rótulo.
-func semLinks(texto string, fontes []ia.Citacao) string {
-	citado := func(endereco string) bool {
-		return slices.ContainsFunc(fontes, func(f ia.Citacao) bool { return f.URL == endereco })
+// fimDeLink é a pontuação da frase que cola no fim do endereço.
+const fimDeLink = ".,;:!?)*_'"
+
+// linksPossiveis são os textos que as ferramentas trouxeram do escritório, de onde pode vir um link (spec 107, item 6); o da
+// página da internet fica de fora.
+func linksPossiveis(l *equipe.Leitura) []string {
+	var out []string
+	for _, x := range l.Lidos() {
+		if x.Ferramenta != ferramentaDaInternet {
+			out = append(out, x.Texto)
+		}
 	}
+	return out
+}
+
+// comLinksDe guarda os endereços que já estavam no que foi para a resposta; o texto da página nunca entra aqui.
+func (pq pesquisa) comLinksDe(textos ...string) pesquisa {
+	if !pq.pediu {
+		return pq
+	}
+	pq.links = slices.Clone(pq.links)
+	for _, t := range textos {
+		t = strings.ReplaceAll(t, `\u0026`, "&") // o "&" no JSON da ferramenta
+		for _, m := range linkMarkdown.FindAllStringSubmatch(t, -1) {
+			pq.links = append(pq.links, m[2])
+		}
+		for _, l := range linkSolto.FindAllString(t, -1) {
+			l = strings.Trim(l, "<>")
+			pq.links = append(pq.links, l, strings.TrimRight(l, fimDeLink))
+		}
+	}
+	return pq
+}
+
+func (pq pesquisa) permitidos() []string {
+	links := slices.Clone(pq.links)
+	for _, f := range pq.fontes {
+		links = append(links, f.URL)
+	}
+	return links
+}
+
+// semLinks tira do texto todo endereço fora dos permitidos; do link com rótulo fica o rótulo.
+func semLinks(texto string, permitidos []string) string {
+	citado := func(endereco string) bool { return slices.Contains(permitidos, endereco) }
 	texto = linkMarkdown.ReplaceAllStringFunc(texto, func(s string) string {
 		if m := linkMarkdown.FindStringSubmatch(s); !citado(m[2]) {
 			return m[1]
@@ -115,7 +155,7 @@ func semLinks(texto string, fontes []ia.Citacao) string {
 	})
 	return linkSolto.ReplaceAllStringFunc(texto, func(s string) string {
 		s = strings.Trim(s, "<>")
-		if citado(s) || citado(strings.TrimRight(s, ".,;:!?)*_")) {
+		if citado(s) || citado(strings.TrimRight(s, fimDeLink)) {
 			return s
 		}
 		return ""

@@ -1223,6 +1223,10 @@ type FontesConhecimento struct {
 	Interno         bool
 	RestritaDirecao bool
 	Areas           []string
+	Situacao        pgtype.Text
+	ValeAte         pgtype.Date
+	SituacaoPor     pgtype.UUID
+	SituacaoEm      pgtype.Timestamptz
 }
 
 type FontesDeLead struct {
@@ -2351,6 +2355,14 @@ type Sesso struct {
 	ExpiraAbsolutaEm pgtype.Timestamptz
 	RevogadaEm       pgtype.Timestamptz
 	Ip               string
+}
+
+type SituacoesFonte struct {
+	TenantID pgtype.UUID
+	FonteID  pgtype.UUID
+	ValeAte  pgtype.Date
+	Geral    pgtype.Bool
+	Situacao string
 }
 
 type SprintsConfig struct {

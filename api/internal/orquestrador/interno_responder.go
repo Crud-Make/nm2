@@ -173,7 +173,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	}
 	esperarInternet := n.pesquisarInternet(ctx, p, dominio, e, conversa) // corre junto com a busca na base
 	material := base(ctx, p, dominio, e.buscas)
-	internet := esperarInternet()
+	internet := esperarInternet().comLinksDe(append(textosDe(conversa), material)...)
 	falhou.custo += internet.custo
 	equipe.Leu(ctx, ia.Chamada{Nome: acervo.ConsultarAcervo.Nome}, ia.Resultado{Conteudo: material})
 	if len(internet.fontes) > 0 {
@@ -225,7 +225,7 @@ func (n *Interno) responderConversa(ctx context.Context, p db.PedidosAgenteInter
 	if dominio == dominioCoord || dominio == dominioLeis || dominio == dominioJurisp {
 		s = s.conferida(conversa, leitura)
 	}
-	s = internet.aplicar(s, time.Now())
+	s = internet.comLinksDe(linksPossiveis(leitura)...).aplicar(s, time.Now())
 	s.dominio = dominioGravado(dominio, principal)
 	return s
 }

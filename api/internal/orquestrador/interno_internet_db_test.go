@@ -454,6 +454,51 @@ func TestInternet_AndamentoEmParalelo(t *testing.T) {
 	}
 }
 
+// Item 6: no corpo fica o link que já estava na conversa, na base ou no que a ferramenta leu; o resto sai, também o que só
+// a página trouxe.
+func TestInternet_LinkDoEscritorioFica(t *testing.T) {
+	pq := pesquisa{pediu: true, fontes: []ia.Citacao{fonteTeto}, bloco: "https://so-na-pagina.example/x"}.
+		comLinksDe("veja https://app.clickup.com/t/1.", "[pasta](https://drive.google.com/d/2)").comLinksDe(`{"link":"https://nm.example/tarefa/3?a=1\u0026b=2"}`)
+	for texto, quer := range map[string]string{
+		"tarefa https://app.clickup.com/t/1, aberta":      "tarefa https://app.clickup.com/t/1, aberta",
+		"[a pasta](https://drive.google.com/d/2)":         "[a pasta](https://drive.google.com/d/2)",
+		"[a tarefa](https://nm.example/tarefa/3?a=1&b=2)": "[a tarefa](https://nm.example/tarefa/3?a=1&b=2)",
+		"[tarefa](https://app.clickup.com/t/12)":          "tarefa",
+		"[tarefa](https://app.clickup.com/t/1?ir=golpe)":  "tarefa",
+		"[página](https://so-na-pagina.example/x)":        "página",
+	} {
+		if got := pq.parcial(texto); got != quer {
+			t.Errorf("parcial(%q) = %q, quer %q", texto, got, quer)
+		}
+	}
+	if vazia := (pesquisa{}).comLinksDe("https://a.example"); vazia.links != nil {
+		t.Error("quem não pesquisa não junta links")
+	}
+}
+
+// O link que a ferramenta da área leu fica, pelo caminho inteiro.
+func TestInternet_LinkLidoPelaFerramentaFica(t *testing.T) {
+	leituras := 0
+	a := novoInterno(t, comTema("tarefas", "cotação do dólar", "false"), achouNaWeb("ok", fonteTeto)).comInternet(&leituras)
+	a.n.agentes.Tarefas = agenteQueLe{}
+	e := a.equipe(t)
+	a.perguntar(t, e)
+	if got := a.respostas(t, e); len(got) != 1 || !strings.HasPrefix(got[0], "Em [Contrato](https://nm.example/t/1) e outra.") {
+		t.Errorf("respostas = %q", got)
+	}
+}
+
+type agenteQueLe struct{}
+
+func (agenteQueLe) ResponderEquipe(ctx context.Context, p equipe.Pedido) (equipe.Resposta, error) {
+	ver := ia.Ferramenta{Nome: "ver_tarefa", Nivel: 1, Descricao: "Vê"}
+	m := iateste.Novo(iateste.Chamadas(ia.Chamada{ID: "1", Nome: ver.Nome, Entrada: json.RawMessage(`{}`)}),
+		iateste.Texto("Em [Contrato](https://nm.example/t/1) e [outra](https://inventado.example/t/2)."))
+	return equipe.Rodar(ctx, m, equipe.Pedir("", []ia.Ferramenta{ver}, p), func(context.Context, ia.Chamada) ia.Resultado {
+		return ia.Resultado{Conteudo: `{"link":"https://nm.example/t/1"}`}
+	})
+}
+
 // modeloParalelo só termina a pesquisa depois que a base voltou.
 type modeloParalelo struct {
 	*iateste.Falso

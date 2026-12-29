@@ -53,8 +53,11 @@ func AreasDe(ctx context.Context) []string {
 
 // BuscarDoCliente é o Buscar só nas fontes do cliente (spec 077, item 2); cliente zero, todas.
 func (s *Servico) BuscarDoCliente(ctx context.Context, tenant, cliente pgtype.UUID, papel, pergunta string, limite int, ensaio bool) (Resultado, error) {
-	res, _, err := s.buscar(ctx, tenant, cliente, papel, pergunta, limite, ensaio)
-	return res, err
+	res, b, err := s.buscar(ctx, tenant, cliente, papel, pergunta, limite, ensaio)
+	if err != nil {
+		return res, err
+	}
+	return s.comSituacao(ctx, b, res)
 }
 
 // buscar roda a consulta e devolve também a entrada dela, para a BuscarComDocumentos repetir o mesmo filtro.

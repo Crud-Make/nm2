@@ -85,7 +85,7 @@ func deLida(l db.LerFonteRow) Fonte {
 		CriadaEm: l.CriadaEm, AtualizadaEm: l.AtualizadaEm, RestritaDirecao: l.RestritaDirecao, Areas: l.Areas,
 	})
 	f.Trechos, f.IndexadaEm = l.Trechos, momento(l.IndexadaEm)
-	return f
+	return f.comMarca(l.SituacaoAtual, l.Situacao, l.ValeAte)
 }
 
 func momento(t pgtype.Timestamptz) *time.Time {

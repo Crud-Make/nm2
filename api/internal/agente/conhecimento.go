@@ -27,6 +27,8 @@ type Trecho struct {
 	Nota     float64 `json:"nota"`
 	Fonte    string  `json:"fonte"`
 	Mencao   bool    `json:"-"` // só cita o ID do ClickUp da pergunta, dentro de outra tarefa (spec 091); fora do contrato
+	// Situacao é a da fonte em frase ("histórica, valeu até 10/03/2026"), só na busca da equipe (spec 106); fora do contrato.
+	Situacao string `json:"-"`
 }
 
 // Conhecimento é a base do escritório como o turno a usa; no ensaio, Buscar não grava nem emite evento (027, cenário 9).

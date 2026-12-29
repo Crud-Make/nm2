@@ -7,7 +7,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-// A versão nova do documento do Drive nasce com a restrita_direcao e as áreas da anterior, também com outro nome, sem o
+// A versão nova do documento do Drive nasce com a restrita_direcao, as áreas e a situação da anterior, também com outro nome, sem o
 // id da anterior e com uma fonte aberta de mesmo nome já na base.
 func TestEnviarVersaoHerdaMarcas(t *testing.T) {
 	b := novaBase(t)
@@ -27,6 +27,9 @@ func TestEnviarVersaoHerdaMarcas(t *testing.T) {
 	conferir := func(onde string, f Fonte) {
 		t.Helper()
 		fs, err := b.s.Listar(ctx, tenant, false, false, []string{"comercial"})
+		if b.situacoes(t)[f.Nome] != situacaoHistorica {
+			t.Fatalf("%s: situação = %v", onde, b.situacoes(t))
+		}
 		if !f.RestritaDirecao || !slices.Equal(f.Areas, []string{"financeiro"}) || err != nil ||
 			slices.ContainsFunc(fs, func(x Fonte) bool { return x.ID == f.ID }) {
 			t.Fatalf("%s: %+v; atendente lista %+v (%v)", onde, f, fs, err)
@@ -42,6 +45,7 @@ func TestEnviarVersaoHerdaMarcas(t *testing.T) {
 	if _, err := b.s.MarcarAreas(ctx, tenant, v1, []string{"financeiro"}); err != nil {
 		t.Fatal(err)
 	}
+	b.marcar(t, v1, situacaoHistorica, "2026-03-10")
 	arquivar := func(id pgtype.UUID) {
 		t.Helper()
 		if err := b.s.Arquivar(ctx, tenant, id); err != nil {
