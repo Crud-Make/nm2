@@ -4,6 +4,7 @@ import { cliente } from "@/api/cliente";
 import { exigir } from "@/api/erro";
 import type { components } from "@/api/esquema";
 
+export type CacoAvaliacao = components["schemas"]["CacoAvaliacao"];
 export type CacoMemoria = components["schemas"]["CacoMemoria"];
 export type CacoAcao = components["schemas"]["CacoAcao"];
 export type CacoConfig = components["schemas"]["CacoConfig"];

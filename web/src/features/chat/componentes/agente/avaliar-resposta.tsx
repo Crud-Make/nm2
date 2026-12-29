@@ -2,12 +2,22 @@ import { useState } from "react";
 
 import { cn } from "cn";
 
-import { useAvaliarResposta } from "../../api/caco";
+import { useAvaliarResposta, type CacoAvaliacao } from "../../api/caco";
 import { useSouAdmin } from "../../api/conectores";
 import { IconeChat } from "../icones";
 
 const botao =
   "inline-flex items-center rounded px-1.5 py-0.5 text-xs text-muted-foreground hover:bg-muted hover:text-foreground";
+
+// para onde foi a resposta certa (spec 113, item 13)
+const DESTINO: Record<NonNullable<CacoAvaliacao["destino"]>, string> = {
+  escritorio: "Vale para todo o escritório",
+  proposta: "Foi para a direção decidir; até lá vale para você",
+  cliente: "Ficou na memória do cliente",
+  pessoa: "Ficou só na sua memória",
+};
+
+const recado = (a?: CacoAvaliacao) => (a?.destino ? DESTINO[a.destino] : "Obrigado");
 
 // 👍/👎 discretos abaixo da resposta do Caco; o 👎 pede "o que errou?" e vira correção na memória dele
 export function AvaliarResposta({ id }: { id: string }) {
@@ -49,7 +59,7 @@ export function AvaliarResposta({ id }: { id: string }) {
           <IconeChat nome="naoGostei" classe="size-3.5" />
         </button>
         {avaliar.isError && <span className="text-xs text-destructive">Não deu para salvar</span>}
-        {nota !== null && !aberto && <span className="text-xs text-muted-foreground">Obrigado</span>}
+        {nota !== null && !aberto && <span role="status" className="text-xs text-muted-foreground">{recado(avaliar.data)}</span>}
       </div>
       {aberto && (
         <form
@@ -80,7 +90,7 @@ export function AvaliarResposta({ id }: { id: string }) {
           />
           <span className="text-[11px] text-muted-foreground">
             {admin.data === true
-              ? "Vale para todo o escritório e entra em Correções do Caco. Sobre um cliente, fica só na memória dele."
+              ? "Vale para todo o escritório e entra em Correções do Caco. Se citar cliente, processo ou tarefa privada, não vale para todos."
               : "Vale para você; se servir a todos, a direção decide. Sobre um cliente, fica na memória dele."}
           </span>
           <button type="submit" disabled={avaliar.isPending} className={botao}>
