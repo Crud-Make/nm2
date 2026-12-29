@@ -23,7 +23,7 @@ type TarefaAtrasada struct {
 // pessoa nem papel, a de espaço privado fica de fora.
 func Atrasadas(ctx context.Context, b Banco, quem sessao.Identidade, limite int32) ([]TarefaAtrasada, error) {
 	linhas, err := db.New(b).TarefasAtrasadas(ctx, db.TarefasAtrasadasParams{TenantID: quem.TenantID,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID, Limite: limite})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID, Limite: limite})
 	if err != nil {
 		return nil, fmt.Errorf("listar tarefas atrasadas: %w", err)
 	}

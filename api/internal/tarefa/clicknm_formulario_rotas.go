@@ -30,17 +30,17 @@ func RotasClickNMFormularios(v sessao.Validador, b Transacional, pf PortasFormul
 	const lista, um, publico = "/v1/clicknm/listas/{id}/formularios", "/v1/clicknm/formularios/{id}", "/v1/publico/formulario/{token}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: lista, Handler: p(at, 120, listarFormulariosHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: lista, Handler: limitarCorpo(corpoMaxFormulario, p(ge, 30, criarFormularioHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: lista, Handler: LimitarCorpo(corpoMaxFormulario, p(ge, 30, criarFormularioHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: um, Handler: p(at, 120, formularioHTTP(b, "ver formulário", VerFormulario))},
-		{Metodo: http.MethodPatch, Caminho: um, Handler: limitarCorpo(corpoMaxFormulario, p(ge, 60, editarFormularioHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: um, Handler: LimitarCorpo(corpoMaxFormulario, p(ge, 60, editarFormularioHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: um, Handler: p(ge, 30, apagarFormularioHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: um + "/publicar", Handler: p(ge, 30, formularioHTTP(b, "publicar formulário", PublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/despublicar", Handler: p(ge, 30, formularioHTTP(b, "despublicar formulário", DespublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/novo-token", Handler: p(ge, 10, formularioHTTP(b, "trocar token do formulário", NovoTokenFormulario))},
-		{Metodo: http.MethodPost, Caminho: um + "/capa", Handler: limitarCorpo(corpoMaxCapaFormulario, p(ge, 20, subirCapaFormularioHTTP(b, pf.Arquivos)))},
+		{Metodo: http.MethodPost, Caminho: um + "/capa", Handler: LimitarCorpo(corpoMaxCapaFormulario, p(ge, 20, subirCapaFormularioHTTP(b, pf.Arquivos)))},
 		{Metodo: http.MethodDelete, Caminho: um + "/capa", Handler: p(ge, 20, apagarCapaFormularioHTTP(b, pf.Arquivos))},
 		{Metodo: http.MethodGet, Caminho: publico, Handler: porIP(60, verFormularioPublicoHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, limitarCorpo(corpoMaxEnvio, enviarFormularioHTTP(b, pf)))},
+		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, LimitarCorpo(corpoMaxEnvio, enviarFormularioHTTP(b, pf)))},
 		{Metodo: http.MethodGet, Caminho: publico + "/capa", Handler: porIP(60, verCapaPublicaHTTP(b, pf.Arquivos))},
 	}
 }
@@ -82,7 +82,7 @@ func listarFormulariosHTTP(b Transacional) http.HandlerFunc {
 // criarFormularioHTTP acha a lista antes do corpo: a de outro tenant é 404, nunca 400.
 func criarFormularioHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -92,12 +92,12 @@ func criarFormularioHTTP(b Transacional) http.HandlerFunc {
 		}
 		quem, _ := sessao.Ler(r.Context())
 		if _, err := listaVisivel(r.Context(), db.New(b), quem, lista); err != nil {
-			falharClickNM(w, r, "achar lista do formulário", err)
+			FalharClickNM(w, r, "achar lista do formulário", err)
 			return
 		}
 		var e EntradaFormulario
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		f, err := CriarFormulario(r.Context(), b, quem, lista, e, chave)
@@ -117,8 +117,8 @@ func editarFormularioHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var e EntradaFormulario
-		if err := lerCorpo(r, &e); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &e); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		f, err := EditarFormulario(r.Context(), b, quem, id, e)
@@ -167,7 +167,7 @@ func enviarFormularioHTTP(b Transacional, pf PortasFormulario) http.HandlerFunc 
 		}
 		e, err := lerEnvio(w, r)
 		if err != nil {
-			recusarCorpo(w, err)
+			RecusarCorpo(w, err)
 			return
 		}
 		e.IP = sessao.IPDoCliente(r)
@@ -184,7 +184,7 @@ func lerEnvio(w http.ResponseWriter, r *http.Request) (EnvioPublico, error) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, corpoMaxFormulario)
 	var e EnvioFormulario
-	if err := lerCorpo(r, &e); err != nil || e.Respostas == nil {
+	if err := LerCorpo(r, &e); err != nil || e.Respostas == nil {
 		return EnvioPublico{}, errors.Join(err, errors.New("envio sem respostas"))
 	}
 	return EnvioPublico{Envio: e}, nil

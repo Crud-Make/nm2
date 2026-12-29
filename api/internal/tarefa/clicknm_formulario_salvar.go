@@ -112,8 +112,8 @@ func EditarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id p
 	if err != nil {
 		return Formulario{}, err
 	}
-	_, err = q.EditarFormulario(ctx, db.EditarFormularioParams{TenantID: quem.TenantID, ID: id, Nome: textoDe(e.Nome),
-		Descricao: textoDe(e.Descricao), Perguntas: c.perguntas, Config: c.config})
+	_, err = q.EditarFormulario(ctx, db.EditarFormularioParams{TenantID: quem.TenantID, ID: id, Nome: TextoDe(e.Nome),
+		Descricao: TextoDe(e.Descricao), Perguntas: c.perguntas, Config: c.config})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Formulario{}, ErrFormularioNaoEncontrado
 	}

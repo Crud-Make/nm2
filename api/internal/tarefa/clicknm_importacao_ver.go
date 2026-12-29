@@ -36,8 +36,8 @@ type Importacao struct {
 func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	im := Importacao{
 		ID: l.ID.String(), Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, Estado: l.Estado,
-		Motivo: l.Motivo.String, TemToken: l.TemToken, IndexarNoCaco: l.IndexarNoCaco, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
-		ConcluidaEm: instante(l.ConcluidaEm),
+		Motivo: l.Motivo.String, TemToken: l.TemToken, IndexarNoCaco: l.IndexarNoCaco, CriadaEm: l.CriadaEm.Time, IniciadaEm: Instante(l.IniciadaEm),
+		ConcluidaEm: Instante(l.ConcluidaEm),
 	}
 	if len(relatorio) > 0 && string(relatorio) != "null" {
 		im.Relatorio = relatorio
@@ -79,7 +79,7 @@ func (im Importacoes) listarHTTP(w http.ResponseWriter, r *http.Request) {
 	for _, l := range linhas {
 		itens = append(itens, importacaoDe(l, nil))
 	}
-	responder(w, http.StatusOK, map[string]any{"itens": itens})
+	Responder(w, http.StatusOK, map[string]any{"itens": itens})
 }
 
 func (im Importacoes) verHTTP(w http.ResponseWriter, r *http.Request) {
@@ -93,7 +93,7 @@ func (im Importacoes) verHTTP(w http.ResponseWriter, r *http.Request) {
 		falharImportacao(w, r, "ver importação", err)
 		return
 	}
-	responder(w, http.StatusOK, imp)
+	Responder(w, http.StatusOK, imp)
 }
 
 // importacaoDoCaminho lê o {id}; inválido é 404, como o inexistente.

@@ -78,7 +78,7 @@ func completarPessoas(ctx context.Context, q *db.Queries, tenant pgtype.UUID, id
 
 func completarContagens(ctx context.Context, q *db.Queries, quem sessao.Identidade, ids []pgtype.UUID, pos map[string]int, ts []Tarefa) error {
 	subs, err := q.ContarSubtarefas(ctx, db.ContarSubtarefasParams{TenantID: quem.TenantID, TarefaIds: ids,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("contar subtarefas: %w", err)
 	}

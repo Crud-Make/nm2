@@ -39,7 +39,7 @@ func caminhoPergunta(i int, campo string) string { return fmt.Sprintf("perguntas
 
 func textoEntre(s string, minimo, maximo int) bool {
 	n := utf8.RuneCountInString(s)
-	return n >= minimo && n <= maximo && !temNUL(s)
+	return n >= minimo && n <= maximo && !TemNUL(s)
 }
 
 // conferirPerguntas normaliza (apara textos, tira opções e destino de quem não usa) e confere as regras sem banco.

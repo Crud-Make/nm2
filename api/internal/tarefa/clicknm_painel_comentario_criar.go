@@ -105,13 +105,13 @@ func criarComentarioPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "ver painel", err)
 			return
 		}
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
 		var c corpoComentarioPainel
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		n, status := c.novo()
@@ -125,6 +125,6 @@ func criarComentarioPainelHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "criar comentário do painel", err)
 			return
 		}
-		responder(w, http.StatusCreated, com)
+		Responder(w, http.StatusCreated, com)
 	}
 }

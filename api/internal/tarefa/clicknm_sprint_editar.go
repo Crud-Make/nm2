@@ -22,7 +22,7 @@ func EditarConfigSprints(ctx context.Context, b db.DBTX, quem sessao.Identidade,
 	if _, err := pastaDeSprints(ctx, q, quem, pasta); err != nil {
 		return SprintsDaPasta{}, err
 	}
-	p := db.EditarSprintsConfigParams{TenantID: quem.TenantID, PastaID: pasta, Medida: textoDe(e.Medida), AoFechar: textoDe(e.AoFechar)}
+	p := db.EditarSprintsConfigParams{TenantID: quem.TenantID, PastaID: pasta, Medida: TextoDe(e.Medida), AoFechar: TextoDe(e.AoFechar)}
 	if e.DuracaoSemanas != nil {
 		p.DuracaoSemanas = pgtype.Int2{Int16: int16(*e.DuracaoSemanas), Valid: true} //nolint:gosec // conferido 1–4
 	}

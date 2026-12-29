@@ -63,7 +63,7 @@ func (e *execucao) gravarValorImportado(ctx context.Context, tx pgx.Tx, tarefa p
 		return fmt.Errorf("gravar valor importado: %w", err)
 	}
 	m := Mudanca{Campo: prefixoCampo + c.ID, Antes: bruto(atual), Depois: bruto(novo)}
-	return gravarHistorico(ctx, tx, e.tenant, tarefa, pgtype.UUID{}, FonteSistema, m)
+	return GravarHistorico(ctx, tx, e.tenant, tarefa, pgtype.UUID{}, FonteSistema, m)
 }
 
 // gravarChecklists importa os checklists na ordem do ClickUp, até 50 por tarefa.

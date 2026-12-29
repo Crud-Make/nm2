@@ -47,6 +47,6 @@ func listarComentariosPainelHTTP(b Banco) http.HandlerFunc {
 			falharConversa(w, r, "listar comentários do painel", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]ComentarioPainel{"itens": cs})
+		Responder(w, http.StatusOK, map[string][]ComentarioPainel{"itens": cs})
 	}
 }

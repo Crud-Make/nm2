@@ -36,7 +36,7 @@ func StatusValido(s string) bool { return statusValidos[s] }
 // Listar filtra no servidor, fatais primeiro e depois por prazo (cenários 3 e 4); a tarefa de espaço privado sem
 // acesso não aparece (055-A1).
 func Listar(ctx context.Context, b Banco, quem sessao.Identidade, fl Filtros, pagina int32) (Pagina, error) {
-	tenant, ve := quem.TenantID, podeVerPrivado(quem.Papel)
+	tenant, ve := quem.TenantID, PodeVerPrivado(quem.Papel)
 	f := db.ListarTarefasParams{TenantID: tenant, ResponsavelID: fl.ResponsavelID, Status: fl.Status, ClienteID: fl.ClienteID, ContatoID: fl.ContatoID,
 		ProcessoID: fl.ProcessoID, AudienciaID: fl.AudienciaID, Fatal: fl.Fatal, Tipo: fl.Tipo, De: fl.De, Ate: fl.Ate,
 		VePrivado: ve, UsuarioID: quem.UsuarioID, Limite: porPagina, Deslocamento: (pagina - 1) * porPagina}
@@ -120,6 +120,6 @@ func listarHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "listar tarefas", err)
 			return
 		}
-		responder(w, http.StatusOK, p)
+		Responder(w, http.StatusOK, p)
 	}
 }

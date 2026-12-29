@@ -121,7 +121,7 @@ func apagarNoHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			falharClickNM(w, r, "apagar nó", err)
+			FalharClickNM(w, r, "apagar nó", err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)

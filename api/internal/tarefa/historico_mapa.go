@@ -32,7 +32,7 @@ func TarefasDoMapa(ctx context.Context, b Banco, tenant pgtype.UUID, ids []strin
 // (não privado, membro, ou admin e gestor).
 func EspacosVisiveis(ctx context.Context, b Banco, quem sessao.Identidade) ([]pgtype.UUID, error) {
 	ids, err := db.New(b).EspacosVisiveisDoUsuario(ctx, db.EspacosVisiveisDoUsuarioParams{
-		TenantID: quem.TenantID, VePrivados: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		TenantID: quem.TenantID, VePrivados: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("espaços visíveis: %w", err)
 	}
@@ -52,7 +52,7 @@ type Atual struct {
 // TarefasAtuais devolve as tarefas vindas do ClickUp que a pessoa vê hoje, pela regra do espaço privado.
 func TarefasAtuais(ctx context.Context, b Banco, quem sessao.Identidade) ([]Atual, error) {
 	linhas, err := db.New(b).TarefasAtuaisDoClickUp(ctx, db.TarefasAtuaisDoClickUpParams{
-		TenantID: quem.TenantID, VePrivados: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		TenantID: quem.TenantID, VePrivados: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("tarefas atuais do ClickUp: %w", err)
 	}

@@ -66,13 +66,13 @@ func conferirMetas(t *testing.T, it *importacaoTeste) {
 		t.Fatal("a Ana não ficou dona do g1")
 	}
 	quero := []alvoImportado{
-		{externo: "kr1", tipo: alvoNumero, unidade: "processos", inicio: "0", alvo: "100", atual: "40"},
-		{externo: "kr2", tipo: alvoMoeda, unidade: "USD", inicio: "0", alvo: "50000", atual: "10000"},
-		{externo: "kr3", tipo: alvoSimNao, feito: true},
-		{externo: "kr4", tipo: alvoTarefas, tarefas: 2},
-		{externo: "kr5", tipo: alvoTarefas, daLista: true},
-		{externo: "kr6", tipo: alvoNumero, unidade: "dias", inicio: "30", alvo: "10", atual: "20"},
-		{externo: "kr7", tipo: alvoNumero, unidade: "%", inicio: "0", alvo: "100", atual: "80"},
+		{externo: "kr1", tipo: AlvoNumero, unidade: "processos", inicio: "0", alvo: "100", atual: "40"},
+		{externo: "kr2", tipo: AlvoMoeda, unidade: "USD", inicio: "0", alvo: "50000", atual: "10000"},
+		{externo: "kr3", tipo: AlvoSimNao, feito: true},
+		{externo: "kr4", tipo: AlvoTarefas, tarefas: 2},
+		{externo: "kr5", tipo: AlvoTarefas, daLista: true},
+		{externo: "kr6", tipo: AlvoNumero, unidade: "dias", inicio: "30", alvo: "10", atual: "20"},
+		{externo: "kr7", tipo: AlvoNumero, unidade: "%", inicio: "0", alvo: "100", atual: "80"},
 	}
 	if as := it.alvosImportados(t); !slices.Equal(as, quero) {
 		t.Fatalf("alvos = %+v\nquer %+v", as, quero)

@@ -47,7 +47,7 @@ func travarParaEditar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p 
 			return db.Tarefa{}, err
 		}
 	}
-	if _, err := tarefaVisivel(ctx, tx, quem, p.ID); err != nil {
+	if _, err := TarefaVisivel(ctx, tx, quem, p.ID); err != nil {
 		return db.Tarefa{}, err
 	}
 	antes, err := travarLinha(ctx, tx, quem.TenantID, p.ID)
@@ -123,8 +123,8 @@ func gravarEdicao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, p db.E
 		return nil
 	}
 	// a chave leva o anterior e o novo: devolver a quem já teve a tarefa é outra atribuição
-	chave := r.ID.String() + "|" + idOuVazio(r.ResponsavelAnterior) + "|" + r.ResponsavelID.String()
-	dados := dadosDoFato(r.ID, fonteDe(ctx, quem)).ComID("responsavelId", r.ResponsavelID)
+	chave := r.ID.String() + "|" + IDOuVazio(r.ResponsavelAnterior) + "|" + r.ResponsavelID.String()
+	dados := dadosDoFato(r.ID, FonteDe(ctx, quem)).ComID("responsavelId", r.ResponsavelID)
 	return eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoAtribuida, Chave: chave, Dados: dados})
 }
 

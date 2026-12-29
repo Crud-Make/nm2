@@ -37,7 +37,7 @@ func ApagarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.
 		if err := arq.ApagarAvulsa(ctx, tx, quem.TenantID, apagado.MidiaID); err != nil {
 			return fmt.Errorf("apagar mídia do anexo: %w", err)
 		}
-		acesso, err := tarefaVisivel(ctx, tx, quem, apagado.TarefaID)
+		acesso, err := TarefaVisivel(ctx, tx, quem, apagado.TarefaID)
 		if err != nil {
 			return err
 		}

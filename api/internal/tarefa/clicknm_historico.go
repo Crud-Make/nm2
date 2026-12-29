@@ -31,9 +31,9 @@ type Mudanca struct {
 	Depois any
 }
 
-// fonteDe separa a ação de regra (marca do contexto, spec 055-E2), o agente (identidadeDoAgente não tem usuário) e a
+// FonteDe separa a ação de regra (marca do contexto, spec 055-E2), o agente (identidadeDoAgente não tem usuário) e a
 // pessoa.
-func fonteDe(ctx context.Context, quem sessao.Identidade) Fonte {
+func FonteDe(ctx context.Context, quem sessao.Identidade) Fonte {
 	switch {
 	case eventos.CausadoPorRegra(ctx):
 		return FonteAutomacao
@@ -45,8 +45,8 @@ func fonteDe(ctx context.Context, quem sessao.Identidade) Fonte {
 	return FontePessoa
 }
 
-// gravarHistorico grava uma linha por campo mudado, na transação de quem escreveu; a mudança sem diferença é pulada.
-func gravarHistorico(ctx context.Context, tx db.DBTX, tenant, tarefa, autor pgtype.UUID, fonte Fonte, ms ...Mudanca) error {
+// GravarHistorico grava uma linha por campo mudado, na transação de quem escreveu; a mudança sem diferença é pulada.
+func GravarHistorico(ctx context.Context, tx db.DBTX, tenant, tarefa, autor pgtype.UUID, fonte Fonte, ms ...Mudanca) error {
 	p := db.InserirHistoricoParams{TenantID: tenant, TarefaID: tarefa, AutorID: autor, Fonte: string(fonte)}
 	for _, m := range ms {
 		antes, depois, err := m.valores()

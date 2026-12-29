@@ -26,7 +26,7 @@ func listarTagsHTTP(b Banco) http.HandlerFunc {
 
 func criarTagHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		id, ok := noDoCaminho(w, r)
@@ -39,8 +39,8 @@ func criarTagHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var c corpoTag
-		if err := lerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Nome == nil || c.Cor == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		t, err := CriarTag(r.Context(), b, quem, id, *c.Nome, *c.Cor)
@@ -60,8 +60,8 @@ func editarTagHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		var c corpoTag
-		if err := lerCorpo(r, &c); err != nil || (c.Nome == nil && c.Cor == nil) {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || (c.Nome == nil && c.Cor == nil) {
+			RecusarCorpo(w, err)
 			return
 		}
 		t, err := EditarTag(r.Context(), b, quem, id, c.Nome, c.Cor)
@@ -90,15 +90,15 @@ func listarTiposHTTP(b Banco) http.HandlerFunc {
 
 func criarTipoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		var c struct {
 			Nome  *string `json:"nome"`
 			Icone *string `json:"icone"`
 		}
-		if err := lerCorpo(r, &c); err != nil || c.Nome == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Nome == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
@@ -120,13 +120,13 @@ func editarTipoHTTP(b Banco) http.HandlerFunc {
 		}
 		var c struct {
 			Nome  *string  `json:"nome"`
-			Icone opcional `json:"icone"`
+			Icone Opcional `json:"icone"`
 		}
-		if err := lerCorpo(r, &c); err != nil || (c.Nome == nil && !c.Icone.presente) {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || (c.Nome == nil && !c.Icone.Presente) {
+			RecusarCorpo(w, err)
 			return
 		}
-		t, err := EditarTipo(r.Context(), b, tenant, id, c.Nome, c.Icone.presente, c.Icone.valor)
+		t, err := EditarTipo(r.Context(), b, tenant, id, c.Nome, c.Icone.Presente, c.Icone.Valor)
 		responderOuFalhar(w, r, "editar tipo", http.StatusOK, t, err)
 	}
 }

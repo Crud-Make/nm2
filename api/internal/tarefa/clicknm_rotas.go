@@ -21,7 +21,7 @@ func RotasClickNM(v sessao.Validador, b Transacional) []rota.Rota {
 		return sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), h)
 	}
 	gerir := func(maximo int64, h http.HandlerFunc) http.HandlerFunc {
-		return limitarCorpo(maximo, sessao.Proteger(v, sessao.Gestor, limite.Novo(30, time.Minute), h))
+		return LimitarCorpo(maximo, sessao.Proteger(v, sessao.Gestor, limite.Novo(30, time.Minute), h))
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/arvore", Handler: ler(arvoreHTTP(b))},

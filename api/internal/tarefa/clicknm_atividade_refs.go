@@ -21,7 +21,7 @@ var camposComRef = map[string]bool{campoEsperaPor: true, campoBloqueia: true, ca
 
 // mascararRefs troca a tarefa ou lista invisível no histórico da página (também no campo de relação), numa query só.
 func mascararRefs(ctx context.Context, b Banco, quem sessao.Identidade, ls []db.AtividadeDaTarefaRow) error {
-	if podeVerPrivado(quem.Papel) {
+	if PodeVerPrivado(quem.Papel) {
 		return nil
 	}
 	relacoes, err := camposDeRelacao(ctx, b, quem.TenantID, ls)

@@ -52,12 +52,12 @@ func (c *colunasTarefa) destinos() []any {
 
 func (c *colunasTarefa) tarefa() ItemDaConsulta {
 	return ItemDaConsulta{
-		ItemDaLista: ItemDaLista{ID: c.id.String(), Descricao: c.descricao, StatusID: idOuVazio(c.statusID),
-			Prioridade: c.prioridade, Prazo: instante(c.prazo), Fatal: c.fatal},
-		ListaID: c.listaID.String(), TarefaPaiID: idOuVazio(c.paiID), Inicio: instante(c.inicio), PrazoComHora: c.comHora,
-		Tipo: c.tipo, TipoID: idOuVazio(c.tipoID), Ordem: c.ordem.String,
+		ItemDaLista: ItemDaLista{ID: c.id.String(), Descricao: c.descricao, StatusID: IDOuVazio(c.statusID),
+			Prioridade: c.prioridade, Prazo: Instante(c.prazo), Fatal: c.fatal},
+		ListaID: c.listaID.String(), TarefaPaiID: IDOuVazio(c.paiID), Inicio: Instante(c.inicio), PrazoComHora: c.comHora,
+		Tipo: c.tipo, TipoID: IDOuVazio(c.tipoID), Ordem: c.ordem.String,
 		Responsaveis: []Responsavel{}, Tags: []TagTarefa{}, Campos: []ValorCampo{},
-		EstimativaMin: minutos(c.estimativa), Pontos: minutos(c.pontos), CriadaEm: c.criada.Time, AtualizadaEm: c.atualizada.Time,
+		EstimativaMin: Minutos(c.estimativa), Pontos: Minutos(c.pontos), CriadaEm: c.criada.Time, AtualizadaEm: c.atualizada.Time,
 	}
 }
 
@@ -83,7 +83,7 @@ func lerLinhas(ctx context.Context, tx pgx.Tx, sql string, args []any) ([]linhaC
 	scans := append(c.destinos(), &g.Chave, &g.Rotulo, &cor, &limite, &g.Total)
 	_, err = pgx.ForEachRow(rows, scans, func() error {
 		l := linhaConsulta{tarefa: c.tarefa(), grupo: g}
-		l.grupo.Cor, l.grupo.LimiteAndamento = cor.String, minutos(limite)
+		l.grupo.Cor, l.grupo.LimiteAndamento = cor.String, Minutos(limite)
 		out = append(out, l)
 		return nil
 	})

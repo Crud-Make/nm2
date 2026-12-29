@@ -56,7 +56,7 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 		vistos[id], c.ResponsavelIDs[i] = true, id.String()
 		ids.responsaveis = append(ids.responsaveis, id)
 	}
-	c.TipoID, c.StatusID = idOuVazio(ids.tipoID), idOuVazio(ids.statusID)
+	c.TipoID, c.StatusID = IDOuVazio(ids.tipoID), IDOuVazio(ids.statusID)
 	return c, ids, nil
 }
 
@@ -79,7 +79,7 @@ func conferirAparencia(c *ConfigFormulario) error {
 
 func httpsValido(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !temNUL(s)
+	return err == nil && len(s) <= 2048 && u.Scheme == "https" && u.Host != "" && !TemNUL(s)
 }
 
 // textosDoFormulario apara e confere o nome e a descrição; nil é "não mudou" na edição.

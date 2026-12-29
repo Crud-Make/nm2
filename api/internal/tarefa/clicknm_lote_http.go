@@ -14,7 +14,7 @@ type corpoLote struct {
 	Acao           string   `json:"acao"`
 	StatusID       *string  `json:"statusId"`
 	ResponsavelIDs []string `json:"responsavelIds"`
-	Prazo          opcional `json:"prazo"`
+	Prazo          Opcional `json:"prazo"`
 	Prioridade     *string  `json:"prioridade"`
 	TagIDs         []string `json:"tagIds"`
 	ListaID        *string  `json:"listaId"`
@@ -27,8 +27,8 @@ func (c corpoLote) pedido() (PedidoLote, int) {
 	p.IDs, ok[0] = uuidsUnicos(c.IDs, loteMax)
 	p.ResponsavelIDs, ok[1] = uuidsUnicos(c.ResponsavelIDs, 20)
 	p.TagIDs, ok[2] = uuidsUnicos(c.TagIDs, 50)
-	ok[3] = uuidOpcional(c.StatusID, &p.StatusID) && uuidOpcional(c.ListaID, &p.ListaID) &&
-		(c.Prazo.valor == nil || prazoDe(*c.Prazo.valor, &p.Prazo))
+	ok[3] = UUIDOpcional(c.StatusID, &p.StatusID) && UUIDOpcional(c.ListaID, &p.ListaID) &&
+		(c.Prazo.Valor == nil || prazoDe(*c.Prazo.Valor, &p.Prazo))
 	if !ok[0] || !ok[1] || !ok[2] || !ok[3] || len(p.IDs) == 0 || !acoesDoLote[c.Acao] {
 		return p, http.StatusBadRequest
 	}
@@ -36,7 +36,7 @@ func (c corpoLote) pedido() (PedidoLote, int) {
 		p.Prioridade = *c.Prioridade
 	}
 	faltaValor := map[string]bool{
-		"status": !p.StatusID.Valid, "lista": !p.ListaID.Valid || !p.StatusID.Valid, "prazo": !c.Prazo.presente,
+		"status": !p.StatusID.Valid, "lista": !p.ListaID.Valid || !p.StatusID.Valid, "prazo": !c.Prazo.Presente,
 		"prioridade": !prioridades[p.Prioridade], "responsaveis": c.ResponsavelIDs == nil, "tags": len(p.TagIDs) == 0,
 	}
 	if faltaValor[c.Acao] {
@@ -47,12 +47,12 @@ func (c corpoLote) pedido() (PedidoLote, int) {
 
 func loteHTTP(b Transacional, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		var c corpoLote
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		p, status := c.pedido()
@@ -66,6 +66,6 @@ func loteHTTP(b Transacional, d Donos) http.HandlerFunc {
 			falharConversa(w, r, "lote de tarefas", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string][]ItemLote{"itens": itens})
+		Responder(w, http.StatusOK, map[string][]ItemLote{"itens": itens})
 	}
 }

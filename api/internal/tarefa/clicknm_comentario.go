@@ -78,7 +78,7 @@ func carregarExtras(ctx context.Context, b Banco, d Donos, tenant, tarefa pgtype
 	for _, l := range ls {
 		ids = append(ids, l.AtribuidoA, l.ResolvidoPor)
 	}
-	if e.nomes, err = d.Nomes(ctx, tenant, validos(ids)); err != nil {
+	if e.nomes, err = d.Nomes(ctx, tenant, Validos(ids)); err != nil {
 		return e, fmt.Errorf("nomes dos comentários: %w", err)
 	}
 	return e, nil
@@ -94,9 +94,9 @@ func (e extrasDosComentarios) pessoa(id pgtype.UUID) *Responsavel {
 // comentario monta o schema da linha com as reações, os anexos e os nomes já carregados.
 func (e extrasDosComentarios) comentario(tarefa pgtype.UUID, l db.ComentariosDaTarefaRow) ComentarioTarefa {
 	c := ComentarioTarefa{
-		ID: l.ID.String(), TarefaID: tarefa.String(), PaiID: idOuVazio(l.PaiID), Autor: responsavel(l.AutorID, l.AutorNome),
+		ID: l.ID.String(), TarefaID: tarefa.String(), PaiID: IDOuVazio(l.PaiID), Autor: responsavel(l.AutorID, l.AutorNome),
 		Texto: l.Texto, Mencionados: textos(l.Mencionados), AtribuidoA: e.pessoa(l.AtribuidoA),
-		ResolvidoEm: instante(l.ResolvidoEm), ResolvidoPor: e.pessoa(l.ResolvidoPor), EditadoEm: instante(l.EditadoEm),
+		ResolvidoEm: Instante(l.ResolvidoEm), ResolvidoPor: e.pessoa(l.ResolvidoPor), EditadoEm: Instante(l.EditadoEm),
 		Reacoes: e.reacoes[l.ID], Anexos: e.anexos[l.ID], CriadoEm: l.CriadoEm.Time,
 	}
 	if c.Reacoes == nil {
@@ -117,7 +117,7 @@ func comentarioVisivel(ctx context.Context, b Banco, quem sessao.Identidade, id 
 	if err != nil {
 		return c, fmt.Errorf("buscar comentário: %w", err)
 	}
-	if _, err := tarefaVisivel(ctx, b, quem, c.TarefaID); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, c.TarefaID); err != nil {
 		if errors.Is(err, ErrNaoEncontrada) {
 			return c, ErrComentarioNaoEncontrado
 		}
@@ -154,7 +154,8 @@ func textos(ids []pgtype.UUID) []string {
 	return s
 }
 
-func validos(ids []pgtype.UUID) []pgtype.UUID {
+// Validos tira os ids nulos.
+func Validos(ids []pgtype.UUID) []pgtype.UUID {
 	var v []pgtype.UUID
 	for _, id := range ids {
 		if id.Valid {

@@ -28,10 +28,10 @@ func RotasClickNMStatus(v sessao.Validador, b Transacional) []rota.Rota {
 	}
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/{donoTipo}/{id}/status", Handler: proteger(sessao.Atendente, 120, verStatusHTTP(b))},
-		{Metodo: http.MethodPut, Caminho: "/v1/clicknm/{donoTipo}/{id}/status", Handler: limitarCorpo(corpoMaxAjusteStatus, proteger(sessao.Gestor, 30, ajustarStatusHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/clicknm/{donoTipo}/{id}/status", Handler: LimitarCorpo(corpoMaxAjusteStatus, proteger(sessao.Gestor, 30, ajustarStatusHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: "/v1/clicknm/modelos-status", Handler: proteger(sessao.Atendente, 120, listarModelosHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/modelos-status", Handler: limitarCorpo(corpoMaxModelo, proteger(sessao.Gestor, 30, salvarModeloHTTP(b)))},
-		{Metodo: http.MethodPut, Caminho: "/v1/clicknm/tarefas/{id}/lugar", Handler: limitarCorpo(corpoMaxLugar, proteger(sessao.Atendente, 30, lugarHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: "/v1/clicknm/modelos-status", Handler: LimitarCorpo(corpoMaxModelo, proteger(sessao.Gestor, 30, salvarModeloHTTP(b)))},
+		{Metodo: http.MethodPut, Caminho: "/v1/clicknm/tarefas/{id}/lugar", Handler: LimitarCorpo(corpoMaxLugar, proteger(sessao.Atendente, 30, lugarHTTP(b)))},
 	}
 }
 
@@ -54,10 +54,10 @@ func verStatusHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		c, err := VerStatus(r.Context(), b, quem, tipo, id)
 		if err != nil {
-			falharClickNM(w, r, "ver status", err)
+			FalharClickNM(w, r, "ver status", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }
 
@@ -65,7 +65,7 @@ func verStatusHTTP(b Transacional) http.HandlerFunc {
 // Idempotency-Key só tem o formato conferido, sem tabela.
 func ajustarStatusHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		tipo, id, ok := donoVisivel(w, r, b)
@@ -73,17 +73,17 @@ func ajustarStatusHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var p PedidoStatus
-		if err := lerCorpo(r, &p); err != nil || p.Proprios == nil || (*p.Proprios && p.Status == nil) || len(p.Status) > 50 || len(p.Mapa) > 50 {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &p); err != nil || p.Proprios == nil || (*p.Proprios && p.Status == nil) || len(p.Status) > 50 || len(p.Mapa) > 50 {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		c, err := AjustarStatus(r.Context(), b, quem, tipo, id, p)
 		if err != nil {
-			falharClickNM(w, r, "ajustar status", err)
+			FalharClickNM(w, r, "ajustar status", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }
 
@@ -92,16 +92,16 @@ func listarModelosHTTP(b Transacional) http.HandlerFunc {
 		tenant, _ := sessao.TenantID(r.Context())
 		m, err := ListarModelos(r.Context(), b, tenant)
 		if err != nil {
-			falharClickNM(w, r, "listar modelos", err)
+			FalharClickNM(w, r, "listar modelos", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"itens": m})
+		Responder(w, http.StatusOK, map[string]any{"itens": m})
 	}
 }
 
 func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := chaveValidaOuRecusa(w, r)
+		chave, ok := ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
@@ -111,17 +111,17 @@ func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 			DonoID   pgtype.UUID `json:"donoId"`
 		}
 		tipos := map[string]bool{noEspaco: true, noPasta: true, noLista: true}
-		if err := lerCorpo(r, &c); err != nil || !tipos[c.DonoTipo] || !c.DonoID.Valid {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || !tipos[c.DonoTipo] || !c.DonoID.Valid {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		m, err := SalvarModelo(r.Context(), b, quem, c.Nome, c.DonoTipo, c.DonoID, chave)
 		if err != nil {
-			falharClickNM(w, r, "salvar modelo", err)
+			FalharClickNM(w, r, "salvar modelo", err)
 			return
 		}
-		responder(w, http.StatusCreated, m)
+		Responder(w, http.StatusCreated, m)
 	}
 }
 
@@ -129,7 +129,7 @@ func salvarModeloHTTP(b Transacional) http.HandlerFunc {
 // Idempotency-Key só tem o formato conferido, sem tabela.
 func lugarHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		id, ok := tarefaDoCaminho(w, r, b)
@@ -141,16 +141,16 @@ func lugarHTTP(b Transacional) http.HandlerFunc {
 			ListaID  pgtype.UUID `json:"listaId"`
 			Posicao  *Posicao    `json:"posicao"`
 		}
-		if err := lerCorpo(r, &c); err != nil || !c.StatusID.Valid {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || !c.StatusID.Valid {
+			RecusarCorpo(w, err)
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
 		t, err := mudarLugar(r.Context(), b, quem, id, c.StatusID, c.ListaID, c.Posicao)
 		if err != nil {
-			falharClickNM(w, r, "mudar lugar", err)
+			FalharClickNM(w, r, "mudar lugar", err)
 			return
 		}
-		responder(w, http.StatusOK, t)
+		Responder(w, http.StatusOK, t)
 	}
 }

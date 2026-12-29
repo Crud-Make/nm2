@@ -48,11 +48,11 @@ func RotasClickNMImportacoes(v sessao.Validador, im Importacoes) []rota.Rota {
 	}
 	base := "/v1/clicknm/importacoes"
 	return []rota.Rota{
-		{Metodo: http.MethodPost, Caminho: base + "/workspaces", Handler: limitarCorpo(corpoMaxImportacao, gestor(10, im.workspacesHTTP))},
+		{Metodo: http.MethodPost, Caminho: base + "/workspaces", Handler: LimitarCorpo(corpoMaxImportacao, gestor(10, im.workspacesHTTP))},
 		{Metodo: http.MethodGet, Caminho: base, Handler: gestor(60, im.listarHTTP)},
-		{Metodo: http.MethodPost, Caminho: base, Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.criarHTTP))},
+		{Metodo: http.MethodPost, Caminho: base, Handler: LimitarCorpo(corpoMaxImportacao, gestor(5, im.criarHTTP))},
 		{Metodo: http.MethodGet, Caminho: base + "/{id}", Handler: gestor(120, im.verHTTP)},
-		{Metodo: http.MethodPost, Caminho: base + "/{id}/retomar", Handler: limitarCorpo(corpoMaxImportacao, gestor(5, im.retomarHTTP))},
+		{Metodo: http.MethodPost, Caminho: base + "/{id}/retomar", Handler: LimitarCorpo(corpoMaxImportacao, gestor(5, im.retomarHTTP))},
 		{Metodo: http.MethodDelete, Caminho: base + "/{id}/token", Handler: gestor(30, im.apagarTokenHTTP)},
 	}
 }

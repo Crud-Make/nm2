@@ -35,7 +35,7 @@ type TitulosPrivados struct {
 
 // TitulosOcultosDe lê os títulos das tarefas de espaço privado que quem lê não vê (055-A1): nenhum para admin e gestor.
 func TitulosOcultosDe(ctx context.Context, b Banco, quem sessao.Identidade) (*TitulosPrivados, error) {
-	if podeVerPrivado(quem.Papel) {
+	if PodeVerPrivado(quem.Papel) {
 		return &TitulosPrivados{}, nil
 	}
 	ts, err := db.New(b).TitulosDeEspacoPrivado(ctx, db.TitulosDeEspacoPrivadoParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID})

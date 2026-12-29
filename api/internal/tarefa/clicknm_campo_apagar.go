@@ -92,7 +92,7 @@ func apagarCampoHTTP(b Banco) http.HandlerFunc {
 			return
 		}
 		if err != nil {
-			falharClickNM(w, r, "apagar campo", err)
+			FalharClickNM(w, r, "apagar campo", err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
@@ -112,7 +112,7 @@ func problemaValores(w http.ResponseWriter, valores int64) {
 // O POST é idempotente pela semântica (restaurar de novo devolve o mesmo campo); a Idempotency-Key só tem o formato.
 func restaurarCampoHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := chaveValidaOuRecusa(w, r); !ok {
+		if _, ok := ChaveValidaOuRecusa(w, r); !ok {
 			return
 		}
 		id, ok := noDoCaminho(w, r)
@@ -122,9 +122,9 @@ func restaurarCampoHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		c, err := RestaurarCampo(r.Context(), b, quem, id)
 		if err != nil {
-			falharClickNM(w, r, "restaurar campo", err)
+			FalharClickNM(w, r, "restaurar campo", err)
 			return
 		}
-		responder(w, http.StatusOK, c)
+		Responder(w, http.StatusOK, c)
 	}
 }

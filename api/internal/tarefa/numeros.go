@@ -41,7 +41,7 @@ func janelas(agora time.Time) (hojeDe, hojeAte, semanaDe, semanaAte time.Time) {
 func ContarDaAgenda(ctx context.Context, b Banco, quem sessao.Identidade, agora time.Time) (Numeros, error) {
 	hd, ha, sd, sa := janelas(agora)
 	ts := func(t time.Time) pgtype.Timestamptz { return pgtype.Timestamptz{Time: t, Valid: true} }
-	q, ve := db.New(b), podeVerPrivado(quem.Papel)
+	q, ve := db.New(b), PodeVerPrivado(quem.Papel)
 	r, err := q.NumerosDaAgenda(ctx, db.NumerosDaAgendaParams{TenantID: quem.TenantID, HojeDe: ts(hd), HojeAte: ts(ha),
 		SemanaDe: ts(sd), SemanaAte: ts(sa), VePrivado: ve, UsuarioID: quem.UsuarioID})
 	if err != nil {
@@ -67,6 +67,6 @@ func numerosHTTP(b Banco) http.HandlerFunc {
 			falhar(w, r, "números da agenda", err)
 			return
 		}
-		responder(w, http.StatusOK, n)
+		Responder(w, http.StatusOK, n)
 	}
 }

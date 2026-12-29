@@ -54,7 +54,7 @@ func configDoCampo(tipo string, c clickup.Campo, idOpcao map[string]pgtype.UUID)
 			cfg.Casas = new(min(max(*bruto.Precisao, 0), 8))
 		}
 	case tipoCampoMoeda:
-		if padraoMoeda.MatchString(bruto.Moeda) {
+		if PadraoMoeda.MatchString(bruto.Moeda) {
 			cfg.Moeda = bruto.Moeda
 		}
 	case tipoCampoListaSuspensa, tipoCampoEtiquetas:

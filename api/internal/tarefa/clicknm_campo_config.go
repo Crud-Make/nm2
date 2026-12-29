@@ -18,7 +18,8 @@ import (
 
 // Config por tipo (spec 055-C): propriedade fora do tipo é 422; volta com os padrões e os ids das opções novas.
 
-var padraoMoeda = regexp.MustCompile(`^[A-Z]{3}$`)
+// PadraoMoeda é o código ISO da moeda (3 maiúsculas).
+var PadraoMoeda = regexp.MustCompile(`^[A-Z]{3}$`)
 
 // citaveis são os tipos que a fórmula pode citar (nunca outra fórmula: sem ciclo).
 var citaveis = map[string]bool{tipoCampoNumero: true, tipoCampoMoeda: true, tipoCampoAvaliacao: true, tipoCampoProgresso: true}
@@ -58,7 +59,7 @@ func conferirSimples(tipo string, c *ConfigCampo) error {
 			return regra422("Casas devem ser de 0 a 8")
 		}
 	case tipoCampoMoeda:
-		return padraoTexto(&c.Moeda, "BRL", padraoMoeda.MatchString(c.Moeda), "Moeda inválida")
+		return padraoTexto(&c.Moeda, "BRL", PadraoMoeda.MatchString(c.Moeda), "Moeda inválida")
 	case tipoCampoPessoas:
 		c.Varias = padraoDe(c.Varias, false)
 	case tipoCampoAvaliacao:
@@ -124,10 +125,10 @@ func conferirOpcoes(ops, anterior []OpcaoCampo) ([]OpcaoCampo, error) {
 	saida := make([]OpcaoCampo, 0, len(ops))
 	for _, o := range ops {
 		o.Nome = strings.TrimSpace(o.Nome)
-		if n := utf8.RuneCountInString(o.Nome); n < 1 || n > 60 || temNUL(o.Nome) {
+		if n := utf8.RuneCountInString(o.Nome); n < 1 || n > 60 || TemNUL(o.Nome) {
 			return nil, regra422("Nome da opção deve ter de 1 a 60 caracteres")
 		}
-		if !padraoCor.MatchString(o.Cor) {
+		if !PadraoCor.MatchString(o.Cor) {
 			return nil, regra422(tituloCorNo)
 		}
 		if o.ID == "" {

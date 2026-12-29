@@ -15,7 +15,7 @@ const corpoMaxConsulta = 32768
 
 // RotasClickNMConsulta entrega a consulta das tarefas das visualizações (spec 055-D, item 35; decisão 025).
 func RotasClickNMConsulta(v sessao.Validador, b Transacional) []rota.Rota {
-	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/clicknm/consulta-tarefas", Handler: limitarCorpo(corpoMaxConsulta,
+	return []rota.Rota{{Metodo: http.MethodPost, Caminho: "/v1/clicknm/consulta-tarefas", Handler: LimitarCorpo(corpoMaxConsulta,
 		sessao.Proteger(v, sessao.Atendente, limite.Novo(120, time.Minute), consultarTarefasHTTP(b)))}}
 }
 
@@ -28,8 +28,8 @@ type corpoConsulta struct {
 func consultarTarefasHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var c corpoConsulta
-		if err := lerCorpo(r, &c); err != nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		p := c.PedidoConsulta
@@ -46,9 +46,9 @@ func consultarTarefasHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		res, err := ConsultarTarefasClickNM(r.Context(), b, quem, p)
 		if err != nil {
-			falharClickNM(w, r, "consultar tarefas", err)
+			FalharClickNM(w, r, "consultar tarefas", err)
 			return
 		}
-		responder(w, http.StatusOK, res)
+		Responder(w, http.StatusOK, res)
 	}
 }

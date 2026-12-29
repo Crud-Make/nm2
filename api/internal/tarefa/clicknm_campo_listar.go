@@ -40,9 +40,9 @@ func listarCamposHTTP(b Banco) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		cs, err := ListarCampos(r.Context(), b, quem, apagados == "true")
 		if err != nil {
-			falharClickNM(w, r, "listar campos", err)
+			FalharClickNM(w, r, "listar campos", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"itens": cs})
+		Responder(w, http.StatusOK, map[string]any{"itens": cs})
 	}
 }

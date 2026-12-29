@@ -46,7 +46,7 @@ func (e *execucao) item(ctx context.Context, tx pgx.Tx, f falhaImportacao, grava
 // corImportada normaliza a cor do ClickUp (#RRGGBB em qualquer caixa) para o formato do NM.
 func corImportada(cor string) string {
 	c := strings.ToLower(strings.TrimSpace(cor))
-	if padraoCor.MatchString(c) {
+	if PadraoCor.MatchString(c) {
 		return c
 	}
 	return corNeutra

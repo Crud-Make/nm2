@@ -86,7 +86,7 @@ func (d DescricaoRica) valida() ([]byte, string) {
 		n := utf8.RuneCountInString(bl.Texto)
 		total += n
 		ok := bl.ID != "" && utf8.RuneCountInString(bl.ID) <= maxIDBloco && slices.Contains(tiposDeBloco, bl.Tipo) &&
-			n <= maxTextoBloco && !temNUL(bl.Texto) && !temNUL(bl.ID)
+			n <= maxTextoBloco && !TemNUL(bl.Texto) && !TemNUL(bl.ID)
 		if !ok || total > maxTextoTotal {
 			return nil, tituloDescricaoRica
 		}

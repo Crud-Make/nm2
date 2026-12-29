@@ -37,7 +37,7 @@ const corpoAvisoPainel = "Abra o painel para ler a discussão."
 // comentarioPainelDe monta o schema; as cinco queries da discussão devolvem as mesmas colunas.
 func comentarioPainelDe(l db.ComentariosDoPainelRow) ComentarioPainel {
 	return ComentarioPainel{ID: l.ID.String(), VisualizacaoID: l.VisualizacaoID.String(), Autor: responsavel(l.AutorID, l.AutorNome),
-		Texto: l.Texto, Mencionados: textos(l.Mencionados), EditadoEm: instante(l.EditadoEm), CriadoEm: l.CriadoEm.Time}
+		Texto: l.Texto, Mencionados: textos(l.Mencionados), EditadoEm: Instante(l.EditadoEm), CriadoEm: l.CriadoEm.Time}
 }
 
 // comentarioPainelDoAutor lê o comentário de quem está na sessão, com o mesmo painelVisivel do ler e comentar (quem

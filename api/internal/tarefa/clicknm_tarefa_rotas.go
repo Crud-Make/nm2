@@ -24,7 +24,7 @@ func RotasClickNMTarefa(v sessao.Validador, b Transacional, d Donos) []rota.Rota
 		if maximo == 0 {
 			return h
 		}
-		return limitarCorpo(maximo, h)
+		return LimitarCorpo(maximo, h)
 	}
 	at, ge := sessao.Atendente, sessao.Gestor
 	return []rota.Rota{

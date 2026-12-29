@@ -96,7 +96,7 @@ func campoDe(c db.Campo) (CampoPersonalizado, error) {
 	}
 	saida := CampoPersonalizado{
 		ID: c.ID.String(), Nome: c.Nome, Tipo: c.Tipo, Config: cfg, Obrigatorio: c.Obrigatorio,
-		Dono: donoDe(c.EspacoID, c.PastaID, c.ListaID), ApagadoEm: instante(c.ApagadoEm),
+		Dono: donoDe(c.EspacoID, c.PastaID, c.ListaID), ApagadoEm: Instante(c.ApagadoEm),
 	}
 	if c.Descricao.Valid {
 		saida.Descricao = &c.Descricao.String

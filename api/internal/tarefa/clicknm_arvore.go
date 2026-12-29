@@ -74,7 +74,7 @@ func Arvore(ctx context.Context, b Transacional, quem sessao.Identidade, incluir
 // montarArvore lê espaços visíveis (só o dado, se so for válido), pastas e listas, e encaixa cada uma no pai.
 func montarArvore(ctx context.Context, q *db.Queries, quem sessao.Identidade, so pgtype.UUID, incluirArquivados bool) ([]EspacoClickNM, error) {
 	es, err := q.ListarEspacosVisiveis(ctx, db.ListarEspacosVisiveisParams{
-		TenantID: quem.TenantID, VeTodos: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID,
+		TenantID: quem.TenantID, VeTodos: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID,
 		IncluirArquivados: incluirArquivados,
 	})
 	if err != nil {
@@ -144,7 +144,7 @@ func espacoDe(e db.ListarEspacosVisiveisRow) EspacoClickNM {
 
 func listaDe(l db.ListarListasDosEspacosRow) ListaClickNM {
 	r := ListaClickNM{
-		ID: l.ID.String(), EspacoID: l.EspacoID.String(), PastaID: idOuVazio(l.PastaID), Nome: l.Nome, Cor: l.Cor,
+		ID: l.ID.String(), EspacoID: l.EspacoID.String(), PastaID: IDOuVazio(l.PastaID), Nome: l.Nome, Cor: l.Cor,
 		Entrada: l.Entrada, StatusProprios: l.StatusProprios, Abertas: l.Abertas, ArquivadoEm: quandoOuNulo(l.ArquivadoEm),
 	}
 	if l.SprintNumero.Valid {
@@ -159,10 +159,10 @@ func arvoreHTTP(b Transacional) http.HandlerFunc {
 		quem, _ := sessao.Ler(r.Context())
 		es, err := Arvore(r.Context(), b, quem, r.URL.Query().Get("incluirArquivados") == "true")
 		if err != nil {
-			falharClickNM(w, r, "árvore", err)
+			FalharClickNM(w, r, "árvore", err)
 			return
 		}
-		responder(w, http.StatusOK, map[string]any{"espacos": es})
+		Responder(w, http.StatusOK, map[string]any{"espacos": es})
 	}
 }
 

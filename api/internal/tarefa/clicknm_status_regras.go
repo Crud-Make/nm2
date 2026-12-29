@@ -14,8 +14,8 @@ var (
 	EventoMovida      = eventos.Declarar("tarefa.movida.v1")
 )
 
-// padraoCor bate com o CHECK da 0125.
-var padraoCor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
+// PadraoCor bate com o CHECK da 0125.
+var PadraoCor = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 
 // AvisoClickNM é o tipo do pg_notify que faz a tela invalidar ["clicknm"].
 const AvisoClickNM = "clicknm.mudou.v1"
@@ -63,7 +63,7 @@ func validarConjunto(itens []EntradaStatus) string {
 		if l := s.LimiteAndamento; l != nil && (*l < 1 || *l > 999) {
 			return tituloLimiteAndamento
 		}
-		if _, ok := statusDoGrupo[s.Grupo]; !ok || !padraoCor.MatchString(s.Cor) {
+		if _, ok := statusDoGrupo[s.Grupo]; !ok || !PadraoCor.MatchString(s.Cor) {
 			return tituloConjuntoStatus
 		}
 		nomes[nome] = true

@@ -26,7 +26,7 @@ type ValorCampo struct {
 
 // campoDaTarefa confere a tarefa (espaço privado, 055-A1) e devolve o campo em vigor na lista dela; senão, 404.
 func campoDaTarefa(ctx context.Context, b Banco, quem sessao.Identidade, tarefa, campo pgtype.UUID) (CampoPersonalizado, error) {
-	a, err := tarefaVisivel(ctx, b, quem, tarefa)
+	a, err := TarefaVisivel(ctx, b, quem, tarefa)
 	if err != nil {
 		return CampoPersonalizado{}, err
 	}

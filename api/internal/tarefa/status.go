@@ -43,7 +43,7 @@ func mudarStatusNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if err := travarArvore(ctx, q, quem.TenantID); err != nil {
 		return nil, err
 	}
-	if _, err := tarefaVisivel(ctx, tx, quem, id); err != nil {
+	if _, err := TarefaVisivel(ctx, tx, quem, id); err != nil {
 		return nil, err
 	}
 	antes, err := travarLinha(ctx, tx, quem.TenantID, id)
@@ -63,7 +63,7 @@ func mudarStatusNaTransacao(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if status == "concluida" {
 		// reabrir e concluir de novo é outra conclusão: a chave leva o instante
 		chave := id.String() + "|" + time.Now().UTC().Format(time.RFC3339Nano)
-		dados := dadosDoFato(id, fonteDe(ctx, quem)).ComID("concluidaPorId", quem.UsuarioID)
+		dados := dadosDoFato(id, FonteDe(ctx, quem)).ComID("concluidaPorId", quem.UsuarioID)
 		if err := eventos.Publicar(ctx, tx, quem.TenantID, eventos.Evento{Nome: EventoConcluida, Chave: chave, Dados: dados}); err != nil {
 			return nil, fmt.Errorf("publicar tarefa concluída: %w", err)
 		}
@@ -111,8 +111,8 @@ func statusHTTP(b Transacional) http.HandlerFunc {
 		var c struct {
 			Status *string `json:"status"`
 		}
-		if err := lerCorpo(r, &c); err != nil || c.Status == nil {
-			recusarCorpo(w, err)
+		if err := LerCorpo(r, &c); err != nil || c.Status == nil {
+			RecusarCorpo(w, err)
 			return
 		}
 		if !statusValidos[*c.Status] {
@@ -129,6 +129,6 @@ func statusHTTP(b Transacional) http.HandlerFunc {
 			falhar(w, r, "mudar status da tarefa", err)
 			return
 		}
-		responder(w, http.StatusOK, t)
+		Responder(w, http.StatusOK, t)
 	}
 }
