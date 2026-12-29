@@ -14,6 +14,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/gmail"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/processo"
 )
 
 // caixaFalsa é o Gmail do escritório com um e-mail não lido.
@@ -90,5 +91,38 @@ func TestContextoDoCaco_AtrasadasDeEspacoPrivado(t *testing.T) {
 		if quer := c.nome == "membro"; strings.Contains(txt, "Almoço") != quer { // a pessoal, só para o dono
 			t.Errorf("%s: memória pessoal: quero %v, veio:\n%s", c.nome, quer, txt)
 		}
+	}
+}
+
+// A rodada recebe o prazo de amanhã mesmo com mais vencidos do que a seção mostra, e o total diz que há outros.
+func TestContextoDoCaco_VencidosNaoEscondemOPrazoDeAmanha(t *testing.T) {
+	pool := testebanco.Pool(t)
+	hoje := processo.HojeSP(time.Now())
+	var tenant pgtype.UUID
+	err := pool.QueryRow(t.Context(), `WITH t AS (INSERT INTO tenants (nome) VALUES ('Escritório') RETURNING id),
+		u AS (INSERT INTO usuarios (tenant_id, email, nome, papel, senha_hash)
+			SELECT id, uuidv7()::text || '@teste.br', 'u', 'atendente', 'x' FROM t RETURNING tenant_id, id),
+		p AS (INSERT INTO processos (tenant_id, numero_cnj) SELECT id, '50012341720234047100' FROM t RETURNING id),
+		m AS (INSERT INTO movimentacoes (tenant_id, processo_id, origem, recebido_em, data_movimento, texto, criado_por)
+			SELECT u.tenant_id, p.id, 'manual', now(), '2026-03-01', 'Intimação', u.id FROM u, p, generate_series(1, 18) RETURNING tenant_id, id),
+		z AS (INSERT INTO prazos (tenant_id, movimentacao_id, dias, corrido, data_limite)
+			SELECT tenant_id, id, 15, false, $1::date + CASE n WHEN 1 THEN 1 WHEN 2 THEN 4 ELSE -n END
+			FROM (SELECT tenant_id, id, row_number() OVER ()::int AS n FROM m) m)
+		SELECT id FROM t`, hoje).Scan(&tenant)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ag, err := agenda.New(pool, nil, nil, []byte("chave-do-state"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	contexto := contextoDoCaco(func(context.Context, pgtype.UUID) (email.Caixa, error) { return caixaFalsa{}, nil }, pool, ag)
+	txt, err := contexto(t.Context(), cacoproativo.Alvo{Tenant: tenant}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	amanha, depois := hoje.AddDate(0, 0, 1).Format("02/01/2006"), hoje.AddDate(0, 0, 4).Format("02/01/2006")
+	if !strings.Contains(txt, "- "+amanha) || !strings.Contains(txt, "são 17 até") || strings.Contains(txt, depois) {
+		t.Errorf("quero o prazo de %s, o total de 17 e nada de %s, veio:\n%s", amanha, depois, txt)
 	}
 }

@@ -47,7 +47,7 @@ func (l *leituraDaOperacao) pastasCom(ctx context.Context, ps []string) (itens [
 }
 
 func (l *leituraDaOperacao) processosCom(ctx context.Context, ps []string) (itens []ItemOperacao, err error) {
-	todos, err := processo.ListarTodos(ctx, l.Banco, l.quem.TenantID, "")
+	todos, err := processo.ListarTodos(ctx, l.Banco, l.quem.TenantID, processo.Filtro{})
 	if err != nil {
 		return nil, err
 	}

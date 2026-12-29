@@ -1,6 +1,7 @@
 package processos
 
 import (
+	"cmp"
 	"context"
 	"maps"
 	"slices"
@@ -23,7 +24,16 @@ const (
 	maisDeUm       = "Mais de um processo casa com isso; mostre estes e pergunte qual: "
 	falhaDeLeitura = "Não consegui ler os processos agora."
 	andamentos     = 5
+	maxParados     = 30
 )
+
+// lista são os processos achados; as contagens vêm antes porque a voz corta o fim.
+type lista struct {
+	Total     int    `json:"total,omitempty"`
+	TemMais   bool   `json:"temMais,omitempty"`
+	Aviso     string `json:"aviso,omitempty"`
+	Processos []item `json:"processos"`
+}
 
 // item é o processo como o modelo o recebe, com o link da tela.
 type item struct {
@@ -59,29 +69,19 @@ func (v *vez) buscar(ctx context.Context, ch ia.Chamada) ia.Resultado {
 		return equipe.Recusar(ctx, ch.Nome, v.p.Quem.TenantID, "Entrada inválida: busca é o número, o nome do cliente ou a parte contrária.")
 	}
 	pg, err := processo.ListarProcessos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Busca: strings.TrimSpace(e.Busca)})
-	out := map[string]any{"processos": itens(pg.Itens)}
+	out := lista{TemMais: pg.Proximo != "", Processos: itens(pg.Itens)}
 	if len(pg.Itens) == 0 {
-		out["aviso"] = naoAchou
+		out.Aviso = naoAchou
 	}
 	return equipe.Devolver(ctx, ch.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
 }
 
+// parados lê todos antes de cortar: a página da tela vem na ordem do cadastro e deixaria de fora o mais parado.
 func (v *vez) parados(ctx context.Context) ia.Resultado {
-	pg, err := processo.ListarProcessos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Situacao: processo.Ativo, SoParados: true})
-	return equipe.Devolver(ctx, ListarParados.Nome, v.p.Quem.TenantID, map[string]any{"processos": itens(pg.Itens)}, err, falhaDeLeitura)
-}
-
-func (v *vez) prazos(ctx context.Context) ia.Resultado {
-	ps, err := processo.ListarPrazosEmAberto(ctx, v.e.pool, v.p.Quem.TenantID)
-	type linha struct {
-		processo.PrazoEmAberto
-		Link string `json:"link"`
-	}
-	ls := make([]linha, len(ps))
-	for i, p := range ps {
-		ls[i] = linha{p, "/processos?aberto=" + p.ProcessoID.String()}
-	}
-	return equipe.Devolver(ctx, LerPrazosEmAberto.Nome, v.p.Quem.TenantID, map[string]any{"prazos": ls}, err, falhaDeLeitura)
+	ps, err := processo.ListarTodos(ctx, v.e.pool, v.p.Quem.TenantID, processo.Filtro{Situacao: processo.Ativo, SoParados: true})
+	slices.SortStableFunc(ps, func(a, b processo.Processo) int { return cmp.Compare(b.DiasParado, a.DiasParado) })
+	out := lista{Total: len(ps), TemMais: len(ps) > maxParados, Processos: itens(ps[:min(len(ps), maxParados)])}
+	return equipe.Devolver(ctx, ListarParados.Nome, v.p.Quem.TenantID, out, err, falhaDeLeitura)
 }
 
 // calcularPrazo conta o prazo com o calendário forense do sistema; o erro diz ao modelo o campo que falta.
@@ -113,10 +113,11 @@ func (v *vez) ver(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	out := struct {
 		item
-		Responsaveis []string    `json:"responsaveis"`
-		Andamentos   []andamento `json:"andamentos"`
-		Prazos       []prazo     `json:"prazosEmAberto"`
-	}{item: novoItem(f.Processo)}
+		Responsaveis      []string    `json:"responsaveis"`
+		TotalDeAndamentos int         `json:"totalDeAndamentos"`
+		Andamentos        []andamento `json:"andamentos"`
+		Prazos            []prazo     `json:"prazosEmAberto"`
+	}{item: novoItem(f.Processo), TotalDeAndamentos: len(f.LinhaDoTempo)}
 	if err == nil {
 		out.Responsaveis, err = v.responsaveis(ctx, f.ID)
 	}

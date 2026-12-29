@@ -54,6 +54,7 @@ type Operacao struct {
 	Assunto        string            `json:"assunto"`
 	LidoEm         string            `json:"lidoEm"`
 	Visao          string            `json:"visao"`
+	Janela         string            `json:"janela,omitempty"` // até que dia leu prazo e audiência: o vazio não vale para depois
 	Vazio          string            `json:"vazio,omitempty"`
 	NaoResponderam []string          `json:"naoResponderam,omitempty"`
 	Partes         []ParteDaOperacao `json:"partes"`

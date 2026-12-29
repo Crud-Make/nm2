@@ -1980,10 +1980,12 @@ func (q *Queries) PrazoParaTarefa(ctx context.Context, arg PrazoParaTarefaParams
 }
 
 const prazosEmAbertoAte = `-- name: PrazosEmAbertoAte :many
-SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite
+SELECT pz.id, m.processo_id, p.numero_cnj, COALESCE(p.parte_contraria, '')::text AS parte_contraria, pz.data_limite, pz.dias, pz.corrido,
+       COALESCE(l.tipo, '')::text AS tipo, COALESCE(l.resumo_equipe, '')::text AS resumo_equipe
 FROM prazos pz
 JOIN movimentacoes m ON m.tenant_id = pz.tenant_id AND m.id = pz.movimentacao_id
 JOIN processos p ON p.tenant_id = m.tenant_id AND p.id = m.processo_id
+LEFT JOIN leituras_movimentacao l ON l.tenant_id = m.tenant_id AND l.movimentacao_id = m.id
 WHERE pz.tenant_id = $1 AND pz.cumprido_em IS NULL AND pz.data_limite <= $2::date
 ORDER BY pz.data_limite, pz.id
 `
@@ -1999,6 +2001,10 @@ type PrazosEmAbertoAteRow struct {
 	NumeroCnj      string
 	ParteContraria string
 	DataLimite     pgtype.Date
+	Dias           int32
+	Corrido        bool
+	Tipo           string
+	ResumoEquipe   string
 }
 
 // Spec 110: todos os prazos não cumpridos com data limite até o dia dado, vencidos incluídos (a regra do
@@ -2018,6 +2024,10 @@ func (q *Queries) PrazosEmAbertoAte(ctx context.Context, arg PrazosEmAbertoAtePa
 			&i.NumeroCnj,
 			&i.ParteContraria,
 			&i.DataLimite,
+			&i.Dias,
+			&i.Corrido,
+			&i.Tipo,
+			&i.ResumoEquipe,
 		); err != nil {
 			return nil, err
 		}

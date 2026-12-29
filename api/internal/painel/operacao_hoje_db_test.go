@@ -127,3 +127,17 @@ func TestOperacao_FalhaENadaPendente(t *testing.T) {
 		t.Errorf("com falha = %+v", v)
 	}
 }
+
+// O vazio só vale até o dia lido: o assunto que lê prazo e audiência diz até que dia leu cada um.
+func TestOperacao_DizAteQueDiaLeu(t *testing.T) {
+	m := novaMesaOperacao(t)
+	m.processo(t, m.a, "11111111120268260100", nil, 1, 3)
+	for assunto, ate := range map[string][2]int{OperacaoProcessos: {1, 7}, OperacaoRiscos: {1, 7}, OperacaoHoje: {0, 0}} {
+		v := m.ver(t, "admin", assunto, "", "")
+		for i, nome := range []string{"processo", "audiência"} {
+			if quero := nome + " só até " + m.agora.AddDate(0, 0, ate[i]).Format(formatoDia); !strings.Contains(v.Janela, quero) {
+				t.Errorf("%s: janela = %q, quero %q", assunto, v.Janela, quero)
+			}
+		}
+	}
+}
