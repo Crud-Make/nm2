@@ -128,7 +128,7 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 			texto, err = extrairTexto(ctx, c, s.prazoPDF)
 			switch pdf := bytes.HasPrefix(cabeca, []byte("%PDF-")); {
 			case pdf && err == nil:
-				texto, parcial, err = s.completarPaginas(ctx, f.TenantID, c, texto)
+				texto, parcial, err = s.completarPaginas(ctx, f, c, texto)
 			case pdf && errors.Is(err, errSemTexto) && !errors.Is(err, errTextoGrande) && jaIndexada(f):
 				return nil, "", "", errJaLidaPorIA
 			case pdf && errors.Is(err, errSemTexto) && !errors.Is(err, errTextoGrande) && s.midia != nil:

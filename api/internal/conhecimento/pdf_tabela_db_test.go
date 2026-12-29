@@ -72,3 +72,35 @@ func (b base) reindexada(t *testing.T, id pgtype.UUID) (motivo, texto string, fr
 	}
 	return f.Motivo, texto, f.FragmentadorAtivo
 }
+
+// Spec 105, item 5: a refeita automática não manda ao modelo a página de documento que não é institucional; a do material
+// institucional vai, e a outra espera o pedido da pessoa.
+func TestRefazer_SoOInstitucionalVaiAoModelo(t *testing.T) {
+	for nome, vai := range map[string]bool{"Contrato do cliente.pdf": false, "CACO-Preços": true} {
+		t.Run(nome, func(t *testing.T) {
+			b := novaBase(t)
+			ctx, tenant := t.Context(), b.a.TenantID
+			id := b.indexada(t, b.a, nome, tipoDocumento, "R$ 111\nR$ 1.222\nR$ 211\nR$ 2.222")
+			p, err := b.s.arquivos.receber(tenant.String(), bytes.NewReader(nomesEmImagem()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer p.Fechar()
+			if err := b.s.arquivos.gravar(tenant.String(), id.String(), p); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.pool.Exec(ctx, `WITH v AS (UPDATE versoes_conhecimento SET fragmentador = 4 WHERE fonte_id = $1)
+				UPDATE fontes_conhecimento SET nome_arquivo = 'precos.pdf' WHERE id = $1`, id); err != nil {
+				t.Fatal(err)
+			}
+			b.s.LigarMidia(&iaDeTabela{lidas: []string{tabelaLida}})
+			motivo, texto, _ := b.reindexada(t, id)
+			if leu := strings.Contains(texto, tabelaLida); leu != vai || (motivo == "") != vai {
+				t.Fatalf("foi ao modelo: %v, quero %v; motivo %q", leu, vai, motivo)
+			}
+			if motivo, texto, _ = b.reindexada(t, id); motivo != "" || !strings.Contains(texto, tabelaLida) {
+				t.Fatalf("a pedido: motivo %q, texto %q", motivo, texto)
+			}
+		})
+	}
+}

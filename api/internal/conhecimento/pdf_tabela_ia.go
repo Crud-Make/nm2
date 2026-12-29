@@ -15,6 +15,8 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
+
+	"github.com/Crud-Make/nm2/api/internal/conhecimento/internal/db"
 )
 
 // prazoTabelas é o tempo de todas as páginas de um arquivo na leitura por IA: sobra do prazo do job (prazoIndexar)
@@ -77,19 +79,26 @@ func paginasComImagem(ctx context.Context, c *io.SectionReader, prazo time.Durat
 
 // completarPaginas manda à leitura por IA as páginas de valores sem nome e troca o texto delas pelo lido. A que não deu
 // fica sem os valores e com o aviso no lugar, e o motivo volta para a tela. Erro só se o job foi interrompido.
-func (s *Servico) completarPaginas(ctx context.Context, tenant pgtype.UUID, c *io.SectionReader, texto string) (novo, motivo string, err error) {
+func (s *Servico) completarPaginas(ctx context.Context, f db.LerFonteRow, c *io.SectionReader, texto string) (novo, motivo string, err error) {
 	sem := paginasSemNome(ctx, c, texto, s.prazoPDF)
 	if len(sem) == 0 {
 		return texto, "", nil
+	}
+	pode, err := s.podeLerPorIA(ctx, f)
+	if err != nil {
+		return "", "", err
 	}
 	ctxIA, cancelar := context.WithTimeout(ctx, prazoTabelas)
 	defer cancelar()
 	paginas := strings.Split(texto, "\f")
 	var fora, porque []string
 	for i, p := range sem {
-		lida, falta := "", fmt.Sprintf("a leitura por IA vai até %d páginas dessas por arquivo", paginasPorParte)
-		if i < paginasPorParte {
-			lida, falta = s.lerPaginaDeTabela(ctxIA, tenant, c, p+1, paginas[p])
+		lida, falta := "", fmt.Sprintf("a leitura da imagem vai até %d páginas dessas por arquivo", paginasPorParte)
+		switch {
+		case !pode:
+			falta = "a leitura da imagem de arquivo já guardado só é feita a pedido (Indexar de novo)"
+		case i < paginasPorParte:
+			lida, falta = s.lerPaginaDeTabela(ctxIA, f.TenantID, c, p+1, paginas[p])
 		}
 		if ctx.Err() != nil {
 			return "", "", fmt.Errorf("ler tabela por ia: %w", ctx.Err())
@@ -110,24 +119,39 @@ func (s *Servico) completarPaginas(ctx context.Context, tenant pgtype.UUID, c *i
 	return strings.Join(paginas, "\f"), motivo, nil
 }
 
+// podeLerPorIA diz se as páginas do arquivo podem ir ao modelo. A refeita automática alcança tudo o que está guardado, também
+// documento de cliente, então só manda o material institucional (spec 103); o resto espera alguém pedir. Arquivo novo segue
+// a leitura de sempre.
+func (s *Servico) podeLerPorIA(ctx context.Context, f db.LerFonteRow) (bool, error) {
+	ativo := max(f.FragmentadorAtivo, -f.FragmentadorAtivo)
+	if !jaIndexada(f) || ativo >= fragmentadorAtual {
+		return true, nil
+	}
+	ids, err := db.New(s.pool).FontesInstitucionais(ctx, f.TenantID)
+	if err != nil {
+		return false, fmt.Errorf("listar material institucional: %w", err)
+	}
+	return slices.Contains(ids, f.ID), nil
+}
+
 // lerPaginaDeTabela lê uma página pela IA e só a aceita com os nomes e com todos os valores que o arquivo tem em texto;
 // falta diz por que não deu.
 func (s *Servico) lerPaginaDeTabela(ctx context.Context, tenant pgtype.UUID, c *io.SectionReader, pagina int, original string) (lida, falta string) {
 	pdf := noDisco(c)
 	if s.midia == nil || pdf == "" {
-		return "", "a leitura por IA não está ligada"
+		return "", "a leitura da imagem não está ligada"
 	}
 	lida, err := s.lerPagina(ctx, tenant, pdf, pagina)
 	switch {
 	case errors.Is(err, ErrTetoIA):
-		return "", "o gasto de IA do mês chegou ao teto"
+		return "", "o gasto do mês chegou ao teto"
 	case err != nil:
 		slog.WarnContext(ctx, "conhecimento.tabela_por_ia", "tenant_id", tenant.String(), "pagina", pagina, "erro", err)
-		return "", "a leitura por IA não respondeu"
+		return "", "a leitura da imagem não respondeu"
 	case !valoresConferem(original, lida):
-		return "", "os valores lidos por IA não bateram com os do arquivo"
+		return "", "os valores lidos na imagem não bateram com os do arquivo"
 	case !temNomes(lida):
-		return "", "a leitura por IA não achou os nomes"
+		return "", "a leitura da imagem não achou os nomes"
 	}
 	return lida, ""
 }

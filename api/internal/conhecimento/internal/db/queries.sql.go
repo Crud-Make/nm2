@@ -1324,7 +1324,8 @@ const listarParaRefragmentar = `-- name: ListarParaRefragmentar :many
 SELECT f.tenant_id, f.id FROM fontes_conhecimento f
 JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.estado = 'pronta' AND abs(v.fragmentador) < $1::smallint
-ORDER BY f.tenant_id, f.id
+ORDER BY NOT (f.nome LIKE 'CACO-%' OR EXISTS (SELECT 1 FROM drive_arquivos d
+             WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%')), f.tenant_id, f.id
 LIMIT $2
 `
 
@@ -1340,7 +1341,7 @@ type ListarParaRefragmentarRow struct {
 
 // Job de sistema (todos os escritórios, spec 091 item 9 e spec 105 item 5): fontes prontas, de qualquer origem, cuja
 // versão ativa veio de um fragmentador anterior. Só as prontas: a que falhou não volta sozinha a cada rodada; a lida em
-// parte (número negativo) só volta quando o fragmentador sobe.
+// parte (número negativo) só volta quando o fragmentador sobe. A pasta TREINAMENTO CACO e as bases CACO-* vão primeiro.
 func (q *Queries) ListarParaRefragmentar(ctx context.Context, arg ListarParaRefragmentarParams) ([]ListarParaRefragmentarRow, error) {
 	rows, err := q.db.Query(ctx, listarParaRefragmentar, arg.Fragmentador, arg.Limite)
 	if err != nil {

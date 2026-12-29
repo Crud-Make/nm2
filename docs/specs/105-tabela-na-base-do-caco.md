@@ -24,6 +24,8 @@ busca e o Caco pode ligar o valor ao item errado. Em tabela longa, o corte por t
    da tabela, e nenhuma linha é cortada no meio.
 5. As fontes prontas que têm tabela são refeitas sozinhas pelo caminho que já existe, aos poucos, e respondem pela versão antiga até
    a nova ficar pronta. Fonte sem tabela não gasta embedding de novo.
+   Nessa refeita automática, só página do material institucional (spec 103) vai à leitura de imagem; o resto espera alguém pedir
+   "Indexar de novo". O institucional é refeito primeiro.
 6. Documento de tarefas do ClickUp segue com o corte próprio dele.
 
 ## Agente integrado
