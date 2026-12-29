@@ -143,7 +143,7 @@ const buscarConversasPorCliente = `-- name: BuscarConversasPorCliente :many
 SELECT DISTINCT ON (ct.id) ct.id AS contato_id, ct.nome, c.id AS conversa_id
 FROM contatos ct
 JOIN conversas c ON c.tenant_id = ct.tenant_id AND c.contato_id = ct.id
-WHERE ct.tenant_id = $1 AND strpos(lower(ct.nome), lower($2::text)) > 0
+WHERE ct.tenant_id = $1 AND strpos(nome_normalizado(ct.nome), nome_normalizado($2::text)) > 0
 ORDER BY ct.id, c.ultima_mensagem_em DESC
 LIMIT 5
 `
@@ -716,6 +716,7 @@ JOIN conversas c ON c.tenant_id = r.tenant_id AND c.id = r.conversa_id
 JOIN contatos ct ON ct.tenant_id = c.tenant_id AND ct.id = c.contato_id
 WHERE r.tenant_id = $1 AND r.status = 'marcada'
   AND r.inicio >= $2 AND r.inicio < $3
+  AND strpos(nome_normalizado(ct.nome), nome_normalizado($4::text)) > 0
 ORDER BY r.inicio
 LIMIT 50
 `
@@ -724,6 +725,7 @@ type ListarReunioesDoPeriodoParams struct {
 	TenantID pgtype.UUID
 	De       pgtype.Timestamptz
 	Ate      pgtype.Timestamptz
+	Cliente  string
 }
 
 type ListarReunioesDoPeriodoRow struct {
@@ -736,9 +738,14 @@ type ListarReunioesDoPeriodoRow struct {
 	AssumidaPor pgtype.UUID
 }
 
-// Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe).
+// Reuniões marcadas do escritório num período, com o nome do cliente (spec 063, agente da equipe); cliente vazio: todas.
 func (q *Queries) ListarReunioesDoPeriodo(ctx context.Context, arg ListarReunioesDoPeriodoParams) ([]ListarReunioesDoPeriodoRow, error) {
-	rows, err := q.db.Query(ctx, listarReunioesDoPeriodo, arg.TenantID, arg.De, arg.Ate)
+	rows, err := q.db.Query(ctx, listarReunioesDoPeriodo,
+		arg.TenantID,
+		arg.De,
+		arg.Ate,
+		arg.Cliente,
+	)
 	if err != nil {
 		return nil, err
 	}

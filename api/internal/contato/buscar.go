@@ -24,6 +24,9 @@ type Achado struct {
 	Canal string
 }
 
+// MaxAchados é o corte de Buscar: a lista desse tamanho pode estar incompleta.
+const MaxAchados = 10
+
 // Buscar traz até 10 contatos do tenant pelo nome (sem acento nem maiúscula) ou pelos dígitos do telefone.
 func Buscar(ctx context.Context, b Banco, tenantID pgtype.UUID, t Termo) ([]Achado, error) {
 	linhas, err := db.New(b).BuscarContatos(ctx, db.BuscarContatosParams{

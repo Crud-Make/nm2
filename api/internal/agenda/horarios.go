@@ -19,8 +19,10 @@ const (
 	duracao      = time.Hour
 	antecedencia = 2 * time.Hour
 	horizonte    = 14 * 24 * time.Hour
-	maxHorarios  = 3
 )
+
+// MaxHorarios é o corte de HorariosLivres: a lista desse tamanho pode estar incompleta.
+const MaxHorarios = 3
 
 // Horario é um bloco livre oferecido ao cliente.
 type Horario struct {
@@ -36,7 +38,7 @@ func (m *Modulo) HorariosLivres(ctx context.Context, tenant pgtype.UUID, de, ate
 
 // HorariosLivresDaPessoa usa o horário de trabalho da pessoa, quando ela tem um; sem pessoa ou sem faixa, o padrão.
 func (m *Modulo) HorariosLivresDaPessoa(ctx context.Context, tenant, usuario pgtype.UUID, de, ate *time.Time) ([]Horario, error) {
-	d, a, err := m.intervalo(de, ate)
+	d, a, err := Intervalo(m.agora(), de, ate)
 	if err != nil {
 		return nil, err
 	}
@@ -68,8 +70,8 @@ func (m *Modulo) HorariosLivresDaPessoa(ctx context.Context, tenant, usuario pgt
 	return escolher(livres, m.fuso), nil
 }
 
-func (m *Modulo) intervalo(de, ate *time.Time) (time.Time, time.Time, error) {
-	agora := m.agora()
+// Intervalo é o período que HorariosLivres olha de verdade: de e ate não passam dos limites dela.
+func Intervalo(agora time.Time, de, ate *time.Time) (time.Time, time.Time, error) {
 	d, a := agora.Add(antecedencia), agora.Add(horizonte)
 	if de != nil && de.After(d) {
 		d = *de
@@ -134,14 +136,14 @@ func escolher(livres []Horario, fuso *time.Location) []Horario {
 	usado := map[time.Time]bool{}
 	for _, h := range livres {
 		dia := h.Inicio.In(fuso).Format(time.DateOnly)
-		if len(saida) < maxHorarios && !vistos[dia] {
+		if len(saida) < MaxHorarios && !vistos[dia] {
 			vistos[dia] = true
 			usado[h.Inicio] = true
 			saida = append(saida, h)
 		}
 	}
 	for _, h := range livres {
-		if len(saida) < maxHorarios && !usado[h.Inicio] {
+		if len(saida) < MaxHorarios && !usado[h.Inicio] {
 			saida = append(saida, h)
 		}
 	}

@@ -87,8 +87,31 @@ func TestComercial_LeituraSoDoTenant(t *testing.T) {
 		t.Errorf("leads da etapa = %+v", res)
 	}
 	_, res = perguntar(t, pool, a, VerLead.Nome, `{"nome":"Bruno"}`)
-	if res.Erro || res.Conteudo != "[]" {
-		t.Errorf("A vê lead do B: %+v", res)
+	if res.Erro || !strings.Contains(res.Conteudo, `"leads":[],"onde":"só leads em aberto`) {
+		t.Errorf("A vê lead do B, ou não diz onde procurou: %+v", res)
+	}
+}
+
+// Etapa com mais de 200 leads: a lista diz que cortou e em que ordem veio. ver_lead acha o nome sem o acento.
+func TestComercial_ListaCortadaENomeSemAcento(t *testing.T) {
+	pool := testebanco.Pool(t)
+	a := escritorio(t, pool)
+	novoLead(t, pool, a, "João Araújo", "5511999990001")
+	_, res := perguntar(t, pool, a, ListarLeadsDaEtapa.Nome, `{"etapa":"lead_novo"}`)
+	if !strings.Contains(res.Conteudo, `"ordem":"quem entrou`) || !strings.Contains(res.Conteudo, `"temMais":false,"total":1`) {
+		t.Errorf("lista inteira = %s", res.Conteudo)
+	}
+	if _, err := pool.Exec(t.Context(), `WITH c AS (INSERT INTO contatos (tenant_id, canal, id_externo, nome)
+			SELECT $1, 'whatsapp', 'x' || n, 'Lead ' || n FROM generate_series(1, 200) n RETURNING id)
+		INSERT INTO contatos_funil (tenant_id, contato_id, triagem, etapa_id, etapa_desde)
+		SELECT $1, c.id, 'lead', e.id, now() FROM c, etapas_funil e WHERE e.tenant_id = $1 AND e.chave = 'lead_novo'`, a.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	if _, res = perguntar(t, pool, a, ListarLeadsDaEtapa.Nome, `{"etapa":"lead_novo"}`); !strings.Contains(res.Conteudo, `"temMais":true,"total":201`) {
+		t.Errorf("lista cortada = %.300s", res.Conteudo)
+	}
+	if _, res = perguntar(t, pool, a, VerLead.Nome, `{"nome":"joao araujo"}`); !strings.Contains(res.Conteudo, "João Araújo") {
+		t.Errorf("ver_lead sem acento = %s", res.Conteudo)
 	}
 }
 

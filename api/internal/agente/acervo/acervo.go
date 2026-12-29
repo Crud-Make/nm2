@@ -267,14 +267,14 @@ func (a *Agente) chamarDrive(ctx context.Context, c ia.Chamada, p equipe.Pedido)
 	t := p.Quem.TenantID
 	if c.Nome == EstadoDrive.Nome {
 		s, err := a.drive.VerSituacao(ctx, t)
-		return equipe.Devolver(ctx, c.Nome, t, s, err, "Não consegui ler o estado do Drive agora; diga isso à pessoa."), err == nil
+		return equipe.Devolver(ctx, c.Nome, t, situacaoLida(s), err, "Não consegui ler o estado do Drive agora; diga isso à pessoa."), err == nil
 	}
 	var e struct{ Nome string }
 	if json.Unmarshal(c.Entrada, &e) != nil || utf8.RuneCountInString(e.Nome) > 200 {
 		return equipe.Recusar(ctx, c.Nome, t, "Informe o nome, até 200 caracteres."), false
 	}
 	fs, err := a.drive.ProcurarArquivos(ctx, t, e.Nome)
-	return equipe.Devolver(ctx, c.Nome, t, fs, err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
+	return equipe.Devolver(ctx, c.Nome, t, arquivosLidos(fs), err, "Não consegui listar o Drive agora; diga isso à pessoa."), err == nil
 }
 
 // chamarDoDrive roda as ferramentas do Drive ligadas; tratada diz se a chamada era de uma delas.

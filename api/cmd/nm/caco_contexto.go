@@ -73,7 +73,7 @@ func contextoDoCaco(abrir email.Abrir, pool *pgxpool.Pool, ag *agenda.Modulo) fu
 			if err != nil {
 				return nil, err
 			}
-			es, err := cx.Buscar(ctx, fmt.Sprintf("is:unread in:inbox after:%d", desde.Unix()), cacoproativo.MaxPorSecao)
+			es, _, err := cx.Buscar(ctx, fmt.Sprintf("is:unread in:inbox after:%d", desde.Unix()), cacoproativo.MaxPorSecao)
 			r := make([]string, len(es))
 			for i, e := range es {
 				r[i] = fmt.Sprintf("de %s: %s (e-mail %s)", e.Remetente, e.Assunto, e.ID)
