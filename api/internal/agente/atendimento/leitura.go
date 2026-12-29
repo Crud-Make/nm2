@@ -31,7 +31,8 @@ func (v *vez) buscarContato(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	for i, c := range as {
 		itens[i] = map[string]any{"nome": c.Nome, "canal": c.Canal, "link": "/contatos"}
 	}
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"contatos": itens}, err, "Não consegui buscar os contatos agora.")
+	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"contatos": itens, "temMais": len(as) == contato.MaxAchados}, err,
+		"Não consegui buscar os contatos agora.")
 }
 
 func (v *vez) listarConversas(ctx context.Context, ch ia.Chamada) ia.Resultado {
@@ -45,7 +46,8 @@ func (v *vez) listarConversas(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	pg, err := conversa.ListarConversas(ctx, v.a.pool, t, conversa.Filtro{Aba: e.Aba, Busca: e.Busca,
 		SoNaoLidas: e.SoNaoLidas, UsuarioID: v.p.Quem.UsuarioID, Limite: 20})
-	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"conversas": resumos(pg.Conversas)}, err, "Não consegui ler as conversas agora.")
+	return equipe.Devolver(ctx, ch.Nome, t, map[string]any{"conversas": resumos(pg.Conversas), "temMais": pg.Proximo != "",
+		"onde": "só conversas não arquivadas"}, err, "Não consegui ler as conversas agora.")
 }
 
 func resumos(rs []conversa.Resumo) []map[string]any {
@@ -81,7 +83,7 @@ func (v *vez) verConversa(ctx context.Context, ch ia.Chamada) ia.Resultado {
 	}
 	return equipe.DevolverConteudo(ctx, ch.Nome, t, "conversa "+id.String(), map[string]any{"conversa": resumos([]conversa.Resumo{c})[0],
 		"janelaAberta": c.JanelaAbertaAte.After(time.Now()), "resumo": res.Resumo, "compromissos": res.Compromissos,
-		"ultimasMensagens": ultimas}, err, naoAchou)
+		"ultimasMensagens": ultimas, "temMais": ms.Anterior != ""}, err, naoAchou)
 }
 
 func (v *vez) listarAutomacoes(ctx context.Context) ia.Resultado {

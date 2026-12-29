@@ -19,8 +19,8 @@ import (
 // caixaFalsa é o Gmail do escritório com um e-mail não lido.
 type caixaFalsa struct{ email.Caixa }
 
-func (caixaFalsa) Buscar(context.Context, string, int) ([]gmail.Resumo, error) {
-	return []gmail.Resumo{{ID: "m1", Remetente: "Banco", Assunto: "Fatura do escritório"}}, nil
+func (caixaFalsa) Buscar(context.Context, string, int) ([]gmail.Resumo, bool, error) {
+	return []gmail.Resumo{{ID: "m1", Remetente: "Banco", Assunto: "Fatura do escritório"}}, false, nil
 }
 
 // A situação do escritório (voz e rodada do Caco) só cita a atrasada de espaço privado para quem a vê; a rodada, que

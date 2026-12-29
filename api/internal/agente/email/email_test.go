@@ -16,9 +16,9 @@ import (
 
 type caixaFalsa struct{ consulta string }
 
-func (c *caixaFalsa) Buscar(_ context.Context, q string, _ int) ([]gmail.Resumo, error) {
+func (c *caixaFalsa) Buscar(_ context.Context, q string, _ int) ([]gmail.Resumo, bool, error) {
 	c.consulta = q
-	return []gmail.Resumo{{ID: "1", Assunto: "Intimação"}}, nil
+	return []gmail.Resumo{{ID: "1", Assunto: "Intimação"}}, true, nil
 }
 
 func (c *caixaFalsa) Mensagem(context.Context, string) (microsoft.Email, error) {
@@ -36,7 +36,7 @@ func TestSemGmail(t *testing.T) {
 func TestFerramentas(t *testing.T) {
 	cx := &caixaFalsa{}
 	r := chamar(context.Background(), cx, pgtype.UUID{}, ia.Chamada{Nome: ListarEmails.Nome, Entrada: []byte(`{"consulta":"is:unread"}`)})
-	if r.Erro || cx.consulta != "is:unread" || !strings.Contains(r.Conteudo, "Intimação") {
+	if r.Erro || cx.consulta != "is:unread" || !strings.Contains(r.Conteudo, "Intimação") || !strings.Contains(r.Conteudo, `"temMais":true`) {
 		t.Fatalf("listar: %+v", r)
 	}
 	r = chamar(context.Background(), cx, pgtype.UUID{}, ia.Chamada{Nome: LerEmail.Nome, Entrada: []byte(`{"id":"1"}`)})

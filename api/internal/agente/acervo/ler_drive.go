@@ -41,6 +41,18 @@ type LeitorDrive interface {
 	AuditarPermitida(ctx context.Context, tenant pgtype.UUID, pasta string) (drive.Auditoria, error)
 }
 
+// situacaoLida é o que o modelo lê de estado_drive: indexado é só o que a busca já acha, e o que falta vem contado.
+func situacaoLida(s drive.Situacao) map[string]any {
+	return map[string]any{"conectada": s.Conectada, "endereco": s.Endereco, "arquivos": s.Arquivos, "indexadosNaBase": s.Prontos,
+		"faltamOuFalharam": s.Arquivos - s.Prontos, "ultimoSincronizado": s.UltimoTratado, "erro": s.Erro}
+}
+
+// arquivosLidos é o que o modelo lê de buscar_arquivos_drive: não achar aqui não prova que o arquivo não está no Drive.
+func arquivosLidos(fs []drive.ArquivoDrive) map[string]any {
+	return map[string]any{"arquivos": fs, "temMais": len(fs) == drive.MaxArquivos,
+		"onde": "só arquivos já importados para a base que quem perguntou pode ver"}
+}
+
 // foraDasPastas completa a frase da recusa de arquivo ou pasta fora das pastas permitidas (spec 089, item 4).
 const foraDasPastas = " está fora das pastas do Drive liberadas para o Caco; a administração pode liberar a pasta em Conexões."
 
