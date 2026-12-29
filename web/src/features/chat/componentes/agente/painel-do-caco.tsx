@@ -103,6 +103,13 @@ function Grupo({ titulo, itens }: { titulo: string; itens: CacoMemoria[] }) {
   );
 }
 
+// um dono só (spec 108): cliente, pessoa ou, sem nenhum dos dois, o escritório
+function donoDaMemoria(m: CacoMemoria) {
+  if (m.clienteId !== undefined)
+    return "clienteNome" in m && typeof m.clienteNome === "string" ? `Cliente: ${m.clienteNome}` : "Cliente";
+  return m.usuarioId === undefined ? "Escritório" : (m.usuarioNome ?? "Pessoa");
+}
+
 function OQueLembra() {
   const q = useMemoriasDoCaco();
   if (q.isPending)
@@ -115,16 +122,17 @@ function OQueLembra() {
     return <EstadoErro mensagem="Não foi possível ler as memórias." aoTentar={() => void q.refetch()} />;
   if (q.data.length === 0)
     return <EstadoVazio titulo="O Caco ainda não guardou nada. Ele aprende pelas conversas." />;
-  // agrupa por pessoa; sem usuarioId é do escritório
-  const porPessoa = new Map<string, CacoMemoria[]>();
+  const porDono = new Map<string, { titulo: string; itens: CacoMemoria[] }>();
   for (const m of q.data) {
-    const nome = m.usuarioId === undefined ? "Escritório" : (m.usuarioNome ?? "Pessoa");
-    porPessoa.set(nome, [...(porPessoa.get(nome) ?? []), m]);
+    const chave = m.clienteId ?? m.usuarioId ?? "";
+    const grupo = porDono.get(chave) ?? { titulo: donoDaMemoria(m), itens: [] };
+    grupo.itens.push(m);
+    porDono.set(chave, grupo);
   }
   return (
     <>
-      {[...porPessoa].map(([nome, itens]) => (
-        <Grupo key={nome} titulo={nome} itens={itens} />
+      {[...porDono].map(([chave, g]) => (
+        <Grupo key={chave} titulo={g.titulo} itens={g.itens} />
       ))}
     </>
   );
