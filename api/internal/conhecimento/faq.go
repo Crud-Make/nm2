@@ -9,10 +9,12 @@ import (
 // marcadorFAQ casa "## Pergunta:", "## P:", "## Resposta:" e "## R:" no começo da linha (spec 022, cenário 1).
 var marcadorFAQ = regexp.MustCompile(`(?mi)^##[ \t]*(pergunta|p|resposta|r)[ \t]*:[ \t]*`)
 
-// dividirFAQ faz de cada resposta um trecho com a pergunta; só a resposta longa é dividida, cada parte com a pergunta.
-// Sem nenhum par completo, devolve vazio (vira 422).
-func dividirFAQ(texto string) []string {
-	var trechos []string
+// parDaFAQ é uma pergunta com a resposta dela, sem os marcadores.
+type parDaFAQ struct{ pergunta, resposta string }
+
+// paresDaFAQ lê os pares completos do texto, na ordem.
+func paresDaFAQ(texto string) []parDaFAQ {
+	var pares []parDaFAQ
 	pergunta := ""
 	marcas := marcadorFAQ.FindAllStringSubmatchIndex(texto, -1)
 	for i, m := range marcas {
@@ -28,8 +30,18 @@ func dividirFAQ(texto string) []string {
 		if pergunta == "" || corpo == "" {
 			continue
 		}
-		trechos = append(trechos, par(pergunta, corpo)...)
+		pares = append(pares, parDaFAQ{pergunta, corpo})
 		pergunta = ""
+	}
+	return pares
+}
+
+// dividirFAQ faz de cada resposta um trecho com a pergunta; só a resposta longa é dividida, cada parte com a pergunta.
+// Sem nenhum par completo, devolve vazio (vira 422).
+func dividirFAQ(texto string) []string {
+	var trechos []string
+	for _, p := range paresDaFAQ(texto) {
+		trechos = append(trechos, par(p.pergunta, p.resposta)...)
 	}
 	return trechos
 }

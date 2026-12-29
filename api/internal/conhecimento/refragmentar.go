@@ -2,6 +2,7 @@ package conhecimento
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -48,7 +49,7 @@ func (w *Refragmentador) Work(ctx context.Context, _ *river.Job[RefragmentarArgs
 	if n > 0 {
 		slog.InfoContext(ctx, "conhecimento.refragmentar", "fontes", n)
 	}
-	return err
+	return errors.Join(err, w.servico.VencerEnsinamentos(ctx)) // de carona: o vencido sai em até 10 minutos (spec 112, item 6)
 }
 
 // Refragmentar põe na fila até limite fontes prontas com fragmentador anterior; devolve quantas.

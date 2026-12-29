@@ -71,13 +71,15 @@ const (
 	PainelMencao Tipo = "painel_mencao"
 	// AvisoCaco: o resumo do dia que o Caco manda a cada responsável; RefID = id do usuário, um aberto por pessoa.
 	AvisoCaco Tipo = "aviso_caco"
+	// ConhecimentoVencido: passou a data de algo ensinado ao Caco (spec 112); RefID = id em conhecimentos_propostos.
+	ConhecimentoVencido Tipo = "conhecimento_vencido"
 )
 
 var tipos = []Tipo{ConversaAguardando, MensagemPresa, ConexaoCaiu, AgendaDesconectada, TemplateReprovado, AgenteFalhou,
 	AgenteLimite, WebhookPausado, AutomacaoFalhando, MinutaFalhou, MinutaPronta, RoteiroPronto, OcrIndisponivel,
 	ConhecimentoSemChave, PrazoVencendo, ProcessoParado, MovimentacaoAConferir, FalarComCliente, LigarProcesso,
 	AvisoSemTemplate, ConsultaEquipe, PropostaDoAgente, TarefaFatal, TarefaParada, TarefaMencao,
-	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou, PainelMencao, AvisoCaco}
+	TarefaComentarioAtribuido, ImportacaoFalhou, SprintFechou, PainelMencao, AvisoCaco, ConhecimentoVencido}
 
 func (t Tipo) valido() bool { return slices.Contains(tipos, t) }
 

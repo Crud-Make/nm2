@@ -103,6 +103,12 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		sessao.Problema(w, http.StatusNotFound, "nao encontrado")
 	case errors.Is(err, errNomeRepetido):
 		sessao.Problema(w, http.StatusConflict, "Ja existe um material com esse nome")
+	case errors.Is(err, errJaDecidida):
+		sessao.Problema(w, http.StatusConflict, "Esta proposta já foi decidida")
+	case errors.Is(err, errSubstituidoFoi):
+		sessao.Problema(w, http.StatusConflict, "O que seria substituído já não vale; abra a proposta de novo")
+	case errors.Is(err, errCitaCaso):
+		recusar(w, "O texto cita cliente, processo ou tarefa restrita. Tire isso para valer para todo o escritório.")
 	case errors.Is(err, errArquivada):
 		sessao.Problema(w, http.StatusConflict, "Material arquivado")
 	case errors.Is(err, errImportada):
