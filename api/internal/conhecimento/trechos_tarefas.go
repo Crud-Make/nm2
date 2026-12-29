@@ -9,8 +9,10 @@ import (
 // fragmentadorAtual entra na versão: com o mesmo hash, a fonte dividida por um fragmentador anterior volta a indexar
 // (spec 091, item 9). 1 = só parágrafos; 2 = por tarefa do ClickUp e credenciais mascaradas; 3 = limites de subtarefa
 // corrigidos (subtarefa com o ID rotulado abaixo do título não fica mais dentro da tarefa anterior); 4 = arquivo com o
-// marcador registro-clickup cortado pelo marcador (spec 091, 3ª rodada).
-const fragmentadorAtual = 4
+// marcador registro-clickup cortado pelo marcador (spec 091, 3ª rodada); 5 = tabela com nome, valor, título e cabeçalho
+// juntos (spec 105). A versão lida em parte grava o número negativo: a refeita automática não insiste nela, mas o
+// Reindexar (rota reindexar) lê de novo.
+const fragmentadorAtual = 5
 
 // Detector de tarefa do Markdown do ClickUp (spec 091, item 3): início de tarefa é um título (# a ####) cujo texto, ou
 // uma das linhas curtas logo abaixo, traz o ID da tarefa. O ID tem de 7 a 12 letras minúsculas e dígitos, com ao menos
@@ -180,7 +182,7 @@ func dividirPorTarefa(texto string, maximo int) []string {
 }
 
 // fragmentar divide o texto já mascarado: pelo marcador registro-clickup quando houver; senão por tarefa do Markdown
-// do ClickUp (fragmentador 3); senão por parágrafos.
+// do ClickUp (fragmentador 3); senão por parágrafos, com a tabela grande cortada entre linhas (fragmentador 5).
 func fragmentar(texto string) []string {
 	if t := dividirPorMarcador(texto, trechoMaximo); t != nil {
 		return t
@@ -188,5 +190,5 @@ func fragmentar(texto string) []string {
 	if t := dividirPorTarefa(texto, trechoMaximo); t != nil {
 		return t
 	}
-	return dividirDocumento(texto, trechoMaximo)
+	return dividirComTabelas(texto, trechoMaximo)
 }

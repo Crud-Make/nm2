@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"os/exec"
 	"slices"
@@ -151,15 +152,32 @@ func numeroSlide(nome string) int {
 	return n
 }
 
-// lerOffice junta o texto de dentro das tags XML das partes, um parágrafo por elemento.
+// lerOffice junta o texto de dentro das tags XML das partes, um parágrafo por elemento; a planilha sai linha a linha
+// (lerFolha).
 func lerOffice(c *io.SectionReader) (string, error) {
 	var b strings.Builder
-	for _, f := range partesOffice(c) {
+	partes := partesOffice(c)
+	textos, err := textosDaPlanilha(partes)
+	if err != nil {
+		return "", err
+	}
+	for _, f := range partes {
+		if f.Name == "xl/sharedStrings.xml" {
+			continue // já está nas células
+		}
 		r, err := f.Open()
 		if err != nil {
 			return "", fmt.Errorf("abrir %s: %w", f.Name, err)
 		}
 		d := xml.NewDecoder(r)
+		if strings.HasPrefix(f.Name, "xl/") {
+			err = lerFolha(d, textos, &b)
+			_ = r.Close()
+			if err != nil {
+				return "", err
+			}
+			continue
+		}
 		for {
 			t, err := d.Token()
 			if err != nil {
@@ -170,6 +188,13 @@ func lerOffice(c *io.SectionReader) (string, error) {
 				return "", errTextoGrande
 			}
 			switch v := t.(type) {
+			case xml.StartElement:
+				if v.Name.Local == "spreadsheet" { // planilha do OpenDocument
+					if err := lerFolha(d, nil, &b); err != nil {
+						_ = r.Close()
+						return "", err
+					}
+				}
 			case xml.CharData:
 				b.Write(v)
 			case xml.EndElement:
@@ -246,14 +271,31 @@ func noDisco(c *io.SectionReader) string {
 	return ""
 }
 
-// lerPDF roda o pdftotext do poppler (já na imagem da API e no CI, como no MinutoNM); pela entrada padrão, o poppler
-// guardaria o arquivo inteiro na memória dele, então o que está no disco vai pelo caminho.
+// lerPDF lê o texto e, nas páginas com tabela, troca pela leitura -layout, que mantém o nome e o valor na mesma linha.
 func lerPDF(ctx context.Context, c *io.SectionReader, prazo time.Duration) (string, error) {
+	texto, err := pdftotext(ctx, c, prazo)
+	if err != nil || strings.TrimSpace(texto) == "" {
+		return texto, err
+	}
+	layout, err := pdftotext(ctx, c, prazo, "-layout")
+	if err != nil && ctx.Err() != nil {
+		return "", err
+	}
+	if err != nil { // o texto já saiu: a falha da segunda leitura não perde o arquivo
+		slog.WarnContext(ctx, "conhecimento.pdf_layout", "erro", err)
+		return texto, nil
+	}
+	return comTabelas(texto, layout), nil
+}
+
+// pdftotext roda o programa do poppler (já na imagem da API e no CI, como no MinutoNM); pela entrada padrão, o poppler
+// guardaria o arquivo inteiro na memória dele, então o que está no disco vai pelo caminho.
+func pdftotext(ctx context.Context, c *io.SectionReader, prazo time.Duration, opcoes ...string) (string, error) {
 	ctx, cancelar := context.WithTimeout(ctx, prazo)
 	defer cancelar()
 	var saida saidaLimitada
 	entrada := cmp.Or(noDisco(c), "-")
-	cmd := exec.CommandContext(ctx, "pdftotext", "-enc", "UTF-8", entrada, "-") //nolint:gosec // caminho do nosso disco
+	cmd := exec.CommandContext(ctx, "pdftotext", append(opcoes, "-enc", "UTF-8", entrada, "-")...) //nolint:gosec // caminho do nosso disco
 	cmd.Stdout = &saida
 	if entrada == "-" {
 		cmd.Stdin = io.NewSectionReader(c, 0, c.Size())

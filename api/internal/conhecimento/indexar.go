@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -32,15 +33,25 @@ func (s *Servico) Indexar(ctx context.Context, tenant, id pgtype.UUID) error {
 	if f.Estado == estadoArquivada {
 		return nil
 	}
-	if f.HashAtivo.String == f.HashConteudo && f.ModeloAtivo.String == embedding.Modelo && f.FragmentadorAtivo == fragmentadorAtual {
+	if jaIndexada(f) && f.FragmentadorAtivo == fragmentadorAtual {
 		return s.marcarConteudo(ctx, f, estadoPronta, "")
 	}
 	trechos, estado, motivo, err := s.trechosDe(ctx, f)
+	if errors.Is(err, errJaLidaPorIA) {
+		return s.confirmar(ctx, f, "")
+	}
 	if err != nil {
 		return err
 	}
 	if estado != "" {
 		return s.marcarConteudo(ctx, f, estado, motivo)
+	}
+	iguais, err := s.mesmosTrechos(ctx, f, trechos)
+	if err != nil {
+		return err
+	}
+	if iguais {
+		return s.confirmar(ctx, f, motivo)
 	}
 	vetores, tokens, err := s.embedar(ctx, trechos)
 	s.gastarEmbedding(ctx, tenant, tokens)
@@ -50,12 +61,57 @@ func (s *Servico) Indexar(ctx context.Context, tenant, id pgtype.UUID) error {
 	if err != nil {
 		return err
 	}
-	return s.ativar(ctx, f, trechos, vetores, tokens)
+	return s.ativar(ctx, f, trechos, vetores, tokens, motivo)
 }
 
-// trechosDe extrai e divide; arquivo sem texto ou recusado devolve o estado final em vez de erro.
+// jaIndexada diz se a versão ativa é deste conteúdo e deste modelo: só o corte pode ter mudado.
+func jaIndexada(f db.LerFonteRow) bool {
+	return f.HashAtivo.String == f.HashConteudo && f.ModeloAtivo.String == embedding.Modelo
+}
+
+// errJaLidaPorIA é a foto, o áudio ou o PDF digitalizado que a versão ativa já tem: o corte novo não paga outra leitura.
+// shortcut: a tabela dentro deles segue com o corte antigo; quem quiser o novo envia o arquivo de novo.
+var errJaLidaPorIA = errors.New("conhecimento: o texto já veio da ia")
+
+// fragmentadorDa é o número que a versão grava; negativo quando a fonte foi lida em parte (há motivo).
+func fragmentadorDa(motivo string) int16 {
+	if motivo != "" {
+		return -fragmentadorAtual
+	}
+	return fragmentadorAtual
+}
+
+// mesmosTrechos compara o corte novo com os trechos ativos, para não embedar de novo o que não mudou.
+func (s *Servico) mesmosTrechos(ctx context.Context, f db.LerFonteRow, trechos []string) (bool, error) {
+	if !jaIndexada(f) || int(f.Trechos) != len(trechos) {
+		return false, nil
+	}
+	ativos, err := s.trechosAtivos(ctx, f.TenantID, f.ID)
+	if err != nil {
+		return false, err
+	}
+	return slices.EqualFunc(ativos, trechos, func(a trechoGravado, t string) bool {
+		return a.conteudo == t && a.tarefa == tarefaDoTrecho(t)
+	}), nil
+}
+
+// confirmar deixa a versão ativa no ar como a do fragmentador atual, sem versão nova nem embedding.
+func (s *Servico) confirmar(ctx context.Context, f db.LerFonteRow, motivo string) error {
+	n, err := db.New(s.pool).ConfirmarVersao(ctx, db.ConfirmarVersaoParams{TenantID: f.TenantID, FonteID: f.ID, VersaoID: f.VersaoAtivaID,
+		HashConteudo: f.HashConteudo, Motivo: motivo, Fragmentador: fragmentadorDa(motivo)})
+	if err != nil {
+		return fmt.Errorf("confirmar versão: %w", err)
+	}
+	if n == 0 {
+		return errAtivacaoPerdeu
+	}
+	return nil
+}
+
+// trechosDe extrai e divide; arquivo sem texto ou recusado devolve o estado final em vez de erro. Trechos com motivo são
+// a fonte lida em parte.
 func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, string, string, error) {
-	texto := f.Texto
+	texto, parcial := f.Texto, ""
 	if f.NomeArquivo.Valid {
 		arq, c, err := s.arquivos.abrir(f.TenantID.String(), f.ID.String())
 		if err != nil {
@@ -64,10 +120,18 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 		defer arq.Close() //nolint:errcheck // só leitura
 		cabeca := cabecaDe(c)
 		if tipo, mime := mimeDaMidia(cabeca); tipo != "" {
+			if jaIndexada(f) {
+				return nil, "", "", errJaLidaPorIA
+			}
 			texto, err = s.textoDaMidia(ctx, f.TenantID, tipo, mime, f.NomeArquivo.String, c)
 		} else {
 			texto, err = extrairTexto(ctx, c, s.prazoPDF)
-			if errors.Is(err, errSemTexto) && !errors.Is(err, errTextoGrande) && bytes.HasPrefix(cabeca, []byte("%PDF-")) && s.midia != nil {
+			switch pdf := bytes.HasPrefix(cabeca, []byte("%PDF-")); {
+			case pdf && err == nil:
+				texto, parcial, err = s.completarPaginas(ctx, f, c, texto)
+			case pdf && errors.Is(err, errSemTexto) && !errors.Is(err, errTextoGrande) && jaIndexada(f):
+				return nil, "", "", errJaLidaPorIA
+			case pdf && errors.Is(err, errSemTexto) && !errors.Is(err, errTextoGrande) && s.midia != nil:
 				texto, err = s.lerPDFEscaneado(ctx, f.TenantID, c)
 			}
 		}
@@ -96,7 +160,7 @@ func (s *Servico) trechosDe(ctx context.Context, f db.LerFonteRow) ([]string, st
 	if len(trechos) == 0 {
 		return nil, estadoSemTexto, "O material não tem texto para indexar.", nil
 	}
-	return trechos, "", "", nil
+	return trechos, "", parcial, nil
 }
 
 // embedar chama o provedor em lotes, fora de qualquer transação.
@@ -126,11 +190,11 @@ func traduzir(err error) error {
 }
 
 // ativar grava versão e trechos e troca a ativa numa transação; se outra ativação venceu, desfaz sem erro.
-func (s *Servico) ativar(ctx context.Context, f db.LerFonteRow, trechos []string, vetores [][]float32, tokens int) error {
+func (s *Servico) ativar(ctx context.Context, f db.LerFonteRow, trechos []string, vetores [][]float32, tokens int, motivo string) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		q := db.New(tx)
 		v, err := q.AbrirVersao(ctx, db.AbrirVersaoParams{TenantID: f.TenantID, FonteID: f.ID, ModeloEmbedding: embedding.Modelo,
-			HashConteudo: f.HashConteudo, Fragmentador: fragmentadorAtual})
+			HashConteudo: f.HashConteudo, Fragmentador: fragmentadorDa(motivo)})
 		if err != nil {
 			return fmt.Errorf("abrir versão: %w", err)
 		}
@@ -143,7 +207,7 @@ func (s *Servico) ativar(ctx context.Context, f db.LerFonteRow, trechos []string
 			return fmt.Errorf("gravar trechos (%d de %d): %w", n, len(trechos), err)
 		}
 		n, err := q.AtivarVersao(ctx, db.AtivarVersaoParams{TenantID: f.TenantID, FonteID: f.ID, VersaoID: v.ID, AnteriorID: f.VersaoAtivaID,
-			Trechos: int32(len(trechos)), Tokens: int32(tokens)}) //nolint:gosec // trechos e tokens de um material de até 200 MB
+			Motivo: motivo, Trechos: int32(len(trechos)), Tokens: int32(tokens)}) //nolint:gosec // trechos e tokens de um material de até 200 MB
 		if err != nil {
 			return fmt.Errorf("ativar versão: %w", err)
 		}

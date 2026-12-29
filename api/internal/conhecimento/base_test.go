@@ -215,7 +215,7 @@ func TestIndexar_EdicaoNoMeioNaoAtivaTextoVelho(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := b.s.ativar(t.Context(), lida, trechos, vetores, 0); !errors.Is(err, errAtivacaoPerdeu) {
+	if err := b.s.ativar(t.Context(), lida, trechos, vetores, 0, ""); !errors.Is(err, errAtivacaoPerdeu) {
 		t.Fatalf("ativou o texto velho: %v", err)
 	}
 	if e := b.estado(t, b.a, id); e != estadoIndexando {
