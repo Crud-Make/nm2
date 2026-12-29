@@ -198,7 +198,7 @@ func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(compl
 // juntarMaterial acha o cliente de que se fala e traz a base do escritório e a internet, que correm juntas.
 func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context, db.PedidosAgenteInterno, string, []string) string) {
 	// de que cliente é a memória que entra (spec 108)
-	a.pedido.ClienteID = a.anotarCliente(ctx, a.pedido, a.cliente, a.conversa, a.escolha.completa)
+	a.pedido.ClienteID = anotarCliente(ctx, a.pool, a.pedido, a.cliente, a.conversa, a.escolha.completa)
 	esperarInternet := a.pesquisarInternet(ctx, a.pedido, a.dominio, a.escolha, a.conversa)
 	a.material = base(ctx, a.pedido, a.dominio, a.escolha.buscas)
 	a.internet = esperarInternet().comLinksDe(append(textosDe(a.conversa), a.material)...)
@@ -222,7 +222,7 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 		logFalha(ctx, a.pedido, "identidade do escritorio", err)
 		return saida{resultado: resultadoFalhou, texto: textoFalhou, custo: a.custo}
 	}
-	identidade += a.blocoDoContexto(ctx, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
+	identidade += blocoDoContexto(ctx, a.pool, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
 	pe := equipe.Pedido{Quem: a.quem, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco}
 	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)

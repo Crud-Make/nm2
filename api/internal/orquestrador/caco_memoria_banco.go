@@ -9,12 +9,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/ia"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
+
+// Memorias cuida do que o Caco lembra (spec 078): a tela, o job que lê cada resposta e o resumo da ligação por voz.
+type Memorias struct {
+	pool    *pgxpool.Pool
+	modelo  ia.Modelo
+	teto    Teto
+	pessoas Pessoas
+}
+
+// NovasMemorias recebe do main o pool, o modelo da plataforma, o teto e as portas do usuario.
+func NovasMemorias(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, pessoas Pessoas) *Memorias {
+	return &Memorias{pool: pool, modelo: modelo, teto: teto, pessoas: pessoas}
+}
 
 // CacoMemoria é o schema CacoMemoria do contrato.
 type CacoMemoria struct {
@@ -42,8 +56,8 @@ func cacoMemoriaDe(m db.CacoMemoria, nome, cliente string) CacoMemoria {
 }
 
 // blocoDoContexto é o que o Caco lembra para esta pergunta, pronto para o prompt; falha de leitura não derruba a resposta.
-func (n *Interno) blocoDoContexto(ctx context.Context, p db.PedidosAgenteInterno, quem sessao.Identidade, conversa []ia.Mensagem) string {
-	ms, err := memoriasDoContexto(ctx, n.pool, quem, p.ClienteID, ultimaFala(conversa), memoriasNoContexto)
+func blocoDoContexto(ctx context.Context, b db.DBTX, p db.PedidosAgenteInterno, quem sessao.Identidade, conversa []ia.Mensagem) string {
+	ms, err := memoriasDoContexto(ctx, b, quem, p.ClienteID, ultimaFala(conversa), memoriasNoContexto)
 	if err != nil {
 		logFalha(ctx, p, "memorias", err)
 		return ""
@@ -53,7 +67,7 @@ func (n *Interno) blocoDoContexto(ctx context.Context, p db.PedidosAgenteInterno
 
 // aplicarMemoria grava uma operação do modelo já conferida: lembrar cria, atualizar cria a que substitui a antiga, esquecer
 // marca esquecida.
-func (n *Interno) aplicarMemoria(ctx context.Context, tenant, usuario, origem pgtype.UUID, o operacaoDeMemoria) error {
+func (n *Memorias) aplicarMemoria(ctx context.Context, tenant, usuario, origem pgtype.UUID, o operacaoDeMemoria) error {
 	q := db.New(n.pool)
 	var id pgtype.UUID
 	if o.Acao != "lembrar" && id.Scan(o.ID) != nil {
@@ -84,7 +98,7 @@ func (n *Interno) aplicarMemoria(ctx context.Context, tenant, usuario, origem pg
 }
 
 // ListarMemorias é a tela "O que o Caco lembra": as da pessoa, as do escritório ou todas, com as dos clientes.
-func (n *Interno) ListarMemorias(ctx context.Context, quem sessao.Identidade, escopo string) ([]CacoMemoria, error) {
+func (n *Memorias) ListarMemorias(ctx context.Context, quem sessao.Identidade, escopo string) ([]CacoMemoria, error) {
 	q := db.New(n.pool)
 	ms, err := soVisiveis(ctx, n.pool, quem, memoriasNaTela, func(pagina, pular int32) ([]db.ListarCacoMemoriasTelaRow, error) {
 		return q.ListarCacoMemoriasTela(ctx, db.ListarCacoMemoriasTelaParams{TenantID: quem.TenantID,
@@ -102,7 +116,7 @@ func (n *Interno) ListarMemorias(ctx context.Context, quem sessao.Identidade, es
 
 // verMemoria lê a própria, a do escritório ou a de cliente, mesmo esquecida; a que cita tarefa privada que a pessoa não vê é
 // ErrNaoEncontrada, igual à alheia.
-func (n *Interno) verMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (db.CacoMemoria, error) {
+func (n *Memorias) verMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) (db.CacoMemoria, error) {
 	m, err := db.New(n.pool).VerCacoMemoria(ctx, db.VerCacoMemoriaParams{TenantID: quem.TenantID, ID: id, UsuarioID: quem.UsuarioID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return m, ErrNaoEncontrada
@@ -122,7 +136,7 @@ func (n *Interno) verMemoria(ctx context.Context, quem sessao.Identidade, id pgt
 
 // EditarMemoria corrige texto e tipo; vazio mantém o que era. De outra pessoa ou esquecida é ErrNaoEncontrada; texto novo
 // que cita tarefa privada não entra na do escritório nem na do cliente (errMemoriaPrivada).
-func (n *Interno) EditarMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, texto, tipo string) (CacoMemoria, error) {
+func (n *Memorias) EditarMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID, texto, tipo string) (CacoMemoria, error) {
 	atual, err := n.verMemoria(ctx, quem, id)
 	if err != nil {
 		return CacoMemoria{}, err
@@ -149,7 +163,7 @@ func (n *Interno) EditarMemoria(ctx context.Context, quem sessao.Identidade, id 
 }
 
 // EsquecerMemoria marca a memória esquecida; repetir não é erro (204), a que a pessoa não vê é ErrNaoEncontrada.
-func (n *Interno) EsquecerMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) error {
+func (n *Memorias) EsquecerMemoria(ctx context.Context, quem sessao.Identidade, id pgtype.UUID) error {
 	m, err := n.verMemoria(ctx, quem, id)
 	if err != nil {
 		return err
