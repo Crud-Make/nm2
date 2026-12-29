@@ -75,9 +75,10 @@ func (o ouvidoComMemoria) explicar(ctx context.Context, quem sessao.Identidade, 
 }
 
 // lancar passa o documento ao agente da controladoria (spec 077, item 4): ele acha ou cria a pasta e registra pendência;
-// o documento vai para a pasta em código mesmo que o modelo não chame a ferramenta. Sem pasta na tela, usa a última
-// pasta usada pelo Caco com essa pessoa. Volta o que o agente diz, ou vazio.
-// Acima do teto do Caco (spec 092) o que gravaria vira cartão, com a referência do anexo já guardado na base.
+// dentro do teto do Caco, o documento vai para a pasta em código mesmo que o modelo não chame a ferramenta. Sem pasta na
+// tela, usa a última pasta usada pelo Caco com essa pessoa. Volta o que o agente diz, ou vazio.
+// Acima do teto (spec 092) o que gravaria vira cartão, com a referência do anexo já guardado na base, e o agente avisa
+// quando o documento ainda não está na pasta.
 func (o ouvidoComMemoria) lancar(ctx context.Context, quem sessao.Identidade, pasta pgtype.UUID, anexo *equipe.Anexo, arquivo *midia.Parcial, explicacao string) (string, chat.Cartao) {
 	if o.pasta == nil {
 		return "", nil

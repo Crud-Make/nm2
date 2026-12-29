@@ -27,7 +27,8 @@ const avisoTravado = "O processamento deste cliente aguarda autorização do Dr.
 
 // Acervo é o que o agente usa para ligar arquivos do acervo à pasta (PR #635); o main liga à camada controladoria.
 type Acervo interface {
-	BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, error)
+	// BuscarAcervo devolve true quando há mais arquivos do que os devolvidos.
+	BuscarAcervo(ctx context.Context, quem sessao.Identidade, cliente pgtype.UUID, q string) ([]FonteAcervo, bool, error)
 	// VincularAcervo liga (desvincular=false) ou solta a fonte da pasta e registra a ação do Caco.
 	VincularAcervo(ctx context.Context, quem sessao.Identidade, cliente, fonte, processo pgtype.UUID, desvincular bool) error
 }

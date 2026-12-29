@@ -3,6 +3,7 @@ package controladoria
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,14 +18,15 @@ import (
 
 type portaFalsa struct {
 	achadas    []Pasta
+	arquivadas []Pasta
 	guardou    []pgtype.UUID
 	pendencias []string
 	vinculou   []pgtype.UUID
 	criadas    int
 }
 
-func (f *portaFalsa) BuscarPasta(context.Context, pgtype.UUID, string) ([]Pasta, error) {
-	return f.achadas, nil
+func (f *portaFalsa) BuscarPasta(context.Context, pgtype.UUID, string) (Achado, error) {
+	return Achado{Pastas: f.achadas, Arquivadas: f.arquivadas}, nil
 }
 func (f *portaFalsa) CriarPasta(context.Context, sessao.Identidade, string, string) (pgtype.UUID, error) {
 	f.criadas++
@@ -87,13 +89,15 @@ func TestLancar_CriaPasta(t *testing.T) {
 	}
 }
 
-// Teto padrão (2): criar_pasta vira proposta com o roteiro até ela e nada é gravado; o documento não vai sozinho.
+// Teto padrão (2): criar_pasta vira proposta com o roteiro até ela e nada é gravado; o documento não vai sozinho, nem na
+// proposta nem no aceite dela, e a resposta diz que ele ficou de fora.
 func TestLancar_TetoPadraoViraProposta(t *testing.T) {
 	p := &portaFalsa{}
 	f := iateste.Novo(iateste.Chamadas(chamada("1", BuscarPasta.Nome, `{"termo":"João"}`), chamada("2", CriarPasta.Nome, `{"nome":"João"}`)), iateste.Texto("ok"))
-	pt := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao}
-	if _, err := New(p, f).Lancar(equipe.ComPortao(t.Context(), pt), equipe.Pedido{Agora: time.Now(), ClienteID: uuid(3)},
-		Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil {
+	pt := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao, Anexo: &equipe.Anexo{FonteID: "f1", Nome: "a.pdf"}}
+	resp, err := New(p, f).Lancar(equipe.ComPortao(t.Context(), pt), equipe.Pedido{Agora: time.Now(), ClienteID: uuid(3)},
+		Documento{Nome: "a.pdf", Dados: []byte("x")})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if p.criadas != 0 || len(p.guardou) != 0 || pt.Proposta == nil || pt.Proposta.Tipo != "controladoria"+equipe.SepNivel+CriarPasta.Nome {
@@ -101,7 +105,34 @@ func TestLancar_TetoPadraoViraProposta(t *testing.T) {
 	}
 	var r equipe.Roteiro
 	if json.Unmarshal(pt.Proposta.Dados, &r) != nil || len(r.Chamadas) != 2 || r.Chamadas[1].Nome != CriarPasta.Nome {
-		t.Errorf("roteiro = %s", pt.Proposta.Dados)
+		t.Fatalf("roteiro = %s", pt.Proposta.Dados)
+	}
+	aceite := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao, Liberada: CriarPasta.Nome, Anexo: r.Anexo,
+		Modelo: &equipe.Roteirizado{Chamadas: r.Chamadas, Texto: "Feito."}}
+	aceita, err := New(p, nil).ResponderEquipe(equipe.ComPortao(t.Context(), aceite), equipe.Pedido{Agora: time.Now(), ClienteID: uuid(3)})
+	if err != nil || p.criadas != 1 || len(p.guardou) != 0 {
+		t.Fatalf("aceite: criadas = %d, guardou = %v, %v", p.criadas, p.guardou, err)
+	}
+	const aviso = `O documento "a.pdf" ainda não está na pasta do cliente: é só pedir para guardar.`
+	if resp.Aviso != aviso || resp.Texto != "ok\n\n"+aviso || aceita.Aviso != aviso || aceita.Texto != "Feito.\n\n"+aviso {
+		t.Errorf("sem dizer que o documento ficou de fora: %q, no aceite %q", resp.Texto, aceita.Texto)
+	}
+}
+
+// Só pasta arquivada: o modelo sabe que ela existe, sem o id, e o documento dela não cai na pasta aberta na tela.
+func TestLancar_PastaArquivadaNaoSeUsa(t *testing.T) {
+	p := &portaFalsa{arquivadas: []Pasta{{Nome: "Maria", CPF: "123"}}}
+	f := iateste.Novo(iateste.Chamadas(chamada("1", BuscarPasta.Nome, `{"termo":"Maria"}`)), iateste.Texto("ok"))
+	ctx := equipe.ComPortao(t.Context(), &equipe.Portao{Teto: equipe.NivelExecutivo})
+	if _, err := New(p, f).Lancar(ctx, equipe.Pedido{Agora: time.Now(), ClienteID: uuid(3)}, Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil {
+		t.Fatal(err)
+	}
+	ms := f.Pedidos()[1].Mensagens
+	if r := ms[len(ms)-1].Resultados[0].Conteudo; !strings.Contains(r, `"arquivadas":[{"nome":"Maria","cpf":"123"}]`) {
+		t.Errorf("resultado = %s", r)
+	}
+	if len(p.guardou) != 0 {
+		t.Errorf("documento da pasta arquivada foi para %v", p.guardou)
 	}
 }
 
@@ -146,8 +177,8 @@ func TestLancar_AnexoNoCartaoEAceiteGuarda(t *testing.T) {
 	anexo := &equipe.Anexo{FonteID: "f1", Nome: "a.pdf"}
 	pt := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao, Anexo: anexo}
 	f := iateste.Novo(iateste.Chamadas(cs...), iateste.Texto("ok"))
-	if _, err := New(p, f).Lancar(equipe.ComPortao(t.Context(), pt), equipe.Pedido{Agora: time.Now()}, Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil {
-		t.Fatal(err)
+	if resp, err := New(p, f).Lancar(equipe.ComPortao(t.Context(), pt), equipe.Pedido{Agora: time.Now()}, Documento{Nome: "a.pdf", Dados: []byte("x")}); err != nil || resp.Aviso != "" {
+		t.Fatalf("aviso com o cartão de guardar = %q, %v", resp.Aviso, err)
 	}
 	var r equipe.Roteiro
 	if len(p.guardou) != 0 || pt.Proposta == nil || json.Unmarshal(pt.Proposta.Dados, &r) != nil || r.Anexo == nil || r.Anexo.FonteID != "f1" {
@@ -155,8 +186,8 @@ func TestLancar_AnexoNoCartaoEAceiteGuarda(t *testing.T) {
 	}
 	aceite := &equipe.Portao{Dominio: "controladoria", Teto: equipe.TetoPadrao, Liberada: GuardarDocumentoNaPasta.Nome,
 		Anexo: r.Anexo, Modelo: &equipe.Roteirizado{Chamadas: r.Chamadas, Texto: "Feito."}}
-	if _, err := New(p, nil).ResponderEquipe(equipe.ComPortao(t.Context(), aceite), equipe.Pedido{Agora: time.Now()}); err != nil {
-		t.Fatal(err)
+	if resp, err := New(p, nil).ResponderEquipe(equipe.ComPortao(t.Context(), aceite), equipe.Pedido{Agora: time.Now()}); err != nil || resp.Aviso != "" {
+		t.Fatalf("aviso com o documento guardado = %q, %v", resp.Aviso, err)
 	}
 	if len(p.guardou) != 1 || p.guardou[0] != uuid(1) {
 		t.Errorf("aceite guardou = %v", p.guardou)
