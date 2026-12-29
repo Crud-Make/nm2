@@ -194,6 +194,40 @@ func TestCaco_ConteudoDelimitadoERegistrado(t *testing.T) {
 	}
 }
 
+// Spec 106, itens 5 e 9: a situação da fonte chega ao Caco no chat e na voz, na pergunta seguinte à marca da direção.
+func TestCaco_SituacaoDaFonteNoChatENaVoz(t *testing.T) {
+	d, tenant, usuario, _ := baseDoCaco(t)
+	quem := sessao.Identidade{TenantID: tenant, UsuarioID: usuario, Papel: sessao.Gestor}
+	voz := cacoproativo.VozAoVivo{Acervo: acervoDaVoz(d, nil).BuscarPorVoz, Leituras: leiturasDaVoz(d)}
+	naVoz := func(nome string, args map[string]any) string {
+		r, err := voz.Executar(t.Context(), quem, nome, args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	conferir := func(frase string) {
+		t.Helper()
+		a := acervoDeQuem{acervo.New(buscaHibrida(d.pool, d.m, nil, nil, semCorrecaoPrivada(d.pool, d.m.base.BuscarComDocumentos)), &modeloEspelho{})}
+		r, err := a.ResponderEquipe(t.Context(), equipe.Pedido{Quem: quem, Mensagens: []ia.Mensagem{{Papel: ia.PapelUsuario, Texto: "honorários"}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for caminho, saida := range map[string][2]string{
+			"chat":          {r.Texto, `"situacao":"` + frase + `"`},
+			"voz":           {naVoz("buscar_acervo", map[string]any{"pergunta": "honorários"}), "[Drive · nome-geral · " + frase + "]"},
+			"ler_documento": {naVoz("ler_documento", map[string]any{"documento": "Drive · nome-geral"}), `"situacao":"` + frase + `"`},
+		} {
+			if !strings.Contains(saida[0], saida[1]) {
+				t.Errorf("%s sem %q: %s", caminho, saida[1], saida[0])
+			}
+		}
+	}
+	conferir("não validada")
+	gravarTeste(t, d.pool, `UPDATE fontes_conhecimento SET situacao = 'oficial', vale_ate = '2026-03-10' WHERE tenant_id = $1 AND nome LIKE '%geral'`, tenant)
+	conferir("histórica, valeu até 10/03/2026")
+}
+
 // O link da tarefa do NM nos trechos segue o espaço privado (055-A1); o trecho segue a fonte.
 func TestLinksDasTarefas_EspacoPrivado(t *testing.T) {
 	pool := testebanco.Pool(t)

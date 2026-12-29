@@ -27,7 +27,7 @@ func (s *Servico) BuscarComDocumentos(ctx context.Context, tenant, cliente pgtyp
 	}
 	acertos, inteiro := s.ampliarReformulada(ctx, b, res, math.MaxInt)
 	s.registrar(ctx, tenant, b.agente, acertos, b.fonteDe)
-	return inteiro, nil
+	return s.comSituacao(ctx, b, inteiro)
 }
 
 // ampliar troca os acertos pelo documento pequeno inteiro enquanto a soma couber em teto caracteres.

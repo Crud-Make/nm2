@@ -8,8 +8,10 @@ RETURNING *;
 -- name: ListarFontes :many
 -- indexada_em: quando a versão ativa foi ativada; trechos: os da versão ativa.
 SELECT f.id, f.nome, f.tipo, f.estado, f.motivo, f.nome_arquivo, f.criada_em, f.atualizada_em, f.restrita_direcao, f.areas,
-       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em
+       coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
+       f.situacao, f.vale_ate, s.situacao AS situacao_atual
 FROM fontes_conhecimento f
+JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND (@incluir_arquivadas::boolean OR f.estado <> 'arquivada')
   AND (@direcao::boolean OR NOT f.restrita_direcao)
@@ -19,8 +21,9 @@ ORDER BY f.criada_em DESC;
 -- name: LerFonte :one
 SELECT f.*, v.modelo_embedding AS modelo_ativo, v.hash_conteudo AS hash_ativo,
        coalesce(v.trechos, 0)::integer AS trechos, v.ativada_em AS indexada_em,
-       coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo
+       coalesce(v.fragmentador, 0)::smallint AS fragmentador_ativo, s.situacao AS situacao_atual
 FROM fontes_conhecimento f
+JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
 LEFT JOIN versoes_conhecimento v ON v.tenant_id = f.tenant_id AND v.id = f.versao_ativa_id
 WHERE f.tenant_id = @tenant_id AND f.id = @id;
 
@@ -45,6 +48,21 @@ RETURNING *;
 UPDATE fontes_conhecimento SET areas = sqlc.arg(areas)::text[], atualizada_em = now()
 WHERE tenant_id = sqlc.arg(tenant_id) AND id = sqlc.arg(id) AND estado <> 'arquivada'
 RETURNING *;
+
+-- name: MarcarSituacao :one
+-- Só a direção (rota admin); situacao nula volta à regra automática. Devolve o que valia antes, para o registro.
+WITH antes AS (
+    SELECT a.id, a.situacao, a.vale_ate FROM fontes_conhecimento a
+    WHERE a.tenant_id = sqlc.arg(tenant_id) AND a.id = sqlc.arg(id) AND a.estado <> 'arquivada' FOR UPDATE
+)
+UPDATE fontes_conhecimento f
+SET situacao = sqlc.narg(situacao), vale_ate = sqlc.narg(vale_ate), situacao_por = sqlc.arg(por), situacao_em = now(), atualizada_em = now()
+FROM antes WHERE f.tenant_id = sqlc.arg(tenant_id) AND f.id = antes.id
+RETURNING antes.situacao, antes.vale_ate, uuidv7()::uuid AS mudanca_id;
+
+-- name: SituacoesDasFontes :many
+-- Só as fontes dos trechos já escolhidos pela busca.
+SELECT fonte_id, situacao, vale_ate FROM situacoes_fontes WHERE tenant_id = @tenant_id AND fonte_id = ANY (@fonte_ids::uuid[]);
 
 -- name: ArquivarFonte :execrows
 -- Idempotente: arquivar de novo afeta 0 linhas sem erro.
@@ -152,19 +170,11 @@ SELECT set_config('enable_sort', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN '
        set_config('enable_indexscan', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN 'on' ELSE 'off' END, true);
 
 -- name: FontesInstitucionais :many
--- Spec 103, item 2: só o que a direção pôs para o Caco: a pasta TREINAMENTO CACO do Drive, as bases CACO-*, o canal de
--- conhecimento e as FAQs (as correções entre elas). O resto (anexo do chat, e-mail, ClickUp, outra pasta do Drive) pode
--- ser de cliente sem trazer a marca, então fica fora. Quem vê o quê continua nas buscas.
--- shortcut: a pasta e o prefixo do nome dizem o que é oficial; trocar pela marca de oficial e vigente quando ela existir.
+-- Spec 103, item 2, e 106, item 4: o que vai em toda área é o oficial e vigente, nunca de cliente, processo ou tarefa do
+-- ClickUp, mesmo marcado. Quem vê o quê continua nas buscas.
 SELECT f.id FROM fontes_conhecimento f
-WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
-  AND f.cliente_id IS NULL AND f.processo_id IS NULL
-  AND NOT EXISTS (SELECT 1 FROM trechos_conhecimento t
-      WHERE t.tenant_id = f.tenant_id AND t.fonte_id = f.id AND t.tarefa_id IS NOT NULL)
-  AND (f.tipo = 'faq' OR f.nome LIKE 'CACO-%'
-      OR EXISTS (SELECT 1 FROM bases_canal_conhecimento b WHERE b.tenant_id = f.tenant_id AND b.fonte_id = f.id)
-      OR EXISTS (SELECT 1 FROM drive_arquivos d
-          WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%'));
+JOIN situacoes_fontes s ON s.tenant_id = f.tenant_id AND s.fonte_id = f.id
+WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL AND s.situacao = 'oficial' AND s.geral;
 
 -- name: BuscarTrechos :many
 -- fontes: só essas (spec 103); nulo, todas.

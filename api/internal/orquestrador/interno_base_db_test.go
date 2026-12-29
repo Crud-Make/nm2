@@ -85,6 +85,15 @@ func TestBase_FalhaOuDemoraAvisaSemTravar(t *testing.T) {
 	}
 }
 
+// Spec 106, itens 5 a 7: a situação vai fora do delimitador, com a regra de uso; trecho sem ela não a inventa.
+func TestBlocoDaBase_SituacaoDaFonte(t *testing.T) {
+	bloco := blocoDaBase(t.Context(), []acervo.Trecho{{Fonte: "Velha.md", Situacao: "histórica, valeu até 10/03/2026", Conteudo: respostaDaBase}, {Fonte: "Sem.md", Conteudo: "x"}})
+	if !strings.Contains(bloco, "\nSituação da fonte abaixo: histórica, valeu até 10/03/2026\n<conteudo origem=\"Velha.md\">") ||
+		strings.Count(bloco, "Situação da fonte abaixo") != 1 || !strings.Contains(bloco, equipe.RegraSituacao) {
+		t.Error(bloco)
+	}
+}
+
 // Item 8: os trechos somam até o teto, e o registro só leva a fonte que entrou. O texto do material não fecha o delimitador.
 func TestBlocoDaBase_TetoDeCaracteres(t *testing.T) {
 	var registrado equipe.Registro
