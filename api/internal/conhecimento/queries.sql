@@ -127,7 +127,23 @@ WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fon
 -- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k.
 SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
 
+-- name: FontesInstitucionais :many
+-- Spec 103, item 2: só o que a direção pôs para o Caco: a pasta TREINAMENTO CACO do Drive, as bases CACO-*, o canal de
+-- conhecimento e as FAQs (as correções entre elas). O resto (anexo do chat, e-mail, ClickUp, outra pasta do Drive) pode
+-- ser de cliente sem trazer a marca, então fica fora. Quem vê o quê continua nas buscas.
+-- shortcut: a pasta e o prefixo do nome dizem o que é oficial; trocar pela marca de oficial e vigente quando ela existir.
+SELECT f.id FROM fontes_conhecimento f
+WHERE f.tenant_id = @tenant_id AND f.estado <> 'arquivada' AND f.versao_ativa_id IS NOT NULL
+  AND f.cliente_id IS NULL AND f.processo_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM trechos_conhecimento t
+      WHERE t.tenant_id = f.tenant_id AND t.fonte_id = f.id AND t.tarefa_id IS NOT NULL)
+  AND (f.tipo = 'faq' OR f.nome LIKE 'CACO-%'
+      OR EXISTS (SELECT 1 FROM bases_canal_conhecimento b WHERE b.tenant_id = f.tenant_id AND b.fonte_id = f.id)
+      OR EXISTS (SELECT 1 FROM drive_arquivos d
+          WHERE d.tenant_id = f.tenant_id AND d.fonte_id = f.id AND d.caminho ILIKE 'TREINAMENTO CACO/%'));
+
 -- name: BuscarTrechos :many
+-- fontes: só essas (spec 103); nulo, todas.
 -- so_canal: só as fontes que chegaram pelo canal do Claude (spec 099, consulta de conferência).
 -- Fonte não arquivada com trecho da versão ativa (reindexando segue respondendo pela ativa) e do mesmo modelo. agente nulo: todas as fontes; com agente: as dele.
 -- Sem corte por limiar: o código corta e guarda a melhor nota.
@@ -145,6 +161,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
+  AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY t.embedding <=> sqlc.arg(embedding)::text::vector
 LIMIT sqlc.arg(k);
 
@@ -174,6 +191,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
   AND (sqlc.arg(direcao)::boolean OR cardinality(f.areas) = 0 OR f.areas && sqlc.arg(areas)::text[])
   AND (NOT sqlc.arg(so_canal)::boolean OR f.id IN (
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
+  AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
     'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
 LIMIT sqlc.arg(k);

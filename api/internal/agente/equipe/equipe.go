@@ -29,6 +29,8 @@ type Pedido struct {
 	Identidade string
 	// ClienteID é a pasta aberta na tela de onde veio a pergunta (spec 077 4b); zero, nenhuma.
 	ClienteID pgtype.UUID
+	// Base é o bloco do material do escritório achado para a pergunta (spec 103); vazio, a base não foi usada.
+	Base string
 }
 
 // Rascunho é a tarefa que o modelo entendeu da conversa.

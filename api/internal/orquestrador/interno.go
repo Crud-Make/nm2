@@ -145,6 +145,9 @@ type Interno struct {
 	// consultaLigada é a chave da consulta estruturada (spec 094, cenário 33), lida a cada pedido; nil = desligada.
 	consultaLigada func(ctx context.Context, tenant pgtype.UUID) (bool, error)
 
+	// buscarBase acha o material institucional para a pergunta, com a visão de quem pergunta (spec 103); nil = sem base.
+	buscarBase BuscarBase
+
 	anotarCorrecao func(ctx context.Context, quem sessao.Identidade, pergunta, resposta string) error
 }
 
