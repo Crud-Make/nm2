@@ -8,6 +8,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
+	"github.com/Crud-Make/nm2/api/internal/chat"
 	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/tarefa"
@@ -41,7 +42,7 @@ var ferramentasSemTarefa = map[string]bool{
 	"listar_reunioes_do_periodo": true, "ler_horarios_livres": true, "propor_marcar_reuniao": true, "propor_desmarcar_reuniao": true,
 	"buscar_processos": true, "ver_processo": true, "ler_prazos_em_aberto": true, "listar_processos_parados": true,
 	"propor_concluir_prazo": true, "fazer_calculo": true, "listar_calculos": true, "listar_tipos_de_calculo": true, "ver_calculo": true,
-	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "estado_drive": true,
+	"buscar_pasta": true, "criar_pasta": true, "propor_ajuste_do_manual": true, "estado_drive": true, ferramentaDaInternet: true,
 }
 
 // trocaLeuTarefa diz se a conversa até a mensagem dada pode ter trazido dado de tarefa: alguma ferramenta fora da lista
@@ -54,6 +55,23 @@ func trocaLeuTarefa(ctx context.Context, q *db.Queries, tenant, conversa, ate pg
 	return slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool {
 		return !p.TemPedido || slices.ContainsFunc(p.Ferramentas, func(f string) bool { return !ferramentasSemTarefa[f] })
 	}), nil
+}
+
+// falasParaMemoria é a troca que a memória lê. Se ela leu a internet, sem as falas do Caco, também a de depois que repete a
+// resposta: o que veio de página não vira memória (spec 107, item 12). O que a pessoa disse continua valendo.
+func falasParaMemoria(ctx context.Context, b db.DBTX, tenant, conversa, ate pgtype.UUID) ([]chat.Fala, error) {
+	falas, err := chat.Historico(ctx, b, tenant, conversa, ate, falasDaMemoria)
+	if err != nil {
+		return nil, fmt.Errorf("histórico para a memória: %w", err)
+	}
+	ps, err := db.New(b).PedidosDaTroca(ctx, db.PedidosDaTrocaParams{TenantID: tenant, ConversaID: conversa, Ate: ate, Limite: falasDaOrigem})
+	if err != nil {
+		return nil, fmt.Errorf("pesquisas da troca: %w", err)
+	}
+	if slices.ContainsFunc(ps, func(p db.PedidosDaTrocaRow) bool { return slices.Contains(p.Ferramentas, ferramentaDaInternet) }) {
+		falas = slices.DeleteFunc(falas, func(f chat.Fala) bool { return f.DoAgente })
+	}
+	return falas, nil
 }
 
 // origemPrivada diz se o texto não pode virar memória do escritório: cita título de tarefa privada ou sai de troca que

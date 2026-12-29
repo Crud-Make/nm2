@@ -133,7 +133,7 @@ func TestConversar_PesquisaWebDesligadaNaConta(t *testing.T) {
 // Spec 107, item 6: só vira link a página http(s), sem credencial no endereço e sem repetir.
 func TestFontes(t *testing.T) {
 	cs := []Citacao{{URL: "https://a.gov.br/1", Titulo: " Um "}, {URL: "https://a.gov.br/1", Titulo: "repetida"}, {URL: "javascript:alert(1)"},
-		{URL: "ftp://a.gov.br/x"}, {URL: "https://fulano:senha@a.gov.br/"}, {URL: "https:///sem-site"}, {URL: "/tarefas"},
+		{URL: "ftp://a.gov.br/x"}, {URL: "https://fulano@a.gov.br/"}, {URL: "https:///sem-site"}, {URL: "/tarefas"},
 		{URL: "http://b.org"}, {URL: "https://c.org", Titulo: "a mais"}}
 	got := Fontes(cs, 2)
 	if len(got) != 2 || got[0].Titulo != "Um" || got[1] != (Citacao{URL: "http://b.org", Titulo: "http://b.org"}) {
