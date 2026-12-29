@@ -114,6 +114,41 @@ type Agentes struct {
 	Registros                                         AgenteDeDominio // nil sem o módulo historico (spec 094)
 }
 
+// de devolve o agente do domínio; nil quando ele não existe ou está desligado.
+func (a Agentes) de(dominio string) AgenteDeDominio {
+	switch dominio {
+	case dominioFinanceiro:
+		return a.Financeiro
+	case dominioAnalise:
+		return a.Analise
+	case dominioTarefas:
+		return a.Tarefas
+	case dominioAgenda:
+		return a.Agenda
+	case dominioProcessos:
+		return a.Processos
+	case dominioComercial:
+		return a.Comercial
+	case dominioAtend:
+		return a.Atendimento
+	case dominioEnsino:
+		return a.Ensino
+	case dominioAcervo:
+		return a.Acervo
+	case dominioEmail:
+		return a.Email
+	case dominioControl:
+		return a.Controladoria
+	case dominioLeis:
+		return a.Leis
+	case dominioJurisp:
+		return a.Jurisprudencia
+	case dominioRegistros:
+		return a.Registros
+	}
+	return nil
+}
+
 // Teto é o gasto de IA do mês do escritório (spec 023), que mora no módulo agente.
 type Teto struct {
 	Estourado func(ctx context.Context, tenant pgtype.UUID) bool
@@ -190,40 +225,6 @@ func (n *Interno) mostrarParcial(p db.PedidosAgenteInterno, texto string) {
 // NovoInterno recebe do main o pool, o modelo da plataforma, o teto, os agentes de domínio e as portas do usuario.
 func NovoInterno(pool *pgxpool.Pool, modelo ia.Modelo, teto Teto, agentes Agentes, pessoas Pessoas) *Interno {
 	return &Interno{pool: pool, modelo: modelo, teto: teto, agentes: agentes, pessoas: pessoas}
-}
-
-func (n *Interno) agente(dominio string) AgenteDeDominio {
-	switch dominio {
-	case dominioFinanceiro:
-		return n.agentes.Financeiro
-	case dominioAnalise:
-		return n.agentes.Analise
-	case dominioTarefas:
-		return n.agentes.Tarefas
-	case dominioAgenda:
-		return n.agentes.Agenda
-	case dominioProcessos:
-		return n.agentes.Processos
-	case dominioComercial:
-		return n.agentes.Comercial
-	case dominioAtend:
-		return n.agentes.Atendimento
-	case dominioEnsino:
-		return n.agentes.Ensino
-	case dominioAcervo:
-		return n.agentes.Acervo
-	case dominioEmail:
-		return n.agentes.Email
-	case dominioControl:
-		return n.agentes.Controladoria
-	case dominioLeis:
-		return n.agentes.Leis
-	case dominioJurisp:
-		return n.agentes.Jurisprudencia
-	case dominioRegistros:
-		return n.agentes.Registros
-	}
-	return nil
 }
 
 // rascunho é o rascunho gravado em jsonb; o responsável vai só pelo id (o nome sai na leitura).

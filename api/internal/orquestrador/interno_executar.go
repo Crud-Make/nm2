@@ -53,7 +53,7 @@ func (n *Interno) executar(ctx context.Context, quem sessao.Identidade, p db.Pro
 		return n.repetir(ctx, quem, p.Tipo, p.Resumo, p.Rascunho)
 	}
 	dominio, _, _ := strings.Cut(p.Tipo, ".")
-	ex, ok := n.agente(dominio).(equipe.Executor)
+	ex, ok := n.agentes.de(dominio).(equipe.Executor)
 	if !ok {
 		return "", fmt.Errorf("%s: %w", p.Tipo, errSemExecutor)
 	}

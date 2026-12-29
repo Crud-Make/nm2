@@ -42,15 +42,15 @@ var areasConsultaveis = []areaConsultavel{
 func (n *Interno) ComCoordenador() *Interno { n.coordena = true; return n }
 
 // consultavel diz se a área pode ser consultada neste pedido; registros depende da chave do escritório.
-func (n *Interno) consultavel(dominio string, registros bool) bool {
-	return n.agente(dominio) != nil && (dominio != dominioRegistros || registros) &&
+func (a Agentes) consultavel(dominio string, registros bool) bool {
+	return a.de(dominio) != nil && (dominio != dominioRegistros || registros) &&
 		slices.ContainsFunc(areasConsultaveis, func(a areaConsultavel) bool { return a.dominio == dominio })
 }
 
 // principalDe valida a área principal que o classificador mandou junto; sem uma que sirva, a de leis, se está ligada.
-func (n *Interno) principalDe(dominio string, registros bool) string {
+func (a Agentes) principalDe(dominio string, registros bool) string {
 	for _, d := range []string{dominio, dominioLeis} {
-		if n.consultavel(d, registros) {
+		if a.consultavel(d, registros) {
 			return d
 		}
 	}
@@ -63,10 +63,10 @@ func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registr
 	return func(ctx context.Context, pe equipe.Pedido) (equipe.Resposta, error) {
 		var areas []coordenador.Area
 		for _, a := range areasConsultaveis {
-			if !n.consultavel(a.dominio, registros) {
+			if !n.agentes.consultavel(a.dominio, registros) {
 				continue
 			}
-			responder := n.agente(a.dominio).ResponderEquipe
+			responder := n.agentes.de(a.dominio).ResponderEquipe
 			if a.dominio == dominioLeis || a.dominio == dominioJurisp {
 				responder = n.soComOTema(p.TenantID, pe.Mensagens, responder)
 			}
@@ -76,14 +76,14 @@ func (n *Interno) coordenar(p db.PedidosAgenteInterno, principal string, registr
 			areas = append(areas, coordenador.Area{Nome: a.dominio, Rotulo: a.rotulo, Sobre: a.sobre, Propoe: a.propoe, Responder: responder})
 		}
 		resp, err := coordenador.New(n.modelo, areas, func(t string) { n.mostrarParcial(p, t) }).ResponderEquipe(ctx, pe)
-		if err == nil && strings.TrimSpace(resp.Texto) != "" || ctx.Err() != nil || !n.consultavel(principal, registros) {
+		if err == nil && strings.TrimSpace(resp.Texto) != "" || ctx.Err() != nil || !n.agentes.consultavel(principal, registros) {
 			return resp, err
 		}
 		logFalha(ctx, p, "coordenar", err)
 		if pt := equipe.DoPortao(ctx); pt != nil {
 			pt.Dominio = principal // o cartão que nascer é da área que respondeu
 		}
-		r, err := n.agente(principal).ResponderEquipe(ctx, pe)
+		r, err := n.agentes.de(principal).ResponderEquipe(ctx, pe)
 		r.Uso.CustoCentavos += resp.Uso.CustoCentavos
 		r.Ferramentas = append(resp.Ferramentas, r.Ferramentas...)
 		return r, err

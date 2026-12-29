@@ -101,11 +101,11 @@ func classificar(ctx context.Context, m ia.Modelo, conversa []ia.Mensagem, regis
 
 // areaDe troca o domínio do classificador pelo que vai responder: a conversa livre que cita lei responde pelo texto oficial
 // (spec 080), e o domínio sem agente ligado cai na conversa livre.
-func (n *Interno) areaDe(dominio string, conversa []ia.Mensagem) string {
+func (a Agentes) areaDe(dominio string, conversa []ia.Mensagem) string {
 	if dominio == dominioNenhum && len(conversa) > 0 && leis.CitaLei.MatchString(conversa[len(conversa)-1].Texto) {
 		dominio = dominioLeis
 	}
-	if dominio != dominioCoord && n.agente(dominio) == nil {
+	if dominio != dominioCoord && a.de(dominio) == nil {
 		return dominioNenhum
 	}
 	return dominio

@@ -47,7 +47,7 @@ func hashConteudo(tipo, resumo string, rascunho []byte) string {
 // com as próprias validações e a identidade de quem aceitou; só a ferramenta do cartão passa do teto.
 func (n *Interno) repetir(ctx context.Context, quem sessao.Identidade, tipo, resumo string, dados []byte) (string, error) {
 	dominio, nome, _ := strings.Cut(tipo, equipe.SepNivel)
-	a := n.agente(dominio)
+	a := n.agentes.de(dominio)
 	if a == nil {
 		return "", fmt.Errorf("%s: %w", tipo, errSemExecutor)
 	}

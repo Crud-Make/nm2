@@ -183,7 +183,7 @@ func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(compl
 	inicio := time.Now()
 	e, uso, err := classificar(ctx, a.modelo, a.conversa, a.registros, a.coordena)
 	logDuracao(ctx, a.pedido, "classificar", inicio)
-	a.escolha, a.dominio, a.custo = e, a.areaDe(e.dominio, a.conversa), uso.CustoCentavos
+	a.escolha, a.dominio, a.custo = e, a.agentes.areaDe(e.dominio, a.conversa), uso.CustoCentavos
 	if a.dominio != dominioAcervo {
 		reformularAcervo("", nil)
 	} else {
@@ -224,7 +224,7 @@ func (a *pergunta) responderPelaArea(ctx context.Context, acervoPronto func(cont
 	}
 	identidade += a.blocoDoContexto(ctx, a.pedido, a.quem, a.conversa) // o que o Caco lembra para a pergunta (spec 078)
 	pe := equipe.Pedido{Quem: a.quem, Mensagens: a.conversa, Agora: time.Now(), Identidade: identidade, ClienteID: a.cliente, Base: a.material + a.internet.bloco}
-	principal := a.principalDe(a.escolha.principal, a.registros)
+	principal := a.agentes.principalDe(a.escolha.principal, a.registros)
 	resp, err := a.chamarArea(ctx, pe, principal, acervoPronto)
 	s := a.semCartaoDeCaso(ctx, a.pedido, saidaDoDominio(resp, err))
 	s.dominio, s.ferramentas, s.custo = a.dominio, resp.Ferramentas, a.custo+resp.Uso.CustoCentavos
@@ -251,7 +251,7 @@ func (a *pergunta) chamarArea(ctx context.Context, pe equipe.Pedido, principal s
 	case a.dominio == dominioAcervo && acervoPronto != nil:
 		responder = acervoPronto
 	default:
-		responder = a.agente(a.dominio).ResponderEquipe
+		responder = a.agentes.de(a.dominio).ResponderEquipe
 	}
 	inicio := time.Now()
 	pt := a.portao(ctx, a.pedido.TenantID, a.dominio)

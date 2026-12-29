@@ -49,6 +49,20 @@ import (
 // montarInterno liga o agente da equipe (spec 057): os agentes de domínio (três da 057 e quatro da 063) com o modelo da plataforma (025) e o
 // teto do mês (023).
 func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrador.Interno {
+	chave := agente.NovaConsultaEstruturada(pool, nil)
+	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentesDoCaco(cfg, pool, m), pessoasDoCaco(pool)).
+		ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).ComPropostas(m.base.Sugerir).ComEnsino(m.base).
+		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
+		ComInternet(nomesDoEscritorio(pool)).ComCoordenador()
+}
+
+func pessoasDoCaco(pool *pgxpool.Pool) orquestrador.Pessoas {
+	usuarios := usuario.New(pool)
+	return orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: tarefa.Donos{Nomes: usuarios.Nomes}}
+}
+
+// agentesDoCaco monta os agentes de cada área; os de leis e de jurisprudência só entram com o servidor deles ligado.
+func agentesDoCaco(cfg config.Config, pool *pgxpool.Pool, m modulos) orquestrador.Agentes {
 	usuarios := usuario.New(pool)
 	donos := tarefa.Donos{Nomes: usuarios.Nomes}
 	leisMCP := mcpleis.Novo(cfg.LeisMCPURL, nil)
@@ -77,11 +91,7 @@ func montarInterno(cfg config.Config, pool *pgxpool.Pool, m modulos) *orquestrad
 	if h, err := moduloHistorico(cfg, pool, m.base); err == nil { // spec 094: só responde com a chave ligada
 		agentes.Registros = registros.New(h, m.modelo)
 	}
-	chave := agente.NovaConsultaEstruturada(pool, nil)
-	return orquestrador.NovoInterno(pool, m.modelo, tetoInterno(cfg, pool), agentes,
-		orquestrador.Pessoas{Identidade: usuarios.Identidade, Donos: donos}).ComTempoReal(m.hub.Publicar).ComCorrecoes(m.base.AnotarCorrecao).ComPropostas(m.base.Sugerir).ComEnsino(m.base).
-		ComConsultaEstruturada(chave.Ligada).ComBase(baseInstitucional(pool, m.base)).
-		ComInternet(nomesDoEscritorio(pool)).ComCoordenador()
+	return agentes
 }
 
 // montarOuvido liga a transcrição do áudio da conversa com o agente (spec 063) à chave da OpenAI da Central (decisão
