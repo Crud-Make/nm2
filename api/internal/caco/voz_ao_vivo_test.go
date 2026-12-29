@@ -34,7 +34,7 @@ func vozFalsa(instr *string) VozAoVivo {
 			return []string{"combinado: ligar " + a.Tenant.String()}, nil
 		},
 		Situacao: func(context.Context, Alvo) (string, error) { return "nada", nil },
-		Acervo:   func(context.Context, pgtype.UUID, string) (string, error) { return "trecho", nil },
+		Acervo:   func(context.Context, sessao.Identidade, string) (string, error) { return "trecho", nil },
 		Lei:      func(_ context.Context, p, n, a string) (string, error) { return n + "|" + a + "|" + p, nil },
 		Chave: func(_ context.Context, i string, fs []fala.FerramentaAoVivo) (fala.ChaveAoVivo, error) {
 			*instr = i

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -75,10 +74,6 @@ func init() {
 		o := fala.NovoOpenAI(d.m.chaves.Fonte().De(chaves.OpenAI), &http.Client{})
 		teto := tetoInterno(d.cfg, d.pool)
 		leis := mcpleis.Novo(d.cfg.LeisMCPURL, nil)
-		acervo := buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil),
-			func(ctx context.Context, t, cliente pgtype.UUID, pergunta string, limite int) (conhecimento.Resultado, error) {
-				return d.m.base.BuscarDoCliente(ctx, t, cliente, "", pergunta, limite, false)
-			})
 		situacao := contextoDoCaco(d.cfg, d.pool, d.m.agenda)
 		v := cacoproativo.VozAoVivo{
 			Persona: equipe.ContextoInterno,
@@ -104,18 +99,9 @@ func init() {
 				}
 				return r, err
 			},
-			Situacao: func(ctx context.Context, a cacoproativo.Alvo) (string, error) { return situacao(ctx, a, time.Now()) },
-			Acervo: func(ctx context.Context, t pgtype.UUID, pergunta string) (string, error) {
-				ts, err := acervo(ctx, t, pgtype.UUID{}, "", pergunta)
-				if len(ts) == 0 {
-					return "Nada encontrado no acervo.", err
-				}
-				var b strings.Builder
-				for _, x := range ts[:min(len(ts), 6)] { // 6 trechos: a fala volta rápido
-					fmt.Fprintf(&b, "[%s] %s\n", x.Fonte, x.Conteudo)
-				}
-				return b.String(), err
-			},
+			Situacao:  func(ctx context.Context, a cacoproativo.Alvo) (string, error) { return situacao(ctx, a, time.Now()) },
+			Acervo:    acervoDaVoz(d, leis).BuscarPorVoz,
+			Registrar: orquestrador.GravarRegistro(d.pool),
 			Lei: func(ctx context.Context, pergunta, norma, artigo string) (string, error) {
 				if leis == nil {
 					return "A consulta de legislação está desligada; diga que não consegue consultar a lei agora e não cite de memória.", nil
@@ -154,8 +140,16 @@ func gastoDaVozAoVivo(d dependencias) func(context.Context, sessao.Identidade, [
 func leiturasDaVoz(d dependencias) []cacoproativo.Leitura {
 	ls := []cacoproativo.Leitura{{Papel: sessao.Atendente, Ferramentas: processos.FerramentasDeLeitura, Executar: processos.NovaEquipe(d.pool, nil).ExecutarLeitura}}
 	if dr, err := moduloDrive(d.cfg, d.pool, d.m.base); err == nil {
-		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(dr)}
+		ac := acervoDeQuem{acervo.New(nil, nil).ComDrive(dr).ComLeitura(leitorSemCorrecaoPrivada{dr, d.pool})}
 		ls = append(ls, cacoproativo.Leitura{Papel: sessao.Gestor, Ferramentas: acervo.FerramentasDeLeitura, Executar: ac.ExecutarLeitura})
 	}
 	return ls
+}
+
+// acervoDaVoz é a busca do acervo do Caco de texto para a voz: a simples, sem documento inteiro, porque a fala é curta.
+func acervoDaVoz(d dependencias, leis *mcpleis.Cliente) acervoDeQuem {
+	naBase := func(ctx context.Context, t, cliente pgtype.UUID, pergunta string, limite int) (conhecimento.Resultado, error) {
+		return d.m.base.BuscarDoCliente(ctx, t, cliente, "", pergunta, limite, false)
+	}
+	return acervoDeQuem{acervo.New(buscaHibrida(d.pool, d.m, leis, mcpleis.Novo(d.cfg.MCPBrasilURL, nil), semCorrecaoPrivada(d.pool, naBase)), nil)}
 }

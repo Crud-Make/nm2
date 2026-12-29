@@ -42,3 +42,8 @@ func (a acervoDeQuem) Antecipar(ctx context.Context, quem sessao.Identidade, pas
 func (a acervoDeQuem) ExecutarLeitura(ctx context.Context, quem sessao.Identidade, nome string, entrada json.RawMessage) (ia.Resultado, bool) {
 	return a.Agente.ExecutarLeitura(comVisao(ctx, quem), quem, nome, entrada)
 }
+
+// BuscarPorVoz é a busca da voz ao vivo com a visão de quem fala.
+func (a acervoDeQuem) BuscarPorVoz(ctx context.Context, quem sessao.Identidade, pergunta string) (string, error) {
+	return a.Agente.BuscarPorVoz(comVisao(ctx, quem), quem, pergunta)
+}

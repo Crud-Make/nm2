@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"regexp"
 
@@ -10,6 +11,8 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/agente/acervo"
 	"github.com/Crud-Make/nm2/api/internal/conhecimento"
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Ligação do acervo com as tarefas importadas do ClickUp (spec 091, item 6): o mapa importacoes_mapa (módulo tarefa,
@@ -18,14 +21,26 @@ import (
 // linkDaTarefa é a tela de tarefas com a tarefa aberta (web/src/app/rotas-do-juridico.tsx, ?aberto=<id>).
 func linkDaTarefa(id string) string { return "/tarefas?aberto=" + id }
 
-// linksDasTarefas devolve, para cada ID do ClickUp que virou tarefa no NM e ainda existe, o link da tarefa.
-func linksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.UUID, ids []string) (map[string]string, error) {
-	ts, err := tarefasImportadas(ctx, pool, tenant, ids)
+// linksDasTarefas devolve, para cada ID do ClickUp que virou tarefa no NM e ainda existe, o link da tarefa que quem
+// pede vê (055-A1).
+func linksDasTarefas(ctx context.Context, pool *pgxpool.Pool, quem sessao.Identidade, ids []string) (map[string]string, error) {
+	ts, err := tarefasImportadas(ctx, pool, quem.TenantID, ids)
 	if err != nil {
 		return nil, fmt.Errorf("links das tarefas: %w", err)
 	}
 	links := make(map[string]string, len(ts))
 	for externo, t := range ts {
+		var id pgtype.UUID
+		if err := id.Scan(t.ID); err != nil {
+			return nil, fmt.Errorf("links das tarefas: %w", err)
+		}
+		err := tarefa.ConferirVisivel(ctx, pool, quem, id)
+		if errors.Is(err, tarefa.ErrNaoEncontrada) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("links das tarefas: %w", err)
+		}
 		links[externo] = t.Link
 	}
 	return links, nil
@@ -92,7 +107,7 @@ func comLinksDasTarefas(ctx context.Context, pool *pgxpool.Pool, tenant pgtype.U
 			ids = append(ids, m[1])
 		}
 	}
-	links, err := linksDasTarefas(ctx, pool, tenant, ids)
+	links, err := linksDasTarefas(ctx, pool, leitorDe(ctx, tenant), ids)
 	if err != nil {
 		return err
 	}

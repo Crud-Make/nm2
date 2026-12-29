@@ -6,6 +6,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
 )
 
@@ -56,14 +57,14 @@ func TestLinksDasTarefas_SoNoTenantEContagem(t *testing.T) {
 	pool := testebanco.Pool(t)
 	a, tarefaA := escritorioComTarefa(t, pool, "86adx58y4", "86adx58y4", "86adx58y4", "17tkhj545cb")
 	b, _ := escritorioComTarefa(t, pool, "17tkhj545cb")
-	links, err := linksDasTarefas(t.Context(), pool, a, []string{"86adx58y4", "17tkhj545cb"})
+	links, err := linksDasTarefas(t.Context(), pool, sessao.Identidade{TenantID: a}, []string{"86adx58y4", "17tkhj545cb"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(links) != 1 || links["86adx58y4"] != "/tarefas?aberto="+tarefaA.String() {
 		t.Fatalf("links = %v", links)
 	}
-	if outros, err := linksDasTarefas(t.Context(), pool, b, []string{"86adx58y4"}); err != nil || len(outros) != 0 {
+	if outros, err := linksDasTarefas(t.Context(), pool, sessao.Identidade{TenantID: b}, []string{"86adx58y4"}); err != nil || len(outros) != 0 {
 		t.Fatalf("link de outro escritório: %v %v", outros, err)
 	}
 	ligadas, soltas, err := tarefasDoAcervo(t.Context(), pool, a)

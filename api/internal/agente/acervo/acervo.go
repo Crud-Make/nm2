@@ -5,6 +5,7 @@ package acervo
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -212,6 +213,22 @@ func preparar(ts []Trecho) []Trecho {
 	return ts
 }
 
+// delimitar põe os trechos já escritos em texto dentro do <conteudo> (spec 092, regra 7); os que trazem ordem para a IA
+// ficam no registro com a fonte e seguem como dado.
+func delimitar(ctx context.Context, ts []Trecho, texto string) string {
+	var comOrdem []string
+	for _, t := range ts {
+		if ia.OrdemParaIA.MatchString(t.Conteudo) && !slices.Contains(comOrdem, t.Fonte) {
+			comOrdem = append(comOrdem, t.Fonte)
+		}
+	}
+	if len(comOrdem) > 0 {
+		equipe.Negar(ctx, ConsultarAcervo.Nome, equipe.MotivoInstrucaoEmConteudo, comOrdem)
+	}
+	embrulhado, _ := ia.Conteudo("acervo", texto)
+	return embrulhado
+}
+
 // responder roda o modelo com a prévia no prompt. Guardrail: sem nenhum trecho achado (prévia ou busca), o texto é
 // SemAcervo (ou SemBusca, se a última busca falhou), seja o que for que o modelo escreveu; com trechos, o rodapé das fontes sai só do que voltou (spec 089).
 func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equipe.Resposta, error) {
@@ -224,8 +241,12 @@ func (a *Agente) responder(ctx context.Context, p equipe.Pedido, pv previa) (equ
 	pedido.MaxTokens = maxTokens
 	pedido.Esforco = ia.EsforcoBaixo // o raciocínio longo entre buscas custava 17 s
 	b, _ := json.Marshal(pv.trechos)
+	achados := string(b)
+	if achou {
+		achados = delimitar(ctx, pv.trechos, achados)
+	}
 	pedido.Volatil += notaDaConsulta(ctx)
-	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + string(b)
+	pedido.Volatil += "\n\n## Trechos já achados no acervo para a última pergunta\n" + achados
 	chamar := func(ctx context.Context, c ia.Chamada) ia.Resultado {
 		if r, ok, tratada := a.chamarDoDrive(ctx, c, p); tratada {
 			achou = achou || ok
@@ -266,6 +287,9 @@ func (a *Agente) consultar(ctx context.Context, c ia.Chamada, p equipe.Pedido) (
 	r := equipe.Devolver(ctx, c.Nome, p.Quem.TenantID, ts, err, "Não consegui consultar o acervo agora; diga isso à pessoa.")
 	if err != nil {
 		return r, nil, err
+	}
+	if len(ts) > 0 {
+		r.Conteudo = delimitar(ctx, ts, r.Conteudo)
 	}
 	return r, ts, nil
 }
