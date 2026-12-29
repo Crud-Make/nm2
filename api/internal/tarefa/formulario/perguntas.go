@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"fmt"
@@ -6,6 +6,8 @@ import (
 	"slices"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Conferência das perguntas sem banco (spec 055-F): o 422 traz o caminho no detail (perguntas[2].destino).
@@ -39,16 +41,16 @@ func caminhoPergunta(i int, campo string) string { return fmt.Sprintf("perguntas
 
 func textoEntre(s string, minimo, maximo int) bool {
 	n := utf8.RuneCountInString(s)
-	return n >= minimo && n <= maximo && !TemNUL(s)
+	return n >= minimo && n <= maximo && !tarefa.TemNUL(s)
 }
 
 // conferirPerguntas normaliza (apara textos, tira opções e destino de quem não usa) e confere as regras sem banco.
 func conferirPerguntas(ps []PerguntaFormulario) ([]PerguntaFormulario, error) {
 	if len(ps) > maxPerguntas {
-		return nil, ErroConfig("perguntas", tituloPerguntaInvalida)
+		return nil, tarefa.ErroConfig("perguntas", tituloPerguntaInvalida)
 	}
 	if contarArquivos(ps) > maxArquivosEnvio {
-		return nil, ErroConfig("perguntas", tituloArquivoDemais)
+		return nil, tarefa.ErroConfig("perguntas", tituloArquivoDemais)
 	}
 	saida := make([]PerguntaFormulario, len(ps))
 	vistos, destinos := map[string]int{}, map[string]bool{}
@@ -58,7 +60,7 @@ func conferirPerguntas(ps []PerguntaFormulario) ([]PerguntaFormulario, error) {
 			return nil, err
 		}
 		if _, repetida := vistos[p.ID]; repetida {
-			return nil, ErroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
+			return nil, tarefa.ErroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
 		}
 		if err := conferirDestinoFixo(i, p, destinos); err != nil {
 			return nil, err
@@ -75,26 +77,26 @@ func normalizarPergunta(i int, p PerguntaFormulario) (PerguntaFormulario, error)
 	p.Titulo, p.Ajuda = strings.TrimSpace(p.Titulo), strings.TrimSpace(p.Ajuda)
 	switch {
 	case !idPergunta.MatchString(p.ID):
-		return p, ErroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
+		return p, tarefa.ErroConfig(caminhoPergunta(i, "id"), tituloPerguntaInvalida)
 	case !slices.Contains(tiposPergunta, p.Tipo):
-		return p, ErroConfig(caminhoPergunta(i, "tipo"), tituloPerguntaInvalida)
+		return p, tarefa.ErroConfig(caminhoPergunta(i, "tipo"), tituloPerguntaInvalida)
 	case !textoEntre(p.Titulo, 1, 200):
-		return p, ErroConfig(caminhoPergunta(i, "titulo"), tituloPerguntaInvalida)
+		return p, tarefa.ErroConfig(caminhoPergunta(i, "titulo"), tituloPerguntaInvalida)
 	case !textoEntre(p.Ajuda, 0, 500):
-		return p, ErroConfig(caminhoPergunta(i, "ajuda"), tituloPerguntaInvalida)
+		return p, tarefa.ErroConfig(caminhoPergunta(i, "ajuda"), tituloPerguntaInvalida)
 	case p.Pagina < 0 || p.Pagina > maxPagina:
-		return p, ErroConfig(caminhoPergunta(i, "pagina"), tituloPerguntaInvalida)
+		return p, tarefa.ErroConfig(caminhoPergunta(i, "pagina"), tituloPerguntaInvalida)
 	}
 	p.Varias = p.Varias && p.Tipo == perguntaPessoas
 	if !deEscolha(p.Tipo) {
 		p.Opcoes = nil
 	} else if !opcoesValidas(p.Opcoes) {
-		return p, ErroConfig(caminhoPergunta(i, "opcoes"), tituloOpcoes)
+		return p, tarefa.ErroConfig(caminhoPergunta(i, "opcoes"), tituloOpcoes)
 	}
 	if p.Tipo == perguntaInformacao {
 		p.Obrigatoria = false
 		if p.Destino != "" {
-			return p, ErroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
+			return p, tarefa.ErroConfig(caminhoPergunta(i, "destino"), tituloDestinoInvalido)
 		}
 	}
 	return p, nil
@@ -127,17 +129,17 @@ func conferirDestinoFixo(i int, p PerguntaFormulario, destinos map[string]bool) 
 	tipos, fixo := destinosFixos[p.Destino]
 	switch {
 	case !fixo && !destinoCampo.MatchString(p.Destino):
-		return ErroConfig(caminho, tituloDestinoInvalido)
+		return tarefa.ErroConfig(caminho, tituloDestinoInvalido)
 	case fixo && !slices.Contains(tipos, p.Tipo):
-		return ErroConfig(caminho, tituloDestinoInvalido)
+		return tarefa.ErroConfig(caminho, tituloDestinoInvalido)
 	case p.Destino == destinoPrioridade && !opcoesDePrioridade(p.Opcoes):
-		return ErroConfig(caminho, tituloDestinoInvalido)
+		return tarefa.ErroConfig(caminho, tituloDestinoInvalido)
 	case destinos[p.Destino] && (unicoNoDestino[p.Destino] || !fixo):
-		return ErroConfig(caminho, tituloDestinoRepetido)
+		return tarefa.ErroConfig(caminho, tituloDestinoRepetido)
 	case p.Destino == destinoNome && !p.Obrigatoria:
-		return ErroConfig(caminhoPergunta(i, "obrigatoria"), tituloNomeObrigatorio)
+		return tarefa.ErroConfig(caminhoPergunta(i, "obrigatoria"), tituloNomeObrigatorio)
 	case p.Destino == destinoNome && p.MostrarSe != nil:
-		return ErroConfig(caminhoPergunta(i, "mostrarSe"), tituloNomeObrigatorio)
+		return tarefa.ErroConfig(caminhoPergunta(i, "mostrarSe"), tituloNomeObrigatorio)
 	}
 	destinos[p.Destino] = true
 	return nil
@@ -159,7 +161,7 @@ func conferirMostrarSe(i int, p PerguntaFormulario, anteriores []PerguntaFormula
 	}
 	j, ok := vistos[p.MostrarSe.PerguntaID]
 	if !ok || !deEscolha(anteriores[j].Tipo) || !slices.Contains(anteriores[j].Opcoes, p.MostrarSe.Igual) {
-		return ErroConfig(caminhoPergunta(i, "mostrarSe"), tituloMostrarSe)
+		return tarefa.ErroConfig(caminhoPergunta(i, "mostrarSe"), tituloMostrarSe)
 	}
 	return nil
 }

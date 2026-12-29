@@ -1,9 +1,11 @@
-package tarefa
+package formulario
 
 import (
 	"fmt"
 	"net/http"
 	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Spec 055-F: o limite por IP no formulário, a automação disparada pelo envio, o link novo e a conferência ao salvar.
@@ -58,7 +60,7 @@ func TestFormularioNovoTokenDerrubaOAntigo(t *testing.T) {
 func TestFormularioConfereAoSalvar(t *testing.T) {
 	c := novaCenaFormulario(t)
 	lista := "/v1/clicknm/listas/" + c.a.lista.String() + "/formularios"
-	statusB := statusPorNome(t, c.pool, c.b, NoEspaco, c.b.espaco)
+	statusB := statusPorNome(t, c.pool, c.b, tarefa.NoEspaco, c.b.espaco)
 	casos := []struct{ perguntas, config, detail string }{
 		{`[{"id": "a", "tipo": "texto_longo", "titulo": "A", "obrigatoria": true, "destino": "nome"}]`, "", "perguntas[0].destino"},
 		{`[{"id": "a", "tipo": "texto_curto", "titulo": "A", "obrigatoria": false, "destino": "nome"}]`, "", "perguntas[0].obrigatoria"},

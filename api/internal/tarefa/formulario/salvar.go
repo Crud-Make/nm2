@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -65,13 +66,13 @@ func novoToken() string {
 }
 
 // CriarFormulario cria o formulário na lista, despublicado; a mesma Idempotency-Key devolve o já criado.
-func CriarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, lista pgtype.UUID, e EntradaFormulario, chave pgtype.UUID) (Formulario, error) {
+func CriarFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, lista pgtype.UUID, e EntradaFormulario, chave pgtype.UUID) (Formulario, error) {
 	q := db.New(b)
-	if _, err := ListaVisivel(ctx, q, quem, lista); err != nil {
+	if _, err := tarefa.ListaVisivel(ctx, q, quem, lista); err != nil {
 		return Formulario{}, err
 	}
 	if e.Nome == nil {
-		return Formulario{}, ErrPedidoInvalido
+		return Formulario{}, tarefa.ErrPedidoInvalido
 	}
 	if e.Perguntas == nil {
 		e.Perguntas = &[]PerguntaFormulario{}
@@ -99,21 +100,21 @@ func CriarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, lista
 }
 
 // EditarFormulario muda o que veio; o publicado continua publicado com o mesmo link.
-func EditarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, e EntradaFormulario) (Formulario, error) {
+func EditarFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID, e EntradaFormulario) (Formulario, error) {
 	q := db.New(b)
 	atual, err := buscarFormulario(ctx, q, quem, id)
 	if err != nil {
 		return Formulario{}, err
 	}
 	if e.vazia() {
-		return Formulario{}, ErrPedidoInvalido
+		return Formulario{}, tarefa.ErrPedidoInvalido
 	}
 	c, err := conferirEntrada(ctx, q, quem, atual.ListaID, e)
 	if err != nil {
 		return Formulario{}, err
 	}
-	_, err = q.EditarFormulario(ctx, db.EditarFormularioParams{TenantID: quem.TenantID, ID: id, Nome: TextoDe(e.Nome),
-		Descricao: TextoDe(e.Descricao), Perguntas: c.perguntas, Config: c.config})
+	_, err = q.EditarFormulario(ctx, db.EditarFormularioParams{TenantID: quem.TenantID, ID: id, Nome: tarefa.TextoDe(e.Nome),
+		Descricao: tarefa.TextoDe(e.Descricao), Perguntas: c.perguntas, Config: c.config})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Formulario{}, ErrFormularioNaoEncontrado
 	}

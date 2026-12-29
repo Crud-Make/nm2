@@ -11,9 +11,9 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
-// Correções do QA da 055-A2 (reprovação): a Entrada movida para dentro de uma pasta trava o apagar da pasta; o
-// formulário público de uma lista apagada para de abrir pelo token; a contagem do 409 bate com herança de status
-// misturada; arquivar/apagar/restaurar também dão 404 para quem não vê o espaço privado (não só as funções).
+// Correções do QA da 055-A2 (reprovação): a Entrada movida para dentro de uma pasta trava o apagar da pasta; a
+// contagem do 409 bate com herança de status misturada; arquivar/apagar/restaurar também dão 404 para quem não vê o
+// espaço privado (não só as funções). O do formulário público está em tarefa/formulario.
 
 func TestApagarPastaComEntradaMovidaDa422(t *testing.T) {
 	pool := testebanco.Pool(t)
@@ -29,32 +29,6 @@ func TestApagarPastaComEntradaMovidaDa422(t *testing.T) {
 	}
 	if err := ApagarNo(ctx, pool, c.quem(), NoPasta, pasta, true); !ehRegra(err, http.StatusUnprocessableEntity) {
 		t.Fatalf("pasta com a Entrada dentro não apaga nem confirmando: %v", err)
-	}
-}
-
-func TestFormularioDeListaApagadaNaoAbreMaisPeloToken(t *testing.T) {
-	pool := testebanco.Pool(t)
-	ctx := t.Context()
-	c := novoClickNM(t, pool)
-	a := novaArvoreCheia(t, pool, c)
-	q := db.New(pool)
-	token := tokenDeTeste()
-	f, err := q.CriarFormulario(ctx, db.CriarFormularioParams{TenantID: c.tenant, ListaID: a.lista, Nome: "Pedido",
-		Perguntas: []byte(`[]`), Config: []byte(`{}`), Token: token, CriadoPor: c.usuario})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := q.PublicarFormulario(ctx, db.PublicarFormularioParams{TenantID: c.tenant, ID: f.ID}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerFormularioPublico(ctx, pool, token); err != nil {
-		t.Fatalf("publicado e vivo abre: %v", err)
-	}
-	if err := ApagarNo(ctx, pool, c.quem(), NoEspaco, a.espaco, true); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := VerFormularioPublico(ctx, pool, token); !errors.Is(err, ErrFormularioNaoEncontrado) {
-		t.Fatalf("lista apagada pela cascata: queria ErrFormularioNaoEncontrado, veio %v", err)
 	}
 }
 

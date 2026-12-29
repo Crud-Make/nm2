@@ -178,7 +178,7 @@ func (l *loteTarefas) linha(ctx context.Context, q *db.Queries, t clickup.Tarefa
 		if cortada {
 			l.e.relatorio.falhou(falhaImportacao{Tipo: "descricao", IDExterno: t.ID, Nome: t.Nome, Motivo: "descrição cortada no limite da descrição em blocos"})
 		}
-		rica, _ = d.valida()
+		rica, _ = d.Valida()
 	}
 	inicio, prazo := datasDoClickUp(t)
 	resp := l.pessoas(t.Responsaveis)

@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -12,6 +12,7 @@ import (
 	"github.com/Crud-Make/nm2/api/internal/plataforma/limite"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/rota"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -19,7 +20,7 @@ import (
 const corpoMaxFormulario = 65536
 
 // RotasClickNMFormularios entrega os formulários do ClickNM (spec 055-F): as do gestor, a capa e as três públicas.
-func RotasClickNMFormularios(v sessao.Validador, b Transacional, pf PortasFormulario) []rota.Rota {
+func RotasClickNMFormularios(v sessao.Validador, b tarefa.Transacional, pf PortasFormulario) []rota.Rota {
 	p := func(papel sessao.Papel, porMinuto int, h http.HandlerFunc) http.HandlerFunc {
 		return sessao.Proteger(v, papel, limite.Novo(porMinuto, time.Minute), h)
 	}
@@ -30,17 +31,17 @@ func RotasClickNMFormularios(v sessao.Validador, b Transacional, pf PortasFormul
 	const lista, um, publico = "/v1/clicknm/listas/{id}/formularios", "/v1/clicknm/formularios/{id}", "/v1/publico/formulario/{token}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: lista, Handler: p(at, 120, listarFormulariosHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: lista, Handler: LimitarCorpo(corpoMaxFormulario, p(ge, 30, criarFormularioHTTP(b)))},
+		{Metodo: http.MethodPost, Caminho: lista, Handler: tarefa.LimitarCorpo(corpoMaxFormulario, p(ge, 30, criarFormularioHTTP(b)))},
 		{Metodo: http.MethodGet, Caminho: um, Handler: p(at, 120, formularioHTTP(b, "ver formulário", VerFormulario))},
-		{Metodo: http.MethodPatch, Caminho: um, Handler: LimitarCorpo(corpoMaxFormulario, p(ge, 60, editarFormularioHTTP(b)))},
+		{Metodo: http.MethodPatch, Caminho: um, Handler: tarefa.LimitarCorpo(corpoMaxFormulario, p(ge, 60, editarFormularioHTTP(b)))},
 		{Metodo: http.MethodDelete, Caminho: um, Handler: p(ge, 30, apagarFormularioHTTP(b))},
 		{Metodo: http.MethodPost, Caminho: um + "/publicar", Handler: p(ge, 30, formularioHTTP(b, "publicar formulário", PublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/despublicar", Handler: p(ge, 30, formularioHTTP(b, "despublicar formulário", DespublicarFormulario))},
 		{Metodo: http.MethodPost, Caminho: um + "/novo-token", Handler: p(ge, 10, formularioHTTP(b, "trocar token do formulário", NovoTokenFormulario))},
-		{Metodo: http.MethodPost, Caminho: um + "/capa", Handler: LimitarCorpo(corpoMaxCapaFormulario, p(ge, 20, subirCapaFormularioHTTP(b, pf.Arquivos)))},
+		{Metodo: http.MethodPost, Caminho: um + "/capa", Handler: tarefa.LimitarCorpo(corpoMaxCapaFormulario, p(ge, 20, subirCapaFormularioHTTP(b, pf.Arquivos)))},
 		{Metodo: http.MethodDelete, Caminho: um + "/capa", Handler: p(ge, 20, apagarCapaFormularioHTTP(b, pf.Arquivos))},
 		{Metodo: http.MethodGet, Caminho: publico, Handler: porIP(60, verFormularioPublicoHTTP(b))},
-		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, LimitarCorpo(corpoMaxEnvio, enviarFormularioHTTP(b, pf)))},
+		{Metodo: http.MethodPost, Caminho: publico, Handler: porIP(30, tarefa.LimitarCorpo(corpoMaxEnvio, enviarFormularioHTTP(b, pf)))},
 		{Metodo: http.MethodGet, Caminho: publico + "/capa", Handler: porIP(60, verCapaPublicaHTTP(b, pf.Arquivos))},
 	}
 }
@@ -53,7 +54,7 @@ func responderFormulario(w http.ResponseWriter, r *http.Request, onde string, st
 	case errors.Is(err, ErrMuitosEnvios):
 		sessao.Recusar(w, janelaEnviosPor)
 	default:
-		ResponderOuFalhar(w, r, onde, status, corpo, err)
+		tarefa.ResponderOuFalhar(w, r, onde, status, corpo, err)
 	}
 }
 
@@ -67,9 +68,9 @@ func formularioDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, b
 	return id, true
 }
 
-func listarFormulariosHTTP(b Transacional) http.HandlerFunc {
+func listarFormulariosHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := NoDoCaminho(w, r)
+		id, ok := tarefa.NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -80,24 +81,24 @@ func listarFormulariosHTTP(b Transacional) http.HandlerFunc {
 }
 
 // criarFormularioHTTP acha a lista antes do corpo: a de outro tenant é 404, nunca 400.
-func criarFormularioHTTP(b Transacional) http.HandlerFunc {
+func criarFormularioHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		chave, ok := ChaveValidaOuRecusa(w, r)
+		chave, ok := tarefa.ChaveValidaOuRecusa(w, r)
 		if !ok {
 			return
 		}
-		lista, ok := NoDoCaminho(w, r)
+		lista, ok := tarefa.NoDoCaminho(w, r)
 		if !ok {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		if _, err := ListaVisivel(r.Context(), db.New(b), quem, lista); err != nil {
-			FalharClickNM(w, r, "achar lista do formulário", err)
+		if _, err := tarefa.ListaVisivel(r.Context(), db.New(b), quem, lista); err != nil {
+			tarefa.FalharClickNM(w, r, "achar lista do formulário", err)
 			return
 		}
 		var e EntradaFormulario
-		if err := LerCorpo(r, &e); err != nil {
-			RecusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &e); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		f, err := CriarFormulario(r.Context(), b, quem, lista, e, chave)
@@ -105,7 +106,7 @@ func criarFormularioHTTP(b Transacional) http.HandlerFunc {
 	}
 }
 
-func editarFormularioHTTP(b Transacional) http.HandlerFunc {
+func editarFormularioHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := formularioDoCaminho(w, r)
 		if !ok {
@@ -117,8 +118,8 @@ func editarFormularioHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		var e EntradaFormulario
-		if err := LerCorpo(r, &e); err != nil {
-			RecusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &e); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		f, err := EditarFormulario(r.Context(), b, quem, id, e)
@@ -127,7 +128,7 @@ func editarFormularioHTTP(b Transacional) http.HandlerFunc {
 }
 
 // formularioHTTP é o handler das rotas sem corpo que devolvem o formulário (ver, publicar, despublicar, novo token).
-func formularioHTTP(b Transacional, onde string, caso func(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error)) http.HandlerFunc {
+func formularioHTTP(b tarefa.Transacional, onde string, caso func(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := formularioDoCaminho(w, r)
 		if !ok {
@@ -139,7 +140,7 @@ func formularioHTTP(b Transacional, onde string, caso func(ctx context.Context, 
 	}
 }
 
-func apagarFormularioHTTP(b Transacional) http.HandlerFunc {
+func apagarFormularioHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := formularioDoCaminho(w, r)
 		if !ok {
@@ -150,7 +151,7 @@ func apagarFormularioHTTP(b Transacional) http.HandlerFunc {
 	}
 }
 
-func verFormularioPublicoHTTP(b Transacional) http.HandlerFunc {
+func verFormularioPublicoHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		f, err := VerFormularioPublico(r.Context(), b, r.PathValue("token"))
 		responderFormulario(w, r, "ver formulário público", http.StatusOK, f, err)
@@ -158,7 +159,7 @@ func verFormularioPublicoHTTP(b Transacional) http.HandlerFunc {
 }
 
 // enviarFormularioHTTP acha o formulário antes do corpo: token ruim é 404 mesmo com corpo inválido.
-func enviarFormularioHTTP(b Transacional, pf PortasFormulario) http.HandlerFunc {
+func enviarFormularioHTTP(b tarefa.Transacional, pf PortasFormulario) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")
 		if _, err := formularioPorToken(r.Context(), b, token); err != nil {
@@ -167,7 +168,7 @@ func enviarFormularioHTTP(b Transacional, pf PortasFormulario) http.HandlerFunc 
 		}
 		e, err := lerEnvio(w, r)
 		if err != nil {
-			RecusarCorpo(w, err)
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		e.IP = sessao.IPDoCliente(r)
@@ -184,7 +185,7 @@ func lerEnvio(w http.ResponseWriter, r *http.Request) (EnvioPublico, error) {
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, corpoMaxFormulario)
 	var e EnvioFormulario
-	if err := LerCorpo(r, &e); err != nil || e.Respostas == nil {
+	if err := tarefa.LerCorpo(r, &e); err != nil || e.Respostas == nil {
 		return EnvioPublico{}, errors.Join(err, errors.New("envio sem respostas"))
 	}
 	return EnvioPublico{Envio: e}, nil

@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/testebanco"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -236,5 +237,32 @@ func TestFormularioChecks(t *testing.T) {
 	if _, err := q.CriarTarefa(t.Context(), db.CriarTarefaParams{TenantID: a.tenant, Descricao: "T", Prioridade: "media",
 		Origem: "site", ChaveOrigem: pgtype.Text{String: "x", Valid: true}, Motivo: pgtype.Text{String: "x", Valid: true}}); !violou(err, "tarefas_origem_check") {
 		t.Fatalf("origem fora do CHECK: %v", err)
+	}
+}
+
+// Correção do QA da 055-A2: o formulário público de uma lista apagada para de abrir pelo token.
+func TestFormularioDeListaApagadaNaoAbreMaisPeloToken(t *testing.T) {
+	pool := testebanco.Pool(t)
+	ctx := t.Context()
+	c := novoClickNM(t, pool)
+	a := novaArvoreCheia(t, pool, c)
+	q := db.New(pool)
+	token := tokenDeTeste()
+	f, err := q.CriarFormulario(ctx, db.CriarFormularioParams{TenantID: c.tenant, ListaID: a.lista, Nome: "Pedido",
+		Perguntas: []byte(`[]`), Config: []byte(`{}`), Token: token, CriadoPor: c.usuario})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := q.PublicarFormulario(ctx, db.PublicarFormularioParams{TenantID: c.tenant, ID: f.ID}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerFormularioPublico(ctx, pool, token); err != nil {
+		t.Fatalf("publicado e vivo abre: %v", err)
+	}
+	if err := tarefa.ApagarNo(ctx, pool, c.quem(), tarefa.NoEspaco, a.espaco, true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := VerFormularioPublico(ctx, pool, token); !errors.Is(err, ErrFormularioNaoEncontrado) {
+		t.Fatalf("lista apagada pela cascata: queria ErrFormularioNaoEncontrado, veio %v", err)
 	}
 }

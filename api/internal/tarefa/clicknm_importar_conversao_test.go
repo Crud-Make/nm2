@@ -31,7 +31,7 @@ func TestDescricaoDoMarkdown(t *testing.T) {
 			t.Errorf("bloco %d: %+v, quer %+v", i, d.Blocos[i], b)
 		}
 	}
-	if _, titulo := d.valida(); titulo != "" {
+	if _, titulo := d.Valida(); titulo != "" {
 		t.Fatalf("a descrição convertida não passa na 055-B: %s", titulo)
 	}
 	if v, _ := descricaoDoMarkdown("  \n\n"); v != nil {
@@ -48,7 +48,7 @@ func TestDescricaoDoMarkdownCortaNosLimites(t *testing.T) {
 	if !cortada || len(d.Blocos) != maxBlocos {
 		t.Fatalf("blocos demais: %d, cortada %v", len(d.Blocos), cortada)
 	}
-	if _, titulo := d.valida(); titulo != "" {
+	if _, titulo := d.Valida(); titulo != "" {
 		t.Fatalf("cortada não passa na 055-B: %s", titulo)
 	}
 }

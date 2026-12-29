@@ -76,8 +76,8 @@ func (r *Recorrencia) UnmarshalJSON(b []byte) error {
 	return estrito(b, (*bruto)(r))
 }
 
-// valida confere tamanho, tipo e texto dos blocos (422); devolve o JSON a gravar.
-func (d DescricaoRica) valida() ([]byte, string) {
+// Valida confere tamanho, tipo e texto dos blocos (422); devolve o JSON a gravar.
+func (d DescricaoRica) Valida() ([]byte, string) {
 	if d.Blocos == nil || len(d.Blocos) > maxBlocos {
 		return nil, tituloDescricaoRica
 	}

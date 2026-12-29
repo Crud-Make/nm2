@@ -1,17 +1,19 @@
-package tarefa
+package formulario
 
 import (
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Spec 055-F sem banco: o mostrarSe esconde e descarta no servidor, e cada tipo confere a resposta (422 com o id).
 
 func detalheDe(t *testing.T, err error) string {
 	t.Helper()
-	e, ok := errors.AsType[*ErrRegraClickNM](err)
+	e, ok := errors.AsType[*tarefa.ErrRegraClickNM](err)
 	if !ok {
 		t.Fatalf("queria recusa de regra, veio %v", err)
 	}
@@ -97,7 +99,7 @@ func TestRespostaSoComoTexto(t *testing.T) {
 	ps := perguntasDeTeste(t)
 	rs := map[string]resposta{"tem": {texto: "<img src=x onerror=alert(1)>"}}
 	f := formularioPublicado{nome: "F", perguntas: ps, config: ConfigFormulario{RespostasNaDescricao: true}}
-	var d DescricaoRica
+	var d tarefa.DescricaoRica
 	if err := json.Unmarshal(descricaoDoEnvio(f, rs), &d); err != nil {
 		t.Fatal(err)
 	}

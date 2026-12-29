@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -24,7 +25,7 @@ func buscarFormulario(ctx context.Context, q *db.Queries, quem sessao.Identidade
 	if err != nil {
 		return f, fmt.Errorf("buscar formulário: %w", err)
 	}
-	if _, err := ListaVisivel(ctx, q, quem, f.ListaID); errors.Is(err, ErrNoNaoEncontrado) {
+	if _, err := tarefa.ListaVisivel(ctx, q, quem, f.ListaID); errors.Is(err, tarefa.ErrNoNaoEncontrado) {
 		return f, ErrFormularioNaoEncontrado
 	} else if err != nil {
 		return f, err
@@ -56,13 +57,13 @@ func formularioDe(f db.BuscarFormularioRow) (Formulario, error) {
 		saida.PublicadoEm = &f.PublicadoEm.Time
 	}
 	if f.CriadoPor.Valid && f.CriadoPorNome != "" {
-		saida.CriadoPor = &Responsavel{ID: f.CriadoPor.String(), Nome: f.CriadoPorNome}
+		saida.CriadoPor = &tarefa.Responsavel{ID: f.CriadoPor.String(), Nome: f.CriadoPorNome}
 	}
 	return saida, nil
 }
 
 // VerFormulario é o formulário com perguntas, config e token.
-func VerFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
+func VerFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
 	f, err := buscarFormulario(ctx, db.New(b), quem, id)
 	if err != nil {
 		return Formulario{}, err
@@ -71,9 +72,9 @@ func VerFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgty
 }
 
 // ListarFormularios devolve os formulários não apagados da lista, até 200.
-func ListarFormularios(ctx context.Context, b Banco, quem sessao.Identidade, lista pgtype.UUID) ([]Formulario, error) {
+func ListarFormularios(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, lista pgtype.UUID) ([]Formulario, error) {
 	q := db.New(b)
-	if _, err := ListaVisivel(ctx, q, quem, lista); err != nil {
+	if _, err := tarefa.ListaVisivel(ctx, q, quem, lista); err != nil {
 		return nil, err
 	}
 	linhas, err := q.ListarFormularios(ctx, db.ListarFormulariosParams{TenantID: quem.TenantID, ListaID: lista})
@@ -108,21 +109,21 @@ var (
 )
 
 // PublicarFormulario abre o link; já publicado fica como está.
-func PublicarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
+func PublicarFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
 	return mudarFormulario(ctx, b, quem, id, "publicar", publicar)
 }
 
 // DespublicarFormulario fecha o link (404, igual a token inexistente).
-func DespublicarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
+func DespublicarFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
 	return mudarFormulario(ctx, b, quem, id, "despublicar", despublicar)
 }
 
 // NovoTokenFormulario troca o token; o link antigo para na hora e a publicação não muda.
-func NovoTokenFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
+func NovoTokenFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) (Formulario, error) {
 	return mudarFormulario(ctx, b, quem, id, "trocar token", trocarToken)
 }
 
-func mudarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, onde string,
+func mudarFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID, onde string,
 	mudar func(context.Context, *db.Queries, pgtype.UUID, pgtype.UUID) error) (Formulario, error) {
 	q := db.New(b)
 	if _, err := buscarFormulario(ctx, q, quem, id); err != nil {
@@ -139,7 +140,7 @@ func mudarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pg
 }
 
 // ApagarFormulario marca apagado_em; o link para na hora e as tarefas criadas ficam.
-func ApagarFormulario(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) error {
+func ApagarFormulario(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID) error {
 	q := db.New(b)
 	if _, err := buscarFormulario(ctx, q, quem, id); err != nil {
 		return err

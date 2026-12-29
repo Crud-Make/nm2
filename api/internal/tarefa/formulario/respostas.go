@@ -1,4 +1,4 @@
-package tarefa
+package formulario
 
 import (
 	"bytes"
@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 )
 
 // Conferência das respostas do envio contra as perguntas (spec 055-F): o 422 traz o id da pergunta no detail; a
@@ -49,7 +51,7 @@ type resposta struct {
 	numero  float64
 	opcoes  []string
 	data    time.Time
-	pessoas []Responsavel
+	pessoas []tarefa.Responsavel
 	arquivo *ArquivoEnviado
 }
 
@@ -60,7 +62,7 @@ type extrasDoEnvio struct {
 }
 
 func recusaResposta(id, titulo string) error {
-	return &ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: titulo, Detalhe: id}
+	return &tarefa.ErrRegraClickNM{Status: http.StatusUnprocessableEntity, Titulo: titulo, Detalhe: id}
 }
 
 // conferirRespostas devolve as respostas das perguntas visíveis, por id da pergunta.
@@ -178,7 +180,7 @@ func lerTexto(p PerguntaFormulario, s string) (resposta, string) {
 	case perguntaTelefone:
 		return r, tituloSe(!telefoneLivre.MatchString(s), tituloRespostaInvalida)
 	case perguntaData:
-		d, err := time.ParseInLocation(time.DateOnly, s, FusoSP)
+		d, err := time.ParseInLocation(time.DateOnly, s, tarefa.FusoSP)
 		r.data = d
 		return r, tituloSe(err != nil, tituloDataInvalida)
 	}
