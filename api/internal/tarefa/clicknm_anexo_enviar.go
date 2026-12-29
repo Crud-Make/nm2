@@ -34,7 +34,7 @@ var errChaveRepetidaAnexo = errors.New("idempotency-key repetida")
 // EnviarAnexo guarda o arquivo (tipo detectado pelos bytes) e liga à tarefa ou ao comentário dela; a mesma chave
 // devolve o anexo já gravado. Se a transação falhar, o arquivo sai do disco.
 func EnviarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.Identidade, tarefa pgtype.UUID, n NovoAnexo) (AnexoTarefa, error) {
-	acesso, err := tarefaVisivel(ctx, b, quem, tarefa)
+	acesso, err := TarefaVisivel(ctx, b, quem, tarefa)
 	if err != nil {
 		return AnexoTarefa{}, err
 	}
@@ -64,7 +64,7 @@ func gravarAnexo(ctx context.Context, b Transacional, arq Arquivos, quem sessao.
 			return errChaveRepetidaAnexo
 		}
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23503" {
-			return recusaDoCampo("Comentário não é desta tarefa", "comentarioId")
+			return RecusaDoCampo("Comentário não é desta tarefa", "comentarioId")
 		}
 		if err != nil {
 			return fmt.Errorf("criar anexo: %w", err)
@@ -154,7 +154,7 @@ func nomeDoAnexo(nome string) string {
 
 func enviarAnexoHTTP(b Transacional, arq Arquivos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

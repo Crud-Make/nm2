@@ -115,7 +115,7 @@ func criarNova(ctx context.Context, tx pgx.Tx, d Donos, quem sessao.Identidade, 
 	}
 	if c.prioridadeEscolhida && p.Prioridade == prioridadeVazia {
 		m := Mudanca{Campo: "prioridade", Depois: p.Prioridade}
-		if err := gravarHistorico(ctx, tx, quem.TenantID, id, quem.UsuarioID, fonteDe(ctx, quem), m); err != nil {
+		if err := GravarHistorico(ctx, tx, quem.TenantID, id, quem.UsuarioID, FonteDe(ctx, quem), m); err != nil {
 			return id, err
 		}
 	}

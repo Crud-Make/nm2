@@ -20,7 +20,7 @@ func aoFechar(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, tarefa pgt
 	avisos := []string{}
 	q := db.New(tx)
 	aberta, err := q.TemSubtarefaAberta(ctx, db.TemSubtarefaAbertaParams{TenantID: quem.TenantID, ID: tarefa,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return nil, fmt.Errorf("subtarefa aberta: %w", err)
 	}

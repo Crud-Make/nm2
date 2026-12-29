@@ -44,11 +44,11 @@ func LigarDependencia(ctx context.Context, b Transacional, quem sessao.Identidad
 			return fmt.Errorf("conferir ciclo: %w", err)
 		}
 		if ciclo {
-			return recusaDoCampo("A dependência fecharia um ciclo", dep.Campo)
+			return RecusaDoCampo("A dependência fecharia um ciclo", dep.Campo)
 		}
 		n, err := q.CriarDependencia(ctx, db.CriarDependenciaParams{TenantID: quem.TenantID, TarefaID: dep.Espera, EsperaPorID: dep.EsperaPor})
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23514" {
-			return recusaDoCampo("A tarefa não pode esperar por ela mesma", dep.Campo)
+			return RecusaDoCampo("A tarefa não pode esperar por ela mesma", dep.Campo)
 		}
 		if err != nil || n == 0 {
 			return embrulhar("criar dependência", err)
@@ -74,7 +74,7 @@ func DesligarDependencia(ctx context.Context, b Transacional, quem sessao.Identi
 			if n == 0 {
 				continue
 			}
-			if _, err := tarefaVisivel(ctx, tx, quem, outra); err != nil {
+			if _, err := TarefaVisivel(ctx, tx, quem, outra); err != nil {
 				return err
 			}
 			if err := historicoDaDependencia(ctx, tx, quem, dep, false); err != nil {
@@ -95,10 +95,10 @@ func historicoDaDependencia(ctx context.Context, tx pgx.Tx, quem sessao.Identida
 	if err != nil {
 		return err
 	}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, dep.Espera, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoEsperaPor, esperaPor, ligar)); err != nil {
+	if err := GravarHistorico(ctx, tx, quem.TenantID, dep.Espera, quem.UsuarioID, FonteDe(ctx, quem), mudancaDaLigacao(campoEsperaPor, esperaPor, ligar)); err != nil {
 		return err
 	}
-	return gravarHistorico(ctx, tx, quem.TenantID, dep.EsperaPor, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoBloqueia, espera, ligar))
+	return GravarHistorico(ctx, tx, quem.TenantID, dep.EsperaPor, quem.UsuarioID, FonteDe(ctx, quem), mudancaDaLigacao(campoBloqueia, espera, ligar))
 }
 
 func mudancaDaLigacao(campo string, ref refTarefa, ligar bool) Mudanca {
@@ -135,7 +135,7 @@ func (c corpoDependencia) dependencia(tarefa pgtype.UUID) (Dependencia, bool) {
 
 func criarDependenciaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
@@ -158,7 +158,7 @@ func criarDependenciaHTTP(b Transacional) http.HandlerFunc {
 
 func apagarDependenciaHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

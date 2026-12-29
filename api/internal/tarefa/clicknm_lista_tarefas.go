@@ -58,7 +58,7 @@ func TarefasDaListaClickNM(ctx context.Context, b Banco, quem sessao.Identidade,
 		saida.Tarefas = append(saida.Tarefas, ItemDaLista{
 			ID: t.ID.String(), Descricao: t.Descricao, StatusID: t.StatusID.String(),
 			Responsavel: responsavel(t.ResponsavelID, t.ResponsavelNome), Prioridade: t.Prioridade,
-			Prazo: instante(t.Prazo), Fatal: t.Fatal,
+			Prazo: Instante(t.Prazo), Fatal: t.Fatal,
 		})
 	}
 	saida.TemMais = soma > int64(pagina)*porPaginaLista

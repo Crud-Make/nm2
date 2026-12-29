@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -29,7 +30,7 @@ type tarefaResumida struct {
 }
 
 // VerCronometro devolve o cronômetro ativo da pessoa; sem cronômetro é ErrSemCronometro (204).
-func VerCronometro(ctx context.Context, b Banco, quem sessao.Identidade) (Cronometro, error) {
+func VerCronometro(ctx context.Context, b tarefa.Banco, quem sessao.Identidade) (Cronometro, error) {
 	l, err := db.New(b).CronometroAtivo(ctx, db.CronometroAtivoParams{TenantID: quem.TenantID, UsuarioID: quem.UsuarioID})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Cronometro{}, ErrSemCronometro
@@ -45,21 +46,21 @@ func VerCronometro(ctx context.Context, b Banco, quem sessao.Identidade) (Cronom
 const descricaoSemAcesso = "Tarefa sem acesso"
 
 // montarCronometro põe a lista da tarefa quando a pessoa ainda a vê (o link da faixa); se não vê, mascara o nome.
-func montarCronometro(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID, inicio pgtype.Timestamptz, tarefa pgtype.UUID, descricao string) (Cronometro, error) {
-	c := Cronometro{LancamentoID: id.String(), Inicio: inicio.Time, Tarefa: tarefaResumida{ID: tarefa.String(), Descricao: descricao}}
-	acesso, err := tarefaVisivel(ctx, b, quem, tarefa)
-	if errors.Is(err, ErrNaoEncontrada) {
+func montarCronometro(ctx context.Context, b tarefa.Banco, quem sessao.Identidade, id pgtype.UUID, inicio pgtype.Timestamptz, tarefaID pgtype.UUID, descricao string) (Cronometro, error) {
+	c := Cronometro{LancamentoID: id.String(), Inicio: inicio.Time, Tarefa: tarefaResumida{ID: tarefaID.String(), Descricao: descricao}}
+	acesso, err := tarefa.TarefaVisivel(ctx, b, quem, tarefaID)
+	if errors.Is(err, tarefa.ErrNaoEncontrada) {
 		c.Tarefa.Descricao = descricaoSemAcesso
 		return c, nil
 	}
 	if err != nil {
 		return c, err
 	}
-	c.Tarefa.ListaID = idOuVazio(acesso.ListaID)
+	c.Tarefa.ListaID = tarefa.IDOuVazio(acesso.ListaID)
 	return c, nil
 }
 
-func verCronometroHTTP(b Banco) http.HandlerFunc {
+func verCronometroHTTP(b tarefa.Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		quem, _ := sessao.Ler(r.Context())
 		c, err := VerCronometro(r.Context(), b, quem)
@@ -71,6 +72,6 @@ func verCronometroHTTP(b Banco) http.HandlerFunc {
 			falharTempo(w, r, "ver cronômetro", err)
 			return
 		}
-		Responder(w, http.StatusOK, c)
+		tarefa.Responder(w, http.StatusOK, c)
 	}
 }

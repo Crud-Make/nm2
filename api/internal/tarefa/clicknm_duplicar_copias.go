@@ -95,7 +95,7 @@ func copiarChecklists(ctx context.Context, tx pgx.Tx, tenant, de, para pgtype.UU
 // dela; lista válida leva as cópias para ela (o duplicar de lista da 055-A2), nula as deixa na lista de cada filha.
 func copiarSubtarefas(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, de, para, lista pgtype.UUID) error {
 	filhas, err := db.New(tx).SubtarefasDiretas(ctx, db.SubtarefasDiretasParams{TenantID: quem.TenantID, TarefaPaiID: de,
-		VePrivado: podeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
+		VePrivado: PodeVerPrivado(quem.Papel), UsuarioID: quem.UsuarioID})
 	if err != nil {
 		return fmt.Errorf("subtarefas diretas: %w", err)
 	}

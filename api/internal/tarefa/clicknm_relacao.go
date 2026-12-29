@@ -24,7 +24,7 @@ func Relacionar(ctx context.Context, b Transacional, quem sessao.Identidade, tar
 	err = eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
 		n, err := db.New(tx).CriarRelacao(ctx, db.CriarRelacaoParams{TenantID: quem.TenantID, TarefaID: tarefa, OutraID: outra})
 		if pg, ok := errors.AsType[*pgconn.PgError](err); ok && pg.Code == "23514" {
-			return recusaDoCampo("A tarefa não se relaciona com ela mesma", "tarefaId")
+			return RecusaDoCampo("A tarefa não se relaciona com ela mesma", "tarefaId")
 		}
 		if err != nil {
 			return fmt.Errorf("criar relação: %w", err)
@@ -51,7 +51,7 @@ func Desrelacionar(ctx context.Context, b Transacional, quem sessao.Identidade, 
 		if n == 0 {
 			return nil
 		}
-		if _, err := tarefaVisivel(ctx, tx, quem, outra); err != nil {
+		if _, err := TarefaVisivel(ctx, tx, quem, outra); err != nil {
 			return err
 		}
 		ref, err := refDe(ctx, tx, quem.TenantID, outra)
@@ -72,15 +72,15 @@ func historicoDaRelacao(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, 
 	if err := outraID.Scan(outra.ID); err != nil {
 		return fmt.Errorf("id da relação: %w", err)
 	}
-	if err := gravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoRelacionadas, outra, ligar)); err != nil {
+	if err := GravarHistorico(ctx, tx, quem.TenantID, tarefa, quem.UsuarioID, FonteDe(ctx, quem), mudancaDaLigacao(campoRelacionadas, outra, ligar)); err != nil {
 		return err
 	}
-	return gravarHistorico(ctx, tx, quem.TenantID, outraID, quem.UsuarioID, fonteDe(ctx, quem), mudancaDaLigacao(campoRelacionadas, esta, ligar))
+	return GravarHistorico(ctx, tx, quem.TenantID, outraID, quem.UsuarioID, FonteDe(ctx, quem), mudancaDaLigacao(campoRelacionadas, esta, ligar))
 }
 
 func criarRelacaoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
@@ -104,7 +104,7 @@ func criarRelacaoHTTP(b Transacional) http.HandlerFunc {
 
 func apagarRelacaoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

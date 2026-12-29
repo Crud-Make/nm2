@@ -44,7 +44,7 @@ func criarSubtarefaHTTP(b Transacional, d Donos) http.HandlerFunc {
 			sessao.Problema(w, st, titulo)
 			return
 		}
-		n.Chave = idOuVazio(chave)
+		n.Chave = IDOuVazio(chave)
 		quem, _ := sessao.Ler(r.Context())
 		t, err := Criar(r.Context(), b, d, quem, n)
 		if err != nil {

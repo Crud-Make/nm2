@@ -39,7 +39,7 @@ func observacaoDe(r db.ListarObservacoesRow) Observacao {
 // ListarObservacoes devolve as observações da tarefa, mais antigas primeiro: desde a 055-B são os comentários
 // (tarefas_comentarios, com os mesmos ids). Tarefa de outro escritório ou de espaço privado sem acesso é ErrNaoEncontrada.
 func ListarObservacoes(ctx context.Context, b Banco, quem sessao.Identidade, tarefa pgtype.UUID) ([]Observacao, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return nil, err
 	}
 	linhas, err := db.New(b).ListarObservacoes(ctx, db.ListarObservacoesParams{TenantID: quem.TenantID, TarefaID: tarefa})
@@ -57,7 +57,7 @@ func ListarObservacoes(ctx context.Context, b Banco, quem sessao.Identidade, tar
 // tarefa.comentada.v1 na mesma transação, como o comentário; a FK composta recusa tarefa de outro escritório e o espaço
 // privado vale como nas rotas do ClickNM.
 func CriarObservacao(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa pgtype.UUID, texto string) (Observacao, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return Observacao{}, err
 	}
 	var r db.CriarObservacaoRow
@@ -70,7 +70,7 @@ func CriarObservacao(ctx context.Context, b Transacional, quem sessao.Identidade
 		if err != nil {
 			return fmt.Errorf("criar observação: %w", err)
 		}
-		dados := dadosDoFato(tarefa, fonteDe(ctx, quem)).ComID("comentarioId", r.ID)
+		dados := dadosDoFato(tarefa, FonteDe(ctx, quem)).ComID("comentarioId", r.ID)
 		ev := eventos.Evento{Nome: EventoComentada, Chave: r.ID.String(), Dados: dados}
 		if err := eventos.Publicar(ctx, tx, quem.TenantID, ev); err != nil {
 			return fmt.Errorf("publicar tarefa comentada: %w", err)
@@ -85,7 +85,7 @@ func CriarObservacao(ctx context.Context, b Transacional, quem sessao.Identidade
 
 func listarObservacoesHTTP(b Banco) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := IDDoCaminho(w, r)
 		if !ok {
 			return
 		}
@@ -101,7 +101,7 @@ func listarObservacoesHTTP(b Banco) http.HandlerFunc {
 
 func criarObservacaoHTTP(b Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

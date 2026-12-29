@@ -43,14 +43,14 @@ func RotasClickNMConversa(v sessao.Validador, b Transacional, d Donos, arq Arqui
 	}
 }
 
-// tarefaVisivelDoCaminho lê o {id} e aplica o espaço privado antes do corpo: a tarefa que a pessoa não vê é 404.
-func tarefaVisivelDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgtype.UUID, bool) {
-	id, ok := idDoCaminho(w, r)
+// TarefaVisivelDoCaminho lê o {id} e aplica o espaço privado antes do corpo: a tarefa que a pessoa não vê é 404.
+func TarefaVisivelDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgtype.UUID, bool) {
+	id, ok := IDDoCaminho(w, r)
 	if !ok {
 		return id, false
 	}
 	quem, _ := sessao.Ler(r.Context())
-	if _, err := tarefaVisivel(r.Context(), b, quem, id); err != nil {
+	if _, err := TarefaVisivel(r.Context(), b, quem, id); err != nil {
 		falharConversa(w, r, "ver tarefa", err)
 		return id, false
 	}

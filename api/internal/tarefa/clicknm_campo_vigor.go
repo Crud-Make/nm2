@@ -49,7 +49,7 @@ func ListarCamposDaLista(ctx context.Context, b Banco, quem sessao.Identidade, l
 
 // semDonoInvisivel tira o id do dono (espaço, pasta ou lista) que fica em espaço privado que a pessoa não vê.
 func semDonoInvisivel(ctx context.Context, b Banco, quem sessao.Identidade, cs []CampoEmVigor) error {
-	if podeVerPrivado(quem.Papel) {
+	if PodeVerPrivado(quem.Papel) {
 		return nil
 	}
 	var ids []pgtype.UUID

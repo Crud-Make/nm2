@@ -59,6 +59,17 @@ func criar(t *testing.T, q *db.Queries, e escritorio, p db.CriarTarefaParams) db
 	return r
 }
 
+// tarefaFilha cria uma tarefa (filha de pai, quando dado) com a estimativa geral dada.
+func tarefaFilha(t *testing.T, pool *pgxpool.Pool, e escritorio, pai pgtype.UUID, estimativa int) pgtype.UUID {
+	t.Helper()
+	var id pgtype.UUID
+	if err := pool.QueryRow(t.Context(), `INSERT INTO tarefas (tenant_id, descricao, origem, motivo, tarefa_pai_id, estimativa_min)
+		VALUES ($1, 'T', 'pessoa', 'm', $2, $3) RETURNING id`, e.tenant, pai, estimativa).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
 func TestCriarTarefaNaoDuplicaPorOrigem(t *testing.T) {
 	pool := testebanco.Pool(t)
 	q := db.New(pool)

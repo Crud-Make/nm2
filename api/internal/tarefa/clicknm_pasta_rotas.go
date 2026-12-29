@@ -30,7 +30,7 @@ func RotasClickNMPasta(v sessao.Validador, p PastaHTTP) []rota.Rota {
 func (p PastaHTTP) vincularHTTP(w http.ResponseWriter, r *http.Request) {
 	var tarefa, cliente pgtype.UUID
 	if tarefa.Scan(r.PathValue("id")) != nil {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, TituloNaoEncontrada)
 		return
 	}
 	var c struct {
@@ -56,7 +56,7 @@ func falharPasta(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if errors.Is(err, ErrNaoEncontrada) {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, TituloNaoEncontrada)
 		return
 	}
 	falhar(w, r, "clicknm: vincular tarefa à pasta", err)

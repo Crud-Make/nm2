@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -11,12 +11,13 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
 // ApagarTempo apaga o lançamento do dono, do gestor ou do admin, com a linha campo=tempo no histórico; o cronômetro
 // ativo é ErrCronometroAtivo (409): pare antes.
-func ApagarTempo(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID) error {
+func ApagarTempo(ctx context.Context, b tarefa.Transacional, quem sessao.Identidade, id pgtype.UUID) error {
 	antes, err := tempoVisivel(ctx, b, quem, id)
 	if err != nil {
 		return err
@@ -33,7 +34,7 @@ func ApagarTempo(ctx context.Context, b Transacional, quem sessao.Identidade, id
 	})
 }
 
-func apagarTempoHTTP(b Transacional) http.HandlerFunc {
+func apagarTempoHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, ok := tempoDoCaminho(w, r)
 		if !ok {

@@ -44,11 +44,11 @@ func identidadeDoAgente(tenant pgtype.UUID) sessao.Identidade {
 	return sessao.Identidade{TenantID: tenant, Papel: sessao.Admin}
 }
 
-// podeVerPrivado: admin e gestor veem todos os espaços; os outros só os públicos e os de que são membros.
-func podeVerPrivado(p sessao.Papel) bool { return p == sessao.Gestor || p == sessao.Admin }
+// PodeVerPrivado: admin e gestor veem todos os espaços; os outros só os públicos e os de que são membros.
+func PodeVerPrivado(p sessao.Papel) bool { return p == sessao.Gestor || p == sessao.Admin }
 
 func visivel(quem sessao.Identidade, privado, membro bool) bool {
-	return !privado || membro || podeVerPrivado(quem.Papel)
+	return !privado || membro || PodeVerPrivado(quem.Papel)
 }
 
 // espacoVisivel carrega o espaço ou ErrNoNaoEncontrado (privado sem acesso também, para não revelar que existe).

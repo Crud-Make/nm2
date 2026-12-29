@@ -75,11 +75,11 @@ func RecusarCorpo(w http.ResponseWriter, err error) {
 	sessao.Problema(w, http.StatusBadRequest, "Dados da tarefa inválidos")
 }
 
-// idDoCaminho lê o {id}; inválido é tratado como inexistente (404).
-func idDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
+// IDDoCaminho lê o {id}; inválido é tratado como inexistente (404).
+func IDDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 	var id pgtype.UUID
 	if id.Scan(r.PathValue("id")) != nil {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, TituloNaoEncontrada)
 		return id, false
 	}
 	return id, true
@@ -88,12 +88,12 @@ func idDoCaminho(w http.ResponseWriter, r *http.Request) (pgtype.UUID, bool) {
 // tarefaDoCaminho lê o {id} e confere, antes de ler o corpo, que a tarefa é do tenant e que a pessoa vê o espaço dela
 // (055-A1): a do B ou a do espaço privado é 404, nunca 400.
 func tarefaDoCaminho(w http.ResponseWriter, r *http.Request, b Banco) (pgtype.UUID, bool) {
-	id, ok := idDoCaminho(w, r)
+	id, ok := IDDoCaminho(w, r)
 	if !ok {
 		return id, false
 	}
 	quem, _ := sessao.Ler(r.Context())
-	if _, err := tarefaVisivel(r.Context(), b, quem, id); err != nil {
+	if _, err := TarefaVisivel(r.Context(), b, quem, id); err != nil {
 		falhar(w, r, "ver tarefa", err)
 		return id, false
 	}
@@ -116,7 +116,7 @@ func falhar(w http.ResponseWriter, r *http.Request, onde string, err error) {
 		return
 	}
 	if errors.Is(err, ErrNaoEncontrada) {
-		sessao.Problema(w, http.StatusNotFound, tituloNaoEncontrada)
+		sessao.Problema(w, http.StatusNotFound, TituloNaoEncontrada)
 		return
 	}
 	if e, ok := errors.AsType[*ErrRegraClickNM](err); ok {

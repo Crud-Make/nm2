@@ -42,7 +42,7 @@ func EditarComentario(ctx context.Context, b Transacional, d Donos, quem sessao.
 		if err := avisarComentario(ctx, tx, quem.TenantID, c.TarefaID, m); err != nil {
 			return err
 		}
-		acesso, err := tarefaVisivel(ctx, tx, quem, c.TarefaID)
+		acesso, err := TarefaVisivel(ctx, tx, quem, c.TarefaID)
 		if err != nil {
 			return err
 		}

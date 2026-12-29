@@ -36,8 +36,8 @@ type Importacao struct {
 func importacaoDe(l db.ListarImportacoesRow, relatorio []byte) Importacao {
 	im := Importacao{
 		ID: l.ID.String(), Fonte: l.Fonte, WorkspaceID: l.WorkspaceID, WorkspaceNome: l.WorkspaceNome, Estado: l.Estado,
-		Motivo: l.Motivo.String, TemToken: l.TemToken, IndexarNoCaco: l.IndexarNoCaco, CriadaEm: l.CriadaEm.Time, IniciadaEm: instante(l.IniciadaEm),
-		ConcluidaEm: instante(l.ConcluidaEm),
+		Motivo: l.Motivo.String, TemToken: l.TemToken, IndexarNoCaco: l.IndexarNoCaco, CriadaEm: l.CriadaEm.Time, IniciadaEm: Instante(l.IniciadaEm),
+		ConcluidaEm: Instante(l.ConcluidaEm),
 	}
 	if len(relatorio) > 0 && string(relatorio) != "null" {
 		im.Relatorio = relatorio

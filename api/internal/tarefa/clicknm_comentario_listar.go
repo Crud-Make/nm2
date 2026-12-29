@@ -17,7 +17,7 @@ const comentariosMax = 200
 // ListarComentarios devolve os comentários de cima, mais antigos primeiro, com quantas respostas cada um tem; com pai,
 // só as respostas dele (pai de outra tarefa é 404).
 func ListarComentarios(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, tarefa, pai pgtype.UUID) ([]ComentarioTarefa, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return nil, err
 	}
 	ls, err := linhasDosComentarios(ctx, b, quem, tarefa, pai)
@@ -77,7 +77,7 @@ func linhasDosComentarios(ctx context.Context, b Banco, quem sessao.Identidade, 
 
 func listarComentariosHTTP(b Banco, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := idDoCaminho(w, r)
+		id, ok := IDDoCaminho(w, r)
 		if !ok {
 			return
 		}

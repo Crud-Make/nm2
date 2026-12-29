@@ -44,7 +44,7 @@ type montador struct {
 }
 
 func novoMontador(quem sessao.Identidade) *montador {
-	return &montador{args: []any{quem.TenantID, podeVerPrivado(quem.Papel), quem.UsuarioID}, eu: quem.UsuarioID.String()}
+	return &montador{args: []any{quem.TenantID, PodeVerPrivado(quem.Papel), quem.UsuarioID}, eu: quem.UsuarioID.String()}
 }
 
 // semPrivado tira da base fixa todo espaço privado; o "eu" dos filtros continua sendo quem pediu.

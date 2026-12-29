@@ -128,7 +128,7 @@ func (l *loteTarefas) gravarTarefa(ctx context.Context, tx pgx.Tx, t clickup.Tar
 		return err
 	}
 	ms := append(mudancasDaLinha(antes, depois), Mudanca{"responsaveis", resp0, resp}, Mudanca{"observadores", obs0, obs}, Mudanca{"tags", tags0, tags})
-	if err := gravarHistorico(ctx, tx, l.e.tenant, r.ID, pgtype.UUID{}, FonteSistema, ms...); err != nil {
+	if err := GravarHistorico(ctx, tx, l.e.tenant, r.ID, pgtype.UUID{}, FonteSistema, ms...); err != nil {
 		return err
 	}
 	l.e.contar("tarefa", r.Criado)

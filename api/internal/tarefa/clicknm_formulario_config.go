@@ -56,7 +56,7 @@ func conferirConfigFormulario(c ConfigFormulario) (ConfigFormulario, idsDaConfig
 		vistos[id], c.ResponsavelIDs[i] = true, id.String()
 		ids.responsaveis = append(ids.responsaveis, id)
 	}
-	c.TipoID, c.StatusID = idOuVazio(ids.tipoID), idOuVazio(ids.statusID)
+	c.TipoID, c.StatusID = IDOuVazio(ids.tipoID), IDOuVazio(ids.statusID)
 	return c, ids, nil
 }
 

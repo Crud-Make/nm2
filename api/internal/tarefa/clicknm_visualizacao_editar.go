@@ -107,7 +107,7 @@ func conferirEdicaoVisualizacao(v db.Visualizaco, quem sessao.Identidade, e Edic
 
 func paramsDaEdicao(ctx context.Context, q *db.Queries, quem sessao.Identidade, v db.Visualizaco, e EdicaoVisualizacao) (db.EditarVisualizacaoParams, error) {
 	p := db.EditarVisualizacaoParams{TenantID: quem.TenantID, ID: v.ID, UsuarioID: quem.UsuarioID,
-		VeTodos: podeVerPrivado(quem.Papel), Privada: BoolDe(e.Privada), Protegida: BoolDe(e.Protegida),
+		VeTodos: PodeVerPrivado(quem.Papel), Privada: BoolDe(e.Privada), Protegida: BoolDe(e.Protegida),
 		Fixada: BoolDe(e.Fixada), SalvarSozinho: BoolDe(e.SalvarSozinho)}
 	if e.Nome != nil {
 		nome, ok := nomeVisualizacao(*e.Nome)

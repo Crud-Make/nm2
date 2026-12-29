@@ -20,7 +20,7 @@ const sufixoCopia = " (cópia)"
 func DuplicarTarefa(ctx context.Context, b Transacional, quem sessao.Identidade, id pgtype.UUID, subtarefas, checklists bool, chave string) (Tarefa, error) {
 	var nova pgtype.UUID
 	err := eventos.EmTransacao(ctx, b, func(tx pgx.Tx) error {
-		if _, err := tarefaVisivel(ctx, tx, quem, id); err != nil {
+		if _, err := TarefaVisivel(ctx, tx, quem, id); err != nil {
 			return err
 		}
 		t, err := travarLinha(ctx, tx, quem.TenantID, id)
@@ -77,7 +77,7 @@ func duplicarHTTP(b Transacional) http.HandlerFunc {
 			return
 		}
 		quem, _ := sessao.Ler(r.Context())
-		t, err := DuplicarTarefa(r.Context(), b, quem, id, c.Subtarefas, c.Checklists, idOuVazio(chave))
+		t, err := DuplicarTarefa(r.Context(), b, quem, id, c.Subtarefas, c.Checklists, IDOuVazio(chave))
 		if err != nil {
 			falhar(w, r, "duplicar tarefa", err)
 			return

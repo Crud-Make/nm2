@@ -122,7 +122,7 @@ func (l *loteTarefas) ligarPai(ctx context.Context, tx pgx.Tx, id pgtype.UUID, t
 		return fmt.Errorf("ligar pai importado: %w", err)
 	}
 	m := Mudanca{Campo: "tarefaPaiId", Antes: antes.TarefaPaiID, Depois: pai}
-	return gravarHistorico(ctx, tx, l.e.tenant, id, pgtype.UUID{}, FonteSistema, m)
+	return GravarHistorico(ctx, tx, l.e.tenant, id, pgtype.UUID{}, FonteSistema, m)
 }
 
 // ligarDependencia grava "espera por" uma vez, pelo lado do task_id; o ciclo vai para o relatório, não é erro.
@@ -188,8 +188,8 @@ func (l *loteTarefas) historicoDasPontas(ctx context.Context, tx pgx.Tx, a, b pg
 	if err != nil {
 		return err
 	}
-	if err := gravarHistorico(ctx, tx, l.e.tenant, a, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoA, refB, true)); err != nil {
+	if err := GravarHistorico(ctx, tx, l.e.tenant, a, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoA, refB, true)); err != nil {
 		return err
 	}
-	return gravarHistorico(ctx, tx, l.e.tenant, b, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoB, refA, true))
+	return GravarHistorico(ctx, tx, l.e.tenant, b, pgtype.UUID{}, FonteSistema, mudancaDaLigacao(campoB, refA, true))
 }

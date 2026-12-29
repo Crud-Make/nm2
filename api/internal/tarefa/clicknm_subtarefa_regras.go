@@ -41,7 +41,7 @@ func primeiroNaoIniciado(ctx context.Context, q *db.Queries, tenant, lista pgtyp
 // conferirPai aceita o pai visível se a subárvore de id (nenhuma, na criação) couber em 7 níveis e não fechar ciclo.
 func conferirPai(ctx context.Context, tx pgx.Tx, quem sessao.Identidade, pai, id pgtype.UUID) (db.AcessoDaTarefaRow, error) {
 	q := db.New(tx)
-	a, err := tarefaVisivel(ctx, tx, quem, pai)
+	a, err := TarefaVisivel(ctx, tx, quem, pai)
 	if errors.Is(err, ErrNaoEncontrada) {
 		return a, regra422(tituloPai)
 	}

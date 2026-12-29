@@ -18,7 +18,7 @@ func Ver(ctx context.Context, b Banco, tenant, id pgtype.UUID) (Tarefa, error) {
 	return verComo(ctx, b, identidadeDoAgente(tenant), id)
 }
 
-// verComo é o Ver com a contagem de subtarefas só das que a pessoa vê; o acesso à própria tarefa é da tarefaVisivel.
+// verComo é o Ver com a contagem de subtarefas só das que a pessoa vê; o acesso à própria tarefa é da TarefaVisivel.
 func verComo(ctx context.Context, b Banco, quem sessao.Identidade, id pgtype.UUID) (Tarefa, error) {
 	l, err := db.New(b).BuscarTarefa(ctx, db.BuscarTarefaParams{TenantID: quem.TenantID, ID: id})
 	if errors.Is(err, pgx.ErrNoRows) {

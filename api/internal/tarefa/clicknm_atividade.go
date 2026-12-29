@@ -47,7 +47,7 @@ type PaginaAtividade struct {
 // página não corta um instante ao meio (as linhas de uma mesma escrita têm o mesmo em), e a próxima pede antesDe = o
 // em do último item.
 func Atividade(ctx context.Context, b Banco, d Donos, quem sessao.Identidade, tarefa pgtype.UUID, filtro string, antesDe pgtype.Timestamptz) (PaginaAtividade, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
+	if _, err := TarefaVisivel(ctx, b, quem, tarefa); err != nil {
 		return PaginaAtividade{}, err
 	}
 	p := db.AtividadeDaTarefaParams{TenantID: quem.TenantID, TarefaID: tarefa, Filtro: filtro, AntesEm: antesDe, Limite: atividadeMax + 1}
@@ -116,7 +116,7 @@ func itemDaAtividade(e extrasDosComentarios, tarefa pgtype.UUID, l db.AtividadeD
 
 func atividadeHTTP(b Banco, d Donos) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}

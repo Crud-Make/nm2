@@ -1,4 +1,4 @@
-package tarefa
+package tempo
 
 import (
 	"context"
@@ -10,6 +10,7 @@ import (
 
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/sessao"
+	"github.com/Crud-Make/nm2/api/internal/tarefa"
 	"github.com/Crud-Make/nm2/api/internal/tarefa/internal/db"
 )
 
@@ -27,11 +28,11 @@ type Estimativa struct {
 
 // GravarEstimativas troca as estimativas por responsável da tarefa (lista vazia tira todas); quem não é responsável é
 // 422 e nada muda. Devolve os totais já com as novas.
-func GravarEstimativas(ctx context.Context, b Transacional, quem sessao.Identidade, tarefa pgtype.UUID, itens []Estimativa) (TempoDaTarefa, error) {
-	if _, err := tarefaVisivel(ctx, b, quem, tarefa); err != nil {
-		return TempoDaTarefa{}, err
+func GravarEstimativas(ctx context.Context, b tarefa.Transacional, quem sessao.Identidade, tarefaID pgtype.UUID, itens []Estimativa) (tarefa.TempoDaTarefa, error) {
+	if _, err := tarefa.TarefaVisivel(ctx, b, quem, tarefaID); err != nil {
+		return tarefa.TempoDaTarefa{}, err
 	}
-	p := db.TrocarEstimativasParams{TenantID: quem.TenantID, TarefaID: tarefa, UsuarioIds: []pgtype.UUID{}, Minutos: []int32{}}
+	p := db.TrocarEstimativasParams{TenantID: quem.TenantID, TarefaID: tarefaID, UsuarioIds: []pgtype.UUID{}, Minutos: []int32{}}
 	for _, e := range itens {
 		p.UsuarioIds, p.Minutos = append(p.UsuarioIds, e.UsuarioID), append(p.Minutos, e.Minutos)
 	}
@@ -41,18 +42,18 @@ func GravarEstimativas(ctx context.Context, b Transacional, quem sessao.Identida
 			return fmt.Errorf("trocar estimativas: %w", err)
 		}
 		if n < int64(len(itens)) {
-			return recusaDoCampo("Só os responsáveis da tarefa têm estimativa", "itens")
+			return tarefa.RecusaDoCampo("Só os responsáveis da tarefa têm estimativa", "itens")
 		}
 		return nil
 	})
 	if err != nil {
-		return TempoDaTarefa{}, err
+		return tarefa.TempoDaTarefa{}, err
 	}
-	t, err := Ver(ctx, b, quem.TenantID, tarefa)
+	t, err := tarefa.Ver(ctx, b, quem.TenantID, tarefaID)
 	if err != nil {
-		return TempoDaTarefa{}, err
+		return tarefa.TempoDaTarefa{}, err
 	}
-	return tempoDaTarefa(ctx, b, quem.TenantID, tarefa, t.Responsaveis)
+	return tarefa.SomarTempo(ctx, b, quem.TenantID, tarefaID, t.Responsaveis)
 }
 
 type corpoEstimativas struct {
@@ -82,15 +83,15 @@ func (c corpoEstimativas) estimativas() ([]Estimativa, bool) {
 	return out, true
 }
 
-func gravarEstimativasHTTP(b Transacional) http.HandlerFunc {
+func gravarEstimativasHTTP(b tarefa.Transacional) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id, ok := tarefaVisivelDoCaminho(w, r, b)
+		id, ok := tarefa.TarefaVisivelDoCaminho(w, r, b)
 		if !ok {
 			return
 		}
 		var c corpoEstimativas
-		if err := LerCorpo(r, &c); err != nil {
-			RecusarCorpo(w, err)
+		if err := tarefa.LerCorpo(r, &c); err != nil {
+			tarefa.RecusarCorpo(w, err)
 			return
 		}
 		itens, ok := c.estimativas()
@@ -104,6 +105,6 @@ func gravarEstimativasHTTP(b Transacional) http.HandlerFunc {
 			falharTempo(w, r, "gravar estimativas", err)
 			return
 		}
-		Responder(w, http.StatusOK, t)
+		tarefa.Responder(w, http.StatusOK, t)
 	}
 }
