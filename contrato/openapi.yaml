@@ -11004,7 +11004,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos em aberto do escritório, do mais apertado ao mais folgado", evento: nenhum }
+      x-agente: { ferramenta: ler_prazos_em_aberto, autonomia: executar, descricao: "Lista os prazos de processo em aberto do escritório: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo", evento: nenhum }
       responses:
         "200":
           description: Até 12 prazos em aberto
@@ -23204,7 +23204,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 1000 }
       x-externos: []
-      x-agente: { ferramenta: consultar_recebimentos, autonomia: executar, descricao: "Lista os recebimentos do escritório de quem pergunta, por tipo e status (quanto o cliente deve, RPV pendente); só leitura, nunca lança nem dá baixa (spec 057, origem 038)", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: consultar_recebimentos, autonomia: executar, descricao: "Lista os recebimentos do escritório de quem pergunta (benefício do INSS, RPV e precatório), por tipo e status; o que o cliente deve de honorário não está aqui; só leitura, nunca lança nem dá baixa (spec 057, origem 038)", evento: agente_interno.pergunta.v1 }
       parameters:
         - { name: tipo, in: query, schema: { type: string, enum: [administrativo, judicial] } }
         - { name: status, in: query, schema: { type: string, enum: [aguardando, pago, cancelado] } }
@@ -23316,7 +23316,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0, lista-max: 50 }
       x-externos: []
-      x-agente: { ferramenta: consultar_honorarios, autonomia: executar, descricao: "Lê os honorários e as parcelas em aberto do contato da conversa para responder ao cliente", evento: nenhum }
+      x-agente: { ferramenta: consultar_honorarios, autonomia: executar, descricao: "Lê os honorários que os clientes devem ao escritório, com o que venceu, o que ainda vai vencer e o que já foi pago, de um cliente ou de todos os atrasados; só leitura, nunca cobra nem dá baixa", evento: nenhum }
       parameters:
         - { name: busca, in: query, description: "parte da descrição ou do nome do contato", schema: { type: string, maxLength: 200 } }
         - { name: cliente, in: query, description: "id da pasta do cliente (031)", schema: { type: string, format: uuid } }
@@ -23808,7 +23808,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_painel_juridico, autonomia: executar, descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: ver_painel_juridico, autonomia: executar, descricao: "Lê o painel jurídico (tarefas com prazo fatal, audiências, produção) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 057, origem 049)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Painel Jurídico de hoje
@@ -23929,7 +23929,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "60/min por sessao", corpo-max: 0 }
       x-externos: [openai]
-      x-agente: { ferramenta: ler_resumo_do_dia, autonomia: executar, descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: ler_resumo_do_dia, autonomia: executar, descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, tarefas, movimentações, conversas aguardando) e, ao lado, os prazos de processo até daqui a 7 dias; só leitura", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: Resumo do dia
@@ -24081,7 +24081,7 @@ paths:
       x-tenant: sessao
       x-limites: { rate-limit: "120/min por sessao", corpo-max: 0 }
       x-externos: []
-      x-agente: { ferramenta: ver_painel_semana, autonomia: executar, descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)", evento: agente_interno.pergunta.v1 }
+      x-agente: { ferramenta: ver_painel_semana, autonomia: executar, descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 088)", evento: agente_interno.pergunta.v1 }
       responses:
         "200":
           description: A semana

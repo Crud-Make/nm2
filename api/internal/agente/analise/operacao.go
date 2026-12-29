@@ -16,7 +16,7 @@ var VerOperacao = ia.Ferramenta{
 	Nome:  "ver_operacao",
 	Descricao: "Lê a operação do escritório agora, com total exato, motivo, desde quando, responsável e link: aguardando (clientes esperando " +
 		"atendimento), atrasadas (tarefas), processos (que pedem atenção), responsavel (quem responde pelo termo), hoje (o que resolver hoje) " +
-		"e riscos; só leitura (spec 110)",
+		"e riscos; prazo de processo no máximo até amanhã e audiência até 7 dias, janela diz até que dia leu; só leitura (spec 110)",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["assunto"],"properties":{
 		"assunto":{"type":"string","enum":["aguardando","atrasadas","processos","responsavel","hoje","riscos"]},
 		"pessoa":{"type":"string","maxLength":120,"description":"eu, todos ou o nome de alguém da equipe; vazio usa o padrão do assunto"},

@@ -12,27 +12,27 @@ var (
 	BuscarProcessos = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "buscar_processos",
-		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária; só leitura (spec 063, origem GET /v1/processos)",
+		Descricao: "Acha processos do escritório pelo número (ou parte dele), pelo nome do cliente ou pela parte contrária, até 30; temMais diz que há outros; só leitura (spec 063, origem GET /v1/processos)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["busca"],"properties":{
 			"busca":{"type":"string","minLength":2,"maxLength":100}}}`),
 	}
 	VerProcessoDaEquipe = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_processo",
-		Descricao: "Mostra um processo pelo número, nome do cliente ou parte contrária: dados, quem responde por ele, andamentos recentes e prazos em aberto, com o que gerou cada um; só leitura (spec 063, origem GET /v1/processos/{id})",
+		Descricao: "Mostra um processo pelo número, nome do cliente ou parte contrária: dados, quem responde por ele, os 5 andamentos mais novos e quantos existem, e os prazos em aberto, com o que gerou cada um; só leitura (spec 063, origem GET /v1/processos/{id})",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["processo"],"properties":{
 			"processo":{"type":"string","minLength":2,"maxLength":100}}}`),
 	}
 	LerPrazosEmAberto = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ler_prazos_em_aberto",
-		Descricao: "Lista os prazos em aberto do escritório, do mais apertado ao mais folgado",
+		Descricao: "Lista os prazos de processo em aberto do escritório: até 12 a vencer e depois até 12 vencidos, com o total e quantos já venceram; faltamDias é quanto falta e prazoConcedido é o tamanho do prazo",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	ListarParados = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "listar_processos_parados",
-		Descricao: "Lista os processos ativos parados, sem movimentação há mais de 30 dias; só leitura (spec 063, origem GET /v1/processos?parados)",
+		Descricao: "Lista os processos ativos sem movimentação há mais de 31 dias, do mais parado para o menos, até 30, com o total; só leitura (spec 063, origem GET /v1/processos?parados)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	CalcularPrazo = ia.Ferramenta{

@@ -66,7 +66,7 @@ var ConsultarAcervo = ia.Ferramenta{
 var EstadoDrive = ia.Ferramenta{
 	Nivel:     1,
 	Nome:      "estado_drive",
-	Descricao: "Estado do Google Drive conectado do escritório: conta, arquivos sincronizados, quantos já indexados na base, último sincronizado e erro; só leitura",
+	Descricao: "Estado do Google Drive conectado do escritório: conta, arquivos sincronizados, quantos a busca do acervo já acha, quantos faltam ou falharam, último sincronizado e erro; só leitura",
 	Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 }
 
@@ -74,7 +74,7 @@ var EstadoDrive = ia.Ferramenta{
 var BuscarArquivosDrive = ia.Ferramenta{
 	Nivel:     1,
 	Nome:      "buscar_arquivos_drive",
-	Descricao: "Lista até 30 arquivos do Google Drive conectado já indexados no acervo, filtrando pelo nome da pasta ou do arquivo (vazio: os mais recentes); só leitura",
+	Descricao: "Lista até 30 arquivos do Google Drive já importados para o acervo, pelo nome da pasta ou do arquivo, sem diferenciar acento (vazio: os mais recentes); temMais quando pode haver outros; não é a pasta ao vivo; só leitura",
 	Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 		"nome":{"type":"string","maxLength":200}}}`),
 }

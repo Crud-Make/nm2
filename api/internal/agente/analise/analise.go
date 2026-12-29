@@ -44,19 +44,19 @@ var (
 	VerPainelJuridico = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_painel_juridico",
-		Descricao: "Lê o painel jurídico (prazos fatais, audiências, produção) com a visão de quem pergunta; só leitura (spec 057, origem 049)",
+		Descricao: "Lê o painel jurídico (tarefas com prazo fatal, audiências, produção) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 057, origem 049)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	VerPainelSemana = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_painel_semana",
-		Descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta; só leitura (spec 088)",
+		Descricao: "Lê os quatro quadros da semana (audiências, o que fazer hoje, pastas, financeiro) com a visão de quem pergunta e, ao lado, os prazos de processo até daqui a 7 dias; só leitura (spec 088)",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	LerResumoDoDia = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ler_resumo_do_dia",
-		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, prazos, tarefas, movimentações, conversas aguardando); só leitura",
+		Descricao: "Lê o resumo inteligente do dia de quem pergunta (audiências, tarefas, movimentações, conversas aguardando) e, ao lado, os prazos de processo até daqui a 7 dias; só leitura",
 		Esquema:   json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{}}`),
 	}
 	LerBomDia = ia.Ferramenta{

@@ -43,7 +43,7 @@ type item struct {
 	Area           string `json:"area,omitempty"`
 	Situacao       string `json:"situacao"`
 	DiasParado     int    `json:"diasParado"`
-	ProximoPrazo   string `json:"proximoPrazo,omitempty"`
+	ProximoPrazo   string `json:"prazoEmAbertoMaisAntigo,omitempty"` // pode já ter vencido
 	Link           string `json:"link"`
 }
 

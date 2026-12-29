@@ -36,7 +36,7 @@ var (
 	ListarEmails = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "listar_emails",
-		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; só leitura",
+		Descricao: "Busca e-mails na caixa do Gmail do escritório (sintaxe de busca do Gmail) e devolve id, remetente, assunto, data e trecho, até 20; temMais quando a busca tem outros; só leitura",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"properties":{
 			"consulta":{"type":"string","maxLength":500},"maximo":{"type":"integer","minimum":1,"maximum":20}}}`),
 	}

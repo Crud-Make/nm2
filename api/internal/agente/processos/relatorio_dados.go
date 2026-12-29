@@ -151,7 +151,7 @@ func (v *vez) daOperacao(ctx context.Context, r *relatorio, abertas []tarefa.Abe
 func linhaDoProcesso(p processo.Processo) string {
 	s := fmt.Sprintf("Processo %s: %s, %d dias sem andamento", processo.FormatarCNJ(p.NumeroCNJ), p.Situacao, p.DiasParado)
 	if !p.ProximoPrazo.IsZero() {
-		s += ", próximo prazo " + data(p.ProximoPrazo)
+		s += ", prazo em aberto mais antigo em " + data(p.ProximoPrazo)
 	}
 	return s
 }

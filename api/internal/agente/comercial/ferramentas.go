@@ -17,14 +17,14 @@ var (
 	ListarLeadsDaEtapa = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "listar_leads_da_etapa",
-		Descricao: "Lista os leads de uma etapa do funil com responsável e desde quando estão nela (para achar os parados); só leitura (spec 063, origem GET /v1/funil)",
+		Descricao: "Lista até 200 leads de uma etapa do funil com responsável e desde quando estão nela, quem entrou por último primeiro, com o total; com temMais, os parados há mais tempo não vieram; só leitura (spec 063, origem GET /v1/funil)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["etapa"],"properties":{
 			"etapa":{"type":"string","description":"nome da etapa, como foi dito"}}}`),
 	}
 	VerLead = ia.Ferramenta{
 		Nivel:     1,
 		Nome:      "ver_lead",
-		Descricao: "Acha o lead pelo nome ou telefone e mostra a etapa, o responsável e desde quando está nela; só leitura (spec 063, origem GET /v1/funil)",
+		Descricao: "Acha o lead em aberto pelo nome, sem diferenciar acento, ou telefone e mostra a etapa, o responsável e desde quando está nela; quem já é cliente, foi perdido ou não é lead não aparece aqui; só leitura (spec 063, origem GET /v1/funil)",
 		Esquema: json.RawMessage(`{"type":"object","additionalProperties":false,"required":["nome"],"properties":{
 			"nome":{"type":"string","maxLength":100}}}`),
 	}
