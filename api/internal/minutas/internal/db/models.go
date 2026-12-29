@@ -715,6 +715,28 @@ type ConfigFinanceiro struct {
 	AtualizadoEm   pgtype.Timestamptz
 }
 
+type ConhecimentosProposto struct {
+	TenantID         pgtype.UUID
+	ID               pgtype.UUID
+	Pergunta         string
+	PerguntaChave    string
+	RespostaDada     string
+	RespostaSugerida string
+	RespostaChave    string
+	Resposta         string
+	AutorID          pgtype.UUID
+	OutrosAutores    []pgtype.UUID
+	MensagemID       pgtype.UUID
+	Estado           string
+	DecididoPor      pgtype.UUID
+	DecididoEm       pgtype.Timestamptz
+	Motivo           string
+	ValeAte          pgtype.Date
+	SubstituidoPor   pgtype.UUID
+	CriadoEm         pgtype.Timestamptz
+	AtualizadoEm     pgtype.Timestamptz
+}
+
 type Consulta struct {
 	ID              pgtype.UUID
 	TenantID        pgtype.UUID

@@ -443,3 +443,85 @@ ORDER BY b.atualizado_em DESC;
 SELECT b.chave, f.nome FROM bases_canal_conhecimento b
 JOIN fontes_conhecimento f ON f.tenant_id = b.tenant_id AND f.id = b.fonte_id
 WHERE b.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada';
+
+-- name: SugerirConhecimento :one
+-- A mesma correção de duas pessoas é uma proposta só (spec 112, item 9): a segunda entra em outros_autores.
+INSERT INTO conhecimentos_propostos AS p (tenant_id, pergunta, pergunta_chave, resposta_dada, resposta_sugerida, resposta_chave, autor_id, mensagem_id)
+VALUES (sqlc.arg(tenant_id), sqlc.arg(pergunta), sqlc.arg(pergunta_chave), sqlc.arg(resposta_dada), sqlc.arg(resposta_sugerida),
+        sqlc.arg(resposta_chave), sqlc.arg(autor_id), sqlc.narg(mensagem_id))
+ON CONFLICT (tenant_id, pergunta_chave, resposta_chave) WHERE estado = 'proposta' DO UPDATE
+SET outros_autores = CASE WHEN p.autor_id = excluded.autor_id OR excluded.autor_id = ANY (p.outros_autores) THEN p.outros_autores
+        ELSE array_append(p.outros_autores, excluded.autor_id) END, atualizado_em = now()
+RETURNING id;
+
+-- name: RetirarSugestao :exec
+-- Reavaliar a mesma resposta do Caco troca a sugestão anterior da pessoa; a que outra pessoa também fez fica.
+DELETE FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND autor_id = @autor_id AND mensagem_id = @mensagem_id AND estado = 'proposta' AND outros_autores = '{}';
+
+-- name: ListarPropostas :many
+-- A fila é o que espera decisão (proposta e vencida); o histórico, o resto.
+SELECT * FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND (estado IN ('proposta', 'vencida')) <> @historico::boolean
+ORDER BY atualizado_em DESC, id DESC LIMIT 200;
+
+-- name: LerProposta :one
+SELECT * FROM conhecimentos_propostos WHERE tenant_id = @tenant_id AND id = @id;
+
+-- name: TravarCorrecoes :exec
+-- Uma mudança por vez na FAQ das correções de cada escritório.
+SELECT pg_advisory_xact_lock(hashtextextended('correcoes-caco:' || sqlc.arg(tenant_id)::uuid::text, 0));
+
+-- name: FonteDasCorrecoes :one
+SELECT id, texto FROM fontes_conhecimento
+WHERE tenant_id = @tenant_id AND nome = @nome AND tipo = 'faq' AND estado <> 'arquivada' FOR UPDATE;
+
+-- name: EnsinamentosVigentes :many
+SELECT pergunta, pergunta_chave, resposta FROM conhecimentos_propostos
+WHERE tenant_id = @tenant_id AND estado = 'aprovada' ORDER BY id;
+
+-- name: AdotarPares :exec
+-- Os pares da FAQ que a tabela não conhece: os de antes da spec 112 e os que a direção mudou na tela.
+INSERT INTO conhecimentos_propostos (tenant_id, pergunta, pergunta_chave, resposta_sugerida, resposta_chave, resposta, estado)
+SELECT @tenant_id, unnest(@perguntas::text[]), unnest(@chaves::text[]), unnest(@respostas::text[]), unnest(@respostas_chaves::text[]),
+       unnest(@respostas::text[]), 'aprovada';
+
+-- name: SubstituirEnsinamentos :many
+UPDATE conhecimentos_propostos SET estado = 'substituida', substituido_por = sqlc.narg(por), atualizado_em = now()
+WHERE tenant_id = sqlc.arg(tenant_id) AND estado IN ('aprovada', 'vencida') AND pergunta_chave = ANY (sqlc.arg(chaves)::text[])
+  AND id IS DISTINCT FROM sqlc.narg(por)
+RETURNING id, pergunta, pergunta_chave;
+
+-- name: AprovarProposta :execrows
+UPDATE conhecimentos_propostos
+SET estado = 'aprovada', pergunta = @pergunta, pergunta_chave = @pergunta_chave, resposta = @resposta, vale_ate = sqlc.narg(vale_ate),
+    decidido_por = @por, decidido_em = now(), motivo = '', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('proposta', 'vencida');
+
+-- name: RecusarProposta :execrows
+UPDATE conhecimentos_propostos
+SET estado = 'recusada', motivo = @motivo, decidido_por = @por, decidido_em = now(), atualizado_em = now()
+WHERE tenant_id = @tenant_id AND id = @id AND estado IN ('proposta', 'vencida');
+
+-- name: TenantsComVencidos :many
+-- Cruza escritórios de propósito: é a lista do job, só ids.
+SELECT DISTINCT tenant_id FROM conhecimentos_propostos
+WHERE estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date;
+
+-- name: VencerEnsinamentos :many
+UPDATE conhecimentos_propostos SET estado = 'vencida', atualizado_em = now()
+WHERE tenant_id = @tenant_id AND estado = 'aprovada' AND vale_ate < (now() AT TIME ZONE 'America/Sao_Paulo')::date
+RETURNING id, pergunta;
+
+-- name: TirarDaVersaoNoAr :exec
+-- O substituído e o vencido param de responder na hora, sem esperar a indexação, que pode falhar. O hash vazio faz o
+-- mesmo texto ser indexado de novo se voltar.
+WITH f AS (
+    SELECT x.id AS fonte, x.versao_ativa_id AS versao FROM fontes_conhecimento x
+    WHERE x.tenant_id = @tenant_id AND x.id = @fonte_id AND x.versao_ativa_id IS NOT NULL
+), tirados AS (
+    DELETE FROM trechos_conhecimento t USING f
+    WHERE t.tenant_id = @tenant_id AND t.fonte_id = f.fonte AND t.versao_id = f.versao
+      AND EXISTS (SELECT 1 FROM unnest(@perguntas::text[]) p WHERE starts_with(t.conteudo, 'Pergunta: ' || p || E'\nResposta: '))
+)
+UPDATE versoes_conhecimento v SET hash_conteudo = '' FROM f WHERE v.tenant_id = @tenant_id AND v.id = f.versao;
