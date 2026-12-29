@@ -124,8 +124,17 @@ SET trechos = sqlc.arg(trechos), tokens = sqlc.arg(tokens), ativada_em = now()
 WHERE v.tenant_id = sqlc.arg(tenant_id) AND v.id = sqlc.arg(versao_id) AND v.fonte_id IN (SELECT id FROM fonte);
 
 -- name: LigarBuscaIterativa :exec
--- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k.
-SELECT set_config('hnsw.iterative_scan', 'strict_order', true);
+-- Na mesma transação da BuscarTrechos: o HNSW filtra depois do índice e, sem isto, devolve menos de k. ef_search 100: em 20
+-- mil trechos gerados, os 40 do padrão perderam 23% dos 10 mais próximos; 100, 5%; 200, 1%, mas lendo 60% mais páginas
+-- que 100. O plano é refeito a cada busca: o genérico, guardado na conexão, ignoraria os filtros e a escolha da EscolherPlanoDaBusca.
+SELECT set_config('hnsw.iterative_scan', 'strict_order', true), set_config('hnsw.ef_search', '100', true),
+       set_config('plan_cache_mode', 'force_custom_plan', true);
+
+-- name: EscolherPlanoDaBusca :exec
+-- Vale até o fim da transação, só para a BuscarTrechos. pelo_indice: sem sort, sobra o HNSW, que o planejador evita por
+-- não contar o custo de ler o vetor fora da linha. Senão, o exato (sem index scan, docs/referencia/postgres/pgvector.md:772).
+SELECT set_config('enable_sort', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN 'off' ELSE 'on' END, true),
+       set_config('enable_indexscan', CASE WHEN sqlc.arg(pelo_indice)::boolean THEN 'on' ELSE 'off' END, true);
 
 -- name: FontesInstitucionais :many
 -- Spec 103, item 2: só o que a direção pôs para o Caco: a pasta TREINAMENTO CACO do Drive, as bases CACO-*, o canal de
@@ -169,20 +178,28 @@ LIMIT sqlc.arg(k);
 -- Mesmo filtro da BuscarTrechos, por palavra: qualquer termo da pergunta (OU), sem acento e sem caixa (índice 0222),
 -- no texto do trecho ou no nome da fonte (o arquivo do ClickUp traz o Espaço e a Lista), ordenado pelo ts_rank_cd; a
 -- nota é o cosseno, para o mesmo corte e a mesma melhor nota; embedding nulo (provedor fora, cenário 20) dá nota 0.
+-- Os candidatos vêm por UNION, e não por OR, para cada lado usar o seu índice; q nulo (só stopword) não acha nenhum.
 WITH consulta AS (
     SELECT NULLIF(replace(plainto_tsquery('portuguese', translate(lower(sqlc.arg(pergunta)::text),
         'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc'))::text, '&', '|'), '')::tsquery AS q
+), candidatos AS (
+    SELECT t.id FROM trechos_conhecimento t CROSS JOIN consulta c
+    WHERE t.tenant_id = sqlc.arg(tenant_id)
+      AND to_tsvector('portuguese', translate(lower(t.conteudo), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
+    UNION
+    SELECT t.id FROM fontes_conhecimento f CROSS JOIN consulta c
+    JOIN trechos_conhecimento t ON t.tenant_id = f.tenant_id AND t.versao_id = f.versao_ativa_id
+    WHERE f.tenant_id = sqlc.arg(tenant_id)
+      AND to_tsvector('portuguese', translate(lower(f.nome), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
 )
 SELECT t.conteudo, f.id AS fonte_id, f.nome AS fonte_nome,
        coalesce(1 - (t.embedding <=> sqlc.narg(embedding)::text::vector), 0)::real AS nota
-FROM trechos_conhecimento t
+FROM candidatos
+JOIN trechos_conhecimento t ON t.id = candidatos.id
 CROSS JOIN consulta c
 JOIN fontes_conhecimento f ON f.tenant_id = t.tenant_id AND f.id = t.fonte_id AND f.versao_ativa_id = t.versao_id
 JOIN versoes_conhecimento v ON v.tenant_id = t.tenant_id AND v.id = t.versao_id
 WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo_embedding = sqlc.arg(modelo_embedding)
-  AND c.q IS NOT NULL
-  AND (to_tsvector('portuguese', translate(lower(t.conteudo), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q
-       OR to_tsvector('portuguese', translate(lower(f.nome), 'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')) @@ c.q)
   AND (sqlc.narg(agente_id)::uuid IS NULL OR NOT f.interno AND f.id IN (
       SELECT fa.fonte_id FROM fontes_agente fa
       WHERE fa.tenant_id = sqlc.arg(tenant_id) AND fa.agente_id = sqlc.narg(agente_id)::uuid))
@@ -193,7 +210,7 @@ WHERE t.tenant_id = sqlc.arg(tenant_id) AND f.estado <> 'arquivada' AND v.modelo
       SELECT bc.fonte_id FROM bases_canal_conhecimento bc WHERE bc.tenant_id = sqlc.arg(tenant_id)))
   AND (sqlc.narg(fontes)::uuid[] IS NULL OR f.id = ANY (sqlc.narg(fontes)::uuid[]))
 ORDER BY ts_rank_cd(to_tsvector('portuguese', translate(lower(f.nome || ' ' || t.conteudo),
-    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC
+    'áàâãäéèêëíìîïóòôõöúùûüç', 'aaaaaeeeeiiiiooooouuuuc')), c.q) DESC, t.id
 LIMIT sqlc.arg(k);
 
 -- name: LerDocumentosPequenos :many
