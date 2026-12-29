@@ -246,7 +246,7 @@ func TestInternet_DemorouSegueSemEla(t *testing.T) {
 	e := a.equipe(t)
 	ctx, cancelar := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancelar()
-	pq := a.n.pesquisar(ctx, a.abrirPedido(t, e), dominioNenhum, escolha{tema: "cotação do dólar"}, nil)
+	pq := a.n.navegador().pesquisar(ctx, a.abrirPedido(t, e), dominioNenhum, escolha{tema: "cotação do dólar"}, nil)
 	if ls := a.pesquisas(t, e); pq.aviso != avisoInternetFalhou || len(pq.fontes) != 0 || len(ls) != 1 || ls[0].resultado != internetDemorou {
 		t.Errorf("pesquisa = %+v, registro = %+v", pq, ls)
 	}
@@ -283,7 +283,7 @@ func TestInternet_LimitesComPerguntasAoMesmoTempo(t *testing.T) {
 	var sairam []db.PedidosAgenteInterno
 	for _, p := range novos {
 		wg.Go(func() {
-			ok, err := a.n.reservarPesquisa(t.Context(), p)
+			ok, err := a.n.navegador().reservarPesquisa(t.Context(), p)
 			mu.Lock()
 			defer mu.Unlock()
 			if err != nil {
@@ -299,15 +299,15 @@ func TestInternet_LimitesComPerguntasAoMesmoTempo(t *testing.T) {
 		t.Fatalf("saíram %d pesquisas com uma vaga", len(sairam))
 	}
 	p := a.pedidosNovos(t, outro, 1)[0]
-	if ok, err := a.n.reservarPesquisa(t.Context(), p); !ok || err != nil {
+	if ok, err := a.n.navegador().reservarPesquisa(t.Context(), p); !ok || err != nil {
 		t.Errorf("o limite de um escritório barrou o outro: %v", err)
 	}
-	if ok, err := a.n.reservarPesquisa(t.Context(), p); ok || err != nil {
+	if ok, err := a.n.navegador().reservarPesquisa(t.Context(), p); ok || err != nil {
 		t.Errorf("a mesma pergunta pesquisou duas vezes: %v", err)
 	}
 	leituras := 0
 	a = a.comInternet(&leituras)
-	if pq := a.n.pesquisar(t.Context(), a.pedidosNovos(t, e, 1)[0], dominioNenhum, escolha{tema: "cotação do dólar"}, nil); pq.aviso != avisoLimiteInternet || pq.saiu || len(a.modelo.Pedidos()) != 0 {
+	if pq := a.n.navegador().pesquisar(t.Context(), a.pedidosNovos(t, e, 1)[0], dominioNenhum, escolha{tema: "cotação do dólar"}, nil); pq.aviso != avisoLimiteInternet || pq.saiu || len(a.modelo.Pedidos()) != 0 {
 		t.Errorf("acima do limite: %+v", pq)
 	}
 }

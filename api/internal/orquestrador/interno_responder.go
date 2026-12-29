@@ -199,7 +199,7 @@ func (a *pergunta) escolherArea(ctx context.Context, reformularAcervo func(compl
 func (a *pergunta) juntarMaterial(ctx context.Context, base func(context.Context, db.PedidosAgenteInterno, string, []string) string) {
 	// de que cliente é a memória que entra (spec 108)
 	a.pedido.ClienteID = anotarCliente(ctx, a.pool, a.pedido, a.cliente, a.conversa, a.escolha.completa)
-	esperarInternet := a.pesquisarInternet(ctx, a.pedido, a.dominio, a.escolha, a.conversa)
+	esperarInternet := a.navegador().pesquisarInternet(ctx, a.pedido, a.dominio, a.escolha, a.conversa)
 	a.material = base(ctx, a.pedido, a.dominio, a.escolha.buscas)
 	a.internet = esperarInternet().comLinksDe(append(textosDe(a.conversa), a.material)...)
 	a.custo += a.internet.custo

@@ -32,12 +32,12 @@ func TestAvaliacao_CorrecaoDeQuemNaoEDaDirecaoViraProposta(t *testing.T) {
 		t.Run(c.nome, func(t *testing.T) {
 			s := novaMemoriaPrivada(t)
 			var veio []conhecimento.Sugestao
-			s.n.ComPropostas(func(_ context.Context, _ sessao.Identidade, g conhecimento.Sugestao) (bool, error) {
-				veio = append(veio, g)
-				return true, nil
-			}).ComCorrecoes(func(context.Context, sessao.Identidade, string, string) error {
+			av := s.avaliacao(func(context.Context, sessao.Identidade, string, string) error {
 				t.Error("entrou na base sem a direção")
 				return nil
+			}, func(_ context.Context, _ sessao.Identidade, g conhecimento.Sugestao) (bool, error) {
+				veio = append(veio, g)
+				return true, nil
 			})
 			msg := s.respostaDoCaco(t, s.e, c.ferramentas)
 			var cliente pgtype.UUID
@@ -45,7 +45,7 @@ func TestAvaliacao_CorrecaoDeQuemNaoEDaDirecaoViraProposta(t *testing.T) {
 				cliente = s.cliente(t, s.e.tenant, "Maria Souza")
 				s.scan(t, `UPDATE pedidos_agente_interno SET cliente_id = $2 WHERE mensagem_id = $1 RETURNING id`, new(pgtype.UUID), s.e.mensagem, cliente)
 			}
-			if _, err := s.n.AvaliarResposta(t.Context(), quem(s.e.tenant, s.e.usuario), msg, -1, "errado", c.certa); err != nil {
+			if _, err := av.AvaliarResposta(t.Context(), quem(s.e.tenant, s.e.usuario), msg, -1, "errado", c.certa); err != nil {
 				t.Fatal(err)
 			}
 			if len(veio) != 1 || veio[0].Mensagem != msg || veio[0].Pergunta == "" || veio[0].RespostaDada == "" || (veio[0].Resposta == c.certa && c.certa != "") != c.propoe {
