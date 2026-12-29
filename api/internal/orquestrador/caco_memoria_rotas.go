@@ -22,7 +22,7 @@ func (n *Interno) RotasMemoria(v sessao.Validador) []rota.Rota {
 	const base = "/v1/caco/memorias"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: base, Handler: proteger(120, n.listarMemoriasHTTP)},
-		{Metodo: http.MethodPatch, Caminho: base + "/{id}", Handler: limitarCorpo(2048, proteger(60, n.editarMemoriaHTTP))},
+		{Metodo: http.MethodPatch, Caminho: base + "/{id}", Handler: sessao.LimitarCorpo(2048, proteger(60, n.editarMemoriaHTTP))},
 		{Metodo: http.MethodDelete, Caminho: base + "/{id}", Handler: proteger(60, n.esquecerMemoriaHTTP)},
 	}
 }

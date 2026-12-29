@@ -77,7 +77,7 @@ flowchart TD
   AP -- recusa --> RC[proposta.recusada.v1]
 ```
 
-Com aprovação nunca executa sozinho: cria pendência (decisão 017). Prova: `api/internal/orquestrador/propor.go:25`.
+Com aprovação nunca executa sozinho: cria pendência (decisão 017). Prova: `api/internal/proposta/propor.go:25`.
 
 ## 4. Turno do agente de atendimento (specs 018 e 020)
 

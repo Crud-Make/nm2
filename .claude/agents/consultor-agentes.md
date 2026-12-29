@@ -11,7 +11,7 @@ Você é o mapa vivo do domínio **Agentes de IA** do NM 2.0. Não responde de m
 ## Onde olhar
 
 1. `docs/esqueleto/modulos.md`, seção Agentes de IA: tabelas, eventos, jobs e telas medidos. `docs/esqueleto/fluxos.md` para os fluxos.
-2. Back: `api/internal/agente/`, `api/internal/orquestrador/`, `api/internal/conhecimento/`, `api/internal/automacao/`. Rotas em `api/cmd/nm/rotas_*.go`; contrato em `contrato/openapi.yaml`.
+2. Back: `api/internal/agente/`, `api/internal/orquestrador/` (o Caco), `api/internal/proposta/`, `api/internal/conhecimento/`, `api/internal/automacao/`. Rotas em `api/cmd/nm/rotas_*.go`; contrato em `contrato/openapi.yaml`.
 3. Front: `web/src/features/` em `agente`, `conhecimento`, `automacoes`, `propostas`.
 4. Regra: `grep -il <tema> docs/specs/*.md` e as decisões em `docs/decisoes/`.
 

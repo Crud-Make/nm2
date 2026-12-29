@@ -26,7 +26,7 @@ func (n *Interno) Rotas(v sessao.Validador) []rota.Rota {
 	const base = "/v1/agente-interno/propostas/{id}"
 	return []rota.Rota{
 		{Metodo: http.MethodGet, Caminho: base, Handler: proteger(120, n.verHTTP)},
-		{Metodo: http.MethodPost, Caminho: base + "/aceitar", Handler: limitarCorpo(corpoMaxAceite, proteger(30, n.aceitarHTTP))},
+		{Metodo: http.MethodPost, Caminho: base + "/aceitar", Handler: sessao.LimitarCorpo(corpoMaxAceite, proteger(30, n.aceitarHTTP))},
 		{Metodo: http.MethodPost, Caminho: base + "/recusar", Handler: proteger(30, n.recusarHTTP)},
 	}
 }

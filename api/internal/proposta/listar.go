@@ -1,4 +1,4 @@
-package orquestrador
+package proposta
 
 import (
 	"context"
@@ -6,7 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgtype"
 
-	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
+	"github.com/Crud-Make/nm2/api/internal/proposta/internal/db"
 )
 
 // Listar devolve até 50 propostas do status, mais novas primeiro; conversa inválida não filtra.

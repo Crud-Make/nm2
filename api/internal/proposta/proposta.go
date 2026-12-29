@@ -1,5 +1,5 @@
-// Package orquestrador junta a mensagem do cliente com as pendências dele e propõe ações que só rodam aprovadas (spec 044).
-package orquestrador
+// Package proposta junta a mensagem do cliente com as pendências dele e propõe ações que só rodam aprovadas (spec 044).
+package proposta
 
 import (
 	"context"
@@ -8,8 +8,8 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/Crud-Make/nm2/api/internal/conversa"
-	"github.com/Crud-Make/nm2/api/internal/orquestrador/internal/db"
 	"github.com/Crud-Make/nm2/api/internal/plataforma/eventos"
+	"github.com/Crud-Make/nm2/api/internal/proposta/internal/db"
 )
 
 // Eventos que o Orquestrador publica (só ids).
